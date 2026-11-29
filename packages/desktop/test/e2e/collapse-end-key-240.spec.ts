@@ -21,6 +21,22 @@ const LONG_DOCUMENT = (() => {
 })()
 const LAST = 'Section 0240'
 
+// Where the caret ended up, and whether that heading is inside the visible viewport.
+const caretState = async(page: Page) => await page.evaluate(() => {
+  const selection = window.getSelection()
+  const anchor = selection?.anchorNode ?? null
+  const node = anchor?.nodeType === 3 ? anchor.parentElement : (anchor as HTMLElement | null)
+  const container = document.querySelector('.mu-container')?.parentElement as HTMLElement | null
+  const headingNode = node?.closest('h1, h2, h3, h4, h5, h6') as HTMLElement | null
+  const box = headingNode?.getBoundingClientRect() ?? null
+  const view = container?.getBoundingClientRect() ?? null
+  return {
+    caretText: node?.textContent?.slice(0, 40) ?? null,
+    inHeading: Boolean(headingNode),
+    visibleInViewport: Boolean(box && view && box.top >= view.top - 2 && box.bottom <= view.bottom + 2)
+  }
+})
+
 const heading = (page: Page, text: string) =>
   page.locator('.mu-container > h2, .mu-container > .mu-virtual-segment > h2').filter({ hasText: text }).first()
 
@@ -60,6 +76,10 @@ test('Ctrl+End reaches a collapsed trailing section and keeps its state across a
   const restoredHeading = heading(second.page, LAST)
   await expect(restoredHeading).toBeVisible({ timeout: 15_000 })
   await expect(restoredHeading.getByTestId('heading-collapse-toggle')).toHaveAttribute('aria-expanded', 'false')
+  const caret = await caretState(second.page)
+  expect(caret.inHeading).toBe(true)
+  expect(caret.caretText).toContain('Section 0240')
+  expect(caret.visibleInViewport).toBe(true)
 
   // expanding it must keep Ctrl+End working for the now longer document
   await restoredHeading.getByTestId('heading-collapse-toggle').click()

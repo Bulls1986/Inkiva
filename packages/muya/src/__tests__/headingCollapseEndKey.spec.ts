@@ -127,6 +127,50 @@ describe('ctrl/Cmd+End with a collapsed trailing section', () => {
         expect(muya.editor.activeContentBlock).toBe(headingContent(muya, 5));
     });
 
+    it('keeps the real document end when nothing is collapsed', () => {
+        const muya = bootMuya(document_);
+
+        pressEnd(headingContent(muya, 2));
+
+        expect(muya.editor.activeContentBlock).toBe(headingContent(muya, 6));
+    });
+
+    it('keeps the real document end when a middle section is collapsed', () => {
+        const muya = bootMuya(document_);
+        clickToggle(muya, 'Alpha');
+
+        pressEnd(headingContent(muya, 2));
+
+        expect(muya.editor.activeContentBlock).toBe(headingContent(muya, 6));
+    });
+
+    it('skips a trailing heading that an ancestor collapse covers', () => {
+        const nested = ['# Doc', '', '## Alpha', '', 'Alpha body.', '', '### Beta', '', 'Beta body.'].join('\n');
+        const muya = bootMuya(nested);
+        clickToggle(muya, 'Alpha');
+
+        pressEnd(headingContent(muya, 0));
+
+        const alphaHeading = headingContent(muya, 1);
+        expect(muya.editor.activeContentBlock).toBe(alphaHeading);
+        expect(toggleFor(muya, 'Alpha')?.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('uses the single visible heading for both ends when one root covers the document', () => {
+        const muya = bootMuya(document_);
+        clickToggle(muya, 'Doc');
+        const docHeading = headingContent(muya, 0);
+
+        pressEnd(docHeading);
+        expect(muya.editor.activeContentBlock).toBe(docHeading);
+        expect(docHeading.getCursor()?.start.offset).toBe(docHeading.text.length);
+
+        pressHome(docHeading);
+        expect(muya.editor.activeContentBlock).toBe(docHeading);
+        expect(docHeading.getCursor()?.start.offset).toBe(0);
+        expect(toggleFor(muya, 'Doc')?.getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('keeps Ctrl/Cmd+Home at the first content and leaves collapse state untouched', () => {
         const muya = bootMuya(document_);
         clickToggle(muya, 'Gamma');
