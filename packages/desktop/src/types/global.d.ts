@@ -40,6 +40,12 @@ import type {
   CollapseHeadingRecordPayload,
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
+import type {
+  PdfPreviewGenerateRequest,
+  PdfPreviewGenerateResponse,
+  PdfPreviewSaveRequest,
+  PdfPreviewSaveResponse
+} from '@shared/types/pdfPreview'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -237,6 +243,14 @@ declare global {
     stage(pathname: string, headings: CollapseHeadingRecordPayload[]): Promise<void>
   }
 
+  interface PdfPreviewAPI {
+    generate(request: PdfPreviewGenerateRequest): Promise<PdfPreviewGenerateResponse>
+    read(previewId: string): Promise<Uint8Array | null>
+    save(request: PdfPreviewSaveRequest): Promise<PdfPreviewSaveResponse>
+    cancel(): void
+    release(previewId: string): void
+  }
+
   interface DocumentIntelligenceAPI {
     indexWorkspace(rootPath: string | null): Promise<WorkspaceLinkIndexResult>
     refreshWorkspaceFile(pathname: string): Promise<void>
@@ -277,6 +291,7 @@ declare global {
     uploader: UploaderAPI
     documentIntelligence: DocumentIntelligenceAPI
     collapseState: CollapseStateAPI
+    pdfPreview: PdfPreviewAPI
     fonts: FontsAPI
     process: ProcessShim
     rgPath: string
