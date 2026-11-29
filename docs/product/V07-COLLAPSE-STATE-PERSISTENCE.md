@@ -339,6 +339,15 @@ hidden ranges, and `_isInsideCollapsedSection()` answers that question without t
 the DOM, the TOC or the mounted set. The E2E suite `collapse-end-key-short.spec.ts` keeps
 those five cases.
 
+**Second correction (two-stage sequence).** Collapsing the tail, pressing Ctrl/Cmd+End
+onto the collapsed heading, expanding and pressing it again landed on "(empty)" again:
+expanding materialises the editor's trailing empty paragraph, which is covered by neither
+a range nor a collapsed section, so it won as the last visible block. The walk now
+remembers the last visible block that carries text and prefers it, falling back to the
+last visible block only when the document has no text at all. A trailing empty sentinel is
+therefore never the landing target, while an uncollapsed block that has text still is.
+The E2E suite keeps the two-stage sequences (Z with a trailing blank line, W without).
+
 Red → green: `packages/muya/src/__tests__/headingCollapseEndKey.spec.ts` — 4 of 5
 tests failed on `2d7a8306` (trailing heading, consecutive collapsed tail, whole tail
 collapsed, Home direction); green after the fix, with the collapse state and Markdown

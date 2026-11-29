@@ -142,6 +142,52 @@ test.describe('D13 short documents', () => {
     }
   })
 
+  test('after End on the collapsed heading, expanding and pressing End again reaches the text end (Z)', async() => {
+    const { dir, file, userDataDir } = setup(SHORT)
+    try {
+      const { app, page } = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
+      try {
+        await waitForEditor(page)
+        await toggleOf(page, 'Section 0006').click()
+        await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(true)
+        await pressEndFromTop(page)
+        expect(await caretBlock(page)).toContain('Section 0006')
+        await toggleOf(page, 'Section 0006').click()
+        await expect.poll(() => isCollapsed(page, 'Section 0006')).toBe(false)
+        await page.keyboard.press('Control+End')
+        await page.waitForTimeout(900)
+        expect(await caretBlock(page)).toContain('Body of section 0006.')
+      } finally {
+        await app.close()
+      }
+    } finally {
+      cleanup(dir)
+    }
+  })
+
+  test('the same two-stage sequence works without a trailing blank line (W)', async() => {
+    const { dir, file, userDataDir } = setup(NO_TRAILING_BLANK)
+    try {
+      const { app, page } = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
+      try {
+        await waitForEditor(page)
+        await toggleOf(page, 'Section 0002').click()
+        await expect.poll(() => isCollapsed(page, 'Section 0002')).toBe(true)
+        await pressEndFromTop(page)
+        expect(await caretBlock(page)).toContain('Section 0002')
+        await toggleOf(page, 'Section 0002').click()
+        await expect.poll(() => isCollapsed(page, 'Section 0002')).toBe(false)
+        await page.keyboard.press('Control+End')
+        await page.waitForTimeout(900)
+        expect(await caretBlock(page)).toContain('Body of section 0002.')
+      } finally {
+        await app.close()
+      }
+    } finally {
+      cleanup(dir)
+    }
+  })
+
   test('keeps the real end without a trailing blank line and no collapse', async() => {
     const { dir, file, userDataDir } = setup(NO_TRAILING_BLANK)
     try {
