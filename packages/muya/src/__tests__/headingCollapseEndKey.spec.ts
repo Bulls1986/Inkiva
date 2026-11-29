@@ -41,42 +41,43 @@ function bootMuya(markdown: string): Muya {
 
 const topLevelBlock = (muya: Muya, index: number): Parent => muya.editor.scrollPage!.find(index) as Parent;
 
-const headingContent = (muya: Muya, index: number): Content => topLevelBlock(muya, index).firstContentInDescendant()!
+const headingContent = (muya: Muya, index: number): Content => topLevelBlock(muya, index).firstContentInDescendant()!;
 
-const headingByText = (muya: Muya, text: string): HTMLElement => {
+function headingByText(muya: Muya, text: string): HTMLElement {
     const heading = Array.from(muya.domNode.querySelectorAll('h1, h2, h3, h4, h5, h6'))
         .find(node => node.textContent?.includes(text));
     if (!heading)
-        throw new Error('heading not found: ' + text);
+        throw new Error(`heading not found: ${text}`);
     return heading as HTMLElement;
-};
+}
 
-const toggleFor = (muya: Muya, text: string): HTMLElement | null =>
-    headingByText(muya, text).querySelector<HTMLElement>('.mu-heading-collapse-toggle:not([hidden])');
+function toggleFor(muya: Muya, text: string): HTMLElement | null {
+    return headingByText(muya, text).querySelector<HTMLElement>('.mu-heading-collapse-toggle:not([hidden])');
+}
 
-const clickToggle = (muya: Muya, text: string): void => {
+function clickToggle(muya: Muya, text: string): void {
     const toggle = toggleFor(muya, text);
     if (!toggle)
-        throw new Error('toggle not found: ' + text);
+        throw new Error(`toggle not found: ${text}`);
     toggle.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-};
+}
 
-const pressEnd = (content: Content, ctrlKey = true): KeyboardEvent => {
+function pressEnd(content: Content, ctrlKey = true): KeyboardEvent {
     const event = new KeyboardEvent('keydown', { key: 'End', ctrlKey, bubbles: true, cancelable: true });
     content.keydownHandler(event);
     return event;
-};
+}
 
-const pressHome = (content: Content, ctrlKey = true): KeyboardEvent => {
+function pressHome(content: Content, ctrlKey = true): KeyboardEvent {
     const event = new KeyboardEvent('keydown', { key: 'Home', ctrlKey, bubbles: true, cancelable: true });
     content.keydownHandler(event);
     return event;
-};
+}
 
 // Blocks: 0 "# Doc", 1 "## Alpha", 2 "Alpha body.", 3 "## Beta", 4 "Beta body.", 5 "## Gamma", 6 "Gamma body."
 const document_ = ['# Doc', '', '## Alpha', '', 'Alpha body.', '', '## Beta', '', 'Beta body.', '', '## Gamma', '', 'Gamma body.'].join('\n');
 
-describe('Ctrl/Cmd+End with a collapsed trailing section', () => {
+describe('ctrl/Cmd+End with a collapsed trailing section', () => {
     it('lands on the collapsed trailing heading instead of the document start', () => {
         const muya = bootMuya(document_);
         clickToggle(muya, 'Gamma');

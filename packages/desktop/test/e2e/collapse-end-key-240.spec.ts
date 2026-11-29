@@ -15,8 +15,7 @@ const LONG_DOCUMENT = (() => {
   const lines = ['# Long document', '']
   for (let i = 1; i <= SECTIONS; i += 1) {
     lines.push(`## Section ${pad(i)}`, '', `Body of section ${pad(i)}.`, '')
-    if (i % 4 === 0)
-      lines.push(`### Sub ${pad(i)}`, '', `Child body ${pad(i)}.`, '')
+    if (i % 4 === 0) { lines.push(`### Sub ${pad(i)}`, '', `Child body ${pad(i)}.`, '') }
   }
   return lines.join('\n')
 })()
