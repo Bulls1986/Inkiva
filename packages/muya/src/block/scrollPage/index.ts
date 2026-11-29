@@ -2370,6 +2370,34 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         return merged;
     }
 
+    /**
+     * Last content the user can actually reach.
+     *
+     * A collapsed section hides the blocks after its heading, so the tree-wide
+     * last content can sit inside a collapsed section, where setCursor() cannot
+     * place the caret and Ctrl/Cmd+End then falls back to the document start.
+     * Walk the top-level blocks backwards and take the last one whose index is not
+     * hidden: a collapsed heading itself stays visible, so a fully collapsed tail
+     * resolves to that heading.
+     */
+    lastVisibleContentInDescendant(): Content | null {
+        const hiddenRanges = this._hiddenVirtualRanges ?? [];
+        if (hiddenRanges.length === 0)
+            return this.lastContentInDescendant();
+
+        let lastVisible: Parent | null = null;
+        this.children.forEach((child, index) => {
+            if (this._isVirtualIndexHidden(index))
+                return;
+            const candidate = child as Parent;
+            lastVisible = candidate;
+        });
+
+        if (!lastVisible)
+            return this.lastContentInDescendant();
+        return (lastVisible as Parent).lastContentInDescendant();
+    }
+
     private _isVirtualIndexHidden(index: number): boolean {
         for (const range of this._hiddenVirtualRanges ?? []) {
             if (index < range.start)

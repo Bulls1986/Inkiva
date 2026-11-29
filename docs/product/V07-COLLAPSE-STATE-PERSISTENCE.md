@@ -286,3 +286,31 @@ plus the three existing collapse store specs, 27 tests. The remaining limit is
 unchanged and not claimed to be fixed: staging is still keyed by path in the
 renderer's IPC message, so the binding is only as good as the identity captured when
 the window unloads.
+
+## D13: Ctrl/Cmd+End must stop at the last visible content
+
+Independent re-verification found that with the document's trailing section
+collapsed, Ctrl/Cmd+End did nothing: the caret fell back to the first block and the
+viewport stayed at the top. `lastContentInDescendant()` returns the last block in the
+tree, which is inside the collapsed section, and `setCursor()` cannot place a caret
+there. Manual scrolling and the outline were unaffected, and the collapsed state on
+disk was correct — the defect was one navigation entry point.
+
+`ScrollPage.lastVisibleContentInDescendant()` now walks the top-level blocks
+backwards, skips every index hidden by a collapsed section, and returns that block's
+last content. A collapsed heading stays visible, so a fully collapsed tail resolves
+to its heading, and nothing is expanded by the navigation.
+
+Scope: applies to any document size, not only large virtualised ones; the trigger is
+the collapsed trailing section, not a restart (a restart only reproduces it because
+the state is restored at load).
+
+Red → green: `packages/muya/src/__tests__/headingCollapseEndKey.spec.ts` — 4 of 5
+tests failed on `2d7a8306` (trailing heading, consecutive collapsed tail, whole tail
+collapsed, Home direction); green after the fix, with the collapse state and Markdown
+unchanged. E2E `collapse-end-key-240.spec.ts` covers collapse → quit → relaunch →
+Ctrl+End reaching `Section 0240` with `aria-expanded=false`, then expanding and
+reaching `Child body 0240.`
+
+Not fixed here (separate, still open): the outline's own End key selects a row that
+is not the model's last one and Enter then jumps to a wrong position.
