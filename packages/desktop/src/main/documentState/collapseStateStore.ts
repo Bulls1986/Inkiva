@@ -184,15 +184,22 @@ export class CollapseStateStore {
    * would erase every heading the record still had; merging by heading identity
    * keeps them and applies the user's newer intent.
    */
-  mergeSync(pathname: string, touched: CollapseHeadingRecord[]): boolean {
+  mergeSync(
+    pathname: string,
+    touched: CollapseHeadingRecord[],
+    options: { identity?: string | null, stagedAt?: number } = {}
+  ): boolean {
     const sync = this.deps.sync
     if (!sync) return false
     try {
-      const identity = sync.identity(pathname)
+      const identity = options.identity !== undefined ? options.identity : sync.identity(pathname)
       if (!identity) return false
-      const store = parseStoreFile(sync.readFile(this.deps.filePath))
-      const existing = store.documents[identity]?.headings ?? []
-      const merged = new Map(existing.map((heading) => [headingIdentityKey(heading), heading]))
+      const store = this.readStoreSync()
+      const entry = store.documents[identity]
+      // A save that happened after the write was staged already carries the user's
+      // newer intent, so the older staged headings must not overwrite it.
+      if (entry && options.stagedAt !== undefined && entry.updatedAt > options.stagedAt) return false
+      const merged = new Map((entry?.headings ?? []).map((heading) => [headingIdentityKey(heading), heading]))
       for (const heading of normalizeHeadings(touched)) {
         merged.set(headingIdentityKey(heading), heading)
       }
@@ -204,6 +211,22 @@ export class CollapseStateStore {
       return true
     } catch {
       return false
+    }
+  }
+
+  /**
+   * Synchronous store read for the quit flush.
+   *
+   * A fresh profile has no state file yet, and that is not a failure: the flush
+   * still has to write the headings the user just changed.
+   */
+  private readStoreSync(): StoreFile {
+    const sync = this.deps.sync
+    if (!sync) return emptyStore()
+    try {
+      return parseStoreFile(sync.readFile(this.deps.filePath))
+    } catch {
+      return emptyStore()
     }
   }
 

@@ -253,7 +253,36 @@ runs of this workflow:
 | total job | 11.1m – **15.2m** |
 
 The ceiling was 15 minutes and the worst measured run was 15.2m, so the job was
-cancelled while its tests had already finished. `timeout-minutes` is now 25,
-which is the measured worst case with headroom and keeps the same protection
-against a wedged Electron close/renderer handshake. No assertion was relaxed and
-no suite was skipped; the comment in the workflow records the measured numbers.
+cancelled while its tests had already finished.
+
+The measurement is recorded here, but the workflow's ceiling was **left at 15
+minutes**: raising it is not authorized, so the change that had been pushed on this
+branch was reverted to `origin/develop`. Until the budget is decided a Linux E2E
+run of this suite can still be cancelled after its tests pass; the job needs a
+budget that fits 11.1–15.2m. No assertion was relaxed and no suite was skipped.
+
+## D10-D12: the quit flush was bound to a path, not to a file
+
+Architecture review reproduced three boundaries with the production store:
+
+- **D10 — a fresh profile lost the flush.** `mergeSync` read the state file
+  unconditionally; with no file yet the read threw, the error was swallowed and the
+  flush became a no-op, so the last collapse before quitting was lost on a first run.
+  A missing file is now treated as an empty store.
+- **D11 — an older staged write overwrote a newer save.** The staged snapshot was
+  applied at quit with no notion of age, so a collapse staged while the record was
+  loading won over a later save that had already stored "expanded". Each staged
+  write now carries the time it was staged, and the merge is refused when the stored
+  record is newer.
+- **D12 — a replacement at the same path inherited the staged headings.** Staging
+  is keyed by pathname and the flush resolved the identity at quit time, so a file
+  deleted and recreated at that path received the previous document's headings. The
+  staged entry now records the identity of the file that was open, and the flush
+  drops it when that identity is gone or different.
+
+Red on `89b717ce`: `collapse-quit-flush.spec.ts` — 5 of 6 tests failed (missing
+file, newer save, replacement, unconfirmed identity). Green after the fix: that spec
+plus the three existing collapse store specs, 27 tests. The remaining limit is
+unchanged and not claimed to be fixed: staging is still keyed by path in the
+renderer's IPC message, so the binding is only as good as the identity captured when
+the window unloads.

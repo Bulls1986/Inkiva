@@ -65,7 +65,15 @@ export const getCollapseStateStore = (): CollapseStateStore => {
  * user just changed to main, which merges them into the record on quit instead
  * of writing a snapshot that is missing everything else.
  */
-const stagedFlush = new Map<string, Map<string, ReturnType<typeof stagedEntry>>>()
+interface StagedFlush {
+  /** Identity of the file that was open when the heading was staged. */
+  identity: string | null
+  /** When the newest staged heading was recorded. */
+  at: number
+  headings: Map<string, ReturnType<typeof stagedEntry>>
+}
+
+const stagedFlush = new Map<string, StagedFlush>()
 
 const stagedEntry = (heading: {
   key: string
@@ -81,23 +89,48 @@ const stagedEntry = (heading: {
   ancestors: [...heading.ancestors]
 })
 
-export const stageCollapseFlush = (
-  pathname: string,
-  headings: Array<Parameters<typeof stagedEntry>[0]>
-): void => {
-  const entry = stagedFlush.get(pathname) ?? new Map()
-  for (const heading of headings) {
-    const normalized = stagedEntry(heading)
-    entry.set(headingIdentityKey(normalized), normalized)
-  }
-  stagedFlush.set(pathname, entry)
+export interface StageDeps {
+  identitySync?: (pathname: string) => string | null
+  now?: () => number
 }
 
-export const flushStagedCollapseWrites = (): void => {
+export const stageCollapseFlush = (
+  pathname: string,
+  headings: Array<Parameters<typeof stagedEntry>[0]>,
+  deps: StageDeps = {}
+): void => {
+  const identitySync = deps.identitySync ?? fileIdentitySync
+  const now = deps.now ?? Date.now
+  const identity = identitySync(pathname)
+  const existing = stagedFlush.get(pathname)
+  // A different identity means this path now holds another file: the headings of
+  // the previous document must not be carried over to it.
+  const target: StagedFlush = existing && existing.identity === identity
+    ? existing
+    : { identity, at: now(), headings: new Map() }
+  for (const heading of headings) {
+    const normalized = stagedEntry(heading)
+    target.headings.set(headingIdentityKey(normalized), normalized)
+  }
+  target.at = now()
+  stagedFlush.set(pathname, target)
+}
+
+export interface FlushDeps {
+  store?: Pick<CollapseStateStore, 'mergeSync'>
+  identitySync?: (pathname: string) => string | null
+}
+
+export const flushStagedCollapseWrites = (deps: FlushDeps = {}): void => {
   if (stagedFlush.size === 0) return
-  const store = getCollapseStateStore()
-  for (const [pathname, headings] of stagedFlush) {
-    store.mergeSync(pathname, [...headings.values()])
+  const identitySync = deps.identitySync ?? fileIdentitySync
+  const store = deps.store ?? getCollapseStateStore()
+  for (const [pathname, staged] of stagedFlush) {
+    const identity = identitySync(pathname)
+    // Staging is keyed by path, but the record belongs to the file: when the
+    // identity changed (or cannot be confirmed) the staged headings are dropped.
+    if (!identity || identity !== staged.identity) continue
+    store.mergeSync(pathname, [...staged.headings.values()], { identity, stagedAt: staged.at })
   }
   stagedFlush.clear()
 }
