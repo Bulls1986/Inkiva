@@ -326,6 +326,19 @@ Scope: applies to any document size, not only large virtualised ones; the trigge
 the collapsed trailing section, not a restart (a restart only reproduces it because
 the state is restored at load).
 
+**Correction after independent re-verification (short documents).** The first version
+of the helper consulted only the hidden *ranges*, and those are only maintained on the
+virtualised path: on a short, non-virtualised document the collapsed section hid its
+blocks, no range was registered, the early return handed back the last — hidden — block,
+and Ctrl/Cmd+End again landed on an empty block. Reproduced 5/5 in the real app (short
+document, trailing section without a child heading, two trailing collapses, one root
+covering everything, no trailing blank line), each with the caret on "(empty)".
+`lastVisibleContentInDescendant()` now derives visibility from collapse *model* data —
+the heading sections' index ranges and the set of collapsed headings — in addition to the
+hidden ranges, and `_isInsideCollapsedSection()` answers that question without touching
+the DOM, the TOC or the mounted set. The E2E suite `collapse-end-key-short.spec.ts` keeps
+those five cases.
+
 Red → green: `packages/muya/src/__tests__/headingCollapseEndKey.spec.ts` — 4 of 5
 tests failed on `2d7a8306` (trailing heading, consecutive collapsed tail, whole tail
 collapsed, Home direction); green after the fix, with the collapse state and Markdown
