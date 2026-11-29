@@ -2390,25 +2390,28 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         this._refreshHeadingSections();
 
         let lastVisible: Parent | null = null;
-        let lastWithText: Content | null = null;
+        let lastReachable: Content | null = null;
         this.children.forEach((child, index) => {
             if (this._isVirtualIndexHidden(index))
                 return;
             if (this._isInsideCollapsedSection(index))
                 return;
             const candidate = child as Parent;
-            // A trailing empty paragraph is the editor's end sentinel: expanding a
-            // section materialises one, and it is part of neither the text nor a
-            // collapsed range. Landing there puts the caret on an empty line, so the
-            // last visible block that actually carries text wins.
             const content = candidate.lastContentInDescendant();
-            if (content && content.text.trim().length > 0)
-                lastWithText = content;
+            // Expanding a section materialises an empty trailing *paragraph* as the
+            // editor's end sentinel: it is covered by neither a range nor a collapsed
+            // section, and landing there puts the caret on an empty line. Only that
+            // paragraph is skipped - empty code blocks, empty list items and other
+            // editable structures stay valid targets, and their text may be empty.
+            const syntheticEndParagraph = candidate.blockName === 'paragraph'
+                && (content?.text ?? '').trim().length === 0;
+            if (content && !syntheticEndParagraph)
+                lastReachable = content;
             lastVisible = candidate;
         });
 
-        if (lastWithText)
-            return lastWithText;
+        if (lastReachable)
+            return lastReachable;
         if (!lastVisible)
             return this.lastContentInDescendant();
         return (lastVisible as Parent).lastContentInDescendant();
