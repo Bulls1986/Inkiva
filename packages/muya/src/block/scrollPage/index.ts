@@ -2370,6 +2370,64 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         return merged;
     }
 
+    /**
+     * Last content the user can actually reach.
+     *
+     * A collapsed section hides the blocks after its heading, so the tree-wide
+     * last content can sit inside a collapsed section, where setCursor() cannot
+     * place the caret and Ctrl/Cmd+End then falls back to the document start.
+     * Walk the top-level blocks backwards and take the last one whose index is not
+     * hidden: a collapsed heading itself stays visible, so a fully collapsed tail
+     * resolves to that heading.
+     */
+    lastVisibleContentInDescendant(): Content | null {
+        // The hidden *ranges* only exist on the virtualised path, so they cannot
+        // be the sole source of truth: on a short document a collapsed section
+        // hides its blocks without any range being registered, and the old
+        // early return then handed back a hidden block. Collapse state is model
+        // data (heading sections + collapsed headings), so it is consulted
+        // directly as well.
+        this._refreshHeadingSections();
+
+        let lastVisible: Parent | null = null;
+        let lastReachable: Content | null = null;
+        this.children.forEach((child, index) => {
+            if (this._isVirtualIndexHidden(index))
+                return;
+            if (this._isInsideCollapsedSection(index))
+                return;
+            const candidate = child as Parent;
+            const content = candidate.lastContentInDescendant();
+            // Expanding a section materialises an empty trailing *paragraph* as the
+            // editor's end sentinel: it is covered by neither a range nor a collapsed
+            // section, and landing there puts the caret on an empty line. Only that
+            // paragraph is skipped - empty code blocks, empty list items and other
+            // editable structures stay valid targets, and their text may be empty.
+            const syntheticEndParagraph = candidate.blockName === 'paragraph'
+                && (content?.text ?? '').trim().length === 0;
+            if (content && !syntheticEndParagraph)
+                lastReachable = content;
+            lastVisible = candidate;
+        });
+
+        if (lastReachable)
+            return lastReachable;
+        if (!lastVisible)
+            return this.lastContentInDescendant();
+        return (lastVisible as Parent).lastContentInDescendant();
+    }
+
+    /** Is this top-level index covered by a collapsed section's range? */
+    private _isInsideCollapsedSection(index: number): boolean {
+        for (const section of this._headingSections) {
+            if (index <= section.index || index >= section.end)
+                continue;
+            if (this._collapsedHeadings.has(section.block))
+                return true;
+        }
+        return false;
+    }
+
     private _isVirtualIndexHidden(index: number): boolean {
         for (const range of this._hiddenVirtualRanges ?? []) {
             if (index < range.start)

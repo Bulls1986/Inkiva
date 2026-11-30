@@ -813,9 +813,11 @@ class Content extends TreeNode {
             && !event.shiftKey
             && (event.key === 'Home' || event.key === 'End')
         ) {
+            // End must stop at the last *visible* content: the trailing section
+            // can be collapsed, and its body cannot hold a cursor.
             const target = event.key === 'Home'
                 ? this.scrollPage?.firstContentInDescendant()
-                : this.scrollPage?.lastContentInDescendant();
+                : this.scrollPage?.lastVisibleContentInDescendant();
 
             if (target) {
                 this.muya.editor.history.closeCurrentOperation();

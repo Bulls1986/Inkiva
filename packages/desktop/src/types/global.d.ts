@@ -37,6 +37,10 @@ import type {
   WorkspaceLinkIndexResult
 } from '@shared/types/documentIntelligence'
 import type {
+  CollapseHeadingRecordPayload,
+  CollapseStateRecordPayload
+} from '@shared/types/collapseState'
+import type {
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
   PdfPreviewSaveRequest,
@@ -230,6 +234,15 @@ declare global {
     list(): Promise<string[]>
   }
 
+  interface CollapseStateAPI {
+    load(pathname: string): Promise<CollapseStateRecordPayload | null>
+    save(pathname: string, headings: CollapseHeadingRecordPayload[]): Promise<void>
+    clear(pathname: string): Promise<void>
+    /** Synchronous; only the window's unload handler may call it. */
+    saveSync(pathname: string, headings: CollapseHeadingRecordPayload[]): boolean
+    stage(pathname: string, headings: CollapseHeadingRecordPayload[]): Promise<void>
+  }
+
   interface PdfPreviewAPI {
     generate(request: PdfPreviewGenerateRequest): Promise<PdfPreviewGenerateResponse>
     read(previewId: string): Promise<Uint8Array | null>
@@ -277,6 +290,7 @@ declare global {
     ripgrep: RipgrepAPI
     uploader: UploaderAPI
     documentIntelligence: DocumentIntelligenceAPI
+    collapseState: CollapseStateAPI
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI
     process: ProcessShim

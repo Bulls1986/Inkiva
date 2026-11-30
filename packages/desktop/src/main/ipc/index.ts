@@ -11,6 +11,7 @@ import { registerI18nHandlers } from './i18n'
 import { registerPerformanceHandlers } from './performance'
 import { registerDocumentIntelligenceHandlers } from './documentIntelligence'
 import { registerRecoveryHandlers } from './recovery'
+import { registerCollapseStateHandlers } from './collapseState'
 import { registerPdfPreviewHandlers } from './pdfPreview'
 
 export const registerSandboxIpcHandlers = (): void => {
@@ -27,5 +28,6 @@ export const registerSandboxIpcHandlers = (): void => {
   registerPerformanceHandlers()
   registerDocumentIntelligenceHandlers()
   registerRecoveryHandlers()
+  registerCollapseStateHandlers()
   registerPdfPreviewHandlers()
 }

@@ -18,7 +18,10 @@
       :close-on-press-escape="false"
       @close="cancelLinkCompletion"
     >
-      <label class="ag-link-completion-label" for="ag-link-completion-destination">
+      <label
+        class="ag-link-completion-label"
+        for="ag-link-completion-destination"
+      >
         {{ t('editor.linkCompletion.destination') }}
       </label>
       <input
@@ -34,7 +37,7 @@
         @keydown="handleLinkCompletionKeydown"
         @compositionstart="linkSession.setComposing(true)"
         @compositionend="handleLinkCompositionEnd"
-      />
+      >
       <div
         v-if="linkSuggestionsVisible"
         id="ag-link-completion-list"
@@ -42,19 +45,34 @@
         role="listbox"
         :aria-label="t('editor.linkCompletion.suggestions')"
       >
-        <p v-if="linkCompletionLoading" role="status">
+        <p
+          v-if="linkCompletionLoading"
+          role="status"
+        >
           {{ t('editor.linkCompletion.loading') }}
         </p>
-        <p v-else-if="linkCompletionError" role="status">
+        <p
+          v-else-if="linkCompletionError"
+          role="status"
+        >
           {{ t('editor.linkCompletion.unavailable') }}
         </p>
-        <p v-else-if="linkCompletionNeedsSave" role="status">
+        <p
+          v-else-if="linkCompletionNeedsSave"
+          role="status"
+        >
           {{ t('editor.linkCompletion.saveAsFirst') }}
         </p>
-        <p v-else-if="!linkCompletionWorkspaceAvailable" role="status">
+        <p
+          v-else-if="!linkCompletionWorkspaceAvailable"
+          role="status"
+        >
           {{ t('editor.linkCompletion.noWorkspace') }}
         </p>
-        <p v-else-if="!linkCompletionCandidates.length" role="status">
+        <p
+          v-else-if="!linkCompletionCandidates.length"
+          role="status"
+        >
           {{ t('editor.linkCompletion.noMatches') }}
         </p>
         <button
@@ -257,6 +275,10 @@ import {
 } from '@muyajs/core'
 import { exportStyledHTML, type HeaderFooterPart } from '@/util/exportHtml'
 import { applyCursor, isIndexCursor } from '@/util/cursor'
+import {
+  buildHeadingRecords,
+  resolveCollapseRestore
+} from '@/services/collapseRestore'
 import bus, { type BusEvents } from '@/bus'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
 import {
@@ -995,6 +1017,163 @@ let preSourceModeSelection: unknown = null
 // In-session document-scoped collapse state. Cross-session persistence is a
 // separate work item; this map is the boundary it will replace.
 const headingCollapseByDocument = new Map<string, IHeadingCollapseState[]>()
+
+// Cross-session persistence (F5/F6). Main keys the record by file identity, so
+// it follows the document across atomic saves and application restarts; a path
+// alone never revives state for a file that may have been replaced.
+// Written on every change rather than debounced: a user can collapse a section
+// and quit immediately, and the store write must already have happened. The
+// store serializes writes, and collapse changes are infrequent user actions.
+const outlineTexts = (): string[] =>
+  (editor.value?.getTOC() ?? []).map((item: { content: string }) => item.content)
+
+const persistCollapse = (pathname: string, state: IHeadingCollapseState[]): void => {
+  window.collapseState?.save(pathname, buildHeadingRecords(state, outlineTexts())).catch(() => {})
+}
+
+// An untitled document keeps its collapse state in the session only. When the
+// first save gives it a path (or a rename/move changes it), attach that state to
+// the file now, while the collapse is still known.
+watch(
+  () => currentFile.value?.pathname,
+  (pathname: string | undefined, previous: string | undefined) => {
+    if (!pathname || pathname === previous) { return }
+    const id = currentFile.value?.id
+    const state = id ? headingCollapseByDocument.get(id) : undefined
+    if (state && state.length > 0) { persistCollapse(pathname, state) }
+  }
+)
+
+// Cross-session persistence (F5/F6), per the architecture diagnosis:
+//  - only a user collapse writes; restore, programmatic clears and tree
+//    replacement change the UI only;
+//  - a restore is bound to a document activation generation and a
+//    user-interaction counter, so a late read cannot overwrite newer intent;
+//  - the single non-user write is a prune derived from that restore's own
+//    snapshot, committed once.
+let documentActivation = 0
+let collapseUserRevision = 0
+let insideProgrammaticCollapse = false
+
+const currentCollapseSnapshot = (): IHeadingCollapseState[] =>
+  editor.value?.getHeadingCollapseState() ?? []
+
+const applyCollapseProgrammatically = (state: IHeadingCollapseState[]): void => {
+  const previous = insideProgrammaticCollapse
+  insideProgrammaticCollapse = true
+  try {
+    editor.value?.setHeadingCollapseState(state)
+  } finally {
+    insideProgrammaticCollapse = previous
+  }
+}
+
+// A document with no session record must start fully expanded. Muya re-uses
+// heading keys when it replaces the tree, so the previous document's collapsed
+// sections would otherwise attach to this one — including an untitled document,
+// which has no record and no path.
+// Headings the user has toggled in this document. A restore must never undo one
+// of these, whatever the order of the asynchronous read and the click.
+// While a record read is in flight, a user toggle must not be written yet: the
+// snapshot at that moment still lacks the stored headings, so writing it would
+// erase the record it is racing with. The write is deferred and merged after the
+// restore settles instead.
+let collapseRestorePending = false
+let collapsePersistPending = false
+// Documents whose restore decision is final (restored, skipped, or impossible).
+// A write before that point would persist a snapshot that is missing the very
+// headings the record still has to restore, silently erasing them.
+const collapseRestoreSettled = new Set<string>()
+
+const settleCollapseRestore = (id: string): void => {
+  collapseRestoreSettled.add(id)
+  collapseRestorePending = false
+  if (!collapsePersistPending) { return }
+  collapsePersistPending = false
+  const activePath = currentFile.value?.pathname
+  if (activePath) { persistCollapse(activePath, currentCollapseSnapshot()) }
+}
+
+const userTouchedByDocument = new Map<string, Set<string>>()
+const userTouchedKeys = (documentId: string): Set<string> => {
+  let keys = userTouchedByDocument.get(documentId)
+  if (!keys) {
+    keys = new Set<string>()
+    userTouchedByDocument.set(documentId, keys)
+  }
+  return keys
+}
+
+const resetCollapseIfNoSessionRecord = (): void => {
+  const id = currentFile.value?.id
+  if (id && headingCollapseByDocument.has(id)) { return }
+  applyCollapseProgrammatically([])
+}
+
+const restoreCollapseFromDisk = async (
+  pathname: string,
+  documentId: string,
+  activation: number
+): Promise<void> => {
+  const revisionAtActivation = collapseUserRevision
+  const record = await window.collapseState?.load(pathname).catch(() => null)
+  // The user's newer intent is preserved per heading below, so a toggle made
+  // while the read was open must not discard the whole record: the headings they
+  // did not touch still have to come back. Identity and activation generation
+  // remain the discard conditions.
+  if (
+    activation !== documentActivation ||
+    currentFile.value?.id !== documentId ||
+    currentFile.value?.pathname !== pathname
+  ) {
+    return
+  }
+  if (!record || record.headings.length === 0) { return }
+  const currentState = editor.value?.getHeadingCollapseState() ?? []
+  if (currentState.length === 0) { return }
+  const engineTexts = outlineTexts()
+  const currentRecords = buildHeadingRecords(currentState, engineTexts)
+  const { collapsedKeys, staleKeys, canPrune } = resolveCollapseRestore(
+    record.headings,
+    currentRecords
+  )
+  // A heading the user toggled themselves keeps the user's value; only untouched
+  // headings take the stored record. The set is recorded from real user events,
+  // so it also covers a toggle made before the read was requested — comparing two
+  // snapshots could not tell that apart from the document's initial state.
+  const userTouched = userTouchedKeys(documentId)
+  if (collapsedKeys.length > 0 || userTouched.size > 0) {
+    const collapsed = new Set(collapsedKeys)
+    // Restoring is a UI-only transaction: the engine event must not persist it,
+    // otherwise a programmatic change would overwrite the record it came from.
+    applyCollapseProgrammatically(
+      currentRecords.map((item) => ({
+        key: item.key,
+        level: item.level,
+        collapsed: userTouched.has(item.key)
+          ? currentState.find((entry: IHeadingCollapseState) => entry.key === item.key)?.collapsed === true
+          : collapsed.has(item.key),
+        collapsible:
+          currentState.find((entry: IHeadingCollapseState) => entry.key === item.key)
+            ?.collapsible ?? true
+      }))
+    )
+  }
+  // One prune per restore transaction. It is derived from the snapshot this
+  // restore just produced, so it cannot carry another document's headings, and
+  // it is skipped when the user already acted or another document was activated.
+  if (staleKeys.length === 0 || !canPrune) { return }
+  if (revisionAtActivation !== collapseUserRevision || activation !== documentActivation) { return }
+
+  const appliedRecords = buildHeadingRecords(currentCollapseSnapshot(), engineTexts)
+  const stale = new Set(staleKeys)
+  const pruned = appliedRecords.map((item, index) =>
+    stale.has([...item.ancestors, item.text].join('/'))
+      ? { ...item, collapsed: false }
+      : item
+  )
+  window.collapseState?.save(pathname, pruned).catch(() => {})
+}
 let preSourceModeHeadingCollapse: IHeadingCollapseState[] | null = null
 let documentContentSwitching = false
 function withDocumentContentSwitch<T> (callback: () => T): T {
@@ -2688,6 +2867,59 @@ const recordTocMetric = (metric: TocMetric): void => {
 const refreshEditorToc = (force = true): void => {
   if (!editor.value) return
   editorStore.UPDATE_TOC(editor.value.getTOC(), force)
+  maybeRestoreCollapseFromDisk()
+}
+
+// Restoring waits for the logical outline: an engine that is still mounting
+// headings would report a partial list and the record would look stale. A short
+// not-ready window must not consume the attempt.
+const collapseRestoreAttempted = new Set<string>()
+const maybeRestoreCollapseFromDisk = (): void => {
+  const id = currentFile.value?.id
+  const pathname = currentFile.value?.pathname
+  if (!id) { return }
+  if (!pathname) {
+    // Untitled documents have no record and never will: the engine still carries
+    // the previous tree's heading keys, so they must be cleared explicitly here.
+    // This is the only point reached for a pathless document after its tree is
+    // in place, and the clear is programmatic, so nothing is persisted.
+    applyCollapseProgrammatically([])
+    settleCollapseRestore(id)
+    return
+  }
+  // Only a completed attempt skips the restore. A session cache entry is not a
+  // reason to skip: the user may have collapsed something before the read, and
+  // the record still has to restore the headings they did not touch.
+  if (collapseRestoreAttempted.has(id)) {
+    settleCollapseRestore(id)
+    return
+  }
+  if ((editor.value?.getTOC().length ?? 0) === 0) { return }
+
+  // Starting point for a document without a session record is fully expanded, but
+  // a heading the user already toggled keeps its value: this clear must not undo
+  // their intent. It is programmatic, so nothing here is persisted.
+  const touched = userTouchedKeys(id)
+  const snapshot = editor.value?.getHeadingCollapseState() ?? []
+  applyCollapseProgrammatically(
+    touched.size === 0
+      ? []
+      : snapshot.map((item: IHeadingCollapseState) =>
+        touched.has(item.key) ? item : { ...item, collapsed: false }
+      )
+  )
+  collapseRestoreAttempted.add(id)
+  collapseRestorePending = true
+  restoreCollapseFromDisk(pathname, id, documentActivation)
+    .catch(() => {})
+    .finally(() => settleCollapseRestore(id))
+}
+
+// Every document activation opens a new generation, so a restore started for an
+// earlier document (or an earlier activation of the same one) is discarded.
+const beginCollapseActivation = (): void => {
+  documentActivation += 1
+  collapseUserRevision = 0
 }
 
 // US09 — delayed caret/viewport restoration is allowed to complete only while
@@ -2987,6 +3219,9 @@ const setMarkdownToEditor = (payload: unknown) => {
   if (isStaleEditorEvent(id, currentFile.value?.id)) return
   if (editor.value) {
     invalidateEditorCommandContext(id)
+    // A content load/switch begins a new activation: any restore still in flight
+    // for the previous document (or the previous selection of this one) is stale.
+    if (!contentAlreadyLoaded) { beginCollapseActivation() }
     if (!contentAlreadyLoaded) {
       beginEditorPerformanceOperation(id)
     }
@@ -3006,6 +3241,7 @@ const setMarkdownToEditor = (payload: unknown) => {
         withDocumentContentSwitch(() => editor.value.setContent(newMarkdown ?? ''))
       )
       editorLayoutReconciler?.reset(true)
+      resetCollapseIfNoSessionRecord()
     }
     // The freshly loaded content is this tab's clean baseline (id 0). History
     // comparison needs Muya's normalized serialization, but the authoritative
@@ -3038,6 +3274,10 @@ const setMarkdownToEditor = (payload: unknown) => {
         runWhenEditorRenderComplete(id, () => {
           editor.value?.setHeadingCollapseState(savedCollapse)
         })
+      }
+      const pathname = currentFile.value?.pathname
+      if (!savedCollapse && pathname) {
+        runWhenEditorRenderComplete(id, () => maybeRestoreCollapseFromDisk())
       }
     }
     // A freshly created/opened tab should be ready to type into.
@@ -3192,6 +3432,7 @@ const handleFileChange = (payload: unknown) => {
         resetSyntheticHistory(id, newMarkdown)
       }
       withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
+      resetCollapseIfNoSessionRecord()
       refreshEditorTocWhenReady(id)
       if (newCursor) {
         applyCursor(editor.value, newCursor)
@@ -3223,6 +3464,7 @@ const handleFileChange = (payload: unknown) => {
             )
           )
         )
+        resetCollapseIfNoSessionRecord()
       } else {
         recordEditorSetContent('markdown')
         measureEditorActivationPhase('set-content-markdown', () =>
@@ -3274,6 +3516,11 @@ const handleFileChange = (payload: unknown) => {
         runWhenEditorRenderComplete(id, () => {
           editor.value?.setHeadingCollapseState(savedCollapse)
         })
+      } else {
+        const pathname = currentFile.value?.pathname
+        if (pathname) {
+          runWhenEditorRenderComplete(id, () => maybeRestoreCollapseFromDisk())
+        }
       }
     }
   } else if (newCursor) {
@@ -3772,9 +4019,56 @@ onMounted(() => {
   editor.value.on(
     'heading-collapse-change',
     ({ state }: { state: IHeadingCollapseState[] }) => {
+      // Programmatic changes (restore, clear, tree replacement) update the UI and
+      // never write: a restore that persisted itself would overwrite the record it
+      // was read from.
+      // A tree replacement emits this while the old tree is still in place and the
+      // store already points at the NEW document. Caching here would file the
+      // previous document's collapse state under the new one, which is exactly how
+      // B inherited A (and how it got persisted on the next click).
       if (documentContentSwitching) { return }
-      if (currentFile.value?.id) {
-        headingCollapseByDocument.set(currentFile.value.id, state)
+      if (insideProgrammaticCollapse) {
+        if (currentFile.value?.id) {
+          headingCollapseByDocument.set(currentFile.value.id, state)
+        }
+        return
+      }
+      // A real user action: newer intent invalidates any restore still in flight.
+      collapseUserRevision += 1
+      const userId = currentFile.value?.id
+      if (userId) {
+        const previousState = headingCollapseByDocument.get(userId) ?? []
+        const touched = userTouchedKeys(userId)
+        if (previousState.length === 0) {
+          // Nothing cached yet, so a baseline diff is impossible. A collapse the
+          // user just made is still theirs; expanding an already expanded heading
+          // changes nothing and needs no record.
+          for (const entry of state) {
+            if (entry.collapsed) { touched.add(entry.key) }
+          }
+        }
+        for (const entry of state) {
+          const before = previousState.find((item: IHeadingCollapseState) => item.key === entry.key)
+          if (before && before.collapsed !== entry.collapsed) { touched.add(entry.key) }
+        }
+        headingCollapseByDocument.set(userId, state)
+      }
+      const pathname = currentFile.value?.pathname
+      if (pathname) {
+        if (collapseRestorePending || (userId && !collapseRestoreSettled.has(userId))) {
+          collapsePersistPending = true
+          // Quitting inside this window cannot wait for the read, and writing the
+          // whole snapshot would erase the headings the record still holds. Hand
+          // main only what the user just changed; it merges that on quit.
+          const touchedRecords = buildHeadingRecords(state, outlineTexts()).filter((record) =>
+            userId ? userTouchedKeys(userId).has(record.key) : false
+          )
+          if (touchedRecords.length > 0) {
+            window.collapseState?.stage(pathname, touchedRecords).catch(() => {})
+          }
+        } else {
+          persistCollapse(pathname, state)
+        }
       }
       tocScrollSync?.update(visibleTocItems())
       tocScrollSync?.refresh()

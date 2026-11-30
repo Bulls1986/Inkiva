@@ -23,6 +23,10 @@ import {
   type RipgrepRequest
 } from '@shared/types/ipc'
 import {
+  COLLAPSE_STATE_CHANNELS,
+  type CollapseHeadingRecordPayload
+} from '@shared/types/collapseState'
+import {
   DOCUMENT_INTELLIGENCE_CHANNELS,
   type ApplyRenameRepairRequest,
   type LocalHistoryCreateRequest,
@@ -409,6 +413,19 @@ const documentIntelligenceAPI = {
   pruneHistory: () => invoke(DOCUMENT_INTELLIGENCE_CHANNELS.pruneHistory)
 }
 
+const collapseStateAPI = {
+  load: (pathname: string) => invoke(COLLAPSE_STATE_CHANNELS.load, pathname),
+  save: (pathname: string, headings: CollapseHeadingRecordPayload[]) =>
+    invoke(COLLAPSE_STATE_CHANNELS.save, pathname, headings),
+  clear: (pathname: string) => invoke(COLLAPSE_STATE_CHANNELS.clear, pathname),
+  // Used only from the window's unload handler; nothing can be awaited there.
+  saveSync: (pathname: string, headings: CollapseHeadingRecordPayload[]) =>
+    ipcWrapper.sendSync(COLLAPSE_STATE_CHANNELS.saveSync, pathname, headings),
+  /** Hand a deferred write to main, which merges it when the app quits. */
+  stage: (pathname: string, headings: CollapseHeadingRecordPayload[]) =>
+    invoke(COLLAPSE_STATE_CHANNELS.stage, pathname, headings)
+}
+
 const pdfPreviewAPI = {
   generate: (request: PdfPreviewGenerateRequest) =>
     invoke(PDF_PREVIEW_CHANNELS.generate, request),
@@ -495,6 +512,7 @@ try {
   contextBridge.exposeInMainWorld('ripgrep', ripgrepAPI)
   contextBridge.exposeInMainWorld('uploader', uploaderAPI)
   contextBridge.exposeInMainWorld('documentIntelligence', documentIntelligenceAPI)
+  contextBridge.exposeInMainWorld('collapseState', collapseStateAPI)
   contextBridge.exposeInMainWorld('pdfPreview', pdfPreviewAPI)
   contextBridge.exposeInMainWorld('fonts', fontsAPI)
 } catch (error) {
