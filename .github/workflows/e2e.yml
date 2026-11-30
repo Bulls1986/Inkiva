@@ -24,9 +24,11 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     # A wedged Electron close/renderer handshake must fail the job instead of
-    # consuming a runner indefinitely. The suite normally completes in about
-    # five minutes on this runner.
-    timeout-minutes: 15
+    # consuming a runner indefinitely. The measured job duration is 12-14m today
+    # (worst observed 15.2m, and a run whose tests had already passed was once
+    # cancelled by the old 15m ceiling), so the budget follows the measurement
+    # with headroom while keeping the protection against a wedged run.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
