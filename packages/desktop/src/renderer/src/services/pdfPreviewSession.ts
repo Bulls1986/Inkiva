@@ -422,7 +422,6 @@ export class PdfPreviewSession {
     console.log('[pdf-status]', this.state.status, '->', next, 'seq=' + this.sequence)
   }
 
-
   /**
    * The preview was invalidated while the save was in flight (edited document,
    * changed settings, changed resource, or a cancelled session). Leave a
