@@ -98,6 +98,8 @@ test('sidebar scrollbars stay clear of the resize handle at every size and zoom'
 
       expect(info.panels.length, scenario.name + ': outline must overflow').toBeGreaterThan(0)
       expect(info.drag, scenario.name + ': resize handle present').not.toBeNull()
+      const drag = info.drag
+      if (!drag) throw new Error(scenario.name + ': resize handle missing')
 
       for (const panel of info.panels) {
         // The scrollbar gutter ends at the panel's right edge; the resize handle
@@ -105,7 +107,7 @@ test('sidebar scrollbars stay clear of the resize handle at every size and zoom'
         expect(
           panel.rect.r,
           scenario.name + ': scrollbar of ' + panel.cls + ' runs under the handle'
-        ).toBeLessThanOrEqual((info.drag as any).l + 0.5)
+        ).toBeLessThanOrEqual(drag.l + 0.5)
       }
 
       // Real interaction: clicking the track must scroll, not resize.
@@ -136,8 +138,10 @@ test('sidebar scrollbars stay clear of the resize handle at every size and zoom'
     // The 5px handle must still resize the sidebar.
     await setWindow(app, page, 1200, 800, 1)
     const before = await geometry(page)
-    const handleX = (before.drag as any).l + ((before.drag as any).r - (before.drag as any).l) / 2
-    const handleY = ((before.drag as any).t + (before.drag as any).b) / 2
+    const resizeDrag = before.drag
+    if (!resizeDrag) throw new Error('1200x800: resize handle missing')
+    const handleX = resizeDrag.l + (resizeDrag.r - resizeDrag.l) / 2
+    const handleY = (resizeDrag.t + resizeDrag.b) / 2
     await page.mouse.move(handleX, handleY)
     await page.mouse.down()
     await page.mouse.move(handleX + 60, handleY, { steps: 8 })
