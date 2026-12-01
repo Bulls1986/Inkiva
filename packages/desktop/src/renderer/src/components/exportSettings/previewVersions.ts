@@ -1,4 +1,5 @@
 import type { PdfPreviewVersionSnapshot, PdfResourceSnapshot } from '@/services/pdfPreviewSession'
+import { extractAuthorImageUrls, fileUrlToLocalPath } from '@shared/pdf/authorImageHtml'
 
 /**
  * Version snapshots that decide whether a preview is still the current one.
@@ -19,43 +20,33 @@ export const hashString = (value: string): string => {
   return (hash >>> 0).toString(16)
 }
 
-const IMG_SRC_REG = /<img\b[^>]*?\ssrc="([^"]*)"/gi
-
 export const computeSettingsVersion = (options: Record<string, unknown>): string => {
   const { reuseLastPath: _reuseLastPath, ...rest } = options
   return hashString(JSON.stringify(rest))
 }
 
 /**
- * Resource snapshot for the generated HTML: referenced images plus the export
- * CSS that was inlined into it. A missing/added image or a theme change makes
- * the old preview stale (P2/P7).
+ * Resource snapshot for the generated HTML: referenced author images (including
+ * `<picture>` / `<source srcset>` / `<img srcset>` outside generated diagrams)
+ * plus the export CSS that was inlined into it.
  */
 export const computeResourceVersion = (html: string, extraCss: string): string => {
-  const sources: string[] = []
-  IMG_SRC_REG.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = IMG_SRC_REG.exec(html)) !== null) {
-    sources.push(match[1] ?? '')
-  }
+  const sources = extractAuthorImageUrls(html)
   return hashString(sources.join('\n') + '\n' + extraCss)
 }
 
 /**
- * Local images the exported HTML embeds as absolute `file://` URLs. These are the
- * resources whose on-disk change must invalidate a generated preview.
+ * Local images the exported HTML embeds as absolute `file://` URLs across
+ * `<img src>`, `<img srcset>`, and `<source srcset>`. These are the manifest
+ * resources whose on-disk change must invalidate a generated preview (S-01).
  */
 export const extractLocalImagePaths = (html: string): string[] => {
   const paths: string[] = []
-  IMG_SRC_REG.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = IMG_SRC_REG.exec(html)) !== null) {
-    const src = match[1] ?? ''
-    if (!src.toLowerCase().startsWith('file://')) continue
-    let path = decodeURI(src.slice('file://'.length))
-    // `file:///E:/x.png` keeps a leading slash in front of a Windows drive.
-    if (/^\/[a-zA-Z]:[\\/]/.test(path)) path = path.slice(1)
-    if (!paths.includes(path)) paths.push(path)
+  for (const src of extractAuthorImageUrls(html)) {
+    const localPath = fileUrlToLocalPath(src)
+    if (localPath && !paths.includes(localPath)) {
+      paths.push(localPath)
+    }
   }
   return paths
 }

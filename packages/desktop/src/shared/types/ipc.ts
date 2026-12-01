@@ -37,12 +37,16 @@ import type {
   CollapseStateRecordPayload
 } from './collapseState'
 import type {
+  PdfImageDimensionLookupRequest,
+  PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
+  PdfPreviewInvalidateReason,
   PdfPreviewPrepareSaveResponse,
   PdfPreviewSaveRequest,
-  PdfPreviewSaveResponse
+  PdfPreviewSaveResponse,
+  PdfResolvedImageDimension
 } from './pdfPreview'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
@@ -161,6 +165,10 @@ export interface IpcInvokeChannels {
   'mt::pdf-preview::commit-save': {
     args: [request: PdfPreviewCommitSaveRequest]
     ret: PdfPreviewSaveResponse
+  }
+  'mt::pdf-preview::resolve-image-dimensions': {
+    args: [request: PdfImageDimensionLookupRequest]
+    ret: Array<PdfResolvedImageDimension | null>
   }
   'mt::document-intelligence::index-workspace': {
     args: [rootPath: string | null]
@@ -374,6 +382,8 @@ export interface IpcSendChannels {
   'mt::rg::cancel': [searchId: string]
   'mt::pdf-preview::cancel': []
   'mt::pdf-preview::release': [previewId: string]
+  'mt::pdf-preview::invalidate': [reason: PdfPreviewInvalidateReason]
+  'mt::pdf-preview::record-image-dimension': [report: PdfImageDimensionReport]
   'mt::save-and-close-tabs': [tabs: UnsavedFile[]]
   'mt::save-tabs': [tabs: UnsavedFile[]]
   'mt::select-default-directory-to-open': []

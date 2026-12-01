@@ -14,6 +14,11 @@ import App from './app'
 import { t } from './i18n'
 import { registerSandboxIpcHandlers } from './ipc'
 import { captureConfig, mainPerformance } from './performance/runtime'
+import { flushShutdownWithBudget } from './pdfPreview/imageDimensionStore'
+import {
+  flushImageDimensionsOnQuit,
+  hasPdfImageDimensionStore
+} from './pdfPreview/imageDimensionService'
 
 // Set version strings into global and process.versions
 process.env.INKIVA_VERSION = INKIVA_VERSION
@@ -118,24 +123,35 @@ try {
 const appController = new App(accessor, args as unknown as { _: string[] })
 appController.init()
 
-// A report is written only when both capture and an explicit output directory
-// are configured. Hold the final quit long enough to finish the local write;
-// normal production shutdown has no extra asynchronous work.
-let performanceFlushStarted = false
+// Share a single <= 1500ms parallel shutdown budget across any async exit flushes
+// (persistent PDF image dimensions + optional performance report) so quitting
+// never blocks serially or stalls on slow disks (C-10).
+const SHUTDOWN_FLUSH_BUDGET_MS = 1500
+let shutdownFlushStarted = false
 app.on('before-quit', (event) => {
-  if (performanceFlushStarted || !mainPerformance.enabled || !captureConfig.reportDirectory) return
+  const shouldFlushPerformance = mainPerformance.enabled && !!captureConfig.reportDirectory
+  const shouldFlushDimensions = hasPdfImageDimensionStore()
+  if (shutdownFlushStarted || (!shouldFlushPerformance && !shouldFlushDimensions)) return
 
   event.preventDefault()
-  performanceFlushStarted = true
-  void mainPerformance
-    .flush()
-    .then((result) => {
-      if (!result.ok) log.error('Unable to write performance report:', result.error)
-    })
-    .catch((error: unknown) => {
-      log.error('Unable to flush performance report:', error)
-    })
-    .finally(() => app.quit())
+  shutdownFlushStarted = true
+  const tasks: Array<() => Promise<unknown>> = []
+  if (shouldFlushDimensions) {
+    tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))
+  }
+  if (shouldFlushPerformance) {
+    tasks.push(() =>
+      mainPerformance
+        .flush()
+        .then((result) => {
+          if (!result.ok) log.error('Unable to write performance report:', result.error)
+        })
+        .catch((error: unknown) => {
+          log.error('Unable to flush performance report:', error)
+        })
+    )
+  }
+  void flushShutdownWithBudget(tasks, SHUTDOWN_FLUSH_BUDGET_MS).finally(() => app.quit())
 })
 
 // Quit when all windows are closed (except on macOS)

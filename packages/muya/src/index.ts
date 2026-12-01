@@ -11,7 +11,13 @@ export type { IMarkdownWysiwygSafetyOptions } from './state/markdownWysiwygSafet
 export { renderToStaticHTML } from './state/renderToStaticHTML';
 export type { IRenderToStaticHTMLOptions } from './state/renderToStaticHTML';
 export type { TState } from './state/types';
-export type { IMuyaOptions, ITableOverwriteRequest, ITableResizeRequest } from './types';
+export type {
+    IImageActionState,
+    IImageDecodedEvidence,
+    IMuyaOptions,
+    ITableOverwriteRequest,
+    ITableResizeRequest,
+} from './types';
 
 export { CodeBlockLanguageSelector } from './ui/codeBlockLanguageSelector';
 // Export ui tools.
@@ -34,5 +40,5 @@ export { TableDragBar } from './ui/tableDragBar';
 export { TableRowColumMenu } from './ui/tableRowColumMenu';
 export type { IImageInfo } from './utils/image';
 export { getImageInfo } from './utils/image';
-export { escapeHTML, sanitize, unescapeHTML, wordCount } from './utils/index';
+export { escapeHTML, sanitize, stripMuyaCacheParam, unescapeHTML, wordCount } from './utils/index';
 export { generateGithubSlug } from './utils/slug';

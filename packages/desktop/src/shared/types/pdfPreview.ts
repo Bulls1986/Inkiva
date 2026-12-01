@@ -15,8 +15,68 @@ export const PDF_PREVIEW_CHANNELS = {
   prepareSave: 'mt::pdf-preview::prepare-save',
   commitSave: 'mt::pdf-preview::commit-save',
   cancel: 'mt::pdf-preview::cancel',
-  release: 'mt::pdf-preview::release'
+  release: 'mt::pdf-preview::release',
+  invalidate: 'mt::pdf-preview::invalidate',
+  recordImageDimension: 'mt::pdf-preview::record-image-dimension',
+  resolveImageDimensions: 'mt::pdf-preview::resolve-image-dimensions'
 } as const
+
+export type PdfPreviewInvalidateReason = 'settings' | 'document' | 'resources'
+
+export interface PdfPreviewMissingImageSummary {
+  index: number
+  alt: string
+  knownSize: boolean
+  layoutKind: 'block' | 'inline'
+}
+
+export interface PdfImageDimensionReport {
+  documentPath?: string | null
+  ephemeralDocId?: string
+  snapshotHash?: string | null
+  origin: 'editor' | 'pdf'
+  occurrenceKey?: string
+  syntaxKind: 'markdown' | 'reference' | 'html'
+  rawSrc: string
+  sourceIdentity: string
+  refLabel?: string
+  declaredWidth?: string | number | null
+  declaredHeight?: string | number | null
+  blockContainerKind: string
+  prevContext: string
+  nextContext: string
+  naturalWidth: number
+  naturalHeight: number
+  lastBoxWidth?: number
+  lastBoxHeight?: number
+  layoutSignature?: string
+}
+
+export interface PdfImageDimensionLookupRequest {
+  documentPath?: string | null
+  ephemeralDocId?: string
+  snapshotHash?: string | null
+  refs: Array<{
+    syntaxKind: 'markdown' | 'reference' | 'html'
+    rawSrc: string
+    sourceIdentity?: string
+    refLabel?: string
+    declaredWidth?: string | number | null
+    declaredHeight?: string | number | null
+    blockContainerKind: string
+    prevContext: string
+    nextContext: string
+  }>
+}
+
+export interface PdfResolvedImageDimension {
+  naturalWidth: number
+  naturalHeight: number
+  origin: 'editor' | 'pdf'
+  lastBoxWidth?: number
+  lastBoxHeight?: number
+  layoutSignature?: string
+}
 
 export interface PdfPreviewPageOptions {
   pageSize?: string
@@ -57,7 +117,13 @@ export type PdfPreviewFailureCode =
   | 'save-failed'
 
 export type PdfPreviewGenerateResponse =
-  | { ok: true, previewId: string, byteLength: number }
+  | {
+    ok: true
+    previewId: string
+    byteLength: number
+    missingImageCount?: number
+    missingImages?: PdfPreviewMissingImageSummary[]
+  }
   | { ok: false, code: PdfPreviewFailureCode, message: string }
 
 export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
@@ -71,7 +137,14 @@ export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
 }
 
 export type PdfPreviewSaveResponse =
-  | { ok: true, status: 'saved', filePath: string, byteLength: number }
+  | {
+    ok: true
+    status: 'saved'
+    filePath: string
+    byteLength: number
+    missingImageCount?: number
+    missingImages?: PdfPreviewMissingImageSummary[]
+  }
   | { ok: true, status: 'canceled' }
   | { ok: false, code: PdfPreviewFailureCode, message: string }
 

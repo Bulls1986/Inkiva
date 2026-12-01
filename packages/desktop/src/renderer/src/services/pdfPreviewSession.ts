@@ -6,6 +6,8 @@ import type {
 import type {
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
+  PdfPreviewInvalidateReason,
+  PdfPreviewMissingImageSummary,
   PdfPreviewPageOptions,
   PdfPreviewSaveRequest,
   PdfPreviewSaveResponse
@@ -69,6 +71,8 @@ export interface PdfPreviewSessionDeps {
   save(request: PdfPreviewSaveRequest): Promise<PdfPreviewSaveResponse>
   cancel(): void
   release(previewId: string): void
+  /** ARCH-02 typed invalidation push so main revokes any parked save permit. */
+  invalidate?(reason: PdfPreviewInvalidateReason): void
   openDocument(bytes: Uint8Array): Promise<PdfDocumentLike>
   /**
    * Re-read one resource's content identity. `null` means the file is gone or
@@ -92,6 +96,10 @@ export interface PdfPreviewState {
   resources: PdfResourceSnapshot[]
   /** Referenced images that could not be read when the preview was generated. */
   missingResources: string[]
+  /** Per-reference missing-image summaries returned by the isolated print shell. */
+  missingImages: PdfPreviewMissingImageSummary[]
+  /** Authoritative missing-image count for the current preview. */
+  missingImageCount: number
   /** Test-mode status trail; surfaced in the DOM so E2E failures are diagnosable. */
   events: string[]
 }
@@ -124,6 +132,8 @@ export class PdfPreviewSession {
       versions: null,
       resources: [],
       missingResources: [],
+      missingImages: [],
+      missingImageCount: 0,
       events: []
     })
   }
@@ -145,6 +155,8 @@ export class PdfPreviewSession {
     this.state.missingResources = this.state.resources
       .filter((resource) => resource.hash === null)
       .map((resource) => resource.path)
+    this.state.missingImages = []
+    this.state.missingImageCount = 0
 
     const request: PdfPreviewGenerateRequest = {
       ...input.versions,
@@ -188,6 +200,9 @@ export class PdfPreviewSession {
     this.state.previewId = generated.previewId
     this.state.pageCount = document.numPages
     this.state.currentPage = 1
+    this.state.missingImages = generated.missingImages ?? []
+    this.state.missingImageCount =
+      generated.missingImageCount ?? this.state.missingImages.length
     this.setStatus('ready')
   }
 
@@ -196,6 +211,7 @@ export class PdfPreviewSession {
   }
 
   invalidate(reason: 'settings' | 'document' | 'resources'): void {
+    this.deps.invalidate?.(reason)
     // A save in flight (native dialog open) must not survive an invalidation:
     // bump the sequence so the post-dialog checks fail and nothing is written.
     // The UI status stays 'saving' until the dialog returns.
@@ -212,6 +228,7 @@ export class PdfPreviewSession {
       return
     }
     if (this.state.status === 'ready' || this.state.status === 'saved') {
+      this.sequence += 1
       this.setStatus('stale')
       this.state.message = null
       if (reason === 'document') {
@@ -250,7 +267,7 @@ export class PdfPreviewSession {
       this.state.error = 'A referenced image changed on disk. Generate the preview again.'
       return 'blocked'
     }
-    if (sequence !== this.sequence) return 'blocked'
+    if (sequence !== this.sequence || this.state.status !== 'ready') return 'blocked'
 
     this.setStatus('saving')
     this.state.error = null
@@ -474,6 +491,8 @@ export class PdfPreviewSession {
     this.state.versions = null
     this.state.resources = []
     this.state.missingResources = []
+    this.state.missingImages = []
+    this.state.missingImageCount = 0
   }
 
   private dropDocumentInBackground(): void {

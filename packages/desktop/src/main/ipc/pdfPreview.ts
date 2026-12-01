@@ -1,4 +1,11 @@
-import { BrowserWindow, app, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import {
+  BrowserWindow,
+  app,
+  dialog,
+  ipcMain,
+  session,
+  type IpcMainInvokeEvent
+} from 'electron'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -7,11 +14,30 @@ import writeFileAtomic from 'write-file-atomic'
 
 import {
   PDF_PREVIEW_CHANNELS,
+  type PdfImageDimensionLookupRequest,
+  type PdfImageDimensionReport,
   type PdfPreviewGenerateRequest,
   type PdfPreviewGenerateResponse,
+  type PdfPreviewInvalidateReason,
   type PdfPreviewSaveRequest,
   type PdfPreviewSaveResponse
 } from '@shared/types/pdfPreview'
+import { inspectPhysicalFile } from '../filesystem/atomicSaveReceipt'
+import { getPdfImageDimensionStore } from '../pdfPreview/imageDimensionService'
+import {
+  PDF_PRINT_PARTITION,
+  buildAuthorImageSettlementPayload,
+  buildBlankShellHtml,
+  buildSettlementEvalScript,
+  collectAuthorizedLocalPathsFromHtml,
+  computePrintViewportSize,
+  createPartitionRequestRouter,
+  normalizeAuthorizedLocalPath,
+  raceWithPageLifecycle,
+  type PartitionRequestRouter,
+  type PrintPageSettlementResult
+} from '../pdfPreview/isolatedPrintShell'
+import type { PdfPageSizeOptions } from '../pdfPreview/pageOptions'
 import {
   PdfPreviewService,
   type PdfPreviewFailureLike,
@@ -24,6 +50,29 @@ import {
 
 const servicesBySender = new Map<number, PdfPreviewService>()
 const lastTargetBySender = new Map<number, string>()
+let printPartitionRouter: PartitionRequestRouter | null = null
+
+const getPrintPartitionRouter = (): PartitionRequestRouter => {
+  if (!printPartitionRouter) {
+    // Dedicated non-persistent partition isolates print jobs from editor cookies
+    // and never overrides session.defaultSession.webRequest (C-05 / S-02).
+    const printSession = session.fromPartition(PDF_PRINT_PARTITION, { cache: false })
+    printPartitionRouter = createPartitionRequestRouter({
+      webRequest: {
+        onBeforeRequest: (cb) => {
+          printSession.webRequest.onBeforeRequest(cb as Parameters<Electron.WebRequest['onBeforeRequest']>[0])
+        },
+        onCompleted: (cb) => {
+          printSession.webRequest.onCompleted(cb as Parameters<Electron.WebRequest['onCompleted']>[0])
+        },
+        onErrorOccurred: (cb) => {
+          printSession.webRequest.onErrorOccurred(cb as Parameters<Electron.WebRequest['onErrorOccurred']>[0])
+        }
+      }
+    })
+  }
+  return printPartitionRouter
+}
 
 const PRINT_PAGE_TIMEOUT_MS = 30000
 
@@ -45,16 +94,17 @@ const temporaryPreviewRoot = (): string =>
 
 /**
  * The isolated print page. It renders the export HTML alone (no editor DOM, no
- * application state) and is thrown away after one job: the Windows spike showed
- * that two printToPDF submissions on one webContents can take the process down,
- * so callers must create a new page for every generation.
+ * application state) inside a non-persistent `inkiva-pdf-print` partition and
+ * is thrown away after one job (S-01 ~ S-04).
  */
-const createIsolatedPrintPage = (): PdfPrintPage => {
+const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage => {
+  const viewport = computePrintViewportSize(pageOptions)
   const win = new BrowserWindow({
     show: false,
-    width: 794,
-    height: 1123,
+    width: viewport.width,
+    height: viewport.height,
     webPreferences: {
+      partition: PDF_PRINT_PARTITION,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -62,49 +112,95 @@ const createIsolatedPrintPage = (): PdfPrintPage => {
       backgroundThrottling: false
     }
   })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event) => {
+    event.preventDefault()
+  })
+
   const htmlPath = path.join(
     temporaryPreviewRoot(),
     'print-' + process.pid + '-' + Math.random().toString(36).slice(2) + '.html'
   )
+  const abortController = new AbortController()
+  let registration: { dispose: () => void } | null = null
   let destroyedPromise: Promise<void> | null = null
 
-  const cleanupHtml = async(): Promise<void> => {
+  const detachDebugger = (): void => {
+    try {
+      if (!win.isDestroyed() && !win.webContents.isDestroyed() && win.webContents.debugger.isAttached()) {
+        win.webContents.debugger.detach()
+      }
+    } catch {
+      // Already detached or window gone.
+    }
+  }
+
+  const cleanupResources = async(): Promise<void> => {
+    detachDebugger()
+    registration?.dispose()
+    registration = null
     await fs.rm(htmlPath, { force: true }).catch(() => {})
   }
 
   return {
-    async loadHtml(html: string): Promise<void> {
-      await fs.mkdir(path.dirname(htmlPath), { recursive: true })
-      await fs.writeFile(htmlPath, html, 'utf8')
-      await win.loadFile(htmlPath)
-      // Fonts and images change pagination, so the page must be settled before
-      // printing; a bounded wait here keeps a broken resource from hanging the
-      // dialog, and the service's own timeout still bounds the whole job.
-      await win.webContents.executeJavaScript(
-        `(async () => {
-          if (document.fonts && document.fonts.ready) {
-            await document.fonts.ready
-          }
-          await Promise.all(Array.from(document.images).map((img) =>
-            img.complete
-              ? Promise.resolve()
-              : new Promise((resolve) => {
-                  img.addEventListener('load', resolve, { once: true })
-                  img.addEventListener('error', resolve, { once: true })
-                })
-          ))
-          return true
-        })()`,
-        true
+    async loadHtml(html: string) {
+      const allowedPaths = collectAuthorizedLocalPathsFromHtml(html)
+      registration?.dispose()
+      registration = getPrintPartitionRouter().register(
+        win.webContents.id,
+        allowedPaths,
+        htmlPath
       )
+
+      const { shellHtml, articleHtml } = buildBlankShellHtml(html)
+      await fs.mkdir(path.dirname(htmlPath), { recursive: true })
+      await fs.writeFile(htmlPath, shellHtml, 'utf8')
+
+      await raceWithPageLifecycle(
+        win,
+        win.webContents,
+        abortController.signal,
+        win.loadFile(htmlPath)
+      )
+
+      let settled: PrintPageSettlementResult | null = null
+      try {
+        win.webContents.debugger.attach('1.3')
+        await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+          media: 'print'
+        })
+        const payload = buildAuthorImageSettlementPayload({ articleHtml })
+        settled = (await raceWithPageLifecycle(
+          win,
+          win.webContents,
+          abortController.signal,
+          win.webContents.executeJavaScript(buildSettlementEvalScript(payload), true)
+        )) as PrintPageSettlementResult
+      } finally {
+        detachDebugger()
+      }
+
+      const authorizedSelected = (settled?.selectedLocalPaths ?? []).filter((localPath) =>
+        allowedPaths.has(normalizeAuthorizedLocalPath(localPath))
+      )
+      return {
+        missingImages: settled?.missingImages ?? [],
+        selectedLocalPaths: authorizedSelected
+      }
     },
     printToPdf(options: Record<string, unknown>): Promise<Uint8Array> {
-      return win.webContents.printToPDF(
-        options as Electron.PrintToPDFOptions
-      ) as Promise<Uint8Array>
+      return raceWithPageLifecycle(
+        win,
+        win.webContents,
+        abortController.signal,
+        win.webContents.printToPDF(
+          options as Electron.PrintToPDFOptions
+        ) as Promise<Uint8Array>
+      )
     },
     destroy(): Promise<void> {
       if (destroyedPromise) return destroyedPromise
+      abortController.abort()
       destroyedPromise = new Promise<void>((resolve) => {
         let settled = false
         const timers: { fallback?: ReturnType<typeof setTimeout> } = {}
@@ -112,7 +208,7 @@ const createIsolatedPrintPage = (): PdfPrintPage => {
           if (settled) return
           settled = true
           if (timers.fallback) clearTimeout(timers.fallback)
-          cleanupHtml().finally(() => resolve())
+          cleanupResources().finally(() => resolve())
         }
         if (win.isDestroyed() || win.webContents.isDestroyed()) {
           finished()
@@ -275,4 +371,45 @@ export const registerPdfPreviewHandlers = (): void => {
   ipcMain.on(PDF_PREVIEW_CHANNELS.release, (event, previewId: string) => {
     getService(event).release(previewId)
   })
+
+  ipcMain.on(
+    PDF_PREVIEW_CHANNELS.invalidate,
+    (event, reason: PdfPreviewInvalidateReason) => {
+      getService(event).invalidate(reason)
+    }
+  )
+
+  ipcMain.on(
+    PDF_PREVIEW_CHANNELS.recordImageDimension,
+    (_event, report: PdfImageDimensionReport) => {
+      void (async() => {
+        const physical = report.documentPath
+          ? await inspectPhysicalFile(report.documentPath)
+          : null
+        getPdfImageDimensionStore().record({
+          docIdentity: physical?.key ?? null,
+          ephemeralDocId: report.ephemeralDocId,
+          snapshotHash: report.snapshotHash,
+          entry: report
+        })
+      })().catch((error) => {
+        log.warn('[pdf-preview] failed to record image dimension', error)
+      })
+    }
+  )
+
+  ipcMain.handle(
+    PDF_PREVIEW_CHANNELS.resolveImageDimensions,
+    async(_event, request: PdfImageDimensionLookupRequest) => {
+      const physical = request.documentPath
+        ? await inspectPhysicalFile(request.documentPath)
+        : null
+      return getPdfImageDimensionStore().resolveForDocument({
+        docIdentity: physical?.key ?? null,
+        ephemeralDocId: request.ephemeralDocId,
+        snapshotHash: request.snapshotHash,
+        refs: request.refs
+      })
+    }
+  )
 }

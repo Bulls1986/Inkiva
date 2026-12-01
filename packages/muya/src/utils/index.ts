@@ -381,3 +381,19 @@ export function isHTMLTextAreaElement(value: unknown): value is HTMLTextAreaElem
 export function isHTMLAnchorElement(value: unknown): value is HTMLAnchorElement {
     return value instanceof HTMLAnchorElement;
 }
+
+export function stripMuyaCacheParam(url: string): string {
+    if (!url)
+        return url;
+    const qIndex = url.indexOf('?');
+    if (qIndex === -1)
+        return url;
+    const hashIndex = url.indexOf('#', qIndex);
+    const query = hashIndex === -1 ? url.slice(qIndex + 1) : url.slice(qIndex + 1, hashIndex);
+    const kept = query
+        .split('&')
+        .filter(part => part !== '' && !/^mucache=/i.test(part));
+    const suffix = hashIndex === -1 ? '' : url.slice(hashIndex);
+    const base = url.slice(0, qIndex);
+    return kept.length > 0 ? `${base}?${kept.join('&')}${suffix}` : `${base}${suffix}`;
+}
