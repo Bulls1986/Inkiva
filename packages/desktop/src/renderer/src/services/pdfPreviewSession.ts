@@ -1,5 +1,9 @@
 import { reactive } from 'vue'
 import type {
+  PdfPreviewCommitSaveRequest,
+  PdfPreviewPrepareSaveResponse
+} from '@shared/types/pdfPreview'
+import type {
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
   PdfPreviewPageOptions,
@@ -52,6 +56,9 @@ export interface PdfResourceSnapshot {
 
 export interface PdfPreviewSessionDeps {
   generate(request: PdfPreviewGenerateRequest): Promise<PdfPreviewGenerateResponse>
+  /** Two-phase save; when absent the legacy single-phase save() is used. */
+  prepareSave?(request: PdfPreviewSaveRequest): Promise<PdfPreviewPrepareSaveResponse>
+  commitSave?(request: PdfPreviewCommitSaveRequest): Promise<PdfPreviewSaveResponse>
   read(previewId: string): Promise<Uint8Array | null>
   save(request: PdfPreviewSaveRequest): Promise<PdfPreviewSaveResponse>
   cancel(): void
@@ -183,6 +190,14 @@ export class PdfPreviewSession {
   }
 
   invalidate(reason: 'settings' | 'document' | 'resources'): void {
+    // A save in flight (native dialog open) must not survive an invalidation:
+    // bump the sequence so the post-dialog checks fail and nothing is written.
+    // The UI status stays 'saving' until the dialog returns.
+    if (this.state.status === 'saving') {
+      this.sequence += 1
+      this.setStatus('saving')
+      return
+    }
     if (this.state.status === 'generating') {
       this.sequence += 1
       this.deps.cancel()
@@ -202,6 +217,18 @@ export class PdfPreviewSession {
   async save(request: {
     defaultPath: string
     reuseLastPath?: boolean
+    /**
+     * Versions read from the live editor *after* the native dialog returns.
+     * Comparing them with the artifact's own versions inside main is what stops
+     * an old preview from being written when the document/settings changed while
+     * the dialog was open (QA save-race T1a/T1b).
+     */
+    currentVersions?: PdfPreviewVersionSnapshot
+    /**
+     * Read the live versions. Called *after* prepare (dialog + resource hash),
+     * so the values describe the document at commit time, not at click time.
+     */
+    readCurrentVersions?: () => PdfPreviewVersionSnapshot
   }): Promise<PdfPreviewSaveOutcome> {
     if (this.state.status !== 'ready' || !this.state.previewId || !this.state.versions) {
       return 'blocked'
@@ -228,7 +255,7 @@ export class PdfPreviewSession {
     let target: { canceled: boolean, filePath?: string } | null = null
     if (showSaveDialog) {
       target = await showSaveDialog({ defaultPath: request.defaultPath })
-      if (sequence !== this.sequence) return 'blocked'
+      if (sequence !== this.sequence) return this.blockAfterInvalidation()
       if (target.canceled || !target.filePath) {
         this.setStatus('ready')
         return 'canceled'
@@ -245,11 +272,83 @@ export class PdfPreviewSession {
       if (sequence !== this.sequence) return 'blocked'
     }
 
+    const live = request.readCurrentVersions?.() ?? request.currentVersions
+    const prepare = this.deps.prepareSave
+    if (prepare && this.deps.commitSave) {
+      const prepared = await prepare({
+        previewId: this.state.previewId,
+        documentVersion: versions.documentVersion,
+        settingsVersion: versions.settingsVersion,
+        resourceVersion: versions.resourceVersion,
+        defaultPath: request.defaultPath,
+        reuseLastPath: request.reuseLastPath
+      })
+      if (sequence !== this.sequence) return this.blockAfterInvalidation()
+      if (!prepared.ok) {
+        if (prepared.code === 'stale') {
+          this.setStatus('stale')
+          this.state.message = null
+        } else {
+          this.setStatus('ready')
+        }
+        this.state.error = prepared.message
+        return 'failed'
+      }
+      if (prepared.status === 'canceled') {
+        this.setStatus('ready')
+        return 'canceled'
+      }
+      let current: { documentVersion?: string | null, settingsVersion?: string | null } | undefined
+      try {
+        current = request.readCurrentVersions?.() ?? live
+      } catch {
+        current = undefined
+      }
+      if (!current || current.documentVersion == null || current.settingsVersion == null) {
+        // Never treat an unreadable version as "unchanged": refuse and let the
+        // caller regenerate (save-race).
+        this.setStatus('stale')
+        this.state.error = 'the current document version could not be read; regenerate the preview'
+        this.state.message = null
+        return 'failed'
+      }
+      const committed = await this.deps.commitSave({
+        token: prepared.token,
+        previewId: this.state.previewId,
+        documentVersion: versions.documentVersion,
+        settingsVersion: versions.settingsVersion,
+        resourceVersion: versions.resourceVersion,
+        currentDocumentVersion: current?.documentVersion,
+        currentSettingsVersion: current?.settingsVersion
+      })
+      if (sequence !== this.sequence) return this.blockAfterInvalidation()
+      if (committed.ok && committed.status === 'saved') {
+        this.setStatus('saved')
+        this.state.message = committed.filePath
+        return 'saved'
+      }
+      if (!committed.ok) {
+        if (committed.code === 'stale') {
+          this.setStatus('stale')
+          this.state.message = null
+        } else {
+          this.setStatus('ready')
+        }
+        this.state.error = committed.message
+        return 'failed'
+      }
+      this.setStatus('ready')
+      return 'failed'
+    }
+
     const result = await this.deps.save({
       previewId: this.state.previewId,
       documentVersion: versions.documentVersion,
       settingsVersion: versions.settingsVersion,
       resourceVersion: versions.resourceVersion,
+      // Main compares these with the artifact versions after the dialog.
+      currentDocumentVersion: live?.documentVersion,
+      currentSettingsVersion: live?.settingsVersion,
       defaultPath: target?.filePath ?? request.defaultPath,
       reuseLastPath: request.reuseLastPath
     })
@@ -321,6 +420,19 @@ export class PdfPreviewSession {
     if (window.electron?.process?.env?.PERF_TESTING !== 'true') return
 
     console.log('[pdf-status]', this.state.status, '->', next, 'seq=' + this.sequence)
+  }
+
+
+  /**
+   * The preview was invalidated while the save was in flight (edited document,
+   * changed settings, changed resource, or a cancelled session). Leave a
+   * terminal state instead of staying in 'saving' forever (save-race T1b).
+   */
+  private blockAfterInvalidation(): PdfPreviewSaveOutcome {
+    this.setStatus('stale')
+    this.state.message = null
+    this.state.error = 'The preview was invalidated while saving. Generate it again.'
+    return 'blocked'
   }
 
   private setStatus(next: PdfPreviewStatus): void {

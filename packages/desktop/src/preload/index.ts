@@ -36,6 +36,7 @@ import {
 } from '@shared/types/documentIntelligence'
 import {
   PDF_PREVIEW_CHANNELS,
+  type PdfPreviewCommitSaveRequest,
   type PdfPreviewGenerateRequest,
   type PdfPreviewSaveRequest
 } from '@shared/types/pdfPreview'
@@ -431,6 +432,10 @@ const pdfPreviewAPI = {
     invoke(PDF_PREVIEW_CHANNELS.generate, request),
   read: (previewId: string) => invoke(PDF_PREVIEW_CHANNELS.read, previewId),
   save: (request: PdfPreviewSaveRequest) => invoke(PDF_PREVIEW_CHANNELS.save, request),
+  prepareSave: (request: PdfPreviewSaveRequest) =>
+    invoke(PDF_PREVIEW_CHANNELS.prepareSave, request),
+  commitSave: (request: PdfPreviewCommitSaveRequest) =>
+    invoke(PDF_PREVIEW_CHANNELS.commitSave, request),
   cancel: () => send(PDF_PREVIEW_CHANNELS.cancel),
   release: (previewId: string) => send(PDF_PREVIEW_CHANNELS.release, previewId)
 }

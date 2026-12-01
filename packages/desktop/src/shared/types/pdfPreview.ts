@@ -12,6 +12,8 @@ export const PDF_PREVIEW_CHANNELS = {
   generate: 'mt::pdf-preview::generate',
   read: 'mt::pdf-preview::read',
   save: 'mt::pdf-preview::save',
+  prepareSave: 'mt::pdf-preview::prepare-save',
+  commitSave: 'mt::pdf-preview::commit-save',
   cancel: 'mt::pdf-preview::cancel',
   release: 'mt::pdf-preview::release'
 } as const
@@ -69,3 +71,17 @@ export type PdfPreviewSaveResponse =
   | { ok: true, status: 'saved', filePath: string, byteLength: number }
   | { ok: true, status: 'canceled' }
   | { ok: false, code: PdfPreviewFailureCode, message: string }
+
+/** Phase 1 of the two-phase save: pick the target and re-hash, write nothing. */
+export type PdfPreviewPrepareSaveResponse =
+  | { ok: true, status: 'prepared', token: string }
+  | { ok: true, status: 'canceled' }
+  | { ok: false, code: PdfPreviewFailureCode, message: string }
+
+/** Phase 2: commit with the versions read *after* phase 1 returned. */
+export interface PdfPreviewCommitSaveRequest extends PdfPreviewVersionKey {
+  token: string
+  previewId: string
+  currentDocumentVersion?: string
+  currentSettingsVersion?: string
+}

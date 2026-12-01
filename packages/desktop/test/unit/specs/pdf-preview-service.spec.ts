@@ -12,6 +12,8 @@ import {
 // saved artifact.
 
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])
+const LIVE = { currentDocumentVersion: 'd1', currentSettingsVersion: 's1' }
+
 const KEY = { documentVersion: 'd1', settingsVersion: 's1', resourceVersion: 'r1' }
 
 interface Deferred<T> {
@@ -123,6 +125,7 @@ describe('PdfPreviewService generation', () => {
     const saved = await service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
 
@@ -297,6 +300,7 @@ describe('PdfPreviewService save validity', () => {
     const saving = service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
     await flush()
@@ -329,6 +333,7 @@ describe('PdfPreviewService save validity', () => {
     const saving = service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
     await flush()
@@ -357,6 +362,7 @@ describe('PdfPreviewService save validity', () => {
     const saved = await service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
     expect(saved).toMatchObject({ status: 'saved' })
@@ -418,6 +424,7 @@ describe('PdfPreviewService save validity', () => {
     const saved = await service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
     expect(saved).toMatchObject({ status: 'saved' })
@@ -434,7 +441,7 @@ describe('PdfPreviewService save validity', () => {
 
     const preview = await service.generate({ ...KEY, html: '<p>hi</p>' })
     await expect(
-      service.save({ previewId: preview.previewId, ...KEY, defaultPath: '/out/report.pdf' })
+      service.save({ previewId: preview.previewId, ...KEY, ...LIVE, defaultPath: '/out/report.pdf' })
     ).rejects.toMatchObject({ code: 'save-failed' })
 
     expect(service.read(preview.previewId)).toBeInstanceOf(Uint8Array)
@@ -442,6 +449,7 @@ describe('PdfPreviewService save validity', () => {
     const retry = await service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
     expect(retry).toMatchObject({ status: 'saved', filePath: '/out/report.pdf' })
@@ -457,6 +465,7 @@ describe('PdfPreviewService save validity', () => {
     const result = await service.save({
       previewId: preview.previewId,
       ...KEY,
+      ...LIVE,
       defaultPath: '/out/report.pdf'
     })
 

@@ -55,6 +55,9 @@ export interface PdfPreviewDescriptor {
 export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
   previewId: string
   defaultPath: string
+  /** Versions read from the live editor after the native dialog returned. */
+  currentDocumentVersion?: string
+  currentSettingsVersion?: string
 }
 
 export type PdfPreviewSaveResult =
@@ -103,6 +106,11 @@ export interface PdfPreviewServiceDeps {
    */
   hashFile?(path: string): Promise<string | null>
   createPreviewId?: () => string
+  /**
+   * B4a: the window that owns the preview must still exist when the permit is
+   * consumed. A closed window must never write, whatever the dialog returned.
+   */
+  isOwnerAlive?: () => boolean
 }
 
 interface GenerationToken {
@@ -114,7 +122,28 @@ interface PdfPreviewArtifact {
   data: Uint8Array
   key: string
   resources: PdfPreviewResourceIdentity[]
+  /** Generation-time versions, compared against the live ones before writing. */
+  keyDocumentVersion: string
+  keySettingsVersion: string
 }
+
+/**
+ * Two-phase save: everything that can yield (native dialog, resource hashing) is
+ * done in prepareSave, which parks the artifact under a single-use token. The
+ * token is consumed by commitSave in one synchronous section so no invalidation
+ * or edit can slip in between the final check and writeFile. (Architecture
+ * contract: save-race-commit-contract.md; the write itself is still a second
+ * point in time — fileAtomic staging vs rename — which is a recorded boundary.)
+ */
+interface PendingCommit {
+  artifactId: string
+  key: string
+  filePath: string
+  token: string
+  expiresAt: number
+}
+
+const COMMIT_TOKEN_TTL_MS = 15000
 
 const DEFAULT_GENERATION_TIMEOUT_MS = 30000
 const DEFAULT_CLEANUP_TIMEOUT_MS = 10000
@@ -125,6 +154,7 @@ const versionKey = (key: PdfPreviewVersionKey): string =>
 export class PdfPreviewService {
   private readonly deps: PdfPreviewServiceDeps
   private artifact: PdfPreviewArtifact | null = null
+  private pendingCommit: PendingCommit | null = null
   private token: GenerationToken | null = null
   private activePage: PdfPrintPage | null = null
   private queue: Promise<unknown> = Promise.resolve()
@@ -156,6 +186,114 @@ export class PdfPreviewService {
     return this.artifact.data
   }
 
+  /**
+   * Phase 1: pick the target, re-hash the referenced resources, then park the
+   * artifact. Nothing is written here.
+   */
+  async prepareSave(request: PdfPreviewSaveRequest): Promise<
+    | { status: 'prepared', token: string }
+    | { status: 'canceled' }
+  > {
+    const artifact = this.requireArtifact(request)
+    const dialog = await this.deps.showSaveDialog({ defaultPath: request.defaultPath })
+    if (dialog.canceled || !dialog.filePath) return { status: 'canceled' }
+
+    // Everything that can yield happens before the token is issued.
+    await this.assertResourcesUnchanged(artifact)
+    this.assertVersionsCurrent(request, artifact)
+
+    const token = 'commit-' + (++this.idSeq) + '-' + Math.random().toString(36).slice(2)
+    this.pendingCommit = {
+      artifactId: artifact.id,
+      key: artifact.key,
+      filePath: dialog.filePath,
+      token,
+      expiresAt: Date.now() + COMMIT_TOKEN_TTL_MS
+    }
+    return { status: 'prepared', token }
+  }
+
+  /**
+   * Phase 2: consume the token and write, with no await in between. The caller
+   * passes the live versions it read *after* prepareSave returned, so a change
+   * that happened while the dialog or the hashing was in flight is rejected
+   * here rather than in the renderer.
+   */
+  async commitSave(input: {
+    token: string
+    previewId: string
+    currentDocumentVersion?: string
+    currentSettingsVersion?: string
+  }): Promise<PdfPreviewSaveResult> {
+    const pending = this.pendingCommit
+    this.pendingCommit = null
+    if (this.deps.isOwnerAlive && !this.deps.isOwnerAlive()) {
+      throw new PdfPreviewError('stale', 'The window that owns this preview was closed.')
+    }
+    if (!pending || pending.token !== input.token || pending.expiresAt < Date.now()) {
+      throw new PdfPreviewError('stale', 'The save permit is no longer valid.')
+    }
+    const artifact = this.artifact
+    if (!artifact || artifact.id !== pending.artifactId || artifact.id !== input.previewId) {
+      throw new PdfPreviewError('stale', 'The preview is no longer the current one.')
+    }
+    if (artifact.key !== pending.key) {
+      throw new PdfPreviewError('stale', 'The document, settings or resources changed.')
+    }
+    // A missing live version is not "unchanged": the caller could not prove the
+    // document is the one that was previewed (B3), so refuse the save.
+    if (
+      input.currentDocumentVersion !== artifact.keyDocumentVersion ||
+      input.currentSettingsVersion !== artifact.keySettingsVersion
+    ) {
+      throw new PdfPreviewError(
+        'stale',
+        'The document or its export settings changed while the save dialog was open.'
+      )
+    }
+    // From here to writeFile there is no await: nothing can interleave.
+    const write = this.deps.writeFile(pending.filePath, artifact.data)
+    return write.then(
+      () => ({ status: 'saved' as const, filePath: pending.filePath, byteLength: artifact.data.byteLength }),
+      (error: unknown) => {
+        throw new PdfPreviewError('save-failed', 'The PDF could not be written.', error)
+      }
+    )
+  }
+
+  private requireArtifact(request: PdfPreviewSaveRequest): PdfPreviewArtifact {
+    const artifact = this.artifact
+    if (!artifact || artifact.id !== request.previewId) {
+      throw new PdfPreviewError('stale', 'The preview is no longer the current one.')
+    }
+    return artifact
+  }
+
+  /** Drop a parked permit, e.g. when the owning window closes (B4a). */
+  revokePending(): void {
+    this.pendingCommit = null
+  }
+
+  private assertVersionsCurrent(request: PdfPreviewSaveRequest, artifact: PdfPreviewArtifact): void {
+    // Phase 1 has no live versions yet by design; commitSave is where they are
+    // required. Half-supplied information is always refused.
+    if (request.currentDocumentVersion === undefined && request.currentSettingsVersion === undefined) {
+      return
+    }
+    if (request.currentDocumentVersion === undefined || request.currentSettingsVersion === undefined) {
+      throw new PdfPreviewError('stale', 'Both live versions are required when either is supplied.')
+    }
+    if (
+      request.currentDocumentVersion !== artifact.keyDocumentVersion ||
+      request.currentSettingsVersion !== artifact.keySettingsVersion
+    ) {
+      throw new PdfPreviewError(
+        'stale',
+        'The document or its export settings changed while the save dialog was open.'
+      )
+    }
+  }
+
   async save(request: PdfPreviewSaveRequest): Promise<PdfPreviewSaveResult> {
     const artifact = this.artifact
     if (!artifact || artifact.id !== request.previewId) {
@@ -175,6 +313,30 @@ export class PdfPreviewService {
     // the write, so it verifies the content here — after the dialog returned and
     // immediately before the bytes hit the disk.
     await this.assertResourcesUnchanged(artifact)
+
+    // The dialog is a long user-controlled pause: the document may have been
+    // edited (save-race T1a) or the export settings changed (T1b) while it was
+    // open. The versions captured at generation time travel with the artifact,
+    // so comparing them with themselves proves nothing; the live versions read
+    // from the editor after the dialog are the only evidence the artifact is
+    // still current.
+    // Known residual window (recorded, not claimed closed): a change that lands
+    // after the renderer's read and before writeFile — including during the
+    // assertResourcesUnchanged await — is not covered; that needs a write-period
+    // lock and is tracked as a separate boundary.
+    // A missing live version is not "unchanged": without it the artifact cannot
+    // be proven current, so this single-phase path refuses too (B3).
+    if (
+      request.currentDocumentVersion === undefined ||
+      request.currentSettingsVersion === undefined ||
+      request.currentDocumentVersion !== this.artifact.keyDocumentVersion ||
+      request.currentSettingsVersion !== this.artifact.keySettingsVersion
+    ) {
+      throw new PdfPreviewError(
+        'stale',
+        'The document or its export settings changed while the save dialog was open.'
+      )
+    }
 
     // The dialog is a long user-controlled pause: the document may have been
     // edited or the preview released while it was open, and the older artifact
@@ -252,7 +414,14 @@ export class PdfPreviewService {
       const id = this.deps.createPreviewId
         ? this.deps.createPreviewId()
         : this.nextPreviewId()
-      this.artifact = { id, data, key, resources: request.resources ?? [] }
+      this.artifact = {
+        id,
+        data,
+        key,
+        resources: request.resources ?? [],
+        keyDocumentVersion: request.documentVersion,
+        keySettingsVersion: request.settingsVersion
+      }
       return { previewId: id, byteLength: data.byteLength }
     } catch (error) {
       if (error instanceof PdfPreviewError) throw error

@@ -8,6 +8,8 @@ import { PdfPreviewSession } from './pdfPreviewSession'
  */
 export const pdfPreviewSession = new PdfPreviewSession({
   generate: (request) => window.pdfPreview.generate(request),
+  prepareSave: (request) => window.pdfPreview.prepareSave(request),
+  commitSave: (request) => window.pdfPreview.commitSave(request),
   read: async(previewId) => {
     const bytes = await window.pdfPreview.read(previewId)
     // E2E evidence for P7: the saved file must hash identical to these bytes.

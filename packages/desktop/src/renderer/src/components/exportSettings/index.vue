@@ -619,10 +619,23 @@ const handleSavePreview = async () => {
     defaultPath = window.path.join(window.path.dirname(pathname), window.path.basename(pathname, '.md') + '.pdf')
   }
 
+  // Live versions, read after the dialog is opened and compared inside main
+  // before anything is written: a document edit or a settings change during the
+  // save dialog must not write the old preview (save-race T1a/T1b).
+  // Read lazily: the session calls this *after* prepare (dialog + resource
+  // hash), so the values describe the document at commit time.
+  const readCurrentVersions = () => ({
+    // No fallback to the generation-time version: an unreadable revision is
+    // "unknown", and the session must treat that as stale (save-race).
+    documentVersion: currentDocumentVersion(),
+    settingsVersion: computeSettingsVersion(collectOptions()),
+    resourceVersion: versions.resourceVersion
+  })
   const sessionAtSave = dialogSession
   const outcome = await pdfPreviewSession.save({
     defaultPath,
-    reuseLastPath: repeatExport.value
+    reuseLastPath: repeatExport.value,
+    readCurrentVersions
   })
   if (outcome === 'saved' && sessionAtSave === dialogSession) {
     showExportSettingsDialog.value = false
