@@ -222,6 +222,14 @@ const handleBottomClick = (name: string): void => {
   height: 100%;
   min-width: 220px;
   box-sizing: border-box;
+  /*
+   * The 5px resize handle (.drag-bar) is absolutely positioned on the sidebar's
+   * right edge. Reserve that width in the layout, otherwise it sits on top of the
+   * native scrollbar gutter of whichever panel is open (outline, tree, search):
+   * the thumb is visually clipped and clicking the track drags the splitter
+   * instead of scrolling.
+   */
+  padding-right: 5px;
   position: relative;
   color: var(--text-secondary);
   user-select: none;
@@ -396,6 +404,9 @@ const handleBottomClick = (name: string): void => {
   bottom: 0;
   height: 100%;
   width: 5px;
+  /* Keep the 5px hit area exactly 5px: without border-box the transparent
+   * border-right makes the box 6px wide and it still clips the gutter by 1px. */
+  box-sizing: border-box;
   cursor: col-resize;
   border-right: 1px solid transparent;
   transition: border-right-color var(--motion-fast);
