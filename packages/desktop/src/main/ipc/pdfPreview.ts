@@ -154,6 +154,12 @@ const createService = (
       await writeFileAtomic(filePath, Buffer.from(data))
     },
     hashFile: hashLocalFile,
+    // B4a: a window that is gone must not write, even if its renderer managed to
+    // ask for the commit before the teardown finished.
+    isOwnerAlive: () => {
+      const owner = getOwner()
+      return !!owner && !owner.isDestroyed() && !owner.webContents.isDestroyed()
+    },
     generationTimeoutMs: PRINT_PAGE_TIMEOUT_MS
   })
 }
@@ -165,6 +171,11 @@ const getService = (event: IpcMainInvokeEvent): PdfPreviewService => {
     const sender = event.sender
     service = createService(senderId, () => BrowserWindow.fromWebContents(sender))
     servicesBySender.set(senderId, service)
+    // Drop any parked save permit as soon as the owning window closes: the user
+    // closed the export while the native dialog was still open (B4a).
+    BrowserWindow.fromWebContents(sender)?.once('close', () => {
+      servicesBySender.get(senderId)?.revokePending()
+    })
     event.sender.once('destroyed', () => {
       servicesBySender.get(senderId)?.dispose()
       servicesBySender.delete(senderId)
@@ -175,6 +186,36 @@ const getService = (event: IpcMainInvokeEvent): PdfPreviewService => {
 }
 
 export const registerPdfPreviewHandlers = (): void => {
+  // Two-phase save (save-race): phase 1 picks the target and re-hashes without
+  // writing; phase 2 consumes the single-use permit in one synchronous section.
+  ipcMain.handle(PDF_PREVIEW_CHANNELS.prepareSave, async(event, request: PdfPreviewSaveRequest) => {
+    try {
+      const result = await getService(event).prepareSave(request)
+      return { ok: true, ...result }
+    } catch (error) {
+      log.warn('[pdf-preview] prepare save failed', error)
+      const failure = error as PdfPreviewFailureLike
+      return { ok: false, code: failure.code ?? 'save-failed', message: failure.message }
+    }
+  })
+
+  ipcMain.handle(PDF_PREVIEW_CHANNELS.commitSave, async(event, request: Parameters<PdfPreviewService['commitSave']>[0]) => {
+    try {
+      const result = await getService(event).commitSave(request)
+      if (result.status === 'saved') {
+        // Same success path as the single-phase save: the editor shows the
+        // export notice and remembers the last target (save-race regression).
+        lastTargetBySender.set(event.sender.id, result.filePath)
+        event.sender.send('mt::export-success', { type: 'pdf', filePath: result.filePath })
+      }
+      return { ok: true, ...result }
+    } catch (error) {
+      log.warn('[pdf-preview] commit save failed', error)
+      const failure = error as PdfPreviewFailureLike
+      return { ok: false, code: failure.code ?? 'save-failed', message: failure.message }
+    }
+  })
+
   ipcMain.handle(
     PDF_PREVIEW_CHANNELS.generate,
     async(event, request: PdfPreviewGenerateRequest): Promise<PdfPreviewGenerateResponse> => {
