@@ -1269,10 +1269,6 @@ const loadThemesFromDisk = async () => {
   color: #9a4d0c;
 }
 
-:global(:root[data-inkiva-appearance='dark']) .footer-status-title.is-warning {
-  color: #fbbf24;
-}
-
 .footer-status-detail {
   font-size: 12px;
   color: var(--text-tertiary, var(--editorColor50, #6b7280));
@@ -1383,6 +1379,10 @@ const loadThemesFromDisk = async () => {
 .print-settings-dialog.is-native-save-hidden .el-overlay,
 .print-settings-dialog.is-native-save-hidden .el-dialog {
   display: none !important;
+}
+
+:root[data-inkiva-appearance='dark'] .print-settings-dialog .footer-status-title.is-warning {
+  color: #fbbf24;
 }
 
 .print-settings-dialog--pdf .el-dialog.ag-dialog-table {
