@@ -46,7 +46,12 @@ export interface PdfDocumentLike {
   numPages: number
   destroy(): Promise<void>
   /** Render one page into a canvas; the viewer provides this, tests may omit it. */
-  renderPage?(pageNumber: number, canvas: HTMLCanvasElement, cssWidth: number): Promise<void>
+  renderPage?(
+    pageNumber: number,
+    canvas: HTMLCanvasElement,
+    cssWidth: number,
+    maxHeight?: number
+  ): Promise<void>
 }
 
 /** A local resource the generated PDF depends on, captured at generation time. */
@@ -87,8 +92,12 @@ export interface PdfPreviewState {
   pageCount: number
   currentPage: number
   error: string | null
+  /** True when the last save attempt failed while keeping a valid preview for retry. */
+  saveFailed: boolean
   message: string | null
   versions: PdfPreviewVersionSnapshot | null
+  /** Page options belonging to the currently rendered preview artifact. */
+  lastPageOptions: PdfPreviewPageOptions | null
   resources: PdfResourceSnapshot[]
   /** Referenced images that could not be read when the preview was generated. */
   missingResources: string[]
@@ -120,8 +129,10 @@ export class PdfPreviewSession {
       pageCount: 0,
       currentPage: 1,
       error: null,
+      saveFailed: false,
       message: null,
       versions: null,
+      lastPageOptions: null,
       resources: [],
       missingResources: [],
       events: []
@@ -131,15 +142,14 @@ export class PdfPreviewSession {
   async requestPreview(input: PdfPreviewRequestInput): Promise<void> {
     this.sequence += 1
     const sequence = this.sequence
-    // Start synchronously: a teardown that is still running must never hold a
-    // new generation in its previous status.
-    this.dropDocumentInBackground()
     this.setStatus('generating')
     this.state.error = null
+    this.state.saveFailed = false
     this.state.message = null
-    this.state.previewId = null
-    this.state.pageCount = 0
-    this.state.currentPage = 1
+    if (this.state.previewId) {
+      this.deps.release(this.state.previewId)
+      this.state.previewId = null
+    }
     this.state.versions = input.versions
     this.state.resources = input.resources ?? []
     this.state.missingResources = this.state.resources
@@ -184,10 +194,12 @@ export class PdfPreviewSession {
       return
     }
 
+    this.dropDocumentInBackground()
     this.document = document
     this.state.previewId = generated.previewId
     this.state.pageCount = document.numPages
     this.state.currentPage = 1
+    this.state.lastPageOptions = input.pageOptions ?? null
     this.setStatus('ready')
   }
 
@@ -213,6 +225,7 @@ export class PdfPreviewSession {
     }
     if (this.state.status === 'ready' || this.state.status === 'saved') {
       this.setStatus('stale')
+      this.state.saveFailed = false
       this.state.message = null
       if (reason === 'document') {
         this.state.error = null
@@ -254,6 +267,7 @@ export class PdfPreviewSession {
 
     this.setStatus('saving')
     this.state.error = null
+    this.state.saveFailed = false
 
     // The native target prompt is a long user pause: re-read the resources after
     // it returns and before main writes the artifact.
@@ -293,9 +307,11 @@ export class PdfPreviewSession {
       if (!prepared.ok) {
         if (prepared.code === 'stale') {
           this.setStatus('stale')
+          this.state.saveFailed = false
           this.state.message = null
         } else {
           this.setStatus('ready')
+          this.state.saveFailed = true
         }
         this.state.error = prepared.message
         return 'failed'
@@ -330,20 +346,24 @@ export class PdfPreviewSession {
       if (sequence !== this.sequence) return this.blockAfterInvalidation()
       if (committed.ok && committed.status === 'saved') {
         this.setStatus('saved')
+        this.state.saveFailed = false
         this.state.message = committed.filePath
         return 'saved'
       }
       if (!committed.ok) {
         if (committed.code === 'stale') {
           this.setStatus('stale')
+          this.state.saveFailed = false
           this.state.message = null
         } else {
           this.setStatus('ready')
+          this.state.saveFailed = true
         }
         this.state.error = committed.message
         return 'failed'
       }
       this.setStatus('ready')
+      this.state.saveFailed = true
       return 'failed'
     }
 
@@ -363,12 +383,14 @@ export class PdfPreviewSession {
     if (sequence !== this.sequence) return 'blocked'
     if (result.ok && result.status === 'saved') {
       this.setStatus('saved')
+      this.state.saveFailed = false
       this.state.message = result.filePath
       return 'saved'
     }
     if (result.ok && result.status === 'canceled') {
       // Canceling the OS dialog returns to the same preview page (P3).
       this.setStatus('ready')
+      this.state.saveFailed = false
       return 'canceled'
     }
     if (!result.ok) {
@@ -377,14 +399,17 @@ export class PdfPreviewSession {
       // longer usable, so saving must stay disabled.
       if (result.code === 'stale') {
         this.setStatus('stale')
+        this.state.saveFailed = false
         this.state.message = null
       } else {
         this.setStatus('ready')
+        this.state.saveFailed = true
       }
       this.state.error = result.message
       return 'failed'
     }
     this.setStatus('ready')
+    this.state.saveFailed = true
     return 'failed'
   }
 
@@ -435,6 +460,7 @@ export class PdfPreviewSession {
    */
   private blockAfterInvalidation(): PdfPreviewSaveOutcome {
     this.setStatus('stale')
+    this.state.saveFailed = false
     this.state.message = null
     this.state.error = 'The preview was invalidated while saving. Generate it again.'
     return 'blocked'
@@ -470,8 +496,10 @@ export class PdfPreviewSession {
     this.state.pageCount = 0
     this.state.currentPage = 1
     this.state.error = null
+    this.state.saveFailed = false
     this.state.message = null
     this.state.versions = null
+    this.state.lastPageOptions = null
     this.state.resources = []
     this.state.missingResources = []
   }

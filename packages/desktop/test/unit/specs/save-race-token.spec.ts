@@ -93,6 +93,22 @@ describe('service commit permit', () => {
     expect(writes).toEqual([])
   })
 
+  it('rejects a permit when the live settings version moved during the dialog', async() => {
+    const { service, writes } = make()
+    const { previewId } = await service.generate({ ...KEY, html: '<html></html>' })
+    const prepared = await service.prepareSave({ ...KEY, previewId, defaultPath: '/tmp/out.pdf' })
+    expect(prepared).toMatchObject({ status: 'prepared' })
+    const token = (prepared as { token: string }).token
+    await expect(service.commitSave({
+      ...KEY,
+      token,
+      previewId,
+      currentDocumentVersion: 'd1',
+      currentSettingsVersion: 's2'
+    })).rejects.toMatchObject({ code: 'stale' })
+    expect(writes).toEqual([])
+  })
+
   it('writes the artifact bytes when nothing changed, and the permit is single-use', async() => {
     const { service, writes } = make()
     const { previewId } = await service.generate({ ...KEY, html: '<html></html>' })

@@ -1,18 +1,43 @@
 <template>
-  <div class="print-settings-dialog">
+  <div
+    class="print-settings-dialog"
+    :class="{
+      'print-settings-dialog--pdf': isPdf,
+      'is-native-save-hidden': hiddenForNativeSave
+    }"
+  >
     <el-dialog
       v-model="showExportSettingsDialog"
       :show-close="false"
       :modal="true"
-      custom-class="ag-dialog-table"
-      :width="isPdf ? '880px' : '500px'"
+      :close-on-click-modal="!hiddenForNativeSave"
+      :close-on-press-escape="!hiddenForNativeSave && previewState.status !== 'saving'"
+      class="ag-dialog-table"
+      :width="isPdf ? undefined : '500px'"
     >
-      <h3>{{ t('exportSettings.title') }}</h3>
+      <div class="dialog-header">
+        <h3
+          ref="dialogTitleRef"
+          tabindex="-1"
+        >
+          {{ t('exportSettings.title') }}
+        </h3>
+      </div>
+
       <div
         class="dialog-body-grid"
         :class="{ 'dialog-body-grid--pdf': isPdf }"
       >
-        <div class="dialog-settings">
+        <pdf-preview-panel
+          v-if="isPdf"
+          class="dialog-preview"
+          @jump-to-settings="handleJumpToSettings"
+        />
+
+        <div
+          ref="settingsColumnRef"
+          class="dialog-settings"
+        >
           <el-tabs v-model="activeName">
             <el-tab-pane
               :label="t('exportSettings.info.label')"
@@ -20,6 +45,7 @@
             >
               <span class="text">{{ t('exportSettings.info.description') }}</span>
             </el-tab-pane>
+
             <el-tab-pane
               :label="t('exportSettings.page.label')"
               name="page"
@@ -30,91 +56,197 @@
                   :description="t('exportSettings.page.pageTitle')"
                   :input="htmlTitle"
                   :emit-time="0"
+                  hide-colon
+                  hide-status
                   :on-change="(value: unknown) => onSelectChange('htmlTitle', value)"
                 />
               </div>
 
               <!-- PDF/Print -->
-              <div v-if="isPrintable">
-                <div v-if="exportType === 'pdf'">
+              <div
+                v-if="isPrintable"
+                class="page-settings-stack"
+              >
+                <div
+                  v-if="exportType === 'pdf'"
+                  class="page-settings-group"
+                >
                   <cur-select
                     class="page-size-select"
                     :description="t('exportSettings.page.pageSize')"
                     :value="pageSize"
                     :options="pageSizeList"
+                    hide-colon
+                    hide-status
                     :on-change="(value: unknown) => onSelectChange('pageSize', value)"
                   />
+
                   <div
                     v-if="pageSize === 'custom'"
-                    class="row"
+                    class="row custom-size-section"
                   >
-                    <div>{{ t('exportSettings.page.widthHeight') }}</div>
-                    <el-input-number
-                      v-model="pageSizeWidth"
-                      size="mini"
-                      controls-position="right"
-                      :min="100"
-                    />
-                    <el-input-number
-                      v-model="pageSizeHeight"
-                      size="mini"
-                      controls-position="right"
-                      :min="100"
-                    />
+                    <div class="section-heading">
+                      {{ t('exportSettings.page.widthHeight') }}
+                    </div>
+                    <div class="two-col-grid">
+                      <div class="custom-size-field">
+                        <label :for="pageWidthInputId">{{ t('exportSettings.page.pageWidth') }}</label>
+                        <div class="number-with-unit">
+                          <el-input-number
+                            :id="pageWidthInputId"
+                            v-model="pageSizeWidth"
+                            size="small"
+                            controls-position="right"
+                            :aria-label="t('exportSettings.page.pageWidth')"
+                            :min="100"
+                          />
+                          <span class="unit-tag">{{ t('exportSettings.page.unitMm') }}</span>
+                        </div>
+                      </div>
+                      <div class="custom-size-field">
+                        <label :for="pageHeightInputId">{{ t('exportSettings.page.pageHeight') }}</label>
+                        <div class="number-with-unit">
+                          <el-input-number
+                            :id="pageHeightInputId"
+                            v-model="pageSizeHeight"
+                            size="small"
+                            controls-position="right"
+                            :aria-label="t('exportSettings.page.pageHeight')"
+                            :min="100"
+                          />
+                          <span class="unit-tag">{{ t('exportSettings.page.unitMm') }}</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <bool
-                    :description="t('exportSettings.page.landscapeOrientation')"
-                    :bool="isLandscape"
-                    :on-change="(value: unknown) => onSelectChange('isLandscape', value)"
-                  />
+                  <div class="orientation-section">
+                    <div class="section-heading">
+                      {{ t('exportSettings.page.orientation') }}
+                    </div>
+                    <div
+                      class="orientation-segmented"
+                      role="radiogroup"
+                      :aria-label="t('exportSettings.page.orientation')"
+                    >
+                      <label
+                        class="segmented-option"
+                        :class="{ 'is-active': !isLandscape }"
+                      >
+                        <input
+                          type="radio"
+                          name="export-pdf-orientation"
+                          :checked="!isLandscape"
+                          @change="onSelectChange('isLandscape', false)"
+                        >
+                        <span>{{ t('exportSettings.page.portrait') }}</span>
+                      </label>
+                      <label
+                        class="segmented-option"
+                        :class="{ 'is-active': isLandscape }"
+                      >
+                        <input
+                          type="radio"
+                          name="export-pdf-orientation"
+                          :checked="isLandscape"
+                          @change="onSelectChange('isLandscape', true)"
+                        >
+                        <span>{{ t('exportSettings.page.landscape') }}</span>
+                      </label>
+                    </div>
+                  </div>
                 </div>
 
-                <div class="row">
-                  <div class="description">
+                <div class="margin-section">
+                  <div class="section-heading">
                     {{ t('exportSettings.page.pageMargin') }}
                   </div>
-                  <div>
-                    <div class="label">
-                      {{ t('exportSettings.page.topBottom') }}
+                  <div class="margin-grid">
+                    <div class="margin-field">
+                      <label :for="marginInputIds.top">{{ t('exportSettings.page.marginTop') }}</label>
+                      <div class="number-with-unit">
+                        <el-input-number
+                          :id="marginInputIds.top"
+                          v-model="pageMarginTop"
+                          size="small"
+                          controls-position="right"
+                          :aria-label="t('exportSettings.page.marginTop')"
+                          :aria-invalid="marginInvalidFlags.top"
+                          :min="0"
+                          :max="100"
+                          @input="(val: number | null | undefined) => onMarginInput('top', val)"
+                          @blur="onMarginBlur('top')"
+                        />
+                        <span class="unit-tag">{{ t('exportSettings.page.unitMm') }}</span>
+                      </div>
                     </div>
-                    <el-input-number
-                      v-model="pageMarginTop"
-                      size="mini"
-                      controls-position="right"
-                      :min="0"
-                      :max="100"
-                    />
-                    <el-input-number
-                      v-model="pageMarginBottom"
-                      size="mini"
-                      controls-position="right"
-                      :min="0"
-                      :max="100"
-                    />
-                  </div>
-                  <div>
-                    <div class="label">
-                      {{ t('exportSettings.page.leftRight') }}
+                    <div class="margin-field">
+                      <label :for="marginInputIds.bottom">{{ t('exportSettings.page.marginBottom') }}</label>
+                      <div class="number-with-unit">
+                        <el-input-number
+                          :id="marginInputIds.bottom"
+                          v-model="pageMarginBottom"
+                          size="small"
+                          controls-position="right"
+                          :aria-label="t('exportSettings.page.marginBottom')"
+                          :aria-invalid="marginInvalidFlags.bottom"
+                          :min="0"
+                          :max="100"
+                          @input="(val: number | null | undefined) => onMarginInput('bottom', val)"
+                          @blur="onMarginBlur('bottom')"
+                        />
+                        <span class="unit-tag">{{ t('exportSettings.page.unitMm') }}</span>
+                      </div>
                     </div>
-                    <el-input-number
-                      v-model="pageMarginLeft"
-                      size="mini"
-                      controls-position="right"
-                      :min="0"
-                      :max="100"
-                    />
-                    <el-input-number
-                      v-model="pageMarginRight"
-                      size="mini"
-                      controls-position="right"
-                      :min="0"
-                      :max="100"
-                    />
+                    <div class="margin-field">
+                      <label :for="marginInputIds.left">{{ t('exportSettings.page.marginLeft') }}</label>
+                      <div class="number-with-unit">
+                        <el-input-number
+                          :id="marginInputIds.left"
+                          v-model="pageMarginLeft"
+                          size="small"
+                          controls-position="right"
+                          :aria-label="t('exportSettings.page.marginLeft')"
+                          :aria-invalid="marginInvalidFlags.left"
+                          :min="0"
+                          :max="100"
+                          @input="(val: number | null | undefined) => onMarginInput('left', val)"
+                          @blur="onMarginBlur('left')"
+                        />
+                        <span class="unit-tag">{{ t('exportSettings.page.unitMm') }}</span>
+                      </div>
+                    </div>
+                    <div class="margin-field">
+                      <label :for="marginInputIds.right">{{ t('exportSettings.page.marginRight') }}</label>
+                      <div class="number-with-unit">
+                        <el-input-number
+                          :id="marginInputIds.right"
+                          v-model="pageMarginRight"
+                          size="small"
+                          controls-position="right"
+                          :aria-label="t('exportSettings.page.marginRight')"
+                          :aria-invalid="marginInvalidFlags.right"
+                          :min="0"
+                          :max="100"
+                          @input="(val: number | null | undefined) => onMarginInput('right', val)"
+                          @blur="onMarginBlur('right')"
+                        />
+                        <span class="unit-tag">{{ t('exportSettings.page.unitMm') }}</span>
+                      </div>
+                    </div>
                   </div>
+                  <p
+                    v-if="hasInvalidMargin"
+                    class="field-validation-error"
+                    data-testid="pdf-margin-validation"
+                    role="alert"
+                  >
+                    {{ t('exportSettings.page.marginRangeError') }}
+                  </p>
                 </div>
               </div>
             </el-tab-pane>
+
             <el-tab-pane
               :label="t('exportSettings.style.label')"
               name="style"
@@ -122,12 +254,16 @@
               <bool
                 :description="t('exportSettings.style.overwriteThemeFont')"
                 :bool="fontSettingsOverwrite"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('fontSettingsOverwrite', value)"
               />
               <div v-if="fontSettingsOverwrite">
                 <font-text-box
                   :description="t('exportSettings.style.fontFamily')"
                   :value="fontFamily"
+                  hide-colon
+                  hide-status
                   :on-change="(value: unknown) => onSelectChange('fontFamily', value)"
                 />
                 <range
@@ -137,6 +273,8 @@
                   :max="32"
                   unit="px"
                   :step="1"
+                  hide-colon
+                  hide-status
                   :on-change="(value: unknown) => onSelectChange('fontSize', value)"
                 />
                 <range
@@ -145,20 +283,27 @@
                   :min="1.0"
                   :max="2.0"
                   :step="0.1"
+                  hide-colon
+                  hide-status
                   :on-change="(value: unknown) => onSelectChange('lineHeight', value)"
                 />
               </div>
               <bool
                 :description="t('exportSettings.autoNumberingHeadings')"
                 :bool="autoNumberingHeadings"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('autoNumberingHeadings', value)"
               />
               <bool
                 :description="t('exportSettings.showFrontMatter')"
                 :bool="showFrontMatter"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('showFrontMatter', value)"
               />
             </el-tab-pane>
+
             <el-tab-pane
               :label="t('exportSettings.theme.label')"
               name="theme"
@@ -171,9 +316,12 @@
                 more="https://marktext.me/docs/export-themes"
                 :value="theme"
                 :options="themeList"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('theme', value)"
               />
             </el-tab-pane>
+
             <el-tab-pane
               v-if="isPrintable"
               :label="t('exportSettings.headerFooter.label')"
@@ -186,6 +334,8 @@
                 :description="t('exportSettings.headerFooter.headerType')"
                 :value="headerType"
                 :options="headerFooterTypes"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('headerType', value)"
               />
               <text-box
@@ -193,6 +343,8 @@
                 :description="t('exportSettings.headerFooter.leftHeaderText')"
                 :input="headerTextLeft"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('headerTextLeft', value)"
               />
               <text-box
@@ -200,6 +352,8 @@
                 :description="t('exportSettings.headerFooter.mainHeaderText')"
                 :input="headerTextCenter"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('headerTextCenter', value)"
               />
               <text-box
@@ -207,6 +361,8 @@
                 :description="t('exportSettings.headerFooter.rightHeaderText')"
                 :input="headerTextRight"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('headerTextRight', value)"
               />
 
@@ -214,6 +370,8 @@
                 :description="t('exportSettings.headerFooter.footerType')"
                 :value="footerType"
                 :options="headerFooterTypes"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('footerType', value)"
               />
               <text-box
@@ -221,6 +379,8 @@
                 :description="t('exportSettings.headerFooter.leftFooterText')"
                 :input="footerTextLeft"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('footerTextLeft', value)"
               />
               <text-box
@@ -228,6 +388,8 @@
                 :description="t('exportSettings.headerFooter.mainFooterText')"
                 :input="footerTextCenter"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('footerTextCenter', value)"
               />
               <text-box
@@ -235,12 +397,16 @@
                 :description="t('exportSettings.headerFooter.rightFooterText')"
                 :input="footerTextRight"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('footerTextRight', value)"
               />
 
               <bool
                 :description="t('exportSettings.headerFooter.customizeStyle')"
                 :bool="headerFooterCustomize"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('headerFooterCustomize', value)"
               />
 
@@ -248,6 +414,8 @@
                 <bool
                   :description="t('exportSettings.headerFooter.allowStyled')"
                   :bool="headerFooterStyled"
+                  hide-colon
+                  hide-status
                   :on-change="(value: unknown) => onSelectChange('headerFooterStyled', value)"
                 />
                 <range
@@ -257,6 +425,8 @@
                   :max="20"
                   unit="px"
                   :step="1"
+                  hide-colon
+                  hide-status
                   :on-change="(value: unknown) => onSelectChange('headerFooterFontSize', value)"
                 />
               </div>
@@ -270,59 +440,111 @@
                 :description="t('exportSettings.toc.includeTopHeading')"
                 :detailed-description="t('exportSettings.toc.includeTopHeadingDetail')"
                 :bool="tocIncludeTopHeading"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('tocIncludeTopHeading', value)"
               />
               <text-box
                 :description="t('exportSettings.toc.title')"
                 :input="tocTitle"
                 :emit-time="0"
+                hide-colon
+                hide-status
                 :on-change="(value: unknown) => onSelectChange('tocTitle', value)"
               />
             </el-tab-pane>
           </el-tabs>
         </div>
-        <pdf-preview-panel
-          v-if="isPdf"
-          class="dialog-preview"
-        />
       </div>
-      <div class="button-controlls">
+
+      <div
+        class="button-controlls"
+        :class="{ 'button-controlls--pdf': isPdf }"
+      >
         <template v-if="isPdf">
-          <button
-            v-if="!previewState.previewId && previewState.status !== 'generating'"
-            class="button-primary"
-            data-testid="pdf-preview-generate"
-            @click="handleGeneratePreview"
+          <div
+            class="footer-status"
+            role="status"
+            aria-live="polite"
           >
-            {{ t('exportSettings.generatePreview') }}
-          </button>
-          <button
-            v-else
-            class="button-primary"
-            data-testid="pdf-preview-regenerate"
-            :disabled="previewState.status === 'generating' || previewState.status === 'saving'"
-            @click="handleGeneratePreview"
-          >
-            {{ t('exportSettings.refreshPreview') }}
-          </button>
-          <button
-            class="button-primary"
-            data-testid="pdf-preview-save"
-            :disabled="previewState.status !== 'ready'"
-            @click="handleSavePreview"
-          >
-            {{ t('exportSettings.savePreview') }}
-          </button>
-          <button
-            class="button-plain"
-            data-testid="pdf-preview-cancel"
-            @click="handleCancelPreview"
-          >
-            {{ t('exportSettings.cancel') }}
-          </button>
+            <strong
+              class="footer-status-title"
+              :class="{
+                'is-error': previewState.status === 'failed' || previewState.saveFailed,
+                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && previewState.missingResources.length > 0)
+              }"
+              :data-status="previewState.status"
+              :data-events="previewState.events.join(',')"
+              :data-resources="previewState.resources.length"
+              data-testid="pdf-preview-status"
+            >
+              {{ footerStatusTitle }}
+            </strong>
+            <span
+              v-if="previewState.error"
+              class="footer-status-detail is-error"
+              data-testid="pdf-preview-error"
+            >
+              {{ previewState.error }}
+            </span>
+            <span
+              v-else-if="footerStatusDetail"
+              class="footer-status-detail"
+            >
+              {{ footerStatusDetail }}
+            </span>
+          </div>
+
+          <div class="footer-actions">
+            <button
+              type="button"
+              class="button-plain"
+              data-testid="pdf-preview-cancel"
+              :disabled="previewState.status === 'saving'"
+              @click="handleCancelPreview"
+            >
+              {{ t('exportSettings.cancel') }}
+            </button>
+            <button
+              v-if="!hasPreviewButton"
+              ref="generateButtonRef"
+              type="button"
+              :class="generatePrimary ? 'button-primary' : 'button-plain'"
+              :data-primary="String(generatePrimary)"
+              data-testid="pdf-preview-generate"
+              :disabled="!canGenerate"
+              @click="handleGeneratePreview"
+            >
+              {{ previewState.status === 'failed' ? t('exportSettings.retryPreview') : t('exportSettings.generatePreview') }}
+            </button>
+            <button
+              v-else
+              ref="refreshButtonRef"
+              type="button"
+              :class="generatePrimary ? 'button-primary' : 'button-plain'"
+              :data-primary="String(generatePrimary)"
+              data-testid="pdf-preview-regenerate"
+              :disabled="!canGenerate"
+              @click="handleGeneratePreview"
+            >
+              {{ previewState.status === 'failed' ? t('exportSettings.retryPreview') : t('exportSettings.refreshPreview') }}
+            </button>
+            <button
+              ref="saveButtonRef"
+              type="button"
+              :class="canSave ? 'button-primary' : 'button-plain'"
+              :data-primary="String(canSave)"
+              data-testid="pdf-preview-save"
+              :disabled="!canSave"
+              @click="handleSavePreview"
+            >
+              {{ t('exportSettings.savePreview') }}
+            </button>
+          </div>
         </template>
         <button
           v-else
+          type="button"
           class="button-primary"
           @click="handleClicked"
         >
@@ -334,7 +556,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import bus from '../../bus'
 import { loadExportSettings, saveExportSettings } from './persistence'
 import Bool from '@/prefComponents/common/bool/index.vue'
@@ -346,6 +568,7 @@ import { getPageSizeList, getHeaderFooterTypes, getExportThemeList } from './exp
 import { useI18n } from 'vue-i18n'
 import PdfPreviewPanel from './PdfPreviewPanel.vue'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
+import type { PdfPreviewSaveOutcome } from '@/services/pdfPreviewSession'
 import { requestPdfPreviewFromEditor } from '@/services/pdfPreviewContentProvider'
 import { computeSettingsVersion } from './previewVersions'
 import { useEditorStore } from '@/store/editor'
@@ -357,10 +580,41 @@ const editorStore = useEditorStore()
 const previewState = pdfPreviewSession.state
 const isPdf = computed(() => exportType.value === 'pdf')
 
+const dialogTitleRef = ref<HTMLElement | null>(null)
+const settingsColumnRef = ref<HTMLElement | null>(null)
+const generateButtonRef = ref<HTMLButtonElement | null>(null)
+const refreshButtonRef = ref<HTMLButtonElement | null>(null)
+const saveButtonRef = ref<HTMLButtonElement | null>(null)
+
+const pageWidthInputId = 'export-pdf-page-width'
+const pageHeightInputId = 'export-pdf-page-height'
+const marginInputIds = {
+  top: 'export-pdf-margin-top',
+  bottom: 'export-pdf-margin-bottom',
+  left: 'export-pdf-margin-left',
+  right: 'export-pdf-margin-right'
+} as const
+
+type MarginEdge = keyof typeof marginInputIds
+const marginInvalidFlags = reactive<Record<MarginEdge, boolean>>({
+  top: false,
+  bottom: false,
+  left: false,
+  right: false
+})
+const hasInvalidMargin = computed(
+  () =>
+    marginInvalidFlags.top ||
+    marginInvalidFlags.bottom ||
+    marginInvalidFlags.left ||
+    marginInvalidFlags.right
+)
+
 const exportType = ref('')
 const themesLoaded = ref(false)
 const isPrintable = ref(true)
 const showExportSettingsDialog = ref(false)
+const hiddenForNativeSave = ref(false)
 const activeName = ref('info')
 const htmlTitle = ref('')
 const pageSize = ref('A4')
@@ -394,6 +648,28 @@ const headerFooterStyled = ref(true)
 const headerFooterFontSize = ref(12)
 const tocTitle = ref('')
 const tocIncludeTopHeading = ref(true)
+
+const onMarginInput = (edge: MarginEdge, raw: number | null | undefined) => {
+  marginInvalidFlags[edge] = raw === null || raw === undefined || Number.isNaN(raw) || raw < 0 || raw > 100
+}
+
+const onMarginBlur = (edge: MarginEdge) => {
+  const values: Record<MarginEdge, Ref<number>> = {
+    top: pageMarginTop,
+    bottom: pageMarginBottom,
+    left: pageMarginLeft,
+    right: pageMarginRight
+  }
+  const current = values[edge].value
+  if (typeof current !== 'number' || Number.isNaN(current)) {
+    values[edge].value = 0
+  } else if (current < 0) {
+    values[edge].value = 0
+  } else if (current > 100) {
+    values[edge].value = 100
+  }
+  marginInvalidFlags[edge] = false
+}
 
 // #2287 — persist the chosen export options across sessions. Every option ref
 // is registered here; changes are saved to localStorage and restored on mount.
@@ -468,6 +744,11 @@ let dialogSession = 0
 
 const showDialog = (type: unknown) => {
   dialogSession += 1
+  hiddenForNativeSave.value = false
+  marginInvalidFlags.top = false
+  marginInvalidFlags.bottom = false
+  marginInvalidFlags.left = false
+  marginInvalidFlags.right = false
   const payload = type as { type?: string, reuseLastPath?: boolean } | string | null
   const exportTypeValue =
     typeof payload === 'string' ? payload : String(payload?.type ?? '')
@@ -482,11 +763,6 @@ const showDialog = (type: unknown) => {
   }
 
   showExportSettingsDialog.value = true
-  // A new dialog session starts from a clean preview unless it is the same PDF
-  // flow that is already showing one.
-  // Export Again always starts a fresh preview session: the previous artifact
-  // belongs to the previous dialog visit, and reusing it would show a stale
-  // preview for content that may have changed since.
   if (exportTypeValue !== 'pdf' || repeatExport.value) {
     pdfPreviewSession.close()
   }
@@ -496,13 +772,87 @@ const showDialog = (type: unknown) => {
     themesLoaded.value = true
     loadThemesFromDisk()
   }
+
+  nextTick(() => {
+    const activeTab = settingsColumnRef.value?.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement | null
+    if (activeTab) {
+      activeTab.focus()
+    } else {
+      dialogTitleRef.value?.focus()
+    }
+  }).catch(() => {})
 }
+
+const handleJumpToSettings = () => {
+  settingsColumnRef.value?.scrollIntoView({ block: 'start' })
+  const activeTab = settingsColumnRef.value?.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement | null
+  activeTab?.focus({ preventScroll: true })
+}
+
+const hasPreviewButton = computed(
+  () => Boolean(previewState.previewId) || previewState.pageCount > 0 || previewState.status === 'generating'
+)
+const isBusy = computed(
+  () => previewState.status === 'generating' || previewState.status === 'saving'
+)
+const canSave = computed(
+  () => previewState.status === 'ready' && !hasInvalidMargin.value
+)
+const canGenerate = computed(() => !isBusy.value)
+const generatePrimary = computed(() => !canSave.value && canGenerate.value)
+
+const footerStatusTitle = computed(() => {
+  if (previewState.saveFailed && previewState.status === 'ready') {
+    return t('exportSettings.preview.saveFailedTitle')
+  }
+  switch (previewState.status) {
+    case 'generating':
+      return t('exportSettings.preview.generatingTitle')
+    case 'ready':
+      return t('exportSettings.preview.readyTitle')
+    case 'stale':
+      return t('exportSettings.preview.staleTitle')
+    case 'saving':
+      return t('exportSettings.preview.savingTitle')
+    case 'saved':
+      return t('exportSettings.preview.savedTitle')
+    case 'failed':
+      return t('exportSettings.preview.failedTitle')
+    default:
+      return t('exportSettings.preview.emptyTitle')
+  }
+})
+
+const footerStatusDetail = computed(() => {
+  if (previewState.saveFailed && previewState.status === 'ready') {
+    return t('exportSettings.preview.saveFailedDetail')
+  }
+  if (previewState.status === 'ready' && previewState.missingResources.length > 0) {
+    return t('exportSettings.preview.missingResources', {
+      count: previewState.missingResources.length
+    })
+  }
+  switch (previewState.status) {
+    case 'generating':
+      return t('exportSettings.preview.generating')
+    case 'ready':
+      return t('exportSettings.preview.ready')
+    case 'stale':
+      return t('exportSettings.preview.stale')
+    case 'saving':
+      return t('exportSettings.preview.saving')
+    case 'saved':
+      return t('exportSettings.preview.saved')
+    case 'failed':
+      return t('exportSettings.preview.failedDetail')
+    default:
+      return t('exportSettings.preview.empty')
+  }
+})
 
 const collectOptions = (): Record<string, unknown> => {
   const options: Record<string, unknown> = {
     type: exportType.value,
-    // Export Again keeps the last confirmed target as the save-dialog default;
-    // the user still confirms a fresh preview before anything is written.
     reuseLastPath: repeatExport.value,
     pageSize: pageSize.value,
     pageSizeWidth: pageSizeWidth.value,
@@ -583,13 +933,16 @@ watch(previewSettingsVersion, (next) => {
 
 watch(showExportSettingsDialog, (visible) => {
   if (!visible) {
+    hiddenForNativeSave.value = false
     pdfPreviewSession.teardown()
   }
 })
 
 const handleGeneratePreview = () => {
-  // The editor registers itself as the preview content provider, so a click can
-  // never be dropped by a bus listener that is not attached yet.
+  if (hasInvalidMargin.value) {
+    activeName.value = 'page'
+    return
+  }
   requestPdfPreviewFromEditor(collectOptions()).catch((error: unknown) => {
     console.error('Failed to start the PDF preview:', error)
   })
@@ -602,15 +955,13 @@ const currentDocumentVersion = (): string | null => {
 }
 
 const handleSavePreview = async () => {
-  // Revalidate the document at the moment of saving: the editor may have moved
-  // on while the OS dialog was closed, and the preview's own versions were
-  // captured at generation time.
   const documentVersion = currentDocumentVersion()
   const versions = previewState.versions
   if (!versions) return
   if (documentVersion !== null && documentVersion !== versions.documentVersion) {
     pdfPreviewSession.invalidate('document')
   }
+  if (previewState.status !== 'ready') return
 
   const file = editorStore.currentFile
   const pathname = (file as unknown as { pathname?: string } | null)?.pathname
@@ -619,30 +970,45 @@ const handleSavePreview = async () => {
     defaultPath = window.path.join(window.path.dirname(pathname), window.path.basename(pathname, '.md') + '.pdf')
   }
 
-  // Live versions, read after the dialog is opened and compared inside main
-  // before anything is written: a document edit or a settings change during the
-  // save dialog must not write the old preview (save-race T1a/T1b).
-  // Read lazily: the session calls this *after* prepare (dialog + resource
-  // hash), so the values describe the document at commit time.
   const readCurrentVersions = () => ({
-    // No fallback to the generation-time version: an unreadable revision is
-    // "unknown", and the session must treat that as stale (save-race).
     documentVersion: currentDocumentVersion(),
     settingsVersion: computeSettingsVersion(collectOptions()),
     resourceVersion: versions.resourceVersion
   })
   const sessionAtSave = dialogSession
-  const outcome = await pdfPreviewSession.save({
-    defaultPath,
-    reuseLastPath: repeatExport.value,
-    readCurrentVersions
-  })
-  if (outcome === 'saved' && sessionAtSave === dialogSession) {
-    showExportSettingsDialog.value = false
+
+  // Hide the export modal before opening the OS save dialog while keeping the
+  // preview session, current page, settings, and two-phase permit intact.
+  hiddenForNativeSave.value = true
+  await nextTick()
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+  let outcome: PdfPreviewSaveOutcome = 'failed'
+  try {
+    outcome = await pdfPreviewSession.save({
+      defaultPath,
+      reuseLastPath: repeatExport.value,
+      readCurrentVersions
+    })
+  } finally {
+    hiddenForNativeSave.value = false
+    if (sessionAtSave === dialogSession) {
+      if (outcome === 'saved') {
+        showExportSettingsDialog.value = false
+      } else {
+        await nextTick()
+        const focusTarget =
+          previewState.status === 'ready'
+            ? saveButtonRef.value
+            : (refreshButtonRef.value ?? generateButtonRef.value)
+        focusTarget?.focus()
+      }
+    }
   }
 }
 
 const handleCancelPreview = () => {
+  hiddenForNativeSave.value = false
   pdfPreviewSession.close()
   showExportSettingsDialog.value = false
 }
@@ -679,8 +1045,6 @@ const onSelectChange = (key: string, value: unknown) => {
 }
 
 const loadThemesFromDisk = async () => {
-  // inkiva.paths is attached to `window` at runtime by bootstrap.ts but
-  // isn't part of the typed contextBridge surface. Cast through `unknown`.
   const inkiva = (window as unknown as { inkiva?: { paths?: { userDataPath?: string } } })
     .inkiva
   const userDataPath = inkiva?.paths?.userDataPath
@@ -716,79 +1080,419 @@ const loadThemesFromDisk = async () => {
 .print-settings-dialog {
   user-select: none;
 }
+
+.dialog-header h3 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary, #1f2329);
+  outline: none;
+}
+
 .row {
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
-.description {
-  margin-bottom: 10px;
-  white-space: pre-wrap;
-  word-break: break-word;
+
+.section-heading {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #1f2329);
 }
-.label {
-  margin-bottom: 5px;
-}
-.label ~ div {
-  margin-right: 20px;
-}
+
 .text {
+  display: block;
   white-space: pre-wrap;
   word-break: break-word;
+  margin-bottom: 10px;
+  color: var(--text-secondary, #4b5563);
 }
 
 .dialog-body-grid {
   display: block;
 }
 
-/* Wide window: settings on the left, the paginated preview on the right.
-   Narrow window: the preview stacks under the settings (P4 layout). */
 .dialog-body-grid--pdf {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(285px, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
+  overflow: hidden;
 }
 
-@media (max-width: 820px) {
-  .dialog-body-grid--pdf {
-    grid-template-columns: 1fr;
-  }
+.dialog-preview {
+  order: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dialog-settings {
+  order: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-settings-stack,
+.page-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.two-col-grid,
+.margin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.margin-field,
+.custom-size-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.margin-field label,
+.custom-size-field label {
+  font-size: 12px;
+  color: var(--text-secondary, #4b5563);
+  line-height: 1.35;
+}
+
+.number-with-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.unit-tag {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-tertiary, #6b7280);
+}
+
+.orientation-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.segmented-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border-radius: 6px;
+  background: var(--surface-editor, #fff);
+  color: var(--text-secondary, #4b5563);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.segmented-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.segmented-option.is-active {
+  border-color: var(--color-accent, #0b63e5);
+  background: var(--color-accent-soft, rgba(11, 99, 229, 0.08));
+  color: var(--color-accent, #0b63e5);
+  font-weight: 500;
+}
+
+.segmented-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent, #0b63e5);
+  outline-offset: 2px;
+}
+
+.field-validation-error {
+  margin: 6px 0 0 0;
+  font-size: 12px;
+  color: var(--notificationErrorColor, #c0392b);
 }
 
 .button-controlls {
-  margin-top: 8px;
-  text-align: right;
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, var(--borderColor, #e5e7eb));
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
 
-.button-controlls .button-plain {
-  font-size: 14px;
+.button-controlls--pdf {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
 }
 
+.footer-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.footer-status-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #1f2329);
+}
+
+.footer-status-title.is-error {
+  color: var(--notificationErrorColor, #c0392b);
+}
+
+.footer-status-title.is-warning {
+  color: #9a4d0c;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .footer-status-title.is-warning {
+  color: #fbbf24;
+}
+
+.footer-status-detail {
+  font-size: 12px;
+  color: var(--text-tertiary, var(--editorColor50, #6b7280));
+  word-break: break-word;
+}
+
+.footer-status-detail.is-error {
+  color: var(--notificationErrorColor, #c0392b);
+}
+
+.footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.button-controlls .button-plain,
 .button-controlls .button-primary {
-  font-size: 14px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button-controlls .button-plain {
+  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  background: var(--surface-editor, transparent);
+  color: var(--text-primary, #1f2329);
+  transition:
+    border-color var(--motion-fast, 120ms),
+    background-color var(--motion-fast, 120ms),
+    color var(--motion-fast, 120ms);
+}
+
+.button-controlls .button-plain:hover:not(:disabled) {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--text-tertiary, #7b8794);
+}
+
+.button-controlls .button-plain:active:not(:disabled) {
+  background: var(--surface-chrome, rgba(0, 0, 0, 0.08));
+}
+
+.button-controlls .button-plain:disabled,
+.button-controlls .button-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.button-controlls button:focus-visible {
+  outline: 2px solid var(--color-accent, #0b63e5);
+  outline-offset: 2px;
 }
 
 .el-tab-pane section:first-child {
   margin-top: 0;
 }
+
+@media (max-width: 760px) {
+  .dialog-body-grid--pdf {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    gap: 12px;
+    padding-right: 2px;
+  }
+
+  .dialog-preview {
+    flex: 0 0 auto;
+    height: auto;
+  }
+
+  .dialog-settings {
+    flex: 0 0 auto;
+  }
+
+  .button-controlls--pdf {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .footer-status {
+    flex: 0 0 auto;
+  }
+
+  .footer-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .button-controlls .button-plain,
+  .button-controlls .button-primary {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+}
 </style>
+
 <style>
-.print-settings-dialog #pane-header .pref-text-box-item .el-input {
-  width: 90% !important;
+.print-settings-dialog.is-native-save-hidden,
+.print-settings-dialog.is-native-save-hidden .el-overlay,
+.print-settings-dialog.is-native-save-hidden .el-dialog {
+  display: none !important;
+}
+
+.print-settings-dialog--pdf .el-dialog.ag-dialog-table {
+  width: min(1120px, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: min(780px, calc(100vh - 24px)) !important;
+  margin: 12px auto !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .print-settings-dialog--pdf .el-dialog.ag-dialog-table {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+    margin: 8px auto !important;
+  }
+}
+
+.print-settings-dialog .el-dialog__header {
+  display: none;
 }
 
 .print-settings-dialog .el-dialog__body {
-  padding: 0 20px 20px 20px;
+  padding: 16px 20px;
+  box-sizing: border-box;
 }
-.print-settings-dialog .pref-select-item .el-select {
-  width: 240px;
+
+.print-settings-dialog--pdf .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 20px;
 }
-.print-settings-dialog .el-tabs__content {
-  max-height: 350px;
+
+@media (max-width: 640px) {
+  .print-settings-dialog--pdf .el-dialog__body {
+    padding: 12px;
+  }
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs__header {
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs__nav {
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs__item {
+  height: auto;
+  line-height: 28px;
+  padding: 2px 4px;
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs__active-bar {
+  display: none;
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs__item.is-active {
+  color: var(--color-accent, #0b63e5);
+  box-shadow: inset 0 -2px 0 var(--color-accent, #0b63e5);
+}
+
+.print-settings-dialog--pdf .dialog-settings .el-tabs__content {
+  flex: 1 1 auto;
+  max-height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.print-settings-dialog .el-tabs__content {
+  max-height: 360px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+  .print-settings-dialog--pdf .dialog-settings .el-tabs__content {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+.print-settings-dialog #pane-header .pref-text-box-item .el-input,
+.print-settings-dialog .pref-select-item .el-select {
+  width: 100% !important;
+  max-width: 100%;
+}
+
+.print-settings-dialog .margin-field .el-input-number,
+.print-settings-dialog .custom-size-field .el-input-number {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
 }
 
 .print-settings-dialog .el-tabs__content::-webkit-scrollbar:vertical {

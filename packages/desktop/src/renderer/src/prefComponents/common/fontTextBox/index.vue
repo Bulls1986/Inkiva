@@ -4,7 +4,7 @@
     :class="{ 'ag-underdevelop': disable }"
   >
     <div class="description">
-      <span>{{ description }}:</span>
+      <span>{{ hideColon || /[:：]\s*$/.test(description) ? description : `${description}:` }}</span>
       <LinkIcon
         v-if="more"
         :size="14"
@@ -35,7 +35,7 @@
       </template>
     </el-autocomplete>
     <preference-status
-      v-if="!disable"
+      v-if="!disable && !hideStatus"
       :timing="effectTiming"
       :error="mutationError"
       :pending="mutationSaved"
@@ -65,7 +65,9 @@ const props = withDefaults(defineProps<FontTextBoxProps>(), {
   more: '',
   disable: false,
   onlyMonospace: false,
-  effectTiming: 'immediate'
+  effectTiming: 'immediate',
+  hideColon: false,
+  hideStatus: false
 })
 
 let defaultValue = props.value

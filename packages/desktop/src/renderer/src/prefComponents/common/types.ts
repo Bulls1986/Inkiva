@@ -28,6 +28,10 @@ export interface PrefControlBaseProps {
   disable?: boolean
   /** When a persisted choice becomes effective. Defaults to immediate. */
   effectTiming?: PreferenceEffectTiming
+  /** Omit the trailing colon after description (used outside Settings pages). */
+  hideColon?: boolean
+  /** Omit the inline persistence status row (used in modal dialogs with their own footer status). */
+  hideStatus?: boolean
 }
 
 /** Generic value-carrying control props. */

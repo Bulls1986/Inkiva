@@ -35,3 +35,11 @@ export const pdfPreviewSession = new PdfPreviewSession({
     return readResourceHash(path, (target) => window.fileUtils.readFile(target))
   }
 })
+
+if (window.electron?.process?.env?.PERF_TESTING === 'true') {
+  ;(globalThis as unknown as {
+    __inkiva_pdf_preview_invalidate_settings__?: () => void
+  }).__inkiva_pdf_preview_invalidate_settings__ = () => {
+    pdfPreviewSession.invalidate('settings')
+  }
+}
