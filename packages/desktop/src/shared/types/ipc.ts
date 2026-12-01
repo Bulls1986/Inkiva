@@ -37,8 +37,10 @@ import type {
   CollapseStateRecordPayload
 } from './collapseState'
 import type {
+  PdfPreviewCommitSaveRequest,
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
+  PdfPreviewPrepareSaveResponse,
   PdfPreviewSaveRequest,
   PdfPreviewSaveResponse
 } from './pdfPreview'
@@ -150,6 +152,14 @@ export interface IpcInvokeChannels {
   'mt::pdf-preview::read': { args: [previewId: string]; ret: Uint8Array | null }
   'mt::pdf-preview::save': {
     args: [request: PdfPreviewSaveRequest]
+    ret: PdfPreviewSaveResponse
+  }
+  'mt::pdf-preview::prepare-save': {
+    args: [request: PdfPreviewSaveRequest]
+    ret: PdfPreviewPrepareSaveResponse
+  }
+  'mt::pdf-preview::commit-save': {
+    args: [request: PdfPreviewCommitSaveRequest]
     ret: PdfPreviewSaveResponse
   }
   'mt::document-intelligence::index-workspace': {

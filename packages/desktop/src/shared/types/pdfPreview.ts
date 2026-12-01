@@ -25,13 +25,16 @@ export interface PdfPreviewPageOptions {
   isLandscape?: boolean
 }
 
-export interface PdfPreviewGenerateRequest {
+export interface PdfPreviewVersionKey {
   /** Renderer document revision the HTML was serialized from. */
   documentVersion: string
   /** Export settings revision (paper, margins, theme, header/footer, ...). */
   settingsVersion: string
   /** Snapshot of the resources the HTML references (images, theme CSS). */
   resourceVersion: string
+}
+
+export interface PdfPreviewGenerateRequest extends PdfPreviewVersionKey {
   html: string
   pageOptions?: PdfPreviewPageOptions
   /**
@@ -57,14 +60,14 @@ export type PdfPreviewGenerateResponse =
   | { ok: true, previewId: string, byteLength: number }
   | { ok: false, code: PdfPreviewFailureCode, message: string }
 
-export interface PdfPreviewSaveRequest {
+export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
   previewId: string
-  documentVersion: string
-  settingsVersion: string
-  resourceVersion: string
   defaultPath: string
   /** Export Again keeps the last confirmed target instead of prompting again. */
   reuseLastPath?: boolean
+  /** Live versions read after the native save dialog returns (legacy single-phase save). */
+  currentDocumentVersion?: string
+  currentSettingsVersion?: string
 }
 
 export type PdfPreviewSaveResponse =

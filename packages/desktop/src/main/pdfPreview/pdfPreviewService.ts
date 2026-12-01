@@ -315,6 +315,17 @@ export class PdfPreviewService {
     await this.assertResourcesUnchanged(artifact)
 
     // The dialog is a long user-controlled pause: the document may have been
+    // edited or the preview released while it was open, and the older artifact
+    // must not be written in that case.
+    if (
+      !this.artifact ||
+      this.artifact.id !== artifact.id ||
+      this.artifact.key !== artifact.key
+    ) {
+      throw new PdfPreviewError('stale', 'The preview expired while the save dialog was open.')
+    }
+
+    // The dialog is a long user-controlled pause: the document may have been
     // edited (save-race T1a) or the export settings changed (T1b) while it was
     // open. The versions captured at generation time travel with the artifact,
     // so comparing them with themselves proves nothing; the live versions read
@@ -336,17 +347,6 @@ export class PdfPreviewService {
         'stale',
         'The document or its export settings changed while the save dialog was open.'
       )
-    }
-
-    // The dialog is a long user-controlled pause: the document may have been
-    // edited or the preview released while it was open, and the older artifact
-    // must not be written in that case.
-    if (
-      !this.artifact ||
-      this.artifact.id !== artifact.id ||
-      this.artifact.key !== artifact.key
-    ) {
-      throw new PdfPreviewError('stale', 'The preview expired while the save dialog was open.')
     }
 
     try {

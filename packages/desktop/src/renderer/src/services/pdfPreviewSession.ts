@@ -36,6 +36,12 @@ export interface PdfPreviewVersionSnapshot {
   resourceVersion: string
 }
 
+export interface PdfPreviewLiveVersions {
+  documentVersion: string | null
+  settingsVersion: string | null
+  resourceVersion?: string
+}
+
 export interface PdfDocumentLike {
   numPages: number
   destroy(): Promise<void>
@@ -228,7 +234,7 @@ export class PdfPreviewSession {
      * Read the live versions. Called *after* prepare (dialog + resource hash),
      * so the values describe the document at commit time, not at click time.
      */
-    readCurrentVersions?: () => PdfPreviewVersionSnapshot
+    readCurrentVersions?: () => PdfPreviewLiveVersions
   }): Promise<PdfPreviewSaveOutcome> {
     if (this.state.status !== 'ready' || !this.state.previewId || !this.state.versions) {
       return 'blocked'
@@ -347,8 +353,8 @@ export class PdfPreviewSession {
       settingsVersion: versions.settingsVersion,
       resourceVersion: versions.resourceVersion,
       // Main compares these with the artifact versions after the dialog.
-      currentDocumentVersion: live?.documentVersion,
-      currentSettingsVersion: live?.settingsVersion,
+      currentDocumentVersion: live?.documentVersion ?? undefined,
+      currentSettingsVersion: live?.settingsVersion ?? undefined,
       defaultPath: target?.filePath ?? request.defaultPath,
       reuseLastPath: request.reuseLastPath
     })

@@ -41,8 +41,10 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  PdfPreviewCommitSaveRequest,
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
+  PdfPreviewPrepareSaveResponse,
   PdfPreviewSaveRequest,
   PdfPreviewSaveResponse
 } from '@shared/types/pdfPreview'
@@ -247,6 +249,8 @@ declare global {
     generate(request: PdfPreviewGenerateRequest): Promise<PdfPreviewGenerateResponse>
     read(previewId: string): Promise<Uint8Array | null>
     save(request: PdfPreviewSaveRequest): Promise<PdfPreviewSaveResponse>
+    prepareSave(request: PdfPreviewSaveRequest): Promise<PdfPreviewPrepareSaveResponse>
+    commitSave(request: PdfPreviewCommitSaveRequest): Promise<PdfPreviewSaveResponse>
     cancel(): void
     release(previewId: string): void
   }
