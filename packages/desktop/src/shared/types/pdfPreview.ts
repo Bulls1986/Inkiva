@@ -98,6 +98,15 @@ export interface PdfResolvedImageDimension {
   lastBoxWidth?: number
   lastBoxHeight?: number
   layoutSignature?: string
+  sourceIdentity?: string
+  rawSrc?: string
+}
+
+export interface PdfKnownImageDimensionHint {
+  width: number
+  height: number
+  sourceIdentity?: string
+  rawSrc?: string
 }
 
 export interface PdfPreviewPageOptions {
@@ -122,7 +131,7 @@ export interface PdfPreviewGenerateRequest extends PdfPreviewVersionKey {
   /** Localized short placeholder label ("图片缺失" / "Missing image") for printed PDF output. */
   missingLabel?: string
   /** Known natural or box dimensions keyed by image index/source for missing placeholders. */
-  knownDimensions?: Record<string, { width: number, height: number }>
+  knownDimensions?: Record<string, PdfKnownImageDimensionHint>
   /** Context for recording settled PDF image frames after successful non-superseded generation. */
   dimensionRecordContext?: PdfDimensionRecordContext
   /**

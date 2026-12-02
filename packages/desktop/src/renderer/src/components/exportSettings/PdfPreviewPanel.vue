@@ -310,7 +310,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 300px;
+  min-height: 0;
   overflow: hidden;
   background: var(--surface-subtle, var(--editorBgColor, #f5f5f5));
   border: 1px solid var(--border-subtle, var(--borderColor, #ddd));
@@ -350,7 +350,7 @@ onBeforeUnmount(() => {
 
 .preview-missing-summary {
   font-weight: 600;
-  color: #9a4d0c;
+  color: var(--color-warning-text, #9a4d0c);
 }
 
 .preview-missing-note {
@@ -444,6 +444,17 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (max-width: 480px) {
+  .preview-missing-item {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .preview-missing-name {
+    flex: 1 1 100%;
+  }
+}
+
 @media (max-width: 420px) {
   .preview-controls {
     gap: 6px;
@@ -456,11 +467,5 @@ onBeforeUnmount(() => {
   .preview-page-indicator {
     min-width: 72px;
   }
-}
-</style>
-
-<style>
-:root[data-inkiva-appearance='dark'] .pdf-preview-panel .preview-missing-summary {
-  color: #fbbf24;
 }
 </style>

@@ -412,7 +412,7 @@
       "missingImagesKnownOnly": "{count} missing image placeholder(s) keeping frame size; PDF can still be saved",
       "missingImagesUnknownPagination": "{count} missing image placeholder(s) ({unknownCount} compact); pagination may shift once images are restored. PDF can still be saved",
       "missingKnownSizeTag": "Known size",
-      "missingUnknownSizeTag": "Compact placeholder (may shift pagination)",
+      "missingUnknownSizeTag": "Compact placeholder",
       "missingUnknownPaginationNote": "Compact placeholders do not preserve final image dimensions, so page breaks may change after images are restored.",
       "missingUnnamedImage": "Image #{index}",
       "pagePlaceholderEmpty": "PDF page",

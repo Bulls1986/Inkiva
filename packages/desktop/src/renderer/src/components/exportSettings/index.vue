@@ -838,18 +838,6 @@ const footerStatusDetail = computed(() => {
     (previewState.status === 'ready' || previewState.status === 'saved') &&
     effectiveMissingCount.value > 0
   ) {
-    const unknownCount = previewState.missingImages.filter((item) => !item.knownSize).length
-    if (unknownCount > 0) {
-      return t('exportSettings.preview.missingImagesUnknownPagination', {
-        count: effectiveMissingCount.value,
-        unknownCount
-      })
-    }
-    if (previewState.missingImages.length > 0) {
-      return t('exportSettings.preview.missingImagesKnownOnly', {
-        count: effectiveMissingCount.value
-      })
-    }
     return t('exportSettings.preview.missingResources', {
       count: effectiveMissingCount.value
     })
@@ -960,6 +948,16 @@ watch(showExportSettingsDialog, (visible) => {
   }
 })
 
+watch(
+  () => editorStore.currentFile?.id,
+  (nextId, prevId) => {
+    if (!showExportSettingsDialog.value || nextId === prevId) return
+    if (previewState.versions || previewState.status !== 'idle') {
+      pdfPreviewSession.invalidate('document')
+    }
+  }
+)
+
 const handleGeneratePreview = () => {
   if (hasInvalidMargin.value) {
     activeName.value = 'page'
@@ -973,7 +971,7 @@ const handleGeneratePreview = () => {
 const currentDocumentVersion = (): string | null => {
   const id = editorStore.currentFile?.id
   if (!id) return null
-  return String(documentRevisionSnapshots.currentRevision(id))
+  return `${id}:${documentRevisionSnapshots.currentRevision(id)}`
 }
 
 const handleSavePreview = async () => {
@@ -1288,12 +1286,12 @@ const loadThemesFromDisk = async () => {
 }
 
 .footer-status-title.is-warning {
-  color: #9a4d0c;
+  color: var(--color-warning-text, #9a4d0c);
 }
 
 .footer-status-detail {
   font-size: 12px;
-  color: var(--text-tertiary, var(--editorColor50, #6b7280));
+  color: var(--text-secondary, #59636e);
   word-break: break-word;
 }
 
@@ -1401,10 +1399,6 @@ const loadThemesFromDisk = async () => {
 .print-settings-dialog.is-native-save-hidden .el-overlay,
 .print-settings-dialog.is-native-save-hidden .el-dialog {
   display: none !important;
-}
-
-:root[data-inkiva-appearance='dark'] .print-settings-dialog .footer-status-title.is-warning {
-  color: #fbbf24;
 }
 
 .print-settings-dialog--pdf .el-dialog.ag-dialog-table {

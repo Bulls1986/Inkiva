@@ -411,7 +411,7 @@
       "missingImagesKnownOnly": "{count} 处图片缺失已保留原图尺寸，仍可保存 PDF",
       "missingImagesUnknownPagination": "{count} 处图片缺失（{unknownCount} 处未知尺寸），分页可能与补齐图片后不同，仍可保存 PDF",
       "missingKnownSizeTag": "已知尺寸",
-      "missingUnknownSizeTag": "紧凑占位（可能影响分页）",
+      "missingUnknownSizeTag": "紧凑占位",
       "missingUnknownPaginationNote": "未知尺寸图片使用紧凑占位，补齐原图后分页可能发生变化。",
       "missingUnnamedImage": "第 {index} 处图片",
       "pagePlaceholderEmpty": "PDF 页面",

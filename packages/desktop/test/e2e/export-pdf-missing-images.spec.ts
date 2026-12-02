@@ -6,7 +6,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import * as zlib from 'node:zlib'
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {
   launchElectron,
   sendIpcToRenderer,
@@ -106,6 +106,93 @@ const extractPdfReport = async(pdfPath: string): Promise<{
       hasOutlines: Boolean(outlines && outlines.length > 0) || rawLatin1.includes('/Outlines'),
       firstMediaBox
     }
+  } finally {
+    await task.destroy()
+  }
+}
+
+const findPdfAnchorPositions = async(
+  pdfPath: string,
+  anchors: string[]
+): Promise<{ numPages: number, positions: Record<string, { page: number, y: number }> }> => {
+  const bytes = new Uint8Array(fs.readFileSync(pdfPath))
+  const task = getDocument({ data: bytes, verbosity: 0 })
+  const doc = await task.promise
+  try {
+    const positions: Record<string, { page: number, y: number }> = {}
+    for (let pageNo = 1; pageNo <= doc.numPages; pageNo += 1) {
+      const page = await doc.getPage(pageNo)
+      const viewport = page.getViewport({ scale: 1 })
+      const content = await page.getTextContent()
+      for (const item of content.items) {
+        if (!('str' in item) || !item.str) continue
+        const y = +(viewport.height - item.transform[5]).toFixed(2)
+        for (const anchor of anchors) {
+          if (!positions[anchor] && item.str.includes(anchor)) {
+            positions[anchor] = { page: pageNo, y }
+          }
+        }
+      }
+      page.cleanup()
+    }
+    return { numPages: doc.numPages, positions }
+  } finally {
+    await task.destroy()
+  }
+}
+
+const measurePdfBoxRects = async(
+  pdfPath: string
+): Promise<Array<{ width: number, height: number }>> => {
+  const bytes = new Uint8Array(fs.readFileSync(pdfPath))
+  const task = getDocument({ data: bytes, verbosity: 0 })
+  const doc = await task.promise
+  try {
+    const boxes: Array<{ width: number, height: number }> = []
+    type Mat2D = [number, number, number, number, number, number]
+    const mulMat = (m1: Mat2D, m2: Mat2D): Mat2D => [
+      m1[0] * m2[0] + m1[2] * m2[1],
+      m1[1] * m2[0] + m1[3] * m2[1],
+      m1[0] * m2[2] + m1[2] * m2[3],
+      m1[1] * m2[2] + m1[3] * m2[3],
+      m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+      m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+    ]
+    const applyMat = (m: Mat2D, x: number, y: number): [number, number] => [
+      m[0] * x + m[2] * y + m[4],
+      m[1] * x + m[3] * y + m[5]
+    ]
+    for (let pageNo = 1; pageNo <= doc.numPages; pageNo += 1) {
+      const page = await doc.getPage(pageNo)
+      const viewport = page.getViewport({ scale: 1 })
+      const opList = await page.getOperatorList()
+      const ctmStack: Mat2D[] = []
+      let ctm: Mat2D = [1, 0, 0, 1, 0, 0]
+      const vpMat = viewport.transform as Mat2D
+      for (let i = 0; i < opList.fnArray.length; i += 1) {
+        const fn = opList.fnArray[i]
+        const args = opList.argsArray[i]
+        if (fn === OPS.save) ctmStack.push([...ctm])
+        else if (fn === OPS.restore) ctm = ctmStack.pop() ?? [1, 0, 0, 1, 0, 0]
+        else if (fn === OPS.transform && Array.isArray(args) && args.length === 6) {
+          ctm = mulMat(ctm, args as Mat2D)
+        } else if (fn === OPS.constructPath && Array.isArray(args)) {
+          const minMax = args[2] as number[] | null | undefined
+          if (minMax && minMax.length === 4) {
+            const total = mulMat(vpMat, ctm)
+            const p1 = applyMat(total, minMax[0], minMax[1])
+            const p2 = applyMat(total, minMax[2], minMax[3])
+            const w = +(Math.abs(p2[0] - p1[0])).toFixed(2)
+            const h = +(Math.abs(p2[1] - p1[1])).toFixed(2)
+            if (w >= 200 && h >= 25 && h <= 80) {
+              boxes.push({ width: w, height: h })
+            }
+          }
+        }
+      }
+      page.cleanup()
+    }
+    return boxes
   } finally {
     await task.destroy()
   }
@@ -231,6 +318,8 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       '',
       '<img src="single-width.png" alt="仅声明宽图" width="320">',
       '',
+      '<img src="single-no-ratio.png" alt="单边缺比例图" width="320">',
+      '',
       '![超宽横图](huge-wide.png)',
       '',
       '重复上下文 ![重名图](dup-context.png) 验证歧义控制。',
@@ -294,10 +383,13 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
             layoutKind: el.getAttribute('data-layout-kind')
           }))
         )
-      expect(items1.length).toBe(2)
+      expect(items1.length).toBe(3)
       const editorOnlyItem = items1.find((it) => it.text.includes('editor-only.png'))
+      const singleNoRatioItem = items1.find((it) => it.text.includes('single-no-ratio.png'))
       const neverItem = items1.find((it) => it.text.includes('never-existed.png'))
       expect(editorOnlyItem?.knownSize).toBe('true')
+      // QA-P2-2: M05 single-side width declaration WITHOUT reliable natural ratio must fall back to compact placeholder.
+      expect(singleNoRatioItem?.knownSize).toBe('false')
       expect(neverItem?.knownSize).toBe('false')
 
       await stubSaveDialog(app1Res.app, { canceled: false, filePath: outPdf1 })
@@ -475,16 +567,20 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
           const footerTitle = document.querySelector(
             '.footer-status-title.is-warning'
           ) as HTMLElement | null
+          const footerDetail = document.querySelector(
+            '.footer-status-detail'
+          ) as HTMLElement | null
           return {
             summaryFg: summary ? getComputedStyle(summary).color : '',
             bannerBg: banner ? getComputedStyle(banner).backgroundColor : '',
             dialogBg: dialog ? getComputedStyle(dialog).backgroundColor : '',
-            footerFg: footerTitle ? getComputedStyle(footerTitle).color : ''
+            footerFg: footerTitle ? getComputedStyle(footerTitle).color : '',
+            footerDetailFg: footerDetail ? getComputedStyle(footerDetail).color : ''
           }
         })
         const dlgBg = parseRgbString(colors.dialogBg)
         const bBg = parseRgbString(colors.bannerBg)
-        // Blend banner alpha over dialog background cleanly.
+          // Blend banner alpha over dialog background cleanly.
         const a = bBg[3]
         const effBg: [number, number, number] = [
           Math.round(bBg[0] * a + dlgBg[0] * (1 - a)),
@@ -493,6 +589,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
         ]
         const summaryFg = parseRgbString(colors.summaryFg)
         const footerFg = parseRgbString(colors.footerFg)
+        const detailFg = parseRgbString(colors.footerDetailFg)
         expect(
           contrastRatio([summaryFg[0], summaryFg[1], summaryFg[2]], effBg),
           `banner contrast in ${theme}`
@@ -501,13 +598,50 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
           contrastRatio([footerFg[0], footerFg[1], footerFg[2]], [dlgBg[0], dlgBg[1], dlgBg[2]]),
           `footer warning contrast in ${theme}`
         ).toBeGreaterThanOrEqual(4.5)
+        expect(
+          contrastRatio([detailFg[0], detailFg[1], detailFg[2]], [dlgBg[0], dlgBg[1], dlgBg[2]]),
+          `footer detail contrast (UI-P1-2) in ${theme}`
+        ).toBeGreaterThanOrEqual(4.5)
       }
       await sendIpcToRenderer(app, 'mt::user-preference', { theme: 'light' })
 
-      // Responsive 760px & 390px check with missing banner visible -> zero horizontal overflow.
+      // UI-P1-1: regular two-column viewports (879x598 & 761x600) with missing banner must NOT clip .preview-controls
+      for (const vp of [
+        { width: 879, height: 598 },
+        { width: 761, height: 600 }
+      ]) {
+        await setContentViewport(app, vp.width, vp.height)
+        await expect
+          .poll(async() => {
+            const layout = await page.evaluate(() => {
+              const dlg = document.querySelector('.print-settings-dialog .el-dialog')
+              const previewCol = document.querySelector('.dialog-preview')
+              const controls = document.querySelector('.preview-controls')
+              if (!dlg || !previewCol || !controls) return null
+              const dr = dlg.getBoundingClientRect()
+              const pr = previewCol.getBoundingClientRect()
+              const cr = controls.getBoundingClientRect()
+              return {
+                controlsHeight: cr.height,
+                fitsPreviewCol: cr.bottom <= pr.bottom + 1,
+                fitsDialog: cr.bottom <= dr.bottom + 1,
+                fitsViewport: cr.bottom <= window.innerHeight + 1
+              }
+            })
+            return layout
+          })
+          .toMatchObject({
+            fitsPreviewCol: true,
+            fitsDialog: true,
+            fitsViewport: true
+          })
+      }
+
+      // Responsive 760px, 390px & 320px check with missing banner visible -> zero overflow & UI-P1-3 narrow wrapping.
       for (const vp of [
         { width: 760, height: 640 },
-        { width: 390, height: 780 }
+        { width: 390, height: 780 },
+        { width: 320, height: 560 }
       ]) {
         await setContentViewport(app, vp.width, vp.height)
         await expect(page.locator('[data-testid="pdf-jump-settings"]')).toBeVisible()
@@ -523,6 +657,22 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
             return m.docOverflow || m.dlgOverflow
           })
           .toBe(false)
+        if (vp.width <= 390) {
+          const itemGeometry = await page.evaluate(() => {
+            const item = document.querySelector('.preview-missing-item')
+            const name = item?.querySelector('.preview-missing-name')
+            const tag = item?.querySelector('.preview-missing-tag')
+            if (!item || !name || !tag) return null
+            const nr = name.getBoundingClientRect()
+            const tr = tag.getBoundingClientRect()
+            return {
+              nameWidth: nr.width,
+              tagWidth: tr.width,
+              wrappedOrReadable: nr.width >= 100 && tr.right <= item.getBoundingClientRect().right + 1
+            }
+          })
+          expect(itemGeometry?.wrappedOrReadable, `narrow ${vp.width}px missing-item readability`).toBe(true)
+        }
       }
       await setContentViewport(app, 960, 700)
 
@@ -561,6 +711,10 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       expect(pdfReport.text).not.toContain('NOT_VALID_BASE64_PAYLOAD_SECRET')
       expect(pdfReport.text).toContain('行首正文')
       expect(pdfReport.text).toContain('行尾继续')
+
+      // QA-P2-3: unknown block placeholder draws a compact ~2-line frame in PDF vector output.
+      const blockBoxes = await measurePdfBoxRects(outPdf)
+      expect(blockBoxes.some((b) => b.height >= 28 && b.height <= 64)).toBe(true)
     } finally {
       await app.close()
       fs.rmSync(rootDir, { recursive: true, force: true })
@@ -712,7 +866,109 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       expect(fs.existsSync(staleTarget)).toBe(false)
     } finally {
       for (const timer of slowTimers) clearTimeout(timer)
+      await app.close()
+      server.closeAllConnections?.()
       await new Promise<void>((resolve) => server.close(() => resolve()))
+      fs.rmSync(rootDir, { recursive: true, force: true })
+    }
+  })
+
+  test('QA-P1-1/QA-P2-1 & Arch-P1-3: known-size placeholder preserves frame & anchor y (<= 0.5pt) vs original image, and tab switch invalidates preview', async() => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-p6p7-geom-'))
+    const docDir = path.join(rootDir, 'geom-doc')
+    const outOrig = path.join(rootDir, 'original.pdf')
+    const outMiss = path.join(rootDir, 'placeholder.pdf')
+    fs.mkdirSync(docDir, { recursive: true })
+
+    const imgPath = path.join(docDir, 'probe.png')
+    fs.writeFileSync(imgPath, createSolidPng(240, 120))
+
+    const docAPath = path.join(docDir, 'tab-a.md')
+    const docBPath = path.join(docDir, 'tab-b.md')
+    const filler = Array.from(
+      { length: 28 },
+      (_, i) => `FILLER_${i + 1}：正文填充段落用于测量已知尺寸缺图占位前后锚点及跨页分页边界。`
+    ).join('\n\n')
+    const mdA = [
+      '# 几何等价性检查',
+      '',
+      'ANCHOR_BEFORE_ONE：双边声明图片前锚点段落。',
+      '',
+      '<img src="probe.png" alt="双边声明图表" width="240" height="120">',
+      '',
+      'ANCHOR_AFTER_ONE：紧邻双边声明图片后的正文锚点段落。',
+      '',
+      'ANCHOR_BEFORE_TWO：第二张已知尺寸图片前锚点段落。',
+      '',
+      '<img src="probe.png" alt="第二张双边声明图表" width="240" height="120">',
+      '',
+      'ANCHOR_AFTER_TWO：紧邻第二张已知尺寸图片后的正文锚点段落。',
+      '',
+      filler
+    ].join('\n')
+    const mdB = '# 标签页 B\n\n干净标签页文档用于验证跨标签版本隔离与切换失效。\n'
+    fs.writeFileSync(docAPath, mdA, 'utf8')
+    fs.writeFileSync(docBPath, mdB, 'utf8')
+
+    const { app, page } = await launchElectron([docAPath], {
+      waitForReady: false,
+      electronSwitches: ['--force-device-scale-factor=1']
+    })
+    try {
+      await waitForEditor(page)
+      await waitForMenuReady(app)
+      await switchLanguage(app, 'zh-CN')
+      await page.evaluate(
+        (target) => window.electron.ipcRenderer.send('mt::open-file', target),
+        docBPath
+      )
+      await expect(page.locator('.tabs-container > li')).toHaveCount(2, { timeout: 10000 })
+
+      // Switch back to Tab A via IPC (same path as menu/shortcut tab switch).
+      await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
+      await expect(page.locator('.tabs-container > li').nth(0)).toHaveClass(/active/)
+      await openPdfDialog(app, page)
+      await generate(page)
+
+      await stubSaveDialog(app, { canceled: false, filePath: outOrig })
+      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await expect.poll(() => fs.existsSync(outOrig), { timeout: 30000 }).toBe(true)
+
+      // Reopen dialog, remove probe.png, regenerate placeholder PDF.
+      fs.rmSync(imgPath, { force: true })
+      await openPdfDialog(app, page)
+      await generate(page)
+      await stubSaveDialog(app, { canceled: false, filePath: outMiss })
+      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await expect.poll(() => fs.existsSync(outMiss), { timeout: 30000 }).toBe(true)
+
+      const anchors = [
+        'ANCHOR_BEFORE_ONE',
+        'ANCHOR_AFTER_ONE',
+        'ANCHOR_BEFORE_TWO',
+        'ANCHOR_AFTER_TWO'
+      ]
+      const origPos = await findPdfAnchorPositions(outOrig, anchors)
+      const missPos = await findPdfAnchorPositions(outMiss, anchors)
+      console.log('QA-P1-1-GEOMETRY', JSON.stringify({ origPos, missPos }))
+
+      expect(missPos.numPages).toBe(origPos.numPages)
+      for (const anchor of anchors) {
+        const o = origPos.positions[anchor]
+        const m = missPos.positions[anchor]
+        expect(o, `${anchor} present in original`).toBeTruthy()
+        expect(m, `${anchor} present in placeholder`).toBeTruthy()
+        expect(m.page, `${anchor} page matches`).toBe(o.page)
+        expect(Math.abs(o.y - m.y), `${anchor} y delta <= 0.5pt`).toBeLessThanOrEqual(0.5)
+      }
+
+      // Arch-P1-3: reopen dialog on Tab A (rev 0), generate preview, switch active tab to Tab B (also rev 0) -> MUST invalidate to stale!
+      await openPdfDialog(app, page)
+      await generate(page)
+      expect(await readStatus(page)).toBe('ready')
+      await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 1)
+      await expect.poll(() => readStatus(page), { timeout: 10000 }).toBe('stale')
+    } finally {
       await app.close()
       fs.rmSync(rootDir, { recursive: true, force: true })
     }

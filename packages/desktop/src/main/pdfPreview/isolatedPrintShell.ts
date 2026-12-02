@@ -7,7 +7,10 @@ import {
 } from '@shared/pdf/authorImageHtml'
 import type { PdfPageSizeOptions } from './pageOptions'
 import { PdfPreviewError } from './pdfPreviewService'
-import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
+import type {
+  PdfKnownImageDimensionHint,
+  PdfPreviewMissingImageSummary
+} from '@shared/types/pdfPreview'
 
 export const PDF_PRINT_PARTITION = 'inkiva-pdf-print'
 export const DEFAULT_SINGLE_IMAGE_TIMEOUT_MS = 8000
@@ -347,7 +350,8 @@ export interface AuthorImageSettlementPayload {
   totalTimeoutMs: number
   maxConcurrency: number
   fontsTimeoutMs: number
-  knownDimensions: Record<string, { width: number, height: number }>
+  knownDimensions: Record<string, PdfKnownImageDimensionHint>
+  expectedImageSources: Array<{ sourceIdentity?: string, rawSrc?: string }>
   missingLabel: string
 }
 
@@ -363,7 +367,8 @@ export const buildAuthorImageSettlementPayload = (input: {
   totalTimeoutMs?: number
   maxConcurrency?: number
   fontsTimeoutMs?: number
-  knownDimensions?: Record<string, { width: number, height: number }>
+  knownDimensions?: Record<string, PdfKnownImageDimensionHint>
+  expectedImageSources?: Array<{ sourceIdentity?: string, rawSrc?: string }>
   missingLabel?: string
 }): AuthorImageSettlementPayload => ({
   articleHtml: input.articleHtml,
@@ -381,6 +386,7 @@ export const buildAuthorImageSettlementPayload = (input: {
   ),
   fontsTimeoutMs: input.fontsTimeoutMs ?? DEFAULT_FONTS_READY_TIMEOUT_MS,
   knownDimensions: input.knownDimensions ?? {},
+  expectedImageSources: input.expectedImageSources ?? [],
   missingLabel: input.missingLabel ?? '图片缺失'
 })
 
@@ -412,9 +418,10 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       const style = document.createElement('style');
       style.id = styleId;
       style.textContent = [
-        '.inkiva-missing-image-box { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 8px; text-align: center; font-size: 12px; line-height: 1.4; overflow: hidden; break-inside: avoid; }',
-        '.inkiva-missing-image-box[data-align="center"] { margin-inline: auto; }',
-        '.inkiva-missing-image-box[data-align="right"] { margin-inline: auto 0; }',
+        '.inkiva-missing-image-box { display: inline-block; vertical-align: baseline; box-sizing: border-box; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; text-align: center; font-size: 12px; line-height: 1.4; overflow: hidden; break-inside: avoid; }',
+        '.inkiva-missing-image-box[data-align="center"] { display: block; margin: 0 auto; }',
+        '.inkiva-missing-image-box[data-align="right"] { display: block; margin: 0 0 0 auto; }',
+        '.inkiva-missing-image-box-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 8px; box-sizing: border-box; }',
         '.inkiva-missing-image-block { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 8px 12px; margin: 8px 0; font-size: 12px; line-height: 1.4; min-height: calc(2.8em + 16px); break-inside: avoid; }',
         '.inkiva-missing-image-inline { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 1px 6px; border-radius: 3px; font-size: 0.85em; vertical-align: baseline; }',
         '.inkiva-missing-image-title { font-weight: 600; }',
@@ -442,14 +449,75 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       return trimmed.slice(0, 64);
     };
 
+    const firstSrcsetUrl = (srcset) => {
+      const trimmed = String(srcset || '').trim();
+      if (!trimmed) return '';
+      if (/^data:/i.test(trimmed)) return trimmed.split(/\\s+/)[0] || '';
+      const firstCandidate = trimmed.split(',')[0].trim();
+      return firstCandidate.split(/\\s+/)[0] || '';
+    };
+
+    const normSourceUrl = (url) => {
+      const trimmed = String(url || '').trim();
+      if (!trimmed || !/^file:/i.test(trimmed)) return trimmed;
+      let normalized = trimmed.replace(/\\\\/g, '/').split('#')[0].split('?')[0];
+      try {
+        normalized = decodeURIComponent(normalized);
+      } catch {}
+      normalized = normalized.replace(/\\\\/g, '/');
+      if (/^file:\\/\\/localhost\\//i.test(normalized)) {
+        normalized = 'file:///' + normalized.slice('file://localhost/'.length);
+      }
+      const winMatch = /^file:\\/\\/\\/?([a-zA-Z]:\\/.*)$/i.exec(normalized);
+      if (winMatch) {
+        return 'file://' + winMatch[1][0].toLowerCase() + winMatch[1].slice(1);
+      }
+      const uncFour = /^file:\\/\\/\\/{2,}([^/]+)(\\/.*)?$/i.exec(normalized);
+      if (uncFour) {
+        return 'file://' + uncFour[1].toLowerCase() + (uncFour[2] || '');
+      }
+      const uncTwo = /^file:\\/\\/([^/]+)(\\/.*)?$/i.exec(normalized);
+      if (uncTwo && uncTwo[1].toLowerCase() !== 'localhost') {
+        return 'file://' + uncTwo[1].toLowerCase() + (uncTwo[2] || '');
+      }
+      return normalized;
+    };
+
     const safeDisplayName = (rawUrl, altText) => {
-      if (rawUrl) {
-        const lower = String(rawUrl).toLowerCase();
-        if (lower.startsWith('data:')) {
-          return altText || 'inline image';
+      const trimmed = rawUrl ? String(rawUrl).trim() : '';
+      if (trimmed) {
+        const lower = trimmed.toLowerCase();
+        if (lower.startsWith('data:') || lower.startsWith('blob:')) {
+          return altText || '';
         }
-        const noQuery = String(rawUrl).split('#')[0].split('?')[0];
-        const parts = noQuery.replace(/\\\\/g, '/').split('/').filter(Boolean);
+        let pathCandidate = trimmed.split('#')[0].split('?')[0].replace(/\\\\/g, '/');
+        if (/^[a-z][a-z0-9+.-]*:\\/\\//i.test(pathCandidate)) {
+          const afterScheme = pathCandidate.replace(/^[a-z][a-z0-9+.-]*:\\/\\//i, '');
+          if (/^file:\\/\\//i.test(pathCandidate)) {
+            if (/^\\/+[a-zA-Z]:\\//.test(afterScheme) || /^[a-zA-Z]:\\//.test(afterScheme)) {
+              pathCandidate = afterScheme;
+            } else if (/^localhost\\//i.test(afterScheme)) {
+              pathCandidate = afterScheme.slice('localhost'.length);
+            } else if (afterScheme.startsWith('//')) {
+              const uncRest = afterScheme.replace(/^\\/+/, '');
+              const firstSlash = uncRest.indexOf('/');
+              pathCandidate = firstSlash === -1 ? '' : uncRest.slice(firstSlash);
+            } else if (afterScheme.startsWith('/')) {
+              pathCandidate = afterScheme;
+            } else {
+              const firstSlash = afterScheme.indexOf('/');
+              pathCandidate = firstSlash === -1 ? '' : afterScheme.slice(firstSlash);
+            }
+          } else {
+            const firstSlash = afterScheme.indexOf('/');
+            pathCandidate = firstSlash === -1 ? '' : afterScheme.slice(firstSlash);
+          }
+        } else if (pathCandidate.startsWith('//')) {
+          const afterHost = pathCandidate.slice(2);
+          const firstSlash = afterHost.indexOf('/');
+          pathCandidate = firstSlash === -1 ? '' : afterHost.slice(firstSlash);
+        }
+        const parts = pathCandidate.split('/').filter(Boolean);
         const tail = parts.length > 0 ? parts[parts.length - 1] : '';
         let decoded = tail;
         try {
@@ -505,6 +573,7 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
         });
       }
       const rawSrc = img.getAttribute('data-inkiva-src') || img.getAttribute('src') || '';
+      const rawSrcset = img.getAttribute('data-inkiva-srcset') || img.getAttribute('srcset') || '';
       img.removeAttribute('srcset');
       img.removeAttribute('sizes');
       img.removeAttribute('src');
@@ -512,11 +581,24 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       img.removeAttribute('data-inkiva-srcset');
 
       const altText = sanitizeAlt(img.getAttribute('alt'));
-      const displayName = safeDisplayName(rawSrc || img.getAttribute('data-inkiva-srcset') || '', altText);
+      const effectiveSrc = rawSrc || firstSrcsetUrl(rawSrcset);
+      const displayName = safeDisplayName(effectiveSrc, altText);
       const declW = parseDim(img.getAttribute('width'));
       const declH = parseDim(img.getAttribute('height'));
       const alignAttr = img.getAttribute('data-align');
-      const known = payload.knownDimensions[String(index)] || payload.knownDimensions[rawSrc];
+      const candidateKnown = payload.knownDimensions[String(index)] || (rawSrc ? payload.knownDimensions[rawSrc] : undefined);
+      const expectedRef = (payload.expectedImageSources && payload.expectedImageSources[index]) || null;
+      let known = null;
+      if (candidateKnown && candidateKnown.width > 0 && candidateKnown.height > 0) {
+        const domNorm = normSourceUrl(effectiveSrc);
+        const refSourceIdentity = candidateKnown.sourceIdentity || (expectedRef && expectedRef.sourceIdentity) || '';
+        const refRawSrc = candidateKnown.rawSrc || (expectedRef && expectedRef.rawSrc) || '';
+        const candNorm = refSourceIdentity ? normSourceUrl(refSourceIdentity) : '';
+        const compatible = candNorm && domNorm
+          ? candNorm === domNorm
+          : (refRawSrc && effectiveSrc ? refRawSrc.trim() === effectiveSrc.trim() : true);
+        if (compatible) known = candidateKnown;
+      }
       let boxW = 0;
       let boxH = 0;
       if (declW > 0 && declH > 0) {
@@ -539,7 +621,8 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       const blockMode = isBlockContext(img);
       const layoutKind = blockMode ? 'block' : 'inline';
       const target = pic || img;
-      const node = document.createElement(blockMode ? 'div' : 'span');
+      const isCenteredOrRight = alignAttr === 'center' || alignAttr === 'right';
+      const node = document.createElement(!knownSize && blockMode ? 'div' : 'span');
       node.setAttribute('role', 'img');
       node.setAttribute('data-inkiva-missing-image', 'true');
       node.setAttribute('aria-label', altText ? payload.missingLabel + ': ' + altText : payload.missingLabel);
@@ -553,23 +636,31 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
         node.style.maxWidth = '100%';
         node.style.height = 'auto';
         node.style.aspectRatio = boxW + ' / ' + boxH;
-        if (!blockMode) node.style.display = 'inline-flex';
+        if (isCenteredOrRight) {
+          node.style.display = 'block';
+        }
       } else if (blockMode) {
         node.className = 'inkiva-missing-image-block';
       } else {
         node.className = 'inkiva-missing-image-inline';
       }
 
+      const contentHost = knownSize ? document.createElement('span') : node;
+      if (knownSize) {
+        contentHost.className = 'inkiva-missing-image-box-inner';
+        node.appendChild(contentHost);
+      }
+
       const titleSpan = document.createElement('span');
       titleSpan.className = 'inkiva-missing-image-title';
       titleSpan.textContent = payload.missingLabel;
-      node.appendChild(titleSpan);
+      contentHost.appendChild(titleSpan);
 
       if (altText && (knownSize || blockMode)) {
         const altSpan = document.createElement('span');
         altSpan.className = 'inkiva-missing-image-alt';
         altSpan.textContent = altText;
-        node.appendChild(altSpan);
+        contentHost.appendChild(altSpan);
       }
 
       target.replaceWith(node);

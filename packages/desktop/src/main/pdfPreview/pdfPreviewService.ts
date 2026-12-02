@@ -23,6 +23,7 @@ import type {
 export interface PdfPrintPageLoadOptions {
   missingLabel?: string
   knownDimensions?: Record<string, { width: number, height: number }>
+  expectedImageSources?: Array<{ sourceIdentity?: string, rawSrc?: string }>
 }
 
 export interface PdfPrintPageResolvedDimension {
@@ -465,11 +466,18 @@ export class PdfPreviewService {
     const page = this.deps.createPrintPage(request.pageOptions)
     this.activePage = page
     try {
+      const expectedImageSources = request.dimensionRecordContext?.refs?.map((ref) => ({
+        sourceIdentity: ref.sourceIdentity,
+        rawSrc: ref.rawSrc
+      }))
       const loadOptions: PdfPrintPageLoadOptions | undefined =
-        request.missingLabel || request.knownDimensions
+        request.missingLabel || request.knownDimensions || (expectedImageSources && expectedImageSources.length > 0)
           ? {
             ...(request.missingLabel ? { missingLabel: request.missingLabel } : {}),
-            ...(request.knownDimensions ? { knownDimensions: request.knownDimensions } : {})
+            ...(request.knownDimensions ? { knownDimensions: request.knownDimensions } : {}),
+            ...(expectedImageSources && expectedImageSources.length > 0
+              ? { expectedImageSources }
+              : {})
           }
           : undefined
       const loadResult = await this.withTimeout(

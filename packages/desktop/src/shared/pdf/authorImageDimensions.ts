@@ -9,20 +9,37 @@ export interface ExtractedAuthorImageRef extends PdfDimensionRecordReference {
 }
 
 /**
- * Canonicalize `file://` URLs across Muya (`file://E:/dir/img.png`) and
+ * Canonicalize `file://` URLs across Muya (`file://E:/dir/img.png`),
+ * Chromium percent-encoding, UNC shares (`file:////Server/Share`), and
  * Node/Desktop (`file://E:\dir\img.png` or `file:///E:/dir/img.png`) so
  * HMAC-SHA256 `sourceIdentity` digests always match across editor and PDF stages.
  */
 export const normalizeSourceIdentityUrl = (url: string): string => {
   const trimmed = url.trim()
   if (!trimmed || !/^file:/i.test(trimmed)) return trimmed
-  let normalized = trimmed.replace(/\\/g, '/')
+  let normalized = trimmed.replace(/\\/g, '/').split('#')[0].split('?')[0]
+  try {
+    normalized = decodeURIComponent(normalized)
+  } catch {
+    // Keep undecoded percent sequences on malformed input.
+  }
+  normalized = normalized.replace(/\\/g, '/')
   if (/^file:\/\/localhost\//i.test(normalized)) {
     normalized = `file:///${normalized.slice('file://localhost/'.length)}`
   }
   const winMatch = /^file:\/\/\/?([a-zA-Z]:\/.*)$/i.exec(normalized)
   if (winMatch) {
     return `file://${winMatch[1][0].toLowerCase()}${winMatch[1].slice(1)}`
+  }
+  // Normalize UNC forms (`file:////Server/Share/a.png` or `file://Server/Share/a.png`)
+  // while leaving POSIX 3-slash local paths (`file:///Users/a.png`) intact.
+  const uncFourSlashMatch = /^file:\/\/\/{2,}([^/]+)(\/.*)?$/i.exec(normalized)
+  if (uncFourSlashMatch) {
+    return `file://${uncFourSlashMatch[1].toLowerCase()}${uncFourSlashMatch[2] ?? ''}`
+  }
+  const uncTwoSlashMatch = /^file:\/\/([^/]+)(\/.*)?$/i.exec(normalized)
+  if (uncTwoSlashMatch && uncTwoSlashMatch[1].toLowerCase() !== 'localhost') {
+    return `file://${uncTwoSlashMatch[1].toLowerCase()}${uncTwoSlashMatch[2] ?? ''}`
   }
   return normalized
 }
@@ -41,6 +58,8 @@ const normOptStr = (value: string | number | null | undefined): string =>
 /**
  * Match a single editor `onImageDecoded` event to extracted Markdown image
  * references ONLY when it identifies a unique occurrence cleanly (no ambiguity).
+ * When both sides carry non-empty `sourceIdentity`, they must match directly
+ * (never fall back to `rawSrc` across different directories or tabs).
  */
 export const matchDecodedEvidenceToRef = (
   evidence: DecodedImageEvidenceLike,
@@ -48,11 +67,13 @@ export const matchDecodedEvidenceToRef = (
 ): ExtractedAuthorImageRef | null => {
   const normUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
   const rawSrc = evidence.rawSrc.trim()
-  const srcCandidates = refs.filter(
-    (ref) =>
-      (normUrl && normalizeSourceIdentityUrl(ref.sourceIdentity) === normUrl) ||
-      ref.rawSrc.trim() === rawSrc
-  )
+  const srcCandidates = refs.filter((ref) => {
+    const refUrl = normalizeSourceIdentityUrl(ref.sourceIdentity)
+    if (normUrl && refUrl) {
+      return refUrl === normUrl
+    }
+    return ref.rawSrc.trim() === rawSrc
+  })
   if (srcCandidates.length === 1) return srcCandidates[0]
   if (srcCandidates.length === 0) return null
 
@@ -93,11 +114,37 @@ export const computePdfLayoutSignature = (options: Record<string, unknown>): str
     fontFamily: options.fontFamily ?? null,
     fontSize: options.fontSize ?? null,
     lineHeight: options.lineHeight ?? null,
+    theme: options.theme ?? null,
     header: options.header ?? null,
     footer: options.footer ?? null,
     headerFooterFontSize: options.headerFooterFontSize ?? null
   }
   return hashString(JSON.stringify(layoutFields))
+}
+
+export const extractFirstSrcsetUrl = (srcset: string | null | undefined): string => {
+  const trimmed = (srcset ?? '').trim()
+  if (!trimmed) return ''
+  if (/^data:/i.test(trimmed)) return trimmed.split(/\s+/)[0] || ''
+  const firstCandidate = trimmed.split(',')[0].trim()
+  return firstCandidate.split(/\s+/)[0] || ''
+}
+
+export const isResolvedDimensionCompatible = (
+  ref: Pick<ExtractedAuthorImageRef, 'rawSrc' | 'sourceIdentity'>,
+  candidateSourceUrl?: string | null,
+  candidateRawSrc?: string | null
+): boolean => {
+  const candUrl = normalizeSourceIdentityUrl(candidateSourceUrl ?? '')
+  const refUrl = normalizeSourceIdentityUrl(ref.sourceIdentity)
+  if (candUrl && refUrl) {
+    return candUrl === refUrl
+  }
+  const candRaw = (candidateRawSrc ?? '').trim()
+  if (candRaw) {
+    return candRaw === ref.rawSrc.trim()
+  }
+  return true
 }
 
 const parsePosDim = (val: string | number | null | undefined): number => {
@@ -201,6 +248,57 @@ const parseHtmlAttr = (tag: string, attr: string): string | undefined => {
   return (m[1] ?? m[2] ?? m[3] ?? '').trim()
 }
 
+const stripLeadingFrontMatter = (markdown: string): string => {
+  const cleaned = markdown.replace(/^\uFEFF/, '')
+  const lines = cleaned.split(/\r?\n/)
+  const first = lines[0]?.trim()
+  if (first !== '---' && first !== '+++') return cleaned
+  const isCloser = (line: string) => {
+    const t = line.trim()
+    return first === '---' ? (t === '---' || t === '...') : t === '+++'
+  }
+  for (let i = 1; i < lines.length; i += 1) {
+    if (isCloser(lines[i])) {
+      return lines.slice(i + 1).join('\n')
+    }
+  }
+  return cleaned
+}
+
+const stripFencesAndComments = (markdown: string): string => {
+  const withoutFm = stripLeadingFrontMatter(markdown)
+  const lines = withoutFm.split(/\r?\n/)
+  const unfencedLines: string[] = []
+  let inFence = false
+  let fenceChar = ''
+  let fenceLen = 0
+
+  for (const line of lines) {
+    const fenceMatch = FENCE_RE.exec(line)
+    if (fenceMatch) {
+      const marker = fenceMatch[1]
+      if (!inFence) {
+        inFence = true
+        fenceChar = marker[0]
+        fenceLen = marker.length
+        unfencedLines.push('')
+        continue
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+        inFence = false
+        unfencedLines.push('')
+        continue
+      }
+    }
+    unfencedLines.push(inFence ? '' : line)
+  }
+
+  return unfencedLines
+    .join('\n')
+    .replace(/(`+[^`]*`+)|<!--[\s\S]*?-->/g, (match, code: string | undefined) =>
+      code ? match : (match.includes('\n') ? '\n' : ' ')
+    )
+}
+
 /**
  * Extract author image references from Markdown in exact document render order
  * with syntax kind, reference definitions, declarations, block container kind,
@@ -210,19 +308,20 @@ export const extractAuthorImageReferencesFromMarkdown = (
   markdown: string,
   resolveSrc: (raw: string) => string = (raw) => raw
 ): ExtractedAuthorImageRef[] => {
+  const sanitizedMarkdown = stripFencesAndComments(markdown)
   const refDefs = new Map<string, string>()
-  for (const line of markdown.split(/\r?\n/)) {
+  for (const line of sanitizedMarkdown.split(/\r?\n/)) {
     const m = REF_DEF_RE.exec(line)
     if (m) {
       refDefs.set(m[1].trim().toLowerCase(), m[2].trim())
     }
   }
 
-  const blocks = extractBlockSlices(markdown)
+  const blocks = extractBlockSlices(sanitizedMarkdown)
   const out: ExtractedAuthorImageRef[] = []
 
   const tokenRe =
-    /!\[([^\]]*)\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)|!\[([^\]]*)\]\[([^\]]*)\]|<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi
+    /!\[([^\]]*)\]\(\s*(?:<([^<>\r\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)|!\[([^\]]*)\]\[([^\]]*)\]|<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi
 
   for (let bIdx = 0; bIdx < blocks.length; bIdx += 1) {
     const block = blocks[bIdx]
@@ -240,9 +339,9 @@ export const extractAuthorImageReferencesFromMarkdown = (
       const prevContext = [prevBlockText, rawBefore].filter(Boolean).join(' ').slice(0, 128)
       const nextContext = [rawAfter, nextBlockText].filter(Boolean).join(' ').slice(0, 128)
 
-      if (match[2] !== undefined) {
+      if (match[2] !== undefined || match[3] !== undefined) {
         const alt = (match[1] ?? '').trim()
-        const rawSrc = match[2].replace(/^<|>$/g, '').trim()
+        const rawSrc = (match[2] ?? match[3] ?? '').trim()
         out.push({
           index: idx,
           occurrenceKey,
@@ -254,16 +353,18 @@ export const extractAuthorImageReferencesFromMarkdown = (
           nextContext,
           alt
         })
-      } else if (match[3] !== undefined) {
-        const alt = match[3].trim()
-        const refLabel = (match[4] || alt).trim()
+      } else if (match[4] !== undefined) {
+        const alt = match[4].trim()
+        const refLabel = (match[5] || alt).trim()
         const defUrl = refDefs.get(refLabel.toLowerCase()) ?? ''
+        // Undefined reference images render as plain literal text, not <img>.
+        if (!defUrl) continue
         out.push({
           index: idx,
           occurrenceKey,
           syntaxKind: 'reference',
-          rawSrc: defUrl || refLabel,
-          sourceIdentity: defUrl ? resolveSrc(defUrl) : '',
+          rawSrc: defUrl,
+          sourceIdentity: resolveSrc(defUrl),
           refLabel,
           blockContainerKind: block.kind,
           prevContext,
@@ -272,7 +373,9 @@ export const extractAuthorImageReferencesFromMarkdown = (
         })
       } else {
         const tag = match[0]
-        const rawSrc = parseHtmlAttr(tag, 'src') ?? ''
+        const rawSrcAttr = parseHtmlAttr(tag, 'src') ?? ''
+        const rawSrcsetAttr = parseHtmlAttr(tag, 'srcset') ?? ''
+        const rawSrc = rawSrcAttr || extractFirstSrcsetUrl(rawSrcsetAttr)
         if (!rawSrc) continue
         const alt = parseHtmlAttr(tag, 'alt') ?? ''
         const declaredWidth = parseHtmlAttr(tag, 'width') ?? null
@@ -319,6 +422,7 @@ export const buildKnownDimensionsMap = (
 
     const rec = resolved[i]
     if (!rec || !(rec.naturalWidth > 0 && rec.naturalHeight > 0)) continue
+    if (!isResolvedDimensionCompatible(ref, rec.sourceIdentity, rec.rawSrc)) continue
 
     const hasSingleDecl = declW > 0 || declH > 0
     if (

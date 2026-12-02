@@ -2772,7 +2772,7 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
         }
       : {}),
     versions: buildVersionSnapshot({
-      documentVersion: id ? editorRuntime.currentRevision(id) : 0,
+      documentVersion: id ? `${id}:${editorRuntime.currentRevision(id)}` : '0',
       settingsOptions: opts as Record<string, unknown>,
       html,
       extraCss
@@ -3843,6 +3843,7 @@ onMounted(() => {
     imageAction: muyaImageAction,
     getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file),
     onImageDecoded: (evidence: IImageDecodedEvidence) => {
+      if (documentContentSwitching) return
       const file = currentFile.value
       const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
       const normalizedUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
@@ -3856,31 +3857,22 @@ onMounted(() => {
         : []
       const snapshotHash = markdown ? computeSnapshotHash(markdown) : null
       const matched = matchDecodedEvidenceToRef(evidence, refs)
-      if (!matched) {
-        const sameSourceCount = refs.filter(
-          (ref) =>
-            (normalizedUrl && normalizeSourceIdentityUrl(ref.sourceIdentity) === normalizedUrl) ||
-            ref.rawSrc.trim() === evidence.rawSrc.trim()
-        ).length
-        // Multiple references in the same snapshot point to this source without a
-        // unique distinguishing attribute: do not guess which occurrence decoded (M01).
-        if (sameSourceCount > 1) return
-      }
+      if (!matched) return
       window.pdfPreview?.recordImageDimension?.({
         documentPath: pathname,
         ephemeralDocId: file?.id,
         snapshotHash,
         origin: 'editor',
-        ...(matched ? { occurrenceKey: matched.occurrenceKey } : {}),
-        syntaxKind: matched?.syntaxKind ?? 'markdown',
-        rawSrc: matched?.rawSrc ?? evidence.rawSrc,
-        sourceIdentity: matched?.sourceIdentity || normalizedUrl,
-        ...(matched?.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
-        declaredWidth: matched?.declaredWidth ?? evidence.width ?? null,
-        declaredHeight: matched?.declaredHeight ?? evidence.height ?? null,
-        blockContainerKind: matched?.blockContainerKind ?? 'paragraph',
-        prevContext: matched?.prevContext ?? (evidence.alt ?? ''),
-        nextContext: matched?.nextContext ?? '',
+        occurrenceKey: matched.occurrenceKey,
+        syntaxKind: matched.syntaxKind,
+        rawSrc: matched.rawSrc,
+        sourceIdentity: matched.sourceIdentity || normalizedUrl,
+        ...(matched.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
+        declaredWidth: matched.declaredWidth ?? evidence.width ?? null,
+        declaredHeight: matched.declaredHeight ?? evidence.height ?? null,
+        blockContainerKind: matched.blockContainerKind,
+        prevContext: matched.prevContext,
+        nextContext: matched.nextContext,
         naturalWidth: evidence.naturalWidth,
         naturalHeight: evidence.naturalHeight
       })

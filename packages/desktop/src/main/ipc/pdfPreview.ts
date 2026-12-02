@@ -24,7 +24,10 @@ import {
 } from '@shared/types/pdfPreview'
 import { inspectPhysicalFile } from '../filesystem/atomicSaveReceipt'
 import { getPdfImageDimensionStore } from '../pdfPreview/imageDimensionService'
-import { normalizeSourceIdentityUrl } from '@shared/pdf/authorImageDimensions'
+import {
+  isResolvedDimensionCompatible,
+  normalizeSourceIdentityUrl
+} from '@shared/pdf/authorImageDimensions'
 import {
   PDF_PRINT_PARTITION,
   buildAuthorImageSettlementPayload,
@@ -178,6 +181,7 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
         const payload = buildAuthorImageSettlementPayload({
           articleHtml,
           knownDimensions: loadOptions?.knownDimensions,
+          expectedImageSources: loadOptions?.expectedImageSources,
           missingLabel: loadOptions?.missingLabel
         })
         settled = (await raceWithPageLifecycle(
@@ -278,6 +282,7 @@ const createService = (
         for (const dim of resolvedDimensions) {
           const ref = ctx.refs[dim.index]
           if (!ref || !(dim.naturalWidth > 0 && dim.naturalHeight > 0)) continue
+          if (!isResolvedDimensionCompatible(ref, dim.sourceUrl)) continue
           store.record({
             docIdentity: physical?.key ?? null,
             ephemeralDocId: ctx.ephemeralDocId,

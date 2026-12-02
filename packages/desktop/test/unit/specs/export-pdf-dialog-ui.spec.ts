@@ -243,4 +243,35 @@ describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save fa
     expect(editorStoreSrc).toContain('missingImageCount')
     expect(editorStoreSrc).toContain('exportSuccessMessageWithMissingImages')
   })
+
+  it('Arch-P1-3 & UI-P1-1/2/3 contracts: tab-switch invalidation, AA footer contrast, compact surface min-height, and concise wrapping tags', () => {
+    const dialogSrc = readSrc('components/exportSettings/index.vue')
+    const panelSrc = readSrc('components/exportSettings/PdfPreviewPanel.vue')
+    const editorSrc = readSrc('components/editorWithTabs/editor.vue')
+    const enLocale = readJson('static/locales/en.json') as { exportSettings: { preview: { missingUnknownSizeTag: string } } }
+    const zhLocale = readJson('static/locales/zh-CN.json') as { exportSettings: { preview: { missingUnknownSizeTag: string } } }
+
+    // Arch-P1-3: composite `${id}:${revision}` documentVersion in both editor & dialog + watcher on currentFile?.id
+    expect(editorSrc).toMatch(/\$\{id\}:\$\{editorRuntime\.currentRevision\(id\)\}/)
+    expect(dialogSrc).toMatch(/\$\{id\}:\$\{documentRevisionSnapshots\.currentRevision\(id\)\}/)
+    expect(dialogSrc).toContain("pdfPreviewSession.invalidate('document')")
+    expect(dialogSrc).toContain('editorStore.currentFile?.id')
+    // Arch-P1-2: onImageDecoded guards documentContentSwitching & !matched
+    expect(editorSrc).toMatch(/onImageDecoded[\s\S]*documentContentSwitching/)
+    expect(editorSrc).toMatch(/if\s*\(!matched\)\s*return/)
+
+    // UI-P1-1: desktop .preview-surface avoids tall 300px min-height clipping
+    const surfaceRule = /\.preview-surface\s*\{([^}]*)\}/.exec(panelSrc)?.[1] ?? ''
+    expect(surfaceRule).not.toContain('min-height: 300px')
+
+    // UI-P1-2: .footer-status-detail uses --text-secondary (WCAG AA >= 4.5:1)
+    const detailRule = /\.footer-status-detail\s*\{([^}]*)\}/.exec(dialogSrc)?.[1] ?? ''
+    expect(detailRule).toContain('--text-secondary')
+    expect(detailRule).not.toContain('--text-tertiary')
+
+    // UI-P1-3: concise tags + narrow flex-wrap
+    expect(enLocale.exportSettings.preview.missingUnknownSizeTag).toBe('Compact placeholder')
+    expect(zhLocale.exportSettings.preview.missingUnknownSizeTag).toBe('紧凑占位')
+    expect(panelSrc).toMatch(/@media\s*\(max-width:\s*480px\)[\s\S]*flex-wrap:\s*wrap/)
+  })
 })

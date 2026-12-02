@@ -7,6 +7,7 @@ import {
   buildKnownDimensionsMap,
   computePdfLayoutSignature,
   extractAuthorImageReferencesFromMarkdown,
+  isResolvedDimensionCompatible,
   matchDecodedEvidenceToRef,
   normalizeSourceIdentityUrl
 } from '../../../src/shared/pdf/authorImageDimensions'
@@ -156,5 +157,83 @@ describe('Layer 3/4: Markdown author image extraction, dimension priority & PR-A
         refs
       )?.occurrenceKey
     ).toBe('occ-2')
+  })
+
+  it('Arch-P1-1: strips Front Matter, HTML comments, fenced refDefs, skips undefined refs, and supports angle-bracket & srcset-only imgs', () => {
+    const md = [
+      '---',
+      'cover: ![yaml-ignored](yaml.png)',
+      '---',
+      '',
+      '<!-- ![single-line-comment](c1.png) -->',
+      '',
+      'Visible text <!-- ![inline-comment](c2.png) --> continues.',
+      '',
+      '```markdown',
+      '![fenced-ignored](fenced.png)',
+      '[undef-in-fence]: https://example.com/in-fence.png',
+      '```',
+      '',
+      'Undefined ![missing-ref][undef-in-fence] stays text.',
+      '',
+      '![Spaced](<folder with space/my pic.png> "t")',
+      '',
+      '<img srcset="srcset-only.png 2x, srcset-3x.png 3x" alt="SrcsetOnly">'
+    ].join('\n')
+
+    const refs = extractAuthorImageReferencesFromMarkdown(md, (raw) => `file:///E:/doc/${raw}`)
+    expect(refs.map((r) => ({ idx: r.index, key: r.occurrenceKey, src: r.rawSrc }))).toEqual([
+      { idx: 0, key: 'occ-0', src: 'folder with space/my pic.png' },
+      { idx: 1, key: 'occ-1', src: 'srcset-only.png' }
+    ])
+
+    const compatOk = isResolvedDimensionCompatible(refs[0], 'file:///E:/doc/folder%20with%20space/my%20pic.png')
+    const compatBad = isResolvedDimensionCompatible(refs[0], 'file:///E:/doc/other-image.png')
+    expect(compatOk).toBe(true)
+    expect(compatBad).toBe(false)
+
+    // buildKnownDimensionsMap preserves sourceIdentity/rawSrc for shell-side verification & rejects mismatched sourceIdentity.
+    const sig = computePdfLayoutSignature({ pageSize: 'A4', theme: 'academic' })
+    const map = buildKnownDimensionsMap(
+      refs,
+      [
+        {
+          origin: 'editor',
+          naturalWidth: 640,
+          naturalHeight: 320,
+          sourceIdentity: 'file://e:/doc/wrong-other.png'
+        } as unknown as Parameters<typeof buildKnownDimensionsMap>[1][number],
+        {
+          origin: 'editor',
+          naturalWidth: 400,
+          naturalHeight: 200
+        }
+      ],
+      sig
+    )
+    expect(map['0']).toBeUndefined()
+    expect(map['1']).toEqual({ width: 400, height: 200 })
+  })
+
+  it('Arch-P1-2: decodes file:// encodings, canonicalizes UNC hosts, blocks cross-dir rawSrc fallback, and distinguishes theme in layoutSignature', () => {
+    expect(normalizeSourceIdentityUrl('file:///E:/docs/a%20b%23c.png?v=1#hash')).toBe('file://e:/docs/a b#c.png')
+    expect(normalizeSourceIdentityUrl('file://\\\\Server\\Share\\pic%201.png')).toBe('file://server/Share/pic 1.png')
+    expect(normalizeSourceIdentityUrl('file://SERVER/Share/pic%201.png')).toBe('file://server/Share/pic 1.png')
+    expect(normalizeSourceIdentityUrl('file:///E:/bad%ZZname.png')).toBe('file://e:/bad%ZZname.png')
+
+    const tabBRefs = extractAuthorImageReferencesFromMarkdown('![logo](./logo.png)', (raw) =>
+      normalizeSourceIdentityUrl(`file:///E:/projB/${raw.replace(/^\.\//, '')}`)
+    )
+    // Tab A decoded event for projA/logo.png MUST NOT match Tab B's ./logo.png via rawSrc fallback.
+    expect(
+      matchDecodedEvidenceToRef(
+        { rawSrc: './logo.png', sourceUrl: 'file:///E:/projA/logo.png', alt: 'logo' },
+        tabBRefs
+      )
+    ).toBeNull()
+
+    expect(computePdfLayoutSignature({ pageSize: 'A4', theme: 'academic' })).not.toBe(
+      computePdfLayoutSignature({ pageSize: 'A4', theme: 'liber' })
+    )
   })
 })

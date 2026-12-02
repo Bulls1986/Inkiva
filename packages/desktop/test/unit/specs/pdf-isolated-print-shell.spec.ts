@@ -436,4 +436,85 @@ describe('file URL path decoding (# and ? in local file paths)', () => {
       document.body.innerHTML = ''
     }
   })
+
+  it('Arch-P1-1/Arch-P1-4/QA-P1-1: trims data: URLs, strips authority-only hosts, caches srcset before removal, verifies knownDimensions identity & keeps inline-block baseline', async() => {
+    document.body.innerHTML = '<main id="inkiva-print-root"></main>'
+    const articleHtml = prepareDeferAuthorImagesHtml(
+      '<article class="markdown-body">' +
+      '<p><img src="file:///E:/docs/actual.png" alt="Mismatch test"></p>' +
+      '<p><img src="   data:image/png;base64,TOP_SECRET_INLINE_DATA" alt=""></p>' +
+      '<p><img src="https://internal-host.corp:8443/?token=secret" alt=""></p>' +
+      '<p><img srcset="https://cdn.example/picked-first.png 1x, https://cdn.example/second.png 2x" alt=""></p>' +
+      '<p><img src="file:///E:/docs/known-inline.png" width="240" height="120" alt="Known box"></p>' +
+      '</article>'
+    )
+    const payload = buildAuthorImageSettlementPayload({
+      articleHtml,
+      singleTimeoutMs: 40,
+      totalTimeoutMs: 200,
+      missingLabel: 'Missing image',
+      knownDimensions: {
+        // Mismatched sourceIdentity at index 0 must NOT apply 500x500 to actual.png
+        0: {
+          width: 500,
+          height: 500,
+          sourceIdentity: 'file://e:/docs/other.png',
+          rawSrc: 'other.png'
+        } as unknown as { width: number, height: number }
+      }
+    })
+    const script = buildSettlementEvalScript(payload)
+    const root = document.getElementById('inkiva-print-root')!
+    const observer = new MutationObserver(() => {
+      for (const img of Array.from(root.querySelectorAll('img'))) {
+        if ((img as unknown as { __err?: boolean }).__err) continue
+        ;(img as unknown as { __err?: boolean }).__err = true
+        setTimeout(() => img.dispatchEvent(new Event('error')), 5)
+      }
+    })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset'] })
+
+    try {
+      const vm = await import('node:vm')
+      const res = await (vm.runInNewContext(script, {
+        document,
+        Node,
+        Event,
+        URL,
+        setTimeout,
+        clearTimeout,
+        Array,
+        Date,
+        Promise,
+        Number,
+        String,
+        Error
+      }) as Promise<{
+        missingImages: Array<{
+          index: number
+          alt: string
+          displayName?: string
+          knownSize: boolean
+          layoutKind: 'block' | 'inline'
+        }>
+      }>)
+
+      // 0. Mismatched knownDimensions entry degrades safely to unknown compact placeholder
+      expect(res.missingImages[0].knownSize).toBe(false)
+      // 1. Leading whitespace data: returns '' (no base64 secret, no English 'inline image')
+      expect(res.missingImages[1].displayName).toBe('')
+      // 2. Authority-only URL does not leak hostname:port
+      expect(res.missingImages[2].displayName).toBe('')
+      expect(JSON.stringify(res.missingImages)).not.toContain('internal-host.corp')
+      // 3. srcset-only img captures first candidate filename cleanly before data-inkiva-srcset removal
+      expect(res.missingImages[3].displayName).toBe('picked-first.png')
+      // 4. QA-P1-1: known-size default alignment box uses inline-block + baseline (matching replaced <img> line box)
+      const styleText = document.getElementById('inkiva-missing-placeholder-style')?.textContent ?? ''
+      expect(styleText).toContain('display: inline-block')
+      expect(styleText).toContain('vertical-align: baseline')
+    } finally {
+      observer.disconnect()
+      document.body.innerHTML = ''
+    }
+  })
 })
