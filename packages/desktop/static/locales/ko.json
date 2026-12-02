@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "스타일 텍스트 허용",
+      "showPageNumber": "페이지 번호 표시",
+      "pageNumberPattern": "%page% / %total% 페이지",
+      "pageNumberHint": "페이지 번호는 바닥글 아래 별도 줄에 표시됩니다. 아래 여백이 너무 작거나 바닥글이 너무 높으면 미리보기에 경고가 표시되고 저장할 수 없습니다.",
+      "pageNumberLayoutBlocked": "이 레이아웃에서는 본문, 바닥글, 페이지 번호를 분리할 수 없습니다. 아래 여백을 늘리거나 바닥글 텍스트를 줄인 뒤 미리보기를 다시 생성하세요.",
       "customizeStyle": "스타일 사용자 정의",
       "fontSize": "글꼴 크기",
       "footerType": "바닥글 유형",

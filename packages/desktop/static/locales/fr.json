@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "Autoriser le texte stylé",
+      "showPageNumber": "Afficher les numéros de page",
+      "pageNumberPattern": "Page %page% / %total%",
+      "pageNumberHint": "Le numéro de page est placé sur une ligne distincte sous le pied de page. Si la marge inférieure est trop petite ou le pied de page trop haut, l'aperçu est signalé et ne peut pas être enregistré.",
+      "pageNumberLayoutBlocked": "Cette mise en page ne sépare pas le corps, le pied de page et le numéro. Augmentez la marge inférieure ou raccourcissez le texte du pied de page, puis régénérez l'aperçu.",
       "customizeStyle": "Personnaliser le style",
       "fontSize": "Taille de police",
       "footerType": "Type de pied de page",

@@ -370,6 +370,10 @@
       "rightFooterText": "右页脚文本",
       "customizeStyle": "自定义样式",
       "allowStyled": "允许样式文本",
+      "showPageNumber": "显示页码",
+      "pageNumberPattern": "第 %page% / %total% 页",
+      "pageNumberHint": "页码显示在页脚下方独立一行。下边距过小或页脚过高时，会提示版面不足并禁止保存。",
+      "pageNumberLayoutBlocked": "当前版面无法把正文、页脚和页码分开。请增大下边距或缩短页脚文字，然后重新生成预览。",
       "fontSize": "字体大小"
     },
     "toc": {

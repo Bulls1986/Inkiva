@@ -215,6 +215,21 @@ describe('exportStyledHTML — header/footer assembly', () => {
     const bodyMatch = /<body>([\s\S]*)<\/body>/.exec(out)
     expect(bodyMatch?.[1]?.trim()).toMatch(/^<article class="markdown-body">/)
   })
+
+  it('printOptimization:true omits legacy fixed HTML footer so CSS @page margin boxes own it (header kept)', async() => {
+    const out = await exportStyledHTML(NO_MUYA, '# Hi', {
+      printOptimization: true,
+      header: { type: 1, center: 'Top Header' },
+      footer: { type: 2, left: 'L', center: 'C', right: 'R' },
+      headerFooterStyled: true
+    })
+
+    const body = /<body>([\s\S]*)<\/body>/.exec(out)![1]
+    expect(body).toContain('page-header')
+    expect(body).toContain('Top Header')
+    expect(body).not.toContain('class="page-footer')
+    expect(body).not.toContain('page-footer-fake')
+  })
 })
 
 describe('exportStyledHTML — text direction (issue #4553)', () => {

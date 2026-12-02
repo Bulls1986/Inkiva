@@ -28,7 +28,7 @@ vi.hoisted(() => {
 // rather than asserting a theme-specific selector token, which is unavailable
 // here.
 
-const loadPdf = async() => ({ getCssForOptions, getHtmlToc })
+const loadPdf = async() => ({ escapeCssString, getCssForOptions, getHtmlToc, minFooterMm })
 
 describe('getCssForOptions', () => {
   beforeEach(() => {
@@ -384,5 +384,39 @@ describe('getHtmlToc', () => {
     // leaving nothing to render.
     expect(getHtmlToc([{ lvl: 1, content: 'Only' }], {})).toBe('')
     expect(getHtmlToc([], {})).toBe('')
+  })
+})
+
+describe('P5 + @page footer merge invariants', () => {
+  it('preserves raw pageMarginBottom when pageNumbers is true so narrow-margin guard can block', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      type: 'pdf',
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 5,
+      pageMarginLeft: 15,
+      footer: { type: 1, center: 'Confidential' },
+      pageNumbers: true
+    })
+
+    expect(css).toContain('margin: 20mm 15mm 5mm 15mm;')
+    expect(css).toContain('@bottom-center{')
+  })
+
+  it('clamps effectiveFooterFontSize to >= 8px in both @bottom-* CSS and bottom-margin floor', async() => {
+    const { getCssForOptions, minFooterMm } = await loadPdf()
+    const css = await getCssForOptions({
+      type: 'pdf',
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 0,
+      pageMarginLeft: 15,
+      headerFooterFontSize: 4,
+      footer: { type: 1, center: 'Confidential' }
+    })
+
+    expect(css).toContain(`margin: 20mm 15mm ${minFooterMm(8)}mm 15mm;`)
+    expect(css).toContain('font-size:8px;')
   })
 })

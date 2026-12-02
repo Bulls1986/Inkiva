@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "Permitir texto estilizado",
+      "showPageNumber": "Mostrar números de página",
+      "pageNumberPattern": "Página %page% / %total%",
+      "pageNumberHint": "O número da página aparece em uma linha própria abaixo do rodapé. Se a margem inferior for pequena ou o rodapé muito alto, a pré-visualização é sinalizada e não pode ser salva.",
+      "pageNumberLayoutBlocked": "Este layout não consegue separar o corpo, o rodapé e o número. Aumente a margem inferior ou encurte o texto do rodapé e gere a pré-visualização novamente.",
       "customizeStyle": "Personalizar estilo",
       "fontSize": "Tamanho da fonte",
       "footerType": "Tipo de rodapé",

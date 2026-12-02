@@ -1,4 +1,9 @@
 import { reactive } from 'vue'
+import {
+  checkPageNumberLayout,
+  type PageNumberLayoutProblem,
+  type PdfTextItem
+} from './pageNumberLayoutCheck'
 import type {
   PdfPreviewCommitSaveRequest,
   PdfPreviewPrepareSaveResponse
@@ -55,6 +60,26 @@ export interface PdfDocumentLike {
     cssWidth: number,
     maxHeight?: number
   ): Promise<void>
+  /** Text boxes of one page, for the P5 layout check. */
+  collectLines?(pageNumber: number): Promise<{ pageHeightPt: number, items: PdfTextItem[] }>
+}
+
+/**
+ * What the P5 layout check needs beyond the artifact itself: the localized page
+ * number label and the footer strings the export was configured with.
+ */
+export interface PdfPreviewLayoutGuard {
+  pattern?: string
+  footerTexts: string[]
+  /** Bottom page margin in points, so body text cannot pass for the band. */
+  bottomMarginPt?: number
+}
+
+const LAYOUT_PROBLEM_MESSAGES: Record<string, string> = {
+  'missing-number': 'The page number line is missing from the generated PDF.',
+  'number-touches-text': 'The page number does not have its own line on this layout. Enlarge the bottom margin or shorten the footer text.',
+  'footer-overlaps-body': 'The footer overlaps the body on this layout. Enlarge the bottom margin or shorten the footer text.',
+  'extraction-unavailable': 'The generated PDF could not be measured, so it cannot be saved. Generate the preview again.'
 }
 
 /** A local resource the generated PDF depends on, captured at generation time. */
@@ -110,6 +135,11 @@ export interface PdfPreviewState {
   missingImages: PdfPreviewMissingImageSummary[]
   /** Authoritative missing-image count for the current preview. */
   missingImageCount: number
+  /**
+   * P5: why the generated PDF cannot be saved — the page number, the footer and
+   * the body do not stay apart. The preview is still shown for reference.
+   */
+  layoutProblem: PageNumberLayoutProblem | null
   /** Test-mode status trail; surfaced in the DOM so E2E failures are diagnosable. */
   events: string[]
 }
@@ -123,6 +153,8 @@ export interface PdfPreviewRequestInput {
   versions: PdfPreviewVersionSnapshot
   /** Local images the HTML references, as read when the preview was made. */
   resources?: PdfResourceSnapshot[]
+  /** Set when page numbers are on, so the artifact is checked for overlap. */
+  layoutGuard?: PdfPreviewLayoutGuard
 }
 
 export type PdfPreviewSaveOutcome = 'saved' | 'canceled' | 'failed' | 'blocked'
@@ -132,6 +164,12 @@ export class PdfPreviewSession {
   protected readonly deps: PdfPreviewSessionDeps
   private sequence = 0
   private document: PdfDocumentLike | null = null
+  /**
+   * P5: true only when the current artifact was generated with page numbers and
+   * this session measured it without finding a problem. Main requires it before
+   * writing such an artifact.
+   */
+  private layoutVerified = false
 
   constructor(deps: PdfPreviewSessionDeps) {
     this.deps = deps
@@ -149,6 +187,7 @@ export class PdfPreviewSession {
       missingResources: [],
       missingImages: [],
       missingImageCount: 0,
+      layoutProblem: null,
       events: []
     })
   }
@@ -156,21 +195,17 @@ export class PdfPreviewSession {
   async requestPreview(input: PdfPreviewRequestInput): Promise<void> {
     this.sequence += 1
     const sequence = this.sequence
+    // The previous preview stays on screen (and on disk) until the new artifact
+    // has been measured: P5 requires the old preview to remain available for
+    // reference when the new layout cannot be saved.
+    const previousPreviewId = this.state.previewId
+    const hadPreview = !!this.document && !!previousPreviewId
     this.setStatus('generating')
     this.state.error = null
     this.state.saveFailed = false
     this.state.message = null
-    if (this.state.previewId) {
-      this.deps.release(this.state.previewId)
-      this.state.previewId = null
-    }
-    this.state.versions = input.versions
-    this.state.resources = input.resources ?? []
-    this.state.missingResources = this.state.resources
-      .filter((resource) => resource.hash === null)
-      .map((resource) => resource.path)
-    this.state.missingImages = []
-    this.state.missingImageCount = 0
+    this.state.layoutProblem = null
+    this.layoutVerified = false
 
     const request: PdfPreviewGenerateRequest = {
       ...input.versions,
@@ -191,7 +226,9 @@ export class PdfPreviewSession {
       return
     }
     if (!generated.ok) {
-      this.setStatus('failed')
+      // Nothing was adopted: show the previous preview for reference (if any)
+      // and keep saving disabled.
+      this.setStatus(hadPreview ? 'stale' : 'failed')
       this.state.error = generated.message
       return
     }
@@ -202,7 +239,7 @@ export class PdfPreviewSession {
       return
     }
     if (!bytes) {
-      this.setStatus('failed')
+      this.setStatus(hadPreview ? 'stale' : 'failed')
       this.state.error = 'The generated preview could not be read.'
       this.deps.release(generated.previewId)
       return
@@ -215,7 +252,29 @@ export class PdfPreviewSession {
       return
     }
 
-    this.dropDocumentInBackground()
+    // P5: a margin rule cannot see a long footer colliding with the body, so the
+    // freshly generated artifact is measured *before* it replaces anything.
+    if (input.layoutGuard) {
+      const problem = await this.inspectLayout(document, input.layoutGuard)
+      if (sequence !== this.sequence) {
+        await document.destroy().catch(() => {})
+        this.deps.release(generated.previewId)
+        return
+      }
+      if (problem) {
+        await document.destroy().catch(() => {})
+        this.deps.release(generated.previewId)
+        this.state.layoutProblem = problem
+        this.state.error = LAYOUT_PROBLEM_MESSAGES[problem]
+        // The previous preview (if any) is what the user keeps looking at; it is
+        // stale because its settings no longer match, and saving is disabled.
+        this.setStatus(hadPreview ? 'stale' : 'failed')
+        return
+      }
+    }
+
+    this.layoutVerified = !!input.layoutGuard
+    const previousDocument = this.document
     this.document = document
     this.state.previewId = generated.previewId
     this.state.pageCount = document.numPages
@@ -224,11 +283,57 @@ export class PdfPreviewSession {
     this.state.missingImageCount =
       generated.missingImageCount ?? this.state.missingImages.length
     this.state.lastPageOptions = input.pageOptions ?? null
+    this.state.versions = input.versions
+    this.state.resources = input.resources ?? []
+    this.state.missingResources = this.state.resources
+      .filter((resource) => resource.hash === null)
+      .map((resource) => resource.path)
+    if (previousDocument && previousDocument !== document) {
+      void previousDocument.destroy().catch(() => {})
+    }
+    if (previousPreviewId) this.deps.release(previousPreviewId)
+
     this.setStatus('ready')
   }
 
   getDocument(): PdfDocumentLike | null {
     return this.document
+  }
+
+  /**
+   * Measure every page of the artifact: the number must sit on its own line and
+   * the footer must not run into the body. The first problem wins, so a long
+   * document stops paying for the check as soon as it is known to be unusable.
+   */
+  private async inspectLayout(
+    document: PdfDocumentLike,
+    guard: PdfPreviewLayoutGuard
+  ): Promise<PageNumberLayoutProblem | null> {
+    const collect = document.collectLines
+    // No extractor means the layout cannot be verified: block instead of
+    // silently saving something unmeasured.
+    if (!collect) return 'extraction-unavailable'
+    for (let page = 1; page <= document.numPages; page += 1) {
+      let extracted: { pageHeightPt: number, items: PdfTextItem[] }
+      try {
+        extracted = await collect.call(document, page)
+      } catch {
+        return 'extraction-unavailable'
+      }
+      if (!extracted || !Array.isArray(extracted.items) || !extracted.items.length) {
+        return 'extraction-unavailable'
+      }
+      const problem = checkPageNumberLayout({
+        pageIndex: page,
+        pageHeightPt: extracted.pageHeightPt,
+        bottomMarginPt: guard.bottomMarginPt,
+        pattern: guard.pattern,
+        footerTexts: guard.footerTexts,
+        items: extracted.items
+      })
+      if (problem) return problem
+    }
+    return null
   }
 
   invalidate(reason: 'settings' | 'document' | 'resources'): void {
@@ -275,6 +380,9 @@ export class PdfPreviewSession {
      */
     readCurrentVersions?: () => PdfPreviewLiveVersions
   }): Promise<PdfPreviewSaveOutcome> {
+    // P5: a preview whose layout cannot keep the number, the footer and the
+    // body apart is never written; the user fixes the setting and regenerates.
+    if (this.state.layoutProblem) return 'blocked'
     if (this.state.status !== 'ready' || !this.state.previewId || !this.state.versions) {
       return 'blocked'
     }
@@ -327,7 +435,8 @@ export class PdfPreviewSession {
         settingsVersion: versions.settingsVersion,
         resourceVersion: versions.resourceVersion,
         defaultPath: request.defaultPath,
-        reuseLastPath: request.reuseLastPath
+        reuseLastPath: request.reuseLastPath,
+        layoutChecked: this.layoutVerified
       })
       if (sequence !== this.sequence) return this.blockAfterInvalidation()
       if (!prepared.ok) {
@@ -402,7 +511,9 @@ export class PdfPreviewSession {
       currentDocumentVersion: live?.documentVersion ?? undefined,
       currentSettingsVersion: live?.settingsVersion ?? undefined,
       defaultPath: target?.filePath ?? request.defaultPath,
-      reuseLastPath: request.reuseLastPath
+      reuseLastPath: request.reuseLastPath,
+      // P5: main refuses a numbered artifact that was never measured.
+      layoutChecked: this.layoutVerified
     })
     // The dialog may have been closed or a new export started while the native
     // save dialog was open; that newer session owns the state now.
@@ -530,6 +641,8 @@ export class PdfPreviewSession {
     this.state.missingResources = []
     this.state.missingImages = []
     this.state.missingImageCount = 0
+    this.state.layoutProblem = null
+    this.layoutVerified = false
   }
 
   private dropDocumentInBackground(): void {

@@ -18,6 +18,48 @@ const ensureWorker = (): void => {
   workerReady = true
 }
 
+export interface PdfTextLine {
+  text: string
+  /** Distance from the top edge of the page, in PDF points. */
+  top: number
+  bottom: number
+  height: number
+  /** Horizontal box in PDF points so columns on the same row stay separate. */
+  x?: number
+  width?: number
+}
+
+export const mapPdfTextItems = (items: unknown[], pageHeightPt: number): PdfTextLine[] =>
+  items
+    .filter((item): item is { str: string, transform: number[], width?: number, height?: number } => {
+      const candidate = item as { str?: unknown, transform?: unknown } | null
+      return Boolean(
+        candidate &&
+        typeof candidate.str === 'string' &&
+        candidate.str.trim() !== '' &&
+        Array.isArray(candidate.transform) &&
+        candidate.transform.length >= 6
+      )
+    })
+    .map((textItem) => {
+      const height = textItem.height || 0
+      const x = textItem.transform[4]
+      const width = textItem.width
+      return {
+        text: textItem.str,
+        top: pageHeightPt - (textItem.transform[5] + height),
+        bottom: pageHeightPt - textItem.transform[5],
+        height,
+        ...(typeof x === 'number' && Number.isFinite(x) ? { x } : {}),
+        ...(typeof width === 'number' && Number.isFinite(width) ? { width: Math.abs(width) } : {})
+      }
+    })
+
+export interface PdfPageText {
+  pageHeightPt: number
+  items: PdfTextLine[]
+}
+
 export interface PdfDocumentHandle {
   numPages: number
   /** Render one page into a canvas constrained by CSS width and optional max height. */
@@ -27,6 +69,12 @@ export interface PdfDocumentHandle {
     cssWidth: number,
     maxHeight?: number
   ): Promise<void>
+  /**
+   * Extracted text boxes of one page, in PDF points from the top of the page.
+   * Used by the P5 layout check: the real artifact decides whether the page
+   * number, the footer and the body stay apart.
+   */
+  collectLines?(pageNumber: number): Promise<PdfPageText>
   destroy(): Promise<void>
 }
 
@@ -60,6 +108,14 @@ export const openPdfDocument = async(data: Uint8Array): Promise<PdfDocumentHandl
       } as Parameters<typeof page.render>[0])
       await renderTask.promise
       page.cleanup()
+    },
+    async collectLines(pageNumber) {
+      const page = await doc.getPage(pageNumber)
+      const viewport = page.getViewport({ scale: 1 })
+      const content = await page.getTextContent()
+      const items = mapPdfTextItems(content.items, viewport.height)
+      page.cleanup()
+      return { pageHeightPt: viewport.height, items }
     },
     async destroy() {
       await task.destroy()

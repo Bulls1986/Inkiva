@@ -11,6 +11,11 @@ export type ExportDialogType = 'print' | ExportType
 export interface ExportDialogRequest {
   type: ExportDialogType
   reuseLastPath?: boolean
+  /**
+   * P5: the page-number setting of the export that was just saved. Only Export
+   * Again carries it; a menu-launched export starts with page numbers off.
+   */
+  pageNumbers?: boolean
 }
 export type SidebarCreateType = 'file' | 'directory'
 export type SidebarClipboardType = 'copy' | 'cut'

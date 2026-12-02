@@ -24,4 +24,12 @@ Choose a page theme for the exported document. See [Export themes](EXPORT_THEMES
 
 ## Header and footer
 
-PDF export and printing support optional headers and footers. Choose no header/footer, or use a single-cell or three-cell layout, then enter the text in the export options. Headers may be multiline; footers are single-line. Page numbering is not currently supported.
+PDF export and printing support optional headers and footers. Choose no header/footer, or use a single-cell or three-cell layout, then enter the text in the export options. Headers may be multiline; footers are single-line.
+
+## Page numbers
+
+**Show page numbers** in the Header and Footer tab is off by default and reserves no line when off. When on, each page shows "Page N / M" on its own centered line below the footer text, numbered from the first page to the real total. Page numbers appear in the PDF only; printing and HTML export are unchanged.
+
+The number is drawn inside the bottom page margin. After every preview generation Inkiva checks the real layout: the body, the existing footer and the page number must each keep their own line. If a small bottom margin or a tall footer makes them collide, the preview is flagged, saving is refused and nothing is written; enlarge the bottom margin or shorten the footer text and generate again.
+
+There are two paths for the setting: a new export from **File → Export → PDF** always starts with page numbers off, while **Export Again** after a successful save carries the page-number setting of that export and still needs a freshly generated preview before it can save again.

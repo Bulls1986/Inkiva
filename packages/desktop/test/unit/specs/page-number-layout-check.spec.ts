@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest'
+import {
+  checkPageNumberLayout,
+  collectFooterTexts,
+  type PdfTextItem
+} from '@/services/pageNumberLayoutCheck'
+
+/**
+ * Real geometry read out of generated PDFs on Windows x64 (Electron 42.1.0,
+ * A4 = 842.88 pt tall, three-page Chinese sample with a single-cell footer).
+ * These are the measured boxes, not invented numbers; the spike record holds
+ * the full matrix.
+ */
+
+const A4_HEIGHT = 842.88
+const PATTERN = '第 %page% / %total% 页'
+const FOOTER = ['内部资料', '页脚文字', 'Inkiva 0.7.0']
+
+const item = (text: string, top: number, height = 7.5): PdfTextItem => ({
+  text,
+  top,
+  bottom: top + height,
+  height
+})
+
+// 20 mm bottom margin, 12 px footer, measured: body ends at 746.70, the footer
+// occupies 775.20-784.18, the number 818.25-825.75.
+const healthyPage = (): PdfTextItem[] => [
+  item('这是正文最后一行', 731.0, 15.7),
+  item('内部资料', 775.2, 8.98),
+  item('页脚文字', 775.2, 8.98),
+  item('Inkiva 0.7.0', 775.2, 8.98),
+  item('第 1 / 3 页', 818.25, 7.5)
+]
+
+const check = (items: PdfTextItem[], overrides: Partial<Parameters<typeof checkPageNumberLayout>[0]> = {}) =>
+  checkPageNumberLayout({
+    pageIndex: 1,
+    pageHeightPt: A4_HEIGHT,
+    pattern: PATTERN,
+    footerTexts: FOOTER,
+    items,
+    ...overrides
+  })
+
+describe('page-number layout check on the generated PDF', () => {
+  it('accepts the measured clean layout', () => {
+    expect(check(healthyPage())).toBeNull()
+  })
+
+  it('reports a missing number line', () => {
+    const items = healthyPage().filter((entry) => !entry.text.includes('/'))
+    expect(check(items)).toBe('missing-number')
+  })
+
+  it('reports the number touching the footer at an 8 mm margin', () => {
+    // 8 mm: number top 817.88 and footer bottom 817.88 — measured touching.
+    const items = [
+      item('这是正文最后一行', 790.0, 15.7),
+      item('内部资料', 808.9, 8.98),
+      item('第 1 / 3 页', 817.88, 7.5)
+    ]
+    expect(check(items)).toBe('number-touches-text')
+  })
+
+  it('reports the number merging into the footer line at a 5 mm margin', () => {
+    // 5 mm: both end up in one extracted line.
+    const items = [
+      item('这是正文最后一行', 800.0, 15.7),
+      item('内部资料 第 1 / 3 页', 817.88, 8.99)
+    ]
+    expect(check(items)).toBe('number-touches-text')
+  })
+
+  it('reports a 20 px footer colliding with the body (12 mm margin)', () => {
+    // 12 mm, 20 px footer: footer 767.71-782.69 and the body runs to 796.18.
+    const items = [
+      item('这是正文最后一行', 780.5, 15.7),
+      item('内部资料', 767.71, 14.98),
+      item('页脚文字', 767.71, 14.98),
+      item('Inkiva 0.7.0', 767.71, 14.98),
+      item('第 1 / 3 页', 818.25, 7.5)
+    ]
+    expect(check(items)).toBe('footer-overlaps-body')
+  })
+
+  it('detects a long footer that collides with the body at 20 mm too', () => {
+    // 20 mm, 20 px footer, long footer text: measured body bottom 796.18 > footer top 793.5.
+    const items = [
+      item('这是正文最后一行', 780.5, 15.7),
+      item('内部资料', 793.5, 15.0),
+      item('页脚文字', 793.5, 15.0),
+      item('Inkiva 0.7.0', 793.5, 15.0),
+      item('第 2 / 3 页', 818.25, 7.5)
+    ]
+    expect(check(items)).toBe('footer-overlaps-body')
+  })
+
+  it('accepts a page without footer text as long as body and number stay apart', () => {
+    const items = [
+      item('这是正文最后一行', 760.0, 15.7),
+      item('第 3 / 3 页', 818.25, 7.5)
+    ]
+    expect(check(items, { footerTexts: [] })).toBeNull()
+  })
+
+  it('does not mistake an inline superscript for a separate overlapping line', () => {
+    const items = [
+      item('注1', 744.7, 8.0),
+      item('这是带标注的正文行', 746.7, 15.7),
+      item('内部资料', 775.2, 8.98),
+      item('第 1 / 3 页', 818.25, 7.5)
+    ]
+    expect(check(items)).toBeNull()
+  })
+
+  it('only treats the footer cells that are rendered as footer text', () => {
+    expect(
+      collectFooterTexts({ type: 1, left: 'left', center: '中间', right: 'right' })
+    ).toEqual(['中间'])
+    expect(
+      collectFooterTexts({ type: 2, left: '左', center: '', right: '右' })
+    ).toEqual(['左', '右'])
+    expect(collectFooterTexts(null)).toEqual([])
+    expect(collectFooterTexts({ type: 0, center: '' })).toEqual([])
+  })
+
+  it('handles an English page-number pattern', () => {
+    const items = [
+      item('body last line', 746.7, 15.7),
+      item('内部资料', 775.2, 8.98),
+      item('Page 1 / 3', 818.25, 7.5)
+    ]
+    expect(check(items, { pattern: 'Page %page% / %total%' })).toBeNull()
+  })
+
+  it('Mode 1-B: blocks 5mm inverted order where footerTemplate page number sits ABOVE @page 3-column footer', () => {
+    // Exact coordinates measured in Gate 3 g3-mode1b-5mm-f12 (Electron 42 / Chromium 148):
+    // footerTemplate sits at y=818.25-825, while 5mm @page footer sits below it at y=831-840.
+    const items = [
+      { text: '正文最后一行', top: 790, bottom: 805, height: 15, x: 56.68, width: 120 },
+      { text: '第 1 / 2 页', top: 818.25, bottom: 825, height: 6.75, x: 281.48, width: 40 },
+      { text: '左栏页脚', top: 831, bottom: 840, height: 9, x: 56.68, width: 36 },
+      { text: '中栏页脚', top: 831, bottom: 840, height: 9, x: 279.96, width: 36 },
+      { text: '右栏页脚', top: 831, bottom: 840, height: 9, x: 503.25, width: 36 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 5 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['左栏页脚', '中栏页脚', '右栏页脚'],
+        items
+      })
+    ).toBe('number-touches-text')
+  })
+
+  it('Mode 1-B: passes 20mm 3-column @page footer (12px/20px) above 9px footerTemplate with 13.5-19.5pt clearance', () => {
+    // Exact coordinates measured in Gate 3 g3-mode1b-20mm-f20 (13.5pt clearance between 804.75 and 818.25)
+    const items = [
+      { text: '正文最后一行', top: 759, bottom: 774, height: 15, x: 56.68, width: 120 },
+      { text: '左栏页脚', top: 789.75, bottom: 804.75, height: 15, x: 56.68, width: 60 },
+      { text: '中栏页脚', top: 789.75, bottom: 804.75, height: 15, x: 267.96, width: 60 },
+      { text: '右栏页脚', top: 789.75, bottom: 804.75, height: 15, x: 479.25, width: 60 },
+      { text: '第 1 / 28 页', top: 818.25, bottom: 825, height: 6.75, x: 279.5, width: 42 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['左栏页脚', '中栏页脚', '右栏页脚'],
+        items
+      })
+    ).toBeNull()
+  })
+
+  it('Mode 1-B: blocks when @page footer bottom is within <1pt of page-number top', () => {
+    const items = [
+      { text: '正文最后一行', top: 750, bottom: 765, height: 15, x: 56.68, width: 120 },
+      { text: '中栏页脚', top: 802.8, bottom: 817.8, height: 15, x: 267.96, width: 60 },
+      { text: '第 1 / 28 页', top: 818.25, bottom: 825, height: 6.75, x: 279.5, width: 42 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['中栏页脚'],
+        items
+      })
+    ).toBe('number-touches-text')
+  })
+
+  it('normalizes Kangxi radicals via NFKC when matching Chinese footer text on Linux pdfjs', () => {
+    // Linux pdfjs may emit Kangxi Radical One (U+2F00: ⼀) instead of CJK One (U+4E00: 一).
+    const items = [
+      { text: '正文最后一行', top: 782, bottom: 797, height: 15, x: 56.68, width: 300 },
+      { text: '第\u2f00页', top: 785, bottom: 800, height: 15, x: 267.96, width: 60 },
+      { text: '第 1 / 3 页', top: 818.25, bottom: 825, height: 6.75, x: 279.5, width: 42 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['第一页'],
+        items
+      })
+    ).toBe('footer-overlaps-body')
+  })
+})

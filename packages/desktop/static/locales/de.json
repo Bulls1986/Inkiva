@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "Gestylten Text erlauben",
+      "showPageNumber": "Seitenzahlen anzeigen",
+      "pageNumberPattern": "Seite %page% / %total%",
+      "pageNumberHint": "Die Seitenzahl steht in einer eigenen Zeile unter der Fußzeile. Ist der untere Rand zu klein oder die Fußzeile zu hoch, wird die Vorschau markiert und kann nicht gespeichert werden.",
+      "pageNumberLayoutBlocked": "Dieses Layout kann Text, Fußzeile und Seitenzahl nicht trennen. Vergrößern Sie den unteren Rand oder kürzen Sie den Fußzeilentext und erzeugen Sie die Vorschau erneut.",
       "customizeStyle": "Stil anpassen",
       "fontSize": "Schriftgröße",
       "footerType": "Fußzeilentyp",

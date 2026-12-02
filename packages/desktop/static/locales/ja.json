@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "スタイル付きテキストを許可",
+      "showPageNumber": "ページ番号を表示",
+      "pageNumberPattern": "%page% / %total% ページ",
+      "pageNumberHint": "ページ番号はフッターの下に独立した行で表示されます。下余白が小さい、またはフッターが高い場合、プレビューに警告が付き保存できません。",
+      "pageNumberLayoutBlocked": "このレイアウトでは本文・フッター・ページ番号を分離できません。下余白を広げるかフッターテキストを短くしてから、プレビューを再生成してください。",
       "customizeStyle": "スタイルをカスタマイズ",
       "fontSize": "フォントサイズ",
       "footerType": "フッタータイプ",

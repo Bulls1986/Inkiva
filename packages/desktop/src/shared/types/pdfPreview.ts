@@ -114,6 +114,16 @@ export interface PdfPreviewPageOptions {
   pageSizeWidth?: number
   pageSizeHeight?: number
   isLandscape?: boolean
+  /**
+   * Draw "第 N / M 页" in Chromium's footer band (P5). Off by default, and off
+   * must produce exactly the PDF the app produced before P5.
+   */
+  pageNumbers?: boolean
+  /**
+   * Localized label for the band. `%page%` and `%total%` are replaced by the
+   * two numbers; every other character is treated as literal text.
+   */
+  pageNumberPattern?: string
 }
 
 export interface PdfPreviewVersionKey {
@@ -152,6 +162,8 @@ export type PdfPreviewFailureCode =
   | 'timeout'
   | 'generation-failed'
   | 'save-failed'
+  /** The renderer never confirmed the P5 layout check for a numbered artifact. */
+  | 'layout-unverified'
 
 export type PdfPreviewGenerateResponse =
   | {
@@ -165,6 +177,12 @@ export type PdfPreviewGenerateResponse =
 
 export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
   previewId: string
+  /**
+   * P5: the renderer confirms it measured this artifact and found no overlap.
+   * Main requires it for an artifact generated with page numbers, so a renderer
+   * regression cannot silently write an unmeasured numbered PDF.
+   */
+  layoutChecked?: boolean
   defaultPath: string
   /** Export Again keeps the last confirmed target instead of prompting again. */
   reuseLastPath?: boolean

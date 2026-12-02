@@ -235,5 +235,8 @@ describe('Layer 3/4: Markdown author image extraction, dimension priority & PR-A
     expect(computePdfLayoutSignature({ pageSize: 'A4', theme: 'academic' })).not.toBe(
       computePdfLayoutSignature({ pageSize: 'A4', theme: 'liber' })
     )
+    expect(computePdfLayoutSignature({ pageSize: 'A4', pageNumbers: false })).not.toBe(
+      computePdfLayoutSignature({ pageSize: 'A4', pageNumbers: true, pageNumberPattern: 'Page %page% / %total%' })
+    )
   })
 })

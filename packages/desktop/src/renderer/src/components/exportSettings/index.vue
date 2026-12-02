@@ -403,6 +403,22 @@
               />
 
               <bool
+                v-if="isPdf"
+                :description="t('exportSettings.headerFooter.showPageNumber')"
+                :bool="showPageNumber"
+                hide-colon
+                hide-status
+                :on-change="(value: unknown) => onSelectChange('showPageNumber', value)"
+              />
+              <p
+                v-if="isPdf && showPageNumber"
+                class="description page-number-hint"
+                data-testid="pdf-preview-page-number-hint"
+              >
+                {{ t('exportSettings.headerFooter.pageNumberHint') }}
+              </p>
+
+              <bool
                 :description="t('exportSettings.headerFooter.customizeStyle')"
                 :bool="headerFooterCustomize"
                 hide-colon
@@ -456,6 +472,14 @@
           </el-tabs>
         </div>
       </div>
+      <p
+        v-if="previewState.layoutProblem"
+        class="page-number-warning"
+        data-testid="pdf-preview-layout-warning"
+        :data-problem="previewState.layoutProblem"
+      >
+        {{ t('exportSettings.headerFooter.pageNumberLayoutBlocked') }}
+      </p>
 
       <div
         class="button-controlls"
@@ -572,6 +596,7 @@ import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
 import type { PdfPreviewSaveOutcome } from '@/services/pdfPreviewSession'
 import { requestPdfPreviewFromEditor } from '@/services/pdfPreviewContentProvider'
 import { computeSettingsVersion } from './previewVersions'
+import { resolveInitialPageNumbers } from './pageNumberDefault'
 import { useEditorStore } from '@/store/editor'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 
@@ -649,6 +674,8 @@ const headerFooterStyled = ref(true)
 const headerFooterFontSize = ref(12)
 const tocTitle = ref('')
 const tocIncludeTopHeading = ref(true)
+// P5: the page number is a separate footer line, off unless the user asks.
+const showPageNumber = ref(false)
 
 const onMarginInput = (edge: MarginEdge, raw: number | null | undefined) => {
   marginInvalidFlags[edge] = raw === null || raw === undefined || Number.isNaN(raw) || raw < 0 || raw > 100
@@ -750,13 +777,25 @@ const showDialog = (type: unknown) => {
   marginInvalidFlags.bottom = false
   marginInvalidFlags.left = false
   marginInvalidFlags.right = false
-  const payload = type as { type?: string, reuseLastPath?: boolean } | string | null
+  const payload = type as {
+    type?: string
+    reuseLastPath?: boolean
+    pageNumbers?: boolean
+  } | string | null
   const exportTypeValue =
     typeof payload === 'string' ? payload : String(payload?.type ?? '')
   // Ignore an empty request: it would clear the export kind while a PDF preview
   // is running, unmounting the panel and tearing that preview down.
   if (!exportTypeValue) return
   repeatExport.value = typeof payload === 'object' && !!payload?.reuseLastPath
+  // P5 two distinct paths: a new export from the menu starts with page numbers
+  // off (nothing reserved), while "Export Again" carries the setting of the
+  // export that was just saved — and still has to generate a fresh preview.
+  showPageNumber.value = resolveInitialPageNumbers({
+    repeatExport: repeatExport.value,
+    lastExportPageNumbers:
+      typeof payload === 'object' && payload !== null ? payload.pageNumbers === true : false
+  })
   exportType.value = exportTypeValue
   isPrintable.value = exportTypeValue !== 'styledHtml'
   if (!isPrintable.value && (activeName.value === 'header' || activeName.value === 'page')) {
@@ -797,7 +836,7 @@ const isBusy = computed(
   () => previewState.status === 'generating' || previewState.status === 'saving'
 )
 const canSave = computed(
-  () => previewState.status === 'ready' && !hasInvalidMargin.value
+  () => previewState.status === 'ready' && !hasInvalidMargin.value && !previewState.layoutProblem
 )
 const canGenerate = computed(() => !isBusy.value)
 const generatePrimary = computed(() => !canSave.value && canGenerate.value)
@@ -920,6 +959,17 @@ const collectOptions = (): Record<string, unknown> => {
     })
   }
 
+  // Page numbers belong to the PDF flow only (the design keeps them out of
+  // print and styled-HTML export). Including them in the settings payload is
+  // also what makes `computeSettingsVersion` treat a toggle as a change, so a
+  // preview generated without them can never be saved after turning them on.
+  if (exportType.value === 'pdf' && showPageNumber.value) {
+    Object.assign(options, {
+      pageNumbers: true,
+      pageNumberPattern: t('exportSettings.headerFooter.pageNumberPattern')
+    })
+  }
+
   return options
 }
 
@@ -963,6 +1013,10 @@ const handleGeneratePreview = () => {
     activeName.value = 'page'
     return
   }
+  // The editor registers itself as the preview content provider, so a click can
+  // never be dropped by a bus listener that is not attached yet. P5 no longer
+  // predicts the layout from the margin: the session measures the generated
+  // artifact and marks it unsavable when the pages do not hold up.
   requestPdfPreviewFromEditor(collectOptions()).catch((error: unknown) => {
     console.error('Failed to start the PDF preview:', error)
   })
@@ -1057,6 +1111,7 @@ const onSelectChange = (key: string, value: unknown) => {
     headerFooterStyled,
     headerFooterFontSize,
     tocIncludeTopHeading,
+    showPageNumber,
     tocTitle
   }
   if (key in state) {
@@ -1113,12 +1168,23 @@ const loadThemesFromDisk = async () => {
 .row {
   margin-bottom: 12px;
 }
-
 .section-heading {
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary, #1f2329);
+}
+
+.page-number-warning {
+  margin: 8px 0 0;
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.page-number-hint {
+  font-size: 12px;
+  opacity: 0.8;
 }
 
 .text {
