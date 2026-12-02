@@ -176,6 +176,11 @@ export const atomicWriteWithIdentityReceipt = async(
     return { rekeyed: false, previousKey: captured.key, nextKey: after?.key ?? null }
   }
 
-  await onVerifiedRekey?.(captured.key, after.key)
+  try {
+    await onVerifiedRekey?.(captured.key, after.key)
+  } catch {
+    // Verified rekey bookkeeping must never turn an already written
+    // document into a failed save; degrade silently.
+  }
   return { rekeyed: true, previousKey: captured.key, nextKey: after.key }
 }

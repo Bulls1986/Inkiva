@@ -444,7 +444,7 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       if (!url || !url.toLowerCase().startsWith('file://')) return null;
       const clean = url.split('#')[0].split('?')[0];
       let pathPart = clean.slice('file://'.length);
-      if (pathPart.toLowerCase().startsWith("localhost/")) pathPart = pathPart.slice("localhost".length - 1);
+      if (/^localhost(?::[0-9]+)?\\//i.test(pathPart)) pathPart = pathPart.slice(pathPart.indexOf("/"));
       let p;
       try {
         p = decodeURIComponent(pathPart);
@@ -625,8 +625,8 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
         if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
           void onLoad();
         } else if (
-          deferredSrc === null &&
-          deferredSrcset === null &&
+          !deferredSrc &&
+          !deferredSrcset &&
           !(pic && Array.from(pic.querySelectorAll("source")).some((source) => source.hasAttribute("srcset")))
         ) {
           finish(false);

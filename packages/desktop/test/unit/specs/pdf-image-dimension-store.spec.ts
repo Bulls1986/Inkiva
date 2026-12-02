@@ -46,7 +46,7 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
       expect(jsonText).not.toContain('SECRETBASE64')
       expect(jsonText).not.toContain('1:100:200')
       expect((await fs.stat(keyPath)).mode & 0o200).toBe(0o200)
-      expect(process.platform !== 'win32' ? ((await fs.stat(keyPath)).mode & 0o044) : 0).toBe(0)
+      expect(process.platform !== 'win32' ? ((await fs.stat(keyPath)).mode & 0o777) : 0o600).toBe(0o600)
       store.dispose()
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
@@ -609,5 +609,207 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
 
   it('locks the quit budget constant at 1500ms (QA regression gap)', () => {
     expect(DEFAULT_QUIT_BUDGET_MS).toBe(1500)
+  })
+  it('recovers stored dimensions when current reference is unreadable (no sourceIdentity) via rawSrcDigest fallback (C-03)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-fallback-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      store.record({
+        docIdentity: '1:98:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'pdf',
+          syntaxKind: 'markdown',
+          rawSrc: './missing-now.png',
+          sourceIdentity: '1:42:999',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Before missing',
+          nextContext: 'After missing',
+          naturalWidth: 640,
+          naturalHeight: 480
+        }
+      })
+      await store.flush(1500)
+      store.dispose()
+
+      const reopened = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      const resolved = await reopened.resolveForDocument({
+        docIdentity: '1:98:1',
+        snapshotHash: 'snap-1',
+        refs: [{
+          syntaxKind: 'markdown',
+          rawSrc: './missing-now.png',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Before missing',
+          nextContext: 'After missing'
+        }]
+      })
+      expect(resolved[0]?.naturalWidth).toBe(640)
+      expect(resolved[0]?.naturalHeight).toBe(480)
+      reopened.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps pdf evidence when editor later reports the same slot or fingerprint (C-03)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-pdfprio-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      store.record({
+        docIdentity: '1:99:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'pdf',
+          occurrenceKey: 'slot-0',
+          syntaxKind: 'markdown',
+          rawSrc: 'chart.png',
+          sourceIdentity: 'src-chart',
+          blockContainerKind: 'paragraph',
+          prevContext: 'P',
+          nextContext: 'N',
+          naturalWidth: 800,
+          naturalHeight: 600,
+          lastBoxWidth: 400,
+          lastBoxHeight: 300
+        }
+      })
+      store.record({
+        docIdentity: '1:99:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          occurrenceKey: 'slot-0',
+          syntaxKind: 'markdown',
+          rawSrc: 'chart.png',
+          sourceIdentity: 'src-chart',
+          blockContainerKind: 'paragraph',
+          prevContext: 'P',
+          nextContext: 'N',
+          naturalWidth: 800,
+          naturalHeight: 600
+        }
+      })
+      expect(store.stats().totalEntries).toBe(1)
+      const resolved = await store.resolveForDocument({
+        docIdentity: '1:99:1',
+        snapshotHash: 'snap-2',
+        refs: [{
+          syntaxKind: 'markdown',
+          rawSrc: 'chart.png',
+          sourceIdentity: 'src-chart',
+          blockContainerKind: 'paragraph',
+          prevContext: 'P',
+          nextContext: 'N'
+        }]
+      })
+      expect(resolved[0]?.origin).toBe('pdf')
+      expect(resolved[0]?.lastBoxWidth).toBe(400)
+      store.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('flushes subsequent dirty records and waits for an in-flight write without losing concurrent mutations (C-10)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-inflight-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      let releaseFirstWrite = () => {}
+      let firstWriteStarted = () => {}
+      const firstWriteGate = new Promise<void>((resolve) => { releaseFirstWrite = resolve })
+      const firstStartedPromise = new Promise<void>((resolve) => { firstWriteStarted = resolve })
+      let storeWriteCount = 0
+
+      const store = new PdfImageDimensionStore({
+        storePath,
+        keyPath,
+        debounceMs: 10,
+        writeFileAtomic: async(fileP, data) => {
+          if (fileP === keyPath) {
+            await fs.writeFile(fileP, data, 'utf8')
+            return
+          }
+          storeWriteCount += 1
+          if (storeWriteCount === 1) {
+            firstWriteStarted()
+            await firstWriteGate
+          }
+          await fs.writeFile(fileP, data, 'utf8')
+        }
+      })
+
+      store.record({
+        docIdentity: '1:101:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'first.png',
+          sourceIdentity: 'src-first',
+          blockContainerKind: 'paragraph',
+          prevContext: 'P1',
+          nextContext: 'N1',
+          naturalWidth: 101,
+          naturalHeight: 101
+        }
+      })
+
+      await firstStartedPromise
+
+      store.record({
+        docIdentity: '1:101:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'second.png',
+          sourceIdentity: 'src-second',
+          blockContainerKind: 'paragraph',
+          prevContext: 'P2',
+          nextContext: 'N2',
+          naturalWidth: 202,
+          naturalHeight: 202
+        }
+      })
+
+      let flushDone = false
+      const flushPromise = store.flush(1500).then((ok) => {
+        flushDone = true
+        return ok
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(flushDone).toBe(false)
+
+      releaseFirstWrite()
+      expect(await flushPromise).toBe(true)
+      expect(await fs.readFile(storePath, 'utf8')).toContain('"naturalWidth":202')
+
+      store.record({
+        docIdentity: '1:101:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'third.png',
+          sourceIdentity: 'src-third',
+          blockContainerKind: 'paragraph',
+          prevContext: 'P3',
+          nextContext: 'N3',
+          naturalWidth: 303,
+          naturalHeight: 303
+        }
+      })
+      expect(await store.flush(1500)).toBe(true)
+      expect(await fs.readFile(storePath, 'utf8')).toContain('"naturalWidth":303')
+      store.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
   })
 })

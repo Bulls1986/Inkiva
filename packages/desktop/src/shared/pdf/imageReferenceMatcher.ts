@@ -36,6 +36,7 @@ export interface ComputedReferenceFingerprints {
   syntaxKind: ImageReferenceSyntaxKind
   rawSrcDigest: string
   sourceDigest: string
+  hasSourceIdentity: boolean
   refLabelDigest: string
   declDigest: string
   blockContainerKind: string
@@ -78,7 +79,11 @@ export const computeReferenceFingerprints = (
 ): ComputedReferenceFingerprints => {
   const normalizedRawSrc = stripMuyaCacheParam(ref.rawSrc.trim())
   const rawSrcDigest = digest(`raw:${normalizedRawSrc}`)
-  const sourceIdentity = ref.sourceIdentity ? stripMuyaCacheParam(ref.sourceIdentity.trim()) : normalizedRawSrc
+  const trimmedSourceIdentity = ref.sourceIdentity?.trim() ?? ''
+  const hasSourceIdentity = trimmedSourceIdentity.length > 0
+  const sourceIdentity = hasSourceIdentity
+    ? stripMuyaCacheParam(trimmedSourceIdentity)
+    : normalizedRawSrc
   const sourceDigest = digest(`src:${sourceIdentity}`)
   const refLabelDigest = digest(`ref:${(ref.refLabel ?? '').trim().toLowerCase()}`)
   const declDigest = digest(`decl:${normalizeDeclaration(ref.declaredWidth, ref.declaredHeight)}`)
@@ -100,6 +105,7 @@ export const computeReferenceFingerprints = (
     syntaxKind: ref.syntaxKind,
     rawSrcDigest,
     sourceDigest,
+    hasSourceIdentity,
     refLabelDigest,
     declDigest,
     blockContainerKind,
@@ -117,10 +123,13 @@ const isCompatibleRecord = (
   if (current.declDigest !== stored.declDigest) return false
   if (current.refLabelDigest !== stored.refLabelDigest) return false
   if (current.blockContainerKind !== stored.blockContainerKind) return false
-  // Same explicit source identity is mandatory; only fall back to rawSrc when
-  // the current source itself is unreadable/rechecked (same digest for both).
-  return current.sourceDigest === stored.sourceDigest ||
-    (current.sourceDigest === current.rawSrcDigest && current.rawSrcDigest === stored.rawSrcDigest)
+  // When the current reference provides an explicit sourceIdentity, require
+  // exact sourceDigest match (blocks symlink retargeting, C-03 / F-05). Only
+  // fall back to rawSrcDigest when the current source is unreadable/absent.
+  if (current.hasSourceIdentity) {
+    return current.sourceDigest === stored.sourceDigest
+  }
+  return current.sourceDigest === stored.sourceDigest || current.rawSrcDigest === stored.rawSrcDigest
 }
 
 const assignUniquePairs = (

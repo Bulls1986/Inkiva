@@ -184,4 +184,35 @@ describe('Layer 1: C-02 four-point tmpfileCreated commit receipt (F-01, F-04 ~ F
     ).rejects.toThrow(/EPERM/)
     expect(rekeySpy).not.toHaveBeenCalled()
   })
+
+  it('degrades silently when onVerifiedRekey throws synchronously or rejects asynchronously after write', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-receipt-rekey-err-'))
+    const file = path.join(dir, 'doc.md')
+    try {
+      await fs.writeFile(file, '# Initial\n', 'utf8')
+      const syncErr = await atomicWriteWithIdentityReceipt({
+        pathname: file,
+        content: '# Sync throw\n',
+        encoding: 'utf8',
+        onVerifiedRekey: () => {
+          throw new Error('app is undefined')
+        }
+      })
+      expect(syncErr.rekeyed).toBe(true)
+      expect(await fs.readFile(file, 'utf8')).toBe('# Sync throw\n')
+
+      const asyncErr = await atomicWriteWithIdentityReceipt({
+        pathname: file,
+        content: '# Async reject\n',
+        encoding: 'utf8',
+        onVerifiedRekey: async() => {
+          throw new Error('async store failure')
+        }
+      })
+      expect(asyncErr.rekeyed).toBe(true)
+      expect(await fs.readFile(file, 'utf8')).toBe('# Async reject\n')
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
 })

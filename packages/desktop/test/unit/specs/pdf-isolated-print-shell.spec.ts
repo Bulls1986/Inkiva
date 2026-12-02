@@ -222,6 +222,75 @@ describe('file URL path decoding (# and ? in local file paths)', () => {
   it('decodes %23 and %3F in shared fileUrlToLocalPath (C-04)', async() => {
     const shared = await import('../../../src/shared/pdf/authorImageHtml')
     expect(shared.fileUrlToLocalPath('file:///E:/docs/a%23b%3Fc.png')).toBe('E:/docs/a#b?c.png')
-    expect(shared.fileUrlToLocalPath('file://localhost/E:/docs/plain.png')).not.toBeNull()
+    expect(shared.fileUrlToLocalPath('file://localhost/E:/docs/plain.png')).toBe('E:/docs/plain.png')
+    expect(shared.fileUrlToLocalPath('file://localhost/E:/docs/a%23b%3Fc.png')).toBe('E:/docs/a#b?c.png')
+  })
+
+  it('executes settlement script in jsdom for <picture>/srcset and file://localhost paths without false missing-image failure (C-04, C-06)', async() => {
+    document.body.innerHTML = '<main id="inkiva-print-root"></main>'
+    const articleHtml = prepareDeferAuthorImagesHtml(
+      '<article class="markdown-body">' +
+      '<picture><source srcset="file://localhost/E:/docs/a%23b%3Fc.png 2x"><img alt="pic"></picture>' +
+      '<img srcset="file:///E:/docs/only-srcset.png 2x" alt="only">' +
+      '</article>'
+    )
+    const payload = buildAuthorImageSettlementPayload({
+      articleHtml,
+      singleTimeoutMs: 500,
+      totalTimeoutMs: 1000
+    })
+    const script = buildSettlementEvalScript(payload)
+
+    // Simulate WHATWG async microtask image selection in jsdom: img.complete is
+    // initially true with naturalWidth=0 while srcset restores, then load fires.
+    const root = document.getElementById('inkiva-print-root')!
+    const origCreateElement = document.createElement.bind(document)
+    const observer = new MutationObserver(() => {
+      for (const img of Array.from(root.querySelectorAll('img'))) {
+        const currentSrc = img.getAttribute('srcset') ||
+          img.closest('picture')?.querySelector('source')?.getAttribute('srcset')?.split(' ')[0] || ''
+        if (!currentSrc || (img as unknown as { __hooked?: boolean }).__hooked) continue
+        ;(img as unknown as { __hooked?: boolean }).__hooked = true
+        Object.defineProperty(img, 'complete', { configurable: true, get: () => true })
+        Object.defineProperty(img, 'naturalWidth', { configurable: true, get: () => 0 })
+        Object.defineProperty(img, 'naturalHeight', { configurable: true, get: () => 0 })
+        Object.defineProperty(img, 'currentSrc', { configurable: true, get: () => currentSrc.split(' ')[0] })
+        setTimeout(() => {
+          Object.defineProperty(img, 'naturalWidth', { configurable: true, get: () => 320 })
+          Object.defineProperty(img, 'naturalHeight', { configurable: true, get: () => 240 })
+          img.dispatchEvent(new Event('load'))
+        }, 10)
+      }
+    })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset'] })
+    void origCreateElement
+
+    try {
+      const vm = await import('node:vm')
+      const res = await (vm.runInNewContext(script, {
+        document,
+        Node,
+        Event,
+        setTimeout,
+        clearTimeout,
+        Array,
+        Date,
+        Promise,
+        Number,
+        String,
+        Error
+      }) as Promise<{
+        missingImages: unknown[]
+        selectedLocalPaths: string[]
+        resolvedDimensions: Array<{ naturalWidth: number, naturalHeight: number }>
+      }>)
+      expect(res.missingImages).toEqual([])
+      expect(res.selectedLocalPaths).toEqual(['E:/docs/a#b?c.png', 'E:/docs/only-srcset.png'])
+      expect(res.resolvedDimensions).toHaveLength(2)
+      expect(res.resolvedDimensions[0]).toMatchObject({ naturalWidth: 320, naturalHeight: 240 })
+    } finally {
+      observer.disconnect()
+      document.body.innerHTML = ''
+    }
   })
 })

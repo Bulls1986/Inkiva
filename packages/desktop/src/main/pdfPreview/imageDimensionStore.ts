@@ -134,6 +134,7 @@ export class PdfImageDimensionStore {
   private loadPromise: Promise<void> | null = null
   private readonly ephemeral = new Map<string, StoredDocumentDimensions>()
   private dirty = false
+  private writeGeneration = 0
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
   private writeChain: Promise<void> = Promise.resolve()
   private disposed = false
@@ -283,6 +284,7 @@ export class PdfImageDimensionStore {
 
     this.enforceLimits(store)
     this.dirty = true
+    this.writeGeneration += 1
     this.scheduleSave()
   }
 
@@ -297,7 +299,7 @@ export class PdfImageDimensionStore {
     let existingIdx = next.occurrenceKey
       ? doc.entries.findIndex((e) =>
         (e as StoredImageMatchCandidate & { occurrenceKey?: string }).occurrenceKey ===
-          next.occurrenceKey && e.origin === next.origin
+          next.occurrenceKey
       )
       : -1
     if (existingIdx === -1) {
@@ -309,7 +311,21 @@ export class PdfImageDimensionStore {
       )
     }
     if (existingIdx !== -1) {
-      doc.entries[existingIdx] = next
+      const existing = doc.entries[existingIdx]
+      if (
+        existing.origin === 'pdf' &&
+        next.origin === 'editor' &&
+        existing.fullFingerprint === next.fullFingerprint &&
+        existing.sourceDigest === next.sourceDigest &&
+        existing.rawSrcDigest === next.rawSrcDigest
+      ) {
+        doc.entries[existingIdx] = {
+          ...existing,
+          lastUsedAt: Math.max(existing.lastUsedAt, next.lastUsedAt)
+        }
+      } else {
+        doc.entries[existingIdx] = next
+      }
     } else {
       doc.entries.push(next)
     }
@@ -402,6 +418,7 @@ export class PdfImageDimensionStore {
     if (touched && input.docIdentity) {
       doc.lastUsedAt = now
       this.dirty = true
+      this.writeGeneration += 1
       this.scheduleSave()
     }
     return out
@@ -420,6 +437,7 @@ export class PdfImageDimensionStore {
     prevDoc.lastUsedAt = this.now()
     store.documents[nextKey] = prevDoc
     this.dirty = true
+    this.writeGeneration += 1
     this.scheduleSave()
     return true
   }
@@ -456,12 +474,9 @@ export class PdfImageDimensionStore {
     return json
   }
 
-  private pendingWrite: Promise<void> | null = null
-
   private enqueuePersist(): Promise<void> {
     const run = this.writeChain.then(() => this.runPersist())
     this.writeChain = run.catch(() => {})
-    this.pendingWrite = this.writeChain
     return run
   }
 
@@ -475,12 +490,15 @@ export class PdfImageDimensionStore {
         this.keyNeedsPersist = false
       }
       if (!this.dirty) return
+      const generation = this.writeGeneration
       const store = await this.ensureLoadedAsync()
       this.enforceLimits(store)
       const json = this.serializeBounded(store)
       try {
         await this.writeAtomic(this.storePath, json)
-        this.dirty = false
+        if (this.writeGeneration === generation) {
+          this.dirty = false
+        }
       } catch (error) {
         this.dirty = true
         throw error
@@ -497,7 +515,14 @@ export class PdfImageDimensionStore {
       clearTimeout(this.debounceTimer)
       this.debounceTimer = null
     }
-    return flushShutdownWithBudget([async() => { await (this.pendingWrite ?? this.enqueuePersist()) }], budgetMs)
+    return flushShutdownWithBudget([
+      async() => {
+        await this.enqueuePersist()
+        while (this.dirty || this.keyNeedsPersist) {
+          await this.enqueuePersist()
+        }
+      }
+    ], budgetMs)
   }
 
   dispose(): void {
