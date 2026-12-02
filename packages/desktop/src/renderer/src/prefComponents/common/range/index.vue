@@ -7,7 +7,7 @@
       class="description"
       style="display: flex; align-items: center; justify-content: space-between"
     >
-      <span>{{ description }}:</span>
+      <span>{{ hideColon || /[:：]\s*$/.test(description) ? description : `${description}:` }}</span>
       <div style="display: flex; align-items: center">
         <span
           v-if="selectValue"
@@ -31,7 +31,7 @@
       @change="select"
     />
     <preference-status
-      v-if="!disable"
+      v-if="!disable && !hideStatus"
       :timing="effectTiming"
       :error="mutationError"
       :pending="mutationSaved"
@@ -61,7 +61,9 @@ const props = withDefaults(defineProps<RangeProps>(), {
   more: '',
   unit: '',
   disable: false,
-  effectTiming: 'immediate'
+  effectTiming: 'immediate',
+  hideColon: false,
+  hideStatus: false
 })
 
 const selectValue = ref(props.value)

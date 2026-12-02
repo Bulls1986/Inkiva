@@ -8,7 +8,7 @@
       class="description"
       style="display: flex; align-items: center"
     >
-      <span>{{ description }}:</span>
+      <span>{{ hideColon || /[:：]\s*$/.test(description) ? description : `${description}:` }}</span>
       <LinkIcon
         v-if="more"
         :size="14"
@@ -35,7 +35,7 @@
       {{ notes }}
     </div>
     <preference-status
-      v-if="!disable"
+      v-if="!disable && !hideStatus"
       :timing="effectTiming"
       :error="mutationError"
       :pending="mutationSaved"
@@ -69,7 +69,9 @@ const props = withDefaults(defineProps<SelectProps>(), {
   notes: '',
   more: '',
   disable: false,
-  effectTiming: 'immediate'
+  effectTiming: 'immediate',
+  hideColon: false,
+  hideStatus: false
 })
 
 const selectValue = ref<SelectValue>(props.value)

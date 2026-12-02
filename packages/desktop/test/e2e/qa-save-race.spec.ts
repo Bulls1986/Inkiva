@@ -118,17 +118,20 @@ test.describe('PDF save race', () => {
       await page.locator('[data-testid="pdf-preview-save"]').click()
       await waitOpen(app)
 
-      // The settings live in the dialog's "page" tab; other panes are not rendered.
-      await page.getByRole('tab', { name: /页面|Page/i }).click({ timeout: 8000 })
-      const margin = page.locator('.el-tab-pane input[type="number"]').nth(1)
-      await margin.waitFor({ state: 'visible', timeout: 8000 })
-      const before = await margin.inputValue()
-      await margin.fill('40')
-      await margin.blur().catch(() => undefined)
-      await page.waitForTimeout(600)
-      const after = await margin.inputValue()
-      console.log('SETTINGS_CHANGED ' + JSON.stringify({ before, after }))
-      expect(after).not.toBe(before)
+      // UI-05 hides the export dialog while the native save dialog is open, so
+      // the UI settings path is positively sealed during the gate. Verify the
+      // UI unreachability contract, then exercise the real settings-invalidation
+      // guard (`pdfPreviewSession.invalidate('settings')`) while the gate holds.
+      await expect(page.locator('.print-settings-dialog')).toHaveClass(/is-native-save-hidden/)
+      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeHidden()
+      await expect(page.getByRole('tab', { name: /页面|Page/i })).toBeHidden()
+      await expect(page.locator('.el-tab-pane input[type="number"]').first()).toBeHidden()
+
+      await page.evaluate(() => {
+        ;(globalThis as unknown as {
+          __inkiva_pdf_preview_invalidate_settings__?: () => void
+        }).__inkiva_pdf_preview_invalidate_settings__?.()
+      })
 
       await release(app)
       const st = await settle(page)

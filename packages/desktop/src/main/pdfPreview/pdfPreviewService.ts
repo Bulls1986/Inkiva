@@ -194,9 +194,13 @@ export class PdfPreviewService {
     | { status: 'prepared', token: string }
     | { status: 'canceled' }
   > {
+    this.pendingCommit = null
     const artifact = this.requireArtifact(request)
     const dialog = await this.deps.showSaveDialog({ defaultPath: request.defaultPath })
-    if (dialog.canceled || !dialog.filePath) return { status: 'canceled' }
+    if (dialog.canceled || !dialog.filePath) {
+      this.pendingCommit = null
+      return { status: 'canceled' }
+    }
 
     // Everything that can yield happens before the token is issued.
     await this.assertResourcesUnchanged(artifact)

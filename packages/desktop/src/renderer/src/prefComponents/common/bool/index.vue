@@ -7,7 +7,7 @@
       class="description"
       style="display: flex; align-items: center"
     >
-      <span>{{ description }}:</span>
+      <span>{{ hideColon || /[:：]\s*$/.test(description) ? description : `${description}:` }}</span>
       <LinkIcon
         v-if="more"
         :size="14"
@@ -33,7 +33,7 @@
         {{ notes }}
       </span>
       <preference-status
-        v-if="!disable"
+        v-if="!disable && !hideStatus"
         :timing="effectTiming"
         :error="mutationError"
         :pending="mutationSaved"
@@ -68,7 +68,9 @@ const props = withDefaults(defineProps<BoolProps>(), {
   more: '',
   detailedDescription: '',
   disable: false,
-  effectTiming: 'immediate'
+  effectTiming: 'immediate',
+  hideColon: false,
+  hideStatus: false
 })
 
 const status = ref(props.bool)

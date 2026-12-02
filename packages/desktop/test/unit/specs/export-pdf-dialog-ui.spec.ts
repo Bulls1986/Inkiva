@@ -1,0 +1,217 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  PdfPreviewSession,
+  type PdfPreviewSessionDeps,
+  type PdfPreviewVersionSnapshot
+} from '@/services/pdfPreviewSession'
+import type {
+  PdfPreviewCommitSaveRequest,
+  PdfPreviewGenerateResponse,
+  PdfPreviewPrepareSaveResponse,
+  PdfPreviewSaveResponse
+} from '@shared/types/pdfPreview'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const desktopRoot = resolve(here, '../../..')
+const rendererRoot = resolve(desktopRoot, 'src/renderer/src')
+
+const readJson = (rel: string): Record<string, unknown> =>
+  JSON.parse(readFileSync(resolve(desktopRoot, rel), 'utf8')) as Record<string, unknown>
+
+const readSrc = (rel: string): string =>
+  readFileSync(resolve(rendererRoot, rel), 'utf8')
+
+const VERSIONS: PdfPreviewVersionSnapshot = {
+  documentVersion: 'doc-1',
+  settingsVersion: 'set-1',
+  resourceVersion: 'res-1'
+}
+
+const createSession = (overrides: Partial<PdfPreviewSessionDeps> = {}) => {
+  const deps: PdfPreviewSessionDeps = {
+    generate: vi.fn(async(): Promise<PdfPreviewGenerateResponse> => ({
+      ok: true,
+      previewId: 'preview-1',
+      byteLength: 5
+    })),
+    read: vi.fn(async() => new Uint8Array([0x25, 0x50, 0x44, 0x46])),
+    save: vi.fn(async(): Promise<PdfPreviewSaveResponse> => ({
+      ok: true,
+      status: 'saved',
+      filePath: '/out/report.pdf',
+      byteLength: 5
+    })),
+    cancel: vi.fn(),
+    release: vi.fn(),
+    openDocument: vi.fn(async() => ({
+      numPages: 3,
+      destroy: vi.fn(async() => {})
+    })),
+    ...overrides
+  }
+  const session = new PdfPreviewSession(deps)
+  return { session, deps }
+}
+
+describe('UI-01: exportSettings locale labels and punctuation', () => {
+  for (const localeFile of ['static/locales/en.json', 'static/locales/zh-CN.json']) {
+    it(`${localeFile} removes trailing colons and provides all redesigned PDF dialog labels`, () => {
+      const root = readJson(localeFile)
+      const exportSettings = root.exportSettings as Record<string, unknown>
+      const page = exportSettings.page as Record<string, string>
+      const style = exportSettings.style as Record<string, string>
+      const preview = exportSettings.preview as Record<string, unknown>
+
+      for (const key of ['pageTitle', 'pageSize', 'pageMargin', 'widthHeight']) {
+        expect(page[key], `${localeFile} exportSettings.page.${key}`).toBeTruthy()
+        expect(page[key], `${localeFile} exportSettings.page.${key} trailing colon`).not.toMatch(/[:：]\s*$/)
+      }
+      expect(style.fontFamily).toBeTruthy()
+      expect(style.fontFamily).not.toMatch(/[:：]\s*$/)
+
+      for (const key of [
+        'orientation',
+        'portrait',
+        'landscape',
+        'marginTop',
+        'marginBottom',
+        'marginLeft',
+        'marginRight',
+        'pageWidth',
+        'pageHeight',
+        'unitMm',
+        'marginRangeError'
+      ]) {
+        expect(page[key], `${localeFile} exportSettings.page.${key}`).toBeTruthy()
+        expect(page[key]).not.toMatch(/[:：]\s*$/)
+      }
+
+      expect(exportSettings.viewSettings).toBeTruthy()
+      expect(exportSettings.retryPreview).toBeTruthy()
+      expect(preview.emptyTitle).toBeTruthy()
+      expect(preview.saveFailedTitle).toBeTruthy()
+      expect(preview.saveFailedDetail).toBeTruthy()
+      expect(preview.staleTitle).toBeTruthy()
+      expect(preview.lastPreviewBadge).toBeTruthy()
+      expect(preview.missingResources).toBeTruthy()
+      expect(preview.pagePlaceholderEmpty).toBeTruthy()
+      expect(preview.pagePlaceholderFailed).toBeTruthy()
+    })
+  }
+})
+
+describe('UI-01: shared prefComponents preserve Preferences behavior while allowing clean export labels', () => {
+  it('supports hideColon and hideStatus on all shared preference leaf controls used in exportSettings', () => {
+    const sharedControls = [
+      'prefComponents/common/select/index.vue',
+      'prefComponents/common/bool/index.vue',
+      'prefComponents/common/range/index.vue',
+      'prefComponents/common/textBox/index.vue',
+      'prefComponents/common/fontTextBox/index.vue'
+    ]
+    for (const rel of sharedControls) {
+      const src = readSrc(rel)
+      expect(src, `${rel} hideColon`).toContain('hideColon')
+      expect(src, `${rel} hideStatus`).toContain('hideStatus')
+      expect(src, `${rel} keeps preference-status for Preferences pages`).toContain('<preference-status')
+    }
+    const exportDialog = readSrc('components/exportSettings/index.vue')
+    expect(exportDialog).toContain('hide-status')
+    expect(exportDialog).toContain('hide-colon')
+  })
+})
+
+describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save failure, and missing resources', () => {
+  it('preserves currentPage and returns to ready without error when native save dialog is canceled', async() => {
+    const prepareSave = vi.fn(async(): Promise<PdfPreviewPrepareSaveResponse> => ({
+      ok: true,
+      status: 'canceled'
+    }))
+    const commitSave = vi.fn(async(_req: PdfPreviewCommitSaveRequest): Promise<PdfPreviewSaveResponse> => ({
+      ok: true,
+      status: 'saved',
+      filePath: '/out/report.pdf',
+      byteLength: 5
+    }))
+    const { session } = createSession({ prepareSave, commitSave })
+    await session.requestPreview({
+      html: '<p>hi</p>',
+      pageOptions: { pageSize: 'A4' },
+      versions: VERSIONS
+    })
+    session.setPage(2)
+
+    const outcome = await session.save({
+      defaultPath: '/out/report.pdf',
+      readCurrentVersions: () => VERSIONS
+    })
+
+    expect(outcome).toBe('canceled')
+    expect(session.state.status).toBe('ready')
+    expect(session.state.currentPage).toBe(2)
+    expect(session.state.error).toBeNull()
+    expect(session.state.saveFailed).toBe(false)
+    expect(commitSave).not.toHaveBeenCalled()
+  })
+
+  it('tracks saveFailed cleanly on write error while keeping preview ready at currentPage for retry', async() => {
+    let attempt = 0
+    const prepareSave = vi.fn(async(): Promise<PdfPreviewPrepareSaveResponse> => ({
+      ok: true,
+      status: 'prepared',
+      token: 'tok-1'
+    }))
+    const commitSave = vi.fn(async(): Promise<PdfPreviewSaveResponse> => {
+      attempt += 1
+      if (attempt === 1) {
+        return { ok: false, code: 'save-failed', message: 'Permission denied' }
+      }
+      return { ok: true, status: 'saved', filePath: '/out/retry.pdf', byteLength: 5 }
+    })
+    const { session } = createSession({ prepareSave, commitSave })
+    await session.requestPreview({
+      html: '<p>hi</p>',
+      pageOptions: { pageSize: 'A4' },
+      versions: VERSIONS
+    })
+    session.setPage(2)
+
+    const first = await session.save({
+      defaultPath: '/out/blocked.pdf',
+      readCurrentVersions: () => VERSIONS
+    })
+    expect(first).toBe('failed')
+    expect(session.state.status).toBe('ready')
+    expect(session.state.currentPage).toBe(2)
+    expect(session.state.saveFailed).toBe(true)
+    expect(session.state.error).toBe('Permission denied')
+
+    const second = await session.save({
+      defaultPath: '/out/retry.pdf',
+      readCurrentVersions: () => VERSIONS
+    })
+    expect(second).toBe('saved')
+    expect(session.state.status).toBe('saved')
+    expect(session.state.saveFailed).toBe(false)
+    expect(session.state.error).toBeNull()
+  })
+
+  it('keeps missing-image warning informational and allows saving the generated preview', async() => {
+    const { session } = createSession()
+    await session.requestPreview({
+      html: '<img src="missing.png" />',
+      pageOptions: { pageSize: 'A4' },
+      versions: VERSIONS,
+      resources: [{ path: '/doc/missing.png', hash: null }]
+    })
+
+    expect(session.state.status).toBe('ready')
+    expect(session.state.missingResources).toEqual(['/doc/missing.png'])
+
+    const outcome = await session.save({ defaultPath: '/out/with-missing.pdf' })
+    expect(outcome).toBe('saved')
+  })
+})
