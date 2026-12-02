@@ -1,6 +1,7 @@
 <template>
   <section
     class="pdf-preview-panel"
+    :class="{ 'has-missing-banner': showMissingBanner }"
     data-testid="pdf-preview-panel"
   >
     <div class="preview-stage-bar">
@@ -310,13 +311,17 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 0;
+  min-height: 300px;
   overflow: hidden;
   background: var(--surface-subtle, var(--editorBgColor, #f5f5f5));
   border: 1px solid var(--border-subtle, var(--borderColor, #ddd));
   border-radius: 6px;
   padding: 12px;
   box-sizing: border-box;
+}
+
+.pdf-preview-panel.has-missing-banner .preview-surface {
+  min-height: 0;
 }
 
 .preview-canvas {

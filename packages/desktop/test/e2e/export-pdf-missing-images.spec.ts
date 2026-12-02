@@ -74,6 +74,7 @@ const PNG_1PX = Buffer.from(
 const extractPdfReport = async(pdfPath: string): Promise<{
   numPages: number
   text: string
+  compactText: string
   hasOutlines: boolean
   firstMediaBox: [number, number, number, number] | null
 }> => {
@@ -100,9 +101,11 @@ const extractPdfReport = async(pdfPath: string): Promise<{
       texts.push(line)
       page.cleanup()
     }
+    const text = texts.join('\n')
     return {
       numPages: doc.numPages,
-      text: texts.join('\n'),
+      text,
+      compactText: text.normalize('NFKC').replace(/\s+/g, ''),
       hasOutlines: Boolean(outlines && outlines.length > 0) || rawLatin1.includes('/Outlines'),
       firstMediaBox
     }
@@ -399,9 +402,10 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       const report1 = await extractPdfReport(outPdf1)
       expect(report1.numPages).toBeGreaterThanOrEqual(3)
       expect(report1.hasOutlines).toBe(true)
-      expect(report1.text).toContain('图片缺失')
+      expect(report1.compactText).toContain('图片缺失')
       // Privacy check M08: local workspace folder path never leaks into saved PDF.
       expect(report1.text).not.toContain('workspace-secret-folder')
+      expect(report1.compactText).not.toContain('workspace-secret-folder')
       expect(await hiddenWindowCount(app1Res.app)).toBe(0)
     } finally {
       await app1Res.app.close()
@@ -707,10 +711,13 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       // Verify privacy inside saved PDF bytes too.
       const pdfReport = await extractPdfReport(outPdf)
       expect(pdfReport.text).not.toContain('TOP_SECRET_123')
+      expect(pdfReport.compactText).not.toContain('TOP_SECRET_123')
       expect(pdfReport.text).not.toContain('secret-account')
+      expect(pdfReport.compactText).not.toContain('secret-account')
       expect(pdfReport.text).not.toContain('NOT_VALID_BASE64_PAYLOAD_SECRET')
-      expect(pdfReport.text).toContain('行首正文')
-      expect(pdfReport.text).toContain('行尾继续')
+      expect(pdfReport.compactText).not.toContain('NOT_VALID_BASE64_PAYLOAD_SECRET')
+      expect(pdfReport.compactText).toContain('行首正文')
+      expect(pdfReport.compactText).toContain('行尾继续')
 
       // QA-P2-3: unknown block placeholder draws a compact ~2-line frame in PDF vector output.
       const blockBoxes = await measurePdfBoxRects(outPdf)

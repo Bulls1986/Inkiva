@@ -260,9 +260,11 @@ describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save fa
     expect(editorSrc).toMatch(/onImageDecoded[\s\S]*documentContentSwitching/)
     expect(editorSrc).toMatch(/if\s*\(!matched\)\s*return/)
 
-    // UI-P1-1: desktop .preview-surface avoids tall 300px min-height clipping
+    // UI-P1-1: preserve 300px min-height in idle preview (#295 baseline) while lifting it when missing banner shows
     const surfaceRule = /\.preview-surface\s*\{([^}]*)\}/.exec(panelSrc)?.[1] ?? ''
-    expect(surfaceRule).not.toContain('min-height: 300px')
+    expect(surfaceRule).toContain('min-height: 300px')
+    expect(panelSrc).toMatch(/\.pdf-preview-panel\.has-missing-banner\s+\.preview-surface\s*\{[^}]*min-height:\s*0/)
+    expect(panelSrc).toContain("'has-missing-banner': showMissingBanner")
 
     // UI-P1-2: .footer-status-detail uses --text-secondary (WCAG AA >= 4.5:1)
     const detailRule = /\.footer-status-detail\s*\{([^}]*)\}/.exec(dialogSrc)?.[1] ?? ''
