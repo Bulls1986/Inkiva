@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { app } from 'electron'
-import { PdfImageDimensionStore } from './imageDimensionStore'
+import { DEFAULT_QUIT_BUDGET_MS, PdfImageDimensionStore } from './imageDimensionStore'
 
 let dimensionStore: PdfImageDimensionStore | null = null
 
@@ -24,7 +24,9 @@ export const rekeyImageDimensionsAfterVerifiedSave = async(
   await getPdfImageDimensionStore().rekey(previousIdentity, nextIdentity)
 }
 
-export const flushImageDimensionsOnQuit = async(budgetMs = 1500): Promise<boolean> => {
+export const flushImageDimensionsOnQuit = async(
+  budgetMs = DEFAULT_QUIT_BUDGET_MS
+): Promise<boolean> => {
   if (!dimensionStore) return true
   const ok = await dimensionStore.flush(budgetMs)
   dimensionStore.dispose()

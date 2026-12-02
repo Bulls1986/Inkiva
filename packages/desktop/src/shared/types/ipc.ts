@@ -465,7 +465,7 @@ export interface IpcMainEventChannels {
   'mt::editor-paragraph-action': [payload: { type: string }]
   'mt::editor-rename-file': []
   'mt::execute-command-by-id': [commandId: string]
-  'mt::export-success': [payload: { type: string; filePath: string }]
+  'mt::export-success': [payload: { type: string; filePath: string; missingImageCount?: number }]
   'mt::file-saved': [tabId: string]
   'mt::force-close-tabs-by-id': [tabIds: string[], discard?: boolean]
   'mt::retain-and-close-tabs-by-id': [tabIds: string[]]

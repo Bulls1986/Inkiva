@@ -405,7 +405,15 @@
       "saveFailedTitle": "未能保存 PDF",
       "saveFailedDetail": "已保留当前预览与页码，可更换保存位置或重试。",
       "lastPreviewBadge": "上次预览",
+      "missingImageLabel": "图片缺失",
       "missingResources": "{count} 处缺图将显示占位，仍可保存",
+      "missingImagesSummary": "{count} 处图片缺失将显示占位，仍可保存 PDF",
+      "missingImagesKnownOnly": "{count} 处图片缺失已保留原图尺寸，仍可保存 PDF",
+      "missingImagesUnknownPagination": "{count} 处图片缺失（{unknownCount} 处未知尺寸），分页可能与补齐图片后不同，仍可保存 PDF",
+      "missingKnownSizeTag": "已知尺寸",
+      "missingUnknownSizeTag": "紧凑占位（可能影响分页）",
+      "missingUnknownPaginationNote": "未知尺寸图片使用紧凑占位，补齐原图后分页可能发生变化。",
+      "missingUnnamedImage": "第 {index} 处图片",
       "pagePlaceholderEmpty": "PDF 页面",
       "pagePlaceholderFailed": "暂无可用预览",
       "previous": "上一页",
@@ -1075,6 +1083,7 @@
       "errorWhileProtectingDraft": "Inkiva 无法保护最新恢复稿：{msg}",
       "exportSuccessTitle": "导出成功",
       "exportSuccessMessage": "已成功导出“{name}”！",
+      "exportSuccessMessageWithMissingImages": "已成功导出“{name}”（含 {count} 处缺图占位）。",
       "fileRemovedOnDisk": "“{name}” 已在磁盘上被删除。",
       "fileChangedOnDisk": "“{name}” 已在磁盘上发生变更。是否重新加载？"
     }

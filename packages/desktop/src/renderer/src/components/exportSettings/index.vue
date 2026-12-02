@@ -471,11 +471,12 @@
               class="footer-status-title"
               :class="{
                 'is-error': previewState.status === 'failed' || previewState.saveFailed,
-                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && previewState.missingResources.length > 0)
+                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && effectiveMissingCount > 0)
               }"
               :data-status="previewState.status"
               :data-events="previewState.events.join(',')"
               :data-resources="previewState.resources.length"
+              :data-missing-count="effectiveMissingCount"
               data-testid="pdf-preview-status"
             >
               {{ footerStatusTitle }}
@@ -823,13 +824,34 @@ const footerStatusTitle = computed(() => {
   }
 })
 
+const effectiveMissingCount = computed(() => {
+  if (previewState.missingImageCount > 0) return previewState.missingImageCount
+  if (previewState.missingImages.length > 0) return previewState.missingImages.length
+  return previewState.missingResources.length
+})
+
 const footerStatusDetail = computed(() => {
   if (previewState.saveFailed && previewState.status === 'ready') {
     return t('exportSettings.preview.saveFailedDetail')
   }
-  if (previewState.status === 'ready' && previewState.missingResources.length > 0) {
+  if (
+    (previewState.status === 'ready' || previewState.status === 'saved') &&
+    effectiveMissingCount.value > 0
+  ) {
+    const unknownCount = previewState.missingImages.filter((item) => !item.knownSize).length
+    if (unknownCount > 0) {
+      return t('exportSettings.preview.missingImagesUnknownPagination', {
+        count: effectiveMissingCount.value,
+        unknownCount
+      })
+    }
+    if (previewState.missingImages.length > 0) {
+      return t('exportSettings.preview.missingImagesKnownOnly', {
+        count: effectiveMissingCount.value
+      })
+    }
     return t('exportSettings.preview.missingResources', {
-      count: previewState.missingResources.length
+      count: effectiveMissingCount.value
     })
   }
   switch (previewState.status) {

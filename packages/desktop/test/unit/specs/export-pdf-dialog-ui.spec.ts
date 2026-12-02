@@ -214,4 +214,33 @@ describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save fa
     const outcome = await session.save({ defaultPath: '/out/with-missing.pdf' })
     expect(outcome).toBe('saved')
   })
+
+  it('provides localized missing-image badge, known/unknown breakdown, pagination warning, and export-success count copy', () => {
+    for (const localeFile of ['static/locales/en.json', 'static/locales/zh-CN.json']) {
+      const root = readJson(localeFile)
+      const exportSettings = root.exportSettings as Record<string, unknown>
+      const preview = exportSettings.preview as Record<string, unknown>
+      const storeEditor = ((root.store as Record<string, unknown>)?.editor ?? {}) as Record<string, unknown>
+
+      expect(preview.missingImageLabel, `${localeFile} missingImageLabel`).toBeTruthy()
+      expect(preview.missingImagesSummary, `${localeFile} missingImagesSummary`).toBeTruthy()
+      expect(preview.missingKnownSizeTag, `${localeFile} missingKnownSizeTag`).toBeTruthy()
+      expect(preview.missingUnknownSizeTag, `${localeFile} missingUnknownSizeTag`).toBeTruthy()
+      expect(preview.missingUnknownPaginationNote, `${localeFile} missingUnknownPaginationNote`).toBeTruthy()
+      expect(storeEditor.exportSuccessMessageWithMissingImages, `${localeFile} exportSuccessMessageWithMissingImages`).toBeTruthy()
+    }
+  })
+
+  it('wires missingImages and missingImageCount into exportSettings footer, PdfPreviewPanel, and mt::export-success', () => {
+    const dialogSrc = readSrc('components/exportSettings/index.vue')
+    const panelSrc = readSrc('components/exportSettings/PdfPreviewPanel.vue')
+    const editorStoreSrc = readSrc('store/editor.ts')
+
+    expect(dialogSrc).toContain('previewState.missingImageCount')
+    expect(dialogSrc).toContain('previewState.missingImages')
+    expect(panelSrc).toContain('pdf-preview-missing-banner')
+    expect(panelSrc).toContain('pdf-missing-image-item')
+    expect(editorStoreSrc).toContain('missingImageCount')
+    expect(editorStoreSrc).toContain('exportSuccessMessageWithMissingImages')
+  })
 })

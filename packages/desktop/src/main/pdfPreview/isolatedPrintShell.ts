@@ -413,7 +413,9 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       style.id = styleId;
       style.textContent = [
         '.inkiva-missing-image-box { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 8px; text-align: center; font-size: 12px; line-height: 1.4; overflow: hidden; break-inside: avoid; }',
-        '.inkiva-missing-image-block { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 8px 12px; margin: 8px 0; font-size: 12px; line-height: 1.4; min-height: 44px; break-inside: avoid; }',
+        '.inkiva-missing-image-box[data-align="center"] { margin-inline: auto; }',
+        '.inkiva-missing-image-box[data-align="right"] { margin-inline: auto 0; }',
+        '.inkiva-missing-image-block { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 8px 12px; margin: 8px 0; font-size: 12px; line-height: 1.4; min-height: calc(2.8em + 16px); break-inside: avoid; }',
         '.inkiva-missing-image-inline { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed #9ca3af; background: #f8fafc; color: #475569; padding: 1px 6px; border-radius: 3px; font-size: 0.85em; vertical-align: baseline; }',
         '.inkiva-missing-image-title { font-weight: 600; }',
         '.inkiva-missing-image-alt { opacity: 0.85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'
@@ -438,6 +440,27 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       const trimmed = String(raw).replace(/\\s+/g, ' ').trim();
       if (/^(?:file:\\/\\/|https?:\\/\\/|data:image)/i.test(trimmed)) return '';
       return trimmed.slice(0, 64);
+    };
+
+    const safeDisplayName = (rawUrl, altText) => {
+      if (rawUrl) {
+        const lower = String(rawUrl).toLowerCase();
+        if (lower.startsWith('data:')) {
+          return altText || 'inline image';
+        }
+        const noQuery = String(rawUrl).split('#')[0].split('?')[0];
+        const parts = noQuery.replace(/\\\\/g, '/').split('/').filter(Boolean);
+        const tail = parts.length > 0 ? parts[parts.length - 1] : '';
+        let decoded = tail;
+        try {
+          decoded = decodeURIComponent(tail);
+        } catch {}
+        const clean = decoded.replace(/[\\r\\n\\t]+/g, ' ').trim();
+        if (clean && !/^[a-zA-Z]:$/.test(clean) && clean !== 'localhost') {
+          return clean.slice(0, 64);
+        }
+      }
+      return altText || '';
     };
 
     const fileUrlToPath = (url) => {
@@ -489,8 +512,10 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       img.removeAttribute('data-inkiva-srcset');
 
       const altText = sanitizeAlt(img.getAttribute('alt'));
+      const displayName = safeDisplayName(rawSrc || img.getAttribute('data-inkiva-srcset') || '', altText);
       const declW = parseDim(img.getAttribute('width'));
       const declH = parseDim(img.getAttribute('height'));
+      const alignAttr = img.getAttribute('data-align');
       const known = payload.knownDimensions[String(index)] || payload.knownDimensions[rawSrc];
       let boxW = 0;
       let boxH = 0;
@@ -518,12 +543,16 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       node.setAttribute('role', 'img');
       node.setAttribute('data-inkiva-missing-image', 'true');
       node.setAttribute('aria-label', altText ? payload.missingLabel + ': ' + altText : payload.missingLabel);
+      if (alignAttr) {
+        node.setAttribute('data-align', alignAttr);
+      }
 
       if (knownSize) {
         node.className = 'inkiva-missing-image-box';
         node.style.width = boxW + 'px';
-        node.style.height = boxH + 'px';
         node.style.maxWidth = '100%';
+        node.style.height = 'auto';
+        node.style.aspectRatio = boxW + ' / ' + boxH;
         if (!blockMode) node.style.display = 'inline-flex';
       } else if (blockMode) {
         node.className = 'inkiva-missing-image-block';
@@ -544,7 +573,7 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       }
 
       target.replaceWith(node);
-      missingImages.push({ index, alt: altText, knownSize, layoutKind });
+      missingImages.push({ index, alt: altText, displayName, knownSize, layoutKind });
     };
 
     const freezeSelectedImage = (img, index) => {

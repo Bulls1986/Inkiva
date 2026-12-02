@@ -38,6 +38,43 @@
       </div>
     </div>
 
+    <div
+      v-if="showMissingBanner"
+      class="preview-missing-banner"
+      data-testid="pdf-preview-missing-banner"
+      role="note"
+      aria-live="polite"
+    >
+      <div class="preview-missing-summary">
+        {{ missingBannerSummary }}
+      </div>
+      <div
+        v-if="unknownMissingCount > 0"
+        class="preview-missing-note"
+        data-testid="pdf-preview-missing-pagination-note"
+      >
+        {{ t('exportSettings.preview.missingUnknownPaginationNote') }}
+      </div>
+      <ul
+        v-if="missingItems.length > 0"
+        class="preview-missing-list"
+        data-testid="pdf-preview-missing-list"
+      >
+        <li
+          v-for="item in missingItems"
+          :key="`${item.index}-${item.layoutKind}`"
+          class="preview-missing-item"
+          :class="{ 'is-known': item.knownSize, 'is-unknown': !item.knownSize }"
+          data-testid="pdf-missing-image-item"
+          :data-known-size="String(item.knownSize)"
+          :data-layout-kind="item.layoutKind"
+        >
+          <span class="preview-missing-name">{{ formatMissingItemLabel(item) }}</span>
+          <span class="preview-missing-tag">{{ formatMissingItemBadge(item) }}</span>
+        </li>
+      </ul>
+    </div>
+
     <div class="preview-controls">
       <button
         type="button"
@@ -68,6 +105,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
+import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
 
 defineEmits<{
   jumpToSettings: []
@@ -125,6 +163,45 @@ const placeholderText = computed(() => {
   if (state.status === 'failed') return t('exportSettings.preview.pagePlaceholderFailed')
   return t('exportSettings.preview.pagePlaceholderEmpty')
 })
+
+const missingItems = computed(() => state.missingImages ?? [])
+
+const effectiveMissingCount = computed(() =>
+  Math.max(state.missingImageCount ?? 0, missingItems.value.length)
+)
+
+const unknownMissingCount = computed(
+  () => missingItems.value.filter((item) => !item.knownSize).length
+)
+
+const showMissingBanner = computed(
+  () => showCanvas.value && state.status !== 'generating' && effectiveMissingCount.value > 0
+)
+
+const missingBannerSummary = computed(() => {
+  if (unknownMissingCount.value > 0) {
+    return t('exportSettings.preview.missingImagesUnknownPagination', {
+      count: effectiveMissingCount.value,
+      unknownCount: unknownMissingCount.value
+    })
+  }
+  if (missingItems.value.length > 0) {
+    return t('exportSettings.preview.missingImagesKnownOnly', {
+      count: effectiveMissingCount.value
+    })
+  }
+  return t('exportSettings.preview.missingImagesSummary', {
+    count: effectiveMissingCount.value
+  })
+})
+
+const formatMissingItemLabel = (item: PdfPreviewMissingImageSummary): string =>
+  item.displayName || item.alt || t('exportSettings.preview.missingUnnamedImage', { index: item.index + 1 })
+
+const formatMissingItemBadge = (item: PdfPreviewMissingImageSummary): string =>
+  item.knownSize
+    ? t('exportSettings.preview.missingKnownSizeTag')
+    : t('exportSettings.preview.missingUnknownSizeTag')
 
 const goTo = (page: number): void => {
   if (surfaceRef.value) {
@@ -257,6 +334,64 @@ onBeforeUnmount(() => {
   padding: 16px;
 }
 
+.preview-missing-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, #e7e9ed);
+  background: var(--color-warning-soft, rgb(183 121 31 / 10%));
+  color: var(--text-primary, #1f2329);
+  font-size: 12px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.preview-missing-summary {
+  font-weight: 600;
+  color: #9a4d0c;
+}
+
+.preview-missing-note {
+  color: var(--text-secondary, #59636e);
+  font-size: 11px;
+}
+
+.preview-missing-list {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 84px;
+  overflow-y: auto;
+}
+
+.preview-missing-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.preview-missing-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, #1f2329);
+}
+
+.preview-missing-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary, #59636e);
+  white-space: nowrap;
+}
+
 .preview-controls {
   display: flex;
   align-items: center;
@@ -321,5 +456,11 @@ onBeforeUnmount(() => {
   .preview-page-indicator {
     min-width: 72px;
   }
+}
+</style>
+
+<style>
+:root[data-inkiva-appearance='dark'] .pdf-preview-panel .preview-missing-summary {
+  color: #fbbf24;
 }
 </style>

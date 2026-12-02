@@ -349,4 +349,91 @@ describe('file URL path decoding (# and ? in local file paths)', () => {
       await fs.rm(base, { recursive: true, force: true })
     }
   })
+
+  it('Layer 3 PR-B: sanitizes safe displayName, preserves data-align & responsive aspect-ratio on known-size boxes, and gives fixed 2-line block vs inline placeholders', async() => {
+    document.body.innerHTML = '<main id="inkiva-print-root"></main>'
+    const articleHtml = prepareDeferAuthorImagesHtml(
+      '<article class="markdown-body">' +
+      '<p><img src="file:///C:/Users/alice/secret/hero.png?token=abc" alt="Hero diagram" data-align="center" width="1200" height="600"></p>' +
+      '<p><img src="https://cdn.example.com/private/chart.png?sig=123" alt=""></p>' +
+      '<p>Inline before <img src="data:image/png;base64,INVALID_DATA_SECRET" alt="Inline badge"> inline after.</p>' +
+      '</article>'
+    )
+    const payload = buildAuthorImageSettlementPayload({
+      articleHtml,
+      singleTimeoutMs: 50,
+      totalTimeoutMs: 200,
+      missingLabel: 'Missing image'
+    })
+    const script = buildSettlementEvalScript(payload)
+    const root = document.getElementById('inkiva-print-root')!
+    const observer = new MutationObserver(() => {
+      for (const img of Array.from(root.querySelectorAll('img'))) {
+        if ((img as unknown as { __err?: boolean }).__err) continue
+        ;(img as unknown as { __err?: boolean }).__err = true
+        setTimeout(() => img.dispatchEvent(new Event('error')), 5)
+      }
+    })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcset'] })
+
+    try {
+      const vm = await import('node:vm')
+      const res = await (vm.runInNewContext(script, {
+        document,
+        Node,
+        Event,
+        URL,
+        setTimeout,
+        clearTimeout,
+        Array,
+        Date,
+        Promise,
+        Number,
+        String,
+        Error
+      }) as Promise<{
+        missingImages: Array<{
+          index: number
+          alt: string
+          displayName?: string
+          knownSize: boolean
+          layoutKind: 'block' | 'inline'
+        }>
+      }>)
+
+      expect(res.missingImages).toHaveLength(3)
+      // 1. Known-size block box keeps data-align, aspect-ratio scaling, and safe basename displayName
+      expect(res.missingImages[0]).toMatchObject({
+        index: 0,
+        alt: 'Hero diagram',
+        displayName: 'hero.png',
+        knownSize: true,
+        layoutKind: 'block'
+      })
+      const knownEl = root.querySelectorAll('[data-inkiva-missing-image="true"]')[0] as HTMLElement
+      expect(knownEl.getAttribute('data-align')).toBe('center')
+      expect(knownEl.style.maxWidth).toBe('100%')
+      expect(knownEl.style.aspectRatio).toContain('1200')
+
+      // 2. Unknown-size block placeholder fixes 2-line class without leaking query token or full URL
+      expect(res.missingImages[1].displayName).toBe('chart.png')
+      expect(JSON.stringify(res.missingImages)).not.toContain('sig=123')
+      expect(JSON.stringify(res.missingImages)).not.toContain('C:/Users/alice/secret')
+      expect(JSON.stringify(res.missingImages)).not.toContain('INVALID_DATA_SECRET')
+
+      // 3. Invalid inline data:image produces inline tag without exposing base64 payload
+      expect(res.missingImages[2]).toMatchObject({
+        index: 2,
+        knownSize: false,
+        layoutKind: 'inline'
+      })
+      expect(res.missingImages[2].displayName).toBe('Inline badge')
+      const styleText = document.getElementById('inkiva-missing-placeholder-style')?.textContent ?? ''
+      expect(styleText).toContain('min-height: calc(2.8em')
+      expect(styleText).toContain('[data-align=')
+    } finally {
+      observer.disconnect()
+      document.body.innerHTML = ''
+    }
+  })
 })
