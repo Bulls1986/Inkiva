@@ -162,7 +162,7 @@ describe('exportStyledHTML — [TOC] expansion and slug matching', () => {
 })
 
 describe('exportStyledHTML — header/footer assembly', () => {
-  it('type:2 + headerFooterStyled:true → styled page table with all parts', async() => {
+  it('type:2 + headerFooterStyled:true → styled header table without legacy fixed/fake footer HTML', async() => {
     const out = await exportStyledHTML(NO_MUYA, '# Hi', {
       header: { type: 2, left: 'L', center: 'C', right: 'R' },
       footer: { type: 2, center: 'FC' },
@@ -175,10 +175,11 @@ describe('exportStyledHTML — header/footer assembly', () => {
     expect(out).toContain('header-content-left')
     expect(out).toContain('header-content-right')
     expect(out).toMatch(/<div class="header-content">C<\/div>/)
-    // A hidden footer placeholder row inside the table, plus a fixed real footer.
-    expect(out).toContain('page-footer-fake')
-    expect(out).toMatch(/class="page-footer\s+styled"/)
-    expect(out).toMatch(/<div class="footer-content">FC<\/div>/)
+    // Footers now render via @page margin boxes in getCssForOptions — never via
+    // fixed .page-footer or <tfoot class="page-footer-fake"> table placeholders.
+    expect(out).not.toContain('page-footer-fake')
+    expect(out).not.toContain('page-footer')
+    expect(out).not.toContain('footer-content')
   })
 
   it('type:1 + headerFooterStyled:false → single + simple', async() => {
@@ -199,21 +200,20 @@ describe('exportStyledHTML — header/footer assembly', () => {
     expect(out).not.toContain('page-container')
     expect(out).not.toContain('page-footer')
     // Body is just the plain article.
-    const body = /<body>([\s\S]*)<\/body>/.exec(out)![1]
-    expect(body.trim()).toMatch(/^<article class="markdown-body">/)
+    const bodyMatch = /<body>([\s\S]*)<\/body>/.exec(out)
+    expect(bodyMatch?.[1]?.trim()).toMatch(/^<article class="markdown-body">/)
   })
 
-  it('a footer alone still builds the page table (real footer + fake footer row)', async() => {
+  it('a footer alone does NOT emit legacy page-container or page-footer HTML', async() => {
     const out = await exportStyledHTML(NO_MUYA, '# Hi', {
       footer: { type: 2, center: 'only-footer' }
     })
 
-    expect(out).toContain('page-container')
-    expect(out).toContain('page-footer-fake')
-    // No type and no headerFooterStyled → bare `page-footer` class (sanitize
-    // collapses the trailing space the template leaves behind).
-    expect(out).toMatch(/class="page-footer"/)
-    expect(out).toContain('only-footer')
+    expect(out).not.toContain('page-container')
+    expect(out).not.toContain('page-footer-fake')
+    expect(out).not.toContain('page-footer')
+    const bodyMatch = /<body>([\s\S]*)<\/body>/.exec(out)
+    expect(bodyMatch?.[1]?.trim()).toMatch(/^<article class="markdown-body">/)
   })
 })
 

@@ -20,10 +20,6 @@
   padding-bottom: 2px;
   border-bottom: 1px solid var(--footerHeaderBorderColor);
 }
-.page-footer:not(.simple) .hf-container {
-  padding-top: 2px;
-  border-top: 1px solid var(--footerHeaderBorderColor);
-}
 
 .footnotes {
   font-size: 0.75em;

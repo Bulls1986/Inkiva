@@ -7,6 +7,7 @@
 // in-document TOC links resolve.
 import { escapeHTML, unescapeHTML, generateGithubSlug } from '@muyajs/core'
 import { deepClone } from '../util'
+import type { HeaderFooterPart } from './exportHtml'
 import { sanitize, EXPORT_DOMPURIFY_CONFIG } from '../util/dompurify'
 
 export interface PdfCssOptions {
@@ -22,7 +23,85 @@ export interface PdfCssOptions {
   showFrontMatter?: boolean
   theme?: string
   headerFooterFontSize?: number
+  footer?: HeaderFooterPart | null
+  headerFooterStyled?: boolean
   [key: string]: unknown
+}
+
+// Escape CSS string literals before `escapeHTML -> sanitize -> unescapeHTML`:
+// `unescapeHTML` restores `<` and `>`, so angle brackets must become CSS hex
+// escapes (`\3c ` / `\3e `) to prevent `</style>` breakout in the emitted `<head>`.
+export const escapeCssString = (raw: string): string =>
+  raw
+    .replaceAll('\u0000', '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/</g, '\\3c ')
+    .replace(/>/g, '\\3e ')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0001-\u001f\u007f]/g, (ch) => `\\${ch.charCodeAt(0).toString(16)} `)
+
+export const minFooterMm = (fontSizePx = 12): number => {
+  const safePx = Number.isFinite(fontSizePx) ? Math.max(8, fontSizePx) : 12
+  // Single-line 1.5x line-height + 8px top padding/border/clearance, ceiled to 0.5mm.
+  return Math.ceil((((safePx * 1.5 + 8) * 25.4) / 96) * 2) / 2
+}
+
+const resolveFooterFontFamily = (fontFamily: string | undefined, theme: string | undefined): string => {
+  if (fontFamily) {
+    return `"${escapeCssString(fontFamily)}",${FALLBACK_FONT_FAMILIES}`
+  }
+  if (theme === 'academic') {
+    return ACADEMIC_FOOTER_FONT_FAMILIES
+  }
+  if (theme === 'liber') {
+    return LIBER_FOOTER_FONT_FAMILIES
+  }
+  return FALLBACK_FONT_FAMILIES
+}
+
+const cssCellContent = (raw?: string): string => {
+  const escaped = escapeCssString(raw ?? '')
+  // Space fallback keeps empty 3-column margin boxes materialized so `border-top`
+  // spans continuously without gaps when adjacent cells are empty.
+  return `"${escaped || ' '}"`
+}
+
+const buildFooterPageMarginCss = (params: {
+  footer: HeaderFooterPart
+  theme?: string
+  headerFooterStyled?: boolean
+  footerFontFamily: string
+  footerFontSizePx: number
+}): string => {
+  const { footer, theme, headerFooterStyled, footerFontFamily, footerFontSizePx } = params
+  // Preserve 3-state border inheritance: undefined inherits academic/liber border.
+  const showFooterBorder =
+    headerFooterStyled === true ||
+    (headerFooterStyled === undefined && (theme === 'academic' || theme === 'liber'))
+  const borderDecl = showFooterBorder ? 'border-top:1px solid #1c1c1c;' : ''
+  // `vertical-align:top` (P5 1-B invariant) pins the footer and divider to the top
+  // edge of the `@bottom-*` area adjacent to the body rather than floating middle.
+  const baseDecl =
+    `font-family:${footerFontFamily};font-size:${footerFontSizePx}px;font-weight:400;` +
+    'color:#212121;vertical-align:top;box-sizing:border-box;margin:0;' +
+    `white-space:nowrap;overflow:hidden;${borderDecl}`
+
+  if (footer.type === 1) {
+    return (
+      `@bottom-center{content:${cssCellContent(footer.center)};` +
+      `width:100%;padding:2px 0 0 0;text-align:center;${baseDecl}}`
+    )
+  }
+
+  return (
+    `@bottom-left{content:${cssCellContent(footer.left)};` +
+    `width:33.333%;padding:2px 7px 0 0;text-align:left;${baseDecl}}` +
+    `@bottom-center{content:${cssCellContent(footer.center)};` +
+    `width:33.333%;padding:2px 7px 0 7px;text-align:center;${baseDecl}}` +
+    `@bottom-right{content:${cssCellContent(footer.right)};` +
+    `width:33.333%;padding:2px 0 0 7px;text-align:right;${baseDecl}}`
+  )
 }
 
 const loadBundledExportTheme = async(theme: 'academic' | 'liber'): Promise<string> => {
@@ -47,14 +126,39 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     autoNumberingHeadings,
     showFrontMatter,
     theme,
-    headerFooterFontSize
+    headerFooterFontSize,
+    footer,
+    headerFooterStyled
   } = options
   const isPrintable = type !== 'styledHtml'
+  const hasFooter = Boolean(footer && footer.type !== 0)
+  const effectiveFooterFontSize =
+    typeof headerFooterFontSize === 'number' && Number.isFinite(headerFooterFontSize)
+      ? headerFooterFontSize
+      : 12
+  const effectiveMarginBottom = hasFooter
+    ? Math.max(
+      typeof pageMarginBottom === 'number' && Number.isFinite(pageMarginBottom)
+        ? pageMarginBottom
+        : 0,
+      minFooterMm(effectiveFooterFontSize)
+    )
+    : pageMarginBottom
 
   let output = ''
   if (isPrintable) {
     output += `@media print{@page{
-      margin: ${pageMarginTop}mm ${pageMarginRight}mm ${pageMarginBottom}mm ${pageMarginLeft}mm;}`
+      margin: ${pageMarginTop}mm ${pageMarginRight}mm ${effectiveMarginBottom}mm ${pageMarginLeft}mm;`
+    if (hasFooter && footer) {
+      output += buildFooterPageMarginCss({
+        footer,
+        theme,
+        headerFooterStyled,
+        footerFontFamily: resolveFooterFontFamily(fontFamily, theme),
+        footerFontSizePx: effectiveFooterFontSize
+      })
+    }
+    output += '}'
     // Keep a heading with the content that follows it, so a page never breaks
     // immediately after a heading, and never split a multi-line heading (#3039).
     output += 'h1,h2,h3,h4,h5,h6{break-after:avoid;break-inside:avoid;}'
@@ -99,8 +203,9 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
   // wins — so the user's override must come last to actually override the theme.
   output += '.markdown-body{'
   if (fontFamily) {
-    output += `font-family:"${fontFamily}",${FALLBACK_FONT_FAMILIES};`
-    output = `.hf-container{font-family:"${fontFamily}",${FALLBACK_FONT_FAMILIES};}${output}`
+    const safeFontFamily = escapeCssString(fontFamily)
+    output += `font-family:"${safeFontFamily}",${FALLBACK_FONT_FAMILIES};`
+    output = `.hf-container{font-family:"${safeFontFamily}",${FALLBACK_FONT_FAMILIES};}${output}`
   }
   if (fontSize) {
     output += `font-size:${fontSize}px;`
@@ -111,15 +216,13 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
   output += '}'
 
   if (headerFooterFontSize) {
-    output += `.page-header .hf-container,
-    .page-footer-fake .hf-container,
-    .page-footer .hf-container {
+    output += `.page-header .hf-container {
       font-size: ${headerFooterFontSize}px;
     }`
   }
 
   if (isPrintable) {
-    // Close @page
+    // Close @media print
     output += '}'
   }
   return unescapeHTML(sanitize(escapeHTML(output), EXPORT_DOMPURIFY_CONFIG))
@@ -206,6 +309,10 @@ export const getHtmlToc = (toc: TocEntry[], options: HtmlTocOptions = {}): strin
 // Don't use "Noto Color Emoji" because it will result in PDF files with multiple MB and weird looking emojis.
 const FALLBACK_FONT_FAMILIES =
   '"Open Sans","Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji"'
+const ACADEMIC_FOOTER_FONT_FAMILIES =
+  'Georgia,Palatino,"Palatino Linotype","Times New Roman","DejaVu Serif",serif,"Apple Color Emoji","Segoe UI Emoji"'
+const LIBER_FOOTER_FONT_FAMILIES =
+  '"Source Sans Pro","Segoe UI","Helvetica Neue","Open Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji"'
 
 const autoNumberingHeadingsCss = `body {counter-reset: h2}
 h2 {counter-reset: h3}

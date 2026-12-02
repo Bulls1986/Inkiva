@@ -35,8 +35,9 @@ export interface ExportStyledHtmlOptions {
   dir?: string
 }
 
-// Ported verbatim from legacy muyajs `headerFooterStyle.css` so the page
-// header/footer table lays out the same in the exported document.
+// Ported from legacy muyajs `headerFooterStyle.css` for the page header table
+// (`<thead>`). Footers no longer live in `.page-footer` / `<tfoot class="page-footer-fake">`;
+// they are rendered via native `@page` `@bottom-*` margin boxes in `pdf.ts`.
 const HEADER_FOOTER_CSS = `
 :root { --footerHeaderBorderColor: #1c1c1c; }
 table.page-container { width: 100%; border-collapse: collapse; }
@@ -44,11 +45,8 @@ table.page-container > tbody,
 table.page-container > tbody > tr,
 table.page-container > tbody > tr > td { display: block; width: 100vw; }
 table.page-container > tbody > tr > td { overflow-wrap: anywhere; }
-table.page-container > thead,
-table.page-container > tfoot { display: table-header-group; }
-.page-header .hf-container,
-.page-footer-fake .hf-container,
-.page-footer .hf-container { display: flex; justify-content: space-between; font-size: 0.75em; font-weight: 400; }
+table.page-container > thead { display: table-header-group; }
+.page-header .hf-container { display: flex; justify-content: space-between; font-size: 0.75em; font-weight: 400; }
 .page-header { display: table-header-group; }
 .page-header .hf-container { margin-bottom: 16px; }
 .page-header.styled .hf-container { padding-bottom: 1px; border-bottom: 1px solid var(--footerHeaderBorderColor); }
@@ -58,23 +56,10 @@ table.page-container > tfoot { display: table-header-group; }
 .page-header .header-content-right { text-align: right; margin-left: 4px; }
 .page-header.single .header-content-left,
 .page-header.single .header-content-right { display: none; }
-.page-footer-fake { display: table-footer-group; }
-.page-footer-fake .hf-container { margin-top: 16px; visibility: hidden; }
-.page-footer { position: fixed; bottom: 0; left: 0; right: 0; }
-.page-footer.styled .hf-container { padding-top: 1px; border-top: 1px solid var(--footerHeaderBorderColor); }
-.page-footer .hf-container > div { flex: 1; white-space: nowrap; overflow: hidden; }
-.page-footer .footer-content-left { text-align: left; margin-right: 14px; }
-.page-footer .footer-content { text-align: center; }
-.page-footer .footer-content-right { text-align: right; margin-left: 14px; }
-.page-footer.single .footer-content-left,
-.page-footer.single .footer-content-right { display: none; }
 `
 
 const HF_TABLE_START = '<table class="page-container">'
 const HF_TABLE_END = '</table>'
-const HF_TABLE_FOOTER = `<tfoot class="page-footer-fake"><tr><td>
-  <div class="hf-container">&nbsp;</div>
-</td></tr></tfoot>`
 
 const styledClass = (value: boolean | undefined): string => {
   if (value === undefined) return ''
@@ -99,20 +84,6 @@ const createTableHeader = (header: HeaderFooterPart, headerFooterStyled?: boolea
     <div class="header-content-right">${hf(right)}</div>
   </div>
 </th></tr></thead>`
-}
-
-const createRealFooter = (footer: HeaderFooterPart, headerFooterStyled?: boolean): string => {
-  const { type, left = '', center = '', right = '' } = footer
-  const footerClass = `page-footer ${(type === 1 ? 'single' : '') + styledClass(headerFooterStyled)}`
-    .replace(/\s+/g, ' ')
-    .trim()
-  return `<div class="${footerClass}">
-  <div class="hf-container">
-    <div class="footer-content-left">${hf(left)}</div>
-    <div class="footer-content">${hf(center)}</div>
-    <div class="footer-content-right">${hf(right)}</div>
-  </div>
-</div>`
 }
 
 const createTableBody = (article: string): string =>
@@ -167,14 +138,13 @@ export const exportStyledHTML = async(
   // Rollup can tree-shake the @muyajs/core barrel per chunk, while TypeScript
   // continues to consume the package's normal public declarations.
   const { MarkdownToHtml } = await import('./exportRenderer')
-  const { title = '', toc = '', header, footer, headerFooterStyled, dir } = options
+  const { title = '', toc = '', header, headerFooterStyled, dir } = options
   let { extraCss = '' } = options
 
-  // The header/footer page table needs its own stylesheet — fold it into
-  // extraCss (which `generate` injects into <head>) up front so we only render
-  // the document once.
-  const appendHeaderFooter = !!header || !!footer
-  if (appendHeaderFooter) {
+  // Only the header still uses the repeating <thead> page-container wrapper;
+  // footers render natively via @page @bottom-* margin boxes in `getCssForOptions`.
+  const appendHeader = !!header
+  if (appendHeader) {
     extraCss = extraCss ? HEADER_FOOTER_CSS + extraCss : HEADER_FOOTER_CSS
   }
 
@@ -209,15 +179,11 @@ export const exportStyledHTML = async(
   }
 
   let bodyHtml: string
-  if (!appendHeaderFooter) {
+  if (!appendHeader) {
     bodyHtml = `<article class="markdown-body">${article}</article>`
   } else {
     let output = HF_TABLE_START
-    if (header) output += createTableHeader(header, headerFooterStyled)
-    if (footer) {
-      output += HF_TABLE_FOOTER
-      output = createRealFooter(footer, headerFooterStyled) + output
-    }
+    output += createTableHeader(header, headerFooterStyled)
     output += createTableBody(`<article class="markdown-body">${article}</article>`)
     output += HF_TABLE_END
     bodyHtml = output

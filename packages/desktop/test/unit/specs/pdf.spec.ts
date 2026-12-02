@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { getCssForOptions, getHtmlToc } from '@/util/pdf'
+import { escapeCssString, getCssForOptions, getHtmlToc, minFooterMm } from '@/util/pdf'
 
 // `@/util/pdf` reads `window.path.join` and (for disk themes)
 // `window.inkiva.paths` / `window.fileUtils` at call time, all normally
@@ -166,12 +166,13 @@ describe('getCssForOptions', () => {
     expect(shown).not.toContain('pre.front-matter{display:none')
   })
 
-  it('emits header/footer font-size rules when headerFooterFontSize is set', async() => {
+  it('emits header font-size rules when headerFooterFontSize is set (no legacy .page-footer CSS)', async() => {
     const { getCssForOptions } = await loadPdf()
     const css = await getCssForOptions({ headerFooterFontSize: 9 })
 
     expect(css).toContain('font-size: 9px;')
     expect(css).toContain('.page-header .hf-container')
+    expect(css).not.toContain('.page-footer')
   })
 
   it('wraps printable CSS in an @media print @page block by default', async() => {
@@ -182,6 +183,142 @@ describe('getCssForOptions', () => {
     expect(printable).toContain('@media print{@page{')
     // type === 'styledHtml' is the only non-printable mode.
     expect(styledHtml).not.toContain('@media print')
+  })
+})
+
+describe('escapeCssString', () => {
+  it('escapes backslashes, quotes, control chars, null bytes, and </style> breakouts', () => {
+    const escaped = escapeCssString('a\\b "q"\r\n\t\u0000</style><img src=x>')
+    expect(escaped).not.toContain('<')
+    expect(escaped).not.toContain('>')
+    expect(escaped).not.toContain('\u0000')
+    expect(escaped).not.toContain('\n')
+    expect(escaped).not.toContain('\r')
+    expect(escaped).not.toContain('\t')
+    expect(escaped).toContain('\\\\')
+    expect(escaped).toContain('\\"')
+    expect(escaped).toContain('\\3c /style\\3e ')
+  })
+})
+
+describe('minFooterMm & dynamic bottom margin floor', () => {
+  it('computes 0.5mm-ceiled footer band height for 12px and 20px', () => {
+    expect(minFooterMm(12)).toBe(7)
+    expect(minFooterMm(20)).toBe(10.5)
+  })
+
+  it('clamps bottom margin up to minFooterMm only when footer is enabled', async() => {
+    const { getCssForOptions } = await loadPdf()
+
+    const clamped12 = await getCssForOptions({
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 0,
+      pageMarginLeft: 15,
+      footer: { type: 1, center: 'Confidential' }
+    })
+    expect(clamped12).toContain('margin: 20mm 15mm 7mm 15mm;')
+
+    const clamped20 = await getCssForOptions({
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 6,
+      pageMarginLeft: 15,
+      headerFooterFontSize: 20,
+      footer: { type: 1, center: 'Confidential' }
+    })
+    expect(clamped20).toContain('margin: 20mm 15mm 10.5mm 15mm;')
+
+    const preserved20 = await getCssForOptions({
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 20,
+      pageMarginLeft: 15,
+      headerFooterFontSize: 12,
+      footer: { type: 1, center: 'Confidential' }
+    })
+    expect(preserved20).toContain('margin: 20mm 15mm 20mm 15mm;')
+
+    const noFooter = await getCssForOptions({
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 0,
+      pageMarginLeft: 15,
+      footer: { type: 0, center: 'ignored' }
+    })
+    expect(noFooter).toContain('margin: 20mm 15mm 0mm 15mm;')
+    expect(noFooter).not.toContain('@bottom-')
+  })
+})
+
+describe('@page footer margin boxes & 3-state border', () => {
+  it('emits full-width @bottom-center with vertical-align:top for single-cell footer', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      footer: { type: 1, center: '内部资料' },
+      headerFooterFontSize: 14
+    })
+
+    expect(css).toContain('@bottom-center{')
+    expect(css).toContain('content:"内部资料"')
+    expect(css).toContain('width:100%')
+    expect(css).toContain('vertical-align:top')
+    expect(css).toContain('font-size:14px')
+    expect(css).not.toContain('@bottom-left{')
+    expect(css).not.toContain('@bottom-right{')
+  })
+
+  it('emits three 33.333% @bottom-* boxes (even with empty center/right) for three-cell footer', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      footer: { type: 2, left: '左栏', center: '', right: '' }
+    })
+
+    expect(css).toContain('@bottom-left{')
+    expect(css).toContain('@bottom-center{')
+    expect(css).toContain('@bottom-right{')
+    expect(css).toContain('width:33.333%')
+    expect(css).toContain('content:"左栏"')
+    expect(css).toContain('content:" "')
+  })
+
+  it('honors 3-state headerFooterStyled inheritance across academic/liber/default themes', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const footer = { type: 1, center: 'Footer' }
+
+    expect(await getCssForOptions({ theme: 'academic', footer })).toContain('border-top:1px solid #1c1c1c')
+    expect(await getCssForOptions({ theme: 'liber', footer })).toContain('border-top:1px solid #1c1c1c')
+    expect(await getCssForOptions({ theme: 'default', footer })).not.toContain('border-top:')
+    expect(
+      await getCssForOptions({ theme: 'default', headerFooterStyled: true, footer })
+    ).toContain('border-top:1px solid #1c1c1c')
+    expect(
+      await getCssForOptions({ theme: 'academic', headerFooterStyled: false, footer })
+    ).not.toContain('border-top:')
+  })
+
+  it('blocks CSS injection and </style> breakout from footer text and fontFamily', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      fontFamily: 'Foo"</style><script>alert(1)</script>',
+      footer: { type: 1, center: 'x"}\n@page{margin:0}\n</style><img src=x>' }
+    })
+
+    expect(css).not.toContain('</style>')
+    expect(css).not.toContain('<script>')
+    expect(css).not.toContain('<img')
+    expect(css).not.toMatch(/font-family:"Foo"/)
+    expect(css).toContain('\\3c /style\\3e ')
+  })
+
+  it('does not emit @bottom-* rules in styledHtml mode', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      type: 'styledHtml',
+      footer: { type: 1, center: 'Footer' }
+    })
+
+    expect(css).not.toContain('@bottom-')
   })
 })
 
