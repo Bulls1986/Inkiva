@@ -1,4 +1,5 @@
 import { promises as fs, renameSync, statSync } from 'node:fs'
+import { identityKey } from '../filesystem/atomicSaveReceipt'
 
 /**
  * Per-document collapse state store (v0.7.0 F5/F6).
@@ -291,14 +292,7 @@ export class CollapseStateStore {
  * opens expanded instead of falling back to a weaker `dev:ino` key that a
  * replacement can match.
  */
-export const identityKey = (stat: {
-  dev: bigint
-  ino: bigint
-  birthtimeNs: bigint
-}): string | null => {
-  if (stat.birthtimeNs <= 0n) return null
-  return String(stat.dev) + ':' + String(stat.ino) + ':' + String(stat.birthtimeNs)
-}
+export { identityKey }
 
 /** Synchronous identity, for the quit flush while the window is unloading. */
 export const fileIdentitySync = (pathname: string): string | null => {

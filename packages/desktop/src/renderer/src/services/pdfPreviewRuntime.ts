@@ -26,6 +26,7 @@ export const pdfPreviewSession = new PdfPreviewSession({
   save: (request) => window.pdfPreview.save(request),
   cancel: () => window.pdfPreview.cancel(),
   release: (previewId) => window.pdfPreview.release(previewId),
+  invalidate: (reason) => window.pdfPreview.invalidate(reason),
   openDocument: async(bytes) => {
     const { openPdfDocument } = await import('@/util/pdfPreviewViewer')
     return openPdfDocument(bytes)

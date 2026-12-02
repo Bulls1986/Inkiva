@@ -1,6 +1,7 @@
+import type { IImageDecodedEvidence } from '../../types';
 import type Renderer from './index';
 import { CLASS_NAMES, VIRTUAL_BLOCK_MOUNT_EVENT } from '../../config';
-import { getUniqueId } from '../../utils';
+import { getUniqueId, stripMuyaCacheParam } from '../../utils';
 import { findScrollContainer, insertAfter, operateClassName } from '../../utils/dom';
 import { loadImage } from '../../utils/image';
 
@@ -222,7 +223,7 @@ export default function loadImageAsync(
             const imageText = document.getElementById(id);
             imageText?.setAttribute('data-image-load-start', String(performance.now()));
             loadImage(loadSrc, isUnknownType)
-                .then(({ url, width, height }) => {
+                .then(({ url, width, height, naturalWidth, naturalHeight }) => {
                     const imageText = document.getElementById(id);
                     if (imageText)
                         mountLoadedImage(imageText, { url, width, height }, attrs, className, imageClass);
@@ -237,6 +238,22 @@ export default function loadImageAsync(
                         width,
                         height,
                     });
+
+                    const natW = typeof naturalWidth === 'number' ? naturalWidth : width;
+                    const natH = typeof naturalHeight === 'number' ? naturalHeight : height;
+                    if (natW > 0 && natH > 0) {
+                        const evidence: IImageDecodedEvidence = {
+                            sourceUrl: stripMuyaCacheParam(url),
+                            rawSrc: attrs.src ?? src,
+                            naturalWidth: natW,
+                            naturalHeight: natH,
+                            ...(attrs.alt !== undefined ? { alt: attrs.alt } : {}),
+                            ...(attrs.width !== undefined ? { width: String(attrs.width) } : {}),
+                            ...(attrs.height !== undefined ? { height: String(attrs.height) } : {}),
+                        };
+                        this.muya?.eventCenter?.emit('image-decoded', evidence);
+                        this.muya?.options?.onImageDecoded?.(evidence);
+                    }
                 })
                 .catch(() => {
                     const imageText: HTMLElement | null = document.querySelector(`#${id}`);

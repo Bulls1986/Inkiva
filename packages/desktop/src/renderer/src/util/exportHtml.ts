@@ -13,6 +13,7 @@ import type { Muya } from '@muyajs/core'
 import { sanitize, EXPORT_DOMPURIFY_CONFIG } from './dompurify'
 import { resolveLocalImageSrc } from './resolveImageSrc'
 import { resolveLocalLinkHref } from './resolveLinkHref'
+import { rewriteAuthorImageSources } from '@shared/pdf/authorImageHtml'
 
 export interface HeaderFooterPart {
   type?: number
@@ -124,25 +125,15 @@ const createTableBody = (article: string): string =>
 // Match a standalone `[TOC]` line (mirrors legacy marked TOC block token).
 const TOC_REG = /^ {0,3}\[TOC\] *$/im
 
-// Match the `src="…"` of an <img> tag in the (already sanitized, double-quoted)
-// engine output, so relative image paths can be rewritten to absolute `file://`
-// URLs. A string rewrite avoids re-serializing the whole article DOM (which
-// holds rendered KaTeX / diagram SVG).
-const IMG_SRC_REG = /(<img\b[^>]*?\ssrc=")([^"]*)(")/gi
-
 /**
- * Rewrite relative / absolute-local `<img src>` to absolute `file://` URLs so a
- * saved styled-HTML document still resolves its images after it is moved out of
- * the source folder (legacy muyajs `correctImageSrc` parity, issue 230). Remote
- * URLs and `data:` URIs are left untouched. Idempotent: a `file://` src is left
- * as-is, so the PDF / print path (which rewrites again via printService) is a
- * no-op the second time.
+ * Rewrite relative / absolute-local `<img src>`, `<img srcset>`, and
+ * `<source srcset>` to absolute `file://` URLs so a saved styled-HTML or PDF
+ * document resolves all author-image candidates after moving out of the source
+ * folder (issue 230, S-01). Remote URLs, `data:` URIs, and diagram subtrees are
+ * left untouched.
  */
 const rewriteImageSrcs = (html: string): string =>
-  html.replace(IMG_SRC_REG, (match, pre: string, src: string, post: string) => {
-    const resolved = resolveLocalImageSrc(src)
-    return resolved === src ? match : `${pre}${resolved}${post}`
-  })
+  rewriteAuthorImageSources(html, resolveLocalImageSrc)
 
 // Match the `href="…"` of an <a> tag in the (already sanitized, double-quoted)
 // engine output, so relative local links are rewritten to absolute `file://`

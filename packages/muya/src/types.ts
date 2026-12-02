@@ -129,6 +129,32 @@ export interface IMuyaOptions {
      * file into the document. Return `''` when no path is available.
      */
     getPathForFile?: (file: File) => string;
+    /**
+     * Authoritative per-reference decoded image evidence emitted after
+     * natural dimensions > 0 are verified (`?mucache=` stripped). Failed loads
+     * never invoke this callback so prior valid evidence is preserved.
+     */
+    onImageDecoded?: (evidence: IImageDecodedEvidence) => void;
+}
+
+/**
+ * Decoded natural image dimensions observed in the Muya editor (ARCH-06).
+ */
+export interface IImageDecodedEvidence {
+    /** Resolved URL with internal `?mucache=` query stripped. */
+    sourceUrl: string;
+    /** Raw image source expression / attribute from the token. */
+    rawSrc: string;
+    /** Verified strictly positive natural width in CSS pixels. */
+    naturalWidth: number;
+    /** Verified strictly positive natural height in CSS pixels. */
+    naturalHeight: number;
+    /** Optional alt text from token attributes. */
+    alt?: string;
+    /** Optional declared width attribute. */
+    width?: string;
+    /** Optional declared height attribute. */
+    height?: string;
 }
 
 /**

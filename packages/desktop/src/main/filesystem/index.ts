@@ -1,10 +1,10 @@
 import { readlinkSync, ensureDir } from 'fs-extra'
 import path from 'path'
-import writeFileAtomic from 'write-file-atomic'
 import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
 import { DocumentWriteQueue, type DocumentWriteResult } from './writeQueue'
-import { fileIdentity } from '../documentState/collapseStateStore'
-import { rekeyAfterAppSave } from '../documentState/collapseStateService'
+import { atomicWriteWithIdentityReceipt } from './atomicSaveReceipt'
+import { getCollapseStateStore } from '../documentState/collapseStateService'
+import { rekeyImageDimensionsAfterVerifiedSave } from '../pdfPreview/imageDimensionService'
 
 const documentWriteQueue = new DocumentWriteQueue()
 
@@ -55,25 +55,26 @@ export const writeFile = async(
         await ensureDir(dir)
       }
 
-      // Durable atomic save: write to a temp file in the target's directory,
-      // fsync it, then rename it over the target. This survives an application
-      // crash AND a power loss / OS reboot — the fsync before the rename is what
-      // closes the power-loss window that otherwise leaves a full-length,
-      // zero-filled file (#3786, #3828); a bare rename is only namespace-atomic,
-      // not data-durable.
-      // write-file-atomic also preserves the target's mode/owner, writes through
-      // a symlink to its target, and uses a unique temp name — all of which a
-      // plain temp+rename dropped.
-      // An app-initiated atomic save replaces the inode, so the document's
-      // collapse record has to follow the file we are about to write. Both
-      // identities must exist for the migration; otherwise nothing is inferred.
-      const identityBeforeWrite = await fileIdentity(pathname)
-      // Re-check right before writing: if the file was replaced externally
-      // between the capture and this point, its record belongs to a document
-      // that is no longer here, so no migration may happen.
-      const identityAtWrite = await fileIdentity(pathname)
-      await writeFileAtomic(pathname, content, options)
-      await rekeyAfterAppSave(pathname, identityBeforeWrite, identityAtWrite).catch(() => {})
+      // Durable atomic save with four-point `tmpfileCreated` physical identity
+      // receipt verification (C-02): migrate collapse state and image dimension
+      // records only when pre-write, tmpfile, post-rename realpath/identity,
+      // and written byte length all confirm continuous file ownership.
+      await atomicWriteWithIdentityReceipt({
+        pathname,
+        content,
+        encoding: options,
+        onVerifiedRekey: async(previousKey, nextKey) => {
+          try {
+            await Promise.all([
+              getCollapseStateStore().rekey(previousKey, nextKey),
+              rekeyImageDimensionsAfterVerifiedSave(previousKey, nextKey)
+            ])
+          } catch {
+            // Verified rekey bookkeeping must never turn an already written
+            // document into a failed save; degrade silently.
+          }
+        }
+      })
     }
   })
 }

@@ -313,6 +313,34 @@ describe('PdfPreviewService save validity', () => {
     expect(writeFile).not.toHaveBeenCalled()
   })
 
+  it('stale token invalidates generation after async resource resolution completes (C-09)', async() => {
+    const writeFile = vi.fn(async() => {})
+
+    const service = new PdfPreviewService({
+      createPrintPage: () => ({
+        loadHtml: vi.fn(async() => ({})),
+        printToPdf: vi.fn(async() => new Uint8Array([0x25, 0x50, 0x44, 0x46])),
+        destroy: vi.fn(async() => {})
+      }),
+      writeFile,
+      showSaveDialog: vi.fn(),
+      hashFile: vi.fn()
+    })
+    const resourceHashSpy = vi.spyOn(service as unknown as { resolveArtifactResources: (resources: readonly unknown[], result: unknown) => Promise<unknown> }, 'resolveArtifactResources')
+      .mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve([]), 10)))
+
+    const generation = service.generate({ ...KEY, html: '<p>hi</p>', resources: [{ path: '/doc/a.png', hash: 'hash-a' }] })
+    let superseded = false
+    void generation.catch(() => { superseded = true })
+
+    // Renderer invalidation (document/resources change) is async but must happen
+    // during the awaited resource hash; the older bytes can never be parked.
+    service.invalidate('resources')
+    await expect(generation).rejects.toMatchObject({ code: 'stale' })
+    expect(superseded).toBe(true)
+    resourceHashSpy.mockRestore()
+  })
+
   it('rehashes referenced images after the dialog and refuses a mid-dialog replacement', async() => {
     // The native dialog is a long user pause. In production the renderer never
     // injects its own dialog, so main must verify content right before writing.

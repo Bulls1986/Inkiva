@@ -41,12 +41,16 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  PdfImageDimensionLookupRequest,
+  PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
+  PdfPreviewInvalidateReason,
   PdfPreviewPrepareSaveResponse,
   PdfPreviewSaveRequest,
-  PdfPreviewSaveResponse
+  PdfPreviewSaveResponse,
+  PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
 
 declare global {
@@ -253,6 +257,9 @@ declare global {
     commitSave(request: PdfPreviewCommitSaveRequest): Promise<PdfPreviewSaveResponse>
     cancel(): void
     release(previewId: string): void
+    invalidate(reason: PdfPreviewInvalidateReason): void
+    recordImageDimension(report: PdfImageDimensionReport): void
+    resolveImageDimensions(request: PdfImageDimensionLookupRequest): Promise<Array<PdfResolvedImageDimension | null>>
   }
 
   interface DocumentIntelligenceAPI {

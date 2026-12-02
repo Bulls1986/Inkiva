@@ -1,0 +1,218 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { identityKey } from '../../../src/main/documentState/collapseStateStore'
+import {
+  atomicWriteWithIdentityReceipt,
+  inspectPhysicalFile
+} from '../../../src/main/filesystem/atomicSaveReceipt'
+
+// Layer 1 contract: file identity & tmpfileCreated commit receipt (C-01, C-02, F-01 ~ F-08).
+
+describe('Layer 1: C-01 strict non-zero triplet identityKey (F-02)', () => {
+  it('returns null when dev <= 0n, ino <= 0n, or birthtimeNs <= 0n', () => {
+    expect(identityKey({ dev: 7n, ino: 42n, birthtimeNs: 0n })).toBeNull()
+    expect(identityKey({ dev: 7n, ino: 0n, birthtimeNs: 1000n })).toBeNull()
+    expect(identityKey({ dev: 0n, ino: 42n, birthtimeNs: 1000n })).toBeNull()
+    expect(identityKey({ dev: 7n, ino: 42n, birthtimeNs: 1000n })).toBe('7:42:1000')
+  })
+
+  it.skipIf(process.platform !== 'win32')(
+    'F-03: rejects NTFS 15s tunneling unlink+create where birthtimeNs matches but ino changes',
+    async() => {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-ntfs-tunnel-'))
+      const file = path.join(dir, 'doc.md')
+      try {
+        await fs.writeFile(file, '# Initial\n', 'utf8')
+        const stat1 = await fs.stat(file, { bigint: true })
+        const key1 = identityKey({ dev: stat1.dev, ino: stat1.ino, birthtimeNs: stat1.birthtimeNs })
+
+        await fs.unlink(file)
+        await fs.writeFile(file, '# Recreated\n', 'utf8')
+        const stat2 = await fs.stat(file, { bigint: true })
+        const key2 = identityKey({ dev: stat2.dev, ino: stat2.ino, birthtimeNs: stat2.birthtimeNs })
+
+        expect(key1).not.toBeNull()
+        expect(key2).not.toBeNull()
+        expect(stat2.ino).not.toBe(stat1.ino)
+        expect(key2).not.toBe(key1)
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
+})
+
+describe('Layer 1: C-02 four-point tmpfileCreated commit receipt (F-01, F-04 ~ F-08)', () => {
+  it('F-01: real filesystem 5 consecutive atomic saves migrate key continuously', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-receipt-real-'))
+    const file = path.join(dir, 'doc.md')
+    try {
+      await fs.writeFile(file, '# Round 0\n', 'utf8')
+      const keys: string[] = []
+      const initial = await inspectPhysicalFile(file)
+      expect(initial?.key).toBeTruthy()
+      keys.push(initial!.key!)
+
+      for (let i = 1; i <= 5; i += 1) {
+        const rekeys: Array<[string, string]> = []
+        const result = await atomicWriteWithIdentityReceipt({
+          pathname: file,
+          content: `# Round ${i}\n`,
+          encoding: 'utf8',
+          onVerifiedRekey: (prev, next) => {
+            rekeys.push([prev, next])
+          }
+        })
+        expect(result.rekeyed).toBe(true)
+        expect(rekeys).toHaveLength(1)
+        expect(rekeys[0][0]).toBe(keys[keys.length - 1])
+        expect(rekeys[0][1]).not.toBe(rekeys[0][0])
+        keys.push(rekeys[0][1])
+      }
+      expect(new Set(keys).size).toBe(6)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('F-06: blocks rekey in race 4a when external file swaps after rename before post-stat', async() => {
+    const rekeySpy = vi.fn()
+    let inspectCalls = 0
+    const result = await atomicWriteWithIdentityReceipt({
+      pathname: '/docs/a.md',
+      content: 'hello',
+      encoding: 'utf8',
+      onVerifiedRekey: rekeySpy,
+      deps: {
+        inspect: async() => {
+          inspectCalls += 1
+          if (inspectCalls <= 2) {
+            return { key: '1:10:100', realpath: '/docs/a.md', dev: 1n, ino: 10n, birthtimeNs: 100n, size: 5n }
+          }
+          // Post-write stat sees external swap to ino=99 while tmpReceipt was ino=20.
+          return { key: '1:99:200', realpath: '/docs/a.md', dev: 1n, ino: 99n, birthtimeNs: 200n, size: 5n }
+        },
+        atomicWrite: async(_f, _d, opts) => {
+          opts.tmpfileCreated?.('/docs/.a.md.tmp')
+        },
+        inspectTmpfileSync: () => ({ tmpDirReal: '/docs', tmpKey: '1:20:150' })
+      }
+    })
+    expect(result.rekeyed).toBe(false)
+    expect(rekeySpy).not.toHaveBeenCalled()
+  })
+
+  it('F-04: rejects migration when postStat.size mismatches expected written bytes even if triplet collides', async() => {
+    const rekeySpy = vi.fn()
+    let inspectCalls = 0
+    const result = await atomicWriteWithIdentityReceipt({
+      pathname: '/docs/a.md',
+      content: 'exact-payload',
+      encoding: 'utf8',
+      onVerifiedRekey: rekeySpy,
+      deps: {
+        inspect: async() => {
+          inspectCalls += 1
+          if (inspectCalls <= 2) {
+            return { key: '1:10:100', realpath: '/docs/a.md', dev: 1n, ino: 10n, birthtimeNs: 100n, size: 4n }
+          }
+          return { key: '1:20:150', realpath: '/docs/a.md', dev: 1n, ino: 20n, birthtimeNs: 150n, size: 999n }
+        },
+        atomicWrite: async(_f, _d, opts) => {
+          opts.tmpfileCreated?.('/docs/.a.md.tmp')
+        },
+        inspectTmpfileSync: () => ({ tmpDirReal: '/docs', tmpKey: '1:20:150' })
+      }
+    })
+    expect(result.rekeyed).toBe(false)
+    expect(rekeySpy).not.toHaveBeenCalled()
+  })
+
+  it('F-05: rejects migration on symlink swap (realpathAfter !== realpathBefore or tmpdir mismatch)', async() => {
+    const rekeySpy = vi.fn()
+    let inspectCalls = 0
+    const r1 = await atomicWriteWithIdentityReceipt({
+      pathname: '/links/doc.md',
+      content: 'abc',
+      encoding: 'utf8',
+      onVerifiedRekey: rekeySpy,
+      deps: {
+        inspect: async() => {
+          inspectCalls += 1
+          if (inspectCalls <= 2) {
+            return { key: '1:10:100', realpath: '/dirA/doc.md', dev: 1n, ino: 10n, birthtimeNs: 100n, size: 3n }
+          }
+          // Even if postStat matches tmpReceipt, realpath shifted to /dirB/doc.md!
+          return { key: '1:20:150', realpath: '/dirB/doc.md', dev: 1n, ino: 20n, birthtimeNs: 150n, size: 3n }
+        },
+        atomicWrite: async(_f, _d, opts) => {
+          opts.tmpfileCreated?.('/dirB/.doc.md.tmp')
+        },
+        inspectTmpfileSync: () => ({ tmpDirReal: '/dirB', tmpKey: '1:20:150' })
+      }
+    })
+    expect(r1.rekeyed).toBe(false)
+    expect(rekeySpy).not.toHaveBeenCalled()
+  })
+
+  it('F-08: discards receipt without rekey when writeFileAtomic rejects with EPERM/EACCES after tmpfileCreated', async() => {
+    const rekeySpy = vi.fn()
+    await expect(
+      atomicWriteWithIdentityReceipt({
+        pathname: '/docs/a.md',
+        content: 'hello',
+        encoding: 'utf8',
+        onVerifiedRekey: rekeySpy,
+        deps: {
+          inspect: async() => ({
+            key: '1:10:100',
+            realpath: '/docs/a.md',
+            dev: 1n,
+            ino: 10n,
+            birthtimeNs: 100n,
+            size: 5n
+          }),
+          atomicWrite: async(_f, _d, opts) => {
+            opts.tmpfileCreated?.('/docs/.a.md.tmp')
+            throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+          },
+          inspectTmpfileSync: () => ({ tmpDirReal: '/docs', tmpKey: '1:20:150' })
+        }
+      })
+    ).rejects.toThrow(/EPERM/)
+    expect(rekeySpy).not.toHaveBeenCalled()
+  })
+
+  it('degrades silently when onVerifiedRekey throws synchronously or rejects asynchronously after write', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-receipt-rekey-err-'))
+    const file = path.join(dir, 'doc.md')
+    try {
+      await fs.writeFile(file, '# Initial\n', 'utf8')
+      const syncErr = await atomicWriteWithIdentityReceipt({
+        pathname: file,
+        content: '# Sync throw\n',
+        encoding: 'utf8',
+        onVerifiedRekey: () => {
+          throw new Error('app is undefined')
+        }
+      })
+      expect(syncErr.rekeyed).toBe(true)
+      expect(await fs.readFile(file, 'utf8')).toBe('# Sync throw\n')
+
+      const asyncErr = await atomicWriteWithIdentityReceipt({
+        pathname: file,
+        content: '# Async reject\n',
+        encoding: 'utf8',
+        onVerifiedRekey: async() => {
+          throw new Error('async store failure')
+        }
+      })
+      expect(asyncErr.rekeyed).toBe(true)
+      expect(await fs.readFile(file, 'utf8')).toBe('# Async reject\n')
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+})

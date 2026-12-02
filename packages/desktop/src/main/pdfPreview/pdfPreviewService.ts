@@ -1,4 +1,8 @@
 import { getPdfPageOptions, type PdfPageSizeOptions } from './pageOptions'
+import type {
+  PdfPreviewInvalidateReason,
+  PdfPreviewMissingImageSummary
+} from '@shared/types/pdfPreview'
 
 /**
  * Owns the PDF artifact for one editor window: a single isolated print page
@@ -15,8 +19,13 @@ import { getPdfPageOptions, type PdfPageSizeOptions } from './pageOptions'
  *    native save dialog returns.
  */
 
+export interface PdfPrintPageLoadResult {
+  missingImages?: PdfPreviewMissingImageSummary[]
+  selectedLocalPaths?: string[]
+}
+
 export interface PdfPrintPage {
-  loadHtml(html: string): Promise<void>
+  loadHtml(html: string): Promise<void | PdfPrintPageLoadResult>
   printToPdf(options: Record<string, unknown>): Promise<Uint8Array>
   destroy(): Promise<void>
 }
@@ -50,6 +59,8 @@ export interface PdfPreviewRequest extends PdfPreviewVersionKey {
 export interface PdfPreviewDescriptor {
   previewId: string
   byteLength: number
+  missingImageCount?: number
+  missingImages?: PdfPreviewMissingImageSummary[]
 }
 
 export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
@@ -61,7 +72,13 @@ export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
 }
 
 export type PdfPreviewSaveResult =
-  | { status: 'saved', filePath: string, byteLength: number }
+  | {
+    status: 'saved'
+    filePath: string
+    byteLength: number
+    missingImageCount?: number
+    missingImages?: PdfPreviewMissingImageSummary[]
+  }
   | { status: 'canceled' }
 
 /** Shape the IPC layer reads back from a rejected generation/save. */
@@ -90,7 +107,7 @@ export class PdfPreviewError extends Error {
 }
 
 export interface PdfPreviewServiceDeps {
-  createPrintPage(): PdfPrintPage
+  createPrintPage(pageOptions?: PdfPageSizeOptions): PdfPrintPage
   writeFile(filePath: string, data: Uint8Array): Promise<void>
   showSaveDialog(request: {
     defaultPath: string
@@ -122,6 +139,7 @@ interface PdfPreviewArtifact {
   data: Uint8Array
   key: string
   resources: PdfPreviewResourceIdentity[]
+  missingImages: PdfPreviewMissingImageSummary[]
   /** Generation-time versions, compared against the live ones before writing. */
   keyDocumentVersion: string
   keySettingsVersion: string
@@ -258,7 +276,13 @@ export class PdfPreviewService {
     // From here to writeFile there is no await: nothing can interleave.
     const write = this.deps.writeFile(pending.filePath, artifact.data)
     return write.then(
-      () => ({ status: 'saved' as const, filePath: pending.filePath, byteLength: artifact.data.byteLength }),
+      () => ({
+        status: 'saved' as const,
+        filePath: pending.filePath,
+        byteLength: artifact.data.byteLength,
+        missingImageCount: artifact.missingImages.length,
+        missingImages: artifact.missingImages
+      }),
       (error: unknown) => {
         throw new PdfPreviewError('save-failed', 'The PDF could not be written.', error)
       }
@@ -276,6 +300,17 @@ export class PdfPreviewService {
   /** Drop a parked permit, e.g. when the owning window closes (B4a). */
   revokePending(): void {
     this.pendingCommit = null
+  }
+
+  /**
+   * ARCH-02 typed invalidation from renderer: drop any parked save permit,
+   * invalidate the held artifact, and cancel any in-flight generation so old
+   * exports can never commit after document/settings/resource changes (S-06).
+   */
+  invalidate(_reason: PdfPreviewInvalidateReason): void {
+    this.revokePending()
+    this.artifact = null
+    this.cancel()
   }
 
   private assertVersionsCurrent(request: PdfPreviewSaveRequest, artifact: PdfPreviewArtifact): void {
@@ -360,7 +395,13 @@ export class PdfPreviewService {
       throw new PdfPreviewError('save-failed', 'The PDF could not be written.', error)
     }
 
-    return { status: 'saved', filePath: dialog.filePath, byteLength: artifact.data.byteLength }
+    return {
+      status: 'saved',
+      filePath: dialog.filePath,
+      byteLength: artifact.data.byteLength,
+      missingImageCount: artifact.missingImages.length,
+      missingImages: artifact.missingImages
+    }
   }
 
   cancel(): void {
@@ -394,13 +435,19 @@ export class PdfPreviewService {
       throw new PdfPreviewError('stale', 'The preview was superseded before it started.')
     }
 
-    const page = this.deps.createPrintPage()
+    const page = this.deps.createPrintPage(request.pageOptions)
     this.activePage = page
     try {
-      await this.withTimeout(page.loadHtml(request.html), 'The document could not be laid out.')
+      const loadResult = await this.withTimeout(
+        page.loadHtml(request.html),
+        'The document could not be laid out.'
+      )
       if (token.superseded) {
         throw new PdfPreviewError('stale', 'The preview was superseded.')
       }
+      const missingImages = loadResult && typeof loadResult === 'object' && Array.isArray(loadResult.missingImages)
+        ? loadResult.missingImages
+        : []
       const printOptions = {
         printBackground: true,
         // Tagged structure + outline are what give the PDF real bookmarks.
@@ -418,15 +465,25 @@ export class PdfPreviewService {
       const id = this.deps.createPreviewId
         ? this.deps.createPreviewId()
         : this.nextPreviewId()
+      const resources = await this.resolveArtifactResources(request.resources ?? [], loadResult)
+      if (token.superseded) {
+        throw new PdfPreviewError('stale', 'The preview was superseded while resolving resources.')
+      }
       this.artifact = {
         id,
         data,
         key,
-        resources: request.resources ?? [],
+        resources,
+        missingImages,
         keyDocumentVersion: request.documentVersion,
         keySettingsVersion: request.settingsVersion
       }
-      return { previewId: id, byteLength: data.byteLength }
+      return {
+        previewId: id,
+        byteLength: data.byteLength,
+        missingImageCount: missingImages.length,
+        missingImages
+      }
     } catch (error) {
       if (error instanceof PdfPreviewError) throw error
       if (token.superseded) {
@@ -438,6 +495,35 @@ export class PdfPreviewService {
       if (this.token === token) this.token = null
       await this.destroyPage(page)
     }
+  }
+
+  private async resolveArtifactResources(
+    declared: PdfPreviewResourceIdentity[],
+    loadResult: void | PdfPrintPageLoadResult
+  ): Promise<PdfPreviewResourceIdentity[]> {
+    const selected =
+      loadResult && typeof loadResult === 'object' && Array.isArray(loadResult.selectedLocalPaths)
+        ? loadResult.selectedLocalPaths
+        : null
+    if (!selected || !this.deps.hashFile) {
+      return declared
+    }
+    const byPath = new Map<string, PdfPreviewResourceIdentity>()
+    for (const item of declared) {
+      if (item.hash === null) {
+        byPath.set(item.path, item)
+      }
+    }
+    for (const localPath of selected) {
+      const existing = declared.find((item) => item.path === localPath)
+      if (existing) {
+        byPath.set(localPath, existing)
+      } else {
+        const hash = await this.deps.hashFile(localPath)
+        byPath.set(localPath, { path: localPath, hash })
+      }
+    }
+    return [...byPath.values()]
   }
 
   /**

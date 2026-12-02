@@ -132,6 +132,8 @@ export async function loadImage(url: string, detectContentType = false): Promise
     url: string;
     width: number;
     height: number;
+    naturalWidth?: number;
+    naturalHeight?: number;
 }> {
     if (detectContentType) {
         const isImage = await checkImageContentType(url);
@@ -146,10 +148,14 @@ export async function loadImage(url: string, detectContentType = false): Promise
     return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => {
+            const naturalWidth = image.naturalWidth > 0 ? image.naturalWidth : image.width;
+            const naturalHeight = image.naturalHeight > 0 ? image.naturalHeight : image.height;
             resolve({
                 url,
                 width: image.width,
                 height: image.height,
+                naturalWidth,
+                naturalHeight,
             });
         };
 

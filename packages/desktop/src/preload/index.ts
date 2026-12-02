@@ -36,8 +36,11 @@ import {
 } from '@shared/types/documentIntelligence'
 import {
   PDF_PREVIEW_CHANNELS,
+  type PdfImageDimensionLookupRequest,
+  type PdfImageDimensionReport,
   type PdfPreviewCommitSaveRequest,
   type PdfPreviewGenerateRequest,
+  type PdfPreviewInvalidateReason,
   type PdfPreviewSaveRequest
 } from '@shared/types/pdfPreview'
 
@@ -437,7 +440,13 @@ const pdfPreviewAPI = {
   commitSave: (request: PdfPreviewCommitSaveRequest) =>
     invoke(PDF_PREVIEW_CHANNELS.commitSave, request),
   cancel: () => send(PDF_PREVIEW_CHANNELS.cancel),
-  release: (previewId: string) => send(PDF_PREVIEW_CHANNELS.release, previewId)
+  release: (previewId: string) => send(PDF_PREVIEW_CHANNELS.release, previewId),
+  invalidate: (reason: PdfPreviewInvalidateReason) =>
+    send(PDF_PREVIEW_CHANNELS.invalidate, reason),
+  recordImageDimension: (report: PdfImageDimensionReport) =>
+    send(PDF_PREVIEW_CHANNELS.recordImageDimension, report),
+  resolveImageDimensions: (request: PdfImageDimensionLookupRequest) =>
+    invoke(PDF_PREVIEW_CHANNELS.resolveImageDimensions, request)
 }
 
 const fontsAPI = {

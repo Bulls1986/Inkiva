@@ -269,6 +269,7 @@ import {
   zhCN,
   zhTW,
   type IHeadingCollapseState,
+  type IImageDecodedEvidence,
   type ILocale,
   type ITableOverwriteRequest,
   type ITableResizeRequest
@@ -3772,7 +3773,26 @@ onMounted(() => {
     // Without these, local-file drag-drop, screenshot/binary clipboard paste, and
     // copy-to-assets on a pasted image file silently no-op or insert raw paths.
     imageAction: muyaImageAction,
-    getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file)
+    getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file),
+    onImageDecoded: (evidence: IImageDecodedEvidence) => {
+      const file = currentFile.value
+      const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
+      window.pdfPreview?.recordImageDimension?.({
+        documentPath: pathname,
+        ephemeralDocId: file?.id,
+        origin: 'editor',
+        syntaxKind: 'markdown',
+        rawSrc: evidence.rawSrc,
+        sourceIdentity: evidence.sourceUrl,
+        declaredWidth: evidence.width ?? null,
+        declaredHeight: evidence.height ?? null,
+        blockContainerKind: 'paragraph',
+        prevContext: evidence.alt ?? '',
+        nextContext: '',
+        naturalWidth: evidence.naturalWidth,
+        naturalHeight: evidence.naturalHeight
+      })
+    }
   }
 
   if (getApplicationAppearance(theme.value) === 'dark') {
