@@ -27,12 +27,11 @@ import { getPdfImageDimensionStore } from '../pdfPreview/imageDimensionService'
 import {
   PDF_PRINT_PARTITION,
   buildAuthorImageSettlementPayload,
-  buildBlankShellHtml,
   buildSettlementEvalScript,
-  collectAuthorizedLocalPathsFromHtml,
   computePrintViewportSize,
   createPartitionRequestRouter,
   normalizeAuthorizedLocalPath,
+  prepareAndRegisterPrintShell,
   raceWithPageLifecycle,
   type PartitionRequestRouter,
   type PrintPageSettlementResult
@@ -144,19 +143,17 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
 
   return {
     async loadHtml(html: string) {
-      const allowedPaths = collectAuthorizedLocalPathsFromHtml(html)
       registration?.dispose()
-      const { shellHtml, articleHtml } = buildBlankShellHtml(html)
-      await fs.mkdir(path.dirname(htmlPath), { recursive: true })
-      await fs.writeFile(htmlPath, shellHtml, 'utf8')
-
-      // Write the shell first: the router resolves file:// URLs with realpath,
-      // so the printed shell must exist before registration (P0, C-04/C-05).
-      registration = getPrintPartitionRouter().register(
-        win.webContents.id,
-        allowedPaths,
-        htmlPath
-      )
+      const prepared = await prepareAndRegisterPrintShell({
+        html,
+        htmlPath,
+        webContentsId: win.webContents.id,
+        router: getPrintPartitionRouter(),
+        mkdir: (dirPath) => fs.mkdir(dirPath, { recursive: true }),
+        writeFile: (filePath, content) => fs.writeFile(filePath, content, 'utf8')
+      })
+      const { articleHtml, allowedPaths } = prepared
+      registration = prepared.registration
 
       await raceWithPageLifecycle(
         win,

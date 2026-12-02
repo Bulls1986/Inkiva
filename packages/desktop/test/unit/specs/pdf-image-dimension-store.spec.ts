@@ -812,4 +812,74 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
       await fs.rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('persists new records written after a prior flush completes (P1 regression: record -> flush -> record -> flush)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-seqflush-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      let storeWriteCount = 0
+      const store = new PdfImageDimensionStore({
+        storePath,
+        keyPath,
+        debounceMs: 60000,
+        writeFileAtomic: async(fileP, data) => {
+          if (fileP === storePath) storeWriteCount += 1
+          await fs.writeFile(fileP, data, 'utf8')
+        }
+      })
+
+      store.record({
+        docIdentity: '1:201:1',
+        snapshotHash: 'snap-a',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'a.png',
+          sourceIdentity: 'src-a',
+          blockContainerKind: 'paragraph',
+          prevContext: 'PA',
+          nextContext: 'NA',
+          naturalWidth: 111,
+          naturalHeight: 111
+        }
+      })
+      expect(await store.flush(3000)).toBe(true)
+      expect(storeWriteCount).toBe(1)
+
+      store.record({
+        docIdentity: '1:201:1',
+        snapshotHash: 'snap-b',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'b.png',
+          sourceIdentity: 'src-b',
+          blockContainerKind: 'paragraph',
+          prevContext: 'PB',
+          nextContext: 'NB',
+          naturalWidth: 222,
+          naturalHeight: 222
+        }
+      })
+      expect(await store.flush(3000)).toBe(true)
+      expect(storeWriteCount).toBe(2)
+      store.dispose()
+
+      const reopened = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 60000 })
+      const resolved = await reopened.resolveForDocument({
+        docIdentity: '1:201:1',
+        snapshotHash: 'snap-b',
+        refs: [
+          { syntaxKind: 'markdown', rawSrc: 'a.png', sourceIdentity: 'src-a', blockContainerKind: 'paragraph', prevContext: 'PA', nextContext: 'NA' },
+          { syntaxKind: 'markdown', rawSrc: 'b.png', sourceIdentity: 'src-b', blockContainerKind: 'paragraph', prevContext: 'PB', nextContext: 'NB' }
+        ]
+      })
+      expect(resolved[0]?.naturalWidth).toBe(111)
+      expect(resolved[1]?.naturalWidth).toBe(222)
+      reopened.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
 })

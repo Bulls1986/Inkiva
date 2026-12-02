@@ -288,9 +288,65 @@ describe('file URL path decoding (# and ? in local file paths)', () => {
       expect(res.selectedLocalPaths).toEqual(['E:/docs/a#b?c.png', 'E:/docs/only-srcset.png'])
       expect(res.resolvedDimensions).toHaveLength(2)
       expect(res.resolvedDimensions[0]).toMatchObject({ naturalWidth: 320, naturalHeight: 240 })
+
+      // S-03 execution-level check: <picture><source> elements removed and <img> frozen to chosen src
+      const settledImgs = Array.from(root.querySelectorAll('img'))
+      expect(root.querySelector('picture source')).toBeNull()
+      expect(settledImgs[0].hasAttribute('srcset')).toBe(false)
+      expect(settledImgs[0].hasAttribute('data-inkiva-srcset')).toBe(false)
+      expect(settledImgs[0].getAttribute('src')).toBe('file://localhost/E:/docs/a%23b%3Fc.png')
+      expect(settledImgs[1].hasAttribute('srcset')).toBe(false)
+      expect(settledImgs[1].hasAttribute('data-inkiva-srcset')).toBe(false)
+      expect(settledImgs[1].getAttribute('src')).toBe('file:///E:/docs/only-srcset.png')
     } finally {
       observer.disconnect()
       document.body.innerHTML = ''
+    }
+  })
+
+  it('writes blank shell to disk strictly before registering router so realpath authorizes it (P0 ordering)', async() => {
+    const shellMod = await import('../../../src/main/pdfPreview/isolatedPrintShell')
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-shell-order-'))
+    const shellPath = path.join(base, 'print-shell.html')
+    const router = shellMod.createPartitionRequestRouter({
+      webRequest: {
+        onBeforeRequest: () => {},
+        onCompleted: () => {},
+        onErrorOccurred: () => {}
+      }
+    })
+    const order: string[] = []
+    let existedAtRegister = false
+    try {
+      const prepared = await shellMod.prepareAndRegisterPrintShell({
+        html: '<article class="markdown-body"><img src="file:///E:/docs/a.png"></article>',
+        htmlPath: shellPath,
+        webContentsId: 42,
+        router: {
+          register: (wcId, allowed, sPath) => {
+            order.push('register')
+            existedAtRegister = Boolean(sPath)
+            return router.register(wcId, allowed, sPath)
+          }
+        },
+        mkdir: async(dirPath) => {
+          order.push('mkdir')
+          await fs.mkdir(dirPath, { recursive: true })
+        },
+        writeFile: async(filePath, content) => {
+          order.push('writeFile')
+          await fs.writeFile(filePath, content, 'utf8')
+        }
+      })
+      expect(order).toEqual(['mkdir', 'writeFile', 'register'])
+      expect(existedAtRegister).toBe(true)
+      const stat = await fs.stat(shellPath)
+      expect(stat.isFile()).toBe(true)
+      const fileUrl = `file:///${shellPath.replace(/\\/g, '/')}`
+      expect(router.isUrlAuthorized(42, fileUrl)).toBe(true)
+      prepared.registration.dispose()
+    } finally {
+      await fs.rm(base, { recursive: true, force: true })
     }
   })
 })

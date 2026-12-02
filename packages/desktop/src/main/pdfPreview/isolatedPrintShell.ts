@@ -665,3 +665,31 @@ export const collectAuthorizedLocalPathsFromHtml = (html: string): Set<string> =
   }
   return paths
 }
+
+/**
+ * Write the blank shell HTML to disk BEFORE registering it with the print
+ * partition router so realpath normalization resolves the concrete file (P0).
+ */
+export const prepareAndRegisterPrintShell = async(input: {
+  html: string
+  htmlPath: string
+  webContentsId: number
+  router: Pick<PartitionRequestRouter, 'register'>
+  mkdir: (dirPath: string) => Promise<unknown>
+  writeFile: (filePath: string, content: string) => Promise<unknown>
+}): Promise<{
+  articleHtml: string
+  allowedPaths: Set<string>
+  registration: ReturnType<PartitionRequestRouter['register']>
+}> => {
+  const allowedPaths = collectAuthorizedLocalPathsFromHtml(input.html)
+  const { shellHtml, articleHtml } = buildBlankShellHtml(input.html)
+  await input.mkdir(path.dirname(input.htmlPath))
+  await input.writeFile(input.htmlPath, shellHtml)
+  const registration = input.router.register(
+    input.webContentsId,
+    allowedPaths,
+    input.htmlPath
+  )
+  return { articleHtml, allowedPaths, registration }
+}
