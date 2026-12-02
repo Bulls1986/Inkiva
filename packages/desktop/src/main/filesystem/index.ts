@@ -64,10 +64,15 @@ export const writeFile = async(
         content,
         encoding: options,
         onVerifiedRekey: async(previousKey, nextKey) => {
-          await Promise.all([
-            getCollapseStateStore().rekey(previousKey, nextKey).catch(() => {}),
-            rekeyImageDimensionsAfterVerifiedSave(previousKey, nextKey).catch(() => {})
-          ])
+          try {
+            await Promise.all([
+              getCollapseStateStore().rekey(previousKey, nextKey),
+              rekeyImageDimensionsAfterVerifiedSave(previousKey, nextKey)
+            ])
+          } catch {
+            // Verified rekey bookkeeping must never turn an already written
+            // document into a failed save; degrade silently.
+          }
         }
       })
     }

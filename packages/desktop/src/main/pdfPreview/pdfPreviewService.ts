@@ -462,6 +462,9 @@ export class PdfPreviewService {
         ? this.deps.createPreviewId()
         : this.nextPreviewId()
       const resources = await this.resolveArtifactResources(request.resources ?? [], loadResult)
+      if (token.superseded) {
+        throw new PdfPreviewError('stale', 'The preview was superseded while resolving resources.')
+      }
       this.artifact = {
         id,
         data,

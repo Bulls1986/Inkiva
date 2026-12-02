@@ -71,7 +71,12 @@ export const normalizeAuthorizedLocalPath = (rawPath: string): string => {
   try {
     canonical = realpathSync(resolved)
   } catch {
-    canonical = resolved
+    const parent = path.dirname(resolved)
+    try {
+      canonical = path.join(realpathSync(parent), path.basename(resolved))
+    } catch {
+      canonical = resolved
+    }
   }
   return process.platform === 'win32' || process.platform === 'darwin'
     ? canonical.toLowerCase()
@@ -438,7 +443,14 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
     const fileUrlToPath = (url) => {
       if (!url || !url.toLowerCase().startsWith('file://')) return null;
       const clean = url.split('#')[0].split('?')[0];
-      let p = decodeURI(clean.slice('file://'.length));
+      let pathPart = clean.slice('file://'.length);
+      if (pathPart.toLowerCase().startsWith("localhost/")) pathPart = pathPart.slice("localhost".length - 1);
+      let p;
+      try {
+        p = decodeURIComponent(pathPart);
+      } catch {
+        p = pathPart;
+      }
       if (/^\\/[a-zA-Z]:[\\\\/]/.test(p)) p = p.slice(1);
       return p || null;
     };
@@ -610,8 +622,14 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
         if (deferredSrc !== null) {
           img.setAttribute('src', deferredSrc);
         }
-        if (img.complete) {
+        if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
           void onLoad();
+        } else if (
+          deferredSrc === null &&
+          deferredSrcset === null &&
+          !(pic && Array.from(pic.querySelectorAll("source")).some((source) => source.hasAttribute("srcset")))
+        ) {
+          finish(false);
         }
       });
 

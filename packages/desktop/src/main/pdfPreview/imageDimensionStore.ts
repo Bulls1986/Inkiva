@@ -67,7 +67,7 @@ const DEFAULT_DEBOUNCE_MS = 600
 const DEFAULT_MAX_PER_DOC = 200
 const DEFAULT_MAX_TOTAL = 5000
 const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024
-const DEFAULT_QUIT_BUDGET_MS = 1500
+export const DEFAULT_QUIT_BUDGET_MS = 1500
 const KEY_BYTE_LENGTH = 32
 
 const emptyStore = (): DimensionStoreFile => ({ version: STORE_VERSION, documents: {} })
@@ -203,14 +203,14 @@ export class PdfImageDimensionStore {
   }
 
   private async ensureLoadedAsync(): Promise<DimensionStoreFile> {
-    if (this.store) return this.store
     if (!this.loadPromise) {
       this.loadPromise = (async() => {
+        if (this.store) return
         try {
           const raw = await fs.readFile(this.storePath, 'utf8')
-          this.store = parseStore(raw)
+          if (!this.store) this.store = parseStore(raw)
         } catch {
-          this.store = emptyStore()
+          if (!this.store) this.store = emptyStore()
         }
       })()
     }
@@ -290,15 +290,24 @@ export class PdfImageDimensionStore {
     doc: StoredDocumentDimensions,
     next: StoredImageMatchCandidate & { occurrenceKey?: string }
   ): void {
-    // Only deduplicate in-place when an explicit occurrenceKey identifies the
-    // exact same occurrence slot; otherwise keep separate entries so duplicate
-    // identical references preserve degree > 1 ambiguity checks (F-04 / F-07).
-    const existingIdx = next.occurrenceKey
+    // Merge the same reference slot/fingerprint when it only differs by origin
+    // (editor evidence may precede PDF confirmation, PDF is stronger). Keep
+    // distinct occurrences apart without occurrenceKey so true duplicate
+    // references still preserve degree > 1 ambiguity checks (F-04 / F-07).
+    let existingIdx = next.occurrenceKey
       ? doc.entries.findIndex((e) =>
         (e as StoredImageMatchCandidate & { occurrenceKey?: string }).occurrenceKey ===
           next.occurrenceKey && e.origin === next.origin
       )
       : -1
+    if (existingIdx === -1) {
+      existingIdx = doc.entries.findIndex((e) =>
+        e.origin !== next.origin &&
+        e.fullFingerprint === next.fullFingerprint &&
+        e.sourceDigest === next.sourceDigest &&
+        e.rawSrcDigest === next.rawSrcDigest
+      )
+    }
     if (existingIdx !== -1) {
       doc.entries[existingIdx] = next
     } else {
@@ -447,11 +456,20 @@ export class PdfImageDimensionStore {
     return json
   }
 
+  private pendingWrite: Promise<void> | null = null
+
   private enqueuePersist(): Promise<void> {
-    const run = this.writeChain.then(async() => {
-      if (!this.dirty && !this.keyNeedsPersist) return
-      const key = this.ensureKey()
+    const run = this.writeChain.then(() => this.runPersist())
+    this.writeChain = run.catch(() => {})
+    this.pendingWrite = this.writeChain
+    return run
+  }
+
+  private runPersist(): Promise<void> {
+    if (!this.dirty && !this.keyNeedsPersist) return Promise.resolve()
+    return (async() => {
       if (this.keyNeedsPersist) {
+        const key = this.ensureKey()
         await fs.mkdir(path.dirname(this.keyPath), { recursive: true })
         await writeFileAtomic(this.keyPath, key, { mode: 0o600 })
         this.keyNeedsPersist = false
@@ -460,11 +478,14 @@ export class PdfImageDimensionStore {
       const store = await this.ensureLoadedAsync()
       this.enforceLimits(store)
       const json = this.serializeBounded(store)
-      this.dirty = false
-      await this.writeAtomic(this.storePath, json)
-    })
-    this.writeChain = run.catch(() => {})
-    return run
+      try {
+        await this.writeAtomic(this.storePath, json)
+        this.dirty = false
+      } catch (error) {
+        this.dirty = true
+        throw error
+      }
+    })()
   }
 
   /**
@@ -476,8 +497,7 @@ export class PdfImageDimensionStore {
       clearTimeout(this.debounceTimer)
       this.debounceTimer = null
     }
-    if (!this.dirty && !this.keyNeedsPersist) return true
-    return flushShutdownWithBudget([() => this.enqueuePersist()], budgetMs)
+    return flushShutdownWithBudget([async() => { await (this.pendingWrite ?? this.enqueuePersist()) }], budgetMs)
   }
 
   dispose(): void {

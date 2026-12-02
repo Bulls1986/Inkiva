@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   PDF_PRINT_PARTITION,
@@ -171,5 +174,54 @@ describe('Layer 2: S-02 ~ S-04 isolated print partition, routing, viewport & lif
       }
     }
     vi.unstubAllGlobals()
+  })
+})
+
+describe('Layer 2 regression cover from architecture review', () => {
+  it('settleOne does not judge <picture>/srcset loading images as missing before microtask load; script keeps listeners (C-06)', () => {
+    const picture = '<picture><source srcset="https://a.example/3x.png 3x"><img src="https://a.example/2x.png" alt="pic"></picture>'
+    const srcsetOnly = '<img srcset="https://a.example/only-srcset.png 2x" alt="only">'
+    const payload = buildAuthorImageSettlementPayload({ articleHtml: prepareDeferAuthorImagesHtml(picture + srcsetOnly) })
+    const script = buildSettlementEvalScript(payload)
+    expect(script).toContain('img.complete && img.naturalWidth > 0 && img.naturalHeight > 0')
+    expect(script).toContain('pic.querySelectorAll("source")')
+    // Restored <source srcset> keeps waiting for load, not immediate failure.
+    expect(script).toContain('source.hasAttribute')
+  })
+
+  it('normalizes authorized local paths for missing files by realpathing the existing parent (P0/C-04)', async() => {
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-print-path-'))
+    const linkDir = path.join(base, 'var-link')
+    const realDir = path.join(base, 'private-var')
+    await fs.mkdir(realDir, { recursive: true })
+    await fs.symlink(realDir, linkDir, 'dir')
+
+    const shellJs = await import('../../../src/main/pdfPreview/isolatedPrintShell')
+    const normalized = shellJs.normalizeAuthorizedLocalPath(path.join(linkDir, 'missing-image.png'))
+    const realParent = await fs.realpath(realDir)
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      expect(normalized).toBe(path.join(realParent, 'missing-image.png').toLowerCase())
+    } else {
+      expect(normalized).toBe(path.join(realParent, 'missing-image.png'))
+    }
+    await fs.rm(base, { recursive: true, force: true })
+  })
+  it('S-03: passes JSON payload as object and freezes <source> candidates after settlement', () => {
+    const deferred = prepareDeferAuthorImagesHtml(
+      '<picture><source srcset="https://a.example/1x.png 1x, https://a.example/2x.png 2x"><img src="https://a.example/fallback.png" alt="pic"></picture>'
+    )
+    const payload = buildAuthorImageSettlementPayload({ articleHtml: deferred })
+    const script = buildSettlementEvalScript(payload)
+    expect(payload.articleHtml).toContain('data-inkiva-srcset="https://a.example/1x.png 1x, https://a.example/2x.png 2x"')
+    expect(script).toContain("removeAttribute('srcset')")
+    expect(script).toContain("source.removeAttribute('data-inkiva-srcset')")
+  })
+})
+
+describe('file URL path decoding (# and ? in local file paths)', () => {
+  it('decodes %23 and %3F in shared fileUrlToLocalPath (C-04)', async() => {
+    const shared = await import('../../../src/shared/pdf/authorImageHtml')
+    expect(shared.fileUrlToLocalPath('file:///E:/docs/a%23b%3Fc.png')).toBe('E:/docs/a#b?c.png')
+    expect(shared.fileUrlToLocalPath('file://localhost/E:/docs/plain.png')).not.toBeNull()
   })
 })

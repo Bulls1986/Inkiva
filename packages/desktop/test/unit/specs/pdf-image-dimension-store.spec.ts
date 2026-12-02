@@ -1,9 +1,10 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PdfImageDimensionStore,
+  DEFAULT_QUIT_BUDGET_MS,
   flushShutdownWithBudget
 } from '../../../src/main/pdfPreview/imageDimensionStore'
 
@@ -44,6 +45,8 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
       expect(jsonText).not.toContain('private.example.com')
       expect(jsonText).not.toContain('SECRETBASE64')
       expect(jsonText).not.toContain('1:100:200')
+      expect((await fs.stat(keyPath)).mode & 0o200).toBe(0o200)
+      expect(process.platform !== 'win32' ? ((await fs.stat(keyPath)).mode & 0o044) : 0).toBe(0)
       store.dispose()
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
@@ -306,5 +309,305 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
     expect(completedInBudget).toBe(false)
     expect(fast).toHaveBeenCalledTimes(1)
     expect(elapsed).toBeLessThan(1000)
+  })
+
+  it('merges editor+pdf evidence for the same slot/fingerprint and resolves after non-snapshot reopen (C-03)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-merge-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      store.record({
+        docIdentity: '1:70:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'a.png',
+          sourceIdentity: 'src-a',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Prev A',
+          nextContext: 'Next A',
+          naturalWidth: 320,
+          naturalHeight: 240
+        }
+      })
+      store.record({
+        docIdentity: '1:70:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'pdf',
+          syntaxKind: 'markdown',
+          rawSrc: 'a.png',
+          sourceIdentity: 'src-a',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Prev A',
+          nextContext: 'Next A',
+          naturalWidth: 480,
+          naturalHeight: 360
+        }
+      })
+      expect(store.stats().totalEntries).toBe(1)
+      await store.flush(1500)
+      store.dispose()
+
+      const reopened = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      const resolved = await reopened.resolveForDocument({
+        docIdentity: '1:70:1',
+        snapshotHash: 'snap-2',
+        refs: [{
+          syntaxKind: 'markdown',
+          rawSrc: 'a.png',
+          sourceIdentity: 'src-a',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Prev A',
+          nextContext: 'Next A'
+        }]
+      })
+      expect(resolved[0]?.naturalWidth).toBe(480)
+      reopened.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  const realReadFile = fs.readFile.bind(fs)
+  beforeEach(() => {
+    vi.spyOn(fs, 'readFile').mockImplementation((async(...args: Parameters<typeof realReadFile>) => {
+      const first = args[0] as string
+      if (first.endsWith('.key')) return Buffer.from('x'.repeat(32))
+      return realReadFile(...args)
+    }) as unknown as typeof fs.readFile)
+  })
+
+  it('async disk load never overwrites in-memory writes made during load (C-10a)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-race-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const initial = JSON.stringify({ version: 1, documents: {} })
+      await fs.writeFile(storePath, initial, 'utf8')
+
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 1000 })
+      let pendingDiskLoad: ((value?: unknown) => void) | null = null
+      const readFileSpy = vi.spyOn(fs, 'readFile')
+      readFileSpy.mockImplementationOnce((async() => {
+        await new Promise((resolve) => { pendingDiskLoad = resolve })
+        return initial
+      }) as unknown as typeof fs.readFile)
+
+      const lookup = store.resolveForDocument({
+        docIdentity: '1:90:1',
+        snapshotHash: 'snap-1',
+        refs: []
+      }).catch(() => null)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      store.record({
+        docIdentity: '1:90:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'live.png',
+          sourceIdentity: 'live-src',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Live before',
+          nextContext: 'Live after',
+          naturalWidth: 256,
+          naturalHeight: 128
+        }
+      })
+      pendingDiskLoad!()
+      await lookup
+      const resolved = await store.resolveForDocument({
+        docIdentity: '1:90:1',
+        snapshotHash: 'snap-1',
+        refs: [{
+          syntaxKind: 'markdown',
+          rawSrc: 'live.png',
+          sourceIdentity: 'live-src',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Live before',
+          nextContext: 'Live after'
+        }]
+      })
+      expect(resolved[0]?.naturalWidth).toBe(256)
+      readFileSpy.mockRestore()
+      store.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('restores dirty and retries after a failed atomic store write (C-10b)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-fail-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    let failures = 0
+    try {
+      let writes = 0
+      const store = new PdfImageDimensionStore({
+        storePath,
+        keyPath,
+        debounceMs: 20,
+        writeFileAtomic: async(p, data) => {
+          if (p === keyPath) {
+            await fs.writeFile(p, 'x'.repeat(32), 'utf8')
+            return
+          }
+          writes += 1
+          if (writes === 1) {
+            failures += 1
+            throw new Error('EIO: simulated store write failure')
+          }
+          await fs.writeFile(p, data, 'utf8')
+        }
+      })
+      store.record({
+        docIdentity: '1:95:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'fail.png',
+          sourceIdentity: 'fail-src',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Before fail',
+          nextContext: 'After fail',
+          naturalWidth: 111,
+          naturalHeight: 222
+        }
+      })
+      const failedFlush = await store.flush(1000)
+      expect(failures).toBe(1)
+      const retry = await store.flush(1500)
+      expect(retry).toBe(true)
+      expect(store.stats().totalEntries).toBe(1)
+      store.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('flush waits for the in-flight write and returns when done (C-10c)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-flush-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 10 })
+      store.record({
+        docIdentity: '1:96:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'editor',
+          syntaxKind: 'markdown',
+          rawSrc: 'flush.png',
+          sourceIdentity: 'flush-src',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Before',
+          nextContext: 'After',
+          naturalWidth: 700,
+          naturalHeight: 300
+        }
+      })
+      const pending = store.flush(500)
+      expect(await pending).toBe(true)
+      expect(await fs.readFile(storePath, 'utf8')).toContain('"naturalWidth":700')
+      store.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps true duplicate-context references ambiguous after non-snapshot reopen (F-04/F-07)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-dup-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      const base = {
+        docIdentity: '1:80:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'pdf' as const,
+          syntaxKind: 'markdown' as const,
+          rawSrc: 'dup.png',
+          sourceIdentity: 'src-dup',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Same before',
+          nextContext: 'Same after',
+          naturalWidth: 300,
+          naturalHeight: 200
+        }
+      }
+      store.record(base)
+      store.record(JSON.parse(JSON.stringify(base)))
+      await store.flush(1500)
+      store.dispose()
+      const reopened = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      const resolved = await reopened.resolveForDocument({
+        docIdentity: '1:80:1',
+        snapshotHash: 'snap-2',
+        refs: [{
+          syntaxKind: 'markdown',
+          rawSrc: 'dup.png',
+          sourceIdentity: 'src-dup',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Same before',
+          nextContext: 'Same after'
+        }]
+      })
+      expect(resolved[0]).toBeNull()
+      reopened.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects records whose current explicit sourceIdentity changed (symlink retarget) even with same rawSrc (C-03/F-05)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-link-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      store.record({
+        docIdentity: '1:97:1',
+        snapshotHash: 'snap-1',
+        entry: {
+          origin: 'pdf',
+          syntaxKind: 'markdown',
+          rawSrc: './link.png',
+          sourceIdentity: 'target-a.png',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Before link',
+          nextContext: 'After link',
+          naturalWidth: 640,
+          naturalHeight: 480
+        }
+      })
+      await store.flush(1500)
+      store.dispose()
+      const reopened = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      const resolved = await reopened.resolveForDocument({
+        docIdentity: '1:97:1',
+        snapshotHash: 'snap-1',
+        refs: [{
+          syntaxKind: 'markdown',
+          rawSrc: './link.png',
+          sourceIdentity: 'target-b.png',
+          blockContainerKind: 'paragraph',
+          prevContext: 'Before link',
+          nextContext: 'After link'
+        }]
+      })
+      expect(resolved[0]).toBeNull()
+      reopened.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('locks the quit budget constant at 1500ms (QA regression gap)', () => {
+    expect(DEFAULT_QUIT_BUDGET_MS).toBe(1500)
   })
 })

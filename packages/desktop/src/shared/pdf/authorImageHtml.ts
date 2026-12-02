@@ -110,9 +110,13 @@ export const fileUrlToLocalPath = (rawUrl: string): string | null => {
   let withoutQuery = rawUrl.split('#')[0] ?? rawUrl
   const qIdx = withoutQuery.indexOf('?')
   if (qIdx !== -1) withoutQuery = withoutQuery.slice(0, qIdx)
+  let pathPart = withoutQuery.slice('file://'.length)
+  if (/^localhost(?::[0-9]+)?\//i.test(pathPart)) {
+    pathPart = pathPart.slice(pathPart.indexOf('/'))
+  }
   let decoded: string
   try {
-    decoded = decodeURI(withoutQuery.slice('file://'.length))
+    decoded = decodeURIComponent(pathPart)
   } catch {
     decoded = withoutQuery.slice('file://'.length)
   }

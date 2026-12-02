@@ -117,8 +117,10 @@ const isCompatibleRecord = (
   if (current.declDigest !== stored.declDigest) return false
   if (current.refLabelDigest !== stored.refLabelDigest) return false
   if (current.blockContainerKind !== stored.blockContainerKind) return false
-  // Same source identity OR same rawSrc when currently unreadable/rechecked
-  return current.sourceDigest === stored.sourceDigest || current.rawSrcDigest === stored.rawSrcDigest
+  // Same explicit source identity is mandatory; only fall back to rawSrc when
+  // the current source itself is unreadable/rechecked (same digest for both).
+  return current.sourceDigest === stored.sourceDigest ||
+    (current.sourceDigest === current.rawSrcDigest && current.rawSrcDigest === stored.rawSrcDigest)
 }
 
 const assignUniquePairs = (

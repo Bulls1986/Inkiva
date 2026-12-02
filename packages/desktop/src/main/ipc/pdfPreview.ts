@@ -146,15 +146,17 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
     async loadHtml(html: string) {
       const allowedPaths = collectAuthorizedLocalPathsFromHtml(html)
       registration?.dispose()
+      const { shellHtml, articleHtml } = buildBlankShellHtml(html)
+      await fs.mkdir(path.dirname(htmlPath), { recursive: true })
+      await fs.writeFile(htmlPath, shellHtml, 'utf8')
+
+      // Write the shell first: the router resolves file:// URLs with realpath,
+      // so the printed shell must exist before registration (P0, C-04/C-05).
       registration = getPrintPartitionRouter().register(
         win.webContents.id,
         allowedPaths,
         htmlPath
       )
-
-      const { shellHtml, articleHtml } = buildBlankShellHtml(html)
-      await fs.mkdir(path.dirname(htmlPath), { recursive: true })
-      await fs.writeFile(htmlPath, shellHtml, 'utf8')
 
       await raceWithPageLifecycle(
         win,
@@ -166,9 +168,14 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
       let settled: PrintPageSettlementResult | null = null
       try {
         win.webContents.debugger.attach('1.3')
-        await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
-          media: 'print'
-        })
+        await raceWithPageLifecycle(
+          win,
+          win.webContents,
+          abortController.signal,
+          win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+            media: 'print'
+          })
+        )
         const payload = buildAuthorImageSettlementPayload({ articleHtml })
         settled = (await raceWithPageLifecycle(
           win,
