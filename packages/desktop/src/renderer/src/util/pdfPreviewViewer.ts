@@ -20,8 +20,13 @@ const ensureWorker = (): void => {
 
 export interface PdfDocumentHandle {
   numPages: number
-  /** Render one page into a canvas at the requested CSS width. */
-  renderPage(pageNumber: number, canvas: HTMLCanvasElement, cssWidth: number): Promise<void>
+  /** Render one page into a canvas constrained by CSS width and optional max height. */
+  renderPage(
+    pageNumber: number,
+    canvas: HTMLCanvasElement,
+    cssWidth: number,
+    maxHeight?: number
+  ): Promise<void>
   destroy(): Promise<void>
 }
 
@@ -31,10 +36,14 @@ export const openPdfDocument = async(data: Uint8Array): Promise<PdfDocumentHandl
   const doc = await task.promise
   return {
     numPages: doc.numPages,
-    async renderPage(pageNumber, canvas, cssWidth) {
+    async renderPage(pageNumber, canvas, cssWidth, maxHeight) {
       const page = await doc.getPage(pageNumber)
       const base = page.getViewport({ scale: 1 })
-      const scale = cssWidth / base.width
+      const widthScale = cssWidth / base.width
+      const scale =
+        maxHeight && maxHeight > 0
+          ? Math.min(widthScale, maxHeight / base.height)
+          : widthScale
       const viewport = page.getViewport({ scale })
       const ratio = window.devicePixelRatio || 1
       canvas.width = Math.floor(viewport.width * ratio)

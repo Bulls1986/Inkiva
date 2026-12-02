@@ -220,14 +220,14 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     // fresh renderer makes the visual state deterministic rather than relying
     // on an event bus surviving another overlay's close transition.
     //
-    // This baseline covers the PDF export dialog, whose layout changed on
-    // purpose in the PDF preview work: the paginated preview sits next to the
-    // settings at 880px instead of the previous 500px single column. The
-    // assertion and its tolerance are unchanged; the baseline was regenerated
-    // for the new layout (see docs/engineering/V070-PDF-PREVIEW-STAGE.md).
+    // This baseline covers the PDF export dialog, whose layout was updated in
+    // the UI overhaul: paginated preview sits on the left and settings on the
+    // right at up to 1120px (with <=760px responsive stack and unified footer)
+    // instead of the previous 880px split. Note: dialog-linux.png baseline
+    // refresh is gated on Linux CI visual review after P1 fixes.
     test.info().annotations.push({
       type: 'visual-baseline',
-      description: 'pdf export dialog: settings + paginated preview, 880px'
+      description: 'pdf export dialog: preview-left + settings-right, up to 1120px'
     })
     const dialogLaunch = await launchWithMarkdown(MARKDOWN_KITCHEN_SINK)
     try {

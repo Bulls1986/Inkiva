@@ -3,7 +3,28 @@
     class="pdf-preview-panel"
     data-testid="pdf-preview-panel"
   >
-    <div class="preview-surface">
+    <div class="preview-stage-bar">
+      <span
+        class="preview-stage-meta"
+        data-testid="pdf-preview-stage-meta"
+      >
+        {{ stageMetaText }}
+      </span>
+      <button
+        type="button"
+        class="preview-jump-link"
+        data-testid="pdf-jump-settings"
+        @click="$emit('jumpToSettings')"
+      >
+        {{ t('exportSettings.viewSettings') }}
+      </button>
+    </div>
+
+    <div
+      ref="surfaceRef"
+      class="preview-surface"
+      :aria-busy="state.status === 'generating'"
+    >
       <canvas
         v-show="showCanvas"
         ref="canvasRef"
@@ -17,110 +38,138 @@
       </div>
     </div>
 
-    <div
-      v-if="state.pageCount > 0"
-      class="preview-controls"
-    >
+    <div class="preview-controls">
       <button
+        type="button"
         class="preview-nav"
-        :disabled="state.currentPage <= 1"
+        data-testid="pdf-preview-previous"
+        :disabled="state.pageCount <= 0 || state.currentPage <= 1 || isBusy"
         @click="goTo(state.currentPage - 1)"
       >
         {{ t('exportSettings.preview.previous') }}
       </button>
       <span class="preview-page-indicator">
-        {{ t('exportSettings.preview.pageOf', { current: state.currentPage, total: state.pageCount }) }}
+        {{ pageIndicatorText }}
       </span>
       <button
+        type="button"
         class="preview-nav"
-        :disabled="state.currentPage >= state.pageCount"
+        data-testid="pdf-preview-next"
+        :disabled="state.pageCount <= 0 || state.currentPage >= state.pageCount || isBusy"
         @click="goTo(state.currentPage + 1)"
       >
         {{ t('exportSettings.preview.next') }}
       </button>
     </div>
-
-    <p
-      class="preview-status"
-      :class="'preview-status--' + state.status"
-      :data-status="state.status"
-      :data-events="state.events.join(',')"
-      :data-resources="state.resources.length"
-      data-testid="pdf-preview-status"
-    >
-      {{ statusText }}
-    </p>
-    <p
-      v-if="state.error"
-      class="preview-error"
-      data-testid="pdf-preview-error"
-    >
-      {{ state.error }}
-    </p>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
+
+defineEmits<{
+  jumpToSettings: []
+}>()
 
 const { t } = useI18n()
 const state = pdfPreviewSession.state
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const surfaceRef = ref<HTMLDivElement | null>(null)
+
+const isBusy = computed(() => state.status === 'generating' || state.status === 'saving')
 
 const showCanvas = computed(
   () =>
     (state.status === 'ready' ||
       state.status === 'saving' ||
       state.status === 'saved' ||
-      state.status === 'stale') &&
-    state.pageCount > 0
+      state.status === 'stale' ||
+      state.status === 'failed' ||
+      state.status === 'generating') &&
+    state.pageCount > 0 &&
+    pdfPreviewSession.getDocument() !== null
 )
 
-const statusText = computed(() => {
-  switch (state.status) {
-    case 'generating':
-      return t('exportSettings.preview.generating')
-    case 'ready':
-      return t('exportSettings.preview.ready')
-    case 'stale':
-      return t('exportSettings.preview.stale')
-    case 'saving':
-      return t('exportSettings.preview.saving')
-    case 'saved':
-      return t('exportSettings.preview.saved')
-    case 'failed':
-      return t('exportSettings.preview.failed')
-    default:
-      return t('exportSettings.preview.empty')
+const isStaleOrOld = computed(
+  () => state.pageCount > 0 && (state.status === 'stale' || state.status === 'failed')
+)
+
+const stageMetaText = computed(() => {
+  if (!showCanvas.value) {
+    return t('exportSettings.preview.pagePlaceholderEmpty')
   }
+  const opts = state.lastPageOptions
+  const sizeLabel =
+    opts?.pageSize === 'custom' && opts.pageSizeWidth && opts.pageSizeHeight
+      ? `${opts.pageSizeWidth}×${opts.pageSizeHeight} mm`
+      : opts?.pageSize || 'A4'
+  const orientationLabel = opts?.isLandscape
+    ? t('exportSettings.page.landscape')
+    : t('exportSettings.page.portrait')
+  const base = `${sizeLabel} · ${orientationLabel}`
+  return isStaleOrOld.value
+    ? `${base} · ${t('exportSettings.preview.lastPreviewBadge')}`
+    : base
 })
+
+const pageIndicatorText = computed(() =>
+  state.pageCount > 0
+    ? t('exportSettings.preview.pageOf', { current: state.currentPage, total: state.pageCount })
+    : '— / —'
+)
 
 const placeholderText = computed(() => {
   if (state.status === 'generating') return t('exportSettings.preview.generating')
-  if (state.status === 'failed') return t('exportSettings.preview.failed')
-  return t('exportSettings.preview.empty')
+  if (state.status === 'failed') return t('exportSettings.preview.pagePlaceholderFailed')
+  return t('exportSettings.preview.pagePlaceholderEmpty')
 })
 
 const goTo = (page: number): void => {
+  if (surfaceRef.value) {
+    surfaceRef.value.scrollTop = 0
+  }
   pdfPreviewSession.setPage(page)
 }
 
 const renderCurrentPage = async (): Promise<void> => {
   const canvas = canvasRef.value
+  const surface = surfaceRef.value
   const document = pdfPreviewSession.getDocument()
   if (!canvas || !document || !document.renderPage || !showCanvas.value) return
+  const availWidth = surface && surface.clientWidth > 48 ? Math.floor(surface.clientWidth - 24) : 340
+  const availHeight = surface && surface.clientHeight > 48 ? Math.floor(surface.clientHeight - 24) : 360
   try {
-    await document.renderPage(state.currentPage, canvas, 360)
+    await document.renderPage(state.currentPage, canvas, Math.max(120, availWidth), Math.max(140, availHeight))
   } catch {
     // A render task is canceled when the page changes or the preview is
     // released; the new state renders on the next tick.
   }
 }
 
+let resizeObserver: ResizeObserver | null = null
+let resizeRaf: number | null = null
+
+const scheduleRender = (): void => {
+  if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = null
+    renderCurrentPage().catch(() => {})
+  })
+}
+
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && surfaceRef.value) {
+    resizeObserver = new ResizeObserver(() => {
+      if (showCanvas.value) scheduleRender()
+    })
+    resizeObserver.observe(surfaceRef.value)
+  }
+})
+
 watch(
-  () => [state.status, state.currentPage, state.pageCount],
+  () => [state.status, state.currentPage, state.pageCount, state.previewId],
   async () => {
     await nextTick()
     await renderCurrentPage()
@@ -129,6 +178,9 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
+  resizeObserver?.disconnect()
+  resizeObserver = null
   pdfPreviewSession.teardown()
 })
 </script>
@@ -139,60 +191,135 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.preview-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.preview-stage-meta {
+  font-size: 12px;
+  color: var(--text-tertiary, var(--editorColor50, #666));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview-jump-link {
+  display: none;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-accent, #0b63e5);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.preview-jump-link:focus-visible {
+  outline: 2px solid var(--color-accent, #0b63e5);
+  outline-offset: 2px;
 }
 
 .preview-surface {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 240px;
-  max-height: 360px;
-  overflow: auto;
-  background: var(--editorBgColor, #f5f5f5);
-  border: 1px solid var(--borderColor, #ddd);
-  border-radius: 4px;
-  padding: 8px;
+  min-height: 300px;
+  overflow: hidden;
+  background: var(--surface-subtle, var(--editorBgColor, #f5f5f5));
+  border: 1px solid var(--border-subtle, var(--borderColor, #ddd));
+  border-radius: 6px;
+  padding: 12px;
+  box-sizing: border-box;
 }
 
 .preview-canvas {
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   background: #fff;
 }
 
 .preview-placeholder {
-  color: var(--editorColor50, #888);
+  color: var(--text-tertiary, var(--editorColor50, #888));
   font-size: 13px;
   text-align: center;
+  padding: 16px;
 }
 
 .preview-controls {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.preview-nav {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border-radius: 6px;
+  background: var(--surface-editor, #fff);
+  color: var(--text-primary, #1f2329);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.preview-nav:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.preview-nav:focus-visible {
+  outline: 2px solid var(--color-accent, #0b63e5);
+  outline-offset: 2px;
 }
 
 .preview-page-indicator {
-  min-width: 96px;
+  min-width: 88px;
   text-align: center;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary, #4b5563);
 }
 
-.preview-status {
-  margin: 0;
-  font-size: 12px;
-  color: var(--editorColor50, #666);
+@media (max-width: 760px) {
+  .preview-jump-link {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .preview-surface {
+    min-height: 200px;
+    height: clamp(200px, 40vh, 320px);
+    flex: 0 0 auto;
+  }
 }
 
-.preview-status--stale,
-.preview-status--failed,
-.preview-error {
-  color: var(--notificationErrorColor, #c0392b);
-}
+@media (max-width: 420px) {
+  .preview-controls {
+    gap: 6px;
+  }
 
-.preview-error {
-  margin: 0;
-  font-size: 12px;
-  word-break: break-word;
+  .preview-nav {
+    padding: 0 8px;
+  }
+
+  .preview-page-indicator {
+    min-width: 72px;
+  }
 }
 </style>
