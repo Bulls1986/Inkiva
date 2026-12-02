@@ -55,7 +55,17 @@ interface PageGeometry {
   border: BorderMetrics
 }
 
-const FOOTER_MARKERS = ['内部资料', '机密等级', '内部公开', '版本', 'v1.0.0', '打印页脚', '左栏唯一']
+const FOOTER_MARKERS = [
+  '内部资料',
+  '机密等级',
+  '内部公开',
+  '版本',
+  'v1.0.0',
+  '打印页脚',
+  '左栏唯一',
+  'LEFT-ONLY-FOOTER',
+  'SYS-PRINT-FOOTER'
+]
 
 type Mat2D = [number, number, number, number, number, number]
 
@@ -126,46 +136,93 @@ const measurePdf = async(
     const page = await doc.getPage(index)
     const viewport = page.getViewport({ scale: 1 })
     const content = await page.getTextContent()
-    const items = content.items
+    interface MeasuredTextItem {
+      str: string
+      x: number
+      top: number
+      bottom: number
+    }
+    const items: MeasuredTextItem[] = content.items
       .filter((item: { str?: string }) => !!item.str && item.str.trim() !== '')
       .map((item: { str: string, transform: number[], height?: number }) => {
         const bottom = viewport.height - item.transform[5]
         const h = item.height || 10
         return {
           str: item.str,
+          x: item.transform[4] ?? 0,
           top: bottom - h,
           bottom
         }
       })
 
-    const footer = opts.expectFooter
-      ? items.filter((item: { str: string }) => isFooterMarker(item.str))
+    // Aggregate text items that share a line baseline (|top_a - top_b| <= 2 or
+    // |bottom_a - bottom_b| <= 2) so Linux font fallback splitting CJK/ASCII runs
+    // on the same footer line still matches at line granularity without leaking
+    // split glyphs into body measurements.
+    const sortedByTop = [...items].sort((a, b) => a.top - b.top || a.x - b.x)
+    interface TextLine {
+      anchorTop: number
+      anchorBottom: number
+      items: MeasuredTextItem[]
+      textNoSpace: string
+      textSpaced: string
+    }
+    const lines: TextLine[] = []
+    for (const item of sortedByTop) {
+      const target = lines.find(
+        (line) =>
+          Math.abs(item.top - line.anchorTop) <= 2 ||
+          Math.abs(item.bottom - line.anchorBottom) <= 2
+      )
+      if (target) {
+        target.items.push(item)
+      } else {
+        lines.push({
+          anchorTop: item.top,
+          anchorBottom: item.bottom,
+          items: [item],
+          textNoSpace: '',
+          textSpaced: ''
+        })
+      }
+    }
+    for (const line of lines) {
+      line.items.sort((a, b) => a.x - b.x)
+      line.textNoSpace = line.items.map((i) => i.str).join('')
+      line.textSpaced = line.items.map((i) => i.str).join(' ')
+    }
+
+    const footerLines = opts.expectFooter
+      ? lines.filter((line) => isFooterMarker(line.textNoSpace) || isFooterMarker(line.textSpaced))
       : []
+    const footerLineSet = new Set(footerLines)
+    const footer = footerLines.flatMap((line) => line.items)
     const footerTop = footer.length ? Math.min(...footer.map((i: { top: number }) => i.top)) : null
     const footerBottom = footer.length
       ? Math.max(...footer.map((i: { bottom: number }) => i.bottom))
       : null
 
-    const body = items.filter((item: { str: string, top: number, bottom: number }) => {
-      if (isFooterMarker(item.str)) return false
-      if (
-        footerTop !== null &&
-        footerBottom !== null &&
-        item.top >= footerTop - 1 &&
-        item.bottom <= footerBottom + 1
-      ) {
-        return false
-      }
-      return true
-    })
+    const body = lines
+      .filter((line) => !footerLineSet.has(line))
+      .flatMap((line) => line.items)
+      .filter((item: { str: string, top: number, bottom: number }) => {
+        if (isFooterMarker(item.str)) return false
+        if (
+          footerTop !== null &&
+          footerBottom !== null &&
+          item.top >= footerTop - 1 &&
+          item.bottom <= footerBottom + 1
+        ) {
+          return false
+        }
+        return true
+      })
 
     const bodyBottom = body.length
       ? Math.max(...body.map((i: { bottom: number }) => i.bottom))
       : null
     const last = body.length
-      ? body.reduce((a: { bottom: number, str: string }, b: { bottom: number, str: string }) =>
-        a.bottom > b.bottom ? a : b
-      )
+      ? body.reduce((a, b) => (a.bottom > b.bottom ? a : b))
       : null
 
     const opList = await page.getOperatorList()
@@ -295,7 +352,7 @@ const SCENARIOS: Scenario[] = [
     markdown: MEDIUM_REPORT,
     footerType: 2,
     mainText: '',
-    left: '左栏唯一',
+    left: '左栏唯一 LEFT-ONLY-FOOTER',
     right: '',
     headerFooterStyled: true,
     expectFooter: true,
@@ -598,7 +655,7 @@ test('footer reservation: system print (.print-container) overrides printService
     await configureExportDialog(page, {
       name: 'system-print',
       footerType: 1,
-      mainText: '打印页脚',
+      mainText: '打印页脚 SYS-PRINT-FOOTER',
       marginBottomMm: 0,
       theme: 'academic',
       expectFooter: true
