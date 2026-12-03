@@ -8,10 +8,10 @@
       width="450px"
     >
       <div class="dialog-header">
-        <span class="dialog-title">{{ t('import.title') }}</span>
         <button
           type="button"
           class="dialog-close-btn"
+          data-testid="import-dialog-close"
           :aria-label="t('dialog.close')"
           @click="showImport = false"
         >
@@ -108,15 +108,8 @@ onBeforeUnmount(() => {
 .dialog-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
   margin-bottom: 12px;
-}
-
-.dialog-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary, var(--sideBarTitleColor, #1f2329));
 }
 
 .dialog-close-btn {

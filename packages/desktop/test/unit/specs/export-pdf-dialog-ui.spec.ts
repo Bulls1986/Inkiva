@@ -284,6 +284,8 @@ describe('UX-71-05: dialog close affordance, light-mode surface token, and scope
     const exportSrc = readSrc('components/exportSettings/index.vue')
 
     expect(importSrc).toContain('class="dialog-header"')
+    expect(importSrc).toMatch(/\.dialog-header\s*\{[^}]*justify-content:\s*flex-end/)
+    expect(importSrc.match(/t\('import\.title'\)/g)).toHaveLength(1)
     expect(importSrc).toMatch(/class="dialog-close-btn"[\s\S]*:aria-label="t\('dialog\.close'\)"/)
     expect(importSrc).toContain('@click="showImport = false"')
 
@@ -300,9 +302,13 @@ describe('UX-71-05: dialog close affordance, light-mode surface token, and scope
     const surfaceRule = /\.preview-surface\s*\{([^}]*)\}/.exec(panelSrc)?.[1] ?? ''
     expect(surfaceRule).not.toContain('--surface-subtle')
     expect(surfaceRule).toContain('var(--surface-chrome')
+    expect(panelSrc).toMatch(/\.preview-canvas\s*\{[^}]*box-sizing:\s*border-box/)
+    expect(panelSrc).toContain('fitCanvasToStage')
 
     const styleBlock = exportSrc.slice(exportSrc.indexOf('<style'))
     expect(styleBlock).toMatch(/\.print-settings-dialog\s+\.el-input-number\s*\{/)
+    expect(styleBlock).toMatch(/\.print-settings-dialog\s+\.custom-size-field\s+\.el-input-number/)
+    expect(styleBlock).not.toMatch(/\.print-settings-dialog[^\n{]*\.print-settings-dialog/)
     expect(styleBlock).not.toMatch(/^\s*\.el-input-number\s*\{/m)
   })
 })

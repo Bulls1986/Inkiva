@@ -1620,7 +1620,7 @@ const loadThemesFromDisk = async () => {
 }
 
 .print-settings-dialog .margin-field .el-input-number,
-.print-settings-dialog .custom-size-field .print-settings-dialog .el-input-number {
+.print-settings-dialog .custom-size-field .el-input-number {
   width: 100%;
   min-width: 0;
   max-width: 100%;

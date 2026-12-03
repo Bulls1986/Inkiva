@@ -26,11 +26,15 @@
       class="preview-surface"
       :aria-busy="state.status === 'generating'"
     >
-      <canvas
+      <div
         v-show="showCanvas"
-        ref="canvasRef"
-        class="preview-canvas"
-      />
+        class="preview-stage-frame"
+      >
+        <canvas
+          ref="canvasRef"
+          class="preview-canvas"
+        />
+      </div>
       <div
         v-if="!showCanvas"
         class="preview-placeholder"
@@ -211,15 +215,41 @@ const goTo = (page: number): void => {
   pdfPreviewSession.setPage(page)
 }
 
+const getAvailableStageSize = (): { availWidth: number; availHeight: number } => {
+  const surface = surfaceRef.value
+  // Subtract 24px stage padding (12px * 2) plus 2px canvas border/rounding margin
+  const availWidth = surface && surface.clientWidth > 48 ? Math.floor(surface.clientWidth - 26) : 340
+  const availHeight = surface && surface.clientHeight > 48 ? Math.floor(surface.clientHeight - 26) : 360
+  return {
+    availWidth: Math.max(120, availWidth),
+    availHeight: Math.max(140, availHeight)
+  }
+}
+
+const fitCanvasToStage = (): void => {
+  const canvas = canvasRef.value
+  if (!canvas || !showCanvas.value) return
+  const renderedWidth = Number.parseFloat(canvas.style.width)
+  const renderedHeight = Number.parseFloat(canvas.style.height)
+  if (!Number.isFinite(renderedWidth) || !Number.isFinite(renderedHeight) || renderedWidth <= 0 || renderedHeight <= 0) {
+    return
+  }
+  const { availWidth, availHeight } = getAvailableStageSize()
+  const scale = Math.min(1, availWidth / renderedWidth, availHeight / renderedHeight)
+  if (scale < 1) {
+    canvas.style.width = `${Math.floor(renderedWidth * scale)}px`
+    canvas.style.height = `${Math.floor(renderedHeight * scale)}px`
+  }
+}
+
 const renderCurrentPage = async (): Promise<void> => {
   const canvas = canvasRef.value
-  const surface = surfaceRef.value
   const document = pdfPreviewSession.getDocument()
   if (!canvas || !document || !document.renderPage || !showCanvas.value) return
-  const availWidth = surface && surface.clientWidth > 48 ? Math.floor(surface.clientWidth - 24) : 340
-  const availHeight = surface && surface.clientHeight > 48 ? Math.floor(surface.clientHeight - 24) : 360
+  const { availWidth, availHeight } = getAvailableStageSize()
   try {
-    await document.renderPage(state.currentPage, canvas, Math.max(120, availWidth), Math.max(140, availHeight))
+    await document.renderPage(state.currentPage, canvas, availWidth, availHeight)
+    fitCanvasToStage()
   } catch {
     // A render task is canceled when the page changes or the preview is
     // released; the new state renders on the next tick.
@@ -230,6 +260,7 @@ let resizeObserver: ResizeObserver | null = null
 let resizeRaf: number | null = null
 
 const scheduleRender = (): void => {
+  fitCanvasToStage()
   if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = null
@@ -307,6 +338,7 @@ onBeforeUnmount(() => {
 }
 
 .preview-surface {
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   align-items: center;
@@ -324,8 +356,18 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.preview-stage-frame {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
 .preview-canvas {
   display: block;
+  box-sizing: border-box;
   max-width: 100%;
   max-height: 100%;
   border: 1px solid rgb(15 23 42 / 8%);
