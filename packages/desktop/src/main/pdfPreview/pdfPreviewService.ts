@@ -4,6 +4,7 @@ import type {
   PdfPreviewInvalidateReason,
   PdfPreviewMissingImageSummary
 } from '@shared/types/pdfPreview'
+import { getPageNumberPrintOptions } from './pageNumberTemplate'
 
 /**
  * Owns the PDF artifact for one editor window: a single isolated print page
@@ -66,9 +67,16 @@ export interface PdfPreviewResourceIdentity {
   hash: string | null
 }
 
+export interface PdfPreviewPageLayoutOptions extends PdfPageSizeOptions {
+  /** P5: draw "第 N / M 页" in Chromium's footer band. Off by default. */
+  pageNumbers?: boolean
+  /** Localized label pattern; `%page%`/`%total%` become the two numbers. */
+  pageNumberPattern?: string
+}
+
 export interface PdfPreviewRequest extends PdfPreviewVersionKey {
   html: string
-  pageOptions?: PdfPageSizeOptions
+  pageOptions?: PdfPreviewPageLayoutOptions
   missingLabel?: string
   knownDimensions?: Record<string, { width: number, height: number }>
   dimensionRecordContext?: PdfDimensionRecordContext
@@ -89,6 +97,8 @@ export interface PdfPreviewSaveRequest extends PdfPreviewVersionKey {
   /** Versions read from the live editor after the native dialog returned. */
   currentDocumentVersion?: string
   currentSettingsVersion?: string
+  /** P5: the renderer measured this artifact and found no overlap. */
+  layoutChecked?: boolean
 }
 
 export type PdfPreviewSaveResult =
@@ -112,6 +122,7 @@ export type PdfPreviewErrorCode =
   | 'timeout'
   | 'generation-failed'
   | 'save-failed'
+  | 'layout-unverified'
 
 export class PdfPreviewError extends Error {
   readonly code: PdfPreviewErrorCode
@@ -171,6 +182,8 @@ interface PdfPreviewArtifact {
   /** Generation-time versions, compared against the live ones before writing. */
   keyDocumentVersion: string
   keySettingsVersion: string
+  /** P5: a numbered artifact must be measured before it may be written. */
+  requiresLayoutCheck: boolean
 }
 
 /**
@@ -242,6 +255,15 @@ export class PdfPreviewService {
   > {
     this.pendingCommit = null
     const artifact = this.requireArtifact(request)
+    if (artifact.key !== versionKey(request)) {
+      throw new PdfPreviewError('stale', 'The document, settings or resources changed.')
+    }
+    if (artifact.requiresLayoutCheck && request.layoutChecked !== true) {
+      throw new PdfPreviewError(
+        'layout-unverified',
+        'The page-number layout was not verified for this preview.'
+      )
+    }
     const dialog = await this.deps.showSaveDialog({ defaultPath: request.defaultPath })
     if (dialog.canceled || !dialog.filePath) {
       this.pendingCommit = null
@@ -369,6 +391,17 @@ export class PdfPreviewService {
     if (artifact.key !== versionKey(request)) {
       throw new PdfPreviewError('stale', 'The document, settings or resources changed.')
     }
+    // P5: the layout check lives in the renderer (that is where PDF.js runs), so
+    // main refuses a numbered artifact the renderer did not confirm as measured.
+    // This is a regression guard, not a security boundary: the renderer is the
+    // same trust domain and can already write arbitrary files through
+    // `mt::fs::write-file`.
+    if (artifact.requiresLayoutCheck && request.layoutChecked !== true) {
+      throw new PdfPreviewError(
+        'layout-unverified',
+        'The page-number layout was not verified for this preview.'
+      )
+    }
 
     const dialog = await this.deps.showSaveDialog({ defaultPath: request.defaultPath })
     if (dialog.canceled || !dialog.filePath) {
@@ -495,7 +528,14 @@ export class PdfPreviewService {
         // Tagged structure + outline are what give the PDF real bookmarks.
         generateTaggedPDF: true,
         generateDocumentOutline: true,
-        ...getPdfPageOptions(request.pageOptions)
+        ...getPdfPageOptions(request.pageOptions),
+        // P5: the number is drawn by Chromium inside the bottom margin, so the
+        // artifact stays one single-pass render and keeps backing both the
+        // preview and the saved file.
+        ...getPageNumberPrintOptions(
+          request.pageOptions?.pageNumbers,
+          request.pageOptions?.pageNumberPattern
+        )
       }
       const data = await this.withTimeout(
         page.printToPdf(printOptions),
@@ -518,7 +558,8 @@ export class PdfPreviewService {
         resources,
         missingImages,
         keyDocumentVersion: request.documentVersion,
-        keySettingsVersion: request.settingsVersion
+        keySettingsVersion: request.settingsVersion,
+        requiresLayoutCheck: request.pageOptions?.pageNumbers === true
       }
       const resolvedDimensions =
         loadResult && typeof loadResult === 'object' && Array.isArray(loadResult.resolvedDimensions)

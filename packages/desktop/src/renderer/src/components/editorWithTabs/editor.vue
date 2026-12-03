@@ -288,6 +288,7 @@ import {
   extractLocalImagePaths,
   readResourceHash
 } from '@/components/exportSettings/previewVersions'
+import { collectFooterTexts, type HeaderFooterTexts } from '@/services/pageNumberLayoutCheck'
 import { setPdfPreviewContentProvider } from '@/services/pdfPreviewContentProvider'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
 import {
@@ -2563,6 +2564,10 @@ interface ExportOptions {
   pageSizeWidth?: number
   pageSizeHeight?: number
   isLandscape?: boolean
+  /** P5: draw the page number line in the PDF footer (PDF flow only). */
+  pageNumbers?: boolean
+  /** Localized `%page%`/`%total%` label for that line. */
+  pageNumberPattern?: string
   reuseLastPath?: boolean
   [key: string]: unknown
 }
@@ -2746,14 +2751,31 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
   }
 
   rememberLastExport(opts)
+  const footerTexts = collectFooterTexts(footer as HeaderFooterTexts | null)
   await pdfPreviewSession.requestPreview({
     html,
     resources,
+    // P5: with page numbers on, the session measures the generated pages and
+    // refuses to save one where the number, the footer and the body collide.
+    layoutGuard:
+      opts.pageNumbers === true
+        ? {
+            pattern: opts.pageNumberPattern,
+            footerTexts,
+            // Lets the checker keep body text from passing for the band: the band
+            // is always drawn inside the bottom margin.
+            bottomMarginPt: ((opts.pageMarginBottom as number | undefined) ?? 0) * (72 / 25.4)
+          }
+        : undefined,
     pageOptions: {
       pageSize: opts.pageSize,
       pageSizeWidth: opts.pageSizeWidth,
       pageSizeHeight: opts.pageSizeHeight,
-      isLandscape: opts.isLandscape
+      isLandscape: opts.isLandscape,
+      // P5: the number is part of the artifact, not of the HTML, so it must
+      // travel with the page options for every generation (including refreshes).
+      pageNumbers: opts.pageNumbers === true,
+      pageNumberPattern: opts.pageNumberPattern
     },
     missingLabel: t('exportSettings.preview.missingImageLabel'),
     knownDimensions,
@@ -2818,7 +2840,13 @@ const handleExportAgain = () => {
     // Keep the previous settings and default target, but still require a
     // generated preview before anything is written.
     lastExportRequest.options = { ...lastExportRequest.options, reuseLastPath: true }
-    bus.emit('showExportDialog', { type: 'pdf', reuseLastPath: true })
+    // P5: Export Again reuses the page-number setting of the export that was just
+    // saved (a menu-launched export always starts with it off).
+    bus.emit('showExportDialog', {
+      type: 'pdf',
+      reuseLastPath: true,
+      pageNumbers: lastExportRequest.options.pageNumbers === true
+    })
     return
   }
 

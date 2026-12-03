@@ -117,7 +117,9 @@ export const computePdfLayoutSignature = (options: Record<string, unknown>): str
     theme: options.theme ?? null,
     header: options.header ?? null,
     footer: options.footer ?? null,
-    headerFooterFontSize: options.headerFooterFontSize ?? null
+    headerFooterFontSize: options.headerFooterFontSize ?? null,
+    pageNumbers: Boolean(options.pageNumbers),
+    pageNumberPattern: options.pageNumberPattern ?? null
   }
   return hashString(JSON.stringify(layoutFields))
 }

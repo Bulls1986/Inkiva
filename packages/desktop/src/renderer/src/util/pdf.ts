@@ -25,6 +25,7 @@ export interface PdfCssOptions {
   headerFooterFontSize?: number
   footer?: HeaderFooterPart | null
   headerFooterStyled?: boolean
+  pageNumbers?: boolean
   [key: string]: unknown
 }
 
@@ -134,16 +135,19 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
   const hasFooter = Boolean(footer && footer.type !== 0)
   const effectiveFooterFontSize =
     typeof headerFooterFontSize === 'number' && Number.isFinite(headerFooterFontSize)
-      ? headerFooterFontSize
+      ? Math.max(8, headerFooterFontSize)
       : 12
-  const effectiveMarginBottom = hasFooter
-    ? Math.max(
-      typeof pageMarginBottom === 'number' && Number.isFinite(pageMarginBottom)
-        ? pageMarginBottom
-        : 0,
-      minFooterMm(effectiveFooterFontSize)
-    )
-    : pageMarginBottom
+  // Keep P5's raw pageMarginBottom when page numbers are on so narrow margins
+  // (e.g. 5mm) trigger pageNumberLayoutCheck instead of being silently lifted.
+  const effectiveMarginBottom =
+    hasFooter && !options.pageNumbers
+      ? Math.max(
+        typeof pageMarginBottom === 'number' && Number.isFinite(pageMarginBottom)
+          ? pageMarginBottom
+          : 0,
+        minFooterMm(effectiveFooterFontSize)
+      )
+      : pageMarginBottom
 
   let output = ''
   if (isPrintable) {

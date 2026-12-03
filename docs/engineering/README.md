@@ -10,6 +10,11 @@ This directory contains cross-cutting engineering audits and evidence records. O
 - [v0.5.0 version preparation](V0.5-VERSION-PREPARATION.md) — three-manifest version alignment, version-bound fixtures and PR/merge evidence.
 - [v0.4.1 release test-efficiency audit](RELEASE-AUDIT-01-V0.4.1-TEST-EFFICIENCY.md) — historical release pipeline and test-efficiency findings.
 
+## v0.7.0 records
+
+- [v0.7.0 PDF preview and same-artifact save](V070-PDF-PREVIEW-STAGE.md) — P1–P4/P7 scope, artifact and lifecycle invariants, evidence table.
+- [v0.7.0 PDF page numbers (P5)](V070-PDF-PAGE-NUMBERS-STAGE.md) — why the number rides in Chromium's footer band, the measured margin limits, and the tests that pin them.
+
 ## Documentation and public discovery
 
 - [D01 — Documentation baseline audit](DOCS-01-BASELINE-AUDIT.md) — dated baseline inventory, source-of-truth mapping, stale-doc findings and D02–D06 remediation plan.

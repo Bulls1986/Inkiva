@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "Stilli metne izin ver",
+      "showPageNumber": "Sayfa numaralarını göster",
+      "pageNumberPattern": "Sayfa %page% / %total%",
+      "pageNumberHint": "Sayfa numarası alt bilginin altında ayrı bir satırda gösterilir. Alt kenar boşluğu çok küçükse veya alt bilgi çok yüksekse önizleme işaretlenir ve kaydedilemez.",
+      "pageNumberLayoutBlocked": "Bu düzen gövdeyi, alt bilgiyi ve sayfa numarasını ayıramıyor. Alt kenar boşluğunu artırın veya alt bilgi metnini kısaltın ve önizlemeyi yeniden oluşturun.",
       "customizeStyle": "Stili özelleştir",
       "fontSize": "Yazı tipi boyutu",
       "footerType": "Alt bilgi türü",

@@ -362,6 +362,10 @@
     },
     "headerFooter": {
       "allowStyled": "Allow styled text",
+      "showPageNumber": "Show page numbers",
+      "pageNumberPattern": "Page %page% / %total%",
+      "pageNumberHint": "The page number is drawn on its own line below the footer. If the bottom margin is too small or the footer too tall, the preview is flagged and cannot be saved.",
+      "pageNumberLayoutBlocked": "This layout cannot keep the body, the footer and the page number apart. Increase the bottom margin or shorten the footer text, then generate the preview again.",
       "customizeStyle": "Customize style",
       "fontSize": "Font size",
       "footerType": "Footer type",

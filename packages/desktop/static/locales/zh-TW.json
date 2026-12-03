@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "允許樣式文字",
+      "showPageNumber": "顯示頁碼",
+      "pageNumberPattern": "第 %page% / %total% 頁",
+      "pageNumberHint": "頁碼顯示在頁尾下方獨立一行。下邊距過小或頁尾過高時，會提示版面不足並禁止儲存。",
+      "pageNumberLayoutBlocked": "目前版面無法把正文、頁尾和頁碼分開。請增大下邊距或縮短頁尾文字，然後重新產生預覽。",
       "customizeStyle": "自訂樣式",
       "fontSize": "字型大小",
       "footerType": "頁尾類型",

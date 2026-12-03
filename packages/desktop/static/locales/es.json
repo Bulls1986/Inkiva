@@ -285,6 +285,10 @@
     },
     "headerFooter": {
       "allowStyled": "Permitir texto con estilo",
+      "showPageNumber": "Mostrar números de página",
+      "pageNumberPattern": "Página %page% / %total%",
+      "pageNumberHint": "El número de página se dibuja en una línea propia bajo el pie de página. Si el margen inferior es pequeño o el pie muy alto, la vista previa se marca y no se puede guardar.",
+      "pageNumberLayoutBlocked": "Esta maquetación no puede separar el cuerpo, el pie de página y el número. Aumente el margen inferior o acorte el texto del pie y vuelva a generar la vista previa.",
       "customizeStyle": "Personalizar estilo",
       "fontSize": "Tamaño de fuente",
       "footerType": "Tipo de pie de página",
