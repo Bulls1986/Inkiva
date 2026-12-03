@@ -524,3 +524,56 @@ describe('PdfPreviewService release', () => {
     ).rejects.toMatchObject({ code: 'stale' })
   })
 })
+
+describe('PdfPreviewService P6/P7 missing-image & artifact-publish hooks', () => {
+  it('propagates missingImageCount into generate and save results, and triggers onArtifactGenerated only on non-superseded publish', async() => {
+    const gate = defer<void>()
+    const onArtifactGenerated = vi.fn()
+    let loadCount = 0
+    const service = new PdfPreviewService({
+      createPrintPage: () => {
+        const job = ++loadCount
+        return {
+          loadHtml: vi.fn(async() => ({
+            missingImages: [{ index: 0, alt: 'chart', displayName: 'chart', knownSize: true, layoutKind: 'block' as const }],
+            resolvedDimensions: [
+              { index: 0, sourceUrl: 'file://e:/doc/a.png', naturalWidth: 800, naturalHeight: 400, boxWidth: 600, boxHeight: 300 }
+            ]
+          })),
+          printToPdf: vi.fn(async() => {
+            if (job === 1) await gate.promise
+            return PDF_BYTES
+          }),
+          destroy: vi.fn(async() => {})
+        }
+      },
+      writeFile: async() => {},
+      showSaveDialog: async() => ({ canceled: false, filePath: '/out/report.pdf' }),
+      onArtifactGenerated,
+      generationTimeoutMs: 2000
+    })
+
+    const first = service.generate({ ...KEY, html: '<p>1</p>' })
+    await flush()
+    // Supersede first generation before its print completes
+    service.invalidate('document')
+    gate.resolve()
+    await expect(first).rejects.toMatchObject({ code: 'stale' })
+    expect(onArtifactGenerated).not.toHaveBeenCalled()
+
+    const second = await service.generate({ ...KEY, documentVersion: 'd2', html: '<p>2</p>' })
+    expect(second.missingImageCount).toBe(1)
+    expect(onArtifactGenerated).toHaveBeenCalledTimes(1)
+
+    const saved = await service.save({
+      previewId: second.previewId,
+      documentVersion: 'd2',
+      settingsVersion: KEY.settingsVersion,
+      resourceVersion: KEY.resourceVersion,
+      currentDocumentVersion: 'd2',
+      currentSettingsVersion: KEY.settingsVersion,
+      defaultPath: '/out/report.pdf'
+    })
+    expect(saved).toMatchObject({ status: 'saved', missingImageCount: 1 })
+  })
+})

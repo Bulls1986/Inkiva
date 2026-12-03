@@ -47,4 +47,9 @@ describe('Layer 2: S-01 / C-04 srcset & <picture> candidate parsing and local pa
       'E:/docs/alt.webp'
     ])
   })
+
+  it('strips localhost in fileUrlToLocalPath even when URI decoding throws on malformed percent sequences', async() => {
+    const { fileUrlToLocalPath } = await import('@shared/pdf/authorImageHtml')
+    expect(fileUrlToLocalPath('file://localhost/E:/docs/bad%ZZ.png')).toBe('E:/docs/bad%ZZ.png')
+  })
 })

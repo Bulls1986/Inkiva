@@ -14,7 +14,7 @@ import App from './app'
 import { t } from './i18n'
 import { registerSandboxIpcHandlers } from './ipc'
 import { captureConfig, mainPerformance } from './performance/runtime'
-import { flushShutdownWithBudget } from './pdfPreview/imageDimensionStore'
+import { DEFAULT_QUIT_BUDGET_MS, flushShutdownWithBudget } from './pdfPreview/imageDimensionStore'
 import {
   flushImageDimensionsOnQuit,
   hasPdfImageDimensionStore
@@ -126,7 +126,7 @@ appController.init()
 // Share a single <= 1500ms parallel shutdown budget across any async exit flushes
 // (persistent PDF image dimensions + optional performance report) so quitting
 // never blocks serially or stalls on slow disks (C-10).
-const SHUTDOWN_FLUSH_BUDGET_MS = 1500
+const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
 let shutdownFlushStarted = false
 app.on('before-quit', (event) => {
   const shouldFlushPerformance = mainPerformance.enabled && !!captureConfig.reportDirectory

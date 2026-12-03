@@ -13,6 +13,7 @@
   --color-info: #3978b8;
   --color-info-soft: rgb(57 120 184 / 10%);
   --color-warning: #b7791f;
+  --color-warning-text: #9a4d0c;
   --color-warning-soft: rgb(183 121 31 / 10%);
   --color-danger: #d64545;
   --color-danger-soft: rgb(214 69 69 / 10%);
@@ -132,6 +133,7 @@
   --color-accent-focus: rgb(91 156 255 / 32%);
   --color-success-soft: rgb(31 157 98 / 16%);
   --color-info-soft: rgb(57 120 184 / 16%);
+  --color-warning-text: #fbbf24;
   --color-warning-soft: rgb(183 121 31 / 16%);
   --color-danger-soft: rgb(214 69 69 / 16%);
 

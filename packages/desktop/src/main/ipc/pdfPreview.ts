@@ -25,6 +25,10 @@ import {
 import { inspectPhysicalFile } from '../filesystem/atomicSaveReceipt'
 import { getPdfImageDimensionStore } from '../pdfPreview/imageDimensionService'
 import {
+  isResolvedDimensionCompatible,
+  normalizeSourceIdentityUrl
+} from '@shared/pdf/authorImageDimensions'
+import {
   PDF_PRINT_PARTITION,
   buildAuthorImageSettlementPayload,
   buildSettlementEvalScript,
@@ -40,7 +44,8 @@ import type { PdfPageSizeOptions } from '../pdfPreview/pageOptions'
 import {
   PdfPreviewService,
   type PdfPreviewFailureLike,
-  type PdfPrintPage
+  type PdfPrintPage,
+  type PdfPrintPageLoadOptions
 } from '../pdfPreview/pdfPreviewService'
 
 // One service per editor window: the artifact, the isolated print page and the
@@ -142,7 +147,7 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
   }
 
   return {
-    async loadHtml(html: string) {
+    async loadHtml(html: string, loadOptions?: PdfPrintPageLoadOptions) {
       registration?.dispose()
       const prepared = await prepareAndRegisterPrintShell({
         html,
@@ -173,7 +178,12 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
             media: 'print'
           })
         )
-        const payload = buildAuthorImageSettlementPayload({ articleHtml })
+        const payload = buildAuthorImageSettlementPayload({
+          articleHtml,
+          knownDimensions: loadOptions?.knownDimensions,
+          expectedImageSources: loadOptions?.expectedImageSources,
+          missingLabel: loadOptions?.missingLabel
+        })
         settled = (await raceWithPageLifecycle(
           win,
           win.webContents,
@@ -189,7 +199,8 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
       )
       return {
         missingImages: settled?.missingImages ?? [],
-        selectedLocalPaths: authorizedSelected
+        selectedLocalPaths: authorizedSelected,
+        resolvedDimensions: settled?.resolvedDimensions ?? []
       }
     },
     printToPdf(options: Record<string, unknown>): Promise<Uint8Array> {
@@ -260,6 +271,46 @@ const createService = (
       const owner = getOwner()
       return !!owner && !owner.isDestroyed() && !owner.webContents.isDestroyed()
     },
+    onArtifactGenerated: ({ request, resolvedDimensions }) => {
+      const ctx = request.dimensionRecordContext
+      if (!ctx || resolvedDimensions.length === 0) return
+      void (async() => {
+        const physical = ctx.documentPath
+          ? await inspectPhysicalFile(ctx.documentPath)
+          : null
+        const store = getPdfImageDimensionStore()
+        for (const dim of resolvedDimensions) {
+          const ref = ctx.refs[dim.index]
+          if (!ref || !(dim.naturalWidth > 0 && dim.naturalHeight > 0)) continue
+          if (!isResolvedDimensionCompatible(ref, dim.sourceUrl)) continue
+          store.record({
+            docIdentity: physical?.key ?? null,
+            ephemeralDocId: ctx.ephemeralDocId,
+            snapshotHash: ctx.snapshotHash ?? null,
+            entry: {
+              origin: 'pdf',
+              occurrenceKey: ref.occurrenceKey,
+              syntaxKind: ref.syntaxKind,
+              rawSrc: ref.rawSrc,
+              sourceIdentity: normalizeSourceIdentityUrl(ref.sourceIdentity || dim.sourceUrl),
+              refLabel: ref.refLabel,
+              declaredWidth: ref.declaredWidth ?? null,
+              declaredHeight: ref.declaredHeight ?? null,
+              blockContainerKind: ref.blockContainerKind,
+              prevContext: ref.prevContext,
+              nextContext: ref.nextContext,
+              naturalWidth: dim.naturalWidth,
+              naturalHeight: dim.naturalHeight,
+              lastBoxWidth: dim.boxWidth > 0 ? Math.round(dim.boxWidth) : undefined,
+              lastBoxHeight: dim.boxHeight > 0 ? Math.round(dim.boxHeight) : undefined,
+              layoutSignature: ctx.layoutSignature
+            }
+          })
+        }
+      })().catch((error) => {
+        log.warn('[pdf-preview] failed to record settled pdf image dimensions', error)
+      })
+    },
     generationTimeoutMs: PRINT_PAGE_TIMEOUT_MS
   })
 }
@@ -306,7 +357,11 @@ export const registerPdfPreviewHandlers = (): void => {
         // Same success path as the single-phase save: the editor shows the
         // export notice and remembers the last target (save-race regression).
         lastTargetBySender.set(event.sender.id, result.filePath)
-        event.sender.send('mt::export-success', { type: 'pdf', filePath: result.filePath })
+        event.sender.send('mt::export-success', {
+          type: 'pdf',
+          filePath: result.filePath,
+          missingImageCount: result.missingImageCount ?? 0
+        })
       }
       return { ok: true, ...result }
     } catch (error) {
@@ -353,7 +408,11 @@ export const registerPdfPreviewHandlers = (): void => {
           lastTargetBySender.set(senderId, saved.filePath)
           // Reuse the existing success notification path so the editor reports
           // the write exactly like every other export.
-          event.sender.send('mt::export-success', { type: 'pdf', filePath: saved.filePath })
+          event.sender.send('mt::export-success', {
+            type: 'pdf',
+            filePath: saved.filePath,
+            missingImageCount: saved.missingImageCount ?? 0
+          })
         }
         return saved.status === 'saved' ? { ok: true, ...saved } : { ok: true, status: 'canceled' }
       } catch (error) {
@@ -394,7 +453,10 @@ export const registerPdfPreviewHandlers = (): void => {
           docIdentity: physical?.key ?? null,
           ephemeralDocId: report.ephemeralDocId,
           snapshotHash: report.snapshotHash,
-          entry: report
+          entry: {
+            ...report,
+            sourceIdentity: normalizeSourceIdentityUrl(report.sourceIdentity)
+          }
         })
       })().catch((error) => {
         log.warn('[pdf-preview] failed to record image dimension', error)
@@ -412,7 +474,12 @@ export const registerPdfPreviewHandlers = (): void => {
         docIdentity: physical?.key ?? null,
         ephemeralDocId: request.ephemeralDocId,
         snapshotHash: request.snapshotHash,
-        refs: request.refs
+        refs: request.refs.map((ref) => ({
+          ...ref,
+          sourceIdentity: ref.sourceIdentity
+            ? normalizeSourceIdentityUrl(ref.sourceIdentity)
+            : ref.sourceIdentity
+        }))
       })
     }
   )
