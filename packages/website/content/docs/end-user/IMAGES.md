@@ -41,7 +41,7 @@ An isolated real-app test changed `![Broken image](./missing.png)` to `![Broken 
 - An in-progress replacement should not overwrite a newer edit made while the image operation was running.
 - Switch to **View → Source Code Mode** to inspect or edit the exact `![alt](path)` syntax if the visual preview does not resolve.
 
-Images use the normal Markdown history and save/reopen flow. The editor does **not** automatically crawl your disk, delete unused assets or repair image paths across all workspace documents. Workspace **Broken Links** diagnostics are for relative Markdown *document* targets, not missing image files.
+Images use the normal Markdown history and save/reopen flow. The editor does **not** automatically crawl your disk, delete unused assets or repair image paths across all documents in the opened folder. **Broken Markdown Links** diagnostics check relative Markdown *document* targets in the opened folder, not missing image files.
 
 ## Portability and troubleshooting
 

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 const topics = [
   { slug: 'installation', title: 'Installation', detail: 'Set up Inkiva on your computer' },
-  { slug: 'basics', title: 'Workspace basics', detail: 'Files, tabs, outlines and navigation' },
+  { slug: 'basics', title: 'Basics', detail: 'Files, tabs, outlines and navigation' },
   { slug: 'editing', title: 'Editing & tables', detail: 'Write, format and organize content' },
   { slug: 'markdown-syntax', title: 'Markdown syntax', detail: 'Supported formatting and blocks' },
   { slug: 'export', title: 'Export a document', detail: 'PDF, HTML and print options' },
