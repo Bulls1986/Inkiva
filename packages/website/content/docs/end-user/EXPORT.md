@@ -2,9 +2,18 @@
 
 Inkiva can export the current Markdown document as a PDF or HTML file, or send it to the system print dialog. Open **File → Export** and choose the output format.
 
-![Real Windows v0.6.0 PDF Export Options dialog with Info, Page, Style, Theme, Header and Footer, and Table of Contents tabs](../assets/inkiva-export.png)
+![Reference Windows v0.6.0 PDF Export Options dialog showing the Info, Page, Style, Theme, Header and Footer, and Table of Contents tabs](../assets/inkiva-export.png)
 
-The Windows v0.6.0 export dialog also includes an **Info** tab and a **Table of Contents** tab. The export options preview is separate from committing the final output-file save dialog.
+The export dialog also includes **Info** and **Table of Contents** tabs alongside preview controls. Exporting generates and verifies a paginated PDF preview before committing the output file through the save dialog.
+
+## Paginated PDF preview and saving
+
+When exporting as PDF, Inkiva separates preview generation from writing the file to disk:
+
+- **Generate and inspect**: Click **Generate preview** to render the paginated PDF preview inside the dialog, turn through pages, and verify the real page count and layout before saving.
+- **Same-artifact save**: Clicking **Save PDF** writes the exact PDF artifact you just previewed without re-rendering it in the background.
+- **Settings invalidation**: Changing page size, orientation, margins, theme, style, header/footer, or page-number settings marks the previous preview as stale and disables saving until you click **Refresh preview** to generate an updated preview.
+- **Safe cancellation and failures**: Cancelling the export or hitting a save error leaves any existing destination file untouched and never alters the source Markdown file.
 
 ## Page options
 
@@ -24,7 +33,14 @@ Choose a page theme for the exported document. See [Export themes](EXPORT_THEMES
 
 ## Header and footer
 
-PDF export and printing support optional headers and footers. Choose no header/footer, or use a single-cell or three-cell layout, then enter the text in the export options. Headers may be multiline; footers are single-line.
+PDF export and printing support optional headers and footers. Choose no header/footer, or use a single-cell or three-cell layout, then enter the text in the export options. Headers may be multiline; footers are single-line. Exported PDF and print footers are rendered inside CSS `@page` bottom-margin boxes so they stay clear of body lines on long documents instead of overlapping the last line of body text.
+
+## Missing images in PDF export
+
+Missing local images do not block PDF export and never rewrite your source Markdown:
+
+- **Visible placeholders**: Previewed and exported PDFs render visible placeholder boxes inside an isolated print shell. Where an image's original dimensions are known, the placeholder preserves that size; when dimensions are unknown, a compact placeholder is rendered and Inkiva notes that page breaks may shift once the image file is restored.
+- **Privacy-safe summary banner**: A top banner summarizes the missing-image count using sanitized labels and never exposes local absolute filesystem paths.
 
 ## Page numbers
 

@@ -4,6 +4,16 @@ Inkiva renders Markdown as you work while keeping the saved document as a normal
 
 ![Inkiva formatted Markdown editor showing headings, a quote, a task list, and a table](../assets/inkiva-interface.png)
 
+## Collapsing sections by heading
+
+In the formatted WYSIWYG editor, headings H1–H6 expose a collapse/expand toggle next to the heading so you can fold sections while keeping source files unchanged:
+
+- **Scope and controls**: Click the heading toggle control or focus the button via keyboard and press <kbd>Enter</kbd> or <kbd>Space</kbd> to collapse or expand a section. A collapsed heading hides content down to the next heading of the same or higher level.
+- **Nested headings**: Collapsing a parent heading preserves the individual collapsed or expanded state of child headings inside it.
+- **Automatic reveal on navigation**: Jumping to a collapsed target through the **Outline** sidebar, in-document **Find**, or an in-document heading link automatically expands only the ancestor headings blocking the destination and navigates to it.
+- **Display only**: Folding changes what is shown in the editor only. Saving the file, copying the full document, switching to **Source Code Mode**, and exporting to PDF or HTML always keep the full document content.
+- **Cross-session persistence**: For saved documents, heading collapse states are stored by file identity and restored automatically when you reopen the document.
+
 ## Text selection and formatting
 
 Select text with the mouse, double-click a word, or use <kbd>Shift</kbd>+<kbd>Arrow Keys</kbd>. Use the **Format** menu or the available keyboard shortcuts to apply bold, italic, underline, strikethrough, inline code, inline math, links, images, and clear formatting. The editor's **Format** menu provides the supported formatting actions.
