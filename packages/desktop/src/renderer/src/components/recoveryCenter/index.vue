@@ -53,7 +53,7 @@
             plain
             @click="requestDiscardWorkspace"
           >
-            放弃恢复工作区状态…
+            放弃恢复上次打开状态…
           </el-button>
         </div>
       </div>
@@ -218,8 +218,8 @@
         v-if="confirmWorkspaceDiscard"
         class="recovery-confirm"
       >
-        <strong>确认放弃恢复工作区状态？</strong>
-        <p>这会清理上次工作区的恢复状态和损坏恢复源；磁盘上的 Markdown 文件不会被修改。</p>
+        <strong>确认放弃恢复上次打开状态？</strong>
+        <p>这会清理上次打开的文件夹与文档恢复状态及损坏恢复源；磁盘上的 Markdown 文件不会被修改。</p>
         <el-button @click="confirmWorkspaceDiscard = false">
           取消
         </el-button>
@@ -227,7 +227,7 @@
           type="danger"
           @click="discardWorkspaceState"
         >
-          确认放弃工作区状态
+          确认放弃恢复状态
         </el-button>
       </div>
 

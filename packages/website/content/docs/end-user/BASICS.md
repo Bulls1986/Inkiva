@@ -6,7 +6,7 @@ Inkiva is a document-first Markdown editor. It opens ordinary CommonMark/GFM fil
 
 ![Real Windows Inkiva v0.6.0 welcome surface with the recent-folder and file-opening controls](../assets/inkiva-default.png)
 
-Use **Search** in the sidebar for workspace content, or **Quick Open** (<kbd>CmdOrCtrl</kbd>+<kbd>P</kbd>) to find documents in the opened folder. In an empty paragraph, type `/` to open the quick-insert menu; choose a heading, list, quote, table, or another supported block.
+Use **Search** in the sidebar to search the opened folder, or **Quick Open** (<kbd>CmdOrCtrl</kbd>+<kbd>P</kbd>) to find documents in it. In an empty paragraph, type `/` to open the quick-insert menu; choose a heading, list, quote, table, or another supported block.
 
 ## Interface
 
@@ -61,13 +61,13 @@ Choose **File → Save** or press <kbd>CmdOrCtrl</kbd>+<kbd>S</kbd>. **File → 
 
 ## Work with document links and backlinks
 
-Inkiva creates **ordinary relative Markdown links**, such as `[Guide](./docs/guide.md)`. Open a folder with **File → Open Folder** to make its Markdown files available to workspace link suggestions and the backlink index.
+Inkiva creates **ordinary relative Markdown links**, such as `[Guide](./docs/guide.md)`. Open a folder with **File → Open Folder** to make its Markdown files available to folder link suggestions and the backlink index.
 
 1. Select text in a saved document and choose **Insert/Edit Link** (or use <kbd>CmdOrCtrl</kbd>+<kbd>K</kbd>).
-2. Enter a destination or select an eligible Markdown document suggested from the opened workspace. If two files share a name, use the displayed relative path to distinguish them.
+2. Enter a destination or select an eligible Markdown document suggested from the opened folder. If two files share a name, use the displayed relative path to distinguish them.
 3. Confirm the dialog to insert a standard Markdown link. <kbd>Escape</kbd> cancels without changing the document; **Undo** reverses the insertion as one edit.
 
-You can still enter a normal external URL or manually edit an existing link. If the document has never been saved, save it first before inserting an automatically generated relative document link. Suggestions cover `.md` and `.markdown` documents in the selected workspace; they are not a search of your entire computer.
+You can still enter a normal external URL or manually edit an existing link. If the document has never been saved, save it first before inserting an automatically generated relative document link. Suggestions cover `.md` and `.markdown` documents in the opened folder; they are not a search of your entire computer.
 
 A regular click within a link keeps you in editing mode. To **follow** it deliberately, use <kbd>Ctrl</kbd>+click on Windows, <kbd>Command</kbd>+click on macOS, or the link tool's explicit jump action. A link to another Markdown file opens that file, and a `#heading` fragment can navigate to a heading. Missing files or unreadable targets are reported without rewriting your Markdown.
 
@@ -75,13 +75,13 @@ A regular click within a link keeps you in editing mode. To **follow** it delibe
 
 Open the **More → Document Info** sidebar for the active document:
 
-- **Backlinks** shows other Markdown documents that link here, including saved workspace files not currently open in tabs. Choosing a backlink goes to its source link occurrence.
-- **Broken Markdown Links** reports missing relative `.md`/`.markdown` file targets in the checked workspace scope. A missing file and a file that cannot be verified (for example, due to permissions or partial indexing) are different states.
+- **Backlinks** shows other Markdown documents that link here across open documents and the opened folder, including saved files in that folder not currently open in tabs. Choosing a backlink goes to its source link occurrence.
+- **Broken Markdown Links** reports missing relative `.md`/`.markdown` file targets in the opened folder. A missing file and a file that cannot be verified (for example, due to permissions or partial indexing) are different states.
 - Click the broken-link entry to locate its source occurrence (accessible name **Locate source occurrence**); this is not a separate text-labeled Locate button. Click the visible **Repair** button to open the standard **Insert link** confirmation dialog. The dialog does not silently replace the target; **Cancel** leaves the Markdown unchanged.
 
 ![Actual Windows v0.6.0 Insert link confirmation dialog opened from a broken link's Repair button](../assets/inkiva-broken-link-repair.png)
 
-Results depend on the selected folder and the index's current state. An incomplete/unreadable scan is not proof that there are no links or no problems. External websites, image references, reference-style links, and missing heading fragments are **not** classified as broken files by this workspace report.
+Results depend on the opened folder and the index's current state. An incomplete/unreadable scan is not proof that there are no links or no problems. External websites, image references, reference-style links, and missing heading fragments are **not** classified as broken files by this folder report.
 
 For detailed editing and repair steps, see [Editing in depth](EDITING.md).
 

@@ -26,9 +26,9 @@ Inkiva 提供自动保存和恢复保护，但退出应用、恢复旧版本或�
 
 ![按 Enter 跳转到目标标题](../assets/inkiva-outline-activated.png)
 
-**More → Document Info → Backlinks** 会显示指向当前文档的反向链接，包括已保存、但没有打开为标签页的工作区 Markdown 文件。
+**More → Document Info → Backlinks** 会显示已打开的文档和已打开的文件夹中指向当前文档的反向链接，包括文件夹内已保存、但未打开为标签页的 Markdown 文件。
 
-同一面板的断链检测可以识别工作区内找不到目标文件的相对 `.md` / `.markdown` 链接。点击断链条目可定位源链接（无独立的 Locate 文字按钮，其辅助功能名称为 **Locate source occurrence**）；点击可见的 **Repair** 按钮后打开 **Insert link** 对话框。确认前不会自动替换，选择 **Cancel** 不修改原文档。
+同一面板的断链检测可以识别已打开文件夹内找不到目标文件的相对 `.md` / `.markdown` 链接。点击断链条目可定位源链接（无独立的 Locate 文字按钮，其辅助功能名称为 **Locate source occurrence**）；点击可见的 **Repair** 按钮后打开 **Insert link** 对话框。确认前不会自动替换，选择 **Cancel** 不修改原文档。
 
 ![Windows v0.6.0 英文界面的断链 Repair 对话框实机截图](../assets/inkiva-broken-link-repair.png)
 
@@ -36,7 +36,7 @@ Inkiva 提供自动保存和恢复保护，但退出应用、恢复旧版本或�
 
 ## 文件链接
 
-选中文字后按 Windows `Ctrl+K` 或 macOS `Command+K` 打开链接编辑器。工作区中的 Markdown 文件会作为候选，保存的是标准相对链接，例如 `[说明](./guide.md)`。新建且未保存的文档应先保存，再生成相对文件链接。
+选中文字后按 Windows `Ctrl+K` 或 macOS `Command+K` 打开链接编辑器。已打开文件夹中的 Markdown 文件会作为候选，保存的是标准相对链接，例如 `[说明](./guide.md)`。新建且未保存的文档应先保存，再生成相对文件链接。
 
 跳转链接使用 Windows **Ctrl+单击**、macOS **Command+单击**，或链接工具提供的显式跳转操作。
 

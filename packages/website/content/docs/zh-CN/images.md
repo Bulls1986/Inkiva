@@ -30,6 +30,6 @@ Inkiva 的图片地址以普通 Markdown 保存，例如 `![图示](./assets/dia
 
 导入失败应保留原始 Markdown，避免留下永久 `loading-*` 占位符；在进行中的替换操作不应覆盖后续用户的编辑。
 
-**注意：Document Info 的工作区断链检查主要验证相对 Markdown 文档链接，不会全面扫描或自动删除缺失的图片资源。**
+**注意：Document Info 对已打开文件夹的断链检查主要验证相对 Markdown 文档链接，不会全面扫描或自动删除缺失的图片资源。**
 
 参阅[图片编辑教程（英文原文）](https://www.inkiva.net/docs/images/)。
