@@ -275,10 +275,40 @@ const saveButton = (page: Page) => page.locator('[data-testid="pdf-preview-save"
 
 const generate = async(page: Page): Promise<number> => {
   const started = Date.now()
+  await page.evaluate(() => {
+    const g = globalThis as typeof globalThis & {
+      __p5GenObserver?: MutationObserver
+      __p5GenDone?: boolean
+    }
+    g.__p5GenObserver?.disconnect()
+    g.__p5GenDone = false
+    const statusEl = document.querySelector('[data-testid="pdf-preview-status"]')
+    if (!statusEl) {
+      throw new Error('Missing [data-testid="pdf-preview-status"] element')
+    }
+    let sawGenerating = statusEl.getAttribute('data-status') === 'generating'
+    const checkStatus = () => {
+      const current = statusEl.getAttribute('data-status')
+      if (current === 'generating') {
+        sawGenerating = true
+      } else if (sawGenerating && (current === 'ready' || current === 'failed' || current === 'stale')) {
+        g.__p5GenDone = true
+        g.__p5GenObserver?.disconnect()
+      }
+    }
+    const observer = new MutationObserver(checkStatus)
+    observer.observe(statusEl, { attributes: true, attributeFilter: ['data-status'] })
+    g.__p5GenObserver = observer
+  })
   await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]')
     .first()
     .click()
-  await expect.poll(async() => readStatus(page), { timeout: 120000 }).toMatch(/^(ready|failed|stale)$/)
+  await expect
+    .poll(
+      () => page.evaluate(() => (globalThis as { __p5GenDone?: boolean }).__p5GenDone === true),
+      { timeout: 120000 }
+    )
+    .toBe(true)
   return Date.now() - started
 }
 
