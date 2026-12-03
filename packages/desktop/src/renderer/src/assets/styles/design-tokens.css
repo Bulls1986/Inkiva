@@ -3,6 +3,9 @@
   --color-accent: #0B63E5;
   --color-accent-hover: #0959D0;
   --color-accent-active: #084DB5;
+  --color-accent-solid: var(--color-accent);
+  --color-accent-solid-hover: var(--color-accent-hover);
+  --color-accent-solid-active: var(--color-accent-active);
   --color-accent-soft: rgb(11 99 229 / 8%);
   --color-accent-selected: rgb(11 99 229 / 10%);
   --color-accent-focus: rgb(11 99 229 / 22%);
@@ -60,6 +63,8 @@
   --icon-primary: #3d4650;
   --icon-secondary: #7b8794;
   --icon-disabled: #aab2bb;
+  --checkbox-border: #7B8794;
+  --checkbox-bg: transparent;
 
   /* Shape, spacing, and type */
   --radius-sm: 4px;
@@ -125,9 +130,12 @@
 }
 
 :root[data-inkiva-appearance='dark'] {
-  --color-accent: #0B63E5;
-  --color-accent-hover: #0959D0;
-  --color-accent-active: #084DB5;
+  --color-accent: #4C9AFF;
+  --color-accent-hover: #66A8FF;
+  --color-accent-active: #3B8AE8;
+  --color-accent-solid: #2563EB;
+  --color-accent-solid-hover: #1D4ED8;
+  --color-accent-solid-active: #1E40AF;
   --color-accent-soft: rgb(45 128 255 / 14%);
   --color-accent-selected: rgb(45 128 255 / 18%);
   --color-accent-focus: rgb(91 156 255 / 32%);
@@ -159,6 +167,8 @@
   --icon-primary: #d7dce4;
   --icon-secondary: #8d98a6;
   --icon-disabled: #5d6672;
+  --checkbox-border: #7F8996;
+  --checkbox-bg: transparent;
   --elevation-floating: 0 8px 24px rgb(0 0 0 / 32%);
   --focus-ring: 0 0 0 2px rgb(91 156 255 / 32%);
 }
@@ -191,6 +201,8 @@
   --icon-primary: #4C5156;
   --icon-secondary: #7A8187;
   --icon-disabled: #B1B5B9;
+  --checkbox-border: #7A8187;
+  --checkbox-bg: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

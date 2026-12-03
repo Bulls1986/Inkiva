@@ -50,14 +50,14 @@
   --buttonFocusBorder: 1px solid var(--border-focus, #0B63E5);
 
   --buttonPrimaryFontColor: #ffffff;
-  --buttonPrimaryBgColor: var(--color-accent, #0B63E5);
+  --buttonPrimaryBgColor: var(--color-accent-solid, #0B63E5);
   --buttonPrimaryBorder: none;
   --buttonPrimaryShadow: var(--elevation-none, none);
   --buttonPrimaryFontColorHover: var(--buttonPrimaryFontColor);
-  --buttonPrimaryBgColorHover: var(--color-accent-hover, #0959D0);
+  --buttonPrimaryBgColorHover: var(--color-accent-solid-hover, #0959D0);
   --buttonPrimaryBorderHover: var(--buttonPrimaryBorder);
   --buttonPrimaryFontColorActive: var(--buttonPrimaryFontColor);
-  --buttonPrimaryBgColorActive: var(--color-accent-active, #084DB5);
+  --buttonPrimaryBgColorActive: var(--color-accent-solid-active, #084DB5);
   --buttonPrimaryBorderActive: var(--buttonPrimaryBorder);
   --buttonPrimaryFocusBorder: none;
   --buttonPrimaryFocusShadow: var(--focus-ring, 0 0 0 2px rgb(11 99 229 / 22%));
@@ -329,7 +329,7 @@ div.el-tab-pane {
   cursor: pointer;
   text-decoration: none;
   color: #fff;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   border-radius: var(--radius-md);
   box-shadow: none;
@@ -340,14 +340,14 @@ div.el-tab-pane {
 .muya-button-primary:hover,
 .el-button--primary:hover {
   color: #fff;
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
   border: none;
 }
 .button-primary:active,
 .muya-button-primary:active,
 .el-button--primary:active {
   color: #fff;
-  background: var(--color-accent-active);
+  background: var(--color-accent-solid-active);
   border: none;
 }
 button.button-primary:not(.custom):focus-visible,
@@ -424,7 +424,7 @@ button.button-primary:not(.custom):focus-visible,
   background-color: var(--surface-editor);
 }
 .el-button--primary:focus {
-  background-color: var(--color-accent);
+  background-color: var(--color-accent-solid);
 }
 .el-button.is-disabled,
 .el-button.is-disabled:focus,
@@ -438,7 +438,7 @@ button.button-primary:not(.custom):focus-visible,
 .el-button--primary.is-disabled:focus,
 .el-button--primary.is-disabled:hover {
   color: #fff;
-  background: var(--color-accent);
+  background: var(--color-accent-solid);
   border: none;
   box-shadow: none;
 }
