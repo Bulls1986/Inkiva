@@ -4,7 +4,14 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { launchWithMarkdown, waitForMenuReady, sendIpcToRenderer } from './helpers'
+import {
+  launchElectron,
+  launchWithMarkdown,
+  waitForEditor,
+  waitForMenuReady,
+  sendIpcToRenderer,
+  switchLanguage
+} from './helpers'
 
 // P5 acceptance, read out of the saved PDF itself (text + geometry through
 // PDF.js in this process):
@@ -84,6 +91,7 @@ interface PageReport {
   footerBottom: number | null
   footerText: string | null
   bodyBottom: number | null
+  compactText: string
 }
 
 const readPdf = async(file: string): Promise<PageReport[]> => {
@@ -168,7 +176,8 @@ const readPdf = async(file: string): Promise<PageReport[]> => {
       footerTop: footerBox ? footerBox.top : null,
       footerBottom: footerBox ? footerBox.bottom : null,
       footerText: footerRows.length ? footerRows.map((row) => row.text.trim()).join(' | ') : null,
-      bodyBottom: bodyBox ? bodyBox.bottom : null
+      bodyBottom: bodyBox ? bodyBox.bottom : null,
+      compactText: normalizeCompactText(rows.map((row) => row.text).join(''))
     })
   }
   if (typeof doc.destroy === 'function') await doc.destroy()
@@ -721,6 +730,61 @@ test.describe('P5 page numbers in the saved PDF', () => {
         expect(report.numberText).toBeNull()
         expect(normalizeCompactText(report.footerText ?? '')).toContain('P5-SYS-PRINT-FOOTER')
         expect((report.footerTop as number) - (report.bodyBottom as number)).toBeGreaterThanOrEqual(1)
+      }
+    } finally {
+      await app.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('combined P5 + P6/P7: missing-image placeholders and automatic page numbers work together', async() => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-p5-missing-'))
+    const vaultDir = path.join(dir, 'private-combined-vault')
+    fs.mkdirSync(vaultDir, { recursive: true })
+    const docPath = path.join(vaultDir, 'missing-with-numbers.md')
+    const out = path.join(dir, 'missing-with-numbers.pdf')
+    const combinedMd = [
+      '# 缺图占位与自动页码联调',
+      '',
+      '![缺失示意图](missing-combined-diagram.png?token=SECRET_COMBINED_TOKEN)',
+      '',
+      ZH_REPORT
+    ].join('\n')
+    fs.writeFileSync(docPath, combinedMd, 'utf8')
+
+    const { app, page } = await launchElectron([docPath], { waitForReady: false })
+    try {
+      await waitForEditor(page)
+      await waitForMenuReady(app)
+      await switchLanguage(app, 'zh-CN')
+      await stubSaveDialog(app, out)
+      await openFromMenu(app, page)
+      await setSingleCellFooter(page, FOOTER_TEXT)
+      await pageNumberSwitch(page).click()
+      await generate(page)
+
+      await expect(page.locator('[data-testid="pdf-preview-status"]')).toHaveAttribute(
+        'data-missing-count',
+        '1'
+      )
+      await expect(page.locator('[data-testid="pdf-preview-missing-banner"]')).toBeVisible()
+      await expect(layoutWarning(page)).toHaveCount(0)
+      await expect(saveButton(page)).toBeEnabled()
+
+      await saveAndWait(page, out)
+      const pages = await readPdf(out)
+      expect(pages.length).toBeGreaterThanOrEqual(3)
+      const allCompact = pages.map((report) => report.compactText).join('')
+      expect(allCompact).toContain('图片缺失')
+      expect(allCompact).not.toContain('private-combined-vault')
+      expect(allCompact).not.toContain('SECRET_COMBINED_TOKEN')
+
+      for (const report of pages) {
+        expect(report.current).toBe(report.index)
+        expect(report.total).toBe(pages.length)
+        expect(normalizeCompactText(report.footerText ?? '')).toContain(FOOTER_TEXT)
+        expect((report.footerTop as number) - (report.bodyBottom as number)).toBeGreaterThanOrEqual(1)
+        expect((report.numberTop as number) - (report.footerBottom as number)).toBeGreaterThanOrEqual(1)
       }
     } finally {
       await app.close()

@@ -42,16 +42,21 @@ export const mapPdfTextItems = (items: unknown[], pageHeightPt: number): PdfText
       )
     })
     .map((textItem) => {
-      const height = textItem.height || 0
-      const x = textItem.transform[4]
-      const width = textItem.width
+      const rawHeight = textItem.height
+      const height =
+        typeof rawHeight === 'number' && Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 0
+      const rawX = textItem.transform[4]
+      const rawWidth = textItem.width
+      const hasX = typeof rawX === 'number' && Number.isFinite(rawX)
+      const hasWidth = typeof rawWidth === 'number' && Number.isFinite(rawWidth)
+      const normalizedX = hasX && hasWidth && rawWidth < 0 ? rawX + rawWidth : rawX
       return {
         text: textItem.str,
         top: pageHeightPt - (textItem.transform[5] + height),
         bottom: pageHeightPt - textItem.transform[5],
         height,
-        ...(typeof x === 'number' && Number.isFinite(x) ? { x } : {}),
-        ...(typeof width === 'number' && Number.isFinite(width) ? { width: Math.abs(width) } : {})
+        ...(hasX ? { x: normalizedX } : {}),
+        ...(hasWidth ? { width: Math.abs(rawWidth) } : {})
       }
     })
 

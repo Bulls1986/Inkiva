@@ -33,4 +33,34 @@ describe('mapPdfTextItems', () => {
     })
     expect(problem).toBeNull()
   })
+
+  it('normalizes negative width boxes and preserves baseline when height is 0 for upward mergeLines', () => {
+    const pageHeightPt = 842.88
+    const rawItems = [
+      { str: '正文末行', transform: [1, 0, 0, 1, 56.68, pageHeightPt - 746.7], width: 60, height: 15 },
+      // Reverse-run text with negative width should shift x left by |width|.
+      { str: '页', transform: [1, 0, 0, 1, 318, pageHeightPt - 825], width: -7, height: 0 },
+      { str: '第 1 / 3 ', transform: [1, 0, 0, 1, 278, pageHeightPt - 825], width: 32, height: 6.75 }
+    ]
+
+    const mapped = mapPdfTextItems(rawItems, pageHeightPt)
+    expect(mapped[1]).toMatchObject({
+      text: '页',
+      x: 311,
+      width: 7,
+      top: 825,
+      bottom: 825,
+      height: 0
+    })
+
+    const problem = checkPageNumberLayout({
+      pageIndex: 0,
+      pageHeightPt,
+      bottomMarginPt: (20 / 25.4) * 72,
+      pattern: '第 %page% / %total% 页',
+      footerTexts: [],
+      items: mapped
+    })
+    expect(problem).toBeNull()
+  })
 })

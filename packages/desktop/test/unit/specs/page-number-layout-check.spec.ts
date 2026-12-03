@@ -213,4 +213,131 @@ describe('page-number layout check on the generated PDF', () => {
       })
     ).toBe('footer-overlaps-body')
   })
+
+  it('P1-1: sorts same-row Ubuntu CJK/ASCII out-of-order fragments by x and bridges word spacing', () => {
+    // Ubuntu Skia may emit CJK glyph subsets before ASCII runs on the same baseline, with >2pt space gaps.
+    const items = [
+      { text: '正文最后一行', top: 740, bottom: 755, height: 15, x: 56.68, width: 120 },
+      { text: '页', top: 818.25, bottom: 825, height: 6.75, x: 314, width: 7 },
+      { text: '第', top: 818.25, bottom: 825, height: 6.75, x: 278, width: 7 },
+      { text: '1 / 3', top: 818.25, bottom: 825, height: 6.75, x: 289, width: 21 },
+      { text: '2026', top: 789.75, bottom: 800, height: 10.25, x: 304, width: 24 },
+      { text: '内部资料', top: 789.75, bottom: 800, height: 10.25, x: 263, width: 36 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['内部资料 2026'],
+        items
+      })
+    ).toBeNull()
+  })
+
+  it('P1-1: extends height=0 items upward along the baseline and matches NFKC-normalized patterns', () => {
+    const items = [
+      { text: '正文最后一行', top: 740, bottom: 755, height: 15, x: 56.68, width: 120 },
+      { text: '第\u2f00 ', top: 818.25, bottom: 825, height: 6.75, x: 270, width: 16 },
+      { text: '1 / 3 页', top: 825, bottom: 825, height: 0, x: 288, width: 28 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第一\u3000%page% / %total% 页',
+        footerTexts: [],
+        items
+      })
+    ).toBeNull()
+  })
+
+  it('P1-2: blocks 5mm inverted 3-column single-char footer and 0mm no-footer body overflow below the band', () => {
+    const invertedSingleChar = [
+      { text: '正文最后一行', top: 790, bottom: 805, height: 15, x: 56.68, width: 120 },
+      { text: '第 1 / 2 页', top: 818.25, bottom: 825, height: 6.75, x: 281.48, width: 40 },
+      { text: '左', top: 831, bottom: 840, height: 9, x: 56.68, width: 9 },
+      { text: '中', top: 831, bottom: 840, height: 9, x: 295, width: 9 },
+      { text: '右', top: 831, bottom: 840, height: 9, x: 530, width: 9 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 5 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['左', '中', '右'],
+        items: invertedSingleChar
+      })
+    ).toBe('number-touches-text')
+
+    const zeroMarginOverflowBelowBand = [
+      { text: '第 1 / 2 页', top: 818.25, bottom: 825, height: 6.75, x: 281.48, width: 40 },
+      { text: '溢出到页码下方的正文', top: 827, bottom: 841, height: 14, x: 56.68, width: 200 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 0,
+        pattern: '第 %page% / %total% 页',
+        footerTexts: [],
+        items: zeroMarginOverflowBelowBand
+      })
+    ).toBe('number-touches-text')
+
+    const singleCharBodyCollision = [
+      { text: '正文与单字页脚重叠', top: 828, bottom: 840, height: 12, x: 280, width: 120 },
+      { text: '中', top: 829, bottom: 839, height: 10, x: 295, width: 9 },
+      { text: '第 1 / 2 页', top: 818.25, bottom: 825, height: 6.75, x: 281.48, width: 40 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 5 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['中'],
+        items: singleCharBodyCollision
+      })
+    ).toBe('number-touches-text')
+
+    const singleChar20mmCollision = [
+      { text: '正文压到单字页脚', top: 790, bottom: 804, height: 14, x: 270, width: 110 },
+      { text: '密', top: 789.75, bottom: 800, height: 10.25, x: 295, width: 10 },
+      { text: '第 1 / 2 页', top: 818.25, bottom: 825, height: 6.75, x: 281.48, width: 40 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['密'],
+        items: singleChar20mmCollision
+      })
+    ).toBe('footer-overlaps-body')
+  })
+
+  it('P1-3: passes 20mm layout when body end line repeats the footer text without colliding', () => {
+    // 20mm bottom margin on A4 (841.89pt) puts content bottom at 785.20pt; body line at 760..775pt
+    // sits inside the old 10% probe (755.7pt) and repeats "内部资料", yet stays clean of the footer.
+    const items = [
+      { text: '正文说明：本节标题也写有 内部资料 字样', top: 760, bottom: 775, height: 15, x: 56.68, width: 260 },
+      { text: '内部资料', top: 789.75, bottom: 800, height: 10.25, x: 279.5, width: 42 },
+      { text: '第 1 / 3 页', top: 818.25, bottom: 825, height: 6.75, x: 279.5, width: 42 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['内部资料'],
+        items
+      })
+    ).toBeNull()
+  })
 })
