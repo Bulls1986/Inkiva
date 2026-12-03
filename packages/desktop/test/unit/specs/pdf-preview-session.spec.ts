@@ -407,4 +407,52 @@ describe('PdfPreviewSession paging and teardown', () => {
     expect(destroy).toHaveBeenCalled()
     expect(session.state.status).toBe('idle')
   })
+
+  it('tracks missingImages/missingImageCount from generation and preserves them when save fails for retry', async() => {
+    const missing = [
+      { index: 0, alt: 'chart', displayName: 'chart.png', knownSize: true, layoutKind: 'block' as const },
+      { index: 1, alt: '', displayName: 'inline.png', knownSize: false, layoutKind: 'inline' as const }
+    ]
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, code: 'write-failed', message: 'Disk full' })
+      .mockResolvedValueOnce({ ok: true, status: 'saved', filePath: '/out/r.pdf', missingImageCount: 2 })
+
+    const { session } = createSession({
+      generate: vi.fn(async() => ({
+        ok: true as const,
+        previewId: 'p-missing',
+        byteLength: 8,
+        missingImages: missing,
+        missingImageCount: 2
+      })),
+      save
+    })
+
+    await session.requestPreview({
+      ...request(),
+      missingLabel: 'Missing image',
+      knownDimensions: { 0: { width: 400, height: 200 } }
+    })
+    expect(session.state.status).toBe('ready')
+    expect(session.state.missingImageCount).toBe(2)
+    expect(session.state.missingImages).toEqual(missing)
+
+    const failedOutcome = await session.save({
+      defaultPath: '/out/r.pdf',
+      currentVersions: VERSIONS
+    })
+    expect(failedOutcome).toBe('failed')
+    expect(session.state.status).toBe('ready')
+    expect(session.state.saveFailed).toBe(true)
+    expect(session.state.missingImageCount).toBe(2)
+    expect(session.state.missingImages).toEqual(missing)
+
+    const retryOutcome = await session.save({
+      defaultPath: '/out/r.pdf',
+      currentVersions: VERSIONS
+    })
+    expect(retryOutcome).toBe('saved')
+    expect(session.state.missingImageCount).toBe(2)
+  })
 })

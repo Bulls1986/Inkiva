@@ -289,6 +289,15 @@ import {
   readResourceHash
 } from '@/components/exportSettings/previewVersions'
 import { setPdfPreviewContentProvider } from '@/services/pdfPreviewContentProvider'
+import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
+import {
+  buildKnownDimensionsMap,
+  computePdfLayoutSignature,
+  computeSnapshotHash,
+  extractAuthorImageReferencesFromMarkdown,
+  matchDecodedEvidenceToRef,
+  normalizeSourceIdentityUrl
+} from '@shared/pdf/authorImageDimensions'
 import type { Handler } from 'mitt'
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
@@ -319,7 +328,7 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { getApplicationAppearance } from 'common/theme'
 import { SyntheticHistory, type IFileHistoryLike } from './syntheticHistory'
-import { isStaleEditorEvent } from './editorEventGuard'
+import { isStaleEditorEvent, pruneKeyedDocumentCollections } from './editorEventGuard'
 import {
   EditorSnapshotScheduler,
   getEditorMutationPolicy,
@@ -930,6 +939,7 @@ function disposeEditorPresentationResources (): void {
   tocScrollSync = null
 
   clearPendingScrollRestore()
+  pruneKeyedDocumentCollections(perTabBookkeepingCollections(), null)
 }
 
 const editorRuntime = new DocumentEditorRuntime()
@@ -1085,6 +1095,7 @@ let collapsePersistPending = false
 // A write before that point would persist a snapshot that is missing the very
 // headings the record still has to restore, silently erasing them.
 const collapseRestoreSettled = new Set<string>()
+const collapseRestoreAttempted = new Set<string>()
 
 const settleCollapseRestore = (id: string): void => {
   collapseRestoreSettled.add(id)
@@ -1376,10 +1387,16 @@ const captureEditorSnapshot = (
 // over the session, so without pruning these maps (and the content -> id map
 // each `SyntheticHistory` holds) would grow unbounded as tabs are opened and
 // closed. Driven by a watcher on the store's live tab id set.
+const perTabBookkeepingCollections = () => [
+  syntheticHistoryByTab,
+  headingCollapseByDocument,
+  userTouchedByDocument,
+  collapseRestoreSettled,
+  collapseRestoreAttempted
+]
+
 const pruneClosedTabState = (liveTabIds: Set<string>): void => {
-  for (const id of syntheticHistoryByTab.keys()) {
-    if (!liveTabIds.has(id)) syntheticHistoryByTab.delete(id)
-  }
+  pruneKeyedDocumentCollections(perTabBookkeepingCollections(), liveTabIds)
   editorRuntime.prune(liveTabIds)
 }
 
@@ -2693,6 +2710,41 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
   )
 
   const id = currentFile.value?.id
+  const pathname = (currentFile.value as unknown as { pathname?: string } | null)?.pathname ?? null
+  const refs = extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
+    normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
+  )
+  const snapshotHash = computeSnapshotHash(markdown)
+  const layoutSignature = computePdfLayoutSignature(opts as Record<string, unknown>)
+
+  let knownDimensions: Record<string, { width: number, height: number }> | undefined
+  if (refs.length > 0 && window.pdfPreview?.resolveImageDimensions) {
+    try {
+      const resolved = await window.pdfPreview.resolveImageDimensions({
+        documentPath: pathname,
+        ephemeralDocId: id,
+        snapshotHash,
+        refs: refs.map((ref) => ({
+          syntaxKind: ref.syntaxKind,
+          rawSrc: ref.rawSrc,
+          sourceIdentity: ref.sourceIdentity,
+          refLabel: ref.refLabel,
+          declaredWidth: ref.declaredWidth ?? null,
+          declaredHeight: ref.declaredHeight ?? null,
+          blockContainerKind: ref.blockContainerKind,
+          prevContext: ref.prevContext,
+          nextContext: ref.nextContext
+        }))
+      })
+      const built = buildKnownDimensionsMap(refs, resolved, layoutSignature)
+      if (Object.keys(built).length > 0) {
+        knownDimensions = built
+      }
+    } catch (resolveErr) {
+      log.warn('Failed to resolve stored image dimensions before PDF preview:', resolveErr)
+    }
+  }
+
   rememberLastExport(opts)
   await pdfPreviewSession.requestPreview({
     html,
@@ -2703,8 +2755,32 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
       pageSizeHeight: opts.pageSizeHeight,
       isLandscape: opts.isLandscape
     },
+    missingLabel: t('exportSettings.preview.missingImageLabel'),
+    knownDimensions,
+    ...(refs.length > 0
+      ? {
+          dimensionRecordContext: {
+            documentPath: pathname,
+            ephemeralDocId: id,
+            snapshotHash,
+            layoutSignature,
+            refs: refs.map((ref) => ({
+              occurrenceKey: ref.occurrenceKey,
+              syntaxKind: ref.syntaxKind,
+              rawSrc: ref.rawSrc,
+              sourceIdentity: ref.sourceIdentity,
+              ...(ref.refLabel !== undefined ? { refLabel: ref.refLabel } : {}),
+              declaredWidth: ref.declaredWidth ?? null,
+              declaredHeight: ref.declaredHeight ?? null,
+              blockContainerKind: ref.blockContainerKind,
+              prevContext: ref.prevContext,
+              nextContext: ref.nextContext
+            }))
+          }
+        }
+      : {}),
     versions: buildVersionSnapshot({
-      documentVersion: id ? editorRuntime.currentRevision(id) : 0,
+      documentVersion: id ? `${id}:${editorRuntime.currentRevision(id)}` : '0',
       settingsOptions: opts as Record<string, unknown>,
       html,
       extraCss
@@ -2874,7 +2950,6 @@ const refreshEditorToc = (force = true): void => {
 // Restoring waits for the logical outline: an engine that is still mounting
 // headings would report a partial list and the record would look stale. A short
 // not-ready window must not consume the attempt.
-const collapseRestoreAttempted = new Set<string>()
 const maybeRestoreCollapseFromDisk = (): void => {
   const id = currentFile.value?.id
   const pathname = currentFile.value?.pathname
@@ -3775,20 +3850,36 @@ onMounted(() => {
     imageAction: muyaImageAction,
     getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file),
     onImageDecoded: (evidence: IImageDecodedEvidence) => {
+      if (documentContentSwitching) return
       const file = currentFile.value
       const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
+      const normalizedUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
+      const markdown = editor.value
+        ? getCurrentRevisionMarkdownSnapshot()
+        : (file?.markdown ?? '')
+      const refs = markdown
+        ? extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
+          normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
+        )
+        : []
+      const snapshotHash = markdown ? computeSnapshotHash(markdown) : null
+      const matched = matchDecodedEvidenceToRef(evidence, refs)
+      if (!matched) return
       window.pdfPreview?.recordImageDimension?.({
         documentPath: pathname,
         ephemeralDocId: file?.id,
+        snapshotHash,
         origin: 'editor',
-        syntaxKind: 'markdown',
-        rawSrc: evidence.rawSrc,
-        sourceIdentity: evidence.sourceUrl,
-        declaredWidth: evidence.width ?? null,
-        declaredHeight: evidence.height ?? null,
-        blockContainerKind: 'paragraph',
-        prevContext: evidence.alt ?? '',
-        nextContext: '',
+        occurrenceKey: matched.occurrenceKey,
+        syntaxKind: matched.syntaxKind,
+        rawSrc: matched.rawSrc,
+        sourceIdentity: matched.sourceIdentity || normalizedUrl,
+        ...(matched.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
+        declaredWidth: matched.declaredWidth ?? evidence.width ?? null,
+        declaredHeight: matched.declaredHeight ?? evidence.height ?? null,
+        blockContainerKind: matched.blockContainerKind,
+        prevContext: matched.prevContext,
+        nextContext: matched.nextContext,
         naturalWidth: evidence.naturalWidth,
         naturalHeight: evidence.naturalHeight
       })

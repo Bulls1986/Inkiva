@@ -2597,12 +2597,16 @@ export const useEditorStore = defineStore('editor', {
     LISTEN_FOR_EXPORT_SUCCESS(): void {
       window.electron.ipcRenderer.on('mt::export-success', (_, payload) => {
         const filePath = payload?.filePath ?? ''
+        const missingCount = typeof payload?.missingImageCount === 'number' ? payload.missingImageCount : 0
+        const name = window.path.basename(filePath)
+        const message =
+          missingCount > 0
+            ? t('store.editor.exportSuccessMessageWithMissingImages', { name, count: missingCount })
+            : t('store.editor.exportSuccessMessage', { name })
         notice
           .notify({
             title: t('store.editor.exportSuccessTitle'),
-            message: t('store.editor.exportSuccessMessage', {
-              name: window.path.basename(filePath)
-            }),
+            message,
             showConfirm: true
           })
           .then(() => {

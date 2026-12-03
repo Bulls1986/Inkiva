@@ -4,6 +4,7 @@ import type {
   PdfPreviewPrepareSaveResponse
 } from '@shared/types/pdfPreview'
 import type {
+  PdfDimensionRecordContext,
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
   PdfPreviewInvalidateReason,
@@ -116,6 +117,9 @@ export interface PdfPreviewState {
 export interface PdfPreviewRequestInput {
   html: string
   pageOptions?: PdfPreviewPageOptions
+  missingLabel?: string
+  knownDimensions?: Record<string, { width: number, height: number }>
+  dimensionRecordContext?: PdfDimensionRecordContext
   versions: PdfPreviewVersionSnapshot
   /** Local images the HTML references, as read when the preview was made. */
   resources?: PdfResourceSnapshot[]
@@ -172,6 +176,11 @@ export class PdfPreviewSession {
       ...input.versions,
       html: input.html,
       pageOptions: input.pageOptions,
+      ...(input.missingLabel ? { missingLabel: input.missingLabel } : {}),
+      ...(input.knownDimensions ? { knownDimensions: input.knownDimensions } : {}),
+      ...(input.dimensionRecordContext
+        ? { dimensionRecordContext: input.dimensionRecordContext }
+        : {}),
       // Main re-hashes these right before writing, after the native save dialog
       // returns; the renderer must not be the only line of defence.
       resources: input.resources ?? []

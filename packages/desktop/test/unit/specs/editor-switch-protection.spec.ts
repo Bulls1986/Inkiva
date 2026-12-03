@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isStaleEditorEvent } from '@/components/editorWithTabs/editorEventGuard'
+import { isStaleEditorEvent, pruneKeyedDocumentCollections } from '@/components/editorWithTabs/editorEventGuard'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const editorPath = resolve(here, '../../../src/renderer/src/components/editorWithTabs/editor.vue')
@@ -69,5 +69,37 @@ describe('editor tab switch protection', () => {
     const source = readEditor()
     expect(source).not.toContain('requestLink: openLinkCompletion')
     expect(source).toContain("bus.emit('format', 'link')")
+  })
+
+  it('prunes all per-tab collapse and synthetic-history bookkeeping on tab close and teardown', () => {
+    const mapA = new Map([['tab-live', [1]], ['tab-closed', [2]]])
+    const mapB = new Map([['tab-live', new Set(['h1'])], ['tab-closed', new Set(['h2'])]])
+    const setA = new Set(['tab-live', 'tab-closed'])
+    const setB = new Set(['tab-live', 'tab-closed'])
+
+    pruneKeyedDocumentCollections([mapA, mapB, setA, setB], new Set(['tab-live']))
+    expect(Array.from(mapA.keys())).toEqual(['tab-live'])
+    expect(Array.from(mapB.keys())).toEqual(['tab-live'])
+    expect(Array.from(setA)).toEqual(['tab-live'])
+    expect(Array.from(setB)).toEqual(['tab-live'])
+
+    pruneKeyedDocumentCollections([mapA, mapB, setA, setB], null)
+    expect(mapA.size).toBe(0)
+    expect(mapB.size).toBe(0)
+    expect(setA.size).toBe(0)
+    expect(setB.size).toBe(0)
+
+    const source = readEditor()
+    for (const collection of [
+      'syntheticHistoryByTab',
+      'headingCollapseByDocument',
+      'userTouchedByDocument',
+      'collapseRestoreSettled',
+      'collapseRestoreAttempted'
+    ]) {
+      expect(source).toMatch(new RegExp(`perTabBookkeepingCollections[\\s\\S]*${collection}`))
+    }
+    expect(source).toContain('pruneKeyedDocumentCollections(perTabBookkeepingCollections(), liveTabIds)')
+    expect(source).toContain('pruneKeyedDocumentCollections(perTabBookkeepingCollections(), null)')
   })
 })

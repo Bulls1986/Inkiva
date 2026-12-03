@@ -214,4 +214,66 @@ describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save fa
     const outcome = await session.save({ defaultPath: '/out/with-missing.pdf' })
     expect(outcome).toBe('saved')
   })
+
+  it('provides localized missing-image badge, known/unknown breakdown, pagination warning, and export-success count copy', () => {
+    for (const localeFile of ['static/locales/en.json', 'static/locales/zh-CN.json']) {
+      const root = readJson(localeFile)
+      const exportSettings = root.exportSettings as Record<string, unknown>
+      const preview = exportSettings.preview as Record<string, unknown>
+      const storeEditor = ((root.store as Record<string, unknown>)?.editor ?? {}) as Record<string, unknown>
+
+      expect(preview.missingImageLabel, `${localeFile} missingImageLabel`).toBeTruthy()
+      expect(preview.missingImagesSummary, `${localeFile} missingImagesSummary`).toBeTruthy()
+      expect(preview.missingKnownSizeTag, `${localeFile} missingKnownSizeTag`).toBeTruthy()
+      expect(preview.missingUnknownSizeTag, `${localeFile} missingUnknownSizeTag`).toBeTruthy()
+      expect(preview.missingUnknownPaginationNote, `${localeFile} missingUnknownPaginationNote`).toBeTruthy()
+      expect(storeEditor.exportSuccessMessageWithMissingImages, `${localeFile} exportSuccessMessageWithMissingImages`).toBeTruthy()
+    }
+  })
+
+  it('wires missingImages and missingImageCount into exportSettings footer, PdfPreviewPanel, and mt::export-success', () => {
+    const dialogSrc = readSrc('components/exportSettings/index.vue')
+    const panelSrc = readSrc('components/exportSettings/PdfPreviewPanel.vue')
+    const editorStoreSrc = readSrc('store/editor.ts')
+
+    expect(dialogSrc).toContain('previewState.missingImageCount')
+    expect(dialogSrc).toContain('previewState.missingImages')
+    expect(panelSrc).toContain('pdf-preview-missing-banner')
+    expect(panelSrc).toContain('pdf-missing-image-item')
+    expect(editorStoreSrc).toContain('missingImageCount')
+    expect(editorStoreSrc).toContain('exportSuccessMessageWithMissingImages')
+  })
+
+  it('Arch-P1-3 & UI-P1-1/2/3 contracts: tab-switch invalidation, AA footer contrast, compact surface min-height, and concise wrapping tags', () => {
+    const dialogSrc = readSrc('components/exportSettings/index.vue')
+    const panelSrc = readSrc('components/exportSettings/PdfPreviewPanel.vue')
+    const editorSrc = readSrc('components/editorWithTabs/editor.vue')
+    const enLocale = readJson('static/locales/en.json') as { exportSettings: { preview: { missingUnknownSizeTag: string } } }
+    const zhLocale = readJson('static/locales/zh-CN.json') as { exportSettings: { preview: { missingUnknownSizeTag: string } } }
+
+    // Arch-P1-3: composite `${id}:${revision}` documentVersion in both editor & dialog + watcher on currentFile?.id
+    expect(editorSrc).toMatch(/\$\{id\}:\$\{editorRuntime\.currentRevision\(id\)\}/)
+    expect(dialogSrc).toMatch(/\$\{id\}:\$\{documentRevisionSnapshots\.currentRevision\(id\)\}/)
+    expect(dialogSrc).toContain("pdfPreviewSession.invalidate('document')")
+    expect(dialogSrc).toContain('editorStore.currentFile?.id')
+    // Arch-P1-2: onImageDecoded guards documentContentSwitching & !matched
+    expect(editorSrc).toMatch(/onImageDecoded[\s\S]*documentContentSwitching/)
+    expect(editorSrc).toMatch(/if\s*\(!matched\)\s*return/)
+
+    // UI-P1-1: preserve 300px min-height in idle preview (#295 baseline) while lifting it when missing banner shows
+    const surfaceRule = /\.preview-surface\s*\{([^}]*)\}/.exec(panelSrc)?.[1] ?? ''
+    expect(surfaceRule).toContain('min-height: 300px')
+    expect(panelSrc).toMatch(/\.pdf-preview-panel\.has-missing-banner\s+\.preview-surface\s*\{[^}]*min-height:\s*0/)
+    expect(panelSrc).toContain("'has-missing-banner': showMissingBanner")
+
+    // UI-P1-2: .footer-status-detail uses --text-secondary (WCAG AA >= 4.5:1)
+    const detailRule = /\.footer-status-detail\s*\{([^}]*)\}/.exec(dialogSrc)?.[1] ?? ''
+    expect(detailRule).toContain('--text-secondary')
+    expect(detailRule).not.toContain('--text-tertiary')
+
+    // UI-P1-3: concise tags + narrow flex-wrap
+    expect(enLocale.exportSettings.preview.missingUnknownSizeTag).toBe('Compact placeholder')
+    expect(zhLocale.exportSettings.preview.missingUnknownSizeTag).toBe('紧凑占位')
+    expect(panelSrc).toMatch(/@media\s*\(max-width:\s*480px\)[\s\S]*flex-wrap:\s*wrap/)
+  })
 })

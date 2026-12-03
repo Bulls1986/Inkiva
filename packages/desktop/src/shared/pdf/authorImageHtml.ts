@@ -118,7 +118,7 @@ export const fileUrlToLocalPath = (rawUrl: string): string | null => {
   try {
     decoded = decodeURIComponent(pathPart)
   } catch {
-    decoded = withoutQuery.slice('file://'.length)
+    decoded = pathPart
   }
   if (/^\/[a-zA-Z]:[\\/]/.test(decoded)) decoded = decoded.slice(1)
   return decoded || null

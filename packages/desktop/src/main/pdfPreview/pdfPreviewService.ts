@@ -1,5 +1,6 @@
 import { getPdfPageOptions, type PdfPageSizeOptions } from './pageOptions'
 import type {
+  PdfDimensionRecordContext,
   PdfPreviewInvalidateReason,
   PdfPreviewMissingImageSummary
 } from '@shared/types/pdfPreview'
@@ -19,13 +20,29 @@ import type {
  *    native save dialog returns.
  */
 
+export interface PdfPrintPageLoadOptions {
+  missingLabel?: string
+  knownDimensions?: Record<string, { width: number, height: number }>
+  expectedImageSources?: Array<{ sourceIdentity?: string, rawSrc?: string }>
+}
+
+export interface PdfPrintPageResolvedDimension {
+  index: number
+  sourceUrl: string
+  naturalWidth: number
+  naturalHeight: number
+  boxWidth: number
+  boxHeight: number
+}
+
 export interface PdfPrintPageLoadResult {
   missingImages?: PdfPreviewMissingImageSummary[]
   selectedLocalPaths?: string[]
+  resolvedDimensions?: PdfPrintPageResolvedDimension[]
 }
 
 export interface PdfPrintPage {
-  loadHtml(html: string): Promise<void | PdfPrintPageLoadResult>
+  loadHtml(html: string, options?: PdfPrintPageLoadOptions): Promise<void | PdfPrintPageLoadResult>
   printToPdf(options: Record<string, unknown>): Promise<Uint8Array>
   destroy(): Promise<void>
 }
@@ -52,6 +69,9 @@ export interface PdfPreviewResourceIdentity {
 export interface PdfPreviewRequest extends PdfPreviewVersionKey {
   html: string
   pageOptions?: PdfPageSizeOptions
+  missingLabel?: string
+  knownDimensions?: Record<string, { width: number, height: number }>
+  dimensionRecordContext?: PdfDimensionRecordContext
   /** Local resources whose content the saved PDF depends on. */
   resources?: PdfPreviewResourceIdentity[]
 }
@@ -128,6 +148,14 @@ export interface PdfPreviewServiceDeps {
    * consumed. A closed window must never write, whatever the dialog returned.
    */
   isOwnerAlive?: () => boolean
+  /**
+   * Invoked once after a non-superseded artifact is published so main can
+   * persist settled image dimensions without recording canceled/stale runs.
+   */
+  onArtifactGenerated?(input: {
+    request: PdfPreviewRequest
+    resolvedDimensions: PdfPrintPageResolvedDimension[]
+  }): void
 }
 
 interface GenerationToken {
@@ -438,8 +466,22 @@ export class PdfPreviewService {
     const page = this.deps.createPrintPage(request.pageOptions)
     this.activePage = page
     try {
+      const expectedImageSources = request.dimensionRecordContext?.refs?.map((ref) => ({
+        sourceIdentity: ref.sourceIdentity,
+        rawSrc: ref.rawSrc
+      }))
+      const loadOptions: PdfPrintPageLoadOptions | undefined =
+        request.missingLabel || request.knownDimensions || (expectedImageSources && expectedImageSources.length > 0)
+          ? {
+            ...(request.missingLabel ? { missingLabel: request.missingLabel } : {}),
+            ...(request.knownDimensions ? { knownDimensions: request.knownDimensions } : {}),
+            ...(expectedImageSources && expectedImageSources.length > 0
+              ? { expectedImageSources }
+              : {})
+          }
+          : undefined
       const loadResult = await this.withTimeout(
-        page.loadHtml(request.html),
+        loadOptions ? page.loadHtml(request.html, loadOptions) : page.loadHtml(request.html),
         'The document could not be laid out.'
       )
       if (token.superseded) {
@@ -477,6 +519,13 @@ export class PdfPreviewService {
         missingImages,
         keyDocumentVersion: request.documentVersion,
         keySettingsVersion: request.settingsVersion
+      }
+      const resolvedDimensions =
+        loadResult && typeof loadResult === 'object' && Array.isArray(loadResult.resolvedDimensions)
+          ? loadResult.resolvedDimensions
+          : []
+      if (resolvedDimensions.length > 0) {
+        this.deps.onArtifactGenerated?.({ request, resolvedDimensions })
       }
       return {
         previewId: id,

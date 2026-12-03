@@ -471,11 +471,12 @@
               class="footer-status-title"
               :class="{
                 'is-error': previewState.status === 'failed' || previewState.saveFailed,
-                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && previewState.missingResources.length > 0)
+                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && effectiveMissingCount > 0)
               }"
               :data-status="previewState.status"
               :data-events="previewState.events.join(',')"
               :data-resources="previewState.resources.length"
+              :data-missing-count="effectiveMissingCount"
               data-testid="pdf-preview-status"
             >
               {{ footerStatusTitle }}
@@ -823,13 +824,22 @@ const footerStatusTitle = computed(() => {
   }
 })
 
+const effectiveMissingCount = computed(() => {
+  if (previewState.missingImageCount > 0) return previewState.missingImageCount
+  if (previewState.missingImages.length > 0) return previewState.missingImages.length
+  return previewState.missingResources.length
+})
+
 const footerStatusDetail = computed(() => {
   if (previewState.saveFailed && previewState.status === 'ready') {
     return t('exportSettings.preview.saveFailedDetail')
   }
-  if (previewState.status === 'ready' && previewState.missingResources.length > 0) {
+  if (
+    (previewState.status === 'ready' || previewState.status === 'saved') &&
+    effectiveMissingCount.value > 0
+  ) {
     return t('exportSettings.preview.missingResources', {
-      count: previewState.missingResources.length
+      count: effectiveMissingCount.value
     })
   }
   switch (previewState.status) {
@@ -938,6 +948,16 @@ watch(showExportSettingsDialog, (visible) => {
   }
 })
 
+watch(
+  () => editorStore.currentFile?.id,
+  (nextId, prevId) => {
+    if (!showExportSettingsDialog.value || nextId === prevId) return
+    if (previewState.versions || previewState.status !== 'idle') {
+      pdfPreviewSession.invalidate('document')
+    }
+  }
+)
+
 const handleGeneratePreview = () => {
   if (hasInvalidMargin.value) {
     activeName.value = 'page'
@@ -951,7 +971,7 @@ const handleGeneratePreview = () => {
 const currentDocumentVersion = (): string | null => {
   const id = editorStore.currentFile?.id
   if (!id) return null
-  return String(documentRevisionSnapshots.currentRevision(id))
+  return `${id}:${documentRevisionSnapshots.currentRevision(id)}`
 }
 
 const handleSavePreview = async () => {
@@ -1266,12 +1286,12 @@ const loadThemesFromDisk = async () => {
 }
 
 .footer-status-title.is-warning {
-  color: #9a4d0c;
+  color: var(--color-warning-text, #9a4d0c);
 }
 
 .footer-status-detail {
   font-size: 12px;
-  color: var(--text-tertiary, var(--editorColor50, #6b7280));
+  color: var(--text-secondary, #59636e);
   word-break: break-word;
 }
 
@@ -1379,10 +1399,6 @@ const loadThemesFromDisk = async () => {
 .print-settings-dialog.is-native-save-hidden .el-overlay,
 .print-settings-dialog.is-native-save-hidden .el-dialog {
   display: none !important;
-}
-
-:root[data-inkiva-appearance='dark'] .print-settings-dialog .footer-status-title.is-warning {
-  color: #fbbf24;
 }
 
 .print-settings-dialog--pdf .el-dialog.ag-dialog-table {

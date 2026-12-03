@@ -406,7 +406,15 @@
       "saveFailedTitle": "Could not save PDF",
       "saveFailedDetail": "Preview and current page are kept. Choose another path or retry.",
       "lastPreviewBadge": "Last preview",
+      "missingImageLabel": "Missing image",
       "missingResources": "{count} missing image placeholder(s); preview can still be saved",
+      "missingImagesSummary": "{count} missing image placeholder(s); PDF can still be saved",
+      "missingImagesKnownOnly": "{count} missing image placeholder(s) keeping frame size; PDF can still be saved",
+      "missingImagesUnknownPagination": "{count} missing image placeholder(s) ({unknownCount} compact); pagination may shift once images are restored. PDF can still be saved",
+      "missingKnownSizeTag": "Known size",
+      "missingUnknownSizeTag": "Compact placeholder",
+      "missingUnknownPaginationNote": "Compact placeholders do not preserve final image dimensions, so page breaks may change after images are restored.",
+      "missingUnnamedImage": "Image #{index}",
       "pagePlaceholderEmpty": "PDF page",
       "pagePlaceholderFailed": "No preview available",
       "previous": "Previous",
@@ -1077,6 +1085,7 @@
       "errorWhileProtectingDraft": "Inkiva could not protect the latest draft for recovery: {msg}",
       "exportSuccessTitle": "Exported successfully",
       "exportSuccessMessage": "Exported \"{name}\" successfully!",
+      "exportSuccessMessageWithMissingImages": "Exported \"{name}\" with {count} missing image placeholder(s).",
       "fileRemovedOnDisk": "\"{name}\" has been removed on disk.",
       "fileChangedOnDisk": "\"{name}\" has been changed on disk. Do you want to reload it?"
     }

@@ -26,8 +26,30 @@ export type PdfPreviewInvalidateReason = 'settings' | 'document' | 'resources'
 export interface PdfPreviewMissingImageSummary {
   index: number
   alt: string
+  displayName?: string
   knownSize: boolean
   layoutKind: 'block' | 'inline'
+}
+
+export interface PdfDimensionRecordReference {
+  occurrenceKey: string
+  syntaxKind: 'markdown' | 'reference' | 'html'
+  rawSrc: string
+  sourceIdentity: string
+  refLabel?: string
+  declaredWidth?: string | number | null
+  declaredHeight?: string | number | null
+  blockContainerKind: string
+  prevContext: string
+  nextContext: string
+}
+
+export interface PdfDimensionRecordContext {
+  documentPath?: string | null
+  ephemeralDocId?: string
+  snapshotHash?: string | null
+  layoutSignature?: string
+  refs: PdfDimensionRecordReference[]
 }
 
 export interface PdfImageDimensionReport {
@@ -76,6 +98,15 @@ export interface PdfResolvedImageDimension {
   lastBoxWidth?: number
   lastBoxHeight?: number
   layoutSignature?: string
+  sourceIdentity?: string
+  rawSrc?: string
+}
+
+export interface PdfKnownImageDimensionHint {
+  width: number
+  height: number
+  sourceIdentity?: string
+  rawSrc?: string
 }
 
 export interface PdfPreviewPageOptions {
@@ -97,6 +128,12 @@ export interface PdfPreviewVersionKey {
 export interface PdfPreviewGenerateRequest extends PdfPreviewVersionKey {
   html: string
   pageOptions?: PdfPreviewPageOptions
+  /** Localized short placeholder label ("图片缺失" / "Missing image") for printed PDF output. */
+  missingLabel?: string
+  /** Known natural or box dimensions keyed by image index/source for missing placeholders. */
+  knownDimensions?: Record<string, PdfKnownImageDimensionHint>
+  /** Context for recording settled PDF image frames after successful non-superseded generation. */
+  dimensionRecordContext?: PdfDimensionRecordContext
   /**
    * Local images the HTML embeds, with the SHA-256 of their bytes at generation
    * time (`null` = unreadable then). Main re-hashes them right before writing,
