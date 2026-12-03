@@ -411,6 +411,8 @@ test.describe.serial('UI-14 visual regression baseline', () => {
       await expect(recovery.page.getByTestId('recovery-markdown-preview')).toContainText(
         'Unsaved edition'
       )
+      // UX-71-01: Recovery Center truncates long paths with ellipsis so the
+      // version toggle stays on one line without horizontal overflow.
       await capture(recovery.page, 'v05-recovery-decision')
       expect(fs.readFileSync(documentPath, 'utf8')).toBe('# Saved edition\n')
     } finally {
