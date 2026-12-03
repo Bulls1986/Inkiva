@@ -60,6 +60,19 @@ describe('UX-71-06: Help menu deduplication and live Inkiva docs routing', () =>
     expect(hasDoubledSeparator).toBe(false)
   })
 
+  it('avoids consecutive visible separators on Linux when checkForUpdates is hidden', async() => {
+    const originalPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    try {
+      const submenu = await buildHelpSubmenu()
+      const visible = submenu.filter((item) => item.visible !== false)
+      const hasDoubledSeparator = visible.some((item, index) => item.type === 'separator' && visible[index + 1]?.type === 'separator')
+      expect(hasDoubledSeparator).toBe(false)
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
   it('routes markdownReference to live bilingual inkiva.net docs URLs by active language', async() => {
     const submenu = await buildHelpSubmenu()
     const markdownItem = submenu.find((item) => item.label === 'menu.help.markdownReference')

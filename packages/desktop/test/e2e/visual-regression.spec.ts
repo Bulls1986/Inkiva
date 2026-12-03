@@ -227,7 +227,7 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     // refresh is gated on Linux CI visual review after P1 fixes.
     test.info().annotations.push({
       type: 'visual-baseline',
-      description: 'pdf export dialog: preview-left + settings-right, up to 1120px'
+      description: 'UX-71-05 pdf export dialog: 28x28 close button, --surface-chrome preview stage, preview-left + settings-right up to 1120px'
     })
     const dialogLaunch = await launchWithMarkdown(MARKDOWN_KITCHEN_SINK)
     try {

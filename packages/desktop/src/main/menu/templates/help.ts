@@ -52,7 +52,8 @@ export default function(): MenuItemConstructorOptions {
 
   submenu.push(
     {
-      type: 'separator'
+      type: 'separator',
+      visible: process.platform !== 'linux'
     },
     {
       id: 'checkForUpdatesMenuItem',
