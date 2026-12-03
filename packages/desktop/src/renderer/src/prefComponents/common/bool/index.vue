@@ -160,7 +160,7 @@ const handleSwitchChange = (value: boolean | string | number) => {
   border: 1px solid transparent;
   background-color: var(--el-switch-off-color);
   box-sizing: border-box;
-  transition: background-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+  transition: background-color var(--motion-normal) ease, box-shadow var(--motion-fast) ease;
 }
 
 .pref-switch-item :deep(.el-switch:not(.is-checked):not(.is-disabled):hover .el-switch__core) {
