@@ -16,13 +16,13 @@ Inkiva is a desktop document editor, not a hosted writing service, knowledge-bas
 
 ## Product capabilities
 
-- In-place WYSIWYG Markdown editing, with a source editing mode.
+- In-place WYSIWYG Markdown editing with section folding by heading and a source editing mode.
 - CommonMark and GitHub Flavored Markdown support.
 - Ordinary local Markdown files and folders; documents remain standard Markdown.
 - Tabs, document outline, Quick Open, folder navigation and search.
 - Autosave, local history and crash recovery.
 - KaTeX mathematics and Mermaid, PlantUML, Flowchart and Vega-Lite diagrams.
-- HTML and PDF export.
+- HTML export and paginated PDF export with live preview, optional page numbers, and missing-image placeholders.
 - Light, Dark and Paper appearances.
 
 ## Platform and license

@@ -1,3 +1,29 @@
+## v0.7.0 — Long-form folding and paginated PDF export
+
+Published 2026-12-03.
+
+**Features**
+
+- **Heading section folding**: Collapse and expand H1–H6 sections directly in the WYSIWYG editor (pointer or keyboard), with nested heading states preserved. Navigating via Outline, in-document Find, or in-document heading links expands only the blocking ancestors. Folding affects display only—saving, copying, Source Code Mode, and exports always keep the full document.
+- **Cross-session folding persistence**: Collapse states for saved documents are stored by file identity and restored when reopening the document.
+- **Paginated PDF preview and same-artifact save**: Generate and refresh an actual paginated PDF preview inside the overhauled Export Options dialog, inspect page count and layout page by page, and save the exact generated PDF without re-rendering or race-condition overwrites.
+- **Automatic PDF page numbers**: Opt-in **Show page numbers** control in Header & Footer renders centered `Page N / M` (`第 N / M 页`) on its own line below the footer inside the bottom margin, with a layout guard that blocks saving if body, footer, and page number would collide.
+- **Missing-image placeholders in PDF export**: Missing local images render as visible placeholders inside an isolated print shell—preserving known image dimensions where available, flagging compact placeholders whose pagination may shift, and summarizing missing counts in a privacy-safe banner without blocking export or altering source Markdown.
+
+**Fixes and improvements**
+
+- Fixed long-document PDF and print footers overlapping body text by moving footers into CSS `@page` margin boxes.
+- Fixed a save-dialog race that could write a stale PDF artifact after export settings changed.
+- Fixed dismissed recovery banners reappearing after restarting the application.
+- Fixed sidebar scrollbars overlapping the resize handle by reserving a dedicated scrollbar gutter.
+- Unified user-facing English and Chinese UI copy and user guides from "workspace / 工作区" to "opened folder / 已打开的文件夹" and "open documents / 已打开的文档".
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth. No proprietary syntax or separate document database is introduced.
+- Official desktop packages are published for Windows x64 and macOS Intel/Apple Silicon.
+- macOS packages remain unsigned and not notarized. Gatekeeper may require an explicit first-launch approval; follow the instructions on the [v0.7.0 release page](https://github.com/Bulls1986/Inkiva/releases/tag/v0.7.0).
+
 ## v0.6.0 — Document navigation and asset experience
 
 Published 2026-10-29.
