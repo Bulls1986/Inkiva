@@ -192,6 +192,13 @@ test.describe.serial('UI-14 visual regression baseline', () => {
   })
 
   test('captures the preferences surface', async() => {
+    // UX-71-04 intentionally removes immediate-effect text noise, switches
+    // delayed labels to pills, normalizes range typography, and updates switch
+    // track/knob styling; regenerate the Linux baseline without relaxing tolerances.
+    test.info().annotations.push({
+      type: 'visual-baseline',
+      description: 'UX-71-04 preferences polish (pill status, tabular range, solid switch track)'
+    })
     const settingsPage = await openPreferences(app, page)
     try {
       await settingsPage.emulateMedia({ reducedMotion: 'reduce' })

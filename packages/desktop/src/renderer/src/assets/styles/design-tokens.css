@@ -65,6 +65,9 @@
   --icon-disabled: #aab2bb;
   --checkbox-border: #7B8794;
   --checkbox-bg: transparent;
+  --switch-off-bg: #C4CCD4;
+  --switch-off-hover: #AEB8C2;
+  --switch-off-knob: #FFFFFF;
 
   /* Shape, spacing, and type */
   --radius-sm: 4px;
@@ -169,6 +172,9 @@
   --icon-disabled: #5d6672;
   --checkbox-border: #7F8996;
   --checkbox-bg: transparent;
+  --switch-off-bg: #454C56;
+  --switch-off-hover: #545D6A;
+  --switch-off-knob: #E8EBF0;
   --elevation-floating: 0 8px 24px rgb(0 0 0 / 32%);
   --focus-ring: 0 0 0 2px rgb(91 156 255 / 32%);
 }
@@ -203,6 +209,9 @@
   --icon-disabled: #B1B5B9;
   --checkbox-border: #7A8187;
   --checkbox-bg: transparent;
+  --switch-off-bg: #C2C6C1;
+  --switch-off-hover: #AEB3AD;
+  --switch-off-knob: #FFFFFF;
 }
 
 @media (prefers-reduced-motion: reduce) {

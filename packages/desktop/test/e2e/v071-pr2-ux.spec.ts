@@ -118,6 +118,48 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
       expect(switchStyle.width).toBe('36px')
       expect(switchStyle.height).toBe('20px')
 
+      const readOffSwitchColors = async(appearance: 'light' | 'dark' | 'paper') => {
+        await setUserPreferences(settingsPage, { theme: appearance })
+        await expect
+          .poll(() =>
+            settingsPage.evaluate(() => document.documentElement.getAttribute('data-inkiva-appearance'))
+          )
+          .toBe(appearance)
+        const offCore = settingsPage.locator('.pref-switch-item .el-switch:not(.is-checked) .el-switch__core').first()
+        const offKnob = settingsPage.locator('.pref-switch-item .el-switch:not(.is-checked) .el-switch__action').first()
+        await expect(offCore).toBeVisible({ timeout: 5000 })
+        return {
+          track: offCore,
+          knob: offKnob
+        }
+      }
+
+      const lightSwitch = await readOffSwitchColors('light')
+      await expect
+        .poll(() => lightSwitch.track.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe('rgb(196, 204, 212)')
+      await expect
+        .poll(() => lightSwitch.knob.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe('rgb(255, 255, 255)')
+
+      const darkSwitch = await readOffSwitchColors('dark')
+      await expect
+        .poll(() => darkSwitch.track.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe('rgb(69, 76, 86)')
+      await expect
+        .poll(() => darkSwitch.knob.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe('rgb(232, 235, 240)')
+
+      const paperSwitch = await readOffSwitchColors('paper')
+      await expect
+        .poll(() => paperSwitch.track.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe('rgb(194, 198, 193)')
+      await expect
+        .poll(() => paperSwitch.knob.evaluate((el) => getComputedStyle(el).backgroundColor))
+        .toBe('rgb(255, 255, 255)')
+
+      await setUserPreferences(settingsPage, { theme: 'light' })
+
       await settingsPage.locator('.pref-sidebar .item').filter({ hasText: /Markdown/ }).click()
       await expect(settingsPage.locator('.pref-markdown')).toBeVisible({ timeout: 5000 })
       const mdText = await settingsPage.locator('.pref-markdown').innerText()

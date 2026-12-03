@@ -74,6 +74,10 @@ describe('UX-71-04: preferences status pill, switch scoping, range typography, a
     expect(boolSrc).toContain('gap: 6px 8px')
     expect(boolSrc).toContain('padding-right: 16px')
     expect(boolSrc).toContain('--color-accent-solid')
+    expect(boolSrc).toContain('var(--switch-off-bg)')
+    expect(boolSrc).toContain('var(--switch-off-hover)')
+    expect(boolSrc).toContain('var(--switch-off-knob)')
+    expect(boolSrc).not.toContain(':global(')
     expect(boolSrc).not.toMatch(/\n<style>\s*\n/)
   })
 

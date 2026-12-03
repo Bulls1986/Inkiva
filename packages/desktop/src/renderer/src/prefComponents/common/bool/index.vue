@@ -136,20 +136,7 @@ const handleSwitchChange = (value: boolean | string | number) => {
 .pref-switch-item :deep(.el-switch) {
   flex-shrink: 0;
   --el-switch-on-color: var(--color-accent-solid);
-  --el-switch-off-color: #C4CCD4;
-  --switch-off-hover: #AEB8C2;
-  --switch-off-knob: #ffffff;
-}
-
-:global(:root[data-inkiva-appearance='paper']) .pref-switch-item :deep(.el-switch) {
-  --el-switch-off-color: #C2C6C1;
-  --switch-off-hover: #AEB3AD;
-}
-
-:global(:root[data-inkiva-appearance='dark']) .pref-switch-item :deep(.el-switch) {
-  --el-switch-off-color: #454C56;
-  --switch-off-hover: #545D6A;
-  --switch-off-knob: #E8EBF0;
+  --el-switch-off-color: var(--switch-off-bg);
 }
 
 .pref-switch-item :deep(.el-switch__core) {
