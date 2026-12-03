@@ -22,6 +22,16 @@
         >
           {{ t('exportSettings.title') }}
         </h3>
+        <button
+          type="button"
+          class="dialog-close-btn"
+          data-testid="export-settings-close"
+          :aria-label="t('dialog.close')"
+          :disabled="hiddenForNativeSave || previewState.status === 'saving'"
+          @click="handleCancelPreview"
+        >
+          ×
+        </button>
       </div>
 
       <div
@@ -1156,13 +1166,53 @@ const loadThemesFromDisk = async () => {
   user-select: none;
 }
 
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .dialog-header h3 {
-  margin: 0 0 12px 0;
+  margin: 0;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--text-primary, #1f2329);
   outline: none;
+}
+
+.dialog-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--hit-target-sm, 28px);
+  height: var(--hit-target-sm, 28px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--icon-secondary, var(--floatFontColor, #6b7280));
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dialog-close-btn:hover:not(:disabled) {
+  color: var(--text-primary, #1f2329);
+  background: var(--surface-hover, var(--itemBgColor, rgba(0, 0, 0, 0.05)));
+}
+
+.dialog-close-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--themeColor));
+}
+
+.dialog-close-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .row {
@@ -1570,7 +1620,7 @@ const loadThemesFromDisk = async () => {
 }
 
 .print-settings-dialog .margin-field .el-input-number,
-.print-settings-dialog .custom-size-field .el-input-number {
+.print-settings-dialog .custom-size-field .print-settings-dialog .el-input-number {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -1581,7 +1631,7 @@ const loadThemesFromDisk = async () => {
   width: 5px;
 }
 
-.el-input-number {
+.print-settings-dialog .el-input-number {
   & div {
     background: var(--inputBgColor);
   }

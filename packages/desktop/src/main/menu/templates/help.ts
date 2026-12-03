@@ -1,36 +1,20 @@
 import { shell, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { getInkivaDocsUrl } from 'common/docs'
 import * as actions from '../actions/help'
-import { t } from '../../i18n'
+import { getCurrentLanguage, t } from '../../i18n'
 
 export default function(): MenuItemConstructorOptions {
   const submenu: MenuItemConstructorOptions[] = [
     {
       label: t('menu.help.markdownReference'),
       click() {
-        shell.openExternal(
-          'https://github.com/Bulls1986/Inkiva/blob/develop/packages/website/content/docs/end-user/MARKDOWN_SYNTAX.md'
-        )
+        shell.openExternal(getInkivaDocsUrl('markdown-syntax', getCurrentLanguage()))
       }
     },
     {
       label: t('menu.help.changelog'),
       click() {
         shell.openExternal('https://github.com/Bulls1986/Inkiva/releases')
-      }
-    },
-    {
-      type: 'separator'
-    },
-    {
-      label: t('menu.help.followUs'),
-      click() {
-        shell.openExternal('https://github.com/Bulls1986/Inkiva')
-      }
-    },
-    {
-      label: t('menu.help.support'),
-      click() {
-        shell.openExternal('https://github.com/Bulls1986/Inkiva')
       }
     },
     {

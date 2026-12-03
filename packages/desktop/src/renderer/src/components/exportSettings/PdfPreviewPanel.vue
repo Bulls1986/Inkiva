@@ -313,7 +313,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   min-height: 300px;
   overflow: hidden;
-  background: var(--surface-subtle, var(--editorBgColor, #f5f5f5));
+  background: var(--surface-chrome, var(--editorBgColor, #f5f5f5));
   border: 1px solid var(--border-subtle, var(--borderColor, #ddd));
   border-radius: 6px;
   padding: 12px;
@@ -328,8 +328,14 @@ onBeforeUnmount(() => {
   display: block;
   max-width: 100%;
   max-height: 100%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  border: 1px solid rgb(15 23 42 / 8%);
+  box-shadow: 0 2px 10px rgb(15 23 42 / 10%);
   background: #fff;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .preview-canvas {
+  border-color: rgb(255 255 255 / 8%);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 36%);
 }
 
 .preview-placeholder {
