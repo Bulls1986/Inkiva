@@ -340,4 +340,43 @@ describe('page-number layout check on the generated PDF', () => {
       })
     ).toBeNull()
   })
+
+  it('normalizes CJK Radicals Supplement codepoints (e.g. U+2EDA ⻚ from NotoSansCJK ToUnicode) before matching', () => {
+    // Measured Linux Ubuntu 24.04 + fonts-noto-cjk (NotoSansCJK-Regular.ttc) Chromium footerTemplate
+    // splits "第 1 / 2 页" and maps '页' (U+9875) to U+2EDA ('⻚'), which String.normalize('NFKC') leaves unchanged.
+    const linuxNoFooterItems = [
+      { text: '正文最后一行', top: 731.0, bottom: 746.7, height: 15.7, x: 56.68, width: 120 },
+      { text: '第 1 / 2', top: 818.25, bottom: 825, height: 6.75, x: 283.14, width: 21.44 },
+      { text: '\u2EDA', top: 818.25, bottom: 825, height: 6.75, x: 306.09, width: 6.75 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 20 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: [],
+        items: linuxNoFooterItems
+      })
+    ).toBeNull()
+
+    // Other CJK Radicals Supplement codepoints in footer / pattern (e.g. ⻋/车 U+2ECB, ⻔/门 U+2ED4, ⻨/麦 U+2EE8)
+    // must match and must NOT be misclassified as body when spaced closely to the number band.
+    const linuxRadicalFooterCollision = [
+      { text: '正文最后一行', top: 731.0, bottom: 746.7, height: 15.7, x: 56.68, width: 120 },
+      { text: '\u2ECB\u2ED4', top: 809.5, bottom: 818.0, height: 8.5, x: 285.0, width: 24 },
+      { text: '第 1 / 2', top: 818.25, bottom: 825, height: 6.75, x: 283.14, width: 21.44 },
+      { text: '\u2EDA', top: 818.25, bottom: 825, height: 6.75, x: 306.09, width: 6.75 }
+    ]
+    expect(
+      checkPageNumberLayout({
+        pageIndex: 0,
+        pageHeightPt: 841.89,
+        bottomMarginPt: 5 * (72 / 25.4),
+        pattern: '第 %page% / %total% 页',
+        footerTexts: ['车门'],
+        items: linuxRadicalFooterCollision
+      })
+    ).toBe('number-touches-text')
+  })
 })

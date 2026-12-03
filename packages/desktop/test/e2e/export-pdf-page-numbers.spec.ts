@@ -12,6 +12,7 @@ import {
   sendIpcToRenderer,
   switchLanguage
 } from './helpers'
+import { compactPdfText } from '../../src/renderer/src/services/pageNumberLayoutCheck'
 
 // P5 acceptance, read out of the saved PDF itself (text + geometry through
 // PDF.js in this process):
@@ -73,7 +74,7 @@ const FOOTER_MARKS = [
   'P5-SYS-PRINT-FOOTER'
 ]
 
-const normalizeCompactText = (value: string): string => value.normalize('NFKC').replace(/\s+/g, '')
+const normalizeCompactText = (value: string): string => compactPdfText(value)
 const NORMALIZED_FOOTER_MARKS = FOOTER_MARKS.map((mark) => normalizeCompactText(mark))
 
 interface Row { anchorTop: number, anchorBottom: number, top: number, bottom: number, x: number, text: string }
@@ -144,7 +145,7 @@ const readPdf = async(file: string): Promise<PageReport[]> => {
       (row) =>
         row.top > bandStart &&
         normalizeCompactText(row.text).length <= 40 &&
-        NUMBER_ROW_RE.test(row.text.normalize('NFKC'))
+        NUMBER_ROW_RE.test(normalizeCompactText(row.text))
     )
     const footerRows = rows.filter((row) => {
       const compact = normalizeCompactText(row.text)
@@ -162,7 +163,7 @@ const readPdf = async(file: string): Promise<PageReport[]> => {
     const footerBox = box(footerRows)
     const bodyBox = box(bodyRows)
     const match = numberRows.length
-      ? NUMBER_ROW_RE.exec(numberRows[0].text.normalize('NFKC'))
+      ? NUMBER_ROW_RE.exec(normalizeCompactText(numberRows[0].text))
       : null
     pages.push({
       index,
@@ -202,7 +203,18 @@ const stubSaveDialog = async(app: ElectronApplication, targetPath: string): Prom
   }, targetPath)
 }
 
+const waitForExportReady = async(page: Page): Promise<void> => {
+  await page.waitForFunction(
+    () =>
+      (globalThis as unknown as { __inkiva_pdf_preview_ready__?: boolean })
+        .__inkiva_pdf_preview_ready__ === true,
+    undefined,
+    { timeout: 30000 }
+  )
+}
+
 const openFromMenu = async(app: ElectronApplication, page: Page): Promise<void> => {
+  await waitForExportReady(page)
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
   await page.locator('[data-testid="pdf-preview-generate"]').waitFor({
     state: 'visible',
@@ -215,10 +227,14 @@ const openHeaderFooterTab = async(page: Page): Promise<void> => {
 }
 
 const setFooterType = async(page: Page, index: 0 | 1 | 2): Promise<void> => {
+  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
   await page.locator('.pref-select-item', { hasText: /Footer type|页脚类型/ })
     .locator('.el-select')
     .click()
-  await page.locator('.el-select-dropdown:visible .el-select-dropdown__item').nth(index).click()
+  const dropdown = page.locator('.el-select-dropdown:visible').last()
+  await dropdown.waitFor({ state: 'visible', timeout: 10000 })
+  await dropdown.locator('.el-select-dropdown__item').nth(index).click()
+  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
 }
 
 const setSingleCellFooter = async(page: Page, text: string): Promise<void> => {
@@ -679,25 +695,38 @@ test.describe('P5 page numbers in the saved PDF', () => {
     const { app, page } = await launchWithMarkdown(ZH_REPORT)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-p5-print-'))
     const out = path.join(dir, 'print.pdf')
+    const errFile = path.join(dir, 'print.error')
     try {
       await waitForMenuReady(app)
-      await app.evaluate(({ BrowserWindow }) => {
-        const g = globalThis as unknown as { __inkivaP5PrintPdf?: number[] | null }
-        g.__inkivaP5PrintPdf = null
-        const win = BrowserWindow.getAllWindows()[0]
-        ;(win.webContents as unknown as { print: unknown }).print = async(
-          _opts: unknown,
-          onDone?: (success: boolean, reason: string) => void
-        ) => {
-          try {
-            const data = await win.webContents.printToPDF({ printBackground: true })
-            g.__inkivaP5PrintPdf = Array.from(data)
-            onDone?.(true, '')
-          } catch (err) {
-            onDone?.(false, String(err))
+      await waitForExportReady(page)
+      await app.evaluate(
+        ({ BrowserWindow }, { pdfPath, errorPath }) => {
+          const fsMain = (
+            process as unknown as { getBuiltinModule?: (id: string) => typeof fs }
+          ).getBuiltinModule?.('node:fs')
+          if (!fsMain) throw new Error('process.getBuiltinModule("node:fs") unavailable')
+          const win = BrowserWindow.getAllWindows()[0]
+          win.webContents.once('render-process-gone', (_e, details) => {
+            fsMain.writeFileSync(errorPath, `render-process-gone: ${details.reason}`, 'utf8')
+          })
+          ;(win.webContents as unknown as { print: unknown }).print = async(
+            _opts: unknown,
+            onDone?: (success: boolean, reason: string) => void
+          ) => {
+            try {
+              const data = await win.webContents.printToPDF({ printBackground: true })
+              const tmpPath = `${pdfPath}.tmp`
+              fsMain.writeFileSync(tmpPath, data)
+              fsMain.renameSync(tmpPath, pdfPath)
+              onDone?.(true, '')
+            } catch (err) {
+              fsMain.writeFileSync(errorPath, String(err), 'utf8')
+              onDone?.(false, String(err))
+            }
           }
-        }
-      })
+        },
+        { pdfPath: out, errorPath: errFile }
+      )
 
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'print')
       await page.locator('.print-settings-dialog .button-controlls .button-primary').waitFor({
@@ -709,20 +738,11 @@ test.describe('P5 page numbers in the saved PDF', () => {
 
       await page.locator('.print-settings-dialog .button-controlls .button-primary').click()
       await expect
-        .poll(
-          () =>
-            app.evaluate(() => {
-              const g = globalThis as unknown as { __inkivaP5PrintPdf?: number[] | null }
-              return g.__inkivaP5PrintPdf ? g.__inkivaP5PrintPdf.length : 0
-            }),
-          { timeout: 90000 }
-        )
-        .toBeGreaterThan(0)
-      const bytes = await app.evaluate(() => {
-        const g = globalThis as unknown as { __inkivaP5PrintPdf?: number[] | null }
-        return g.__inkivaP5PrintPdf ?? []
-      })
-      fs.writeFileSync(out, Buffer.from(bytes))
+        .poll(() => fs.existsSync(out) || fs.existsSync(errFile), { timeout: 90000 })
+        .toBe(true)
+      if (fs.existsSync(errFile)) {
+        throw new Error(fs.readFileSync(errFile, 'utf8'))
+      }
 
       const pages = await readPdf(out)
       expect(pages.length).toBeGreaterThanOrEqual(3)
