@@ -16,6 +16,7 @@ import { mainPerformance, mainProcessPerformanceMonitor } from '../performance/r
 import { canonicalPathKey } from '../session/pathCanonicalizer'
 import { createBlankRestorePlan, type RestorePlan } from '../session/restorePlan'
 import { LinkNavigationIntents } from './linkNavigationIntents'
+import { WINDOW_PRELOAD_READY_CHANNEL } from '@shared/types/ipc'
 
 type RawMarkdownDocument = Awaited<ReturnType<typeof loadMarkdownFile>>
 
@@ -65,6 +66,17 @@ class EditorWindow extends BaseWindow {
   private _deferredRestorePlan: RestorePlan | null
   private _deferredContentReady: Promise<void> | null
   private _deferredContentResolver: (() => void) | null
+  private _preloadReady = false
+  private _didFinishLoad = false
+  private _roundBootstrapped = false
+  private _bootstrapRoundKind: 'initial' | 'reload' = 'initial'
+  private _initialBootstrapOptions: {
+    addBlankTab: boolean
+    restoreLayoutState: boolean
+    sideBarVisibility: boolean
+    tabBarVisibility: boolean
+    sourceCodeModeEnabled: boolean
+  } | null = null
 
   public bufferStoreInfo: BufferStoreInfo | null
 
@@ -152,6 +164,17 @@ class EditorWindow extends BaseWindow {
     const rendererWebContents = win.webContents
     let rendererInitialized = false
     let editorInteractive = false
+    this._preloadReady = false
+    this._didFinishLoad = false
+    this._roundBootstrapped = false
+    this._bootstrapRoundKind = 'initial'
+    this._initialBootstrapOptions = {
+      addBlankTab,
+      restoreLayoutState: !!restoreLayoutState,
+      sideBarVisibility: resolvedSideBarVisibility,
+      tabBarVisibility: resolvedTabBarVisibility,
+      sourceCodeModeEnabled: resolvedSourceCodeModeEnabled
+    }
 
     // The bootstrap handshake only means the renderer can receive state. The
     // editor is interactive only after the first Muya document has mounted,
@@ -159,7 +182,10 @@ class EditorWindow extends BaseWindow {
     const onRendererIpcMessage = (event: IpcMainEvent, channel: string): void => {
       if (event.sender !== rendererWebContents) return
 
-      if (channel === 'mt::window-initialized') {
+      if (channel === WINDOW_PRELOAD_READY_CHANNEL) {
+        this._preloadReady = true
+        this._tryCompleteBootstrap()
+      } else if (channel === 'mt::window-initialized') {
         rendererInitialized = true
         this.emit('window-renderer-ready')
       } else if (channel === 'mt::document-editable' && !editorInteractive) {
@@ -206,40 +232,18 @@ class EditorWindow extends BaseWindow {
     // Attach load lifecycle handlers before starting navigation, then start the
     // renderer immediately. The lightweight HTML shell can now paint while the
     // rest of the main-process menu/spellcheck/listener setup continues.
-    win.webContents.once('did-finish-load', () => {
-      this.lifecycle = WindowLifecycle.READY
-      this.emit('window-ready')
-      this.bringToFront()
+    rendererWebContents.on('did-finish-load', () => {
+      this._didFinishLoad = true
+      this._tryCompleteBootstrap()
+    })
 
-      const lineEnding = preferences.getPreferredEol()
-      appMenu.updateLineEndingMenu(this.id!, lineEnding)
-
-      win!.webContents.send('mt::bootstrap-editor', {
-        addBlankTab,
-        markdownList: this.bufferStoreInfo!.filePath ? [] : this._markdownToOpen,
-        lineEnding,
-        restoreLayoutState,
-        sideBarVisibility: resolvedSideBarVisibility,
-        tabBarVisibility: resolvedTabBarVisibility,
-        sourceCodeModeEnabled: resolvedSourceCodeModeEnabled
-      })
-
-      if (this._contentDeferred) {
-        this._applyDeferredRestorePlan()
-      } else if (this.bufferStoreInfo!.filePath) {
-        void this._restoreAllState()
-      } else {
-        this._doOpenFilesToOpen()
-        this._markdownToOpen!.length = 0
+    rendererWebContents.on('zoom-changed', (_event, zoomDirection) => {
+      if (!win || win.isDestroyed()) return
+      if (zoomDirection === 'in') {
+        zoomIn(win)
+      } else if (zoomDirection === 'out') {
+        zoomOut(win)
       }
-
-      win!.webContents.on('zoom-changed', (_event, zoomDirection) => {
-        if (zoomDirection === 'in') {
-          zoomIn(win!)
-        } else if (zoomDirection === 'out') {
-          zoomOut(win!)
-        }
-      })
     })
 
     win.webContents.once('did-fail-load', (_event, errorCode, errorDescription, url) => {
@@ -559,8 +563,70 @@ class EditorWindow extends BaseWindow {
     return buf
   }
 
+  private _tryCompleteBootstrap(): void {
+    const win = this.browserWindow
+    if (
+      this._roundBootstrapped ||
+      !this._preloadReady ||
+      !this._didFinishLoad ||
+      !win ||
+      win.isDestroyed()
+    ) {
+      return
+    }
+
+    this._roundBootstrapped = true
+    this.lifecycle = WindowLifecycle.READY
+
+    const { menu: appMenu, preferences } = this._accessor
+    const lineEnding = preferences.getPreferredEol()
+
+    if (this._bootstrapRoundKind === 'initial') {
+      this.emit('window-ready')
+      this.bringToFront()
+      if (this.id !== null) {
+        appMenu.updateLineEndingMenu(this.id, lineEnding)
+      }
+
+      const initial = this._initialBootstrapOptions
+      win.webContents.send('mt::bootstrap-editor', {
+        addBlankTab: initial?.addBlankTab ?? true,
+        markdownList: this.bufferStoreInfo?.filePath ? [] : (this._markdownToOpen ?? []),
+        lineEnding,
+        restoreLayoutState: initial?.restoreLayoutState ?? false,
+        sideBarVisibility: initial?.sideBarVisibility ?? true,
+        tabBarVisibility: initial?.tabBarVisibility ?? true,
+        sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false
+      })
+
+      if (this._contentDeferred) {
+        this._applyDeferredRestorePlan()
+      } else if (this.bufferStoreInfo?.filePath) {
+        void this._restoreAllState()
+      } else {
+        this._doOpenFilesToOpen()
+        if (this._markdownToOpen) {
+          this._markdownToOpen.length = 0
+        }
+      }
+      return
+    }
+
+    const { sideBarVisibility, restoreLayoutState, tabBarVisibility, sourceCodeModeEnabled } =
+      preferences.getAll()
+    win.webContents.send('mt::bootstrap-editor', {
+      addBlankTab: true,
+      markdownList: [],
+      lineEnding,
+      restoreLayoutState: !!restoreLayoutState,
+      sideBarVisibility: restoreLayoutState ? !!sideBarVisibility : true,
+      tabBarVisibility: restoreLayoutState ? !!tabBarVisibility : true,
+      sourceCodeModeEnabled: !!sourceCodeModeEnabled
+    })
+  }
+
   override reload(): void {
-    const { id, browserWindow } = this
+    const { id } = this
     ipcMain.emit('watcher-unwatch-all-by-id', id)
     this._directoryToOpen = ''
     this._filesToOpen = []
@@ -575,25 +641,10 @@ class EditorWindow extends BaseWindow {
     this._deferredRestorePlan = null
     this._resolveDeferredContent()
 
-    browserWindow!.webContents.once('did-finish-load', () => {
-      this.lifecycle = WindowLifecycle.READY
-      const { preferences } = this._accessor
-      const { sideBarVisibility, restoreLayoutState, tabBarVisibility, sourceCodeModeEnabled } =
-        preferences.getAll()
-      const resolvedSideBarVisibility = restoreLayoutState ? !!sideBarVisibility : true
-      const resolvedTabBarVisibility = restoreLayoutState ? !!tabBarVisibility : true
-      const resolvedSourceCodeModeEnabled = !!sourceCodeModeEnabled
-      const lineEnding = preferences.getPreferredEol()
-      browserWindow!.webContents.send('mt::bootstrap-editor', {
-        addBlankTab: true,
-        markdownList: [],
-        lineEnding,
-        restoreLayoutState,
-        sideBarVisibility: resolvedSideBarVisibility,
-        tabBarVisibility: resolvedTabBarVisibility,
-        sourceCodeModeEnabled: resolvedSourceCodeModeEnabled
-      })
-    })
+    this._preloadReady = false
+    this._didFinishLoad = false
+    this._roundBootstrapped = false
+    this._bootstrapRoundKind = 'reload'
     this.lifecycle = WindowLifecycle.LOADING
     super.reload()
   }

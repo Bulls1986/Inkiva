@@ -411,6 +411,42 @@ describe('UpdateManager', () => {
     expect(provider.installCalls).toBe(0)
   })
 
+  it('ignores out-of-order download-progress callbacks arriving after cancelDownload', async() => {
+    const { manager, provider } = createManager()
+    provider.result = { candidates: [candidate('v1.1.0')] }
+    let progressCb: ((progress: number) => void) | undefined
+    let resolveDownload: (() => void) | undefined
+    provider.downloadUpdate = vi.fn(
+      (onProgress: (progress: number) => void) => new Promise<void>((resolve) => {
+        progressCb = onProgress
+        resolveDownload = resolve
+      })
+    )
+
+    await manager.checkForUpdate('manual')
+    const download = manager.downloadUpdate()
+    progressCb?.(25)
+    expect(manager.status.downloadProgress).toBe(25)
+
+    await expect(manager.cancelDownload()).resolves.toMatchObject({
+      state: 'error-recoverable',
+      errorCode: 'DOWNLOAD_CANCELLED'
+    })
+
+    // Simulate a late Windows blockmap progress callback arriving after cancel.
+    progressCb?.(88)
+    expect(manager.status).toMatchObject({
+      state: 'error-recoverable',
+      errorCode: 'DOWNLOAD_CANCELLED',
+      downloadProgress: 25
+    })
+
+    resolveDownload?.()
+    await download
+    expect(manager.status.state).toBe('error-recoverable')
+    expect(manager.status.downloadProgress).toBe(25)
+  })
+
   it('makes installer failures recoverable and allows a later restart attempt', async() => {
     const { manager, provider } = createManager()
     provider.result = { candidates: [candidate('v1.1.0')] }

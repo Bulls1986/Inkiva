@@ -190,20 +190,22 @@ onMounted(async () => {
 
   // These listeners are part of the renderer's startup handshake. Register
   // them before awaiting command descriptions because that async work can be
-  // slow on a cold machine; otherwise the main process may send bootstrap or
-  // close messages into a gap with no listener attached.
+  // slow on a cold machine; otherwise the main process may send bootstrap,
+  // tab-open, or close messages into a gap with no listener attached. Keep the
+  // order deterministic: bootstrap -> state replace -> new tab -> switch tab.
   editorStore.LISTEN_FOR_CLOSE()
   editorStore.LISTEN_FOR_BOOTSTRAP_WINDOW()
   editorStore.LISTEN_FOR_STATE_REPLACE()
+  editorStore.LISTEN_FOR_NEW_TAB()
+  editorStore.LISTEN_FOR_SWITCH_TABS()
   updaterStore.init().catch(() => undefined)
 
-  // Register project IPC listeners before awaiting command descriptions. The
-  // main process can emit the initial directory event immediately after the
-  // window loads; losing that event leaves the sidebar and workspace readiness
-  // state permanently empty.
+  // Register project and notification IPC listeners before awaiting command
+  // descriptions so early directory loads and startup warnings are not lost.
   projectStore.LISTEN_FOR_UPDATE_PROJECT()
   projectStore.LISTEN_FOR_LOAD_PROJECT()
   projectStore.LISTEN_FOR_SIDEBAR_CONTEXT_MENU()
+  notificationStore.listenForNotification()
 
   await commandCenterReady
   layoutStore.LISTEN_FOR_LAYOUT()
@@ -224,10 +226,8 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_SET_LINE_ENDING()
   editorStore.LISTEN_FOR_SET_ENCODING()
   editorStore.LISTEN_FOR_SET_FINAL_NEWLINE()
-  editorStore.LISTEN_FOR_NEW_TAB()
   editorStore.LISTEN_FOR_CLOSE_TAB()
   editorStore.LISTEN_FOR_TAB_CYCLE()
-  editorStore.LISTEN_FOR_SWITCH_TABS()
   editorStore.LISTEN_FOR_PRINT_SERVICE_CLEARUP()
   editorStore.LISTEN_FOR_EXPORT_SUCCESS()
   editorStore.LISTEN_FOR_FILE_CHANGE()
@@ -235,8 +235,6 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_RELOAD_IMAGES()
   editorStore.LISTEN_FOR_CONTEXT_MENU()
   documentIntelligenceStore.START()
-
-  notificationStore.listenForNotification()
   window.addEventListener('dragover', handleDragOver, false)
 
   nextTick(() => {

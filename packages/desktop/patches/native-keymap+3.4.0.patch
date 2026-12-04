@@ -1,0 +1,46 @@
+diff --git a/node_modules/native-keymap/binding.gyp b/node_modules/native-keymap/binding.gyp
+index 5e144ea..00413f2 100644
+--- a/node_modules/native-keymap/binding.gyp
++++ b/node_modules/native-keymap/binding.gyp
+@@ -14,6 +14,7 @@
+       },
+       'msvs_settings': {
+         'VCCLCompilerTool': {
++          'LanguageStandard': 'stdcpp20',
+           'AdditionalOptions': [
+             '/guard:cf',
+             '/sdl',
+@@ -44,6 +45,7 @@
+             "<!@(${PKG_CONFIG:-pkg-config} x11 xkbfile --libs)",
+             "-ldl"
+           ],
++          'cflags_cc': ['-std=c++20'],
+           "variables": {
+             # Read the keymap from the Wayland compositor when one is running.
+             # libwayland-client and libxkbcommon are loaded at runtime, so
+@@ -87,6 +89,10 @@
+           "sources": [
+             "src/keyboard_mac.mm"
+           ],
++          'xcode_settings': {
++            'CLANG_CXX_LANGUAGE_STANDARD': 'c++20',
++            'CLANG_CXX_LIBRARY': 'libc++'
++          },
+           'link_settings' : {
+             'libraries' : [
+               '-framework Cocoa'
+diff --git a/node_modules/native-keymap/src/keymapping.cc b/node_modules/native-keymap/src/keymapping.cc
+index 15d0e4e..7a69a61 100644
+--- a/node_modules/native-keymap/src/keymapping.cc
++++ b/node_modules/native-keymap/src/keymapping.cc
+@@ -4,6 +4,10 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ #define NODE_API_EXPERIMENTAL_NOGC_ENV_OPT_OUT
++#ifdef _MSC_VER
++#include <intrin.h>
++#define __builtin_frame_address(x) (_AddressOfReturnAddress())
++#endif
+ #include <node.h>
+ #include <map>
+ 

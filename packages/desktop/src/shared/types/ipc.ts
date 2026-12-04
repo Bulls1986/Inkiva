@@ -78,6 +78,7 @@ import type {
 } from './documentIntelligence'
 
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
+export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
 
 export interface KeybindingPreferences {
   defaultKeybindings: Map<string, string>
@@ -409,6 +410,7 @@ export interface IpcSendChannels {
   'mt::win::toggle-maximize': []
   'mt::win::unmaximize': []
   'mt::window-initialized': []
+  [WINDOW_PRELOAD_READY_CHANNEL]: []
   'mt::document-editable': []
   'mt::window-tab-closed': [pathname: string]
   'mt::window-toggle-always-on-top': []

@@ -1695,9 +1695,15 @@ watch(theme, (value, oldValue) => {
   }
 })
 
+const applyRerenderingOptions = (options: Record<string, unknown>): void => {
+  if (!editor.value) return
+  editor.value.setOptions(options, true)
+  refreshEditorToc()
+}
+
 watch(sequenceTheme, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ sequenceTheme: value }, true)
+    applyRerenderingOptions({ sequenceTheme: value })
   }
 })
 
@@ -1705,7 +1711,7 @@ watch(
   () => preferencesStore.plantumlServer,
   (value, oldValue) => {
     if (value !== oldValue && editor.value) {
-      editor.value.setOptions({ plantumlServer: value }, true)
+      applyRerenderingOptions({ plantumlServer: value })
     }
   }
 )
@@ -1713,6 +1719,7 @@ watch(
 watch(listIndentation, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     editor.value.setListIndentation(value)
+    refreshEditorToc()
   }
 })
 
@@ -1724,25 +1731,25 @@ watch(frontmatterType, (value, oldValue) => {
 
 watch(superSubScript, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ superSubScript: value }, true)
+    applyRerenderingOptions({ superSubScript: value })
   }
 })
 
 watch(footnote, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ footnote: value }, true)
+    applyRerenderingOptions({ footnote: value })
   }
 })
 
 watch(isHtmlEnabled, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ disableHtml: !value }, true)
+    applyRerenderingOptions({ disableHtml: !value })
   }
 })
 
 watch(isGitlabCompatibilityEnabled, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ isGitlabCompatibilityEnabled: value }, true)
+    applyRerenderingOptions({ isGitlabCompatibilityEnabled: value })
   }
 })
 
@@ -1826,7 +1833,7 @@ watch(codeFontSize, (value, oldValue) => {
 
 watch(codeBlockLineNumbers, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ codeBlockLineNumbers: value }, true)
+    applyRerenderingOptions({ codeBlockLineNumbers: value })
   }
 })
 
@@ -3777,7 +3784,13 @@ const handleScreenShot = (filePath?: unknown) => {
 const handleLanguageChanged = (newLocale?: unknown) => {
   if (editor.value) {
     const locale = typeof newLocale === 'string' ? newLocale : language.value
-    editor.value.locale(getMuyaLocale(locale))
+    const muyaLocale = getMuyaLocale(locale)
+    const currentLocaleName = (editor.value as { i18n?: { lang?: string } }).i18n?.lang
+    if (currentLocaleName === muyaLocale.name) {
+      return
+    }
+    editor.value.locale(muyaLocale)
+    refreshEditorToc()
   }
 }
 

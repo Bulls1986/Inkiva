@@ -74,7 +74,9 @@ const handleError = async(title: string, error: Error, type: ErrorType): Promise
 
     switch (response) {
       case 1: {
-        clipboard.writeText(`${title}\n${stack}`)
+        await clipboard.writeText(`${title}\n${stack}`).catch((err) => {
+          log.error('Failed to copy error to clipboard:', err)
+        })
         break
       }
       case 2: {
@@ -109,6 +111,10 @@ Operating system: ${getOSInformation()}`
 }
 
 const handleRendererError = (error: Error): void => {
+  if (error.name === 'PreloadExposeError') {
+    logger(exceptionToString(error, 'renderer'))
+  }
+
   // A renderer event can be delivered more than once while a modal is open
   // (for example, error + unhandled-rejection from the same operation). Keep
   // one dialog per identical failure so dismissing it cannot open a second

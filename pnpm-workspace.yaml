@@ -10,7 +10,6 @@ allowBuilds:
   ced: true
   electron-winstaller: true
   esbuild: true
-  keytar: true
   native-keymap: true
   sharp: true
   unrs-resolver: true
@@ -19,3 +18,4 @@ allowBuilds:
 overrides:
   postcss: 8.5.15
   esbuild@>=0.27.0 <0.28.1: 0.28.1
+  katex: ">=0.18.2"
