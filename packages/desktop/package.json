@@ -109,7 +109,7 @@
     "native-keymap": "^3.4.0"
   },
   "devDependencies": {
-    "@electron/rebuild": "^4.0.4",
+    "@electron/rebuild": "^4.2.1",
     "@playwright/test": "^1.61.0",
     "@types/codemirror": "^5.60.18",
     "@types/dragula": "^3.7.5",
