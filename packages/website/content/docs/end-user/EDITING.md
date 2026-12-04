@@ -30,7 +30,7 @@ The paragraph menu also exposes actions such as **Turn Into**, duplicate, create
 
 ## Markdown formatting
 
-Inkiva follows CommonMark and GitHub Flavored Markdown behavior for the supported syntax. List markers, heading style, indentation, front matter, HTML, footnotes, and other extensions can be configured in [Preferences](PREFERENCES.md). See [Markdown syntax](MARKDOWN_SYNTAX.md) for the rendered feature reference.
+Inkiva follows CommonMark and GitHub Flavored Markdown behavior for the supported syntax. List markers, indentation, front matter, HTML, footnotes, and other extensions can be configured in [Preferences](PREFERENCES.md). See [Markdown syntax](MARKDOWN_SYNTAX.md) for the rendered feature reference.
 
 ## Autocompletion
 

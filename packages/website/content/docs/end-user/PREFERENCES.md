@@ -64,7 +64,6 @@ The Editor page exposes the writing-surface controls described above:
 | preferLooseListItem          | Boolean | `true`  | Prefer loose list items when serializing lists.                                                         |
 | bulletListMarker             | String  | `-`     | Bullet marker: `-`, `*`, or `+`.                                                                        |
 | orderListDelimiter           | String  | `.`     | Ordered-list delimiter: `.` or `)`.                                                                     |
-| preferHeadingStyle           | String  | `atx`   | Heading style: `atx` or `setext`.                                                                       |
 | tabSize                      | Number  | `4`     | Number of spaces represented by a tab.                                                                  |
 | listIndentation              | Mixed   | `1`     | List indentation: `dfm`, `tab`, or a number from `1` to `4`.                                            |
 | frontmatterType              | String  | `-`     | Front matter delimiter: `-` (YAML), `+` (TOML), `;` (JSON), or `{` (JSON).                              |
@@ -134,6 +133,12 @@ The following entries are marked `--internal` in the schema. They have no settin
 | searchIncludeHidden  | Boolean          | `false` | Include hidden files and directories.                                                       |
 | searchNoIgnore       | Boolean          | `false` | Ignore ignore-files such as `.gitignore`.                                                  |
 | searchFollowSymlinks | Boolean          | `true`  | Follow symbolic links while searching.                                                     |
+
+### Markdown (compatibility)
+
+| Key                | Type   | Default | Description                                                                                                  |
+| ------------------ | ------ | ------- | ------------------------------------------------------------------------------------------------------------ |
+| preferHeadingStyle | String | `atx`   | Heading style: `atx` or `setext`. Compatibility key in `preferences.json`; no longer shown in the settings UI. |
 
 ### Watcher
 
