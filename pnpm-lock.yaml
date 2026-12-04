@@ -23,6 +23,11 @@ overrides:
   tinypool: '>=2.1.2 <3'
   cross-spawn: '>=7.1.0 <8'
 
+patchedDependencies:
+  node-gyp@12.4.0:
+    hash: 85fbc4fb58d6c12074d84c5e7e4afb865b624f713e0e455ce2ef27cd27c51a61
+    path: patches/node-gyp@12.4.0.patch
+
 importers:
 
   .:
@@ -11203,7 +11208,7 @@ snapshots:
       debug: 4.4.3
       node-abi: 4.43.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0
+      node-gyp: 12.4.0(patch_hash=85fbc4fb58d6c12074d84c5e7e4afb865b624f713e0e455ce2ef27cd27c51a61)
       read-binary-file-arch: 1.0.6
     transitivePeerDependencies:
       - supports-color
@@ -17833,7 +17838,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-gyp@12.4.0:
+  node-gyp@12.4.0(patch_hash=85fbc4fb58d6c12074d84c5e7e4afb865b624f713e0e455ce2ef27cd27c51a61):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
