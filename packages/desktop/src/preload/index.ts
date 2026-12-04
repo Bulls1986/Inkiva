@@ -24,6 +24,7 @@ import {
 
 import {
   WINDOW_INITIAL_SHELL_READY_CHANNEL,
+  WINDOW_PRELOAD_READY_CHANNEL,
   type IpcInvokeChannels,
   type IpcSendChannels,
   type IpcSyncChannels,
@@ -546,3 +547,14 @@ exposeBridgeApi(
   preloadErrors,
   reportPreloadError
 )
+exposeBridgeApi(
+  contextBridge,
+  '__inkivaPreloadReady',
+  true,
+  preloadErrors,
+  reportPreloadError
+)
+if (typeof document !== 'undefined') {
+  document.documentElement?.setAttribute('data-inkiva-preload-ready', '1')
+}
+send(WINDOW_PRELOAD_READY_CHANNEL)

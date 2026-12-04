@@ -26,6 +26,10 @@ const testDoubles = vi.hoisted(() => {
       return this
     }
 
+    listenerCount(event: string): number {
+      return this.listeners.get(event)?.size ?? 0
+    }
+
     emit(event: string, ...args: unknown[]): boolean {
       const listeners = [...(this.listeners.get(event) ?? [])]
       for (const listener of listeners) listener(...args)
@@ -49,6 +53,7 @@ const testDoubles = vi.hoisted(() => {
 
     public readonly id = FakeBrowserWindow.nextId++
     public readonly loadURL = vi.fn(async() => {})
+    public readonly reload = vi.fn()
     public readonly setSheetOffset = vi.fn()
 
     get webContents(): FakeWebContents {
@@ -124,6 +129,7 @@ vi.mock('main_renderer/filesystem/markdown', () => ({ loadMarkdownFile: vi.fn() 
 vi.mock('main_renderer/spellchecker', () => ({ switchLanguage: vi.fn() }))
 
 import EditorWindow from 'main_renderer/windows/editor'
+import { WindowLifecycle } from 'main_renderer/windows/base'
 
 const createAccessor = (): Record<string, unknown> => ({
   env: {
@@ -185,5 +191,98 @@ describe('editor window lifecycle', () => {
     browserWindow.webContents.emitIpcMessage('mt::document-editable')
 
     expect(interactive).toHaveBeenCalledOnce()
+  })
+
+  it('waits for did-finish-load when mt::window-preload-ready arrives first', () => {
+    const editor = new EditorWindow(createAccessor() as never)
+    const windowReady = vi.fn()
+    editor.on('window-ready', windowReady)
+    editor.createWindow()
+
+    const browserWindow = editor.browserWindow as unknown as {
+      webContents: InstanceType<typeof testDoubles.FakeWebContents>
+    }
+    const getBootstrapCalls = (): unknown[][] =>
+      browserWindow.webContents.send.mock.calls.filter(
+        ([channel]) => channel === 'mt::bootstrap-editor'
+      )
+
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    expect(editor.lifecycle).toBe(WindowLifecycle.LOADING)
+    expect(windowReady).not.toHaveBeenCalled()
+    expect(getBootstrapCalls()).toHaveLength(0)
+
+    browserWindow.webContents.emit('did-finish-load')
+    expect(editor.lifecycle).toBe(WindowLifecycle.READY)
+    expect(windowReady).toHaveBeenCalledOnce()
+    expect(getBootstrapCalls()).toHaveLength(1)
+  })
+
+  it('waits for mt::window-preload-ready when did-finish-load fires first', () => {
+    const editor = new EditorWindow(createAccessor() as never)
+    const windowReady = vi.fn()
+    editor.on('window-ready', windowReady)
+    editor.createWindow()
+
+    const browserWindow = editor.browserWindow as unknown as {
+      webContents: InstanceType<typeof testDoubles.FakeWebContents>
+    }
+    const getBootstrapCalls = (): unknown[][] =>
+      browserWindow.webContents.send.mock.calls.filter(
+        ([channel]) => channel === 'mt::bootstrap-editor'
+      )
+
+    browserWindow.webContents.emit('did-finish-load')
+    expect(editor.lifecycle).toBe(WindowLifecycle.LOADING)
+    expect(windowReady).not.toHaveBeenCalled()
+    expect(getBootstrapCalls()).toHaveLength(0)
+
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    expect(editor.lifecycle).toBe(WindowLifecycle.READY)
+    expect(windowReady).toHaveBeenCalledOnce()
+    expect(getBootstrapCalls()).toHaveLength(1)
+
+    // Duplicate signals in the same round must not re-bootstrap.
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    browserWindow.webContents.emit('did-finish-load')
+    expect(getBootstrapCalls()).toHaveLength(1)
+  })
+
+  it('resets preload and load barrier on reload without duplicating zoom-changed listeners', () => {
+    const editor = new EditorWindow(createAccessor() as never)
+    editor.createWindow()
+
+    const browserWindow = editor.browserWindow as unknown as {
+      reload: ReturnType<typeof vi.fn>
+      webContents: InstanceType<typeof testDoubles.FakeWebContents>
+    }
+    const getBootstrapCalls = (): unknown[][] =>
+      browserWindow.webContents.send.mock.calls.filter(
+        ([channel]) => channel === 'mt::bootstrap-editor'
+      )
+
+    browserWindow.webContents.emit('did-finish-load')
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    expect(getBootstrapCalls()).toHaveLength(1)
+    expect(browserWindow.webContents.listenerCount('zoom-changed')).toBe(1)
+
+    editor.reload()
+    expect(browserWindow.reload).toHaveBeenCalledOnce()
+    expect(editor.lifecycle).toBe(WindowLifecycle.LOADING)
+    expect(getBootstrapCalls()).toHaveLength(1)
+
+    // Post-reload reverse order: did-finish-load before preload-ready.
+    browserWindow.webContents.emit('did-finish-load')
+    expect(editor.lifecycle).toBe(WindowLifecycle.LOADING)
+    expect(getBootstrapCalls()).toHaveLength(1)
+
+    browserWindow.webContents.emitIpcMessage('mt::window-preload-ready')
+    expect(editor.lifecycle).toBe(WindowLifecycle.READY)
+    expect(getBootstrapCalls()).toHaveLength(2)
+    expect(getBootstrapCalls()[1]?.[1]).toMatchObject({
+      addBlankTab: true,
+      markdownList: []
+    })
+    expect(browserWindow.webContents.listenerCount('zoom-changed')).toBe(1)
   })
 })

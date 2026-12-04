@@ -122,24 +122,45 @@ describe('preload contextBridge per-key isolation', () => {
       webUtils: { getPathForFile: vi.fn() }
     }))
 
+    const setAttribute = vi.fn()
+    const hadDocument = 'document' in globalThis
+    if (!hadDocument) {
+      vi.stubGlobal('document', {
+        documentElement: { setAttribute }
+      })
+    } else {
+      document.documentElement?.removeAttribute('data-inkiva-preload-ready')
+    }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       await import('../../../src/preload/index')
     } finally {
       errorSpy.mockRestore()
       vi.doUnmock('electron')
+      if (!hadDocument) {
+        vi.unstubAllGlobals()
+      }
     }
 
     const pathIndex = callOrder.indexOf('expose:path')
     const bootSyncIndex = callOrder.indexOf('sendSync:mt::boot-info')
+    const readyExposeIndex = callOrder.indexOf('expose:__inkivaPreloadReady')
     expect(pathIndex).toBeGreaterThanOrEqual(0)
     expect(bootSyncIndex).toBeGreaterThan(pathIndex)
+    expect(readyExposeIndex).toBeGreaterThan(bootSyncIndex)
 
     expect(exposed.has('path')).toBe(true)
     expect(exposed.has('electron')).toBe(true)
     expect(exposed.has('process')).toBe(false)
     expect(exposed.has('fileUtils')).toBe(true)
     expect(exposed.has('fonts')).toBe(true)
+    expect(exposed.get('__inkivaPreloadReady')).toBe(true)
+    if (!hadDocument) {
+      expect(setAttribute).toHaveBeenCalledWith('data-inkiva-preload-ready', '1')
+    } else {
+      expect(document.documentElement?.getAttribute('data-inkiva-preload-ready')).toBe('1')
+    }
+    expect(send).toHaveBeenCalledWith('mt::window-preload-ready')
     expect(exposed.get('__inkivaPreloadErrors')).toEqual([
       expect.objectContaining({
         key: 'process',

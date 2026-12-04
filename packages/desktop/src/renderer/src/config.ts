@@ -1,4 +1,4 @@
-export const PATH_SEPARATOR: string = window.path.sep
+export const PATH_SEPARATOR: string = window.path?.sep ?? '/'
 
 export const THEME_STYLE_ID = 'ag-theme'
 export const APPLICATION_STYLE_ID = 'inkiva-application-style'

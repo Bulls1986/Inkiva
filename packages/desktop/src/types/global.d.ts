@@ -320,6 +320,8 @@ declare global {
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate
+    __inkivaPreloadReady?: boolean
+    __inkivaPreloadErrors?: Array<{ key: string; message: string; stack?: string }>
     // Set by the legacy editor store at runtime; consumed by muya internals.
     DIRNAME: string
     inkiva?: {
