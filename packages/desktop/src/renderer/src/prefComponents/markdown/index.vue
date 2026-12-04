@@ -12,21 +12,21 @@
           :description="t('preferences.markdown.lists.preferLooseListItem')"
           :bool="preferLooseListItem"
           :on-change="(value) => onSelectChange('preferLooseListItem', value)"
-          more="https://spec.commonmark.org/0.29/#loose"
+          :more="looseListDocUrl"
         />
         <cur-select
           :description="t('preferences.markdown.lists.bulletListMarker')"
           :value="bulletListMarker"
           :options="bulletListMarkerOptions"
           :on-change="(value) => onSelectChange('bulletListMarker', value)"
-          more="https://spec.commonmark.org/0.29/#bullet-list-marker"
+          :more="bulletListMarkerDocUrl"
         />
         <cur-select
           :description="t('preferences.markdown.lists.orderListDelimiter')"
           :value="orderListDelimiter"
           :options="orderListDelimiterOptions"
           :on-change="(value) => onSelectChange('orderListDelimiter', value)"
-          more="https://spec.commonmark.org/0.29/#ordered-list"
+          :more="orderedListDocUrl"
         />
         <cur-select
           :description="t('preferences.markdown.lists.listIndentation.title')"
@@ -54,14 +54,14 @@
           :description="t('preferences.markdown.extensions.superSubScript')"
           :bool="superSubScript"
           :on-change="(value) => onSelectChange('superSubScript', value)"
-          more="https://pandoc.org/MANUAL.html#superscripts-and-subscripts"
+          :more="superSubScriptDocUrl"
         />
         <bool
           :description="t('preferences.markdown.extensions.footnote')"
           :notes="t('preferences.markdown.extensions.footnoteNotes')"
           :bool="footnote"
           :on-change="(value) => onSelectChange('footnote', value)"
-          more="https://pandoc.org/MANUAL.html#footnotes"
+          :more="footnoteDocUrl"
         />
       </template>
     </compound>
@@ -98,13 +98,13 @@
           :value="sequenceTheme"
           :options="getSequenceThemeOptions()"
           :on-change="(value) => onSelectChange('sequenceTheme', value)"
-          more="https://bramp.github.io/js-sequence-diagrams/"
+          :more="sequenceDiagramDocUrl"
         />
         <text-box
           :description="t('preferences.markdown.diagrams.plantumlServer.title')"
           :input="plantumlServer"
           :on-change="(value) => onSelectChange('plantumlServer', value)"
-          :default-value="'https://www.plantuml.com/plantuml'"
+          :default-value="plantumlDefaultServerUrl"
         />
       </template>
     </compound>
@@ -129,6 +129,13 @@ import {
 import { storeToRefs } from 'pinia'
 
 const { t } = useI18n()
+const looseListDocUrl = 'https://spec.commonmark.org/0.29/#loose'
+const bulletListMarkerDocUrl = 'https://spec.commonmark.org/0.29/#bullet-list-marker'
+const orderedListDocUrl = 'https://spec.commonmark.org/0.29/#ordered-list'
+const superSubScriptDocUrl = 'https://pandoc.org/MANUAL.html#superscripts-and-subscripts'
+const footnoteDocUrl = 'https://pandoc.org/MANUAL.html#footnotes'
+const sequenceDiagramDocUrl = 'https://bramp.github.io/js-sequence-diagrams/'
+const plantumlDefaultServerUrl = 'https://www.plantuml.com/plantuml'
 
 const preferenceStore = usePreferencesStore()
 

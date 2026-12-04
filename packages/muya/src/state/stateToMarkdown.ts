@@ -36,7 +36,6 @@ import stringWidth from '../utils/stringWidth';
 import { isAnyListState } from './types';
 
 const debug = logger('export markdown: ');
-const SETEXT_SAFE_BULLET_MARKER = '*';
 
 function escapeText(str: string) {
     return str.replace(/(?<!\\)\|/g, '\\|');
@@ -110,19 +109,17 @@ export default class ExportMarkdown {
             }
 
             if (isAnyListState(state)) {
-                const markerOverride = !this._isLooseParentList
+                const separateFromParagraph = !this._isLooseParentList
                     && previousState?.name === 'paragraph'
                     && previousState.text.trim() !== ''
-                    && this._startsWithEmptyDashBulletItem(state)
-                    ? SETEXT_SAFE_BULLET_MARKER
-                    : undefined;
+                    && this._cannotInterruptParagraph(state);
                 lastListBullet = this._serializeListBlock(
                     state,
                     result,
                     indent,
                     listIndent,
                     lastListBullet,
-                    markerOverride,
+                    separateFromParagraph,
                 );
             }
             else if (state.name === 'list-item' || state.name === 'task-list-item') {
@@ -212,13 +209,11 @@ export default class ExportMarkdown {
         indent: string,
         listIndent: string,
         lastListBullet: string,
-        markerOverride?: string,
+        separateFromParagraph = false,
     ): string {
-        let insertNewLine = this._isLooseParentList;
+        let insertNewLine = this._isLooseParentList || separateFromParagraph;
         this._isLooseParentList = true;
         const meta = deepClone(state.meta);
-        if (markerOverride && 'marker' in meta)
-            meta.marker = markerOverride;
 
         // Start a new list without separation due changing the bullet or ordered list delimiter starts a new list.
         const bulletMarkerOrDelimiter
@@ -237,10 +232,17 @@ export default class ExportMarkdown {
         return bulletMarkerOrDelimiter;
     }
 
-    private _startsWithEmptyDashBulletItem(
+    // Under CommonMark §5.2, a list cannot interrupt a preceding paragraph
+    // without a blank line if its first item is empty or if it is an ordered
+    // list starting at a number other than 1. Inserting the blank line also
+    // prevents `-` from forming a setext heading underline.
+    private _cannotInterruptParagraph(
         state: IOrderListState | IBulletListState | ITaskListState,
     ) {
-        if (state.name !== 'bullet-list' || state.meta.marker !== '-')
+        if (state.name === 'order-list' && state.meta.start !== 1)
+            return true;
+
+        if (state.name === 'task-list')
             return false;
 
         const firstItem = state.children[0];

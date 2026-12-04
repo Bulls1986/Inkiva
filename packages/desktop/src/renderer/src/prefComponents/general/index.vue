@@ -90,7 +90,7 @@
           :notes="t('preferences.general.sidebar.excludePatternsNotes')"
           :input="projectPaths.join(',')"
           :on-change="(value) => onSelectChange('treePathExcludePatterns', value.split(','))"
-          more="https://github.com/isaacs/minimatch"
+          :more="minimatchDocUrl"
         />
 
         <cur-select
@@ -210,6 +210,7 @@ import {
 } from './config'
 
 const { t } = useI18n()
+const minimatchDocUrl = 'https://github.com/isaacs/minimatch'
 const preferenceStore = usePreferencesStore()
 
 const {

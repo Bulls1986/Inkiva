@@ -12,5 +12,8 @@
     "dependencies": {
         "@muyajs/core": "workspace:*",
         "intl-segmenter-polyfill": "^0.4.4"
+    },
+    "devDependencies": {
+        "vite": "^8.4.1"
     }
 }

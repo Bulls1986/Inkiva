@@ -323,7 +323,7 @@
               </div>
               <cur-select
                 :description="t('exportSettings.theme.theme')"
-                more="https://marktext.me/docs/export-themes"
+                :more="exportThemesDocUrl"
                 :value="theme"
                 :options="themeList"
                 hide-colon
@@ -612,6 +612,7 @@ import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
+const exportThemesDocUrl = 'https://marktext.me/docs/export-themes'
 
 const previewState = pdfPreviewSession.state
 const isPdf = computed(() => exportType.value === 'pdf')
