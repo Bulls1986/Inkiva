@@ -56,6 +56,150 @@ export interface LaunchResult {
 // to remember a special helper.
 const gracefulCloseByApp = new WeakMap<ElectronApplication, () => Promise<void>>()
 
+interface LaunchDiagnosticsState {
+  pageErrors: string[]
+  consoleEntries: string[]
+  requestFailed: string[]
+  crashed: boolean
+  stderrTail: string
+  exitCode: number | null
+  exitSignal: NodeJS.Signals | null
+}
+
+const diagnosticsByPage = new WeakMap<Page, LaunchDiagnosticsState>()
+const STDERR_RING_MAX_CHARS = 4096
+const DIAG_EVALUATE_TIMEOUT_MS = 3000
+
+const pushBounded = (target: string[], entry: string, limit = 25): void => {
+  target.push(entry)
+  if (target.length > limit) {
+    target.shift()
+  }
+}
+
+const appendRingBuffer = (prev: string, chunk: string): string => {
+  const next = prev + chunk
+  return next.length > STDERR_RING_MAX_CHARS
+    ? next.slice(next.length - STDERR_RING_MAX_CHARS)
+    : next
+}
+
+const collectPremountDiagnostics = async(page: Page): Promise<Record<string, unknown>> => {
+  const state = diagnosticsByPage.get(page)
+  const evalPromise = page
+    .evaluate(() => {
+      const win = window as unknown as {
+        electron?: unknown
+        inkiva?: { env?: unknown }
+      }
+      const root = document.querySelector('#app') as
+        | (Element & {
+          __vue_app__?: {
+            config?: { globalProperties?: Record<string, unknown> }
+          }
+        })
+        | null
+      const pinia = root?.__vue_app__?.config?.globalProperties?.$pinia as
+        | {
+          _s?: Map<string, {
+            init?: boolean
+            tabs?: unknown[]
+            currentFile?: { id?: string } | null
+          }>
+        }
+        | undefined
+      const stores = pinia?._s
+      return {
+        href: window.location.href,
+        readyState: document.readyState,
+        title: document.title,
+        hasElectron: Boolean(win.electron),
+        hasInkivaEnv: Boolean(win.inkiva?.env),
+        perfMarks: performance.getEntriesByType('mark').map((m) => m.name),
+        hasVueApp: Boolean(root?.__vue_app__),
+        mainInit: stores?.get('main')?.init ?? null,
+        tabsCount: stores?.get('editor')?.tabs?.length ?? null,
+        hasCurrentFile: Boolean(stores?.get('editor')?.currentFile),
+        hasRecent: Boolean(document.querySelector('.recent-files-projects')),
+        hasPlaceholder: Boolean(document.querySelector('.editor-placeholder')),
+        hasEditorComponent: Boolean(document.querySelector('.editor-component'))
+      }
+    })
+    .catch((err: unknown) => ({
+      evaluateError: err instanceof Error ? err.message : String(err)
+    }))
+
+  let raceTimer: ReturnType<typeof setTimeout> | undefined
+  const timeoutPromise = new Promise<{ evaluateTimedOut: boolean }>((resolve) => {
+    raceTimer = setTimeout(() => resolve({ evaluateTimedOut: true }), DIAG_EVALUATE_TIMEOUT_MS)
+  })
+  const domDiag = await Promise.race([evalPromise, timeoutPromise])
+  if (raceTimer) clearTimeout(raceTimer)
+
+  return {
+    ...domDiag,
+    pageErrors: state?.pageErrors ?? [],
+    consoleEntries: state?.consoleEntries ?? [],
+    requestFailed: state?.requestFailed ?? [],
+    crashed: state?.crashed ?? false,
+    exitCode: state?.exitCode ?? null,
+    exitSignal: state?.exitSignal ?? null,
+    stderrTail: state?.stderrTail ?? ''
+  }
+}
+
+const attachLaunchDiagnostics = (app: ElectronApplication, page: Page): void => {
+  const state: LaunchDiagnosticsState = {
+    pageErrors: [],
+    consoleEntries: [],
+    requestFailed: [],
+    crashed: false,
+    stderrTail: '',
+    exitCode: null,
+    exitSignal: null
+  }
+  diagnosticsByPage.set(page, state)
+
+  const child = app.process()
+  child?.stderr?.on('data', (chunk: Buffer | string) => {
+    state.stderrTail = appendRingBuffer(state.stderrTail, String(chunk))
+  })
+  child?.on('exit', (code, signal) => {
+    state.exitCode = code
+    state.exitSignal = signal
+  })
+
+  page.on('pageerror', (err) => {
+    pushBounded(state.pageErrors, err.stack || err.message || String(err))
+  })
+  page.on('console', (msg) => {
+    const type = msg.type()
+    if (type === 'error' || type === 'warning') {
+      pushBounded(state.consoleEntries, `[${type}] ${msg.text()}`)
+    }
+  })
+  page.on('requestfailed', (req) => {
+    const failureText = req.failure()?.errorText ?? 'unknown'
+    pushBounded(state.requestFailed, `${req.url()} (${failureText})`)
+  })
+  page.on('crash', () => {
+    state.crashed = true
+  })
+
+  const origTitle = page.title.bind(page)
+  Object.defineProperty(page, 'title', {
+    configurable: true,
+    value: async(): Promise<string> => {
+      const value = await origTitle()
+      if (value === 'Inkiva') {
+        const diag = await collectPremountDiagnostics(page)
+        console.error(`[E2E_TITLE_DIAG] ${JSON.stringify(diag)}`)
+      }
+      return value
+    }
+  })
+}
+
 export interface LaunchOptions {
   // When true, sets INKIVA_ERROR_INTERACTION=1 in the launch env so
   // src/main/exceptionHandler.ts suppresses the modal "Unexpected error"
@@ -106,6 +250,7 @@ export const launchElectron = async(
   })
   if (options.suppressErrorDialog) await installRendererErrorCounter(app)
   const page = await app.firstWindow()
+  attachLaunchDiagnostics(app, page)
   if (options.waitForReady !== false) {
     await page.waitForLoadState('domcontentloaded')
     await new Promise((resolve) => setTimeout(resolve, 500))
@@ -377,49 +522,21 @@ export const showSidebarPanel = async(
 export const waitForEditor = async(page: Page, timeout = 15000): Promise<void> => {
   try {
     await page.waitForSelector('.editor-component', { state: 'attached', timeout })
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('.editor-component')
+        return el && el.children.length > 0
+      },
+      null,
+      { timeout }
+    )
   } catch (err) {
-    const diag = await page
-      .evaluate(() => {
-        const root = document.querySelector('#app') as
-          | (Element & {
-            __vue_app__?: {
-              config?: { globalProperties?: Record<string, unknown> }
-            }
-          })
-          | null
-        const pinia = root?.__vue_app__?.config?.globalProperties?.$pinia as
-          | {
-            _s?: Map<string, {
-              init?: boolean
-              tabs?: unknown[]
-              currentFile?: { id?: string } | null
-            }>
-          }
-          | undefined
-        const stores = pinia?._s
-        return {
-          mainInit: stores?.get('main')?.init ?? null,
-          tabsCount: stores?.get('editor')?.tabs?.length ?? null,
-          hasCurrentFile: Boolean(stores?.get('editor')?.currentFile),
-          hasRecent: Boolean(document.querySelector('.recent-files-projects')),
-          hasPlaceholder: Boolean(document.querySelector('.editor-placeholder')),
-          hasEditorComponent: Boolean(document.querySelector('.editor-component'))
-        }
-      })
-      .catch(() => null)
-    if (err instanceof Error && diag) {
+    const diag = await collectPremountDiagnostics(page)
+    if (err instanceof Error) {
       err.message = `${err.message}\nStartup diagnostic: ${JSON.stringify(diag)}`
     }
     throw err
   }
-  await page.waitForFunction(
-    () => {
-      const el = document.querySelector('.editor-component')
-      return el && el.children.length > 0
-    },
-    null,
-    { timeout }
-  )
 }
 
 export const waitForWorkspaceReady = async(page: Page): Promise<void> => {
