@@ -1,5 +1,8 @@
 import type { Muya } from '../../../muya';
 import type { IRenderCursor } from '../../../selection/types';
+import type Content from '../../base/content';
+import { EVENT_KEYS } from '../../../config';
+import { adjustOffset, isKeyboardEvent } from '../../../utils';
 import Format from '../../base/format';
 import { ScrollPage } from '../../scrollPage';
 
@@ -90,6 +93,56 @@ class PageBreakContent extends Format {
 
     override deleteHandler(event: KeyboardEvent) {
         this._removeAtomicBlock(true, event);
+    }
+
+    override arrowHandler(event: Event) {
+        if (!isKeyboardEvent(event))
+            return;
+
+        const cursor = this.getCursor();
+        if (!cursor || cursor.start.offset !== cursor.end.offset || event.shiftKey)
+            return;
+
+        const isRtl = this.domNode?.closest('[dir]')?.getAttribute('dir') === 'rtl';
+        const prevKey = isRtl ? EVENT_KEYS.ArrowRight : EVENT_KEYS.ArrowLeft;
+        const nextKey = isRtl ? EVENT_KEYS.ArrowLeft : EVENT_KEYS.ArrowRight;
+
+        if (event.key === EVENT_KEYS.ArrowUp || event.key === prevKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            const previousContentBlock = this.previousContentInContext();
+            if (previousContentBlock) {
+                const offset = previousContentBlock.text.length;
+                previousContentBlock.setCursor(offset, offset, true);
+            }
+            else if (cursor.start.offset !== 0) {
+                this.setCursor(0, 0, true);
+            }
+            return;
+        }
+
+        if (event.key === EVENT_KEYS.ArrowDown || event.key === nextKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            let cursorBlock: Content | null = this.nextContentInContext() ?? null;
+            if (!cursorBlock) {
+                const newState = {
+                    name: 'paragraph',
+                    text: '',
+                };
+                const newNode = ScrollPage.loadBlock(newState.name).create(
+                    this.muya,
+                    newState,
+                );
+                this.muya.editor.history.cutoff();
+                this.scrollPage?.append(newNode, 'user');
+                cursorBlock = newNode.firstContentInDescendant();
+            }
+            if (cursorBlock) {
+                const offset = adjustOffset(0, cursorBlock, event);
+                cursorBlock.setCursor(offset, offset, true);
+            }
+        }
     }
 }
 

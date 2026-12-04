@@ -332,6 +332,25 @@ export class Editor {
             const selectionResult = this.selection.getSelection();
             const anchorBlock = selectionResult?.anchor.block;
             const isSelectionInSameBlock = selectionResult?.isSelectionInSameBlock;
+            // Clicking anywhere on an atomic page break must focus its `PageBreakContent`
+            // directly, lighting `.mu-active` and routing subsequent Backspace/Delete/Enter
+            // to the page break rather than leaving the caret in an adjacent paragraph.
+            if (event.type === 'click' && isHTMLElement(event.target)) {
+                const pageBreakEl = event.target.closest('.mu-page-break');
+                if (pageBreakEl && domNode.contains(pageBreakEl)) {
+                    const block = getBlock(pageBreakEl);
+                    const contentBlock = block?.isParent() && block.blockName === 'page-break'
+                        ? block.firstContentInDescendant()
+                        : null;
+                    if (contentBlock) {
+                        event.preventDefault();
+                        this.history.closeCurrentOperation();
+                        contentBlock.setCursor(0, 0, true);
+                        return;
+                    }
+                }
+            }
+
             // Fix issue that language input can not get focus when it's empty(Firefox only)
             if (
                 event.type === 'click'

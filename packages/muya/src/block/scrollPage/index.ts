@@ -345,6 +345,9 @@ function estimateVirtualBlockBoxHeight(
         );
     }
 
+    if (state.name === 'page-break')
+        return 28;
+
     return estimateStateHeight(state, viewportWidth);
 }
 
@@ -365,6 +368,9 @@ function virtualBlockMargins(
         const margin = typography.paragraphSpacing * typography.fontSize;
         return { top: margin, bottom: margin };
     }
+
+    if (state.name === 'page-break')
+        return { top: 20, bottom: 20 };
 
     const margin = 0.75 * typography.fontSize;
     return { top: margin, bottom: margin };

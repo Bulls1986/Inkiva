@@ -258,6 +258,12 @@ export function cutSelection(clipboard: Clipboard): void {
 
     // Handler `cut` event in the same block.
     if (isSelectionInSameBlock) {
+        if (anchorBlock.blockName === 'pagebreak.content') {
+            cutPageBreakBlock(clipboard, anchorBlock);
+
+            return;
+        }
+
         const { text } = anchorBlock;
         const startOffset
             = direction === SelectionDirection.FORWARD ? anchor.offset : focus.offset;
@@ -288,6 +294,15 @@ export function cutSelection(clipboard: Clipboard): void {
     // rather than corrupting the code block's language with the merged content.
     if (startBlock.blockName === 'language-input') {
         collapseLanguageInputCut(clipboard, startBlock, endBlock, startOffset, endOffset);
+
+        return;
+    }
+
+    if (
+        startBlock.blockName === 'pagebreak.content'
+        || endBlock.blockName === 'pagebreak.content'
+    ) {
+        cutWithPageBreakBoundary(clipboard, startBlock, endBlock, startOffset, endOffset);
 
         return;
     }
@@ -332,6 +347,97 @@ function collapseLanguageInputCut(
 
     paragraph.firstContentInDescendant()?.setCursor(startOffset, startOffset, true);
 
+    resetIfEmpty(clipboard);
+}
+
+function prunePrecedingInContainer(container: Parent, target: TreeNode): void {
+    let onPath: TreeNode = target;
+    while (onPath.parent && onPath !== container) {
+        removePrecedingSiblings(onPath);
+        onPath = onPath.parent;
+    }
+}
+
+function cutPageBreakBlock(clipboard: Clipboard, anchorBlock: Content): void {
+    const pageBreak = anchorBlock.parent;
+    const prevContent = pageBreak?.prev?.lastContentInDescendant();
+    const nextContent = pageBreak?.next?.firstContentInDescendant();
+    pageBreak?.remove();
+
+    if (prevContent)
+        setCursorAndConvert(prevContent, prevContent.text.length);
+    else if (nextContent)
+        setCursorAndConvert(nextContent, 0);
+
+    resetIfEmpty(clipboard);
+}
+
+function removeOutmostSpanUntil(start: Nullable<TreeNode>, stopNode: Nullable<TreeNode>): void {
+    let cur = start;
+    while (cur && cur !== stopNode) {
+        const next = cur.next;
+        cur.remove();
+        cur = next;
+    }
+}
+
+function cutFromPageBreakWithSurvivingEnd(
+    startPageBreak: Nullable<Parent>,
+    endBlock: Content,
+    endOffset: number,
+): void {
+    const afterTable = endBlock.closestBlock('table');
+    const stopNode: Nullable<TreeNode> = afterTable ?? endBlock.outMostBlock;
+    removeOutmostSpanUntil(startPageBreak, stopNode);
+
+    if (afterTable?.isParent()) {
+        const firstCell = afterTable.firstContentInDescendant();
+        if (firstCell && firstCell !== endBlock)
+            emptyCellContentsUntil(firstCell, endBlock.previousContentInContext() ?? endBlock);
+    }
+    else if (stopNode?.isParent()) {
+        prunePrecedingInContainer(stopNode, endBlock);
+    }
+
+    endBlock.text = endBlock.text.substring(endOffset);
+    setCursorAndConvert(endBlock, 0);
+}
+
+function cutWithPageBreakBoundary(
+    clipboard: Clipboard,
+    startBlock: Content,
+    endBlock: Content,
+    startOffset: number,
+    endOffset: number,
+): void {
+    // End lands on an atomic page break: keep only startBlock's unselected head
+    // without appending any substring of `<!-- pagebreak -->`, then remove the span.
+    if (startBlock.blockName !== 'pagebreak.content') {
+        startBlock.text = startBlock.text.substring(0, startOffset);
+        removeBlocks(startBlock, endBlock);
+        setCursorAndConvert(startBlock, startOffset);
+        resetIfEmpty(clipboard);
+        return;
+    }
+
+    const startPageBreak = startBlock.outMostBlock;
+    const prevContent = startPageBreak?.prev?.lastContentInDescendant() ?? null;
+
+    if (endBlock.blockName !== 'pagebreak.content' && endOffset < endBlock.text.length) {
+        cutFromPageBreakWithSurvivingEnd(startPageBreak, endBlock, endOffset);
+        return;
+    }
+
+    const nextContent = endBlock.nextContentInContext();
+    if (startPageBreak) {
+        removeBlocks(startPageBreak, endBlock);
+        if (startPageBreak.parent)
+            startPageBreak.remove();
+    }
+    if (prevContent?.parent?.parent)
+        setCursorAndConvert(prevContent, prevContent.text.length);
+    else if (nextContent?.parent?.parent)
+        setCursorAndConvert(nextContent, 0);
     resetIfEmpty(clipboard);
 }
 

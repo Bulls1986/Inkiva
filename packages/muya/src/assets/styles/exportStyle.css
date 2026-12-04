@@ -198,7 +198,7 @@
         font-size: 11px;
         font-weight: 500;
         line-height: 1.4;
-        color: #7b8794;
+        color: #59636e;
         background: #f7f8fa;
         border: 1px solid #e7e9ed;
     }
@@ -214,6 +214,8 @@
         border: 0 !important;
         visibility: hidden;
         overflow: hidden;
+        /* stylelint-disable-next-line property-no-deprecated */
+        page-break-after: always;
         break-after: page;
     }
 

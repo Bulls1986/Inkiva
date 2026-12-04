@@ -25,6 +25,7 @@ export const editor = {
     taskList: '.mu-task-list',
     taskListItem: '.mu-task-list-item',
     thematicBreak: '.mu-thematic-break',
+    pageBreak: '.mu-page-break',
     codeBlock: '.mu-code-block',
     fenceCode: '.mu-fence-code',
     // The leaf node that holds the actual code text inside a code block.
