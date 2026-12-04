@@ -52,6 +52,7 @@ import type {
   PdfPreviewSaveResponse,
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
+import type { UpdateStatus } from '@shared/types/update'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -119,6 +120,17 @@ declare global {
     getPathForFile(file: File): string
   }
 
+  interface ElectronUpdaterAPI {
+    getStatus(): Promise<UpdateStatus>
+    checkForUpdates(): void
+    cancelDownload(): void
+    retry(): void
+    restartToUpdate(): void
+    openReleasePage(): void
+    onStateChanged(listener: (status: UpdateStatus) => void): () => void
+    onReopenCard(listener: () => void): () => void
+  }
+
   interface ElectronWindowControlAPI {
     minimize(): void
     maximize(): void
@@ -141,6 +153,7 @@ declare global {
     clipboard: ElectronClipboardAPI
     webFrame: ElectronWebFrameAPI
     webUtils: ElectronWebUtilsAPI
+    updater: ElectronUpdaterAPI
     process: {
       platform: NodeJS.Platform
       arch?: string

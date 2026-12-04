@@ -50,7 +50,7 @@ import type {
 } from './pdfPreview'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
-import type { UpdateStatus } from '../../main/update/types'
+import type { UpdateStatus } from './update'
 import {
   type PERFORMANCE_EVENT_CHANNEL,
   type PERFORMANCE_FRAME_SAMPLE_CHANNEL
@@ -241,6 +241,7 @@ export interface IpcInvokeChannels {
   'mt::clipboard::read-text': { args: []; ret: string }
   'mt::cmd::exists': { args: [name: string]; ret: boolean }
   'mt::fonts::list': { args: []; ret: string[] }
+  'mt::update-get-status': { args: []; ret: UpdateStatus }
   'mt::fs-trash-item': { args: [pathname: string]; ret: void }
   'mt::fs::copy': { args: [src: string, dest: string]; ret: void }
   'mt::fs::copy-new': { args: [src: string, dest: string]; ret: void }
@@ -394,6 +395,8 @@ export interface IpcSendChannels {
   'mt::update-format-menu': [windowId: number, state: Record<string, boolean>]
   'mt::restart-to-update': []
   'mt::open-update-release': []
+  'mt::update-cancel-download': []
+  'mt::update-retry': []
   'mt::update-preflight-response': [requestId: string, files: UnsavedFile[]]
   'mt::update-line-ending-menu': [windowId: number, lineEnding: LineEnding]
   'mt::update-sidebar-menu': [windowId: number, visible: boolean]
@@ -537,6 +540,7 @@ export interface IpcMainEventChannels {
   'mt::update-file': [payload: { type: 'add' | 'change' | 'unlink'; change: FileChangeDetail }]
   'mt::update-preflight-request': [requestId: string]
   'mt::update-state-changed': [status: UpdateStatus]
+  'mt::update-reopen-card': []
   'mt::update-object-tree': [payload: unknown]
   'mt::user-preference': [partial: PreferencePatch]
   'mt::window-active-status': [active: boolean]

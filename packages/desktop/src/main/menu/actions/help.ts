@@ -9,3 +9,11 @@ export const showAboutDialog = (win: BrowserWindow | null | undefined): void => 
 export const checkForUpdates = (): void => {
   ipcMain.emit('app-check-for-updates')
 }
+
+export const restartToUpdate = (): void => {
+  ipcMain.emit('mt::restart-to-update')
+}
+
+export const reopenUpdateCard = (): void => {
+  ipcMain.emit('app-reopen-update-card')
+}
