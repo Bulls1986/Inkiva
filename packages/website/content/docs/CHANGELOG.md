@@ -1,3 +1,22 @@
+## v0.7.1 — UI polish, accessibility and i18n fixes
+
+Published 2026-12-04.
+
+**Fixes and improvements**
+
+- **Recovery Center localization and layout**: Moved all remaining hardcoded Chinese labels in the Recovery Center and recovery banner into the English and Chinese locale bundles, and prevented long file paths from pushing action buttons out of the preview header.
+- **Narrow-window sidebar behavior**: Raised the overlay sidebar above the tab bar at narrow window widths (`≤590px`) with a dismissible backdrop and `Esc` support, and switched sidebar navigation below `260px` to centered icons with hover/focus tooltips instead of truncated single-character labels.
+- **Dark theme contrast and task checkboxes**: Lightened the Dark theme accent color for WCAG AA contrast (`≥4.5:1`), separated solid button/switch accent fills for balanced contrast, and increased unchecked task-list checkbox border contrast (`≥3:1`) across Light, Dark, and Paper themes.
+- **Preferences cleanup**: Removed repetitive "applies immediately" noise from instant settings, kept compact status pills only for restart/reopen/error states, standardized toggle switch styling across all three themes without global style leakage, removed italic styling on numeric range readouts, and removed the permanently disabled "Miscellaneous" (`preferHeadingStyle`) section from Markdown preferences.
+- **Import/Export dialogs and PDF preview surface**: Added accessible close (`×`) buttons to the Import and Export dialogs (preserving save-in-progress protection), fixed the PDF preview backdrop surface token so white pages stand out clearly in Light theme, and scoped `.el-input-number` overrides to the export dialog.
+- **Help menu cleanup and bilingual docs**: Removed duplicate GitHub repository links from the Help menu and routed **Markdown Syntax** directly to the matching English or Simplified Chinese official documentation page on `www.inkiva.net`.
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth. Existing `preferences.json` files remain compatible.
+- Official desktop packages are published for Windows x64 and macOS Intel/Apple Silicon.
+- macOS packages remain unsigned and not notarized. Gatekeeper may require an explicit first-launch approval; follow the instructions on the [v0.7.1 release page](https://github.com/Bulls1986/Inkiva/releases/tag/v0.7.1).
+
 ## v0.7.0 — Long-form folding and paginated PDF export
 
 Published 2026-12-03.
