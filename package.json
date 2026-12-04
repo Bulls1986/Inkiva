@@ -6,7 +6,7 @@
   "homepage": "https://www.inkiva.net",
   "packageManager": "pnpm@10.33.4",
   "engines": {
-    "node": ">=20.19.0",
+    "node": ">=22.22.2",
     "pnpm": ">=10"
   },
   "scripts": {
