@@ -20,8 +20,8 @@ importers:
         specifier: ^9.39.4
         version: 9.39.4
       electron:
-        specifier: ~42.11.18
-        version: 42.11.18
+        specifier: ~45.6.1
+        version: 45.6.1
       eslint:
         specifier: ^9.39.4
         version: 9.39.4(jiti@2.7.0)
@@ -63,10 +63,10 @@ importers:
     dependencies:
       '@electron-toolkit/preload':
         specifier: ^3.0.2
-        version: 3.0.2(electron@42.11.18)
+        version: 3.0.2(electron@45.6.1)
       '@electron-toolkit/utils':
         specifier: ^4.0.0
-        version: 4.0.0(electron@42.11.18)
+        version: 4.0.0(electron@45.6.1)
       '@element-plus/icons-vue':
         specifier: ^2.3.2
         version: 2.3.2(vue@3.5.47(typescript@6.0.3))
@@ -264,8 +264,8 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
       electron:
-        specifier: ~42.11.18
-        version: 42.11.18
+        specifier: ~45.6.1
+        version: 45.6.1
       electron-builder:
         specifier: ^26.15.3
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)
@@ -307,8 +307,8 @@ importers:
         version: 3.3.5(typescript@6.0.3)
     optionalDependencies:
       native-keymap:
-        specifier: ^3.3.9
-        version: 3.3.9
+        specifier: ^3.4.0
+        version: 3.4.0
 
   packages/muya:
     dependencies:
@@ -5477,8 +5477,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@42.11.18:
-    resolution: {integrity: sha512-hbzodG06x/l7uq+oeyob5ugv6qZBmJRWC7Uto5QEE99xSHUARz6d+++Rz+79T/ssTYTQkONW4ciTTcJuAbXKIQ==}
+  electron@45.6.1:
+    resolution: {integrity: sha512-HgOQLBBGC7adDbgrU/d75XczdR/MFledQootE+nLeXieizOCKaY32LmSb5yzz8MD7R4ILv8FF4ygkl8YmXk8Lw==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -7542,8 +7542,8 @@ packages:
     engines: {node: ^12.20.0 || ^14.18.0 || >=16.0.0}
     hasBin: true
 
-  native-keymap@3.3.9:
-    resolution: {integrity: sha512-d/ydQ5x+GM5W0dyAjFPwexhtc9CDH1g/xWZESS5CXk16ThyFzSBLvlBJq1+FyzUIFf/F2g1MaHdOpa6G9150YQ==}
+  native-keymap@3.4.0:
+    resolution: {integrity: sha512-xSC6Pyzmjn534oh17R+VyAdK5D/ceM04K36PfHbgRT8ClwiRjHGCbGAjqBpetR4BXZ7NyUMFu/l4njWCNuFUTg==}
 
   natural-compare@1.4.0:
     resolution: {integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==}
@@ -11078,13 +11078,13 @@ snapshots:
 
   '@electron-internal/extract-zip@1.0.11': {}
 
-  '@electron-toolkit/preload@3.0.2(electron@42.11.18)':
+  '@electron-toolkit/preload@3.0.2(electron@45.6.1)':
     dependencies:
-      electron: 42.11.18
+      electron: 45.6.1
 
-  '@electron-toolkit/utils@4.0.0(electron@42.11.18)':
+  '@electron-toolkit/utils@4.0.0(electron@45.6.1)':
     dependencies:
-      electron: 42.11.18
+      electron: 45.6.1
 
   '@electron/asar@3.4.1':
     dependencies:
@@ -15034,7 +15034,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@42.11.18:
+  electron@45.6.1:
     dependencies:
       '@electron-internal/extract-zip': 1.0.11
       '@electron/get': 5.0.0
@@ -17747,7 +17747,7 @@ snapshots:
 
   napi-postinstall@0.3.8: {}
 
-  native-keymap@3.3.9:
+  native-keymap@3.4.0:
     optional: true
 
   natural-compare@1.4.0: {}

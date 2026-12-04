@@ -1,6 +1,6 @@
 import { ipcMain, shell, clipboard } from 'electron'
 import log from 'electron-log'
-import * as plist from 'plist'
+import { guessFilePathFromClipboard } from '../utils/clipboard'
 
 export const registerShellHandlers = (): void => {
   ipcMain.handle('mt::shell::open-external', async(_e, url: string) => {
@@ -32,35 +32,21 @@ export const registerShellHandlers = (): void => {
   })
 
   ipcMain.on('mt::clipboard::write-text', (_e, text: string) => {
-    try {
-      clipboard.writeText(text)
-    } catch (err) {
+    void clipboard.writeText(text).catch((err) => {
       log.error('clipboard.writeText failed:', err)
-    }
+    })
   })
-  ipcMain.handle('mt::clipboard::read-text', () => {
+  ipcMain.handle('mt::clipboard::read-text', async() => {
     try {
-      return clipboard.readText()
+      return await clipboard.readText()
     } catch {
       return ''
     }
   })
 
-  ipcMain.handle('mt::clipboard::guess-file-path', () => {
+  ipcMain.handle('mt::clipboard::guess-file-path', async() => {
     try {
-      if (process.platform === 'darwin') {
-        if (clipboard.has('NSFilenamesPboardType')) {
-          const parsed = plist.parse(clipboard.read('NSFilenamesPboardType'))
-          return Array.isArray(parsed) && parsed.length ? parsed[0] : ''
-        }
-        return ''
-      }
-      if (process.platform === 'win32') {
-        const raw = clipboard.read('FileNameW')
-        const filePath = raw ? raw.replace(new RegExp(String.fromCharCode(0), 'g'), '') : ''
-        return typeof filePath === 'string' ? filePath : ''
-      }
-      return ''
+      return await guessFilePathFromClipboard(clipboard)
     } catch (err) {
       log.error('clipboard.guess-file-path failed:', err)
       return ''

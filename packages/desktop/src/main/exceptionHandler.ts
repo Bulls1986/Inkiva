@@ -74,7 +74,9 @@ const handleError = async(title: string, error: Error, type: ErrorType): Promise
 
     switch (response) {
       case 1: {
-        clipboard.writeText(`${title}\n${stack}`)
+        await clipboard.writeText(`${title}\n${stack}`).catch((err) => {
+          log.error('Failed to copy error to clipboard:', err)
+        })
         break
       }
       case 2: {

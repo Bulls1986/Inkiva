@@ -106,7 +106,7 @@
     "write-file-atomic": "^7.0.1"
   },
   "optionalDependencies": {
-    "native-keymap": "^3.3.9"
+    "native-keymap": "^3.4.0"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.4",
@@ -124,7 +124,7 @@
     "@vitejs/plugin-vue": "^6.0.7",
     "@vitest/coverage-v8": "^4.1.9",
     "cross-env": "^10.1.0",
-    "electron": "~42.11.18",
+    "electron": "~45.6.1",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "jsdom": "^29.1.1",

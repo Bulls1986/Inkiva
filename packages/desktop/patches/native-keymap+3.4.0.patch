@@ -1,5 +1,5 @@
 diff --git a/node_modules/native-keymap/binding.gyp b/node_modules/native-keymap/binding.gyp
-index c8b244b..0000000 100644
+index 5e144ea..00413f2 100644
 --- a/node_modules/native-keymap/binding.gyp
 +++ b/node_modules/native-keymap/binding.gyp
 @@ -14,6 +14,7 @@
@@ -10,17 +10,15 @@ index c8b244b..0000000 100644
            'AdditionalOptions': [
              '/guard:cf',
              '/sdl',
-@@ -42,7 +43,8 @@
+@@ -44,6 +45,7 @@
+             "<!@(${PKG_CONFIG:-pkg-config} x11 xkbfile --libs)",
+             "-ldl"
            ],
-           "libraries": [
-             "<!@(${PKG_CONFIG:-pkg-config} x11 xkbfile --libs)"
--          ]
-+          ],
-+          'cflags_cc': ['-std=c++20']
-         }],
-         ['OS=="freebsd"', {
-           "sources": [
-@@ -69,6 +71,10 @@
++          'cflags_cc': ['-std=c++20'],
+           "variables": {
+             # Read the keymap from the Wayland compositor when one is running.
+             # libwayland-client and libxkbcommon are loaded at runtime, so
+@@ -87,6 +89,10 @@
            "sources": [
              "src/keyboard_mac.mm"
            ],
@@ -32,12 +30,12 @@ index c8b244b..0000000 100644
              'libraries' : [
                '-framework Cocoa'
 diff --git a/node_modules/native-keymap/src/keymapping.cc b/node_modules/native-keymap/src/keymapping.cc
-index 0000000..0000000 100644
+index 15d0e4e..7a69a61 100644
 --- a/node_modules/native-keymap/src/keymapping.cc
 +++ b/node_modules/native-keymap/src/keymapping.cc
-@@ -4,7 +4,11 @@
+@@ -4,6 +4,10 @@
   *--------------------------------------------------------------------------------------------*/
-
+ 
  #define NODE_API_EXPERIMENTAL_NOGC_ENV_OPT_OUT
 +#ifdef _MSC_VER
 +#include <intrin.h>
@@ -45,5 +43,4 @@ index 0000000..0000000 100644
 +#endif
  #include <node.h>
  #include <map>
-
- #include "keymapping.h"
+ 

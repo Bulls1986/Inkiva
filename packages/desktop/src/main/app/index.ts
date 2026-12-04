@@ -18,6 +18,7 @@ import { selectTheme } from '../menu/actions/theme'
 import { dockMenu } from '../menu/templates'
 import registerSpellcheckerListeners from '../spellchecker'
 import { closeImagePathWatchers } from '../utils/imagePathAutoComplement'
+import { readClipboardPngBuffer } from '../utils/clipboard'
 import { onInternalChannel } from '../utils/internalIpc'
 import { WindowType } from '../windows/base'
 import EditorWindow from '../windows/editor'
@@ -1072,11 +1073,10 @@ class App {
           // PNG and hand the path to the renderer to insert at the cursor.
           let savedPath = ''
           try {
-            const image = clipboard.readImage()
+            const bufferImage = await readClipboardPngBuffer(clipboard)
             // `screencapture` leaves the clipboard untouched when the user
             // cancels (Esc); skip so we don't insert a stale/empty image.
-            if (!image.isEmpty()) {
-              const bufferImage = image.toPNG()
+            if (bufferImage) {
               await fsPromises.writeFile(screenshotFileName, bufferImage)
               savedPath = screenshotFileName
             }
