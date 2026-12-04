@@ -113,6 +113,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // Separators and special elements
   'paragraph.horizontal-rule': 'commands.paragraph.horizontalRule',
   'paragraph.horizontal-line': 'commands.paragraph.horizontalLine',
+  'paragraph.page-break': 'commands.paragraph.pageBreak',
   'paragraph.math-formula': 'commands.paragraph.mathFormula',
   'paragraph.front-matter': 'commands.paragraph.frontMatter',
 

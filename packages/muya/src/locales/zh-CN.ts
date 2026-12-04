@@ -23,6 +23,7 @@ export const zhCN = {
         // quickInsert
         'Paragraph': '普通段落',
         'Horizontal Line': '水平分割线',
+        'Page Break': '分页符',
         'Front Matter': '顶部信息块',
         'Heading 1': '标题 1',
         'Heading 2': '标题 2',

@@ -131,6 +131,7 @@ export function showTablePicker(muya: Muya, block: Parent) {
 type TLeafReplacementLabel
     = | 'paragraph'
         | 'thematic-break'
+        | 'page-break'
         | 'math-block'
         | 'html-block'
         | 'code-block'
@@ -208,6 +209,8 @@ export function buildReplacementBlock(label: string, muya: Muya, text: string) {
             // fall through
         case 'thematic-break':
             // fall through
+        case 'page-break':
+            // fall through
         case 'math-block':
             // fall through
         case 'html-block':
@@ -280,7 +283,7 @@ export function replaceBlockByLabel({ block, muya, label, text = '' }: {
 // (so the user can keep typing below the rule); otherwise move the caret into
 // the new block.
 function finishInsertedBlock(newBlock: Parent, muya: Muya, label: string) {
-    if (label === 'thematic-break') {
+    if (label === 'thematic-break' || label === 'page-break') {
         const nextParagraphBlock = ScrollPage.loadBlock('paragraph').create(
             muya,
             deepClone(emptyStates.paragraph),

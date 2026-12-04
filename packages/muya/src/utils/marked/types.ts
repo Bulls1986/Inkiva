@@ -6,6 +6,7 @@ export interface ILexOption {
     isGitlabCompatibilityEnabled?: boolean;
     frontMatter?: boolean;
     superSubScript?: boolean;
+    pageBreak?: boolean;
 }
 
 export type Heading = Tokens.Heading & {

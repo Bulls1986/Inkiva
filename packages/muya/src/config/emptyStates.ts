@@ -8,6 +8,7 @@ import type {
     IHtmlBlockState,
     IMathBlockState,
     IOrderListState,
+    IPageBreakState,
     IParagraphState,
     ITableState,
     ITaskListState,
@@ -17,6 +18,7 @@ import type {
 interface IEmptyStates {
     'paragraph': IParagraphState;
     'thematic-break': IThematicBreakState;
+    'page-break': IPageBreakState;
     'frontmatter': IFrontmatterState;
     'atx-heading': IAtxHeadingState;
     'table': ITableState;
@@ -38,6 +40,10 @@ const emptyStates: IEmptyStates = {
     'thematic-break': {
         name: 'thematic-break',
         text: '---', // --- or ___ or ***
+    },
+    'page-break': {
+        name: 'page-break',
+        text: '<!-- pagebreak -->',
     },
     'frontmatter': {
         name: 'frontmatter',

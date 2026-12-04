@@ -23,6 +23,7 @@ export const tr = {
         // quickInsert
         'Paragraph': 'Paragraf',
         'Horizontal Line': 'Yatay Çizgi',
+        'Page Break': 'Sayfa Sonu',
         'Front Matter': 'Ön Bilgi',
         'Heading 1': 'Başlık 1',
         'Heading 2': 'Başlık 2',

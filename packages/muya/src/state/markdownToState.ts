@@ -354,6 +354,15 @@ export class MarkdownToState {
 
             case 'html': {
                 const text = token.text.trim();
+                const isPageBreak = /^<!--\s*pagebreak\s*-->$/i.test(text);
+                if (isPageBreak) {
+                    state = {
+                        name: 'page-break' as const,
+                        text,
+                    };
+                    currentParent.push(state);
+                    break;
+                }
                 // TODO: Treat html state which only contains one img as paragraph, we maybe add image state in the future.
                 const isSingleImage = /^<img[^<>]+>$/.test(text);
                 if (isSingleImage) {

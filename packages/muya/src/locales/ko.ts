@@ -23,6 +23,7 @@ export const ko = {
         // quickInsert
         'Paragraph': '단락',
         'Horizontal Line': '수평선',
+        'Page Break': '페이지 나누기',
         'Front Matter': '머리말 블록',
         'Heading 1': '제목 1',
         'Heading 2': '제목 2',

@@ -244,6 +244,8 @@ function estimateStateHeight(state: TState, viewportWidth?: number): number {
             : 88;
         const lines = Math.max(1, explicitLines, Math.ceil(text.length / estimatedCharsPerLine));
 
+        if (state.name === 'page-break')
+            return 48;
         if (state.name === 'diagram')
             return 192;
         if (state.name === 'code-block' || state.name === 'math-block')

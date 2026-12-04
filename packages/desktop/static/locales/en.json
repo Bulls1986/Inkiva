@@ -76,6 +76,7 @@
       "taskList": "Task List",
       "looseListItem": "Loose List Item",
       "horizontalRule": "Horizontal Rule",
+      "pageBreak": "Insert Page Break",
       "frontMatter": "Front Matter"
     },
     "window": {
@@ -949,7 +950,8 @@
       "frontMatter": "Front Matter",
       "resetParagraph": "Reset Paragraph",
       "mathBlock": "Math Block",
-      "horizontalRule": "Horizontal Rule"
+      "horizontalRule": "Horizontal Rule",
+      "pageBreak": "Insert Page Break"
     },
     "format": {
       "strong": "Bold",

@@ -193,6 +193,14 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
         }
       },
       {
+        id: 'pageBreakMenuItem',
+        label: t('menu.paragraph.pageBreak'),
+        accelerator: keybindings.getAccelerator('paragraph.page-break') ?? undefined,
+        click(_menuItem, focusedWindow) {
+          actions.pageBreak(focusedWindow as BrowserWindow | undefined)
+        }
+      },
+      {
         id: 'frontMatterMenuItem',
         label: t('menu.paragraph.frontMatter'),
         type: 'checkbox',

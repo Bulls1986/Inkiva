@@ -70,6 +70,7 @@ interface ISelectionSnapshot {
 const PARAGRAPH_LABEL_MAP: Record<string, string> = {
     'paragraph': 'paragraph',
     'hr': 'thematic-break',
+    'page-break': 'page-break',
     'front-matter': 'frontmatter',
     'table': 'table',
     'mathblock': 'math-block',
@@ -1569,7 +1570,7 @@ export class Muya {
         const state = block.getState();
         if (isCodeBlockState(state))
             return state.text;
-        if (block.blockName === 'thematic-break')
+        if (block.blockName === 'thematic-break' || block.blockName === 'page-break')
             return '';
 
         return this._blockLeadingText(block);

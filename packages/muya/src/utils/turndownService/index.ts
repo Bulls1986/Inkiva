@@ -275,6 +275,46 @@ export function usePluginsAddRules(turndownService: TurndownService) {
         },
     });
 
+    // Explicit page breaks exported as .mu-page-break / [data-page-break="true"]
+    const isPageBreakNode = (node: Node) =>
+        node.nodeType === 1
+        && node.nodeName === 'DIV'
+        && ((node as Element).classList?.contains('mu-page-break')
+            || (node as Element).getAttribute?.('data-page-break') === 'true');
+
+    turndownService.addRule('pageBreak', {
+        filter(node: Node) {
+            return isPageBreakNode(node);
+        },
+        replacement() {
+            return '\n\n<!-- pagebreak -->\n\n';
+        },
+    });
+
+    // Empty `<div class="mu-page-break" data-page-break="true"></div>` has no inner text,
+    // so Turndown classifies it as `isBlank` and routes it through `rules.blankRule` before
+    // checking custom rules. Intercept page-break elements there so they survive round-trip.
+    interface IBlankRuleContainer {
+        blankRule: {
+            replacement: (content: string, node: Node & { isBlock?: boolean }, options: Record<string, unknown>) => string;
+        };
+    }
+    const isBlankRuleContainer = (value: unknown): value is IBlankRuleContainer =>
+        typeof value === 'object'
+        && value !== null
+        && 'blankRule' in value
+        && typeof (value as { blankRule?: { replacement?: unknown } }).blankRule?.replacement === 'function';
+
+    if (isBlankRuleContainer(turndownService.rules)) {
+        const defaultBlankReplacement = turndownService.rules.blankRule.replacement;
+        turndownService.rules.blankRule.replacement = (content, node, options) => {
+            if (isPageBreakNode(node)) {
+                return '\n\n<!-- pagebreak -->\n\n';
+            }
+            return defaultBlankReplacement.call(turndownService, content, node, options);
+        };
+    }
+
     turndownService.escape = identity;
     turndownService.keep(DEFAULT_KEEPS);
 }

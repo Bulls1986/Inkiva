@@ -34,6 +34,7 @@ const PARAGRAPH_TYPES: ReadonlySet<string> = new Set([
     'li',
     'figure',
     'hr',
+    'page-break',
 ]);
 
 /**
@@ -55,6 +56,7 @@ const CONTAINER_TYPE_BY_NAME: Readonly<Record<string, string>> = {
     'math-block': 'pre',
     'diagram': 'figure',
     'thematic-break': 'hr',
+    'page-break': 'page-break',
 };
 
 /**

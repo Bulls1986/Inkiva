@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { escapeCssString, getCssForOptions, getHtmlToc, minFooterMm } from '@/util/pdf'
+import { escapeCssString, getCssForOptions, getHtmlToc, minFooterMm, minHeaderMm } from '@/util/pdf'
 
 // `@/util/pdf` reads `window.path.join` and (for disk themes)
 // `window.inkiva.paths` / `window.fileUtils` at call time, all normally
@@ -28,7 +28,7 @@ vi.hoisted(() => {
 // rather than asserting a theme-specific selector token, which is unavailable
 // here.
 
-const loadPdf = async() => ({ escapeCssString, getCssForOptions, getHtmlToc, minFooterMm })
+const loadPdf = async() => ({ escapeCssString, getCssForOptions, getHtmlToc, minFooterMm, minHeaderMm })
 
 describe('getCssForOptions', () => {
   beforeEach(() => {
@@ -115,8 +115,7 @@ describe('getCssForOptions', () => {
     expect(css).toContain('font-family:"Foo"')
     expect(css).toContain('font-size:14px;')
     expect(css).toContain('line-height:1.6;')
-    // The font-family also seeds the header/footer container.
-    expect(css).toContain('.hf-container{font-family:"Foo"')
+    expect(css).not.toContain('.hf-container')
   })
 
   it('emits the font override AFTER theme CSS so "overwrite theme font" wins', async() => {
@@ -166,12 +165,12 @@ describe('getCssForOptions', () => {
     expect(shown).not.toContain('pre.front-matter{display:none')
   })
 
-  it('emits header font-size rules when headerFooterFontSize is set (no legacy .page-footer CSS)', async() => {
+  it('omits legacy .page-header .hf-container and .page-footer rules when headerFooterFontSize is set', async() => {
     const { getCssForOptions } = await loadPdf()
     const css = await getCssForOptions({ headerFooterFontSize: 9 })
 
-    expect(css).toContain('font-size: 9px;')
-    expect(css).toContain('.page-header .hf-container')
+    expect(css).not.toContain('.page-header .hf-container')
+    expect(css).not.toContain('.hf-container')
     expect(css).not.toContain('.page-footer')
   })
 
@@ -319,7 +318,7 @@ describe('@page footer margin boxes & 3-state border', () => {
     expect(css).toContain('\\3c /style\\3e ')
   })
 
-  it('escapes quotes, isolated CR, and </style> in .hf-container fontFamily (PR-A-Q9)', async() => {
+  it('does not leak escaped quotes, isolated CR, or </style> from fontFamily', async() => {
     const { getCssForOptions } = await loadPdf()
     const css = await getCssForOptions({
       fontFamily: 'Foo\r"}\r</style><script>alert(1)</script>',
@@ -329,7 +328,6 @@ describe('@page footer margin boxes & 3-state border', () => {
     expect(css).not.toContain('</style>')
     expect(css).not.toContain('<script>')
     expect(css).not.toContain('\r')
-    expect(css).toMatch(/^\.hf-container\{font-family:"Foo\\a \\"\}\\a \\3c \/style\\3e /)
     expect(css).toContain('.markdown-body{font-family:"Foo\\a \\"}\\a \\3c /style\\3e ')
   })
 
@@ -440,5 +438,88 @@ describe('P5 + @page footer merge invariants', () => {
 
     expect(css).toContain(`margin: 20mm 15mm ${minFooterMm(8)}mm 15mm;`)
     expect(css).toContain('font-size:8px;')
+  })
+})
+
+describe('Option B @page header margin boxes, minHeaderMm & wrap guards (BL-001)', () => {
+  it('computes minHeaderMm and clamps top margin only when header is enabled', async() => {
+    const { getCssForOptions, minHeaderMm } = await loadPdf()
+    expect(minHeaderMm(12)).toBe(7)
+    expect(minHeaderMm(20)).toBe(10.5)
+
+    const clamped = await getCssForOptions({
+      type: 'pdf',
+      pageMarginTop: 5,
+      pageMarginRight: 15,
+      pageMarginBottom: 20,
+      pageMarginLeft: 15,
+      header: { type: 1, center: 'Header' }
+    })
+    expect(clamped).toContain('margin: 7mm 15mm 20mm 15mm;')
+
+    const preserved = await getCssForOptions({
+      type: 'pdf',
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 20,
+      pageMarginLeft: 15,
+      header: { type: 1, center: 'Header' }
+    })
+    expect(preserved).toContain('margin: 20mm 15mm 20mm 15mm;')
+
+    const noHeader = await getCssForOptions({
+      type: 'pdf',
+      pageMarginTop: 5,
+      pageMarginRight: 15,
+      pageMarginBottom: 20,
+      pageMarginLeft: 15,
+      header: { type: 0, center: 'ignored' }
+    })
+    expect(noHeader).toContain('margin: 5mm 15mm 20mm 15mm;')
+    expect(noHeader).not.toContain('@top-')
+  })
+
+  it('emits @top-* with wrap/max-width/overflow/vertical-align:bottom guards and symmetrically wraps @bottom-*', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      type: 'pdf',
+      theme: 'academic',
+      header: { type: 2, left: 'Very Long Left Header', center: 'C', right: '{{page}} / {{pages}}' },
+      footer: { type: 2, left: 'Very Long Left Footer', center: '', right: 'R' }
+    })
+
+    for (const box of ['@top-left{', '@top-center{', '@top-right{']) {
+      expect(css).toContain(box)
+    }
+    expect(css).toMatch(/@top-left\{[^}]*width:33\.333%[^}]*max-width:33\.333%[^}]*white-space:normal[^}]*overflow-wrap:anywhere[^}]*overflow:hidden[^}]*vertical-align:bottom/)
+    expect(css).toContain('border-bottom:1px solid #1c1c1c')
+    expect(css).toContain('counter(page)')
+    expect(css).toContain('counter(pages)')
+
+    // Symmetric anti-collision wrapping on @bottom-* 3-column boxes (vertical-align:top remains).
+    expect(css).toMatch(/@bottom-left\{[^}]*width:33\.333%[^}]*max-width:33\.333%[^}]*white-space:normal[^}]*overflow-wrap:anywhere[^}]*overflow:hidden[^}]*vertical-align:top/)
+  })
+
+  it('supports single-cell @top-center, blocks </style> injection, and omits @top-* in styledHtml mode', async() => {
+    const { getCssForOptions } = await loadPdf()
+
+    const single = await getCssForOptions({
+      type: 'pdf',
+      headerFooterStyled: true,
+      header: { type: 1, center: 'x"}\r\n</style><script>alert(1)</script>' }
+    })
+    expect(single).toContain('@top-center{')
+    expect(single).toContain('width:100%')
+    expect(single).toContain('vertical-align:bottom')
+    expect(single).not.toContain('@top-left{')
+    expect(single).not.toContain('</style>')
+    expect(single).not.toContain('<script>')
+    expect(single).toContain('\\3c /style\\3e ')
+
+    const styledHtml = await getCssForOptions({
+      type: 'styledHtml',
+      header: { type: 1, center: 'Top' }
+    })
+    expect(styledHtml).not.toContain('@top-')
   })
 })

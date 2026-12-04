@@ -11,6 +11,7 @@ import type {
     IListItemState,
     IMathBlockState,
     IOrderListState,
+    IPageBreakState,
     IParagraphState,
     ISetextHeadingState,
     ITableState,
@@ -147,6 +148,8 @@ export default class ExportMarkdown {
             case 'paragraph':
 
             case 'thematic-break':
+
+            case 'page-break':
                 this._insertLineBreak(result, indent);
                 result.push(this._serializeTextParagraph(state, indent));
                 break;
@@ -320,7 +323,7 @@ export default class ExportMarkdown {
     }
 
     private _serializeTextParagraph(
-        state: IParagraphState | IThematicBreakState,
+        state: IParagraphState | IThematicBreakState | IPageBreakState,
         indent: string,
     ) {
         const { text } = state;

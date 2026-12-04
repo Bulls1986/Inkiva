@@ -252,6 +252,12 @@ export const MENU_CONFIG: IQuickInsertMenuItem[] = [
                 },
                 icon: quoteIcon,
             },
+            {
+                title: 'Page Break',
+                subTitle: '<!-- pagebreak -->',
+                label: 'page-break',
+                icon: hrIcon,
+            },
         ],
     },
     {
