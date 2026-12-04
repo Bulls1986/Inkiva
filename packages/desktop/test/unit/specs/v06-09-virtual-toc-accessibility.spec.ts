@@ -41,4 +41,11 @@ describe('V06-09 virtual TOC keyboard and semantic accessibility contract', () =
     expect(virtualToc).toContain('event.key === \'ArrowLeft\'')
     expect(virtualToc).toContain('event.key === \'ArrowRight\'')
   })
+
+  it('BL-013: clicking a row or toggle keeps tree focus and updates focusedKey for End navigation', () => {
+    expect(virtualToc).toContain('@click="handleRowClick(row)"')
+    expect(virtualToc).toContain('@click.stop="handleToggleClick(row.key)"')
+    expect(virtualToc).toContain('viewport.value?.focus({ preventScroll: true })')
+    expect(virtualToc).toContain('if (focusedKey.value && indexOfKey(focusedKey.value) >= 0)')
+  })
 })
