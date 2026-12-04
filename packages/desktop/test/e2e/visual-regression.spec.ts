@@ -227,7 +227,7 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     // refresh is gated on Linux CI visual review after P1 fixes.
     test.info().annotations.push({
       type: 'visual-baseline',
-      description: 'pdf export dialog: preview-left + settings-right, up to 1120px'
+      description: 'UX-71-05 pdf export dialog: 28x28 close button, --surface-chrome preview stage, preview-left + settings-right up to 1120px'
     })
     const dialogLaunch = await launchWithMarkdown(MARKDOWN_KITCHEN_SINK)
     try {
@@ -411,6 +411,8 @@ test.describe.serial('UI-14 visual regression baseline', () => {
       await expect(recovery.page.getByTestId('recovery-markdown-preview')).toContainText(
         'Unsaved edition'
       )
+      // UX-71-01: Recovery Center truncates long paths with ellipsis so the
+      // version toggle stays on one line without horizontal overflow.
       await capture(recovery.page, 'v05-recovery-decision')
       expect(fs.readFileSync(documentPath, 'utf8')).toBe('# Saved edition\n')
     } finally {

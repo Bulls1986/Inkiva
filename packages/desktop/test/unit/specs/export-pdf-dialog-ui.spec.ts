@@ -277,3 +277,38 @@ describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save fa
     expect(panelSrc).toMatch(/@media\s*\(max-width:\s*480px\)[\s\S]*flex-wrap:\s*wrap/)
   })
 })
+
+describe('UX-71-05: dialog close affordance, light-mode surface token, and scoped input-number style', () => {
+  it('renders keyboard-accessible close controls in import and exportSettings headers without mutating saving lock', () => {
+    const importSrc = readSrc('components/import/index.vue')
+    const exportSrc = readSrc('components/exportSettings/index.vue')
+
+    expect(importSrc).toContain('class="dialog-header"')
+    expect(importSrc).toMatch(/\.dialog-header\s*\{[^}]*justify-content:\s*flex-end/)
+    expect(importSrc.match(/t\('import\.title'\)/g)).toHaveLength(1)
+    expect(importSrc).toMatch(/class="dialog-close-btn"[\s\S]*:aria-label="t\('dialog\.close'\)"/)
+    expect(importSrc).toContain('@click="showImport = false"')
+
+    expect(exportSrc).toContain('data-testid="export-settings-close"')
+    expect(exportSrc).toMatch(/data-testid="export-settings-close"[\s\S]*:aria-label="t\('dialog\.close'\)"/)
+    expect(exportSrc).toMatch(/data-testid="export-settings-close"[\s\S]*:disabled="hiddenForNativeSave \|\| previewState\.status === 'saving'"/)
+    expect(exportSrc).toMatch(/data-testid="export-settings-close"[\s\S]*@click="handleCancelPreview"/)
+  })
+
+  it('uses defined --surface-chrome token for PDF preview surface and scopes .el-input-number under .print-settings-dialog', () => {
+    const panelSrc = readSrc('components/exportSettings/PdfPreviewPanel.vue')
+    const exportSrc = readSrc('components/exportSettings/index.vue')
+
+    const surfaceRule = /\.preview-surface\s*\{([^}]*)\}/.exec(panelSrc)?.[1] ?? ''
+    expect(surfaceRule).not.toContain('--surface-subtle')
+    expect(surfaceRule).toContain('var(--surface-chrome')
+    expect(panelSrc).toMatch(/\.preview-canvas\s*\{[^}]*box-sizing:\s*border-box/)
+    expect(panelSrc).toContain('fitCanvasToStage')
+
+    const styleBlock = exportSrc.slice(exportSrc.indexOf('<style'))
+    expect(styleBlock).toMatch(/\.print-settings-dialog\s+\.el-input-number\s*\{/)
+    expect(styleBlock).toMatch(/\.print-settings-dialog\s+\.custom-size-field\s+\.el-input-number/)
+    expect(styleBlock).not.toMatch(/\.print-settings-dialog[^\n{]*\.print-settings-dialog/)
+    expect(styleBlock).not.toMatch(/^\s*\.el-input-number\s*\{/m)
+  })
+})

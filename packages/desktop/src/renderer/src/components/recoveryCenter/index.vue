@@ -19,12 +19,12 @@
         class="recovery-link"
         @click="openDialog"
       >
-        查看恢复内容
+        {{ t('recoveryCenter.reviewAction') }}
       </button>
       <button
         type="button"
         class="recovery-dismiss"
-        aria-label="关闭"
+        :aria-label="t('dialog.close')"
         @click="dismissBanner"
       >
         ×
@@ -33,7 +33,7 @@
 
     <el-dialog
       v-model="visible"
-      title="恢复内容"
+      :title="t('recoveryCenter.dialogTitle')"
       width="860px"
       custom-class="recovery-center-dialog"
       :close-on-click-modal="false"
@@ -43,17 +43,17 @@
         v-if="state.safeMode"
         class="recovery-safe-mode"
       >
-        <div>恢复上次布局时遇到问题，Inkiva 已安全启动。请逐项检查恢复内容。</div>
+        <div>{{ t('recoveryCenter.safeModeNotice') }}</div>
         <div class="recovery-actions">
           <el-button @click="continueBlankLayout">
-            继续使用空白布局
+            {{ t('recoveryCenter.continueBlankLayout') }}
           </el-button>
           <el-button
             type="danger"
             plain
             @click="requestDiscardWorkspace"
           >
-            放弃恢复上次打开状态…
+            {{ t('recoveryCenter.discardWorkspaceAction') }}
           </el-button>
         </div>
       </div>
@@ -72,9 +72,11 @@
             @click="selectItem(item.id)"
           >
             <strong>{{ item.title }}</strong>
-            <span>{{ item.kind === 'damaged-source' ? '恢复数据异常' : item.pathname || '未命名文档' }}</span>
+            <span
+              :title="item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument')"
+            >{{ item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument') }}</span>
             <small>{{ formatTime(item.savedAt) }}</small>
-            <small v-if="item.kind === 'revision' && item.differsFromDisk">与当前文件不同</small>
+            <small v-if="item.kind === 'revision' && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
           </button>
         </aside>
 
@@ -85,46 +87,51 @@
           <template v-if="selectedItem.kind === 'damaged-source'">
             <h3>{{ selectedItem.title }}</h3>
             <p class="recovery-error">
-              {{ selectedItem.error || '恢复数据无法读取。' }}
+              {{ selectedItem.error || t('recoveryCenter.unreadableRecoveryData') }}
             </p>
-            <code class="recovery-source-path">{{ selectedItem.sourcePath }}</code>
+            <code
+              class="recovery-source-path"
+              :title="selectedItem.sourcePath"
+            >{{ selectedItem.sourcePath }}</code>
             <div class="recovery-actions">
               <el-button @click="retrySelected">
-                重试
+                {{ t('recoveryCenter.retry') }}
               </el-button>
               <el-button @click="showSelectedLocation">
-                显示位置
+                {{ t('recoveryCenter.showLocation') }}
               </el-button>
               <el-button
                 type="danger"
                 plain
                 @click="requestDiscard"
               >
-                放弃此恢复稿…
+                {{ t('recoveryCenter.discardItemAction') }}
               </el-button>
             </div>
           </template>
 
           <template v-else>
             <header class="recovery-preview-header">
-              <div>
+              <div class="recovery-preview-title">
                 <h3>{{ selectedItem.title }}</h3>
-                <p>{{ selectedItem.pathname || '未命名文档' }}</p>
+                <p :title="selectedItem.pathname || t('recoveryCenter.untitledDocument')">
+                  {{ selectedItem.pathname || t('recoveryCenter.untitledDocument') }}
+                </p>
               </div>
-              <el-button-group>
+              <el-button-group class="recovery-preview-toggle">
                 <el-button
                   size="small"
                   :type="previewMode === 'disk' ? 'primary' : 'default'"
                   @click="previewMode = 'disk'"
                 >
-                  当前文件
+                  {{ t('recoveryCenter.currentFile') }}
                 </el-button>
                 <el-button
                   size="small"
                   :type="previewMode === 'recovery' ? 'primary' : 'default'"
                   @click="previewMode = 'recovery'"
                 >
-                  恢复版本
+                  {{ t('recoveryCenter.recoveredVersion') }}
                 </el-button>
               </el-button-group>
             </header>
@@ -154,21 +161,21 @@
                 :disabled="selectedItem.recoveryMarkdown === null"
                 @click="openRecoveryCopy"
               >
-                作为新文档打开恢复稿
+                {{ t('recoveryCenter.openAsNewDocument') }}
               </el-button>
               <el-button
                 v-if="selectedItem.pathname && selectedItem.differsFromDisk"
                 :disabled="selectedItem.recoveryMarkdown === null"
                 @click="requestReplace"
               >
-                用恢复稿替换文件…
+                {{ t('recoveryCenter.replaceFileAction') }}
               </el-button>
               <el-button
                 type="danger"
                 plain
                 @click="requestDiscard"
               >
-                放弃此恢复稿…
+                {{ t('recoveryCenter.discardItemAction') }}
               </el-button>
             </div>
           </template>
@@ -178,29 +185,29 @@
             class="recovery-confirm"
           >
             <template v-if="confirmAction === 'replace'">
-              <strong>确认替换当前文件？</strong>
-              <p>Inkiva 会先把当前磁盘版本保存到本地历史，再写入恢复稿。</p>
+              <strong>{{ t('recoveryCenter.confirmReplaceTitle') }}</strong>
+              <p>{{ t('recoveryCenter.confirmReplaceDetail') }}</p>
               <el-button @click="confirmAction = null">
-                取消
+                {{ t('common.cancel') }}
               </el-button>
               <el-button
                 type="primary"
                 @click="replaceSelected"
               >
-                确认替换
+                {{ t('recoveryCenter.confirmReplaceButton') }}
               </el-button>
             </template>
             <template v-else>
-              <strong>确认放弃这份恢复内容？</strong>
-              <p>只有明确放弃后，这份恢复内容才会被清理。</p>
+              <strong>{{ t('recoveryCenter.confirmDiscardTitle') }}</strong>
+              <p>{{ t('recoveryCenter.confirmDiscardDetail') }}</p>
               <el-button @click="confirmAction = null">
-                取消
+                {{ t('common.cancel') }}
               </el-button>
               <el-button
                 type="danger"
                 @click="discardSelected"
               >
-                确认放弃
+                {{ t('recoveryCenter.confirmDiscardButton') }}
               </el-button>
             </template>
           </div>
@@ -211,29 +218,29 @@
         v-else
         class="recovery-empty"
       >
-        没有待处理的恢复内容。
+        {{ t('recoveryCenter.emptyState') }}
       </div>
 
       <div
         v-if="confirmWorkspaceDiscard"
         class="recovery-confirm"
       >
-        <strong>确认放弃恢复上次打开状态？</strong>
-        <p>这会清理上次打开的文件夹与文档恢复状态及损坏恢复源；磁盘上的 Markdown 文件不会被修改。</p>
+        <strong>{{ t('recoveryCenter.confirmDiscardWorkspaceTitle') }}</strong>
+        <p>{{ t('recoveryCenter.confirmDiscardWorkspaceDetail') }}</p>
         <el-button @click="confirmWorkspaceDiscard = false">
-          取消
+          {{ t('common.cancel') }}
         </el-button>
         <el-button
           type="danger"
           @click="discardWorkspaceState"
         >
-          确认放弃恢复状态
+          {{ t('recoveryCenter.confirmDiscardWorkspaceButton') }}
         </el-button>
       </div>
 
       <template #footer>
         <el-button @click="visible = false">
-          稍后处理
+          {{ t('recoveryCenter.later') }}
         </el-button>
       </template>
     </el-dialog>
@@ -243,6 +250,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
 import {
   loadDismissedRecoveryIds,
@@ -255,6 +263,7 @@ import type { RecoveryCenterItem, RecoveryCenterState } from '@shared/types/reco
 const emptyState = (): RecoveryCenterState => ({ safeMode: false, items: [] })
 
 const editorStore = useEditorStore()
+const { t } = useI18n()
 const { currentFile } = storeToRefs(editorStore)
 const state = ref<RecoveryCenterState>(emptyState())
 const visible = ref(false)
@@ -274,22 +283,22 @@ const previewMarkdown = computed(() => {
   const item = selectedItem.value
   if (!item) return ''
   return previewMode.value === 'disk'
-    ? (item.diskMarkdown ?? '当前文件不存在或无法读取。')
-    : (item.recoveryMarkdown ?? '恢复版本无法读取。')
+    ? (item.diskMarkdown ?? t('recoveryCenter.diskUnavailable'))
+    : (item.recoveryMarkdown ?? t('recoveryCenter.recoveryUnavailable'))
 })
 
 const bannerText = computed(() =>
   state.value.safeMode
-    ? '恢复上次布局时遇到问题'
-    : `找到 ${state.value.items.length} 份可能未保存的内容`
+    ? t('recoveryCenter.bannerSafeMode')
+    : t('recoveryCenter.bannerItemsFound', { count: state.value.items.length })
 )
 
 const recoveryDocumentNote = computed(() => {
   const source = currentFile.value?.recoverySourcePath
   const sourceName = source?.split(/[\\/]/).pop()
   return sourceName
-    ? `从 ${sourceName} 的恢复稿打开 · 尚未另存为`
-    : '从未命名文档的恢复稿打开 · 尚未另存为'
+    ? t('recoveryCenter.documentNoteFromSource', { name: sourceName })
+    : t('recoveryCenter.documentNoteUntitled')
 })
 
 const keepSelectionValid = (): void => {
@@ -347,14 +356,14 @@ const discardWorkspaceState = async (): Promise<void> => {
 }
 
 const formatTime = (value: number | null): string =>
-  value ? new Date(value).toLocaleString() : '时间未知'
+  value ? new Date(value).toLocaleString() : t('recoveryCenter.unknownTime')
 
 const openRecoveryCopy = async (): Promise<void> => {
   const item = selectedItem.value
   if (!item) return
   const result = await window.electron.ipcRenderer.invoke('mt::recovery-center::open-copy', item.id)
   if (!result) {
-    actionError.value = '恢复稿无法打开。'
+    actionError.value = t('recoveryCenter.openCopyError')
     return
   }
   editorStore.NEW_UNTITLED_TAB({
@@ -382,8 +391,8 @@ const replaceSelected = async (): Promise<void> => {
   if (!result.ok) {
     actionError.value =
       result.reason === 'external-change'
-        ? '文件已在外部更改。已停止替换，请重新比较，或作为新文档打开后另存为。'
-        : (result.message ?? '无法替换文件。')
+        ? t('recoveryCenter.externalChangeError')
+        : (result.message ?? t('recoveryCenter.replaceError'))
     await refresh()
     previewMode.value = 'disk'
     return
@@ -509,6 +518,8 @@ onBeforeUnmount(() => {
 
 .recovery-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   width: 100%;
   gap: 4px;
   padding: 12px;
@@ -531,6 +542,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.recovery-preview-header h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .recovery-preview {
   min-width: 0;
   padding: 16px;
@@ -542,6 +559,18 @@ onBeforeUnmount(() => {
   align-items: start;
   justify-content: space-between;
   gap: 16px;
+}
+
+.recovery-preview-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.recovery-preview-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .recovery-preview-header h3,

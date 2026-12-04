@@ -2,7 +2,8 @@
 import bus from '../bus'
 import { delay, isOsx } from '@/util'
 import getCommandDescriptionById from './descriptions'
-import { t } from '../i18n'
+import { getCurrentLanguage } from '../i18n'
+import { getInkivaDocsUrl } from 'common/docs'
 import { executeWhenEditorReady } from '../services/editorCommandReadiness'
 
 export { default as FileEncodingCommand } from './fileEncoding'
@@ -643,13 +644,13 @@ const commands: CommandDescriptor[] = [
   {
     id: 'docs.user-guide',
     execute: async() => {
-      window.electron.shell.openExternal('https://marktext.me/docs/basics')
+      window.electron.shell.openExternal(getInkivaDocsUrl('basics', getCurrentLanguage()))
     }
   },
   {
     id: 'docs.markdown-syntax',
     execute: async() => {
-      window.electron.shell.openExternal('https://marktext.me/docs/markdown-syntax')
+      window.electron.shell.openExternal(getInkivaDocsUrl('markdown-syntax', getCurrentLanguage()))
     }
   },
 

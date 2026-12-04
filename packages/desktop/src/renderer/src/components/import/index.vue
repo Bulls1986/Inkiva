@@ -7,6 +7,17 @@
       custom-class="ag-dialog-table"
       width="450px"
     >
+      <div class="dialog-header">
+        <button
+          type="button"
+          class="dialog-close-btn"
+          data-testid="import-dialog-close"
+          :aria-label="t('dialog.close')"
+          @click="showImport = false"
+        >
+          ×
+        </button>
+      </div>
       <div class="body">
         <div
           class="drop-container"
@@ -94,6 +105,39 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.dialog-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-target-sm, 28px);
+  height: var(--hit-target-sm, 28px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--icon-secondary, var(--sideBarTextColor, #6b7280));
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dialog-close-btn:hover {
+  color: var(--text-primary, var(--sideBarTitleColor, #1f2329));
+  background: var(--surface-hover, var(--itemBgColor, rgba(0, 0, 0, 0.05)));
+}
+
+.dialog-close-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--themeColor));
+}
+
 .drop-container {
   border-radius: 5px;
   color: var(--sideBarColor);
