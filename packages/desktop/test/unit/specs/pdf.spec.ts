@@ -199,6 +199,14 @@ describe('escapeCssString', () => {
     expect(escaped).toContain('\\"')
     expect(escaped).toContain('\\3c /style\\3e ')
   })
+
+  it('normalizes isolated CR (\\r) identically to CRLF and LF (PR-A-Q8)', () => {
+    expect(escapeCssString('a\rb\r\nc\nd')).toBe('a\\a b\\a c\\a d')
+    const injected = escapeCssString('x\r"}\r@page{margin:0}\r</style>')
+    expect(injected).not.toContain('\r')
+    expect(injected).not.toContain('\n')
+    expect(injected).toBe('x\\a \\"}\\a @page{margin:0}\\a \\3c /style\\3e ')
+  })
 })
 
 describe('minFooterMm & dynamic bottom margin floor', () => {
@@ -309,6 +317,20 @@ describe('@page footer margin boxes & 3-state border', () => {
     expect(css).not.toContain('<img')
     expect(css).not.toMatch(/font-family:"Foo"/)
     expect(css).toContain('\\3c /style\\3e ')
+  })
+
+  it('escapes quotes, isolated CR, and </style> in .hf-container fontFamily (PR-A-Q9)', async() => {
+    const { getCssForOptions } = await loadPdf()
+    const css = await getCssForOptions({
+      fontFamily: 'Foo\r"}\r</style><script>alert(1)</script>',
+      footer: { type: 1, center: 'body\r"}\r@page{margin:0}' }
+    })
+
+    expect(css).not.toContain('</style>')
+    expect(css).not.toContain('<script>')
+    expect(css).not.toContain('\r')
+    expect(css).toMatch(/^\.hf-container\{font-family:"Foo\\a \\"\}\\a \\3c \/style\\3e /)
+    expect(css).toContain('.markdown-body{font-family:"Foo\\a \\"}\\a \\3c /style\\3e ')
   })
 
   it('does not emit @bottom-* rules in styledHtml mode', async() => {

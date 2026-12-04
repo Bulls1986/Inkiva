@@ -35,6 +35,7 @@ export interface PdfCssOptions {
 export const escapeCssString = (raw: string): string =>
   raw
     .replaceAll('\u0000', '')
+    .replace(/\r\n|\r/g, '\n')
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
     .replace(/</g, '\\3c ')

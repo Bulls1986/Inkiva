@@ -34,7 +34,8 @@
           <div
             class="el-tree-node__content"
             :style="{ paddingLeft: `${row.depth * 10 + 8}px` }"
-            @click="emit('node-click', { slug: row.slug })"
+            @mousedown.prevent
+            @click="handleRowClick(row)"
           >
             <button
               v-if="row.hasChildren"
@@ -43,7 +44,8 @@
               class="toc-virtual-toggle"
               :aria-expanded="isExpanded(row.key)"
               :aria-label="isExpanded(row.key) ? 'Collapse heading' : 'Expand heading'"
-              @click.stop="toggle(row.key)"
+              @mousedown.prevent
+              @click.stop="handleToggleClick(row.key)"
             >
               <el-icon
                 :size="12"
@@ -114,13 +116,23 @@ const keyboardRows = computed(() => {
   return model.getRows(0, model.totalRows)
 })
 const focusedKey = ref<string | null>(null)
-const keyboardTargetKey = computed(() => focusedKey.value ?? visibleRows.value[0]?.key ?? null)
 const indexOfKey = (key: string): number =>
   keyboardRows.value.findIndex((row) => row.key === key)
+const keyboardTargetKey = computed(() => {
+  if (focusedKey.value && indexOfKey(focusedKey.value) >= 0) {
+    return focusedKey.value
+  }
+  return visibleRows.value[0]?.key ?? keyboardRows.value[0]?.key ?? null
+})
+
+const focusViewport = (): void => {
+  viewport.value?.focus({ preventScroll: true })
+}
 
 const revealOutlineRow = (index: number): void => {
   const el = viewport.value
   if (!el || index < 0) return
+  if (el.clientHeight > 0) viewportHeight.value = el.clientHeight
   const height = el.clientHeight || viewportHeight.value
   const top = index * ROW_HEIGHT
   const bottom = top + ROW_HEIGHT
@@ -136,13 +148,31 @@ const focusRow = (index: number): void => {
   const row = keyboardRows.value[index]
   if (!row) return
   focusedKey.value = row.key
+  focusViewport()
   revealOutlineRow(index)
 }
 
+const handleRowClick = (row: VirtualTocRow): void => {
+  focusedKey.value = row.key
+  focusViewport()
+  emit('node-click', { slug: row.slug })
+}
+
+const handleToggleClick = (key: string): void => {
+  focusedKey.value = key
+  focusViewport()
+  toggle(key)
+}
+
 const handleKeydown = (event: KeyboardEvent): void => {
-  if (event.target !== viewport.value) return
-  const index = indexOfKey(keyboardTargetKey.value ?? '')
+  const targetNode = event.target as Node | null
+  if (event.target !== viewport.value && (!targetNode || !viewport.value?.contains(targetNode))) {
+    return
+  }
   const rows = keyboardRows.value
+  if (rows.length === 0) return
+  const rawIndex = indexOfKey(keyboardTargetKey.value ?? '')
+  const index = rawIndex >= 0 ? rawIndex : 0
   const row = rows[index]
   if (!row) return
   let next: number | null = null

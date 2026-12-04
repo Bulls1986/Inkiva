@@ -102,11 +102,77 @@ export interface AtomicWriteReceiptInput {
   deps?: AtomicWriteReceiptDeps
 }
 
+export type AtomicWriteReceiptRejectionReason =
+  | 'pre_write_identity_missing'
+  | 'pre_write_identity_changed'
+  | 'tmpfile_receipt_missing'
+  | 'tmpfile_dir_mismatch'
+  | 'post_write_identity_missing'
+  | 'post_write_realpath_changed'
+  | 'post_write_key_unchanged'
+  | 'post_write_key_mismatch'
+  | 'post_write_size_mismatch'
+
+export interface AtomicWriteIdentitySnapshot {
+  key: string | null
+  realpath: string | null
+  dev: string
+  ino: string
+  birthtimeNs: string
+  size: string
+}
+
+export interface AtomicWriteReceiptDiagnostics {
+  rejectionReason: AtomicWriteReceiptRejectionReason | null
+  rekeyCallbackDegraded: boolean
+  rekeyCallbackError: string | null
+  expectedBytes: string
+  captured: AtomicWriteIdentitySnapshot | null
+  atWrite: AtomicWriteIdentitySnapshot | null
+  tmpReceipt: TmpfileReceipt | null
+  after: AtomicWriteIdentitySnapshot | null
+}
+
 export interface AtomicWriteReceiptResult {
   rekeyed: boolean
   previousKey: string | null
   nextKey: string | null
+  diagnostics: AtomicWriteReceiptDiagnostics
 }
+
+const toIdentitySnapshot = (
+  identity: PhysicalFileIdentity | null
+): AtomicWriteIdentitySnapshot | null => {
+  if (!identity) return null
+  return {
+    key: identity.key,
+    realpath: identity.realpath,
+    dev: String(identity.dev),
+    ino: String(identity.ino),
+    birthtimeNs: String(identity.birthtimeNs),
+    size: String(identity.size)
+  }
+}
+
+const buildDiagnostics = (params: {
+  rejectionReason: AtomicWriteReceiptRejectionReason | null
+  rekeyCallbackDegraded?: boolean
+  rekeyCallbackError?: string | null
+  expectedBytes: bigint
+  captured: PhysicalFileIdentity | null
+  atWrite: PhysicalFileIdentity | null
+  tmpReceipt: TmpfileReceipt | null
+  after: PhysicalFileIdentity | null
+}): AtomicWriteReceiptDiagnostics => ({
+  rejectionReason: params.rejectionReason,
+  rekeyCallbackDegraded: params.rekeyCallbackDegraded ?? false,
+  rekeyCallbackError: params.rekeyCallbackError ?? null,
+  expectedBytes: String(params.expectedBytes),
+  captured: toIdentitySnapshot(params.captured),
+  atWrite: toIdentitySnapshot(params.atWrite),
+  tmpReceipt: params.tmpReceipt,
+  after: toIdentitySnapshot(params.after)
+})
 
 /**
  * Perform an atomic write with a four-point `tmpfileCreated` physical identity
@@ -139,8 +205,12 @@ export const atomicWriteWithIdentityReceipt = async(
   await atomicWrite(pathname, content, {
     encoding,
     tmpfileCreated: (tmpfile: string) => {
-      // Never rekey inside tmpfileCreated (F-08): rename may still fail with EPERM/EACCES.
-      receipt = inspectTmpfile(tmpfile)
+      // Never rekey or throw inside tmpfileCreated (F-08): rename may still fail with EPERM/EACCES.
+      try {
+        receipt = inspectTmpfile(tmpfile)
+      } catch {
+        receipt = { tmpDirReal: null, tmpKey: null }
+      }
     }
   })
 
@@ -152,7 +222,23 @@ export const atomicWriteWithIdentityReceipt = async(
     captured.key !== atWrite.key ||
     captured.realpath !== atWrite.realpath
   ) {
-    return { rekeyed: false, previousKey: captured?.key ?? null, nextKey: null }
+    const rejectionReason: AtomicWriteReceiptRejectionReason =
+      !captured?.key || !atWrite?.key || !captured.realpath || !atWrite.realpath
+        ? 'pre_write_identity_missing'
+        : 'pre_write_identity_changed'
+    return {
+      rekeyed: false,
+      previousKey: captured?.key ?? null,
+      nextKey: null,
+      diagnostics: buildDiagnostics({
+        rejectionReason,
+        expectedBytes,
+        captured,
+        atWrite,
+        tmpReceipt: receipt,
+        after: null
+      })
+    }
   }
 
   const capturedReceipt = receipt as TmpfileReceipt | null
@@ -161,7 +247,23 @@ export const atomicWriteWithIdentityReceipt = async(
     !capturedReceipt.tmpDirReal ||
     capturedReceipt.tmpDirReal !== path.dirname(atWrite.realpath)
   ) {
-    return { rekeyed: false, previousKey: captured.key, nextKey: null }
+    const rejectionReason: AtomicWriteReceiptRejectionReason =
+      !capturedReceipt?.tmpKey || !capturedReceipt.tmpDirReal
+        ? 'tmpfile_receipt_missing'
+        : 'tmpfile_dir_mismatch'
+    return {
+      rekeyed: false,
+      previousKey: captured.key,
+      nextKey: null,
+      diagnostics: buildDiagnostics({
+        rejectionReason,
+        expectedBytes,
+        captured,
+        atWrite,
+        tmpReceipt: capturedReceipt,
+        after: null
+      })
+    }
   }
 
   const after = await inspect(pathname)
@@ -169,18 +271,60 @@ export const atomicWriteWithIdentityReceipt = async(
     !after?.key ||
     !after.realpath ||
     after.realpath !== atWrite.realpath ||
-    after.key !== capturedReceipt.tmpKey ||
     after.key === captured.key ||
+    after.key !== capturedReceipt.tmpKey ||
     after.size !== expectedBytes
   ) {
-    return { rekeyed: false, previousKey: captured.key, nextKey: after?.key ?? null }
+    let rejectionReason: AtomicWriteReceiptRejectionReason
+    if (!after?.key || !after.realpath) {
+      rejectionReason = 'post_write_identity_missing'
+    } else if (after.realpath !== atWrite.realpath) {
+      rejectionReason = 'post_write_realpath_changed'
+    } else if (after.key === captured.key) {
+      rejectionReason = 'post_write_key_unchanged'
+    } else if (after.key !== capturedReceipt.tmpKey) {
+      rejectionReason = 'post_write_key_mismatch'
+    } else {
+      rejectionReason = 'post_write_size_mismatch'
+    }
+    return {
+      rekeyed: false,
+      previousKey: captured.key,
+      nextKey: after?.key ?? null,
+      diagnostics: buildDiagnostics({
+        rejectionReason,
+        expectedBytes,
+        captured,
+        atWrite,
+        tmpReceipt: capturedReceipt,
+        after
+      })
+    }
   }
 
+  let rekeyCallbackDegraded = false
+  let rekeyCallbackError: string | null = null
   try {
     await onVerifiedRekey?.(captured.key, after.key)
-  } catch {
+  } catch (error) {
     // Verified rekey bookkeeping must never turn an already written
-    // document into a failed save; degrade silently.
+    // document into a failed save; degrade silently while recording diagnostics.
+    rekeyCallbackDegraded = true
+    rekeyCallbackError = error instanceof Error ? error.message : String(error)
   }
-  return { rekeyed: true, previousKey: captured.key, nextKey: after.key }
+  return {
+    rekeyed: true,
+    previousKey: captured.key,
+    nextKey: after.key,
+    diagnostics: buildDiagnostics({
+      rejectionReason: null,
+      rekeyCallbackDegraded,
+      rekeyCallbackError,
+      expectedBytes,
+      captured,
+      atWrite,
+      tmpReceipt: capturedReceipt,
+      after
+    })
+  }
 }
