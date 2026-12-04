@@ -375,7 +375,43 @@ export const showSidebarPanel = async(
 }
 
 export const waitForEditor = async(page: Page, timeout = 15000): Promise<void> => {
-  await page.waitForSelector('.editor-component', { state: 'attached', timeout })
+  try {
+    await page.waitForSelector('.editor-component', { state: 'attached', timeout })
+  } catch (err) {
+    const diag = await page
+      .evaluate(() => {
+        const root = document.querySelector('#app') as
+          | (Element & {
+            __vue_app__?: {
+              config?: { globalProperties?: Record<string, unknown> }
+            }
+          })
+          | null
+        const pinia = root?.__vue_app__?.config?.globalProperties?.$pinia as
+          | {
+            _s?: Map<string, {
+              init?: boolean
+              tabs?: unknown[]
+              currentFile?: { id?: string } | null
+            }>
+          }
+          | undefined
+        const stores = pinia?._s
+        return {
+          mainInit: stores?.get('main')?.init ?? null,
+          tabsCount: stores?.get('editor')?.tabs?.length ?? null,
+          hasCurrentFile: Boolean(stores?.get('editor')?.currentFile),
+          hasRecent: Boolean(document.querySelector('.recent-files-projects')),
+          hasPlaceholder: Boolean(document.querySelector('.editor-placeholder')),
+          hasEditorComponent: Boolean(document.querySelector('.editor-component'))
+        }
+      })
+      .catch(() => null)
+    if (err instanceof Error && diag) {
+      err.message = `${err.message}\nStartup diagnostic: ${JSON.stringify(diag)}`
+    }
+    throw err
+  }
   await page.waitForFunction(
     () => {
       const el = document.querySelector('.editor-component')
