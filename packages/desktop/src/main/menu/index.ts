@@ -14,6 +14,22 @@ import { setLanguage } from '../i18n.js'
 import type Preference from '../preferences'
 import type Keybindings from '../keyboard/shortcutHandler'
 import type { IUserPreferences } from '@shared/types/preferences'
+import type { UpdateStatus } from '@shared/types/update'
+
+const getUpdateMenuSignature = (status: UpdateStatus | null): string => {
+  if (!status) return 'default'
+  const platform = status.platform ?? process.platform
+  if (status.state === 'downloading') {
+    return `downloading:${Math.round(status.downloadProgress ?? 0)}`
+  }
+  if (status.state === 'ready' && platform === 'win32') {
+    return `ready:${status.latestVersion ?? ''}`
+  }
+  if (status.state === 'available' && platform === 'darwin') {
+    return `darwin-available:${status.latestVersion ?? ''}`
+  }
+  return 'default'
+}
 
 const RECENTLY_USED_DOCUMENTS_FILE_NAME = 'recently-used-documents.json'
 const MAX_RECENTLY_USED_DOCUMENTS = 12
@@ -44,6 +60,8 @@ class AppMenu {
   private readonly _preferences: Preference
   private readonly _keybindings: Keybindings
   private readonly _userDataPath: string
+  private _updateStatus: UpdateStatus | null = null
+  private _updateMenuSignature = 'default'
   public readonly RECENTS_PATH: string
   public readonly isOsxOrWindows: boolean
   public activeWindowId: number
@@ -436,19 +454,32 @@ class AppMenu {
     })
   }
 
+  updateAutoUpdateStatus(status: UpdateStatus): void {
+    const nextSignature = getUpdateMenuSignature(status)
+    this._updateStatus = { ...status }
+    if (nextSignature === this._updateMenuSignature) return
+    this._updateMenuSignature = nextSignature
+    this.updateKeybindings()
+  }
+
   _buildEditorMenu(recentUsedDocuments: string[] | null = null): WindowMenuEntry {
     if (!recentUsedDocuments) {
       recentUsedDocuments = this.getRecentlyUsedDocuments()
     }
 
-    const menuTemplate = configureMenu(this._keybindings, this._preferences, recentUsedDocuments)
+    const menuTemplate = configureMenu(
+      this._keybindings,
+      this._preferences,
+      recentUsedDocuments,
+      this._updateStatus
+    )
     const menu = Menu.buildFromTemplate(menuTemplate)
     return { menu, type: MenuType.EDITOR }
   }
 
   _buildSettingMenu(): WindowMenuEntry {
     if (isOsx) {
-      const menuTemplate = configSettingMenu(this._keybindings)
+      const menuTemplate = configSettingMenu(this._keybindings, this._updateStatus)
       const menu = Menu.buildFromTemplate(menuTemplate)
       return { menu, type: MenuType.SETTINGS }
     }

@@ -53,6 +53,8 @@
     <rename />
     <import-modal />
     <untitled-recovery-center />
+    <update-card />
+    <update-status-bar />
   </div>
 </template>
 
@@ -75,6 +77,8 @@ import Tabs from '@/components/editorWithTabs/tabs.vue'
 import TitleBar from '@/components/titleBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
 import UntitledRecoveryCenter from '@/components/recovery/untitledRecoveryCenter.vue'
+import UpdateCard from '@/components/updater/UpdateCard.vue'
+import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { useLayoutStore } from '@/store/layout'
@@ -86,6 +90,7 @@ import { useProjectStore } from '@/store/project'
 import { useRecentDocumentsStore } from '@/store/recentDocuments'
 import { useNotificationStore } from '@/store/notification'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
+import { useUpdaterStore } from '@/store/updater'
 import { rendererPerformance } from '@/services/performance/runtime'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
@@ -107,6 +112,7 @@ const listenForMainStore = useListenForMainStore()
 const commandCenterStore = useCommandCenterStore()
 const notificationStore = useNotificationStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
+const updaterStore = useUpdaterStore()
 
 const timer = ref<ReturnType<typeof setTimeout> | null>(null)
 
@@ -189,6 +195,7 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_CLOSE()
   editorStore.LISTEN_FOR_BOOTSTRAP_WINDOW()
   editorStore.LISTEN_FOR_STATE_REPLACE()
+  updaterStore.init().catch(() => undefined)
 
   // Register project IPC listeners before awaiting command descriptions. The
   // main process can emit the initial directory event immediately after the
@@ -245,6 +252,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  updaterStore.dispose()
   documentIntelligenceStore.STOP()
   window.removeEventListener('dragover', handleDragOver, false)
   if (timer.value) {

@@ -1,34 +1,13 @@
-export type UpdateState =
-  | 'disabled'
-  | 'idle'
-  | 'checking'
-  | 'no-update'
-  | 'available'
-  | 'downloading'
-  | 'ready'
-  | 'installing'
-  | 'error-recoverable'
+import type { UpdateProgressInfo, UpdateStatus } from '../../shared/types/update'
 
-export const UPDATE_STATE = {
-  IDLE: 'idle',
-  CHECKING: 'checking',
-  NO_UPDATE: 'no-update',
-  AVAILABLE: 'available',
-  DOWNLOADING: 'downloading',
-  READY: 'ready',
-  INSTALLING: 'installing',
-  ERROR_RECOVERABLE: 'error-recoverable'
-} as const
-
-export type UpdateCheckSource = 'background' | 'manual'
-
-export type UpdateErrorCode =
-  | 'NETWORK_ERROR'
-  | 'DOWNLOAD_ERROR'
-  | 'DOWNLOAD_CANCELLED'
-  | 'VERIFICATION_ERROR'
-  | 'INSTALL_ERROR'
-  | 'INVALID_RELEASE'
+export {
+  UPDATE_STATE,
+  type UpdateCheckSource,
+  type UpdateErrorCode,
+  type UpdateProgressInfo,
+  type UpdateState,
+  type UpdateStatus
+} from '../../shared/types/update'
 
 export interface ReleaseCandidate {
   tagName: string
@@ -52,7 +31,7 @@ export interface UpdateCheckResult {
 export interface UpdateProvider {
   readonly autoDownload: boolean
   checkForUpdates(): Promise<UpdateCheckResult>
-  downloadUpdate?(onProgress: (progress: number) => void): Promise<void>
+  downloadUpdate?(onProgress: (progress: number, info?: UpdateProgressInfo) => void): Promise<void>
   cancelDownload?(): Promise<void> | void
   quitAndInstall(): void
   openRelease?(url: string): Promise<void> | void
@@ -63,17 +42,6 @@ export interface UpdateCheckStore {
   set(value: number): void
 }
 
-export interface UpdateStatus {
-  state: UpdateState
-  currentVersion: string
-  latestVersion?: string
-  releaseUrl?: string
-  downloadProgress?: number
-  checkSource?: UpdateCheckSource
-  errorCode?: UpdateErrorCode
-  errorMessage?: string
-}
-
 export interface UpdateManagerOptions {
   platform: NodeJS.Platform | 'win32' | 'darwin' | 'linux'
   currentVersion: string
@@ -82,4 +50,6 @@ export interface UpdateManagerOptions {
   now?: () => number
   prepareRestart?: () => Promise<boolean>
   onStatusChanged?: (status: UpdateStatus) => void
+  downloadStallTimeoutMs?: number
+  progressEmitIntervalMs?: number
 }

@@ -1,9 +1,12 @@
 import { autoUpdater } from 'electron-updater'
 import { isNoFormalReleaseError } from './release'
-import type { UpdateProvider, UpdateCheckResult } from './types'
+import type { UpdateCheckResult, UpdateProgressInfo, UpdateProvider } from './types'
 
 interface DownloadProgress {
   percent: number
+  transferred?: number
+  total?: number
+  bytesPerSecond?: number
 }
 
 interface ElectronAutoUpdaterLike {
@@ -86,7 +89,9 @@ export class WindowsUpdateProvider implements UpdateProvider {
   private readonly _updater: ElectronAutoUpdaterLike
   private _downloadPromise: Promise<unknown> | undefined
   private _downloadToken: DownloadCancellationToken | undefined
-  private readonly _progressListeners = new Set<(progress: number) => void>()
+  private readonly _progressListeners = new Set<
+    (progress: number, info?: UpdateProgressInfo) => void
+  >()
 
   constructor(
     updater: ElectronAutoUpdaterLike = autoUpdater as unknown as ElectronAutoUpdaterLike
@@ -97,8 +102,8 @@ export class WindowsUpdateProvider implements UpdateProvider {
     this._updater.allowDowngrade = false
     this._updater.autoInstallOnAppQuit = false
     this._updater.disableDifferentialDownload = false
-    this._updater.on('download-progress', ({ percent }) => {
-      for (const listener of this._progressListeners) listener(percent)
+    this._updater.on('download-progress', (progress) => {
+      for (const listener of this._progressListeners) listener(progress.percent, progress)
     })
   }
 
@@ -128,7 +133,9 @@ export class WindowsUpdateProvider implements UpdateProvider {
     }
   }
 
-  async downloadUpdate(onProgress: (progress: number) => void): Promise<void> {
+  async downloadUpdate(
+    onProgress: (progress: number, info?: UpdateProgressInfo) => void
+  ): Promise<void> {
     this._progressListeners.add(onProgress)
     let promise = this._downloadPromise
     if (!promise) {

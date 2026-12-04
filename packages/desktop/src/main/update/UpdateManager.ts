@@ -15,8 +15,23 @@ import {
   type UpdateCheckSource,
   type UpdateErrorCode,
   type UpdateManagerOptions,
+  type UpdateProgressInfo,
   type UpdateStatus
 } from './types'
+
+const DEFAULT_DOWNLOAD_STALL_TIMEOUT_MS = 30_000
+const DEFAULT_PROGRESS_EMIT_INTERVAL_MS = 100
+
+const normalizeUpdatePlatform = (
+  platform: UpdateManagerOptions['platform']
+): 'win32' | 'darwin' | 'linux' => {
+  if (platform === 'win32' || platform === 'darwin') return platform
+  return 'linux'
+}
+
+const isCheckRetryableError = (status: UpdateStatus): boolean =>
+  status.state === UPDATE_STATE.ERROR_RECOVERABLE &&
+  (status.errorCode === 'NETWORK_ERROR' || status.errorCode === 'INVALID_RELEASE')
 
 const cloneStatus = (status: UpdateStatus): UpdateStatus => ({ ...status })
 
@@ -37,6 +52,8 @@ export class UpdateManager {
   private readonly _now: () => number
   private readonly _prepareRestart: () => Promise<boolean>
   private readonly _onStatusChanged?: UpdateManagerOptions['onStatusChanged']
+  private readonly _downloadStallTimeoutMs: number
+  private readonly _progressEmitIntervalMs: number
   private _status: UpdateStatus
   private _latestRelease: StableRelease | undefined
   private _checkPromise: Promise<UpdateStatus> | undefined
@@ -51,6 +68,8 @@ export class UpdateManager {
     this._now = options.now ?? (() => Date.now())
     this._prepareRestart = options.prepareRestart ?? (async() => true)
     this._onStatusChanged = options.onStatusChanged
+    this._downloadStallTimeoutMs = options.downloadStallTimeoutMs ?? DEFAULT_DOWNLOAD_STALL_TIMEOUT_MS
+    this._progressEmitIntervalMs = options.progressEmitIntervalMs ?? DEFAULT_PROGRESS_EMIT_INTERVAL_MS
 
     const enabled =
       (options.platform === 'win32' || options.platform === 'darwin') &&
@@ -59,7 +78,8 @@ export class UpdateManager {
 
     this._status = {
       state: enabled ? UPDATE_STATE.IDLE : 'disabled',
-      currentVersion: options.currentVersion
+      currentVersion: options.currentVersion,
+      platform: normalizeUpdatePlatform(options.platform)
     }
   }
 
@@ -107,7 +127,9 @@ export class UpdateManager {
         state: UPDATE_STATE.AVAILABLE,
         errorCode: undefined,
         errorMessage: undefined,
-        downloadProgress: undefined
+        downloadProgress: undefined,
+        downloadedBytes: undefined,
+        totalBytes: undefined
       })
     }
 
@@ -122,6 +144,16 @@ export class UpdateManager {
     } finally {
       if (this._downloadPromise === promise) this._downloadPromise = undefined
     }
+  }
+
+  async retryUpdate(): Promise<UpdateStatus> {
+    if (isDownloadRetryableError(this._status) && this._latestRelease) {
+      return this.downloadUpdate()
+    }
+    if (isCheckRetryableError(this._status)) {
+      return this.checkForUpdate('manual')
+    }
+    return this.status
   }
 
   async cancelDownload(): Promise<UpdateStatus> {
@@ -246,22 +278,119 @@ export class UpdateManager {
       state: UPDATE_STATE.DOWNLOADING,
       errorCode: undefined,
       errorMessage: undefined,
-      downloadProgress: 0
+      downloadProgress: 0,
+      downloadedBytes: undefined,
+      totalBytes: undefined
     })
 
+    let stallTimer: ReturnType<typeof setTimeout> | undefined
+    const clearStallTimer = (): void => {
+      if (stallTimer !== undefined) {
+        clearTimeout(stallTimer)
+        stallTimer = undefined
+      }
+    }
+
     try {
-      await provider.downloadUpdate((progress) => {
+      let lastObservedProgress = 0
+      let lastObservedBytes = -1
+      let lastEmittedPercent = 0
+      let lastEmittedBytes = -1
+      let lastEmittedTime = this._now()
+
+      const armStallTimer = (): void => {
+        if (this._downloadStallTimeoutMs <= 0) return
+        clearStallTimer()
+        stallTimer = setTimeout(() => {
+          if (attempt !== this._downloadAttempt || this._status.state !== UPDATE_STATE.DOWNLOADING) {
+            return
+          }
+          this._downloadAttempt += 1
+          clearStallTimer()
+          try {
+            void Promise.resolve(provider.cancelDownload?.()).catch((cancelError) => {
+              log.warn(`Unable to cancel stalled update download: ${String(cancelError)}`)
+            })
+          } catch (cancelError) {
+            log.warn(`Unable to cancel stalled update download: ${String(cancelError)}`)
+          }
+          const stallMessage = 'Update download timed out after 30 seconds without progress.'
+          log.warn(`Update DOWNLOAD_ERROR: ${stallMessage}`)
+          this._setStatus({
+            state: UPDATE_STATE.ERROR_RECOVERABLE,
+            errorCode: 'DOWNLOAD_ERROR',
+            errorMessage: stallMessage
+          })
+        }, this._downloadStallTimeoutMs)
+      }
+
+      armStallTimer()
+
+      await provider.downloadUpdate((progress: number, info?: UpdateProgressInfo) => {
         if (attempt !== this._downloadAttempt || this._status.state !== UPDATE_STATE.DOWNLOADING) {
           return
         }
-        const normalizedProgress = Number.isFinite(progress)
-          ? Math.min(100, Math.max(0, progress))
+        const rawPercent = Number.isFinite(progress) ? progress : (info?.percent ?? Number.NaN)
+        const transferred = info?.transferred
+        const total = info?.total
+        const normalizedProgress = Number.isFinite(rawPercent)
+          ? Math.min(100, Math.max(0, rawPercent))
           : this._status.downloadProgress ?? 0
-        this._status = {
-          ...this._status,
-          downloadProgress: normalizedProgress
+        const normalizedTransferred =
+          typeof transferred === 'number' && Number.isFinite(transferred) && transferred >= 0
+            ? transferred
+            : this._status.downloadedBytes
+        const normalizedTotal =
+          typeof total === 'number' && Number.isFinite(total) && total > 0
+            ? total
+            : this._status.totalBytes
+
+        const hasByteGrowth =
+          typeof normalizedTransferred === 'number' && normalizedTransferred > lastObservedBytes
+        const hasPercentGrowth = normalizedProgress > lastObservedProgress
+        if (hasByteGrowth || hasPercentGrowth) {
+          if (typeof normalizedTransferred === 'number') {
+            lastObservedBytes = normalizedTransferred
+          }
+          if (hasPercentGrowth) {
+            lastObservedProgress = normalizedProgress
+          }
+          armStallTimer()
+        }
+
+        const nextStatus: Partial<UpdateStatus> & Pick<UpdateStatus, 'state'> = {
+          state: UPDATE_STATE.DOWNLOADING,
+          downloadProgress: normalizedProgress,
+          downloadedBytes: normalizedTransferred,
+          totalBytes: normalizedTotal
+        }
+        const now = this._now()
+        const elapsed = now - lastEmittedTime
+        const hasVisibleStep =
+          Math.floor(normalizedProgress) > Math.floor(lastEmittedPercent) ||
+          (typeof normalizedTransferred === 'number' && normalizedTransferred !== lastEmittedBytes)
+        const shouldEmit =
+          this._progressEmitIntervalMs === 0
+            ? hasVisibleStep || normalizedProgress >= 100
+            : elapsed >= this._progressEmitIntervalMs && (hasVisibleStep || normalizedProgress >= 100)
+
+        if (shouldEmit) {
+          lastEmittedPercent = normalizedProgress
+          if (typeof normalizedTransferred === 'number') {
+            lastEmittedBytes = normalizedTransferred
+          }
+          lastEmittedTime = now
+          this._setStatus(nextStatus)
+        } else {
+          this._status = {
+            ...this._status,
+            ...nextStatus
+          }
         }
       })
+
+      clearStallTimer()
+
       if (attempt !== this._downloadAttempt || this._status.state !== UPDATE_STATE.DOWNLOADING) {
         return this.status
       }
@@ -273,6 +402,7 @@ export class UpdateManager {
       })
       return this.status
     } catch (error) {
+      clearStallTimer()
       if (attempt !== this._downloadAttempt) return this.status
 
       const errorMessage = error instanceof Error ? error.message : String(error)
