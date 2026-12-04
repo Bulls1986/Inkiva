@@ -58,5 +58,7 @@ describe('Inkiva UI-11 editor interaction-surface contract', () => {
     expect(blockStyles).toContain('background: var(--interaction-surface)')
     expect(inlineStyles).toContain('border: 1px solid var(--interaction-border)')
     expect(inlineStyles).toContain('border-radius: var(--interaction-radius)')
+    expect(blockStyles).toContain('border: 1.5px solid var(--checkbox-border')
+    expect(blockStyles).toContain('background-color: var(--checkbox-bg')
   })
 })

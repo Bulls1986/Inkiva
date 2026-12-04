@@ -17,7 +17,7 @@ describe('Inkiva UI-04 controls and floating surfaces contract', () => {
     expect(css).toContain('background: var(--surface-editor);')
     expect(css).toContain('border: 1px solid var(--border-default);')
     expect(css).toContain('box-shadow: none;')
-    expect(css).toContain('background: var(--color-accent);')
+    expect(css).toContain('background: var(--color-accent-solid);')
     expect(css).toContain('transition: color var(--motion-fast)')
     expect(css).not.toContain('transition: all')
     expect(css).not.toContain('linear-gradient(#ffffff')

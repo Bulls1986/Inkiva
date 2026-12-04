@@ -92,47 +92,50 @@ const select = (value: number | number[]) => {
 }
 </script>
 
-<style>
+<style scoped>
 .pref-range-item {
   margin: 0;
   font-size: 14px;
   color: var(--text-secondary);
   width: 100%;
-  & .value {
-    text-align: right;
-    font-style: italic;
-    float: right;
-  }
-  & .el-slider {
-    width: 100%;
-  }
-  & .el-slider__runway,
-  & .el-slider__bar {
-    height: 4px;
-  }
-  & .el-slider__button {
-    width: 12px;
-    height: 12px;
-  }
-  & .el-slider__button-wrapper {
-    width: 20px;
-    height: 20px;
-    top: -9px;
-  }
+  user-select: none;
 }
-.pref-select-item .description {
-  margin-bottom: 10px;
 
-  & .value {
-    color: var(--text-primary);
-  }
-  & svg {
-    cursor: pointer;
-    opacity: 0.7;
-    color: var(--icon-secondary);
-  }
-  & svg:hover {
-    color: var(--color-accent);
-  }
+.pref-range-item .value {
+  text-align: right;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+}
+
+.pref-range-item :deep(.el-slider) {
+  width: 100%;
+}
+
+.pref-range-item :deep(.el-slider__runway),
+.pref-range-item :deep(.el-slider__bar) {
+  height: 4px;
+}
+
+.pref-range-item :deep(.el-slider__button) {
+  width: 12px;
+  height: 12px;
+}
+
+.pref-range-item :deep(.el-slider__button-wrapper) {
+  width: 20px;
+  height: 20px;
+  top: -9px;
+}
+
+.pref-range-item .description :deep(svg) {
+  cursor: pointer;
+  opacity: 0.7;
+  color: var(--icon-secondary);
+}
+
+.pref-range-item .description :deep(svg:hover) {
+  color: var(--color-accent);
 }
 </style>

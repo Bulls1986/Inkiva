@@ -1,9 +1,18 @@
 <template>
   <div
+    v-if="showSideBar && isOverlayWindow"
+    class="sidebar-overlay-backdrop"
+    data-testid="sidebar-overlay-backdrop"
+    @click="closeOverlaySideBar"
+  />
+  <div
     v-show="showSideBar"
     ref="sideBar"
     class="side-bar"
-    :class="{ 'side-bar--overlay': isOverlayWindow }"
+    :class="{
+      'side-bar--overlay': isOverlayWindow,
+      'side-bar--compact-nav': isCompactNav
+    }"
     :style="[!rightColumn ? { 'min-width': '0' } : {}, { width: `${finalSideBarWidth}px` }]"
   >
     <div class="sidebar-panel">
@@ -12,23 +21,32 @@
         :aria-label="t('sideBar.navigation')"
       >
         <div class="sidebar-primary-navigation">
-          <button
+          <el-tooltip
             v-for="(c, index) of primarySideBarIcons"
             :key="index"
-            type="button"
-            class="sidebar-control sidebar-icon-button sidebar-nav-button"
-            :class="{ active: c.id === rightColumn }"
-            :aria-label="c.name()"
-            :aria-pressed="c.id === rightColumn"
-            data-testid="sidebar-panel-button"
-            @click="handlePanelClick(c.id)"
+            :content="c.name()"
+            :disabled="!isCompactNav"
+            :trigger="['hover', 'focus']"
+            placement="bottom"
+            :show-after="300"
+            :hide-after="0"
           >
-            <component
-              :is="c.icon"
-              aria-hidden="true"
-            />
-            <span>{{ c.name() }}</span>
-          </button>
+            <button
+              type="button"
+              class="sidebar-control sidebar-icon-button sidebar-nav-button"
+              :class="{ active: c.id === rightColumn }"
+              :aria-label="c.name()"
+              :aria-pressed="c.id === rightColumn"
+              data-testid="sidebar-panel-button"
+              @click="handlePanelClick(c.id)"
+            >
+              <component
+                :is="c.icon"
+                aria-hidden="true"
+              />
+              <span>{{ c.name() }}</span>
+            </button>
+          </el-tooltip>
         </div>
         <button
           type="button"
@@ -104,6 +122,7 @@ const MIN_SIDE_BAR_WIDTH = 220
 const NARROW_WINDOW_BREAKPOINT = 1000
 const NARROW_SIDE_BAR_WIDTH = 240
 const OVERLAY_WINDOW_BREAKPOINT = 590
+const COMPACT_NAV_WIDTH_THRESHOLD = 260
 
 const layoutStore = useLayoutStore()
 const projectStore = useProjectStore()
@@ -141,6 +160,22 @@ const finalSideBarWidth = computed<number>(() => {
   return clampSideBarWidthForViewport(sideBarViewWidth.value)
 })
 
+const isCompactNav = computed<boolean>(
+  () => finalSideBarWidth.value > 0 && finalSideBarWidth.value < COMPACT_NAV_WIDTH_THRESHOLD
+)
+
+const closeOverlaySideBar = (): void => {
+  if (!showSideBar.value) return
+  layoutStore.SET_LAYOUT({ showSideBar: false })
+}
+
+const handleOverlayEscape = (event: KeyboardEvent): void => {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (!showSideBar.value || !isOverlayWindow.value) return
+  if (document.querySelector('.el-overlay:not([style*="display: none"])')) return
+  closeOverlaySideBar()
+}
+
 const handleWindowResize = (): void => {
   windowWidth.value = window.innerWidth
 }
@@ -149,6 +184,7 @@ let removeDragBarListener: (() => void) | null = null
 
 onMounted(() => {
   window.addEventListener('resize', handleWindowResize, false)
+  window.addEventListener('keydown', handleOverlayEscape, false)
   handleWindowResize()
 
   nextTick(() => {
@@ -191,6 +227,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleWindowResize, false)
+  window.removeEventListener('keydown', handleOverlayEscape, false)
   removeDragBarListener?.()
 })
 
@@ -237,18 +274,68 @@ const handleBottomClick = (name: string): void => {
   border-right: 1px solid var(--border-subtle);
 }
 
+.sidebar-overlay-backdrop {
+  position: fixed;
+  top: var(--titleBarHeight);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: calc(var(--z-floating) - 1);
+  background: rgb(15 23 42 / 20%);
+  transition: opacity var(--motion-normal) ease-out;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .sidebar-overlay-backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+
+:global(:root[data-inkiva-appearance='paper']) .sidebar-overlay-backdrop {
+  background: rgb(32 34 38 / 18%);
+}
+
 /*
  * Typora stops reserving horizontal editor space for its pinned sidebar below
  * roughly 590px. Mirror that behavior: the sidebar becomes a fixed overlay so
  * a minimum-size editor window (550px in Inkiva) keeps the full editing width.
- * The title bar remains above this layer (z-index: 2) and stays interactive.
+ * The title bar sits above top: var(--titleBarHeight) and stays interactive,
+ * while z-index: var(--z-floating) keeps the overlay above document tabs.
  */
 .side-bar--overlay {
   position: fixed;
   top: var(--titleBarHeight);
   left: 0;
   bottom: 0;
-  z-index: 1;
+  z-index: var(--z-floating);
+  border-right: 1px solid var(--border-subtle);
+  box-shadow: 4px 0 20px rgb(15 23 42 / 14%);
+  transition: transform var(--motion-normal) ease-out, box-shadow var(--motion-normal) ease-out;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .side-bar--overlay {
+  border-right-color: var(--border-default);
+  box-shadow: 4px 0 24px rgb(0 0 0 / 45%);
+}
+
+.side-bar--compact-nav .sidebar-nav-button {
+  flex: 1 1 0;
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  align-items: center;
+}
+
+.side-bar--compact-nav .sidebar-nav-button > span {
+  display: none;
+}
+
+.side-bar--compact-nav .sidebar-nav-button.active::after {
+  left: 50%;
+  right: auto;
+  width: 24px;
+  transform: translateX(-50%);
+  height: 2px;
+  border-radius: 1px;
 }
 
 .sidebar-panel {

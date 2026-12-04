@@ -156,6 +156,13 @@ test.describe.serial('UI-14 visual regression baseline', () => {
   })
 
   test('captures the compact responsive baselines', async() => {
+    // UX-71-02 intentionally updates the <=590px overlay sidebar (elevated above
+    // tabs with backdrop) and <260px compact icon-only navigation; regenerate the
+    // compact Linux PNG baselines without relaxing screenshot diff tolerances.
+    test.info().annotations.push({
+      type: 'visual-baseline',
+      description: 'UX-71-02 compact responsive sidebar overlay and icon-only nav'
+    })
     await clickMenuById(app, 'light')
     await waitForAppearance(page, 'light')
 
@@ -185,6 +192,13 @@ test.describe.serial('UI-14 visual regression baseline', () => {
   })
 
   test('captures the preferences surface', async() => {
+    // UX-71-04 intentionally removes immediate-effect text noise, switches
+    // delayed labels to pills, normalizes range typography, and updates switch
+    // track/knob styling; regenerate the Linux baseline without relaxing tolerances.
+    test.info().annotations.push({
+      type: 'visual-baseline',
+      description: 'UX-71-04 preferences polish (pill status, tabular range, solid switch track)'
+    })
     const settingsPage = await openPreferences(app, page)
     try {
       await settingsPage.emulateMedia({ reducedMotion: 'reduce' })

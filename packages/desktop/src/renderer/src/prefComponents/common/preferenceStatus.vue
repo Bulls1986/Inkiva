@@ -1,18 +1,37 @@
 <template>
-  <div class="pref-effect-status" :class="{ error: Boolean(error) }">
-    <span>{{ timingLabel }}</span>
-    <template v-if="pending && timing === 'app-restart'">
-      <span class="separator">·</span>
-      <button type="button" class="apply-action" @click="quitInkiva">
-        {{ restartActionLabel }}
+  <div
+    v-if="statusView.visible"
+    class="pref-effect-status"
+    :class="{
+      error: statusView.variant === 'error',
+      'is-app-restart': statusView.variant === 'app-restart',
+      'is-window-reopen': statusView.variant === 'window-reopen'
+    }"
+  >
+    <span
+      class="pref-status-pill"
+      :class="`is-${statusView.variant}`"
+    >{{ statusView.pillLabel }}</span>
+    <button
+      v-if="statusView.showRestartAction"
+      type="button"
+      class="apply-action"
+      @click="quitInkiva"
+    >
+      {{ statusView.restartActionLabel }}
+    </button>
+    <template v-if="statusView.showRetryAction">
+      <button
+        type="button"
+        class="retry"
+        @click="onRetry"
+      >
+        {{ statusView.retryActionLabel }}
       </button>
-    </template>
-    <template v-if="error">
-      <span class="separator">·</span>
-      <button type="button" class="retry" @click="onRetry">
-        {{ failureLabel }}
-      </button>
-      <span class="reason" :title="error">{{ error }}</span>
+      <span
+        class="reason"
+        :title="statusView.errorTitle"
+      >{{ statusView.errorTitle }}</span>
     </template>
   </div>
 </template>
@@ -20,6 +39,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { resolvePreferenceStatusState } from './preferenceStatusState'
 import type { PreferenceEffectTiming } from './types'
 
 interface Props {
@@ -37,43 +57,91 @@ const props = withDefaults(defineProps<Props>(), {
 })
 const { locale } = useI18n()
 const isChinese = computed(() => String(locale.value).toLowerCase().startsWith('zh'))
-const timingLabel = computed(() => {
-  if (props.timing === 'app-restart') return isChinese.value ? '重启 Inkiva 后生效' : 'Applies after restart'
-  if (props.timing === 'window-reopen') return isChinese.value ? '重新打开窗口后生效' : 'Applies after reopening window'
-  return isChinese.value ? '立即生效' : 'Applies immediately'
-})
-const failureLabel = computed(() => isChinese.value ? '未保存设置 · 重试' : 'Not saved · Retry')
-const restartActionLabel = computed(() => isChinese.value ? '退出 Inkiva' : 'Quit Inkiva')
+const statusView = computed(() =>
+  resolvePreferenceStatusState({
+    timing: props.timing,
+    error: props.error,
+    pending: props.pending,
+    isChinese: isChinese.value
+  })
+)
 const quitInkiva = (): void => window.electron.commands.tryQuit()
 </script>
 
 <style scoped>
 .pref-effect-status {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 18px;
-  margin-top: 4px;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-shortcut);
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: var(--font-size-metadata);
   line-height: 1.4;
 }
-.pref-effect-status.error {
-  color: var(--color-danger, #d9534f);
+
+.pref-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--font-size-metadata);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
 }
-.retry,
-.apply-action {
+
+.pref-status-pill.is-app-restart {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.pref-status-pill.is-window-reopen {
+  background: var(--color-info-soft);
+  color: #2563A8;
+}
+
+.pref-status-pill.is-error {
+  background: var(--color-danger-soft);
+  color: #C23030;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .pref-status-pill.is-window-reopen {
+  color: #7CB7FF;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .pref-status-pill.is-error {
+  color: #F87171;
+}
+
+.apply-action,
+.retry {
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
-  font: inherit;
+  font-size: var(--font-size-shortcut);
+  line-height: 1.2;
   cursor: pointer;
   text-decoration: underline;
 }
+
+.apply-action {
+  color: var(--color-accent);
+}
+
+.retry {
+  color: #C23030;
+}
+
+:global(:root[data-inkiva-appearance='dark']) .retry {
+  color: #F87171;
+}
+
 .reason {
   overflow: hidden;
-  max-width: 260px;
+  max-width: 240px;
+  color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

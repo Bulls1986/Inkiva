@@ -48,14 +48,14 @@
   --buttonFocusBorder: 1px solid var(--border-focus, #5B9CFF);
 
   --buttonPrimaryFontColor: #ffffff;
-  --buttonPrimaryBgColor: var(--color-accent, #0B63E5);
+  --buttonPrimaryBgColor: var(--color-accent-solid, #2563EB);
   --buttonPrimaryBorder: none;
   --buttonPrimaryShadow: var(--elevation-none, none);
   --buttonPrimaryFontColorHover: var(--buttonPrimaryFontColor);
-  --buttonPrimaryBgColorHover: var(--color-accent-hover, #0959D0);
+  --buttonPrimaryBgColorHover: var(--color-accent-solid-hover, #1D4ED8);
   --buttonPrimaryBorderHover: var(--buttonPrimaryBorder);
   --buttonPrimaryFontColorActive: var(--buttonPrimaryFontColor);
-  --buttonPrimaryBgColorActive: var(--color-accent-active, #084DB5);
+  --buttonPrimaryBgColorActive: var(--color-accent-solid-active, #1E40AF);
   --buttonPrimaryBorderActive: var(--buttonPrimaryBorder);
   --buttonPrimaryFocusBorder: none;
   --buttonPrimaryFocusShadow: var(--focus-ring, 0 0 0 2px rgb(91 156 255 / 32%));

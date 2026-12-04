@@ -51,4 +51,19 @@ describe('Inkiva UI-03 sidebar contract', () => {
     expect(source).toContain("'side-bar--overlay'")
     expect(source).toContain("if (rightColumn.value === '') return 0")
   })
+
+  it('keeps narrow overlay above tabs with backdrop/Esc dismiss and switches to compact icon navigation below 260px (UX-71-02)', () => {
+    const source = read('index.vue')
+
+    expect(source).toContain('COMPACT_NAV_WIDTH_THRESHOLD = 260')
+    expect(source).toContain("'side-bar--compact-nav'")
+    expect(source).toContain('sidebar-overlay-backdrop')
+    expect(source).toContain('z-index: var(--z-floating);')
+    expect(source).toContain('z-index: calc(var(--z-floating) - 1);')
+    expect(source).toContain('<el-tooltip')
+    expect(source).toContain(':disabled="!isCompactNav"')
+    expect(source).toContain('width: 24px;')
+    expect(source).toContain("'Escape'")
+    expect(source).toContain('closeOverlaySideBar')
+  })
 })
