@@ -2,8 +2,12 @@ import { shell, type BrowserWindow, type MenuItemConstructorOptions } from 'elec
 import { getInkivaDocsUrl } from 'common/docs'
 import * as actions from '../actions/help'
 import { getCurrentLanguage, t } from '../../i18n'
+import type { UpdateStatus } from '../../update/types'
 
-export default function(): MenuItemConstructorOptions {
+export default function(
+  updateStatus: UpdateStatus | null = null,
+  platform: NodeJS.Platform = process.platform
+): MenuItemConstructorOptions {
   const submenu: MenuItemConstructorOptions[] = [
     {
       label: t('menu.help.markdownReference'),
@@ -50,22 +54,55 @@ export default function(): MenuItemConstructorOptions {
     submenu
   }
 
-  submenu.push(
-    {
-      type: 'separator',
-      visible: process.platform !== 'linux'
-    },
-    {
-      id: 'checkForUpdatesMenuItem',
+  const resolvedPlatform = updateStatus?.platform ?? platform
+  const updateMenuItem = (() => {
+    if (updateStatus?.state === 'downloading') {
+      const percent = Math.round(updateStatus.downloadProgress ?? 0)
+      return {
+        label: t('menu.help.downloadingUpdate', { percent }),
+        click() {
+          actions.reopenUpdateCard()
+        }
+      }
+    }
+    if (updateStatus?.state === 'ready' && resolvedPlatform === 'win32') {
+      return {
+        label: t('menu.help.restartToUpdate', { version: updateStatus.latestVersion ?? '' }),
+        click() {
+          actions.restartToUpdate()
+        }
+      }
+    }
+    if (updateStatus?.state === 'available' && resolvedPlatform === 'darwin') {
+      return {
+        label: t('menu.help.downloadNewVersion', { version: updateStatus.latestVersion ?? '' }),
+        click() {
+          actions.reopenUpdateCard()
+        }
+      }
+    }
+    return {
       label: t('menu.help.checkForUpdates'),
-      visible: process.platform !== 'linux',
       click() {
         actions.checkForUpdates()
       }
     }
+  })()
+
+  submenu.push(
+    {
+      type: 'separator',
+      visible: resolvedPlatform !== 'linux'
+    },
+    {
+      id: 'checkForUpdatesMenuItem',
+      label: updateMenuItem.label,
+      visible: resolvedPlatform !== 'linux',
+      click: updateMenuItem.click
+    }
   )
 
-  if (process.platform !== 'darwin') {
+  if (resolvedPlatform !== 'darwin') {
     submenu.push(
       {
         type: 'separator'

@@ -64,24 +64,17 @@ interface PathInfo {
 const DEFAULT_LANGUAGE = 'zh-CN'
 
 type UpdateNotificationType = 'primary' | 'error' | 'warning' | 'info'
-type UpdateNotificationAction = 'restart-to-update' | 'open-update-release'
 
 interface UpdateNotificationOptions {
   time: number
   title: string
   message: string
   type: UpdateNotificationType
-  showConfirm?: boolean
-  action?: UpdateNotificationAction
 }
 
 const UPDATE_NOTIFICATION_TIME = {
   checking: 5000,
   upToDate: 5000,
-  available: 10000,
-  downloading: 10000,
-  ready: 30000,
-  failure: 12000,
   disabled: 7000
 } as const
 
@@ -903,6 +896,14 @@ class App {
     }
   }
 
+  private _broadcastUpdateReopenCard(): void {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send('mt::update-reopen-card')
+      }
+    }
+  }
+
   private _handleUpdateStatusChanged(status: UpdateStatus): void {
     if (isE2EUpdateScenario(process.env.INKIVA_E2E_UPDATE_SCENARIO)) {
       const globalState = globalThis as typeof globalThis & {
@@ -910,6 +911,7 @@ class App {
       }
       ;(globalState.__inkiva_e2e_update_statuses__ ??= []).push({ ...status })
     }
+    this._accessor.menu.updateAutoUpdateStatus(status)
     this._broadcastUpdateStatus(status)
     if (status.state === 'checking' && status.checkSource === 'manual') {
       this._sendUpdateNotification({
@@ -925,19 +927,6 @@ class App {
         message: '',
         type: 'info'
       })
-    } else if (status.state === 'available') {
-      if (this._updatePlatform === 'win32') this._showUpdateAvailableNotification(status)
-      else if (this._updatePlatform === 'darwin') this._showMacUpdateAvailableNotification(status)
-    } else if (status.state === 'ready' && this._updatePlatform === 'win32') {
-      this._showUpdateReadyNotification(status)
-    } else if (
-      status.state === 'error-recoverable' &&
-      (status.errorCode === 'DOWNLOAD_ERROR' ||
-        status.errorCode === 'DOWNLOAD_CANCELLED' ||
-        status.errorCode === 'VERIFICATION_ERROR' ||
-        status.checkSource === 'manual')
-    ) {
-      this._showUpdateErrorNotification(status)
     }
   }
 
@@ -961,61 +950,6 @@ class App {
     }
   }
 
-  private _showUpdateAvailableNotification(status: UpdateStatus): void {
-    this._sendUpdateNotification({
-      time: UPDATE_NOTIFICATION_TIME.available,
-      title: t('update.available', { version: status.latestVersion ?? '' }),
-      message: t('update.downloading'),
-      type: 'info'
-    })
-  }
-
-  private _showUpdateDownloadingNotification(status: UpdateStatus): void {
-    this._sendUpdateNotification({
-      time: UPDATE_NOTIFICATION_TIME.downloading,
-      title: t('update.downloading'),
-      message: t('update.available', { version: status.latestVersion ?? '' }),
-      type: 'info'
-    })
-  }
-
-  private _showUpdateReadyNotification(status: UpdateStatus): void {
-    this._sendUpdateNotification({
-      time: UPDATE_NOTIFICATION_TIME.ready,
-      title: t('update.ready'),
-      message: t('update.available', { version: status.latestVersion ?? '' }),
-      type: 'primary',
-      showConfirm: true,
-      action: 'restart-to-update'
-    })
-  }
-
-  private _showMacUpdateAvailableNotification(status: UpdateStatus): void {
-    this._sendUpdateNotification({
-      time: UPDATE_NOTIFICATION_TIME.ready,
-      title: t('update.available', { version: status.latestVersion ?? '' }),
-      message: t('update.macosManualUpdate'),
-      type: 'info',
-      showConfirm: true,
-      action: 'open-update-release'
-    })
-  }
-
-  private _showUpdateErrorNotification(status: UpdateStatus): void {
-    const title =
-      (status.errorCode === 'DOWNLOAD_ERROR' ||
-        status.errorCode === 'DOWNLOAD_CANCELLED' ||
-        status.errorCode === 'VERIFICATION_ERROR')
-        ? t('update.downloadFailed')
-        : t('update.checkFailed')
-    this._sendUpdateNotification({
-      time: UPDATE_NOTIFICATION_TIME.failure,
-      title,
-      message: status.errorMessage ?? '',
-      type: 'error'
-    })
-  }
-
   private _showDisabledUpdateNotification(): void {
     this._sendUpdateNotification({
       time: UPDATE_NOTIFICATION_TIME.disabled,
@@ -1030,12 +964,12 @@ class App {
     switch (status.state) {
       case 'available':
         if (this._updatePlatform === 'win32') void this._updateManager.downloadUpdate()
+        else if (this._updatePlatform === 'darwin') this._broadcastUpdateReopenCard()
         break
       case 'downloading':
-        this._showUpdateDownloadingNotification(status)
-        break
       case 'ready':
-        if (this._updatePlatform === 'win32') this._showUpdateReadyNotification(status)
+      case 'error-recoverable':
+        this._broadcastUpdateReopenCard()
         break
       case 'disabled':
         this._showDisabledUpdateNotification()
@@ -1168,6 +1102,17 @@ class App {
     }
     ipcMain.on('app-check-for-updates', checkForUpdates)
     ipcMain.on('mt::check-for-update', checkForUpdates)
+    ipcMain.on('app-reopen-update-card', () => {
+      this._broadcastUpdateReopenCard()
+      this._broadcastUpdateStatus(this._updateManager.status)
+    })
+    ipcMain.handle('mt::update-get-status', () => this._updateManager.status)
+    ipcMain.on('mt::update-cancel-download', () => {
+      void this._updateManager.cancelDownload()
+    })
+    ipcMain.on('mt::update-retry', () => {
+      void this._updateManager.retryUpdate()
+    })
     ipcMain.on('mt::restart-to-update', () => {
       void this._updateManager.requestRestart()
     })

@@ -93,12 +93,13 @@ for (const [label, scenario, detail] of failedCheckScenarios) {
         )
         .toBe(true)
       await expect
-        .poll(async() => (await page.locator('.mt-notification').allTextContents()).join('\n'))
+        .poll(async() => (await page.locator('.update-card.is-error').allTextContents()).join('\n'))
         .toMatch(/无法检查更新|Unable to check for updates/i)
 
       await expect
-        .poll(async() => (await page.locator('.mt-notification').allTextContents()).join('\n'))
+        .poll(async() => (await page.locator('.update-card.is-error').allTextContents()).join('\n'))
         .toContain(detail)
+      await expect(page.locator('.statusbar-update-pill')).toBeVisible()
       expect(await getMessageBoxCalls(app)).toEqual([])
       expect(await getProviderState(app)).toEqual({
         checkCalls: 1,
@@ -147,7 +148,7 @@ test('manual check reports and downloads a stable update before offering restart
     await clickMenuById(app, 'checkForUpdatesMenuItem')
 
     await expect
-      .poll(async() => (await page.locator('.mt-notification').allTextContents()).join('\n'))
+      .poll(async() => (await page.locator('.update-card').allTextContents()).join('\n'))
       .toMatch(/1\.1\.0/)
     await expect
       .poll(async() =>
@@ -169,12 +170,25 @@ test('manual check reports and downloads a stable update before offering restart
     })
     expect(await getMessageBoxCalls(app)).toEqual([])
 
-    const readyNotification = page
-      .locator('.mt-notification')
-      .filter({ hasText: /更新已准备|update is ready/i })
+    const readyCard = page
+      .locator('.update-card')
+      .filter({ hasText: /已准备好安装|ready to install/i })
       .last()
-    await expect(readyNotification).toBeVisible()
-    await readyNotification.locator('.confirm').click()
+    await expect(readyCard).toBeVisible()
+
+    // Clicking a blank spot inside the card must not dismiss it.
+    await readyCard.locator('.uc-desc').click()
+    await expect(readyCard).toBeVisible()
+
+    // Explicit collapse moves access into the bottom status-bar pill and back.
+    await readyCard.locator('.uc-close').click()
+    await expect(readyCard).toBeHidden()
+    const statusPill = page.locator('.statusbar-update-pill')
+    await expect(statusPill).toBeVisible()
+    await statusPill.click()
+    await expect(readyCard).toBeVisible()
+
+    await readyCard.locator('.uc-btn-primary').click()
 
     await expect.poll(async() => (await getProviderState(app)).installCalls).toBe(1)
   } finally {

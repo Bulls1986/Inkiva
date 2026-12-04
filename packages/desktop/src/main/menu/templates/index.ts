@@ -11,6 +11,7 @@ import format from './format'
 import theme from './theme'
 import type Keybindings from '../../keyboard/shortcutHandler'
 import type Preference from '../../preferences'
+import type { UpdateStatus } from '../../update/types'
 
 export { default as dockMenu } from './dock'
 
@@ -19,11 +20,14 @@ export { default as dockMenu } from './dock'
  *
  * @param keybindings The keybindings instance
  */
-export const configSettingMenu = (keybindings: Keybindings): MenuItemConstructorOptions[] => {
+export const configSettingMenu = (
+  keybindings: Keybindings,
+  updateStatus: UpdateStatus | null = null
+): MenuItemConstructorOptions[] => {
   return [
     ...(process.platform === 'darwin' ? [inkiva(keybindings)] : []),
     prefEdit(keybindings),
-    help()
+    help(updateStatus)
   ]
 }
 
@@ -33,11 +37,13 @@ export const configSettingMenu = (keybindings: Keybindings): MenuItemConstructor
  * @param keybindings The keybindings instance.
  * @param preferences The preference instance.
  * @param recentlyUsedFiles The recently used files.
+ * @param updateStatus Current auto-update status for dynamic help menu label.
  */
 export default function(
   keybindings: Keybindings,
   preferences: Preference,
-  recentlyUsedFiles: string[] = []
+  recentlyUsedFiles: string[] = [],
+  updateStatus: UpdateStatus | null = null
 ): MenuItemConstructorOptions[] {
   return [
     ...(process.platform === 'darwin' ? [inkiva(keybindings)] : []),
@@ -48,6 +54,6 @@ export default function(
     view(keybindings),
     theme(preferences),
     window(keybindings),
-    help()
+    help(updateStatus)
   ]
 }

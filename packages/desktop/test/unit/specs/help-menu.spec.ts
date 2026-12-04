@@ -10,19 +10,33 @@ vi.mock('electron', () => ({
   shell: { openExternal }
 }))
 
+const checkForUpdatesAction = vi.fn()
+const restartToUpdateAction = vi.fn()
+const reopenUpdateCardAction = vi.fn()
+
 vi.mock('main_renderer/menu/actions/help', () => ({
   showAboutDialog: vi.fn(),
-  checkForUpdates: vi.fn()
+  checkForUpdates: checkForUpdatesAction,
+  restartToUpdate: restartToUpdateAction,
+  reopenUpdateCard: reopenUpdateCardAction
 }))
 
 vi.mock('main_renderer/i18n', () => ({
-  t: (key: string) => key,
+  t: (key: string, params?: Record<string, unknown>) =>
+    params ? `${key}:${JSON.stringify(params)}` : key,
   getCurrentLanguage: () => activeLanguage
 }))
 
-const buildHelpSubmenu = async(): Promise<MenuItemConstructorOptions[]> => {
+const buildHelpSubmenu = async(
+  updateStatus?: Record<string, unknown>,
+  platform?: NodeJS.Platform
+): Promise<MenuItemConstructorOptions[]> => {
   const mod = await import('main_renderer/menu/templates/help')
-  return (mod.default().submenu as MenuItemConstructorOptions[] | undefined) ?? []
+  return (
+    (mod.default(updateStatus as never, platform).submenu as
+      | MenuItemConstructorOptions[]
+      | undefined) ?? []
+  )
 }
 
 describe('UX-71-06: Help menu deduplication and live Inkiva docs routing', () => {
@@ -94,5 +108,52 @@ describe('UX-71-06: Help menu deduplication and live Inkiva docs routing', () =>
   it('updates renderer doc commands away from marktext.me to live bilingual inkiva.net URLs', () => {
     const commandsSrc = readFileSync(resolve(process.cwd(), 'src/renderer/src/commands/index.ts'), 'utf8')
     expect(commandsSrc).not.toContain('https://marktext.me/docs/')
+  })
+
+  it('renders dynamic Help update labels and actions for downloading, ready, and macOS available states', async() => {
+    checkForUpdatesAction.mockClear()
+    restartToUpdateAction.mockClear()
+    reopenUpdateCardAction.mockClear()
+
+    const downloadingMenu = await buildHelpSubmenu(
+      {
+        state: 'downloading',
+        currentVersion: '1.0.0',
+        latestVersion: '1.1.0',
+        downloadProgress: 42
+      },
+      'win32'
+    )
+    const downloadingItem = downloadingMenu.find((item) => item.id === 'checkForUpdatesMenuItem')
+    expect(downloadingItem?.label).toBe('menu.help.downloadingUpdate:{"percent":42}')
+    downloadingItem?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(reopenUpdateCardAction).toHaveBeenCalledTimes(1)
+
+    const readyMenu = await buildHelpSubmenu(
+      {
+        state: 'ready',
+        currentVersion: '1.0.0',
+        latestVersion: '1.1.0'
+      },
+      'win32'
+    )
+    const readyItem = readyMenu.find((item) => item.id === 'checkForUpdatesMenuItem')
+    expect(readyItem?.label).toBe('menu.help.restartToUpdate:{"version":"1.1.0"}')
+    readyItem?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(restartToUpdateAction).toHaveBeenCalledTimes(1)
+
+    const macMenu = await buildHelpSubmenu(
+      {
+        state: 'available',
+        currentVersion: '1.0.0',
+        latestVersion: '1.1.0',
+        releaseUrl: 'https://github.com/Bulls1986/Inkiva/releases/latest'
+      },
+      'darwin'
+    )
+    const macItem = macMenu.find((item) => item.id === 'checkForUpdatesMenuItem')
+    expect(macItem?.label).toBe('menu.help.downloadNewVersion:{"version":"1.1.0"}')
+    macItem?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(reopenUpdateCardAction).toHaveBeenCalledTimes(2)
   })
 })

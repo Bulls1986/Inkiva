@@ -44,6 +44,7 @@ import {
   type MoveHistoryPathRequest,
   type PrepareRenameRepairRequest
 } from '@shared/types/documentIntelligence'
+import type { UpdateStatus } from '@shared/types/update'
 import {
   PDF_PREVIEW_CHANNELS,
   type PdfImageDimensionLookupRequest,
@@ -455,6 +456,26 @@ const fontsAPI = {
   list: () => invoke('mt::fonts::list')
 }
 
+const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
+  channel: K,
+  listener: (...args: IpcMainEventChannels[K]) => void
+): (() => void) =>
+  ipcWrapper.on(channel, (_event, ...args) => {
+    listener(...args)
+  })
+
+const updaterAPI = {
+  getStatus: () => invoke('mt::update-get-status'),
+  checkForUpdates: () => send('mt::check-for-update'),
+  cancelDownload: () => send('mt::update-cancel-download'),
+  retry: () => send('mt::update-retry'),
+  restartToUpdate: () => send('mt::restart-to-update'),
+  openReleasePage: () => send('mt::open-update-release'),
+  onStateChanged: (listener: (status: UpdateStatus) => void) =>
+    subscribeRendererEvent('mt::update-state-changed', listener),
+  onReopenCard: (listener: () => void) => subscribeRendererEvent('mt::update-reopen-card', listener)
+}
+
 const electronAPI = {
   ipcRenderer: ipcWrapper,
   commands: rendererCommandAPI,
@@ -462,6 +483,7 @@ const electronAPI = {
   clipboard: clipboardAPI,
   webFrame: webFrameAPI,
   webUtils: webUtilsAPI,
+  updater: updaterAPI,
   process: {
     platform: bootInfo?.platform || process.platform,
     arch: bootInfo?.arch,

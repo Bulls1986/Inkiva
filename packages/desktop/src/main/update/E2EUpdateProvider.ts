@@ -1,4 +1,9 @@
-import type { ReleaseCandidate, UpdateCheckResult, UpdateProvider } from './types'
+import type {
+  ReleaseCandidate,
+  UpdateCheckResult,
+  UpdateProgressInfo,
+  UpdateProvider
+} from './types'
 
 export const E2E_UPDATE_SCENARIOS = [
   'stable-update',
@@ -46,6 +51,7 @@ const candidate = (tagName: string, extra: Partial<ReleaseCandidate> = {}): Rele
  */
 export class E2EUpdateProvider implements UpdateProvider {
   readonly autoDownload = false
+  private _cancelled = false
 
   constructor(private readonly _scenario: E2EUpdateScenario) {}
 
@@ -73,12 +79,22 @@ export class E2EUpdateProvider implements UpdateProvider {
     }
   }
 
-  async downloadUpdate(onProgress: (progress: number) => void): Promise<void> {
+  async downloadUpdate(
+    onProgress: (progress: number, info?: UpdateProgressInfo) => void
+  ): Promise<void> {
     if (this._scenario !== 'stable-update') return
+    this._cancelled = false
     getE2EUpdateState().downloadCalls += 1
-    onProgress(35)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    onProgress(100)
+    onProgress(35, { percent: 35, transferred: 20_480_000, total: 58_514_285 })
+    await new Promise((resolve) => setTimeout(resolve, 130))
+    if (this._cancelled) {
+      throw Object.assign(new Error('Update download cancelled'), { code: 'ERR_CANCELLED' })
+    }
+    onProgress(100, { percent: 100, transferred: 58_514_285, total: 58_514_285 })
+  }
+
+  cancelDownload(): void {
+    this._cancelled = true
   }
 
   quitAndInstall(): void {

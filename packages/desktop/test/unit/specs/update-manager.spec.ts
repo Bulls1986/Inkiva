@@ -467,4 +467,157 @@ describe('UpdateManager', () => {
     await expect(manager.requestRestart()).resolves.toBe(true)
     expect(manager.status.state).toBe('installing')
   })
+
+  it('emits throttled downloadProgress with byte metrics during active downloads', async() => {
+    const changes: ReturnType<UpdateManager['status'] extends never ? never : () => never>[] = []
+    const observed: Array<{
+      state: string
+      downloadProgress?: number
+      downloadedBytes?: number
+      totalBytes?: number
+    }> = []
+    let finishDownload!: () => void
+    let emitProgress!: (
+      progress: number,
+      info?: { percent: number; transferred?: number; total?: number }
+    ) => void
+    const provider: UpdateProvider = {
+      autoDownload: false,
+      checkForUpdates: vi.fn().mockResolvedValue({ candidates: [candidate('v1.1.0')] }),
+      downloadUpdate: vi.fn(
+        (onProgress) =>
+          new Promise<void>((resolve) => {
+            emitProgress = onProgress
+            finishDownload = resolve
+          })
+      ),
+      quitAndInstall: vi.fn()
+    }
+    const manager = new UpdateManager({
+      platform: 'win32',
+      currentVersion: '1.0.0',
+      provider,
+      store: new MemoryUpdateStore(),
+      progressEmitIntervalMs: 0,
+      onStatusChanged: (status) => observed.push({ ...status })
+    })
+
+    await manager.checkForUpdate('manual')
+    const downloading = manager.downloadUpdate()
+    await Promise.resolve()
+
+    emitProgress(42.4, { percent: 42.4, transferred: 26_004_684, total: 61_446_553 })
+    emitProgress(100, { percent: 100, transferred: 61_446_553, total: 61_446_553 })
+    finishDownload()
+    await downloading
+
+    expect(observed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          state: 'downloading',
+          downloadProgress: 42.4,
+          downloadedBytes: 26_004_684,
+          totalBytes: 61_446_553
+        }),
+        expect.objectContaining({
+          state: 'downloading',
+          downloadProgress: 100,
+          downloadedBytes: 61_446_553,
+          totalBytes: 61_446_553
+        }),
+        expect.objectContaining({ state: 'ready', latestVersion: '1.1.0' })
+      ])
+    )
+    expect(changes).toHaveLength(0)
+  })
+
+  it('turns stalled downloads with no progress for 30s into recoverable download errors', async() => {
+    vi.useFakeTimers()
+    try {
+      let rejectDownload!: (error: Error) => void
+      const cancelDownload = vi.fn(() => {
+        rejectDownload(Object.assign(new Error('Update download cancelled'), { code: 'ERR_CANCELLED' }))
+      })
+      const provider: UpdateProvider = {
+        autoDownload: false,
+        checkForUpdates: vi.fn().mockResolvedValue({ candidates: [candidate('v1.1.0')] }),
+        downloadUpdate: vi.fn(
+          () =>
+            new Promise<void>((_resolve, reject) => {
+              rejectDownload = reject
+            })
+        ),
+        cancelDownload,
+        quitAndInstall: vi.fn()
+      }
+      const manager = new UpdateManager({
+        platform: 'win32',
+        currentVersion: '1.0.0',
+        provider,
+        store: new MemoryUpdateStore(),
+        downloadStallTimeoutMs: 30_000
+      })
+
+      await manager.checkForUpdate('manual')
+      const downloadPromise = manager.downloadUpdate()
+      await vi.advanceTimersByTimeAsync(30_000)
+
+      await expect(downloadPromise).resolves.toMatchObject({
+        state: 'error-recoverable',
+        errorCode: 'DOWNLOAD_ERROR',
+        latestVersion: '1.1.0'
+      })
+      expect(cancelDownload).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retries failed downloads and failed manual checks through retryUpdate', async() => {
+    const provider: UpdateProvider & {
+      checkForUpdates: ReturnType<typeof vi.fn>
+      downloadUpdate: ReturnType<typeof vi.fn>
+    } = {
+      autoDownload: false,
+      checkForUpdates: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('ETIMEDOUT'))
+        .mockResolvedValue({ candidates: [candidate('v1.1.0')] }),
+      downloadUpdate: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('ECONNRESET'))
+        .mockResolvedValueOnce(undefined),
+      quitAndInstall: vi.fn()
+    }
+    const manager = new UpdateManager({
+      platform: 'win32',
+      currentVersion: '1.0.0',
+      provider,
+      store: new MemoryUpdateStore()
+    })
+
+    await manager.checkForUpdate('manual')
+    expect(manager.status).toMatchObject({
+      state: 'error-recoverable',
+      errorCode: 'NETWORK_ERROR'
+    })
+
+    await expect(manager.retryUpdate()).resolves.toMatchObject({
+      state: 'available',
+      latestVersion: '1.1.0'
+    })
+    expect(provider.checkForUpdates).toHaveBeenCalledTimes(2)
+
+    await manager.downloadUpdate()
+    expect(manager.status).toMatchObject({
+      state: 'error-recoverable',
+      errorCode: 'DOWNLOAD_ERROR'
+    })
+
+    await expect(manager.retryUpdate()).resolves.toMatchObject({
+      state: 'ready',
+      latestVersion: '1.1.0'
+    })
+    expect(provider.downloadUpdate).toHaveBeenCalledTimes(2)
+  })
 })

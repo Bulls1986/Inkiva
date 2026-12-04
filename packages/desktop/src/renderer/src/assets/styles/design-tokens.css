@@ -12,6 +12,7 @@
 
   /* Feedback */
   --color-success: #1f9d62;
+  --color-success-text: #16794b;
   --color-success-soft: rgb(31 157 98 / 10%);
   --color-info: #3978b8;
   --color-info-soft: rgb(57 120 184 / 10%);
@@ -19,6 +20,7 @@
   --color-warning-text: #9a4d0c;
   --color-warning-soft: rgb(183 121 31 / 10%);
   --color-danger: #d64545;
+  --color-danger-text: #b91c1c;
   --color-danger-soft: rgb(214 69 69 / 10%);
 
   /* Text */
@@ -129,7 +131,9 @@
   --focus-ring: 0 0 0 2px rgb(11 99 229 / 22%);
   --z-chrome: 10;
   --z-floating: 100;
+  --z-update-card: 120;
   --z-modal: 200;
+  --status-bar-height: 26px;
 }
 
 :root[data-inkiva-appearance='dark'] {
@@ -142,10 +146,12 @@
   --color-accent-soft: rgb(45 128 255 / 14%);
   --color-accent-selected: rgb(45 128 255 / 18%);
   --color-accent-focus: rgb(91 156 255 / 32%);
+  --color-success-text: #4ade80;
   --color-success-soft: rgb(31 157 98 / 16%);
   --color-info-soft: rgb(57 120 184 / 16%);
   --color-warning-text: #fbbf24;
   --color-warning-soft: rgb(183 121 31 / 16%);
+  --color-danger-text: #f87171;
   --color-danger-soft: rgb(214 69 69 / 16%);
 
   --text-primary: #e8ebf0;
@@ -180,9 +186,11 @@
 }
 
 :root[data-inkiva-appearance='paper'] {
+  --color-success-text: #16794b;
   --color-success-soft: rgb(31 157 98 / 9%);
   --color-info-soft: rgb(57 120 184 / 9%);
   --color-warning-soft: rgb(183 121 31 / 9%);
+  --color-danger-text: #b91c1c;
   --color-danger-soft: rgb(214 69 69 / 9%);
   /* Paper stays soft and low-contrast without the yellow cast that caused
      eye strain in the previous palette. */

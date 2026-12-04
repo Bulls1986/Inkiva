@@ -97,6 +97,9 @@
       "support": "Support Inkiva",
       "license": "License",
       "checkForUpdates": "Check for Updates",
+      "downloadingUpdate": "Downloading update ({percent}%)…",
+      "restartToUpdate": "Restart and Update to v{version}…",
+      "downloadNewVersion": "Download New Version v{version}…",
       "about": "About"
     },
     "marktext": {
@@ -1069,7 +1072,26 @@
     "downloadFailed": "Unable to download the update.",
     "openRelease": "Open release page",
     "macosManualUpdate": "Download and install the update from the release page.",
-    "disabled": "Stable updates are unavailable for this build."
+    "disabled": "Stable updates are unavailable for this build.",
+    "downloadingTitle": "Downloading Inkiva v{version} ({percent}%)",
+    "downloadingMeta": "Downloading update · {bytes}",
+    "backgroundContinue": "Continue in Background",
+    "cancelDownload": "Cancel",
+    "readyTitle": "Inkiva v{version} is ready to install",
+    "readyDesc": "Restart to apply the update. Unsaved documents will prompt before closing.",
+    "macosTitle": "Inkiva v{version} is now available",
+    "macosDesc": "On macOS, download the release build and replace the app manually.",
+    "errorTitle": "Update failed",
+    "errorCheckTitle": "Unable to check for updates",
+    "errorFallbackDesc": "Check your network connection or download the installer manually from the release page.",
+    "manualDownloadLink": "Download from release page",
+    "retryDownload": "Retry download",
+    "retryCheck": "Retry",
+    "pillDownloading": "Update {percent}%",
+    "pillReady": "Update ready",
+    "pillError": "Update failed · Retry",
+    "pillAvailable": "v{version} available",
+    "closeCard": "Dismiss"
   },
   "notifications": {
     "defaultMessage": "Default message",
