@@ -69,7 +69,7 @@ jobs:
       - name: Setup pnpm + Node + dependencies
         uses: ./.github/actions/setup
         with:
-          node-version: '24.14.1'
+          node-version: '24.19.0'
 
       # Cache Electron binary; key on package.json so it busts when Electron version changes.
       - name: Cache Electron binary
@@ -216,7 +216,7 @@ jobs:
       - name: Setup pnpm + Node + dependencies
         uses: ./.github/actions/setup
         with:
-          node-version: '24.14.1'
+          node-version: '24.19.0'
 
       # Keep each uploaded platform artifact in its own directory. Each macOS
       # build writes a same-named latest-mac.yml, so those files must be merged
