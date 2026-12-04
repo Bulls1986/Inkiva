@@ -5,7 +5,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'package.json'
-      - 'packages/*/package.json'
+      - 'packages/**/package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - '.github/workflows/validate-licenses.yml'
@@ -14,7 +14,7 @@ on:
       - develop
     paths:
       - 'package.json'
-      - 'packages/*/package.json'
+      - 'packages/**/package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - '.github/workflows/validate-licenses.yml'
@@ -31,8 +31,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Validate dependency licenses
         run: pnpm run validate-licenses
-      - name: Security audit (official npm registry, advisory until PR-DEP-04)
-        run: |
-          if ! pnpm audit --registry=https://registry.npmjs.org --audit-level=high; then
-            echo "::warning::pnpm audit found high or critical advisories (advisory until PR-DEP-04 enforces blocking gate)"
-          fi
+      - name: Security audit — full workspace (official npm registry)
+        run: pnpm audit --registry=https://registry.npmjs.org --audit-level=high
+      - name: Security audit — production dependencies (official npm registry)
+        run: pnpm audit --prod --registry=https://registry.npmjs.org --audit-level=high

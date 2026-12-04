@@ -28,7 +28,7 @@
       <template #head>
         <bool
           :description="t('preferences.image.folderSetting.preferRelative')"
-          more="https://marktext.me/docs/images"
+          :more="imagesDocUrl"
           :bool="imagePreferRelativeDirectory"
           :on-change="(value) => onSelectChange('imagePreferRelativeDirectory', value)"
         />
@@ -70,6 +70,7 @@ import TextBox from '@/prefComponents/common/textBox/index.vue'
 import type { PrefSelectOption } from '@/prefComponents/common/types'
 
 const { t } = useI18n()
+const imagesDocUrl = 'https://marktext.me/docs/images'
 
 const preferenceStore = usePreferencesStore()
 

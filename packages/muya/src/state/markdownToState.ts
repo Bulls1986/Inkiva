@@ -441,9 +441,10 @@ export class MarkdownToState {
         trimUnnecessaryCodeBlockEmptyLines: boolean,
     ): TState {
         const { codeBlockStyle, text, lang: infoString = '', raw = '' } = token;
-        // marked >=17 appends a trailing newline to indented code text
-        // (fenced text has none); strip it so indented blocks round-trip.
-        const codeText = codeBlockStyle === 'indented' ? text.replace(/\n$/, '') : text;
+        // marked >=18.4 preserves the content-terminating newline for both
+        // indented code blocks and fenced blocks ending in a blank line;
+        // strip one trailing newline so ExportMarkdown round-trips both.
+        const codeText = text.replace(/\n$/, '');
         const { fenceLength, fenceClosed } = getFenceSourceMeta(raw);
 
         return this._buildCodeState(

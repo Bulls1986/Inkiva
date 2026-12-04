@@ -16,6 +16,20 @@ allowBuilds:
   workerd: true
 
 overrides:
-  postcss: 8.5.15
+  postcss: ">=8.5.23 <9"
   esbuild@>=0.27.0 <0.28.1: 0.28.1
-  katex: ">=0.18.2"
+  katex: ">=0.18.2 <1"
+  fast-uri: ">=3.1.9 <4"
+  browserslist: ">=4.28.7 <5"
+  baseline-browser-mapping: ">=2.11.0 <3"
+  "@xmldom/xmldom@>=0.9.0": ">=0.9.12 <0.10.0"
+  "@xmldom/xmldom@<0.9.0": ">=0.8.15 <0.9.0"
+  tmp: ">=0.2.7 <0.3.0"
+  brace-expansion@<2.0.0: ">=1.1.21 <2.0.0"
+  brace-expansion@>=2.0.0 <3.0.0: ">=2.1.7 <3.0.0"
+  brace-expansion@>=3.0.0: ">=5.0.12 <6"
+  tar: ">=8.0.2 <9"
+  undici@<7.0.0: ">=6.29.1 <7.0.0"
+  source-map-js: ">=1.2.2 <2"
+  tinypool: ">=2.1.2 <3"
+  cross-spawn: ">=7.1.0 <8"
