@@ -12,7 +12,7 @@ const checker = require('license-checker')
 // pinned because it's a published third-party dep that license-checker
 // fails to detect (MIT).
 const repoRoot = path.resolve(__dirname, '..')
-const workspaceExclusions = ['packages/desktop', 'packages/muyajs', 'packages/muya']
+const workspaceExclusions = ['packages/desktop', 'packages/muya']
   .map((rel) => {
     const { name, version } = require(path.join(repoRoot, rel, 'package.json'))
     return `${name}@${version}`
@@ -30,7 +30,7 @@ const getLicenses = (rootDir, callback) => {
       excludePackages: workspaceExclusions,
       json: true,
       onlyAllow:
-        'Unlicense;WTFPL;ISC;MIT;BSD;Apache-2.0;MIT*;Apache;Apache*;BSD*;CC0-1.0;CC-BY-4.0;CC-BY-3.0'
+        'Unlicense;WTFPL;ISC;MIT;BSD;Apache-2.0;MIT*;Apache;Apache*;BSD*;CC0-1.0;CC-BY-4.0;CC-BY-3.0;BlueOak-1.0.0'
     },
     function(err, packages) {
       callback(err, packages, checker)

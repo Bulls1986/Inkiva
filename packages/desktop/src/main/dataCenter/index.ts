@@ -7,23 +7,9 @@ import log from 'electron-log'
 import { ensureDirSync } from 'common/filesystem'
 import { IMAGE_EXTENSIONS } from 'common/filesystem/paths'
 import { TypedEmitter } from '@shared/types/typedEmitter'
-import type * as KeytarModule from 'keytar'
 import { getDefaultPicgoAppPath } from '../ipc/picgoApp'
 
 const DATA_CENTER_NAME = 'dataCenter'
-
-type KeytarApi = typeof KeytarModule
-let keytarPromise: Promise<KeytarApi> | null = null
-
-const loadKeytar = async(): Promise<KeytarApi> => {
-  if (!keytarPromise) {
-    keytarPromise = import('keytar').then((mod) => {
-      const maybeDefault = (mod as unknown as { default?: KeytarApi }).default
-      return maybeDefault ?? mod
-    })
-  }
-  return keytarPromise
-}
 
 // No events emitted directly on `this`. ipcMain.emit is used for cross-
 // process broadcasts but those don't fire through this instance.
@@ -37,8 +23,6 @@ interface DataCenterPaths {
 class DataCenter extends TypedEmitter<DataCenterEvents> {
   dataCenterPath: string
   userDataPath: string
-  serviceName: string
-  encryptKeys: string[]
   private _store: Store<Record<string, unknown>> | null
 
   constructor(paths: DataCenterPaths) {
@@ -47,8 +31,6 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
     const { dataCenterPath, userDataPath } = paths
     this.dataCenterPath = dataCenterPath
     this.userDataPath = userDataPath
-    this.serviceName = 'marktext'
-    this.encryptKeys = []
     this._store = null
 
     // IPC must exist as soon as Accessor is constructed. The electron-store
@@ -104,32 +86,7 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
   }
 
   async getAll(): Promise<Record<string, unknown>> {
-    const { serviceName, encryptKeys } = this
-    const data = this._ensureStore().store
-
-    // Inkiva currently has no encrypted DataCenter keys. Avoid loading keytar
-    // (a native keychain module) unless encrypted data is actually introduced.
-    if (encryptKeys.length === 0) {
-      return data
-    }
-
-    try {
-      const keytar = await loadKeytar()
-      const encryptData = await Promise.all(
-        encryptKeys.map((key) => keytar.getPassword(serviceName, key))
-      )
-      const encryptObj = encryptKeys.reduce<Record<string, string | null>>((acc, k, i) => {
-        return {
-          ...acc,
-          [k]: encryptData[i]
-        }
-      }, {})
-
-      return Object.assign(data, encryptObj)
-    } catch (err) {
-      log.error('Failed to decrypt secure keys:', err)
-      return data
-    }
+    return this._ensureStore().store
   }
 
   addImage(key: string, url: string): void {
@@ -161,30 +118,14 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
   }
 
   async getItem(key: string): Promise<unknown> {
-    const { encryptKeys, serviceName } = this
-    if (encryptKeys.includes(key)) {
-      const keytar = await loadKeytar()
-      return keytar.getPassword(serviceName, key)
-    }
     return this._ensureStore().get(key)
   }
 
   async setItem(key: string, value: unknown): Promise<void> {
-    const { encryptKeys, serviceName } = this
     if (key === 'screenshotFolderPath') {
       ensureDirSync(value as string)
     }
     ipcMain.emit('broadcast-user-data-changed', { [key]: value })
-    if (encryptKeys.includes(key)) {
-      try {
-        const keytar = await loadKeytar()
-        await keytar.setPassword(serviceName, key, value as string)
-        return
-      } catch (err) {
-        log.error('Keytar error:', err)
-        return
-      }
-    }
     this._ensureStore().set(key, value)
   }
 
@@ -197,23 +138,13 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
       return
     }
 
-    // There are currently no encrypted keys, so keep normal multi-key updates
-    // in one electron-store write. Fall back to setItem if encrypted settings
-    // are introduced later.
-    if (this.encryptKeys.length === 0) {
-      const store = this._ensureStore()
-      const nextState = { ...store.store, ...settings }
-      if (typeof settings.screenshotFolderPath === 'string') {
-        ensureDirSync(settings.screenshotFolderPath)
-      }
-      ipcMain.emit('broadcast-user-data-changed', settings)
-      store.store = nextState
-      return
+    const store = this._ensureStore()
+    const nextState = { ...store.store, ...settings }
+    if (typeof settings.screenshotFolderPath === 'string') {
+      ensureDirSync(settings.screenshotFolderPath)
     }
-
-    for (const key of Object.keys(settings)) {
-      this.setItem(key, settings[key]).catch((err) => log.error('Failed to update user data:', err))
-    }
+    ipcMain.emit('broadcast-user-data-changed', settings)
+    store.store = nextState
   }
 
   _listenForIpcMain(): void {

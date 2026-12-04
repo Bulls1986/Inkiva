@@ -183,9 +183,11 @@ export const getResourcesPath = (): string => {
  * Returns true if the pathname matches one of the exclude patterns.
  */
 export const checkPathExcludePattern = (pathname: string, patterns: readonly string[]): boolean => {
-  if (!pathname || typeof pathname !== 'string') return false
+  if (!pathname || typeof pathname !== 'string' || !Array.isArray(patterns)) return false
+  const normalizedPath = pathname.replace(/\\/g, '/').normalize('NFC')
   for (const pattern of patterns) {
-    if (minimatch(pathname, pattern, { matchBase: true })) {
+    if (!pattern || typeof pattern !== 'string') continue
+    if (minimatch(normalizedPath, pattern.normalize('NFC'), { matchBase: true, windowsPathsNoEscape: true })) {
       return true
     }
   }
