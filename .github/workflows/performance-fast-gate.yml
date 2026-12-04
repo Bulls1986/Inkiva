@@ -35,7 +35,8 @@ jobs:
           sudo apt-get install -y \
             libx11-dev libxkbfile-dev libsecret-1-dev libfontconfig-dev \
             xvfb libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
-            libdrm2 libgtk-3-0 libgbm1 libasound2t64
+            libdrm2 libgtk-3-0 libgbm1 libasound2t64 \
+            libegl1 libgl1-mesa-dri
 
       - uses: ./.github/actions/setup
 
@@ -63,6 +64,7 @@ jobs:
           INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke'
           INKIVA_PERF_SAMPLE_INTERVAL_MS: '250'
           INKIVA_PERF_MAX_RENDERER_EVENTS: '50000'
+          INKIVA_PERF_GRAPHICS_BACKEND: 'swiftshader'
           INKIVA_PERF_REPORT_DIR: ${{ github.workspace }}/packages/desktop/test-results/perf-results/fast
 
       - name: Evaluate fast hard thresholds

@@ -130,8 +130,12 @@ const captureEnvironment = (directory: string): Record<string, string> => ({
   INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke'
 })
 
-const performanceGraphicsSwitches = (): string[] =>
-  process.env.INKIVA_PERF_GRAPHICS_BACKEND === 'opengl' ? ['--use-angle=gl'] : []
+const performanceGraphicsSwitches = (): string[] => {
+  const backend = process.env.INKIVA_PERF_GRAPHICS_BACKEND?.trim()
+  if (backend === 'opengl') return ['--use-angle=gl']
+  if (backend === 'swiftshader') return ['--use-gl=angle', '--use-angle=swiftshader']
+  return []
+}
 
 const launchCaptured = async(
   args: string[],

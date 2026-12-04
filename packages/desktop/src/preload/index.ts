@@ -11,6 +11,12 @@ import type { IpcRendererEvent } from 'electron'
 import pathe from 'pathe'
 import { getInitialAppearanceFromSearch } from 'common/theme'
 import {
+  exposeBridgeApi,
+  exposeBridgeEntries,
+  type PreloadExposeError,
+  type PreloadExposeErrorReport
+} from './exposeBridge'
+import {
   BUFFERED_RENDERER_CHANNELS,
   createStartupEventBuffer,
   type BufferedRendererListener
@@ -111,6 +117,37 @@ const invoke = <K extends keyof IpcInvokeChannels>(
 
 const send = <K extends keyof IpcSendChannels>(channel: K, ...args: IpcSendChannels[K]): void =>
   ipcRenderer.send(channel, ...args)
+
+const preloadErrors: PreloadExposeError[] = []
+const reportPreloadError = (report: PreloadExposeErrorReport): void => {
+  send('mt::handle-renderer-error', report)
+}
+
+// Expose a Node-`path`-compatible API to the renderer. `pathe` is a
+// cross-platform reimplementation that always uses `/` separators and works
+// inside a sandboxed renderer. Because it has no dependency on `bootInfo`, expose
+// it before the synchronous `mt::boot-info` handshake so `window.path.sep` is
+// ready as early as possible.
+const pathAPI = {
+  basename: (...args: Parameters<typeof pathe.basename>) => pathe.basename(...args),
+  dirname: (...args: Parameters<typeof pathe.dirname>) => pathe.dirname(...args),
+  extname: (...args: Parameters<typeof pathe.extname>) => pathe.extname(...args),
+  join: (...args: string[]) => pathe.join(...args),
+  resolve: (...args: string[]) => pathe.resolve(...args),
+  relative: (...args: Parameters<typeof pathe.relative>) => pathe.relative(...args),
+  isAbsolute: (...args: Parameters<typeof pathe.isAbsolute>) => pathe.isAbsolute(...args),
+  normalize: (...args: Parameters<typeof pathe.normalize>) => pathe.normalize(...args),
+  parse: (...args: Parameters<typeof pathe.parse>) => pathe.parse(...args),
+  format: (...args: Parameters<typeof pathe.format>) => pathe.format(...args),
+  sep: pathe.sep,
+  delimiter: pathe.delimiter
+  // Note: `pathe.posix` / `pathe.win32` are intentionally not exposed.
+  // Each contains a self-reference (`pathe.posix.posix === pathe.posix`),
+  // which breaks structured cloning inside `contextBridge.exposeInMainWorld`.
+  // No code in this repo reads `window.path.posix` / `window.path.win32`.
+}
+
+exposeBridgeApi(contextBridge, 'path', pathAPI, preloadErrors, reportPreloadError)
 
 // One synchronous handshake at startup so the renderer can read platform/env
 // without an `await` from inside Vue computed properties etc.
@@ -442,28 +479,6 @@ const electronAPI = {
   windowControl: windowControlAPI
 }
 
-// Expose a Node-`path`-compatible API to the renderer. `pathe` is a
-// cross-platform reimplementation that always uses `/` separators and works
-// inside a sandboxed renderer.
-const pathAPI = {
-  basename: (...args: Parameters<typeof pathe.basename>) => pathe.basename(...args),
-  dirname: (...args: Parameters<typeof pathe.dirname>) => pathe.dirname(...args),
-  extname: (...args: Parameters<typeof pathe.extname>) => pathe.extname(...args),
-  join: (...args: string[]) => pathe.join(...args),
-  resolve: (...args: string[]) => pathe.resolve(...args),
-  relative: (...args: Parameters<typeof pathe.relative>) => pathe.relative(...args),
-  isAbsolute: (...args: Parameters<typeof pathe.isAbsolute>) => pathe.isAbsolute(...args),
-  normalize: (...args: Parameters<typeof pathe.normalize>) => pathe.normalize(...args),
-  parse: (...args: Parameters<typeof pathe.parse>) => pathe.parse(...args),
-  format: (...args: Parameters<typeof pathe.format>) => pathe.format(...args),
-  sep: pathe.sep,
-  delimiter: pathe.delimiter
-  // Note: `pathe.posix` / `pathe.win32` are intentionally not exposed.
-  // Each contains a self-reference (`pathe.posix.posix === pathe.posix`),
-  // which breaks structured cloning inside `contextBridge.exposeInMainWorld`.
-  // No code in this repo reads `window.path.posix` / `window.path.win32`.
-}
-
 // Bundled third-party packages occasionally read `process.platform` at module
 // load time (e.g. @hfelix/electron-localshortcut/src/utils.js). Expose a
 // minimal browser-safe `process` global so those imports don't throw before
@@ -480,20 +495,32 @@ const processShim = {
     Promise.resolve().then(() => fn(...args))
 }
 
-try {
-  contextBridge.exposeInMainWorld('electron', electronAPI)
-  contextBridge.exposeInMainWorld('process', processShim)
-  contextBridge.exposeInMainWorld('rgPath', bootInfo?.paths?.ripgrepBinary || '')
-  contextBridge.exposeInMainWorld('fileUtils', fileUtilsAPI)
-  contextBridge.exposeInMainWorld('path', pathAPI)
-  contextBridge.exposeInMainWorld('commandExists', commandAPI)
-  contextBridge.exposeInMainWorld('i18nUtils', i18nAPI)
-  contextBridge.exposeInMainWorld('ripgrep', ripgrepAPI)
-  contextBridge.exposeInMainWorld('uploader', uploaderAPI)
-  contextBridge.exposeInMainWorld('documentIntelligence', documentIntelligenceAPI)
-  contextBridge.exposeInMainWorld('collapseState', collapseStateAPI)
-  contextBridge.exposeInMainWorld('pdfPreview', pdfPreviewAPI)
-  contextBridge.exposeInMainWorld('fonts', fontsAPI)
-} catch (error) {
-  console.error(error)
-}
+exposeBridgeEntries(
+  contextBridge,
+  [
+    ['electron', electronAPI],
+    ['process', processShim],
+    ['rgPath', bootInfo?.paths?.ripgrepBinary || ''],
+    ['fileUtils', fileUtilsAPI],
+    ['commandExists', commandAPI],
+    ['i18nUtils', i18nAPI],
+    ['ripgrep', ripgrepAPI],
+    ['uploader', uploaderAPI],
+    ['documentIntelligence', documentIntelligenceAPI],
+    ['collapseState', collapseStateAPI],
+    ['pdfPreview', pdfPreviewAPI],
+    ['fonts', fontsAPI]
+  ],
+  preloadErrors,
+  reportPreloadError
+)
+
+// Expose captured preload bridge failures for pre-mount diagnostics without
+// modifying any existing bridge shape.
+exposeBridgeApi(
+  contextBridge,
+  '__inkivaPreloadErrors',
+  preloadErrors.map((entry) => ({ ...entry })),
+  preloadErrors,
+  reportPreloadError
+)

@@ -111,6 +111,10 @@ Operating system: ${getOSInformation()}`
 }
 
 const handleRendererError = (error: Error): void => {
+  if (error.name === 'PreloadExposeError') {
+    logger(exceptionToString(error, 'renderer'))
+  }
+
   // A renderer event can be delivered more than once while a modal is open
   // (for example, error + unhandled-rejection from the same operation). Keep
   // one dialog per identical failure so dismissing it cannot open a second

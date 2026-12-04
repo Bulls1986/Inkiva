@@ -90,6 +90,10 @@ const collectPremountDiagnostics = async(page: Page): Promise<Record<string, unk
     .evaluate(() => {
       const win = window as unknown as {
         electron?: unknown
+        path?: unknown
+        process?: unknown
+        fileUtils?: unknown
+        __inkivaPreloadErrors?: unknown
         inkiva?: { env?: unknown }
       }
       const root = document.querySelector('#app') as
@@ -114,6 +118,10 @@ const collectPremountDiagnostics = async(page: Page): Promise<Record<string, unk
         readyState: document.readyState,
         title: document.title,
         hasElectron: Boolean(win.electron),
+        hasPath: Boolean(win.path),
+        hasProcess: Boolean(win.process),
+        hasFileUtils: Boolean(win.fileUtils),
+        preloadErrors: Array.isArray(win.__inkivaPreloadErrors) ? win.__inkivaPreloadErrors : [],
         hasInkivaEnv: Boolean(win.inkiva?.env),
         perfMarks: performance.getEntriesByType('mark').map((m) => m.name),
         hasVueApp: Boolean(root?.__vue_app__),
@@ -540,35 +548,43 @@ export const waitForEditor = async(page: Page, timeout = 15000): Promise<void> =
 }
 
 export const waitForWorkspaceReady = async(page: Page): Promise<void> => {
-  await page.waitForFunction(
-    () => {
-      const root = document.querySelector('#app') as
-        | (Element & {
-          __vue_app__?: {
-            config?: { globalProperties?: Record<string, unknown> }
+  try {
+    await page.waitForFunction(
+      () => {
+        const root = document.querySelector('#app') as
+          | (Element & {
+            __vue_app__?: {
+              config?: { globalProperties?: Record<string, unknown> }
+            }
+          })
+          | null
+        const pinia = root?.__vue_app__?.config?.globalProperties?.$pinia as
+          | {
+            _s?: Map<string, {
+              init?: boolean
+              projectTree?: unknown
+              rootCommand?: { subcommands?: Array<{ id?: string }> }
+            }>
           }
-        })
-        | null
-      const pinia = root?.__vue_app__?.config?.globalProperties?.$pinia as
-        | {
-          _s?: Map<string, {
-            init?: boolean
-            projectTree?: unknown
-            rootCommand?: { subcommands?: Array<{ id?: string }> }
-          }>
-        }
-        | undefined
-      const stores = pinia?._s
-      const commandCenter = stores?.get('commandCenter')
-      return (
-        stores?.get('main')?.init === true &&
-        stores?.get('project')?.projectTree != null &&
-        commandCenter?.rootCommand?.subcommands?.some((command) => command.id === 'file.quick-open') === true
-      )
-    },
-    null,
-    { timeout: 15000 }
-  )
+          | undefined
+        const stores = pinia?._s
+        const commandCenter = stores?.get('commandCenter')
+        return (
+          stores?.get('main')?.init === true &&
+          stores?.get('project')?.projectTree != null &&
+          commandCenter?.rootCommand?.subcommands?.some((command) => command.id === 'file.quick-open') === true
+        )
+      },
+      null,
+      { timeout: 15000 }
+    )
+  } catch (err) {
+    const diag = await collectPremountDiagnostics(page)
+    if (err instanceof Error) {
+      err.message = `${err.message}\nStartup diagnostic: ${JSON.stringify(diag)}`
+    }
+    throw err
+  }
   // Readiness is defined by initialized application/project stores plus the
   // registered quick-open command above. The command-palette wrapper is a UI
   // implementation detail (Element Plus may teleport/remount its dialog), so
