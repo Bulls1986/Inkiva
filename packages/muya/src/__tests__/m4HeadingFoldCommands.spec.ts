@@ -74,6 +74,12 @@ describe('m4 BL-003a heading fold/unfold commands', () => {
         expect(muya.getMarkdown()).toBe(beforeMarkdown);
     });
 
+    it('returns false on fold commands when a document has no foldable heading sections', () => {
+        const muya = bootMuya('Plain paragraph only');
+        expect(foldApi(muya).collapseAllHeadings()).toBe(false);
+        expect(foldApi(muya).expandAllHeadings()).toBe(false);
+    });
+
     it('toggles the enclosing or current heading section based on caret position', () => {
         const muya = bootMuya(sampleMarkdown);
         const bodyBlock = muya.editor.scrollPage!.find(3) as Parent;

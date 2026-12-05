@@ -2737,6 +2737,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         if (this._isComposing())
             return false;
         this._refreshHeadingSections();
+        const collapsibleSections = this._headingSections.filter(section => section.hasContent);
         let changed = false;
         for (const section of this._headingSections) {
             if (this._collapsedHeadings.has(section.block)) {
@@ -2746,7 +2747,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         }
         if (changed)
             this._applyHeadingCollapse({ moveCaret: false });
-        return true;
+        return changed || collapsibleSections.length > 0;
     }
 
     /**
