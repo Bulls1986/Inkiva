@@ -1,6 +1,5 @@
-import alignCenterIcon from '../../assets/icons/align_center/2.png';
-import alignLeftIcon from '../../assets/icons/align_left/2.png';
-import alignRightIcon from '../../assets/icons/align_right/2.png';
+import type { ISvgShapeSpec } from '../utils/svgShapes';
+import { svgPath } from '../utils/svgShapes';
 
 const icons = [
     {
@@ -16,17 +15,32 @@ const icons = [
     {
         type: 'left',
         tooltip: 'Align Left',
-        icon: alignLeftIcon,
+        svg: [
+            svgPath('M2.5 3.5h11'),
+            svgPath('M2.5 6.5h7'),
+            svgPath('M2.5 9.5h11'),
+            svgPath('M2.5 12.5h7'),
+        ] satisfies readonly ISvgShapeSpec[],
     },
     {
         type: 'center',
         tooltip: 'Align Center',
-        icon: alignCenterIcon,
+        svg: [
+            svgPath('M2.5 3.5h11'),
+            svgPath('M4.5 6.5h7'),
+            svgPath('M2.5 9.5h11'),
+            svgPath('M4.5 12.5h7'),
+        ] satisfies readonly ISvgShapeSpec[],
     },
     {
         type: 'right',
         tooltip: 'Align Right',
-        icon: alignRightIcon,
+        svg: [
+            svgPath('M2.5 3.5h11'),
+            svgPath('M6.5 6.5h7'),
+            svgPath('M2.5 9.5h11'),
+            svgPath('M6.5 12.5h7'),
+        ] satisfies readonly ISvgShapeSpec[],
     },
 ] as const;
 

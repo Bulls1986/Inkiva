@@ -231,6 +231,8 @@
     "search": {
       "searchInFolder": "在文件夹中搜索…",
       "noFolderOpen": "没有打开的文件夹",
+      "noFolderDescription": "打开本地文件夹后，即可在此检索其中的 Markdown 文档。",
+      "emptyPrompt": "在上方输入关键词，搜索已打开文件夹中的文档内容。",
       "noResultsFound": "未找到结果。",
       "cancel": "取消",
       "openFolder": "打开文件夹",
@@ -241,6 +243,7 @@
       "saveAll": "保存全部",
       "closeAll": "关闭全部",
       "emptyProject": "空项目",
+      "noFolderDescription": "打开本地文件夹后，即可在此浏览并切换其中的 Markdown 文档。",
       "createFile": "创建文件",
       "openFolder": "打开文件夹"
     },

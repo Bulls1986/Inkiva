@@ -1,5 +1,5 @@
 .mu-table-bar-tools {
-    min-width: 120px;
+    min-width: 156px;
 }
 
 .mu-table-bar-tools ul,
@@ -9,34 +9,54 @@
 }
 
 .mu-table-bar-tools ul {
-    padding: 5px 0;
+    padding: 4px;
 }
 
 .mu-table-bar-tools li.item {
     position: relative;
 
-    height: 25px;
-    padding: 0 8px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    height: 32px;
+    padding: 0 10px;
 
     color: var(--editor-color);
     font-size: 13px;
-    line-height: 25px;
+    line-height: 32px;
     white-space: nowrap;
 
+    list-style: none;
+    border-radius: var(--radius-sm, 4px);
     cursor: pointer;
+
+    transition:
+        background-color var(--motion-fast, 120ms) ease,
+        color var(--motion-fast, 120ms) ease;
 }
 
-.mu-table-bar-tools li.item[data-label='remove'] {
-    margin-top: 10px;
+.mu-table-bar-tools li.item .mu-table-menu-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--icon-size-sm, 14px);
+    height: var(--icon-size-sm, 14px);
+
+    color: var(--icon-color);
 }
 
-.mu-table-bar-tools li.item[data-label='remove']::before {
+.mu-table-bar-tools li.item.is-group-start {
+    margin-top: 9px;
+}
+
+.mu-table-bar-tools li.item.is-group-start::before {
     position: absolute;
     top: -5px;
-    left: 8px;
+    left: 6px;
 
     display: block;
-    width: calc(100% - 16px);
+    width: calc(100% - 12px);
     height: 1px;
 
     background: var(--interaction-border);
@@ -47,6 +67,16 @@
 .mu-table-bar-tools li.item:hover,
 .mu-table-bar-tools li.item.active {
     background-color: var(--interaction-surface-hover);
+}
+
+.mu-table-bar-tools li.item.is-danger,
+.mu-table-bar-tools li.item.is-danger .mu-table-menu-icon {
+    color: var(--interaction-danger-text);
+}
+
+.mu-table-bar-tools li.item.is-danger:hover,
+.mu-table-bar-tools li.item.is-danger.active {
+    background-color: var(--interaction-danger-soft);
 }
 
 .mu-table-bar-tools li.item:focus-visible {

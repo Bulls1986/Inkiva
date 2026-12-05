@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     &[aria-grabbed='true'] {
-      color: var(--editorColor30) !important;
+      color: var(--text-tertiary) !important;
     }
     & > .close-icon {
       opacity: 0;

@@ -5,8 +5,9 @@
 }
 
 .mu-format-picker {
-    width: 265px;
-    height: var(--interaction-hit-size);
+    width: auto;
+    height: auto;
+    padding: 4px;
 }
 
 .mu-format-picker ul,
@@ -17,7 +18,8 @@
 
 .mu-format-picker ul {
     display: flex;
-    padding: 0 7px;
+    gap: 2px;
+    align-items: center;
 }
 
 .mu-format-picker li.item {
@@ -25,29 +27,38 @@
 
     display: flex;
     align-items: center;
-    justify-content: space-around;
-    width: 35px;
+    justify-content: center;
+    width: var(--hit-target-sm, 28px);
     height: var(--hit-target-sm, 28px);
 
+    color: var(--icon-primary, var(--icon-color));
+
     list-style: none;
+    border-radius: var(--radius-sm, 4px);
     cursor: pointer;
+
+    transition:
+        background-color var(--motion-fast, 120ms) ease,
+        color var(--motion-fast, 120ms) ease;
 }
 
 .mu-format-picker li.item:hover {
+    color: var(--text-primary, var(--editor-color));
+
     background: var(--interaction-surface-hover);
 }
 
 .mu-format-picker li.item:last-of-type {
-    margin-left: 6px;
+    margin-left: 7px;
 }
 
 .mu-format-picker li.item:last-of-type::before {
     position: absolute;
     top: 6px;
-    left: -3px;
+    left: -5px;
 
     width: 1px;
-    height: 18px;
+    height: 16px;
 
     background: var(--interaction-border);
 
@@ -56,39 +67,20 @@
 
 .mu-format-picker li.item .icon-wrapper {
     display: flex;
+    align-items: center;
+    justify-content: center;
     width: var(--interaction-icon-size);
     height: var(--interaction-icon-size);
 }
 
-.mu-format-picker li.item .icon-wrapper i.icon {
-    position: relative;
-
-    display: inline-block;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-
-    color: var(--icon-color);
-
-    transition: all 0.25s ease-in-out;
-}
-
-.mu-format-picker li.item .icon-wrapper i.icon > i[class^='icon-'] {
-    position: relative;
-    left: calc(-1 * var(--interaction-icon-size));
-
-    display: inline-block;
-    width: 100%;
-    height: 100%;
-
-    filter: drop-shadow(var(--interaction-icon-size) 0 currentcolor);
-}
-
-.mu-format-picker li.item.active .icon-wrapper i.icon {
-    color: var(--theme-color);
+.mu-format-picker li.item .icon-wrapper svg {
+    display: block;
+    width: var(--interaction-icon-size);
+    height: var(--interaction-icon-size);
 }
 
 .mu-format-picker li.item.active {
+    color: var(--theme-color);
+
     background: var(--interaction-selection);
-    border-radius: var(--interaction-radius);
 }

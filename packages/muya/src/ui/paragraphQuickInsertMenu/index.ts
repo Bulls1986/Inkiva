@@ -10,6 +10,7 @@ import { deepClone } from '../../utils';
 import { query } from '../../utils/dom';
 import { h, patch } from '../../utils/snabbdom';
 import BaseScrollFloat from '../baseScrollFloat';
+import { createOverlaySvgIcon } from '../utils/svgIcon';
 import {
     getLabelFromEvent,
     MENU_CONFIG,
@@ -122,22 +123,24 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
             const items = [];
 
             for (const item of section.children) {
-                const { title, subTitle, label, icon, shortCut } = item;
+                const { title, subTitle, label, icon, svgIcon, shortCut } = item;
                 const iconVnode = h(
                     'div.icon-container',
-                    h(
-                        'i.icon',
-                        h(
-                            `i.icon-${label.replace(/\s/g, '-')}`,
-                            {
-                                style: {
-                                    'background': `url(${icon}) no-repeat`,
-                                    'background-size': '100%',
-                                },
-                            },
-                            '',
-                        ),
-                    ),
+                    svgIcon
+                        ? createOverlaySvgIcon(svgIcon, 16, 'mu-quick-insert-svg')
+                        : h(
+                                'i.icon',
+                                h(
+                                    `i.icon-${label.replace(/\s/g, '-')}`,
+                                    {
+                                        style: {
+                                            'background': `url(${icon}) no-repeat`,
+                                            'background-size': '100%',
+                                        },
+                                    },
+                                    '',
+                                ),
+                            ),
                 );
 
                 const description = h('div.description', [

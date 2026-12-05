@@ -48,12 +48,6 @@
     </div>
 
     <div
-      v-if="showNoFolderOpenedMessage"
-      class="search-message-section"
-    >
-      <span>{{ t('sideBar.search.noFolderOpen') }}</span>
-    </div>
-    <div
       v-if="showNoResultFoundMessage"
       class="search-message-section"
     >
@@ -102,9 +96,36 @@
       v-else
       class="empty"
     >
-      <div class="no-data">
+      <div
+        v-if="showNoFolderOpenedMessage"
+        class="no-data"
+      >
+        <svg
+          class="empty-state-icon"
+          viewBox="0 0 32 32"
+          width="32"
+          height="32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle
+            cx="14"
+            cy="14"
+            r="7.5"
+          />
+          <path d="M19.8 19.8L26.5 26.5" />
+        </svg>
+        <div class="empty-state-title">
+          {{ t('sideBar.search.noFolderOpen') }}
+        </div>
+        <p class="empty-state-copy">
+          {{ t('sideBar.search.noFolderDescription') }}
+        </p>
         <el-button
-          v-if="showNoFolderOpenedMessage"
           text
           bg
           type="primary"
@@ -112,6 +133,33 @@
         >
           {{ t('sideBar.search.openFolder') }}
         </el-button>
+      </div>
+      <div
+        v-else-if="!showNoResultFoundMessage && !searchErrorString && !keyword"
+        class="no-data"
+      >
+        <svg
+          class="empty-state-icon"
+          viewBox="0 0 32 32"
+          width="32"
+          height="32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle
+            cx="14"
+            cy="14"
+            r="7.5"
+          />
+          <path d="M19.8 19.8L26.5 26.5" />
+        </svg>
+        <p class="empty-state-copy">
+          {{ t('sideBar.search.emptyPrompt') }}
+        </p>
       </div>
     </div>
   </div>
@@ -624,23 +672,45 @@ onBeforeUnmount(() => {
   }
 }
 .empty {
-  font-size: 14px;
+  font-size: 13px;
   text-align: center;
   display: flex;
   flex-direction: column;
-  justify-content: space-around;
-  padding-bottom: 100px;
+  justify-content: center;
+  padding: 32px 16px;
   & .no-data {
     display: flex;
     align-items: center;
     flex-direction: column;
+    max-width: 240px;
+    margin: 0 auto;
+  }
+  & .empty-state-icon {
+    color: var(--icon-disabled);
+    opacity: 0.85;
+    flex-shrink: 0;
+  }
+  & .empty-state-title {
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  & .empty-state-copy {
+    margin: 6px 0 14px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text-secondary);
   }
   & .no-data .el-button {
-    margin-top: 20px;
+    height: 30px;
+    padding: 0 14px;
+    border-radius: var(--radius-md);
+    font-size: 12px;
   }
   & .no-data .el-button.is-text.is-has-bg {
-    background-color: var(--buttonPrimaryBgColor);
-    color: var(--buttonPrimaryFontColor);
+    background-color: var(--color-accent-solid);
+    color: #ffffff;
     border-color: transparent;
     box-shadow: none;
     transition:
@@ -649,8 +719,12 @@ onBeforeUnmount(() => {
   }
   & .no-data .el-button.is-text.is-has-bg:hover,
   & .no-data .el-button.is-text.is-has-bg:focus-visible {
-    background-color: var(--buttonPrimaryBgColorHover);
-    color: var(--buttonPrimaryFontColorHover);
+    background-color: var(--color-accent-solid-hover);
+    color: #ffffff;
+  }
+  & .no-data .el-button.is-text.is-has-bg:active {
+    background-color: var(--color-accent-solid-active);
+    color: #ffffff;
   }
 }
 </style>

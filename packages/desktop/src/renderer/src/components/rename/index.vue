@@ -112,17 +112,17 @@ onBeforeUnmount(() => {
   font-size: 14px;
   padding: 0 8px;
   margin: 0 10px;
-  color: var(--sideBarColor);
+  color: var(--text-primary);
 }
 .search-wrapper svg {
   cursor: pointer;
   margin: 0 5px;
   width: 30px;
   height: 30px;
-  color: var(--iconColor);
+  color: var(--icon-secondary);
   transition: all 0.3s ease-in-out;
 }
 .search-wrapper svg:hover {
-  color: var(--themeColor);
+  color: var(--color-accent);
 }
 </style>

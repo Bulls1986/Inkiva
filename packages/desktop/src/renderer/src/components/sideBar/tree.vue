@@ -159,7 +159,25 @@
       v-else
       class="open-project"
     >
-      <div class="centered-group">
+      <div class="centered-group empty-state-card">
+        <svg
+          class="empty-state-icon"
+          viewBox="0 0 32 32"
+          width="32"
+          height="32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4.5 9.5A2.5 2.5 0 0 1 7 7h5.2l2.4 2.5H25a2.5 2.5 0 0 1 2.5 2.5v11.5A2.5 2.5 0 0 1 25 26H7a2.5 2.5 0 0 1-2.5-2.5V9.5Z" />
+          <path d="M4.5 13h23" />
+        </svg>
+        <p class="empty-state-copy">
+          {{ t('sideBar.tree.noFolderDescription') }}
+        </p>
         <el-button
           text
           bg
@@ -505,24 +523,42 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: space-around;
+  justify-content: center;
   align-items: center;
-  padding-bottom: 100px;
+  padding: 32px 16px;
+  text-align: center;
 }
 
 .open-project .centered-group {
   display: flex;
   flex-direction: column;
   align-items: center;
+  max-width: 240px;
+}
+
+.empty-state-icon {
+  color: var(--icon-disabled);
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.empty-state-copy {
+  margin: 10px 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
 }
 
 .open-project .el-button {
-  margin-top: 20px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
 }
 .open-project .el-button.is-text.is-has-bg,
 .empty-project .el-button.is-text.is-has-bg {
-  background-color: var(--buttonPrimaryBgColor);
-  color: var(--buttonPrimaryFontColor);
+  background-color: var(--color-accent-solid);
+  color: #ffffff;
   border-color: transparent;
   box-shadow: none;
   transition: background-color var(--motion-fast), color var(--motion-fast);
@@ -531,8 +567,13 @@ onBeforeUnmount(() => {
 .open-project .el-button.is-text.is-has-bg:focus-visible,
 .empty-project .el-button.is-text.is-has-bg:hover,
 .empty-project .el-button.is-text.is-has-bg:focus-visible {
-  background-color: var(--buttonPrimaryBgColorHover);
-  color: var(--buttonPrimaryFontColorHover);
+  background-color: var(--color-accent-solid-hover);
+  color: #ffffff;
+}
+.open-project .el-button.is-text.is-has-bg:active,
+.empty-project .el-button.is-text.is-has-bg:active {
+  background-color: var(--color-accent-solid-active);
+  color: #ffffff;
 }
 .new-input {
   height: 22px;

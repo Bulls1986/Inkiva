@@ -9,9 +9,7 @@ import { fileURLToPath } from 'node:url'
 // coverage.
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const RENDERER = resolve(__dirname, '../../../src/renderer/src')
-const BASE_CSS = resolve(RENDERER, 'assets/styles/index.css')
 const DESIGN_TOKENS_CSS = resolve(RENDERER, 'assets/styles/design-tokens.css')
-const DARK_THEME_CSS = resolve(RENDERER, 'assets/themes/dark.theme.css')
 
 type Rgb = [number, number, number]
 
@@ -83,13 +81,12 @@ const contrast = (foreground: Rgb, background: Rgb): number => {
 
 const extractPrimaryPairing = (componentPath: string): void => {
   const css = read(componentPath)
-  expect(css).toMatch(/background-color:\s*var\(--buttonPrimaryBgColor\);/)
-  expect(css).toMatch(/color:\s*var\(--buttonPrimaryFontColor\);/)
-  expect(css).toMatch(/background-color:\s*var\(--buttonPrimaryBgColorHover\);/)
-  expect(css).toMatch(/color:\s*var\(--buttonPrimaryFontColorHover\);/)
+  expect(css).toMatch(/background-color:\s*var\(--color-accent-solid\);/)
+  expect(css).toMatch(/color:\s*#ffffff;/i)
+  expect(css).toMatch(/background-color:\s*var\(--color-accent-solid-hover\);/)
+  expect(css).toMatch(/background-color:\s*var\(--color-accent-solid-active\);/)
 }
 
-const baseVars = parseVars(read(BASE_CSS))
 const tokenCss = read(DESIGN_TOKENS_CSS)
 const tokenRootVars = parseVars(ruleBody(tokenCss, ':root'))
 const appearanceTokenVars = {
@@ -103,7 +100,6 @@ const appearanceTokenVars = {
     ...parseVars(ruleBody(tokenCss, ":root[data-inkiva-appearance='paper']"))
   }
 } as const
-const darkThemeVars = parseVars(read(DARK_THEME_CSS))
 
 const COMPONENTS = [
   'components/sideBar/tree.vue',
@@ -120,18 +116,13 @@ describe('empty-state button contrast (#4774)', () => {
 
   it('keeps normal, hover, and active primary text at WCAG AA contrast', () => {
     const states = [
-      '--buttonPrimaryBgColor',
-      '--buttonPrimaryBgColorHover',
-      '--buttonPrimaryBgColorActive'
+      '--color-accent-solid',
+      '--color-accent-solid-hover',
+      '--color-accent-solid-active'
     ] as const
 
-    for (const [appearance, tokens] of Object.entries(appearanceTokenVars)) {
-      const vars = {
-        ...baseVars,
-        ...(appearance === 'dark' ? darkThemeVars : {}),
-        ...tokens
-      }
-      const foreground = toRgb(resolveVar('--buttonPrimaryFontColor', vars))
+    for (const [appearance, vars] of Object.entries(appearanceTokenVars)) {
+      const foreground = toRgb('#ffffff')
 
       for (const state of states) {
         const background = toRgb(resolveVar(state, vars))

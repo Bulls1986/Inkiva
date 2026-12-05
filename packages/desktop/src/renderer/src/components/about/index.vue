@@ -90,10 +90,10 @@ onBeforeUnmount(() => {
 }
 
 .about-dialog .title {
-  color: var(--floatFontColor);
+  color: var(--text-primary);
 }
 
 .about-dialog .text {
-  color: var(--floatFontColor);
+  color: var(--text-secondary);
 }
 </style>

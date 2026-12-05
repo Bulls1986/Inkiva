@@ -1,3 +1,4 @@
+import type { ISvgShapeSpec } from '../utils/svgShapes';
 import bulletListIcon from '../../assets/icons/bullet_list/2.png';
 import vegaIcon from '../../assets/icons/chart/2.png';
 import codeIcon from '../../assets/icons/code/2.png';
@@ -23,6 +24,7 @@ import sequenceIcon from '../../assets/icons/sequence/2.png';
 import todoListIcon from '../../assets/icons/todolist/2.png';
 import { isOsx } from '../../config';
 import { isKeyboardEvent } from '../../utils';
+import { svgPath } from '../utils/svgShapes';
 
 const COMMAND_KEY = isOsx ? '⌘' : 'Ctrl';
 const OPTION_KEY = isOsx ? '⌥' : 'Alt';
@@ -41,7 +43,8 @@ export interface IQuickInsertMenuItem {
         title: string;
         subTitle: string;
         label: string;
-        icon: string;
+        icon?: string;
+        svgIcon?: readonly ISvgShapeSpec[];
         score?: number;
         i18nTitle?: string;
         shortCut?: string;
@@ -256,7 +259,13 @@ export const MENU_CONFIG: IQuickInsertMenuItem[] = [
                 title: 'Page Break',
                 subTitle: '<!-- pagebreak -->',
                 label: 'page-break',
-                icon: hrIcon,
+                svgIcon: [
+                    svgPath('M4.5 2.5v3h7v-3'),
+                    svgPath('M2.2 8h2.3'),
+                    svgPath('M6.8 8h2.4'),
+                    svgPath('M11.5 8h2.3'),
+                    svgPath('M4.5 13.5v-3h7v3'),
+                ],
             },
         ],
     },

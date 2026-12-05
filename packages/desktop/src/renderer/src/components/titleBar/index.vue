@@ -443,7 +443,7 @@ onBeforeUnmount(() => {
   background: var(--surface-chrome);
   height: var(--titleBarHeight);
   box-sizing: border-box;
-  color: var(--editorColor50);
+  color: var(--text-secondary);
   position: fixed;
   left: 0;
   top: 0;
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 .active {
-  color: var(--editorColor);
+  color: var(--text-primary);
 }
 img {
   height: 90%;
@@ -535,7 +535,7 @@ div.title > span {
   height: 8px;
   display: inline-block;
   border-radius: 50%;
-  background: var(--highlightThemeColor);
+  background: var(--color-accent);
   opacity: 0.7;
   visibility: hidden;
 }
@@ -693,7 +693,7 @@ div.title > span {
   -webkit-app-region: no-drag;
   cursor: pointer;
   font-size: var(--font-size-ui);
-  color: var(--editorColor30);
+  color: var(--text-tertiary);
   text-align: center;
   line-height: 24px;
   padding: 0 5px;

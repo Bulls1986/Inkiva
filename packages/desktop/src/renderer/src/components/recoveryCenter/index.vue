@@ -654,9 +654,9 @@ onBeforeUnmount(() => {
   min-height: 34px;
   box-sizing: border-box;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--border-subtle, var(--floatBorderColor));
-  background: var(--surface-elevated, var(--floatBgColor));
-  color: var(--text-primary, var(--floatFontColor));
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
   font-size: 12px;
 }
 
@@ -668,7 +668,7 @@ onBeforeUnmount(() => {
 
 .recovery-document-note {
   text-align: center;
-  color: var(--text-secondary, var(--floatFontColor));
+  color: var(--text-secondary);
 }
 
 .recovery-link,
@@ -681,7 +681,7 @@ onBeforeUnmount(() => {
 }
 
 .recovery-link {
-  color: var(--color-accent, var(--themeColor));
+  color: var(--color-accent);
   cursor: pointer;
   font-weight: 600;
 }
@@ -696,11 +696,11 @@ onBeforeUnmount(() => {
 .recovery-safe-mode,
 .recovery-error,
 .recovery-confirm {
-  border: 1px solid var(--border-subtle, var(--floatBorderColor));
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   padding: 10px 12px;
   margin-bottom: 12px;
-  background: var(--surface-hover, var(--floatHoverColor));
+  background: var(--surface-hover);
 }
 
 .recovery-layout {
@@ -708,26 +708,26 @@ onBeforeUnmount(() => {
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: 420px;
   max-height: 62vh;
-  border: 1px solid var(--border-subtle, var(--floatBorderColor));
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   overflow: hidden;
 }
 
 .recovery-list {
   overflow: auto;
-  border-right: 1px solid var(--border-subtle, var(--floatBorderColor));
-  background: var(--surface-chrome, var(--itemBgColor));
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-chrome);
 }
 
 .recovery-group-header {
   padding: 8px 12px 6px;
-  color: var(--text-tertiary, var(--floatFontColor));
+  color: var(--text-tertiary);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border-bottom: 1px solid var(--border-subtle, var(--floatBorderColor));
-  background: var(--surface-chrome, var(--itemBgColor));
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-chrome);
 }
 
 .recovery-item {
@@ -738,24 +738,24 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 12px;
   text-align: left;
-  border-bottom: 1px solid var(--border-subtle, var(--floatBorderColor));
+  border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
 }
 
 .recovery-item:hover {
-  background: var(--surface-hover, var(--floatHoverColor));
+  background: var(--surface-hover);
 }
 
 .recovery-item.active {
-  background: var(--surface-selected, var(--floatHoverColor));
-  box-shadow: inset 2px 0 0 var(--color-accent, var(--themeColor));
+  background: var(--surface-selected);
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
 .recovery-item span,
 .recovery-item small,
 .recovery-preview-header p {
   overflow: hidden;
-  color: var(--text-secondary, var(--floatFontColor));
+  color: var(--text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -770,7 +770,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 16px;
   overflow: auto;
-  background: var(--surface-elevated, var(--floatBgColor));
+  background: var(--surface-elevated);
 }
 
 .recovery-preview-header {
@@ -796,8 +796,8 @@ onBeforeUnmount(() => {
   padding: 3px 8px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--text-secondary, var(--floatFontColor));
-  background: var(--surface-hover, var(--floatHoverColor));
+  color: var(--text-secondary);
+  background: var(--surface-hover);
 }
 
 .recovery-preview-header h3,
@@ -811,11 +811,11 @@ onBeforeUnmount(() => {
   margin: 12px 0;
   padding: 14px;
   overflow: auto;
-  border: 1px solid var(--border-subtle, var(--floatBorderColor));
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  background: var(--surface-chrome, var(--itemBgColor));
-  color: var(--text-primary, var(--floatFontColor));
-  font-family: var(--codeFontFamily);
+  background: var(--surface-chrome);
+  color: var(--text-primary);
+  font-family: var(--codeFontFamily, 'Consolas', monospace);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -824,7 +824,7 @@ onBeforeUnmount(() => {
 
 .recovery-save-as-hint {
   margin: 0 0 8px;
-  color: var(--text-secondary, var(--floatFontColor));
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
@@ -843,6 +843,6 @@ onBeforeUnmount(() => {
 .recovery-empty {
   padding: 48px 0;
   text-align: center;
-  color: var(--text-secondary, var(--floatFontColor));
+  color: var(--text-secondary);
 }
 </style>

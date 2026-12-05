@@ -1195,20 +1195,20 @@ const loadThemesFromDisk = async () => {
   border: 0;
   border-radius: var(--radius-sm, 4px);
   background: transparent;
-  color: var(--icon-secondary, var(--floatFontColor, #6b7280));
+  color: var(--icon-secondary);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .dialog-close-btn:hover:not(:disabled) {
-  color: var(--text-primary, #1f2329);
-  background: var(--surface-hover, var(--itemBgColor, rgba(0, 0, 0, 0.05)));
+  color: var(--text-primary);
+  background: var(--surface-hover);
 }
 
 .dialog-close-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring, 0 0 0 2px var(--themeColor));
+  box-shadow: var(--focus-ring);
 }
 
 .dialog-close-btn:disabled {
@@ -1331,7 +1331,7 @@ const loadThemesFromDisk = async () => {
   justify-content: center;
   min-height: 36px;
   padding: 0 10px;
-  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border: 1px solid var(--border-default);
   border-radius: 6px;
   background: var(--surface-editor, #fff);
   color: var(--text-secondary, #4b5563);
@@ -1363,14 +1363,14 @@ const loadThemesFromDisk = async () => {
 .field-validation-error {
   margin: 6px 0 0 0;
   font-size: 12px;
-  color: var(--notificationErrorColor, #c0392b);
+  color: var(--color-danger-text);
 }
 
 .button-controlls {
   flex-shrink: 0;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle, var(--borderColor, #e5e7eb));
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -1399,21 +1399,21 @@ const loadThemesFromDisk = async () => {
 }
 
 .footer-status-title.is-error {
-  color: var(--notificationErrorColor, #c0392b);
+  color: var(--color-danger-text);
 }
 
 .footer-status-title.is-warning {
-  color: var(--color-warning-text, #9a4d0c);
+  color: var(--color-warning-text);
 }
 
 .footer-status-detail {
   font-size: 12px;
-  color: var(--text-secondary, #59636e);
+  color: var(--text-secondary);
   word-break: break-word;
 }
 
 .footer-status-detail.is-error {
-  color: var(--notificationErrorColor, #c0392b);
+  color: var(--color-danger-text);
 }
 
 .footer-actions {
@@ -1437,7 +1437,7 @@ const loadThemesFromDisk = async () => {
 }
 
 .button-controlls .button-plain {
-  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border: 1px solid var(--border-default);
   background: var(--surface-editor, transparent);
   color: var(--text-primary, #1f2329);
   transition:
@@ -1634,7 +1634,7 @@ const loadThemesFromDisk = async () => {
 
 .print-settings-dialog .el-input-number {
   & div {
-    background: var(--inputBgColor);
+    background: var(--surface-editor);
   }
   & input {
     border: none !important;

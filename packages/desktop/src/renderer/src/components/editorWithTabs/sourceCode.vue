@@ -628,6 +628,6 @@ onBeforeUnmount(() => {
 }
 .source-code .CodeMirror-activeline-background,
 .source-code .CodeMirror-activeline-gutter {
-  background: var(--floatHoverColor);
+  background: var(--surface-hover);
 }
 </style>

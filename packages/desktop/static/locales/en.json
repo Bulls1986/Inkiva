@@ -232,6 +232,8 @@
     "search": {
       "searchInFolder": "Search in folder...",
       "noFolderOpen": "No folder open",
+      "noFolderDescription": "Open a local folder to search across its Markdown files.",
+      "emptyPrompt": "Enter keywords above to search across files in the opened folder.",
       "noResultsFound": "No results found.",
       "cancel": "Cancel",
       "openFolder": "Open Folder",
@@ -242,6 +244,7 @@
       "saveAll": "Save All",
       "closeAll": "Close All",
       "emptyProject": "Empty project",
+      "noFolderDescription": "Open a local folder to browse and switch Markdown files here.",
       "createFile": "Create File",
       "openFolder": "Open Folder"
     },
