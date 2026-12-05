@@ -83,7 +83,9 @@ function setupCreateSpy(): {
 function makeFakeBlock(state: IFakeBlockState): IFakeBlock {
     return {
         state,
-        parent: { insertAfter: vi.fn() },
+        parent: {
+            insertAfter: vi.fn(),
+        },
         replaceWith: vi.fn(),
         firstContentInDescendant: () => ({
             text: '',
@@ -443,10 +445,30 @@ interface IFrontmatterCase {
 }
 
 const FRONTMATTER_CASES: IFrontmatterCase[] = [
-    { label: 'yaml (---)', type: '-', start: '---\n', end: '---\n' },
-    { label: 'toml (+++)', type: '+', start: '+++\n', end: '+++\n' },
-    { label: 'json (;;;)', type: ';', start: ';;;\n', end: ';;;\n' },
-    { label: 'json ({})', type: '{', start: '{\n', end: '}\n' },
+    {
+        label: 'yaml (---)',
+        type: '-',
+        start: '---\n',
+        end: '---\n',
+    },
+    {
+        label: 'toml (+++)',
+        type: '+',
+        start: '+++\n',
+        end: '+++\n',
+    },
+    {
+        label: 'json (;;;)',
+        type: ';',
+        start: ';;;\n',
+        end: ';;;\n',
+    },
+    {
+        label: 'json ({})',
+        type: '{',
+        start: '{\n',
+        end: '}\n',
+    },
 ];
 
 describe('replaceBlockByLabel — quick-insert frontmatter serializes the right delimiter per frontmatterType', () => {

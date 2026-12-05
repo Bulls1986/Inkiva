@@ -684,7 +684,9 @@ describe('diagramPreview — renderer theme pass-through', () => {
         const drawSVG = vi.fn((target: HTMLElement, _options?: object) => {
             target.innerHTML = '<svg width="320" height="240"></svg>';
         });
-        loadRendererMock.mockResolvedValue({ parse: () => ({ drawSVG }) });
+        loadRendererMock.mockResolvedValue({
+            parse: () => ({ drawSVG }),
+        });
 
         const { preview, muya } = makePreview('Alice->Bob: Hi', 'sequence');
         muya.options.sequenceTheme = 'simple';
@@ -698,7 +700,9 @@ describe('diagramPreview — renderer theme pass-through', () => {
         const drawSVG = vi.fn((target: HTMLElement, _options?: object) => {
             target.innerHTML = '<svg width="320" height="240"></svg>';
         });
-        loadRendererMock.mockResolvedValue({ parse: () => ({ drawSVG }) });
+        loadRendererMock.mockResolvedValue({
+            parse: () => ({ drawSVG }),
+        });
 
         const { preview } = makePreview('Alice->Bob: Hi', 'sequence');
         await preview.update('Alice->Bob: Hi');

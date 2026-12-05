@@ -63,19 +63,43 @@ function clickToggle(muya: Muya, text: string): void {
 }
 
 function pressEnd(content: Content, ctrlKey = true): KeyboardEvent {
-    const event = new KeyboardEvent('keydown', { key: 'End', ctrlKey, bubbles: true, cancelable: true });
+    const event = new KeyboardEvent('keydown', {
+        key: 'End',
+        ctrlKey,
+        bubbles: true,
+        cancelable: true,
+    });
     content.keydownHandler(event);
     return event;
 }
 
 function pressHome(content: Content, ctrlKey = true): KeyboardEvent {
-    const event = new KeyboardEvent('keydown', { key: 'Home', ctrlKey, bubbles: true, cancelable: true });
+    const event = new KeyboardEvent('keydown', {
+        key: 'Home',
+        ctrlKey,
+        bubbles: true,
+        cancelable: true,
+    });
     content.keydownHandler(event);
     return event;
 }
 
 // Blocks: 0 "# Doc", 1 "## Alpha", 2 "Alpha body.", 3 "## Beta", 4 "Beta body.", 5 "## Gamma", 6 "Gamma body."
-const document_ = ['# Doc', '', '## Alpha', '', 'Alpha body.', '', '## Beta', '', 'Beta body.', '', '## Gamma', '', 'Gamma body.'].join('\n');
+const document_ = [
+    '# Doc',
+    '',
+    '## Alpha',
+    '',
+    'Alpha body.',
+    '',
+    '## Beta',
+    '',
+    'Beta body.',
+    '',
+    '## Gamma',
+    '',
+    'Gamma body.',
+].join('\n');
 
 describe('ctrl/Cmd+End with a collapsed trailing section', () => {
     it('lands on the collapsed trailing heading instead of the document start', () => {
@@ -145,7 +169,17 @@ describe('ctrl/Cmd+End with a collapsed trailing section', () => {
     });
 
     it('skips a trailing heading that an ancestor collapse covers', () => {
-        const nested = ['# Doc', '', '## Alpha', '', 'Alpha body.', '', '### Beta', '', 'Beta body.'].join('\n');
+        const nested = [
+            '# Doc',
+            '',
+            '## Alpha',
+            '',
+            'Alpha body.',
+            '',
+            '### Beta',
+            '',
+            'Beta body.',
+        ].join('\n');
         const muya = bootMuya(nested);
         clickToggle(muya, 'Alpha');
 

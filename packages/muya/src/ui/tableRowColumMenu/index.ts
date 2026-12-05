@@ -78,7 +78,9 @@ export class TableRowColumMenu extends BaseFloat {
             if (event.key === EVENT_KEYS.ArrowDown || event.key === EVENT_KEYS.Tab) {
                 event.preventDefault();
                 event.stopPropagation();
-                this._step(event.shiftKey && event.key === EVENT_KEYS.Tab ? -1 : 1);
+                this._step(event.shiftKey && event.key === EVENT_KEYS.Tab
+                    ? -1
+                    : 1);
             }
             else if (event.key === EVENT_KEYS.ArrowUp) {
                 event.preventDefault();
@@ -171,8 +173,12 @@ export class TableRowColumMenu extends BaseFloat {
         // Chromium does not focus a nested table-cell contenteditable here.
         // Muya owns editor focus and the cell's logical caret separately.
         const selection = this.muya.editor.selection;
-        const start = selection.anchorBlock === content ? (selection.anchor?.offset ?? 0) : 0;
-        const end = selection.focusBlock === content ? (selection.focus?.offset ?? start) : start;
+        const start = selection.anchorBlock === content
+            ? (selection.anchor?.offset ?? 0)
+            : 0;
+        const end = selection.focusBlock === content
+            ? (selection.focus?.offset ?? start)
+            : start;
         this.muya.domNode.focus({ preventScroll: true });
         content.setCursor(start, end);
     }
@@ -190,11 +196,15 @@ export class TableRowColumMenu extends BaseFloat {
             let cursorBlock = null;
 
             if (target === 'row') {
-                const offset = location === 'previous' ? rowCount : rowCount + 1;
+                const offset = location === 'previous'
+                    ? rowCount
+                    : rowCount + 1;
                 cursorBlock = table.insertRow(offset);
             }
             else {
-                const offset = location === 'left' ? columnCount : columnCount + 1;
+                const offset = location === 'left'
+                    ? columnCount
+                    : columnCount + 1;
                 cursorBlock = table.insertColumn(offset);
             }
 

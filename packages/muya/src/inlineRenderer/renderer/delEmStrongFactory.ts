@@ -39,7 +39,12 @@ export default function delEmStrongFac(
                 token: to,
             });
 
-            return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
+            return Array.isArray(chunk)
+                ? [
+                        ...acc,
+                        ...chunk,
+                    ]
+                : [...acc, chunk];
         }, []),
         ...this.backlashInToken(
             h,

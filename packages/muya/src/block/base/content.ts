@@ -176,7 +176,9 @@ function selectionPairForKey(
     if (key.length !== 1)
         return null;
 
-    const close = key === '`' ? '`' : BRACKET_HASH[key];
+    const close = key === '`'
+        ? '`'
+        : BRACKET_HASH[key];
     if (!close)
         return null;
 
@@ -328,7 +330,9 @@ function lineBreakAutoPair(
     const inputType = 'inputType' in event && typeof event.inputType === 'string'
         ? event.inputType
         : '';
-    const eventData = 'data' in event && typeof event.data === 'string' ? event.data : '';
+    const eventData = 'data' in event && typeof event.data === 'string'
+        ? event.data
+        : '';
 
     // Just work for `Shift + Enter` to create a soft and hard line break.
     if (
@@ -400,7 +404,9 @@ class Content extends TreeNode {
             path.pop();
             path.push(
                 'meta',
-                this.parent?.blockName === 'diagram-container' ? 'type' : 'lang',
+                this.parent?.blockName === 'diagram-container'
+                    ? 'type'
+                    : 'lang',
             );
         }
 
@@ -644,8 +650,12 @@ class Content extends TreeNode {
             return null;
 
         return {
-            start: { offset: Math.min(anchor.offset, focus.offset) },
-            end: { offset: Math.max(anchor.offset, focus.offset) },
+            start: {
+                offset: Math.min(anchor.offset, focus.offset),
+            },
+            end: {
+                offset: Math.max(anchor.offset, focus.offset),
+            },
             anchor,
             focus,
             isCollapsed,
@@ -707,7 +717,9 @@ class Content extends TreeNode {
     // TODO: @JOCS, remove use this selection directly.
         const { anchor, focus } = this.selection;
         const oldStart = anchor && focus
-            ? anchor.offset <= focus.offset ? anchor : focus
+            ? anchor.offset <= focus.offset
+                ? anchor
+                : focus
             : null;
         let needRender = false;
 
@@ -823,9 +835,15 @@ class Content extends TreeNode {
                 this.muya.editor.history.closeCurrentOperation();
                 event.preventDefault();
                 event.stopPropagation();
-                const offset = event.key === 'Home' ? 0 : target.text.length;
+                const offset = event.key === 'Home'
+                    ? 0
+                    : target.text.length;
                 target.setCursor(offset, offset, true);
-                target.domNode?.scrollIntoView({ block: event.key === 'Home' ? 'start' : 'end' });
+                target.domNode?.scrollIntoView({
+                    block: event.key === 'Home'
+                        ? 'start'
+                        : 'end',
+                });
                 return;
             }
         }

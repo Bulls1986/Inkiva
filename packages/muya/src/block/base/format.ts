@@ -110,7 +110,9 @@ function getOffset(offset: number, token: Token) {
         case 'inline_code':
 
         case 'inline_math': {
-            const markerLen = type === 'strong' || type === 'del' ? 2 : 1;
+            const markerLen = type === 'strong' || type === 'del'
+                ? 2
+                : 1;
             return markeredOffset(dis, len, markerLen, markerLen);
         }
 
@@ -438,7 +440,9 @@ class Format extends Content {
 
         this.update();
 
-        const selector = `#${imageId.includes('_') ? imageId : `${imageId}_${token.range.start}`
+        const selector = `#${imageId.includes('_')
+            ? imageId
+            : `${imageId}_${token.range.start}`
         } img`;
         // Scope the lookup to this block: identical-src images share a DOM id,
         // so a document-wide query would re-click the first occurrence. Within a
@@ -646,7 +650,9 @@ class Format extends Content {
         if (this._checkNotSameToken(this.text, text))
             needRender = true;
 
-        const inputData = 'data' in event && typeof event.data === 'string' ? event.data : null;
+        const inputData = 'data' in event && typeof event.data === 'string'
+            ? event.data
+            : null;
         this.muya.editor.history.markInputBoundary(inputType, inputData);
 
         this.text = text;
@@ -1085,7 +1091,9 @@ class Format extends Content {
 
     // Setext Heading
     private _convertToSetextHeading(setextHeading: string) {
-        const level = /=/.test(setextHeading) ? 1 : 2;
+        const level = /=/.test(setextHeading)
+            ? 1
+            : 2;
         if (
             this.parent?.blockName === 'setext-heading'
             && (this.parent as SetextHeading).meta.level === level
@@ -1778,16 +1786,22 @@ class Format extends Content {
             case 'image': {
                 const oldText = this.text;
                 const anchorTextLen = end.offset - start.offset;
-                const destination = type === 'link' ? linkDestination ?? '' : '';
+                const destination = type === 'link'
+                    ? linkDestination ?? ''
+                    : '';
                 this.text
                     = `${oldText.substring(0, start.offset)
-                    + (type === 'link' ? '[' : '![')
+                    + (type === 'link'
+                        ? '['
+                        : '![')
                     + oldText.substring(start.offset, end.offset)
                     }](${destination})${
                         oldText.substring(end.offset)}`;
                 // The old empty-link action leaves the caret between (), but
                 // a completed destination is an atomic format operation.
-                start.offset += (type === 'link' ? 3 : 4) + anchorTextLen + destination.length;
+                start.offset += (type === 'link'
+                    ? 3
+                    : 4) + anchorTextLen + destination.length;
                 end.offset = start.offset;
                 break;
             }

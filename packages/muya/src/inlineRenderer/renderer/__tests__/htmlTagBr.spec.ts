@@ -8,8 +8,12 @@ describe('table hard-break WYSIWYG rendering contract', () => {
     it('keeps the serialized <br> marker hidden while rendering a real line break', () => {
         const h = (selector: string, dataOrChildren?: unknown, children?: unknown) => ({
             selector,
-            data: children === undefined ? undefined : dataOrChildren,
-            children: children === undefined ? dataOrChildren : children,
+            data: children === undefined
+                ? undefined
+                : dataOrChildren,
+            children: children === undefined
+                ? dataOrChildren
+                : children,
         });
         const renderer = {
             highlight: () => ['<br>'],
@@ -26,7 +30,10 @@ describe('table hard-break WYSIWYG rendering contract', () => {
         };
         const output = htmlTag.call(renderer as never, {
             h,
-            cursor: { start: { offset: 0 }, end: { offset: 0 } },
+            cursor: {
+                start: { offset: 0 },
+                end: { offset: 0 },
+            },
             block: {},
             token,
         } as never) as unknown as Array<{ selector: string }>;

@@ -167,7 +167,7 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
         win.loadFile(htmlPath)
       )
 
-      let settled: PrintPageSettlementResult | null = null
+      let settled: PrintPageSettlementResult
       try {
         win.webContents.debugger.attach('1.3')
         await raceWithPageLifecycle(

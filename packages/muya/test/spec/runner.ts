@@ -61,7 +61,9 @@ export function normalizeHtml(html: string): string {
         const re = new RegExp(`<${tag}((?:\\s+[^>]*?)?)\\s*/?\\s*>`, 'gi');
         out = out.replace(re, (_m, attrs: string) => {
             const trimmed = attrs.trim();
-            return trimmed ? `<${tag} ${trimmed} />` : `<${tag} />`;
+            return trimmed
+                ? `<${tag} ${trimmed} />`
+                : `<${tag} />`;
         });
     }
 
@@ -85,9 +87,15 @@ export function normalizeHtml(html: string): string {
             while ((m = re.exec(attrs))) {
                 parsed.push([m[1], m[2] ?? '']);
             }
-            parsed.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+            parsed.sort(([a], [b]) => (a < b
+                ? -1
+                : a > b
+                    ? 1
+                    : 0));
             const rebuilt = parsed
-                .map(([k, v]) => (v === '' ? k : `${k}=${v}`))
+                .map(([k, v]) => (v === ''
+                    ? k
+                    : `${k}=${v}`))
                 .join(' ');
             const sc = selfClose ? ' /' : '';
             return rebuilt

@@ -38,7 +38,9 @@ class OrderList extends Parent {
         super(muya);
         this.tagName = 'ol';
         this.meta = meta;
-        this.attributes = { start: String(meta.start) };
+        this.attributes = {
+            start: String(meta.start),
+        };
         this.datasets = { delimiter: meta.delimiter };
         this.classList = [CLASS_NAMES.MU_ORDER_LIST];
         if (!meta.loose)

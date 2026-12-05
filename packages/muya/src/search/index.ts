@@ -9,7 +9,9 @@ import { buildRegexValue, createSearchMatcher } from '../utils/search';
 const SEARCH_SLICE_BUDGET_MS = 4;
 
 function getSearchTime() {
-    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+    return typeof performance !== 'undefined'
+        ? performance.now()
+        : Date.now();
 }
 
 export class Search {
@@ -73,8 +75,11 @@ export class Search {
             // Selection semantics.
             if (!block.domNode && isActive && !isClear)
                 this._scrollPage?.ensureVirtualSelectionRange(block.path, block.path);
-            if (block.domNode)
-                block.update(undefined, isClear ? [] : highlights);
+            if (block.domNode) {
+                block.update(undefined, isClear
+                    ? []
+                    : highlights);
+            }
 
             if (block.parent?.active && !isActive)
                 block.blurHandler();
@@ -135,11 +140,15 @@ export class Search {
                 // replace all
                 this._innerReplace(matches, replaceValue);
             }
-            const highlightIndex = index < matches.length - 1 ? index : index - 1;
+            const highlightIndex = index < matches.length - 1
+                ? index
+                : index - 1;
 
             this.search(value, {
                 ...options,
-                highlightIndex: isSingle ? highlightIndex : -1,
+                highlightIndex: isSingle
+                    ? highlightIndex
+                    : -1,
             });
         }
 
@@ -158,7 +167,9 @@ export class Search {
         if (!len)
             return this;
 
-        index = action === 'next' ? index + 1 : index - 1;
+        index = action === 'next'
+            ? index + 1
+            : index - 1;
 
         if (index < 0)
             index = len - 1;
@@ -184,7 +195,9 @@ export class Search {
         const matches: IMatch[] = [];
         const options = Object.assign({}, DEFAULT_SEARCH_OPTIONS, opts);
         const { highlightIndex, selectHighlight } = options;
-        const matcher = value ? createSearchMatcher(value, options) : null;
+        const matcher = value
+            ? createSearchMatcher(value, options)
+            : null;
         let index = -1;
 
         // The currently active match, captured before it is cleared below, so a

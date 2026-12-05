@@ -59,7 +59,11 @@ function makePasteEvent() {
     return {
         preventDefault: vi.fn(),
         stopPropagation: vi.fn(),
-        clipboardData: { getData: () => '', files: [], items: [] },
+        clipboardData: {
+            getData: () => '',
+            files: [],
+            items: [],
+        },
     } as unknown as ClipboardEvent;
 }
 

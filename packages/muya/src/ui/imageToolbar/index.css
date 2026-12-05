@@ -109,6 +109,7 @@
 .mu-image-toolbar li.item.active .icon-wrapper i.icon {
     color: var(--theme-color);
 }
+
 .mu-image-toolbar li.item.active {
     background: var(--interaction-selection);
     border-radius: var(--interaction-radius);

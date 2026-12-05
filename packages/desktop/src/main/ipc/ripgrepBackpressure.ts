@@ -120,7 +120,7 @@ export class BatchGate<T> {
       }
 
       this.inFlight.set(batch.batchId, batch)
-      let sent = false
+      let sent: boolean
       try {
         sent = this.send(batch)
       } catch {

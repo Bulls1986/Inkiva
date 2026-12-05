@@ -61,7 +61,12 @@ class InlineRenderer {
                 block.blockName,
             );
 
-        return tokenizer(text, { hasBeginRules, labels, options, highlights });
+        return tokenizer(text, {
+            hasBeginRules,
+            labels,
+            options,
+            highlights,
+        });
     }
 
     /**
@@ -121,7 +126,9 @@ class InlineRenderer {
         const html = this.renderer.output(
             tokens,
             block,
-            cursor && cursor.block === block ? cursor : {},
+            cursor && cursor.block === block
+                ? cursor
+                : {},
         );
         domNode.innerHTML = html;
     }

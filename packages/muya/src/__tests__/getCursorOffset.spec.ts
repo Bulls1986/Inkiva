@@ -88,8 +88,16 @@ describe('muya.getCursorOffset() (Phase G — G7)', () => {
         const muya = bootMuya('hello world\n');
         const block = muya.editor.scrollPage!.firstContentInDescendant()!;
         const selection: ISelection = {
-            anchor: { offset: 0, block, path: [0, 'text'] },
-            focus: { offset: 5, block, path: [0, 'text'] },
+            anchor: {
+                offset: 0,
+                block,
+                path: [0, 'text'],
+            },
+            focus: {
+                offset: 5,
+                block,
+                path: [0, 'text'],
+            },
             isCollapsed: false,
             isSelectionInSameBlock: true,
             direction: SelectionDirection.FORWARD,
@@ -108,8 +116,16 @@ describe('muya.getCursorOffset() (Phase G — G7)', () => {
         const muya = bootMuya('hello world\n');
         const block = muya.editor.scrollPage!.firstContentInDescendant()!;
         const selection: ISelection = {
-            anchor: { offset: 9, block, path: [0, 'text'] }, // after "hello wor"
-            focus: { offset: 2, block, path: [0, 'text'] }, //  after "he"
+            anchor: {
+                offset: 9,
+                block,
+                path: [0, 'text'],
+            }, // after "hello wor"
+            focus: {
+                offset: 2,
+                block,
+                path: [0, 'text'],
+            }, //  after "he"
             isCollapsed: false,
             isSelectionInSameBlock: true,
             direction: SelectionDirection.BACKWARD,

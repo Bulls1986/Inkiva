@@ -58,7 +58,9 @@ describe('inlineFormatToolbar self-syncs its highlight on selection-change', () 
         const toolbar = new InlineFormatToolbar(muya);
         toolbar.status = true; // the toolbar is open over a selection
 
-        emitSelectionChange(muya, [{ type: 'strong' }]);
+        emitSelectionChange(muya, [
+            { type: 'strong' },
+        ]);
 
         const boldItem = toolbar.container!.querySelector('li.item.strong');
         expect(boldItem).toBeTruthy();
@@ -70,7 +72,9 @@ describe('inlineFormatToolbar self-syncs its highlight on selection-change', () 
         const toolbar = new InlineFormatToolbar(muya);
         toolbar.status = true;
 
-        emitSelectionChange(muya, [{ type: 'strong' }]);
+        emitSelectionChange(muya, [
+            { type: 'strong' },
+        ]);
         expect(toolbar.container!.querySelector('li.item.strong')!.classList.contains('active')).toBe(true);
 
         emitSelectionChange(muya, []); // selection moved to unformatted text
@@ -82,7 +86,9 @@ describe('inlineFormatToolbar self-syncs its highlight on selection-change', () 
         const toolbar = new InlineFormatToolbar(muya);
         toolbar.status = false; // closed
 
-        emitSelectionChange(muya, [{ type: 'strong' }]);
+        emitSelectionChange(muya, [
+            { type: 'strong' },
+        ]);
 
         // The handler bails before the first render, so nothing is drawn.
         expect(toolbar.container!.querySelector('li.item.strong')).toBeNull();
@@ -93,10 +99,14 @@ describe('inlineFormatToolbar self-syncs its highlight on selection-change', () 
         const toolbar = new InlineFormatToolbar(muya);
         toolbar.status = true;
 
-        emitSelectionChange(muya, [{ type: 'strong' }], { isCollapsed: true });
+        emitSelectionChange(muya, [
+            { type: 'strong' },
+        ], { isCollapsed: true });
         expect(toolbar.container!.querySelector('li.item.strong')).toBeNull();
 
-        emitSelectionChange(muya, [{ type: 'strong' }], { isSelectionInSameBlock: false });
+        emitSelectionChange(muya, [
+            { type: 'strong' },
+        ], { isSelectionInSameBlock: false });
         expect(toolbar.container!.querySelector('li.item.strong')).toBeNull();
     });
 });

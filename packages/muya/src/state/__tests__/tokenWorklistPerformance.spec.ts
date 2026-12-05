@@ -32,7 +32,12 @@ describe('token worklist', () => {
             worklist.take(),
             worklist.take(),
             worklist.take(),
-        ]).toEqual(['nested-child', 'child-1', 'child-2', 'tail-2']);
+        ]).toEqual([
+            'nested-child',
+            'child-1',
+            'child-2',
+            'tail-2',
+        ]);
         expect(worklist.take()).toBeUndefined();
     });
 

@@ -272,7 +272,9 @@ class History {
         return {
             operation: deepClone(op.operation),
             selection: this._toSerializableSelection(op.selection),
-            ...(op.rebuild ? { rebuild: true } : {}),
+            ...(op.rebuild
+                ? { rebuild: true }
+                : {}),
         };
     }
 
@@ -281,7 +283,9 @@ class History {
             id: this._nextOperationId++,
             operation: deepClone(op.operation),
             selection: this._fromSerializableSelection(op.selection),
-            ...(op.rebuild ? { rebuild: true } : {}),
+            ...(op.rebuild
+                ? { rebuild: true }
+                : {}),
         };
     }
 
@@ -293,8 +297,14 @@ class History {
             return selection;
 
         return {
-            anchor: { offset: selection.anchor.offset, path: deepClone(selection.anchor.path) },
-            focus: { offset: selection.focus.offset, path: deepClone(selection.focus.path) },
+            anchor: {
+                offset: selection.anchor.offset,
+                path: deepClone(selection.anchor.path),
+            },
+            focus: {
+                offset: selection.focus.offset,
+                path: deepClone(selection.focus.path),
+            },
             isCollapsed: selection.isCollapsed,
             isSelectionInSameBlock: selection.isSelectionInSameBlock,
             direction: selection.direction,
@@ -317,8 +327,14 @@ class History {
             return selection;
 
         return {
-            anchor: { offset: selection.anchor.offset, path: deepClone(selection.anchor.path) },
-            focus: { offset: selection.focus.offset, path: deepClone(selection.focus.path) },
+            anchor: {
+                offset: selection.anchor.offset,
+                path: deepClone(selection.anchor.path),
+            },
+            focus: {
+                offset: selection.focus.offset,
+                path: deepClone(selection.focus.path),
+            },
             isCollapsed: selection.isCollapsed,
             isSelectionInSameBlock: selection.isSelectionInSameBlock,
             direction: selection.direction,
@@ -383,7 +399,9 @@ class History {
     captureUserOperationContinuation(): Nullable<IUserOperationContinuation> {
         this._muya.editor.jsonState.flush();
         const entry = this._stack.undo.at(-1);
-        return entry ? { entryId: entry.id } : null;
+        return entry
+            ? { entryId: entry.id }
+            : null;
     }
 
     /**
@@ -462,7 +480,9 @@ class History {
         if (this._selectionStack.length > 2)
             this._selectionStack.shift();
 
-        return this._selectionStack.length === 2 ? this._selectionStack[0] : null;
+        return this._selectionStack.length === 2
+            ? this._selectionStack[0]
+            : null;
     }
 
     private _record(

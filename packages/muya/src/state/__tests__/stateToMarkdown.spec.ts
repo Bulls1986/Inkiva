@@ -34,8 +34,16 @@ function table(rows: ITableRowState[]): ITableState {
 describe('serializeTable — row width mismatch', () => {
     it('does not crash when a body row has more cells than the header', () => {
         const state = table([
-            row([cell('a'), cell('b')]),
-            row([cell('1'), cell('2'), cell('3'), cell('4')]),
+            row([
+                cell('a'),
+                cell('b'),
+            ]),
+            row([
+                cell('1'),
+                cell('2'),
+                cell('3'),
+                cell('4'),
+            ]),
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -48,8 +56,14 @@ describe('serializeTable — row width mismatch', () => {
 
     it('does not crash when a body row has fewer cells than the header', () => {
         const state = table([
-            row([cell('a'), cell('b'), cell('c')]),
-            row([cell('1')]),
+            row([
+                cell('a'),
+                cell('b'),
+                cell('c'),
+            ]),
+            row([
+                cell('1'),
+            ]),
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -61,8 +75,14 @@ describe('serializeTable — row width mismatch', () => {
 
     it('serialises a well-formed table normally', () => {
         const state = table([
-            row([cell('a'), cell('b')]),
-            row([cell('1'), cell('2')]),
+            row([
+                cell('a'),
+                cell('b'),
+            ]),
+            row([
+                cell('1'),
+                cell('2'),
+            ]),
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -80,9 +100,15 @@ describe('serializeTable — row width mismatch', () => {
 describe('serializeTable — visual column width (#1983)', () => {
     it('aligns a column whose cells contain combining marks', () => {
         const state = table([
-            row([cell('A')]),
-            row([cell('nɔx')]),
-            row([cell('aʊ̯x')]), // a, ʊ, U+032F combining mark, x — 4 code units, 3 columns
+            row([
+                cell('A'),
+            ]),
+            row([
+                cell('nɔx'),
+            ]),
+            row([
+                cell('aʊ̯x'),
+            ]), // a, ʊ, U+032F combining mark, x — 4 code units, 3 columns
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -96,8 +122,12 @@ describe('serializeTable — visual column width (#1983)', () => {
 
     it('widens a column to fit East-Asian wide characters', () => {
         const state = table([
-            row([cell('id')]),
-            row([cell('中文')]), // two wide characters → 4 columns
+            row([
+                cell('id'),
+            ]),
+            row([
+                cell('中文'),
+            ]), // two wide characters → 4 columns
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -128,8 +158,16 @@ type TStateForExport = Parameters<ExportMarkdown['generate']>[0];
 describe('serializeTable — column alignment', () => {
     it('renders the delimiter row from per-column align', () => {
         const state = table([
-            row([cell('a', 'left'), cell('b', 'center'), cell('c', 'right')]),
-            row([cell('1'), cell('2'), cell('3')]),
+            row([
+                cell('a', 'left'),
+                cell('b', 'center'),
+                cell('c', 'right'),
+            ]),
+            row([
+                cell('1'),
+                cell('2'),
+                cell('3'),
+            ]),
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -145,9 +183,15 @@ describe('serializeTable — column alignment', () => {
 
     it('the header row drives the delimiter, not body rows', () => {
         const state = table([
-            row([cell('a', 'center'), cell('b', 'none')]),
+            row([
+                cell('a', 'center'),
+                cell('b', 'none'),
+            ]),
             // body-row aligns are ignored by the serializer.
-            row([cell('1', 'right'), cell('2', 'left')]),
+            row([
+                cell('1', 'right'),
+                cell('2', 'left'),
+            ]),
         ]);
 
         const md = new ExportMarkdown().generate([state]);
@@ -194,7 +238,12 @@ interface INavNode {
 describe('serializeTable — pipe escaping (#3563)', () => {
     it('escapes a pipe at the very start of a cell', () => {
         const md = new ExportMarkdown().generate([
-            table([row([cell('|lead'), cell('b')])]),
+            table([
+                row([
+                    cell('|lead'),
+                    cell('b'),
+                ]),
+            ]),
         ]);
 
         expect(md).toContain('\\|lead');
@@ -202,7 +251,12 @@ describe('serializeTable — pipe escaping (#3563)', () => {
 
     it('escapes both of two consecutive pipes in a cell', () => {
         const md = new ExportMarkdown().generate([
-            table([row([cell('a||b'), cell('c')])]),
+            table([
+                row([
+                    cell('a||b'),
+                    cell('c'),
+                ]),
+            ]),
         ]);
 
         expect(md).toContain('a\\|\\|b');
@@ -210,8 +264,14 @@ describe('serializeTable — pipe escaping (#3563)', () => {
 
     it('round-trips a cell starting with a pipe byte-stably without losing columns', () => {
         const built = table([
-            row([cell('head1'), cell('head2')]),
-            row([cell('|danger'), cell('keep')]),
+            row([
+                cell('head1'),
+                cell('head2'),
+            ]),
+            row([
+                cell('|danger'),
+                cell('keep'),
+            ]),
         ]);
         const md = new ExportMarkdown().generate([built]);
         expect(md).toContain('\\|danger');

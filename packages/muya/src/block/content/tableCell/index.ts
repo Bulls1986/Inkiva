@@ -165,7 +165,9 @@ class TableCellContent extends Format {
         if (event.altKey && (event.key === EVENT_KEYS.ArrowUp || event.key === EVENT_KEYS.ArrowDown)) {
             event.preventDefault();
             event.stopPropagation();
-            const targetRow = rowOffset + (event.key === EVENT_KEYS.ArrowUp ? -1 : 1);
+            const targetRow = rowOffset + (event.key === EVENT_KEYS.ArrowUp
+                ? -1
+                : 1);
             if (targetRow < 0 || targetRow >= table.rowCount)
                 return;
 

@@ -12,11 +12,24 @@ function setup(action: (state: { src: string; alt: string; title: string }) => P
     const muya = {
         domNode: editor,
         eventCenter,
-        i18n: { t: (value: string) => value },
-        ui: { shownFloat: new Set() },
-        editor: { inlineRenderer: { renderer: { urlMap: new Map() } } },
+        i18n: {
+            t: (value: string) => value,
+        },
+        ui: {
+            shownFloat: new Set(),
+        },
+        editor: {
+            inlineRenderer: {
+                renderer: {
+                    urlMap: new Map(),
+                },
+            },
+        },
     } as unknown as Muya;
-    const block = { text: `prefix ${original} suffix`, replaceImage: vi.fn() };
+    const block = {
+        text: `prefix ${original} suffix`,
+        replaceImage: vi.fn(),
+    };
     const reference = document.createElement('span');
     reference.getBoundingClientRect = () => ({
         top: 0,

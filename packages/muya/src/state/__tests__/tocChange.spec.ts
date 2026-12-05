@@ -45,21 +45,27 @@ function heading(text: string, level = 1): TState {
 
 describe('isTopLevelTocChange', () => {
     it('ignores edits inside a non-heading top-level block', () => {
-        const previous = [paragraph('before')];
+        const previous = [
+            paragraph('before'),
+        ];
         const operation = json1.replaceOp([0, 'text'], 'before', 'after')!;
 
         expect(isTopLevelTocChange(operation, previous)).toBe(false);
     });
 
     it('marks edits inside a top-level heading as TOC changes', () => {
-        const previous = [heading('# before')];
+        const previous = [
+            heading('# before'),
+        ];
         const operation = json1.replaceOp([0, 'text'], '# before', '# after')!;
 
         expect(isTopLevelTocChange(operation, previous)).toBe(true);
     });
 
     it('detects top-level heading insertion and removal', () => {
-        const previous = [paragraph('body')];
+        const previous = [
+            paragraph('body'),
+        ];
 
         expect(
             isTopLevelTocChange(
@@ -70,7 +76,9 @@ describe('isTopLevelTocChange', () => {
         expect(
             isTopLevelTocChange(
                 json1.removeOp([0])!,
-                [heading('# Removed')],
+                [
+                    heading('# Removed'),
+                ],
             ),
         ).toBe(true);
         expect(
@@ -85,19 +93,25 @@ describe('isTopLevelTocChange', () => {
         expect(
             isTopLevelTocChange(
                 json1.replaceOp([0], asDoc(paragraph('body')), asDoc(heading('# Heading')))!,
-                [paragraph('body')],
+                [
+                    paragraph('body'),
+                ],
             ),
         ).toBe(true);
         expect(
             isTopLevelTocChange(
                 json1.replaceOp([0], asDoc(heading('# Heading')), asDoc(paragraph('body')))!,
-                [heading('# Heading')],
+                [
+                    heading('# Heading'),
+                ],
             ),
         ).toBe(true);
     });
 
     it('ignores headings nested in a block quote because getTOC is top-level only', () => {
-        const previous = [{ name: 'block-quote', children: [] } as TState];
+        const previous = [
+            { name: 'block-quote', children: [] } as TState,
+        ];
         const operation = json1.insertOp(
             [0, 'children', 0],
             asDoc(heading('# Nested')),
@@ -107,7 +121,10 @@ describe('isTopLevelTocChange', () => {
     });
 
     it('marks a compound operation when any affected root block is a heading', () => {
-        const previous = [heading('# First'), paragraph('body')];
+        const previous = [
+            heading('# First'),
+            paragraph('body'),
+        ];
         const operation = json1.type.compose(
             json1.replaceOp([0, 'text'], '# First', '# Updated')!,
             json1.replaceOp([1, 'text'], 'body', 'changed')!,
@@ -117,8 +134,12 @@ describe('isTopLevelTocChange', () => {
     });
 
     it('treats the identity operation as unchanged', () => {
-        expect(isTopLevelTocChange(null, [heading('# Heading')])).toBe(false);
-        expect(isTopLevelTocChange([], [heading('# Heading')])).toBe(false);
+        expect(isTopLevelTocChange(null, [
+            heading('# Heading'),
+        ])).toBe(false);
+        expect(isTopLevelTocChange([], [
+            heading('# Heading'),
+        ])).toBe(false);
     });
 
     it('publishes a text-only mutation classification without cloning the previous document', () => {
@@ -143,7 +164,9 @@ describe('isTopLevelTocChange', () => {
     });
 
     it('classifies a diagram edit separately from ordinary text input', () => {
-        const previous = [{ name: 'diagram', text: 'graph TD\nA-->B' } as TState];
+        const previous = [
+            { name: 'diagram', text: 'graph TD\nA-->B' } as TState,
+        ];
         const operation = json1.replaceOp(
             [0, 'text'],
             'graph TD\nA-->B',

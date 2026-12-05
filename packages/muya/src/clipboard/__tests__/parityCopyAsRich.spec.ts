@@ -37,7 +37,9 @@ const Clipboard = (await import('../index')).default;
 function makeEvent() {
     const setData = vi.fn();
     return {
-        event: { clipboardData: { setData } } as unknown as ClipboardEvent,
+        event: {
+            clipboardData: { setData },
+        } as unknown as ClipboardEvent,
         setData,
     };
 }

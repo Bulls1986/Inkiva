@@ -41,6 +41,7 @@
 .mu-table-column-tools li.item.size {
     min-width: 58px;
     margin-right: 4px;
+
     border-right: 1px solid var(--interaction-border);
 }
 

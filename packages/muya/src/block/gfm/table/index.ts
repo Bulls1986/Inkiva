@@ -150,8 +150,8 @@ class Table extends Parent {
                     : (this.firstChild as TableInner).find(offset);
             const state = {
                 name: 'table.row',
-                // eslint-disable-next-line unicorn/no-new-array
-                children: [...new Array(columnCount)].map((_, i) => {
+
+                children: Array.from({ length: columnCount }, (_, i) => {
                     return {
                         name: 'table.cell',
                         meta: {
@@ -281,7 +281,9 @@ class Table extends Parent {
                 const cell = (row as TableRow).find(offset) as TableBodyCell;
                 if (cell) {
                     const { align: oldValue } = cell;
-                    cell.align = oldValue === value ? 'none' : value;
+                    cell.align = oldValue === value
+                        ? 'none'
+                        : value;
                     // dispatch change to modify json state
                     const diffs = diff(oldValue, cell.align);
                     const { path } = cell;

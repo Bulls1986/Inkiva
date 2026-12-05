@@ -48,21 +48,20 @@
     "test:e2e:gate:large": "pnpm --filter inkiva test:e2e:gate:large"
   },
   "devDependencies": {
-    "@babel/eslint-parser": "^7.29.7",
-    "@eslint/js": "^9.39.4",
+    "@babel/eslint-parser": "^8.1.5",
+    "@eslint/js": "^10.0.1",
     "electron": "~45.6.1",
-    "eslint": "^9.39.4",
-    "eslint-plugin-html": "^8.1.4",
-    "eslint-plugin-i18n-json": "^4.0.1",
-    "eslint-plugin-jsonc": "^3.2.0",
-    "eslint-plugin-vue": "^10.9.2",
-    "globals": "^17.6.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-html": "^8.2.1",
+    "eslint-plugin-jsonc": "^3.4.2",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
     "license-checker": "^25.0.1",
-    "neostandard": "^0.13.0",
+    "neostandard": "^0.14.1",
     "prettier": "^3.10.2",
     "tsx": "^4.22.4",
-    "typescript-eslint": "^8.61.1",
-    "vue-eslint-parser": "^10.4.1"
+    "typescript-eslint": "^8.74.0",
+    "vue-eslint-parser": "^10.5.1"
   },
   "license": "GPL-3.0"
 }

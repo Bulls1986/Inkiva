@@ -192,7 +192,12 @@ function tryStrongEm(state: ILexState): boolean {
 
 // emoji | inline_code | del | inline_math
 function tryChunks(state: ILexState): boolean {
-    const chunks = ['inline_code', 'del', 'emoji', 'inline_math'] as const;
+    const chunks = [
+        'inline_code',
+        'del',
+        'emoji',
+        'inline_math',
+    ] as const;
 
     for (const rule of chunks) {
         const to = state.inlineRules[rule].exec(state.src);
@@ -607,7 +612,9 @@ function tryAutoLinkExtension(state: ILexState): boolean {
         www,
         url,
         email,
-        linkType: www ? 'www' : url ? 'url' : 'email',
+        linkType: www
+            ? 'www'
+            : url ? 'url' : 'email',
         parent: state.tokens,
         range: {
             start: state.pos,
@@ -920,8 +927,11 @@ function rebuildWrapperToken(token: Token): string {
 export function generator(tokens: Token[], rebuildWrappers = false) {
     let result = '';
 
-    for (const token of tokens)
-        result += rebuildWrappers ? rebuildWrapperToken(token) : token.raw;
+    for (const token of tokens) {
+        result += rebuildWrappers
+            ? rebuildWrapperToken(token)
+            : token.raw;
+    }
 
     return result;
 }

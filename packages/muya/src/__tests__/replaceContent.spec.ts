@@ -78,7 +78,10 @@ function domHtml(muya: Muya): string {
 // raw source string.
 function groundTruth(markdown: string): { md: string; dom: string } {
     const muya = bootMuya(markdown);
-    return { md: muya.getMarkdown(), dom: domHtml(muya) };
+    return {
+        md: muya.getMarkdown(),
+        dom: domHtml(muya),
+    };
 }
 
 function undoDepth(muya: Muya): number {

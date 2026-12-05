@@ -34,19 +34,33 @@ function typedFenceLang(text: string): string {
 // file-load path; GitLab math becomes a math-block; everything else a fenced
 // code block highlighted with the selector's matched language.
 function newBlockStateForLang(typedLang: string, matchedLang: string, isGitlabMath: boolean) {
-    if (isGitlabMath)
-        return { name: 'math-block', meta: { mathStyle: 'gitlab' }, text: '' };
+    if (isGitlabMath) {
+        return {
+            name: 'math-block',
+            meta: { mathStyle: 'gitlab' },
+            text: '',
+        };
+    }
 
     const diagramType = getDiagramType(typedLang);
     if (diagramType) {
         return {
             name: 'diagram',
-            meta: { type: diagramType, lang: diagramType === 'vega-lite' ? 'json' : 'yaml' },
+            meta: {
+                type: diagramType,
+                lang: diagramType === 'vega-lite'
+                    ? 'json'
+                    : 'yaml',
+            },
             text: '',
         };
     }
 
-    return { name: 'code-block', meta: { lang: matchedLang, type: 'fenced' }, text: '' };
+    return {
+        name: 'code-block',
+        meta: { lang: matchedLang, type: 'fenced' },
+        text: '',
+    };
 }
 
 export class CodeBlockLanguageSelector extends BaseScrollFloat {
@@ -119,7 +133,9 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
                 iconClassNames = fileIcons.getClassByName('fakeName.md');
 
             const text = h('div.language', item.name);
-            const selector = activeItem === item ? 'li.item.active' : 'li.item';
+            const selector = activeItem === item
+                ? 'li.item.active'
+                : 'li.item';
             const itemContent = [text];
 
             if (iconClassNames) {
@@ -149,8 +165,11 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
             );
         });
 
-        if (children.length === 0)
-            children = [h('div.no-result', 'No result')];
+        if (children.length === 0) {
+            children = [
+                h('div.no-result', 'No result'),
+            ];
+        }
 
         const vnode = h('ul', children);
 

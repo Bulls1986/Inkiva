@@ -162,7 +162,7 @@ function asRecord(value: unknown, label: string): UnknownRecord {
 function assertKnownKeys(
   value: UnknownRecord,
   allowed: readonly string[],
-  label: string,
+  label: string
 ): void {
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key)) {
@@ -220,7 +220,7 @@ function validateEnvironment(value: unknown): asserts value is PerformanceGateEn
 }
 
 export function validateReferenceEnvironment(
-  value: unknown,
+  value: unknown
 ): asserts value is PerformanceGateEnvironment {
   const environment = asRecord(value, 'report.environment')
   validateEnvironment(environment)
@@ -263,7 +263,7 @@ function validateProvenance(value: unknown): asserts value is PerformanceGatePro
       'runId',
       'fixtureHashes',
     ],
-    'report.provenance',
+    'report.provenance'
   )
   for (const key of [
     'commit',
@@ -298,7 +298,7 @@ function validateProvenance(value: unknown): asserts value is PerformanceGatePro
 
 function validateMetricSeries(
   value: unknown,
-  label: string,
+  label: string
 ): asserts value is MetricSeries {
   const metric = asRecord(value, label)
   assertKnownKeys(metric, ['unit', 'samples'], label)
@@ -322,7 +322,7 @@ function validateReport(value: unknown): asserts value is PerformanceGateReport 
       'provenance',
       'metrics',
     ],
-    'report',
+    'report'
   )
   if (report.schemaVersion !== PERFORMANCE_GATE_SCHEMA_VERSION) {
     throw new Error('report.schemaVersion is unsupported')
@@ -347,7 +347,7 @@ function validateGateDefinition(value: unknown, label: string): asserts value is
   assertKnownKeys(
     gate,
     ['id', 'metric', 'unit', 'statistic', 'operator', 'limit', 'minSamples'],
-    label,
+    label
   )
   assertNonEmptyString(gate.id, label + '.id')
   assertNonEmptyString(gate.metric, label + '.metric')
@@ -374,7 +374,7 @@ function validateGateDefinition(value: unknown, label: string): asserts value is
 
 function validateDegradationMetric(
   value: unknown,
-  label: string,
+  label: string
 ): asserts value is DegradationMetric {
   const metric = asRecord(value, label)
   assertKnownKeys(metric, ['metric', 'statistic'], label)
@@ -386,7 +386,7 @@ function validateDegradationMetric(
 
 function validateDegradation(
   value: unknown,
-  label: string,
+  label: string
 ): asserts value is DegradationConfig {
   const degradation = asRecord(value, label)
   assertKnownKeys(degradation, ['metrics', 'maxRelativeIncrease'], label)
@@ -404,7 +404,7 @@ function validateDegradation(
 
 function validateLevelConfig(
   value: unknown,
-  label: string,
+  label: string
 ): asserts value is PerformanceGateLevelConfig {
   const level = asRecord(value, label)
   assertKnownKeys(level, ['gates', 'degradation'], label)
@@ -425,7 +425,7 @@ function validateLevelConfig(
 }
 
 export function validatePerformanceGateConfig(
-  value: unknown,
+  value: unknown
 ): asserts value is PerformanceGateConfig {
   const config = asRecord(value, 'config')
   assertKnownKeys(config, ['schemaVersion', 'minimumSamples', 'levels'], 'config')
@@ -454,7 +454,7 @@ export function validatePerformanceGateConfig(
 }
 
 export function validatePerformanceGateReport(
-  value: unknown,
+  value: unknown
 ): asserts value is PerformanceGateReport {
   validateReport(value)
 }
@@ -549,7 +549,7 @@ function evaluateDegradation(
   degradation: DegradationConfig,
   options: EvaluatePerformanceGateOptions | undefined,
   minimumSamples: number,
-  failures: GateFailure[],
+  failures: GateFailure[]
 ): void {
   const baseline = options?.baseline
   if (baseline === undefined) {
@@ -651,7 +651,7 @@ function evaluateDegradation(
 export function evaluatePerformanceGate(
   report: PerformanceGateReport,
   config: PerformanceGateConfig,
-  options?: EvaluatePerformanceGateOptions,
+  options?: EvaluatePerformanceGateOptions
 ): PerformanceGateEvaluation {
   try {
     validatePerformanceGateReport(report)
@@ -734,7 +734,7 @@ export function evaluatePerformanceGate(
       levelConfig.degradation,
       options,
       config.minimumSamples,
-      failures,
+      failures
     )
   }
 

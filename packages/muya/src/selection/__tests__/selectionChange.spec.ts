@@ -121,8 +121,19 @@ describe('selection-change payload', () => {
             payload = p as Record<string, unknown>;
         });
 
-        const fakeRect = { x: 7, y: 123, width: 1, height: 18, top: 123, left: 7, right: 8, bottom: 141 } as DOMRect;
-        const fakeRects = Object.assign([fakeRect], { item: (i: number) => [fakeRect][i] ?? null }) as unknown as DOMRectList;
+        const fakeRect = {
+            x: 7,
+            y: 123,
+            width: 1,
+            height: 18,
+            top: 123,
+            left: 7,
+            right: 8,
+            bottom: 141,
+        } as DOMRect;
+        const fakeRects = Object.assign([fakeRect], {
+            item: (i: number) => [fakeRect][i] ?? null,
+        }) as unknown as DOMRectList;
         const original = Range.prototype.getClientRects;
         Range.prototype.getClientRects = function getClientRects(): DOMRectList {
             return fakeRects;

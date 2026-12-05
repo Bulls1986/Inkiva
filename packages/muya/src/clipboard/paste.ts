@@ -34,7 +34,9 @@ interface IPasteContext {
 
 function runPasteMutation<T>(clipboard: Clipboard, mutation: () => T): T {
     const history = clipboard.muya.editor?.history;
-    return history ? history.runUserOperation(mutation) : mutation();
+    return history
+        ? history.runUserOperation(mutation)
+        : mutation();
 }
 
 type TsvParseResult
@@ -134,7 +136,9 @@ function lastLeafState(state: TState): Nullable<{ text: string }> {
     if (Array.isArray(node.children) && node.children.length > 0)
         return lastLeafState(node.children[node.children.length - 1]);
 
-    return typeof node.text === 'string' ? (node as { text: string }) : null;
+    return typeof node.text === 'string'
+        ? (node as { text: string })
+        : null;
 }
 
 // Append the anchor's trailing text onto the last pasted block; return the caret
@@ -239,7 +243,9 @@ function inlineMergeText(state: TState, anchorHasText: boolean): Nullable<string
         case 'paragraph':
             return state.text;
         case 'atx-heading':
-            return anchorHasText ? state.text.replace(/^ {0,3}#{1,6}\s+/, '') : null;
+            return anchorHasText
+                ? state.text.replace(/^ {0,3}#{1,6}\s+/, '')
+                : null;
         case 'setext-heading':
             return anchorHasText ? state.text : null;
         default:
@@ -393,7 +399,9 @@ function tryMergeListPaste(
     if (!isAnyListState(firstState))
         return false;
 
-    const listItemName = firstState.name === 'task-list' ? 'task-list-item' : 'list-item';
+    const listItemName = firstState.name === 'task-list'
+        ? 'task-list-item'
+        : 'list-item';
     const listItem = ctx.anchorBlock.closestBlock(listItemName);
     const listBlock = listItem?.parent;
     if (listItem == null || listBlock == null || listBlock.blockName !== firstState.name)
@@ -406,7 +414,9 @@ function tryMergeListPaste(
     const itemIndex = listBlock.offset(listItem);
     // The cursor lives in a specific paragraph of the item — not necessarily the
     // first (loose list items hold several blocks). Merge into that paragraph.
-    const paraIndex = ctx.wrapperBlock ? (listItem as Parent).offset(ctx.wrapperBlock) : 0;
+    const paraIndex = ctx.wrapperBlock
+        ? (listItem as Parent).offset(ctx.wrapperBlock)
+        : 0;
     const currentItem = listState.children[itemIndex];
     const anchorPara = currentItem?.children[paraIndex];
     if (anchorPara == null || !isParagraphState(anchorPara))
@@ -426,7 +436,10 @@ function tryMergeListPaste(
     let foldedOnly = false;
     if (canFold) {
         anchorPara.text = head + pastedFirst.text;
-        currentItem.children = [...currentItem.children, ...pastedItems[0].children.slice(1)];
+        currentItem.children = [
+            ...currentItem.children,
+            ...pastedItems[0].children.slice(1),
+        ];
         mergedChildren.splice(itemIndex + 1, 0, ...pastedItems.slice(1));
         // The whole paste folded into `anchorPara` (no extra blocks/items): the
         // caret stays in that paragraph at the seam.
@@ -695,7 +708,10 @@ function applyPlainTextBlockHtml(clipboard: Clipboard, ctx: IPasteContext, text:
     if (lines.length === 1)
         return;
 
-    const htmlState = { name: 'html-block', text: lines.slice(1).join('\n') };
+    const htmlState = {
+        name: 'html-block',
+        text: lines.slice(1).join('\n'),
+    };
     const newBlock = ScrollPage.loadBlock(htmlState.name).create(clipboard.muya, htmlState);
     ctx.wrapperBlock?.parent?.insertAfter(newBlock, ctx.wrapperBlock);
 }
@@ -721,7 +737,9 @@ function applyPasteAfterPageBreak(
         runPasteMutation(clipboard, () => {
             const last = insertStatesAfter(muya, ctx.wrapperBlock, states);
             const lastLeaf = last?.lastContentInDescendant();
-            const offset = last?.blockName === 'page-break' ? 0 : (lastLeaf?.text.length ?? 0);
+            const offset = last?.blockName === 'page-break'
+                ? 0
+                : (lastLeaf?.text.length ?? 0);
             seatCursorAtSeam(last, offset);
         });
         return;
@@ -919,7 +937,12 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
             runPasteMutation(clipboard, () => applyParsedPaste(clipboard, ctx, markdown));
     }
     else if (anchorBlock.blockName === 'pagebreak.content') {
-        applyPasteAfterPageBreak(clipboard, ctx, { copyType, pasteType, markdown: text, text });
+        applyPasteAfterPageBreak(clipboard, ctx, {
+            copyType,
+            pasteType,
+            markdown: text,
+            text,
+        });
     }
     else if (pasteType === PasteType.PASTE_AS_PLAIN_TEXT) {
         // Paste as Plain Text inserts block-level HTML as literal text, not a
@@ -957,7 +980,12 @@ export function pasteSelection(
     // detached after the first `await`.
     const imageFile = getClipboardImageFile(event.clipboardData);
 
-    return applyPaste(clipboard, { text, html, imageFile, pasteType: clipboard.pasteType });
+    return applyPaste(clipboard, {
+        text,
+        html,
+        imageFile,
+        pasteType: clipboard.pasteType,
+    });
 }
 
 // Entry for "Paste as Plain Text". The caller has already read the clipboard's

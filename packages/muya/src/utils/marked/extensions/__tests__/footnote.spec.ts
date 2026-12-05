@@ -65,7 +65,9 @@ describe('marked footnote extension — block-level definitions', () => {
             {
                 type: 'footnote',
                 identifier: '1',
-                children: [{ type: 'paragraph', text: 'foo' }],
+                children: [
+                    { type: 'paragraph', text: 'foo' },
+                ],
             },
         ]);
     });
@@ -79,7 +81,9 @@ describe('marked footnote extension — block-level definitions', () => {
             {
                 type: 'footnote',
                 identifier: 'foo1',
-                children: [{ type: 'paragraph', text: 'At vero eos et accusam.' }],
+                children: [
+                    { type: 'paragraph', text: 'At vero eos et accusam.' },
+                ],
             },
         ]);
     });
@@ -94,7 +98,9 @@ describe('marked footnote extension — block-level definitions', () => {
             {
                 type: 'footnote',
                 identifier: 'foo1',
-                children: [{ type: 'paragraph', text: 'At vero eos et accusam.' }],
+                children: [
+                    { type: 'paragraph', text: 'At vero eos et accusam.' },
+                ],
             },
         ]);
     });
@@ -108,7 +114,9 @@ describe('marked footnote extension — block-level definitions', () => {
             {
                 type: 'footnote',
                 identifier: '掲応自情表',
-                children: [{ type: 'paragraph', text: '別率重帰更科申会前後度計' }],
+                children: [
+                    { type: 'paragraph', text: '別率重帰更科申会前後度計' },
+                ],
             },
         ]);
     });
@@ -189,7 +197,9 @@ At vero eos [^foo1]: et accusam.`);
             {
                 type: 'footnote',
                 identifier: '2',
-                children: [{ type: 'paragraph', text: 'Lorem ipsum dolor sit amet.' }],
+                children: [
+                    { type: 'paragraph', text: 'Lorem ipsum dolor sit amet.' },
+                ],
             },
         ]);
     });
@@ -243,7 +253,9 @@ describe('marked footnote extension — multi-line bodies', () => {
             {
                 type: 'footnote',
                 identifier: 'foo1',
-                children: [{ type: 'paragraph', text: 'At vero eos et accusam.' }],
+                children: [
+                    { type: 'paragraph', text: 'At vero eos et accusam.' },
+                ],
             },
         ]);
     });
@@ -259,7 +271,9 @@ describe('marked footnote extension — multi-line bodies', () => {
             {
                 type: 'footnote',
                 identifier: 'foo1',
-                children: [{ type: 'paragraph', text: 'At vero eos et accusam.' }],
+                children: [
+                    { type: 'paragraph', text: 'At vero eos et accusam.' },
+                ],
             },
         ]);
     });

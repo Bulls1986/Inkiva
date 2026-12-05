@@ -62,7 +62,9 @@ function descend(
             continue;
         stack.push(subDoc);
         // Its valid to descend into a null space - just we can't pick there.
-        subDoc = subDoc == null ? undefined : subDoc.queryBlock?.([d]);
+        subDoc = subDoc == null
+            ? undefined
+            : subDoc.queryBlock?.([d]);
     }
 
     return { subDoc, i };
@@ -81,7 +83,9 @@ function restore(
             const container = stack.pop();
             if (
                 subDoc
-                === (container == null ? undefined : container.queryBlock?.([d as string | number]))
+                === (container == null
+                    ? undefined
+                    : container.queryBlock?.([d as string | number]))
             ) {
                 subDoc = container;
             }
@@ -190,8 +194,11 @@ function drop(root: BlockNode, descent: JSONOpList, muya: Muya): BlockNode {
         }
         else if (sd.blockName === 'language-input') {
             sd._text = otText.type.apply(sd.text ?? '', es) as string;
-            if (sd.parent?.meta)
-                sd.parent.meta[sd.parent.blockName === 'diagram-container' ? 'type' : 'lang'] = sd.text;
+            if (sd.parent?.meta) {
+                sd.parent.meta[sd.parent.blockName === 'diagram-container'
+                    ? 'type'
+                    : 'lang'] = sd.text;
+            }
             sd.update?.();
         }
         else if (sd.blockName === 'code-block') {
@@ -229,7 +236,9 @@ function drop(root: BlockNode, descent: JSONOpList, muya: Muya): BlockNode {
                 applyTextEdit(comp.es);
         }
         else {
-            subDoc = subDoc != null ? subDoc.queryBlock?.([d]) : undefined;
+            subDoc = subDoc != null
+                ? subDoc.queryBlock?.([d])
+                : undefined;
         }
     }
 
@@ -316,7 +325,9 @@ export class Editor {
                 this._nativeInputPending = false;
 
             if (event.type === 'contextmenu') {
-                let target = isHTMLElement(event.target) ? event.target : null;
+                let target = isHTMLElement(event.target)
+                    ? event.target
+                    : null;
                 while (target && target !== domNode) {
                     const block = getBlock(target);
                     if (block?.isContent()) {
@@ -570,8 +581,16 @@ export class Editor {
         }
 
         this.selection.setSelection(
-            { offset: anchor.offset, block: anchorBlock, path: [...anchor.path] },
-            { offset: focus.offset, block: focusBlock, path: [...focus.path] },
+            {
+                offset: anchor.offset,
+                block: anchorBlock,
+                path: [...anchor.path],
+            },
+            {
+                offset: focus.offset,
+                block: focusBlock,
+                path: [...focus.path],
+            },
         );
     }
 

@@ -345,7 +345,10 @@ export function getLabelFromEvent(event: Event) {
     if (!isKeyboardEvent(event))
         return null;
     const ALL_MENU_CONFIG = MENU_CONFIG.reduce(
-        (acc, section) => [...acc, ...section.children],
+        (acc, section) => [
+            ...acc,
+            ...section.children,
+        ],
         [] as IQuickInsertMenuItem['children'],
     );
 

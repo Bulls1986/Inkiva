@@ -107,7 +107,9 @@ describe('us11 / AC-48 — list keyboard structure', () => {
                                 children: [
                                     {
                                         name: 'list-item',
-                                        children: [{ name: 'paragraph', text: '' }],
+                                        children: [
+                                            { name: 'paragraph', text: '' },
+                                        ],
                                     },
                                 ],
                             },
@@ -131,7 +133,9 @@ describe('us11 / AC-48 — list keyboard structure', () => {
         });
         expect(state[0].children?.[1]).toMatchObject({
             name: 'list-item',
-            children: [{ name: 'paragraph', text: '' }],
+            children: [
+                { name: 'paragraph', text: '' },
+            ],
         });
     });
 

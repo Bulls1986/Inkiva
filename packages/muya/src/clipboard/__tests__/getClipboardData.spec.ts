@@ -51,10 +51,16 @@ function makeClipboard(
     Object.defineProperty(clipboard, 'selection', {
         get: () => ({
             getSelection: () => selectionOver(text, begin, end, blockName),
-            table: { hasSelection: false, getStateForCopy: () => null, clear: vi.fn() },
+            table: {
+                hasSelection: false,
+                getStateForCopy: () => null,
+                clear: vi.fn(),
+            },
         }),
     });
-    Object.defineProperty(clipboard, 'scrollPage', { get: () => null });
+    Object.defineProperty(clipboard, 'scrollPage', {
+        get: () => null,
+    });
     return clipboard;
 }
 

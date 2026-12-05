@@ -39,7 +39,9 @@ describe('checkImageContentType (#3837)', () => {
                 status,
                 headers: {
                     get: (h: string) =>
-                        h.toLowerCase() === 'content-type' ? contentType : null,
+                        h.toLowerCase() === 'content-type'
+                            ? contentType
+                            : null,
                 },
             }),
         );
@@ -99,7 +101,9 @@ describe('loadImage — undetermined content-type still attempts the load (#3837
             set src(v: string) {
                 this._src = v;
                 queueMicrotask(() =>
-                    succeeds ? this.onload?.() : this.onerror?.(new Error('load failed')),
+                    succeeds
+                        ? this.onload?.()
+                        : this.onerror?.(new Error('load failed')),
                 );
             }
         }
@@ -124,7 +128,12 @@ describe('loadImage — undetermined content-type still attempts the load (#3837
     it('still rejects when a same-origin HEAD positively reports a non-image type', async () => {
         vi.stubGlobal(
             'fetch',
-            vi.fn().mockResolvedValue({ status: 200, headers: { get: () => 'text/html' } }),
+            vi.fn().mockResolvedValue({
+                status: 200,
+                headers: {
+                    get: () => 'text/html',
+                },
+            }),
         );
         stubImage(true);
         await expect(loadImage(sameOrigin('/page'), true)).rejects.toBe('not an image.');

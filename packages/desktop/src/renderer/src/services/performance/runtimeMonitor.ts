@@ -318,8 +318,8 @@ export class RuntimePerformanceMonitor {
     options: PerformanceObserverInit,
     handle: (entry: PerformanceEntry) => void
   ): void {
-    const constructor = this.observerConstructor
-    if (!constructor) return
+    const ObserverCtor = this.observerConstructor
+    if (!ObserverCtor) return
 
     const callback: RendererPerformanceObserverCallback = (list) => {
       if (this.disposed) return
@@ -334,7 +334,7 @@ export class RuntimePerformanceMonitor {
 
     let observer: RendererPerformanceObserverLike | undefined
     try {
-      observer = new constructor(callback)
+      observer = new ObserverCtor(callback)
       observer.observe(options)
       this.observers.push(observer)
       return
@@ -347,7 +347,7 @@ export class RuntimePerformanceMonitor {
     }
 
     try {
-      observer = new constructor(callback)
+      observer = new ObserverCtor(callback)
       observer.observe({ entryTypes: [type] })
       this.observers.push(observer)
     } catch {

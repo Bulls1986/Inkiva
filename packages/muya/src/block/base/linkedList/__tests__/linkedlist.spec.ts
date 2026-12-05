@@ -91,7 +91,9 @@ describe('test LinkedList', () => {
     describe('linkedList method `offset`', () => {
         it('should work correctly in LinkedList method `offset`', () => {
             const nodes: Record<string, IMockNode> = {};
-            for (const i of [...Array.from({ length: 5 })].map((_, index) => index)) {
+            for (const i of [
+                ...Array.from({ length: 5 }),
+            ].map((_, index) => index)) {
                 nodes[`node${i}`] = createLinkedNode();
                 linkedList?.insertBefore(nodes[`node${i}`]);
                 expect(linkedList?.offset(nodes[`node${i}`])).toBe(i);
@@ -124,7 +126,9 @@ describe('test LinkedList', () => {
     describe('linkedList method `forEach`', () => {
         it('should work correctly in LinkedList method `forEach`', () => {
             const nodes: Record<string, IMockNode> = {};
-            for (const i of [...Array.from({ length: 5 })].map((_, index) => index)) {
+            for (const i of [
+                ...Array.from({ length: 5 }),
+            ].map((_, index) => index)) {
                 nodes[`node${i}`] = createLinkedNode();
                 linkedList?.insertBefore(nodes[`node${i}`]);
             }
@@ -137,7 +141,9 @@ describe('test LinkedList', () => {
     describe('linkedList method `forEachAt`', () => {
         it('should work correctly in LinkedList method `forEachAt`', () => {
             const nodes: Record<string, IMockNode> = {};
-            for (const i of [...Array.from({ length: 5 })].map((_, index) => index)) {
+            for (const i of [
+                ...Array.from({ length: 5 }),
+            ].map((_, index) => index)) {
                 nodes[`node${i}`] = createLinkedNode();
                 linkedList?.insertBefore(nodes[`node${i}`]);
             }
@@ -153,7 +159,9 @@ describe('test LinkedList', () => {
     describe('linkedList method `map`', () => {
         it('should work correctly in LinkedList method `map`', () => {
             const nodes: Record<string, IMockNode> = {};
-            for (const i of [...Array.from({ length: 5 })].map((_, index) => index)) {
+            for (const i of [
+                ...Array.from({ length: 5 }),
+            ].map((_, index) => index)) {
                 nodes[`node${i}`] = createLinkedNode();
                 linkedList?.insertBefore(nodes[`node${i}`]);
             }
@@ -167,7 +175,9 @@ describe('test LinkedList', () => {
         it('should work correctly in LinkedList method `reduce`', () => {
             const anotherLinkedList = new LinkedList();
             const nodes: Record<string, IMockNode> = {};
-            for (const i of [...Array.from({ length: 5 })].map((_, index) => index)) {
+            for (const i of [
+                ...Array.from({ length: 5 }),
+            ].map((_, index) => index)) {
                 nodes[`node${i}`] = createLinkedNode();
                 linkedList?.insertBefore(nodes[`node${i}`]);
             }

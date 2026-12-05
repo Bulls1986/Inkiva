@@ -57,7 +57,9 @@ describe('scrollPage progressive rendering', () => {
 
         const host = document.createElement('div');
         document.body.appendChild(host);
-        const muya = new Muya(host, { markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20),
+        });
         mountedEditors.push(muya);
 
         try {
@@ -91,12 +93,16 @@ describe('scrollPage progressive rendering', () => {
         const clonedSizes: number[] = [];
 
         vi.stubGlobal('structuredClone', <T>(value: T): T => {
-            clonedSizes.push(Array.isArray(value) ? value.length : 1);
+            clonedSizes.push(Array.isArray(value)
+                ? value.length
+                : 1);
             return originalStructuredClone(value);
         });
 
         try {
-            const muya = new Muya(host, { markdown: paragraphs(totalBlocks) });
+            const muya = new Muya(host, {
+                markdown: paragraphs(totalBlocks),
+            });
             mountedEditors.push(muya);
             muya.init();
 
@@ -249,7 +255,9 @@ describe('scrollPage progressive rendering', () => {
     it('mounts only the initial block window before completing in the background', async () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
-        const muya = new Muya(host, { markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -273,7 +281,9 @@ describe('scrollPage progressive rendering', () => {
     it('cancels stale progressive work when content is replaced', async () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
-        const muya = new Muya(host, { markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -291,7 +301,9 @@ describe('scrollPage progressive rendering', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
         const targetIndex = PROGRESSIVE_RENDER_THRESHOLD + 10;
-        const muya = new Muya(host, { markdown: paragraphs(targetIndex + 1) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(targetIndex + 1),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -310,7 +322,9 @@ describe('scrollPage progressive rendering', () => {
     it('keeps a user-inserted top-level block before the progressive tail', async () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
-        const muya = new Muya(host, { markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(PROGRESSIVE_RENDER_THRESHOLD + 20),
+        });
         mountedEditors.push(muya);
 
         muya.init();

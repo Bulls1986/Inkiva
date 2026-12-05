@@ -16,7 +16,9 @@ describe('desktop interaction contract — table cell context menu lazy init', (
                 initUiPlugin,
                 eventCenter: { emit },
             },
-            closestBlock: vi.fn((name: string) => name === 'table.cell' ? fakeCell : null),
+            closestBlock: vi.fn((name: string) => name === 'table.cell'
+                ? fakeCell
+                : null),
             _cell: fakeCell,
         };
 

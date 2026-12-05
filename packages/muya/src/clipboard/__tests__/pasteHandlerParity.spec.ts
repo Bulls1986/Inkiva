@@ -99,7 +99,10 @@ function makeAnchorBlock(
     const block: any = {
         blockName,
         text,
-        getCursor: () => ({ start: { offset: cursor }, end: { offset: cursor } }),
+        getCursor: () => ({
+            start: { offset: cursor },
+            end: { offset: cursor },
+        }),
         setCursor: vi.fn(),
         getAnchor: () => wrapper,
         closestBlock: () => null,
@@ -130,7 +133,10 @@ function makeClipboard(
     } as unknown as Muya);
     Object.defineProperty(clipboard, 'selection', {
         get: () => ({
-            getSelection: () => ({ isSelectionInSameBlock: true, anchor: { block: anchorBlock } }),
+            getSelection: () => ({
+                isSelectionInSameBlock: true,
+                anchor: { block: anchorBlock },
+            }),
             table: tableStub,
         }),
     });
@@ -335,17 +341,35 @@ describe('pasteHandler — table-cell paste guards (sub-item 4)', () => {
     ) {
         const selected = isSingleCell
             ? [anchorBlock]
-            : [anchorBlock, makeAnchorBlock('table.cell.content', 'second', anchorBlock.getAnchor(), 0)];
+            : [
+                    anchorBlock,
+                    makeAnchorBlock('table.cell.content', 'second', anchorBlock.getAnchor(), 0),
+                ];
         const table = {
             rowCount: 1,
             columnCount: selected.length,
             cellAt: (row: number, column: number) => row === 0 && selected[column]
-                ? { firstContentInDescendant: () => selected[column] }
+                ? {
+                        firstContentInDescendant: () => selected[column],
+                    }
                 : null,
         };
         const rows = isSingleCell
-            ? [{ children: [{ text: '' }] }]
-            : [{ children: [{ text: '' }, { text: '' }] }];
+            ? [
+                    {
+                        children: [
+                            { text: '' },
+                        ],
+                    },
+                ]
+            : [
+                    {
+                        children: [
+                            { text: '' },
+                            { text: '' },
+                        ],
+                    },
+                ];
         const tableStub = {
             hasSelection,
             getStateForCopy: () => ({ name: 'table', children: rows }),
@@ -367,7 +391,9 @@ describe('pasteHandler — table-cell paste guards (sub-item 4)', () => {
         return {
             clipboard: makeClipboard(
                 anchorBlock,
-                { confirmTableOverwrite: async () => true },
+                {
+                    confirmTableOverwrite: async () => true,
+                },
                 tableStub,
             ),
             selected,

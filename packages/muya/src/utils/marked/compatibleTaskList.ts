@@ -56,7 +56,9 @@ function stripTaskMarker(item: ListItemToken) {
         tokens.shift();
         return;
     }
-    const inner = first.type === 'paragraph' ? first.tokens?.[0] : undefined;
+    const inner = first.type === 'paragraph'
+        ? first.tokens?.[0]
+        : undefined;
     if (inner?.type === 'checkbox') {
         const { raw } = inner;
         first.tokens!.shift();
@@ -76,7 +78,9 @@ function normalizeEmptyTaskItem(item: ListItemToken) {
         return;
 
     const marker = `[${matches[1]}]`;
-    const text = typeof item.text === 'string' ? item.text : '';
+    const text = typeof item.text === 'string'
+        ? item.text
+        : '';
     if (text.trimEnd() !== marker && !text.startsWith(marker))
         return;
 
@@ -104,7 +108,9 @@ function compatibleTaskList(tokens: (Token | ListToken | ListItemToken)[] = []) 
                     item.tokens = compatibleTaskList(item.tokens);
                     item.listItemType = 'order';
                     const matches = BULL_REG.exec(item.raw);
-                    item.bulletMarkerOrDelimiter = matches ? matches[1].slice(-1) as ListItemToken['bulletMarkerOrDelimiter'] : '';
+                    item.bulletMarkerOrDelimiter = matches
+                        ? matches[1].slice(-1) as ListItemToken['bulletMarkerOrDelimiter']
+                        : '';
                 }
                 results.push(token);
             }

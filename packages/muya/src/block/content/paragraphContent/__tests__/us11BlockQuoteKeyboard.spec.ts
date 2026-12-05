@@ -99,13 +99,17 @@ describe('us11 / AC-49 — block-quote Enter semantics', () => {
         const muya = bootState([
             {
                 name: 'block-quote',
-                children: [{ name: 'paragraph', text: '' }],
+                children: [
+                    { name: 'paragraph', text: '' },
+                ],
             },
         ] as unknown as TState[]);
         enterAt(muya, contents(muya)[0], 0);
         await flush();
 
-        expect(muya.getState()).toEqual([{ name: 'paragraph', text: '' }]);
+        expect(muya.getState()).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
         expect(muya.editor.activeContentBlock?.blockName).toBe('paragraph.content');
         expect(muya.editor.activeContentBlock?.getCursor()?.start.offset).toBe(0);
     });
@@ -118,7 +122,9 @@ describe('us11 / AC-49 — block-quote Enter semantics', () => {
                     { name: 'paragraph', text: 'before' },
                     {
                         name: 'block-quote',
-                        children: [{ name: 'paragraph', text: '' }],
+                        children: [
+                            { name: 'paragraph', text: '' },
+                        ],
                     },
                     { name: 'paragraph', text: 'after' },
                 ],

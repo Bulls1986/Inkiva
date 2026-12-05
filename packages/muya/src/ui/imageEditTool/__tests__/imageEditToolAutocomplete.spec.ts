@@ -27,8 +27,12 @@ function makeFakeMuya(imagePathAutoComplete?: (src: string) => Promise<unknown[]
     const muya = {
         domNode: editorDomNode,
         eventCenter,
-        i18n: { t: (s: string) => s },
-        ui: { shownFloat: new Set() },
+        i18n: {
+            t: (s: string) => s,
+        },
+        ui: {
+            shownFloat: new Set(),
+        },
         options: { imagePathAutoComplete },
     } as unknown as Muya;
 
@@ -38,16 +42,33 @@ function makeFakeMuya(imagePathAutoComplete?: (src: string) => Promise<unknown[]
 function stubReference(): HTMLElement {
     const el = document.createElement('span');
     el.getBoundingClientRect = () =>
-        ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+        ({
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: 0,
+            height: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => '',
+        }) as DOMRect;
     document.body.appendChild(el);
     return el;
 }
 
 function openTool(eventCenter: EventCenter, src: string) {
     eventCenter.emit('muya-image-selector', {
-        block: { replaceImage: vi.fn() },
+        block: {
+            replaceImage: vi.fn(),
+        },
         reference: stubReference(),
-        imageInfo: { imageId: 'id', token: { attrs: { src, alt: '', title: '' } } },
+        imageInfo: {
+            imageId: 'id',
+            token: {
+                attrs: { src, alt: '', title: '' },
+            },
+        },
     });
 }
 
@@ -68,7 +89,9 @@ describe('imageEditTool — imagePathAutoComplete wiring', () => {
     });
 
     it('calls imagePathAutoComplete with the current src value and dispatches muya-image-picker on keyup', async () => {
-        const suggestions = [{ text: 'photo.png', iconClass: 'icon-image' }];
+        const suggestions = [
+            { text: 'photo.png', iconClass: 'icon-image' },
+        ];
         const autocomplete = vi.fn().mockResolvedValue(suggestions);
         const { muya, eventCenter } = makeFakeMuya(autocomplete);
         tool = new ImageEditTool(muya, { imagePathAutoComplete: autocomplete } as never);

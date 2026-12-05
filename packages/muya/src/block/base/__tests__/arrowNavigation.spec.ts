@@ -325,15 +325,27 @@ describe('content arrowHandler — trailing-paragraph creation at document end',
 // not cross it and the caret got stuck. Navigation must skip the empty container
 // and reach the content beyond it.
 function listWithChildlessMiddleItem(): TState[] {
-    return [{
-        name: 'bullet-list',
-        meta: { marker: '*', loose: false },
-        children: [
-            { name: 'list-item', children: [{ name: 'paragraph', text: 'A' }] },
-            { name: 'list-item', children: [] },
-            { name: 'list-item', children: [{ name: 'paragraph', text: 'B' }] },
-        ],
-    }];
+    return [
+        {
+            name: 'bullet-list',
+            meta: { marker: '*', loose: false },
+            children: [
+                {
+                    name: 'list-item',
+                    children: [
+                        { name: 'paragraph', text: 'A' },
+                    ],
+                },
+                { name: 'list-item', children: [] },
+                {
+                    name: 'list-item',
+                    children: [
+                        { name: 'paragraph', text: 'B' },
+                    ],
+                },
+            ],
+        },
+    ];
 }
 
 function allContentTexts(muya: Muya): string[] {

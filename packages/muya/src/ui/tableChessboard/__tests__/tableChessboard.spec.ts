@@ -37,13 +37,17 @@ function makeFakeMuya(): { muya: Muya; eventCenter: EventCenter } {
     const shownFloat = new Set();
     // Mirror Ui.listen so `status` flips when the float shows/hides.
     eventCenter.subscribe('muya-float', (tool: unknown, status: boolean) => {
-        status ? shownFloat.add(tool) : shownFloat.delete(tool);
+        status
+            ? shownFloat.add(tool)
+            : shownFloat.delete(tool);
     });
 
     const muya = {
         domNode: editorDomNode,
         eventCenter,
-        i18n: { t: (s: string) => s },
+        i18n: {
+            t: (s: string) => s,
+        },
         ui: { shownFloat },
         options: {},
     } as unknown as Muya;
@@ -56,7 +60,17 @@ function stubReference(): HTMLElement {
     // BaseFloat computes position off the reference; happy-dom has no layout,
     // so a stubbed rect keeps autoUpdate from throwing.
     input.getBoundingClientRect = () =>
-        ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+        ({
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: 0,
+            height: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => '',
+        }) as DOMRect;
     document.body.appendChild(track(input));
     return input;
 }

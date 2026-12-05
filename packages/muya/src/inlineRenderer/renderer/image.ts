@@ -131,7 +131,9 @@ export default function image(
         data.attrs['data-image-lazy'] = 'pending';
 
     let wrapperSelector = id
-        ? `span#${isSuccess ? `${id}_${token.range.start}` : id}.${
+        ? `span#${isSuccess
+            ? `${id}_${token.range.start}`
+            : id}.${
             CLASS_NAMES.MU_INLINE_IMAGE
         }`
         : `span.${CLASS_NAMES.MU_INLINE_IMAGE}`;
@@ -239,11 +241,21 @@ export default function image(
                         ),
                     ]),
                 ]
-            : [h(wrapperSelector, data, [...imageIcons, renderImageContainer()])];
+            : [
+                    h(wrapperSelector, data, [
+                        ...imageIcons,
+                        renderImageContainer(),
+                    ]),
+                ];
     }
     else {
         wrapperSelector += `.${CLASS_NAMES.MU_EMPTY_IMAGE}`;
 
-        return [h(wrapperSelector, data, [...imageIcons, renderImageContainer()])];
+        return [
+            h(wrapperSelector, data, [
+                ...imageIcons,
+                renderImageContainer(),
+            ]),
+        ];
     }
 }

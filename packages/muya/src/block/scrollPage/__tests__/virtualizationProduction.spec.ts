@@ -118,7 +118,9 @@ describe('stage C1 virtualization production contract', () => {
             preventDefault: vi.fn(),
             stopPropagation: vi.fn(),
             clipboardData: {
-                getData: (type: string) => type === 'text/plain' ? pasted : '',
+                getData: (type: string) => type === 'text/plain'
+                    ? pasted
+                    : '',
                 files: [],
                 items: [],
             },
@@ -324,7 +326,9 @@ describe('stage C1 virtualization production contract', () => {
         const rebuild = vi.spyOn(internals, '_rebuildVirtualOffsets');
         const segmentRebuild = vi.spyOn(internals, '_rebuildVirtualSegmentOffsets');
 
-        internals._measureVirtualBlockHeights([{ target: firstNode } as unknown as ResizeObserverEntry]);
+        internals._measureVirtualBlockHeights([
+            { target: firstNode } as unknown as ResizeObserverEntry,
+        ]);
 
         expect(rebuild).not.toHaveBeenCalled();
         expect(segmentRebuild).not.toHaveBeenCalled();
@@ -486,7 +490,9 @@ describe('stage C1 virtualization production contract', () => {
         internals._invalidateVirtualGeometry({
             reason: 'mounted-block-resized',
             generation: generation - 1,
-            entries: [{ target: firstNode } as unknown as ResizeObserverEntry],
+            entries: [
+                { target: firstNode } as unknown as ResizeObserverEntry,
+            ],
         });
 
         expect(internals._virtualMeasuredHeights.get(0)).toBeUndefined();
@@ -533,7 +539,9 @@ describe('stage C1 virtualization production contract', () => {
         internals._invalidateVirtualGeometry({
             reason: 'mounted-block-resized',
             generation: internals._virtualGeometryGeneration,
-            entries: [{ target: staleNode } as unknown as ResizeObserverEntry],
+            entries: [
+                { target: staleNode } as unknown as ResizeObserverEntry,
+            ],
         });
 
         expect(internals._virtualMeasuredHeights.get(staleIndex)).toBeUndefined();
@@ -625,7 +633,9 @@ describe('stage C1 virtualization production contract', () => {
         internals._invalidateVirtualGeometry({
             reason: 'mounted-block-resized',
             generation: internals._virtualGeometryGeneration,
-            entries: [{ target: firstNode } as unknown as ResizeObserverEntry],
+            entries: [
+                { target: firstNode } as unknown as ResizeObserverEntry,
+            ],
         });
         expect(scrollPage.getVirtualBlockOffset(1)).toBeCloseTo(nextOffsetBefore, 4);
 
@@ -677,7 +687,9 @@ describe('stage C1 virtualization production contract', () => {
             viewportOffset: 12,
         });
 
-        internals._measureVirtualBlockHeights([{ target: firstNode } as unknown as ResizeObserverEntry]);
+        internals._measureVirtualBlockHeights([
+            { target: firstNode } as unknown as ResizeObserverEntry,
+        ]);
 
         expect(capture).toHaveBeenCalled();
         expect(internals._virtualViewportAnchorIndex).toBe(37);
@@ -723,7 +735,9 @@ describe('stage C1 virtualization production contract', () => {
             viewportOffset: 12,
         });
 
-        internals._measureVirtualBlockHeights([{ target: firstNode } as unknown as ResizeObserverEntry]);
+        internals._measureVirtualBlockHeights([
+            { target: firstNode } as unknown as ResizeObserverEntry,
+        ]);
 
         expect(capture).not.toHaveBeenCalled();
         expect(container.scrollTop).toBe(2_200);
@@ -780,7 +794,9 @@ describe('stage C1 virtualization production contract', () => {
                 viewportOffset: 12,
             });
 
-            internals._measureVirtualBlockHeights([{ target: firstNode } as unknown as ResizeObserverEntry]);
+            internals._measureVirtualBlockHeights([
+                { target: firstNode } as unknown as ResizeObserverEntry,
+            ]);
 
             expect(capture).not.toHaveBeenCalled();
             expect(internals._virtualViewportAnchorIndex).toBe(37);
@@ -814,7 +830,9 @@ describe('stage C1 virtualization production contract', () => {
             }
 
             trigger(target: Element): void {
-                this._callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+                this._callback([
+                    { target } as ResizeObserverEntry,
+                ], this as unknown as ResizeObserver);
             }
         }
 
@@ -896,7 +914,9 @@ describe('stage C1 virtualization production contract', () => {
             }
 
             trigger(target: Element): void {
-                this._callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+                this._callback([
+                    { target } as ResizeObserverEntry,
+                ], this as unknown as ResizeObserver);
             }
         }
 
@@ -1449,7 +1469,7 @@ describe('stage C1 virtualization production contract', () => {
         const index = 2;
         const node = internals._virtualBlocks[index]?.domNode;
         if (!(node instanceof HTMLElement))
-            throw new Error('expected mounted anchor block');
+            throw new TypeError('expected mounted anchor block');
 
         container.scrollTop = 1_000;
         vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({ top: 20 } as DOMRect);

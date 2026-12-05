@@ -87,7 +87,7 @@ export class MainProcessPerformanceMonitor {
   private async sample(): Promise<void> {
     if (this.disposed) return
 
-    let metrics: readonly MainProcessMetric[] = []
+    let metrics: readonly MainProcessMetric[]
     try {
       metrics = this.source.getAppMetrics()
     } catch {

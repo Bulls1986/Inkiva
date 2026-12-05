@@ -41,7 +41,9 @@ function hideGhost(): void {
 
 // Above-or-below decision relative to the anchor block's vertical midpoint.
 function verticalPosition(event: DragEvent, rect: DOMRect): 'up' | 'down' {
-    return event.clientY > rect.top + rect.height / 2 ? 'down' : 'up';
+    return event.clientY > rect.top + rect.height / 2
+        ? 'down'
+        : 'up';
 }
 
 // A single dragged image FILE: exactly one item, of an image MIME type.
@@ -79,7 +81,10 @@ function resolveDropTarget(event: DragEvent): IDropTarget | null {
 
     const rect = anchor.domNode.getBoundingClientRect();
 
-    return { anchor, position: verticalPosition(event, rect) };
+    return {
+        anchor,
+        position: verticalPosition(event, rect),
+    };
 }
 
 // Draw the horizontal drop indicator at the anchor block's top/bottom edge.

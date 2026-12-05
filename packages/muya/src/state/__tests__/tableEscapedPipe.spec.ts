@@ -22,7 +22,9 @@ function boot(markdown: string): Muya {
 }
 
 function codeTexts(muya: Muya): string[] {
-    return [...muya.domNode!.querySelectorAll('td code')].map(c => c.textContent ?? '');
+    return [
+        ...muya.domNode!.querySelectorAll('td code'),
+    ].map(c => c.textContent ?? '');
 }
 
 function roundTrip(md: string): string {

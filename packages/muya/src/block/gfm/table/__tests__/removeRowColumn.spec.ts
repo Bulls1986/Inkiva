@@ -53,7 +53,9 @@ interface IFakeTableInner {
 type Nullable<T> = T | null | undefined;
 
 function makeContent(): IFakeContent {
-    return { setCursor: vi.fn() };
+    return {
+        setCursor: vi.fn(),
+    };
 }
 
 function makeCell(): IFakeCell {
@@ -71,8 +73,12 @@ function makeCell(): IFakeCell {
 function makeRow(cellCount: number): IFakeRow {
     const cells = Array.from({ length: cellCount }, makeCell);
     for (let i = 0; i < cells.length; i++) {
-        cells[i].prev = i > 0 ? cells[i - 1] : null;
-        cells[i].next = i < cells.length - 1 ? cells[i + 1] : null;
+        cells[i].prev = i > 0
+            ? cells[i - 1]
+            : null;
+        cells[i].next = i < cells.length - 1
+            ? cells[i + 1]
+            : null;
     }
     const row: IFakeRow = {
         cells,
@@ -90,8 +96,12 @@ function makeRow(cellCount: number): IFakeRow {
 function makeTableInner(rowCount: number, cellCount: number): IFakeTableInner {
     const rows = Array.from({ length: rowCount }, () => makeRow(cellCount));
     for (let i = 0; i < rows.length; i++) {
-        rows[i].prev = i > 0 ? rows[i - 1] : null;
-        rows[i].next = i < rows.length - 1 ? rows[i + 1] : null;
+        rows[i].prev = i > 0
+            ? rows[i - 1]
+            : null;
+        rows[i].next = i < rows.length - 1
+            ? rows[i + 1]
+            : null;
     }
     return {
         rows,
@@ -165,7 +175,9 @@ describe('table.removeRow — returns surviving cell content for cursor placemen
 
     it('returns the Delete Table focus target when the only row is removed', () => {
         const fake = makeFakeTable(1, 3);
-        const outsideContent = { setCursor: vi.fn() };
+        const outsideContent = {
+            setCursor: vi.fn(),
+        };
         fake.removeTable = vi.fn(() => outsideContent as unknown as TRemoveTableReturn);
 
         const result = Table.prototype.removeRow.call(
@@ -180,7 +192,9 @@ describe('table.removeRow — returns surviving cell content for cursor placemen
 
     it('propagates the Delete Table fallback target when the only row is removed', () => {
         const fake = makeFakeTable(1, 3);
-        const prevOutside = { setCursor: vi.fn() };
+        const prevOutside = {
+            setCursor: vi.fn(),
+        };
         fake.removeTable = vi.fn(() => prevOutside as unknown as TRemoveTableReturn);
 
         const result = Table.prototype.removeRow.call(
@@ -254,7 +268,9 @@ describe('table.removeColumn — returns surviving cell content for cursor place
 
     it('returns the Delete Table focus target when the only column is removed', () => {
         const fake = makeFakeTable(2, 1);
-        const outsideContent = { setCursor: vi.fn() };
+        const outsideContent = {
+            setCursor: vi.fn(),
+        };
         fake.removeTable = vi.fn(() => outsideContent as unknown as TRemoveTableReturn);
 
         const result = Table.prototype.removeColumn.call(

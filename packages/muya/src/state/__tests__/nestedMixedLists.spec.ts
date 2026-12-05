@@ -42,14 +42,18 @@ function roundTrip(markdown: string): string {
 // table.cell, …) have no `children`. Narrow on the property so we stay
 // `any`-free while still tolerating a leaf/undefined input.
 function children(state: TState | undefined): TState[] {
-    return state && 'children' in state ? state.children : [];
+    return state && 'children' in state
+        ? state.children
+        : [];
 }
 
 // First-child text of a list item (its leading paragraph). Leaf states carry a
 // `text` field; container states do not.
 function firstText(state: TState | undefined): string | undefined {
     const first = children(state)[0];
-    return first && 'text' in first ? first.text : undefined;
+    return first && 'text' in first
+        ? first.text
+        : undefined;
 }
 
 describe('nested mixed lists (#4341)', () => {

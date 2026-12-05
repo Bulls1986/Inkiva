@@ -83,7 +83,9 @@ describe('explicit page-break syntax, serialization, and HTML export (BL-001)', 
         const doc = await new MarkdownToHtml(md).generate({ inlineStyles: true });
         const article = /<article class="markdown-body">([\s\S]*)<\/article>/.exec(doc)?.[1] ?? '';
 
-        const matches = [...article.matchAll(/<div[^>]*class="mu-page-break"[^>]*>/g)];
+        const matches = [
+            ...article.matchAll(/<div[^>]*class="mu-page-break"[^>]*>/g),
+        ];
         expect(matches).toHaveLength(3);
         for (const [tag] of matches) {
             expect(tag).toContain('data-page-break="true"');
@@ -121,8 +123,14 @@ describe('explicit page-break syntax, serialization, and HTML export (BL-001)', 
         const inserted: unknown[] = [];
         const removeMock = vi.fn();
         const fakeMuya = {
-            i18n: { t: (k: string) => k },
-            editor: { selection: { setSelection: vi.fn() } },
+            i18n: {
+                t: (k: string) => k,
+            },
+            editor: {
+                selection: {
+                    setSelection: vi.fn(),
+                },
+            },
         };
         const pageBreakState = (emptyStates as unknown as Record<string, { name: string; text: string }>)['page-break'];
         expect(pageBreakState).toEqual({ name: 'page-break', text: '<!-- pagebreak -->' });
@@ -132,16 +140,27 @@ describe('explicit page-break syntax, serialization, and HTML export (BL-001)', 
         expect(block.domNode.getAttribute('data-page-break')).toBe('true');
 
         const content = block.children.head;
-        content.inputHandler({ preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as Event);
+        content.inputHandler({
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as Event);
         expect(content.text).toBe('<!-- pagebreak -->');
 
-        block.prev = { lastContentInDescendant: () => ({ text: 'prev', setCursor: vi.fn() }) };
+        block.prev = {
+            lastContentInDescendant: () => ({
+                text: 'prev',
+                setCursor: vi.fn(),
+            }),
+        };
         block.parent = {
             insertAfter: vi.fn((node: unknown) => inserted.push(node)),
         };
         (block as unknown as { remove: ReturnType<typeof vi.fn> }).remove = removeMock;
         const preventDefault = vi.fn();
-        content.backspaceHandler({ preventDefault, stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        content.backspaceHandler({
+            preventDefault,
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         expect(preventDefault).toHaveBeenCalledTimes(1);
         expect(removeMock).toHaveBeenCalledTimes(1);
     });

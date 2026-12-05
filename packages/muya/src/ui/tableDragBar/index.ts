@@ -62,11 +62,15 @@ function getDragCells(tableBlock: Table, barType: BarType, index: number) {
     const dragCells = [];
 
     if (barType === 'right') {
-        const row = [...table.querySelectorAll('tr')][index];
+        const row = [
+            ...table.querySelectorAll('tr'),
+        ][index];
         dragCells.push(...row.children);
     }
     else {
-        const rows = [...table.querySelectorAll('tr')];
+        const rows = [
+            ...table.querySelectorAll('tr'),
+        ];
         const len = rows.length;
         let i;
 
@@ -118,8 +122,11 @@ function switchTransform(
     axis: 'translateX' | 'translateY',
     isPositive: boolean,
 ): string | null {
-    if (isInMovedRange(i, index, curIndex, isPositive))
-        return `${axis}(${isPositive ? -aspect : aspect}px)`;
+    if (isInMovedRange(i, index, curIndex, isPositive)) {
+        return `${axis}(${isPositive
+            ? -aspect
+            : aspect}px)`;
+    }
     if (i !== index)
         return `${axis}(0px)`;
 
@@ -183,9 +190,15 @@ export class TableDragBar extends BaseFloat {
                 return;
 
             const { x, y } = event;
-            const els = [...document.elementsFromPoint(x, y)];
-            const aboveEls = [...document.elementsFromPoint(x, y - OFFSET)];
-            const leftEls = [...document.elementsFromPoint(x - OFFSET, y)];
+            const els = [
+                ...document.elementsFromPoint(x, y),
+            ];
+            const aboveEls = [
+                ...document.elementsFromPoint(x, y - OFFSET),
+            ];
+            const leftEls = [
+                ...document.elementsFromPoint(x - OFFSET, y),
+            ];
 
             const hasTableCell = (els: Element[]) =>
                 els.some(
@@ -199,17 +212,24 @@ export class TableDragBar extends BaseFloat {
                 && !hasTableCell(els)
                 && (hasTableCell(aboveEls) || hasTableCell(leftEls))
             ) {
-                const tableCellEl = [...aboveEls, ...leftEls].find(
+                const tableCellEl = [
+                    ...aboveEls,
+                    ...leftEls,
+                ].find(
                     ele =>
                         ele[BLOCK_DOM_PROPERTY]
                         && ele[BLOCK_DOM_PROPERTY].blockName === 'table.cell',
                 );
                 const cellBlock = tableCellEl![BLOCK_DOM_PROPERTY] as TableBodyCell;
-                const barType = hasTableCell(aboveEls) ? 'bottom' : 'right';
+                const barType = hasTableCell(aboveEls)
+                    ? 'bottom'
+                    : 'right';
 
                 this.options = Object.assign(
                     {},
-                    barType === 'right' ? rightOptions : bottomOptions,
+                    barType === 'right'
+                        ? rightOptions
+                        : bottomOptions,
                 );
                 this._barType = barType;
                 this._block = cellBlock;
@@ -303,7 +323,9 @@ export class TableDragBar extends BaseFloat {
             return;
 
         const { barType } = this._dragInfo;
-        const attrName = barType === 'bottom' ? 'clientX' : 'clientY';
+        const attrName = barType === 'bottom'
+            ? 'clientX'
+            : 'clientY';
         const offset = (this._dragInfo.offset
             = event[attrName] - this._dragInfo[attrName]);
         if (Math.abs(offset) < 5)
@@ -387,7 +409,9 @@ export class TableDragBar extends BaseFloat {
                 cell.classList.add('mu-drag-cell');
                 cell.classList.add(`mu-drag-${barType}`);
             }
-            const valueName = barType === 'bottom' ? 'translateX' : 'translateY';
+            const valueName = barType === 'bottom'
+                ? 'translateX'
+                : 'translateY';
             cell.style.transform = `${valueName}(${offset}px)`;
         }
     };
@@ -400,7 +424,9 @@ export class TableDragBar extends BaseFloat {
         const aspect = aspects[index];
         const len = aspects.length;
         const isPositive = offset > 0;
-        const axis = barType === 'bottom' ? 'translateX' : 'translateY';
+        const axis = barType === 'bottom'
+            ? 'translateX'
+            : 'translateY';
         const compute = (i: number) =>
             switchTransform(i, index, curIndex, aspect, axis, isPositive);
 
@@ -431,7 +457,9 @@ export class TableDragBar extends BaseFloat {
             cell.classList.remove('mu-drag-cell');
             cell.classList.remove(`mu-drag-${barType}`);
             cell.classList.add('mu-cell-transform');
-            const valueName = barType === 'bottom' ? 'translateX' : 'translateY';
+            const valueName = barType === 'bottom'
+                ? 'translateX'
+                : 'translateY';
             cell.style.transform = `${valueName}(${move}px)`;
         }
     };
@@ -473,7 +501,9 @@ export class TableDragBar extends BaseFloat {
                     columnOffset >= Math.min(index, curIndex)
                     && columnOffset <= Math.max(index, curIndex)
                 ) {
-                    cursorColumnOffset = columnOffset + (offset > 0 ? -1 : 1);
+                    cursorColumnOffset = columnOffset + (offset > 0
+                        ? -1
+                        : 1);
                 }
                 else {
                     cursorColumnOffset = columnOffset;
@@ -488,7 +518,9 @@ export class TableDragBar extends BaseFloat {
                     rowOffset >= Math.min(index, curIndex)
                     && rowOffset <= Math.max(index, curIndex)
                 ) {
-                    cursorRowOffset = rowOffset + (offset > 0 ? -1 : 1);
+                    cursorRowOffset = rowOffset + (offset > 0
+                        ? -1
+                        : 1);
                 }
                 else {
                     cursorRowOffset = rowOffset;

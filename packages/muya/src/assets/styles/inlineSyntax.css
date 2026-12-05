@@ -30,10 +30,6 @@
 }
 
 /* link and auto-link and reference link */
-a.mu-inline-rule,
-span.mu-inline-rule.mu-link {
-    color: var(--link-color, rgb(20 86 240));
-}
 
 /* Links remain actionable surfaces even though a plain click is intercepted by
    linkMouseEvents.ts to place the caret; Cmd/Ctrl-click follows the link. This
@@ -41,6 +37,8 @@ span.mu-inline-rule.mu-link {
    from leaking into link affordances. */
 a.mu-inline-rule,
 span.mu-inline-rule.mu-link {
+    color: var(--link-color, rgb(20 86 240));
+
     cursor: pointer;
 }
 

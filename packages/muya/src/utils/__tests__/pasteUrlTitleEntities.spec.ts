@@ -12,7 +12,9 @@ function mockFetchReturningTitle(titleInnerHtml: string) {
     return vi.fn(async () => ({
         status: 200,
         headers: {
-            get: (h: string) => (h.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null),
+            get: (h: string) => (h.toLowerCase() === 'content-type'
+                ? 'text/html; charset=utf-8'
+                : null),
         },
         text: async () => body,
     }));

@@ -332,12 +332,9 @@ watch(
     // Set filename when hover on dock
     const hasOpenFolder = !!(props.project && props.project.name)
     const projectName = props.project?.name ?? ''
-    let title = ''
-    if (value) {
-      title = hasOpenFolder ? `${value} - ${projectName}` : `${value}`
-    } else {
-      title = hasOpenFolder ? projectName : ''
-    }
+    const title = value
+      ? hasOpenFolder ? `${value} - ${projectName}` : `${value}`
+      : hasOpenFolder ? projectName : ''
 
     document.title = title
   }

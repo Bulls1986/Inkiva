@@ -151,7 +151,11 @@ describe('createSearchMatcher — reusable document search matcher', () => {
         });
 
         expect(matcher?.('cat category')).toEqual([
-            { match: 'cat', subMatches: ['cat'], index: 0 },
+            {
+                match: 'cat',
+                subMatches: ['cat'],
+                index: 0,
+            },
         ]);
     });
 });

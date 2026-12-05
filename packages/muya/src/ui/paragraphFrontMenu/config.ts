@@ -12,7 +12,10 @@ import {
 } from '../paragraphQuickInsertMenu/config';
 
 const ALL_MENU_CONFIG = MENU_CONFIG.reduce(
-    (acc, section) => [...acc, ...section.children],
+    (acc, section) => [
+        ...acc,
+        ...section.children,
+    ],
     [] as IQuickInsertMenuItem['children'],
 );
 

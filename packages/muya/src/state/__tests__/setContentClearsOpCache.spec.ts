@@ -22,7 +22,9 @@ function makeState(blocks: TState[]): JSONState {
             math: false,
             listIndentation: 1,
         },
-        eventCenter: { emit: () => {} },
+        eventCenter: {
+            emit: () => {},
+        },
     } as unknown as Muya;
     return new JSONState(muya, blocks);
 }
@@ -33,7 +35,9 @@ function nextFrame(): Promise<void> {
 
 describe('setContent drops the previous document pending op batch (#2938)', () => {
     it('a deferred op from the old doc does not corrupt the new content after a tab switch', async () => {
-        const state = makeState([{ name: 'paragraph', text: 'A' }]);
+        const state = makeState([
+            { name: 'paragraph', text: 'A' },
+        ]);
 
         // Pending edit against doc A (insert a block at index 1), not yet flushed.
         state.insertOperation([1], { name: 'paragraph', text: 'STALE' });
@@ -54,9 +58,13 @@ describe('setContent drops the previous document pending op batch (#2938)', () =
     });
 
     it('edits after a setContent still flush normally', async () => {
-        const state = makeState([{ name: 'paragraph', text: 'A' }]);
+        const state = makeState([
+            { name: 'paragraph', text: 'A' },
+        ]);
         state.insertOperation([1], { name: 'paragraph', text: 'STALE' });
-        state.setContent([{ name: 'paragraph', text: 'B' }]);
+        state.setContent([
+            { name: 'paragraph', text: 'B' },
+        ]);
         await nextFrame();
 
         // A fresh op against doc B applies cleanly (not frozen by a stuck _isGoing).

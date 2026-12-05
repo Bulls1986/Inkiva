@@ -31,7 +31,9 @@ export default function superSubScript(
         end - marker.length,
         token,
     );
-    const tagName = marker === '^' ? 'sup' : 'sub';
+    const tagName = marker === '^'
+        ? 'sup'
+        : 'sub';
 
     return [
         h(`span.${className}.${CLASS_NAMES.MU_REMOVE}`, startMarker),

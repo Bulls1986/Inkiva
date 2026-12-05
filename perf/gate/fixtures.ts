@@ -108,7 +108,7 @@ const mixedSeed = [
 const exactLength = (value: string, targetChars: number): string => {
   if (value.length > targetChars) {
     throw new Error(
-      'fixture seed exceeded target of ' + targetChars + ' characters: ' + value.length,
+      'fixture seed exceeded target of ' + targetChars + ' characters: ' + value.length
     )
   }
   return value + 'x'.repeat(targetChars - value.length)
@@ -157,7 +157,7 @@ export const createAllMarkdownFixtures = (): MarkdownFixture[] =>
   (Object.keys(MARKDOWN_DOCUMENT_SPECS) as MarkdownDocumentTier[]).map(createMarkdownFixture)
 
 export const createHeadingStormFixture = (
-  headingCount: HeadingStormCount,
+  headingCount: HeadingStormCount
 ): HeadingStormFixture => {
   const parts: string[] = []
   for (let index = 0; index < headingCount; index += 1) {
@@ -167,7 +167,7 @@ export const createHeadingStormFixture = (
         '',
         'Heading storm paragraph ' + index + ' remains deterministic.',
         '',
-      ].join('\n'),
+      ].join('\n')
     )
   }
   const markdown = parts.join('')

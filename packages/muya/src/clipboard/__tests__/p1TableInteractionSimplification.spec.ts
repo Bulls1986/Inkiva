@@ -20,7 +20,10 @@ vi.mock('../../utils/prism/index', () => ({
 
 vi.mock('../../utils/paste', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../utils/paste')>();
-    return { ...actual, normalizePastedHTML: async (html: string) => html };
+    return {
+        ...actual,
+        normalizePastedHTML: async (html: string) => html,
+    };
 });
 
 const hosts: HTMLElement[] = [];
@@ -93,7 +96,9 @@ function pasteEvent(text: string): ClipboardEvent {
         preventDefault() {},
         stopPropagation() {},
         clipboardData: {
-            getData: (type: string) => (type === 'text/plain' ? text : ''),
+            getData: (type: string) => (type === 'text/plain'
+                ? text
+                : ''),
             files: [],
             items: [],
         },

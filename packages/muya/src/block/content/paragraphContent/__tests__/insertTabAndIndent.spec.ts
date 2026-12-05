@@ -113,7 +113,9 @@ describe('paragraphContent.tabHandler — insertTab in a plain paragraph', () =>
         expect(text).toBe(`hello${SPACE.repeat(4)}`);
         expect(text.length).toBe(9);
         // The inserted run is ordinary spaces (U+0020), not non-breaking spaces.
-        expect([...text.slice(5)].every(ch => ch.charCodeAt(0) === 32)).toBe(true);
+        expect([
+            ...text.slice(5),
+        ].every(ch => ch.charCodeAt(0) === 32)).toBe(true);
 
         const cursor = content.getCursor();
         expect(cursor).not.toBeNull();

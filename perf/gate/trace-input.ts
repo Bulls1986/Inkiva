@@ -141,7 +141,8 @@ export const readAndMergePerformanceTraceReports = (
         'could not read performance trace report ' +
           filePath +
           ': ' +
-          (error instanceof Error ? error.message : String(error))
+          (error instanceof Error ? error.message : String(error)),
+        { cause: error }
       )
     }
     try {
@@ -151,7 +152,8 @@ export const readAndMergePerformanceTraceReports = (
         'could not parse performance trace report ' +
           filePath +
           ': ' +
-          (error instanceof Error ? error.message : String(error))
+          (error instanceof Error ? error.message : String(error)),
+        { cause: error }
       )
     }
   })

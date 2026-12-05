@@ -44,7 +44,10 @@ function makeFakeFootnote(identifier: string, definitionText: string): IFakeFoot
         domNode: dom,
         firstContentInDescendant: () => content,
         depthFirstTraverse: (cb) => {
-            cb({ text: definitionText, isContent: () => true });
+            cb({
+                text: definitionText,
+                isContent: () => true,
+            });
         },
     };
 }
@@ -73,7 +76,9 @@ function makeFakeMuya(): { muya: Muya; eventCenter: EventCenter; appendSpy: Retu
     const muya = {
         domNode: editorDomNode,
         eventCenter,
-        i18n: { t: (s: string) => s },
+        i18n: {
+            t: (s: string) => s,
+        },
         options: {
             footnote: true,
             autoPairBracket: false,
@@ -91,7 +96,9 @@ function makeFakeMuya(): { muya: Muya; eventCenter: EventCenter; appendSpy: Retu
             },
             // setCursor() on the new paragraph dispatches into selection;
             // no-op stub is enough for the contract this test asserts.
-            selection: { setSelection: () => {} },
+            selection: {
+                setSelection: () => {},
+            },
             activeContentBlock: null,
         },
     } as unknown as Muya;
@@ -119,7 +126,17 @@ describe('footnoteTool — render on muya-footnote-tool event', () => {
         // BaseFloat uses computePosition off the reference; happy-dom doesn't
         // populate layout, so a stubbed rect keeps autoUpdate from throwing.
         reference.getBoundingClientRect = () =>
-            ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+            ({
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: 0,
+                height: 0,
+                x: 0,
+                y: 0,
+                toJSON: () => '',
+            }) as DOMRect;
         document.body.appendChild(reference);
     });
 
@@ -157,7 +174,17 @@ describe('footnoteTool — click actions', () => {
         const tool = new FootnoteTool(muya);
         const reference = document.createElement('sup');
         reference.getBoundingClientRect = () =>
-            ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+            ({
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: 0,
+                height: 0,
+                x: 0,
+                y: 0,
+                toJSON: () => '',
+            }) as DOMRect;
         document.body.appendChild(reference);
 
         const target = makeFakeFootnote('bar', 'hello there');
@@ -179,7 +206,17 @@ describe('footnoteTool — click actions', () => {
         const tool = new FootnoteTool(muya);
         const reference = document.createElement('sup');
         reference.getBoundingClientRect = () =>
-            ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+            ({
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: 0,
+                height: 0,
+                x: 0,
+                y: 0,
+                toJSON: () => '',
+            }) as DOMRect;
         document.body.appendChild(reference);
 
         eventCenter.emit('muya-footnote-tool', {

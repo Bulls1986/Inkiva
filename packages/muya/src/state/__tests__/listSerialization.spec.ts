@@ -54,7 +54,9 @@ describe('stateToMarkdown — empty list item serialization', () => {
         const list = reparsed[0] as IBulletListState;
         expect(list.name).toBe('bullet-list');
         expect(list.children).toHaveLength(3);
-        expect(list.children[1].children).toEqual([{ name: 'paragraph', text: '' }]);
+        expect(list.children[1].children).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
     });
 });
 
@@ -93,28 +95,48 @@ function listItem(children: TState[]): IListItemState {
 }
 
 function taskListItem(children: TState[]): ITaskListItemState {
-    return { name: 'task-list-item', meta: { checked: false }, children };
+    return {
+        name: 'task-list-item',
+        meta: { checked: false },
+        children,
+    };
 }
 
 function emptyListItem(): IListItemState {
-    return listItem([paragraph('')]);
+    return listItem([
+        paragraph(''),
+    ]);
 }
 
 function bulletList(marker: string, children: IListItemState[]): IBulletListState {
-    return { name: 'bullet-list', meta: { marker, loose: false }, children };
+    return {
+        name: 'bullet-list',
+        meta: { marker, loose: false },
+        children,
+    };
 }
 
 function bulletParent(nested: IBulletListState): TState[] {
-    return [{
-        name: 'bullet-list',
-        meta: { marker: '-', loose: false },
-        children: [listItem([paragraph('a'), nested])],
-    }];
+    return [
+        {
+            name: 'bullet-list',
+            meta: { marker: '-', loose: false },
+            children: [
+                listItem([
+                    paragraph('a'),
+                    nested,
+                ]),
+            ],
+        },
+    ];
 }
 
 describe('stateToMarkdown — nested empty list items', () => {
     it('separates an empty-first nested list with a blank line and preserves dash marker (CommonMark §5.2)', () => {
-        const nested = bulletList('-', [emptyListItem(), emptyListItem()]);
+        const nested = bulletList('-', [
+            emptyListItem(),
+            emptyListItem(),
+        ]);
         const out = serializeState(bulletParent(nested));
         expect(out).toBe('- a\n\n  - \n  - \n');
         expect(nested.meta.marker).toBe('-');
@@ -131,11 +153,21 @@ describe('stateToMarkdown — nested empty list items', () => {
     });
 
     it('separates empty-first nested lists under ordered and task-list parents (CommonMark §5.2)', () => {
-        const orderedStates: TState[] = [{
-            name: 'order-list',
-            meta: { start: 1, loose: false, delimiter: '.' },
-            children: [listItem([paragraph('a'), bulletList('-', [emptyListItem(), emptyListItem()])])],
-        }];
+        const orderedStates: TState[] = [
+            {
+                name: 'order-list',
+                meta: { start: 1, loose: false, delimiter: '.' },
+                children: [
+                    listItem([
+                        paragraph('a'),
+                        bulletList('-', [
+                            emptyListItem(),
+                            emptyListItem(),
+                        ]),
+                    ]),
+                ],
+            },
+        ];
         const orderedOut = serializeState(orderedStates);
         expect(orderedOut).toBe('1. a\n\n   - \n   - \n');
         const ordered = parseMarkdown(orderedOut)[0] as IOrderListState;
@@ -144,11 +176,21 @@ describe('stateToMarkdown — nested empty list items', () => {
         expect(firstNestedBulletList(ordered).children).toHaveLength(2);
         expect(serializeState(parseMarkdown(orderedOut))).toBe(orderedOut);
 
-        const taskStates: TState[] = [{
-            name: 'task-list',
-            meta: { marker: '-', loose: false },
-            children: [taskListItem([paragraph('a'), bulletList('-', [emptyListItem(), emptyListItem()])])],
-        }];
+        const taskStates: TState[] = [
+            {
+                name: 'task-list',
+                meta: { marker: '-', loose: false },
+                children: [
+                    taskListItem([
+                        paragraph('a'),
+                        bulletList('-', [
+                            emptyListItem(),
+                            emptyListItem(),
+                        ]),
+                    ]),
+                ],
+            },
+        ];
         const taskOut = serializeState(taskStates);
         expect(taskOut).toBe('- [ ] a\n\n  - \n  - \n');
         const task = parseMarkdown(taskOut)[0] as ITaskListState;
@@ -161,7 +203,9 @@ describe('stateToMarkdown — nested empty list items', () => {
     it('handles a first empty nested item followed by a non-empty item', () => {
         const out = serializeState(bulletParent(bulletList('-', [
             emptyListItem(),
-            listItem([paragraph('b')]),
+            listItem([
+                paragraph('b'),
+            ]),
         ])));
         expect(out).toBe('- a\n\n  - \n  - b\n');
         const outer = parseMarkdown(out)[0] as IBulletListState;
@@ -171,18 +215,26 @@ describe('stateToMarkdown — nested empty list items', () => {
     });
 
     it('separates a nested non-1 ordered list from a tight paragraph so it round-trips (CommonMark §5.2)', () => {
-        const states: TState[] = [{
-            name: 'order-list',
-            meta: { start: 1, loose: false, delimiter: '.' },
-            children: [listItem([
-                paragraph('a'),
-                {
-                    name: 'order-list',
-                    meta: { start: 20, loose: false, delimiter: '.' },
-                    children: [listItem([paragraph('b')])],
-                },
-            ])],
-        }];
+        const states: TState[] = [
+            {
+                name: 'order-list',
+                meta: { start: 1, loose: false, delimiter: '.' },
+                children: [
+                    listItem([
+                        paragraph('a'),
+                        {
+                            name: 'order-list',
+                            meta: { start: 20, loose: false, delimiter: '.' },
+                            children: [
+                                listItem([
+                                    paragraph('b'),
+                                ]),
+                            ],
+                        },
+                    ]),
+                ],
+            },
+        ];
         const out = serializeState(states);
         expect(out).toBe('1. a\n\n   20. b\n');
         const reparsed = parseMarkdown(out);
@@ -195,7 +247,9 @@ describe('stateToMarkdown — nested empty list items', () => {
 
     it('does not rewrite nested dash lists whose first item is not empty', () => {
         const out = serializeState(bulletParent(bulletList('-', [
-            listItem([paragraph('b')]),
+            listItem([
+                paragraph('b'),
+            ]),
             emptyListItem(),
         ])));
         expect(out).toBe('- a\n  - b\n  - \n');
@@ -207,11 +261,21 @@ describe('stateToMarkdown — nested empty list items', () => {
     });
 
     it('keeps already-loose parent lists on their original dash marker', () => {
-        const states: TState[] = [{
-            name: 'bullet-list',
-            meta: { marker: '-', loose: true },
-            children: [listItem([paragraph('a'), bulletList('-', [emptyListItem(), emptyListItem()])])],
-        }];
+        const states: TState[] = [
+            {
+                name: 'bullet-list',
+                meta: { marker: '-', loose: true },
+                children: [
+                    listItem([
+                        paragraph('a'),
+                        bulletList('-', [
+                            emptyListItem(),
+                            emptyListItem(),
+                        ]),
+                    ]),
+                ],
+            },
+        ];
         const out = serializeState(states);
         expect(out).toBe('- a\n\n  - \n  - \n');
         const outer = parseMarkdown(out)[0] as IBulletListState;
@@ -567,19 +631,38 @@ describe('stateToMarkdown — list looseness (preferLooseListItem)', () => {
             name: 'bullet-list',
             meta: { marker: '-', loose },
             children: [
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'foo' }] },
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'bar' }] },
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'baz' }] },
+                {
+                    name: 'list-item',
+                    children: [
+                        { name: 'paragraph', text: 'foo' },
+                    ],
+                },
+                {
+                    name: 'list-item',
+                    children: [
+                        { name: 'paragraph', text: 'bar' },
+                    ],
+                },
+                {
+                    name: 'list-item',
+                    children: [
+                        { name: 'paragraph', text: 'baz' },
+                    ],
+                },
             ],
         };
     }
 
     it('inserts blank lines between items when loose is true', () => {
-        expect(serialize([bulletList(true)])).toBe('- foo\n\n- bar\n\n- baz\n');
+        expect(serialize([
+            bulletList(true),
+        ])).toBe('- foo\n\n- bar\n\n- baz\n');
     });
 
     it('keeps items adjacent (no blank lines) when loose is false', () => {
-        expect(serialize([bulletList(false)])).toBe('- foo\n- bar\n- baz\n');
+        expect(serialize([
+            bulletList(false),
+        ])).toBe('- foo\n- bar\n- baz\n');
     });
 
     it('list meta.loose carries the preferLooseListItem flag verbatim', () => {
@@ -638,26 +721,50 @@ describe('stateToMarkdown — ordered list start + delimiter', () => {
     });
 
     it('emits the configured delimiter (")") for an ordered list', () => {
-        const states: IOrderListState[] = [{
-            name: 'order-list',
-            meta: { start: 1, loose: false, delimiter: ')' },
-            children: [
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'one' }] },
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'two' }] },
-            ],
-        }];
+        const states: IOrderListState[] = [
+            {
+                name: 'order-list',
+                meta: { start: 1, loose: false, delimiter: ')' },
+                children: [
+                    {
+                        name: 'list-item',
+                        children: [
+                            { name: 'paragraph', text: 'one' },
+                        ],
+                    },
+                    {
+                        name: 'list-item',
+                        children: [
+                            { name: 'paragraph', text: 'two' },
+                        ],
+                    },
+                ],
+            },
+        ];
         expect(serialize(states)).toBe('1) one\n2) two\n');
     });
 
     it('combines a non-1 start with the ")" delimiter', () => {
-        const states: IOrderListState[] = [{
-            name: 'order-list',
-            meta: { start: 5, loose: false, delimiter: ')' },
-            children: [
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'one' }] },
-                { name: 'list-item', children: [{ name: 'paragraph', text: 'two' }] },
-            ],
-        }];
+        const states: IOrderListState[] = [
+            {
+                name: 'order-list',
+                meta: { start: 5, loose: false, delimiter: ')' },
+                children: [
+                    {
+                        name: 'list-item',
+                        children: [
+                            { name: 'paragraph', text: 'one' },
+                        ],
+                    },
+                    {
+                        name: 'list-item',
+                        children: [
+                            { name: 'paragraph', text: 'two' },
+                        ],
+                    },
+                ],
+            },
+        ];
         expect(serialize(states)).toBe('5) one\n6) two\n');
     });
 });

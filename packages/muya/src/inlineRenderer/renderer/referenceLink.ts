@@ -37,7 +37,12 @@ export default function referenceLink(
                 token: to,
             });
 
-            return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
+            return Array.isArray(chunk)
+                ? [
+                        ...acc,
+                        ...chunk,
+                    ]
+                : [...acc, chunk];
         }, []),
         ...this.backlashInToken(h, backlash.first, className, backlashStart, token),
     ];
@@ -74,8 +79,11 @@ export default function referenceLink(
         },
     };
 
-    if (href)
-        Object.assign(data.props, { href: sanitizeHyperlink(href) });
+    if (href) {
+        Object.assign(data.props, {
+            href: sanitizeHyperlink(href),
+        });
+    }
 
     if (isFullLink) {
         const labelContent = this.highlight(

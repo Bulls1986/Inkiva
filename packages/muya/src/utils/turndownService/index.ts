@@ -3,10 +3,19 @@ import * as turndownPluginGfm from 'joplin-turndown-plugin-gfm';
 import TurndownService from 'turndown';
 import { identity, isHTMLElement, isHTMLInputElement } from '../../utils';
 
-const DEFAULT_KEEPS: Filter = ['u', 'mark', 'ruby', 'rt', 'sub', 'sup'];
+const DEFAULT_KEEPS: Filter = [
+    'u',
+    'mark',
+    'ruby',
+    'rt',
+    'sub',
+    'sup',
+];
 
 function inlineStyleValue(node: Node, name: keyof CSSStyleDeclaration): string {
-    return isHTMLElement(node) ? String(node.style[name]).trim().toLowerCase() : '';
+    return isHTMLElement(node)
+        ? String(node.style[name]).trim().toLowerCase()
+        : '';
 }
 
 function hasStrongFontWeight(node: Node): boolean {
@@ -191,7 +200,9 @@ export function usePluginsAddRules(turndownService: TurndownService) {
                 const markerLength = Math.max(
                     ...content.split('\n').map(l => l.length),
                 );
-                const underline = (hLevel === 1 ? '=' : '-').repeat(markerLength);
+                const underline = (hLevel === 1
+                    ? '='
+                    : '-').repeat(markerLength);
 
                 return `\n\n${content}\n${underline}\n\n`;
             }
@@ -212,7 +223,9 @@ export function usePluginsAddRules(turndownService: TurndownService) {
             return isTaskListCheckbox(node);
         },
         replacement(_content, node) {
-            return `${isHTMLInputElement(node) && node.checked ? '[x]' : '[ ]'} `;
+            return `${isHTMLInputElement(node) && node.checked
+                ? '[x]'
+                : '[ ]'} `;
         },
     });
 
@@ -242,7 +255,9 @@ export function usePluginsAddRules(turndownService: TurndownService) {
             if (isHTMLElement(parent) && parent.nodeName === 'OL') {
                 const start = parent.getAttribute('start');
                 const index = Array.prototype.indexOf.call(parent.children, node);
-                prefix = `${start ? Number(start) + index : index + 1}. `;
+                prefix = `${start
+                    ? Number(start) + index
+                    : index + 1}. `;
             }
 
             const continuationIndent = ' '.repeat(prefix.length);
@@ -256,7 +271,9 @@ export function usePluginsAddRules(turndownService: TurndownService) {
             return (
                 prefix
                 + content
-                + (node.nextSibling && !/\n$/.test(content) ? '\n' : '')
+                + (node.nextSibling && !/\n$/.test(content)
+                    ? '\n'
+                    : '')
             );
         },
     });

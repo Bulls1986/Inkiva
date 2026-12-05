@@ -73,7 +73,9 @@ class MathPreview extends Parent {
                 this.domNode!.innerHTML = html;
             }
             catch (err) {
-                const message = err instanceof Error ? err.message : i18n.t('Invalid Mathematical Formula');
+                const message = err instanceof Error
+                    ? err.message
+                    : i18n.t('Invalid Mathematical Formula');
                 this.domNode!.innerHTML = `<div class="${CLASS_NAMES.MU_MATH_ERROR}">${escapeHTML(message)}</div>`;
             }
         }

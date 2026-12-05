@@ -106,7 +106,9 @@ describe('parity PG8: exported headings carry slug ids (live TOC anchors)', () =
             const out = await generateExport(
                 '# heading\n\n## heading\n\n## heading-1\n',
             );
-            const ids = [...out.matchAll(/<h[1-6][^>]*\sid="([^"]+)"/g)].map(
+            const ids = [
+                ...out.matchAll(/<h[1-6][^>]*\sid="([^"]+)"/g),
+            ].map(
                 m => m[1],
             );
 

@@ -26,7 +26,9 @@ function selectLanguage(fakeThis: unknown, name: string) {
 
 describe('codeBlockLanguageSelector.selectItem', () => {
     it('applies the language to the parent code block when attached', () => {
-        const lastContent = { setCursor: vi.fn() };
+        const lastContent = {
+            setCursor: vi.fn(),
+        };
         const parent = {
             lang: '',
             lastContentInDescendant: vi.fn(() => lastContent),
@@ -38,7 +40,11 @@ describe('codeBlockLanguageSelector.selectItem', () => {
             outMostBlock: parent, // truthy => attached to the document
             update: vi.fn(),
         };
-        const fakeThis = { _block: block, muya: {}, hide: vi.fn() };
+        const fakeThis = {
+            _block: block,
+            muya: {},
+            hide: vi.fn(),
+        };
 
         selectLanguage(fakeThis, 'python');
 
@@ -53,7 +59,10 @@ describe('codeBlockLanguageSelector.selectItem', () => {
     // `outMostBlock` is null and selectItem must bail without mutating, instead
     // of crashing on the orphaned parent chain.
     it('leaves a detached block untouched (outMostBlock null)', () => {
-        const parent = { lang: '', lastContentInDescendant: vi.fn() };
+        const parent = {
+            lang: '',
+            lastContentInDescendant: vi.fn(),
+        };
         const block = {
             blockName: 'language-input',
             text: '',
@@ -61,7 +70,11 @@ describe('codeBlockLanguageSelector.selectItem', () => {
             outMostBlock: null, // ...an ancestor is detached from the root
             update: vi.fn(),
         };
-        const fakeThis = { _block: block, muya: {}, hide: vi.fn() };
+        const fakeThis = {
+            _block: block,
+            muya: {},
+            hide: vi.fn(),
+        };
 
         expect(() => selectLanguage(fakeThis, 'javascript')).not.toThrow();
         expect(block.text).toBe('');

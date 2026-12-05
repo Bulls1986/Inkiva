@@ -70,7 +70,7 @@ test('heading storm fixtures contain exactly the requested heading count', () =>
   const fixtures = createAllHeadingStormFixtures()
   assert.deepEqual(
     fixtures.map((fixture) => fixture.headingCount),
-    [...HEADING_STORM_COUNTS],
+    [...HEADING_STORM_COUNTS]
   )
   for (const fixture of fixtures) {
     assert.equal(countHeadings(fixture.markdown), fixture.headingCount)
@@ -84,7 +84,7 @@ test('workspace fixtures contain exact node counts without duplicate paths', () 
   const fixtures = createAllWorkspaceFixtures()
   assert.deepEqual(
     fixtures.map((fixture) => fixture.targetNodes),
-    [...WORKSPACE_NODE_COUNTS],
+    [...WORKSPACE_NODE_COUNTS]
   )
   for (const fixture of fixtures) {
     assert.equal(fixture.actualNodes, fixture.targetNodes)

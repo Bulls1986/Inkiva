@@ -714,7 +714,8 @@ const readEditorMilestones = async(
       'editor milestones were not observed: ' +
         (error instanceof Error ? error.message : String(error)) +
         '; diagnostics=' +
-        diagnostics
+        diagnostics,
+      { cause: error }
     )
   }
 

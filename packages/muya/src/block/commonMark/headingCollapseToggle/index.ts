@@ -53,7 +53,9 @@ class HeadingCollapseToggle extends TreeNode {
 
     private _label(expanded: boolean): string {
         const action = this.muya.i18n.t(expanded ? 'Collapse section' : 'Expand section');
-        return this._headingLabel ? `${action}: ${this._headingLabel}` : action;
+        return this._headingLabel
+            ? `${action}: ${this._headingLabel}`
+            : action;
     }
 
     private _initializeDomNode() {
@@ -69,7 +71,7 @@ class HeadingCollapseToggle extends TreeNode {
         if (!domNode)
             return;
         domNode.classList.toggle('is-collapsed', !this._expanded);
-        domNode.classList.toggle('mu-heading-collapse-toggle--hidden', !this._available);
+        domNode.classList.toggle('mu-heading-collapse-toggle-hidden', !this._available);
         domNode.hidden = !this._available;
         domNode.setAttribute('aria-expanded', String(this._expanded));
         domNode.setAttribute('aria-label', this._label(this._expanded));

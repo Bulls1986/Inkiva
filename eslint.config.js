@@ -1,7 +1,6 @@
 import eslintJs from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 import pluginHtml from 'eslint-plugin-html'
-import pluginI18nJson from 'eslint-plugin-i18n-json'
 import pluginJsonc from 'eslint-plugin-jsonc'
 import neostandard from 'neostandard'
 import babelParser from '@babel/eslint-parser'
@@ -36,7 +35,11 @@ export default [
 
   // 1. ESLint core recommended
   js.recommended,
-  ...neostandard(),
+  ...neostandard({
+    files: ['**/*.vue'],
+    filesTs: ['**/*.mts', '**/*.cts'],
+    ts: true
+  }),
 
   // 2. typescript-eslint recommended — scoped to TS files only.
   // .vue files are added to this scope in Commit 8 (when they convert to
@@ -90,7 +93,10 @@ export default [
       'no-extra-semi': 'off',
       '@stylistic/indent': ['error', 2, { SwitchCase: 1, ignoreComments: true }],
       '@stylistic/semi': ['error', 'never'],
-      '@stylistic/space-before-function-paren': ['error', 'never'],
+      '@stylistic/space-before-function-paren': [
+        'error',
+        { anonymous: 'never', named: 'never', asyncArrow: 'never', catch: 'always' }
+      ],
       '@stylistic/arrow-parens': 'off',
       '@stylistic/no-mixed-operators': 'off'
     }
@@ -120,7 +126,14 @@ export default [
     },
     rules: {
       'vue/multi-word-component-names': 'off',
-      'vue/require-default-prop': 'off'
+      'vue/require-default-prop': 'off',
+      // Match neostandard/ts: @stylistic 5 extended operator-linebreak to TS
+      // type operators inside <script lang="ts">; Prettier uses leading `|`/`&`.
+      '@stylistic/operator-linebreak': [
+        'error',
+        'after',
+        { overrides: { '?': 'before', ':': 'before', '|>': 'before', '|': 'ignore', '&': 'ignore' } }
+      ]
     }
   },
 
@@ -154,7 +167,10 @@ export default [
     rules: {
       '@stylistic/indent': ['error', 2, { SwitchCase: 1, ignoreComments: true }],
       '@stylistic/semi': ['error', 'never'],
-      '@stylistic/space-before-function-paren': ['error', 'never'],
+      '@stylistic/space-before-function-paren': [
+        'error',
+        { anonymous: 'never', named: 'never', asyncArrow: 'never', catch: 'always' }
+      ],
       '@stylistic/arrow-parens': 'off',
       '@stylistic/no-mixed-operators': 'off',
       'no-void': ['error', { allowAsStatement: true }],
@@ -181,21 +197,18 @@ export default [
   // 8. JSON validation
   ...pluginJsonc.configs['flat/recommended-with-json'],
 
-  // 10. i18n JSON locales
+  // 10. i18n JSON locales (strict JSON validation via eslint-plugin-jsonc;
+  // eslint-plugin-i18n-json@4 relies on removed ESLint <10 context APIs)
   {
     files: ['packages/desktop/src/shared/i18n/locales/*.json'],
     plugins: {
-      'i18n-json': pluginI18nJson
+      jsonc: pluginJsonc
     },
     rules: {
-      'i18n-json/valid-json': 'error',
-      'i18n-json/sorted-keys': 'warn',
-      'i18n-json/identical-keys': [
-        'error',
-        {
-          filePath: 'packages/desktop/src/shared/i18n/locales/en.json'
-        }
-      ]
+      'jsonc/no-comments': 'error',
+      'jsonc/no-dupe-keys': 'error',
+      'jsonc/valid-json-number': 'error',
+      'jsonc/sort-keys': 'warn'
     }
   }
 ]

@@ -162,7 +162,9 @@ describe('clipboard.pasteHandler — clipboardFilePath hook', () => {
             blockName: 'paragraph',
             getState: () => ({ name: 'paragraph', text: '' }),
             remove: vi.fn(),
-            parent: { insertAfter: vi.fn() },
+            parent: {
+                insertAfter: vi.fn(),
+            },
         } as unknown as Parent;
         anchorBlock.getAnchor = () => wrapper;
         const clipboard = makeClipboard({ clipboardFilePath }, anchorBlock);

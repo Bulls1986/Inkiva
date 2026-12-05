@@ -241,7 +241,9 @@ export class MarkdownToHtml {
         // Mirror the editor's text direction onto the exported document so RTL
         // documents export right-to-left (#4553). LTR is the HTML default, so it
         // stays implicit to keep existing exports byte-identical.
-        const dirAttr = dir === 'rtl' || dir === 'auto' ? ` dir="${dir}"` : '';
+        const dirAttr = dir === 'rtl' || dir === 'auto'
+            ? ` dir="${dir}"`
+            : '';
 
         let baseStyles: string;
         if (inlineStyles) {
@@ -249,7 +251,11 @@ export class MarkdownToHtml {
             // font data (~300KB base64) is dynamically imported here so it only
             // loads on export, never in the editor bundle.
             const { embedKatexFonts } = await import('../utils/embedKatexFonts');
-            baseStyles = [githubMarkdownCss, embedKatexFonts(katexCss), prismCss]
+            baseStyles = [
+                githubMarkdownCss,
+                embedKatexFonts(katexCss),
+                prismCss,
+            ]
                 .map(css => `  <style>${css}</style>`)
                 .join('\n');
         }

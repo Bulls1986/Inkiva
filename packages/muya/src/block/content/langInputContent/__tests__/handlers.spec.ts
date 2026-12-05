@@ -21,7 +21,9 @@ function makeFakeEvent() {
 
 describe('langInputContent.enterHandler', () => {
     it('preventDefault + stopPropagation and moves caret to parent.lastContentInDescendant(0,0)', () => {
-        const lastContent = { setCursor: vi.fn() };
+        const lastContent = {
+            setCursor: vi.fn(),
+        };
         const fakeThis = {
             parent: {
                 lastContentInDescendant: vi.fn(() => lastContent),

@@ -43,7 +43,9 @@ export default function footnoteExtension(): MarkedExtension {
                     // begins with `[^`, because that would split paragraphs
                     // at inline footnote references like `Lorem [^1] ipsum`.
                     const m = /\n\[\^[^^[\]\s]+(?<!\\)\]:/.exec(src);
-                    return m ? m.index + 1 : undefined;
+                    return m
+                        ? m.index + 1
+                        : undefined;
                 },
                 tokenizer(src: string): IFootnoteToken | undefined {
                     const match = BLOCK_RULE.exec(src);
@@ -93,7 +95,9 @@ export default function footnoteExtension(): MarkedExtension {
                     const t = token as IFootnoteToken;
                     // The parser is bound to `this` at render time.
                     const { parser } = this as IFootnoteRendererThis;
-                    const inner = parser ? parser.parse(t.tokens) : '';
+                    const inner = parser
+                        ? parser.parse(t.tokens)
+                        : '';
                     return `<div class="footnote-block" data-identifier="${escapeAttr(t.identifier)}">${inner}</div>\n`;
                 },
             },

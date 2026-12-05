@@ -127,7 +127,9 @@ function endpointPair(
     anchor: Nullable<Parent>,
     focus: Nullable<Parent>,
 ): { anchor: Parent; focus: Parent } | null {
-    return anchor && focus ? { anchor, focus } : null;
+    return anchor && focus
+        ? { anchor, focus }
+        : null;
 }
 
 export class Muya {
@@ -140,7 +142,10 @@ export class Muya {
         });
     }
 
-    public readonly version = typeof window.MUYA_VERSION === 'undefined' ? 'dev' : window.MUYA_VERSION;
+    public readonly version = typeof window.MUYA_VERSION === 'undefined'
+        ? 'dev'
+        : window.MUYA_VERSION;
+
     public options: IMuyaOptions = MUYA_DEFAULT_OPTIONS;
     public eventCenter: EventCenter;
     public domNode: HTMLElement;
@@ -431,7 +436,9 @@ export class Muya {
             return false;
 
         const selection = this.editor.selection.getSelection();
-        const boundarySelection = recordSelection !== undefined ? recordSelection : selection;
+        const boundarySelection = recordSelection !== undefined
+            ? recordSelection
+            : selection;
         // Record the lossless inverse as a standalone rebuild boundary BEFORE
         // applying the forward op, so the recorded `prevState` matches the doc
         // the inverse must restore. The forward apply dispatches a json-change,
@@ -581,8 +588,12 @@ export class Muya {
 
         let leaf: Content | null = first;
         while (leaf) {
-            const start = leaf === first ? firstOffset : 0;
-            const end = leaf === last ? lastOffset : leaf.text.length;
+            const start = leaf === first
+                ? firstOffset
+                : 0;
+            const end = leaf === last
+                ? lastOffset
+                : leaf.text.length;
             const adjusted = this._formatLeafInRange(type, leaf, start, end);
             if (adjusted) {
                 if (!anchorLeaf) {
@@ -616,7 +627,9 @@ export class Muya {
         const sp = this.editor.scrollPage!;
         const anchorOut = anchorLeaf.outMostBlock;
         const focusOut = focusLeaf.outMostBlock;
-        const forward = anchorOut && focusOut ? sp.offset(anchorOut) <= sp.offset(focusOut) : true;
+        const forward = anchorOut && focusOut
+            ? sp.offset(anchorOut) <= sp.offset(focusOut)
+            : true;
 
         return {
             first: forward ? anchorLeaf : focusLeaf,
@@ -897,8 +910,12 @@ export class Muya {
             return [a];
 
         const sp = this.editor.scrollPage!;
-        const start = sp.offset(a) <= sp.offset(f) ? a : f;
-        const end = start === a ? f : a;
+        const start = sp.offset(a) <= sp.offset(f)
+            ? a
+            : f;
+        const end = start === a
+            ? f
+            : a;
         const blocks: Parent[] = [];
         let node: Parent | null = start;
         while (node) {
@@ -955,7 +972,9 @@ export class Muya {
     /** Wrap the selected outmost blocks as items of a new list of `label`. */
     private _wrapSelectedBlocksInList(label: 'bullet-list' | 'order-list' | 'task-list') {
         const { bulletListMarker, orderListDelimiter, preferLooseListItem } = this.options;
-        const itemName = label === 'task-list' ? 'task-list-item' : 'list-item';
+        const itemName = label === 'task-list'
+            ? 'task-list-item'
+            : 'list-item';
         const meta: Record<string, unknown> = label === 'order-list'
             ? { loose: preferLooseListItem, delimiter: orderListDelimiter, start: 1 }
             : { loose: preferLooseListItem, marker: bulletListMarker };
@@ -965,8 +984,19 @@ export class Muya {
                 name: label,
                 meta,
                 children: blocks.map(b => label === 'task-list'
-                    ? { name: itemName, meta: { checked: false }, children: [b.getState()] }
-                    : { name: itemName, children: [b.getState()] }),
+                    ? {
+                            name: itemName,
+                            meta: { checked: false },
+                            children: [
+                                b.getState(),
+                            ],
+                        }
+                    : {
+                            name: itemName,
+                            children: [
+                                b.getState(),
+                            ],
+                        }),
             }),
             container => this._selectWrappedContent(container),
         );
@@ -975,7 +1005,10 @@ export class Muya {
     /** Wrap the selected outmost blocks into a single block-quote. */
     private _wrapSelectedBlocksInQuote() {
         this._wrapSelectedBlocks(
-            blocks => ({ name: 'block-quote', children: blocks.map(b => b.getState()) }),
+            blocks => ({
+                name: 'block-quote',
+                children: blocks.map(b => b.getState()),
+            }),
             container => this._selectWrappedContent(container),
         );
     }
@@ -1077,8 +1110,12 @@ export class Muya {
         if (!block)
             return;
 
-        const safeRows = Math.max(2, Number.isFinite(rows) ? Math.floor(rows) : 0);
-        const safeColumns = Math.max(1, Number.isFinite(columns) ? Math.floor(columns) : 0);
+        const safeRows = Math.max(2, Number.isFinite(rows)
+            ? Math.floor(rows)
+            : 0);
+        const safeColumns = Math.max(1, Number.isFinite(columns)
+            ? Math.floor(columns)
+            : 0);
 
         const makeRow = (): ITableState['children'][number] => ({
             name: 'table.row',
@@ -1148,7 +1185,9 @@ export class Muya {
         const { start, end } = cursor;
         const { text } = block;
         // When there is a selection, use it as the alt text.
-        const imageAlt = start.offset !== end.offset ? text.substring(start.offset, end.offset) : alt;
+        const imageAlt = start.offset !== end.offset
+            ? text.substring(start.offset, end.offset)
+            : alt;
         const imageText = `![${imageAlt}](${imgUrl})`;
 
         this.editor.history.runUserOperation(() => {
@@ -1228,11 +1267,15 @@ export class Muya {
         const anchorBlock
             = cursor.anchorBlock
                 ?? cursor.block
-                ?? (anchorPath ? scrollPage.queryBlock([...anchorPath]) : null);
+                ?? (anchorPath
+                    ? scrollPage.queryBlock([...anchorPath])
+                    : null);
         const focusBlock
             = cursor.focusBlock
                 ?? cursor.block
-                ?? (focusPath ? scrollPage.queryBlock([...focusPath]) : null);
+                ?? (focusPath
+                    ? scrollPage.queryBlock([...focusPath])
+                    : null);
 
         return { anchorBlock, focusBlock };
     }
@@ -1479,8 +1522,16 @@ export class Muya {
             const f = this._findContentByText(focusText);
             if (a && f) {
                 this.editor.selection.setSelection(
-                    { offset: clampTo(anchorOffset, a.text.length), block: a, path: a.path },
-                    { offset: clampTo(focusOffset, f.text.length), block: f, path: f.path },
+                    {
+                        offset: clampTo(anchorOffset, a.text.length),
+                        block: a,
+                        path: a.path,
+                    },
+                    {
+                        offset: clampTo(focusOffset, f.text.length),
+                        block: f,
+                        path: f.path,
+                    },
                 );
                 return;
             }
@@ -1531,14 +1582,26 @@ export class Muya {
 
         const leadingText = this._blockLeadingText(immediate);
         if (canTurnInto(immediate, label)) {
-            this._withPreservedOffset(() => replaceBlockByLabel({ block: immediate, muya: this, label, text: leadingText }));
+            this._withPreservedOffset(() => replaceBlockByLabel({
+                block: immediate,
+                muya: this,
+                label,
+                text: leadingText,
+            }));
             return;
         }
 
-        if (leadingText.trim() === '')
-            replaceBlockByLabel({ block: immediate, muya: this, label, text: '' });
-        else
+        if (leadingText.trim() === '') {
+            replaceBlockByLabel({
+                block: immediate,
+                muya: this,
+                label,
+                text: '',
+            });
+        }
+        else {
             insertBlockBelowByLabel({ block: immediate, muya: this, label });
+        }
     }
 
     /**
@@ -1557,7 +1620,12 @@ export class Muya {
             return;
         }
 
-        replaceBlockByLabel({ block, muya: this, label: 'paragraph', text: this._paragraphTextFor(block) });
+        replaceBlockByLabel({
+            block,
+            muya: this,
+            label: 'paragraph',
+            text: this._paragraphTextFor(block),
+        });
     }
 
     /**
@@ -1630,8 +1698,10 @@ export class Muya {
 
         // Keep the caret in the lifted block that still holds the cursor's text
         // (its content was cloned), falling back to the first lifted block.
-        const restored = (cursorText != null ? this._findContentByText(cursorText) : null)
-            ?? firstNew?.firstContentInDescendant();
+        const restored = (cursorText != null
+            ? this._findContentByText(cursorText)
+            : null)
+        ?? firstNew?.firstContentInDescendant();
         restored?.setCursor(0, 0, true);
     }
 
@@ -1647,13 +1717,21 @@ export class Muya {
     /** Cycle the heading level (marktext upgrade/degrade semantics). */
     private _changeHeadingLevel(block: Parent, type: 'upgrade heading' | 'degrade heading') {
         const state = block.getState();
-        const level = isAtxHeadingState(state) ? state.meta.level : 0;
+        const level = isAtxHeadingState(state)
+            ? state.meta.level
+            : 0;
         let newLevel = level;
 
-        if (type === 'upgrade heading' && level !== 1)
-            newLevel = level === 0 ? 6 : level - 1;
-        else if (type === 'degrade heading' && level !== 0)
-            newLevel = level === 6 ? 0 : level + 1;
+        if (type === 'upgrade heading' && level !== 1) {
+            newLevel = level === 0
+                ? 6
+                : level - 1;
+        }
+        else if (type === 'degrade heading' && level !== 0) {
+            newLevel = level === 6
+                ? 0
+                : level + 1;
+        }
 
         if (newLevel === level)
             return;
@@ -1661,7 +1739,9 @@ export class Muya {
         replaceBlockByLabel({
             block,
             muya: this,
-            label: newLevel === 0 ? 'paragraph' : `atx-heading ${newLevel}`,
+            label: newLevel === 0
+                ? 'paragraph'
+                : `atx-heading ${newLevel}`,
             text: this._blockLeadingText(block),
         });
     }
@@ -1743,8 +1823,16 @@ export class Muya {
 
         this.editor.activeContentBlock = focusBlock;
         this.editor.selection.setSelection(
-            { offset: snapshot.anchor, block: anchorBlock, path: [...snapshot.anchorPath] },
-            { offset: snapshot.focus, block: focusBlock, path: [...snapshot.focusPath] },
+            {
+                offset: snapshot.anchor,
+                block: anchorBlock,
+                path: [...snapshot.anchorPath],
+            },
+            {
+                offset: snapshot.focus,
+                block: focusBlock,
+                path: [...snapshot.focusPath],
+            },
         );
 
         return true;

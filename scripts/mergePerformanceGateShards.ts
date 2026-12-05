@@ -32,7 +32,8 @@ const main = (): void => {
           artifact +
           ' (' +
           (error instanceof Error ? error.message : String(error)) +
-          ')'
+          ')',
+        { cause: error }
       )
     }
   })

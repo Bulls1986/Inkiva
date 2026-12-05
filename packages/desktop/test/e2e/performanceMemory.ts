@@ -69,7 +69,8 @@ export const collectGarbage = async(client: CDPSession): Promise<void> => {
   } catch (error) {
     throw new Error(
       'renderer garbage collection could not be requested for the memory leak gate: ' +
-        (error instanceof Error ? error.message : String(error))
+        (error instanceof Error ? error.message : String(error)),
+      { cause: error }
     )
   }
 }
@@ -91,7 +92,8 @@ export const createRendererHeapSampler = async(page: Page): Promise<RendererHeap
     }
     throw new Error(
       'renderer heap profiler could not be enabled for the memory footprint gate: ' +
-        (error instanceof Error ? error.message : String(error))
+        (error instanceof Error ? error.message : String(error)),
+      { cause: error }
     )
   }
 

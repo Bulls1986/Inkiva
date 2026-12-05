@@ -223,9 +223,21 @@ describe('linkMouseEvents — dispatches muya-link-tools on hover', () => {
     // `preventDefault()` on link clicks so the user isn't navigated away
     // when they click a link inside the editor.
     it.each([
-        ['a.mu-no-text-link', 'a', ['mu-no-text-link', 'mu-inline-rule']],
-        ['a.mu-reference-link', 'a', ['mu-inline-rule', 'mu-reference-link']],
-        ['a.mu-raw-html', 'a', ['mu-inline-rule', 'mu-raw-html']],
+        [
+            'a.mu-no-text-link',
+            'a',
+            ['mu-no-text-link', 'mu-inline-rule'],
+        ],
+        [
+            'a.mu-reference-link',
+            'a',
+            ['mu-inline-rule', 'mu-reference-link'],
+        ],
+        [
+            'a.mu-raw-html',
+            'a',
+            ['mu-inline-rule', 'mu-raw-html'],
+        ],
     ])('prevents default on click of %s wrappers', (_label, tagName, classes) => {
         const { muya, domNode } = makeMuya();
         attachLinkMouseHandlers(muya);
