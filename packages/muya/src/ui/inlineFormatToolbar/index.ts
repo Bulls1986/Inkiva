@@ -8,6 +8,7 @@ import Format from '../../block/base/format';
 import { isKeyboardEvent } from '../../utils';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
+import { createOverlaySvgIcon } from '../utils/svgIcon';
 import icons from './config';
 import './index.css';
 
@@ -227,21 +228,7 @@ export class InlineFormatToolbar extends BaseFloat {
      * @param i18n - Internationalization instance
      */
     private _createIconItem(icon: FormatToolIcon, formats: Token[], i18n: typeof this.muya.i18n) {
-        const iconElement = h(
-            'i.icon',
-            h(
-                'i.icon-inner',
-                {
-                    style: {
-                        'background': `url(${icon.icon}) no-repeat`,
-                        'background-size': '100%',
-                    },
-                },
-                '',
-            ),
-        );
-
-        const iconWrapper = h('div.icon-wrapper', iconElement);
+        const iconWrapper = h('div.icon-wrapper', createOverlaySvgIcon(icon.svg));
 
         const isActive = formats.some(
             f => f.type === icon.type || (f.type === 'html_tag' && f.tag === icon.type),

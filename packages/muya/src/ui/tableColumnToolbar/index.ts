@@ -6,6 +6,7 @@ import { BLOCK_DOM_PROPERTY } from '../../config';
 import { isMouseEvent, throttle } from '../../utils';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
+import { createOverlaySvgIcon } from '../utils/svgIcon';
 import icons from './config';
 import { resizeTableWithConfirmation } from './resize';
 
@@ -110,22 +111,10 @@ export class TableColumnToolbar extends BaseFloat {
         const { _icons: icons, _oldVNode: oldVNode, _toolsContainer: toolsContainer, _block: block } = this;
         const { i18n } = this.muya;
         const children = icons.map((i) => {
-            const content = 'icon' in i
+            const content = 'svg' in i
                 ? h(
                         'div.icon-wrapper',
-                        h(
-                            'i.icon',
-                            h(
-                                'i.icon-inner',
-                                {
-                                    style: {
-                                        'background': `url(${i.icon}) no-repeat`,
-                                        'background-size': '100%',
-                                    },
-                                },
-                                '',
-                            ),
-                        ),
+                        createOverlaySvgIcon(i.svg),
                     )
                 : h(
                         'span.text-label',

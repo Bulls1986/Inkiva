@@ -7,6 +7,7 @@ import type { ImageToken } from '../../inlineRenderer/types';
 import type { Icon } from './config';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
+import { createOverlaySvgIcon } from '../utils/svgIcon';
 import icons from './config';
 import './index.css';
 
@@ -70,21 +71,7 @@ export class ImageToolBar extends BaseFloat {
         const { attrs } = imageInfo!.token;
         const dataAlign = attrs['data-align'];
         const children = icons.map((i) => {
-            const iconWrapperSelector = 'div.icon-wrapper';
-            const icon = h(
-                'i.icon',
-                h(
-                    'i.icon-inner',
-                    {
-                        style: {
-                            'background': `url(${i.icon}) no-repeat`,
-                            'background-size': '100%',
-                        },
-                    },
-                    '',
-                ),
-            );
-            const iconWrapper = h(iconWrapperSelector, icon);
+            const iconWrapper = h('div.icon-wrapper', createOverlaySvgIcon(i.svg));
             let itemSelector = `li.item.${i.type}`;
 
             if (i.type === dataAlign || (!dataAlign && i.type === 'inline'))

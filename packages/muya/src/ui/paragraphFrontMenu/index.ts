@@ -10,6 +10,7 @@ import type {
     TState,
 } from '../../state/types';
 import type { IQuickInsertMenuItem } from '../paragraphQuickInsertMenu/config';
+import type { ISvgShapeSpec } from '../utils/svgIcon';
 import { replaceBlockByLabel } from '../../block/blockTransforms';
 import { ScrollPage } from '../../block/scrollPage';
 import emptyStates from '../../config/emptyStates';
@@ -18,10 +19,14 @@ import { isAnyListState, isAtxHeadingState } from '../../state/types';
 import { deepClone, isHTMLElement } from '../../utils';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
+import { createOverlaySvgIcon } from '../utils/svgIcon';
 import { canTurnIntoMenu, FRONT_MENU } from './config';
 import './index.css';
 
-function renderIcon({ label, icon }: { label: string; icon: string }) {
+function renderIcon({ label, icon, svgIcon }: { label: string; icon?: string; svgIcon?: readonly ISvgShapeSpec[] }) {
+    if (svgIcon)
+        return createOverlaySvgIcon(svgIcon, 16, 'mu-quick-insert-svg');
+
     return h(
         'i.icon',
         h(

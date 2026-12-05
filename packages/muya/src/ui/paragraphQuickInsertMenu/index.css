@@ -65,6 +65,16 @@
     margin-left: 14px;
 }
 
+.mu-quick-insert .icon-container > svg.mu-quick-insert-svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+
+    color: var(--icon-color);
+
+    opacity: 0.85;
+}
+
 .mu-quick-insert .icon-container > i.icon {
     position: relative;
 

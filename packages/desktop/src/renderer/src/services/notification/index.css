@@ -9,11 +9,22 @@
   background: var(--surface-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
-  border-left: 2px solid var(--color-accent);
   box-shadow: var(--elevation-floating);
   transition: opacity var(--motion-normal), transform var(--motion-normal), background-color var(--motion-normal);
   right: 15px;
   bottom: calc(var(--status-bar-height, 26px) + 12px);
+  --toast-accent: var(--color-accent);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--toast-accent, var(--color-accent));
+    pointer-events: none;
+  }
 
   & > .notice-bg,
   & > .fluent-container {
@@ -47,13 +58,36 @@
         margin-left: 8px;
       }
       & .close {
-        margin-right: 4px;
-        opacity: 0;
-        transition: opacity var(--motion-fast), transform var(--motion-fast), color var(--motion-fast);
-        transform: scale(0.9);
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        opacity: 0.65;
+        transform: none;
+        transition:
+          opacity var(--motion-fast),
+          background-color var(--motion-fast),
+          color var(--motion-fast);
         color: var(--icon-secondary);
         cursor: pointer;
-        transform-origin: center;
+
+        &:hover,
+        &:focus-visible {
+          opacity: 1;
+          background: var(--surface-hover);
+          color: var(--text-primary);
+        }
+
+        &:focus-visible {
+          outline: none;
+          box-shadow: var(--focus-ring);
+        }
       }
     }
     & .body {
@@ -78,22 +112,17 @@
     }
   }
 
-  &:hover .content .title .close {
-    opacity: 1;
-    transform: scale(1);
-  }
-
   &.mt-primary {
-    border-left-color: var(--color-accent);
+    --toast-accent: var(--color-accent);
   }
   &.mt-info {
-    border-left-color: var(--color-info);
+    --toast-accent: var(--color-info);
   }
   &.mt-warn {
-    border-left-color: var(--color-warning);
+    --toast-accent: var(--color-warning);
   }
   &.mt-error {
-    border-left-color: var(--color-danger);
+    --toast-accent: var(--color-danger);
   }
 }
 .mt-notification.mt-confirm .content .body {

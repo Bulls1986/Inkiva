@@ -122,26 +122,26 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: var(--radius-sm, 4px);
   background: transparent;
-  color: var(--icon-secondary, var(--sideBarTextColor, #6b7280));
+  color: var(--icon-secondary);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .dialog-close-btn:hover {
-  color: var(--text-primary, var(--sideBarTitleColor, #1f2329));
-  background: var(--surface-hover, var(--itemBgColor, rgba(0, 0, 0, 0.05)));
+  color: var(--text-primary);
+  background: var(--surface-hover);
 }
 
 .dialog-close-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring, 0 0 0 2px var(--themeColor));
+  box-shadow: var(--focus-ring);
 }
 
 .drop-container {
   border-radius: 5px;
-  color: var(--sideBarColor);
-  border: 1px dashed var(--sideBarTextColor);
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-default);
   -webkit-app-region: no-drag;
   app-region: no-drag;
   & div,
@@ -149,8 +149,8 @@ onBeforeUnmount(() => {
     text-align: center;
   }
   &.active {
-    border: 1px dashed var(--themeColor);
-    background-color: var(--itemBgColor);
+    border: 1px dashed var(--color-accent);
+    background-color: var(--surface-hover);
   }
 }
 .img-wrapper {
@@ -169,12 +169,12 @@ onBeforeUnmount(() => {
   & div {
     width: 70px;
     height: 70px;
-    border: 1px solid var(--sideBarTextColor);
+    border: 1px solid var(--border-default);
     border-radius: 3px;
     text-align: center;
     font-size: 18px;
     line-height: 70px;
-    color: var(--sideBarTitleColor);
+    color: var(--text-primary);
   }
 }
 </style>

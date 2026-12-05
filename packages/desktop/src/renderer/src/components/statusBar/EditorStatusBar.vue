@@ -13,7 +13,11 @@
         :title="t('statusBar.sourceTooltip')"
         @click="exitSourceMode"
       >
-        {{ t('statusBar.sourceModeExit') }}
+        <span
+          class="statusbar-source-dot"
+          aria-hidden="true"
+        />
+        <span>{{ t('statusBar.sourceModeExit') }}</span>
       </button>
     </div>
 
@@ -247,6 +251,7 @@ const exitSourceMode = (): void => {
 }
 
 .statusbar-source-exit {
+  gap: 6px;
   border-radius: 99px;
   padding: 0 9px;
   background: var(--color-accent-soft);
@@ -254,8 +259,22 @@ const exitSourceMode = (): void => {
   border-color: var(--color-accent-focus);
 }
 
+.statusbar-source-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
 .statusbar-source-exit:hover {
-  background: var(--color-accent-selected);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+  color: #ffffff;
+}
+
+.statusbar-source-exit:hover .statusbar-source-dot {
+  background: #ffffff;
 }
 
 .tabular-nums {

@@ -36,7 +36,7 @@ describe('inlineFormatToolbar config — required inline format types', () => {
     it.each(REQUIRED_TYPES)('contains an entry for type %s with an icon', (type) => {
         const entry = icons.find(i => i.type === type);
         expect(entry, `missing config entry for type=${type}`).toBeTruthy();
-        expect(entry!.icon, `type=${type} entry has no icon`).toBeTruthy();
+        expect(entry!.svg?.length, `type=${type} entry has no vector svg icon`).toBeGreaterThan(0);
     });
 
     it('does not duplicate any required type', () => {

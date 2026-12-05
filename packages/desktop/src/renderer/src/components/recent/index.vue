@@ -622,21 +622,21 @@ const quickOpen = (): void => {
 }
 
 .welcome-action-primary {
-  background-color: var(--buttonPrimaryBgColor);
-  color: var(--buttonPrimaryFontColor);
+  background-color: var(--color-accent-solid);
+  color: #ffffff;
   border-color: transparent;
 }
 
 .welcome-action-primary:hover,
 .welcome-action-primary:focus-visible {
-  background-color: var(--buttonPrimaryBgColorHover);
-  color: var(--buttonPrimaryFontColorHover);
+  background-color: var(--color-accent-solid-hover);
+  color: #ffffff;
   border-color: transparent;
 }
 
 .welcome-action-primary:active {
-  background-color: var(--buttonPrimaryBgColorActive);
-  color: var(--buttonPrimaryFontColorActive);
+  background-color: var(--color-accent-solid-active);
+  color: #ffffff;
   border-color: transparent;
 }
 

@@ -40,8 +40,8 @@ describe('Inkiva UI-04 controls and floating surfaces contract', () => {
 
     expect(toast).toContain('background: var(--surface-elevated);')
     expect(toast).toContain('box-shadow: var(--elevation-floating);')
-    expect(toast).toContain('border-left: 2px solid var(--color-accent);')
-    expect(toast).toContain('border-left-color: var(--color-danger);')
+    expect(toast).toContain('--toast-accent: var(--color-accent);')
+    expect(toast).toContain('--toast-accent: var(--color-danger);')
     expect(toast).not.toContain('transition: all')
     expect(inline).toContain('background: var(--surface-elevated);')
     expect(inline).toContain('border-left: 2px solid var(--color-accent);')

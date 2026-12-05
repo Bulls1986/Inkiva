@@ -8,6 +8,7 @@ import { EVENT_KEYS } from '../../config';
 import { isKeyboardEvent } from '../../utils';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
+import { createOverlaySvgIcon } from '../utils/svgIcon';
 import { toolList } from './config';
 import './index.css';
 
@@ -112,11 +113,18 @@ export class TableRowColumMenu extends BaseFloat {
         const children = renderArray.map((item, index) => {
             const { label } = item;
             const active = index === this._activeIndex;
+            const isDanger = item.action === 'remove' || item.action === 'removeTable';
+            const prevIsDanger = index > 0 && (renderArray[index - 1].action === 'remove' || renderArray[index - 1].action === 'removeTable');
+            const isGroupStart = isDanger && !prevIsDanger;
 
             return h(
                 'li.item',
                 {
-                    class: { active },
+                    class: {
+                        active,
+                        'is-danger': isDanger,
+                        'is-group-start': isGroupStart,
+                    },
                     attrs: {
                         id: `mu-table-menu-item-${index}`,
                         role: 'menuitem',
@@ -134,7 +142,10 @@ export class TableRowColumMenu extends BaseFloat {
                         },
                     },
                 },
-                i18n.t(label),
+                [
+                    h('span.mu-table-menu-icon', createOverlaySvgIcon(item.svg, 14)),
+                    h('span.mu-table-menu-label', i18n.t(label)),
+                ],
             );
         });
 

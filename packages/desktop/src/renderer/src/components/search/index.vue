@@ -365,13 +365,14 @@ const noop = () => {}
 <style scoped>
 .search-bar {
   position: absolute;
-  width: 400px;
+  width: min(400px, calc(100% - 24px));
   padding: 0;
   top: 0;
-  right: 20px;
-  border-radius: 3px;
-  box-shadow: var(--floatShadow);
-  background: var(--floatBgColor);
+  right: 12px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--elevation-floating);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: row;
 }
@@ -384,7 +385,7 @@ const noop = () => {}
   cursor: pointer;
 }
 .search-bar .left-arrow:hover {
-  background: var(--floatHoverColor);
+  background: var(--surface-hover);
 }
 .search-bar .left-arrow svg {
   height: 12px;
@@ -415,7 +416,7 @@ const noop = () => {}
   padding: 5px;
   display: inline-block;
   font-weight: 500;
-  color: var(--sideBarIconColor);
+  color: var(--icon-secondary);
   &.left {
     margin-right: 10px;
   }
@@ -424,7 +425,7 @@ const noop = () => {}
   }
 }
 .button.active {
-  color: var(--themeColor);
+  color: var(--color-accent);
 }
 .search-bar .button > svg {
   width: 16px;
@@ -437,13 +438,13 @@ const noop = () => {}
   display: flex;
   flex: 1;
   position: relative;
-  border: 1px solid var(--inputBgColor);
-  background: var(--inputBgColor);
-  border-radius: 3px;
+  border: 1px solid var(--surface-editor);
+  background: var(--surface-editor);
+  border-radius: var(--radius-sm);
   overflow: visible;
 }
 .input-wrapper.error {
-  border: 1px solid var(--notificationErrorBg);
+  border: 1px solid var(--color-danger);
   border-bottom-right-radius: 0;
   border-bottom-left-radius: 0;
 }
@@ -453,11 +454,12 @@ const noop = () => {}
   right: 10px;
   font-size: 12px;
   display: flex;
-  color: var(--sideBarTitleColor);
+  color: var(--text-primary);
   & > span.search-result {
     height: 20px;
     margin-right: 5px;
     line-height: 17px;
+    font-variant-numeric: tabular-nums;
   }
   & > span:not(.search-result) {
     cursor: pointer;
@@ -466,16 +468,16 @@ const noop = () => {}
     margin-left: 2px;
     margin-right: 2px;
     &:hover {
-      color: var(--sideBarIconColor);
+      color: var(--icon-secondary);
     }
     & > svg {
-      fill: var(--sideBarIconColor);
+      fill: var(--icon-secondary);
       &:hover {
-        fill: var(--highlightThemeColor);
+        fill: var(--color-accent);
       }
     }
     &.active svg {
-      fill: var(--highlightThemeColor);
+      fill: var(--color-accent);
     }
   }
 }
@@ -488,9 +490,9 @@ const noop = () => {}
   left: -1px;
   padding: 0 8px;
   box-sizing: border-box;
-  border-bottom-left-radius: 3px;
-  border-bottom-right-radius: 3px;
-  background: var(--notificationErrorBg);
+  border-bottom-left-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+  background: var(--color-danger);
   line-height: 28px;
   color: #ffffff;
   font-size: 14px;
@@ -499,13 +501,13 @@ const noop = () => {}
 
 .input-wrapper input {
   flex: 1;
-  padding: 0 8px;
+  min-width: 0;
   height: 26px;
   outline: none;
   border: none;
   box-sizing: border-box;
   font-size: 14px;
-  color: var(--editorColor);
+  color: var(--text-primary);
   padding: 0 8px;
   background: transparent;
 }

@@ -45,6 +45,8 @@
     --interaction-focus-ring: var(--focus-ring, 0 0 0 2px rgb(11 99 229 / 22%));
     --interaction-selection: var(--color-accent-soft, var(--markdown-selection, rgb(11 99 229 / 8%)));
     --interaction-danger: var(--color-danger, var(--delete-color, #d64545));
+    --interaction-danger-text: var(--color-danger-text, var(--color-danger, #b91c1c));
+    --interaction-danger-soft: var(--color-danger-soft, rgb(214 69 69 / 10%));
     --interaction-icon-size: var(--icon-size-md, 16px);
     --interaction-hit-size: var(--hit-target-sm, 28px);
     --interaction-on-accent: #fff;

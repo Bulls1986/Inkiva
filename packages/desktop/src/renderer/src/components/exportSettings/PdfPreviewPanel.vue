@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
 
 .preview-stage-meta {
   font-size: 12px;
-  color: var(--text-tertiary, var(--editorColor50, #666));
+  color: var(--text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
   display: none;
   flex-shrink: 0;
   padding: 2px 8px;
-  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border: 1px solid var(--border-default);
   border-radius: 4px;
   background: transparent;
   color: var(--color-accent, #0b63e5);
@@ -345,8 +345,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   min-height: 300px;
   overflow: hidden;
-  background: var(--surface-chrome, var(--editorBgColor, #f5f5f5));
-  border: 1px solid var(--border-subtle, var(--borderColor, #ddd));
+  background: var(--surface-chrome);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   padding: 12px;
   box-sizing: border-box;
@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
 }
 
 .preview-placeholder {
-  color: var(--text-tertiary, var(--editorColor50, #888));
+  color: var(--text-tertiary);
   font-size: 13px;
   text-align: center;
   padding: 16px;
@@ -457,7 +457,7 @@ onBeforeUnmount(() => {
 .preview-nav {
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--border-default, var(--borderColor, #d0d7de));
+  border: 1px solid var(--border-default);
   border-radius: 6px;
   background: var(--surface-editor, #fff);
   color: var(--text-primary, #1f2329);

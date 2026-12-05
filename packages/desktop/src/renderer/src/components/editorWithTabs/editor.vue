@@ -4380,7 +4380,7 @@ onBeforeUnmount(() => {
   isolation: isolate;
   flex: 1;
   min-width: 0;
-  color: var(--editorColor);
+  color: var(--text-primary);
 }
 
 .ag-link-completion-dialog {
@@ -4397,7 +4397,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding: 9px 10px;
   background: var(--surface-editor);
-  color: var(--editorColor);
+  color: var(--text-primary);
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
 }
