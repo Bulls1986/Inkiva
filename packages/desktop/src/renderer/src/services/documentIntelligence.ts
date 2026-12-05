@@ -7,6 +7,7 @@ import type {
   BrokenMarkdownLinksResult,
   LocalHistoryCreateRequest,
   LocalHistoryEntry,
+  LocalHistoryRenameRequest,
   LocalHistoryRestoreRequest,
   LocalHistorySnapshot,
   MoveHistoryPathRequest,
@@ -30,6 +31,9 @@ export type DocumentIntelligenceError =
   | 'restore'
   | 'restore-unsaved'
   | 'restore-stale'
+  | 'checkpoint-limit'
+  | 'checkpoint-invalid'
+  | 'checkpoint-unsaved'
 
 export interface DocumentIntelligenceState {
   currentDocumentId: string | null
@@ -55,6 +59,8 @@ export interface DocumentIntelligenceApi {
   createSnapshot(request: LocalHistoryCreateRequest): Promise<LocalHistoryEntry>
   listSnapshots(filePath: string): Promise<LocalHistoryEntry[]>
   getSnapshot(filePath: string, id: string): Promise<LocalHistorySnapshot | null>
+  deleteSnapshot?(filePath: string, id: string): Promise<boolean>
+  renameSnapshot?(request: LocalHistoryRenameRequest): Promise<LocalHistoryEntry>
   restoreSnapshot(request: LocalHistoryRestoreRequest): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: MoveHistoryPathRequest): Promise<number>
 }
@@ -88,6 +94,16 @@ const initialState = (): DocumentIntelligenceState => ({
   restoringSnapshotId: null,
   error: null
 })
+
+const MAX_CHECKPOINT_LABEL_LENGTH = 40
+
+const isCheckpointLimitError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false
+  return (
+    error.name === 'LocalHistoryCheckpointLimitError' ||
+    /checkpoint limit/i.test(error.message)
+  )
+}
 
 const isStaleRestoreError = (error: unknown): boolean => {
   if (!(error instanceof Error)) return false
@@ -339,12 +355,117 @@ export class DocumentIntelligenceCoordinator {
     }
   }
 
-  async restoreSnapshot(id: string): Promise<LocalHistorySnapshot | null> {
+  async createCheckpoint(label: string): Promise<LocalHistoryEntry | null> {
+    const current = this.state.currentDocumentId
+      ? this.documents.get(this.state.currentDocumentId)
+      : undefined
+    if (!current?.pathname || this.disposed) {
+      if (!this.disposed) this.patchState({ error: 'checkpoint-unsaved' })
+      return null
+    }
+    const trimmed = label.trim()
+    if (!trimmed || trimmed.length > MAX_CHECKPOINT_LABEL_LENGTH) {
+      this.patchState({ error: 'checkpoint-invalid' })
+      return null
+    }
+
+    const version = this.selectionVersion
+    this.patchState({ error: null })
+    try {
+      const entry = await this.runBackground(
+        'snapshot-create:' + current.pathname,
+        BACKGROUND_PRIORITY.backlinkMetadataStatistics,
+        () =>
+          this.api.createSnapshot({
+            filePath: current.pathname,
+            content: current.markdown,
+            reason: 'manual',
+            label: trimmed,
+            ...(current.encoding ? { encoding: current.encoding } : {}),
+            ...(typeof current.isBom === 'boolean' ? { isBom: current.isBom } : {}),
+            ...(current.lineEnding ? { lineEnding: current.lineEnding } : {})
+          })
+      )
+      if (version !== this.selectionVersion || this.disposed) return null
+      this.lastSnapshotContent.set(current.pathname, current.markdown)
+      await this.refreshHistory()
+      return entry
+    } catch (error) {
+      if (version === this.selectionVersion && !this.disposed) {
+        this.patchState({
+          error: isCheckpointLimitError(error) ? 'checkpoint-limit' : 'sync'
+        })
+      }
+      return null
+    }
+  }
+
+  async renameCheckpoint(id: string, label: string): Promise<LocalHistoryEntry | null> {
+    const current = this.state.currentDocumentId
+      ? this.documents.get(this.state.currentDocumentId)
+      : undefined
+    if (!current?.pathname || this.disposed || !this.api.renameSnapshot) return null
+    const trimmed = label.trim()
+    if (!trimmed || trimmed.length > MAX_CHECKPOINT_LABEL_LENGTH) {
+      this.patchState({ error: 'checkpoint-invalid' })
+      return null
+    }
+
+    const version = this.selectionVersion
+    this.patchState({ error: null })
+    try {
+      const rename = this.api.renameSnapshot
+      const entry = await this.runBackground(
+        'snapshot-rename:' + current.pathname,
+        BACKGROUND_PRIORITY.backlinkMetadataStatistics,
+        () => rename({ filePath: current.pathname, id, label: trimmed })
+      )
+      if (version !== this.selectionVersion || this.disposed) return null
+      await this.refreshHistory()
+      return entry
+    } catch {
+      if (version === this.selectionVersion && !this.disposed) {
+        this.patchState({ error: 'sync' })
+      }
+      return null
+    }
+  }
+
+  async deleteCheckpoint(id: string): Promise<boolean> {
+    const current = this.state.currentDocumentId
+      ? this.documents.get(this.state.currentDocumentId)
+      : undefined
+    if (!current?.pathname || this.disposed || !this.api.deleteSnapshot) return false
+
+    const version = this.selectionVersion
+    this.patchState({ error: null })
+    try {
+      const remove = this.api.deleteSnapshot
+      const deleted = await this.runBackground(
+        'snapshot-delete:' + current.pathname,
+        BACKGROUND_PRIORITY.backlinkMetadataStatistics,
+        () => remove(current.pathname, id)
+      )
+      if (version !== this.selectionVersion || this.disposed) return false
+      await this.refreshHistory()
+      return deleted
+    } catch {
+      if (version === this.selectionVersion && !this.disposed) {
+        this.patchState({ error: 'sync' })
+      }
+      return false
+    }
+  }
+
+  async restoreSnapshot(
+    id: string,
+    options: { protectUnsaved?: boolean } = {}
+  ): Promise<LocalHistorySnapshot | null> {
     const current = this.state.currentDocumentId
       ? this.documents.get(this.state.currentDocumentId)
       : undefined
     if (!current?.pathname || this.disposed) return null
-    if (!current.isSaved) {
+    if (!current.isSaved && !options.protectUnsaved) {
       this.patchState({ error: 'restore-unsaved' })
       return null
     }
@@ -360,12 +481,28 @@ export class DocumentIntelligenceCoordinator {
       const snapshot = await this.runBackground(
         'snapshot-restore:' + current.pathname,
         BACKGROUND_PRIORITY.tabNavigation,
-        () =>
-          this.api.restoreSnapshot({
+        async() => {
+          if (!current.isSaved) {
+            // Preserve dirty editor content before overwriting disk so the user can undo or recover it.
+            const protection = await this.api.createSnapshot({
+              filePath: current.pathname,
+              content: current.markdown,
+              reason: 'before-restore',
+              ...(current.encoding ? { encoding: current.encoding } : {}),
+              ...(typeof current.isBom === 'boolean' ? { isBom: current.isBom } : {}),
+              ...(current.lineEnding ? { lineEnding: current.lineEnding } : {})
+            })
+            const retained = await this.api.getSnapshot(current.pathname, protection.id)
+            if (!retained || retained.content !== current.markdown) {
+              throw new Error('Could not retain protection snapshot before restoring unsaved changes')
+            }
+          }
+          return this.api.restoreSnapshot({
             filePath: current.pathname,
             id,
-            expectedCurrentContent: expectedContent
+            ...(current.isSaved ? { expectedCurrentContent: expectedContent } : {})
           })
+        }
       )
       if (version !== this.selectionVersion || this.disposed) return null
       this.lastSnapshotContent.set(current.pathname, snapshot.content)

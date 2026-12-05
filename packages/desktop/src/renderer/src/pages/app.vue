@@ -52,7 +52,6 @@
     <export-setting-dialog />
     <rename />
     <import-modal />
-    <untitled-recovery-center />
     <update-card />
     <update-status-bar />
   </div>
@@ -76,7 +75,6 @@ import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import Tabs from '@/components/editorWithTabs/tabs.vue'
 import TitleBar from '@/components/titleBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
-import UntitledRecoveryCenter from '@/components/recovery/untitledRecoveryCenter.vue'
 import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import bus from '@/bus'

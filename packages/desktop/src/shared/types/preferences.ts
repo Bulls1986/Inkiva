@@ -76,7 +76,7 @@ export interface IUserPreferences {
 export type ShortcutStyle = 'marktext' | 'typora'
 
 export interface LayoutState {
-  rightColumn: 'files' | 'search' | 'toc'
+  rightColumn: 'files' | 'search' | 'toc' | 'document-intelligence'
   showSideBar: boolean
   showTabBar: boolean
   [key: string]: unknown

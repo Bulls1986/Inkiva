@@ -66,6 +66,7 @@ import type {
   LocalHistoryCreateRequest,
   LocalHistoryEntry,
   LocalHistoryPruneResult,
+  LocalHistoryRenameRequest,
   LocalHistoryRestoreRequest,
   LocalHistorySnapshot,
   MoveHistoryPathRequest,
@@ -223,6 +224,10 @@ export interface IpcInvokeChannels {
   'mt::document-intelligence::history-delete': {
     args: [filePath: string, id: string]
     ret: boolean
+  }
+  'mt::document-intelligence::history-rename': {
+    args: [request: LocalHistoryRenameRequest]
+    ret: LocalHistoryEntry
   }
   'mt::document-intelligence::history-restore': {
     args: [request: LocalHistoryRestoreRequest]
@@ -491,6 +496,7 @@ export interface IpcMainEventChannels {
   'mt::menu::closed': []
   'mt::new-untitled-tab': [selected?: boolean, markdown?: string]
   'mt::open-directory': [directoryPath: string]
+  'mt::open-local-history': []
   'mt::open-recovery-center': []
   'mt::open-new-tab': [
     markdownDocument: MarkdownDocument | null,

@@ -324,6 +324,7 @@ import { addCommonStyle, setEditorWidth } from '@/util/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useProjectStore } from '@/store/project'
+import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -420,6 +421,7 @@ const props = defineProps<{
 const preferencesStore = usePreferencesStore()
 const editorStore = useEditorStore()
 const projectStore = useProjectStore()
+const documentIntelligenceStore = useDocumentIntelligenceStore()
 
 // Use storeToRefs to extract reactive properties from the stores
 const {
@@ -733,6 +735,18 @@ const handleBrokenLinkRepair = ({
     return
   }
   resolve(true)
+}
+
+const maybeConsumePendingBrokenLinkRepair = (documentId: string | undefined): void => {
+  const pending = documentIntelligenceStore.pendingBrokenLinkRepair
+  const tab = currentFile.value
+  if (!pending || !documentId || !tab?.pathname || tab.id !== documentId) return
+  if (!window.fileUtils.isSamePathSync(tab.pathname, pending.sourcePath)) return
+  documentIntelligenceStore.SET_PENDING_BROKEN_LINK_REPAIR(null)
+  handleBrokenLinkRepair({
+    finding: pending,
+    resolve: () => {}
+  })
 }
 const isShowClose = ref(false)
 const dialogTableVisible = ref(false)
@@ -3395,6 +3409,7 @@ const setMarkdownToEditor = (payload: unknown) => {
     focusFreshEditor()
     scheduleEditorMilestones(id)
     runWhenEditorRenderComplete(id, () => markEditorCommandContextReady(id))
+    runWhenEditorRenderComplete(id, () => maybeConsumePendingBrokenLinkRepair(id))
   }
 }
 
@@ -3665,6 +3680,7 @@ const handleFileChange = (payload: unknown) => {
   }
 
   runWhenEditorRenderComplete(id, () => markEditorCommandContextReady(id))
+  runWhenEditorRenderComplete(id, () => maybeConsumePendingBrokenLinkRepair(id))
 
   if (typeof newMarkdown === 'string') {
     scheduleEditorMilestones(id)

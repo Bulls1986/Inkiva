@@ -22,7 +22,7 @@
       >
         <div class="sidebar-primary-navigation">
           <el-tooltip
-            v-for="(c, index) of primarySideBarIcons"
+            v-for="(c, index) of sideBarIcons"
             :key="index"
             :content="c.name()"
             :disabled="!isCompactNav"
@@ -37,29 +37,18 @@
               :class="{ active: c.id === rightColumn }"
               :aria-label="c.name()"
               :aria-pressed="c.id === rightColumn"
-              data-testid="sidebar-panel-button"
+              :title="c.name()"
+              :data-testid="c.id === 'document-intelligence' ? 'sidebar-document-info-button' : 'sidebar-panel-button'"
               @click="handlePanelClick(c.id)"
             >
               <component
                 :is="c.icon"
                 aria-hidden="true"
               />
-              <span>{{ c.name() }}</span>
+              <span>{{ c.shortName ? c.shortName() : c.name() }}</span>
             </button>
           </el-tooltip>
         </div>
-        <button
-          type="button"
-          class="sidebar-control sidebar-more-button"
-          :class="{ active: rightColumn === documentIntelligencePanel.id }"
-          :aria-label="documentIntelligencePanel.name()"
-          :aria-pressed="rightColumn === documentIntelligencePanel.id"
-          :title="documentIntelligencePanel.name()"
-          data-testid="sidebar-document-info-button"
-          @click="handlePanelClick(documentIntelligencePanel.id)"
-        >
-          <MoreFilled aria-hidden="true" />
-        </button>
       </nav>
       <div
         v-show="rightColumn"
@@ -103,7 +92,6 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { MoreFilled } from '@element-plus/icons-vue'
 import { useLayoutStore } from '@/store/layout'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
@@ -140,9 +128,6 @@ const { rightColumn, showSideBar, sideBarWidth } = storeToRefs(layoutStore)
 
 const { projectTree } = storeToRefs(projectStore)
 const { tabs } = storeToRefs(editorStore)
-
-const primarySideBarIcons = sideBarIcons.filter((entry) => entry.id !== 'document-intelligence')
-const documentIntelligencePanel = sideBarIcons.find((entry) => entry.id === 'document-intelligence')!
 
 const isNarrowWindow = computed<boolean>(() => windowWidth.value <= NARROW_WINDOW_BREAKPOINT)
 const isOverlayWindow = computed<boolean>(() => windowWidth.value <= OVERLAY_WINDOW_BREAKPOINT)
@@ -318,6 +303,7 @@ const handleBottomClick = (name: string): void => {
 
 .side-bar--compact-nav .sidebar-nav-button {
   flex: 1 1 0;
+  width: var(--hit-target-md);
   height: 100%;
   padding: 0;
   gap: 0;
@@ -351,7 +337,7 @@ const handleBottomClick = (name: string): void => {
   flex: 0 0 var(--sidebar-navigation-height);
   align-items: stretch;
   min-width: 0;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-2);
   box-sizing: border-box;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -388,8 +374,9 @@ const handleBottomClick = (name: string): void => {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  gap: 7px;
-  padding: 0 8px;
+  gap: 5px;
+  padding: 0 4px;
+  font-size: var(--font-ui-sm);
   white-space: nowrap;
 }
 
@@ -401,19 +388,24 @@ const handleBottomClick = (name: string): void => {
 }
 
 .sidebar-nav-button > svg {
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
   color: currentColor;
   flex: 0 0 auto;
   transition: color var(--motion-fast), transform var(--motion-fast);
 }
 
+.side-bar--compact-nav .sidebar-nav-button > svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
+
 .sidebar-nav-button::after {
   content: '';
   position: absolute;
-  right: var(--space-3);
+  right: var(--space-2);
   bottom: -1px;
-  left: var(--space-3);
+  left: var(--space-2);
   height: 2px;
   background: transparent;
   transition: background-color var(--motion-fast);
@@ -429,28 +421,10 @@ const handleBottomClick = (name: string): void => {
 
 .sidebar-nav-button:hover,
 .sidebar-nav-button:focus-visible,
-.sidebar-more-button:hover,
-.sidebar-more-button:focus-visible,
 .sidebar-settings-button:hover,
 .sidebar-settings-button:focus-visible {
   color: var(--text-primary);
   background: var(--surface-hover);
-}
-
-.sidebar-more-button {
-  flex: 0 0 var(--hit-target-md);
-  width: var(--hit-target-md);
-  color: var(--icon-secondary);
-  border-radius: var(--radius-sm);
-}
-
-.sidebar-more-button.active {
-  color: var(--color-accent);
-}
-
-.sidebar-more-button > svg {
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
 }
 
 .sidebar-footer {

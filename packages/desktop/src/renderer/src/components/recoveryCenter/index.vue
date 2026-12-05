@@ -9,7 +9,7 @@
     </div>
 
     <div
-      v-if="state.items.length && !bannerDismissed"
+      v-if="hasAnyRecoveryItems && !bannerDismissed"
       class="recovery-banner"
       data-testid="recovery-banner"
     >
@@ -34,8 +34,9 @@
     <el-dialog
       v-model="visible"
       :title="t('recoveryCenter.dialogTitle')"
-      width="860px"
+      width="min(880px, calc(100vw - 48px))"
       custom-class="recovery-center-dialog"
+      data-testid="recovery-center-dialog"
       :close-on-click-modal="false"
       @open="refresh"
     >
@@ -59,29 +60,123 @@
       </div>
 
       <div
-        v-if="state.items.length"
+        v-if="hasAnyRecoveryItems"
         class="recovery-layout"
       >
         <aside class="recovery-list">
-          <button
-            v-for="item in state.items"
-            :key="item.id"
-            type="button"
-            class="recovery-item"
-            :class="{ active: item.id === selectedId }"
-            @click="selectItem(item.id)"
+          <div
+            v-if="state.items.length"
+            class="recovery-group"
           >
-            <strong>{{ item.title }}</strong>
-            <span
-              :title="item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument')"
-            >{{ item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument') }}</span>
-            <small>{{ formatTime(item.savedAt) }}</small>
-            <small v-if="item.kind === 'revision' && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
-          </button>
+            <div class="recovery-group-header">
+              {{ t('recoveryCenter.savedGroupHeader') }}
+            </div>
+            <button
+              v-for="item in state.items"
+              :key="item.id"
+              type="button"
+              class="recovery-item"
+              :class="{ active: item.id === selectedId }"
+              @click="selectItem(item.id)"
+            >
+              <strong>{{ item.title }}</strong>
+              <span
+                :title="item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument')"
+              >{{ item.kind === 'damaged-source' ? t('recoveryCenter.damagedSourceTitle') : item.pathname || t('recoveryCenter.untitledDocument') }}</span>
+              <small>{{ formatTime(item.savedAt) }}</small>
+              <small v-if="item.kind === 'revision' && item.differsFromDisk">{{ t('recoveryCenter.differsFromDisk') }}</small>
+            </button>
+          </div>
+
+          <div
+            v-if="pendingUntitledRecoveries.length"
+            class="recovery-group"
+            data-testid="untitled-recovery-group"
+          >
+            <div class="recovery-group-header">
+              {{ t('recoveryCenter.untitledGroupHeader') }}
+            </div>
+            <button
+              v-for="(draft, index) in pendingUntitledRecoveries"
+              :key="draft.id"
+              type="button"
+              class="recovery-item"
+              :class="{ active: selectedUntitledKey === `untitled:${draft.id}` }"
+              @click="selectItem(`untitled:${draft.id}`)"
+            >
+              <strong>{{ t('recovery.untitled.documentName', { index: index + 1 }) }}</strong>
+              <span>{{ formatTime(draft.protectedAt) }}</span>
+              <small>{{ formatDraftStats(draft) }}</small>
+            </button>
+          </div>
         </aside>
 
         <section
-          v-if="selectedItem"
+          v-if="selectedUntitledDraft"
+          class="recovery-preview"
+          data-testid="untitled-recovery-panel"
+        >
+          <header class="recovery-preview-header">
+            <div class="recovery-preview-title">
+              <h3>{{ t('recovery.untitled.documentName', { index: selectedUntitledIndex + 1 }) }}</h3>
+              <p :title="t('recovery.untitled.description')">
+                {{ t('recovery.untitled.protectedAt') }} · {{ formatTime(selectedUntitledDraft.protectedAt) }}
+              </p>
+            </div>
+            <div class="recovery-preview-toggle">
+              <span class="recovery-stats-pill">{{ formatDraftStats(selectedUntitledDraft) }}</span>
+            </div>
+          </header>
+
+          <pre
+            class="recovery-markdown-preview"
+            data-testid="recovery-markdown-preview"
+          >{{ selectedUntitledDraft.markdown || t('recovery.untitled.emptyPreview') }}</pre>
+
+          <p class="recovery-save-as-hint">
+            {{ t('recovery.untitled.saveAsHint') }}
+          </p>
+
+          <div class="recovery-actions">
+            <el-button
+              type="primary"
+              :disabled="untitledBusy"
+              data-testid="restore-untitled-button"
+              @click="restoreSelectedUntitled"
+            >
+              {{ t('recovery.untitled.restoreToNewTab') }}
+            </el-button>
+            <el-button
+              type="danger"
+              plain
+              :disabled="untitledBusy"
+              @click="requestDiscardUntitled"
+            >
+              {{ t('recoveryCenter.discardItemAction') }}
+            </el-button>
+          </div>
+
+          <div
+            v-if="confirmAction === 'discard-untitled'"
+            class="recovery-confirm"
+          >
+            <strong>{{ t('recoveryCenter.discardUntitledTitle') }}</strong>
+            <p>{{ t('recoveryCenter.discardUntitledDetail') }}</p>
+            <el-button @click="confirmAction = null">
+              {{ t('common.cancel') }}
+            </el-button>
+            <el-button
+              type="danger"
+              :disabled="untitledBusy"
+              @click="discardSelectedUntitled"
+            >
+              {{ t('recoveryCenter.confirmDiscardButton') }}
+            </el-button>
+          </div>
+        </section>
+
+        <section
+          v-else-if="selectedItem"
           class="recovery-preview"
         >
           <template v-if="selectedItem.kind === 'damaged-source'">
@@ -181,7 +276,7 @@
           </template>
 
           <div
-            v-if="confirmAction"
+            v-if="confirmAction && confirmAction !== 'discard-untitled'"
             class="recovery-confirm"
           >
             <template v-if="confirmAction === 'replace'">
@@ -248,10 +343,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import { useEditorStore } from '@/store/editor'
+import { useEditorStore, type UntitledRecoveryDraft } from '@/store/editor'
 import {
   loadDismissedRecoveryIds,
   mergeDismissedRecoveryIds,
@@ -264,20 +359,46 @@ const emptyState = (): RecoveryCenterState => ({ safeMode: false, items: [] })
 
 const editorStore = useEditorStore()
 const { t } = useI18n()
-const { currentFile } = storeToRefs(editorStore)
+const { currentFile, pendingUntitledRecoveries } = storeToRefs(editorStore)
 const state = ref<RecoveryCenterState>(emptyState())
 const visible = ref(false)
 const dismissedIds = ref<string[]>(loadDismissedRecoveryIds())
 const bannerDismissed = ref(false)
 const selectedId = ref('')
 const previewMode = ref<'disk' | 'recovery'>('recovery')
-const confirmAction = ref<'replace' | 'discard' | null>(null)
+const confirmAction = ref<'replace' | 'discard' | 'discard-untitled' | null>(null)
 const confirmWorkspaceDiscard = ref(false)
 const actionError = ref('')
+const untitledBusy = ref(false)
+let untitledAutoOpened = false
 
-const selectedItem = computed<RecoveryCenterItem | null>(
-  () => state.value.items.find(({ id }) => id === selectedId.value) ?? state.value.items[0] ?? null
+const hasAnyRecoveryItems = computed(
+  () => state.value.items.length > 0 || pendingUntitledRecoveries.value.length > 0
 )
+
+const totalRecoveryCount = computed(
+  () => state.value.items.length + pendingUntitledRecoveries.value.length
+)
+
+const selectedUntitledKey = computed(() =>
+  selectedId.value.startsWith('untitled:') ? selectedId.value : ''
+)
+
+const selectedUntitledIndex = computed(() => {
+  if (!selectedUntitledKey.value) return -1
+  const draftId = selectedUntitledKey.value.slice('untitled:'.length)
+  return pendingUntitledRecoveries.value.findIndex((draft) => draft.id === draftId)
+})
+
+const selectedUntitledDraft = computed<UntitledRecoveryDraft | null>(() => {
+  const idx = selectedUntitledIndex.value
+  return idx >= 0 ? (pendingUntitledRecoveries.value[idx] ?? null) : null
+})
+
+const selectedItem = computed<RecoveryCenterItem | null>(() => {
+  if (selectedUntitledDraft.value) return null
+  return state.value.items.find(({ id }) => id === selectedId.value) ?? state.value.items[0] ?? null
+})
 
 const previewMarkdown = computed(() => {
   const item = selectedItem.value
@@ -290,7 +411,7 @@ const previewMarkdown = computed(() => {
 const bannerText = computed(() =>
   state.value.safeMode
     ? t('recoveryCenter.bannerSafeMode')
-    : t('recoveryCenter.bannerItemsFound', { count: state.value.items.length })
+    : t('recoveryCenter.bannerItemsFound', { count: totalRecoveryCount.value })
 )
 
 const recoveryDocumentNote = computed(() => {
@@ -301,24 +422,58 @@ const recoveryDocumentNote = computed(() => {
     : t('recoveryCenter.documentNoteUntitled')
 })
 
+const bannerEntries = () => [
+  ...state.value.items.map(({ id }) => ({ id })),
+  ...pendingUntitledRecoveries.value.map(({ id }) => ({ id: `untitled:${id}` }))
+]
+
 const keepSelectionValid = (): void => {
-  if (!state.value.items.some(({ id }) => id === selectedId.value)) {
-    selectedId.value = state.value.items[0]?.id ?? ''
+  if (selectedId.value.startsWith('untitled:')) {
+    const draftId = selectedId.value.slice('untitled:'.length)
+    if (pendingUntitledRecoveries.value.some((draft) => draft.id === draftId)) {
+      return
+    }
+  } else if (state.value.items.some(({ id }) => id === selectedId.value)) {
+    return
+  }
+
+  if (state.value.items.length > 0) {
+    selectedId.value = state.value.items[0]!.id
+  } else if (pendingUntitledRecoveries.value.length > 0) {
+    selectedId.value = `untitled:${pendingUntitledRecoveries.value[0]!.id}`
+  } else {
+    selectedId.value = ''
   }
 }
 
 const refresh = async (): Promise<void> => {
   state.value = await window.electron.ipcRenderer.invoke('mt::recovery-center::get-state')
   keepSelectionValid()
-  bannerDismissed.value = !shouldShowRecoveryBanner(state.value.items, dismissedIds.value)
+  bannerDismissed.value = !shouldShowRecoveryBanner(bannerEntries(), dismissedIds.value)
 }
+
+watch(
+  pendingUntitledRecoveries,
+  (drafts) => {
+    keepSelectionValid()
+    bannerDismissed.value = !shouldShowRecoveryBanner(bannerEntries(), dismissedIds.value)
+    if (drafts.length > 0 && !untitledAutoOpened) {
+      untitledAutoOpened = true
+      if (!selectedId.value || !state.value.items.length) {
+        selectedId.value = `untitled:${drafts[0]!.id}`
+      }
+      visible.value = true
+    }
+  },
+  { immediate: true, deep: false }
+)
 
 // Dismissal is remembered per recovery entry so the startup notice stays gone
 // until a new entry accumulates.
 const dismissBanner = (): void => {
   dismissedIds.value = mergeDismissedRecoveryIds(
     dismissedIds.value,
-    state.value.items.map(({ id }) => id)
+    bannerEntries().map(({ id }) => id)
   )
   saveDismissedRecoveryIds(dismissedIds.value)
   bannerDismissed.value = true
@@ -357,6 +512,54 @@ const discardWorkspaceState = async (): Promise<void> => {
 
 const formatTime = (value: number | null): string =>
   value ? new Date(value).toLocaleString() : t('recoveryCenter.unknownTime')
+
+const formatBytes = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} B`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+const formatDraftStats = (draft: UntitledRecoveryDraft): string => {
+  const words = draft.wordCount?.word ?? 0
+  const bytes = new TextEncoder().encode(draft.markdown).byteLength
+  return t('recovery.untitled.stats', { words, size: formatBytes(bytes) })
+}
+
+const restoreSelectedUntitled = async (): Promise<void> => {
+  const draft = selectedUntitledDraft.value
+  if (!draft || untitledBusy.value) return
+  untitledBusy.value = true
+  try {
+    await editorStore.RESTORE_UNTITLED_RECOVERY(draft.id)
+    confirmAction.value = null
+    keepSelectionValid()
+    if (!hasAnyRecoveryItems.value) {
+      visible.value = false
+    }
+  } finally {
+    untitledBusy.value = false
+  }
+}
+
+const requestDiscardUntitled = (): void => {
+  confirmAction.value = 'discard-untitled'
+  actionError.value = ''
+}
+
+const discardSelectedUntitled = async (): Promise<void> => {
+  const draft = selectedUntitledDraft.value
+  if (!draft || untitledBusy.value) return
+  untitledBusy.value = true
+  try {
+    await editorStore.DISCARD_UNTITLED_RECOVERY(draft.id)
+    confirmAction.value = null
+    keepSelectionValid()
+    if (!hasAnyRecoveryItems.value) {
+      visible.value = false
+    }
+  } finally {
+    untitledBusy.value = false
+  }
+}
 
 const openRecoveryCopy = async (): Promise<void> => {
   const item = selectedItem.value
@@ -451,9 +654,9 @@ onBeforeUnmount(() => {
   min-height: 34px;
   box-sizing: border-box;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--floatBorderColor);
-  background: var(--floatBgColor);
-  color: var(--floatFontColor);
+  border-bottom: 1px solid var(--border-subtle, var(--floatBorderColor));
+  background: var(--surface-elevated, var(--floatBgColor));
+  color: var(--text-primary, var(--floatFontColor));
   font-size: 12px;
 }
 
@@ -478,7 +681,7 @@ onBeforeUnmount(() => {
 }
 
 .recovery-link {
-  color: var(--themeColor);
+  color: var(--color-accent, var(--themeColor));
   cursor: pointer;
   font-weight: 600;
 }
@@ -493,27 +696,38 @@ onBeforeUnmount(() => {
 .recovery-safe-mode,
 .recovery-error,
 .recovery-confirm {
-  border: 1px solid var(--floatBorderColor);
+  border: 1px solid var(--border-subtle, var(--floatBorderColor));
   border-radius: 6px;
   padding: 10px 12px;
   margin-bottom: 12px;
-  background: var(--floatHoverColor);
+  background: var(--surface-hover, var(--floatHoverColor));
 }
 
 .recovery-layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   min-height: 420px;
   max-height: 62vh;
-  border: 1px solid var(--floatBorderColor);
+  border: 1px solid var(--border-subtle, var(--floatBorderColor));
   border-radius: 6px;
   overflow: hidden;
 }
 
 .recovery-list {
   overflow: auto;
-  border-right: 1px solid var(--floatBorderColor);
-  background: var(--itemBgColor);
+  border-right: 1px solid var(--border-subtle, var(--floatBorderColor));
+  background: var(--surface-chrome, var(--itemBgColor));
+}
+
+.recovery-group-header {
+  padding: 8px 12px 6px;
+  color: var(--text-tertiary, var(--floatFontColor));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-subtle, var(--floatBorderColor));
+  background: var(--surface-chrome, var(--itemBgColor));
 }
 
 .recovery-item {
@@ -524,13 +738,17 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 12px;
   text-align: left;
-  border-bottom: 1px solid var(--floatBorderColor);
+  border-bottom: 1px solid var(--border-subtle, var(--floatBorderColor));
   cursor: pointer;
 }
 
-.recovery-item:hover,
+.recovery-item:hover {
+  background: var(--surface-hover, var(--floatHoverColor));
+}
+
 .recovery-item.active {
-  background: var(--floatHoverColor);
+  background: var(--surface-selected, var(--floatHoverColor));
+  box-shadow: inset 2px 0 0 var(--color-accent, var(--themeColor));
 }
 
 .recovery-item span,
@@ -552,6 +770,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 16px;
   overflow: auto;
+  background: var(--surface-elevated, var(--floatBgColor));
 }
 
 .recovery-preview-header {
@@ -573,6 +792,14 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.recovery-stats-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--floatFontColor));
+  background: var(--surface-hover, var(--floatHoverColor));
+}
+
 .recovery-preview-header h3,
 .recovery-preview-header p {
   margin: 0 0 6px;
@@ -584,15 +811,21 @@ onBeforeUnmount(() => {
   margin: 12px 0;
   padding: 14px;
   overflow: auto;
-  border: 1px solid var(--floatBorderColor);
+  border: 1px solid var(--border-subtle, var(--floatBorderColor));
   border-radius: 6px;
-  background: var(--itemBgColor);
-  color: var(--floatFontColor);
+  background: var(--surface-chrome, var(--itemBgColor));
+  color: var(--text-primary, var(--floatFontColor));
   font-family: var(--codeFontFamily);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.recovery-save-as-hint {
+  margin: 0 0 8px;
+  color: var(--text-secondary, var(--floatFontColor));
+  font-size: 12px;
 }
 
 .recovery-actions {

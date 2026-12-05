@@ -13,6 +13,7 @@
       "openFolder": "Open Folder...",
       "openRecent": "Open Recent",
       "recoveryContents": "Recovery Content…",
+      "localHistory": "Local History…",
       "clearRecentlyUsed": "Clear Recently Used",
       "save": "Save",
       "saveAs": "Save As...",
@@ -288,19 +289,51 @@
         "import": "Imported",
         "unknown": "Snapshot"
       },
+      "tabLinks": "Links",
+      "tabHistory": "History",
+      "checkpointBadge": "Checkpoint",
+      "checkpointsHeading": "Named Checkpoints",
+      "snapshotsHeading": "Snapshots",
+      "createCheckpoint": "Save Named Checkpoint",
+      "checkpointPlaceholder": "Checkpoint name (1–40 chars)",
+      "saveCheckpoint": "Save",
+      "renameCheckpoint": "Rename checkpoint",
+      "deleteCheckpoint": "Delete checkpoint",
+      "confirmDeleteCheckpointTitle": "Delete this checkpoint?",
+      "confirmDeleteCheckpointBody": "Only this saved checkpoint will be removed. Your Markdown file will not be changed.",
+      "confirmDelete": "Delete",
+      "checkpointSaveFirst": "Save this file first before creating a named checkpoint.",
+      "checkpointNameError": "Enter a checkpoint name between 1 and 40 characters.",
+      "checkpointLimitReached": "This document already has 20 manual checkpoints. Delete an older checkpoint first.",
+      "diffView": "Diff",
+      "rawView": "Raw Text",
+      "onlyChangedLines": "Changes only",
+      "copyOldSegment": "Copy Old",
+      "copied": "Copied",
+      "expandUnchanged": "Show {count} unchanged lines",
+      "computingDiff": "Comparing versions…",
+      "noDiffChanges": "Identical to the current editor content.",
+      "readonlyCompareNote": "Read-only preview · Current document has not been modified",
+      "restoreVersionProtected": "Restore This Version (Saves Protection Point)",
+      "previewCompareHeading": "Local History: {name} — {date}",
+      "confirmRestoreProtectedBody": "If you have unsaved edits, Inkiva automatically saves a protection snapshot before restoring this version.",
       "errors": {
         "load": "Document info could not be loaded.",
         "sync": "Document info could not be updated.",
         "restore": "This snapshot could not be restored.",
         "restore-unsaved": "Save current changes before restoring history.",
-        "restore-stale": "The file changed before the restore completed. Nothing was overwritten."
+        "restore-stale": "The file changed before the restore completed. Nothing was overwritten.",
+        "checkpoint-limit": "This document already has 20 manual checkpoints. Delete an older checkpoint first.",
+        "checkpoint-invalid": "Enter a checkpoint name between 1 and 40 characters.",
+        "checkpoint-unsaved": "Save this file first before creating a named checkpoint."
       }
     },
     "icons": {
       "files": "Files",
       "search": "Search",
       "toc": "Outline",
-      "documentIntelligence": "Backlinks and Local History",
+      "documentIntelligence": "Links & History",
+      "documentIntelligenceShort": "Links",
       "settings": "Settings"
     }
   },
@@ -1173,7 +1206,11 @@
     "unknownTime": "Unknown time",
     "openCopyError": "Recovery draft could not be opened.",
     "externalChangeError": "The file changed on disk. Replace was stopped—compare again or open as a new document and Save As.",
-    "replaceError": "Could not replace file."
+    "replaceError": "Could not replace file.",
+    "savedGroupHeader": "Saved Document Recovery",
+    "untitledGroupHeader": "Untitled Draft Recovery",
+    "discardUntitledTitle": "Discard this untitled draft?",
+    "discardUntitledDetail": "Once discarded, this unsaved draft cannot be recovered."
   },
   "editor": {
     "export": {

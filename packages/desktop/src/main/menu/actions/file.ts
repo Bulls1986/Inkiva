@@ -933,6 +933,10 @@ export const openRecoveryCenter = (win: Win): void => {
   if (win?.webContents) win.webContents.send('mt::open-recovery-center')
 }
 
+export const openLocalHistory = (win: Win): void => {
+  if (win?.webContents) win.webContents.send('mt::open-local-history')
+}
+
 export const newBlankTab = (win: Win): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::new-untitled-tab')

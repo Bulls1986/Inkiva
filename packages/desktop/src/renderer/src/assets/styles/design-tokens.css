@@ -116,10 +116,18 @@
   --control-height-sm: 28px;
   --control-height-md: 32px;
   --control-height-lg: 36px;
-  /* The sidebar navigation and document tabs form one shared workspace band. */
+  /* Navigation bands */
   --workspace-header-height: 50px;
   --sidebar-navigation-height: var(--workspace-header-height);
   --documentTabsHeight: var(--workspace-header-height);
+
+  /* Local History diff tokens (Light WCAG AA) */
+  --diff-add-bg: #EAF7F0;
+  --diff-add-accent: #167A4B;
+  --diff-add-word-bg: rgb(31 157 98 / 22%);
+  --diff-del-bg: #FDF0F0;
+  --diff-del-accent: #B83232;
+  --diff-del-word-bg: rgb(214 69 69 / 20%);
 
   /* Motion and elevation */
   --motion-fast: 120ms;
@@ -183,6 +191,14 @@
   --switch-off-knob: #E8EBF0;
   --elevation-floating: 0 8px 24px rgb(0 0 0 / 32%);
   --focus-ring: 0 0 0 2px rgb(91 156 255 / 32%);
+
+  /* Local History diff tokens (Dark WCAG AA) */
+  --diff-add-bg: #1A2E25;
+  --diff-add-accent: #5BD197;
+  --diff-add-word-bg: rgb(91 209 151 / 24%);
+  --diff-del-bg: #331F23;
+  --diff-del-accent: #F88A8A;
+  --diff-del-word-bg: rgb(248 138 138 / 24%);
 }
 
 :root[data-inkiva-appearance='paper'] {
@@ -220,6 +236,14 @@
   --switch-off-bg: #C2C6C1;
   --switch-off-hover: #AEB3AD;
   --switch-off-knob: #FFFFFF;
+
+  /* Local History diff tokens (Paper WCAG AA) */
+  --diff-add-bg: #E6F2EB;
+  --diff-add-accent: #167A4B;
+  --diff-add-word-bg: rgb(31 157 98 / 20%);
+  --diff-del-bg: #F7E9E9;
+  --diff-del-accent: #B83232;
+  --diff-del-word-bg: rgb(214 69 69 / 18%);
 }
 
 @media (prefers-reduced-motion: reduce) {

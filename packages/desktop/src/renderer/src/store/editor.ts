@@ -572,6 +572,15 @@ export const useEditorStore = defineStore('editor', {
       return restored.id
     },
 
+    async DISCARD_UNTITLED_RECOVERY(recoveryId: string): Promise<boolean> {
+      const recoveryIndex = this.pendingUntitledRecoveries.findIndex((item) => item.id === recoveryId)
+      if (recoveryIndex === -1) return false
+
+      this.pendingUntitledRecoveries.splice(recoveryIndex, 1)
+      await sendBufferedState()
+      return true
+    },
+
     /**
      * Copies the specified heading's github-slug to the clipboard.
      * @param key The heading-id to copy.

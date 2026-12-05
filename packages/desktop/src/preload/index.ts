@@ -41,6 +41,7 @@ import {
   DOCUMENT_INTELLIGENCE_CHANNELS,
   type ApplyRenameRepairRequest,
   type LocalHistoryCreateRequest,
+  type LocalHistoryRenameRequest,
   type LocalHistoryRestoreRequest,
   type MoveHistoryPathRequest,
   type PrepareRenameRepairRequest
@@ -414,6 +415,8 @@ const documentIntelligenceAPI = {
     invoke(DOCUMENT_INTELLIGENCE_CHANNELS.getSnapshot, filePath, id),
   deleteSnapshot: (filePath: string, id: string) =>
     invoke(DOCUMENT_INTELLIGENCE_CHANNELS.deleteSnapshot, filePath, id),
+  renameSnapshot: (request: LocalHistoryRenameRequest) =>
+    invoke(DOCUMENT_INTELLIGENCE_CHANNELS.renameSnapshot, request),
   restoreSnapshot: (request: LocalHistoryRestoreRequest) =>
     invoke(DOCUMENT_INTELLIGENCE_CHANNELS.restoreSnapshot, request),
   moveHistoryPath: (request: MoveHistoryPathRequest) =>

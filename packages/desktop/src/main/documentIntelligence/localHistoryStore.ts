@@ -14,8 +14,24 @@ import type {
 
 export const LOCAL_HISTORY_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_HISTORY_MAX_SNAPSHOTS_PER_FILE = 50
+export const DEFAULT_LOCAL_HISTORY_MAX_CHECKPOINTS_PER_FILE = 20
 export const DEFAULT_LOCAL_HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000
 export const DEFAULT_LOCAL_HISTORY_MAX_TOTAL_BYTES = 50 * 1024 * 1024
+export const MAX_CHECKPOINT_LABEL_LENGTH = 40
+
+export class InvalidCheckpointLabelError extends Error {
+  constructor() {
+    super(`Checkpoint label must be between 1 and ${MAX_CHECKPOINT_LABEL_LENGTH} characters`)
+    this.name = 'InvalidCheckpointLabelError'
+  }
+}
+
+export class LocalHistoryCheckpointLimitError extends Error {
+  constructor(filePath: string, limit: number) {
+    super(`Manual checkpoint limit (${limit}) reached for file: ${filePath}`)
+    this.name = 'LocalHistoryCheckpointLimitError'
+  }
+}
 
 const LOCAL_HISTORY_REASONS: readonly LocalHistoryReason[] = [
   'manual',
@@ -37,6 +53,7 @@ interface StoredLocalHistorySnapshot extends LocalHistorySnapshot {
 export interface LocalHistoryStoreOptions {
   rootPath: string
   maxSnapshotsPerFile?: number
+  maxCheckpointsPerFile?: number
   maxAgeMs?: number
   maxTotalBytes?: number
   now?: () => number
@@ -85,6 +102,18 @@ const isNotFound = (error: unknown): boolean =>
 const normalizeReason = (reason: LocalHistoryReason | undefined): LocalHistoryReason =>
   reason && LOCAL_HISTORY_REASON_SET.has(reason) ? reason : 'unknown'
 
+const normalizeCheckpointLabel = (label: unknown): string => {
+  if (typeof label !== 'string') throw new InvalidCheckpointLabelError()
+  const trimmed = label.trim()
+  if (!trimmed || trimmed.length > MAX_CHECKPOINT_LABEL_LENGTH) {
+    throw new InvalidCheckpointLabelError()
+  }
+  return trimmed
+}
+
+const isManualCheckpoint = (snapshot: { reason: LocalHistoryReason }): boolean =>
+  snapshot.reason === 'manual'
+
 const isPositiveInteger = (value: number): boolean => Number.isInteger(value) && value > 0
 
 const toPublicSnapshot = (snapshot: StoredLocalHistorySnapshot): LocalHistorySnapshot => {
@@ -109,6 +138,7 @@ const compareNewestFirst = (left: LocalHistorySnapshot, right: LocalHistorySnaps
 export class LocalHistoryStore {
   private readonly rootPath: string
   private readonly maxSnapshotsPerFile: number
+  private readonly maxCheckpointsPerFile: number
   private readonly maxAgeMs: number
   private readonly maxTotalBytes: number
   private readonly now: () => number
@@ -122,6 +152,8 @@ export class LocalHistoryStore {
     this.rootPath = path.resolve(options.rootPath)
     this.maxSnapshotsPerFile =
       options.maxSnapshotsPerFile ?? DEFAULT_LOCAL_HISTORY_MAX_SNAPSHOTS_PER_FILE
+    this.maxCheckpointsPerFile =
+      options.maxCheckpointsPerFile ?? DEFAULT_LOCAL_HISTORY_MAX_CHECKPOINTS_PER_FILE
     this.maxAgeMs = options.maxAgeMs ?? DEFAULT_LOCAL_HISTORY_MAX_AGE_MS
     this.maxTotalBytes = options.maxTotalBytes ?? DEFAULT_LOCAL_HISTORY_MAX_TOTAL_BYTES
     this.now = options.now ?? Date.now
@@ -130,6 +162,9 @@ export class LocalHistoryStore {
 
     if (!isPositiveInteger(this.maxSnapshotsPerFile)) {
       throw new Error('maxSnapshotsPerFile must be a positive integer')
+    }
+    if (!isPositiveInteger(this.maxCheckpointsPerFile)) {
+      throw new Error('maxCheckpointsPerFile must be a positive integer')
     }
     if (!Number.isFinite(this.maxAgeMs) || this.maxAgeMs < 0) {
       throw new Error('maxAgeMs must be a non-negative number')
@@ -145,15 +180,29 @@ export class LocalHistoryStore {
       const createdAt = request.createdAt ?? this.now()
       if (!Number.isFinite(createdAt)) throw new Error('createdAt must be a finite number')
 
+      const reason = normalizeReason(request.reason)
+      const label =
+        request.label !== undefined ? normalizeCheckpointLabel(request.label) : undefined
+
+      // Dual-pool cap: manual checkpoints do not roll over silently; stop at
+      // maxCheckpointsPerFile so the user explicitly chooses what to remove.
+      if (isManualCheckpoint({ reason })) {
+        const existingManualCount = (await this.list(filePath)).filter(isManualCheckpoint).length
+        if (existingManualCount >= this.maxCheckpointsPerFile) {
+          throw new LocalHistoryCheckpointLimitError(filePath, this.maxCheckpointsPerFile)
+        }
+      }
+
       const id = await this.nextSnapshotId(filePath)
       const snapshot: StoredLocalHistorySnapshot = {
         schemaVersion: LOCAL_HISTORY_SCHEMA_VERSION,
         id,
         filePath,
         createdAt,
-        reason: normalizeReason(request.reason),
+        reason,
         size: Buffer.byteLength(request.content, 'utf8'),
         content: request.content,
+        ...(label !== undefined ? { label } : {}),
         ...(request.encoding ? { encoding: request.encoding } : {}),
         ...(typeof request.isBom === 'boolean' ? { isBom: request.isBom } : {}),
         ...(request.lineEnding ? { lineEnding: request.lineEnding } : {})
@@ -164,6 +213,23 @@ export class LocalHistoryStore {
       await writeFileAtomic(snapshotPath, JSON.stringify(snapshot), { encoding: 'utf8' })
       await this.pruneInternal()
       return toEntry(toPublicSnapshot(snapshot))
+    })
+  }
+
+  async rename(filePath: string, id: string, label: string): Promise<LocalHistoryEntry | null> {
+    return this.withMutation(async() => {
+      const normalizedPath = this.normalizeFilePath(filePath)
+      const normalizedLabel = normalizeCheckpointLabel(label)
+      const snapshotPath = this.getSnapshotPath(normalizedPath, id)
+      const snapshot = await this.readStoredSnapshot(snapshotPath)
+      if (!snapshot || snapshot.filePath !== normalizedPath) return null
+
+      const updated: StoredLocalHistorySnapshot = {
+        ...snapshot,
+        label: normalizedLabel
+      }
+      await writeFileAtomic(snapshotPath, JSON.stringify(updated), { encoding: 'utf8' })
+      return toEntry(toPublicSnapshot(updated))
     })
   }
 
@@ -363,6 +429,13 @@ export class LocalHistoryStore {
         !LOCAL_HISTORY_REASON_SET.has(reason)
       ) { return null }
 
+      const restoredLabel =
+        typeof parsed.label === 'string' &&
+        parsed.label.trim().length > 0 &&
+        parsed.label.trim().length <= MAX_CHECKPOINT_LABEL_LENGTH
+          ? parsed.label.trim()
+          : undefined
+
       return {
         schemaVersion: LOCAL_HISTORY_SCHEMA_VERSION,
         id,
@@ -371,6 +444,7 @@ export class LocalHistoryStore {
         reason: reason as LocalHistoryReason,
         size,
         content,
+        ...(restoredLabel !== undefined ? { label: restoredLabel } : {}),
         ...(typeof parsed.encoding === 'string' ? { encoding: parsed.encoding } : {}),
         ...(typeof parsed.isBom === 'boolean' ? { isBom: parsed.isBom } : {}),
         ...(parsed.lineEnding === 'lf' || parsed.lineEnding === 'crlf'
@@ -413,27 +487,40 @@ export class LocalHistoryStore {
     const deleted = new Set<string>()
     const now = this.now()
 
+    // Dual-pool retention: age and per-file rolling count limits apply only to
+    // automatic snapshots so named manual checkpoints are never quietly evicted.
     for (const item of all) {
+      if (isManualCheckpoint(item.snapshot)) continue
       if (now - item.snapshot.createdAt > this.maxAgeMs) deleted.add(item.path)
     }
 
-    const byFile = new Map<string, Array<{ path: string; snapshot: StoredLocalHistorySnapshot }>>()
+    const autoByFile = new Map<
+      string,
+      Array<{ path: string; snapshot: StoredLocalHistorySnapshot }>
+    >()
     for (const item of all) {
-      if (deleted.has(item.path)) continue
-      const fileSnapshots = byFile.get(item.snapshot.filePath) ?? []
+      if (deleted.has(item.path) || isManualCheckpoint(item.snapshot)) continue
+      const fileSnapshots = autoByFile.get(item.snapshot.filePath) ?? []
       fileSnapshots.push(item)
-      byFile.set(item.snapshot.filePath, fileSnapshots)
+      autoByFile.set(item.snapshot.filePath, fileSnapshots)
     }
-    for (const fileSnapshots of byFile.values()) {
+    for (const fileSnapshots of autoByFile.values()) {
       fileSnapshots.sort((left, right) => compareNewestFirst(left.snapshot, right.snapshot))
       for (const item of fileSnapshots.slice(this.maxSnapshotsPerFile)) deleted.add(item.path)
     }
 
-    const retained = all
-      .filter((item) => !deleted.has(item.path))
+    // Reserve byte budget for manual checkpoints first so auto snapshot churn
+    // never evicts named checkpoints, while still deleting excess auto history.
+    const remaining = all.filter((item) => !deleted.has(item.path))
+    const retainedManual = remaining
+      .filter((item) => isManualCheckpoint(item.snapshot))
       .sort((left, right) => compareNewestFirst(left.snapshot, right.snapshot))
+    const retainedAuto = remaining
+      .filter((item) => !isManualCheckpoint(item.snapshot))
+      .sort((left, right) => compareNewestFirst(left.snapshot, right.snapshot))
+
     let totalBytes = 0
-    for (const item of retained) {
+    for (const item of [...retainedManual, ...retainedAuto]) {
       if (totalBytes + item.snapshot.size > this.maxTotalBytes) {
         deleted.add(item.path)
       } else {

@@ -40,6 +40,14 @@ const createService = (): DocumentIntelligenceHandlerService => ({
   listSnapshots: vi.fn(async() => []),
   getSnapshot: vi.fn(async() => null),
   deleteSnapshot: vi.fn(async() => false),
+  renameSnapshot: vi.fn(async(request) => ({
+    id: request.id,
+    filePath: request.filePath,
+    createdAt: 1,
+    reason: 'manual' as const,
+    label: request.label,
+    size: 0
+  })),
   restoreSnapshot: vi.fn(async() => ({
     id: 'snapshot-1',
     filePath: '/docs/note.md',

@@ -3,9 +3,6 @@
     class="side-bar-toc"
     :class="[{ 'side-bar-toc-overflow': !wordWrapInToc, 'side-bar-toc-wordwrap': wordWrapInToc }]"
   >
-    <div class="title">
-      {{ t('sideBar.toc.title') }}
-    </div>
     <div class="toc-toolbar">
       <el-input
         v-model="searchQuery"
@@ -227,19 +224,11 @@ const handleClick = (data: { slug?: unknown }): void => {
   flex-direction: column;
 }
 
-.side-bar-toc .title {
-  color: var(--text-primary);
-  font-weight: 600;
-  font-size: var(--font-ui-lg);
-  margin: 16px 0 10px;
-  padding-left: 25px;
-}
-
 .side-bar-toc .toc-toolbar {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 10px 8px 10px;
+  margin: 10px 10px 8px 10px;
 }
 
 .side-bar-toc .toc-toolbar .el-input {

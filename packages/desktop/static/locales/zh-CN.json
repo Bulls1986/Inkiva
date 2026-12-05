@@ -13,6 +13,7 @@
       "openFolder": "打开文件夹…",
       "openRecent": "打开最近",
       "recoveryContents": "恢复内容…",
+      "localHistory": "本地历史…",
       "clearRecentlyUsed": "清除最近使用",
       "save": "保存",
       "saveAs": "另存为…",
@@ -287,19 +288,51 @@
         "import": "导入",
         "unknown": "快照"
       },
+      "tabLinks": "链接",
+      "tabHistory": "历史",
+      "checkpointBadge": "检查点",
+      "checkpointsHeading": "命名检查点",
+      "snapshotsHeading": "自动快照",
+      "createCheckpoint": "保存命名检查点",
+      "checkpointPlaceholder": "输入检查点名称（1–40 字）",
+      "saveCheckpoint": "保存",
+      "renameCheckpoint": "重命名检查点",
+      "deleteCheckpoint": "删除检查点",
+      "confirmDeleteCheckpointTitle": "确认删除该检查点？",
+      "confirmDeleteCheckpointBody": "仅移除此检查点快照，源 Markdown 文件不会被修改或删除。",
+      "confirmDelete": "确认删除",
+      "checkpointSaveFirst": "请先保存文件后再创建检查点。",
+      "checkpointNameError": "检查点名称不能为空且不超过 40 个字符。",
+      "checkpointLimitReached": "当前文件已达到 20 个手动检查点上限，请先手动清理旧检查点。",
+      "diffView": "差异对比 (Diff)",
+      "rawView": "纯文本原文",
+      "onlyChangedLines": "仅看变更行",
+      "copyOldSegment": "复制旧段",
+      "copied": "已复制",
+      "expandUnchanged": "展开 {count} 行未变更上下文",
+      "computingDiff": "正在计算版本差异…",
+      "noDiffChanges": "与当前编辑器内容完全一致。",
+      "readonlyCompareNote": "只读预览：未修改当前文档",
+      "restoreVersionProtected": "恢复此版本（将先存保护点）",
+      "previewCompareHeading": "本地历史对比：{name} — {date}",
+      "confirmRestoreProtectedBody": "恢复前系统会自动为当前内容留存一条“恢复前自动保护”快照，允许一键撤销或再次回溯。",
       "errors": {
         "load": "无法加载文档信息。",
         "sync": "无法更新文档信息。",
         "restore": "无法恢复此快照。",
         "restore-unsaved": "恢复前请先保存当前修改。",
-        "restore-stale": "恢复完成前文件已发生变化，未覆盖任何内容。"
+        "restore-stale": "恢复完成前文件已发生变化，未覆盖任何内容。",
+        "checkpoint-limit": "当前文件已达到 20 个手动检查点上限，请先手动清理旧检查点。",
+        "checkpoint-invalid": "检查点名称不能为空且不超过 40 个字符。",
+        "checkpoint-unsaved": "请先保存文件后再创建检查点。"
       }
     },
     "icons": {
       "files": "文件",
       "search": "搜索",
       "toc": "大纲",
-      "documentIntelligence": "文档信息",
+      "documentIntelligence": "链接与历史",
+      "documentIntelligenceShort": "关联",
       "settings": "设置"
     }
   },
@@ -1171,7 +1204,11 @@
     "unknownTime": "时间未知",
     "openCopyError": "恢复稿无法打开。",
     "externalChangeError": "文件已在外部更改。已停止替换，请重新比较，或作为新文档打开后另存为。",
-    "replaceError": "无法替换文件。"
+    "replaceError": "无法替换文件。",
+    "savedGroupHeader": "已保存文档恢复",
+    "untitledGroupHeader": "未命名草稿恢复",
+    "discardUntitledTitle": "确认放弃这份未命名草稿？",
+    "discardUntitledDetail": "放弃后将清理这份未保存的临时草稿，且无法找回。"
   },
   "editor": {
     "linkCompletion": {
