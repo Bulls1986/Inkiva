@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { DocTab, DocTabId } from '@/lib/docs-nav'
 import { DOC_TABS } from '@/lib/docs-nav'
 import { DOWNLOAD } from '@/lib/downloads'
@@ -9,6 +9,38 @@ import { GitHubIcon } from '@/components/Icons'
 import { useSidebar } from './sidebar-context'
 
 const STORAGE_KEY = 'inkiva-doc-groups'
+const EMPTY_COLLAPSED: Record<string, boolean> = {}
+const groupListeners = new Set<() => void>()
+let cachedRaw: string | null = null
+let cachedCollapsed: Record<string, boolean> = EMPTY_COLLAPSED
+
+function subscribeCollapsed(listener: () => void): () => void {
+  groupListeners.add(listener)
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === STORAGE_KEY) listener()
+  }
+  window.addEventListener('storage', onStorage)
+  return () => {
+    groupListeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+function getCollapsedSnapshot(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw === cachedRaw) return cachedCollapsed
+    cachedRaw = raw
+    cachedCollapsed = raw ? (JSON.parse(raw) as Record<string, boolean>) : EMPTY_COLLAPSED
+    return cachedCollapsed
+  } catch {
+    return EMPTY_COLLAPSED
+  }
+}
+
+function getServerCollapsedSnapshot(): Record<string, boolean> {
+  return EMPTY_COLLAPSED
+}
 
 type Props = {
   activeTab: DocTabId
@@ -18,27 +50,24 @@ type Props = {
 export default function DocsSidebar({ activeTab, activeHref }: Props) {
   const tab = DOC_TABS.find((t) => t.id === activeTab) ?? DOC_TABS[0]
   const { open, setOpen } = useSidebar()
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsed,
+    getCollapsedSnapshot,
+    getServerCollapsedSnapshot
+  )
 
-  useEffect(() => {
+  function toggleGroup(key: string) {
+    const current = getCollapsedSnapshot()
+    const next = { ...current, [key]: !current[key] }
     try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) setCollapsed(JSON.parse(raw))
+      const serialized = JSON.stringify(next)
+      localStorage.setItem(STORAGE_KEY, serialized)
+      cachedRaw = serialized
+      cachedCollapsed = next
     } catch {
       /* ignore */
     }
-  }, [])
-
-  function toggleGroup(key: string) {
-    setCollapsed((prev) => {
-      const next = { ...prev, [key]: !prev[key] }
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      } catch {
-        /* ignore */
-      }
-      return next
-    })
+    groupListeners.forEach((listener) => listener())
   }
 
   const alternateHref = activeTab === 'zh'

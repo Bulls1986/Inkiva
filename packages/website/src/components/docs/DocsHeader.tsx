@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { DOWNLOAD } from '@/lib/downloads'
 import { useToggleTheme } from '@/hooks/useTheme'
 import { GitHubIcon, MoonIcon, SearchIcon, SunIcon } from '@/components/Icons'
@@ -10,13 +10,17 @@ type Props = {
   onSearchOpen: () => void
 }
 
+const emptySubscribe = () => () => {}
+const getShortcutSnapshot = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K')
+const getServerShortcutSnapshot = () => '⌘K'
+
 export default function DocsHeader({ onSearchOpen }: Props) {
   const toggleTheme = useToggleTheme()
-  const [shortcut, setShortcut] = useState<string | null>(null)
-
-  useEffect(() => {
-    setShortcut(/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K')
-  }, [])
+  const shortcut = useSyncExternalStore(
+    emptySubscribe,
+    getShortcutSnapshot,
+    getServerShortcutSnapshot
+  )
 
   return (
     <header className="dochdr">
@@ -36,7 +40,7 @@ export default function DocsHeader({ onSearchOpen }: Props) {
           <SearchIcon />
           <span className="ph">Search docs…</span>
           <span className="kbd" suppressHydrationWarning>
-            {shortcut ?? '⌘K'}
+            {shortcut}
           </span>
         </button>
         <div className="dochdr-right">
