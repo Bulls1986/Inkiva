@@ -443,3 +443,178 @@ export const buildKnownDimensionsMap = (
   }
   return out
 }
+
+export interface AuthorImageLocation {
+  index: number
+  line: number
+  ch: number
+  length: number
+  rawSrc: string
+  alt: string
+}
+
+/**
+ * Locate every author image reference in original 0-based `{ line, ch }` markdown
+ * coordinates (same inclusion/order semantics as `extractAuthorImageReferencesFromMarkdown`),
+ * skipping frontmatter, fenced code blocks, HTML comments, and inline code spans.
+ */
+export const findAuthorImageLocationsInMarkdown = (markdown: string): AuthorImageLocation[] => {
+  const lines = markdown.replace(/^\uFEFF/, '').split(/\r?\n/)
+  let bodyStartLine = 0
+  const firstLine = lines[0]?.trim()
+  if (firstLine === '---' || firstLine === '+++') {
+    for (let i = 1; i < lines.length; i += 1) {
+      const trimmed = lines[i].trim()
+      if (firstLine === '---' ? (trimmed === '---' || trimmed === '...') : trimmed === '+++') {
+        bodyStartLine = i + 1
+        break
+      }
+    }
+  }
+
+  // First collect reference-link definitions outside fences/comments so undefined ![alt][ref] stays excluded.
+  const refDefs = new Map<string, string>()
+  {
+    let inFence = false
+    let fenceChar = ''
+    let fenceLen = 0
+    let inComment = false
+    for (let i = bodyStartLine; i < lines.length; i += 1) {
+      const line = lines[i]
+      if (inComment) {
+        if (line.includes('-->')) inComment = false
+        continue
+      }
+      const fm = FENCE_RE.exec(line)
+      if (fm) {
+        const marker = fm[1]
+        if (!inFence) {
+          inFence = true
+          fenceChar = marker[0]
+          fenceLen = marker.length
+          continue
+        } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+          inFence = false
+          continue
+        }
+      }
+      if (inFence) continue
+      const trimmed = line.trim()
+      if (trimmed.startsWith('<!--')) {
+        if (!trimmed.includes('-->')) inComment = true
+        continue
+      }
+      const refMatch = REF_DEF_RE.exec(line)
+      if (refMatch) {
+        refDefs.set(refMatch[1].trim().toLowerCase(), refMatch[2].trim())
+      }
+    }
+  }
+
+  const out: AuthorImageLocation[] = []
+  const tokenRe =
+    /!\[([^\]]*)\]\(\s*(?:<([^<>\r\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)|!\[([^\]]*)\]\[([^\]]*)\]|<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi
+
+  let inFence = false
+  let fenceChar = ''
+  let fenceLen = 0
+  let inComment = false
+
+  for (let lineIdx = bodyStartLine; lineIdx < lines.length; lineIdx += 1) {
+    const rawLine = lines[lineIdx]
+    if (inComment) {
+      const closeAt = rawLine.indexOf('-->')
+      if (closeAt === -1) continue
+      inComment = false
+      // Mask characters up through -->
+      const masked = ' '.repeat(closeAt + 3) + rawLine.slice(closeAt + 3)
+      lines[lineIdx] = masked
+    }
+
+    const line = lines[lineIdx]
+    const fm = FENCE_RE.exec(line)
+    if (fm) {
+      const marker = fm[1]
+      if (!inFence) {
+        inFence = true
+        fenceChar = marker[0]
+        fenceLen = marker.length
+        continue
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+        inFence = false
+        continue
+      }
+    }
+    if (inFence || REF_DEF_RE.test(line)) continue
+
+    // Mask inline code spans and same-line HTML comments preserving column offsets.
+    let maskedLine = stripInlineCode(line).replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
+    const openComment = maskedLine.indexOf('<!--')
+    if (openComment !== -1) {
+      maskedLine = maskedLine.slice(0, openComment)
+      inComment = true
+    }
+
+    tokenRe.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = tokenRe.exec(maskedLine)) !== null) {
+      if (match[2] !== undefined || match[3] !== undefined) {
+        out.push({
+          index: out.length,
+          line: lineIdx,
+          ch: match.index,
+          length: match[0].length,
+          rawSrc: (match[2] ?? match[3] ?? '').trim(),
+          alt: (match[1] ?? '').trim()
+        })
+      } else if (match[4] !== undefined) {
+        const alt = match[4].trim()
+        const refLabel = (match[5] || alt).trim()
+        const defUrl = refDefs.get(refLabel.toLowerCase()) ?? ''
+        if (!defUrl) continue
+        out.push({
+          index: out.length,
+          line: lineIdx,
+          ch: match.index,
+          length: match[0].length,
+          rawSrc: defUrl,
+          alt
+        })
+      } else {
+        const tag = match[0]
+        const rawSrcAttr = parseHtmlAttr(tag, 'src') ?? ''
+        const rawSrcsetAttr = parseHtmlAttr(tag, 'srcset') ?? ''
+        const rawSrc = rawSrcAttr || extractFirstSrcsetUrl(rawSrcsetAttr)
+        if (!rawSrc) continue
+        out.push({
+          index: out.length,
+          line: lineIdx,
+          ch: match.index,
+          length: tag.length,
+          rawSrc,
+          alt: parseHtmlAttr(tag, 'alt') ?? ''
+        })
+      }
+    }
+  }
+
+  return out
+}
+
+export const pickAuthorImageLocation = (
+  markdown: string,
+  target: { index: number; alt?: string; displayName?: string }
+): AuthorImageLocation | null => {
+  const locations = findAuthorImageLocationsInMarkdown(markdown)
+  if (locations.length === 0) return null
+  const normalizedDisplay = (target.displayName ?? '').trim().toLowerCase()
+  return (
+    locations[target.index] ??
+    locations.find(
+      (loc) => normalizedDisplay && loc.rawSrc.toLowerCase().includes(normalizedDisplay)
+    ) ??
+    locations.find((loc) => target.alt && loc.alt === target.alt) ??
+    locations[0] ??
+    null
+  )
+}

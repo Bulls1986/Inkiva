@@ -247,6 +247,7 @@ export interface IpcInvokeChannels {
   'mt::clipboard::read-text': { args: []; ret: string }
   'mt::cmd::exists': { args: [name: string]; ret: boolean }
   'mt::fonts::list': { args: []; ret: string[] }
+  'mt::import::pick-files': { args: []; ret: string[] }
   'mt::update-get-status': { args: []; ret: UpdateStatus }
   'mt::fs-trash-item': { args: [pathname: string]; ret: void }
   'mt::fs::copy': { args: [src: string, dest: string]; ret: void }
@@ -498,6 +499,9 @@ export interface IpcMainEventChannels {
   'mt::open-directory': [directoryPath: string]
   'mt::open-local-history': []
   'mt::open-recovery-center': []
+  'mt::show-import-dialog': []
+  'mt::quick-export-pdf': []
+  'mt::import-html': [payload: { filename: string; html: string }]
   'mt::open-new-tab': [
     markdownDocument: MarkdownDocument | null,
     options?: TabOptions,

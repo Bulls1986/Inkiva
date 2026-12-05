@@ -91,6 +91,7 @@ declare global {
     closeWindow(): void
     toggleAutoSave(): void
     importFile(): void
+    pickImportFiles(): Promise<string[]>
     toggleAlwaysOnTop(): void
     setPreference(partial: PreferencePatch): void
     openSettings(): void

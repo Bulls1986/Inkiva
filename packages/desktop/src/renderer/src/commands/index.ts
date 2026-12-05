@@ -161,6 +161,14 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.quick-export-pdf',
+        description: 'Quick Export PDF (Last Settings)',
+        execute: async() => {
+          await delay(50)
+          bus.emit('quick-export-pdf')
+        }
+      },
+      {
         id: 'file.export-file-again',
         execute: async() => {
           bus.emit('export-again')

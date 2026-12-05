@@ -42,6 +42,7 @@
           v-if="isPdf"
           class="dialog-preview"
           @jump-to-settings="handleJumpToSettings"
+          @locate-editor="handleLocateEditor"
         />
 
         <div
@@ -49,13 +50,6 @@
           class="dialog-settings"
         >
           <el-tabs v-model="activeName">
-            <el-tab-pane
-              :label="t('exportSettings.info.label')"
-              name="info"
-            >
-              <span class="text">{{ t('exportSettings.info.description') }}</span>
-            </el-tab-pane>
-
             <el-tab-pane
               :label="t('exportSettings.page.label')"
               name="page"
@@ -254,6 +248,15 @@
                     {{ t('exportSettings.page.marginRangeError') }}
                   </p>
                 </div>
+
+                <bool
+                  data-testid="pdf-avoid-split-toggle"
+                  :description="t('exportSettings.page.avoidCodeAndTableSplit')"
+                  :bool="avoidPageBreakInside"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('avoidPageBreakInside', value)"
+                />
               </div>
             </el-tab-pane>
 
@@ -348,33 +351,64 @@
                 hide-status
                 :on-change="(value: unknown) => onSelectChange('headerType', value)"
               />
-              <text-box
+              <div
                 v-if="headerType === 2"
-                :description="t('exportSettings.headerFooter.leftHeaderText')"
-                :input="headerTextLeft"
-                :emit-time="0"
-                hide-colon
-                hide-status
-                :on-change="(value: unknown) => onSelectChange('headerTextLeft', value)"
-              />
-              <text-box
+                @focusin="activeHeaderTarget = 'headerTextLeft'"
+              >
+                <text-box
+                  :description="t('exportSettings.headerFooter.leftHeaderText')"
+                  :input="headerTextLeft"
+                  :emit-time="0"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('headerTextLeft', value)"
+                />
+              </div>
+              <div
                 v-if="headerType !== 0"
-                :description="t('exportSettings.headerFooter.mainHeaderText')"
-                :input="headerTextCenter"
-                :emit-time="0"
-                hide-colon
-                hide-status
-                :on-change="(value: unknown) => onSelectChange('headerTextCenter', value)"
-              />
-              <text-box
+                @focusin="activeHeaderTarget = 'headerTextCenter'"
+              >
+                <text-box
+                  :description="t('exportSettings.headerFooter.mainHeaderText')"
+                  :input="headerTextCenter"
+                  :emit-time="0"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('headerTextCenter', value)"
+                />
+              </div>
+              <div
                 v-if="headerType === 2"
-                :description="t('exportSettings.headerFooter.rightHeaderText')"
-                :input="headerTextRight"
-                :emit-time="0"
-                hide-colon
-                hide-status
-                :on-change="(value: unknown) => onSelectChange('headerTextRight', value)"
-              />
+                @focusin="activeHeaderTarget = 'headerTextRight'"
+              >
+                <text-box
+                  :description="t('exportSettings.headerFooter.rightHeaderText')"
+                  :input="headerTextRight"
+                  :emit-time="0"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('headerTextRight', value)"
+                />
+              </div>
+              <div
+                v-if="isPdf && headerType !== 0"
+                class="variable-chips-group"
+              >
+                <span class="variable-chips-label">{{ t('exportSettings.headerFooter.variableChipsLabel') }}</span>
+                <div class="variable-chips">
+                  <button
+                    v-for="chip in headerFooterVariableChips"
+                    :key="`header-${chip.key}`"
+                    type="button"
+                    class="variable-chip"
+                    :data-testid="`pdf-hf-chip-${chip.key}`"
+                    :title="chip.token"
+                    @click="insertHeaderFooterVariable('header', chip.token)"
+                  >
+                    {{ t(chip.labelKey) }}
+                  </button>
+                </div>
+              </div>
 
               <cur-select
                 :description="t('exportSettings.headerFooter.footerType')"
@@ -384,33 +418,64 @@
                 hide-status
                 :on-change="(value: unknown) => onSelectChange('footerType', value)"
               />
-              <text-box
+              <div
                 v-if="footerType === 2"
-                :description="t('exportSettings.headerFooter.leftFooterText')"
-                :input="footerTextLeft"
-                :emit-time="0"
-                hide-colon
-                hide-status
-                :on-change="(value: unknown) => onSelectChange('footerTextLeft', value)"
-              />
-              <text-box
+                @focusin="activeFooterTarget = 'footerTextLeft'"
+              >
+                <text-box
+                  :description="t('exportSettings.headerFooter.leftFooterText')"
+                  :input="footerTextLeft"
+                  :emit-time="0"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('footerTextLeft', value)"
+                />
+              </div>
+              <div
                 v-if="footerType !== 0"
-                :description="t('exportSettings.headerFooter.mainFooterText')"
-                :input="footerTextCenter"
-                :emit-time="0"
-                hide-colon
-                hide-status
-                :on-change="(value: unknown) => onSelectChange('footerTextCenter', value)"
-              />
-              <text-box
+                @focusin="activeFooterTarget = 'footerTextCenter'"
+              >
+                <text-box
+                  :description="t('exportSettings.headerFooter.mainFooterText')"
+                  :input="footerTextCenter"
+                  :emit-time="0"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('footerTextCenter', value)"
+                />
+              </div>
+              <div
                 v-if="footerType === 2"
-                :description="t('exportSettings.headerFooter.rightFooterText')"
-                :input="footerTextRight"
-                :emit-time="0"
-                hide-colon
-                hide-status
-                :on-change="(value: unknown) => onSelectChange('footerTextRight', value)"
-              />
+                @focusin="activeFooterTarget = 'footerTextRight'"
+              >
+                <text-box
+                  :description="t('exportSettings.headerFooter.rightFooterText')"
+                  :input="footerTextRight"
+                  :emit-time="0"
+                  hide-colon
+                  hide-status
+                  :on-change="(value: unknown) => onSelectChange('footerTextRight', value)"
+                />
+              </div>
+              <div
+                v-if="isPdf && footerType !== 0"
+                class="variable-chips-group"
+              >
+                <span class="variable-chips-label">{{ t('exportSettings.headerFooter.variableChipsLabel') }}</span>
+                <div class="variable-chips">
+                  <button
+                    v-for="chip in headerFooterVariableChips"
+                    :key="`footer-${chip.key}`"
+                    type="button"
+                    class="variable-chip"
+                    :data-testid="`pdf-hf-footer-chip-${chip.key}`"
+                    :title="chip.token"
+                    @click="insertHeaderFooterVariable('footer', chip.token)"
+                  >
+                    {{ t(chip.labelKey) }}
+                  </button>
+                </div>
+              </div>
 
               <bool
                 v-if="isPdf"
@@ -541,6 +606,16 @@
               {{ t('exportSettings.cancel') }}
             </button>
             <button
+              v-if="hasPdfHistory"
+              type="button"
+              class="button-plain"
+              data-testid="pdf-preview-quick-export"
+              :disabled="isBusy || hasInvalidMargin"
+              @click="() => runQuickPdfExport(false)"
+            >
+              {{ t('exportSettings.quickExportPdf') }}
+            </button>
+            <button
               v-if="!hasPreviewButton"
               ref="generateButtonRef"
               type="button"
@@ -593,7 +668,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import bus from '../../bus'
-import { loadExportSettings, saveExportSettings } from './persistence'
+import {
+  canCompleteQuickExportWithoutDialog,
+  hasSavedPdfExportHistory,
+  loadExportSettings,
+  markPdfExportHistorySaved,
+  saveExportSettings
+} from './persistence'
+import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
 import Bool from '@/prefComponents/common/bool/index.vue'
 import CurSelect from '@/prefComponents/common/select/index.vue'
 import FontTextBox from '@/prefComponents/common/fontTextBox/index.vue'
@@ -652,7 +734,8 @@ const themesLoaded = ref(false)
 const isPrintable = ref(true)
 const showExportSettingsDialog = ref(false)
 const hiddenForNativeSave = ref(false)
-const activeName = ref('info')
+const activeName = ref('page')
+const hasPdfHistory = ref(hasSavedPdfExportHistory())
 const htmlTitle = ref('')
 const pageSize = ref('A4')
 const pageSizeWidth = ref(210)
@@ -662,6 +745,7 @@ const pageMarginTop = ref(20)
 const pageMarginRight = ref(15)
 const pageMarginBottom = ref(20)
 const pageMarginLeft = ref(15)
+const avoidPageBreakInside = ref(true)
 const fontSettingsOverwrite = ref(false)
 const fontFamily = ref('Default')
 const fontSize = ref(14)
@@ -740,8 +824,42 @@ const persistableSettings: Record<string, Ref<unknown>> = {
   headerFooterCustomize,
   headerFooterStyled,
   headerFooterFontSize,
+  avoidPageBreakInside,
   tocTitle,
   tocIncludeTopHeading
+}
+
+type HeaderFieldKey = 'headerTextLeft' | 'headerTextCenter' | 'headerTextRight'
+type FooterFieldKey = 'footerTextLeft' | 'footerTextCenter' | 'footerTextRight'
+
+const activeHeaderTarget = ref<HeaderFieldKey>('headerTextCenter')
+const activeFooterTarget = ref<FooterFieldKey>('footerTextCenter')
+
+const headerFooterVariableChips = [
+  { key: 'title', token: '{{title}}', labelKey: 'exportSettings.headerFooter.chipTitle' },
+  { key: 'filename', token: '{{filename}}', labelKey: 'exportSettings.headerFooter.chipFilename' },
+  { key: 'date', token: '{{date}}', labelKey: 'exportSettings.headerFooter.chipDate' },
+  { key: 'page', token: '{{page}}', labelKey: 'exportSettings.headerFooter.chipPage' },
+  { key: 'pages', token: '{{pages}}', labelKey: 'exportSettings.headerFooter.chipPages' }
+] as const
+
+const insertHeaderFooterVariable = (section: 'header' | 'footer', token: string) => {
+  const headerRefs: Record<HeaderFieldKey, Ref<string>> = {
+    headerTextLeft,
+    headerTextCenter,
+    headerTextRight
+  }
+  const footerRefs: Record<FooterFieldKey, Ref<string>> = {
+    footerTextLeft,
+    footerTextCenter,
+    footerTextRight
+  }
+  const targetRef =
+    section === 'header'
+      ? (headerType.value === 1 ? headerTextCenter : headerRefs[activeHeaderTarget.value])
+      : (footerType.value === 1 ? footerTextCenter : footerRefs[activeFooterTarget.value])
+  const current = targetRef.value ?? ''
+  targetRef.value = current ? `${current}${token}` : token
 }
 
 const restoreExportSettings = () => {
@@ -761,12 +879,15 @@ watch(Object.values(persistableSettings), () => {
 
 onMounted(() => {
   restoreExportSettings()
+  hasPdfHistory.value = hasSavedPdfExportHistory()
   bus.on('showExportDialog', showDialog)
+  bus.on('quick-export-pdf', handleQuickExportFromMenu)
   bus.on('language-changed', updateTranslations)
 })
 
 onBeforeUnmount(() => {
   bus.off('showExportDialog', showDialog)
+  bus.off('quick-export-pdf', handleQuickExportFromMenu)
   bus.off('language-changed', updateTranslations)
 })
 
@@ -809,9 +930,10 @@ const showDialog = (type: unknown) => {
   })
   exportType.value = exportTypeValue
   isPrintable.value = exportTypeValue !== 'styledHtml'
-  if (!isPrintable.value && (activeName.value === 'header' || activeName.value === 'page')) {
-    activeName.value = 'info'
+  if (!isPrintable.value && activeName.value === 'header') {
+    activeName.value = 'page'
   }
+  hasPdfHistory.value = hasSavedPdfExportHistory()
 
   showExportSettingsDialog.value = true
   if (exportTypeValue !== 'pdf' || repeatExport.value) {
@@ -922,6 +1044,7 @@ const collectOptions = (): Record<string, unknown> => {
     pageMarginRight: pageMarginRight.value,
     pageMarginBottom: pageMarginBottom.value,
     pageMarginLeft: pageMarginLeft.value,
+    avoidPageBreakInside: avoidPageBreakInside.value,
     autoNumberingHeadings: autoNumberingHeadings.value,
     showFrontMatter: showFrontMatter.value,
     theme: theme.value === 'default' ? null : theme.value,
@@ -1079,8 +1202,10 @@ const handleSavePreview = async () => {
     hiddenForNativeSave.value = false
     if (sessionAtSave === dialogSession) {
       if (outcome === 'saved') {
+        markPdfExportHistorySaved()
+        hasPdfHistory.value = true
         showExportSettingsDialog.value = false
-      } else {
+      } else if (showExportSettingsDialog.value) {
         await nextTick()
         const focusTarget =
           previewState.status === 'ready'
@@ -1090,6 +1215,77 @@ const handleSavePreview = async () => {
       }
     }
   }
+}
+
+const openPdfDialogFallback = () => {
+  showExportSettingsDialog.value = true
+  hiddenForNativeSave.value = false
+  if (!themesLoaded.value) {
+    themesLoaded.value = true
+    loadThemesFromDisk()
+  }
+}
+
+const runQuickPdfExport = async (fromMenu: boolean): Promise<void> => {
+  if (fromMenu) {
+    if (!editorStore.currentFile) return
+    restoreExportSettings()
+    if (!hasSavedPdfExportHistory()) {
+      showDialog('pdf')
+      return
+    }
+    dialogSession += 1
+    exportType.value = 'pdf'
+    isPrintable.value = true
+    repeatExport.value = false
+    showPageNumber.value = false
+    activeName.value = 'page'
+    if (hasInvalidMargin.value) {
+      openPdfDialogFallback()
+      return
+    }
+  } else if (hasInvalidMargin.value) {
+    activeName.value = 'page'
+    return
+  }
+
+  const sessionAtQuick = dialogSession
+  try {
+    await requestPdfPreviewFromEditor(collectOptions())
+  } catch {
+    openPdfDialogFallback()
+    return
+  }
+  if (sessionAtQuick !== dialogSession) return
+
+  if (
+    !canCompleteQuickExportWithoutDialog({
+      hasHistory: true,
+      status: previewState.status,
+      layoutProblem: previewState.layoutProblem,
+      missingCount: effectiveMissingCount.value
+    })
+  ) {
+    openPdfDialogFallback()
+    return
+  }
+
+  await handleSavePreview()
+}
+
+const handleQuickExportFromMenu = () => {
+  runQuickPdfExport(true).catch(() => {})
+}
+
+const handleLocateEditor = (item: PdfPreviewMissingImageSummary) => {
+  handleCancelPreview()
+  nextTick(() => {
+    bus.emit('locate-export-image-in-editor', {
+      index: item.index,
+      alt: item.alt,
+      displayName: item.displayName
+    })
+  }).catch(() => {})
 }
 
 const handleCancelPreview = () => {
@@ -1123,6 +1319,7 @@ const onSelectChange = (key: string, value: unknown) => {
     headerFooterFontSize,
     tocIncludeTopHeading,
     showPageNumber,
+    avoidPageBreakInside,
     tocTitle
   }
   if (key in state) {
@@ -1364,6 +1561,52 @@ const loadThemesFromDisk = async () => {
   margin: 6px 0 0 0;
   font-size: 12px;
   color: var(--color-danger-text);
+}
+
+.variable-chips-group {
+  margin: 6px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.variable-chips-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.variable-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.variable-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--surface-hover);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms),
+    border-color var(--motion-fast, 120ms),
+    color var(--motion-fast, 120ms);
+}
+
+.variable-chip:hover,
+.variable-chip:active {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.variable-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .button-controlls {

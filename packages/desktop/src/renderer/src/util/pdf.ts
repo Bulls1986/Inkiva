@@ -9,6 +9,23 @@ import { escapeHTML, unescapeHTML, generateGithubSlug } from '@muyajs/core'
 import { deepClone } from '../util'
 import type { HeaderFooterPart } from './exportHtml'
 import { sanitize, EXPORT_DOMPURIFY_CONFIG } from '../util/dompurify'
+import {
+  extractDocumentFirstH1,
+  formatLocalDateYYYYMMDD,
+  resolvePdfHeaderFooterContext,
+  expandHeaderFooterVariables,
+  resolveHeaderFooterPart,
+  type PdfHeaderFooterContext
+} from '@shared/pdf/headerFooterVariables'
+
+export {
+  extractDocumentFirstH1,
+  formatLocalDateYYYYMMDD,
+  resolvePdfHeaderFooterContext,
+  expandHeaderFooterVariables,
+  resolveHeaderFooterPart,
+  type PdfHeaderFooterContext
+}
 
 export interface PdfCssOptions {
   type?: string
@@ -27,6 +44,8 @@ export interface PdfCssOptions {
   footer?: HeaderFooterPart | null
   headerFooterStyled?: boolean
   pageNumbers?: boolean
+  avoidPageBreakInside?: boolean
+  headerFooterContext?: Partial<PdfHeaderFooterContext>
   [key: string]: unknown
 }
 
@@ -67,22 +86,42 @@ const resolveHeaderFooterFontFamily = (fontFamily: string | undefined, theme: st
   return FALLBACK_FONT_FAMILIES
 }
 
-const cssCellContent = (raw?: string): string => {
+const CELL_TOKEN_RE = /(\{\{(?:pages?|title|filename|date)\}\})/g
+
+const cssCellContent = (
+  raw?: string,
+  context?: Partial<PdfHeaderFooterContext>
+): string => {
   const value = raw ?? ''
   if (!value) {
     // Space fallback keeps empty 3-column margin boxes materialized so divider
     // borders span continuously without gaps when adjacent cells are empty.
     return '" "'
   }
-  if (!value.includes('{{page')) {
-    return `"${escapeCssString(value) || ' '}"`
+  const tokens = value.split(CELL_TOKEN_RE).filter(Boolean)
+  const parts: string[] = []
+  for (const token of tokens) {
+    if (token === '{{page}}') {
+      parts.push('counter(page)')
+      continue
+    }
+    if (token === '{{pages}}') {
+      parts.push('counter(pages)')
+      continue
+    }
+    if (
+      context &&
+      (token === '{{title}}' || token === '{{filename}}' || token === '{{date}}')
+    ) {
+      const key = token.slice(2, -2) as keyof PdfHeaderFooterContext
+      const expanded = typeof context[key] === 'string' ? (context[key] as string) : token
+      if (expanded) {
+        parts.push(`"${escapeCssString(expanded)}"`)
+      }
+      continue
+    }
+    parts.push(`"${escapeCssString(token)}"`)
   }
-  const tokens = value.split(/(\{\{pages?\}\})/g).filter(Boolean)
-  const parts = tokens.map((token) => {
-    if (token === '{{page}}') return 'counter(page)'
-    if (token === '{{pages}}') return 'counter(pages)'
-    return `"${escapeCssString(token)}"`
-  })
   return parts.join(' ') || '" "'
 }
 
@@ -93,8 +132,17 @@ const buildPageMarginCss = (params: {
   headerFooterStyled?: boolean
   fontFamilyCss: string
   fontSizePx: number
+  headerFooterContext?: Partial<PdfHeaderFooterContext>
 }): string => {
-  const { edge, part, theme, headerFooterStyled, fontFamilyCss, fontSizePx } = params
+  const {
+    edge,
+    part,
+    theme,
+    headerFooterStyled,
+    fontFamilyCss,
+    fontSizePx,
+    headerFooterContext
+  } = params
   const isTop = edge === 'top'
   const prefix = isTop ? '@top' : '@bottom'
   // Preserve 3-state border inheritance: undefined inherits academic/liber border.
@@ -113,7 +161,7 @@ const buildPageMarginCss = (params: {
   if (part.type === 1) {
     const pad = isTop ? '0 0 2px 0' : '2px 0 0 0'
     return (
-      `${prefix}-center{content:${cssCellContent(part.center)};` +
+      `${prefix}-center{content:${cssCellContent(part.center, headerFooterContext)};` +
       `width:100%;max-width:100%;padding:${pad};text-align:center;${baseDecl}}`
     )
   }
@@ -122,11 +170,11 @@ const buildPageMarginCss = (params: {
   const padCenter = isTop ? '0 7px 2px 7px' : '2px 7px 0 7px'
   const padRight = isTop ? '0 0 2px 7px' : '2px 0 0 7px'
   return (
-    `${prefix}-left{content:${cssCellContent(part.left)};` +
+    `${prefix}-left{content:${cssCellContent(part.left, headerFooterContext)};` +
     `width:33.333%;max-width:33.333%;padding:${padLeft};text-align:left;${baseDecl}}` +
-    `${prefix}-center{content:${cssCellContent(part.center)};` +
+    `${prefix}-center{content:${cssCellContent(part.center, headerFooterContext)};` +
     `width:33.333%;max-width:33.333%;padding:${padCenter};text-align:center;${baseDecl}}` +
-    `${prefix}-right{content:${cssCellContent(part.right)};` +
+    `${prefix}-right{content:${cssCellContent(part.right, headerFooterContext)};` +
     `width:33.333%;max-width:33.333%;padding:${padRight};text-align:right;${baseDecl}}`
   )
 }
@@ -156,7 +204,9 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     headerFooterFontSize,
     header,
     footer,
-    headerFooterStyled
+    headerFooterStyled,
+    avoidPageBreakInside = true,
+    headerFooterContext
   } = options
   const isPrintable = type !== 'styledHtml'
   const hasHeader = Boolean(header && header.type !== 0)
@@ -194,7 +244,8 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
         theme,
         headerFooterStyled,
         fontFamilyCss: headerFooterFontFamily,
-        fontSizePx: effectiveHeaderFooterFontSize
+        fontSizePx: effectiveHeaderFooterFontSize,
+        headerFooterContext
       })
     }
     if (hasFooter && footer) {
@@ -204,13 +255,21 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
         theme,
         headerFooterStyled,
         fontFamilyCss: headerFooterFontFamily,
-        fontSizePx: effectiveHeaderFooterFontSize
+        fontSizePx: effectiveHeaderFooterFontSize,
+        headerFooterContext
       })
     }
     output += '}'
     // Keep a heading with the content that follows it, so a page never breaks
     // immediately after a heading, and never split a multi-line heading (#3039).
     output += 'h1,h2,h3,h4,h5,h6{break-after:avoid;break-inside:avoid;}'
+    // Keep short code blocks & short tables together unless marked taller than a page by isolatedPrintShell.
+    if (avoidPageBreakInside !== false) {
+      output +=
+        '.markdown-body pre:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body table:not([data-inkiva-tall-block="true"]){break-inside:avoid;page-break-inside:avoid;}' +
+        '.markdown-body tr{break-inside:avoid;page-break-inside:avoid;}'
+    }
   }
 
   // Auto numbering headings via CSS
@@ -239,7 +298,7 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
           const themeCSS =
             buf instanceof Uint8Array ? new TextDecoder('utf-8').decode(buf) : String(buf)
           output += themeCSS
-        } catch (_) {
+        } catch {
           // No-op
         }
       }

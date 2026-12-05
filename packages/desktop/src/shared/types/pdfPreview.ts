@@ -29,6 +29,24 @@ export interface PdfPreviewMissingImageSummary {
   displayName?: string
   knownSize: boolean
   layoutKind: 'block' | 'inline'
+  /** Placeholder rendered size in PDF points (72 DPI), used by preview locate highlight. */
+  boxWidthPt?: number
+  boxHeightPt?: number
+  /** Resolved 1-based page number & normalized box ratios populated after PDF.js opens the preview. */
+  pageNumber?: number
+  leftRatio?: number
+  topRatio?: number
+  widthRatio?: number
+  heightRatio?: number
+}
+
+export interface PdfMissingImageLocation {
+  index: number
+  pageNumber: number
+  leftRatio: number
+  topRatio: number
+  widthRatio: number
+  heightRatio: number
 }
 
 export interface PdfDimensionRecordReference {
@@ -114,6 +132,8 @@ export interface PdfPreviewPageOptions {
   pageSizeWidth?: number
   pageSizeHeight?: number
   isLandscape?: boolean
+  pageMarginTop?: number
+  pageMarginBottom?: number
   /**
    * Draw "第 N / M 页" in Chromium's footer band (P5). Off by default, and off
    * must produce exactly the PDF the app produced before P5.

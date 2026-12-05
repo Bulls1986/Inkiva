@@ -11,6 +11,8 @@ export interface PdfPageSizeOptions {
   pageSizeWidth?: number
   pageSizeHeight?: number
   isLandscape?: boolean
+  pageMarginTop?: number
+  pageMarginBottom?: number
 }
 
 const mmToInch = (mm: number): number => mm / MM_PER_INCH

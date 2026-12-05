@@ -181,6 +181,13 @@ export default function(
           }
         },
         {
+          id: 'quickExportPdfMenuItem',
+          label: t('menu.file.quickExportPdf'),
+          click(_menuItem, browserWindow) {
+            actions.quickExportPdf(browserWindow as BrowserWindow | undefined)
+          }
+        },
+        {
           type: 'separator'
         },
         {

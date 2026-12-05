@@ -1,10 +1,12 @@
 import fs from 'fs-extra'
 import { ipcMain } from 'electron'
 import commandExists from 'command-exists'
+import pandoc from '../utils/pandoc'
 
 export const registerCmdHandlers = (): void => {
   ipcMain.handle('mt::cmd::exists', async(_event, name: string) => {
     try {
+      if (name === 'pandoc' && pandoc.exists()) return true
       if (commandExists.sync(name)) return true
 
       if (name === 'picgo' && process.platform === 'darwin') {

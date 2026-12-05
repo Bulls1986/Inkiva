@@ -5,6 +5,7 @@ export { de, en, es, fr, ja, ko, pt, tr, zhCN, zhTW } from './locales';
 
 export { Muya } from './muya';
 export type { ITocItem } from './state/getTOC';
+export { default as HtmlToMarkdown } from './state/htmlToMarkdown';
 export { MarkdownToHtml } from './state/markdownToHtml';
 export { isMarkdownWysiwygTransitionSafe } from './state/markdownWysiwygSafety';
 export type { IMarkdownWysiwygSafetyOptions } from './state/markdownWysiwygSafety';

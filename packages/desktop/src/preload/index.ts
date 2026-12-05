@@ -214,6 +214,7 @@ const rendererCommandAPI = {
   closeWindow: () => send('mt::cmd-close-window'),
   toggleAutoSave: () => send('mt::cmd-toggle-autosave'),
   importFile: () => send('mt::cmd-import-file'),
+  pickImportFiles: () => invoke('mt::import::pick-files'),
   toggleAlwaysOnTop: () => send('mt::window-toggle-always-on-top'),
   setPreference: (partial: PreferencePatch) => send('mt::set-user-preference', partial),
   openSettings: () => send('mt::open-setting-window'),

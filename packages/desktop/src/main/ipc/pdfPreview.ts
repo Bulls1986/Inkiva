@@ -33,6 +33,7 @@ import {
   buildAuthorImageSettlementPayload,
   buildSettlementEvalScript,
   computePrintViewportSize,
+  computePrintableBodyHeightPx,
   createPartitionRequestRouter,
   normalizeAuthorizedLocalPath,
   prepareAndRegisterPrintShell,
@@ -182,7 +183,8 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
           articleHtml,
           knownDimensions: loadOptions?.knownDimensions,
           expectedImageSources: loadOptions?.expectedImageSources,
-          missingLabel: loadOptions?.missingLabel
+          missingLabel: loadOptions?.missingLabel,
+          usablePageHeightPx: computePrintableBodyHeightPx(pageOptions)
         })
         settled = (await raceWithPageLifecycle(
           win,

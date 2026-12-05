@@ -120,6 +120,25 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::export-again', () => {
       bus.emit('export-again')
     })
+    window.electron.ipcRenderer.on('mt::quick-export-pdf', () => {
+      bus.emit('quick-export-pdf')
+    })
+    window.electron.ipcRenderer.on('mt::show-import-dialog', () => {
+      bus.emit('importDialog', true)
+    })
+    window.electron.ipcRenderer.on('mt::import-html', async(_e, payload) => {
+      try {
+        const [{ HtmlToMarkdown }, { sanitize, EXPORT_DOMPURIFY_CONFIG }] = await Promise.all([
+          import('@muyajs/core'),
+          import('@/util/dompurify')
+        ])
+        const safeHtml = sanitize(payload?.html ?? '', EXPORT_DOMPURIFY_CONFIG)
+        const markdown = new HtmlToMarkdown().generate(safeHtml)
+        bus.emit('mt::new-untitled-tab', { selected: true, markdown })
+      } catch (error) {
+        console.error('Failed to import HTML file:', error)
+      }
+    })
     window.electron.ipcRenderer.on('mt::open-local-history', () => {
       bus.emit('open-local-history')
     })
