@@ -2,6 +2,7 @@ import path from 'node:path'
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { promises as fs } from 'node:fs'
+import writeFileAtomic from 'write-file-atomic'
 
 import {
   CollapseStateStore,
@@ -24,15 +25,9 @@ export const getCollapseStateStore = (): CollapseStateStore => {
     store = new CollapseStateStore({
       filePath: path.join(app.getPath('userData'), 'collapse-state.json'),
       readFile: (filePath) => fs.readFile(filePath, 'utf8'),
-      writeFile: (filePath, text) => {
-        // Synchronous on purpose: the write happens while main handles the IPC
-        // message, so collapsing and quitting immediately cannot lose it. The
-        // record is tiny and this never runs on an editor hot path.
-        mkdirSync(path.dirname(filePath), { recursive: true })
-        const temp = filePath + '.tmp'
-        writeFileSync(temp, text)
-        renameSync(temp, filePath)
-        return Promise.resolve()
+      writeFile: async(filePath, text) => {
+        await fs.mkdir(path.dirname(filePath), { recursive: true })
+        await writeFileAtomic(filePath, text, { encoding: 'utf8', fsync: false })
       },
       identity: fileIdentity,
       sync: {

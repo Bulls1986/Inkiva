@@ -211,6 +211,7 @@ export class DocumentIntelligenceService {
     const pendingDirectories = [root]
     let visitedDirectories = 0
     let encounteredFiles = 0
+    let processedSinceYield = 0
     let skippedFiles = 0
     let totalBytes = 0
     while (pendingDirectories.length && generation === scope.generation) {
@@ -255,6 +256,12 @@ export class DocumentIntelligenceService {
           documentPaths.set(canonicalDocumentPath(pathname), pathname)
         } catch {
           skippedFiles += 1
+        }
+        processedSinceYield += 1
+        if (processedSinceYield >= 8) {
+          processedSinceYield = 0
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          if (generation !== scope.generation) break
         }
       }
     }

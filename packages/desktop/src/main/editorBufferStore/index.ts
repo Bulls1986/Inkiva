@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'fs'
 import fsPromises from 'fs/promises'
 import path from 'path'
@@ -43,20 +44,12 @@ interface RecoveryWriteTask {
   waiters: Array<{ resolve: () => void; reject: (error: unknown) => void }>
 }
 
-const stableSerialize = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableSerialize(item)).join(',')}]`
-  }
+const stripVolatileRecoveryFields = (key: string, value: unknown): unknown =>
+  key === 'protectedAt' ? undefined : value
 
-  if (value && typeof value === 'object') {
-    const object = value as Record<string, unknown>
-    return `{${Object.keys(object)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stableSerialize(object[key])}`)
-      .join(',')}}`
-  }
-
-  return JSON.stringify(value) ?? 'undefined'
+const fingerprintBufferState = (state: BufferStoreState): string => {
+  const canonical = JSON.stringify(state, stripVolatileRecoveryFields)
+  return createHash('sha256').update(canonical).digest('hex')
 }
 
 // No instance-level events emitted; kept as TypedEmitter for parity with the
@@ -345,11 +338,17 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     this.bufferStores = await this.findEditorBufferStoresAsync(this.editorBufferStorePath)
   }
 
-  async writeBufferStoreFile(filePath: string, newState: unknown): Promise<void> {
+  async writeBufferStoreFile(
+    filePath: string,
+    newState: unknown,
+    serializedState?: string
+  ): Promise<void> {
     // Callers use _enqueueBufferWrite for version normalization and
     // coalescing. Keep this primitive small so it remains useful to the
     // recovery migration and direct durability tests.
-    await writeFileAtomic(filePath, JSON.stringify(newState), { encoding: 'utf8' })
+    await writeFileAtomic(filePath, serializedState ?? JSON.stringify(newState), {
+      encoding: 'utf8'
+    })
   }
 
   private _getPendingWrites(): Map<string, PendingWrite> {
@@ -366,7 +365,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
 
   private _enqueueBufferWrite(filePath: string, newState: unknown): Promise<void> {
     const state = normalizeBufferStoreState(newState)
-    const fingerprint = stableSerialize(state)
+    const fingerprint = fingerprintBufferState(state)
     const lastWrittenStateFingerprints = this._getLastWrittenStateFingerprints()
     if (lastWrittenStateFingerprints.get(filePath) === fingerprint) {
       return Promise.resolve()
@@ -429,7 +428,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
       pending.running = task
 
       try {
-        await this.writeBufferStoreFile(filePath, task.state)
+        await this.writeBufferStoreFile(filePath, task.state, JSON.stringify(task.state))
         lastWrittenStateFingerprints.set(filePath, task.fingerprint)
         task.waiters.forEach(({ resolve }) => resolve())
       } catch (error) {

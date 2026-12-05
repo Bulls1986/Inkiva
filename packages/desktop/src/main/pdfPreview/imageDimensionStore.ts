@@ -427,6 +427,7 @@ export class PdfImageDimensionStore {
   async rekey(previousIdentity: string, nextIdentity: string): Promise<boolean> {
     if (!previousIdentity || !nextIdentity || previousIdentity === nextIdentity) return false
     const store = await this.ensureLoadedAsync()
+    if (Object.keys(store.documents).length === 0) return false
     const digest = this.getDigest()
     const prevKey = digest(`doc:${previousIdentity}`)
     const nextKey = digest(`doc:${nextIdentity}`)

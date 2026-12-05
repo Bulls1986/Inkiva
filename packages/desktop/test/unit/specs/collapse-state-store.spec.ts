@@ -121,13 +121,23 @@ describe('CollapseStateStore persistence', () => {
     expect((await store.load('/docs/a.md'))?.headings[0]?.key).toBe('chapter')
   })
 
-  it('does not invent a record when the previous identity held none', async() => {
-    const { store } = createStore({ identity: async() => 'dev1:ino2' })
+  it('does not invent a record or write to disk when the previous identity held none', async() => {
+    const { store, writeFile, readFile } = createStore({ identity: async() => 'dev1:ino2' })
     await store.rekey('dev1:unknown', 'dev1:ino2')
     expect(await store.load('/docs/a.md')).toBeNull()
+    expect(writeFile).not.toHaveBeenCalled()
+
+    await store.clear('/docs/a.md')
+    expect(writeFile).not.toHaveBeenCalled()
+
+    // Cached reads do not hit disk repeatedly once loaded.
+    await store.save('/docs/a.md', { headings: [{ key: 'h1', level: 1, ancestors: [] }] })
+    const readsAfterSave = readFile.mock.calls.length
+    expect((await store.load('/docs/a.md'))?.headings[0]?.key).toBe('h1')
+    expect(readFile).toHaveBeenCalledTimes(readsAfterSave)
   })
 
-  it('rejects a write failure without corrupting the previous record', async() => {
+  it('rejects a write failure without corrupting the previous record or cached store', async() => {
     // The renderer swallows this rejection, so a read-only profile must not take
     // the app down; the earlier record must also stay readable.
     let failWrites = false
@@ -155,6 +165,11 @@ describe('CollapseStateStore persistence', () => {
     ).rejects.toThrow()
 
     expect((await store.load('/docs/a.md'))?.headings[0]?.key).toBe('chapter')
+
+    failWrites = false
+    await store.rekey('dev1:ino1', 'dev1:ino2')
+    const persisted = JSON.parse(files.get('/userData/collapse-state.json')!)
+    expect(persisted.documents['dev1:ino2']?.headings[0]?.key).toBe('chapter')
   })
 
   it('drops the record when asked (document closed without state)', async() => {

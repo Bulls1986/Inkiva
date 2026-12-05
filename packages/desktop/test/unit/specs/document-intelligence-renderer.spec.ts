@@ -456,4 +456,32 @@ describe('renderer document intelligence coordinator', () => {
 
     coordinator.dispose()
   })
+
+  it('keeps before-save snapshots debounced instead of flushing immediately during save completion (RC-4)', async() => {
+    const api = createApi()
+    const coordinator = new DocumentIntelligenceCoordinator({
+      api,
+      indexDelayMs: 50,
+      snapshotDelayMs: 200
+    })
+
+    coordinator.updateDocuments([document('edited', { isSaved: false })], 'doc-1')
+    coordinator.updateDocuments([document('edited', { isSaved: true })], 'doc-1')
+    await vi.advanceTimersByTimeAsync(150)
+    await flushScheduler()
+    expect(api.createSnapshot).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(50)
+    await flushScheduler()
+    expect(api.createSnapshot).toHaveBeenCalledTimes(1)
+    expect(api.createSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filePath: '/docs/note.md',
+        content: 'edited',
+        reason: 'before-save'
+      })
+    )
+
+    coordinator.dispose()
+  })
 })
