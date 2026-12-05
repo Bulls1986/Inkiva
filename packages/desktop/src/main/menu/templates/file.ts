@@ -104,6 +104,11 @@ export default function(
     click(_menuItem, browserWindow) {
       actions.openRecoveryCenter(browserWindow as BrowserWindow | undefined)
     }
+  }, {
+    label: t('menu.file.localHistory'),
+    click(_menuItem, browserWindow) {
+      actions.openLocalHistory(browserWindow as BrowserWindow | undefined)
+    }
   })
 
   submenu.push(

@@ -120,6 +120,9 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::export-again', () => {
       bus.emit('export-again')
     })
+    window.electron.ipcRenderer.on('mt::open-local-history', () => {
+      bus.emit('open-local-history')
+    })
   }
 
   function LISTEN_FOR_PARAGRAPH_INLINE_STYLE(): void {

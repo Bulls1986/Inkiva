@@ -11,6 +11,7 @@ import type {
   LocalHistoryCreateRequest,
   LocalHistoryEntry,
   LocalHistoryPruneResult,
+  LocalHistoryRenameRequest,
   LocalHistorySnapshot,
   MoveHistoryPathRequest,
   PrepareRenameRepairRequest,
@@ -527,6 +528,10 @@ export class DocumentIntelligenceService {
 
   deleteSnapshot(filePath: string, id: string): Promise<boolean> {
     return this.localHistory.deleteSnapshot(filePath, id)
+  }
+
+  renameSnapshot(request: LocalHistoryRenameRequest): Promise<LocalHistoryEntry> {
+    return this.localHistory.renameSnapshot(request)
   }
 
   moveHistoryPath(request: MoveHistoryPathRequest): Promise<number> {

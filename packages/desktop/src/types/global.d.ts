@@ -26,6 +26,7 @@ import type {
   LocalHistoryCreateRequest,
   LocalHistoryEntry,
   LocalHistoryPruneResult,
+  LocalHistoryRenameRequest,
   LocalHistoryRestoreRequest,
   LocalHistorySnapshot,
   MoveHistoryPathRequest,
@@ -290,6 +291,7 @@ declare global {
     listSnapshots(filePath: string): Promise<LocalHistoryEntry[]>
     getSnapshot(filePath: string, id: string): Promise<LocalHistorySnapshot | null>
     deleteSnapshot(filePath: string, id: string): Promise<boolean>
+    renameSnapshot(request: LocalHistoryRenameRequest): Promise<LocalHistoryEntry>
     restoreSnapshot(request: LocalHistoryRestoreRequest): Promise<LocalHistorySnapshot>
     moveHistoryPath(request: MoveHistoryPathRequest): Promise<number>
     pruneHistory(): Promise<LocalHistoryPruneResult>

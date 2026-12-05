@@ -16,7 +16,7 @@ describe('Inkiva UI-03 sidebar contract', () => {
     expect(source).toContain('class="sidebar-navigation"')
     expect(source).toContain('sidebar-nav-button')
     expect(source).toContain('sidebar-settings-button')
-    expect(source).toContain('data-testid="sidebar-document-info-button"')
+    expect(source).toContain("'sidebar-document-info-button'")
     expect(source).not.toContain('class="left-column"')
     expect(source).not.toContain('width: var(--hit-target-sidebar);')
     expect(source).not.toContain('background: var(--surface-selected);')

@@ -16,6 +16,7 @@ export const DOCUMENT_INTELLIGENCE_CHANNELS = {
   listSnapshots: 'mt::document-intelligence::history-list',
   getSnapshot: 'mt::document-intelligence::history-get',
   deleteSnapshot: 'mt::document-intelligence::history-delete',
+  renameSnapshot: 'mt::document-intelligence::history-rename',
   restoreSnapshot: 'mt::document-intelligence::history-restore',
   moveHistoryPath: 'mt::document-intelligence::history-move-path',
   pruneHistory: 'mt::document-intelligence::history-prune'
@@ -157,9 +158,16 @@ export interface LocalHistoryCreateRequest {
   content: string
   createdAt?: number
   reason?: LocalHistoryReason
+  label?: string
   encoding?: string
   isBom?: boolean
   lineEnding?: 'lf' | 'crlf'
+}
+
+export interface LocalHistoryRenameRequest {
+  filePath: string
+  id: string
+  label: string
 }
 
 export interface LocalHistoryEntry {
@@ -167,6 +175,7 @@ export interface LocalHistoryEntry {
   filePath: string
   createdAt: number
   reason: LocalHistoryReason
+  label?: string
   size: number
   encoding?: string
   isBom?: boolean

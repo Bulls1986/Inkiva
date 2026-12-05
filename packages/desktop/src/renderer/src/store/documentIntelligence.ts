@@ -1,6 +1,7 @@
 import { computed, ref, watch, type WatchStopHandle } from 'vue'
 import { defineStore } from 'pinia'
 import type {
+  BrokenMarkdownLinkFinding,
   BrokenMarkdownLinksResult,
   LocalHistoryEntry,
   LocalHistorySnapshot,
@@ -17,6 +18,7 @@ import { rendererPerformance } from '@/services/performance/runtime'
 import { BackgroundTaskScheduler } from '@/util/backgroundScheduler'
 import bus from '@/bus'
 import { useEditorStore } from './editor'
+import { useLayoutStore } from './layout'
 import { useProjectStore } from './project'
 
 const toDocument = (
@@ -44,6 +46,8 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
   const restoringSnapshotId = ref<string | null>(null)
   const error = ref<DocumentIntelligenceError | null>(null)
   const started = ref(false)
+  const activeSubTab = ref<'links' | 'history'>('links')
+  const pendingBrokenLinkRepair = ref<BrokenMarkdownLinkFinding | null>(null)
 
   let coordinator: DocumentIntelligenceCoordinator | null = null
   let scheduler: BackgroundTaskScheduler | null = null
@@ -51,6 +55,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
   let stopWatchingProject: WatchStopHandle | null = null
   let stopInteractionListeners: (() => void) | null = null
   let stopWorkspaceEvents: (() => void) | null = null
+  let stopOpenLocalHistoryListener: (() => void) | null = null
   let workspaceEventTimer: ReturnType<typeof setTimeout> | null = null
   const pendingWorkspaceFiles = new Set<string>()
   let workspaceDirectoryChanged = false
@@ -59,8 +64,9 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
   const editorStore = useEditorStore()
   const canRestore = computed(() => {
     const current = editorStore.currentFile
-    return !!current?.pathname && current.isSaved && restoringSnapshotId.value === null
+    return !!current?.pathname && restoringSnapshotId.value === null
   })
+  const canCreateCheckpoint = computed(() => !!editorStore.currentFile?.pathname)
   const requiresSaveBeforeRestore = computed(() => {
     const current = editorStore.currentFile
     return !!current?.pathname && !current.isSaved
@@ -159,6 +165,9 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     }
     bus.on('project-tree-changed', handleProjectTreeChange)
     stopWorkspaceEvents = () => bus.off('project-tree-changed', handleProjectTreeChange)
+    const handleOpenLocalHistory = (): void => OPEN_LOCAL_HISTORY()
+    bus.on('open-local-history', handleOpenLocalHistory)
+    stopOpenLocalHistoryListener = () => bus.off('open-local-history', handleOpenLocalHistory)
 
     stopWatchingProject = watch(
       () => projectStore.projectTree?.pathname ?? null,
@@ -189,6 +198,9 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     workspaceDirectoryChanged = false
     stopWorkspaceEvents?.()
     stopWorkspaceEvents = null
+    stopOpenLocalHistoryListener?.()
+    stopOpenLocalHistoryListener = null
+    pendingBrokenLinkRepair.value = null
     stopInteractionListeners?.()
     stopInteractionListeners = null
     stopWatchingEditor?.()
@@ -216,10 +228,39 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     return true
   }
 
+  function SET_ACTIVE_SUB_TAB(tab: 'links' | 'history'): void {
+    activeSubTab.value = tab
+  }
+
+  function OPEN_LOCAL_HISTORY(): void {
+    const layoutStore = useLayoutStore()
+    activeSubTab.value = 'history'
+    layoutStore.SET_LAYOUT({ rightColumn: 'document-intelligence', showSideBar: true })
+  }
+
+  function SET_PENDING_BROKEN_LINK_REPAIR(finding: BrokenMarkdownLinkFinding | null): void {
+    pendingBrokenLinkRepair.value = finding
+  }
+
+  async function CREATE_CHECKPOINT(label: string): Promise<LocalHistoryEntry | null> {
+    if (!coordinator) return null
+    return await coordinator.createCheckpoint(label)
+  }
+
+  async function RENAME_CHECKPOINT(id: string, label: string): Promise<LocalHistoryEntry | null> {
+    if (!coordinator) return null
+    return await coordinator.renameCheckpoint(id, label)
+  }
+
+  async function DELETE_CHECKPOINT(id: string): Promise<boolean> {
+    if (!coordinator) return false
+    return await coordinator.deleteCheckpoint(id)
+  }
+
   async function RESTORE_SNAPSHOT(id: string): Promise<boolean> {
     const current = editorStore.currentFile
-    if (!current?.pathname || !current.isSaved || !coordinator) {
-      await coordinator?.restoreSnapshot(id)
+    if (!current?.pathname || !coordinator) {
+      await coordinator?.restoreSnapshot(id, { protectUnsaved: true })
       return false
     }
 
@@ -228,12 +269,14 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       pathname: current.pathname,
       markdown: current.markdown
     }
-    const snapshot: LocalHistorySnapshot | null = await coordinator.restoreSnapshot(id)
+    const snapshot: LocalHistorySnapshot | null = await coordinator.restoreSnapshot(id, {
+      protectUnsaved: true
+    })
     if (!snapshot) return false
 
     const latest = editorStore.currentFile
     if (
-      !latest?.isSaved ||
+      !latest ||
       latest.id !== expected.id ||
       latest.pathname !== expected.pathname ||
       latest.markdown !== expected.markdown
@@ -268,13 +311,22 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     restoringSnapshotId,
     error,
     started,
+    activeSubTab,
+    pendingBrokenLinkRepair,
     canRestore,
+    canCreateCheckpoint,
     requiresSaveBeforeRestore,
     START,
     STOP,
     REFRESH,
     GET_SNAPSHOT,
     OPEN_SNAPSHOT_COPY,
+    CREATE_CHECKPOINT,
+    RENAME_CHECKPOINT,
+    DELETE_CHECKPOINT,
+    SET_ACTIVE_SUB_TAB,
+    SET_PENDING_BROKEN_LINK_REPAIR,
+    OPEN_LOCAL_HISTORY,
     RESTORE_SNAPSHOT
   }
 })

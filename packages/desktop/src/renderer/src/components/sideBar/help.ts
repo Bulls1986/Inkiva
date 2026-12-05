@@ -2,14 +2,15 @@ import {
   Folder as FilesIcon,
   Search as SearchIcon,
   Memo as TocIcon,
-  Connection as DocumentIntelligenceIcon,
   Setting as SettingIcon
 } from '@element-plus/icons-vue'
+import LinksHistoryIcon from '@/components/icons/LinksHistoryIcon.vue'
 import { t } from '@/i18n'
 
 export interface SideBarIconEntry {
   id: string
   name: () => string
+  shortName?: () => string
   icon: unknown
 }
 
@@ -32,7 +33,8 @@ export const sideBarIcons: SideBarIconEntry[] = [
   {
     id: 'document-intelligence',
     name: () => t('sideBar.icons.documentIntelligence'),
-    icon: DocumentIntelligenceIcon
+    shortName: () => t('sideBar.icons.documentIntelligenceShort'),
+    icon: LinksHistoryIcon
   }
 ]
 

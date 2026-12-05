@@ -6,6 +6,7 @@ import type {
   LocalHistoryCreateRequest,
   LocalHistoryEntry,
   LocalHistoryPruneResult,
+  LocalHistoryRenameRequest,
   LocalHistorySnapshot,
   MoveHistoryPathRequest
 } from '@shared/types/documentIntelligence'
@@ -97,6 +98,12 @@ export class LocalHistoryService {
 
   deleteSnapshot(filePath: string, id: string): Promise<boolean> {
     return this.store.delete(filePath, id)
+  }
+
+  async renameSnapshot(request: LocalHistoryRenameRequest): Promise<LocalHistoryEntry> {
+    const entry = await this.store.rename(request.filePath, request.id, request.label)
+    if (!entry) throw new LocalHistorySnapshotNotFoundError(request.filePath, request.id)
+    return entry
   }
 
   movePath(request: MoveHistoryPathRequest): Promise<number> {

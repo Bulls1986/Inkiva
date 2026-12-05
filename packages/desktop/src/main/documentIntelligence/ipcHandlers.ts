@@ -7,6 +7,7 @@ import type {
   LocalHistoryCreateRequest,
   LocalHistoryEntry,
   LocalHistoryPruneResult,
+  LocalHistoryRenameRequest,
   LocalHistoryRestoreRequest,
   LocalHistorySnapshot,
   MoveHistoryPathRequest,
@@ -42,6 +43,7 @@ export interface DocumentIntelligenceHandlerService {
   listSnapshots(filePath: string): Promise<LocalHistoryEntry[]>
   getSnapshot(filePath: string, id: string): Promise<LocalHistorySnapshot | null>
   deleteSnapshot(filePath: string, id: string): Promise<boolean>
+  renameSnapshot(request: LocalHistoryRenameRequest): Promise<LocalHistoryEntry>
   restoreSnapshot(request: LocalHistoryRestoreRequest): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: MoveHistoryPathRequest): Promise<number>
   pruneHistory(): Promise<LocalHistoryPruneResult>
@@ -62,6 +64,7 @@ export interface DocumentIntelligenceHandlers {
   listSnapshots(filePath: unknown): Promise<LocalHistoryEntry[]>
   getSnapshot(filePath: unknown, id: unknown): Promise<LocalHistorySnapshot | null>
   deleteSnapshot(filePath: unknown, id: unknown): Promise<boolean>
+  renameSnapshot(request: unknown): Promise<LocalHistoryEntry>
   restoreSnapshot(request: unknown): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: unknown): Promise<number>
   pruneHistory(): Promise<LocalHistoryPruneResult>
@@ -225,6 +228,15 @@ const HISTORY_REASONS = new Set([
   'unknown'
 ])
 
+const requireCheckpointLabel = (value: unknown, name: string): string => {
+  if (typeof value !== 'string') throw new TypeError(`${name} must be a string`)
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 40) {
+    throw new TypeError(`${name} must be between 1 and 40 characters`)
+  }
+  return trimmed
+}
+
 const requireSnapshotRequest = (value: unknown): LocalHistoryCreateRequest => {
   if (!isRecord(value)) throw new TypeError('snapshot request must be an object')
   if (
@@ -239,6 +251,7 @@ const requireSnapshotRequest = (value: unknown): LocalHistoryCreateRequest => {
   ) {
     throw new TypeError('reason is not supported')
   }
+  const label = value.label !== undefined ? requireCheckpointLabel(value.label, 'label') : undefined
   if (value.lineEnding !== undefined && value.lineEnding !== 'lf' && value.lineEnding !== 'crlf') {
     throw new TypeError('lineEnding must be lf or crlf')
   }
@@ -255,9 +268,19 @@ const requireSnapshotRequest = (value: unknown): LocalHistoryCreateRequest => {
     ...(value.reason !== undefined
       ? { reason: value.reason as LocalHistoryCreateRequest['reason'] }
       : {}),
+    ...(label !== undefined ? { label } : {}),
     ...(value.encoding !== undefined ? { encoding: value.encoding as string } : {}),
     ...(value.isBom !== undefined ? { isBom: value.isBom as boolean } : {}),
     ...(value.lineEnding !== undefined ? { lineEnding: value.lineEnding as 'lf' | 'crlf' } : {})
+  }
+}
+
+const requireRenameSnapshotRequest = (value: unknown): LocalHistoryRenameRequest => {
+  if (!isRecord(value)) throw new TypeError('rename snapshot request must be an object')
+  return {
+    filePath: requireString(value.filePath, 'filePath'),
+    id: requireString(value.id, 'id'),
+    label: requireCheckpointLabel(value.label, 'label')
   }
 }
 
@@ -370,6 +393,10 @@ export const createDocumentIntelligenceHandlers = (
 
   deleteSnapshot(filePath, id) {
     return service.deleteSnapshot(requireString(filePath, 'filePath'), requireString(id, 'id'))
+  },
+
+  renameSnapshot(request) {
+    return service.renameSnapshot(requireRenameSnapshotRequest(request))
   },
 
   restoreSnapshot(request) {

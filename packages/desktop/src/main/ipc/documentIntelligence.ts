@@ -75,6 +75,9 @@ export const registerDocumentIntelligenceHandlers = (): void => {
   ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.deleteSnapshot, (event, filePath, id) =>
     getHandlers(event).deleteSnapshot(filePath, id)
   )
+  ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.renameSnapshot, (event, request) =>
+    getHandlers(event).renameSnapshot(request)
+  )
   ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.restoreSnapshot, (event, request) =>
     getHandlers(event).restoreSnapshot(request)
   )
