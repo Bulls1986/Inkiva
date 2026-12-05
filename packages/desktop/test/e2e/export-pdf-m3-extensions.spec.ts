@@ -23,6 +23,16 @@ test.describe('M3 remaining export & import extensions (BL-001 + BL-004a + BL-00
       const tabs = await page.locator('.print-settings-dialog [role="tab"]').all()
       expect(tabs.length).toBe(5)
       await expect(page.locator('[data-testid="pdf-avoid-split-toggle"]')).toBeVisible()
+      await expect(page.locator('[data-testid="pdf-preview-quick-export"]')).toBeHidden()
+
+      await page.locator('[data-testid="pdf-preview-cancel"]').click()
+      await expect(dialog).toBeHidden()
+
+      await page.evaluate(() => {
+        localStorage.setItem('export-pdf-history', '1')
+      })
+      await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
+      await expect(dialog).toBeVisible({ timeout: 10000 })
       await expect(page.locator('[data-testid="pdf-preview-quick-export"]')).toBeVisible()
 
       await page.locator('[data-testid="pdf-preview-cancel"]').click()
