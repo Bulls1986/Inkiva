@@ -2689,7 +2689,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const live = selection.getSelection();
         const block = (live?.anchor.block ?? selection.anchorBlock ?? this.muya.editor.activeContentBlock) as Parent | null;
         const outMost = block?.outMostBlock;
-        const currentIndex = outMost ? this.children.offset(outMost) : -1;
+        if (!outMost)
+            return false;
+        const currentIndex = this.children.offset(outMost);
         if (currentIndex < 0)
             return false;
 
