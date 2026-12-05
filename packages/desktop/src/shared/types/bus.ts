@@ -60,6 +60,7 @@ export type ParagraphAction =
   | 'paragraph'
   | 'reset-to-paragraph'
   | 'hr'
+  | 'page-break'
   | 'front-matter'
 
 export type FormatAction =

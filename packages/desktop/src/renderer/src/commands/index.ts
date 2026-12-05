@@ -364,6 +364,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'paragraph.page-break',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'page-break'))
+    }
+  },
+  {
     id: 'paragraph.front-matter',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('paragraph', 'front-matter'))

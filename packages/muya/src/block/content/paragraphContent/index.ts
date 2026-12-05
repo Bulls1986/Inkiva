@@ -669,6 +669,15 @@ class ParagraphContent extends Format {
         if (!previousContentBlock)
             return;
 
+        // PageBreak is an atomic block: never append this paragraph's text into
+        // `PageBreakContent.text`. Atomically remove the preceding PageBreak while
+        // keeping the current paragraph intact and the caret at (0, 0).
+        if (previousContentBlock.blockName === 'pagebreak.content') {
+            previousContentBlock.parent?.remove();
+            this.setCursor(0, 0, true);
+            return;
+        }
+
         const { text: oldText } = previousContentBlock;
         const offset = oldText.length;
         previousContentBlock.text += this.text;

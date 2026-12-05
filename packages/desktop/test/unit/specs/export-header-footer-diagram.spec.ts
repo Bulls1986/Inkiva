@@ -27,23 +27,38 @@ vi.mock('@/util/resolveImageSrc', () => ({ resolveLocalImageSrc: (s: string) => 
 vi.mock('@/util/resolveLinkHref', () => ({ resolveLocalLinkHref: (s: string) => s }))
 
 const { exportStyledHTML } = await import('@/util/exportHtml')
+const { getCssForOptions } = await import('@/util/pdf')
 
 const fakeMuya = {} as never
 
 describe('export with Header & Footer preserves diagram content (#3359)', () => {
-  it('keeps the mermaid foreignObject label when a header is present', async() => {
-    const html = await exportStyledHTML(fakeMuya, '```mermaid\ngraph LR\n```', {
-      header: { type: 0, left: '', center: 'My Title', right: '' }
+  it('keeps the mermaid foreignObject label when a header is configured via Option B @page margin boxes', async() => {
+    const header = { type: 1, left: '', center: 'My Title', right: '' }
+    const html = await exportStyledHTML(fakeMuya, '```mermaid\ngraph LR\n```', { header })
+    const css = await getCssForOptions({
+      header,
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 20,
+      pageMarginLeft: 15
     })
     expect(html).toContain('DiagramLabel')
-    expect(html).toContain('My Title')
+    expect(css).toContain('@top-center')
+    expect(css).toContain('My Title')
   })
 
-  it('still strips unsafe markup from the user-supplied header text', async() => {
-    const html = await exportStyledHTML(fakeMuya, 'x', {
-      header: { type: 0, left: '', center: '<script>alert(1)</script>Safe', right: '' }
+  it('still strips unsafe style-breakout markup from the user-supplied header text', async() => {
+    const header = { type: 1, left: '', center: '</style><script>alert(1)</script>Safe', right: '' }
+    const html = await exportStyledHTML(fakeMuya, 'x', { header })
+    const css = await getCssForOptions({
+      header,
+      pageMarginTop: 20,
+      pageMarginRight: 15,
+      pageMarginBottom: 20,
+      pageMarginLeft: 15
     })
-    expect(html).toContain('Safe')
+    expect(css).toContain('Safe')
+    expect(css).not.toContain('</style>')
     expect(html).not.toContain('<script>')
   })
 })

@@ -76,6 +76,7 @@
       "taskList": "任务列表",
       "looseListItem": "宽松列表项",
       "horizontalRule": "水平分割线",
+      "pageBreak": "插入分页符",
       "frontMatter": "前置元数据"
     },
     "window": {
@@ -948,7 +949,8 @@
       "horizontalRule": "水平分割线",
       "horizontalLine": "水平分割线",
       "frontMatter": "前置元数据",
-      "resetParagraph": "重置段落"
+      "resetParagraph": "重置段落",
+      "pageBreak": "插入分页符"
     },
     "format": {
       "strong": "粗体",

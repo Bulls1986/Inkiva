@@ -275,8 +275,12 @@ function appendPartialState(
         return;
     }
 
-    // A table, or a code fence's language line, is copied whole.
-    if (outBlock!.blockName === 'table' || block.blockName === 'language-input') {
+    // A table, atomic page-break, or code fence's language line is copied whole.
+    if (
+        outBlock!.blockName === 'table'
+        || outBlock!.blockName === 'page-break'
+        || block.blockName === 'language-input'
+    ) {
         copyState.push((outBlock as Parent).getState());
 
         return;

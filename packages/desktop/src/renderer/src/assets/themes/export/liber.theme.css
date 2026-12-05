@@ -1,6 +1,5 @@
 /** Liber **/
 
-.hf-container,
 .markdown-body {
   font-family:
     'Source Sans Pro', 'Segoe UI', 'Helvetica Neue', 'Open Sans', sans-serif, 'Apple Color Emoji',
@@ -12,13 +11,6 @@
 
 :root {
   --footerHeaderBorderColor: #1c1c1c;
-}
-.hf-container {
-  font-size: 0.75em;
-}
-.page-header:not(.simple) .hf-container {
-  padding-bottom: 2px;
-  border-bottom: 1px solid var(--footerHeaderBorderColor);
 }
 
 .footnotes {

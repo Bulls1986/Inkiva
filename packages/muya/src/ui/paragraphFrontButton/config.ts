@@ -74,6 +74,7 @@ export function getIcon(block: Parent) {
             return HEADING_ICONS[(block as SetextHeading).meta.level - 1];
 
         case 'thematic-break':
+        case 'page-break':
             return thematicBreakIcon;
 
         case 'table':

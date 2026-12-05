@@ -138,9 +138,19 @@ function lastLeafState(state: TState): Nullable<{ text: string }> {
 }
 
 // Append the anchor's trailing text onto the last pasted block; return the caret
-// offset (the length before the sewn tail) inside that leaf.
+// offset (the length before the sewn tail) inside that leaf. When the last pasted
+// block is an atomic `page-break`, preserve its syntax by pushing `tail` into a
+// trailing paragraph instead of appending to `page-break.text`.
 function sewTail(states: TState[], tail: string): number {
-    const leaf = lastLeafState(states[states.length - 1]);
+    const lastState = states[states.length - 1];
+    if (lastState?.name === 'page-break') {
+        if (tail.length > 0)
+            states.push({ name: 'paragraph', text: tail });
+
+        return 0;
+    }
+
+    const leaf = lastLeafState(lastState);
     if (leaf == null)
         return 0;
 
@@ -457,6 +467,24 @@ function tryMergeListPaste(
     return true;
 }
 
+function parseMarkdownForPaste(muya: Muya, markdown: string): TState[] {
+    const {
+        footnote,
+        math,
+        isGitlabCompatibilityEnabled,
+        trimUnnecessaryCodeBlockEmptyLines,
+        frontMatter,
+    } = muya.options;
+
+    return new MarkdownToState({
+        footnote,
+        math,
+        isGitlabCompatibilityEnabled,
+        trimUnnecessaryCodeBlockEmptyLines,
+        frontMatter,
+    }).generate(markdown);
+}
+
 // Parse a paste into real blocks. A heading anchor keeps the first line; a
 // same-kind list merges into the enclosing list; otherwise a non-heading anchor
 // merges the first paragraph/heading inline (head + pasted + tail) or, for
@@ -474,21 +502,7 @@ function applyParsedPaste(
     if (markdown.trim().length === 0)
         return;
 
-    const {
-        footnote,
-        math,
-        isGitlabCompatibilityEnabled,
-        trimUnnecessaryCodeBlockEmptyLines,
-        frontMatter,
-    } = muya.options;
-
-    const states = new MarkdownToState({
-        footnote,
-        math,
-        isGitlabCompatibilityEnabled,
-        trimUnnecessaryCodeBlockEmptyLines,
-        frontMatter,
-    }).generate(markdown);
+    const states = parseMarkdownForPaste(muya, markdown);
 
     if (states.length === 0)
         return;
@@ -686,6 +700,50 @@ function applyPlainTextBlockHtml(clipboard: Clipboard, ctx: IPasteContext, text:
     ctx.wrapperBlock?.parent?.insertAfter(newBlock, ctx.wrapperBlock);
 }
 
+// Pasting while selection sits on an atomic `page-break` inserts pasted blocks
+// immediately below the PageBreak instead of mutating `PageBreakContent.text`.
+function applyPasteAfterPageBreak(
+    clipboard: Clipboard,
+    ctx: IPasteContext,
+    options: { copyType: string; pasteType: PasteType; markdown: string; text: string },
+): void {
+    const { muya } = clipboard;
+    const { copyType, pasteType, markdown, text } = options;
+
+    if (/html|text/.test(copyType)) {
+        if (markdown.trim().length === 0)
+            return;
+
+        const states = parseMarkdownForPaste(muya, markdown);
+        if (states.length === 0)
+            return;
+
+        runPasteMutation(clipboard, () => {
+            const last = insertStatesAfter(muya, ctx.wrapperBlock, states);
+            const lastLeaf = last?.lastContentInDescendant();
+            const offset = last?.blockName === 'page-break' ? 0 : (lastLeaf?.text.length ?? 0);
+            seatCursorAtSeam(last, offset);
+        });
+        return;
+    }
+
+    if (pasteType === PasteType.PASTE_AS_PLAIN_TEXT) {
+        const trimmed = text.trim();
+        if (trimmed.length === 0)
+            return;
+
+        runPasteMutation(clipboard, () => {
+            const last = insertStatesAfter(muya, ctx.wrapperBlock, [
+                { name: 'paragraph', text: trimmed },
+            ]);
+            seatCursorAtSeam(last, trimmed.length);
+        });
+        return;
+    }
+
+    runPasteMutation(clipboard, () => applyHtmlBlockPaste(clipboard, ctx, text));
+}
+
 // Block-level HTML (`<ul>`/`<ol>`/`<pre>`/`<blockquote>` … — tags in
 // `PARAGRAPH_TYPES`) lands as a live html-block, not a fenced ```html code
 // block, so the markup renders in place.
@@ -840,6 +898,11 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
                 ? new HtmlToMarkdown({ bulletListMarker }).generate(html)
                 : text;
 
+        if (anchorBlock.blockName === 'pagebreak.content') {
+            applyPasteAfterPageBreak(clipboard, ctx, { copyType, pasteType, markdown, text });
+            return;
+        }
+
         // Every non-literal anchor always parses through `MarkdownToState`,
         // regardless of line count, so a single line of `# heading` / `- list`
         // / a one-row table becomes real structure.
@@ -854,6 +917,9 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
             await applyLiteralPaste(clipboard, ctx, isPlainInlineSpaces ? text : markdown);
         else
             runPasteMutation(clipboard, () => applyParsedPaste(clipboard, ctx, markdown));
+    }
+    else if (anchorBlock.blockName === 'pagebreak.content') {
+        applyPasteAfterPageBreak(clipboard, ctx, { copyType, pasteType, markdown: text, text });
     }
     else if (pasteType === PasteType.PASTE_AS_PLAIN_TEXT) {
         // Paste as Plain Text inserts block-level HTML as literal text, not a

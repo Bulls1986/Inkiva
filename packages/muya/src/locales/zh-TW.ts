@@ -23,6 +23,7 @@ export const zhTW = {
         // quickInsert
         'Paragraph': '一般段落',
         'Horizontal Line': '水平分隔線',
+        'Page Break': '分頁符號',
         'Front Matter': '頂部資訊區塊',
         'Heading 1': '標題 1',
         'Heading 2': '標題 2',

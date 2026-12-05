@@ -31,6 +31,7 @@ const MENU_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
   taskListMenuItem: 'task',
   paragraphMenuItem: 'p',
   horizontalLineMenuItem: 'hr',
+  pageBreakMenuItem: 'page-break',
   frontMatterMenuItem: 'frontmatter' // 'pre'
 })
 
@@ -82,6 +83,10 @@ export const heading6 = (win: Win): void => {
 
 export const horizontalLine = (win: Win): void => {
   transformEditorElement(win, 'hr')
+}
+
+export const pageBreak = (win: Win): void => {
+  transformEditorElement(win, 'page-break')
 }
 
 export const htmlBlock = (win: Win): void => {
@@ -138,6 +143,7 @@ export const loadParagraphCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.PARAGRAPH_LOOSE_LIST_ITEM, looseListItem)
   commandManager.add(COMMANDS.PARAGRAPH_MATH_FORMULA, mathFormula)
   commandManager.add(COMMANDS.PARAGRAPH_ORDERED_LIST, orderedList)
+  commandManager.add(COMMANDS.PARAGRAPH_PAGE_BREAK, pageBreak)
   commandManager.add(COMMANDS.PARAGRAPH_PARAGRAPH, paragraph)
   commandManager.add(COMMANDS.PARAGRAPH_QUOTE_BLOCK, quoteBlock)
   commandManager.add(COMMANDS.PARAGRAPH_TABLE, table)

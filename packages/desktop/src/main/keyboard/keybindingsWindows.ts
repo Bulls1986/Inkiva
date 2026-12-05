@@ -70,6 +70,7 @@ const keybindings: Map<string, string> = new Map([
   ['paragraph.loose-list-item', 'Ctrl+Alt+L'],
   ['paragraph.paragraph', 'Ctrl+Shift+0'],
   ['paragraph.horizontal-line', 'Ctrl+Shift+U'],
+  ['paragraph.page-break', ''],
   ['paragraph.front-matter', 'Ctrl+Alt+Y'],
 
   // Format menu

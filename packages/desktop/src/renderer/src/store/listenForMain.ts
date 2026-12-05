@@ -44,6 +44,7 @@ const PARAGRAPH_ACTIONS = new Set<ParagraphAction>([
   'paragraph',
   'reset-to-paragraph',
   'hr',
+  'page-break',
   'front-matter'
 ])
 

@@ -434,7 +434,7 @@ export const PREVIEW_DOMPURIFY_CONFIG = {
 export const EXPORT_DOMPURIFY_CONFIG = {
     FORBID_ATTR: ['contenteditable'],
     ALLOW_DATA_ATTR: false,
-    ADD_ATTR: ['data-align'],
+    ADD_ATTR: ['data-align', 'data-page-break'],
     USE_PROFILES: {
         html: true,
         svg: true,

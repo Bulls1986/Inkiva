@@ -23,6 +23,7 @@ export interface PdfCssOptions {
   showFrontMatter?: boolean
   theme?: string
   headerFooterFontSize?: number
+  header?: HeaderFooterPart | null
   footer?: HeaderFooterPart | null
   headerFooterStyled?: boolean
   pageNumbers?: boolean
@@ -43,13 +44,17 @@ export const escapeCssString = (raw: string): string =>
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0001-\u001f\u007f]/g, (ch) => `\\${ch.charCodeAt(0).toString(16)} `)
 
-export const minFooterMm = (fontSizePx = 12): number => {
+const minMarginBandMm = (fontSizePx = 12): number => {
   const safePx = Number.isFinite(fontSizePx) ? Math.max(8, fontSizePx) : 12
-  // Single-line 1.5x line-height + 8px top padding/border/clearance, ceiled to 0.5mm.
+  // Single-line 1.5x line-height + 8px top/bottom padding/border/clearance, ceiled to 0.5mm.
   return Math.ceil((((safePx * 1.5 + 8) * 25.4) / 96) * 2) / 2
 }
 
-const resolveFooterFontFamily = (fontFamily: string | undefined, theme: string | undefined): string => {
+export const minHeaderMm = (fontSizePx = 12): number => minMarginBandMm(fontSizePx)
+
+export const minFooterMm = (fontSizePx = 12): number => minMarginBandMm(fontSizePx)
+
+const resolveHeaderFooterFontFamily = (fontFamily: string | undefined, theme: string | undefined): string => {
   if (fontFamily) {
     return `"${escapeCssString(fontFamily)}",${FALLBACK_FONT_FAMILIES}`
   }
@@ -63,46 +68,66 @@ const resolveFooterFontFamily = (fontFamily: string | undefined, theme: string |
 }
 
 const cssCellContent = (raw?: string): string => {
-  const escaped = escapeCssString(raw ?? '')
-  // Space fallback keeps empty 3-column margin boxes materialized so `border-top`
-  // spans continuously without gaps when adjacent cells are empty.
-  return `"${escaped || ' '}"`
+  const value = raw ?? ''
+  if (!value) {
+    // Space fallback keeps empty 3-column margin boxes materialized so divider
+    // borders span continuously without gaps when adjacent cells are empty.
+    return '" "'
+  }
+  if (!value.includes('{{page')) {
+    return `"${escapeCssString(value) || ' '}"`
+  }
+  const tokens = value.split(/(\{\{pages?\}\})/g).filter(Boolean)
+  const parts = tokens.map((token) => {
+    if (token === '{{page}}') return 'counter(page)'
+    if (token === '{{pages}}') return 'counter(pages)'
+    return `"${escapeCssString(token)}"`
+  })
+  return parts.join(' ') || '" "'
 }
 
-const buildFooterPageMarginCss = (params: {
-  footer: HeaderFooterPart
+const buildPageMarginCss = (params: {
+  edge: 'top' | 'bottom'
+  part: HeaderFooterPart
   theme?: string
   headerFooterStyled?: boolean
-  footerFontFamily: string
-  footerFontSizePx: number
+  fontFamilyCss: string
+  fontSizePx: number
 }): string => {
-  const { footer, theme, headerFooterStyled, footerFontFamily, footerFontSizePx } = params
+  const { edge, part, theme, headerFooterStyled, fontFamilyCss, fontSizePx } = params
+  const isTop = edge === 'top'
+  const prefix = isTop ? '@top' : '@bottom'
   // Preserve 3-state border inheritance: undefined inherits academic/liber border.
-  const showFooterBorder =
+  const showBorder =
     headerFooterStyled === true ||
     (headerFooterStyled === undefined && (theme === 'academic' || theme === 'liber'))
-  const borderDecl = showFooterBorder ? 'border-top:1px solid #1c1c1c;' : ''
-  // `vertical-align:top` (P5 1-B invariant) pins the footer and divider to the top
-  // edge of the `@bottom-*` area adjacent to the body rather than floating middle.
+  const borderDecl = showBorder ? `${isTop ? 'border-bottom' : 'border-top'}:1px solid #1c1c1c;` : ''
+  // Top band hugs the bottom adjacent to the body; bottom band hugs the top adjacent to the body.
+  const verticalAlign = isTop ? 'bottom' : 'top'
+  // Soft wrapping + hard max-width caps prevent wide/long text from pushing sibling margin boxes off-page.
   const baseDecl =
-    `font-family:${footerFontFamily};font-size:${footerFontSizePx}px;font-weight:400;` +
-    'color:#212121;vertical-align:top;box-sizing:border-box;margin:0;' +
-    `white-space:nowrap;overflow:hidden;${borderDecl}`
+    `font-family:${fontFamilyCss};font-size:${fontSizePx}px;font-weight:400;` +
+    'color:#212121;box-sizing:border-box;margin:0;' +
+    `white-space:normal;overflow-wrap:anywhere;overflow:hidden;vertical-align:${verticalAlign};${borderDecl}`
 
-  if (footer.type === 1) {
+  if (part.type === 1) {
+    const pad = isTop ? '0 0 2px 0' : '2px 0 0 0'
     return (
-      `@bottom-center{content:${cssCellContent(footer.center)};` +
-      `width:100%;padding:2px 0 0 0;text-align:center;${baseDecl}}`
+      `${prefix}-center{content:${cssCellContent(part.center)};` +
+      `width:100%;max-width:100%;padding:${pad};text-align:center;${baseDecl}}`
     )
   }
 
+  const padLeft = isTop ? '0 7px 2px 0' : '2px 7px 0 0'
+  const padCenter = isTop ? '0 7px 2px 7px' : '2px 7px 0 7px'
+  const padRight = isTop ? '0 0 2px 7px' : '2px 0 0 7px'
   return (
-    `@bottom-left{content:${cssCellContent(footer.left)};` +
-    `width:33.333%;padding:2px 7px 0 0;text-align:left;${baseDecl}}` +
-    `@bottom-center{content:${cssCellContent(footer.center)};` +
-    `width:33.333%;padding:2px 7px 0 7px;text-align:center;${baseDecl}}` +
-    `@bottom-right{content:${cssCellContent(footer.right)};` +
-    `width:33.333%;padding:2px 0 0 7px;text-align:right;${baseDecl}}`
+    `${prefix}-left{content:${cssCellContent(part.left)};` +
+    `width:33.333%;max-width:33.333%;padding:${padLeft};text-align:left;${baseDecl}}` +
+    `${prefix}-center{content:${cssCellContent(part.center)};` +
+    `width:33.333%;max-width:33.333%;padding:${padCenter};text-align:center;${baseDecl}}` +
+    `${prefix}-right{content:${cssCellContent(part.right)};` +
+    `width:33.333%;max-width:33.333%;padding:${padRight};text-align:right;${baseDecl}}`
   )
 }
 
@@ -129,38 +154,57 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     showFrontMatter,
     theme,
     headerFooterFontSize,
+    header,
     footer,
     headerFooterStyled
   } = options
   const isPrintable = type !== 'styledHtml'
+  const hasHeader = Boolean(header && header.type !== 0)
   const hasFooter = Boolean(footer && footer.type !== 0)
-  const effectiveFooterFontSize =
+  const effectiveHeaderFooterFontSize =
     typeof headerFooterFontSize === 'number' && Number.isFinite(headerFooterFontSize)
       ? Math.max(8, headerFooterFontSize)
       : 12
+  const clampMarginForBand = (marginMm: number | undefined, active: boolean, minMm: number) =>
+    active
+      ? Math.max(typeof marginMm === 'number' && Number.isFinite(marginMm) ? marginMm : 0, minMm)
+      : marginMm
+  const effectiveMarginTop = clampMarginForBand(
+    pageMarginTop,
+    hasHeader,
+    minHeaderMm(effectiveHeaderFooterFontSize)
+  )
   // Keep P5's raw pageMarginBottom when page numbers are on so narrow margins
   // (e.g. 5mm) trigger pageNumberLayoutCheck instead of being silently lifted.
-  const effectiveMarginBottom =
-    hasFooter && !options.pageNumbers
-      ? Math.max(
-        typeof pageMarginBottom === 'number' && Number.isFinite(pageMarginBottom)
-          ? pageMarginBottom
-          : 0,
-        minFooterMm(effectiveFooterFontSize)
-      )
-      : pageMarginBottom
+  const effectiveMarginBottom = clampMarginForBand(
+    pageMarginBottom,
+    hasFooter && !options.pageNumbers,
+    minFooterMm(effectiveHeaderFooterFontSize)
+  )
 
   let output = ''
   if (isPrintable) {
+    const headerFooterFontFamily = resolveHeaderFooterFontFamily(fontFamily, theme)
     output += `@media print{@page{
-      margin: ${pageMarginTop}mm ${pageMarginRight}mm ${effectiveMarginBottom}mm ${pageMarginLeft}mm;`
-    if (hasFooter && footer) {
-      output += buildFooterPageMarginCss({
-        footer,
+      margin: ${effectiveMarginTop}mm ${pageMarginRight}mm ${effectiveMarginBottom}mm ${pageMarginLeft}mm;`
+    if (hasHeader && header) {
+      output += buildPageMarginCss({
+        edge: 'top',
+        part: header,
         theme,
         headerFooterStyled,
-        footerFontFamily: resolveFooterFontFamily(fontFamily, theme),
-        footerFontSizePx: effectiveFooterFontSize
+        fontFamilyCss: headerFooterFontFamily,
+        fontSizePx: effectiveHeaderFooterFontSize
+      })
+    }
+    if (hasFooter && footer) {
+      output += buildPageMarginCss({
+        edge: 'bottom',
+        part: footer,
+        theme,
+        headerFooterStyled,
+        fontFamilyCss: headerFooterFontFamily,
+        fontSizePx: effectiveHeaderFooterFontSize
       })
     }
     output += '}'
@@ -210,7 +254,6 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
   if (fontFamily) {
     const safeFontFamily = escapeCssString(fontFamily)
     output += `font-family:"${safeFontFamily}",${FALLBACK_FONT_FAMILIES};`
-    output = `.hf-container{font-family:"${safeFontFamily}",${FALLBACK_FONT_FAMILIES};}${output}`
   }
   if (fontSize) {
     output += `font-size:${fontSize}px;`
@@ -219,12 +262,6 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     output += `line-height:${lineHeight};`
   }
   output += '}'
-
-  if (headerFooterFontSize) {
-    output += `.page-header .hf-container {
-      font-size: ${headerFooterFontSize}px;
-    }`
-  }
 
   if (isPrintable) {
     // Close @media print

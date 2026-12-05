@@ -10,7 +10,6 @@
 // engine output so the export result stays equivalent to the legacy engine.
 
 import type { Muya } from '@muyajs/core'
-import { sanitize, EXPORT_DOMPURIFY_CONFIG } from './dompurify'
 import { resolveLocalImageSrc } from './resolveImageSrc'
 import { resolveLocalLinkHref } from './resolveLinkHref'
 import { rewriteAuthorImageSources } from '@shared/pdf/authorImageHtml'
@@ -35,63 +34,10 @@ export interface ExportStyledHtmlOptions {
   dir?: string
 }
 
-// Ported from legacy muyajs `headerFooterStyle.css` for the page header table
-// (`<thead>`). Footers no longer live in `.page-footer` / `<tfoot class="page-footer-fake">`;
-// they are rendered via native `@page` `@bottom-*` margin boxes in `pdf.ts`.
-const HEADER_FOOTER_CSS = `
-:root { --footerHeaderBorderColor: #1c1c1c; }
-table.page-container { width: 100%; border-collapse: collapse; }
-table.page-container > tbody,
-table.page-container > tbody > tr,
-table.page-container > tbody > tr > td { display: block; width: 100vw; }
-table.page-container > tbody > tr > td { overflow-wrap: anywhere; }
-table.page-container > thead { display: table-header-group; }
-.page-header .hf-container { display: flex; justify-content: space-between; font-size: 0.75em; font-weight: 400; }
-.page-header { display: table-header-group; }
-.page-header .hf-container { margin-bottom: 16px; }
-.page-header.styled .hf-container { padding-bottom: 1px; border-bottom: 1px solid var(--footerHeaderBorderColor); }
-.page-header .hf-container > div { flex: 1; max-height: 100px; overflow: hidden; }
-.page-header .header-content-left { text-align: left; margin-right: 4px; }
-.page-header .header-content { text-align: center; }
-.page-header .header-content-right { text-align: right; margin-left: 4px; }
-.page-header.single .header-content-left,
-.page-header.single .header-content-right { display: none; }
-`
-
-const HF_TABLE_START = '<table class="page-container">'
-const HF_TABLE_END = '</table>'
-
-const styledClass = (value: boolean | undefined): string => {
-  if (value === undefined) return ''
-  return value ? ' styled' : ' simple'
-}
-
-// Header/footer left/center/right are user-supplied, so sanitize them here.
-// The article body is NOT sanitized again (it was already sanitized by the
-// engine during render); re-sanitizing it strips diagram <foreignObject>
-// labels and drops mermaid content from the export (#3359).
-const hf = (value: string): string => sanitize(value, EXPORT_DOMPURIFY_CONFIG) as string
-
-const createTableHeader = (header: HeaderFooterPart, headerFooterStyled?: boolean): string => {
-  const { type, left = '', center = '', right = '' } = header
-  const headerClass = `page-header ${(type === 1 ? 'single' : '') + styledClass(headerFooterStyled)}`
-    .replace(/\s+/g, ' ')
-    .trim()
-  return `<thead class="${headerClass}"><tr><th>
-  <div class="hf-container">
-    <div class="header-content-left">${hf(left)}</div>
-    <div class="header-content">${hf(center)}</div>
-    <div class="header-content-right">${hf(right)}</div>
-  </div>
-</th></tr></thead>`
-}
-
-const createTableBody = (article: string): string =>
-  `<tbody><tr><td>
-  <div class="main-container">
-    ${article}
-  </div>
-</td></tr></tbody>`
+// Legacy `<table class="page-container">` / `<thead class="page-header">`
+// scaffolding has been retired: both PDF headers (`@top-*`) and footers
+// (`@bottom-*`) render natively via `@page` margin boxes in `pdf.ts`, leaving
+// explicit `.mu-page-break` elements unobscured by repeating table headers.
 
 // Match a standalone `[TOC]` line (mirrors legacy marked TOC block token).
 const TOC_REG = /^ {0,3}\[TOC\] *$/im
@@ -125,9 +71,9 @@ const rewriteAnchorHrefs = (html: string): string =>
 
 /**
  * Build a styled, standalone HTML document equivalent to legacy muyajs
- * `exportStyledHTML`. Renders markdown through the new engine, injects the TOC
- * at the `[TOC]` marker, and — when a header/footer is supplied — wraps the
- * article in the page-container table for paged PDF / print export.
+ * `exportStyledHTML`. Renders markdown through the new engine and injects the TOC
+ * at the `[TOC]` marker, emitting a clean `<article class="markdown-body">`
+ * without table wrappers so `@page` margin boxes and `.mu-page-break` rules work cleanly.
  */
 export const exportStyledHTML = async(
   muya: Muya,
@@ -138,18 +84,10 @@ export const exportStyledHTML = async(
   // Rollup can tree-shake the @muyajs/core barrel per chunk, while TypeScript
   // continues to consume the package's normal public declarations.
   const { MarkdownToHtml } = await import('./exportRenderer')
-  const { title = '', toc = '', header, headerFooterStyled, dir } = options
-  let { extraCss = '' } = options
-
-  // Only the header still uses the repeating <thead> page-container wrapper;
-  // footers render natively via @page @bottom-* margin boxes in `getCssForOptions`.
-  const appendHeader = !!header
-  if (appendHeader) {
-    extraCss = extraCss ? HEADER_FOOTER_CSS + extraCss : HEADER_FOOTER_CSS
-  }
+  const { title = '', toc = '', extraCss = '', dir } = options
 
   // Render the engine's full HTML document. We re-extract its <article> body so
-  // we can inject the TOC / header-footer, then re-emit the document shell.
+  // we can rewrite relative assets and inject the TOC, then re-emit the document shell.
   const fullDoc = await new MarkdownToHtml(markdown, muya).generate({
     title,
     extraCSS: extraCss,
@@ -178,16 +116,7 @@ export const exportStyledHTML = async(
     }
   }
 
-  let bodyHtml: string
-  if (!appendHeader) {
-    bodyHtml = `<article class="markdown-body">${article}</article>`
-  } else {
-    let output = HF_TABLE_START
-    output += createTableHeader(header, headerFooterStyled)
-    output += createTableBody(`<article class="markdown-body">${article}</article>`)
-    output += HF_TABLE_END
-    bodyHtml = output
-  }
+  const bodyHtml = `<article class="markdown-body">${article}</article>`
 
   // Re-emit the engine document shell with the (possibly augmented) body.
   return fullDoc.replace(/<body>[\s\S]*<\/body>/, `<body>\n  ${bodyHtml}\n</body>`)

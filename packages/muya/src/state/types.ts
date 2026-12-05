@@ -25,6 +25,11 @@ export interface IThematicBreakState {
     text: string;
 }
 
+export interface IPageBreakState {
+    name: 'page-break';
+    text: string;
+}
+
 export interface ICodeBlockState {
     name: 'code-block';
     meta: {
@@ -178,6 +183,7 @@ export type TLeafState
         | IAtxHeadingState
         | ISetextHeadingState
         | IThematicBreakState
+        | IPageBreakState
         | ICodeBlockState
         | IHtmlBlockState
         | ILinkReferenceDefinitionState
@@ -215,6 +221,7 @@ export const isParagraphState = (s: TState): s is IParagraphState => s.name === 
 export const isAtxHeadingState = (s: TState): s is IAtxHeadingState => s.name === 'atx-heading';
 export const isSetextHeadingState = (s: TState): s is ISetextHeadingState => s.name === 'setext-heading';
 export const isThematicBreakState = (s: TState): s is IThematicBreakState => s.name === 'thematic-break';
+export const isPageBreakState = (s: TState): s is IPageBreakState => s.name === 'page-break';
 export const isCodeBlockState = (s: TState): s is ICodeBlockState => s.name === 'code-block';
 export const isHtmlBlockState = (s: TState): s is IHtmlBlockState => s.name === 'html-block';
 export const isLinkReferenceDefinitionState = (s: TState): s is ILinkReferenceDefinitionState => s.name === 'link-reference-definition';

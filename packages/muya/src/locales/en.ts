@@ -23,6 +23,7 @@ export const en = {
         // quickInsert
         'Paragraph': 'Paragraph',
         'Horizontal Line': 'Horizontal Line',
+        'Page Break': 'Page Break',
         'Front Matter': 'Front Matter',
         'Heading 1': 'Heading 1',
         'Heading 2': 'Heading 2',

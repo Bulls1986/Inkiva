@@ -12,6 +12,7 @@ import HTMLContainer from './commonMark/html/htmlContainer';
 import HTMLPreview from './commonMark/html/htmlPreview';
 import ListItem from './commonMark/listItem';
 import OrderList from './commonMark/orderList';
+import PageBreak from './commonMark/pageBreak';
 // leaf block
 import Paragraph from './commonMark/paragraph';
 import SetextHeading from './commonMark/setextHeading';
@@ -20,6 +21,7 @@ import AtxHeadingContent from './content/atxHeadingContent';
 import CodeBlockContent from './content/codeBlockContent';
 import LangInputContent from './content/langInputContent';
 // content
+import PageBreakContent from './content/pageBreakContent';
 import ParagraphContent from './content/paragraphContent';
 import SetextHeadingContent from './content/setextHeadingContent';
 import TableCellContent from './content/tableCell';
@@ -55,6 +57,8 @@ export function registerBlocks() {
     ScrollPage.register(BlockQuote);
     ScrollPage.register(ThematicBreak);
     ScrollPage.register(ThematicBreakContent);
+    ScrollPage.register(PageBreak);
+    ScrollPage.register(PageBreakContent);
     ScrollPage.register(CodeBlock);
     ScrollPage.register(Code);
     ScrollPage.register(LangInputContent);

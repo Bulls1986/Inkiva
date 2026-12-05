@@ -161,74 +161,37 @@ describe('exportStyledHTML — [TOC] expansion and slug matching', () => {
   })
 })
 
-describe('exportStyledHTML — header/footer assembly', () => {
-  it('type:2 + headerFooterStyled:true → styled header table without legacy fixed/fake footer HTML', async() => {
-    const out = await exportStyledHTML(NO_MUYA, '# Hi', {
-      header: { type: 2, left: 'L', center: 'C', right: 'R' },
-      footer: { type: 2, center: 'FC' },
-      headerFooterStyled: true
-    })
-
-    expect(out).toContain('page-container')
-    // type !== 1 → no 'single'; headerFooterStyled === true → ' styled'.
-    expect(out).toMatch(/class="page-header\s+styled"/)
-    expect(out).toContain('header-content-left')
-    expect(out).toContain('header-content-right')
-    expect(out).toMatch(/<div class="header-content">C<\/div>/)
-    // Footers now render via @page margin boxes in getCssForOptions — never via
-    // fixed .page-footer or <tfoot class="page-footer-fake"> table placeholders.
-    expect(out).not.toContain('page-footer-fake')
-    expect(out).not.toContain('page-footer')
-    expect(out).not.toContain('footer-content')
-  })
-
-  it('type:1 + headerFooterStyled:false → single + simple', async() => {
-    const out = await exportStyledHTML(NO_MUYA, '# Hi', {
-      header: { type: 1, center: 'C' },
-      headerFooterStyled: false
-    })
-
-    expect(out).toContain('page-container')
-    // type === 1 → 'single'; headerFooterStyled === false → ' simple'.
-    expect(out).toMatch(/page-header[^"]*single/)
-    expect(out).toMatch(/page-header[^"]*simple/)
-  })
-
-  it('no header/footer → no page-container table', async() => {
-    const out = await exportStyledHTML(NO_MUYA, '# Hi', {})
-
-    expect(out).not.toContain('page-container')
-    expect(out).not.toContain('page-footer')
-    // Body is just the plain article.
-    const bodyMatch = /<body>([\s\S]*)<\/body>/.exec(out)
-    expect(bodyMatch?.[1]?.trim()).toMatch(/^<article class="markdown-body">/)
-  })
-
-  it('a footer alone does NOT emit legacy page-container or page-footer HTML', async() => {
-    const out = await exportStyledHTML(NO_MUYA, '# Hi', {
-      footer: { type: 2, center: 'only-footer' }
-    })
-
-    expect(out).not.toContain('page-container')
-    expect(out).not.toContain('page-footer-fake')
-    expect(out).not.toContain('page-footer')
-    const bodyMatch = /<body>([\s\S]*)<\/body>/.exec(out)
-    expect(bodyMatch?.[1]?.trim()).toMatch(/^<article class="markdown-body">/)
-  })
-
-  it('printOptimization:true omits legacy fixed HTML footer so CSS @page margin boxes own it (header kept)', async() => {
-    const out = await exportStyledHTML(NO_MUYA, '# Hi', {
+describe('exportStyledHTML — legacy page-container retirement & explicit page breaks (BL-001)', () => {
+  it('never emits legacy table.page-container or page-header wrappers even when header/footer options are passed', async() => {
+    const out = await exportStyledHTML(NO_MUYA, '# Hi\n\n<!-- pagebreak -->\n\nNext page', {
       printOptimization: true,
-      header: { type: 1, center: 'Top Header' },
-      footer: { type: 2, left: 'L', center: 'C', right: 'R' },
+      header: { type: 2, left: 'L', center: 'C', right: 'R' },
+      footer: { type: 2, left: 'FL', center: 'FC', right: 'FR' },
       headerFooterStyled: true
     })
 
-    const body = /<body>([\s\S]*)<\/body>/.exec(out)![1]
-    expect(body).toContain('page-header')
-    expect(body).toContain('Top Header')
-    expect(body).not.toContain('class="page-footer')
-    expect(body).not.toContain('page-footer-fake')
+    expect(out).not.toContain('page-container')
+    expect(out).not.toContain('page-header')
+    expect(out).not.toContain('hf-container')
+    expect(out).not.toContain('page-footer')
+    expect(out).not.toContain('page-footer-fake')
+
+    const bodyMatch = /<body>([\s\S]*)<\/body>/.exec(out)
+    expect(bodyMatch?.[1]?.trim()).toMatch(/^<article class="markdown-body">/)
+    expect(bodyMatch?.[1]).toContain('class="mu-page-break"')
+    expect(bodyMatch?.[1]).toContain('data-page-break="true"')
+  })
+
+  it('preserves semantic .mu-page-break across styledHtml and printable outputs without trailing empty <p><br></p>', async() => {
+    const md = '<!-- pagebreak -->\n\n# Lead\n\n<!-- pagebreak -->\n\n<!-- pagebreak -->\n\nTail\n\n<!-- pagebreak -->\n'
+    const styled = await exportStyledHTML(NO_MUYA, md, { printOptimization: false })
+    const printable = await exportStyledHTML(NO_MUYA, md, { printOptimization: true })
+
+    for (const html of [styled, printable]) {
+      const article = /<article class="markdown-body">([\s\S]*)<\/article>/.exec(html)?.[1] ?? ''
+      expect([...article.matchAll(/class="mu-page-break"/g)]).toHaveLength(4)
+      expect(article).not.toMatch(/<p>\s*<br\s*\/?>\s*<\/p>\s*$/)
+    }
   })
 })
 

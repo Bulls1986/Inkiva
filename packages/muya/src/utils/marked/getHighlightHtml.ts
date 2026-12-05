@@ -37,7 +37,7 @@ function highlight(code: string, lang: string) {
 
 export function getHighlightHtml(src: string, options: ILexOption = {}) {
     options = Object.assign({}, DEFAULT_OPTIONS, options);
-    const { footnote, frontMatter, math, isGitlabCompatibilityEnabled, superSubScript }
+    const { footnote, frontMatter, math, isGitlabCompatibilityEnabled, superSubScript, pageBreak }
         = options;
 
     // Build a fresh Marked instance per call. `Marked.use({ walkTokens })`
@@ -49,6 +49,19 @@ export function getHighlightHtml(src: string, options: ILexOption = {}) {
     marked.use({
         walkTokens: walkTokens({ math, isGitlabCompatibilityEnabled }),
     });
+
+    if (pageBreak) {
+        marked.use({
+            renderer: {
+                html(token) {
+                    if (token.block && /^<!--\s*pagebreak\s*-->$/i.test(token.text.trim())) {
+                        return '<div class="mu-page-break" data-page-break="true"></div>\n';
+                    }
+                    return false;
+                },
+            },
+        });
+    }
 
     // Treat CJK characters as punctuation for emphasis/strong flanking so
     // `中文**"加粗"**中文` bolds (marktext/marktext#4307). Additive override —

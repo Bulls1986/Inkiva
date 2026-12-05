@@ -23,6 +23,7 @@ export const ja = {
         // quickInsert
         'Paragraph': '一般段落',
         'Horizontal Line': '水平分割線',
+        'Page Break': '改ページ',
         'Front Matter': '上部情報ブロック',
         'Heading 1': 'タイトル 1',
         'Heading 2': 'タイトル 2',

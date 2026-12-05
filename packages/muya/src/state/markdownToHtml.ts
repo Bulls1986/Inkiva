@@ -162,6 +162,7 @@ export class MarkdownToHtml {
             isGitlabCompatibilityEnabled:
         this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
             math: this._muya?.options?.math ?? true,
+            pageBreak: true,
         });
 
         // Post-process footnotes into the standard GFM / pandoc shape (inline

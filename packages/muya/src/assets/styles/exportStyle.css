@@ -165,3 +165,63 @@
     max-width: 100%;
     height: auto;
 }
+
+/* Explicit page break (BL-001): visual dashed bar on screen, zero-height break on print. */
+@media not print {
+    .markdown-body .mu-page-break {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 28px;
+        margin: 20px 0;
+        user-select: none;
+    }
+
+    .markdown-body .mu-page-break::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 0;
+        border-top: 1px dashed #dadde3;
+        transform: translateY(-50%);
+    }
+
+    .markdown-body .mu-page-break::after {
+        content: 'Page Break';
+        position: relative;
+        z-index: 1;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: #59636e;
+        background: #f7f8fa;
+        border: 1px solid #e7e9ed;
+    }
+}
+
+@media print {
+    .markdown-body .mu-page-break,
+    .markdown-body div[style*='page-break-after'] {
+        display: block;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        visibility: hidden;
+        overflow: hidden;
+        /* stylelint-disable-next-line property-no-deprecated */
+        page-break-after: always;
+        break-after: page;
+    }
+
+    .markdown-body .mu-page-break::before,
+    .markdown-body .mu-page-break::after {
+        content: none !important;
+        display: none !important;
+    }
+}
