@@ -80,7 +80,7 @@
         "katex": "^0.19.1",
         "marked": "^18.4.0",
         "marked-highlight": "^2.2.4",
-        "mermaid": "^11.17.2",
+        "mermaid": "^12.4.1",
         "ot-json1": "^1.0.2",
         "ot-text-unicode": "^4.0.0",
         "plantuml-encoder": "^1.4.0",
