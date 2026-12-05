@@ -68,6 +68,20 @@ export const computePrintViewportSize = (
   return { width, height }
 }
 
+export const computePrintableBodyHeightPx = (pageOptions?: PdfPageSizeOptions): number => {
+  const { height } = computePrintViewportSize(pageOptions)
+  const topMm =
+    typeof pageOptions?.pageMarginTop === 'number' && Number.isFinite(pageOptions.pageMarginTop)
+      ? Math.max(0, pageOptions.pageMarginTop)
+      : 20
+  const bottomMm =
+    typeof pageOptions?.pageMarginBottom === 'number' && Number.isFinite(pageOptions.pageMarginBottom)
+      ? Math.max(0, pageOptions.pageMarginBottom)
+      : 20
+  const marginPx = Math.round(((topMm + bottomMm) / MM_PER_INCH) * CSS_PX_PER_INCH)
+  return Math.max(240, height - marginPx)
+}
+
 export const normalizeAuthorizedLocalPath = (rawPath: string): string => {
   const resolved = path.resolve(rawPath)
   let canonical: string
@@ -353,6 +367,7 @@ export interface AuthorImageSettlementPayload {
   knownDimensions: Record<string, PdfKnownImageDimensionHint>
   expectedImageSources: Array<{ sourceIdentity?: string, rawSrc?: string }>
   missingLabel: string
+  usablePageHeightPx: number
 }
 
 const parsePositiveEnvInt = (value: string | undefined): number | undefined => {
@@ -370,6 +385,7 @@ export const buildAuthorImageSettlementPayload = (input: {
   knownDimensions?: Record<string, PdfKnownImageDimensionHint>
   expectedImageSources?: Array<{ sourceIdentity?: string, rawSrc?: string }>
   missingLabel?: string
+  usablePageHeightPx?: number
 }): AuthorImageSettlementPayload => ({
   articleHtml: input.articleHtml,
   singleTimeoutMs:
@@ -387,7 +403,11 @@ export const buildAuthorImageSettlementPayload = (input: {
   fontsTimeoutMs: input.fontsTimeoutMs ?? DEFAULT_FONTS_READY_TIMEOUT_MS,
   knownDimensions: input.knownDimensions ?? {},
   expectedImageSources: input.expectedImageSources ?? [],
-  missingLabel: input.missingLabel ?? '图片缺失'
+  missingLabel: input.missingLabel ?? '图片缺失',
+  usablePageHeightPx:
+    typeof input.usablePageHeightPx === 'number' && Number.isFinite(input.usablePageHeightPx) && input.usablePageHeightPx > 0
+      ? Math.max(240, Math.round(input.usablePageHeightPx))
+      : computePrintableBodyHeightPx()
 })
 
 export interface PrintPageSettlementResult {
@@ -438,6 +458,7 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
     const isDiagramNode = (el) => !!el.closest('.mermaid, .vega-lite, .plantuml, .flowchart, .sequence');
     const allImgs = Array.from(root.querySelectorAll('img')).filter((img) => !isDiagramNode(img));
     const missingImages = [];
+    const missingPlaceholderNodes = new Map();
     const selectedLocalPaths = [];
     const resolvedDimensions = [];
     const deadline = Date.now() + payload.totalTimeoutMs;
@@ -664,6 +685,7 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       }
 
       target.replaceWith(node);
+      missingPlaceholderNodes.set(index, node);
       missingImages.push({ index, alt: altText, displayName, knownSize, layoutKind });
     };
 
@@ -768,6 +790,31 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       }
     });
     await Promise.all(workers);
+
+    // Annotate blocks taller than a single printable page so CSS break-inside: avoid
+    // never forces a blank gap page or truncates oversized code/table blocks (BL-001).
+    const maxSinglePageHeight = (payload.usablePageHeightPx || 900) * 0.96;
+    const splittableCandidates = Array.from(root.querySelectorAll('pre, table'));
+    for (const block of splittableCandidates) {
+      if (block.classList.contains('front-matter') || isDiagramNode(block)) continue;
+      const rect = block.getBoundingClientRect();
+      if (rect && rect.height > maxSinglePageHeight) {
+        block.setAttribute('data-inkiva-tall-block', 'true');
+      }
+    }
+
+    // Record final rendered CSS box sizes in PDF points (96 DPI -> 72 DPI) and sort
+    // deterministically by document index for preview-panel highlight sizing (BL-004a).
+    missingImages.sort((a, b) => a.index - b.index);
+    for (const item of missingImages) {
+      const node = missingPlaceholderNodes.get(item.index);
+      if (!node || typeof node.getBoundingClientRect !== 'function') continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        item.boxWidthPt = Math.round(rect.width * 0.75 * 100) / 100;
+        item.boxHeightPt = Math.round(rect.height * 0.75 * 100) / 100;
+      }
+    }
 
     return { missingImages, selectedLocalPaths, resolvedDimensions };
   })(${serialized})`

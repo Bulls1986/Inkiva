@@ -30,10 +30,19 @@
         v-show="showCanvas"
         class="preview-stage-frame"
       >
-        <canvas
-          ref="canvasRef"
-          class="preview-canvas"
-        />
+        <div class="preview-canvas-wrap">
+          <canvas
+            ref="canvasRef"
+            class="preview-canvas"
+          />
+          <div
+            v-if="activeHighlight && activeHighlight.pageNumber === state.currentPage"
+            :key="activeHighlight.seq"
+            class="preview-missing-highlight"
+            data-testid="pdf-missing-highlight"
+            :style="highlightStyle"
+          />
+        </div>
       </div>
       <div
         v-if="!showCanvas"
@@ -50,8 +59,20 @@
       role="note"
       aria-live="polite"
     >
-      <div class="preview-missing-summary">
-        {{ missingBannerSummary }}
+      <div class="preview-missing-header">
+        <div class="preview-missing-summary">
+          {{ missingBannerSummary }}
+        </div>
+        <button
+          v-if="missingItems.length > 0"
+          type="button"
+          class="preview-missing-toggle"
+          data-testid="pdf-missing-toggle"
+          :aria-expanded="isMissingListExpanded"
+          @click="isMissingListExpanded = !isMissingListExpanded"
+        >
+          {{ isMissingListExpanded ? `${t('exportSettings.preview.collapseMissingList')} ▴` : `${t('exportSettings.preview.expandMissingList')} ▾` }}
+        </button>
       </div>
       <div
         v-if="unknownMissingCount > 0"
@@ -61,7 +82,7 @@
         {{ t('exportSettings.preview.missingUnknownPaginationNote') }}
       </div>
       <ul
-        v-if="missingItems.length > 0"
+        v-if="missingItems.length > 0 && isMissingListExpanded"
         class="preview-missing-list"
         data-testid="pdf-preview-missing-list"
       >
@@ -74,8 +95,34 @@
           :data-known-size="String(item.knownSize)"
           :data-layout-kind="item.layoutKind"
         >
-          <span class="preview-missing-name">{{ formatMissingItemLabel(item) }}</span>
-          <span class="preview-missing-tag">{{ formatMissingItemBadge(item) }}</span>
+          <div class="preview-missing-info">
+            <span
+              class="preview-missing-name"
+              :title="formatMissingItemLabel(item)"
+            >
+              {{ formatMissingItemLabel(item) }}
+            </span>
+            <span class="preview-missing-tag">{{ formatMissingItemMeta(item) }}</span>
+          </div>
+          <div class="preview-missing-actions">
+            <button
+              type="button"
+              class="preview-missing-action"
+              data-testid="pdf-missing-locate-preview"
+              :disabled="isBusy"
+              @click="handleLocatePreview(item)"
+            >
+              {{ t('exportSettings.preview.locatePreview') }}
+            </button>
+            <button
+              type="button"
+              class="preview-missing-action"
+              data-testid="pdf-missing-locate-editor"
+              @click="$emit('locateEditor', item)"
+            >
+              {{ t('exportSettings.preview.locateEditor') }}
+            </button>
+          </div>
         </li>
       </ul>
     </div>
@@ -114,12 +161,15 @@ import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
 
 defineEmits<{
   jumpToSettings: []
+  locateEditor: [item: PdfPreviewMissingImageSummary]
 }>()
 
 const { t } = useI18n()
 const state = pdfPreviewSession.state
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const surfaceRef = ref<HTMLDivElement | null>(null)
+const isMissingListExpanded = ref(true)
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 const isBusy = computed(() => state.status === 'generating' || state.status === 'saving')
 
@@ -208,6 +258,42 @@ const formatMissingItemBadge = (item: PdfPreviewMissingImageSummary): string =>
     ? t('exportSettings.preview.missingKnownSizeTag')
     : t('exportSettings.preview.missingUnknownSizeTag')
 
+const formatMissingItemMeta = (item: PdfPreviewMissingImageSummary): string => {
+  const pageLabel =
+    item.pageNumber && item.pageNumber > 0
+      ? t('exportSettings.preview.missingItemPage', { page: item.pageNumber })
+      : t('exportSettings.preview.missingItemPageUnknown')
+  return `${pageLabel} · ${formatMissingItemBadge(item)}`
+}
+
+const activeHighlight = computed(() => state.highlightedMissingImage)
+
+const highlightStyle = computed(() => {
+  const hl = activeHighlight.value
+  if (!hl) return {}
+  return {
+    left: `${(hl.leftRatio * 100).toFixed(3)}%`,
+    top: `${(hl.topRatio * 100).toFixed(3)}%`,
+    width: `${(Math.max(0.06, hl.widthRatio) * 100).toFixed(3)}%`,
+    height: `${(Math.max(0.035, hl.heightRatio) * 100).toFixed(3)}%`
+  }
+})
+
+const handleLocatePreview = (item: PdfPreviewMissingImageSummary): void => {
+  if (surfaceRef.value) {
+    surfaceRef.value.scrollTop = 0
+  }
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  pdfPreviewSession.locateMissingImage(item.index)
+  highlightTimer = setTimeout(() => {
+    highlightTimer = null
+    pdfPreviewSession.clearHighlight()
+  }, 1600)
+}
+
 const goTo = (page: number): void => {
   if (surfaceRef.value) {
     surfaceRef.value.scrollTop = 0
@@ -287,6 +373,10 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
   if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
   resizeObserver?.disconnect()
   resizeObserver = null
@@ -365,6 +455,47 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.preview-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.preview-missing-highlight {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--color-warning);
+  box-shadow: 0 0 0 4px var(--color-warning-soft);
+  border-radius: var(--radius-sm, 4px);
+  animation: preview-missing-pulse 1.6s ease-out forwards;
+}
+
+@keyframes preview-missing-pulse {
+  0% {
+    opacity: 1;
+    transform: scale(0.98);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  80% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-missing-highlight {
+    animation: none;
+  }
+}
+
 .preview-canvas {
   display: block;
   box-sizing: border-box;
@@ -401,9 +532,37 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+.preview-missing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .preview-missing-summary {
   font-weight: 600;
   color: var(--color-warning-text, #9a4d0c);
+}
+
+.preview-missing-toggle {
+  flex-shrink: 0;
+  border: 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--color-warning-text, #9a4d0c);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.preview-missing-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.preview-missing-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .preview-missing-note {
@@ -413,12 +572,13 @@ onBeforeUnmount(() => {
 
 .preview-missing-list {
   margin: 2px 0 0;
-  padding: 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--border-subtle);
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-height: 84px;
+  gap: 6px;
+  max-height: 140px;
   overflow-y: auto;
 }
 
@@ -428,6 +588,14 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+}
+
+.preview-missing-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .preview-missing-name {
@@ -441,8 +609,49 @@ onBeforeUnmount(() => {
 .preview-missing-tag {
   flex-shrink: 0;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary, #59636e);
   white-space: nowrap;
+}
+
+.preview-missing-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.preview-missing-action {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast, 120ms),
+    border-color var(--motion-fast, 120ms),
+    background-color var(--motion-fast, 120ms);
+}
+
+.preview-missing-action:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.preview-missing-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.preview-missing-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .preview-controls {

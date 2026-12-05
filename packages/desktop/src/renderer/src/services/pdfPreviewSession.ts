@@ -10,6 +10,7 @@ import type {
 } from '@shared/types/pdfPreview'
 import type {
   PdfDimensionRecordContext,
+  PdfMissingImageLocation,
   PdfPreviewGenerateRequest,
   PdfPreviewGenerateResponse,
   PdfPreviewInvalidateReason,
@@ -62,6 +63,15 @@ export interface PdfDocumentLike {
   ): Promise<void>
   /** Text boxes of one page, for the P5 layout check. */
   collectLines?(pageNumber: number): Promise<{ pageHeightPt: number, items: PdfTextItem[] }>
+  /** Missing image placeholder bounding boxes per PDF page (BL-004a). */
+  collectMissingImageBoxes?(
+    missingLabel: string,
+    items: PdfPreviewMissingImageSummary[]
+  ): Promise<PdfMissingImageLocation[]>
+}
+
+export interface PdfMissingImageHighlight extends PdfMissingImageLocation {
+  seq: number
 }
 
 /**
@@ -135,6 +145,8 @@ export interface PdfPreviewState {
   missingImages: PdfPreviewMissingImageSummary[]
   /** Authoritative missing-image count for the current preview. */
   missingImageCount: number
+  /** Active transient highlight frame when user clicks Locate Preview (BL-004a). */
+  highlightedMissingImage: PdfMissingImageHighlight | null
   /**
    * P5: why the generated PDF cannot be saved — the page number, the footer and
    * the body do not stay apart. The preview is still shown for reference.
@@ -187,6 +199,7 @@ export class PdfPreviewSession {
       missingResources: [],
       missingImages: [],
       missingImageCount: 0,
+      highlightedMissingImage: null,
       layoutProblem: null,
       events: []
     })
@@ -274,12 +287,41 @@ export class PdfPreviewSession {
     }
 
     this.layoutVerified = !!input.layoutGuard
+    const rawMissing = (generated.missingImages ?? []).map((item) => ({ ...item }))
+    if (rawMissing.length > 0 && document.collectMissingImageBoxes) {
+      try {
+        const boxes = await document.collectMissingImageBoxes(
+          input.missingLabel || 'Missing image',
+          rawMissing
+        )
+        if (sequence !== this.sequence) {
+          await document.destroy().catch(() => {})
+          this.deps.release(generated.previewId)
+          return
+        }
+        const byIndex = new Map(boxes.map((b) => [b.index, b]))
+        for (const item of rawMissing) {
+          const loc = byIndex.get(item.index)
+          if (loc) {
+            item.pageNumber = loc.pageNumber
+            item.leftRatio = loc.leftRatio
+            item.topRatio = loc.topRatio
+            item.widthRatio = loc.widthRatio
+            item.heightRatio = loc.heightRatio
+          }
+        }
+      } catch {
+        // Location resolution is enhancement-only; missing-image banner still renders cleanly.
+      }
+    }
+
     const previousDocument = this.document
     this.document = document
     this.state.previewId = generated.previewId
     this.state.pageCount = document.numPages
     this.state.currentPage = 1
-    this.state.missingImages = generated.missingImages ?? []
+    this.state.highlightedMissingImage = null
+    this.state.missingImages = rawMissing
     this.state.missingImageCount =
       generated.missingImageCount ?? this.state.missingImages.length
     this.state.lastPageOptions = input.pageOptions ?? null
@@ -556,6 +598,27 @@ export class PdfPreviewSession {
     this.state.currentPage = next
   }
 
+  locateMissingImage(index: number): void {
+    const item = this.state.missingImages.find((entry) => entry.index === index)
+    if (!item) return
+    const targetPage = item.pageNumber && item.pageNumber > 0 ? item.pageNumber : 1
+    this.setPage(targetPage)
+    const nextSeq = (this.state.highlightedMissingImage?.seq ?? 0) + 1
+    this.state.highlightedMissingImage = {
+      index: item.index,
+      pageNumber: targetPage,
+      leftRatio: item.leftRatio ?? 0.1,
+      topRatio: item.topRatio ?? 0.2,
+      widthRatio: item.widthRatio ?? 0.8,
+      heightRatio: item.heightRatio ?? 0.12,
+      seq: nextSeq
+    }
+  }
+
+  clearHighlight(): void {
+    this.state.highlightedMissingImage = null
+  }
+
   cancel(): void {
     this.sequence += 1
     this.deps.cancel()
@@ -641,6 +704,7 @@ export class PdfPreviewSession {
     this.state.missingResources = []
     this.state.missingImages = []
     this.state.missingImageCount = 0
+    this.state.highlightedMissingImage = null
     this.state.layoutProblem = null
     this.layoutVerified = false
   }

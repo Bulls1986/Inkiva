@@ -5,6 +5,7 @@
 // and restore them when the dialog opens.
 
 export const EXPORT_SETTINGS_STORAGE_KEY = 'export-settings'
+export const EXPORT_PDF_HISTORY_KEY = 'export-pdf-history'
 
 export function loadExportSettings(): Record<string, unknown> {
   try {
@@ -24,4 +25,36 @@ export function saveExportSettings(settings: Record<string, unknown>): void {
     // Storage can be unavailable (private mode / quota); persisting export
     // options is best-effort and must never break the export flow.
   }
+}
+
+export function hasSavedPdfExportHistory(): boolean {
+  try {
+    return localStorage.getItem(EXPORT_PDF_HISTORY_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markPdfExportHistorySaved(): void {
+  try {
+    localStorage.setItem(EXPORT_PDF_HISTORY_KEY, '1')
+  } catch {
+    // Best-effort flag for enabling quick PDF export.
+  }
+}
+
+export interface QuickExportReadinessInput {
+  hasHistory: boolean
+  status: string
+  layoutProblem: unknown
+  missingCount: number
+}
+
+export function canCompleteQuickExportWithoutDialog(input: QuickExportReadinessInput): boolean {
+  return (
+    input.hasHistory &&
+    input.status === 'ready' &&
+    !input.layoutProblem &&
+    input.missingCount === 0
+  )
 }

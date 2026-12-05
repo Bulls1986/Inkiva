@@ -75,9 +75,9 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         const pageTab = page.getByRole('tab', { name: locale === 'zh-CN' ? '页面' : 'Page' })
         await pageTab.click()
 
-        // Verify zero "立即生效" / "Applies immediately" and zero double colons across ALL 6 tabs.
+        // Verify zero "立即生效" / "Applies immediately" and zero double colons across ALL 5 tabs (Info tab removed in BL-009).
         const tabRoles = await page.locator('.print-settings-dialog [role="tab"]').all()
-        expect(tabRoles.length).toBe(6)
+        expect(tabRoles.length).toBe(5)
         for (const tab of tabRoles) {
           await tab.click()
           const text = await page.locator('.print-settings-dialog .dialog-settings').innerText()
@@ -89,7 +89,9 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         await tabRoles[0].focus()
         await page.keyboard.press('ArrowRight')
         await expect(tabRoles[1]).toBeFocused()
-        await tabRoles[1].click()
+        await page.keyboard.press('ArrowLeft')
+        await expect(tabRoles[0]).toBeFocused()
+        await pageTab.click()
 
         // Four separate margin inputs with accessible names + mm labels visible simultaneously at 879x598.
         const dialogBox = await page.locator('.print-settings-dialog .el-dialog').boundingBox()

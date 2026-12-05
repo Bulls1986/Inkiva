@@ -297,7 +297,8 @@ import {
   computeSnapshotHash,
   extractAuthorImageReferencesFromMarkdown,
   matchDecodedEvidenceToRef,
-  normalizeSourceIdentityUrl
+  normalizeSourceIdentityUrl,
+  pickAuthorImageLocation
 } from '@shared/pdf/authorImageDimensions'
 import type { Handler } from 'mitt'
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
@@ -310,7 +311,14 @@ import { isOsx, animatedScrollTo } from '@/util'
 import { moveImageToFolder, uploadImage } from '@/util/fileSystem'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
-import { getCssForOptions, getHtmlToc, type PdfCssOptions, type HtmlTocOptions } from '@/util/pdf'
+import {
+  getCssForOptions,
+  getHtmlToc,
+  resolveHeaderFooterPart,
+  resolvePdfHeaderFooterContext,
+  type PdfCssOptions,
+  type HtmlTocOptions
+} from '@/util/pdf'
 import { resolveTocHeadingElement } from '@/util/tocNavigation'
 import { createTocRefreshScheduler, createTocScrollSync } from '@/util/tocOutline'
 import { createEditorLayoutReconciler } from '@/util/editorLayout'
@@ -2640,11 +2648,27 @@ const handleExport = async (options: unknown) => {
     throw new Error(`Invalid type to export: "${type}".`)
   }
 
-  const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
-  const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
   const markdown = getCurrentRevisionMarkdownSnapshot()
-  const header = (opts.header ?? null) as HeaderFooterPart | null
-  const footer = (opts.footer ?? null) as HeaderFooterPart | null
+  const pathname = (currentFile.value as unknown as { pathname?: string } | null)?.pathname ?? null
+  const headerFooterContext = resolvePdfHeaderFooterContext({
+    markdown,
+    pathname,
+    filename: currentFile.value?.filename,
+    untitledLabel: t('exportSettings.headerFooter.untitled')
+  })
+  const extraCss = await getCssForOptions({
+    ...(opts as unknown as PdfCssOptions),
+    headerFooterContext
+  })
+  const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
+  const header = resolveHeaderFooterPart(
+    (opts.header ?? null) as HeaderFooterPart | null,
+    headerFooterContext
+  )
+  const footer = resolveHeaderFooterPart(
+    (opts.footer ?? null) as HeaderFooterPart | null,
+    headerFooterContext
+  )
 
   switch (type) {
     case 'styledHtml': {
@@ -2711,11 +2735,28 @@ const handleExport = async (options: unknown) => {
  */
 const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
   const { headerFooterStyled } = opts
-  const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
-  const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
   const markdown = getCurrentRevisionMarkdownSnapshot()
-  const header = (opts.header ?? null) as HeaderFooterPart | null
-  const footer = (opts.footer ?? null) as HeaderFooterPart | null
+  const id = currentFile.value?.id
+  const pathname = (currentFile.value as unknown as { pathname?: string } | null)?.pathname ?? null
+  const headerFooterContext = resolvePdfHeaderFooterContext({
+    markdown,
+    pathname,
+    filename: currentFile.value?.filename,
+    untitledLabel: t('exportSettings.headerFooter.untitled')
+  })
+  const extraCss = await getCssForOptions({
+    ...(opts as unknown as PdfCssOptions),
+    headerFooterContext
+  })
+  const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
+  const header = resolveHeaderFooterPart(
+    (opts.header ?? null) as HeaderFooterPart | null,
+    headerFooterContext
+  )
+  const footer = resolveHeaderFooterPart(
+    (opts.footer ?? null) as HeaderFooterPart | null,
+    headerFooterContext
+  )
 
   const html = await exportStyledHTML(editor.value, markdown, {
     title: '',
@@ -2735,8 +2776,6 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
     (path) => readResourceHash(path, (target) => window.fileUtils.readFile(target))
   )
 
-  const id = currentFile.value?.id
-  const pathname = (currentFile.value as unknown as { pathname?: string } | null)?.pathname ?? null
   const refs = extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
     normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
   )
@@ -2772,7 +2811,10 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
   }
 
   rememberLastExport(opts)
-  const footerTexts = collectFooterTexts(footer as HeaderFooterTexts | null)
+  const footerTexts = collectFooterTexts(
+    footer as HeaderFooterTexts | null,
+    headerFooterContext
+  )
   await pdfPreviewSession.requestPreview({
     html,
     resources,
@@ -2793,6 +2835,8 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
       pageSizeWidth: opts.pageSizeWidth,
       pageSizeHeight: opts.pageSizeHeight,
       isLandscape: opts.isLandscape,
+      pageMarginTop: typeof opts.pageMarginTop === 'number' ? opts.pageMarginTop : undefined,
+      pageMarginBottom: typeof opts.pageMarginBottom === 'number' ? opts.pageMarginBottom : undefined,
       // P5: the number is part of the artifact, not of the HTML, so it must
       // travel with the page options for every generation (including refreshes).
       pageNumbers: opts.pageNumbers === true,
@@ -4136,6 +4180,24 @@ onMounted(() => {
   registerBusHandler('scroll-to-header', scrollToHeader)
   registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
   registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
+  registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
+    const muya = editor.value
+    if (sourceCode.value || !muya || !currentFile.value) return
+    const target = pickAuthorImageLocation(getCurrentRevisionMarkdownSnapshot(), {
+      index,
+      alt,
+      displayName
+    })
+    if (!target) return
+    const pos = { line: target.line, ch: target.ch }
+    applyCursor(muya, { anchor: pos, focus: pos })
+    const activeDom = muya.editor?.activeContentBlock?.domNode
+    if (activeDom instanceof Element) {
+      muya.revealElementTarget(activeDom)
+      scrollElementIntoView(activeDom)
+    }
+    muya.focus?.()
+  })
   registerBusHandler('screenshot-captured', handleScreenShot)
   registerBusHandler('show-command-palette', handleModalOpening)
   registerBusHandler('switch-spellchecker-language', switchSpellcheckLanguage)

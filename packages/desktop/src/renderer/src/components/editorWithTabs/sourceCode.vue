@@ -10,11 +10,12 @@ import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import { findMarkdownHeadingLine, scrollSourceEditorToLine } from '@/util/sourceModeToc'
+import { pickAuthorImageLocation } from '@shared/pdf/authorImageDimensions'
+import bus, { type BusEvents } from '../../bus'
 import { storeToRefs } from 'pinia'
 import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
 import { isMarkdownWysiwygTransitionSafe, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
-import bus from '../../bus'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
 import { SourceSnapshotScheduler } from './sourceCodeHotPath'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
@@ -123,6 +124,23 @@ const handleSourceFindAction = (action: unknown): void => {
   sourceSearchIndex = (sourceSearchIndex + delta + sourceSearchMatches.length) % sourceSearchMatches.length
   publishSourceSearch()
   revealSourceSearchMatch(sourceSearchIndex)
+}
+
+const handleLocateExportImage = ({
+  index,
+  alt,
+  displayName
+}: BusEvents['locate-export-image-in-editor']): void => {
+  if (!isSourceSurface() || !editor.value) return
+  const cm = editor.value
+  const markdown = (cm.getValue() as string) ?? ''
+  const target = pickAuthorImageLocation(markdown, { index, alt, displayName })
+  if (!target) return
+  const from = { line: target.line, ch: target.ch }
+  const to = { line: target.line, ch: target.ch + Math.max(1, target.length) }
+  cm.setSelection(from, to)
+  scrollSourceEditorToLine(cm, target.line, sourceCodeContainer.value)
+  cm.focus()
 }
 
 const isValidMuyaIndexCursor = (cursor: unknown): cursor is MuyaIndexCursorLike => {
@@ -541,6 +559,7 @@ onMounted(() => {
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
   bus.on('find-action', handleSourceFindAction)
+  bus.on('locate-export-image-in-editor', handleLocateExportImage)
   bus.on('flush-active-editor', flushSourceSnapshot)
   bus.on('flush-active-editor-for-save', flushSourceSnapshot)
   bus.on('flush-active-editor-for-tab-switch', flushSourceSnapshot)
@@ -586,6 +605,7 @@ onBeforeUnmount(() => {
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)
   bus.off('find-action', handleSourceFindAction)
+  bus.off('locate-export-image-in-editor', handleLocateExportImage)
   bus.off('flush-active-editor', flushSourceSnapshot)
   bus.off('flush-active-editor-for-save', flushSourceSnapshot)
   bus.off('flush-active-editor-for-tab-switch', flushSourceSnapshot)

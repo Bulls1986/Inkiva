@@ -44,13 +44,23 @@ export interface HeaderFooterTexts {
  * only its centre cell (the left/right cells are hidden by CSS), so the left and
  * right text must not be treated as page content.
  */
-export const collectFooterTexts = (footer?: HeaderFooterTexts | null): string[] => {
+import {
+  expandHeaderFooterVariables,
+  type PdfHeaderFooterContext
+} from '@shared/pdf/headerFooterVariables'
+
+export const collectFooterTexts = (
+  footer?: HeaderFooterTexts | null,
+  headerFooterContext?: Partial<PdfHeaderFooterContext>
+): string[] => {
   if (!footer) return []
   const parts =
     footer.type === 1
       ? [footer.center ?? '']
       : [footer.left ?? '', footer.center ?? '', footer.right ?? '']
-  return parts.map((part) => part.trim()).filter(Boolean)
+  return parts
+    .map((part) => expandHeaderFooterVariables(part, headerFooterContext).trim())
+    .filter(Boolean)
 }
 
 export interface PageNumberLayoutInput {

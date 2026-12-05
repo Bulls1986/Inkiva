@@ -23,6 +23,7 @@
       "export": "导出",
       "exportHtml": "导出为 HTML",
       "exportPdf": "导出为 PDF",
+      "quickExportPdf": "沿用上次设置快速导出 PDF",
       "exportAgain": "再次导出",
       "import": "导入",
       "print": "打印",
@@ -398,7 +399,8 @@
       "pageHeight": "纸张高度",
       "unitMm": "mm",
       "marginRangeError": "页边距需在 0–100 mm 之间",
-      "customSizeError": "纸张宽度与高度需不小于 100 mm"
+      "customSizeError": "纸张宽度与高度需不小于 100 mm",
+      "avoidCodeAndTableSplit": "避免代码块与短表格跨页截断"
     },
     "style": {
       "label": "样式",
@@ -429,7 +431,14 @@
       "pageNumberPattern": "第 %page% / %total% 页",
       "pageNumberHint": "页码显示在页脚下方独立一行。下边距过小或页脚过高时，会提示版面不足并禁止保存。",
       "pageNumberLayoutBlocked": "当前版面无法把正文、页脚和页码分开。请增大下边距或缩短页脚文字，然后重新生成预览。",
-      "fontSize": "字体大小"
+      "fontSize": "字体大小",
+      "untitled": "未命名",
+      "variableChipsLabel": "插入变量",
+      "chipTitle": "+ 标题",
+      "chipFilename": "+ 文件名",
+      "chipDate": "+ 日期",
+      "chipPage": "+ 当前页",
+      "chipPages": "+ 总页数"
     },
     "toc": {
       "label": "目录",
@@ -440,6 +449,7 @@
     "autoNumberingHeadings": "自动编号标题",
     "showFrontMatter": "显示前置元数据",
     "export": "导出…",
+    "quickExportPdf": "沿用上次设置快速导出",
     "generatePreview": "生成预览",
     "refreshPreview": "刷新预览",
     "retryPreview": "重试预览",
@@ -473,6 +483,12 @@
       "missingUnknownSizeTag": "紧凑占位",
       "missingUnknownPaginationNote": "未知尺寸图片使用紧凑占位，补齐原图后分页可能发生变化。",
       "missingUnnamedImage": "第 {index} 处图片",
+      "expandMissingList": "展开清单",
+      "collapseMissingList": "收起",
+      "locatePreview": "定位预览",
+      "locateEditor": "定位正文",
+      "missingItemPage": "第 {page} 页",
+      "missingItemPageUnknown": "页码未知",
       "pagePlaceholderEmpty": "PDF 页面",
       "pagePlaceholderFailed": "暂无可用预览",
       "previous": "上一页",
@@ -527,7 +543,13 @@
   },
   "import": {
     "title": "导入或打开",
-    "description": "拖放到这里将您的内容导入 Inkiva"
+    "description": "将文件拖拽到此处导入 Inkiva",
+    "chooseFileButton": "选择本地文件…",
+    "supportedFormatsLabel": "支持格式：",
+    "pandocChecking": "正在检测本地 Pandoc 可用性…",
+    "pandocReady": "Pandoc 已就绪，支持全部 5 种格式导入",
+    "pandocMissing": "未检测到 Pandoc：.md / .html 可直接导入；导入 .docx / .tex / .wiki 需先安装 Pandoc",
+    "pandocGuideLink": "查看说明 ↗"
   },
   "preferences": {
     "title": "偏好设置",

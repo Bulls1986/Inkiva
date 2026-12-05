@@ -162,6 +162,12 @@ export type BusEvents = {
   }
   export: object
   'export-again': undefined
+  'quick-export-pdf': undefined
+  'locate-export-image-in-editor': {
+    index: number
+    alt?: string
+    displayName?: string
+  }
   'file-changed': FileChangePayload
   'file-loaded': FileChangePayload
   find: 'find'

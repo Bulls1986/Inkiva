@@ -23,6 +23,7 @@
       "export": "Export",
       "exportHtml": "Export as HTML",
       "exportPdf": "Export as PDF",
+      "quickExportPdf": "Quick Export PDF (Last Settings)",
       "exportAgain": "Export Again",
       "import": "Import",
       "print": "Print",
@@ -400,7 +401,8 @@
       "pageHeight": "Page height",
       "unitMm": "mm",
       "marginRangeError": "Margins must be between 0 and 100 mm",
-      "customSizeError": "Width and height must be at least 100 mm"
+      "customSizeError": "Width and height must be at least 100 mm",
+      "avoidCodeAndTableSplit": "Keep code blocks and short tables together"
     },
     "showFrontMatter": "Show front matter",
     "style": {
@@ -432,7 +434,14 @@
       "mainHeaderText": "Main header text",
       "rightFooterText": "Right footer text",
       "rightHeaderText": "Right header text",
-      "description": "The text appear on all pages if header and/or footer is defined."
+      "description": "The text appear on all pages if header and/or footer is defined.",
+      "untitled": "Untitled",
+      "variableChipsLabel": "Insert variable",
+      "chipTitle": "+ Title",
+      "chipFilename": "+ Filename",
+      "chipDate": "+ Date",
+      "chipPage": "+ Page",
+      "chipPages": "+ Pages"
     },
     "toc": {
       "includeTopHeading": "Include top heading",
@@ -441,6 +450,7 @@
       "title": "Table of Contents"
     },
     "export": "Export...",
+    "quickExportPdf": "Quick Export PDF",
     "generatePreview": "Generate preview",
     "refreshPreview": "Refresh preview",
     "retryPreview": "Retry preview",
@@ -474,6 +484,12 @@
       "missingUnknownSizeTag": "Compact placeholder",
       "missingUnknownPaginationNote": "Compact placeholders do not preserve final image dimensions, so page breaks may change after images are restored.",
       "missingUnnamedImage": "Image #{index}",
+      "expandMissingList": "Show list",
+      "collapseMissingList": "Hide list",
+      "locatePreview": "Locate preview",
+      "locateEditor": "Locate editor",
+      "missingItemPage": "Page {page}",
+      "missingItemPageUnknown": "Page —",
       "pagePlaceholderEmpty": "PDF page",
       "pagePlaceholderFailed": "No preview available",
       "previous": "Previous",
@@ -528,7 +544,13 @@
   },
   "import": {
     "title": "Import or Open",
-    "description": "Drop here to get your stuff into Inkiva"
+    "description": "Drop files here to open or import into Inkiva",
+    "chooseFileButton": "Choose local file...",
+    "supportedFormatsLabel": "Supported formats:",
+    "pandocChecking": "Checking local Pandoc availability...",
+    "pandocReady": "Pandoc is ready. All 5 import formats are supported.",
+    "pandocMissing": "Pandoc not detected: .md and .html can be imported directly; .docx, .tex, and .wiki require Pandoc.",
+    "pandocGuideLink": "View guide ↗"
   },
   "preferences": {
     "title": "Preferences",

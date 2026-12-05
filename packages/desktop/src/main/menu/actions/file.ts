@@ -1,4 +1,5 @@
 import { rename as fsRename } from 'fs-extra'
+import fsPromises from 'node:fs/promises'
 import path from 'path'
 import {
   BrowserWindow,
@@ -558,19 +559,40 @@ ipcMain.on('mt::response-export', handleResponseForExport as Parameters<typeof i
 
 ipcMain.on('mt::response-print', handleResponseForPrint as Parameters<typeof ipcMain.on>[1])
 
-ipcMain.on('mt::window::drop', async(e, fileList: string[]) => {
-  const win = BrowserWindow.fromWebContents(e.sender)
-  if (!win) {
-    return
+const isHtmlImportFile = (filepath: string): boolean =>
+  /\.(?:html?|xhtml)$/i.test(filepath)
+
+const importHtmlFile = async(win: BrowserWindow, file: string): Promise<void> => {
+  try {
+    const html = await fsPromises.readFile(file, 'utf8')
+    win.webContents.send('mt::import-html', {
+      filename: path.basename(file),
+      html
+    })
+  } catch (err) {
+    log.error('Error while reading HTML file for import:', err)
   }
+}
+
+const handleImportFileList = async(win: BrowserWindow, fileList: string[]): Promise<void> => {
   for (const file of fileList) {
     if (isMarkdownFile(file)) {
       openFileOrFolder(win, file)
       continue
     }
 
-    // Try to import the file
-    if (PANDOC_EXTENSIONS.some((ext: string) => file.endsWith(ext))) {
+    if (isHtmlImportFile(file)) {
+      if (pandoc.exists()) {
+        await openPandocFile(win.id, file)
+      } else {
+        await importHtmlFile(win, file)
+      }
+      continue
+    }
+
+    // Try to import other formats via Pandoc
+    const lower = file.toLowerCase()
+    if (PANDOC_EXTENSIONS.some((ext: string) => lower.endsWith(`.${ext}`))) {
       const existsPandoc = pandoc.exists()
       if (!existsPandoc) {
         noticePandocNotFound(win)
@@ -580,6 +602,39 @@ ipcMain.on('mt::window::drop', async(e, fileList: string[]) => {
       break
     }
   }
+}
+
+ipcMain.on('mt::window::drop', async(e, fileList: string[]) => {
+  const win = BrowserWindow.fromWebContents(e.sender)
+  if (!win || !Array.isArray(fileList)) {
+    return
+  }
+  await handleImportFileList(win, fileList)
+})
+
+ipcMain.handle('mt::import::pick-files', async(e) => {
+  const win = BrowserWindow.fromWebContents(e.sender)
+  if (!win) {
+    return []
+  }
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      {
+        name: 'Supported Documents',
+        extensions: [...MARKDOWN_EXTENSIONS, ...PANDOC_EXTENSIONS, 'htm', 'xhtml']
+      },
+      {
+        name: 'All Files',
+        extensions: ['*']
+      }
+    ]
+  })
+  if (canceled || !Array.isArray(filePaths) || filePaths.length === 0) {
+    return []
+  }
+  await handleImportFileList(win, filePaths)
+  return filePaths
 })
 
 interface RenamePayload {
@@ -843,30 +898,17 @@ export const exportFileAgain = (win: Win): void => {
   }
 }
 
+export const quickExportPdf = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::quick-export-pdf')
+  }
+}
+
 export const importFile = async(win: BrowserWindow | null): Promise<void> => {
-  if (!win) {
+  if (!win || !win.webContents) {
     return
   }
-  const existsPandoc = pandoc.exists()
-
-  if (!existsPandoc) {
-    noticePandocNotFound(win)
-    return
-  }
-
-  const { filePaths } = await dialog.showOpenDialog(win, {
-    properties: ['openFile'],
-    filters: [
-      {
-        name: 'All Files',
-        extensions: [...PANDOC_EXTENSIONS]
-      }
-    ]
-  })
-
-  if (filePaths && filePaths[0]) {
-    openPandocFile(win.id, filePaths[0])
-  }
+  win.webContents.send('mt::show-import-dialog')
 }
 
 export const printDocument = (win: Win): void => {
