@@ -58,7 +58,7 @@ const sampleMarkdown = [
     'Beta body',
 ].join('\n');
 
-describe('M4 BL-003a heading fold/unfold commands', () => {
+describe('m4 BL-003a heading fold/unfold commands', () => {
     it('collapses all collapsible sections and expands all collapsed sections without mutating Markdown', () => {
         const muya = bootMuya(sampleMarkdown);
         const beforeMarkdown = muya.getMarkdown();
