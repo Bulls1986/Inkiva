@@ -71,6 +71,7 @@
 
   "sideBarVisibility": true,
   "tabBarVisibility": true,
+  "statusBarVisibility": true,
   "sourceCodeModeEnabled": false,
   "openedFilesInSidebar": true,
 

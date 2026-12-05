@@ -8,6 +8,7 @@ interface LayoutPartial {
   rightColumn?: string
   showSideBar?: boolean
   showTabBar?: boolean
+  showStatusBar?: boolean
   sideBarWidth?: number | string
   splitEditor?: boolean
   splitTabId?: string | null
@@ -38,6 +39,7 @@ interface BufferedLayout {
   rightColumn: string | undefined
   showSideBar: boolean
   showTabBar: boolean
+  showStatusBar: boolean
   sideBarWidth: number
   splitEditor: boolean
   splitTabId: string | null
@@ -53,6 +55,7 @@ const createBufferedLayoutState = (state: unknown): BufferedLayout | null => {
     rightColumn: s.rightColumn,
     showSideBar: !!s.showSideBar,
     showTabBar: !!s.showTabBar,
+    showStatusBar: s.showStatusBar !== false,
     sideBarWidth: normalizeSideBarWidth(s.sideBarWidth),
     splitEditor: !!s.splitEditor,
     splitTabId: typeof s.splitTabId === 'string' ? s.splitTabId : null,
@@ -68,6 +71,7 @@ export const useLayoutStore = defineStore('layout', () => {
   const rightColumn = ref<string>(DEFAULT_RIGHT_COLUMN)
   const showSideBar = ref(false)
   const showTabBar = ref(false)
+  const showStatusBar = ref(true)
   const sideBarWidth = ref<number>(initialSideBarWidth)
   const splitEditor = ref(false)
   const splitTabId = ref<string | null>(null)
@@ -101,6 +105,7 @@ export const useLayoutStore = defineStore('layout', () => {
     if (layout.rightColumn !== undefined) rightColumn.value = layout.rightColumn
     if (layout.showSideBar !== undefined) showSideBar.value = !!layout.showSideBar
     if (layout.showTabBar !== undefined) showTabBar.value = !!layout.showTabBar
+    if (layout.showStatusBar !== undefined) showStatusBar.value = !!layout.showStatusBar
     if (layout.sideBarWidth !== undefined) sideBarWidth.value = layout.sideBarWidth as number
     if (layout.splitEditor !== undefined) splitEditor.value = !!layout.splitEditor
     if (layout.splitTabId !== undefined) splitTabId.value = layout.splitTabId ?? null
@@ -116,6 +121,7 @@ export const useLayoutStore = defineStore('layout', () => {
       rightColumn: rightColumn.value,
       showSideBar: showSideBar.value,
       showTabBar: showTabBar.value,
+      showStatusBar: showStatusBar.value,
       sideBarWidth: sideBarWidth.value,
       splitEditor: splitEditor.value,
       splitTabId: splitTabId.value,
@@ -135,6 +141,7 @@ export const useLayoutStore = defineStore('layout', () => {
         rightColumn: layout.rightColumn,
         showSideBar: layout.showSideBar,
         showTabBar: layout.showTabBar,
+        showStatusBar: layout.showStatusBar,
         splitEditor: layout.splitEditor,
         splitTabId: layout.splitTabId
       },
@@ -149,7 +156,9 @@ export const useLayoutStore = defineStore('layout', () => {
     })
   }
 
-  function TOGGLE_LAYOUT_ENTRY(entryName: 'showSideBar' | 'showTabBar' | 'splitEditor'): void {
+  function TOGGLE_LAYOUT_ENTRY(
+    entryName: 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
+  ): void {
     if (entryName === 'showSideBar') {
       showSideBar.value = !showSideBar.value
       const preferencesStore = usePreferencesStore()
@@ -159,6 +168,13 @@ export const useLayoutStore = defineStore('layout', () => {
       })
     } else if (entryName === 'showTabBar') {
       showTabBar.value = !showTabBar.value
+    } else if (entryName === 'showStatusBar') {
+      showStatusBar.value = !showStatusBar.value
+      const preferencesStore = usePreferencesStore()
+      preferencesStore.SET_SINGLE_PREFERENCE({
+        type: 'statusBarVisibility',
+        value: !!showStatusBar.value
+      })
     } else if (entryName === 'splitEditor') {
       splitEditor.value = !splitEditor.value
       if (!splitEditor.value) splitTabId.value = null
@@ -194,12 +210,14 @@ export const useLayoutStore = defineStore('layout', () => {
     })
 
     window.electron.ipcRenderer.on('mt::toggle-view-layout-entry', (_e, entryName) => {
-      TOGGLE_LAYOUT_ENTRY(entryName as 'showSideBar' | 'showTabBar' | 'splitEditor')
+      TOGGLE_LAYOUT_ENTRY(
+        entryName as 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
+      )
       DISPATCH_LAYOUT_MENU_ITEMS()
     })
 
     bus.on('view:toggle-layout-entry', (entryName: unknown) => {
-      const name = entryName as 'showSideBar' | 'showTabBar' | 'splitEditor'
+      const name = entryName as 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
       TOGGLE_LAYOUT_ENTRY(name)
       const { windowId } = window.inkiva?.env ?? {}
       window.electron.ipcRenderer.send('mt::view-layout-changed', Number(windowId), {
@@ -208,7 +226,9 @@ export const useLayoutStore = defineStore('layout', () => {
             ? showSideBar.value
             : name === 'showTabBar'
               ? showTabBar.value
-              : splitEditor.value
+              : name === 'showStatusBar'
+                ? showStatusBar.value
+                : splitEditor.value
       })
     })
   }
@@ -217,6 +237,7 @@ export const useLayoutStore = defineStore('layout', () => {
     const { windowId } = window.inkiva?.env ?? {}
     window.electron.ipcRenderer.send('mt::view-layout-changed', Number(windowId), {
       showTabBar: showTabBar.value,
+      showStatusBar: showStatusBar.value,
       showSideBar: showSideBar.value,
       splitEditor: splitEditor.value
     })
@@ -242,6 +263,7 @@ export const useLayoutStore = defineStore('layout', () => {
     rightColumn,
     showSideBar,
     showTabBar,
+    showStatusBar,
     sideBarWidth,
     splitEditor,
     splitTabId,

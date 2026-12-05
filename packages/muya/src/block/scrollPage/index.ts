@@ -2655,7 +2655,11 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         let heading = preferredHeading;
         if (!heading) {
             heading = this._headingSections
-                .filter(section => section.index < hiddenIndex && section.end > hiddenIndex)
+                .filter(section => (
+                    section.index < hiddenIndex
+                    && section.end > hiddenIndex
+                    && !this._isVirtualIndexHidden(section.index)
+                ))
                 .at(-1)
                 ?.block ?? null;
         }
@@ -2729,6 +2733,79 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         this._setHeadingSectionCollapsed(section, !this._collapsedHeadings.has(heading));
         this._applyHeadingCollapse({ moveCaret: true, preferredHeading: heading });
         return true;
+    }
+
+    /**
+     * Toggle fold state for the active heading (or innermost enclosing heading
+     * section covering the current caret) without mutating Markdown.
+     */
+    toggleCurrentHeadingCollapse(): boolean {
+        if (this._isComposing())
+            return false;
+        this._refreshHeadingSections();
+        const selection = this.muya.editor.selection;
+        const live = selection.getSelection();
+        const block = (live?.anchor.block ?? selection.anchorBlock ?? this.muya.editor.activeContentBlock) as Parent | null;
+        const outMost = block?.outMostBlock;
+        if (!outMost)
+            return false;
+        const currentIndex = this.children.offset(outMost);
+        if (currentIndex < 0)
+            return false;
+
+        const section = this._headingSections
+            .filter(candidate => (
+                candidate.hasContent
+                && currentIndex >= candidate.index
+                && currentIndex < candidate.end
+                && !this._isVirtualIndexHidden(candidate.index)
+            ))
+            .at(-1);
+        if (!section)
+            return false;
+
+        this._setHeadingSectionCollapsed(section, !this._collapsedHeadings.has(section.block));
+        this._applyHeadingCollapse({ moveCaret: true, preferredHeading: section.block });
+        return true;
+    }
+
+    /** Fold every collapsible heading section in the current document. */
+    collapseAllHeadings(): boolean {
+        if (this._isComposing())
+            return false;
+        this._refreshHeadingSections();
+        const collapsibleSections = this._headingSections.filter(section => section.hasContent);
+        if (collapsibleSections.length === 0)
+            return false;
+
+        let changed = false;
+        for (const section of collapsibleSections) {
+            if (!this._collapsedHeadings.has(section.block)) {
+                this._setHeadingSectionCollapsed(section, true);
+                changed = true;
+            }
+        }
+        if (changed)
+            this._applyHeadingCollapse({ moveCaret: true, preferredHeading: null });
+        return true;
+    }
+
+    /** Expand every currently folded heading section in the current document. */
+    expandAllHeadings(): boolean {
+        if (this._isComposing())
+            return false;
+        this._refreshHeadingSections();
+        const collapsibleSections = this._headingSections.filter(section => section.hasContent);
+        let changed = false;
+        for (const section of this._headingSections) {
+            if (this._collapsedHeadings.has(section.block)) {
+                this._setHeadingSectionCollapsed(section, false);
+                changed = true;
+            }
+        }
+        if (changed)
+            this._applyHeadingCollapse({ moveCaret: false });
+        return changed || collapsibleSections.length > 0;
     }
 
     /**

@@ -41,15 +41,15 @@ describe('Inkiva UI-08 empty and loading state contract', () => {
     expect(recent).not.toContain('linear-gradient')
   })
 
-  it('keeps Recent Documents on select-first activation semantics', () => {
+  it('keeps Recent Documents on single-click open and keyboard Enter activation semantics', () => {
     const recent = read('components/recent/index.vue')
 
-    expect(recent).toContain('@click="selectRecent(item)"')
-    expect(recent).toContain('@dblclick.stop="openRecent(item)"')
+    expect(recent).toContain('@focus="selectRecent(item)"')
+    expect(recent).toContain('@click="openRecent(item)"')
+    expect(recent).not.toContain('@dblclick.stop="openRecent(item)"')
     expect(recent).toContain('@keydown.enter.prevent.stop="openRecent(item)"')
     expect(recent).toContain('@contextmenu.prevent="handleRecentContextMenu($event, item)"')
     expect(recent).toContain(':data-selected="selectedRecentPath === item.pathname"')
-    expect(recent).not.toContain('@click="openRecent(item)"')
     expect(recent).toContain('window.electron.commands.openFileByWindowId(windowId, item.pathname)')
     expect(recent).toContain('window.electron.commands.openFolderByWindowId(windowId, item.pathname)')
     expect(recent).not.toContain("ipcRenderer.send('app-open-file-by-id'")

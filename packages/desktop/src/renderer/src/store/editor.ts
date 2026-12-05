@@ -1657,6 +1657,7 @@ export const useEditorStore = defineStore('editor', {
           restoreLayoutState,
           sideBarVisibility,
           tabBarVisibility,
+          statusBarVisibility,
           sourceCodeModeEnabled
         } = config
 
@@ -1670,6 +1671,7 @@ export const useEditorStore = defineStore('editor', {
           rightColumn: DEFAULT_RIGHT_COLUMN,
           showSideBar: !!sideBarVisibility,
           showTabBar: !!tabBarVisibility,
+          showStatusBar: statusBarVisibility !== false,
           splitEditor: false,
           splitTabId: null
         })

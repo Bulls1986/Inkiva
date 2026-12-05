@@ -165,6 +165,7 @@ export interface BootstrapEditorConfig {
   restoreLayoutState: boolean
   sideBarVisibility: boolean
   tabBarVisibility: boolean
+  statusBarVisibility?: boolean
   sourceCodeModeEnabled: boolean
   preferences?: unknown
   userKeybindings?: unknown

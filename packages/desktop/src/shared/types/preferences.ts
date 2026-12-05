@@ -79,5 +79,6 @@ export interface LayoutState {
   rightColumn: 'files' | 'search' | 'toc' | 'document-intelligence'
   showSideBar: boolean
   showTabBar: boolean
+  showStatusBar?: boolean
   [key: string]: unknown
 }

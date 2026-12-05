@@ -84,6 +84,7 @@
         @dblclick.stop="toggleMaxmizeOnMacOS"
       >
         <span
+          v-if="showCustomTitleBar && filename"
           class="save-status"
           :class="effectiveDurabilityStatus"
           role="status"
@@ -96,7 +97,7 @@
           {{ saveStatusLabel }}
         </span>
         <el-tooltip
-          v-if="wordCount"
+          v-if="filename && wordCount"
           class="custom-word-count-tooltip"
           :content="`${wordCount[show]} ${HASH[show].full + (wordCount[show] > 1 ? 's' : '')}`"
           placement="bottom-end"
@@ -118,7 +119,7 @@
         data-testid="titlebar-stats"
       >
         <el-tooltip
-          v-if="wordCount"
+          v-if="filename && wordCount"
           class="item"
           :content="`${wordCount[show]} ${HASH[show].full + (wordCount[show] > 1 ? 's' : '')}`"
           placement="bottom-end"
@@ -562,8 +563,8 @@ div.title > span {
 }
 
 .titlebar-brand > img {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   flex: 0 0 auto;
   object-fit: contain;
@@ -633,11 +634,14 @@ div.title > span {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
   font: inherit;
   font-size: var(--font-size-secondary);
   line-height: 1;
-  padding: 5px 8px;
-  min-height: var(--hit-target-sm);
+  padding: 0 8px;
+  height: 26px;
+  min-height: 26px;
   white-space: nowrap;
   transition:
     background-color var(--motion-fast) ease,

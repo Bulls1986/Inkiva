@@ -32,7 +32,7 @@
             class="degraded-editor-notice"
             role="status"
           >
-            Large document mode keeps the full text editable while rendering only visible lines.
+            {{ t('editor.degradedNotice') }}
           </div>
           <source-code
             :markdown="props.markdown"
@@ -62,6 +62,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
 import { rendererPerformance } from '@/services/performance/runtime'
 import bus from '../../bus'
@@ -90,6 +91,7 @@ const props = defineProps<{
   platform: string
 }>()
 
+const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()

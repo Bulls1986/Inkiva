@@ -37,6 +37,10 @@ const registerMarkdownMathMode = (CodeMirror: CodeMirrorLike): void => {
     const gfmMode = CodeMirror.getMode(config, {
       name: 'gfm',
       fencedCodeBlocks: true,
+      highlightFormatting: true,
+      tokenTypeOverrides: {
+        code: 'inline-code'
+      },
       strikethrough: true,
       taskLists: true
     })

@@ -2,7 +2,10 @@
   <section
     v-if="updaterStore.isCardVisible && updaterStore.cardVariant"
     class="update-card"
-    :class="{ 'is-error': updaterStore.cardVariant === 'error' }"
+    :class="{
+      'is-error': updaterStore.cardVariant === 'error',
+      'has-tabbar': showTabBar && hasCurrentFile
+    }"
     role="status"
     aria-live="polite"
     :aria-label="cardTitle"
@@ -232,11 +235,19 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
+import { useEditorStore } from '@/store/editor'
+import { useLayoutStore } from '@/store/layout'
 import { useUpdaterStore } from '@/store/updater'
 
 const { t } = useI18n()
 const updaterStore = useUpdaterStore()
+const editorStore = useEditorStore()
+const layoutStore = useLayoutStore()
+const { showTabBar } = storeToRefs(layoutStore)
+const { currentFile } = storeToRefs(editorStore)
+const hasCurrentFile = computed(() => currentFile.value?.markdown !== undefined)
 
 const latestVersion = computed(() => updaterStore.status.latestVersion ?? '')
 
@@ -276,7 +287,7 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
 <style scoped>
 .update-card {
   position: fixed;
-  top: calc(var(--titleBarHeight, 48px) + 14px);
+  top: calc(var(--titleBarHeight, 38px) + 12px);
   right: 16px;
   width: 344px;
   max-width: calc(100vw - 32px);
@@ -290,6 +301,10 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
   font-family: var(--font-family-ui);
   box-sizing: border-box;
   overflow: hidden;
+}
+
+.update-card.has-tabbar {
+  top: calc(var(--titleBarHeight, 38px) + var(--workspace-header-height, 38px) + 12px);
 }
 
 .update-card.is-error {
@@ -398,6 +413,12 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
   transition: width 200ms linear;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .uc-progress-fill {
+    transition: none;
+  }
+}
+
 .uc-meta,
 .uc-desc {
   margin: 8px 0 0;
@@ -486,7 +507,7 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
   font-size: var(--font-ui-sm);
   font-family: inherit;
   cursor: pointer;
-  margin-right: auto;
+  margin-left: auto;
 }
 
 .uc-link-btn:hover {

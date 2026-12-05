@@ -313,6 +313,21 @@ export class Muya {
         return this.editor.scrollPage?.setHeadingCollapsed(slug, collapsed) ?? false;
     }
 
+    /** Toggle folding for the heading or section at the current caret. */
+    toggleCurrentHeadingCollapse(): boolean {
+        return this.editor.scrollPage?.toggleCurrentHeadingCollapse() ?? false;
+    }
+
+    /** Collapse every foldable heading section without altering Markdown. */
+    collapseAllHeadings(): boolean {
+        return this.editor.scrollPage?.collapseAllHeadings() ?? false;
+    }
+
+    /** Expand every collapsed heading section without altering Markdown. */
+    expandAllHeadings(): boolean {
+        return this.editor.scrollPage?.expandAllHeadings() ?? false;
+    }
+
     /** Expand only the ancestors that hide a heading target. */
     revealHeadingTarget(slug: string): boolean {
         return this.editor.scrollPage?.revealHeadingTarget(slug) ?? false;

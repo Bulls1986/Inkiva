@@ -607,9 +607,39 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'view.toggle-statusbar',
+    execute: async() => {
+      bus.emit('view:toggle-layout-entry', 'showStatusBar')
+    }
+  },
+  {
     id: 'view.toggle-split-editor',
     execute: async() => {
       bus.emit('view:toggle-layout-entry', 'splitEditor')
+    }
+  },
+  {
+    id: 'view.toggle-section-fold',
+    execute: async() => {
+      await focusEditorAndExecute(() => {
+        bus.emit('view:toggle-section-fold')
+      })
+    }
+  },
+  {
+    id: 'view.fold-all',
+    execute: async() => {
+      await focusEditorAndExecute(() => {
+        bus.emit('view:fold-all')
+      })
+    }
+  },
+  {
+    id: 'view.unfold-all',
+    execute: async() => {
+      await focusEditorAndExecute(() => {
+        bus.emit('view:unfold-all')
+      })
     }
   },
 

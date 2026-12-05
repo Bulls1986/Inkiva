@@ -16,27 +16,48 @@ test.describe('active document tab visual state', () => {
     if (app) await app.close()
   })
 
-  test('blends the active tab into the title bar with a short bottom tail', async() => {
+  test('renders the active tab on the editor surface with a 2px accent indicator', async() => {
     const activeTab = page.locator('[data-testid="document-tabs"] li.active')
     await expect(activeTab).toBeVisible()
 
-    const metrics = await activeTab.evaluate((element) => {
+    const readMetrics = () => activeTab.evaluate((element) => {
       const style = getComputedStyle(element)
       const tail = getComputedStyle(element, '::after')
+      const probe = document.createElement('div')
+      probe.style.background = 'var(--surface-editor)'
+      probe.style.color = 'var(--color-accent)'
+      document.body.appendChild(probe)
+      const probeStyle = getComputedStyle(probe)
+      const editorSurface = probeStyle.backgroundColor
+      const accentColor = probeStyle.color
+      probe.remove()
       return {
         backgroundColor: style.backgroundColor,
-        tailBackground: tail.backgroundImage,
+        color: style.color,
+        editorSurface,
+        accentColor,
+        tailBackgroundColor: tail.backgroundColor,
         tailBottom: tail.bottom,
         tailHeight: tail.height,
+        tailBorderRadius: tail.borderRadius,
         tailOpacity: tail.opacity,
         tailPointerEvents: tail.pointerEvents
       }
     })
 
-    expect(metrics.backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    expect(metrics.tailBackground).toContain('linear-gradient')
+    // Wait for the 120ms background/color transition to settle before sampling computed styles.
+    await expect.poll(async() => {
+      const m = await readMetrics()
+      return m.backgroundColor === m.editorSurface && m.tailOpacity === '1'
+    }).toBe(true)
+
+    const metrics = await readMetrics()
+    expect(metrics.backgroundColor).toBe(metrics.editorSurface)
+    expect(metrics.color).toBe(metrics.accentColor)
+    expect(metrics.tailBackgroundColor).toBe(metrics.accentColor)
     expect(metrics.tailBottom).toBe('0px')
-    expect(metrics.tailHeight).toBe('7px')
+    expect(metrics.tailHeight).toBe('2px')
+    expect(metrics.tailBorderRadius).toBe('1px')
     expect(metrics.tailOpacity).toBe('1')
     expect(metrics.tailPointerEvents).toBe('none')
   })

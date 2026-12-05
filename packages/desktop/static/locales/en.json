@@ -118,6 +118,10 @@
       "view": "View",
       "toggleSidebar": "Toggle Sidebar",
       "toggleTabbar": "Toggle Tabbar",
+      "toggleStatusbar": "Toggle Status Bar",
+      "toggleSectionFold": "Toggle Current Section Fold",
+      "foldAll": "Fold All Sections",
+      "unfoldAll": "Unfold All Sections",
       "splitEditor": "Split Editor",
       "commandPalette": "Command Palette",
       "sourceCodeMode": "Source Code Mode",
@@ -148,6 +152,17 @@
       "dark": "Dark",
       "followThemDisabled": "Theme selection disabled when following system theme"
     }
+  },
+  "statusBar": {
+    "sourceModeExit": "Source Mode · Exit",
+    "sourceLabel": "Source",
+    "focusLabel": "Focus",
+    "typewriterLabel": "Typewriter",
+    "sourceTooltip": "Toggle Source Code Mode",
+    "focusTooltip": "Toggle Focus Mode",
+    "typewriterTooltip": "Toggle Typewriter Mode",
+    "wordCountSummary": "{words} words · {chars} chars",
+    "lineEndingLabel": "Line Ending: {eol}"
   },
   "titlebar": {
     "saved": "Saved",
@@ -497,6 +512,7 @@
     "welcomeDescription": "Create a new document or open an existing file.",
     "actions": "Document actions",
     "openFile": "Open file",
+    "openFolder": "Open folder",
     "quickOpen": "Press {shortcut} to quickly open a file",
     "documents": "Recent Documents",
     "empty": "No recent documents.",
@@ -1020,6 +1036,10 @@
       "toggleSidebar": "Toggle Sidebar",
       "toggleToc": "Toggle Table of Contents",
       "toggleTabbar": "Toggle Tab Bar",
+      "toggleStatusbar": "Toggle Status Bar",
+      "toggleSectionFold": "Toggle Current Section Fold",
+      "foldAll": "Fold All Sections",
+      "unfoldAll": "Unfold All Sections",
       "splitEditor": "Split Editor",
       "toggleDevTools": "Toggle Developer Tools",
       "devReload": "Developer Reload",
@@ -1213,6 +1233,7 @@
     "discardUntitledDetail": "Once discarded, this unsaved draft cannot be recovered."
   },
   "editor": {
+    "degradedNotice": "Large document mode keeps the full text editable, while full outline and syntax decorations stay paused on unrendered sections.",
     "export": {
       "error": "Export error",
       "errorExporting": "Error exporting {type} file",
