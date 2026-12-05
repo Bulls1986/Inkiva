@@ -85,15 +85,7 @@ const settleForScreenshot = async(page: Page): Promise<void> => {
 
 const capture = async(page: Page, name: string): Promise<void> => {
   await settleForScreenshot(page)
-  const candidateDir = path.resolve(process.cwd(), 'test-results/candidate-snapshots')
-  fs.mkdirSync(candidateDir, { recursive: true })
-  await page.screenshot({
-    animations: 'disabled',
-    caret: 'hide',
-    scale: 'css',
-    path: path.join(candidateDir, `${name}-linux.png`)
-  })
-  await expect.soft(page).toHaveScreenshot(`${name}.png`, SCREENSHOT_OPTIONS)
+  await expect(page).toHaveScreenshot(`${name}.png`, SCREENSHOT_OPTIONS)
 }
 
 const waitForAppearance = async(page: Page, appearance: string): Promise<void> => {
@@ -130,7 +122,7 @@ const openPreferences = async(app: ElectronApplication, page: Page): Promise<Pag
   return settingsPage
 }
 
-test.describe('UI-14 visual regression baseline', () => {
+test.describe.serial('UI-14 visual regression baseline', () => {
   let app: ElectronApplication
   let page: Page
 
