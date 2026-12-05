@@ -13,7 +13,7 @@
   box-shadow: var(--elevation-floating);
   transition: opacity var(--motion-normal), transform var(--motion-normal), background-color var(--motion-normal);
   right: 15px;
-  bottom: 15px;
+  bottom: calc(var(--status-bar-height, 26px) + 12px);
 
   & > .notice-bg,
   & > .fluent-container {

@@ -290,6 +290,7 @@ const handleBottomClick = (name: string): void => {
   top: var(--titleBarHeight);
   left: 0;
   bottom: 0;
+  height: auto;
   z-index: var(--z-floating);
   border-right: 1px solid var(--border-subtle);
   box-shadow: 4px 0 20px rgb(15 23 42 / 14%);
