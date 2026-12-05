@@ -23,7 +23,10 @@ const REG_HASH = {
 
 export default function () {
     return {
-        extensions: [getExtension('superscript'), getExtension('subscript')],
+        extensions: [
+            getExtension('superscript'),
+            getExtension('subscript'),
+        ],
     };
 }
 
@@ -58,7 +61,9 @@ function getExtension(name: 'superscript' | 'subscript') {
 
         renderer(token: IScriptToken) {
             const { text, marker } = token;
-            const tagName = marker === '^' ? 'sup' : 'sub';
+            const tagName = marker === '^'
+                ? 'sup'
+                : 'sub';
 
             return `<${tagName}>${text}</${tagName}>`;
         },

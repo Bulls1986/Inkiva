@@ -80,7 +80,9 @@ function selectInFirstBlock(muya: Muya, start: number, end: number): Format {
         isCollapsed: start === end,
         isSelectionInSameBlock: true,
         direction: 'forward',
-        type: start === end ? 'Caret' : 'Range',
+        type: start === end
+            ? 'Caret'
+            : 'Range',
     });
     return content;
 }
@@ -316,7 +318,10 @@ describe('inline format toolbar is a passive float (#3196)', () => {
         // Simulate the toolbar being the only shown float (as it is whenever
         // text is selected) and assert the gate lets Enter through.
         muya.ui.shownFloat.add(toolbar as unknown as Parameters<typeof muya.ui.shownFloat.add>[0]);
-        const event = { key: 'Enter', preventDefault: vi.fn() } as unknown as KeyboardEvent;
+        const event = {
+            key: 'Enter',
+            preventDefault: vi.fn(),
+        } as unknown as KeyboardEvent;
 
         expect(muya.ui.handleContentKeydown(event)).toBe(false);
         expect(event.preventDefault).not.toHaveBeenCalled();

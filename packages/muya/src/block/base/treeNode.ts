@@ -82,8 +82,11 @@ class TreeNode implements ILinkedNode {
         // `this.isContent()` returns false only when `this` is a Parent
         // subclass — but the base-class type signature is `TreeNode`. The
         // `this as Parent` widening can't be expressed without a cast.
-        // eslint-disable-next-line no-restricted-syntax
-        let node = this.isContent() ? this.parent : this as unknown as Parent;
+
+        let node = this.isContent()
+            ? this.parent
+            // eslint-disable-next-line no-restricted-syntax
+            : this as unknown as Parent;
 
         while (node) {
             if (node.isOutMostBlock)

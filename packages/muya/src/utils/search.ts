@@ -21,7 +21,9 @@ function buildSearchRegExp(value: string, options: ISearchOption): RegExp | null
 
     if (!isRegexp) {
         regStr = value.replace(SPECIAL_CHAR_REG, (p) => {
-            return p === '\\' ? '\\\\' : `\\${p}`;
+            return p === '\\'
+                ? '\\\\'
+                : `\\${p}`;
         });
     }
 
@@ -80,7 +82,9 @@ export function createSearchMatcher(
     options: ISearchOption = {},
 ): SearchMatcher | null {
     const regexp = buildSearchRegExp(value, options);
-    return regexp ? (text: string) => executeSearch(regexp, text) : null;
+    return regexp
+        ? (text: string) => executeSearch(regexp, text)
+        : null;
 }
 
 export function matchString(text: string, value: string, options: ISearchOption) {

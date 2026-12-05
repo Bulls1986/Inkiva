@@ -136,7 +136,9 @@ function remapReference(value: string, ids: Map<string, string>): string {
         /url\((['"]?)#([^'")]+)\1\)/g,
         (reference, quote: string, originalId: string) => {
             const mountedId = ids.get(originalId);
-            return mountedId ? `url(${quote}#${mountedId}${quote})` : reference;
+            return mountedId
+                ? `url(${quote}#${mountedId}${quote})`
+                : reference;
         },
     );
 }

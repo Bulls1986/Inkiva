@@ -15,7 +15,11 @@ import('prismjs/plugins/keep-markup/prism-keep-markup');
 // cpp".
 if (languages.cpp) {
     const existing = languages.cpp.alias;
-    const alias = Array.isArray(existing) ? [...existing] : existing ? [existing] : [];
+    const alias = Array.isArray(existing)
+        ? [...existing]
+        : existing
+            ? [existing]
+            : [];
     for (const name of ['c++', 'h++']) {
         if (!alias.includes(name))
             alias.push(name);

@@ -39,7 +39,10 @@ interface IFakeParagraph {
 
 function makeFakeParagraph(overrides: Partial<IFakeParagraph> = {}): IFakeParagraph {
     return {
-        getCursor: vi.fn(() => ({ start: { offset: 0 }, end: { offset: 0 } })),
+        getCursor: vi.fn(() => ({
+            start: { offset: 0 },
+            end: { offset: 0 },
+        })),
         isCollapsed: true,
         _changeBlockQuoteDepth: vi.fn(() => false),
         _getUnindentType: vi.fn(() => null),

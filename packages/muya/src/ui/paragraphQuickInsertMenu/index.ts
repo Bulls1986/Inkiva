@@ -149,9 +149,13 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
                         i18n.t(title),
                     ),
                 ]);
-                const shortCutVnode = h('div.short-cut', [h('span', shortCut)]);
+                const shortCutVnode = h('div.short-cut', [
+                    h('span', shortCut),
+                ]);
                 const selector
-                    = activeItem!.label === label ? 'div.item.active' : 'div.item';
+                    = activeItem!.label === label
+                        ? 'div.item.active'
+                        : 'div.item';
                 items.push(
                     h(
                         selector,
@@ -171,8 +175,11 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
             return h('section', [titleVnode, ...items]);
         });
 
-        if (children.length === 0)
-            children = [h('div.no-result', i18n.t('No result'))];
+        if (children.length === 0) {
+            children = [
+                h('div.no-result', i18n.t('No result')),
+            ];
+        }
 
         const vnode = h('div', children);
 
@@ -221,7 +228,9 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
 
             if (result.length) {
                 result.sort((a, b) => {
-                    return a.children[0].score! < b.children[0].score! ? -1 : 1;
+                    return a.children[0].score! < b.children[0].score!
+                        ? -1
+                        : 1;
                 });
             }
         }

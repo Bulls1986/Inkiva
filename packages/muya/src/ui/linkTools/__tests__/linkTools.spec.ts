@@ -112,7 +112,11 @@ describe('linkTools.selectItem — dispatches to block.unlink / jumpClick', () =
     it('unlink: no-ops when block is missing (defensive)', () => {
         const { tools } = bootLinkTools();
         tools._linkBlock = null;
-        tools._linkInfo = { href: 'x', text: 'y', range: { start: 0, end: 1 } };
+        tools._linkInfo = {
+            href: 'x',
+            text: 'y',
+            range: { start: 0, end: 1 },
+        };
 
         // Should not throw.
         tools.selectItem(makeFakeEvent(), { type: 'unlink', icon: '' });

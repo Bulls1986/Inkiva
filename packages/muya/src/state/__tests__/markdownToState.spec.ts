@@ -47,7 +47,9 @@ describe('markdownToState — task list nesting (marktext 23435ce6)', () => {
         expect(list.children!.map(c => c.name)).toEqual(['task-list-item', 'task-list-item']);
         expect(list.children!.map(c => c.meta?.checked)).toEqual([false, false]);
         expect(list.children![0].children!.find(c => c.name === 'paragraph')?.text).toBe('a');
-        expect(list.children![1].children).toEqual([{ name: 'paragraph', text: '' }]);
+        expect(list.children![1].children).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
     });
 
     it('parses a single empty unchecked task item as a task list item', () => {
@@ -58,7 +60,9 @@ describe('markdownToState — task list nesting (marktext 23435ce6)', () => {
         expect(states[0].children).toHaveLength(1);
         expect(states[0].children![0].name).toBe('task-list-item');
         expect(states[0].children![0].meta?.checked).toBe(false);
-        expect(states[0].children![0].children).toEqual([{ name: 'paragraph', text: '' }]);
+        expect(states[0].children![0].children).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
     });
 
     it('parses a single empty checked task item as a checked task list item', () => {
@@ -69,7 +73,9 @@ describe('markdownToState — task list nesting (marktext 23435ce6)', () => {
         expect(states[0].children).toHaveLength(1);
         expect(states[0].children![0].name).toBe('task-list-item');
         expect(states[0].children![0].meta?.checked).toBe(true);
-        expect(states[0].children![0].children).toEqual([{ name: 'paragraph', text: '' }]);
+        expect(states[0].children![0].children).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
     });
 
     it('parses an empty task marker with lazy continuation text as a task item', () => {
@@ -98,8 +104,12 @@ describe('markdownToState — task list nesting (marktext 23435ce6)', () => {
         ]);
         expect(states[0].children!.map(c => c.meta?.checked)).toEqual([false, false, false, false]);
         expect(states[0].children![0].children![0]).toEqual({ name: 'paragraph', text: 'a' });
-        expect(states[0].children![1].children).toEqual([{ name: 'paragraph', text: '' }]);
-        expect(states[0].children![2].children).toEqual([{ name: 'paragraph', text: '' }]);
+        expect(states[0].children![1].children).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
+        expect(states[0].children![2].children).toEqual([
+            { name: 'paragraph', text: '' },
+        ]);
         expect(states[0].children![3].children![0]).toEqual({ name: 'paragraph', text: 'text' });
     });
 

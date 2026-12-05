@@ -24,7 +24,9 @@ function makeFakeMuya(t: (s: string) => string = (s: string) => s): { muya: Muya
     const shownFloat = new Set();
     // Mirror Ui.listen so `status` flips when the float shows/hides.
     eventCenter.subscribe('muya-float', (tool: unknown, status: boolean) => {
-        status ? shownFloat.add(tool) : shownFloat.delete(tool);
+        status
+            ? shownFloat.add(tool)
+            : shownFloat.delete(tool);
     });
 
     const muya = {
@@ -43,7 +45,17 @@ function stubReference(): HTMLElement {
     // BaseFloat computes position off the reference; happy-dom has no layout,
     // so a stubbed rect keeps autoUpdate from throwing.
     span.getBoundingClientRect = () =>
-        ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => '' }) as DOMRect;
+        ({
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: 0,
+            height: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => '',
+        }) as DOMRect;
     document.body.appendChild(span);
     return span;
 }
@@ -83,7 +95,11 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
 
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: { setEmoji },
+        });
 
         expect(selector.renderArray.length).toBeGreaterThan(0);
         expect(selector.activeItem).toBe(selector.renderArray[0]);
@@ -92,7 +108,13 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
 
     it('groups results under category sections and renders one .item per emoji with a span', () => {
         const reference = stubReference();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji: vi.fn() } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: {
+                setEmoji: vi.fn(),
+            },
+        });
 
         const sections = selector.floatBox!.querySelectorAll('section');
         expect(sections.length).toBeGreaterThan(0);
@@ -109,7 +131,13 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
 
     it('hides (no show) when emojiText is empty', () => {
         const reference = stubReference();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: '', block: { setEmoji: vi.fn() } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: '',
+            block: {
+                setEmoji: vi.fn(),
+            },
+        });
 
         expect(selector.status).toBe(false);
         expect(selector.renderArray.length).toBe(0);
@@ -120,7 +148,9 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
         eventCenter.emit('muya-emoji-picker', {
             reference,
             emojiText: 'zzzzznotanemojizzzzz',
-            block: { setEmoji: vi.fn() },
+            block: {
+                setEmoji: vi.fn(),
+            },
         });
 
         expect(selector.status).toBe(false);
@@ -141,7 +171,11 @@ describe('emojiSelector — selection', () => {
     it('selectItem calls block.setEmoji with the item\'s first alias', () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: { setEmoji },
+        });
 
         const item = selector.renderArray[0];
         selector.selectItem(item);
@@ -153,7 +187,11 @@ describe('emojiSelector — selection', () => {
     it('clicking a rendered item fires setEmoji with that item\'s alias', () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: { setEmoji },
+        });
 
         const items = selector.floatBox!.querySelectorAll('div.item');
         const second = (items[1] ?? items[0]) as HTMLElement;
@@ -167,7 +205,11 @@ describe('emojiSelector — selection', () => {
     it('step("next") advances activeItem and selecting it routes through setEmoji', () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: { setEmoji },
+        });
 
         const first = selector.renderArray[0];
         selector.step('next');
@@ -185,9 +227,17 @@ describe('emojiSelector — localized category titles', () => {
         selectors.push(selector);
 
         const reference = stubReference();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji: vi.fn() } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: {
+                setEmoji: vi.fn(),
+            },
+        });
 
-        const titles = [...selector.floatBox!.querySelectorAll('section .title')].map(t => t.textContent);
+        const titles = [
+            ...selector.floatBox!.querySelectorAll('section .title'),
+        ].map(t => t.textContent);
         const category = selector.renderArray[0].category;
         expect(titles).toContain((en.resource as Record<string, string>)[category]);
     });
@@ -198,7 +248,13 @@ describe('emojiSelector — localized category titles', () => {
         selectors.push(selector);
 
         const reference = stubReference();
-        eventCenter.emit('muya-emoji-picker', { reference, emojiText: 'smile', block: { setEmoji: vi.fn() } });
+        eventCenter.emit('muya-emoji-picker', {
+            reference,
+            emojiText: 'smile',
+            block: {
+                setEmoji: vi.fn(),
+            },
+        });
 
         const category = selector.renderArray[0].category;
         const translated = (zhCN.resource as Record<string, string>)[category];
@@ -206,7 +262,9 @@ describe('emojiSelector — localized category titles', () => {
         expect(translated).toBeTruthy();
         expect(translated).not.toBe(category);
 
-        const titles = [...selector.floatBox!.querySelectorAll('section .title')].map(t => t.textContent);
+        const titles = [
+            ...selector.floatBox!.querySelectorAll('section .title'),
+        ].map(t => t.textContent);
         expect(titles).toContain(translated);
     });
 });

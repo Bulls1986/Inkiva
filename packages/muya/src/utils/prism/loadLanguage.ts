@@ -79,7 +79,10 @@ function initLoadLanguage(Prism: IPrismLike) {
         const statuses: ILangLoadStatus[] = [];
         // The user might have loaded languages via some other way or used `prism.js` which already includes some
         // We don't need to validate the ids because `getLoader` will ignore invalid ones
-        const loaded = [...loadedLanguages, ...Object.keys(Prism.languages)];
+        const loaded = [
+            ...loadedLanguages,
+            ...Object.keys(Prism.languages),
+        ];
 
         const loadComponent = async (lang: string): Promise<void> => {
             if (!(lang in components.languages)) {

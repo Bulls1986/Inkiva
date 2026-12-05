@@ -70,14 +70,18 @@ export function union({ start: tStart, end: tEnd }: IUnion, { start: lStart, end
         if (lStart < tStart) {
             return {
                 start: tStart,
-                end: tEnd < lEnd ? tEnd : lEnd,
+                end: tEnd < lEnd
+                    ? tEnd
+                    : lEnd,
                 active,
             };
         }
         else {
             return {
                 start: lStart,
-                end: tEnd < lEnd ? tEnd : lEnd,
+                end: tEnd < lEnd
+                    ? tEnd
+                    : lEnd,
                 active,
             };
         }
@@ -214,7 +218,16 @@ export function getParagraphReference(ele: HTMLElement, id: string) {
 
     return {
         getBoundingClientRect() {
-            return { x, y, left, top, bottom, height, width: 0, right: left };
+            return {
+                x,
+                y,
+                left,
+                top,
+                bottom,
+                height,
+                width: 0,
+                right: left,
+            };
         },
         clientWidth: 0,
         clientHeight: height,
@@ -223,7 +236,9 @@ export function getParagraphReference(ele: HTMLElement, id: string) {
 }
 
 function visibleLength(str: string) {
-    return [...new Intl.Segmenter().segment(str)].length;
+    return [
+        ...new Intl.Segmenter().segment(str),
+    ].length;
 }
 
 export type TDiff = (string | number | { d: string });
@@ -281,7 +296,9 @@ export function verticalPositionInRect(event: MouseEvent, rect: DOMRect) {
     const { clientY } = event;
     const { top, height } = rect;
 
-    return clientY - top > height / 2 ? 'down' : 'up';
+    return clientY - top > height / 2
+        ? 'down'
+        : 'up';
 }
 
 // `hasPick` is called by editor.updateContents on each element of an
@@ -389,11 +406,17 @@ export function stripMuyaCacheParam(url: string): string {
     if (qIndex === -1)
         return url;
     const hashIndex = url.indexOf('#', qIndex);
-    const query = hashIndex === -1 ? url.slice(qIndex + 1) : url.slice(qIndex + 1, hashIndex);
+    const query = hashIndex === -1
+        ? url.slice(qIndex + 1)
+        : url.slice(qIndex + 1, hashIndex);
     const kept = query
         .split('&')
         .filter(part => part !== '' && !/^mucache=/i.test(part));
-    const suffix = hashIndex === -1 ? '' : url.slice(hashIndex);
+    const suffix = hashIndex === -1
+        ? ''
+        : url.slice(hashIndex);
     const base = url.slice(0, qIndex);
-    return kept.length > 0 ? `${base}?${kept.join('&')}${suffix}` : `${base}${suffix}`;
+    return kept.length > 0
+        ? `${base}?${kept.join('&')}${suffix}`
+        : `${base}${suffix}`;
 }

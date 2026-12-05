@@ -17,7 +17,13 @@ import {
 const debug = logger('diagramPreview:');
 export const DIAGRAM_RENDER_DEBOUNCE_MS = 200;
 
-const DIAGRAM_INTERACTION_EVENTS = ['keydown', 'pointerdown', 'wheel', 'input', 'scroll'] as const;
+const DIAGRAM_INTERACTION_EVENTS = [
+    'keydown',
+    'pointerdown',
+    'wheel',
+    'input',
+    'scroll',
+] as const;
 let diagramInteractionRefCount = 0;
 let diagramInteractionRevision = 0;
 function recordDiagramInteraction() {
@@ -403,7 +409,9 @@ class DiagramPreview extends Parent {
         type: IDiagramMeta['type'],
     ) {
         const { i18n } = this.muya;
-        const detail = error instanceof Error ? error.message : String(error);
+        const detail = error instanceof Error
+            ? error.message
+            : String(error);
         debug.error(`render ${type} diagram failed: ${detail}`);
         // Syntax errors are an editing state in Typora: keep the source
         // visible and put the diagnostic next to it. Do not leave the

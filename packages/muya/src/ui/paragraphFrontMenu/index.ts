@@ -146,7 +146,9 @@ export class ParagraphFrontMenu extends BaseFloat {
             const iconWrapperSelector = 'div.icon-wrapper';
             const iconWrapper = h(iconWrapperSelector, renderIcon({ icon, label }));
             const textWrapper = h('span.text', i18n.t(text));
-            const shortCutWrapper = h('div.short-cut', [h('span', shortCut)]);
+            const shortCutWrapper = h('div.short-cut', [
+                h('span', shortCut),
+            ]);
             const itemSelector = `li.item.${label}`;
             const itemChildren = [iconWrapper, textWrapper, shortCutWrapper];
 
@@ -268,7 +270,9 @@ export class ParagraphFrontMenu extends BaseFloat {
                 if (block.blockName === 'paragraph' && block.blockName === label)
                     return null;
 
-                const headingLevel = isAtxHeadingState(oldState) ? oldState.meta.level : null;
+                const headingLevel = isAtxHeadingState(oldState)
+                    ? oldState.meta.level
+                    : null;
                 if (
                     block.blockName === 'atx-heading'
                     && headingLevel !== null
@@ -277,7 +281,9 @@ export class ParagraphFrontMenu extends BaseFloat {
                     return null;
                 }
 
-                const rawText = 'text' in oldState ? oldState.text : '';
+                const rawText = 'text' in oldState
+                    ? oldState.text
+                    : '';
                 const text
                     = block.blockName === 'paragraph'
                         ? rawText

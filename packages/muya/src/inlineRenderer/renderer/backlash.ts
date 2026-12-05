@@ -10,5 +10,7 @@ export default function backlash(
     const { start, end } = token.range;
     const content = this.highlight(h, block, start, end, token);
 
-    return [h(`span.${className}.${CLASS_NAMES.MU_REMOVE}`, content)];
+    return [
+        h(`span.${className}.${CLASS_NAMES.MU_REMOVE}`, content),
+    ];
 }

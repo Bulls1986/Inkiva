@@ -107,7 +107,8 @@ const readJson = (filePath: string): unknown => {
     return JSON.parse(readFileSync(filePath, 'utf8')) as unknown
   } catch (error) {
     throw new Error(
-      `could not read JSON from ${filePath}: ${error instanceof Error ? error.message : String(error)}`
+      `could not read JSON from ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
     )
   }
 }

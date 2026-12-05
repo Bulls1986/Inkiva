@@ -12,7 +12,9 @@ export const DEFAULT_DIAGRAM_HEIGHT_HINT = 192;
 
 export function createDiagramHeightHintCache(limit = 128): IDiagramHeightHintCache {
     const hints = new Map<string, number>();
-    const maxEntries = Number.isInteger(limit) && limit > 0 ? limit : 128;
+    const maxEntries = Number.isInteger(limit) && limit > 0
+        ? limit
+        : 128;
 
     return {
         get: (key: string) => hints.get(key),

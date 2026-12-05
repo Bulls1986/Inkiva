@@ -49,11 +49,15 @@ export default function referenceImage(
     // `document.querySelector('#'+id)` lookup in `loadImageAsync.then()` can
     // still find the first instance to mount the resolved <img> into.
     selector = id
-        ? `span#${isSuccess ? `${id}_${token.range.start}` : id}.${imageClass}`
+        ? `span#${isSuccess
+            ? `${id}_${token.range.start}`
+            : id}.${imageClass}`
         : `span.${imageClass}`;
     selector += `.${CLASS_NAMES.MU_OUTPUT_REMOVE}`;
     const wrapperData = isViewportLazy
-        ? { attrs: { 'data-image-lazy': 'pending' } }
+        ? {
+                attrs: { 'data-image-lazy': 'pending' },
+            }
         : {};
     if (isSuccess)
         selector += `.${className}`;
@@ -68,7 +72,11 @@ export default function referenceImage(
                 // Prefer the resolved URL from the loadImageAsync cache; fall
                 // back to the raw src if the cache hasn't been populated for
                 // some reason.
-                h(`img.${CLASS_NAMES.MU_COPY_REMOVE}`, { props: { alt, src: resolvedSrc ?? src, title } }),
+                h(`img.${CLASS_NAMES.MU_COPY_REMOVE}`, {
+                    props: { alt, src: resolvedSrc ?? src, title },
+                }),
             ]
-        : [h(selector, wrapperData, tag)];
+        : [
+                h(selector, wrapperData, tag),
+            ];
 }

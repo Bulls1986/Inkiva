@@ -16,8 +16,11 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
                         : null;
             }
 
-            if (rects?.length)
-                rect = preferEnd ? rects[rects.length - 1] : rects[0];
+            if (rects?.length) {
+                rect = preferEnd
+                    ? rects[rects.length - 1]
+                    : rects[0];
+            }
         }
     }
 
@@ -27,7 +30,9 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
 export function getSelectionStart(): Node | null {
     const node = document.getSelection()!.anchorNode;
 
-    return node && node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+    return node && node.nodeType === Node.TEXT_NODE
+        ? node.parentNode
+        : node;
 }
 
 export function getCursorYOffset(paragraph: HTMLElement): { topOffset: number; bottomOffset: number } {

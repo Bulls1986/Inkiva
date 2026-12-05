@@ -29,7 +29,12 @@ function renderHtmlTagChildren(
                     token: to,
                 });
 
-                return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
+                return Array.isArray(chunk)
+                    ? [
+                            ...acc,
+                            ...chunk,
+                        ]
+                    : [...acc, chunk];
             }, [])
         : '';
 }
@@ -50,7 +55,9 @@ function buildRawHtmlTag(
     // we also recommand user not use block level element in paragraph. use block element in html block.
     // Use code !sanitize(`<${tag}>`) to filter some malicious tags. for example: <embed>.
     let selector
-        = BLOCK_TYPE6.includes(tag) || !sanitize(`<${tag}>`) ? 'span' : tag;
+        = BLOCK_TYPE6.includes(tag) || !sanitize(`<${tag}>`)
+            ? 'span'
+            : tag;
     selector += `.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_RAW_HTML}`;
     const data = {
         attrs: {} as Record<string, string>,
@@ -122,7 +129,9 @@ export default function htmlTag(
         ? this.getClassName(outerClass, block, token, cursor)
         : CLASS_NAMES.MU_GRAY;
     const tagClassName
-        = className === CLASS_NAMES.MU_HIDE ? className : CLASS_NAMES.MU_HTML_TAG;
+        = className === CLASS_NAMES.MU_HIDE
+            ? className
+            : CLASS_NAMES.MU_HTML_TAG;
     const { start, end } = token.range;
     const openContent = this.highlight(
         h,
@@ -147,8 +156,15 @@ export default function htmlTag(
             // ImageToken.attrs is the strict `{ src; title; alt }`. Routing
             // html `<img>` through `image()` is a deliberate runtime contract;
             // express the structural pun in one place.
-            // eslint-disable-next-line no-restricted-syntax
-            return this.image({ h, cursor, block, token: token as unknown as ImageToken, outerClass });
+
+            return this.image({
+                h,
+                cursor,
+                block,
+                // eslint-disable-next-line no-restricted-syntax
+                token: token as unknown as ImageToken,
+                outerClass,
+            });
         }
 
         case 'br': {
@@ -164,7 +180,9 @@ export default function htmlTag(
         default:
             // handle void html tag
             if (!closeTag) {
-                return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, openContent)];
+                return [
+                    h(`span.${CLASS_NAMES.MU_HTML_TAG}`, openContent),
+                ];
             }
             else if (tag === 'ruby') {
                 return this.htmlRuby({

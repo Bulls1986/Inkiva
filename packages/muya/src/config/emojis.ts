@@ -8066,7 +8066,12 @@ const emojis = [
         description: 'graduation cap',
         category: 'Objects',
         aliases: ['mortar_board'],
-        tags: ['education', 'college', 'university', 'graduation'],
+        tags: [
+            'education',
+            'college',
+            'university',
+            'graduation',
+        ],
     },
     {
         emoji: '🧢',

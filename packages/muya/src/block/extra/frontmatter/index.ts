@@ -19,7 +19,9 @@ function delimiters(meta: IFrontmatterMeta): [string, string] {
         case 'toml':
             return ['+++', '+++'];
         case 'json':
-            return meta.style === ';' ? [';;;', ';;;'] : ['{', '}'];
+            return meta.style === ';'
+                ? [';;;', ';;;']
+                : ['{', '}'];
         default:
             return ['---', '---'];
     }

@@ -76,7 +76,11 @@ function pasteEvent() {
     return {
         preventDefault() {},
         stopPropagation() {},
-        clipboardData: { getData: () => '', files: [], items: [] },
+        clipboardData: {
+            getData: () => '',
+            files: [],
+            items: [],
+        },
     } as unknown as ClipboardEvent;
 }
 
@@ -105,7 +109,11 @@ describe('paste — replace a selected inline image (muyajs parity)', () => {
         const block = muya.editor.scrollPage!.firstContentInDescendant() as Format;
         const raw = block.text;
         muya.editor.selection.selectImage({
-            token: { type: 'image', raw, range: { start: 0, end: raw.length } } as unknown as ImageToken,
+            token: {
+                type: 'image',
+                raw,
+                range: { start: 0, end: raw.length },
+            } as unknown as ImageToken,
             imageId: 'sel-img',
             block,
         });

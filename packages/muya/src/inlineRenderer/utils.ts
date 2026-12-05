@@ -134,7 +134,9 @@ function validWidthAndHeight(value: string) {
         return '';
     const num = Number.parseInt(value);
 
-    return num >= 0 ? num.toString() : '';
+    return num >= 0
+        ? num.toString()
+        : '';
 }
 
 export function lowerPriority(src: string, offset: number, rules: Rules) {

@@ -37,7 +37,10 @@ vi.mock('../../block/scrollPage', () => ({
                 createdBlocks.push(record);
                 const block = {
                     record,
-                    firstContentInDescendant: () => ({ text: record.text, setCursor: vi.fn() }),
+                    firstContentInDescendant: () => ({
+                        text: record.text,
+                        setCursor: vi.fn(),
+                    }),
                     remove: () => { record.removed = true; },
                 };
                 return block;
@@ -87,7 +90,12 @@ function makeDropTarget(muya: IMockMuya): HTMLElement {
 
     const anchorDom = document.createElement('div');
     anchorDom.getBoundingClientRect = () =>
-        ({ top: 0, left: 0, width: 100, height: 40 }) as DOMRect;
+        ({
+            top: 0,
+            left: 0,
+            width: 100,
+            height: 40,
+        }) as DOMRect;
     const anchor = makeAnchor(anchorDom);
 
     (contentDom as unknown as Record<string, unknown>)[BLOCK_DOM_PROPERTY] = {
@@ -104,7 +112,13 @@ function makeMuya(options: IMockMuya['options'] = {}): IMockMuya {
         eventCenter: new EventCenter(),
         domNode,
         options,
-        editor: { inlineRenderer: { renderer: { urlMap: new Map() } } },
+        editor: {
+            inlineRenderer: {
+                renderer: {
+                    urlMap: new Map(),
+                },
+            },
+        },
     };
 }
 
@@ -340,7 +354,10 @@ describe('attachDragDropImageHandlers — dragover guard', () => {
 describe('attachDragDropImageHandlers — drop target resolution', () => {
     it('inserts nothing when the drop is not over an editor content block', () => {
         const getPathForFile = vi.fn().mockReturnValue('/abs/shot.png');
-        const muya = makeMuya({ imageAction: vi.fn(), getPathForFile });
+        const muya = makeMuya({
+            imageAction: vi.fn(),
+            getPathForFile,
+        });
         attachDragDropImageHandlers(muya as unknown as Muya);
 
         // Drop target is a bare div with no `.mu-content` ancestor.

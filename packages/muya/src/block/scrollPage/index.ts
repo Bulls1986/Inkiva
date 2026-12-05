@@ -191,7 +191,9 @@ function canDeferVirtualStateDom(state: TState): boolean {
     if (state.name !== 'paragraph' && state.name !== 'atx-heading')
         return false;
 
-    const text = 'text' in state && typeof state.text === 'string' ? state.text : '';
+    const text = 'text' in state && typeof state.text === 'string'
+        ? state.text
+        : '';
     return !/!\[|<img\b/i.test(text);
 }
 
@@ -303,7 +305,9 @@ function estimateVirtualTextLines(
     // The editor reserves 50px on each horizontal side. Keep the same
     // 88 chars / 880px heuristic as progressive rendering, but apply it to the
     // actual text column and scale for larger heading glyphs.
-    const textWidth = viewportWidth ? Math.max(120, viewportWidth - 100) : 780;
+    const textWidth = viewportWidth
+        ? Math.max(120, viewportWidth - 100)
+        : 780;
     const estimatedCharsPerLine = Math.max(
         16,
         Math.min(160, Math.floor(((textWidth / 880) * 88) / fontScale)),
@@ -315,7 +319,9 @@ function virtualHeadingLevel(state: TState): number | null {
     if (state.name !== 'atx-heading' && state.name !== 'setext-heading')
         return null;
     const level = Number((state as { meta?: { level?: unknown } }).meta?.level);
-    return Number.isInteger(level) && level >= 1 && level <= 6 ? level : 1;
+    return Number.isInteger(level) && level >= 1 && level <= 6
+        ? level
+        : 1;
 }
 
 function estimateVirtualBlockBoxHeight(
@@ -327,7 +333,9 @@ function estimateVirtualBlockBoxHeight(
     if (headingLevel !== null) {
         const scale = HEADING_FONT_SCALE[headingLevel] ?? 1;
         const lines = estimateVirtualTextLines(
-            'text' in state ? state.text || '' : '',
+            'text' in state
+                ? state.text || ''
+                : '',
             viewportWidth,
             scale,
         );
@@ -360,7 +368,9 @@ function virtualBlockMargins(
         const headingFontSize = typography.fontSize * (HEADING_FONT_SCALE[headingLevel] ?? 1);
         return {
             top: 1.3 * headingFontSize,
-            bottom: (headingLevel === 1 ? 0.15 : 0.2) * headingFontSize,
+            bottom: (headingLevel === 1
+                ? 0.15
+                : 0.2) * headingFontSize,
         };
     }
 
@@ -637,14 +647,18 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         // Clone the visible window as one structured-clone operation. Calling
         // structuredClone once per block adds avoidable overhead on the cold
         // path while still cloning the same isolated state boundary.
-        const renderStates = cloneBlocks ? deepClone(state) : state;
+        const renderStates = cloneBlocks
+            ? deepClone(state)
+            : state;
         return renderStates.map((block) => {
             return ScrollPage.loadBlock(block.name).create(this.muya, block);
         });
     }
 
     private _createVirtualBlocks(state: TState[], cloneBlocks = false): Parent[] {
-        const renderStates = cloneBlocks ? deepClone(state) : state;
+        const renderStates = cloneBlocks
+            ? deepClone(state)
+            : state;
         return renderStates.map((block) => {
             const create = () => ScrollPage.loadBlock(block.name).create(this.muya, block);
             return canDeferVirtualStateDom(block)
@@ -1150,7 +1164,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             this._applyVirtualWindow(
                 this._virtualWindowStart,
                 this._virtualWindowEnd,
-                [{ start: anchorIndex, end: anchorIndex + 1 }],
+                [
+                    { start: anchorIndex, end: anchorIndex + 1 },
+                ],
             );
             const correctedScrollTop = this._virtualResizeScrollTopFromMountedAnchor(
                 container,
@@ -1191,7 +1207,13 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         container.addEventListener('scroll', handler, { passive: true });
         if ('onscrollend' in container)
             container.addEventListener('scrollend', scrollEndHandler, { passive: true });
-        for (const eventName of ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown'] as const)
+        for (const eventName of [
+            'wheel',
+            'touchstart',
+            'pointerdown',
+            'mousedown',
+            'keydown',
+        ] as const)
             container.addEventListener(eventName, cancelResizeCorrection, { passive: true });
         if (typeof ResizeObserver !== 'undefined') {
             this._virtualBlockResizeObserver = new ResizeObserver((entries) => {
@@ -1225,7 +1247,13 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         if (this._virtualScrollContainer && this._virtualScrollEndHandler)
             this._virtualScrollContainer.removeEventListener('scrollend', this._virtualScrollEndHandler);
         if (this._virtualScrollContainer && this._virtualResizeInteractionHandler) {
-            for (const eventName of ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown'] as const)
+            for (const eventName of [
+                'wheel',
+                'touchstart',
+                'pointerdown',
+                'mousedown',
+                'keydown',
+            ] as const)
                 this._virtualScrollContainer.removeEventListener(eventName, this._virtualResizeInteractionHandler);
         }
         this._cancelVirtualResizeCorrection();
@@ -1723,7 +1751,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const safeStart = Math.max(0, Math.min(start, totalBlocks));
         const safeEnd = Math.max(safeStart, Math.min(end, totalBlocks));
         const ranges: IVirtualRange[] = safeEnd > safeStart
-            ? [{ start: safeStart, end: safeEnd }]
+            ? [
+                    { start: safeStart, end: safeEnd },
+                ]
             : [];
 
         for (const pinnedRange of pinned) {
@@ -1976,7 +2006,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                 }
             }
         }
-        const mountedSegments = [...segmentRanges.keys()].sort((left, right) => left - right);
+        const mountedSegments = [
+            ...segmentRanges.keys(),
+        ].sort((left, right) => left - right);
         const firstSegment = mountedSegments[0] ?? 0;
         const lastSegment = mountedSegments.at(-1) ?? firstSegment;
         const beforeHeight = `${this._virtualOffsetAt(this._virtualSegmentStartBlock(firstSegment))}px`;
@@ -2196,7 +2228,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         let pending = 0;
         for (let batchIndex = this._detachedBatchIndex; batchIndex < this._detachedBlockBatches.length; batchIndex += 1) {
             const batch = this._detachedBlockBatches[batchIndex];
-            const startIndex = batchIndex === this._detachedBatchIndex ? this._detachedBlockIndex : 0;
+            const startIndex = batchIndex === this._detachedBatchIndex
+                ? this._detachedBlockIndex
+                : 0;
             pending += Math.max(0, batch.length - startIndex);
         }
         return pending;
@@ -2230,7 +2264,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             headings.push({
                 block,
                 index,
-                level: Number.isInteger(level) && level >= 1 && level <= 6 ? level : 1,
+                level: Number.isInteger(level) && level >= 1 && level <= 6
+                    ? level
+                    : 1,
             });
         }
 
@@ -2255,7 +2291,10 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const sectionByBlock = new Map(sections.map(section => [section.block, section]));
         this._headingSections = sections;
         this._headingSectionBySlug = new Map(
-            sections.map(section => [stableSlug(section.block), section]),
+            sections.map(section => [
+                stableSlug(section.block),
+                section,
+            ]),
         );
         // getTOC() walks every top-level block. On a 50k cold mount there is
         // no collapsed state to reconcile, so defer that walk until state is
@@ -2265,7 +2304,11 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const sectionByKey = new Map(
             sections.flatMap((section) => {
                 const key = this._headingKeyByBlock.get(section.block);
-                return key ? [[key, section] as const] : [];
+                return key
+                    ? [
+                            [key, section] as const,
+                        ]
+                    : [];
             }),
         );
 
@@ -2335,7 +2378,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         // During ScrollPage construction the editor has not published this
         // instance yet, so getTOC() is unavailable. Keys are only consumed after
         // mount, when callers ask for state or navigate.
-        const toc = this.muya.editor.scrollPage === this ? this.muya.getTOC() : [];
+        const toc = this.muya.editor.scrollPage === this
+            ? this.muya.getTOC()
+            : [];
         const tocBySlug = new Map(toc.map(item => [item.slug, item]));
         const seen = new Map<string, number>();
         for (const section of this._headingSections) {
@@ -2345,7 +2390,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             seen.set(base, occurrence + 1);
             this._headingKeyByBlock.set(
                 section.block,
-                occurrence === 0 ? base : `${base}-${occurrence}`,
+                occurrence === 0
+                    ? base
+                    : `${base}-${occurrence}`,
             );
         }
 
@@ -2528,8 +2575,12 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                     continue;
                 if (hidden.start >= range.end)
                     break;
-                if (hidden.start > cursor)
-                    result.push({ start: cursor, end: Math.min(hidden.start, range.end) });
+                if (hidden.start > cursor) {
+                    result.push({
+                        start: cursor,
+                        end: Math.min(hidden.start, range.end),
+                    });
+                }
                 cursor = Math.max(cursor, hidden.end);
                 if (cursor >= range.end)
                     break;
@@ -2553,7 +2604,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
 
         if (this._virtualizationEnabled) {
             const container = this._virtualScrollContainer;
-            const anchor = container ? this._captureVirtualViewportAnchor(container) : null;
+            const anchor = container
+                ? this._captureVirtualViewportAnchor(container)
+                : null;
             this._virtualMeasuredHeights.clear();
             this._rebuildVirtualOffsets(this._virtualStates);
             if (container) {
@@ -2587,9 +2640,14 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const focusBlock = (live?.focus.block ?? selection.focusBlock) as Parent | null;
         const indexOf = (block: Parent | null): number => {
             const outMost = block?.outMostBlock;
-            return outMost ? this.children.offset(outMost) : -1;
+            return outMost
+                ? this.children.offset(outMost)
+                : -1;
         };
-        const hiddenIndex = [indexOf(anchorBlock), indexOf(focusBlock)]
+        const hiddenIndex = [
+            indexOf(anchorBlock),
+            indexOf(focusBlock),
+        ]
             .find(index => index >= 0 && this._isVirtualIndexHidden(index));
         if (hiddenIndex === undefined)
             return;
@@ -2727,7 +2785,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
     revealElementTarget(element: Element): boolean {
         const virtual = element.closest('[data-virtual-block-index]');
         const rawIndex = virtual?.getAttribute('data-virtual-block-index');
-        const parsed = rawIndex === null || rawIndex === undefined ? Number.NaN : Number(rawIndex);
+        const parsed = rawIndex === null || rawIndex === undefined
+            ? Number.NaN
+            : Number(rawIndex);
         if (Number.isInteger(parsed))
             return this.revealBlockTarget(parsed);
 
@@ -2750,7 +2810,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         // rebuilt. Keep it a map lookup; structure refresh happens on the
         // collapse/tab/TOC change boundaries instead.
         const section = this._headingSectionBySlug.get(slug);
-        return section ? !this._isVirtualIndexHidden(section.index) : false;
+        return section
+            ? !this._isVirtualIndexHidden(section.index)
+            : false;
     }
 
     isWindowed(): boolean {
@@ -3031,7 +3093,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             if (!state)
                 break;
 
-            const renderState = this._cloneProgressiveBlocks ? deepClone(state) : state;
+            const renderState = this._cloneProgressiveBlocks
+                ? deepClone(state)
+                : state;
             blocks.push(ScrollPage.loadBlock(renderState.name).create(this.muya, renderState));
             this._progressiveRemainingHeight -= estimateStateHeight(state);
             this._progressiveIndex += 1;
@@ -3176,7 +3240,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             return null;
 
         this._renderCache.delete(key);
-        const targetSignature = entry.state === state ? entry.stateSignature : stateSignature(state);
+        const targetSignature = entry.state === state
+            ? entry.stateSignature
+            : stateSignature(state);
         const stateMatches = entry.state === state
             || (entry.stateSignature !== null && entry.stateSignature === targetSignature);
         const shapeMatches = entry.mountedCount === entry.blocks.length
@@ -3270,7 +3336,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
     private _disposeDetachedBlocksImmediately(): void {
         for (let batchIndex = this._detachedBatchIndex; batchIndex < this._detachedBlockBatches.length; batchIndex += 1) {
             const batch = this._detachedBlockBatches[batchIndex];
-            const blockIndex = batchIndex === this._detachedBatchIndex ? this._detachedBlockIndex : 0;
+            const blockIndex = batchIndex === this._detachedBatchIndex
+                ? this._detachedBlockIndex
+                : 0;
             for (let index = blockIndex; index < batch.length; index += 1)
                 batch[index].dispose();
         }
@@ -3343,7 +3411,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const cacheEntry = previousWasVirtualized
             ? null
             : this._buildRenderedCacheEntry(
-                    previousKey === renderCacheKey ? null : previousKey,
+                    previousKey === renderCacheKey
+                        ? null
+                        : previousKey,
                     previousState,
                     previousProgressiveStates,
                     previousProgressiveIndex,
@@ -3491,7 +3561,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
 
         const p = path.shift() as number;
         const block = this.find(p) as Parent & { queryBlock: (p: TBlockPath) => Parent | Content | undefined };
-        return block && path.length ? block.queryBlock(path) : block;
+        return block && path.length
+            ? block.queryBlock(path)
+            : block;
     }
 
     updateRefLinkAndImage(label: string) {

@@ -220,7 +220,9 @@ export default class ExportMarkdown {
 
         // Start a new list without separation due changing the bullet or ordered list delimiter starts a new list.
         const bulletMarkerOrDelimiter
-            = 'delimiter' in meta ? meta.delimiter : meta.marker;
+            = 'delimiter' in meta
+                ? meta.delimiter
+                : meta.marker;
 
         if (lastListBullet && lastListBullet !== bulletMarkerOrDelimiter)
             insertNewLine = false;
@@ -363,7 +365,9 @@ export default class ExportMarkdown {
 
         if (type === 'fenced') {
             const fence = '`'.repeat(this._codeFenceLength(text, meta.fenceLength));
-            result.push(`${indent}${lang ? `${fence}${lang}\n` : `${fence}\n`}`);
+            result.push(`${indent}${lang
+                ? `${fence}${lang}\n`
+                : `${fence}\n`}`);
             textList.forEach((text) => {
                 result.push(`${indent}${text}\n`);
             });
@@ -411,12 +415,16 @@ export default class ExportMarkdown {
             meta: { mathStyle },
         } = state;
         const lines = text.split('\n');
-        result.push(indent + (mathStyle === '' ? '$$\n' : '```math\n'));
+        result.push(indent + (mathStyle === ''
+            ? '$$\n'
+            : '```math\n'));
 
         for (const line of lines)
             result.push(`${indent}${line}\n`);
 
-        result.push(indent + (mathStyle === '' ? '$$\n' : '```\n'));
+        result.push(indent + (mathStyle === ''
+            ? '$$\n'
+            : '```\n'));
 
         return result.join('');
     }
@@ -563,14 +571,20 @@ export default class ExportMarkdown {
         // `listInfo` is one of three list-meta shapes (bullet / order / task).
         // bullet & task carry `marker`; order carries `delimiter` + `start`.
         // We discriminate on presence of `marker` to pick the right fields.
-        const marker = 'marker' in listInfo ? listInfo.marker : undefined;
-        const delimiter = 'delimiter' in listInfo ? listInfo.delimiter : undefined;
+        const marker = 'marker' in listInfo
+            ? listInfo.marker
+            : undefined;
+        const delimiter = 'delimiter' in listInfo
+            ? listInfo.delimiter
+            : undefined;
         const isUnorderedList = !!marker;
         const { children, name } = state;
         let itemMarker;
 
         if (isUnorderedList) {
-            itemMarker = marker ? `${marker} ` : '- ';
+            itemMarker = marker
+                ? `${marker} `
+                : '- ';
         }
         else if ('start' in listInfo) {
             // NOTE: GitHub and Bitbucket limit the list count to 99 but this is nowhere defined.

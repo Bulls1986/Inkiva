@@ -39,7 +39,13 @@ function makeFakeCodeContent(initial: {
     return {
         text: initial.text,
         _lang: initial.lang,
-        muya: { editor: { history: { cutoff: vi.fn() } } },
+        muya: {
+            editor: {
+                history: {
+                    cutoff: vi.fn(),
+                },
+            },
+        },
         cursor: { start: initial.cursorAt, end: initial.cursorAt },
         getCursor() {
             return {

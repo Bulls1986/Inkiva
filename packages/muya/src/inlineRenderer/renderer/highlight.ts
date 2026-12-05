@@ -42,7 +42,9 @@ export default function highlight(
             result.push(block.text.substring(pos, rEnd));
     }
     else {
-        result = [text.substring(rStart, rEnd)];
+        result = [
+            text.substring(rStart, rEnd),
+        ];
     }
 
     return result;

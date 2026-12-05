@@ -23,7 +23,9 @@ class LangInputContent extends Content {
     }
 
     constructor(muya: Muya, state: ICodeBlockState | IDiagramState) {
-        const lang = state.name === 'diagram' ? state.meta.type : state.meta.lang;
+        const lang = state.name === 'diagram'
+            ? state.meta.type
+            : state.meta.lang;
         super(muya, lang);
         this.classList = [...this.classList, CLASS_NAMES.MU_LANGUAGE_INPUT];
         this.attributes.hint = muya.i18n.t('Input Language Identifier...');

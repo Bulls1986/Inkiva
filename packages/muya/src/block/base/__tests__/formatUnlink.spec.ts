@@ -29,7 +29,9 @@ function applyUnlink(text: string, range: { start: number; end: number }, anchor
     const fakeThis: IFakeFormatThis = {
         text,
         setCursor,
-        muya: { eventCenter: { emit } },
+        muya: {
+            eventCenter: { emit },
+        },
     };
     (Format.prototype as unknown as IFormatProtoUnlink).unlink.call(fakeThis, { range, text: anchorText });
     return { text: fakeThis.text as string, emit, setCursor };
@@ -84,7 +86,9 @@ describe('format.unlink — replaces link source with visible anchor', () => {
         const fakeThis: IFakeFormatThis = {
             text: src,
             setCursor,
-            muya: { eventCenter: { emit } },
+            muya: {
+                eventCenter: { emit },
+            },
         };
         (Format.prototype as unknown as IFormatProtoUnlink).unlink.call(fakeThis, { range: null, text: 'whatever' });
         expect(fakeThis.text).toBe(src);

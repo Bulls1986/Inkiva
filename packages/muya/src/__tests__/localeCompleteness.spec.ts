@@ -56,7 +56,10 @@ describe('locale completeness', () => {
     });
 
     describe('every resource value is a non-empty string', () => {
-        for (const [tag, locale] of [['en', en] as [string, typeof en], ...nonEnLocales]) {
+        for (const [tag, locale] of [
+            ['en', en] as [string, typeof en],
+            ...nonEnLocales,
+        ]) {
             it(`${tag} has only non-empty string values`, () => {
                 for (const value of Object.values(locale.resource)) {
                     expect(typeof value).toBe('string');

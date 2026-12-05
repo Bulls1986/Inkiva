@@ -112,7 +112,9 @@ function endHitImageLink(token: Token, offset: number): Nullable<IEndFormatHit> 
     const hrefAndTitle = (token as LinkToken).hrefAndTitle;
     const linkTitleLen = (srcAndTitle || hrefAndTitle).length;
     const secondLashLen
-        = backlash && backlash.second ? backlash.second.length : 0;
+        = backlash && backlash.second
+            ? backlash.second.length
+            : 0;
     if (offset === end - 3 - (linkTitleLen + secondLashLen))
         return { offset: 2 };
     if (offset === end - 1)
@@ -126,7 +128,9 @@ function endHitReference(token: Token, offset: number): Nullable<IEndFormatHit> 
     const { backlash, isFullLink, label } = token as ReferenceLinkToken;
     const labelLen = label ? label.length : 0;
     const secondLashLen
-        = backlash && backlash.second ? backlash.second.length : 0;
+        = backlash && backlash.second
+            ? backlash.second.length
+            : 0;
     if (isFullLink) {
         if (offset === end - 3 - labelLen - secondLashLen)
             return { offset: 2 };
@@ -194,7 +198,9 @@ class ParagraphContent extends Format {
 
     private _syncReferenceDefinition(): string | null {
         const { label, info } = this.inlineRenderer.getLabelInfo(this);
-        const key = label && info ? JSON.stringify({ label, info }) : null;
+        const key = label && info
+            ? JSON.stringify({ label, info })
+            : null;
         if (key !== this._referenceDefinitionKey) {
             this.inlineRenderer.invalidateReferenceDefinitions();
             this._referenceDefinitionKey = key;
@@ -350,7 +356,9 @@ class ParagraphContent extends Format {
                         text: '',
                         meta: {
                             type,
-                            lang: type === 'vega-lite' ? 'json' : 'yaml',
+                            lang: type === 'vega-lite'
+                                ? 'json'
+                                : 'yaml',
                         },
                     };
                     const diagramBlock = ScrollPage.loadBlock(state.name).create(
@@ -527,10 +535,22 @@ class ParagraphContent extends Format {
                         const newParagraph = parent!.clone() as Paragraph;
                         const newListState: IBulletListState | IOrderListState | ITaskListState
                             = list instanceof TaskList
-                                ? { name: 'task-list', meta: { ...list.meta }, children: [] }
+                                ? {
+                                        name: 'task-list',
+                                        meta: { ...list.meta },
+                                        children: [],
+                                    }
                                 : list instanceof OrderList
-                                    ? { name: 'order-list', meta: { ...list.meta }, children: [] }
-                                    : { name: 'bullet-list', meta: { ...list.meta }, children: [] };
+                                    ? {
+                                            name: 'order-list',
+                                            meta: { ...list.meta },
+                                            children: [],
+                                        }
+                                    : {
+                                            name: 'bullet-list',
+                                            meta: { ...list.meta },
+                                            children: [],
+                                        };
                         const offset = list.offset(listItem);
                         list.forEachAt(offset + 1, undefined, (node) => {
                             if (node.isParent()) {
@@ -560,14 +580,20 @@ class ParagraphContent extends Format {
             else {
                 const newListItemState: IListItemState | ITaskListItemState
                     = listItem.blockName === 'task-list-item'
-                        ? { name: 'task-list-item', meta: { checked: false }, children: [] }
+                        ? {
+                                name: 'task-list-item',
+                                meta: { checked: false },
+                                children: [],
+                            }
                         : { name: 'list-item', children: [] };
 
                 const offset = listItem.offset(parent!);
                 // Splitting from index 0 would empty the original list item,
                 // leaving a childless list-item that breaks arrow navigation
                 // (#4644). Keep the empty first paragraph and split below it.
-                const from = offset === 0 ? 1 : offset;
+                const from = offset === 0
+                    ? 1
+                    : offset;
                 listItem.forEachAt(from, undefined, (node) => {
                     if (node.isParent())
                         newListItemState.children.push(node.getState());
@@ -592,8 +618,15 @@ class ParagraphContent extends Format {
                 };
                 const newNodeState: IListItemState | ITaskListItemState
                     = listItem.blockName === 'task-list-item'
-                        ? { name: 'task-list-item', meta: { checked: false }, children: [paragraphChild] }
-                        : { name: 'list-item', children: [paragraphChild] };
+                        ? {
+                                name: 'task-list-item',
+                                meta: { checked: false },
+                                children: [paragraphChild],
+                            }
+                        : {
+                                name: 'list-item',
+                                children: [paragraphChild],
+                            };
 
                 const newListItem = ScrollPage.loadBlock(newNodeState.name).create(
                     muya,
@@ -924,7 +957,9 @@ class ParagraphContent extends Format {
             const state = {
                 name: list.blockName,
                 meta: { ...(list as TListBlock).meta },
-                children: [listItem.getState()],
+                children: [
+                    listItem.getState(),
+                ],
             };
             newList = ScrollPage.loadBlock(state.name).create(muya, state);
             prevListItem!.append(newList as Parent, 'user');
@@ -973,7 +1008,9 @@ class ParagraphContent extends Format {
         if (!shiftKey) {
             const nestedState: IBlockQuoteState = {
                 name: 'block-quote',
-                children: [paragraph.getState()],
+                children: [
+                    paragraph.getState(),
+                ],
             };
             const nestedQuote = ScrollPage.loadBlock(nestedState.name).create(
                 this.muya,
@@ -1064,7 +1101,9 @@ class ParagraphContent extends Format {
                     && offset < end
                 ) {
                     const handler = END_FORMAT_HANDLERS[type];
-                    const hit = handler ? handler(token, offset) : null;
+                    const hit = handler
+                        ? handler(token, offset)
+                        : null;
                     if (hit) {
                         result = hit;
 

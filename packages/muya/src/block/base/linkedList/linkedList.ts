@@ -63,7 +63,9 @@ export class LinkedList<T extends ILinkedNode> {
     }
 
     offset(node: T) {
-        return [...this.iterator()].indexOf(node);
+        return [
+            ...this.iterator(),
+        ].indexOf(node);
     }
 
     remove(node: T) {
@@ -89,11 +91,15 @@ export class LinkedList<T extends ILinkedNode> {
         if (index < 0 || index >= this.length)
             return null;
 
-        return [...this.iterator()][index];
+        return [
+            ...this.iterator(),
+        ][index];
     }
 
     forEach(callback: (cur: T, i: number) => void) {
-        return [...this.iterator()].forEach(callback);
+        return [
+            ...this.iterator(),
+        ].forEach(callback);
     }
 
     forEachAt(
@@ -103,18 +109,25 @@ export class LinkedList<T extends ILinkedNode> {
     ) {
         const curNode = this.find(index);
 
-        return [...this.iterator(curNode, length)].forEach((node, i) => {
+        return [
+            ...this.iterator(curNode, length),
+        ].forEach((node, i) => {
             callback(node, i + index);
         });
     }
 
     map<M>(callback: (cur: T, i: number) => M): M[] {
         return this.reduce((acc: M[], node: T, i: number) => {
-            return [...acc, callback(node, i)];
+            return [
+                ...acc,
+                callback(node, i),
+            ];
         }, []);
     }
 
     reduce<M>(callback: (memo: M, cur: T, i: number) => M, memo: M): M {
-        return [...this.iterator()].reduce(callback, memo);
+        return [
+            ...this.iterator(),
+        ].reduce(callback, memo);
     }
 }

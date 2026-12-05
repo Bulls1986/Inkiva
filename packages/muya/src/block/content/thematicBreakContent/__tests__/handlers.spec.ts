@@ -27,7 +27,11 @@ function makeFakeContent(cursorAt: number): IFakeTBContent {
         text: '---',
         muya: {},
         cursor: { start: cursorAt, end: cursorAt },
-        parent: { parent: { insertBefore: vi.fn() } },
+        parent: {
+            parent: {
+                insertBefore: vi.fn(),
+            },
+        },
         getCursor() {
             return {
                 start: { offset: this.cursor.start },

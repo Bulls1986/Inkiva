@@ -87,6 +87,7 @@
 .mu-format-picker li.item.active .icon-wrapper i.icon {
     color: var(--theme-color);
 }
+
 .mu-format-picker li.item.active {
     background: var(--interaction-selection);
     border-radius: var(--interaction-radius);

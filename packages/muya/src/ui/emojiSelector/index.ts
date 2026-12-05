@@ -85,7 +85,9 @@ export class EmojiSelector extends BaseScrollFloat {
         const children = Object.keys(renderObj).map((category) => {
             const title = h('div.title', i18n.t(category) || category);
             const emojis = renderObj[category].map((e: EmojiType) => {
-                const selector = activeItem === e ? 'div.item.active' : 'div.item';
+                const selector = activeItem === e
+                    ? 'div.item.active'
+                    : 'div.item';
 
                 return h(
                     selector,
@@ -102,7 +104,10 @@ export class EmojiSelector extends BaseScrollFloat {
                 );
             });
 
-            return h('section', [title, h('div.emoji-wrapper', emojis)]);
+            return h('section', [
+                title,
+                h('div.emoji-wrapper', emojis),
+            ]);
         });
 
         const vnode = h('div', children);

@@ -36,7 +36,11 @@ describe('pr-c stage c1 — incremental history inverse contract', () => {
     it('records a structural change from a precomputed inverse without materializing prevDoc', () => {
         const muya = bootMuya('body\n');
         const previous = muya.editor.jsonState.getStateForRender();
-        const replacement = { name: 'atx-heading', meta: { level: 1 }, text: '# body' };
+        const replacement = {
+            name: 'atx-heading',
+            meta: { level: 1 },
+            text: '# body',
+        };
         const op = json1.replaceOp([0], asDoc(previous[0]!), asDoc(replacement as never))!;
         const inverseOp = json1.type.invertWithDoc(op, asDoc(previous))!;
 

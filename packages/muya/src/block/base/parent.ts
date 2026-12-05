@@ -169,7 +169,9 @@ class Parent extends TreeNode {
     append(...children: Parent[]): void;
     append(...args: unknown[]) {
         const source
-            = typeof args[args.length - 1] === 'string' ? args.pop() : 'api';
+            = typeof args[args.length - 1] === 'string'
+                ? args.pop()
+                : 'api';
 
         (args as Parent[]).forEach((node) => {
             node.parent = this;
@@ -319,7 +321,9 @@ class Parent extends TreeNode {
         while (likeContentBlock && likeContentBlock.isParent())
             likeContentBlock = likeContentBlock.children.head;
 
-        return likeContentBlock?.isContent() ? likeContentBlock : null;
+        return likeContentBlock?.isContent()
+            ? likeContentBlock
+            : null;
     }
 
     /**
@@ -331,7 +335,9 @@ class Parent extends TreeNode {
         while (likeContentBlock && likeContentBlock.isParent())
             likeContentBlock = likeContentBlock.children.tail;
 
-        return likeContentBlock?.isContent() ? likeContentBlock : null;
+        return likeContentBlock?.isContent()
+            ? likeContentBlock
+            : null;
     }
 
     breadthFirstTraverse(this: Parent, callback: (node: TreeNode) => void) {

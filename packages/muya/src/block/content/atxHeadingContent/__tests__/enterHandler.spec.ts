@@ -34,7 +34,9 @@ function makeFakeContent(level: number, cursorAt: number): IFakeAtxContent {
         cursor: { start: cursorAt, end: cursorAt },
         parent: {
             meta: { level },
-            parent: { insertBefore: vi.fn() },
+            parent: {
+                insertBefore: vi.fn(),
+            },
         },
         muya: {},
         getCursor() {

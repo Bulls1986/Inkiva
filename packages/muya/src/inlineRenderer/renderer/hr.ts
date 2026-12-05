@@ -9,5 +9,7 @@ export default function hr(
     const { start, end } = token.range;
     const content = this.highlight(h, block, start, end, token);
 
-    return [h(`span.${CLASS_NAMES.MU_GRAY}.${CLASS_NAMES.MU_REMOVE}`, content)];
+    return [
+        h(`span.${CLASS_NAMES.MU_GRAY}.${CLASS_NAMES.MU_REMOVE}`, content),
+    ];
 }

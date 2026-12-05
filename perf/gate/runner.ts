@@ -49,7 +49,7 @@ export class PerformanceSampleCollector {
           ' changed unit from ' +
           existing.unit +
           ' to ' +
-          unit,
+          unit
       )
     }
     if (existing === undefined) {
@@ -97,7 +97,7 @@ export class PerformanceSampleCollector {
 
 export const createPerformanceGateReport = (
   collector: PerformanceSampleCollector,
-  metadata: PerformanceGateReportMetadata,
+  metadata: PerformanceGateReportMetadata
 ): PerformanceGateReport => {
   const metrics = collector.toMetrics()
   if (Object.keys(metrics).length === 0) {
@@ -111,7 +111,7 @@ export const createPerformanceGateReport = (
           ' has ' +
           metric.samples.length +
           ' samples; requires at least ' +
-          MINIMUM_SAMPLE_COUNT,
+          MINIMUM_SAMPLE_COUNT
       )
     }
   }
@@ -130,7 +130,7 @@ export const createPerformanceGateReport = (
 
 export const writePerformanceGateReport = (
   filePath: string,
-  report: PerformanceGateReport,
+  report: PerformanceGateReport
 ): void => {
   const validated = parsePerformanceGateReport(report)
   mkdirSync(dirname(filePath), { recursive: true })

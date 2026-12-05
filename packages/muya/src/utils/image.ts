@@ -48,7 +48,9 @@ function resolveRelativePath(base: string, relative: string): string {
     const root = combined.match(/^\/\/[^/]+\/[^/]+/)?.[0]
         ?? combined.match(/^[a-z]:/i)?.[0]
         ?? '';
-    const body = root ? combined.slice(root.length) : combined;
+    const body = root
+        ? combined.slice(root.length)
+        : combined;
     const resolved: string[] = [];
     for (const segment of body.split('/')) {
         if (segment === '' || segment === '.')
@@ -64,7 +66,9 @@ function resolveRelativePath(base: string, relative: string): string {
     if (root === '')
         return `/${tail}`;
 
-    return tail ? `${root}/${tail}` : root;
+    return tail
+        ? `${root}/${tail}`
+        : root;
 }
 
 export function getImageSrc(src: string) {
@@ -85,7 +89,9 @@ export function getImageSrc(src: string) {
         // current document's directory; when it is absent (headless / no open
         // file) we fall back to the `file://${src}` form.
         const baseUrl
-            = typeof window !== 'undefined' ? window.DIRNAME : undefined;
+            = typeof window !== 'undefined'
+                ? window.DIRNAME
+                : undefined;
         if (isUrl) {
             return {
                 isUnknownType: false,
@@ -148,8 +154,12 @@ export async function loadImage(url: string, detectContentType = false): Promise
     return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => {
-            const naturalWidth = image.naturalWidth > 0 ? image.naturalWidth : image.width;
-            const naturalHeight = image.naturalHeight > 0 ? image.naturalHeight : image.height;
+            const naturalWidth = image.naturalWidth > 0
+                ? image.naturalWidth
+                : image.width;
+            const naturalHeight = image.naturalHeight > 0
+                ? image.naturalHeight
+                : image.height;
             resolve({
                 url,
                 width: image.width,

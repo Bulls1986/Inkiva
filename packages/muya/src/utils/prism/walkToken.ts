@@ -19,7 +19,9 @@ export function walkTokens(
         }
         else {
             walkTokens(
-                Array.isArray(token.content) ? token.content : [token.content],
+                Array.isArray(token.content)
+                    ? token.content
+                    : [token.content],
                 cb,
             );
         }

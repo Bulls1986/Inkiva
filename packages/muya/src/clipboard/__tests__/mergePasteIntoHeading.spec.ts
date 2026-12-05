@@ -62,7 +62,9 @@ describe('mergePasteIntoHeading', () => {
 
         expect(heading.text).toBe('TitleHello');
         expect(heading.updated).toBe(true);
-        expect(remaining).toEqual([{ name: 'paragraph', text: 'World' }]);
+        expect(remaining).toEqual([
+            { name: 'paragraph', text: 'World' },
+        ]);
     });
 
     it('also merges into setext heading', () => {
@@ -80,7 +82,9 @@ describe('mergePasteIntoHeading', () => {
         );
 
         expect(heading.text).toBe('TitleHello');
-        expect(remaining).toEqual([{ name: 'paragraph', text: 'World' }]);
+        expect(remaining).toEqual([
+            { name: 'paragraph', text: 'World' },
+        ]);
     });
 
     it('honours an existing selection on the heading by collapsing the selected range first', () => {
@@ -98,7 +102,9 @@ describe('mergePasteIntoHeading', () => {
         );
 
         expect(heading.text).toBe('Title Hello');
-        expect(remaining).toEqual([{ name: 'paragraph', text: 'World' }]);
+        expect(remaining).toEqual([
+            { name: 'paragraph', text: 'World' },
+        ]);
     });
 
     it('returns the original states unchanged when wrapper is not a heading', () => {

@@ -70,7 +70,9 @@ function selectInFirstBlock(muya: Muya, start: number, end: number): Format {
         isCollapsed: start === end,
         isSelectionInSameBlock: true,
         direction: 'forward',
-        type: start === end ? 'Caret' : 'Range',
+        type: start === end
+            ? 'Caret'
+            : 'Range',
     });
     return content;
 }

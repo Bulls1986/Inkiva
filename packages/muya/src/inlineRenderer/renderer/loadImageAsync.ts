@@ -90,11 +90,15 @@ function observeInViewport(
         const top = viewportRect?.top ?? 0;
         const bottom = (
             viewportRect?.bottom
-            ?? (typeof window !== 'undefined' ? window.innerHeight : 0)
+            ?? (typeof window !== 'undefined'
+                ? window.innerHeight
+                : 0)
         ) - LAZY_LOAD_BOTTOM_MARGIN_PX;
         const left = viewportRect?.left ?? 0;
         const right = viewportRect?.right
-            ?? (typeof window !== 'undefined' ? window.innerWidth : 0);
+            ?? (typeof window !== 'undefined'
+                ? window.innerWidth
+                : 0);
 
         return (
             targetRect.bottom > top
@@ -110,9 +114,11 @@ function observeInViewport(
             return;
         }
 
-        const imageText = (typeof document !== 'undefined' ? document.getElementById(id) : null)
-            ?? ownerRoot?.querySelector<HTMLElement>(`#${id}`)
-            ?? null;
+        const imageText = (typeof document !== 'undefined'
+            ? document.getElementById(id)
+            : null)
+        ?? ownerRoot?.querySelector<HTMLElement>(`#${id}`)
+        ?? null;
         if (!imageText || !imageText.isConnected || !isInScrollport(imageText))
             return;
 
@@ -123,9 +129,11 @@ function observeInViewport(
     };
 
     const installObserver = () => {
-        const imageText = (typeof document !== 'undefined' ? document.getElementById(id) : null)
-            ?? ownerRoot?.querySelector<HTMLElement>(`#${id}`)
-            ?? null;
+        const imageText = (typeof document !== 'undefined'
+            ? document.getElementById(id)
+            : null)
+        ?? ownerRoot?.querySelector<HTMLElement>(`#${id}`)
+        ?? null;
         if (!imageText)
             return;
 
@@ -158,9 +166,11 @@ function observeInViewport(
     // delayed. The performance gate and the renderer both use this state to
     // distinguish an intentionally deferred image from an eager load.
     setTimeout(() => {
-        const imageText = (typeof document !== 'undefined' ? document.getElementById(id) : null)
-            ?? ownerRoot?.querySelector<HTMLElement>(`#${id}`)
-            ?? null;
+        const imageText = (typeof document !== 'undefined'
+            ? document.getElementById(id)
+            : null)
+        ?? ownerRoot?.querySelector<HTMLElement>(`#${id}`)
+        ?? null;
         imageText?.setAttribute('data-image-lazy', 'pending');
     }, 0);
 
@@ -217,7 +227,9 @@ export default function loadImageAsync(
         // still hit the cache; only the load/`<img>` URL carries the token.
         // `id` is monotonic (collision-free), unlike legacy muyajs's `?msec=`.
         const loadSrc = /^file:\/\//i.test(src)
-            ? `${src}${src.includes('?') ? '&' : '?'}mucache=${id}`
+            ? `${src}${src.includes('?')
+                ? '&'
+                : '?'}mucache=${id}`
             : src;
         const startLoad = () => {
             const imageText = document.getElementById(id);
@@ -239,17 +251,31 @@ export default function loadImageAsync(
                         height,
                     });
 
-                    const natW = typeof naturalWidth === 'number' ? naturalWidth : width;
-                    const natH = typeof naturalHeight === 'number' ? naturalHeight : height;
+                    const natW = typeof naturalWidth === 'number'
+                        ? naturalWidth
+                        : width;
+                    const natH = typeof naturalHeight === 'number'
+                        ? naturalHeight
+                        : height;
                     if (natW > 0 && natH > 0) {
                         const evidence: IImageDecodedEvidence = {
                             sourceUrl: stripMuyaCacheParam(url),
                             rawSrc: attrs.src ?? src,
                             naturalWidth: natW,
                             naturalHeight: natH,
-                            ...(attrs.alt !== undefined ? { alt: attrs.alt } : {}),
-                            ...(attrs.width !== undefined ? { width: String(attrs.width) } : {}),
-                            ...(attrs.height !== undefined ? { height: String(attrs.height) } : {}),
+                            ...(attrs.alt !== undefined
+                                ? { alt: attrs.alt }
+                                : {}),
+                            ...(attrs.width !== undefined
+                                ? {
+                                        width: String(attrs.width),
+                                    }
+                                : {}),
+                            ...(attrs.height !== undefined
+                                ? {
+                                        height: String(attrs.height),
+                                    }
+                                : {}),
                         };
                         this.muya?.eventCenter?.emit('image-decoded', evidence);
                         this.muya?.options?.onImageDecoded?.(evidence);
@@ -316,8 +342,22 @@ export default function loadImageAsync(
     // remote sources it's just the src, for local files it carries a cache-
     // busting query). Reference images need this so the rendered <img> uses
     // the resolved URL rather than the raw label-derived href.
-    if (isViewportLazy)
-        return { id, isSuccess, url, width: w, height: h, isViewportLazy: true };
+    if (isViewportLazy) {
+        return {
+            id,
+            isSuccess,
+            url,
+            width: w,
+            height: h,
+            isViewportLazy: true,
+        };
+    }
 
-    return { id, isSuccess, url, width: w, height: h };
+    return {
+        id,
+        isSuccess,
+        url,
+        width: w,
+        height: h,
+    };
 }

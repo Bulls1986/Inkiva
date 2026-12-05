@@ -105,8 +105,12 @@ export function repositionLineNumberSpans(
     if (lineIdx < spans.length) {
         const lineH = Number.parseFloat(getComputedStyle(wrapper).lineHeight) || 24;
         for (let i = lineIdx; i < spans.length; i++) {
-            const prevTop = i > 0 ? Number.parseFloat(spans[i - 1].style.top || '0') : 0;
-            spans[i].style.top = i > 0 ? `${prevTop + lineH}px` : '0px';
+            const prevTop = i > 0
+                ? Number.parseFloat(spans[i - 1].style.top || '0')
+                : 0;
+            spans[i].style.top = i > 0
+                ? `${prevTop + lineH}px`
+                : '0px';
         }
     }
 }

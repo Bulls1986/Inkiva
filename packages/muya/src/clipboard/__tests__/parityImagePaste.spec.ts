@@ -120,7 +120,9 @@ describe('parity PG6: pasted image FILE routes through imageAction', () => {
             // the copy-to-assets / upload preference can apply.
             expect(imageAction).toHaveBeenCalledTimes(1);
             const arg = imageAction.mock.calls[0][0];
-            const src = typeof arg === 'string' ? arg : arg?.src;
+            const src = typeof arg === 'string'
+                ? arg
+                : arg?.src;
             expect(src).toBe('/abs/photo.png');
         },
     );
@@ -159,7 +161,9 @@ describe('parity PG5: binary/bitmap clipboard image paste', () => {
                 { clipboardFilePath, imageAction },
                 anchorBlock,
             );
-            const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4E, 0x47])], 'image.png', {
+            const pngFile = new File([
+                new Uint8Array([0x89, 0x50, 0x4E, 0x47]),
+            ], 'image.png', {
                 type: 'image/png',
             });
             const { event } = makePasteEvent({}, [pngFile]);

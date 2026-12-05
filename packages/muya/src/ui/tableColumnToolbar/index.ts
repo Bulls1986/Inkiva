@@ -67,8 +67,12 @@ export class TableColumnToolbar extends BaseFloat {
                 return;
 
             const { x, y } = event;
-            const eles = [...document.elementsFromPoint(x, y)];
-            const bellowEles = [...document.elementsFromPoint(x, y + OFFSET)];
+            const eles = [
+                ...document.elementsFromPoint(x, y),
+            ];
+            const bellowEles = [
+                ...document.elementsFromPoint(x, y + OFFSET),
+            ];
             const hasTableCell = (eles: Element[]) => {
                 return eles.some(
                     ele =>
@@ -126,7 +130,9 @@ export class TableColumnToolbar extends BaseFloat {
                 : h(
                         'span.text-label',
                         i.type === 'size'
-                            ? (block ? `${block.table.rowCount} × ${block.table.columnCount}` : '')
+                            ? (block
+                                    ? `${block.table.rowCount} × ${block.table.columnCount}`
+                                    : '')
                             : i18n.t(i.label),
                     );
 

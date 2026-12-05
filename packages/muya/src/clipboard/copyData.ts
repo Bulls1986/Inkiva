@@ -46,7 +46,13 @@ function buildHtmlOptions(options: Muya['options']) {
         superSubScript,
     } = options;
 
-    return { footnote, frontMatter, math, isGitlabCompatibilityEnabled, superSubScript };
+    return {
+        footnote,
+        frontMatter,
+        math,
+        isGitlabCompatibilityEnabled,
+        superSubScript,
+    };
 }
 
 /**
@@ -156,8 +162,14 @@ function buildPartialContainerState(
 
     const keptChildren
         = position === 'start'
-            ? [boundaryState, ...childStates.slice(idx + 1)]
-            : [...childStates.slice(0, idx), boundaryState];
+            ? [
+                    boundaryState,
+                    ...childStates.slice(idx + 1),
+                ]
+            : [
+                    ...childStates.slice(0, idx),
+                    boundaryState,
+                ];
 
     return { ...fullState, children: keptChildren } as TState;
 }
@@ -207,9 +219,15 @@ function buildRangeContainerState(
         const childState
             = childFull.children != null
                 ? buildRangeContainerState(child as Parent, startLeaf, startOffset, endLeaf, endOffset)
-                : { ...childFull, text: startLeaf.text.substring(startOffset, endOffset) } as TState;
+                : {
+                        ...childFull,
+                        text: startLeaf.text.substring(startOffset, endOffset),
+                    } as TState;
 
-        return { ...fullState, children: [childState] } as TState;
+        return {
+            ...fullState,
+            children: [childState],
+        } as TState;
     }
 
     const startChildFull = childStates[startIdx] as TState & { children?: TState[] };
@@ -226,7 +244,11 @@ function buildRangeContainerState(
 
     return {
         ...fullState,
-        children: [startState, ...childStates.slice(startIdx + 1, endIdx), endState],
+        children: [
+            startState,
+            ...childStates.slice(startIdx + 1, endIdx),
+            endState,
+        ],
     } as TState;
 }
 
@@ -238,9 +260,15 @@ function appendPartialState(
     position: 'start' | 'end',
 ): void {
     const { startOutBlock, endOutBlock, startBlock, endBlock, startOffset, endOffset } = order;
-    const outBlock = position === 'start' ? startOutBlock : endOutBlock;
-    const block = position === 'start' ? startBlock : endBlock;
-    const offset = position === 'start' ? startOffset : endOffset;
+    const outBlock = position === 'start'
+        ? startOutBlock
+        : endOutBlock;
+    const block = position === 'start'
+        ? startBlock
+        : endBlock;
+    const offset = position === 'start'
+        ? startOffset
+        : endOffset;
 
     // A block-quote or list endpoint is partially selected: carry only the
     // selected side of the container, with the boundary item's own text
@@ -270,7 +298,10 @@ function appendPartialState(
     ) {
         if (truncated.length === 0)
             return;
-        copyState.push({ ...(outBlock as Parent).getState(), text: truncated } as TState);
+        copyState.push({
+            ...(outBlock as Parent).getState(),
+            text: truncated,
+        } as TState);
 
         return;
     }
@@ -376,7 +407,10 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
 
         const text = anchorBlock.text.substring(begin, end);
 
-        return { html: getClipBoardHtml(text, options), text };
+        return {
+            html: getClipBoardHtml(text, options),
+            text,
+        };
     }
 
     // Handle select multiple blocks.
@@ -422,7 +456,9 @@ export function writeClipboardData(
         case CopyType.NORMAL: {
             if (text.length === 0)
                 return;
-            event.clipboardData.setData('text/html', markdown == null ? '' : html);
+            event.clipboardData.setData('text/html', markdown == null
+                ? ''
+                : html);
             event.clipboardData.setData('text/plain', text);
             break;
         }

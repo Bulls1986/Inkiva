@@ -26,7 +26,10 @@ vi.mock('../../utils/prism/index', () => ({
 // gives; we only paste plain-text markdown here, so pass the html through.
 vi.mock('../../utils/paste', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../utils/paste')>();
-    return { ...actual, normalizePastedHTML: async (html: string) => html };
+    return {
+        ...actual,
+        normalizePastedHTML: async (html: string) => html,
+    };
 });
 
 const bootedHosts: HTMLElement[] = [];
@@ -84,7 +87,9 @@ function pasteEvent(text: string) {
         preventDefault() {},
         stopPropagation() {},
         clipboardData: {
-            getData: (t: string) => (t === 'text/plain' ? text : ''),
+            getData: (t: string) => (t === 'text/plain'
+                ? text
+                : ''),
             files: [],
             items: [],
         },

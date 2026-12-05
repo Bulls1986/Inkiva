@@ -33,7 +33,8 @@ const runPowerShellProbe = (): Record<string, unknown> => {
   } catch (error) {
     throw new Error(
       'reference environment probe failed: ' +
-        (error instanceof Error ? error.message : String(error))
+        (error instanceof Error ? error.message : String(error)),
+      { cause: error }
     )
   }
   if (output === '') throw new Error('reference environment probe returned no data')
@@ -43,7 +44,8 @@ const runPowerShellProbe = (): Record<string, unknown> => {
   } catch (error) {
     throw new Error(
       'reference environment probe returned invalid JSON: ' +
-        (error instanceof Error ? error.message : String(error))
+        (error instanceof Error ? error.message : String(error)),
+      { cause: error }
     )
   }
   if (!isRecord(value)) throw new Error('reference environment probe returned an invalid object')

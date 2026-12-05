@@ -91,7 +91,10 @@ class TablePicker extends BaseFloat {
                                     return;
                                 const r = event.target.getAttribute('data-row');
                                 const c = event.target.getAttribute('data-column');
-                                this._select = { row: Number(r), column: Number(c) };
+                                this._select = {
+                                    row: Number(r),
+                                    column: Number(c),
+                                };
                                 this.render();
                             },
                             click: (_) => {
@@ -142,7 +145,10 @@ class TablePicker extends BaseFloat {
             ),
         ]);
 
-        const vnode = h('div', [h('div.checker', tableRows), tableFooter]);
+        const vnode = h('div', [
+            h('div.checker', tableRows),
+            tableFooter,
+        ]);
 
         if (oldVNode)
             patch(oldVNode, vnode);
@@ -154,7 +160,9 @@ class TablePicker extends BaseFloat {
 
     private _keyupHandler(event: KeyboardEvent, type: 'row' | 'column') {
         let number = +this._select![type];
-        const value = isHTMLInputElement(event.target) ? +event.target.value : Number.NaN;
+        const value = isHTMLInputElement(event.target)
+            ? +event.target.value
+            : Number.NaN;
         if (event.key === EVENT_KEYS.ArrowUp)
             number++;
         else if (event.key === EVENT_KEYS.ArrowDown)

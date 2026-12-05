@@ -74,7 +74,9 @@ export function replaceBlockWithDiagram(block: Parent, type: DiagramType): Paren
         text: block.lastContentInDescendant()?.text ?? '',
         meta: {
             type,
-            lang: type === 'vega-lite' ? 'json' : 'yaml',
+            lang: type === 'vega-lite'
+                ? 'json'
+                : 'yaml',
         },
     };
     const newBlock = ScrollPage.loadBlock('diagram').create(block.muya, state);
@@ -192,7 +194,9 @@ function buildDiagramBlock(label: string, muya: Muya) {
     const diagramType = getDiagramType(type);
     if (diagramType) {
         diagramState.meta.type = diagramType;
-        diagramState.meta.lang = diagramType === 'vega-lite' ? 'json' : 'yaml';
+        diagramState.meta.lang = diagramType === 'vega-lite'
+            ? 'json'
+            : 'yaml';
     }
 
     return ScrollPage.loadBlock(name).create(muya, diagramState);
@@ -305,7 +309,9 @@ function placeCaretInNewBlock(newBlock: Parent, label: string) {
     if (!cursorBlock)
         return;
 
-    const offset = label === 'html-block' ? 6 : cursorBlock.text.length;
+    const offset = label === 'html-block'
+        ? 6
+        : cursorBlock.text.length;
     cursorBlock.setCursor(offset, offset, true);
 }
 

@@ -302,7 +302,9 @@ class CodeBlockContent extends Content {
         this.text
             = `${text.substring(0, start.offset)
             }\n${
-                autoIndent ? `${indent + ' '.repeat(tabSize)}\n` : ''
+                autoIndent
+                    ? `${indent + ' '.repeat(tabSize)}\n`
+                    : ''
             }${indent
             }${text.substring(start.offset)}`;
 

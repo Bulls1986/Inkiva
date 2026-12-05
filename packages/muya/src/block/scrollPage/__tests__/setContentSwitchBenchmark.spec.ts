@@ -21,7 +21,9 @@ describe('setContent switch benchmark', () => {
     it('avoids a full state clone during a large cached-state switch', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
-        const muya = new Muya(host, { markdown: paragraphs(2400) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(2400),
+        });
         mountedEditors.push(muya);
         muya.init();
 
@@ -32,7 +34,9 @@ describe('setContent switch benchmark', () => {
         const originalStructuredClone = structuredClone;
         const clonedSizes: number[] = [];
         vi.stubGlobal('structuredClone', <T>(value: T): T => {
-            clonedSizes.push(Array.isArray(value) ? value.length : 1);
+            clonedSizes.push(Array.isArray(value)
+                ? value.length
+                : 1);
             return originalStructuredClone(value);
         });
 

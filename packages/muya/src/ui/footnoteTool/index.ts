@@ -96,7 +96,11 @@ export class FootnoteTool extends BaseFloat {
         );
         const children = hasFootnote
             ? [textNode, button]
-            : [h('span.icon-wrapper'), textNode, button];
+            : [
+                    h('span.icon-wrapper'),
+                    textNode,
+                    button,
+                ];
 
         // Root stays plain `<div>` — BaseFloat already puts `mu-footnote-tool`
         // on the outer container, and the CSS selector `.mu-footnote-tool > div`
@@ -133,7 +137,9 @@ export class FootnoteTool extends BaseFloat {
         const state: IFootnoteBlockState = {
             name: 'footnote',
             meta: { identifier: this._identifier },
-            children: [{ name: 'paragraph', text: '' }],
+            children: [
+                { name: 'paragraph', text: '' },
+            ],
         };
         const newBlock = ScrollPage.loadBlock('footnote').create(this.muya, state) as Parent;
         // 'user' source dispatches the corresponding ot-json1 insert through

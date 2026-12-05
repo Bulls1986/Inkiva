@@ -129,8 +129,11 @@ function createStagedDiagramResult(
         disposed = true;
     };
 
-    if (isCurrent && !isCurrent())
-        return { dispose: () => {} };
+    if (isCurrent && !isCurrent()) {
+        return {
+            dispose: () => {},
+        };
+    }
 
     return {
         commit: () => {
@@ -215,7 +218,9 @@ export async function renderDiagram(
 
         if (options.isCurrent && !options.isCurrent()) {
             dispose();
-            return { dispose: () => {} };
+            return {
+                dispose: () => {},
+            };
         }
 
         return {
@@ -245,7 +250,9 @@ export async function renderDiagram(
 
     if (type === 'flowchart' || type === 'sequence') {
         const diagram = renderer.parse(source);
-        diagram.drawSVG(stagingTarget, type === 'sequence' ? { theme: sequenceTheme } : {});
+        diagram.drawSVG(stagingTarget, type === 'sequence'
+            ? { theme: sequenceTheme }
+            : {});
         await waitForDiagramOutput(stagingTarget);
         return createStagedDiagramResult(target, stagingTarget, options.isCurrent);
     }

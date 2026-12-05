@@ -13,7 +13,9 @@ describe('marked token traversal', () => {
                         tokens: [
                             {
                                 type: 'paragraph',
-                                tokens: [{ type: 'text', raw: 'nested', text: 'nested' }],
+                                tokens: [
+                                    { type: 'text', raw: 'nested', text: 'nested' },
+                                ],
                                 raw: 'nested',
                                 text: 'nested',
                             },
@@ -23,7 +25,9 @@ describe('marked token traversal', () => {
             },
             {
                 type: 'paragraph',
-                tokens: [{ type: 'text', raw: 'tail', text: 'tail' }],
+                tokens: [
+                    { type: 'text', raw: 'tail', text: 'tail' },
+                ],
                 raw: 'tail',
                 text: 'tail',
             },
@@ -45,20 +49,40 @@ describe('marked token traversal', () => {
     });
 
     it('visits table cell children in header-then-row order', () => {
-        const tokens = [{
-            type: 'table',
-            header: [
-                { tokens: [{ type: 'text', raw: 'header', text: 'header' }] },
-            ],
-            rows: [
-                [{ tokens: [{ type: 'text', raw: 'row-1', text: 'row-1' }] }],
-                [{ tokens: [{ type: 'text', raw: 'row-2', text: 'row-2' }] }],
-            ],
-        }] as unknown as Token[];
+        const tokens = [
+            {
+                type: 'table',
+                header: [
+                    {
+                        tokens: [
+                            { type: 'text', raw: 'header', text: 'header' },
+                        ],
+                    },
+                ],
+                rows: [
+                    [
+                        {
+                            tokens: [
+                                { type: 'text', raw: 'row-1', text: 'row-1' },
+                            ],
+                        },
+                    ],
+                    [
+                        {
+                            tokens: [
+                                { type: 'text', raw: 'row-2', text: 'row-2' },
+                            ],
+                        },
+                    ],
+                ],
+            },
+        ] as unknown as Token[];
         const seen: string[] = [];
 
         walkMarkedTokens(tokens, (token) => {
-            seen.push(token.type + (token.type === 'text' ? `:${token.text}` : ''));
+            seen.push(token.type + (token.type === 'text'
+                ? `:${token.text}`
+                : ''));
         });
 
         expect(seen).toEqual([

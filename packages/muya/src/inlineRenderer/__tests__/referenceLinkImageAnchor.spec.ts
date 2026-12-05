@@ -9,7 +9,12 @@ import { tokenizer } from '../lexer';
 // plus a separate empty reference link and the image never nested in the link.
 
 function toks(src: string): Token[] {
-    const labels = new Map([['ref', { href: 'https://example.com/dst', title: '' }]]);
+    const labels = new Map([
+        [
+            'ref',
+            { href: 'https://example.com/dst', title: '' },
+        ],
+    ]);
     return tokenizer(src, { labels } as Parameters<typeof tokenizer>[1]);
 }
 

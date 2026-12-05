@@ -87,10 +87,14 @@ export class ImagePathPicker extends BaseScrollFloat {
             // Icons are font-icon classes. When the host omits `iconClass` we
             // simply render the text without an icon.
             const iconContent = iconClass
-                ? [h('div.icon-wrapper', h(`span.${iconClass}`))]
+                ? [
+                        h('div.icon-wrapper', h(`span.${iconClass}`)),
+                    ]
                 : [];
             const textEle = h('div.text', text);
-            const selector = activeItem === item ? 'li.item.active' : 'li.item';
+            const selector = activeItem === item
+                ? 'li.item.active'
+                : 'li.item';
 
             return h(
                 selector,

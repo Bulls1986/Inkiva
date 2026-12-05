@@ -40,8 +40,12 @@ function makeRenderer(loadResult: {
         loadImageAsync: vi.fn(() => loadResult),
         urlMap: new Map(),
         muya: {
-            editor: { selection: { image: null } },
-            i18n: { t: (s: string) => s },
+            editor: {
+                selection: { image: null },
+            },
+            i18n: {
+                t: (s: string) => s,
+            },
         },
     };
 }
@@ -68,12 +72,16 @@ function makeImageToken(overrides: Partial<ImageToken['attrs']> = {}): ImageToke
 }
 
 function getWrapperSelector(vnodes: VNode | VNode[]): string {
-    const arr = Array.isArray(vnodes) ? vnodes : [vnodes];
+    const arr = Array.isArray(vnodes)
+        ? vnodes
+        : [vnodes];
     return arr[0].sel as string;
 }
 
 function findImgSrc(vnodes: VNode | VNode[]): string | undefined {
-    const arr = Array.isArray(vnodes) ? vnodes : [vnodes];
+    const arr = Array.isArray(vnodes)
+        ? vnodes
+        : [vnodes];
     let found: string | undefined;
     const walk = (node: unknown) => {
         if (!node || typeof node !== 'object')
@@ -112,7 +120,12 @@ describe('image renderer — small image class (marktext cb7be189)', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(getWrapperSelector(out)).toContain('.mu-small-image');
@@ -129,7 +142,12 @@ describe('image renderer — small image class (marktext cb7be189)', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(getWrapperSelector(out)).toContain('.mu-small-image');
@@ -146,7 +164,12 @@ describe('image renderer — small image class (marktext cb7be189)', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(getWrapperSelector(out)).not.toContain('.mu-small-image');
@@ -161,7 +184,12 @@ describe('image renderer — small image class (marktext cb7be189)', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(getWrapperSelector(out)).not.toContain('.mu-small-image');
@@ -176,7 +204,12 @@ describe('image renderer — small image class (marktext cb7be189)', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(getWrapperSelector(out)).toContain('.mu-image-loading');
@@ -192,7 +225,12 @@ describe('image renderer — small image class (marktext cb7be189)', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(getWrapperSelector(out)).not.toContain('.mu-small-image');
@@ -218,7 +256,12 @@ describe('image renderer — uses the cache-busted url for local files', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(findImgSrc(out)).toBe('file:///tmp/pic.png?mucache=mu-6');
@@ -235,7 +278,12 @@ describe('image renderer — uses the cache-busted url for local files', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(findImgSrc(out)).toBe('https://example.com/x.png');
@@ -257,7 +305,12 @@ describe('image renderer — fail / empty wrapper classes', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         const selector = getWrapperSelector(out);
@@ -277,7 +330,12 @@ describe('image renderer — fail / empty wrapper classes', () => {
 
         const out = image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         const selector = getWrapperSelector(out);
@@ -297,7 +355,12 @@ describe('image renderer — fail / empty wrapper classes', () => {
 
         image.call(
             asRenderer(renderer),
-            { h, block: fakeBlock, token, cursor: fakeCursor },
+            {
+                h,
+                block: fakeBlock,
+                token,
+                cursor: fakeCursor,
+            },
         );
 
         expect(renderer.loadImageAsync).not.toHaveBeenCalled();

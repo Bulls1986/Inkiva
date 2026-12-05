@@ -53,7 +53,9 @@ export default function stringWidth(str: string): number {
         if (isZeroWidth(codePoint) || COMBINING_MARK.test(char))
             continue;
 
-        width += isWide(codePoint) ? 2 : 1;
+        width += isWide(codePoint)
+            ? 2
+            : 1;
     }
 
     return width;

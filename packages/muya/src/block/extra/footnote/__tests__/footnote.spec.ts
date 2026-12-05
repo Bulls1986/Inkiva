@@ -21,7 +21,9 @@ registerBlocks();
 // getState() without booting a real editor.
 function makeFakeMuya(): Muya {
     return {
-        i18n: { t: (s: string) => s },
+        i18n: {
+            t: (s: string) => s,
+        },
         options: {
             autoPairBracket: false,
             autoPairMarkdownSyntax: false,
@@ -42,7 +44,9 @@ function makeFakeMuya(): Muya {
 const baseState: IFootnoteBlockState = {
     name: 'footnote',
     meta: { identifier: 'foo' },
-    children: [{ name: 'paragraph', text: 'hello world' }],
+    children: [
+        { name: 'paragraph', text: 'hello world' },
+    ],
 };
 
 describe('footnote block — registration', () => {
@@ -79,7 +83,9 @@ describe('footnote block — class API', () => {
         // Plug into a minimal fake Parent so remove('api') walks the tree
         // without dispatching ot-json1 operations against a real editor.
         block.parent = {
-            children: { remove: () => {} },
+            children: {
+                remove: () => {},
+            },
             domNode: parentDom,
         } as never;
 

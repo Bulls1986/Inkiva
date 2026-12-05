@@ -11,5 +11,7 @@ export default function softLineBreak(
     if (isAtEnd)
         selector += `.${CLASS_NAMES.MU_LINE_END}`;
 
-    return [h(selector, lineBreak)];
+    return [
+        h(selector, lineBreak),
+    ];
 }

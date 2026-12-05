@@ -46,7 +46,9 @@ export class PreviewToolBar extends BaseFloat {
                 return;
 
             const { x, y } = event;
-            const eles = [...document.elementsFromPoint(x, y)];
+            const eles = [
+                ...document.elementsFromPoint(x, y),
+            ];
             const container = [...eles].find(
                 ele =>
                     ele[BLOCK_DOM_PROPERTY]

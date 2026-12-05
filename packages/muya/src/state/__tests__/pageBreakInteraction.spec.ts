@@ -41,7 +41,10 @@ describe('page-break P1 atomic interactions and P2 height estimation (BL-001)', 
         const muya = bootMuya('First line\n\n<!-- pagebreak -->\n\nSecond line\n');
         const p2 = muya.editor.scrollPage!.lastContentInDescendant()!;
         p2.setCursor(0, 0, true);
-        p2.backspaceHandler({ preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        p2.backspaceHandler({
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         muya.flush();
 
         expect(muya.getMarkdown()).toBe('First line\n\nSecond line\n');
@@ -58,7 +61,9 @@ describe('page-break P1 atomic interactions and P2 height estimation (BL-001)', 
             preventDefault: vi.fn(),
             stopPropagation: vi.fn(),
             clipboardData: {
-                getData: (t: string) => (t === 'text/plain' ? '<!-- pagebreak -->' : ''),
+                getData: (t: string) => (t === 'text/plain'
+                    ? '<!-- pagebreak -->'
+                    : ''),
                 files: [],
                 items: [],
             },
@@ -74,7 +79,9 @@ describe('page-break P1 atomic interactions and P2 height estimation (BL-001)', 
             preventDefault: vi.fn(),
             stopPropagation: vi.fn(),
             clipboardData: {
-                getData: (t: string) => (t === 'text/plain' ? 'Between' : ''),
+                getData: (t: string) => (t === 'text/plain'
+                    ? 'Between'
+                    : ''),
                 files: [],
                 items: [],
             },
@@ -132,30 +139,55 @@ describe('page-break P1 atomic interactions and P2 height estimation (BL-001)', 
         const pb = above.nextContentInContext()!;
 
         pb.setCursor(10, 10, true);
-        pb.arrowHandler({ key: 'ArrowUp', shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        pb.arrowHandler({
+            key: 'ArrowUp',
+            shiftKey: false,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         expect(muya.editor.selection.getSelection()?.anchor.block?.text).toBe('Above');
         expect(muya.editor.selection.getSelection()?.anchor.offset).toBe(above.text.length);
 
         pb.setCursor(0, 0, true);
-        pb.arrowHandler({ key: 'ArrowDown', shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        pb.arrowHandler({
+            key: 'ArrowDown',
+            shiftKey: false,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         expect(muya.editor.selection.getSelection()?.anchor.block?.text).toBe('Below');
         expect(muya.editor.selection.getSelection()?.anchor.offset).toBe(0);
 
         // RTL flips ArrowLeft/ArrowRight
         muya.domNode.setAttribute('dir', 'rtl');
         pb.setCursor(0, 0, true);
-        pb.arrowHandler({ key: 'ArrowRight', shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        pb.arrowHandler({
+            key: 'ArrowRight',
+            shiftKey: false,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         expect(muya.editor.selection.getSelection()?.anchor.block?.text).toBe('Above');
 
         pb.setCursor(0, 0, true);
-        pb.arrowHandler({ key: 'ArrowLeft', shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        pb.arrowHandler({
+            key: 'ArrowLeft',
+            shiftKey: false,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         expect(muya.editor.selection.getSelection()?.anchor.block?.text).toBe('Below');
 
         // Doc-end ArrowDown appends empty paragraph
         const muyaEnd = bootMuya('Head\n\n<!-- pagebreak -->\n');
         const pbEnd = muyaEnd.editor.scrollPage!.lastContentInDescendant()!;
         pbEnd.setCursor(0, 0, true);
-        pbEnd.arrowHandler({ key: 'ArrowDown', shiftKey: false, preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent);
+        pbEnd.arrowHandler({
+            key: 'ArrowDown',
+            shiftKey: false,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn(),
+        } as unknown as KeyboardEvent);
         muyaEnd.flush();
         const tailState = muyaEnd.getState();
         expect(tailState.map(s => s.name)).toEqual(['paragraph', 'page-break', 'paragraph']);

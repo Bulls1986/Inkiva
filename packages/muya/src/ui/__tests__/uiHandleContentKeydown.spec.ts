@@ -6,7 +6,9 @@ import { Ui } from '../ui';
 
 function makeUi(): Ui {
     const muya = {
-        eventCenter: { subscribe: () => {} },
+        eventCenter: {
+            subscribe: () => {},
+        },
     } as unknown as Muya;
 
     return new Ui(muya);
@@ -17,7 +19,10 @@ function fakeFloat(capturesContentKeydown: boolean): BaseFloat {
 }
 
 function keyEvent(key: string): KeyboardEvent {
-    return { key, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    return {
+        key,
+        preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent;
 }
 
 describe('ui.handleContentKeydown', () => {
@@ -65,8 +70,16 @@ describe('ui.handleContentKeydown', () => {
     it('does not preventDefault for Shift+ArrowUp/Down when a capturing float is shown', () => {
         const ui = makeUi();
         ui.shownFloat.add(fakeFloat(true));
-        const up = { key: 'ArrowUp', shiftKey: true, preventDefault: vi.fn() } as unknown as KeyboardEvent;
-        const down = { key: 'ArrowDown', shiftKey: true, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+        const up = {
+            key: 'ArrowUp',
+            shiftKey: true,
+            preventDefault: vi.fn(),
+        } as unknown as KeyboardEvent;
+        const down = {
+            key: 'ArrowDown',
+            shiftKey: true,
+            preventDefault: vi.fn(),
+        } as unknown as KeyboardEvent;
 
         expect(ui.handleContentKeydown(up)).toBe(false);
         expect(up.preventDefault).not.toHaveBeenCalled();

@@ -29,7 +29,9 @@ interface IPrototypeScrollPage {
 
 function paragraphs(count: number, needleIndex = -1, prefix = 'paragraph'): string {
     return `${Array.from({ length: count }, (_, index) => {
-        const suffix = index === needleIndex ? ' needle-target' : '';
+        const suffix = index === needleIndex
+            ? ' needle-target'
+            : '';
         return `${prefix} ${index}${suffix}`;
     }).join('\n\n')}\n`;
 }
@@ -65,7 +67,9 @@ describe('stage C0 top-level virtualization prototype', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
         const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 120;
-        const muya = new Muya(host, { markdown: paragraphs(totalBlocks) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -110,7 +114,9 @@ describe('stage C0 top-level virtualization prototype', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
         const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 600;
-        const muya = new Muya(host, { markdown: paragraphs(totalBlocks) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -142,7 +148,9 @@ describe('stage C0 top-level virtualization prototype', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
         const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 80;
-        const muya = new Muya(host, { markdown: paragraphs(totalBlocks) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -187,7 +195,9 @@ describe('stage C0 top-level virtualization prototype', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
         const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 180;
-        const muya = new Muya(host, { markdown: paragraphs(totalBlocks) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -217,7 +227,9 @@ describe('stage C0 top-level virtualization prototype', () => {
         document.body.appendChild(host);
         const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 100;
         const needleIndex = totalBlocks - 12;
-        const muya = new Muya(host, { markdown: paragraphs(totalBlocks, needleIndex) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks, needleIndex),
+        });
         mountedEditors.push(muya);
 
         muya.init();
@@ -252,7 +264,9 @@ describe('stage C0 top-level virtualization prototype', () => {
         const host = document.createElement('div');
         document.body.appendChild(host);
         const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 100;
-        const muya = new Muya(host, { markdown: paragraphs(totalBlocks) });
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+        });
         mountedEditors.push(muya);
 
         muya.init();

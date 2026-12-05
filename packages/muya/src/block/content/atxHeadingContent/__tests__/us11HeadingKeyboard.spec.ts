@@ -67,7 +67,11 @@ describe('us11 / AC-49 — ATX heading keyboard structure', () => {
 
         const state = muya.getState() as Array<{ name: string; text?: string; meta?: { level?: number } }>;
         expect(state).toHaveLength(2);
-        expect(state[0]).toMatchObject({ name: 'atx-heading', meta: { level: 2 }, text: '## alpha' });
+        expect(state[0]).toMatchObject({
+            name: 'atx-heading',
+            meta: { level: 2 },
+            text: '## alpha',
+        });
         expect(state[1]).toMatchObject({ name: 'paragraph', text: '' });
         expect(muya.editor.activeContentBlock?.blockName).toBe('paragraph.content');
         expect(muya.editor.activeContentBlock?.getCursor()?.start.offset).toBe(0);
@@ -81,7 +85,11 @@ describe('us11 / AC-49 — ATX heading keyboard structure', () => {
 
         const state = muya.getState() as Array<{ name: string; text?: string; meta?: { level?: number } }>;
         expect(state).toHaveLength(2);
-        expect(state[0]).toMatchObject({ name: 'atx-heading', meta: { level: 2 }, text: '## alpha' });
+        expect(state[0]).toMatchObject({
+            name: 'atx-heading',
+            meta: { level: 2 },
+            text: '## alpha',
+        });
         expect(state[1]).toMatchObject({ name: 'paragraph', text: 'beta' });
         expect(muya.editor.activeContentBlock?.text).toBe('beta');
         expect(muya.editor.activeContentBlock?.getCursor()?.start.offset).toBe(0);
@@ -94,7 +102,9 @@ describe('us11 / AC-49 — ATX heading keyboard structure', () => {
         await flush();
 
         const state = muya.getState() as Array<{ name: string; text?: string }>;
-        expect(state).toEqual([{ name: 'paragraph', text: 'alpha' }]);
+        expect(state).toEqual([
+            { name: 'paragraph', text: 'alpha' },
+        ]);
         expect(muya.editor.activeContentBlock?.blockName).toBe('paragraph.content');
         expect(muya.editor.activeContentBlock?.getCursor()?.start.offset).toBe(0);
     });

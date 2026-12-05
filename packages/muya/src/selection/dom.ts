@@ -132,7 +132,9 @@ function getInlineImageSourceOffset(
     const raw = imageWrapper.getAttribute('data-raw');
     const imageLength = raw?.length ?? getSelectionTextLength(imageWrapper);
 
-    return imageStart + (domOffset > 0 ? imageLength : 0);
+    return imageStart + (domOffset > 0
+        ? imageLength
+        : 0);
 }
 
 function getHardBreakSourceOffset(

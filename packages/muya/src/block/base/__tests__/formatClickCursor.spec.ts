@@ -63,7 +63,9 @@ function firstBlock(muya: Muya): Format {
 }
 
 function directionOf(anchorOffset: number, focusOffset: number): SelectionDirection {
-    return anchorOffset < focusOffset ? SelectionDirection.FORWARD : SelectionDirection.BACKWARD;
+    return anchorOffset < focusOffset
+        ? SelectionDirection.FORWARD
+        : SelectionDirection.BACKWARD;
 }
 
 function flushFrame(): Promise<void> {

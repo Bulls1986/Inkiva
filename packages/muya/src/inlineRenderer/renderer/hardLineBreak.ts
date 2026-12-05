@@ -17,7 +17,10 @@ export default function hardLineBreak(
     }
     else {
         return [
-            h(`span.${className}`, [h(`span.${spaceClass}`, spaces), lineBreak]),
+            h(`span.${className}`, [
+                h(`span.${spaceClass}`, spaces),
+                lineBreak,
+            ]),
         ];
     }
 }

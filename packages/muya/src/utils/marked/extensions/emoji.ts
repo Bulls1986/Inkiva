@@ -22,7 +22,9 @@ export default function (options: IOptions = {}) {
     const opts = Object.assign({}, DEFAULT_OPTIONS, options);
 
     return {
-        extensions: [getExtension(opts)],
+        extensions: [
+            getExtension(opts),
+        ],
     };
 }
 

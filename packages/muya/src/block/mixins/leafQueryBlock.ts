@@ -4,7 +4,9 @@ class LeafQueryBlock {
     public firstChild: unknown;
 
     queryBlock(path: TBlockPath) {
-        return path.length && path[0] === 'text' ? this.firstChild : this;
+        return path.length && path[0] === 'text'
+            ? this.firstChild
+            : this;
     }
 }
 

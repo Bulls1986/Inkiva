@@ -63,7 +63,13 @@ function pasteEvent(text: string) {
     return {
         preventDefault() {},
         stopPropagation() {},
-        clipboardData: { getData: (t: string) => (t === 'text/plain' ? text : ''), files: [], items: [] },
+        clipboardData: {
+            getData: (t: string) => (t === 'text/plain'
+                ? text
+                : ''),
+            files: [],
+            items: [],
+        },
     } as unknown as ClipboardEvent;
 }
 

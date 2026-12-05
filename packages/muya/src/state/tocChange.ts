@@ -144,7 +144,9 @@ export function classifyDocumentMutation(
             const component = entry as JSONOpComponent;
             const rootIndex = path[0];
             const previousRoot
-                = typeof rootIndex === 'number' ? previousState[rootIndex] : undefined;
+                = typeof rootIndex === 'number'
+                    ? previousState[rootIndex]
+                    : undefined;
 
             if (
                 isDiagramState(previousRoot)

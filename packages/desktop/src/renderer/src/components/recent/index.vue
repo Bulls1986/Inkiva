@@ -218,7 +218,7 @@ const removeRecent = (item: RecentDocument): void => {
 const openRecent = async (item: RecentDocument): Promise<void> => {
   selectRecent(item)
 
-  let available = false
+  let available: boolean
   try {
     available = item.kind === 'folder'
       ? await window.fileUtils.isDirectory(item.pathname)

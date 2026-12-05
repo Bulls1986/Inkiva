@@ -69,9 +69,13 @@ export function injectSentinels(
         const last = anchorText.substring(max);
         lines[anchor.line]
             = first
-                + (anchorCh <= focusCh ? ANCHOR_SENTINEL : FOCUS_SENTINEL)
+                + (anchorCh <= focusCh
+                    ? ANCHOR_SENTINEL
+                    : FOCUS_SENTINEL)
                 + middle
-                + (anchorCh <= focusCh ? FOCUS_SENTINEL : ANCHOR_SENTINEL)
+                + (anchorCh <= focusCh
+                    ? FOCUS_SENTINEL
+                    : ANCHOR_SENTINEL)
                 + last;
     }
     else {
@@ -236,7 +240,9 @@ export function injectStateSentinels(
         const anchorOk = inject(anchorPath, anchorOffset, ANCHOR_SENTINEL);
         const focusOk = inject(focusPath, focusOffset, FOCUS_SENTINEL);
 
-        return anchorOk || focusOk ? state : null;
+        return anchorOk || focusOk
+            ? state
+            : null;
     }
 
     // Same block: inject the earlier offset first (unshifted), then the later

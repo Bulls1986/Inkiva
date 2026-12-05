@@ -21,7 +21,10 @@ vi.mock('../../utils/prism/index', () => ({
 
 vi.mock('../../utils/paste', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../utils/paste')>();
-    return { ...actual, normalizePastedHTML: async (html: string) => html };
+    return {
+        ...actual,
+        normalizePastedHTML: async (html: string) => html,
+    };
 });
 
 const bootedHosts: HTMLElement[] = [];
@@ -59,7 +62,9 @@ function firstContent(muya: Muya): Content {
 describe('paste as plain text — block-level HTML is literal (A8, muyajs parity)', () => {
     it('inserts <ul>...</ul> as literal text rather than a live html-block', async () => {
         const html = '<ul><li>a</li><li>b</li></ul>';
-        const muya = bootMuya('foo\n', { clipboardText: () => html });
+        const muya = bootMuya('foo\n', {
+            clipboardText: () => html,
+        });
         const block = firstContent(muya);
         const path = block.path;
         muya.editor.selection.getSelection = () => ({
@@ -82,7 +87,9 @@ describe('paste as plain text — block-level HTML is literal (A8, muyajs parity
 
     it('folds the first line into the anchor and makes the rest one html-block (muyajs parity)', async () => {
         const html = '<ul>\n<li>a</li>\n</ul>';
-        const muya = bootMuya('foo\n', { clipboardText: () => html });
+        const muya = bootMuya('foo\n', {
+            clipboardText: () => html,
+        });
         const block = firstContent(muya);
         const path = block.path;
         muya.editor.selection.getSelection = () => ({

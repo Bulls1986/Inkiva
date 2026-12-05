@@ -22,13 +22,21 @@ function createDocument(...headings: string[]): { muya: never; nodes: IFakeHeadi
     const nodes = headings.map(text => ({
         blockName: 'atx-heading' as const,
         meta: { level: 2 },
-        children: { head: { text } },
+        children: {
+            head: { text },
+        },
     }));
     return {
         nodes,
         muya: {
             options: { superSubScript: false, footnote: false },
-            editor: { scrollPage: { children: { iterator: () => nodes } } },
+            editor: {
+                scrollPage: {
+                    children: {
+                        iterator: () => nodes,
+                    },
+                },
+            },
         } as never,
     };
 }

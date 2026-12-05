@@ -65,7 +65,9 @@ export default function inlineMath(this: Renderer, {
         catch (err) {
             mathVnode = `<${i18n.t('Invalid Mathematical Formula')}>`;
             previewSelector += `.${CLASS_NAMES.MU_MATH_ERROR}`;
-            errorTitle = err instanceof Error ? err.message : '';
+            errorTitle = err instanceof Error
+                ? err.message
+                : '';
         }
     }
 

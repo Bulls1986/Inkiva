@@ -15,8 +15,12 @@ export default function tailHeader(
     const { start, end } = token.range;
     const content = this.highlight(h, block, start, end, token);
 
-    if (block.blockName === 'atxheading.content')
-        return [h(`span.${className}`, content)];
-    else
+    if (block.blockName === 'atxheading.content') {
+        return [
+            h(`span.${className}`, content),
+        ];
+    }
+    else {
         return content;
+    }
 }

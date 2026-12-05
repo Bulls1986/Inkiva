@@ -171,7 +171,9 @@ export class ImageEditTool extends BaseFloat {
      * Focus and select the src input element
      */
     private _focusSrcInput() {
-        const input = this.container ? query<HTMLInputElement>('input.src', this.container) : null;
+        const input = this.container
+            ? query<HTMLInputElement>('input.src', this.container)
+            : null;
         if (input) {
             // Force the value — when reopening the tool snabbdom may skip the
             // value prop (the user dirtied the DOM input between renders).
@@ -343,7 +345,9 @@ export class ImageEditTool extends BaseFloat {
         // Guard against out-of-order resolution: if the user types again before
         // a slower earlier request resolves, drop the stale response.
         const seq = ++this._autoCompleteSeq;
-        const list = value ? await this.options.imagePathAutoComplete(value) : [];
+        const list = value
+            ? await this.options.imagePathAutoComplete(value)
+            : [];
         if (seq !== this._autoCompleteSeq)
             return;
         eventCenter.emit('muya-image-picker', { reference, list, cb });
@@ -441,7 +445,9 @@ export class ImageEditTool extends BaseFloat {
         }
         catch (error) {
             if (version === this._replaceVersion) {
-                this._replaceError = error instanceof Error ? error.message : String(error);
+                this._replaceError = error instanceof Error
+                    ? error.message
+                    : String(error);
                 this._render();
             }
         }
@@ -484,16 +490,28 @@ export class ImageEditTool extends BaseFloat {
     private _renderHeader(): VNode {
         const { i18n } = this.muya;
         const tabs: { label: string; value: 'select' | 'link' }[] = [
-            { label: i18n.t('Select'), value: 'select' },
-            { label: i18n.t('Embed link'), value: 'link' },
+            {
+                label: i18n.t('Select'),
+                value: 'select',
+            },
+            {
+                label: i18n.t('Embed link'),
+                value: 'link',
+            },
         ];
 
         const children = tabs.map((tab) => {
-            const selector = this._tab === tab.value ? 'li.active' : 'li';
+            const selector = this._tab === tab.value
+                ? 'li.active'
+                : 'li';
             return h(selector, [
                 h(
                     'span',
-                    { on: { click: () => this._tabClick(tab.value) } },
+                    {
+                        on: {
+                            click: () => this._tabClick(tab.value),
+                        },
+                    },
                     tab.label,
                 ),
             ]);
@@ -510,7 +528,11 @@ export class ImageEditTool extends BaseFloat {
         return [
             h(
                 'button.role-button.select',
-                { on: { click: () => this._handleSelectButtonClick() } },
+                {
+                    on: {
+                        click: () => this._handleSelectButtonClick(),
+                    },
+                },
                 i18n.t('Choose Image'),
             ),
             h('span.description', i18n.t('Choose image from your computer.')),
@@ -526,7 +548,10 @@ export class ImageEditTool extends BaseFloat {
         const { alt, src, title } = this._state;
 
         const altInput = h('input.alt', {
-            props: { placeholder: i18n.t('Alt text'), value: alt },
+            props: {
+                placeholder: i18n.t('Alt text'),
+                value: alt,
+            },
             on: {
                 input: (event: Event) => this._inputHandler(event, 'alt'),
                 paste: (event: Event) => this._inputHandler(event, 'alt'),
@@ -534,7 +559,10 @@ export class ImageEditTool extends BaseFloat {
             },
         });
         const srcInput = h('input.src', {
-            props: { placeholder: i18n.t('Image link or local path'), value: src },
+            props: {
+                placeholder: i18n.t('Image link or local path'),
+                value: src,
+            },
             on: {
                 input: (event: Event) => this._inputHandler(event, 'src'),
                 paste: (event: Event) => this._inputHandler(event, 'src'),
@@ -543,7 +571,10 @@ export class ImageEditTool extends BaseFloat {
             },
         });
         const titleInput = h('input.title', {
-            props: { placeholder: i18n.t('Image title'), value: title },
+            props: {
+                placeholder: i18n.t('Image title'),
+                value: title,
+            },
             on: {
                 input: (event: Event) => this._inputHandler(event, 'title'),
                 paste: (event: Event) => this._inputHandler(event, 'title'),
@@ -557,7 +588,11 @@ export class ImageEditTool extends BaseFloat {
 
         const embedButton = h(
             'button.role-button.link',
-            { on: { click: () => this._handleConfirm() } },
+            {
+                on: {
+                    click: () => this._handleConfirm(),
+                },
+            },
             i18n.t('Embed Image'),
         );
 
@@ -565,8 +600,14 @@ export class ImageEditTool extends BaseFloat {
             h('span', `${i18n.t('Paste web image or local image path. Use')} `),
             h(
                 'a',
-                { on: { click: () => this._toggleMode() } },
-                `${this._isFullMode ? i18n.t('simple mode') : i18n.t('full mode')}.`,
+                {
+                    on: {
+                        click: () => this._toggleMode(),
+                    },
+                },
+                `${this._isFullMode
+                    ? i18n.t('simple mode')
+                    : i18n.t('full mode')}.`,
             ),
         ]);
 
@@ -588,7 +629,11 @@ export class ImageEditTool extends BaseFloat {
             this._renderHeader(),
             h('div.image-select-body', body),
             ...(this._replaceError
-                ? [h('span.image-action-error', { attrs: { role: 'alert' } }, this._replaceError)]
+                ? [
+                        h('span.image-action-error', {
+                            attrs: { role: 'alert' },
+                        }, this._replaceError),
+                    ]
                 : []),
         ]);
 

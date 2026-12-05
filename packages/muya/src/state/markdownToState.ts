@@ -109,7 +109,11 @@ export class MarkdownToState {
                 this._handleLeafToken(token, parentList, tokens, trimUnnecessaryCodeBlockEmptyLines);
         }
 
-        return states.length ? states : [{ name: 'paragraph', text: '' }];
+        return states.length
+            ? states
+            : [
+                    { name: 'paragraph', text: '' },
+                ];
     }
 
     private _handleContainerToken(
@@ -147,7 +151,9 @@ export class MarkdownToState {
                 };
                 currentParent.push(state);
                 parentList.push(state.children);
-                tokens.prepend([{ type: 'block-end', tokenType: 'blockquote' }]);
+                tokens.prepend([
+                    { type: 'block-end', tokenType: 'blockquote' },
+                ]);
                 tokens.prepend(token.tokens as TBlockToken[]);
                 break;
             }
@@ -163,7 +169,9 @@ export class MarkdownToState {
                         name: 'order-list',
                         meta: {
                             loose,
-                            start: /^\d+$/.test(String(start)) ? Number(start) : 1,
+                            start: /^\d+$/.test(String(start))
+                                ? Number(start)
+                                : 1,
                             delimiter: bulletMarkerOrDelimiter || '.',
                         },
                         children: [],
@@ -193,7 +201,9 @@ export class MarkdownToState {
                 state = listState;
                 currentParent.push(state);
                 parentList.push(state.children);
-                tokens.prepend([{ type: 'block-end', tokenType: 'list' }]);
+                tokens.prepend([
+                    { type: 'block-end', tokenType: 'list' },
+                ]);
                 tokens.prepend(token.items as TBlockToken[]);
                 break;
             }
@@ -204,7 +214,9 @@ export class MarkdownToState {
                 if (listItemType === 'task') {
                     itemState = {
                         name: 'task-list-item',
-                        meta: { checked: Boolean(checked) },
+                        meta: {
+                            checked: Boolean(checked),
+                        },
                         children: [],
                     };
                 }
@@ -218,7 +230,9 @@ export class MarkdownToState {
                 state = itemState;
                 currentParent.push(state);
                 parentList.push(state.children);
-                tokens.prepend([{ type: 'block-end', tokenType: 'list-item' }]);
+                tokens.prepend([
+                    { type: 'block-end', tokenType: 'list-item' },
+                ]);
                 tokens.prepend(token.tokens as TBlockToken[]);
                 break;
             }
@@ -236,7 +250,9 @@ export class MarkdownToState {
                 };
                 currentParent.push(state);
                 parentList.push(state.children);
-                tokens.prepend([{ type: 'block-end', tokenType: 'footnote' }]);
+                tokens.prepend([
+                    { type: 'block-end', tokenType: 'footnote' },
+                ]);
                 tokens.prepend(token.tokens as TBlockToken[]);
                 break;
             }
@@ -495,8 +511,12 @@ export class MarkdownToState {
                 text: value,
                 meta: {
                     type: diagramType,
-                    lang: diagramType === 'vega-lite' ? 'json' : 'yaml',
-                    ...(fenceClosed === false ? { fenceClosed: false } : {}),
+                    lang: diagramType === 'vega-lite'
+                        ? 'json'
+                        : 'yaml',
+                    ...(fenceClosed === false
+                        ? { fenceClosed: false }
+                        : {}),
                 },
             };
         }
@@ -515,8 +535,12 @@ export class MarkdownToState {
                 // The full info string verbatim (empty for indented blocks); the
                 // language is its first word — see `firstWordOfInfo`.
                 lang: info,
-                ...(isFenced && fenceLength && fenceLength > 3 ? { fenceLength } : {}),
-                ...(isFenced && fenceClosed === false ? { fenceClosed: false } : {}),
+                ...(isFenced && fenceLength && fenceLength > 3
+                    ? { fenceLength }
+                    : {}),
+                ...(isFenced && fenceClosed === false
+                    ? { fenceClosed: false }
+                    : {}),
             },
             text: value,
         };

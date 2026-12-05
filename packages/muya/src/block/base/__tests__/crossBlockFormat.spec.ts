@@ -137,8 +137,12 @@ function stubDynamicCursor(muya: Muya, leaf: any) {
         const a = s.anchor?.offset ?? 0;
         const f = s.focus?.offset ?? 0;
         return {
-            start: { offset: Math.min(a, f) },
-            end: { offset: Math.max(a, f) },
+            start: {
+                offset: Math.min(a, f),
+            },
+            end: {
+                offset: Math.max(a, f),
+            },
             anchor: { offset: a, block: leaf },
             focus: { offset: f, block: leaf },
             isCollapsed: a === f,

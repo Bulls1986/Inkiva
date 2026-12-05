@@ -32,7 +32,7 @@ const environment: PerformanceGateEnvironment = {
 
 function report(
   level: GateLevel,
-  metrics: Record<string, MetricSeries>,
+  metrics: Record<string, MetricSeries>
 ): PerformanceGateReport {
   return {
     schemaVersion: 1,
@@ -51,14 +51,14 @@ function series(samples: number[], unit: MetricSeries['unit'] = 'ms'): MetricSer
 
 function levelConfig(
   gates: GateDefinition[],
-  degradation?: DegradationConfig,
+  degradation?: DegradationConfig
 ): PerformanceGateConfig['levels'][GateLevel] {
   return degradation === undefined ? { gates } : { gates, degradation }
 }
 
 function configFor(
   gates: GateDefinition[],
-  degradation?: DegradationConfig,
+  degradation?: DegradationConfig
 ): PerformanceGateConfig {
   return {
     schemaVersion: 1,
@@ -167,11 +167,11 @@ test('controlled slowdown experiment detects a known regression without false-po
 
   const control = evaluatePerformanceGate(
     report('P0', { input: series(constantSamples(10)) }),
-    config,
+    config
   )
   const slowed = evaluatePerformanceGate(
     report('P0', { input: series(constantSamples(25)) }),
-    config,
+    config
   )
 
   assert.equal(control.passed, true)
@@ -194,7 +194,7 @@ test('a report passes when every absolute gate passes', () => {
   ])
   const result = evaluatePerformanceGate(
     report('P0', { input: series(constantSamples(1)) }),
-    config,
+    config
   )
   assert.equal(result.passed, true)
   assert.deepEqual(result.failures, [])
@@ -229,7 +229,7 @@ test('fewer than twenty samples fail closed', () => {
   ])
   const result = evaluatePerformanceGate(
     report('P0', { input: series(constantSamples(1, 19)) }),
-    config,
+    config
   )
   assert.equal(result.passed, false)
   assert.equal(result.failures[0]?.code, 'insufficient-samples')
@@ -256,7 +256,7 @@ test('a max spike fails even when P95 looks fast', () => {
   ])
   const result = evaluatePerformanceGate(
     report('P0', { input: series([...constantSamples(1, 19), 100]) }),
-    config,
+    config
   )
   assert.equal(result.passed, false)
   assert.equal(result.failures.some((failure) => failure.gateId === 'input-max'), true)
@@ -278,12 +278,12 @@ test('P2 degradation allows exactly twenty-five percent over the P0 baseline', (
         limit: 16,
       },
     ],
-    degradation,
+    degradation
   )
   const result = evaluatePerformanceGate(
     report('P2', { input: series(constantSamples(10)) }),
     config,
-    { baseline: report('P0', { input: series(constantSamples(8)) }) },
+    { baseline: report('P0', { input: series(constantSamples(8)) }) }
   )
   assert.equal(result.passed, true)
 })
@@ -304,12 +304,12 @@ test('P2 degradation above twenty-five percent fails', () => {
         limit: 16,
       },
     ],
-    degradation,
+    degradation
   )
   const result = evaluatePerformanceGate(
     report('P2', { input: series(constantSamples(11)) }),
     config,
-    { baseline: report('P0', { input: series(constantSamples(8)) }) },
+    { baseline: report('P0', { input: series(constantSamples(8)) }) }
   )
   assert.equal(result.passed, false)
   assert.equal(result.failures.some((failure) => failure.code === 'degradation-failed'), true)

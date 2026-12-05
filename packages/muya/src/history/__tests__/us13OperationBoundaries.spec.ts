@@ -62,7 +62,9 @@ function pasteEvent(text: string): ClipboardEvent {
         preventDefault: vi.fn(),
         stopPropagation: vi.fn(),
         clipboardData: {
-            getData: (type: string) => (type === 'text/plain' ? text : ''),
+            getData: (type: string) => (type === 'text/plain'
+                ? text
+                : ''),
             files: [],
             items: [],
         },

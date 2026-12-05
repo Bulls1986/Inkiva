@@ -70,7 +70,7 @@ export const computePrintViewportSize = (
 
 export const normalizeAuthorizedLocalPath = (rawPath: string): string => {
   const resolved = path.resolve(rawPath)
-  let canonical = resolved
+  let canonical: string
   try {
     canonical = realpathSync(resolved)
   } catch {
@@ -159,18 +159,18 @@ const isAllowedForRegistration = (reg: PartitionRegistration, rawUrl: string): b
 export const createPartitionRequestRouter = (sessionLike: SessionLike): PartitionRequestRouter => {
   const registrations = new Map<number, PartitionRegistration>()
 
-  sessionLike.webRequest.onBeforeRequest((details, callback) => {
+  sessionLike.webRequest.onBeforeRequest((details, respond) => {
     const wcId = details.webContentsId
     if (typeof wcId !== 'number') {
-      callback({ cancel: true })
+      respond({ cancel: true })
       return
     }
     const reg = registrations.get(wcId)
     if (!reg) {
-      callback({ cancel: true })
+      respond({ cancel: true })
       return
     }
-    callback({ cancel: !isAllowedForRegistration(reg, details.url) })
+    respond({ cancel: !isAllowedForRegistration(reg, details.url) })
   })
 
   sessionLike.webRequest.onCompleted((details) => {

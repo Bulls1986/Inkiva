@@ -111,7 +111,8 @@ const readJson = (filePath: string): unknown => {
       'could not read JSON from ' +
         filePath +
         ': ' +
-        (error instanceof Error ? error.message : String(error))
+        (error instanceof Error ? error.message : String(error)),
+      { cause: error }
     )
   }
 }

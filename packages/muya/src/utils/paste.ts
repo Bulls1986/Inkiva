@@ -142,7 +142,10 @@ export async function normalizePastedHTML(
                 }, TIMEOUT);
             });
 
-            const title = await Promise.race([getPageTitle(href), timer]);
+            const title = await Promise.race([
+                getPageTitle(href),
+                timer,
+            ]);
             if (title) {
                 link.textContent = title as string;
             }
@@ -263,7 +266,9 @@ export function readFileAsDataURL(file: File): Promise<string> {
         return new Promise((resolve) => {
             const reader = new FileReader();
             reader.addEventListener('load', () => {
-                resolve(typeof reader.result === 'string' ? reader.result : '');
+                resolve(typeof reader.result === 'string'
+                    ? reader.result
+                    : '');
             });
             reader.addEventListener('error', () => resolve(''));
             reader.readAsDataURL(file);
@@ -320,17 +325,23 @@ export function getCopyTextType(html: string, text: string, pasteType: PasteType
             // PARAGRAPH_TYPES is all lowercase. Normalize before checking.
             const tag = match[1].toLowerCase();
 
-            return PARAGRAPH_TYPES.includes(tag) ? 'code' : 'text';
+            return PARAGRAPH_TYPES.includes(tag)
+                ? 'code'
+                : 'text';
         }
 
         return 'text';
     };
 
-    if (pasteType === PasteType.NORMAL)
+    if (pasteType === PasteType.NORMAL) {
         // Prefer a real HTML clipboard flavor even when the producer omits
         // text/plain (some browsers and rich editors do). Only fall back to
         // text sniffing when the HTML flavor is absent or empty.
-        return html.trim().length > 0 ? 'html' : getTextType(text);
-    else
+        return html.trim().length > 0
+            ? 'html'
+            : getTextType(text);
+    }
+    else {
         return getTextType(text);
+    }
 }

@@ -398,7 +398,9 @@ class TextSelection {
             return { block, paragraph };
 
         const resolvedBlock = this._scrollPage?.queryBlock([...path]);
-        const resolvedParagraph = resolvedBlock?.isContent() ? resolvedBlock.domNode : null;
+        const resolvedParagraph = resolvedBlock?.isContent()
+            ? resolvedBlock.domNode
+            : null;
         if (resolvedBlock?.isContent() && resolvedParagraph && this._isLiveNode(resolvedParagraph))
             return { block: resolvedBlock, paragraph: resolvedParagraph };
 
@@ -455,7 +457,9 @@ class TextSelection {
             else
                 range.collapse(true);
 
-            return this._selectRange(range) ? range : null;
+            return this._selectRange(range)
+                ? range
+                : null;
         }
         catch {
             return null;
