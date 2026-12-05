@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -275,5 +275,20 @@ describe('V06-02 workspace Markdown links', () => {
     expect(service.getBacklinks(target)).toEqual([
       expect.objectContaining({ label: 'New' })
     ])
+  })
+
+  it('yields to the event loop while indexing large workspaces (RC-3)', async() => {
+    const root = await createWorkspace()
+    for (let i = 0; i < 20; i += 1) {
+      await fs.writeFile(path.join(root, `doc-${i}.md`), `# Doc ${i}\n`)
+    }
+    const yieldSpy = vi.spyOn(globalThis, 'setImmediate')
+    const service = new DocumentIntelligenceService({ historyRootPath: path.join(root, '.history') })
+    try {
+      await service.indexWorkspace(root)
+      expect(yieldSpy).toHaveBeenCalled()
+    } finally {
+      yieldSpy.mockRestore()
+    }
   })
 })

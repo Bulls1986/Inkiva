@@ -186,4 +186,26 @@ describe('mergeBufferStoreContents', () => {
       tabs: state.tabs
     })
   })
+
+  it('ignores volatile protectedAt timestamps when deduplicating identical recovery snapshots (RC-4)', async() => {
+    const editorBufferStorePath = mkdtempSync(path.join(tmpdir(), 'inkiva-buffer-dedup-'))
+    temporaryDirectories.push(editorBufferStorePath)
+    const filePath = path.join(editorBufferStorePath, 'window_editor_buffer_store.json')
+    const store = createStoreWithoutElectron(editorBufferStorePath) as unknown as {
+      _enqueueBufferWrite: (path: string, state: unknown) => Promise<void>
+      writeBufferStoreFile: (path: string, state: unknown) => Promise<void>
+    }
+    const writeSpy = vi.spyOn(store, 'writeBufferStoreFile')
+
+    await store._enqueueBufferWrite(filePath, {
+      tabs: [{ id: 'tab-1', markdown: 'draft', protectedAt: 1_000 }],
+      retainedRecoveryTabs: [{ id: 'ret-1', markdown: 'closed', protectedAt: 2_000 }]
+    })
+    await store._enqueueBufferWrite(filePath, {
+      tabs: [{ id: 'tab-1', markdown: 'draft', protectedAt: 9_999 }],
+      retainedRecoveryTabs: [{ id: 'ret-1', markdown: 'closed', protectedAt: 8_888 }]
+    })
+
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+  })
 })

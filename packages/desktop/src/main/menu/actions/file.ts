@@ -154,11 +154,6 @@ const handleResponseForSave = async(
   if (!win) {
     return Promise.resolve()
   }
-  let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
-  if (!recommendFilename) {
-    recommendFilename = filename || 'Untitled'
-  }
-
   // If the file doesn't exist on disk add it to the recently used documents later
   // and execute file from filesystem watcher for a short time. The file may exists
   // on disk nevertheless but is already tracked by Inkiva.
@@ -167,6 +162,10 @@ const handleResponseForSave = async(
   let filePath = pathname
 
   if (!filePath) {
+    let recommendFilename = getRecommendTitleFromMarkdownString(markdown)
+    if (!recommendFilename) {
+      recommendFilename = filename || 'Untitled'
+    }
     const { filePath: dialogPath, canceled } = await dialog.showSaveDialog(win, {
       defaultPath: path.join(defaultPath || getPath('documents'), `${recommendFilename}.md`)
     })
@@ -233,13 +232,12 @@ export const saveUnsavedFilesForUpdate = async(
   files: UnsavedFile[]
 ): Promise<boolean> => {
   for (const file of files) {
-    let recommendFilename = getRecommendTitleFromMarkdownString(file.markdown)
-    if (!recommendFilename) recommendFilename = file.filename || 'Untitled'
-
     const alreadyExistOnDisk = !!file.pathname
     let filePath = file.pathname
 
     if (!filePath) {
+      let recommendFilename = getRecommendTitleFromMarkdownString(file.markdown)
+      if (!recommendFilename) recommendFilename = file.filename || 'Untitled'
       const result = await dialog.showSaveDialog(win, {
         defaultPath: path.join(file.defaultPath || getPath('documents'), `${recommendFilename}.md`)
       })

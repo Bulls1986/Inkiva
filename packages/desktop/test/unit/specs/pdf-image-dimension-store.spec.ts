@@ -882,4 +882,18 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
       await fs.rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('skips key generation when rekeying an empty dimension store (RC-1)', async() => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-dimstore-empty-rekey-'))
+    const storePath = path.join(dir, 'pdf-image-dimensions.json')
+    const keyPath = path.join(dir, 'pdf-image-dimensions.key')
+    try {
+      const store = new PdfImageDimensionStore({ storePath, keyPath, debounceMs: 50 })
+      expect(await store.rekey('1:1:1', '1:2:2')).toBe(false)
+      expect((store as unknown as { keyBytes: Buffer | null }).keyBytes).toBeNull()
+      store.dispose()
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
 })

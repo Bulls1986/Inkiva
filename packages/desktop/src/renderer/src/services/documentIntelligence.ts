@@ -286,7 +286,6 @@ export class DocumentIntelligenceCoordinator {
         document.pathname
       ) {
         this.scheduleSnapshot(document, 'before-save')
-        void this.flushSnapshots()
       }
     }
 

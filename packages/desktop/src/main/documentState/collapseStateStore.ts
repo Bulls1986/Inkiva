@@ -56,6 +56,20 @@ const STORE_VERSION = 1
 
 const emptyStore = (): StoreFile => ({ version: STORE_VERSION, documents: {} })
 
+const cloneStore = (store: StoreFile): StoreFile => {
+  const documents: StoreFile['documents'] = {}
+  for (const [identity, entry] of Object.entries(store.documents)) {
+    documents[identity] = {
+      headings: entry.headings.map((heading) => ({
+        ...heading,
+        ancestors: [...heading.ancestors]
+      })),
+      updatedAt: entry.updatedAt
+    }
+  }
+  return { version: store.version, documents }
+}
+
 /** Stable heading identity used when two snapshots have to be merged. */
 export const headingIdentityKey = (heading: {
   level: number
@@ -110,6 +124,7 @@ const isHeadingRecord = (value: unknown): value is CollapseHeadingRecord => {
 export class CollapseStateStore {
   private readonly deps: CollapseStateStoreDeps
   private queue: Promise<unknown> = Promise.resolve()
+  private cachedStore: StoreFile | null = null
 
   constructor(deps: CollapseStateStoreDeps) {
     this.deps = deps
@@ -156,9 +171,10 @@ export class CollapseStateStore {
     if (!previousIdentity || !nextIdentity || previousIdentity === nextIdentity) return
     await this.mutate((store) => {
       const entry = store.documents[previousIdentity]
-      if (!entry) return
+      if (!entry) return false
       store.documents[nextIdentity] = entry
       delete store.documents[previousIdentity]
+      return true
     })
   }
 
@@ -166,7 +182,9 @@ export class CollapseStateStore {
     const identity = await this.deps.identity(pathname)
     if (!identity) return
     await this.mutate((store) => {
+      if (!(identity in store.documents)) return false
       delete store.documents[identity]
+      return true
     })
   }
 
@@ -209,6 +227,7 @@ export class CollapseStateStore {
         updatedAt: (this.deps.now ?? Date.now)()
       }
       sync.writeFile(this.deps.filePath, JSON.stringify(store))
+      this.cachedStore = cloneStore(store)
       return true
     } catch {
       return false
@@ -243,6 +262,7 @@ export class CollapseStateStore {
         updatedAt: (this.deps.now ?? Date.now)()
       }
       sync.writeFile(this.deps.filePath, JSON.stringify(store))
+      this.cachedStore = cloneStore(store)
       return true
     } catch {
       return false
@@ -250,24 +270,29 @@ export class CollapseStateStore {
   }
 
   /** Serialized read-modify-write so parallel windows cannot interleave. */
-  private mutate(change: (store: StoreFile) => void): Promise<void> {
+  private mutate(change: (store: StoreFile) => boolean | void): Promise<void> {
     const run = this.queue.then(async() => {
-      const store = await this.readStore()
-      change(store)
-      await this.writeStore(store)
+      const current = await this.readStore()
+      const next = cloneStore(current)
+      if (change(next) === false) return
+      await this.writeStore(next)
+      this.cachedStore = next
     })
     this.queue = run.catch(() => {})
     return run
   }
 
   private async readStore(): Promise<StoreFile> {
+    if (this.cachedStore) return this.cachedStore
     let raw: string
     try {
       raw = await this.deps.readFile(this.deps.filePath)
     } catch {
-      return emptyStore()
+      this.cachedStore = emptyStore()
+      return this.cachedStore
     }
-    return parseStoreFile(raw)
+    this.cachedStore = parseStoreFile(raw)
+    return this.cachedStore
   }
 
   private async writeStore(store: StoreFile): Promise<void> {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, unlink } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
 
@@ -126,8 +126,13 @@ const toEntry = (snapshot: LocalHistorySnapshot): LocalHistoryEntry => {
   return entry
 }
 
-const compareNewestFirst = (left: LocalHistorySnapshot, right: LocalHistorySnapshot): number =>
+const compareNewestFirst = (left: LocalHistoryEntry, right: LocalHistoryEntry): number =>
   right.createdAt - left.createdAt || right.id.localeCompare(left.id)
+
+interface IndexedSnapshotMetadata {
+  path: string
+  entry: LocalHistoryEntry
+}
 
 /**
  * File-backed Local History storage. The document path is represented by a
@@ -145,6 +150,7 @@ export class LocalHistoryStore {
   private readonly createId: () => string
   private readonly removeMovedSnapshot: (snapshotPath: string) => Promise<void>
   private mutationTail: Promise<void> = Promise.resolve()
+  private metadataIndex: Map<string, IndexedSnapshotMetadata> | null = null
 
   constructor(options: LocalHistoryStoreOptions) {
     if (!options.rootPath) throw new Error('Local History requires a root path')
@@ -209,10 +215,18 @@ export class LocalHistoryStore {
       }
       const snapshotPath = this.getSnapshotPath(filePath, id)
 
+      const durableFsync = reason === 'manual' || reason === 'before-restore'
       await mkdir(path.dirname(snapshotPath), { recursive: true })
-      await writeFileAtomic(snapshotPath, JSON.stringify(snapshot), { encoding: 'utf8' })
+      await writeFileAtomic(snapshotPath, JSON.stringify(snapshot), {
+        encoding: 'utf8',
+        ...(durableFsync ? {} : { fsync: false })
+      })
+      const entry = toEntry(toPublicSnapshot(snapshot))
+      if (this.metadataIndex !== null) {
+        this.metadataIndex.set(snapshotPath, { path: snapshotPath, entry })
+      }
       await this.pruneInternal()
-      return toEntry(toPublicSnapshot(snapshot))
+      return entry
     })
   }
 
@@ -229,12 +243,22 @@ export class LocalHistoryStore {
         label: normalizedLabel
       }
       await writeFileAtomic(snapshotPath, JSON.stringify(updated), { encoding: 'utf8' })
-      return toEntry(toPublicSnapshot(updated))
+      const entry = toEntry(toPublicSnapshot(updated))
+      if (this.metadataIndex !== null) {
+        this.metadataIndex.set(snapshotPath, { path: snapshotPath, entry })
+      }
+      return entry
     })
   }
 
   async list(filePath: string): Promise<LocalHistoryEntry[]> {
     const normalizedPath = this.normalizeFilePath(filePath)
+    if (this.metadataIndex !== null) {
+      return [...this.metadataIndex.values()]
+        .filter((item) => item.entry.filePath === normalizedPath)
+        .map((item) => item.entry)
+        .sort(compareNewestFirst)
+    }
     const directory = this.getHistoryDirectory(normalizedPath)
     let entries
     try {
@@ -277,6 +301,7 @@ export class LocalHistoryStore {
       const snapshotPath = this.getSnapshotPath(this.normalizeFilePath(filePath), id)
       try {
         await unlink(snapshotPath)
+        this.metadataIndex?.delete(snapshotPath)
         return true
       } catch (error) {
         if (isNotFound(error)) return false
@@ -295,31 +320,41 @@ export class LocalHistoryStore {
       const normalizedTo = this.normalizeFilePath(toPath)
       if (normalizedFrom === normalizedTo) return 0
 
-      const candidates = (await this.listAllSnapshots()).flatMap((item) => {
+      const index = await this.ensureMetadataIndex()
+      const candidateMeta = [...index.values()].flatMap((item) => {
         const movedFilePath = remapMovedFilePath(
-          item.snapshot.filePath,
+          item.entry.filePath,
           normalizedFrom,
           normalizedTo,
           pathKind
         )
-        if (movedFilePath === item.snapshot.filePath) return []
-
-        const movedSnapshot: StoredLocalHistorySnapshot = {
-          ...item.snapshot,
-          filePath: movedFilePath
-        }
-        return [{
-          sourcePath: item.path,
-          targetPath: this.getSnapshotPath(movedFilePath, movedSnapshot.id),
-          snapshot: movedSnapshot
-        }]
+        if (movedFilePath === item.entry.filePath) return []
+        return [{ sourcePath: item.path, movedFilePath }]
       })
+
+      if (!candidateMeta.length) return 0
+
+      const candidates = (await Promise.all(
+        candidateMeta.map(async({ sourcePath, movedFilePath }) => {
+          const snapshot = await this.readStoredSnapshot(sourcePath)
+          if (!snapshot) return null
+          const movedSnapshot: StoredLocalHistorySnapshot = {
+            ...snapshot,
+            filePath: movedFilePath
+          }
+          return {
+            sourcePath,
+            targetPath: this.getSnapshotPath(movedFilePath, movedSnapshot.id),
+            snapshot: movedSnapshot
+          }
+        })
+      )).filter((item): item is NonNullable<typeof item> => item !== null)
 
       if (!candidates.length) return 0
 
       for (const candidate of candidates) {
         try {
-          await readFile(candidate.targetPath, 'utf8')
+          await access(candidate.targetPath)
           throw new Error(
             `Local History move refused because target snapshot already exists: ${candidate.targetPath}`
           )
@@ -351,12 +386,20 @@ export class LocalHistoryStore {
         throw error
       }
 
+      for (const candidate of candidates) {
+        index.set(candidate.targetPath, {
+          path: candidate.targetPath,
+          entry: toEntry(toPublicSnapshot(candidate.snapshot))
+        })
+      }
+
       // Once every target snapshot is durable, the new identity is complete.
       // Old-path cleanup is best-effort: never delete the new copies merely
       // because an old duplicate is temporarily locked or permission denied.
       for (const candidate of candidates) {
         try {
           await this.removeMovedSnapshot(candidate.sourcePath)
+          index.delete(candidate.sourcePath)
         } catch {
           // A stale old-path copy is safer than losing the only durable copy.
         }
@@ -389,7 +432,7 @@ export class LocalHistoryStore {
     if (!SNAPSHOT_ID_RE.test(requested)) throw new Error('Invalid Local History snapshot id')
 
     try {
-      await readFile(this.getSnapshotPath(filePath, requested), 'utf8')
+      await access(this.getSnapshotPath(filePath, requested))
       return `${requested}-${randomUUID()}`
     } catch (error) {
       if (isNotFound(error)) return requested
@@ -482,30 +525,39 @@ export class LocalHistoryStore {
     return snapshots
   }
 
-  private async pruneInternal(): Promise<LocalHistoryPruneResult> {
+  private async ensureMetadataIndex(): Promise<Map<string, IndexedSnapshotMetadata>> {
+    if (this.metadataIndex !== null) return this.metadataIndex
     const all = await this.listAllSnapshots()
+    const index = new Map<string, IndexedSnapshotMetadata>()
+    for (const item of all) {
+      index.set(item.path, { path: item.path, entry: toEntry(toPublicSnapshot(item.snapshot)) })
+    }
+    this.metadataIndex = index
+    return index
+  }
+
+  private async pruneInternal(): Promise<LocalHistoryPruneResult> {
+    const index = await this.ensureMetadataIndex()
+    const all = [...index.values()]
     const deleted = new Set<string>()
     const now = this.now()
 
     // Dual-pool retention: age and per-file rolling count limits apply only to
     // automatic snapshots so named manual checkpoints are never quietly evicted.
     for (const item of all) {
-      if (isManualCheckpoint(item.snapshot)) continue
-      if (now - item.snapshot.createdAt > this.maxAgeMs) deleted.add(item.path)
+      if (isManualCheckpoint(item.entry)) continue
+      if (now - item.entry.createdAt > this.maxAgeMs) deleted.add(item.path)
     }
 
-    const autoByFile = new Map<
-      string,
-      Array<{ path: string; snapshot: StoredLocalHistorySnapshot }>
-    >()
+    const autoByFile = new Map<string, IndexedSnapshotMetadata[]>()
     for (const item of all) {
-      if (deleted.has(item.path) || isManualCheckpoint(item.snapshot)) continue
-      const fileSnapshots = autoByFile.get(item.snapshot.filePath) ?? []
+      if (deleted.has(item.path) || isManualCheckpoint(item.entry)) continue
+      const fileSnapshots = autoByFile.get(item.entry.filePath) ?? []
       fileSnapshots.push(item)
-      autoByFile.set(item.snapshot.filePath, fileSnapshots)
+      autoByFile.set(item.entry.filePath, fileSnapshots)
     }
     for (const fileSnapshots of autoByFile.values()) {
-      fileSnapshots.sort((left, right) => compareNewestFirst(left.snapshot, right.snapshot))
+      fileSnapshots.sort((left, right) => compareNewestFirst(left.entry, right.entry))
       for (const item of fileSnapshots.slice(this.maxSnapshotsPerFile)) deleted.add(item.path)
     }
 
@@ -513,18 +565,18 @@ export class LocalHistoryStore {
     // never evicts named checkpoints, while still deleting excess auto history.
     const remaining = all.filter((item) => !deleted.has(item.path))
     const retainedManual = remaining
-      .filter((item) => isManualCheckpoint(item.snapshot))
-      .sort((left, right) => compareNewestFirst(left.snapshot, right.snapshot))
+      .filter((item) => isManualCheckpoint(item.entry))
+      .sort((left, right) => compareNewestFirst(left.entry, right.entry))
     const retainedAuto = remaining
-      .filter((item) => !isManualCheckpoint(item.snapshot))
-      .sort((left, right) => compareNewestFirst(left.snapshot, right.snapshot))
+      .filter((item) => !isManualCheckpoint(item.entry))
+      .sort((left, right) => compareNewestFirst(left.entry, right.entry))
 
     let totalBytes = 0
     for (const item of [...retainedManual, ...retainedAuto]) {
-      if (totalBytes + item.snapshot.size > this.maxTotalBytes) {
+      if (totalBytes + item.entry.size > this.maxTotalBytes) {
         deleted.add(item.path)
       } else {
-        totalBytes += item.snapshot.size
+        totalBytes += item.entry.size
       }
     }
 
@@ -534,10 +586,12 @@ export class LocalHistoryStore {
       if (!deleted.has(item.path)) continue
       try {
         await unlink(item.path)
+        index.delete(item.path)
         deletedCount += 1
-        reclaimedBytes += item.snapshot.size
+        reclaimedBytes += item.entry.size
       } catch (error) {
         if (!isNotFound(error)) throw error
+        index.delete(item.path)
       }
     }
 

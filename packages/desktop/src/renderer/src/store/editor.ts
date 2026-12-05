@@ -3136,7 +3136,7 @@ const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): Buff
     tocCollapsedKeys: Array.isArray(tab.tocCollapsedKeys)
       ? tab.tocCollapsedKeys.filter((key): key is string => typeof key === 'string')
       : [],
-    protectedAt: typeof protectedAt === 'number' ? protectedAt : Date.now()
+    protectedAt: typeof protectedAt === 'number' ? protectedAt : tab.pathname ? 0 : Date.now()
   }
 }
 
