@@ -3,6 +3,7 @@
   --color-accent: #0B63E5;
   --color-accent-hover: #0959D0;
   --color-accent-active: #084DB5;
+  --color-accent-text: #084DB5;
   --color-accent-solid: var(--color-accent);
   --color-accent-solid-hover: var(--color-accent-hover);
   --color-accent-solid-active: var(--color-accent-active);
@@ -161,6 +162,7 @@
   --color-accent: #4C9AFF;
   --color-accent-hover: #66A8FF;
   --color-accent-active: #3B8AE8;
+  --color-accent-text: #4C9AFF;
   --color-accent-solid: #2563EB;
   --color-accent-solid-hover: #1D4ED8;
   --color-accent-solid-active: #1E40AF;
@@ -227,7 +229,8 @@
 }
 
 :root[data-inkiva-appearance='paper'] {
-  --color-success-text: #16794b;
+  --color-accent-text: #084DB5;
+  --color-success-text: #136D43;
   --color-success-soft: rgb(31 157 98 / 9%);
   --color-info-soft: rgb(57 120 184 / 9%);
   --color-warning-soft: rgb(183 121 31 / 9%);

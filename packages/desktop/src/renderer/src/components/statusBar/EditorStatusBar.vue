@@ -237,7 +237,7 @@ const exitSourceMode = (): void => {
 
 .statusbar-mode-pill.is-active {
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   border-color: var(--color-accent-focus);
 }
 
@@ -250,7 +250,7 @@ const exitSourceMode = (): void => {
   border-radius: 99px;
   padding: 0 9px;
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   border-color: var(--color-accent-focus);
 }
 

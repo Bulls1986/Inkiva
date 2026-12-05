@@ -244,4 +244,65 @@ describe('Inkiva v0.8.0 M4 chrome slimming, source syntax highlight, welcome/sta
     registered.get(COMMANDS.VIEW_FOLD_ALL)?.({ webContents: { send: mockSend } })
     expect(mockSend).toHaveBeenCalledWith('mt::execute-command-by-id', COMMANDS.VIEW_FOLD_ALL)
   })
+
+  it('maintains WCAG AA >= 4.5:1 contrast across Light, Dark, and Paper for alpha-blended status pills and M1/M2 accents', () => {
+    const tokens = readRenderer('assets/styles/design-tokens.css')
+    const blendRgba = (fg: [number, number, number], alpha: number, bgHex: string): string => {
+      const [br, bg, bb] = hexToRgb(bgHex)
+      const ch = (f: number, b: number) => Math.round(f * alpha + b * (1 - alpha)).toString(16).padStart(2, '0')
+      return `#${ch(fg[0], br)}${ch(fg[1], bg)}${ch(fg[2], bb)}`
+    }
+    const extractRgba = (block: string, token: string): [[number, number, number], number] | null => {
+      const m = block.match(new RegExp(`${token}\\s*:\\s*rgb\\((\\d+)\\s+(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)%\\)`))
+      if (!m) return null
+      return [[Number(m[1]), Number(m[2]), Number(m[3])], Number(m[4]) / 100]
+    }
+
+    const lightBlock = extractBlock(tokens, ':root {')
+    const darkBlock = extractBlock(tokens, ":root[data-inkiva-appearance='dark']")
+    const paperBlock = extractBlock(tokens, ":root[data-inkiva-appearance='paper']")
+
+    const configs = [
+      { name: 'light', chrome: '#F7F8FA', accent: '#084DB5', success: '#16794b', danger: '#b91c1c', accentSolid: '#0B63E5', block: lightBlock },
+      { name: 'dark', chrome: '#181A1E', accent: '#4C9AFF', success: '#4ade80', danger: '#f87171', accentSolid: '#2563EB', block: darkBlock },
+      { name: 'paper', chrome: '#F1F2F0', accent: '#084DB5', success: '#136D43', danger: '#b91c1c', accentSolid: '#0B63E5', block: paperBlock }
+    ] as const
+
+    for (const cfg of configs) {
+      expect(extractTokenValue(cfg.block, '--color-accent-text')).toBe(cfg.accent)
+      expect(extractTokenValue(cfg.block, '--color-success-text')).toBe(cfg.success)
+    }
+
+    for (const cfg of configs) {
+      const accentSoft = extractRgba(cfg.block, '--color-accent-soft') ?? [[11, 99, 229], 0.08]
+      const successSoft = extractRgba(cfg.block, '--color-success-soft') ?? [[31, 157, 98], 0.1]
+      const dangerSoft = extractRgba(cfg.block, '--color-danger-soft') ?? [[214, 69, 69], 0.1]
+
+      expect(
+        contrastRatio(cfg.accent, blendRgba(accentSoft[0], accentSoft[1], cfg.chrome)),
+        `${cfg.name} accent pill AA`
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrastRatio(cfg.success, blendRgba(successSoft[0], successSoft[1], cfg.chrome)),
+        `${cfg.name} success pill AA`
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrastRatio(cfg.danger, blendRgba(dangerSoft[0], dangerSoft[1], cfg.chrome)),
+        `${cfg.name} danger pill AA`
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrastRatio('#FFFFFF', cfg.accentSolid),
+        `${cfg.name} restore solid button AA`
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+
+    const statusBarSrc = readRenderer('components/statusBar/EditorStatusBar.vue')
+    const enLocale = JSON.parse(readDesktop('static/locales/en.json')) as { statusBar?: Record<string, string> }
+    const zhLocale = JSON.parse(readDesktop('static/locales/zh-CN.json')) as { statusBar?: Record<string, string> }
+    expect(statusBarSrc).not.toMatch(/>\s*[A-Z]\s+\{\{/)
+    for (const k of ['sourceModeExit', 'sourceLabel', 'focusLabel', 'typewriterLabel', 'wordCountSummary']) {
+      expect(enLocale.statusBar?.[k]).toBeTruthy()
+      expect(zhLocale.statusBar?.[k]).toBeTruthy()
+    }
+  })
 })

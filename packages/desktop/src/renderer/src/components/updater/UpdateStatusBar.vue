@@ -138,7 +138,7 @@ const pillLabel = computed(() => {
 .statusbar-update-pill.is-downloading,
 .statusbar-update-pill.is-available {
   background: var(--color-accent-soft);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .statusbar-update-pill.is-ready {
