@@ -20,7 +20,7 @@ test.describe('active document tab visual state', () => {
     const activeTab = page.locator('[data-testid="document-tabs"] li.active')
     await expect(activeTab).toBeVisible()
 
-    const metrics = await activeTab.evaluate((element) => {
+    const readMetrics = () => activeTab.evaluate((element) => {
       const style = getComputedStyle(element)
       const tail = getComputedStyle(element, '::after')
       const probe = document.createElement('div')
@@ -45,6 +45,13 @@ test.describe('active document tab visual state', () => {
       }
     })
 
+    // Wait for the 120ms background/color transition to settle before sampling computed styles.
+    await expect.poll(async() => {
+      const m = await readMetrics()
+      return m.backgroundColor === m.editorSurface && m.tailOpacity === '1'
+    }).toBe(true)
+
+    const metrics = await readMetrics()
     expect(metrics.backgroundColor).toBe(metrics.editorSurface)
     expect(metrics.color).toBe(metrics.accentColor)
     expect(metrics.tailBackgroundColor).toBe(metrics.accentColor)
