@@ -15,7 +15,6 @@ import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMi
 import { isMarkdownWysiwygTransitionSafe, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
 import bus from '../../bus'
-import { getApplicationAppearance } from 'common/theme'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
 import { SourceSnapshotScheduler } from './sourceCodeHotPath'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
@@ -51,7 +50,7 @@ const sourceSnapshotScheduler = new SourceSnapshotScheduler()
 let latestMarkdown = props.markdown ?? ''
 let latestWordCount: ReturnType<typeof getWordCount> | undefined
 
-const { theme, sourceCode } = storeToRefs(preferencesStore)
+const { sourceCode } = storeToRefs(preferencesStore)
 
 const isSourceSurface = (): boolean => sourceCode.value || props.degraded === true
 const { currentFile: currentTab } = storeToRefs(editorStore)
@@ -532,8 +531,6 @@ onMounted(() => {
     }
   }
 
-  if (getApplicationAppearance(theme.value) === 'dark') codeMirrorConfig.theme = 'railscasts'
-
   bus.on('file-loaded', handleFileChange)
   bus.on('invalidate-image-cache', handleInvalidateImageCache)
   bus.on('file-changed', handleFileChange)
@@ -613,7 +610,9 @@ onBeforeUnmount(() => {
 
 <style>
 .source-code {
-  height: calc(100vh - var(--titleBarHeight));
+  flex: 1;
+  height: 100%;
+  min-height: 0;
   box-sizing: border-box;
   overflow: auto;
 }

@@ -59,8 +59,30 @@ export const toggleTabBar = (win: Win): void => {
   toggleLayout(win, 'showTabBar')
 }
 
+export const toggleStatusBar = (win: Win): void => {
+  toggleLayout(win, 'showStatusBar')
+}
+
 export const toggleSplitEditor = (win: Win): void => {
   toggleLayout(win, 'splitEditor')
+}
+
+const executeViewCommand = (win: Win, commandId: string): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', commandId)
+  }
+}
+
+export const toggleSectionFold = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_TOGGLE_SECTION_FOLD)
+}
+
+export const foldAllSections = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_FOLD_ALL)
+}
+
+export const unfoldAllSections = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_UNFOLD_ALL)
 }
 
 export const showTabBar = (win: Win): void => {
@@ -90,9 +112,13 @@ export const loadViewCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.VIEW_SOURCE_CODE_MODE, toggleSourceCodeMode)
   commandManager.add(COMMANDS.VIEW_TOGGLE_SIDEBAR, toggleSidebar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_SPLIT_EDITOR, toggleSplitEditor)
+  commandManager.add(COMMANDS.VIEW_TOGGLE_STATUSBAR, toggleStatusBar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TABBAR, toggleTabBar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TOC, showTableOfContents)
   commandManager.add(COMMANDS.VIEW_TYPEWRITER_MODE, toggleTypewriterMode)
+  commandManager.add(COMMANDS.VIEW_TOGGLE_SECTION_FOLD, toggleSectionFold)
+  commandManager.add(COMMANDS.VIEW_FOLD_ALL, foldAllSections)
+  commandManager.add(COMMANDS.VIEW_UNFOLD_ALL, unfoldAllSections)
 
   commandManager.add(COMMANDS.VIEW_DEV_RELOAD, debugReloadWindow)
   commandManager.add(COMMANDS.VIEW_TOGGLE_DEV_TOOLS, debugToggleDevTools)
@@ -128,6 +154,9 @@ export const viewLayoutChanged = (
         break
       case 'showTabBar':
         changeMenuByName('tabBarMenuItem', value)
+        break
+      case 'showStatusBar':
+        changeMenuByName('statusBarMenuItem', value)
         break
       case 'splitEditor':
         changeMenuByName('splitEditorMenuItem', value)

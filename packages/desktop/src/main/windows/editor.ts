@@ -75,6 +75,7 @@ class EditorWindow extends BaseWindow {
     restoreLayoutState: boolean
     sideBarVisibility: boolean
     tabBarVisibility: boolean
+    statusBarVisibility: boolean
     sourceCodeModeEnabled: boolean
   } | null = null
 
@@ -124,6 +125,7 @@ class EditorWindow extends BaseWindow {
       sideBarVisibility,
       restoreLayoutState,
       tabBarVisibility,
+      statusBarVisibility,
       sourceCodeModeEnabled,
       spellcheckerEnabled,
       spellcheckerLanguage
@@ -142,6 +144,7 @@ class EditorWindow extends BaseWindow {
     }
     const resolvedSideBarVisibility = restoreLayoutState ? !!sideBarVisibility : true
     const resolvedTabBarVisibility = restoreLayoutState ? !!tabBarVisibility : true
+    const resolvedStatusBarVisibility = statusBarVisibility !== false
     // Source-mode preference is a new-document/editor preference, not window
     // layout state. Blank-layout startup must not silently rewrite it.
     const resolvedSourceCodeModeEnabled = !!sourceCodeModeEnabled
@@ -173,6 +176,7 @@ class EditorWindow extends BaseWindow {
       restoreLayoutState: !!restoreLayoutState,
       sideBarVisibility: resolvedSideBarVisibility,
       tabBarVisibility: resolvedTabBarVisibility,
+      statusBarVisibility: resolvedStatusBarVisibility,
       sourceCodeModeEnabled: resolvedSourceCodeModeEnabled
     }
 
@@ -596,6 +600,7 @@ class EditorWindow extends BaseWindow {
         restoreLayoutState: initial?.restoreLayoutState ?? false,
         sideBarVisibility: initial?.sideBarVisibility ?? true,
         tabBarVisibility: initial?.tabBarVisibility ?? true,
+        statusBarVisibility: initial?.statusBarVisibility ?? true,
         sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false
       })
 
@@ -612,7 +617,7 @@ class EditorWindow extends BaseWindow {
       return
     }
 
-    const { sideBarVisibility, restoreLayoutState, tabBarVisibility, sourceCodeModeEnabled } =
+    const { sideBarVisibility, restoreLayoutState, tabBarVisibility, statusBarVisibility, sourceCodeModeEnabled } =
       preferences.getAll()
     win.webContents.send('mt::bootstrap-editor', {
       addBlankTab: true,
@@ -621,6 +626,7 @@ class EditorWindow extends BaseWindow {
       restoreLayoutState: !!restoreLayoutState,
       sideBarVisibility: restoreLayoutState ? !!sideBarVisibility : true,
       tabBarVisibility: restoreLayoutState ? !!tabBarVisibility : true,
+      statusBarVisibility: statusBarVisibility !== false,
       sourceCodeModeEnabled: !!sourceCodeModeEnabled
     })
   }

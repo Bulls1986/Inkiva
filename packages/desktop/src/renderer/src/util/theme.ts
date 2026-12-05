@@ -117,11 +117,11 @@ export const addThemeStyle = (theme: string): void => {
   document.documentElement.setAttribute(APPLICATION_APPEARANCE_ATTRIBUTE, appearance)
   addApplicationStyle()
 
-  // change CodeMirror theme
+  // Keep CodeMirror bound to the default class so all themes style via
+  // semantic `--source-syntax-*` CSS variables in `codeMirror/index.css`.
   const cm = document.querySelector('.CodeMirror')
-  if (cm) {
-    cm.classList.remove('cm-s-default')
-    cm.classList.add(appearance === 'dark' ? 'cm-s-railscasts' : 'cm-s-default')
+  if (cm && !cm.classList.contains('cm-s-default')) {
+    cm.classList.add('cm-s-default')
   }
 
   reorderStyleSheets()

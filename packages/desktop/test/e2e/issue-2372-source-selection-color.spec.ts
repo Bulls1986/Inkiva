@@ -17,10 +17,10 @@ test.describe('#2372 source-mode selection colour', () => {
     const launched = await launchWithMarkdown('# Selection\n\nalpha bravo charlie\n\ndelta echo foxtrot\n')
     app = launched.app
     page = launched.page
-    await clickMenuById(app, 'dark') // a railscasts dark theme
-    await page.waitForFunction(() => document.body.classList.contains('dark'), null, { timeout: 5000 })
+    await clickMenuById(app, 'dark')
+    await page.waitForFunction(() => document.documentElement.getAttribute('data-inkiva-appearance') === 'dark', null, { timeout: 5000 })
     await enterSourceMode(page, app)
-    await page.waitForFunction(() => !!document.querySelector('.source-code .CodeMirror.cm-s-railscasts'), null, {
+    await page.waitForFunction(() => !!document.querySelector('.source-code .CodeMirror'), null, {
       timeout: 5000
     })
   })

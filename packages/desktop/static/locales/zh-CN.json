@@ -118,6 +118,10 @@
       "view": "视图",
       "toggleSidebar": "切换侧边栏",
       "toggleTabbar": "切换标签栏",
+      "toggleStatusbar": "切换状态栏",
+      "toggleSectionFold": "折叠/展开当前节",
+      "foldAll": "全部折叠",
+      "unfoldAll": "全部展开",
       "commandPalette": "命令面板",
       "sourceCodeMode": "源码模式",
       "typewriterMode": "打字机模式",
@@ -147,6 +151,17 @@
       "dark": "深色",
       "followThemDisabled": "跟随系统主题时无法选择主题"
     }
+  },
+  "statusBar": {
+    "sourceModeExit": "源码模式 · 退出",
+    "sourceLabel": "源码",
+    "focusLabel": "专注",
+    "typewriterLabel": "打字机",
+    "sourceTooltip": "切换源码模式",
+    "focusTooltip": "切换专注模式",
+    "typewriterTooltip": "切换打字机模式",
+    "wordCountSummary": "{words} 词 · {chars} 字",
+    "lineEndingLabel": "换行符: {eol}"
   },
   "titlebar": {
     "saved": "已保存",
@@ -496,6 +511,7 @@
     "welcomeDescription": "新建文档或打开已有文件。",
     "actions": "文档操作",
     "openFile": "打开文件",
+    "openFolder": "打开文件夹",
     "quickOpen": "按 {shortcut} 快速打开文件",
     "documents": "最近文档",
     "empty": "暂无最近文档。",
@@ -1019,6 +1035,10 @@
       "toggleSidebar": "切换侧边栏",
       "toggleToc": "切换目录",
       "toggleTabbar": "切换标签栏",
+      "toggleStatusbar": "切换状态栏",
+      "toggleSectionFold": "折叠/展开当前节",
+      "foldAll": "全部折叠",
+      "unfoldAll": "全部展开",
       "toggleDevTools": "切换开发者工具",
       "actualSize": "实际大小",
       "devToggleDeveloperTools": "切换开发者工具",
@@ -1211,6 +1231,7 @@
     "discardUntitledDetail": "放弃后将清理这份未保存的临时草稿，且无法找回。"
   },
   "editor": {
+    "degradedNotice": "大文档模式保留完整正文可编辑；未渲染区域的大纲与语法装饰暂不展开。",
     "linkCompletion": {
       "title": "插入链接",
       "destination": "链接目标",

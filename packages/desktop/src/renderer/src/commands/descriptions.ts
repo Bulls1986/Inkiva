@@ -164,8 +164,12 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // UI toggles
   'view.toggle-sidebar': 'commands.view.toggleSidebar',
   'view.toggle-tabbar': 'commands.view.toggleTabbar',
+  'view.toggle-statusbar': 'commands.view.toggleStatusbar',
   'view.toggle-split-editor': 'commands.view.splitEditor',
   'view.toggle-toc': 'commands.view.toggleToc',
+  'view.toggle-section-fold': 'commands.view.toggleSectionFold',
+  'view.fold-all': 'commands.view.foldAll',
+  'view.unfold-all': 'commands.view.unfoldAll',
 
   // Edit modes
   'view.toggle-source-code-mode': 'commands.view.toggleSourceCodeMode',

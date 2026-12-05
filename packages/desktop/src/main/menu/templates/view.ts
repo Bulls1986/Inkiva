@@ -69,6 +69,16 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       }
     },
     {
+      label: t('menu.view.toggleStatusbar'),
+      id: 'statusBarMenuItem',
+      accelerator: keybindings.getAccelerator('view.toggle-statusbar') ?? undefined,
+      type: 'checkbox',
+      checked: true,
+      click(_item, focusedWindow) {
+        actions.toggleStatusBar(focusedWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.view.splitEditor'),
       id: 'splitEditorMenuItem',
       accelerator: keybindings.getAccelerator('view.toggle-split-editor') ?? undefined,
@@ -77,6 +87,33 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       click(_item, focusedWindow) {
         actions.toggleSplitEditor(focusedWindow as BrowserWindow | undefined)
       }
+    },
+    {
+      type: 'separator'
+    },
+    {
+      label: t('menu.view.toggleSectionFold'),
+      accelerator: keybindings.getAccelerator('view.toggle-section-fold') ?? undefined,
+      click(_item, focusedWindow) {
+        actions.toggleSectionFold(focusedWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      label: t('menu.view.foldAll'),
+      accelerator: keybindings.getAccelerator('view.fold-all') ?? undefined,
+      click(_item, focusedWindow) {
+        actions.foldAllSections(focusedWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      label: t('menu.view.unfoldAll'),
+      accelerator: keybindings.getAccelerator('view.unfold-all') ?? undefined,
+      click(_item, focusedWindow) {
+        actions.unfoldAllSections(focusedWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      type: 'separator'
     },
     {
       label: t('menu.view.toggleTableOfContents'),

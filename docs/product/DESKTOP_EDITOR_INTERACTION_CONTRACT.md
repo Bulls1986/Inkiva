@@ -212,9 +212,9 @@ Recent Documents is an actionable desktop list, not static metadata.
 
 For a valid recent document:
 
-- single click selects the item;
-- double-click opens the document;
-- `Enter` on a keyboard-selected item opens the document;
+- hovering or keyboard focus (`Tab` / arrow keys) highlights the item;
+- single click opens the document directly (while clicking secondary pin/remove action buttons acts only on those actions without opening);
+- `Enter` on a keyboard-focused item opens the document;
 - opening gives clear pressed/loading/activation feedback if completion is not immediate.
 
 ### 9.2 Context menu

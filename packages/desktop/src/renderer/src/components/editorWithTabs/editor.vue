@@ -2951,6 +2951,27 @@ const handleInlineFormat = (type: unknown) => {
   editor.value && editor.value.format(type)
 }
 
+const handleToggleSectionFold = () => {
+  if (sourceCode.value) {
+    return
+  }
+  editor.value?.toggleCurrentHeadingCollapse()
+}
+
+const handleFoldAllSections = () => {
+  if (sourceCode.value) {
+    return
+  }
+  editor.value?.collapseAllHeadings()
+}
+
+const handleUnfoldAllSections = () => {
+  if (sourceCode.value) {
+    return
+  }
+  editor.value?.expandAllHeadings()
+}
+
 const handleDialogTableConfirm = () => {
   dialogTableVisible.value = false
   editor.value && editor.value.createTable(tableChecker)
@@ -4120,6 +4141,9 @@ onMounted(() => {
   registerBusHandler('switch-spellchecker-language', switchSpellcheckLanguage)
   registerBusHandler('open-command-spellchecker-switch-language', openSpellcheckerLanguageCommand)
   registerBusHandler('replace-misspelling', replaceMisspelling)
+  registerBusHandler('view:toggle-section-fold', handleToggleSectionFold)
+  registerBusHandler('view:fold-all', handleFoldAllSections)
+  registerBusHandler('view:unfold-all', handleUnfoldAllSections)
 
   // The engine emits a low-level `json-change` on every document mutation. Keep
   // the input callback to classification, dirty-revision allocation, and

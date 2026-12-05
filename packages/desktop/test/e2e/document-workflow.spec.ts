@@ -107,10 +107,6 @@ test.describe('Document workflow', () => {
         .locator('[data-testid="recent-document-item"]')
         .filter({ hasText: path.basename(filePath) })
       await expect(fileItem).toHaveCount(1)
-      const fileActivator = fileItem.locator('[data-testid="recent-open"]')
-      await fileActivator.click()
-      await expect(fileItem).toHaveAttribute('data-selected', 'true')
-      await expect(list).toBeVisible()
       await fileItem.locator('[data-testid="recent-pin"]').click()
       await expect(fileItem).toHaveAttribute('data-pinned', 'true')
       await fileItem.locator('[data-testid="recent-remove"]').click()
@@ -125,7 +121,7 @@ test.describe('Document workflow', () => {
     }
   })
 
-  test('opens a selected Recent Document with Enter instead of single click', async() => {
+  test('opens a keyboard-focused Recent Document with Enter', async() => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-document-workflow-recent-enter-'))
     const filePath = path.join(root, 'enter-note.md')
     fs.writeFileSync(filePath, '# Opened with Enter\n', 'utf8')
@@ -141,7 +137,7 @@ test.describe('Document workflow', () => {
         .filter({ hasText: path.basename(filePath) })
       const activator = item.locator('[data-testid="recent-open"]')
 
-      await activator.click()
+      await activator.focus()
       await expect(item).toHaveAttribute('data-selected', 'true')
       await expect(launched.page.locator('[data-testid="recent-documents-list"]')).toBeVisible()
 
@@ -156,10 +152,10 @@ test.describe('Document workflow', () => {
     }
   })
 
-  test('opens a Recent Document on double click', async() => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-document-workflow-recent-dblclick-'))
-    const filePath = path.join(root, 'double-click-note.md')
-    fs.writeFileSync(filePath, '# Opened with double click\n', 'utf8')
+  test('opens a Recent Document directly on single click', async() => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-document-workflow-recent-click-'))
+    const filePath = path.join(root, 'single-click-note.md')
+    fs.writeFileSync(filePath, '# Opened with single click\n', 'utf8')
 
     const launched = await launchElectron([root])
     try {
@@ -172,10 +168,10 @@ test.describe('Document workflow', () => {
         .filter({ hasText: path.basename(filePath) })
         .locator('[data-testid="recent-open"]')
 
-      await activator.dblclick()
+      await activator.click()
       await waitForEditor(launched.page)
       await expect.poll(() => getMarkdownContent(launched.page, launched.app)).toContain(
-        '# Opened with double click'
+        '# Opened with single click'
       )
     } finally {
       await launched.app.close()

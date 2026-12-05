@@ -413,22 +413,19 @@ onBeforeUnmount(() => {
     transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
     position: relative;
     padding: 0 8px;
-    /* Keep the active state in the title-bar surface; only its lower edge carries a short, soft accent tail. */
+    background: var(--surface-chrome);
+    /* Align the active tab underline directly with sidebar rail tokens. */
     &::after {
       content: '';
       position: absolute;
       right: 8px;
       bottom: 0;
       left: 8px;
-      height: 7px;
+      height: 2px;
+      border-radius: 1px;
       pointer-events: none;
       opacity: 0;
-      background: linear-gradient(
-        to top,
-        var(--color-accent) 0 1px,
-        var(--color-accent-focus) 1px 2px,
-        transparent 100%
-      );
+      background: var(--color-accent);
       transition: opacity var(--motion-fast) ease;
     }
     color: var(--text-secondary);
@@ -501,8 +498,8 @@ onBeforeUnmount(() => {
     }
   }
   & > li.active {
-    background: transparent;
-    color: var(--text-primary);
+    background: var(--surface-editor);
+    color: var(--color-accent);
     &::after {
       opacity: 1;
     }

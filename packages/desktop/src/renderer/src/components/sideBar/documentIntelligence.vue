@@ -780,6 +780,10 @@ const openBacklink = (backlink: MarkdownBacklink, insideLink = false): void => {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
+:global(:root[data-inkiva-appearance='dark']) .segmented-tab.active {
+  border: 1px solid var(--border-subtle);
+}
+
 .document-intelligence__header {
   display: flex;
   align-items: center;
@@ -1061,8 +1065,8 @@ const openBacklink = (backlink: MarkdownBacklink, insideLink = false): void => {
 
 .restore-button--primary {
   color: #fff;
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
 }
 
 .icon-button:hover:not(:disabled),

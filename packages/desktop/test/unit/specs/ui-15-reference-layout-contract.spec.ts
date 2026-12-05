@@ -34,7 +34,7 @@ describe('Inkiva reference visual layout contract', () => {
     expect(tokens).toContain('--font-body: 18px;')
     expect(tokens).toContain('--editorContentTopPadding: 40px;')
     expect(tokens).toContain('--markdown-font-family: Georgia')
-    expect(tokens).toContain('--workspace-header-height: 50px;')
+    expect(tokens).toContain('--workspace-header-height: 38px;')
     expect(tokens).toContain('--surface-editor: #F8F8F6;')
     expect(tokens).toContain('--surface-chrome: #F1F2F0;')
     expect(tokens).not.toContain('--surface-editor: #FFFDF8;')

@@ -1,6 +1,30 @@
 <template>
+  <button
+    v-if="props.inline && updaterStore.hasStatusPill && updaterStore.cardVariant"
+    type="button"
+    class="statusbar-update-pill tabular-nums"
+    :class="{
+      'is-ready': updaterStore.cardVariant === 'ready',
+      'is-error': updaterStore.cardVariant === 'error',
+      'is-downloading': updaterStore.cardVariant === 'downloading',
+      'is-available': updaterStore.cardVariant === 'macos-available'
+    }"
+    @click="updaterStore.reopenCard()"
+  >
+    <span
+      v-if="updaterStore.cardVariant === 'downloading'"
+      class="pill-arrow"
+      aria-hidden="true"
+    >↓</span>
+    <span
+      v-else-if="updaterStore.cardVariant !== 'error'"
+      class="pill-dot"
+      aria-hidden="true"
+    />
+    <span>{{ pillLabel }}</span>
+  </button>
   <footer
-    v-if="updaterStore.hasStatusPill && updaterStore.cardVariant"
+    v-else-if="!props.inline && updaterStore.hasStatusPill && updaterStore.cardVariant"
     class="updater-statusbar"
     role="contentinfo"
   >
@@ -35,6 +59,15 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUpdaterStore } from '@/store/updater'
+
+const props = withDefaults(
+  defineProps<{
+    inline?: boolean
+  }>(),
+  {
+    inline: false
+  }
+)
 
 const { t } = useI18n()
 const updaterStore = useUpdaterStore()
@@ -104,14 +137,17 @@ const pillLabel = computed(() => {
 
 .statusbar-update-pill.is-downloading,
 .statusbar-update-pill.is-available {
+  background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 
 .statusbar-update-pill.is-ready {
+  background: var(--color-success-soft);
   color: var(--color-success-text);
 }
 
 .statusbar-update-pill.is-error {
+  background: var(--color-danger-soft);
   color: var(--color-danger-text);
 }
 

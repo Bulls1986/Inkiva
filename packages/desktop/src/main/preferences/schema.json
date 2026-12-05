@@ -377,6 +377,11 @@
     "type": "boolean",
     "default": true
   },
+  "statusBarVisibility": {
+    "description": "View--Whether the bottom status bar is shown.--internal",
+    "type": "boolean",
+    "default": true
+  },
   "sourceCodeModeEnabled": {
     "description": "View--Whether the source-code mode is enabled by default.--internal",
     "type": "boolean",

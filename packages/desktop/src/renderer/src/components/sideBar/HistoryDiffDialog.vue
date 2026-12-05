@@ -621,7 +621,7 @@ onBeforeUnmount(() => {
 
 .diff-hunk-copy.copied {
   border-color: var(--color-success);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .diff-collapsed-row {

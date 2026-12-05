@@ -19,7 +19,7 @@ export interface ExportDialogRequest {
 }
 export type SidebarCreateType = 'file' | 'directory'
 export type SidebarClipboardType = 'copy' | 'cut'
-export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'splitEditor'
+export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
 export type ViewEntry = 'sourceCode' | 'typewriter' | 'focus'
 export type EditorEditAction =
   | 'undo'
@@ -236,5 +236,8 @@ export type BusEvents = {
   undo: 'undo'
   'view:toggle-layout-entry': LayoutEntry
   'view:request-source-code-toggle': undefined
+  'view:toggle-section-fold': undefined
+  'view:fold-all': undefined
+  'view:unfold-all': undefined
   'view:toggle-view-entry': ViewEntry
 }

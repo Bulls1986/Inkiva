@@ -53,7 +53,8 @@
     <rename />
     <import-modal />
     <update-card />
-    <update-status-bar />
+    <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
+    <update-status-bar v-else />
   </div>
 </template>
 
@@ -77,6 +78,7 @@ import TitleBar from '@/components/titleBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
 import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
+import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { useLayoutStore } from '@/store/layout'
@@ -115,7 +117,7 @@ const updaterStore = useUpdaterStore()
 const timer = ref<ReturnType<typeof setTimeout> | null>(null)
 
 const { windowActive, platform, init } = storeToRefs(mainStore)
-const { showTabBar } = storeToRefs(layoutStore)
+const { showTabBar, showStatusBar } = storeToRefs(layoutStore)
 const { sourceCode, theme, customCss, textDirection, zoom } = storeToRefs(preferencesStore)
 const { projectTree } = storeToRefs(projectStore)
 const { currentFile } = storeToRefs(editorStore)

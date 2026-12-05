@@ -9,10 +9,75 @@
         class="welcome-brand"
         aria-label="Inkiva"
       >
-        <span
-          class="welcome-mark"
-          aria-hidden="true"
-        >i</span>
+        <svg
+          class="welcome-logo"
+          width="56"
+          height="56"
+          viewBox="0 0 1024 1024"
+          role="img"
+          aria-labelledby="welcome-logo-title welcome-logo-desc"
+        >
+          <title id="welcome-logo-title">Inkiva</title>
+          <desc id="welcome-logo-desc">Two ink panels open around a clear central shape.</desc>
+          <defs>
+            <linearGradient
+              id="welcome-inkiva-ink"
+              x1="196"
+              y1="512"
+              x2="512"
+              y2="512"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop
+                offset="0"
+                stop-color="#111419"
+              />
+              <stop
+                offset="1"
+                stop-color="#454A53"
+              />
+            </linearGradient>
+            <linearGradient
+              id="welcome-inkiva-blue"
+              x1="512"
+              y1="430"
+              x2="830"
+              y2="650"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop
+                offset="0"
+                stop-color="#6A98FF"
+              />
+              <stop
+                offset="1"
+                stop-color="#2859D5"
+              />
+            </linearGradient>
+          </defs>
+          <rect
+            x="32"
+            y="32"
+            width="960"
+            height="960"
+            rx="214"
+            fill="#FFFFFF"
+            stroke="#D9DDE5"
+            stroke-width="3"
+          />
+          <path
+            fill="url(#welcome-inkiva-ink)"
+            d="M218 250 C204 250 194 261 194 276 L194 748 C194 765 208 776 222 769 L512 638 L512 386 L222 250 Z"
+          />
+          <path
+            fill="url(#welcome-inkiva-blue)"
+            d="M806 250 C820 250 830 261 830 276 L830 748 C830 765 816 776 802 769 L512 638 L512 386 L802 250 Z"
+          />
+          <path
+            fill="#FFFFFF"
+            d="M512 386 C477 397 456 424 456 459 L456 565 C456 600 477 627 512 638 C547 627 568 600 568 565 L568 459 C568 424 547 397 512 386 Z"
+          />
+        </svg>
         <span class="welcome-wordmark">Inkiva</span>
       </div>
 
@@ -50,11 +115,12 @@
         </p>
         <ul
           v-else
+          ref="recentListRef"
           class="recent-document-items"
           data-testid="recent-document-items"
         >
           <li
-            v-for="item of recentItems"
+            v-for="(item, index) of recentItems"
             :key="item.pathname"
             class="recent-document-item"
             data-testid="recent-document-item"
@@ -71,9 +137,10 @@
               :aria-label="displayName(item.pathname)"
               :aria-current="selectedRecentPath === item.pathname ? 'true' : undefined"
               @focus="selectRecent(item)"
-              @click="selectRecent(item)"
-              @dblclick.stop="openRecent(item)"
+              @click="openRecent(item)"
               @keydown.enter.prevent.stop="openRecent(item)"
+              @keydown.down.prevent="moveSelection(index, 1)"
+              @keydown.up.prevent="moveSelection(index, -1)"
             >
               <el-icon
                 :size="16"
@@ -91,16 +158,26 @@
               <button
                 type="button"
                 class="recent-document-action"
+                :class="{ 'is-pinned': item.pinned }"
                 data-testid="recent-pin"
                 :aria-label="t(item.pinned ? 'recent.unpin' : 'recent.pin')"
                 @click.stop="recentStore.TOGGLE_PIN(item.pathname)"
               >
-                <el-icon
-                  :size="14"
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
                   aria-hidden="true"
                 >
-                  <Paperclip />
-                </el-icon>
+                  <path d="M5.5 2.5h5" />
+                  <path d="M6.2 2.5v3.2L4.5 8h7L9.8 5.7V2.5" />
+                  <path d="M8 8v5.5" />
+                </svg>
               </button>
               <button
                 type="button"
@@ -149,10 +226,23 @@
             :size="16"
             aria-hidden="true"
           >
-            <FolderOpened />
+            <Document />
           </el-icon>
           <span>{{ t('recent.openFile') }}</span>
           <kbd>{{ openFileShortcut }}</kbd>
+        </el-button>
+        <el-button
+          class="welcome-action welcome-action-secondary"
+          data-testid="welcome-open-folder"
+          @click="openFolder"
+        >
+          <el-icon
+            :size="16"
+            aria-hidden="true"
+          >
+            <FolderOpened />
+          </el-icon>
+          <span>{{ t('recent.openFolder') }}</span>
         </el-button>
       </div>
 
@@ -175,7 +265,7 @@ import { useRecentDocumentsStore, type RecentDocument } from '@/store/recentDocu
 import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 import { isOsx } from '@/util'
-import { Close, Document, DocumentAdd, FolderOpened, Paperclip } from '@element-plus/icons-vue'
+import { Close, Document, DocumentAdd, FolderOpened } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import notice from '@/services/notification'
 import { showRecentContextMenu } from '../../contextMenu/recent'
@@ -186,6 +276,7 @@ const recentStore = useRecentDocumentsStore()
 const { t } = useI18n()
 const { items: recentItems } = storeToRefs(recentStore)
 const selectedRecentPath = ref<string | null>(null)
+const recentListRef = ref<HTMLElement | null>(null)
 
 const openFileShortcut = isOsx ? '⌘O' : 'Ctrl+O'
 const openFileKey = isOsx ? 'Meta+O' : 'Control+O'
@@ -200,12 +291,25 @@ const openFile = (): void => {
   window.electron.ipcRenderer.send('mt::cmd-open-file')
 }
 
+const openFolder = (): void => {
+  window.electron.commands.openFolderDialog()
+}
+
 const displayName = (pathname: string): string => {
   return window.path.basename(pathname) || pathname
 }
 
 const selectRecent = (item: RecentDocument): void => {
   selectedRecentPath.value = item.pathname
+}
+
+const moveSelection = (index: number, delta: number): void => {
+  const buttons = recentListRef.value?.querySelectorAll<HTMLButtonElement>(
+    '[data-testid="recent-open"]'
+  )
+  if (!buttons?.length) return
+  const nextIndex = (index + delta + buttons.length) % buttons.length
+  buttons[nextIndex]?.focus()
 }
 
 const removeRecent = (item: RecentDocument): void => {
@@ -288,33 +392,26 @@ const quickOpen = (): void => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(100%, 460px);
+  width: 100%;
+  max-width: 560px;
   text-align: center;
 }
 
 .welcome-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--font-size-ui);
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-.welcome-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  box-sizing: border-box;
-  color: var(--text-secondary);
-  background: var(--surface-chrome);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  gap: var(--space-3);
+  color: var(--text-primary);
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-emphasis);
-  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.welcome-logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  flex: none;
 }
 
 .welcome-copy {
@@ -337,7 +434,8 @@ const quickOpen = (): void => {
 }
 
 .recent-documents-panel {
-  width: min(100%, 460px);
+  width: 100%;
+  max-width: 560px;
   box-sizing: border-box;
   margin-top: var(--space-6);
   padding: var(--space-3);
@@ -412,6 +510,7 @@ const quickOpen = (): void => {
   align-items: center;
   min-width: 0;
   border-radius: var(--radius-sm);
+  transition: background-color var(--motion-fast) ease;
 }
 
 .recent-document-item[data-pinned='true'] {
@@ -420,6 +519,11 @@ const quickOpen = (): void => {
 
 .recent-document-item[data-selected='true'] {
   background: var(--surface-selected);
+}
+
+.recent-document-item:hover,
+.recent-document-item:focus-within {
+  background: var(--surface-hover);
 }
 
 .recent-document-open {
@@ -438,10 +542,13 @@ const quickOpen = (): void => {
   text-align: left;
 }
 
-.recent-document-open:hover,
 .recent-document-open:focus-visible {
   outline: none;
-  background: var(--surface-hover);
+  box-shadow: var(--focus-ring);
+}
+
+.recent-document-action.is-pinned {
+  color: var(--color-accent);
 }
 
 .recent-document-copy {

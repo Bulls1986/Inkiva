@@ -1,7 +1,7 @@
 /* Common CSS used by all three application appearances. */
 :root {
-  --titleBarHeight: 48px;
-  --workspace-header-height: 50px;
+  --titleBarHeight: 38px;
+  --workspace-header-height: 38px;
   --documentTabsHeight: var(--workspace-header-height);
   --editorAreaWidth: var(--markdown-content-width, 924px);
 

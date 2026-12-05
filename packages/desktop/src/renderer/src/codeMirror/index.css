@@ -1,6 +1,15 @@
 .CodeMirror {
   background: transparent;
+  color: var(--text-primary);
   height: auto;
+}
+
+.source-code .CodeMirror-cursor {
+  border-left: 1px solid var(--text-primary);
+}
+
+.source-code .CodeMirror-linenumber {
+  color: var(--source-syntax-marker);
 }
 
 /* US09 — keep the Source editing canvas (including line-end/empty-line
@@ -13,12 +22,55 @@
 .CodeMirror-line::selection,
 .CodeMirror-line > span::selection,
 .CodeMirror-line > span > span::selection {
-  background: rgb(178, 215, 254);
+  background: var(--selection-color, rgb(11 99 229 / 12%));
 }
 /* #2372 — make the source-mode selection use the same visible colour as the
-   WYSIWYG editor. The bundled railscasts theme paints the selection at #272935,
-   almost identical to its #2b2b2b background, so it was invisible in Dark.
-   The higher specificity (+ !important) wins over the bundled theme rule. */
+   WYSIWYG editor across Light, Dark and Paper appearances. */
 .source-code .CodeMirror div.CodeMirror-selected {
   background: var(--selection-color, rgb(45 170 219 / 30%)) !important;
+}
+
+/* Three-theme low-saturation Markdown/CodeMirror syntax tokens (BL-008) */
+.source-code .CodeMirror .cm-header {
+  color: var(--source-syntax-heading);
+  font-weight: 600;
+}
+.source-code .CodeMirror .cm-strong {
+  color: var(--source-syntax-strong);
+  font-weight: 600;
+}
+.source-code .CodeMirror .cm-em {
+  color: var(--source-syntax-em);
+  font-style: italic;
+}
+.source-code .CodeMirror .cm-link {
+  color: var(--source-syntax-link);
+  text-decoration: none;
+}
+.source-code .CodeMirror .cm-url,
+.source-code .CodeMirror .cm-string,
+.source-code .CodeMirror .cm-string-2 {
+  color: var(--source-syntax-url);
+}
+.source-code .CodeMirror .cm-inline-code,
+.source-code .CodeMirror .cm-atom {
+  color: var(--source-syntax-code);
+}
+.source-code .CodeMirror .cm-quote {
+  color: var(--source-syntax-quote);
+}
+.source-code .CodeMirror .cm-formatting,
+.source-code .CodeMirror .cm-hr,
+.source-code .CodeMirror .cm-variable-2,
+.source-code .CodeMirror .cm-variable-3 {
+  color: var(--source-syntax-marker);
+}
+.source-code .CodeMirror .cm-comment {
+  color: var(--source-syntax-comment);
+}
+.source-code .CodeMirror .cm-meta,
+.source-code .CodeMirror .cm-keyword,
+.source-code .CodeMirror .cm-tag,
+.source-code .CodeMirror .cm-attribute {
+  color: var(--source-syntax-meta);
 }
