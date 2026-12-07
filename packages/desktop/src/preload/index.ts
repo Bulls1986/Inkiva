@@ -56,6 +56,11 @@ import {
   type PdfPreviewInvalidateReason,
   type PdfPreviewSaveRequest
 } from '@shared/types/pdfPreview'
+import {
+  ORPHAN_IMAGES_CHANNELS,
+  type OrphanImageScanRequest,
+  type OrphanImageTrashRequest
+} from '@shared/types/orphanImages'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -457,6 +462,11 @@ const pdfPreviewAPI = {
     invoke(PDF_PREVIEW_CHANNELS.resolveImageDimensions, request)
 }
 
+const orphanImagesAPI = {
+  scan: (request: OrphanImageScanRequest) => invoke(ORPHAN_IMAGES_CHANNELS.scan, request),
+  trash: (request: OrphanImageTrashRequest) => invoke(ORPHAN_IMAGES_CHANNELS.trash, request)
+}
+
 const fontsAPI = {
   list: () => invoke('mt::fonts::list')
 }
@@ -534,6 +544,7 @@ exposeBridgeEntries(
     ['ripgrep', ripgrepAPI],
     ['uploader', uploaderAPI],
     ['documentIntelligence', documentIntelligenceAPI],
+    ['orphanImages', orphanImagesAPI],
     ['collapseState', collapseStateAPI],
     ['pdfPreview', pdfPreviewAPI],
     ['fonts', fontsAPI]

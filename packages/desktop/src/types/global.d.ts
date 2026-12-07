@@ -42,6 +42,12 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  OrphanImageScanRequest,
+  OrphanImageScanResult,
+  OrphanImageTrashRequest,
+  OrphanImageTrashResult
+} from '@shared/types/orphanImages'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -298,6 +304,11 @@ declare global {
     pruneHistory(): Promise<LocalHistoryPruneResult>
   }
 
+  interface OrphanImagesAPI {
+    scan(request: OrphanImageScanRequest): Promise<OrphanImageScanResult>
+    trash(request: OrphanImageTrashRequest): Promise<OrphanImageTrashResult>
+  }
+
   interface ProcessShim {
     platform: NodeJS.Platform
     arch?: string
@@ -317,6 +328,7 @@ declare global {
     ripgrep: RipgrepAPI
     uploader: UploaderAPI
     documentIntelligence: DocumentIntelligenceAPI
+    orphanImages: OrphanImagesAPI
     collapseState: CollapseStateAPI
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI

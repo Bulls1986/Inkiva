@@ -14,6 +14,7 @@
       "openRecent": "打开最近",
       "recoveryContents": "恢复内容…",
       "localHistory": "本地历史…",
+      "cleanUnusedImages": "清理未引用本地图片…",
       "clearRecentlyUsed": "清除最近使用",
       "save": "保存",
       "saveAs": "另存为…",
@@ -316,6 +317,7 @@
         "unknown": "快照"
       },
       "tabLinks": "链接",
+      "cleanUnusedImages": "清理未引用本地图片…",
       "tabHistory": "历史",
       "checkpointBadge": "检查点",
       "checkpointsHeading": "命名检查点",
@@ -972,6 +974,7 @@
       "saveAs": "另存为",
       "moveFile": "移动文件",
       "renameFile": "重命名文件",
+      "cleanUnusedImages": "文件：清理未引用本地图片",
       "quickOpen": "快速打开",
       "changeEncoding": "更改编码",
       "trailingNewline": "尾随换行",
@@ -1326,6 +1329,32 @@
       "errorSwitchingLanguage": "切换拼写检查语言时出错",
       "languageMissing": "拼写检查语言缺失",
       "switchError": "拼写检查切换错误"
+    },
+    "orphanImages": {
+      "title": "清理未引用本地图片",
+      "scopeBadgeFolder": "已核对 {docs} 篇 .md + {dirty} 脏缓冲",
+      "scopeBadgeSingle": "单文件模式（未打开文件夹）",
+      "scanning": "正在只读扫描未引用本地图片…",
+      "noDocument": "请先打开并保存一份 Markdown 文档，再执行本地图片清理。",
+      "singleFileWarningTitle": "单文件模式风险提示：",
+      "singleFileWarningBody": "当前未打开文件夹，以下图片可能被同目录其他未打开的 Markdown 文档引用。已默认取消全选，请逐张确认后再移入回收站。",
+      "unreadableFailClosed": "部分 Markdown 文档读取失败（{files}），出于安全保护已将全部图片标记为受保护并跳过删除。",
+      "selectAll": "全选未引用图片（{count} 张 · 共 {size}）",
+      "lazyHint": "缩略图懒加载（loading=\"lazy\"）",
+      "brokenPlaceholder": "预览失败占位",
+      "skippedSummary": "已自动跳过（被其他文档引用，{count} 张）",
+      "skippedToggle": "展开查看",
+      "referencedBy": "被 {docs} 引用",
+      "dynamicGuardReason": "检测到动态路径表达式，保守保留",
+      "emptyTitle": "未发现未引用本地图片",
+      "emptyDescription": "已核对当前扫描范围内的 {docs} 篇 .md 文档及已打开标签页缓冲，全部本地图片资源均被正常引用。",
+      "gotIt": "知道了",
+      "footerHint": "执行前强制复核引用 · 回收站失败仅跳过，绝不永久删除",
+      "cancel": "取消",
+      "moveToTrash": "移入回收站（{count} 张）",
+      "trashing": "正在复核并移入回收站…",
+      "trashResultSummary": "已移入回收站 {trashed} 张；跳过 {skipped} 张；失败跳过 {failed} 张（未执行永久删除）。",
+      "newlyReferencedReason": "确认前发现新增引用（{docs}），已自动跳过"
     }
   }
 }

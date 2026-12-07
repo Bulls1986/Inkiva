@@ -28,6 +28,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // File management
   'file.move-file': 'commands.file.moveFile',
   'file.rename-file': 'commands.file.renameFile',
+  'file.clean-unused-images': 'commands.file.cleanUnusedImages',
   'file.toggle-auto-save': 'commands.file.toggleAutoSave',
 
   // File settings

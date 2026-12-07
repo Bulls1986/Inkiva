@@ -77,6 +77,12 @@ import type {
   RenameRepairPlan,
   WorkspaceLinkIndexResult
 } from './documentIntelligence'
+import type {
+  OrphanImageScanRequest,
+  OrphanImageScanResult,
+  OrphanImageTrashRequest,
+  OrphanImageTrashResult
+} from './orphanImages'
 
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
@@ -240,6 +246,14 @@ export interface IpcInvokeChannels {
   'mt::document-intelligence::history-prune': {
     args: []
     ret: LocalHistoryPruneResult
+  }
+  'mt::orphan-images::scan': {
+    args: [request: OrphanImageScanRequest]
+    ret: OrphanImageScanResult
+  }
+  'mt::orphan-images::trash': {
+    args: [request: OrphanImageTrashRequest]
+    ret: OrphanImageTrashResult
   }
   'mt::ask-for-image-path': { args: []; ret: string }
   'mt::boot-info-async': { args: []; ret: BootInfo }
@@ -498,6 +512,7 @@ export interface IpcMainEventChannels {
   'mt::new-untitled-tab': [selected?: boolean, markdown?: string]
   'mt::open-directory': [directoryPath: string]
   'mt::open-local-history': []
+  'mt::open-orphan-images': []
   'mt::open-recovery-center': []
   'mt::show-import-dialog': []
   'mt::quick-export-pdf': []
