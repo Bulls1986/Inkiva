@@ -771,6 +771,13 @@ export class Muya {
     }
 
     /**
+     * Copy the current selection as plain text without Markdown syntax.
+     */
+    copyAsPlainText() {
+        this.editor.clipboard.copyAsPlainText();
+    }
+
+    /**
      * Copy the current document as Markdown to the clipboard.
      */
     copyAsMarkdown() {

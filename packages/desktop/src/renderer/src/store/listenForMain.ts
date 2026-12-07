@@ -7,6 +7,7 @@ import { executeWhenEditorReady } from '../services/editorCommandReadiness'
 const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'undo',
   'redo',
+  'copyAsPlainText',
   'copyAsRich',
   'copyAsHtml',
   'copyAsMarkdown',
@@ -71,6 +72,7 @@ const emitEditorEditAction = (type: EditorEditAction): void => {
   switch (type) {
     case 'undo': bus.emit('undo', 'undo'); break
     case 'redo': bus.emit('redo', 'redo'); break
+    case 'copyAsPlainText': bus.emit('copyAsPlainText', 'copyAsPlainText'); break
     case 'copyAsRich': bus.emit('copyAsRich', 'copyAsRich'); break
     case 'copyAsHtml': bus.emit('copyAsHtml', 'copyAsHtml'); break
     case 'copyAsMarkdown': bus.emit('copyAsMarkdown', 'copyAsMarkdown'); break

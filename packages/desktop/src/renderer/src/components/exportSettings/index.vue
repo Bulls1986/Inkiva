@@ -55,7 +55,10 @@
               name="page"
             >
               <!-- HTML -->
-              <div v-if="!isPrintable">
+              <div
+                v-if="!isPrintable"
+                class="html-export-page-stack"
+              >
                 <text-box
                   :description="t('exportSettings.page.pageTitle')"
                   :input="htmlTitle"
@@ -64,6 +67,115 @@
                   hide-status
                   :on-change="(value: unknown) => onSelectChange('htmlTitle', value)"
                 />
+
+                <div
+                  v-if="exportType === 'styledHtml'"
+                  class="html-feature-box"
+                  data-testid="html-self-contained-panel"
+                >
+                  <label class="html-checkbox-row">
+                    <input
+                      v-model="selfContainedHtml"
+                      type="checkbox"
+                      data-testid="html-export-self-contained-checkbox"
+                    >
+                    <div class="html-checkbox-copy">
+                      <div class="html-checkbox-title">
+                        {{ t('exportSettings.htmlSelfContained.toggleTitle') }}
+                      </div>
+                      <div class="html-checkbox-sub">
+                        {{ t('exportSettings.htmlSelfContained.toggleSubtitle') }}
+                      </div>
+                    </div>
+                  </label>
+
+                  <div
+                    v-if="selfContainedHtml && htmlInspectResult"
+                    class="html-size-meter"
+                    data-testid="html-export-size-meter"
+                  >
+                    <span>{{ htmlEstimateSummary }}</span>
+                    <span
+                      class="html-size-pill"
+                      :class="{
+                        warn: htmlInspectResult.singleImageOver10Mb || htmlInspectResult.totalOver25Mb
+                      }"
+                      data-testid="html-export-size-badge"
+                    >
+                      {{ formatHtmlExportBytes(htmlInspectResult.estimatedTotalBytes) }}
+                    </span>
+                  </div>
+
+                  <div
+                    v-if="
+                      selfContainedHtml &&
+                        htmlInspectResult &&
+                        (htmlInspectResult.singleImageOver10Mb || htmlInspectResult.totalOver25Mb)
+                    "
+                    class="html-warn-banner"
+                    role="status"
+                    data-testid="html-export-size-warning"
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M8 2.2 14.2 13H1.8L8 2.2Z"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        d="M8 6.2v3.3M8 11.4h.01"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    <div>
+                      <strong>{{ t('exportSettings.htmlSelfContained.oversizeTitle') }}</strong>
+                      {{ htmlOversizeMessage }}
+                    </div>
+                  </div>
+
+                  <details
+                    v-if="selfContainedHtml && htmlInspectResult && htmlInspectResult.anomalies.length > 0"
+                    class="html-anomaly-details"
+                    data-testid="html-export-anomalies"
+                    open
+                  >
+                    <summary class="html-anomaly-summary">
+                      <span>
+                        {{
+                          t('exportSettings.htmlSelfContained.anomaliesSummary', {
+                            count: htmlInspectResult.anomalies.length
+                          })
+                        }}
+                      </span>
+                      <span class="html-anomaly-toggle-hint">
+                        {{ t('exportSettings.htmlSelfContained.anomaliesToggleHint') }}
+                      </span>
+                    </summary>
+                    <div class="html-anomaly-list">
+                      <div
+                        v-for="item in htmlInspectResult.anomalies"
+                        :key="`${item.kind}:${item.rawSrc}`"
+                        class="html-anomaly-item"
+                      >
+                        <span
+                          class="html-anomaly-path"
+                          :title="item.displayPath"
+                        >{{ item.displayPath }}</span>
+                        <span
+                          class="html-tag-chip"
+                          :class="htmlAnomalyTagClass(item.kind)"
+                        >{{ htmlAnomalyLabel(item.kind) }}</span>
+                      </div>
+                    </div>
+                  </details>
+                </div>
               </div>
 
               <!-- PDF/Print -->
@@ -652,6 +764,35 @@
             </button>
           </div>
         </template>
+        <template v-else-if="exportType === 'styledHtml'">
+          <div class="html-footer-row">
+            <span class="html-footer-hint">
+              {{ t('exportSettings.htmlSelfContained.footerHint') }}
+            </span>
+            <div class="footer-actions">
+              <button
+                type="button"
+                class="button-plain"
+                data-testid="export-html-cancel"
+                @click="handleCancelPreview"
+              >
+                {{ t('exportSettings.cancel') }}
+              </button>
+              <button
+                type="button"
+                class="button-primary"
+                data-testid="export-html-confirm"
+                @click="handleClicked"
+              >
+                {{
+                  selfContainedHtml
+                    ? t('exportSettings.htmlSelfContained.exportButton')
+                    : t('exportSettings.export')
+                }}
+              </button>
+            </div>
+          </div>
+        </template>
         <button
           v-else
           type="button"
@@ -691,6 +832,12 @@ import { computeSettingsVersion } from './previewVersions'
 import { resolveInitialPageNumbers } from './pageNumberDefault'
 import { useEditorStore } from '@/store/editor'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
+import type { HtmlExportAssetAnomalyKind, HtmlExportInspectResult } from '@shared/types/htmlExport'
+import {
+  buildHtmlExportInspectRequest,
+  formatHtmlExportBytes,
+  getHtmlExportMarkdown
+} from './htmlInspect'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
@@ -771,6 +918,9 @@ const tocTitle = ref('')
 const tocIncludeTopHeading = ref(true)
 // P5: the page number is a separate footer line, off unless the user asks.
 const showPageNumber = ref(false)
+const selfContainedHtml = ref(true)
+const htmlInspectResult = ref<HtmlExportInspectResult | null>(null)
+let htmlInspectSeq = 0
 
 const onMarginInput = (edge: MarginEdge, raw: number | null | undefined) => {
   marginInvalidFlags[edge] = raw === null || raw === undefined || Number.isNaN(raw) || raw < 0 || raw > 100
@@ -826,7 +976,8 @@ const persistableSettings: Record<string, Ref<unknown>> = {
   headerFooterFontSize,
   avoidPageBreakInside,
   tocTitle,
-  tocIncludeTopHeading
+  tocIncludeTopHeading,
+  selfContainedHtml
 }
 
 type HeaderFieldKey = 'headerTextLeft' | 'headerTextCenter' | 'headerTextRight'
@@ -902,6 +1053,83 @@ const repeatExport = ref(false)
 // started a new export must not close that newer dialog.
 let dialogSession = 0
 
+const refreshHtmlAssetInspection = async () => {
+  if (exportType.value !== 'styledHtml' || !selfContainedHtml.value) {
+    htmlInspectResult.value = null
+    return
+  }
+  const inspectFn = window.htmlExport?.inspect
+  if (typeof inspectFn !== 'function') {
+    htmlInspectResult.value = null
+    return
+  }
+  const seq = (htmlInspectSeq += 1)
+  const file = editorStore.currentFile as { markdown?: string; pathname?: string } | null
+  const markdown = getHtmlExportMarkdown(file?.markdown ?? '')
+  const request = buildHtmlExportInspectRequest(markdown, file?.pathname ?? null)
+  try {
+    const res = await inspectFn(request)
+    if (seq === htmlInspectSeq) {
+      htmlInspectResult.value = res
+    }
+  } catch {
+    if (seq === htmlInspectSeq) {
+      htmlInspectResult.value = null
+    }
+  }
+}
+
+const htmlEstimateSummary = computed(() => {
+  const res = htmlInspectResult.value
+  if (!res) return ''
+  return t('exportSettings.htmlSelfContained.sizeSummary', {
+    images: res.localImageCount,
+    mermaid: res.mermaidCount,
+    mathSuffix: res.hasMath ? t('exportSettings.htmlSelfContained.mathSuffix') : ''
+  })
+})
+
+const htmlOversizeMessage = computed(() => {
+  const res = htmlInspectResult.value
+  if (!res) return ''
+  const parts: string[] = []
+  if (res.singleImageOver10Mb) {
+    parts.push(
+      t('exportSettings.htmlSelfContained.oversizeSingleDetail', {
+        name: res.maxSingleImageName ?? 'image',
+        size: formatHtmlExportBytes(res.maxSingleImageBytes)
+      })
+    )
+  }
+  if (res.totalOver25Mb) {
+    parts.push(
+      t('exportSettings.htmlSelfContained.oversizeTotalDetail', {
+        size: formatHtmlExportBytes(res.estimatedTotalBytes)
+      })
+    )
+  }
+  parts.push(t('exportSettings.htmlSelfContained.oversizeAdvice'))
+  return parts.join(' ')
+})
+
+const htmlAnomalyTagClass = (kind: HtmlExportAssetAnomalyKind): string => {
+  if (kind === 'missing') return 'tag-danger'
+  if (kind === 'remote') return 'tag-info'
+  return 'tag-warn'
+}
+
+const htmlAnomalyLabel = (kind: HtmlExportAssetAnomalyKind): string => {
+  if (kind === 'missing') return t('exportSettings.htmlSelfContained.anomalyMissing')
+  if (kind === 'remote') return t('exportSettings.htmlSelfContained.anomalyRemote')
+  return t('exportSettings.htmlSelfContained.anomalyPlantuml')
+}
+
+watch(selfContainedHtml, () => {
+  if (showExportSettingsDialog.value && exportType.value === 'styledHtml') {
+    refreshHtmlAssetInspection().catch(() => {})
+  }
+})
+
 const showDialog = (type: unknown) => {
   dialogSession += 1
   hiddenForNativeSave.value = false
@@ -938,6 +1166,11 @@ const showDialog = (type: unknown) => {
   showExportSettingsDialog.value = true
   if (exportTypeValue !== 'pdf' || repeatExport.value) {
     pdfPreviewSession.close()
+  }
+  if (exportTypeValue === 'styledHtml') {
+    refreshHtmlAssetInspection().catch(() => {})
+  } else {
+    htmlInspectResult.value = null
   }
   bus.emit('editor-blur')
 
@@ -1054,6 +1287,9 @@ const collectOptions = (): Record<string, unknown> => {
 
   if (!isPrintable.value) {
     options.htmlTitle = htmlTitle.value
+    if (exportType.value === 'styledHtml') {
+      options.selfContained = selfContainedHtml.value
+    }
   }
 
   if (fontSettingsOverwrite.value) {
@@ -1751,6 +1987,199 @@ const loadThemesFromDisk = async () => {
     min-height: 32px;
     padding: 0 10px;
   }
+}
+
+.html-export-page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.html-feature-box {
+  border: 1px solid var(--border-subtle, #e5e7eb);
+  background: var(--surface-chrome, #f8fafc);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.html-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.html-checkbox-row input {
+  margin-top: 2px;
+  accent-color: var(--color-accent, #0b63e5);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.html-checkbox-copy {
+  min-width: 0;
+}
+
+.html-checkbox-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary, #1f2329);
+}
+
+.html-checkbox-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary, #4b5563);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.html-size-meter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary, #4b5563);
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--surface-editor, #ffffff);
+  border: 1px solid var(--border-subtle, #e5e7eb);
+}
+
+.html-size-pill {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #1f2329);
+  background: var(--surface-hover, #f3f4f6);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.html-size-pill.warn {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.html-warn-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--color-warning-soft);
+  border: 1px solid color-mix(in srgb, var(--color-warning-text) 35%, transparent);
+  color: var(--color-warning-text);
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.html-warn-banner svg {
+  flex: 0 0 16px;
+  margin-top: 1px;
+}
+
+.html-anomaly-details {
+  border: 1px solid var(--border-subtle, #e5e7eb);
+  border-radius: 6px;
+  background: var(--surface-editor, #ffffff);
+  overflow: hidden;
+}
+
+.html-anomaly-summary {
+  list-style: none;
+  padding: 8px 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #1f2329);
+  user-select: none;
+}
+
+.html-anomaly-summary:hover {
+  background: var(--surface-hover, #f3f4f6);
+}
+
+.html-anomaly-toggle-hint {
+  font-size: 11px;
+  color: var(--text-tertiary, #6b7280);
+  white-space: nowrap;
+}
+
+.html-anomaly-list {
+  border-top: 1px solid var(--border-subtle, #e5e7eb);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.html-anomaly-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.html-anomaly-path {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text-primary, #1f2329);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.html-tag-chip {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.html-tag-chip.tag-danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.html-tag-chip.tag-info {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.html-tag-chip.tag-warn {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.html-footer-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.html-footer-hint {
+  font-size: 11.5px;
+  color: var(--text-tertiary, #6b7280);
 }
 </style>
 

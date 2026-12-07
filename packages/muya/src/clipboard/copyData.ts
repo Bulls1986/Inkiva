@@ -7,7 +7,7 @@ import type { TState } from '../state/types';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import StateToMarkdown from '../state/stateToMarkdown';
-import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
+import { getCleanRichClipboardHtml, getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
 import { CopyType } from './types';
 
 export interface IClipboardPayload {
@@ -74,7 +74,9 @@ function getTableSelectionClipboardData(
         return { html: '', text: state.children[0].children[0].text };
 
     const markdown = new StateToMarkdown().generate([state]);
-    const html = getClipBoardHtml(markdown, buildHtmlOptions(clipboard.muya.options));
+    const html = clipboard.copyType === CopyType.COPY_AS_RICH
+        ? getCleanRichClipboardHtml(markdown, buildHtmlOptions(clipboard.muya.options))
+        : getClipBoardHtml(markdown, buildHtmlOptions(clipboard.muya.options));
     const text = state.children
         .map(row => row.children.map(cell => cell.text).join('\t'))
         .join('\n');
@@ -408,7 +410,9 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
         const text = anchorBlock.text.substring(begin, end);
 
         return {
-            html: getClipBoardHtml(text, options),
+            html: copyType === CopyType.COPY_AS_RICH
+                ? getCleanRichClipboardHtml(text, options)
+                : getClipBoardHtml(text, options),
             text,
         };
     }
@@ -421,9 +425,84 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     const copyState = collectCopyState(order);
 
     const text = new StateToMarkdown().generate(copyState);
-    const html = getClipBoardHtml(text, options);
+    const html = copyType === CopyType.COPY_AS_RICH
+        ? getCleanRichClipboardHtml(text, options)
+        : getClipBoardHtml(text, options);
 
     return { html, text };
+}
+
+const PLAIN_TEXT_BLOCK_TAGS = new Set([
+    'P',
+    'H1',
+    'H2',
+    'H3',
+    'H4',
+    'H5',
+    'H6',
+    'LI',
+    'PRE',
+    'BLOCKQUOTE',
+    'DIV',
+    'TR',
+    'HR',
+]);
+
+function extractPlainTextFromHtml(html: string): string {
+    if (!html || typeof document === 'undefined')
+        return '';
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    const lines: string[] = [];
+    let current = '';
+
+    const flush = () => {
+        const trimmed = current.trimEnd();
+        if (trimmed)
+            lines.push(trimmed);
+        current = '';
+    };
+
+    const walk = (node: Node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            current += node.nodeValue ?? '';
+            return;
+        }
+        if (!(node instanceof HTMLElement))
+            return;
+
+        const tag = node.tagName;
+        if (tag === 'BR') {
+            flush();
+            return;
+        }
+        if (tag === 'PRE') {
+            flush();
+            const codeText = (node.textContent ?? '').replace(/\n+$/, '');
+            if (codeText)
+                lines.push(codeText);
+            return;
+        }
+
+        const isBlock = PLAIN_TEXT_BLOCK_TAGS.has(tag);
+        if (isBlock)
+            flush();
+
+        for (const child of Array.from(node.childNodes)) {
+            walk(child);
+            if (tag === 'TR' && child instanceof HTMLElement && (child.tagName === 'TD' || child.tagName === 'TH'))
+                current += '\t';
+        }
+
+        if (isBlock)
+            flush();
+    };
+
+    walk(container);
+    flush();
+
+    return lines.join('\n\n');
 }
 
 export function writeClipboardData(
@@ -496,6 +575,17 @@ export function writeClipboardData(
                 return;
             event.clipboardData.setData('text/html', '');
             event.clipboardData.setData('text/plain', markdownText);
+            break;
+        }
+
+        case CopyType.COPY_AS_PLAIN_TEXT: {
+            const sourceText = markdown ?? text;
+            if (sourceText.length === 0)
+                return;
+            const renderedHtml = html || getClipBoardHtml(sourceText, buildHtmlOptions(clipboard.muya.options ?? {}));
+            const plainText = extractPlainTextFromHtml(renderedHtml) || text;
+            event.clipboardData.setData('text/html', '');
+            event.clipboardData.setData('text/plain', plainText);
             break;
         }
 

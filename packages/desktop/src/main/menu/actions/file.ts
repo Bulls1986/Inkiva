@@ -24,6 +24,7 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import { normalizeAndResolvePath, writeFile } from '../../filesystem'
+import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeMarkdownFile } from '../../filesystem/markdown'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
 import pandoc from '../../utils/pandoc'
@@ -68,13 +69,14 @@ interface ExportPayload {
   pathname?: string
   title?: string
   reuseLastPath?: boolean
+  selfContained?: boolean
 }
 
 const lastExportTargets = new WeakMap<BrowserWindow, LastExportTarget>()
 
 // Handle the export response from renderer process.
 const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): Promise<void> => {
-  const { type, content, pathname, title, reuseLastPath = false } = payload
+  const { type, content, pathname, title, reuseLastPath = false, selfContained = false } = payload
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
@@ -114,9 +116,22 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
       if (!content) {
         throw new Error('No HTML content found.')
       }
-      await writeFile(filePath, content, extension!, 'utf8')
-      lastExportTargets.set(win, { type, filePath })
-      win.webContents.send('mt::export-success', { type, filePath })
+      let exportedPath = filePath
+      let missingImageCount = 0
+      if (type === 'styledHtml' && selfContained) {
+        exportedPath = !extension || filePath.endsWith(extension) ? filePath : `${filePath}${extension}`
+        const result = await writeSelfContainedHtmlFile({
+          filePath: exportedPath,
+          html: content,
+          selfContained: true,
+          baseDir: pathname ? path.dirname(pathname) : null
+        })
+        missingImageCount = result.missingCount
+      } else {
+        await writeFile(filePath, content, extension!, 'utf8')
+      }
+      lastExportTargets.set(win, { type, filePath: exportedPath })
+      win.webContents.send('mt::export-success', { type, filePath: exportedPath, missingImageCount })
     } catch (err) {
       log.error('Error while exporting:', err)
       const ERROR_MSG =

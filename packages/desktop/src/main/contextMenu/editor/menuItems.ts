@@ -22,6 +22,16 @@ export const getPASTE = (): MenuItemConstructorOptions => ({
   role: 'paste'
 })
 
+export const getCopyAsPlainText = (): MenuItemConstructorOptions => ({
+  label: t('contextMenu.copyAsPlainText'),
+  id: 'copyAsPlainTextMenuItem',
+  click(_menuItem, targetWindow) {
+    if (targetWindow) {
+      ;(targetWindow as BrowserWindow).webContents.send('mt::cm-copy-as-plain-text')
+    }
+  }
+})
+
 export const getCopyAsRich = (): MenuItemConstructorOptions => ({
   label: t('contextMenu.copyAsRich'),
   id: 'copyAsRichMenuItem',
@@ -50,6 +60,17 @@ export const getCopyAsMarkdown = (): MenuItemConstructorOptions => ({
       ;(targetWindow as BrowserWindow).webContents.send('mt::cm-copy-as-markdown')
     }
   }
+})
+
+export const getCopyAsSubmenu = (): MenuItemConstructorOptions => ({
+  label: t('contextMenu.copyAs'),
+  id: 'copyAsMenuItem',
+  submenu: [
+    getCopyAsPlainText(),
+    getCopyAsMarkdown(),
+    getCopyAsRich(),
+    getCopyAsHtml()
+  ]
 })
 
 export const getPasteAsPlainText = (): MenuItemConstructorOptions => ({
@@ -86,6 +107,7 @@ export const getInsertAfter = (): MenuItemConstructorOptions => ({
 export const CUT = getCUT()
 export const COPY = getCOPY()
 export const PASTE = getPASTE()
+export const COPY_AS_PLAIN_TEXT = getCopyAsPlainText()
 export const COPY_AS_RICH = getCopyAsRich()
 export const COPY_AS_HTML = getCopyAsHtml()
 export const COPY_AS_MARKDOWN = getCopyAsMarkdown()

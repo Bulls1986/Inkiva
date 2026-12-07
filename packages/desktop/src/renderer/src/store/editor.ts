@@ -147,6 +147,7 @@ interface ExportPayload {
   content?: string
   pageOptions?: PageOptions
   reuseLastPath?: boolean
+  selfContained?: boolean
 }
 
 interface AutoSavePayload {
@@ -2676,7 +2677,7 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    EXPORT({ type, content, pageOptions, reuseLastPath }: ExportPayload): void {
+    EXPORT({ type, content, pageOptions, reuseLastPath, selfContained }: ExportPayload): void {
       if (this.currentFile === null) return
 
       let title = ''
@@ -2702,7 +2703,8 @@ export const useEditorStore = defineStore('editor', {
         filename,
         pathname,
         pageOptions: pageOptions ?? {},
-        reuseLastPath: reuseLastPath ?? false
+        reuseLastPath: reuseLastPath ?? false,
+        selfContained: Boolean(selfContained)
       })
     },
 
@@ -2880,6 +2882,9 @@ export const useEditorStore = defineStore('editor', {
 
     LISTEN_FOR_CONTEXT_MENU(): void {
       // General context menu
+      window.electron.ipcRenderer.on('mt::cm-copy-as-plain-text', () => {
+        bus.emit('copyAsPlainText', 'copyAsPlainText')
+      })
       window.electron.ipcRenderer.on('mt::cm-copy-as-rich', () => {
         bus.emit('copyAsRich', 'copyAsRich')
       })

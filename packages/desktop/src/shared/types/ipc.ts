@@ -48,6 +48,11 @@ import type {
   PdfPreviewSaveResponse,
   PdfResolvedImageDimension
 } from './pdfPreview'
+import type {
+  HTML_EXPORT_CHANNELS,
+  HtmlExportInspectRequest,
+  HtmlExportInspectResult
+} from './htmlExport'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -263,6 +268,10 @@ export interface IpcInvokeChannels {
     ret: OrphanImageTrashResult
   }
   'mt::ask-for-image-path': { args: []; ret: string }
+  [HTML_EXPORT_CHANNELS.inspect]: {
+    args: [request: HtmlExportInspectRequest]
+    ret: HtmlExportInspectResult
+  }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
@@ -403,6 +412,7 @@ export interface IpcSendChannels {
       pathname: string
       pageOptions: PageOptions
       reuseLastPath?: boolean
+      selfContained?: boolean
     }
   ]
   'mt::response-file-move-to': [payload: { id: string; pathname: string }]
@@ -503,6 +513,7 @@ export interface IpcMainEventChannels {
   'mt::bootstrap-editor': [config: BootstrapEditorConfig]
   'mt::cm-copy-as-html': []
   'mt::cm-copy-as-markdown': []
+  'mt::cm-copy-as-plain-text': []
   'mt::cm-copy-as-rich': []
   'mt::cm-insert-paragraph': [direction: 'before' | 'after']
   'mt::cm-paste-as-plain-text': []

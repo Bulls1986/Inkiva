@@ -4,6 +4,7 @@
 // `COPY_CODE_CONTENT` copies a code block's raw text verbatim.
 export enum CopyType {
     NORMAL = 'normal',
+    COPY_AS_PLAIN_TEXT = 'copyAsPlainText',
     COPY_AS_MARKDOWN = 'copyAsMarkdown',
     COPY_AS_HTML = 'copyAsHtml',
     COPY_AS_RICH = 'copyAsRich',

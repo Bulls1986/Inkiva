@@ -24,6 +24,7 @@ export type ViewEntry = 'sourceCode' | 'typewriter' | 'focus'
 export type EditorEditAction =
   | 'undo'
   | 'redo'
+  | 'copyAsPlainText'
   | 'copyAsRich'
   | 'copyAsHtml'
   | 'copyAsMarkdown'
@@ -149,6 +150,7 @@ export type BusEvents = {
   'cmd::sort-commands': undefined
   copyAsHtml: 'copyAsHtml'
   copyAsMarkdown: 'copyAsMarkdown'
+  copyAsPlainText: 'copyAsPlainText'
   copyAsRich: 'copyAsRich'
   createParagraph: 'createParagraph'
   deleteParagraph: 'deleteParagraph'

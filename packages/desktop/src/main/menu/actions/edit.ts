@@ -49,6 +49,10 @@ export const editorRedo = (win: Win): void => {
   edit(win, 'redo')
 }
 
+export const editorCopyAsPlainText = (win: Win): void => {
+  edit(win, 'copyAsPlainText')
+}
+
 export const editorCopyAsRich = (win: Win): void => {
   edit(win, 'copyAsRich')
 }
@@ -141,6 +145,7 @@ export const loadEditCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.EDIT_COPY, nativeCopy)
   commandManager.add(COMMANDS.EDIT_COPY_AS_HTML, editorCopyAsHtml)
   commandManager.add(COMMANDS.EDIT_COPY_AS_MARKDOWN, editorCopyAsMarkdown)
+  commandManager.add(COMMANDS.EDIT_COPY_AS_PLAIN_TEXT, editorCopyAsPlainText)
   commandManager.add(COMMANDS.EDIT_COPY_AS_RICH, editorCopyAsRich)
   commandManager.add(COMMANDS.EDIT_CREATE_PARAGRAPH, editorCreateParagraph)
   commandManager.add(COMMANDS.EDIT_CUT, nativeCut)
