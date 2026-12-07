@@ -26,7 +26,7 @@ Inkiva 提供自动保存和恢复保护，但退出应用、恢复旧版本或�
 
 ![按 Enter 跳转到目标标题](../assets/inkiva-outline-activated.png)
 
-**More → Document Info → Backlinks** 会显示已打开的文档和已打开的文件夹中指向当前文档的反向链接，包括文件夹内已保存、但未打开为标签页的 Markdown 文件。
+侧栏 **Links（文档信息）** 的 **Links** 标签页会显示已打开的文档和已打开的文件夹中指向当前文档的反向链接，包括文件夹内已保存、但未打开为标签页的 Markdown 文件；切换至 **History** 标签页可创建**命名检查点（Named Checkpoints）**、打开版本对比（Diff）弹窗，并通过显式确认的一键恢复取回历史版本或未保存草稿。
 
 同一面板的断链检测可以识别已打开文件夹内找不到目标文件的相对 `.md` / `.markdown` 链接。点击断链条目可定位源链接（无独立的 Locate 文字按钮，其辅助功能名称为 **Locate source occurrence**）；点击可见的 **Repair** 按钮后打开 **Insert link** 对话框。确认前不会自动替换，选择 **Cancel** 不修改原文档。
 

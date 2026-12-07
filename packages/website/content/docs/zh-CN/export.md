@@ -26,6 +26,14 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 
 页码设置按两条路径处理：从「文件 → 导出 → PDF」新一次导出时总是默认关闭；保存成功后使用「再次导出」会沿用刚才保存的页码设置，但仍需重新生成预览才能再次保存。
 
+## 显式分页符
+
+通过 **Paragraph → Insert Page Break** 或在空段落中输入 `/pagebreak`，可插入显式分页块。底层保存为标准 HTML 注释 `<!-- pagebreak -->`，不会引入专有格式，导出 PDF 或打印时将在该位置强制分页。
+
+## 文档导入与 Pandoc 引导
+
+通过 **File → Import** 可将外部文档导入为 Markdown：HTML、纯文本与 TextBundle 由内置转换器原生处理；如需导入 `.docx`、`.epub`、`.tex`、`.rst` 等格式则依托本机 Pandoc，未检测到 Pandoc 时导入面板会展示安装与配置引导，且不改写源文件。
+
 ## 缺图占位与提示
 
 当文档存在缺失的本地图片时，不会阻断 PDF 导出，也不会改写源 Markdown：

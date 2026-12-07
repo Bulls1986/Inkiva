@@ -14,7 +14,7 @@ Windows 10/11 x64，以及 macOS 11 或更新版本（Intel、Apple Silicon）�
 
 ## 如何创建、打开和修复本地文档链接？
 
-打开文件夹后，使用 `Ctrl+K`（Windows）或 `Command+K`（macOS）插入链接。点击链接时需要修饰键才能跟随，普通点击是编辑操作。在 **More → Document Info** 中查看 Backlinks 或断链；先 **Locate** 后 **Repair**，取消修复时不改写源文件。
+打开文件夹后，使用 `Ctrl+K`（Windows）或 `Command+K`（macOS）插入链接。点击链接时需要修饰键才能跟随，普通点击是编辑操作。在侧栏 **Links（文档信息）** 中查看 Backlinks 或断链；先 **Locate** 后 **Repair**，取消修复时不改写源文件。
 
 ## 图片显示不出来怎么办？
 
