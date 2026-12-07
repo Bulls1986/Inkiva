@@ -297,16 +297,28 @@ describe('RuntimePerformanceMonitor', () => {
     }
 
     expect(recorder.recordSample).toHaveBeenCalledWith(
-      'memory.heapGrowth50',
+      'memory.runtime.heapGrowth50',
       'ratio',
       0.49,
       expect.objectContaining({ phase: 'memory' })
     )
     expect(recorder.recordSample).toHaveBeenCalledWith(
-      'memory.heapLinearGrowth',
+      'memory.runtime.heapLinearGrowth',
       'count',
       1,
       expect.objectContaining({ phase: 'memory' })
+    )
+    expect(recorder.recordSample).not.toHaveBeenCalledWith(
+      'memory.heapGrowth50',
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
+    expect(recorder.recordSample).not.toHaveBeenCalledWith(
+      'memory.heapLinearGrowth',
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
     )
     monitor.dispose()
   })
