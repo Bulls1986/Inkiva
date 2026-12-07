@@ -20,4 +20,4 @@
 
 升级前保存并备份正在编辑的文档。可使用应用内更新检查或手动下载新版；更新不应改变普通 Markdown 文件格式。针对已安装旧版直接升级的完整实机矩阵尚未被声明为全部通过。
 
-完整安装、卸载、校验命令参考[英文安装说明](https://www.inkiva.net/docs/installation/)。
+完整安装、卸载、校验命令参考[英文安装说明](https://www.inkiva.net/docs/installation/)。正在从其他 Markdown 编辑器迁移？查看 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 及 [Inkiva vs MarkText 专项对比](/zh-CN/compare/marktext/)。

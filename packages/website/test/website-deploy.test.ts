@@ -15,3 +15,11 @@ test('website build receives a GitHub token for release API requests', async () 
 
   assert.match(workflow, /GITHUB_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/)
 })
+
+test('website deploy verifies SEO output and enforces REQUIRED_STABLE_RELEASE (0.9.0) gate before publishing', async () => {
+  const workflow = await readFile(workflowUrl, 'utf8')
+
+  assert.match(workflow, /verify:seo/)
+  assert.match(workflow, /0\.9\.0/)
+  assert.match(workflow, /if:\s*steps\.release_gate\.outputs\.publish\s*==\s*'true'/)
+})

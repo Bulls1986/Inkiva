@@ -12,9 +12,12 @@ export const DEFAULT_DESCRIPTION =
 export const DOCS_DESCRIPTION =
   'User guides, reference and developer documentation for Inkiva (墨映), the free, open-source WYSIWYG Markdown desktop editor.'
 
-export const TYPO_COMPARISON_TITLE = 'Typora vs MarkText: Inkiva Markdown Editor Comparison'
+export const TYPO_COMPARISON_TITLE = 'Typora vs MarkText vs Inkiva (2026): Free Markdown Editors'
 export const TYPO_COMPARISON_DESCRIPTION =
-  'Compare Typora and MarkText with Inkiva: desktop editing, price, licenses, platform support, local Markdown files, navigation, recovery and export.'
+  'Compare Typora ($14.99), MarkText (MIT), and Inkiva (GPL-3.0): Windows tabs, local history, section folding, paginated PDF & single-file HTML export.'
+export const MARKTEXT_COMPARISON_TITLE = 'Inkiva vs MarkText (2026): License, Platforms & Workflow'
+export const MARKTEXT_COMPARISON_DESCRIPTION =
+  'Built on MarkText (v0.24.0+, MIT): compare Inkiva (GPL-3.0) on Windows/macOS focus, local history Diff, paginated PDF, and single-file HTML.'
 
 export const SOCIAL_IMAGE = {
   url: `${SITE_URL}/assets/inkiva-og.png`,
@@ -62,7 +65,8 @@ export function createPageMetadata({
   locale = 'en_US',
   type = 'website',
   languages,
-  openGraphTitle = title
+  openGraphTitle = title,
+  absoluteTitle = false
 }: {
   title: string
   description: string
@@ -71,11 +75,12 @@ export function createPageMetadata({
   type?: 'website' | 'article'
   languages?: Record<string, string>
   openGraphTitle?: string
+  absoluteTitle?: boolean
 }): Metadata {
   const url = absoluteUrl(path)
 
   return {
-    title,
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: {
       canonical: url,
@@ -143,14 +148,14 @@ export function createSiteJsonLd(softwareVersion: string) {
         downloadUrl: `${REPOSITORY_URL}/releases/latest`,
         softwareVersion,
         featureList: [
-          'In-place WYSIWYG Markdown editing',
-          'CommonMark and GitHub Flavored Markdown support',
-          'Ordinary local Markdown files and folders',
-          'Tabs, document outline, Quick Open and folder search',
-          'Local history, autosave and crash recovery',
-          'KaTeX mathematics and Mermaid, PlantUML and Vega-Lite diagrams',
-          'HTML and PDF export',
-          'Windows x64 and macOS desktop applications'
+          'In-place WYSIWYG Markdown editing with persistent heading folding and syntax-highlighted source mode',
+          'CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter folding, and footnotes',
+          'Ordinary local Markdown files and folders with relative links, backlinks, broken-link repair, and unreferenced local image cleanup',
+          'Tabs, two-pane editing, document outline, Quick Open, folder search, and grouped folder-wide find and replace',
+          'Local history with named checkpoints and diff restore, autosave, and crash recovery',
+          'Offline multi-language spellchecking, KaTeX mathematics, and Mermaid, PlantUML, Flowchart, and Vega-Lite diagrams',
+          'Paginated PDF preview and export, self-contained single-file Base64 HTML export, clean rich-text copy, and native document import',
+          'Windows x64 and macOS desktop applications under GPL-3.0'
         ]
       }
     ]

@@ -7,6 +7,34 @@ export interface GitHubRelease {
 
 const RELEASES_URL = 'https://api.github.com/repos/Bulls1986/Inkiva/releases?per_page=100'
 
+/**
+ * Minimum published stable release required before deploying v0.9.0 marketing
+ * and comparison updates live to production GitHub Pages.
+ */
+export const REQUIRED_STABLE_RELEASE = '0.9.0'
+
+function parseStableSemverTuple(rawTag: string): [number, number, number] | null {
+  const cleaned = rawTag.trim().replace(/^v/i, '')
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(cleaned)
+  if (!match) return null
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+export function isDeployReleaseReady(
+  releaseTag: string,
+  requiredStableRelease: string = REQUIRED_STABLE_RELEASE
+): boolean {
+  const current = parseStableSemverTuple(releaseTag)
+  const required = parseStableSemverTuple(requiredStableRelease)
+  if (!current || !required) return false
+
+  for (let i = 0; i < 3; i += 1) {
+    if (current[i] > required[i]) return true
+    if (current[i] < required[i]) return false
+  }
+  return true
+}
+
 export function selectLatestPublishedReleaseTag(releases: readonly GitHubRelease[]): string {
   const published = releases
     .filter((release) => !release.draft && release.published_at && release.tag_name.trim())

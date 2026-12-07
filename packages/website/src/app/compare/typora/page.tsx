@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
 import EditorComparisonPage from '@/components/EditorComparisonPage'
+import { TYPORA_COMPARISON_COPY, createComparisonFaqJsonLd } from '@/lib/comparisons'
 import {
   ORGANIZATION_SCHEMA_ID,
-  WEBSITE_SCHEMA_ID,
   TYPO_COMPARISON_DESCRIPTION,
   TYPO_COMPARISON_TITLE,
+  WEBSITE_SCHEMA_ID,
   absoluteUrl,
   createPageMetadata,
   stringifyJsonLd
@@ -21,11 +22,12 @@ export const metadata: Metadata = createPageMetadata({
     'en-US': PATH,
     'zh-CN': '/zh-CN/compare/typora/'
   },
-  openGraphTitle: TYPO_COMPARISON_TITLE
+  openGraphTitle: TYPO_COMPARISON_TITLE,
+  absoluteTitle: true
 })
 
 const pageUrl = absoluteUrl(PATH)
-const jsonLd = {
+const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
   '@id': `${pageUrl}#article`,
@@ -38,12 +40,20 @@ const jsonLd = {
   publisher: { '@id': ORGANIZATION_SCHEMA_ID },
   mainEntityOfPage: pageUrl
 }
+const faqJsonLd = createComparisonFaqJsonLd(TYPORA_COMPARISON_COPY.en.faqs, pageUrl)
 
 export default function TyporaComparison() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(jsonLd) }} />
-      <EditorComparisonPage />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: stringifyJsonLd(articleJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: stringifyJsonLd(faqJsonLd) }}
+      />
+      <EditorComparisonPage locale="en" slug="typora" />
     </>
   )
 }

@@ -16,14 +16,14 @@ Inkiva is a desktop document editor, not a hosted writing service, knowledge-bas
 
 ## Product capabilities
 
-- In-place WYSIWYG Markdown editing with section folding by heading (including fold/unfold all commands) and a syntax-highlighted source editing mode.
-- CommonMark and GitHub Flavored Markdown support.
-- Ordinary local Markdown files and folders; documents remain standard Markdown.
-- Tabs, document outline, Quick Open, folder navigation and search.
+- In-place WYSIWYG Markdown editing with persistent heading folding (fold/unfold all) and a syntax-highlighted source editing mode.
+- CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter folding and footnotes.
+- Ordinary local Markdown files and folders; documents stay standard CommonMark/GFM without proprietary databases.
+- Multi-tab and two-pane editing, document outline, Quick Open, folder navigation and grouped folder-wide find and replace.
 - Autosave, local history with named checkpoints and diff restore, and crash recovery.
-- KaTeX mathematics and Mermaid, PlantUML, Flowchart and Vega-Lite diagrams.
-- Native document import, HTML export, and paginated PDF export with live preview, explicit page breaks, optional page numbers, keep-together blocks, Quick Export PDF, and missing-image placeholders.
-- Light, Dark and Paper appearances, plus non-blocking in-app update notifications.
+- Offline simultaneous multi-language spellchecking, KaTeX mathematics, and Mermaid, PlantUML, Flowchart and Vega-Lite diagrams.
+- Native document import, self-contained single-file Base64 HTML export, clean rich-text copy, and paginated PDF export with live preview, explicit page breaks, optional page numbers, keep-together blocks, Quick Export PDF, and missing-image placeholders.
+- Light, Dark and Paper appearances, unreferenced local image cleanup, and non-blocking in-app update notifications.
 
 ## Platform and license
 
@@ -36,8 +36,10 @@ For authoritative license terms, use the [LICENSE file](https://github.com/Bulls
 
 ## Product comparisons
 
-- [Inkiva vs Typora vs MarkText (English)](https://www.inkiva.net/compare/typora/): A factual comparison of editing experience, price, license, platforms, file model, navigation and recovery.
-- [Inkiva、Typora 与 MarkText 对比（简体中文）](https://www.inkiva.net/zh-CN/compare/typora/): 中文对比与选型说明。
+- [Inkiva vs Typora vs MarkText (English)](https://www.inkiva.net/compare/typora/): A factual comparison of editing experience, price, license, platforms, file model, navigation, recovery, PDF/HTML export and GFM workflows.
+- [Inkiva、Typora 与 MarkText 对比（简体中文）](https://www.inkiva.net/zh-CN/compare/typora/): 中文三方对比与选型说明。
+- [Inkiva vs MarkText (English)](https://www.inkiva.net/compare/marktext/): Focused comparison of GPL-3.0 vs MIT licensing, Windows/macOS workflow depth, and actively maintained MarkText (v0.24.0+) upstream differences.
+- [Inkiva vs MarkText 上游对比（简体中文）](https://www.inkiva.net/zh-CN/compare/marktext/): Inkiva 与活跃维护上游 MarkText 的协议、平台及功能差异对比。
 
 Inkiva is based on the MarkText upstream project and is developed as a separately branded derivative with its own product direction and GPL-3.0 project license. Choose MarkText if you specifically prefer its MIT license or need its Linux packages. Choose Typora if you prefer its established commercial product or require its Linux builds. Inkiva does not claim to be universally better than either project.
 

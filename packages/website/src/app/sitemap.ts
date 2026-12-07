@@ -36,6 +36,18 @@ export function buildSitemapEntries(lastModified = new Date()): MetadataRoute.Si
       changeFrequency: 'monthly',
       priority: 0.8
     },
+    {
+      url: absoluteUrl('/compare/marktext/'),
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.8
+    },
+    {
+      url: absoluteUrl('/zh-CN/compare/marktext/'),
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.8
+    },
     ...ALL_PAGES.map((page) => ({
       url: absoluteUrl(page.href),
       lastModified,

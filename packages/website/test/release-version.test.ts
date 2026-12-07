@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { selectLatestPublishedReleaseTag } from '../src/lib/release-version'
+import {
+  REQUIRED_STABLE_RELEASE,
+  isDeployReleaseReady,
+  selectLatestPublishedReleaseTag
+} from '../src/lib/release-version'
 
 test('uses the latest published prerelease instead of an unreleased draft', () => {
   const releases = [
@@ -60,4 +64,13 @@ test('fails clearly when GitHub has no published release', () => {
       ]),
     /No published Inkiva release found/
   )
+})
+
+test('deploy gate requires stable release >= REQUIRED_STABLE_RELEASE (0.9.0)', () => {
+  assert.equal(REQUIRED_STABLE_RELEASE, '0.9.0')
+  assert.equal(isDeployReleaseReady('v0.8.0'), false)
+  assert.equal(isDeployReleaseReady('v0.9.0-beta.1'), false)
+  assert.equal(isDeployReleaseReady('v0.9.0'), true)
+  assert.equal(isDeployReleaseReady('v0.9.1'), true)
+  assert.equal(isDeployReleaseReady('v1.0.0'), true)
 })

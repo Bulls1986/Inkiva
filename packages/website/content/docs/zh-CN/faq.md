@@ -10,7 +10,7 @@ Windows 10/11 x64，以及 macOS 11 或更新版本（Intel、Apple Silicon）�
 
 ## 是知识库软件还是 Markdown 编辑器？
 
-它优先是**文档编辑器**。它能够识别文件夹、普通 Markdown 链接、标题和反向链接，但不会要求你迁移进专有工作区数据库。
+它优先是**文档编辑器**。它能够识别文件夹、普通 Markdown 链接、标题和反向链接，但不会要求你迁移进私有数据库。了解详细区别可参考 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 与 [Inkiva vs MarkText 对比](/zh-CN/compare/marktext/)。
 
 ## 如何创建、打开和修复本地文档链接？
 

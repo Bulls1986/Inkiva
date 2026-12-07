@@ -2,7 +2,7 @@
 
 Welcome to the end-user documentation of Inkiva, a document-first Markdown editor for Windows x64 and macOS Intel/Apple Silicon.
 
-Inkiva works with ordinary CommonMark/GFM files and folders. Navigation, backlinks, local history, and recovery are assistance around the document — not a separate workspace format.
+Inkiva works with ordinary CommonMark/GFM files and folders. Navigation, backlinks, local history, and recovery are assistance around the document — not a proprietary database format.
 
 The current desktop interface keeps the document at the center: a compact titlebar, optional navigation sidebar, tabs, and a focused writing surface. The user-guide screenshots of the editor, file navigation, Outline, command palette, PDF export, preferences, themes, tables, and image relinking have been captured from a genuine Windows Inkiva v0.8.0 desktop executable. Supporting acceptance evidence is documented under [Issue #276](https://github.com/Bulls1986/Inkiva/issues/276). Legacy decorative images may remain; labels vary with the selected UI language and operating system.
 
@@ -33,4 +33,4 @@ The current desktop interface keeps the document at the center: a compact titleb
 - [Appearances](end-user/THEMES.md)
 - [Themes for exporting](end-user/EXPORT_THEMES.md)
 
-Interested in developer documentation? Please see [here](dev/README.md).
+Interested in developer documentation? Please see [here](dev/README.md). Evaluating alternatives? Compare [Typora vs MarkText vs Inkiva](/compare/typora/) or [Inkiva vs MarkText](/compare/marktext/).

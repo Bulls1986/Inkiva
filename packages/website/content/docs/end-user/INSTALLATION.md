@@ -68,4 +68,4 @@ To remove Inkiva's user data as well, see the [application data directory](APPLI
 
 ## Compare Inkiva with other Markdown editors
 
-If you are choosing between Inkiva, Typora and MarkText, read the [side-by-side Markdown editor comparison](/compare/typora/) for differences in editing experience, price and license, platform support, local files, navigation and recovery.
+If you are choosing between Inkiva, Typora and MarkText, read the [Typora vs MarkText vs Inkiva comparison](/compare/typora/) or the focused [Inkiva vs MarkText guide](/compare/marktext/) for differences in license, platform support, navigation, local history, and export.

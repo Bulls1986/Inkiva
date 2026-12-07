@@ -45,4 +45,4 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 
 ![Windows v0.8.0 PDF 导出选项实机截图，展示左侧实时预览与右侧 Page、Style、Theme、Header & Footer、Table of Contents 五页签及防断页和快速导出控件](../assets/inkiva-export.png)
 
-查看[导出主题](./export-themes.md)和[英文导出说明](https://www.inkiva.net/docs/export/)。
+查看[导出主题](./export-themes.md)和[英文导出说明](https://www.inkiva.net/docs/export/)，或在 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 与 [Inkiva vs MarkText 对比](/zh-CN/compare/marktext/) 中了解 PDF 分页预览与单文件 HTML 导出的跨编辑器差异。

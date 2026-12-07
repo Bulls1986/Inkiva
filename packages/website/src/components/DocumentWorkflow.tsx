@@ -17,7 +17,7 @@ const COPY = {
     kicker: 'A document-first workflow',
     title: 'Everything around the file stays lightweight.',
     description:
-      'Inkiva adds useful navigation and recovery around ordinary Markdown files — without turning a folder into a proprietary workspace.',
+      'Inkiva adds useful navigation and recovery around ordinary Markdown files — without locking your files into a proprietary database.',
     cards: [
       {
         icon: <SearchIcon />,
@@ -48,7 +48,7 @@ const COPY = {
   'zh-CN': {
     kicker: '以文档为中心的工作流',
     title: '围绕文件的一切，都保持轻量。',
-    description: 'Inkiva 为普通 Markdown 文件增加导航与恢复能力，但不会把文件夹变成私有工作区。',
+    description: 'Inkiva 为普通 Markdown 文件增加导航与恢复能力，不会把文件锁进私有数据库。',
     cards: [
       {
         icon: <SearchIcon />,

@@ -1,11 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
 import { DOWNLOAD, DOWNLOAD_TARGETS } from '@/lib/downloads'
 import { EXT_LINK } from '@/lib/links'
 import { INKIVA_VERSION_LABEL } from '@/lib/version'
 import PageEffects from './PageEffects'
+import QuietNavBar, { QuietBrand } from './QuietNavBar'
 import {
   CheckIcon,
   DownloadIcon,
@@ -22,11 +22,6 @@ import {
 
 type Locale = 'en' | 'zh-CN'
 
-type QuietNavProps = {
-  locale: Locale
-  copy: Copy
-}
-
 type Copy = {
   language: string
   languageAria: string
@@ -35,6 +30,7 @@ type Copy = {
     appearances: string
     markdown: string
     docs: string
+    compare: string
     download: string
     github: string
   }
@@ -97,6 +93,7 @@ const COPY: Record<Locale, Copy> = {
       appearances: 'Appearances',
       markdown: 'Markdown',
       docs: 'Docs',
+      compare: 'Compare',
       download: 'Download',
       github: 'GitHub'
     },
@@ -129,7 +126,7 @@ const COPY: Record<Locale, Copy> = {
     sectionKicker: 'More than a Markdown editor',
     sectionTitle: 'Everything around the file stays lightweight.',
     sectionBody:
-      'Inkiva adds useful navigation and recovery around ordinary Markdown files — without turning a folder into a proprietary workspace.',
+      'Inkiva adds useful navigation and recovery around ordinary Markdown files — without locking your files into a proprietary database.',
     features: [
       {
         number: '01',
@@ -181,6 +178,7 @@ const COPY: Record<Locale, Copy> = {
       appearances: '外观',
       markdown: 'Markdown',
       docs: '文档',
+      compare: '对比',
       download: '下载',
       github: 'GitHub'
     },
@@ -259,68 +257,8 @@ const COPY: Record<Locale, Copy> = {
   }
 }
 
-function QuietBrand() {
-  return (
-    <Link className="quiet-brand" href="#top" aria-label="Inkiva home">
-      <img src="/assets/inkiva-logo.svg" alt="" width={30} height={30} />
-      <span>Inkiva</span>
-    </Link>
-  )
-}
-
-function QuietNav({ locale, copy }: QuietNavProps) {
-  const [open, setOpen] = useState(false)
-  const isChinese = locale === 'zh-CN'
-
-  const closeMenu = () => setOpen(false)
-
-  return (
-    <nav className="quiet-nav" aria-label="Primary navigation">
-      <div className="quiet-wrap quiet-nav-inner">
-        <QuietBrand />
-        <div className={`quiet-nav-links${open ? ' is-open' : ''}`}>
-          <a href="#features" onClick={closeMenu}>
-            {copy.nav.features}
-          </a>
-          <a href="#appearances" onClick={closeMenu}>
-            {copy.nav.appearances}
-          </a>
-          <a href="#markdown" onClick={closeMenu}>
-            {copy.nav.markdown}
-          </a>
-          <Link href="/docs/" onClick={closeMenu}>
-            {copy.nav.docs}
-          </Link>
-        </div>
-        <div className="quiet-nav-actions">
-          <Link
-            className="quiet-language"
-            href={isChinese ? '/' : '/zh-CN/'}
-            hrefLang={isChinese ? 'en' : 'zh-CN'}
-            aria-label={copy.languageAria}
-          >
-            {copy.language}
-          </Link>
-          <a className="quiet-github" href={DOWNLOAD.repo} {...EXT_LINK}>
-            <GitHubIcon aria-hidden="true" />
-            <span>{copy.nav.github}</span>
-          </a>
-          <a className="quiet-button quiet-button--small" href={DOWNLOAD.releases} {...EXT_LINK}>
-            {copy.nav.download}
-          </a>
-          <button
-            className="quiet-menu-button"
-            type="button"
-            aria-expanded={open}
-            aria-label={open ? 'Close navigation' : 'Open navigation'}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <MenuIcon aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-    </nav>
-  )
+function QuietNav({ locale, copy }: { locale: Locale; copy: Copy }) {
+  return <QuietNavBar locale={locale} labels={copy.nav} />
 }
 
 function FolderGlyph() {
@@ -705,6 +643,14 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             </span>
             <h2>{copy.downloadTitle}</h2>
             <p>{copy.downloadBody}</p>
+            <p className="quiet-download-prompt">
+              <span>
+                {isChinese ? '正在从 Typora 或 MarkText 切换？' : 'Switching from Typora or MarkText?'}
+              </span>{' '}
+              <Link href={isChinese ? '/zh-CN/compare/typora/' : '/compare/typora/'}>
+                {isChinese ? '查看编辑器对比 →' : 'Compare editors →'}
+              </Link>
+            </p>
           </div>
           <div className="quiet-platforms">
             {DOWNLOAD_TARGETS.map((target) => (
@@ -741,8 +687,13 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             </div>
             <div>
               <strong>{copy.footerResources}</strong>
-              <Link href="/docs/">{copy.docs}</Link>
-              <Link href={isChinese ? "/zh-CN/compare/typora/" : "/compare/typora/"}>{isChinese ? "编辑器对比" : "Compare editors"}</Link>
+              <Link href={isChinese ? '/docs/zh-CN/introduction/' : '/docs/'}>{copy.docs}</Link>
+              <Link href={isChinese ? '/zh-CN/compare/typora/' : '/compare/typora/'}>
+                {isChinese ? '对比 Typora' : 'Compare with Typora'}
+              </Link>
+              <Link href={isChinese ? '/zh-CN/compare/marktext/' : '/compare/marktext/'}>
+                {isChinese ? '对比 MarkText' : 'Compare with MarkText'}
+              </Link>
               <a href={DOWNLOAD.releases} {...EXT_LINK}>
                 Releases
               </a>

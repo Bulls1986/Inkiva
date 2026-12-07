@@ -57,3 +57,7 @@ Missing local images do not block PDF export and never rewrite your source Markd
 The number is drawn inside the bottom page margin. After every preview generation Inkiva checks the real layout: the body, the existing footer and the page number must each keep their own line. If a small bottom margin or a tall footer makes them collide, the preview is flagged, saving is refused and nothing is written; enlarge the bottom margin or shorten the footer text and generate again.
 
 There are two paths for the setting: a new export from **File → Export → PDF** always starts with page numbers off, while **Export Again** after a successful save carries the page-number setting of that export and still needs a freshly generated preview before it can save again.
+
+## Compare PDF & HTML export across editors
+
+Evaluating Inkiva's paginated PDF preview, automatic page numbers, or self-contained single-file Base64 HTML export alongside other editors? See the [Typora vs MarkText vs Inkiva comparison](/compare/typora/) and [Inkiva vs MarkText comparison](/compare/marktext/).

@@ -1,178 +1,228 @@
 import Link from 'next/link'
+import {
+  COMPARISON_DIMENSIONS,
+  type ComparisonLocale,
+  type ComparisonSlug,
+  MARKTEXT_COMPARISON_COPY,
+  TYPORA_COMPARISON_COPY,
+  VERIFIED_AT_DISPLAY,
+  VERIFIED_AT_ISO
+} from '@/lib/comparisons'
+import { DOWNLOAD } from '@/lib/downloads'
+import { EXT_LINK } from '@/lib/links'
+import QuietNavBar, { QuietBrand } from './QuietNavBar'
 
-type Locale = 'en' | 'zh-CN'
+export default function EditorComparisonPage({
+  locale = 'en',
+  slug = 'typora'
+}: {
+  locale?: ComparisonLocale
+  slug?: ComparisonSlug
+}) {
+  const isChinese = locale === 'zh-CN'
+  const isMarkText = slug === 'marktext'
+  const pageData = isMarkText ? MARKTEXT_COMPARISON_COPY[locale] : TYPORA_COMPARISON_COPY[locale]
 
-const COPY = {
-  en: {
-    eyebrow: 'Markdown editor comparison',
-    title: 'Typora vs MarkText: How Inkiva Compares',
-    lead: 'Comparing Typora and MarkText? See where Inkiva fits in a side-by-side comparison of editing, price, platforms, local files, navigation and recovery.',
-    updated: 'Facts checked against official product pages and repositories on November 17, 2026. Prices, supported systems and features may change.',
-    home: 'Inkiva home',
-    tableTitle: 'At a glance',
-    headers: ['Dimension', 'Inkiva', 'Typora', 'MarkText'],
-    rows: [
-      ['Product model', 'Document-first desktop Markdown editor', 'Commercial Markdown editor', 'Open-source desktop Markdown editor'],
-      ['Editing experience', 'In-place WYSIWYG, plus source mode', 'In-place live preview, plus source mode', 'In-place WYSIWYG, plus source mode'],
-      ['Price and license', 'Free · GPL-3.0', '15-day trial · US$14.99 one-time license', 'Free · MIT'],
-      ['Desktop platforms', 'Windows x64; macOS Intel and Apple silicon', 'Windows, macOS and Linux', 'Windows, macOS and Linux'],
-      ['Local Markdown files', 'Yes · ordinary CommonMark/GFM files and folders', 'Yes · ordinary Markdown files', 'Yes · ordinary Markdown files'],
-      ['Navigation', 'Tabs, folder navigation, Quick Open, outline and search', 'File navigation, outline and quick open', 'File navigation and editor modes'],
-      ['Recovery features', 'Autosave, local history and crash recovery', 'Not assessed here; see current official docs', 'Not assessed here; see current official docs'],
-      ['Math and diagrams', 'KaTeX, Mermaid, PlantUML, Flowchart and Vega-Lite', 'Math and diagrams', 'KaTeX and supported Markdown extensions'],
-      ['Export', 'HTML and PDF', 'HTML, PDF and other documented export paths', 'HTML and PDF']
-    ],
-    sections: [
-      {
-        title: 'Choose Inkiva if…',
-        body: 'You use Windows or macOS, prefer editing directly in the rendered document, want a folder-and-document workflow, and value local history, autosave and crash recovery around ordinary Markdown files.'
-      },
-      {
-        title: 'Choose Typora if…',
-        body: 'You want Typora’s established commercial product and are comfortable with its one-time license. Typora also publishes Linux builds, which Inkiva does not currently provide.'
-      },
-      {
-        title: 'Choose MarkText if…',
-        body: 'You prefer the MIT license or need Linux packages. MarkText is the upstream project on which Inkiva is based; Inkiva is a separately branded and actively developed derivative with its own product direction and GPL-3.0 project license.'
-      }
-    ],
-    noteTitle: 'Important context',
-    note: 'Inkiva does not claim to be universally better than Typora or MarkText. Its current fit is specifically Windows/macOS users who want document-first WYSIWYG editing, standard Markdown portability and additional local document navigation and recovery. Linux, mobile, cloud sync and team collaboration are not current Inkiva release targets.',
-    sourcesTitle: 'Primary sources',
-    sources: [
-      ['Inkiva repository and license', 'https://github.com/Bulls1986/Inkiva'],
-      ['Inkiva installation guide', 'https://www.inkiva.net/docs/installation/'],
-      ['Typora official website and pricing', 'https://typora.io/'],
-      ['Typora purchase and FAQ', 'https://store.typora.io/'],
-      ['MarkText official repository', 'https://github.com/marktext/marktext']
-    ],
-    more: 'Read the installation guide',
-    moreHref: '/docs/installation/'
-  },
-  'zh-CN': {
-    eyebrow: 'Markdown 编辑器对比',
-    title: 'Inkiva、Typora 与 MarkText 如何选择？',
-    lead: '面向希望直接编辑渲染后文档、同时保留普通 Markdown 文件的用户，对三款桌面 Markdown 编辑器进行事实对比。',
-    updated: '信息依据 2026 年 10 月 30 日可查的官方产品页面和代码仓库整理。价格、平台和功能可能变化。',
-    home: 'Inkiva 首页',
-    tableTitle: '核心差异一览',
-    headers: ['维度', 'Inkiva（墨映）', 'Typora', 'MarkText'],
-    rows: [
-      ['产品定位', '文档优先的桌面 Markdown 编辑器', '商业 Markdown 编辑器', '开源桌面 Markdown 编辑器'],
-      ['编辑体验', '原位所见即所得，并提供源码模式', '原位实时预览，并提供源码模式', '原位所见即所得，并提供源码模式'],
-      ['价格与许可证', '免费 · GPL-3.0', '15 天试用 · 14.99 美元一次性授权', '免费 · MIT'],
-      ['桌面平台', 'Windows x64；macOS Intel / Apple Silicon', 'Windows、macOS、Linux', 'Windows、macOS、Linux'],
-      ['本地 Markdown 文件', '支持普通 CommonMark/GFM 文件和文件夹', '支持普通 Markdown 文件', '支持普通 Markdown 文件'],
-      ['导航能力', '标签、文件夹导航、Quick Open、大纲和搜索', '文件导航、大纲和快速打开', '文件导航和编辑模式'],
-      ['恢复能力', '自动保存、本地历史和崩溃恢复', '本次不作结论，请查阅当前官方文档', '本次不作结论，请查阅当前官方文档'],
-      ['数学与图表', 'KaTeX、Mermaid、PlantUML、Flowchart、Vega-Lite', '数学公式和图表', 'KaTeX 及支持的 Markdown 扩展'],
-      ['导出', 'HTML、PDF', 'HTML、PDF 及其他官方文档列出的导出方式', 'HTML、PDF']
-    ],
-    sections: [
-      {
-        title: '适合选择 Inkiva 的情况',
-        body: '你使用 Windows 或 macOS，希望直接在渲染后的文档中编辑，需要文件夹与多文档导航，并且重视普通 Markdown 文件周边的自动保存、本地历史和崩溃恢复。'
-      },
-      {
-        title: '适合选择 Typora 的情况',
-        body: '你希望使用成熟的商业产品 Typora，并且接受一次性购买授权。Typora 还提供 Linux 版本，而 Inkiva 当前没有 Linux 发布包。'
-      },
-      {
-        title: '适合选择 MarkText 的情况',
-        body: '你更倾向 MIT 许可证，或者需要 Linux 安装包。MarkText 是 Inkiva 的上游基础项目；Inkiva 是具有独立品牌、产品方向并采用 GPL-3.0 项目许可证的持续开发衍生项目。'
-      }
-    ],
-    noteTitle: '需要说明的边界',
-    note: 'Inkiva 并不宣称在所有方面优于 Typora 或 MarkText。它当前更适合希望获得文档优先的所见即所得编辑、标准 Markdown 可移植性，以及本地文档导航和恢复能力的 Windows/macOS 用户。Linux、移动端、云同步和团队协作不是当前 Inkiva 的发布目标。',
-    sourcesTitle: '一手资料来源',
-    sources: [
-      ['Inkiva 代码仓库与许可证', 'https://github.com/Bulls1986/Inkiva'],
-      ['Inkiva 安装指南', 'https://www.inkiva.net/docs/installation/'],
-      ['Typora 官方网站与价格', 'https://typora.io/'],
-      ['Typora 购买与常见问题', 'https://store.typora.io/'],
-      ['MarkText 官方代码仓库', 'https://github.com/marktext/marktext']
-    ],
-    more: '查看安装指南',
-    moreHref: '/docs/installation/'
-  }
-} as const
-
-export default function EditorComparisonPage({ locale = 'en' }: { locale?: Locale }) {
-  const copy = COPY[locale]
-  const chinese = locale === 'zh-CN'
+  const homeHref = isChinese ? '/zh-CN/' : '/'
+  const typoraHref = isChinese ? '/zh-CN/compare/typora/' : '/compare/typora/'
+  const marktextHref = isChinese ? '/zh-CN/compare/marktext/' : '/compare/marktext/'
+  const counterpartHref = isMarkText
+    ? isChinese
+      ? '/compare/marktext/'
+      : '/zh-CN/compare/marktext/'
+    : isChinese
+      ? '/compare/typora/'
+      : '/zh-CN/compare/typora/'
 
   return (
-    <main className="quiet-site" lang={chinese ? 'zh-CN' : 'en'}>
-      <article style={{ maxWidth: 1120, margin: '0 auto', padding: '48px 24px 88px', lineHeight: 1.75 }}>
-        <nav aria-label="Breadcrumb" style={{ marginBottom: 36 }}>
-          <Link href={chinese ? '/zh-CN/' : '/'}>{copy.home}</Link>
-          <span aria-hidden="true"> / </span>
-          <span>{copy.eyebrow}</span>
-          <span style={{ float: 'right' }}>
-            <Link href={chinese ? '/compare/typora/' : '/zh-CN/compare/typora/'}>
-              {chinese ? 'English' : '简体中文'}
-            </Link>
-          </span>
-        </nav>
+    <main className="quiet-site cmp-shell" lang={isChinese ? 'zh-CN' : 'en'}>
+      <QuietNavBar
+        locale={locale}
+        sectionBase={homeHref}
+        homeHref={homeHref}
+        compareHref={typoraHref}
+        languageHref={counterpartHref}
+        activeCompare
+      />
 
-        <header style={{ maxWidth: 820, marginBottom: 48 }}>
-          <p className="quiet-section-kicker">{copy.eyebrow}</p>
-          <h1 style={{ fontSize: 'clamp(2.2rem, 5vw, 4rem)', lineHeight: 1.15 }}>{copy.title}</h1>
-          <p style={{ fontSize: '1.2rem', marginTop: 20 }}>{copy.lead}</p>
-          <p style={{ fontSize: '.9rem', opacity: .7 }}>{copy.updated}</p>
-        </header>
+      <div className="cmp-paper-band">
+        <div className="quiet-wrap cmp-wrap">
+          <div className="cmp-subbar">
+            <nav className="cmp-tabs" aria-label={isChinese ? '对比页面切换' : 'Comparison pages'}>
+              <Link
+                href={typoraHref}
+                className={`cmp-tab${!isMarkText ? ' is-active' : ''}`}
+                aria-current={!isMarkText ? 'page' : undefined}
+              >
+                {isChinese ? '对比 Typora 与 MarkText' : 'vs Typora & MarkText'}
+              </Link>
+              <Link
+                href={marktextHref}
+                className={`cmp-tab${isMarkText ? ' is-active' : ''}`}
+                aria-current={isMarkText ? 'page' : undefined}
+              >
+                {isChinese ? '对比 MarkText 上游' : 'vs MarkText'}
+              </Link>
+            </nav>
+            <span className="cmp-verified-pill">
+              {isChinese
+                ? `事实核查基准日：${VERIFIED_AT_DISPLAY['zh-CN']} (${VERIFIED_AT_ISO})`
+                : `Facts verified ${VERIFIED_AT_ISO} (${VERIFIED_AT_DISPLAY.en})`}
+            </span>
+          </div>
 
-        <section style={{ marginBottom: 56 }}>
-          <h2>{copy.tableTitle}</h2>
-          <div style={{ overflowX: 'auto', marginTop: 20 }}>
-            <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', textAlign: 'left' }}>
+          <header className="cmp-hero">
+            <p className="cmp-kicker">{pageData.kicker}</p>
+            <h1>{pageData.h1}</h1>
+            <p className="cmp-lead">{pageData.lead}</p>
+            {pageData.upstreamBanner && (
+              <aside className="cmp-upstream-banner">{pageData.upstreamBanner}</aside>
+            )}
+          </header>
+
+          <section className="cmp-tldr" aria-labelledby="cmp-tldr-heading">
+            <div className="cmp-tldr-head" id="cmp-tldr-heading">
+              {pageData.tldrHeading}
+            </div>
+            <div className={`cmp-tldr-grid${isMarkText ? ' is-cols-2' : ''}`}>
+              {pageData.tldrCards.map((card) => (
+                <div
+                  key={card.heading}
+                  className={`cmp-tldr-card${card.editor === 'inkiva' ? ' is-inkiva' : ''}`}
+                >
+                  <h3>{card.heading}</h3>
+                  <p>{card.body}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="cmp-section" aria-labelledby="cmp-table-heading">
+            <h2 id="cmp-table-heading">{pageData.tableHeading}</h2>
+            <table className={`cmp-table${isMarkText ? ' is-cols-3' : ''}`}>
               <thead>
                 <tr>
-                  {copy.headers.map((header) => (
-                    <th key={header} scope="col" style={{ padding: 14, borderBottom: '2px solid currentColor' }}>{header}</th>
-                  ))}
+                  <th scope="col">{isChinese ? '对比维度' : 'Dimension'}</th>
+                  <th scope="col" className="col-inkiva">
+                    Inkiva
+                  </th>
+                  {!isMarkText && <th scope="col">Typora</th>}
+                  <th scope="col">MarkText (v0.24.0+)</th>
                 </tr>
               </thead>
               <tbody>
-                {copy.rows.map((row) => (
-                  <tr key={row[0]}>
-                    {row.map((cell, index) => (
-                      <td key={index} style={{ padding: 14, verticalAlign: 'top', borderBottom: '1px solid currentColor', opacity: index === 0 ? .72 : 1 }}>
-                        {cell}
+                {COMPARISON_DIMENSIONS.map((dim) => {
+                  const row = dim[locale]
+                  return (
+                    <tr key={dim.id}>
+                      <td className="col-dim">{row.label}</td>
+                      <td className="col-inkiva" data-editor="Inkiva">
+                        <span className="cmp-cell-lead">{row.inkiva.lead}</span>
+                        <span className="cmp-cell-sub">{row.inkiva.sub}</span>
                       </td>
-                    ))}
-                  </tr>
-                ))}
+                      {!isMarkText && (
+                        <td data-editor="Typora">
+                          <span className="cmp-cell-lead">{row.typora.lead}</span>
+                          <span className="cmp-cell-sub">{row.typora.sub}</span>
+                        </td>
+                      )}
+                      <td data-editor="MarkText">
+                        <span className="cmp-cell-lead">{row.marktext.lead}</span>
+                        <span className="cmp-cell-sub">{row.marktext.sub}</span>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
-          </div>
-        </section>
+          </section>
 
-        <section style={{ display: 'grid', gap: 28, marginBottom: 56 }}>
-          {copy.sections.map((section) => (
-            <div key={section.title} style={{ maxWidth: 820 }}>
-              <h2>{section.title}</h2>
-              <p>{section.body}</p>
+          <section className="cmp-section" aria-labelledby="cmp-fit-heading">
+            <h2 id="cmp-fit-heading">{pageData.fitHeading}</h2>
+            <div className={`cmp-fit-grid${isMarkText ? ' is-cols-2' : ''}`}>
+              {pageData.fitCards.map((card) => (
+                <article key={card.heading} className="cmp-fit-card">
+                  <h3>{card.heading}</h3>
+                  <p>{card.body}</p>
+                </article>
+              ))}
             </div>
-          ))}
-        </section>
+            <aside className="cmp-context-note">
+              <h3>{pageData.noteTitle}</h3>
+              <p>{pageData.noteBody}</p>
+            </aside>
+          </section>
 
-        <aside style={{ padding: 24, border: '1px solid currentColor', borderRadius: 12, marginBottom: 48 }}>
-          <h2>{copy.noteTitle}</h2>
-          <p>{copy.note}</p>
-        </aside>
+          <section className="cmp-section" aria-labelledby="cmp-faq-heading">
+            <h2 id="cmp-faq-heading">{pageData.faqHeading}</h2>
+            <div className="cmp-faq-list">
+              {pageData.faqs.map((faq) => (
+                <article key={faq.question} className="cmp-faq-item">
+                  <h3>{faq.question}</h3>
+                  <p>{faq.answer}</p>
+                </article>
+              ))}
+            </div>
+          </section>
 
-        <section style={{ marginBottom: 40 }}>
-          <h2>{copy.sourcesTitle}</h2>
-          <ul>
-            {copy.sources.map(([label, href]) => (
-              <li key={href}><a href={href} target="_blank" rel="noopener noreferrer">{label}</a></li>
-            ))}
-          </ul>
-        </section>
+          <section className="cmp-section cmp-sources-block" aria-labelledby="cmp-sources-heading">
+            <h2 id="cmp-sources-heading">{pageData.sourcesHeading}</h2>
+            <ul className="cmp-sources-list">
+              {pageData.sources.map((src) => (
+                <li key={src.href}>
+                  <a href={src.href} {...EXT_LINK}>
+                    {src.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="cmp-crosslink">
+              <Link href={pageData.crossLinkHref}>{pageData.crossLinkLabel}</Link>
+            </p>
+          </section>
+        </div>
+      </div>
 
-        <p><Link href={copy.moreHref}>{copy.more} →</Link></p>
-      </article>
+      <section className="cmp-ink-band quiet-ink">
+        <div className="quiet-wrap">
+          <div className="cmp-ink-cta">
+            <div>
+              <h2>{pageData.ctaTitle}</h2>
+              <p>{pageData.ctaBody}</p>
+            </div>
+            <a className="quiet-button" href={DOWNLOAD.releases} {...EXT_LINK}>
+              {pageData.ctaButton}
+            </a>
+          </div>
+          <div className="quiet-footer-links cmp-footer-links">
+            <div className="cmp-footer-brand">
+              <QuietBrand href={homeHref} />
+              <p>
+                {isChinese
+                  ? '本地优先、文档优先的 Markdown 编辑器 · GPL-3.0'
+                  : 'A local-first, document-first Markdown editor · GPL-3.0'}
+              </p>
+            </div>
+            <div>
+              <strong>{isChinese ? '资源' : 'Resources'}</strong>
+              <Link href={isChinese ? '/docs/zh-CN/installation/' : '/docs/installation/'}>
+                {isChinese ? '安装指南' : 'Installation'}
+              </Link>
+              <Link href={isChinese ? '/docs/zh-CN/introduction/' : '/docs/'}>
+                {isChinese ? '用户文档' : 'Docs'}
+              </Link>
+              <Link href={typoraHref}>{isChinese ? '对比 Typora' : 'Compare with Typora'}</Link>
+              <Link href={marktextHref}>{isChinese ? '对比 MarkText' : 'Compare with MarkText'}</Link>
+              <a href={DOWNLOAD.releases} {...EXT_LINK}>
+                Releases
+              </a>
+              <a href={DOWNLOAD.repo} {...EXT_LINK}>
+                GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   )
 }
