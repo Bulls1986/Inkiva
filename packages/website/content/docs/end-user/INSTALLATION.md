@@ -55,7 +55,7 @@ Output installers land in the repository's `dist/` folder.
 
 ## Updating
 
-Inkiva checks for updates on launch. When an update is published, the app downloads it in the background and installs it on the next restart. Portable installs must be updated by downloading the new zip.
+Inkiva checks for updates on launch and displays update status in a compact status-bar update pill and under the **Help** menu. When an update is available, a non-blocking update card appears at the top right with download progress, Windows ready-to-install restart action, stall/error recovery controls, and release-page manual download guidance for unsigned macOS builds. Portable installs on Windows must still be updated by downloading the new zip.
 
 ## Uninstall
 

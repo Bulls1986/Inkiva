@@ -35,6 +35,14 @@ Choose a page theme for the exported document. See [Export themes](EXPORT_THEMES
 
 PDF export and printing support optional headers and footers. Choose no header/footer, or use a single-cell or three-cell layout, then enter the text in the export options. Headers may be multiline; footers are single-line. Exported PDF and print footers are rendered inside CSS `@page` bottom-margin boxes so they stay clear of body lines on long documents instead of overlapping the last line of body text.
 
+## Explicit page breaks
+
+Use **Paragraph → Insert Page Break** or type `/pagebreak` in an empty paragraph to insert an explicit page break block. Inkiva stores it in standard Markdown as `<!-- pagebreak -->` so exported PDFs and printed pages break cleanly at that point without proprietary syntax.
+
+## Document import and Pandoc
+
+Choose **File → Import** to bring external documents into Inkiva. Built-in importers handle HTML, plain text, and TextBundle files natively; additional formats such as `.docx`, `.epub`, `.tex`, and `.rst` use Pandoc when installed. If Pandoc is not found on your system, the import dialog displays Pandoc setup guidance without modifying existing files.
+
 ## Missing images in PDF export
 
 Missing local images do not block PDF export and never rewrite your source Markdown:

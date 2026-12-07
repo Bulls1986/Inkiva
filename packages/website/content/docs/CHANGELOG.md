@@ -1,3 +1,27 @@
+## v0.8.0 — In-app updates, local history checkpoints, PDF export upgrades and UI polish
+
+Published 2026-12-07.
+
+**Features**
+
+- **In-app update experience**: Added a non-blocking top-right update card with download progress, ready-to-install prompt, macOS manual-download guidance, and stall/error recovery, paired with a compact status-bar update pill and dynamic Help menu status.
+- **Unified Recovery Center and Local History**: Reorganized the Document Info sidebar around `Links | History` tabs, adding Named Checkpoints, a version diff comparison modal, grouped recovery items, and explicitly confirmed one-click restore.
+- **Explicit page breaks and PDF export upgrades**: Added an atomic explicit page-break block (`<!-- pagebreak -->`) for the editor and PDF/print export, migrated PDF headers and footers to CSS `@page` margin boxes with variable chips, added a keep-together (`avoidPageBreakInside`) option for code blocks and short tables, added a missing-image list with two-way navigation between preview and editor source, added native import with Pandoc guidance, and introduced **Quick Export PDF** in the streamlined 5-tab Export Options dialog.
+- **Chrome slimming, Source Code highlighting and folding commands**: Slimmed the top chrome and introduced a compact 26px status bar, added Markdown syntax highlighting in Source Code Mode across all three themes, added heading fold/unfold commands, redesigned welcome and empty states, refactored overlay controls to vector SVGs, and polished toast and find/replace surfaces.
+
+**Fixes and improvements**
+
+- **Large-document save performance**: Eliminated 50k-character document save tail-latency hotspots (`fast-save-50k-p95` consistently `< 100ms`) while preserving full `.md` `fsync` durability guarantees.
+- **UI and keyboard fixes**: Fixed the English top-bar `&Theme` mnemonic leak, prevented table row/column context menu clipping, and preserved virtual outline keyboard focus on click and `End`.
+- **Runtime, dependency and security upgrades**: Upgraded core runtime and workspace dependencies—including Electron 45, Node.js `>=22.22.2`, Pinia 4, Vue Router 5, Mermaid 12, Chokidar 6, `write-file-atomic` 8, `electron-store` 12, and Next.js 16—clearing High and Critical advisories across official registries (0 High / 0 Critical).
+- **Cleanup and documentation**: Removed the deprecated `packages/muyajs/` package (resolving #309) and refreshed 20 real Windows v0.8.0 screenshots and export documentation across the website.
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth. Existing `preferences.json` files and local documents remain compatible with no manual data migration required.
+- Official desktop packages are published for Windows x64 and macOS Intel/Apple Silicon.
+- macOS packages remain unsigned and not notarized. Gatekeeper may require an explicit first-launch approval; follow the instructions on the [v0.8.0 release page](https://github.com/Bulls1986/Inkiva/releases/tag/v0.8.0).
+
 ## v0.7.1 — UI polish, accessibility and i18n fixes
 
 Published 2026-12-04.

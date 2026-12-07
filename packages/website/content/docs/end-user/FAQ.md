@@ -34,7 +34,7 @@ Yes. See [Portable mode](PORTABLE.md) for details about keeping configuration be
 
 ### How do local links and backlinks work?
 
-Open a folder, select text, and use **Insert/Edit Link** (<kbd>CmdOrCtrl</kbd>+<kbd>K</kbd>). Inkiva can suggest eligible Markdown documents in that folder and inserts ordinary relative links such as `[Guide](./guide.md)`. To follow a link without editing it, use **Ctrl+click** on Windows or **Command+click** on macOS. Find sources linking to the current file under **More → Document Info → Backlinks**. See [Basics](BASICS.md).
+Open a folder, select text, and use **Insert/Edit Link** (<kbd>CmdOrCtrl</kbd>+<kbd>K</kbd>). Inkiva can suggest eligible Markdown documents in that folder and inserts ordinary relative links such as `[Guide](./guide.md)`. To follow a link without editing it, use **Ctrl+click** on Windows or **Command+click** on macOS. Find sources linking to the current file in the **Links** (Document Info) sidebar. See [Basics](BASICS.md).
 
 ### What if a link target is missing?
 

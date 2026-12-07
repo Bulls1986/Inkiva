@@ -13,6 +13,7 @@ In the formatted WYSIWYG editor, headings H1–H6 expose a collapse/expand toggl
 - **Automatic reveal on navigation**: Jumping to a collapsed target through the **Outline** sidebar, in-document **Find**, or an in-document heading link automatically expands only the ancestor headings blocking the destination and navigates to it.
 - **Display only**: Folding changes what is shown in the editor only. Saving the file, copying the full document, switching to **Source Code Mode**, and exporting to PDF or HTML always keep the full document content.
 - **Cross-session persistence**: For saved documents, heading collapse states are stored by file identity and restored automatically when you reopen the document.
+- **Bulk fold and unfold**: Use **View → Fold All Sections** / **View → Unfold All Sections** (or run them from **View → Command Palette**) to collapse or expand every heading section in one action.
 
 ## Text selection and formatting
 
@@ -56,7 +57,7 @@ Insert standard Markdown images with `![]()`, the image command, drag/drop or pa
 
 **Navigate:** an ordinary click in an editable link places the caret; it does not automatically follow the destination. To open the link, use <kbd>Ctrl</kbd>+click on Windows or <kbd>Command</kbd>+click on macOS, or the link tool's explicit jump action. A standard relative `.md` or `.markdown` link may include a heading fragment, for example `[Plan](./plan.md#milestones)`. External URLs retain their separate guarded-open behavior.
 
-**Inspect and repair:** open **More → Document Info** to inspect **Backlinks** and broken local document links. Select a backlink to visit its exact source occurrence. For a missing document target, click its row to **locate the source occurrence** (accessible label **Locate source occurrence**), then click the visible **Repair** button to open the **Insert link** dialog. **Cancel** is non-mutating; **Undo** reverses a completed single-document repair. A cancelled repair, inaccessible file or outdated index result must not silently change a Markdown file.
+**Inspect and repair:** open the **Links** (Document Info) sidebar to inspect **Backlinks** and broken local document links. Select a backlink to visit its exact source occurrence. For a missing document target, click its row to **locate the source occurrence** (accessible label **Locate source occurrence**), then click the visible **Repair** button to open the **Insert link** dialog. **Cancel** is non-mutating; **Undo** reverses a completed single-document repair. A cancelled repair, inaccessible file or outdated index result must not silently change a Markdown file.
 
 **Rename or move:** file operations and link repair are separate decisions. If Inkiva offers a preview of affected references, review the listed paths and choose **Update**, **Keep unchanged**, or **Cancel**. Keeping or cancelling link repair does **not** roll back a move that already succeeded. Work across multiple files may produce partial results; inspect any reported recovery/conflict details rather than assuming one editor Undo reverses every disk operation.
 

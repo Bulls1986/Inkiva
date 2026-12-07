@@ -73,7 +73,7 @@ A regular click within a link keeps you in editing mode. To **follow** it delibe
 
 ### Backlinks and broken links
 
-Open the **More → Document Info** sidebar for the active document:
+Open the **Links** (Document Info) sidebar for the active document:
 
 - **Backlinks** shows other Markdown documents that link here across open documents and the opened folder, including saved files in that folder not currently open in tabs. Choosing a backlink goes to its source link occurrence.
 - **Broken Markdown Links** reports missing relative `.md`/`.markdown` file targets in the opened folder. A missing file and a file that cannot be verified (for example, due to permissions or partial indexing) are different states.
@@ -93,7 +93,7 @@ The **Outline** sidebar follows headings in the active document. Click a heading
 
 ![Real Windows v0.8.0 document scrolled to a distant heading only after activating it with Enter](../assets/inkiva-outline-activated.png)
 
-**More → Document Info → Local History** lets you inspect earlier local snapshots and recover content using the available preview, copy, or explicitly confirmed restore flow. Unsaved-work and crash-recovery prompts must be reviewed before replacing existing content. Local History and recovery protect local files; they are not cloud backup or multi-device sync.
+Open the **History** tab inside the **Links** (Document Info) sidebar to create **Named Checkpoints**, inspect earlier **Local History** snapshots, compare versions in the diff modal, and recover content using the available preview, copy, or explicitly confirmed restore flow. Unsaved-work and crash-recovery prompts must be reviewed before replacing existing content. Local History and recovery protect local files; they are not cloud backup or multi-device sync.
 
 ## Appearances
 
