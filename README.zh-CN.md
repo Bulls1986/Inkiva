@@ -58,7 +58,7 @@ Inkiva 目前仍在积极开发中；当前正式发布目标明确为 Windows x
 
 环境要求：
 
-- Node.js `>=20.19.0`
+- Node.js `>=22.22.2`
 - pnpm `>=10`
 
 ```bash

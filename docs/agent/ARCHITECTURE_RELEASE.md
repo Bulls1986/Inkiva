@@ -5,8 +5,7 @@
 ## Repository map
 
 - `packages/desktop/`: Electron + Vue 3 application.
-- `packages/muya/`: current TypeScript editor engine.
-- `packages/muyajs/`: legacy engine being retired.
+- `packages/muya/`: current TypeScript editor engine (`@muyajs/core`).
 - `packages/website/`: website.
 - `docs/`: architecture/performance/release/progress records.
 

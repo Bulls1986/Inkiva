@@ -12,7 +12,7 @@ Linux is not a supported release or acceptance target.
 
 ## Prerequisites
 
-- Node.js **20.19.0 or later**.
+- Node.js **22.22.2 or later**.
 - pnpm **10.x**; the root packageManager pin is **10.33.4**.
 - Python **3.12 or later** for native modules.
 - Windows: Visual Studio 2022 Build Tools with the required MSVC C++ Spectre-mitigated libraries and Windows SDK.
@@ -24,7 +24,6 @@ The known-good local Windows baseline is Node.js 24.21.0, pnpm 10.33.4 and Pytho
 
 - **packages/desktop/** — Electron shell and renderer.
 - **packages/muya/** — active TypeScript editor engine, consumed as the workspace package **@muyajs/core**.
-- **packages/muyajs/** — legacy MarkText-era JavaScript package; not the active desktop editor-engine dependency.
 - **packages/website/** — Next.js website and documentation.
 
 ## Install

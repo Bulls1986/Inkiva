@@ -1,10 +1,10 @@
 # TypeScript
 
-Inkiva is a pnpm monorepo. The active desktop application, Muya editor engine and website use TypeScript; the retained packages/muyajs directory is legacy JavaScript and is not the active desktop editor-engine dependency.
+Inkiva is a pnpm monorepo. The active desktop application, Muya editor engine and website use TypeScript.
 
 ## Toolchain
 
-- Node.js 20.19.0 or later.
+- Node.js 22.22.2 or later.
 - pnpm 10.x; the root packageManager pin is 10.33.4.
 - TypeScript 6.x in the workspace.
 - Vue 3 single-file components are checked with vue-tsc, not plain tsc alone.
@@ -17,7 +17,6 @@ The known-good local Windows baseline is Node.js 24.21.0, pnpm 10.33.4 and Pytho
 |---|---|
 | packages/desktop | TypeScript and Vue 3; Electron main, preload, renderer, shared contracts and desktop UI |
 | packages/muya | TypeScript; active Markdown/editor engine exported as @muyajs/core |
-| packages/muyajs | Legacy MarkText-era JavaScript package; not the active desktop runtime dependency |
 | packages/website | TypeScript/React and Next.js website, including documentation rendering |
 
 Keep types with the package and domain that owns the behavior. Do not move desktop-specific Electron types into the Muya engine.
@@ -35,7 +34,7 @@ The editor engine is the authority for Markdown representation semantics. Deskto
 
 The active package is **@muyajs/core** in **packages/muya/**. Its package exports define the public entrypoint and declaration output. The desktop build resolves the package through the workspace and the Electron/Vite configuration; the renderer must consume the public package surface rather than reaching into arbitrary implementation files.
 
-The architecture contract is documented in [ARCH-06 — Muya public type boundary](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-06-MUYA-PUBLIC-TYPE-BOUNDARY.md). That contract replaces the old src/muya ambient-declaration bridge. Do not recreate the former src/types/muya.d.ts shim or point desktop imports at the retained packages/muyajs legacy package.
+The architecture contract is documented in [ARCH-06 — Muya public type boundary](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-06-MUYA-PUBLIC-TYPE-BOUNDARY.md). That contract replaces the old src/muya ambient-declaration bridge. Do not recreate the former src/types/muya.d.ts shim or bypass `@muyajs/core`'s public package surface.
 
 ## IPC types
 

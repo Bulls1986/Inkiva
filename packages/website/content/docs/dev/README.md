@@ -6,20 +6,19 @@ Inkiva is a pnpm monorepo. Run workspace commands from the repository root unles
 
 - **packages/desktop/** — Electron desktop application: main process, sandboxed preload, Vue 3 renderer, shared process contracts and desktop tests.
 - **packages/muya/** — active TypeScript Markdown/editor engine published inside the workspace as **@muyajs/core**.
-- **packages/muyajs/** — legacy MarkText-era JavaScript package retained for compatibility/reference; it is not the desktop application's active editor-engine dependency.
 - **packages/website/** — Next.js product website and the source for the public user/developer documentation.
 
 The active desktop editor uses the TypeScript Muya package. Do not use the old single-package src/main, src/renderer or src/muya layout as a description of the repository root.
 
 ## Prerequisites
 
-- Node.js **20.19.0 or later**.
+- Node.js **22.22.2 or later**.
 - pnpm **10.x**. The root package manifest pins **10.33.4** through its packageManager field.
 - Python **3.12 or later** for native modules.
 - Windows: Visual Studio 2022 Build Tools with the required MSVC C++ components.
 - macOS: Xcode Command Line Tools.
 
-The known-good local Windows baseline recorded by the repository is Node.js 24.21.0, pnpm 10.33.4 and Python 3.12.x. CI pins its own versions: the default setup action uses Node 22.21.1, while the release workflow currently overrides it to Node 24.14.1. Check the workflow files before changing these pins.
+The known-good local Windows baseline recorded by the repository is Node.js 24.21.0, pnpm 10.33.4 and Python 3.12.x. CI pins its own versions: the default setup action, release workflow, and website deploy workflow all pin Node 24.19.0. Check the workflow files before changing these pins.
 
 ## Clone and install
 
