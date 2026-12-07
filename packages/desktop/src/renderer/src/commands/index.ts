@@ -142,6 +142,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.clean-unused-images',
+    execute: async() => {
+      bus.emit('open-orphan-images')
+    }
+  },
+  {
     id: 'file.export-file',
     subcommands: [
       {

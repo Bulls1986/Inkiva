@@ -8,6 +8,7 @@ import type { BrowserWindowConstructorOptions } from 'electron'
 import { isChildOfDirectory } from 'common/filesystem/paths'
 import type { IUserPreferences } from '@shared/types/preferences'
 import type { KeybindingPreferences } from '@shared/types/ipc'
+import { setOrphanImagesContext } from '../ipc/orphanImages'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { normalizeAndResolvePath } from '../filesystem'
@@ -982,6 +983,17 @@ class App {
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
     registerSpellcheckerListeners()
+    setOrphanImagesContext({
+      getOtherWindowOpenTabs: async(excludeScopeId) => {
+        const { collectOtherWindowOpenTabs } = await import('../orphanImages/orphanImageService')
+        return collectOtherWindowOpenTabs(
+          this._windowManager.getWindowsByType(WindowType.EDITOR),
+          (browserWin) => this._updatePreflight.request(browserWin as BrowserWindow),
+          excludeScopeId,
+          log
+        )
+      }
+    })
 
     // Handle language setting requests
     ipcMain.on('mt::get-current-language', (event) => {

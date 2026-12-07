@@ -203,6 +203,7 @@ export type BusEvents = {
   'mt::window-zoom': number
   'open-command-spellchecker-switch-language': undefined
   'open-local-history': undefined
+  'open-orphan-images': undefined
   paragraph: ParagraphAction
   pasteAsPlainText: 'pasteAsPlainText'
   'print-service-clearup': undefined
