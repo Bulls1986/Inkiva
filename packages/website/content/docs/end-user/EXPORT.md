@@ -2,9 +2,9 @@
 
 Inkiva can export the current Markdown document as a PDF or HTML file, or send it to the system print dialog. Open **File → Export** and choose the output format.
 
-![Reference Windows v0.6.0 PDF Export Options dialog showing the Info, Page, Style, Theme, Header and Footer, and Table of Contents tabs](../assets/inkiva-export.png)
+![Windows v0.8.0 PDF Export Options dialog showing the live page preview alongside the five settings tabs (Page, Style, Theme, Header & Footer, Table of Contents), keep-together toggle, and Quick Export PDF action](../assets/inkiva-export.png)
 
-The export dialog also includes **Info** and **Table of Contents** tabs alongside preview controls. Exporting generates and verifies a paginated PDF preview before committing the output file through the save dialog.
+The dialog opens directly on the **Page** tab across five settings tabs (**Page**, **Style**, **Theme**, **Header & Footer**, and **Table of Contents**) alongside a live paginated PDF preview pane. You can keep code blocks and short tables together across page breaks, insert header/footer variable chips, inspect and locate any missing images reported before export, or use **Quick Export PDF** to reuse your last verified layout settings before committing the output file through the save dialog.
 
 ## Paginated PDF preview and saving
 

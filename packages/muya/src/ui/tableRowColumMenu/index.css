@@ -1,4 +1,5 @@
 .mu-table-bar-tools {
+    width: max-content;
     min-width: 156px;
 }
 

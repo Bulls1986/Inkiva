@@ -40,11 +40,11 @@ The editor can close brackets, quotes, and Markdown delimiters as you type. Thes
 
 Use the quick-insert menu or **Paragraph → Table** to create a Markdown table. Edit its cells directly; use the context menu or the table controls for deliberate row/column operations and alignment. Inkiva is a Markdown editor, not a spreadsheet: selecting content and deleting it is not an implicit request to remove rows or columns. The built-in table editing behavior preserves standard Markdown, Undo/Redo and Source/WYSIWYG round-trips. If you need a hard line break inside a cell, use <kbd>Shift</kbd>+<kbd>Enter</kbd>; the saved Markdown uses an HTML `<br>` break.
 
-![Actual Windows v0.6.0 table-cell context menu showing explicit row/column actions](../assets/inkiva-table-context.png)
+![Actual Windows v0.8.0 table-cell context menu showing explicit row/column actions](../assets/inkiva-table-context.png)
 
-The following real Windows v0.6.0 screenshot was captured **after saving, closing and reopening the Markdown file**. The test verified the on-disk cell text `Alpha<br>Line 2` and the reopened rendered table; the earlier in-editor caret assertion separately confirmed a connected text node and a visible caret rectangle.
+The following real Windows v0.8.0 screenshot was captured **after saving, closing and reopening the Markdown file**. The test verified the on-disk cell text `Alpha<br>Line 2` and the reopened rendered table; the earlier in-editor caret assertion separately confirmed a connected text node and a visible caret rectangle.
 
-![Real Windows v0.6.0 table reopened with a persisted Shift+Enter hard break after verifying saved Markdown on disk](../assets/inkiva-table-hardbreak.png)
+![Real Windows v0.8.0 table reopened with a persisted Shift+Enter hard break after verifying saved Markdown on disk](../assets/inkiva-table-hardbreak.png)
 
 ## Images
 

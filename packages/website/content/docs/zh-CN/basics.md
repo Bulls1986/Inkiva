@@ -4,13 +4,13 @@
 
 首次启动时可使用 **Recent Documents（最近文档）**、**New File（新建文件）** 或 **Open File（打开文件）**。通过文件菜单打开本地 `.md` / `.markdown` 文件，或者打开一个包含多个 Markdown 文件的文件夹。
 
-打开文件夹后，左侧 **Files（文件）** 显示目录树；**Search（搜索）** 用来查找文件夹内容；**Outline（大纲）** 显示当前文档的标题；**More → Document Info（文档信息）** 提供反向链接和本地历史。
+打开文件夹后，左侧 **Files（文件）** 显示目录树；**Search（搜索）** 用来查找文件夹内容；**Outline（大纲）** 显示当前文档的标题；**Links（文档信息）** 内含 **Links**（反向链接与断链）与 **History**（命名检查点与本地历史）。
 
-![Windows v0.6.0 英文界面的文档、标签页与大纲侧栏实机截图](../assets/inkiva-interface.png)
+![Windows v0.8.0 英文界面的文档、标签页与大纲侧栏实机截图](../assets/inkiva-interface.png)
 
 命令搜索请使用 **View → Command Palette**；不要寻找旧版顶部搜索框。
 
-![Windows v0.6.0 命令面板实机截图](../assets/inkiva-command-palette.png)
+![Windows v0.8.0 命令面板实机截图](../assets/inkiva-command-palette.png)
 
 ## 编辑与保存
 
@@ -30,7 +30,7 @@ Inkiva 提供自动保存和恢复保护，但退出应用、恢复旧版本或�
 
 同一面板的断链检测可以识别已打开文件夹内找不到目标文件的相对 `.md` / `.markdown` 链接。点击断链条目可定位源链接（无独立的 Locate 文字按钮，其辅助功能名称为 **Locate source occurrence**）；点击可见的 **Repair** 按钮后打开 **Insert link** 对话框。确认前不会自动替换，选择 **Cancel** 不修改原文档。
 
-![Windows v0.6.0 英文界面的断链 Repair 对话框实机截图](../assets/inkiva-broken-link-repair.png)
+![Windows v0.8.0 英文界面的断链 Repair 对话框实机截图](../assets/inkiva-broken-link-repair.png)
 
 无法读取的文件与确定不存在的文件应区别对待。
 

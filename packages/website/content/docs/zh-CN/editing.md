@@ -22,9 +22,9 @@ Inkiva 会实时渲染标题、强调、列表、任务列表、表格、代码�
 
 需要单元格内硬换行时使用 **Shift+Enter**，保存的 Markdown 使用 `<br>`。Undo/Redo 与源码往返应保持可预测。
 
-![Windows v0.6.0 英文界面的表格右键菜单实机截图](../assets/inkiva-table-context.png)
+![Windows v0.8.0 英文界面的表格右键菜单实机截图](../assets/inkiva-table-context.png)
 
-![Windows v0.6.0 表格单元格硬换行保存后重开的实机截图](../assets/inkiva-table-hardbreak.png)
+![Windows v0.8.0 表格单元格硬换行保存后重开的实机截图](../assets/inkiva-table-hardbreak.png)
 
 实测文件保存后包含 `Alpha<br>Line 2`，应用关闭并重新打开后仍能正确呈现。
 

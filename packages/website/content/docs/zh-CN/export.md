@@ -33,8 +33,8 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 - **可见占位框**：预览与导出的 PDF 会在隔离打印壳中绘制可见占位框；已知原图尺寸时尽量保留原占位尺寸，未知尺寸时采用紧凑占位框，并提示补回图片后分页位置可能变化。
 - **脱敏汇总横幅**：导出面板顶部横幅仅展示缺图数量与脱敏标识，不暴露本机绝对文件路径。
 
-实机窗口还包含 Info、Table of Contents 标签页（下方为 v0.6.0 参考界面截图）。
+实机窗口采用左侧分页预览、右侧 5 个设置标签页（默认打开 **Page**，其余包含 **Style**、**Theme**、**Header & Footer** 与 **Table of Contents**）的分栏布局，支持代码/短表格防跨页断开、页眉页脚变量芯片、缺图定位提示以及一键 **Quick Export PDF**（下方为 v0.8.0 实机界面截图）。
 
-![Windows v0.6.0 PDF 导出选项参考截图](../assets/inkiva-export.png)
+![Windows v0.8.0 PDF 导出选项实机截图，展示左侧实时预览与右侧 Page、Style、Theme、Header & Footer、Table of Contents 五页签及防断页和快速导出控件](../assets/inkiva-export.png)
 
 查看[导出主题](./export-themes.md)和[英文导出说明](https://www.inkiva.net/docs/export/)。
