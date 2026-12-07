@@ -324,6 +324,7 @@ export class AssetsRenameService {
     filePath: string,
     transform: (content: string) => { markdown: string; rewrittenCount: number }
   ) => Promise<{ markdown: string; rewrittenCount: number }>
+
   private readonly _pathExists: (targetPath: string) => Promise<boolean>
   private readonly _isDirectory: (targetPath: string) => Promise<boolean>
   private readonly _statFileSize: (filePath: string) => Promise<number>
@@ -787,28 +788,28 @@ export class AssetsRenameService {
       try {
         const diskRewrite = this._rewriteDiskFile
           ? await this._rewriteDiskFile(toPath, (diskContent) =>
-              rewriteDocumentAssetLinks({
-                markdown: diskContent,
-                fromDocPath: fromPath,
-                toDocPath: toPath,
-                oldAssetsDir,
-                targetAssetsDir
-              })
-            )
+            rewriteDocumentAssetLinks({
+              markdown: diskContent,
+              fromDocPath: fromPath,
+              toDocPath: toPath,
+              oldAssetsDir,
+              targetAssetsDir
+            })
+          )
           : await (async() => {
-              const diskContent = await this._readTextFile(toPath)
-              const rewritten = rewriteDocumentAssetLinks({
-                markdown: diskContent,
-                fromDocPath: fromPath,
-                toDocPath: toPath,
-                oldAssetsDir,
-                targetAssetsDir
-              })
-              if (rewritten.rewrittenCount > 0) {
-                await this._writeTextFile(toPath, rewritten.markdown)
-              }
-              return rewritten
-            })()
+            const diskContent = await this._readTextFile(toPath)
+            const rewritten = rewriteDocumentAssetLinks({
+              markdown: diskContent,
+              fromDocPath: fromPath,
+              toDocPath: toPath,
+              oldAssetsDir,
+              targetAssetsDir
+            })
+            if (rewritten.rewrittenCount > 0) {
+              await this._writeTextFile(toPath, rewritten.markdown)
+            }
+            return rewritten
+          })()
 
         const fromKey = normalizeComparePath(fromPath)
         const activeTab = request.openTabs?.find(
