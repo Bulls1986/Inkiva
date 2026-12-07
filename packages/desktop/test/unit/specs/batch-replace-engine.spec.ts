@@ -4,6 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// Importing the markdown loader pulls in encoding detection via the native `ced`
+// addon, whose CI unit-test environment does not build Electron ABI bindings.
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
+
 import { LocalHistoryService } from 'main_renderer/documentIntelligence/localHistoryService'
 import { inspectPhysicalFile } from 'main_renderer/filesystem/atomicSaveReceipt'
 import { DocumentWriteQueue } from 'main_renderer/filesystem/writeQueue'

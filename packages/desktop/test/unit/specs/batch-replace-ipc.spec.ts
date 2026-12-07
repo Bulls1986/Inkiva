@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import path from 'node:path'
 
+// Validate runtime IPC handlers without requiring native `ced` bindings in unit CI.
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
+
 describe('BatchReplace IPC contract and runtime payload validation (ARCH-02)', () => {
   it('registers strongly typed batch-replace channels in shared IPC types', async() => {
     const mod = await import('@shared/types/batchReplace')
