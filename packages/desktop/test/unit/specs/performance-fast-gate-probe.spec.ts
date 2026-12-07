@@ -28,4 +28,11 @@ describe('performance-fast-gate probe contracts (#234 / #232 save.50k)', () => {
     expect(manualSaveBlock).toContain("ipcRenderer.on('mt::tab-saved'")
     expect(manualSaveBlock).not.toContain('requestAnimationFrame')
   })
+
+  it('keeps double requestAnimationFrame paint settle inside measureFolderSearch and measureTabClick', () => {
+    const folderSearchBlock = extractBlock(specSource, 'const measureFolderSearch =')
+    const tabClickBlock = extractBlock(specSource, 'const measureTabClick =')
+    expect((folderSearchBlock.match(/requestAnimationFrame\s*\(/g) ?? []).length).toBeGreaterThanOrEqual(2)
+    expect((tabClickBlock.match(/requestAnimationFrame\s*\(/g) ?? []).length).toBeGreaterThanOrEqual(2)
+  })
 })
