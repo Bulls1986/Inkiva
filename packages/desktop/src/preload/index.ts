@@ -56,6 +56,17 @@ import {
   type PdfPreviewInvalidateReason,
   type PdfPreviewSaveRequest
 } from '@shared/types/pdfPreview'
+import {
+  ORPHAN_IMAGES_CHANNELS,
+  type OrphanImageScanRequest,
+  type OrphanImageTrashRequest
+} from '@shared/types/orphanImages'
+import {
+  ASSETS_RENAME_CHANNELS,
+  type AssetsRenameExecuteRequest,
+  type AssetsRenameInspectRequest,
+  type AssetsRenameOpenTabInput
+} from '@shared/types/assetsRename'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -322,12 +333,25 @@ const fileUtilsAPI = {
   emptyDir: (p: string) => invoke('mt::fs::empty-dir', p),
   copy: (src: string, dest: string) => invoke('mt::fs::copy', src, dest),
   copyNew: (src: string, dest: string) => invoke('mt::fs::copy-new', src, dest),
+  copyImageUnique: (input: {
+    outputDir: string
+    baseName: string
+    ext?: string
+    srcPath: string
+  }) => invoke('mt::fs::copy-image-unique', input),
   ensureDir: (p: string) => invoke('mt::fs::ensure-dir', p),
   outputFile: (p: string, data: string | Uint8Array) => invoke('mt::fs::output-file', p, data),
   move: (src: string, dest: string) => invoke('mt::fs::move', src, dest),
   stat: (p: string) => invoke('mt::fs::stat', p),
   writeFile: (p: string, data: string | Uint8Array) => invoke('mt::fs::write-file', p, data),
   writeFileNew: (p: string, data: string | Uint8Array) => invoke('mt::fs::write-file-new', p, data),
+  saveImageUnique: (input: {
+    outputDir: string
+    baseName: string
+    ext?: string
+    data: unknown
+  }) => invoke('mt::fs::save-image-unique', input),
+  pickMoveDestination: (defaultPath: string) => invoke('mt::pick-move-destination', defaultPath),
   readFile: (p: string, encoding?: string) => invoke('mt::fs::read-file', p, encoding),
   pathExists: (p: string) => invoke('mt::fs::path-exists', p),
   unlink: (p: string) => invoke('mt::fs::unlink', p),
@@ -457,8 +481,24 @@ const pdfPreviewAPI = {
     invoke(PDF_PREVIEW_CHANNELS.resolveImageDimensions, request)
 }
 
+const orphanImagesAPI = {
+  scan: (request: OrphanImageScanRequest) => invoke(ORPHAN_IMAGES_CHANNELS.scan, request),
+  trash: (request: OrphanImageTrashRequest) => invoke(ORPHAN_IMAGES_CHANNELS.trash, request)
+}
+
 const fontsAPI = {
   list: () => invoke('mt::fonts::list')
+}
+
+const assetsRenameAPI = {
+  inspect: (request: AssetsRenameInspectRequest) =>
+    invoke(ASSETS_RENAME_CHANNELS.inspect, request),
+  execute: (request: AssetsRenameExecuteRequest & { tabId?: string }) =>
+    invoke(ASSETS_RENAME_CHANNELS.execute, request),
+  onTabsProbeRequest: (listener: (requestId: string) => void) =>
+    subscribeRendererEvent('mt::assets-rename::tabs-probe-request', listener),
+  respondTabsProbe: (requestId: string, tabs: AssetsRenameOpenTabInput[]) =>
+    send('mt::assets-rename::tabs-probe-response', requestId, tabs)
 }
 
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
@@ -534,9 +574,11 @@ exposeBridgeEntries(
     ['ripgrep', ripgrepAPI],
     ['uploader', uploaderAPI],
     ['documentIntelligence', documentIntelligenceAPI],
+    ['orphanImages', orphanImagesAPI],
     ['collapseState', collapseStateAPI],
     ['pdfPreview', pdfPreviewAPI],
-    ['fonts', fontsAPI]
+    ['fonts', fontsAPI],
+    ['assetsRename', assetsRenameAPI]
   ],
   preloadErrors,
   reportPreloadError

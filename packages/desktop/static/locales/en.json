@@ -14,6 +14,7 @@
       "openRecent": "Open Recent",
       "recoveryContents": "Recovery Content…",
       "localHistory": "Local History…",
+      "cleanUnusedImages": "Clean Unused Local Images…",
       "clearRecentlyUsed": "Clear Recently Used",
       "save": "Save",
       "saveAs": "Save As...",
@@ -281,6 +282,7 @@
       "partialWorkspace": "Folder link index is incomplete: {indexed} documents indexed, {skipped} entries skipped or not verified.",
       "line": "Line {line}",
       "localHistory": "Local History",
+      "cleanUnusedImages": "Clean Unused Local Images…",
       "noHistory": "No local history yet.",
       "saveBeforeRestore": "Save current changes before restoring history.",
       "restore": "Restore",
@@ -787,6 +789,27 @@
         "relativeFolderName": "Relative folder name",
         "filenameNote": "The filename will be automatically generated."
       },
+      "naming": {
+        "title": "Image Naming Rules",
+        "presetLabel": "Default naming pattern",
+        "presets": {
+          "timestamp": "Timestamp (image-YYYYMMDD-HHmmss)",
+          "filenameTimestamp": "Document name + timestamp",
+          "prompt": "Prompt for custom name on paste"
+        },
+        "promptToggle": "Prompt to confirm or customize filename when pasting images",
+        "templateLabel": "Custom template",
+        "templatePlaceholder": "e.g. ${filename}-${date}-${hash8}",
+        "variablesLabel": "Insert variable",
+        "previewLabel": "Preview",
+        "sanitizationHint": "Illegal characters, ../ segments, and reserved OS names are automatically sanitized; name collisions append -2, -3 without overwriting.",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
+      },
       "uploader": {
         "title": "Image Uploader",
         "currentUploader": "Current Uploader: {name}",
@@ -964,6 +987,7 @@
       "saveAs": "Save As",
       "moveFile": "Move File",
       "renameFile": "Rename File",
+      "cleanUnusedImages": "File: Clean Unused Local Images",
       "quickOpen": "Quick Open",
       "changeEncoding": "Change Encoding",
       "changeLineEnding": "Change Line Ending",
@@ -1312,6 +1336,58 @@
       "languageMissing": "Spellcheck language missing {languageCode}",
       "switchError": "Spellcheck switch error for {languageCode}, {error}",
       "title": "Spellcheck"
+    },
+    "orphanImages": {
+      "title": "Clean Unused Local Images",
+      "scopeBadgeFolder": "Checked {docs} .md file(s) + {dirty} dirty buffer(s)",
+      "scopeBadgeSingle": "Single-file mode (no folder open)",
+      "scanning": "Scanning local image references (read-only)…",
+      "noDocument": "Open and save a Markdown document before scanning unused local images.",
+      "singleFileWarningTitle": "Single-file mode risk notice:",
+      "singleFileWarningBody": "No folder is open. Other Markdown documents in the same directory might still reference these images. Selection starts unchecked—review each image before moving to Trash.",
+      "unreadableFailClosed": "Could not read {files}. All images remain protected and skipped for safety.",
+      "selectAll": "Select all unused images ({count} · {size})",
+      "lazyHint": "Lazy thumbnails (loading=\"lazy\")",
+      "brokenPlaceholder": "Preview unavailable",
+      "skippedSummary": "Automatically skipped ({count} referenced elsewhere)",
+      "skippedToggle": "Details",
+      "referencedBy": "Referenced by {docs}",
+      "dynamicGuardReason": "Protected by dynamic-path Fail-Closed guard",
+      "emptyTitle": "No Unused Local Images",
+      "emptyDescription": "Checked {docs} .md document(s) and open tab buffers in scope. All local images are currently referenced.",
+      "gotIt": "Got it",
+      "footerHint": "Re-verifies references before trashing · Trash failures skip safely without permanent deletion",
+      "cancel": "Cancel",
+      "moveToTrash": "Move to Trash ({count})",
+      "trashing": "Re-verifying and moving to Trash…",
+      "trashResultSummary": "Moved {trashed} to Trash; skipped {skipped}; skipped on trash error {failed} (never unlinked).",
+      "newlyReferencedReason": "Newly referenced before trashing ({docs}), skipped"
+    },
+    "imageRenamePrompt": {
+      "title": "Name Pasted Image",
+      "description": "Enter a filename before saving to your image folder. Unsafe path segments and reserved names are sanitized automatically.",
+      "inputLabel": "Image filename (without extension)",
+      "previewLabel": "Saved filename",
+      "confirm": "Save Image",
+      "cancel": "Cancel"
+    },
+    "assetsRename": {
+      "titleExclusive": "Rename Document & Companion Assets",
+      "titleShared": "Rename Document (Shared Assets Protected)",
+      "badgeExclusive": "Exclusive · {count} file(s)",
+      "badgeShared": "Shared · {count} document(s)",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "Also rename companion asset directory ({oldDir} -> {newDir}) and update relative image paths",
+      "sharedToggle": "Keep shared asset directory unchanged ({oldDir})",
+      "sharedWarning": "This directory is still referenced by {docs}. Companion rename is locked so those documents keep working.",
+      "failClosedWarning": "Could not verify every open file or folder entry safely; companion directory rename is locked to avoid broken links.",
+      "orderNote": "Execution order: rename {oldDir} first, then rename {to}, then rewrite relative image links inside the document. Any directory failure aborts with zero Markdown changes.",
+      "refCount": "Detected {count} relative asset reference(s) in {doc}.",
+      "confirm": "Rename & Update",
+      "confirmShared": "Rename Document Only",
+      "cancel": "Cancel",
+      "abortedTitle": "Rename aborted",
+      "failedFallback": "Could not complete companion asset directory rename; document and links were left untouched."
     }
   }
 }

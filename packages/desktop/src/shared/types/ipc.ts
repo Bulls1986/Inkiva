@@ -51,6 +51,13 @@ import type {
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
+import type {
+  AssetsRenameExecuteRequest,
+  AssetsRenameExecuteResult,
+  AssetsRenameInspectRequest,
+  AssetsRenameInspectResult,
+  AssetsRenameOpenTabInput
+} from './assetsRename'
 import {
   type PERFORMANCE_EVENT_CHANNEL,
   type PERFORMANCE_FRAME_SAMPLE_CHANNEL
@@ -77,6 +84,12 @@ import type {
   RenameRepairPlan,
   WorkspaceLinkIndexResult
 } from './documentIntelligence'
+import type {
+  OrphanImageScanRequest,
+  OrphanImageScanResult,
+  OrphanImageTrashRequest,
+  OrphanImageTrashResult
+} from './orphanImages'
 
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
@@ -241,6 +254,14 @@ export interface IpcInvokeChannels {
     args: []
     ret: LocalHistoryPruneResult
   }
+  'mt::orphan-images::scan': {
+    args: [request: OrphanImageScanRequest]
+    ret: OrphanImageScanResult
+  }
+  'mt::orphan-images::trash': {
+    args: [request: OrphanImageTrashRequest]
+    ret: OrphanImageTrashResult
+  }
   'mt::ask-for-image-path': { args: []; ret: string }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
@@ -252,6 +273,10 @@ export interface IpcInvokeChannels {
   'mt::fs-trash-item': { args: [pathname: string]; ret: void }
   'mt::fs::copy': { args: [src: string, dest: string]; ret: void }
   'mt::fs::copy-new': { args: [src: string, dest: string]; ret: void }
+  'mt::fs::copy-image-unique': {
+    args: [input: { outputDir: string; baseName: string; ext?: string; srcPath: string }]
+    ret: { filePath: string; fileName: string }
+  }
   'mt::fs::empty-dir': { args: [path: string]; ret: void }
   'mt::fs::ensure-dir': { args: [path: string]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
@@ -266,6 +291,19 @@ export interface IpcInvokeChannels {
   'mt::fs::unlink': { args: [path: string]; ret: void }
   'mt::fs::write-file': { args: [path: string, data: string | Uint8Array]; ret: void }
   'mt::fs::write-file-new': { args: [path: string, data: string | Uint8Array]; ret: void }
+  'mt::fs::save-image-unique': {
+    args: [input: { outputDir: string; baseName: string; ext?: string; data: unknown }]
+    ret: { filePath: string; fileName: string }
+  }
+  'mt::pick-move-destination': { args: [defaultPath: string]; ret: string | null }
+  'mt::assets-rename::inspect': {
+    args: [request: AssetsRenameInspectRequest]
+    ret: AssetsRenameInspectResult
+  }
+  'mt::assets-rename::execute': {
+    args: [request: AssetsRenameExecuteRequest & { tabId?: string }]
+    ret: AssetsRenameExecuteResult
+  }
   'mt::i18n::is-supported': { args: [lang: string]; ret: boolean }
   'mt::i18n::load': { args: [language: string]; ret: Record<string, unknown> }
   'mt::i18n::supported': { args: []; ret: string[] }
@@ -314,6 +352,7 @@ export interface IpcSendChannels {
   'menu-add-recently-used': [filePath: string]
   'menu-clear-recently-used': []
   'mt::add-recently-used-document': [filePath: string]
+  'mt::assets-rename::tabs-probe-response': [requestId: string, tabs: AssetsRenameOpenTabInput[]]
   'mt::app-try-quit': []
   'mt::check-for-update': []
   'mt::ask-for-image-auto-path': [payload: unknown]
@@ -460,6 +499,7 @@ export interface IpcMainEventChannels {
   'language-changed': [language: string]
   'mt::about-dialog': []
   'mt::ask-for-close': []
+  'mt::assets-rename::tabs-probe-request': [requestId: string]
   'mt::bootstrap-editor': [config: BootstrapEditorConfig]
   'mt::cm-copy-as-html': []
   'mt::cm-copy-as-markdown': []
@@ -498,6 +538,7 @@ export interface IpcMainEventChannels {
   'mt::new-untitled-tab': [selected?: boolean, markdown?: string]
   'mt::open-directory': [directoryPath: string]
   'mt::open-local-history': []
+  'mt::open-orphan-images': []
   'mt::open-recovery-center': []
   'mt::show-import-dialog': []
   'mt::quick-export-pdf': []

@@ -2,6 +2,12 @@ import fs from 'fs-extra'
 import { statSync, constants, type Stats } from 'fs'
 import { ipcMain } from 'electron'
 import { isFile as commonIsFile, isDirectory as commonIsDirectory } from 'common/filesystem'
+import {
+  copyImageUniqueToDir,
+  saveImageUniqueToDir,
+  type CopyImageUniqueInput,
+  type SaveImageUniqueInput
+} from './imageFileOperations'
 
 interface SerializedStat {
   size: number
@@ -61,6 +67,12 @@ export const registerFsHandlers = (): void => {
   )
   ipcMain.handle('mt::fs::write-file-new', (_e, p: string, data: unknown) =>
     fs.writeFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView, { flag: 'wx' })
+  )
+  ipcMain.handle('mt::fs::save-image-unique', (_e, input: SaveImageUniqueInput) =>
+    saveImageUniqueToDir(input)
+  )
+  ipcMain.handle('mt::fs::copy-image-unique', (_e, input: CopyImageUniqueInput) =>
+    copyImageUniqueToDir(input)
   )
   ipcMain.handle('mt::fs::read-file', async(_e, p: string, encoding?: BufferEncoding) => {
     const buf = await fs.readFile(p, encoding)

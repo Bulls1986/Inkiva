@@ -8,6 +8,7 @@ import type { BrowserWindowConstructorOptions } from 'electron'
 import { isChildOfDirectory } from 'common/filesystem/paths'
 import type { IUserPreferences } from '@shared/types/preferences'
 import type { KeybindingPreferences } from '@shared/types/ipc'
+import { setOrphanImagesContext } from '../ipc/orphanImages'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { normalizeAndResolvePath } from '../filesystem'
@@ -28,6 +29,7 @@ import { setLanguage, t } from '../i18n'
 import { saveUnsavedFilesForUpdate } from '../menu/actions/file'
 import { ShutdownCoordinator } from '../update/ShutdownCoordinator'
 import { RendererUpdatePreflight } from '../update/RendererUpdatePreflight'
+import { setAssetsRenameEditorWindowsProvider } from '../ipc/assetsRename'
 import { MacReleaseChecker } from '../update/MacReleaseChecker'
 import { E2EUpdateProvider, isE2EUpdateScenario } from '../update/E2EUpdateProvider'
 import { UpdateManager } from '../update/UpdateManager'
@@ -982,6 +984,18 @@ class App {
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
     registerSpellcheckerListeners()
+    setOrphanImagesContext({
+      getOtherWindowOpenTabs: async(excludeScopeId) => {
+        const { collectOtherWindowOpenTabs } = await import('../orphanImages/orphanImageService')
+        return collectOtherWindowOpenTabs(
+          this._windowManager.getWindowsByType(WindowType.EDITOR),
+          (browserWin) => this._updatePreflight.request(browserWin as BrowserWindow),
+          excludeScopeId,
+          log
+        )
+      }
+    })
+    setAssetsRenameEditorWindowsProvider(() => this._getEditorBrowserWindows())
 
     // Handle language setting requests
     ipcMain.on('mt::get-current-language', (event) => {

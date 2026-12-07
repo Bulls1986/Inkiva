@@ -7,6 +7,16 @@ const openQuickOpenDialog = (win: BrowserWindow | null | undefined): void => {
   }
 }
 
+const openCleanUnusedImagesDialog = (win: BrowserWindow | null | undefined): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', 'file.clean-unused-images')
+  }
+}
+
 export const loadFileCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.FILE_QUICK_OPEN, openQuickOpenDialog as CommandCallback)
+  commandManager.add(
+    COMMANDS.FILE_CLEAN_UNUSED_IMAGES,
+    openCleanUnusedImagesDialog as CommandCallback
+  )
 }

@@ -14,6 +14,7 @@
       "openRecent": "打开最近",
       "recoveryContents": "恢复内容…",
       "localHistory": "本地历史…",
+      "cleanUnusedImages": "清理未引用本地图片…",
       "clearRecentlyUsed": "清除最近使用",
       "save": "保存",
       "saveAs": "另存为…",
@@ -308,6 +309,7 @@
         "unknown": "快照"
       },
       "tabLinks": "链接",
+      "cleanUnusedImages": "清理未引用本地图片…",
       "tabHistory": "历史",
       "checkpointBadge": "检查点",
       "checkpointsHeading": "命名检查点",
@@ -786,6 +788,27 @@
         "relativeFolderName": "相对文件夹名称",
         "filenameNote": "文件名将自动生成。"
       },
+      "naming": {
+        "title": "图片粘贴命名规则",
+        "presetLabel": "默认命名预设",
+        "presets": {
+          "timestamp": "时间戳（image-YYYYMMDD-HHmmss）",
+          "filenameTimestamp": "文档名 + 时间戳",
+          "prompt": "粘贴时弹窗输入名称"
+        },
+        "promptToggle": "粘贴图片时弹窗确认或自定义文件名",
+        "templateLabel": "自定义命名模板",
+        "templatePlaceholder": "例如 ${filename}-${date}-${hash8}",
+        "variablesLabel": "点击插入变量",
+        "previewLabel": "实时预览",
+        "sanitizationHint": "非法字符、../ 路径段及系统保留名将自动清洗；同目录重名自动追加 -2、-3 序号后缀且绝不静默覆盖。",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
+      },
       "uploader": {
         "title": "图片上传器",
         "currentUploader": "当前上传器",
@@ -963,6 +986,7 @@
       "saveAs": "另存为",
       "moveFile": "移动文件",
       "renameFile": "重命名文件",
+      "cleanUnusedImages": "文件：清理未引用本地图片",
       "quickOpen": "快速打开",
       "changeEncoding": "更改编码",
       "trailingNewline": "尾随换行",
@@ -1310,6 +1334,58 @@
       "errorSwitchingLanguage": "切换拼写检查语言时出错",
       "languageMissing": "拼写检查语言缺失",
       "switchError": "拼写检查切换错误"
+    },
+    "orphanImages": {
+      "title": "清理未引用本地图片",
+      "scopeBadgeFolder": "已核对 {docs} 篇 .md + {dirty} 脏缓冲",
+      "scopeBadgeSingle": "单文件模式（未打开文件夹）",
+      "scanning": "正在只读扫描未引用本地图片…",
+      "noDocument": "请先打开并保存一份 Markdown 文档，再执行本地图片清理。",
+      "singleFileWarningTitle": "单文件模式风险提示：",
+      "singleFileWarningBody": "当前未打开文件夹，以下图片可能被同目录其他未打开的 Markdown 文档引用。已默认取消全选，请逐张确认后再移入回收站。",
+      "unreadableFailClosed": "部分 Markdown 文档读取失败（{files}），出于安全保护已将全部图片标记为受保护并跳过删除。",
+      "selectAll": "全选未引用图片（{count} 张 · 共 {size}）",
+      "lazyHint": "缩略图懒加载（loading=\"lazy\"）",
+      "brokenPlaceholder": "预览失败占位",
+      "skippedSummary": "已自动跳过（被其他文档引用，{count} 张）",
+      "skippedToggle": "展开查看",
+      "referencedBy": "被 {docs} 引用",
+      "dynamicGuardReason": "检测到动态路径表达式，保守保留",
+      "emptyTitle": "未发现未引用本地图片",
+      "emptyDescription": "已核对当前扫描范围内的 {docs} 篇 .md 文档及已打开标签页缓冲，全部本地图片资源均被正常引用。",
+      "gotIt": "知道了",
+      "footerHint": "执行前强制复核引用 · 回收站失败仅跳过，绝不永久删除",
+      "cancel": "取消",
+      "moveToTrash": "移入回收站（{count} 张）",
+      "trashing": "正在复核并移入回收站…",
+      "trashResultSummary": "已移入回收站 {trashed} 张；跳过 {skipped} 张；失败跳过 {failed} 张（未执行永久删除）。",
+      "newlyReferencedReason": "确认前发现新增引用（{docs}），已自动跳过"
+    },
+    "imageRenamePrompt": {
+      "title": "命名粘贴的图片",
+      "description": "保存至图片目录前可自定义文件名；不安全字符、路径穿越段与保留名称将自动安全清洗。",
+      "inputLabel": "图片文件名（无需扩展名）",
+      "previewLabel": "生成文件名",
+      "confirm": "保存图片",
+      "cancel": "取消"
+    },
+    "assetsRename": {
+      "titleExclusive": "重命名文档与关联资源目录",
+      "titleShared": "重命名文档（已保护共享资源目录）",
+      "badgeExclusive": "独占 · {count} 个文件",
+      "badgeShared": "共享 · 已被 {count} 篇文档引用",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "同步重命名关联资源目录（{oldDir} -> {newDir}）并自动更新文档内相对路径",
+      "sharedToggle": "保留原共享资源目录不动（{oldDir}）",
+      "sharedWarning": "检测到该目录正被 {docs} 引用，为防止跨文档断链，已自动锁定禁止目录改名。",
+      "failClosedWarning": "未能完整安全探查全部打开窗口或目录项；已 Fail-Closed 按共享目录处理并锁定目录改名。",
+      "orderNote": "执行顺序：先重命名 {oldDir} -> 再重命名 {to} -> 最后更新文档内图片相对路径。目录改名失败将立即中止，文档零修改。",
+      "refCount": "在 {doc} 中检测到 {count} 处关联资源引用。",
+      "confirm": "确认重命名并更新路径",
+      "confirmShared": "仅重命名文档",
+      "cancel": "取消",
+      "abortedTitle": "已中止重命名",
+      "failedFallback": "未能重命名关联资源目录，已回滚/中止，源文档保持零修改。"
     }
   }
 }

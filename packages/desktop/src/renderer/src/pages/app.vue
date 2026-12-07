@@ -51,6 +51,9 @@
     <about-dialog />
     <export-setting-dialog />
     <rename />
+    <orphan-images-dialog />
+    <assets-rename-dialog />
+    <image-rename-prompt-dialog />
     <import-modal />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
@@ -79,6 +82,7 @@ import SideBar from '@/components/sideBar/index.vue'
 import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
+import OrphanImagesDialog from '@/components/orphanImages/OrphanImagesDialog.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { useLayoutStore } from '@/store/layout'
@@ -99,6 +103,12 @@ const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')
 )
 const Rename = defineAsyncComponent(() => import('@/components/rename/index.vue'))
+const AssetsRenameDialog = defineAsyncComponent(
+  () => import('@/components/rename/AssetsRenameDialog.vue')
+)
+const ImageRenamePromptDialog = defineAsyncComponent(
+  () => import('@/components/rename/ImageRenamePromptDialog.vue')
+)
 const ImportModal = defineAsyncComponent(() => import('@/components/import/index.vue'))
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
 
@@ -200,18 +210,19 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_SWITCH_TABS()
   updaterStore.init().catch(() => undefined)
 
-  // Register project and notification IPC listeners before awaiting command
-  // descriptions so early directory loads and startup warnings are not lost.
+  // Register project, dialog, and notification IPC listeners before awaiting command
+  // descriptions so early directory loads, startup warnings, and File menu dialog
+  // triggers are not lost.
   projectStore.LISTEN_FOR_UPDATE_PROJECT()
   projectStore.LISTEN_FOR_LOAD_PROJECT()
   projectStore.LISTEN_FOR_SIDEBAR_CONTEXT_MENU()
+  listenForMainStore.LISTEN_FOR_SHOW_DIALOG()
   notificationStore.listenForNotification()
 
   await commandCenterReady
   layoutStore.LISTEN_FOR_LAYOUT()
   listenForMainStore.LISTEN_FOR_EDIT()
   preferencesStore.LISTEN_FOR_VIEW()
-  listenForMainStore.LISTEN_FOR_SHOW_DIALOG()
   listenForMainStore.LISTEN_FOR_PARAGRAPH_INLINE_STYLE()
   preferencesStore.ASK_FOR_USER_PREFERENCE()
   preferencesStore.LISTEN_TOGGLE_VIEW()
