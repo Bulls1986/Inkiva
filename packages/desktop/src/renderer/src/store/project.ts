@@ -6,6 +6,8 @@ import bus from '../bus'
 import { create, paste, rename, type FileCreateType, type PasteOptions } from '../util/fileSystem'
 import { PATH_SEPARATOR } from '../config'
 import notice from '../services/notification'
+import { t } from '../i18n'
+import { runAssetsGuardedRename } from '../services/assetsRenameDialog'
 import { getFileStateFromData } from './help'
 import { useLayoutStore } from './layout'
 import { useEditorStore } from './editor'
@@ -367,7 +369,7 @@ export const useProjectStore = defineStore('project', () => {
       })
   }
 
-  function RENAME_IN_SIDEBAR(name: string): void {
+  async function RENAME_IN_SIDEBAR(name: string): Promise<void> {
     const editorStore = useEditorStore()
     const recentStore = useRecentDocumentsStore()
     const src = renameCache.value
@@ -375,33 +377,73 @@ export const useProjectStore = defineStore('project', () => {
     const pathKind = renamePathKindCache.value
     const dirname = window.path.dirname(src)
     const dest = dirname + PATH_SEPARATOR + name
+    if (src === dest) {
+      renameCache.value = null
+      return
+    }
 
-    rename(src, dest)
-      .then(() => {
-        editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
-        recentStore.MOVE_PATH({ src, dest, pathKind })
-        void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
-        renameCache.value = null
-        void window.documentIntelligence
-          .moveHistoryPath({ fromPath: src, toPath: dest, pathKind })
-          .catch((error) => {
-            notice.notify({
-              title: 'File renamed with history warning',
-              type: 'warning',
-              message:
-                'The rename succeeded, but Local History could not be reassociated. ' +
-                `The existing history remains protected at the old path. ${error instanceof Error ? error.message : String(error)}`
-            })
+    const finalizePostRename = (rewritten?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[0]): void => {
+      editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
+      if (rewritten) {
+        editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten)
+      }
+      recentStore.MOVE_PATH({ src, dest, pathKind })
+      void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
+      renameCache.value = null
+      void window.documentIntelligence
+        .moveHistoryPath({ fromPath: src, toPath: dest, pathKind })
+        .catch((error) => {
+          notice.notify({
+            title: 'File renamed with history warning',
+            type: 'warning',
+            message:
+              'The rename succeeded, but Local History could not be reassociated. ' +
+              `The existing history remains protected at the old path. ${error instanceof Error ? error.message : String(error)}`
           })
-      })
-      .catch((error) => {
-        renameCache.value = null
-        notice.notify({
-          title: 'Rename failed',
-          type: 'error',
-          message: error instanceof Error ? error.message : String(error)
         })
+    }
+
+    const performStandardRename = (): Promise<void> =>
+      rename(src, dest)
+        .then(() => {
+          finalizePostRename()
+        })
+        .catch((error) => {
+          renameCache.value = null
+          notice.notify({
+            title: 'Rename failed',
+            type: 'error',
+            message: error instanceof Error ? error.message : String(error)
+          })
+        })
+
+    if (pathKind === 'file' && window.fileUtils.hasMarkdownExtension(src)) {
+      editorStore.flushActiveEditor?.()
+      const outcome = await runAssetsGuardedRename({
+        fromPath: src,
+        toPath: dest,
+        rootPath: projectTree.value?.pathname ?? null,
+        openTabs: editorStore.GET_OPEN_TABS_FOR_ASSETS_CHECK?.() ?? [],
+        fallbackRename: performStandardRename,
+        onExecuted: (result) => {
+          finalizePostRename(result)
+        },
+        onAborted: (message) => {
+          renameCache.value = null
+          notice.notify({
+            title: t('editor.assetsRename.abortedTitle'),
+            type: 'error',
+            message
+          })
+        }
       })
+      if (outcome === 'cancelled') {
+        renameCache.value = null
+      }
+      return
+    }
+
+    await performStandardRename()
   }
 
   function OPEN_SETTING_WINDOW(): void {

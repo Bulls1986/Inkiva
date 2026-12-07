@@ -55,6 +55,9 @@ export interface IUserPreferences {
   imagePreferRelativePath?: boolean
   imageFolderPath?: string
   screenshotFolderPath?: string
+  imageNamingPreset?: 'timestamp' | 'filename-timestamp' | 'prompt'
+  imageNamingTemplate?: string
+  imagePromptRenameOnPaste?: boolean
   imageBed?: { selected?: string; [key: string]: unknown }
   imageBedAlias?: { [key: string]: unknown }
   watcher?: { usePolling?: boolean; [key: string]: unknown }

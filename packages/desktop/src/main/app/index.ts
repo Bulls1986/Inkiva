@@ -29,6 +29,7 @@ import { setLanguage, t } from '../i18n'
 import { saveUnsavedFilesForUpdate } from '../menu/actions/file'
 import { ShutdownCoordinator } from '../update/ShutdownCoordinator'
 import { RendererUpdatePreflight } from '../update/RendererUpdatePreflight'
+import { setAssetsRenameEditorWindowsProvider } from '../ipc/assetsRename'
 import { MacReleaseChecker } from '../update/MacReleaseChecker'
 import { E2EUpdateProvider, isE2EUpdateScenario } from '../update/E2EUpdateProvider'
 import { UpdateManager } from '../update/UpdateManager'
@@ -994,6 +995,7 @@ class App {
         )
       }
     })
+    setAssetsRenameEditorWindowsProvider(() => this._getEditorBrowserWindows())
 
     // Handle language setting requests
     ipcMain.on('mt::get-current-language', (event) => {

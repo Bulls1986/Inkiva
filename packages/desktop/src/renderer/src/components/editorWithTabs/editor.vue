@@ -308,7 +308,14 @@ import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isOsx, animatedScrollTo } from '@/util'
-import { moveImageToFolder, uploadImage } from '@/util/fileSystem'
+import { getContentHash, moveImageToFolder, uploadImage } from '@/util/fileSystem'
+import {
+  buildFormattedImageFilename,
+  DEFAULT_IMAGE_NAMING_TEMPLATE,
+  IMAGE_NAMING_TOKENS,
+  sanitizeImageBaseName
+} from '@shared/imageNaming'
+import { requestImageCustomName } from '@/services/imageRenamePrompt'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
 import {
@@ -465,6 +472,9 @@ const {
   imageRelativeDirectoryBase,
   imageRelativeDirectoryName,
   imageFolderPath,
+  imageNamingPreset,
+  imageNamingTemplate,
+  imagePromptRenameOnPaste,
   theme,
   sequenceTheme,
   hideScrollbar,
@@ -2024,6 +2034,56 @@ const imageAction = async (
   const resolvedImageRelativeFullDirectoryPath = relativeBasePath
     ? window.path.join(relativeBasePath, resolvedImageRelativeDirectoryName)
     : null // /root/dir/assets
+
+  const resolveNamingOptions = async (targetImage: string | File) => {
+    const docName = filename || 'untitled'
+    const ext =
+      typeof targetImage === 'string'
+        ? window.path.extname(targetImage) || '.png'
+        : window.path.extname(targetImage.name) || '.png'
+    let template = imageNamingTemplate.value
+    let customName: string | undefined
+
+    const shouldPrompt =
+      imageNamingPreset.value === 'prompt' || imagePromptRenameOnPaste.value
+    if (shouldPrompt) {
+      let hash8 = '00000000'
+      try {
+        if (typeof targetImage !== 'string') {
+          const buf = new Uint8Array(await targetImage.arrayBuffer())
+          hash8 = (await getContentHash(buf)).slice(0, 8)
+        } else {
+          hash8 = (await getContentHash(targetImage)).slice(0, 8)
+        }
+      } catch {
+        // Keep fallback hash8
+      }
+      const suggested = buildFormattedImageFilename({
+        template: template || DEFAULT_IMAGE_NAMING_TEMPLATE,
+        docFilename: docName,
+        hash8,
+        ext
+      })
+      const entered = await requestImageCustomName({
+        defaultBaseName: suggested.sanitizedBase,
+        ext: suggested.sanitizedExt,
+        docFilename: docName,
+        hash8
+      })
+      if (entered) {
+        template = IMAGE_NAMING_TOKENS.filename
+        customName = sanitizeImageBaseName(entered)
+      }
+    }
+
+    return {
+      useFormattedNaming: true,
+      template,
+      customName,
+      docFilename: docName
+    }
+  }
+
   let destImagePath = ''
   switch (imageInsertAction.value) {
     case 'upload': {
@@ -2044,15 +2104,20 @@ const imageAction = async (
           type: 'warning',
           message: err instanceof Error ? err.message : String(err)
         })
+        const naming = await resolveNamingOptions(uploadSource)
         destImagePath = (await moveImageToFolder(
           currentPathname,
           uploadSource,
-          resolvedGlobalImageFolderPath
+          resolvedGlobalImageFolderPath,
+          false,
+          null,
+          naming
         )) as string
       }
       break
     }
     case 'folder': {
+      const naming = await resolveNamingOptions(image)
       if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
         // `image` may be a path string (paste/drag/image-selector) — pass
         // `currentPathname` so moveImageToFolder can resolve relative paths
@@ -2062,13 +2127,17 @@ const imageAction = async (
           image,
           resolvedImageRelativeFullDirectoryPath as string,
           true,
-          currentPathname
+          currentPathname,
+          naming
         )) as string
       } else {
         destImagePath = (await moveImageToFolder(
           currentPathname,
           image,
-          resolvedGlobalImageFolderPath
+          resolvedGlobalImageFolderPath,
+          false,
+          null,
+          naming
         )) as string
       }
       break
@@ -2079,6 +2148,7 @@ const imageAction = async (
         destImagePath = image
       } else {
         // Save and move image to image folder if input is binary.
+        const naming = await resolveNamingOptions(image)
 
         // Respect user preferences if tab exists on disk.
         if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
@@ -2087,13 +2157,17 @@ const imageAction = async (
             image,
             resolvedImageRelativeFullDirectoryPath as string,
             true,
-            currentPathname
+            currentPathname,
+            naming
           )) as string
         } else {
           destImagePath = (await moveImageToFolder(
             currentPathname,
             image,
-            resolvedGlobalImageFolderPath
+            resolvedGlobalImageFolderPath,
+            false,
+            null,
+            naming
           )) as string
         }
       }

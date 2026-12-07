@@ -1,0 +1,167 @@
+import path from 'node:path'
+import { BrowserWindow, ipcMain } from 'electron'
+import {
+  ASSETS_RENAME_CHANNELS,
+  type AssetsRenameExecuteRequest,
+  type AssetsRenameInspectRequest,
+  type AssetsRenameOpenTabInput
+} from '@shared/types/assetsRename'
+import {
+  AssetsRenameService,
+  type OpenTabsProbeResult
+} from '../assetsRename/assetsRenameService'
+import { loadMarkdownFile, writeMarkdownFile } from '../filesystem/markdown'
+
+const TABS_PROBE_TIMEOUT_MS = 1500
+
+interface PendingProbe {
+  resolve: (tabs: AssetsRenameOpenTabInput[]) => void
+  reject: (err: Error) => void
+  dispose: () => void
+}
+
+let sequence = 0
+const pendingProbes = new Map<string, PendingProbe>()
+
+const probeWindowTabs = (win: BrowserWindow): Promise<AssetsRenameOpenTabInput[]> => {
+  const windowId = win.id
+  const sender = win.webContents
+  const requestId = `assets-probe-${windowId}-${Date.now()}-${sequence++}`
+  return new Promise<AssetsRenameOpenTabInput[]>((resolve, reject) => {
+    const fail = (err: Error): void => {
+      const pending = pendingProbes.get(requestId)
+      if (!pending) return
+      pendingProbes.delete(requestId)
+      pending.dispose()
+      pending.reject(err)
+    }
+    const onDestroyed = (): void => fail(new Error(`Window ${windowId} destroyed during probe`))
+    const timer = setTimeout(
+      () => fail(new Error(`Window ${windowId} open-tabs probe timed out`)),
+      TABS_PROBE_TIMEOUT_MS
+    )
+    const dispose = (): void => {
+      clearTimeout(timer)
+      sender.removeListener('destroyed', onDestroyed)
+    }
+    sender.once('destroyed', onDestroyed)
+    pendingProbes.set(requestId, { resolve, reject, dispose })
+    try {
+      sender.send('mt::assets-rename::tabs-probe-request', requestId)
+    } catch (err) {
+      fail(err instanceof Error ? err : new Error(String(err)))
+    }
+  })
+}
+
+export interface RegisterAssetsRenameOptions {
+  getEditorWindows?: () => BrowserWindow[]
+}
+
+let customEditorWindowsProvider: (() => BrowserWindow[]) | null = null
+
+export const setAssetsRenameEditorWindowsProvider = (
+  provider: (() => BrowserWindow[]) | null
+): void => {
+  customEditorWindowsProvider = provider
+}
+
+const getCandidateEditorWindows = (
+  options: RegisterAssetsRenameOptions
+): BrowserWindow[] => {
+  if (options.getEditorWindows) return options.getEditorWindows()
+  if (customEditorWindowsProvider) return customEditorWindowsProvider()
+  return BrowserWindow.getAllWindows().filter((win) => {
+    if (win.isDestroyed()) return false
+    const url = win.webContents?.getURL?.() || ''
+    return !url.includes('type=setting') && !url.includes('pdfPreview')
+  })
+}
+
+export const registerAssetsRenameHandlers = (
+  options: RegisterAssetsRenameOptions = {}
+): void => {
+  ipcMain.on(
+    'mt::assets-rename::tabs-probe-response',
+    (_event, requestId: string, tabs: AssetsRenameOpenTabInput[]) => {
+      const pending = pendingProbes.get(requestId)
+      if (!pending) return
+      pendingProbes.delete(requestId)
+      pending.dispose()
+      pending.resolve(Array.isArray(tabs) ? tabs : [])
+    }
+  )
+
+  const probeOpenTabs = async(): Promise<OpenTabsProbeResult> => {
+    const editorWins = getCandidateEditorWindows(options).filter((win) => !win.isDestroyed())
+    if (editorWins.length === 0) {
+      return { ok: true, tabs: [] }
+    }
+    const collected: AssetsRenameOpenTabInput[] = []
+    for (const win of editorWins) {
+      try {
+        const tabs = await probeWindowTabs(win)
+        collected.push(...tabs)
+      } catch (err) {
+        return {
+          ok: false,
+          tabs: collected,
+          reason: err instanceof Error ? err.message : String(err)
+        }
+      }
+    }
+    return { ok: true, tabs: collected }
+  }
+
+  const service = new AssetsRenameService({
+    probeOpenTabs,
+    readTextFile: async(filePath) => {
+      const loaded = await loadMarkdownFile(filePath, 'lf', true, 2, false)
+      return loaded.markdown
+    },
+    rewriteDiskFile: async(filePath, transform) => {
+      const loaded = await loadMarkdownFile(filePath, 'lf', true, 2, false)
+      const rewritten = transform(loaded.markdown)
+      if (rewritten.rewrittenCount > 0) {
+        await writeMarkdownFile(filePath, rewritten.markdown, {
+          adjustLineEndingOnSave: loaded.adjustLineEndingOnSave,
+          lineEnding: loaded.lineEnding,
+          encoding: loaded.encoding
+        })
+      }
+      return rewritten
+    }
+  })
+
+  ipcMain.handle(
+    ASSETS_RENAME_CHANNELS.inspect,
+    (_event, request: AssetsRenameInspectRequest) => {
+      return service.inspect(request)
+    }
+  )
+
+  ipcMain.handle(
+    ASSETS_RENAME_CHANNELS.execute,
+    async(event, request: AssetsRenameExecuteRequest & { tabId?: string }) => {
+      const result = await service.execute(request)
+      if (result.ok) {
+        const win = BrowserWindow.fromWebContents(event.sender)
+        if (win && !win.isDestroyed()) {
+          ipcMain.emit('window-change-file-path', win.id, result.toPath, result.fromPath)
+          if (request.tabId) {
+            event.sender.send('mt::set-pathname', {
+              id: request.tabId,
+              pathname: result.toPath,
+              filename: path.basename(result.toPath),
+              identityMove: {
+                fromPath: result.fromPath,
+                pathKind: 'file'
+              }
+            })
+          }
+        }
+      }
+      return result
+    }
+  )
+}

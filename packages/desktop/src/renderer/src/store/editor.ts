@@ -47,8 +47,10 @@ import type {
   UnsavedFile
 } from '@shared/types/files'
 import type { RenameRepairPathKind } from '@shared/types/documentIntelligence'
+import type { AssetsRenameExecuteResult, AssetsRenameOpenTabInput } from '@shared/types/assetsRename'
 import { isLinkNavigationOriginCurrent } from '@shared/linkNavigationOrigin'
 import { getExplicitEditorInteractionRevision } from '@/services/editorInteraction'
+import { runAssetsGuardedRename } from '@/services/assetsRenameDialog'
 
 // ----------------------------------------------------------------------------
 // Local helper types
@@ -1259,7 +1261,7 @@ export const useEditorStore = defineStore('editor', {
       }
     },
 
-    MOVE_FILE_TO(): void {
+    async MOVE_FILE_TO(): Promise<void> {
       if (!this.currentFile) return
       this.flushActiveEditor()
       const projectStore = useProjectStore()
@@ -1278,18 +1280,54 @@ export const useEditorStore = defineStore('editor', {
           deepClone(options),
           defaultPath
         )
-      } else {
-        // if not, move to a new(maybe) folder
-        window.electron.ipcRenderer.send('mt::response-file-move-to', { id, pathname })
+        return
       }
+      const targetPath = await window.fileUtils.pickMoveDestination(pathname)
+      if (!targetPath || targetPath === pathname) return
+      const openTabs = this.GET_OPEN_TABS_FOR_ASSETS_CHECK()
+      const rootPath = projectStore.projectTree?.pathname ?? null
+      await runAssetsGuardedRename({
+        tabId: id,
+        fromPath: pathname,
+        toPath: targetPath,
+        rootPath,
+        openTabs,
+        fallbackRename: async() => {
+          const res = await window.assetsRename.execute({
+            tabId: id,
+            fromPath: pathname,
+            toPath: targetPath,
+            rootPath,
+            renameAssetsDir: false,
+            openTabs
+          })
+          if (!res.ok) {
+            notice.notify({
+              title: 'Move failed',
+              type: 'error',
+              message: res.error || 'Could not move file'
+            })
+          }
+        },
+        onExecuted: (result) => {
+          this.APPLY_ASSETS_RENAME_RESULT(result)
+        },
+        onAborted: (message) => {
+          notice.notify({
+            title: t('editor.assetsRename.abortedTitle'),
+            type: 'error',
+            message
+          })
+        }
+      })
     },
 
     LISTEN_FOR_MOVE_TO(): void {
       window.electron.ipcRenderer.on('mt::editor-move-file', () => {
-        this.MOVE_FILE_TO()
+        void this.MOVE_FILE_TO()
       })
       bus.on('mt::editor-move-file', () => {
-        this.MOVE_FILE_TO()
+        void this.MOVE_FILE_TO()
       })
     },
 
@@ -1300,6 +1338,47 @@ export const useEditorStore = defineStore('editor', {
       bus.on('mt::editor-rename-file', () => {
         this.RESPONSE_FOR_RENAME()
       })
+      window.assetsRename?.onTabsProbeRequest?.((requestId) => {
+        this.flushActiveEditor()
+        window.assetsRename?.respondTabsProbe?.(requestId, this.GET_OPEN_TABS_FOR_ASSETS_CHECK())
+      })
+    },
+
+    GET_OPEN_TABS_FOR_ASSETS_CHECK(): AssetsRenameOpenTabInput[] {
+      return this.tabs
+        .filter((tab) => Boolean(tab.pathname))
+        .map((tab) => ({
+          tabId: tab.id,
+          pathname: tab.pathname,
+          markdown: tab.markdown,
+          isSaved: tab.isSaved
+        }))
+    },
+
+    APPLY_ASSETS_RENAME_RESULT(result: AssetsRenameExecuteResult): void {
+      if (result.rewrittenMarkdown === undefined || result.rewrittenCount <= 0) {
+        return
+      }
+      const tab = this.tabs.find(
+        (candidate) =>
+          window.fileUtils.isSamePathSync(candidate.pathname, result.toPath) ||
+          window.fileUtils.isSamePathSync(candidate.pathname, result.fromPath)
+      )
+      if (!tab) return
+      const nextMarkdown = result.rewrittenMarkdown
+      if (tab.markdown === nextMarkdown) return
+      tab.markdown = nextMarkdown
+      if (this.currentFile?.id === tab.id) {
+        bus.emit('file-changed', {
+          id: tab.id,
+          markdown: tab.markdown,
+          cursor: tab.cursor,
+          muyaIndexCursor: tab.muyaIndexCursor,
+          history: tab.history,
+          scrollTop: tab.scrollTop,
+          viewportAnchorSlug: tab.viewportAnchorSlug
+        })
+      }
     },
 
     RESPONSE_FOR_RENAME(): void {
@@ -1327,16 +1406,38 @@ export const useEditorStore = defineStore('editor', {
     },
 
     // ask for main process to rename this file to a new name `newFilename`
-    RENAME(newFilename: string): void {
+    async RENAME(newFilename: string): Promise<void> {
       if (!this.currentFile) return
+      this.flushActiveEditor()
       const { id, pathname, filename } = this.currentFile
       if (typeof filename === 'string' && filename !== newFilename) {
         const newPathname = window.path.join(window.path.dirname(pathname), newFilename)
-        window.electron.ipcRenderer.send('mt::rename', {
-          id,
-          pathname,
-          newPathname,
-          currentFile: deepClone(this.currentFile)
+        const projectStore = useProjectStore()
+        const rootPath = projectStore.projectTree?.pathname ?? null
+        await runAssetsGuardedRename({
+          tabId: id,
+          fromPath: pathname,
+          toPath: newPathname,
+          rootPath,
+          openTabs: this.GET_OPEN_TABS_FOR_ASSETS_CHECK(),
+          fallbackRename: () => {
+            window.electron.ipcRenderer.send('mt::rename', {
+              id,
+              pathname,
+              newPathname,
+              currentFile: deepClone(this.currentFile)
+            })
+          },
+          onExecuted: (result) => {
+            this.APPLY_ASSETS_RENAME_RESULT(result)
+          },
+          onAborted: (message) => {
+            notice.notify({
+              title: t('editor.assetsRename.abortedTitle'),
+              type: 'error',
+              message
+            })
+          }
         })
       }
     },
