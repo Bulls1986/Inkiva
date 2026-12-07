@@ -1,3 +1,5 @@
+import { buildFormattedImageFilename } from '@shared/imageNaming'
+
 export type FileCreateType = 'file' | 'directory'
 export type PasteType = 'cut' | 'copy'
 export type HashType = 'sha1' | 'sha256' | 'sha512'
@@ -63,12 +65,20 @@ export const getHash = async(
 export const getContentHash = (content: string | Uint8Array | ArrayBuffer): Promise<string> =>
   getHash(content, 'utf8', 'sha1')
 
+export interface MoveImageNamingOptions {
+  useFormattedNaming?: boolean
+  template?: string
+  customName?: string
+  docFilename?: string
+}
+
 export const moveImageToFolder = async(
   pathname: string,
   image: string | File,
   outputDir: string,
   isRelative = false,
-  currentPathname: string | null = null
+  currentPathname: string | null = null,
+  naming?: MoveImageNamingOptions
 ): Promise<string> => {
   await window.fileUtils.ensureDir(outputDir)
   const toResult = (absolutePath: string) =>
@@ -78,6 +88,7 @@ export const moveImageToFolder = async(
         .split(window.path.sep)
         .join('/')
       : absolutePath
+  const useFormattedNaming = Boolean(naming?.useFormattedNaming)
   const isPath = typeof image === 'string'
   if (isPath) {
     // Unsaved tabs have no filesystem anchor. An absolute image path remains
@@ -92,10 +103,35 @@ export const moveImageToFolder = async(
     const isImage = await window.fileUtils.isImageFile(imagePath)
     if (isImage) {
       const filename = window.path.basename(imagePath)
-      const ext = window.path.extname(imagePath)
+      const ext = window.path.extname(imagePath) || '.png'
       const noHashPath = window.path.join(outputDir, filename)
       if (noHashPath === imagePath) {
         return toResult(imagePath)
+      }
+      if (useFormattedNaming) {
+        let hashSource: string | Uint8Array | ArrayBuffer = imagePath
+        try {
+          hashSource = await window.fileUtils.readFile(imagePath)
+        } catch {
+          // Fall back to path string hash if byte read is unavailable.
+        }
+        const hash8 = (await getContentHash(hashSource)).slice(0, 8)
+        const built = buildFormattedImageFilename({
+          template: naming?.template,
+          customName: naming?.customName,
+          docFilename:
+            naming?.docFilename ??
+            (currentPathname ? window.path.basename(currentPathname) : 'untitled'),
+          hash8,
+          ext
+        })
+        const saved = await window.fileUtils.copyImageUnique({
+          outputDir,
+          baseName: built.sanitizedBase,
+          ext: built.sanitizedExt,
+          srcPath: imagePath
+        })
+        return toResult(saved.filePath)
       }
       const hash = await getContentHash(imagePath)
       const hashFilePath = window.path.join(outputDir, `${hash}-${window.crypto.randomUUID()}${ext}`)
@@ -106,9 +142,29 @@ export const moveImageToFolder = async(
     }
   } else {
     const file = image as File
+    const buffer = new Uint8Array(await file.arrayBuffer())
+    if (useFormattedNaming) {
+      const ext = window.path.extname(file.name) || '.png'
+      const hash8 = (await getContentHash(buffer)).slice(0, 8)
+      const built = buildFormattedImageFilename({
+        template: naming?.template,
+        customName: naming?.customName,
+        docFilename:
+          naming?.docFilename ??
+          (currentPathname ? window.path.basename(currentPathname) : 'untitled'),
+        hash8,
+        ext
+      })
+      const saved = await window.fileUtils.saveImageUnique({
+        outputDir,
+        baseName: built.sanitizedBase,
+        ext: built.sanitizedExt,
+        data: buffer
+      })
+      return toResult(saved.filePath)
+    }
     const imagePath = window.path.join(outputDir, `${formatTimestamp()}-${window.crypto.randomUUID()}-${window.path.basename(file.name)}`)
 
-    const buffer = new Uint8Array(await file.arrayBuffer())
     await window.fileUtils.writeFileNew(imagePath, buffer)
 
     return toResult(imagePath)

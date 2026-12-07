@@ -1,0 +1,817 @@
+import type fs from 'node:fs'
+import fsPromises from 'node:fs/promises'
+import path from 'node:path'
+import writeFileAtomic from 'write-file-atomic'
+import { parseStandardRelativeMarkdownResources } from '../documentIntelligence/markdownLinks'
+import type {
+  AssetsRenameExecuteRequest,
+  AssetsRenameExecuteResult,
+  AssetsRenameInspectRequest,
+  AssetsRenameInspectResult,
+  AssetsRenameOpenTabInput
+} from '@shared/types/assetsRename'
+
+const MARKDOWN_EXT_RE = /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdtxt|mdtext)$/i
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.hg',
+  '.svn',
+  'dist',
+  'out',
+  '.worktrees'
+])
+const MAX_WALK_DEPTH = 32
+const MAX_SCAN_FILES = 10_000
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+const IMAGE_FILE_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|ico|avif|tiff?)$/i
+
+export interface OpenTabsProbeResult {
+  ok: boolean
+  tabs: AssetsRenameOpenTabInput[]
+  reason?: string
+}
+
+export interface AssetsRenameServiceOptions {
+  renamePath?: (src: string, dest: string) => Promise<void>
+  readDirectory?: (dirPath: string) => Promise<fs.Dirent[]>
+  readTextFile?: (filePath: string) => Promise<string>
+  writeTextFile?: (filePath: string, content: string) => Promise<void>
+  pathExists?: (targetPath: string) => Promise<boolean>
+  isDirectory?: (targetPath: string) => Promise<boolean>
+  statFileSize?: (filePath: string) => Promise<number>
+  probeOpenTabs?: () => Promise<OpenTabsProbeResult>
+}
+
+interface ResourceSpan {
+  start: number
+  end: number
+  rawDestination: string
+  wrapAngleBrackets: boolean
+}
+
+const isCaseInsensitivePlatform = (): boolean =>
+  process.platform === 'win32' || process.platform === 'darwin'
+
+const normalizeComparePath = (targetPath: string): string => {
+  const resolved = path.resolve(targetPath)
+  return isCaseInsensitivePlatform() ? resolved.toLowerCase() : resolved
+}
+
+const isCaseOnlyRename = (src: string, dest: string): boolean => {
+  const srcResolved = path.resolve(src)
+  const destResolved = path.resolve(dest)
+  return (
+    srcResolved !== destResolved &&
+    srcResolved.toLowerCase() === destResolved.toLowerCase()
+  )
+}
+
+const isChildOrSamePath = (parentDir: string, candidate: string): boolean => {
+  const normParent = normalizeComparePath(parentDir)
+  const normCandidate = normalizeComparePath(candidate)
+  if (normParent === normCandidate) return true
+  const rel = path.relative(normParent, normCandidate)
+  return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+const toPosixPath = (value: string): string => value.split(path.sep).join('/')
+
+const splitQueryAndFragment = (destination: string): { pathPart: string; suffix: string } => {
+  const qIdx = destination.indexOf('?')
+  const hIdx = destination.indexOf('#')
+  let cut = -1
+  if (qIdx !== -1 && hIdx !== -1) cut = Math.min(qIdx, hIdx)
+  else if (qIdx !== -1) cut = qIdx
+  else if (hIdx !== -1) cut = hIdx
+  if (cut === -1) return { pathPart: destination, suffix: '' }
+  return {
+    pathPart: destination.slice(0, cut),
+    suffix: destination.slice(cut)
+  }
+}
+
+const decodeSafe = (value: string): string => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+const maskCodeRegionsForHtmlAndRefs = (source: string): string => {
+  const chars = Array.from(source)
+  const maskRange = (start: number, end: number): void => {
+    for (let i = start; i < end && i < chars.length; i += 1) {
+      if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' '
+    }
+  }
+
+  // Mask fenced code blocks ``` or ~~~
+  const fenceRe = /^ {0,3}(`{3,}|~{3,})[^\n]*$/gm
+  let match: RegExpExecArray | null
+  while ((match = fenceRe.exec(source)) !== null) {
+    const markerChar = match[1][0]
+    const markerLen = match[1].length
+    const bodyStart = match.index + match[0].length
+    const closeRe = new RegExp(`^ {0,3}${markerChar}{${markerLen},}[ \\t]*$`, 'gm')
+    closeRe.lastIndex = bodyStart
+    const closeMatch = closeRe.exec(source)
+    const end = closeMatch ? closeMatch.index + closeMatch[0].length : source.length
+    maskRange(match.index, end)
+    fenceRe.lastIndex = end
+  }
+
+  return chars.join('')
+}
+
+const extractFrontmatterSpans = (markdown: string): ResourceSpan[] => {
+  const fmMatch = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(markdown)
+  if (!fmMatch) return []
+  const bodyStart = fmMatch[1].length
+  const body = fmMatch[2]
+  const spans: ResourceSpan[] = []
+  const lineRe = /^([A-Za-z0-9_.-]+:\s*)(['"]?)([^\r\n'"]+)(\2)\s*$/gm
+  let m: RegExpExecArray | null
+  while ((m = lineRe.exec(body)) !== null) {
+    const rawVal = m[3].trim()
+    if (!rawVal || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawVal) || rawVal.startsWith('#')) {
+      continue
+    }
+    const start = bodyStart + m.index + m[1].length + m[2].length
+    const end = start + m[3].length
+    spans.push({
+      start,
+      end,
+      rawDestination: rawVal,
+      wrapAngleBrackets: false
+    })
+  }
+  return spans
+}
+
+const extractReferenceDefinitionSpans = (masked: string, source: string): ResourceSpan[] => {
+  const spans: ResourceSpan[] = []
+  const refRe = /^ {0,3}\[[^\]]+\]:[ \t]*(?:<([^>\r\n]+)>|([^\s\r\n]+))/gm
+  let m: RegExpExecArray | null
+  while ((m = refRe.exec(masked)) !== null) {
+    const angleDest = m[1]
+    const bareDest = m[2]
+    const dest = angleDest ?? bareDest
+    if (!dest) continue
+    const offsetInMatch = m[0].lastIndexOf(dest)
+    const start = m.index + offsetInMatch
+    const end = start + dest.length
+    spans.push({
+      start,
+      end,
+      rawDestination: source.slice(start, end),
+      wrapAngleBrackets: Boolean(angleDest)
+    })
+  }
+  return spans
+}
+
+const extractHtmlImageSpans = (masked: string, source: string): ResourceSpan[] => {
+  const spans: ResourceSpan[] = []
+  const attrRe = /<(?:img|source)\b[^>]*?\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/gi
+  let m: RegExpExecArray | null
+  while ((m = attrRe.exec(masked)) !== null) {
+    const dest = m[1] ?? m[2]
+    if (!dest) continue
+    const idxInMatch = m[0].lastIndexOf(dest)
+    const start = m.index + idxInMatch
+    const end = start + dest.length
+    spans.push({
+      start,
+      end,
+      rawDestination: source.slice(start, end),
+      wrapAngleBrackets: false
+    })
+  }
+  return spans
+}
+
+export const collectRelativeResourceSpans = (markdown: string): ResourceSpan[] => {
+  const masked = maskCodeRegionsForHtmlAndRefs(markdown)
+  const spans: ResourceSpan[] = []
+
+  // 1. Standard inline markdown links & images (masked automatically against code & frontmatter)
+  for (const item of parseStandardRelativeMarkdownResources(markdown)) {
+    const rawSlice = markdown.slice(item.destinationStart, item.destinationEnd)
+    const wrapAngleBrackets = rawSlice.startsWith('<') && rawSlice.endsWith('>')
+    const start = wrapAngleBrackets ? item.destinationStart + 1 : item.destinationStart
+    const end = wrapAngleBrackets ? item.destinationEnd - 1 : item.destinationEnd
+    spans.push({
+      start,
+      end,
+      rawDestination: markdown.slice(start, end),
+      wrapAngleBrackets
+    })
+  }
+
+  // 2. Reference-style definitions
+  spans.push(...extractReferenceDefinitionSpans(masked, markdown))
+
+  // 3. HTML <img> / <source>
+  spans.push(...extractHtmlImageSpans(masked, markdown))
+
+  // 4. Frontmatter properties
+  spans.push(...extractFrontmatterSpans(markdown))
+
+  // Deduplicate overlapping ranges, keeping earliest match
+  spans.sort((a, b) => a.start - b.start || a.end - b.end)
+  const deduped: ResourceSpan[] = []
+  for (const span of spans) {
+    const prev = deduped[deduped.length - 1]
+    if (prev && span.start < prev.end) continue
+    deduped.push(span)
+  }
+  return deduped
+}
+
+const doesSpanPointToAssetsDir = (
+  rawDestination: string,
+  docDir: string,
+  oldAssetsDir: string
+): boolean => {
+  const { pathPart } = splitQueryAndFragment(rawDestination.trim())
+  const cleaned = decodeSafe(pathPart.replace(/\\([\\()<>#\s])/g, '$1'))
+  if (!cleaned || cleaned.startsWith('/') || cleaned.startsWith('//')) return false
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned)) return false
+  const resolved = path.resolve(docDir, cleaned)
+  return isChildOrSamePath(oldAssetsDir, resolved)
+}
+
+export const rewriteDocumentAssetLinks = (options: {
+  markdown: string
+  fromDocPath: string
+  toDocPath: string
+  oldAssetsDir: string
+  targetAssetsDir: string
+}): { markdown: string; rewrittenCount: number } => {
+  const { markdown, fromDocPath, toDocPath, oldAssetsDir, targetAssetsDir } = options
+  const fromDir = path.dirname(fromDocPath)
+  const toDir = path.dirname(toDocPath)
+  const sameParentDir = normalizeComparePath(fromDir) === normalizeComparePath(toDir)
+
+  if (sameParentDir && normalizeComparePath(oldAssetsDir) === normalizeComparePath(targetAssetsDir) && path.resolve(oldAssetsDir) === path.resolve(targetAssetsDir)) {
+    return { markdown, rewrittenCount: 0 }
+  }
+
+  const spans = collectRelativeResourceSpans(markdown)
+  if (spans.length === 0) return { markdown, rewrittenCount: 0 }
+
+  let rewrittenCount = 0
+  let cursor = 0
+  const chunks: string[] = []
+
+  for (const span of spans) {
+    const { pathPart, suffix } = splitQueryAndFragment(span.rawDestination.trim())
+    const unescaped = pathPart.replace(/\\([\\()<>#\s])/g, '$1')
+    const decoded = decodeSafe(unescaped)
+    if (!decoded || decoded.startsWith('/') || decoded.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)) {
+      continue
+    }
+    const resolvedTarget = path.resolve(fromDir, decoded)
+    if (!isChildOrSamePath(oldAssetsDir, resolvedTarget)) {
+      continue
+    }
+
+    const insideRel = path.relative(oldAssetsDir, resolvedTarget)
+    const remappedAbsolute = path.resolve(targetAssetsDir, insideRel)
+    let newRel = toPosixPath(path.relative(toDir, remappedAbsolute))
+
+    const hadDotSlash = unescaped.startsWith('./') || unescaped.startsWith('.\\')
+    if (hadDotSlash && !newRel.startsWith('./') && !newRel.startsWith('../')) {
+      newRel = `./${newRel}`
+    }
+
+    // Preserve %20 encoding style if the original destination encoded spaces
+    if (pathPart.includes('%20')) {
+      newRel = newRel.replace(/ /g, '%20')
+    }
+
+    const replacement = `${newRel}${suffix}`
+    if (replacement !== span.rawDestination) {
+      chunks.push(markdown.slice(cursor, span.start))
+      chunks.push(replacement)
+      cursor = span.end
+      rewrittenCount += 1
+    }
+  }
+
+  if (rewrittenCount === 0) {
+    return { markdown, rewrittenCount: 0 }
+  }
+  chunks.push(markdown.slice(cursor))
+  return {
+    markdown: chunks.join(''),
+    rewrittenCount
+  }
+}
+
+export class AssetsRenameService {
+  private readonly _renamePath: (src: string, dest: string) => Promise<void>
+  private readonly _readDirectory: (dirPath: string) => Promise<fs.Dirent[]>
+  private readonly _readTextFile: (filePath: string) => Promise<string>
+  private readonly _writeTextFile: (filePath: string, content: string) => Promise<void>
+  private readonly _pathExists: (targetPath: string) => Promise<boolean>
+  private readonly _isDirectory: (targetPath: string) => Promise<boolean>
+  private readonly _statFileSize: (filePath: string) => Promise<number>
+  private readonly _probeOpenTabs?: () => Promise<OpenTabsProbeResult>
+
+  constructor(options: AssetsRenameServiceOptions = {}) {
+    this._renamePath = options.renamePath ?? ((src, dest) => fsPromises.rename(src, dest))
+    this._readDirectory =
+      options.readDirectory ?? ((dirPath) => fsPromises.readdir(dirPath, { withFileTypes: true }))
+    this._readTextFile =
+      options.readTextFile ?? ((filePath) => fsPromises.readFile(filePath, 'utf8'))
+    this._writeTextFile =
+      options.writeTextFile ??
+      (async(filePath, content) => {
+        let lastErr: unknown
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            await writeFileAtomic(filePath, content, { encoding: 'utf8' })
+            return
+          } catch (err) {
+            lastErr = err
+            const code = (err as { code?: string })?.code
+            if (code !== 'EPERM' && code !== 'EBUSY') throw err
+            await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)))
+          }
+        }
+        throw lastErr
+      })
+    this._pathExists =
+      options.pathExists ??
+      (async(targetPath) => {
+        try {
+          await fsPromises.lstat(targetPath)
+          return true
+        } catch {
+          return false
+        }
+      })
+    this._isDirectory =
+      options.isDirectory ??
+      (async(targetPath) => {
+        try {
+          const stat = await fsPromises.stat(targetPath)
+          return stat.isDirectory()
+        } catch {
+          return false
+        }
+      })
+    this._statFileSize =
+      options.statFileSize ??
+      (async(filePath) => {
+        const stat = await fsPromises.stat(filePath)
+        return stat.size
+      })
+    this._probeOpenTabs = options.probeOpenTabs
+  }
+
+  private static computeCompanionAssetsDir(docPath: string): {
+    dirPath: string
+    dirName: string
+  } {
+    const parsed = path.parse(docPath)
+    const dirName = `${parsed.name}.assets`
+    return {
+      dirPath: path.join(parsed.dir, dirName),
+      dirName
+    }
+  }
+
+  private async countFilesInAssetsDir(assetsDir: string): Promise<{ count: number; ok: boolean }> {
+    let count = 0
+    const walk = async(dir: string, depth: number): Promise<boolean> => {
+      if (depth > MAX_WALK_DEPTH) return false
+      let entries: fs.Dirent[]
+      try {
+        entries = await this._readDirectory(dir)
+      } catch {
+        return false
+      }
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) return false
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+          const subOk = await walk(full, depth + 1)
+          if (!subOk) return false
+        } else if (entry.isFile()) {
+          if (IMAGE_FILE_EXT_RE.test(entry.name) || !entry.name.startsWith('.')) {
+            count += 1
+          }
+        }
+      }
+      return true
+    }
+    const ok = await walk(assetsDir, 0)
+    return { count, ok }
+  }
+
+  private async collectWorkspaceMarkdownFiles(
+    fromPath: string,
+    rootPath?: string | null
+  ): Promise<{ files: string[]; failClosedReason: string | null }> {
+    const files: string[] = []
+    if (!rootPath) {
+      // Without a workspace root, probe immediate sibling markdown files in parent dir.
+      const parentDir = path.dirname(fromPath)
+      try {
+        const entries = await this._readDirectory(parentDir)
+        for (const entry of entries) {
+          if (entry.isFile() && MARKDOWN_EXT_RE.test(entry.name)) {
+            files.push(path.join(parentDir, entry.name))
+          }
+        }
+        return { files, failClosedReason: null }
+      } catch {
+        return {
+          files,
+          failClosedReason: `Unable to read parent directory "${parentDir}"; treating .assets as shared.`
+        }
+      }
+    }
+
+    let walkCount = 0
+    const walk = async(dir: string, depth: number): Promise<string | null> => {
+      if (depth > MAX_WALK_DEPTH) {
+        return 'Workspace scan exceeded max directory depth; treating .assets as shared.'
+      }
+      let entries: fs.Dirent[]
+      try {
+        entries = await this._readDirectory(dir)
+      } catch {
+        return `Unable to read directory "${dir}"; treating .assets as shared.`
+      }
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) continue
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (SKIP_DIRS.has(entry.name)) continue
+          const reason = await walk(full, depth + 1)
+          if (reason) return reason
+        } else if (entry.isFile() && MARKDOWN_EXT_RE.test(entry.name)) {
+          walkCount += 1
+          if (walkCount > MAX_SCAN_FILES) {
+            return `Workspace scan exceeded ${MAX_SCAN_FILES} Markdown files; treating .assets as shared.`
+          }
+          files.push(full)
+        }
+      }
+      return null
+    }
+
+    const failClosedReason = await walk(rootPath, 0)
+    return { files, failClosedReason }
+  }
+
+  async inspect(request: AssetsRenameInspectRequest): Promise<AssetsRenameInspectResult> {
+    const fromPath = path.resolve(request.fromPath)
+    const toPath = path.resolve(request.toPath)
+    const oldAssets = AssetsRenameService.computeCompanionAssetsDir(fromPath)
+    const newAssets = AssetsRenameService.computeCompanionAssetsDir(toPath)
+
+    const hasAssetsDir = await this._isDirectory(oldAssets.dirPath)
+    if (!hasAssetsDir) {
+      return {
+        hasAssetsDir: false,
+        oldAssetsDir: null,
+        newAssetsDir: null,
+        oldAssetsName: null,
+        newAssetsName: null,
+        imageCount: 0,
+        isShared: false,
+        isFailClosedShared: false,
+        sharedByDocuments: [],
+        referenceCountInSourceDoc: 0,
+        warnings: []
+      }
+    }
+
+    const warnings: string[] = []
+    let isFailClosedShared = false
+
+    const assetStats = await this.countFilesInAssetsDir(oldAssets.dirPath)
+    if (!assetStats.ok) {
+      isFailClosedShared = true
+      warnings.push('Unable to inspect all entries in the companion .assets directory; treated as shared.')
+    }
+
+    // Gather open tabs across windows
+    const openTabsMap = new Map<string, AssetsRenameOpenTabInput>()
+    if (request.openTabs) {
+      for (const tab of request.openTabs) {
+        if (tab.pathname) {
+          openTabsMap.set(normalizeComparePath(tab.pathname), tab)
+        }
+      }
+    }
+    if (this._probeOpenTabs) {
+      try {
+        const probe = await this._probeOpenTabs()
+        if (!probe.ok) {
+          isFailClosedShared = true
+          warnings.push(
+            probe.reason || 'Failed to probe all open editor windows; treated .assets as shared.'
+          )
+        }
+        for (const tab of probe.tabs) {
+          if (tab.pathname) {
+            openTabsMap.set(normalizeComparePath(tab.pathname), tab)
+          }
+        }
+      } catch {
+        isFailClosedShared = true
+        warnings.push('Open editor window probe threw an error; treated .assets as shared.')
+      }
+    }
+
+    // Count references in source document itself
+    let referenceCountInSourceDoc = 0
+    const fromKey = normalizeComparePath(fromPath)
+    const sourceOpenTab = openTabsMap.get(fromKey)
+    try {
+      const sourceMarkdown = sourceOpenTab
+        ? sourceOpenTab.markdown
+        : await this._readTextFile(fromPath)
+      const sourceDir = path.dirname(fromPath)
+      for (const span of collectRelativeResourceSpans(sourceMarkdown)) {
+        if (doesSpanPointToAssetsDir(span.rawDestination, sourceDir, oldAssets.dirPath)) {
+          referenceCountInSourceDoc += 1
+        }
+      }
+    } catch {
+      warnings.push(`Could not read source document "${path.basename(fromPath)}".`)
+    }
+
+    // Scan workspace files & cross-window open tabs for shared references
+    const { files: diskFiles, failClosedReason } = await this.collectWorkspaceMarkdownFiles(
+      fromPath,
+      request.rootPath
+    )
+    if (failClosedReason) {
+      isFailClosedShared = true
+      warnings.push(failClosedReason)
+    }
+
+    const candidateDocs = new Set<string>(diskFiles.map((f) => path.resolve(f)))
+    for (const tab of openTabsMap.values()) {
+      if (tab.pathname) candidateDocs.add(path.resolve(tab.pathname))
+    }
+
+    const sharedBySet = new Set<string>()
+    for (const docPath of candidateDocs) {
+      const docKey = normalizeComparePath(docPath)
+      if (docKey === fromKey) continue
+
+      const openTab = openTabsMap.get(docKey)
+      let content: string
+      try {
+        if (openTab && !openTab.isSaved) {
+          content = openTab.markdown
+        } else {
+          const size = await this._statFileSize(docPath)
+          if (size > MAX_FILE_BYTES) {
+            isFailClosedShared = true
+            warnings.push(
+              `Skipped oversized file "${path.basename(docPath)}" (>10 MB); treated .assets as shared.`
+            )
+            continue
+          }
+          content = await this._readTextFile(docPath)
+        }
+      } catch {
+        isFailClosedShared = true
+        warnings.push(
+          `Unable to read "${path.basename(docPath)}" during reference check; treated .assets as shared.`
+        )
+        continue
+      }
+
+      const docDir = path.dirname(docPath)
+      const spans = collectRelativeResourceSpans(content)
+      if (spans.some((span) => doesSpanPointToAssetsDir(span.rawDestination, docDir, oldAssets.dirPath))) {
+        const displayLabel = request.rootPath
+          ? toPosixPath(path.relative(request.rootPath, docPath))
+          : path.basename(docPath)
+        sharedBySet.add(displayLabel || path.basename(docPath))
+      }
+    }
+
+    const sharedByDocuments = Array.from(sharedBySet).sort()
+    const isShared = isFailClosedShared || sharedByDocuments.length > 0
+
+    return {
+      hasAssetsDir: true,
+      oldAssetsDir: oldAssets.dirPath,
+      newAssetsDir: newAssets.dirPath,
+      oldAssetsName: oldAssets.dirName,
+      newAssetsName: newAssets.dirName,
+      imageCount: assetStats.count,
+      isShared,
+      isFailClosedShared,
+      sharedByDocuments,
+      referenceCountInSourceDoc,
+      warnings
+    }
+  }
+
+  private async renameWithCaseSupport(src: string, dest: string): Promise<void> {
+    if (path.resolve(src) === path.resolve(dest)) return
+    if (isCaseOnlyRename(src, dest)) {
+      const parsed = path.parse(dest)
+      const tempPath = path.join(
+        parsed.dir,
+        `.inkiva-case-tmp-${Date.now()}-${process.pid}-${Math.random().toString(16).slice(2, 8)}${parsed.ext}`
+      )
+      await this._renamePath(src, tempPath)
+      try {
+        await this._renamePath(tempPath, dest)
+      } catch (err) {
+        try {
+          await this._renamePath(tempPath, src)
+        } catch {
+          // Best-effort rollback
+        }
+        throw err
+      }
+      return
+    }
+    await this._renamePath(src, dest)
+  }
+
+  async execute(request: AssetsRenameExecuteRequest): Promise<AssetsRenameExecuteResult> {
+    const fromPath = path.resolve(request.fromPath)
+    const toPath = path.resolve(request.toPath)
+
+    // TOCTOU re-inspection immediately before mutating filesystem
+    const inspection = await this.inspect({
+      fromPath,
+      toPath,
+      rootPath: request.rootPath,
+      openTabs: request.openTabs
+    })
+
+    const oldAssetsDir = inspection.oldAssetsDir
+    const newAssetsDir = inspection.newAssetsDir
+    const shouldRenameAssets =
+      inspection.hasAssetsDir &&
+      oldAssetsDir !== null &&
+      newAssetsDir !== null &&
+      request.renameAssetsDir &&
+      !inspection.isShared &&
+      path.resolve(oldAssetsDir) !== path.resolve(newAssetsDir)
+
+    let assetsRenamed = false
+
+    // Check target document collision unless case-only rename
+    if (!isCaseOnlyRename(fromPath, toPath) && (await this._pathExists(toPath))) {
+      return {
+        ok: false,
+        error: `Target document already exists: "${path.basename(toPath)}"`,
+        assetsRenamed: false,
+        oldAssetsDir,
+        newAssetsDir,
+        fromPath,
+        toPath,
+        rewrittenCount: 0,
+        isShared: inspection.isShared,
+        sharedByDocuments: inspection.sharedByDocuments
+      }
+    }
+
+    // CE-05 Step 1: Rename .assets directory FIRST before touching .md
+    if (shouldRenameAssets && oldAssetsDir && newAssetsDir) {
+      if (!isCaseOnlyRename(oldAssetsDir, newAssetsDir) && (await this._pathExists(newAssetsDir))) {
+        return {
+          ok: false,
+          error: `Target assets directory already exists: "${path.basename(newAssetsDir)}"`,
+          assetsRenamed: false,
+          oldAssetsDir,
+          newAssetsDir,
+          fromPath,
+          toPath,
+          rewrittenCount: 0,
+          isShared: inspection.isShared,
+          sharedByDocuments: inspection.sharedByDocuments
+        }
+      }
+
+      try {
+        await this.renameWithCaseSupport(oldAssetsDir, newAssetsDir)
+        assetsRenamed = true
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+          assetsRenamed: false,
+          oldAssetsDir,
+          newAssetsDir,
+          fromPath,
+          toPath,
+          rewrittenCount: 0,
+          isShared: inspection.isShared,
+          sharedByDocuments: inspection.sharedByDocuments
+        }
+      }
+    }
+
+    // CE-05 Step 2: Rename .md file
+    try {
+      await this.renameWithCaseSupport(fromPath, toPath)
+    } catch (error) {
+      if (assetsRenamed && oldAssetsDir && newAssetsDir) {
+        try {
+          await this.renameWithCaseSupport(newAssetsDir, oldAssetsDir)
+          assetsRenamed = false
+        } catch {
+          // Best-effort rollback
+        }
+      }
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        assetsRenamed: false,
+        oldAssetsDir,
+        newAssetsDir,
+        fromPath,
+        toPath,
+        rewrittenCount: 0,
+        isShared: inspection.isShared,
+        sharedByDocuments: inspection.sharedByDocuments
+      }
+    }
+
+    // CE-05 Step 3: Atomically update relative image references inside moved .md
+    let rewrittenMarkdown: string | undefined
+    let rewrittenCount = 0
+
+    if (inspection.hasAssetsDir && oldAssetsDir) {
+      const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
+      try {
+        const diskContent = await this._readTextFile(toPath)
+        const diskRewrite = rewriteDocumentAssetLinks({
+          markdown: diskContent,
+          fromDocPath: fromPath,
+          toDocPath: toPath,
+          oldAssetsDir,
+          targetAssetsDir
+        })
+        if (diskRewrite.rewrittenCount > 0) {
+          await this._writeTextFile(toPath, diskRewrite.markdown)
+        }
+
+        const fromKey = normalizeComparePath(fromPath)
+        const activeTab = request.openTabs?.find(
+          (tab) => tab.pathname && normalizeComparePath(tab.pathname) === fromKey
+        )
+        if (activeTab && !activeTab.isSaved) {
+          const bufferRewrite = rewriteDocumentAssetLinks({
+            markdown: activeTab.markdown,
+            fromDocPath: fromPath,
+            toDocPath: toPath,
+            oldAssetsDir,
+            targetAssetsDir
+          })
+          rewrittenMarkdown = bufferRewrite.markdown
+          rewrittenCount = bufferRewrite.rewrittenCount
+        } else {
+          rewrittenMarkdown = diskRewrite.markdown
+          rewrittenCount = diskRewrite.rewrittenCount
+        }
+      } catch (err) {
+        return {
+          ok: true,
+          error: err instanceof Error ? err.message : String(err),
+          assetsRenamed,
+          oldAssetsDir,
+          newAssetsDir,
+          fromPath,
+          toPath,
+          rewrittenMarkdown,
+          rewrittenCount,
+          isShared: inspection.isShared,
+          sharedByDocuments: inspection.sharedByDocuments
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      assetsRenamed,
+      oldAssetsDir,
+      newAssetsDir,
+      fromPath,
+      toPath,
+      rewrittenMarkdown,
+      rewrittenCount,
+      isShared: inspection.isShared,
+      sharedByDocuments: inspection.sharedByDocuments
+    }
+  }
+}
