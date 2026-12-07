@@ -149,7 +149,7 @@
       "clearFormat": "Clear Formatting"
     },
     "theme": {
-      "theme": "&Theme",
+      "theme": "Theme",
       "dark": "Dark",
       "followThemDisabled": "Theme selection disabled when following system theme"
     }
