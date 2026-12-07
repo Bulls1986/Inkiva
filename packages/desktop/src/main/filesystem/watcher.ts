@@ -356,7 +356,7 @@ class Watcher {
       .on('unlinkDir', (pathname: string) => {
         if (!disposed) unlinkDir(win, pathname, type, emit)
       })
-      .on('raw', (event: string, subpath: string, details: unknown) => {
+      .on('raw', (event: string, subpath: string | null, details: unknown) => {
         if (globalThis.INKIVA_DEBUG_VERBOSE >= 3) {
           console.log('watcher: ', event, subpath, details)
         }
