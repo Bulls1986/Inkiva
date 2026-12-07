@@ -112,6 +112,55 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
         }
       },
       {
+        id: 'alertCalloutMenuItem',
+        label: t('menu.paragraph.alertCallout'),
+        submenu: [
+          {
+            id: 'alertNoteMenuItem',
+            label: t('menu.paragraph.alertNote'),
+            click(_menuItem, focusedWindow) {
+              actions.alertNote(focusedWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            id: 'alertTipMenuItem',
+            label: t('menu.paragraph.alertTip'),
+            click(_menuItem, focusedWindow) {
+              actions.alertTip(focusedWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            id: 'alertImportantMenuItem',
+            label: t('menu.paragraph.alertImportant'),
+            click(_menuItem, focusedWindow) {
+              actions.alertImportant(focusedWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            id: 'alertWarningMenuItem',
+            label: t('menu.paragraph.alertWarning'),
+            click(_menuItem, focusedWindow) {
+              actions.alertWarning(focusedWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            id: 'alertCautionMenuItem',
+            label: t('menu.paragraph.alertCaution'),
+            click(_menuItem, focusedWindow) {
+              actions.alertCaution(focusedWindow as BrowserWindow | undefined)
+            }
+          },
+          { type: 'separator' },
+          {
+            id: 'calloutTipMenuItem',
+            label: t('menu.paragraph.calloutTip'),
+            click(_menuItem, focusedWindow) {
+              actions.calloutTip(focusedWindow as BrowserWindow | undefined)
+            }
+          }
+        ]
+      },
+      {
         id: 'mathBlockMenuItem',
         label: t('menu.paragraph.mathBlock'),
         type: 'checkbox',

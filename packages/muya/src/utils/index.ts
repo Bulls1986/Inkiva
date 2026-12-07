@@ -3,6 +3,14 @@ import type Content from '../block/base/content';
 import type { Config } from './dompurify';
 import { EVENT_KEYS } from '../config';
 import runSanitize from './dompurify';
+import { stripYamlFrontmatterForWordCount } from './frontmatter';
+
+export type { IYamlFrontmatterAnalysis } from './frontmatter';
+export { analyzeYamlFrontmatter, stripYamlFrontmatterForWordCount } from './frontmatter';
+
+export interface IWordCountOptions {
+    excludeFrontmatter?: boolean;
+}
 
 interface IUnion {
     start: number;
@@ -184,18 +192,21 @@ export function escapeInBlockHtml(html: string) {
     );
 }
 
-export function wordCount(markdown: string) {
-    const paragraph = markdown.split(/\n{2,}/).filter(line => line).length;
+export function wordCount(markdown: string, options: IWordCountOptions = {}) {
+    const source = options.excludeFrontmatter
+        ? stripYamlFrontmatterForWordCount(markdown)
+        : markdown;
+    const paragraph = source.split(/\n{2,}/).filter(line => line).length;
     let word = 0;
     let character = 0;
     let all = 0;
 
-    const removedChinese = markdown.replace(/[\u4E00-\u9FA5]/g, '');
+    const removedChinese = source.replace(/[\u4E00-\u9FA5]/g, '');
     const tokens = removedChinese.split(/\s+/).filter(t => t);
-    const chineseWordLength = markdown.length - removedChinese.length;
+    const chineseWordLength = source.length - removedChinese.length;
     word += chineseWordLength + tokens.length;
     character += tokens.reduce((acc, t) => acc + t.length, 0) + chineseWordLength;
-    all += markdown.length;
+    all += source.length;
 
     return { word, paragraph, character, all };
 }

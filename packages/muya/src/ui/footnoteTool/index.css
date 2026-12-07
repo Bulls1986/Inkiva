@@ -1,34 +1,68 @@
-.mu-footnote-tool-container {
-    width: 300px;
+.mu-float-wrapper.mu-footnote-tool-container {
+    width: 340px;
+    overflow: visible;
 
     border-radius: var(--interaction-radius);
+
+    pointer-events: auto;
 }
 
 .mu-footnote-tool-container .mu-footnote-tool > div {
     display: flex;
-    align-items: center;
-    height: 35px;
-    padding: 0 10px;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
 
     color: var(--editor-color);
     font-size: 12px;
 }
 
-.mu-footnote-tool .text {
-    flex: 1;
-    overflow: hidden;
+.mu-footnote-tool .mu-footnote-tool-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
 
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    color: var(--text-secondary, var(--editor-color-50));
+    font-size: 11px;
+}
+
+.mu-footnote-tool .mu-footnote-tool-title {
+    font-weight: 600;
+}
+
+.mu-footnote-tool .mu-footnote-tool-missing {
+    display: flex;
+    align-items: center;
+}
+
+.mu-footnote-tool .text {
+    max-height: 96px;
+    overflow-y: auto;
+
+    color: var(--text-primary, var(--editor-color));
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.mu-footnote-tool .mu-footnote-tool-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
 }
 
 .mu-footnote-tool .btn {
-    display: inline-block;
-    width: 40px;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
 
-    color: var(--theme-color);
+    color: var(--color-accent-text, var(--theme-color));
     font-weight: 600;
-    text-align: right;
+    font-size: 11.5px;
+
+    background: var(--color-accent-soft, rgb(11 99 229 / 8%));
+    border-radius: var(--radius-sm, 4px);
 
     cursor: pointer;
 }

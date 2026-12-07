@@ -16,14 +16,15 @@ interface IFootnoteToolPayload {
     reference: ReferenceElement | null;
     identifier: string;
     footnotes: Map<string, Footnote>;
+    trigger?: 'hover' | 'focus' | 'click';
 }
 
-const PREVIEW_MAX_LENGTH = 100;
+const PREVIEW_MAX_LENGTH = 240;
 
 const defaultOptions: IBaseOptions = {
     placement: 'bottom',
     offsetOptions: {
-        mainAxis: 5,
+        mainAxis: 2,
         crossAxis: 0,
         alignmentAxis: 0,
     },
@@ -51,13 +52,38 @@ export class FootnoteTool extends BaseFloat {
         super.listen();
         const { eventCenter } = this.muya;
 
+        if (this.floatBox) {
+            const cancelHide = () => {
+                if (this._hideTimer) {
+                    clearTimeout(this._hideTimer);
+                    this._hideTimer = null;
+                }
+            };
+            eventCenter.attachDOMEvent(this.floatBox, 'mouseenter', cancelHide);
+            eventCenter.attachDOMEvent(this.floatBox, 'mouseover', cancelHide);
+            eventCenter.attachDOMEvent(this.floatBox, 'mousemove', cancelHide);
+            eventCenter.attachDOMEvent(this.floatBox, 'mouseleave', () => {
+                cancelHide();
+                this._hideTimer = setTimeout(() => this.hide(), 800);
+            });
+        }
+
         eventCenter.subscribe(
             'muya-footnote-tool',
             ((payload: IFootnoteToolPayload) => {
-                const { reference, identifier, footnotes } = payload;
+                const { reference, identifier, footnotes, trigger } = payload;
+                if (this._hideTimer) {
+                    clearTimeout(this._hideTimer);
+                    this._hideTimer = null;
+                }
                 if (reference) {
                     this._identifier = identifier;
                     this._footnotes = footnotes;
+                    if (trigger === 'hover' || trigger === 'focus') {
+                        this.show(reference);
+                        this._render();
+                        return;
+                    }
                     // Defer through a microtask so the originating click can
                     // finish bubbling before BaseFloat's document-click hide
                     // handler races the open. Without this the float opens
@@ -68,9 +94,7 @@ export class FootnoteTool extends BaseFloat {
                     }, 0);
                     return;
                 }
-                if (this._hideTimer)
-                    clearTimeout(this._hideTimer);
-                this._hideTimer = setTimeout(() => this.hide(), 500);
+                this._hideTimer = setTimeout(() => this.hide(), 1000);
             }) as (...args: unknown[]) => void,
         );
     }
@@ -78,28 +102,49 @@ export class FootnoteTool extends BaseFloat {
     private _render() {
         const hasFootnote = this._footnotes.has(this._identifier);
         let previewText = `Can't find footnote with syntax [^${this._identifier}]:`;
+        let lineNumber: number | null = null;
         if (hasFootnote) {
             const block = this._footnotes.get(this._identifier)!;
             const collected = collectFootnoteText(block);
             previewText = collected || 'Input the footnote definition...';
+            lineNumber = computeFootnoteLineNumber(this.muya, block);
         }
 
-        const textNode = h('span.text', previewText);
+        const headerLabel = `${this.muya.i18n.t('Footnote')} [^${this._identifier}]`;
+        const lineText = lineNumber !== null
+            ? this.muya.options?.locale?.name?.startsWith('zh')
+                ? ` · 第 ${lineNumber} 行`
+                : ` · ${this.muya.i18n.t('Line')} ${lineNumber}`
+            : '';
+
+        const header = h('div.mu-footnote-tool-head', [
+            h('span.mu-footnote-tool-title', `${headerLabel}${lineText}`),
+            h('span.mu-footnote-tool-badge', hasFootnote ? this.muya.i18n.t('Read-only preview') : ''),
+        ]);
+        const textNode = h('div.text', previewText);
         const button = h(
             'a.btn',
             {
+                attrs: {
+                    role: 'button',
+                    tabindex: '0',
+                },
                 on: {
                     click: (event: Event) => this._handleButtonClick(event, hasFootnote),
                 },
             },
-            hasFootnote ? 'Go to' : 'Create',
+            this.muya.i18n.t(hasFootnote ? 'Go to' : 'Create'),
         );
+        const footer = h('div.mu-footnote-tool-foot', [button]);
         const children = hasFootnote
-            ? [textNode, button]
+            ? [header, textNode, footer]
             : [
-                    h('span.icon-wrapper'),
-                    textNode,
-                    button,
+                    header,
+                    h('div.mu-footnote-tool-missing', [
+                        h('span.icon-wrapper'),
+                        textNode,
+                    ]),
+                    footer,
                 ];
 
         // Root stays plain `<div>` — BaseFloat already puts `mu-footnote-tool`
@@ -150,6 +195,38 @@ export class FootnoteTool extends BaseFloat {
     }
 }
 
+function computeFootnoteLineNumber(muya: Muya, block: Footnote): number | null {
+    const scrollPage = muya.editor?.scrollPage as
+        | { children?: { head?: (Parent & { next?: unknown; getState?: () => unknown }) | null } }
+        | undefined;
+    let child = scrollPage?.children?.head ?? null;
+    if (!child)
+        return null;
+
+    let lines = 1;
+    while (child) {
+        if (child === (block as unknown as Parent))
+            return lines;
+        const text = typeof child.getState === 'function'
+            ? extractLinesCount(child.getState())
+            : 1;
+        lines += text + 1;
+        child = (child.next as typeof child) ?? null;
+    }
+    return null;
+}
+
+function extractLinesCount(node: unknown): number {
+    if (!node || typeof node !== 'object')
+        return 1;
+    const obj = node as { text?: string; children?: unknown[] };
+    if (typeof obj.text === 'string')
+        return Math.max(1, obj.text.split(/\r?\n/).length);
+    if (Array.isArray(obj.children) && obj.children.length > 0)
+        return obj.children.reduce<number>((sum, item) => sum + extractLinesCount(item), 0);
+    return 1;
+}
+
 function collectFootnoteText(block: Footnote): string {
     // Real footnote blocks (Parent-derived) expose `depthFirstTraverse`. If a
     // caller passes a structurally-typed stand-in (ad-hoc probes / tests),
@@ -157,12 +234,12 @@ function collectFootnoteText(block: Footnote): string {
     if (typeof (block as { depthFirstTraverse?: unknown }).depthFirstTraverse !== 'function')
         return '';
 
-    let text = '';
+    const parts: string[] = [];
     block.depthFirstTraverse((node) => {
-        if (node.isContent())
-            text += node.text;
+        if (node.isContent() && node.text)
+            parts.push(node.text);
     });
-    return text.slice(0, PREVIEW_MAX_LENGTH);
+    return parts.join('\n').slice(0, PREVIEW_MAX_LENGTH);
 }
 
 export default FootnoteTool;

@@ -14,7 +14,7 @@ import { pickAuthorImageLocation } from '@shared/pdf/authorImageDimensions'
 import bus, { type BusEvents } from '../../bus'
 import { storeToRefs } from 'pinia'
 import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
-import { isMarkdownWysiwygTransitionSafe, wordCount as getWordCount } from '@muyajs/core'
+import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
 import { SourceSnapshotScheduler } from './sourceCodeHotPath'
@@ -198,7 +198,7 @@ const getMarkdownAndCursor = (cm: CMInstance) => {
 const commitWordCount = (id: string, markdown: string): void => {
   const revision = documentRevisionSnapshots.currentRevision(id)
   const wordCount = documentRevisionSnapshots.getWordCount(id, revision, () =>
-    getWordCount(markdown)
+    getWordCount(markdown, { excludeFrontmatter: preferencesStore.wordCountExcludeFrontmatter })
   )
   latestWordCount = wordCount
   editorStore.LISTEN_FOR_CONTENT_CHANGE({
@@ -379,6 +379,18 @@ const handleRedo = () => {
   }
 }
 
+const handleRenumberFootnotes = () => {
+  if (!isSourceSurface() || !editor.value) {
+    return
+  }
+
+  const current = editor.value.getValue() as string
+  const res = renumberNumericFootnotes(current)
+  if (res.changed) {
+    editor.value.setValue(res.markdown)
+  }
+}
+
 interface ImageActionPayload {
   id: string
   result: string
@@ -521,6 +533,17 @@ const handleSourceModeExitReadiness = (
   )
 }
 
+watch(
+  () => preferencesStore.wordCountExcludeFrontmatter,
+  (value, oldValue) => {
+    if (value !== oldValue && currentTab.value) {
+      const nextCount = getWordCount(latestMarkdown, { excludeFrontmatter: value })
+      latestWordCount = nextCount
+      currentTab.value.wordCount = nextCount
+    }
+  }
+)
+
 onMounted(() => {
   if (!currentTab.value) return
   const { id } = currentTab.value
@@ -560,6 +583,7 @@ onMounted(() => {
   bus.on('selectAll', handleSelectAll)
   bus.on('undo', handleUndo)
   bus.on('redo', handleRedo)
+  bus.on('renumberFootnotes', handleRenumberFootnotes)
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
@@ -606,6 +630,7 @@ onBeforeUnmount(() => {
   bus.off('selectAll', handleSelectAll)
   bus.off('undo', handleUndo)
   bus.off('redo', handleRedo)
+  bus.off('renumberFootnotes', handleRenumberFootnotes)
   bus.off('image-action', handleImageAction)
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)

@@ -33,8 +33,9 @@ import type {
 import { deepClone } from '../utils';
 
 import logger from '../utils/logger';
+import { formatAlertMarkdownPrefix } from '../utils/marked/alert';
 import stringWidth from '../utils/stringWidth';
-import { isAnyListState } from './types';
+import { isAnyListState, isParagraphState } from './types';
 
 const debug = logger('export markdown: ');
 
@@ -468,8 +469,19 @@ export default class ExportMarkdown {
     }
 
     private _serializeBlockquote(state: IBlockQuoteState, indent: string) {
-        const { children } = state;
+        const { meta, children } = state;
         const newIndent = `${indent}> `;
+        if (meta?.alertType) {
+            const headerLine = `${indent}> ${formatAlertMarkdownPrefix(meta)}\n`;
+            const isEmptySingleParagraph
+                = children.length === 1
+                    && isParagraphState(children[0])
+                    && children[0].text === '';
+            if (isEmptySingleParagraph)
+                return headerLine;
+
+            return `${headerLine}${this._convertStatesToMarkdown(children, newIndent)}`;
+        }
 
         return this._convertStatesToMarkdown(children, newIndent);
     }

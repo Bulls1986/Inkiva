@@ -317,6 +317,129 @@
     padding-right: 0;
 }
 
+/* GitHub Alerts & Collapsible Callouts (BL-017a / BL-017b) */
+.mu-container blockquote.mu-alert {
+    --alert-accent: var(--color-accent, #0b63e5);
+    --alert-text: var(--color-accent-text, #084db5);
+    --alert-soft: var(--color-accent-soft, rgb(11 99 229 / 8%));
+    margin: 14px 0;
+    padding: 0.75em 1.15em;
+
+    color: var(--markdown-text-primary, var(--editor-color));
+    font-style: normal;
+
+    background: var(--alert-soft);
+    border-radius: var(--radius-md, 6px);
+
+    break-inside: avoid;
+}
+
+.mu-container blockquote.mu-alert::before {
+    background: var(--alert-accent);
+}
+
+.mu-container blockquote.mu-alert-note {
+    --alert-accent: var(--color-accent, #0b63e5);
+    --alert-text: var(--color-accent-text, #084db5);
+    --alert-soft: var(--color-accent-soft, rgb(11 99 229 / 8%));
+}
+
+.mu-container blockquote.mu-alert-tip {
+    --alert-accent: var(--color-success, #1f9d62);
+    --alert-text: var(--color-success-text, #16794b);
+    --alert-soft: var(--color-success-soft, rgb(31 157 98 / 10%));
+}
+
+.mu-container blockquote.mu-alert-important {
+    --alert-accent: var(--color-important, #6b46c1);
+    --alert-text: var(--color-important-text, #5b35b2);
+    --alert-soft: var(--color-important-soft, rgb(107 70 193 / 8%));
+}
+
+.mu-container blockquote.mu-alert-warning {
+    --alert-accent: var(--color-warning, #b7791f);
+    --alert-text: var(--color-warning-text, #9a4d0c);
+    --alert-soft: var(--color-warning-soft, rgb(183 121 31 / 10%));
+}
+
+.mu-container blockquote.mu-alert-caution {
+    --alert-accent: var(--color-danger, #d64545);
+    --alert-text: var(--color-danger-text, #b91c1c);
+    --alert-soft: var(--color-danger-soft, rgb(214 69 69 / 10%));
+}
+
+.mu-container blockquote.mu-alert > .mu-alert-header {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+
+    color: var(--alert-text);
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1.4;
+
+    user-select: none;
+}
+
+.mu-container blockquote.mu-alert.mu-callout.mu-callout-collapsed > .mu-alert-header {
+    margin-bottom: 0;
+}
+
+.mu-container blockquote.mu-alert.mu-callout.mu-callout-collapsed > :not(.mu-alert-header) {
+    display: none;
+}
+
+.mu-container blockquote.mu-alert .mu-alert-title {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+}
+
+.mu-container blockquote.mu-alert .mu-alert-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+}
+
+.mu-alert-icon > svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.mu-container blockquote.mu-alert .mu-callout-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+
+    color: var(--alert-text);
+    font-size: 13px;
+
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm, 4px);
+
+    cursor: pointer;
+
+    transition: transform var(--motion-fast, 120ms) ease;
+}
+
+.mu-container blockquote.mu-alert .mu-callout-toggle:hover {
+    background: var(--surface-hover, rgb(0 0 0 / 5%));
+}
+
+.mu-container blockquote.mu-alert.mu-callout.mu-callout-collapsed .mu-callout-toggle {
+    transform: rotate(-90deg);
+}
+
 /* content */
 .mu-content {
     display: block;
@@ -1289,6 +1412,95 @@ pre.mu-frontmatter span.mu-codeblock-content:first-of-type:empty::after {
     color: var(--editor-color-30);
 
     content: attr(frontMatter);
+}
+
+/* YAML Frontmatter single-line collapse bar (BL-017b): DOM-only hide preserves source bytes */
+pre.mu-frontmatter > .mu-frontmatter-bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+
+    color: var(--text-secondary, var(--editor-color-50));
+    font-size: 12px;
+    font-family: var(--font-family-ui, system-ui, sans-serif);
+    line-height: 1.4;
+
+    background: var(--surface-chrome, var(--editor-color-04));
+    border: 1px solid var(--border-subtle, var(--editor-color-10));
+    border-radius: var(--radius-md, 6px);
+
+    user-select: none;
+}
+
+pre.mu-frontmatter.mu-frontmatter-collapsed {
+    padding: 0;
+
+    background: transparent;
+    border: 0;
+}
+
+pre.mu-frontmatter.mu-frontmatter-collapsed > .mu-frontmatter-bar {
+    margin-bottom: 0;
+}
+
+pre.mu-frontmatter.mu-frontmatter-collapsed > code.mu-code {
+    display: none;
+}
+
+pre.mu-frontmatter.mu-frontmatter-collapsed::before,
+pre.mu-frontmatter.mu-frontmatter-collapsed::after {
+    display: none !important;
+
+    content: none !important;
+}
+
+pre.mu-frontmatter .mu-frontmatter-summary {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+}
+
+pre.mu-frontmatter .mu-frontmatter-badge {
+    padding: 1px 6px;
+
+    color: var(--color-important-text, #5b35b2);
+    font-weight: 600;
+    font-size: 11px;
+
+    background: var(--color-important-soft, rgb(107 70 193 / 8%));
+    border-radius: var(--radius-sm, 4px);
+}
+
+pre.mu-frontmatter .mu-frontmatter-keys {
+    overflow: hidden;
+
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+pre.mu-frontmatter .mu-frontmatter-toggle {
+    flex-shrink: 0;
+    padding: 2px 8px;
+
+    color: var(--text-secondary, var(--editor-color-50));
+    font-size: 11.5px;
+
+    background: var(--surface-editor, var(--editor-bg-color));
+    border: 1px solid var(--border-default, var(--editor-color-10));
+    border-radius: var(--radius-sm, 4px);
+
+    cursor: pointer;
+}
+
+pre.mu-frontmatter .mu-frontmatter-toggle:hover {
+    color: var(--text-primary, var(--editor-color));
+
+    background: var(--surface-hover, var(--editor-color-04));
 }
 
 /* code html math ...code block style */

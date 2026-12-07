@@ -20,7 +20,9 @@ import { tokenizer } from '../../../inlineRenderer/lexer';
 import { isListItemState, isTaskListItemState } from '../../../state/types';
 import { isKeyboardEvent, isLengthEven } from '../../../utils';
 import { getDiagramType } from '../../../utils/diagram/languages';
+import type { IAlertMeta } from '../../../utils/marked/alert';
 import logger from '../../../utils/logger';
+import { parseAlertHeaderLine } from '../../../utils/marked/alert';
 import Format from '../../base/format';
 import OrderList from '../../commonMark/orderList';
 import TaskList from '../../gfm/taskList';
@@ -433,8 +435,47 @@ class ParagraphContent extends Format {
         }
     }
 
+    private _promoteBlockQuoteToAlert(
+        blockQuote: Parent,
+        alertMeta: IAlertMeta,
+    ): void {
+        const existingState = blockQuote.getState() as IBlockQuoteState;
+        const firstChild = existingState.children[0];
+        const nextChildren = existingState.children.length > 1
+            ? existingState.children.slice(1)
+            : [{ name: 'paragraph' as const, text: firstChild?.name === 'paragraph' ? '' : '' }];
+        const newAlertState: IBlockQuoteState = {
+            name: 'block-quote',
+            meta: alertMeta,
+            children: nextChildren,
+        };
+        const newBlock = ScrollPage.loadBlock('block-quote').create(
+            this.muya,
+            newAlertState,
+        );
+        blockQuote.replaceWith(newBlock);
+        newBlock.firstContentInDescendant()?.setCursor(0, 0, true);
+    }
+
     private _enterInBlockQuote(event: KeyboardEvent) {
         const { text, parent } = this;
+        const blockQuote = parent!.parent as (Parent & { meta?: IAlertMeta }) | null;
+        if (
+            blockQuote
+            && parent?.isFirstChild()
+            && !blockQuote.meta?.alertType
+        ) {
+            const parsedAlert = parseAlertHeaderLine(text);
+            if (parsedAlert) {
+                event.preventDefault();
+                event.stopPropagation();
+                this.muya.editor.history.runUserOperation(() => {
+                    this._promoteBlockQuoteToAlert(blockQuote, parsedAlert);
+                });
+                return;
+            }
+        }
+
         if (text.length !== 0)
             return super.enterHandler(event);
 
@@ -442,7 +483,6 @@ class ParagraphContent extends Format {
         event.stopPropagation();
 
         const newNode = parent!.clone() as Paragraph;
-        const blockQuote = parent!.parent;
 
         switch (true) {
             case parent!.isOnlyChild():

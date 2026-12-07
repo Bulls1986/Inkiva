@@ -81,6 +81,10 @@ export const editorDeleteParagraph = (win: Win): void => {
   edit(win, 'deleteParagraph')
 }
 
+export const editorRenumberFootnotes = (win: Win): void => {
+  edit(win, 'renumberFootnotes')
+}
+
 export const editorFind = (win: Win): void => {
   edit(win, 'find')
 }
@@ -153,6 +157,7 @@ export const loadEditCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.EDIT_PASTE, nativePaste)
   commandManager.add(COMMANDS.EDIT_PASTE_AS_PLAINTEXT, editorPasteAsPlainText)
   commandManager.add(COMMANDS.EDIT_REDO, editorRedo)
+  commandManager.add(COMMANDS.EDIT_RENUMBER_FOOTNOTES, editorRenumberFootnotes)
   commandManager.add(COMMANDS.EDIT_REPLACE, editorReplace)
   commandManager.add(COMMANDS.EDIT_SCREENSHOT, screenshot)
   commandManager.add(COMMANDS.EDIT_SELECT_ALL, editorSelectAll)

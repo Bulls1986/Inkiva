@@ -5,7 +5,7 @@ import type {
     Token,
 } from '../../inlineRenderer/types';
 import type { IContentCursor, IRenderCursor } from '../../selection/types';
-import type { IBulletListState, IListItemState, IOrderListState, IParagraphState } from '../../state/types';
+import type { IBlockQuoteState, IBulletListState, IListItemState, IOrderListState, IParagraphState, TState } from '../../state/types';
 import type { Nullable } from '../../types';
 import type { IImageInfo } from '../../utils/image';
 import type AtxHeading from '../commonMark/atxHeading';
@@ -24,12 +24,14 @@ import {
     THEMATIC_BREAK_STATE,
 } from '../../config';
 import { generator, tokenizer } from '../../inlineRenderer/lexer';
+import { emitFootnoteToolEvent } from '../../editor/linkMouseEvents';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { isListItemState } from '../../state/types';
 import { isHTMLElement, isMouseEvent } from '../../utils';
 import { correctImageSrc, encodeImageSrc, getImageInfo } from '../../utils/image';
 import logger from '../../utils/logger';
+import { extractAlertFromParagraphText } from '../../utils/marked/alert';
 
 interface IOffset {
     offset: number;
@@ -1179,7 +1181,7 @@ class Format extends Content {
             }
         }
 
-        let quoteParagraphState;
+        let quoteParagraphState: TState;
         if (this.blockName === 'setextheading.content') {
             quoteParagraphState = {
                 name: 'setext-heading',
@@ -1201,8 +1203,20 @@ class Format extends Content {
             };
         }
 
-        const newNodeState = {
+        let alertMeta: IBlockQuoteState['meta'];
+        let alertExtracted = false;
+        if (quoteParagraphState.name === 'paragraph') {
+            const parsed = extractAlertFromParagraphText(quoteParagraphState.text);
+            if (parsed) {
+                alertMeta = parsed.meta;
+                quoteParagraphState.text = parsed.remainingText;
+                alertExtracted = true;
+            }
+        }
+
+        const newNodeState: IBlockQuoteState = {
             name: 'block-quote',
+            ...(alertMeta ? { meta: alertMeta } : {}),
             children: [quoteParagraphState],
         };
 
@@ -1227,11 +1241,14 @@ class Format extends Content {
         if (hasSelection) {
             // TODO: USE `firstContentInDescendant`
             const cursorBlock = quoteBlock.children.head.children.head;
-            cursorBlock.setCursor(
-                Math.max(0, start.offset - delta),
-                Math.max(0, end.offset - delta),
-                true,
-            );
+            const maxOffset = cursorBlock.text.length;
+            const targetStart = alertExtracted
+                ? maxOffset
+                : Math.min(maxOffset, Math.max(0, start.offset - delta));
+            const targetEnd = alertExtracted
+                ? maxOffset
+                : Math.min(maxOffset, Math.max(0, end.offset - delta));
+            cursorBlock.setCursor(targetStart, targetEnd, true);
         }
     }
 
@@ -1823,54 +1840,7 @@ class Format extends Content {
     }
 
     private _emitFootnoteToolEvent(reference: HTMLElement) {
-        const identifier = reference.id.replace(/^noteref-/, '');
-        const { scrollPage } = this.muya.editor;
-        if (!scrollPage)
-            return;
-
-        // Collect the first definition for each identifier — duplicates in
-        // the document share the same `#fn-{N}` target on the HTML side.
-        const footnotes = new Map<string, unknown>();
-        scrollPage.breadthFirstTraverse((node) => {
-            if (node.blockName !== 'footnote')
-                return;
-            // Footnote blocks carry `meta: { identifier }`, but the breadth-
-            // first traversal hands us the base TreeNode shape. Read via a
-            // structural view rather than the `as unknown as` double-cast.
-            const id = (node as TreeNode & { meta?: { identifier?: string } }).meta?.identifier;
-            if (typeof id === 'string' && !footnotes.has(id))
-                footnotes.set(id, node);
-        });
-
-        // Snapshot the bounding rect now: the requestAnimationFrame later in
-        // `clickHandler` calls `update(cursor)`, which re-renders the inline
-        // content and detaches the `<sup>` we captured. By the time the
-        // FootnoteTool's deferred `show()` calls floating-ui's `autoUpdate`,
-        // the original element is gone (`getBoundingClientRect()` returns
-        // 0/0/0/0) and the float pins to the top-left corner of the viewport.
-        // Hand the tool a static virtual reference instead — it doesn't need
-        // to follow live DOM changes during a single click → choose flow.
-        const rect = reference.getBoundingClientRect();
-        const virtualReference = {
-            getBoundingClientRect: () =>
-                ({
-                    x: rect.x,
-                    y: rect.y,
-                    top: rect.top,
-                    left: rect.left,
-                    right: rect.right,
-                    bottom: rect.bottom,
-                    width: rect.width,
-                    height: rect.height,
-                    toJSON: () => ({}),
-                }) as DOMRect,
-        };
-
-        this.muya.eventCenter.emit('muya-footnote-tool', {
-            reference: virtualReference,
-            identifier,
-            footnotes,
-        });
+        emitFootnoteToolEvent(this.muya, reference, 'click');
     }
 }
 

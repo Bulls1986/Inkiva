@@ -19,7 +19,8 @@ const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'findNext',
   'findPrev',
   'replace',
-  'findInFolder'
+  'findInFolder',
+  'renumberFootnotes'
 ])
 
 const PARAGRAPH_ACTIONS = new Set<ParagraphAction>([
@@ -34,6 +35,12 @@ const PARAGRAPH_ACTIONS = new Set<ParagraphAction>([
   'table',
   'pre',
   'blockquote',
+  'alert-note',
+  'alert-tip',
+  'alert-important',
+  'alert-warning',
+  'alert-caution',
+  'callout-tip',
   'mathblock',
   'html',
   'ol-bullet',
@@ -84,6 +91,7 @@ const emitEditorEditAction = (type: EditorEditAction): void => {
     case 'findPrev': bus.emit('findPrev', 'findPrev'); break
     case 'replace': bus.emit('replace', 'replace'); break
     case 'findInFolder': bus.emit('findInFolder', 'findInFolder'); break
+    case 'renumberFootnotes': bus.emit('renumberFootnotes', 'renumberFootnotes'); break
   }
 }
 

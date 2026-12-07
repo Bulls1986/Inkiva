@@ -67,6 +67,9 @@
     --em-color: var(--color-accent-hover, #0959d0);
     --list-marker-color: var(--markdown-text-muted, var(--editor-color-30));
     --hr-color: var(--markdown-border-subtle, var(--editor-color-10));
+    --important-color: var(--color-important, #6b46c1);
+    --important-text-color: var(--color-important-text, #5b35b2);
+    --important-soft-color: var(--color-important-soft, rgb(107 70 193 / 8%));
 }
 
 /*

@@ -117,6 +117,13 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
         }
       },
       {
+        id: 'renumberFootnotesMenuItem',
+        label: t('menu.edit.renumberFootnotes'),
+        click(_menuItem, browserWindow) {
+          actions.editorRenumberFootnotes(browserWindow as BrowserWindow | undefined)
+        }
+      },
+      {
         type: 'separator'
       },
       {

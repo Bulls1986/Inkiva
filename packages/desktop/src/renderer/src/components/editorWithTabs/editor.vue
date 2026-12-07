@@ -445,6 +445,7 @@ const {
   frontmatterType,
   superSubScript,
   footnote,
+  wordCountExcludeFrontmatter,
   isHtmlEnabled,
   isGitlabCompatibilityEnabled,
   lineHeight,
@@ -1385,7 +1386,9 @@ const captureEditorSnapshot = (
   )
   const includeBlocks = shouldCaptureEditorBlocks(mode, virtualizationEnabled)
   const wordCount = includeDerivedMetadata
-    ? editorRuntime.getWordCount(id, revision, () => muyaWordCount(markdown))
+    ? editorRuntime.getWordCount(id, revision, () =>
+      muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
+    )
     : undefined
   const blocks = includeBlocks
     ? editorRuntime.getBlocks(
@@ -1760,6 +1763,14 @@ watch(superSubScript, (value, oldValue) => {
 watch(footnote, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     applyRerenderingOptions({ footnote: value })
+  }
+})
+
+watch(wordCountExcludeFrontmatter, (value, oldValue) => {
+  if (value !== oldValue && !sourceCode.value && currentFile.value) {
+    currentFile.value.wordCount = muyaWordCount(currentFile.value.markdown, {
+      excludeFrontmatter: value
+    })
   }
 })
 
@@ -2210,6 +2221,16 @@ const handleRedo = () => {
 
   if (editor.value) {
     editor.value.redo()
+  }
+}
+
+const handleRenumberFootnotes = () => {
+  if (sourceCode.value) {
+    return
+  }
+
+  if (editor.value) {
+    editor.value.renumberNumericFootnotes()
   }
 }
 
@@ -4168,6 +4189,7 @@ onMounted(() => {
   registerBusHandler('invalidate-image-cache', handleInvalidateImageCache)
   registerBusHandler('undo', handleUndo)
   registerBusHandler('redo', handleRedo)
+  registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)

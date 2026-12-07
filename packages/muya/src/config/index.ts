@@ -349,7 +349,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     // Markdown extensions
     frontMatter: true, // Whether to support frontmatter.
     superSubScript: true,
-    footnote: false,
+    footnote: true,
     // Whether math block is supported.
     math: true,
     isGitlabCompatibilityEnabled: true,
@@ -434,7 +434,7 @@ export const PREVIEW_DOMPURIFY_CONFIG = {
 export const EXPORT_DOMPURIFY_CONFIG = {
     FORBID_ATTR: ['contenteditable'],
     ALLOW_DATA_ATTR: false,
-    ADD_ATTR: ['data-align', 'data-page-break'],
+    ADD_ATTR: ['data-align', 'data-page-break', 'data-alert-type', 'data-callout-fold', 'open'],
     USE_PROFILES: {
         html: true,
         svg: true,

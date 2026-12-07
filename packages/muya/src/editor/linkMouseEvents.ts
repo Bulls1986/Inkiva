@@ -1,4 +1,5 @@
 import type Format from '../block/base/format';
+import type TreeNode from '../block/base/treeNode';
 import type { Muya } from '../muya';
 import { BLOCK_DOM_PROPERTY, CLASS_NAMES } from '../config';
 import { findContentDOM } from '../selection/dom';
@@ -85,10 +86,64 @@ function isPopoverTarget(wrapper: HTMLElement): boolean {
     return !!prev && prev.classList.contains(CLASS_NAMES.MU_HIDE);
 }
 
+export function emitFootnoteToolEvent(
+    muya: Muya,
+    reference: HTMLElement,
+    trigger: 'hover' | 'focus' | 'click' = 'click',
+): void {
+    const scrollPage = muya.editor?.scrollPage;
+    if (!scrollPage)
+        return;
+
+    const identifier = reference.id.replace(/^noteref-/, '');
+    if (!identifier)
+        return;
+
+    const footnotes = new Map<string, unknown>();
+    scrollPage.breadthFirstTraverse((node) => {
+        if (node.blockName !== 'footnote')
+            return;
+        const id = (node as TreeNode & { meta?: { identifier?: string } }).meta?.identifier;
+        if (typeof id === 'string' && !footnotes.has(id))
+            footnotes.set(id, node);
+    });
+
+    const rect = reference.getBoundingClientRect();
+    const virtualReference = {
+        getBoundingClientRect: () =>
+            ({
+                x: rect.x,
+                y: rect.y,
+                top: rect.top,
+                left: rect.left,
+                right: rect.right,
+                bottom: rect.bottom,
+                width: rect.width,
+                height: rect.height,
+                toJSON: () => ({}),
+            }) as DOMRect,
+    };
+
+    muya.eventCenter.emit('muya-footnote-tool', {
+        reference: virtualReference,
+        identifier,
+        footnotes,
+        trigger,
+    });
+}
+
 export function attachLinkMouseHandlers(muya: Muya): void {
     const { eventCenter, domNode } = muya;
 
     const overHandler = (event: Event) => {
+        const footnoteEl = event.target instanceof HTMLElement
+            ? event.target.closest<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_FOOTNOTE_IDENTIFIER}`)
+            : null;
+        if (footnoteEl) {
+            emitFootnoteToolEvent(muya, footnoteEl, 'hover');
+            return;
+        }
+
         // marktext `eventHandler/mouseEvent.js` gated the link-tools dispatch
         // on `!hideLinkPopup`: when the user sets `hideLinkPopup: true`, the
         // hover popover is suppressed entirely. Read it live so a runtime
@@ -118,6 +173,26 @@ export function attachLinkMouseHandlers(muya: Muya): void {
     };
 
     const outHandler = (event: Event) => {
+        if (event.target instanceof HTMLElement) {
+            const footnoteEl = event.target.closest<HTMLElement>(
+                `.${CLASS_NAMES.MU_INLINE_FOOTNOTE_IDENTIFIER}`,
+            );
+            if (footnoteEl) {
+                if (event instanceof MouseEvent) {
+                    const { relatedTarget } = event;
+                    if (
+                        relatedTarget instanceof Element
+                        && (footnoteEl.contains(relatedTarget)
+                            || Boolean(relatedTarget.closest('.mu-footnote-tool-container')))
+                    ) {
+                        return;
+                    }
+                }
+                eventCenter.emit('muya-footnote-tool', { reference: null });
+                return;
+            }
+        }
+
         const wrapper = findLinkWrapper(event.target);
         if (!wrapper)
             return;
@@ -196,7 +271,29 @@ export function attachLinkMouseHandlers(muya: Muya): void {
         });
     };
 
+    const focusInHandler = (event: Event) => {
+        const footnoteEl = event.target instanceof HTMLElement
+            ? event.target.closest<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_FOOTNOTE_IDENTIFIER}`)
+            : null;
+        if (footnoteEl)
+            emitFootnoteToolEvent(muya, footnoteEl, 'focus');
+    };
+
     eventCenter.attachDOMEvent(domNode, 'mouseover', overHandler);
     eventCenter.attachDOMEvent(domNode, 'mouseout', outHandler);
+    eventCenter.attachDOMEvent(domNode, 'focusin', focusInHandler);
     eventCenter.attachDOMEvent(domNode, 'click', clickHandler);
+
+    if (typeof eventCenter.subscribe === 'function') {
+        eventCenter.subscribe('selection-change', () => {
+            const sel = domNode.ownerDocument.getSelection();
+            const anchor = sel?.anchorNode;
+            const anchorEl = anchor instanceof Element ? anchor : anchor?.parentElement;
+            const footnoteEl = anchorEl?.closest<HTMLElement>(
+                `.${CLASS_NAMES.MU_INLINE_FOOTNOTE_IDENTIFIER}`,
+            );
+            if (footnoteEl && domNode.contains(footnoteEl))
+                emitFootnoteToolEvent(muya, footnoteEl, 'focus');
+        });
+    }
 }
