@@ -68,6 +68,7 @@
     <assets-rename-dialog />
     <image-rename-prompt-dialog />
     <import-modal />
+    <batch-replace-confirm-modal />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -125,6 +126,9 @@ const ImageRenamePromptDialog = defineAsyncComponent(
   () => import('@/components/rename/ImageRenamePromptDialog.vue')
 )
 const ImportModal = defineAsyncComponent(() => import('@/components/import/index.vue'))
+const BatchReplaceConfirmModal = defineAsyncComponent(
+  () => import('@/components/sideBar/BatchReplaceConfirmModal.vue')
+)
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
 
 const { t } = useI18n()

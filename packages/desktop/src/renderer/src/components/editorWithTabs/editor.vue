@@ -3581,6 +3581,7 @@ interface FileChangePayload {
   muyaIndexCursor?: unknown
   blocks?: unknown
   isReload?: boolean
+  isBatchReplace?: boolean
   sourceEdited?: boolean
 }
 
@@ -3604,6 +3605,7 @@ const handleFileChange = (payload: unknown) => {
     viewportAnchorSlug,
     blocks,
     isReload,
+    isBatchReplace,
     sourceEdited
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
@@ -3715,6 +3717,18 @@ const handleFileChange = (payload: unknown) => {
       runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
         instance.setCursorByOffset(muyaIndexCursor)
       })
+    } else if (isBatchReplace) {
+      // Cross-file batch replace already updated store markdown, durability,
+      // and save/dirty state. Push a single invertible undo boundary via
+      // `replaceContent` while suppressing the synchronous `json-change` side
+      // effects so dirty-draft vs sync-saved state stays authoritative.
+      suppressEditorMutationRecording = true
+      try {
+        withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
+      } finally {
+        suppressEditorMutationRecording = false
+      }
+      refreshEditorTocWhenReady(id)
     } else if (isReload) {
       // External disk reload (`loadChange`): the tab is already the live engine
       // document, so record the new on-disk content as a SINGLE invertible undo

@@ -95,6 +95,7 @@ export interface FileChangePayload {
   contentAlreadyLoaded?: boolean
   externalReload?: boolean
   isReload?: boolean
+  isBatchReplace?: boolean
   sourceEdited?: boolean
 }
 

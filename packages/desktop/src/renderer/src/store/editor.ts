@@ -48,6 +48,10 @@ import type {
 } from '@shared/types/files'
 import type { RenameRepairPathKind } from '@shared/types/documentIntelligence'
 import type { AssetsRenameExecuteResult, AssetsRenameOpenTabInput } from '@shared/types/assetsRename'
+import type {
+  BatchReplaceOpenTabInput,
+  BatchReplaceOpenTabUpdate
+} from '@shared/types/batchReplace'
 import { isLinkNavigationOriginCurrent } from '@shared/linkNavigationOrigin'
 import { getExplicitEditorInteractionRevision } from '@/services/editorInteraction'
 import { runAssetsGuardedRename } from '@/services/assetsRenameDialog'
@@ -1620,6 +1624,84 @@ export const useEditorStore = defineStore('editor', {
         })
       }
       return repaired
+    },
+
+    GET_OPEN_TABS_FOR_BATCH_REPLACE(): BatchReplaceOpenTabInput[] {
+      return this.tabs
+        .filter((tab) => typeof tab.pathname === 'string' && tab.pathname.length > 0)
+        .map((tab) => ({
+          tabId: tab.id,
+          pathname: tab.pathname,
+          markdown: tab.markdown,
+          isSaved: tab.isSaved
+        }))
+    },
+
+    APPLY_BATCH_REPLACE_UPDATES(updates: BatchReplaceOpenTabUpdate[]): {
+      appliedCount: number
+      skippedStaleCount: number
+      updatedCurrentFile: boolean
+    } {
+      let appliedCount = 0
+      let skippedStaleCount = 0
+      let updatedCurrentFile = false
+
+      for (const update of updates) {
+        const tab = this.tabs.find((candidate) => candidate.id === update.tabId)
+        if (
+          !tab ||
+          !window.fileUtils.isSamePathSync(tab.pathname, update.pathname) ||
+          tab.markdown !== update.expectedMarkdown
+        ) {
+          skippedStaleCount += 1
+          continue
+        }
+        if (update.nextMarkdown === tab.markdown) continue
+
+        tab.blocks = undefined
+        if (update.mode === 'dirty-draft') {
+          this.LISTEN_FOR_CONTENT_CHANGE({
+            id: tab.id,
+            markdown: update.nextMarkdown,
+            preserveTrailingNewlines: true
+          })
+          tab.isSaved = false
+        } else {
+          const nextRevision = nextDocumentRevision(tab.id)
+          documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, update.nextMarkdown)
+          tab.markdown = update.nextMarkdown
+          tab.isSaved = true
+          this.durabilityByTabId[tab.id] = markFileSaved(
+            this.ENSURE_DOCUMENT_DURABILITY(tab.id),
+            nextRevision
+          )
+        }
+
+        appliedCount += 1
+        if (this.currentFile?.id === tab.id) {
+          updatedCurrentFile = true
+          bus.emit('file-changed', {
+            id: tab.id,
+            markdown: tab.markdown,
+            cursor: tab.cursor,
+            muyaIndexCursor: tab.muyaIndexCursor,
+            history: tab.history,
+            scrollTop: tab.scrollTop,
+            viewportAnchorSlug: tab.viewportAnchorSlug,
+            isBatchReplace: true
+          })
+        }
+      }
+
+      if (appliedCount > 0) {
+        debouncedSendBufferedState()
+      }
+
+      return {
+        appliedCount,
+        skippedStaleCount,
+        updatedCurrentFile
+      }
     },
 
     /**
