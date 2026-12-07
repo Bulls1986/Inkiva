@@ -17,6 +17,7 @@ export type FrontmatterType = '-' | ';' | '{' | '+'
 export type SequenceTheme = 'hand' | 'simple'
 export type ImageInsertAction = 'folder' | 'path' | 'upload'
 export type ImageRelativeDirectoryBase = 'file' | 'root'
+export type ImageNamingPreset = 'timestamp' | 'filename-timestamp' | 'prompt'
 export type FileSortBy = 'created' | 'modified' | 'title'
 export type FileSortOrder = 'asc' | 'desc'
 export type ShortcutStyle = 'marktext' | 'typora'
@@ -72,6 +73,9 @@ export interface PreferencesState {
   imagePreferRelativeDirectory: boolean
   imageRelativeDirectoryBase: ImageRelativeDirectoryBase | string
   imageRelativeDirectoryName: string
+  imageNamingPreset: ImageNamingPreset | string
+  imageNamingTemplate: string
+  imagePromptRenameOnPaste: boolean
   hideLinkPopup: boolean
   autoCheck: boolean
 
@@ -193,6 +197,9 @@ export const usePreferencesStore = defineStore('preferences', {
     imagePreferRelativeDirectory: false,
     imageRelativeDirectoryBase: 'file',
     imageRelativeDirectoryName: 'assets',
+    imageNamingPreset: 'timestamp',
+    imageNamingTemplate: 'image-$' + '{timestamp}',
+    imagePromptRenameOnPaste: false,
     hideLinkPopup: false,
     autoCheck: false,
 

@@ -16,6 +16,13 @@ import type {
 import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 import type {
+  AssetsRenameExecuteRequest,
+  AssetsRenameExecuteResult,
+  AssetsRenameInspectRequest,
+  AssetsRenameInspectResult,
+  AssetsRenameOpenTabInput
+} from '@shared/types/assetsRename'
+import type {
   PerformanceBootInfo,
   PerformancePhase,
   PerformanceSampleUnit
@@ -193,12 +200,25 @@ declare global {
     emptyDir(p: string): Promise<void>
     copy(src: string, dest: string): Promise<void>
     copyNew(src: string, dest: string): Promise<void>
+    copyImageUnique(input: {
+      outputDir: string
+      baseName: string
+      ext?: string
+      srcPath: string
+    }): Promise<{ filePath: string; fileName: string }>
     ensureDir(p: string): Promise<void>
     outputFile(p: string, data: string | Uint8Array): Promise<void>
     move(src: string, dest: string): Promise<void>
     stat(p: string): Promise<SerializedStat>
     writeFile(p: string, data: string | Uint8Array): Promise<void>
     writeFileNew(p: string, data: string | Uint8Array): Promise<void>
+    saveImageUnique(input: {
+      outputDir: string
+      baseName: string
+      ext?: string
+      data: unknown
+    }): Promise<{ filePath: string; fileName: string }>
+    pickMoveDestination(defaultPath: string): Promise<string | null>
     readFile(p: string, encoding?: string): Promise<string | Uint8Array>
     pathExists(p: string): Promise<boolean>
     unlink(p: string): Promise<void>
@@ -259,6 +279,13 @@ declare global {
 
   interface FontsAPI {
     list(): Promise<string[]>
+  }
+
+  interface AssetsRenameAPI {
+    inspect(request: AssetsRenameInspectRequest): Promise<AssetsRenameInspectResult>
+    execute(request: AssetsRenameExecuteRequest & { tabId?: string }): Promise<AssetsRenameExecuteResult>
+    onTabsProbeRequest(listener: (requestId: string) => void): () => void
+    respondTabsProbe(requestId: string, tabs: AssetsRenameOpenTabInput[]): void
   }
 
   interface CollapseStateAPI {
@@ -332,6 +359,7 @@ declare global {
     collapseState: CollapseStateAPI
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI
+    assetsRename: AssetsRenameAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

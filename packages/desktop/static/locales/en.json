@@ -798,6 +798,27 @@
         "relativeFolderName": "Relative folder name",
         "filenameNote": "The filename will be automatically generated."
       },
+      "naming": {
+        "title": "Image Naming Rules",
+        "presetLabel": "Default naming pattern",
+        "presets": {
+          "timestamp": "Timestamp (image-YYYYMMDD-HHmmss)",
+          "filenameTimestamp": "Document name + timestamp",
+          "prompt": "Prompt for custom name on paste"
+        },
+        "promptToggle": "Prompt to confirm or customize filename when pasting images",
+        "templateLabel": "Custom template",
+        "templatePlaceholder": "e.g. ${filename}-${date}-${hash8}",
+        "variablesLabel": "Insert variable",
+        "previewLabel": "Preview",
+        "sanitizationHint": "Illegal characters, ../ segments, and reserved OS names are automatically sanitized; name collisions append -2, -3 without overwriting.",
+        "variables": {
+          "filename": "${filename}",
+          "date": "${date}",
+          "timestamp": "${timestamp}",
+          "hash8": "${hash8}"
+        }
+      },
       "uploader": {
         "title": "Image Uploader",
         "currentUploader": "Current Uploader: {name}",
@@ -1357,6 +1378,32 @@
       "trashing": "Re-verifying and moving to Trash…",
       "trashResultSummary": "Moved {trashed} to Trash; skipped {skipped}; skipped on trash error {failed} (never unlinked).",
       "newlyReferencedReason": "Newly referenced before trashing ({docs}), skipped"
+    },
+    "imageRenamePrompt": {
+      "title": "Name Pasted Image",
+      "description": "Enter a filename before saving to your image folder. Unsafe path segments and reserved names are sanitized automatically.",
+      "inputLabel": "Image filename (without extension)",
+      "previewLabel": "Saved filename",
+      "confirm": "Save Image",
+      "cancel": "Cancel"
+    },
+    "assetsRename": {
+      "titleExclusive": "Rename Document & Companion Assets",
+      "titleShared": "Rename Document (Shared Assets Protected)",
+      "badgeExclusive": "Exclusive · {count} file(s)",
+      "badgeShared": "Shared · {count} document(s)",
+      "renameFlow": "{from} -> {to}",
+      "exclusiveToggle": "Also rename companion asset directory ({oldDir} -> {newDir}) and update relative image paths",
+      "sharedToggle": "Keep shared asset directory unchanged ({oldDir})",
+      "sharedWarning": "This directory is still referenced by {docs}. Companion rename is locked so those documents keep working.",
+      "failClosedWarning": "Could not verify every open file or folder entry safely; companion directory rename is locked to avoid broken links.",
+      "orderNote": "Execution order: rename {oldDir} first, then rename {to}, then rewrite relative image links inside the document. Any directory failure aborts with zero Markdown changes.",
+      "refCount": "Detected {count} relative asset reference(s) in {doc}.",
+      "confirm": "Rename & Update",
+      "confirmShared": "Rename Document Only",
+      "cancel": "Cancel",
+      "abortedTitle": "Rename aborted",
+      "failedFallback": "Could not complete companion asset directory rename; document and links were left untouched."
     }
   }
 }

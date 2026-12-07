@@ -52,6 +52,8 @@
     <export-setting-dialog />
     <rename />
     <orphan-images-dialog />
+    <assets-rename-dialog />
+    <image-rename-prompt-dialog />
     <import-modal />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
@@ -101,6 +103,12 @@ const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')
 )
 const Rename = defineAsyncComponent(() => import('@/components/rename/index.vue'))
+const AssetsRenameDialog = defineAsyncComponent(
+  () => import('@/components/rename/AssetsRenameDialog.vue')
+)
+const ImageRenamePromptDialog = defineAsyncComponent(
+  () => import('@/components/rename/ImageRenamePromptDialog.vue')
+)
 const ImportModal = defineAsyncComponent(() => import('@/components/import/index.vue'))
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
 

@@ -372,6 +372,21 @@
     "type": "string",
     "default": "assets"
   },
+  "imageNamingPreset": {
+    "description": "Image--Default filename preset used when pasting or saving local images.",
+    "enum": ["timestamp", "filename-timestamp", "prompt"],
+    "default": "timestamp"
+  },
+  "imageNamingTemplate": {
+    "description": "Image--Filename template applied to pasted images.",
+    "type": "string",
+    "default": "image-${timestamp}"
+  },
+  "imagePromptRenameOnPaste": {
+    "description": "Image--Whether to prompt for an image filename after pasting an image.",
+    "type": "boolean",
+    "default": false
+  },
   "sideBarVisibility": {
     "description": "View--Whether the side bar is visible.--internal",
     "type": "boolean",
