@@ -1,8 +1,45 @@
 <template>
   <div
     class="side-bar-toc"
-    :class="[{ 'side-bar-toc-overflow': !wordWrapInToc, 'side-bar-toc-wordwrap': wordWrapInToc }]"
+    :class="[
+      {
+        'side-bar-toc-overflow': !wordWrapInToc,
+        'side-bar-toc-wordwrap': wordWrapInToc,
+        'side-bar-toc--pinned-right': pinnedRight
+      }
+    ]"
+    :data-outline-host="pinnedRight ? 'right' : 'left'"
   >
+    <div
+      v-if="pinnedRight"
+      class="toc-pinned-header"
+      data-testid="right-outline-header"
+    >
+      <span class="toc-pinned-title">{{ t('sideBar.toc.pinnedTitle') }}</span>
+      <button
+        type="button"
+        class="toc-toolbar-button toc-pin-btn is-pinned"
+        data-testid="right-outline-unpin-btn"
+        :title="t('sideBar.toc.unpinRight')"
+        :aria-label="t('sideBar.toc.unpinRight')"
+        @click="togglePinOutlineRight"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M5 2h6l-1 4 2 2H4l2-2-1-4Z" />
+          <path d="M8 8v6" />
+        </svg>
+      </button>
+    </div>
     <div class="toc-toolbar">
       <el-input
         v-model="searchQuery"
@@ -32,6 +69,30 @@
           @click="collapseAll"
         >
           −
+        </button>
+        <button
+          v-if="!pinnedRight"
+          type="button"
+          class="toc-toolbar-button toc-pin-btn"
+          data-testid="toc-pin-right-btn"
+          :title="t('sideBar.toc.pinRight')"
+          :aria-label="t('sideBar.toc.pinRight')"
+          @click="togglePinOutlineRight"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 2h6l-1 4 2 2H4l2-2-1-4Z" />
+            <path d="M8 8v6" />
+          </svg>
         </button>
       </div>
     </div>
@@ -82,6 +143,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
+import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import { filterTocTree, getExpandableTocKeys } from '@/util/tocOutline'
@@ -92,10 +154,28 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight } from '@element-plus/icons-vue'
 
+const props = withDefaults(
+  defineProps<{
+    pinnedRight?: boolean
+  }>(),
+  { pinnedRight: false }
+)
+
 const { t } = useI18n()
 
 const editorStore = useEditorStore()
+const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
+
+const togglePinOutlineRight = (): void => {
+  const nextPinned = !props.pinnedRight
+  layoutStore.SET_LAYOUT({
+    pinOutlineRight: nextPinned,
+    ...(nextPinned && layoutStore.rightColumn === 'toc' ? { rightColumn: 'files' } : {}),
+    ...(!nextPinned && !layoutStore.showSideBar ? { rightColumn: 'toc', showSideBar: true } : {})
+  })
+  layoutStore.DISPATCH_LAYOUT_MENU_ITEMS()
+}
 
 const defaultProps = {
   children: 'children',
@@ -222,6 +302,36 @@ const handleClick = (data: { slug?: unknown }): void => {
   list-style: none;
   display: flex;
   flex-direction: column;
+}
+
+.side-bar-toc .toc-pinned-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--workspace-header-height);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex: 0 0 auto;
+}
+
+.side-bar-toc .toc-pinned-title {
+  font-size: var(--font-ui-sm);
+  font-weight: 650;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-bar-toc .toc-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.side-bar-toc .toc-pin-btn.is-pinned {
+  color: var(--color-accent);
 }
 
 .side-bar-toc .toc-toolbar {

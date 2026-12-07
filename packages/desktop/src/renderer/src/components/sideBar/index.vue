@@ -61,7 +61,7 @@
           :tabs="tabs"
         />
         <side-bar-search v-show="rightColumn === 'search'" />
-        <toc v-if="rightColumn === 'toc'" />
+        <toc v-if="rightColumn === 'toc' && !dualLayout.showRightOutline" />
         <document-intelligence v-if="rightColumn === 'document-intelligence'" />
       </div>
       <div class="sidebar-footer">
@@ -92,7 +92,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { useLayoutStore } from '@/store/layout'
+import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { useI18n } from 'vue-i18n'
@@ -124,19 +124,32 @@ const openedFiles = ref<TabDescriptor[]>([])
 const sideBarViewWidth = ref(DEFAULT_SIDE_BAR_WIDTH)
 const windowWidth = ref(window.innerWidth)
 
-const { rightColumn, showSideBar, sideBarWidth } = storeToRefs(layoutStore)
+const { rightColumn, showSideBar, sideBarWidth, pinOutlineRight, rightOutlineWidth } = storeToRefs(layoutStore)
 
 const { projectTree } = storeToRefs(projectStore)
 const { tabs } = storeToRefs(editorStore)
 
 const isNarrowWindow = computed<boolean>(() => windowWidth.value <= NARROW_WINDOW_BREAKPOINT)
 const isOverlayWindow = computed<boolean>(() => windowWidth.value <= OVERLAY_WINDOW_BREAKPOINT)
+const dualLayout = computed(() =>
+  computeDualSidebarGeometry({
+    windowWidth: windowWidth.value,
+    showSideBar: showSideBar.value,
+    leftSideBarWidth: sideBarViewWidth.value,
+    pinOutlineRight: pinOutlineRight.value,
+    rightOutlineWidth: rightOutlineWidth.value
+  })
+)
 
 const clampSideBarWidthForViewport = (width: number): number => {
   const minClampedWidth = Math.max(width, MIN_SIDE_BAR_WIDTH)
-  return isNarrowWindow.value
-    ? Math.min(minClampedWidth, NARROW_SIDE_BAR_WIDTH)
-    : minClampedWidth
+  if (isNarrowWindow.value) {
+    return Math.min(minClampedWidth, NARROW_SIDE_BAR_WIDTH)
+  }
+  if (pinOutlineRight.value && windowWidth.value >= 1200 && windowWidth.value <= 1280) {
+    return Math.min(minClampedWidth, 260)
+  }
+  return minClampedWidth
 }
 
 const finalSideBarWidth = computed<number>(() => {
@@ -217,6 +230,11 @@ onBeforeUnmount(() => {
 })
 
 const handlePanelClick = (name: string): void => {
+  if (name === 'toc' && dualLayout.value.showRightOutline) {
+    layoutStore.SET_LAYOUT({ rightColumn: 'toc', showSideBar: true, pinOutlineRight: false })
+    layoutStore.DISPATCH_LAYOUT_MENU_ITEMS()
+    return
+  }
   // Panel navigation is persistent while the sidebar is open. Closing the
   // sidebar is an explicit View action, so a second click never strands the
   // user in an unlabeled icon strip.

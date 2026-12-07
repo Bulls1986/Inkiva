@@ -130,6 +130,7 @@
       "typewriterMode": "Typewriter Mode",
       "focusMode": "Focus Mode",
       "toggleTableOfContents": "Toggle Outline",
+      "pinOutlineRight": "Pin Outline to Right",
       "reloadImages": "Reload Images",
       "showDeveloperTools": "Show Developer Tools",
       "reloadWindow": "Reload Window"
@@ -164,7 +165,16 @@
     "focusTooltip": "Toggle Focus Mode",
     "typewriterTooltip": "Toggle Typewriter Mode",
     "wordCountSummary": "{words} words · {chars} chars",
-    "lineEndingLabel": "Line Ending: {eol}"
+    "lineEndingLabel": "Line Ending: {eol}",
+    "spellcheck": {
+      "title": "Local Offline Spell Check",
+      "pillTooltip": "Toggle or configure local spell checking",
+      "winHint": "CJK characters exempt automatically · Never uploads content",
+      "macNotice": "macOS auto-detects languages locally via native NSSpellChecker. No manual dictionary selection is needed.",
+      "cachedBadge": "Cached",
+      "downloadBadge": "Needs .bdic",
+      "downloadFailed": "Unable to download dictionary for {lang} offline; kept your previous selection."
+    }
   },
   "titlebar": {
     "saved": "Saved",
@@ -252,6 +262,9 @@
     },
     "toc": {
       "title": "Outline",
+      "pinnedTitle": "Outline (Pinned)",
+      "pinRight": "Pin outline to right (>=1200px)",
+      "unpinRight": "Unpin outline from right",
       "search": "Search headings...",
       "expandAll": "Expand all",
       "collapseAll": "Collapse all",
@@ -964,7 +977,12 @@
         "word": "Word"
       },
       "defaultLanguage": "Default language",
-      "enableSpellChecking": "Enable spell checking",
+      "enableSpellChecking": "Enable local offline spell checking",
+      "offlineDescription": "Runs locally without uploading document content to the cloud; CJK characters are skipped automatically.",
+      "multiLanguageTitle": "Parallel Dictionaries",
+      "multiLanguageBadge": "Multi-select",
+      "offlineNotice": "Selecting an uncached language for the first time downloads a Chromium .bdic dictionary package; if offline, that change is skipped and your previous configuration is kept.",
+      "macSystemNote": "Configure enabled system languages in macOS System Settings -> Keyboard -> Spelling.",
       "hideMarksForErrors": "Hide marks for spelling errors",
       "title": "Spell Checker"
     }
@@ -1083,6 +1101,7 @@
       "toggleTypewriterMode": "Toggle Typewriter Mode",
       "toggleFocusMode": "Toggle Focus Mode",
       "toggleSidebar": "Toggle Sidebar",
+      "pinOutlineRight": "Pin Outline to Right",
       "toggleToc": "Toggle Table of Contents",
       "toggleTabbar": "Toggle Tab Bar",
       "toggleStatusbar": "Toggle Status Bar",

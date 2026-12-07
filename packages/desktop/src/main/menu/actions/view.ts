@@ -67,6 +67,10 @@ export const toggleSplitEditor = (win: Win): void => {
   toggleLayout(win, 'splitEditor')
 }
 
+export const togglePinOutlineRight = (win: Win): void => {
+  toggleLayout(win, 'pinOutlineRight')
+}
+
 const executeViewCommand = (win: Win, commandId: string): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::execute-command-by-id', commandId)
@@ -115,6 +119,7 @@ export const loadViewCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.VIEW_TOGGLE_STATUSBAR, toggleStatusBar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TABBAR, toggleTabBar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TOC, showTableOfContents)
+  commandManager.add(COMMANDS.VIEW_PIN_OUTLINE_RIGHT, togglePinOutlineRight)
   commandManager.add(COMMANDS.VIEW_TYPEWRITER_MODE, toggleTypewriterMode)
   commandManager.add(COMMANDS.VIEW_TOGGLE_SECTION_FOLD, toggleSectionFold)
   commandManager.add(COMMANDS.VIEW_FOLD_ALL, foldAllSections)
@@ -160,6 +165,9 @@ export const viewLayoutChanged = (
         break
       case 'splitEditor':
         changeMenuByName('splitEditorMenuItem', value)
+        break
+      case 'pinOutlineRight':
+        changeMenuByName('pinOutlineRightMenuItem', value)
         break
       case 'sourceCode':
         changeMenuByName('sourceCodeModeMenuItem', !!value)

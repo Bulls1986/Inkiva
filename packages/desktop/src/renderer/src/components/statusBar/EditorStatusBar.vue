@@ -87,30 +87,281 @@
           {{ t('statusBar.typewriterLabel') }}
         </button>
       </div>
+
+      <div
+        ref="spellWrapRef"
+        class="statusbar-spellcheck-wrap"
+      >
+        <button
+          type="button"
+          class="statusbar-mode-pill statusbar-spellcheck-pill"
+          :class="{ 'is-active': spellcheckerEnabled }"
+          data-testid="statusbar-spellcheck-pill"
+          :aria-expanded="spellPopoverOpen"
+          :aria-haspopup="true"
+          :title="t('statusBar.spellcheck.pillTooltip')"
+          @click="toggleSpellPopover"
+          @contextmenu.prevent="toggleSpellcheckerEnabled"
+        >
+          <span
+            class="statusbar-spellcheck-dot"
+            :class="{ 'is-enabled': spellcheckerEnabled }"
+            aria-hidden="true"
+          />
+          <span>ABC</span>
+        </button>
+
+        <section
+          v-if="spellPopoverOpen"
+          class="spellcheck-popover"
+          data-testid="statusbar-spellcheck-popover"
+          role="dialog"
+          :aria-label="t('statusBar.spellcheck.title')"
+        >
+          <header class="spellcheck-popover__head">
+            <span class="spellcheck-popover__title">{{ t('statusBar.spellcheck.title') }}</span>
+            <button
+              type="button"
+              role="switch"
+              class="spellcheck-switch"
+              :class="{ 'is-on': spellcheckerEnabled }"
+              :aria-checked="spellcheckerEnabled"
+              :aria-label="t('statusBar.spellcheck.title')"
+              data-testid="spellcheck-popover-toggle"
+              @click="toggleSpellcheckerEnabled"
+            >
+              <span class="spellcheck-switch__knob" />
+            </button>
+          </header>
+
+          <div
+            v-if="isOsx"
+            class="spellcheck-popover__mac"
+            data-testid="spellcheck-popover-macos"
+          >
+            <p class="spellcheck-info-box">
+              {{ t('statusBar.spellcheck.macNotice') }}
+            </p>
+          </div>
+
+          <div
+            v-else
+            class="spellcheck-popover__win"
+            data-testid="spellcheck-popover-windows"
+          >
+            <div class="spellcheck-popover__hint">
+              {{ t('statusBar.spellcheck.winHint') }}
+            </div>
+
+            <div
+              v-if="downloadErrorMessage"
+              class="spellcheck-popover__error"
+              role="alert"
+              data-testid="spellcheck-download-error"
+            >
+              {{ downloadErrorMessage }}
+            </div>
+
+            <div class="spellcheck-lang-list">
+              <label
+                v-for="item in dictionaryItems"
+                :key="item.code"
+                class="spellcheck-lang-row"
+                :data-testid="`spellcheck-lang-${item.code}`"
+              >
+                <span class="spellcheck-lang-row__left">
+                  <input
+                    type="checkbox"
+                    :checked="selectedLangSet.has(item.code)"
+                    :disabled="isLastSelected(item.code)"
+                    @change="toggleDictionaryLanguage(item.code)"
+                  >
+                  <span class="spellcheck-lang-row__name">{{ item.label }}</span>
+                </span>
+                <span
+                  class="spellcheck-lang-badge"
+                  :class="item.cached ? 'is-cached' : 'is-remote'"
+                >
+                  {{
+                    item.cached
+                      ? t('statusBar.spellcheck.cachedBadge')
+                      : t('statusBar.spellcheck.downloadBadge')
+                  }}
+                </span>
+              </label>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </footer>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
+import type { SpellcheckerDictionaryEventPayload } from '@shared/types/ipc'
 import bus from '@/bus'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
+import { isOsx as checkIsOsx } from '@/util'
+import { SpellChecker } from '@/spellchecker'
+import { getLanguageName } from '@/spellchecker/languageMap'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 
 type CounterMode = 'summary' | 'word' | 'character' | 'paragraph'
 
+interface DictionaryItem {
+  code: string
+  label: string
+  cached: boolean
+}
+
 const { t } = useI18n()
+const isOsx = checkIsOsx
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 
 const { currentFile } = storeToRefs(editorStore)
-const { sourceCode, focus, typewriter } = storeToRefs(preferencesStore)
+const {
+  sourceCode,
+  focus,
+  typewriter,
+  spellcheckerEnabled,
+  spellcheckerLanguage,
+  spellcheckerLanguages
+} = storeToRefs(preferencesStore)
 
 const counterMode = ref<CounterMode>('summary')
 const COUNTER_MODES: readonly CounterMode[] = ['summary', 'word', 'character', 'paragraph']
+
+const spellWrapRef = ref<HTMLElement | null>(null)
+const spellPopoverOpen = ref(false)
+const availableLangs = ref<string[]>(['en-US'])
+const cachedLangSet = ref<Set<string>>(new Set())
+const downloadErrorMessage = ref<string | null>(null)
+
+const effectiveSelectedLanguages = computed<string[]>(() => {
+  if (Array.isArray(spellcheckerLanguages.value) && spellcheckerLanguages.value.length > 0) {
+    return spellcheckerLanguages.value
+  }
+  return spellcheckerLanguage.value ? [spellcheckerLanguage.value] : ['en-US']
+})
+
+const selectedLangSet = computed(() => new Set(effectiveSelectedLanguages.value))
+
+const dictionaryItems = computed<DictionaryItem[]>(() => {
+  const merged = new Set<string>(availableLangs.value)
+  for (const lang of effectiveSelectedLanguages.value) {
+    merged.add(lang)
+  }
+  return [...merged]
+    .filter((code) => !/^(?:zh|ja|ko)(?:-|$)/i.test(code))
+    .map((code) => ({
+      code,
+      label: getLanguageName(code) ?? code,
+      cached: cachedLangSet.value.has(code.toLowerCase())
+    }))
+})
+
+const isLastSelected = (code: string): boolean =>
+  selectedLangSet.value.has(code) && effectiveSelectedLanguages.value.length <= 1
+
+const refreshDictionaryStatus = async (): Promise<void> => {
+  if (isOsx) return
+  try {
+    const status = await SpellChecker.getDictionaryStatus()
+    if (status.availableLanguages.length > 0) {
+      availableLangs.value = status.availableLanguages
+    }
+    cachedLangSet.value = new Set(status.cachedLanguages.map((code) => code.toLowerCase()))
+  } catch {
+    // Keep existing fallback dictionary list when main status lookup is mocked or unavailable.
+  }
+}
+
+const toggleSpellPopover = (): void => {
+  spellPopoverOpen.value = !spellPopoverOpen.value
+  if (spellPopoverOpen.value) {
+    downloadErrorMessage.value = null
+    refreshDictionaryStatus().catch(() => {})
+  }
+}
+
+const toggleSpellcheckerEnabled = (): void => {
+  preferencesStore.SET_SINGLE_PREFERENCE({
+    type: 'spellcheckerEnabled',
+    value: !spellcheckerEnabled.value
+  }).catch(() => {})
+}
+
+const toggleDictionaryLanguage = async (code: string): Promise<void> => {
+  const current = [...effectiveSelectedLanguages.value]
+  const next = selectedLangSet.value.has(code)
+    ? current.filter((item) => item !== code)
+    : [...current, code]
+  if (next.length === 0) return
+
+  downloadErrorMessage.value = null
+  await preferencesStore.SET_SINGLE_PREFERENCE({
+    type: 'spellcheckerLanguages',
+    value: next
+  })
+  if (!spellcheckerEnabled.value) {
+    await preferencesStore.SET_SINGLE_PREFERENCE({
+      type: 'spellcheckerEnabled',
+      value: true
+    })
+  }
+}
+
+const handleDocumentPointerDown = (event: PointerEvent): void => {
+  if (!spellPopoverOpen.value) return
+  const target = event.target as Node | null
+  if (target && spellWrapRef.value?.contains(target)) return
+  spellPopoverOpen.value = false
+}
+
+const handleDocumentKeyDown = (event: KeyboardEvent): void => {
+  if (spellPopoverOpen.value && event.key === 'Escape') {
+    event.preventDefault()
+    spellPopoverOpen.value = false
+  }
+}
+
+let disposeDictListener: (() => void) | null = null
+
+onMounted(() => {
+  document.addEventListener('pointerdown', handleDocumentPointerDown, false)
+  document.addEventListener('keydown', handleDocumentKeyDown, false)
+  disposeDictListener = window.electron.ipcRenderer.on(
+    'mt::spellchecker-dictionary-event',
+    (_event, payload: SpellcheckerDictionaryEventPayload) => {
+      if (payload.type === 'download-success') {
+        cachedLangSet.value = new Set([...cachedLangSet.value, payload.languageCode.toLowerCase()])
+        downloadErrorMessage.value = null
+      } else if (payload.type === 'download-failure') {
+        downloadErrorMessage.value = t('statusBar.spellcheck.downloadFailed', {
+          lang: getLanguageName(payload.languageCode) ?? payload.languageCode
+        })
+        if (Array.isArray(payload.revertedTo) && payload.revertedTo.length > 0) {
+          preferencesStore.SET_SINGLE_PREFERENCE({
+            type: 'spellcheckerLanguages',
+            value: payload.revertedTo
+          }).catch(() => {})
+        }
+      }
+    }
+  )
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleDocumentPointerDown, false)
+  document.removeEventListener('keydown', handleDocumentKeyDown, false)
+  disposeDictListener?.()
+  disposeDictListener = null
+})
 
 const wordCount = computed(() => currentFile.value?.wordCount)
 
@@ -181,6 +432,7 @@ const exitSourceMode = (): void => {
   box-sizing: border-box;
   user-select: none;
   z-index: var(--z-chrome);
+  position: relative;
 }
 
 .statusbar-left,
@@ -234,7 +486,8 @@ const exitSourceMode = (): void => {
 
 .statusbar-item:focus-visible,
 .statusbar-mode-pill:focus-visible,
-.statusbar-pill:focus-visible {
+.statusbar-pill:focus-visible,
+.spellcheck-switch:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -248,6 +501,172 @@ const exitSourceMode = (): void => {
 .statusbar-mode-pill:disabled {
   color: var(--text-disabled);
   cursor: default;
+}
+
+.statusbar-spellcheck-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.statusbar-spellcheck-pill {
+  gap: 5px;
+  font-weight: 600;
+}
+
+.statusbar-spellcheck-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-disabled);
+}
+
+.statusbar-spellcheck-dot.is-enabled {
+  background: var(--color-success);
+}
+
+.spellcheck-popover {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--status-bar-height) + 6px);
+  z-index: var(--z-floating);
+  width: min(268px, calc(100vw - 24px));
+  max-height: min(320px, calc(100vh - 64px));
+  overflow-y: auto;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  box-shadow: var(--elevation-floating);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--text-primary);
+}
+
+.spellcheck-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.spellcheck-popover__title {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.spellcheck-switch {
+  appearance: none;
+  position: relative;
+  width: 34px;
+  height: 19px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--switch-off-bg, #c2c6c1);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) ease;
+}
+
+.spellcheck-switch.is-on {
+  background: var(--color-accent-solid);
+}
+
+.spellcheck-switch__knob {
+  position: absolute;
+  top: 2.5px;
+  left: 2.5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform var(--motion-fast) ease;
+}
+
+.spellcheck-switch.is-on .spellcheck-switch__knob {
+  transform: translateX(15px);
+}
+
+.spellcheck-popover__hint {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.spellcheck-popover__error {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.spellcheck-lang-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 184px;
+  overflow-y: auto;
+}
+
+.spellcheck-lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.spellcheck-lang-row:hover {
+  background: var(--surface-hover);
+}
+
+.spellcheck-lang-row__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.spellcheck-lang-row__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spellcheck-lang-badge {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 550;
+}
+
+.spellcheck-lang-badge.is-cached {
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+.spellcheck-lang-badge.is-remote {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.spellcheck-info-box {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--surface-chrome);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 .statusbar-source-exit {
@@ -279,5 +698,18 @@ const exitSourceMode = (): void => {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 590px) {
+  .statusbar-eol {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .spellcheck-popover {
+    right: 8px;
+    width: min(268px, calc(100vw - 16px));
+  }
 }
 </style>
