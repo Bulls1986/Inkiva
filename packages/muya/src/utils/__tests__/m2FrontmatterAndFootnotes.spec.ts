@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { MUYA_DEFAULT_OPTIONS } from '../../config';
+import * as muyaApi from '../../index';
 import { Muya } from '../../muya';
 import { FootnoteTool } from '../../ui/footnoteTool';
 import { wordCount } from '../index';
-import * as muyaApi from '../../index';
 
 describe('bl-017b: YAML Frontmatter parsing/collapse helpers & word-count exclusion', () => {
     it('counts or excludes closed YAML frontmatter based on excludeFrontmatter option', () => {

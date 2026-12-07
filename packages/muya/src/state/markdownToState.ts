@@ -183,14 +183,14 @@ export class MarkdownToState {
 
                 const quoteState: IBlockQuoteState = quoteMeta
                     ? {
-                        name: 'block-quote' as const,
-                        meta: quoteMeta,
-                        children: [],
-                    }
+                            name: 'block-quote' as const,
+                            meta: quoteMeta,
+                            children: [],
+                        }
                     : {
-                        name: 'block-quote' as const,
-                        children: [],
-                    };
+                            name: 'block-quote' as const,
+                            children: [],
+                        };
                 state = quoteState;
                 currentParent.push(quoteState);
                 parentList.push(quoteState.children);

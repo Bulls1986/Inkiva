@@ -47,8 +47,14 @@ describe('bl-017a & bl-017b: GitHub Alerts and Collapsible Callouts', () => {
             expect(s.name).toBe('block-quote');
         }
 
-        const expectedTypes = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'];
-        expect(states.map((s) => (s as { meta?: { alertType?: string } }).meta?.alertType)).toEqual(
+        const expectedTypes = [
+            'NOTE',
+            'TIP',
+            'IMPORTANT',
+            'WARNING',
+            'CAUTION',
+        ];
+        expect(states.map(s => (s as { meta?: { alertType?: string } }).meta?.alertType)).toEqual(
             expectedTypes,
         );
 

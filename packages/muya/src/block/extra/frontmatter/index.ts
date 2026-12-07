@@ -172,7 +172,9 @@ class Frontmatter extends Parent {
 
         if (this._keysEl) {
             const previewKeys = analysis.keys.slice(0, 6).join(', ');
-            const suffix = analysis.keys.length > 6 ? ', …' : '';
+            const suffix = analysis.keys.length > 6
+                ? ', …'
+                : '';
             this._keysEl.textContent = `${analysis.count} ${this.muya.i18n.t('fields')} (${previewKeys}${suffix})`;
         }
 

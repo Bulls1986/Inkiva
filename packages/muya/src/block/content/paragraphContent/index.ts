@@ -11,6 +11,7 @@ import type {
     ITaskListState,
 } from '../../../state/types';
 import type { Nullable } from '../../../types';
+import type { IAlertMeta } from '../../../utils/marked/alert';
 import type Content from '../../base/content';
 import type Parent from '../../base/parent';
 import type BulletList from '../../commonMark/bulletList';
@@ -20,7 +21,6 @@ import { tokenizer } from '../../../inlineRenderer/lexer';
 import { isListItemState, isTaskListItemState } from '../../../state/types';
 import { isKeyboardEvent, isLengthEven } from '../../../utils';
 import { getDiagramType } from '../../../utils/diagram/languages';
-import type { IAlertMeta } from '../../../utils/marked/alert';
 import logger from '../../../utils/logger';
 import { parseAlertHeaderLine } from '../../../utils/marked/alert';
 import Format from '../../base/format';
@@ -443,7 +443,14 @@ class ParagraphContent extends Format {
         const firstChild = existingState.children[0];
         const nextChildren = existingState.children.length > 1
             ? existingState.children.slice(1)
-            : [{ name: 'paragraph' as const, text: firstChild?.name === 'paragraph' ? '' : '' }];
+            : [
+                    {
+                        name: 'paragraph' as const,
+                        text: firstChild?.name === 'paragraph'
+                            ? ''
+                            : '',
+                    },
+                ];
         const newAlertState: IBlockQuoteState = {
             name: 'block-quote',
             meta: alertMeta,

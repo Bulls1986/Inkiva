@@ -119,7 +119,9 @@ export class FootnoteTool extends BaseFloat {
 
         const header = h('div.mu-footnote-tool-head', [
             h('span.mu-footnote-tool-title', `${headerLabel}${lineText}`),
-            h('span.mu-footnote-tool-badge', hasFootnote ? this.muya.i18n.t('Read-only preview') : ''),
+            h('span.mu-footnote-tool-badge', hasFootnote
+                ? this.muya.i18n.t('Read-only preview')
+                : ''),
         ]);
         const textNode = h('div.text', previewText);
         const button = h(
@@ -205,7 +207,7 @@ function computeFootnoteLineNumber(muya: Muya, block: Footnote): number | null {
 
     let lines = 1;
     while (child) {
-        if (child === (block as unknown as Parent))
+        if (Object.is(child, block))
             return lines;
         const text = typeof child.getState === 'function'
             ? extractLinesCount(child.getState())

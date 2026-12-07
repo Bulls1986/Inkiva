@@ -33,7 +33,9 @@ class BlockQuote extends Parent {
     constructor(muya: Muya, meta?: IBlockQuoteMeta) {
         super(muya);
         this.tagName = 'blockquote';
-        this.meta = meta?.alertType ? { ...meta } : undefined;
+        this.meta = meta?.alertType
+            ? { ...meta }
+            : undefined;
         this._collapsed = meta?.calloutFold === 'collapsed';
         this.classList = ['mu-block-quote'];
         this.createDomNode();
@@ -49,7 +51,16 @@ class BlockQuote extends Parent {
         if (!dom)
             return;
 
-        for (const cls of ['mu-alert', 'mu-alert-note', 'mu-alert-tip', 'mu-alert-important', 'mu-alert-warning', 'mu-alert-caution', 'mu-callout', 'mu-callout-collapsed'])
+        for (const cls of [
+            'mu-alert',
+            'mu-alert-note',
+            'mu-alert-tip',
+            'mu-alert-important',
+            'mu-alert-warning',
+            'mu-alert-caution',
+            'mu-callout',
+            'mu-callout-collapsed',
+        ])
             dom.classList.remove(cls);
         dom.removeAttribute('data-alert-type');
         dom.removeAttribute('data-callout-fold');
@@ -113,7 +124,11 @@ class BlockQuote extends Parent {
     override getState(): IBlockQuoteState {
         const state: IBlockQuoteState = {
             name: 'block-quote',
-            ...(this.meta?.alertType ? { meta: { ...this.meta } } : {}),
+            ...(this.meta?.alertType
+                ? {
+                        meta: { ...this.meta },
+                    }
+                : {}),
             children: this.children.map(child => (child as Parent).getState()),
         };
 

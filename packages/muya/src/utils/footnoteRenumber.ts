@@ -9,19 +9,19 @@ export interface IFootnoteRenumberResult {
     mapping: IFootnoteRenumberMapping[];
 }
 
-interface TextReplacement {
+interface ITextReplacement {
     start: number;
     end: number;
     value: string;
 }
 
-const FENCE_OPEN_REG = /^[ ]{0,3}(`{3,}|~{3,})/;
+const FENCE_OPEN_REG = /^ {0,3}(`{3,}|~{3,})/;
 const FRONTMATTER_DELIM_MAP: Record<string, RegExp> = {
-    '---': /^[ ]{0,3}---[ \t]*$/,
-    '+++': /^[ ]{0,3}\+\+\+[ \t]*$/,
-    ';;;': /^[ ]{0,3};;;[ \t]*$/,
+    '---': /^ {0,3}---[ \t]*$/,
+    '+++': /^ {0,3}\+\+\+[ \t]*$/,
+    ';;;': /^ {0,3};;;[ \t]*$/,
 };
-const NUMERIC_DEF_LINE_REG = /^([ ]{0,3})\[\^([0-9]+)\]:(.*)$/;
+const NUMERIC_DEF_LINE_REG = /^( {0,3})\[\^(\d+)\]:(.*)$/;
 
 function splitLineOffsets(markdown: string): Array<{ text: string; start: number; end: number }> {
     const lines: Array<{ text: string; start: number; end: number }> = [];
@@ -36,7 +36,9 @@ function splitLineOffsets(markdown: string): Array<{ text: string; start: number
             });
             break;
         }
-        const lineEnd = nl > pos && markdown[nl - 1] === '\r' ? nl - 1 : nl;
+        const lineEnd = nl > pos && markdown[nl - 1] === '\r'
+            ? nl - 1
+            : nl;
         lines.push({
             text: markdown.slice(pos, lineEnd),
             start: pos,
@@ -98,7 +100,7 @@ function findInlineRefsInLine(lineText: string): Array<{ id: string; start: numb
             if (closeIdx > i + 2) {
                 const candidate = lineText.slice(i + 2, closeIdx);
                 const nextChar = lineText[closeIdx + 1];
-                if (/^[0-9]+$/.test(candidate) && nextChar !== ':') {
+                if (/^\d+$/.test(candidate) && nextChar !== ':') {
                     refs.push({
                         id: candidate,
                         start: i,
@@ -129,7 +131,7 @@ export function renumberNumericRefsInInlineText(
         return text;
 
     const lines = splitLineOffsets(text);
-    const edits: TextReplacement[] = [];
+    const edits: ITextReplacement[] = [];
 
     for (const line of lines) {
         for (const ref of findInlineRefsInLine(line.text)) {
@@ -150,7 +152,7 @@ export function renumberNumericRefsInInlineText(
     return applyReplacements(text, edits);
 }
 
-function applyReplacements(source: string, edits: TextReplacement[]): string {
+function applyReplacements(source: string, edits: ITextReplacement[]): string {
     if (edits.length === 0)
         return source;
 
@@ -314,7 +316,7 @@ export function renumberNumericFootnotes(markdown: string): IFootnoteRenumberRes
         }
     }
 
-    const edits: TextReplacement[] = [];
+    const edits: ITextReplacement[] = [];
     for (const ref of refOccurrences) {
         const mapped = idMap.get(ref.id);
         if (mapped && mapped !== ref.id) {

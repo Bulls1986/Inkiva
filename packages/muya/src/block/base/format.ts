@@ -23,8 +23,8 @@ import {
     PARAGRAPH_STATE,
     THEMATIC_BREAK_STATE,
 } from '../../config';
-import { generator, tokenizer } from '../../inlineRenderer/lexer';
 import { emitFootnoteToolEvent } from '../../editor/linkMouseEvents';
+import { generator, tokenizer } from '../../inlineRenderer/lexer';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { isListItemState } from '../../state/types';
@@ -1216,7 +1216,9 @@ class Format extends Content {
 
         const newNodeState: IBlockQuoteState = {
             name: 'block-quote',
-            ...(alertMeta ? { meta: alertMeta } : {}),
+            ...(alertMeta
+                ? { meta: alertMeta }
+                : {}),
             children: [quoteParagraphState],
         };
 

@@ -4,8 +4,8 @@ export interface IYamlFrontmatterAnalysis {
     count: number;
 }
 
-const CLOSED_YAML_FRONTMATTER_REG = /^\uFEFF?---[ \t]*(?:\r?\n([\s\S]*?))?\r?\n---[ \t]*(?:\r?\n|$)/;
-const TOP_LEVEL_YAML_KEY_REG = /^(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*:(?:\s|$)/;
+const CLOSED_YAML_FRONTMATTER_REG = /^\uFEFF?---[ \t]*(?:\r?\n[\s\S]*?)?\r?\n---[ \t]*(?:\r?\n|$)/;
+const TOP_LEVEL_YAML_KEY_REG = /^(?:"([^"]+)"|'([^']+)'|([\w.-]+))\s*:(?:\s|$)/;
 
 /**
  * Strip a closed leading YAML frontmatter block (`--- ... ---`) for word-count exclusion.

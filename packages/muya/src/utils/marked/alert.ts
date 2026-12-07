@@ -1,7 +1,13 @@
 import type { MarkedExtension, RendererThis, Token, Tokens } from 'marked';
 import { Lexer } from 'marked';
 
-export const ALERT_KINDS = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'] as const;
+export const ALERT_KINDS = [
+    'NOTE',
+    'TIP',
+    'IMPORTANT',
+    'WARNING',
+    'CAUTION',
+] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export type CalloutFold = 'open' | 'collapsed';
 
@@ -11,7 +17,7 @@ export interface IAlertMeta {
     calloutTitle: string;
 }
 
-const ALERT_HEADER_REG = /^[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([+-])?(?:[ \t]+([^\r\n]*))?$/i;
+const ALERT_HEADER_REG = /^[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]([+-])?(?:[ \t]*|[ \t]+([^\r\n \t][^\r\n]*))$/i;
 
 const ALERT_SVG_INNER: Record<AlertKind, string> = {
     NOTE: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 5.2h.01" stroke-linecap="round"/>',
@@ -52,7 +58,9 @@ export function extractAlertFromParagraphText(text: string): {
     hasBodyLine: boolean;
 } | null {
     const newlineIdx = text.search(/\r?\n/);
-    const firstLine = newlineIdx === -1 ? text : text.slice(0, newlineIdx);
+    const firstLine = newlineIdx === -1
+        ? text
+        : text.slice(0, newlineIdx);
     const meta = parseAlertHeaderLine(firstLine);
     if (!meta)
         return null;
@@ -65,7 +73,9 @@ export function extractAlertFromParagraphText(text: string): {
         };
     }
 
-    const sepLen = text[newlineIdx] === '\r' && text[newlineIdx + 1] === '\n' ? 2 : 1;
+    const sepLen = text[newlineIdx] === '\r' && text[newlineIdx + 1] === '\n'
+        ? 2
+        : 1;
     const remainingText = text.slice(newlineIdx + sepLen);
     return {
         meta,
@@ -131,14 +141,18 @@ export function createAlertBlockquoteExtension(
                 for (let i = 1; i < tokens.length; i++)
                     bodyTokens.push(tokens[i]);
 
-                const bodyHtml = bodyTokens.length > 0 ? this.parser.parse(bodyTokens) : '';
+                const bodyHtml = bodyTokens.length > 0
+                    ? this.parser.parse(bodyTokens)
+                    : '';
                 const { alertType, calloutFold, calloutTitle } = extracted.meta;
                 const kind = alertType.toLowerCase();
                 const displayTitle = calloutTitle || alertType;
                 const iconSvg = renderAlertIconSvg(alertType);
 
                 if (calloutFold !== null) {
-                    const openAttr = forceOpenCallouts || calloutFold === 'open' ? ' open' : '';
+                    const openAttr = forceOpenCallouts || calloutFold === 'open'
+                        ? ' open'
+                        : '';
                     return `<details class="markdown-alert markdown-callout markdown-alert-${kind}" data-alert-type="${alertType}" data-callout-fold="${calloutFold}"${openAttr}>\n<summary class="markdown-alert-title">${iconSvg}<span>${escapeHtmlText(displayTitle)}</span></summary>\n<div class="markdown-callout-body">\n${bodyHtml}</div>\n</details>\n`;
                 }
 

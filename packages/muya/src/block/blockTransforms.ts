@@ -1,7 +1,7 @@
 import type { Muya } from '../muya';
 import type { IBlockQuoteMeta, IBlockQuoteState, ICodeBlockState, IDiagramState, IFrontmatterMeta } from '../state/types';
-import type { AlertKind } from '../utils/marked/alert';
 import type { DiagramType } from '../utils/diagram/languages';
+import type { AlertKind } from '../utils/marked/alert';
 import type Parent from './base/parent';
 import emptyStates from '../config/emptyStates';
 import { getCursorReference } from '../selection';
@@ -219,8 +219,15 @@ export function parseAlertReplacementLabel(label: string): IBlockQuoteMeta | nul
     const prefix = 'alert-';
     if (label.startsWith(prefix)) {
         const upper = label.slice(prefix.length).toUpperCase() as AlertKind;
-        if (['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].includes(upper))
+        if ([
+            'NOTE',
+            'TIP',
+            'IMPORTANT',
+            'WARNING',
+            'CAUTION',
+        ].includes(upper)) {
             return { alertType: upper, calloutFold: null, calloutTitle: '' };
+        }
     }
     return null;
 }
@@ -229,8 +236,12 @@ function buildAlertBlock(label: string, muya: Muya, text: string) {
     const meta = parseAlertReplacementLabel(label);
     const quoteState: IBlockQuoteState = {
         name: 'block-quote',
-        ...(meta ? { meta } : {}),
-        children: [{ name: 'paragraph', text }],
+        ...(meta
+            ? { meta }
+            : {}),
+        children: [
+            { name: 'paragraph', text },
+        ],
     };
     return ScrollPage.loadBlock('block-quote').create(muya, quoteState);
 }

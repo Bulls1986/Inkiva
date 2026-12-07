@@ -1954,7 +1954,9 @@ export class Muya {
 
                 if (node.blockName === 'footnote' && node.isParent()) {
                     const currentId = (node as Parent & { meta?: { identifier?: string } }).meta?.identifier;
-                    const nextId = typeof currentId === 'string' ? idMap.get(currentId) : undefined;
+                    const nextId = typeof currentId === 'string'
+                        ? idMap.get(currentId)
+                        : undefined;
                     if (nextId && nextId !== currentId)
                         footnotesToUpdate.push({ block: node, nextId });
                 }

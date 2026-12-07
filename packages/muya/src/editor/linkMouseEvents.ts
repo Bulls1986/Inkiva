@@ -288,7 +288,9 @@ export function attachLinkMouseHandlers(muya: Muya): void {
         eventCenter.subscribe('selection-change', () => {
             const sel = domNode.ownerDocument.getSelection();
             const anchor = sel?.anchorNode;
-            const anchorEl = anchor instanceof Element ? anchor : anchor?.parentElement;
+            const anchorEl = anchor instanceof Element
+                ? anchor
+                : anchor?.parentElement;
             const footnoteEl = anchorEl?.closest<HTMLElement>(
                 `.${CLASS_NAMES.MU_INLINE_FOOTNOTE_IDENTIFIER}`,
             );
