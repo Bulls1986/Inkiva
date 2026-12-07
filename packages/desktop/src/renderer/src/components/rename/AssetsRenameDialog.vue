@@ -206,7 +206,7 @@ const onCancel = () => {
   width: min(490px, 100%);
   padding: 18px;
   border-radius: 10px;
-  background: var(--bg-elevated, var(--editorBgColor));
+  background: var(--surface-elevated, var(--editorBgColor));
   color: var(--text-primary, var(--editorColor));
   border: 1px solid var(--border-subtle, var(--floatBorderColor));
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.26);
@@ -227,7 +227,7 @@ const onCancel = () => {
 }
 
 .assets-rename-icon {
-  color: var(--color-accent-solid, var(--themeColor));
+  color: var(--color-accent-text, var(--themeColor));
   flex-shrink: 0;
 }
 
@@ -247,13 +247,13 @@ const onCancel = () => {
 }
 
 .assets-rename-badge.is-exclusive {
-  background: rgba(37, 99, 235, 0.14);
-  color: var(--color-accent-solid, #2563eb);
+  background: var(--color-accent-soft, rgba(37, 99, 235, 0.14));
+  color: var(--color-accent-text, #2563eb);
 }
 
 .assets-rename-badge.is-shared {
-  background: rgba(217, 119, 6, 0.16);
-  color: var(--color-warning, #b45309);
+  background: var(--color-warning-soft, rgba(217, 119, 6, 0.16));
+  color: var(--color-warning-text, #b45309);
 }
 
 .assets-rename-flow {
@@ -264,7 +264,7 @@ const onCancel = () => {
   margin-bottom: 12px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: var(--bg-surface, rgba(128, 128, 128, 0.08));
+  background: var(--surface-chrome, rgba(128, 128, 128, 0.08));
   font-family: var(--font-mono, monospace);
   font-size: 12px;
 }
@@ -297,7 +297,8 @@ const onCancel = () => {
   padding: 10px 12px;
   border-radius: 6px;
   border: 1px solid rgba(217, 119, 6, 0.35);
-  background: rgba(217, 119, 6, 0.08);
+  background: var(--color-warning-soft, rgba(217, 119, 6, 0.08));
+  color: var(--color-warning-text, inherit);
   font-size: 12px;
   line-height: 1.5;
 }

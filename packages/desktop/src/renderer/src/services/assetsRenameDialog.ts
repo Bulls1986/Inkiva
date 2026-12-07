@@ -73,6 +73,14 @@ export interface RunAssetsGuardedRenameOptions {
 export const runAssetsGuardedRename = async(
   options: RunAssetsGuardedRenameOptions
 ): Promise<'fallback' | 'executed' | 'cancelled' | 'aborted'> => {
+  if (
+    typeof window.assetsRename?.inspect !== 'function' ||
+    typeof window.assetsRename?.execute !== 'function'
+  ) {
+    await options.fallbackRename()
+    return 'fallback'
+  }
+
   const inspection = await window.assetsRename.inspect({
     fromPath: options.fromPath,
     toPath: options.toPath,

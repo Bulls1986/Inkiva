@@ -37,6 +37,10 @@ export interface AssetsRenameServiceOptions {
   readDirectory?: (dirPath: string) => Promise<fs.Dirent[]>
   readTextFile?: (filePath: string) => Promise<string>
   writeTextFile?: (filePath: string, content: string) => Promise<void>
+  rewriteDiskFile?: (
+    filePath: string,
+    transform: (content: string) => { markdown: string; rewrittenCount: number }
+  ) => Promise<{ markdown: string; rewrittenCount: number }>
   pathExists?: (targetPath: string) => Promise<boolean>
   isDirectory?: (targetPath: string) => Promise<boolean>
   statFileSize?: (filePath: string) => Promise<number>
@@ -54,7 +58,7 @@ const isCaseInsensitivePlatform = (): boolean =>
   process.platform === 'win32' || process.platform === 'darwin'
 
 const normalizeComparePath = (targetPath: string): string => {
-  const resolved = path.resolve(targetPath)
+  const resolved = path.resolve(targetPath).normalize('NFC')
   return isCaseInsensitivePlatform() ? resolved.toLowerCase() : resolved
 }
 
@@ -93,9 +97,9 @@ const splitQueryAndFragment = (destination: string): { pathPart: string; suffix:
 
 const decodeSafe = (value: string): string => {
   try {
-    return decodeURIComponent(value)
+    return decodeURIComponent(value).normalize('NFC')
   } catch {
-    return value
+    return value.normalize('NFC')
   }
 }
 
@@ -316,6 +320,10 @@ export class AssetsRenameService {
   private readonly _readDirectory: (dirPath: string) => Promise<fs.Dirent[]>
   private readonly _readTextFile: (filePath: string) => Promise<string>
   private readonly _writeTextFile: (filePath: string, content: string) => Promise<void>
+  private readonly _rewriteDiskFile?: (
+    filePath: string,
+    transform: (content: string) => { markdown: string; rewrittenCount: number }
+  ) => Promise<{ markdown: string; rewrittenCount: number }>
   private readonly _pathExists: (targetPath: string) => Promise<boolean>
   private readonly _isDirectory: (targetPath: string) => Promise<boolean>
   private readonly _statFileSize: (filePath: string) => Promise<number>
@@ -344,6 +352,7 @@ export class AssetsRenameService {
         }
         throw lastErr
       })
+    this._rewriteDiskFile = options.rewriteDiskFile
     this._pathExists =
       options.pathExists ??
       (async(targetPath) => {
@@ -502,13 +511,19 @@ export class AssetsRenameService {
       warnings.push('Unable to inspect all entries in the companion .assets directory; treated as shared.')
     }
 
-    // Gather open tabs across windows
-    const openTabsMap = new Map<string, AssetsRenameOpenTabInput>()
+    // Gather open tabs across windows; keep all open tabs per path so dirty buffers
+    // in one window are never masked by clean/other tabs for the same path.
+    const openTabsByKey = new Map<string, AssetsRenameOpenTabInput[]>()
+    const addOpenTab = (tab: AssetsRenameOpenTabInput): void => {
+      if (!tab.pathname) return
+      const key = normalizeComparePath(tab.pathname)
+      const list = openTabsByKey.get(key)
+      if (list) list.push(tab)
+      else openTabsByKey.set(key, [tab])
+    }
     if (request.openTabs) {
       for (const tab of request.openTabs) {
-        if (tab.pathname) {
-          openTabsMap.set(normalizeComparePath(tab.pathname), tab)
-        }
+        addOpenTab(tab)
       }
     }
     if (this._probeOpenTabs) {
@@ -521,9 +536,7 @@ export class AssetsRenameService {
           )
         }
         for (const tab of probe.tabs) {
-          if (tab.pathname) {
-            openTabsMap.set(normalizeComparePath(tab.pathname), tab)
-          }
+          addOpenTab(tab)
         }
       } catch {
         isFailClosedShared = true
@@ -531,10 +544,11 @@ export class AssetsRenameService {
       }
     }
 
-    // Count references in source document itself
+    // Count references in source document itself (dirty tab takes precedence)
     let referenceCountInSourceDoc = 0
     const fromKey = normalizeComparePath(fromPath)
-    const sourceOpenTab = openTabsMap.get(fromKey)
+    const sourceTabs = openTabsByKey.get(fromKey) ?? []
+    const sourceOpenTab = sourceTabs.find((t) => !t.isSaved) ?? sourceTabs[0]
     try {
       const sourceMarkdown = sourceOpenTab
         ? sourceOpenTab.markdown
@@ -559,43 +573,60 @@ export class AssetsRenameService {
       warnings.push(failClosedReason)
     }
 
-    const candidateDocs = new Set<string>(diskFiles.map((f) => path.resolve(f)))
-    for (const tab of openTabsMap.values()) {
-      if (tab.pathname) candidateDocs.add(path.resolve(tab.pathname))
+    const candidateDocsByKey = new Map<string, string>()
+    for (const f of diskFiles) {
+      const resolved = path.resolve(f)
+      candidateDocsByKey.set(normalizeComparePath(resolved), resolved)
+    }
+    for (const tabs of openTabsByKey.values()) {
+      for (const tab of tabs) {
+        if (tab.pathname) {
+          const resolved = path.resolve(tab.pathname)
+          candidateDocsByKey.set(normalizeComparePath(resolved), resolved)
+        }
+      }
     }
 
     const sharedBySet = new Set<string>()
-    for (const docPath of candidateDocs) {
-      const docKey = normalizeComparePath(docPath)
+    for (const [docKey, docPath] of candidateDocsByKey.entries()) {
       if (docKey === fromKey) continue
 
-      const openTab = openTabsMap.get(docKey)
-      let content: string
-      try {
-        if (openTab && !openTab.isSaved) {
-          content = openTab.markdown
-        } else {
+      const docDir = path.dirname(docPath)
+      const openTabsForDoc = openTabsByKey.get(docKey) ?? []
+      const contentsToScan: string[] = []
+      for (const tab of openTabsForDoc) {
+        if (!tab.isSaved) contentsToScan.push(tab.markdown)
+      }
+
+      if (await this._pathExists(docPath)) {
+        try {
           const size = await this._statFileSize(docPath)
           if (size > MAX_FILE_BYTES) {
             isFailClosedShared = true
             warnings.push(
               `Skipped oversized file "${path.basename(docPath)}" (>10 MB); treated .assets as shared.`
             )
-            continue
+          } else {
+            contentsToScan.push(await this._readTextFile(docPath))
           }
-          content = await this._readTextFile(docPath)
+        } catch {
+          isFailClosedShared = true
+          warnings.push(
+            `Unable to read "${path.basename(docPath)}" during reference check; treated .assets as shared.`
+          )
         }
-      } catch {
-        isFailClosedShared = true
-        warnings.push(
-          `Unable to read "${path.basename(docPath)}" during reference check; treated .assets as shared.`
-        )
-        continue
+      } else if (contentsToScan.length === 0) {
+        for (const tab of openTabsForDoc) {
+          contentsToScan.push(tab.markdown)
+        }
       }
 
-      const docDir = path.dirname(docPath)
-      const spans = collectRelativeResourceSpans(content)
-      if (spans.some((span) => doesSpanPointToAssetsDir(span.rawDestination, docDir, oldAssets.dirPath))) {
+      const matchesAsset = contentsToScan.some((content) =>
+        collectRelativeResourceSpans(content).some((span) =>
+          doesSpanPointToAssetsDir(span.rawDestination, docDir, oldAssets.dirPath)
+        )
+      )
+      if (matchesAsset) {
         const displayLabel = request.rootPath
           ? toPosixPath(path.relative(request.rootPath, docPath))
           : path.basename(docPath)
@@ -754,17 +785,30 @@ export class AssetsRenameService {
     if (inspection.hasAssetsDir && oldAssetsDir) {
       const targetAssetsDir = assetsRenamed && newAssetsDir ? newAssetsDir : oldAssetsDir
       try {
-        const diskContent = await this._readTextFile(toPath)
-        const diskRewrite = rewriteDocumentAssetLinks({
-          markdown: diskContent,
-          fromDocPath: fromPath,
-          toDocPath: toPath,
-          oldAssetsDir,
-          targetAssetsDir
-        })
-        if (diskRewrite.rewrittenCount > 0) {
-          await this._writeTextFile(toPath, diskRewrite.markdown)
-        }
+        const diskRewrite = this._rewriteDiskFile
+          ? await this._rewriteDiskFile(toPath, (diskContent) =>
+              rewriteDocumentAssetLinks({
+                markdown: diskContent,
+                fromDocPath: fromPath,
+                toDocPath: toPath,
+                oldAssetsDir,
+                targetAssetsDir
+              })
+            )
+          : await (async() => {
+              const diskContent = await this._readTextFile(toPath)
+              const rewritten = rewriteDocumentAssetLinks({
+                markdown: diskContent,
+                fromDocPath: fromPath,
+                toDocPath: toPath,
+                oldAssetsDir,
+                targetAssetsDir
+              })
+              if (rewritten.rewrittenCount > 0) {
+                await this._writeTextFile(toPath, rewritten.markdown)
+              }
+              return rewritten
+            })()
 
         const fromKey = normalizeComparePath(fromPath)
         const activeTab = request.openTabs?.find(

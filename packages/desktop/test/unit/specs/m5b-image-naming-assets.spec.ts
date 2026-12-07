@@ -322,6 +322,87 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
     })
     expect(dirtySharedResult.isShared).toBe(true)
     expect(dirtySharedResult.sharedByDocuments).toContain('outside-draft.md')
+
+    // Case 3: Multi-window duplicate path where a clean tab in window 2 must NOT mask dirty tab in window 1
+    const multiWindowService = new AssetsRenameService({
+      probeOpenTabs: async() => ({
+        ok: true,
+        tabs: [
+          {
+            tabId: 'win1-dirty',
+            pathname: docB,
+            markdown: '![win1](./guide.assets/img.png)\n',
+            isSaved: false
+          },
+          {
+            tabId: 'win2-clean',
+            pathname: docB,
+            markdown: '# Clean saved content\n',
+            isSaved: true
+          }
+        ]
+      })
+    })
+    const multiRes = await multiWindowService.inspect({
+      fromPath: docA,
+      toPath: path.join(root, 'new-guide.md'),
+      rootPath: root
+    })
+    expect(multiRes.isShared).toBe(true)
+    expect(multiRes.sharedByDocuments).toContain('outside-draft.md')
+  })
+
+  it('normalizes NFC/NFD Unicode destinations and preserves BOM + CRLF via rewriteDiskFile', async() => {
+    const { AssetsRenameService, rewriteDocumentAssetLinks } = await import(
+      'main_renderer/assetsRename/assetsRenameService'
+    )
+    const root = trackDir()
+    // Simulate NFC path on disk vs NFD encoded URI inside markdown
+    const docBefore = path.join(root, 'caf\u00e9.md')
+    const docAfter = path.join(root, 'bistro.md')
+    const assetsBefore = path.join(root, 'caf\u00e9.assets')
+    mkdirSync(assetsBefore, { recursive: true })
+    writeFileSync(path.join(assetsBefore, 'shot.png'), Buffer.from([1]))
+    const nfdUri = encodeURIComponent('cafe\u0301.assets')
+    const initialBody = `# Cafe\r\n\r\n![cup](./${nfdUri}/shot.png)\r\n`
+    writeFileSync(docBefore, `\uFEFF${initialBody}`, 'utf8')
+
+    const previewRewrite = rewriteDocumentAssetLinks({
+      markdown: initialBody,
+      fromDocPath: docBefore,
+      toDocPath: docAfter,
+      oldAssetsDir: assetsBefore,
+      targetAssetsDir: path.join(root, 'bistro.assets')
+    })
+    expect(previewRewrite.rewrittenCount).toBe(1)
+    expect(previewRewrite.markdown).toContain('bistro.assets/shot.png')
+
+    const bomCrlfService = new AssetsRenameService({
+      rewriteDiskFile: async(filePath, transform) => {
+        const raw = readFileSync(filePath, 'utf8')
+        const hasBom = raw.startsWith('\uFEFF')
+        const normalized = (hasBom ? raw.slice(1) : raw).replace(/\r\n/g, '\n')
+        const res = transform(normalized)
+        if (res.rewrittenCount > 0) {
+          const restored = (hasBom ? '\uFEFF' : '') + res.markdown.replace(/\n/g, '\r\n')
+          writeFileSync(filePath, restored, 'utf8')
+        }
+        return res
+      }
+    })
+    const execRes = await bomCrlfService.execute({
+      fromPath: docBefore,
+      toPath: docAfter,
+      rootPath: root,
+      renameAssetsDir: true
+    })
+    expect(execRes.ok).toBe(true)
+    expect(execRes.rewrittenCount).toBe(1)
+    const finalBytes = readFileSync(docAfter)
+    expect(finalBytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(true)
+    const finalText = finalBytes.subarray(3).toString('utf8')
+    expect(finalText).toContain('\r\n')
+    expect(finalText).toContain('./bistro.assets/shot.png')
   })
 
   it('wires M5b naming preferences, schema, FolderSetting UI, and AssetsRenameDialog contract', async() => {

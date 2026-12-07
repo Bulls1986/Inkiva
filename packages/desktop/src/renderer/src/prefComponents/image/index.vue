@@ -226,7 +226,7 @@ const appendVariableChip = (chip: string) => {
   padding: 16px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle, var(--floatBorderColor));
-  background: var(--bg-surface, var(--editorBgColor));
+  background: var(--surface-chrome, var(--editorBgColor));
 }
 
 .image-naming-header h5 {
@@ -268,7 +268,7 @@ const appendVariableChip = (chip: string) => {
   padding: 0 10px;
   border-radius: 6px;
   border: 1px solid var(--border-subtle, var(--floatBorderColor));
-  background: var(--bg-elevated, var(--editorBgColor));
+  background: var(--surface-elevated, var(--editorBgColor));
   color: var(--text-primary, var(--editorColor));
   font-family: var(--font-mono, monospace);
   font-size: 12px;
@@ -306,8 +306,8 @@ const appendVariableChip = (chip: string) => {
 }
 
 .image-naming-chip:hover {
-  border-color: var(--color-accent-solid, var(--themeColor));
-  color: var(--color-accent-solid, var(--themeColor));
+  border-color: var(--color-accent, var(--themeColor));
+  color: var(--color-accent-text, var(--themeColor));
 }
 
 .image-naming-input:focus-visible,
@@ -323,7 +323,7 @@ const appendVariableChip = (chip: string) => {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: var(--bg-elevated, rgba(128, 128, 128, 0.08));
+  background: var(--surface-elevated, rgba(128, 128, 128, 0.08));
   font-size: 12px;
 }
 
@@ -335,7 +335,7 @@ const appendVariableChip = (chip: string) => {
 .image-naming-preview-code {
   font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
-  color: var(--color-accent-solid, var(--themeColor));
+  color: var(--color-accent-text, var(--themeColor));
 }
 
 .image-naming-hint {

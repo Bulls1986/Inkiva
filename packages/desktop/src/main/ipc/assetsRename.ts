@@ -10,6 +10,7 @@ import {
   AssetsRenameService,
   type OpenTabsProbeResult
 } from '../assetsRename/assetsRenameService'
+import { loadMarkdownFile, writeMarkdownFile } from '../filesystem/markdown'
 
 const TABS_PROBE_TIMEOUT_MS = 1500
 
@@ -112,7 +113,25 @@ export const registerAssetsRenameHandlers = (
     return { ok: true, tabs: collected }
   }
 
-  const service = new AssetsRenameService({ probeOpenTabs })
+  const service = new AssetsRenameService({
+    probeOpenTabs,
+    readTextFile: async(filePath) => {
+      const loaded = await loadMarkdownFile(filePath, 'lf', true, 2, false)
+      return loaded.markdown
+    },
+    rewriteDiskFile: async(filePath, transform) => {
+      const loaded = await loadMarkdownFile(filePath, 'lf', true, 2, false)
+      const rewritten = transform(loaded.markdown)
+      if (rewritten.rewrittenCount > 0) {
+        await writeMarkdownFile(filePath, rewritten.markdown, {
+          adjustLineEndingOnSave: loaded.adjustLineEndingOnSave,
+          lineEnding: loaded.lineEnding,
+          encoding: loaded.encoding
+        })
+      }
+      return rewritten
+    }
+  })
 
   ipcMain.handle(
     ASSETS_RENAME_CHANNELS.inspect,

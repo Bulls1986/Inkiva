@@ -174,7 +174,7 @@ const onCancel = () => {
   width: min(440px, 100%);
   padding: 16px;
   border-radius: 10px;
-  background: var(--bg-elevated, var(--editorBgColor));
+  background: var(--surface-elevated, var(--editorBgColor));
   color: var(--text-primary, var(--editorColor));
   border: 1px solid var(--border-subtle, var(--floatBorderColor));
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
@@ -195,7 +195,7 @@ const onCancel = () => {
 }
 
 .image-rename-prompt-icon {
-  color: var(--color-accent-solid, var(--themeColor));
+  color: var(--color-accent-text, var(--themeColor));
   flex-shrink: 0;
 }
 
@@ -220,7 +220,7 @@ const onCancel = () => {
 }
 
 .image-rename-prompt-close:hover {
-  background: var(--bg-hover, rgba(128, 128, 128, 0.14));
+  background: var(--surface-hover, rgba(128, 128, 128, 0.14));
   color: var(--text-primary, var(--editorColor));
 }
 
@@ -253,7 +253,7 @@ const onCancel = () => {
   padding: 0 10px;
   border-radius: 6px;
   border: 1px solid var(--border-subtle, var(--floatBorderColor));
-  background: var(--bg-surface, var(--editorBgColor));
+  background: var(--surface-chrome, var(--editorBgColor));
   color: var(--text-primary, var(--editorColor));
   font-family: var(--font-mono, monospace);
   font-size: 12px;
@@ -266,7 +266,7 @@ const onCancel = () => {
   margin-top: 10px;
   padding: 6px 10px;
   border-radius: 6px;
-  background: var(--bg-surface, rgba(128, 128, 128, 0.08));
+  background: var(--surface-chrome, rgba(128, 128, 128, 0.08));
   font-size: 12px;
 }
 
@@ -278,7 +278,7 @@ const onCancel = () => {
 .image-rename-prompt-preview-code {
   font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
-  color: var(--color-accent-solid, var(--themeColor));
+  color: var(--color-accent-text, var(--themeColor));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -385,7 +385,7 @@ export const useProjectStore = defineStore('project', () => {
     const finalizePostRename = (rewritten?: Parameters<typeof editorStore.APPLY_ASSETS_RENAME_RESULT>[0]): void => {
       editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
       if (rewritten) {
-        editorStore.APPLY_ASSETS_RENAME_RESULT(rewritten)
+        editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten)
       }
       recentStore.MOVE_PATH({ src, dest, pathKind })
       void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
@@ -418,12 +418,12 @@ export const useProjectStore = defineStore('project', () => {
         })
 
     if (pathKind === 'file' && window.fileUtils.hasMarkdownExtension(src)) {
-      editorStore.flushActiveEditor()
+      editorStore.flushActiveEditor?.()
       const outcome = await runAssetsGuardedRename({
         fromPath: src,
         toPath: dest,
         rootPath: projectTree.value?.pathname ?? null,
-        openTabs: editorStore.GET_OPEN_TABS_FOR_ASSETS_CHECK(),
+        openTabs: editorStore.GET_OPEN_TABS_FOR_ASSETS_CHECK?.() ?? [],
         fallbackRename: performStandardRename,
         onExecuted: (result) => {
           finalizePostRename(result)
