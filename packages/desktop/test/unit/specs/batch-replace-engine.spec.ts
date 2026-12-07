@@ -69,28 +69,33 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
       localHistory: new LocalHistoryService({ rootPath: historyDir })
     })
 
-    // Zero-width match (^) must terminate cleanly with u/m flags and surrogate safety
+    // Zero-width match (^) must terminate cleanly with u/m flags and surrogate safety without cloning full text across IPC
     const zwPreview = await engine.preview({
       rootPath: root,
       options: { query: '^', replacement: '> ', isRegexp: true }
     })
     expect(zwPreview.patternValid).toBe(true)
     expect(zwPreview.totalMatches).toBe(2)
-    expect(zwPreview.files[0]?.afterMarkdown).toBe('> Alpha v0.8 👋\n> Beta v0.8\n')
+    expect('beforeMarkdown' in (zwPreview.files[0] as object)).toBe(false)
+    expect('afterMarkdown' in (zwPreview.files[0] as object)).toBe(false)
+    await engine.apply({ planId: zwPreview.planId })
+    expect(readFileSync(targetFile, 'utf8')).toBe('> Alpha v0.8 👋\n> Beta v0.8\n')
 
     // Literal mode must keep $1 and $$ untouched
     const litPreview = await engine.preview({
       rootPath: root,
       options: { query: 'v0.8', replacement: '$1/$$', isRegexp: false }
     })
-    expect(litPreview.files[0]?.afterMarkdown).toBe('Alpha $1/$$ 👋\nBeta $1/$$\n')
+    await engine.apply({ planId: litPreview.planId })
+    expect(readFileSync(targetFile, 'utf8')).toBe('> Alpha $1/$$ 👋\n> Beta $1/$$\n')
 
     // Regex mode expands $1 and $$
     const rxPreview = await engine.preview({
       rootPath: root,
-      options: { query: '(v0\\.8)', replacement: '[$1|$$]', isRegexp: true }
+      options: { query: '(\\$1/\\$\\$)', replacement: '[$1|$$]', isRegexp: true }
     })
-    expect(rxPreview.files[0]?.afterMarkdown).toBe('Alpha [v0.8|$] 👋\nBeta [v0.8|$]\n')
+    await engine.apply({ planId: rxPreview.planId })
+    expect(readFileSync(targetFile, 'utf8')).toBe('> Alpha [$1/$$|$] 👋\n> Beta [$1/$$|$]\n')
   })
 
   it('restricts scope to in-folder .md/.markdown files, skips ignored/hidden/symlink-escape targets, and supports per-match selection', async() => {
@@ -135,7 +140,7 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
     const fileA = preview.files.find((f: { relativePath: string }) => f.relativePath === 'a.md')!
     const secondMatchId = fileA.matches[1].id
     const applyRes = await engine.apply({
-      plan: preview,
+      planId: preview.planId,
       selections: [{ filePath: fileA.filePath, selectedMatchIds: [secondMatchId] }]
     })
 
@@ -152,9 +157,11 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
     const historyDir = trackDir('inkiva-m4a-hist-')
 
     const dirtyHere = path.join(root, 'dirty-here.md')
+    const cleanHere = path.join(root, 'clean-here.md')
     const dirtyElsewhere = path.join(root, 'dirty-other.md')
     const unopened = path.join(root, 'disk-only.md')
     writeFileSync(dirtyHere, 'disk content old-val\n', 'utf8')
+    writeFileSync(cleanHere, 'clean open old-val\n', 'utf8')
     writeFileSync(dirtyElsewhere, 'other window disk old-val\n', 'utf8')
     writeFileSync(unopened, 'unopened old-val\n', 'utf8')
 
@@ -182,6 +189,12 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
         pathname: dirtyHere,
         markdown: 'unsaved in memory old-val\n',
         isSaved: false
+      },
+      {
+        tabId: 'tab-here-clean',
+        pathname: cleanHere,
+        markdown: 'clean open old-val\n',
+        isSaved: true
       }
     ]
     const preview = await engine.preview({
@@ -190,24 +203,34 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
       openTabs: currentTabs
     })
 
-    expect(preview.totalMatches).toBe(3)
+    expect(preview.totalMatches).toBe(4)
     const applyRes = await engine.apply({
-      plan: preview,
+      planId: preview.planId,
       currentOpenTabs: currentTabs
     })
 
-    // Dirty current-window tab emits memory update ONLY; disk MUST NOT change
+    // Dirty current-window tab emits dirty-draft memory update ONLY; clean current-window writes disk + emits sync-saved
     expect(applyRes.updatedTabCount).toBe(1)
     expect(applyRes.openTabUpdates).toEqual([
       {
+        tabId: 'tab-here-clean',
+        pathname: expect.any(String),
+        mode: 'sync-saved',
+        expectedMarkdown: 'clean open old-val\n',
+        nextMarkdown: 'clean open new-val\n',
+        appliedMatchCount: 1
+      },
+      {
         tabId: 'tab-here-1',
         pathname: expect.any(String),
+        mode: 'dirty-draft',
         expectedMarkdown: 'unsaved in memory old-val\n',
         nextMarkdown: 'unsaved in memory new-val\n',
         appliedMatchCount: 1
       }
     ])
     expect(readFileSync(dirtyHere, 'utf8')).toBe('disk content old-val\n')
+    expect(readFileSync(cleanHere, 'utf8')).toBe('clean open new-val\n')
 
     // Dirty other-window tab (matched by physical identity/canonical path) is skipped with locate hint
     const otherOutcome = applyRes.outcomes.find((o: { filePath: string }) =>
@@ -220,8 +243,8 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
     })
     expect(readFileSync(dirtyElsewhere, 'utf8')).toBe('other window disk old-val\n')
 
-    // Unopened file written atomically to disk
-    expect(applyRes.updatedDiskCount).toBe(1)
+    // Clean open current tab + unopened file written atomically to disk
+    expect(applyRes.updatedDiskCount).toBe(2)
     expect(readFileSync(unopened, 'utf8')).toBe('unopened new-val\n')
   })
 
@@ -287,7 +310,7 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
     expect(label).toBe('[Batch Replace] 2026-12-07 15:30')
 
     const applyRes = await realEngine.apply({
-      plan: preview,
+      planId: preview.planId,
       createProtectionSnapshots: true,
       snapshotLabel: label
     })
@@ -361,7 +384,7 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
       options: { query: 'old', replacement: 'new' }
     })
 
-    const applyPromise = engine.apply({ plan: preview })
+    const applyPromise = engine.apply({ planId: preview.planId })
     await vi.waitFor(() => {
       expect(firstWriteEntered).toBe(true)
     })
@@ -384,6 +407,71 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
     expect(readFileSync(file1, 'utf8')).toBe('first new\n')
     expect(readFileSync(file2, 'utf8')).toBe('second old\n')
     expect(applyRes.cancelledCount).toBe(1)
+
+    // P1-327-01 regression: after a regular quit drain (where the user cancels quitting
+    // without an approved update-install), subsequent apply calls in the same session still succeed.
+    const quitCancelCoordinator = new ShutdownCoordinator({
+      getEditorWindows: () => [],
+      getActiveEditorId: () => null,
+      requestUnsavedFiles: async() => [],
+      saveDirtyFiles: async() => true
+    })
+    const nextRoot = trackDir()
+    const afterCancelFile = path.join(nextRoot, 'after-cancel.md')
+    writeFileSync(afterCancelFile, 'old token\n', 'utf8')
+    const postDrainEngine = new mod.BatchReplaceEngine({
+      localHistory: new LocalHistoryService({ rootPath: historyDir }),
+      shutdownCoordinator: quitCancelCoordinator
+    })
+    await quitCancelCoordinator.drainActiveCriticalTasks()
+    const p2 = await postDrainEngine.preview({
+      rootPath: nextRoot,
+      options: { query: 'old', replacement: 'new' }
+    })
+    const res2 = await postDrainEngine.apply({ planId: p2.planId })
+    expect(res2.cancelledByShutdown).toBe(false)
+    expect(res2.updatedDiskCount).toBe(1)
+    expect(readFileSync(afterCancelFile, 'utf8')).toBe('new token\n')
+  })
+
+  it('normalizes CRLF replacement text inside LF files and skips files replaced by symlinks before write (P2-327-01 / P1-327-03)', async() => {
+    const mod = await import('main_renderer/batchReplace/batchReplaceEngine')
+    const root = trackDir()
+    const historyDir = trackDir('inkiva-m4a-hist-')
+
+    const lfFile = path.join(root, 'lf-only.md')
+    const outsideTarget = path.join(trackDir('inkiva-m4a-outside-'), 'ext.md')
+    const symlinkVictim = path.join(root, 'swap-to-symlink.md')
+    writeFileSync(lfFile, 'hello world\n', 'utf8')
+    writeFileSync(outsideTarget, 'hello external\n', 'utf8')
+    writeFileSync(symlinkVictim, 'hello victim\n', 'utf8')
+
+    const engine = new mod.BatchReplaceEngine({
+      localHistory: new LocalHistoryService({ rootPath: historyDir })
+    })
+    const preview = await engine.preview({
+      rootPath: root,
+      options: { query: 'hello', replacement: 'hi\r\nthere' }
+    })
+
+    let symlinkCreated = false
+    try {
+      rmSync(symlinkVictim)
+      symlinkSync(outsideTarget, symlinkVictim)
+      symlinkCreated = true
+    } catch {
+      // Symlink creation on Windows without Developer Mode may fail cleanly
+    }
+
+    const res = await engine.apply({ planId: preview.planId })
+    expect(readFileSync(lfFile, 'utf8')).toBe('hi\nthere world\n')
+    if (symlinkCreated) {
+      const swapOutcome = res.outcomes.find((o: { relativePath: string }) =>
+        o.relativePath === 'swap-to-symlink.md'
+      )
+      expect(swapOutcome).toMatchObject({ status: 'skipped', reason: 'symlink-replaced' })
+      expect(readFileSync(outsideTarget, 'utf8')).toBe('hello external\n')
+    }
   })
 
   it('supports whole-word, case-sensitivity, exclusions, and explicit user cancellation', async() => {
@@ -431,9 +519,8 @@ describe('BatchReplaceEngine (M4 pure main-process engine)', () => {
       '02-next.md'
     ])
     expect(preview.files[0]?.matches.length).toBe(2)
-    expect(preview.files[0]?.afterMarkdown).toBe('bar foobar FOO bar\n')
 
-    const applyPromise = engine.apply({ plan: preview })
+    const applyPromise = engine.apply({ planId: preview.planId })
     await vi.waitFor(() => {
       expect(firstStarted).toBe(true)
     })

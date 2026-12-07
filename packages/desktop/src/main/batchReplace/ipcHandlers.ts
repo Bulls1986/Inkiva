@@ -3,11 +3,7 @@ import path from 'node:path'
 import type {
   BatchReplaceApplyRequest,
   BatchReplaceApplyResult,
-  BatchReplaceBaseline,
-  BatchReplaceFilePlan,
   BatchReplaceFileSelection,
-  BatchReplaceFileTargetKind,
-  BatchReplaceMatch,
   BatchReplaceOpenTabInput,
   BatchReplacePatternValidation,
   BatchReplacePreviewRequest,
@@ -28,14 +24,6 @@ export interface BatchReplaceHandlers {
   apply(request: unknown): Promise<BatchReplaceApplyResult>
   cancel(planId: unknown): boolean
 }
-
-const VALID_TARGET_KINDS = new Set<BatchReplaceFileTargetKind>([
-  'dirty-current-window',
-  'clean-current-window',
-  'dirty-other-window',
-  'clean-other-window',
-  'unopened'
-])
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -134,138 +122,6 @@ const requireOpenTabs = (value: unknown, name: string): BatchReplaceOpenTabInput
   })
 }
 
-const requireBaseline = (value: unknown, name: string): BatchReplaceBaseline | null => {
-  if (value === null) return null
-  if (!isRecord(value)) {
-    throw new TypeError(`${name} must be an object or null`)
-  }
-  if (
-    value.identityKey !== null &&
-    typeof value.identityKey !== 'string'
-  ) {
-    throw new TypeError(`${name}.identityKey must be a string or null`)
-  }
-  if (typeof value.mtimeMs !== 'number' || !Number.isFinite(value.mtimeMs)) {
-    throw new TypeError(`${name}.mtimeMs must be a finite number`)
-  }
-  if (typeof value.isBom !== 'boolean') {
-    throw new TypeError(`${name}.isBom must be a boolean`)
-  }
-  if (value.lineEnding !== 'lf' && value.lineEnding !== 'crlf') {
-    throw new TypeError(`${name}.lineEnding must be lf or crlf`)
-  }
-  return {
-    identityKey: value.identityKey,
-    realpath: requireAbsolutePath(value.realpath, `${name}.realpath`),
-    mtimeMs: value.mtimeMs,
-    sha256: requireString(value.sha256, `${name}.sha256`),
-    encoding: requireString(value.encoding, `${name}.encoding`),
-    isBom: value.isBom,
-    lineEnding: value.lineEnding
-  }
-}
-
-const requireMatches = (value: unknown, name: string): BatchReplaceMatch[] => {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${name} must be an array`)
-  }
-  return value.map((item, idx) => {
-    if (!isRecord(item)) {
-      throw new TypeError(`${name}[${idx}] must be an object`)
-    }
-    const startOffset = optionalNumber(item.startOffset, `${name}[${idx}].startOffset`)
-    const endOffset = optionalNumber(item.endOffset, `${name}[${idx}].endOffset`)
-    const line = optionalNumber(item.line, `${name}[${idx}].line`)
-    const column = optionalNumber(item.column, `${name}[${idx}].column`)
-    if (
-      startOffset === undefined ||
-      endOffset === undefined ||
-      line === undefined ||
-      column === undefined
-    ) {
-      throw new TypeError(`${name}[${idx}] offsets and position must be finite numbers`)
-    }
-    return {
-      id: requireString(item.id, `${name}[${idx}].id`),
-      startOffset,
-      endOffset,
-      line,
-      column,
-      lineText: requireString(item.lineText, `${name}[${idx}].lineText`, true),
-      matchText: requireString(item.matchText, `${name}[${idx}].matchText`, true),
-      replacementText: requireString(item.replacementText, `${name}[${idx}].replacementText`, true)
-    }
-  })
-}
-
-const requireFilePlans = (value: unknown): BatchReplaceFilePlan[] => {
-  if (!Array.isArray(value)) {
-    throw new TypeError('plan.files must be an array')
-  }
-  return value.map((item, idx) => {
-    if (!isRecord(item)) {
-      throw new TypeError(`plan.files[${idx}] must be an object`)
-    }
-    if (
-      typeof item.targetKind !== 'string' ||
-      !VALID_TARGET_KINDS.has(item.targetKind as BatchReplaceFileTargetKind)
-    ) {
-      throw new TypeError(`plan.files[${idx}].targetKind is invalid`)
-    }
-    const ownerWindowId = optionalNumber(
-      item.ownerWindowId,
-      `plan.files[${idx}].ownerWindowId`
-    )
-    const tabId =
-      item.tabId === undefined
-        ? undefined
-        : requireString(item.tabId, `plan.files[${idx}].tabId`)
-    return {
-      filePath: requireAbsolutePath(item.filePath, `plan.files[${idx}].filePath`),
-      relativePath: requireString(item.relativePath, `plan.files[${idx}].relativePath`),
-      targetKind: item.targetKind as BatchReplaceFileTargetKind,
-      ...(tabId !== undefined ? { tabId } : {}),
-      ...(ownerWindowId !== undefined ? { ownerWindowId } : {}),
-      beforeMarkdown: requireString(item.beforeMarkdown, `plan.files[${idx}].beforeMarkdown`, true),
-      afterMarkdown: requireString(item.afterMarkdown, `plan.files[${idx}].afterMarkdown`, true),
-      baseline: requireBaseline(item.baseline, `plan.files[${idx}].baseline`),
-      matches: requireMatches(item.matches, `plan.files[${idx}].matches`)
-    }
-  })
-}
-
-const requirePreviewResult = (value: unknown): BatchReplacePreviewResult => {
-  if (!isRecord(value)) {
-    throw new TypeError('plan must be an object')
-  }
-  const totalFilesScanned = optionalNumber(value.totalFilesScanned, 'plan.totalFilesScanned')
-  const skippedScanFiles = optionalNumber(value.skippedScanFiles, 'plan.skippedScanFiles')
-  const totalMatches = optionalNumber(value.totalMatches, 'plan.totalMatches')
-  if (
-    totalFilesScanned === undefined ||
-    skippedScanFiles === undefined ||
-    totalMatches === undefined
-  ) {
-    throw new TypeError('plan numeric counters must be finite numbers')
-  }
-  if (typeof value.patternValid !== 'boolean') {
-    throw new TypeError('plan.patternValid must be a boolean')
-  }
-  return {
-    planId: requireString(value.planId, 'plan.planId'),
-    rootPath: requireAbsolutePath(value.rootPath, 'plan.rootPath'),
-    patternValid: value.patternValid,
-    ...(value.patternError !== undefined
-      ? { patternError: requireString(value.patternError, 'plan.patternError', true) }
-      : {}),
-    totalFilesScanned,
-    skippedScanFiles,
-    files: requireFilePlans(value.files),
-    totalMatches,
-    warnings: requireStringArray(value.warnings, 'plan.warnings')
-  }
-}
-
 const requireSelections = (value: unknown): BatchReplaceFileSelection[] | undefined => {
   if (value === undefined) return undefined
   if (!Array.isArray(value)) {
@@ -314,7 +170,7 @@ export const createBatchReplaceHandlers = (
     if (!isRecord(request)) {
       throw new TypeError('apply request must be an object')
     }
-    const plan = requirePreviewResult(request.plan)
+    const planId = requireString(request.planId, 'planId')
     const selections = requireSelections(request.selections)
     const createProtectionSnapshots = optionalBoolean(
       request.createProtectionSnapshots,
@@ -326,7 +182,7 @@ export const createBatchReplaceHandlers = (
         : requireString(request.snapshotLabel, 'snapshotLabel', true)
     const currentOpenTabs = requireOpenTabs(request.currentOpenTabs, 'currentOpenTabs')
     const normalized: BatchReplaceApplyRequest = {
-      plan,
+      planId,
       ...(selections !== undefined ? { selections } : {}),
       ...(createProtectionSnapshots !== undefined ? { createProtectionSnapshots } : {}),
       ...(snapshotLabel !== undefined ? { snapshotLabel } : {}),

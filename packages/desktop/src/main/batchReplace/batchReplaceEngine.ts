@@ -6,9 +6,8 @@ import path from 'node:path'
 import type {
   BatchReplaceApplyRequest,
   BatchReplaceApplyResult,
-  BatchReplaceBaseline,
   BatchReplaceFileOutcome,
-  BatchReplaceFilePlan,
+  BatchReplaceFileSummary,
   BatchReplaceFileTargetKind,
   BatchReplaceMatch,
   BatchReplaceOpenTabInput,
@@ -34,7 +33,36 @@ const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules'])
 const MAX_SCAN_FILES = 20_000
 const MAX_SCAN_DIRECTORIES = 10_000
 const MAX_FILE_BYTES = 10 * 1024 * 1024
+const MAX_CACHED_PLANS_PER_SCOPE = 5
 const READ_ONLY_OR_LOCKED_CODES = new Set(['EACCES', 'EPERM', 'EROFS', 'EBUSY'])
+
+interface FileBaseline {
+  identityKey: string | null
+  realpath: string
+  mtimeMs: number
+  sha256: string
+  encoding: string
+  isBom: boolean
+  lineEnding: 'lf' | 'crlf'
+}
+
+interface InternalFilePlan {
+  filePath: string
+  relativePath: string
+  targetKind: BatchReplaceFileTargetKind
+  tabId?: string
+  ownerWindowId?: number
+  beforeMarkdown: string
+  baseline: FileBaseline | null
+  matches: BatchReplaceMatch[]
+}
+
+interface StoredBatchReplacePlan {
+  planId: string
+  scopeKey: number
+  rootReal: string
+  files: InternalFilePlan[]
+}
 
 export interface BatchReplaceEngineOptions {
   localHistory: LocalHistoryService
@@ -353,6 +381,8 @@ export class BatchReplaceEngine {
   private readonly _now: () => Date
   private readonly _cancelledPlans = new Set<string>()
   private readonly _activePlans = new Set<string>()
+  private readonly _plans = new Map<string, StoredBatchReplacePlan>()
+  private readonly _planOrderByScope = new Map<number, string[]>()
 
   constructor(options: BatchReplaceEngineOptions) {
     this._localHistory = options.localHistory
@@ -370,6 +400,30 @@ export class BatchReplaceEngine {
     }
     this._cancelledPlans.add(planId)
     return true
+  }
+
+  clearScope(scopeId: number): void {
+    const planIds = this._planOrderByScope.get(scopeId)
+    if (!planIds) return
+    for (const planId of planIds) {
+      this._plans.delete(planId)
+      this._cancelledPlans.delete(planId)
+    }
+    this._planOrderByScope.delete(scopeId)
+  }
+
+  private _storePlan(plan: StoredBatchReplacePlan): void {
+    const order = this._planOrderByScope.get(plan.scopeKey) ?? []
+    order.push(plan.planId)
+    while (order.length > MAX_CACHED_PLANS_PER_SCOPE) {
+      const oldest = order.shift()
+      if (oldest && !this._activePlans.has(oldest)) {
+        this._plans.delete(oldest)
+        this._cancelledPlans.delete(oldest)
+      }
+    }
+    this._planOrderByScope.set(plan.scopeKey, order)
+    this._plans.set(plan.planId, plan)
   }
 
   async preview(
@@ -498,7 +552,8 @@ export class BatchReplaceEngine {
       }
     }
 
-    const files: BatchReplaceFilePlan[] = []
+    const files: InternalFilePlan[] = []
+    const summaries: BatchReplaceFileSummary[] = []
     let totalMatches = 0
 
     for (const filePath of candidates) {
@@ -513,7 +568,7 @@ export class BatchReplaceEngine {
       let tabId: string | undefined
       let ownerWindowId: number | undefined
       let beforeMarkdown: string
-      let baseline: BatchReplaceBaseline | null = null
+      let baseline: FileBaseline | null = null
 
       if (currentTab && !currentTab.isSaved) {
         targetKind = 'dirty-current-window'
@@ -560,7 +615,6 @@ export class BatchReplaceEngine {
       const matches = collectMatches(beforeMarkdown, compiled)
       if (matches.length === 0) continue
 
-      const afterMarkdown = applyMatchesToText(beforeMarkdown, matches)
       totalMatches += matches.length
       files.push({
         filePath,
@@ -569,11 +623,25 @@ export class BatchReplaceEngine {
         ...(tabId !== undefined ? { tabId } : {}),
         ...(ownerWindowId !== undefined ? { ownerWindowId } : {}),
         beforeMarkdown,
-        afterMarkdown,
         baseline,
         matches
       })
+      summaries.push({
+        filePath,
+        relativePath,
+        targetKind,
+        ...(tabId !== undefined ? { tabId } : {}),
+        ...(ownerWindowId !== undefined ? { ownerWindowId } : {}),
+        matches
+      })
     }
+
+    this._storePlan({
+      planId,
+      scopeKey: scopeId ?? 0,
+      rootReal,
+      files
+    })
 
     return {
       planId,
@@ -581,7 +649,7 @@ export class BatchReplaceEngine {
       patternValid: true,
       totalFilesScanned,
       skippedScanFiles,
-      files,
+      files: summaries,
       totalMatches,
       warnings
     }
@@ -591,8 +659,12 @@ export class BatchReplaceEngine {
     request: BatchReplaceApplyRequest,
     scopeId?: number
   ): Promise<BatchReplaceApplyResult> {
-    const { plan } = request
-    const planId = plan.planId
+    const planId = request.planId
+    const scopeKey = scopeId ?? 0
+    const plan = this._plans.get(planId)
+    if (!plan || plan.scopeKey !== scopeKey) {
+      throw new Error(`Unknown or expired batch replace plan: ${planId}`)
+    }
     const createProtectionSnapshots = request.createProtectionSnapshots !== false
     const snapshotLabel =
       request.snapshotLabel?.trim() || formatBatchReplaceLabel(this._now())
@@ -698,6 +770,7 @@ export class BatchReplaceEngine {
           openTabUpdates.push({
             tabId,
             pathname: filePlan.filePath,
+            mode: 'dirty-draft',
             expectedMarkdown: filePlan.beforeMarkdown,
             nextMarkdown,
             appliedMatchCount: selectedMatches.length
@@ -714,6 +787,7 @@ export class BatchReplaceEngine {
         }
 
         const diskOutcome = await this._applyDiskFile(
+          plan.rootReal,
           filePlan,
           nextMarkdown,
           selectedMatches.length,
@@ -726,6 +800,23 @@ export class BatchReplaceEngine {
         if (diskOutcome.status === 'updated-disk') {
           updatedDiskCount += 1
           totalAppliedMatches += diskOutcome.appliedMatches
+          // Keep clean open tabs in the initiating window synchronized in memory to avoid false dirty prompts.
+          if (
+            filePlan.targetKind === 'clean-current-window' ||
+            (liveCurrentTab && liveCurrentTab.isSaved)
+          ) {
+            const tabId = liveCurrentTab?.tabId ?? filePlan.tabId ?? ''
+            if (tabId) {
+              openTabUpdates.push({
+                tabId,
+                pathname: filePlan.filePath,
+                mode: 'sync-saved',
+                expectedMarkdown: filePlan.beforeMarkdown,
+                nextMarkdown,
+                appliedMatchCount: selectedMatches.length
+              })
+            }
+          }
         } else if (diskOutcome.status === 'skipped') {
           skippedCount += 1
         } else if (diskOutcome.status === 'failed') {
@@ -738,6 +829,7 @@ export class BatchReplaceEngine {
       shutdownHandle?.finish()
       this._activePlans.delete(planId)
       this._cancelledPlans.delete(planId)
+      this._plans.delete(planId)
     }
 
     return {
@@ -756,7 +848,8 @@ export class BatchReplaceEngine {
   }
 
   private async _applyDiskFile(
-    filePlan: BatchReplaceFilePlan,
+    rootReal: string,
+    filePlan: InternalFilePlan,
     nextMarkdown: string,
     appliedMatchCount: number,
     createProtectionSnapshots: boolean,
@@ -785,6 +878,31 @@ export class BatchReplaceEngine {
         }
       }
 
+      // 0. Guard against symlink replacement between preview and write (CE-02 / P1-327-03).
+      let preLstat
+      try {
+        preLstat = await lstat(filePlan.filePath)
+      } catch (error) {
+        const code = getErrorCode(error)
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: code === 'ENOENT' ? 'skipped' : 'failed',
+          appliedMatches: 0,
+          reason: code === 'ENOENT' ? 'file-missing' : 'read-failed',
+          code
+        }
+      }
+      if (preLstat.isSymbolicLink()) {
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: 'skipped',
+          appliedMatches: 0,
+          reason: 'symlink-replaced'
+        }
+      }
+
       // 1. Check write permission explicitly without ever calling chmod (CE-02).
       try {
         await access(filePlan.filePath, constants.W_OK)
@@ -810,17 +928,20 @@ export class BatchReplaceEngine {
         }
       }
 
-      // 2. TOCTOU verification inside write-queue lock.
+      // 2. TOCTOU verification inside write-queue lock (realpath + directory boundary + identity + sha256 + mtime).
       let currentIdentity: PhysicalFileIdentity | null
       let currentBuffer: Buffer
       let currentStatMtimeMs: number
+      let currentReal: string
       try {
-        const [inspected, raw, st] = await Promise.all([
+        const [inspected, resolvedReal, raw, st] = await Promise.all([
           this._inspectFile(filePlan.filePath),
+          realpath(filePlan.filePath),
           readFile(filePlan.filePath),
           stat(filePlan.filePath)
         ])
         currentIdentity = inspected
+        currentReal = resolvedReal
         currentBuffer = raw
         currentStatMtimeMs = st.mtimeMs
       } catch (error) {
@@ -838,6 +959,9 @@ export class BatchReplaceEngine {
       const currentHash = sha256Hex(currentBuffer)
       const currentKey = currentIdentity?.key ?? null
       if (
+        !isWithinDirectory(rootReal, currentReal) ||
+        currentReal !== baseline.realpath ||
+        (currentIdentity?.realpath !== undefined && currentIdentity.realpath !== baseline.realpath) ||
         currentHash !== baseline.sha256 ||
         currentStatMtimeMs !== baseline.mtimeMs ||
         (baseline.identityKey !== null && currentKey !== baseline.identityKey)
@@ -878,7 +1002,7 @@ export class BatchReplaceEngine {
         }
       }
 
-      // 4. Atomic disk write preserving BOM, encoding and EOL.
+      // 4. Atomic disk write preserving BOM, encoding and target EOL (normalizing multi-line replacements for LF/CRLF).
       try {
         await this._writeMarkdownDirect(filePlan.filePath, nextMarkdown, {
           encoding: {
@@ -886,7 +1010,7 @@ export class BatchReplaceEngine {
             isBom: baseline.isBom
           },
           lineEnding: baseline.lineEnding,
-          adjustLineEndingOnSave: baseline.lineEnding === 'crlf'
+          adjustLineEndingOnSave: true
         })
       } catch (error) {
         const code = getErrorCode(error)
@@ -958,7 +1082,7 @@ export class BatchReplaceEngine {
   }
 
   private _resolveSelectedMatches(
-    filePlan: BatchReplaceFilePlan,
+    filePlan: InternalFilePlan,
     selectionMap: Map<string, Set<string> | null> | null
   ): BatchReplaceMatch[] {
     if (!selectionMap) return filePlan.matches

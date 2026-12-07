@@ -47,12 +47,19 @@ describe('BatchReplace IPC contract and runtime payload validation (ARCH-02)', (
     const handlers = ipcMod.createBatchReplaceHandlers(service, 42)
     expect(() => handlers.validatePattern({ query: 123, replacement: 'x' })).toThrow(TypeError)
     await expect(handlers.preview({ rootPath: 'relative/path', options: { query: 'a', replacement: 'b' } })).rejects.toThrow(TypeError)
+    await expect(handlers.apply({ planId: '' })).rejects.toThrow(TypeError)
     await expect(handlers.apply({ plan: null })).rejects.toThrow(TypeError)
 
     const rootPath = path.resolve('docs')
     await handlers.preview({ rootPath, options: { query: 'a', replacement: 'b' } })
     expect(service.preview).toHaveBeenCalledWith(
       expect.objectContaining({ rootPath }),
+      42
+    )
+
+    await handlers.apply({ planId: 'plan-1', selections: [] })
+    expect(service.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ planId: 'plan-1', selections: [] }),
       42
     )
   })

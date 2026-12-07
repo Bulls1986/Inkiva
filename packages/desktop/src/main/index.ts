@@ -127,20 +127,22 @@ appController.init()
 // (persistent PDF image dimensions + optional performance report) so quitting
 // never blocks serially or stalls on slow disks (C-10).
 const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
-let shutdownFlushStarted = false
+let shutdownFlushInProgress = false
+let staticShutdownFlushed = false
 app.on('before-quit', (event) => {
-  const shouldFlushPerformance = mainPerformance.enabled && !!captureConfig.reportDirectory
-  const shouldFlushDimensions = hasPdfImageDimensionStore()
+  const shouldFlushPerformance =
+    !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
+  const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
   const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
   if (
-    shutdownFlushStarted ||
+    shutdownFlushInProgress ||
     (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
   ) {
     return
   }
 
   event.preventDefault()
-  shutdownFlushStarted = true
+  shutdownFlushInProgress = true
   const tasks: Array<() => Promise<unknown>> = []
   if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
     const coordinator = accessor.shutdownCoordinator
@@ -161,7 +163,13 @@ app.on('before-quit', (event) => {
         })
     )
   }
-  void flushShutdownWithBudget(tasks, SHUTDOWN_FLUSH_BUDGET_MS).finally(() => app.quit())
+  if (shouldFlushDimensions || shouldFlushPerformance) {
+    staticShutdownFlushed = true
+  }
+  void flushShutdownWithBudget(tasks, SHUTDOWN_FLUSH_BUDGET_MS).finally(() => {
+    shutdownFlushInProgress = false
+    app.quit()
+  })
 })
 
 // Quit when all windows are closed (except on macOS)

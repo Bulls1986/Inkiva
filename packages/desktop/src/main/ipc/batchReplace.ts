@@ -48,6 +48,7 @@ const getHandlers = (event: IpcMainInvokeEvent): BatchReplaceHandlers => {
     handlers = createBatchReplaceHandlers(activeEngine, senderId)
     handlersBySender.set(senderId, handlers)
     event.sender.once('destroyed', () => {
+      activeEngine.clearScope(senderId)
       handlersBySender.delete(senderId)
     })
   }

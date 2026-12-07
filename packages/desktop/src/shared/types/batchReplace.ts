@@ -46,25 +46,12 @@ export type BatchReplaceFileTargetKind =
   | 'clean-other-window'
   | 'unopened'
 
-export interface BatchReplaceBaseline {
-  identityKey: string | null
-  realpath: string
-  mtimeMs: number
-  sha256: string
-  encoding: string
-  isBom: boolean
-  lineEnding: 'lf' | 'crlf'
-}
-
-export interface BatchReplaceFilePlan {
+export interface BatchReplaceFileSummary {
   filePath: string
   relativePath: string
   targetKind: BatchReplaceFileTargetKind
   tabId?: string
   ownerWindowId?: number
-  beforeMarkdown: string
-  afterMarkdown: string
-  baseline: BatchReplaceBaseline | null
   matches: BatchReplaceMatch[]
 }
 
@@ -81,7 +68,7 @@ export interface BatchReplacePreviewResult {
   patternError?: string
   totalFilesScanned: number
   skippedScanFiles: number
-  files: BatchReplaceFilePlan[]
+  files: BatchReplaceFileSummary[]
   totalMatches: number
   warnings: string[]
 }
@@ -92,16 +79,19 @@ export interface BatchReplaceFileSelection {
 }
 
 export interface BatchReplaceApplyRequest {
-  plan: BatchReplacePreviewResult
+  planId: string
   selections?: BatchReplaceFileSelection[]
   createProtectionSnapshots?: boolean
   snapshotLabel?: string
   currentOpenTabs?: BatchReplaceOpenTabInput[]
 }
 
+export type BatchReplaceOpenTabUpdateMode = 'dirty-draft' | 'sync-saved'
+
 export interface BatchReplaceOpenTabUpdate {
   tabId: string
   pathname: string
+  mode: BatchReplaceOpenTabUpdateMode
   expectedMarkdown: string
   nextMarkdown: string
   appliedMatchCount: number

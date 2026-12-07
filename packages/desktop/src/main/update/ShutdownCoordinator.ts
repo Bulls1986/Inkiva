@@ -27,7 +27,7 @@ export class ShutdownCoordinator {
   private readonly _options: ShutdownCoordinatorOptions
   private _preparePromise: Promise<boolean> | undefined
   private _updateInstallApproved = false
-  private _shutdownRequested = false
+  private _isDraining = false
   private readonly _activeCriticalTasks = new Set<ActiveCriticalTask>()
   private _idleWaiters: Array<() => void> = []
 
@@ -50,13 +50,14 @@ export class ShutdownCoordinator {
     onCancelRequested?: () => void
   ): ShutdownCriticalTaskHandle {
     const task: ActiveCriticalTask = { name, onCancelRequested }
+    const shutdownActive = this._isDraining || this._updateInstallApproved
     this._activeCriticalTasks.add(task)
-    if (this._shutdownRequested && onCancelRequested) {
+    if (shutdownActive && onCancelRequested) {
       onCancelRequested()
     }
     let finished = false
     return {
-      isShutdownRequested: this._shutdownRequested,
+      isShutdownRequested: shutdownActive,
       finish: () => {
         if (finished) return
         finished = true
@@ -70,7 +71,6 @@ export class ShutdownCoordinator {
   }
 
   requestShutdownCancellation(): void {
-    this._shutdownRequested = true
     for (const task of this._activeCriticalTasks) {
       try {
         task.onCancelRequested?.()
@@ -80,30 +80,35 @@ export class ShutdownCoordinator {
     }
   }
 
-  drainActiveCriticalTasks(timeoutMs: number = 1500): Promise<boolean> {
+  async drainActiveCriticalTasks(timeoutMs: number = 1500): Promise<boolean> {
+    this._isDraining = true
     this.requestShutdownCancellation()
-    if (this._activeCriticalTasks.size === 0) {
-      return Promise.resolve(true)
-    }
+    try {
+      if (this._activeCriticalTasks.size === 0) {
+        return true
+      }
 
-    return new Promise<boolean>((resolve) => {
-      let settled = false
-      let timer: ReturnType<typeof setTimeout> | undefined
-      if (timeoutMs > 0) {
-        timer = setTimeout(() => {
+      return await new Promise<boolean>((resolve) => {
+        let settled = false
+        let timer: ReturnType<typeof setTimeout> | undefined
+        if (timeoutMs > 0) {
+          timer = setTimeout(() => {
+            if (settled) return
+            settled = true
+            resolve(false)
+          }, timeoutMs)
+        }
+        const onIdle = (): void => {
           if (settled) return
           settled = true
-          resolve(false)
-        }, timeoutMs)
-      }
-      const onIdle = (): void => {
-        if (settled) return
-        settled = true
-        if (timer) clearTimeout(timer)
-        resolve(true)
-      }
-      this._idleWaiters.push(onIdle)
-    })
+          if (timer) clearTimeout(timer)
+          resolve(true)
+        }
+        this._idleWaiters.push(onIdle)
+      })
+    } finally {
+      this._isDraining = false
+    }
   }
 
   async prepareUpdateInstall(): Promise<boolean> {
@@ -140,12 +145,10 @@ export class ShutdownCoordinator {
       for (const window of windows) {
         const files = await this._options.requestUnsavedFiles(window)
         if (files.length && !(await this._options.saveDirtyFiles(window, files))) {
-          this._shutdownRequested = false
           return false
         }
       }
     } catch {
-      this._shutdownRequested = false
       return false
     }
 
