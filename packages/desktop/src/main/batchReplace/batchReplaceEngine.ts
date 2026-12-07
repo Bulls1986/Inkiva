@@ -1,0 +1,971 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
+import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import path from 'node:path'
+
+import type {
+  BatchReplaceApplyRequest,
+  BatchReplaceApplyResult,
+  BatchReplaceBaseline,
+  BatchReplaceFileOutcome,
+  BatchReplaceFilePlan,
+  BatchReplaceFileTargetKind,
+  BatchReplaceMatch,
+  BatchReplaceOpenTabInput,
+  BatchReplaceOpenTabUpdate,
+  BatchReplacePatternValidation,
+  BatchReplacePreviewRequest,
+  BatchReplacePreviewResult,
+  BatchReplaceSearchOptions
+} from '@shared/types/batchReplace'
+import type { LocalHistoryService } from '../documentIntelligence/localHistoryService'
+import { canonicalDocumentPath } from '../documentIntelligence/markdownLinkIndex'
+import { isMarkdownPath } from '../documentIntelligence/markdownLinks'
+import { inspectPhysicalFile, type PhysicalFileIdentity } from '../filesystem/atomicSaveReceipt'
+import { runInDocumentWriteQueue } from '../filesystem'
+import {
+  loadMarkdownFile,
+  writeMarkdownFileDirect,
+  type MarkdownDocumentOptions
+} from '../filesystem/markdown'
+import type { ShutdownCoordinator } from '../update/ShutdownCoordinator'
+
+const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules'])
+const MAX_SCAN_FILES = 20_000
+const MAX_SCAN_DIRECTORIES = 10_000
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+const READ_ONLY_OR_LOCKED_CODES = new Set(['EACCES', 'EPERM', 'EROFS', 'EBUSY'])
+
+export interface BatchReplaceEngineOptions {
+  localHistory: LocalHistoryService
+  shutdownCoordinator?: ShutdownCoordinator
+  getOtherWindowOpenTabs?: (
+    excludeScopeId?: number
+  ) => Promise<BatchReplaceOpenTabInput[]> | BatchReplaceOpenTabInput[]
+  runInWriteQueue?: <T>(pathname: string, task: () => Promise<T>) => Promise<T>
+  writeMarkdownDirect?: (
+    pathname: string,
+    content: string,
+    options: MarkdownDocumentOptions
+  ) => Promise<void>
+  inspectFile?: (pathname: string) => Promise<PhysicalFileIdentity | null>
+  now?: () => Date
+}
+
+interface CompiledSearchPattern {
+  regex: RegExp
+  isRegexp: boolean
+  replacement: string
+}
+
+interface IndexedOpenTab {
+  tab: BatchReplaceOpenTabInput
+  canonicalPath: string
+  identityKey: string | null
+}
+
+const isWithinDirectory = (rootReal: string, candidateReal: string): boolean => {
+  const relative = path.relative(rootReal, candidateReal)
+  return (
+    relative !== '' &&
+    relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  )
+}
+
+const sha256Hex = (data: Buffer | string): string =>
+  createHash('sha256').update(data).digest('hex')
+
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const getErrorCode = (error: unknown): string | undefined => {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = (error as { code?: unknown }).code
+    return typeof code === 'string' ? code : undefined
+  }
+  return undefined
+}
+
+const toPosixRelative = (rootReal: string, filePath: string): string =>
+  path.relative(rootReal, filePath).split(path.sep).join('/')
+
+const matchesExclusion = (relativePath: string, name: string, exclusions?: string[]): boolean => {
+  if (!exclusions || exclusions.length === 0) return false
+  const normalizedRel = relativePath.toLowerCase()
+  const normalizedName = name.toLowerCase()
+  for (const rawPattern of exclusions) {
+    const pattern = rawPattern.trim().toLowerCase().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    if (!pattern) continue
+    if (pattern.startsWith('*.')) {
+      if (normalizedName.endsWith(pattern.slice(1))) return true
+      continue
+    }
+    if (
+      normalizedName === pattern ||
+      normalizedRel === pattern ||
+      normalizedRel.startsWith(`${pattern}/`) ||
+      normalizedRel.includes(`/${pattern}/`)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+export const formatBatchReplaceLabel = (date: Date = new Date()): string => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `[Batch Replace] ${year}-${month}-${day} ${hours}:${minutes}`
+}
+
+const compileSearchPattern = (
+  options: Pick<
+    BatchReplaceSearchOptions,
+    'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+  >
+): { ok: true; compiled: CompiledSearchPattern } | { ok: false; error: string } => {
+  if (!options.query) {
+    return { ok: false, error: 'Search query must not be empty' }
+  }
+
+  const isRegexp = Boolean(options.isRegexp)
+  let source = isRegexp ? options.query : escapeRegExp(options.query)
+  if (options.isWholeWord) {
+    source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`
+  }
+
+  let flags = 'gu'
+  if (!options.isCaseSensitive) flags += 'i'
+  if (isRegexp) flags += 'm'
+
+  try {
+    const regex = new RegExp(source, flags)
+    return {
+      ok: true,
+      compiled: {
+        regex,
+        isRegexp,
+        replacement: options.replacement
+      }
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Invalid regular expression'
+    }
+  }
+}
+
+export const validateBatchReplacePattern = (
+  options: Pick<
+    BatchReplaceSearchOptions,
+    'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+  >
+): BatchReplacePatternValidation => {
+  const compiled = compileSearchPattern(options)
+  if (!compiled.ok) {
+    return { valid: false, error: compiled.error }
+  }
+  return { valid: true }
+}
+
+const expandRegexReplacement = (
+  template: string,
+  match: RegExpExecArray,
+  input: string
+): string => {
+  const matchText = match[0]
+  const offset = match.index
+  let output = ''
+
+  for (let i = 0; i < template.length; i += 1) {
+    const ch = template[i]
+    if (ch !== '$' || i + 1 >= template.length) {
+      output += ch
+      continue
+    }
+
+    const next = template[i + 1]
+    if (next === '$') {
+      output += '$'
+      i += 1
+    } else if (next === '&') {
+      output += matchText
+      i += 1
+    } else if (next === '`') {
+      output += input.slice(0, offset)
+      i += 1
+    } else if (next === "'") {
+      output += input.slice(offset + matchText.length)
+      i += 1
+    } else if (next === '<') {
+      const closeIndex = template.indexOf('>', i + 2)
+      if (closeIndex !== -1 && match.groups) {
+        const groupName = template.slice(i + 2, closeIndex)
+        if (Object.prototype.hasOwnProperty.call(match.groups, groupName)) {
+          output += match.groups[groupName] ?? ''
+          i = closeIndex
+          continue
+        }
+      }
+      output += '$<'
+      i += 1
+    } else if (next >= '0' && next <= '9') {
+      const second = i + 2 < template.length ? template[i + 2] : ''
+      const twoDigit = second >= '0' && second <= '9' ? Number(template.slice(i + 1, i + 3)) : 0
+      const oneDigit = Number(next)
+      const maxGroup = match.length - 1
+
+      if (twoDigit >= 1 && twoDigit <= maxGroup) {
+        output += match[twoDigit] ?? ''
+        i += 2
+      } else if (oneDigit >= 1 && oneDigit <= maxGroup) {
+        output += match[oneDigit] ?? ''
+        i += 1
+      } else {
+        output += `$${next}`
+        i += 1
+      }
+    } else {
+      output += `$${next}`
+      i += 1
+    }
+  }
+
+  return output
+}
+
+const buildLineStarts = (text: string): number[] => {
+  const starts = [0]
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) {
+      starts.push(i + 1)
+    }
+  }
+  return starts
+}
+
+const locateLine = (
+  text: string,
+  lineStarts: number[],
+  offset: number
+): { line: number; column: number; lineText: string } => {
+  let low = 0
+  let high = lineStarts.length - 1
+  while (low <= high) {
+    const mid = (low + high) >> 1
+    if (lineStarts[mid] <= offset) {
+      low = mid + 1
+    } else {
+      high = mid - 1
+    }
+  }
+  const lineIndex = Math.max(0, high)
+  const lineStart = lineStarts[lineIndex]
+  const nextLineStart =
+    lineIndex + 1 < lineStarts.length ? lineStarts[lineIndex + 1] - 1 : text.length
+  const lineText = text.slice(lineStart, nextLineStart).replace(/\r$/, '')
+  return {
+    line: lineIndex + 1,
+    column: offset - lineStart + 1,
+    lineText
+  }
+}
+
+const collectMatches = (
+  text: string,
+  compiled: CompiledSearchPattern
+): BatchReplaceMatch[] => {
+  const { regex, isRegexp, replacement } = compiled
+  regex.lastIndex = 0
+  const lineStarts = buildLineStarts(text)
+  const matches: BatchReplaceMatch[] = []
+  let index = 0
+
+  while (true) {
+    const execMatch = regex.exec(text)
+    if (!execMatch) break
+
+    const startOffset = execMatch.index
+    const matchText = execMatch[0]
+    const endOffset = startOffset + matchText.length
+
+    // Line-terminated documents must not emit a phantom trailing zero-width match after final '\n'.
+    if (matchText.length === 0 && startOffset === text.length && text.endsWith('\n')) {
+      break
+    }
+
+    const replacementText = isRegexp
+      ? expandRegexReplacement(replacement, execMatch, text)
+      : replacement
+    const { line, column, lineText } = locateLine(text, lineStarts, startOffset)
+
+    matches.push({
+      id: `m-${index}:${startOffset}:${endOffset}`,
+      startOffset,
+      endOffset,
+      line,
+      column,
+      lineText,
+      matchText,
+      replacementText
+    })
+    index += 1
+
+    if (matchText.length === 0) {
+      if (startOffset >= text.length) break
+      const cp = text.codePointAt(startOffset)
+      const step = cp !== undefined && cp > 0xffff ? 2 : 1
+      regex.lastIndex = startOffset + step
+    }
+  }
+
+  return matches
+}
+
+const applyMatchesToText = (text: string, matches: readonly BatchReplaceMatch[]): string => {
+  if (matches.length === 0) return text
+  const ordered = [...matches].sort((a, b) => a.startOffset - b.startOffset)
+  let cursor = 0
+  let result = ''
+  for (const match of ordered) {
+    if (match.startOffset < cursor) continue
+    result += text.slice(cursor, match.startOffset)
+    result += match.replacementText
+    cursor = match.endOffset
+  }
+  result += text.slice(cursor)
+  return result
+}
+
+export class BatchReplaceEngine {
+  private readonly _localHistory: LocalHistoryService
+  private readonly _shutdownCoordinator?: ShutdownCoordinator
+  private readonly _getOtherWindowOpenTabs?: BatchReplaceEngineOptions['getOtherWindowOpenTabs']
+  private readonly _runInWriteQueue: NonNullable<BatchReplaceEngineOptions['runInWriteQueue']>
+  private readonly _writeMarkdownDirect: NonNullable<BatchReplaceEngineOptions['writeMarkdownDirect']>
+  private readonly _inspectFile: NonNullable<BatchReplaceEngineOptions['inspectFile']>
+  private readonly _now: () => Date
+  private readonly _cancelledPlans = new Set<string>()
+  private readonly _activePlans = new Set<string>()
+
+  constructor(options: BatchReplaceEngineOptions) {
+    this._localHistory = options.localHistory
+    this._shutdownCoordinator = options.shutdownCoordinator
+    this._getOtherWindowOpenTabs = options.getOtherWindowOpenTabs
+    this._runInWriteQueue = options.runInWriteQueue ?? runInDocumentWriteQueue
+    this._writeMarkdownDirect = options.writeMarkdownDirect ?? writeMarkdownFileDirect
+    this._inspectFile = options.inspectFile ?? inspectPhysicalFile
+    this._now = options.now ?? (() => new Date())
+  }
+
+  cancel(planId: string): boolean {
+    if (!this._activePlans.has(planId)) {
+      return false
+    }
+    this._cancelledPlans.add(planId)
+    return true
+  }
+
+  async preview(
+    request: BatchReplacePreviewRequest,
+    scopeId?: number
+  ): Promise<BatchReplacePreviewResult> {
+    const planId = randomUUID()
+    const rootReal = await realpath(request.rootPath)
+    const rootStat = await stat(rootReal)
+    if (!rootStat.isDirectory()) {
+      throw new Error(`Batch replace rootPath is not a directory: ${request.rootPath}`)
+    }
+
+    const compiledResult = compileSearchPattern(request.options)
+    if (!compiledResult.ok) {
+      return {
+        planId,
+        rootPath: rootReal,
+        patternValid: false,
+        patternError: compiledResult.error,
+        totalFilesScanned: 0,
+        skippedScanFiles: 0,
+        files: [],
+        totalMatches: 0,
+        warnings: []
+      }
+    }
+
+    const compiled = compiledResult.compiled
+    const [currentTabIndex, otherTabIndex] = await Promise.all([
+      this._indexOpenTabs(request.openTabs ?? []),
+      this._indexOpenTabs((await this._getOtherWindowOpenTabs?.(scopeId)) ?? [])
+    ])
+
+    const warnings: string[] = []
+    let skippedScanFiles = 0
+    let totalFilesScanned = 0
+    const candidates: string[] = []
+    const dirQueue: string[] = [rootReal]
+    let visitedDirs = 0
+
+    while (dirQueue.length > 0 && visitedDirs < MAX_SCAN_DIRECTORIES) {
+      const currentDir = dirQueue.shift()
+      if (!currentDir) continue
+      visitedDirs += 1
+      let entries
+      try {
+        entries = await readdir(currentDir, { withFileTypes: true })
+      } catch (error) {
+        skippedScanFiles += 1
+        warnings.push(`Unable to read directory ${currentDir}: ${String(error)}`)
+        continue
+      }
+
+      entries.sort((a, b) => a.name.localeCompare(b.name))
+      for (const entry of entries) {
+        const entryPath = path.join(currentDir, entry.name)
+        if (IGNORED_DIRECTORIES.has(entry.name)) {
+          skippedScanFiles += 1
+          continue
+        }
+        if (!request.options.includeHidden && entry.name.startsWith('.')) {
+          skippedScanFiles += 1
+          continue
+        }
+
+        const rel = toPosixRelative(rootReal, entryPath)
+        if (matchesExclusion(rel, entry.name, request.options.exclusions)) {
+          skippedScanFiles += 1
+          continue
+        }
+
+        if (entry.isSymbolicLink()) {
+          skippedScanFiles += 1
+          continue
+        }
+
+        let entryStat
+        try {
+          entryStat = await lstat(entryPath)
+        } catch {
+          skippedScanFiles += 1
+          continue
+        }
+
+        if (entryStat.isSymbolicLink()) {
+          skippedScanFiles += 1
+          continue
+        }
+
+        if (entryStat.isDirectory()) {
+          dirQueue.push(entryPath)
+          continue
+        }
+
+        if (!entryStat.isFile() || !isMarkdownPath(entryPath)) {
+          continue
+        }
+
+        if (entryStat.size > MAX_FILE_BYTES) {
+          skippedScanFiles += 1
+          warnings.push(`Skipped large file (>10MB): ${rel}`)
+          continue
+        }
+
+        let candidateReal: string
+        try {
+          candidateReal = await realpath(entryPath)
+        } catch {
+          skippedScanFiles += 1
+          continue
+        }
+
+        if (!isWithinDirectory(rootReal, candidateReal)) {
+          skippedScanFiles += 1
+          warnings.push(`Skipped outside-workspace path: ${rel}`)
+          continue
+        }
+
+        candidates.push(candidateReal)
+        if (candidates.length >= MAX_SCAN_FILES) {
+          warnings.push(`Reached scan limit (${MAX_SCAN_FILES} files)`)
+          dirQueue.length = 0
+          break
+        }
+      }
+    }
+
+    const files: BatchReplaceFilePlan[] = []
+    let totalMatches = 0
+
+    for (const filePath of candidates) {
+      totalFilesScanned += 1
+      const relativePath = toPosixRelative(rootReal, filePath)
+      const identity = await this._inspectFile(filePath)
+      const canonical = canonicalDocumentPath(filePath)
+      const currentTab = this._findMatchingTab(currentTabIndex, canonical, identity?.key ?? null)
+      const otherTab = this._findMatchingTab(otherTabIndex, canonical, identity?.key ?? null)
+
+      let targetKind: BatchReplaceFileTargetKind = 'unopened'
+      let tabId: string | undefined
+      let ownerWindowId: number | undefined
+      let beforeMarkdown: string
+      let baseline: BatchReplaceBaseline | null = null
+
+      if (currentTab && !currentTab.isSaved) {
+        targetKind = 'dirty-current-window'
+        tabId = currentTab.tabId
+        beforeMarkdown = currentTab.markdown
+      } else if (otherTab && !otherTab.isSaved) {
+        targetKind = 'dirty-other-window'
+        tabId = otherTab.tabId
+        ownerWindowId = otherTab.windowId
+        beforeMarkdown = otherTab.markdown
+      } else {
+        if (currentTab) {
+          targetKind = 'clean-current-window'
+          tabId = currentTab.tabId
+        } else if (otherTab) {
+          targetKind = 'clean-other-window'
+          tabId = otherTab.tabId
+          ownerWindowId = otherTab.windowId
+        }
+
+        try {
+          const [rawBuffer, loaded, fileStat] = await Promise.all([
+            readFile(filePath),
+            loadMarkdownFile(filePath, 'lf', true, 0, false),
+            stat(filePath)
+          ])
+          beforeMarkdown = loaded.markdown
+          baseline = {
+            identityKey: identity?.key ?? null,
+            realpath: identity?.realpath ?? filePath,
+            mtimeMs: fileStat.mtimeMs,
+            sha256: sha256Hex(rawBuffer),
+            encoding: loaded.encoding.encoding,
+            isBom: Boolean(loaded.encoding.isBom),
+            lineEnding: loaded.lineEnding
+          }
+        } catch (error) {
+          skippedScanFiles += 1
+          warnings.push(`Unable to load ${relativePath}: ${String(error)}`)
+          continue
+        }
+      }
+
+      const matches = collectMatches(beforeMarkdown, compiled)
+      if (matches.length === 0) continue
+
+      const afterMarkdown = applyMatchesToText(beforeMarkdown, matches)
+      totalMatches += matches.length
+      files.push({
+        filePath,
+        relativePath,
+        targetKind,
+        ...(tabId !== undefined ? { tabId } : {}),
+        ...(ownerWindowId !== undefined ? { ownerWindowId } : {}),
+        beforeMarkdown,
+        afterMarkdown,
+        baseline,
+        matches
+      })
+    }
+
+    return {
+      planId,
+      rootPath: rootReal,
+      patternValid: true,
+      totalFilesScanned,
+      skippedScanFiles,
+      files,
+      totalMatches,
+      warnings
+    }
+  }
+
+  async apply(
+    request: BatchReplaceApplyRequest,
+    scopeId?: number
+  ): Promise<BatchReplaceApplyResult> {
+    const { plan } = request
+    const planId = plan.planId
+    const createProtectionSnapshots = request.createProtectionSnapshots !== false
+    const snapshotLabel =
+      request.snapshotLabel?.trim() || formatBatchReplaceLabel(this._now())
+
+    this._activePlans.add(planId)
+    let cancelledByShutdown = false
+    const shutdownHandle = this._shutdownCoordinator?.beginCriticalTask(
+      `batch-replace:${planId}`,
+      () => {
+        cancelledByShutdown = true
+      }
+    )
+    if (shutdownHandle?.isShutdownRequested) {
+      cancelledByShutdown = true
+    }
+
+    const selectionMap = this._buildSelectionMap(request.selections)
+    const [currentTabIndex, otherTabIndex] = await Promise.all([
+      this._indexOpenTabs(request.currentOpenTabs ?? []),
+      this._indexOpenTabs((await this._getOtherWindowOpenTabs?.(scopeId)) ?? [])
+    ])
+
+    const openTabUpdates: BatchReplaceOpenTabUpdate[] = []
+    const outcomes: BatchReplaceFileOutcome[] = []
+    let updatedDiskCount = 0
+    let updatedTabCount = 0
+    let skippedCount = 0
+    let failedCount = 0
+    let cancelledCount = 0
+    let totalAppliedMatches = 0
+
+    const isCancelled = (): boolean =>
+      cancelledByShutdown || this._cancelledPlans.has(planId)
+
+    try {
+      for (const filePlan of plan.files) {
+        if (isCancelled()) {
+          cancelledCount += 1
+          outcomes.push({
+            filePath: filePlan.filePath,
+            relativePath: filePlan.relativePath,
+            status: 'cancelled',
+            appliedMatches: 0,
+            reason: cancelledByShutdown ? 'cancelled-by-shutdown' : 'cancelled-by-user'
+          })
+          continue
+        }
+
+        const selectedMatches = this._resolveSelectedMatches(filePlan, selectionMap)
+        if (selectedMatches.length === 0) {
+          skippedCount += 1
+          outcomes.push({
+            filePath: filePlan.filePath,
+            relativePath: filePlan.relativePath,
+            status: 'skipped',
+            appliedMatches: 0,
+            reason: 'unselected'
+          })
+          continue
+        }
+
+        const nextMarkdown = applyMatchesToText(filePlan.beforeMarkdown, selectedMatches)
+        const canonical = canonicalDocumentPath(filePlan.filePath)
+        const identityKey = filePlan.baseline?.identityKey ?? (await this._inspectFile(filePlan.filePath))?.key ?? null
+        const liveCurrentTab = this._findMatchingTab(currentTabIndex, canonical, identityKey)
+        const liveOtherTab = this._findMatchingTab(otherTabIndex, canonical, identityKey)
+
+        // Check cross-window dirty ownership first when preview or live state sees dirty tab in another window.
+        if (
+          filePlan.targetKind === 'dirty-other-window' ||
+          (liveOtherTab && !liveOtherTab.isSaved && !(liveCurrentTab && !liveCurrentTab.isSaved))
+        ) {
+          skippedCount += 1
+          outcomes.push({
+            filePath: filePlan.filePath,
+            relativePath: filePlan.relativePath,
+            status: 'skipped',
+            appliedMatches: 0,
+            reason: 'dirty-in-other-window',
+            ownerWindowId: liveOtherTab?.windowId ?? filePlan.ownerWindowId
+          })
+          continue
+        }
+
+        // Option A: dirty tab in current window is updated in memory only, never written to disk.
+        if (
+          filePlan.targetKind === 'dirty-current-window' ||
+          (liveCurrentTab && !liveCurrentTab.isSaved)
+        ) {
+          if (liveCurrentTab && liveCurrentTab.markdown !== filePlan.beforeMarkdown) {
+            skippedCount += 1
+            outcomes.push({
+              filePath: filePlan.filePath,
+              relativePath: filePlan.relativePath,
+              status: 'skipped',
+              appliedMatches: 0,
+              reason: 'concurrent-modification'
+            })
+            continue
+          }
+
+          const tabId = liveCurrentTab?.tabId ?? filePlan.tabId ?? ''
+          openTabUpdates.push({
+            tabId,
+            pathname: filePlan.filePath,
+            expectedMarkdown: filePlan.beforeMarkdown,
+            nextMarkdown,
+            appliedMatchCount: selectedMatches.length
+          })
+          updatedTabCount += 1
+          totalAppliedMatches += selectedMatches.length
+          outcomes.push({
+            filePath: filePlan.filePath,
+            relativePath: filePlan.relativePath,
+            status: 'pending-tab-update',
+            appliedMatches: selectedMatches.length
+          })
+          continue
+        }
+
+        const diskOutcome = await this._applyDiskFile(
+          filePlan,
+          nextMarkdown,
+          selectedMatches.length,
+          createProtectionSnapshots,
+          snapshotLabel,
+          isCancelled
+        )
+        outcomes.push(diskOutcome)
+
+        if (diskOutcome.status === 'updated-disk') {
+          updatedDiskCount += 1
+          totalAppliedMatches += diskOutcome.appliedMatches
+        } else if (diskOutcome.status === 'skipped') {
+          skippedCount += 1
+        } else if (diskOutcome.status === 'failed') {
+          failedCount += 1
+        } else if (diskOutcome.status === 'cancelled') {
+          cancelledCount += 1
+        }
+      }
+    } finally {
+      shutdownHandle?.finish()
+      this._activePlans.delete(planId)
+      this._cancelledPlans.delete(planId)
+    }
+
+    return {
+      planId,
+      cancelledByShutdown,
+      snapshotLabel,
+      openTabUpdates,
+      outcomes,
+      updatedDiskCount,
+      updatedTabCount,
+      skippedCount,
+      failedCount,
+      cancelledCount,
+      totalAppliedMatches
+    }
+  }
+
+  private async _applyDiskFile(
+    filePlan: BatchReplaceFilePlan,
+    nextMarkdown: string,
+    appliedMatchCount: number,
+    createProtectionSnapshots: boolean,
+    snapshotLabel: string,
+    isCancelled: () => boolean
+  ): Promise<BatchReplaceFileOutcome> {
+    const baseline = filePlan.baseline
+    if (!baseline) {
+      return {
+        filePath: filePlan.filePath,
+        relativePath: filePlan.relativePath,
+        status: 'skipped',
+        appliedMatches: 0,
+        reason: 'missing-baseline'
+      }
+    }
+
+    return this._runInWriteQueue(filePlan.filePath, async(): Promise<BatchReplaceFileOutcome> => {
+      if (isCancelled()) {
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: 'cancelled',
+          appliedMatches: 0,
+          reason: 'cancelled-by-shutdown'
+        }
+      }
+
+      // 1. Check write permission explicitly without ever calling chmod (CE-02).
+      try {
+        await access(filePlan.filePath, constants.W_OK)
+      } catch (error) {
+        const code = getErrorCode(error)
+        if (code === 'ENOENT') {
+          return {
+            filePath: filePlan.filePath,
+            relativePath: filePlan.relativePath,
+            status: 'skipped',
+            appliedMatches: 0,
+            reason: 'file-missing',
+            code
+          }
+        }
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: 'failed',
+          appliedMatches: 0,
+          reason: 'read-only-or-locked',
+          code
+        }
+      }
+
+      // 2. TOCTOU verification inside write-queue lock.
+      let currentIdentity: PhysicalFileIdentity | null
+      let currentBuffer: Buffer
+      let currentStatMtimeMs: number
+      try {
+        const [inspected, raw, st] = await Promise.all([
+          this._inspectFile(filePlan.filePath),
+          readFile(filePlan.filePath),
+          stat(filePlan.filePath)
+        ])
+        currentIdentity = inspected
+        currentBuffer = raw
+        currentStatMtimeMs = st.mtimeMs
+      } catch (error) {
+        const code = getErrorCode(error)
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: code === 'ENOENT' ? 'skipped' : 'failed',
+          appliedMatches: 0,
+          reason: code === 'ENOENT' ? 'file-missing' : 'read-failed',
+          code
+        }
+      }
+
+      const currentHash = sha256Hex(currentBuffer)
+      const currentKey = currentIdentity?.key ?? null
+      if (
+        currentHash !== baseline.sha256 ||
+        currentStatMtimeMs !== baseline.mtimeMs ||
+        (baseline.identityKey !== null && currentKey !== baseline.identityKey)
+      ) {
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: 'skipped',
+          appliedMatches: 0,
+          reason: 'concurrent-modification'
+        }
+      }
+
+      // 3. Create durable Local History snapshot before writing disk (must abort write if snapshot fails).
+      let snapshotId: string | undefined
+      if (createProtectionSnapshots) {
+        try {
+          const entry = await this._localHistory.createSnapshot({
+            filePath: filePlan.filePath,
+            content: filePlan.beforeMarkdown,
+            reason: 'before-batch-replace',
+            label: snapshotLabel,
+            encoding: baseline.encoding,
+            isBom: baseline.isBom,
+            lineEnding: baseline.lineEnding,
+            durableFsync: true
+          })
+          snapshotId = entry.id
+        } catch (error) {
+          return {
+            filePath: filePlan.filePath,
+            relativePath: filePlan.relativePath,
+            status: 'failed',
+            appliedMatches: 0,
+            reason: 'snapshot-failed',
+            code: getErrorCode(error)
+          }
+        }
+      }
+
+      // 4. Atomic disk write preserving BOM, encoding and EOL.
+      try {
+        await this._writeMarkdownDirect(filePlan.filePath, nextMarkdown, {
+          encoding: {
+            encoding: baseline.encoding,
+            isBom: baseline.isBom
+          },
+          lineEnding: baseline.lineEnding,
+          adjustLineEndingOnSave: baseline.lineEnding === 'crlf'
+        })
+      } catch (error) {
+        const code = getErrorCode(error)
+        return {
+          filePath: filePlan.filePath,
+          relativePath: filePlan.relativePath,
+          status: 'failed',
+          appliedMatches: 0,
+          reason:
+            code && READ_ONLY_OR_LOCKED_CODES.has(code)
+              ? 'read-only-or-locked'
+              : error instanceof Error
+                ? error.message
+                : 'write-failed',
+          code,
+          ...(snapshotId !== undefined ? { snapshotId } : {})
+        }
+      }
+
+      return {
+        filePath: filePlan.filePath,
+        relativePath: filePlan.relativePath,
+        status: 'updated-disk',
+        appliedMatches: appliedMatchCount,
+        ...(snapshotId !== undefined ? { snapshotId } : {})
+      }
+    })
+  }
+
+  private async _indexOpenTabs(tabs: BatchReplaceOpenTabInput[]): Promise<IndexedOpenTab[]> {
+    return Promise.all(
+      tabs
+        .filter((tab) => Boolean(tab.pathname))
+        .map(async(tab) => {
+          const canonicalPath = canonicalDocumentPath(tab.pathname)
+          let identityKey = tab.identityKey ?? null
+          if (!identityKey) {
+            identityKey = (await this._inspectFile(tab.pathname))?.key ?? null
+          }
+          return { tab, canonicalPath, identityKey }
+        })
+    )
+  }
+
+  private _findMatchingTab(
+    indexed: IndexedOpenTab[],
+    canonicalPath: string,
+    identityKey: string | null
+  ): BatchReplaceOpenTabInput | undefined {
+    if (identityKey) {
+      const byIdentity = indexed.find(
+        (entry) => entry.identityKey !== null && entry.identityKey === identityKey
+      )
+      if (byIdentity) return byIdentity.tab
+    }
+    return indexed.find((entry) => entry.canonicalPath === canonicalPath)?.tab
+  }
+
+  private _buildSelectionMap(
+    selections?: BatchReplaceApplyRequest['selections']
+  ): Map<string, Set<string> | null> | null {
+    if (!selections) return null
+    const map = new Map<string, Set<string> | null>()
+    for (const entry of selections) {
+      const key = canonicalDocumentPath(entry.filePath)
+      map.set(key, entry.selectedMatchIds ? new Set(entry.selectedMatchIds) : null)
+    }
+    return map
+  }
+
+  private _resolveSelectedMatches(
+    filePlan: BatchReplaceFilePlan,
+    selectionMap: Map<string, Set<string> | null> | null
+  ): BatchReplaceMatch[] {
+    if (!selectionMap) return filePlan.matches
+    const key = canonicalDocumentPath(filePlan.filePath)
+    if (!selectionMap.has(key)) return []
+    const selectedIds = selectionMap.get(key)
+    if (!selectedIds) return filePlan.matches
+    return filePlan.matches.filter((match) => selectedIds.has(match.id))
+  }
+}

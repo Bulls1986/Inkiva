@@ -131,11 +131,21 @@ let shutdownFlushStarted = false
 app.on('before-quit', (event) => {
   const shouldFlushPerformance = mainPerformance.enabled && !!captureConfig.reportDirectory
   const shouldFlushDimensions = hasPdfImageDimensionStore()
-  if (shutdownFlushStarted || (!shouldFlushPerformance && !shouldFlushDimensions)) return
+  const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
+  if (
+    shutdownFlushStarted ||
+    (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
+  ) {
+    return
+  }
 
   event.preventDefault()
   shutdownFlushStarted = true
   const tasks: Array<() => Promise<unknown>> = []
+  if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
+    const coordinator = accessor.shutdownCoordinator
+    tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))
+  }
   if (shouldFlushDimensions) {
     tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))
   }

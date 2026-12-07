@@ -222,6 +222,7 @@ const HISTORY_REASONS = new Set([
   'before-save',
   'before-restore',
   'before-external-change',
+  'before-batch-replace',
   'autosave',
   'close',
   'import',
@@ -261,6 +262,9 @@ const requireSnapshotRequest = (value: unknown): LocalHistoryCreateRequest => {
   if (value.isBom !== undefined && typeof value.isBom !== 'boolean') {
     throw new TypeError('isBom must be a boolean')
   }
+  if (value.durableFsync !== undefined && typeof value.durableFsync !== 'boolean') {
+    throw new TypeError('durableFsync must be a boolean')
+  }
   return {
     filePath: requireString(value.filePath, 'filePath'),
     content: requireMarkdown(value.content, 'content'),
@@ -271,7 +275,8 @@ const requireSnapshotRequest = (value: unknown): LocalHistoryCreateRequest => {
     ...(label !== undefined ? { label } : {}),
     ...(value.encoding !== undefined ? { encoding: value.encoding as string } : {}),
     ...(value.isBom !== undefined ? { isBom: value.isBom as boolean } : {}),
-    ...(value.lineEnding !== undefined ? { lineEnding: value.lineEnding as 'lf' | 'crlf' } : {})
+    ...(value.lineEnding !== undefined ? { lineEnding: value.lineEnding as 'lf' | 'crlf' } : {}),
+    ...(value.durableFsync !== undefined ? { durableFsync: value.durableFsync as boolean } : {})
   }
 }
 

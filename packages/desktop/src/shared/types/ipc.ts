@@ -90,6 +90,14 @@ import type {
   OrphanImageTrashRequest,
   OrphanImageTrashResult
 } from './orphanImages'
+import type {
+  BatchReplaceApplyRequest,
+  BatchReplaceApplyResult,
+  BatchReplacePatternValidation,
+  BatchReplacePreviewRequest,
+  BatchReplacePreviewResult,
+  BatchReplaceSearchOptions
+} from './batchReplace'
 
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
@@ -261,6 +269,27 @@ export interface IpcInvokeChannels {
   'mt::orphan-images::trash': {
     args: [request: OrphanImageTrashRequest]
     ret: OrphanImageTrashResult
+  }
+  'mt::batch-replace::validate-pattern': {
+    args: [
+      options: Pick<
+        BatchReplaceSearchOptions,
+        'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+      >
+    ]
+    ret: BatchReplacePatternValidation
+  }
+  'mt::batch-replace::preview': {
+    args: [request: BatchReplacePreviewRequest]
+    ret: BatchReplacePreviewResult
+  }
+  'mt::batch-replace::apply': {
+    args: [request: BatchReplaceApplyRequest]
+    ret: BatchReplaceApplyResult
+  }
+  'mt::batch-replace::cancel': {
+    args: [planId: string]
+    ret: boolean
   }
   'mt::ask-for-image-path': { args: []; ret: string }
   'mt::boot-info-async': { args: []; ret: BootInfo }
