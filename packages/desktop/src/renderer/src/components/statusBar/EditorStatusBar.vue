@@ -634,6 +634,10 @@ const exitSourceMode = (): void => {
   min-width: 0;
 }
 
+.spellcheck-lang-row__left input[type='checkbox'] {
+  accent-color: var(--color-accent-solid);
+}
+
 .spellcheck-lang-row__name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -701,12 +705,16 @@ const exitSourceMode = (): void => {
 }
 
 @media (max-width: 590px) {
-  .statusbar-eol {
+  .statusbar-spellcheck-wrap {
     display: none;
   }
 }
 
 @media (max-width: 760px) {
+  .statusbar-eol {
+    display: none;
+  }
+
   .spellcheck-popover {
     right: 8px;
     width: min(268px, calc(100vw - 16px));

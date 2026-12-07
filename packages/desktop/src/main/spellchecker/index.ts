@@ -26,6 +26,16 @@ interface AttachedSessionState {
 
 const sessionStateMap = new WeakMap<Session, AttachedSessionState>()
 
+export interface SpellcheckerPreferencesAdapter {
+  setItemsAcknowledged?: (settings: Record<string, unknown>) => unknown
+}
+
+export interface SpellcheckerListenerOptions {
+  preferences?: SpellcheckerPreferencesAdapter
+}
+
+let registeredPreferences: SpellcheckerPreferencesAdapter | null = null
+
 /**
  * Exclude CJK language codes from Chromium Hunspell list so mixed CJK/Latin
  * prose does not ask Hunspell for non-existent CJK `.bdic` packages.
@@ -185,6 +195,13 @@ export const attachSpellcheckerSessionEvents = (
         } catch (err) {
           log.warn('Failed to revert spellchecker languages after dictionary download error', err)
         }
+        try {
+          registeredPreferences?.setItemsAcknowledged?.({
+            spellcheckerLanguages: revertedTo
+          })
+        } catch (err) {
+          log.warn('Failed to persist spellchecker language rollback', err)
+        }
       }
       for (const cb of state?.failureCallbacks ?? []) {
         cb(languageCode)
@@ -297,7 +314,8 @@ export const getSpellcheckerDictionaryStatus = async(
   }
 }
 
-const registerSpellcheckerHandlers = (): void => {
+const registerSpellcheckerHandlers = (options?: SpellcheckerListenerOptions): void => {
+  registeredPreferences = options?.preferences ?? null
   ipcMain.handle('mt::spellchecker-remove-word', async(e, word: string) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     if (!win) return false
@@ -324,6 +342,7 @@ const registerSpellcheckerHandlers = (): void => {
 
       attachSpellcheckerSessionEvents(win)
       const session = win.webContents.session
+      const state = sessionStateMap.get(session)
       const previous =
         typeof session.getSpellCheckerLanguages === 'function'
           ? session.getSpellCheckerLanguages()
@@ -333,16 +352,17 @@ const registerSpellcheckerHandlers = (): void => {
           win,
           languages.filter((item): item is string => typeof item === 'string')
         )
-        const state = sessionStateMap.get(session)
         if (state) {
-          const prevLower = new Set(previous.map((item) => item.toLowerCase()))
+          const existingPending = state.pendingUpdate
+          const baseline = existingPending ? [...existingPending.previousLanguages] : [...previous]
+          const baselineLower = new Set(baseline.map((item) => item.toLowerCase()))
           const added = new Set(
-            applied.map((item) => item.toLowerCase()).filter((item) => !prevLower.has(item))
+            applied.map((item) => item.toLowerCase()).filter((item) => !baselineLower.has(item))
           )
           state.pendingUpdate =
             added.size > 0
               ? {
-                previousLanguages: previous,
+                previousLanguages: baseline,
                 addedLanguages: added
               }
               : null

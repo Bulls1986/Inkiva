@@ -133,14 +133,30 @@ describe('BL-022: >=1200px dual sidebar (file tree + right pinned outline) & bre
       rightOutlineWidth: 220
     })
     expect(bp1440.showRightOutline).toBe(true)
+    expect((bp1440 as { canPinRight?: boolean }).canPinRight).toBe(true)
+    expect((bp590 as { canPinRight?: boolean }).canPinRight).toBe(false)
+    expect((bp591 as { canPinRight?: boolean }).canPinRight).toBe(false)
+    expect((bp1199 as { canPinRight?: boolean }).canPinRight).toBe(false)
+    expect((bp1200 as { canPinRight?: boolean }).canPinRight).toBe(true)
     expect(bp1440.editorPaneWidth).toBeGreaterThanOrEqual(840)
     expect(bp1440.editorSidePadding).toBe(50)
     expect(bp1440.netWritingWidth).toBeGreaterThanOrEqual(480)
+
+    // Narrow viewport guard: when !canPinRight (<1200px), setting pinOutlineRight must not steal left toc panel
+    const store = useLayoutStore()
+    ;(store.SET_WINDOW_WIDTH as (w: number) => void)(1000)
+    ;(store.SET_LAYOUT as (l: Record<string, unknown>) => void)({
+      showSideBar: true,
+      rightColumn: 'toc',
+      pinOutlineRight: true
+    })
+    expect(store.rightColumn).toBe('toc')
   })
 
-  it('wires right pinned outline, pin/unpin controls, mutual exclusion, View menu & keybindings across 3 platforms', () => {
+  it('wires right pinned outline, pin-before-expand Tab contract, !canPinRight guard, View menu & keybindings across 3 platforms', () => {
     const appVue = readDesktop('src/renderer/src/pages/app.vue')
     const tocVue = readDesktop('src/renderer/src/components/sideBar/toc.vue')
+    const statusBarVue = readDesktop('src/renderer/src/components/statusBar/EditorStatusBar.vue')
     const viewMenu = readDesktop('src/main/menu/templates/view.ts')
     const winKeys = readDesktop('src/main/keyboard/keybindingsWindows.ts')
     const linKeys = readDesktop('src/main/keyboard/keybindingsLinux.ts')
@@ -148,6 +164,15 @@ describe('BL-022: >=1200px dual sidebar (file tree + right pinned outline) & bre
 
     expect(appVue).toContain('data-testid="right-pinned-outline"')
     expect(tocVue).toContain('data-testid="toc-pin-right-btn"')
+    // P1-331-01: pin button must precede toc-expand-all so toc-collapse-all -> Tab -> tree remains 1 hop
+    expect(tocVue.indexOf('data-testid="toc-pin-right-btn"')).toBeLessThan(
+      tocVue.indexOf('data-testid="toc-expand-all"')
+    )
+    expect(tocVue).toContain('canPinRight')
+    // P1-331-02 & UI-P2-331-02: <=590px hides ABC spellcheck pill, <=760px hides EOL pill
+    expect(statusBarVue).toMatch(/@media \(max-width:\s*590px\)[\s\S]*\.statusbar-spellcheck-wrap\s*\{[\s\S]*display:\s*none/)
+    expect(statusBarVue).toMatch(/@media \(max-width:\s*760px\)[\s\S]*\.statusbar-eol\s*\{[\s\S]*display:\s*none/)
+    expect(statusBarVue).toMatch(/accent-color:\s*var\(--color-accent-solid\)/)
     expect(viewMenu).toContain("id: 'pinOutlineRightMenuItem'")
     expect(winKeys).toContain("'view.pin-outline-right'")
     expect(linKeys).toContain("'view.pin-outline-right'")

@@ -264,7 +264,6 @@ const toggleSpellcheckerLanguage = async (languageCode: string): Promise<void> =
     type: 'spellcheckerLanguages',
     value: next
   })
-  await window.electron.ipcRenderer.invoke('mt::spellchecker-set-languages', next)
 }
 
 const handleSpellcheckerEnabled = (isEnabled: boolean): void => {
@@ -361,6 +360,10 @@ const handleDeleteClick = (selectedItem: CustomDictionaryWord): void => {
   align-items: center;
   gap: 7px;
   min-width: 0;
+}
+
+.pref-spellchecker-lang-left input[type='checkbox'] {
+  accent-color: var(--color-accent-solid);
 }
 
 .spellchecker-chip {

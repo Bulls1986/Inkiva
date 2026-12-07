@@ -983,7 +983,7 @@ class App {
 
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
-    registerSpellcheckerListeners()
+    registerSpellcheckerListeners({ preferences: this._accessor.preferences })
     setOrphanImagesContext({
       getOtherWindowOpenTabs: async(excludeScopeId) => {
         const { collectOtherWindowOpenTabs } = await import('../orphanImages/orphanImageService')

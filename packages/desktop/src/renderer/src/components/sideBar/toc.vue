@@ -51,30 +51,11 @@
       />
       <div class="toc-toolbar-actions">
         <button
-          type="button"
-          class="toc-toolbar-button"
-          data-testid="toc-expand-all"
-          :title="t('sideBar.toc.expandAll')"
-          :aria-label="t('sideBar.toc.expandAll')"
-          @click="expandAll"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button"
-          data-testid="toc-collapse-all"
-          :title="t('sideBar.toc.collapseAll')"
-          :aria-label="t('sideBar.toc.collapseAll')"
-          @click="collapseAll"
-        >
-          −
-        </button>
-        <button
-          v-if="!pinnedRight"
+          v-if="!pinnedRight && canPinRight"
           type="button"
           class="toc-toolbar-button toc-pin-btn"
           data-testid="toc-pin-right-btn"
+          :disabled="!canPinRight"
           :title="t('sideBar.toc.pinRight')"
           :aria-label="t('sideBar.toc.pinRight')"
           @click="togglePinOutlineRight"
@@ -93,6 +74,26 @@
             <path d="M5 2h6l-1 4 2 2H4l2-2-1-4Z" />
             <path d="M8 8v6" />
           </svg>
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button"
+          data-testid="toc-expand-all"
+          :title="t('sideBar.toc.expandAll')"
+          :aria-label="t('sideBar.toc.expandAll')"
+          @click="expandAll"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button"
+          data-testid="toc-collapse-all"
+          :title="t('sideBar.toc.collapseAll')"
+          :aria-label="t('sideBar.toc.collapseAll')"
+          @click="collapseAll"
+        >
+          −
         </button>
       </div>
     </div>
@@ -167,11 +168,17 @@ const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
 
+const { dualLayout } = storeToRefs(layoutStore)
+const canPinRight = computed(() => dualLayout.value.canPinRight)
+
 const togglePinOutlineRight = (): void => {
   const nextPinned = !props.pinnedRight
+  if (nextPinned && !canPinRight.value) return
   layoutStore.SET_LAYOUT({
     pinOutlineRight: nextPinned,
-    ...(nextPinned && layoutStore.rightColumn === 'toc' ? { rightColumn: 'files' } : {}),
+    ...(nextPinned && canPinRight.value && layoutStore.rightColumn === 'toc'
+      ? { rightColumn: 'files' }
+      : {}),
     ...(!nextPinned && !layoutStore.showSideBar ? { rightColumn: 'toc', showSideBar: true } : {})
   })
   layoutStore.DISPATCH_LAYOUT_MENU_ITEMS()

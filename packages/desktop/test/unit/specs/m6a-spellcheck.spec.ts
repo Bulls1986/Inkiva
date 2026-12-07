@@ -26,10 +26,23 @@ vi.hoisted(() => {
   }
 })
 
+const electronMockState = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  windowByWebContents: new WeakMap<object, unknown>()
+}))
+
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/inkiva-test-userdata' },
-  BrowserWindow: { fromWebContents: () => null },
-  ipcMain: { handle: vi.fn(), on: vi.fn(), emit: vi.fn() }
+  BrowserWindow: {
+    fromWebContents: (wc: object) => electronMockState.windowByWebContents.get(wc) ?? null
+  },
+  ipcMain: {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
+      electronMockState.handlers.set(channel, handler)
+    }),
+    on: vi.fn(),
+    emit: vi.fn()
+  }
 }))
 
 vi.mock('electron-log', () => ({
@@ -210,7 +223,64 @@ describe('BL-021: multi-language parallel spellcheck, CJK exemption & 26px statu
     expect(statusBar).toContain('ABC')
     expect(prefSpell).toContain('spellcheckerLanguages')
     expect(prefSpell).toContain('preferences.spellchecker.offlineNotice')
+    expect(prefSpell).not.toContain("invoke('mt::spellchecker-set-languages'")
+    expect(prefSpell).toMatch(/accent-color:\s*var\(--color-accent-solid\)/)
     expect(zhLocale).toContain('不上传文档正文')
     expect(enLocale).toContain('without uploading')
+  })
+
+  it('P1-331-03 & P1-331-04: preserves pendingUpdate baseline across duplicate IPC calls, persists preference rollback in main, and routes single-lang switch through setLanguages', async() => {
+    const spellMod = await import('main_renderer/spellchecker')
+
+    const setItemsAcknowledged = vi.fn(() => ({ ok: true, applied: { spellcheckerLanguages: ['en-US'] } }))
+    spellMod.default({ preferences: { setItemsAcknowledged } as never })
+
+    const listeners = new Map<string, (...args: unknown[]) => void>()
+    let sessionLangs = ['en-US']
+    const fakeSession = {
+      availableSpellCheckerLanguages: ['en-US', 'de-DE', 'fr-FR'],
+      setSpellCheckerLanguages: (langs: string[]) => {
+        sessionLangs = [...langs]
+      },
+      getSpellCheckerLanguages: () => [...sessionLangs],
+      on: (event: string, cb: (...args: unknown[]) => void) => {
+        listeners.set(event, cb)
+      }
+    }
+    const fakeWin = {
+      id: 99,
+      isDestroyed: () => false,
+      webContents: { id: 99, send: vi.fn(), session: fakeSession }
+    }
+    electronMockState.windowByWebContents.set(fakeWin.webContents, fakeWin)
+
+    const handler = electronMockState.handlers.get('mt::spellchecker-set-languages')
+    expect(typeof handler).toBe('function')
+    if (!handler) throw new Error('Expected mt::spellchecker-set-languages handler')
+    // First call adds de-DE; second duplicate call repeats ['en-US', 'de-DE'] before download settles
+    await handler({ sender: fakeWin.webContents }, ['en-US', 'de-DE'])
+    await handler({ sender: fakeWin.webContents }, ['en-US', 'de-DE'])
+    expect(sessionLangs).toEqual(['en-US', 'de-DE'])
+
+    listeners.get('spellcheck-dictionary-download-failure')?.({}, 'de-DE')
+    expect(sessionLangs).toEqual(['en-US'])
+    expect(setItemsAcknowledged).toHaveBeenCalledWith({
+      spellcheckerLanguages: ['en-US']
+    })
+
+    const origElectron = (window as unknown as { electron?: unknown }).electron
+    const invokeMock = vi.fn(async() => ({ ok: true, applied: ['de-DE'] }))
+    ;(window as unknown as { electron: unknown }).electron = {
+      ipcRenderer: { invoke: invokeMock, send: vi.fn(), on: vi.fn() }
+    }
+    try {
+      const { SpellChecker } = await import('@/spellchecker')
+      const checker = new SpellChecker(false, ['en-US'])
+      await checker.activateSpellchecker(['de-DE'])
+      expect(invokeMock).toHaveBeenCalledWith('mt::spellchecker-set-languages', ['de-DE'])
+      expect(invokeMock).not.toHaveBeenCalledWith('mt::spellchecker-switch-language', 'de-DE')
+    } finally {
+      ;(window as unknown as { electron?: unknown }).electron = origElectron
+    }
   })
 })

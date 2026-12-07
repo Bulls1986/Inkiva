@@ -159,6 +159,7 @@ const dualLayout = computed(() =>
 
 const handleAppWindowResize = (): void => {
   windowWidth.value = window.innerWidth
+  layoutStore.SET_WINDOW_WIDTH(window.innerWidth)
 }
 const { sourceCode, theme, customCss, textDirection, zoom } = storeToRefs(preferencesStore)
 const { projectTree } = storeToRefs(projectStore)

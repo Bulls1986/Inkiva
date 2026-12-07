@@ -220,11 +220,12 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
     await expect(rightOutline).toHaveCount(0)
     await expect(sideBar).not.toHaveClass(/side-bar--overlay/)
 
-    // 590px: v0.7.1 overlay mode & hidden EOL indicator
+    // 590px: v0.7.1 overlay mode, hidden EOL indicator & hidden statusbar spellcheck pill (P1-331-02)
     await resizeViewport(app, page, 590, 760)
     await expect(rightOutline).toHaveCount(0)
     await expect(sideBar).toHaveClass(/side-bar--overlay/)
     await expect(page.locator('[data-testid="statusbar-eol"]')).toBeHidden()
+    await expect(page.locator('[data-testid="statusbar-spellcheck-pill"]')).toBeHidden()
 
     // Resize back to 1440px: remembered pinOutlineRight automatically restores dual sidebar!
     await resizeViewport(app, page, 1440, 860)

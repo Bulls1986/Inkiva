@@ -54,10 +54,7 @@ export class SpellChecker {
             ? this.currentSpellcheckerLanguages
             : [this.currentSpellcheckerLanguage]
       const nextLangs = Array.from(rawNext, (item) => String(item)).filter(Boolean)
-      if (nextLangs.length <= 1 && nextLangs[0]) {
-        return await this.switchLanguage(nextLangs[0])
-      }
-      const result = await this.setLanguages(nextLangs)
+      const result = await this.setLanguages(nextLangs.length > 0 ? nextLangs : ['en-US'])
       return result.ok
     } catch (error) {
       this.deactivateSpellchecker()
@@ -135,9 +132,8 @@ export class SpellChecker {
     } else if (!lang) {
       throw new Error('Expected non-empty language for spell checker.')
     } else if (this.isEnabled) {
-      await window.electron.ipcRenderer.invoke('mt::spellchecker-switch-language', lang)
-      this.lang = lang
-      return true
+      const result = await this.setLanguages([lang])
+      return result.ok
     }
     return false
   }

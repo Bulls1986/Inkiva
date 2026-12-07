@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import bus from '../bus'
 import { usePreferencesStore } from './preferences'
@@ -43,6 +43,7 @@ export interface DualSidebarGeometryInput {
 export interface DualSidebarGeometry {
   isOverlayWindow: boolean
   effectiveLeftWidth: number
+  canPinRight: boolean
   showRightOutline: boolean
   effectiveRightWidth: number
   editorPaneWidth: number
@@ -61,12 +62,36 @@ export const computeDualSidebarGeometry = ({
   const isOverlayWindow = safeWindowWidth <= 590
   const normalizedLeft = Math.max(Number(leftSideBarWidth) || DEFAULT_SIDE_BAR_WIDTH, MIN_SIDE_BAR_WIDTH)
 
+  const clampedRightWidth = Math.min(
+    Math.max(Number(rightOutlineWidth) || DEFAULT_RIGHT_OUTLINE_WIDTH, RIGHT_OUTLINE_MIN_WIDTH),
+    RIGHT_OUTLINE_MAX_WIDTH
+  )
+
+  let canPinRight = false
+  if (safeWindowWidth >= DUAL_SIDEBAR_MIN_WINDOW_WIDTH) {
+    const candidateLeftWidth =
+      showSideBar && !isOverlayWindow
+        ? safeWindowWidth <= DUAL_SIDEBAR_CRITICAL_UPPER_WIDTH
+          ? Math.min(normalizedLeft, DUAL_SIDEBAR_CRITICAL_LEFT_CAP)
+          : normalizedLeft
+        : 0
+    const candidateEditorPaneWidth = safeWindowWidth - candidateLeftWidth - clampedRightWidth
+    const candidatePadding =
+      candidateEditorPaneWidth < EDITOR_NARROW_PADDING_THRESHOLD
+        ? NARROW_EDITOR_SIDE_PADDING
+        : STANDARD_EDITOR_SIDE_PADDING
+    const candidateNetWidth = candidateEditorPaneWidth - candidatePadding * 2
+    canPinRight = candidateNetWidth >= EDITOR_MIN_NET_WRITING_WIDTH
+  }
+
+  const showRightOutline = Boolean(pinOutlineRight && canPinRight)
+
   let effectiveLeftWidth = 0
   if (showSideBar && !isOverlayWindow) {
     if (safeWindowWidth <= 1000) {
       effectiveLeftWidth = Math.min(normalizedLeft, 240)
     } else if (
-      pinOutlineRight &&
+      showRightOutline &&
       safeWindowWidth >= DUAL_SIDEBAR_MIN_WINDOW_WIDTH &&
       safeWindowWidth <= DUAL_SIDEBAR_CRITICAL_UPPER_WIDTH
     ) {
@@ -74,22 +99,6 @@ export const computeDualSidebarGeometry = ({
     } else {
       effectiveLeftWidth = normalizedLeft
     }
-  }
-
-  const clampedRightWidth = Math.min(
-    Math.max(Number(rightOutlineWidth) || DEFAULT_RIGHT_OUTLINE_WIDTH, RIGHT_OUTLINE_MIN_WIDTH),
-    RIGHT_OUTLINE_MAX_WIDTH
-  )
-
-  let showRightOutline = false
-  if (pinOutlineRight && safeWindowWidth >= DUAL_SIDEBAR_MIN_WINDOW_WIDTH) {
-    const candidateEditorPaneWidth = safeWindowWidth - effectiveLeftWidth - clampedRightWidth
-    const candidatePadding =
-      candidateEditorPaneWidth < EDITOR_NARROW_PADDING_THRESHOLD
-        ? NARROW_EDITOR_SIDE_PADDING
-        : STANDARD_EDITOR_SIDE_PADDING
-    const candidateNetWidth = candidateEditorPaneWidth - candidatePadding * 2
-    showRightOutline = candidateNetWidth >= EDITOR_MIN_NET_WRITING_WIDTH
   }
 
   const effectiveRightWidth = showRightOutline ? clampedRightWidth : 0
@@ -103,6 +112,7 @@ export const computeDualSidebarGeometry = ({
   return {
     isOverlayWindow,
     effectiveLeftWidth,
+    canPinRight,
     showRightOutline,
     effectiveRightWidth,
     editorPaneWidth,
@@ -173,8 +183,34 @@ export const useLayoutStore = defineStore('layout', () => {
   const sideBarWidth = ref<number>(initialSideBarWidth)
   const pinOutlineRight = ref(false)
   const rightOutlineWidth = ref<number>(DEFAULT_RIGHT_OUTLINE_WIDTH)
+  const windowWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1200)
   const splitEditor = ref(false)
   const splitTabId = ref<string | null>(null)
+
+  const dualLayout = computed<DualSidebarGeometry>(() =>
+    computeDualSidebarGeometry({
+      windowWidth: windowWidth.value,
+      showSideBar: showSideBar.value,
+      leftSideBarWidth: sideBarWidth.value,
+      pinOutlineRight: pinOutlineRight.value,
+      rightOutlineWidth: rightOutlineWidth.value
+    })
+  )
+
+  function SET_WINDOW_WIDTH(width: number): void {
+    if (Number.isFinite(width) && width > 0) {
+      windowWidth.value = width
+    }
+  }
+
+  watch(
+    () => dualLayout.value.showRightOutline,
+    (shown) => {
+      if (shown && rightColumn.value === 'toc') {
+        rightColumn.value = 'files'
+      }
+    }
+  )
 
   const effectiveSideBarWidth = computed<number>(() => {
     if (!showSideBar.value) return 0
@@ -216,7 +252,12 @@ export const useLayoutStore = defineStore('layout', () => {
           value: pinOutlineRight.value
         })
       }
-      if (pinOutlineRight.value && rightColumn.value === 'toc' && layout.rightColumn === undefined) {
+      if (
+        pinOutlineRight.value &&
+        dualLayout.value.showRightOutline &&
+        rightColumn.value === 'toc' &&
+        layout.rightColumn === undefined
+      ) {
         rightColumn.value = 'files'
       }
     }
@@ -308,7 +349,7 @@ export const useLayoutStore = defineStore('layout', () => {
         type: 'pinOutlineRight',
         value: !!pinOutlineRight.value
       })
-      if (pinOutlineRight.value && rightColumn.value === 'toc') {
+      if (pinOutlineRight.value && dualLayout.value.showRightOutline && rightColumn.value === 'toc') {
         rightColumn.value = 'files'
       }
     }
@@ -408,9 +449,12 @@ export const useLayoutStore = defineStore('layout', () => {
     sideBarWidth,
     pinOutlineRight,
     rightOutlineWidth,
+    windowWidth,
+    dualLayout,
     splitEditor,
     splitTabId,
     effectiveSideBarWidth,
+    SET_WINDOW_WIDTH,
     SET_LAYOUT,
     CREATE_BUFFERED_STATE,
     RESTORE_BUFFERED_STATE,
