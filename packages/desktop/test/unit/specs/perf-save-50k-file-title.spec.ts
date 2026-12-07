@@ -17,7 +17,8 @@ vi.mock('electron', () => ({
     on: (channel: string, handler: (...args: unknown[]) => unknown) => {
       listeners.set(channel, handler)
     },
-    emit: vi.fn()
+    emit: vi.fn(),
+    handle: vi.fn()
   }
 }))
 
