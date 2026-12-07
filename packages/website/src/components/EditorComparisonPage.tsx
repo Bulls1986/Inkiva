@@ -190,7 +190,7 @@ export default function EditorComparisonPage({
               <h2>{pageData.ctaTitle}</h2>
               <p>{pageData.ctaBody}</p>
             </div>
-            <a className="quiet-button" href={DOWNLOAD.releases} {...EXT_LINK}>
+            <a className="quiet-button quiet-button--primary" href={DOWNLOAD.releases} {...EXT_LINK}>
               {pageData.ctaButton}
             </a>
           </div>

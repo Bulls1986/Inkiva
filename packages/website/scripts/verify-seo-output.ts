@@ -3,6 +3,7 @@ import { access, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import { ALL_PAGES } from '../src/lib/docs-nav'
+import { verifyStaticHtmlAndSitemapTargets } from './seo-static-audit'
 import {
   MARKTEXT_COMPARISON_DESCRIPTION,
   MARKTEXT_COMPARISON_TITLE,
@@ -194,6 +195,10 @@ for (const url of sitemapUrls) {
   assert.notEqual(url, 'https://www.inkiva.net/docs/key-bindings-linux/')
 }
 
+const staticAudit = await verifyStaticHtmlAndSitemapTargets(OUT)
+assert.ok(staticAudit.htmlFilesScanned >= ALL_PAGES.length + 7, 'expected all built HTML files to be scanned')
+assert.equal(staticAudit.sitemapUrlsChecked, sitemapUrls.length)
+
 console.log(
-  `[seo] verified ${sitemapUrls.length} sitemap URLs and ${ALL_PAGES.length + 7} HTML routes`
+  `[seo] verified ${sitemapUrls.length} sitemap URLs, ${staticAudit.htmlFilesScanned} HTML files, and ${staticAudit.assetReferencesChecked} static href/src references`
 )

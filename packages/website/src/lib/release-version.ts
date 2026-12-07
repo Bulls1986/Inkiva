@@ -37,7 +37,7 @@ export function isDeployReleaseReady(
 
 export function selectLatestPublishedReleaseTag(releases: readonly GitHubRelease[]): string {
   const published = releases
-    .filter((release) => !release.draft && release.published_at && release.tag_name.trim())
+    .filter((release) => !release.draft && !release.prerelease && release.published_at && release.tag_name.trim())
     .sort((left, right) => Date.parse(right.published_at!) - Date.parse(left.published_at!))
 
   const latest = published[0]

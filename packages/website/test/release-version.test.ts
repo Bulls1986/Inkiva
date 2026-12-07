@@ -7,29 +7,51 @@ import {
   selectLatestPublishedReleaseTag
 } from '../src/lib/release-version'
 
-test('uses the latest published prerelease instead of an unreleased draft', () => {
+test('excludes drafts and prereleases even when tagged >= 0.9.0', () => {
   const releases = [
     {
-      tag_name: 'v0.1.0-beta.4',
-      draft: true,
+      tag_name: 'v0.9.0',
+      draft: false,
       prerelease: true,
+      published_at: '2026-10-05T00:00:00Z'
+    },
+    {
+      tag_name: 'v0.9.0-rc.1',
+      draft: true,
+      prerelease: false,
       published_at: null
     },
     {
-      tag_name: 'v0.1.0-beta.3',
+      tag_name: 'v0.8.0',
       draft: false,
-      prerelease: true,
+      prerelease: false,
       published_at: '2026-09-07T09:01:02Z'
-    },
-    {
-      tag_name: 'v0.1.0-beta.2',
-      draft: false,
-      prerelease: true,
-      published_at: '2026-09-06T09:01:02Z'
     }
   ]
 
-  assert.equal(selectLatestPublishedReleaseTag(releases), 'v0.1.0-beta.3')
+  assert.equal(selectLatestPublishedReleaseTag(releases), 'v0.8.0')
+  assert.equal(isDeployReleaseReady(selectLatestPublishedReleaseTag(releases)), false)
+})
+
+test('fails clearly when GitHub only has draft or prerelease releases', () => {
+  assert.throws(
+    () =>
+      selectLatestPublishedReleaseTag([
+        {
+          tag_name: 'v0.9.0',
+          draft: false,
+          prerelease: true,
+          published_at: '2026-10-05T00:00:00Z'
+        },
+        {
+          tag_name: 'v0.9.1',
+          draft: true,
+          prerelease: false,
+          published_at: null
+        }
+      ]),
+    /No published Inkiva release found/
+  )
 })
 
 test('accepts a stable release when it is the latest published release', () => {

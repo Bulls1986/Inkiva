@@ -6,8 +6,6 @@ on:
     branches: [develop]
     paths:
       - 'packages/website/**'
-      - 'pnpm-lock.yaml'
-      - 'package.json'
       - '.github/workflows/website-deploy.yml'
   release:
     types: [published]
