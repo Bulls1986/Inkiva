@@ -384,11 +384,31 @@ const handleRenumberFootnotes = () => {
     return
   }
 
-  const current = editor.value.getValue() as string
+  const cm = editor.value
+  const current = cm.getValue() as string
   const res = renumberNumericFootnotes(current)
-  if (res.changed) {
-    editor.value.setValue(res.markdown)
+  if (!res.changed) {
+    return
   }
+
+  const prevCursor = cm.getCursor()
+  const scrollInfo = cm.getScrollInfo()
+  const lastLine = cm.lastLine()
+  const lastCh = cm.getLine(lastLine)?.length ?? 0
+
+  cm.operation(() => {
+    cm.replaceRange(
+      res.markdown,
+      { line: 0, ch: 0 },
+      { line: lastLine, ch: lastCh },
+      '+renumberFootnotes'
+    )
+    const nextLastLine = cm.lastLine()
+    const targetLine = Math.min(prevCursor.line, nextLastLine)
+    const targetCh = Math.min(prevCursor.ch, cm.getLine(targetLine)?.length ?? 0)
+    cm.setCursor({ line: targetLine, ch: targetCh })
+    cm.scrollTo(scrollInfo.left, scrollInfo.top)
+  })
 }
 
 interface ImageActionPayload {

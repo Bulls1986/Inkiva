@@ -1968,17 +1968,35 @@ export class Muya {
                     block.update();
             }
 
-            for (const { block, nextId } of footnotesToUpdate) {
+            // Two-phase replacement (`oldId -> tempId -> nextId`) inside the single
+            // history transaction prevents transient duplicate footnote identifiers
+            // when swapping or chaining numeric footnote IDs.
+            const stagedFootnotes: Array<{ block: Parent; nextId: string }> = [];
+            footnotesToUpdate.forEach(({ block, nextId }, index) => {
+                if (!block.parent)
+                    return;
+                const state = block.getState();
+                if (state.name !== 'footnote')
+                    return;
+                const tempFootnote = ScrollPage.loadBlock('footnote').create(this, {
+                    ...state,
+                    meta: { identifier: `__inkiva_fn_tmp_${index}__` },
+                });
+                block.replaceWith(tempFootnote);
+                stagedFootnotes.push({ block: tempFootnote, nextId });
+            });
+
+            for (const { block, nextId } of stagedFootnotes) {
                 if (!block.parent)
                     continue;
                 const state = block.getState();
                 if (state.name !== 'footnote')
                     continue;
-                const newFootnote = ScrollPage.loadBlock('footnote').create(this, {
+                const finalFootnote = ScrollPage.loadBlock('footnote').create(this, {
                     ...state,
                     meta: { identifier: nextId },
                 });
-                block.replaceWith(newFootnote);
+                block.replaceWith(finalFootnote);
             }
 
             if (activeBlock && activeBlock.parent && activeCursor) {

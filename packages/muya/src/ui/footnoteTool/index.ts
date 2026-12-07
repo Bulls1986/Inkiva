@@ -80,8 +80,8 @@ export class FootnoteTool extends BaseFloat {
                     this._identifier = identifier;
                     this._footnotes = footnotes;
                     if (trigger === 'hover' || trigger === 'focus') {
-                        this.show(reference);
                         this._render();
+                        this.show(reference);
                         return;
                     }
                     // Defer through a microtask so the originating click can
@@ -89,8 +89,8 @@ export class FootnoteTool extends BaseFloat {
                     // handler races the open. Without this the float opens
                     // and immediately closes on the same tick.
                     setTimeout(() => {
-                        this.show(reference);
                         this._render();
+                        this.show(reference);
                     }, 0);
                     return;
                 }
@@ -155,6 +155,18 @@ export class FootnoteTool extends BaseFloat {
         const vnode = h('div', children);
         patch(this._oldVNode || this._toolContainer, vnode);
         this._oldVNode = vnode;
+
+        // Sync floatBox dimensions immediately before BaseFloat.show() measures
+        // placement so the first computePosition pass never uses an empty 0x0 box.
+        if (this.floatBox && this.container) {
+            const { offsetWidth, offsetHeight } = this.container;
+            if (offsetWidth > 0 && offsetHeight > 0) {
+                Object.assign(this.floatBox.style, {
+                    width: `${offsetWidth}px`,
+                    height: `${offsetHeight}px`,
+                });
+            }
+        }
     }
 
     private _handleButtonClick(event: Event, hasFootnote: boolean) {

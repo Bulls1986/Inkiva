@@ -1,10 +1,14 @@
 .mu-float-wrapper.mu-footnote-tool-container {
-    width: 340px;
     overflow: visible;
 
     border-radius: var(--interaction-radius);
 
     pointer-events: auto;
+}
+
+.mu-footnote-tool-container .mu-footnote-tool {
+    box-sizing: border-box;
+    width: min(340px, calc(100vw - 24px));
 }
 
 .mu-footnote-tool-container .mu-footnote-tool > div {
@@ -69,6 +73,11 @@
 
 .mu-footnote-tool .btn:hover {
     text-decoration: underline;
+}
+
+.mu-footnote-tool .btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 .mu-footnote-tool .icon-wrapper {

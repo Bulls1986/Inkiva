@@ -436,6 +436,11 @@
     background: var(--surface-hover, rgb(0 0 0 / 5%));
 }
 
+.mu-container blockquote.mu-alert .mu-callout-toggle:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .mu-container blockquote.mu-alert.mu-callout.mu-callout-collapsed .mu-callout-toggle {
     transform: rotate(-90deg);
 }
@@ -1501,6 +1506,11 @@ pre.mu-frontmatter .mu-frontmatter-toggle:hover {
     color: var(--text-primary, var(--editor-color));
 
     background: var(--surface-hover, var(--editor-color-04));
+}
+
+pre.mu-frontmatter .mu-frontmatter-toggle:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
 }
 
 /* code html math ...code block style */

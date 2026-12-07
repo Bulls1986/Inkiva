@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MUYA_DEFAULT_OPTIONS } from '../../config';
 import * as muyaApi from '../../index';
 import { Muya } from '../../muya';
@@ -135,6 +135,85 @@ describe('bl-017b: Footnote default, hover/focus card, and manual numeric renumb
         expect(secondPass.changed).toBe(false);
     });
 
+    it('skips nested fenced code blocks inside blockquotes/alerts/lists and post-footnote indented code blocks', () => {
+        const renumber = (muyaApi as Record<string, unknown>).renumberNumericFootnotes as (
+            md: string,
+        ) => { markdown: string; changed: boolean; mapping: Array<{ from: string; to: string }> };
+
+        const input = [
+            'Real footnote[^9] here.',
+            '',
+            '> [!NOTE]',
+            '> ```md',
+            '> Keep [^9] inside alert fence',
+            '> [^5]: ignore inside alert fence',
+            '> ```',
+            '',
+            '- list item',
+            '  ```md',
+            '  Keep [^9] inside list fence',
+            '  ```',
+            '',
+            '[^9]: Actual footnote nine.',
+            '',
+            'Paragraph separating footnote.',
+            '',
+            '    Keep [^9] inside top-level indented code.',
+        ].join('\n');
+
+        const res = renumber(input);
+        expect(res.changed).toBe(true);
+        expect(res.mapping).toEqual([
+            { from: '9', to: '1' },
+        ]);
+        expect(res.markdown).toContain('Real footnote[^1] here.');
+        expect(res.markdown).toContain('> Keep [^9] inside alert fence');
+        expect(res.markdown).toContain('> [^5]: ignore inside alert fence');
+        expect(res.markdown).toContain('  Keep [^9] inside list fence');
+        expect(res.markdown).toContain('[^1]: Actual footnote nine.');
+        expect(res.markdown).toContain('    Keep [^9] inside top-level indented code.');
+    });
+
+    it('uses two-phase temp placeholders so swapping footnote IDs keeps every identifier unique and single-step undoable', () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const md = [
+            'First [^2] then [^1].',
+            '',
+            '[^1]: One',
+            '',
+            '[^2]: Two',
+        ].join('\n');
+
+        const muya = new Muya(container, {
+            ...MUYA_DEFAULT_OPTIONS,
+            markdown: md,
+        });
+        muya.init();
+
+        try {
+            const renumberMethod = (muya as unknown as { renumberNumericFootnotes?: () => boolean }).renumberNumericFootnotes;
+            expect(typeof renumberMethod).toBe('function');
+
+            expect(renumberMethod!.call(muya)).toBe(true);
+            const after = muya.getMarkdown();
+            expect(after).toContain('First [^1] then [^2].');
+            expect(after).toContain('[^1]: Two');
+            expect(after).toContain('[^2]: One');
+
+            muya.undo();
+            const undone = muya.getMarkdown();
+            expect(undone).toContain('First [^2] then [^1].');
+            expect(undone).toContain('[^1]: One');
+            expect(undone).toContain('[^2]: Two');
+        }
+        finally {
+            muya.destroy();
+            muya.domNode.remove();
+            container.remove();
+        }
+    });
+
     it('shows unified "跳转并编辑" footnote preview card on focus/hover and supports single-step undo on renumberNumericFootnotes', () => {
         Muya.use(FootnoteTool);
         const container = document.createElement('div');
@@ -154,7 +233,21 @@ describe('bl-017b: Footnote default, hover/focus card, and manual numeric renumb
         try {
             const sup = muya.domNode.querySelector('.mu-inline-footnote-identifier') as HTMLElement | null;
             expect(sup).toBeTruthy();
-            sup?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+
+            const origShow = FootnoteTool.prototype.show;
+            let toolRenderedBeforeShow = false;
+            const showSpy = vi.spyOn(FootnoteTool.prototype, 'show').mockImplementation(function (this: FootnoteTool, ...args: Parameters<FootnoteTool['show']>) {
+                toolRenderedBeforeShow = Boolean(this.container?.querySelector('a.btn'));
+                return origShow.apply(this, args);
+            });
+            try {
+                sup?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+                expect(showSpy).toHaveBeenCalled();
+                expect(toolRenderedBeforeShow).toBe(true);
+            }
+            finally {
+                showSpy.mockRestore();
+            }
 
             const tool = document.querySelector('.mu-footnote-tool') as HTMLElement | null;
             expect(tool).toBeTruthy();

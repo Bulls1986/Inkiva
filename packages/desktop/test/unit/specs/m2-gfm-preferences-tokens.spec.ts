@@ -123,4 +123,33 @@ describe('BL-017a / BL-017b preferences defaults, migration boundary, and design
     expect(tokensCss).toContain('--color-important-text: #C9B2F6')
     expect(tokensCss).toContain('--color-important-soft:')
   })
+
+  it('sourceCode.vue renumbers numeric footnotes with replaceRange (+renumberFootnotes) instead of setValue so CodeMirror undo history stays intact', () => {
+    const sourceVue = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/components/editorWithTabs/sourceCode.vue'),
+      'utf8'
+    )
+    const blockStart = sourceVue.indexOf('const handleRenumberFootnotes')
+    const blockEnd = sourceVue.indexOf('interface ImageActionPayload')
+    expect(blockStart).toBeGreaterThan(-1)
+    expect(blockEnd).toBeGreaterThan(blockStart)
+    const fnBody = sourceVue.slice(blockStart, blockEnd)
+    expect(fnBody).not.toContain('.setValue(')
+    expect(fnBody).toContain('replaceRange(')
+    expect(fnBody).toContain("'+renumberFootnotes'")
+  })
+
+  it('adds :focus-visible outlines on callout, frontmatter, and footnote interactive buttons', () => {
+    const blockSyntaxCss = fs.readFileSync(
+      path.resolve(desktopRoot, '../muya/src/assets/styles/blockSyntax.css'),
+      'utf8'
+    )
+    const footnoteCss = fs.readFileSync(
+      path.resolve(desktopRoot, '../muya/src/ui/footnoteTool/index.css'),
+      'utf8'
+    )
+    expect(blockSyntaxCss).toContain('.mu-callout-toggle:focus-visible')
+    expect(blockSyntaxCss).toContain('.mu-frontmatter-toggle:focus-visible')
+    expect(footnoteCss).toContain('.mu-footnote-tool .btn:focus-visible')
+  })
 })

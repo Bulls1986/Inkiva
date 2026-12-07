@@ -16,12 +16,68 @@ interface ITextReplacement {
 }
 
 const FENCE_OPEN_REG = /^ {0,3}(`{3,}|~{3,})/;
+const BQ_STEP_REG = /^ {0,3}> ?/;
+const LIST_MARKER_PREFIX_REG = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/;
 const FRONTMATTER_DELIM_MAP: Record<string, RegExp> = {
     '---': /^ {0,3}---[ \t]*$/,
     '+++': /^ {0,3}\+\+\+[ \t]*$/,
     ';;;': /^ {0,3};;;[ \t]*$/,
 };
 const NUMERIC_DEF_LINE_REG = /^( {0,3})\[\^(\d+)\]:(.*)$/;
+
+function stripLeadingBlockquotes(raw: string): { depth: number; bodyOffset: number; rest: string } {
+    let depth = 0;
+    let bodyOffset = 0;
+    let rest = raw;
+
+    while (true) {
+        const match = BQ_STEP_REG.exec(rest);
+        if (!match)
+            break;
+        depth += 1;
+        bodyOffset += match[0].length;
+        rest = rest.slice(match[0].length);
+    }
+
+    return { depth, bodyOffset, rest };
+}
+
+function tryMatchNestedFenceOpen(
+    raw: string,
+    bqDepth: number,
+    bqRest: string,
+    insideFootnoteDef: boolean,
+): { fenceChar: '`' | '~'; fenceLen: number } | null {
+    // Allow fences at top level (<4 spaces), inside blockquotes (after `>`),
+    // inside lists (either on marker line or indented continuation), or inside footnotes.
+    let candidate = bqRest;
+    const listMatch = LIST_MARKER_PREFIX_REG.exec(candidate);
+    if (listMatch) {
+        candidate = candidate.slice(listMatch[0].length);
+    }
+    else if (bqDepth === 0) {
+        if (/^ {4}/.test(raw) || /^\t/.test(raw)) {
+            if (!insideFootnoteDef)
+                return null;
+            candidate = raw.replace(/^ {4}|^\t/, '');
+        }
+        else if (/^ {2,3}(?:`{3,}|~{3,})/.test(raw)) {
+            candidate = raw.trimStart();
+        }
+    }
+
+    const fenceMatch = FENCE_OPEN_REG.exec(candidate);
+    if (!fenceMatch)
+        return null;
+
+    const fenceToken = fenceMatch[1];
+    const fenceChar = fenceToken[0] as '`' | '~';
+    const infoString = candidate.slice(fenceMatch[0].length);
+    if (fenceChar === '`' && infoString.includes('`'))
+        return null;
+
+    return { fenceChar, fenceLen: fenceToken.length };
+}
 
 function splitLineOffsets(markdown: string): Array<{ text: string; start: number; end: number }> {
     const lines: Array<{ text: string; start: number; end: number }> = [];
@@ -212,35 +268,51 @@ export function renumberNumericFootnotes(markdown: string): IFootnoteRenumberRes
 
     let activeFenceChar: '`' | '~' | null = null;
     let activeFenceLen = 0;
-    let prevNonBlankWasIndentedOrCode = false;
+    let activeFenceBqDepth = 0;
+    let consecutiveBlankLines = 0;
     let insideFootnoteDef = false;
 
     for (; lineIndex < lines.length; lineIndex++) {
         const line = lines[lineIndex];
         const raw = line.text;
+        const { depth: bqDepth, rest: bqRest } = stripLeadingBlockquotes(raw);
 
         if (activeFenceChar !== null) {
-            const closeMatch = new RegExp(`^[ ]{0,3}${activeFenceChar}{${activeFenceLen},}[ \\t]*$`).exec(raw);
-            if (closeMatch) {
+            if (bqDepth < activeFenceBqDepth) {
                 activeFenceChar = null;
                 activeFenceLen = 0;
+                activeFenceBqDepth = 0;
             }
+            else {
+                const closeTarget = bqDepth >= activeFenceBqDepth
+                    ? bqRest.trimStart()
+                    : raw;
+                const closeMatch = new RegExp(`^${activeFenceChar}{${activeFenceLen},}[ \\t]*$`).exec(closeTarget);
+                if (closeMatch) {
+                    activeFenceChar = null;
+                    activeFenceLen = 0;
+                    activeFenceBqDepth = 0;
+                }
+                continue;
+            }
+        }
+
+        if (raw.trim() === '') {
+            consecutiveBlankLines += 1;
+            if (consecutiveBlankLines >= 2)
+                insideFootnoteDef = false;
             continue;
         }
 
-        const fenceMatch = FENCE_OPEN_REG.exec(raw);
-        if (fenceMatch) {
-            const fenceToken = fenceMatch[1];
-            const fenceChar = fenceToken[0] as '`' | '~';
-            // Backtick info strings must not contain backticks (CommonMark).
-            const rest = raw.slice(fenceMatch[0].length);
-            if (fenceChar === '~' || !rest.includes('`')) {
-                activeFenceChar = fenceChar;
-                activeFenceLen = fenceToken.length;
+        const nestedFence = tryMatchNestedFenceOpen(raw, bqDepth, bqRest, insideFootnoteDef);
+        if (nestedFence) {
+            activeFenceChar = nestedFence.fenceChar;
+            activeFenceLen = nestedFence.fenceLen;
+            activeFenceBqDepth = bqDepth;
+            if (bqDepth === 0 && !insideFootnoteDef)
                 insideFootnoteDef = false;
-                prevNonBlankWasIndentedOrCode = false;
-                continue;
-            }
+            consecutiveBlankLines = 0;
+            continue;
         }
 
         const defMatch = NUMERIC_DEF_LINE_REG.exec(raw);
@@ -253,7 +325,7 @@ export function renumberNumericFootnotes(markdown: string): IFootnoteRenumberRes
                 end: line.start + indent.length + 3 + id.length, // `[^id]`
             });
             insideFootnoteDef = true;
-            prevNonBlankWasIndentedOrCode = false;
+            consecutiveBlankLines = 0;
             const bodyStartOffset = indent.length + 4 + id.length; // after `[^id]:`
             for (const ref of findInlineRefsInLine(defMatch[3])) {
                 refOccurrences.push({
@@ -265,23 +337,19 @@ export function renumberNumericFootnotes(markdown: string): IFootnoteRenumberRes
             continue;
         }
 
-        if (raw.trim() === '') {
-            prevNonBlankWasIndentedOrCode = false;
-            continue;
+        const hasIndentedCodeLead = /^ {4}/.test(raw) || /^\t/.test(raw);
+        if (insideFootnoteDef) {
+            if (consecutiveBlankLines > 0 && !hasIndentedCodeLead)
+                insideFootnoteDef = false;
+            else if (consecutiveBlankLines === 0 && !(/^ {2,}|\t/.test(raw)))
+                insideFootnoteDef = false;
         }
 
-        // Skip top-level 4-space / tab indented code blocks (not inside footnote continuation).
-        if (!insideFootnoteDef && (/^ {4}/.test(raw) || /^\t/.test(raw))) {
-            if (!prevNonBlankWasIndentedOrCode) {
-                prevNonBlankWasIndentedOrCode = true;
-            }
+        consecutiveBlankLines = 0;
+
+        // Skip top-level 4-space / tab indented code blocks (outside footnote continuations).
+        if (!insideFootnoteDef && hasIndentedCodeLead)
             continue;
-        }
-
-        if (insideFootnoteDef && !(/^ {2,}|\t/.test(raw)))
-            insideFootnoteDef = false;
-
-        prevNonBlankWasIndentedOrCode = false;
 
         for (const ref of findInlineRefsInLine(raw)) {
             refOccurrences.push({
