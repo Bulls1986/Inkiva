@@ -1,7 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import ts from 'typescript'
+
+const stripCompiledImports = (code: string): string =>
+  code
+    .replace(/^\s*import\s+(?:type\s+)?\{[\s\S]*?\}\s+from\s+['"][^'"]+['"];?\s*\r?\n?/gm, '')
+    .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?\s*\r?\n?/gm, '')
+    .replace(/^\s*import\s+['"][^'"]+['"];?\s*\r?\n?/gm, '')
 
 const mocks = vi.hoisted(() => ({
   busEmit: vi.fn(),
@@ -32,7 +41,7 @@ vi.hoisted(() => {
     },
     electron: {
       process: { platform: 'linux', env: {} },
-      ipcRenderer: { send: vi.fn(), on: vi.fn() }
+      ipcRenderer: { send: vi.fn(), on: vi.fn(), invoke: vi.fn(async() => true) }
     }
   })
 })
@@ -50,6 +59,8 @@ vi.mock('@/services/notification', () => ({
 }))
 
 import { useEditorStore } from '@/store/editor'
+import { usePreferencesStore } from '@/store/preferences'
+import { SyntheticHistory } from '@/components/editorWithTabs/syntheticHistory'
 import {
   buildBatchReplaceSelections,
   buildMatchDiffParts,
@@ -298,6 +309,8 @@ describe('M4b editor store integration', () => {
         isSaved: false
       }
     ])
+    expect(mocks.busEmit).toHaveBeenCalledWith('flush-active-editor')
+    mocks.busEmit.mockClear()
 
     const result = store.APPLY_BATCH_REPLACE_UPDATES([
       {
@@ -344,15 +357,581 @@ describe('M4b editor store integration', () => {
     expect(dirtyTab.blocks).toBeUndefined()
     expect(store.durabilityByTabId['tab-dirty']?.status).toBe('unprotected')
 
-    expect(mocks.busEmit).toHaveBeenCalledTimes(1)
+    expect(mocks.busEmit).toHaveBeenCalledWith(
+      'batch-replace-rebaseline-tab',
+      {
+        id: 'tab-clean',
+        markdown: 'alpha after omega'
+      }
+    )
     expect(mocks.busEmit).toHaveBeenCalledWith(
       'file-changed',
       expect.objectContaining({
         id: 'tab-dirty',
         markdown: 'unsaved after draft',
-        isBatchReplace: true
+        isBatchReplace: true,
+        batchReplaceMode: 'dirty-draft'
       })
     )
+  })
+})
+
+describe('M4b P1-336-01..03 renderer regression guards', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    const w = globalThis as unknown as { window?: Record<string, unknown> }
+    if (w.window) {
+      delete w.window.batchReplace
+    }
+  })
+
+  it('P1-336-02: keeps dirty-draft strictly in-memory under autoSave=true by cancelling queue and skipping autosave', () => {
+    vi.useFakeTimers()
+    const preferencesStore = usePreferencesStore()
+    preferencesStore.autoSave = true
+    const store = useEditorStore()
+
+    const dirtyTab = {
+      id: 'tab-dirty-auto',
+      pathname: '/vault/docs/auto.md',
+      filename: 'auto.md',
+      markdown: 'before draft',
+      isSaved: false,
+      trimTrailingNewline: 1,
+      lastSavedHistoryId: 0,
+      history: { stack: [{ id: 1 }], index: 0, lastEditIndex: 0, lastInitIndex: -1 }
+    } as unknown as (typeof store.tabs)[number]
+
+    store.tabs = [dirtyTab]
+    store.tabIdToIndex = { 'tab-dirty-auto': 0 }
+    store.currentFile = dirtyTab
+
+    const handleAutoSaveSpy = vi.spyOn(store, 'HANDLE_AUTO_SAVE')
+    store.HANDLE_AUTO_SAVE({
+      id: dirtyTab.id,
+      revision: 1,
+      filename: dirtyTab.filename,
+      pathname: dirtyTab.pathname,
+      markdown: dirtyTab.markdown,
+      options: {} as never
+    })
+    handleAutoSaveSpy.mockClear()
+
+    const sendMock = window.electron.ipcRenderer.send as ReturnType<typeof vi.fn>
+    sendMock.mockClear()
+
+    store.APPLY_BATCH_REPLACE_UPDATES([
+      {
+        tabId: dirtyTab.id,
+        pathname: dirtyTab.pathname,
+        mode: 'dirty-draft',
+        expectedMarkdown: 'before draft',
+        nextMarkdown: 'after draft',
+        appliedMatchCount: 1
+      }
+    ])
+
+    expect(handleAutoSaveSpy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(5000)
+    const saveCalls = sendMock.mock.calls.filter(
+      ([channel]) => channel === 'mt::save-tabs' || channel === 'mt::response-file-save'
+    )
+    expect(saveCalls).toHaveLength(0)
+    expect(dirtyTab.markdown).toBe('after draft')
+    expect(dirtyTab.isSaved).toBe(false)
+  })
+
+  it('P1-336-02: suppresses in-flight mt::update-file alerts during protection and clears stale file_changed banners on sync-saved', () => {
+    const store = useEditorStore()
+    const cleanTab = {
+      id: 'tab-clean-protected',
+      pathname: '/vault/docs/protected.md',
+      filename: 'protected.md',
+      markdown: 'disk before',
+      isSaved: true,
+      trimTrailingNewline: 1,
+      lastSavedHistoryId: 0,
+      notifications: [
+        {
+          msg: 'External change',
+          showConfirm: true,
+          style: 'info',
+          exclusiveType: 'file_changed',
+          action: () => undefined
+        }
+      ],
+      history: { stack: [], index: -1, lastEditIndex: -1, lastInitIndex: -1 }
+    } as unknown as (typeof store.tabs)[number]
+
+    store.tabs = [cleanTab]
+    store.tabIdToIndex = { 'tab-clean-protected': 0 }
+    store.LISTEN_FOR_FILE_CHANGE()
+
+    const onMock = window.electron.ipcRenderer.on as ReturnType<typeof vi.fn>
+    const updateFileHandler = onMock.mock.calls.find(
+      ([channel]) => channel === 'mt::update-file'
+    )?.[1] as ((_: unknown, payload: unknown) => void) | undefined
+    expect(updateFileHandler).toBeTypeOf('function')
+
+    store.BEGIN_BATCH_REPLACE_PROTECTION(['tab-clean-protected'])
+    updateFileHandler?.(null, {
+      type: 'change',
+      change: {
+        pathname: '/vault/docs/protected.md',
+        data: { markdown: 'disk after' }
+      }
+    })
+    expect(cleanTab.isSaved).toBe(true)
+    expect(cleanTab.markdown).toBe('disk before')
+    expect(cleanTab.notifications).toHaveLength(1)
+
+    store.END_BATCH_REPLACE_PROTECTION(['tab-clean-protected'])
+
+    store.APPLY_BATCH_REPLACE_UPDATES([
+      {
+        tabId: 'tab-clean-protected',
+        pathname: '/vault/docs/protected.md',
+        mode: 'sync-saved',
+        expectedMarkdown: 'disk before',
+        nextMarkdown: 'disk before',
+        appliedMatchCount: 0
+      }
+    ])
+    expect(cleanTab.notifications).toHaveLength(0)
+    expect(cleanTab.isSaved).toBe(true)
+    expect(cleanTab.lastSavedHistoryId).toBe(0)
+  })
+
+  it('P1-336-03: re-anchors sync-saved tabs so undoing a clean batch replace marks the tab dirty', () => {
+    const store = useEditorStore()
+    const cleanTab = {
+      id: 'tab-sync-undo',
+      pathname: '/vault/docs/undo.md',
+      filename: 'undo.md',
+      markdown: 'before token',
+      isSaved: true,
+      trimTrailingNewline: 1,
+      lastSavedHistoryId: 0,
+      history: { stack: [{ id: 1 }], index: 0, lastEditIndex: 0, lastInitIndex: -1 }
+    } as unknown as (typeof store.tabs)[number]
+
+    store.tabs = [cleanTab]
+    store.tabIdToIndex = { 'tab-sync-undo': 0 }
+    store.currentFile = null
+
+    store.APPLY_BATCH_REPLACE_UPDATES([
+      {
+        tabId: 'tab-sync-undo',
+        pathname: '/vault/docs/undo.md',
+        mode: 'sync-saved',
+        expectedMarkdown: 'before token',
+        nextMarkdown: 'after token',
+        appliedMatchCount: 1
+      }
+    ])
+
+    expect(cleanTab.lastSavedHistoryId).toBe(0)
+    expect(cleanTab.history.stack).toEqual([])
+    expect(mocks.busEmit).toHaveBeenCalledWith('batch-replace-rebaseline-tab', {
+      id: 'tab-sync-undo',
+      markdown: 'after token'
+    })
+
+    // Simulate Muya SyntheticHistory re-baselined to the new on-disk content, then user hits Ctrl+Z.
+    const rebaselinedTracker = new SyntheticHistory('after token')
+    store.LISTEN_FOR_CONTENT_CHANGE({
+      id: 'tab-sync-undo',
+      markdown: 'before token',
+      history: rebaselinedTracker.build('before token', 1),
+      preserveTrailingNewlines: true
+    })
+    expect(cleanTab.isSaved).toBe(false)
+
+    // Redoing back to the new on-disk content restores clean state.
+    store.LISTEN_FOR_CONTENT_CHANGE({
+      id: 'tab-sync-undo',
+      markdown: 'after token',
+      history: rebaselinedTracker.build('after token', 2),
+      preserveTrailingNewlines: true
+    })
+    expect(cleanTab.isSaved).toBe(true)
+  })
+
+  it('P1-336-01: search.vue disables Apply during debounce via previewPending and aborts confirm on planId mismatch', async() => {
+    vi.useFakeTimers()
+    const searchVuePath = path.join(DESKTOP_ROOT, 'src/renderer/src/components/sideBar/search.vue')
+    const src = fs.readFileSync(searchVuePath, 'utf8')
+    const { descriptor } = parse(src)
+    const compiled = compileScript(descriptor, { id: 'search-p1-test' })
+    const noImports = stripCompiledImports(compiled.content)
+    const js = ts.transpileModule(noImports, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+    }).outputText
+
+    let previewCounter = 0
+    const validatePatternMock = vi.fn(async() => ({ valid: true, error: '' }))
+    const previewMock = vi.fn(async() => {
+      previewCounter += 1
+      return {
+        planId: `plan-${previewCounter}`,
+        patternValid: true,
+        files: makePreviewFiles(),
+        totalMatches: 4,
+        totalFiles: 3
+      }
+    })
+    const applyMock = vi.fn(async() => ({
+      planId: 'plan-1',
+      cancelledByShutdown: false,
+      snapshotLabel: '',
+      openTabUpdates: [],
+      outcomes: [],
+      updatedDiskCount: 0,
+      updatedTabCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      cancelledCount: 0,
+      totalAppliedMatches: 0
+    }))
+    const cancelMock = vi.fn(async() => undefined)
+
+    const w = globalThis as unknown as { window?: Record<string, unknown> }
+    w.window ??= {}
+    w.window.batchReplace = {
+      validatePattern: validatePatternMock,
+      preview: previewMock,
+      apply: applyMock,
+      cancel: cancelMock
+    }
+
+    const dialogState: {
+      resolve:
+        | ((decision: {
+          confirmed: boolean
+          createProtectionSnapshots: boolean
+          snapshotLabel: string
+        }) => void)
+        | null
+    } = { resolve: null }
+    const openDialogMock = vi.fn(
+      () =>
+        new Promise<{
+          confirmed: boolean
+          createProtectionSnapshots: boolean
+          snapshotLabel: string
+        }>((resolve) => {
+          dialogState.resolve = resolve
+        })
+    )
+
+    const deps: Record<string, unknown> = {
+      _defineComponent: (def: unknown) => def,
+      ref,
+      computed,
+      watch,
+      onMounted,
+      onBeforeUnmount,
+      nextTick,
+      useI18n: () => ({ t: (key: string) => key }),
+      useLayoutStore: () => ({ rightColumn: ref('search'), showSideBar: ref(true) }),
+      useProjectStore: () => ({ projectTree: ref({ pathname: '/vault' }) }),
+      useEditorStore: () => ({
+        currentFile: ref(null),
+        tabs: ref([]),
+        GET_OPEN_TABS_FOR_BATCH_REPLACE: () => [],
+        APPLY_BATCH_REPLACE_UPDATES: vi.fn(),
+        BEGIN_BATCH_REPLACE_PROTECTION: vi.fn(),
+        END_BATCH_REPLACE_PROTECTION: vi.fn(),
+        UPDATE_CURRENT_FILE: vi.fn(),
+        NOTIFY_SLIM_NOTIFICATION: vi.fn()
+      }),
+      usePreferencesStore: () => ({
+        searchExclusions: ref([]),
+        searchMaxFileSize: ref(''),
+        searchIncludeHidden: ref(false),
+        searchNoIgnore: ref(false),
+        searchFollowSymlinks: ref(false)
+      }),
+      useDocumentIntelligenceStore: () => ({ REFRESH: vi.fn(async() => undefined) }),
+      storeToRefs: (storeObj: Record<string, unknown>) => storeObj,
+      bus: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
+      log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+      notice: { notify: vi.fn() },
+      openBatchReplaceConfirmDialog: openDialogMock,
+      SearchResultItem: {},
+      RipgrepDirectorySearcher: class {
+        search() {
+          return { cancel: vi.fn() }
+        }
+      },
+      FindCaseIcon: {},
+      FindWordIcon: {},
+      FindRegexIcon: {},
+      VideoPause: {},
+      buildBatchReplaceSelections,
+      buildMatchDiffParts,
+      countSelectedBatchReplace,
+      getFileSelectionState,
+      initializeBatchReplaceSelection,
+      summarizeBatchReplaceOutcomes,
+      toggleBatchReplaceFileSelection,
+      toggleBatchReplaceMatchSelection,
+      limitSearchResults: (items: unknown[]) => items,
+      getEditorScrollInteractionRevision: () => 0,
+      createIdleDeferredTask: (fn: () => void) => ({ schedule: fn, cancel: vi.fn() }),
+      FOLDER_SEARCH_DEBOUNCE_MS: 300
+    }
+
+    // eslint-disable-next-line no-new-func
+    const factory = new Function(
+      '__deps',
+      'exports',
+      'module',
+      `const { _defineComponent, ref, computed, watch, onMounted, onBeforeUnmount, nextTick,
+        useLayoutStore, useProjectStore, useEditorStore, usePreferencesStore,
+        useDocumentIntelligenceStore, storeToRefs, bus, log, notice,
+        openBatchReplaceConfirmDialog, SearchResultItem, RipgrepDirectorySearcher,
+        FindCaseIcon, FindWordIcon, FindRegexIcon, VideoPause, useI18n,
+        buildBatchReplaceSelections, buildMatchDiffParts, countSelectedBatchReplace,
+        getFileSelectionState, initializeBatchReplaceSelection, summarizeBatchReplaceOutcomes,
+        toggleBatchReplaceFileSelection, toggleBatchReplaceMatchSelection,
+        limitSearchResults, getEditorScrollInteractionRevision,
+        createIdleDeferredTask, FOLDER_SEARCH_DEBOUNCE_MS } = __deps
+      ${js}
+      return module.exports`
+    ) as (
+      depsArg: Record<string, unknown>,
+      exportsArg: object,
+      moduleArg: object
+    ) => {
+      default: {
+        setup: (
+          props: unknown,
+          ctx: { expose: () => void }
+        ) => {
+          keyword: { value: string }
+          replacementText: { value: string }
+          isReplaceExpanded: { value: boolean }
+          previewResult: { value: { planId: string } | null }
+          canApplyBatchReplace: { value: boolean }
+          toggleReplaceMode: () => void
+          handleReplaceInput: () => void
+          handleOpenConfirmReplace: () => Promise<void>
+        }
+      }
+    }
+
+    const mod = { exports: {} as Record<string, unknown> }
+    const comp = factory(deps, mod.exports, mod).default
+    const bindings = comp.setup({}, { expose: () => undefined })
+
+    bindings.keyword.value = 'proprietary workspace'
+    bindings.replacementText.value = 'proprietary database'
+    bindings.toggleReplaceMode()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(bindings.previewResult.value?.planId).toBe('plan-1')
+    expect(bindings.canApplyBatchReplace.value).toBe(true)
+
+    // Typing replacement triggers 300ms debounce: Apply MUST disable immediately before timer fires
+    bindings.replacementText.value = 'local notebook'
+    bindings.handleReplaceInput()
+    expect(bindings.canApplyBatchReplace.value).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(300)
+    await Promise.resolve()
+    expect(bindings.previewResult.value?.planId).toBe('plan-2')
+    expect(bindings.canApplyBatchReplace.value).toBe(true)
+
+    // Open confirm modal on plan-2, then simulate background preview changing to plan-3 before Confirm click
+    const confirmPromise = bindings.handleOpenConfirmReplace()
+    await Promise.resolve()
+    bindings.replacementText.value = 'changed mid modal'
+    bindings.handleReplaceInput()
+    await vi.advanceTimersByTimeAsync(300)
+    await Promise.resolve()
+    expect(bindings.previewResult.value?.planId).toBe('plan-3')
+
+    dialogState.resolve?.({
+      confirmed: true,
+      createProtectionSnapshots: false,
+      snapshotLabel: ''
+    })
+    await confirmPromise
+
+    expect(applyMock).not.toHaveBeenCalled()
+    expect(previewMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('P1-336-03: sourceCode.vue uses operation+replaceRange on batch replace to preserve Undo stack and dirty-draft hasSourceEdits', () => {
+    const sourceVuePath = path.join(
+      DESKTOP_ROOT,
+      'src/renderer/src/components/editorWithTabs/sourceCode.vue'
+    )
+    const src = fs.readFileSync(sourceVuePath, 'utf8')
+    const { descriptor } = parse(src)
+    const compiled = compileScript(descriptor, { id: 'source-code-p1-test' })
+    const noImports = stripCompiledImports(compiled.content)
+    const js = ts.transpileModule(noImports, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+    }).outputText
+
+    const busHandlers = new Map<string, (payload: unknown) => void>()
+    const hookState: { onBeforeUnmount: (() => void) | null } = { onBeforeUnmount: null }
+    let cmValue = 'alpha before omega'
+    const cm = {
+      lineCount: () => cmValue.split('\n').length,
+      getLine: (idx: number) => cmValue.split('\n')[idx] ?? '',
+      getValue: () => cmValue,
+      getCursor: () => ({ line: 0, ch: 0 }),
+      listSelections: () => [{ anchor: { line: 0, ch: 0 }, head: { line: 0, ch: 0 } }],
+      getScrollerElement: () => null,
+      setSelection: vi.fn(),
+      setValue: vi.fn((next: string) => {
+        cmValue = next
+      }),
+      operation: vi.fn((fn: () => void) => fn()),
+      replaceRange: vi.fn((next: string) => {
+        cmValue = next
+      }),
+      on: vi.fn(),
+      focus: vi.fn(),
+      invalidateImageCache: vi.fn()
+    }
+
+    const sourceUnmountedPayload: unknown[] = []
+    const deps: Record<string, unknown> = {
+      _defineComponent: (def: unknown) => def,
+      ref,
+      watch,
+      onMounted: vi.fn(),
+      onBeforeUnmount: (fn: () => void) => {
+        hookState.onBeforeUnmount = fn
+      },
+      nextTick,
+      useEditorStore: () => ({
+        currentFile: null,
+        listToc: [],
+        MARK_CONTENT_DIRTY: vi.fn(() => 1),
+        PERSIST_MUYA_INDEX_CURSOR: vi.fn(),
+        LISTEN_FOR_CONTENT_CHANGE: vi.fn()
+      }),
+      usePreferencesStore: () => ({
+        sourceCode: true,
+        tabSize: 2,
+        fontSize: 16,
+        lineHeight: 1.6,
+        autoPairBracket: true,
+        autoPairMarkdownSyntax: true,
+        autoPairQuote: true,
+        spellcheckEnabled: false,
+        footnote: true,
+        isGitlabCompatibilityEnabled: true,
+        trimUnnecessaryCodeBlockEmptyLines: false
+      }),
+      findMarkdownHeadingLine: () => 0,
+      scrollSourceEditorToLine: vi.fn(),
+      pickAuthorImageLocation: vi.fn(),
+      bus: {
+        emit: vi.fn((ev: string, payload: unknown) => {
+          if (ev === 'file-changed') sourceUnmountedPayload.push(payload)
+        }),
+        on: vi.fn((ev: string, fn: (payload: unknown) => void) => busHandlers.set(ev, fn)),
+        off: vi.fn()
+      },
+      storeToRefs: (obj: Record<string, unknown>) => obj,
+      codeMirror: vi.fn(() => cm),
+      setCursorAtFirstLine: vi.fn(),
+      setTextDirection: vi.fn(),
+      isMarkdownWysiwygTransitionSafe: () => true,
+      getWordCount: () => ({ word: 3, character: 18, paragraph: 1 }),
+      adjustCursor: vi.fn(),
+      EXTREME_DOCUMENT_VIEWPORT_MARGIN: 100,
+      SourceSnapshotScheduler: class {
+        request() {}
+        flush() {}
+        dispose() {}
+      },
+      documentRevisionSnapshots: {
+        currentRevision: () => 1,
+        readMarkdown: () => cmValue,
+        readWordCount: () => ({ word: 3, character: 18, paragraph: 1 }),
+        getWordCount: () => ({ word: 3, character: 18, paragraph: 1 }),
+        seedMarkdown: vi.fn()
+      }
+    }
+
+    // eslint-disable-next-line no-new-func
+    const factory = new Function(
+      '__deps',
+      'exports',
+      'module',
+      `const { _defineComponent, ref, watch, onMounted, onBeforeUnmount, nextTick,
+        useEditorStore, usePreferencesStore, findMarkdownHeadingLine,
+        scrollSourceEditorToLine, pickAuthorImageLocation, bus, storeToRefs,
+        codeMirror, setCursorAtFirstLine, setTextDirection,
+        isMarkdownWysiwygTransitionSafe, getWordCount, adjustCursor,
+        EXTREME_DOCUMENT_VIEWPORT_MARGIN, SourceSnapshotScheduler,
+        documentRevisionSnapshots } = __deps
+      ${js}
+      return module.exports`
+    ) as (
+      depsArg: Record<string, unknown>,
+      exportsArg: object,
+      moduleArg: object
+    ) => {
+      default: {
+        setup: (
+          props: Record<string, unknown>,
+          ctx: { expose: () => void }
+        ) => {
+          editor: { value: unknown }
+          tabId: { value: string | null }
+          handleFileChange: (payload: unknown) => void
+        }
+      }
+    }
+
+    const mod = { exports: {} as Record<string, unknown> }
+    const comp = factory(deps, mod.exports, mod).default
+    const bindings = comp.setup({ markdown: cmValue, cursor: null }, { expose: () => undefined })
+    bindings.editor.value = cm
+    bindings.tabId.value = 'tab-src'
+
+    bindings.handleFileChange({
+      id: 'tab-src',
+      markdown: 'alpha after omega',
+      isBatchReplace: true,
+      batchReplaceMode: 'dirty-draft'
+    })
+
+    expect(cm.operation).toHaveBeenCalledTimes(1)
+    expect(cm.replaceRange).toHaveBeenCalledWith(
+      'alpha after omega',
+      { line: 0, ch: 0 },
+      { line: 0, ch: 18 },
+      'batch-replace'
+    )
+    expect(cm.setValue).not.toHaveBeenCalled()
+
+    hookState.onBeforeUnmount?.()
+    expect(sourceUnmountedPayload.at(-1)).toMatchObject({ sourceEdited: true })
+  })
+
+  it('P1-336-03: editor.vue re-baselines SyntheticHistory only for sync-saved batch replace and handles background rebaseline events', () => {
+    const editorVue = fs.readFileSync(
+      path.join(DESKTOP_ROOT, 'src/renderer/src/components/editorWithTabs/editor.vue'),
+      'utf8'
+    )
+    expect(editorVue).toContain("batchReplaceMode === 'sync-saved'")
+    expect(editorVue).toContain('resetSyntheticHistory(id, newMarkdown)')
+    expect(editorVue).toContain("registerBusHandler('batch-replace-rebaseline-tab'")
   })
 })
 

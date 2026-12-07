@@ -173,6 +173,7 @@ interface ContentChangePayload {
   toc?: TocItem[]
   blocks?: unknown
   preserveTrailingNewlines?: boolean
+  skipAutoSave?: boolean
 }
 
 interface AffiliationEntry {
@@ -223,6 +224,7 @@ export interface EditorState {
   listToc: TocItem[]
   toc: TocTreeNode[]
   activeTocSlug: string | null
+  batchReplaceProtectedTabIds: Record<string, number>
 }
 
 export type UntitledRecoveryDraft = BufferedTabState & {
@@ -294,7 +296,8 @@ export const useEditorStore = defineStore('editor', {
     retainedRecoveryTabs: [],
     listToc: [], // Used for equal check and for searching for the correct github-slug to jump to
     toc: [],
-    activeTocSlug: null
+    activeTocSlug: null,
+    batchReplaceProtectedTabIds: {}
   }),
 
   actions: {
@@ -1626,7 +1629,28 @@ export const useEditorStore = defineStore('editor', {
       return repaired
     },
 
+    BEGIN_BATCH_REPLACE_PROTECTION(tabIds: string[]): void {
+      for (const tabId of tabIds) {
+        if (!tabId) continue
+        this.batchReplaceProtectedTabIds[tabId] =
+          (this.batchReplaceProtectedTabIds[tabId] ?? 0) + 1
+      }
+    },
+
+    END_BATCH_REPLACE_PROTECTION(tabIds: string[]): void {
+      for (const tabId of tabIds) {
+        if (!tabId) continue
+        const next = (this.batchReplaceProtectedTabIds[tabId] ?? 0) - 1
+        if (next <= 0) {
+          delete this.batchReplaceProtectedTabIds[tabId]
+        } else {
+          this.batchReplaceProtectedTabIds[tabId] = next
+        }
+      }
+    },
+
     GET_OPEN_TABS_FOR_BATCH_REPLACE(): BatchReplaceOpenTabInput[] {
+      this.flushActiveEditor()
       return this.tabs
         .filter((tab) => typeof tab.pathname === 'string' && tab.pathname.length > 0)
         .map((tab) => ({
@@ -1643,6 +1667,7 @@ export const useEditorStore = defineStore('editor', {
       updatedCurrentFile: boolean
     } {
       let appliedCount = 0
+      let clearedNotifications = false
       let skippedStaleCount = 0
       let updatedCurrentFile = false
 
@@ -1656,25 +1681,57 @@ export const useEditorStore = defineStore('editor', {
           skippedStaleCount += 1
           continue
         }
-        if (update.nextMarkdown === tab.markdown) continue
 
-        tab.blocks = undefined
         if (update.mode === 'dirty-draft') {
+          if (update.nextMarkdown === tab.markdown) continue
+          tab.blocks = undefined
+          autosaveQueue.cancel(tab.id)
           this.LISTEN_FOR_CONTENT_CHANGE({
             id: tab.id,
             markdown: update.nextMarkdown,
-            preserveTrailingNewlines: true
+            preserveTrailingNewlines: true,
+            skipAutoSave: true
           })
           tab.isSaved = false
         } else {
+          const hadStaleFileChangeNotification =
+            Array.isArray(tab.notifications) &&
+            tab.notifications.some((n) => n.exclusiveType === 'file_changed')
+          if (Array.isArray(tab.notifications) && hadStaleFileChangeNotification) {
+            tab.notifications = tab.notifications.filter(
+              (n) => n.exclusiveType !== 'file_changed'
+            )
+            clearedNotifications = true
+          }
+
+          const markdownChanged = update.nextMarkdown !== tab.markdown
+          if (!markdownChanged && tab.isSaved && !hadStaleFileChangeNotification) {
+            continue
+          }
+
+          tab.blocks = undefined
           const nextRevision = nextDocumentRevision(tab.id)
           documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, update.nextMarkdown)
           tab.markdown = update.nextMarkdown
           tab.isSaved = true
+          tab.lastSavedHistoryId = 0
+          tab.history = {
+            stack: [],
+            index: -1,
+            lastEditIndex: -1,
+            lastInitIndex: -1
+          }
           this.durabilityByTabId[tab.id] = markFileSaved(
             this.ENSURE_DOCUMENT_DURABILITY(tab.id),
             nextRevision
           )
+          bus.emit('batch-replace-rebaseline-tab', {
+            id: tab.id,
+            markdown: tab.markdown
+          })
+          if (!markdownChanged) {
+            continue
+          }
         }
 
         appliedCount += 1
@@ -1688,12 +1745,13 @@ export const useEditorStore = defineStore('editor', {
             history: tab.history,
             scrollTop: tab.scrollTop,
             viewportAnchorSlug: tab.viewportAnchorSlug,
-            isBatchReplace: true
+            isBatchReplace: true,
+            batchReplaceMode: update.mode
           })
         }
       }
 
-      if (appliedCount > 0) {
+      if (appliedCount > 0 || clearedNotifications) {
         debouncedSendBufferedState()
       }
 
@@ -2566,7 +2624,8 @@ export const useEditorStore = defineStore('editor', {
       history,
       toc,
       blocks,
-      preserveTrailingNewlines
+      preserveTrailingNewlines,
+      skipAutoSave
     }: ContentChangePayload): void {
       const preferencesStore = usePreferencesStore()
       const { autoSave } = preferencesStore
@@ -2648,6 +2707,7 @@ export const useEditorStore = defineStore('editor', {
       // the current document instead of leaving a stale write as the final
       // on-disk state.
       if (
+        !skipAutoSave &&
         pathname &&
         autoSave &&
         (isDirty || (incomingRevision !== undefined && autosaveQueue.hasWork(id)))
@@ -2895,6 +2955,12 @@ export const useEditorStore = defineStore('editor', {
             }
             case 'add':
             case 'change': {
+              // Suppress spurious external-change prompts while an active
+              // batch replace writes selected clean tabs to disk.
+              if ((this.batchReplaceProtectedTabIds[id] ?? 0) > 0 && isSaved) {
+                break
+              }
+
               // Only the file's metadata changed on disk (e.g. a git checkout
               // that left the content byte-identical) — there is nothing to
               // reload and no reason to warn the user (#1861).

@@ -487,6 +487,7 @@ const isReplaceExpanded = ref(false)
 const patternValid = ref(true)
 const patternErrorText = ref('')
 const previewResult = ref<BatchReplacePreviewResult | null>(null)
+const previewPending = ref(false)
 const previewRunning = ref(false)
 const applyingReplace = ref(false)
 const selectionMap = ref<BatchReplaceSelectionMap>({})
@@ -520,6 +521,7 @@ const canApplyBatchReplace = computed(() => {
     isReplaceExpanded.value &&
     hasOpenedFolder.value &&
     !applyingReplace.value &&
+    !previewPending.value &&
     !previewRunning.value &&
     patternValid.value &&
     !patternErrorText.value &&
@@ -728,6 +730,7 @@ const clearBatchReplacePreview = (): void => {
   previewGeneration++
   clearPreviewTimer()
   cancelActivePreviewPlan()
+  previewPending.value = false
   previewRunning.value = false
   previewResult.value = null
   selectionMap.value = {}
@@ -738,6 +741,7 @@ const clearBatchReplacePreview = (): void => {
 const validateAndPreviewReplace = async (generation: number): Promise<void> => {
   if (generation !== previewGeneration) return
   if (!isReplaceExpanded.value || !hasOpenedFolder.value) {
+    previewPending.value = false
     previewRunning.value = false
     return
   }
@@ -748,12 +752,14 @@ const validateAndPreviewReplace = async (generation: number): Promise<void> => {
     selectionMap.value = {}
     patternValid.value = true
     patternErrorText.value = ''
+    previewPending.value = false
     previewRunning.value = false
     return
   }
 
   const batchApi = window.batchReplace
   if (!batchApi) {
+    previewPending.value = false
     previewRunning.value = false
     return
   }
@@ -777,6 +783,7 @@ const validateAndPreviewReplace = async (generation: number): Promise<void> => {
       selectionMap.value = {}
       patternValid.value = false
       patternErrorText.value = validation.error
+      previewPending.value = false
       previewRunning.value = false
       return
     }
@@ -802,6 +809,7 @@ const validateAndPreviewReplace = async (generation: number): Promise<void> => {
       selectionMap.value = {}
       patternValid.value = false
       patternErrorText.value = result.patternError ?? ''
+      previewPending.value = false
       previewRunning.value = false
       return
     }
@@ -815,6 +823,7 @@ const validateAndPreviewReplace = async (generation: number): Promise<void> => {
     patternErrorText.value = err instanceof Error ? err.message : String(err)
   } finally {
     if (generation === previewGeneration) {
+      previewPending.value = false
       previewRunning.value = false
     }
   }
@@ -824,7 +833,11 @@ const scheduleBatchReplacePreview = (immediate = false): void => {
   previewGeneration++
   const generation = previewGeneration
   clearPreviewTimer()
-  if (!isReplaceExpanded.value || !hasOpenedFolder.value) return
+  if (!isReplaceExpanded.value || !hasOpenedFolder.value) {
+    previewPending.value = false
+    return
+  }
+  previewPending.value = true
   if (!keyword.value) {
     validateAndPreviewReplace(generation).catch(() => undefined)
     return
@@ -909,6 +922,7 @@ const dismissOutcomeSummary = (): void => {
 
 const handleOpenConfirmReplace = async (): Promise<void> => {
   const activePreview = previewResult.value
+  const scheduledGeneration = previewGeneration
   const batchApi = window.batchReplace
   if (!activePreview || !batchApi || !canApplyBatchReplace.value) return
 
@@ -925,19 +939,52 @@ const handleOpenConfirmReplace = async (): Promise<void> => {
 
   if (!decision.confirmed) return
 
+  if (
+    scheduledGeneration !== previewGeneration ||
+    previewResult.value?.planId !== activePreview.planId
+  ) {
+    if (activePreview.planId) {
+      batchApi.cancel(activePreview.planId).catch(() => undefined)
+    }
+    scheduleBatchReplacePreview(true)
+    return
+  }
+
   applyingReplace.value = true
   try {
     const selections = buildBatchReplaceSelections(selectionMap.value, activePreview.files)
-    const applyResult = await batchApi.apply({
-      planId: activePreview.planId,
-      selections,
-      createProtectionSnapshots: decision.createProtectionSnapshots,
-      snapshotLabel: decision.snapshotLabel,
-      currentOpenTabs: editorStore.GET_OPEN_TABS_FOR_BATCH_REPLACE()
-    })
+    const protectedTabIds = Array.from(
+      new Set([
+        ...summary.cleanOpenFiles
+          .map((file) => file.tabId)
+          .filter((tabId): tabId is string => typeof tabId === 'string' && tabId.length > 0),
+        ...tabs.value
+          .filter(
+            (tab) =>
+              tab.isSaved &&
+              selections.some((sel) =>
+                window.fileUtils.isSamePathSync(tab.pathname, sel.filePath)
+              )
+          )
+          .map((tab) => tab.id)
+      ])
+    )
+    let applyResult
+    editorStore.BEGIN_BATCH_REPLACE_PROTECTION(protectedTabIds)
+    try {
+      applyResult = await batchApi.apply({
+        planId: activePreview.planId,
+        selections,
+        createProtectionSnapshots: decision.createProtectionSnapshots,
+        snapshotLabel: decision.snapshotLabel,
+        currentOpenTabs: editorStore.GET_OPEN_TABS_FOR_BATCH_REPLACE()
+      })
 
-    if (applyResult.openTabUpdates.length > 0) {
-      editorStore.APPLY_BATCH_REPLACE_UPDATES(applyResult.openTabUpdates)
+      if (applyResult.openTabUpdates.length > 0) {
+        editorStore.APPLY_BATCH_REPLACE_UPDATES(applyResult.openTabUpdates)
+      }
+    } finally {
+      editorStore.END_BATCH_REPLACE_PROTECTION(protectedTabIds)
     }
 
     const rootPath = projectTree.value?.pathname ?? null
