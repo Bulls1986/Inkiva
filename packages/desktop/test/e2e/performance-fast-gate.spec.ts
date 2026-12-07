@@ -296,12 +296,10 @@ const measureFolderSearch = async(
       const startedAt = measurement.startedAt
       if (settling || typeof startedAt !== 'number') return
       settling = true
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          measurement.durationMs = Math.max(0, performance.now() - startedAt)
-          cleanup()
-        })
-      })
+      // `mt::tab-saved` is the save completion boundary; chaining SwiftShader rAF
+      // paints here would measure compositor frame scheduling instead of save I/O.
+      measurement.durationMs = Math.max(0, performance.now() - startedAt)
+      cleanup()
     }
 
     const onResultMutation = (): void => {
@@ -394,12 +392,10 @@ const measureManualSave = async(page: Page): Promise<number> => {
       const startedAt = measurement.startedAt
       if (settling || typeof startedAt !== 'number') return
       settling = true
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          measurement.durationMs = Math.max(0, performance.now() - startedAt)
-          cleanup()
-        })
-      })
+      // `mt::tab-saved` is the save completion boundary; chaining SwiftShader rAF
+      // paints here would measure compositor frame scheduling instead of save I/O.
+      measurement.durationMs = Math.max(0, performance.now() - startedAt)
+      cleanup()
     }
 
     unsubscribeSaved = window.electron.ipcRenderer.on('mt::tab-saved', (_, savedTabId) => {
@@ -465,12 +461,10 @@ const measureTabClick = async(
       const startedAt = measurement.startedAt
       if (settling || typeof startedAt !== 'number') return
       settling = true
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          measurement.durationMs = Math.max(0, performance.now() - startedAt)
-          cleanup()
-        })
-      })
+      // `mt::tab-saved` is the save completion boundary; chaining SwiftShader rAF
+      // paints here would measure compositor frame scheduling instead of save I/O.
+      measurement.durationMs = Math.max(0, performance.now() - startedAt)
+      cleanup()
     }
 
     const onTabMutation = (): void => {
@@ -1168,6 +1162,7 @@ const collectMemorySamples = async(
       cyclePath: fixtures.memoryCycle,
       cycleCount: FAST_MEMORY_CYCLE_COUNT,
       warmupCycleCount: FAST_MEMORY_WINDOW_SIZE,
+      waitForDetachedDisposal: true,
       evaluationOptions: {
         shortWindowSize: FAST_MEMORY_WINDOW_SIZE,
         longWindowSize: FAST_MEMORY_WINDOW_SIZE

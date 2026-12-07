@@ -1,6 +1,7 @@
 import { realpathSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { performance } from 'node:perf_hooks'
 import writeFileAtomic from 'write-file-atomic'
 
 export interface PhysicalFileIdentity {
@@ -122,6 +123,14 @@ export interface AtomicWriteIdentitySnapshot {
   size: string
 }
 
+export interface AtomicWriteReceiptTimings {
+  preInspectMs: number
+  atomicWriteFsyncMs: number
+  postInspectMs: number
+  rekeyMs: number
+  totalMs: number
+}
+
 export interface AtomicWriteReceiptDiagnostics {
   rejectionReason: AtomicWriteReceiptRejectionReason | null
   rekeyCallbackDegraded: boolean
@@ -131,6 +140,7 @@ export interface AtomicWriteReceiptDiagnostics {
   atWrite: AtomicWriteIdentitySnapshot | null
   tmpReceipt: TmpfileReceipt | null
   after: AtomicWriteIdentitySnapshot | null
+  timings: AtomicWriteReceiptTimings
 }
 
 export interface AtomicWriteReceiptResult {
@@ -163,6 +173,7 @@ const buildDiagnostics = (params: {
   atWrite: PhysicalFileIdentity | null
   tmpReceipt: TmpfileReceipt | null
   after: PhysicalFileIdentity | null
+  timings: AtomicWriteReceiptTimings
 }): AtomicWriteReceiptDiagnostics => ({
   rejectionReason: params.rejectionReason,
   rekeyCallbackDegraded: params.rekeyCallbackDegraded ?? false,
@@ -171,8 +182,12 @@ const buildDiagnostics = (params: {
   captured: toIdentitySnapshot(params.captured),
   atWrite: toIdentitySnapshot(params.atWrite),
   tmpReceipt: params.tmpReceipt,
-  after: toIdentitySnapshot(params.after)
+  after: toIdentitySnapshot(params.after),
+  timings: params.timings
 })
+
+export const roundDurationMs = (durationMs: number): number =>
+  Math.max(0, Math.round(durationMs * 1000) / 1000)
 
 /**
  * Perform an atomic write with a four-point `tmpfileCreated` physical identity
@@ -198,10 +213,14 @@ export const atomicWriteWithIdentityReceipt = async(
     ? BigInt(content.byteLength)
     : BigInt(Buffer.byteLength(content, encoding))
 
+  const totalStart = performance.now()
+  const preInspectStart = totalStart
   const captured = await inspect(pathname)
   const atWrite = await inspect(pathname)
+  const preInspectMs = roundDurationMs(performance.now() - preInspectStart)
 
   let receipt: TmpfileReceipt | null = null
+  const atomicWriteStart = performance.now()
   await atomicWrite(pathname, content, {
     encoding,
     tmpfileCreated: (tmpfile: string) => {
@@ -213,6 +232,7 @@ export const atomicWriteWithIdentityReceipt = async(
       }
     }
   })
+  const atomicWriteFsyncMs = roundDurationMs(performance.now() - atomicWriteStart)
 
   if (
     !captured?.key ||
@@ -236,7 +256,14 @@ export const atomicWriteWithIdentityReceipt = async(
         captured,
         atWrite,
         tmpReceipt: receipt,
-        after: null
+        after: null,
+        timings: {
+          preInspectMs,
+          atomicWriteFsyncMs,
+          postInspectMs: 0,
+          rekeyMs: 0,
+          totalMs: roundDurationMs(performance.now() - totalStart)
+        }
       })
     }
   }
@@ -261,12 +288,21 @@ export const atomicWriteWithIdentityReceipt = async(
         captured,
         atWrite,
         tmpReceipt: capturedReceipt,
-        after: null
+        after: null,
+        timings: {
+          preInspectMs,
+          atomicWriteFsyncMs,
+          postInspectMs: 0,
+          rekeyMs: 0,
+          totalMs: roundDurationMs(performance.now() - totalStart)
+        }
       })
     }
   }
 
+  const postInspectStart = performance.now()
   const after = await inspect(pathname)
+  const postInspectMs = roundDurationMs(performance.now() - postInspectStart)
   if (
     !after?.key ||
     !after.realpath ||
@@ -297,13 +333,21 @@ export const atomicWriteWithIdentityReceipt = async(
         captured,
         atWrite,
         tmpReceipt: capturedReceipt,
-        after
+        after,
+        timings: {
+          preInspectMs,
+          atomicWriteFsyncMs,
+          postInspectMs,
+          rekeyMs: 0,
+          totalMs: roundDurationMs(performance.now() - totalStart)
+        }
       })
     }
   }
 
   let rekeyCallbackDegraded = false
   let rekeyCallbackError: string | null = null
+  const rekeyStart = performance.now()
   try {
     await onVerifiedRekey?.(captured.key, after.key)
   } catch (error) {
@@ -312,6 +356,7 @@ export const atomicWriteWithIdentityReceipt = async(
     rekeyCallbackDegraded = true
     rekeyCallbackError = error instanceof Error ? error.message : String(error)
   }
+  const rekeyMs = roundDurationMs(performance.now() - rekeyStart)
   return {
     rekeyed: true,
     previousKey: captured.key,
@@ -324,7 +369,14 @@ export const atomicWriteWithIdentityReceipt = async(
       captured,
       atWrite,
       tmpReceipt: capturedReceipt,
-      after
+      after,
+      timings: {
+        preInspectMs,
+        atomicWriteFsyncMs,
+        postInspectMs,
+        rekeyMs,
+        totalMs: roundDurationMs(performance.now() - totalStart)
+      }
     })
   }
 }

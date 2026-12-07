@@ -1,10 +1,13 @@
 import { readlinkSync, ensureDir } from 'fs-extra'
+import { performance } from 'node:perf_hooks'
 import path from 'path'
+import log from 'electron-log'
 import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
 import { DocumentWriteQueue, type DocumentWriteResult } from './writeQueue'
-import { atomicWriteWithIdentityReceipt } from './atomicSaveReceipt'
+import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
 import { rekeyImageDimensionsAfterVerifiedSave } from '../pdfPreview/imageDimensionService'
+import { mainPerformance } from '../performance/runtime'
 
 const documentWriteQueue = new DocumentWriteQueue()
 
@@ -39,10 +42,13 @@ export const writeFile = async(
   }
   pathname = !extension || pathname.endsWith(extension) ? pathname : `${pathname}${extension}`
 
+  const enqueuedAt = performance.now()
   return documentWriteQueue.enqueue({
     pathname,
     revision,
     write: async() => {
+      const writeStartedAt = performance.now()
+      const queueWaitMs = roundDurationMs(writeStartedAt - enqueuedAt)
       // write-file-atomic does not create parent directories; recreate a moved
       // or deleted folder first so an (auto)save into it still succeeds (#3509).
       // Only do this when the parent does not already exist. On Windows fs.mkdir
@@ -51,15 +57,17 @@ export const writeFile = async(
       // and block saving directly to a drive root instead of being a harmless
       // no-op (#5150).
       const dir = path.dirname(pathname)
+      const ensureDirStart = performance.now()
       if (!isDirectory(dir)) {
         await ensureDir(dir)
       }
+      const ensureDirMs = roundDurationMs(performance.now() - ensureDirStart)
 
       // Durable atomic save with four-point `tmpfileCreated` physical identity
       // receipt verification (C-02): migrate collapse state and image dimension
       // records only when pre-write, tmpfile, post-rename realpath/identity,
       // and written byte length all confirm continuous file ownership.
-      await atomicWriteWithIdentityReceipt({
+      const receipt = await atomicWriteWithIdentityReceipt({
         pathname,
         content,
         encoding: options,
@@ -75,6 +83,35 @@ export const writeFile = async(
           }
         }
       })
+
+      if (mainPerformance.enabled) {
+        const { preInspectMs, atomicWriteFsyncMs, postInspectMs, rekeyMs } =
+          receipt.diagnostics.timings
+        const totalMs = roundDurationMs(performance.now() - enqueuedAt)
+        const payload = {
+          queueWaitMs,
+          ensureDirMs,
+          preInspectMs,
+          atomicWriteFsyncMs,
+          postInspectMs,
+          rekeyMs,
+          totalMs,
+          rekeyed: receipt.rekeyed
+        }
+        mainPerformance.recordSample('save.main.queueWait', 'ms', queueWaitMs, { phase: 'save' })
+        mainPerformance.recordSample('save.main.atomicWriteFsync', 'ms', atomicWriteFsyncMs, {
+          phase: 'save',
+          metadata: { rekeyed: receipt.rekeyed }
+        })
+        mainPerformance.recordSample('save.main.preInspect', 'ms', preInspectMs, { phase: 'save' })
+        mainPerformance.recordSample('save.main.postInspect', 'ms', postInspectMs, { phase: 'save' })
+        mainPerformance.recordSample('save.main.rekey', 'ms', rekeyMs, { phase: 'save' })
+        mainPerformance.recordSample('save.main.total', 'ms', totalMs, {
+          phase: 'save',
+          metadata: { rekeyed: receipt.rekeyed }
+        })
+        log.info('[save-perf] writeFile segmented timings', payload)
+      }
     }
   })
 }
