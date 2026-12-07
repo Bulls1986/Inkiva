@@ -377,7 +377,9 @@ export default class ExportMarkdown {
         const { type, lang } = meta;
 
         if (type === 'fenced') {
-            const fenceChar = meta.fenceChar === '~' ? '~' : '`';
+            const fenceChar = meta.fenceChar === '~'
+                ? '~'
+                : '`';
             const fence = fenceChar.repeat(
                 this._codeFenceLength(text, meta.fenceLength, fenceChar),
             );
@@ -404,7 +406,9 @@ export default class ExportMarkdown {
     // fence, and never shorter than the markdown minimum of 3.
     private _codeFenceLength(text: string, stored?: number, fenceChar: '`' | '~' = '`'): number {
         let longestInterior = 0;
-        const fencePattern = fenceChar === '~' ? /^~+$/ : /^`+$/;
+        const fencePattern = fenceChar === '~'
+            ? /^~+$/
+            : /^`+$/;
         for (const line of text.split('\n')) {
             const trimmed = line.trim();
             if (fencePattern.test(trimmed))

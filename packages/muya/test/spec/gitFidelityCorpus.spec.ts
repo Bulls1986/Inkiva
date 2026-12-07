@@ -52,7 +52,7 @@ function roundTrip(markdown: string, trimCodeEmpty = false): string {
     return new StateToMarkdown({ listIndentation: 1 }).generate(states);
 }
 
-describe('BL-018 Stage A — 20 external OSS Markdown fidelity corpus', () => {
+describe('git fidelity corpus (BL-018 Stage A)', () => {
     it('locks all 20 external OSS fixtures with matching SHA-256 and required feature coverage', () => {
         expect(manifest.count).toBe(20);
         expect(manifest.entries).toHaveLength(20);
@@ -86,7 +86,7 @@ describe('BL-018 Stage A — 20 external OSS Markdown fidelity corpus', () => {
     });
 
     it.each(manifest.entries)(
-        'Gate 3 (idempotent re-save): [$id] $filename produces zero diff on second pass',
+        'gate 3 (idempotent re-save): [$id] $filename produces zero diff on second pass',
         (entry) => {
             const raw = fs.readFileSync(path.join(corpusDir, entry.filename), 'utf8');
             const firstPass = normalizeLf(roundTrip(normalizeLf(raw), false));
@@ -111,7 +111,10 @@ describe('BL-018 Stage A — 20 external OSS Markdown fidelity corpus', () => {
                 frontMatter: true,
             }).generate(raw);
             expect(states[0]?.name).toBe('frontmatter');
-            expect(states[0] && 'text' in states[0] ? states[0].text : '').not.toContain('<!--');
+            const firstText = states[0] && 'text' in states[0]
+                ? states[0].text
+                : '';
+            expect(firstText).not.toContain('<!--');
         }
     });
 
@@ -142,7 +145,7 @@ describe('BL-018 Stage A — 20 external OSS Markdown fidelity corpus', () => {
         expect(roundTrip(md, false)).toBe(md);
     });
 
-    it('Gate 2: editing 1 paragraph line produces zero out-of-region diff on canonical corpus files', () => {
+    it('gate 2: editing 1 paragraph line produces zero out-of-region diff on canonical corpus files', () => {
         const zeroRewriteFiles = [
             '16-vite-readme.md',
             '17-vitest-readme.md',

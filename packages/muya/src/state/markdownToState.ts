@@ -56,7 +56,9 @@ function getFenceSourceMeta(raw: string): IFenceSourceMeta {
     if (!openingFence)
         return {};
 
-    const fenceChar = openingFence[0] === '~' ? '~' : '`';
+    const fenceChar = openingFence[0] === '~'
+        ? '~'
+        : '`';
     const rawWithoutTrailingNewline = raw.replace(/\r?\n$/, '');
     const rawLines = rawWithoutTrailingNewline.split(/\r?\n/);
     const closingLine = rawLines[rawLines.length - 1] ?? '';
@@ -64,11 +66,14 @@ function getFenceSourceMeta(raw: string): IFenceSourceMeta {
         `^ {0,3}${fenceChar}{${openingFence.length},}[ \\t]*$`,
     );
 
-    return {
+    const fenceMeta: IFenceSourceMeta = {
         fenceLength: openingFence.length,
-        ...(fenceChar === '~' ? { fenceChar } : {}),
         fenceClosed: closingFence.test(closingLine),
     };
+    if (fenceChar === '~')
+        fenceMeta.fenceChar = '~';
+
+    return fenceMeta;
 }
 
 export class MarkdownToState {
