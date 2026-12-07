@@ -58,7 +58,7 @@ Inkiva is currently in active development. The supported release targets are int
 
 Requirements:
 
-- Node.js `>=20.19.0`
+- Node.js `>=22.22.2`
 - pnpm `>=10`
 
 ```bash

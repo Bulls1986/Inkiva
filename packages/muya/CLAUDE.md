@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code when working inside `packages/muya`.
 
-> **Location.** `packages/muya` is the TypeScript rewrite of muya (upstream: <https://github.com/marktext/muya>), migrated into this marktext monorepo and published as `@muyajs/core`. The desktop renderer now consumes `@muyajs/core` as its editor engine; the legacy JS engine `packages/muyajs` (`@marktext/muyajs`, the `muya/` alias) is being retired and only a handful of call sites still reference it. `packages/muya` keeps its own toolchain (ESLint/antfu, stylelint, madge, vitest), and the marktext-root ESLint ignores `packages/muya/**` — treat it as a self-contained package with its own conventions.
+> **Location.** `packages/muya` is the TypeScript rewrite of muya (upstream: <https://github.com/marktext/muya>), migrated into this Inkiva monorepo and published inside the workspace as `@muyajs/core`. The desktop renderer consumes `@muyajs/core` as its sole editor engine (the legacy JS `packages/muyajs` engine has been retired and removed). `packages/muya` keeps its own toolchain (ESLint/antfu, stylelint, madge, vitest), and the repo-root ESLint ignores `packages/muya/**` — treat it as a self-contained package with its own conventions.
 
 ## Layout inside `packages/muya`
 
@@ -28,7 +28,7 @@ Run from the marktext repo root.
 - `pnpm -C packages/muya check-circular` — `madge --circular src/index.ts`. CI enforces this.
 - `pnpm -C packages/muya/e2e e2e` — Playwright E2E (chromium/firefox/webkit). `e2e:install` is a one-time browser install. CI (`muya-e2e.yml`) runs Chromium only; Firefox + WebKit are configured in `playwright.config.ts` and runnable locally, but excluded from the CI matrix until the engine-independent rewrites in BACKLOG Phase 3 land (triple-click selection, search-replace mutation timing).
 
-Engines: Node ≥20.19 (matches marktext root). Build target is `chrome70`.
+Engines: Node ≥22.22.2 (matches repo root and `packages/muya/package.json`). Build target is `chrome70`.
 
 ## Architecture
 

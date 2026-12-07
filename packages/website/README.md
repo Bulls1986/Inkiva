@@ -6,7 +6,7 @@ This package is a **Next.js/React/TypeScript** static website within Inkiva's pn
 
 ## Requirements
 
-- Node.js **20.19.0 or newer**.
+- Node.js **22.22.2 or newer**.
 - pnpm **10.x**. The repository root `package.json` pins pnpm **10.33.4** using `packageManager`.
 - Install dependencies from the **repository root** so workspace packages resolve correctly.
 

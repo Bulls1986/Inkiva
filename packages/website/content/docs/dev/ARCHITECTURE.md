@@ -1,6 +1,6 @@
 # Project Architecture
 
-Inkiva is a pnpm monorepo. The desktop product is an Electron application whose editor engine is a separate TypeScript workspace package. The website and the retained legacy editor package are separate from the active desktop runtime.
+Inkiva is a pnpm monorepo. The desktop product is an Electron application whose editor engine is a separate TypeScript workspace package, alongside the Next.js website package.
 
 ## Workspace layout
 
@@ -14,13 +14,12 @@ Inkiva/
 │   │   ├── src/renderer/     # Vue 3 desktop UI and editor integration
 │   │   └── src/shared/       # cross-process contracts and shared types
 │   ├── muya/                 # active TypeScript editor engine (@muyajs/core)
-│   ├── muyajs/               # legacy MarkText-era JavaScript package
 │   └── website/              # Next.js website and documentation
 ├── docs/                     # engineering, architecture and product contracts
 └── package.json              # pnpm workspace scripts and toolchain pins
 ~~~
 
-The active desktop package depends on **@muyajs/core** from packages/muya. The packages/muyajs directory is retained legacy code; it is not the desktop application's active editor-engine dependency. New desktop editor work belongs in the active packages/muya package or the desktop integration layer, according to the ownership boundary.
+The active desktop package depends exclusively on **@muyajs/core** from packages/muya. New desktop editor work belongs in packages/muya or the desktop integration layer, according to the ownership boundary.
 
 ## Electron process model
 

@@ -6,7 +6,6 @@ on:
     branches: [develop]
     paths:
       - 'packages/website/**'
-      - 'packages/muyajs/**'
       - 'pnpm-lock.yaml'
       - 'package.json'
       - '.github/workflows/website-deploy.yml'
