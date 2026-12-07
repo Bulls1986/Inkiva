@@ -19,6 +19,13 @@ const resizeViewport = async(
     { width, height }
   )
   await expect.poll(() => page.evaluate(() => window.innerWidth), { timeout: 5000 }).toBe(width)
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.dispatchEvent(new Event('resize'))
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
 }
 
 test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2E', () => {
@@ -152,7 +159,7 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
       await clickMenuById(app, 'sideBarMenuItem')
       await expect(sideBar).toBeVisible()
     }
-    if ((await page.locator('[data-testid="toc-pin-right-btn"]').count()) === 0) {
+    if ((await page.locator('.side-bar .side-bar-toc').count()) === 0) {
       await clickMenuById(app, 'tocMenuItem')
     }
     const pinBtn = page.locator('[data-testid="toc-pin-right-btn"]')
@@ -215,17 +222,19 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
     await resizeViewport(app, page, 1199, 800)
     await expect(rightOutline).toHaveCount(0)
 
-    // 591px: non-overlay single sidebar
+    // 591px: non-overlay single sidebar, EOL hidden cleanly beside ABC pill
     await resizeViewport(app, page, 591, 760)
     await expect(rightOutline).toHaveCount(0)
     await expect(sideBar).not.toHaveClass(/side-bar--overlay/)
+    await expect(page.locator('[data-testid="statusbar-spellcheck-pill"]')).toBeVisible()
+    await expect(page.locator('[data-testid="statusbar-eol"]')).toBeHidden()
 
-    // 590px: v0.7.1 overlay mode, hidden EOL indicator & hidden statusbar spellcheck pill (P1-331-02)
+    // 590px: v0.7.1 overlay mode, hidden statusbar spellcheck pill, standard EOL preserved
     await resizeViewport(app, page, 590, 760)
     await expect(rightOutline).toHaveCount(0)
     await expect(sideBar).toHaveClass(/side-bar--overlay/)
-    await expect(page.locator('[data-testid="statusbar-eol"]')).toBeHidden()
     await expect(page.locator('[data-testid="statusbar-spellcheck-pill"]')).toBeHidden()
+    await expect(page.locator('[data-testid="statusbar-eol"]')).toBeVisible()
 
     // Resize back to 1440px: remembered pinOutlineRight automatically restores dual sidebar!
     await resizeViewport(app, page, 1440, 860)

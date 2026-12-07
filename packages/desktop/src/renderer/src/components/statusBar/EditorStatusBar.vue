@@ -710,11 +710,13 @@ const exitSourceMode = (): void => {
   }
 }
 
-@media (max-width: 760px) {
+@media (min-width: 591px) and (max-width: 760px) {
   .statusbar-eol {
     display: none;
   }
+}
 
+@media (max-width: 760px) {
   .spellcheck-popover {
     right: 8px;
     width: min(268px, calc(100vw - 16px));

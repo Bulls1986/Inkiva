@@ -142,6 +142,16 @@ describe('BL-022: >=1200px dual sidebar (file tree + right pinned outline) & bre
     expect(bp1440.editorSidePadding).toBe(50)
     expect(bp1440.netWritingWidth).toBeGreaterThanOrEqual(480)
 
+    // 550px single-sidebar/overlay: side padding stays standard 50px so compact visual baselines are preserved
+    const bp550 = compute({
+      windowWidth: 550,
+      showSideBar: true,
+      leftSideBarWidth: 288,
+      pinOutlineRight: false,
+      rightOutlineWidth: 220
+    })
+    expect(bp550.editorSidePadding).toBe(50)
+
     // Narrow viewport guard: when !canPinRight (<1200px), setting pinOutlineRight must not steal left toc panel
     const store = useLayoutStore()
     ;(store.SET_WINDOW_WIDTH as (w: number) => void)(1000)
@@ -169,9 +179,9 @@ describe('BL-022: >=1200px dual sidebar (file tree + right pinned outline) & bre
       tocVue.indexOf('data-testid="toc-expand-all"')
     )
     expect(tocVue).toContain('canPinRight')
-    // P1-331-02 & UI-P2-331-02: <=590px hides ABC spellcheck pill, <=760px hides EOL pill
+    // P1-331-02 & UI-P2-331-02: <=590px hides ABC spellcheck pill (keeping 550px EOL baseline intact), 591..760px hides EOL pill
     expect(statusBarVue).toMatch(/@media \(max-width:\s*590px\)[\s\S]*\.statusbar-spellcheck-wrap\s*\{[\s\S]*display:\s*none/)
-    expect(statusBarVue).toMatch(/@media \(max-width:\s*760px\)[\s\S]*\.statusbar-eol\s*\{[\s\S]*display:\s*none/)
+    expect(statusBarVue).toMatch(/@media \(min-width:\s*591px\) and \(max-width:\s*760px\)[\s\S]*\.statusbar-eol\s*\{[\s\S]*display:\s*none/)
     expect(statusBarVue).toMatch(/accent-color:\s*var\(--color-accent-solid\)/)
     expect(viewMenu).toContain("id: 'pinOutlineRightMenuItem'")
     expect(winKeys).toContain("'view.pin-outline-right'")

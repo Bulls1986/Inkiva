@@ -104,7 +104,7 @@ export const computeDualSidebarGeometry = ({
   const effectiveRightWidth = showRightOutline ? clampedRightWidth : 0
   const editorPaneWidth = Math.max(0, safeWindowWidth - effectiveLeftWidth - effectiveRightWidth)
   const editorSidePadding =
-    editorPaneWidth < EDITOR_NARROW_PADDING_THRESHOLD
+    showRightOutline && editorPaneWidth < EDITOR_NARROW_PADDING_THRESHOLD
       ? NARROW_EDITOR_SIDE_PADDING
       : STANDARD_EDITOR_SIDE_PADDING
   const netWritingWidth = Math.max(0, editorPaneWidth - editorSidePadding * 2)
