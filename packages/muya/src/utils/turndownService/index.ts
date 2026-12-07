@@ -136,11 +136,54 @@ function containsOwnTaskListCheckbox(node: Node) {
             .some(input => isTaskListCheckbox(input) && input.closest('li') === node);
 }
 
+function escapeTableCellPipes(content: string, node: Node): string {
+    if (!isHTMLElement(node))
+        return content;
+
+    const parentTable = node.closest('table');
+    if (!parentTable)
+        return content;
+
+    if (parentTable.rows.length === 1 && parentTable.rows[0].cells.length <= 1)
+        return content;
+
+    if (parentTable.querySelector('table') !== null)
+        return content;
+
+    let filteredContent = content
+        .trim()
+        .replace(/\r\n?/g, '\n')
+        .replace(/\n/g, '<br>')
+        .replace(/(?<!\\)\|/g, '\\|');
+    while (filteredContent.length < 3)
+        filteredContent += ' ';
+
+    const colspanAttr = Number(node.getAttribute('colspan') ?? '1');
+    const colspan = Number.isFinite(colspanAttr) && colspanAttr > 1
+        ? Math.trunc(colspanAttr)
+        : 1;
+    const prefix = node.previousElementSibling == null
+        ? '| '
+        : ' ';
+    const extraBorder = colspan > 1
+        ? ' |'.repeat(colspan - 1)
+        : '';
+    return `${prefix}${filteredContent} |${extraBorder}`;
+}
+
 export function usePluginsAddRules(turndownService: TurndownService) {
     // Use the gfm plugin
     const { strikethrough, tables } = turndownPluginGfm;
     turndownService.use(strikethrough);
     turndownService.use(tables);
+
+    // Override joplin-turndown-plugin-gfm's `tableCell` rule: its built-in
+    // `replace(/\|+/g, '\\|')` collapses consecutive pipes (e.g. `$||v||$` or
+    // `a || b`) into a single escaped pipe. Escape each unescaped pipe instead.
+    turndownService.addRule('tableCell', {
+        filter: ['th', 'td'],
+        replacement: escapeTableCellPipes,
+    });
 
     // We need a extra strikethrough rule because the strikethrough rule in gfm is single `~`.
     turndownService.addRule('strikethrough', {
