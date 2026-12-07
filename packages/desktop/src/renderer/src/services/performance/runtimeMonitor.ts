@@ -410,10 +410,13 @@ export class RuntimePerformanceMonitor {
     if (isFiniteNonNegative(memory.usedJSHeapSize)) {
       const growth = this.memoryGrowthTracker.observe(memory.usedJSHeapSize)
       if (growth.ready && growth.growthRatio !== undefined) {
-        this.record('memory.heapGrowth50', 'ratio', Math.max(0, growth.growthRatio), {
+        // Isolate 250 ms un-GC'd runtime rolling observations from the active
+        // post-GC leak-gate series (`memory.heapGrowth50` / `memory.heapLinearGrowth`)
+        // so background telemetry never contaminates fast-gate threshold evaluation (#234).
+        this.record('memory.runtime.heapGrowth50', 'ratio', Math.max(0, growth.growthRatio), {
           phase: 'memory'
         })
-        this.record('memory.heapLinearGrowth', 'count', growth.linearGrowth ? 1 : 0, {
+        this.record('memory.runtime.heapLinearGrowth', 'count', growth.linearGrowth ? 1 : 0, {
           phase: 'memory'
         })
       }
