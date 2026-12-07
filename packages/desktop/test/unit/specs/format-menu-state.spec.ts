@@ -311,5 +311,8 @@ describe('menu template accelerators match the platform keybinding tables (Parag
     expect(isEqualAccelerator(accel(keybindingsWindows, 'view.source-code-mode'), 'Ctrl+E')).toBe(true)
     expect(isEqualAccelerator(accel(keybindingsDarwin, 'view.source-code-mode'), 'Command+Option+S')).toBe(true)
     expect(isEqualAccelerator(accel(keybindingsWindows, 'view.focus-mode'), 'Ctrl+Shift+J')).toBe(true)
+    expect(keybindingsWindows.has('edit.copy-as-plain-text')).toBe(true)
+    expect(keybindingsLinux.has('edit.copy-as-plain-text')).toBe(true)
+    expect(keybindingsDarwin.has('edit.copy-as-plain-text')).toBe(true)
   })
 })

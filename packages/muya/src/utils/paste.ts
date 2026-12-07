@@ -10,6 +10,24 @@ interface INormalizePastedHTMLOptions {
 
 export const isOnline = () => navigator.onLine === true;
 
+/**
+ * Parse untrusted HTML into a detached, inert document body so inline event
+ * handlers and resource loads never touch the live document before sanitization.
+ */
+export function parseInertHtmlBody(html: string): HTMLElement | null {
+    if (typeof DOMParser !== 'undefined') {
+        return new DOMParser().parseFromString(html, 'text/html').body;
+    }
+    if (typeof document !== 'undefined' && typeof document.implementation?.createHTMLDocument === 'function') {
+        const inertDoc = document.implementation.createHTMLDocument('');
+        if (inertDoc.body) {
+            inertDoc.body.innerHTML = html;
+            return inertDoc.body;
+        }
+    }
+    return null;
+}
+
 function expandTableColspans(table: HTMLTableElement) {
     for (const row of Array.from(table.rows)) {
         const cells = Array.from(row.cells);
@@ -275,13 +293,13 @@ export async function normalizePastedHTML(
     // HTML. The shared sanitizer intentionally preserves script contents as
     // literal source for rendered HTML blocks, but pasted rich text must not
     // reintroduce that source into the Markdown document.
-    const rawWrapper = document.createElement('div');
-    rawWrapper.innerHTML = html;
-    cleanExternalPastedDom(rawWrapper);
+    const rawWrapper = parseInertHtmlBody(html);
+    if (rawWrapper)
+        cleanExternalPastedDom(rawWrapper);
 
     // Prevent XSS and sanitize HTML.
     const sanitizedHtml = sanitize(
-        rawWrapper.innerHTML,
+        rawWrapper ? rawWrapper.innerHTML : html,
         PREVIEW_DOMPURIFY_CONFIG,
         false,
     ) as string;
@@ -378,12 +396,10 @@ export function isStandaloneTableHtml(text: string) {
         return false;
 
     // The greedy regex above also matches two sibling `<table>`s, so parse the
-    // blob into a temporary container and require exactly one root element.
-    if (typeof document === 'undefined')
+    // blob into an inert container and require exactly one root element.
+    const tmp = parseInertHtmlBody(trimmed);
+    if (!tmp)
         return true;
-
-    const tmp = document.createElement('div');
-    tmp.innerHTML = trimmed;
 
     return tmp.childElementCount === 1;
 }

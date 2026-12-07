@@ -3,9 +3,10 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   inspectHtmlExportAssets,
+  streamFileAsBase64,
   writeSelfContainedHtmlFile
 } from '../../../src/main/htmlExport/selfContainedHtml'
 
@@ -152,5 +153,47 @@ describe('BL-016a self-contained HTML main-process asset inspection and streamin
       baseHtmlBytes: 2048
     })
     expect(totalOver.totalOver25Mb).toBe(true)
+  })
+
+  it('carries 0-2 remainder bytes across 4096-byte short reads without emitting mid-stream base64 padding', async() => {
+    const payload = Buffer.alloc(4096 * 2 + 100)
+    for (let i = 0; i < payload.length; i += 1) {
+      payload[i] = (i * 31 + 7) & 0xff
+    }
+
+    const shortChunkSizes = [4096, 4096, 100]
+    let offset = 0
+    let chunkIdx = 0
+    const fakeHandle = {
+      read: vi.fn(async(target: Buffer, targetOffset: number, length: number) => {
+        if (chunkIdx >= shortChunkSizes.length) {
+          return { bytesRead: 0, buffer: target }
+        }
+        const toCopy = Math.min(shortChunkSizes[chunkIdx], length, payload.length - offset)
+        chunkIdx += 1
+        payload.copy(target, targetOffset, offset, offset + toCopy)
+        offset += toCopy
+        return { bytesRead: toCopy, buffer: target }
+      }),
+      close: vi.fn(async() => {})
+    }
+
+    const openSpy = vi.spyOn(fs, 'open').mockResolvedValue(fakeHandle as unknown as fs.FileHandle)
+    const chunks: string[] = []
+    try {
+      await streamFileAsBase64('/mock/short-read.bin', async(chunk) => {
+        chunks.push(chunk)
+      })
+    } finally {
+      openSpy.mockRestore()
+    }
+
+    expect(chunks.length).toBeGreaterThan(1)
+    for (const chunk of chunks.slice(0, -1)) {
+      expect(chunk).not.toContain('=')
+    }
+    const combined = chunks.join('')
+    expect(combined).toBe(payload.toString('base64'))
+    expect(Buffer.from(combined, 'base64').equals(payload)).toBe(true)
   })
 })

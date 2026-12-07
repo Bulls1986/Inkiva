@@ -236,17 +236,32 @@ const buildMissingImagePlaceholder = (rawSrc: string, alt: string, baseDir?: str
   )
 }
 
-const streamFileAsBase64 = async(
+export const streamFileAsBase64 = async(
   filePath: string,
   writeAscii: (chunk: string) => Promise<void>
 ): Promise<void> => {
   const handle = await fsPromises.open(filePath, 'r')
-  const buffer = Buffer.allocUnsafe(BASE64_STREAM_CHUNK_BYTES)
+  // Keep 0-2 remainder bytes between reads so short reads never emit mid-stream `=` padding.
+  const buffer = Buffer.allocUnsafe(BASE64_STREAM_CHUNK_BYTES + 2)
+  let carryBytes = 0
   try {
     while (true) {
-      const { bytesRead } = await handle.read(buffer, 0, BASE64_STREAM_CHUNK_BYTES, null)
+      const { bytesRead } = await handle.read(buffer, carryBytes, BASE64_STREAM_CHUNK_BYTES, null)
       if (bytesRead <= 0) break
-      await writeAscii(buffer.subarray(0, bytesRead).toString('base64'))
+
+      const totalBytes = carryBytes + bytesRead
+      const remainder = totalBytes % 3
+      const flushableBytes = totalBytes - remainder
+      if (flushableBytes > 0) {
+        await writeAscii(buffer.subarray(0, flushableBytes).toString('base64'))
+      }
+      if (remainder > 0) {
+        buffer.copy(buffer, 0, flushableBytes, totalBytes)
+      }
+      carryBytes = remainder
+    }
+    if (carryBytes > 0) {
+      await writeAscii(buffer.subarray(0, carryBytes).toString('base64'))
     }
   } finally {
     await handle.close()

@@ -8,6 +8,7 @@ import type { Nullable } from '../types';
 import type Clipboard from './index';
 import StateToMarkdown from '../state/stateToMarkdown';
 import { getCleanRichClipboardHtml, getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
+import { parseInertHtmlBody } from '../utils/paste';
 import { CopyType } from './types';
 
 export interface IClipboardPayload {
@@ -448,12 +449,13 @@ const PLAIN_TEXT_BLOCK_TAGS = new Set([
     'HR',
 ]);
 
-function extractPlainTextFromHtml(html: string): string {
-    if (!html || typeof document === 'undefined')
+export function extractPlainTextFromHtml(html: string): string {
+    if (!html)
         return '';
 
-    const container = document.createElement('div');
-    container.innerHTML = html;
+    const container = parseInertHtmlBody(html);
+    if (!container)
+        return '';
     const lines: string[] = [];
     let current = '';
 
@@ -469,17 +471,18 @@ function extractPlainTextFromHtml(html: string): string {
             current += node.nodeValue ?? '';
             return;
         }
-        if (!(node instanceof HTMLElement))
+        if (node.nodeType !== Node.ELEMENT_NODE)
             return;
 
-        const tag = node.tagName;
+        const el = node as HTMLElement;
+        const tag = el.tagName;
         if (tag === 'BR') {
             flush();
             return;
         }
         if (tag === 'PRE') {
             flush();
-            const codeText = (node.textContent ?? '').replace(/\n+$/, '');
+            const codeText = (el.textContent ?? '').replace(/\n+$/, '');
             if (codeText)
                 lines.push(codeText);
             return;
@@ -489,10 +492,15 @@ function extractPlainTextFromHtml(html: string): string {
         if (isBlock)
             flush();
 
-        for (const child of Array.from(node.childNodes)) {
+        for (const child of Array.from(el.childNodes)) {
             walk(child);
-            if (tag === 'TR' && child instanceof HTMLElement && (child.tagName === 'TD' || child.tagName === 'TH'))
+            if (
+                tag === 'TR'
+                && child.nodeType === Node.ELEMENT_NODE
+                && ((child as HTMLElement).tagName === 'TD' || (child as HTMLElement).tagName === 'TH')
+            ) {
                 current += '\t';
+            }
         }
 
         if (isBlock)

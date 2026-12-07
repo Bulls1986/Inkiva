@@ -2014,7 +2014,7 @@ const loadThemesFromDisk = async () => {
 
 .html-checkbox-row input {
   margin-top: 2px;
-  accent-color: var(--color-accent, #0b63e5);
+  accent-color: var(--color-accent-solid, var(--color-accent, #2563eb));
   width: 15px;
   height: 15px;
   flex-shrink: 0;
@@ -2112,6 +2112,11 @@ const loadThemesFromDisk = async () => {
   background: var(--surface-hover, #f3f4f6);
 }
 
+.html-anomaly-summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .html-anomaly-toggle-hint {
   font-size: 11px;
   color: var(--text-tertiary, #6b7280);
@@ -2156,7 +2161,7 @@ const loadThemesFromDisk = async () => {
 
 .html-tag-chip.tag-danger {
   background: var(--color-danger-soft);
-  color: var(--color-danger);
+  color: var(--color-danger-text, var(--color-danger));
 }
 
 .html-tag-chip.tag-info {
