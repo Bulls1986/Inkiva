@@ -73,4 +73,19 @@ describe('watcher resource lifecycle', () => {
     expect((watcher as unknown as { _ignoreChangeEvents: unknown[] })._ignoreChangeEvents)
       .toHaveLength(0)
   })
+
+  it('accepts null subpaths emitted by chokidar v6 raw events', () => {
+    const win = { id: 1, webContents: { send: vi.fn() } }
+    watcher.watch(win as never, '/project/note.md', 'file')
+
+    const rawCall = createdWatchers[0].on.mock.calls.find(([event]) => event === 'raw')
+    expect(rawCall).toBeDefined()
+    const rawHandler = rawCall?.[1] as (
+      event: string,
+      subpath: string | null,
+      details: unknown
+    ) => void
+
+    expect(() => rawHandler('rename', null, {})).not.toThrow()
+  })
 })
