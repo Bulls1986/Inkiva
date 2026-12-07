@@ -1,5 +1,5 @@
 const FRONT_REG
-    = /^(?:---\n([\s\S]+?)---|\+\+\+\n([\s\S]+?)\+\+\+|;;;\n([\s\S]+?);;;|\{\n([\s\S]+?)\})(?:\n{2,}|\n{1,2}$)/;
+    = /^(?:---\n(?:([\s\S]*?)\n)?---|\+\+\+\n(?:([\s\S]*?)\n)?\+\+\+|;;;\n(?:([\s\S]*?)\n)?;;;|{\n(?:([\s\S]*?)\n)?\})(?:[ \t]*\n+|[ \t]*$)/;
 
 const STYLE_LANG = {
     '-': 'yaml',
@@ -28,7 +28,7 @@ export default function getFrontMatterInfo(text: string) {
         token = {
             type: 'frontmatter',
             raw,
-            text: matches[1] ?? matches[2] ?? matches[3] ?? matches[4],
+            text: matches[1] ?? matches[2] ?? matches[3] ?? matches[4] ?? '',
             style,
             lang,
         };

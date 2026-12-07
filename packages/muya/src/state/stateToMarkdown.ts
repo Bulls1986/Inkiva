@@ -127,7 +127,11 @@ export default class ExportMarkdown {
                 this._serializeListItemBlock(state, result, indent, listIndent);
             }
             else {
-                this._serializeSimpleBlock(state, result, indent);
+                const inTightListItem = this._listType.length > 0
+                    && !this._listType[this._listType.length - 1].loose;
+                const suppressLeadingBlankLine = inTightListItem
+                    && !(state.name === 'paragraph' && previousState?.name === 'paragraph');
+                this._serializeSimpleBlock(state, result, indent, !suppressLeadingBlankLine);
             }
 
             previousState = state;
@@ -136,7 +140,16 @@ export default class ExportMarkdown {
         return result.join('');
     }
 
-    private _serializeSimpleBlock(state: TState, result: string[], indent: string) {
+    private _serializeSimpleBlock(
+        state: TState,
+        result: string[],
+        indent: string,
+        insertBreak = true,
+    ) {
+        const emitBreak = () => {
+            if (insertBreak)
+                this._insertLineBreak(result, indent);
+        };
         switch (state.name) {
             case 'frontmatter':
                 result.push(this._serializeFrontMatter(state));
@@ -147,52 +160,52 @@ export default class ExportMarkdown {
             case 'thematic-break':
 
             case 'page-break':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeTextParagraph(state, indent));
                 break;
 
             case 'atx-heading':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeAtxHeading(state, indent));
                 break;
 
             case 'setext-heading':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeSetextHeading(state, indent));
                 break;
 
             case 'code-block':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeCodeBlock(state, indent));
                 break;
 
             case 'html-block':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeHtmlBlock(state, indent));
                 break;
 
             case 'math-block':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeMathBlock(state, indent));
                 break;
 
             case 'diagram':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeDiagramBlock(state, indent));
                 break;
 
             case 'block-quote':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeBlockquote(state, indent));
                 break;
 
             case 'table':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeTable(state, indent));
                 break;
 
             case 'footnote':
-                this._insertLineBreak(result, indent);
+                emitBreak();
                 result.push(this._serializeFootnote(state, indent));
                 break;
 
@@ -364,7 +377,10 @@ export default class ExportMarkdown {
         const { type, lang } = meta;
 
         if (type === 'fenced') {
-            const fence = '`'.repeat(this._codeFenceLength(text, meta.fenceLength));
+            const fenceChar = meta.fenceChar === '~' ? '~' : '`';
+            const fence = fenceChar.repeat(
+                this._codeFenceLength(text, meta.fenceLength, fenceChar),
+            );
             result.push(`${indent}${lang
                 ? `${fence}${lang}\n`
                 : `${fence}\n`}`);
@@ -383,14 +399,15 @@ export default class ExportMarkdown {
         return result.join('');
     }
 
-    // The opening fence must be longer than any all-backtick line in the body
+    // The opening fence must be longer than any all-fence-char line in the body
     // (else that line closes the block early), at least as long as the original
     // fence, and never shorter than the markdown minimum of 3.
-    private _codeFenceLength(text: string, stored?: number): number {
+    private _codeFenceLength(text: string, stored?: number, fenceChar: '`' | '~' = '`'): number {
         let longestInterior = 0;
+        const fencePattern = fenceChar === '~' ? /^~+$/ : /^`+$/;
         for (const line of text.split('\n')) {
             const trimmed = line.trim();
-            if (/^`+$/.test(trimmed))
+            if (fencePattern.test(trimmed))
                 longestInterior = Math.max(longestInterior, trimmed.length);
         }
 

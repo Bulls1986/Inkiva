@@ -3489,6 +3489,7 @@ interface FileChangePayload {
   muyaIndexCursor?: unknown
   blocks?: unknown
   isReload?: boolean
+  sourceEdited?: boolean
 }
 
 const isReusableBlocksSnapshot = (blocks: unknown): blocks is unknown[] => {
@@ -3510,7 +3511,8 @@ const handleFileChange = (payload: unknown) => {
     scrollTop,
     viewportAnchorSlug,
     blocks,
-    isReload
+    isReload,
+    sourceEdited
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
   if (isStaleEditorEvent(id, currentFile.value?.id)) return
@@ -3536,7 +3538,23 @@ const handleFileChange = (payload: unknown) => {
   clearPendingScrollRestore()
 
   const isSourceModeHandoff = isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null
-  if (typeof newMarkdown === 'string') {
+  if (isSourceModeHandoff && sourceEdited === false) {
+    // User toggled out of source mode without editing: keep the existing Muya
+    // tree, undo history, and save/dirty state intact; only sync collapse & caret.
+    preSourceModeSelection = null
+    const collapseToRestore = preSourceModeHeadingCollapse
+    preSourceModeHeadingCollapse = null
+    if (collapseToRestore) {
+      runWhenEditorRenderComplete(id, () => {
+        editor.value?.setHeadingCollapseState(collapseToRestore)
+      })
+    }
+    if (id) {
+      runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
+        instance.setCursorByOffset(muyaIndexCursor)
+      })
+    }
+  } else if (typeof newMarkdown === 'string') {
     beginEditorPerformanceOperation(id)
     // Returning from source-code mode: the WYSIWYG engine is never unmounted
     // while source mode is up (index.vue overlays it via `v-if`), so it still

@@ -173,7 +173,7 @@ export const usePreferencesStore = defineStore('preferences', {
     codeFontSize: 14,
     codeFontFamily: 'DejaVu Sans Mono',
     codeBlockLineNumbers: false,
-    trimUnnecessaryCodeBlockEmptyLines: true,
+    trimUnnecessaryCodeBlockEmptyLines: false,
     wrapCodeBlocks: false,
     editorLineWidth: '80%',
 
