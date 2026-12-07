@@ -47,6 +47,7 @@ const CONTAINER_TOKEN_TYPES = new Set([
 
 interface IFenceSourceMeta {
     fenceLength?: number;
+    fenceChar?: '`' | '~';
     fenceClosed?: boolean;
 }
 
@@ -55,17 +56,24 @@ function getFenceSourceMeta(raw: string): IFenceSourceMeta {
     if (!openingFence)
         return {};
 
+    const fenceChar = openingFence[0] === '~'
+        ? '~'
+        : '`';
     const rawWithoutTrailingNewline = raw.replace(/\r?\n$/, '');
     const rawLines = rawWithoutTrailingNewline.split(/\r?\n/);
     const closingLine = rawLines[rawLines.length - 1] ?? '';
     const closingFence = new RegExp(
-        `^ {0,3}${openingFence[0]}{${openingFence.length},}[ \\t]*$`,
+        `^ {0,3}${fenceChar}{${openingFence.length},}[ \\t]*$`,
     );
 
-    return {
+    const fenceMeta: IFenceSourceMeta = {
         fenceLength: openingFence.length,
         fenceClosed: closingFence.test(closingLine),
     };
+    if (fenceChar === '~')
+        fenceMeta.fenceChar = '~';
+
+    return fenceMeta;
 }
 
 export class MarkdownToState {
@@ -272,7 +280,7 @@ export class MarkdownToState {
         switch (token.type) {
             case 'frontmatter': {
                 const { lang, style, text } = token;
-                value = text.replace(/^\s+/, '').replace(/\s$/, '');
+                value = text.replace(/^\n+|\n+$/g, '');
 
                 state = {
                     name: 'frontmatter' as const,
@@ -470,7 +478,7 @@ export class MarkdownToState {
         // indented code blocks and fenced blocks ending in a blank line;
         // strip one trailing newline so ExportMarkdown round-trips both.
         const codeText = text.replace(/\n$/, '');
-        const { fenceLength, fenceClosed } = getFenceSourceMeta(raw);
+        const { fenceLength, fenceChar, fenceClosed } = getFenceSourceMeta(raw);
 
         return this._buildCodeState(
             codeText,
@@ -478,6 +486,7 @@ export class MarkdownToState {
             codeBlockStyle,
             trimUnnecessaryCodeBlockEmptyLines,
             fenceLength,
+            fenceChar,
             fenceClosed,
         );
     }
@@ -488,6 +497,7 @@ export class MarkdownToState {
         codeBlockStyle: 'indented' | undefined,
         trimUnnecessaryCodeBlockEmptyLines: boolean,
         fenceLength?: number,
+        fenceChar?: '`' | '~',
         fenceClosed?: boolean,
     ): TState {
         // Keep the whole info string; the language for highlighting / diagram
@@ -537,6 +547,9 @@ export class MarkdownToState {
                 lang: info,
                 ...(isFenced && fenceLength && fenceLength > 3
                     ? { fenceLength }
+                    : {}),
+                ...(isFenced && fenceChar === '~'
+                    ? { fenceChar }
                     : {}),
                 ...(isFenced && fenceClosed === false
                     ? { fenceClosed: false }

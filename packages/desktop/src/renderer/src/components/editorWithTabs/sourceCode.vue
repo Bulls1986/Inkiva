@@ -47,6 +47,7 @@ const commitTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 const viewDestroyed = ref(false)
 const tabId = ref<string | null>(null)
 let applyingFileChange = false
+let hasSourceEdits = false
 const sourceSnapshotScheduler = new SourceSnapshotScheduler()
 let latestMarkdown = props.markdown ?? ''
 let latestWordCount: ReturnType<typeof getWordCount> | undefined
@@ -306,6 +307,7 @@ const handleFileChange = (payload: unknown) => {
   }
 
   if (typeof newMarkdown === 'string') {
+    hasSourceEdits = false
     latestMarkdown = newMarkdown
     applyingFileChange = true
     try {
@@ -395,6 +397,7 @@ const handleImageAction = (payload: unknown) => {
     const oldLine = lines[index]
     lines[index] = oldLine.replace(new RegExp(`!\\[${id}\\]\\(.*\\)`), `![${alt}](${result})`)
     const newValue = lines.join('\n')
+    hasSourceEdits = true
     editor.value.setValue(newValue)
     const match = /(!\[.*\]\(.*\))/.exec(oldLine)
     if (!match) {
@@ -439,6 +442,7 @@ const saveContent = (cm: CMInstance) => {
   // `getValue()` snapshot until the coalesced idle timer or a hard boundary.
   if (!viewDestroyed.value) {
     if (tabId.value) {
+      hasSourceEdits = true
       const id = tabId.value
       const revision = editorStore.MARK_CONTENT_DIRTY(id)
       editorStore.PERSIST_MUYA_INDEX_CURSOR(id, getCursor(cm))
@@ -528,6 +532,7 @@ onMounted(() => {
   currentTab.value.cursor = undefined
 
   const { markdown, muyaIndexCursor, textDirection } = props
+  hasSourceEdits = false
   latestMarkdown = markdown ?? ''
   latestWordCount = currentTab.value.wordCount
   const container = sourceCodeContainer.value
@@ -623,7 +628,8 @@ onBeforeUnmount(() => {
     id,
     markdown: newMarkdown,
     muyaIndexCursor: cursor,
-    renderCursor: true
+    renderCursor: true,
+    sourceEdited: hasSourceEdits
   })
 })
 </script>

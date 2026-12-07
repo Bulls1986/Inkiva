@@ -23,6 +23,7 @@ describe('private build first-run defaults', () => {
       paragraphSpacing: 0.75,
       editorFontFamily: 'Georgia',
       editorLineWidth: '80%',
+      trimUnnecessaryCodeBlockEmptyLines: false,
       sideBarVisibility: true,
       tabBarVisibility: true
     })) {
@@ -38,5 +39,14 @@ describe('private build first-run defaults', () => {
     preferences.SET_USER_PREFERENCE({ editorLineWidth: '780px' })
 
     expect(preferences.editorLineWidth).toBe('80%')
+  })
+
+  it('preserves an explicit true trimUnnecessaryCodeBlockEmptyLines from existing users without migration', () => {
+    const preferences = usePreferencesStore()
+    expect(preferences.trimUnnecessaryCodeBlockEmptyLines).toBe(false)
+
+    preferences.SET_USER_PREFERENCE({ trimUnnecessaryCodeBlockEmptyLines: true })
+
+    expect(preferences.trimUnnecessaryCodeBlockEmptyLines).toBe(true)
   })
 })
