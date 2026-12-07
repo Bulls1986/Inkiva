@@ -21,6 +21,7 @@ const COMMANDS = Object.freeze({
 
   FILE_CLOSE_TAB: 'file.close-tab',
   FILE_CLOSE_WINDOW: 'file.close-window',
+  FILE_CLEAN_UNUSED_IMAGES: 'file.clean-unused-images',
   FILE_EXPORT_FILE: 'file.export-file',
   FILE_IMPORT_FILE: 'file.import-file',
   FILE_MOVE_FILE: 'file.move-file',

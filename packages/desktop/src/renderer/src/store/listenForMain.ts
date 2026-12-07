@@ -142,6 +142,9 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::open-local-history', () => {
       bus.emit('open-local-history')
     })
+    window.electron.ipcRenderer.on('mt::open-orphan-images', () => {
+      bus.emit('open-orphan-images')
+    })
   }
 
   function LISTEN_FOR_PARAGRAPH_INLINE_STYLE(): void {

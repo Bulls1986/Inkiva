@@ -109,6 +109,12 @@ export default function(
     click(_menuItem, browserWindow) {
       actions.openLocalHistory(browserWindow as BrowserWindow | undefined)
     }
+  }, {
+    id: 'cleanUnusedImagesMenuItem',
+    label: t('menu.file.cleanUnusedImages'),
+    click(_menuItem, browserWindow) {
+      actions.openOrphanImageCleaner(browserWindow as BrowserWindow | undefined)
+    }
   })
 
   submenu.push(
