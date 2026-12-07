@@ -555,7 +555,7 @@ onBeforeUnmount(() => {
 .orphan-images-overlay {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: var(--z-modal);
   display: grid;
   place-items: center;
   padding: 24px;
@@ -611,6 +611,13 @@ onBeforeUnmount(() => {
 .orphan-close-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
+}
+
+.orphan-close-btn:focus-visible,
+.orphan-btn:focus-visible,
+.orphan-skipped-summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .orphan-images-dialog__state {
@@ -916,7 +923,11 @@ onBeforeUnmount(() => {
 }
 
 .orphan-btn--danger {
-  background: var(--color-danger);
+  background: #C81E1E;
   color: #FFFFFF;
+}
+
+.orphan-btn--danger:hover:not(:disabled) {
+  background: #B91C1C;
 }
 </style>

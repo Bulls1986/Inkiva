@@ -263,4 +263,144 @@ describe('M5a Fail-Closed Asset Reference Scanner & OrphanImageService (BL-020)'
     expect(folderOnlyScan.orphans.map((o) => o.fileName)).toEqual(['stale.png'])
     expect(folderOnlyScan.skippedReferenced.map((s) => s.fileName)).toEqual(['kept.png'])
   })
+
+  it('P1-328-01: pulls dirty tabs from other windows in single-file mode and fails closed if any window preflight fails', async() => {
+    const { OrphanImageService } = await import('main_renderer/orphanImages/orphanImageService')
+    const root = trackDir()
+    const docA = path.join(root, 'guide.md')
+    const assetsDir = path.join(root, 'guide.assets')
+    mkdirSync(assetsDir, { recursive: true })
+    writeFileSync(docA, '# Guide saved clean\n', 'utf8')
+    writeFileSync(path.join(assetsDir, 'other-win-dirty.png'), Buffer.from([1]))
+
+    const singleFileWithOtherWin = new OrphanImageService({
+      getOtherWindowOpenTabs: async() => [
+        {
+          windowId: 2,
+          tabId: 'tab-2',
+          pathname: docA,
+          markdown: '![other](./guide.assets/other-win-dirty.png)\n',
+          isSaved: false
+        }
+      ]
+    })
+
+    const singleRes = await singleFileWithOtherWin.scan({
+      rootPath: null,
+      currentFilePath: docA,
+      openTabs: [{ windowId: 1, tabId: 'tab-1', pathname: docA, markdown: '# Guide saved clean\n', isSaved: true }]
+    })
+    expect(singleRes.mode).toBe('single-file')
+    expect(singleRes.orphans).toEqual([])
+    expect(singleRes.skippedReferenced.map((s) => s.fileName)).toEqual(['other-win-dirty.png'])
+
+    const failingOtherWin = new OrphanImageService({
+      getOtherWindowOpenTabs: async() => {
+        throw new Error('preflight request timed out for window 9')
+      }
+    })
+    const failRes = await failingOtherWin.scan({
+      rootPath: null,
+      currentFilePath: docA
+    })
+    expect(failRes.unreadableFiles.length).toBeGreaterThan(0)
+    expect(failRes.orphans).toEqual([])
+    expect(failRes.skippedReferenced[0]).toMatchObject({
+      fileName: 'other-win-dirty.png',
+      reason: 'unreadable-document'
+    })
+
+    const { collectOtherWindowOpenTabs } = await import(
+      'main_renderer/orphanImages/orphanImageService'
+    )
+    const collected = await collectOtherWindowOpenTabs(
+      [
+        { id: 10, win: { browserWindow: { isDestroyed: () => false, webContents: { id: 10 } } } },
+        { id: 11, win: { browserWindow: { isDestroyed: () => false, webContents: { id: 11 } } } }
+      ],
+      async(bw) => {
+        if (bw.webContents.id === 11) {
+          throw new Error('Request timeout')
+        }
+        return [{ id: 't1', pathname: docA, markdown: '# Clean\n' }]
+      }
+    )
+    expect(collected.unreadableSources).toEqual(['editor-window:11'])
+    expect(collected.tabs.length).toBe(1)
+
+    const partialErrorService = new OrphanImageService({
+      getOtherWindowOpenTabs: async() => collected
+    })
+    const partialRes = await partialErrorService.scan({
+      rootPath: null,
+      currentFilePath: docA
+    })
+    expect(partialRes.unreadableFiles).toContain('editor-window:11')
+    expect(partialRes.orphans).toEqual([])
+  })
+
+  it('P1-328-02: fails closed when subdirectory readdir fails (EACCES) or scan limits truncate enumeration', async() => {
+    const { readdir } = await import('node:fs/promises')
+    const { OrphanImageService } = await import('main_renderer/orphanImages/orphanImageService')
+    const root = trackDir()
+    const docA = path.join(root, 'guide.md')
+    const restrictedSub = path.join(root, 'restricted-notes')
+    const subB = path.join(root, 'sub-b')
+    const assetsDir = path.join(root, 'guide.assets')
+    mkdirSync(restrictedSub, { recursive: true })
+    mkdirSync(subB, { recursive: true })
+    mkdirSync(assetsDir, { recursive: true })
+    writeFileSync(docA, '# Guide\n', 'utf8')
+    writeFileSync(path.join(subB, 'extra.md'), '# Extra\n', 'utf8')
+    writeFileSync(path.join(assetsDir, 'maybe-referenced.png'), Buffer.from([1]))
+
+    const eaccesService = new OrphanImageService({
+      readDirectory: (async(targetDir: string, opts?: unknown) => {
+        if (path.resolve(targetDir) === path.resolve(restrictedSub)) {
+          throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+        }
+        return readdir(targetDir, opts as never)
+      }) as never
+    })
+
+    const eaccesRes = await eaccesService.scan({
+      rootPath: root,
+      currentFilePath: docA
+    })
+    expect(eaccesRes.unreadableFiles.length).toBeGreaterThan(0)
+    expect(eaccesRes.orphans).toEqual([])
+    expect(eaccesRes.skippedReferenced[0]).toMatchObject({
+      fileName: 'maybe-referenced.png',
+      reason: 'unreadable-document'
+    })
+
+    const truncatedService = new OrphanImageService({
+      maxScanDirectories: 1,
+      maxScanMarkdownFiles: 1
+    })
+    const truncatedRes = await truncatedService.scan({
+      rootPath: root,
+      currentFilePath: docA
+    })
+    expect(truncatedRes.unreadableFiles.length).toBeGreaterThan(0)
+    expect(truncatedRes.orphans).toEqual([])
+  })
+
+  it('UI-P1-328-01 & UI-P2-328-01/02: OrphanImagesDialog enforces modal z-index, contrast-safe danger button, and focus rings', async() => {
+    const { readFileSync } = await import('node:fs')
+    const dialogSrc = readFileSync(
+      path.resolve(
+        __dirname,
+        '../../../src/renderer/src/components/orphanImages/OrphanImagesDialog.vue'
+      ),
+      'utf8'
+    )
+    expect(dialogSrc).toContain('z-index: var(--z-modal)')
+    expect(dialogSrc).not.toContain('z-index: 120;')
+    expect(dialogSrc).toContain('#C81E1E')
+    expect(dialogSrc).toContain('#B91C1C')
+    expect(dialogSrc).toMatch(/\.orphan-close-btn:focus-visible[\s\S]*box-shadow:\s*var\(--focus-ring\)/)
+    expect(dialogSrc).toMatch(/\.orphan-btn:focus-visible[\s\S]*box-shadow:\s*var\(--focus-ring\)/)
+    expect(dialogSrc).toMatch(/\.orphan-skipped-summary:focus-visible[\s\S]*box-shadow:\s*var\(--focus-ring\)/)
+  })
 })

@@ -35,13 +35,74 @@ const MAX_SCAN_DIRECTORIES = 10_000
 const MAX_SCAN_MARKDOWN_FILES = 20_000
 const URI_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/
 
+export interface OtherWindowOpenTabsResult {
+  tabs: OrphanImageOpenTabInput[]
+  unreadableSources?: string[]
+}
+
+export interface OtherWindowPreflightFile {
+  id: string
+  pathname?: string
+  markdown: string
+}
+
+export interface EditorWindowEntryLike {
+  id: number
+  win: {
+    browserWindow: {
+      isDestroyed(): boolean
+      webContents: { id: number }
+    } | null
+  }
+}
+
+export const collectOtherWindowOpenTabs = async(
+  editors: readonly EditorWindowEntryLike[],
+  requestPreflight: (browserWin: NonNullable<EditorWindowEntryLike['win']['browserWindow']>) => Promise<readonly OtherWindowPreflightFile[]>,
+  excludeScopeId?: number,
+  logger?: { warn: (...args: unknown[]) => void }
+): Promise<OtherWindowOpenTabsResult> => {
+  const tabs: OrphanImageOpenTabInput[] = []
+  const unreadableSources: string[] = []
+  for (const { id, win } of editors) {
+    const browserWin = win.browserWindow
+    if (!browserWin || browserWin.isDestroyed()) continue
+    if (excludeScopeId !== undefined && browserWin.webContents.id === excludeScopeId) {
+      continue
+    }
+    try {
+      const unsavedFiles = await requestPreflight(browserWin)
+      for (const file of unsavedFiles) {
+        if (!file.pathname) continue
+        tabs.push({
+          windowId: id,
+          tabId: file.id,
+          pathname: file.pathname,
+          markdown: file.markdown,
+          isSaved: false
+        })
+      }
+    } catch (error) {
+      logger?.warn(`Unable to query unsaved tabs for editor window ${id}:`, error)
+      unreadableSources.push(`editor-window:${id}`)
+    }
+  }
+  return { tabs, unreadableSources }
+}
+
 export interface OrphanImageServiceOptions {
   getOtherWindowOpenTabs?: (
     excludeScopeId?: number
-  ) => Promise<OrphanImageOpenTabInput[]> | OrphanImageOpenTabInput[]
+  ) =>
+    | Promise<OrphanImageOpenTabInput[] | OtherWindowOpenTabsResult>
+    | OrphanImageOpenTabInput[]
+    | OtherWindowOpenTabsResult
   trashItem?: (filePath: string) => Promise<void>
   readTextFile?: (filePath: string) => Promise<string>
+  readDirectory?: typeof readdir
   inspectFile?: (pathname: string) => Promise<PhysicalFileIdentity | null>
+  maxScanDirectories?: number
+  maxScanMarkdownFiles?: number
 }
 
 interface AssetEntry {
@@ -118,13 +179,19 @@ export class OrphanImageService {
   private readonly _getOtherWindowOpenTabs?: OrphanImageServiceOptions['getOtherWindowOpenTabs']
   private readonly _trashItem: NonNullable<OrphanImageServiceOptions['trashItem']>
   private readonly _readTextFile: NonNullable<OrphanImageServiceOptions['readTextFile']>
+  private readonly _readDirectory: typeof readdir
   private readonly _inspectFile: NonNullable<OrphanImageServiceOptions['inspectFile']>
+  private readonly _maxScanDirectories: number
+  private readonly _maxScanMarkdownFiles: number
 
   constructor(options: OrphanImageServiceOptions = {}) {
     this._getOtherWindowOpenTabs = options.getOtherWindowOpenTabs
     this._trashItem = options.trashItem ?? ((filePath) => shell.trashItem(filePath))
     this._readTextFile = options.readTextFile ?? ((filePath) => readFile(filePath, 'utf8'))
+    this._readDirectory = options.readDirectory ?? readdir
     this._inspectFile = options.inspectFile ?? inspectPhysicalFile
+    this._maxScanDirectories = options.maxScanDirectories ?? MAX_SCAN_DIRECTORIES
+    this._maxScanMarkdownFiles = options.maxScanMarkdownFiles ?? MAX_SCAN_MARKDOWN_FILES
   }
 
   async scan(
@@ -168,13 +235,38 @@ export class OrphanImageService {
 
     const assets = await this._collectAssetFiles(assetDirs, displayBase)
     const warnings: string[] = []
+    const collectionUnreadableFiles: string[] = []
 
-    const [currentTabs, otherTabs] = await Promise.all([
+    const [currentTabs, otherTabOutcome] = await Promise.all([
       this._indexOpenTabs(request.openTabs ?? []),
-      this._indexOpenTabs(
-        mode === 'folder' ? (await this._getOtherWindowOpenTabs?.(scopeId)) ?? [] : []
-      )
+      (async() => {
+        if (!this._getOtherWindowOpenTabs) {
+          return { tabs: [] as OrphanImageOpenTabInput[], unreadableSources: [] as string[] }
+        }
+        try {
+          const raw = await this._getOtherWindowOpenTabs(scopeId)
+          if (Array.isArray(raw)) {
+            return { tabs: raw, unreadableSources: [] as string[] }
+          }
+          return {
+            tabs: raw?.tabs ?? [],
+            unreadableSources: raw?.unreadableSources ?? []
+          }
+        } catch (error) {
+          warnings.push(`Unable to query other editor windows: ${String(error)}`)
+          return {
+            tabs: [] as OrphanImageOpenTabInput[],
+            unreadableSources: ['other-editor-windows']
+          }
+        }
+      })()
     ])
+
+    for (const source of otherTabOutcome.unreadableSources) {
+      collectionUnreadableFiles.push(source)
+      warnings.push(`Failed to inspect unsaved buffers in ${source}`)
+    }
+    const otherTabs = await this._indexOpenTabs(otherTabOutcome.tabs)
 
     const docsToCheck = await this._collectMarkdownDocuments(
       mode,
@@ -183,7 +275,8 @@ export class OrphanImageService {
       displayBase,
       currentTabs,
       otherTabs,
-      warnings
+      warnings,
+      collectionUnreadableFiles
     )
 
     let dirtyBufferCount = 0
@@ -200,7 +293,7 @@ export class OrphanImageService {
         scannedDirectories,
         checkedDocumentCount: docsToCheck.length,
         dirtyBufferCount,
-        unreadableFiles: [],
+        unreadableFiles: collectionUnreadableFiles,
         orphans: [],
         skippedReferenced: [],
         warnings
@@ -210,8 +303,9 @@ export class OrphanImageService {
     const {
       referencedByAssetPath,
       dynamicGuardByAssetPath,
-      unreadableFiles
+      unreadableFiles: evalUnreadableFiles
     } = await this._evaluateReferences(docsToCheck, assets, rootReal, warnings)
+    const unreadableFiles = [...collectionUnreadableFiles, ...evalUnreadableFiles]
 
     // Fail-closed rule: if any document could not be read safely, treat all candidate assets as protected.
     if (unreadableFiles.length > 0) {
@@ -539,7 +633,8 @@ export class OrphanImageService {
     displayBase: string,
     currentTabs: Array<{ tab: OrphanImageOpenTabInput; nfcKey: string; identityKey: string | null }>,
     otherTabs: Array<{ tab: OrphanImageOpenTabInput; nfcKey: string; identityKey: string | null }>,
-    warnings: string[]
+    warnings: string[],
+    unreadableFiles: string[]
   ): Promise<MarkdownDocEntry[]> {
     const docs: MarkdownDocEntry[] = []
     const seenKeys = new Set<string>()
@@ -577,15 +672,18 @@ export class OrphanImageService {
 
     const dirQueue: string[] = [rootReal]
     let visitedDirs = 0
-    while (dirQueue.length > 0 && visitedDirs < MAX_SCAN_DIRECTORIES) {
+    let markdownLimitReached = false
+    while (dirQueue.length > 0 && visitedDirs < this._maxScanDirectories) {
       const currentDir = dirQueue.shift()
       if (!currentDir) continue
       visitedDirs += 1
 
       let entries
       try {
-        entries = await readdir(currentDir, { withFileTypes: true })
+        entries = await this._readDirectory(currentDir, { withFileTypes: true })
       } catch (error) {
+        const relDir = toPosixRelative(displayBase, currentDir)
+        unreadableFiles.push(relDir)
         warnings.push(`Unable to read directory ${currentDir}: ${String(error)}`)
         continue
       }
@@ -612,12 +710,19 @@ export class OrphanImageService {
         const fileReal = await this._safeRealpath(fullPath)
         if (!fileReal || !isWithinOrEqual(rootReal, fileReal)) continue
         await addDoc(fileReal)
-        if (docs.length >= MAX_SCAN_MARKDOWN_FILES) {
+        if (docs.length >= this._maxScanMarkdownFiles) {
+          markdownLimitReached = true
           dirQueue.length = 0
-          warnings.push(`Reached markdown document scan limit (${MAX_SCAN_MARKDOWN_FILES})`)
+          unreadableFiles.push(`scan-limit:markdown-files:${this._maxScanMarkdownFiles}`)
+          warnings.push(`Reached markdown document scan limit (${this._maxScanMarkdownFiles})`)
           break
         }
       }
+    }
+
+    if (!markdownLimitReached && dirQueue.length > 0) {
+      unreadableFiles.push(`scan-limit:directories:${this._maxScanDirectories}`)
+      warnings.push(`Reached directory scan limit (${this._maxScanDirectories})`)
     }
 
     // Ensure current document is included even if outside root or dirty.

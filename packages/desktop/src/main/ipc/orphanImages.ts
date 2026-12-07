@@ -4,14 +4,16 @@ import {
   ORPHAN_IMAGES_CHANNELS,
   type OrphanImageOpenTabInput
 } from '@shared/types/orphanImages'
-import { OrphanImageService } from '../orphanImages/orphanImageService'
+import { OrphanImageService, type OtherWindowOpenTabsResult } from '../orphanImages/orphanImageService'
 import {
   createOrphanImageHandlers,
   type OrphanImageHandlers
 } from '../orphanImages/ipcHandlers'
 
 export interface OrphanImagesRuntimeContext {
-  getOtherWindowOpenTabs: (excludeScopeId?: number) => Promise<OrphanImageOpenTabInput[]>
+  getOtherWindowOpenTabs: (
+    excludeScopeId?: number
+  ) => Promise<OrphanImageOpenTabInput[] | OtherWindowOpenTabsResult>
 }
 
 let service: OrphanImageService | null = null
