@@ -109,5 +109,15 @@ export const de = {
         'Input Front Matter...': 'Front Matter eingeben...',
         'Invalid Mathematical Formula': 'Ungültige mathematische Formel',
         'Empty Mathematical Formula': 'Leere mathematische Formel',
+        // Frontmatter & Footnotes (M2)
+        'fields': 'Felder',
+        'Expand source': 'Quellcode ausklappen',
+        'Collapse source': 'Quellcode einklappen',
+        'Footnote': 'Fußnote',
+        'Read-only preview': 'Schreibgeschützte Vorschau',
+        'Go to & Edit →': 'Zur Definition →',
+        'Go to': 'Zur Definition →',
+        'Create': 'Erstellen',
+        'Line': 'Zeile',
     },
 };

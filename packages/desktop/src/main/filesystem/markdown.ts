@@ -5,18 +5,18 @@ import iconv from 'iconv-lite'
 import { LINE_ENDING_REG, LF_LINE_ENDING_REG, CRLF_LINE_ENDING_REG } from '../config'
 import { isDirectory2 } from 'common/filesystem'
 import { isMarkdownFile } from 'common/filesystem/paths'
-import { normalizeAndResolvePath, writeFile } from '../filesystem'
+import { normalizeAndResolvePath, writeFile, writeFileDirect } from '../filesystem'
 import { guessEncoding } from './encoding'
 import type { Encoding } from 'common/encoding'
 import type { LineEnding } from '@shared/types/files'
 
-interface MarkdownDocumentOptions {
+export interface MarkdownDocumentOptions {
   adjustLineEndingOnSave: boolean
   lineEnding: LineEnding
   encoding: Encoding
 }
 
-interface MarkdownDocumentRaw {
+export interface MarkdownDocumentRaw {
   markdown: string
   filename: string
   pathname: string
@@ -64,6 +64,34 @@ export const normalizeMarkdownPath = (
 }
 
 /**
+ * Encode markdown text into its persisted byte buffer preserving BOM and EOL.
+ */
+export const encodeMarkdownBuffer = (
+  content: string,
+  options: MarkdownDocumentOptions
+): Buffer => {
+  const { adjustLineEndingOnSave, lineEnding } = options
+  const { encoding, isBom } = options.encoding
+
+  const normalized = adjustLineEndingOnSave ? convertLineEndings(content, lineEnding) : content
+  return iconv.encode(normalized, encoding, { addBOM: isBom })
+}
+
+/**
+ * Write markdown content directly without re-entering DocumentWriteQueue.
+ * Callers must already hold the DocumentWriteQueue lock for `pathname`.
+ */
+export const writeMarkdownFileDirect = (
+  pathname: string,
+  content: string,
+  options: MarkdownDocumentOptions
+): Promise<void> => {
+  const extension = path.extname(pathname) || '.md'
+  const buffer = encodeMarkdownBuffer(content, options)
+  return writeFileDirect(pathname, buffer, extension, undefined)
+}
+
+/**
  * Write the content into a file.
  */
 export const writeMarkdownFile = (
@@ -72,15 +100,8 @@ export const writeMarkdownFile = (
   options: MarkdownDocumentOptions,
   revision?: number
 ): Promise<void> => {
-  const { adjustLineEndingOnSave, lineEnding } = options
-  const { encoding, isBom } = options.encoding
   const extension = path.extname(pathname) || '.md'
-
-  if (adjustLineEndingOnSave) {
-    content = convertLineEndings(content, lineEnding)
-  }
-
-  const buffer = iconv.encode(content, encoding, { addBOM: isBom })
+  const buffer = encodeMarkdownBuffer(content, options)
 
   return writeFile(pathname, buffer, extension, undefined, revision).then(() => undefined)
 }

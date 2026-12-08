@@ -14,7 +14,10 @@
     <div class="editor-workspace">
       <side-bar v-if="init" />
 
-      <div class="editor-middle">
+      <div
+        class="editor-middle"
+        :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
+      >
         <recovery-center />
         <!--
           The sidebar navigation and document tabs share this workspace header
@@ -45,6 +48,16 @@
           :platform="platform"
         />
       </div>
+
+      <aside
+        v-if="init && dualLayout.showRightOutline"
+        class="right-pinned-outline"
+        data-testid="right-pinned-outline"
+        :style="{ width: `${dualLayout.effectiveRightWidth}px` }"
+        :aria-label="t('sideBar.toc.pinnedTitle')"
+      >
+        <toc :pinned-right="true" />
+      </aside>
     </div>
 
     <command-palette />
@@ -55,6 +68,7 @@
     <assets-rename-dialog />
     <image-rename-prompt-dialog />
     <import-modal />
+    <batch-replace-confirm-modal />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -79,13 +93,15 @@ import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import Tabs from '@/components/editorWithTabs/tabs.vue'
 import TitleBar from '@/components/titleBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
+import Toc from '@/components/sideBar/toc.vue'
 import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
 import OrphanImagesDialog from '@/components/orphanImages/OrphanImagesDialog.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
-import { useLayoutStore } from '@/store/layout'
+import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'
+import { useI18n } from 'vue-i18n'
 import { useListenForMainStore } from '@/store/listenForMain'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
@@ -110,8 +126,12 @@ const ImageRenamePromptDialog = defineAsyncComponent(
   () => import('@/components/rename/ImageRenamePromptDialog.vue')
 )
 const ImportModal = defineAsyncComponent(() => import('@/components/import/index.vue'))
+const BatchReplaceConfirmModal = defineAsyncComponent(
+  () => import('@/components/sideBar/BatchReplaceConfirmModal.vue')
+)
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
 
+const { t } = useI18n()
 const mainStore = useMainStore()
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
@@ -125,9 +145,26 @@ const documentIntelligenceStore = useDocumentIntelligenceStore()
 const updaterStore = useUpdaterStore()
 
 const timer = ref<ReturnType<typeof setTimeout> | null>(null)
+const windowWidth = ref<number>(window.innerWidth)
 
 const { windowActive, platform, init } = storeToRefs(mainStore)
-const { showTabBar, showStatusBar } = storeToRefs(layoutStore)
+const { showTabBar, showStatusBar, showSideBar, sideBarWidth, pinOutlineRight, rightOutlineWidth } =
+  storeToRefs(layoutStore)
+
+const dualLayout = computed(() =>
+  computeDualSidebarGeometry({
+    windowWidth: windowWidth.value,
+    showSideBar: showSideBar.value,
+    leftSideBarWidth: sideBarWidth.value,
+    pinOutlineRight: pinOutlineRight.value,
+    rightOutlineWidth: rightOutlineWidth.value
+  })
+)
+
+const handleAppWindowResize = (): void => {
+  windowWidth.value = window.innerWidth
+  layoutStore.SET_WINDOW_WIDTH(window.innerWidth)
+}
 const { sourceCode, theme, customCss, textDirection, zoom } = storeToRefs(preferencesStore)
 const { projectTree } = storeToRefs(projectStore)
 const { currentFile } = storeToRefs(editorStore)
@@ -247,6 +284,8 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_CONTEXT_MENU()
   documentIntelligenceStore.START()
   window.addEventListener('dragover', handleDragOver, false)
+  window.addEventListener('resize', handleAppWindowResize, false)
+  handleAppWindowResize()
 
   nextTick(() => {
     const initial = window.inkiva?.initialState
@@ -264,6 +303,7 @@ onBeforeUnmount(() => {
   updaterStore.dispose()
   documentIntelligenceStore.STOP()
   window.removeEventListener('dragover', handleDragOver, false)
+  window.removeEventListener('resize', handleAppWindowResize, false)
   if (timer.value) {
     clearTimeout(timer.value)
     timer.value = null
@@ -327,5 +367,18 @@ onBeforeUnmount(() => {
   & > .editor {
     flex: 1;
   }
+}
+
+.right-pinned-outline {
+  flex: 0 0 auto;
+  height: 100%;
+  min-width: 200px;
+  max-width: 260px;
+  box-sizing: border-box;
+  background: var(--surface-chrome);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 </style>

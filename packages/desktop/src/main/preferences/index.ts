@@ -105,6 +105,14 @@ class Preference extends TypedEmitter<PreferenceEvents> {
             ? normalizedUserSetting[key]
             : defaultSettings[key]
         }
+        // Preserve legacy single-language choice when upgrading a profile without spellcheckerLanguages.
+        if (
+          !Object.prototype.hasOwnProperty.call(normalizedUserSetting, 'spellcheckerLanguages') &&
+          typeof normalizedUserSetting.spellcheckerLanguage === 'string' &&
+          normalizedUserSetting.spellcheckerLanguage.trim().length > 0
+        ) {
+          normalizedSettings.spellcheckerLanguages = [normalizedUserSetting.spellcheckerLanguage.trim()]
+        }
         this.store.store = normalizedSettings as IUserPreferences
       }
     }
@@ -142,7 +150,25 @@ class Preference extends TypedEmitter<PreferenceEvents> {
       return { ok: false, error: 'Invalid preference payload' }
     }
 
-    const normalizedSettings = normalizeApplicationThemeSettings(settings)
+    const normalizedSettings: Record<string, unknown> = {
+      ...normalizeApplicationThemeSettings(settings)
+    }
+    if (
+      Array.isArray(normalizedSettings.spellcheckerLanguages) &&
+      normalizedSettings.spellcheckerLanguages.length > 0 &&
+      normalizedSettings.spellcheckerLanguage === undefined
+    ) {
+      const firstLang = normalizedSettings.spellcheckerLanguages[0]
+      if (typeof firstLang === 'string' && firstLang.trim()) {
+        normalizedSettings.spellcheckerLanguage = firstLang
+      }
+    } else if (
+      typeof normalizedSettings.spellcheckerLanguage === 'string' &&
+      normalizedSettings.spellcheckerLanguage.trim().length > 0 &&
+      normalizedSettings.spellcheckerLanguages === undefined
+    ) {
+      normalizedSettings.spellcheckerLanguages = [normalizedSettings.spellcheckerLanguage]
+    }
     const autoSaveDelay = normalizedSettings.autoSaveDelay
     if (
       autoSaveDelay !== undefined &&

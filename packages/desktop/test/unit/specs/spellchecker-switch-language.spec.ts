@@ -18,7 +18,7 @@ describe('renderer SpellChecker.switchLanguage', () => {
   let invoke: Mock
 
   beforeEach(() => {
-    invoke = vi.fn(() => Promise.resolve(true))
+    invoke = vi.fn(() => Promise.resolve({ ok: true, applied: ['de-DE'] }))
     win.electron = { ipcRenderer: { invoke } }
   })
 
@@ -35,7 +35,7 @@ describe('renderer SpellChecker.switchLanguage', () => {
 
     expect(result).toBe(true)
     expect(invoke).toHaveBeenCalledTimes(1)
-    expect(invoke).toHaveBeenCalledWith('mt::spellchecker-switch-language', 'de-DE')
+    expect(invoke).toHaveBeenCalledWith('mt::spellchecker-set-languages', ['de-DE'])
     expect(checker.lang).toBe('de-DE')
     expect(checker.currentSpellcheckerLanguage).toBe('de-DE')
   })

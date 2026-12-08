@@ -38,6 +38,7 @@ const LOCAL_HISTORY_REASONS: readonly LocalHistoryReason[] = [
   'before-save',
   'before-restore',
   'before-external-change',
+  'before-batch-replace',
   'autosave',
   'close',
   'import',
@@ -215,7 +216,11 @@ export class LocalHistoryStore {
       }
       const snapshotPath = this.getSnapshotPath(filePath, id)
 
-      const durableFsync = reason === 'manual' || reason === 'before-restore'
+      const durableFsync =
+        reason === 'manual' ||
+        reason === 'before-restore' ||
+        reason === 'before-batch-replace' ||
+        Boolean(request.durableFsync)
       await mkdir(path.dirname(snapshotPath), { recursive: true })
       await writeFileAtomic(snapshotPath, JSON.stringify(snapshot), {
         encoding: 'utf8',

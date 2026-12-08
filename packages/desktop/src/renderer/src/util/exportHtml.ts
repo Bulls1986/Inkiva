@@ -84,14 +84,15 @@ export const exportStyledHTML = async(
   // Rollup can tree-shake the @muyajs/core barrel per chunk, while TypeScript
   // continues to consume the package's normal public declarations.
   const { MarkdownToHtml } = await import('./exportRenderer')
-  const { title = '', toc = '', extraCss = '', dir } = options
+  const { title = '', toc = '', extraCss = '', dir, printOptimization } = options
 
   // Render the engine's full HTML document. We re-extract its <article> body so
   // we can rewrite relative assets and inject the TOC, then re-emit the document shell.
   const fullDoc = await new MarkdownToHtml(markdown, muya).generate({
     title,
     extraCSS: extraCss,
-    dir
+    dir,
+    forceOpenCallouts: Boolean(printOptimization)
   })
 
   const articleMatch = /<article class="markdown-body">([\s\S]*)<\/article>/.exec(fullDoc)

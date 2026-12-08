@@ -10,7 +10,7 @@ import { ensureWindowPosition, zoomIn, zoomOut } from './utils'
 import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx } from '../config'
 import { showEditorContextMenu } from '../contextMenu/editor'
 import { loadMarkdownFile } from '../filesystem/markdown'
-import { switchLanguage } from '../spellchecker'
+import { attachSpellcheckerSessionEvents, setSpellCheckerLanguages } from '../spellchecker'
 import type { BufferStoreState } from '../editorBufferStore/restore'
 import { mainPerformance, mainProcessPerformanceMonitor } from '../performance/runtime'
 import { canonicalPathKey } from '../session/pathCanonicalizer'
@@ -77,6 +77,7 @@ class EditorWindow extends BaseWindow {
     tabBarVisibility: boolean
     statusBarVisibility: boolean
     sourceCodeModeEnabled: boolean
+    pinOutlineRight: boolean
   } | null = null
 
   public bufferStoreInfo: BufferStoreInfo | null
@@ -128,7 +129,9 @@ class EditorWindow extends BaseWindow {
       statusBarVisibility,
       sourceCodeModeEnabled,
       spellcheckerEnabled,
-      spellcheckerLanguage
+      spellcheckerLanguage,
+      spellcheckerLanguages,
+      pinOutlineRight
     } = preferences.getAll()
     const mainWindowState = windowStateKeeper({ defaultWidth: 1200, defaultHeight: 800 })
     const restoredWindowState = restoreLayoutState
@@ -148,6 +151,7 @@ class EditorWindow extends BaseWindow {
     // Source-mode preference is a new-document/editor preference, not window
     // layout state. Blank-layout startup must not silently rewrite it.
     const resolvedSourceCodeModeEnabled = !!sourceCodeModeEnabled
+    const resolvedPinOutlineRight = !!pinOutlineRight
 
     if (!isOsx) {
       winOptions.titleBarStyle = 'default'
@@ -177,7 +181,8 @@ class EditorWindow extends BaseWindow {
       sideBarVisibility: resolvedSideBarVisibility,
       tabBarVisibility: resolvedTabBarVisibility,
       statusBarVisibility: resolvedStatusBarVisibility,
-      sourceCodeModeEnabled: resolvedSourceCodeModeEnabled
+      sourceCodeModeEnabled: resolvedSourceCodeModeEnabled,
+      pinOutlineRight: resolvedPinOutlineRight
     }
 
     // The bootstrap handshake only means the renderer can receive state. The
@@ -264,9 +269,17 @@ class EditorWindow extends BaseWindow {
     })
     void win.loadURL(this._buildUrlString(this.id, env, preferences))
 
+    if (!isOsx) {
+      attachSpellcheckerSessionEvents(win)
+    }
+
     if (spellcheckerEnabled && !isOsx) {
       try {
-        switchLanguage(win, spellcheckerLanguage as string)
+        const initialLangs =
+          Array.isArray(spellcheckerLanguages) && spellcheckerLanguages.length > 0
+            ? (spellcheckerLanguages as string[])
+            : [String(spellcheckerLanguage || 'en-US')]
+        setSpellCheckerLanguages(win, initialLangs)
       } catch (error) {
         log.error('Unable to set spell checker language on startup:', error)
       }
@@ -592,13 +605,16 @@ class EditorWindow extends BaseWindow {
         appMenu.updateLineEndingMenu(this.id, lineEnding)
       }
 
-      const initial = this._initialBootstrapOptions
+      const initial = this._initialBootstrapOptions as
+        | (NonNullable<typeof this._initialBootstrapOptions> & { pinOutlineRight?: boolean })
+        | null
       win.webContents.send('mt::bootstrap-editor', {
         addBlankTab: initial?.addBlankTab ?? true,
         markdownList: this.bufferStoreInfo?.filePath ? [] : (this._markdownToOpen ?? []),
         lineEnding,
         restoreLayoutState: initial?.restoreLayoutState ?? false,
         sideBarVisibility: initial?.sideBarVisibility ?? true,
+        pinOutlineRight: initial?.pinOutlineRight ?? false,
         tabBarVisibility: initial?.tabBarVisibility ?? true,
         statusBarVisibility: initial?.statusBarVisibility ?? true,
         sourceCodeModeEnabled: initial?.sourceCodeModeEnabled ?? false
@@ -617,14 +633,21 @@ class EditorWindow extends BaseWindow {
       return
     }
 
-    const { sideBarVisibility, restoreLayoutState, tabBarVisibility, statusBarVisibility, sourceCodeModeEnabled } =
-      preferences.getAll()
+    const {
+      sideBarVisibility,
+      pinOutlineRight,
+      restoreLayoutState,
+      tabBarVisibility,
+      statusBarVisibility,
+      sourceCodeModeEnabled
+    } = preferences.getAll()
     win.webContents.send('mt::bootstrap-editor', {
       addBlankTab: true,
       markdownList: [],
       lineEnding,
       restoreLayoutState: !!restoreLayoutState,
       sideBarVisibility: restoreLayoutState ? !!sideBarVisibility : true,
+      pinOutlineRight: restoreLayoutState ? !!pinOutlineRight : false,
       tabBarVisibility: restoreLayoutState ? !!tabBarVisibility : true,
       statusBarVisibility: statusBarVisibility !== false,
       sourceCodeModeEnabled: !!sourceCodeModeEnabled

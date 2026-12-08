@@ -154,8 +154,8 @@ export class MarkdownToHtml {
     }
 
     // render pure html by marked
-    async renderHtml() {
-        const footnote = this._muya?.options?.footnote ?? false;
+    async renderHtml(options: { forceOpenCallouts?: boolean } = {}) {
+        const footnote = this._muya?.options?.footnote ?? true;
         let html = getHighlightHtml(this.markdown, {
             superSubScript: this._muya?.options?.superSubScript ?? true,
             footnote,
@@ -163,6 +163,7 @@ export class MarkdownToHtml {
         this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
             math: this._muya?.options?.math ?? true,
             pageBreak: true,
+            forceOpenCallouts: options.forceOpenCallouts,
         });
 
         // Post-process footnotes into the standard GFM / pandoc shape (inline
@@ -231,9 +232,12 @@ export class MarkdownToHtml {
             extraCSS?: string;
             inlineStyles?: boolean;
             dir?: string;
+            forceOpenCallouts?: boolean;
         } = {},
     ) {
-        const html = await this.renderHtml();
+        const html = await this.renderHtml({
+            forceOpenCallouts: options.forceOpenCallouts,
+        });
 
         // `extraCSS` may changed in the mean time.
         const { title = '', extraCSS = '', inlineStyles = true, dir } = options;

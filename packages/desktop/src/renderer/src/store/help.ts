@@ -1,6 +1,15 @@
 import type { IFileState } from '@shared/types/files'
 import { getUniqueId, deepClone } from '../util'
 import { wordCount as muyaWordCount } from '@muyajs/core'
+import { usePreferencesStore } from './preferences'
+
+const shouldExcludeFrontmatterWordCount = (): boolean => {
+  try {
+    return usePreferencesStore().wordCountExcludeFrontmatter
+  } catch {
+    return true
+  }
+}
 
 // Helper module (NOT a Pinia store): defaults and factories for the editor
 // document state objects.
@@ -121,7 +130,9 @@ export const getBlankFileState = (
   fileState.encoding.encoding = defaultEncoding
   // The counter is derived from the document, so initialize it before the
   // editor emits its first change event.
-  fileState.wordCount = muyaWordCount(markdown)
+  fileState.wordCount = muyaWordCount(markdown, {
+    excludeFrontmatter: shouldExcludeFrontmatterWordCount()
+  })
   return Object.assign(fileState, {
     lineEnding,
     adjustLineEndingOnSave: lineEnding.toLowerCase() === 'crlf',
@@ -157,7 +168,9 @@ export const createDocumentState = (
 
   // Persisted counts can be missing or stale. Markdown is the source of truth
   // for every newly created, reopened, and restored tab.
-  docState.wordCount = muyaWordCount(docState.markdown)
+  docState.wordCount = muyaWordCount(docState.markdown, {
+    excludeFrontmatter: shouldExcludeFrontmatterWordCount()
+  })
 
   return Object.assign(docState, {
     id,

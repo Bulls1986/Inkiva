@@ -115,6 +115,16 @@ export class DocumentWriteQueue {
     return result
   }
 
+  enqueueTask<T>(pathname: string, task: () => Promise<T>): Promise<T> {
+    let taskResult!: T
+    return this.enqueue({
+      pathname,
+      write: async() => {
+        taskResult = await task()
+      }
+    }).then(() => taskResult)
+  }
+
   dispose(): void {
     this._entries.clear()
     this._lastWrittenRevisions.clear()

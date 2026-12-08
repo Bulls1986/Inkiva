@@ -19,7 +19,7 @@ export interface ExportDialogRequest {
 }
 export type SidebarCreateType = 'file' | 'directory'
 export type SidebarClipboardType = 'copy' | 'cut'
-export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
+export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor' | 'pinOutlineRight'
 export type ViewEntry = 'sourceCode' | 'typewriter' | 'focus'
 export type EditorEditAction =
   | 'undo'
@@ -37,6 +37,7 @@ export type EditorEditAction =
   | 'findPrev'
   | 'replace'
   | 'findInFolder'
+  | 'renumberFootnotes'
 
 export type ParagraphAction =
   | 'heading 1'
@@ -50,6 +51,12 @@ export type ParagraphAction =
   | 'table'
   | 'pre'
   | 'blockquote'
+  | 'alert-note'
+  | 'alert-tip'
+  | 'alert-important'
+  | 'alert-warning'
+  | 'alert-caution'
+  | 'callout-tip'
   | 'mathblock'
   | 'html'
   | 'ol-bullet'
@@ -95,6 +102,8 @@ export interface FileChangePayload {
   contentAlreadyLoaded?: boolean
   externalReload?: boolean
   isReload?: boolean
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
   sourceEdited?: boolean
 }
 
@@ -161,6 +170,7 @@ export type BusEvents = {
     finding: BrokenMarkdownLinkFinding
     resolve: (started: boolean) => void
   }
+  'batch-replace-rebaseline-tab': { id: string; markdown: string }
   export: object
   'export-again': undefined
   'quick-export-pdf': undefined
@@ -209,6 +219,7 @@ export type BusEvents = {
   'print-service-clearup': undefined
   'project-tree-changed': ProjectTreeChangedPayload
   redo: 'redo'
+  renumberFootnotes: 'renumberFootnotes'
   rename: undefined
   replace: 'replace'
   'replace-misspelling': ReplaceMisspellingPayload
