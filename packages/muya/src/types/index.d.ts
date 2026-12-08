@@ -14,6 +14,11 @@ declare module '*.woff2?inline' {
     export default dataUri;
 }
 declare module 'joplin-turndown-plugin-gfm';
+declare module 'katex/dist/katex.mjs' {
+    import katex from 'katex';
+    export default katex;
+}
+declare module 'katex/dist/contrib/mhchem.mjs';
 declare module 'prismjs/plugins/keep-markup/prism-keep-markup';
 declare module 'prismjs/dependencies';
 declare module '@marktext/file-icons';

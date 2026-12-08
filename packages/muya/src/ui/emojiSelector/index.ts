@@ -24,6 +24,7 @@ export class EmojiSelector extends BaseScrollFloat {
     private _renderObj: Record<string, EmojiType[]> | null = null;
     private _oldVNode: VNode | null = null;
     private _emoji: Emoji = new Emoji();
+    private _searchToken = 0;
     public override renderArray: EmojiType[] = [];
     public override activeItem: EmojiType | null = null;
 
@@ -61,19 +62,25 @@ export class EmojiSelector extends BaseScrollFloat {
                 return this.hide();
             const text = emojiText.trim();
             if (text) {
-                this.renderObj = this._emoji.search(text);
-                const cb: (item: EmojiType) => void = (item) => {
-                    if (block && block.setEmoji)
-                        block.setEmoji(item.aliases[0]);
-                };
+                const token = ++this._searchToken;
+                void this._emoji.search(text).then((result) => {
+                    if (token !== this._searchToken)
+                        return;
 
-                if (this.renderArray.length) {
-                    this.show(reference, cb);
-                    this.render();
-                }
-                else {
-                    this.hide();
-                }
+                    this.renderObj = result;
+                    const cb: (item: EmojiType) => void = (item) => {
+                        if (block && block.setEmoji)
+                            block.setEmoji(item.aliases[0]);
+                    };
+
+                    if (this.renderArray.length) {
+                        this.show(reference, cb);
+                        this.render();
+                    }
+                    else {
+                        this.hide();
+                    }
+                });
             }
         });
     }

@@ -1,5 +1,4 @@
-import katex from 'katex';
-import 'katex/dist/contrib/mhchem.mjs';
+import { getKatex } from '../../katexLoader';
 
 export interface IMathToken {
     type: 'inlineMath' | 'multiplemath';
@@ -39,7 +38,8 @@ function createRenderer(options: IOptions, newlineAfter: boolean) {
     return (token: IMathToken) => {
         const { useKatexRender, ...otherOpts } = options;
         const { type, text, displayMode, mathStyle } = token;
-        if (useKatexRender) {
+        const katex = useKatexRender ? getKatex() : null;
+        if (useKatexRender && katex) {
             return (
                 katex.renderToString(text, {
                     ...otherOpts,

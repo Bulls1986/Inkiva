@@ -83,7 +83,8 @@ export const exportStyledHTML = async(
   // Keep export-only rendering code behind a desktop-local async boundary.
   // Rollup can tree-shake the @muyajs/core barrel per chunk, while TypeScript
   // continues to consume the package's normal public declarations.
-  const { MarkdownToHtml } = await import('./exportRenderer')
+  const { loadMarkdownToHtml } = await import('./exportRenderer')
+  const MarkdownToHtml = await loadMarkdownToHtml()
   const { title = '', toc = '', extraCss = '', dir, printOptimization } = options
 
   // Render the engine's full HTML document. We re-extract its <article> body so

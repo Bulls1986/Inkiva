@@ -91,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
@@ -99,9 +99,9 @@ import { useI18n } from 'vue-i18n'
 
 import { sideBarIcons, sideBarBottomIcons } from './help'
 import Tree from './tree.vue'
-import SideBarSearch from './search.vue'
-import Toc from './toc.vue'
-import DocumentIntelligence from './documentIntelligence.vue'
+const DocumentIntelligence = defineAsyncComponent(() => import('./documentIntelligence.vue'))
+const SideBarSearch = defineAsyncComponent(() => import('./search.vue'))
+const Toc = defineAsyncComponent(() => import('./toc.vue'))
 import { storeToRefs } from 'pinia'
 import type { TabDescriptor } from './types'
 

@@ -1,25 +1,34 @@
 import type { Emoji as EmojiType } from '../../config/emojis';
-import Fuse from 'fuse.js';
-import emojis from '../../config/emojis';
+import { getEmojis } from '../../config/emojis';
 
-const emojisForSearch: Record<string, EmojiType[]> = {};
+let emojisForSearch: Record<string, EmojiType[]> | null = null;
 
-for (const emoji of emojis) {
-    if (emojisForSearch[emoji.category])
-        emojisForSearch[emoji.category].push(emoji);
-    else
-        emojisForSearch[emoji.category] = [emoji];
+function buildSearchIndex(): Record<string, EmojiType[]> {
+    if (emojisForSearch)
+        return emojisForSearch;
+
+    const index: Record<string, EmojiType[]> = {};
+    for (const emoji of getEmojis()) {
+        if (index[emoji.category])
+            index[emoji.category].push(emoji);
+        else
+            index[emoji.category] = [emoji];
+    }
+    emojisForSearch = index;
+    return index;
 }
 
 class Emoji {
     // cache key is the search text, and the value is search results by category.
     private _cache: Map<string, Record<string, EmojiType[]>> = new Map();
 
-    search(text: string): Record<string, EmojiType[]> {
+    async search(text: string): Promise<Record<string, EmojiType[]>> {
         const { _cache: cache } = this;
         if (cache.has(text))
             return cache.get(text)!;
 
+        const emojisForSearch = buildSearchIndex();
+        const { default: Fuse } = await import('fuse.js');
         const result: Record<string, EmojiType[]> = {};
 
         Object.keys(emojisForSearch).forEach((category) => {

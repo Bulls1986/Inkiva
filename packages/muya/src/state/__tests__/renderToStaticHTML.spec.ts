@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { renderToStaticHTML } from '../renderToStaticHTML';
+import { loadKatex } from '../../utils/katexLoader';
 
 // `renderToStaticHTML` is the synchronous markdown -> HTML public API used by
 // the CommonMark / GFM spec runners. It must:
@@ -24,6 +25,10 @@ import { renderToStaticHTML } from '../renderToStaticHTML';
 // inner HTML; hence a separate, sync API.
 
 describe('renderToStaticHTML', () => {
+    beforeAll(async () => {
+        await loadKatex();
+    });
+
     it('renders a simple paragraph synchronously', () => {
         const html = renderToStaticHTML('Hello, world!');
         expect(html).toContain('<p>Hello, world!</p>');

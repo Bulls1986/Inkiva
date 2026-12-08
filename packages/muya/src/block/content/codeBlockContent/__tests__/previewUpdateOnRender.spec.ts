@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Muya } from '../../../../muya';
+import { loadKatex } from '../../../../utils/katexLoader';
 
 // #1632 — re-rendering a math/diagram/html block via update() (the path taken
 // by undo/redo: editor.applyTextEdit -> sd.update()) must refresh the rendered
@@ -10,6 +11,10 @@ import { Muya } from '../../../../muya';
 // a math block left a stale formula in the preview.
 
 const bootedHosts: HTMLElement[] = [];
+
+beforeAll(async () => {
+    await loadKatex();
+});
 
 beforeEach(() => {
     window.MUYA_VERSION = 'test';

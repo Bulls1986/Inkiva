@@ -8,11 +8,11 @@ import type {
   MarkdownBacklink,
   WorkspaceLinkIndexResult
 } from '@shared/types/documentIntelligence'
-import {
+import type {
   DocumentIntelligenceCoordinator,
-  type DocumentIntelligenceDocument,
-  type DocumentIntelligenceError,
-  type DocumentIntelligenceState
+  DocumentIntelligenceDocument,
+  DocumentIntelligenceError,
+  DocumentIntelligenceState
 } from '@/services/documentIntelligence'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { BackgroundTaskScheduler } from '@/util/backgroundScheduler'
@@ -100,12 +100,6 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
         })
       }
     })
-    coordinator = new DocumentIntelligenceCoordinator({
-      api: window.documentIntelligence,
-      scheduler,
-      onStateChange: applyState
-    })
-
     const markInteractionPending = (): void => {
       coordinator?.setInteractivePending(true)
       if (interactionReleaseFrame !== null) {
@@ -189,6 +183,23 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       ({ currentId, documents }) => coordinator?.updateDocuments(documents, currentId),
       { immediate: true, flush: 'post' }
     )
+
+    // The coordinator module (~23 KB) only matters once the intelligence panel
+    // or history features run; the immediate watchers above no-op through the
+    // optional chain until it resolves, and the ready callback replays the
+    // initial workspace/documents state it missed.
+    void import('@/services/documentIntelligence').then(({ DocumentIntelligenceCoordinator }) => {
+      if (!started.value) return
+
+      coordinator = new DocumentIntelligenceCoordinator({
+        api: window.documentIntelligence,
+        scheduler: scheduler ?? undefined,
+        onStateChange: applyState
+      })
+      const root = projectStore.projectTree?.pathname ?? null
+      if (root) void coordinator.indexWorkspace(root)
+      void coordinator.updateDocuments(editorStore.tabs.map(toDocument), editorStore.currentFile?.id ?? null)
+    })
   }
 
   function STOP(): void {

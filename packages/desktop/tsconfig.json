@@ -23,6 +23,7 @@
     "node_modules",
     "out",
     "dist",
+    "src/renderer/components.d.ts",
     "src/renderer/src/assets/symbolIcon/index.js",
     "**/*.min.json"
   ]

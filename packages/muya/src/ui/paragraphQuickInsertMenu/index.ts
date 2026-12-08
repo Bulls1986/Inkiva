@@ -3,7 +3,6 @@ import type { Muya } from '../../index';
 import type {
     IQuickInsertMenuItem,
 } from './config';
-import Fuse from 'fuse.js';
 import { replaceBlockByLabel } from '../../block/blockTransforms';
 import ParagraphContent from '../../block/content/paragraphContent';
 import { deepClone } from '../../utils';
@@ -38,6 +37,7 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
     private _block: ParagraphContent | null = null;
     public override activeItem: IQuickInsertMenuItem['children'][number] | null = null;
     public override renderArray: IQuickInsertMenuItem['children'] = [];
+    private _searchToken = 0;
     private _renderData: IQuickInsertMenuItem[] = [];
 
     constructor(muya: Muya) {
@@ -85,7 +85,7 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
             if (needToShowQuickInsert) {
                 this._block = block;
                 this.show(domNode);
-                this._search(text.substring(1)); // remove `/` char
+                void this._search(text.substring(1)); // remove `/` char
             }
             else {
                 this.hide();
@@ -194,7 +194,8 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
         this.oldVNode = vnode;
     }
 
-    private _search(text: string) {
+    private async _search(text: string): Promise<void> {
+        const token = ++this._searchToken;
         const { muya, _block: block } = this;
         const { i18n } = muya;
         const canInsertFrontMatter = checkCanInsertFrontMatter(muya, block!);
@@ -209,6 +210,7 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
         let result = menuConfig;
         if (text !== '') {
             result = [];
+            const { default: Fuse } = await import('fuse.js');
 
             for (const menu of menuConfig) {
                 for (const child of menu.children)
@@ -237,6 +239,9 @@ export class ParagraphQuickInsertMenu extends BaseScrollFloat {
                 });
             }
         }
+        if (token !== this._searchToken)
+            return;
+
         this.renderData = result;
         this.render();
     }

@@ -251,6 +251,11 @@ describe('M2 Slice 3: coordinator checkpoint/unsaved-restore, tokens, and menu w
       s.currentFile = dirtyDoc
     })
     await nextTick()
+    // The coordinator is created from a lazy chunk inside START; drain the
+    // dynamic-import chain before asserting unsaved-restore protection.
+    await Promise.resolve()
+    await Promise.resolve()
+    await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(store.canRestore).toBe(true)
     const ok = await store.RESTORE_SNAPSHOT('old-v1')

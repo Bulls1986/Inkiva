@@ -1,12 +1,11 @@
 import type { Muya } from '../../../muya';
 import type { IMathBlockState, TState } from '../../../state/types';
-import katex from 'katex';
 import { fromEvent } from 'rxjs';
 import { CLASS_NAMES } from '../../../config';
 import { escapeHTML } from '../../../utils';
 import logger from '../../../utils/logger';
+import { getKatex, onKatexLoaded } from '../../../utils/katexLoader';
 import Parent from '../../base/parent';
-import 'katex/dist/contrib/mhchem.mjs';
 
 const debug = logger('mathPreview:');
 
@@ -37,6 +36,12 @@ class MathPreview extends Parent {
         };
         this.createDomNode();
         this._attachDOMEvents();
+        // KaTeX resolves as a lazy chunk; re-run the render once it lands.
+        onKatexLoaded(() => {
+            if (this.muya.destroyed)
+                return;
+            this.update();
+        });
         this.update();
     }
 
@@ -66,6 +71,11 @@ class MathPreview extends Parent {
         const { i18n } = this.muya;
 
         if (math) {
+            const katex = getKatex();
+            if (!katex) {
+                this.domNode!.innerHTML = '';
+                return;
+            }
             try {
                 const html = katex.renderToString(math, {
                     displayMode: true,

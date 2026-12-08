@@ -1,4 +1,3 @@
-import 'element-plus/dist/index.css'
 import './assets/styles/index.css'
 import './assets/styles/printService.css'
 import { waitForPreloadReady } from './preloadGate'

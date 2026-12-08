@@ -6,7 +6,16 @@ export { de, en, es, fr, ja, ko, pt, tr, zhCN, zhTW } from './locales';
 export { Muya } from './muya';
 export type { ITocItem } from './state/getTOC';
 export { default as HtmlToMarkdown } from './state/htmlToMarkdown';
-export { MarkdownToHtml } from './state/markdownToHtml';
+export type { MarkdownToHtml } from './state/markdownToHtml';
+type MarkdownToHtmlClass = typeof import('./state/markdownToHtml')['MarkdownToHtml'];
+/**
+ * The styled-HTML export engine (and its inlined stylesheet payload) loads as
+ * a lazy chunk; await this instead of importing `MarkdownToHtml` directly.
+ */
+export async function loadMarkdownToHtml(): Promise<MarkdownToHtmlClass> {
+    const mod = await import('./state/markdownToHtml');
+    return mod.MarkdownToHtml;
+}
 export { isMarkdownWysiwygTransitionSafe } from './state/markdownWysiwygSafety';
 export type { IMarkdownWysiwygSafetyOptions } from './state/markdownWysiwygSafety';
 export { renderToStaticHTML } from './state/renderToStaticHTML';

@@ -1,9 +1,8 @@
 import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
-import katex from 'katex';
 import { CLASS_NAMES } from '../../config';
 import { htmlToVNode } from '../../utils/snabbdom';
-import 'katex/dist/contrib/mhchem.mjs';
+import { getKatex, onKatexLoaded } from '../../utils/katexLoader';
 
 import 'katex/dist/katex.min.css';
 
@@ -55,19 +54,31 @@ export default function inlineMath(this: Renderer, {
         mathVnode = loadMathMap.get(key);
     }
     else {
-        try {
-            const html = katex.renderToString(math, {
-                displayMode,
+        const katex = getKatex();
+        if (!katex) {
+            // KaTeX chunk not resolved yet: show the raw source without a
+            // preview (no cache write) and re-render the block once loaded.
+            onKatexLoaded(() => {
+                if (block.domNode?.isConnected)
+                    block.update();
             });
-            mathVnode = htmlToVNode(html);
-            loadMathMap.set(key, mathVnode);
+            mathVnode = math;
         }
-        catch (err) {
-            mathVnode = `<${i18n.t('Invalid Mathematical Formula')}>`;
-            previewSelector += `.${CLASS_NAMES.MU_MATH_ERROR}`;
-            errorTitle = err instanceof Error
-                ? err.message
-                : '';
+        else {
+            try {
+                const html = katex.renderToString(math, {
+                    displayMode,
+                });
+                mathVnode = htmlToVNode(html);
+                loadMathMap.set(key, mathVnode);
+            }
+            catch (err) {
+                mathVnode = `<${i18n.t('Invalid Mathematical Formula')}>`;
+                previewSelector += `.${CLASS_NAMES.MU_MATH_ERROR}`;
+                errorTitle = err instanceof Error
+                    ? err.message
+                    : '';
+            }
         }
     }
 

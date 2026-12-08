@@ -9,6 +9,7 @@ import { isHTMLElement, sanitize } from '../utils';
 import { renderDiagram } from '../utils/diagram/renderer';
 
 import { getHighlightHtml } from '../utils/marked';
+import { loadKatex } from '../utils/katexLoader';
 import { generateGithubSlug } from '../utils/slug';
 import { transformFootnotes } from './transformFootnotes';
 
@@ -155,6 +156,7 @@ export class MarkdownToHtml {
 
     // render pure html by marked
     async renderHtml(options: { forceOpenCallouts?: boolean } = {}) {
+        await loadKatex();
         const footnote = this._muya?.options?.footnote ?? true;
         let html = getHighlightHtml(this.markdown, {
             superSubScript: this._muya?.options?.superSubScript ?? true,

@@ -93,11 +93,9 @@ import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import Tabs from '@/components/editorWithTabs/tabs.vue'
 import TitleBar from '@/components/titleBar/index.vue'
 import SideBar from '@/components/sideBar/index.vue'
-import Toc from '@/components/sideBar/toc.vue'
 import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
-import OrphanImagesDialog from '@/components/orphanImages/OrphanImagesDialog.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'
@@ -114,11 +112,13 @@ import { useUpdaterStore } from '@/store/updater'
 import { rendererPerformance } from '@/services/performance/runtime'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
+const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')
 )
 const Rename = defineAsyncComponent(() => import('@/components/rename/index.vue'))
+const Toc = defineAsyncComponent(() => import('@/components/sideBar/toc.vue'))
 const AssetsRenameDialog = defineAsyncComponent(
   () => import('@/components/rename/AssetsRenameDialog.vue')
 )

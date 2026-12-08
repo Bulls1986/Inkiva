@@ -1,4 +1,4 @@
-import Fuse from 'fuse.js';
+import type Fuse from 'fuse.js';
 import Prism from 'prismjs';
 import { languages } from 'prismjs/components.js';
 import initLoadLanguage, { loadedLanguages, transformAliasToOrigin } from './loadLanguage';
@@ -58,14 +58,32 @@ for (const name of Object.keys(languages)) {
 
 const loadLanguage = initLoadLanguage(Prism);
 
-function search(text: string) {
+interface ISearchLang {
+    name: string;
+    [key: string]: string;
+}
+
+// fuse.js (~59 KB) only matters when the user types a code-fence language, so
+// the fuzzy index is built from a lazy chunk on first use instead of appEntry.
+let fuseIndexPromise: Promise<Fuse<ISearchLang>> | null = null;
+
+function loadFuseIndex() {
+    fuseIndexPromise ??= import('fuse.js').then(
+        ({ default: Fuse }) =>
+            new Fuse(langs as ISearchLang[], {
+                includeScore: true,
+                keys: ['name', 'title', 'alias'],
+            }),
+    );
+
+    return fuseIndexPromise;
+}
+
+export async function search(text: string) {
     if (!text || typeof text !== 'string')
         return [];
 
-    const fuse = new Fuse(langs, {
-        includeScore: true,
-        keys: ['name', 'title', 'alias'],
-    });
+    const fuse = await loadFuseIndex();
 
     return fuse.search(text).map(i => i.item).slice(0, 5);
 }
@@ -86,5 +104,5 @@ loadLanguage('latex').then(() => patchLatexEscapedPercent(prism));
 loadLanguage('yaml');
 
 export { walkTokens } from './walkToken';
-export { loadedLanguages, loadLanguage, search, transformAliasToOrigin };
+export { loadedLanguages, loadLanguage, transformAliasToOrigin };
 export default prism;
