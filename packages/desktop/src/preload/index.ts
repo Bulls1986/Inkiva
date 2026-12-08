@@ -73,6 +73,10 @@ import {
   type BatchReplacePreviewRequest,
   type BatchReplaceSearchOptions
 } from '@shared/types/batchReplace'
+import {
+  HTML_EXPORT_CHANNELS,
+  type HtmlExportInspectRequest
+} from '@shared/types/htmlExport'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -519,6 +523,10 @@ const assetsRenameAPI = {
     send('mt::assets-rename::tabs-probe-response', requestId, tabs)
 }
 
+const htmlExportAPI = {
+  inspect: (request: HtmlExportInspectRequest) => invoke(HTML_EXPORT_CHANNELS.inspect, request)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -597,7 +605,8 @@ exposeBridgeEntries(
     ['collapseState', collapseStateAPI],
     ['pdfPreview', pdfPreviewAPI],
     ['fonts', fontsAPI],
-    ['assetsRename', assetsRenameAPI]
+    ['assetsRename', assetsRenameAPI],
+    ['htmlExport', htmlExportAPI]
   ],
   preloadErrors,
   reportPreloadError

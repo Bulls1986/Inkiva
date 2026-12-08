@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { extractPlainTextFromHtml } from '../../clipboard/copyData';
 import HtmlToMarkdown from '../../state/htmlToMarkdown';
-import { normalizePastedHTML } from '../paste';
+import { isStandaloneTableHtml, normalizePastedHTML } from '../paste';
 
 // Bare-URL links need two separate paths: callers can keep the old plain URL
 // fallback when auto-link can still recognize it, but preserve the anchor when
@@ -69,5 +70,45 @@ describe('normalizePastedHTML — bare URL link normalization', () => {
         expect(markdown).toContain('**safe**');
         expect(markdown).not.toContain('alert(2)');
         expect(markdown).not.toContain('alert(3)');
+    });
+
+    it('parses untrusted HTML via inert DOMParser instead of assigning live document innerHTML before sanitization', async () => {
+        setOnline(false);
+        (window as unknown as Record<string, unknown>).__muyaXssCount = 0;
+
+        const innerHtmlDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+        expect(innerHtmlDesc?.set).toBeDefined();
+
+        const liveDocRawAssignments: string[] = [];
+        const innerHtmlSpy = vi
+            .spyOn(Element.prototype, 'innerHTML', 'set')
+            .mockImplementation(function (this: Element, value: string) {
+                if (this.ownerDocument === document && /onerror=|<script/i.test(value)) {
+                    liveDocRawAssignments.push(value);
+                }
+                return innerHtmlDesc!.set!.call(this, value);
+            });
+
+        const parseSpy = vi.spyOn(DOMParser.prototype, 'parseFromString');
+
+        try {
+            const payload = '<p>safe</p><img src="x" onerror="window.__muyaXssCount = (window.__muyaXssCount || 0) + 1"><script>window.__muyaXssCount = (window.__muyaXssCount || 0) + 1</script>';
+            const normalized = await normalizePastedHTML(payload);
+            const plain = extractPlainTextFromHtml('<p>plain<img src="x" onerror="window.__muyaXssCount = 99"> text</p>');
+            const tableCheck = isStandaloneTableHtml('<table><tr><td><img src="x" onerror="window.__muyaXssCount = 99"></td></tr></table>');
+
+            expect(normalized).toContain('safe');
+            expect(normalized).not.toContain('onerror');
+            expect(plain).toBe('plain text');
+            expect(tableCheck).toBe(true);
+            expect((window as unknown as Record<string, unknown>).__muyaXssCount).toBe(0);
+            expect(liveDocRawAssignments).toEqual([]);
+            expect(parseSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+        }
+        finally {
+            innerHtmlSpy.mockRestore();
+            parseSpy.mockRestore();
+            delete (window as unknown as Record<string, unknown>).__muyaXssCount;
+        }
     });
 });

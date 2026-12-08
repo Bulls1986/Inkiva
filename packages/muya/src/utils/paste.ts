@@ -10,6 +10,24 @@ interface INormalizePastedHTMLOptions {
 
 export const isOnline = () => navigator.onLine === true;
 
+/**
+ * Parse untrusted HTML into a detached, inert document body so inline event
+ * handlers and resource loads never touch the live document before sanitization.
+ */
+export function parseInertHtmlBody(html: string): HTMLElement | null {
+    if (typeof DOMParser !== 'undefined') {
+        return new DOMParser().parseFromString(html, 'text/html').body;
+    }
+    if (typeof document !== 'undefined' && typeof document.implementation?.createHTMLDocument === 'function') {
+        const inertDoc = document.implementation.createHTMLDocument('');
+        if (inertDoc.body) {
+            inertDoc.body.innerHTML = html;
+            return inertDoc.body;
+        }
+    }
+    return null;
+}
+
 function expandTableColspans(table: HTMLTableElement) {
     for (const row of Array.from(table.rows)) {
         const cells = Array.from(row.cells);
@@ -62,6 +80,199 @@ export async function getPageTitle(url: string) {
     }
 }
 
+const WORD_CONDITIONAL_COMMENT_RE = /<!--\[if[\s\S]*?endif\]-->|<!\[if[\s\S]*?<!\[endif\]>|<!--[\s\S]*?-->/gi;
+const XML_NS_TAG_RE = /<\/?(?:[ovwm]|st1):[^>]*>/gi;
+const PRESERVE_SPAN_CLASS_RE = /\b(?:mu-|katex)/;
+const SEMANTIC_STYLE_PROPS = new Set(['font-weight', 'font-style']);
+const WORD_BULLET_PREFIX_RE = /^[\u00B7\u2022\u25E6\u25AA\uF0B7\uF0A7o]\s*/;
+
+function unwrapElement(el: Element): void {
+    el.replaceWith(...Array.from(el.childNodes));
+}
+
+function isHiddenNode(el: HTMLElement): boolean {
+    if (el.hasAttribute('hidden'))
+        return true;
+
+    const display = el.style.display?.trim().toLowerCase();
+    return display === 'none';
+}
+
+function hasSemanticSpanFormatting(el: HTMLElement): boolean {
+    const cls = el.getAttribute('class') ?? '';
+    if (PRESERVE_SPAN_CLASS_RE.test(cls))
+        return true;
+
+    const fw = el.style.fontWeight?.trim().toLowerCase();
+    const numericFw = Number.parseInt(fw, 10);
+    const isBold = fw === 'bold' || fw === 'bolder' || (Number.isFinite(numericFw) && numericFw >= 600);
+    const fs = el.style.fontStyle?.trim().toLowerCase();
+    const isItalic = fs === 'italic' || fs === 'oblique';
+    return isBold || isItalic;
+}
+
+function retainOnlySemanticInlineStyles(el: HTMLElement): void {
+    const retained: string[] = [];
+    for (const prop of SEMANTIC_STYLE_PROPS) {
+        const val = el.style.getPropertyValue(prop).trim();
+        if (val)
+            retained.push(`${prop}:${val}`);
+    }
+    if (retained.length > 0)
+        el.setAttribute('style', `${retained.join(';')};`);
+    else
+        el.removeAttribute('style');
+}
+
+function isEmptyJunkBlock(el: Element): boolean {
+    if (el.querySelector('img, table, pre, ul, ol, blockquote, hr, input, svg'))
+        return false;
+
+    const text = (el.textContent ?? '').replace(/\s/g, '');
+    return text.length === 0;
+}
+
+function normalizeWhitespaceInSubtree(root: HTMLElement): void {
+    root.normalize();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    let current = walker.nextNode();
+    while (current) {
+        textNodes.push(current as Text);
+        current = walker.nextNode();
+    }
+
+    for (const node of textNodes) {
+        const parentEl = node.parentElement;
+        if (!parentEl)
+            continue;
+
+        const inPreOrCode = parentEl.closest('pre, code') !== null;
+        const val = node.nodeValue ?? '';
+        if (inPreOrCode) {
+            if (val.includes('\u00A0'))
+                node.nodeValue = val.replace(/\u00A0/g, ' ');
+        }
+        else if (/[\u00A0\r\n]/.test(val)) {
+            node.nodeValue = val.replace(/[ \t\r\n]*[\u00A0\r\n][ \t\r\n\u00A0]*/g, ' ');
+        }
+    }
+}
+
+function stripDangerousAndHiddenNodes(root: HTMLElement): void {
+    for (const el of Array.from(root.querySelectorAll('script, style, xml, meta, link, noscript')))
+        el.remove();
+
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+        if (el instanceof HTMLElement && isHiddenNode(el))
+            el.remove();
+    }
+}
+
+function unwrapGoogleDocsWrappers(root: HTMLElement): void {
+    for (const b of Array.from(root.querySelectorAll('b, strong'))) {
+        if (!(b instanceof HTMLElement))
+            continue;
+        const isGdocsWrapper = b.id.startsWith('docs-internal-guid-');
+        const fw = b.style.fontWeight?.trim().toLowerCase();
+        const isNormalWeight = fw === 'normal' || fw === '400';
+        const wrapsBlocks = b.querySelector('p, div, h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre') !== null;
+        if (isGdocsWrapper || (isNormalWeight && wrapsBlocks))
+            unwrapElement(b);
+    }
+}
+
+function convertWordListParagraphs(root: HTMLElement): void {
+    for (const p of Array.from(root.querySelectorAll('p.MsoListParagraph'))) {
+        const firstSpan = p.firstElementChild;
+        if (firstSpan && firstSpan.tagName === 'SPAN' && WORD_BULLET_PREFIX_RE.test(firstSpan.textContent ?? ''))
+            firstSpan.remove();
+        if (p.firstChild?.nodeType === Node.TEXT_NODE && p.firstChild.nodeValue)
+            p.firstChild.nodeValue = p.firstChild.nodeValue.replace(WORD_BULLET_PREFIX_RE, '');
+
+        const li = document.createElement('li');
+        while (p.firstChild)
+            li.appendChild(p.firstChild);
+
+        const prev = p.previousElementSibling;
+        if (prev && prev.tagName === 'UL') {
+            prev.appendChild(li);
+            p.remove();
+        }
+        else {
+            const ul = document.createElement('ul');
+            ul.appendChild(li);
+            p.replaceWith(ul);
+        }
+    }
+}
+
+function cleanInlineSpansAndFonts(root: HTMLElement): void {
+    for (const preCode of Array.from(root.querySelectorAll('pre span, code span'))) {
+        if (preCode.closest('pre, code'))
+            unwrapElement(preCode);
+    }
+
+    for (const el of Array.from(root.querySelectorAll('font, span'))) {
+        if (!el.isConnected)
+            continue;
+        if (el.tagName === 'FONT') {
+            unwrapElement(el);
+            continue;
+        }
+        if (!(el instanceof HTMLElement))
+            continue;
+        if (hasSemanticSpanFormatting(el)) {
+            retainOnlySemanticInlineStyles(el);
+            el.removeAttribute('id');
+            if (!PRESERVE_SPAN_CLASS_RE.test(el.getAttribute('class') ?? ''))
+                el.removeAttribute('class');
+        }
+        else {
+            unwrapElement(el);
+        }
+    }
+}
+
+function cleanAnchorsAndBlocks(root: HTMLElement): void {
+    for (const anchor of Array.from(root.querySelectorAll('a'))) {
+        anchor.removeAttribute('style');
+        anchor.removeAttribute('class');
+        if (anchor.firstChild?.nodeType === Node.TEXT_NODE && anchor.firstChild.nodeValue)
+            anchor.firstChild.nodeValue = anchor.firstChild.nodeValue.replace(/^\s+/, '');
+        if (anchor.lastChild?.nodeType === Node.TEXT_NODE && anchor.lastChild.nodeValue)
+            anchor.lastChild.nodeValue = anchor.lastChild.nodeValue.replace(/\s+$/, '');
+    }
+
+    for (const block of Array.from(root.querySelectorAll('p, div, h1, h2, h3, h4, h5, h6, li, blockquote, td, th'))) {
+        if (!block.isConnected)
+            continue;
+        block.removeAttribute('style');
+        if (block.tagName !== 'CODE' && block.tagName !== 'PRE') {
+            const cls = block.getAttribute('class') ?? '';
+            if (/Mso|gmail_quote/i.test(cls) || !PRESERVE_SPAN_CLASS_RE.test(cls))
+                block.removeAttribute('class');
+        }
+        if ((block.tagName === 'P' || block.tagName === 'DIV') && isEmptyJunkBlock(block)) {
+            block.remove();
+            continue;
+        }
+        if (block.firstChild?.nodeType === Node.TEXT_NODE && block.firstChild.nodeValue)
+            block.firstChild.nodeValue = block.firstChild.nodeValue.replace(/^\s+/, '');
+        if (block.lastChild?.nodeType === Node.TEXT_NODE && block.lastChild.nodeValue)
+            block.lastChild.nodeValue = block.lastChild.nodeValue.replace(/\s+$/, '');
+    }
+}
+
+function cleanExternalPastedDom(root: HTMLElement): void {
+    stripDangerousAndHiddenNodes(root);
+    unwrapGoogleDocsWrappers(root);
+    convertWordListParagraphs(root);
+    cleanInlineSpansAndFonts(root);
+    normalizeWhitespaceInSubtree(root);
+    cleanAnchorsAndBlocks(root);
+}
+
 export async function normalizePastedHTML(
     html: string,
     options: INormalizePastedHTMLOptions = {},
@@ -73,19 +284,24 @@ export async function normalizePastedHTML(
             html = match[1];
     }
 
+    // Strip Word conditional comments & Office XML namespace tags prior to DOM parsing.
+    html = html
+        .replace(WORD_CONDITIONAL_COMMENT_RE, '')
+        .replace(XML_NS_TAG_RE, '');
+
     // Remove executable elements before the preview sanitizer escapes block
     // HTML. The shared sanitizer intentionally preserves script contents as
     // literal source for rendered HTML blocks, but pasted rich text must not
     // reintroduce that source into the Markdown document.
-    const rawWrapper = document.createElement('div');
-    rawWrapper.innerHTML = html;
-    for (const script of Array.from(rawWrapper.querySelectorAll('script')))
-        script.remove();
+    const rawWrapper = parseInertHtmlBody(html);
+    if (rawWrapper)
+        cleanExternalPastedDom(rawWrapper);
 
     // Prevent XSS and sanitize HTML. Wrap in a marked container so DOMPurify
     // does not drop a leading `<table>` wrapper under happy-dom / fragment mode.
+    const innerHtml = rawWrapper ? rawWrapper.innerHTML : html;
     const sanitizedHtml = sanitize(
-        `<div id="inkiva-paste-wrapper">${rawWrapper.innerHTML}</div>`,
+        `<div id="inkiva-paste-wrapper">${innerHtml}</div>`,
         PREVIEW_DOMPURIFY_CONFIG,
         false,
     ) as string;
@@ -196,12 +412,10 @@ export function isStandaloneTableHtml(text: string) {
         return false;
 
     // The greedy regex above also matches two sibling `<table>`s, so parse the
-    // blob into a temporary container and require exactly one root element.
-    if (typeof document === 'undefined')
+    // blob into an inert container and require exactly one root element.
+    const tmp = parseInertHtmlBody(trimmed);
+    if (!tmp)
         return true;
-
-    const tmp = document.createElement('div');
-    tmp.innerHTML = trimmed;
 
     return tmp.childElementCount === 1;
 }

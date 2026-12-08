@@ -290,6 +290,7 @@ import {
 } from '@/components/exportSettings/previewVersions'
 import { collectFooterTexts, type HeaderFooterTexts } from '@/services/pageNumberLayoutCheck'
 import { setPdfPreviewContentProvider } from '@/services/pdfPreviewContentProvider'
+import { setHtmlExportMarkdownProvider } from '@/components/exportSettings/htmlInspect'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
 import {
   buildKnownDimensionsMap,
@@ -2351,8 +2352,9 @@ const handleSelectAll = () => {
 // `copyAsHtml` blanks `text/html` and puts the HTML source into `text/plain`).
 const COPY_PASTE_METHOD_MAP: Record<
   string,
-  'copyAsRich' | 'copyAsMarkdown' | 'copyAsHtml' | 'pasteAsPlainText'
+  'copyAsPlainText' | 'copyAsRich' | 'copyAsMarkdown' | 'copyAsHtml' | 'pasteAsPlainText'
 > = {
+  copyAsPlainText: 'copyAsPlainText',
   copyAsRich: 'copyAsRich',
   copyAsMarkdown: 'copyAsMarkdown',
   copyAsHtml: 'copyAsHtml',
@@ -2702,6 +2704,7 @@ interface ExportOptions {
   footer?: unknown
   headerFooterStyled?: unknown
   htmlTitle?: string
+  selfContained?: boolean
   pageSize?: string
   pageSizeWidth?: number
   pageSizeHeight?: number
@@ -2794,7 +2797,12 @@ const handleExport = async (options: unknown) => {
           dir: props.textDirection
         })
         rememberLastExport(opts)
-        editorStore.EXPORT({ type, content, reuseLastPath: opts.reuseLastPath })
+        editorStore.EXPORT({
+          type,
+          content,
+          reuseLastPath: opts.reuseLastPath,
+          selfContained: opts.selfContained !== false
+        })
       } catch (err) {
         log.error('Failed to export document:', err)
         notice.notify({
@@ -4329,6 +4337,7 @@ onMounted(() => {
   registerBusHandler('editor-blur', blurEditor)
   registerBusHandler('editor-focus', focusEditor)
   registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)
+  registerBusHandler('copyAsPlainText', handleCopyPaste)
   registerBusHandler('copyAsRich', handleCopyPaste)
   registerBusHandler('copyAsMarkdown', handleCopyPaste)
   registerBusHandler('copyAsHtml', handleCopyPaste)
@@ -4568,6 +4577,7 @@ onMounted(() => {
   // From this point the dialog can ask for a preview; before it the request
   // would have nowhere to go.
   setPdfPreviewContentProvider(handleExportPreviewRequest)
+  setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)
   if (window.electron?.process?.env?.PERF_TESTING === 'true') {
     ;(
       globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
@@ -4577,6 +4587,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   setPdfPreviewContentProvider(null)
+  setHtmlExportMarkdownProvider(null)
   cancelLinkCompletion()
   stopTypewriterScrollAnimation()
   const container = getScrollContainer()

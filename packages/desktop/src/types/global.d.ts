@@ -75,6 +75,10 @@ import type {
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
 import type { UpdateStatus } from '@shared/types/update'
+import type {
+  HtmlExportInspectRequest,
+  HtmlExportInspectResult
+} from '@shared/types/htmlExport'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -356,6 +360,10 @@ declare global {
     cancel(planId: string): Promise<boolean>
   }
 
+  interface HtmlExportAPI {
+    inspect(request: HtmlExportInspectRequest): Promise<HtmlExportInspectResult>
+  }
+
   interface ProcessShim {
     platform: NodeJS.Platform
     arch?: string
@@ -381,6 +389,7 @@ declare global {
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI
     assetsRename: AssetsRenameAPI
+    htmlExport: HtmlExportAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

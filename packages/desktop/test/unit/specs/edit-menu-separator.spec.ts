@@ -15,7 +15,18 @@ vi.mock('main_renderer/commands', () => ({
 
 const keybindings = { getAccelerator: () => undefined } as never
 
-interface Item { type?: string, visible?: boolean, id?: string }
+interface Item { type?: string, visible?: boolean, id?: string, submenu?: Item[] }
+
+const findMenuItemById = (items: Item[], id: string): Item | undefined => {
+  for (const item of items) {
+    if (item.id === id) return item
+    if (Array.isArray(item.submenu)) {
+      const nested = findMenuItemById(item.submenu, id)
+      if (nested) return nested
+    }
+  }
+  return undefined
+}
 
 async function buildEditSubmenu(isOsx: boolean): Promise<Item[]> {
   vi.resetModules()
@@ -44,11 +55,23 @@ describe('Edit menu separators (#2997)', () => {
     expect(hasAdjacentVisibleSeparators(submenu)).toBe(false)
   })
 
-  it('exposes a distinct Copy as Markdown command', async() => {
+  it('exposes Copy As submenu with Plain Text, Markdown, Clean Rich, and HTML Source commands', async() => {
     const submenu = await buildEditSubmenu(false)
-    const item = submenu.find(i => i.id === 'copyAsMarkdownMenuItem')
+    const copyAsMenu = findMenuItemById(submenu, 'copyAsMenuItem')
+    const plainTextItem = findMenuItemById(submenu, 'copyAsPlainTextMenuItem')
+    const markdownItem = findMenuItemById(submenu, 'copyAsMarkdownMenuItem')
+    const richItem = findMenuItemById(submenu, 'copyAsRichMenuItem')
+    const htmlItem = findMenuItemById(submenu, 'copyAsHtmlMenuItem')
 
-    expect(item).toBeDefined()
-    expect(item?.type).not.toBe('separator')
+    expect(copyAsMenu?.submenu?.map(i => i.id)).toEqual([
+      'copyAsPlainTextMenuItem',
+      'copyAsMarkdownMenuItem',
+      'copyAsRichMenuItem',
+      'copyAsHtmlMenuItem'
+    ])
+    expect(plainTextItem?.type).not.toBe('separator')
+    expect(markdownItem?.type).not.toBe('separator')
+    expect(richItem?.type).not.toBe('separator')
+    expect(htmlItem?.type).not.toBe('separator')
   })
 })

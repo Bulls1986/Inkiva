@@ -42,37 +42,51 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
         }
       },
       {
-        label: t('menu.edit.paste'),
-        accelerator: keybindings.getAccelerator(COMMANDS.EDIT_PASTE) ?? undefined,
-        click(_menuItem, browserWindow) {
-          actions.nativePaste(browserWindow as BrowserWindow | undefined)
-        }
+        label: t('menu.edit.copyAs'),
+        id: 'copyAsMenuItem',
+        submenu: [
+          {
+            label: t('menu.edit.copyAsPlainText'),
+            id: 'copyAsPlainTextMenuItem',
+            accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_PLAIN_TEXT) ?? undefined,
+            click(_menuItem, browserWindow) {
+              actions.editorCopyAsPlainText(browserWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            label: t('menu.edit.copyAsMarkdown'),
+            id: 'copyAsMarkdownMenuItem',
+            accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_MARKDOWN) ?? undefined,
+            click(_menuItem, browserWindow) {
+              actions.editorCopyAsMarkdown(browserWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            label: t('menu.edit.copyAsRich'),
+            id: 'copyAsRichMenuItem',
+            accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_RICH) ?? undefined,
+            click(_menuItem, browserWindow) {
+              actions.editorCopyAsRich(browserWindow as BrowserWindow | undefined)
+            }
+          },
+          {
+            label: t('menu.edit.copyAsHtml'),
+            id: 'copyAsHtmlMenuItem',
+            accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_HTML) ?? undefined,
+            click(_menuItem, browserWindow) {
+              actions.editorCopyAsHtml(browserWindow as BrowserWindow | undefined)
+            }
+          }
+        ]
       },
       {
         type: 'separator'
       },
       {
-        label: t('menu.edit.copyAsRich'),
-        id: 'copyAsRichMenuItem',
-        accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_RICH) ?? undefined,
+        label: t('menu.edit.paste'),
+        accelerator: keybindings.getAccelerator(COMMANDS.EDIT_PASTE) ?? undefined,
         click(_menuItem, browserWindow) {
-          actions.editorCopyAsRich(browserWindow as BrowserWindow | undefined)
-        }
-      },
-      {
-        label: t('menu.edit.copyAsMarkdown'),
-        id: 'copyAsMarkdownMenuItem',
-        accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_MARKDOWN) ?? undefined,
-        click(_menuItem, browserWindow) {
-          actions.editorCopyAsMarkdown(browserWindow as BrowserWindow | undefined)
-        }
-      },
-      {
-        label: t('menu.edit.copyAsHtml'),
-        id: 'copyAsHtmlMenuItem',
-        accelerator: keybindings.getAccelerator(COMMANDS.EDIT_COPY_AS_HTML) ?? undefined,
-        click(_menuItem, browserWindow) {
-          actions.editorCopyAsHtml(browserWindow as BrowserWindow | undefined)
+          actions.nativePaste(browserWindow as BrowserWindow | undefined)
         }
       },
       {
