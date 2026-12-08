@@ -8,6 +8,7 @@ import emojiExtension from './extensions/emoji';
 import footnoteExtension from './extensions/footnote';
 import mathExtension from './extensions/math';
 import superSubScriptExtension from './extensions/superSubscript';
+import tableMathPipeExtension from './extensions/tableMathPipe';
 import fm, { frontMatterRender } from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
 import walkTokens from './walkTokens';
@@ -86,6 +87,7 @@ export function getHighlightHtml(src: string, options: ILexOption = {}) {
                 useKatexRender: true,
             }),
         );
+        marked.use(tableMathPipeExtension());
     }
 
     if (superSubScript)

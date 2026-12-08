@@ -18,7 +18,58 @@ import { isAnyListState, isParagraphState } from '../state/types';
 import { getClipboardImageFile, getCopyTextType, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
 import { tryPasteImage, tryReplaceSelectedImage } from './pasteImage';
+import {
+    buildTableStateFromMatrix,
+    extractHtmlTableRows,
+    parseRectangularTsv,
+    parseStrictCsvTable,
+} from './tabularPaste';
 import { PasteType } from './types';
+
+async function tryPasteIntoTableTarget(
+    clipboard: Clipboard,
+    anchorBlock: Content,
+    rawText: string,
+    rawHtml: string,
+    bulletListMarker: string,
+): Promise<boolean> {
+    const normalizedText = rawText.replace(/\r\n?/g, '\n');
+    const tsv = parseRectangularTsv(normalizedText);
+    if (tsv.kind === 'rectangular') {
+        await applyRectangularTablePaste(clipboard, anchorBlock, tsv.rows);
+        return true;
+    }
+
+    if (tsv.kind === 'not-tsv') {
+        const htmlRows = await extractHtmlTableRows(rawHtml, normalizedText, bulletListMarker);
+        if (htmlRows) {
+            await applyRectangularTablePaste(clipboard, anchorBlock, htmlRows);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function tryPasteTabularIntoEmptyParagraph(
+    clipboard: Clipboard,
+    ctx: IPasteContext,
+    rawText: string,
+): boolean {
+    const tsv = parseRectangularTsv(rawText);
+    const tabularRows = tsv.kind === 'rectangular'
+        ? tsv.rows
+        : parseStrictCsvTable(rawText);
+    if (!tabularRows)
+        return false;
+
+    runPasteMutation(clipboard, () => {
+        pasteNewline(clipboard.muya, ctx, [
+            buildTableStateFromMatrix(tabularRows),
+        ], '', '');
+    });
+    return true;
+}
 
 // Everything the per-anchor paste handlers need from the synchronous snapshot
 // taken before any block mutation: the target leaf, its wrapper block, and the
@@ -37,27 +88,6 @@ function runPasteMutation<T>(clipboard: Clipboard, mutation: () => T): T {
     return history
         ? history.runUserOperation(mutation)
         : mutation();
-}
-
-type TsvParseResult
-    = | { kind: 'not-tsv' }
-        | { kind: 'malformed' }
-        | { kind: 'rectangular'; rows: string[][] };
-
-function parseRectangularTsv(text: string): TsvParseResult {
-    if (!text.includes('\t'))
-        return { kind: 'not-tsv' };
-
-    const lines = text.split('\n');
-    if (lines.length > 1 && lines[lines.length - 1] === '')
-        lines.pop();
-
-    const rows = lines.map(line => line.split('\t'));
-    const width = rows[0]?.length ?? 0;
-    if (width < 2 || rows.some(row => row.length !== width))
-        return { kind: 'malformed' };
-
-    return { kind: 'rectangular', rows };
 }
 
 async function confirmTableRangeOverwrite(
@@ -820,7 +850,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     const tableRange = typeof tableSelection?.getRange === 'function'
         ? tableSelection.getRange()
         : null;
-    if (tableRange && data.text !== '') {
+    if (tableRange && (data.text !== '' || data.html !== '')) {
         const anchorBlock = tableRange.table.cellAt(
             tableRange.anchorRow,
             tableRange.anchorColumn,
@@ -828,7 +858,11 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
         if (!anchorBlock)
             return;
 
+        if (await tryPasteIntoTableTarget(clipboard, anchorBlock, data.text, data.html, bulletListMarker))
+            return;
+
         const text = data.text.replace(/\r\n?/g, '\n');
+
         const wrapperBlock = anchorBlock.getAnchor();
         const ctx: IPasteContext = {
             anchorBlock,
@@ -911,6 +945,24 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     };
 
     if (/html|text/.test(copyType)) {
+        if (
+            anchorBlock.blockName === 'table.cell.content'
+            && await tryPasteIntoTableTarget(clipboard, anchorBlock, text, data.html, bulletListMarker)
+        ) {
+            return;
+        }
+
+        if (
+            pasteType === PasteType.NORMAL
+            && !hasClipboardHtml
+            && !isStandaloneTableHtml(text)
+            && anchorBlock.blockName === 'paragraph.content'
+            && anchorBlock.text === ''
+            && tryPasteTabularIntoEmptyParagraph(clipboard, ctx, text)
+        ) {
+            return;
+        }
+
         const markdown
             = copyType === 'html' && anchorBlock.blockName !== 'codeblock.content'
                 ? new HtmlToMarkdown({ bulletListMarker }).generate(html)

@@ -7,6 +7,7 @@ import cjkEmStrongExtension from './extensions/cjkEmStrong';
 import footnoteExtension from './extensions/footnote';
 import mathExtension from './extensions/math';
 import superSubScriptExtension from './extensions/superSubscript';
+import tableMathPipeExtension from './extensions/tableMathPipe';
 import fm, { frontMatterRender } from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
 import walkTokens from './walkTokens';
@@ -39,6 +40,7 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
                 useKatexRender: false,
             }),
         );
+        marked.use(tableMathPipeExtension());
     }
 
     if (superSubScript)
