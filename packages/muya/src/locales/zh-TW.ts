@@ -109,5 +109,15 @@ export const zhTW = {
         'Input Front Matter...': '輸入頁首資訊...',
         'Invalid Mathematical Formula': '數學公式錯誤',
         'Empty Mathematical Formula': '空數學公式',
+        // Frontmatter & Footnotes (M2)
+        'fields': '個欄位',
+        'Expand source': '展開原始碼',
+        'Collapse source': '收合原始碼',
+        'Footnote': '腳註',
+        'Read-only preview': '唯讀預覽',
+        'Go to & Edit →': '跳轉並編輯 →',
+        'Go to': '跳轉並編輯 →',
+        'Create': '建立定義',
+        'Line': '行',
     },
 };

@@ -1,3 +1,5 @@
+import type { AlertKind, CalloutFold } from '../utils/marked/alert';
+
 export interface IParagraphState {
     name: 'paragraph';
     text: string;
@@ -65,8 +67,15 @@ export interface ILinkReferenceDefinitionState {
     text: string;
 }
 
+export interface IBlockQuoteMeta {
+    alertType?: AlertKind;
+    calloutFold?: CalloutFold | null;
+    calloutTitle?: string;
+}
+
 export interface IBlockQuoteState {
     name: 'block-quote';
+    meta?: IBlockQuoteMeta;
     children: TState[];
 }
 

@@ -109,5 +109,15 @@ export const tr = {
         'Input Front Matter...': 'Ön Bilgiyi girin...',
         'Invalid Mathematical Formula': 'Geçersiz Matematiksel Formül',
         'Empty Mathematical Formula': 'Boş Matematiksel Formül',
+        // Frontmatter & Footnotes (M2)
+        'fields': 'alan',
+        'Expand source': 'Kaynağı genişlet',
+        'Collapse source': 'Kaynağı daralt',
+        'Footnote': 'Dipnot',
+        'Read-only preview': 'Salt okunur önizleme',
+        'Go to & Edit →': 'Git ve Düzenle →',
+        'Go to': 'Git ve Düzenle →',
+        'Create': 'Oluştur',
+        'Line': 'Satır',
     },
 };

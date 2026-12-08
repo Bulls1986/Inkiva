@@ -7,6 +7,7 @@ export interface ILexOption {
     frontMatter?: boolean;
     superSubScript?: boolean;
     pageBreak?: boolean;
+    forceOpenCallouts?: boolean;
 }
 
 export type Heading = Tokens.Heading & {

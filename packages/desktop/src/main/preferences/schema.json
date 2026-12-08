@@ -278,7 +278,12 @@
   "footnote": {
     "description": "Markdown-Enable pandoc's markdown extension footnote.",
     "type": "boolean",
-    "default": false
+    "default": true
+  },
+  "wordCountExcludeFrontmatter": {
+    "description": "Editor--Exclude YAML frontmatter from document word count.",
+    "type": "boolean",
+    "default": true
   },
   "isHtmlEnabled": {
     "description": "Markdown-Enable HTML rendering",

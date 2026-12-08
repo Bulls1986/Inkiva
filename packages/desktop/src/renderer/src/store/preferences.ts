@@ -88,6 +88,7 @@ export interface PreferencesState {
   frontmatterType: FrontmatterType | string
   superSubScript: boolean
   footnote: boolean
+  wordCountExcludeFrontmatter: boolean
   isHtmlEnabled: boolean
   isGitlabCompatibilityEnabled: boolean
   sequenceTheme: SequenceTheme | string
@@ -212,7 +213,8 @@ export const usePreferencesStore = defineStore('preferences', {
     listIndentation: 1,
     frontmatterType: '-',
     superSubScript: false,
-    footnote: false,
+    footnote: true,
+    wordCountExcludeFrontmatter: true,
     isHtmlEnabled: true,
     isGitlabCompatibilityEnabled: false,
     sequenceTheme: 'hand',

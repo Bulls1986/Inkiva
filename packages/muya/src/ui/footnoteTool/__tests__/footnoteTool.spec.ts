@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import type { Muya } from '../../../muya';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FootnoteTool } from '..';
 import { registerBlocks } from '../../../block';
@@ -165,6 +168,41 @@ describe('footnoteTool — render on muya-footnote-tool event', () => {
         expect(button?.textContent).toBe('Create');
         const text = container.querySelector('.text');
         expect(text?.textContent).toContain('missing');
+    });
+
+    it('renders container contents BEFORE show() runs and sizes inner .mu-footnote-tool instead of outer float wrapper', async () => {
+        const footnotes = new Map<string, IFakeFootnoteBlock>();
+        footnotes.set('foo', makeFakeFootnote('foo', 'body text'));
+
+        let renderedAtShowTime = false;
+        const origShow = tool.show.bind(tool);
+        tool.show = (ref: HTMLElement) => {
+            renderedAtShowTime = Boolean(tool.container?.querySelector('a.btn'));
+            origShow(ref);
+        };
+
+        eventCenter.emit('muya-footnote-tool', {
+            reference,
+            identifier: 'foo',
+            footnotes,
+            trigger: 'hover',
+        });
+        expect(renderedAtShowTime).toBe(true);
+
+        eventCenter.emit('muya-footnote-tool', {
+            reference,
+            identifier: 'foo',
+            footnotes,
+            trigger: 'click',
+        });
+        renderedAtShowTime = false;
+        await nextTick();
+        expect(renderedAtShowTime).toBe(true);
+
+        const cssPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../index.css');
+        const css = fs.readFileSync(cssPath, 'utf8');
+        expect(css).not.toMatch(/\.mu-float-wrapper\.mu-footnote-tool-container\s*\{[^}]*\bwidth\s*:/);
+        expect(css).toMatch(/\.mu-footnote-tool-container\s+\.mu-footnote-tool\s*\{[^}]*\bwidth\s*:/);
     });
 });
 

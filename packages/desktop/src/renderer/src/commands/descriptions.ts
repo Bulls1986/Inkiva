@@ -70,6 +70,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // Paragraph operations
   'edit.create-paragraph': 'commands.edit.createParagraph',
   'edit.delete-paragraph': 'commands.edit.deleteParagraph',
+  'edit.renumber-footnotes': 'commands.edit.renumberFootnotes',
 
   // Find and replace
   'edit.find': 'commands.edit.find',
@@ -98,6 +99,12 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'paragraph.table': 'commands.paragraph.table',
   'paragraph.code-fence': 'commands.paragraph.codeFence',
   'paragraph.quote-block': 'commands.paragraph.quoteBlock',
+  'paragraph.alert-note': 'commands.paragraph.alertNote',
+  'paragraph.alert-tip': 'commands.paragraph.alertTip',
+  'paragraph.alert-important': 'commands.paragraph.alertImportant',
+  'paragraph.alert-warning': 'commands.paragraph.alertWarning',
+  'paragraph.alert-caution': 'commands.paragraph.alertCaution',
+  'paragraph.callout-tip': 'commands.paragraph.calloutTip',
   'paragraph.math-block': 'commands.paragraph.mathBlock',
   'paragraph.html-block': 'commands.paragraph.htmlBlock',
 

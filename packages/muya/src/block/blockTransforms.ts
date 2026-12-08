@@ -1,6 +1,7 @@
 import type { Muya } from '../muya';
-import type { ICodeBlockState, IDiagramState, IFrontmatterMeta } from '../state/types';
+import type { IBlockQuoteMeta, IBlockQuoteState, ICodeBlockState, IDiagramState, IFrontmatterMeta } from '../state/types';
 import type { DiagramType } from '../utils/diagram/languages';
+import type { AlertKind } from '../utils/marked/alert';
 import type Parent from './base/parent';
 import emptyStates from '../config/emptyStates';
 import { getCursorReference } from '../selection';
@@ -202,11 +203,56 @@ function buildDiagramBlock(label: string, muya: Muya) {
     return ScrollPage.loadBlock(name).create(muya, diagramState);
 }
 
+const ALERT_REPLACEMENT_META: Record<string, IBlockQuoteMeta> = {
+    'alert-note': { alertType: 'NOTE', calloutFold: null, calloutTitle: '' },
+    'alert-tip': { alertType: 'TIP', calloutFold: null, calloutTitle: '' },
+    'alert-important': { alertType: 'IMPORTANT', calloutFold: null, calloutTitle: '' },
+    'alert-warning': { alertType: 'WARNING', calloutFold: null, calloutTitle: '' },
+    'alert-caution': { alertType: 'CAUTION', calloutFold: null, calloutTitle: '' },
+    'callout-tip': { alertType: 'TIP', calloutFold: 'open', calloutTitle: '' },
+};
+
+export function parseAlertReplacementLabel(label: string): IBlockQuoteMeta | null {
+    const mapped = ALERT_REPLACEMENT_META[label];
+    if (mapped)
+        return { ...mapped };
+    const prefix = 'alert-';
+    if (label.startsWith(prefix)) {
+        const upper = label.slice(prefix.length).toUpperCase() as AlertKind;
+        if ([
+            'NOTE',
+            'TIP',
+            'IMPORTANT',
+            'WARNING',
+            'CAUTION',
+        ].includes(upper)) {
+            return { alertType: upper, calloutFold: null, calloutTitle: '' };
+        }
+    }
+    return null;
+}
+
+function buildAlertBlock(label: string, muya: Muya, text: string) {
+    const meta = parseAlertReplacementLabel(label);
+    const quoteState: IBlockQuoteState = {
+        name: 'block-quote',
+        ...(meta
+            ? { meta }
+            : {}),
+        children: [
+            { name: 'paragraph', text },
+        ],
+    };
+    return ScrollPage.loadBlock('block-quote').create(muya, quoteState);
+}
+
 export function buildReplacementBlock(label: string, muya: Muya, text: string) {
     if (label.startsWith('atx-heading '))
         return buildHeadingBlock(label, muya, text);
     if (label.startsWith('diagram '))
         return buildDiagramBlock(label, muya);
+    if (parseAlertReplacementLabel(label))
+        return buildAlertBlock(label, muya, text);
 
     switch (label) {
         case 'paragraph':
@@ -343,8 +389,11 @@ export function canTurnInto(block: Parent, label: string): boolean {
             if (paragraphIsEmpty)
                 return label !== 'frontmatter';
 
-            return /paragraph|atx-heading|block-quote|order-list|bullet-list|task-list/.test(label);
+            return /paragraph|atx-heading|block-quote|alert-|callout-|order-list|bullet-list|task-list/.test(label);
         }
+
+        case 'block-quote':
+            return /alert-|callout-/.test(label);
 
         case 'atx-heading':
             return /atx-heading|paragraph/.test(label);

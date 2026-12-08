@@ -37,6 +37,7 @@ export type EditorEditAction =
   | 'findPrev'
   | 'replace'
   | 'findInFolder'
+  | 'renumberFootnotes'
 
 export type ParagraphAction =
   | 'heading 1'
@@ -50,6 +51,12 @@ export type ParagraphAction =
   | 'table'
   | 'pre'
   | 'blockquote'
+  | 'alert-note'
+  | 'alert-tip'
+  | 'alert-important'
+  | 'alert-warning'
+  | 'alert-caution'
+  | 'callout-tip'
   | 'mathblock'
   | 'html'
   | 'ol-bullet'
@@ -212,6 +219,7 @@ export type BusEvents = {
   'print-service-clearup': undefined
   'project-tree-changed': ProjectTreeChangedPayload
   redo: 'redo'
+  renumberFootnotes: 'renumberFootnotes'
   rename: undefined
   replace: 'replace'
   'replace-misspelling': ReplaceMisspellingPayload
