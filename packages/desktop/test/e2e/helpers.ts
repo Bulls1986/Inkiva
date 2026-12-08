@@ -828,3 +828,4 @@ export const switchLanguage = async(
   await sendIpcToRenderer(app, 'language-changed', language)
   await sendIpcToRenderer(app, 'mt::user-preference', { language })
 }
+// fast-probe: verify full_package=false compile-only PR mode
