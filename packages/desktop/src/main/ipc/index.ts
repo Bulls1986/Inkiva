@@ -15,6 +15,7 @@ import { registerCollapseStateHandlers } from './collapseState'
 import { registerPdfPreviewHandlers } from './pdfPreview'
 import { registerOrphanImagesHandlers } from './orphanImages'
 import { registerAssetsRenameHandlers } from './assetsRename'
+import { registerBatchReplaceHandlers } from './batchReplace'
 import { registerHtmlExportHandlers } from './htmlExport'
 
 export const registerSandboxIpcHandlers = (): void => {
@@ -35,5 +36,6 @@ export const registerSandboxIpcHandlers = (): void => {
   registerPdfPreviewHandlers()
   registerOrphanImagesHandlers()
   registerAssetsRenameHandlers()
+  registerBatchReplaceHandlers()
   registerHtmlExportHandlers()
 }

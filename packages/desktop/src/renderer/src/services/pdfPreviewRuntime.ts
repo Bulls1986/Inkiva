@@ -7,7 +7,13 @@ import { PdfPreviewSession } from './pdfPreviewSession'
  * pay for the renderer until a user actually generates a preview.
  */
 export const pdfPreviewSession = new PdfPreviewSession({
-  generate: (request) => window.pdfPreview.generate(request),
+  generate: (request) => {
+    if (window.electron?.process?.env?.PERF_TESTING === 'true') {
+      ;(globalThis as unknown as { __inkiva_pdf_preview_html__?: string })
+        .__inkiva_pdf_preview_html__ = request.html
+    }
+    return window.pdfPreview.generate(request)
+  },
   prepareSave: (request) => window.pdfPreview.prepareSave(request),
   commitSave: (request) => window.pdfPreview.commitSave(request),
   read: async(previewId) => {

@@ -14,7 +14,7 @@ import { pickAuthorImageLocation } from '@shared/pdf/authorImageDimensions'
 import bus, { type BusEvents } from '../../bus'
 import { storeToRefs } from 'pinia'
 import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
-import { isMarkdownWysiwygTransitionSafe, wordCount as getWordCount } from '@muyajs/core'
+import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
 import { SourceSnapshotScheduler } from './sourceCodeHotPath'
@@ -198,7 +198,7 @@ const getMarkdownAndCursor = (cm: CMInstance) => {
 const commitWordCount = (id: string, markdown: string): void => {
   const revision = documentRevisionSnapshots.currentRevision(id)
   const wordCount = documentRevisionSnapshots.getWordCount(id, revision, () =>
-    getWordCount(markdown)
+    getWordCount(markdown, { excludeFrontmatter: preferencesStore.wordCountExcludeFrontmatter })
   )
   latestWordCount = wordCount
   editorStore.LISTEN_FOR_CONTENT_CHANGE({
@@ -262,10 +262,18 @@ interface FileChangePayloadLike {
   id: string
   markdown?: string
   muyaIndexCursor?: unknown
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
 }
 
 const handleFileChange = (payload: unknown) => {
-  const { id, markdown: newMarkdown, muyaIndexCursor } = payload as FileChangePayloadLike
+  const {
+    id,
+    markdown: newMarkdown,
+    muyaIndexCursor,
+    isBatchReplace,
+    batchReplaceMode
+  } = payload as FileChangePayloadLike
   if (!editor.value) return
 
   // On same-tab reload (external file change), preserve scroll across
@@ -307,11 +315,26 @@ const handleFileChange = (payload: unknown) => {
   }
 
   if (typeof newMarkdown === 'string') {
-    hasSourceEdits = false
+    const isBatchReplaceUpdate = Boolean(isSameTabReload && isBatchReplace)
+    hasSourceEdits = isBatchReplaceUpdate && batchReplaceMode === 'dirty-draft'
     latestMarkdown = newMarkdown
     applyingFileChange = true
     try {
-      editor.value.setValue(newMarkdown)
+      if (isBatchReplaceUpdate) {
+        const cm = editor.value
+        cm.operation(() => {
+          const lastLine = Math.max(0, cm.lineCount() - 1)
+          const lastCh = cm.getLine(lastLine)?.length ?? 0
+          cm.replaceRange(
+            newMarkdown,
+            { line: 0, ch: 0 },
+            { line: lastLine, ch: lastCh },
+            'batch-replace'
+          )
+        })
+      } else {
+        editor.value.setValue(newMarkdown)
+      }
     } finally {
       applyingFileChange = false
     }
@@ -377,6 +400,38 @@ const handleRedo = () => {
   if (editor.value) {
     editor.value.execCommand('redo')
   }
+}
+
+const handleRenumberFootnotes = () => {
+  if (!isSourceSurface() || !editor.value) {
+    return
+  }
+
+  const cm = editor.value
+  const current = cm.getValue() as string
+  const res = renumberNumericFootnotes(current)
+  if (!res.changed) {
+    return
+  }
+
+  const prevCursor = cm.getCursor()
+  const scrollInfo = cm.getScrollInfo()
+  const lastLine = cm.lastLine()
+  const lastCh = cm.getLine(lastLine)?.length ?? 0
+
+  cm.operation(() => {
+    cm.replaceRange(
+      res.markdown,
+      { line: 0, ch: 0 },
+      { line: lastLine, ch: lastCh },
+      '+renumberFootnotes'
+    )
+    const nextLastLine = cm.lastLine()
+    const targetLine = Math.min(prevCursor.line, nextLastLine)
+    const targetCh = Math.min(prevCursor.ch, cm.getLine(targetLine)?.length ?? 0)
+    cm.setCursor({ line: targetLine, ch: targetCh })
+    cm.scrollTo(scrollInfo.left, scrollInfo.top)
+  })
 }
 
 interface ImageActionPayload {
@@ -521,6 +576,17 @@ const handleSourceModeExitReadiness = (
   )
 }
 
+watch(
+  () => preferencesStore.wordCountExcludeFrontmatter,
+  (value, oldValue) => {
+    if (value !== oldValue && currentTab.value) {
+      const nextCount = getWordCount(latestMarkdown, { excludeFrontmatter: value })
+      latestWordCount = nextCount
+      currentTab.value.wordCount = nextCount
+    }
+  }
+)
+
 onMounted(() => {
   if (!currentTab.value) return
   const { id } = currentTab.value
@@ -560,6 +626,7 @@ onMounted(() => {
   bus.on('selectAll', handleSelectAll)
   bus.on('undo', handleUndo)
   bus.on('redo', handleRedo)
+  bus.on('renumberFootnotes', handleRenumberFootnotes)
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
@@ -606,6 +673,7 @@ onBeforeUnmount(() => {
   bus.off('selectAll', handleSelectAll)
   bus.off('undo', handleUndo)
   bus.off('redo', handleRedo)
+  bus.off('renumberFootnotes', handleRenumberFootnotes)
   bus.off('image-action', handleImageAction)
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)

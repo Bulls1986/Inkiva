@@ -217,6 +217,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'edit.renumber-footnotes',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('renumberFootnotes', 'renumberFootnotes'))
+    }
+  },
+  {
     id: 'edit.find',
     execute: async() => {
       await delay(150)
@@ -321,6 +327,42 @@ const commands: CommandDescriptor[] = [
     id: 'paragraph.quote-block',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('paragraph', 'blockquote'))
+    }
+  },
+  {
+    id: 'paragraph.alert-note',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-note'))
+    }
+  },
+  {
+    id: 'paragraph.alert-tip',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-tip'))
+    }
+  },
+  {
+    id: 'paragraph.alert-important',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-important'))
+    }
+  },
+  {
+    id: 'paragraph.alert-warning',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-warning'))
+    }
+  },
+  {
+    id: 'paragraph.alert-caution',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-caution'))
+    }
+  },
+  {
+    id: 'paragraph.callout-tip',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('paragraph', 'callout-tip'))
     }
   },
   {
@@ -630,6 +672,12 @@ const commands: CommandDescriptor[] = [
     id: 'view.toggle-split-editor',
     execute: async() => {
       bus.emit('view:toggle-layout-entry', 'splitEditor')
+    }
+  },
+  {
+    id: 'view.pin-outline-right',
+    execute: async() => {
+      bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
     }
   },
   {

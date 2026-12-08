@@ -11,7 +11,7 @@ import type { ITocItem } from './state/getTOC';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
 import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
-import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, replaceBlockByLabel } from './block/blockTransforms';
+import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, parseAlertReplacementLabel, replaceBlockByLabel } from './block/blockTransforms';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
 import {
@@ -34,6 +34,7 @@ import { isAnyListState, isAtxHeadingState, isCodeBlockState } from './state/typ
 import { Ui } from './ui/ui';
 import { deepClone } from './utils';
 import { disposeDiagramRenderCoordinator } from './utils/diagram/coordinator';
+import { renumberNumericFootnotes, renumberNumericRefsInInlineText } from './utils/footnoteRenumber';
 import { encodeImageSrc } from './utils/image';
 import './assets/styles/blockSyntax.css';
 import './assets/styles/index.css';
@@ -77,6 +78,12 @@ const PARAGRAPH_LABEL_MAP: Record<string, string> = {
     'html': 'html-block',
     'pre': 'code-block',
     'blockquote': 'block-quote',
+    'alert-note': 'alert-note',
+    'alert-tip': 'alert-tip',
+    'alert-important': 'alert-important',
+    'alert-warning': 'alert-warning',
+    'alert-caution': 'alert-caution',
+    'callout-tip': 'callout-tip',
     'heading 1': 'atx-heading 1',
     'heading 2': 'atx-heading 2',
     'heading 3': 'atx-heading 3',
@@ -1456,6 +1463,25 @@ export class Muya {
                 }
             }
 
+            const alertMeta = parseAlertReplacementLabel(label);
+            if (alertMeta) {
+                const content = this.editor.activeContentBlock ?? this.editor.selection.anchorBlock;
+                const existingQuote = content?.closestBlock('block-quote') as Parent | null;
+                if (existingQuote && existingQuote.parent) {
+                    this._withPreservedOffset(() => {
+                        const prevState = existingQuote.getState();
+                        if (prevState.name === 'block-quote') {
+                            const nextQuote = ScrollPage.loadBlock('block-quote').create(this, {
+                                ...prevState,
+                                meta: alertMeta,
+                            });
+                            existingQuote.replaceWith(nextQuote);
+                        }
+                    });
+                    return;
+                }
+            }
+
             this._convertOrInsertBelow(label);
         }
         finally {
@@ -1900,6 +1926,97 @@ export class Muya {
         const newBlock = ScrollPage.loadBlock(label).create(this, newState);
         block.replaceWith(newBlock);
         newBlock.firstContentInDescendant()?.setCursor(0, 0, true);
+    }
+
+    /**
+     * Renumber all pure-numeric footnotes (`[^1]`, `[^2]`, ...) in appearance
+     * order while skipping code blocks, inline code, and Frontmatter, leaving
+     * named footnotes untouched. Runs inside a single history operation so Ctrl+Z
+     * reverts everything in one step.
+     */
+    renumberNumericFootnotes(): boolean {
+        const { scrollPage, history } = this.editor;
+        if (!scrollPage)
+            return false;
+
+        const { mapping, changed } = renumberNumericFootnotes(this.getMarkdown());
+        if (!changed)
+            return false;
+
+        const idMap = new Map<string, string>(mapping.map(item => [item.from, item.to]));
+        const activeBlock = this.editor.activeContentBlock ?? this.editor.selection.anchorBlock;
+        const activeCursor = activeBlock?.getCursor();
+
+        history.runUserOperation(() => {
+            const formatsToUpdate: Array<{ block: Format; nextText: string }> = [];
+            const footnotesToUpdate: Array<{ block: Parent; nextId: string }> = [];
+
+            scrollPage.breadthFirstTraverse((node) => {
+                if (node instanceof Format) {
+                    const nextText = renumberNumericRefsInInlineText(node.text, idMap);
+                    if (nextText !== node.text)
+                        formatsToUpdate.push({ block: node, nextText });
+                    return;
+                }
+
+                if (node.blockName === 'footnote' && node.isParent()) {
+                    const currentId = (node as Parent & { meta?: { identifier?: string } }).meta?.identifier;
+                    const nextId = typeof currentId === 'string'
+                        ? idMap.get(currentId)
+                        : undefined;
+                    if (nextId && nextId !== currentId)
+                        footnotesToUpdate.push({ block: node, nextId });
+                }
+            });
+
+            for (const { block, nextText } of formatsToUpdate) {
+                block.text = nextText;
+                if (block.domNode)
+                    block.update();
+            }
+
+            // Two-phase replacement (`oldId -> tempId -> nextId`) inside the single
+            // history transaction prevents transient duplicate footnote identifiers
+            // when swapping or chaining numeric footnote IDs.
+            const stagedFootnotes: Array<{ block: Parent; nextId: string }> = [];
+            footnotesToUpdate.forEach(({ block, nextId }, index) => {
+                if (!block.parent)
+                    return;
+                const state = block.getState();
+                if (state.name !== 'footnote')
+                    return;
+                const tempFootnote = ScrollPage.loadBlock('footnote').create(this, {
+                    ...state,
+                    meta: { identifier: `__inkiva_fn_tmp_${index}__` },
+                });
+                block.replaceWith(tempFootnote);
+                stagedFootnotes.push({ block: tempFootnote, nextId });
+            });
+
+            for (const { block, nextId } of stagedFootnotes) {
+                if (!block.parent)
+                    continue;
+                const state = block.getState();
+                if (state.name !== 'footnote')
+                    continue;
+                const finalFootnote = ScrollPage.loadBlock('footnote').create(this, {
+                    ...state,
+                    meta: { identifier: nextId },
+                });
+                block.replaceWith(finalFootnote);
+            }
+
+            if (activeBlock && activeBlock.parent && activeCursor) {
+                const maxLen = activeBlock.text.length;
+                activeBlock.setCursor(
+                    Math.min(activeCursor.start.offset, maxLen),
+                    Math.min(activeCursor.end.offset, maxLen),
+                    true,
+                );
+            }
+        });
+
+        return true;
     }
 
     destroy() {

@@ -62,6 +62,13 @@ function buildHtmlOptions(options: Muya['options']) {
  * publishes TSV as `text/plain`, a semantic HTML table for rich targets, and
  * keeps GFM separately for the explicit "Copy as Markdown" command.
  */
+function formatTsvCell(text: string): string {
+    if (/["\t\r\n]/.test(text))
+        return `"${text.replace(/"/g, '""')}"`;
+
+    return text;
+}
+
 function getTableSelectionClipboardData(
     clipboard: Clipboard,
 ): Nullable<IClipboardPayload> {
@@ -79,7 +86,7 @@ function getTableSelectionClipboardData(
         ? getCleanRichClipboardHtml(markdown, buildHtmlOptions(clipboard.muya.options))
         : getClipBoardHtml(markdown, buildHtmlOptions(clipboard.muya.options));
     const text = state.children
-        .map(row => row.children.map(cell => cell.text).join('\t'))
+        .map(row => row.children.map(cell => formatTsvCell(cell.text)).join('\t'))
         .join('\n');
 
     return { html, text, markdown };

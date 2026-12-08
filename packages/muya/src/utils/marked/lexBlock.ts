@@ -4,6 +4,7 @@ import { Marked } from 'marked';
 import compatibleTaskList from './compatibleTaskList';
 import footnoteExtension from './extensions/footnote';
 import mathExtension from './extensions/math';
+import tableMathPipeExtension from './extensions/tableMathPipe';
 import fm from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
 import walkTokens from './walkTokens';
@@ -78,6 +79,7 @@ export function lexBlock(
                 useKatexRender: false,
             }),
         );
+        m.use(tableMathPipeExtension());
     }
 
     if (footnote) {

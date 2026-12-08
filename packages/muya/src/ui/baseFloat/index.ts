@@ -132,6 +132,7 @@ abstract class BaseFloat {
         if (floatBox) {
             Object.assign(floatBox.style, {
                 opacity: 0,
+                pointerEvents: 'none',
                 top: '-9999px',
                 left: '-9999px',
             });
@@ -183,8 +184,10 @@ abstract class BaseFloat {
                     return;
                 Object.assign(floatBox.style, {
                     left: `${x}px`,
+                    right: 'auto',
                     top: `${y}px`,
                     opacity: 1,
+                    pointerEvents: 'auto',
                 });
             });
         });

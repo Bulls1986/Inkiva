@@ -113,6 +113,30 @@ export const quoteBlock = (win: Win): void => {
   transformEditorElement(win, 'blockquote')
 }
 
+export const alertNote = (win: Win): void => {
+  transformEditorElement(win, 'alert-note')
+}
+
+export const alertTip = (win: Win): void => {
+  transformEditorElement(win, 'alert-tip')
+}
+
+export const alertImportant = (win: Win): void => {
+  transformEditorElement(win, 'alert-important')
+}
+
+export const alertWarning = (win: Win): void => {
+  transformEditorElement(win, 'alert-warning')
+}
+
+export const alertCaution = (win: Win): void => {
+  transformEditorElement(win, 'alert-caution')
+}
+
+export const calloutTip = (win: Win): void => {
+  transformEditorElement(win, 'callout-tip')
+}
+
 export const table = (win: Win): void => {
   transformEditorElement(win, 'table')
 }
@@ -128,6 +152,12 @@ export const increaseHeading = (win: Win): void => {
 // --- Commands -------------------------------------------------------------
 
 export const loadParagraphCommands = (commandManager: CommandManager): void => {
+  commandManager.add(COMMANDS.PARAGRAPH_ALERT_NOTE, alertNote)
+  commandManager.add(COMMANDS.PARAGRAPH_ALERT_TIP, alertTip)
+  commandManager.add(COMMANDS.PARAGRAPH_ALERT_IMPORTANT, alertImportant)
+  commandManager.add(COMMANDS.PARAGRAPH_ALERT_WARNING, alertWarning)
+  commandManager.add(COMMANDS.PARAGRAPH_ALERT_CAUTION, alertCaution)
+  commandManager.add(COMMANDS.PARAGRAPH_CALLOUT_TIP, calloutTip)
   commandManager.add(COMMANDS.PARAGRAPH_BULLET_LIST, bulletList)
   commandManager.add(COMMANDS.PARAGRAPH_CODE_FENCE, codeFence)
   commandManager.add(COMMANDS.PARAGRAPH_DEGRADE_HEADING, degradeHeading)

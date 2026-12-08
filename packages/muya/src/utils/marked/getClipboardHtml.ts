@@ -2,10 +2,12 @@ import type { ILexOption } from './types';
 import { Marked } from 'marked';
 import { EXPORT_DOMPURIFY_CONFIG } from '../../config';
 import { sanitize } from '../index';
+import { createAlertBlockquoteExtension } from './alert';
 import cjkEmStrongExtension from './extensions/cjkEmStrong';
 import footnoteExtension from './extensions/footnote';
 import mathExtension from './extensions/math';
 import superSubScriptExtension from './extensions/superSubscript';
+import tableMathPipeExtension from './extensions/tableMathPipe';
 import fm, { frontMatterRender } from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
 import walkTokens from './walkTokens';
@@ -29,6 +31,7 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     // CJK-as-punctuation emphasis flanking (marktext/marktext#4307); keeps the
     // clipboard HTML consistent with the static / export render path.
     marked.use(cjkEmStrongExtension());
+    marked.use(createAlertBlockquoteExtension({ forceOpenCallouts: options.forceOpenCallouts }));
 
     if (math) {
         marked.use(
@@ -37,6 +40,7 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
                 useKatexRender: false,
             }),
         );
+        marked.use(tableMathPipeExtension());
     }
 
     if (superSubScript)

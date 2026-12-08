@@ -109,5 +109,15 @@ export const ko = {
         'Input Front Matter...': '머리말 입력...',
         'Invalid Mathematical Formula': '잘못된 수식',
         'Empty Mathematical Formula': '빈 수식',
+        // Frontmatter & Footnotes (M2)
+        'fields': '개 필드',
+        'Expand source': '소스 펼치기',
+        'Collapse source': '소스 접기',
+        'Footnote': '각주',
+        'Read-only preview': '읽기 전용 미리보기',
+        'Go to & Edit →': '이동 및 편집 →',
+        'Go to': '이동 및 편집 →',
+        'Create': '만들기',
+        'Line': '줄',
     },
 };

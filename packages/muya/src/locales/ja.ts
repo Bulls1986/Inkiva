@@ -109,5 +109,15 @@ export const ja = {
         'Input Front Matter...': 'ヘッダーを入力する...',
         'Invalid Mathematical Formula': '数式が間違っている',
         'Empty Mathematical Formula': '数式がありません',
+        // Frontmatter & Footnotes (M2)
+        'fields': '個のフィールド',
+        'Expand source': 'ソースを展開',
+        'Collapse source': 'ソースを折りたたむ',
+        'Footnote': '脚注',
+        'Read-only preview': '読み取り専用プレビュー',
+        'Go to & Edit →': '移動して編集 →',
+        'Go to': '移動して編集 →',
+        'Create': '作成',
+        'Line': '行',
     },
 };

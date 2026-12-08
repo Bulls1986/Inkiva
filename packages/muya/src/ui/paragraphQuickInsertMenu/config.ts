@@ -24,7 +24,7 @@ import sequenceIcon from '../../assets/icons/sequence/2.png';
 import todoListIcon from '../../assets/icons/todolist/2.png';
 import { isOsx } from '../../config';
 import { isKeyboardEvent } from '../../utils';
-import { svgPath } from '../utils/svgShapes';
+import { svgCircle, svgPath } from '../utils/svgShapes';
 
 const COMMAND_KEY = isOsx ? '⌘' : 'Ctrl';
 const OPTION_KEY = isOsx ? '⌥' : 'Alt';
@@ -254,6 +254,58 @@ export const MENU_CONFIG: IQuickInsertMenuItem[] = [
                     code: 'KeyQ',
                 },
                 icon: quoteIcon,
+            },
+            {
+                title: 'Note Alert',
+                subTitle: '> [!NOTE]',
+                label: 'alert-note',
+                svgIcon: [
+                    svgCircle('8', '8', '6'),
+                    svgPath('M8 7.2v3.6M8 5.2h.01'),
+                ],
+            },
+            {
+                title: 'Tip Alert',
+                subTitle: '> [!TIP]',
+                label: 'alert-tip',
+                svgIcon: [
+                    svgPath('M6 12.5h4M6.5 14h3M8 2a4 4 0 0 0-2.2 7.3c.5.4.7.9.7 1.4v.3h3v-.3c0-.5.2-1 .7-1.4A4 4 0 0 0 8 2Z'),
+                ],
+            },
+            {
+                title: 'Important Alert',
+                subTitle: '> [!IMPORTANT]',
+                label: 'alert-important',
+                svgIcon: [
+                    svgPath('M2.5 3.5h11v7.5H6l-3.5 2.5v-10Z'),
+                    svgPath('M8 5.8v2.6M8 9.8h.01'),
+                ],
+            },
+            {
+                title: 'Warning Alert',
+                subTitle: '> [!WARNING]',
+                label: 'alert-warning',
+                svgIcon: [
+                    svgPath('M8 2.2 14.2 13H1.8L8 2.2Z'),
+                    svgPath('M8 6.2v3.3M8 11.4h.01'),
+                ],
+            },
+            {
+                title: 'Caution Alert',
+                subTitle: '> [!CAUTION]',
+                label: 'alert-caution',
+                svgIcon: [
+                    svgPath('M5.3 2h5.4L14 5.3v5.4L10.7 14H5.3L2 10.7V5.3Z'),
+                    svgPath('M8 5.5v3.2M8 10.7h.01'),
+                ],
+            },
+            {
+                title: 'Collapsible Callout',
+                subTitle: '> [!TIP]+ Title',
+                label: 'callout-tip',
+                svgIcon: [
+                    svgPath('M4 6l4 4 4-4'),
+                ],
             },
             {
                 title: 'Page Break',

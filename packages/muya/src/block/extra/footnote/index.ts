@@ -37,10 +37,12 @@ class Footnote extends Parent {
         backlink.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
-            const target = document.querySelector(
-                `#noteref-${footnote.meta.identifier}`,
-            );
-            target?.scrollIntoView({ behavior: 'smooth' });
+            const refId = `noteref-${footnote.meta.identifier}`;
+            const target = document.getElementById(refId)
+                ?? document.querySelector(`[id="${CSS.escape(refId)}"]`);
+            if (target instanceof HTMLElement) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
         });
         footnote.domNode!.appendChild(backlink);
 

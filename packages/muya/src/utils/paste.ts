@@ -297,14 +297,22 @@ export async function normalizePastedHTML(
     if (rawWrapper)
         cleanExternalPastedDom(rawWrapper);
 
-    // Prevent XSS and sanitize HTML.
+    // Prevent XSS and sanitize HTML. Wrap in a marked container so DOMPurify
+    // does not drop a leading `<table>` wrapper under happy-dom / fragment mode.
+    const innerHtml = rawWrapper ? rawWrapper.innerHTML : html;
     const sanitizedHtml = sanitize(
-        rawWrapper ? rawWrapper.innerHTML : html,
+        `<div id="inkiva-paste-wrapper">${innerHtml}</div>`,
         PREVIEW_DOMPURIFY_CONFIG,
         false,
     ) as string;
     const tempWrapper = document.createElement('div');
     tempWrapper.innerHTML = sanitizedHtml;
+    if (
+        tempWrapper.children.length === 1
+        && tempWrapper.firstElementChild?.id === 'inkiva-paste-wrapper'
+    ) {
+        tempWrapper.innerHTML = tempWrapper.firstElementChild.innerHTML;
+    }
 
     // Special process for turndown.js, needed for Number app on macOS.
     const tables = Array.from(tempWrapper.querySelectorAll('table'));
@@ -320,20 +328,28 @@ export async function normalizePastedHTML(
                 cell.replaceWith(th);
             });
         }
-        const paragraphs = Array.from(table.querySelectorAll('p'));
-
-        for (const p of paragraphs) {
+        const cellBlocks = Array.from(table.querySelectorAll('td p, th p, td div, th div'));
+        for (const block of cellBlocks) {
+            const parentCell = block.parentElement;
+            const hasMoreContent = block.nextElementSibling !== null
+                || (block.nextSibling?.textContent?.trim() ?? '') !== '';
             const span = document.createElement('span');
-            span.innerHTML = p.innerHTML;
-            p.replaceWith(span);
+            span.innerHTML = block.innerHTML;
+            if (parentCell && (parentCell.tagName === 'TD' || parentCell.tagName === 'TH') && hasMoreContent) {
+                const br = document.createElement('br');
+                block.replaceWith(span, br);
+            }
+            else {
+                block.replaceWith(span);
+            }
         }
 
-        const tds = table.querySelectorAll('td');
+        const tableCells = table.querySelectorAll('td, th');
 
-        for (const td of tds) {
-            const rawHtml = td.innerHTML;
-            if (/<br>/.test(rawHtml))
-                td.innerHTML = rawHtml.replace(/<br>/g, '&lt;br&gt;');
+        for (const cell of tableCells) {
+            const rawHtml = cell.innerHTML;
+            if (/<br\b/i.test(rawHtml))
+                cell.innerHTML = rawHtml.replace(/<br\s*\/?>/gi, '&lt;br&gt;');
         }
     }
 
