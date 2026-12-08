@@ -3,6 +3,7 @@
 This directory contains cross-cutting engineering audits and evidence records. Open the specific record when working on its subject; do not preload the full history for unrelated tasks.
 
 ## Release and version records
+- [v0.9.0 version bump](V0.9.0-VERSION-BUMP.md) — manifest alignment, updated version-bound tests, documentation closeout, and publication status.
 - [v0.8.0 version bump](V0.8.0-VERSION-BUMP.md) — manifest alignment, updated version-bound tests, documentation closeout, and publication status.
 - [v0.7.1 version bump](V0.7.1-VERSION-BUMP.md) — manifest alignment, updated version-bound tests, documentation closeout, and publication status.
 - [v0.7.0 version bump](V0.7.0-VERSION-BUMP.md) — manifest alignment, updated version-bound tests, documentation closeout, and publication status.

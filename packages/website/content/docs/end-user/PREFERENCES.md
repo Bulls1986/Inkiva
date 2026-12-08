@@ -39,7 +39,7 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | codeFontSize                       | Number  | `14`               | Font size inside code blocks, from `12` to `28`.                                                                 |
 | codeFontFamily                     | String  | `DejaVu Sans Mono` | Code-block font family.                                                                                          |
 | codeBlockLineNumbers               | Boolean | `false`            | Show line numbers inside code blocks.                                                                            |
-| trimUnnecessaryCodeBlockEmptyLines | Boolean | `true`             | Trim empty lines at the beginning and end of code blocks.                                                       |
+| trimUnnecessaryCodeBlockEmptyLines | Boolean | `false`            | Trim empty lines at the beginning and end of code blocks (existing profiles keep their saved value). |
 | autoPairBracket                    | Boolean | `true`             | Auto-close brackets while editing.                                                                               |
 | autoPairMarkdownSyntax             | Boolean | `true`             | Auto-close Markdown delimiters while editing.                                                                    |
 | autoPairQuote                      | Boolean | `true`             | Auto-close quotation marks while editing.                                                                       |
@@ -52,6 +52,7 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | hideQuickInsertHint                | Boolean | `false`            | Hide the empty-paragraph hint for the `/` quick-insert menu.                                                    |
 | hideLinkPopup                      | Boolean | `false`            | Hide the link popup shown when hovering over a link.                                                            |
 | autoCheck                          | Boolean | `false`            | Automatically check related task items when one is toggled.                                                     |
+| wordCountExcludeFrontmatter        | Boolean | `true`             | Exclude YAML frontmatter from document word count.                                                               |
 
 The Editor page exposes the writing-surface controls described above:
 
@@ -68,7 +69,7 @@ The Editor page exposes the writing-surface controls described above:
 | listIndentation              | Mixed   | `1`     | List indentation: `dfm`, `tab`, or a number from `1` to `4`.                                            |
 | frontmatterType              | String  | `-`     | Front matter delimiter: `-` (YAML), `+` (TOML), `;` (JSON), or `{` (JSON).                              |
 | superSubScript               | Boolean | `false` | Enable pandoc-style superscript and subscript syntax.                                                   |
-| footnote                     | Boolean | `false` | Enable footnote syntax.                                                                                  |
+| footnote                     | Boolean | `true`  | Enable footnote syntax (existing profiles keep their saved value).                                      |
 | isHtmlEnabled                | Boolean | `true`  | Render inline HTML.                                                                                      |
 | isGitlabCompatibilityEnabled | Boolean | `false` | Enable GitLab compatibility mode.                                                                        |
 | sequenceTheme                | String  | `hand`  | Sequence-diagram style: `hand` or `simple`.                                                              |
@@ -90,6 +91,7 @@ The Editor page exposes the writing-surface controls described above:
 | spellcheckerEnabled    | Boolean | `false` | Enable spell checking.                                                          |
 | spellcheckerNoUnderline | Boolean | `false` | Keep spell checking enabled without underlining misspelled words.               |
 | spellcheckerLanguage   | String  | `en-US` | Default spell-checking language, using a BCP-47 language tag.                   |
+| spellcheckerLanguages  | Array of Strings | `["en-US"]` | Enabled spell-checking languages for parallel checking.          |
 
 ## Image
 
@@ -98,7 +100,10 @@ The Editor page exposes the writing-surface controls described above:
 | imageInsertAction            | String  | `path`  | Default local-image action: `upload`, `folder`, or `path`.                                  |
 | imagePreferRelativeDirectory | Boolean | `false` | Prefer copying images into a relative directory.                                            |
 | imageRelativeDirectoryBase   | String  | `file`  | Anchor relative images to the document (`file`) or project root (`folder`).                |
-| imageRelativeDirectoryName   | String  | `assets`| Folder name or path for copied images. Supports the `${filename}` variable.                 |
+| imageRelativeDirectoryName   | String  | `assets`            | Folder name or path for copied images. Supports the `${filename}` variable.                 |
+| imageNamingPreset            | String  | `timestamp`         | Default filename preset when pasting or saving local images (`timestamp`, `filename-timestamp`, `prompt`). |
+| imageNamingTemplate          | String  | `image-${timestamp}` | Filename template applied to pasted images.                                                |
+| imagePromptRenameOnPaste     | Boolean | `false`             | Prompt for an image filename after pasting an image.                                        |
 
 ## Editable via file
 
@@ -111,6 +116,7 @@ The following entries are marked `--internal` in the schema. They have no settin
 | sideBarVisibility     | Boolean | `true`  | Initial sidebar visibility.                                               |
 | tabBarVisibility      | Boolean | `true`  | Initial tab-bar visibility.                                               |
 | sourceCodeModeEnabled | Boolean | `false` | Initial source-code mode.                                                 |
+| pinOutlineRight       | Boolean | `false` | Pin Outline to a right sidebar when window width is `>=1200px`.            |
 
 ### General (internal)
 

@@ -15,7 +15,7 @@ Use **Search** in the sidebar to search the opened folder, or **Quick Open** (<k
 The optional sidebar is organized around the current document and folder:
 
 - **Files** shows the opened folder tree and its **Opened Files** subsection.
-- **Search** searches the opened folder with filters for the search mode.
+- **Search** searches the opened folder with filters for the search mode, and expands cross-file batch replace with live regex validation, selection checkboxes, inline diff preview, and protection snapshots.
 - **Outline** shows headings from the selected document.
 - **Links** (Document Info) provides **Links** (**Backlinks** and **Broken Markdown Links**) and **History** (**Named Checkpoints** and **Local History**). On the Windows v0.8.0 UI, the fourth sidebar tab opens the Document Info panel directly.
 
@@ -87,7 +87,7 @@ For detailed editing and repair steps, see [Editing in depth](EDITING.md).
 
 ## Outline, document history and recovery
 
-The **Outline** sidebar follows headings in the active document. Click a heading to navigate, or use keyboard focus and arrow-key navigation; press <kbd>Enter</kbd> to activate the focused heading. On long documents, only the relevant outline rows may be mounted at once. Focus the **Outline tree container** (the keyboard focus owner), then use **Arrow Up/Down**, **Home/End**, and **Enter**. Focusing a virtualized individual heading row is not equivalent to keyboard-focusing the tree itself. In the tested 360-heading document, **End** and **Arrow Up** revealed the final rows while the editor remained at scroll position 0; **Enter** then navigated to the chosen heading.
+The **Outline** sidebar follows headings in the active document. On windows at least `1200px` wide, **View → Pin Outline Right** pins the Outline on the right opposite the left sidebar (automatically collapsing below `1200px` while preserving your preference). Click a heading to navigate, or use keyboard focus and arrow-key navigation; press <kbd>Enter</kbd> to activate the focused heading. On long documents, only the relevant outline rows may be mounted at once. Focus the **Outline tree container** (the keyboard focus owner), then use **Arrow Up/Down**, **Home/End**, and **Enter**. Focusing a virtualized individual heading row is not equivalent to keyboard-focusing the tree itself. In the tested 360-heading document, **End** and **Arrow Up** revealed the final rows while the editor remained at scroll position 0; **Enter** then navigated to the chosen heading.
 
 ![Real Windows v0.8.0 outline keyboard focus on a heading near the end of a 360-heading document, while the editor stays at the beginning](../assets/inkiva-outline-keyboard.png)
 

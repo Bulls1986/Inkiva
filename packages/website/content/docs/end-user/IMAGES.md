@@ -24,7 +24,7 @@ When relative image placement is enabled, Inkiva can place new images in a folde
 
 The destination must be writable. If a saved file needs a relative asset, Inkiva resolves that destination from **that file's directory**, not from the application's working directory. When the document is untitled, a relative image source without a reliable document anchor cannot be resolved: save the Markdown file first or choose an available absolute/local-storage insertion action.
 
-For imported files, Inkiva uses collision-safe creation so repeated pastes of similarly named images do not silently overwrite an existing asset. An image reference is inserted only after its file operation succeeds.
+For imported files, Inkiva uses collision-safe creation so repeated pastes of similarly named images do not silently overwrite an existing asset. Configure **Preferences → Image** to choose a paste naming preset or custom template (`${filename}`, `${date}`, `${timestamp}`, `${hash8}`), or enable optional rename prompting on paste. When you rename or move a Markdown document whose matching `.assets` folder has local references, Inkiva can rename the asset folder before atomically updating relative image links. An image reference is inserted only after its file operation succeeds.
 
 ## Edit, resize or repair an image
 
@@ -41,7 +41,7 @@ An isolated real-app test changed `![Broken image](./missing.png)` to `![Broken 
 - An in-progress replacement should not overwrite a newer edit made while the image operation was running.
 - Switch to **View → Source Code Mode** to inspect or edit the exact `![alt](path)` syntax if the visual preview does not resolve.
 
-Images use the normal Markdown history and save/reopen flow. The editor does **not** automatically crawl your disk, delete unused assets or repair image paths across all documents in the opened folder. **Broken Markdown Links** diagnostics check relative Markdown *document* targets in the opened folder, not missing image files.
+Images use the normal Markdown history and save/reopen flow. The editor does **not** automatically crawl or delete unused assets in the background, and **Broken Markdown Links** diagnostics check relative Markdown *document* targets rather than missing images. When you want to reclaim unused local image files intentionally, run **File → Clean Unused Images** (also available via the **Command Palette** and **Links** sidebar): the fail-closed scanner checks both on-disk files and open unsaved tabs, ignores fenced code blocks and dynamic path expressions, skips unreadable files, and moves only explicitly confirmed unused assets to the OS Trash / Recycle Bin.
 
 ## Portability and troubleshooting
 
