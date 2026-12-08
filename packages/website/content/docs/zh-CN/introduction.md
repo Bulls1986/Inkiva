@@ -1,6 +1,6 @@
 # Inkiva 中文使用手册
 
-Inkiva（墨映）是免费开源的所见即所得 Markdown 桌面编辑器，面向 **Windows x64、macOS Intel 和 Apple Silicon**。它直接打开、编辑并保存普通的 CommonMark / GitHub Flavored Markdown 文件，不需要账号、云服务或专有工作区格式。
+Inkiva（墨映）是免费开源的所见即所得 Markdown 桌面编辑器，面向 **Windows x64、macOS Intel 和 Apple Silicon**。它直接打开、编辑并保存普通的 CommonMark / GitHub Flavored Markdown 文件，不需要账号、云服务或私有数据库格式。
 
 ## 从这里开始
 
@@ -9,7 +9,7 @@ Inkiva（墨映）是免费开源的所见即所得 Markdown 桌面编辑器，�
 3. 阅读[编辑操作](./editing.md)：Markdown、表格、链接、反向链接和断链修复。
 4. 按需配置[图片](./images.md)、[偏好设置](./preferences.md)和[快捷键](./key-bindings.md)。
 
-如果遇到问题，先查看[常见问题](./faq.md)。本手册沿用桌面应用现有的功能入口；英文 UI 的实际菜单名称以当前安装版本为准。
+如果遇到问题，先查看[常见问题](./faq.md)。正在选型比较？查看 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 或 [Inkiva vs MarkText 上游差异对比](/zh-CN/compare/marktext/)。本手册沿用桌面应用现有的功能入口；英文 UI 的实际菜单名称以当前安装版本为准。
 
 ## 重要原则
 
