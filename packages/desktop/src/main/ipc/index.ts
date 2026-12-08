@@ -13,6 +13,10 @@ import { registerDocumentIntelligenceHandlers } from './documentIntelligence'
 import { registerRecoveryHandlers } from './recovery'
 import { registerCollapseStateHandlers } from './collapseState'
 import { registerPdfPreviewHandlers } from './pdfPreview'
+import { registerOrphanImagesHandlers } from './orphanImages'
+import { registerAssetsRenameHandlers } from './assetsRename'
+import { registerBatchReplaceHandlers } from './batchReplace'
+import { registerHtmlExportHandlers } from './htmlExport'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -30,4 +34,8 @@ export const registerSandboxIpcHandlers = (): void => {
   registerRecoveryHandlers()
   registerCollapseStateHandlers()
   registerPdfPreviewHandlers()
+  registerOrphanImagesHandlers()
+  registerAssetsRenameHandlers()
+  registerBatchReplaceHandlers()
+  registerHtmlExportHandlers()
 }

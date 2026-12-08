@@ -48,9 +48,21 @@ import type {
   PdfPreviewSaveResponse,
   PdfResolvedImageDimension
 } from './pdfPreview'
+import type {
+  HTML_EXPORT_CHANNELS,
+  HtmlExportInspectRequest,
+  HtmlExportInspectResult
+} from './htmlExport'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
+import type {
+  AssetsRenameExecuteRequest,
+  AssetsRenameExecuteResult,
+  AssetsRenameInspectRequest,
+  AssetsRenameInspectResult,
+  AssetsRenameOpenTabInput
+} from './assetsRename'
 import {
   type PERFORMANCE_EVENT_CHANNEL,
   type PERFORMANCE_FRAME_SAMPLE_CHANNEL
@@ -77,9 +89,42 @@ import type {
   RenameRepairPlan,
   WorkspaceLinkIndexResult
 } from './documentIntelligence'
+import type {
+  OrphanImageScanRequest,
+  OrphanImageScanResult,
+  OrphanImageTrashRequest,
+  OrphanImageTrashResult
+} from './orphanImages'
+import type {
+  BatchReplaceApplyRequest,
+  BatchReplaceApplyResult,
+  BatchReplacePatternValidation,
+  BatchReplacePreviewRequest,
+  BatchReplacePreviewResult,
+  BatchReplaceSearchOptions
+} from './batchReplace'
 
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
+
+export interface SpellcheckerDictionaryStatus {
+  isOsx: boolean
+  availableLanguages: string[]
+  cachedLanguages: string[]
+  activeLanguages: string[]
+}
+
+export interface SpellcheckerSetLanguagesResult {
+  ok: boolean
+  applied: string[]
+  error?: string
+}
+
+export interface SpellcheckerDictionaryEventPayload {
+  type: 'download-begin' | 'download-success' | 'download-failure'
+  languageCode: string
+  revertedTo?: string[]
+}
 
 export interface KeybindingPreferences {
   defaultKeybindings: Map<string, string>
@@ -241,7 +286,40 @@ export interface IpcInvokeChannels {
     args: []
     ret: LocalHistoryPruneResult
   }
+  'mt::orphan-images::scan': {
+    args: [request: OrphanImageScanRequest]
+    ret: OrphanImageScanResult
+  }
+  'mt::orphan-images::trash': {
+    args: [request: OrphanImageTrashRequest]
+    ret: OrphanImageTrashResult
+  }
+  'mt::batch-replace::validate-pattern': {
+    args: [
+      options: Pick<
+        BatchReplaceSearchOptions,
+        'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+      >
+    ]
+    ret: BatchReplacePatternValidation
+  }
+  'mt::batch-replace::preview': {
+    args: [request: BatchReplacePreviewRequest]
+    ret: BatchReplacePreviewResult
+  }
+  'mt::batch-replace::apply': {
+    args: [request: BatchReplaceApplyRequest]
+    ret: BatchReplaceApplyResult
+  }
+  'mt::batch-replace::cancel': {
+    args: [planId: string]
+    ret: boolean
+  }
   'mt::ask-for-image-path': { args: []; ret: string }
+  [HTML_EXPORT_CHANNELS.inspect]: {
+    args: [request: HtmlExportInspectRequest]
+    ret: HtmlExportInspectResult
+  }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
@@ -252,6 +330,10 @@ export interface IpcInvokeChannels {
   'mt::fs-trash-item': { args: [pathname: string]; ret: void }
   'mt::fs::copy': { args: [src: string, dest: string]; ret: void }
   'mt::fs::copy-new': { args: [src: string, dest: string]; ret: void }
+  'mt::fs::copy-image-unique': {
+    args: [input: { outputDir: string; baseName: string; ext?: string; srcPath: string }]
+    ret: { filePath: string; fileName: string }
+  }
   'mt::fs::empty-dir': { args: [path: string]; ret: void }
   'mt::fs::ensure-dir': { args: [path: string]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }
@@ -266,6 +348,19 @@ export interface IpcInvokeChannels {
   'mt::fs::unlink': { args: [path: string]; ret: void }
   'mt::fs::write-file': { args: [path: string, data: string | Uint8Array]; ret: void }
   'mt::fs::write-file-new': { args: [path: string, data: string | Uint8Array]; ret: void }
+  'mt::fs::save-image-unique': {
+    args: [input: { outputDir: string; baseName: string; ext?: string; data: unknown }]
+    ret: { filePath: string; fileName: string }
+  }
+  'mt::pick-move-destination': { args: [defaultPath: string]; ret: string | null }
+  'mt::assets-rename::inspect': {
+    args: [request: AssetsRenameInspectRequest]
+    ret: AssetsRenameInspectResult
+  }
+  'mt::assets-rename::execute': {
+    args: [request: AssetsRenameExecuteRequest & { tabId?: string }]
+    ret: AssetsRenameExecuteResult
+  }
   'mt::i18n::is-supported': { args: [lang: string]; ret: boolean }
   'mt::i18n::load': { args: [language: string]; ret: Record<string, unknown> }
   'mt::i18n::supported': { args: []; ret: string[] }
@@ -282,8 +377,10 @@ export interface IpcInvokeChannels {
   'mt::shell::open-path': { args: [fullPath: string]; ret: string }
   'mt::spellchecker-get-available-dictionaries': { args: []; ret: string[] }
   'mt::spellchecker-get-custom-dictionary-words': { args: []; ret: string[] }
+  'mt::spellchecker-get-dictionary-status': { args: []; ret: SpellcheckerDictionaryStatus }
   'mt::spellchecker-remove-word': { args: [word: string]; ret: boolean }
-  'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: void }
+  'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: boolean | void }
+  'mt::spellchecker-set-languages': { args: [languages: string[]]; ret: SpellcheckerSetLanguagesResult }
   'mt::spellchecker-switch-language': { args: [language: string]; ret: void }
   'mt::uploader::pick-picgo-app': { args: []; ret: string }
   'mt::uploader::test-picgo-app': { args: [picgoAppPath: string]; ret: string }
@@ -314,6 +411,7 @@ export interface IpcSendChannels {
   'menu-add-recently-used': [filePath: string]
   'menu-clear-recently-used': []
   'mt::add-recently-used-document': [filePath: string]
+  'mt::assets-rename::tabs-probe-response': [requestId: string, tabs: AssetsRenameOpenTabInput[]]
   'mt::app-try-quit': []
   'mt::check-for-update': []
   'mt::ask-for-image-auto-path': [payload: unknown]
@@ -364,6 +462,7 @@ export interface IpcSendChannels {
       pathname: string
       pageOptions: PageOptions
       reuseLastPath?: boolean
+      selfContained?: boolean
     }
   ]
   'mt::response-file-move-to': [payload: { id: string; pathname: string }]
@@ -460,9 +559,11 @@ export interface IpcMainEventChannels {
   'language-changed': [language: string]
   'mt::about-dialog': []
   'mt::ask-for-close': []
+  'mt::assets-rename::tabs-probe-request': [requestId: string]
   'mt::bootstrap-editor': [config: BootstrapEditorConfig]
   'mt::cm-copy-as-html': []
   'mt::cm-copy-as-markdown': []
+  'mt::cm-copy-as-plain-text': []
   'mt::cm-copy-as-rich': []
   'mt::cm-insert-paragraph': [direction: 'before' | 'after']
   'mt::cm-paste-as-plain-text': []
@@ -498,6 +599,7 @@ export interface IpcMainEventChannels {
   'mt::new-untitled-tab': [selected?: boolean, markdown?: string]
   'mt::open-directory': [directoryPath: string]
   'mt::open-local-history': []
+  'mt::open-orphan-images': []
   'mt::open-recovery-center': []
   'mt::show-import-dialog': []
   'mt::quick-export-pdf': []
@@ -515,6 +617,7 @@ export interface IpcMainEventChannels {
   'mt::rg::match': [payload: unknown]
   'mt::rg::progress': [payload: unknown]
   'mt::screenshot-captured': [filePath: string]
+  'mt::spellchecker-dictionary-event': [payload: SpellcheckerDictionaryEventPayload]
   'mt::set-line-ending': [lineEnding: LineEnding]
   'mt::set-pathname': [
     payload: {

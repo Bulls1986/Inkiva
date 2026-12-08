@@ -1,6 +1,7 @@
 import type { TBlockToken } from '../utils/marked/types';
 import type {
     IAtxHeadingState,
+    IBlockQuoteState,
     IBulletListState,
     IListItemState,
     IOrderListState,
@@ -14,6 +15,7 @@ import { firstWordOfInfo } from '../utils';
 import { getDiagramType } from '../utils/diagram/languages';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
+import { extractAlertFromParagraphText } from '../utils/marked/alert';
 import { TokenWorklist } from './tokenWorklist';
 
 const debug = logger('import markdown: ');
@@ -153,16 +155,49 @@ export class MarkdownToState {
             }
 
             case 'blockquote': {
-                state = {
-                    name: 'block-quote' as const,
-                    children: [],
-                };
-                currentParent.push(state);
-                parentList.push(state.children);
+                const quoteTokens = [...(token.tokens as TBlockToken[])];
+                const firstTok = quoteTokens[0];
+                let quoteMeta: IBlockQuoteState['meta'];
+                if (firstTok?.type === 'paragraph') {
+                    const extracted = extractAlertFromParagraphText(firstTok.text ?? '');
+                    if (extracted) {
+                        quoteMeta = extracted.meta;
+                        if (extracted.hasBodyLine) {
+                            quoteTokens[0] = {
+                                ...firstTok,
+                                text: extracted.remainingText,
+                            };
+                        }
+                        else if (quoteTokens.length > 1) {
+                            quoteTokens.shift();
+                        }
+                        else {
+                            quoteTokens[0] = {
+                                ...firstTok,
+                                raw: '',
+                                text: '',
+                            };
+                        }
+                    }
+                }
+
+                const quoteState: IBlockQuoteState = quoteMeta
+                    ? {
+                            name: 'block-quote' as const,
+                            meta: quoteMeta,
+                            children: [],
+                        }
+                    : {
+                            name: 'block-quote' as const,
+                            children: [],
+                        };
+                state = quoteState;
+                currentParent.push(quoteState);
+                parentList.push(quoteState.children);
                 tokens.prepend([
                     { type: 'block-end', tokenType: 'blockquote' },
                 ]);
-                tokens.prepend(token.tokens as TBlockToken[]);
+                tokens.prepend(quoteTokens);
                 break;
             }
 

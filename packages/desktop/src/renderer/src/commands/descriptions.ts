@@ -28,6 +28,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // File management
   'file.move-file': 'commands.file.moveFile',
   'file.rename-file': 'commands.file.renameFile',
+  'file.clean-unused-images': 'commands.file.cleanUnusedImages',
   'file.toggle-auto-save': 'commands.file.toggleAutoSave',
 
   // File settings
@@ -57,6 +58,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'edit.cut': 'commands.edit.cut',
   'edit.copy': 'commands.edit.copy',
   'edit.paste': 'commands.edit.paste',
+  'edit.copy-as-plain-text': 'commands.edit.copyAsPlainText',
   'edit.copy-as-rich': 'commands.edit.copyAsRich',
   'edit.copy-as-markdown': 'commands.edit.copyAsMarkdown',
   'edit.copy-as-html': 'commands.edit.copyAsHtml',
@@ -69,6 +71,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // Paragraph operations
   'edit.create-paragraph': 'commands.edit.createParagraph',
   'edit.delete-paragraph': 'commands.edit.deleteParagraph',
+  'edit.renumber-footnotes': 'commands.edit.renumberFootnotes',
 
   // Find and replace
   'edit.find': 'commands.edit.find',
@@ -97,6 +100,12 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'paragraph.table': 'commands.paragraph.table',
   'paragraph.code-fence': 'commands.paragraph.codeFence',
   'paragraph.quote-block': 'commands.paragraph.quoteBlock',
+  'paragraph.alert-note': 'commands.paragraph.alertNote',
+  'paragraph.alert-tip': 'commands.paragraph.alertTip',
+  'paragraph.alert-important': 'commands.paragraph.alertImportant',
+  'paragraph.alert-warning': 'commands.paragraph.alertWarning',
+  'paragraph.alert-caution': 'commands.paragraph.alertCaution',
+  'paragraph.callout-tip': 'commands.paragraph.calloutTip',
   'paragraph.math-block': 'commands.paragraph.mathBlock',
   'paragraph.html-block': 'commands.paragraph.htmlBlock',
 
@@ -167,6 +176,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.toggle-statusbar': 'commands.view.toggleStatusbar',
   'view.toggle-split-editor': 'commands.view.splitEditor',
   'view.toggle-toc': 'commands.view.toggleToc',
+  'view.pin-outline-right': 'commands.view.pinOutlineRight',
   'view.toggle-section-fold': 'commands.view.toggleSectionFold',
   'view.fold-all': 'commands.view.foldAll',
   'view.unfold-all': 'commands.view.unfoldAll',

@@ -8,6 +8,9 @@ import type { BrowserWindowConstructorOptions } from 'electron'
 import { isChildOfDirectory } from 'common/filesystem/paths'
 import type { IUserPreferences } from '@shared/types/preferences'
 import type { KeybindingPreferences } from '@shared/types/ipc'
+import { setOrphanImagesContext } from '../ipc/orphanImages'
+import type { BatchReplaceOpenTabInput } from '@shared/types/batchReplace'
+import { setBatchReplaceContext } from '../ipc/batchReplace'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { normalizeAndResolvePath } from '../filesystem'
@@ -28,6 +31,7 @@ import { setLanguage, t } from '../i18n'
 import { saveUnsavedFilesForUpdate } from '../menu/actions/file'
 import { ShutdownCoordinator } from '../update/ShutdownCoordinator'
 import { RendererUpdatePreflight } from '../update/RendererUpdatePreflight'
+import { setAssetsRenameEditorWindowsProvider } from '../ipc/assetsRename'
 import { MacReleaseChecker } from '../update/MacReleaseChecker'
 import { E2EUpdateProvider, isE2EUpdateScenario } from '../update/E2EUpdateProvider'
 import { UpdateManager } from '../update/UpdateManager'
@@ -981,7 +985,49 @@ class App {
 
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
-    registerSpellcheckerListeners()
+    registerSpellcheckerListeners({ preferences: this._accessor.preferences })
+    setOrphanImagesContext({
+      getOtherWindowOpenTabs: async(excludeScopeId) => {
+        const { collectOtherWindowOpenTabs } = await import('../orphanImages/orphanImageService')
+        return collectOtherWindowOpenTabs(
+          this._windowManager.getWindowsByType(WindowType.EDITOR),
+          (browserWin) => this._updatePreflight.request(browserWin as BrowserWindow),
+          excludeScopeId,
+          log
+        )
+      }
+    })
+    setAssetsRenameEditorWindowsProvider(() => this._getEditorBrowserWindows())
+    setBatchReplaceContext({
+      getShutdownCoordinator: () => this._accessor.shutdownCoordinator,
+      getOtherWindowOpenTabs: async(excludeScopeId) => {
+        const tabs: BatchReplaceOpenTabInput[] = []
+        const editors = this._windowManager.getWindowsByType(WindowType.EDITOR)
+        for (const { id, win } of editors) {
+          const browserWin = win.browserWindow
+          if (!browserWin || browserWin.isDestroyed()) continue
+          if (excludeScopeId !== undefined && browserWin.webContents.id === excludeScopeId) {
+            continue
+          }
+          try {
+            const unsavedFiles = await this._updatePreflight.request(browserWin)
+            for (const file of unsavedFiles) {
+              if (!file.pathname) continue
+              tabs.push({
+                windowId: id,
+                tabId: file.id,
+                pathname: file.pathname,
+                markdown: file.markdown,
+                isSaved: false
+              })
+            }
+          } catch (error) {
+            log.warn(`Unable to query unsaved tabs for editor window ${id}:`, error)
+          }
+        }
+        return tabs
+      }
+    })
 
     // Handle language setting requests
     ipcMain.on('mt::get-current-language', (event) => {

@@ -45,16 +45,22 @@ export interface IUserPreferences {
   frontmatterType?: '-' | ';' | '+' | '{'
   superSubScript?: boolean
   footnote?: boolean
+  wordCountExcludeFrontmatter?: boolean
   isHtmlEnabled?: boolean
   isGitlabCompatibilityEnabled?: boolean
   theme?: string
   spellcheckerEnabled?: boolean
   spellcheckerNoUnderline?: boolean
   spellcheckerLanguage?: string
+  spellcheckerLanguages?: string[]
+  pinOutlineRight?: boolean
   imageInsertAction?: 'upload' | 'folder' | 'path'
   imagePreferRelativePath?: boolean
   imageFolderPath?: string
   screenshotFolderPath?: string
+  imageNamingPreset?: 'timestamp' | 'filename-timestamp' | 'prompt'
+  imageNamingTemplate?: string
+  imagePromptRenameOnPaste?: boolean
   imageBed?: { selected?: string; [key: string]: unknown }
   imageBedAlias?: { [key: string]: unknown }
   watcher?: { usePolling?: boolean; [key: string]: unknown }

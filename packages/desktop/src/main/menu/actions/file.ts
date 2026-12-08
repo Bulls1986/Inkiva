@@ -24,6 +24,7 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import { normalizeAndResolvePath, writeFile } from '../../filesystem'
+import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeMarkdownFile } from '../../filesystem/markdown'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
 import pandoc from '../../utils/pandoc'
@@ -68,13 +69,14 @@ interface ExportPayload {
   pathname?: string
   title?: string
   reuseLastPath?: boolean
+  selfContained?: boolean
 }
 
 const lastExportTargets = new WeakMap<BrowserWindow, LastExportTarget>()
 
 // Handle the export response from renderer process.
 const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): Promise<void> => {
-  const { type, content, pathname, title, reuseLastPath = false } = payload
+  const { type, content, pathname, title, reuseLastPath = false, selfContained = false } = payload
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
@@ -114,9 +116,22 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
       if (!content) {
         throw new Error('No HTML content found.')
       }
-      await writeFile(filePath, content, extension!, 'utf8')
-      lastExportTargets.set(win, { type, filePath })
-      win.webContents.send('mt::export-success', { type, filePath })
+      let exportedPath = filePath
+      let missingImageCount = 0
+      if (type === 'styledHtml' && selfContained) {
+        exportedPath = !extension || filePath.endsWith(extension) ? filePath : `${filePath}${extension}`
+        const result = await writeSelfContainedHtmlFile({
+          filePath: exportedPath,
+          html: content,
+          selfContained: true,
+          baseDir: pathname ? path.dirname(pathname) : null
+        })
+        missingImageCount = result.missingCount
+      } else {
+        await writeFile(filePath, content, extension!, 'utf8')
+      }
+      lastExportTargets.set(win, { type, filePath: exportedPath })
+      win.webContents.send('mt::export-success', { type, filePath: exportedPath, missingImageCount })
     } catch (err) {
       log.error('Error while exporting:', err)
       const ERROR_MSG =
@@ -641,6 +656,22 @@ interface RenamePayload {
   newPathname: string
 }
 
+ipcMain.handle('mt::pick-move-destination', async(e, defaultPath: string) => {
+  const win = BrowserWindow.fromWebContents(e.sender)
+  if (!win) {
+    return null
+  }
+  const { filePath, canceled } = await dialog.showSaveDialog(win, {
+    buttonLabel: 'Move to',
+    nameFieldLabel: 'Filename:',
+    defaultPath
+  })
+  if (canceled || !filePath) {
+    return null
+  }
+  return filePath
+})
+
 ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) => {
   if (pathname === newPathname) return
   const win = BrowserWindow.fromWebContents(e.sender)
@@ -648,33 +679,59 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
     return
   }
 
-  const doRename = (): void => {
-    fsRename(pathname, newPathname, (err: NodeJS.ErrnoException | null) => {
-      if (err) {
-        log.error(`mt::rename: Cannot rename "${pathname}" to "${newPathname}".\n${err.stack}`)
-        e.sender.send('mt::show-notification', {
-          title: 'Rename failed',
-          type: 'error',
-          message: err.message
-        })
-        return
-      }
+  const isCaseOnly =
+    path.resolve(pathname) !== path.resolve(newPathname) &&
+    path.resolve(pathname).toLowerCase() === path.resolve(newPathname).toLowerCase()
 
-      ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
-      e.sender.send('mt::set-pathname', {
-        id,
-        pathname: newPathname,
-        filename: path.basename(newPathname),
-        identityMove: {
-          fromPath: pathname,
-          pathKind: 'file'
-        }
-      })
+  const finishRenameSuccess = (): void => {
+    ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)
+    e.sender.send('mt::set-pathname', {
+      id,
+      pathname: newPathname,
+      filename: path.basename(newPathname),
+      identityMove: {
+        fromPath: pathname,
+        pathKind: 'file'
+      }
     })
   }
 
-  if (!(await exists(newPathname))) {
-    doRename()
+  const doRename = async(): Promise<void> => {
+    try {
+      if (isCaseOnly) {
+        const parsed = path.parse(newPathname)
+        const tmpPath = path.join(
+          parsed.dir,
+          `.inkiva-rename-tmp-${Date.now()}-${process.pid}${parsed.ext}`
+        )
+        await fsRename(pathname, tmpPath)
+        try {
+          await fsRename(tmpPath, newPathname)
+        } catch (step2Err) {
+          try {
+            await fsRename(tmpPath, pathname)
+          } catch {
+            // Best-effort rollback
+          }
+          throw step2Err
+        }
+      } else {
+        await fsRename(pathname, newPathname)
+      }
+      finishRenameSuccess()
+    } catch (err) {
+      const errorObj = err instanceof Error ? err : new Error(String(err))
+      log.error(`mt::rename: Cannot rename "${pathname}" to "${newPathname}".\n${errorObj.stack}`)
+      e.sender.send('mt::show-notification', {
+        title: 'Rename failed',
+        type: 'error',
+        message: errorObj.message
+      })
+    }
+  }
+
+  if (isCaseOnly || !(await exists(newPathname))) {
+    await doRename()
   } else {
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning',
@@ -686,7 +743,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
     })
 
     if (response === 0) {
-      doRename()
+      await doRename()
     }
   }
 })
@@ -975,6 +1032,10 @@ export const openRecoveryCenter = (win: Win): void => {
 
 export const openLocalHistory = (win: Win): void => {
   if (win?.webContents) win.webContents.send('mt::open-local-history')
+}
+
+export const openOrphanImageCleaner = (win: Win): void => {
+  if (win?.webContents) win.webContents.send('mt::open-orphan-images')
 }
 
 export const newBlankTab = (win: Win): void => {

@@ -109,5 +109,15 @@ export const zhCN = {
         'Input Front Matter...': '输入页眉...',
         'Invalid Mathematical Formula': '数学公式错误',
         'Empty Mathematical Formula': '空数学公式',
+        // Frontmatter & Footnotes (M2)
+        'fields': '个字段',
+        'Expand source': '展开源码',
+        'Collapse source': '收起源码',
+        'Footnote': '脚注',
+        'Read-only preview': '只读预览',
+        'Go to & Edit →': '跳转并编辑 →',
+        'Go to': '跳转并编辑 →',
+        'Create': '创建定义',
+        'Line': '行',
     },
 };

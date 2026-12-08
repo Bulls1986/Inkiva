@@ -19,6 +19,8 @@ In the formatted WYSIWYG editor, headings H1–H6 expose a collapse/expand toggl
 
 Select text with the mouse, double-click a word, or use <kbd>Shift</kbd>+<kbd>Arrow Keys</kbd>. Use the **Format** menu or the available keyboard shortcuts to apply bold, italic, underline, strikethrough, inline code, inline math, links, images, and clear formatting. The editor's **Format** menu provides the supported formatting actions.
 
+Use **Edit → Copy As…** to choose **Copy as Plain Text**, **Copy as Markdown**, **Copy as Clean Rich Text** (neutral light-surface semantic HTML even while writing in Dark theme), or **Copy as HTML Source**. Pasting external HTML (<kbd>CmdOrCtrl</kbd>+<kbd>V</kbd>) sanitizes unsafe styles and wrappers by default while supporting single-step **Undo**; press <kbd>CmdOrCtrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> to paste plain text directly. Switching to **Source Code Mode** and returning without edits avoids false dirty marks and unnecessary AST re-serialization.
+
 Inkiva updates the rendered result as you edit. The active appearance controls the writing surface and syntax colors; editor font, size, line height, and width are configured in **Preferences → Editor**.
 
 ## Quick insert and block actions
@@ -39,7 +41,7 @@ The editor can close brackets, quotes, and Markdown delimiters as you type. Thes
 
 ## Tables
 
-Use the quick-insert menu or **Paragraph → Table** to create a Markdown table. Edit its cells directly; use the context menu or the table controls for deliberate row/column operations and alignment. Inkiva is a Markdown editor, not a spreadsheet: selecting content and deleting it is not an implicit request to remove rows or columns. The built-in table editing behavior preserves standard Markdown, Undo/Redo and Source/WYSIWYG round-trips. If you need a hard line break inside a cell, use <kbd>Shift</kbd>+<kbd>Enter</kbd>; the saved Markdown uses an HTML `<br>` break.
+Use the quick-insert menu or **Paragraph → Table** to create a Markdown table. Edit its cells directly; use the context menu or the table controls for deliberate row/column operations and alignment. Inkiva is a Markdown editor, not a spreadsheet: selecting content and deleting it is not an implicit request to remove rows or columns. Pasting multi-line Excel TSV, HTML `<table>` markup, or strict plain CSV into an empty paragraph creates a GFM table automatically, and pasting tabular data into an existing table fills a rectangular selection with single-step **Undo**; unescaped `|` and `||` pipes inside cell KaTeX math (`$...$` / `$$...$$`) remain intact. The built-in table editing behavior preserves standard Markdown, Undo/Redo and Source/WYSIWYG round-trips. If you need a hard line break inside a cell, use <kbd>Shift</kbd>+<kbd>Enter</kbd>; the saved Markdown uses an HTML `<br>` break.
 
 ![Actual Windows v0.8.0 table-cell context menu showing explicit row/column actions](../assets/inkiva-table-context.png)
 
@@ -75,4 +77,4 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 
 **Inside the document:** press <kbd>CmdOrCtrl</kbd>+<kbd>F</kbd> to search the current document and use the replace controls when needed.
 
-**Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size.
+**Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size. Expand the replace bar in the Search sidebar to run folder-wide batch replace with live regex validation, per-file and per-match checkboxes, inline diff previews, and a confirmation modal with pre-checked `[Batch Replace]` Local History snapshots; unsaved tabs in the current window update in memory with single-step **Undo**, while files dirty in other windows, read-only targets, and concurrent edits are safely skipped.

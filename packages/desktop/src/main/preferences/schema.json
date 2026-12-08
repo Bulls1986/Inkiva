@@ -278,7 +278,12 @@
   "footnote": {
     "description": "Markdown-Enable pandoc's markdown extension footnote.",
     "type": "boolean",
-    "default": false
+    "default": true
+  },
+  "wordCountExcludeFrontmatter": {
+    "description": "Editor--Exclude YAML frontmatter from document word count.",
+    "type": "boolean",
+    "default": true
   },
   "isHtmlEnabled": {
     "description": "Markdown-Enable HTML rendering",
@@ -347,6 +352,15 @@
     "pattern": "^[a-z]{2,3}(?:[-](?:[0-9]|[a-zA-Z]){2,}){0,2}$",
     "default": "en-US"
   },
+  "spellcheckerLanguages": {
+    "description": "Spelling--Enabled spell checker languages for parallel checking.",
+    "type": "array",
+    "items": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(?:[-](?:[0-9]|[a-zA-Z]){2,}){0,2}$"
+    },
+    "default": ["en-US"]
+  },
   "imageInsertAction": {
     "description": "Image--The default behavior after insert image from local folder",
     "enum": ["upload", "folder", "path"],
@@ -367,10 +381,30 @@
     "type": "string",
     "default": "assets"
   },
+  "imageNamingPreset": {
+    "description": "Image--Default filename preset used when pasting or saving local images.",
+    "enum": ["timestamp", "filename-timestamp", "prompt"],
+    "default": "timestamp"
+  },
+  "imageNamingTemplate": {
+    "description": "Image--Filename template applied to pasted images.",
+    "type": "string",
+    "default": "image-${timestamp}"
+  },
+  "imagePromptRenameOnPaste": {
+    "description": "Image--Whether to prompt for an image filename after pasting an image.",
+    "type": "boolean",
+    "default": false
+  },
   "sideBarVisibility": {
     "description": "View--Whether the side bar is visible.--internal",
     "type": "boolean",
     "default": true
+  },
+  "pinOutlineRight": {
+    "description": "View--Whether outline is pinned to a right sidebar on wide viewports.--internal",
+    "type": "boolean",
+    "default": false
   },
   "tabBarVisibility": {
     "description": "View--Whether the tabs are shown.--internal",

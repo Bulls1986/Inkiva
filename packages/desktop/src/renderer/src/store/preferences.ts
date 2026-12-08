@@ -17,6 +17,7 @@ export type FrontmatterType = '-' | ';' | '{' | '+'
 export type SequenceTheme = 'hand' | 'simple'
 export type ImageInsertAction = 'folder' | 'path' | 'upload'
 export type ImageRelativeDirectoryBase = 'file' | 'root'
+export type ImageNamingPreset = 'timestamp' | 'filename-timestamp' | 'prompt'
 export type FileSortBy = 'created' | 'modified' | 'title'
 export type FileSortOrder = 'asc' | 'desc'
 export type ShortcutStyle = 'marktext' | 'typora'
@@ -72,6 +73,9 @@ export interface PreferencesState {
   imagePreferRelativeDirectory: boolean
   imageRelativeDirectoryBase: ImageRelativeDirectoryBase | string
   imageRelativeDirectoryName: string
+  imageNamingPreset: ImageNamingPreset | string
+  imageNamingTemplate: string
+  imagePromptRenameOnPaste: boolean
   hideLinkPopup: boolean
   autoCheck: boolean
 
@@ -84,6 +88,7 @@ export interface PreferencesState {
   frontmatterType: FrontmatterType | string
   superSubScript: boolean
   footnote: boolean
+  wordCountExcludeFrontmatter: boolean
   isHtmlEnabled: boolean
   isGitlabCompatibilityEnabled: boolean
   sequenceTheme: SequenceTheme | string
@@ -100,9 +105,11 @@ export interface PreferencesState {
   spellcheckerEnabled: boolean
   spellcheckerNoUnderline: boolean
   spellcheckerLanguage: string
+  spellcheckerLanguages: string[]
 
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
+  pinOutlineRight: boolean
   tabBarVisibility: boolean
   statusBarVisibility: boolean
   sourceCodeModeEnabled: boolean
@@ -192,6 +199,9 @@ export const usePreferencesStore = defineStore('preferences', {
     imagePreferRelativeDirectory: false,
     imageRelativeDirectoryBase: 'file',
     imageRelativeDirectoryName: 'assets',
+    imageNamingPreset: 'timestamp',
+    imageNamingTemplate: 'image-$' + '{timestamp}',
+    imagePromptRenameOnPaste: false,
     hideLinkPopup: false,
     autoCheck: false,
 
@@ -203,7 +213,8 @@ export const usePreferencesStore = defineStore('preferences', {
     listIndentation: 1,
     frontmatterType: '-',
     superSubScript: false,
-    footnote: false,
+    footnote: true,
+    wordCountExcludeFrontmatter: true,
     isHtmlEnabled: true,
     isGitlabCompatibilityEnabled: false,
     sequenceTheme: 'hand',
@@ -218,9 +229,11 @@ export const usePreferencesStore = defineStore('preferences', {
     spellcheckerEnabled: false,
     spellcheckerNoUnderline: false,
     spellcheckerLanguage: 'en-US',
+    spellcheckerLanguages: ['en-US'],
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,
+    pinOutlineRight: false,
     tabBarVisibility: true,
     statusBarVisibility: true,
     sourceCodeModeEnabled: false,
@@ -269,6 +282,14 @@ export const usePreferencesStore = defineStore('preferences', {
           ;(this as unknown as Record<string, unknown>)[key] = normalizedIncoming
         }
       })
+
+      if (
+        !Array.isArray((preference as { spellcheckerLanguages?: unknown }).spellcheckerLanguages) &&
+        typeof (preference as { spellcheckerLanguage?: unknown }).spellcheckerLanguage === 'string' &&
+        (preference as { spellcheckerLanguage: string }).spellcheckerLanguage.trim().length > 0
+      ) {
+        this.spellcheckerLanguages = [(preference as { spellcheckerLanguage: string }).spellcheckerLanguage]
+      }
 
       // Update i18n language if language preference changed
       const lang = (preference as { language?: string }).language

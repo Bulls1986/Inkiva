@@ -290,6 +290,7 @@ import {
 } from '@/components/exportSettings/previewVersions'
 import { collectFooterTexts, type HeaderFooterTexts } from '@/services/pageNumberLayoutCheck'
 import { setPdfPreviewContentProvider } from '@/services/pdfPreviewContentProvider'
+import { setHtmlExportMarkdownProvider } from '@/components/exportSettings/htmlInspect'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
 import {
   buildKnownDimensionsMap,
@@ -308,7 +309,14 @@ import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isOsx, animatedScrollTo } from '@/util'
-import { moveImageToFolder, uploadImage } from '@/util/fileSystem'
+import { getContentHash, moveImageToFolder, uploadImage } from '@/util/fileSystem'
+import {
+  buildFormattedImageFilename,
+  DEFAULT_IMAGE_NAMING_TEMPLATE,
+  IMAGE_NAMING_TOKENS,
+  sanitizeImageBaseName
+} from '@shared/imageNaming'
+import { requestImageCustomName } from '@/services/imageRenamePrompt'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
 import {
@@ -445,6 +453,7 @@ const {
   frontmatterType,
   superSubScript,
   footnote,
+  wordCountExcludeFrontmatter,
   isHtmlEnabled,
   isGitlabCompatibilityEnabled,
   lineHeight,
@@ -465,12 +474,16 @@ const {
   imageRelativeDirectoryBase,
   imageRelativeDirectoryName,
   imageFolderPath,
+  imageNamingPreset,
+  imageNamingTemplate,
+  imagePromptRenameOnPaste,
   theme,
   sequenceTheme,
   hideScrollbar,
   spellcheckerEnabled,
   spellcheckerNoUnderline,
   spellcheckerLanguage,
+  spellcheckerLanguages,
   language,
 
   // Edit modes
@@ -1385,7 +1398,9 @@ const captureEditorSnapshot = (
   )
   const includeBlocks = shouldCaptureEditorBlocks(mode, virtualizationEnabled)
   const wordCount = includeDerivedMetadata
-    ? editorRuntime.getWordCount(id, revision, () => muyaWordCount(markdown))
+    ? editorRuntime.getWordCount(id, revision, () =>
+      muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
+    )
     : undefined
   const blocks = includeBlocks
     ? editorRuntime.getBlocks(
@@ -1763,6 +1778,14 @@ watch(footnote, (value, oldValue) => {
   }
 })
 
+watch(wordCountExcludeFrontmatter, (value, oldValue) => {
+  if (value !== oldValue && !sourceCode.value && currentFile.value) {
+    currentFile.value.wordCount = muyaWordCount(currentFile.value.markdown, {
+      excludeFrontmatter: value
+    })
+  }
+})
+
 watch(isHtmlEnabled, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     applyRerenderingOptions({ disableHtml: !value })
@@ -1888,7 +1911,11 @@ watch(spellcheckerEnabled, (value, oldValue) => {
 
     // Disable native spell checker
     if (value) {
-      spellchecker.activateSpellchecker(spellcheckerLanguage.value)
+      spellchecker.activateSpellchecker(
+        spellcheckerLanguages.value.length > 0
+          ? spellcheckerLanguages.value
+          : spellcheckerLanguage.value
+      )
     } else {
       spellchecker.deactivateSpellchecker()
     }
@@ -1908,6 +1935,19 @@ watch(spellcheckerLanguage, (value, oldValue) => {
     spellchecker.lang = value
   }
 })
+
+watch(
+  spellcheckerLanguages,
+  (langs) => {
+    if (!Array.isArray(langs) || langs.length === 0) return
+    const plainLangs = Array.from(langs, (item) => String(item))
+    spellchecker.languages = plainLangs
+    if (spellchecker.isEnabled) {
+      spellchecker.setLanguages(plainLangs).catch(() => undefined)
+    }
+  },
+  { deep: true }
+)
 
 watch(currentFile, (value, oldValue) => {
   if (value && value !== oldValue) {
@@ -2024,6 +2064,56 @@ const imageAction = async (
   const resolvedImageRelativeFullDirectoryPath = relativeBasePath
     ? window.path.join(relativeBasePath, resolvedImageRelativeDirectoryName)
     : null // /root/dir/assets
+
+  const resolveNamingOptions = async (targetImage: string | File) => {
+    const docName = filename || 'untitled'
+    const ext =
+      typeof targetImage === 'string'
+        ? window.path.extname(targetImage) || '.png'
+        : window.path.extname(targetImage.name) || '.png'
+    let template = imageNamingTemplate.value
+    let customName: string | undefined
+
+    const shouldPrompt =
+      imageNamingPreset.value === 'prompt' || imagePromptRenameOnPaste.value
+    if (shouldPrompt) {
+      let hash8 = '00000000'
+      try {
+        if (typeof targetImage !== 'string') {
+          const buf = new Uint8Array(await targetImage.arrayBuffer())
+          hash8 = (await getContentHash(buf)).slice(0, 8)
+        } else {
+          hash8 = (await getContentHash(targetImage)).slice(0, 8)
+        }
+      } catch {
+        // Keep fallback hash8
+      }
+      const suggested = buildFormattedImageFilename({
+        template: template || DEFAULT_IMAGE_NAMING_TEMPLATE,
+        docFilename: docName,
+        hash8,
+        ext
+      })
+      const entered = await requestImageCustomName({
+        defaultBaseName: suggested.sanitizedBase,
+        ext: suggested.sanitizedExt,
+        docFilename: docName,
+        hash8
+      })
+      if (entered) {
+        template = IMAGE_NAMING_TOKENS.filename
+        customName = sanitizeImageBaseName(entered)
+      }
+    }
+
+    return {
+      useFormattedNaming: true,
+      template,
+      customName,
+      docFilename: docName
+    }
+  }
+
   let destImagePath = ''
   switch (imageInsertAction.value) {
     case 'upload': {
@@ -2044,15 +2134,20 @@ const imageAction = async (
           type: 'warning',
           message: err instanceof Error ? err.message : String(err)
         })
+        const naming = await resolveNamingOptions(uploadSource)
         destImagePath = (await moveImageToFolder(
           currentPathname,
           uploadSource,
-          resolvedGlobalImageFolderPath
+          resolvedGlobalImageFolderPath,
+          false,
+          null,
+          naming
         )) as string
       }
       break
     }
     case 'folder': {
+      const naming = await resolveNamingOptions(image)
       if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
         // `image` may be a path string (paste/drag/image-selector) — pass
         // `currentPathname` so moveImageToFolder can resolve relative paths
@@ -2062,13 +2157,17 @@ const imageAction = async (
           image,
           resolvedImageRelativeFullDirectoryPath as string,
           true,
-          currentPathname
+          currentPathname,
+          naming
         )) as string
       } else {
         destImagePath = (await moveImageToFolder(
           currentPathname,
           image,
-          resolvedGlobalImageFolderPath
+          resolvedGlobalImageFolderPath,
+          false,
+          null,
+          naming
         )) as string
       }
       break
@@ -2079,6 +2178,7 @@ const imageAction = async (
         destImagePath = image
       } else {
         // Save and move image to image folder if input is binary.
+        const naming = await resolveNamingOptions(image)
 
         // Respect user preferences if tab exists on disk.
         if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
@@ -2087,13 +2187,17 @@ const imageAction = async (
             image,
             resolvedImageRelativeFullDirectoryPath as string,
             true,
-            currentPathname
+            currentPathname,
+            naming
           )) as string
         } else {
           destImagePath = (await moveImageToFolder(
             currentPathname,
             image,
-            resolvedGlobalImageFolderPath
+            resolvedGlobalImageFolderPath,
+            false,
+            null,
+            naming
           )) as string
         }
       }
@@ -2213,6 +2317,16 @@ const handleRedo = () => {
   }
 }
 
+const handleRenumberFootnotes = () => {
+  if (sourceCode.value) {
+    return
+  }
+
+  if (editor.value) {
+    editor.value.renumberNumericFootnotes()
+  }
+}
+
 const handleSelectAll = () => {
   if (sourceCode.value) {
     return
@@ -2238,8 +2352,9 @@ const handleSelectAll = () => {
 // `copyAsHtml` blanks `text/html` and puts the HTML source into `text/plain`).
 const COPY_PASTE_METHOD_MAP: Record<
   string,
-  'copyAsRich' | 'copyAsMarkdown' | 'copyAsHtml' | 'pasteAsPlainText'
+  'copyAsPlainText' | 'copyAsRich' | 'copyAsMarkdown' | 'copyAsHtml' | 'pasteAsPlainText'
 > = {
+  copyAsPlainText: 'copyAsPlainText',
   copyAsRich: 'copyAsRich',
   copyAsMarkdown: 'copyAsMarkdown',
   copyAsHtml: 'copyAsHtml',
@@ -2589,6 +2704,7 @@ interface ExportOptions {
   footer?: unknown
   headerFooterStyled?: unknown
   htmlTitle?: string
+  selfContained?: boolean
   pageSize?: string
   pageSizeWidth?: number
   pageSizeHeight?: number
@@ -2681,7 +2797,12 @@ const handleExport = async (options: unknown) => {
           dir: props.textDirection
         })
         rememberLastExport(opts)
-        editorStore.EXPORT({ type, content, reuseLastPath: opts.reuseLastPath })
+        editorStore.EXPORT({
+          type,
+          content,
+          reuseLastPath: opts.reuseLastPath,
+          selfContained: opts.selfContained !== false
+        })
       } catch (err) {
         log.error('Failed to export document:', err)
         notice.notify({
@@ -3489,6 +3610,8 @@ interface FileChangePayload {
   muyaIndexCursor?: unknown
   blocks?: unknown
   isReload?: boolean
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
   sourceEdited?: boolean
 }
 
@@ -3512,6 +3635,8 @@ const handleFileChange = (payload: unknown) => {
     viewportAnchorSlug,
     blocks,
     isReload,
+    isBatchReplace,
+    batchReplaceMode,
     sourceEdited
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
@@ -3623,6 +3748,23 @@ const handleFileChange = (payload: unknown) => {
       runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
         instance.setCursorByOffset(muyaIndexCursor)
       })
+    } else if (isBatchReplace) {
+      // Cross-file batch replace already updated store markdown, durability,
+      // and save/dirty state. Only sync-saved tabs re-anchor the clean save
+      // baseline to the new on-disk content; dirty-draft preserves the original
+      // on-disk baseline. Push a single invertible undo boundary via
+      // `replaceContent` while suppressing the synchronous `json-change` side
+      // effects so dirty-draft vs sync-saved state stays authoritative.
+      if (id && batchReplaceMode === 'sync-saved') {
+        resetSyntheticHistory(id, newMarkdown)
+      }
+      suppressEditorMutationRecording = true
+      try {
+        withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
+      } finally {
+        suppressEditorMutationRecording = false
+      }
+      refreshEditorTocWhenReady(id)
     } else if (isReload) {
       // External disk reload (`loadChange`): the tab is already the live engine
       // document, so record the new on-disk content as a SINGLE invertible undo
@@ -4152,7 +4294,10 @@ onMounted(() => {
   registerBusHandler('language-changed', handleLanguageChanged)
 
   // Create spell check wrapper and enable spell checking if preferred.
-  spellchecker = new SpellChecker(spellcheckerEnabled.value, spellcheckerLanguage.value)
+  spellchecker = new SpellChecker(
+    spellcheckerEnabled.value,
+    spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
+  )
 
   // Register command palette entry for switching spellchecker language.
   switchLanguageCommand = new SpellcheckerLanguageCommand(spellchecker)
@@ -4168,6 +4313,7 @@ onMounted(() => {
   registerBusHandler('invalidate-image-cache', handleInvalidateImageCache)
   registerBusHandler('undo', handleUndo)
   registerBusHandler('redo', handleRedo)
+  registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)
@@ -4180,6 +4326,10 @@ onMounted(() => {
   registerBusHandler('insert-image', insertImage)
   registerBusHandler('image-uploaded', handleUploadedImage)
   registerBusHandler('file-changed', handleFileChange)
+  registerBusHandler('batch-replace-rebaseline-tab', ({ id, markdown }) => {
+    if (!id || typeof markdown !== 'string') return
+    resetSyntheticHistory(id, markdown)
+  })
   registerBusHandler('document-intelligence-repair-link', handleBrokenLinkRepair)
   registerBusHandler('flush-active-editor', flushActiveEditor)
   registerBusHandler('flush-active-editor-for-save', flushActiveEditorForSave)
@@ -4187,6 +4337,7 @@ onMounted(() => {
   registerBusHandler('editor-blur', blurEditor)
   registerBusHandler('editor-focus', focusEditor)
   registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)
+  registerBusHandler('copyAsPlainText', handleCopyPaste)
   registerBusHandler('copyAsRich', handleCopyPaste)
   registerBusHandler('copyAsMarkdown', handleCopyPaste)
   registerBusHandler('copyAsHtml', handleCopyPaste)
@@ -4426,6 +4577,7 @@ onMounted(() => {
   // From this point the dialog can ask for a preview; before it the request
   // would have nowhere to go.
   setPdfPreviewContentProvider(handleExportPreviewRequest)
+  setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)
   if (window.electron?.process?.env?.PERF_TESTING === 'true') {
     ;(
       globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
@@ -4435,6 +4587,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   setPdfPreviewContentProvider(null)
+  setHtmlExportMarkdownProvider(null)
   cancelLinkCompletion()
   stopTypewriterScrollAnimation()
   const container = getScrollContainer()

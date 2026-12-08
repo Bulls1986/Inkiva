@@ -199,6 +199,17 @@
           >
             {{ t('sideBar.documentIntelligence.repairUnavailable') }}
           </p>
+
+          <div class="document-intelligence__asset-action">
+            <button
+              type="button"
+              class="restore-button"
+              data-testid="sidebar-clean-unused-images"
+              @click="bus.emit('open-orphan-images')"
+            >
+              {{ t('sideBar.documentIntelligence.cleanUnusedImages') }}
+            </button>
+          </div>
         </section>
       </template>
 
@@ -1088,5 +1099,11 @@ const openBacklink = (backlink: MarkdownBacklink, insideLink = false): void => {
 .restore-button:disabled {
   color: var(--text-disabled);
   cursor: not-allowed;
+}
+
+.document-intelligence__asset-action {
+  margin-top: var(--space-2);
+  display: flex;
+  justify-content: flex-start;
 }
 </style>

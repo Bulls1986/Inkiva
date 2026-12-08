@@ -132,6 +132,10 @@ class Clipboard {
         return pasteSelection(this, event, rawText, rawHtml);
     }
 
+    copyAsPlainText() {
+        this._copyWithType(CopyType.COPY_AS_PLAIN_TEXT);
+    }
+
     copyAsMarkdown() {
         this._copyWithType(CopyType.COPY_AS_MARKDOWN);
     }

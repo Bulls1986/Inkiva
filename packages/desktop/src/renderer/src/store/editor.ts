@@ -47,8 +47,14 @@ import type {
   UnsavedFile
 } from '@shared/types/files'
 import type { RenameRepairPathKind } from '@shared/types/documentIntelligence'
+import type { AssetsRenameExecuteResult, AssetsRenameOpenTabInput } from '@shared/types/assetsRename'
+import type {
+  BatchReplaceOpenTabInput,
+  BatchReplaceOpenTabUpdate
+} from '@shared/types/batchReplace'
 import { isLinkNavigationOriginCurrent } from '@shared/linkNavigationOrigin'
 import { getExplicitEditorInteractionRevision } from '@/services/editorInteraction'
+import { runAssetsGuardedRename } from '@/services/assetsRenameDialog'
 
 // ----------------------------------------------------------------------------
 // Local helper types
@@ -145,6 +151,7 @@ interface ExportPayload {
   content?: string
   pageOptions?: PageOptions
   reuseLastPath?: boolean
+  selfContained?: boolean
 }
 
 interface AutoSavePayload {
@@ -167,6 +174,7 @@ interface ContentChangePayload {
   toc?: TocItem[]
   blocks?: unknown
   preserveTrailingNewlines?: boolean
+  skipAutoSave?: boolean
 }
 
 interface AffiliationEntry {
@@ -217,6 +225,7 @@ export interface EditorState {
   listToc: TocItem[]
   toc: TocTreeNode[]
   activeTocSlug: string | null
+  batchReplaceProtectedTabIds: Record<string, number>
 }
 
 export type UntitledRecoveryDraft = BufferedTabState & {
@@ -288,7 +297,8 @@ export const useEditorStore = defineStore('editor', {
     retainedRecoveryTabs: [],
     listToc: [], // Used for equal check and for searching for the correct github-slug to jump to
     toc: [],
-    activeTocSlug: null
+    activeTocSlug: null,
+    batchReplaceProtectedTabIds: {}
   }),
 
   actions: {
@@ -1259,7 +1269,7 @@ export const useEditorStore = defineStore('editor', {
       }
     },
 
-    MOVE_FILE_TO(): void {
+    async MOVE_FILE_TO(): Promise<void> {
       if (!this.currentFile) return
       this.flushActiveEditor()
       const projectStore = useProjectStore()
@@ -1278,18 +1288,54 @@ export const useEditorStore = defineStore('editor', {
           deepClone(options),
           defaultPath
         )
-      } else {
-        // if not, move to a new(maybe) folder
-        window.electron.ipcRenderer.send('mt::response-file-move-to', { id, pathname })
+        return
       }
+      const targetPath = await window.fileUtils.pickMoveDestination(pathname)
+      if (!targetPath || targetPath === pathname) return
+      const openTabs = this.GET_OPEN_TABS_FOR_ASSETS_CHECK()
+      const rootPath = projectStore.projectTree?.pathname ?? null
+      await runAssetsGuardedRename({
+        tabId: id,
+        fromPath: pathname,
+        toPath: targetPath,
+        rootPath,
+        openTabs,
+        fallbackRename: async() => {
+          const res = await window.assetsRename.execute({
+            tabId: id,
+            fromPath: pathname,
+            toPath: targetPath,
+            rootPath,
+            renameAssetsDir: false,
+            openTabs
+          })
+          if (!res.ok) {
+            notice.notify({
+              title: 'Move failed',
+              type: 'error',
+              message: res.error || 'Could not move file'
+            })
+          }
+        },
+        onExecuted: (result) => {
+          this.APPLY_ASSETS_RENAME_RESULT(result)
+        },
+        onAborted: (message) => {
+          notice.notify({
+            title: t('editor.assetsRename.abortedTitle'),
+            type: 'error',
+            message
+          })
+        }
+      })
     },
 
     LISTEN_FOR_MOVE_TO(): void {
       window.electron.ipcRenderer.on('mt::editor-move-file', () => {
-        this.MOVE_FILE_TO()
+        void this.MOVE_FILE_TO()
       })
       bus.on('mt::editor-move-file', () => {
-        this.MOVE_FILE_TO()
+        void this.MOVE_FILE_TO()
       })
     },
 
@@ -1300,6 +1346,47 @@ export const useEditorStore = defineStore('editor', {
       bus.on('mt::editor-rename-file', () => {
         this.RESPONSE_FOR_RENAME()
       })
+      window.assetsRename?.onTabsProbeRequest?.((requestId) => {
+        this.flushActiveEditor()
+        window.assetsRename?.respondTabsProbe?.(requestId, this.GET_OPEN_TABS_FOR_ASSETS_CHECK())
+      })
+    },
+
+    GET_OPEN_TABS_FOR_ASSETS_CHECK(): AssetsRenameOpenTabInput[] {
+      return this.tabs
+        .filter((tab) => Boolean(tab.pathname))
+        .map((tab) => ({
+          tabId: tab.id,
+          pathname: tab.pathname,
+          markdown: tab.markdown,
+          isSaved: tab.isSaved
+        }))
+    },
+
+    APPLY_ASSETS_RENAME_RESULT(result: AssetsRenameExecuteResult): void {
+      if (result.rewrittenMarkdown === undefined || result.rewrittenCount <= 0) {
+        return
+      }
+      const tab = this.tabs.find(
+        (candidate) =>
+          window.fileUtils.isSamePathSync(candidate.pathname, result.toPath) ||
+          window.fileUtils.isSamePathSync(candidate.pathname, result.fromPath)
+      )
+      if (!tab) return
+      const nextMarkdown = result.rewrittenMarkdown
+      if (tab.markdown === nextMarkdown) return
+      tab.markdown = nextMarkdown
+      if (this.currentFile?.id === tab.id) {
+        bus.emit('file-changed', {
+          id: tab.id,
+          markdown: tab.markdown,
+          cursor: tab.cursor,
+          muyaIndexCursor: tab.muyaIndexCursor,
+          history: tab.history,
+          scrollTop: tab.scrollTop,
+          viewportAnchorSlug: tab.viewportAnchorSlug
+        })
+      }
     },
 
     RESPONSE_FOR_RENAME(): void {
@@ -1327,16 +1414,38 @@ export const useEditorStore = defineStore('editor', {
     },
 
     // ask for main process to rename this file to a new name `newFilename`
-    RENAME(newFilename: string): void {
+    async RENAME(newFilename: string): Promise<void> {
       if (!this.currentFile) return
+      this.flushActiveEditor()
       const { id, pathname, filename } = this.currentFile
       if (typeof filename === 'string' && filename !== newFilename) {
         const newPathname = window.path.join(window.path.dirname(pathname), newFilename)
-        window.electron.ipcRenderer.send('mt::rename', {
-          id,
-          pathname,
-          newPathname,
-          currentFile: deepClone(this.currentFile)
+        const projectStore = useProjectStore()
+        const rootPath = projectStore.projectTree?.pathname ?? null
+        await runAssetsGuardedRename({
+          tabId: id,
+          fromPath: pathname,
+          toPath: newPathname,
+          rootPath,
+          openTabs: this.GET_OPEN_TABS_FOR_ASSETS_CHECK(),
+          fallbackRename: () => {
+            window.electron.ipcRenderer.send('mt::rename', {
+              id,
+              pathname,
+              newPathname,
+              currentFile: deepClone(this.currentFile)
+            })
+          },
+          onExecuted: (result) => {
+            this.APPLY_ASSETS_RENAME_RESULT(result)
+          },
+          onAborted: (message) => {
+            notice.notify({
+              title: t('editor.assetsRename.abortedTitle'),
+              type: 'error',
+              message
+            })
+          }
         })
       }
     },
@@ -1521,6 +1630,139 @@ export const useEditorStore = defineStore('editor', {
       return repaired
     },
 
+    BEGIN_BATCH_REPLACE_PROTECTION(tabIds: string[]): void {
+      for (const tabId of tabIds) {
+        if (!tabId) continue
+        this.batchReplaceProtectedTabIds[tabId] =
+          (this.batchReplaceProtectedTabIds[tabId] ?? 0) + 1
+      }
+    },
+
+    END_BATCH_REPLACE_PROTECTION(tabIds: string[]): void {
+      for (const tabId of tabIds) {
+        if (!tabId) continue
+        const next = (this.batchReplaceProtectedTabIds[tabId] ?? 0) - 1
+        if (next <= 0) {
+          delete this.batchReplaceProtectedTabIds[tabId]
+        } else {
+          this.batchReplaceProtectedTabIds[tabId] = next
+        }
+      }
+    },
+
+    GET_OPEN_TABS_FOR_BATCH_REPLACE(): BatchReplaceOpenTabInput[] {
+      this.flushActiveEditor()
+      return this.tabs
+        .filter((tab) => typeof tab.pathname === 'string' && tab.pathname.length > 0)
+        .map((tab) => ({
+          tabId: tab.id,
+          pathname: tab.pathname,
+          markdown: tab.markdown,
+          isSaved: tab.isSaved
+        }))
+    },
+
+    APPLY_BATCH_REPLACE_UPDATES(updates: BatchReplaceOpenTabUpdate[]): {
+      appliedCount: number
+      skippedStaleCount: number
+      updatedCurrentFile: boolean
+    } {
+      let appliedCount = 0
+      let clearedNotifications = false
+      let skippedStaleCount = 0
+      let updatedCurrentFile = false
+
+      for (const update of updates) {
+        const tab = this.tabs.find((candidate) => candidate.id === update.tabId)
+        if (
+          !tab ||
+          !window.fileUtils.isSamePathSync(tab.pathname, update.pathname) ||
+          tab.markdown !== update.expectedMarkdown
+        ) {
+          skippedStaleCount += 1
+          continue
+        }
+
+        if (update.mode === 'dirty-draft') {
+          if (update.nextMarkdown === tab.markdown) continue
+          tab.blocks = undefined
+          autosaveQueue.cancel(tab.id)
+          this.LISTEN_FOR_CONTENT_CHANGE({
+            id: tab.id,
+            markdown: update.nextMarkdown,
+            preserveTrailingNewlines: true,
+            skipAutoSave: true
+          })
+          tab.isSaved = false
+        } else {
+          const hadStaleFileChangeNotification =
+            Array.isArray(tab.notifications) &&
+            tab.notifications.some((n) => n.exclusiveType === 'file_changed')
+          if (Array.isArray(tab.notifications) && hadStaleFileChangeNotification) {
+            tab.notifications = tab.notifications.filter(
+              (n) => n.exclusiveType !== 'file_changed'
+            )
+            clearedNotifications = true
+          }
+
+          const markdownChanged = update.nextMarkdown !== tab.markdown
+          if (!markdownChanged && tab.isSaved && !hadStaleFileChangeNotification) {
+            continue
+          }
+
+          tab.blocks = undefined
+          const nextRevision = nextDocumentRevision(tab.id)
+          documentRevisionSnapshots.seedMarkdown(tab.id, nextRevision, update.nextMarkdown)
+          tab.markdown = update.nextMarkdown
+          tab.isSaved = true
+          tab.lastSavedHistoryId = 0
+          tab.history = {
+            stack: [],
+            index: -1,
+            lastEditIndex: -1,
+            lastInitIndex: -1
+          }
+          this.durabilityByTabId[tab.id] = markFileSaved(
+            this.ENSURE_DOCUMENT_DURABILITY(tab.id),
+            nextRevision
+          )
+          bus.emit('batch-replace-rebaseline-tab', {
+            id: tab.id,
+            markdown: tab.markdown
+          })
+          if (!markdownChanged) {
+            continue
+          }
+        }
+
+        appliedCount += 1
+        if (this.currentFile?.id === tab.id) {
+          updatedCurrentFile = true
+          bus.emit('file-changed', {
+            id: tab.id,
+            markdown: tab.markdown,
+            cursor: tab.cursor,
+            muyaIndexCursor: tab.muyaIndexCursor,
+            history: tab.history,
+            scrollTop: tab.scrollTop,
+            viewportAnchorSlug: tab.viewportAnchorSlug,
+            isBatchReplace: true,
+            batchReplaceMode: update.mode
+          })
+        }
+      }
+
+      if (appliedCount > 0 || clearedNotifications) {
+        debouncedSendBufferedState()
+      }
+
+      return {
+        appliedCount,
+        skippedStaleCount,
+        updatedCurrentFile
+      }
+    },
+
     /**
      * Move file identity in place without replacing the tab object. Directory
      * moves remap descendant tabs by prefix so dirty draft, cursor, history,
@@ -1656,6 +1898,7 @@ export const useEditorStore = defineStore('editor', {
           lineEnding,
           restoreLayoutState,
           sideBarVisibility,
+          pinOutlineRight,
           tabBarVisibility,
           statusBarVisibility,
           sourceCodeModeEnabled
@@ -1667,14 +1910,19 @@ export const useEditorStore = defineStore('editor', {
         if (!restoreLayoutState) {
           layoutStore.SET_SIDE_BAR_WIDTH(DEFAULT_SIDE_BAR_WIDTH, { scheduleBufferUpdate: false })
         }
-        layoutStore.SET_LAYOUT({
-          rightColumn: DEFAULT_RIGHT_COLUMN,
-          showSideBar: !!sideBarVisibility,
-          showTabBar: !!tabBarVisibility,
-          showStatusBar: statusBarVisibility !== false,
-          splitEditor: false,
-          splitTabId: null
-        })
+        const pinnedRight = !!pinOutlineRight
+        layoutStore.SET_LAYOUT(
+          {
+            rightColumn: pinnedRight ? 'files' : DEFAULT_RIGHT_COLUMN,
+            showSideBar: !!sideBarVisibility,
+            pinOutlineRight: pinnedRight,
+            showTabBar: !!tabBarVisibility,
+            showStatusBar: statusBarVisibility !== false,
+            splitEditor: false,
+            splitTabId: null
+          },
+          { scheduleBufferUpdate: false }
+        )
         layoutStore.DISPATCH_LAYOUT_MENU_ITEMS()
         preferencesStore.SET_MODE({
           type: 'sourceCode',
@@ -2377,7 +2625,8 @@ export const useEditorStore = defineStore('editor', {
       history,
       toc,
       blocks,
-      preserveTrailingNewlines
+      preserveTrailingNewlines,
+      skipAutoSave
     }: ContentChangePayload): void {
       const preferencesStore = usePreferencesStore()
       const { autoSave } = preferencesStore
@@ -2459,6 +2708,7 @@ export const useEditorStore = defineStore('editor', {
       // the current document instead of leaving a stale write as the final
       // on-disk state.
       if (
+        !skipAutoSave &&
         pathname &&
         autoSave &&
         (isDirty || (incomingRevision !== undefined && autosaveQueue.hasWork(id)))
@@ -2575,7 +2825,7 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    EXPORT({ type, content, pageOptions, reuseLastPath }: ExportPayload): void {
+    EXPORT({ type, content, pageOptions, reuseLastPath, selfContained }: ExportPayload): void {
       if (this.currentFile === null) return
 
       let title = ''
@@ -2601,7 +2851,8 @@ export const useEditorStore = defineStore('editor', {
         filename,
         pathname,
         pageOptions: pageOptions ?? {},
-        reuseLastPath: reuseLastPath ?? false
+        reuseLastPath: reuseLastPath ?? false,
+        selfContained: Boolean(selfContained)
       })
     },
 
@@ -2706,6 +2957,12 @@ export const useEditorStore = defineStore('editor', {
             }
             case 'add':
             case 'change': {
+              // Suppress spurious external-change prompts while an active
+              // batch replace writes selected clean tabs to disk.
+              if ((this.batchReplaceProtectedTabIds[id] ?? 0) > 0 && isSaved) {
+                break
+              }
+
               // Only the file's metadata changed on disk (e.g. a git checkout
               // that left the content byte-identical) — there is nothing to
               // reload and no reason to warn the user (#1861).
@@ -2779,6 +3036,9 @@ export const useEditorStore = defineStore('editor', {
 
     LISTEN_FOR_CONTEXT_MENU(): void {
       // General context menu
+      window.electron.ipcRenderer.on('mt::cm-copy-as-plain-text', () => {
+        bus.emit('copyAsPlainText', 'copyAsPlainText')
+      })
       window.electron.ipcRenderer.on('mt::cm-copy-as-rich', () => {
         bus.emit('copyAsRich', 'copyAsRich')
       })

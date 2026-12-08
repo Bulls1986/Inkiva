@@ -16,6 +16,13 @@ import type {
 import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 import type {
+  AssetsRenameExecuteRequest,
+  AssetsRenameExecuteResult,
+  AssetsRenameInspectRequest,
+  AssetsRenameInspectResult,
+  AssetsRenameOpenTabInput
+} from '@shared/types/assetsRename'
+import type {
   PerformanceBootInfo,
   PerformancePhase,
   PerformanceSampleUnit
@@ -42,6 +49,20 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  OrphanImageScanRequest,
+  OrphanImageScanResult,
+  OrphanImageTrashRequest,
+  OrphanImageTrashResult
+} from '@shared/types/orphanImages'
+import type {
+  BatchReplaceApplyRequest,
+  BatchReplaceApplyResult,
+  BatchReplacePatternValidation,
+  BatchReplacePreviewRequest,
+  BatchReplacePreviewResult,
+  BatchReplaceSearchOptions
+} from '@shared/types/batchReplace'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -54,6 +75,10 @@ import type {
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
 import type { UpdateStatus } from '@shared/types/update'
+import type {
+  HtmlExportInspectRequest,
+  HtmlExportInspectResult
+} from '@shared/types/htmlExport'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -187,12 +212,25 @@ declare global {
     emptyDir(p: string): Promise<void>
     copy(src: string, dest: string): Promise<void>
     copyNew(src: string, dest: string): Promise<void>
+    copyImageUnique(input: {
+      outputDir: string
+      baseName: string
+      ext?: string
+      srcPath: string
+    }): Promise<{ filePath: string; fileName: string }>
     ensureDir(p: string): Promise<void>
     outputFile(p: string, data: string | Uint8Array): Promise<void>
     move(src: string, dest: string): Promise<void>
     stat(p: string): Promise<SerializedStat>
     writeFile(p: string, data: string | Uint8Array): Promise<void>
     writeFileNew(p: string, data: string | Uint8Array): Promise<void>
+    saveImageUnique(input: {
+      outputDir: string
+      baseName: string
+      ext?: string
+      data: unknown
+    }): Promise<{ filePath: string; fileName: string }>
+    pickMoveDestination(defaultPath: string): Promise<string | null>
     readFile(p: string, encoding?: string): Promise<string | Uint8Array>
     pathExists(p: string): Promise<boolean>
     unlink(p: string): Promise<void>
@@ -255,6 +293,13 @@ declare global {
     list(): Promise<string[]>
   }
 
+  interface AssetsRenameAPI {
+    inspect(request: AssetsRenameInspectRequest): Promise<AssetsRenameInspectResult>
+    execute(request: AssetsRenameExecuteRequest & { tabId?: string }): Promise<AssetsRenameExecuteResult>
+    onTabsProbeRequest(listener: (requestId: string) => void): () => void
+    respondTabsProbe(requestId: string, tabs: AssetsRenameOpenTabInput[]): void
+  }
+
   interface CollapseStateAPI {
     load(pathname: string): Promise<CollapseStateRecordPayload | null>
     save(pathname: string, headings: CollapseHeadingRecordPayload[]): Promise<void>
@@ -298,6 +343,27 @@ declare global {
     pruneHistory(): Promise<LocalHistoryPruneResult>
   }
 
+  interface OrphanImagesAPI {
+    scan(request: OrphanImageScanRequest): Promise<OrphanImageScanResult>
+    trash(request: OrphanImageTrashRequest): Promise<OrphanImageTrashResult>
+  }
+
+  interface BatchReplaceAPI {
+    validatePattern(
+      options: Pick<
+        BatchReplaceSearchOptions,
+        'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+      >
+    ): Promise<BatchReplacePatternValidation>
+    preview(request: BatchReplacePreviewRequest): Promise<BatchReplacePreviewResult>
+    apply(request: BatchReplaceApplyRequest): Promise<BatchReplaceApplyResult>
+    cancel(planId: string): Promise<boolean>
+  }
+
+  interface HtmlExportAPI {
+    inspect(request: HtmlExportInspectRequest): Promise<HtmlExportInspectResult>
+  }
+
   interface ProcessShim {
     platform: NodeJS.Platform
     arch?: string
@@ -317,9 +383,13 @@ declare global {
     ripgrep: RipgrepAPI
     uploader: UploaderAPI
     documentIntelligence: DocumentIntelligenceAPI
+    orphanImages: OrphanImagesAPI
+    batchReplace: BatchReplaceAPI
     collapseState: CollapseStateAPI
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI
+    assetsRename: AssetsRenameAPI
+    htmlExport: HtmlExportAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

@@ -7,7 +7,8 @@ import type { TState } from '../state/types';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import StateToMarkdown from '../state/stateToMarkdown';
-import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
+import { getCleanRichClipboardHtml, getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
+import { parseInertHtmlBody } from '../utils/paste';
 import { CopyType } from './types';
 
 export interface IClipboardPayload {
@@ -61,6 +62,13 @@ function buildHtmlOptions(options: Muya['options']) {
  * publishes TSV as `text/plain`, a semantic HTML table for rich targets, and
  * keeps GFM separately for the explicit "Copy as Markdown" command.
  */
+function formatTsvCell(text: string): string {
+    if (/["\t\r\n]/.test(text))
+        return `"${text.replace(/"/g, '""')}"`;
+
+    return text;
+}
+
 function getTableSelectionClipboardData(
     clipboard: Clipboard,
 ): Nullable<IClipboardPayload> {
@@ -74,9 +82,11 @@ function getTableSelectionClipboardData(
         return { html: '', text: state.children[0].children[0].text };
 
     const markdown = new StateToMarkdown().generate([state]);
-    const html = getClipBoardHtml(markdown, buildHtmlOptions(clipboard.muya.options));
+    const html = clipboard.copyType === CopyType.COPY_AS_RICH
+        ? getCleanRichClipboardHtml(markdown, buildHtmlOptions(clipboard.muya.options))
+        : getClipBoardHtml(markdown, buildHtmlOptions(clipboard.muya.options));
     const text = state.children
-        .map(row => row.children.map(cell => cell.text).join('\t'))
+        .map(row => row.children.map(cell => formatTsvCell(cell.text)).join('\t'))
         .join('\n');
 
     return { html, text, markdown };
@@ -408,7 +418,9 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
         const text = anchorBlock.text.substring(begin, end);
 
         return {
-            html: getClipBoardHtml(text, options),
+            html: copyType === CopyType.COPY_AS_RICH
+                ? getCleanRichClipboardHtml(text, options)
+                : getClipBoardHtml(text, options),
             text,
         };
     }
@@ -421,9 +433,91 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     const copyState = collectCopyState(order);
 
     const text = new StateToMarkdown().generate(copyState);
-    const html = getClipBoardHtml(text, options);
+    const html = copyType === CopyType.COPY_AS_RICH
+        ? getCleanRichClipboardHtml(text, options)
+        : getClipBoardHtml(text, options);
 
     return { html, text };
+}
+
+const PLAIN_TEXT_BLOCK_TAGS = new Set([
+    'P',
+    'H1',
+    'H2',
+    'H3',
+    'H4',
+    'H5',
+    'H6',
+    'LI',
+    'PRE',
+    'BLOCKQUOTE',
+    'DIV',
+    'TR',
+    'HR',
+]);
+
+export function extractPlainTextFromHtml(html: string): string {
+    if (!html)
+        return '';
+
+    const container = parseInertHtmlBody(html);
+    if (!container)
+        return '';
+    const lines: string[] = [];
+    let current = '';
+
+    const flush = () => {
+        const trimmed = current.trimEnd();
+        if (trimmed)
+            lines.push(trimmed);
+        current = '';
+    };
+
+    const walk = (node: Node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            current += node.nodeValue ?? '';
+            return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE)
+            return;
+
+        const el = node as HTMLElement;
+        const tag = el.tagName;
+        if (tag === 'BR') {
+            flush();
+            return;
+        }
+        if (tag === 'PRE') {
+            flush();
+            const codeText = (el.textContent ?? '').replace(/\n+$/, '');
+            if (codeText)
+                lines.push(codeText);
+            return;
+        }
+
+        const isBlock = PLAIN_TEXT_BLOCK_TAGS.has(tag);
+        if (isBlock)
+            flush();
+
+        for (const child of Array.from(el.childNodes)) {
+            walk(child);
+            if (
+                tag === 'TR'
+                && child.nodeType === Node.ELEMENT_NODE
+                && ((child as HTMLElement).tagName === 'TD' || (child as HTMLElement).tagName === 'TH')
+            ) {
+                current += '\t';
+            }
+        }
+
+        if (isBlock)
+            flush();
+    };
+
+    walk(container);
+    flush();
+
+    return lines.join('\n\n');
 }
 
 export function writeClipboardData(
@@ -496,6 +590,17 @@ export function writeClipboardData(
                 return;
             event.clipboardData.setData('text/html', '');
             event.clipboardData.setData('text/plain', markdownText);
+            break;
+        }
+
+        case CopyType.COPY_AS_PLAIN_TEXT: {
+            const sourceText = markdown ?? text;
+            if (sourceText.length === 0)
+                return;
+            const renderedHtml = html || getClipBoardHtml(sourceText, buildHtmlOptions(clipboard.muya.options ?? {}));
+            const plainText = extractPlainTextFromHtml(renderedHtml) || text;
+            event.clipboardData.setData('text/html', '');
+            event.clipboardData.setData('text/plain', plainText);
             break;
         }
 

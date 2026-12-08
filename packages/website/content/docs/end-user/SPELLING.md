@@ -6,7 +6,7 @@ Inkiva can check spelling as you type and offer corrections from the active dict
 
 ## Features
 
-When spell checking is enabled, misspelled words are underlined and the editor's context menu can offer corrections. Use **Change Language** from the spelling commands to change the language for the current session. `spellcheckerLanguage` stores the default BCP-47 language tag, such as `en-US`, `de-DE`, or `zh-CN`.
+When spell checking is enabled, misspelled words are underlined and the editor's context menu can offer corrections. Use **Change Language** from the spelling commands or click the status-bar language indicator on Windows to manage checked languages. `spellcheckerLanguages` stores enabled BCP-47 language tags for parallel spell checking alongside `spellcheckerLanguage`, with automatic CJK token exemption. On Windows, the 26px status-bar popover supports multi-language selection and shows `.bdic` dictionary readiness; macOS relies on the system's native `NSSpellChecker` language detection.
 
 If you prefer a clean writing surface, enable **Don't underline misspelled words**. Spell checking remains available, but the editor does not draw underlines for detected errors.
 

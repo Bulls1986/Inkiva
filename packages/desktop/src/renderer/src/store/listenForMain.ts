@@ -7,6 +7,7 @@ import { executeWhenEditorReady } from '../services/editorCommandReadiness'
 const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'undo',
   'redo',
+  'copyAsPlainText',
   'copyAsRich',
   'copyAsHtml',
   'copyAsMarkdown',
@@ -19,7 +20,8 @@ const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'findNext',
   'findPrev',
   'replace',
-  'findInFolder'
+  'findInFolder',
+  'renumberFootnotes'
 ])
 
 const PARAGRAPH_ACTIONS = new Set<ParagraphAction>([
@@ -34,6 +36,12 @@ const PARAGRAPH_ACTIONS = new Set<ParagraphAction>([
   'table',
   'pre',
   'blockquote',
+  'alert-note',
+  'alert-tip',
+  'alert-important',
+  'alert-warning',
+  'alert-caution',
+  'callout-tip',
   'mathblock',
   'html',
   'ol-bullet',
@@ -71,6 +79,7 @@ const emitEditorEditAction = (type: EditorEditAction): void => {
   switch (type) {
     case 'undo': bus.emit('undo', 'undo'); break
     case 'redo': bus.emit('redo', 'redo'); break
+    case 'copyAsPlainText': bus.emit('copyAsPlainText', 'copyAsPlainText'); break
     case 'copyAsRich': bus.emit('copyAsRich', 'copyAsRich'); break
     case 'copyAsHtml': bus.emit('copyAsHtml', 'copyAsHtml'); break
     case 'copyAsMarkdown': bus.emit('copyAsMarkdown', 'copyAsMarkdown'); break
@@ -84,6 +93,7 @@ const emitEditorEditAction = (type: EditorEditAction): void => {
     case 'findPrev': bus.emit('findPrev', 'findPrev'); break
     case 'replace': bus.emit('replace', 'replace'); break
     case 'findInFolder': bus.emit('findInFolder', 'findInFolder'); break
+    case 'renumberFootnotes': bus.emit('renumberFootnotes', 'renumberFootnotes'); break
   }
 }
 
@@ -141,6 +151,9 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     })
     window.electron.ipcRenderer.on('mt::open-local-history', () => {
       bus.emit('open-local-history')
+    })
+    window.electron.ipcRenderer.on('mt::open-orphan-images', () => {
+      bus.emit('open-orphan-images')
     })
   }
 
