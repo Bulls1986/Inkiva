@@ -44,7 +44,12 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const { decideBuildMode } = await import('./scripts/buildModePolicy.mjs')
+            const path = require('node:path')
+            const { pathToFileURL } = require('node:url')
+            const workspace = process.env.GITHUB_WORKSPACE || process.cwd()
+            const { decideBuildMode } = await import(
+              pathToFileURL(path.resolve(workspace, 'scripts/buildModePolicy.mjs')).href
+            )
             let labels = []
             let changedFiles = []
             if (context.eventName === 'pull_request' && context.payload.pull_request) {
