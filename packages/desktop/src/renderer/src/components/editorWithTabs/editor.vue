@@ -481,6 +481,7 @@ const {
   spellcheckerEnabled,
   spellcheckerNoUnderline,
   spellcheckerLanguage,
+  spellcheckerLanguages,
   language,
 
   // Edit modes
@@ -1898,7 +1899,11 @@ watch(spellcheckerEnabled, (value, oldValue) => {
 
     // Disable native spell checker
     if (value) {
-      spellchecker.activateSpellchecker(spellcheckerLanguage.value)
+      spellchecker.activateSpellchecker(
+        spellcheckerLanguages.value.length > 0
+          ? spellcheckerLanguages.value
+          : spellcheckerLanguage.value
+      )
     } else {
       spellchecker.deactivateSpellchecker()
     }
@@ -1918,6 +1923,19 @@ watch(spellcheckerLanguage, (value, oldValue) => {
     spellchecker.lang = value
   }
 })
+
+watch(
+  spellcheckerLanguages,
+  (langs) => {
+    if (!Array.isArray(langs) || langs.length === 0) return
+    const plainLangs = Array.from(langs, (item) => String(item))
+    spellchecker.languages = plainLangs
+    if (spellchecker.isEnabled) {
+      spellchecker.setLanguages(plainLangs).catch(() => undefined)
+    }
+  },
+  { deep: true }
+)
 
 watch(currentFile, (value, oldValue) => {
   if (value && value !== oldValue) {
@@ -4226,7 +4244,10 @@ onMounted(() => {
   registerBusHandler('language-changed', handleLanguageChanged)
 
   // Create spell check wrapper and enable spell checking if preferred.
-  spellchecker = new SpellChecker(spellcheckerEnabled.value, spellcheckerLanguage.value)
+  spellchecker = new SpellChecker(
+    spellcheckerEnabled.value,
+    spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
+  )
 
   // Register command palette entry for switching spellchecker language.
   switchLanguageCommand = new SpellcheckerLanguageCommand(spellchecker)

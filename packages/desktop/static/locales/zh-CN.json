@@ -129,6 +129,7 @@
       "typewriterMode": "打字机模式",
       "focusMode": "专注模式",
       "toggleTableOfContents": "切换大纲",
+      "pinOutlineRight": "右侧固定显示大纲",
       "reloadImages": "重新加载图片",
       "showDeveloperTools": "显示开发者工具",
       "reloadWindow": "重新加载窗口"
@@ -163,7 +164,16 @@
     "focusTooltip": "切换专注模式",
     "typewriterTooltip": "切换打字机模式",
     "wordCountSummary": "{words} 词 · {chars} 字",
-    "lineEndingLabel": "换行符: {eol}"
+    "lineEndingLabel": "换行符: {eol}",
+    "spellcheck": {
+      "title": "本地离线拼写检查",
+      "pillTooltip": "点击开关或配置拼写检查",
+      "winHint": "中文 / 日韩字符自动免检 · 不上传文档正文",
+      "macNotice": "macOS 系统自动多语检测：由系统原生 NSSpellChecker 自动识别当前段落语言，无需手动勾选多语词典，所有检查均在本地完成。",
+      "cachedBadge": "已缓存",
+      "downloadBadge": "首次需下 .bdic",
+      "downloadFailed": "离线状态下无法下载 {lang} 词典包，已保留原有语种配置。"
+    }
   },
   "titlebar": {
     "saved": "已保存",
@@ -251,6 +261,9 @@
     },
     "toc": {
       "title": "大纲",
+      "pinnedTitle": "文档大纲（已固定）",
+      "pinRight": "固定大纲到右侧（需窗宽 ≥ 1200px）",
+      "unpinRight": "取消固定到右侧",
       "search": "搜索标题…",
       "expandAll": "展开全部",
       "collapseAll": "折叠全部",
@@ -963,7 +976,12 @@
         "word": "单词"
       },
       "defaultLanguage": "默认语言",
-      "enableSpellChecking": "启用拼写检查",
+      "enableSpellChecking": "启用本地离线拼写检查",
+      "offlineDescription": "完全在本地运行，不上传文档正文至云端；CJK 中文字符自动免检。",
+      "multiLanguageTitle": "并行拼写词典",
+      "multiLanguageBadge": "多语种勾选列表",
+      "offlineNotice": "首次勾选未缓存语种时需联网下载对应 Chromium .bdic 离线词典包；若当前断网将提示跳过并保持原配置。",
+      "macSystemNote": "macOS 端不展示冗余的多选词典列表，可在「系统设置 → 键盘 → 拼写」中管理已启用的系统语言。",
       "hideMarksForErrors": "隐藏拼写错误标记",
       "title": "拼写检查器"
     }
@@ -1082,6 +1100,7 @@
       "toggleTypewriterMode": "切换打字机模式",
       "toggleFocusMode": "切换专注模式",
       "toggleSidebar": "切换侧边栏",
+      "pinOutlineRight": "右侧固定显示大纲",
       "toggleToc": "切换目录",
       "toggleTabbar": "切换标签栏",
       "toggleStatusbar": "切换状态栏",

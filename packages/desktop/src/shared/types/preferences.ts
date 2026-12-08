@@ -51,6 +51,8 @@ export interface IUserPreferences {
   spellcheckerEnabled?: boolean
   spellcheckerNoUnderline?: boolean
   spellcheckerLanguage?: string
+  spellcheckerLanguages?: string[]
+  pinOutlineRight?: boolean
   imageInsertAction?: 'upload' | 'folder' | 'path'
   imagePreferRelativePath?: boolean
   imageFolderPath?: string

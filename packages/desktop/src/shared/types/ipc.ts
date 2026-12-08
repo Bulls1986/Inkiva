@@ -102,6 +102,25 @@ import type {
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
 
+export interface SpellcheckerDictionaryStatus {
+  isOsx: boolean
+  availableLanguages: string[]
+  cachedLanguages: string[]
+  activeLanguages: string[]
+}
+
+export interface SpellcheckerSetLanguagesResult {
+  ok: boolean
+  applied: string[]
+  error?: string
+}
+
+export interface SpellcheckerDictionaryEventPayload {
+  type: 'download-begin' | 'download-success' | 'download-failure'
+  languageCode: string
+  revertedTo?: string[]
+}
+
 export interface KeybindingPreferences {
   defaultKeybindings: Map<string, string>
   userKeybindings: Map<string, string>
@@ -349,8 +368,10 @@ export interface IpcInvokeChannels {
   'mt::shell::open-path': { args: [fullPath: string]; ret: string }
   'mt::spellchecker-get-available-dictionaries': { args: []; ret: string[] }
   'mt::spellchecker-get-custom-dictionary-words': { args: []; ret: string[] }
+  'mt::spellchecker-get-dictionary-status': { args: []; ret: SpellcheckerDictionaryStatus }
   'mt::spellchecker-remove-word': { args: [word: string]; ret: boolean }
-  'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: void }
+  'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: boolean | void }
+  'mt::spellchecker-set-languages': { args: [languages: string[]]; ret: SpellcheckerSetLanguagesResult }
   'mt::spellchecker-switch-language': { args: [language: string]; ret: void }
   'mt::uploader::pick-picgo-app': { args: []; ret: string }
   'mt::uploader::test-picgo-app': { args: [picgoAppPath: string]; ret: string }
@@ -585,6 +606,7 @@ export interface IpcMainEventChannels {
   'mt::rg::match': [payload: unknown]
   'mt::rg::progress': [payload: unknown]
   'mt::screenshot-captured': [filePath: string]
+  'mt::spellchecker-dictionary-event': [payload: SpellcheckerDictionaryEventPayload]
   'mt::set-line-ending': [lineEnding: LineEnding]
   'mt::set-pathname': [
     payload: {
