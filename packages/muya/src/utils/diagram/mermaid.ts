@@ -23,10 +23,6 @@ const mermaidIconPacks: IconLoader[] = [
         name: 'fab',
         loader: async () => (await import('@iconify-json/fa6-brands')).icons,
     },
-    {
-        name: 'logos',
-        loader: async () => (await import('@iconify-json/logos')).icons,
-    },
 ];
 
 const registeredMermaidInstances = new WeakSet<object>();

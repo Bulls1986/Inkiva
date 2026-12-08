@@ -32,7 +32,7 @@ describe('renderMermaid', () => {
 
         expect(registerIconPacks).toHaveBeenCalledTimes(1);
         expect(registerIconPacks.mock.calls[0][0].map((pack: { name: string }) => pack.name))
-            .toEqual(['fa', 'fas', 'far', 'fab', 'logos']);
+            .toEqual(['fa', 'fas', 'far', 'fab']);
 
         expect(initialize.mock.calls.map(call => call[0].theme)).toEqual([
             'forest',

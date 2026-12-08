@@ -1,6 +1,7 @@
 appId: com.github.bulls1986.inkiva
 productName: Inkiva
 copyright: 'Copyright © 2026 Bulls1986'
+compression: maximum
 publish:
   provider: github
   owner: Bulls1986
@@ -34,7 +35,12 @@ files:
   - '!node_modules/katex/dist/katex.min.js'
   - '!node_modules/katex/dist/katex.mjs'
   # Don't bundle native build files
-  - '!node_modules/ced/build/Release/compact_enc_det.a'
+  - '!node_modules/ced/{*.cpp,*.h,binding.gyp,CHANGELOG.md,README.md,LICENSE}'
+  - '!node_modules/ced/build/{binding.sln,config.gypi,vendor,**/*.vcxproj,**/*.vcxproj.filters}'
+  - '!node_modules/ced/build/Release/{.forge-meta,*.lib,*.exp,*.ilk,*.pdb,*.iobj,*.ipdb,*.a}'
+  - '!node_modules/native-keymap/{deps,src,binding.gyp,*.md,LICENSE,tsconfig.json}'
+  - '!node_modules/native-keymap/build/{binding.sln,config.gypi,**/*.vcxproj,**/*.vcxproj.filters}'
+  - '!node_modules/native-keymap/build/Release/{.forge-meta,*.lib,*.exp,*.ilk,*.pdb,*.iobj,*.ipdb}'
   - '!node_modules/**/{*.vcxproj,*.vcxproj.filters}'
   - '!node_modules/**/build/Release/{*.lib,*.exp,*.ilk,*.pdb,*.iobj,*.ipdb}'
   - '!node_modules/**/build/Release/obj'
@@ -58,6 +64,11 @@ electronLanguages: # Avoid packaging all chromium locales since our app has in-b
 
 asarUnpack:
   - resources/**
+  - node_modules/@vscode/ripgrep/**
+  - node_modules/@vscode/ripgrep-*/**
+  - node_modules/ced/**
+  - node_modules/native-keymap/**
+  - node_modules/font-list/**
 fileAssociations:
   - ext: md
     name: Markdown
