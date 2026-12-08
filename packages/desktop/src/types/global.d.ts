@@ -55,6 +55,14 @@ import type {
   OrphanImageTrashResult
 } from '@shared/types/orphanImages'
 import type {
+  BatchReplaceApplyRequest,
+  BatchReplaceApplyResult,
+  BatchReplacePatternValidation,
+  BatchReplacePreviewRequest,
+  BatchReplacePreviewResult,
+  BatchReplaceSearchOptions
+} from '@shared/types/batchReplace'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -336,6 +344,18 @@ declare global {
     trash(request: OrphanImageTrashRequest): Promise<OrphanImageTrashResult>
   }
 
+  interface BatchReplaceAPI {
+    validatePattern(
+      options: Pick<
+        BatchReplaceSearchOptions,
+        'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+      >
+    ): Promise<BatchReplacePatternValidation>
+    preview(request: BatchReplacePreviewRequest): Promise<BatchReplacePreviewResult>
+    apply(request: BatchReplaceApplyRequest): Promise<BatchReplaceApplyResult>
+    cancel(planId: string): Promise<boolean>
+  }
+
   interface ProcessShim {
     platform: NodeJS.Platform
     arch?: string
@@ -356,6 +376,7 @@ declare global {
     uploader: UploaderAPI
     documentIntelligence: DocumentIntelligenceAPI
     orphanImages: OrphanImagesAPI
+    batchReplace: BatchReplaceAPI
     collapseState: CollapseStateAPI
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI

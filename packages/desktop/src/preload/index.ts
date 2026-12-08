@@ -67,6 +67,12 @@ import {
   type AssetsRenameInspectRequest,
   type AssetsRenameOpenTabInput
 } from '@shared/types/assetsRename'
+import {
+  BATCH_REPLACE_CHANNELS,
+  type BatchReplaceApplyRequest,
+  type BatchReplacePreviewRequest,
+  type BatchReplaceSearchOptions
+} from '@shared/types/batchReplace'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -486,6 +492,18 @@ const orphanImagesAPI = {
   trash: (request: OrphanImageTrashRequest) => invoke(ORPHAN_IMAGES_CHANNELS.trash, request)
 }
 
+const batchReplaceAPI = {
+  validatePattern: (
+    options: Pick<
+      BatchReplaceSearchOptions,
+      'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+    >
+  ) => invoke(BATCH_REPLACE_CHANNELS.validatePattern, options),
+  preview: (request: BatchReplacePreviewRequest) => invoke(BATCH_REPLACE_CHANNELS.preview, request),
+  apply: (request: BatchReplaceApplyRequest) => invoke(BATCH_REPLACE_CHANNELS.apply, request),
+  cancel: (planId: string) => invoke(BATCH_REPLACE_CHANNELS.cancel, planId)
+}
+
 const fontsAPI = {
   list: () => invoke('mt::fonts::list')
 }
@@ -575,6 +593,7 @@ exposeBridgeEntries(
     ['uploader', uploaderAPI],
     ['documentIntelligence', documentIntelligenceAPI],
     ['orphanImages', orphanImagesAPI],
+    ['batchReplace', batchReplaceAPI],
     ['collapseState', collapseStateAPI],
     ['pdfPreview', pdfPreviewAPI],
     ['fonts', fontsAPI],

@@ -352,6 +352,15 @@
     "pattern": "^[a-z]{2,3}(?:[-](?:[0-9]|[a-zA-Z]){2,}){0,2}$",
     "default": "en-US"
   },
+  "spellcheckerLanguages": {
+    "description": "Spelling--Enabled spell checker languages for parallel checking.",
+    "type": "array",
+    "items": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(?:[-](?:[0-9]|[a-zA-Z]){2,}){0,2}$"
+    },
+    "default": ["en-US"]
+  },
   "imageInsertAction": {
     "description": "Image--The default behavior after insert image from local folder",
     "enum": ["upload", "folder", "path"],
@@ -391,6 +400,11 @@
     "description": "View--Whether the side bar is visible.--internal",
     "type": "boolean",
     "default": true
+  },
+  "pinOutlineRight": {
+    "description": "View--Whether outline is pinned to a right sidebar on wide viewports.--internal",
+    "type": "boolean",
+    "default": false
   },
   "tabBarVisibility": {
     "description": "View--Whether the tabs are shown.--internal",

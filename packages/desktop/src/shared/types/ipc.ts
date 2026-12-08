@@ -90,9 +90,36 @@ import type {
   OrphanImageTrashRequest,
   OrphanImageTrashResult
 } from './orphanImages'
+import type {
+  BatchReplaceApplyRequest,
+  BatchReplaceApplyResult,
+  BatchReplacePatternValidation,
+  BatchReplacePreviewRequest,
+  BatchReplacePreviewResult,
+  BatchReplaceSearchOptions
+} from './batchReplace'
 
 export const WINDOW_INITIAL_SHELL_READY_CHANNEL = 'mt::window-initial-shell-ready'
 export const WINDOW_PRELOAD_READY_CHANNEL = 'mt::window-preload-ready'
+
+export interface SpellcheckerDictionaryStatus {
+  isOsx: boolean
+  availableLanguages: string[]
+  cachedLanguages: string[]
+  activeLanguages: string[]
+}
+
+export interface SpellcheckerSetLanguagesResult {
+  ok: boolean
+  applied: string[]
+  error?: string
+}
+
+export interface SpellcheckerDictionaryEventPayload {
+  type: 'download-begin' | 'download-success' | 'download-failure'
+  languageCode: string
+  revertedTo?: string[]
+}
 
 export interface KeybindingPreferences {
   defaultKeybindings: Map<string, string>
@@ -262,6 +289,27 @@ export interface IpcInvokeChannels {
     args: [request: OrphanImageTrashRequest]
     ret: OrphanImageTrashResult
   }
+  'mt::batch-replace::validate-pattern': {
+    args: [
+      options: Pick<
+        BatchReplaceSearchOptions,
+        'query' | 'replacement' | 'isCaseSensitive' | 'isWholeWord' | 'isRegexp'
+      >
+    ]
+    ret: BatchReplacePatternValidation
+  }
+  'mt::batch-replace::preview': {
+    args: [request: BatchReplacePreviewRequest]
+    ret: BatchReplacePreviewResult
+  }
+  'mt::batch-replace::apply': {
+    args: [request: BatchReplaceApplyRequest]
+    ret: BatchReplaceApplyResult
+  }
+  'mt::batch-replace::cancel': {
+    args: [planId: string]
+    ret: boolean
+  }
   'mt::ask-for-image-path': { args: []; ret: string }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
@@ -320,8 +368,10 @@ export interface IpcInvokeChannels {
   'mt::shell::open-path': { args: [fullPath: string]; ret: string }
   'mt::spellchecker-get-available-dictionaries': { args: []; ret: string[] }
   'mt::spellchecker-get-custom-dictionary-words': { args: []; ret: string[] }
+  'mt::spellchecker-get-dictionary-status': { args: []; ret: SpellcheckerDictionaryStatus }
   'mt::spellchecker-remove-word': { args: [word: string]; ret: boolean }
-  'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: void }
+  'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: boolean | void }
+  'mt::spellchecker-set-languages': { args: [languages: string[]]; ret: SpellcheckerSetLanguagesResult }
   'mt::spellchecker-switch-language': { args: [language: string]; ret: void }
   'mt::uploader::pick-picgo-app': { args: []; ret: string }
   'mt::uploader::test-picgo-app': { args: [picgoAppPath: string]; ret: string }
@@ -556,6 +606,7 @@ export interface IpcMainEventChannels {
   'mt::rg::match': [payload: unknown]
   'mt::rg::progress': [payload: unknown]
   'mt::screenshot-captured': [filePath: string]
+  'mt::spellchecker-dictionary-event': [payload: SpellcheckerDictionaryEventPayload]
   'mt::set-line-ending': [lineEnding: LineEnding]
   'mt::set-pathname': [
     payload: {

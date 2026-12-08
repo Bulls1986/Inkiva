@@ -482,6 +482,7 @@ const {
   spellcheckerEnabled,
   spellcheckerNoUnderline,
   spellcheckerLanguage,
+  spellcheckerLanguages,
   language,
 
   // Edit modes
@@ -1909,7 +1910,11 @@ watch(spellcheckerEnabled, (value, oldValue) => {
 
     // Disable native spell checker
     if (value) {
-      spellchecker.activateSpellchecker(spellcheckerLanguage.value)
+      spellchecker.activateSpellchecker(
+        spellcheckerLanguages.value.length > 0
+          ? spellcheckerLanguages.value
+          : spellcheckerLanguage.value
+      )
     } else {
       spellchecker.deactivateSpellchecker()
     }
@@ -1929,6 +1934,19 @@ watch(spellcheckerLanguage, (value, oldValue) => {
     spellchecker.lang = value
   }
 })
+
+watch(
+  spellcheckerLanguages,
+  (langs) => {
+    if (!Array.isArray(langs) || langs.length === 0) return
+    const plainLangs = Array.from(langs, (item) => String(item))
+    spellchecker.languages = plainLangs
+    if (spellchecker.isEnabled) {
+      spellchecker.setLanguages(plainLangs).catch(() => undefined)
+    }
+  },
+  { deep: true }
+)
 
 watch(currentFile, (value, oldValue) => {
   if (value && value !== oldValue) {
@@ -3584,6 +3602,8 @@ interface FileChangePayload {
   muyaIndexCursor?: unknown
   blocks?: unknown
   isReload?: boolean
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
   sourceEdited?: boolean
 }
 
@@ -3607,6 +3627,8 @@ const handleFileChange = (payload: unknown) => {
     viewportAnchorSlug,
     blocks,
     isReload,
+    isBatchReplace,
+    batchReplaceMode,
     sourceEdited
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
@@ -3718,6 +3740,23 @@ const handleFileChange = (payload: unknown) => {
       runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
         instance.setCursorByOffset(muyaIndexCursor)
       })
+    } else if (isBatchReplace) {
+      // Cross-file batch replace already updated store markdown, durability,
+      // and save/dirty state. Only sync-saved tabs re-anchor the clean save
+      // baseline to the new on-disk content; dirty-draft preserves the original
+      // on-disk baseline. Push a single invertible undo boundary via
+      // `replaceContent` while suppressing the synchronous `json-change` side
+      // effects so dirty-draft vs sync-saved state stays authoritative.
+      if (id && batchReplaceMode === 'sync-saved') {
+        resetSyntheticHistory(id, newMarkdown)
+      }
+      suppressEditorMutationRecording = true
+      try {
+        withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
+      } finally {
+        suppressEditorMutationRecording = false
+      }
+      refreshEditorTocWhenReady(id)
     } else if (isReload) {
       // External disk reload (`loadChange`): the tab is already the live engine
       // document, so record the new on-disk content as a SINGLE invertible undo
@@ -4247,7 +4286,10 @@ onMounted(() => {
   registerBusHandler('language-changed', handleLanguageChanged)
 
   // Create spell check wrapper and enable spell checking if preferred.
-  spellchecker = new SpellChecker(spellcheckerEnabled.value, spellcheckerLanguage.value)
+  spellchecker = new SpellChecker(
+    spellcheckerEnabled.value,
+    spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
+  )
 
   // Register command palette entry for switching spellchecker language.
   switchLanguageCommand = new SpellcheckerLanguageCommand(spellchecker)
@@ -4276,6 +4318,10 @@ onMounted(() => {
   registerBusHandler('insert-image', insertImage)
   registerBusHandler('image-uploaded', handleUploadedImage)
   registerBusHandler('file-changed', handleFileChange)
+  registerBusHandler('batch-replace-rebaseline-tab', ({ id, markdown }) => {
+    if (!id || typeof markdown !== 'string') return
+    resetSyntheticHistory(id, markdown)
+  })
   registerBusHandler('document-intelligence-repair-link', handleBrokenLinkRepair)
   registerBusHandler('flush-active-editor', flushActiveEditor)
   registerBusHandler('flush-active-editor-for-save', flushActiveEditorForSave)

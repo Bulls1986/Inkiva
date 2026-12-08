@@ -138,6 +138,7 @@
       "typewriterMode": "Typewriter Mode",
       "focusMode": "Focus Mode",
       "toggleTableOfContents": "Toggle Outline",
+      "pinOutlineRight": "Pin Outline to Right",
       "reloadImages": "Reload Images",
       "showDeveloperTools": "Show Developer Tools",
       "reloadWindow": "Reload Window"
@@ -172,7 +173,16 @@
     "focusTooltip": "Toggle Focus Mode",
     "typewriterTooltip": "Toggle Typewriter Mode",
     "wordCountSummary": "{words} words · {chars} chars",
-    "lineEndingLabel": "Line Ending: {eol}"
+    "lineEndingLabel": "Line Ending: {eol}",
+    "spellcheck": {
+      "title": "Local Offline Spell Check",
+      "pillTooltip": "Toggle or configure local spell checking",
+      "winHint": "CJK characters exempt automatically · Never uploads content",
+      "macNotice": "macOS auto-detects languages locally via native NSSpellChecker. No manual dictionary selection is needed.",
+      "cachedBadge": "Cached",
+      "downloadBadge": "Needs .bdic",
+      "downloadFailed": "Unable to download dictionary for {lang} offline; kept your previous selection."
+    }
   },
   "titlebar": {
     "saved": "Saved",
@@ -247,7 +257,32 @@
       "noResultsFound": "No results found.",
       "cancel": "Cancel",
       "openFolder": "Open Folder",
-      "showMoreMatches": "Show more matches"
+      "showMoreMatches": "Show more matches",
+      "replaceToggle": "Toggle batch replace",
+      "replacePlaceholder": "Replace with...",
+      "replaceEmptyValue": "(empty)",
+      "replaceScopeNotice": "Scope: Markdown files in opened folder (.md / .markdown)",
+      "replaceNoFolderNotice": "No folder is open. Single-file find only; cross-file replace is unavailable.",
+      "replaceDirtyDraftBadge": "Unsaved draft",
+      "replaceDirtyOtherWindowBadge": "Unsaved in another window",
+      "replaceMatchSummary": "{fileCount} files · {matchCount} matches",
+      "replaceFileMatchCount": "{count} matches",
+      "replaceAction": "Replace Selected ({fileCount} files · {matchCount} matches)…",
+      "replaceApplying": "Replacing…",
+      "replaceEmptyPattern": "Enter search text before replacing.",
+      "replaceConfirmTitle": "Confirm Cross-File Batch Replace",
+      "replaceConfirmLeadPrefix": "Replace selected occurrences of",
+      "replaceConfirmLeadArrow": "with",
+      "replaceDirtyWarningTitle": "{count} open unsaved tab(s) selected ({files}):",
+      "replaceDirtyWarningBody": "Unsaved tabs will be updated in memory only and remain dirty (undoable with Ctrl+Z), without writing drafts to disk. {diskCount} other file(s) will be updated atomically on disk with encoding and line endings preserved.",
+      "replaceOtherWindowDirtyWarning": "{count} selected file(s) have unsaved changes in another window and will be safely skipped.",
+      "replaceProtectionLabel": "Create Local History protection snapshots before replacing (recommended)",
+      "replaceProtectionMeta": "Label: {label} · Restore anytime from Document Info -> History",
+      "replaceSafetyNote": "Verifies file identity and content hash before writing.",
+      "replaceConfirmAction": "Confirm Replace",
+      "replacePartialSummaryTitle": "Batch replace partially skipped ({completed}/{total} files updated; unchanged files kept intact)",
+      "replaceOutcomeReason": "{file}: {reason}",
+      "replaceCompletedNotice": "Replaced {matches} match(es) across {files} file(s)."
     },
     "tree": {
       "openedFiles": "Opened files",
@@ -260,6 +295,9 @@
     },
     "toc": {
       "title": "Outline",
+      "pinnedTitle": "Outline (Pinned)",
+      "pinRight": "Pin outline to right (>=1200px)",
+      "unpinRight": "Unpin outline from right",
       "search": "Search headings...",
       "expandAll": "Expand all",
       "collapseAll": "Collapse all",
@@ -973,7 +1011,12 @@
         "word": "Word"
       },
       "defaultLanguage": "Default language",
-      "enableSpellChecking": "Enable spell checking",
+      "enableSpellChecking": "Enable local offline spell checking",
+      "offlineDescription": "Runs locally without uploading document content to the cloud; CJK characters are skipped automatically.",
+      "multiLanguageTitle": "Parallel Dictionaries",
+      "multiLanguageBadge": "Multi-select",
+      "offlineNotice": "Selecting an uncached language for the first time downloads a Chromium .bdic dictionary package; if offline, that change is skipped and your previous configuration is kept.",
+      "macSystemNote": "Configure enabled system languages in macOS System Settings -> Keyboard -> Spelling.",
       "hideMarksForErrors": "Hide marks for spelling errors",
       "title": "Spell Checker"
     }
@@ -1099,6 +1142,7 @@
       "toggleTypewriterMode": "Toggle Typewriter Mode",
       "toggleFocusMode": "Toggle Focus Mode",
       "toggleSidebar": "Toggle Sidebar",
+      "pinOutlineRight": "Pin Outline to Right",
       "toggleToc": "Toggle Table of Contents",
       "toggleTabbar": "Toggle Tab Bar",
       "toggleStatusbar": "Toggle Status Bar",

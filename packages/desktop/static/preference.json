@@ -72,8 +72,10 @@
   "spellcheckerEnabled": false,
   "spellcheckerNoUnderline": false,
   "spellcheckerLanguage": "en-US",
+  "spellcheckerLanguages": ["en-US"],
 
   "sideBarVisibility": true,
+  "pinOutlineRight": false,
   "tabBarVisibility": true,
   "statusBarVisibility": true,
   "sourceCodeModeEnabled": false,

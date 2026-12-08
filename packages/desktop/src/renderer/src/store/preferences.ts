@@ -105,9 +105,11 @@ export interface PreferencesState {
   spellcheckerEnabled: boolean
   spellcheckerNoUnderline: boolean
   spellcheckerLanguage: string
+  spellcheckerLanguages: string[]
 
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
+  pinOutlineRight: boolean
   tabBarVisibility: boolean
   statusBarVisibility: boolean
   sourceCodeModeEnabled: boolean
@@ -227,9 +229,11 @@ export const usePreferencesStore = defineStore('preferences', {
     spellcheckerEnabled: false,
     spellcheckerNoUnderline: false,
     spellcheckerLanguage: 'en-US',
+    spellcheckerLanguages: ['en-US'],
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,
+    pinOutlineRight: false,
     tabBarVisibility: true,
     statusBarVisibility: true,
     sourceCodeModeEnabled: false,
@@ -278,6 +282,14 @@ export const usePreferencesStore = defineStore('preferences', {
           ;(this as unknown as Record<string, unknown>)[key] = normalizedIncoming
         }
       })
+
+      if (
+        !Array.isArray((preference as { spellcheckerLanguages?: unknown }).spellcheckerLanguages) &&
+        typeof (preference as { spellcheckerLanguage?: unknown }).spellcheckerLanguage === 'string' &&
+        (preference as { spellcheckerLanguage: string }).spellcheckerLanguage.trim().length > 0
+      ) {
+        this.spellcheckerLanguages = [(preference as { spellcheckerLanguage: string }).spellcheckerLanguage]
+      }
 
       // Update i18n language if language preference changed
       const lang = (preference as { language?: string }).language

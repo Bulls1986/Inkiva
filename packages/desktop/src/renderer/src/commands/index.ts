@@ -675,6 +675,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'view.pin-outline-right',
+    execute: async() => {
+      bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
+    }
+  },
+  {
     id: 'view.toggle-section-fold',
     execute: async() => {
       await focusEditorAndExecute(() => {

@@ -104,6 +104,7 @@ const COMMANDS = Object.freeze({
   VIEW_FOCUS_MODE: 'view.focus-mode',
   VIEW_FOLD_ALL: 'view.fold-all',
   VIEW_FORCE_RELOAD_IMAGES: 'view.reload-images',
+  VIEW_PIN_OUTLINE_RIGHT: 'view.pin-outline-right',
   VIEW_SOURCE_CODE_MODE: 'view.source-code-mode',
   VIEW_TOGGLE_DEV_TOOLS: 'view.toggle-dev-tools',
   VIEW_TOGGLE_SECTION_FOLD: 'view.toggle-section-fold',

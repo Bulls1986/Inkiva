@@ -19,7 +19,7 @@ export interface ExportDialogRequest {
 }
 export type SidebarCreateType = 'file' | 'directory'
 export type SidebarClipboardType = 'copy' | 'cut'
-export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
+export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor' | 'pinOutlineRight'
 export type ViewEntry = 'sourceCode' | 'typewriter' | 'focus'
 export type EditorEditAction =
   | 'undo'
@@ -102,6 +102,8 @@ export interface FileChangePayload {
   contentAlreadyLoaded?: boolean
   externalReload?: boolean
   isReload?: boolean
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
   sourceEdited?: boolean
 }
 
@@ -168,6 +170,7 @@ export type BusEvents = {
     finding: BrokenMarkdownLinkFinding
     resolve: (started: boolean) => void
   }
+  'batch-replace-rebaseline-tab': { id: string; markdown: string }
   export: object
   'export-again': undefined
   'quick-export-pdf': undefined
