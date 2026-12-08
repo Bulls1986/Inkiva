@@ -79,7 +79,7 @@ jobs:
         run: pnpm build
 
       - name: Run E2E Tests
-        run: xvfb-run --auto-servernum pnpm --filter inkiva exec playwright test test/e2e --config=test/e2e/playwright.config.ts --shard=${{ matrix.shard }}/6
+        run: xvfb-run --auto-servernum pnpm test:e2e --shard=${{ matrix.shard }}/6
 
       - name: Upload E2E failure artifacts
         if: failure()
