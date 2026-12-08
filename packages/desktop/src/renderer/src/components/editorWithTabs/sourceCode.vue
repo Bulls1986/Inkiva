@@ -262,10 +262,18 @@ interface FileChangePayloadLike {
   id: string
   markdown?: string
   muyaIndexCursor?: unknown
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
 }
 
 const handleFileChange = (payload: unknown) => {
-  const { id, markdown: newMarkdown, muyaIndexCursor } = payload as FileChangePayloadLike
+  const {
+    id,
+    markdown: newMarkdown,
+    muyaIndexCursor,
+    isBatchReplace,
+    batchReplaceMode
+  } = payload as FileChangePayloadLike
   if (!editor.value) return
 
   // On same-tab reload (external file change), preserve scroll across
@@ -307,11 +315,26 @@ const handleFileChange = (payload: unknown) => {
   }
 
   if (typeof newMarkdown === 'string') {
-    hasSourceEdits = false
+    const isBatchReplaceUpdate = Boolean(isSameTabReload && isBatchReplace)
+    hasSourceEdits = isBatchReplaceUpdate && batchReplaceMode === 'dirty-draft'
     latestMarkdown = newMarkdown
     applyingFileChange = true
     try {
-      editor.value.setValue(newMarkdown)
+      if (isBatchReplaceUpdate) {
+        const cm = editor.value
+        cm.operation(() => {
+          const lastLine = Math.max(0, cm.lineCount() - 1)
+          const lastCh = cm.getLine(lastLine)?.length ?? 0
+          cm.replaceRange(
+            newMarkdown,
+            { line: 0, ch: 0 },
+            { line: lastLine, ch: lastCh },
+            'batch-replace'
+          )
+        })
+      } else {
+        editor.value.setValue(newMarkdown)
+      }
     } finally {
       applyingFileChange = false
     }

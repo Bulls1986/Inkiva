@@ -3581,6 +3581,8 @@ interface FileChangePayload {
   muyaIndexCursor?: unknown
   blocks?: unknown
   isReload?: boolean
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
   sourceEdited?: boolean
 }
 
@@ -3604,6 +3606,8 @@ const handleFileChange = (payload: unknown) => {
     viewportAnchorSlug,
     blocks,
     isReload,
+    isBatchReplace,
+    batchReplaceMode,
     sourceEdited
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
@@ -3715,6 +3719,23 @@ const handleFileChange = (payload: unknown) => {
       runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
         instance.setCursorByOffset(muyaIndexCursor)
       })
+    } else if (isBatchReplace) {
+      // Cross-file batch replace already updated store markdown, durability,
+      // and save/dirty state. Only sync-saved tabs re-anchor the clean save
+      // baseline to the new on-disk content; dirty-draft preserves the original
+      // on-disk baseline. Push a single invertible undo boundary via
+      // `replaceContent` while suppressing the synchronous `json-change` side
+      // effects so dirty-draft vs sync-saved state stays authoritative.
+      if (id && batchReplaceMode === 'sync-saved') {
+        resetSyntheticHistory(id, newMarkdown)
+      }
+      suppressEditorMutationRecording = true
+      try {
+        withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
+      } finally {
+        suppressEditorMutationRecording = false
+      }
+      refreshEditorTocWhenReady(id)
     } else if (isReload) {
       // External disk reload (`loadChange`): the tab is already the live engine
       // document, so record the new on-disk content as a SINGLE invertible undo
@@ -4275,6 +4296,10 @@ onMounted(() => {
   registerBusHandler('insert-image', insertImage)
   registerBusHandler('image-uploaded', handleUploadedImage)
   registerBusHandler('file-changed', handleFileChange)
+  registerBusHandler('batch-replace-rebaseline-tab', ({ id, markdown }) => {
+    if (!id || typeof markdown !== 'string') return
+    resetSyntheticHistory(id, markdown)
+  })
   registerBusHandler('document-intelligence-repair-link', handleBrokenLinkRepair)
   registerBusHandler('flush-active-editor', flushActiveEditor)
   registerBusHandler('flush-active-editor-for-save', flushActiveEditorForSave)

@@ -95,6 +95,8 @@ export interface FileChangePayload {
   contentAlreadyLoaded?: boolean
   externalReload?: boolean
   isReload?: boolean
+  isBatchReplace?: boolean
+  batchReplaceMode?: 'dirty-draft' | 'sync-saved'
   sourceEdited?: boolean
 }
 
@@ -161,6 +163,7 @@ export type BusEvents = {
     finding: BrokenMarkdownLinkFinding
     resolve: (started: boolean) => void
   }
+  'batch-replace-rebaseline-tab': { id: string; markdown: string }
   export: object
   'export-again': undefined
   'quick-export-pdf': undefined
