@@ -148,6 +148,7 @@ export type LocalHistoryReason =
   | 'before-save'
   | 'before-restore'
   | 'before-external-change'
+  | 'before-batch-replace'
   | 'autosave'
   | 'close'
   | 'import'
@@ -162,6 +163,7 @@ export interface LocalHistoryCreateRequest {
   encoding?: string
   isBom?: boolean
   lineEnding?: 'lf' | 'crlf'
+  durableFsync?: boolean
 }
 
 export interface LocalHistoryRenameRequest {

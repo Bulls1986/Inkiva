@@ -11,16 +11,21 @@ import {
 let service: DocumentIntelligenceService | null = null
 const handlersBySender = new Map<number, DocumentIntelligenceHandlers>()
 
-const getHandlers = (event: IpcMainInvokeEvent): DocumentIntelligenceHandlers => {
+export const getDocumentIntelligenceService = (): DocumentIntelligenceService => {
   if (!service) {
     service = new DocumentIntelligenceService({
       historyRootPath: path.join(app.getPath('userData'), 'local-history')
     })
   }
+  return service
+}
+
+const getHandlers = (event: IpcMainInvokeEvent): DocumentIntelligenceHandlers => {
+  const activeService = getDocumentIntelligenceService()
   const senderId = event.sender.id
   let handlers = handlersBySender.get(senderId)
   if (!handlers) {
-    handlers = createDocumentIntelligenceHandlers(service, senderId)
+    handlers = createDocumentIntelligenceHandlers(activeService, senderId)
     handlersBySender.set(senderId, handlers)
     event.sender.once('destroyed', () => {
       service?.closeScope(senderId)
