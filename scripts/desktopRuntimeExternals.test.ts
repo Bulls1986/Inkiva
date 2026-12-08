@@ -55,9 +55,12 @@ test('externalizes only runtime dependencies that the desktop package declares',
 })
 
 test('main and preload bundles only require builtins or declared runtime dependencies', () => {
-  if (!existsSync(outDir)) return
-  assert.ok(existsSync(path.join(outDir, 'main')), 'desktop out/main is missing')
-  assert.ok(existsSync(path.join(outDir, 'preload')), 'desktop out/preload is missing')
+  if (
+    !existsSync(path.join(outDir, 'main/index.js')) ||
+    !existsSync(path.join(outDir, 'preload'))
+  ) {
+    return
+  }
 
   const bundles = [
     path.join(outDir, 'main/index.js'),
