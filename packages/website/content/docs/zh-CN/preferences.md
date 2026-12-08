@@ -5,11 +5,11 @@
 ## 常用项目
 
 - **General**：自动保存、自动保存延迟、打开文件与文件夹的方式。
-- **Editor**：字体、字号、行高与阅读宽度。
-- **Markdown**：格式化及渲染相关选项。
+- **Editor**：字体、字号、行高、阅读宽度，以及新装默认开启字数统计排除 Frontmatter（`wordCountExcludeFrontmatter: true`）。
+- **Markdown**：格式化、新装默认启用脚注（`footnote: true`）与代码块空行策略等渲染选项。
 - **Theme / Appearance**：Inkiva Light、Dark、Paper 与跟随系统外观。
-- **Spelling**：拼写检查语言与下划线显示。
-- **Image**：图片复制/引用方式、相对资源目录和 PicGo 上传。
+- **Spelling**：多语言并行拼写检查（`spellcheckerLanguages`）与下划线显示。
+- **Image**：图片复制/引用方式、相对资源目录、粘贴图片命名预设/模板与可选改名弹窗，以及 PicGo 上传。
 
 ## 配置文件
 

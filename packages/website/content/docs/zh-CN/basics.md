@@ -4,7 +4,7 @@
 
 首次启动时可使用 **Recent Documents（最近文档）**、**New File（新建文件）** 或 **Open File（打开文件）**。通过文件菜单打开本地 `.md` / `.markdown` 文件，或者打开一个包含多个 Markdown 文件的文件夹。
 
-打开文件夹后，左侧 **Files（文件）** 显示目录树；**Search（搜索）** 用来查找文件夹内容；**Outline（大纲）** 显示当前文档的标题；**Links（文档信息）** 内含 **Links**（反向链接与断链）与 **History**（命名检查点与本地历史）。
+打开文件夹后，左侧 **Files（文件）** 显示目录树；**Search（搜索）** 用来查找文件夹内容并可展开跨文件批量替换；**Outline（大纲）** 显示当前文档的标题（窗口宽度 `>=1200px` 时可通过 **View → Pin Outline Right** 固定到右侧形成双侧栏，低于 `1200px` 自动收起并保留偏好）；**Links（文档信息）** 内含 **Links**（反向链接与断链）与 **History**（命名检查点与本地历史）。
 
 ![Windows v0.8.0 英文界面的文档、标签页与大纲侧栏实机截图](../assets/inkiva-interface.png)
 

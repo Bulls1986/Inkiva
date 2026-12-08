@@ -20,7 +20,12 @@ Inkiva 支持 CommonMark 和 GitHub Flavored Markdown（GFM），文档始终保
 - 一个条目
 - [x] 已完成
 > 引用内容
+> [!NOTE]
+> 标准提示块，也可使用 `> [!TIP]+` 或 `> [!WARNING]-` 创建可折叠 Callout。
 ~~~
+
+- **GitHub Alerts 与可折叠 Callouts**：支持 `NOTE`、`TIP`、`IMPORTANT`、`WARNING`、`CAUTION` 五种标准提示块（不区分大小写解析、写回规范大写），可通过 `/note`–`/caution` 或 **Paragraph → Alert / Callout** 插入；附加 `+`/`-` 后缀的可折叠 Callout 在 HTML 导出为原生 `<details>`，在 PDF/打印导出自动展开。
+- **YAML Frontmatter 与脚注**：闭合有效的 YAML Frontmatter 支持纯视图单行折叠（不改动源文本），新装默认不计入字数统计；新装默认开启脚注（`footnote: true`），支持统一预览卡（**Go to & Edit →**）、`↩︎` 返回链接及命令面板手动按出现顺序重排纯数字脚注（保留命名脚注）。
 
 ## 标准链接和图片
 

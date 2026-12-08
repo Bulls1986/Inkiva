@@ -20,6 +20,7 @@ Markdown is a easy-to-use markup language for writing and this document contains
     + [Named Anchors](#named-anchors)
   * [Images](#images)
   * [Blockquotes](#blockquotes)
+  * [GitHub Alerts and Collapsible Callouts](#github-alerts-and-collapsible-callouts)
   * [Lists](#lists)
     + [Unordered](#unordered)
     + [Ordered](#ordered)
@@ -35,6 +36,7 @@ Markdown is a easy-to-use markup language for writing and this document contains
   * [Keyboard Keys](#keyboard-keys)
   * [Emojis](#emojis)
   * [Front Matter](#front-matter)
+  * [Footnotes](#footnotes)
   * [Math Formulas](#math-formulas)
     + [Inline Math Formulas](#inline-math-formulas)
     + [Block Math Formulas](#block-math-formulas)
@@ -301,6 +303,20 @@ odio non est accumsan facilisis. Aliquam id turpis in dolor tincidunt mollis ac 
 Nunc augue augue, aliquam non hendrerit ac, commodo vel nisi.
 
 <br>
+
+## GitHub Alerts and Collapsible Callouts
+
+Inkiva supports the five standard GitHub Alert types—`NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`—with case-insensitive parsing and canonical uppercase Markdown writeback. Insert them with `/note` through `/caution` or **Paragraph → Alert / Callout**.
+
+```markdown
+> [!NOTE]
+> Standard alert notice.
+
+> [!TIP]+ Expanded collapsible callout
+> Appending `+` starts expanded; appending `-` starts collapsed.
+```
+
+Collapsible callouts export as native HTML `<details>` elements and expand automatically during PDF and print export.
 
 ## Lists
 
@@ -645,7 +661,7 @@ Which renders to:
 
 ## Front Matter
 
-Front matter allows you to insert metadata to your markdown document. The front matter block must be written in the first line before everything else, like in the examples below.
+Front matter allows you to insert metadata to your markdown document. The front matter block must be written in the first line before everything else, like in the examples below. Valid closed YAML front matter blocks can be collapsed to a compact summary line in the visual editor without altering source text, and fresh installs exclude front matter from the word count by default (`wordCountExcludeFrontmatter: true`).
 
 ### YAML
 
@@ -687,6 +703,18 @@ JSON front matter blocks are identified by an opening and closing `;;;` line or 
 }
 
 Lorem ipsum dolor sit amet, graecis denique ei vel, at duo primis mandamus.
+```
+
+<br>
+
+## Footnotes
+
+Footnotes are enabled by default on fresh installs (`footnote: true` in **Preferences → Markdown**). Hovering or focusing a footnote reference opens a unified preview card with **Go to & Edit →**, while definition items include `↩︎` return links. Use **Renumber Numeric Footnotes in Appearance Order** from the Command Palette when you want numeric footnotes normalized in reading order while leaving named footnotes untouched.
+
+```markdown
+Here is a sentence with a footnote.[^1]
+
+[^1]: Footnote details.
 ```
 
 <br>

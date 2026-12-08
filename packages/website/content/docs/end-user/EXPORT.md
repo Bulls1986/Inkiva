@@ -50,6 +50,14 @@ Missing local images do not block PDF export and never rewrite your source Markd
 - **Visible placeholders**: Previewed and exported PDFs render visible placeholder boxes inside an isolated print shell. Where an image's original dimensions are known, the placeholder preserves that size; when dimensions are unknown, a compact placeholder is rendered and Inkiva notes that page breaks may shift once the image file is restored.
 - **Privacy-safe summary banner**: A top banner summarizes the missing-image count using sanitized labels and never exposes local absolute filesystem paths.
 
+## Self-contained HTML export
+
+When exporting to HTML, the **Self-contained single-file HTML** option is enabled by default so exported pages work offline in any browser:
+
+- **Inline assets**: Local images (including SVGs) are streamed and embedded directly as Base64 data URIs in the main process, while KaTeX fonts and Mermaid diagram SVGs are embedded inline without relying on external CDNs.
+- **Size estimate and non-blocking alerts**: The export dialog shows a live resource count and estimated file size before saving, and highlights unusually large embeds (`>10 MB` per image or `>25 MB` total) without blocking export.
+- **Anomaly list**: Missing local files, remote external URLs, and PlantUML diagrams are surfaced in a collapsible summary list so you can inspect any non-inlined resources cleanly.
+
 ## Page numbers
 
 **Show page numbers** in the Header and Footer tab is off by default and reserves no line when off. When on, each page shows "Page N / M" on its own centered line below the footer text, numbered from the first page to the real total. Page numbers appear in the PDF only; printing and HTML export are unchanged.
