@@ -1,8 +1,10 @@
 name: PR Build
 
 on:
+  push:
+    branches: [develop]
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, labeled]
     # packages/muya (TS v2) does not affect the electron desktop build.
     # Skip the multi-platform installer build on muya-only PRs.
     paths-ignore:
@@ -15,14 +17,58 @@ on:
       - '**/README.*.md'
       - '**/CHANGELOG.md'
       - '**/CHANGELOG.*.md'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  run-on-pr-head:
+  detect-mode:
     permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      full_package: ${{ steps.mode.outputs.full_package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts
+
+      - name: Determine PR Build mode
+        id: mode
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { decideBuildMode } = await import('./scripts/buildModePolicy.mjs')
+            let labels = []
+            let changedFiles = []
+            if (context.eventName === 'pull_request' && context.payload.pull_request) {
+              labels = (context.payload.pull_request.labels || []).map((l) => l.name)
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.payload.pull_request.number,
+                per_page: 100
+              })
+              changedFiles = files.map((f) => f.filename)
+            }
+            const result = decideBuildMode({
+              eventName: context.eventName,
+              labels,
+              changedFiles
+            })
+            core.info(`PR Build mode: full_package=${result.fullPackage} (${result.reason})`)
+            core.setOutput('full_package', result.fullPackage ? 'true' : 'false')
+
+  run-on-pr-head:
+    needs: [detect-mode]
+    permissions:
+      contents: read
       pull-requests: read
       actions: read
     runs-on: ${{ matrix.os }}
@@ -45,9 +91,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - uses: ./.github/actions/setup
+
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       # Must be set before postinstall runs electron-rebuild
       - name: Set C++20 for MacOS
@@ -56,7 +111,7 @@ jobs:
           echo "CXXFLAGS=-std=gnu++20 -stdlib=libc++" >> $GITHUB_ENV
 
       # Run the full postinstall: Electron binary download, patch-package,
-      # electron-rebuild, and minify-locales.
+      # electron-rebuild (always rebuilds all 3 platforms here), and minify-locales.
       - name: Run postinstall
         run: pnpm tsx scripts/postinstall.ts
         env:
@@ -66,15 +121,20 @@ jobs:
       - name: Build application
         run: pnpm --filter inkiva build:app
 
+      - name: Validate release assembly contracts
+        if: needs.detect-mode.outputs.full_package == 'false' && matrix.name == 'windows-x64'
+        run: pnpm test:release
+
       - name: build-mac
-        if: matrix.platform == 'macos'
+        if: needs.detect-mode.outputs.full_package == 'true' && matrix.platform == 'macos'
         run: pnpm --filter inkiva package:mac:${{ matrix.arch }}
 
       - name: build-win
-        if: matrix.platform == 'windows'
+        if: needs.detect-mode.outputs.full_package == 'true' && matrix.platform == 'windows'
         run: pnpm --filter inkiva package:win:${{ matrix.arch }}
 
       - name: Upload artifact
+        if: needs.detect-mode.outputs.full_package == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: inkiva-${{ matrix.name }}
@@ -89,7 +149,8 @@ jobs:
 
   package-smoke:
     name: Package smoke (${{ matrix.name }})
-    needs: run-on-pr-head
+    needs: [detect-mode, run-on-pr-head]
+    if: needs.detect-mode.outputs.full_package == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -125,7 +186,8 @@ jobs:
 
   update-smoke:
     name: Updater artifact smoke
-    needs: package-smoke
+    needs: [detect-mode, package-smoke]
+    if: needs.detect-mode.outputs.full_package == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -152,8 +214,8 @@ jobs:
 
   comment-on-pr:
     name: Comment artifact links on PR
-    needs: run-on-pr-head
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    needs: [detect-mode, run-on-pr-head]
+    if: github.event_name == 'pull_request' && needs.detect-mode.outputs.full_package == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write

@@ -21,21 +21,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
+  e2e-shard:
     runs-on: ubuntu-24.04
-    # A wedged Electron close/renderer handshake must fail the job instead of
-    # consuming a runner indefinitely. The measured job duration is 12-14m today
-    # (worst observed 15.2m, and a run whose tests had already passed was once
-    # cancelled by the old 15m ceiling), so the budget follows the measurement
-    # with headroom while keeping the protection against a wedged run.
-    timeout-minutes: 25
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
       - name: Install System Dependencies
         run: |
           # Azure's Ubuntu mirror intermittently stalls on the 61 MB Noto CJK
-          # archive, exhausting the unchanged 15-minute E2E job budget.
+          # archive, exhausting the E2E job budget.
           # Prefer Ubuntu's official archive; keep all dependencies intact.
           if [ -f /etc/apt/apt-mirrors.txt ]; then
             sudo sed -i 's#http://azure.archive.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/apt-mirrors.txt
@@ -48,26 +47,45 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Cache Linux native-keymap Electron ABI build
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/desktop/node_modules/native-keymap/build
+            packages/desktop/node_modules/ced/build
+          key: native-keymap-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'packages/desktop/patches/**', 'scripts/postinstall.ts') }}
+
       # Run the full postinstall: Electron binary download, patch-package,
-      # electron-rebuild, and minify-locales.
+      # electron-rebuild (skipped on Linux ABI cache hit), and minify-locales.
       - name: Run postinstall
         run: pnpm tsx scripts/postinstall.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           npm_config_user_agent: 'pnpm'
           USE_ELECTRON_CLANG: '0'
+          INKIVA_SKIP_REBUILD_IF_CACHED: '1'
 
       - name: Build app
         run: pnpm build
 
       - name: Run E2E Tests
-        run: xvfb-run --auto-servernum pnpm test:e2e
+        run: xvfb-run --auto-servernum pnpm --filter inkiva exec playwright test test/e2e --config=test/e2e/playwright.config.ts --shard=${{ matrix.shard }}/6
 
       - name: Upload E2E failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-e2e-failure-artifacts
+          name: desktop-e2e-failure-artifacts-shard-${{ matrix.shard }}
           path: packages/desktop/test-results
           if-no-files-found: ignore
 
@@ -75,6 +93,19 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-performance-reports
+          name: desktop-performance-reports-shard-${{ matrix.shard }}
           path: packages/desktop/test-results/perf-results
           if-no-files-found: ignore
+
+  e2e:
+    needs: [e2e-shard]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check all E2E shards passed
+        run: |
+          if [ "${{ needs.e2e-shard.result }}" != "success" ]; then
+            echo "E2E shard matrix result: ${{ needs.e2e-shard.result }}"
+            exit 1
+          fi

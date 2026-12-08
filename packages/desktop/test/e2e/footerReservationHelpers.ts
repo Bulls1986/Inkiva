@@ -1,11 +1,11 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchWithMarkdown, waitForMenuReady, sendIpcToRenderer } from './helpers'
 
-// Formal E2E geometry & cascade suite for @page PDF/print footers:
+// Shared helpers for formal E2E geometry & cascade suites covering @page PDF/print footers:
 // - Measures real exported PDFs with pdfjs-dist (never hardcodes page counts)
 // - Enforces body-to-footer gap >= 1pt across 50+ page Chinese docs
 // - Verifies dynamic bottom-margin floor for small margins (0mm, 6mm)
@@ -14,7 +14,7 @@ import { launchWithMarkdown, waitForMenuReady, sendIpcToRenderer } from './helpe
 
 const projectRoot = path.resolve(__dirname, '../..')
 
-const buildReport = (chapters: number): string =>
+export const buildReport = (chapters: number): string =>
   Array.from({ length: chapters }, (_, chapter) =>
     [
       '## 第 ' + (chapter + 1) + ' 节 长文检查',
@@ -31,10 +31,10 @@ const buildReport = (chapters: number): string =>
     ].join('\n')
   ).join('\n')
 
-const LONG_REPORT = buildReport(75)
-const MEDIUM_REPORT = buildReport(18)
+export const LONG_REPORT = buildReport(75)
+export const MEDIUM_REPORT = buildReport(18)
 
-interface BorderMetrics {
+export interface BorderMetrics {
   segmentCount: number
   spanStart: number | null
   spanEnd: number | null
@@ -43,7 +43,7 @@ interface BorderMetrics {
   expectedWidth: number
 }
 
-interface PageGeometry {
+export interface PageGeometry {
   pageNumber: number
   viewportWidth: number
   viewportHeight: number
@@ -53,6 +53,23 @@ interface PageGeometry {
   bodyBottom: number | null
   lastText: string | null
   border: BorderMetrics
+}
+
+export interface Scenario {
+  name: string
+  markdown: string
+  footerType: number
+  mainText: string
+  left?: string
+  right?: string
+  fontPx?: number
+  marginBottomMm?: number
+  theme?: 'academic' | 'default' | 'liber'
+  headerFooterStyled?: boolean
+  landscape?: boolean
+  customSize?: boolean
+  expectFooter: boolean
+  expectBorder?: boolean
 }
 
 const FOOTER_MARKERS = [
@@ -115,7 +132,7 @@ const unionIntervals = (
   }
 }
 
-const measurePdf = async(
+export const measurePdf = async(
   file: string,
   opts: { expectFooter: boolean, leftMarginMm?: number, rightMarginMm?: number }
 ): Promise<PageGeometry[]> => {
@@ -300,122 +317,7 @@ const measurePdf = async(
   return pages
 }
 
-interface Scenario {
-  name: string
-  markdown: string
-  footerType: number
-  mainText: string
-  left?: string
-  right?: string
-  fontPx?: number
-  marginBottomMm?: number
-  theme?: 'academic' | 'default' | 'liber'
-  headerFooterStyled?: boolean
-  landscape?: boolean
-  customSize?: boolean
-  expectFooter: boolean
-  expectBorder?: boolean
-}
-
-const SCENARIOS: Scenario[] = [
-  {
-    name: 'f12-3col',
-    markdown: LONG_REPORT,
-    footerType: 2,
-    mainText: '内部资料',
-    left: '内部资料',
-    right: '第 1 页',
-    expectFooter: true,
-    expectBorder: false
-  },
-  {
-    name: 'f20-3col',
-    markdown: LONG_REPORT,
-    footerType: 2,
-    mainText: '内部资料',
-    left: '内部资料',
-    right: '第 1 页',
-    fontPx: 20,
-    expectFooter: true
-  },
-  {
-    name: 'single-short-academic-border',
-    markdown: LONG_REPORT,
-    footerType: 1,
-    mainText: '内部资料',
-    theme: 'academic',
-    expectFooter: true,
-    expectBorder: true
-  },
-  {
-    name: 'three-col-left-only-border',
-    markdown: MEDIUM_REPORT,
-    footerType: 2,
-    mainText: '',
-    left: '左栏唯一 LEFT-ONLY-FOOTER',
-    right: '',
-    headerFooterStyled: true,
-    expectFooter: true,
-    expectBorder: true
-  },
-  {
-    name: 'margin0-f12',
-    markdown: LONG_REPORT,
-    footerType: 1,
-    mainText: '内部资料',
-    marginBottomMm: 0,
-    headerFooterStyled: true,
-    expectFooter: true,
-    expectBorder: true
-  },
-  {
-    name: 'margin6-f20',
-    markdown: LONG_REPORT,
-    footerType: 2,
-    mainText: '内部资料',
-    left: '内部资料',
-    right: '版本 v1.0.0',
-    fontPx: 20,
-    marginBottomMm: 6,
-    expectFooter: true
-  },
-  {
-    name: 'long-3col',
-    markdown: LONG_REPORT,
-    footerType: 2,
-    mainText: '内部资料 机密等级：内部公开 版本 v1.0.0',
-    left: '内部资料 机密等级：内部公开',
-    right: '版本 v1.0.0 第 1 页',
-    expectFooter: true
-  },
-  {
-    name: 'landscape',
-    markdown: LONG_REPORT,
-    footerType: 2,
-    mainText: '内部资料',
-    left: '内部资料',
-    landscape: true,
-    expectFooter: true
-  },
-  {
-    name: 'custom-paper',
-    markdown: LONG_REPORT,
-    footerType: 2,
-    mainText: '内部资料',
-    left: '内部资料',
-    customSize: true,
-    expectFooter: true
-  },
-  {
-    name: 'no-footer',
-    markdown: LONG_REPORT,
-    footerType: 0,
-    mainText: '',
-    expectFooter: false
-  }
-]
-
-const openExportDialog = async(
+export const openExportDialog = async(
   app: ElectronApplication,
   page: Page,
   kind: 'pdf' | 'print'
@@ -452,7 +354,7 @@ const selectDropdownOption = async(
   await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
 }
 
-const configureExportDialog = async(page: Page, scenario: Omit<Scenario, 'markdown'>) => {
+export const configureExportDialog = async(page: Page, scenario: Omit<Scenario, 'markdown'>) => {
   if (scenario.theme && scenario.theme !== 'default') {
     await page.getByRole('tab', { name: /Theme|主题/i }).click()
     const optionPattern = scenario.theme === 'academic' ? /Academic|学术/i : /Liber/i
@@ -520,196 +422,104 @@ const configureExportDialog = async(page: Page, scenario: Omit<Scenario, 'markdo
   }
 }
 
-test.describe.configure({ timeout: 600000 })
-
-for (const scenario of SCENARIOS) {
-  test('footer reservation: ' + scenario.name, async() => {
-    const launched = await launchWithMarkdown(scenario.markdown)
-    const { app, page } = launched
-    const dir = path.dirname(launched.filePath)
-    const out = path.join(dir, 'footer-' + scenario.name + '.pdf')
-    try {
-      await waitForMenuReady(app)
-      await app.evaluate(async({ dialog }, savePath) => {
-        ;(dialog as unknown as { showSaveDialog: unknown }).showSaveDialog = async() => ({
-          canceled: false,
-          filePath: savePath
-        })
-      }, out)
-      await openExportDialog(app, page, 'pdf')
-      await configureExportDialog(page, scenario)
-
-      await page.locator('[data-testid="pdf-preview-generate"]').click()
-      await expect
-        .poll(
-          () => page.locator('[data-testid="pdf-preview-status"]').getAttribute('data-status'),
-          { timeout: 240000 }
-        )
-        .toBe('ready')
-      await page.locator('[data-testid="pdf-preview-save"]').click()
-      await expect.poll(() => fs.existsSync(out), { timeout: 90000 }).toBe(true)
-
-      const pages = await measurePdf(out, {
-        expectFooter: scenario.expectFooter,
-        leftMarginMm: 15,
-        rightMarginMm: 15
-      })
-      const gaps = pages.map((p) => p.gap).filter((g): g is number => g !== null)
-      const nullPages = pages
-        .filter((p) => p.gap === null)
-        .map((p) => ({
-          pageNumber: p.pageNumber,
-          footerTop: p.footerTop,
-          bodyBottom: p.bodyBottom,
-          lastText: p.lastText
-        }))
-      const below1pt = pages.filter((p) => p.gap !== null && p.gap < 1).length
-      const firstBorder = pages[0]?.border
-
-      console.log(
-        'FOOTER-RESERVATION ' +
-          JSON.stringify({
-            scenario: scenario.name,
-            pages: pages.length,
-            minGap: gaps.length ? Math.min(...gaps) : null,
-            pagesBelow1pt: below1pt,
-            nullPages: scenario.expectFooter && nullPages.length ? nullPages : undefined,
-            firstViewport: pages[0] ? `${pages[0].viewportWidth}x${pages[0].viewportHeight}` : null,
-            firstBorder
-          })
-      )
-
-      if (scenario.name === 'f12-3col') {
-        expect(pages.length, 'long Chinese fixture should exceed 45 pages').toBeGreaterThanOrEqual(45)
-      }
-      if (scenario.landscape && pages[0]) {
-        expect(pages[0].viewportWidth).toBeGreaterThan(pages[0].viewportHeight)
-      }
-      if (scenario.expectFooter) {
-        const footerCount = pages.filter((p) => p.footerTop !== null).length
-        const bodyCount = pages.filter((p) => p.bodyBottom !== null).length
-        expect(footerCount, scenario.name + ': the footer must appear on every page').toBe(pages.length)
-        expect(
-          pages.slice(0, -1).every((p) => p.bodyBottom !== null),
-          scenario.name + ': non-trailing pages must have body text'
-        ).toBe(true)
-        expect(gaps.length, scenario.name + ': every page with body text must have a measured gap').toBe(bodyCount)
-        expect(below1pt, scenario.name + ': body text must stay at least 1pt above the footer').toBe(0)
-        expect(Math.min(...gaps), scenario.name + ': minimum body-to-footer gap').toBeGreaterThanOrEqual(1)
-        for (const p of pages) {
-          expect(p.footerBottom ?? 0, scenario.name + ': footer must not clip past page bottom').toBeLessThanOrEqual(
-            p.viewportHeight - 1
-          )
-        }
-      } else {
-        expect(gaps.length, 'no-footer export must not contain footer text').toBe(0)
-      }
-
-      if (scenario.expectBorder === true) {
-        for (const p of pages) {
-          expect(p.border.segmentCount, `${scenario.name} p${p.pageNumber}: border segment missing`).toBeGreaterThan(0)
-          expect(p.border.maxGap ?? 999, `${scenario.name} p${p.pageNumber}: border gap`).toBeLessThanOrEqual(0.5)
-          expect(
-            p.border.coveredWidth,
-            `${scenario.name} p${p.pageNumber}: border must span printable width`
-          ).toBeGreaterThanOrEqual(p.border.expectedWidth * 0.95)
-        }
-      } else if (scenario.expectBorder === false) {
-        for (const p of pages) {
-          expect(p.border.segmentCount, `${scenario.name} p${p.pageNumber}: unexpected footer border`).toBe(0)
-        }
-      }
-    } finally {
-      await app.close()
-      fs.rmSync(out, { force: true })
-    }
-  })
-}
-
-test('footer reservation: system print (.print-container) overrides printService.css', async() => {
-  const launched = await launchWithMarkdown(MEDIUM_REPORT)
+export const runFooterReservationScenario = async(scenario: Scenario): Promise<void> => {
+  const launched = await launchWithMarkdown(scenario.markdown)
   const { app, page } = launched
   const dir = path.dirname(launched.filePath)
-  const out = path.join(dir, 'footer-system-print.pdf')
+  const out = path.join(dir, 'footer-' + scenario.name + '.pdf')
   try {
     await waitForMenuReady(app)
-    await app.evaluate(({ BrowserWindow }) => {
-      const g = globalThis as unknown as { __inkivaCapturedPrintPdf?: number[] | null }
-      g.__inkivaCapturedPrintPdf = null
-      const win = BrowserWindow.getAllWindows()[0]
-      ;(win.webContents as unknown as { print: unknown }).print = async(
-        _opts: unknown,
-        onDone?: (success: boolean, reason: string) => void
-      ) => {
-        try {
-          const data = await win.webContents.printToPDF({ printBackground: true })
-          g.__inkivaCapturedPrintPdf = Array.from(data)
-          onDone?.(true, '')
-        } catch (err) {
-          onDone?.(false, String(err))
-        }
-      }
-    })
+    await app.evaluate(async({ dialog }, savePath) => {
+      ;(dialog as unknown as { showSaveDialog: unknown }).showSaveDialog = async() => ({
+        canceled: false,
+        filePath: savePath
+      })
+    }, out)
+    await openExportDialog(app, page, 'pdf')
+    await configureExportDialog(page, scenario)
 
-    await openExportDialog(app, page, 'print')
-    await configureExportDialog(page, {
-      name: 'system-print',
-      footerType: 1,
-      mainText: '打印页脚 SYS-PRINT-FOOTER',
-      marginBottomMm: 0,
-      theme: 'academic',
-      expectFooter: true
-    })
-
-    await page.locator('.print-settings-dialog .button-controlls .button-primary').click()
+    await page.locator('[data-testid="pdf-preview-generate"]').click()
     await expect
       .poll(
-        () =>
-          app.evaluate(() => {
-            const g = globalThis as unknown as { __inkivaCapturedPrintPdf?: number[] | null }
-            return g.__inkivaCapturedPrintPdf ? g.__inkivaCapturedPrintPdf.length : 0
-          }),
-        { timeout: 90000 }
+        () => page.locator('[data-testid="pdf-preview-status"]').getAttribute('data-status'),
+        { timeout: 240000 }
       )
-      .toBeGreaterThan(0)
-    const pdfBytes = await app.evaluate(() => {
-      const g = globalThis as unknown as { __inkivaCapturedPrintPdf?: number[] | null }
-      return g.__inkivaCapturedPrintPdf ?? []
-    })
-    fs.writeFileSync(out, Buffer.from(pdfBytes))
+      .toBe('ready')
+    await page.locator('[data-testid="pdf-preview-save"]').click()
+    await expect.poll(() => fs.existsSync(out), { timeout: 90000 }).toBe(true)
 
     const pages = await measurePdf(out, {
-      expectFooter: true,
+      expectFooter: scenario.expectFooter,
       leftMarginMm: 15,
       rightMarginMm: 15
     })
     const gaps = pages.map((p) => p.gap).filter((g): g is number => g !== null)
+    const nullPages = pages
+      .filter((p) => p.gap === null)
+      .map((p) => ({
+        pageNumber: p.pageNumber,
+        footerTop: p.footerTop,
+        bodyBottom: p.bodyBottom,
+        lastText: p.lastText
+      }))
     const below1pt = pages.filter((p) => p.gap !== null && p.gap < 1).length
-    const bottomOffsetPt =
-      pages[0]?.footerTop != null ? +(pages[0].viewportHeight - pages[0].footerTop).toFixed(2) : null
+    const firstBorder = pages[0]?.border
 
     console.log(
-      'SYSTEM-PRINT ' +
+      'FOOTER-RESERVATION ' +
         JSON.stringify({
+          scenario: scenario.name,
           pages: pages.length,
           minGap: gaps.length ? Math.min(...gaps) : null,
           pagesBelow1pt: below1pt,
-          bottomOffsetPt,
-          firstBorder: pages[0]?.border
+          nullPages: scenario.expectFooter && nullPages.length ? nullPages : undefined,
+          firstViewport: pages[0] ? `${pages[0].viewportWidth}x${pages[0].viewportHeight}` : null,
+          firstBorder
         })
     )
 
-    expect(pages.length).toBeGreaterThan(1)
-    expect(gaps.length).toBe(pages.length)
-    expect(below1pt).toBe(0)
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1)
-    // printService.css default is 15mm (42.5pt); overridden floor for 0mm/12px is 7mm (19.8pt).
-    expect(bottomOffsetPt ?? 999).toBeLessThan(28)
-    expect(pages[0].border.segmentCount).toBeGreaterThan(0)
-    expect(pages[0].border.maxGap ?? 999).toBeLessThanOrEqual(0.5)
-    expect(pages[0].border.coveredWidth).toBeGreaterThanOrEqual(pages[0].border.expectedWidth * 0.95)
+    if (scenario.name === 'f12-3col') {
+      expect(pages.length, 'long Chinese fixture should exceed 45 pages').toBeGreaterThanOrEqual(45)
+    }
+    if (scenario.landscape && pages[0]) {
+      expect(pages[0].viewportWidth).toBeGreaterThan(pages[0].viewportHeight)
+    }
+    if (scenario.expectFooter) {
+      const footerCount = pages.filter((p) => p.footerTop !== null).length
+      const bodyCount = pages.filter((p) => p.bodyBottom !== null).length
+      expect(footerCount, scenario.name + ': the footer must appear on every page').toBe(pages.length)
+      expect(
+        pages.slice(0, -1).every((p) => p.bodyBottom !== null),
+        scenario.name + ': non-trailing pages must have body text'
+      ).toBe(true)
+      expect(gaps.length, scenario.name + ': every page with body text must have a measured gap').toBe(bodyCount)
+      expect(below1pt, scenario.name + ': body text must stay at least 1pt above the footer').toBe(0)
+      expect(Math.min(...gaps), scenario.name + ': minimum body-to-footer gap').toBeGreaterThanOrEqual(1)
+      for (const p of pages) {
+        expect(p.footerBottom ?? 0, scenario.name + ': footer must not clip past page bottom').toBeLessThanOrEqual(
+          p.viewportHeight - 1
+        )
+      }
+    } else {
+      expect(gaps.length, 'no-footer export must not contain footer text').toBe(0)
+    }
+
+    if (scenario.expectBorder === true) {
+      for (const p of pages) {
+        expect(p.border.segmentCount, `${scenario.name} p${p.pageNumber}: border segment missing`).toBeGreaterThan(0)
+        expect(p.border.maxGap ?? 999, `${scenario.name} p${p.pageNumber}: border gap`).toBeLessThanOrEqual(0.5)
+        expect(
+          p.border.coveredWidth,
+          `${scenario.name} p${p.pageNumber}: border must span printable width`
+        ).toBeGreaterThanOrEqual(p.border.expectedWidth * 0.95)
+      }
+    } else if (scenario.expectBorder === false) {
+      for (const p of pages) {
+        expect(p.border.segmentCount, `${scenario.name} p${p.pageNumber}: unexpected footer border`).toBe(0)
+      }
+    }
   } finally {
     await app.close()
     fs.rmSync(out, { force: true })
   }
-})
+}

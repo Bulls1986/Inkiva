@@ -287,6 +287,10 @@ export const closeElectron = async(
   if (timer) clearTimeout(timer)
   if (didClose) return
 
+  console.warn(
+    `[E2E_FORCE_KILL_WARN] Electron graceful close timed out after ${timeoutMs}ms; forcing SIGKILL/taskkill`
+  )
+
   // Playwright launches Electron in its own process group. Killing the group
   // is the only reliable last resort when app.quit() is blocked by a native
   // close handler or a crashed renderer. This is test cleanup only; normal
