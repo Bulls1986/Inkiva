@@ -19,7 +19,7 @@ export interface ExportDialogRequest {
 }
 export type SidebarCreateType = 'file' | 'directory'
 export type SidebarClipboardType = 'copy' | 'cut'
-export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor'
+export type LayoutEntry = 'showSideBar' | 'showTabBar' | 'showStatusBar' | 'splitEditor' | 'pinOutlineRight'
 export type ViewEntry = 'sourceCode' | 'typewriter' | 'focus'
 export type EditorEditAction =
   | 'undo'

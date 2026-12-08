@@ -126,7 +126,11 @@ vi.mock('common/filesystem/paths', () => ({
 }))
 vi.mock('main_renderer/contextMenu/editor', () => ({ showEditorContextMenu: vi.fn() }))
 vi.mock('main_renderer/filesystem/markdown', () => ({ loadMarkdownFile: vi.fn() }))
-vi.mock('main_renderer/spellchecker', () => ({ switchLanguage: vi.fn() }))
+vi.mock('main_renderer/spellchecker', () => ({
+  attachSpellcheckerSessionEvents: vi.fn(),
+  setSpellCheckerLanguages: vi.fn(() => ['en-US']),
+  switchLanguage: vi.fn()
+}))
 
 import EditorWindow from 'main_renderer/windows/editor'
 import { WindowLifecycle } from 'main_renderer/windows/base'

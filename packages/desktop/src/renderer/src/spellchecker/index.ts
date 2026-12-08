@@ -1,4 +1,8 @@
 import { isOsx } from '@/util'
+import type {
+  SpellcheckerDictionaryStatus,
+  SpellcheckerSetLanguagesResult
+} from '@shared/types/ipc'
 
 /**
  * High level spell checker API based on Chromium built-in spell checker.
@@ -6,11 +10,18 @@ import { isOsx } from '@/util'
 export class SpellChecker {
   enabled: boolean
   currentSpellcheckerLanguage: string
+  currentSpellcheckerLanguages: string[]
   isProviderAvailable: boolean
 
-  constructor(enabled = true, lang = '') {
+  constructor(enabled = true, lang: string | string[] = '') {
     this.enabled = enabled
-    this.currentSpellcheckerLanguage = lang
+    if (Array.isArray(lang)) {
+      this.currentSpellcheckerLanguages = lang.length > 0 ? [...lang] : ['en-US']
+      this.currentSpellcheckerLanguage = this.currentSpellcheckerLanguages[0] ?? 'en-US'
+    } else {
+      this.currentSpellcheckerLanguage = lang
+      this.currentSpellcheckerLanguages = lang ? [lang] : []
+    }
 
     // Helper to forbid the usage of the spell checker (e.g. failed to create
     // native spell checker), even if spell checker is enabled in settings.
@@ -25,18 +36,26 @@ export class SpellChecker {
   }
 
   /**
-   * Enable the spell checker and sets `lang` or tries to find a fallback.
+   * Enable the spell checker and apply language list (or fallback).
    */
-  async activateSpellchecker(lang?: string): Promise<boolean> {
+  async activateSpellchecker(lang?: string | string[]): Promise<boolean> {
     try {
       this.enabled = true
       this.isProviderAvailable = true
       if (isOsx) {
-        // No language string needed on macOS.
         await window.electron.ipcRenderer.invoke('mt::spellchecker-set-enabled', true)
         return true
       }
-      return await this.switchLanguage(lang || this.currentSpellcheckerLanguage)
+      const rawNext = Array.isArray(lang)
+        ? lang
+        : lang
+          ? [lang]
+          : this.currentSpellcheckerLanguages.length > 0
+            ? this.currentSpellcheckerLanguages
+            : [this.currentSpellcheckerLanguage]
+      const nextLangs = Array.from(rawNext, (item) => String(item)).filter(Boolean)
+      const result = await this.setLanguages(nextLangs.length > 0 ? nextLangs : ['en-US'])
+      return result.ok
     } catch (error) {
       this.deactivateSpellchecker()
       throw error
@@ -53,7 +72,7 @@ export class SpellChecker {
   }
 
   /**
-   * Return the current language.
+   * Return the primary language.
    */
   get lang(): string {
     if (this.isEnabled) {
@@ -64,23 +83,57 @@ export class SpellChecker {
 
   set lang(lang: string) {
     this.currentSpellcheckerLanguage = lang
+    if (lang) {
+      this.currentSpellcheckerLanguages = [lang]
+    }
+  }
+
+  get languages(): string[] {
+    return this.isEnabled ? [...this.currentSpellcheckerLanguages] : []
+  }
+
+  set languages(langs: string[]) {
+    this.currentSpellcheckerLanguages = [...langs]
+    if (langs[0]) {
+      this.currentSpellcheckerLanguage = langs[0]
+    }
   }
 
   /**
-   * Explicitly switch the language to a specific language.
-   *
-   * NOTE: This function can throw an exception.
+   * Apply multiple parallel spellchecker languages on Windows/Linux.
+   */
+  async setLanguages(langs: string[]): Promise<SpellcheckerSetLanguagesResult> {
+    if (isOsx) {
+      return { ok: true, applied: [] }
+    }
+    if (!Array.isArray(langs) || langs.length === 0) {
+      throw new Error('Expected at least one language for spell checker.')
+    }
+    if (!this.isEnabled) {
+      return { ok: false, applied: this.currentSpellcheckerLanguages }
+    }
+    const plainLanguages = Array.from(langs, (item) => String(item))
+    const result = (await window.electron.ipcRenderer.invoke(
+      'mt::spellchecker-set-languages',
+      plainLanguages
+    )) as SpellcheckerSetLanguagesResult
+    if (result?.ok) {
+      this.languages = result.applied
+    }
+    return result
+  }
+
+  /**
+   * Explicitly switch the language to a single specific language.
    */
   async switchLanguage(lang: string): Promise<boolean> {
     if (isOsx) {
-      // NB: macOS uses the OS spell checker and detects language automatically.
       return true
     } else if (!lang) {
       throw new Error('Expected non-empty language for spell checker.')
     } else if (this.isEnabled) {
-      await window.electron.ipcRenderer.invoke('mt::spellchecker-switch-language', lang)
-      this.lang = lang
-      return true
+      const result = await this.setLanguages([lang])
+      return result.ok
     }
     return false
   }
@@ -90,9 +143,23 @@ export class SpellChecker {
    */
   static async getAvailableDictionaries(): Promise<string[]> {
     if (isOsx) {
-      // NB: macOS uses the OS spell checker and detects language automatically.
       return []
     }
     return window.electron.ipcRenderer.invoke('mt::spellchecker-get-available-dictionaries')
+  }
+
+  /**
+   * Returns available, cached (.bdic), and active dictionary status.
+   */
+  static async getDictionaryStatus(): Promise<SpellcheckerDictionaryStatus> {
+    if (isOsx) {
+      return {
+        isOsx: true,
+        availableLanguages: [],
+        cachedLanguages: [],
+        activeLanguages: []
+      }
+    }
+    return window.electron.ipcRenderer.invoke('mt::spellchecker-get-dictionary-status')
   }
 }

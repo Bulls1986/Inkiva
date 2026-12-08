@@ -1757,6 +1757,7 @@ export const useEditorStore = defineStore('editor', {
           lineEnding,
           restoreLayoutState,
           sideBarVisibility,
+          pinOutlineRight,
           tabBarVisibility,
           statusBarVisibility,
           sourceCodeModeEnabled
@@ -1768,14 +1769,19 @@ export const useEditorStore = defineStore('editor', {
         if (!restoreLayoutState) {
           layoutStore.SET_SIDE_BAR_WIDTH(DEFAULT_SIDE_BAR_WIDTH, { scheduleBufferUpdate: false })
         }
-        layoutStore.SET_LAYOUT({
-          rightColumn: DEFAULT_RIGHT_COLUMN,
-          showSideBar: !!sideBarVisibility,
-          showTabBar: !!tabBarVisibility,
-          showStatusBar: statusBarVisibility !== false,
-          splitEditor: false,
-          splitTabId: null
-        })
+        const pinnedRight = !!pinOutlineRight
+        layoutStore.SET_LAYOUT(
+          {
+            rightColumn: pinnedRight ? 'files' : DEFAULT_RIGHT_COLUMN,
+            showSideBar: !!sideBarVisibility,
+            pinOutlineRight: pinnedRight,
+            showTabBar: !!tabBarVisibility,
+            showStatusBar: statusBarVisibility !== false,
+            splitEditor: false,
+            splitTabId: null
+          },
+          { scheduleBufferUpdate: false }
+        )
         layoutStore.DISPATCH_LAYOUT_MENU_ITEMS()
         preferencesStore.SET_MODE({
           type: 'sourceCode',

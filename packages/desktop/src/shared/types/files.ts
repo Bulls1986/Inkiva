@@ -164,6 +164,7 @@ export interface BootstrapEditorConfig {
   lineEnding: LineEnding
   restoreLayoutState: boolean
   sideBarVisibility: boolean
+  pinOutlineRight?: boolean
   tabBarVisibility: boolean
   statusBarVisibility?: boolean
   sourceCodeModeEnabled: boolean
