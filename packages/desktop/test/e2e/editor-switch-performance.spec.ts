@@ -508,92 +508,98 @@ test.describe('editor switch rebuild performance', () => {
     }
   })
 
-  test('captures PERF-01 10K/50K/100K/200K warm setContent scaling', async() => {
-    test.setTimeout(120000)
-    const results: Array<{ chars: number; totalBlocks: number; durationMs: number }> = []
+  test.describe('@perf PERF-01 statistical sampling', () => {
+    const runPerfSampling =
+      process.env.INKIVA_RUN_PERF === 'true' || process.env.INKIVA_RUN_PERF === '1'
+    test.skip(!runPerfSampling, 'Perf sampling runs in dedicated @perf lane')
 
-    for (const chars of [10000, 50000, 100000, 200000] as const) {
-      const markdown = createPerf01ActivationFixture(chars)
-      const alternate = markdown.replace('Section 0', `Section PERF01 ${chars}`)
+    test('captures PERF-01 10K/50K/100K/200K warm setContent scaling', async() => {
+      test.setTimeout(120000)
+      const results: Array<{ chars: number; totalBlocks: number; durationMs: number }> = []
+
+      for (const chars of [10000, 50000, 100000, 200000] as const) {
+        const markdown = createPerf01ActivationFixture(chars)
+        const alternate = markdown.replace('Section 0', `Section PERF01 ${chars}`)
+        const { app, page } = await launchWithMarkdown(markdown)
+
+        try {
+          await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, alternate)
+          await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain(`Section PERF01 ${chars}`)
+          await page.waitForTimeout(150)
+          await resetEditorMetrics(page)
+
+          await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
+          await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Section 0')
+
+          const metrics = await readEditorMetrics(page)
+          const durations = metrics.activationPhaseDurations['set-content-markdown'] ?? []
+          expect(metrics.setContentSources).toEqual(['markdown'])
+          expect(durations).toHaveLength(1)
+          const totalBlocks = await page.evaluate(() => {
+            const container = document.querySelector<HTMLElement>('.editor-component .mu-container')
+            return Number(container?.dataset.virtualTotalBlocks ?? 0)
+          })
+          results.push({ chars, totalBlocks, durationMs: durations[0] })
+        } finally {
+          await app.close()
+        }
+      }
+
+      expect(results.map((entry) => entry.chars)).toEqual([10000, 50000, 100000, 200000])
+      expect(results.every((entry) => Number.isFinite(entry.durationMs) && entry.durationMs >= 0)).toBe(true)
+      console.log('PERF-01 activation scaling', JSON.stringify(results))
+    })
+
+    test('captures twenty real 50K warm tab activations for paired PERF-01 comparison', async() => {
+      test.setTimeout(60000)
+      const markdown = createMarkdownFixture('50k').markdown
+      const alternate = markdown.replace('Section 0', 'Section PERF01 paired')
       const { app, page } = await launchWithMarkdown(markdown)
 
       try {
         await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, alternate)
-        await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain(`Section PERF01 ${chars}`)
-        await page.waitForTimeout(150)
+        await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Section PERF01 paired')
+        await page.waitForTimeout(200)
+
+        // Warm both cache keys before sampling so this measures reactivation,
+        // not first-open construction or one-time parser initialization.
+        await measureTabActivation(page, 0)
+        await measureTabActivation(page, 1)
         await resetEditorMetrics(page)
 
-        await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
-        await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Section 0')
+        const activationMs: number[] = []
+        for (let index = 0; index < 20; index += 1) {
+          activationMs.push(await measureTabActivation(page, index % 2 === 0 ? 0 : 1))
+        }
 
         const metrics = await readEditorMetrics(page)
-        const durations = metrics.activationPhaseDurations['set-content-markdown'] ?? []
-        expect(metrics.setContentSources).toEqual(['markdown'])
-        expect(durations).toHaveLength(1)
-        const totalBlocks = await page.evaluate(() => {
-          const container = document.querySelector<HTMLElement>('.editor-component .mu-container')
-          return Number(container?.dataset.virtualTotalBlocks ?? 0)
-        })
-        results.push({ chars, totalBlocks, durationMs: durations[0] })
+        const setContentMs = metrics.activationPhaseDurations['set-content-markdown'] ?? []
+        expect(activationMs).toHaveLength(20)
+        expect(setContentMs).toHaveLength(20)
+        expect(metrics.setContentSources).toEqual(Array.from({ length: 20 }, () => 'markdown'))
+        expect(activationMs.every(Number.isFinite)).toBe(true)
+        expect(setContentMs.every(Number.isFinite)).toBe(true)
+
+        console.log(
+          'PERF-01 paired warm activation',
+          JSON.stringify({
+            activation: {
+              p50: percentile(activationMs, 0.5),
+              p95: percentile(activationMs, 0.95),
+              max: Math.max(...activationMs),
+              samples: activationMs
+            },
+            setContent: {
+              p50: percentile(setContentMs, 0.5),
+              p95: percentile(setContentMs, 0.95),
+              max: Math.max(...setContentMs),
+              samples: setContentMs
+            }
+          })
+        )
       } finally {
         await app.close()
       }
-    }
-
-    expect(results.map((entry) => entry.chars)).toEqual([10000, 50000, 100000, 200000])
-    expect(results.every((entry) => Number.isFinite(entry.durationMs) && entry.durationMs >= 0)).toBe(true)
-    console.log('PERF-01 activation scaling', JSON.stringify(results))
-  })
-
-  test('captures twenty real 50K warm tab activations for paired PERF-01 comparison', async() => {
-    test.setTimeout(60000)
-    const markdown = createMarkdownFixture('50k').markdown
-    const alternate = markdown.replace('Section 0', 'Section PERF01 paired')
-    const { app, page } = await launchWithMarkdown(markdown)
-
-    try {
-      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, alternate)
-      await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Section PERF01 paired')
-      await page.waitForTimeout(200)
-
-      // Warm both cache keys before sampling so this measures reactivation,
-      // not first-open construction or one-time parser initialization.
-      await measureTabActivation(page, 0)
-      await measureTabActivation(page, 1)
-      await resetEditorMetrics(page)
-
-      const activationMs: number[] = []
-      for (let index = 0; index < 20; index += 1) {
-        activationMs.push(await measureTabActivation(page, index % 2 === 0 ? 0 : 1))
-      }
-
-      const metrics = await readEditorMetrics(page)
-      const setContentMs = metrics.activationPhaseDurations['set-content-markdown'] ?? []
-      expect(activationMs).toHaveLength(20)
-      expect(setContentMs).toHaveLength(20)
-      expect(metrics.setContentSources).toEqual(Array.from({ length: 20 }, () => 'markdown'))
-      expect(activationMs.every(Number.isFinite)).toBe(true)
-      expect(setContentMs.every(Number.isFinite)).toBe(true)
-
-      console.log(
-        'PERF-01 paired warm activation',
-        JSON.stringify({
-          activation: {
-            p50: percentile(activationMs, 0.5),
-            p95: percentile(activationMs, 0.95),
-            max: Math.max(...activationMs),
-            samples: activationMs
-          },
-          setContent: {
-            p50: percentile(setContentMs, 0.5),
-            p95: percentile(setContentMs, 0.95),
-            max: Math.max(...setContentMs),
-            samples: setContentMs
-          }
-        })
-      )
-    } finally {
-      await app.close()
-    }
+    })
   })
 })

@@ -40,6 +40,24 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Cache Linux native-keymap Electron ABI build
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/desktop/node_modules/native-keymap/build
+            packages/desktop/node_modules/ced/build
+          key: native-keymap-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'packages/desktop/patches/**', 'scripts/postinstall.ts') }}
+
       - name: Validate fast performance contracts
         run: pnpm test:perf:fast
 
@@ -47,8 +65,9 @@ jobs:
         run: pnpm tsx scripts/postinstall.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          npm_config_user_agent: pnpm
+          npm_config_user_agent: 'pnpm'
           USE_ELECTRON_CLANG: '0'
+          INKIVA_SKIP_REBUILD_IF_CACHED: '1'
 
       - name: Build app
         run: pnpm build

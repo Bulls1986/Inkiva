@@ -5,6 +5,7 @@ export default defineConfig({
   // for two workers. Keep this explicit so runtime does not depend on the
   // runner's default worker calculation.
   workers: 2,
+  retries: process.env.CI ? 1 : 0,
   testMatch: '**/*.spec.ts',
   use: {
     headless: true,

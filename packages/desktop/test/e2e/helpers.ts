@@ -276,6 +276,49 @@ export const closeElectron = async(
   timeoutMs = 5000
 ): Promise<void> => {
   const gracefulClose = gracefulCloseByApp.get(app) ?? app.close.bind(app)
+  const child = app.process()
+  if (child.exitCode !== null || child.signalCode !== null) {
+    await gracefulClose().catch(() => {})
+    return
+  }
+
+  let prepTimer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    app
+      .evaluate(({ dialog }) => {
+        const g = globalThis as unknown as {
+          __mt_message_boxes__?: unknown[]
+          __mt_message_box_response__?: number
+          __inkiva_teardown_dialog_installed__?: boolean
+        }
+        if (g.__inkiva_teardown_dialog_installed__) return
+        if (g.__mt_message_boxes__ && g.__mt_message_box_response__ !== 3) return
+        g.__inkiva_teardown_dialog_installed__ = true
+        ;(dialog as unknown as {
+          showMessageBox: (...args: unknown[]) => Promise<unknown>
+        }).showMessageBox = async(...args: unknown[]) => {
+          const opts = (args.length === 1 ? args[0] : args[1]) as
+            | { buttons?: unknown[]; cancelId?: number }
+            | undefined
+          if (opts?.buttons?.length === 4 && opts?.cancelId === 3) {
+            return { response: 2, checkboxChecked: false }
+          }
+          if (opts?.buttons?.length === 2 && opts?.cancelId === 1) {
+            return { response: 0, checkboxChecked: false }
+          }
+          return { response: 0, checkboxChecked: false }
+        }
+        ;(dialog as unknown as {
+          showSaveDialog: (...args: unknown[]) => Promise<unknown>
+        }).showSaveDialog = async() => ({ canceled: true, filePath: '' })
+      })
+      .catch(() => {}),
+    new Promise<void>((resolve) => {
+      prepTimer = setTimeout(resolve, 800)
+    })
+  ])
+  if (prepTimer) clearTimeout(prepTimer)
+
   const closePromise = gracefulClose().catch(() => {})
   let timer: ReturnType<typeof setTimeout> | undefined
   const didClose = await Promise.race([
@@ -287,11 +330,14 @@ export const closeElectron = async(
   if (timer) clearTimeout(timer)
   if (didClose) return
 
+  console.warn(
+    `[E2E_FORCE_KILL_WARN] Electron graceful close timed out after ${timeoutMs}ms; forcing SIGKILL/taskkill`
+  )
+
   // Playwright launches Electron in its own process group. Killing the group
   // is the only reliable last resort when app.quit() is blocked by a native
   // close handler or a crashed renderer. This is test cleanup only; normal
   // exits still use the graceful path above.
-  const child = app.process()
   try {
     if (child.pid && process.platform === 'win32') {
       // child.kill() terminates only the Electron browser process on Windows;
