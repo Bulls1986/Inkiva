@@ -4,12 +4,10 @@ import bootstrapRenderer from './bootstrap'
 import pinia from './store'
 import './assets/symbolIcon'
 
-// Imperative feedback components do not resolve through templates, so their
-// styles must be loaded explicitly. The full Element Plus bundle is not pulled
-// into startup; template components resolve per file.
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/notification/style/css'
+// Imperative feedback components (ElMessage/ElMessageBox/ElNotification)
+// resolve here, not through templates. Their style modules load from
+// main.ts before the app's global overrides so the cascade order stays
+// deterministic; the full Element Plus bundle is not pulled into startup.
 
 // I18n translation system
 import i18nPlugin from './i18n'
