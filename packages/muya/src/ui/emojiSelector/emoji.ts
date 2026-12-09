@@ -1,5 +1,5 @@
 import type { IEmoji as EmojiType } from '../../config/emojis';
-import { getEmojis } from '../../config/emojis';
+import { getEmojis, loadEmojiData } from '../../config/emojis';
 
 let emojisForSearch: Record<string, EmojiType[]> | null = null;
 
@@ -27,6 +27,10 @@ class Emoji {
         if (cache.has(text))
             return cache.get(text)!;
 
+        // The dataset is a lazy chunk with no eager preload, and this search is
+        // usually its first consumer. Await it before building the index: a
+        // synchronous build here would memoize an empty index forever.
+        await loadEmojiData();
         const emojisForSearch = buildSearchIndex();
         const { default: Fuse } = await import('fuse.js');
         const result: Record<string, EmojiType[]> = {};

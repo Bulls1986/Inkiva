@@ -5,6 +5,7 @@ import katexCss from 'katex/dist/katex.css?inline';
 import prismCss from 'prismjs/themes/prism.css?inline';
 import exportStyle from '../assets/styles/exportStyle.css?inline';
 import { EXPORT_DOMPURIFY_CONFIG } from '../config';
+import { loadEmojiData } from '../config/emojis';
 import { isHTMLElement, sanitize } from '../utils';
 import { renderDiagram } from '../utils/diagram/renderer';
 
@@ -156,7 +157,11 @@ export class MarkdownToHtml {
 
     // render pure html by marked
     async renderHtml(options: { forceOpenCallouts?: boolean } = {}) {
+        // Both the KaTeX engine and the emoji dataset are lazy chunks with no
+        // eager preload; the marked extensions below read them synchronously,
+        // so await them here to keep shortcode/math exports deterministic.
         await loadKatex();
+        await loadEmojiData();
         const footnote = this._muya?.options?.footnote ?? true;
         let html = getHighlightHtml(this.markdown, {
             superSubScript: this._muya?.options?.superSubScript ?? true,

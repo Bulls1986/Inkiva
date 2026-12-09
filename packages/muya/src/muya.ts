@@ -13,7 +13,6 @@ import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, parseAlertReplacementLabel, replaceBlockByLabel } from './block/blockTransforms';
 import { ScrollPage } from './block/scrollPage';
-import { loadEmojiData } from './config/emojis';
 import emptyStates from './config/emptyStates';
 
 import {
@@ -37,7 +36,6 @@ import { deepClone } from './utils';
 import { disposeDiagramRenderCoordinator } from './utils/diagram/coordinator';
 import { renumberNumericFootnotes, renumberNumericRefsInInlineText } from './utils/footnoteRenumber';
 import { encodeImageSrc } from './utils/image';
-import { loadKatex } from './utils/katexLoader';
 import './assets/styles/blockSyntax.css';
 import './assets/styles/index.css';
 import './assets/styles/inlineSyntax.css';
@@ -175,14 +173,6 @@ export class Muya {
         this.ui = new Ui(this);
         this.i18n = new I18n(this, this.options.locale);
         this._bindFocusBlurEvents();
-        // Kick off the lazy first-render dependencies in the background: their
-        // chunks load in parallel with document rendering instead of weighing
-        // down the entry bundle. Both calls are memoized, so extra instances
-        // are free.
-        void loadEmojiData();
-        void loadKatex();
-        // Math blocks rendered before the KaTeX chunk resolved show
-        // placeholders; re-render once it lands (guarded against disposal).
     }
 
     private _bindFocusBlurEvents() {

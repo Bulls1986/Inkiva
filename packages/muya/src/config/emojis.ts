@@ -13,6 +13,8 @@ export interface IEmoji {
 let emojiList: IEmoji[] = [];
 const emojisByAlias = new Map<string, IEmoji>();
 let emojiLoadPromise: Promise<IEmoji[]> | null = null;
+let emojiDataLoaded = false;
+const loadedCallbacks = new Set<() => void>();
 
 // The JSON chunk is an untyped dynamic import: narrow it once at this single
 // trusted boundary instead of leaking casts through the call sites.
@@ -32,9 +34,32 @@ export function loadEmojiData(): Promise<IEmoji[]> {
                 emojisByAlias.set(alias, emoji);
             }
         }
+        emojiDataLoaded = true;
+        for (const callback of loadedCallbacks)
+            callback();
+        loadedCallbacks.clear();
         return emojiList;
     })();
     return emojiLoadPromise;
+}
+
+// Mirrors the katexLoader contract: synchronous lookups cannot tell an
+// unknown alias from a dataset that has not landed yet, so renderers check
+// `isEmojiDataLoaded` and schedule a re-render through `onEmojiLoaded`.
+export function isEmojiDataLoaded(): boolean {
+    return emojiDataLoaded;
+}
+
+export function onEmojiLoaded(callback: () => void): void {
+    if (emojiDataLoaded) {
+        callback();
+        return;
+    }
+    loadedCallbacks.add(callback);
+}
+
+export function offEmojiLoaded(callback: () => void): void {
+    loadedCallbacks.delete(callback);
 }
 
 export function getEmojis(): IEmoji[] {

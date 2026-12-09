@@ -1,7 +1,7 @@
 import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
-import { getKatex, onKatexLoaded } from '../../utils/katexLoader';
+import { getKatex, loadKatex, onKatexLoaded } from '../../utils/katexLoader';
 import { htmlToVNode } from '../../utils/snabbdom';
 
 import 'katex/dist/katex.min.css';
@@ -56,8 +56,10 @@ export default function inlineMath(this: Renderer, {
     else {
         const katex = getKatex();
         if (!katex) {
-            // KaTeX chunk not resolved yet: show the raw source without a
-            // preview (no cache write) and re-render the block once loaded.
+            // KaTeX chunk not resolved yet and nothing else preloads it: trigger
+            // the load here, show the raw source without a cache write, and
+            // re-render the block once loaded.
+            void loadKatex();
             onKatexLoaded(() => {
                 if (block.domNode?.isConnected)
                     block.update();
