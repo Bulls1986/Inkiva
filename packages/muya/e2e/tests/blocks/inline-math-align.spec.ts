@@ -8,9 +8,23 @@ import { expect, test } from '../fixtures/muya'
 // (A long valid formula keeps `overflow: auto` to stay scrollable, which is the
 // chosen trade-off — it sits slightly high rather than being truncated.)
 
+// KaTeX lands as a lazy chunk and the block re-renders once it resolves, so
+// geometry assertions must wait for the settled render (KaTeX output or the
+// parse-error label) instead of a fixed sleep over the raw-source placeholder.
+async function waitForMathRender(page): Promise<void> {
+    await page.waitForFunction(() => {
+        const render = document.querySelector('.mu-math > .mu-math-render')
+        if (!render)
+            return false
+        // The parse-error state is the render span's OWN class (compact label
+        // + title); the valid state holds a rendered .katex subtree.
+        return render.classList.contains('mu-math-error') || render.querySelector('.katex') !== null
+    }, undefined, { timeout: 15_000 })
+}
+
 async function renderVsTextTop(page, md: string): Promise<number> {
   await page.evaluate((m) => window.muya!.setContent(m), md)
-  await page.waitForTimeout(150)
+  await waitForMathRender(page)
   return page.evaluate(() => {
     const render = document.querySelector('.mu-math > .mu-math-render') as HTMLElement
     const p = document.querySelector('.mu-paragraph') as HTMLElement
@@ -31,7 +45,7 @@ test('a hidden inline-math parse error sits on the surrounding text baseline', a
 test('a long hidden inline math stays scrollable, not truncated', async ({ page }) => {
   const longMath = `$${Array.from({ length: 40 }, (_, i) => `x_{${i}}`).join('+')}$`
   await page.evaluate((m) => window.muya!.setContent(`text ${m} end`), longMath)
-  await page.waitForTimeout(250)
+  await waitForMathRender(page)
   const r = await page.evaluate(() => {
     const render = document.querySelector('.mu-math > .mu-math-render') as HTMLElement
     return {
@@ -51,7 +65,7 @@ test('a short inline math ending in a subscript shows no scrollbar (#4837)', asy
   // `overflow: auto` then drew a spurious scrollbar under any short formula
   // ending in one. The rendered scroll extent must match the visible width.
   await page.evaluate(() => window.muya!.setContent('inline $x_1$ here'))
-  await page.waitForTimeout(150)
+  await waitForMathRender(page)
   const r = await page.evaluate(() => {
     const render = document.querySelector('.mu-math > .mu-math-render') as HTMLElement
     return {
