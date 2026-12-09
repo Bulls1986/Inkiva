@@ -380,27 +380,34 @@ import type { MarkdownLinkCandidate } from '@shared/types/documentIntelligence'
 import '@muyajs/core'
 import { Close as CloseIcon } from '@element-plus/icons-vue'
 
-// Element Plus dialog-suite components are resolved at runtime (see
-// `loadElementPlusDialogSuite`): the static tags would pull dialog/form/form-item,
+// Element Plus dialog-suite components are resolved at runtime through
+// `loadElementPlusDialogSuite`: the static tags would pull dialog/form/form-item,
 // input-number, input and async-validator into the first-screen appEntry bundle
-// even though every dialog here only opens on a user action.
+// even though every dialog here only opens on a user action. The suite loads on
+// the first dialog-open request (see the visibility watch below) instead of at
+// editor mount, so its chunk evaluation never lands inside startup or the
+// interaction-critical window.
 const epDialog = shallowRef<Component | null>(null)
 const epForm = shallowRef<Component | null>(null)
 const epFormItem = shallowRef<Component | null>(null)
 const epInputNumber = shallowRef<Component | null>(null)
-Promise.all([
-  import('element-plus/es/components/dialog/index.mjs'),
-  import('element-plus/es/components/form/index.mjs'),
-  import('element-plus/es/components/input-number/index.mjs'),
-  import('element-plus/es/components/dialog/style/css.mjs'),
-  import('element-plus/es/components/form/style/css.mjs'),
-  import('element-plus/es/components/input-number/style/css.mjs')
-]).then(([dialog, form, inputNumber]) => {
-  epDialog.value = dialog.ElDialog
-  epForm.value = form.ElForm
-  epFormItem.value = form.ElFormItem
-  epInputNumber.value = inputNumber.ElInputNumber
-}).catch(() => {})
+let epDialogSuitePromise: Promise<void> | null = null
+function loadElementPlusDialogSuite (): Promise<void> {
+  epDialogSuitePromise ??= Promise.all([
+    import('element-plus/es/components/dialog/index.mjs'),
+    import('element-plus/es/components/form/index.mjs'),
+    import('element-plus/es/components/input-number/index.mjs'),
+    import('element-plus/es/components/dialog/style/css.mjs'),
+    import('element-plus/es/components/form/style/css.mjs'),
+    import('element-plus/es/components/input-number/style/css.mjs')
+  ]).then(([dialog, form, inputNumber]) => {
+    epDialog.value = dialog.ElDialog
+    epForm.value = form.ElForm
+    epFormItem.value = form.ElFormItem
+    epInputNumber.value = inputNumber.ElInputNumber
+  }).catch(() => {})
+  return epDialogSuitePromise
+}
 
 const { t } = useI18n()
 const STANDAR_Y = 320
@@ -842,6 +849,21 @@ const handleTablePasteOverwriteClosed = (): void => {
 }
 
 const tableResizeConfirmVisible = ref(false)
+
+// Dialogs render through the lazy Element Plus suite above: pull it in the
+// first time any dialog-open flag flips true (a one-time cost on the first
+// dialog open, never during startup or tab switching).
+watch(
+  [linkCompletionVisible, dialogTableVisible, tablePasteOverwriteVisible, tableResizeConfirmVisible],
+  (visible) => {
+    if (visible.some(Boolean) && !epDialog.value) {
+      // `no-void` is not allowed here; the ??= assignment is a statement and
+      // loadElementPlusDialogSuite memoizes internally, so this is idempotent.
+      epDialogSuitePromise ??= loadElementPlusDialogSuite()
+    }
+  }
+)
+
 const tableResizeConfirm = reactive({
   from: '',
   to: '',
