@@ -1265,7 +1265,6 @@ extend(BaseTheme.prototype, {
     }
 
     actors.forEach(
-      actors,
       function (a) {
         var bb = this.textBBox(a.name, font)
         a.textBB = bb
@@ -1369,12 +1368,11 @@ extend(BaseTheme.prototype, {
     // Re-jig the positions
     var actorsX = 0
     actors.forEach(
-      actors,
       function (a) {
         a.x = Math.max(actorsX, a.x)
 
         // TODO This only works if we loop in sequence, 0, 1, 2, etc
-          a.distances.forEach(function (distance, b) {
+        a.distances.forEach(function (distance, b) {
           // lodash (and possibly others) do not like sparse arrays
           // so sometimes they return undefined
           if (typeof distance == 'undefined') {
