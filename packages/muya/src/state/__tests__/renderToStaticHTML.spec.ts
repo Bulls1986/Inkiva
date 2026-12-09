@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { renderToStaticHTML } from '../renderToStaticHTML';
 import { loadKatex } from '../../utils/katexLoader';
+import { renderToStaticHTML } from '../renderToStaticHTML';
 
 // `renderToStaticHTML` is the synchronous markdown -> HTML public API used by
 // the CommonMark / GFM spec runners. It must:

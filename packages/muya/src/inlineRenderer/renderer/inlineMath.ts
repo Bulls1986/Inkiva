@@ -1,8 +1,8 @@
 import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
-import { htmlToVNode } from '../../utils/snabbdom';
 import { getKatex, onKatexLoaded } from '../../utils/katexLoader';
+import { htmlToVNode } from '../../utils/snabbdom';
 
 import 'katex/dist/katex.min.css';
 

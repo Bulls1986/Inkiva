@@ -1,5 +1,5 @@
 import type { VNode } from 'snabbdom';
-import type { Emoji as EmojiType } from '../../config/emojis';
+import type { IEmoji as EmojiType } from '../../config/emojis';
 import type { Muya } from '../../index';
 
 import { query } from '../../utils/dom';

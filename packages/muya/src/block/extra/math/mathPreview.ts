@@ -3,8 +3,8 @@ import type { IMathBlockState, TState } from '../../../state/types';
 import { fromEvent } from 'rxjs';
 import { CLASS_NAMES } from '../../../config';
 import { escapeHTML } from '../../../utils';
-import logger from '../../../utils/logger';
 import { getKatex, onKatexLoaded } from '../../../utils/katexLoader';
+import logger from '../../../utils/logger';
 import Parent from '../../base/parent';
 
 const debug = logger('mathPreview:');

@@ -1,4 +1,4 @@
-import type { Emoji as EmojiType } from '../../config/emojis';
+import type { IEmoji as EmojiType } from '../../config/emojis';
 import { getEmojis } from '../../config/emojis';
 
 let emojisForSearch: Record<string, EmojiType[]> | null = null;

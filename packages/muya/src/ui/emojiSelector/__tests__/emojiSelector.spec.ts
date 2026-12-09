@@ -2,10 +2,10 @@
 import type { Muya } from '../../../muya';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmojiSelector } from '..';
+import { loadEmojiData } from '../../../config/emojis';
 import EventCenter from '../../../event';
 import { en } from '../../../locales/en';
 import { zhCN } from '../../../locales/zh-CN';
-import { loadEmojiData } from '../../../config/emojis';
 
 // Integration-shaped tests for the EmojiSelector floating autocomplete UI.
 //

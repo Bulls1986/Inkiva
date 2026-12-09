@@ -16,6 +16,7 @@ declare module '*.woff2?inline' {
 declare module 'joplin-turndown-plugin-gfm';
 declare module 'katex/dist/katex.mjs' {
     import katex from 'katex';
+
     export default katex;
 }
 declare module 'katex/dist/contrib/mhchem.mjs';

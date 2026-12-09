@@ -8,8 +8,8 @@ import { EXPORT_DOMPURIFY_CONFIG } from '../config';
 import { isHTMLElement, sanitize } from '../utils';
 import { renderDiagram } from '../utils/diagram/renderer';
 
-import { getHighlightHtml } from '../utils/marked';
 import { loadKatex } from '../utils/katexLoader';
+import { getHighlightHtml } from '../utils/marked';
 import { generateGithubSlug } from '../utils/slug';
 import { transformFootnotes } from './transformFootnotes';
 

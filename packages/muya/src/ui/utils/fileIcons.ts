@@ -1,12 +1,12 @@
 import '@marktext/file-icons/build/index.css';
 
 interface IFileIcon {
-    getClass(colourMode?: number, asObject?: boolean): string;
+    getClass: (colourMode?: number, asObject?: boolean) => string;
 }
 
 interface IFileIcons {
-    matchName(name: string): IFileIcon | null;
-    matchLanguage(lang: string): IFileIcon | null;
+    matchName: (name: string) => IFileIcon | null;
+    matchLanguage: (lang: string) => IFileIcon | null;
 }
 
 // The ~260 KB icon dataset ships as a lazy chunk (mirrors the desktop-side

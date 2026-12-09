@@ -1,4 +1,4 @@
-export interface Emoji {
+export interface IEmoji {
     emoji: string;
     description: string;
     category: string;
@@ -10,14 +10,23 @@ export interface Emoji {
 // fetched in the background at startup instead of weighing down the entry
 // bundle. Until it resolves, lookups return `undefined` the same way an
 // unknown alias does.
-let emojiList: Emoji[] = [];
-const emojisByAlias = new Map<string, Emoji>();
-let emojiLoadPromise: Promise<Emoji[]> | null = null;
+let emojiList: IEmoji[] = [];
+const emojisByAlias = new Map<string, IEmoji>();
+let emojiLoadPromise: Promise<IEmoji[]> | null = null;
 
-export function loadEmojiData(): Promise<Emoji[]> {
+// The JSON chunk is an untyped dynamic import: narrow it once at this single
+// trusted boundary instead of leaking casts through the call sites.
+function readEmojiDataset(mod: unknown): IEmoji[] {
+    const raw: unknown = (mod as { default?: unknown }).default ?? mod;
+    if (!Array.isArray(raw)) {
+        throw new TypeError('emoji dataset did not resolve to an array');
+    }
+    return raw as IEmoji[];
+}
+
+export function loadEmojiData(): Promise<IEmoji[]> {
     emojiLoadPromise ??= (async () => {
-        const mod = await import('./emojis.json');
-        emojiList = ((mod as { default?: unknown }).default ?? mod) as unknown as Emoji[];
+        emojiList = readEmojiDataset(await import('./emojis.json'));
         for (const emoji of emojiList) {
             for (const alias of emoji.aliases) {
                 emojisByAlias.set(alias, emoji);
@@ -28,10 +37,10 @@ export function loadEmojiData(): Promise<Emoji[]> {
     return emojiLoadPromise;
 }
 
-export function getEmojis(): Emoji[] {
+export function getEmojis(): IEmoji[] {
     return emojiList;
 }
 
-export function getEmojiByAlias(alias: string): Emoji | undefined {
+export function getEmojiByAlias(alias: string): IEmoji | undefined {
     return emojisByAlias.get(alias);
 }

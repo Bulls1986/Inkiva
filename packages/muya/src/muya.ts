@@ -13,14 +13,15 @@ import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, parseAlertReplacementLabel, replaceBlockByLabel } from './block/blockTransforms';
 import { ScrollPage } from './block/scrollPage';
+import { loadEmojiData } from './config/emojis';
 import emptyStates from './config/emptyStates';
+
 import {
     CLASS_NAMES,
     DATA_URL_REG,
     MUYA_DEFAULT_OPTIONS,
     URL_REG,
 } from './config/index';
-
 import { Editor } from './editor/index';
 import EventCenter from './event/index';
 import I18n from './i18n/index';
@@ -36,7 +37,6 @@ import { deepClone } from './utils';
 import { disposeDiagramRenderCoordinator } from './utils/diagram/coordinator';
 import { renumberNumericFootnotes, renumberNumericRefsInInlineText } from './utils/footnoteRenumber';
 import { encodeImageSrc } from './utils/image';
-import { loadEmojiData } from './config/emojis';
 import { loadKatex } from './utils/katexLoader';
 import './assets/styles/blockSyntax.css';
 import './assets/styles/index.css';
@@ -2117,4 +2117,3 @@ function getContainer(originContainer: HTMLElement, options: IMuyaOptions) {
 
     return newContainer;
 }
-

@@ -38,7 +38,9 @@ function createRenderer(options: IOptions, newlineAfter: boolean) {
     return (token: IMathToken) => {
         const { useKatexRender, ...otherOpts } = options;
         const { type, text, displayMode, mathStyle } = token;
-        const katex = useKatexRender ? getKatex() : null;
+        const katex = useKatexRender
+            ? getKatex()
+            : null;
         if (useKatexRender && katex) {
             return (
                 katex.renderToString(text, {
