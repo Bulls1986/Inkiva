@@ -32,5 +32,28 @@ installed_app="$install_dir/$(basename "$app")"
   exit 1
 }
 
+case "$(basename "$dmg")" in
+  *-arm64-*) expected_arch="arm64" ;;
+  *-x64-*) expected_arch="x64" ;;
+  *)
+    case "$(uname -m)" in
+      arm64) expected_arch="arm64" ;;
+      x86_64) expected_arch="x64" ;;
+      *) echo "macOS package smoke: unsupported architecture $(uname -m)" >&2; exit 1 ;;
+    esac
+    ;;
+esac
+expected_ripgrep="ripgrep-darwin-${expected_arch}"
+
+ripgrep_scope="$installed_app/Contents/Resources/app.asar.unpacked/node_modules/@vscode"
+ripgrep_dirs=()
+while IFS= read -r dir; do
+  [[ -n "$dir" ]] && ripgrep_dirs+=("$(basename "$dir")")
+done < <(find "$ripgrep_scope" -maxdepth 1 -type d -name 'ripgrep-*' 2>/dev/null | sort)
+if [[ "${#ripgrep_dirs[@]}" -ne 1 || "${ripgrep_dirs[0]}" != "$expected_ripgrep" ]]; then
+  echo "macOS package smoke expected exactly 1 @vscode/ripgrep-* platform package ($expected_ripgrep), found ${#ripgrep_dirs[@]} (${ripgrep_dirs[*]:-none})" >&2
+  exit 1
+fi
+
 unzip -tq "$zip" >/dev/null
 echo "Verified macOS DMG install copy and ZIP from $artifact_dir"

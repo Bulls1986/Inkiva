@@ -9,8 +9,11 @@ $zip = Get-ChildItem -Path $directory -Filter '*.zip' | Select-Object -First 1
 if (-not $installer) { throw 'Windows package smoke: setup.exe artifact not found' }
 if (-not $zip) { throw 'Windows package smoke: zip artifact not found' }
 
-$installDir = Join-Path $env:RUNNER_TEMP 'inkiva-install-smoke'
-$zipDir = Join-Path $env:RUNNER_TEMP 'inkiva-zip-smoke'
+$tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+$installDir = Join-Path $tempRoot 'inkiva-install-smoke'
+$zipDir = Join-Path $tempRoot 'inkiva-zip-smoke'
+$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$expectedRipgrep = "ripgrep-win32-$arch"
 Remove-Item $installDir, $zipDir -Recurse -Force -ErrorAction SilentlyContinue
 
 try {
@@ -22,9 +25,22 @@ try {
     throw "Windows installer smoke did not produce $installedExe"
   }
 
+  $ripgrepDirs = @(Get-ChildItem -Path (Join-Path $installDir 'resources\app.asar.unpacked\node_modules\@vscode') -Directory -Filter 'ripgrep-*' -ErrorAction SilentlyContinue)
+  if ($ripgrepDirs.Count -ne 1 -or $ripgrepDirs[0].Name -ne $expectedRipgrep) {
+    $names = ($ripgrepDirs | ForEach-Object { $_.Name }) -join ', '
+    throw "Windows installer smoke expected exactly 1 @vscode/ripgrep-* platform package ($expectedRipgrep), found $($ripgrepDirs.Count) ($names)"
+  }
+
   Expand-Archive -Path $zip.FullName -DestinationPath $zipDir -Force
   $zipExe = Get-ChildItem -Path $zipDir -Filter 'inkiva.exe' -Recurse | Select-Object -First 1
   if (-not $zipExe) { throw 'Windows ZIP smoke did not contain inkiva.exe' }
+
+  $zipRoot = Split-Path -Parent $zipExe.FullName
+  $zipRipgrepDirs = @(Get-ChildItem -Path (Join-Path $zipRoot 'resources\app.asar.unpacked\node_modules\@vscode') -Directory -Filter 'ripgrep-*' -ErrorAction SilentlyContinue)
+  if ($zipRipgrepDirs.Count -ne 1 -or $zipRipgrepDirs[0].Name -ne $expectedRipgrep) {
+    $names = ($zipRipgrepDirs | ForEach-Object { $_.Name }) -join ', '
+    throw "Windows ZIP smoke expected exactly 1 @vscode/ripgrep-* platform package ($expectedRipgrep), found $($zipRipgrepDirs.Count) ($names)"
+  }
 
   Write-Output "Verified Windows installer and ZIP from $directory"
 } finally {

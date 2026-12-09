@@ -10,6 +10,52 @@ import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
+/**
+ * Strip redundant .woff / .ttf fallback URLs from @font-face rules when the
+ * same src declaration already provides a .woff2 source (e.g. KaTeX and
+ * sequence-diagram). Single-source .woff / .ttf fonts (Open Sans, DejaVu Sans
+ * Mono) have no .woff2 sibling and are preserved untouched.
+ */
+function dedupeWoff2FontFallbacksPlugin(): PluginOption {
+  const fontFaceRe = /@font-face\s*\{[^}]*\}/gi
+  const srcRe = /(\bsrc\s*:\s*)([^;}]+)([;}])/i
+  const woff2Re = /\.woff2(?:[?#][^)'"\s]*)?(?=[)'"\s]|$)/i
+  const fallbackUrlRe = /\burl\(\s*(['"]?)[^)'"]*?\.(?:woff|ttf)(?:[?#][^)'"]*)?\1\s*\)/i
+
+  return {
+    name: 'inkiva:dedupe-woff2-font-fallbacks',
+    enforce: 'pre',
+    transform(code, id) {
+      const cleanId = id.split('?', 1)[0]
+      if (!cleanId.endsWith('.css')) return null
+
+      let changed = false
+      const next = code.replace(fontFaceRe, (block) => {
+        const match = srcRe.exec(block)
+        if (!match) return block
+
+        const [fullSrc, prefix, value, suffix] = match
+        if (!woff2Re.test(value)) return block
+
+        const kept = value
+          .split(/,(?![^()]*\))/)
+          .map(part => part.trim())
+          .filter(part => part.length > 0 && !fallbackUrlRe.test(part))
+
+        if (kept.length === 0) return block
+
+        const updatedSrc = `${prefix}${kept.join(', ')}${suffix}`
+        if (updatedSrc === fullSrc) return block
+
+        changed = true
+        return block.replace(fullSrc, updatedSrc)
+      })
+
+      return changed ? { code: next, map: null } : null
+    }
+  }
+}
+
 export default defineConfig({
   main: {
     // --> Bundled as CommonJS
@@ -18,13 +64,9 @@ export default defineConfig({
     // hence, we need to "exclude" (in order to NOT externalise) ESonly modules so that they can be converted to commonJS and can be required() afterwards correctly
     build: {
       externalizeDeps: {
-        // Bundle electron-store + plist inline so they are available as a
-        // CommonJS require() after electron-vite converts the main process
-        // output. plist 5 ships ESM-only (no CJS `exports` entry), so leaving
-        // it externalized makes the main process `require('plist')` throw
-        // ERR_PACKAGE_PATH_NOT_EXPORTED at startup.
-        exclude: ['electron-store', 'plist'],
-        include: ['native-keymap']
+        // Inline all pure-JS dependencies into out/main/index.js; only externalize
+        // the 4 native / executable-script packages that must resolve from node_modules.
+        include: ['@vscode/ripgrep', 'ced', 'font-list', 'native-keymap']
       }
     },
     define: {
@@ -46,9 +88,7 @@ export default defineConfig({
     // (plus a few built-ins). Inline `pathe` (ESM-only) so the bundled preload
     // doesn't try to require it from node_modules at runtime.
     build: {
-      externalizeDeps: {
-        exclude: ['pathe']
-      }
+      externalizeDeps: {}
     },
     resolve: {
       alias: {
@@ -93,7 +133,7 @@ export default defineConfig({
         }
       }
     },
-    plugins: [vue(), svgLoader()] as PluginOption[],
+    plugins: [vue(), svgLoader(), dedupeWoff2FontFallbacksPlugin()] as PluginOption[],
     css: {
       postcss: {
         plugins: [

@@ -2,6 +2,7 @@
 // @ts-nocheck
 'use strict'
 
+const fs = require('fs')
 const path = require('path')
 const checker = require('license-checker')
 
@@ -12,20 +13,72 @@ const checker = require('license-checker')
 // pinned because it's a published third-party dep that license-checker
 // fails to detect (MIT).
 const repoRoot = path.resolve(__dirname, '..')
-const workspaceExclusions = ['packages/desktop', 'packages/muya']
-  .map((rel) => {
-    const { name, version } = require(path.join(repoRoot, rel, 'package.json'))
-    return `${name}@${version}`
-  })
+const desktopPkg = require(path.join(repoRoot, 'packages/desktop/package.json'))
+const muyaPkg = require(path.join(repoRoot, 'packages/muya/package.json'))
+
+const devToolNames = new Set([
+  '@electron/rebuild',
+  '@playwright/test',
+  '@vitejs/plugin-vue',
+  '@vitest/coverage-v8',
+  'cross-env',
+  'electron',
+  'electron-builder',
+  'electron-vite',
+  'jsdom',
+  'patch-package',
+  'playwright',
+  'postcss-preset-env',
+  'tsx',
+  'typescript',
+  'vite',
+  'vite-svg-loader',
+  'vitest',
+  'vue-tsc',
+  ...Object.keys(muyaPkg.devDependencies ?? {})
+])
+
+for (const name of Object.keys(desktopPkg.devDependencies ?? {})) {
+  if (name.startsWith('@types/')) {
+    devToolNames.add(name)
+  }
+}
+
+const resolveInstalledPkgId = (name) => {
+  for (const base of [
+    path.join(repoRoot, 'packages/desktop/node_modules'),
+    path.join(repoRoot, 'packages/muya/node_modules'),
+    path.join(repoRoot, 'node_modules')
+  ]) {
+    const pkgPath = path.join(base, name, 'package.json')
+    if (fs.existsSync(pkgPath)) {
+      const { version } = require(pkgPath)
+      return `${name}@${version}`
+    }
+  }
+  return null
+}
+
+const devToolExclusions = [...devToolNames]
+  .map(resolveInstalledPkgId)
+  .filter(Boolean)
+
+const workspaceExclusions = [desktopPkg, muyaPkg]
+  .map(({ name, version }) => `${name}@${version}`)
   .concat('@marktext/file-icons')
+  .concat(devToolExclusions)
   .join(';')
+
+const isExcludedDevTool = (pkgKey) => {
+  const atIndex = pkgKey.lastIndexOf('@')
+  const name = atIndex > 0 ? pkgKey.slice(0, atIndex) : pkgKey
+  return name.startsWith('@types/') || devToolNames.has(name)
+}
 
 const getLicenses = (rootDir, callback) => {
   checker.init(
     {
       start: rootDir,
-      production: true,
-      development: false,
       direct: true,
       excludePackages: workspaceExclusions,
       json: true,
@@ -33,7 +86,14 @@ const getLicenses = (rootDir, callback) => {
         'Unlicense;WTFPL;ISC;MIT;BSD;Apache-2.0;MIT*;Apache;Apache*;BSD*;CC0-1.0;CC-BY-4.0;CC-BY-3.0;BlueOak-1.0.0'
     },
     function(err, packages) {
-      callback(err, packages, checker)
+      if (err || !packages) {
+        callback(err, packages, checker)
+        return
+      }
+      const bundledPackages = Object.fromEntries(
+        Object.entries(packages).filter(([key]) => !isExcludedDevTool(key))
+      )
+      callback(null, bundledPackages, checker)
     }
   )
 }
