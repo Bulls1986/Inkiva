@@ -81,7 +81,7 @@ describe('BL-025 tabs efficiency base (25a / 25b / 25c)', () => {
   })
 
   it('25b: defines three-state open policy preferences and enforces dirty-tab protection + insertion position', () => {
-    const typedSchema = schema as Record<string, { enum?: string[]; default?: unknown }>
+    const typedSchema = schema as unknown as Record<string, { enum?: string[]; default?: unknown }>
     expect(typedSchema.sidebarOpenMode?.enum).toEqual(['newTab', 'replaceCurrent'])
     expect(typedSchema.sidebarOpenMode?.default).toBe('newTab')
     expect(typedSchema.externalOpenMode?.enum).toEqual(['currentWindowTab', 'newWindow'])
