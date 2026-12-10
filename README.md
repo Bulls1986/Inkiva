@@ -27,18 +27,17 @@ Inkiva is a desktop Markdown editor built around a calm, document-first writing 
 
 Inkiva is designed for people who want the portability of Markdown with the immediacy of a visual editor:
 
-- Realtime WYSIWYG Markdown editing.
-- CommonMark and GitHub Flavored Markdown support.
-- Recent documents, Quick Open, tabs, outlines, find/replace and folder search.
-- Standard relative Markdown links with backlinks and explicit rename/move repair choices.
-- Local history snapshots, autosave, recovery protection and updater checks.
-- Math expressions with KaTeX.
-- Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
-- Focus mode, typewriter mode and source-code mode.
-- Themes, syntax highlighting and configurable keyboard shortcuts.
-- Direct image paste and local image management.
-- Export to HTML and PDF.
-- Native desktop packages for Windows and macOS.
+- Realtime WYSIWYG Markdown editing with persistent heading folding and Git-friendly round-trip fidelity.
+- CommonMark, GitHub Flavored Markdown, 5 standard GitHub Alerts, collapsible callouts, YAML frontmatter folding and footnotes.
+- Recent documents, Quick Open, tabs, wide-screen right-pinned Outline, find/replace and folder-wide batch replace.
+- Standard relative Markdown links with backlinks, explicit rename/move repair choices and `.assets` folder rename protection.
+- Local history snapshots with named checkpoints and diff restore, autosave, recovery protection and in-app update checks.
+- Offline simultaneous multi-language spellchecking, KaTeX math expressions, and Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
+- Focus mode, typewriter mode and syntax-highlighted source-code mode.
+- Light, Dark and Paper themes, syntax highlighting and configurable keyboard shortcuts.
+- Direct image paste with naming templates, spreadsheet/HTML table paste and safe unused local image cleanup.
+- Export to self-contained single-file HTML, clean rich-text copy and paginated PDF with live preview.
+- Native desktop packages for Windows x64 and macOS Intel / Apple Silicon.
 
 [简体中文使用手册 / Chinese user guide](https://www.inkiva.net/docs/zh-CN/introduction/)
 

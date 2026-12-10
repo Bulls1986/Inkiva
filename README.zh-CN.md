@@ -27,18 +27,17 @@ Inkiva（墨映）是一款桌面 Markdown 编辑器，专注于平静、流畅�
 
 Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用户：
 
-- 实时所见即所得 Markdown 编辑。
-- 支持 CommonMark 和 GitHub Flavored Markdown。
-- 支持最近文档、Quick Open、文档标签、目录、查找替换和文件夹搜索。
-- 支持标准相对 Markdown 链接、反向链接，以及明确的重命名/移动修复选择。
-- 提供本地历史、自动保存、恢复保护和更新器校验。
-- 使用 KaTeX 渲染数学表达式。
-- 支持 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
-- 支持专注模式、打字机模式和源码模式。
-- 提供主题、语法高亮和可配置快捷键。
-- 支持直接粘贴图片及本地图片管理。
-- 支持导出 HTML 和 PDF。
-- 提供 Windows 和 macOS 原生桌面安装包。
+- 实时所见即所得 Markdown 编辑，支持标题持久化折叠与 Git 友好保真读写。
+- 支持 CommonMark、GitHub Flavored Markdown、5 类标准 GitHub Alerts、可折叠 Callouts、YAML Frontmatter 折叠与脚注。
+- 支持最近文档、Quick Open、多标签页、宽屏右侧固定大纲、页内查找替换与目录级批量替换。
+- 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择与 `.assets` 目录改名保护。
+- 提供本地历史命名检查点与 Diff 对比恢复、自动保存、崩溃恢复保护及应用内更新提示。
+- 支持离线多语种并行拼写检查、KaTeX 数学公式，以及 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
+- 支持专注模式、打字机模式和带语法高亮的源码模式。
+- 提供 Light / Dark / Paper 主题、语法高亮和可配置快捷键。
+- 支持图片粘贴命名模板、Excel/CSV/HTML 表格粘贴，以及安全移入回收站的孤儿图片清理。
+- 支持自包含单文件 HTML 导出、无主题干净富文本复制，以及带实时预览的分页 PDF 导出。
+- 提供 Windows x64、macOS Intel 和 macOS Apple Silicon 原生桌面安装包。
 
 [阅读 Inkiva 简体中文使用手册](https://www.inkiva.net/docs/zh-CN/introduction/)（安装、编辑、链接、图片、恢复、设置等）
 
