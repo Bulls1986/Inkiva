@@ -267,7 +267,8 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     if (avoidPageBreakInside !== false) {
       output +=
         '.markdown-body pre:not([data-inkiva-tall-block="true"]),' +
-        '.markdown-body table:not([data-inkiva-tall-block="true"]){break-inside:avoid;page-break-inside:avoid;}' +
+        '.markdown-body table:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body figure.inkiva-figure{break-inside:avoid;page-break-inside:avoid;}' +
         '.markdown-body tr{break-inside:avoid;page-break-inside:avoid;}'
     }
   }

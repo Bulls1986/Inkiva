@@ -337,6 +337,11 @@
         break-inside: avoid;
     }
 
+    .markdown-body figure.inkiva-figure {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
     .markdown-body details.markdown-callout > .markdown-callout-body {
         display: block;
     }

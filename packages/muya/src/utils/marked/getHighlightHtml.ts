@@ -2,6 +2,7 @@ import type { ILexOption } from './types';
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import Prism from 'prismjs';
+import { escapeCaptionHtml, resolveImageCaption } from '../imageCaption';
 import { createAlertBlockquoteExtension } from './alert';
 import cjkEmStrongExtension from './extensions/cjkEmStrong';
 import emojiExtension from './extensions/emoji';
@@ -47,6 +48,8 @@ export function getHighlightHtml(src: string, options: ILexOption = {}) {
         superSubScript,
         pageBreak,
         forceOpenCallouts,
+        imageCaptions,
+        fallbackImageCaptionToAlt,
     } = options;
 
     // Build a fresh Marked instance per call. `Marked.use({ walkTokens })`
@@ -67,6 +70,34 @@ export function getHighlightHtml(src: string, options: ILexOption = {}) {
                         return '<div class="mu-page-break" data-page-break="true"></div>\n';
                     }
                     return false;
+                },
+            },
+        });
+    }
+
+    if (imageCaptions) {
+        marked.use({
+            renderer: {
+                paragraph({ tokens }) {
+                    if (!tokens || tokens.length === 0)
+                        return false;
+                    const significant = tokens.filter(
+                        t => !(t.type === 'text' && t.text.trim() === ''),
+                    );
+                    if (significant.length !== 1 || significant[0].type !== 'image')
+                        return false;
+
+                    const imgToken = significant[0];
+                    const caption = resolveImageCaption({
+                        title: imgToken.title ?? '',
+                        alt: imgToken.text ?? '',
+                        fallbackToAlt: fallbackImageCaptionToAlt ?? false,
+                    });
+                    if (!caption)
+                        return false;
+
+                    const imgHtml = this.parser.parseInline([imgToken]);
+                    return `<figure class="inkiva-figure">${imgHtml}<figcaption>${escapeCaptionHtml(caption)}</figcaption></figure>\n`;
                 },
             },
         });
