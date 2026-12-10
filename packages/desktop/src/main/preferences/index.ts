@@ -113,6 +113,10 @@ class Preference extends TypedEmitter<PreferenceEvents> {
         ) {
           normalizedSettings.spellcheckerLanguages = [normalizedUserSetting.spellcheckerLanguage.trim()]
         }
+        if (!Object.prototype.hasOwnProperty.call(normalizedUserSetting, 'externalOpenMode')) {
+          normalizedSettings.externalOpenMode =
+            normalizedUserSetting.openFilesInNewWindow === true ? 'newWindow' : 'currentWindowTab'
+        }
         this.store.store = normalizedSettings as IUserPreferences
       }
     }

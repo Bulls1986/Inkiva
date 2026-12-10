@@ -571,6 +571,7 @@ export interface IpcMainEventChannels {
   'mt::editor-ask-file-save': []
   'mt::editor-ask-file-save-as': []
   'mt::editor-close-tab': [tabId?: string]
+  'mt::editor-reopen-closed-tab': []
   'mt::editor-edit-action': [action: string]
   'mt::editor-format-action': [payload: { type: string }]
   'mt::editor-move-file': []

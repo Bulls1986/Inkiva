@@ -20,6 +20,7 @@ const keybindings: Map<string, string> = new Map([
   ['file.rename-file', ''],
   ['file.print', ''],
   ['file.close-tab', 'Command+W'],
+  ['file.reopen-closed-tab', 'Command+Shift+T'],
   ['file.close-window', 'Command+Shift+W'],
   ['file.quit', 'Command+Q'],
 
@@ -57,7 +58,7 @@ const keybindings: Map<string, string> = new Map([
   ['paragraph.heading-6', 'Command+6'],
   ['paragraph.upgrade-heading', 'Command+='],
   ['paragraph.degrade-heading', 'Command+-'],
-  ['paragraph.table', 'Command+Shift+T'],
+  ['paragraph.table', 'Command+Option+T'],
   ['paragraph.code-fence', 'Command+Option+C'],
   ['paragraph.quote-block', 'Command+Option+Q'],
   ['paragraph.math-formula', 'Command+Option+M'],

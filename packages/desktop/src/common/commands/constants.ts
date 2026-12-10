@@ -35,6 +35,7 @@ const COMMANDS = Object.freeze({
   FILE_PRINT: 'file.print',
   FILE_QUICK_OPEN: 'file.quick-open',
   FILE_QUIT: 'file.quit',
+  FILE_REOPEN_CLOSED_TAB: 'file.reopen-closed-tab',
   FILE_RENAME_FILE: 'file.rename-file',
   FILE_SAVE: 'file.save',
   FILE_SAVE_AS: 'file.save-as',
