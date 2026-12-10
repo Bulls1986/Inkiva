@@ -50,7 +50,7 @@ function pressAltArrow(content: Content, key: 'ArrowUp' | 'ArrowDown', isComposi
     return event;
 }
 
-describe('BL-027b Alt+Up/Down single-step ot-json1 move', () => {
+describe('bl-027b Alt+Up/Down single-step ot-json1 move', () => {
     it('does not trigger while IME is composing', () => {
         const muya = bootMuya('first\n\nsecond\n');
         const content = muya.editor.scrollPage!.firstContentInDescendant()!;
@@ -124,7 +124,7 @@ describe('BL-027b Alt+Up/Down single-step ot-json1 move', () => {
             firstChild: { children: { map: (fn: (r: unknown) => unknown) => unknown[] } };
         };
         const rows: unknown[] = [];
-        table.firstChild.children.map((r) => rows.push(r));
+        table.firstChild.children.map(r => rows.push(r));
         const row1Cell = (rows[1] as { firstContentInDescendant: () => Content }).firstContentInDescendant();
         muya.editor.activeContentBlock = row1Cell;
         row1Cell.setCursor(0, 1);
@@ -142,7 +142,7 @@ describe('BL-027b Alt+Up/Down single-step ot-json1 move', () => {
     });
 });
 
-describe('BL-027c AST/TOC data-heading-number without CSS counter', () => {
+describe('bl-027c AST/TOC data-heading-number without CSS counter', () => {
     it('computes data-heading-number skipping H1 and preserving continuous numbering without mutating markdown', () => {
         const md = '# Title\n\n## Intro\n\n### Details\n\n## Next\n';
         const muya = bootMuya(md, { autoNumberingHeadings: true });
@@ -157,7 +157,10 @@ describe('BL-027c AST/TOC data-heading-number without CSS counter', () => {
     });
 
     it('keeps continuous heading numbering in long virtualized documents without resetting to 1.', () => {
-        const sections = ['# Doc Title', ...Array.from({ length: 24 }, (_, i) => `## Section ${i + 1}\n\nParagraph ${i + 1}`)];
+        const sections = [
+            '# Doc Title',
+            ...Array.from({ length: 24 }, (_, i) => `## Section ${i + 1}\n\nParagraph ${i + 1}`),
+        ];
         const md = `${sections.join('\n\n')}\n`;
         const muya = bootMuya(md, {
             autoNumberingHeadings: true,

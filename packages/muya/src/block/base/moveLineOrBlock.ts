@@ -88,7 +88,9 @@ function swapSiblingBlock(
     if (!parent)
         return false;
 
-    const targetSibling = direction === 'up' ? block.prev : block.next;
+    const targetSibling = direction === 'up'
+        ? block.prev
+        : block.next;
     if (!targetSibling)
         return false;
 
@@ -97,7 +99,9 @@ function swapSiblingBlock(
     const endOffset = cursor ? cursor.end.offset : 0;
 
     content.muya.editor.history.runUserOperation(() => {
-        const refNode = direction === 'up' ? targetSibling : targetSibling.next;
+        const refNode = direction === 'up'
+            ? targetSibling
+            : targetSibling.next;
         block.remove('move');
         parent.insertBefore(block, refNode, 'user');
         content.setCursor(startOffset, endOffset, true);

@@ -9,7 +9,6 @@ import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, EVENT_KEYS, isFirefox } from '../../config';
 import Selection from '../../selection';
-import { moveLineOrBlock } from './moveLineOrBlock';
 import {
     adjustOffset,
     diffToTextOp,
@@ -17,6 +16,7 @@ import {
     isKeyboardEvent,
     isMouseEvent,
 } from '../../utils';
+import { moveLineOrBlock } from './moveLineOrBlock';
 
 // import logger from './utils/logger'
 
@@ -864,7 +864,9 @@ class Content extends TreeNode {
             }
             event.preventDefault();
             event.stopPropagation();
-            moveLineOrBlock(this, event.key === EVENT_KEYS.ArrowUp ? 'up' : 'down');
+            moveLineOrBlock(this, event.key === EVENT_KEYS.ArrowUp
+                ? 'up'
+                : 'down');
             return;
         }
 

@@ -1,4 +1,4 @@
-export interface HeadingNumberingEntry {
+export interface IHeadingNumberingEntry {
     level: number;
     nocount?: boolean;
 }
@@ -9,7 +9,7 @@ export interface HeadingNumberingEntry {
  * `.nocount` headings are skipped without advancing counters.
  */
 export function computeHeadingNumbers(
-    headings: readonly HeadingNumberingEntry[],
+    headings: readonly IHeadingNumberingEntry[],
 ): (string | null)[] {
     const counters = [0, 0, 0, 0, 0]; // H2..H6
 
