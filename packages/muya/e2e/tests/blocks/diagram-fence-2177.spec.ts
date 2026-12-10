@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures/muya';
 import { loadMarkdown, slowType } from '../helpers/keyboard';
 import { editor } from '../helpers/selectors';
 
@@ -10,7 +10,6 @@ import { editor } from '../helpers/selectors';
 // keystroke path that the desktop app uses.
 
 async function typeFenceAndEnter(page: import('@playwright/test').Page, lang: string) {
-    await page.goto('/');
     await loadMarkdown(page, 'seed\n');
     const seed = page.locator(editor.paragraph).filter({ hasText: 'seed' }).first();
     await seed.click();
