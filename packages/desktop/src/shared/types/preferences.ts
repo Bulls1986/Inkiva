@@ -76,6 +76,7 @@ export interface IUserPreferences {
   autoNormalizeLineEndings?: boolean
   watcherUsePolling?: boolean
   treePathExcludePatterns?: string[]
+  treeShowHiddenFiles?: boolean
   [key: string]: unknown
 }
 

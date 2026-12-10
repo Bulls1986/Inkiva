@@ -28,6 +28,18 @@ const EVENT_NAME = {
 
 type WatchType = 'dir' | 'file'
 export const shouldLoadWatcherFileContent = (type: WatchType): boolean => type === 'file'
+
+const HARD_IGNORED_PATH_RE =
+  /(?:^|[/\\])(?:\.git|node_modules|\.DS_Store|Thumbs\.db|(?:.+\.asar))(?:$|[/\\])/
+
+export const isHardIgnoredWatcherPath = (pathname: string): boolean =>
+  HARD_IGNORED_PATH_RE.test(pathname)
+
+export const hasHiddenRelativeSegment = (watchPath: string, pathname: string): boolean => {
+  const rel = path.relative(watchPath, pathname)
+  if (!rel || rel === '.' || rel.startsWith('..')) return false
+  return rel.split(/[/\\]+/).some((seg) => seg.length > 1 && seg.startsWith('.'))
+}
 type WatcherEventEmitter = (channel: WatcherBatchChannel, payload: unknown, key: string) => void
 
 interface IgnoreEntry {
@@ -251,6 +263,7 @@ class Watcher {
 
   watch(win: BrowserWindow, watchPath: string, type: WatchType = 'dir'): () => void {
     const configuredPolling = this._preferences.getItem<boolean>('watcherUsePolling')
+    const showHiddenFiles = this._preferences.getItem<boolean>('treeShowHiddenFiles') === true
     // macOS polling is retained for individual opened files, where atomic-save
     // reliability matters, but not for recursive project-directory watchers.
     // Polling a large tree continuously is a major idle CPU/I/O cost.
@@ -259,10 +272,11 @@ class Watcher {
 
     const watcher = chokidar.watch(watchPath, {
       ignored: (pathname: string, fileInfo?: { isDirectory: () => boolean }) => {
-        if (!fileInfo) {
-          return /(?:^|[/\\])(?:node_modules|(?:.+\.asar))/.test(pathname)
+        if (isHardIgnoredWatcherPath(pathname)) return true
+        if (type === 'dir' && !showHiddenFiles && hasHiddenRelativeSegment(watchPath, pathname)) {
+          return true
         }
-        if (/(?:^|[/\\])(?:node_modules|(?:.+\.asar))/.test(pathname)) return true
+        if (!fileInfo) return false
         if (
           checkPathExcludePattern(
             pathname,
@@ -424,6 +438,19 @@ class Watcher {
       const entry = this.watchers[id]
       if (entry.win.id === windowId) entry.close()
     }
+  }
+
+  rewatchDirectories(): number {
+    const dirEntries = Object.values(this.watchers)
+      .filter((entry) => entry.type === 'dir')
+      .map((entry) => ({ win: entry.win, pathname: entry.pathname }))
+    for (const entry of dirEntries) {
+      this.unwatch(entry.win, entry.pathname, 'dir')
+    }
+    for (const entry of dirEntries) {
+      this.watch(entry.win, entry.pathname, 'dir')
+    }
+    return dirEntries.length
   }
 
   close(): void {

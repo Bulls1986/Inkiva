@@ -42,6 +42,7 @@ export interface PreferencesState {
   defaultDirectoryToOpen: string
   lastOpenedFolder: string
   treePathExcludePatterns: string[]
+  treeShowHiddenFiles: boolean
   language: string
   shortcutStyle: ShortcutStyle | string
 
@@ -170,6 +171,7 @@ export const usePreferencesStore = defineStore('preferences', {
     defaultDirectoryToOpen: '',
     lastOpenedFolder: '',
     treePathExcludePatterns: [],
+    treeShowHiddenFiles: false,
     language: 'zh-CN',
     shortcutStyle: 'typora',
 
