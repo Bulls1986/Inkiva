@@ -8,6 +8,14 @@ export interface CliPathTarget {
 }
 
 const LINE_COL_SUFFIX_RE = /^(.*?):(\d+)(?::(\d+))?$/
+const WINDOWS_DRIVE_PATH_RE = /^[A-Za-z]:[\\/]/
+
+function resolveTargetPath(workingDirectory: string, candidate: string): string {
+  if (WINDOWS_DRIVE_PATH_RE.test(candidate) || WINDOWS_DRIVE_PATH_RE.test(workingDirectory)) {
+    return path.win32.resolve(workingDirectory, candidate)
+  }
+  return path.resolve(workingDirectory, candidate)
+}
 
 /**
  * Parses a CLI path argument that may carry a `:line` or `:line:col` suffix.
@@ -21,7 +29,7 @@ export function parseCliPathTarget(
   workingDirectory: string,
   exists: (candidatePath: string) => boolean = fs.existsSync
 ): CliPathTarget {
-  const resolvedRaw = path.resolve(workingDirectory, rawArg)
+  const resolvedRaw = resolveTargetPath(workingDirectory, rawArg)
   if (exists(resolvedRaw)) {
     return { filePath: resolvedRaw, line: undefined, column: undefined }
   }
@@ -38,7 +46,7 @@ export function parseCliPathTarget(
 
   const parsedLine = Number.parseInt(rawLine, 10)
   const parsedColumn = rawColumn ? Number.parseInt(rawColumn, 10) : undefined
-  const resolvedPrefix = path.resolve(workingDirectory, rawPrefix)
+  const resolvedPrefix = resolveTargetPath(workingDirectory, rawPrefix)
 
   if (!Number.isInteger(parsedLine) || parsedLine <= 0) {
     return { filePath: resolvedPrefix, line: undefined, column: undefined }
