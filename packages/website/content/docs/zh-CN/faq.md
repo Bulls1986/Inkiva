@@ -24,6 +24,17 @@ Windows 10/11 x64，以及 macOS 11 或更新版本（Intel、Apple Silicon）�
 
 不是。自动保存、Local History 和崩溃恢复都不能替代独立备份或跨设备同步。
 
+## 在 Git 仓库中保存 Markdown 文件会破坏 Diff 吗？
+
+Inkiva 直接在本地编辑标准 CommonMark / GitHub Flavored Markdown 文件，提供 Git 友好的往返保真能力：
+
+- **只读浏览不误标脏**：打开文件、滚动浏览或切换源码模式均不会将未修改文件标脏或改写磁盘内容。
+- **首次保存后保持幂等**：文档在 Inkiva 中完成首次保存后，后续重复保存不会引发连锁重排，Git diff 仅反映实际修改内容。
+- **首次保存的 5 类一次性 AST 规范化边界**：对外部重度手工排版的 `.md` 文件执行首次保存时，AST 序列化器可能对以下 5 类格式做一次性规范化：(1) 列表标记与缩进宽度；(2) ATX 与 Setext 标题写法或闭合井号；(3) 引用式链接/图片或自动链接格式；(4) GFM 表格列对齐与空格填充；(5) 段落间空行数量或强调符风格（`*` 与 `_`）。
+
+<!-- WEB-006 双向互链占位：待 WEB-006 落地后补充对应指南链接 -->
+关于在 Git 仓库中编辑文档与规范的完整实操，参见即将上线的《*Editing Repo Markdown & Specs Without Breaking Git Diffs*》指南（`WEB-006` 占位）及[基础操作](./basics.md)。
+
 ## 升级、问题反馈和文档
 
 下载最新版本请访问 [Releases](https://github.com/Bulls1986/Inkiva/releases/latest)；反馈问题请使用 [Issues](https://github.com/Bulls1986/Inkiva/issues)。查阅[基础操作](./basics.md)或[英文完整 FAQ](https://www.inkiva.net/docs/faq/)。
