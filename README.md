@@ -32,10 +32,10 @@ Inkiva is designed for people who want the portability of Markdown with the imme
 - Recent documents, Quick Open, tabs, wide-screen right-pinned Outline, find/replace and folder-wide batch replace.
 - Standard relative Markdown links with backlinks, explicit rename/move repair choices and `.assets` folder rename protection.
 - Local history snapshots with named checkpoints and diff restore, autosave, recovery protection and in-app update checks.
-- Offline simultaneous multi-language spellchecking, KaTeX math expressions, and Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
+- Offline simultaneous multi-language spellchecking on Windows and native system spellchecking on macOS, KaTeX math expressions, and Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
 - Focus mode, typewriter mode and syntax-highlighted source-code mode.
 - Light, Dark and Paper themes, syntax highlighting and configurable keyboard shortcuts.
-- Direct image paste with naming templates, spreadsheet/HTML table paste and safe unused local image cleanup.
+- Direct image paste with naming templates, Excel/CSV/HTML table paste and safe unused local image cleanup.
 - Export to self-contained single-file HTML, clean rich-text copy and paginated PDF with live preview.
 - Native desktop packages for Windows x64 and macOS Intel / Apple Silicon.
 
