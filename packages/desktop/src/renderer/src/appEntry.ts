@@ -4,9 +4,10 @@ import bootstrapRenderer from './bootstrap'
 import pinia from './store'
 import './assets/symbolIcon'
 
-// Element Plus instead of Element UI for Vue 3
-import ElementPlus from 'element-plus'
-import en from 'element-plus/es/locale/lang/en'
+// Imperative feedback components (ElMessage/ElMessageBox/ElNotification)
+// resolve here, not through templates. Their style modules load from
+// main.ts before the app's global overrides so the cascade order stays
+// deterministic; the full Element Plus bundle is not pulled into startup.
 
 // I18n translation system
 import i18nPlugin from './i18n'
@@ -28,11 +29,6 @@ bootstrapRenderer()
 
 // Create Vue app
 const app: App<Element> = createApp(Main)
-
-// Configure Element Plus with locale
-app.use(ElementPlus, {
-  locale: en
-})
 
 const envType = window.inkiva?.env?.type as string | undefined
 

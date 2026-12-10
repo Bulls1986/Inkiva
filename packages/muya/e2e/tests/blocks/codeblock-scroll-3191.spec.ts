@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures/muya';
 import { loadMarkdown, slowType } from '../helpers/keyboard';
 import { editor } from '../helpers/selectors';
 
@@ -12,7 +12,6 @@ import { editor } from '../helpers/selectors';
 const LONG_LINE = `const x = "${'a'.repeat(400)}";`;
 
 test.beforeEach(async ({ page }) => {
-    await page.goto('/');
     await loadMarkdown(page, `\`\`\`js\n${LONG_LINE}\n\`\`\`\n`);
 });
 

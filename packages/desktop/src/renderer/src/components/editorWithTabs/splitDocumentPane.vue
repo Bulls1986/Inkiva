@@ -50,7 +50,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { MarkdownToHtml } from '@muyajs/core'
+import { loadMarkdownToHtml } from '@muyajs/core'
 import {
   getBoundedDocumentPreview,
   shouldUseDegradedLargeDocumentMode
@@ -90,6 +90,7 @@ const render = async (): Promise<void> => {
     html.value = ''
     return
   }
+  const MarkdownToHtml = await loadMarkdownToHtml()
   const rendered = await new MarkdownToHtml(props.file.markdown).renderHtml()
   if (generation !== renderGeneration || isDegradedPreview.value) return
   html.value = rewriteLocalImages(rendered, props.file.pathname)

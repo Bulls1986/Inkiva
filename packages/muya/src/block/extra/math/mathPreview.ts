@@ -1,12 +1,11 @@
 import type { Muya } from '../../../muya';
 import type { IMathBlockState, TState } from '../../../state/types';
-import katex from 'katex';
 import { fromEvent } from 'rxjs';
 import { CLASS_NAMES } from '../../../config';
 import { escapeHTML } from '../../../utils';
+import { getKatex, loadKatex, onKatexLoaded } from '../../../utils/katexLoader';
 import logger from '../../../utils/logger';
 import Parent from '../../base/parent';
-import 'katex/dist/contrib/mhchem.mjs';
 
 const debug = logger('mathPreview:');
 
@@ -37,6 +36,15 @@ class MathPreview extends Parent {
         };
         this.createDomNode();
         this._attachDOMEvents();
+        // KaTeX resolves as a lazy chunk and nothing preloads it anymore: the
+        // first math preview to exist triggers the load (memoized, so later
+        // blocks are free) and re-renders once it lands.
+        void loadKatex();
+        onKatexLoaded(() => {
+            if (this.muya.destroyed)
+                return;
+            this.update();
+        });
         this.update();
     }
 
@@ -66,6 +74,11 @@ class MathPreview extends Parent {
         const { i18n } = this.muya;
 
         if (math) {
+            const katex = getKatex();
+            if (!katex) {
+                this.domNode!.innerHTML = '';
+                return;
+            }
             try {
                 const html = katex.renderToString(math, {
                     displayMode: true,

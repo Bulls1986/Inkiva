@@ -1,17 +1,31 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import fileIcons from '@marktext/file-icons'
-import '@marktext/file-icons/build/index.css'
-
+import { computed, onMounted, ref } from 'vue'
 const props = defineProps<{
   name: string
 }>()
 
-// The legacy `muya/lib/ui/fileIcons` wrapper added a `getClassByName(name)`
-// helper around the raw package's `matchName(name)?.getClass(0, false)`.
-// Inline that here so we depend on `@marktext/file-icons` directly.
+interface FileIconsLike {
+  matchName(name: string): { getClass(colourMode?: number, asObject?: boolean): string } | null
+}
+
+// The ~260 KB icon dataset (plus its stylesheet) loads as a lazy chunk: tabs
+// render without an icon until it resolves, then swap in the real class.
+const fileIcons = ref<FileIconsLike | null>(null)
+
+onMounted(async () => {
+  const [icons] = await Promise.all([
+    import('@marktext/file-icons'),
+    import('@marktext/file-icons/build/index.css')
+  ])
+  fileIcons.value = icons.default
+})
+
 const getClassByName = (name: string): string | null => {
-  const icon = fileIcons.matchName(name)
+  const icons = fileIcons.value
+  if (!icons) {
+    return null
+  }
+  const icon = icons.matchName(name)
   return icon ? icon.getClass(0, false) : null
 }
 

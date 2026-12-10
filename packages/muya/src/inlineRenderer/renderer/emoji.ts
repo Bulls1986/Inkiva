@@ -2,6 +2,7 @@ import type { VNode } from 'snabbdom';
 import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
+import { isEmojiDataLoaded, loadEmojiData, onEmojiLoaded } from '../../config/emojis';
 import { validEmoji } from '../../utils/emoji';
 
 // render token of emoji to vnode
@@ -12,6 +13,16 @@ export default function emoji(
     const { start: rStart, end: rEnd } = token.range;
     const className = this.getClassName(outerClass, block, token, cursor);
     const validation = validEmoji(token.content);
+    if (!validation && !isEmojiDataLoaded()) {
+        // The dataset chunk has not landed yet: trigger it (nothing preloads it
+        // during startup anymore) and re-render the block once it does, so the
+        // shortcode resolves instead of staying on the unknown-alias warn path.
+        void loadEmojiData();
+        onEmojiLoaded(() => {
+            if (block.domNode?.isConnected)
+                block.update();
+        });
+    }
     const finalClass = validation ? className : CLASS_NAMES.MU_WARN;
     const contentSelector
         = finalClass !== CLASS_NAMES.MU_GRAY

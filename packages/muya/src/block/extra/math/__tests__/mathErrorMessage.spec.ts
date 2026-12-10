@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 import type { Muya as MuyaType } from '../../../../muya';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Muya } from '../../../../muya';
+import { loadKatex } from '../../../../utils/katexLoader';
 
 // #2220 — "How to debug <Invalid Mathematical Formula>?". The live editor
 // caught KaTeX's parse error and replaced it with an opaque generic message,
@@ -14,6 +15,10 @@ import { Muya } from '../../../../muya';
 const bootedHosts: HTMLElement[] = [];
 let originalVersion: string | undefined;
 let hadVersion = false;
+
+beforeAll(async () => {
+    await loadKatex();
+});
 
 beforeEach(() => {
     hadVersion = 'MUYA_VERSION' in window;

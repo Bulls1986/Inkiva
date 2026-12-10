@@ -209,11 +209,31 @@ test.describe('Stage C1 virtualization productionization', () => {
             let sample = await readSample();
             if (sample.visiblePendingDiagram) {
                 // DiagramPreview deliberately waits for four quiet paint frames
-                // plus its debounce before expensive rendering. Pause only while
-                // a pending diagram is genuinely visible so the test exercises
-                // the asynchronous height correction without making fast
-                // offscreen scrolling render cold diagrams.
-                await page.waitForTimeout(350);
+                // before expensive rendering, and the FIRST render additionally
+                // pays the lazy renderer chunk load (mermaid pulls its layout
+                // engines on first use — megabytes on the dev server). A fixed
+                // sleep cannot cover that cold-load variance: an in-flight
+                // render is discarded as stale once the wheel path scrolls the
+                // block away and virtualization unmounts it. Wait — bounded —
+                // until the visible diagram actually renders (or leaves the
+                // view), which is what exercises the asynchronous height
+                // correction, without making fast offscreen scrolling render
+                // cold diagrams.
+                await page
+                    .waitForFunction(() => {
+                        const pending = document.querySelector('.mu-diagram-preview[data-diagram-lazy]');
+                        if (pending)
+                            return false;
+                        const mounted = document.querySelector('.mu-diagram-preview');
+                        if (!mounted)
+                            return true;
+                        const rendered = document.querySelector('.mu-diagram-preview > svg, .mu-diagram-preview .mu-diagram-error');
+                        if (rendered)
+                            return true;
+                        // Gate passed but the render is still in flight.
+                        return false;
+                    }, undefined, { timeout: 10_000 })
+                    .catch(() => {});
                 sample = await readSample();
             }
 

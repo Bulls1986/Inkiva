@@ -8,7 +8,8 @@
       ref="editorRef"
       class="editor-component"
     />
-    <el-dialog
+    <component
+      :is="epDialog"
       v-model="linkCompletionVisible"
       class="ag-link-completion-dialog"
       :title="t('editor.linkCompletion.title')"
@@ -101,7 +102,7 @@
           {{ t('common.ok') }}
         </el-button>
       </template>
-    </el-dialog>
+    </component>
     <div
       v-show="imageViewerVisible"
       class="image-viewer"
@@ -114,7 +115,8 @@
       </span>
       <div ref="imageViewerRef" />
     </div>
-    <el-dialog
+    <component
+      :is="epDialog"
       v-model="dialogTableVisible"
       :show-close="isShowClose"
       :modal="true"
@@ -128,12 +130,17 @@
           {{ t('editor.insertTable.title') }}
         </div>
       </template>
-      <el-form
+      <component
+        :is="epForm"
         :model="tableChecker"
         :inline="true"
       >
-        <el-form-item :label="t('editor.insertTable.rows')">
-          <el-input-number
+        <component
+          :is="epFormItem"
+          :label="t('editor.insertTable.rows')"
+        >
+          <component
+            :is="epInputNumber"
             ref="rowInput"
             v-model="tableChecker.rows"
             size="mini"
@@ -141,17 +148,21 @@
             :min="1"
             :max="30"
           />
-        </el-form-item>
-        <el-form-item :label="t('editor.insertTable.columns')">
-          <el-input-number
+        </component>
+        <component
+          :is="epFormItem"
+          :label="t('editor.insertTable.columns')"
+        >
+          <component
+            :is="epInputNumber"
             v-model="tableChecker.columns"
             size="mini"
             controls-position="right"
             :min="1"
             :max="20"
           />
-        </el-form-item>
-      </el-form>
+        </component>
+      </component>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialogTableVisible = false">
@@ -165,8 +176,9 @@
           </el-button>
         </div>
       </template>
-    </el-dialog>
-    <el-dialog
+    </component>
+    <component
+      :is="epDialog"
       v-model="tablePasteOverwriteVisible"
       :modal="true"
       :close-on-click-modal="false"
@@ -197,8 +209,9 @@
           </el-button>
         </div>
       </template>
-    </el-dialog>
-    <el-dialog
+    </component>
+    <component
+      :is="epDialog"
       v-model="tableResizeConfirmVisible"
       :modal="true"
       :close-on-click-modal="false"
@@ -230,12 +243,12 @@
           </el-button>
         </div>
       </template>
-    </el-dialog>
+    </component>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw } from 'vue'
+import { ref, shallowRef, reactive, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, type Component } from 'vue'
 import log from 'electron-log'
 import {
   Muya,
@@ -281,7 +294,6 @@ import {
   resolveCollapseRestore
 } from '@/services/collapseRestore'
 import bus, { type BusEvents } from '@/bus'
-import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
 import {
   buildVersionSnapshot,
   collectResourceSnapshots,
@@ -290,18 +302,14 @@ import {
 } from '@/components/exportSettings/previewVersions'
 import { collectFooterTexts, type HeaderFooterTexts } from '@/services/pageNumberLayoutCheck'
 import { setPdfPreviewContentProvider } from '@/services/pdfPreviewContentProvider'
-import { setHtmlExportMarkdownProvider } from '@/components/exportSettings/htmlInspect'
 import { resolveLocalImageSrc } from '@/util/resolveImageSrc'
-import {
-  buildKnownDimensionsMap,
-  computePdfLayoutSignature,
-  computeSnapshotHash,
-  extractAuthorImageReferencesFromMarkdown,
-  matchDecodedEvidenceToRef,
-  normalizeSourceIdentityUrl,
-  pickAuthorImageLocation
-} from '@shared/pdf/authorImageDimensions'
 import type { Handler } from 'mitt'
+type AuthorImageDimensionsModule = typeof import('@shared/pdf/authorImageDimensions')
+let authorImageDimensionsModulePromise: Promise<AuthorImageDimensionsModule> | null = null
+const loadAuthorImageDimensions = () => {
+  authorImageDimensionsModulePromise ??= import('@shared/pdf/authorImageDimensions')
+  return authorImageDimensionsModulePromise
+}
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
 import { DocumentEditorRuntime } from '@/services/documentEditorRuntime'
@@ -371,7 +379,35 @@ import type { MarkdownLinkCandidate } from '@shared/types/documentIntelligence'
 // appearance layer; the engine remains responsible for editor primitives.
 import '@muyajs/core'
 import { Close as CloseIcon } from '@element-plus/icons-vue'
-import { type InputNumberInstance } from 'element-plus'
+
+// Element Plus dialog-suite components are resolved at runtime through
+// `loadElementPlusDialogSuite`: the static tags would pull dialog/form/form-item,
+// input-number, input and async-validator into the first-screen appEntry bundle
+// even though every dialog here only opens on a user action. The suite loads on
+// the first dialog-open request (see the visibility watch below) instead of at
+// editor mount, so its chunk evaluation never lands inside startup or the
+// interaction-critical window.
+const epDialog = shallowRef<Component | null>(null)
+const epForm = shallowRef<Component | null>(null)
+const epFormItem = shallowRef<Component | null>(null)
+const epInputNumber = shallowRef<Component | null>(null)
+let epDialogSuitePromise: Promise<void> | null = null
+function loadElementPlusDialogSuite (): Promise<void> {
+  epDialogSuitePromise ??= Promise.all([
+    import('element-plus/es/components/dialog/index.mjs'),
+    import('element-plus/es/components/form/index.mjs'),
+    import('element-plus/es/components/input-number/index.mjs'),
+    import('element-plus/es/components/dialog/style/css.mjs'),
+    import('element-plus/es/components/form/style/css.mjs'),
+    import('element-plus/es/components/input-number/style/css.mjs')
+  ]).then(([dialog, form, inputNumber]) => {
+    epDialog.value = dialog.ElDialog
+    epForm.value = form.ElForm
+    epFormItem.value = form.ElFormItem
+    epInputNumber.value = inputNumber.ElInputNumber
+  }).catch(() => {})
+  return epDialogSuitePromise
+}
 
 const { t } = useI18n()
 const STANDAR_Y = 320
@@ -813,6 +849,21 @@ const handleTablePasteOverwriteClosed = (): void => {
 }
 
 const tableResizeConfirmVisible = ref(false)
+
+// Dialogs render through the lazy Element Plus suite above: pull it in the
+// first time any dialog-open flag flips true (a one-time cost on the first
+// dialog open, never during startup or tab switching).
+watch(
+  [linkCompletionVisible, dialogTableVisible, tablePasteOverwriteVisible, tableResizeConfirmVisible],
+  (visible) => {
+    if (visible.some(Boolean) && !epDialog.value) {
+      // `no-void` is not allowed here; the ??= assignment is a statement and
+      // loadElementPlusDialogSuite memoizes internally, so this is idempotent.
+      epDialogSuitePromise ??= loadElementPlusDialogSuite()
+    }
+  }
+)
+
 const tableResizeConfirm = reactive({
   from: '',
   to: '',
@@ -861,7 +912,7 @@ const notifyTablePasteFallback = (): void => {
 // Template refs
 const editorRef = ref<HTMLDivElement | null>(null)
 const imageViewerRef = ref<HTMLDivElement | null>(null)
-const rowInput = ref<InputNumberInstance | null>(null)
+const rowInput = ref<{ focus?: () => void } | null>(null)
 
 // Non-reactive variables
 let printer: Printer | null = null
@@ -2855,6 +2906,14 @@ const handleExport = async (options: unknown) => {
  * the previewed pages and the saved file.
  */
 const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
+  const { pdfPreviewSession } = await import('@/services/pdfPreviewRuntime')
+  const {
+    buildKnownDimensionsMap,
+    computePdfLayoutSignature,
+    computeSnapshotHash,
+    extractAuthorImageReferencesFromMarkdown,
+    normalizeSourceIdentityUrl
+  } = await loadAuthorImageDimensions()
   const { headerFooterStyled } = opts
   const markdown = getCurrentRevisionMarkdownSnapshot()
   const id = currentFile.value?.id
@@ -3073,7 +3132,7 @@ const handleEditParagraph = (type: unknown) => {
     tableChecker.columns = 3
     dialogTableVisible.value = true
     nextTick(() => {
-      rowInput.value?.focus()
+      rowInput.value?.focus?.()
     })
   } else if (editor.value) {
     editor.value.updateParagraph(type)
@@ -4133,38 +4192,42 @@ onMounted(() => {
     getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file),
     onImageDecoded: (evidence: IImageDecodedEvidence) => {
       if (documentContentSwitching) return
-      const file = currentFile.value
-      const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
-      const normalizedUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
-      const markdown = editor.value
-        ? getCurrentRevisionMarkdownSnapshot()
-        : (file?.markdown ?? '')
-      const refs = markdown
-        ? extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
-          normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
-        )
-        : []
-      const snapshotHash = markdown ? computeSnapshotHash(markdown) : null
-      const matched = matchDecodedEvidenceToRef(evidence, refs)
-      if (!matched) return
-      window.pdfPreview?.recordImageDimension?.({
-        documentPath: pathname,
-        ephemeralDocId: file?.id,
-        snapshotHash,
-        origin: 'editor',
-        occurrenceKey: matched.occurrenceKey,
-        syntaxKind: matched.syntaxKind,
-        rawSrc: matched.rawSrc,
-        sourceIdentity: matched.sourceIdentity || normalizedUrl,
-        ...(matched.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
-        declaredWidth: matched.declaredWidth ?? evidence.width ?? null,
-        declaredHeight: matched.declaredHeight ?? evidence.height ?? null,
-        blockContainerKind: matched.blockContainerKind,
-        prevContext: matched.prevContext,
-        nextContext: matched.nextContext,
-        naturalWidth: evidence.naturalWidth,
-        naturalHeight: evidence.naturalHeight
-      })
+      loadAuthorImageDimensions().then(
+        ({ computeSnapshotHash, extractAuthorImageReferencesFromMarkdown, matchDecodedEvidenceToRef, normalizeSourceIdentityUrl }) => {
+          const file = currentFile.value
+          const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
+          const normalizedUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
+          const markdown = editor.value
+            ? getCurrentRevisionMarkdownSnapshot()
+            : (file?.markdown ?? '')
+          const refs = markdown
+            ? extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
+              normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
+            )
+            : []
+          const snapshotHash = markdown ? computeSnapshotHash(markdown) : null
+          const matched = matchDecodedEvidenceToRef(evidence, refs)
+          if (!matched) return
+          window.pdfPreview?.recordImageDimension?.({
+            documentPath: pathname,
+            ephemeralDocId: file?.id,
+            snapshotHash,
+            origin: 'editor',
+            occurrenceKey: matched.occurrenceKey,
+            syntaxKind: matched.syntaxKind,
+            rawSrc: matched.rawSrc,
+            sourceIdentity: matched.sourceIdentity || normalizedUrl,
+            ...(matched.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
+            declaredWidth: matched.declaredWidth ?? evidence.width ?? null,
+            declaredHeight: matched.declaredHeight ?? evidence.height ?? null,
+            blockContainerKind: matched.blockContainerKind,
+            prevContext: matched.prevContext,
+            nextContext: matched.nextContext,
+            naturalWidth: evidence.naturalWidth,
+            naturalHeight: evidence.naturalHeight
+          })
+        }
+      ).catch(() => {})
     }
   }
 
@@ -4352,20 +4415,22 @@ onMounted(() => {
   registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
     const muya = editor.value
     if (sourceCode.value || !muya || !currentFile.value) return
-    const target = pickAuthorImageLocation(getCurrentRevisionMarkdownSnapshot(), {
-      index,
-      alt,
-      displayName
-    })
-    if (!target) return
-    const pos = { line: target.line, ch: target.ch }
-    applyCursor(muya, { anchor: pos, focus: pos })
-    const activeDom = muya.editor?.activeContentBlock?.domNode
-    if (activeDom instanceof Element) {
-      muya.revealElementTarget(activeDom)
-      scrollElementIntoView(activeDom)
-    }
-    muya.focus?.()
+    loadAuthorImageDimensions().then(({ pickAuthorImageLocation }) => {
+      const target = pickAuthorImageLocation(getCurrentRevisionMarkdownSnapshot(), {
+        index,
+        alt,
+        displayName
+      })
+      if (!target) return
+      const pos = { line: target.line, ch: target.ch }
+      applyCursor(muya, { anchor: pos, focus: pos })
+      const activeDom = muya.editor?.activeContentBlock?.domNode
+      if (activeDom instanceof Element) {
+        muya.revealElementTarget(activeDom)
+        scrollElementIntoView(activeDom)
+      }
+      muya.focus?.()
+    }).catch(() => {})
   })
   registerBusHandler('screenshot-captured', handleScreenShot)
   registerBusHandler('show-command-palette', handleModalOpening)
@@ -4577,7 +4642,9 @@ onMounted(() => {
   // From this point the dialog can ask for a preview; before it the request
   // would have nowhere to go.
   setPdfPreviewContentProvider(handleExportPreviewRequest)
-  setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)
+  import('@/components/exportSettings/htmlInspect').then(
+    ({ setHtmlExportMarkdownProvider }) => setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)
+  ).catch(() => {})
   if (window.electron?.process?.env?.PERF_TESTING === 'true') {
     ;(
       globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
@@ -4587,7 +4654,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   setPdfPreviewContentProvider(null)
-  setHtmlExportMarkdownProvider(null)
+  import('@/components/exportSettings/htmlInspect').then(
+    ({ setHtmlExportMarkdownProvider }) => setHtmlExportMarkdownProvider(null)
+  ).catch(() => {})
   cancelLinkCompletion()
   stopTypewriterScrollAnimation()
   const container = getScrollContainer()

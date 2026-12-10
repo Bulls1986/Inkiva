@@ -15,7 +15,7 @@ import {
     ja,
     ko,
     LinkTools,
-    MarkdownToHtml,
+    loadMarkdownToHtml,
     Muya,
     ParagraphFrontButton,
     ParagraphFrontMenu,
@@ -120,8 +120,13 @@ function bootMuya(container: HTMLElement, options: Partial<IMuyaOptions>): Muya 
 const initialContainer = document.querySelector<HTMLElement>('#editor')!;
 let muya = bootMuya(initialContainer, HOST_OPTIONS);
 
+// MarkdownToHtml is no longer a runtime export of @muyajs/core (ARCH-06 lazy
+// chunk boundary): resolve it through loadMarkdownToHtml so this host page
+// still boots and specs keep their `window.MarkdownToHtml` surface. The
+// fixture's readiness signal is `window.muya`, so this must be assigned
+// BEFORE `window.muya` or a spec can start before the chunk lands.
+window.MarkdownToHtml = await loadMarkdownToHtml();
 window.muya = muya;
-window.MarkdownToHtml = MarkdownToHtml;
 window.__e2e = {
     linkJumps,
     INITIAL_MARKDOWN,

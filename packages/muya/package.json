@@ -89,11 +89,9 @@
         "snabbdom-to-html": "^7.1.0",
         "snapsvg-cjs": "^0.0.6",
         "turndown": "^7.2.5",
-        "underscore": "^1.13.8",
         "vega": "^6.4.0",
         "vega-embed": "^7.4.0",
-        "vega-lite": "^6.5.0",
-        "webfontloader": "^1.6.28"
+        "vega-lite": "^6.5.0"
     },
     "devDependencies": {
         "@antfu/eslint-config": "^10.0.0",
@@ -102,8 +100,6 @@
         "@types/plantuml-encoder": "^1.4.2",
         "@types/prismjs": "^1.26.6",
         "@types/turndown": "^5.0.6",
-        "@types/underscore": "^1.13.0",
-        "@types/webfontloader": "^1.6.38",
         "@typescript-eslint/parser": "^8.74.0",
         "@vitest/coverage-istanbul": "^5.1.2",
         "commonmark-spec": "^0.31.2",

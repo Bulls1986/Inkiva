@@ -15,7 +15,7 @@ import {
     ja,
     ko,
     LinkTools,
-    MarkdownToHtml,
+    loadMarkdownToHtml,
     Muya,
     ParagraphFrontButton,
     ParagraphFrontMenu,
@@ -255,6 +255,7 @@ function wireDebug() {
         dump(JSON.stringify(muya.getTOC(), null, 2));
     });
     $<HTMLButtonElement>('#export-html').addEventListener('click', async () => {
+        const MarkdownToHtml = await loadMarkdownToHtml();
         const html = await new MarkdownToHtml(muya.getMarkdown()).generate();
         dump(html);
         // Use a Blob URL + noopener,noreferrer so the new tab cannot reach

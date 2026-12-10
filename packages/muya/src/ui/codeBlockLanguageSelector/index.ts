@@ -8,7 +8,7 @@ import { search } from '../../utils/prism';
 
 import { h, patch } from '../../utils/snabbdom';
 import BaseScrollFloat from '../baseScrollFloat';
-import fileIcons from '../utils/fileIcons';
+import { getClassByLanguage, getClassByName } from '../utils/fileIcons';
 
 import './index.css';
 
@@ -68,6 +68,7 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
     public override capturesContentKeydown = true;
     private _oldVNode: VNode | null = null;
     private _block: ParagraphContent | LangInputContent | null = null;
+    private _searchToken = 0;
 
     constructor(muya: Muya, options = {}) {
         const name = 'mu-list-picker';
@@ -95,17 +96,22 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
                 lang = text;
             }
 
-            const modes = search(lang);
-            if (modes.length) {
-                this._block = block;
-                this.show(domNode);
-                this.renderArray = modes;
-                this.activeItem = modes[0];
-                this.render();
-            }
-            else {
-                this.hide();
-            }
+            const token = ++this._searchToken;
+            void search(lang).then((modes) => {
+                if (token !== this._searchToken)
+                    return;
+
+                if (modes.length) {
+                    this._block = block;
+                    this.show(domNode);
+                    this.renderArray = modes;
+                    this.activeItem = modes[0];
+                    this.render();
+                }
+                else {
+                    this.hide();
+                }
+            });
         });
 
         // Self-hide when the caret leaves the picker's target block (#4654).
@@ -125,12 +131,12 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
         ).map((item) => {
             let iconClassNames;
             if (item.name)
-                iconClassNames = fileIcons.getClassByLanguage(item.name);
+                iconClassNames = getClassByLanguage(item.name);
 
             // Because `markdown mode in Codemirror` don't have extensions.
             // if still can not get the className, add a common className 'atom-icon light-cyan'
             if (!iconClassNames && item.name === 'markdown')
-                iconClassNames = fileIcons.getClassByName('fakeName.md');
+                iconClassNames = getClassByName('fakeName.md');
 
             const text = h('div.language', item.name);
             const selector = activeItem === item

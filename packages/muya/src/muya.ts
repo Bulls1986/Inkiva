@@ -14,13 +14,13 @@ import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, parseAlertReplacementLabel, replaceBlockByLabel } from './block/blockTransforms';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
+
 import {
     CLASS_NAMES,
     DATA_URL_REG,
     MUYA_DEFAULT_OPTIONS,
     URL_REG,
 } from './config/index';
-
 import { Editor } from './editor/index';
 import EventCenter from './event/index';
 import I18n from './i18n/index';
@@ -287,6 +287,11 @@ export class Muya {
 
     getMarkdown() {
         return this.editor.jsonState.getMarkdown();
+    }
+
+    /** Whether `destroy()` already tore this instance down. */
+    get destroyed(): boolean {
+        return this._destroyed;
     }
 
     // Flush queued edits synchronously; call before swapping the document out

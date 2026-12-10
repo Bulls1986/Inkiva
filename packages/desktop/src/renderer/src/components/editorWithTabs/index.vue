@@ -68,7 +68,6 @@ import { rendererPerformance } from '@/services/performance/runtime'
 import bus from '../../bus'
 import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPerformance'
 import Editor from './editor.vue'
-import EditorSearch from '../search/index.vue'
 import TabNotifications from './notifications.vue'
 import SplitDocumentPane from './splitDocumentPane.vue'
 import { storeToRefs } from 'pinia'
@@ -81,6 +80,7 @@ import type { IFileState } from '@shared/types/files'
 // Source mode is optional and disabled by default. Keep CodeMirror and its
 // language/runtime dependencies out of the WYSIWYG first-paint path.
 const SourceCode = defineAsyncComponent(() => import('./sourceCode.vue'))
+const EditorSearch = defineAsyncComponent(() => import('../search/index.vue'))
 
 const props = defineProps<{
   markdown: string

@@ -139,7 +139,7 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::import-html', async(_e, payload) => {
       try {
         const [{ HtmlToMarkdown }, { sanitize, EXPORT_DOMPURIFY_CONFIG }] = await Promise.all([
-          import('@muyajs/core'),
+          import('@muyajs/core').then(mod => ({ HtmlToMarkdown: mod.HtmlToMarkdown })),
           import('@/util/dompurify')
         ])
         const safeHtml = sanitize(payload?.html ?? '', EXPORT_DOMPURIFY_CONFIG)

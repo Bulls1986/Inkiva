@@ -81,6 +81,11 @@ const settleForScreenshot = async(page: Page): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.evaluate(() => document.fonts?.ready.then(() => true))
   await page.waitForTimeout(250)
+  await page.evaluate(
+    () => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    })
+  )
 }
 
 const capture = async(page: Page, name: string): Promise<void> => {

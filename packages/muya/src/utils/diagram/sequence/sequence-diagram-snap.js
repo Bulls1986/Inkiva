@@ -3,9 +3,26 @@
  *  (c) 2012-2017 Andrew Brampton (bramp.net)
  *  @license Simplified BSD license.
  */
-import _ from 'underscore'
 import Snap from 'snapsvg-cjs'
-import WebFont from 'webfontloader'
+
+function extend(target) {
+  for (var i = 1; i < arguments.length; i++) {
+    Object.assign(target, arguments[i])
+  }
+  return target
+}
+
+function defaults(target) {
+  for (var i = 1; i < arguments.length; i++) {
+    var source = arguments[i]
+    for (var key in source) {
+      if (Object.prototype.hasOwnProperty.call(source, key) && typeof target[key] === 'undefined') {
+        target[key] = source[key]
+      }
+    }
+  }
+  return target
+}
 
 function Diagram() {
   this.title = undefined
@@ -87,7 +104,7 @@ Diagram.Note = function (actor, placement, message) {
 }
 
 Diagram.Note.prototype.hasManyActors = function () {
-  return _.isArray(this.actor)
+  return Array.isArray(this.actor)
 }
 
 Diagram.unescape = function (s) {
@@ -1005,7 +1022,7 @@ var parser = (function () {
  * This is brittle as it depends on jison internals
  */
 function ParseError(message, hash) {
-  _.extend(this, hash)
+  extend(this, hash)
 
   this.name = 'ParseError'
   this.message = message || ''
@@ -1124,7 +1141,7 @@ function clamp(x, min, max) {
 }
 
 function wobble(x1, y1, x2, y2) {
-  assert(_.all([x1, x2, y1, y2], _.isFinite), 'x1,x2,y1,y2 must be numeric')
+  assert([x1, x2, y1, y2].every(Number.isFinite), 'x1,x2,y1,y2 must be numeric')
 
   // Wobble no more than 1/25 of the line length
   var factor = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) / 25
@@ -1167,7 +1184,7 @@ function wobble(x1, y1, x2, y2) {
  * Draws a wobbly (hand drawn) rect
  */
 function handRect(x, y, w, h) {
-  assert(_.all([x, y, w, h], _.isFinite), 'x, y, w, h must be numeric')
+  assert([x, y, w, h].every(Number.isFinite), 'x, y, w, h must be numeric')
   return (
     'M' +
     x +
@@ -1184,7 +1201,7 @@ function handRect(x, y, w, h) {
  * Draws a wobbly (hand drawn) line
  */
 function handLine(x1, y1, x2, y2) {
-  assert(_.all([x1, x2, y1, y2], _.isFinite), 'x1,x2,y1,y2 must be numeric')
+  assert([x1, x2, y1, y2].every(Number.isFinite), 'x1,x2,y1,y2 must be numeric')
   return 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + wobble(x1, y1, x2, y2)
 }
 
@@ -1196,7 +1213,7 @@ var BaseTheme = function (diagram, options) {
   this.init(diagram, options)
 }
 
-_.extend(BaseTheme.prototype, {
+extend(BaseTheme.prototype, {
   // Init called while creating the Theme
   init: function (diagram, options) {
     this.diagram = diagram
@@ -1247,8 +1264,7 @@ _.extend(BaseTheme.prototype, {
       diagram.height += title.height
     }
 
-    _.each(
-      actors,
+    actors.forEach(
       function (a) {
         var bb = this.textBBox(a.name, font)
         a.textBB = bb
@@ -1282,8 +1298,7 @@ _.extend(BaseTheme.prototype, {
       }
     }
 
-    _.each(
-      signals,
+    signals.forEach(
       function (s) {
         // Indexes of the left and right actors involved
         var a
@@ -1352,13 +1367,12 @@ _.extend(BaseTheme.prototype, {
 
     // Re-jig the positions
     var actorsX = 0
-    _.each(
-      actors,
+    actors.forEach(
       function (a) {
         a.x = Math.max(actorsX, a.x)
 
         // TODO This only works if we loop in sequence, 0, 1, 2, etc
-        _.each(a.distances, function (distance, b) {
+        a.distances.forEach(function (distance, b) {
           // lodash (and possibly others) do not like sparse arrays
           // so sometimes they return undefined
           if (typeof distance == 'undefined') {
@@ -1397,8 +1411,7 @@ _.extend(BaseTheme.prototype, {
 
   drawActors: function (offsetY) {
     var y = offsetY
-    _.each(
-      this.diagram.actors,
+    this.diagram.actors.forEach(
       function (a) {
         // Top box
         this.drawActor(a, y, this.actorsHeight_)
@@ -1427,8 +1440,7 @@ _.extend(BaseTheme.prototype, {
 
   drawSignals: function (offsetY) {
     var y = offsetY
-    _.each(
-      this.diagram.signals,
+    this.diagram.signals.forEach(
       function (s) {
         // TODO Add debug mode, that draws padding/margin box
         if (s.type == 'Signal') {
@@ -1564,7 +1576,7 @@ if (typeof Snap != 'undefined') {
    ******************/
 
   var SnapTheme = function (diagram, options, resume) {
-    _.defaults(options, {
+    defaults(options, {
       'css-class': 'simple',
       'font-size': 16,
       'font-family': 'Andale Mono, monospace'
@@ -1573,7 +1585,7 @@ if (typeof Snap != 'undefined') {
     this.init(diagram, options, resume)
   }
 
-  _.extend(SnapTheme.prototype, BaseTheme.prototype, {
+  extend(SnapTheme.prototype, BaseTheme.prototype, {
     init: function (diagram, options, resume) {
       BaseTheme.prototype.init.call(this, diagram)
 
@@ -1598,35 +1610,11 @@ if (typeof Snap != 'undefined') {
       })
     },
 
-    // Wait for loading of the font
+    // Fonts used by the bundled diagram themes are local. Wait only for fonts
+    // already registered by the document; remote font fetching is offline-only
+    // here and was never a useful dependency.
     waitForFont: function (callback) {
-      var fontFamily = this.font_['font-family']
-
-      if (typeof WebFont == 'undefined') {
-        throw new Error('WebFont is required (https://github.com/typekit/webfontloader).')
-      }
-
-      if (LOADED_FONTS[fontFamily]) {
-        // If already loaded, just return instantly.
-        callback()
-        return
-      }
-
-      WebFont.load({
-        custom: {
-          families: [fontFamily] // TODO replace this with something that reads the css
-        },
-        classes: false, // No need to place classes on the DOM, just use JS Events
-        active: function () {
-          LOADED_FONTS[fontFamily] = true
-          callback()
-        },
-        inactive: function () {
-          // If we fail to fetch the font, still continue.
-          LOADED_FONTS[fontFamily] = true
-          callback()
-        }
-      })
+      document.fonts.ready.then(callback)
     },
 
     addDescription: function (svg, description) {
@@ -1697,7 +1685,7 @@ if (typeof Snap != 'undefined') {
     },
 
     createText: function (text, font) {
-      text = _.invoke(text.split('\n'), 'trim')
+      text = text.split('\n').map(function (line) { return line.trim() })
       var t = this.paper_.text(0, 0, text)
       t.attr(font || {})
       if (text.length > 1) {
@@ -1788,7 +1776,7 @@ if (typeof Snap != 'undefined') {
    ******************/
 
   var SnapHandTheme = function (diagram, options, resume) {
-    _.defaults(options, {
+    defaults(options, {
       'css-class': 'hand',
       'font-size': 16,
       'font-family': 'danielbd'
@@ -1798,7 +1786,7 @@ if (typeof Snap != 'undefined') {
   }
 
   // Take the standard SnapTheme and make all the lines wobbly
-  _.extend(SnapHandTheme.prototype, SnapTheme.prototype, {
+  extend(SnapHandTheme.prototype, SnapTheme.prototype, {
     drawLine: function (x1, y1, x2, y2, linetype, arrowhead) {
       var line = this.paper_.path(handLine(x1, y1, x2, y2)).attr(LINE)
       if (linetype !== undefined) {
@@ -1825,13 +1813,13 @@ if (typeof Snap != 'undefined') {
  *  (c) 2012-2017 Andrew Brampton (bramp.net)
  *  Simplified BSD license.
  */
-/*global Diagram, _ */
+/*global Diagram */
 
 if (typeof Raphael == 'undefined' && typeof Snap == 'undefined') {
   throw new Error('Raphael or Snap.svg is required to be included.')
 }
 
-if (_.isEmpty(Diagram.themes)) {
+if (Object.keys(Diagram.themes).length === 0) {
   // If you are using stock js-sequence-diagrams you should never see this. This only
   // happens if you have removed the built in themes.
   throw new Error('No themes were registered. Please call registerTheme(...).')
@@ -1850,14 +1838,14 @@ Diagram.prototype.drawSVG = function (container, options) {
     theme: 'hand'
   }
 
-  options = _.defaults(options || {}, defaultOptions)
+  options = defaults(options || {}, defaultOptions)
 
   if (!(options.theme in Diagram.themes)) {
     throw new Error('Unsupported theme: ' + options.theme)
   }
 
   // TODO Write tests for this check
-  var div = _.isString(container) ? document.getElementById(container) : container
+  var div = typeof container === 'string' ? document.getElementById(container) : container
   if (div === null || !div.tagName) {
     throw new Error('Invalid container: ' + container)
   }

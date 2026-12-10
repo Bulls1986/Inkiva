@@ -8,13 +8,6 @@ declare module 'snapsvg-cjs'
 declare module '@hfelix/electron-localshortcut'
 declare module 'iso-639-1'
 declare module 'fuzzaldrin'
-declare module 'underscore' {
-  export function debounce<T extends (...args: never[]) => unknown>(
-    fn: T,
-    wait?: number,
-    immediate?: boolean
-  ): T & { cancel: () => void }
-}
 declare module 'ced'
 declare module 'font-list'
 declare module 'command-exists'
@@ -28,7 +21,7 @@ declare module 'codemirror/mode/*'
 declare module 'codemirror/addon/*'
 declare module 'electron-window-state'
 declare module 'plist'
-declare module 'webfontloader'
+declare module 'element-plus/es/components/*/style/css.mjs'
 
 declare module '@marktext/file-icons' {
   interface FileIcon {

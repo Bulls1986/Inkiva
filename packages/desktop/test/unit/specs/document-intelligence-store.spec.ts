@@ -123,6 +123,11 @@ describe('document intelligence store', () => {
       state.currentFile = current
     })
     await nextTick()
+    // The coordinator is now created from a lazy chunk inside START; drain the
+    // dynamic-import chain before asserting the initial state transition.
+    await Promise.resolve()
+    await Promise.resolve()
+    await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(intelligenceStore).toMatchObject({
       currentDocumentId: current.id,

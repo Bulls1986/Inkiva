@@ -1,4 +1,4 @@
-import debounce from 'lodash/debounce'
+import debounce from '@/util/debounce'
 import { useEditorStore } from './editor'
 import { useProjectStore } from './project'
 import { useLayoutStore } from './layout'

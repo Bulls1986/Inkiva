@@ -20,7 +20,6 @@ files:
   # ================================
   # Do not bundle these files
   # ================================
-  - '!node_modules/dragula/resources'
   - '!node_modules/**/*.js.map'
   - '!node_modules/**/*.cjs.map'
   - '!node_modules/**/*.mjs.map'
@@ -124,7 +123,6 @@ win:
     - '!electron-builder.{yaml,yml,json,json5,toml,ts}'
     - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}'
     - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-    - '!node_modules/dragula/resources'
     - '!node_modules/**/*.js.map'
     - '!node_modules/**/*.cjs.map'
     - '!node_modules/**/*.mjs.map'
@@ -182,7 +180,6 @@ mac:
     - '!electron-builder.{yaml,yml,json,json5,toml,ts}'
     - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}'
     - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-    - '!node_modules/dragula/resources'
     - '!node_modules/**/*.js.map'
     - '!node_modules/**/*.cjs.map'
     - '!node_modules/**/*.mjs.map'

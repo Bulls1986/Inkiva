@@ -4,6 +4,8 @@ import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import svgLoader from 'vite-svg-loader'
 import postcssPresetEnv from 'postcss-preset-env'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import packageJson from './package.json' with { type: 'json' }
 import { fileURLToPath } from 'url'
 
@@ -133,7 +135,14 @@ export default defineConfig({
         }
       }
     },
-    plugins: [vue(), svgLoader(), dedupeWoff2FontFallbacksPlugin()] as PluginOption[],
+    plugins: [
+      vue(),
+      svgLoader(),
+      dedupeWoff2FontFallbacksPlugin(),
+      Components({
+        resolvers: [ElementPlusResolver({ importStyle: 'css' })]
+      })
+    ] as PluginOption[],
     css: {
       postcss: {
         plugins: [

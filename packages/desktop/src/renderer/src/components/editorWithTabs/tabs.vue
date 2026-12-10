@@ -24,6 +24,7 @@
           role="tab"
           :aria-selected="currentFile?.id === file.id"
           :tabindex="currentFile?.id === file.id ? 0 : -1"
+          draggable="true"
           @click.stop="selectFile(file)"
           @keydown="handleTabKeydown($event, file)"
           @click.middle="closeTab(file.id)"
@@ -72,7 +73,7 @@ import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { storeToRefs } from 'pinia'
 import autoScroll from 'dom-autoscroller'
-import dragula from 'dragula'
+import { setupTabDrag } from './tabDrag'
 import { Plus, Close, Paperclip } from '@element-plus/icons-vue'
 import { showContextMenu } from '../../contextMenu/tabs'
 import { useI18n } from 'vue-i18n'
@@ -93,7 +94,7 @@ interface AutoScroller {
 const tabContainer = ref<HTMLElement | null>(null)
 const tabDropContainer = ref<HTMLElement | null>(null)
 let autoScroller: AutoScroller | null = null
-let drake: dragula.Drake | null = null
+let tabDrag: ReturnType<typeof setupTabDrag> | null = null
 
 // Computed properties
 
@@ -281,27 +282,11 @@ onMounted(() => {
   // Allow to scroll through the tabs by mouse wheel or touchpad.
   tabsEl.addEventListener('wheel', handleTabScroll)
 
-  // Allow tab drag and drop to reorder tabs.
-  drake = dragula([tabDropContainer.value], {
-    direction: 'horizontal',
-    revertOnSpill: true,
-    mirrorContainer: tabDropContainer.value,
-    ignoreInputTextSelection: false
-  }).on('drop', (el, _target, _source, sibling) => {
-    // Current tab that was dropped and need to be reordered.
-    const droppedId = el?.getAttribute('data-id')
-    // This should be the next tab (tab | ... | el | sibling | tab | ...) but may be
-    // the mirror image or null (tab | ... | el | sibling or null) if last tab.
-    const nextTabId = sibling ? sibling.getAttribute('data-id') : null
-    const isLastTab = !sibling || sibling.classList.contains('gu-mirror')
-    if (!droppedId || (sibling && !nextTabId)) {
-      console.error('Tab reorder error: invalid tab IDs')
-      return
-    }
-
+  // Allow tab drag and drop to reorder tabs without pulling the dragula bundle.
+  tabDrag = setupTabDrag(tabDropContainer.value, (fromId, toId) => {
     editorStore.EXCHANGE_TABS_BY_ID({
-      fromId: droppedId,
-      toId: isLastTab ? null : nextTabId
+      fromId,
+      toId
     })
   })
 
@@ -311,7 +296,7 @@ onMounted(() => {
     maxSpeed: 6,
     scrollWhenOutside: false,
     autoScroll: () => {
-      return autoScroller!.down && drake?.dragging
+      return autoScroller!.down && tabDrag?.isDragging()
     }
   })
 })
@@ -326,8 +311,8 @@ onBeforeUnmount(() => {
     // Force destroy
     autoScroller.destroy(true)
   }
-  if (drake) {
-    drake.destroy()
+  if (tabDrag) {
+    tabDrag.destroy()
   }
 
   // Remove event listeners
@@ -548,21 +533,13 @@ onBeforeUnmount(() => {
   }
 }
 
-/* dragula effects */
-.gu-mirror {
-  position: fixed !important;
-  margin: 0 !important;
-  z-index: 9999 !important;
+.tab-dragging {
   opacity: 0.8;
   cursor: grabbing;
 }
-.gu-hide {
-  display: none !important;
-}
-.gu-unselectable {
-  user-select: none !important;
-}
-.gu-transit {
+
+.tab-drop-before {
+  border-left-color: var(--color-accent);
   opacity: 0.2;
 }
 </style>

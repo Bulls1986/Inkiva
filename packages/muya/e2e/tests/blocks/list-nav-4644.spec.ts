@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures/muya';
 import { loadMarkdown, slowType } from '../helpers/keyboard';
 import { editor } from '../helpers/selectors';
 
@@ -33,7 +33,6 @@ async function caretProbe(page: import('@playwright/test').Page) {
 }
 
 async function runSequence(page: import('@playwright/test').Page) {
-    await page.goto('/');
     await loadMarkdown(page, 'seed\n');
     const seed = page.locator(editor.paragraph).filter({ hasText: 'seed' }).first();
     await seed.click();

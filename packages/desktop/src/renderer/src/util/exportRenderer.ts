@@ -1,1 +1,1 @@
-export { MarkdownToHtml } from '@muyajs/core'
+export { loadMarkdownToHtml } from '@muyajs/core'

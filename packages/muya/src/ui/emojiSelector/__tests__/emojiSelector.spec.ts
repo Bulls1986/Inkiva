@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import type { Muya } from '../../../muya';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmojiSelector } from '..';
+import { loadEmojiData } from '../../../config/emojis';
 import EventCenter from '../../../event';
 import { en } from '../../../locales/en';
 import { zhCN } from '../../../locales/zh-CN';
@@ -13,6 +14,10 @@ import { zhCN } from '../../../locales/zh-CN';
 // `:alias` typing path). We mock the slice of Muya the selector touches
 // (eventCenter, domNode, i18n, ui) and run BaseFloat/BaseScrollFloat for real
 // so the snabbdom render path is exercised end-to-end in happy-dom.
+
+beforeAll(async () => {
+    await loadEmojiData();
+});
 
 function makeFakeMuya(t: (s: string) => string = (s: string) => s): { muya: Muya; eventCenter: EventCenter } {
     const eventCenter = new EventCenter();
@@ -68,6 +73,15 @@ function localeT(resource: Record<string, string>): (s: string) => string {
 
 const selectors: EmojiSelector[] = [];
 
+// Emoji search now loads fuse.js from a lazy chunk; let the pending dynamic
+// import + microtasks settle before asserting on the rendered float.
+async function flushSearch(): Promise<void> {
+    for (let i = 0; i < 3; i++) {
+        await Promise.resolve();
+        await new Promise(resolve => setTimeout(resolve, 0));
+    }
+}
+
 afterEach(() => {
     while (selectors.length)
         selectors.pop()!.destroy();
@@ -91,7 +105,7 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
         selectors.push(selector);
     });
 
-    it('searches matches, marks the first item active, and shows the float', () => {
+    it('searches matches, marks the first item active, and shows the float', async () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
 
@@ -101,12 +115,13 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
             block: { setEmoji },
         });
 
+        await flushSearch();
         expect(selector.renderArray.length).toBeGreaterThan(0);
         expect(selector.activeItem).toBe(selector.renderArray[0]);
         expect(selector.status).toBe(true);
     });
 
-    it('groups results under category sections and renders one .item per emoji with a span', () => {
+    it('groups results under category sections and renders one .item per emoji with a span', async () => {
         const reference = stubReference();
         eventCenter.emit('muya-emoji-picker', {
             reference,
@@ -116,6 +131,7 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
             },
         });
 
+        await flushSearch();
         const sections = selector.floatBox!.querySelectorAll('section');
         expect(sections.length).toBeGreaterThan(0);
         const items = selector.floatBox!.querySelectorAll('div.item');
@@ -143,7 +159,7 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
         expect(selector.renderArray.length).toBe(0);
     });
 
-    it('hides when the search yields no matches', () => {
+    it('hides when the search yields no matches', async () => {
         const reference = stubReference();
         eventCenter.emit('muya-emoji-picker', {
             reference,
@@ -153,6 +169,7 @@ describe('emojiSelector — render on muya-emoji-picker event', () => {
             },
         });
 
+        await flushSearch();
         expect(selector.status).toBe(false);
     });
 });
@@ -168,7 +185,7 @@ describe('emojiSelector — selection', () => {
         selectors.push(selector);
     });
 
-    it('selectItem calls block.setEmoji with the item\'s first alias', () => {
+    it('selectItem calls block.setEmoji with the item\'s first alias', async () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
         eventCenter.emit('muya-emoji-picker', {
@@ -177,6 +194,7 @@ describe('emojiSelector — selection', () => {
             block: { setEmoji },
         });
 
+        await flushSearch();
         const item = selector.renderArray[0];
         selector.selectItem(item);
 
@@ -184,7 +202,7 @@ describe('emojiSelector — selection', () => {
         expect(setEmoji).toHaveBeenCalledWith(item.aliases[0]);
     });
 
-    it('clicking a rendered item fires setEmoji with that item\'s alias', () => {
+    it('clicking a rendered item fires setEmoji with that item\'s alias', async () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
         eventCenter.emit('muya-emoji-picker', {
@@ -193,6 +211,7 @@ describe('emojiSelector — selection', () => {
             block: { setEmoji },
         });
 
+        await flushSearch();
         const items = selector.floatBox!.querySelectorAll('div.item');
         const second = (items[1] ?? items[0]) as HTMLElement;
         const expectedAlias = second.dataset.label!;
@@ -202,7 +221,7 @@ describe('emojiSelector — selection', () => {
         expect(setEmoji).toHaveBeenCalledWith(expectedAlias);
     });
 
-    it('step("next") advances activeItem and selecting it routes through setEmoji', () => {
+    it('step("next") advances activeItem and selecting it routes through setEmoji', async () => {
         const reference = stubReference();
         const setEmoji = vi.fn();
         eventCenter.emit('muya-emoji-picker', {
@@ -211,6 +230,7 @@ describe('emojiSelector — selection', () => {
             block: { setEmoji },
         });
 
+        await flushSearch();
         const first = selector.renderArray[0];
         selector.step('next');
         expect(selector.activeItem).toBe(selector.renderArray[1] ?? first);
@@ -221,7 +241,7 @@ describe('emojiSelector — selection', () => {
 });
 
 describe('emojiSelector — localized category titles', () => {
-    it('renders the en category title verbatim', () => {
+    it('renders the en category title verbatim', async () => {
         const { muya, eventCenter } = makeFakeMuya(localeT(en.resource));
         const selector = new EmojiSelector(muya);
         selectors.push(selector);
@@ -235,6 +255,7 @@ describe('emojiSelector — localized category titles', () => {
             },
         });
 
+        await flushSearch();
         const titles = [
             ...selector.floatBox!.querySelectorAll('section .title'),
         ].map(t => t.textContent);
@@ -242,7 +263,7 @@ describe('emojiSelector — localized category titles', () => {
         expect(titles).toContain((en.resource as Record<string, string>)[category]);
     });
 
-    it('renders the zh-CN translation for a matched category via i18n.t', () => {
+    it('renders the zh-CN translation for a matched category via i18n.t', async () => {
         const { muya, eventCenter } = makeFakeMuya(localeT(zhCN.resource));
         const selector = new EmojiSelector(muya);
         selectors.push(selector);
@@ -256,6 +277,7 @@ describe('emojiSelector — localized category titles', () => {
             },
         });
 
+        await flushSearch();
         const category = selector.renderArray[0].category;
         const translated = (zhCN.resource as Record<string, string>)[category];
         // The matched emoji lives in a category that zh-CN actually translates.

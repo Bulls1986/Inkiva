@@ -16,7 +16,7 @@ const FULL_DOC =
   '</article></body></html>'
 
 vi.mock('@/util/exportRenderer', () => ({
-  MarkdownToHtml: class {
+  loadMarkdownToHtml: async() => class {
     async generate(): Promise<string> {
       return FULL_DOC
     }
