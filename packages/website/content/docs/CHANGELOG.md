@@ -1,6 +1,6 @@
 ## v0.9.0 — Self-contained HTML export, GFM alerts, folder batch replace, asset hygiene and workflow upgrades
 
-Published 2026-12-08.
+Published 2026-12-10.
 
 **Features**
 
@@ -15,6 +15,8 @@ Published 2026-12-08.
 
 - **Git-friendly Markdown fidelity improvements**: Audited and tightened round-trip serialization against a 20-file external open-source Markdown corpus—preventing false dirtying and unnecessary AST re-serialization when exiting Source Code Mode without edits, fixing YAML frontmatter boundary detection against adjacent blocks and Setext `---` lines, eliminating spurious blank lines inside tight lists with embedded code/block nodes, preserving tilde (`~`) vs backtick (`` ` ``) code fences, and defaulting `trimUnnecessaryCodeBlockEmptyLines` to `false` on fresh installs.
 - **Performance gate and save telemetry stabilization**: Isolated rolling runtime memory observations from GC-verified leak checks and calibrated manual-save IPC timing probes and opt-in main-process `fsync` diagnostics without relaxing any performance thresholds or durability guarantees.
+- **Desktop packaging slimming & runtime externals lock (P0, PR #340)**: Slimmed desktop release artifacts by moving pure-JS dependencies to `devDependencies`, locking native runtime externals (`@vscode/ripgrep`, `ced`, `font-list`, `native-keymap`) with a release contract test, removing unused `@iconify-json/logos`, and regenerating third-party license output.
+- **First-screen bundle splitting, stale dependency removal & data-driven emoji table (P1, PR #341)**: Split first-screen renderer bundles on demand (explicit Element Plus component registration, dynamic loading for PDF preview runtime, Fuse search, file-icons CSS, and async sidebar/main components), removed stale dependencies (`lodash`, `underscore`, `webfontloader`, `dragula`) with native tab drag, and moved the emoji table to a lazy-loaded `emojis.json` chunk with O(1) lookup—cutting uncompressed `appEntry` by 48.7% (to 3.213 MiB, passing the `<= 3.3 MiB` size gate).
 
 **Compatibility and release**
 
