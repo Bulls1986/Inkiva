@@ -54,7 +54,7 @@ Inkiva edits ordinary CommonMark / GitHub Flavored Markdown files in place with 
 
 - **No spurious dirty state**: opening, scrolling, or toggling source mode does not mark a clean file dirty or rewrite it.
 - **Idempotent after first save**: once saved in Inkiva, subsequent saves of unchanged or locally edited sections remain consistent without cascading reformatting.
-- **Five one-time AST normalization boundaries on first save**: when saving an externally hand-formatted `.md` file for the first time, Inkiva's AST serializer may normalize (1) list marker / bullet indentation styles, (2) ATX vs. Setext heading syntax or trailing hashes, (3) reference-style links/images or autolink formatting, (4) GFM table column padding/alignment delimiters, and (5) blank-line spacing or emphasis delimiter style (`*` vs. `_`).
+- **Five one-time AST normalization boundaries on first save**: when saving an externally hand-formatted `.md` file for the first time after an edit, Inkiva's AST serializer may normalize (1) list indentation width and post-marker spacing, (2) ATX heading spacing and optional closing `#` hashes (while preserving ATX vs. Setext headings), (3) blockquote `>` prefix spacing, (4) GFM table column padding and alignment delimiters, and (5) blank-line spacing between blocks. Unedited inline syntax (such as reference-style links or `_` vs. `*` emphasis delimiters) stays intact until you explicitly edit or reformat it.
 
 <!-- WEB-006 cross-link placeholder: link to /docs/repo-markdown-git-diffs/ once WEB-006 lands -->
 For practical workflows on editing repository Markdown and specs in Git, see the upcoming *Editing Repo Markdown & Specs Without Breaking Git Diffs* guide (`WEB-006`) and [Basics](BASICS.md).
