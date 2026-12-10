@@ -933,9 +933,6 @@ li.mu-task-list-item > span.mu-task-list-checkbox {
        absolutely-positioned marker below the computed `top`. */
     margin: 0;
 
-    background: transparent;
-    border: 0;
-
     transform-origin: center;
     cursor: pointer;
 

@@ -90,11 +90,7 @@ const settleForScreenshot = async(page: Page): Promise<void> => {
 
 const capture = async(page: Page, name: string): Promise<void> => {
   await settleForScreenshot(page)
-  const statusbarRight = page.locator('.statusbar-right')
-  await expect(page).toHaveScreenshot(`${name}.png`, {
-    ...SCREENSHOT_OPTIONS,
-    mask: (await statusbarRight.count()) > 0 ? [statusbarRight] : []
-  })
+  await expect(page).toHaveScreenshot(`${name}.png`, SCREENSHOT_OPTIONS)
 }
 
 const waitForAppearance = async(page: Page, appearance: string): Promise<void> => {
