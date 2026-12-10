@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildHkcuPathReadScript,
+  buildHkcuPathWriteScript,
+  buildWindowsShimContent,
   createCliInstaller,
   detectMacLaunchRestriction,
   updateUserPathValue
@@ -53,7 +56,8 @@ describe('BL-026 CLI installer base (Windows & macOS)', () => {
     const res1 = await installer.install()
     expect(res1.ok).toBe(true)
     expect(files.get(shimPath)).toContain('@rem Inkiva CLI shim')
-    expect(files.get(shimPath)).toContain('"D:\\Portable\\Inkiva-v1\\Inkiva.exe" %*')
+    expect(files.get(shimPath)).toContain('start "" "D:\\Portable\\Inkiva-v1\\Inkiva.exe" %*')
+    expect(files.get(shimPath)).toContain('if "%~1"=="--version"')
     expect(hkcuPath).toBe(`C:\\Windows\\System32;C:\\Tools\\Git\\bin;${binDir}`)
     expect(broadcastCount).toBe(1)
 
@@ -86,7 +90,7 @@ describe('BL-026 CLI installer base (Windows & macOS)', () => {
 
     const res2 = await movedInstaller.install()
     expect(res2.ok).toBe(true)
-    expect(files.get(shimPath)).toContain('"D:\\Portable\\Inkiva-v2\\Inkiva.exe" %*')
+    expect(files.get(shimPath)).toContain('start "" "D:\\Portable\\Inkiva-v2\\Inkiva.exe" %*')
     expect(hkcuPath.split(';').filter((seg) => seg === binDir)).toHaveLength(1)
 
     const uninst = await movedInstaller.uninstall()
@@ -209,9 +213,30 @@ describe('BL-026 CLI installer base (Windows & macOS)', () => {
 
   it('removes only Inkiva bin path segment on Windows PATH update', () => {
     const bin = 'C:\\Users\\Alice\\AppData\\Local\\Inkiva\\bin'
-    const added = updateUserPathValue('C:\\Windows;C:\\Tools', bin, 'add')
-    expect(added).toBe(`C:\\Windows;C:\\Tools;${bin}`)
+    const added = updateUserPathValue('%USERPROFILE%\\.local\\bin;C:\\Tools', bin, 'add')
+    expect(added).toBe(`%USERPROFILE%\\.local\\bin;C:\\Tools;${bin}`)
     const removed = updateUserPathValue(added, bin, 'remove')
-    expect(removed).toBe('C:\\Windows;C:\\Tools')
+    expect(removed).toBe('%USERPROFILE%\\.local\\bin;C:\\Tools')
+  })
+
+  it('uses Registry DoNotExpandEnvironmentNames / ExpandString instead of EnvironmentVariable APIs (F1)', () => {
+    const readScript = buildHkcuPathReadScript()
+    const writeScript = buildHkcuPathWriteScript()
+
+    expect(readScript).toContain('DoNotExpandEnvironmentNames')
+    expect(readScript).toContain('OpenSubKey')
+    expect(readScript).not.toContain('GetEnvironmentVariable')
+
+    expect(writeScript).toContain('ExpandString')
+    expect(writeScript).toContain('SetValue')
+    expect(writeScript).not.toContain('SetEnvironmentVariable')
+  })
+
+  it('builds Windows shim with empty start title and --version fast-path (F2)', () => {
+    const shim = buildWindowsShimContent('C:\\Program Files\\Inkiva\\Inkiva.exe', '0.9.0')
+    expect(shim).toContain('if "%~1"=="--version" (')
+    expect(shim).toContain('echo Inkiva 0.9.0')
+    expect(shim).toContain('exit /b 0')
+    expect(shim).toContain('start "" "C:\\Program Files\\Inkiva\\Inkiva.exe" %*')
   })
 })

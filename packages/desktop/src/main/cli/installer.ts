@@ -36,10 +36,39 @@ export interface WinRegistryAdapter {
 export interface CliInstallerDependencies {
   platform?: NodeJS.Platform
   execPath?: string
+  appVersion?: string
   homeDir?: string
   localAppDataDir?: string
   fs?: CliInstallerFs
   winRegistry?: WinRegistryAdapter
+}
+
+export function buildHkcuPathReadScript(): string {
+  return [
+    "$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $false)",
+    "if ($null -eq $key) { '' } else { try { $val = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); if ($null -eq $val) { '' } else { [string]$val } } finally { $key.Close() } }"
+  ].join('; ')
+}
+
+export function buildHkcuPathWriteScript(): string {
+  return [
+    "$key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')",
+    "try { $key.SetValue('Path', $env:INKIVA_NEXT_PATH, [Microsoft.Win32.RegistryValueKind]::ExpandString) } finally { $key.Close() }"
+  ].join('; ')
+}
+
+export function buildWindowsShimContent(execPath: string, appVersion: string): string {
+  return [
+    '@echo off',
+    INKIVA_SHIM_MARKER,
+    'setlocal',
+    'if "%~1"=="--version" (',
+    `  echo Inkiva ${appVersion}`,
+    '  exit /b 0',
+    ')',
+    `start "" "${execPath}" %*`,
+    ''
+  ].join('\r\n')
 }
 
 export function detectMacLaunchRestriction(execPath: string): MacLaunchRestriction | null {
@@ -100,7 +129,7 @@ function createDefaultWinRegistry(): WinRegistryAdapter {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        "[Environment]::GetEnvironmentVariable('Path', 'User')"
+        buildHkcuPathReadScript()
       ])
       return stdout.trim()
     },
@@ -109,13 +138,24 @@ function createDefaultWinRegistry(): WinRegistryAdapter {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        '[Environment]::SetEnvironmentVariable(\'Path\', $env:INKIVA_NEXT_PATH, \'User\')'
+        buildHkcuPathWriteScript()
       ], {
         env: { ...process.env, INKIVA_NEXT_PATH: nextPath }
       })
     },
     broadcastSettingChange: async() => {
-      // [Environment]::SetEnvironmentVariable(..., 'User') already broadcasts WM_SETTINGCHANGE.
+      const broadcastScript = [
+        '$sig = \'[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);\'',
+        '$u32 = Add-Type -MemberDefinition $sig -Name NativeWin32 -Namespace InkivaCli -PassThru',
+        '$res = [UIntPtr]::Zero',
+        '[void]$u32::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, "Environment", 2, 5000, [ref]$res)'
+      ].join('; ')
+      await execFileAsync('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        broadcastScript
+      ]).catch(() => {})
     }
   }
 }
@@ -160,6 +200,8 @@ function removeMacLocalBinFromProfile(fsAdapter: CliInstallerFs, profilePath: st
 export function createCliInstaller(deps: CliInstallerDependencies = {}) {
   const platform = deps.platform ?? process.platform
   const execPath = deps.execPath ?? process.execPath
+  const appVersion =
+    deps.appVersion ?? (typeof INKIVA_VERSION_STRING !== 'undefined' ? INKIVA_VERSION_STRING : '0.9.0')
   const homeDir = deps.homeDir ?? os.homedir()
   const localAppDataDir =
     deps.localAppDataDir ?? process.env.LOCALAPPDATA ?? path.join(homeDir, 'AppData', 'Local')
@@ -262,7 +304,7 @@ export function createCliInstaller(deps: CliInstallerDependencies = {}) {
     if (platform === 'win32') {
       const binDir = path.win32.dirname(targetPath)
       fsAdapter.mkdir(binDir)
-      const shimContent = `@echo off\r\n${INKIVA_SHIM_MARKER}\r\nsetlocal\r\n"${execPath}" %*\r\n`
+      const shimContent = buildWindowsShimContent(execPath, appVersion)
       fsAdapter.writeFile(targetPath, shimContent)
 
       const existingPath = await winRegistry.getHkcuPath()
