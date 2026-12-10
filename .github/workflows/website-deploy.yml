@@ -9,15 +9,35 @@ on:
       - '.github/workflows/website-deploy.yml'
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      expected_release_tag:
+        description: 'Expected release tag when called from release.yml'
+        required: false
+        type: string
+        default: ''
+      strict_release_gate:
+        description: 'Fail closed when deploy gate blocks publishing'
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      PAGES_DEPLOY_TOKEN:
+        required: true
   workflow_dispatch:
-
-concurrency:
-  group: website-pages
-  cancel-in-progress: true
+    inputs:
+      strict_release_gate:
+        description: 'Fail closed when deploy gate blocks publishing'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    concurrency:
+      group: website-pages
+      cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' && inputs.expected_release_tag == '' }}
     permissions:
       contents: read
     steps:
@@ -44,6 +64,25 @@ jobs:
       - name: Validate documentation references
         run: pnpm --filter inkiva-website test:docs && pnpm --filter inkiva-website verify:docs
 
+      - name: Wait for expected release visibility
+        if: ${{ inputs.expected_release_tag != '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_RELEASE_TAG: ${{ inputs.expected_release_tag }}
+        run: |
+          delays=(5 10 15)
+          for attempt in 1 2 3; do
+            latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name' 2>/dev/null || true)"
+            if [[ "$latest" == "$EXPECTED_RELEASE_TAG" ]]; then
+              echo "[release-visibility] confirmed latest=$latest on attempt $attempt"
+              exit 0
+            fi
+            delay="${delays[$((attempt - 1))]}"
+            echo "[release-visibility] attempt $attempt/3: latest='${latest:-none}', expected='$EXPECTED_RELEASE_TAG'; waiting ${delay}s"
+            sleep "$delay"
+          done
+          echo "::warning::Latest release still '${latest:-none}' after 3 checks (expected '$EXPECTED_RELEASE_TAG'); proceeding to static build and deploy gate"
+
       - name: Build static website
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -69,3 +108,28 @@ jobs:
           cname: www.inkiva.net
           force_orphan: true
           commit_message: Deploy Inkiva website from ${{ github.sha }}
+
+      - name: Report deploy gate status
+        if: steps.release_gate.outputs.publish != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          STRICT_GATE: ${{ github.event_name == 'release' || inputs.strict_release_gate == true }}
+          LATEST_TAG: ${{ steps.release_gate.outputs.release_tag }}
+          REQUIRED_RELEASE: ${{ steps.release_gate.outputs.required_release }}
+        run: |
+          {
+            echo "### Website Deploy Gate: NOT PUBLISHED"
+            echo ""
+            echo "- Event: \`${EVENT_NAME}\`"
+            echo "- Strict gate: \`${STRICT_GATE}\`"
+            echo "- Latest stable release: \`${LATEST_TAG:-none}\`"
+            echo "- Required stable release: \`>=${REQUIRED_RELEASE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$STRICT_GATE" == "true" ]]; then
+            echo "::error::Website deploy blocked by stable release gate: NOT PUBLISHED (event=${EVENT_NAME}, latest=${LATEST_TAG:-none}, required>=${REQUIRED_RELEASE})."
+            exit 1
+          fi
+
+          echo "::warning::Website build succeeded, but GitHub Pages was NOT PUBLISHED (latest=${LATEST_TAG:-none}, required>=${REQUIRED_RELEASE})."
+          exit 0
