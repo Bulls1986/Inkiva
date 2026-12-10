@@ -156,7 +156,7 @@ export class MarkdownToHtml {
     }
 
     // render pure html by marked
-    async renderHtml(options: { forceOpenCallouts?: boolean } = {}) {
+    async renderHtml(options: { forceOpenCallouts?: boolean; fallbackImageCaptionToAlt?: boolean } = {}) {
         // Both the KaTeX engine and the emoji dataset are lazy chunks with no
         // eager preload; the marked extensions below read them synchronously,
         // so await them here to keep shortcode/math exports deterministic.
@@ -171,6 +171,8 @@ export class MarkdownToHtml {
             math: this._muya?.options?.math ?? true,
             pageBreak: true,
             forceOpenCallouts: options.forceOpenCallouts,
+            imageCaptions: true,
+            fallbackImageCaptionToAlt: options.fallbackImageCaptionToAlt ?? false,
         });
 
         // Post-process footnotes into the standard GFM / pandoc shape (inline

@@ -8,6 +8,8 @@ export interface ILexOption {
     superSubScript?: boolean;
     pageBreak?: boolean;
     forceOpenCallouts?: boolean;
+    imageCaptions?: boolean;
+    fallbackImageCaptionToAlt?: boolean;
 }
 
 export type Heading = Tokens.Heading & {
