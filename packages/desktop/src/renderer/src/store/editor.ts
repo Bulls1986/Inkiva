@@ -2150,48 +2150,46 @@ export const useEditorStore = defineStore('editor', {
     },
 
     async REOPEN_CLOSED_TAB(): Promise<void> {
-      while (this.closedTabs.length > 0) {
-        const closedTab = this.closedTabs.shift()
-        if (!closedTab) return
+      if (this.closedTabs.length === 0) return
+      const closedTab = this.closedTabs.shift()
+      if (!closedTab) return
 
-        if (closedTab.pathname) {
-          const existing = this.tabs.find((tab) =>
-            window.fileUtils.isSamePathSync(tab.pathname, closedTab.pathname)
-          )
-          if (existing) {
-            this.UPDATE_CURRENT_FILE(existing)
+      if (closedTab.pathname) {
+        const existing = this.tabs.find((tab) =>
+          window.fileUtils.isSamePathSync(tab.pathname, closedTab.pathname)
+        )
+        if (existing) {
+          this.UPDATE_CURRENT_FILE(existing)
+          return
+        }
+
+        if (typeof window.fileUtils?.isFile === 'function') {
+          const existsOnDisk = await window.fileUtils.isFile(closedTab.pathname).catch(() => false)
+          if (!existsOnDisk) {
+            notice.notify({
+              title: t('store.editor.fileNotFoundTitle'),
+              message: closedTab.filename || closedTab.pathname,
+              type: 'warning'
+            })
             return
           }
-
-          if (typeof window.fileUtils?.isFile === 'function') {
-            const existsOnDisk = await window.fileUtils.isFile(closedTab.pathname).catch(() => false)
-            if (!existsOnDisk) {
-              notice.notify({
-                title: t('store.editor.fileNotFoundTitle'),
-                message: closedTab.filename || closedTab.pathname,
-                type: 'warning'
-              })
-              return
-            }
-          }
         }
-
-        this.SHOW_TAB_VIEW(false)
-        const restored = createDocumentState(closedTab as unknown as Record<string, unknown>)
-        this.UPDATE_CURRENT_FILE(restored)
-        if (closedTab.pinned) {
-          this.pinnedTabIds = [...this.pinnedTabIds, restored.id]
-          this.NORMALIZE_PINNED_TABS()
-        }
-        if (restored.pathname) useRecentDocumentsStore().RECORD_FILE(restored.pathname)
-        bus.emit('file-loaded', {
-          id: restored.id,
-          markdown: restored.markdown,
-          cursor: restored.cursor,
-          contentAlreadyLoaded: true
-        })
-        return
       }
+
+      this.SHOW_TAB_VIEW(false)
+      const restored = createDocumentState(closedTab as unknown as Record<string, unknown>)
+      this.UPDATE_CURRENT_FILE(restored)
+      if (closedTab.pinned) {
+        this.pinnedTabIds = [...this.pinnedTabIds, restored.id]
+        this.NORMALIZE_PINNED_TABS()
+      }
+      if (restored.pathname) useRecentDocumentsStore().RECORD_FILE(restored.pathname)
+      bus.emit('file-loaded', {
+        id: restored.id,
+        markdown: restored.markdown,
+        cursor: restored.cursor,
+        contentAlreadyLoaded: true
+      })
     },
 
     CLOSE_OTHER_TABS(file: IFileState): void {
