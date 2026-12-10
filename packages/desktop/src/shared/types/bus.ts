@@ -199,6 +199,12 @@ export type BusEvents = {
   insertParagraph: string
   'invalidate-image-cache': undefined
   'navigate-document-fragment': { pathname: string; documentId: string; fragment: string }
+  'navigate-document-line': {
+    pathname: string
+    documentId: string
+    line: number
+    column?: number
+  }
   'language-changed': string
   'mt::editor-ask-file-save': undefined
   'mt::editor-ask-file-save-as': undefined

@@ -5,6 +5,8 @@ export type OpenRequestPhase = 'booting' | 'restoring' | 'ready'
 export interface OpenPath {
   isDir: boolean
   path: string
+  line?: number
+  column?: number
 }
 
 export interface OpenRequest {

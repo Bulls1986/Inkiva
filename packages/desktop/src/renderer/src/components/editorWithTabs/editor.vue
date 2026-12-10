@@ -339,6 +339,7 @@ import { resolveTocHeadingElement } from '@/util/tocNavigation'
 import { createTocRefreshScheduler, createTocScrollSync } from '@/util/tocOutline'
 import { createEditorLayoutReconciler } from '@/util/editorLayout'
 import { createDocumentGeometryProjection } from '@/util/documentGeometry'
+import { resolveBlockTargetForLine } from '@/util/lineNavigation'
 import {
   createTypewriterFollowController,
   getTypewriterTargetScrollTop,
@@ -3338,6 +3339,46 @@ const runWhenEditorRenderCompleteUnlessUserMoved = (
 
 // Link navigation is one-shot: another request, tab replacement or user gesture wins.
 let linkNavigationSerial = 0
+let lineNavigationSerial = 0
+const navigateDocumentLine = ({
+  pathname,
+  documentId,
+  line
+}: {
+  pathname: string
+  documentId: string
+  line: number
+  column?: number
+}): void => {
+  const serial = ++lineNavigationSerial
+  if (currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
+  runWhenEditorRenderCompleteUnlessUserMoved(documentId, (instance) => {
+    if (
+      serial !== lineNavigationSerial ||
+      currentFile.value?.id !== documentId ||
+      currentFile.value.pathname !== pathname
+    ) {
+      return
+    }
+    const markdown = currentFile.value.markdown ?? ''
+    const target = resolveBlockTargetForLine(markdown, line)
+    if (!target) return
+
+    editorStore.UPDATE_TOC(instance.getTOC())
+    const coveringHeading = [...editorStore.listToc]
+      .reverse()
+      .find(
+        (item) =>
+          typeof item.blockIndex === 'number' && item.blockIndex <= target.blockIndex
+      )
+    if (coveringHeading?.slug && typeof instance.revealHeadingTarget === 'function') {
+      instance.revealHeadingTarget(coveringHeading.slug)
+    }
+
+    documentGeometry.revealBlock(target.blockIndex, { viewportOffset: 120 })
+  })
+}
+
 const navigateDocumentFragment = ({
   pathname,
   documentId,
@@ -4411,6 +4452,7 @@ onMounted(() => {
   registerBusHandler('insertParagraph', handleInsertParagraph)
   registerBusHandler('scroll-to-header', scrollToHeader)
   registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
+  registerBusHandler('navigate-document-line', navigateDocumentLine)
   registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
   registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
     const muya = editor.value

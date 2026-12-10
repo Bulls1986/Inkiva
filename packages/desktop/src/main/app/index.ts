@@ -13,6 +13,7 @@ import type { BatchReplaceOpenTabInput } from '@shared/types/batchReplace'
 import { setBatchReplaceContext } from '../ipc/batchReplace'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
+import { parseCliPathTarget } from '../cli/pathTarget'
 import { normalizeAndResolvePath } from '../filesystem'
 import { normalizeMarkdownPath } from '../filesystem/markdown'
 import { registerKeyboardListeners } from '../keyboard'
@@ -63,6 +64,8 @@ interface CliArgs {
 interface PathInfo {
   isDir: boolean
   path: string
+  line?: number
+  column?: number
 }
 
 const DEFAULT_LANGUAGE = 'zh-CN'
@@ -593,11 +596,19 @@ class App {
     for (const pathname of pathnames) {
       if (!pathname || pathname.startsWith('--')) continue
 
-      const resolvedPath = path.resolve(workingDirectory, pathname)
-      if (applicationPathKey && canonicalPathKey(resolvedPath) === applicationPathKey) continue
+      const parsedTarget = parseCliPathTarget(pathname, workingDirectory)
+      if (applicationPathKey && canonicalPathKey(parsedTarget.filePath) === applicationPathKey) {
+        continue
+      }
 
-      const info = normalizeMarkdownPath(resolvedPath)
-      if (info) result.push(info as PathInfo)
+      const info = normalizeMarkdownPath(parsedTarget.filePath)
+      if (info) {
+        result.push({
+          ...(info as PathInfo),
+          ...(parsedTarget.line ? { line: parsedTarget.line } : {}),
+          ...(parsedTarget.column ? { column: parsedTarget.column } : {})
+        })
+      }
     }
 
     return result
@@ -612,7 +623,12 @@ class App {
     }
 
     this._openPathList(
-      request.paths.map(({ isDir, path: pathname }) => ({ isDir, path: pathname })),
+      request.paths.map(({ isDir, path: pathname, line, column }) => ({
+        isDir,
+        path: pathname,
+        ...(line ? { line } : {}),
+        ...(column ? { column } : {})
+      })),
       request.newWindow
     )
   }
@@ -688,14 +704,18 @@ class App {
     const openFilesInNewWindow = this._accessor.preferences.getItem<boolean>('openFilesInNewWindow')
 
     const fileSet = new Map<string, string>()
+    const fileOptionsByKey = new Map<string, { line?: number; column?: number }>()
     const directorySet = new Map<string, string>()
-    for (const { isDir, path: pathname } of pathsToOpen) {
+    for (const { isDir, path: pathname, line, column } of pathsToOpen) {
       const key = canonicalPathKey(pathname)
       if (!key) continue
       if (isDir) {
         if (!directorySet.has(key)) directorySet.set(key, pathname)
       } else {
         if (!fileSet.has(key)) fileSet.set(key, pathname)
+        if (line && !fileOptionsByKey.has(key)) {
+          fileOptionsByKey.set(key, { line, ...(column ? { column } : {}) })
+        }
       }
     }
 
@@ -711,7 +731,7 @@ class App {
     for (const [key, pathname] of fileSet) {
       const editor = _windowManager.findEditorWindowWithPath(pathname)
       if (editor) {
-        editor.openTab(pathname, {}, true)
+        editor.openTab(pathname, fileOptionsByKey.get(key) ?? {}, true)
         editor.bringToFront()
         fileSet.delete(key)
       }
@@ -788,13 +808,39 @@ class App {
           if (windowId !== null) {
             const window = _windowManager.get(windowId) as EditorWindow | undefined
             if (window) {
-              window.openTabsFromPaths(fileList)
+              const hasLineOptions = fileList.some((p) => {
+                const k = canonicalPathKey(p)
+                return k ? fileOptionsByKey.has(k) : false
+              })
+              if (hasLineOptions) {
+                window.openTabs(
+                  fileList.map((p, index) => {
+                    const k = canonicalPathKey(p)
+                    return {
+                      filePath: p,
+                      selected: index === 0,
+                      options: (k ? fileOptionsByKey.get(k) : undefined) ?? {}
+                    }
+                  })
+                )
+              } else {
+                window.openTabsFromPaths(fileList)
+              }
               window.bringToFront()
               continue
             }
             // else: fallthrough
           }
-          this._createEditorWindow(null, fileList)
+          const created = this._createEditorWindow(null, fileList)
+          for (const p of fileList) {
+            const k = canonicalPathKey(p)
+            const opts = k ? fileOptionsByKey.get(k) : undefined
+            if (opts?.line) {
+              created.once('window-renderer-ready', () => {
+                created.openTab(p, opts, true)
+              })
+            }
+          }
         }
       }
 
