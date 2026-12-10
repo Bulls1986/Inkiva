@@ -1055,6 +1055,12 @@ export const closeTab = (win: Win): void => {
   }
 }
 
+export const reopenClosedTab = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::editor-reopen-closed-tab')
+  }
+}
+
 export const closeWindow = (win: Win): void => {
   if (win) {
     win.close()
@@ -1104,6 +1110,7 @@ export const clearRecentlyUsed = (): void => {
 
 export const loadFileCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.FILE_CLOSE_TAB, closeTab)
+  commandManager.add(COMMANDS.FILE_REOPEN_CLOSED_TAB, reopenClosedTab)
   commandManager.add(COMMANDS.FILE_CLOSE_WINDOW, closeWindow)
   commandManager.add(COMMANDS.FILE_EXPORT_FILE, exportFile)
   commandManager.add(COMMANDS.FILE_IMPORT_FILE, importFile)

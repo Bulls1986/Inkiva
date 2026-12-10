@@ -11,6 +11,9 @@ export interface IUserPreferences {
   autoSaveDelay?: number
   titleBarStyle?: 'custom' | 'native'
   openFilesInNewWindow?: boolean
+  sidebarOpenMode?: 'newTab' | 'replaceCurrent'
+  externalOpenMode?: 'currentWindowTab' | 'newWindow'
+  newTabPosition?: 'rightOfCurrent' | 'end'
   openFolderInNewWindow?: boolean
   hideScrollbar?: boolean
   sidebarColumn?: number

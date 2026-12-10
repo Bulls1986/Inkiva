@@ -31,6 +31,9 @@ export interface PreferencesState {
   autoSaveDelay: number
   titleBarStyle: TitleBarStyle | string
   openFilesInNewWindow: boolean
+  sidebarOpenMode: 'newTab' | 'replaceCurrent'
+  externalOpenMode: 'currentWindowTab' | 'newWindow'
+  newTabPosition: 'rightOfCurrent' | 'end'
   openFolderInNewWindow: boolean
   zoom: number
   hideScrollbar: boolean
@@ -159,6 +162,9 @@ export const usePreferencesStore = defineStore('preferences', {
     autoSaveDelay: 5000,
     titleBarStyle: 'custom',
     openFilesInNewWindow: false,
+    sidebarOpenMode: 'newTab',
+    externalOpenMode: 'currentWindowTab',
+    newTabPosition: 'end',
     openFolderInNewWindow: false,
     zoom: 1.0,
     hideScrollbar: false,

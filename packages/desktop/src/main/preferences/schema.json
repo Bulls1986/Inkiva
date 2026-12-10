@@ -21,6 +21,21 @@
     "type": "boolean",
     "default": false
   },
+  "sidebarOpenMode": {
+    "description": "General--How files open when clicked in the sidebar.",
+    "enum": ["newTab", "replaceCurrent"],
+    "default": "newTab"
+  },
+  "externalOpenMode": {
+    "description": "General--How external files open from the OS or CLI.",
+    "enum": ["currentWindowTab", "newWindow"],
+    "default": "currentWindowTab"
+  },
+  "newTabPosition": {
+    "description": "General--Where newly opened tabs are inserted in the tab bar.",
+    "enum": ["rightOfCurrent", "end"],
+    "default": "end"
+  },
   "openFolderInNewWindow": {
     "description": "General--Open folder via menu in a new window.",
     "type": "boolean",

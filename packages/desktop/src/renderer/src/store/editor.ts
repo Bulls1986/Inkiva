@@ -35,7 +35,13 @@ import {
   markRecoveryProtected,
   type DocumentDurabilityState
 } from './documentDurability'
-import { getTabIdsToCloseRight, pushClosedTab } from './tabsWorkflow'
+import {
+  getTabIdsToCloseRight,
+  insertTabByPosition,
+  MAX_CLOSED_TABS,
+  pushClosedTab,
+  shouldRecordClosedTab
+} from './tabsWorkflow'
 import { buildTabLifecycle, type TabLifecycle } from './tabLifecycle'
 import type {
   IFileState,
@@ -249,7 +255,7 @@ export type ClosedTabState = Pick<
   pinned: boolean
 }
 
-const MAX_CLOSED_TABS = 10
+const MAX_RETAINED_RECOVERY_TABS = 10
 
 const cloneEditorValue = <T>(value: T): T => {
   if (value == null) return value
@@ -325,6 +331,7 @@ export const useEditorStore = defineStore('editor', {
     },
 
     _recordClosedTab(file: IFileState): void {
+      if (!shouldRecordClosedTab(file)) return
       const closedTab: ClosedTabState = {
         id: file.id,
         filename: file.filename,
@@ -360,7 +367,7 @@ export const useEditorStore = defineStore('editor', {
       this.retainedRecoveryTabs = [
         retained,
         ...this.retainedRecoveryTabs.filter((tab) => tab.id !== retained.id)
-      ].slice(0, MAX_CLOSED_TABS)
+      ].slice(0, MAX_RETAINED_RECOVERY_TABS)
     },
 
     CREATE_BUFFERED_STATE(): ReturnType<typeof createBufferedEditorState> {
@@ -1845,7 +1852,12 @@ export const useEditorStore = defineStore('editor', {
         didUpdateCurrentFile = true
 
         if (!this.tabs.some((file) => file.id === currentFile.id)) {
-          this.tabs.push(currentFile)
+          this.tabs = insertTabByPosition(
+            this.tabs,
+            currentFile,
+            oldCurrentFile?.id ?? null,
+            preferencesStore.newTabPosition
+          )
           this.updateTabIdToIndex()
         }
         this.SYNC_TAB_LIFECYCLE()
@@ -1987,6 +1999,9 @@ export const useEditorStore = defineStore('editor', {
     LISTEN_FOR_CLOSE_TAB(): void {
       window.electron.ipcRenderer.on('mt::editor-close-tab', () => {
         this.CLOSE_TAB()
+      })
+      window.electron.ipcRenderer.on('mt::editor-reopen-closed-tab', () => {
+        void this.REOPEN_CLOSED_TAB()
       })
       bus.on('mt::editor-close-tab', () => {
         this.CLOSE_TAB()
@@ -2134,16 +2149,31 @@ export const useEditorStore = defineStore('editor', {
       this.updateTabIdToIndex()
     },
 
-    REOPEN_CLOSED_TAB(): void {
+    async REOPEN_CLOSED_TAB(): Promise<void> {
       while (this.closedTabs.length > 0) {
         const closedTab = this.closedTabs.shift()
         if (!closedTab) return
 
-        if (
-          closedTab.pathname &&
-          this.tabs.some((tab) => window.fileUtils.isSamePathSync(tab.pathname, closedTab.pathname))
-        ) {
-          continue
+        if (closedTab.pathname) {
+          const existing = this.tabs.find((tab) =>
+            window.fileUtils.isSamePathSync(tab.pathname, closedTab.pathname)
+          )
+          if (existing) {
+            this.UPDATE_CURRENT_FILE(existing)
+            return
+          }
+
+          if (typeof window.fileUtils?.isFile === 'function') {
+            const existsOnDisk = await window.fileUtils.isFile(closedTab.pathname).catch(() => false)
+            if (!existsOnDisk) {
+              notice.notify({
+                title: t('store.editor.fileNotFoundTitle'),
+                message: closedTab.filename || closedTab.pathname,
+                type: 'warning'
+              })
+              return
+            }
+          }
         }
 
         this.SHOW_TAB_VIEW(false)
@@ -2435,7 +2465,12 @@ export const useEditorStore = defineStore('editor', {
         // second time.
         bus.emit('file-loaded', { id, markdown, contentAlreadyLoaded: true })
       } else {
-        this.tabs.push(fileState)
+        this.tabs = insertTabByPosition(
+          this.tabs,
+          fileState,
+          this.currentFile?.id ?? null,
+          preferencesStore.newTabPosition
+        )
         this.updateTabIdToIndex()
         this.SYNC_TAB_LIFECYCLE()
         debouncedSendBufferedState()
@@ -2525,7 +2560,12 @@ export const useEditorStore = defineStore('editor', {
           bus.emit('navigate-document-fragment', { pathname, documentId: id, fragment: navigationFragment })
         }
       } else {
-        this.tabs.push(docState)
+        this.tabs = insertTabByPosition(
+          this.tabs,
+          docState,
+          this.currentFile?.id ?? null,
+          usePreferencesStore().newTabPosition
+        )
         this.updateTabIdToIndex()
         this.SYNC_TAB_LIFECYCLE()
         debouncedSendBufferedState()

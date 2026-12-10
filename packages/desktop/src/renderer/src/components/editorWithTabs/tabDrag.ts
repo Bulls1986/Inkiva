@@ -1,3 +1,59 @@
+export const SPLIT_DROP_ZONE_RATIO = 0.25
+export const SPLIT_DROP_MIN_WINDOW_WIDTH = 900
+
+export interface TabSplitDropZoneResult {
+  canSplit: boolean
+  target: 'right-preview' | null
+  splitTabId: string | null
+}
+
+export interface TabDropSplitAction {
+  type: 'split-right-preview'
+  layoutPatch: {
+    splitEditor: true
+    splitTabId: string
+  }
+}
+
+export function evaluateTabSplitDropZone(input: {
+  clientX: number
+  containerRect: { left: number; right: number; width: number }
+  windowWidth: number
+  tabCount: number
+  draggedId: string | null
+}): TabSplitDropZoneResult {
+  const { clientX, containerRect, windowWidth, tabCount, draggedId } = input
+  if (
+    !draggedId ||
+    windowWidth < SPLIT_DROP_MIN_WINDOW_WIDTH ||
+    tabCount <= 1 ||
+    containerRect.width <= 0
+  ) {
+    return { canSplit: false, target: null, splitTabId: null }
+  }
+  const thresholdX = containerRect.left + containerRect.width * (1 - SPLIT_DROP_ZONE_RATIO)
+  if (clientX >= thresholdX && clientX <= containerRect.right) {
+    return { canSplit: true, target: 'right-preview', splitTabId: draggedId }
+  }
+  return { canSplit: false, target: null, splitTabId: null }
+}
+
+export function resolveTabDropAction(input: {
+  zone: TabSplitDropZoneResult
+  isEscPressed: boolean
+}): TabDropSplitAction | null {
+  if (input.isEscPressed || !input.zone.canSplit || !input.zone.splitTabId) {
+    return null
+  }
+  return {
+    type: 'split-right-preview',
+    layoutPatch: {
+      splitEditor: true,
+      splitTabId: input.zone.splitTabId
+    }
+  }
+}
+
 export interface TabDragHandle {
   isDragging: () => boolean
   destroy: () => void

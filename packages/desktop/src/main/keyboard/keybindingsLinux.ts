@@ -24,6 +24,7 @@ const keybindings: Map<string, string> = new Map([
   ['file.print', ''],
   ['file.preferences', 'Ctrl+,'],
   ['file.close-tab', 'Ctrl+W'],
+  ['file.reopen-closed-tab', 'Ctrl+Shift+T'],
   ['file.close-window', 'Ctrl+Shift+W'],
   ['file.quit', 'Ctrl+Q'],
 
@@ -61,7 +62,7 @@ const keybindings: Map<string, string> = new Map([
   ['paragraph.heading-6', 'Ctrl+Alt+6'],
   ['paragraph.upgrade-heading', 'Ctrl+Plus'],
   ['paragraph.degrade-heading', 'Ctrl+-'],
-  ['paragraph.table', 'Ctrl+Shift+T'],
+  ['paragraph.table', 'Ctrl+Alt+T'],
   ['paragraph.code-fence', 'Ctrl+Shift+K'],
   ['paragraph.quote-block', 'Ctrl+Shift+Q'],
   ['paragraph.math-formula', 'Ctrl+Alt+M'],
