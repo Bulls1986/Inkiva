@@ -445,6 +445,11 @@
     "type": "boolean",
     "default": false
   },
+  "treeShowHiddenFiles": {
+    "description": "General--Whether to show hidden files and dot-directories in the sidebar file tree.--internal",
+    "type": "boolean",
+    "default": false
+  },
   "searchNoIgnore": {
     "description": "Searcher--Whether to ignore ignore files like .gitignore.--internal",
     "type": "boolean",
