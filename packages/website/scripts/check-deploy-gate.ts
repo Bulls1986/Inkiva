@@ -14,6 +14,7 @@ async function main() {
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `publish=${publish ? 'true' : 'false'}\n`)
     appendFileSync(process.env.GITHUB_OUTPUT, `release_tag=${tag}\n`)
+    appendFileSync(process.env.GITHUB_OUTPUT, `required_release=${REQUIRED_STABLE_RELEASE}\n`)
   }
 
   console.log(

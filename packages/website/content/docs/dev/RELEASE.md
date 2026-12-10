@@ -124,9 +124,12 @@ Package smoke is not a substitute for native macOS manual acceptance, reference-
 
 ## 6. Website deployment
 
-The separate **Deploy Inkiva website** workflow is triggered by a published GitHub Release and by relevant changes on `develop`. On the release event it builds the static website and deploys it to the configured Pages repository.
+The **Deploy Inkiva website** workflow (`.github/workflows/website-deploy.yml`) runs in two ways:
 
-The website resolves its displayed release label from the latest published GitHub Release through `packages/website/next.config.ts`; it does not rely only on the package manifest version. After publication, verify the corresponding `website-deploy.yml` run succeeds.
+- **Chained from stable releases (`workflow_call`)**: after `release.yml` promotes a non-prerelease tag (`!contains(github.ref_name, '-')`), the `deploy-website` job calls `website-deploy.yml` directly with `expected_release_tag` and explicit `PAGES_DEPLOY_TOKEN`, avoiding the `GITHUB_TOKEN` anti-recursion gap where `release: published` does not trigger a separate workflow. Before building, it performs up to three short read-only backoff checks (`5s`, `10s`, `15s`) for the new release tag in the Releases API.
+- **Standalone (`push` on `develop`, `release: published`, `workflow_dispatch`)**: concurrency is scoped to `jobs.build-and-deploy` with `cancel-in-progress: false` for release/dispatch paths so publication is not cancelled mid-flight.
+
+The website resolves its displayed release label from the latest published GitHub Release through `packages/website/next.config.ts`; it does not rely only on the package manifest version. When the stable release deploy gate (`REQUIRED_STABLE_RELEASE`) returns `publish=false`, `push` runs emit a `::warning::` and record `NOT PUBLISHED` in the job summary, while `workflow_call`, `release`, and `workflow_dispatch` runs emit `::error::` and fail closed (`exit 1`). After a stable tag release, verify the `deploy-website` job in `release.yml` succeeded.
 
 ## 7. Post-release records
 
