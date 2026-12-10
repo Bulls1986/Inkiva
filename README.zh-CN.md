@@ -32,7 +32,7 @@ Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用
 - 支持最近文档、Quick Open、多标签页、宽屏右侧固定大纲、页内查找替换与目录级批量替换。
 - 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择与 `.assets` 目录改名保护。
 - 提供本地历史命名检查点与 Diff 对比恢复、自动保存、崩溃恢复保护及应用内更新提示。
-- 支持离线多语种并行拼写检查、KaTeX 数学公式，以及 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
+- 支持 Windows 离线多语种并行拼写检查与 macOS 原生系统拼写检查、KaTeX 数学公式，以及 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
 - 支持专注模式、打字机模式和带语法高亮的源码模式。
 - 提供 Light / Dark / Paper 主题、语法高亮和可配置快捷键。
 - 支持图片粘贴命名模板、Excel/CSV/HTML 表格粘贴，以及安全移入回收站的孤儿图片清理。
