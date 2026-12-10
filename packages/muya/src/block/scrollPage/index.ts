@@ -6,6 +6,7 @@ import type TreeNode from '../base/treeNode';
 import type { IConstructor, TBlockPath } from '../types';
 import { BLOCK_DOM_PROPERTY, VIRTUAL_BLOCK_MOUNT_EVENT } from '../../config';
 import { stableSlug } from '../../state/getTOC';
+import { computeHeadingNumbers } from '../../state/headingNumbering';
 import { deepClone, isHTMLElement, isMouseEvent } from '../../utils';
 import { findScrollContainer } from '../../utils/dom';
 import logger from '../../utils/logger';
@@ -2522,6 +2523,38 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         for (const section of this._headingSections)
             this._syncHeadingToggle(section);
         this._collapseDomApplied = hasHiddenRanges;
+        this.syncHeadingNumbers();
+    }
+
+    syncHeadingNumbers(): void {
+        const enabled = this.muya.options.autoNumberingHeadings === true;
+        if (this._headingStructureDirty)
+            this._refreshHeadingSections();
+
+        if (!enabled) {
+            for (const section of this._headingSections) {
+                section.block.domNode?.removeAttribute('data-heading-number');
+            }
+            return;
+        }
+
+        const numbers = computeHeadingNumbers(
+            this._headingSections.map(section => ({
+                level: section.level,
+                nocount: section.block.domNode?.classList.contains('nocount') ?? false,
+            })),
+        );
+
+        for (let i = 0; i < this._headingSections.length; i += 1) {
+            const node = this._headingSections[i].block.domNode;
+            if (!node)
+                continue;
+            const num = numbers[i];
+            if (num)
+                node.setAttribute('data-heading-number', num);
+            else
+                node.removeAttribute('data-heading-number');
+        }
     }
 
     private _syncHeadingToggle(section: IHeadingSection): void {

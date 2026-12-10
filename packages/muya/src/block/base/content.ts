@@ -16,6 +16,7 @@ import {
     isKeyboardEvent,
     isMouseEvent,
 } from '../../utils';
+import { moveLineOrBlock } from './moveLineOrBlock';
 
 // import logger from './utils/logger'
 
@@ -846,6 +847,27 @@ class Content extends TreeNode {
                 });
                 return;
             }
+        }
+
+        if (
+            event.altKey
+            && !event.ctrlKey
+            && !event.metaKey
+            && !event.shiftKey
+            && (event.key === EVENT_KEYS.ArrowUp || event.key === EVENT_KEYS.ArrowDown)
+        ) {
+            if (this.isComposed || event.isComposing)
+                return;
+            if (this.blockName === 'table.cell.content') {
+                this.arrowHandler(event);
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            moveLineOrBlock(this, event.key === EVENT_KEYS.ArrowUp
+                ? 'up'
+                : 'down');
+            return;
         }
 
         if (this._wrapSelectionWithAutoPair(event))

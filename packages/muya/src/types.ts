@@ -56,6 +56,8 @@ export interface IMuyaOptions {
     disableHtml: boolean;
     /** Enable top-level block virtualization for large documents. */
     virtualizeLargeDocuments: boolean;
+    /** Compute and apply hierarchical `data-heading-number` attributes on headings. */
+    autoNumberingHeadings?: boolean;
     locale: {
         name: string;
         resource: {

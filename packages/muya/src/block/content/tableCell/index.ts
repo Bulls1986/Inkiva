@@ -163,12 +163,15 @@ class TableCellContent extends Format {
             : null;
 
         if (event.altKey && (event.key === EVENT_KEYS.ArrowUp || event.key === EVENT_KEYS.ArrowDown)) {
+            if (this.isComposed || event.isComposing)
+                return;
             event.preventDefault();
             event.stopPropagation();
             const targetRow = rowOffset + (event.key === EVENT_KEYS.ArrowUp
                 ? -1
                 : 1);
-            if (targetRow < 0 || targetRow >= table.rowCount)
+            // Never move the header row (rowOffset === 0) or move a data row across it.
+            if (rowOffset === 0 || targetRow <= 0 || targetRow >= table.rowCount)
                 return;
 
             const cursorBlock = table.moveRow(rowOffset, targetRow, offset);

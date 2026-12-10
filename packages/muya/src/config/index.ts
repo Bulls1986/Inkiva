@@ -316,6 +316,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     // Vertical spacing between ordinary paragraphs, expressed in em units.
     paragraphSpacing: 0.75,
     focusMode: false,
+    autoNumberingHeadings: false,
     markdown: '',
     // Whether to trim the beginning and ending empty line in code block when open markdown.
     trimUnnecessaryCodeBlockEmptyLines: false,

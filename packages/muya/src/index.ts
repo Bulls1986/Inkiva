@@ -5,6 +5,8 @@ export { de, en, es, fr, ja, ko, pt, tr, zhCN, zhTW } from './locales';
 
 export { Muya } from './muya';
 export type { ITocItem } from './state/getTOC';
+export { computeHeadingNumbers } from './state/headingNumbering';
+export type { IHeadingNumberingEntry } from './state/headingNumbering';
 export { default as HtmlToMarkdown } from './state/htmlToMarkdown';
 export type { MarkdownToHtml } from './state/markdownToHtml';
 type MarkdownToHtmlClass = typeof import('./state/markdownToHtml')['MarkdownToHtml'];

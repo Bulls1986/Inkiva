@@ -542,6 +542,11 @@ export class Muya {
         this.options.focusMode = focusMode;
     }
 
+    setAutoNumberingHeadings(enabled: boolean) {
+        this.options.autoNumberingHeadings = enabled;
+        this.editor.scrollPage?.syncHeadingNumbers();
+    }
+
     selectAll() {
         this.editor.selection.selectAll();
     }
