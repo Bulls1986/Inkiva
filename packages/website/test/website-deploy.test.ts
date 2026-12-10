@@ -10,6 +10,7 @@ test('website deployment reruns when a GitHub release is published or called by 
   assert.match(workflow, /release:\s*\n\s+types:\s*\[published\]/)
   assert.match(workflow, /workflow_call:/)
   assert.match(workflow, /expected_release_tag:/)
+  assert.match(workflow, /strict_release_gate:/)
   assert.match(workflow, /secrets:\s*\n\s+PAGES_DEPLOY_TOKEN:\s*\n\s+required:\s*true/)
 })
 
@@ -20,7 +21,11 @@ test('website deploy places concurrency at job level and preserves release publi
 
   assert.doesNotMatch(beforeJobs, /^concurrency:/m)
   assert.match(jobBlock, /\n  build-and-deploy:\n[\s\S]*?\n    concurrency:\n\s+group:\s*website-pages\n\s+cancel-in-progress:/)
-  assert.match(jobBlock, /cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'push'\s*\}\}/)
+  // Guard against simplifying to `github.event_name == 'push'`: workflow_call from push:tags inherits event_name=push
+  assert.match(
+    jobBlock,
+    /cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'push' && github\.ref_type == 'branch' && inputs\.expected_release_tag == ''\s*\}\}/
+  )
 })
 
 test('website build receives a GitHub token for release API requests', async () => {
@@ -45,10 +50,16 @@ test('website deploy verifies SEO output and enforces REQUIRED_STABLE_RELEASE (0
   assert.match(workflow, /if:\s*steps\.release_gate\.outputs\.publish\s*==\s*'true'/)
 })
 
-test('website deploy surfaces explicit warning on push and hard error on release/call/dispatch when publish=false', async () => {
+test('website deploy surfaces explicit warning on push and hard error on strict release/call/dispatch when publish=false', async () => {
   const workflow = (await readFile(workflowUrl, 'utf8')).replace(/\r\n/g, '\n')
 
   assert.match(workflow, /if:\s*steps\.release_gate\.outputs\.publish\s*!=\s*'true'/)
+  // Guard against branching on EVENT_NAME == 'push': workflow_call from push:tags inherits event_name=push
+  assert.match(
+    workflow,
+    /STRICT_GATE:\s*\$\{\{\s*github\.event_name == 'release' \|\| inputs\.strict_release_gate == true\s*\}\}/
+  )
+  assert.match(workflow, /if \[\[ "\$STRICT_GATE" == "true" \]\]/)
   assert.match(workflow, /::warning::/)
   assert.match(workflow, /::error::/)
   assert.match(workflow, /NOT PUBLISHED/)

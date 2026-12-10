@@ -16,17 +16,28 @@ on:
         required: false
         type: string
         default: ''
+      strict_release_gate:
+        description: 'Fail closed when deploy gate blocks publishing'
+        required: false
+        type: boolean
+        default: true
     secrets:
       PAGES_DEPLOY_TOKEN:
         required: true
   workflow_dispatch:
+    inputs:
+      strict_release_gate:
+        description: 'Fail closed when deploy gate blocks publishing'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     concurrency:
       group: website-pages
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+      cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' && inputs.expected_release_tag == '' }}
     permissions:
       contents: read
     steps:
@@ -102,6 +113,7 @@ jobs:
         if: steps.release_gate.outputs.publish != 'true'
         env:
           EVENT_NAME: ${{ github.event_name }}
+          STRICT_GATE: ${{ github.event_name == 'release' || inputs.strict_release_gate == true }}
           LATEST_TAG: ${{ steps.release_gate.outputs.release_tag }}
           REQUIRED_RELEASE: ${{ steps.release_gate.outputs.required_release }}
         run: |
@@ -109,14 +121,15 @@ jobs:
             echo "### Website Deploy Gate: NOT PUBLISHED"
             echo ""
             echo "- Event: \`${EVENT_NAME}\`"
+            echo "- Strict gate: \`${STRICT_GATE}\`"
             echo "- Latest stable release: \`${LATEST_TAG:-none}\`"
             echo "- Required stable release: \`>=${REQUIRED_RELEASE}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            echo "::warning::Website build succeeded, but GitHub Pages was NOT PUBLISHED (latest=${LATEST_TAG:-none}, required>=${REQUIRED_RELEASE})."
-            exit 0
+          if [[ "$STRICT_GATE" == "true" ]]; then
+            echo "::error::Website deploy blocked by stable release gate: NOT PUBLISHED (event=${EVENT_NAME}, latest=${LATEST_TAG:-none}, required>=${REQUIRED_RELEASE})."
+            exit 1
           fi
 
-          echo "::error::Website deploy blocked by stable release gate: NOT PUBLISHED (event=${EVENT_NAME}, latest=${LATEST_TAG:-none}, required>=${REQUIRED_RELEASE})."
-          exit 1
+          echo "::warning::Website build succeeded, but GitHub Pages was NOT PUBLISHED (latest=${LATEST_TAG:-none}, required>=${REQUIRED_RELEASE})."
+          exit 0

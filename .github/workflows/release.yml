@@ -283,5 +283,6 @@ jobs:
     uses: ./.github/workflows/website-deploy.yml
     with:
       expected_release_tag: ${{ github.ref_name }}
+      strict_release_gate: true
     secrets:
       PAGES_DEPLOY_TOKEN: ${{ secrets.PAGES_DEPLOY_TOKEN }}

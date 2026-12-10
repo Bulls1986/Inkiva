@@ -51,6 +51,7 @@ test('release workflow calls website-deploy for stable releases with explicit PA
   assert.match(deployJob, /if:\s*\$\{\{\s*!contains\(github\.ref_name,\s*'-'\)\s*\}\}/)
   assert.match(deployJob, /uses:\s*\.\/\.github\/workflows\/website-deploy\.yml/)
   assert.match(deployJob, /expected_release_tag:\s*\$\{\{\s*github\.ref_name\s*\}\}/)
+  assert.match(deployJob, /strict_release_gate:\s*true/)
   assert.match(deployJob, /PAGES_DEPLOY_TOKEN:\s*\$\{\{\s*secrets\.PAGES_DEPLOY_TOKEN\s*\}\}/)
   assert.doesNotMatch(deployJob, /secrets:\s*inherit/)
 })
