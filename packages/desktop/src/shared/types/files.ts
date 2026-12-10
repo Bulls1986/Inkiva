@@ -119,6 +119,8 @@ export interface FileChangeDetail {
 export interface TabOptions {
   selected?: boolean
   /** Transient navigation intent; not document content or persisted tab state. */
+  line?: number
+  column?: number
   navigationFragment?: string
   navigationSourceId?: string
   navigationSourceRevision?: number

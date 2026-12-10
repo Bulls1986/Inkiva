@@ -17,7 +17,12 @@ const cli = (): ParsedArgs => {
 
   const args = parseArgs(argv, true)
   if (args['--help']) {
-    write(`Usage: inkiva [commands] [path ...]
+    write(`Usage: inkiva [commands] [path[:line[:col]] ...]
+
+  Examples:
+        inkiva README.md
+        inkiva docs/spec.md:42
+        inkiva docs/spec.md:42:5
 
   Available commands:
 

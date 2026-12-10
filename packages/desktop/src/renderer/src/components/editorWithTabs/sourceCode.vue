@@ -14,6 +14,7 @@ import { pickAuthorImageLocation } from '@shared/pdf/authorImageDimensions'
 import bus, { type BusEvents } from '../../bus'
 import { storeToRefs } from 'pinia'
 import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
+import { clampLineNumber } from '../../util/lineNavigation'
 import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
@@ -357,6 +358,26 @@ const handleFileChange = (payload: unknown) => {
   }
 }
 
+const handleNavigateDocumentLine = (payload: unknown) => {
+  const cm = editor.value
+  if (!cm || !payload || typeof payload !== 'object') return
+  const { documentId, line, column } = payload as {
+    documentId?: string
+    line?: number
+    column?: number
+  }
+  if (!documentId || tabId.value !== documentId || typeof line !== 'number') return
+  const totalLines = Math.max(1, cm.lineCount())
+  const targetLine = clampLineNumber(line, totalLines) - 1
+  const lineTextLength = cm.getLine(targetLine)?.length ?? 0
+  const targetCh = Math.min(
+    lineTextLength,
+    Math.max(0, typeof column === 'number' && column > 0 ? Math.trunc(column) - 1 : 0)
+  )
+  cm.setCursor({ line: targetLine, ch: targetCh })
+  cm.scrollIntoView({ line: targetLine, ch: targetCh }, 120)
+}
+
 const handleInvalidateImageCache = () => {
   if (editor.value) {
     editor.value.invalidateImageCache()
@@ -623,6 +644,7 @@ onMounted(() => {
   bus.on('file-loaded', handleFileChange)
   bus.on('invalidate-image-cache', handleInvalidateImageCache)
   bus.on('file-changed', handleFileChange)
+  bus.on('navigate-document-line', handleNavigateDocumentLine)
   bus.on('selectAll', handleSelectAll)
   bus.on('undo', handleUndo)
   bus.on('redo', handleRedo)
@@ -670,6 +692,7 @@ onBeforeUnmount(() => {
   bus.off('file-loaded', handleFileChange)
   bus.off('invalidate-image-cache', handleInvalidateImageCache)
   bus.off('file-changed', handleFileChange)
+  bus.off('navigate-document-line', handleNavigateDocumentLine)
   bus.off('selectAll', handleSelectAll)
   bus.off('undo', handleUndo)
   bus.off('redo', handleRedo)

@@ -2469,6 +2469,14 @@ export const useEditorStore = defineStore('editor', {
       const { currentFile, tabs } = this
       const { pathname } = markdownDocument
       if (pathname) useRecentDocumentsStore().RECORD_FILE(pathname)
+      const requestedLine =
+        typeof options.line === 'number' && Number.isInteger(options.line) && options.line > 0
+          ? options.line
+          : undefined
+      const requestedColumn =
+        typeof options.column === 'number' && Number.isInteger(options.column) && options.column > 0
+          ? options.column
+          : undefined
       const existingTab = tabs.find((t) =>
         window.fileUtils.isSamePathSync(t.pathname, pathname ?? '')
       )
@@ -2477,6 +2485,13 @@ export const useEditorStore = defineStore('editor', {
         if (selected && options.navigationFragment && pathname) {
           bus.emit('navigate-document-fragment', {
             pathname, documentId: existingTab.id, fragment: options.navigationFragment
+          })
+        } else if (selected && requestedLine && pathname) {
+          bus.emit('navigate-document-line', {
+            pathname,
+            documentId: existingTab.id,
+            line: requestedLine,
+            ...(requestedColumn ? { column: requestedColumn } : {})
           })
         }
         return
@@ -2498,6 +2513,8 @@ export const useEditorStore = defineStore('editor', {
       const { markdown, isMixedLineEndings } = markdownDocument
       const { navigationFragment } = options
       const persistentOptions = { ...options }
+      delete persistentOptions.line
+      delete persistentOptions.column
       delete persistentOptions.navigationFragment
       delete persistentOptions.navigationSourceId
       delete persistentOptions.navigationSourceRevision
@@ -2523,6 +2540,13 @@ export const useEditorStore = defineStore('editor', {
         bus.emit('file-loaded', { id, markdown, cursor, contentAlreadyLoaded: true })
         if (navigationFragment && pathname) {
           bus.emit('navigate-document-fragment', { pathname, documentId: id, fragment: navigationFragment })
+        } else if (requestedLine && pathname) {
+          bus.emit('navigate-document-line', {
+            pathname,
+            documentId: id,
+            line: requestedLine,
+            ...(requestedColumn ? { column: requestedColumn } : {})
+          })
         }
       } else {
         this.tabs.push(docState)
