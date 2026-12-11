@@ -305,6 +305,11 @@
       "search": "搜索标题…",
       "expandAll": "展开全部",
       "collapseAll": "折叠全部",
+      "foldAllSections": "全部折叠正文 ({shortcut})",
+      "unfoldAllSections": "全部展开正文 ({shortcut})",
+      "foldedInEditor": "正文中已折叠 — 点击展开正文 ({shortcut})",
+      "foldSectionInEditor": "折叠正文此章节 ({shortcut})",
+      "unfoldSectionInEditor": "展开正文此章节 ({shortcut})",
       "noMatches": "没有匹配的标题",
       "empty": "文档中没有标题"
     },

@@ -306,6 +306,11 @@
       "search": "Search headings...",
       "expandAll": "Expand all",
       "collapseAll": "Collapse all",
+      "foldAllSections": "Fold all sections ({shortcut})",
+      "unfoldAllSections": "Unfold all sections ({shortcut})",
+      "foldedInEditor": "Collapsed in editor — click to expand ({shortcut})",
+      "foldSectionInEditor": "Fold section in editor ({shortcut})",
+      "unfoldSectionInEditor": "Unfold section in editor ({shortcut})",
       "noMatches": "No headings match your search.",
       "empty": "No headings in this document"
     },

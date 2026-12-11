@@ -268,5 +268,6 @@ export type BusEvents = {
   'view:toggle-section-fold': undefined
   'view:fold-all': undefined
   'view:unfold-all': undefined
+  'view:set-heading-collapsed': { slug: string; collapsed: boolean }
   'view:toggle-view-entry': ViewEntry
 }
