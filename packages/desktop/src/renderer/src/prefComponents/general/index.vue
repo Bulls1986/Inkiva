@@ -100,6 +100,18 @@
           :bool="openedFilesInSidebar"
           :on-change="(value) => onSelectChange('openedFilesInSidebar', value)"
         />
+        <bool
+          :description="t('preferences.general.sidebar.showHiddenFiles')"
+          :notes="t('preferences.general.sidebar.showHiddenFilesNotes')"
+          :bool="treeShowHiddenFiles"
+          :on-change="(value) => onSelectChange('treeShowHiddenFiles', value)"
+        />
+        <bool
+          :description="t('preferences.general.sidebar.searchIncludeHidden')"
+          :notes="t('preferences.general.sidebar.searchIncludeHiddenNotes')"
+          :bool="searchIncludeHidden"
+          :on-change="(value) => onSelectChange('searchIncludeHidden', value)"
+        />
 
         <text-box
           :description="t('preferences.general.sidebar.excludePatterns')"
@@ -245,7 +257,9 @@ const {
   fileSortBy,
   fileSortOrder,
   language,
-  openedFilesInSidebar
+  openedFilesInSidebar,
+  treeShowHiddenFiles,
+  searchIncludeHidden
 } = storeToRefs(preferenceStore)
 
 const startUpAction = computed<string>({

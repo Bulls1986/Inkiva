@@ -32,6 +32,8 @@
   --text-secondary: #59636e;
   --text-tertiary: #7b8794;
   --text-disabled: #aab2bb;
+  --tree-hidden-item-text: #6E7885;
+  --tree-hidden-item-icon: #919BA6;
   --figure-caption-text: #59636E;
   --figure-caption-fallback-bg: #F4F6F8;
 
@@ -201,6 +203,8 @@
   --text-secondary: #aeb6c2;
   --text-tertiary: #7f8996;
   --text-disabled: #5d6672;
+  --tree-hidden-item-text: #87919E;
+  --tree-hidden-item-icon: #6D7784;
   --figure-caption-text: #9CA5B2;
   --figure-caption-fallback-bg: #22252B;
 
@@ -279,6 +283,8 @@
   --text-secondary: #666A70;
   --text-tertiary: #8A9096;
   --text-disabled: #B1B5B9;
+  --tree-hidden-item-text: #7A8087;
+  --tree-hidden-item-icon: #989EA4;
   --figure-caption-text: #666A70;
   --figure-caption-fallback-bg: #EFEFE9;
 

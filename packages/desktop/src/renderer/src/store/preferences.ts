@@ -46,6 +46,7 @@ export interface PreferencesState {
   lastOpenedFolder: string
   treePathExcludePatterns: string[]
   treeShowHiddenFiles: boolean
+  preferencesHydrated: boolean
   language: string
   shortcutStyle: ShortcutStyle | string
 
@@ -180,6 +181,7 @@ export const usePreferencesStore = defineStore('preferences', {
     lastOpenedFolder: '',
     treePathExcludePatterns: [],
     treeShowHiddenFiles: false,
+    preferencesHydrated: false,
     language: 'zh-CN',
     shortcutStyle: 'typora',
 
@@ -307,6 +309,11 @@ export const usePreferencesStore = defineStore('preferences', {
       const lang = (preference as { language?: string }).language
       if (lang && lang !== oldLanguage) {
         setLanguage(lang)
+      }
+      // Only mark preferences hydrated when a payload carrying treeShowHiddenFiles arrives,
+      // because mt::user-preference is also used by userData responses/broadcasts that omit it.
+      if (typeof (preference as { treeShowHiddenFiles?: unknown }).treeShowHiddenFiles === 'boolean') {
+        this.preferencesHydrated = true
       }
     },
 

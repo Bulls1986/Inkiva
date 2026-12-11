@@ -222,7 +222,8 @@
       "paste": "Paste",
       "rename": "Rename",
       "moveToTrash": "Move To Trash",
-      "showInFolder": "Show In Folder"
+      "showInFolder": "Show In Folder",
+      "toggleHiddenFiles": "Toggle Show Hidden Files and Folders"
     },
     "tabs": {
       "close": "Close",
@@ -296,7 +297,9 @@
       "emptyProject": "Empty project",
       "noFolderDescription": "Open a local folder to browse and switch Markdown files here.",
       "createFile": "Create File",
-      "openFolder": "Open Folder"
+      "openFolder": "Open Folder",
+      "showHiddenFiles": "Show files and folders starting with \".\" (excluding .git)",
+      "hideHiddenFiles": "Hide files and folders starting with \".\""
     },
     "toc": {
       "title": "Outline",
@@ -763,6 +766,10 @@
         "title": "Sidebar",
         "wrapTextInToc": "Wrap text in table of contents",
         "showOpenedFiles": "Show opened files",
+        "showHiddenFiles": "Show hidden files and dot-folders in file tree",
+        "showHiddenFilesNotes": "Displays files and folders starting with \".\" (such as .github, .claude); .git/ and node_modules/ are always ignored.",
+        "searchIncludeHidden": "Include hidden files and folders in global search",
+        "searchIncludeHiddenNotes": "Controlled independently from the file tree toggle to avoid unintended batch replacements in dot-folders.",
         "excludePatterns": "Exclude patterns",
         "excludePatternsNotes": "Exclude patterns (Notes)",
         "fileSortBy": {
@@ -1070,6 +1077,9 @@
     "copyrightContributors": "Thanks to GitHub contributors"
   },
   "commands": {
+    "sidebar": {
+      "toggleHiddenFiles": "Sidebar: Toggle Show Hidden Files"
+    },
     "mt": {
       "hide": "Hide Inkiva",
       "hideOthers": "Hide Others"

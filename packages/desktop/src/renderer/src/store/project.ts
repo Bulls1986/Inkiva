@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { addFile, unlinkFile, addDirectory, unlinkDirectory, resortTree, updateFileMtime } from './treeCtrl'
+import { addFile, unlinkFile, addDirectory, unlinkDirectory, resortTree, updateFileMtime, pruneHiddenNodes } from './treeCtrl'
+import { isHiddenTreeItem } from '../components/sideBar/hiddenFiles'
 import { usePreferencesStore } from './preferences'
 import bus from '../bus'
 import { create, paste, rename, type FileCreateType, type PasteOptions } from '../util/fileSystem'
@@ -118,6 +119,15 @@ export const useProjectStore = defineStore('project', () => {
     }
   )
 
+  watch(
+    [() => preferencesStore.treeShowHiddenFiles, () => preferencesStore.preferencesHydrated],
+    ([showHidden, hydrated]) => {
+      if (hydrated !== false && !showHidden && projectTree.value) {
+        pruneHiddenNodes(projectTree.value)
+      }
+    }
+  )
+
   function OPEN_PROJECT(
     pathname: string,
     { scheduleBufferUpdate = true }: OpenProjectOptions = {}
@@ -187,6 +197,15 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function _processTreeEvent(type: string, change: TreeChange): void {
+    if (
+      (type === 'add' || type === 'addDir') &&
+      preferencesStore.preferencesHydrated !== false &&
+      !preferencesStore.treeShowHiddenFiles &&
+      change?.pathname &&
+      isHiddenTreeItem(change.pathname, projectTree.value?.pathname)
+    ) {
+      return
+    }
     const editorStore = useEditorStore()
     switch (type) {
       case 'add': {

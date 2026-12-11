@@ -4,7 +4,9 @@
       ref="folderEl"
       class="folder-name"
       :style="{ 'padding-left': `${depth * 6 + 10}px` }"
-      :class="[{ active: folder.id === activeItem.id }]"
+      :class="[
+        { active: folder.id === activeItem.id, 'is-hidden-item': isHiddenFolder }
+      ]"
       :title="folder.pathname"
       role="button"
       tabindex="0"
@@ -75,6 +77,7 @@ import bus from '../../bus'
 import File from './treeFile.vue'
 import { ArrowRight } from '@element-plus/icons-vue'
 import type { TreeFolderNode } from './types'
+import { isHiddenTreeItem } from './hiddenFiles'
 
 const props = defineProps<{
   folder: TreeFolderNode
@@ -105,6 +108,11 @@ const { renameCache } = storeToRefs(projectStore)
 const { createCache } = storeToRefs(projectStore)
 const { activeItem } = storeToRefs(projectStore)
 const { clipboard } = storeToRefs(projectStore)
+const { projectTree } = storeToRefs(projectStore)
+
+const isHiddenFolder = computed<boolean>(() =>
+  isHiddenTreeItem(props.folder.pathname, projectTree.value?.pathname)
+)
 
 const handleInputFocus = (): void => {
   // Only the folder that is the create target reacts. Expand it FIRST so the
@@ -200,6 +208,15 @@ onMounted(() => {
     &:focus-visible {
       outline: none;
       box-shadow: var(--focus-ring);
+    }
+    &.is-hidden-item {
+      color: var(--tree-hidden-item-text);
+      & > .icon-arrow {
+        color: var(--tree-hidden-item-icon);
+      }
+      &.active {
+        color: var(--color-accent-text);
+      }
     }
   }
 }

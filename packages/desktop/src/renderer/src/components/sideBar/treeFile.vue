@@ -10,7 +10,11 @@
     :aria-disabled="file.isMarkdown ? undefined : 'true'"
     :style="{ 'padding-left': `${depth * 6 + 10}px`, opacity: file.isMarkdown ? 1 : 0.75 }"
     :class="[
-      { current: currentFile?.pathname === file.pathname, active: file.id === activeItem.id }
+      {
+        current: currentFile?.pathname === file.pathname,
+        active: file.id === activeItem.id,
+        'is-hidden-item': isHiddenFile
+      }
     ]"
     @click="handleFileClick"
     @keydown="handleFileKeydown"
@@ -30,7 +34,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
@@ -38,6 +42,7 @@ import FileIcon from './icon.vue'
 import { showContextMenu } from '../../contextMenu/sideBar'
 import bus from '../../bus'
 import type { TreeFileNode } from './types'
+import { isHiddenTreeItem } from './hiddenFiles'
 
 const props = defineProps<{
   file: TreeFileNode
@@ -54,7 +59,12 @@ const renameInput = ref<HTMLInputElement | null>(null)
 const { renameCache } = storeToRefs(projectStore)
 const { activeItem } = storeToRefs(projectStore)
 const { clipboard } = storeToRefs(projectStore)
+const { projectTree } = storeToRefs(projectStore)
 const { currentFile, tabs } = storeToRefs(editorStore)
+
+const isHiddenFile = computed<boolean>(() =>
+  isHiddenTreeItem(props.file.pathname, projectTree.value?.pathname)
+)
 
 // from fileMixins
 const handleFileClick = (): void => {
@@ -148,6 +158,19 @@ onMounted(() => {
 
 .side-bar-file.active > span {
   color: var(--text-primary);
+}
+
+.side-bar-file.is-hidden-item {
+  color: var(--tree-hidden-item-text);
+}
+
+.side-bar-file.is-hidden-item :deep(.file-icon) {
+  color: var(--tree-hidden-item-icon);
+}
+
+.side-bar-file.is-hidden-item.current > span,
+.side-bar-file.is-hidden-item.active > span {
+  color: var(--color-accent-text);
 }
 input.rename {
   height: 22px;

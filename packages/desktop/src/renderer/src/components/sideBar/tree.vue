@@ -95,6 +95,55 @@
             projectTree.name
           }}</span>
         </button>
+        <div class="tree-title-actions">
+          <button
+            type="button"
+            class="tree-action-button tree-hidden-toggle"
+            :class="{ active: treeShowHiddenFiles }"
+            :aria-pressed="treeShowHiddenFiles"
+            :aria-label="treeShowHiddenFiles ? t('sideBar.tree.hideHiddenFiles') : t('sideBar.tree.showHiddenFiles')"
+            :title="treeShowHiddenFiles ? t('sideBar.tree.hideHiddenFiles') : t('sideBar.tree.showHiddenFiles')"
+            @click.stop="toggleHiddenFiles()"
+          >
+            <svg
+              v-if="treeShowHiddenFiles"
+              class="hidden-toggle-icon"
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z" />
+              <circle
+                cx="8"
+                cy="8"
+                r="1.8"
+              />
+            </svg>
+            <svg
+              v-else
+              class="hidden-toggle-icon"
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2.2 2.2 13.8 13.8" />
+              <path d="M6.4 4.2A6.8 6.8 0 0 1 8 4c4.1 0 6.5 4 6.5 4a11.7 11.7 0 0 1-2.2 2.6" />
+              <path d="M9.6 11.8A6.8 6.8 0 0 1 8 12c-4.1 0-6.5-4-6.5-4a11.7 11.7 0 0 1 2.7-3" />
+            </svg>
+          </button>
+        </div>
       </div>
       <div
         v-show="showDirectories"
@@ -249,7 +298,7 @@ const preferencesStore = usePreferencesStore()
 // Computed properties
 const { createCache } = storeToRefs(projectStore)
 const { clipboard } = storeToRefs(projectStore)
-const { openedFilesInSidebar } = storeToRefs(preferencesStore)
+const { openedFilesInSidebar, treeShowHiddenFiles } = storeToRefs(preferencesStore)
 
 // The createCache state is `{ dirname, type }` while an input is shown, and
 // `{}` otherwise. Expose a typed accessor for the template so we don't have
@@ -304,6 +353,13 @@ const toggleDirectories = (): void => {
   localStorage.setItem(SHOW_DIRECTORIES_KEY, String(showDirectories.value))
 }
 
+const toggleHiddenFiles = (): void => {
+  preferencesStore.SET_SINGLE_PREFERENCE({
+    type: 'treeShowHiddenFiles',
+    value: !treeShowHiddenFiles.value
+  })
+}
+
 // From createFileOrDirectoryMixins
 const handleInputFocus = (): void => {
   nextTick(() => {
@@ -344,6 +400,7 @@ const handleDocumentKeydown = (event: Event): void => {
 
 onMounted(() => {
   bus.on('SIDEBAR::show-new-input', handleInputFocus)
+  bus.on('SIDEBAR::toggle-hidden-files', toggleHiddenFiles)
   removeGlobalListeners = attachSidebarGlobalListeners(document, {
     click: handleDocumentClick,
     contextmenu: handleDocumentContextMenu,
@@ -353,6 +410,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   bus.off('SIDEBAR::show-new-input', handleInputFocus)
+  bus.off('SIDEBAR::toggle-hidden-files', toggleHiddenFiles)
   removeGlobalListeners?.()
   removeGlobalListeners = null
 })
@@ -506,9 +564,63 @@ onBeforeUnmount(() => {
 }
 
 .project-tree > .title {
-  padding-right: 15px;
+  padding-right: 8px;
   display: flex;
   align-items: center;
+  gap: 4px;
+}
+
+.tree-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tree-hidden-toggle {
+  position: relative;
+  opacity: 1;
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  margin-left: 0;
+  color: var(--icon-secondary);
+  background: transparent;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.tree-hidden-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+.tree-hidden-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--icon-primary);
+}
+
+.tree-hidden-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tree-hidden-toggle.active {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.tree-hidden-toggle:disabled {
+  opacity: 0.45;
+  color: var(--icon-disabled);
+  cursor: not-allowed;
+}
+
+.tree-hidden-toggle > .hidden-toggle-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
 }
 
 .project-tree > .tree-wrapper {

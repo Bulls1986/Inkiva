@@ -7,7 +7,8 @@ import {
   getPASTE,
   getRENAME,
   getDELETE,
-  getShowInFolder
+  getShowInFolder,
+  getToggleHiddenFiles
 } from './menuItems'
 import { popupContextMenu, type ContextMenuItem } from '../popupMenu'
 
@@ -26,7 +27,8 @@ export const showContextMenu = (
     getRENAME(),
     getDELETE(),
     SEPARATOR,
-    getShowInFolder()
+    getShowInFolder(),
+    getToggleHiddenFiles()
   ]
 
   // PASTE entry (index 5) toggles based on the cached source path.
