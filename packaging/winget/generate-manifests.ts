@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const TEMPLATE_FILES = [
   'Bulls1986.Inkiva.yaml',
@@ -79,11 +80,17 @@ const parseArgs = (argv: string[]): Map<string, string> => {
   return args
 }
 
-const isMain =
-  process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)
+export const isMainEntrypoint = (
+  moduleUrl: string,
+  argv1: string | undefined = process.argv[1],
+  windowsMode = process.platform === 'win32'
+): boolean => {
+  if (!argv1) return false
+  const pathImpl = windowsMode ? path.win32 : path
+  return pathImpl.resolve(argv1) === pathImpl.resolve(fileURLToPath(moduleUrl, { windows: windowsMode }))
+}
 
-if (isMain) {
+if (isMainEntrypoint(import.meta.url)) {
   try {
     const args = parseArgs(process.argv.slice(2))
     const repoRoot = process.cwd()

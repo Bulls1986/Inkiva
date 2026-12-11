@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { refreshWindowsUpdateMetadata } from './refreshWindowsUpdateMetadata.ts'
+import {
+  isMainEntrypoint,
+  refreshWindowsUpdateMetadata
+} from './refreshWindowsUpdateMetadata.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 const sha512 = (value: Buffer): string => createHash('sha512').update(value).digest('base64')
@@ -125,6 +128,63 @@ test('rebuilds blockmap and refreshes latest.yml after signing so verifyUpdateAr
       }
     )
     assert.equal(verify.status, 0, `${verify.stdout}\n${verify.stderr}`)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('isMainEntrypoint handles Windows drive-letter file URLs and CLI subprocess invocation', async() => {
+  assert.equal(
+    isMainEntrypoint(
+      'file:///D:/repo/scripts/refreshWindowsUpdateMetadata.ts',
+      'D:\\repo\\scripts\\refreshWindowsUpdateMetadata.ts',
+      true
+    ),
+    true
+  )
+  assert.equal(
+    isMainEntrypoint(
+      'file:///D:/repo/scripts/refreshWindowsUpdateMetadata.ts',
+      'D:\\repo\\scripts\\other.ts',
+      true
+    ),
+    false
+  )
+  assert.equal(
+    isMainEntrypoint('file:///D:/repo/scripts/refreshWindowsUpdateMetadata.ts', undefined, true),
+    false
+  )
+
+  const root = await mkdtemp(path.join(tmpdir(), 'inkiva-win-cli-'))
+  try {
+    const setupName = 'inkiva-win-x64-0.11.0-setup.exe'
+    const setupBytes = Buffer.from('cli-signed-installer')
+    await writeFile(path.join(root, setupName), setupBytes)
+    await writeFile(
+      path.join(root, 'latest.yml'),
+      [
+        'version: 0.11.0',
+        'files:',
+        `  - url: ${setupName}`,
+        '    sha512: stale-sha512',
+        '    size: 1',
+        `path: ${setupName}`,
+        'sha512: stale-sha512',
+        ''
+      ].join('\n')
+    )
+
+    const cli = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/refreshWindowsUpdateMetadata.ts', root],
+      { cwd: repositoryRoot, encoding: 'utf8' }
+    )
+    assert.equal(cli.status, 0, `${cli.stdout}\n${cli.stderr}`)
+    assert.match(cli.stdout, /Refreshed Windows blockmap/)
+
+    const updatedLatest = await readFile(path.join(root, 'latest.yml'), 'utf8')
+    assert.match(updatedLatest, new RegExp(sha512(setupBytes).replace(/[+/=]/g, '\\$&')))
+    assert.match(updatedLatest, new RegExp(`size: ${setupBytes.length}`))
   } finally {
     await rm(root, { recursive: true, force: true })
   }

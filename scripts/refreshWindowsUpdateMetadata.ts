@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 type BlockMapData = {
   size: number
@@ -190,11 +190,17 @@ export const refreshWindowsUpdateMetadata = async({
   }
 }
 
-const isMain =
-  process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)
+export const isMainEntrypoint = (
+  moduleUrl: string,
+  argv1: string | undefined = process.argv[1],
+  windowsMode = process.platform === 'win32'
+): boolean => {
+  if (!argv1) return false
+  const pathImpl = windowsMode ? path.win32 : path
+  return pathImpl.resolve(argv1) === pathImpl.resolve(fileURLToPath(moduleUrl, { windows: windowsMode }))
+}
 
-if (isMain) {
+if (isMainEntrypoint(import.meta.url)) {
   const distDir = process.argv[2] ?? 'dist'
   refreshWindowsUpdateMetadata({ distDir })
     .then((result) => {

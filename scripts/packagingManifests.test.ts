@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -7,7 +8,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   extractInstallerSha256,
-  generateWingetManifests
+  generateWingetManifests,
+  isMainEntrypoint
 } from '../packaging/winget/generate-manifests.ts'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
@@ -42,7 +44,10 @@ test('release.yml parses cleanly and enforces post-signing metadata and smoke ga
   assert.ok(parsed.jobs?.['package-smoke'])
   assert.ok(parsed.jobs?.release)
 
-  assert.match(workflowRaw, /signpath\/github-action-submit-signing-request@v2/)
+  assert.match(
+    workflowRaw,
+    /signpath\/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627/
+  )
   assert.match(workflowRaw, /refreshWindowsUpdateMetadata\.ts/)
   assert.match(workflowRaw, /smokeWindowsPackage\.ps1 dist -RequireSigned/)
   assert.match(workflowRaw, /assembleReleaseArtifacts\.ts/)
@@ -138,4 +143,58 @@ test('Scoop manifest template is valid JSON and targets portable Windows ZIP', a
   assert.equal(scoop.checkver.github, 'https://github.com/Bulls1986/Inkiva')
   assert.match(scoop.autoupdate.architecture['64bit'].url, /inkiva-win-x64-\$version\.zip$/)
   assert.equal(scoop.autoupdate.architecture['64bit'].hash.url, '$baseurl/SHA256SUMS.txt')
+})
+
+test('generate-manifests.ts handles Windows drive-letter URLs and CLI subprocess invocation', async() => {
+  assert.equal(
+    isMainEntrypoint(
+      'file:///D:/repo/packaging/winget/generate-manifests.ts',
+      'D:\\repo\\packaging\\winget\\generate-manifests.ts',
+      true
+    ),
+    true
+  )
+  assert.equal(
+    isMainEntrypoint(
+      'file:///D:/repo/packaging/winget/generate-manifests.ts',
+      'D:\\repo\\packaging\\winget\\other.ts',
+      true
+    ),
+    false
+  )
+
+  const tempRoot = await mkdtemp(path.join(tmpdir(), 'inkiva-winget-cli-'))
+  try {
+    const version = '0.11.0'
+    const digest = 'b'.repeat(64)
+    const checksumsFile = path.join(tempRoot, 'SHA256SUMS.txt')
+    const outDir = path.join(tempRoot, 'out')
+    await writeFile(checksumsFile, `${digest}  inkiva-win-x64-${version}-setup.exe\n`, 'utf8')
+
+    const cli = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'packaging/winget/generate-manifests.ts',
+        '--version',
+        version,
+        '--checksums',
+        checksumsFile,
+        '--out',
+        outDir
+      ],
+      { cwd: repositoryRoot, encoding: 'utf8' }
+    )
+    assert.equal(cli.status, 0, `${cli.stdout}\n${cli.stderr}`)
+    assert.match(cli.stdout, /Generated 3 WinGet manifest files/)
+
+    const installerYaml = await readFile(
+      path.join(outDir, 'Bulls1986.Inkiva.installer.yaml'),
+      'utf8'
+    )
+    assert.match(installerYaml, new RegExp(`InstallerSha256: ${digest.toUpperCase()}`))
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true })
+  }
 })

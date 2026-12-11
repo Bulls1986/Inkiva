@@ -176,7 +176,7 @@ jobs:
 
       - name: Sign Windows unpacked executable (SignPath)
         if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -204,7 +204,7 @@ jobs:
 
       - name: Sign Windows NSIS installer (SignPath)
         if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
