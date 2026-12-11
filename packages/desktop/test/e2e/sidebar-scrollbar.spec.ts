@@ -125,7 +125,27 @@ test('sidebar scrollbars stay clear of the resize handle at every size and zoom'
       // Click the track *below* the thumb (the thumb sits at the top at scrollTop 0).
       const thumbRatio = Math.min(1, panel.clientH / panel.scrollH)
       const thumbBottom = panel.rect.t + (panel.rect.b - panel.rect.t) * thumbRatio
-      const y = Math.min(panel.rect.b - 20, thumbBottom + 40)
+      // At >=200% zoom (`setZoomFactor(2)`), upper-track clicks (y <= 190 at scrollTop 0)
+      // fall into Chromium's non-scrolling top/thumb hit zone (verified empirically:
+      // initSt=0 y=190 -> 0, y=200..220 -> 208; initSt=500 y=129.7 -> 708.5 page-down,
+      // refuting page-up). Sample the lower-track midpoint at >=2x zoom while keeping
+      // all other zoom scenarios unchanged.
+      const rawY = scenario.zoom >= 2
+        ? Math.max(thumbBottom + 40, panel.rect.t + (panel.rect.b - panel.rect.t) * 0.65)
+        : thumbBottom + 40
+      const y = Math.min(panel.rect.b - 20, rawY)
+      // Guardrail: verify (x, y) lies strictly inside the scrollbar gutter geometry
+      // and resolves to the scroll container (::-webkit-scrollbar is not a separate DOM node).
+      expect(x, scenario.name + ': click x must stay inside scrollbar gutter').toBeGreaterThanOrEqual(panel.rect.r - panel.scrollbarW)
+      expect(x, scenario.name + ': click x must stay clear of resize handle').toBeLessThan(drag.l)
+      expect(y, scenario.name + ': click y must stay below thumb').toBeGreaterThan(thumbBottom)
+      expect(y, scenario.name + ': click y must stay above panel bottom').toBeLessThan(panel.rect.b)
+      const hitPanel = await page.evaluate(({ cx, cy, cls }) => {
+        const el = document.elementFromPoint(cx, cy)
+        const expectedCls = cls.split(' ')[0]
+        return el ? { matchesPanel: el.classList.contains(expectedCls), cls: el.className } : null
+      }, { cx: x, cy: y, cls: panel.cls })
+      expect(hitPanel?.matchesPanel, scenario.name + ': click point must resolve to scroll container, got ' + hitPanel?.cls).toBe(true)
       await page.mouse.click(x, y)
       await page.waitForTimeout(300)
       const after = await scrollTopOf(page, panel.cls)
