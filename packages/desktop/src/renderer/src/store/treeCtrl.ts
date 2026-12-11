@@ -1,5 +1,6 @@
 import { getUniqueId } from '../util'
 import { PATH_SEPARATOR } from '../config'
+import { isHiddenTreeItem } from '../components/sideBar/hiddenFiles'
 
 // Helper module (NOT a Pinia store): file-tree mutation helpers.
 
@@ -254,4 +255,21 @@ export const unlinkDirectory = (tree: TreeFolder, dir: { pathname: string }): vo
   if (index !== -1) {
     currentFolder.splice(index, 1)
   }
+}
+
+/**
+ * Remove hidden dot-files and dot-directories from the tree in place while
+ * keeping non-hidden folders and their expanded state intact.
+ */
+export const pruneHiddenNodes = (tree: TreeFolder, rootPathname: string = tree.pathname): void => {
+  tree.files = tree.files.filter((file) => !isHiddenTreeItem(file.pathname, rootPathname))
+  const keptFolders: TreeFolder[] = []
+  for (const folder of tree.folders) {
+    if (isHiddenTreeItem(folder.pathname, rootPathname)) {
+      continue
+    }
+    pruneHiddenNodes(folder, rootPathname)
+    keptFolders.push(folder)
+  }
+  tree.folders = keptFolders
 }
