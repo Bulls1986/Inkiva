@@ -405,9 +405,12 @@ export class ParagraphFrontButton {
         const paddingTop = Number.parseFloat(styles.paddingTop);
 
         const isLooseList = isOrderOrBulletList(block) && block.meta.loose;
-        const dynamicMainAxis = isLooseList
-            ? paddingTop * 2
-            : paddingTop;
+        const isHeading = block.blockName === 'atx-heading' || block.blockName === 'setext-heading';
+        const dynamicMainAxis = isHeading
+            ? 50
+            : isLooseList
+                ? paddingTop * 2
+                : paddingTop;
 
         // Extract offset values, handling both number and object types
         let crossAxisValue = 0;

@@ -231,6 +231,7 @@ export interface EditorState {
   listToc: TocItem[]
   toc: TocTreeNode[]
   activeTocSlug: string | null
+  headingCollapseBySlug: Record<string, { collapsed: boolean; collapsible: boolean }>
   batchReplaceProtectedTabIds: Record<string, number>
 }
 
@@ -304,6 +305,7 @@ export const useEditorStore = defineStore('editor', {
     listToc: [], // Used for equal check and for searching for the correct github-slug to jump to
     toc: [],
     activeTocSlug: null,
+    headingCollapseBySlug: {},
     batchReplaceProtectedTabIds: {}
   }),
 
@@ -2673,6 +2675,20 @@ export const useEditorStore = defineStore('editor', {
       if (!this.currentFile) return
       this.currentFile.tocCollapsedKeys = [...new Set(keys.filter((key) => !!key))]
       debouncedSendBufferedState()
+    },
+
+    SET_HEADING_COLLAPSE_STATE(
+      state: ReadonlyArray<{ key: string; level?: number; collapsed: boolean; collapsible?: boolean }>
+    ): void {
+      const next: Record<string, { collapsed: boolean; collapsible: boolean }> = {}
+      for (const entry of state) {
+        if (!entry.key) continue
+        next[entry.key] = {
+          collapsed: Boolean(entry.collapsed),
+          collapsible: entry.collapsible ?? true
+        }
+      }
+      this.headingCollapseBySlug = next
     },
 
     // Content change from realtime preview editor and source code editor

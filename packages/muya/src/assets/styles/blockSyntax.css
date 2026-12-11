@@ -146,15 +146,15 @@
 .mu-container h6 > .mu-copy-header-link {
     position: absolute;
     top: 0;
-    left: -40px;
+    left: -48px;
 
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
 
-    transform: translateY(calc(0.7em - 9px));
+    transform: translateY(calc(0.7em - 10px));
     cursor: pointer;
 
     opacity: 0;
@@ -201,13 +201,13 @@
 .mu-container h6 > .mu-heading-collapse-toggle {
     position: absolute;
     top: 0;
-    left: -22px;
+    left: -24px;
 
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
     padding: 0;
 
     color: var(--text-secondary, var(--editor-color-50));
@@ -216,10 +216,10 @@
 
     border: 0;
 
-    transform: translateY(calc(0.7em - 9px));
+    transform: translateY(calc(0.7em - 11px));
     cursor: pointer;
 
-    opacity: 0;
+    opacity: var(--heading-fold-resting-opacity, 0.32);
 
     transition:
         opacity var(--motion-fast, 120ms) ease,
@@ -242,7 +242,7 @@
 .mu-container h4 > .mu-heading-collapse-toggle:focus-visible,
 .mu-container h5 > .mu-heading-collapse-toggle:focus-visible,
 .mu-container h6 > .mu-heading-collapse-toggle:focus-visible {
-    opacity: 0.75;
+    opacity: var(--heading-fold-hover-opacity, 0.78);
 }
 
 .mu-container h1 > .mu-heading-collapse-toggle:hover,
@@ -256,6 +256,21 @@
     opacity: 1;
 }
 
+@media (hover: none), (pointer: coarse) {
+    .mu-container h1 > .mu-heading-collapse-toggle,
+    .mu-container h2 > .mu-heading-collapse-toggle,
+    .mu-container h3 > .mu-heading-collapse-toggle,
+    .mu-container h4 > .mu-heading-collapse-toggle,
+    .mu-container h5 > .mu-heading-collapse-toggle,
+    .mu-container h6 > .mu-heading-collapse-toggle {
+        width: 24px;
+        height: 24px;
+        min-width: 24px;
+        min-height: 24px;
+        opacity: var(--heading-fold-coarse-opacity, 0.65);
+    }
+}
+
 .mu-heading-collapse-toggle::before {
     font-size: 13px;
     line-height: 1;
@@ -264,11 +279,45 @@
 }
 
 .mu-heading-collapse-toggle.is-collapsed {
+    color: var(--heading-fold-collapsed-color, var(--color-accent, #0B63E5));
     opacity: 1;
 }
 
 .mu-heading-collapse-toggle.is-collapsed::before {
     content: '▸';
+}
+
+.mu-container :is(h1, h2, h3, h4, h5, h6).mu-heading-collapsed > .mu-content {
+    display: inline;
+}
+
+.mu-heading-collapse-ellipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    margin-left: 8px;
+    padding: 0 6px;
+
+    color: var(--heading-fold-ellipsis-text, #084DB5);
+    font-size: 12px;
+    line-height: 1;
+    vertical-align: middle;
+
+    background: var(--heading-fold-ellipsis-bg, rgb(11 99 229 / 8%));
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--motion-fast, 120ms) ease;
+}
+
+.mu-heading-collapse-ellipsis:hover {
+    background: var(--color-accent-selected, rgb(11 99 229 / 14%));
+}
+
+.mu-heading-collapse-ellipsis[hidden] {
+    display: none !important;
 }
 
 .mu-heading-collapse-toggle-hidden {

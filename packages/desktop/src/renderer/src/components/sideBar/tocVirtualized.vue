@@ -36,6 +36,7 @@
             :style="{ paddingLeft: `${row.depth * 10 + 8}px` }"
             @mousedown.prevent
             @click="handleRowClick(row)"
+            @contextmenu.prevent="emit('node-contextmenu', { event: $event, data: row })"
           >
             <button
               v-if="row.hasChildren"
@@ -62,6 +63,54 @@
             >
               {{ row.label }}
             </span>
+            <button
+              v-if="isSectionCollapsed(row.key)"
+              type="button"
+              class="toc-node-folded-badge"
+              data-testid="toc-node-folded-badge"
+              :title="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+              :aria-label="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+              @mousedown.prevent.stop
+              @click.stop="emit('set-section-collapsed', { slug: String(row.slug), collapsed: false })"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 4l4 4-4 4" />
+              </svg>
+            </button>
+            <button
+              v-else-if="isSectionCollapsible(row.key)"
+              type="button"
+              class="toc-node-fold-btn"
+              data-testid="toc-node-fold-btn"
+              :title="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
+              :aria-label="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
+              @mousedown.prevent.stop
+              @click.stop="emit('set-section-collapsed', { slug: String(row.slug), collapsed: true })"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6l4 4 4-4" />
+              </svg>
+            </button>
           </div>
         </div>
       </div>
@@ -75,19 +124,39 @@ import { calculateVirtualWindow } from '@/util/virtualization'
 import { createTocRowModel, type VirtualTocRow } from '@/util/tocVirtualization'
 import type { KeyedTocNode } from '@/util/tocKeys'
 import { ArrowRight } from '@element-plus/icons-vue'
+import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{
-  nodes: readonly KeyedTocNode[]
-  expandedKeys: readonly string[]
-  activeTocSlug: unknown
-  wordWrap: boolean
-}>()
+const { t } = useI18n()
+const isMac = typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+const toggleFoldShortcut = isMac ? '⌘⌥[' : 'Ctrl+['
+
+const props = withDefaults(
+  defineProps<{
+    nodes: readonly KeyedTocNode[]
+    expandedKeys: readonly string[]
+    activeTocSlug: unknown
+    wordWrap: boolean
+    headingCollapseBySlug?: Record<string, { collapsed: boolean; collapsible: boolean }>
+  }>(),
+  {
+    headingCollapseBySlug: () => ({})
+  }
+)
 
 const emit = defineEmits<{
   (event: 'node-click', data: { slug: unknown }): void
   (event: 'node-expand', data: { key: string }): void
   (event: 'node-collapse', data: { key: string }): void
+  (event: 'set-section-collapsed', data: { slug: string; collapsed: boolean }): void
+  (event: 'node-contextmenu', data: { event: MouseEvent; data: { key?: unknown; slug?: unknown } }): void
 }>()
+
+const isSectionCollapsed = (key: unknown): boolean =>
+  typeof key === 'string' && Boolean(props.headingCollapseBySlug[key]?.collapsed)
+
+const isSectionCollapsible = (key: unknown): boolean =>
+  typeof key === 'string' && Boolean(props.headingCollapseBySlug[key]?.collapsible)
 
 const ROW_HEIGHT = 34
 const DEFAULT_VIEWPORT_HEIGHT = 600
