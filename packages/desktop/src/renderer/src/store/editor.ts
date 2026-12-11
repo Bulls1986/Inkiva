@@ -347,6 +347,13 @@ export const useEditorStore = defineStore('editor', {
         pinned: this.pinnedTabIds.includes(file.id)
       }
       this.closedTabs = pushClosedTab(this.closedTabs, closedTab, MAX_CLOSED_TABS)
+      this._syncClosedTabsMenuState()
+    },
+
+    _syncClosedTabsMenuState(): void {
+      if (typeof window !== 'undefined' && typeof window.electron?.ipcRenderer?.send === 'function') {
+        window.electron.ipcRenderer.send('mt::window-closed-tabs-state', this.closedTabs.length > 0)
+      }
     },
 
     _retainRecoveryTab(file: IFileState): void {
@@ -523,6 +530,7 @@ export const useEditorStore = defineStore('editor', {
       this.SYNC_TAB_LIFECYCLE()
       window.DIRNAME = currentFile?.pathname ? window.path.dirname(currentFile.pathname) : ''
       this.UPDATE_LINE_ENDING_MENU()
+      this._syncClosedTabsMenuState()
       if (currentFile) {
         const restoredSourceMode =
           typeof currentFile.sourceCodeMode === 'boolean'
@@ -1876,6 +1884,7 @@ export const useEditorStore = defineStore('editor', {
       }
 
       this.UPDATE_LINE_ENDING_MENU()
+      this._syncClosedTabsMenuState()
       if (didUpdateCurrentFile) {
         debouncedSendBufferedState()
       }
@@ -2005,6 +2014,9 @@ export const useEditorStore = defineStore('editor', {
       })
       bus.on('mt::editor-close-tab', () => {
         this.CLOSE_TAB()
+      })
+      bus.on('mt::editor-reopen-closed-tab', () => {
+        void this.REOPEN_CLOSED_TAB()
       })
     },
 
@@ -2152,6 +2164,7 @@ export const useEditorStore = defineStore('editor', {
     async REOPEN_CLOSED_TAB(): Promise<void> {
       if (this.closedTabs.length === 0) return
       const closedTab = this.closedTabs.shift()
+      this._syncClosedTabsMenuState()
       if (!closedTab) return
 
       if (closedTab.pathname) {

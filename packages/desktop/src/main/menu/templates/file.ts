@@ -235,6 +235,15 @@ export default function(
       }
     },
     {
+      id: 'reopenClosedTabMenuItem',
+      label: t('menu.file.reopenClosedTab'),
+      accelerator: keybindings.getAccelerator('file.reopen-closed-tab') ?? undefined,
+      enabled: false,
+      click(_menuItem, browserWindow) {
+        actions.reopenClosedTab(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.file.closeWindow'),
       accelerator: keybindings.getAccelerator('file.close-window') ?? undefined,
       click(_menuItem, browserWindow) {

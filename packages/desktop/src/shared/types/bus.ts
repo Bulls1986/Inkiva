@@ -209,6 +209,7 @@ export type BusEvents = {
   'mt::editor-ask-file-save': undefined
   'mt::editor-ask-file-save-as': undefined
   'mt::editor-close-tab': null
+  'mt::editor-reopen-closed-tab': undefined
   'mt::editor-edit-action': EditorEditAction
   'mt::editor-move-file': null
   'mt::editor-rename-file': null

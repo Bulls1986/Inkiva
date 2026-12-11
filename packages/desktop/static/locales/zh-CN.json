@@ -29,6 +29,7 @@
       "import": "导入",
       "print": "打印",
       "closeTab": "关闭标签页",
+      "reopenClosedTab": "重新打开关闭的标签页",
       "closeWindow": "关闭窗口",
       "quit": "退出",
       "preferences": "偏好设置"
@@ -1076,6 +1077,7 @@
       "print": "打印",
       "preferences": "偏好设置",
       "closeTab": "关闭标签页",
+      "reopenClosedTab": "文件：重新打开关闭的标签页",
       "closeWindow": "关闭窗口",
       "quit": "退出",
       "toggleAutoSave": "切换自动保存",

@@ -63,4 +63,34 @@ describe('M2 (BL-025a/b/c) tabs UI integration', () => {
     expect(editorWithTabsVue).toContain('data-testid="split-dropzone-preview"')
     expect(editorWithTabsVue).toContain('layoutStore.SET_LAYOUT(action.layoutPatch)')
   })
+
+  it('F2: registers file.reopen-closed-tab in static commands & descriptions and executes via command bus', async() => {
+    const [{ default: staticCommands }, { default: getCommandDescriptionById }, { default: bus }] =
+      await Promise.all([
+        import('@/commands'),
+        import('@/commands/descriptions'),
+        import('@/bus')
+      ])
+
+    const cmd = staticCommands.find((item) => item.id === 'file.reopen-closed-tab')
+    expect(cmd).toBeDefined()
+    expect(getCommandDescriptionById('file.reopen-closed-tab')).toBeTruthy()
+
+    const enLocale = JSON.parse(readDesktop('static/locales/en.json'))
+    const zhLocale = JSON.parse(readDesktop('static/locales/zh-CN.json'))
+    expect(enLocale.commands.file.reopenClosedTab).toBeTruthy()
+    expect(zhLocale.commands.file.reopenClosedTab).toBeTruthy()
+
+    let emitted = false
+    const handler = () => {
+      emitted = true
+    }
+    bus.on('mt::editor-reopen-closed-tab', handler)
+    try {
+      await cmd?.execute?.()
+    } finally {
+      bus.off('mt::editor-reopen-closed-tab', handler)
+    }
+    expect(emitted).toBe(true)
+  })
 })
