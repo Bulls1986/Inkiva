@@ -641,7 +641,12 @@ export class ImageEditTool extends BaseFloat {
             ),
         ]);
 
-        return [fields, previewBar, ...captionHint, actions];
+        return [
+            fields,
+            previewBar,
+            ...captionHint,
+            actions,
+        ];
     }
 
     /**

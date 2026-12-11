@@ -42,7 +42,9 @@ function openImageTool(
     attrs: { src: string; alt: string; title: string },
 ) {
     const block = {
-        text: `![${attrs.alt}](${attrs.src}${attrs.title ? ` "${attrs.title}"` : ''})`,
+        text: `![${attrs.alt}](${attrs.src}${attrs.title
+            ? ` "${attrs.title}"`
+            : ''})`,
         replaceImage: vi.fn(),
     };
     const reference = document.createElement('span');
@@ -75,7 +77,7 @@ function openImageTool(
     return { tool, block };
 }
 
-describe('M5 (BL-028b) ImageEditTool & standalone caption UI', () => {
+describe('m5 (BL-028b) ImageEditTool & standalone caption UI', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
     });
@@ -182,7 +184,10 @@ describe('M5 (BL-028b) ImageEditTool & standalone caption UI', () => {
                 range: { start: 0, end: raw.length },
                 attrs: { src: './arch.png', alt: 'v0.10.0-arch (draft)!', title: '' },
             } as never,
-            cursor: { start: { offset: 0 }, end: { offset: 0 } } as never,
+            cursor: {
+                start: { offset: 0 },
+                end: { offset: 0 },
+            } as never,
             selectedBlock: null as never,
             outerClass: '',
         });
@@ -200,7 +205,10 @@ describe('M5 (BL-028b) ImageEditTool & standalone caption UI', () => {
                 range: { start: 4, end: 4 + raw.length },
                 attrs: { src: './arch.png', alt: 'v0.10.0-arch (draft)!', title: 'Should not show' },
             } as never,
-            cursor: { start: { offset: 0 }, end: { offset: 0 } } as never,
+            cursor: {
+                start: { offset: 0 },
+                end: { offset: 0 },
+            } as never,
             selectedBlock: null as never,
             outerClass: '',
         });

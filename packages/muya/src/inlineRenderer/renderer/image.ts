@@ -236,22 +236,24 @@ export default function image(
         const showCaption = this.muya.options?.showImageCaption !== false;
         const caption = isStandaloneBlockImage && showCaption
             ? resolveImageCaption({
-                title,
-                alt,
-                fallbackToAlt: this.muya.options?.fallbackImageCaptionToAlt === true,
-            })
+                    title,
+                    alt,
+                    fallbackToAlt: this.muya.options?.fallbackImageCaptionToAlt === true,
+                })
             : '';
 
         if (isStandaloneBlockImage)
             wrapperSelector += '.mu-standalone-image';
 
         const captionVNode = caption
-            ? [h('span.mu-image-caption', {
-                attrs: {
-                    'contenteditable': 'false',
-                    'data-caption': 'true',
-                },
-            }, caption)]
+            ? [
+                    h('span.mu-image-caption', {
+                        attrs: {
+                            'contenteditable': 'false',
+                            'data-caption': 'true',
+                        },
+                    }, caption),
+                ]
             : [];
 
         return isSuccess
