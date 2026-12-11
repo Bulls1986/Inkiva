@@ -110,6 +110,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.reopen-closed-tab',
+    execute: async() => {
+      bus.emit('mt::editor-reopen-closed-tab')
+    }
+  },
+  {
     id: 'file.close-window',
     execute: async() => {
       window.electron.commands.closeWindow()

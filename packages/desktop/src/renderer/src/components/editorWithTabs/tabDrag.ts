@@ -61,9 +61,15 @@ export interface TabDragHandle {
 
 export function setupTabDrag(
   container: HTMLElement,
-  onReorder: (fromId: string, toId: string | null) => void
+  onReorder: (fromId: string, toId: string | null) => void,
+  onDragStateChange?: (draggingId: string | null) => void
 ): TabDragHandle {
   let draggingId: string | null = null
+
+  const notifyDragState = (id: string | null): void => {
+    draggingId = id
+    onDragStateChange?.(id)
+  }
 
   const tabs = (): HTMLElement[] =>
     Array.from(container.querySelectorAll<HTMLElement>('[role="tab"][data-id]'))
@@ -77,7 +83,7 @@ export function setupTabDrag(
     const id = tab?.dataset.id ?? null
     if (!tab || !id || !event.dataTransfer) return
 
-    draggingId = id
+    notifyDragState(id)
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', id)
     tab.classList.add('tab-dragging')
@@ -86,7 +92,7 @@ export function setupTabDrag(
   const handleDragEnd = (event: DragEvent): void => {
     const tab = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"][data-id]')
     tab?.classList.remove('tab-dragging')
-    draggingId = null
+    notifyDragState(null)
     clearDropTarget()
   }
 
@@ -106,7 +112,7 @@ export function setupTabDrag(
     const target = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"][data-id]')
     const toId = target && target.dataset.id !== draggingId ? (target.dataset.id ?? null) : null
     const droppedId = draggingId
-    draggingId = null
+    notifyDragState(null)
     clearDropTarget()
 
     if (droppedId) onReorder(droppedId, toId)

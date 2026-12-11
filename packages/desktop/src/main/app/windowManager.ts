@@ -75,6 +75,7 @@ interface AppMenuLike {
   setActiveWindow(windowId: number): void
   removeWindowMenu(windowId: number): void
   updateAlwaysOnTopMenu(windowId: number, flag: boolean): void
+  updateReopenClosedTabMenu(windowId: number, hasClosedTabs: boolean): void
 }
 
 interface EditorBufferStoreLike {
@@ -419,6 +420,12 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       if (editor) {
         editor.removeFromOpenedFiles(pathname)
       }
+    })
+
+    ipcMain.on('mt::window-closed-tabs-state', (e, hasClosedTabs: boolean) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      if (!win) return
+      this._appMenu.updateReopenClosedTabMenu(win.id, Boolean(hasClosedTabs))
     })
 
     ipcMain.on('mt::window-toggle-always-on-top', (e) => {

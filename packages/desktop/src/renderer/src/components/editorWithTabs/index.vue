@@ -1,10 +1,14 @@
 <template>
   <div
+    ref="editorWithTabsRef"
     class="editor-with-tabs"
     :class="{ 'is-split': splitActive }"
     data-testid="editor-with-tabs"
     @compositionstart.capture="handleCompositionStart"
     @compositionend.capture="handleCompositionEnd"
+    @dragover="handleSplitDragOver"
+    @dragleave="handleSplitDragLeave"
+    @drop="handleSplitDrop"
   >
     <div
       class="container"
@@ -57,6 +61,18 @@
     </div>
     <editor-search />
     <tab-notifications />
+    <div
+      v-if="splitGuideActive"
+      class="split-dropzone-guide"
+      data-testid="split-dropzone-guide"
+      aria-hidden="true"
+    />
+    <div
+      v-if="splitDropZone.canSplit"
+      class="split-dropzone-preview"
+      data-testid="split-dropzone-preview"
+      aria-hidden="true"
+    />
   </div>
 </template>
 
@@ -75,6 +91,12 @@ import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { getDefaultSplitTabId, normalizeSplitTabId, promoteSplitTab } from '@/util/splitEditor'
+import {
+  evaluateTabSplitDropZone,
+  resolveTabDropAction,
+  SPLIT_DROP_MIN_WINDOW_WIDTH,
+  type TabSplitDropZoneResult
+} from './tabDrag'
 import type { IFileState } from '@shared/types/files'
 
 // Source mode is optional and disabled by default. Keep CodeMirror and its
@@ -286,6 +308,8 @@ const handleFileLoaded = (): void => {
 onMounted(() => {
   bus.on('file-loaded', handleFileLoaded)
   bus.on('view:request-source-code-toggle', handleSourceModeToggleRequest)
+  bus.on('TABS::drag-state', handleTabDragState)
+  window.addEventListener('keydown', handleSplitDragKeydown)
   window.addEventListener('blur', cancelPendingSourceModeIntent)
   if (isExtremeDocument.value) beginDegradedEditorPerformance()
 })
@@ -294,10 +318,82 @@ onBeforeUnmount(() => {
   degradedPerformanceGeneration += 1
   bus.off('file-loaded', handleFileLoaded)
   bus.off('view:request-source-code-toggle', handleSourceModeToggleRequest)
+  bus.off('TABS::drag-state', handleTabDragState)
+  window.removeEventListener('keydown', handleSplitDragKeydown)
   window.removeEventListener('blur', cancelPendingSourceModeIntent)
   pendingSourceModeIntent = null
   composingDocumentId = null
 })
+
+const editorWithTabsRef = ref<HTMLElement | null>(null)
+const draggingTabId = ref<string | null>(null)
+const splitGuideActive = ref(false)
+const splitDropZone = ref<TabSplitDropZoneResult>({
+  canSplit: false,
+  target: null,
+  splitTabId: null
+})
+
+const resetSplitDropState = (): void => {
+  splitGuideActive.value = false
+  splitDropZone.value = { canSplit: false, target: null, splitTabId: null }
+}
+
+const handleTabDragState = ({ draggingId }: { draggingId: string | null }): void => {
+  draggingTabId.value = draggingId
+  if (!draggingId) {
+    resetSplitDropState()
+  }
+}
+
+const handleSplitDragKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape' && draggingTabId.value) {
+    draggingTabId.value = null
+    resetSplitDropState()
+  }
+}
+
+const handleSplitDragOver = (event: DragEvent): void => {
+  const draggedId = draggingTabId.value
+  const container = editorWithTabsRef.value
+  if (!draggedId || !container) return
+  if (window.innerWidth < SPLIT_DROP_MIN_WINDOW_WIDTH || tabs.value.length <= 1) {
+    resetSplitDropState()
+    return
+  }
+  event.preventDefault()
+  splitGuideActive.value = true
+  const rect = container.getBoundingClientRect()
+  splitDropZone.value = evaluateTabSplitDropZone({
+    clientX: event.clientX,
+    containerRect: { left: rect.left, right: rect.right, width: rect.width },
+    windowWidth: window.innerWidth,
+    tabCount: tabs.value.length,
+    draggedId
+  })
+}
+
+const handleSplitDragLeave = (event: DragEvent): void => {
+  const container = editorWithTabsRef.value
+  if (container && event.relatedTarget && container.contains(event.relatedTarget as Node)) {
+    return
+  }
+  resetSplitDropState()
+}
+
+const handleSplitDrop = (event: DragEvent): void => {
+  if (!draggingTabId.value) return
+  event.preventDefault()
+  const action = resolveTabDropAction({
+    zone: splitDropZone.value,
+    isEscPressed: false
+  })
+  if (action?.type === 'split-right-preview') {
+    layoutStore.SET_LAYOUT(action.layoutPatch)
+  }
+  draggingTabId.value = null
+  resetSplitDropState()
+}
 
 const splitActive = computed(() => splitEditor.value && !!currentFile.value)
 const secondaryFile = computed<IFileState | null>(() => {
@@ -395,5 +491,29 @@ const activateSecondary = (): void => {
 
 .is-split .primary-editor-pane {
   flex-basis: 50%;
+}
+
+.split-dropzone-guide {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: var(--z-floating, 100);
+}
+
+.split-dropzone-preview {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  width: calc(25% - 8px);
+  background: var(--split-dropzone-bg, rgb(11 99 229 / 9%));
+  border: 2px dashed var(--split-dropzone-border, rgb(11 99 229 / 55%));
+  border-radius: var(--radius-md, 6px);
+  pointer-events: none;
+  z-index: var(--z-floating, 100);
 }
 </style>
