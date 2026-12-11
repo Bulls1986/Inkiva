@@ -1,0 +1,32 @@
+{
+  "version": "0.10.0",
+  "description": "A free, open-source WYSIWYG Markdown editor.",
+  "homepage": "https://www.inkiva.net",
+  "license": "GPL-3.0-only",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/Bulls1986/Inkiva/releases/download/v0.10.0/inkiva-win-x64-0.10.0.zip",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "bin": "inkiva.exe",
+  "shortcuts": [
+    [
+      "inkiva.exe",
+      "Inkiva"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/Bulls1986/Inkiva"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/Bulls1986/Inkiva/releases/download/v$version/inkiva-win-x64-$version.zip",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS.txt"
+        }
+      }
+    }
+  }
+}

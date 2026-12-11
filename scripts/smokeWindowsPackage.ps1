@@ -1,8 +1,27 @@
 param(
-  [string]$ArtifactDirectory = 'dist'
+  [string]$ArtifactDirectory = 'dist',
+  [switch]$RequireSigned
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Assert-AuthenticodeSigned {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$FilePath
+  )
+
+  $signature = Get-AuthenticodeSignature -FilePath $FilePath
+  if ($signature.Status -ne 'Valid') {
+    throw "Windows signature check failed for ${FilePath}: Status=$($signature.Status), StatusMessage=$($signature.StatusMessage)"
+  }
+  $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '' }
+  if ($subject -notlike '*SignPath Foundation*') {
+    throw "Windows signature subject mismatch for ${FilePath}: expected 'SignPath Foundation', got '$subject'"
+  }
+  Write-Output "Verified Authenticode signature for ${FilePath}: $subject"
+}
+
 $directory = (Resolve-Path $ArtifactDirectory).Path
 $installer = Get-ChildItem -Path $directory -Filter '*-setup.exe' | Select-Object -First 1
 $zip = Get-ChildItem -Path $directory -Filter '*.zip' | Select-Object -First 1
@@ -40,6 +59,12 @@ try {
   if ($zipRipgrepDirs.Count -ne 1 -or $zipRipgrepDirs[0].Name -ne $expectedRipgrep) {
     $names = ($zipRipgrepDirs | ForEach-Object { $_.Name }) -join ', '
     throw "Windows ZIP smoke expected exactly 1 @vscode/ripgrep-* platform package ($expectedRipgrep), found $($zipRipgrepDirs.Count) ($names)"
+  }
+
+  if ($RequireSigned) {
+    Assert-AuthenticodeSigned -FilePath $installer.FullName
+    Assert-AuthenticodeSigned -FilePath $installedExe
+    Assert-AuthenticodeSigned -FilePath $zipExe.FullName
   }
 
   Write-Output "Verified Windows installer and ZIP from $directory"
