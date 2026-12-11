@@ -115,7 +115,21 @@
       "downloadingUpdate": "正在下载更新（{percent}%）…",
       "restartToUpdate": "重启并更新到 v{version}…",
       "downloadNewVersion": "下载新版本 v{version}…",
-      "about": "关于"
+      "about": "关于",
+      "installCliCommand": "安装 \"inkiva\" 命令到 PATH...",
+      "cliRestrictionTitle": "无法从当前位置安装命令行工具",
+      "cliDmgMountedDetail": "Inkiva 正在挂载的 DMG 磁盘映像中运行。请先将 Inkiva.app 拖入「应用程序」(/Applications) 文件夹后再重新打开。",
+      "cliTranslocationDetail": "Inkiva 正在系统 Gatekeeper 隔离路径下运行。请先将 Inkiva.app 拖入「应用程序」(/Applications) 文件夹后再重新打开。",
+      "cliConflictTitle": "检测到路径冲突",
+      "cliConflictDetail": "目标路径已存在非 Inkiva 文件：{path}。为避免误覆盖，已中止安装。",
+      "cliInstalledTitle": "inkiva 命令已安装",
+      "cliInstalledDetail": "当前安装路径：{path}",
+      "cliBrokenPathTitle": "inkiva 命令路径需要更新",
+      "cliBrokenPathDetail": "当前 {path} 指向 {target}，与当前应用位置不一致。",
+      "cliOk": "确定",
+      "cliUpdate": "更新",
+      "cliUninstall": "卸载",
+      "cliCancel": "取消"
     },
     "marktext": {
       "title": "Inkiva",
@@ -708,7 +722,9 @@
         "imageRelativeDirectoryName": "相对图片文件夹名称",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
         "openedFilesInSidebar": "是否在侧边栏中显示已打开文件"
-      }
+      },
+      "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
+      "noMatches": "当前分类下未找到匹配的设置项"
     },
     "categories": {
       "general": "通用",
@@ -725,7 +741,11 @@
         "title": "自动保存",
         "description": "自动保存",
         "delayDescription": "自动保存延迟",
-        "protectionNote": "自动保存写入 Markdown 文件；关闭自动保存后，Inkiva 仍尝试保护临时稿。只有状态显示“仅在 Inkiva 中已保护”才表示该修订已写入恢复稿；临时稿不等于文件已保存。"
+        "protectionNote": "自动保存写入 Markdown 文件；关闭自动保存后，Inkiva 仍尝试保护临时稿。只有状态显示“仅在 Inkiva 中已保护”才表示该修订已写入恢复稿；临时稿不等于文件已保存。",
+        "autoReloadOnExternalChange": "外部修改时自动热重载",
+        "autoReloadOnExternalChangeNotes": "当外部工具（如 AI 助手）改写磁盘上的干净文档时自动静默刷新并保留本地历史保护点。",
+        "openFilesReadOnlyByDefault": "默认以只读方式打开文件",
+        "openFilesReadOnlyByDefaultNotes": "新打开的磁盘文档默认锁定为只读防误改，可随时在状态栏或标签页一键解锁。"
       },
       "window": {
         "title": "窗口",
@@ -801,6 +821,21 @@
           "portuguese": "Português",
           "turkish": "Türkçe"
         }
+      },
+      "cli": {
+        "title": "开发者与命令行（PATH）",
+        "statusInstalled": "已安装",
+        "statusNotInstalled": "未安装",
+        "statusBrokenPath": "路径需更新",
+        "statusConflict": "存在冲突",
+        "installButton": "安装 'inkiva' 到 PATH",
+        "updateButton": "更新 PATH 链接",
+        "uninstallButton": "卸载",
+        "brokenPathNote": "当前链接指向：{target}",
+        "conflictNote": "目标路径 {path} 已存在非 Inkiva 文件，已拒绝覆盖。",
+        "dmgMountedNote": "检测到当前从 DMG 挂载卷运行，请先将 Inkiva.app 拖入「应用程序」(/Applications) 后再安装。",
+        "translocationNote": "检测到当前处于 Gatekeeper App Translocation 临时路径，请先将 Inkiva.app 拖入「应用程序」(/Applications) 后再安装。",
+        "windowsUserScopeNote": "Windows 将在用户目录生成 .cmd 启动器并写入当前用户 PATH（HKCU），无需管理员权限或 UAC。"
       }
     },
     "editor": {
@@ -858,7 +893,11 @@
         "autoCheck": "自动检查",
         "autoNormalizeLineEndings": "打开时自动将行尾规范化为 LF",
         "wrapCodeBlocks": "换行代码块",
-        "wordCountExcludeFrontmatter": "字数统计排除 YAML Frontmatter"
+        "wordCountExcludeFrontmatter": "字数统计排除 YAML Frontmatter",
+        "editorBottomOverscroll": "文末过滚留白",
+        "editorBottomOverscrollNotes": "在编辑区底部保留约半屏留白，避免写到最后一行时贴底。",
+        "editorAutoNumberingHeadings": "正文实时标题编号",
+        "editorAutoNumberingHeadingsNotes": "自动为 H2–H6 标题渲染层级编号（跳过 H1），不修改 Markdown 源码。"
       }
     },
     "image": {
@@ -880,7 +919,7 @@
         "globalFolder": "全局图片文件夹",
         "open": "打开",
         "showInFolder": "在文件夹中显示",
-      "toggleHiddenFiles": "切换显示隐藏文件与目录",
+        "toggleHiddenFiles": "切换显示隐藏文件与目录",
         "preferRelative": "首选相对目录",
         "relativeCopyLocation": "图片相对复制到",
         "copyRelativeToFile": "相对于文件",
@@ -1048,7 +1087,9 @@
         "options": "选项",
         "reset": "重置",
         "unbind": "解绑"
-      }
+      },
+      "searchPlaceholder": "搜索快捷键（中英文名称或按键组合，如 Ctrl+Shift+T）",
+      "noMatches": "未找到匹配的快捷键"
     },
     "selectFont": "选择字体",
     "spellchecker": {
@@ -1235,6 +1276,10 @@
     },
     "spellchecker": {
       "switchLanguage": "切换拼写检查语言"
+    },
+    "cli": {
+      "install": "安装 'inkiva' 命令到 PATH",
+      "uninstall": "从 PATH 卸载 'inkiva' 命令"
     }
   },
   "common": {

@@ -79,6 +79,7 @@ import type {
   HtmlExportInspectRequest,
   HtmlExportInspectResult
 } from '@shared/types/htmlExport'
+import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -364,6 +365,12 @@ declare global {
     inspect(request: HtmlExportInspectRequest): Promise<HtmlExportInspectResult>
   }
 
+  interface CliAPI {
+    getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
+    install(options?: CliInstallOptions): Promise<CliActionResult>
+    uninstall(options?: CliInstallOptions): Promise<CliActionResult>
+  }
+
   interface ProcessShim {
     platform: NodeJS.Platform
     arch?: string
@@ -390,6 +397,7 @@ declare global {
     fonts: FontsAPI
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
+    cli: CliAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

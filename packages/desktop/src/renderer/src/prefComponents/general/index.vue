@@ -25,6 +25,18 @@
         <p class="autosave-protection-note">
           {{ t('preferences.general.autoSave.protectionNote') }}
         </p>
+        <bool
+          :description="t('preferences.general.autoSave.autoReloadOnExternalChange')"
+          :notes="t('preferences.general.autoSave.autoReloadOnExternalChangeNotes')"
+          :bool="autoReloadOnExternalChange"
+          :on-change="(value) => onSelectChange('autoReloadOnExternalChange', value)"
+        />
+        <bool
+          :description="t('preferences.general.autoSave.openFilesReadOnlyByDefault')"
+          :notes="t('preferences.general.autoSave.openFilesReadOnlyByDefaultNotes')"
+          :bool="openFilesReadOnlyByDefault"
+          :on-change="(value) => onSelectChange('openFilesReadOnlyByDefault', value)"
+        />
       </template>
     </compound>
 
@@ -212,6 +224,7 @@
         />
       </template>
     </compound>
+    <cli-path-section />
   </div>
 </template>
 
@@ -227,6 +240,7 @@ import CurSelect from '../common/select/index.vue'
 import Bool from '../common/bool/index.vue'
 import textBox from '../common/textBox/index.vue'
 import PreferenceStatus from '../common/preferenceStatus.vue'
+import CliPathSection from './CliPathSection.vue'
 import { isOsx } from '@/util'
 
 import {
@@ -244,6 +258,8 @@ const preferenceStore = usePreferencesStore()
 const {
   autoSave,
   autoSaveDelay,
+  autoReloadOnExternalChange,
+  openFilesReadOnlyByDefault,
   titleBarStyle,
   defaultDirectoryToOpen,
   sidebarOpenMode,

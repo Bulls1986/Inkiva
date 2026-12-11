@@ -10,23 +10,118 @@
         v-if="!showCustomTitleBar"
         class="title-bar"
       />
+      <div
+        v-if="showPageSearch"
+        class="pref-page-search"
+      >
+        <el-input
+          v-model="pageSearchQuery"
+          clearable
+          :placeholder="t('preferences.search.filterPagePlaceholder')"
+          data-testid="pref-page-search-input"
+        >
+          <template #prefix>
+            <Search
+              width="15"
+              height="15"
+            />
+          </template>
+        </el-input>
+      </div>
       <router-view class="pref-setting" />
+      <div
+        v-if="showPageSearch && pageSearchQuery.trim() && noPageMatches"
+        class="pref-page-search-empty"
+        data-testid="pref-page-search-empty"
+      >
+        {{ t('preferences.search.noMatches') }}
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, watch, onMounted, nextTick } from 'vue'
+import { computed, ref, watch, onMounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { Search } from '@element-plus/icons-vue'
 import { usePreferencesStore } from '@/store/preferences'
 import { storeToRefs } from 'pinia'
 import TitleBar from '@/prefComponents/common/titlebar.vue'
 import SideBar from '@/prefComponents/sideBar/index.vue'
+import { getTranslatedSearchContent } from '@/prefComponents/sideBar/config'
+import { matchesPreferenceQuery } from '@/prefComponents/common/filterPreferences'
 import { addThemeStyle } from '@/util/theme'
 import { DEFAULT_STYLE } from '@/config'
 import { isOsx } from '@/util'
 
+const { t } = useI18n()
+const route = useRoute()
+
 // Store
 const preferencesStore = usePreferencesStore()
+const pageSearchQuery = ref('')
+const noPageMatches = ref(false)
+const showPageSearch = computed(() => route.name !== 'keybindings')
+
+const applyPageFilter = async (): Promise<void> => {
+  await nextTick()
+  const root = document.querySelector<HTMLElement>('.pref-setting')
+  if (!root) return
+
+  const query = pageSearchQuery.value.trim()
+  const compounds = Array.from(root.querySelectorAll<HTMLElement>('.compound'))
+  if (!query) {
+    noPageMatches.value = false
+    for (const compound of compounds) {
+      compound.style.display = ''
+      for (const item of Array.from(compound.querySelectorAll<HTMLElement>('.contents > *'))) {
+        item.style.display = ''
+      }
+    }
+    return
+  }
+
+  const translatedEntries = getTranslatedSearchContent()
+  let visibleCompounds = 0
+  for (const compound of compounds) {
+    const headText = compound.querySelector<HTMLElement>('.title-container, .title')?.textContent ?? ''
+    const children = Array.from(compound.querySelectorAll<HTMLElement>('.contents > *'))
+    let visibleChildren = 0
+    for (const child of children) {
+      const text = `${headText} ${child.textContent ?? ''}`
+      const matchedEntry = translatedEntries.find(
+        (entry) => entry.preference && text.toLowerCase().includes(entry.preference.toLowerCase())
+      )
+      const matched = matchesPreferenceQuery(
+        {
+          text,
+          englishText: matchedEntry
+            ? `${matchedEntry.categoryEn} ${matchedEntry.preferenceEn}`
+            : undefined
+        },
+        query
+      )
+      child.style.display = matched ? '' : 'none'
+      if (matched) visibleChildren += 1
+    }
+    compound.style.display = visibleChildren > 0 ? '' : 'none'
+    if (visibleChildren > 0) visibleCompounds += 1
+  }
+  noPageMatches.value = visibleCompounds === 0
+}
+
+watch(pageSearchQuery, () => {
+  applyPageFilter().catch(() => {})
+})
+
+watch(
+  () => route.path,
+  () => {
+    pageSearchQuery.value = ''
+    noPageMatches.value = false
+  }
+)
 
 // Computed properties
 const { theme, titleBarStyle } = storeToRefs(preferencesStore)
@@ -144,6 +239,27 @@ onMounted(() => {
     /* Move the scrollbar below the titlebar */
     margin-top: var(--titleBarHeight);
     padding-top: 0;
+  }
+
+  & .pref-page-search {
+    padding: 12px 48px 0;
+    background: var(--surface-editor);
+  }
+
+  & .pref-content.frameless .pref-page-search {
+    margin-top: var(--titleBarHeight);
+  }
+
+  & .pref-content.frameless .pref-page-search + .pref-setting {
+    margin-top: 0;
+    padding-top: 16px;
+  }
+
+  & .pref-page-search-empty {
+    padding: 24px 48px;
+    color: var(--text-tertiary);
+    font-size: var(--font-size-ui);
+    text-align: center;
   }
 
   & .pref-search-target {

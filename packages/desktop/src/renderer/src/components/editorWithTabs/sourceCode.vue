@@ -741,6 +741,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   box-sizing: border-box;
   overflow: auto;
+  padding-bottom: var(--editorBottomOverscrollPadding, 48vh);
 }
 .source-code .CodeMirror {
   height: auto;

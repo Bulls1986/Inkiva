@@ -234,7 +234,13 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // # Spell Checker
   // ============================================
-  'spellchecker.switch-language': 'commands.spellchecker.switchLanguage'
+  'spellchecker.switch-language': 'commands.spellchecker.switchLanguage',
+
+  // ============================================
+  // # CLI
+  // ============================================
+  'cli.install': 'commands.cli.install',
+  'cli.uninstall': 'commands.cli.uninstall'
 }
 
 /**

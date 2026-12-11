@@ -505,6 +505,8 @@ const {
   hideLinkPopup,
   autoCheck,
   editorLineWidth,
+  editorBottomOverscroll,
+  editorAutoNumberingHeadings,
   wrapCodeBlocks,
   imageInsertAction,
   imagePreferRelativeDirectory,
@@ -1862,6 +1864,23 @@ watch(hideQuickInsertHint, (value, oldValue) => {
 watch(editorLineWidth, (value, oldValue) => {
   if (value !== oldValue) {
     setEditorWidth(value)
+  }
+})
+
+watch(
+  editorBottomOverscroll,
+  (value) => {
+    document.documentElement.style.setProperty(
+      '--editorBottomOverscrollPadding',
+      value !== false ? '48vh' : '64px'
+    )
+  },
+  { immediate: true }
+)
+
+watch(editorAutoNumberingHeadings, (value, oldValue) => {
+  if (value !== oldValue && editor.value) {
+    editor.value.setAutoNumberingHeadings(Boolean(value))
   }
 })
 
@@ -4238,6 +4257,7 @@ onMounted(() => {
     showImageCaption: showImageCaption.value,
     fallbackImageCaptionToAlt: fallbackImageCaptionToAlt.value,
     autoCheck: autoCheck.value,
+    autoNumberingHeadings: editorAutoNumberingHeadings.value === true,
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
     spellcheckEnabled: spellcheckerEnabled.value,
@@ -4866,7 +4886,7 @@ onBeforeUnmount(() => {
 
 .editor-component .mu-container {
   padding-top: var(--editorContentTopPadding, 40px);
-  padding-bottom: 100vh;
+  padding-bottom: var(--editorBottomOverscrollPadding, 48vh);
 }
 
 .editor-component .mu-editor {

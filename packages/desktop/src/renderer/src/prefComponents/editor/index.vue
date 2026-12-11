@@ -191,6 +191,18 @@
           :bool="wordCountExcludeFrontmatter"
           :on-change="(value) => onSelectChange('wordCountExcludeFrontmatter', value)"
         />
+        <bool
+          :description="t('preferences.editor.misc.editorBottomOverscroll')"
+          :notes="t('preferences.editor.misc.editorBottomOverscrollNotes')"
+          :bool="editorBottomOverscroll"
+          :on-change="(value) => onSelectChange('editorBottomOverscroll', value)"
+        />
+        <bool
+          :description="t('preferences.editor.misc.editorAutoNumberingHeadings')"
+          :notes="t('preferences.editor.misc.editorAutoNumberingHeadingsNotes')"
+          :bool="editorAutoNumberingHeadings"
+          :on-change="(value) => onSelectChange('editorAutoNumberingHeadings', value)"
+        />
       </template>
     </compound>
   </div>
@@ -244,7 +256,9 @@ const {
   defaultEncoding,
   autoGuessEncoding,
   trimTrailingNewline,
-  wordCountExcludeFrontmatter
+  wordCountExcludeFrontmatter,
+  editorBottomOverscroll,
+  editorAutoNumberingHeadings
 } = storeToRefs(preferenceStore)
 
 const onSelectChange = (type: keyof PreferencesState, value: unknown) =>

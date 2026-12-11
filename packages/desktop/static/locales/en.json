@@ -115,7 +115,21 @@
       "downloadingUpdate": "Downloading update ({percent}%)…",
       "restartToUpdate": "Restart and Update to v{version}…",
       "downloadNewVersion": "Download New Version v{version}…",
-      "about": "About"
+      "about": "About",
+      "installCliCommand": "Install 'inkiva' Command in PATH...",
+      "cliRestrictionTitle": "Cannot install CLI from current location",
+      "cliDmgMountedDetail": "Inkiva is running from a mounted DMG (/Volumes). Drag Inkiva.app to /Applications first, then reopen it.",
+      "cliTranslocationDetail": "Inkiva is running under Gatekeeper App Translocation. Move Inkiva.app to /Applications first, then reopen it.",
+      "cliConflictTitle": "Path conflict detected",
+      "cliConflictDetail": "A non-Inkiva file already exists at {path}. Refusing to overwrite.",
+      "cliInstalledTitle": "inkiva CLI is installed",
+      "cliInstalledDetail": "Installed at: {path}",
+      "cliBrokenPathTitle": "inkiva CLI path needs update",
+      "cliBrokenPathDetail": "{path} currently points to {target}.",
+      "cliOk": "OK",
+      "cliUpdate": "Update",
+      "cliUninstall": "Uninstall",
+      "cliCancel": "Cancel"
     },
     "marktext": {
       "title": "Inkiva",
@@ -708,7 +722,9 @@
         "autoNormalizeLineEndings": "Automatically normalize line endings when opening files. When disabled, files are opened as-is.",
         "fileSortOrder": "Sort order for files in opened folders: ascending or descending.",
         "openedFilesInSidebar": "Whether to show opened files in the sidebar."
-      }
+      },
+      "filterPagePlaceholder": "Filter settings in this section (English or localized)",
+      "noMatches": "No matching settings found"
     },
     "categories": {
       "general": "General",
@@ -725,7 +741,11 @@
         "title": "Auto Save",
         "description": "Auto save",
         "delayDescription": "Auto save delay",
-        "protectionNote": "Auto Save writes to the Markdown file. When Auto Save is off, Inkiva still tries to protect temporary drafts. Only ‘Protected in Inkiva only’ confirms that revision is in recovery storage; a protected draft is not the same as a saved file."
+        "protectionNote": "Auto Save writes to the Markdown file. When Auto Save is off, Inkiva still tries to protect temporary drafts. Only ‘Protected in Inkiva only’ confirms that revision is in recovery storage; a protected draft is not the same as a saved file.",
+        "autoReloadOnExternalChange": "Automatically reload clean files on external change",
+        "autoReloadOnExternalChangeNotes": "Silently refresh clean documents when modified on disk and save a local history checkpoint first.",
+        "openFilesReadOnlyByDefault": "Open files in read-only mode by default",
+        "openFilesReadOnlyByDefaultNotes": "Lock newly opened disk files to read-only by default; toggle per tab anytime from the status bar."
       },
       "window": {
         "title": "Window",
@@ -801,6 +821,21 @@
           "portuguese": "Português",
           "turkish": "Türkçe"
         }
+      },
+      "cli": {
+        "title": "Developer / CLI (PATH)",
+        "statusInstalled": "Installed",
+        "statusNotInstalled": "Not installed",
+        "statusBrokenPath": "Path needs update",
+        "statusConflict": "Conflict",
+        "installButton": "Install 'inkiva' in PATH",
+        "updateButton": "Update PATH",
+        "uninstallButton": "Uninstall",
+        "brokenPathNote": "Currently points to: {target}",
+        "conflictNote": "A non-Inkiva file exists at {path}. Refusing to overwrite.",
+        "dmgMountedNote": "Running from a mounted DMG. Drag Inkiva.app to /Applications first before installing.",
+        "translocationNote": "Running under Gatekeeper App Translocation. Move Inkiva.app to /Applications first before installing.",
+        "windowsUserScopeNote": "Windows installs a user-level .cmd shim and updates your HKCU PATH without UAC."
       }
     },
     "editor": {
@@ -858,7 +893,11 @@
         "autoCheck": "Auto check",
         "autoNormalizeLineEndings": "Auto-normalize line endings to LF on open",
         "wrapCodeBlocks": "Wrap code blocks",
-        "wordCountExcludeFrontmatter": "Exclude YAML frontmatter from word count"
+        "wordCountExcludeFrontmatter": "Exclude YAML frontmatter from word count",
+        "editorBottomOverscroll": "Bottom overscroll padding",
+        "editorBottomOverscrollNotes": "Keep extra overscroll space below the last line in WYSIWYG and Source modes.",
+        "editorAutoNumberingHeadings": "Live heading numbering",
+        "editorAutoNumberingHeadingsNotes": "Render hierarchical numbers on H2–H6 headings (skipping H1) without modifying Markdown."
       }
     },
     "image": {
@@ -1047,7 +1086,9 @@
         "options": "Options",
         "reset": "Reset",
         "unbind": "Unbind"
-      }
+      },
+      "searchPlaceholder": "Filter shortcuts by name or key combination (e.g. Ctrl+Shift+T)",
+      "noMatches": "No matching shortcuts found"
     },
     "selectFont": "Select Font",
     "spellchecker": {
@@ -1235,6 +1276,10 @@
     },
     "spellchecker": {
       "switchLanguage": "Switch Language"
+    },
+    "cli": {
+      "install": "Install 'inkiva' Command in PATH",
+      "uninstall": "Uninstall 'inkiva' Command from PATH"
     }
   },
   "common": {
