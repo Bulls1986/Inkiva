@@ -136,6 +136,14 @@ export default function(
       }
     },
     {
+      id: 'reloadFromDiskMenuItem',
+      label: t('menu.file.reloadFromDisk'),
+      accelerator: keybindings.getAccelerator('file.reload-from-disk') ?? undefined,
+      click(_menuItem, browserWindow) {
+        actions.reloadFromDisk(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.file.autoSave'),
       type: 'checkbox',
       checked: !!autoSave,

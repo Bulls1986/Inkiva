@@ -264,6 +264,8 @@ export type BusEvents = {
   'TABS::show-in-folder': string
   'TABS::toggle-pin': string
   undo: 'undo'
+  'file:reload-from-disk': undefined
+  'view:toggle-read-only': undefined
   'view:toggle-layout-entry': LayoutEntry
   'view:request-source-code-toggle': undefined
   'view:toggle-section-fold': undefined

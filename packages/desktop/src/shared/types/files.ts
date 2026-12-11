@@ -102,12 +102,21 @@ export interface IFileState {
  * Per-tab notification banner. Pushed via the editor store's
  * `pushTabNotification` action; consumed by `notifications.vue`.
  */
+export interface FileNotificationAction {
+  id: string
+  label: string
+  primary?: boolean
+  style?: 'primary' | 'default' | 'danger'
+  onClick: () => void | Promise<void>
+}
+
 export interface FileNotification {
   msg: string
   showConfirm: boolean
   style: string
   exclusiveType: string
   action: (status?: unknown) => void
+  actions?: FileNotificationAction[]
 }
 
 export type ITab = IFileState

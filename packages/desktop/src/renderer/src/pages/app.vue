@@ -69,6 +69,26 @@
     <image-rename-prompt-dialog />
     <import-modal />
     <batch-replace-confirm-modal />
+    <history-diff-dialog
+      v-if="diffDialogState && diffDialogState.entry && diffDialogState.snapshot"
+      :mode="diffDialogState.mode"
+      :left-title="diffDialogState.leftTitle"
+      :right-title="diffDialogState.rightTitle"
+      :is-read-only="Boolean(editorStore.currentFile?.isReadOnly)"
+      :document-title="diffDialogState.documentTitle"
+      :formatted-date="diffDialogState.formattedDate"
+      :reason-label="diffDialogState.reasonLabel"
+      :current-markdown="diffDialogState.rightMarkdown"
+      :entry="diffDialogState.entry"
+      :snapshot="diffDialogState.snapshot"
+      :can-restore="canRestore"
+      :restoring="restoringSnapshotId === diffDialogState.entry.id"
+      @close="documentIntelligenceStore.CLOSE_DIFF_DIALOG()"
+      @open-copy="handleDiffOpenCopy"
+      @restore="handleDiffRestore"
+      @adopt-disk="handleDiffAdoptDisk"
+      @keep-local="handleDiffKeepLocal"
+    />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -130,6 +150,9 @@ const BatchReplaceConfirmModal = defineAsyncComponent(
   () => import('@/components/sideBar/BatchReplaceConfirmModal.vue')
 )
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
+const HistoryDiffDialog = defineAsyncComponent(
+  () => import('@/components/sideBar/HistoryDiffDialog.vue')
+)
 
 const { t } = useI18n()
 const mainStore = useMainStore()
@@ -143,6 +166,34 @@ const commandCenterStore = useCommandCenterStore()
 const notificationStore = useNotificationStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const updaterStore = useUpdaterStore()
+
+const { diffDialogState, canRestore, restoringSnapshotId } = storeToRefs(documentIntelligenceStore)
+
+const handleDiffOpenCopy = async (): Promise<void> => {
+  const entryId = diffDialogState.value?.entry?.id
+  if (!entryId) return
+  const opened = await documentIntelligenceStore.OPEN_SNAPSHOT_COPY(entryId)
+  if (opened) documentIntelligenceStore.CLOSE_DIFF_DIALOG()
+}
+
+const handleDiffRestore = async (): Promise<void> => {
+  const entryId = diffDialogState.value?.entry?.id
+  if (!entryId) return
+  const restored = await documentIntelligenceStore.RESTORE_SNAPSHOT(entryId)
+  if (restored) documentIntelligenceStore.CLOSE_DIFF_DIALOG()
+}
+
+const handleDiffAdoptDisk = async (): Promise<void> => {
+  const callback = diffDialogState.value?.onAdoptDisk
+  documentIntelligenceStore.CLOSE_DIFF_DIALOG()
+  if (callback) await callback()
+}
+
+const handleDiffKeepLocal = (): void => {
+  const callback = diffDialogState.value?.onKeepLocal
+  documentIntelligenceStore.CLOSE_DIFF_DIALOG()
+  if (callback) callback()
+}
 
 const timer = ref<ReturnType<typeof setTimeout> | null>(null)
 const windowWidth = ref<number>(window.innerWidth)

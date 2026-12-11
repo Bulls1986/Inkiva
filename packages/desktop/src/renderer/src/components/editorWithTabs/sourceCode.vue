@@ -674,6 +674,26 @@ onMounted(() => {
     event.stopPropagation()
   })
 
+  codeMirrorInstance.on('keydown', (_cm: CMInstance, event: KeyboardEvent) => {
+    if (!currentTab.value?.isReadOnly) return
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (
+      event.key.length === 1 ||
+      event.key === 'Backspace' ||
+      event.key === 'Delete' ||
+      event.key === 'Enter' ||
+      event.key === 'Tab'
+    ) {
+      editorStore.NOTIFY_READ_ONLY_BLOCKED()
+    }
+  })
+
+  codeMirrorInstance.on('paste', () => {
+    if (currentTab.value?.isReadOnly) {
+      editorStore.NOTIFY_READ_ONLY_BLOCKED()
+    }
+  })
+
   if (isValidMuyaIndexCursor(muyaIndexCursor)) {
     const { anchor, focus } = muyaIndexCursor
     codeMirrorInstance.setSelection(anchor, focus, { scroll: true })

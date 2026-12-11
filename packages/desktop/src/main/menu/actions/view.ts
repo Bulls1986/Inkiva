@@ -47,6 +47,10 @@ export const toggleFocusMode = (win: Win): void => {
   toggleTypeMode(win, 'focus')
 }
 
+export const toggleReadOnly = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_TOGGLE_READ_ONLY)
+}
+
 export const toggleSourceCodeMode = (win: Win): void => {
   toggleTypeMode(win, 'sourceCode')
 }
@@ -121,6 +125,7 @@ export const loadViewCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.VIEW_TOGGLE_TOC, showTableOfContents)
   commandManager.add(COMMANDS.VIEW_PIN_OUTLINE_RIGHT, togglePinOutlineRight)
   commandManager.add(COMMANDS.VIEW_TYPEWRITER_MODE, toggleTypewriterMode)
+  commandManager.add(COMMANDS.VIEW_TOGGLE_READ_ONLY, toggleReadOnly)
   commandManager.add(COMMANDS.VIEW_TOGGLE_SECTION_FOLD, toggleSectionFold)
   commandManager.add(COMMANDS.VIEW_FOLD_ALL, foldAllSections)
   commandManager.add(COMMANDS.VIEW_UNFOLD_ALL, unfoldAllSections)
@@ -179,6 +184,9 @@ export const viewLayoutChanged = (
         break
       case 'focus':
         changeMenuByName(focusModeMenuItemId, value)
+        break
+      case 'readOnly':
+        changeMenuByName('toggleReadOnlyMenuItem', value)
         break
     }
   }

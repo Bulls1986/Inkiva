@@ -13,7 +13,9 @@
     >
       <header class="history-diff-dialog__header">
         <div class="history-diff-dialog__title-wrap">
-          <h2 :title="headingText">{{ headingText }}</h2>
+          <h2 :title="headingText">
+            {{ headingText }}
+          </h2>
           <p>
             {{ reasonLabel }} · {{ formatSize(entry.size) }}
           </p>
@@ -39,6 +41,19 @@
           </svg>
         </button>
       </header>
+
+      <div
+        v-if="leftTitle || rightTitle"
+        class="history-diff-dialog__compare-bar"
+        data-testid="history-diff-compare-bar"
+      >
+        <span class="history-diff-dialog__compare-side">{{ leftTitle }}</span>
+        <span
+          class="history-diff-dialog__compare-arrow"
+          aria-hidden="true"
+        >→</span>
+        <span class="history-diff-dialog__compare-side">{{ rightTitle }}</span>
+      </div>
 
       <div class="history-diff-dialog__toolbar">
         <div
@@ -70,6 +85,37 @@
         </div>
 
         <div class="history-diff-dialog__toolbar-right">
+          <div
+            v-if="viewMode === 'diff' && hunkIds.length > 0"
+            class="history-diff-dialog__hunk-nav"
+          >
+            <button
+              type="button"
+              class="history-diff-dialog__nav-btn"
+              data-testid="history-diff-prev-hunk"
+              :aria-label="t('sideBar.documentIntelligence.prevHunk')"
+              :title="t('sideBar.documentIntelligence.prevHunk')"
+              @click="jumpHunk(-1)"
+            >
+              ↑
+            </button>
+            <span
+              class="history-diff-dialog__hunk-counter"
+              data-testid="history-diff-hunk-counter"
+            >
+              {{ t('sideBar.documentIntelligence.hunkCounter', { current: activeHunkIndex + 1, total: hunkIds.length }) }}
+            </span>
+            <button
+              type="button"
+              class="history-diff-dialog__nav-btn"
+              data-testid="history-diff-next-hunk"
+              :aria-label="t('sideBar.documentIntelligence.nextHunk')"
+              :title="t('sideBar.documentIntelligence.nextHunk')"
+              @click="jumpHunk(1)"
+            >
+              ↓
+            </button>
+          </div>
           <label
             v-if="viewMode === 'diff'"
             class="history-diff-dialog__only-changed"
@@ -92,7 +138,10 @@
         </div>
       </div>
 
-      <div class="history-diff-dialog__viewport">
+      <div
+        ref="viewportRef"
+        class="history-diff-dialog__viewport"
+      >
         <div
           v-if="viewMode === 'raw'"
           class="history-diff-dialog__raw"
@@ -138,7 +187,11 @@
             <div
               v-else
               class="diff-row"
-              :class="`diff-row--${item.row.type}`"
+              :class="[
+                `diff-row--${item.row.type}`,
+                { 'diff-row--active-hunk': item.hunkId && item.hunkId === activeHunkId }
+              ]"
+              :data-hunk-id="item.hunkId || undefined"
             >
               <span class="diff-row__num">{{ item.row.oldLineNumber ?? '' }}</span>
               <span class="diff-row__num">{{ item.row.newLineNumber ?? '' }}</span>
@@ -180,13 +233,43 @@
       >
         <strong>{{ t('sideBar.documentIntelligence.confirmRestoreTitle') }}</strong>
         <p>{{ t('sideBar.documentIntelligence.confirmRestoreProtectedBody') }}</p>
+        <p
+          v-if="isReadOnly"
+          class="history-diff-dialog__confirm-readonly"
+        >
+          {{ t('sideBar.documentIntelligence.confirmRestoreReadOnlyNotice') }}
+        </p>
       </div>
 
       <footer class="history-diff-dialog__footer">
         <span class="history-diff-dialog__readonly-note">
           {{ t('sideBar.documentIntelligence.readonlyCompareNote') }}
         </span>
-        <div class="history-diff-dialog__actions">
+        <div
+          v-if="mode === 'dirty-conflict'"
+          class="history-diff-dialog__actions"
+        >
+          <button
+            type="button"
+            class="history-diff-dialog__btn"
+            data-testid="history-diff-keep-local"
+            @click="$emit('keep-local')"
+          >
+            {{ t('sideBar.documentIntelligence.keepLocalVersion') }}
+          </button>
+          <button
+            type="button"
+            class="history-diff-dialog__btn history-diff-dialog__btn--primary"
+            data-testid="history-diff-adopt-disk"
+            @click="$emit('adopt-disk')"
+          >
+            {{ t('sideBar.documentIntelligence.adoptDiskVersion') }}
+          </button>
+        </div>
+        <div
+          v-else
+          class="history-diff-dialog__actions"
+        >
           <button
             type="button"
             class="history-diff-dialog__btn"
@@ -223,7 +306,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LocalHistoryEntry, LocalHistorySnapshot } from '@shared/types/documentIntelligence'
 import {
@@ -235,6 +318,10 @@ import {
 import { DiffWorkerClient } from '@/services/diff/diffWorkerClient'
 
 const props = defineProps<{
+  mode?: 'history' | 'external-sync' | 'dirty-conflict'
+  leftTitle?: string
+  rightTitle?: string
+  isReadOnly?: boolean
   documentTitle: string
   formattedDate: string
   reasonLabel: string
@@ -249,6 +336,8 @@ defineEmits<{
   close: []
   'open-copy': []
   restore: []
+  'adopt-disk': []
+  'keep-local': []
 }>()
 
 const { t } = useI18n()
@@ -259,6 +348,8 @@ const computing = ref(true)
 const diffResult = ref<DiffResult | null>(null)
 const expandedCollapsedIds = ref(new Set<string>())
 const copiedHunkId = ref<string | null>(null)
+const viewportRef = ref<HTMLElement | null>(null)
+const activeHunkIndex = ref(0)
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
 
 const workerClient = new DiffWorkerClient()
@@ -278,6 +369,22 @@ const hunkById = computed(() => {
   }
   return map
 })
+
+const hunkIds = computed(() => (diffResult.value?.hunks ?? []).map((h) => h.id))
+
+const activeHunkId = computed(() => hunkIds.value[activeHunkIndex.value] ?? null)
+
+const jumpHunk = (delta: number): void => {
+  const total = hunkIds.value.length
+  if (total === 0) return
+  activeHunkIndex.value = (activeHunkIndex.value + delta + total) % total
+  const targetId = hunkIds.value[activeHunkIndex.value]
+  if (!targetId) return
+  nextTick(() => {
+    const row = viewportRef.value?.querySelector<HTMLElement>(`[data-hunk-id="${targetId}"]`)
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }).catch(() => {})
+}
 
 const displayEntries = computed(() => {
   if (!diffResult.value) return []
@@ -325,6 +432,7 @@ watch(
   async ([oldText, newText]) => {
     computing.value = true
     expandedCollapsedIds.value = new Set()
+    activeHunkIndex.value = 0
     confirmRestore.value = false
     try {
       const next = await workerClient.compute(oldText, newText)
@@ -554,6 +662,63 @@ onBeforeUnmount(() => {
 .diff-row--del {
   background: var(--diff-del-bg);
   border-left-color: var(--diff-del-accent);
+}
+
+.diff-row--active-hunk {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.history-diff-dialog__compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--surface-subtle, var(--surface-hover));
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.history-diff-dialog__compare-side {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.history-diff-dialog__hunk-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.history-diff-dialog__nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.history-diff-dialog__nav-btn:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.history-diff-dialog__hunk-counter {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.history-diff-dialog__confirm-readonly {
+  margin-top: 4px;
+  color: var(--color-warning, #d97706);
+  font-weight: 500;
 }
 
 .diff-row__num,

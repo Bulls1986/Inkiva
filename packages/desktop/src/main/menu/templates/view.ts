@@ -46,6 +46,16 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
       }
     },
     {
+      id: 'toggleReadOnlyMenuItem',
+      label: t('menu.view.toggleReadOnly'),
+      accelerator: keybindings.getAccelerator('view.toggle-read-only') ?? undefined,
+      type: 'checkbox',
+      checked: false,
+      click(_item, focusedWindow) {
+        actions.toggleReadOnly(focusedWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       type: 'separator'
     },
     {

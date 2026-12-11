@@ -21,6 +21,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // File save and export
   'file.save': 'commands.file.save',
   'file.save-as': 'commands.file.saveAs',
+  'file.reload-from-disk': 'commands.file.reloadFromDisk',
   'file.export-file': 'commands.file.exportFile',
   'file.export-file.pdf': 'commands.file.exportFilePdf',
   'file.export-file-again': 'commands.file.exportFileAgain',
@@ -190,6 +191,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.typewriter-mode': 'commands.view.typewriterMode',
   'view.toggle-focus-mode': 'commands.view.toggleFocusMode',
   'view.focus-mode': 'commands.view.focusMode',
+  'view.toggle-read-only': 'commands.view.toggleReadOnly',
 
   // View features
   'view.command-palette': 'commands.view.commandPalette',

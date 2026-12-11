@@ -8,7 +8,23 @@
       {{ currentNotification.msg }}
     </div>
     <div class="controls">
-      <div>
+      <div
+        v-if="currentNotification.actions?.length"
+        class="action-buttons"
+      >
+        <button
+          v-for="act in currentNotification.actions"
+          :key="act.id"
+          type="button"
+          class="notification-action-btn"
+          :class="{ 'is-primary': act.primary || act.style === 'primary' }"
+          :data-testid="`notification-action-${act.id}`"
+          @click.stop="handleActionClick(act)"
+        >
+          {{ act.label }}
+        </button>
+      </div>
+      <div v-else>
         <span
           v-if="currentNotification.showConfirm"
           class="inline-button"
@@ -39,6 +55,8 @@ import { storeToRefs } from 'pinia'
 import { Close } from '@element-plus/icons-vue'
 import { t } from '../../i18n'
 
+import type { FileNotificationAction } from '@shared/types/files'
+
 const editorStore = useEditorStore()
 
 const { currentFile } = storeToRefs(editorStore)
@@ -63,6 +81,10 @@ const handleClick = (status: boolean) => {
   if (action) {
     action(status)
   }
+}
+
+const handleActionClick = (act: FileNotificationAction) => {
+  Promise.resolve(act.onClick()).catch(() => {})
 }
 </script>
 
@@ -121,6 +143,33 @@ const handleClick = (status: boolean) => {
     background: var(--surface-hover);
     border-color: var(--border-default);
     color: var(--icon-primary);
+  }
+  & .action-buttons {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  & .notification-action-btn {
+    padding: 4px 10px;
+    font-size: 12px;
+    line-height: 1.2;
+    cursor: pointer;
+    color: var(--text-primary);
+    background: var(--surface-subtle, transparent);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
+  }
+  & .notification-action-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-default);
+  }
+  & .notification-action-btn.is-primary {
+    color: var(--text-on-accent, #ffffff);
+    background: var(--color-accent);
+    border-color: var(--color-accent);
   }
 }
 </style>
