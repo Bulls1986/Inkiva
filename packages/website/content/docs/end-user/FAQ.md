@@ -48,6 +48,17 @@ Check the Markdown image path and whether its local asset exists relative to the
 
 No cloud service or account is required. **Local History** and unsaved-work recovery help with local editing mistakes, but they are not a substitute for external backups or cross-device synchronization. Use a backup method you control for important documents.
 
+### How does Inkiva handle Git diffs and Markdown formatting on save?
+
+Inkiva edits ordinary CommonMark / GitHub Flavored Markdown files in place with Git-friendly round-trip fidelity:
+
+- **No spurious dirty state**: opening, scrolling, or toggling source mode does not mark a clean file dirty or rewrite it.
+- **Idempotent after first save**: once saved in Inkiva, subsequent saves of unchanged or locally edited sections remain consistent without cascading reformatting.
+- **Five one-time AST normalization boundaries on first save**: when saving an externally hand-formatted `.md` file for the first time after an edit, Inkiva's AST serializer may normalize (1) list indentation width and post-marker spacing, (2) ATX heading spacing and optional closing `#` hashes (while preserving ATX vs. Setext headings), (3) blockquote `>` prefix spacing, (4) GFM table column padding and alignment delimiters, and (5) blank-line spacing between blocks. Unedited inline syntax (such as reference-style links or `_` vs. `*` emphasis delimiters) stays intact until you explicitly edit or reformat it.
+
+<!-- WEB-006 cross-link placeholder: link to /docs/repo-markdown-git-diffs/ once WEB-006 lands -->
+For practical workflows on editing repository Markdown and specs in Git, see the upcoming *Editing Repo Markdown & Specs Without Breaking Git Diffs* guide (`WEB-006`) and [Basics](BASICS.md).
+
 ### How can I report bugs and problems?
 
 Report bugs and problems via the [GitHub issue tracker](https://github.com/Bulls1986/Inkiva/issues). Include your operating system, Inkiva version, steps to reproduce, and a small Markdown fixture when possible.
