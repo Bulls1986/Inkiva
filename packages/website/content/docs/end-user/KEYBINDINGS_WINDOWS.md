@@ -20,6 +20,7 @@ Inkiva key bindings for Windows. The tables below document the MarkText-compatib
 | `file.print`           | -                                             | Print current tab                     |
 | `file.preferences`     | <kbd>Ctrl</kbd>+<kbd>,</kbd>                  | Open settings window                  |
 | `file.close-tab`       | <kbd>Ctrl</kbd>+<kbd>W</kbd>                  | Close tab                             |
+| `file.reopen-closed-tab` | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Reopen closed tab                     |
 | `file.close-window`    | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Close window                          |
 | `file.quit`            | <kbd>Ctrl</kbd>+<kbd>Q</kbd>                  | Quit Inkiva                         |
 
@@ -39,6 +40,7 @@ Inkiva key bindings for Windows. The tables below document the MarkText-compatib
 | `edit.duplicate`          | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd>   | Duplicate the current paragraph                 |
 | `edit.create-paragraph`   | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | Create a new paragraph after the current one    |
 | `edit.delete-paragraph`   | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Delete current paragraph                        |
+| - (editor action)         | <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | Move current line or block up / down            |
 | `edit.find`               | <kbd>Ctrl</kbd>+<kbd>F</kbd>                  | Find information in the document                |
 | `edit.find-next`          | <kbd>F3</kbd>                                 | Continue the search and find the next match     |
 | `edit.find-previous`      | <kbd>Shift</kbd>+<kbd>F3</kbd>                | Continue the search and find the previous match |
@@ -57,7 +59,7 @@ Inkiva key bindings for Windows. The tables below document the MarkText-compatib
 | `paragraph.heading-6`       | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>6</kbd> | Set line as heading 6                    |
 | `paragraph.upgrade-heading` | <kbd>Ctrl</kbd>+<kbd>Plus</kbd>               | Upgrade a heading                        |
 | `paragraph.degrade-heading` | <kbd>Ctrl</kbd>+<kbd>-</kbd>                  | Degrade a heading                        |
-| `paragraph.table`           | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Insert a table                           |
+| `paragraph.table`           | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>   | Insert a table                           |
 | `paragraph.code-fence`      | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> | Insert a code block                      |
 | `paragraph.quote-block`     | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> | Insert a quote block                     |
 | `paragraph.math-formula`    | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>   | Insert a math block                      |
@@ -108,6 +110,9 @@ Inkiva key bindings for Windows. The tables below document the MarkText-compatib
 | `view.toggle-sidebar`   | <kbd>Ctrl</kbd>+<kbd>J</kbd>                  | Toggle sidebar                           |
 | `view.toggle-tabbar`    | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Toggle tabbar                            |
 | `view.toggle-toc`       | <kbd>Ctrl</kbd>+<kbd>K</kbd>                  | Toggle table of contents                 |
+| `view.toggle-section-fold` | <kbd>Ctrl</kbd>+<kbd>[</kbd>               | Toggle heading section fold              |
+| `view.fold-all`         | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> | Fold all heading sections |
+| `view.unfold-all`       | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> | Unfold all heading sections |
 | `view.toggle-dev-tools` | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>   | Toggle developer tools (debug mode only) |
 | `view.dev-reload`       | <kbd>Ctrl</kbd>+<kbd>F5</kbd>                 | Reload window (debug mode only)          |
 | `view.reload-images`    | <kbd>F5</kbd>                                 | Reload images                            |

@@ -251,7 +251,15 @@ jobs:
             echo '```'
             echo ""
             echo "## macOS installation note"
-            echo "macOS builds are unsigned and not notarized (no Developer ID). Gatekeeper may block opening them. Only install if you trust this release. In Finder, Control-click the app and choose Open, then confirm the prompt; do not disable Gatekeeper globally."
+            echo "macOS builds are unsigned and not notarized (no Developer ID), so Gatekeeper may block first launch or report the app as damaged. Only install if you trust this release."
+            echo ""
+            echo "After dragging \`Inkiva.app\` into \`/Applications\`, remove the quarantine attribute in Terminal:"
+            echo '```bash'
+            echo 'sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app'
+            echo '```'
+            echo "If you encounter no permission conflicts, \`xattr -cr /Applications/Inkiva.app\` also works."
+            echo ""
+            echo "Alternative (only when macOS blocks an unidentified developer, not when it reports the app is damaged): open **System Settings → Privacy & Security** and click **Open Anyway**. Do not disable Gatekeeper globally."
           } > release_body.md
 
       # Immutable-release repos forbid adding assets to an already-published

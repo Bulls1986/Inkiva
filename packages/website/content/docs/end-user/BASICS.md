@@ -14,7 +14,7 @@ Use **Search** in the sidebar to search the opened folder, or **Quick Open** (<k
 
 The optional sidebar is organized around the current document and folder:
 
-- **Files** shows the opened folder tree and its **Opened Files** subsection.
+- **Files** shows the opened folder tree and its **Opened Files** subsection. Use the sidebar header toggle (`treeShowHiddenFiles`, off by default) to show or hide dotfiles and dot-directories without affecting `searchIncludeHidden`; `.git/` and `node_modules/` are always ignored in the tree and watcher.
 - **Search** searches the opened folder with filters for the search mode, and expands cross-file batch replace with live regex validation, selection checkboxes, inline diff preview, and protection snapshots.
 - **Outline** shows headings from the selected document.
 - **Links** (Document Info) provides **Links** (**Backlinks** and **Broken Markdown Links**) and **History** (**Named Checkpoints** and **Local History**). On the Windows v0.8.0 UI, the fourth sidebar tab opens the Document Info panel directly.
@@ -33,7 +33,7 @@ The Files, Search, and Document Info panels are shown below.
 
 ### Tabs and split view
 
-Each open document can appear in a tab. Drag tabs to reorder them, use the tab context menu for file actions, or hide the tab bar and work from the sidebar's **Opened Files** list. **View → Split Editor** opens a second document pane; use the pane controls to choose which pane is the active editor.
+Each open document can appear in a tab. Drag tabs to reorder them, drag a tab onto the editor edges to split panes natively, use **Reopen Closed Tab** (<kbd>CmdOrCtrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>, tab context menu, or **File** menu) to restore recently closed tabs, or hide the tab bar and work from the sidebar's **Opened Files** list. Open-tab behavior can be tuned via `sidebarOpenMode`, `externalOpenMode`, and `newTabPosition` in [Preferences](PREFERENCES.md). **View → Split Editor** opens a second document pane; use the pane controls to choose which pane is the active editor.
 
 ### Quick Open
 

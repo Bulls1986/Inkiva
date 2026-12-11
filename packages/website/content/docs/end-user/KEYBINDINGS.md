@@ -20,8 +20,13 @@ The preset changes the most frequently used commands while leaving the rest of t
 | Command | Windows | macOS |
 | ------- | ------------- | ----- |
 | New tab | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>Command</kbd>+<kbd>N</kbd> |
+| Reopen closed tab | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> |
 | New window | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> |
 | Heading 1–6 | <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>6</kbd> | <kbd>Command</kbd>+<kbd>1</kbd>…<kbd>6</kbd> |
+| Move line / block up or down | <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> |
+| Toggle heading section fold | <kbd>Ctrl</kbd>+<kbd>[</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>[</kbd> |
+| Fold all sections | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> |
+| Unfold all sections | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> |
 | Insert table | <kbd>Ctrl</kbd>+<kbd>T</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>T</kbd> |
 | Insert code block | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>C</kbd> |
 | Insert quote block | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Q</kbd> |

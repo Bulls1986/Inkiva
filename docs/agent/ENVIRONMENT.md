@@ -1,4 +1,4 @@
-# Inkiva Windows environment quick contract
+# Inkiva cross-platform environment quick contract
 
 [Back to AGENTS.md](../../AGENTS.md) · [Troubleshooting recipes](ENVIRONMENT_RECIPES.md)
 
@@ -32,6 +32,17 @@ pnpm --version
 ```
 
 For native compilation, load `VsDevCmd.bat` in the **same terminal** and verify `where cl`, `VCINSTALLDIR`, and `VSINSTALLDIR` before running install/rebuild commands. See [native compilation recipes](ENVIRONMENT_RECIPES.md#main-checkout-dependency-install-and-native-compilation) for failure signatures.
+
+## Known-good macOS baseline
+
+Validated baseline (macOS ARM64): Node.js `26.15.0` (`/opt/homebrew/bin/node`), pnpm `10.33.4` (`/opt/homebrew/bin/pnpm`), GitHub CLI `2.107.0` (`gh`), and Electron `45.6.1` (`darwin-arm64`) with native modules (`ced`, `native-keymap`) built via `pnpm install --frozen-lockfile --ignore-scripts && pnpm run postinstall`. Repository/CI configuration remains authoritative if versions change.
+
+Worktree dependency linking on macOS:
+
+```sh
+cd /Users/bulls/workspace/opensource/Inkiva/.worktrees/<slot>
+pnpm install --frozen-lockfile --ignore-scripts
+```
 
 ## Worktree startup
 

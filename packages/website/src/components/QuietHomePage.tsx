@@ -657,8 +657,22 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
               <DownloadCard key={target.id} target={target} />
             ))}
           </div>
+          <p className="quiet-download-prompt">
+            <span>
+              {isChinese
+                ? 'macOS 安装包暂未签名：拖入 /Applications 后请在终端执行 '
+                : 'macOS builds are unsigned: after dragging to /Applications, run '}
+              <code className="inline">
+                sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app
+              </code>
+              {isChinese ? ' 放行。' : ' in Terminal.'}
+            </span>{' '}
+            <Link href={isChinese ? '/docs/zh-CN/installation/' : '/docs/installation/'}>
+              {isChinese ? '查看安装说明 →' : 'Installation guide →'}
+            </Link>
+          </p>
           <div className="quiet-download-links">
-            <Link href="/docs/installation/">
+            <Link href={isChinese ? '/docs/zh-CN/installation/' : '/docs/installation/'}>
               <ExportIcon aria-hidden="true" /> {copy.docs}
             </Link>
             <a href={DOWNLOAD.repo} {...EXT_LINK}>

@@ -57,6 +57,7 @@ When exporting to HTML, the **Self-contained single-file HTML** option is enable
 - **Inline assets**: Local images (including SVGs) are streamed and embedded directly as Base64 data URIs in the main process, while KaTeX fonts and Mermaid diagram SVGs are embedded inline without relying on external CDNs.
 - **Size estimate and non-blocking alerts**: The export dialog shows a live resource count and estimated file size before saving, and highlights unusually large embeds (`>10 MB` per image or `>25 MB` total) without blocking export.
 - **Anomaly list**: Missing local files, remote external URLs, and PlantUML diagrams are surfaced in a collapsible summary list so you can inspect any non-inlined resources cleanly.
+- **Standalone image captions**: Standalone images with captions export semantically as `<figure>` and `<figcaption>` elements in both HTML and PDF output.
 
 ## Page numbers
 

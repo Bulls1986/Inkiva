@@ -51,3 +51,7 @@ No cloud service or account is required. **Local History** and unsaved-work reco
 ### How can I report bugs and problems?
 
 Report bugs and problems via the [GitHub issue tracker](https://github.com/Bulls1986/Inkiva/issues). Include your operating system, Inkiva version, steps to reproduce, and a small Markdown fixture when possible.
+
+### macOS reports Inkiva cannot be opened or is damaged — what should I do?
+
+macOS builds are currently unsigned and not notarized. After dragging `Inkiva.app` into `/Applications`, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` in Terminal (or `xattr -cr /Applications/Inkiva.app` if there are no permission conflicts). See the [Installation guide](INSTALLATION.md) for details and System Settings fallback notes.

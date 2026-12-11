@@ -42,11 +42,11 @@ test('website deploy push trigger excludes root package manifests', async () => 
   assert.doesNotMatch(pushBlock, /'pnpm-lock\.yaml'/)
 })
 
-test('website deploy verifies SEO output and enforces REQUIRED_STABLE_RELEASE (0.9.0) gate before publishing', async () => {
+test('website deploy verifies SEO output and enforces REQUIRED_STABLE_RELEASE (0.10.0) gate before publishing', async () => {
   const workflow = (await readFile(workflowUrl, 'utf8')).replace(/\r\n/g, '\n')
 
   assert.match(workflow, /verify:seo/)
-  assert.match(workflow, /0\.9\.0/)
+  assert.match(workflow, /0\.10\.0/)
   assert.match(workflow, /if:\s*steps\.release_gate\.outputs\.publish\s*==\s*'true'/)
 })
 

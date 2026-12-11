@@ -12,6 +12,9 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | autoSaveDelay          | Number  | `5000`        | Delay in milliseconds before an automatic save. Minimum `1000`.                                                  |
 | titleBarStyle          | String  | `custom`      | Windows titlebar style: `custom` or `native`.                                                                    |
 | openFilesInNewWindow   | Boolean | `false`       | Open a file in a new window instead of the current window.                                                       |
+| sidebarOpenMode        | String  | `newTab`      | How files open when clicked in the sidebar: `newTab` or `replaceCurrent`.                                        |
+| externalOpenMode       | String  | `currentWindowTab` | How external files open from the OS or CLI: `currentWindowTab` or `newWindow`.                              |
+| newTabPosition         | String  | `end`         | Where newly opened tabs are inserted in the tab bar: `rightOfCurrent` or `end`.                                  |
 | openFolderInNewWindow  | Boolean | `false`       | Open a folder in a new window instead of the current window.                                                    |
 | zoom                   | Number  | `1.0`         | Application zoom level, from `0.5` to `2.0`.                                                                     |
 | hideScrollbar          | Boolean | `false`       | Hide editor scrollbars.                                                                                          |
@@ -123,6 +126,9 @@ The following entries are marked `--internal` in the schema. They have no settin
 | Key              | Type   | Default | Description                                                   |
 | ---------------- | ------ | ------- | ------------------------------------------------------------- |
 | lastOpenedFolder | String | `""`    | Last folder opened, used when restoring the previous session. |
+| treeShowHiddenFiles | Boolean | `false` | Show hidden files and dot-directories in the sidebar Files tree (decoupled from `searchIncludeHidden`; `.git/` and `node_modules/` remain hard-ignored). |
+| showImageCaption | Boolean | `true` | Render captions below standalone images in the editor. |
+| fallbackImageCaptionToAlt | Boolean | `false` | Fall back to Alt text when a standalone image has no Title. |
 
 ### Custom CSS
 
@@ -136,7 +142,7 @@ The following entries are marked `--internal` in the schema. They have no settin
 | -------------------- | ---------------- | ------- | -------------------------------------------------------------------------------------------- |
 | searchExclusions     | Array of Strings | `[]`    | Filename glob patterns excluded from in-folder search.                                      |
 | searchMaxFileSize    | String           | `""`    | Maximum search size, such as `50K`, `10M`, or `2G`; empty means unlimited.                   |
-| searchIncludeHidden  | Boolean          | `false` | Include hidden files and directories.                                                       |
+| searchIncludeHidden  | Boolean          | `false` | Include hidden files and directories in folder search (independent of `treeShowHiddenFiles`). |
 | searchNoIgnore       | Boolean          | `false` | Ignore ignore-files such as `.gitignore`.                                                  |
 | searchFollowSymlinks | Boolean          | `true`  | Follow symbolic links while searching.                                                     |
 

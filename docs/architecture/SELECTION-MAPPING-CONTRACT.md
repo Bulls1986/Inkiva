@@ -80,6 +80,10 @@ When changing generic selection mapping:
 
 Do not repair selection correctness with delayed focus, forced cursor-to-end, table-specific retries, or browser-specific patches when the violated invariant belongs to the mapper.
 
+## Standalone image caption offset anchoring (M5 / BL-028b)
+
+When standalone images render a `.mu-image-caption` element inside the image container, selection mapping must exclude or anchor offsets outside `.mu-image-caption` so caption DOM text never shifts raw Markdown image token offsets. Clicking or focusing a standalone image or its caption uses structured `ImageSelection` state (anchoring the image block identity and active field such as `alt`, `title`, or `src`) rather than synthesizing fake text offsets inside the rendered caption node.
+
 ## Origin
 
 This contract was made explicit by the P0 Table Hard Break Caret Correctness repair. The initial hard-break fix first exposed an inline-image regression and then, during PR CI, a Find/Escape selection-restoration regression. The second regression proved that atomic-token source projection must be explicit and opt-in: solving renderer divergence must not redefine ordinary Element-boundary semantics globally.

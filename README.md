@@ -27,9 +27,9 @@ Inkiva is a desktop Markdown editor built around a calm, document-first writing 
 
 Inkiva is designed for people who want the portability of Markdown with the immediacy of a visual editor:
 
-- Realtime WYSIWYG Markdown editing with persistent heading folding and Git-friendly round-trip fidelity.
-- CommonMark, GitHub Flavored Markdown, 5 standard GitHub Alerts, collapsible callouts, YAML frontmatter folding and footnotes.
-- Recent documents, Quick Open, tabs, wide-screen right-pinned Outline, find/replace and folder-wide batch replace.
+- Realtime WYSIWYG Markdown editing with persistent heading folding, keyboard/outline fold sync, `Alt/Option+Up/Down` line/block move and Git-friendly round-trip fidelity.
+- CommonMark, GitHub Flavored Markdown, 5 standard GitHub Alerts, collapsible callouts, YAML frontmatter folding, standalone image captions (`<figure>/<figcaption>`) and footnotes.
+- Recent documents, Quick Open, sidebar hidden-file toggle, tabs (reopen closed tab, open-policy preferences, drag-to-split), wide-screen right-pinned Outline, find/replace, folder-wide batch replace and CLI `file.md:line[:col]` launch.
 - Standard relative Markdown links with backlinks, explicit rename/move repair choices and `.assets` folder rename protection.
 - Local history snapshots with named checkpoints and diff restore, autosave, recovery protection and in-app update checks.
 - Offline simultaneous multi-language spellchecking on Windows and native system spellchecking on macOS, KaTeX math expressions, and Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
@@ -50,6 +50,8 @@ Download the latest builds from [GitHub Releases](https://github.com/Bulls1986/I
 | Windows x64         | `inkiva-win-x64-<version>-setup.exe` |
 | macOS Intel         | `inkiva-mac-x64-<version>.dmg`       |
 | macOS Apple Silicon | `inkiva-mac-arm64-<version>.dmg`     |
+
+> **macOS note:** Builds are currently unsigned and not notarized. After dragging `Inkiva.app` into `/Applications`, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` in Terminal to allow launch; see the [Installation guide](https://www.inkiva.net/docs/installation/) for details.
 
 Inkiva is currently in active development. The supported release targets are intentionally limited to Windows x64 and macOS Intel/Apple Silicon while packaging and updater contracts mature.
 

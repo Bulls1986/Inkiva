@@ -16,7 +16,7 @@ Usage: inkiva [commands] [path ...]
     -h, --help                    Print this help message
 ```
 
-`inkiva` should point to your installation of Inkiva. The exact location will vary from platform to platform. On macOS, you can create a convenient alias like:
+`inkiva` should point to your installation of Inkiva. You can pass a file path with an optional line and column suffix (`file.md:line` or `file.md:line:col`, e.g. `inkiva README.md:42:5`) to open the document and scroll directly to that position; if the target file does not exist, Inkiva falls back safely without crashing. The exact binary location varies by platform. On macOS, you can create a convenient alias like:
 
 ```sh
 alias inkiva="/Applications/Inkiva.app/Contents/MacOS/Inkiva"

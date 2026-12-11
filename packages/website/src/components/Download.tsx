@@ -30,7 +30,10 @@ export default function Download() {
           </div>
           <div className="hero-note hero-note--cta">
             <span>
-              Or install via Homebrew: <code className="inline">brew install --cask inkiva</code>
+              macOS builds are unsigned — after dragging to /Applications, run{' '}
+              <code className="inline">
+                sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app
+              </code>
             </span>
           </div>
         </div>

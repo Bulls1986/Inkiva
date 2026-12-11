@@ -201,7 +201,7 @@ export function createCliInstaller(deps: CliInstallerDependencies = {}) {
   const platform = deps.platform ?? process.platform
   const execPath = deps.execPath ?? process.execPath
   const appVersion =
-    deps.appVersion ?? (typeof INKIVA_VERSION_STRING !== 'undefined' ? INKIVA_VERSION_STRING : '0.9.0')
+    deps.appVersion ?? (typeof INKIVA_VERSION_STRING !== 'undefined' ? INKIVA_VERSION_STRING : '0.10.0')
   const homeDir = deps.homeDir ?? os.homedir()
   const localAppDataDir =
     deps.localAppDataDir ?? process.env.LOCALAPPDATA ?? path.join(homeDir, 'AppData', 'Local')

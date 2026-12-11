@@ -5,9 +5,14 @@
 | 操作 | Windows | macOS |
 | --- | --- | --- |
 | 新建标签页 | `Ctrl+N` | `Command+N` |
+| 恢复最近关闭的标签页 | `Ctrl+Shift+T` | `Command+Shift+T` |
 | 插入/编辑链接 | `Ctrl+K` | `Command+K` |
 | 插入表格 | `Ctrl+T` | `Command+Option+T` |
 | 标题 1–6 | `Ctrl+1`～`6` | `Command+1`～`6` |
+| 上下移动当前行或块 | `Alt+Up` / `Down` | `Option+Up` / `Down` |
+| 折叠 / 展开当前标题节 | `Ctrl+[` | `Command+Option+[` |
+| 全部折叠标题节 | `Ctrl+Alt+Shift+[` | `Command+Option+Shift+[` |
+| 全部展开标题节 | `Ctrl+Alt+Shift+]` | `Command+Option+Shift+]` |
 
 在表格单元格内可以使用 **Shift+Enter** 输入硬换行。通过命令搜索可以寻找不熟悉的操作入口。
 

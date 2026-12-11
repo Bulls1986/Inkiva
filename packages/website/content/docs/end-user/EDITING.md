@@ -8,12 +8,12 @@ Inkiva renders Markdown as you work while keeping the saved document as a normal
 
 In the formatted WYSIWYG editor, headings H1–H6 expose a collapse/expand toggle next to the heading so you can fold sections while keeping source files unchanged:
 
-- **Scope and controls**: Click the heading toggle control or focus the button via keyboard and press <kbd>Enter</kbd> or <kbd>Space</kbd> to collapse or expand a section. A collapsed heading hides content down to the next heading of the same or higher level.
+- **Scope and controls**: Click the heading toggle control (visible on hover or when folded), focus the button and press <kbd>Enter</kbd> or <kbd>Space</kbd>, or press <kbd>Ctrl</kbd>+<kbd>[</kbd> (Windows) / <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>[</kbd> (macOS) to collapse or expand a section. A collapsed heading hides content down to the next heading of the same or higher level, and folding state stays in sync bidirectionally with the **Outline** sidebar.
 - **Nested headings**: Collapsing a parent heading preserves the individual collapsed or expanded state of child headings inside it.
 - **Automatic reveal on navigation**: Jumping to a collapsed target through the **Outline** sidebar, in-document **Find**, or an in-document heading link automatically expands only the ancestor headings blocking the destination and navigates to it.
 - **Display only**: Folding changes what is shown in the editor only. Saving the file, copying the full document, switching to **Source Code Mode**, and exporting to PDF or HTML always keep the full document content.
 - **Cross-session persistence**: For saved documents, heading collapse states are stored by file identity and restored automatically when you reopen the document.
-- **Bulk fold and unfold**: Use **View → Fold All Sections** / **View → Unfold All Sections** (or run them from **View → Command Palette**) to collapse or expand every heading section in one action.
+- **Bulk fold and unfold**: Use **View → Fold All Sections** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> / <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd>) and **View → Unfold All Sections** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> / <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd>), or run them from **View → Command Palette**.
 
 ## Text selection and formatting
 
@@ -29,7 +29,7 @@ In an empty paragraph, type `/` to open the quick-insert menu. Search by continu
 
 To locate a document, use **Quick Open** (<kbd>CmdOrCtrl</kbd>+<kbd>P</kbd>). Use **View → Command Palette** to search commands such as **Export File**, **Source Code Mode**, and **Change Encoding**. The application's **Paragraph** and **Format** menus remain direct alternatives.
 
-The paragraph menu also exposes actions such as **Turn Into**, duplicate, create paragraph, and delete paragraph. These actions operate on the current block or selection.
+The paragraph menu also exposes actions such as **Turn Into**, duplicate, create paragraph, and delete paragraph. These actions operate on the current block or selection. You can also move the current line or block up and down atomically with <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Alt</kbd>+<kbd>Down</kbd> on Windows or <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Option</kbd>+<kbd>Down</kbd> on macOS (reversible with single-step **Undo**).
 
 ## Markdown formatting
 
