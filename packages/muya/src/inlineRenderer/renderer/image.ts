@@ -272,6 +272,7 @@ export default function image(
                     h(wrapperSelector, data, [
                         ...imageIcons,
                         renderImageContainer(),
+                        ...captionVNode,
                     ]),
                 ];
     }

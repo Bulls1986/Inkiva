@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import type { Muya } from '../../../muya';
+import type { Muya as MuyaType } from '../../../muya';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageEditTool } from '..';
 import { MUYA_DEFAULT_OPTIONS } from '../../../config';
 import EventCenter from '../../../event';
 import imageRenderer from '../../../inlineRenderer/renderer/image';
+import { Muya } from '../../../muya';
 import { h } from '../../../utils/snabbdom';
 
 function createMockMuya(options: Record<string, unknown> = {}) {
@@ -34,11 +35,11 @@ function createMockMuya(options: Record<string, unknown> = {}) {
                 },
             },
         },
-    } as unknown as Muya;
+    } as unknown as MuyaType;
 }
 
 function openImageTool(
-    muya: Muya,
+    muya: MuyaType,
     attrs: { src: string; alt: string; title: string },
 ) {
     const block = {
@@ -213,5 +214,83 @@ describe('m5 (BL-028b) ImageEditTool & standalone caption UI', () => {
             outerClass: '',
         });
         expect(JSON.stringify(inlineVNodes)).not.toContain('mu-image-caption');
+    });
+
+    it('renders .mu-image-caption on standalone images even when loadImageAsync returns isSuccess undefined or false', () => {
+        const raw = '![Arch](./arch.png "Figure 1")';
+        for (const isSuccess of [undefined, false] as const) {
+            const renderCtx = {
+                muya: createMockMuya({ showImageCaption: true }),
+                loadImageAsync: () => ({ id: 'id1', isSuccess, url: './arch.png' }),
+                urlMap: new Map(),
+            };
+
+            const standaloneVNodes = imageRenderer.call(renderCtx as never, {
+                h,
+                block: { text: raw } as never,
+                token: {
+                    type: 'image',
+                    raw,
+                    range: { start: 0, end: raw.length },
+                    attrs: { src: './arch.png', alt: 'Arch', title: 'Figure 1' },
+                } as never,
+                cursor: {
+                    start: { offset: 0 },
+                    end: { offset: 0 },
+                } as never,
+                selectedBlock: null as never,
+                outerClass: '',
+            });
+            const serialized = JSON.stringify(standaloneVNodes);
+            expect(serialized).toContain('mu-image-caption');
+            expect(serialized).toContain('Figure 1');
+
+            const inlineVNodes = imageRenderer.call(renderCtx as never, {
+                h,
+                block: { text: `Text ${raw}` } as never,
+                token: {
+                    type: 'image',
+                    raw,
+                    range: { start: 5, end: 5 + raw.length },
+                    attrs: { src: './arch.png', alt: 'Arch', title: 'Figure 1' },
+                } as never,
+                cursor: {
+                    start: { offset: 0 },
+                    end: { offset: 0 },
+                } as never,
+                selectedBlock: null as never,
+                outerClass: '',
+            });
+            expect(JSON.stringify(inlineVNodes)).not.toContain('mu-image-caption');
+        }
+    });
+
+    it('renders .mu-image-caption in live Muya editor and emits muya-image-selector when clicking caption', () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const muya = new Muya(host, {
+            markdown: '![Arch](https://example.com/a.png "Live Caption")\n',
+        } as ConstructorParameters<typeof Muya>[1]);
+        muya.init();
+
+        try {
+            const captionEl = muya.domNode.querySelector<HTMLElement>('.mu-standalone-image .mu-image-caption');
+            expect(captionEl).not.toBeNull();
+            expect(captionEl?.textContent).toBe('Live Caption');
+
+            const selectorPayloads: Array<{ block: unknown; reference: unknown; imageInfo: { token: { attrs: { title?: string } } } }> = [];
+            muya.eventCenter.on('muya-image-selector', (payload: { block: unknown; reference: unknown; imageInfo: { token: { attrs: { title?: string } } } }) => {
+                selectorPayloads.push(payload);
+            });
+
+            captionEl!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+            expect(selectorPayloads).toHaveLength(1);
+            expect(selectorPayloads[0].imageInfo.token.attrs.title).toBe('Live Caption');
+        }
+        finally {
+            muya.destroy();
+            host.remove();
+        }
     });
 });

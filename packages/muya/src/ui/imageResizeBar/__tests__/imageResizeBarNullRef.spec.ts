@@ -32,21 +32,46 @@ describe('imageResizeBar null _reference safety', () => {
         const ref = document.createElement('span');
         host.appendChild(ref);
 
-        muya.eventCenter.emit('muya-transformer', {
-            block: null,
-            reference: ref,
-            imageInfo: null,
-        });
-        muya.eventCenter.emit('muya-transformer', {
-            block: null,
-            reference: null,
-            imageInfo: null,
-        });
+        const errors: unknown[] = [];
+        const onWindowError = (ev: ErrorEvent) => {
+            errors.push(ev.error ?? ev.message);
+        };
+        const onUncaught = (err: unknown) => {
+            errors.push(err);
+        };
+        window.addEventListener('error', onWindowError);
+        process.on('uncaughtException', onUncaught);
 
-        await expect(new Promise<void>((resolve) => {
-            setTimeout(resolve, 30);
-        })).resolves.toBeUndefined();
+        try {
+            muya.eventCenter.emit('muya-transformer', {
+                block: null,
+                reference: ref,
+                imageInfo: null,
+            });
+            muya.eventCenter.emit('muya-transformer', {
+                block: null,
+                reference: null,
+                imageInfo: null,
+            });
 
-        bar.destroy();
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 30);
+            });
+
+            const internal = bar as unknown as {
+                _status: boolean;
+                _reference: HTMLElement | null;
+                _update: () => void;
+            };
+            expect(errors).toEqual([]);
+            expect(internal._status).toBe(false);
+            expect(internal._reference).toBeNull();
+            expect(() => internal._update()).not.toThrow();
+        }
+        finally {
+            window.removeEventListener('error', onWindowError);
+            process.off('uncaughtException', onUncaught);
+            bar.destroy();
+        }
     });
 });
