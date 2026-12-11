@@ -1,3 +1,4 @@
+import fsPromises from 'node:fs/promises'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { BrowserWindow as IBrowserWindow } from 'electron'
 import log from 'electron-log'
@@ -6,6 +7,7 @@ import Watcher, {
   WATCHER_STABILITY_THRESHOLD,
   WATCHER_STABILITY_POLL_INTERVAL
 } from '../filesystem/watcher'
+import { loadMarkdownFile } from '../filesystem/markdown'
 import { onInternalChannel } from '../utils/internalIpc'
 import type BaseWindow from '../windows/base'
 import type Preference from '../preferences'
@@ -88,6 +90,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
   private _windows: Map<number, BaseWindow>
   private _windowActivity: WindowActivityList
   public editorBufferStore: EditorBufferStoreLike
+  private _preferences: Preference
   private _watcher: Watcher
 
   /**
@@ -108,6 +111,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     this._windows = new Map()
     this._windowActivity = new WindowActivityList()
     this.editorBufferStore = editorBufferStore
+    this._preferences = preferences
 
     // TODO(need::refactor): Please see #1035.
     this._watcher = new Watcher(preferences)
@@ -484,6 +488,10 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       }
     )
 
+    onInternalChannel('window-file-baseline-refresh', (pathname: string) => {
+      void this._watcher.refreshFileBaseline(pathname)
+    })
+
     onInternalChannel('window-close-by-id', (id: number) => {
       this.forceCloseById(id)
     })
@@ -517,6 +525,35 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
     onInternalChannel('broadcast-user-data-changed', (userData: Record<string, unknown>) => {
       for (const { browserWindow } of this._windows.values()) {
         browserWindow?.webContents.send('mt::user-preference', userData)
+      }
+    })
+
+    ipcMain.handle('mt::reload-file-from-disk', async(_e, pathname: string) => {
+      if (typeof pathname !== 'string' || !pathname.trim()) return null
+      const eol = this._preferences.getPreferredEol()
+      const {
+        autoGuessEncoding = true,
+        trimTrailingNewline = 2,
+        autoNormalizeLineEndings = false
+      } = this._preferences.getAll()
+      const [data, stats] = await Promise.all([
+        loadMarkdownFile(
+          pathname,
+          eol,
+          Boolean(autoGuessEncoding),
+          typeof trimTrailingNewline === 'number' ? trimTrailingNewline : 2,
+          autoNormalizeLineEndings === true
+        ),
+        fsPromises.stat(pathname)
+      ])
+      await this._watcher.refreshFileBaseline(pathname, {
+        lineEnding: data.lineEnding,
+        encoding: data.encoding?.encoding
+      })
+      return {
+        pathname,
+        data,
+        mtimeMs: stats.mtimeMs
       }
     })
   }

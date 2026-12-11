@@ -148,6 +148,7 @@ export type LocalHistoryReason =
   | 'before-save'
   | 'before-restore'
   | 'before-external-change'
+  | 'external-sync'
   | 'before-batch-replace'
   | 'autosave'
   | 'close'

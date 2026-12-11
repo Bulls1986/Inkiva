@@ -9,6 +9,10 @@
 export interface IUserPreferences {
   autoSave?: boolean
   autoSaveDelay?: number
+  autoReloadOnExternalChange?: boolean
+  openFilesReadOnlyByDefault?: boolean
+  editorBottomOverscroll?: boolean
+  editorAutoNumberingHeadings?: boolean
   titleBarStyle?: 'custom' | 'native'
   openFilesInNewWindow?: boolean
   sidebarOpenMode?: 'newTab' | 'replaceCurrent'

@@ -43,6 +43,12 @@ import {
   shouldRecordClosedTab
 } from './tabsWorkflow'
 import { buildTabLifecycle, type TabLifecycle } from './tabLifecycle'
+import {
+  ExternalReloadCoordinator,
+  normalizeLineEndingsToLf
+} from './externalReloadCoordinator'
+
+let activeReloadCoordinator: ExternalReloadCoordinator<FileChangePayload> | null = null
 import type {
   IFileState,
   FileNotification,
@@ -723,8 +729,12 @@ export const useEditorStore = defineStore('editor', {
       // Backup few entries that we need to restore later.
       const oldId = tab.id
       const oldNotifications = tab.notifications
-      // Preserve scroll across external reload so the editor stays put.
+      // Preserve scroll & presentation locks across external reload so the editor stays put.
       const oldScrollTop = tab.scrollTop
+      const oldIsReadOnly = Boolean(tab.isReadOnly)
+      const oldSourceCodeMode = tab.sourceCodeMode
+      const oldViewportAnchorSlug = tab.viewportAnchorSlug
+      const oldScrollRatio = tab.scrollRatio
       let oldHistory: IFileState['history'] | null = null
       const histIndex = tab.history.index
       if (histIndex >= 0 && tab.history.stack.length >= 1) {
@@ -747,6 +757,10 @@ export const useEditorStore = defineStore('editor', {
       tab.id = oldId
       tab.notifications = oldNotifications
       tab.scrollTop = oldScrollTop
+      tab.isReadOnly = oldIsReadOnly
+      tab.sourceCodeMode = oldSourceCodeMode
+      tab.viewportAnchorSlug = oldViewportAnchorSlug
+      tab.scrollRatio = oldScrollRatio
       // Disk reload replaces the authoritative content even when CodeMirror
       // suppresses its local change event. Give the new on-disk text a fresh
       // content revision immediately so no old derived snapshot can survive.
@@ -770,14 +784,16 @@ export const useEditorStore = defineStore('editor', {
       }
 
       // Reload the editor if the tab is currently opened.
-      if (currentFile && pathname === currentFile.pathname) {
+      if (currentFile && window.fileUtils.isSamePathSync(pathname, currentFile.pathname)) {
         // save current state first
         this.currentFile = tab
-        const { id, cursor, history, scrollTop, muyaIndexCursor } = tab // Should not use blocks history as this is loaded from disk
+        const { id, cursor, history, scrollTop } = tab // Should not use blocks history as this is loaded from disk
         bus.emit('file-changed', {
           id,
           markdown,
-          muyaIndexCursor,
+          // Never pass a non-null muyaIndexCursor on external reload so Source
+          // mode restores scrollTargets instead of jumping to a stale offset.
+          muyaIndexCursor: null,
           cursor,
           renderCursor: true,
           history,
@@ -940,6 +956,7 @@ export const useEditorStore = defineStore('editor', {
 
     FILE_SAVE(): void {
       if (!this.currentFile) return
+      if (this.currentFile.isReadOnly) return
       this.flushActiveEditorForSave()
       const projectStore = useProjectStore()
       const { id, filename, pathname } = this.currentFile
@@ -1693,6 +1710,7 @@ export const useEditorStore = defineStore('editor', {
         const tab = this.tabs.find((candidate) => candidate.id === update.tabId)
         if (
           !tab ||
+          tab.isReadOnly ||
           !window.fileUtils.isSamePathSync(tab.pathname, update.pathname) ||
           tab.markdown !== update.expectedMarkdown
         ) {
@@ -2577,6 +2595,12 @@ export const useEditorStore = defineStore('editor', {
       if (typeof docState.sourceCodeMode !== 'boolean') {
         docState.sourceCodeMode = usePreferencesStore().sourceCode
       }
+      if (typeof (options as { isReadOnly?: unknown }).isReadOnly === 'boolean') {
+        docState.isReadOnly = Boolean((options as { isReadOnly?: boolean }).isReadOnly)
+      } else {
+        docState.isReadOnly =
+          Boolean(pathname) && Boolean(usePreferencesStore().openFilesReadOnlyByDefault)
+      }
       const { id, cursor } = docState
 
       if (selected) {
@@ -2828,6 +2852,12 @@ export const useEditorStore = defineStore('editor', {
       if (!id || !pathname) {
         throw new Error('HANDLE_AUTO_SAVE: Invalid tab.')
       }
+      const tabIndex = this.tabIdToIndex[id]
+      const tab = tabIndex == null ? undefined : this.tabs[tabIndex]
+      if (tab?.isReadOnly) {
+        autosaveQueue.cancel(id)
+        return
+      }
 
       const preferencesStore = usePreferencesStore()
       const { autoSaveDelay } = preferencesStore
@@ -2871,9 +2901,12 @@ export const useEditorStore = defineStore('editor', {
     // snapshot carries the same revision into the single-flight autosave queue.
     MARK_CONTENT_DIRTY(id: string): number {
       if (!id) return 0
-      const revision = nextDocumentRevision(id)
       const index = this.tabIdToIndex[id]
       const tab = index == null ? undefined : this.tabs[index]
+      if (tab?.isReadOnly) {
+        return getDocumentRevision(id)
+      }
+      const revision = nextDocumentRevision(id)
       if (tab) {
         tab.isSaved = false
         this.durabilityByTabId[id] = markDocumentDirty(
@@ -3024,8 +3057,168 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
+    SET_TAB_READ_ONLY(tabId: string, readOnly: boolean): void {
+      const index = this.tabIdToIndex[tabId]
+      const tab = index == null ? undefined : this.tabs[index]
+      if (!tab) return
+      // Untitled drafts have no disk backing path and always stay editable.
+      const nextReadOnly = Boolean(tab.pathname) && Boolean(readOnly)
+      tab.isReadOnly = nextReadOnly
+      if (nextReadOnly) {
+        autosaveQueue.cancel(tab.id)
+      }
+      debouncedSendBufferedState()
+    },
+
+    TOGGLE_ACTIVE_TAB_READ_ONLY(): boolean {
+      const tab = this.currentFile
+      if (!tab) return false
+      const next = !tab.isReadOnly
+      this.SET_TAB_READ_ONLY(tab.id, next)
+      return Boolean(tab.isReadOnly)
+    },
+
+    async RELOAD_ACTIVE_TAB_FROM_DISK(): Promise<{ reloaded: boolean; reason?: string }> {
+      const tab = this.currentFile
+      if (!tab || !tab.pathname) {
+        return { reloaded: false, reason: 'no-file' }
+      }
+      activeReloadCoordinator?.cancel(tab.id)
+      const result = await window.electron.ipcRenderer.invoke(
+        'mt::reload-file-from-disk',
+        tab.pathname
+      )
+      if (!result || typeof (result as FileChangePayload).data?.markdown !== 'string') {
+        return { reloaded: false, reason: 'empty' }
+      }
+      const payload = result as FileChangePayload
+      if (normalizeLineEndingsToLf(payload.data.markdown) === normalizeLineEndingsToLf(tab.markdown)) {
+        notice.notify({
+          title: tab.filename,
+          message: t('store.editor.fileUpToDate', { name: tab.filename }),
+          type: 'info',
+          time: 3000,
+          showConfirm: false
+        })
+        return { reloaded: false, reason: 'unchanged' }
+      }
+      if (!tab.isSaved) {
+        const snapshotApi = window.documentIntelligence
+        if (!snapshotApi?.createSnapshot) {
+          throw new Error('Local History snapshot API unavailable for dirty reload protection')
+        }
+        await snapshotApi.createSnapshot({
+          filePath: tab.pathname,
+          content: tab.markdown,
+          reason: 'before-external-change',
+          encoding: tab.encoding?.encoding,
+          isBom: tab.encoding?.isBom,
+          lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
+          durableFsync: true
+        })
+      }
+      this.loadChange(payload)
+      return { reloaded: true }
+    },
+
     LISTEN_FOR_FILE_CHANGE(): void {
       const preferencesStore = usePreferencesStore()
+      activeReloadCoordinator?.clear()
+      const reloadCoordinator = new ExternalReloadCoordinator<FileChangePayload>({
+        debounceMs: 350,
+        onReload: async(tabId, change, baselineMarkdown) => {
+          const tab = this.tabs.find((item) => item.id === tabId)
+          if (!tab) return
+          const incomingMarkdown = change.data?.markdown
+          if (
+            typeof incomingMarkdown === 'string' &&
+            normalizeLineEndingsToLf(incomingMarkdown) === normalizeLineEndingsToLf(tab.markdown)
+          ) {
+            return
+          }
+          const autoReload = preferencesStore.autoReloadOnExternalChange !== false
+          if (tab.isSaved) {
+            if (autoReload) {
+              const snapshotApi = window.documentIntelligence
+              if (snapshotApi?.createSnapshot) {
+                try {
+                  await snapshotApi.createSnapshot({
+                    filePath: tab.pathname,
+                    content: baselineMarkdown,
+                    reason: 'external-sync',
+                    encoding: tab.encoding?.encoding,
+                    isBom: tab.encoding?.isBom,
+                    lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf'
+                  })
+                } catch (err) {
+                  console.warn('Failed to create external-sync snapshot:', err)
+                }
+              }
+              this.loadChange(change)
+              return
+            }
+            this.pushTabNotification({
+              tabId: tab.id,
+              msg: t('store.editor.fileChangedOnDisk', { name: tab.filename }),
+              showConfirm: true,
+              exclusiveType: 'file_changed',
+              action: (status) => {
+                if (status) {
+                  this.loadChange(change)
+                }
+              }
+            })
+            debouncedSendBufferedState()
+            return
+          }
+
+          tab.isSaved = false
+          this.pushTabNotification({
+            tabId: tab.id,
+            msg: t('store.editor.fileChangedOnDisk', { name: tab.filename }),
+            showConfirm: true,
+            exclusiveType: 'file_changed',
+            action: async(status) => {
+              if (!status) return
+              const snapshotApi = window.documentIntelligence
+              if (!snapshotApi?.createSnapshot) {
+                notice.notify({
+                  title: tab.filename,
+                  message: 'Local History snapshot API unavailable for dirty reload protection',
+                  type: 'error',
+                  time: 5000,
+                  showConfirm: false
+                })
+                return
+              }
+              try {
+                await snapshotApi.createSnapshot({
+                  filePath: tab.pathname,
+                  content: tab.markdown,
+                  reason: 'before-external-change',
+                  encoding: tab.encoding?.encoding,
+                  isBom: tab.encoding?.isBom,
+                  lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
+                  durableFsync: true
+                })
+              } catch (err) {
+                notice.notify({
+                  title: tab.filename,
+                  message: err instanceof Error ? err.message : String(err),
+                  type: 'error',
+                  time: 5000,
+                  showConfirm: false
+                })
+                return
+              }
+              this.loadChange(change)
+            }
+          })
+          debouncedSendBufferedState()
+        }
+      })
+      activeReloadCoordinator = reloadCoordinator
+
       window.electron.ipcRenderer.on('mt::update-file', (_, payload) => {
         const { type, change } = payload
         const { tabs } = this
@@ -3035,6 +3228,7 @@ export const useEditorStore = defineStore('editor', {
           const { id, isSaved, filename } = tab
           switch (type) {
             case 'unlink': {
+              reloadCoordinator.markUnlinked(id)
               tab.isSaved = false
               this.pushTabNotification({
                 tabId: id,
@@ -3048,43 +3242,33 @@ export const useEditorStore = defineStore('editor', {
             }
             case 'add':
             case 'change': {
+              if (type === 'add') {
+                reloadCoordinator.clearUnlinked(id)
+              }
               // Suppress spurious external-change prompts while an active
               // batch replace writes selected clean tabs to disk.
               if ((this.batchReplaceProtectedTabIds[id] ?? 0) > 0 && isSaved) {
                 break
               }
 
-              // Only the file's metadata changed on disk (e.g. a git checkout
-              // that left the content byte-identical) — there is nothing to
-              // reload and no reason to warn the user (#1861).
-              const newMarkdown = (change as unknown as FileChangePayload).data?.markdown
-              if (typeof newMarkdown === 'string' && newMarkdown === tab.markdown) {
+              // Only the file's metadata or line endings changed without content
+              // differences — short-circuit before debounce, snapshot, or dirtying.
+              const fileChange = change as unknown as FileChangePayload
+              const newMarkdown = fileChange.data?.markdown
+              if (
+                typeof newMarkdown === 'string' &&
+                normalizeLineEndingsToLf(newMarkdown) === normalizeLineEndingsToLf(tab.markdown)
+              ) {
                 break
               }
 
-              const { autoSave } = preferencesStore
-              if (autoSave) {
-                autosaveQueue.cancel(id)
-
-                if (isSaved) {
-                  this.loadChange(change as unknown as FileChangePayload)
-                  return
-                }
-              }
-
-              tab.isSaved = false
-              this.pushTabNotification({
+              autosaveQueue.cancel(id)
+              reloadCoordinator.scheduleChange({
                 tabId: id,
-                msg: t('store.editor.fileChangedOnDisk', { name: filename }),
-                showConfirm: true,
-                exclusiveType: 'file_changed',
-                action: (status) => {
-                  if (status) {
-                    this.loadChange(change as unknown as FileChangePayload)
-                  }
-                }
+                pathname,
+                currentMarkdown: tab.markdown,
+                change: fileChange
               })
-              debouncedSendBufferedState()
               break
             }
             default:

@@ -11,6 +11,16 @@
     "maximum": 10000,
     "default": 5000
   },
+  "autoReloadOnExternalChange": {
+    "description": "General--Automatically reload clean files when modified externally.",
+    "type": "boolean",
+    "default": true
+  },
+  "openFilesReadOnlyByDefault": {
+    "description": "General--Open files in read-only mode by default.",
+    "type": "boolean",
+    "default": false
+  },
   "titleBarStyle": {
     "description": "General--The title bar style (Windows and Linux system only).",
     "enum": ["custom", "native"],
@@ -242,6 +252,16 @@
   },
   "autoCheck": {
     "description": "Editor--Whether to automatically check related task.",
+    "type": "boolean",
+    "default": false
+  },
+  "editorBottomOverscroll": {
+    "description": "Editor--Keep extra overscroll space below the last line in the editor.",
+    "type": "boolean",
+    "default": true
+  },
+  "editorAutoNumberingHeadings": {
+    "description": "Editor--Display live heading numbers in the editor without modifying Markdown.",
     "type": "boolean",
     "default": false
   },

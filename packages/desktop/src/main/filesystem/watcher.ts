@@ -1,5 +1,7 @@
 import path from 'path'
+import fs from 'fs'
 import fsPromises from 'fs/promises'
+import { createHash } from 'crypto'
 import log from 'electron-log'
 import chokidar, { type FSWatcher } from 'chokidar'
 import { exists } from 'common/filesystem'
@@ -28,6 +30,22 @@ const EVENT_NAME = {
 
 type WatchType = 'dir' | 'file'
 export const shouldLoadWatcherFileContent = (type: WatchType): boolean => type === 'file'
+
+interface FileBaselineEntry {
+  sha256: string
+  lineEnding?: LineEnding
+  encoding?: string
+}
+
+const canonicalPathKey = (pathname: string): string => {
+  try {
+    const real = fs.realpathSync.native(pathname)
+    return process.platform === 'win32' ? real.toLowerCase() : real
+  } catch {
+    const resolved = path.resolve(pathname)
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+  }
+}
 
 const HARD_IGNORED_PATH_RE =
   /(?:^|[/\\])(?:\.git|node_modules|\.DS_Store|Thumbs\.db|(?:.+\.asar))(?:$|[/\\])/
@@ -224,13 +242,54 @@ class Watcher {
   private _preferences: Preference
   private _ignoreChangeEvents: IgnoreEntry[]
   private _ignoreChangeCleanupTimer: NodeJS.Timeout | null
+  private _fileBaselines: Map<string, FileBaselineEntry>
   watchers: Record<string, WatcherEntry>
 
   constructor(preferences: Preference) {
     this._preferences = preferences
     this._ignoreChangeEvents = []
     this._ignoreChangeCleanupTimer = null
+    this._fileBaselines = new Map()
     this.watchers = {}
+  }
+
+  async refreshFileBaseline(
+    pathname: string,
+    meta?: { lineEnding?: LineEnding; encoding?: string }
+  ): Promise<string | null> {
+    try {
+      const content = await fsPromises.readFile(pathname)
+      const sha256 = createHash('sha256').update(content).digest('hex')
+      const key = canonicalPathKey(pathname)
+      const previous = this._fileBaselines.get(key)
+      this._fileBaselines.set(key, {
+        sha256,
+        lineEnding: meta?.lineEnding ?? previous?.lineEnding,
+        encoding: meta?.encoding ?? previous?.encoding
+      })
+      return sha256
+    } catch {
+      return null
+    }
+  }
+
+  async isUnchangedBySha256(pathname: string): Promise<boolean> {
+    try {
+      const content = await fsPromises.readFile(pathname)
+      const sha256 = createHash('sha256').update(content).digest('hex')
+      const key = canonicalPathKey(pathname)
+      const baseline = this._fileBaselines.get(key)
+      if (baseline && baseline.sha256 === sha256) {
+        return true
+      }
+      this._fileBaselines.set(key, {
+        ...baseline,
+        sha256
+      })
+      return false
+    } catch {
+      return false
+    }
   }
 
   private _pruneExpiredIgnoreEvents(now = Date.now()): void {
@@ -343,6 +402,10 @@ class Watcher {
       .on('change', async(pathname: string) => {
         if (await this._shouldIgnoreEvent(win.id, pathname, type, usePolling)) return
         if (disposed) return
+        if (type === 'file' && hasMarkdownExtension(pathname)) {
+          if (await this.isUnchangedBySha256(pathname)) return
+          if (disposed) return
+        }
         const eol = this._preferences.getPreferredEol() as LineEnding
         const {
           autoGuessEncoding = true,
@@ -362,6 +425,7 @@ class Watcher {
         )
       })
       .on('unlink', (pathname: string) => {
+        this._fileBaselines.delete(canonicalPathKey(pathname))
         if (!disposed) unlink(win, pathname, type, emit)
       })
       .on('addDir', (pathname: string) => {
@@ -420,6 +484,9 @@ class Watcher {
     }
 
     this.watchers[id] = { win, watcher, pathname: watchPath, type, close: closeFn }
+    if (type === 'file') {
+      void this.refreshFileBaseline(watchPath)
+    }
     return closeFn
   }
 
@@ -457,6 +524,7 @@ class Watcher {
     Object.keys(this.watchers).forEach((id) => this.watchers[id].close())
     this.watchers = {}
     this._ignoreChangeEvents = []
+    this._fileBaselines.clear()
     if (this._ignoreChangeCleanupTimer) {
       clearTimeout(this._ignoreChangeCleanupTimer)
       this._ignoreChangeCleanupTimer = null
@@ -543,6 +611,9 @@ class Watcher {
           const normalizeLineEndings = (text: string): string => text.replace(/\r\n?/g, '\n')
           const matches =
             normalizeLineEndings(data.markdown) === normalizeLineEndings(entry.expectedContent)
+          if (matches) {
+            void this.refreshFileBaseline(pathname)
+          }
           this._scheduleIgnoreChangeCleanup()
           return matches
         } catch (error) {

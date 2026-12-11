@@ -63,6 +63,11 @@ class MathPreview extends Parent {
         event.preventDefault();
         event.stopPropagation();
 
+        if (this.muya?.options?.readOnly) {
+            this.muya.eventCenter.emit('readonly-blocked', { source: 'math-preview' });
+            return;
+        }
+
         const cursorBlock = this.parent!.firstContentInDescendant();
         cursorBlock?.setCursor(0, 0);
     }

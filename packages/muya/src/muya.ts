@@ -204,6 +204,56 @@ export class Muya {
             return;
 
         this.editor.init(autoFocus);
+        if (this.options.readOnly)
+            this.setReadOnly(true);
+    }
+
+    setReadOnly(enabled: boolean) {
+        if (this._destroyed)
+            return;
+
+        const next = Boolean(enabled);
+        this.options.readOnly = next;
+
+        if (next) {
+            this.domNode.setAttribute('data-readonly', 'true');
+            this.domNode.setAttribute('contenteditable', 'false');
+
+            const guardedBlockNames = new Set([
+                'diagram',
+                'math-block',
+                'html-block',
+                'page-break',
+            ]);
+            const closeGuardedBlocks = (node: Parent) => {
+                if (guardedBlockNames.has(node.blockName)) {
+                    if ('active' in node && node.active) {
+                        (node as { active: boolean }).active = false;
+                    }
+                    const withAttachments = node as { attachments?: { head?: { showPreview?: () => void } } };
+                    if (typeof withAttachments.attachments?.head?.showPreview === 'function') {
+                        withAttachments.attachments.head.showPreview();
+                    }
+                }
+                node.children?.forEach((child) => {
+                    if ('children' in child) {
+                        closeGuardedBlocks(child as Parent);
+                    }
+                });
+            };
+            this.editor.scrollPage?.children.forEach((child) => {
+                closeGuardedBlocks(child as Parent);
+            });
+            this.editor.activeContentBlock = null;
+
+            for (const plugin of Object.values(this._uiPlugins)) {
+                (plugin as { hide?: () => void } | undefined)?.hide?.();
+            }
+        }
+        else {
+            this.domNode.removeAttribute('data-readonly');
+            this.domNode.setAttribute('contenteditable', 'true');
+        }
     }
 
     /** See `initEditorCore()`. This preserves the existing plugin creation loop. */
@@ -359,6 +409,10 @@ export class Muya {
     }
 
     undo() {
+        if (this.options.readOnly) {
+            this.eventCenter.emit('readonly-blocked', { source: 'undo' });
+            return;
+        }
         // Native contenteditable input is coalesced until the next animation
         // frame. Flush it before changing history so clicking Undo immediately
         // after typing cannot skip the just-entered correction (#3825).
@@ -367,6 +421,10 @@ export class Muya {
     }
 
     redo() {
+        if (this.options.readOnly) {
+            this.eventCenter.emit('readonly-blocked', { source: 'redo' });
+            return;
+        }
         this.editor.flush();
         this.editor.history.redo();
     }
@@ -498,6 +556,10 @@ export class Muya {
             );
         }
 
+        if ('readOnly' in options) {
+            this.setReadOnly(Boolean(options.readOnly));
+        }
+
         applyAppearance(this.domNode, options);
 
         if (!forceRender)
@@ -552,6 +614,10 @@ export class Muya {
     }
 
     format(type: string, linkDestination?: string) {
+        if (this.options.readOnly) {
+            this.eventCenter.emit('readonly-blocked', { source: 'format' });
+            return;
+        }
         const { selection } = this.editor;
 
         // Cross-leaf selection: apply to each formattable leaf in range. The
@@ -1194,6 +1260,10 @@ export class Muya {
      * or with no cursor.
      */
     insertImage({ src = '', alt = '' }: { src?: string; alt?: string }) {
+        if (this.options.readOnly) {
+            this.eventCenter.emit('readonly-blocked', { source: 'insertImage' });
+            return;
+        }
         const block = this.editor.activeContentBlock ?? this.editor.selection.anchorBlock;
         if (!(block instanceof Format))
             return;
@@ -1405,6 +1475,10 @@ export class Muya {
      * `loose-list-item`, `reset-to-paragraph`, and the diagram types.
      */
     updateParagraph(type: string) {
+        if (this.options.readOnly) {
+            this.eventCenter.emit('readonly-blocked', { source: 'updateParagraph' });
+            return;
+        }
         const block = this._outmostBlockAtCursor();
         if (!block)
             return;

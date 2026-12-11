@@ -281,6 +281,11 @@ class DiagramPreview extends Parent {
             return;
         }
 
+        if (this.muya?.options?.readOnly) {
+            this.muya.eventCenter.emit('readonly-blocked', { source: 'diagram-preview' });
+            return;
+        }
+
         this.showSource();
 
         if (this.parent == null)

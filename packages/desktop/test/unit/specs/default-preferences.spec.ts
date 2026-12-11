@@ -16,6 +16,10 @@ describe('private build first-run defaults', () => {
 
     for (const [key, value] of Object.entries({
       autoSave: true,
+      autoReloadOnExternalChange: true,
+      openFilesReadOnlyByDefault: false,
+      editorBottomOverscroll: true,
+      editorAutoNumberingHeadings: false,
       language: 'zh-CN',
       shortcutStyle: 'typora',
       fontSize: 18,

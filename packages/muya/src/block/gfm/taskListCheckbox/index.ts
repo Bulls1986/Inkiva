@@ -176,6 +176,12 @@ class TaskListCheckbox extends TreeNode {
 
             event.stopPropagation();
 
+            if (muya.options?.readOnly) {
+                event.preventDefault();
+                eventCenter.emit('readonly-blocked', { source: 'task-list-checkbox' });
+                return;
+            }
+
             if (isFirefox) {
                 this._checked = !this._checked;
 
@@ -202,6 +208,10 @@ class TaskListCheckbox extends TreeNode {
 
             event.preventDefault();
             event.stopPropagation();
+            if (muya.options?.readOnly) {
+                eventCenter.emit('readonly-blocked', { source: 'task-list-checkbox' });
+                return;
+            }
             this.update(!this._checked, 'user');
             (this.parent as TaskListItem).firstContentInDescendant()?.setCursor(0, 0, true);
         };

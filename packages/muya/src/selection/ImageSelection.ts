@@ -97,6 +97,10 @@ class ImageSelection {
         const contentBlock = contentDom[BLOCK_DOM_PROPERTY] as Format;
 
         if (deleteContainer) {
+            if (this._muya.options?.readOnly) {
+                eventCenter.emit('readonly-blocked', { source: 'image-selection' });
+                return;
+            }
             contentBlock.deleteImage(imageInfo);
 
             return;
@@ -106,6 +110,10 @@ class ImageSelection {
             ? target.closest<HTMLElement>('.mu-image-caption')
             : null;
         if (captionElement) {
+            if (this._muya.options?.readOnly) {
+                eventCenter.emit('readonly-blocked', { source: 'image-selection' });
+                return;
+            }
             const rect = captionElement.getBoundingClientRect();
             const reference = {
                 getBoundingClientRect: () => rect,
@@ -147,6 +155,11 @@ class ImageSelection {
                 }
             }
 
+            if (this._muya.options?.readOnly) {
+                eventCenter.emit('readonly-blocked', { source: 'image-selection' });
+                return;
+            }
+
             const rect = imageWrapper
                 .querySelector(`.${CLASS_NAMES.MU_IMAGE_CONTAINER}`)
                 ?.getBoundingClientRect();
@@ -186,6 +199,10 @@ class ImageSelection {
             imageWrapper.classList.contains(CLASS_NAMES.MU_EMPTY_IMAGE)
             || imageWrapper.classList.contains(CLASS_NAMES.MU_IMAGE_FAIL)
         ) {
+            if (this._muya.options?.readOnly) {
+                eventCenter.emit('readonly-blocked', { source: 'image-selection' });
+                return;
+            }
             const rect = imageWrapper.getBoundingClientRect();
             const reference = {
                 getBoundingClientRect: () => rect,

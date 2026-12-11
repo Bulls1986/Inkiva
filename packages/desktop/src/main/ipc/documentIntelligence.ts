@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 
 import { DOCUMENT_INTELLIGENCE_CHANNELS } from '@shared/types/documentIntelligence'
 import { DocumentIntelligenceService } from '../documentIntelligence/documentIntelligenceService'
@@ -83,9 +83,20 @@ export const registerDocumentIntelligenceHandlers = (): void => {
   ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.renameSnapshot, (event, request) =>
     getHandlers(event).renameSnapshot(request)
   )
-  ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.restoreSnapshot, (event, request) =>
-    getHandlers(event).restoreSnapshot(request)
-  )
+  ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.restoreSnapshot, (event, request) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    return getHandlers(event).restoreSnapshot(
+      request,
+      win
+        ? (filePath: string, content: string) => {
+          ipcMain.emit('window-file-saved', win.id, filePath, content)
+        }
+        : undefined,
+      (filePath: string) => {
+        ipcMain.emit('window-file-baseline-refresh', filePath)
+      }
+    )
+  })
   ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.moveHistoryPath, (event, request) =>
     getHandlers(event).moveHistoryPath(request)
   )

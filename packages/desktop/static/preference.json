@@ -1,6 +1,8 @@
 {
   "autoSave": true,
   "autoSaveDelay": 5000,
+  "autoReloadOnExternalChange": true,
+  "openFilesReadOnlyByDefault": false,
   "titleBarStyle": "custom",
   "openFilesInNewWindow": false,
   "sidebarOpenMode": "newTab",
@@ -31,6 +33,8 @@
   "trimUnnecessaryCodeBlockEmptyLines": false,
   "wrapCodeBlocks": false,
   "editorLineWidth": "80%",
+  "editorBottomOverscroll": true,
+  "editorAutoNumberingHeadings": false,
 
   "autoPairBracket": true,
   "autoPairMarkdownSyntax": true,

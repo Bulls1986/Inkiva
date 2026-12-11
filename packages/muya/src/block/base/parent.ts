@@ -52,6 +52,21 @@ class Parent extends TreeNode {
     }
 
     set active(value) {
+        if (
+            value
+            && this.muya?.options?.readOnly
+            && (this.blockName === 'diagram'
+                || this.blockName === 'math-block'
+                || this.blockName === 'html-block'
+                || this.blockName === 'page-break')
+        ) {
+            this.muya.eventCenter.emit('readonly-blocked', {
+                source: 'parent-active',
+                blockName: this.blockName,
+            });
+            return;
+        }
+
         this._active = value;
 
         if (this.domNode == null) {
