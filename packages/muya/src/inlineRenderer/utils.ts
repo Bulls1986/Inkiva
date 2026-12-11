@@ -211,7 +211,9 @@ export function parseSrcAndTitle(text = '') {
     let src = '';
     const TITLE_REG = /^('|")(.*?)\1$/; // we only support use `'` and `"` to indicate a title now.
     let title = '';
-    const match = rawTitle ? TITLE_REG.exec(rawTitle) : null;
+    const match = rawTitle
+        ? TITLE_REG.exec(rawTitle)
+        : null;
     if (match) {
         const quote = match[1];
         title = quote === '"'

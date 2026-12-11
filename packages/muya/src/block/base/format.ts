@@ -395,7 +395,9 @@ class Format extends Content {
         if (type === 'image') {
             imageText = formatStandardMarkdownImage({
                 alt,
-                src: src ? encodeImageSrc(src) : '',
+                src: src
+                    ? encodeImageSrc(src)
+                    : '',
                 title,
             });
         }

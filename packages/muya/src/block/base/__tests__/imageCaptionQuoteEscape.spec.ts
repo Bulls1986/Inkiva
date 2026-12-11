@@ -45,13 +45,13 @@ describe('image caption double-quote escaping and round-trip idempotency', () =>
             src: './arch.png',
             title: 'Photo "A" & "B"',
         });
-        expect(parseSrcAndTitle("./arch.png 'Photo \\'A\\' & \\'B\\''")).toEqual({
+        expect(parseSrcAndTitle('./arch.png \'Photo \\\'A\\\' & \\\'B\\\'\'')).toEqual({
             src: './arch.png',
-            title: "Photo 'A' & 'B'",
+            title: 'Photo \'A\' & \'B\'',
         });
     });
 
-    it('Format.replaceImage escapes double quotes in Markdown image title and round-trips idempotently', async () => {
+    it('format.replaceImage escapes double quotes in Markdown image title and round-trips idempotently', async () => {
         const muya = bootMuya('![old](/old.png)\n');
         const block = firstBlock(muya);
         const imageEl = muya.domNode.querySelector<HTMLElement>('[data-raw]');
@@ -83,7 +83,7 @@ describe('image caption double-quote escaping and round-trip idempotency', () =>
         expect(block.text).toBe('![alt](./arch.png "Photo \\"A\\" & \\"B\\"")');
     });
 
-    it('Format.replaceImage and updateImage escape double quotes as &quot; in html_tag <img> and round-trip', () => {
+    it('format.replaceImage and updateImage escape double quotes as &quot; in html_tag <img> and round-trip', () => {
         const muya = bootMuya('<img src="https://example.com/a.png" alt="a" data-align="left">\n');
         const block = firstBlock(muya);
         const imageEl = muya.domNode.querySelector<HTMLElement>('[data-raw]');
