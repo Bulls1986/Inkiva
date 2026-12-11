@@ -11,8 +11,16 @@
 
 - Apple Silicon（M 系列芯片）选择 `inkiva-mac-arm64-<version>.dmg`。
 - Intel 芯片选择 `inkiva-mac-x64-<version>.dmg`。
-- 打开 DMG，将 Inkiva 拖进 Applications（应用程序）目录；也可以选择相应架构的 ZIP 文件。
-- 当前发布包尚未完成 Apple 公证。系统首次拦截时，可通过 Finder 右键应用选择“打开”，并核实下载来源。
+- 打开 DMG，将 Inkiva 拖进 `/Applications`（应用程序）目录；也可以选择相应架构的 ZIP 文件。
+- 当前 macOS 发布包尚未完成 Apple 代码签名与公证（无 Developer ID），首次打开可能被 Gatekeeper 拦截或提示“已损坏”。将 `Inkiva.app` 拖入 `/Applications` 后，请在终端执行以下命令放行：
+
+```sh
+sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app
+```
+
+若无权限冲突，也可执行 `xattr -cr /Applications/Inkiva.app`。
+
+> 补充：仅当系统提示“无法验证开发者”而非“已损坏”时，也可在 **系统设置 → 隐私与安全性** 中点击 **仍要打开**。请勿全局关闭 Gatekeeper。
 
 ## 下载校验与升级
 

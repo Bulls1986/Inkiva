@@ -88,7 +88,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '2. Platforms & Signing',
       inkiva: {
         lead: 'Windows x64 · macOS',
-        sub: 'Intel & Apple Silicon; macOS unsigned (Finder Right-Click Open); no Linux'
+        sub: 'Intel & Apple Silicon; macOS unsigned (xattr quarantine removal); no Linux'
       },
       typora: { lead: 'Windows, macOS, Linux', sub: 'Signed commercial desktop installers' },
       marktext: { lead: 'Windows, macOS, Linux', sub: 'Community builds across Win / Mac / Linux' }
@@ -97,7 +97,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '2. 桌面平台与签名',
       inkiva: {
         lead: 'Windows x64 · macOS',
-        sub: '支持 Intel / Apple Silicon；macOS 未签名请右键打开；暂不支持 Linux'
+        sub: '支持 Intel / Apple Silicon；macOS 未签名需执行 xattr 放行；暂不支持 Linux'
       },
       typora: { lead: 'Windows / macOS / Linux', sub: '官方签名商业桌面安装包' },
       marktext: { lead: 'Windows / macOS / Linux', sub: '提供三大桌面系统社区构建包' }
@@ -392,7 +392,7 @@ const SHARED_FAQS_EN: readonly ComparisonFaqItem[] = [
   {
     question: 'Does Inkiva support Linux, and how do I open the unsigned macOS build?',
     answer:
-      'Linux is not a current Inkiva release target—use Typora or MarkText on Linux. On macOS, because builds are currently unsigned, Finder right-click the app and choose Open on first launch (never disable Gatekeeper globally).'
+      'Linux is not a current Inkiva release target—use Typora or MarkText on Linux. On macOS, because builds are currently unsigned, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` after dragging the app into /Applications (never disable Gatekeeper globally).'
   },
   {
     question: 'Does Inkiva work offline, and does it include cloud sync or AI?',
@@ -419,7 +419,7 @@ const SHARED_FAQS_ZH: readonly ComparisonFaqItem[] = [
   {
     question: '是否支持 Linux？macOS 未签名安装包如何安全打开？',
     answer:
-      '当前正式发布目标仅含 Windows x64 与 macOS，不支持 Linux。macOS 首次启动被系统提示时，请在 Finder 中右键点击应用选择「打开」（严禁全局关闭 Gatekeeper）。'
+      '当前正式发布目标仅含 Windows x64 与 macOS，不支持 Linux。macOS 安装包当前未签名，拖入 /Applications 后请在终端执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行（严禁全局关闭 Gatekeeper）。'
   },
   {
     question: '是否完全离线可用？有没有云同步或内置 AI？',
@@ -488,7 +488,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
     ],
     noteTitle: 'Important Scope & Verification Context',
     noteBody:
-      'Inkiva does not claim to outperform Typora or MarkText in every workflow. Linux, cloud sync, mobile apps, and AI assistants are outside Inkiva scope. On macOS, builds are currently unsigned—use Finder Right-Click Open without disabling Gatekeeper.',
+      'Inkiva does not claim to outperform Typora or MarkText in every workflow. Linux, cloud sync, mobile apps, and AI assistants are outside Inkiva scope. On macOS, builds are currently unsigned—run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` after installing without disabling Gatekeeper.',
     faqHeading: 'Frequently Asked Questions',
     faqs: SHARED_FAQS_EN,
     sourcesHeading: 'Primary Official Sources',
@@ -539,7 +539,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
     ],
     noteTitle: '边界说明与安全提示',
     noteBody:
-      'Inkiva 并非在所有场景替代 Typora 或 MarkText：Linux、移动端、云端协同和 AI 生成均不在定位范围内。macOS 当前构建包暂未签名，首次打开请右键点击应用选择「打开」，切勿全局关闭 Gatekeeper。',
+      'Inkiva 并非在所有场景替代 Typora 或 MarkText：Linux、移动端、云端协同和 AI 生成均不在定位范围内。macOS 当前构建包暂未签名，拖入 /Applications 后请执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行，切勿全局关闭 Gatekeeper。',
     faqHeading: '常见问题',
     faqs: SHARED_FAQS_ZH,
     sourcesHeading: '一手官方参考来源',

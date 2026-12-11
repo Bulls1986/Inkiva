@@ -68,3 +68,4 @@ Performance/virtualization history is kept separately in [docs/performance](../p
 - do not claim completion before required final gates pass.
 - do not claim merge before GitHub reports merged.
 - release work verifies required tests, packaging, updater/artifact contracts, version/docs consistency, and current platform targets.
+- release-to-website deployment is chained via `workflow_call` from `.github/workflows/release.yml` to `.github/workflows/website-deploy.yml` (PR #343) and enforced by the fail-closed `REQUIRED_STABLE_RELEASE` gate in `packages/website/src/lib/release-version.ts` (so static website deployment stays blocked until the matching stable GitHub release is published).

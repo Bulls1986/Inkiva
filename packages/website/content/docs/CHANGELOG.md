@@ -1,3 +1,27 @@
+## v0.10.0 — Sidebar hidden-file toggle, tab reopen & split-drop, CLI line jump, line/block move, image captions & heading section folding
+
+Published 2026-12-11.
+
+**Features**
+
+- **Sidebar hidden-file visibility & hard-ignored directories (M1)**: Added a sidebar header toggle and `treeShowHiddenFiles` preference (off by default) to show or hide dotfiles and dot-directories in the file tree without rebuilding expanded folder state, decoupled `treeShowHiddenFiles` from `searchIncludeHidden`, and hard-ignored `.git/` and `node_modules/` in the file watcher and tree scanner.
+- **Tab reopen, open-policy preferences & drag-to-split (M2)**: Added **Reopen Closed Tab** (`Ctrl/Cmd+Shift+T`, tab context menu, and File menu, up to 20 recently closed tabs), added open-policy preferences (`sidebarOpenMode`, `externalOpenMode`, `newTabPosition`), and added native drag-to-split-pane support for tabs.
+- **CLI `file.md:line[:col]` navigation & installer foundation (M3)**: Added `file.md:line[:col]` path-and-line parsing in the CLI and main-process launch pipeline so Inkiva opens and scrolls to the target line and column (with safe fallback when the target file does not exist).
+- **Atomic line/block move up and down (M4)**: Added `Alt/Option+Up` and `Alt/Option+Down` shortcuts to move the current line or block atomically with single-step Undo.
+- **Standalone image captions & HTML/PDF `<figure>` export (M5)**: Added live standalone image caption rendering in the editor (`![alt](src "title")`), a 3-field image edit popover (**Alt**, **Caption / Title**, **Link**), `showImageCaption` and `fallbackImageCaptionToAlt` preferences, and semantic `<figure>` / `<figcaption>` HTML and PDF export.
+- **Heading section folding controls & Outline sync (M8)**: Added three-platform default shortcuts for heading section folding (`Ctrl+[` / `Cmd+Opt+[` to toggle, `Ctrl+Alt+Shift+[` / `Cmd+Opt+Shift+[` to fold all, `Ctrl+Alt+Shift+]` / `Cmd+Opt+Shift+]` to unfold all), hover/folded heading fold indicators, and bidirectional sync with the Outline sidebar (and moved MarkText preset `paragraph.table` to `Ctrl+Alt+T` / `Cmd+Opt+T` to resolve shortcut conflicts).
+
+**Fixes and improvements**
+
+- **Editor scrollbar & layout polish**: Fixed editor scrollbar behavior and long-document scroll ergonomics.
+- **Dependency hygiene & release/website deploy governance**: Converged transitive `postcss-selector-parser` (`>=7.1.6`) and `minimatch` (`>=11.0.10`) dependencies, chained `deploy-website` onto `release.yml` via `workflow_call` with fail-closed `REQUIRED_STABLE_RELEASE` gating, and clarified Windows/macOS spellcheck and CSV table paste documentation.
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth. Existing `preferences.json` files and local documents remain compatible with no manual migration required.
+- Official desktop packages are published for Windows x64 and macOS Intel/Apple Silicon.
+- macOS builds remain unsigned and not notarized (no Developer ID). After dragging `Inkiva.app` into `/Applications`, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` in Terminal (or `xattr -cr /Applications/Inkiva.app` when there are no permission conflicts) if Gatekeeper blocks launch or reports the app as damaged; see the [Installation guide](end-user/INSTALLATION.md) or the [v0.10.0 release page](https://github.com/Bulls1986/Inkiva/releases/tag/v0.10.0).
+
 ## v0.9.0 — Self-contained HTML export, GFM alerts, folder batch replace, asset hygiene and workflow upgrades
 
 Published 2026-12-10.

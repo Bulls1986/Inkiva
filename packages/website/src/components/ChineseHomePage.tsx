@@ -438,8 +438,10 @@ export default function ChineseHomePage() {
             </div>
             <div className="hero-note hero-note--cta">
               <span>
-                也可以通过 Homebrew 安装：{' '}
-                <code className="inline">brew install --cask inkiva</code>
+                macOS 安装包暂未签名：拖入 /Applications 后请执行{' '}
+                <code className="inline">
+                  sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app
+                </code>
               </span>
             </div>
           </div>

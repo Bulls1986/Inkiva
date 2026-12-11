@@ -4,7 +4,9 @@
 
 首次启动时可使用 **Recent Documents（最近文档）**、**New File（新建文件）** 或 **Open File（打开文件）**。通过文件菜单打开本地 `.md` / `.markdown` 文件，或者打开一个包含多个 Markdown 文件的文件夹。
 
-打开文件夹后，左侧 **Files（文件）** 显示目录树；**Search（搜索）** 用来查找文件夹内容并可展开跨文件批量替换；**Outline（大纲）** 显示当前文档的标题（窗口宽度 `>=1200px` 时可通过 **View → Pin Outline Right** 固定到右侧形成双侧栏，低于 `1200px` 自动收起并保留偏好）；**Links（文档信息）** 内含 **Links**（反向链接与断链）与 **History**（命名检查点与本地历史）。
+打开文件夹后，左侧 **Files（文件）** 显示目录树，可通过侧栏顶部隐藏文件开关（`treeShowHiddenFiles`，默认关闭且独立于 `searchIncludeHidden`）显示或隐藏点文件与点目录，`.git/` 与 `node_modules/` 始终硬忽略；**Search（搜索）** 用来查找文件夹内容并可展开跨文件批量替换；**Outline（大纲）** 显示当前文档的标题（窗口宽度 `>=1200px` 时可通过 **View → Pin Outline Right** 固定到右侧形成双侧栏，低于 `1200px` 自动收起并保留偏好，并与正文标题折叠状态双向同步）；**Links（文档信息）** 内含 **Links**（反向链接与断链）与 **History**（命名检查点与本地历史）。
+
+标签页支持拖拽排序、拖拽至编辑区边缘分屏、通过 `Ctrl/Cmd+Shift+T` / 标签右键 / 文件菜单恢复最近关闭的标签页，并在[偏好设置](./preferences.md)中配置 `sidebarOpenMode`、`externalOpenMode` 与 `newTabPosition`。
 
 ![Windows v0.8.0 英文界面的文档、标签页与大纲侧栏实机截图](../assets/inkiva-interface.png)
 

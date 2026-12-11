@@ -28,6 +28,7 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | `file.rename-file`     | -                                                | Rename current file                   |
 | `file.print`           | -                                                | Print current tab                     |
 | `file.close-tab`       | <kbd>Command</kbd>+<kbd>W</kbd>                  | Close tab                             |
+| `file.reopen-closed-tab` | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Reopen closed tab                     |
 | `file.close-window`    | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Close window                          |
 
 #### Edit menu
@@ -46,6 +47,7 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | `edit.duplicate`          | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>P</kbd> | Duplicate the current paragraph                 |
 | `edit.create-paragraph`   | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>  | Create a new paragraph after the current one    |
 | `edit.delete-paragraph`   | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>  | Delete current paragraph                        |
+| - (editor action)         | <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | Move current line or block up / down            |
 | `edit.find`               | <kbd>Command</kbd>+<kbd>F</kbd>                   | Find information in the document                |
 | `edit.find-next`          | <kbd>Cmd</kbd>+<kbd>G</kbd>                       | Continue the search and find the next match     |
 | `edit.find-previous`      | <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>G</kbd>      | Continue the search and find the previous match |
@@ -65,7 +67,7 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | `paragraph.heading-6`       | <kbd>Command</kbd>+<kbd>6</kbd>                   | Set line as heading 6                    |
 | `paragraph.upgrade-heading` | <kbd>Command</kbd>+<kbd>Plus</kbd>                | Upgrade a heading                        |
 | `paragraph.degrade-heading` | <kbd>Command</kbd>+<kbd>-</kbd>                   | Degrade a heading                        |
-| `paragraph.table`           | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>  | Insert a table                           |
+| `paragraph.table`           | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>T</kbd> | Insert a table                           |
 | `paragraph.code-fence`      | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>C</kbd> | Insert a code block                      |
 | `paragraph.quote-block`     | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Q</kbd> | Insert a quote block                     |
 | `paragraph.math-formula`    | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>M</kbd> | Insert a math block                      |
@@ -116,6 +118,9 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | `view.toggle-sidebar`   | <kbd>Command</kbd>+<kbd>J</kbd>                   | Toggle sidebar                           |
 | `view.toggle-tabbar`    | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>B</kbd> | Toggle tabbar                            |
 | `view.toggle-toc`       | <kbd>Command</kbd>+<kbd>K</kbd>                   | Toggle table of contents                 |
+| `view.toggle-section-fold` | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>[</kbd> | Toggle heading section fold              |
+| `view.fold-all`         | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> | Fold all heading sections |
+| `view.unfold-all`       | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> | Unfold all heading sections |
 | `view.toggle-dev-tools` | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>I</kbd> | Toggle developer tools (debug mode only) |
 | `view.dev-reload`       | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>R</kbd> | Reload window (debug mode only)          |
 | `view.reload-images`    | <kbd>Command</kbd>+<kbd>R</kbd>                   | Reload images                            |

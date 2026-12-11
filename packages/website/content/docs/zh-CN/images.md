@@ -20,7 +20,7 @@ Inkiva 的图片地址以普通 Markdown 保存，例如 `![图示](./assets/dia
 
 ## 替换、缩放和缺图处理
 
-选择可视编辑器中的图片，使用已有控件修改替代文字/标题、拖动缩放控制条或通过 **Choose Image** 更换源文件。图片加载失败时，可点击失败图片，切换到 **Embed Image** 输入框填写新的本地相对路径并确认。
+选择可视编辑器中的图片，使用已有控件修改替代文字/标题、拖动缩放控制条或通过 **Choose Image** 更换源文件。独立图片（`![alt](src "title")`）在开启 `showImageCaption`（默认开启，可配 `fallbackImageCaptionToAlt`）时会在图片下方渲染图注；点击图片或图注可唤起三栏编辑浮层（**Alt**、**Caption / Title**、**Link**），导出 HTML 与 PDF 时会语义化输出为 `<figure>` 与 `<figcaption>`。图片加载失败时，可点击失败图片，切换到 **Embed Image** 输入框填写新的本地相对路径并确认。
 
 ![Windows v0.8.0 图片加载失败及 Embed Image 重连入口](../assets/inkiva-image-failure.png)
 

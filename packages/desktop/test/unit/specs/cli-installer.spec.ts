@@ -233,9 +233,9 @@ describe('BL-026 CLI installer base (Windows & macOS)', () => {
   })
 
   it('builds Windows shim with empty start title and --version fast-path (F2)', () => {
-    const shim = buildWindowsShimContent('C:\\Program Files\\Inkiva\\Inkiva.exe', '0.9.0')
+    const shim = buildWindowsShimContent('C:\\Program Files\\Inkiva\\Inkiva.exe', '0.10.0')
     expect(shim).toContain('if "%~1"=="--version" (')
-    expect(shim).toContain('echo Inkiva 0.9.0')
+    expect(shim).toContain('echo Inkiva 0.10.0')
     expect(shim).toContain('exit /b 0')
     expect(shim).toContain('start "" "C:\\Program Files\\Inkiva\\Inkiva.exe" %*')
   })

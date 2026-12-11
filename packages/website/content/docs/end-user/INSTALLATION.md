@@ -17,13 +17,17 @@ Inkiva is a free, open-source WYSIWYG Markdown desktop editor for Windows x64 an
 | `inkiva-mac-x64-<version>.dmg` | Intel Macs. |
 | `inkiva-mac-<arch>-<version>.zip` | Plain zip alternative to the DMG. |
 
-Open the DMG and drag Inkiva into your **Applications** folder. Builds are not currently notarized, so the first launch may prompt Gatekeeper; right-click the app and choose **Open** once.
+Open the DMG and drag Inkiva into your **Applications** folder (`/Applications`).
 
-You can also install the macOS build with Homebrew Cask:
+macOS builds are currently unsigned and not notarized (no Apple Developer ID), so Gatekeeper may block first launch or report the app as damaged. After copying `Inkiva.app` to `/Applications`, remove the quarantine attribute in Terminal:
 
 ```sh
-brew install --cask inkiva
+sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app
 ```
+
+If there are no permission conflicts, `xattr -cr /Applications/Inkiva.app` also works.
+
+> Note: When macOS only blocks an unidentified developer (and does **not** report the app as damaged), you can alternatively open **System Settings → Privacy & Security** and click **Open Anyway**. Do not disable Gatekeeper globally.
 
 ## Verify the download
 

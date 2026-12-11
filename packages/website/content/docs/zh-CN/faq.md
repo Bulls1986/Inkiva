@@ -27,3 +27,7 @@ Windows 10/11 x64，以及 macOS 11 或更新版本（Intel、Apple Silicon）�
 ## 升级、问题反馈和文档
 
 下载最新版本请访问 [Releases](https://github.com/Bulls1986/Inkiva/releases/latest)；反馈问题请使用 [Issues](https://github.com/Bulls1986/Inkiva/issues)。查阅[基础操作](./basics.md)或[英文完整 FAQ](https://www.inkiva.net/docs/faq/)。
+
+### macOS 提示无法打开或已损坏怎么办？
+
+当前 macOS 发布包未经过 Apple 签名与公证。将 `Inkiva.app` 拖入 `/Applications` 后，在终端执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app`（无权限冲突时也可用 `xattr -cr /Applications/Inkiva.app`）即可放行。完整说明与系统设置补充步骤参阅[安装说明](./installation.md)。

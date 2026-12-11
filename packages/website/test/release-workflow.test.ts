@@ -36,7 +36,7 @@ test('published release notes disclose unsigned macOS builds and safe Gatekeeper
 
   const notesStep = workflow.slice(notesStart, publishIndex)
   assert.match(notesStep, /macOS builds are unsigned and not notarized \(no Developer ID\)/i)
-  assert.match(notesStep, /Control-click.{0,80}Open/i)
+  assert.match(notesStep, /sudo xattr -r -d com\.apple\.quarantine \/Applications\/Inkiva\.app/)
   assert.match(notesStep, /Do not disable Gatekeeper globally/i)
 })
 

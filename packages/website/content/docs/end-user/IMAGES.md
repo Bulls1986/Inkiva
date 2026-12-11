@@ -28,7 +28,7 @@ For imported files, Inkiva uses collision-safe creation so repeated pastes of si
 
 ## Edit, resize or repair an image
 
-Select an image in the formatted editor to access its existing image controls. Depending on the selected image, you can change its alternative text/title, replace its source using **Choose Image**, or drag the resize control. A missing image can be selected to open the edit/relink tool.
+Select an image in the formatted editor to access its existing image controls. Standalone images (`![alt](src "title")`) render their caption below the image when `showImageCaption` is enabled (with optional `fallbackImageCaptionToAlt` in [Preferences](PREFERENCES.md)), and clicking the image or caption opens the 3-field edit popover (**Alt**, **Caption / Title**, and **Link**). In HTML and PDF exports, captioned standalone images serialize semantically as `<figure>` and `<figcaption>`. Depending on the selected image, you can also replace its source using **Choose Image**, or drag the resize control. A missing image can be selected to open the edit/relink tool.
 
 - To **relink** a missing image, select the failed image. In the tested Windows v0.8.0 interface, click its image placeholder, select **Embed Image**, replace the existing relative path and confirm **Embed Image**. Other insertion modes may expose a **Choose Image** control. A failed import leaves the original Markdown intact and provides feedback so you can retry.
 

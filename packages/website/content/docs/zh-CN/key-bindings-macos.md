@@ -5,9 +5,12 @@ Inkiva 在 macOS 上使用 **Command**、**Option**、**Shift** 等修饰键。�
 ## 常用 Typora 风格操作
 
 - `Command+N`：新建标签页。
+- `Command+Shift+T`：恢复最近关闭的标签页。
 - `Command+K`：插入或编辑链接。
-- `Command+Option+T`：插入表格。
+- `Command+Option+T`：插入表格（MarkText 兼容预设亦为 `Command+Option+T`）。
 - `Command+1`～`6`：切换标题级别。
+- `Option+Up` / `Option+Down`：上下移动当前行或块。
+- `Command+Option+[`：折叠或展开当前标题节；`Command+Option+Shift+[` / `]`：全部折叠 / 全部展开标题节。
 - `Command+单击`：有意跟随可编辑的文档链接。
 
 按键可以通过偏好设置更改；查看[快捷键总览](./key-bindings.md)。完整 MarkText 兼容预设命令表及自定义字段见[英文 macOS 快捷键参考](https://www.inkiva.net/docs/key-bindings-macos/)。
