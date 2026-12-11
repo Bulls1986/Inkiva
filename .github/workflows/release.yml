@@ -143,11 +143,83 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check Windows signing configuration
+        id: sign_config
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          ENABLE_WINDOWS_SIGNING: ${{ vars.ENABLE_WINDOWS_SIGNING }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          $disabled = $env:ENABLE_WINDOWS_SIGNING -eq 'false'
+          $hasCredentials = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID)
+          if ($disabled -or -not $hasCredentials) {
+            Write-Output 'enabled=false' >> $env:GITHUB_OUTPUT
+            Write-Output '::notice::SignPath Windows code signing is disabled or secrets are not configured; continuing with unsigned Windows build.'
+            exit 0
+          }
+          $projectSlug = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_PROJECT_SLUG)) { 'inkiva' } else { $env:SIGNPATH_PROJECT_SLUG }
+          $policySlug = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)) { 'release-signing' } else { $env:SIGNPATH_SIGNING_POLICY_SLUG }
+          Write-Output 'enabled=true' >> $env:GITHUB_OUTPUT
+          Write-Output "organization_id=$($env:SIGNPATH_ORGANIZATION_ID)" >> $env:GITHUB_OUTPUT
+          Write-Output "project_slug=$projectSlug" >> $env:GITHUB_OUTPUT
+          Write-Output "policy_slug=$policySlug" >> $env:GITHUB_OUTPUT
+
       - name: build-win
         if: matrix.platform == 'windows'
         run: pnpm --filter inkiva package:win:${{ matrix.arch }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sign Windows unpacked executable (SignPath)
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ steps.sign_config.outputs.organization_id }}
+          project-slug: ${{ steps.sign_config.outputs.project_slug }}
+          signing-policy-slug: ${{ steps.sign_config.outputs.policy_slug }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
+          input-artifact-path: dist/win-unpacked/inkiva.exe
+          output-artifact-path: dist/win-unpacked/inkiva.exe
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Repackage signed Windows ZIP and NSIS installer
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Remove-Item -Path 'dist/inkiva-win-*.zip', 'dist/*-setup.exe', 'dist/*-setup.exe.blockmap', 'dist/latest.yml' -Force -ErrorAction SilentlyContinue
+          pnpm --filter inkiva exec electron-builder --win nsis zip --${{ matrix.arch }} --prepackaged ../../dist/win-unpacked --publish never
+          $setup = Get-ChildItem -Path 'dist' -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Repackaged Windows setup.exe not found' }
+          Write-Output "setup_exe=dist/$($setup.Name)" >> $env:GITHUB_OUTPUT
+        id: repackage_win
+
+      - name: Sign Windows NSIS installer (SignPath)
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ steps.sign_config.outputs.organization_id }}
+          project-slug: ${{ steps.sign_config.outputs.project_slug }}
+          signing-policy-slug: ${{ steps.sign_config.outputs.policy_slug }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
+          input-artifact-path: ${{ steps.repackage_win.outputs.setup_exe }}
+          output-artifact-path: ${{ steps.repackage_win.outputs.setup_exe }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+
+      - name: Rebuild blockmap and refresh Windows latest.yml
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        run: pnpm tsx scripts/refreshWindowsUpdateMetadata.ts dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4.6.2
@@ -189,10 +261,32 @@ jobs:
           name: inkiva-${{ matrix.name }}
           path: dist
 
+      - name: Check Windows signing configuration
+        id: sign_config
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          ENABLE_WINDOWS_SIGNING: ${{ vars.ENABLE_WINDOWS_SIGNING }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          $disabled = $env:ENABLE_WINDOWS_SIGNING -eq 'false'
+          $hasCredentials = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID)
+          if ($disabled -or -not $hasCredentials) {
+            Write-Output 'enabled=false' >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Output 'enabled=true' >> $env:GITHUB_OUTPUT
+          }
+
       - name: Smoke Windows installer and ZIP
         if: matrix.platform == 'windows'
         shell: pwsh
-        run: ./scripts/smokeWindowsPackage.ps1 dist
+        run: |
+          if ('${{ steps.sign_config.outputs.enabled }}' -eq 'true') {
+            ./scripts/smokeWindowsPackage.ps1 dist -RequireSigned
+          } else {
+            ./scripts/smokeWindowsPackage.ps1 dist
+          }
 
       - name: Smoke macOS DMG install and ZIP
         if: matrix.platform == 'macos'

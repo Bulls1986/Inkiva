@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: Bulls1986.Inkiva
+PackageVersion: __VERSION__
+PackageLocale: en-US
+Publisher: Bulls1986
+PublisherUrl: https://github.com/Bulls1986
+PublisherSupportUrl: https://github.com/Bulls1986/Inkiva/issues
+PackageName: Inkiva
+PackageUrl: https://www.inkiva.net
+License: GPL-3.0
+LicenseUrl: https://github.com/Bulls1986/Inkiva/blob/develop/LICENSE
+Copyright: Copyright (c) 2026 Bulls1986
+ShortDescription: A free, open-source WYSIWYG Markdown editor.
+Description: Inkiva is a free, open-source WYSIWYG Markdown editor built around a calm, document-first writing experience with persistent heading folding, Git-friendly round-trip fidelity, local history snapshots, and live diagram and math rendering.
+Moniker: inkiva
+Tags:
+  - markdown
+  - editor
+  - wysiwyg
+  - electron
+  - notes
+  - writing
+ReleaseNotesUrl: https://github.com/Bulls1986/Inkiva/releases/tag/v__VERSION__
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

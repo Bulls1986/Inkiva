@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  extractInstallerSha256,
+  generateWingetManifests
+} from '../packaging/winget/generate-manifests.ts'
+
+const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
+
+const loadYamlParser = (): { load: (src: string) => unknown } => {
+  const desktopRequire = createRequire(path.join(repositoryRoot, 'packages/desktop/package.json'))
+  const builderRequire = createRequire(desktopRequire.resolve('electron-builder'))
+  return builderRequire('js-yaml') as { load: (src: string) => unknown }
+}
+
+test('CODE_SIGNING_POLICY.md declares GPL-3.0 and SignPath Foundation governance', async() => {
+  const policy = await readFile(path.join(repositoryRoot, 'CODE_SIGNING_POLICY.md'), 'utf8')
+  assert.match(policy, /GPL-3\.0/)
+  assert.match(policy, /SignPath Foundation/)
+  assert.match(policy, /Approver/i)
+  assert.match(policy, /Submitter/i)
+  assert.match(policy, /Reviewer/i)
+  assert.match(policy, /zero telemetry/i)
+  assert.doesNotMatch(policy, /\bMIT License\b/i)
+})
+
+test('release.yml parses cleanly and enforces post-signing metadata and smoke gate', async() => {
+  const yaml = loadYamlParser()
+  const workflowRaw = await readFile(
+    path.join(repositoryRoot, '.github/workflows/release.yml'),
+    'utf8'
+  )
+  const parsed = yaml.load(workflowRaw) as {
+    jobs?: Record<string, { steps?: Array<{ name?: string; run?: string; uses?: string }> }>
+  }
+  assert.ok(parsed.jobs?.build)
+  assert.ok(parsed.jobs?.['package-smoke'])
+  assert.ok(parsed.jobs?.release)
+
+  assert.match(workflowRaw, /signpath\/github-action-submit-signing-request@v2/)
+  assert.match(workflowRaw, /refreshWindowsUpdateMetadata\.ts/)
+  assert.match(workflowRaw, /smokeWindowsPackage\.ps1 dist -RequireSigned/)
+  assert.match(workflowRaw, /assembleReleaseArtifacts\.ts/)
+})
+
+test('smokeWindowsPackage.ps1 exposes -RequireSigned Authenticode check for SignPath Foundation', async() => {
+  const smokeScript = await readFile(
+    path.join(repositoryRoot, 'scripts/smokeWindowsPackage.ps1'),
+    'utf8'
+  )
+  assert.match(smokeScript, /\[switch\]\$RequireSigned/)
+  assert.match(smokeScript, /Get-AuthenticodeSignature/)
+  assert.match(smokeScript, /\$signature\.Status -ne 'Valid'/)
+  assert.match(smokeScript, /SignPath Foundation/)
+})
+
+test('WinGet templates and generator produce valid Bulls1986.Inkiva manifests aligned with electron-builder.yml', async() => {
+  const yaml = loadYamlParser()
+  const templatesDir = path.join(repositoryRoot, 'packaging/winget/templates')
+  const tempOut = await mkdtemp(path.join(tmpdir(), 'inkiva-winget-'))
+
+  try {
+    const version = '0.11.0'
+    const fakeDigest = 'a'.repeat(64)
+    const checksums = `${fakeDigest}  inkiva-win-x64-${version}-setup.exe\n`
+    const extracted = extractInstallerSha256(checksums, version)
+    assert.equal(extracted, 'A'.repeat(64))
+
+    const written = generateWingetManifests({
+      version,
+      sha256: extracted,
+      templatesDir,
+      outputDir: tempOut
+    })
+    assert.equal(written.length, 3)
+
+    const versionDoc = yaml.load(
+      await readFile(path.join(tempOut, 'Bulls1986.Inkiva.yaml'), 'utf8')
+    ) as Record<string, unknown>
+    assert.equal(versionDoc.PackageIdentifier, 'Bulls1986.Inkiva')
+    assert.equal(versionDoc.PackageVersion, version)
+    assert.equal(versionDoc.ManifestType, 'version')
+
+    const installerDoc = yaml.load(
+      await readFile(path.join(tempOut, 'Bulls1986.Inkiva.installer.yaml'), 'utf8')
+    ) as Record<string, unknown>
+    assert.equal(installerDoc.PackageIdentifier, 'Bulls1986.Inkiva')
+    assert.equal(installerDoc.InstallerType, 'nullsoft')
+    assert.equal(installerDoc.Scope, 'user')
+    assert.deepEqual(installerDoc.InstallerSwitches, {
+      Silent: '/S',
+      SilentWithProgress: '/S'
+    })
+    const installers = installerDoc.Installers as Array<Record<string, unknown>>
+    assert.equal(installers.length, 1)
+    assert.equal(installers[0].Architecture, 'x64')
+    assert.equal(
+      installers[0].InstallerUrl,
+      `https://github.com/Bulls1986/Inkiva/releases/download/v${version}/inkiva-win-x64-${version}-setup.exe`
+    )
+    assert.equal(installers[0].InstallerSha256, 'A'.repeat(64))
+
+    const localeDoc = yaml.load(
+      await readFile(path.join(tempOut, 'Bulls1986.Inkiva.locale.en-US.yaml'), 'utf8')
+    ) as Record<string, unknown>
+    assert.equal(localeDoc.PackageIdentifier, 'Bulls1986.Inkiva')
+    assert.equal(localeDoc.License, 'GPL-3.0')
+    assert.equal(localeDoc.PackageName, 'Inkiva')
+  } finally {
+    await rm(tempOut, { recursive: true, force: true })
+  }
+})
+
+test('Scoop manifest template is valid JSON and targets portable Windows ZIP', async() => {
+  const scoopRaw = await readFile(
+    path.join(repositoryRoot, 'packaging/scoop/inkiva.json'),
+    'utf8'
+  )
+  const scoop = JSON.parse(scoopRaw) as {
+    version: string
+    license: string
+    architecture: { '64bit': { url: string; hash: string } }
+    bin: string
+    shortcuts: string[][]
+    checkver: { github: string }
+    autoupdate: { architecture: { '64bit': { url: string; hash: { url: string } } } }
+  }
+
+  assert.equal(scoop.license, 'GPL-3.0-only')
+  assert.match(scoop.architecture['64bit'].url, /inkiva-win-x64-.*\.zip$/)
+  assert.equal(scoop.bin, 'inkiva.exe')
+  assert.deepEqual(scoop.shortcuts, [['inkiva.exe', 'Inkiva']])
+  assert.equal(scoop.checkver.github, 'https://github.com/Bulls1986/Inkiva')
+  assert.match(scoop.autoupdate.architecture['64bit'].url, /inkiva-win-x64-\$version\.zip$/)
+  assert.equal(scoop.autoupdate.architecture['64bit'].hash.url, '$baseurl/SHA256SUMS.txt')
+})
