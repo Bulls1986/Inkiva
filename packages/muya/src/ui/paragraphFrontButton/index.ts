@@ -123,6 +123,17 @@ export class ParagraphFrontButton {
                 return;
 
             const { x, y } = event;
+            const target = event.target as Node | null;
+            const editorRect = this.muya.domNode.getBoundingClientRect();
+            const isInsideFloatBox = Boolean(target && this._floatBox.contains(target));
+            if (
+                !isInsideFloatBox
+                && (x < editorRect.left || x > editorRect.right || y < editorRect.top || y > editorRect.bottom)
+            ) {
+                this.hide();
+                return;
+            }
+
             const els = [
                 ...document.elementsFromPoint(x, y),
                 ...document.elementsFromPoint(x + LEFT_OFFSET, y),
@@ -432,8 +443,10 @@ export class ParagraphFrontButton {
                     flip(),
                 ],
             }).then(({ x, y }) => {
+                const editorRect = this.muya.domNode.getBoundingClientRect();
+                const clampedX = Math.max(x, editorRect.left);
                 Object.assign(floatBox.style, {
-                    left: `${x}px`,
+                    left: `${clampedX}px`,
                     top: `${y}px`,
                     opacity: 1,
                 });

@@ -119,40 +119,52 @@ test('sidebar scrollbars stay clear of the resize handle at every size and zoom'
         if (el) el.scrollTop = 0
       }, panel.cls)
       await page.waitForTimeout(150)
-      const before = await scrollTopOf(page, panel.cls)
       const sidebarBefore = info.sidebarWidth
       const x = panel.rect.r - panel.scrollbarW / 2
       // Click the track *below* the thumb (the thumb sits at the top at scrollTop 0).
       const thumbRatio = Math.min(1, panel.clientH / panel.scrollH)
       const thumbBottom = panel.rect.t + (panel.rect.b - panel.rect.t) * thumbRatio
-      // At >=200% zoom (`setZoomFactor(2)`), upper-track clicks (y <= 190 at scrollTop 0)
-      // fall into Chromium's non-scrolling top/thumb hit zone (verified empirically:
-      // initSt=0 y=190 -> 0, y=200..220 -> 208; initSt=500 y=129.7 -> 708.5 page-down,
-      // refuting page-up). Sample the lower-track midpoint at >=2x zoom while keeping
-      // all other zoom scenarios unchanged.
-      const rawY = scenario.zoom >= 2
-        ? Math.max(thumbBottom + 40, panel.rect.t + (panel.rect.b - panel.rect.t) * 0.65)
-        : thumbBottom + 40
-      const y = Math.min(panel.rect.b - 20, rawY)
-      // Guardrail: verify (x, y) lies strictly inside the scrollbar gutter geometry
-      // and resolves to the scroll container (::-webkit-scrollbar is not a separate DOM node).
-      expect(x, scenario.name + ': click x must stay inside scrollbar gutter').toBeGreaterThanOrEqual(panel.rect.r - panel.scrollbarW)
-      expect(x, scenario.name + ': click x must stay clear of resize handle').toBeLessThan(drag.l)
-      expect(y, scenario.name + ': click y must stay below thumb').toBeGreaterThan(thumbBottom)
-      expect(y, scenario.name + ': click y must stay above panel bottom').toBeLessThan(panel.rect.b)
-      const hitPanel = await page.evaluate(({ cx, cy, cls }) => {
-        const el = document.elementFromPoint(cx, cy)
-        const expectedCls = cls.split(' ')[0]
-        return el ? { matchesPanel: el.classList.contains(expectedCls), cls: el.className } : null
-      }, { cx: x, cy: y, cls: panel.cls })
-      expect(hitPanel?.matchesPanel, scenario.name + ': click point must resolve to scroll container, got ' + hitPanel?.cls).toBe(true)
-      await page.mouse.click(x, y)
-      await page.waitForTimeout(300)
-      const after = await scrollTopOf(page, panel.cls)
-      const infoAfter = await geometry(page)
-      console.log('CLICK ' + JSON.stringify({ scenario: scenario.name, x, y, before, after, sidebarBefore, sidebarAfter: infoAfter.sidebarWidth }))
-      expect(after, scenario.name + ': clicking the scrollbar track scrolls ' + panel.cls).not.toBe(before)
-      expect(infoAfter.sidebarWidth, scenario.name + ': track click must not resize the sidebar').toBe(sidebarBefore)
+      // Guardrail: verify multi-point gradient across the track (upper, mid, lower)
+      // so a localized overlay (e.g. floating editor controls) cannot be masked by
+      // sampling only one surviving midpoint.
+      const trackStart = Math.min(panel.rect.b - 20, thumbBottom + 40)
+      const trackEnd = panel.rect.b - 20
+      const samplePoints = scenario.zoom >= 2
+        ? [
+          { label: 'upper', y: trackStart },
+          { label: 'mid', y: Math.min(trackEnd, Math.max(trackStart, panel.rect.t + (panel.rect.b - panel.rect.t) * 0.65)) },
+          { label: 'lower', y: trackEnd }
+        ]
+        : [{ label: 'track', y: trackStart }]
+
+      for (const sample of samplePoints) {
+        await page.evaluate((cls) => {
+          const el = document.querySelector('.side-bar .' + cls.split(' ')[0]) as HTMLElement | null
+          if (el) el.scrollTop = 0
+        }, panel.cls)
+        await page.waitForTimeout(150)
+        const sampleBefore = await scrollTopOf(page, panel.cls)
+        const y = sample.y
+        // Guardrail: verify (x, y) lies strictly inside the scrollbar gutter geometry
+        // and resolves to the scroll container (::-webkit-scrollbar is not a separate DOM node).
+        expect(x, `${scenario.name} (${sample.label}): click x must stay inside scrollbar gutter`).toBeGreaterThanOrEqual(panel.rect.r - panel.scrollbarW)
+        expect(x, `${scenario.name} (${sample.label}): click x must stay clear of resize handle`).toBeLessThan(drag.l)
+        expect(y, `${scenario.name} (${sample.label}): click y must stay below thumb`).toBeGreaterThan(thumbBottom)
+        expect(y, `${scenario.name} (${sample.label}): click y must stay above panel bottom`).toBeLessThan(panel.rect.b)
+        const hitPanel = await page.evaluate(({ cx, cy, cls }) => {
+          const el = document.elementFromPoint(cx, cy)
+          const expectedCls = cls.split(' ')[0]
+          return el ? { matchesPanel: el.classList.contains(expectedCls), cls: el.className } : null
+        }, { cx: x, cy: y, cls: panel.cls })
+        expect(hitPanel?.matchesPanel, `${scenario.name} (${sample.label}): click point must resolve to scroll container, got ${hitPanel?.cls}`).toBe(true)
+        await page.mouse.click(x, y)
+        await page.waitForTimeout(300)
+        const after = await scrollTopOf(page, panel.cls)
+        const infoAfter = await geometry(page)
+        console.log('CLICK ' + JSON.stringify({ scenario: scenario.name, sample: sample.label, x, y, before: sampleBefore, after, sidebarBefore, sidebarAfter: infoAfter.sidebarWidth }))
+        expect(after, `${scenario.name} (${sample.label}): clicking the scrollbar track scrolls ${panel.cls}`).not.toBe(sampleBefore)
+        expect(infoAfter.sidebarWidth, `${scenario.name} (${sample.label}): track click must not resize the sidebar`).toBe(sidebarBefore)
+      }
     }
 
     // The 5px handle must still resize the sidebar.
