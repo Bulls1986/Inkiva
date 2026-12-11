@@ -45,7 +45,7 @@ function headingByText(muya: Muya, text: string): HTMLElement {
     return heading as HTMLElement;
 }
 
-describe('M8 (BL-003c) heading fold discoverability UI', () => {
+describe('m8 (BL-003c) heading fold discoverability UI', () => {
     it('annotates heading fold toggle title and aria-label with Option A shortcut', () => {
         const muya = bootMuya('# Alpha\n\nAlpha body.\n');
         const toggle = headingByText(muya, 'Alpha').querySelector<HTMLElement>('.mu-heading-collapse-toggle')!;

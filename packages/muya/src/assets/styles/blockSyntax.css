@@ -279,7 +279,7 @@
 }
 
 .mu-heading-collapse-toggle.is-collapsed {
-    color: var(--heading-fold-collapsed-color, var(--color-accent, #0B63E5));
+    color: var(--heading-fold-collapsed-color, var(--color-accent, #0b63e5));
     opacity: 1;
 }
 
@@ -299,7 +299,7 @@
     margin-left: 8px;
     padding: 0 6px;
 
-    color: var(--heading-fold-ellipsis-text, #084DB5);
+    color: var(--heading-fold-ellipsis-text, #084db5);
     font-size: 12px;
     line-height: 1;
     vertical-align: middle;

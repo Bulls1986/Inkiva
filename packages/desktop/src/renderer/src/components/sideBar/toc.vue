@@ -77,30 +77,6 @@
         </button>
         <button
           type="button"
-          class="toc-toolbar-button"
-          data-testid="toc-expand-all"
-          :title="t('sideBar.toc.expandAll')"
-          :aria-label="t('sideBar.toc.expandAll')"
-          @click="expandAll"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button"
-          data-testid="toc-collapse-all"
-          :title="t('sideBar.toc.collapseAll')"
-          :aria-label="t('sideBar.toc.collapseAll')"
-          @click="collapseAll"
-        >
-          −
-        </button>
-        <span
-          class="toc-toolbar-divider"
-          aria-hidden="true"
-        />
-        <button
-          type="button"
           class="toc-toolbar-button toc-toolbar-icon-button"
           data-testid="toc-fold-all-sections"
           :title="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
@@ -144,6 +120,30 @@
             <path d="M4 7l4-3 4 3" />
             <path d="M4 9l4 3 4-3" />
           </svg>
+        </button>
+        <span
+          class="toc-toolbar-divider"
+          aria-hidden="true"
+        />
+        <button
+          type="button"
+          class="toc-toolbar-button"
+          data-testid="toc-expand-all"
+          :title="t('sideBar.toc.expandAll')"
+          :aria-label="t('sideBar.toc.expandAll')"
+          @click="expandAll"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button"
+          data-testid="toc-collapse-all"
+          :title="t('sideBar.toc.collapseAll')"
+          :aria-label="t('sideBar.toc.collapseAll')"
+          @click="collapseAll"
+        >
+          −
         </button>
       </div>
     </div>
@@ -541,26 +541,27 @@ const handleClick = (data: { slug?: unknown }): void => {
 .side-bar-toc .toc-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 10px 10px 8px 10px;
+  gap: 4px;
+  margin: 10px 8px 8px 8px;
+  overflow: hidden;
 }
 
 .side-bar-toc .toc-toolbar .el-input {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 0;
 }
 
 .side-bar-toc .toc-toolbar-actions {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 2px;
+  gap: 1px;
 }
 
 .side-bar-toc .toc-toolbar-divider {
   width: 1px;
   height: 14px;
-  margin: 0 4px;
+  margin: 0 2px;
   background: var(--border-default);
 }
 
@@ -571,8 +572,8 @@ const handleClick = (data: { slug?: unknown }): void => {
 }
 
 .side-bar-toc .toc-toolbar-button {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
