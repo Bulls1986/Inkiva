@@ -30,6 +30,7 @@ import { getTextContent } from '../../selection/dom';
 import { isListItemState } from '../../state/types';
 import { isHTMLElement, isMouseEvent } from '../../utils';
 import { correctImageSrc, encodeImageSrc, getImageInfo } from '../../utils/image';
+import { formatStandardMarkdownImage } from '../../utils/imageCaption';
 import logger from '../../utils/logger';
 import { extractAlertFromParagraphText } from '../../utils/marked/alert';
 
@@ -45,6 +46,19 @@ const debug = logger('block.format:');
 
 function isEmojiToken(token: Token): token is CodeEmojiMathToken {
     return token.type === 'emoji';
+}
+
+function formatHtmlImgTag(attrs: Record<string, string | null | undefined>): string {
+    let imageText = '<img ';
+    for (const attr of Object.keys(attrs)) {
+        let value = attrs[attr] ?? '';
+        if (value && attr === 'src')
+            value = correctImageSrc(value);
+
+        const escapedValue = String(value).replace(/"/g, '&quot;');
+        imageText += `${attr}="${escapedValue}" `;
+    }
+    return `${imageText.trim()} />`;
 }
 
 const INLINE_UPDATE_FRAGMENTS = [
@@ -379,33 +393,16 @@ class Format extends Content {
         const oldText = this.text;
         let imageText = '';
         if (type === 'image') {
-            imageText = '![';
-            if (alt)
-                imageText += alt;
-
-            imageText += '](';
-            if (src)
-                imageText += encodeImageSrc(src);
-
-            if (title)
-                imageText += ` "${title}"`;
-
-            imageText += ')';
+            imageText = formatStandardMarkdownImage({
+                alt,
+                src: src ? encodeImageSrc(src) : '',
+                title,
+            });
         }
         else if (type === 'html_tag') {
             const { attrs } = token;
             Object.assign(attrs, { alt, src, title });
-            imageText = '<img ';
-
-            for (const attr of Object.keys(attrs)) {
-                let value = attrs[attr];
-                if (value && attr === 'src')
-                    value = correctImageSrc(value);
-
-                imageText += `${attr}="${value}" `;
-            }
-            imageText = imageText.trim();
-            imageText += ' />';
+            imageText = formatHtmlImgTag(attrs);
         }
 
         this.text
@@ -422,21 +419,9 @@ class Format extends Content {
     // inline/left/center/right
         const { start, end } = token.range;
         const oldText = this.text;
-        let imageText = '';
         const attrs = Object.assign({}, token.attrs);
         attrs[attrName] = attrValue;
-
-        imageText = '<img ';
-
-        for (const attr of Object.keys(attrs)) {
-            let value = attrs[attr];
-            if (value && attr === 'src')
-                value = correctImageSrc(value);
-
-            imageText += `${attr}="${value}" `;
-        }
-        imageText = imageText.trim();
-        imageText += ' />';
+        const imageText = formatHtmlImgTag(attrs);
         this.text
             = oldText.substring(0, start) + imageText + oldText.substring(end);
 
