@@ -120,9 +120,9 @@ export const useProjectStore = defineStore('project', () => {
   )
 
   watch(
-    () => preferencesStore.treeShowHiddenFiles,
-    (showHidden) => {
-      if (!showHidden && projectTree.value) {
+    [() => preferencesStore.treeShowHiddenFiles, () => preferencesStore.preferencesHydrated],
+    ([showHidden, hydrated]) => {
+      if (hydrated !== false && !showHidden && projectTree.value) {
         pruneHiddenNodes(projectTree.value)
       }
     }
@@ -199,6 +199,7 @@ export const useProjectStore = defineStore('project', () => {
   function _processTreeEvent(type: string, change: TreeChange): void {
     if (
       (type === 'add' || type === 'addDir') &&
+      preferencesStore.preferencesHydrated !== false &&
       !preferencesStore.treeShowHiddenFiles &&
       change?.pathname &&
       isHiddenTreeItem(change.pathname, projectTree.value?.pathname)

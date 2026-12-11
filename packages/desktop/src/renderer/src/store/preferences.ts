@@ -46,6 +46,7 @@ export interface PreferencesState {
   lastOpenedFolder: string
   treePathExcludePatterns: string[]
   treeShowHiddenFiles: boolean
+  preferencesHydrated: boolean
   language: string
   shortcutStyle: ShortcutStyle | string
 
@@ -178,6 +179,7 @@ export const usePreferencesStore = defineStore('preferences', {
     lastOpenedFolder: '',
     treePathExcludePatterns: [],
     treeShowHiddenFiles: false,
+    preferencesHydrated: false,
     language: 'zh-CN',
     shortcutStyle: 'typora',
 
@@ -304,6 +306,7 @@ export const usePreferencesStore = defineStore('preferences', {
       if (lang && lang !== oldLanguage) {
         setLanguage(lang)
       }
+      this.preferencesHydrated = true
     },
 
     SET_MODE({ type, checked }: ModeTogglePayload): void {

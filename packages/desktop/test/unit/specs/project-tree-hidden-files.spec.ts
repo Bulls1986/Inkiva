@@ -29,6 +29,7 @@ vi.stubGlobal('window', {
 
 const mockPrefs = reactive({
   treeShowHiddenFiles: false,
+  preferencesHydrated: true,
   fileSortBy: 'title',
   fileSortOrder: 'asc'
 })
@@ -91,6 +92,7 @@ describe('BL-024 project tree hidden files OFF-direction removal', () => {
   beforeEach(() => {
     ipcHandlers.clear()
     mockPrefs.treeShowHiddenFiles = false
+    mockPrefs.preferencesHydrated = true
     setActivePinia(createPinia())
   })
 
@@ -241,5 +243,92 @@ describe('BL-024 project tree hidden files OFF-direction removal', () => {
       expect(projectStore.projectTree?.folders.map((f) => f.name)).toEqual(['.claude', '.github'])
       expect(projectStore.projectTree?.files.map((f) => f.name)).toEqual(['.hidden-note.md', 'README.md'])
     })
+  })
+
+  it('cold start with persisted pref=true keeps hidden items that arrive before mt::user-preference hydrates', async() => {
+    // Before hydration, renderer store still holds default false
+    mockPrefs.treeShowHiddenFiles = false
+    mockPrefs.preferencesHydrated = false
+    const projectStore = useProjectStore()
+
+    const repoRoot = path.resolve('/repo-cold-true')
+    projectStore.LISTEN_FOR_UPDATE_PROJECT()
+    projectStore.OPEN_PROJECT(repoRoot, { scheduleBufferUpdate: false })
+
+    const updateHandler = ipcHandlers.get('mt::update-object-tree')
+    expect(updateHandler).toBeDefined()
+
+    const emitTreeEvent = (type: string, pathname: string, isDirectory: boolean) => {
+      const name = path.basename(pathname)
+      updateHandler!(null, {
+        type,
+        change: isDirectory
+          ? { pathname, name, isDirectory: true, isFile: false, isMarkdown: false }
+          : { pathname, name, isDirectory: false, isFile: true, isMarkdown: true }
+      })
+    }
+
+    // Main process watcher already read persisted treeShowHiddenFiles=true and emits hidden nodes
+    emitTreeEvent('addDir', path.join(repoRoot, '.claude'), true)
+    emitTreeEvent('addDir', path.join(repoRoot, '.github'), true)
+    emitTreeEvent('add', path.join(repoRoot, '.hidden-note.md'), false)
+    emitTreeEvent('add', path.join(repoRoot, 'README.md'), false)
+
+    await vi.waitFor(() => {
+      expect(projectStore.projectTree?.files.map((f) => f.name)).toContain('README.md')
+    })
+
+    // Asynchronous mt::user-preference hydration completes with treeShowHiddenFiles=true
+    mockPrefs.treeShowHiddenFiles = true
+    mockPrefs.preferencesHydrated = true
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(projectStore.projectTree?.folders.map((f) => f.name)).toEqual(['.claude', '.github'])
+    expect(projectStore.projectTree?.files.map((f) => f.name)).toEqual(['.hidden-note.md', 'README.md'])
+  })
+
+  it('cold start with persisted pref=false reconciles and blocks hidden items once hydration completes', async() => {
+    mockPrefs.treeShowHiddenFiles = false
+    mockPrefs.preferencesHydrated = false
+    const projectStore = useProjectStore()
+
+    const repoRoot = path.resolve('/repo-cold-false')
+    projectStore.LISTEN_FOR_UPDATE_PROJECT()
+    projectStore.OPEN_PROJECT(repoRoot, { scheduleBufferUpdate: false })
+
+    const updateHandler = ipcHandlers.get('mt::update-object-tree')
+    expect(updateHandler).toBeDefined()
+
+    const emitTreeEvent = (type: string, pathname: string, isDirectory: boolean) => {
+      const name = path.basename(pathname)
+      updateHandler!(null, {
+        type,
+        change: isDirectory
+          ? { pathname, name, isDirectory: true, isFile: false, isMarkdown: false }
+          : { pathname, name, isDirectory: false, isFile: true, isMarkdown: true }
+      })
+    }
+
+    emitTreeEvent('addDir', path.join(repoRoot, '.claude'), true)
+    emitTreeEvent('add', path.join(repoRoot, '.hidden-note.md'), false)
+    emitTreeEvent('add', path.join(repoRoot, 'README.md'), false)
+
+    await vi.waitFor(() => {
+      expect(projectStore.projectTree?.files.map((f) => f.name)).toContain('README.md')
+    })
+
+    // Hydration completes with treeShowHiddenFiles=false -> must prune any pre-hydration hidden nodes
+    mockPrefs.treeShowHiddenFiles = false
+    mockPrefs.preferencesHydrated = true
+
+    await vi.waitFor(() => {
+      expect(projectStore.projectTree?.folders).toEqual([])
+      expect(projectStore.projectTree?.files.map((f) => f.name)).toEqual(['README.md'])
+    })
+
+    // Subsequent hidden events after hydration are also blocked
+    emitTreeEvent('addDir', path.join(repoRoot, '.github'), true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(projectStore.projectTree?.folders).toEqual([])
   })
 })
