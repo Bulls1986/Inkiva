@@ -29,6 +29,8 @@ export interface PreferencesState {
   // ----- General -----
   autoSave: boolean
   autoSaveDelay: number
+  autoReloadOnExternalChange: boolean
+  openFilesReadOnlyByDefault: boolean
   titleBarStyle: TitleBarStyle | string
   openFilesInNewWindow: boolean
   sidebarOpenMode: 'newTab' | 'replaceCurrent'
@@ -61,6 +63,8 @@ export interface PreferencesState {
   trimUnnecessaryCodeBlockEmptyLines: boolean
   wrapCodeBlocks: boolean
   editorLineWidth: string
+  editorBottomOverscroll: boolean
+  editorAutoNumberingHeadings: boolean
 
   // ----- Markdown editing -----
   autoPairBracket: boolean
@@ -164,6 +168,8 @@ export const usePreferencesStore = defineStore('preferences', {
   state: (): PreferencesState => ({
     autoSave: true,
     autoSaveDelay: 5000,
+    autoReloadOnExternalChange: true,
+    openFilesReadOnlyByDefault: false,
     titleBarStyle: 'custom',
     openFilesInNewWindow: false,
     sidebarOpenMode: 'newTab',
@@ -195,6 +201,8 @@ export const usePreferencesStore = defineStore('preferences', {
     trimUnnecessaryCodeBlockEmptyLines: false,
     wrapCodeBlocks: false,
     editorLineWidth: '80%',
+    editorBottomOverscroll: true,
+    editorAutoNumberingHeadings: false,
 
     autoPairBracket: true,
     autoPairMarkdownSyntax: true,

@@ -1333,7 +1333,8 @@
       "exportSuccessMessage": "已成功导出“{name}”！",
       "exportSuccessMessageWithMissingImages": "已成功导出“{name}”（含 {count} 处缺图占位）。",
       "fileRemovedOnDisk": "“{name}” 已在磁盘上被删除。",
-      "fileChangedOnDisk": "“{name}” 已在磁盘上发生变更。是否重新加载？"
+      "fileChangedOnDisk": "“{name}” 已在磁盘上发生变更。是否重新加载？",
+      "fileUpToDate": "“{name}” 已与磁盘保持一致，无需重载。"
     }
   },
   "spellchecker": {

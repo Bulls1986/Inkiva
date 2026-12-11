@@ -58,6 +58,8 @@ export interface IMuyaOptions {
     virtualizeLargeDocuments: boolean;
     /** Compute and apply hierarchical `data-heading-number` attributes on headings. */
     autoNumberingHeadings?: boolean;
+    /** Lock the editor into read-only viewing mode while keeping navigation and reload working. */
+    readOnly?: boolean;
     /** Show caption below standalone block images. */
     showImageCaption?: boolean;
     /** Fall back to raw Alt text when Title is empty. */

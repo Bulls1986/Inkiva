@@ -86,7 +86,9 @@ export interface IFileState {
   // US05: document-specific presentation state. `sourceCodeMode` is optional
   // for legacy recovery payloads; missing means use the configured new-tab default.
   sourceCodeMode?: boolean
+  isReadOnly?: boolean
   viewportAnchorSlug?: string | null
+  scrollRatio?: number
   tocCollapsedKeys?: string[]
   notifications: FileNotification[]
   lastSavedHistoryId?: number

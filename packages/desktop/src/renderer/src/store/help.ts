@@ -55,6 +55,7 @@ const defaultFileStateWithoutId = {
   },
   scrollTop: 0,
   muyaIndexCursor: null,
+  isReadOnly: false,
   viewportAnchorSlug: null,
   tocCollapsedKeys: [],
   notifications: []
@@ -96,6 +97,7 @@ const documentStateKeys = [
   'scrollTop',
   'muyaIndexCursor',
   'sourceCodeMode',
+  'isReadOnly',
   'viewportAnchorSlug',
   'tocCollapsedKeys',
   'notifications'

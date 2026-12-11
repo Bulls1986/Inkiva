@@ -204,6 +204,54 @@ export class Muya {
             return;
 
         this.editor.init(autoFocus);
+        if (this.options.readOnly)
+            this.setReadOnly(true);
+    }
+
+    setReadOnly(enabled: boolean) {
+        if (this._destroyed)
+            return;
+
+        const next = Boolean(enabled);
+        this.options.readOnly = next;
+
+        if (next) {
+            this.domNode.setAttribute('data-readonly', 'true');
+            this.domNode.setAttribute('contenteditable', 'false');
+
+            const guardedBlockNames = new Set([
+                'diagram',
+                'math-block',
+                'html-block',
+                'page-break',
+            ]);
+            this.editor.scrollPage?.children.forEach((child) => {
+                if (!guardedBlockNames.has(child.blockName))
+                    return;
+
+                if ('active' in child && child.active) {
+                    (child as { active: boolean }).active = false;
+                }
+                const withAttachments = child as { attachments?: { head?: { showPreview?: () => void } } };
+                if (typeof withAttachments.attachments?.head?.showPreview === 'function') {
+                    withAttachments.attachments.head.showPreview();
+                }
+            });
+
+            for (const pluginName of [
+                'previewToolBar',
+                'imageEditTool',
+                'paragraphFrontButton',
+                'inlineFormatToolbar',
+            ]) {
+                const plugin = this._uiPlugins[pluginName] as { hide?: () => void } | undefined;
+                plugin?.hide?.();
+            }
+        }
+        else {
+            this.domNode.removeAttribute('data-readonly');
+            this.domNode.setAttribute('contenteditable', 'true');
+        }
     }
 
     /** See `initEditorCore()`. This preserves the existing plugin creation loop. */
@@ -496,6 +544,10 @@ export class Muya {
                 CLASS_NAMES.MU_SHOW_QUICK_INSERT_HINT,
                 !options.hideQuickInsertHint,
             );
+        }
+
+        if ('readOnly' in options) {
+            this.setReadOnly(Boolean(options.readOnly));
         }
 
         applyAppearance(this.domNode, options);

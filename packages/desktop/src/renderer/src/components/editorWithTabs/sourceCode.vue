@@ -667,6 +667,7 @@ onMounted(() => {
   // `$$...$$` spans to stex so subscript underscores in math do not flip the
   // outer mode into emphasis. See src/renderer/src/codeMirror/markdownMathMode.js.
   codeMirrorInstance.setOption('mode', 'markdown-math')
+  codeMirrorInstance.setOption('readOnly', Boolean(currentTab.value?.isReadOnly))
 
   codeMirrorInstance.on('contextmenu', (_cm: CMInstance, event: Event) => {
     event.preventDefault()
@@ -682,6 +683,14 @@ onMounted(() => {
 
   editor.value = codeMirrorInstance
   tabId.value = id
+
+  watch(
+    () => Boolean(currentTab.value?.isReadOnly),
+    (isReadOnly) => {
+      // Never use 'nocursor' so users can still copy, search, and navigate.
+      editor.value?.setOption('readOnly', isReadOnly)
+    }
+  )
 
   listenChange()
 })

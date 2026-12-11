@@ -1333,7 +1333,8 @@
       "exportSuccessMessage": "Exported \"{name}\" successfully!",
       "exportSuccessMessageWithMissingImages": "Exported \"{name}\" with {count} missing image placeholder(s).",
       "fileRemovedOnDisk": "\"{name}\" has been removed on disk.",
-      "fileChangedOnDisk": "\"{name}\" has been changed on disk. Do you want to reload it?"
+      "fileChangedOnDisk": "\"{name}\" has been changed on disk. Do you want to reload it?",
+      "fileUpToDate": "\"{name}\" is already up to date with disk."
     }
   },
   "spellchecker": {

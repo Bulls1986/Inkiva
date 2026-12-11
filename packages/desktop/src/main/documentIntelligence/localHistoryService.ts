@@ -19,6 +19,7 @@ export interface LocalHistoryFileAdapter {
 
 export interface LocalHistoryServiceOptions extends LocalHistoryStoreOptions {
   files?: LocalHistoryFileAdapter
+  onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
 }
 
 export class LocalHistorySnapshotNotFoundError extends Error {
@@ -78,10 +79,12 @@ const defaultFiles: LocalHistoryFileAdapter = {
 export class LocalHistoryService {
   readonly store: LocalHistoryStore
   private readonly files: LocalHistoryFileAdapter
+  private readonly onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
 
   constructor(options: LocalHistoryServiceOptions) {
     this.store = new LocalHistoryStore(options)
     this.files = options.files ?? defaultFiles
+    this.onBeforeRestoreWrite = options.onBeforeRestoreWrite
   }
 
   createSnapshot(request: LocalHistoryCreateRequest): Promise<LocalHistoryEntry> {
@@ -118,6 +121,7 @@ export class LocalHistoryService {
     filePath: string
     id: string
     expectedCurrentContent?: string
+    onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {
     const snapshot = await this.store.read(request.filePath, request.id)
     if (!snapshot) throw new LocalHistorySnapshotNotFoundError(request.filePath, request.id)
@@ -140,6 +144,11 @@ export class LocalHistoryService {
       if (!retainedRollback) {
         throw new LocalHistoryRollbackUnavailableError(request.filePath)
       }
+    }
+
+    const beforeWrite = request.onBeforeRestoreWrite ?? this.onBeforeRestoreWrite
+    if (beforeWrite) {
+      await beforeWrite(request.filePath, snapshot.content)
     }
 
     await this.files.writeFile(request.filePath, encodeSnapshotForRestore(snapshot))

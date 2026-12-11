@@ -316,6 +316,10 @@ export interface IpcInvokeChannels {
     ret: boolean
   }
   'mt::ask-for-image-path': { args: []; ret: string }
+  'mt::reload-file-from-disk': {
+    args: [pathname: string]
+    ret: { pathname: string; data: unknown; mtimeMs?: number } | null
+  }
   [HTML_EXPORT_CHANNELS.inspect]: {
     args: [request: HtmlExportInspectRequest]
     ret: HtmlExportInspectResult

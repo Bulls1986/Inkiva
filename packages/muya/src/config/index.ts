@@ -316,6 +316,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     // Vertical spacing between ordinary paragraphs, expressed in em units.
     paragraphSpacing: 0.75,
     focusMode: false,
+    readOnly: false,
     autoNumberingHeadings: false,
     showImageCaption: true,
     fallbackImageCaptionToAlt: false,

@@ -4242,6 +4242,7 @@ onMounted(() => {
     plantumlServer: preferencesStore.plantumlServer,
     spellcheckEnabled: spellcheckerEnabled.value,
     spellcheckHideMarks: spellcheckerNoUnderline.value,
+    readOnly: Boolean(currentFile.value?.isReadOnly),
     // Resolve the OS clipboard to a local file path on paste (image-from-file).
     clipboardFilePath: guessClipboardFilePath,
     // Read the OS clipboard's plain text for "Paste as Plain Text" (execCommand('paste') no longer fires).
@@ -4340,6 +4341,13 @@ onMounted(() => {
     documentId: performanceDocumentId
   })
   editor.value = muya
+  watch(
+    () => Boolean(currentFile.value?.isReadOnly),
+    (isReadOnly) => {
+      editor.value?.setReadOnly(isReadOnly)
+    },
+    { immediate: true }
+  )
   runWhenEditorRenderComplete(currentFile.value?.id, () => {
     markEditorCommandContextReady(currentFile.value?.id)
   })

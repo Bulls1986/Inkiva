@@ -38,6 +38,7 @@ const LOCAL_HISTORY_REASONS: readonly LocalHistoryReason[] = [
   'before-save',
   'before-restore',
   'before-external-change',
+  'external-sync',
   'before-batch-replace',
   'autosave',
   'close',

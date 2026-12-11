@@ -44,7 +44,11 @@ export interface DocumentIntelligenceHandlerService {
   getSnapshot(filePath: string, id: string): Promise<LocalHistorySnapshot | null>
   deleteSnapshot(filePath: string, id: string): Promise<boolean>
   renameSnapshot(request: LocalHistoryRenameRequest): Promise<LocalHistoryEntry>
-  restoreSnapshot(request: LocalHistoryRestoreRequest): Promise<LocalHistorySnapshot>
+  restoreSnapshot(
+    request: LocalHistoryRestoreRequest & {
+      onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
+    }
+  ): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: MoveHistoryPathRequest): Promise<number>
   pruneHistory(): Promise<LocalHistoryPruneResult>
 }
@@ -65,7 +69,10 @@ export interface DocumentIntelligenceHandlers {
   getSnapshot(filePath: unknown, id: unknown): Promise<LocalHistorySnapshot | null>
   deleteSnapshot(filePath: unknown, id: unknown): Promise<boolean>
   renameSnapshot(request: unknown): Promise<LocalHistoryEntry>
-  restoreSnapshot(request: unknown): Promise<LocalHistorySnapshot>
+  restoreSnapshot(
+    request: unknown,
+    onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
+  ): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: unknown): Promise<number>
   pruneHistory(): Promise<LocalHistoryPruneResult>
 }
@@ -222,6 +229,7 @@ const HISTORY_REASONS = new Set([
   'before-save',
   'before-restore',
   'before-external-change',
+  'external-sync',
   'before-batch-replace',
   'autosave',
   'close',
@@ -404,8 +412,11 @@ export const createDocumentIntelligenceHandlers = (
     return service.renameSnapshot(requireRenameSnapshotRequest(request))
   },
 
-  restoreSnapshot(request) {
-    return service.restoreSnapshot(requireRestoreRequest(request))
+  restoreSnapshot(request, onBeforeRestoreWrite) {
+    return service.restoreSnapshot({
+      ...requireRestoreRequest(request),
+      onBeforeRestoreWrite
+    })
   },
 
   moveHistoryPath(request) {
