@@ -518,6 +518,7 @@ export interface IpcSendChannels {
   [WINDOW_PRELOAD_READY_CHANNEL]: []
   'mt::document-editable': []
   'mt::window-tab-closed': [pathname: string]
+  'mt::window-closed-tabs-state': [hasClosedTabs: boolean]
   'mt::window-toggle-always-on-top': []
   'mt::window::drop': [payload: unknown]
   'screen-capture': [payload: unknown]

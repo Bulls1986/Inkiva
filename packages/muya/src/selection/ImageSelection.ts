@@ -102,6 +102,28 @@ class ImageSelection {
             return;
         }
 
+        const captionElement = isHTMLElement(target)
+            ? target.closest<HTMLElement>('.mu-image-caption')
+            : null;
+        if (captionElement) {
+            const rect = captionElement.getBoundingClientRect();
+            const reference = {
+                getBoundingClientRect: () => rect,
+                width: captionElement.offsetWidth,
+                height: captionElement.offsetHeight,
+            };
+            eventCenter.emit('muya-transformer', {
+                reference: null,
+            });
+            eventCenter.emit('muya-image-selector', {
+                block: contentBlock,
+                reference,
+                imageInfo,
+            });
+
+            return;
+        }
+
         if (isHTMLElement(target) && target.tagName === 'IMG') {
             // A linked image (e.g. `[![alt](src)](href)`) renders its image
             // wrapper inside a link element. On modifier-click the link handler

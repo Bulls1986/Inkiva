@@ -29,6 +29,7 @@
       "import": "Import",
       "print": "Print",
       "closeTab": "Close Tab",
+      "reopenClosedTab": "Reopen Closed Tab",
       "closeWindow": "Close Window",
       "quit": "Quit",
       "preferences": "Preferences"
@@ -308,6 +309,11 @@
       "search": "Search headings...",
       "expandAll": "Expand all",
       "collapseAll": "Collapse all",
+      "foldAllSections": "Fold all sections ({shortcut})",
+      "unfoldAllSections": "Unfold all sections ({shortcut})",
+      "foldedInEditor": "Collapsed in editor — click to expand ({shortcut})",
+      "foldSectionInEditor": "Fold section in editor ({shortcut})",
+      "unfoldSectionInEditor": "Unfold section in editor ({shortcut})",
       "noMatches": "No headings match your search.",
       "empty": "No headings in this document"
     },
@@ -731,6 +737,16 @@
         "requiresRestart": "Requires restart",
         "hideScrollbars": "Hide scrollbars",
         "openFilesInNewWindow": "Open files in new window",
+        "sidebarOpenMode": "Sidebar single-click open behavior",
+        "sidebarOpenModeNewTab": "Open in a new tab (default)",
+        "sidebarOpenModeReplaceCurrent": "Replace current tab",
+        "sidebarOpenModeProtectionNote": "If the current tab has unsaved edits, it automatically opens in a new tab to avoid losing changes.",
+        "externalOpenMode": "External file open behavior (double-click / CLI)",
+        "externalOpenModeCurrentWindowTab": "Open as tab in current active window (default)",
+        "externalOpenModeNewWindow": "Open in a new window",
+        "newTabPosition": "New tab insert position",
+        "newTabPositionRightOfCurrent": "Right of current tab",
+        "newTabPositionEnd": "End of tab bar",
         "openFoldersInNewWindow": "Open folders in new window",
         "zoom": "Zoom"
       },
@@ -847,6 +863,13 @@
     },
     "image": {
       "title": "Image",
+      "caption": {
+        "title": "Image Captions",
+        "showCaption": "Show caption below standalone images",
+        "showCaptionNotes": "Displays the Markdown title attribute below standalone block images (inline images and badges are never captioned).",
+        "fallbackToAlt": "Fall back to Alt text when Title is empty",
+        "fallbackToAltNotes": "Uses the full raw Alt text (preserving punctuation without modifying source) when Title is omitted."
+      },
       "actions": {
         "upload": "Upload to cloud",
         "folder": "Copy to folder",
@@ -1078,6 +1101,7 @@
       "print": "Print",
       "preferences": "Preferences",
       "closeTab": "Close Tab",
+      "reopenClosedTab": "File: Reopen Closed Tab",
       "closeWindow": "Close Window",
       "quit": "Quit",
       "toggleAutoSave": "Toggle Auto Save",

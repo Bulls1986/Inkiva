@@ -514,6 +514,8 @@ const {
   imageNamingPreset,
   imageNamingTemplate,
   imagePromptRenameOnPaste,
+  showImageCaption,
+  fallbackImageCaptionToAlt,
   theme,
   sequenceTheme,
   hideScrollbar,
@@ -1162,6 +1164,7 @@ const applyCollapseProgrammatically = (state: IHeadingCollapseState[]): void => 
   insideProgrammaticCollapse = true
   try {
     editor.value?.setHeadingCollapseState(state)
+    editorStore.SET_HEADING_COLLAPSE_STATE(currentCollapseSnapshot())
   } finally {
     insideProgrammaticCollapse = previous
   }
@@ -1907,6 +1910,18 @@ watch(orderListDelimiter, (value, oldValue) => {
 watch(hideLinkPopup, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     editor.value.setOptions({ hideLinkPopup: value })
+  }
+})
+
+watch([showImageCaption, fallbackImageCaptionToAlt], ([showCaption, fallbackAlt]) => {
+  if (editor.value) {
+    editor.value.setOptions(
+      {
+        showImageCaption: showCaption,
+        fallbackImageCaptionToAlt: fallbackAlt
+      },
+      true
+    )
   }
 })
 
@@ -3197,6 +3212,13 @@ const handleUnfoldAllSections = () => {
   editor.value?.expandAllHeadings()
 }
 
+const handleSetHeadingCollapsed = ({ slug, collapsed }: { slug: string; collapsed: boolean }) => {
+  if (sourceCode.value || !slug) {
+    return
+  }
+  editor.value?.setHeadingCollapsed(slug, collapsed)
+}
+
 const handleDialogTableConfirm = () => {
   dialogTableVisible.value = false
   editor.value && editor.value.createTable(tableChecker)
@@ -4213,6 +4235,8 @@ onMounted(() => {
     isGitlabCompatibilityEnabled: isGitlabCompatibilityEnabled.value,
     hideQuickInsertHint: hideQuickInsertHint.value,
     hideLinkPopup: hideLinkPopup.value,
+    showImageCaption: showImageCaption.value,
+    fallbackImageCaptionToAlt: fallbackImageCaptionToAlt.value,
     autoCheck: autoCheck.value,
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
@@ -4482,6 +4506,7 @@ onMounted(() => {
   registerBusHandler('view:toggle-section-fold', handleToggleSectionFold)
   registerBusHandler('view:fold-all', handleFoldAllSections)
   registerBusHandler('view:unfold-all', handleUnfoldAllSections)
+  registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
 
   // The engine emits a low-level `json-change` on every document mutation. Keep
   // the input callback to classification, dirty-revision allocation, and
@@ -4557,6 +4582,7 @@ onMounted(() => {
       // previous document's collapse state under the new one, which is exactly how
       // B inherited A (and how it got persisted on the next click).
       if (documentContentSwitching) { return }
+      editorStore.SET_HEADING_COLLAPSE_STATE(state)
       if (insideProgrammaticCollapse) {
         if (currentFile.value?.id) {
           headingCollapseByDocument.set(currentFile.value.id, state)

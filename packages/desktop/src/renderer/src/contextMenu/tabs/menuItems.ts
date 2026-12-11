@@ -45,6 +45,7 @@ export const getTogglePin = (pinned = false) => ({
 export const getReopenClosed = (enabled = false) => ({
   label: t('contextMenu.tabs.reopenClosed'),
   id: 'reopenClosedTab',
+  accelerator: 'CmdOrCtrl+Shift+T',
   click(_menuItem: TabMenuItem, _browserWindow?: unknown) {
     contextMenu.reopenClosed()
   },

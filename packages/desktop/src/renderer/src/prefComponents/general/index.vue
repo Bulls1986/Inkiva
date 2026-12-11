@@ -48,10 +48,26 @@
           :bool="hideScrollbar"
           :on-change="(value) => onSelectChange('hideScrollbar', value)"
         />
-        <bool
-          :description="t('preferences.general.window.openFilesInNewWindow')"
-          :bool="openFilesInNewWindow"
-          :on-change="(value) => onSelectChange('openFilesInNewWindow', value)"
+        <cur-select
+          :description="t('preferences.general.window.sidebarOpenMode')"
+          :value="sidebarOpenMode"
+          :options="sidebarOpenModeOptions"
+          :on-change="(value) => onSelectChange('sidebarOpenMode', value)"
+        />
+        <p class="autosave-protection-note">
+          {{ t('preferences.general.window.sidebarOpenModeProtectionNote') }}
+        </p>
+        <cur-select
+          :description="t('preferences.general.window.externalOpenMode')"
+          :value="externalOpenMode"
+          :options="externalOpenModeOptions"
+          :on-change="onExternalOpenModeChange"
+        />
+        <cur-select
+          :description="t('preferences.general.window.newTabPosition')"
+          :value="newTabPosition"
+          :options="newTabPositionOptions"
+          :on-change="(value) => onSelectChange('newTabPosition', value)"
         />
         <bool
           :description="t('preferences.general.window.openFoldersInNewWindow')"
@@ -230,7 +246,9 @@ const {
   autoSaveDelay,
   titleBarStyle,
   defaultDirectoryToOpen,
-  openFilesInNewWindow,
+  sidebarOpenMode,
+  externalOpenMode,
+  newTabPosition,
   openFolderInNewWindow,
   treePathExcludePatterns: projectPaths,
   zoom,
@@ -262,6 +280,29 @@ const restoreLayoutState = computed<boolean>({
 
 const onSelectChange = (type: keyof PreferencesState, value: unknown) =>
   preferenceStore.SET_SINGLE_PREFERENCE({ type, value })
+
+const sidebarOpenModeOptions = computed(() => [
+  { label: t('preferences.general.window.sidebarOpenModeNewTab'), value: 'newTab' },
+  { label: t('preferences.general.window.sidebarOpenModeReplaceCurrent'), value: 'replaceCurrent' }
+])
+
+const externalOpenModeOptions = computed(() => [
+  { label: t('preferences.general.window.externalOpenModeCurrentWindowTab'), value: 'currentWindowTab' },
+  { label: t('preferences.general.window.externalOpenModeNewWindow'), value: 'newWindow' }
+])
+
+const newTabPositionOptions = computed(() => [
+  { label: t('preferences.general.window.newTabPositionRightOfCurrent'), value: 'rightOfCurrent' },
+  { label: t('preferences.general.window.newTabPositionEnd'), value: 'end' }
+])
+
+const onExternalOpenModeChange = (value: unknown) => {
+  preferenceStore.SET_SINGLE_PREFERENCE({ type: 'externalOpenMode', value })
+  preferenceStore.SET_SINGLE_PREFERENCE({
+    type: 'openFilesInNewWindow',
+    value: value === 'newWindow'
+  })
+}
 
 const selectDefaultDirectoryToOpen = (): void => {
   preferenceStore.SELECT_DEFAULT_DIRECTORY_TO_OPEN()

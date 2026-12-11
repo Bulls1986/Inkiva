@@ -63,7 +63,9 @@ class Clipboard {
         };
 
         const keydownHandler = (event: Event) => {
-            if (!ownsEvent() || !isKeyboardEvent(event))
+            if (!ownsEvent() || !isKeyboardEvent(event) || event.defaultPrevented)
+                return;
+            if (this.selection.image)
                 return;
             const { key, metaKey } = event;
 

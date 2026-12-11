@@ -209,6 +209,7 @@ export type BusEvents = {
   'mt::editor-ask-file-save': undefined
   'mt::editor-ask-file-save-as': undefined
   'mt::editor-close-tab': null
+  'mt::editor-reopen-closed-tab': undefined
   'mt::editor-edit-action': EditorEditAction
   'mt::editor-move-file': null
   'mt::editor-rename-file': null
@@ -259,6 +260,7 @@ export type BusEvents = {
   'TABS::copy-path': string
   'TABS::rename': string
   'TABS::reopen-closed': undefined
+  'TABS::drag-state': { draggingId: string | null }
   'TABS::show-in-folder': string
   'TABS::toggle-pin': string
   undo: 'undo'
@@ -267,5 +269,6 @@ export type BusEvents = {
   'view:toggle-section-fold': undefined
   'view:fold-all': undefined
   'view:unfold-all': undefined
+  'view:set-heading-collapsed': { slug: string; collapsed: boolean }
   'view:toggle-view-entry': ViewEntry
 }

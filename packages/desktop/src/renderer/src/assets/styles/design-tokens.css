@@ -34,6 +34,8 @@
   --text-disabled: #aab2bb;
   --tree-hidden-item-text: #6E7885;
   --tree-hidden-item-icon: #919BA6;
+  --figure-caption-text: #59636E;
+  --figure-caption-fallback-bg: #F4F6F8;
 
   /* Surface */
   --surface-editor: #FFFFFF;
@@ -41,6 +43,8 @@
   --surface-hover: #F0F2F5;
   --surface-selected: rgb(11 99 229 / 10%);
   --surface-elevated: #ffffff;
+  --split-dropzone-bg: rgb(11 99 229 / 9%);
+  --split-dropzone-border: rgb(11 99 229 / 55%);
 
   /* Markdown document layer — kept separate from application chrome so the
      editor can evolve without allowing a document theme to recolor the UI. */
@@ -63,6 +67,16 @@
   --markdown-accent-soft: rgb(11 99 229 / 4%);
   --markdown-accent-muted: rgb(11 99 229 / 50%);
   --markdown-selection: rgb(11 99 229 / 12%);
+
+  /* M8 Heading fold discoverability & TOC linkage (Light) */
+  --heading-fold-resting-opacity: 0.32;
+  --heading-fold-hover-opacity: 0.78;
+  --heading-fold-coarse-opacity: 0.65;
+  --heading-fold-collapsed-color: #0B63E5;
+  --heading-fold-ellipsis-bg: rgb(11 99 229 / 8%);
+  --heading-fold-ellipsis-text: #084DB5;
+  --toc-folded-badge-color: #0B63E5;
+  --toc-folded-badge-bg: rgb(11 99 229 / 10%);
 
   /* Border and icons */
   --border-subtle: #E7E9ED;
@@ -191,17 +205,31 @@
   --text-disabled: #5d6672;
   --tree-hidden-item-text: #87919E;
   --tree-hidden-item-icon: #6D7784;
+  --figure-caption-text: #9CA5B2;
+  --figure-caption-fallback-bg: #22252B;
 
   --surface-editor: #1B1D21;
   --surface-chrome: #181A1E;
   --surface-hover: #24272D;
   --surface-selected: rgb(45 128 255 / 18%);
   --surface-elevated: #25282e;
+  --split-dropzone-bg: rgb(76 154 255 / 13%);
+  --split-dropzone-border: rgb(76 154 255 / 60%);
 
   --markdown-accent-soft: rgb(91 156 255 / 8%);
   --markdown-accent-muted: rgb(91 156 255 / 55%);
   --markdown-quote-surface: rgb(91 156 255 / 8%);
   --markdown-selection: rgb(45 128 255 / 20%);
+
+  /* M8 Heading fold discoverability & TOC linkage (Dark) */
+  --heading-fold-resting-opacity: 0.36;
+  --heading-fold-hover-opacity: 0.82;
+  --heading-fold-coarse-opacity: 0.70;
+  --heading-fold-collapsed-color: #4C9AFF;
+  --heading-fold-ellipsis-bg: rgb(76 154 255 / 14%);
+  --heading-fold-ellipsis-text: #66A8FF;
+  --toc-folded-badge-color: #4C9AFF;
+  --toc-folded-badge-bg: rgb(76 154 255 / 16%);
 
   --border-subtle: #2B2F36;
   --border-default: #363A42;
@@ -257,17 +285,31 @@
   --text-disabled: #B1B5B9;
   --tree-hidden-item-text: #7A8087;
   --tree-hidden-item-icon: #989EA4;
+  --figure-caption-text: #666A70;
+  --figure-caption-fallback-bg: #EFEFE9;
 
   --surface-editor: #F8F8F6;
   --surface-chrome: #F1F2F0;
   --surface-hover: #E9EBE8;
   --surface-selected: rgb(11 99 229 / 9%);
   --surface-elevated: #FBFBF9;
+  --split-dropzone-bg: rgb(11 99 229 / 8%);
+  --split-dropzone-border: rgb(11 99 229 / 50%);
 
   --markdown-accent-soft: rgb(11 99 229 / 4%);
   --markdown-accent-muted: rgb(11 99 229 / 50%);
   --markdown-quote-surface: rgb(11 99 229 / 4%);
   --markdown-selection: rgb(11 99 229 / 12%);
+
+  /* M8 Heading fold discoverability & TOC linkage (Paper) */
+  --heading-fold-resting-opacity: 0.34;
+  --heading-fold-hover-opacity: 0.78;
+  --heading-fold-coarse-opacity: 0.65;
+  --heading-fold-collapsed-color: #0B63E5;
+  --heading-fold-ellipsis-bg: rgb(11 99 229 / 8%);
+  --heading-fold-ellipsis-text: #084DB5;
+  --toc-folded-badge-color: #0B63E5;
+  --toc-folded-badge-bg: rgb(11 99 229 / 9%);
 
   --border-subtle: #DFE1DE;
   --border-default: #D3D6D2;

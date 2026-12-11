@@ -29,6 +29,7 @@
       "import": "导入",
       "print": "打印",
       "closeTab": "关闭标签页",
+      "reopenClosedTab": "重新打开关闭的标签页",
       "closeWindow": "关闭窗口",
       "quit": "退出",
       "preferences": "偏好设置"
@@ -308,6 +309,11 @@
       "search": "搜索标题…",
       "expandAll": "展开全部",
       "collapseAll": "折叠全部",
+      "foldAllSections": "全部折叠正文 ({shortcut})",
+      "unfoldAllSections": "全部展开正文 ({shortcut})",
+      "foldedInEditor": "正文中已折叠 — 点击展开正文 ({shortcut})",
+      "foldSectionInEditor": "折叠正文此章节 ({shortcut})",
+      "unfoldSectionInEditor": "展开正文此章节 ({shortcut})",
       "noMatches": "没有匹配的标题",
       "empty": "文档中没有标题"
     },
@@ -731,6 +737,16 @@
         "requiresRestart": "需要重启",
         "hideScrollbars": "隐藏滚动条",
         "openFilesInNewWindow": "在新窗口中打开文件",
+        "sidebarOpenMode": "侧边栏单击文件打开方式",
+        "sidebarOpenModeNewTab": "新标签页打开（默认）",
+        "sidebarOpenModeReplaceCurrent": "当前标签页替换打开",
+        "sidebarOpenModeProtectionNote": "若当前标签有未保存修改，将自动改为新标签打开，避免丢失内容。",
+        "externalOpenMode": "外部（系统双击 / CLI）打开方式",
+        "externalOpenModeCurrentWindowTab": "在当前活动窗口以新标签打开（默认）",
+        "externalOpenModeNewWindow": "在新窗口中打开",
+        "newTabPosition": "新标签页插入位置",
+        "newTabPositionRightOfCurrent": "紧邻当前标签右侧",
+        "newTabPositionEnd": "标签栏末尾",
         "openFoldersInNewWindow": "在新窗口中打开文件夹",
         "zoom": "缩放"
       },
@@ -847,6 +863,13 @@
     },
     "image": {
       "title": "图片",
+      "caption": {
+        "title": "图片图注",
+        "showCaption": "在独立图片下方显示图注",
+        "showCaptionNotes": "在独立成段的图片下方显示标准 Markdown title 图注（行内图片与徽章绝不触发）。",
+        "fallbackToAlt": "无 Title 时回退显示 Alt 文本",
+        "fallbackToAltNotes": "当 Title 为空时，回退显示完整原始 Alt 文本（保留标点符号，不修改源码）。"
+      },
       "actions": {
         "upload": "上传到云端",
         "folder": "复制到文件夹",
@@ -1078,6 +1101,7 @@
       "print": "打印",
       "preferences": "偏好设置",
       "closeTab": "关闭标签页",
+      "reopenClosedTab": "文件：重新打开关闭的标签页",
       "closeWindow": "关闭窗口",
       "quit": "退出",
       "toggleAutoSave": "切换自动保存",

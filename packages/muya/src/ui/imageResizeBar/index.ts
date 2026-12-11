@@ -29,6 +29,7 @@ export class ImageResizeBar {
     private _resizing: boolean = false;
     // Stops the autoUpdate reposition loop set up in `_render`.
     private _cleanup: (() => void) | null = null;
+    private _renderTimer: ReturnType<typeof setTimeout> | null = null;
     // A container for storing drag strips
     private _container: HTMLDivElement;
 
@@ -63,11 +64,16 @@ export class ImageResizeBar {
         };
 
         eventCenter.on('muya-transformer', ({ block, reference, imageInfo }) => {
+            if (this._renderTimer !== null) {
+                clearTimeout(this._renderTimer);
+                this._renderTimer = null;
+            }
             this._reference = reference;
             if (reference) {
                 this._block = block;
                 this._imageInfo = imageInfo;
-                setTimeout(() => {
+                this._renderTimer = setTimeout(() => {
+                    this._renderTimer = null;
                     this._render();
                 });
             }
@@ -84,9 +90,14 @@ export class ImageResizeBar {
     }
 
     private _render() {
+        if (!this._reference || !this._reference.isConnected)
+            return;
+
         const { eventCenter } = this.muya;
+        const reference = this._reference;
         if (this._status)
             this.hide();
+        this._reference = reference;
 
         this._status = true;
 
@@ -94,7 +105,7 @@ export class ImageResizeBar {
         this._update();
         // Reposition the handles whenever the image moves (window/ancestor
         // resize, sidebar toggle, scroll), so they stay attached to it (#2939).
-        this._cleanup = autoUpdate(this._reference!, this._container, () => this._update());
+        this._cleanup = autoUpdate(this._reference, this._container, () => this._update());
         eventCenter.emit('muya-float', this, true);
     }
 
@@ -109,7 +120,11 @@ export class ImageResizeBar {
     }
 
     private _update() {
-        const rect = this._reference!.getBoundingClientRect();
+        if (!this._reference) {
+            this.hide();
+            return;
+        }
+        const rect = this._reference.getBoundingClientRect();
         VERTICAL_BAR.forEach((c) => {
             const bar: HTMLDivElement = this._container.querySelector(`.${c}`)!;
 
@@ -207,9 +222,14 @@ export class ImageResizeBar {
     };
 
     hide() {
+        if (this._renderTimer !== null) {
+            clearTimeout(this._renderTimer);
+            this._renderTimer = null;
+        }
         const { eventCenter } = this.muya;
         this._cleanup?.();
         this._cleanup = null;
+        this._reference = null;
         const circles = this._container.querySelectorAll('.bar');
         Array.from(circles).forEach(c => c.remove());
         this._status = false;
@@ -219,8 +239,13 @@ export class ImageResizeBar {
     // Remove the `.mu-transformer` container appended to document.body in the
     // constructor; invoked by `Muya.destroy()` so it is not leaked (#3315).
     destroy() {
+        if (this._renderTimer !== null) {
+            clearTimeout(this._renderTimer);
+            this._renderTimer = null;
+        }
         this._cleanup?.();
         this._cleanup = null;
+        this._reference = null;
         this._container.remove();
     }
 }

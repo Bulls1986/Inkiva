@@ -141,4 +141,21 @@ test.describe('Format -> Image edit tool wiring', () => {
 
     await expectNoRendererErrors(app)
   })
+
+  test('Standalone image renders .mu-image-caption in live editor and clicking it opens ImageEditTool', async() => {
+    const svgDataUri =
+      'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiPjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiNmMDAiLz48L3N2Zz4='
+    await setSourceMarkdown(page, app, `![Alt](${svgDataUri} "Caption Click Test")\n`)
+
+    const caption = page.locator('.editor-component .mu-standalone-image .mu-image-caption')
+    await caption.waitFor({ state: 'attached', timeout: 5000 })
+    await expect(caption).toHaveText('Caption Click Test')
+
+    await caption.click({ timeout: 5000 })
+    await page.waitForSelector('.mu-image-selector input.title', { state: 'attached', timeout: 5000 })
+    await expect.poll(() => toolShown(page), { timeout: 5000 }).toBe(true)
+    await expect(page.locator('.mu-image-selector input.title')).toHaveValue('Caption Click Test')
+
+    await expectNoRendererErrors(app)
+  })
 })

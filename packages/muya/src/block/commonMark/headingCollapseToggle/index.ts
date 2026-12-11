@@ -21,6 +21,8 @@ class HeadingCollapseToggle extends TreeNode {
     static override blockName = 'heading-collapse-toggle';
 
     private _eventIds: string[] = [];
+    private _ellipsisEventIds: string[] = [];
+    private _ellipsisNode: HTMLButtonElement | null = null;
     private _available = true;
     private _expanded = true;
     private _headingLabel = '';
@@ -51,11 +53,18 @@ class HeadingCollapseToggle extends TreeNode {
             this._initializeDomNode();
     }
 
+    private _foldShortcut(): string {
+        const isMac = typeof navigator !== 'undefined'
+            && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+        return isMac ? '⌘⌥[' : 'Ctrl+[';
+    }
+
     private _label(expanded: boolean): string {
         const action = this.muya.i18n.t(expanded ? 'Collapse section' : 'Expand section');
-        return this._headingLabel
+        const base = this._headingLabel
             ? `${action}: ${this._headingLabel}`
             : action;
+        return `${base} (${this._foldShortcut()})`;
     }
 
     private _initializeDomNode() {
@@ -64,6 +73,64 @@ class HeadingCollapseToggle extends TreeNode {
             return;
         this._applyDomState();
         this._listen();
+    }
+
+    private _ensureEllipsisNode(): HTMLButtonElement | null {
+        if (this._ellipsisNode)
+            return this._ellipsisNode;
+        if (typeof document === 'undefined')
+            return null;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mu-heading-collapse-ellipsis';
+        btn.setAttribute('contenteditable', 'false');
+        btn.setAttribute('data-testid', 'heading-collapse-ellipsis');
+        btn.textContent = '…';
+        btn.hidden = true;
+        this._ellipsisNode = btn;
+        const { eventCenter } = this.muya;
+        const clickHandler = (event: Event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            this._activate();
+        };
+        const keydownHandler = (event: Event) => {
+            if (!isKeyboardEvent(event))
+                return;
+            if (event.key !== 'Enter' && event.key !== ' ')
+                return;
+            event.preventDefault();
+            event.stopPropagation();
+            this._activate();
+        };
+        this._ellipsisEventIds.push(
+            eventCenter.attachDOMEvent(btn, 'click', clickHandler),
+            eventCenter.attachDOMEvent(btn, 'keydown', keydownHandler),
+        );
+        return btn;
+    }
+
+    private _syncEllipsisNode(): void {
+        const showEllipsis = this._available && !this._expanded;
+        if (!showEllipsis) {
+            if (this._ellipsisNode) {
+                this._ellipsisNode.hidden = true;
+            }
+            return;
+        }
+        const parentDom = (this.parent as Parent | null)?.domNode;
+        if (!parentDom)
+            return;
+        const btn = this._ensureEllipsisNode();
+        if (!btn)
+            return;
+        const label = this._label(false);
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('title', label);
+        btn.hidden = false;
+        if (btn.parentNode !== parentDom || parentDom.lastElementChild !== btn) {
+            parentDom.appendChild(btn);
+        }
     }
 
     private _applyDomState() {
@@ -76,6 +143,7 @@ class HeadingCollapseToggle extends TreeNode {
         domNode.setAttribute('aria-expanded', String(this._expanded));
         domNode.setAttribute('aria-label', this._label(this._expanded));
         domNode.setAttribute('title', this._label(this._expanded));
+        this._syncEllipsisNode();
     }
 
     setHeadingLabel(label: string) {
@@ -145,6 +213,13 @@ class HeadingCollapseToggle extends TreeNode {
         const eventIds = this._eventIds.splice(0);
         for (const id of eventIds)
             this.muya.eventCenter.detachDOMEvent(id);
+        const ellipsisEventIds = this._ellipsisEventIds.splice(0);
+        for (const id of ellipsisEventIds)
+            this.muya.eventCenter.detachDOMEvent(id);
+        if (this._ellipsisNode) {
+            this._ellipsisNode.remove();
+            this._ellipsisNode = null;
+        }
     }
 
     override dispose(): void {

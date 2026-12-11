@@ -397,6 +397,34 @@ blockquote .mu-hide.mu-math > .mu-math-render {
     max-width: 100%;
 }
 
+.mu-inline-image.mu-standalone-image {
+    display: block;
+    margin: 20px 0;
+    text-align: center;
+}
+
+.mu-inline-image.mu-standalone-image .mu-image-container img {
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle, var(--editor-color-10));
+}
+
+:root[data-inkiva-appearance='dark'] .mu-inline-image.mu-standalone-image .mu-image-container img {
+    border-color: var(--border-default, var(--editor-color-10));
+}
+
+.mu-inline-image .mu-image-caption {
+    display: block;
+    max-width: 82%;
+    margin: 8px auto 0;
+    color: var(--figure-caption-text, var(--editor-color-50));
+    font-family: var(--font-family-ui, sans-serif);
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+    cursor: pointer;
+    user-select: text;
+}
+
 .mu-inline-image.mu-image-success {
     background: transparent;
 }

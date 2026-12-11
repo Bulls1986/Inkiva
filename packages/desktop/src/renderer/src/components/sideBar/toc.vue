@@ -77,6 +77,56 @@
         </button>
         <button
           type="button"
+          class="toc-toolbar-button toc-toolbar-icon-button"
+          data-testid="toc-fold-all-sections"
+          :title="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
+          :aria-label="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
+          @click="foldAllSectionsInEditor"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 5l4 3 4-3" />
+            <path d="M4 11l4-3 4 3" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button toc-toolbar-icon-button"
+          data-testid="toc-unfold-all-sections"
+          :title="t('sideBar.toc.unfoldAllSections', { shortcut: unfoldAllShortcut })"
+          :aria-label="t('sideBar.toc.unfoldAllSections', { shortcut: unfoldAllShortcut })"
+          @click="unfoldAllSectionsInEditor"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 7l4-3 4 3" />
+            <path d="M4 9l4 3 4-3" />
+          </svg>
+        </button>
+        <span
+          class="toc-toolbar-divider"
+          aria-hidden="true"
+        />
+        <button
+          type="button"
           class="toc-toolbar-button"
           data-testid="toc-expand-all"
           :title="t('sideBar.toc.expandAll')"
@@ -117,9 +167,58 @@
           :class="['toc-node-label', { 'is-active': data.slug === activeTocSlug }]"
           :aria-current="data.slug === activeTocSlug ? 'location' : undefined"
           data-testid="toc-node-label"
+          @contextmenu.prevent="openNodeContextMenu($event, data)"
         >
           {{ data.label }}
         </span>
+        <button
+          v-if="isSectionCollapsed(data.key)"
+          type="button"
+          class="toc-node-folded-badge"
+          data-testid="toc-node-folded-badge"
+          :title="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+          :aria-label="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+          @mousedown.prevent.stop
+          @click.stop="setSectionCollapsed(data.slug, false)"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="12"
+            height="12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 4l4 4-4 4" />
+          </svg>
+        </button>
+        <button
+          v-else-if="isSectionCollapsible(data.key)"
+          type="button"
+          class="toc-node-fold-btn"
+          data-testid="toc-node-fold-btn"
+          :title="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
+          :aria-label="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
+          @mousedown.prevent.stop
+          @click.stop="setSectionCollapsed(data.slug, true)"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="12"
+            height="12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 6l4 4 4-4" />
+          </svg>
+        </button>
       </template>
     </el-tree>
     <toc-virtualized
@@ -128,9 +227,12 @@
       :expanded-keys="expandedKeys"
       :active-toc-slug="activeTocSlug"
       :word-wrap="wordWrapInToc"
+      :heading-collapse-by-slug="headingCollapseBySlug"
       @node-click="handleClick"
       @node-expand="onExpand"
       @node-collapse="onCollapse"
+      @set-section-collapsed="({ slug, collapsed }) => setSectionCollapsed(slug, collapsed)"
+      @node-contextmenu="({ event, data }) => openNodeContextMenu(event, data)"
     />
     <div
       v-else
@@ -138,11 +240,32 @@
     >
       {{ searchQuery ? t('sideBar.toc.noMatches') : t('sideBar.toc.empty') }}
     </div>
+    <div
+      v-if="contextMenuState"
+      class="toc-context-menu"
+      data-testid="toc-node-context-menu"
+      :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
+      @mousedown.stop
+      @click.stop
+    >
+      <button
+        type="button"
+        class="toc-context-menu-item"
+        data-testid="toc-context-fold-toggle"
+        @click="handleContextFoldToggle"
+      >
+        {{
+          contextMenuState.collapsed
+            ? t('sideBar.toc.unfoldSectionInEditor', { shortcut: toggleFoldShortcut })
+            : t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })
+        }}
+      </button>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
@@ -189,8 +312,78 @@ const defaultProps = {
   label: 'label'
 }
 
-const { toc, activeTocSlug, currentFile } = storeToRefs(editorStore)
+const { toc, activeTocSlug, currentFile, headingCollapseBySlug } = storeToRefs(editorStore)
 const { wordWrapInToc } = storeToRefs(preferencesStore)
+
+const isMac = typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+const toggleFoldShortcut = isMac ? '⌘⌥[' : 'Ctrl+['
+const foldAllShortcut = isMac ? '⌘⌥⇧[' : 'Ctrl+Alt+Shift+['
+const unfoldAllShortcut = isMac ? '⌘⌥⇧]' : 'Ctrl+Alt+Shift+]'
+
+const isSectionCollapsed = (key: unknown): boolean =>
+  typeof key === 'string' && Boolean(headingCollapseBySlug.value[key]?.collapsed)
+
+const isSectionCollapsible = (key: unknown): boolean =>
+  typeof key === 'string' && Boolean(headingCollapseBySlug.value[key]?.collapsible)
+
+const setSectionCollapsed = (slug: unknown, collapsed: boolean): void => {
+  if (typeof slug !== 'string' || !slug) return
+  bus.emit('view:set-heading-collapsed', { slug, collapsed })
+}
+
+const foldAllSectionsInEditor = (): void => {
+  bus.emit('view:fold-all')
+}
+
+const unfoldAllSectionsInEditor = (): void => {
+  bus.emit('view:unfold-all')
+}
+
+const contextMenuState = ref<{ slug: string; collapsed: boolean; x: number; y: number } | null>(null)
+
+const closeContextMenu = (): void => {
+  contextMenuState.value = null
+}
+
+const openNodeContextMenu = (event: MouseEvent, data: { key?: unknown; slug?: unknown }): void => {
+  if (
+    typeof data.key !== 'string' ||
+    typeof data.slug !== 'string' ||
+    !data.slug ||
+    !isSectionCollapsible(data.key)
+  ) {
+    closeContextMenu()
+    return
+  }
+  contextMenuState.value = {
+    slug: data.slug,
+    collapsed: isSectionCollapsed(data.key),
+    x: event.clientX,
+    y: event.clientY
+  }
+}
+
+const handleContextFoldToggle = (): void => {
+  const current = contextMenuState.value
+  if (!current) return
+  setSectionCollapsed(current.slug, !current.collapsed)
+  closeContextMenu()
+}
+
+const handleGlobalKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape') closeContextMenu()
+}
+
+onMounted(() => {
+  window.addEventListener('click', closeContextMenu)
+  window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('click', closeContextMenu)
+  window.removeEventListener('keydown', handleGlobalKeydown)
+})
 
 const searchQuery = ref('')
 type TocTreeNode = {
@@ -344,24 +537,39 @@ const handleClick = (data: { slug?: unknown }): void => {
 .side-bar-toc .toc-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 10px 10px 8px 10px;
+  gap: 4px;
+  margin: 10px 8px 8px 8px;
+  overflow: hidden;
 }
 
 .side-bar-toc .toc-toolbar .el-input {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 0;
 }
 
 .side-bar-toc .toc-toolbar-actions {
   display: flex;
+  align-items: center;
   flex-shrink: 0;
-  gap: 2px;
+  gap: 1px;
+}
+
+.side-bar-toc .toc-toolbar-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--border-default);
+}
+
+.side-bar-toc .toc-toolbar-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .side-bar-toc .toc-toolbar-button {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -385,14 +593,91 @@ const handleClick = (data: { slug?: unknown }): void => {
   font-size: 13px;
 }
 
+.side-bar-toc .toc-node-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+}
+
 .side-bar-toc .toc-node-label {
   display: block;
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   border-radius: var(--radius-sm);
   transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.side-bar-toc .toc-node-folded-badge,
+.side-bar-toc .toc-node-fold-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
+}
+
+.side-bar-toc .toc-node-folded-badge {
+  color: var(--toc-folded-badge-color, var(--color-accent));
+  background: var(--toc-folded-badge-bg, var(--color-accent-soft));
+}
+
+.side-bar-toc .toc-node-fold-btn {
+  color: var(--icon-secondary);
+  background: transparent;
+  opacity: 0;
+}
+
+.side-bar-toc .el-tree-node__content:hover .toc-node-fold-btn,
+.side-bar-toc .toc-node-fold-btn:focus-visible {
+  opacity: 1;
+}
+
+.side-bar-toc .toc-node-fold-btn:hover {
+  background: var(--surface-hover);
+  color: var(--icon-primary);
+}
+
+.side-bar-toc .toc-context-menu {
+  position: fixed;
+  z-index: var(--z-floating, 100);
+  min-width: 180px;
+  padding: 4px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-floating);
+}
+
+.side-bar-toc .toc-context-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-ui-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-bar-toc .toc-context-menu-item:hover {
+  background: var(--surface-hover);
 }
 
 .side-bar-toc .toc-node-label.is-active {

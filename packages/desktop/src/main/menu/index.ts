@@ -328,6 +328,7 @@ class AppMenu {
       updateMenuItem(oldMenu, newMenu, 'sideBarMenuItem')
       updateMenuItem(oldMenu, newMenu, 'tabBarMenuItem')
       updateMenuItem(oldMenu, newMenu, 'statusBarMenuItem')
+      updateMenuItem(oldMenu, newMenu, 'reopenClosedTabMenuItem')
 
       // update window menu
       value.menu = newMenu
@@ -361,6 +362,7 @@ class AppMenu {
         updateMenuItem(oldMenu, rebuilt, 'sideBarMenuItem')
         updateMenuItem(oldMenu, rebuilt, 'tabBarMenuItem')
         updateMenuItem(oldMenu, rebuilt, 'statusBarMenuItem')
+        updateMenuItem(oldMenu, rebuilt, 'reopenClosedTabMenuItem')
         newMenu = rebuilt
       } else if (type === MenuType.SETTINGS) {
         newMenu = this._buildSettingMenu().menu
@@ -403,6 +405,12 @@ class AppMenu {
     const menus = this.getWindowMenuById(windowId)
     const menu = menus.getMenuItemById('alwaysOnTopMenuItem')
     if (menu) menu.checked = flag
+  }
+
+  updateReopenClosedTabMenu(windowId: number, hasClosedTabs: boolean): void {
+    const menus = this.getWindowMenuById(windowId)
+    const menu = menus.getMenuItemById('reopenClosedTabMenuItem')
+    if (menu) menu.enabled = hasClosedTabs
   }
 
   /**
@@ -595,6 +603,7 @@ const updateMenuItem = (oldMenus: Menu, newMenus: Menu, id: string): void => {
   const newItem = newMenus.getMenuItemById(id)
   if (oldItem && newItem) {
     newItem.checked = oldItem.checked
+    newItem.enabled = oldItem.enabled
   }
 }
 
