@@ -108,7 +108,6 @@ describe('imageEditTool missing-image relink safety', () => {
     it('edits local image alt text without needlessly copying its unchanged path', async () => {
         const action = vi.fn().mockResolvedValue('assets/new-copy.png');
         const { tool, block, confirm } = setup(action, false);
-        tool.container!.querySelector('span.description a')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         const alt = tool.container!.querySelector<HTMLInputElement>('input.alt')!;
         alt.value = 'new alternative';
         alt.dispatchEvent(new Event('input', { bubbles: true }));

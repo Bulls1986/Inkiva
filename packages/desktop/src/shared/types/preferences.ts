@@ -80,6 +80,8 @@ export interface IUserPreferences {
   watcherUsePolling?: boolean
   treePathExcludePatterns?: string[]
   treeShowHiddenFiles?: boolean
+  showImageCaption?: boolean
+  fallbackImageCaptionToAlt?: boolean
   [key: string]: unknown
 }
 

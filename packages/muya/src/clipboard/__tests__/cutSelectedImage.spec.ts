@@ -91,4 +91,29 @@ describe('track C — cut a selected inline image deletes it (muyajs parity)', (
         expect(muya.getMarkdown()).toBe('before  after\n');
         expect(muya.editor.selection.image).toBeNull();
     });
+
+    it('pressing Space with an image selected and editor focused does not trigger cross-block cut', async () => {
+        const muya = bootMuya('![alt](https://example.com/a.png)\n');
+        vi.spyOn(muya, 'hasFocus').mockReturnValue(true);
+        vi.spyOn(muya.editor.selection, 'getSelection').mockReturnValue(null);
+        const block = muya.editor.scrollPage!.firstContentInDescendant() as Format;
+        const raw = block.text;
+        muya.editor.selection.selectImage({
+            token: {
+                type: 'image',
+                raw,
+                src: 'https://example.com/a.png',
+                attrs: { src: 'https://example.com/a.png' },
+                range: { start: 0, end: raw.length },
+            } as unknown as ImageToken,
+            imageId: 'cut-img',
+            block,
+        });
+
+        const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+        document.dispatchEvent(event);
+        await new Promise(r => setTimeout(r, 40));
+
+        expect(muya.getMarkdown()).toBe('![alt](https://example.com/a.png)\n');
+    });
 });

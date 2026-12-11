@@ -171,8 +171,11 @@ export class MarkdownToHtml {
             math: this._muya?.options?.math ?? true,
             pageBreak: true,
             forceOpenCallouts: options.forceOpenCallouts,
-            imageCaptions: true,
-            fallbackImageCaptionToAlt: options.fallbackImageCaptionToAlt ?? false,
+            imageCaptions: this._muya?.options?.showImageCaption ?? true,
+            fallbackImageCaptionToAlt:
+                options.fallbackImageCaptionToAlt
+                ?? this._muya?.options?.fallbackImageCaptionToAlt
+                ?? false,
         });
 
         // Post-process footnotes into the standard GFM / pandoc shape (inline

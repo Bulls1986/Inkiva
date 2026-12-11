@@ -118,6 +118,8 @@ export interface PreferencesState {
   statusBarVisibility: boolean
   sourceCodeModeEnabled: boolean
   openedFilesInSidebar: boolean
+  showImageCaption: boolean
+  fallbackImageCaptionToAlt: boolean
 
   // ----- Search -----
   searchExclusions: string[]
@@ -246,6 +248,8 @@ export const usePreferencesStore = defineStore('preferences', {
     statusBarVisibility: true,
     sourceCodeModeEnabled: false,
     openedFilesInSidebar: true,
+    showImageCaption: true,
+    fallbackImageCaptionToAlt: false,
 
     searchExclusions: [],
     searchMaxFileSize: '',
