@@ -32,6 +32,8 @@
   --text-secondary: #59636e;
   --text-tertiary: #7b8794;
   --text-disabled: #aab2bb;
+  --figure-caption-text: #59636E;
+  --figure-caption-fallback-bg: #F4F6F8;
 
   /* Surface */
   --surface-editor: #FFFFFF;
@@ -187,6 +189,8 @@
   --text-secondary: #aeb6c2;
   --text-tertiary: #7f8996;
   --text-disabled: #5d6672;
+  --figure-caption-text: #9CA5B2;
+  --figure-caption-fallback-bg: #22252B;
 
   --surface-editor: #1B1D21;
   --surface-chrome: #181A1E;
@@ -251,6 +255,8 @@
   --text-secondary: #666A70;
   --text-tertiary: #8A9096;
   --text-disabled: #B1B5B9;
+  --figure-caption-text: #666A70;
+  --figure-caption-fallback-bg: #EFEFE9;
 
   --surface-editor: #F8F8F6;
   --surface-chrome: #F1F2F0;

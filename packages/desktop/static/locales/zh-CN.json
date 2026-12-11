@@ -839,6 +839,13 @@
     },
     "image": {
       "title": "图片",
+      "caption": {
+        "title": "图片图注",
+        "showCaption": "在独立图片下方显示图注",
+        "showCaptionNotes": "在独立成段的图片下方显示标准 Markdown title 图注（行内图片与徽章绝不触发）。",
+        "fallbackToAlt": "无 Title 时回退显示 Alt 文本",
+        "fallbackToAltNotes": "当 Title 为空时，回退显示完整原始 Alt 文本（保留标点符号，不修改源码）。"
+      },
       "actions": {
         "upload": "上传到云端",
         "folder": "复制到文件夹",

@@ -514,6 +514,8 @@ const {
   imageNamingPreset,
   imageNamingTemplate,
   imagePromptRenameOnPaste,
+  showImageCaption,
+  fallbackImageCaptionToAlt,
   theme,
   sequenceTheme,
   hideScrollbar,
@@ -1907,6 +1909,18 @@ watch(orderListDelimiter, (value, oldValue) => {
 watch(hideLinkPopup, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     editor.value.setOptions({ hideLinkPopup: value })
+  }
+})
+
+watch([showImageCaption, fallbackImageCaptionToAlt], ([showCaption, fallbackAlt]) => {
+  if (editor.value) {
+    editor.value.setOptions(
+      {
+        showImageCaption: showCaption,
+        fallbackImageCaptionToAlt: fallbackAlt
+      },
+      true
+    )
   }
 })
 
@@ -4213,6 +4227,8 @@ onMounted(() => {
     isGitlabCompatibilityEnabled: isGitlabCompatibilityEnabled.value,
     hideQuickInsertHint: hideQuickInsertHint.value,
     hideLinkPopup: hideLinkPopup.value,
+    showImageCaption: showImageCaption.value,
+    fallbackImageCaptionToAlt: fallbackImageCaptionToAlt.value,
     autoCheck: autoCheck.value,
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,

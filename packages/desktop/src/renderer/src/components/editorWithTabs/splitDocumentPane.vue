@@ -51,6 +51,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { loadMarkdownToHtml } from '@muyajs/core'
+import { usePreferencesStore } from '@/store/preferences'
 import {
   getBoundedDocumentPreview,
   shouldUseDegradedLargeDocumentMode
@@ -67,6 +68,7 @@ defineEmits<{
 }>()
 
 const html = ref('')
+const preferencesStore = usePreferencesStore()
 const isDegradedPreview = computed(() =>
   shouldUseDegradedLargeDocumentMode(props.file.markdown)
 )
@@ -91,7 +93,9 @@ const render = async (): Promise<void> => {
     return
   }
   const MarkdownToHtml = await loadMarkdownToHtml()
-  const rendered = await new MarkdownToHtml(props.file.markdown).renderHtml()
+  const rendered = await new MarkdownToHtml(props.file.markdown).renderHtml({
+    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
+  })
   if (generation !== renderGeneration || isDegradedPreview.value) return
   html.value = rewriteLocalImages(rendered, props.file.pathname)
 }

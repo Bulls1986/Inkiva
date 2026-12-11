@@ -465,6 +465,16 @@
     "type": "boolean",
     "default": false
   },
+  "showImageCaption": {
+    "description": "Image--Show caption below standalone images.--internal",
+    "type": "boolean",
+    "default": true
+  },
+  "fallbackImageCaptionToAlt": {
+    "description": "Image--Fall back to Alt text when Title is empty.--internal",
+    "type": "boolean",
+    "default": false
+  },
   "searchNoIgnore": {
     "description": "Searcher--Whether to ignore ignore files like .gitignore.--internal",
     "type": "boolean",

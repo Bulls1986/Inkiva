@@ -58,6 +58,10 @@ export interface IMuyaOptions {
     virtualizeLargeDocuments: boolean;
     /** Compute and apply hierarchical `data-heading-number` attributes on headings. */
     autoNumberingHeadings?: boolean;
+    /** Show caption below standalone block images. */
+    showImageCaption?: boolean;
+    /** Fall back to raw Alt text when Title is empty. */
+    fallbackImageCaptionToAlt?: boolean;
     locale: {
         name: string;
         resource: {

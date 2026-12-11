@@ -9,6 +9,7 @@ import { isHTMLInputElement, isKeyboardEvent } from '../../utils';
 
 import { query } from '../../utils/dom';
 import { getImageSrc } from '../../utils/image';
+import { formatStandardMarkdownImage } from '../../utils/imageCaption';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
 import { ImagePathPicker } from '../imagePicker';
@@ -98,9 +99,6 @@ export class ImageEditTool extends BaseFloat {
 
     /** Active tab: file picker ("select") or link/path input ("link") */
     private _tab: 'select' | 'link' = 'link';
-
-    /** Whether the link tab shows the alt and title inputs as well as src */
-    private _isFullMode = false;
 
     /** Container element for the image selector */
     private _imageSelectorContainer: HTMLDivElement
@@ -192,6 +190,7 @@ export class ImageEditTool extends BaseFloat {
         if (!isHTMLInputElement(event.target))
             return;
         this._state[type] = event.target.value;
+        this._render();
     }
 
     /**
@@ -200,14 +199,6 @@ export class ImageEditTool extends BaseFloat {
      */
     private _tabClick(tab: 'select' | 'link') {
         this._tab = tab;
-        this._render();
-    }
-
-    /**
-     * Toggle between simple (src only) and full (alt + src + title) mode.
-     */
-    private _toggleMode() {
-        this._isFullMode = !this._isFullMode;
         this._render();
     }
 
@@ -540,24 +531,14 @@ export class ImageEditTool extends BaseFloat {
     }
 
     /**
-     * Render the "Embed link" tab body: the input container (src, plus alt and
-     * title in full mode), the Embed button and the simple/full mode hint.
+     * Render the "Embed link" tab body: 3-field vertical form (Src, Alt, Title),
+     * live standard Markdown source preview, empty/fallback caption hint, and Cancel/Apply actions.
      */
     private _renderLinkBody(): VNode[] {
-        const { i18n } = this.muya;
+        const { i18n, options } = this.muya;
         const { alt, src, title } = this._state;
+        const fallbackToAlt = options?.fallbackImageCaptionToAlt === true;
 
-        const altInput = h('input.alt', {
-            props: {
-                placeholder: i18n.t('Alt text'),
-                value: alt,
-            },
-            on: {
-                input: (event: Event) => this._inputHandler(event, 'alt'),
-                paste: (event: Event) => this._inputHandler(event, 'alt'),
-                keydown: (event: Event) => this._handleKeyDown(event),
-            },
-        });
         const srcInput = h('input.src', {
             props: {
                 placeholder: i18n.t('Image link or local path'),
@@ -570,9 +551,20 @@ export class ImageEditTool extends BaseFloat {
                 keyup: (event: Event) => this._handleSrcKeyUp(event),
             },
         });
+        const altInput = h('input.alt', {
+            props: {
+                placeholder: i18n.t('Alt text'),
+                value: alt,
+            },
+            on: {
+                input: (event: Event) => this._inputHandler(event, 'alt'),
+                paste: (event: Event) => this._inputHandler(event, 'alt'),
+                keydown: (event: Event) => this._handleKeyDown(event),
+            },
+        });
         const titleInput = h('input.title', {
             props: {
-                placeholder: i18n.t('Image title'),
+                placeholder: i18n.t('Enter caption (optional, quotes escaped as \\")'),
                 value: title,
             },
             on: {
@@ -582,36 +574,74 @@ export class ImageEditTool extends BaseFloat {
             },
         });
 
-        const inputWrapper = this._isFullMode
-            ? h('div.input-container', [altInput, srcInput, titleInput])
-            : h('div.input-container', [srcInput]);
+        const renderField = (label: string, hint: string, inputVNode: VNode) =>
+            h('div.image-edit-field', [
+                h('div.image-edit-field-header', [
+                    h('label.image-edit-label', label),
+                    h('span.image-edit-field-hint', hint),
+                ]),
+                inputVNode,
+            ]);
 
-        const embedButton = h(
-            'button.role-button.link',
-            {
-                on: {
-                    click: () => this._handleConfirm(),
-                },
-            },
-            i18n.t('Embed Image'),
-        );
-
-        const bottomDes = h('span.description', [
-            h('span', `${i18n.t('Paste web image or local image path. Use')} `),
-            h(
-                'a',
-                {
-                    on: {
-                        click: () => this._toggleMode(),
-                    },
-                },
-                `${this._isFullMode
-                    ? i18n.t('simple mode')
-                    : i18n.t('full mode')}.`,
+        const fields = h('div.image-edit-fields', [
+            renderField(
+                i18n.t('Image source (Src)'),
+                i18n.t('Relative paths or local images supported'),
+                srcInput,
+            ),
+            renderField(
+                i18n.t('Alt text (Alt)'),
+                i18n.t('For accessibility and fallback when image fails to load'),
+                altInput,
+            ),
+            renderField(
+                i18n.t('Image caption (Title)'),
+                i18n.t('Shown below standalone images, written as standard Markdown title'),
+                titleInput,
             ),
         ]);
 
-        return [inputWrapper, embedButton, bottomDes];
+        const previewBar = h('div.image-markdown-preview', [
+            h('code.image-markdown-preview-code', formatStandardMarkdownImage({ alt, src, title })),
+        ]);
+
+        const captionHint = !title
+            ? [
+                    h(
+                        fallbackToAlt
+                            ? 'div.image-caption-hint.is-fallback'
+                            : 'div.image-caption-hint',
+                        fallbackToAlt
+                            ? i18n.t('Will fall back to displaying full raw Alt text as caption (punctuation preserved, source unchanged).')
+                            : i18n.t('No caption entered; nothing will be shown below standalone images (enable Alt fallback in Preferences → Image).'),
+                    ),
+                ]
+            : [];
+
+        const actions = h('div.image-edit-actions', [
+            h(
+                'button.role-button.cancel',
+                {
+                    attrs: { type: 'button' },
+                    on: {
+                        click: () => this.hide(),
+                    },
+                },
+                i18n.t('Cancel'),
+            ),
+            h(
+                'button.role-button.link.primary',
+                {
+                    attrs: { type: 'button' },
+                    on: {
+                        click: () => this._handleConfirm(),
+                    },
+                },
+                i18n.t('Apply'),
+            ),
+        ]);
+
+        return [fields, previewBar, ...captionHint, actions];
     }
 
     /**

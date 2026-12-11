@@ -840,6 +840,13 @@
     },
     "image": {
       "title": "Image",
+      "caption": {
+        "title": "Image Captions",
+        "showCaption": "Show caption below standalone images",
+        "showCaptionNotes": "Displays the Markdown title attribute below standalone block images (inline images and badges are never captioned).",
+        "fallbackToAlt": "Fall back to Alt text when Title is empty",
+        "fallbackToAltNotes": "Uses the full raw Alt text (preserving punctuation without modifying source) when Title is omitted."
+      },
       "actions": {
         "upload": "Upload to cloud",
         "folder": "Copy to folder",

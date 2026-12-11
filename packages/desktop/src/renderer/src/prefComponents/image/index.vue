@@ -90,6 +90,25 @@
       </p>
     </section>
     <Uploader v-if="imageInsertAction === 'upload'" />
+    <Separator />
+    <section
+      class="image-caption-card"
+      data-testid="image-caption-settings"
+    >
+      <h5>{{ t('preferences.image.caption.title') }}</h5>
+      <Bool
+        :description="t('preferences.image.caption.showCaption')"
+        :notes="t('preferences.image.caption.showCaptionNotes')"
+        :bool="showImageCaption"
+        :on-change="(value) => onSelectChange('showImageCaption', value)"
+      />
+      <Bool
+        :description="t('preferences.image.caption.fallbackToAlt')"
+        :notes="t('preferences.image.caption.fallbackToAltNotes')"
+        :bool="fallbackImageCaptionToAlt"
+        :on-change="(value) => onSelectChange('fallbackImageCaptionToAlt', value)"
+      />
+    </section>
   </div>
 </template>
 
@@ -107,6 +126,7 @@ import {
 import { usePreferencesStore } from '@/store/preferences'
 import type { PreferencesState } from '@/store/preferences'
 import Separator from '../common/separator/index.vue'
+import Bool from '../common/bool/index.vue'
 import Uploader from './components/uploader/index.vue'
 import CurSelect from '../common/select/index.vue'
 import FolderSetting from './components/folderSetting/index.vue'
@@ -120,7 +140,9 @@ const {
   imageInsertAction,
   imageNamingPreset,
   imageNamingTemplate,
-  imagePromptRenameOnPaste
+  imagePromptRenameOnPaste,
+  showImageCaption,
+  fallbackImageCaptionToAlt
 } = storeToRefs(preferenceStore)
 
 const imageActions = getImageActions()

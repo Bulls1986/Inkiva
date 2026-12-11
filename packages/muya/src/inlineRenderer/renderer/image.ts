@@ -8,6 +8,7 @@ import ImageIcon from '../../assets/icons/image/2.png';
 import ImageFailIcon from '../../assets/icons/image_fail/2.png';
 import { CLASS_NAMES } from '../../config';
 import { getImageSrc } from '../../utils/image';
+import { resolveImageCaption } from '../../utils/imageCaption';
 
 function renderIcon(h: H, className: string, icon: string) {
     // A `<span>`, not an `<a>`: these hover controls carry no href, and an `<a>`
@@ -230,6 +231,29 @@ export default function image(
             return h('img', data);
         };
 
+        const isStandaloneBlockImage = typeof block?.text === 'string'
+            && block.text.trim() === token.raw.trim();
+        const showCaption = this.muya.options?.showImageCaption !== false;
+        const caption = isStandaloneBlockImage && showCaption
+            ? resolveImageCaption({
+                title,
+                alt,
+                fallbackToAlt: this.muya.options?.fallbackImageCaptionToAlt === true,
+            })
+            : '';
+
+        if (isStandaloneBlockImage)
+            wrapperSelector += '.mu-standalone-image';
+
+        const captionVNode = caption
+            ? [h('span.mu-image-caption', {
+                attrs: {
+                    'contenteditable': 'false',
+                    'data-caption': 'true',
+                },
+            }, caption)]
+            : [];
+
         return isSuccess
             ? [
                     h(wrapperSelector, data, [
@@ -239,6 +263,7 @@ export default function image(
                             // When an image is rendered to HTML, this is used as the image’s alt attribute.
                             renderImage(),
                         ),
+                        ...captionVNode,
                     ]),
                 ]
             : [
