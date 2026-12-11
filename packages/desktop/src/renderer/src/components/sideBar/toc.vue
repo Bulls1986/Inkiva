@@ -162,67 +162,63 @@
       @node-collapse="onCollapse"
     >
       <template #default="{ data }">
-        <div
-          class="toc-node-row"
+        <span
+          class="el-tree-node__label"
+          :class="['toc-node-label', { 'is-active': data.slug === activeTocSlug }]"
+          :aria-current="data.slug === activeTocSlug ? 'location' : undefined"
+          data-testid="toc-node-label"
           @contextmenu.prevent="openNodeContextMenu($event, data)"
         >
-          <span
-            class="el-tree-node__label"
-            :class="['toc-node-label', { 'is-active': data.slug === activeTocSlug }]"
-            :aria-current="data.slug === activeTocSlug ? 'location' : undefined"
-            data-testid="toc-node-label"
+          {{ data.label }}
+        </span>
+        <button
+          v-if="isSectionCollapsed(data.key)"
+          type="button"
+          class="toc-node-folded-badge"
+          data-testid="toc-node-folded-badge"
+          :title="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+          :aria-label="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+          @mousedown.prevent.stop
+          @click.stop="setSectionCollapsed(data.slug, false)"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="12"
+            height="12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            {{ data.label }}
-          </span>
-          <button
-            v-if="isSectionCollapsed(data.key)"
-            type="button"
-            class="toc-node-folded-badge"
-            data-testid="toc-node-folded-badge"
-            :title="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
-            :aria-label="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
-            @mousedown.prevent.stop
-            @click.stop="setSectionCollapsed(data.slug, false)"
+            <path d="M6 4l4 4-4 4" />
+          </svg>
+        </button>
+        <button
+          v-else-if="isSectionCollapsible(data.key)"
+          type="button"
+          class="toc-node-fold-btn"
+          data-testid="toc-node-fold-btn"
+          :title="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
+          :aria-label="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
+          @mousedown.prevent.stop
+          @click.stop="setSectionCollapsed(data.slug, true)"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="12"
+            height="12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              viewBox="0 0 16 16"
-              width="12"
-              height="12"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 4l4 4-4 4" />
-            </svg>
-          </button>
-          <button
-            v-else-if="isSectionCollapsible(data.key)"
-            type="button"
-            class="toc-node-fold-btn"
-            data-testid="toc-node-fold-btn"
-            :title="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
-            :aria-label="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
-            @mousedown.prevent.stop
-            @click.stop="setSectionCollapsed(data.slug, true)"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              width="12"
-              height="12"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-          </button>
-        </div>
+            <path d="M4 6l4 4 4-4" />
+          </svg>
+        </button>
       </template>
     </el-tree>
     <toc-virtualized
@@ -625,6 +621,8 @@ const handleClick = (data: { slug?: unknown }): void => {
   flex: 0 0 20px;
   width: 20px;
   height: 20px;
+  margin-left: auto;
+  margin-right: 4px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);

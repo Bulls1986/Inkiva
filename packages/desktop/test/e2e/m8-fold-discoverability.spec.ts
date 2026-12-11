@@ -84,7 +84,7 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
     expect(ellipsisBox!.x).toBeGreaterThan(headingBox!.x)
 
     // TOC sidebar shows persistent folded badge on Installation
-    const tocInstallRow = page.locator('.toc-node-row').filter({ hasText: 'Installation' }).first()
+    const tocInstallRow = page.locator('.el-tree-node__content').filter({ hasText: 'Installation' }).first()
     await expect(tocInstallRow.getByTestId('toc-node-folded-badge')).toBeVisible()
 
     // Save E2E verification screenshot if requested
