@@ -72,6 +72,14 @@ export const getShowInFolder = () => ({
   }
 })
 
+export const getToggleHiddenFiles = () => ({
+  label: t('contextMenu.sideBar.toggleHiddenFiles'),
+  id: 'toggleHiddenFilesMenuItem',
+  click(_menuItem: unknown, _browserWindow: unknown) {
+    contextMenu.toggleHiddenFiles()
+  }
+})
+
 // Retained for backward compatibility
 export const NEW_FILE = getNewFile()
 export const NEW_DIRECTORY = getNewDirectory()

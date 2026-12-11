@@ -19,6 +19,7 @@
           <div
             v-if="row.kind === 'folder'"
             class="side-bar-folder virtual-tree-row"
+            :class="{ 'is-hidden-item': isHiddenTreeItem(row.node.pathname, projectTree.pathname) }"
             :data-path="row.node.pathname"
           >
             <div
@@ -58,6 +59,7 @@
           <div
             v-else-if="row.kind === 'file'"
             class="side-bar-file virtual-tree-row"
+            :class="{ 'is-hidden-item': isHiddenTreeItem(row.node.pathname, projectTree.pathname) }"
             :data-path="row.node.pathname"
             role="button"
             tabindex="0"
@@ -118,6 +120,7 @@ import {
 import { ArrowRight } from '@element-plus/icons-vue'
 import FileIcon from './icon.vue'
 import bus from '../../bus'
+import { isHiddenTreeItem } from './hiddenFiles'
 import { showContextMenu } from '../../contextMenu/sideBar'
 import type { TreeFileNode, TreeFolderNode, TreeNode } from './types'
 
@@ -395,6 +398,15 @@ watch(
 
 .virtual-tree-row .file-icon {
   flex: 0 0 auto;
+}
+
+.virtual-tree-row.is-hidden-item {
+  color: var(--tree-hidden-item-text);
+}
+
+.virtual-tree-row.is-hidden-item .icon-arrow,
+.virtual-tree-row.is-hidden-item :deep(.file-icon) {
+  color: var(--tree-hidden-item-icon);
 }
 
 .new-input-row {

@@ -220,7 +220,8 @@
       "paste": "粘贴",
       "rename": "重命名",
       "moveToTrash": "移动到废纸篓",
-      "showInFolder": "在文件夹中显示"
+      "showInFolder": "在文件夹中显示",
+      "toggleHiddenFiles": "切换显示隐藏文件与目录"
     },
     "tabs": {
       "close": "关闭",
@@ -234,7 +235,8 @@
       "pinned": "已置顶",
       "rename": "重命名",
       "copyPath": "复制路径",
-      "showInFolder": "在文件夹中显示"
+      "showInFolder": "在文件夹中显示",
+      "toggleHiddenFiles": "切换显示隐藏文件与目录"
     }
   },
   "search": {
@@ -294,7 +296,9 @@
       "emptyProject": "空项目",
       "noFolderDescription": "打开本地文件夹后，即可在此浏览并切换其中的 Markdown 文档。",
       "createFile": "创建文件",
-      "openFolder": "打开文件夹"
+      "openFolder": "打开文件夹",
+      "showHiddenFiles": "显示以 “.” 开头的文件和文件夹（不含 .git）",
+      "hideHiddenFiles": "隐藏以 “.” 开头的文件和文件夹"
     },
     "toc": {
       "title": "大纲",
@@ -746,6 +750,10 @@
         "title": "侧边栏",
         "wrapTextInToc": "在目录中换行文本",
         "showOpenedFiles": "显示已打开文件",
+        "showHiddenFiles": "文件树显示隐藏文件与点目录",
+        "showHiddenFilesNotes": "展示以 “.” 开头的文件与文件夹（如 .github、.claude）；始终忽略 .git/ 与 node_modules/。",
+        "searchIncludeHidden": "全局搜索包含隐藏文件与目录",
+        "searchIncludeHiddenNotes": "对应 searchIncludeHidden，与上方文件树开关独立控制，避免批量替换误伤点目录。",
         "excludePatterns": "排除模式",
         "excludePatternsNotes": "排除模式（注释）",
         "fileSortBy": {
@@ -849,6 +857,7 @@
         "globalFolder": "全局图片文件夹",
         "open": "打开",
         "showInFolder": "在文件夹中显示",
+      "toggleHiddenFiles": "切换显示隐藏文件与目录",
         "preferRelative": "首选相对目录",
         "relativeCopyLocation": "图片相对复制到",
         "copyRelativeToFile": "相对于文件",
@@ -1046,6 +1055,9 @@
     "copyrightContributors": "感谢 GitHub 贡献者们"
   },
   "commands": {
+    "sidebar": {
+      "toggleHiddenFiles": "侧边栏：切换显示隐藏文件与目录"
+    },
     "mt": {
       "hide": "隐藏 Inkiva",
       "hideOthers": "隐藏其他"

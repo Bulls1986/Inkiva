@@ -766,6 +766,12 @@ const commands: CommandDescriptor[] = [
     execute: async() => {
       bus.emit('mt::tabs-cycle-left')
     }
+  },
+  {
+    id: 'sidebar.toggle-hidden-files',
+    execute: async() => {
+      bus.emit('SIDEBAR::toggle-hidden-files')
+    }
   }
 ]
 

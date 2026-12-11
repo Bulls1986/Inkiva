@@ -172,6 +172,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // UI toggles
   'view.toggle-sidebar': 'commands.view.toggleSidebar',
+  'sidebar.toggle-hidden-files': 'commands.sidebar.toggleHiddenFiles',
   'view.toggle-tabbar': 'commands.view.toggleTabbar',
   'view.toggle-statusbar': 'commands.view.toggleStatusbar',
   'view.toggle-split-editor': 'commands.view.splitEditor',

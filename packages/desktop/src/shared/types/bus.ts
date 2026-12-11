@@ -247,6 +247,7 @@ export type BusEvents = {
   'SIDEBAR::remove': undefined
   'SIDEBAR::rename': undefined
   'SIDEBAR::show-in-folder': undefined
+  'SIDEBAR::toggle-hidden-files': undefined
   'SIDEBAR::show-new-input': undefined
   'SIDEBAR::show-rename-input': undefined
   'switch-spellchecker-language': string | undefined
