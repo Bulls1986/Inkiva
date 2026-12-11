@@ -117,4 +117,48 @@ describe('muya readOnly lock & rendered block guards (AC-M1-09)', () => {
         muya.destroy();
         container.remove();
     });
+
+    it('recursively closes nested rendered blocks, clears activeContentBlock, hides all uiPlugins, and guards mutation commands', () => {
+        const container = makeContainer();
+        const muya = new Muya(container, {
+            markdown: '- item\n\n  ```mermaid\n  graph TD\n    A-->B\n  ```',
+        });
+        muya.init();
+
+        const list = muya.editor.scrollPage?.children.head as unknown as {
+            children?: { head?: { children?: { tail?: { active: boolean; blockName: string } } } };
+        };
+        const nestedDiagram = list?.children?.head?.children?.tail;
+        expect(nestedDiagram?.blockName).toBe('diagram');
+        if (nestedDiagram) {
+            nestedDiagram.active = true;
+            expect(nestedDiagram.active).toBe(true);
+        }
+
+        const pluginHide = vi.fn();
+        (muya as unknown as { _uiPlugins: Record<string, { hide: () => void }> })._uiPlugins.customFloat = {
+            hide: pluginHide,
+        };
+
+        muya.setReadOnly(true);
+        expect(nestedDiagram?.active).toBe(false);
+        expect(muya.editor.activeContentBlock).toBeNull();
+        expect(pluginHide).toHaveBeenCalledTimes(1);
+
+        const blocked = vi.fn();
+        muya.eventCenter.on('readonly-blocked', blocked);
+        const beforeMarkdown = muya.getMarkdown();
+
+        muya.undo();
+        muya.redo();
+        muya.format('strong');
+        muya.insertImage({ src: 'a.png', alt: 'a' });
+        muya.updateParagraph('heading 1');
+
+        expect(blocked).toHaveBeenCalledTimes(5);
+        expect(muya.getMarkdown()).toBe(beforeMarkdown);
+
+        muya.destroy();
+        container.remove();
+    });
 });

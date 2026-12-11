@@ -554,6 +554,7 @@ export class DocumentIntelligenceService {
     id: string
     expectedCurrentContent?: string
     onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
+    onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {
     return this.localHistory.restoreSnapshot(request)
   }

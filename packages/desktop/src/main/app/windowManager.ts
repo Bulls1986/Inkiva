@@ -485,9 +485,12 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
         // for legacy callers that do not provide the saved snapshot.
         const duration = WATCHER_STABILITY_THRESHOLD + WATCHER_STABILITY_POLL_INTERVAL * 2
         this._watcher.ignoreChangedEvent(windowId, pathname, expectedContent ?? duration, duration)
-        void this._watcher.refreshFileBaseline(pathname)
       }
     )
+
+    onInternalChannel('window-file-baseline-refresh', (pathname: string) => {
+      void this._watcher.refreshFileBaseline(pathname)
+    })
 
     onInternalChannel('window-close-by-id', (id: number) => {
       this.forceCloseById(id)

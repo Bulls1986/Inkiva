@@ -47,6 +47,7 @@ export interface DocumentIntelligenceHandlerService {
   restoreSnapshot(
     request: LocalHistoryRestoreRequest & {
       onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
+      onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
     }
   ): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: MoveHistoryPathRequest): Promise<number>
@@ -71,7 +72,8 @@ export interface DocumentIntelligenceHandlers {
   renameSnapshot(request: unknown): Promise<LocalHistoryEntry>
   restoreSnapshot(
     request: unknown,
-    onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
+    onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>,
+    onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   ): Promise<LocalHistorySnapshot>
   moveHistoryPath(request: unknown): Promise<number>
   pruneHistory(): Promise<LocalHistoryPruneResult>
@@ -412,10 +414,11 @@ export const createDocumentIntelligenceHandlers = (
     return service.renameSnapshot(requireRenameSnapshotRequest(request))
   },
 
-  restoreSnapshot(request, onBeforeRestoreWrite) {
+  restoreSnapshot(request, onBeforeRestoreWrite, onAfterRestoreWrite) {
     return service.restoreSnapshot({
       ...requireRestoreRequest(request),
-      onBeforeRestoreWrite
+      onBeforeRestoreWrite,
+      onAfterRestoreWrite
     })
   },
 

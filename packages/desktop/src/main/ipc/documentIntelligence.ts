@@ -91,7 +91,10 @@ export const registerDocumentIntelligenceHandlers = (): void => {
         ? (filePath: string, content: string) => {
           ipcMain.emit('window-file-saved', win.id, filePath, content)
         }
-        : undefined
+        : undefined,
+      (filePath: string) => {
+        ipcMain.emit('window-file-baseline-refresh', filePath)
+      }
     )
   })
   ipcMain.handle(DOCUMENT_INTELLIGENCE_CHANNELS.moveHistoryPath, (event, request) =>

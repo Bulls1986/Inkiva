@@ -25,8 +25,7 @@ interface PendingReloadEntry<T extends ExternalReloadChangePayload> {
 
 export interface ExternalReloadCoordinatorOptions<T extends ExternalReloadChangePayload> {
   debounceMs?: number
-  onSnapshot?: (tabId: string, pathname: string, baselineMarkdown: string) => Promise<void> | void
-  onReload: (tabId: string, change: T) => Promise<void> | void
+  onReload: (tabId: string, change: T, baselineMarkdown: string) => Promise<void> | void
 }
 
 /**
@@ -36,19 +35,17 @@ export interface ExternalReloadCoordinatorOptions<T extends ExternalReloadChange
  */
 export class ExternalReloadCoordinator<T extends ExternalReloadChangePayload = ExternalReloadChangePayload> {
   private readonly debounceMs: number
-  private readonly onSnapshot?: (
+  private readonly onReload: (
     tabId: string,
-    pathname: string,
+    change: T,
     baselineMarkdown: string
   ) => Promise<void> | void
 
-  private readonly onReload: (tabId: string, change: T) => Promise<void> | void
   private readonly pending = new Map<string, PendingReloadEntry<T>>()
   private readonly unlinkedTabIds = new Set<string>()
 
   constructor(options: ExternalReloadCoordinatorOptions<T>) {
     this.debounceMs = options.debounceMs ?? DEFAULT_EXTERNAL_RELOAD_DEBOUNCE_MS
-    this.onSnapshot = options.onSnapshot
     this.onReload = options.onReload
   }
 
@@ -121,12 +118,6 @@ export class ExternalReloadCoordinator<T extends ExternalReloadChangePayload = E
       return
     }
 
-    if (this.onSnapshot) {
-      await this.onSnapshot(tabId, entry.pathname, entry.baselineMarkdown)
-    }
-    if (this.unlinkedTabIds.has(tabId)) {
-      return
-    }
-    await this.onReload(tabId, entry.latestChange)
+    await this.onReload(tabId, entry.latestChange, entry.baselineMarkdown)
   }
 }

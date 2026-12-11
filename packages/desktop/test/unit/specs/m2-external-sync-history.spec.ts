@@ -38,14 +38,19 @@ describe('M2 external-sync history reason and restore echo suppression (BL-031)'
     expect(repoFiles).toEqual(['plan.md'])
   })
 
-  it('saves before-restore snapshot and invokes onBeforeRestoreWrite before writing restored content to disk', async() => {
+  it('saves before-restore snapshot, invokes onBeforeRestoreWrite before write, and invokes onAfterRestoreWrite strictly after write', async() => {
     const callOrder: string[] = []
     const onBeforeRestoreWrite = vi.fn(async(filePath: string, content: string) => {
-      callOrder.push(`ignore:${filePath}:${content.trim()}`)
+      callOrder.push(`before:${filePath}:${content.trim()}`)
+    })
+    const onAfterRestoreWrite = vi.fn(async(filePath: string) => {
+      const diskNow = await readFile(filePath, 'utf8')
+      callOrder.push(`after:${diskNow.trim()}`)
     })
     const localHistory = new LocalHistoryService({
       rootPath: historyRoot,
-      onBeforeRestoreWrite
+      onBeforeRestoreWrite,
+      onAfterRestoreWrite
     })
 
     const original = await localHistory.createSnapshot({
@@ -62,7 +67,9 @@ describe('M2 external-sync history reason and restore echo suppression (BL-031)'
 
     expect(restored.content).toBe('# Plan\n\nOriginal content\n')
     expect(onBeforeRestoreWrite).toHaveBeenCalledTimes(1)
-    expect(onBeforeRestoreWrite).toHaveBeenCalledWith(docPath, '# Plan\n\nOriginal content\n')
+    expect(onAfterRestoreWrite).toHaveBeenCalledTimes(1)
+    expect(callOrder[0]).toContain('before:')
+    expect(callOrder[1]).toBe('after:# Plan\n\nOriginal content')
     expect(await readFile(docPath, 'utf8')).toBe('# Plan\n\nOriginal content\n')
 
     const entries = await localHistory.listSnapshots(docPath)

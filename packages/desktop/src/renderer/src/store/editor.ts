@@ -47,6 +47,8 @@ import {
   ExternalReloadCoordinator,
   normalizeLineEndingsToLf
 } from './externalReloadCoordinator'
+
+let activeReloadCoordinator: ExternalReloadCoordinator<FileChangePayload> | null = null
 import type {
   IFileState,
   FileNotification,
@@ -3081,6 +3083,7 @@ export const useEditorStore = defineStore('editor', {
       if (!tab || !tab.pathname) {
         return { reloaded: false, reason: 'no-file' }
       }
+      activeReloadCoordinator?.cancel(tab.id)
       const result = await window.electron.ipcRenderer.invoke(
         'mt::reload-file-from-disk',
         tab.pathname
@@ -3120,26 +3123,10 @@ export const useEditorStore = defineStore('editor', {
 
     LISTEN_FOR_FILE_CHANGE(): void {
       const preferencesStore = usePreferencesStore()
+      activeReloadCoordinator?.clear()
       const reloadCoordinator = new ExternalReloadCoordinator<FileChangePayload>({
         debounceMs: 350,
-        onSnapshot: async(_tabId, pathname, baselineMarkdown) => {
-          const snapshotApi = window.documentIntelligence
-          if (!snapshotApi?.createSnapshot) return
-          const targetTab = this.tabs.find((t) => window.fileUtils.isSamePathSync(t.pathname, pathname))
-          try {
-            await snapshotApi.createSnapshot({
-              filePath: pathname,
-              content: baselineMarkdown,
-              reason: 'external-sync',
-              encoding: targetTab?.encoding?.encoding,
-              isBom: targetTab?.encoding?.isBom,
-              lineEnding: targetTab?.lineEnding === 'crlf' ? 'crlf' : 'lf'
-            })
-          } catch (err) {
-            console.warn('Failed to create external-sync snapshot:', err)
-          }
-        },
-        onReload: (tabId, change) => {
+        onReload: async(tabId, change, baselineMarkdown) => {
           const tab = this.tabs.find((item) => item.id === tabId)
           if (!tab) return
           const incomingMarkdown = change.data?.markdown
@@ -3152,6 +3139,21 @@ export const useEditorStore = defineStore('editor', {
           const autoReload = preferencesStore.autoReloadOnExternalChange !== false
           if (tab.isSaved) {
             if (autoReload) {
+              const snapshotApi = window.documentIntelligence
+              if (snapshotApi?.createSnapshot) {
+                try {
+                  await snapshotApi.createSnapshot({
+                    filePath: tab.pathname,
+                    content: baselineMarkdown,
+                    reason: 'external-sync',
+                    encoding: tab.encoding?.encoding,
+                    isBom: tab.encoding?.isBom,
+                    lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf'
+                  })
+                } catch (err) {
+                  console.warn('Failed to create external-sync snapshot:', err)
+                }
+              }
               this.loadChange(change)
               return
             }
@@ -3177,26 +3179,45 @@ export const useEditorStore = defineStore('editor', {
             showConfirm: true,
             exclusiveType: 'file_changed',
             action: async(status) => {
-              if (status) {
-                const snapshotApi = window.documentIntelligence
-                if (snapshotApi?.createSnapshot) {
-                  await snapshotApi.createSnapshot({
-                    filePath: tab.pathname,
-                    content: tab.markdown,
-                    reason: 'before-external-change',
-                    encoding: tab.encoding?.encoding,
-                    isBom: tab.encoding?.isBom,
-                    lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
-                    durableFsync: true
-                  })
-                }
-                this.loadChange(change)
+              if (!status) return
+              const snapshotApi = window.documentIntelligence
+              if (!snapshotApi?.createSnapshot) {
+                notice.notify({
+                  title: tab.filename,
+                  message: 'Local History snapshot API unavailable for dirty reload protection',
+                  type: 'error',
+                  time: 5000,
+                  showConfirm: false
+                })
+                return
               }
+              try {
+                await snapshotApi.createSnapshot({
+                  filePath: tab.pathname,
+                  content: tab.markdown,
+                  reason: 'before-external-change',
+                  encoding: tab.encoding?.encoding,
+                  isBom: tab.encoding?.isBom,
+                  lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
+                  durableFsync: true
+                })
+              } catch (err) {
+                notice.notify({
+                  title: tab.filename,
+                  message: err instanceof Error ? err.message : String(err),
+                  type: 'error',
+                  time: 5000,
+                  showConfirm: false
+                })
+                return
+              }
+              this.loadChange(change)
             }
           })
           debouncedSendBufferedState()
         }
       })
+      activeReloadCoordinator = reloadCoordinator
 
       window.electron.ipcRenderer.on('mt::update-file', (_, payload) => {
         const { type, change } = payload

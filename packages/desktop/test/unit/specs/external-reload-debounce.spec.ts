@@ -12,11 +12,9 @@ describe('ExternalReloadCoordinator (M1 BL-029 debounce, baseline lock & unlink)
 
   it('short-circuits LF-equivalent content before starting debounce or snapshots', () => {
     const onReload = vi.fn()
-    const onSnapshot = vi.fn(async() => {})
     const coordinator = new ExternalReloadCoordinator({
       debounceMs: 350,
-      onReload,
-      onSnapshot
+      onReload
     })
 
     const scheduled = coordinator.scheduleChange({
@@ -31,17 +29,14 @@ describe('ExternalReloadCoordinator (M1 BL-029 debounce, baseline lock & unlink)
 
     expect(scheduled).toBe(false)
     vi.advanceTimersByTime(500)
-    expect(onSnapshot).not.toHaveBeenCalled()
     expect(onReload).not.toHaveBeenCalled()
   })
 
   it('coalesces rapid writes into one trailing-edge reload and locks first-frame baseline', async() => {
     const onReload = vi.fn()
-    const onSnapshot = vi.fn(async() => {})
     const coordinator = new ExternalReloadCoordinator({
       debounceMs: 350,
-      onReload,
-      onSnapshot
+      onReload
     })
 
     for (let i = 1; i <= 5; i++) {
@@ -60,24 +55,21 @@ describe('ExternalReloadCoordinator (M1 BL-029 debounce, baseline lock & unlink)
     expect(onReload).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(350)
 
-    expect(onSnapshot).toHaveBeenCalledTimes(1)
-    expect(onSnapshot).toHaveBeenCalledWith('tab-1', '/repo/plan.md', '# Plan\n\nOriginal\n')
     expect(onReload).toHaveBeenCalledTimes(1)
     expect(onReload).toHaveBeenCalledWith(
       'tab-1',
       expect.objectContaining({
         data: { markdown: '# Plan\n\nStep 5\n' }
-      })
+      }),
+      '# Plan\n\nOriginal\n'
     )
   })
 
   it('cancels pending debounce on unlink and prevents lagging change from swallowing unlink', async() => {
     const onReload = vi.fn()
-    const onSnapshot = vi.fn(async() => {})
     const coordinator = new ExternalReloadCoordinator({
       debounceMs: 350,
-      onReload,
-      onSnapshot
+      onReload
     })
 
     coordinator.scheduleChange({
@@ -104,7 +96,6 @@ describe('ExternalReloadCoordinator (M1 BL-029 debounce, baseline lock & unlink)
 
     expect(afterUnlink).toBe(false)
     await vi.advanceTimersByTimeAsync(500)
-    expect(onSnapshot).not.toHaveBeenCalled()
     expect(onReload).not.toHaveBeenCalled()
   })
 })

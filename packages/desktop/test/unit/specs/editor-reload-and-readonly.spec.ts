@@ -196,4 +196,103 @@ describe('editor store M1 hot-reload, Reload from Disk, and read-only guards', (
     editorStore.MARK_CONTENT_DIRTY(editorStore.currentFile!.id)
     expect(editorStore.currentFile!.isSaved).toBe(true)
   })
+
+  it('skips external-sync snapshot on dirty conflict, fails closed on conflict reload snapshot error, and cancels debounce on manual reload', async() => {
+    vi.useFakeTimers()
+    try {
+      const editorStore = useEditorStore()
+      const createSnapshot = window.documentIntelligence!.createSnapshot as ReturnType<typeof vi.fn>
+      const invoke = window.electron.ipcRenderer.invoke as ReturnType<typeof vi.fn>
+      const onMock = window.electron.ipcRenderer.on as ReturnType<typeof vi.fn>
+
+      editorStore.NEW_TAB_WITH_CONTENT({
+        markdownDocument: {
+          pathname: '/repo/dirty.md',
+          filename: 'dirty.md',
+          markdown: '# Initial\n',
+          encoding: { encoding: 'utf8', isBom: false },
+          lineEnding: 'lf',
+          trimTrailingNewline: 2,
+          adjustLineEndingOnSave: false,
+          isMixedLineEndings: false
+        } as never,
+        selected: true
+      })
+      editorStore.currentFile!.isSaved = false
+      editorStore.currentFile!.markdown = '# Unsaved local\n'
+
+      const notifySpy = vi.spyOn(editorStore, 'pushTabNotification')
+      editorStore.LISTEN_FOR_FILE_CHANGE()
+      const updateHandler = onMock.mock.calls.find((c) => c[0] === 'mt::update-file')![1] as (
+        e: unknown,
+        payload: unknown
+      ) => void
+
+      updateHandler(null, {
+        type: 'change',
+        change: {
+          pathname: '/repo/dirty.md',
+          data: {
+            pathname: '/repo/dirty.md',
+            filename: 'dirty.md',
+            markdown: '# External\n',
+            encoding: { encoding: 'utf8', isBom: false },
+            lineEnding: 'lf',
+            trimTrailingNewline: 2,
+            adjustLineEndingOnSave: false,
+            isMixedLineEndings: false
+          }
+        }
+      })
+
+      await vi.advanceTimersByTimeAsync(350)
+      // Dirty tab conflict must NOT create a premature external-sync snapshot
+      expect(createSnapshot).not.toHaveBeenCalled()
+      expect(notifySpy).toHaveBeenCalledTimes(1)
+
+      // Conflict banner action must fail closed if snapshot fails
+      createSnapshot.mockRejectedValueOnce(new Error('snapshot failed'))
+      const banner = notifySpy.mock.calls[0][0]
+      await banner.action?.(true)
+      expect(editorStore.currentFile!.markdown).toBe('# Unsaved local\n')
+
+      // Manual RELOAD_ACTIVE_TAB_FROM_DISK cancels any pending 350ms debounce timer
+      editorStore.currentFile!.isSaved = true
+      editorStore.currentFile!.markdown = '# Clean\n'
+      updateHandler(null, {
+        type: 'change',
+        change: {
+          pathname: '/repo/dirty.md',
+          data: {
+            pathname: '/repo/dirty.md',
+            filename: 'dirty.md',
+            markdown: '# Stale Debounced\n',
+            encoding: { encoding: 'utf8', isBom: false },
+            lineEnding: 'lf',
+            trimTrailingNewline: 2,
+            adjustLineEndingOnSave: false,
+            isMixedLineEndings: false
+          }
+        }
+      })
+      invoke.mockResolvedValueOnce({
+        pathname: '/repo/dirty.md',
+        data: {
+          pathname: '/repo/dirty.md',
+          filename: 'dirty.md',
+          markdown: '# Fresh Manual\n',
+          encoding: { encoding: 'utf8', isBom: false },
+          lineEnding: 'lf',
+          trimTrailingNewline: 2,
+          adjustLineEndingOnSave: false,
+          isMixedLineEndings: false
+        }
+      })
+      await editorStore.RELOAD_ACTIVE_TAB_FROM_DISK()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(editorStore.currentFile!.markdown).toBe('# Fresh Manual\n')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
