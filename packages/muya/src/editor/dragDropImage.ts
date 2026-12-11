@@ -286,7 +286,7 @@ export function attachDragDropImageHandlers(muya: Muya): void {
     };
 
     const dragOverHandler = (event: Event) => {
-        if (muya.options.readOnly) {
+        if (muya.options?.readOnly) {
             hideGhost();
             return;
         }
@@ -313,7 +313,7 @@ export function attachDragDropImageHandlers(muya: Muya): void {
     };
 
     const dropHandler = (event: Event) => {
-        if (muya.options.readOnly) {
+        if (muya.options?.readOnly) {
             hideGhost();
             event.preventDefault();
             muya.eventCenter.emit('readonly-blocked', { source: 'drag-drop-image' });

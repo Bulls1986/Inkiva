@@ -97,7 +97,7 @@ class ImageSelection {
         const contentBlock = contentDom[BLOCK_DOM_PROPERTY] as Format;
 
         if (deleteContainer) {
-            if (this._muya.options.readOnly) {
+            if (this._muya.options?.readOnly) {
                 eventCenter.emit('readonly-blocked', { source: 'image-selection' });
                 return;
             }
@@ -110,7 +110,7 @@ class ImageSelection {
             ? target.closest<HTMLElement>('.mu-image-caption')
             : null;
         if (captionElement) {
-            if (this._muya.options.readOnly) {
+            if (this._muya.options?.readOnly) {
                 eventCenter.emit('readonly-blocked', { source: 'image-selection' });
                 return;
             }
@@ -155,7 +155,7 @@ class ImageSelection {
                 }
             }
 
-            if (this._muya.options.readOnly) {
+            if (this._muya.options?.readOnly) {
                 eventCenter.emit('readonly-blocked', { source: 'image-selection' });
                 return;
             }
@@ -199,7 +199,7 @@ class ImageSelection {
             imageWrapper.classList.contains(CLASS_NAMES.MU_EMPTY_IMAGE)
             || imageWrapper.classList.contains(CLASS_NAMES.MU_IMAGE_FAIL)
         ) {
-            if (this._muya.options.readOnly) {
+            if (this._muya.options?.readOnly) {
                 eventCenter.emit('readonly-blocked', { source: 'image-selection' });
                 return;
             }

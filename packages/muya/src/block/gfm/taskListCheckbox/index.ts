@@ -176,7 +176,7 @@ class TaskListCheckbox extends TreeNode {
 
             event.stopPropagation();
 
-            if (muya.options.readOnly) {
+            if (muya.options?.readOnly) {
                 event.preventDefault();
                 eventCenter.emit('readonly-blocked', { source: 'task-list-checkbox' });
                 return;
@@ -208,7 +208,7 @@ class TaskListCheckbox extends TreeNode {
 
             event.preventDefault();
             event.stopPropagation();
-            if (muya.options.readOnly) {
+            if (muya.options?.readOnly) {
                 eventCenter.emit('readonly-blocked', { source: 'task-list-checkbox' });
                 return;
             }

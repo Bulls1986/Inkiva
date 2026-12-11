@@ -44,7 +44,7 @@ export class PreviewToolBar extends BaseFloat {
         const handler = throttle((event: Event) => {
             if (!isMouseEvent(event))
                 return;
-            if (this.muya.options.readOnly) {
+            if (this.muya.options?.readOnly) {
                 this.hide();
                 return;
             }

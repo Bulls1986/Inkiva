@@ -119,7 +119,7 @@ export class ParagraphFrontButton {
         const mousemoveHandler = throttle((event: Event) => {
             if (this._disableListen)
                 return;
-            if (this.muya.options.readOnly) {
+            if (this.muya.options?.readOnly) {
                 this.hide();
                 return;
             }
@@ -157,7 +157,7 @@ export class ParagraphFrontButton {
         }, 300);
 
         const clickHandler = () => {
-            if (this.muya.options.readOnly) {
+            if (this.muya.options?.readOnly) {
                 eventCenter.emit('readonly-blocked', { source: 'paragraph-front-button' });
                 return;
             }

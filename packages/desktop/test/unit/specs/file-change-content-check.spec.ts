@@ -36,9 +36,9 @@ describe('useEditorStore LISTEN_FOR_FILE_CHANGE — content-identical change (#1
   })
 
   const makeSavedTab = (store: ReturnType<typeof useEditorStore>) => {
-    // This fixture exercises the warning path. The application default is now
-    // autoSave=true, which would reload an already-saved tab instead.
+    // Exercise the prompt-only warning path by disabling automatic external reload.
     usePreferencesStore().autoSave = false
+    usePreferencesStore().autoReloadOnExternalChange = false
     const tab = { id: 'tab-1', filename: 'a.md', pathname: '/x/a.md', markdown: 'hello', isSaved: true }
     store.tabs = [tab] as unknown as typeof store.tabs
     store.tabIdToIndex = { 'tab-1': 0 }
@@ -66,16 +66,22 @@ describe('useEditorStore LISTEN_FOR_FILE_CHANGE — content-identical change (#1
     expect(tab.isSaved).toBe(true)
   })
 
-  it('still warns when the on-disk content actually changed', () => {
-    const store = useEditorStore()
-    const tab = makeSavedTab(store)
-    const notifySpy = vi.spyOn(store, 'pushTabNotification').mockImplementation(() => {})
-    store.LISTEN_FOR_FILE_CHANGE()
+  it('still warns when the on-disk content actually changed', async() => {
+    vi.useFakeTimers()
+    try {
+      const store = useEditorStore()
+      const tab = makeSavedTab(store)
+      const notifySpy = vi.spyOn(store, 'pushTabNotification').mockImplementation(() => {})
+      store.LISTEN_FOR_FILE_CHANGE()
 
-    fire(captureHandler(), 'hello world')
+      fire(captureHandler(), 'hello world')
+      await vi.advanceTimersByTimeAsync(350)
 
-    expect(notifySpy).toHaveBeenCalledTimes(1)
-    expect(tab.isSaved).toBe(false)
+      expect(notifySpy).toHaveBeenCalledTimes(1)
+      expect(tab.isSaved).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps a removed tab bound to its old identity instead of guessing a same-name add elsewhere', () => {

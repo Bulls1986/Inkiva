@@ -126,7 +126,7 @@ export class ImageEditTool extends BaseFloat {
         super.listen();
         const { eventCenter } = this.muya;
         eventCenter.on('muya-image-selector', ({ block, reference, imageInfo }) => {
-            if (this.muya.options.readOnly) {
+            if (this.muya.options?.readOnly) {
                 this.hide();
                 return;
             }

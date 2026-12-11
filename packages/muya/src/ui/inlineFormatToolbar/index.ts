@@ -106,7 +106,7 @@ export class InlineFormatToolbar extends BaseFloat {
         super.listen();
 
         eventCenter.subscribe('muya-format-picker', ({ reference, block }) => {
-            if (this.muya.options.readOnly) {
+            if (this.muya.options?.readOnly) {
                 this.hide();
                 return;
             }
@@ -128,7 +128,7 @@ export class InlineFormatToolbar extends BaseFloat {
         // command / shortcut) light up their buttons. Single-block tool, so
         // ignore collapsed / cross-block selections.
         eventCenter.subscribe('selection-change', ({ formats, isCollapsed, isSelectionInSameBlock }) => {
-            if (this.muya.options.readOnly) {
+            if (this.muya.options?.readOnly) {
                 this.hide();
                 return;
             }
