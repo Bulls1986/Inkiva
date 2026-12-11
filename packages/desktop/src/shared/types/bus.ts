@@ -258,6 +258,7 @@ export type BusEvents = {
   'TABS::copy-path': string
   'TABS::rename': string
   'TABS::reopen-closed': undefined
+  'TABS::drag-state': { draggingId: string | null }
   'TABS::show-in-folder': string
   'TABS::toggle-pin': string
   undo: 'undo'

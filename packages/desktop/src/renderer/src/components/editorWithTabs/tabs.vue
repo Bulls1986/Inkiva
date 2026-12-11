@@ -283,12 +283,18 @@ onMounted(() => {
   tabsEl.addEventListener('wheel', handleTabScroll)
 
   // Allow tab drag and drop to reorder tabs without pulling the dragula bundle.
-  tabDrag = setupTabDrag(tabDropContainer.value, (fromId, toId) => {
-    editorStore.EXCHANGE_TABS_BY_ID({
-      fromId,
-      toId
-    })
-  })
+  tabDrag = setupTabDrag(
+    tabDropContainer.value,
+    (fromId, toId) => {
+      editorStore.EXCHANGE_TABS_BY_ID({
+        fromId,
+        toId
+      })
+    },
+    (draggingId) => {
+      bus.emit('TABS::drag-state', { draggingId })
+    }
+  )
 
   // Scroll when dragging a tab to the beginning or end of the tab container.
   autoScroller = autoScroll([tabsEl], {

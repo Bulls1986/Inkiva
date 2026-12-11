@@ -39,6 +39,8 @@
   --surface-hover: #F0F2F5;
   --surface-selected: rgb(11 99 229 / 10%);
   --surface-elevated: #ffffff;
+  --split-dropzone-bg: rgb(11 99 229 / 9%);
+  --split-dropzone-border: rgb(11 99 229 / 55%);
 
   /* Markdown document layer — kept separate from application chrome so the
      editor can evolve without allowing a document theme to recolor the UI. */
@@ -193,6 +195,8 @@
   --surface-hover: #24272D;
   --surface-selected: rgb(45 128 255 / 18%);
   --surface-elevated: #25282e;
+  --split-dropzone-bg: rgb(76 154 255 / 13%);
+  --split-dropzone-border: rgb(76 154 255 / 60%);
 
   --markdown-accent-soft: rgb(91 156 255 / 8%);
   --markdown-accent-muted: rgb(91 156 255 / 55%);
@@ -257,6 +261,8 @@
   --surface-hover: #E9EBE8;
   --surface-selected: rgb(11 99 229 / 9%);
   --surface-elevated: #FBFBF9;
+  --split-dropzone-bg: rgb(11 99 229 / 8%);
+  --split-dropzone-border: rgb(11 99 229 / 50%);
 
   --markdown-accent-soft: rgb(11 99 229 / 4%);
   --markdown-accent-muted: rgb(11 99 229 / 50%);
