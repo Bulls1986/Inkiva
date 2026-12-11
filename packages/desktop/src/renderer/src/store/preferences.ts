@@ -306,7 +306,11 @@ export const usePreferencesStore = defineStore('preferences', {
       if (lang && lang !== oldLanguage) {
         setLanguage(lang)
       }
-      this.preferencesHydrated = true
+      // Only mark preferences hydrated when a payload carrying treeShowHiddenFiles arrives,
+      // because mt::user-preference is also used by userData responses/broadcasts that omit it.
+      if (typeof (preference as { treeShowHiddenFiles?: unknown }).treeShowHiddenFiles === 'boolean') {
+        this.preferencesHydrated = true
+      }
     },
 
     SET_MODE({ type, checked }: ModeTogglePayload): void {
