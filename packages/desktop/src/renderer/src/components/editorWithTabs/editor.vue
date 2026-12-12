@@ -2483,6 +2483,8 @@ const handleRedo = () => {
   }
 }
 
+import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+
 const handleRenumberFootnotes = () => {
   if (sourceCode.value) {
     return
@@ -2490,6 +2492,20 @@ const handleRenumberFootnotes = () => {
 
   if (editor.value) {
     editor.value.renumberNumericFootnotes()
+  }
+}
+
+const handleFormatCjkMarkdown = () => {
+  if (sourceCode.value || !editor.value) {
+    return
+  }
+  if (editor.value.options?.readOnly) {
+    return
+  }
+  const current = editor.value.getMarkdown()
+  const res = formatCjkMarkdown(current)
+  if (res.changed) {
+    editor.value.replaceContent(res.markdown)
   }
 }
 
@@ -4756,6 +4772,7 @@ onMounted(() => {
   registerBusHandler('undo', handleUndo)
   registerBusHandler('redo', handleRedo)
   registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
+  registerBusHandler('formatCjkMarkdown', handleFormatCjkMarkdown)
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)

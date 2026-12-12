@@ -67,27 +67,213 @@
         "
       />
     </div>
-    <separator v-show="false" />
-      <preference-status
-        :error="customCssMutationError"
-        :on-retry="retryCustomCss"
-      />
+    <separator />
+    <preference-status
+      :error="customCssMutationError"
+      :on-retry="retryCustomCss"
+    />
+
+    <!-- CSS Snippets -->
     <section
-      v-show="false"
-      class="import-themes ag-underdevelop"
+      class="css-snippets-section"
+      data-testid="css-snippets-section"
     >
-      <div>
-        <span>{{ t('preferences.theme.openThemesFolder') }}</span>
-        <el-button size="small">
-          {{ t('preferences.theme.openFolder') }}
-        </el-button>
+      <div class="css-snippets-header">
+        <div>
+          <h5>{{ t('preferences.theme.snippetsTitle') }}</h5>
+          <p class="css-snippets-subtitle">
+            {{ t('preferences.theme.snippetsSubtitle') }}
+          </p>
+        </div>
+        <div class="css-snippets-header-actions">
+          <button
+            type="button"
+            class="snippet-btn snippet-btn-secondary"
+            data-testid="css-snippets-open-dir"
+            @click="handleOpenSnippetsDir"
+          >
+            {{ t('preferences.theme.openSnippetsDir') }}
+          </button>
+          <button
+            type="button"
+            class="snippet-btn snippet-btn-primary"
+            data-testid="css-snippets-new-btn"
+            @click="openNewSnippetForm"
+          >
+            {{ t('preferences.theme.newSnippet') }}
+          </button>
+        </div>
       </div>
 
-      <div>
-        <span>{{ t('preferences.theme.importCustomThemes') }}</span>
-        <el-button size="small">
-          {{ t('preferences.theme.importTheme') }}
-        </el-button>
+      <div
+        v-if="showNewSnippetForm"
+        class="snippet-create-form"
+        data-testid="css-snippet-create-form"
+      >
+        <input
+          v-model="newSnippetName"
+          type="text"
+          class="snippet-input"
+          :placeholder="t('preferences.theme.snippetNamePlaceholder')"
+          :aria-label="t('preferences.theme.snippetNamePlaceholder')"
+          data-testid="css-snippet-name-input"
+        >
+        <textarea
+          v-model="newSnippetCss"
+          rows="5"
+          spellcheck="false"
+          class="snippet-textarea"
+          :placeholder="t('preferences.theme.snippetCssPlaceholder')"
+          :aria-label="t('preferences.theme.snippetCssPlaceholder')"
+          data-testid="css-snippet-css-input"
+        />
+        <div
+          v-if="snippetFormError"
+          class="snippet-banner snippet-banner-danger"
+          data-testid="css-snippet-form-error"
+        >
+          {{ snippetFormError }}
+        </div>
+        <div class="snippet-form-actions">
+          <button
+            type="button"
+            class="snippet-btn snippet-btn-secondary"
+            @click="cancelNewSnippetForm"
+          >
+            {{ t('common.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="snippet-btn snippet-btn-primary"
+            data-testid="css-snippet-save-btn"
+            @click="handleSaveNewSnippet"
+          >
+            {{ t('common.save') }}
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="snippets.length === 0"
+        class="css-snippets-empty"
+        data-testid="css-snippets-empty"
+      >
+        {{ t('preferences.theme.snippetsEmpty') }}
+      </div>
+
+      <ul
+        v-else
+        class="css-snippets-list"
+        data-testid="css-snippets-list"
+      >
+        <li
+          v-for="item in snippets"
+          :key="item.id"
+          class="css-snippet-row"
+          :data-testid="`css-snippet-row-${item.id}`"
+        >
+          <div class="css-snippet-info">
+            <span class="css-snippet-name">{{ item.name }}</span>
+            <span
+              v-if="item.source === 'typora'"
+              class="css-snippet-badge-typora"
+            >
+              Typora
+            </span>
+            <span
+              v-if="item.parseError"
+              class="snippet-inline-chip snippet-inline-danger"
+              :title="item.parseError"
+            >
+              {{ t('preferences.theme.snippetParseError') }}
+            </span>
+            <span
+              v-else-if="item.ignoredRuleCount > 0"
+              class="snippet-inline-chip snippet-inline-warning"
+            >
+              {{ t('preferences.theme.snippetIgnoredRules', { count: item.ignoredRuleCount }) }}
+            </span>
+          </div>
+
+          <div class="css-snippet-actions">
+            <el-switch
+              :model-value="item.enabled"
+              :disabled="Boolean(item.parseError)"
+              :aria-label="t('preferences.theme.toggleSnippet', { name: item.name })"
+              @change="(val: unknown) => handleToggleSnippet(item, Boolean(val))"
+            />
+            <button
+              type="button"
+              class="snippet-icon-btn"
+              :title="t('preferences.theme.openSnippetFile')"
+              :aria-label="t('preferences.theme.openSnippetFile')"
+              @click="handleOpenSnippetFile(item.fileName)"
+            >
+              ↗
+            </button>
+            <template v-if="pendingDeleteId === item.id">
+              <button
+                type="button"
+                class="snippet-btn snippet-btn-danger"
+                :data-testid="`css-snippet-confirm-delete-${item.id}`"
+                @click="confirmDeleteSnippet(item.id)"
+              >
+                {{ t('preferences.theme.confirmDelete') }}
+              </button>
+              <button
+                type="button"
+                class="snippet-btn snippet-btn-secondary"
+                @click="pendingDeleteId = null"
+              >
+                {{ t('common.cancel') }}
+              </button>
+            </template>
+            <button
+              v-else
+              type="button"
+              class="snippet-icon-btn"
+              :title="t('preferences.theme.deleteSnippet')"
+              :aria-label="t('preferences.theme.deleteSnippet')"
+              :data-testid="`css-snippet-delete-${item.id}`"
+              @click="pendingDeleteId = item.id"
+            >
+              ×
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <separator />
+
+    <!-- Import Typora CSS Theme -->
+    <section
+      class="typora-import-section"
+      data-testid="typora-import-section"
+    >
+      <div class="typora-import-card">
+        <div class="typora-import-copy">
+          <h5>{{ t('preferences.theme.importTyporaTitle') }}</h5>
+          <p class="css-snippets-subtitle">
+            {{ t('preferences.theme.importTyporaSubtitle') }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="snippet-btn snippet-btn-secondary"
+          data-testid="import-typora-css-btn"
+          @click="handleImportTypora"
+        >
+          {{ t('preferences.theme.importTyporaButton') }}
+        </button>
+      </div>
+      <div
+        v-if="typoraNotice"
+        class="snippet-banner"
+        :class="typoraNotice.kind === 'error' ? 'snippet-banner-danger' : 'snippet-banner-warning'"
+        data-testid="typora-import-notice"
+      >
+        {{ typoraNotice.message }}
       </div>
     </section>
   </div>
@@ -106,6 +292,9 @@ import Bool from '../common/bool/index.vue'
 import Separator from '../common/separator/index.vue'
 import PreferenceStatus from '../common/preferenceStatus.vue'
 import { usePreferenceMutation } from '../common/usePreferenceMutation'
+import type { CssSnippetItem } from '@shared/types/cssSnippets'
+import { sanitizeCssSnippet } from '@shared/css/cssSnippetSanitizer'
+import { syncCssSnippetStyles } from '@/util/theme'
 
 interface ThemePreview {
   name: string
@@ -113,6 +302,13 @@ interface ThemePreview {
 }
 
 const themes = ref<ThemePreview[]>([])
+const snippets = ref<CssSnippetItem[]>([])
+const showNewSnippetForm = ref(false)
+const newSnippetName = ref('')
+const newSnippetCss = ref('')
+const snippetFormError = ref('')
+const pendingDeleteId = ref<string | null>(null)
+const typoraNotice = ref<{ kind: 'warning' | 'error'; message: string } | null>(null)
 
 const { t } = useI18n()
 const preferenceStore = usePreferencesStore()
@@ -133,7 +329,19 @@ const {
 
 const { followSystemTheme, theme, customCss } = storeToRefs(preferenceStore)
 
+const loadSnippets = async () => {
+  if (!window.cssSnippets) return
+  try {
+    const list = await window.cssSnippets.list()
+    snippets.value = list
+    syncCssSnippetStyles(list)
+  } catch {
+    // Ignore load errors in isolated environments
+  }
+}
+
 onMounted(async () => {
+  loadSnippets()
   const newThemes: ThemePreview[] = []
   for (const theme of configThemes) {
     const html = await markdownToHtml(themeMd.replace(/{theme}/, theme.name))
@@ -155,6 +363,79 @@ const handleThemeKeydown = (event: KeyboardEvent, name: string): void => {
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   if (!followSystemTheme.value) commitTheme(name)
+}
+
+const openNewSnippetForm = () => {
+  snippetFormError.value = ''
+  newSnippetName.value = ''
+  newSnippetCss.value = ''
+  showNewSnippetForm.value = true
+}
+
+const cancelNewSnippetForm = () => {
+  showNewSnippetForm.value = false
+  snippetFormError.value = ''
+}
+
+const handleSaveNewSnippet = async () => {
+  snippetFormError.value = ''
+  const name = newSnippetName.value.trim()
+  const css = newSnippetCss.value
+  if (!name) {
+    snippetFormError.value = t('preferences.theme.snippetNameRequired')
+    return
+  }
+  const check = sanitizeCssSnippet(css)
+  if (!check.ok) {
+    snippetFormError.value = check.parseError ?? t('preferences.theme.snippetParseError')
+    return
+  }
+  try {
+    await window.cssSnippets.save({ name, css, enabled: true, source: 'user' })
+    showNewSnippetForm.value = false
+    await loadSnippets()
+  } catch (err) {
+    snippetFormError.value = err instanceof Error ? err.message : t('preferences.theme.snippetParseError')
+  }
+}
+
+const handleToggleSnippet = async (item: CssSnippetItem, enabled: boolean) => {
+  if (!window.cssSnippets) return
+  await window.cssSnippets.toggle(item.id, enabled)
+  await loadSnippets()
+}
+
+const handleOpenSnippetsDir = async () => {
+  await window.cssSnippets?.openDir()
+}
+
+const handleOpenSnippetFile = async (fileName: string) => {
+  await window.cssSnippets?.openFile(fileName)
+}
+
+const confirmDeleteSnippet = async (id: string) => {
+  if (!window.cssSnippets) return
+  await window.cssSnippets.remove(id)
+  pendingDeleteId.value = null
+  await loadSnippets()
+}
+
+const handleImportTypora = async () => {
+  if (!window.cssSnippets) return
+  typoraNotice.value = null
+  const result = await window.cssSnippets.importTypora()
+  if (result.canceled) return
+  if (result.error) {
+    typoraNotice.value = { kind: 'error', message: result.error }
+    return
+  }
+  if (result.item && result.item.ignoredRuleCount > 0) {
+    typoraNotice.value = {
+      kind: 'warning',
+      message: t('preferences.theme.snippetIgnoredRules', { count: result.item.ignoredRuleCount })
+    }
+  }
+  await loadSnippets()
 }
 </script>
 
@@ -367,5 +648,185 @@ const handleThemeKeydown = (event: KeyboardEvent, name: string): void => {
 .import-themes > div > span {
   display: inline-block;
   margin-bottom: var(--space-6);
+}
+
+.css-snippets-section,
+.typora-import-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.css-snippets-header,
+.typora-import-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.css-snippets-header h5,
+.typora-import-card h5 {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.css-snippets-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.css-snippets-header-actions,
+.snippet-form-actions,
+.css-snippet-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.snippet-btn,
+.snippet-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+}
+
+.snippet-icon-btn {
+  width: 28px;
+  padding: 0;
+}
+
+.snippet-btn-primary {
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+  color: #fff;
+}
+
+.snippet-btn-danger {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.snippet-btn:focus-visible,
+.snippet-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.snippet-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated, var(--surface-editor));
+}
+
+.snippet-input,
+.snippet-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.snippet-textarea {
+  font-family: monospace;
+  resize: vertical;
+}
+
+.css-snippets-empty {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.css-snippets-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.css-snippet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated, var(--surface-editor));
+}
+
+.css-snippet-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.css-snippet-name {
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.css-snippet-badge-typora {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--color-info-soft);
+  color: var(--color-accent-text);
+}
+
+.snippet-inline-chip {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.snippet-inline-warning,
+.snippet-banner-warning {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.snippet-inline-danger,
+.snippet-banner-danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.snippet-banner {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 </style>
