@@ -676,9 +676,7 @@ onMounted(() => {
   if (!container) return
   const codeMirrorInstance = codeMirror(container, codeMirrorConfig)
 
-  // `markdown-math` wraps the standard Markdown mode and delegates `$...$` and
-  // `$$...$$` spans to stex so subscript underscores in math do not flip the
-  // outer mode into emphasis. See src/renderer/src/codeMirror/markdownMathMode.js.
+  // `markdown-math` keeps `$...$` and `$$...$$` math spans out of Markdown emphasis.
   codeMirrorInstance.setOption('mode', 'markdown-math')
   codeMirrorInstance.setOption('readOnly', Boolean(currentTab.value?.isReadOnly))
 

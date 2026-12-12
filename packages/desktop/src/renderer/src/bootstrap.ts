@@ -56,14 +56,6 @@ const parseUrlArgs = (): UrlArgs => {
 }
 
 /**
- * Check if an error is a known non-fatal CodeMirror race condition.
- * These errors occur when clicking in the editor during rapid state changes
- * and don't affect functionality - the user can simply click again.
- *
- * @param error - The error to check
- * @returns True if this is a suppressible CodeMirror error
- */
-/**
  * WebKit can report a native Selection with no ranges while a Muya block is
  * being replaced. Selection.extend() is guarded in the editor now, but keep
  * this renderer boundary defensive for already-built documents and older

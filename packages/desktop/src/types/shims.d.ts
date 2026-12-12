@@ -13,12 +13,6 @@ declare module 'font-list'
 declare module 'command-exists'
 declare module 'snabbdom-to-html'
 declare module 'prismjs/themes/*'
-// `codemirror` (the bare module) is typed by `@types/codemirror`; only the
-// submodules below ship no declarations and are shimmed as `any`.
-declare module 'codemirror/keymap/*'
-declare module 'codemirror/lib/*'
-declare module 'codemirror/mode/*'
-declare module 'codemirror/addon/*'
 declare module 'electron-window-state'
 declare module 'plist'
 declare module 'element-plus/es/components/*/style/css.mjs'

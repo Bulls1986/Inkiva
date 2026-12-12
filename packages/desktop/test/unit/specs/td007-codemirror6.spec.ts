@@ -121,6 +121,7 @@ describe('TD-007 CodeMirror 6 Source Mode adapter', () => {
     expect(adapter.view.state.readOnly).toBe(false)
     adapter.setOption('readOnly', true)
     expect(adapter.view.state.readOnly).toBe(true)
+    expect(adapter.view.contentDOM.getAttribute('contenteditable')).toBe('true')
     adapter.setOption('readOnly', false)
     expect(adapter.view.state.readOnly).toBe(false)
 
@@ -145,7 +146,19 @@ describe('TD-007 CodeMirror 6 Source Mode adapter', () => {
     adapter.execCommand('redo')
     expect(adapter.getValue()).toBe('hello Inkiva')
 
+    adapter.setSelection({ line: 0, ch: 6 }, { line: 0, ch: 12 })
+    adapter.replaceSelection('CM6')
+    expect(adapter.getValue()).toBe('hello CM6')
+
+    adapter.setValue('fresh document')
+    expect(adapter.getValue()).toBe('fresh document')
+    adapter.execCommand('undo')
+    expect(adapter.getValue()).toBe('fresh document')
+
+    const domEl = adapter.view.dom as HTMLElement & { cm6Adapter?: unknown }
+    expect(domEl.cm6Adapter).toBe(adapter)
     adapter.destroy()
+    expect(domEl.cm6Adapter).toBeUndefined()
     expect(container.querySelector('.cm-editor')).toBeNull()
   })
 

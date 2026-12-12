@@ -12,13 +12,21 @@ import { markdown } from '@codemirror/lang-markdown'
 import { yaml } from '@codemirror/lang-yaml'
 import { defaultHighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { searchKeymap } from '@codemirror/search'
-import { Compartment, EditorSelection, EditorState, type Extension, type Range } from '@codemirror/state'
+import {
+  Compartment,
+  EditorSelection,
+  EditorState,
+  Transaction,
+  type Extension,
+  type Range
+} from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
   EditorView,
   ViewPlugin,
   type ViewUpdate,
+  drawSelection,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
@@ -42,6 +50,8 @@ export interface CodeMirrorConfig {
   readOnly?: boolean
   direction?: 'ltr' | 'rtl'
   tabSize?: number
+  autofocus?: boolean
+  lineNumberFormatter?: (line: number) => string | number
   [key: string]: unknown
 }
 
@@ -162,10 +172,12 @@ type EventHandler = (...args: unknown[]) => void
 export class Cm6EditorAdapter {
   readonly view: EditorView
   private readonly _languageCompartment = new Compartment()
+  private readonly _historyCompartment = new Compartment()
   private readonly _readOnlyCompartment = new Compartment()
   private readonly _lineNumbersCompartment = new Compartment()
   private readonly _lineWrappingCompartment = new Compartment()
   private readonly _directionCompartment = new Compartment()
+  private readonly _lineNumberFormatter?: (line: number) => string | number
   private readonly _listeners = new Map<string, Set<EventHandler>>()
   private _lastHeadPos: CodeMirrorPosition | null = null
   private _suppressEvents = false
@@ -178,6 +190,16 @@ export class Cm6EditorAdapter {
     const initialLineNumbers = config.lineNumbers !== false
     const initialLineWrapping = config.lineWrapping !== false
     const initialDirection = config.direction === 'rtl' ? 'rtl' : 'ltr'
+    this._lineNumberFormatter =
+      typeof config.lineNumberFormatter === 'function' ? config.lineNumberFormatter : undefined
+
+    const lineNumberExt = initialLineNumbers
+      ? lineNumbers(
+        this._lineNumberFormatter
+          ? { formatNumber: (lineNo) => String(this._lineNumberFormatter!(lineNo) ?? '') }
+          : undefined
+      )
+      : []
 
     const updateListener = EditorView.updateListener.of((update) => {
       if (this._suppressEvents || this._destroyed) return
@@ -204,17 +226,15 @@ export class Cm6EditorAdapter {
     const state = EditorState.create({
       doc: initialDoc,
       extensions: [
-        history(),
+        this._historyCompartment.of(history()),
+        drawSelection(),
         highlightActiveLine(),
         highlightActiveLineGutter(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
         this._languageCompartment.of(createLanguageExtension(initialMode)),
-        this._readOnlyCompartment.of([
-          EditorState.readOnly.of(initialReadOnly),
-          EditorView.editable.of(!initialReadOnly)
-        ]),
-        this._lineNumbersCompartment.of(initialLineNumbers ? lineNumbers() : []),
+        this._readOnlyCompartment.of(EditorState.readOnly.of(initialReadOnly)),
+        this._lineNumbersCompartment.of(lineNumberExt),
         this._lineWrappingCompartment.of(initialLineWrapping ? EditorView.lineWrapping : []),
         this._directionCompartment.of(
           EditorView.contentAttributes.of({ dir: initialDirection })
@@ -229,6 +249,9 @@ export class Cm6EditorAdapter {
       parent: container
     })
     ;(this.view.dom as HTMLElement & { cm6Adapter?: Cm6EditorAdapter }).cm6Adapter = this
+    if (config.autofocus) {
+      this.view.focus()
+    }
   }
 
   private _emit(event: string, ...args: unknown[]): void {
@@ -259,9 +282,25 @@ export class Cm6EditorAdapter {
   setValue(value: string): void {
     const current = this.getValue()
     if (current === value) return
-    this.view.dispatch({
-      changes: { from: 0, to: this.view.state.doc.length, insert: value }
-    })
+    this._suppressEvents = true
+    try {
+      this.view.dispatch({
+        changes: { from: 0, to: this.view.state.doc.length, insert: value },
+        annotations: Transaction.addToHistory.of(false)
+      })
+      this.view.dispatch({
+        effects: this._historyCompartment.reconfigure([])
+      })
+      this.view.dispatch({
+        effects: this._historyCompartment.reconfigure(history())
+      })
+    } finally {
+      this._suppressEvents = false
+    }
+  }
+
+  replaceSelection(replacement: string): void {
+    this.view.dispatch(this.view.state.replaceSelection(replacement))
   }
 
   replaceRange(
@@ -330,7 +369,9 @@ export class Cm6EditorAdapter {
       this._lastHeadPos !== null &&
       this._lastHeadPos.line === pos.line &&
       this._lastHeadPos.ch === pos.ch
-    this._lastHeadPos = pos
+    if (which === 'head' || which === 'focus') {
+      this._lastHeadPos = pos
+    }
     return { ...pos, hitSide, outside, sticky: null }
   }
 
@@ -413,11 +454,11 @@ export class Cm6EditorAdapter {
   }
 
   getScrollerElement(): HTMLElement {
-    return this.view.scrollDOM
+    return (this.view.dom.closest('.source-code') as HTMLElement | null) ?? this.view.scrollDOM
   }
 
   getScrollInfo(): { left: number; top: number; height: number; clientHeight: number } {
-    const el = this.view.scrollDOM
+    const el = this.getScrollerElement()
     return {
       left: el.scrollLeft,
       top: el.scrollTop,
@@ -427,13 +468,26 @@ export class Cm6EditorAdapter {
   }
 
   scrollTo(left: number | null, top: number | null): void {
-    const el = this.view.scrollDOM
+    const el = this.getScrollerElement()
     if (typeof left === 'number') el.scrollLeft = left
     if (typeof top === 'number') el.scrollTop = top
   }
 
-  scrollIntoView(pos: CodeMirrorPosition, _margin?: number): void {
+  scrollIntoView(pos: CodeMirrorPosition, margin = 0): void {
     const offset = this._posToOffset(pos)
+    const scroller = this.getScrollerElement()
+    if (scroller !== this.view.scrollDOM) {
+      const block = this.view.lineBlockAt(offset)
+      const editorTop = (this.view.dom as HTMLElement).offsetTop || 0
+      const lineTop = editorTop + block.top
+      const lineBottom = editorTop + block.bottom
+      if (lineTop - margin < scroller.scrollTop) {
+        scroller.scrollTop = Math.max(0, lineTop - margin)
+      } else if (lineBottom + margin > scroller.scrollTop + scroller.clientHeight) {
+        scroller.scrollTop = Math.max(0, lineBottom + margin - scroller.clientHeight)
+      }
+      return
+    }
     this.view.dispatch({
       effects: EditorView.scrollIntoView(offset, { y: 'nearest' })
     })
@@ -462,14 +516,19 @@ export class Cm6EditorAdapter {
     } else if (option === 'readOnly') {
       const readOnly = Boolean(value)
       this.view.dispatch({
-        effects: this._readOnlyCompartment.reconfigure([
-          EditorState.readOnly.of(readOnly),
-          EditorView.editable.of(!readOnly)
-        ])
+        effects: this._readOnlyCompartment.reconfigure(EditorState.readOnly.of(readOnly))
       })
     } else if (option === 'lineNumbers') {
       this.view.dispatch({
-        effects: this._lineNumbersCompartment.reconfigure(value ? lineNumbers() : [])
+        effects: this._lineNumbersCompartment.reconfigure(
+          value
+            ? lineNumbers(
+              this._lineNumberFormatter
+                ? { formatNumber: (lineNo) => String(this._lineNumberFormatter!(lineNo) ?? '') }
+                : undefined
+            )
+            : []
+        )
       })
     } else if (option === 'lineWrapping') {
       this.view.dispatch({
@@ -493,6 +552,7 @@ export class Cm6EditorAdapter {
     if (this._destroyed) return
     this._destroyed = true
     this._listeners.clear()
+    delete (this.view.dom as HTMLElement & { cm6Adapter?: Cm6EditorAdapter }).cm6Adapter
     this.view.destroy()
   }
 }
