@@ -437,18 +437,42 @@ onBeforeUnmount(() => {
   }
 })
 
-const TOKEN_CACHE_MAX_ENTRIES = 32
+const TOKEN_CACHE_MAX_ENTRIES = 16
 const TOKEN_ESTIMATE_DEBOUNCE_MS = 600
 const MAX_IDLE_DEFERS = 8
 
 const estimatedTokens = ref(0)
 const copiedPathRef = ref(false)
-const tokenEstimateCache = new Map<string, { markdown: string; tokens: number }>()
+const tokenEstimateCache = new Map<string, { fingerprint: string; tokens: number }>()
 let isUnmounted = false
 let tokenEstimateTimer: ReturnType<typeof setTimeout> | null = null
 let tokenEstimateIdleId: number | null = null
 let tokenEstimateFallbackTimer: ReturnType<typeof setTimeout> | null = null
 let copiedPathRefTimer: ReturnType<typeof setTimeout> | null = null
+
+const getMarkdownFingerprint = (markdown: string): string => {
+  const len = markdown.length
+  const sampleWindow = 32
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+
+  const feedRange = (start: number, end: number): void => {
+    for (let i = start; i < end; i += 1) {
+      const code = markdown.charCodeAt(i)
+      h1 = Math.imul(h1 ^ code, 0x01000193)
+      h2 = Math.imul(h2 ^ (code + i), 0x01000193)
+    }
+  }
+
+  feedRange(0, Math.min(sampleWindow, len))
+  if (len > sampleWindow) {
+    const midStart = Math.max(0, (len >> 1) - (sampleWindow >> 1))
+    feedRange(midStart, Math.min(len, midStart + sampleWindow))
+    feedRange(Math.max(0, len - sampleWindow), len)
+  }
+
+  return `${len}:${h1 >>> 0}:${h2 >>> 0}`
+}
 
 const clearScheduledTokenEstimate = (): void => {
   if (tokenEstimateTimer !== null) {
@@ -467,7 +491,7 @@ const clearScheduledTokenEstimate = (): void => {
   }
 }
 
-const setTokenEstimateCache = (tabId: string, markdown: string, tokens: number): void => {
+const setTokenEstimateCache = (tabId: string, fingerprint: string, tokens: number): void => {
   if (tokenEstimateCache.has(tabId)) {
     tokenEstimateCache.delete(tabId)
   } else if (tokenEstimateCache.size >= TOKEN_CACHE_MAX_ENTRIES) {
@@ -476,7 +500,7 @@ const setTokenEstimateCache = (tabId: string, markdown: string, tokens: number):
       tokenEstimateCache.delete(oldestKey)
     }
   }
-  tokenEstimateCache.set(tabId, { markdown, tokens })
+  tokenEstimateCache.set(tabId, { fingerprint, tokens })
 }
 
 watch(
@@ -487,8 +511,9 @@ watch(
   ([tabId, markdown]) => {
     if (isUnmounted) return
     clearScheduledTokenEstimate()
+    const fingerprint = getMarkdownFingerprint(markdown)
     const cached = tokenEstimateCache.get(tabId)
-    if (cached && cached.markdown === markdown) {
+    if (cached && cached.fingerprint === fingerprint) {
       tokenEstimateCache.delete(tabId)
       tokenEstimateCache.set(tabId, cached)
       estimatedTokens.value = cached.tokens
@@ -503,10 +528,10 @@ watch(
         tokenEstimateFallbackTimer = null
         if (isUnmounted) return
         const tokens = estimateTokensHeuristic(markdown).tokens
-        setTokenEstimateCache(tabId, markdown, tokens)
+        setTokenEstimateCache(tabId, fingerprint, tokens)
         const activeTabId = currentFile.value?.id ?? '__default__'
         const activeMarkdown = currentFile.value?.markdown ?? ''
-        if (activeTabId === tabId && activeMarkdown === markdown) {
+        if (activeTabId === tabId && getMarkdownFingerprint(activeMarkdown) === fingerprint) {
           estimatedTokens.value = tokens
         }
       }
