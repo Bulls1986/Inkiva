@@ -163,4 +163,47 @@ describe('bl-039 native <details>/<summary> WYSIWYG toggle & search auto-expand'
             destroy();
         }
     });
+
+    it('detaches event listeners on dispose and preserves toggle without duplicate bindings across virtualization remount', () => {
+        const md = '<details>\n<summary>Virtual</summary>\n<p>Content</p>\n</details>';
+        const { muya, destroy } = mountMuya(md);
+        try {
+            const htmlBlock = muya.editor.scrollPage?.firstChild as HTMLBlock;
+            const preview = htmlBlock.attachments.head as HTMLPreview;
+            const summaryBefore = preview.domNode!.querySelector('summary') as HTMLElement;
+            summaryBefore.click();
+            expect(preview.domNode!.querySelector('details')!.open).toBe(true);
+
+            // Dematerialize removes preview listeners from eventCenter
+            htmlBlock.dematerializeDomTree();
+            const remainingWhileDematerialized = muya.eventCenter.events.filter(
+                e => e.target === preview.domNode,
+            );
+            expect(remainingWhileDematerialized).toHaveLength(0);
+
+            // Rematerialize restores listeners (exact count, no duplicates) and preserves view state
+            htmlBlock.materializeDomTree();
+            const previewNode = preview.domNode!;
+            const listenersAfterRemount = muya.eventCenter.events.filter(
+                e => e.target === previewNode,
+            );
+            expect(listenersAfterRemount).toHaveLength(2);
+            const detailsAfter = previewNode.querySelector('details') as HTMLDetailsElement;
+            const summaryAfter = previewNode.querySelector('summary') as HTMLElement;
+            expect(detailsAfter.open).toBe(true);
+
+            summaryAfter.click();
+            expect(detailsAfter.open).toBe(false);
+
+            // Dispose cleans up all preview listeners
+            preview.dispose();
+            const remainingAfterDispose = muya.eventCenter.events.filter(
+                e => e.target === previewNode,
+            );
+            expect(remainingAfterDispose).toHaveLength(0);
+        }
+        finally {
+            destroy();
+        }
+    });
 });

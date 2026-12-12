@@ -1625,7 +1625,10 @@ figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn {
     border-radius: 4px;
     opacity: 0;
     cursor: pointer;
-    transition: opacity 0.15s ease;
+    transition:
+        opacity var(--motion-fast, 120ms) ease,
+        background var(--motion-fast, 120ms) ease,
+        color var(--motion-fast, 120ms) ease;
 }
 
 figure.mu-html-block .mu-html-preview-details:hover .mu-html-details-edit-btn,
@@ -1633,9 +1636,25 @@ figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn:focus-visible {
     opacity: 1;
 }
 
+figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn:hover {
+    color: var(--text-primary);
+    background: var(--surface-hover);
+}
+
 figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
+}
+
+@media (pointer: coarse) {
+    figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn {
+        opacity: 0.85;
+    }
+}
+
+.mu-readonly figure.mu-html-block .mu-html-details-edit-btn,
+div[contenteditable='false'] figure.mu-html-block .mu-html-details-edit-btn {
+    display: none;
 }
 
 /* math block and diagram */

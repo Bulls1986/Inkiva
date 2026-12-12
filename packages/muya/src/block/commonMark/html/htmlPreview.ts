@@ -23,6 +23,7 @@ export function isEmptyHtmlBlock(html: string): boolean {
 class HTMLPreview extends Parent {
     private _html: string;
     private _detailsOpenState = new Map<number, boolean>();
+    private _eventIds: string[] = [];
 
     static override blockName = 'html-preview';
 
@@ -51,59 +52,87 @@ class HTMLPreview extends Parent {
         this.update();
     }
 
+    private _detachDetailsEvents(): void {
+        const eventIds = this._eventIds.splice(0);
+        for (const id of eventIds)
+            this.muya.eventCenter.detachDOMEvent(id);
+    }
+
+    override dispose(): void {
+        this._detachDetailsEvents();
+        super.dispose();
+    }
+
+    override dematerializeDomTree(): void {
+        this._detachDetailsEvents();
+        super.dematerializeDomTree();
+    }
+
+    override materializeDomTree() {
+        const wasMaterialized = this.domNode !== null;
+        const domNode = super.materializeDomTree();
+        if (!wasMaterialized && domNode) {
+            this._bindDetailsEvents();
+            this.update();
+        }
+        return domNode;
+    }
+
     private _bindDetailsEvents() {
+        this._detachDetailsEvents();
         if (!this.domNode)
             return;
 
-        this.muya.eventCenter.attachDOMEvent(this.domNode, 'click', (event: Event) => {
-            const target = event.target as HTMLElement | null;
-            if (!target || !this.domNode)
-                return;
+        this._eventIds.push(
+            this.muya.eventCenter.attachDOMEvent(this.domNode, 'click', (event: Event) => {
+                const target = event.target as HTMLElement | null;
+                if (!target || !this.domNode)
+                    return;
 
-            const editBtn = target.closest('.mu-html-details-edit-btn');
-            if (editBtn && this.domNode.contains(editBtn)) {
-                event.preventDefault();
-                event.stopPropagation();
-                if (!this.muya.options?.readOnly && this.parent) {
+                const editBtn = target.closest('.mu-html-details-edit-btn');
+                if (editBtn && this.domNode.contains(editBtn)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!this.muya.options?.readOnly && this.parent) {
+                        const cursorBlock = this.parent.firstContentInDescendant();
+                        this.parent.active = true;
+                        cursorBlock?.setCursor(0, 0, true);
+                    }
+                    return;
+                }
+
+                const summary = target.closest('summary');
+                if (summary && this.domNode.contains(summary)) {
+                    const details = summary.closest('details') as HTMLDetailsElement | null;
+                    if (details && this.domNode.contains(details)) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        details.open = !details.open;
+                        const detailsList = Array.from(this.domNode.querySelectorAll('details'));
+                        const idx = detailsList.indexOf(details);
+                        if (idx !== -1)
+                            this._detailsOpenState.set(idx, details.open);
+                    }
+                }
+            }),
+            this.muya.eventCenter.attachDOMEvent(this.domNode, 'dblclick', (event: Event) => {
+                if (this.muya.options?.readOnly)
+                    return;
+                const target = event.target as HTMLElement | null;
+                if (!target || !this.domNode)
+                    return;
+                if (target.closest('summary') || target.closest('.mu-html-details-edit-btn'))
+                    return;
+                const details = target.closest('details');
+                if (details && this.domNode.contains(details) && this.parent) {
+                    event.preventDefault();
+                    event.stopPropagation();
                     const cursorBlock = this.parent.firstContentInDescendant();
                     this.parent.active = true;
                     cursorBlock?.setCursor(0, 0, true);
                 }
-                return;
-            }
-
-            const summary = target.closest('summary');
-            if (summary && this.domNode.contains(summary)) {
-                const details = summary.closest('details') as HTMLDetailsElement | null;
-                if (details && this.domNode.contains(details)) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    details.open = !details.open;
-                    const detailsList = Array.from(this.domNode.querySelectorAll('details'));
-                    const idx = detailsList.indexOf(details);
-                    if (idx !== -1)
-                        this._detailsOpenState.set(idx, details.open);
-                }
-            }
-        });
-
-        this.muya.eventCenter.attachDOMEvent(this.domNode, 'dblclick', (event: Event) => {
-            if (this.muya.options?.readOnly)
-                return;
-            const target = event.target as HTMLElement | null;
-            if (!target || !this.domNode)
-                return;
-            if (target.closest('summary') || target.closest('.mu-html-details-edit-btn'))
-                return;
-            const details = target.closest('details');
-            if (details && this.domNode.contains(details) && this.parent) {
-                event.preventDefault();
-                event.stopPropagation();
-                const cursorBlock = this.parent.firstContentInDescendant();
-                this.parent.active = true;
-                cursorBlock?.setCursor(0, 0, true);
-            }
-        });
+            }),
+        );
     }
 
     expandDetailsForMatch(): boolean {
