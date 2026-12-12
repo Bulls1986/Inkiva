@@ -203,6 +203,9 @@ const moveGrowthTargetJustAboveViewport = async(
   }, section)
   if (!moved) return false
 
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  ))
   await assertViewportMaterialized(page)
   return page.evaluate((targetSection) => {
     const editor = document.querySelector<HTMLElement>('.editor-component')
@@ -624,7 +627,21 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
 
     expect(result).not.toBeNull()
     expect(result?.anchorText.length).toBeGreaterThan(0)
-    expect(Math.abs((result?.afterTop ?? 0) - (result?.beforeTop ?? 0))).toBeLessThan(80)
+    await expect
+      .poll(
+        async() => {
+          const afterTop = await page.evaluate((text) => {
+            const blocks = Array.from(document.querySelectorAll<HTMLElement>(
+              '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder)'
+            ))
+            const matched = blocks.find((node) => (node.textContent ?? '') === text)
+            return matched ? matched.getBoundingClientRect().top : null
+          }, result?.anchorText ?? '')
+          return afterTop === null ? Number.POSITIVE_INFINITY : Math.abs(afterTop - (result?.beforeTop ?? 0))
+        },
+        { timeout: 3000 }
+      )
+      .toBeLessThan(80)
     await assertViewportMaterialized(page)
     await assertOutlineMatchesViewport(page)
     await expectNoRendererErrors(app)

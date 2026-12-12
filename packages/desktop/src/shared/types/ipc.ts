@@ -56,6 +56,7 @@ import type {
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
+import type { CliActionResult, CliInstallOptions, CliInstallStatus } from './cli'
 import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
@@ -328,6 +329,9 @@ export interface IpcInvokeChannels {
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
   'mt::cmd::exists': { args: [name: string]; ret: boolean }
+  'mt::cli::get-status': { args: [options?: CliInstallOptions]; ret: CliInstallStatus }
+  'mt::cli::install': { args: [options?: CliInstallOptions]; ret: CliActionResult }
+  'mt::cli::uninstall': { args: [options?: CliInstallOptions]; ret: CliActionResult }
   'mt::fonts::list': { args: []; ret: string[] }
   'mt::import::pick-files': { args: []; ret: string[] }
   'mt::update-get-status': { args: []; ret: UpdateStatus }

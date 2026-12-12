@@ -21,6 +21,9 @@ const COMMANDS = Object.freeze({
   EDIT_SELECT_ALL: 'edit.select-all',
   EDIT_UNDO: 'edit.undo',
 
+  CLI_INSTALL: 'cli.install',
+  CLI_UNINSTALL: 'cli.uninstall',
+
   FILE_CLOSE_TAB: 'file.close-tab',
   FILE_CLOSE_WINDOW: 'file.close-window',
   FILE_CLEAN_UNUSED_IMAGES: 'file.clean-unused-images',

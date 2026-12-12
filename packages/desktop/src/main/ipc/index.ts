@@ -17,6 +17,7 @@ import { registerOrphanImagesHandlers } from './orphanImages'
 import { registerAssetsRenameHandlers } from './assetsRename'
 import { registerBatchReplaceHandlers } from './batchReplace'
 import { registerHtmlExportHandlers } from './htmlExport'
+import { registerCliHandlers } from './cli'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -38,4 +39,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerAssetsRenameHandlers()
   registerBatchReplaceHandlers()
   registerHtmlExportHandlers()
+  registerCliHandlers()
 }

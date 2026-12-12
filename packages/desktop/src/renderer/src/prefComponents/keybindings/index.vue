@@ -31,8 +31,40 @@
           </el-radio>
         </el-radio-group>
       </div>
+      <div class="keybindings-search-bar">
+        <el-input
+          v-model="searchQuery"
+          clearable
+          :placeholder="t('preferences.keybindings.searchPlaceholder')"
+          data-testid="keybindings-search-input"
+        >
+          <template #prefix>
+            <Search
+              width="15"
+              height="15"
+            />
+          </template>
+        </el-input>
+      </div>
+      <div
+        v-if="filteredKeybindingList.length === 0 && searchQuery.trim()"
+        class="keybindings-search-empty"
+        data-testid="keybindings-search-empty"
+      >
+        <span>{{ t('preferences.keybindings.noMatches') }}</span>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          data-testid="keybindings-search-clear"
+          @click="searchQuery = ''"
+        >
+          {{ t('preferences.search.clearSearch') }}
+        </el-button>
+      </div>
       <el-table
-        :data="keybindingList"
+        v-else
+        :data="filteredKeybindingList"
         style="width: 100%"
       >
         <el-table-column
@@ -127,14 +159,17 @@
 <script setup lang="ts">
 import log from 'electron-log'
 import { setKeyboardLayout } from '@hfelix/electron-localshortcut'
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import Separator from '../common/separator/index.vue'
 import KeyInputDialog from './key-input-dialog.vue'
 import KeybindingConfigurator from './KeybindingConfigurator'
+import { filterKeybindings } from './filterKeybindings'
+import type { KeybindingSearchItem } from './filterKeybindings'
+import { getEnglishCommandDescriptionById } from '@/commands/descriptions'
 import type { UiKeybinding } from './KeybindingConfigurator'
 import type { ShortcutStyle } from '@shared/types/preferences'
 import notice from '@/services/notification'
-import { Edit, RefreshRight, Delete } from '@element-plus/icons-vue'
+import { Edit, RefreshRight, Delete, Search } from '@element-plus/icons-vue'
 import LinkIcon from '@/components/icons/LinkIcon.vue'
 import { useI18n } from 'vue-i18n'
 
@@ -144,6 +179,16 @@ const showDebugTools = ref<boolean>(false)
 const keybindingConfigurator = ref<KeybindingConfigurator | null>(null)
 const selectedShortcutId = ref<string | null>(null)
 const keybindingList = ref<UiKeybinding[]>([])
+const searchQuery = ref<string>('')
+const searchableKeybindingList = computed<KeybindingSearchItem[]>(() =>
+  keybindingList.value.map((entry) => ({
+    ...entry,
+    englishDescription: getEnglishCommandDescriptionById(entry.id)
+  }))
+)
+const filteredKeybindingList = computed(() =>
+  filterKeybindings(searchableKeybindingList.value, searchQuery.value)
+)
 const shortcutStyle = ref<ShortcutStyle>('typora')
 const styleChangeInProgress = ref<boolean>(false)
 
@@ -426,5 +471,19 @@ const dumpKeyboardInformation = (): void => {
 }
 .pref-keybindings .el-table .el-scrollbar__bar {
   display: none !important;
+}
+.pref-keybindings .keybindings-search-bar {
+  margin-bottom: 14px;
+  max-width: 420px;
+}
+.pref-keybindings .keybindings-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-ui);
+  text-align: center;
 }
 </style>

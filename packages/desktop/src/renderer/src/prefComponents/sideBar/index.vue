@@ -6,6 +6,7 @@
     <section class="search-wrapper">
       <el-autocomplete
         v-model="state"
+        clearable
         popper-class="pref-autocomplete"
         :fetch-suggestions="querySearch"
         :placeholder="t('preferences.search.placeholder')"

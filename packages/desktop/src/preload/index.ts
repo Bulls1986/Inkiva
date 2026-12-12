@@ -77,6 +77,7 @@ import {
   HTML_EXPORT_CHANNELS,
   type HtmlExportInspectRequest
 } from '@shared/types/htmlExport'
+import type { CliInstallOptions } from '@shared/types/cli'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -527,6 +528,12 @@ const htmlExportAPI = {
   inspect: (request: HtmlExportInspectRequest) => invoke(HTML_EXPORT_CHANNELS.inspect, request)
 }
 
+const cliAPI = {
+  getStatus: (options?: CliInstallOptions) => invoke('mt::cli::get-status', options),
+  install: (options?: CliInstallOptions) => invoke('mt::cli::install', options),
+  uninstall: (options?: CliInstallOptions) => invoke('mt::cli::uninstall', options)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -606,7 +613,8 @@ exposeBridgeEntries(
     ['pdfPreview', pdfPreviewAPI],
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],
-    ['htmlExport', htmlExportAPI]
+    ['htmlExport', htmlExportAPI],
+    ['cli', cliAPI]
   ],
   preloadErrors,
   reportPreloadError

@@ -131,6 +131,21 @@
     font-size: 1em;
 }
 
+.mu-container :is(h2, h3, h4, h5, h6)[data-heading-number]::before {
+    content: attr(data-heading-number);
+
+    margin-right: 0.15em;
+
+    font-size: 0.85em;
+    font-weight: 400;
+    color: var(--markdown-text-muted, var(--editor-color-40, #7b8794));
+    font-variant-numeric: tabular-nums;
+
+    opacity: 0.9;
+    pointer-events: none;
+    user-select: none;
+}
+
 .mu-container > :first-child,
 .mu-container > .mu-virtual-segment[data-virtual-segment-index='0'] > :first-child {
     margin-top: 0;

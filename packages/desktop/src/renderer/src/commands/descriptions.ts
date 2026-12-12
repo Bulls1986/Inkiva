@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import enLocale from '../../../../static/locales/en.json'
 
 const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
@@ -236,7 +237,27 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // # Spell Checker
   // ============================================
-  'spellchecker.switch-language': 'commands.spellchecker.switchLanguage'
+  'spellchecker.switch-language': 'commands.spellchecker.switchLanguage',
+
+  // ============================================
+  // # CLI
+  // ============================================
+  'cli.install': 'commands.cli.install',
+  'cli.uninstall': 'commands.cli.uninstall'
+}
+
+const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {
+  let current: unknown = root
+  for (const segment of keyPath.split('.')) {
+    if (!current || typeof current !== 'object') return ''
+    current = (current as Record<string, unknown>)[segment]
+  }
+  return typeof current === 'string' ? current : ''
+}
+
+export const getEnglishCommandDescriptionById = (id: string): string => {
+  if (!(id in COMMAND_KEY_MAP)) return id
+  return resolveLocaleValue(enLocale as Record<string, unknown>, COMMAND_KEY_MAP[id]) || id
 }
 
 /**

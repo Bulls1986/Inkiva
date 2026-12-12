@@ -295,15 +295,27 @@ export function createTocScrollSync(
     return best
   }
 
+  const isScrolledToBottom = (): boolean => {
+    const maxScrollTop = container.scrollHeight - container.clientHeight
+    return maxScrollTop > 0 && container.scrollTop > 0 && container.scrollTop >= maxScrollTop - 2
+  }
+
   const updateActive = (): void => {
     if (destroyed) return
     // Virtual offsets evolve as mounted blocks replace estimates with exact
     // measurements. Never use the snapshot captured by `rebuild()` on the
     // scroll hot path; resolve the current numeric offsets directly instead.
     // This stays layout-free and uses O(log headings) offset lookups.
-    const nextSlug = surfaceOffsetsActive
-      ? findActiveVirtualSlug()
-      : findActiveTocSlug(positions, container.scrollTop, activationOffset)
+    let nextSlug: string | null
+    if (surfaceOffsetsActive) {
+      nextSlug = findActiveVirtualSlug()
+    } else if (isScrolledToBottom() && positions.length > 0) {
+      // With 48vh (or 64px disabled) bottom overscroll, short trailing sections
+      // may never cross the top activationOffset before hitting maxScrollTop.
+      nextSlug = positions[positions.length - 1]?.slug ?? null
+    } else {
+      nextSlug = findActiveTocSlug(positions, container.scrollTop, activationOffset)
+    }
     if (nextSlug === activeSlug) return
     activeSlug = nextSlug
     onActiveChange(nextSlug)

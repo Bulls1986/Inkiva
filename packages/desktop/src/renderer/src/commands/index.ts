@@ -1,10 +1,11 @@
 // List of all static commands that are loaded into command center.
 import bus from '../bus'
-import { delay, isOsx } from '@/util'
+import { delay, isLinux, isOsx } from '@/util'
 import getCommandDescriptionById from './descriptions'
-import { getCurrentLanguage } from '../i18n'
+import { getCurrentLanguage, t } from '../i18n'
 import { getInkivaDocsUrl } from 'common/docs'
 import { executeWhenEditorReady } from '../services/editorCommandReadiness'
+import notice from '../services/notification'
 
 export { default as FileEncodingCommand } from './fileEncoding'
 export { default as LineEndingCommand } from './lineEnding'
@@ -803,6 +804,36 @@ if (isOsx) {
       window.electron.commands.makeScreenshot()
     }
   })
+}
+
+if (!isLinux) {
+  commands.push(
+    {
+      id: 'cli.install',
+      execute: async() => {
+        const result = await window.cli.install({
+          targetScope: 'user',
+          confirmShellProfileUpdate: true
+        })
+        notice.notify({
+          title: t('commands.cli.install'),
+          message: result.manualCommand ? `${result.message}\n${result.manualCommand}` : result.message,
+          type: result.ok ? 'info' : 'warning'
+        })
+      }
+    },
+    {
+      id: 'cli.uninstall',
+      execute: async() => {
+        const result = await window.cli.uninstall({ targetScope: 'user' })
+        notice.notify({
+          title: t('commands.cli.uninstall'),
+          message: result.message,
+          type: result.ok ? 'info' : 'warning'
+        })
+      }
+    }
+  )
 }
 
 // Function to get commands with updated descriptions

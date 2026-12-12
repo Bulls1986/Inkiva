@@ -95,6 +95,14 @@ export default function(
       visible: resolvedPlatform !== 'linux'
     },
     {
+      id: 'installCliCommandMenuItem',
+      label: t('menu.help.installCliCommand'),
+      visible: resolvedPlatform === 'darwin' || resolvedPlatform === 'win32',
+      click(_menuItem, browserWindow) {
+        void actions.manageCliCommand(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       id: 'checkForUpdatesMenuItem',
       label: updateMenuItem.label,
       visible: resolvedPlatform !== 'linux',
