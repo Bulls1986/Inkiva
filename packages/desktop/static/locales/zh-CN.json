@@ -724,7 +724,8 @@
         "openedFilesInSidebar": "是否在侧边栏中显示已打开文件"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
-      "noMatches": "当前分类下未找到匹配的设置项"
+      "noMatches": "当前分类下未找到匹配的设置项",
+      "clearSearch": "清空搜索"
     },
     "categories": {
       "general": "通用",
@@ -895,7 +896,7 @@
         "wrapCodeBlocks": "换行代码块",
         "wordCountExcludeFrontmatter": "字数统计排除 YAML Frontmatter",
         "editorBottomOverscroll": "文末过滚留白",
-        "editorBottomOverscrollNotes": "在编辑区底部保留约半屏留白，避免写到最后一行时贴底。",
+        "editorBottomOverscrollNotes": "在编辑区底部提供充足滚动余量（100vh），关闭后收紧至紧凑边距。",
         "editorAutoNumberingHeadings": "正文实时标题编号",
         "editorAutoNumberingHeadingsNotes": "自动为 H2–H6 标题渲染层级编号（跳过 H1），不修改 Markdown 源码。"
       }

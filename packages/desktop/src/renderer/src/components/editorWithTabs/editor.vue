@@ -1872,7 +1872,7 @@ watch(
   (value) => {
     document.documentElement.style.setProperty(
       '--editorBottomOverscrollPadding',
-      value !== false ? '48vh' : '64px'
+      value !== false ? '100vh' : '64px'
     )
   },
   { immediate: true }
@@ -4886,7 +4886,7 @@ onBeforeUnmount(() => {
 
 .editor-component .mu-container {
   padding-top: var(--editorContentTopPadding, 40px);
-  padding-bottom: var(--editorBottomOverscrollPadding, 48vh);
+  padding-bottom: var(--editorBottomOverscrollPadding, 100vh);
 }
 
 .editor-component .mu-editor {

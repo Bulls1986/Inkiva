@@ -34,7 +34,16 @@
         class="pref-page-search-empty"
         data-testid="pref-page-search-empty"
       >
-        {{ t('preferences.search.noMatches') }}
+        <span>{{ t('preferences.search.noMatches') }}</span>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          data-testid="pref-page-search-clear"
+          @click="pageSearchQuery = ''"
+        >
+          {{ t('preferences.search.clearSearch') }}
+        </el-button>
       </div>
     </div>
   </div>
@@ -244,6 +253,9 @@ onMounted(() => {
   & .pref-page-search {
     padding: 12px 48px 0;
     background: var(--surface-editor);
+    & .el-input {
+      max-width: 420px;
+    }
   }
 
   & .pref-content.frameless .pref-page-search {
@@ -256,6 +268,10 @@ onMounted(() => {
   }
 
   & .pref-page-search-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
     padding: 24px 48px;
     color: var(--text-tertiary);
     font-size: var(--font-size-ui);

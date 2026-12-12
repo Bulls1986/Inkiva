@@ -44,33 +44,6 @@ const cancelFrame = (handle: number): void => {
 const getMaxScrollTop = (container: HTMLElement): number =>
   Math.max(0, container.scrollHeight - container.clientHeight)
 
-export const getBottomPaddingPx = (container: HTMLElement): number => {
-  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return 0
-  const target = resolveContentRoot(container) ?? container
-  const raw = window.getComputedStyle(target).paddingBottom
-  const parsed = Number.parseFloat(raw)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
-}
-
-export const computeEffectiveScrollRatio = (
-  container: HTMLElement,
-  bottomPaddingPx = getBottomPaddingPx(container)
-): number => {
-  const effectiveRange = Math.max(0, container.scrollHeight - container.clientHeight - bottomPaddingPx)
-  if (effectiveRange <= 0) return 0
-  return Math.min(1, Math.max(0, container.scrollTop / effectiveRange))
-}
-
-export const resolveEffectiveScrollTop = (
-  container: HTMLElement,
-  ratio: number,
-  bottomPaddingPx = getBottomPaddingPx(container)
-): number => {
-  const effectiveRange = Math.max(0, container.scrollHeight - container.clientHeight - bottomPaddingPx)
-  const clampedRatio = Math.min(1, Math.max(0, ratio))
-  return Math.round(effectiveRange * clampedRatio)
-}
-
 const resolveContentRoot = (container: HTMLElement): HTMLElement | null => {
   for (const child of Array.from(container.children)) {
     if (child instanceof HTMLElement && child.classList.contains('mu-container')) return child

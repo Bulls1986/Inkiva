@@ -4,6 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { registerCliHandlers } from '../../../src/main/ipc/cli'
 import helpMenu from '../../../src/main/menu/templates/help'
 import { createCliPathController } from '../../../src/renderer/src/prefComponents/general/cliPathController'
+import { normalizeCliInstallOptions } from '../../../src/main/ipc/cli'
 import enLocale from '../../../static/locales/en.json'
 import zhLocale from '../../../static/locales/zh-CN.json'
 import type { CliActionResult, CliInstallStatus } from '../../../src/shared/types/cli'
@@ -155,11 +156,38 @@ describe('BL-026 CLI PATH IPC, menu, and UI', () => {
     expect(cliSectionVue).toContain('data-testid="cli-uninstall-btn"')
     expect(cliSectionVue).toContain('data-testid="cli-restriction-note"')
     expect(cliSectionVue).toContain('data-testid="cli-conflict-note"')
+    expect(cliSectionVue).not.toContain('--status-warning')
+    expect(cliSectionVue).not.toContain('--surface-code-inline')
+    expect(cliSectionVue).toContain('var(--color-warning-text)')
+    expect(cliSectionVue).toContain('var(--color-success-text)')
     expect(commandsSrc).toContain("id: 'cli.install'")
     expect(commandsSrc).toContain("id: 'cli.uninstall'")
+    expect(commandsSrc).toContain('if (!isLinux)')
+    expect(commandsSrc).toContain("t('commands.cli.install')")
     expect(descSrc).toContain("'cli.install': 'commands.cli.install'")
     expect(descSrc).toContain("'cli.uninstall': 'commands.cli.uninstall'")
     expect(enLocale.commands.cli.install).toBeTruthy()
     expect(zhLocale.commands.cli.install).toBeTruthy()
+  })
+
+  it('whitelists renderer CLI install options in main IPC handler', () => {
+    expect(normalizeCliInstallOptions(null)).toBeUndefined()
+    expect(normalizeCliInstallOptions('bad')).toBeUndefined()
+    expect(
+      normalizeCliInstallOptions({
+        targetScope: 'system',
+        confirmShellProfileUpdate: true,
+        unexpectedFlag: 'drop-me'
+      })
+    ).toEqual({
+      targetScope: 'system',
+      confirmShellProfileUpdate: true
+    })
+    expect(
+      normalizeCliInstallOptions({
+        targetScope: 'root',
+        confirmShellProfileUpdate: 'yes'
+      })
+    ).toBeUndefined()
   })
 })

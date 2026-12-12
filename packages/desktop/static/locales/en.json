@@ -724,7 +724,8 @@
         "openedFilesInSidebar": "Whether to show opened files in the sidebar."
       },
       "filterPagePlaceholder": "Filter settings in this section (English or localized)",
-      "noMatches": "No matching settings found"
+      "noMatches": "No matching settings found",
+      "clearSearch": "Clear search"
     },
     "categories": {
       "general": "General",
@@ -895,7 +896,7 @@
         "wrapCodeBlocks": "Wrap code blocks",
         "wordCountExcludeFrontmatter": "Exclude YAML frontmatter from word count",
         "editorBottomOverscroll": "Bottom overscroll padding",
-        "editorBottomOverscrollNotes": "Keep extra overscroll space below the last line in WYSIWYG and Source modes.",
+        "editorBottomOverscrollNotes": "Keep ample overscroll space (100vh) below the last line; disable for compact bottom padding.",
         "editorAutoNumberingHeadings": "Live heading numbering",
         "editorAutoNumberingHeadingsNotes": "Render hierarchical numbers on H2–H6 headings (skipping H1) without modifying Markdown."
       }

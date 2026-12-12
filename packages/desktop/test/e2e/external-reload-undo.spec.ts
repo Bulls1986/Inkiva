@@ -146,14 +146,7 @@ test.describe('External disk reload — stale WYSIWYG scroll range is removed', 
       // document has settled.
       expect(metrics.inlinePaddingBottom).toBe('')
       // At the end, only the intentional base padding may remain below content.
-      // With 48vh bottom overscroll, a very short document may fit entirely
-      // inside the viewport (maxScrollTop === 0); otherwise bottomGap must
-      // stay bounded by basePaddingBottom.
-      if (metrics.maxScrollTop > 0) {
-        expect(metrics.bottomGap).toBeLessThanOrEqual(metrics.basePaddingBottom + 40)
-      } else {
-        expect(metrics.maxScrollTop).toBe(0)
-      }
+      expect(metrics.bottomGap).toBeLessThanOrEqual(metrics.basePaddingBottom + 40)
       expect(metrics.scrollTop).toBe(metrics.maxScrollTop)
     } finally {
       await app.close()

@@ -45,13 +45,13 @@ const expectedHeadingAtViewport = (page: Page): Promise<string> =>
       .map((node) => ({ node, rect: node.getBoundingClientRect() }))
       .sort((left, right) => left.rect.top - right.rect.top)
 
-    // Align the viewport probe with the outline activation line (`containerTop + 40`).
-    // When `padding-bottom` is 48vh, jumping to a scroll ratio can leave the
-    // previous section's trailing line peeking into the top 8..40px band while
-    // the next heading is already at or above the 40px activation line.
+    // The editor intentionally keeps one viewport of bottom writing space
+    // (`padding-bottom: 100vh`). When the scrollbar is at the physical end there
+    // may be no Markdown block inside the viewport; the active outline heading is
+    // then the heading owning the nearest preceding logical block.
     const candidate = blocks.find(({ rect }) =>
-      rect.bottom > viewport.top + 40 && rect.top < viewport.bottom
-    )?.node ?? [...blocks].reverse().find(({ rect }) => rect.bottom <= viewport.top + 40)?.node
+      rect.bottom > viewport.top + 8 && rect.top < viewport.bottom
+    )?.node ?? [...blocks].reverse().find(({ rect }) => rect.bottom <= viewport.top + 8)?.node
     if (!candidate) return ''
 
     const text = candidate.textContent ?? ''

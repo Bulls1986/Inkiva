@@ -51,7 +51,16 @@
         class="keybindings-search-empty"
         data-testid="keybindings-search-empty"
       >
-        {{ t('preferences.keybindings.noMatches') }}
+        <span>{{ t('preferences.keybindings.noMatches') }}</span>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          data-testid="keybindings-search-clear"
+          @click="searchQuery = ''"
+        >
+          {{ t('preferences.search.clearSearch') }}
+        </el-button>
       </div>
       <el-table
         v-else
@@ -155,6 +164,8 @@ import Separator from '../common/separator/index.vue'
 import KeyInputDialog from './key-input-dialog.vue'
 import KeybindingConfigurator from './KeybindingConfigurator'
 import { filterKeybindings } from './filterKeybindings'
+import type { KeybindingSearchItem } from './filterKeybindings'
+import { getEnglishCommandDescriptionById } from '@/commands/descriptions'
 import type { UiKeybinding } from './KeybindingConfigurator'
 import type { ShortcutStyle } from '@shared/types/preferences'
 import notice from '@/services/notification'
@@ -169,8 +180,14 @@ const keybindingConfigurator = ref<KeybindingConfigurator | null>(null)
 const selectedShortcutId = ref<string | null>(null)
 const keybindingList = ref<UiKeybinding[]>([])
 const searchQuery = ref<string>('')
+const searchableKeybindingList = computed<KeybindingSearchItem[]>(() =>
+  keybindingList.value.map((entry) => ({
+    ...entry,
+    englishDescription: getEnglishCommandDescriptionById(entry.id)
+  }))
+)
 const filteredKeybindingList = computed(() =>
-  filterKeybindings(keybindingList.value, searchQuery.value)
+  filterKeybindings(searchableKeybindingList.value, searchQuery.value)
 )
 const shortcutStyle = ref<ShortcutStyle>('typora')
 const styleChangeInProgress = ref<boolean>(false)
@@ -460,6 +477,10 @@ const dumpKeyboardInformation = (): void => {
   max-width: 420px;
 }
 .pref-keybindings .keybindings-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   padding: 24px 0;
   color: var(--text-tertiary);
   font-size: var(--font-size-ui);

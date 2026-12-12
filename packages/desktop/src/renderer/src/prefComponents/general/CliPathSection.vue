@@ -11,7 +11,10 @@
         data-testid="cli-path-section"
       >
         <div class="cli-status-row">
-          <span class="cli-status-label">{{ statusLabel }}</span>
+          <span
+            class="cli-status-label"
+            :class="statusBadgeClass"
+          >{{ statusLabel }}</span>
           <code
             v-if="cliStatus?.targetPath"
             class="cli-target-path"
@@ -136,6 +139,13 @@ const statusLabel = computed(() => {
   return t('preferences.general.cli.statusNotInstalled')
 })
 
+const statusBadgeClass = computed(() => {
+  const status = cliStatus.value?.status
+  if (status === 'installed') return 'cli-status-label--installed'
+  if (status === 'broken-path' || status === 'conflict') return 'cli-status-label--warning'
+  return 'cli-status-label--neutral'
+})
+
 const showInstallButton = computed(() => {
   const status = cliStatus.value?.status
   return status !== 'installed' && status !== 'conflict'
@@ -177,15 +187,32 @@ onMounted(() => {
   font-size: var(--font-size-ui);
   color: var(--text-primary);
   font-weight: 500;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.cli-status-label--installed {
+  color: var(--color-success-text);
+  background: var(--color-success-soft);
+}
+
+.cli-status-label--warning {
+  color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+}
+
+.cli-status-label--neutral {
+  color: var(--text-secondary);
+  background: var(--surface-chrome);
 }
 
 .cli-target-path,
 .cli-manual-command {
   font-size: var(--font-size-secondary);
   color: var(--text-secondary);
-  background: var(--surface-code-inline, rgba(127, 127, 127, 0.12));
+  background: var(--markdown-surface-code, var(--surface-chrome));
   padding: 2px 6px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   word-break: break-all;
   user-select: text;
 }
@@ -198,7 +225,10 @@ onMounted(() => {
 }
 
 .cli-note--warning {
-  color: var(--status-warning, #d97706);
+  color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
 }
 
 .cli-actions {

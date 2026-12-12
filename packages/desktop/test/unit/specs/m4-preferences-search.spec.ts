@@ -73,9 +73,12 @@ describe('BL-027d preferences and keybindings real-time search', () => {
 
     expect(preferenceVue).toContain('data-testid="pref-page-search-input"')
     expect(preferenceVue).toContain('data-testid="pref-page-search-empty"')
+    expect(preferenceVue).toContain('data-testid="pref-page-search-clear"')
     expect(preferenceVue).toContain('clearable')
     expect(keybindingsVue).toContain('data-testid="keybindings-search-input"')
     expect(keybindingsVue).toContain('data-testid="keybindings-search-empty"')
+    expect(keybindingsVue).toContain('data-testid="keybindings-search-clear"')
+    expect(keybindingsVue).toContain('englishDescription')
     expect(keybindingsVue).toContain('clearable')
     expect(sidebarVue).toContain('clearable')
 
@@ -87,5 +90,7 @@ describe('BL-027d preferences and keybindings real-time search', () => {
     expect(zhLocale.preferences.search.filterPagePlaceholder).toBeTruthy()
     expect(enLocale.preferences.search.noMatches).toBeTruthy()
     expect(zhLocale.preferences.search.noMatches).toBeTruthy()
+    expect(enLocale.preferences.search.clearSearch).toBeTruthy()
+    expect(zhLocale.preferences.search.clearSearch).toBeTruthy()
   })
 })

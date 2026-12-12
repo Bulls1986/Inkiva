@@ -224,7 +224,7 @@
         />
       </template>
     </compound>
-    <cli-path-section />
+    <cli-path-section v-if="!isLinux" />
   </div>
 </template>
 
@@ -241,7 +241,7 @@ import Bool from '../common/bool/index.vue'
 import textBox from '../common/textBox/index.vue'
 import PreferenceStatus from '../common/preferenceStatus.vue'
 import CliPathSection from './CliPathSection.vue'
-import { isOsx } from '@/util'
+import { isLinux, isOsx } from '@/util'
 
 import {
   getTitleBarStyleOptions,
