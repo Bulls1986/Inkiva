@@ -55,7 +55,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
     `const { _defineComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
       useEditorStore, usePreferencesStore, storeToRefs, codeMirror,
       setCursorAtFirstLine, setTextDirection, getWordCount, adjustCursor, bus,
-      SourceSnapshotScheduler } = __deps
+      SourceSnapshotScheduler, resolveSourceLanguageMode } = __deps
     ${js}
     return module.exports`
   ) as (deps: Record<string, unknown>, exports: object, module: object) => SetupModule
@@ -78,6 +78,7 @@ const makeDeps = (over: Record<string, unknown> = {}) => ({
   codeMirror: () => ({}),
   setCursorAtFirstLine: vi.fn(),
   setTextDirection: () => {},
+  resolveSourceLanguageMode: () => 'markdown-math',
   getWordCount: () => 0,
   adjustCursor: (c: unknown) => c,
   bus: { on: () => {}, off: () => {}, emit: () => {} },

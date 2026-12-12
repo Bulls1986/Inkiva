@@ -16,7 +16,11 @@ export const MARKDOWN_EXTENSIONS: readonly string[] = Object.freeze([
   'mdtext',
   'mdx',
   'text',
-  'txt'
+  'txt',
+  'json',
+  'yaml',
+  'yml',
+  'toml'
 ])
 
 export const MARKDOWN_INCLUSIONS: readonly string[] = Object.freeze(

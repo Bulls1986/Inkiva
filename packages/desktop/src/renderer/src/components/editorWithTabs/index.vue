@@ -20,7 +20,7 @@
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
         <editor
-          v-if="!isExtremeDocument"
+          v-if="!isExtremeDocument && !isPlainTextDocument"
           :markdown="props.markdown"
           :cursor="props.cursor"
           :text-direction="props.textDirection"
@@ -46,7 +46,7 @@
           />
         </div>
         <source-code
-          v-if="sourceCode && !isExtremeDocument"
+          v-if="(sourceCode || isPlainTextDocument) && !isExtremeDocument"
           :markdown="props.markdown"
           :muya-index-cursor="props.muyaIndexCursor"
           :text-direction="props.textDirection"
@@ -80,6 +80,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
+import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { rendererPerformance } from '@/services/performance/runtime'
 import bus from '../../bus'
 import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPerformance'
@@ -121,6 +122,7 @@ const { currentFile, tabs, tabLifecycle } = storeToRefs(editorStore)
 const { splitEditor, splitTabId } = storeToRefs(layoutStore)
 
 const isExtremeDocument = computed(() => shouldUseDegradedLargeDocumentMode(props.markdown))
+const isPlainTextDocument = computed(() => isPlainTextDocumentPath(currentFile.value?.pathname))
 const degradedEditorRef = ref<HTMLElement | null>(null)
 let degradedPerformanceGeneration = 0
 
@@ -159,7 +161,7 @@ const applySourceModeIntent = (intent: PendingSourceModeIntent): void => {
   const file = currentFile.value
   if (!file || file.id !== intent.documentId) return
 
-  if (isExtremeDocument.value) {
+  if (isExtremeDocument.value || (isPlainTextDocument.value && !intent.target)) {
     reconcileSourceModeMenu()
     return
   }

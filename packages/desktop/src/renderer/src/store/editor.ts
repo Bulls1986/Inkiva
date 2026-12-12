@@ -14,6 +14,7 @@ import {
   QuickOpenCommand,
   TrailingNewlineCommand
 } from '../commands'
+import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { defineStore } from 'pinia'
 import { ElMessageBox } from 'element-plus'
 import { h } from 'vue'
@@ -559,8 +560,9 @@ export const useEditorStore = defineStore('editor', {
       this.UPDATE_LINE_ENDING_MENU()
       this._syncClosedTabsMenuState()
       if (currentFile) {
-        const restoredSourceMode =
-          typeof currentFile.sourceCodeMode === 'boolean'
+        const restoredSourceMode = isPlainTextDocumentPath(currentFile.pathname)
+          ? true
+          : typeof currentFile.sourceCodeMode === 'boolean'
             ? currentFile.sourceCodeMode
             : preferencesStore.sourceCodeModeEnabled
         currentFile.sourceCodeMode = restoredSourceMode
@@ -1898,8 +1900,9 @@ export const useEditorStore = defineStore('editor', {
           anchorHeadingSlug: currentFile.viewportAnchorSlug ?? undefined
         })
 
-        const targetSourceMode =
-          typeof currentFile.sourceCodeMode === 'boolean'
+        const targetSourceMode = isPlainTextDocumentPath(currentFile.pathname)
+          ? true
+          : typeof currentFile.sourceCodeMode === 'boolean'
             ? currentFile.sourceCodeMode
             : preferencesStore.sourceCodeModeEnabled
         currentFile.sourceCodeMode = targetSourceMode
@@ -2634,7 +2637,9 @@ export const useEditorStore = defineStore('editor', {
           persistentOptions as Record<string, unknown>
         )
       )
-      if (typeof docState.sourceCodeMode !== 'boolean') {
+      if (isPlainTextDocumentPath(docState.pathname)) {
+        docState.sourceCodeMode = true
+      } else if (typeof docState.sourceCodeMode !== 'boolean') {
         docState.sourceCodeMode = usePreferencesStore().sourceCode
       }
       if (typeof (options as { isReadOnly?: unknown }).isReadOnly === 'boolean') {
