@@ -109,3 +109,43 @@ test('Context isolates event listener errors and supports bail()', () => {
   assert.equal(result, 'ok:7')
   assert.equal(errors.length, 1)
 })
+
+test('Service activates after ES2022 class field initialization so start() and inject consumers see initialized fields', () => {
+  class FieldService extends Service<Record<string, never>> {
+    private readonly items = new Map<string, number>()
+
+    constructor(ctx: Context) {
+      super(ctx, 'svc', {})
+    }
+
+    start() {
+      this.items.set('boot', 1)
+    }
+
+    getCount(key: string): number | undefined {
+      return this.items.get(key)
+    }
+
+    setCount(key: string, value: number): void {
+      this.items.set(key, value)
+    }
+  }
+
+  const ctx = new Context()
+  let observedBoot: number | undefined
+  let observedAfter: number | undefined
+
+  ctx.plugin(
+    inject(['svc'], (childCtx) => {
+      const svc = childCtx.get<FieldService>('svc')!
+      observedBoot = svc.getCount('boot')
+      svc.setCount('consumer', 2)
+      observedAfter = svc.getCount('consumer')
+    })
+  )
+
+  ctx.plugin(FieldService, {})
+  assert.equal(observedBoot, 1)
+  assert.equal(observedAfter, 2)
+  ctx.dispose()
+})

@@ -41,6 +41,9 @@ jobs:
       - name: Run Doc-Core Unit Tests
         run: pnpm test:doc-core
 
+      - name: Run Kernel Unit Tests
+        run: pnpm run test:kernel
+
       - name: Build CLI and MCP Packages
         run: pnpm run build:cli-mcp
 

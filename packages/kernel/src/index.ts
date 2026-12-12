@@ -138,21 +138,6 @@ export abstract class Service<C = unknown> {
     this.ctx = ctx
     this.name = name
     this.config = config
-    ctx.provide(name, this)
-    const startResult = this.start?.()
-    if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
-      ;(startResult as Promise<void>).catch((err) => {
-        ctx.reportError(err, `service(${name}).start`)
-      })
-    }
-    ctx.effect(() => {
-      const stopResult = this.stop?.()
-      if (stopResult && typeof (stopResult as Promise<void>).catch === 'function') {
-        ;(stopResult as Promise<void>).catch((err) => {
-          ctx.reportError(err, `service(${name}).stop`)
-        })
-      }
-    })
   }
 
   start?(): void | Promise<void>
@@ -292,8 +277,30 @@ export class Context {
       try {
         if (isServiceConstructor(plugin)) {
           const ServiceCtor = plugin
-          const _serviceInstance = new ServiceCtor(childCtx, config as C)
-          void _serviceInstance
+          const serviceInstance = new ServiceCtor(childCtx, config as C)
+          try {
+            const startResult = serviceInstance.start?.()
+            if (startResult && typeof (startResult as Promise<void>).catch === 'function') {
+              ;(startResult as Promise<void>).catch((err) => {
+                childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+              })
+            }
+          } catch (err) {
+            childCtx.reportError(err, `service(${serviceInstance.name}).start`)
+          }
+          childCtx.provide(serviceInstance.name, serviceInstance)
+          childCtx.effect(() => {
+            try {
+              const stopResult = serviceInstance.stop?.()
+              if (stopResult && typeof (stopResult as Promise<void>).catch === 'function') {
+                ;(stopResult as Promise<void>).catch((err) => {
+                  childCtx.reportError(err, `service(${serviceInstance.name}).stop`)
+                })
+              }
+            } catch (err) {
+              childCtx.reportError(err, `service(${serviceInstance.name}).stop`)
+            }
+          })
         } else {
           const maybeDisposer = plugin(childCtx, config as C)
           if (typeof maybeDisposer === 'function') {
