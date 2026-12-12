@@ -428,6 +428,7 @@ export const PREVIEW_DOMPURIFY_CONFIG = {
     // sanitizes the style values themselves.
     FORBID_ATTR: ['contenteditable'],
     ALLOW_DATA_ATTR: false,
+    ADD_ATTR: ['open'],
     USE_PROFILES: {
         html: true,
         svg: true,

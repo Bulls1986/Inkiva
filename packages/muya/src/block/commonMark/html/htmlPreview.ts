@@ -22,6 +22,7 @@ export function isEmptyHtmlBlock(html: string): boolean {
 
 class HTMLPreview extends Parent {
     private _html: string;
+    private _detailsOpenState = new Map<number, boolean>();
 
     static override blockName = 'html-preview';
 
@@ -46,18 +47,92 @@ class HTMLPreview extends Parent {
             contenteditable: 'false',
         };
         this.createDomNode();
+        this._bindDetailsEvents();
         this.update();
     }
 
+    private _bindDetailsEvents() {
+        if (!this.domNode)
+            return;
+
+        this.muya.eventCenter.attachDOMEvent(this.domNode, 'click', (event: Event) => {
+            const target = event.target as HTMLElement | null;
+            if (!target || !this.domNode)
+                return;
+
+            const editBtn = target.closest('.mu-html-details-edit-btn');
+            if (editBtn && this.domNode.contains(editBtn)) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!this.muya.options?.readOnly && this.parent) {
+                    const cursorBlock = this.parent.firstContentInDescendant();
+                    this.parent.active = true;
+                    cursorBlock?.setCursor(0, 0, true);
+                }
+                return;
+            }
+
+            const summary = target.closest('summary');
+            if (summary && this.domNode.contains(summary)) {
+                const details = summary.closest('details') as HTMLDetailsElement | null;
+                if (details && this.domNode.contains(details)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    details.open = !details.open;
+                    const detailsList = Array.from(this.domNode.querySelectorAll('details'));
+                    const idx = detailsList.indexOf(details);
+                    if (idx !== -1)
+                        this._detailsOpenState.set(idx, details.open);
+                }
+            }
+        });
+
+        this.muya.eventCenter.attachDOMEvent(this.domNode, 'dblclick', (event: Event) => {
+            if (this.muya.options?.readOnly)
+                return;
+            const target = event.target as HTMLElement | null;
+            if (!target || !this.domNode)
+                return;
+            if (target.closest('summary') || target.closest('.mu-html-details-edit-btn'))
+                return;
+            const details = target.closest('details');
+            if (details && this.domNode.contains(details) && this.parent) {
+                event.preventDefault();
+                event.stopPropagation();
+                const cursorBlock = this.parent.firstContentInDescendant();
+                this.parent.active = true;
+                cursorBlock?.setCursor(0, 0, true);
+            }
+        });
+    }
+
+    expandDetailsForMatch(): boolean {
+        if (!this.domNode)
+            return false;
+        const detailsList = Array.from(this.domNode.querySelectorAll('details'));
+        let expanded = false;
+        detailsList.forEach((details, idx) => {
+            if (!details.open) {
+                details.open = true;
+                this._detailsOpenState.set(idx, true);
+                expanded = true;
+            }
+        });
+        return expanded;
+    }
+
     update(html = this._html) {
-        if (this._html !== html)
+        if (this._html !== html) {
             this._html = html;
+            this._detailsOpenState.clear();
+        }
 
         const { disableHtml } = this.muya.options;
         const htmlContent = sanitize(html, PREVIEW_DOMPURIFY_CONFIG, disableHtml) as string;
 
         // handle empty html bock
         if (isEmptyHtmlBlock(htmlContent)) {
+            this.domNode!.classList.remove('mu-html-preview-details');
             this.domNode!.innerHTML
                 = `<div class="${CLASS_NAMES.MU_EMPTY}">&lt;Empty HTML Block&gt;</div>`;
         }
@@ -74,6 +149,28 @@ class HTMLPreview extends Parent {
 
             this.domNode!.innerHTML
                 = doc.documentElement!.querySelector('body')!.innerHTML;
+
+            const detailsList = Array.from(this.domNode!.querySelectorAll('details'));
+            if (detailsList.length > 0) {
+                this.domNode!.classList.add('mu-html-preview-details');
+                detailsList.forEach((details, idx) => {
+                    const saved = this._detailsOpenState.get(idx);
+                    if (typeof saved === 'boolean')
+                        details.open = saved;
+                });
+                if (!this.muya.options?.readOnly) {
+                    const editBtn = document.createElement('button');
+                    editBtn.type = 'button';
+                    editBtn.className = 'mu-html-details-edit-btn';
+                    editBtn.title = 'Edit HTML';
+                    editBtn.setAttribute('aria-label', 'Edit HTML');
+                    editBtn.textContent = 'HTML';
+                    this.domNode!.appendChild(editBtn);
+                }
+            }
+            else {
+                this.domNode!.classList.remove('mu-html-preview-details');
+            }
         }
     }
 

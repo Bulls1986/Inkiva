@@ -1555,6 +1555,89 @@ figure.mu-html-block.mu-disable-html-render .mu-html-preview {
     display: none;
 }
 
+figure.mu-html-block .mu-html-preview-details {
+    position: relative;
+}
+
+figure.mu-html-block .mu-html-preview details {
+    padding: 8px 12px;
+    color: var(--text-primary);
+    background: var(--surface-chrome);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+}
+
+figure.mu-html-block .mu-html-preview details + details {
+    margin-top: 8px;
+}
+
+figure.mu-html-block .mu-html-preview summary {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 2px 48px 2px 0;
+    color: var(--text-primary);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 4px;
+}
+
+figure.mu-html-block .mu-html-preview summary::-webkit-details-marker {
+    display: none;
+}
+
+figure.mu-html-block .mu-html-preview summary::before {
+    display: inline-block;
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+    font-size: 0.85em;
+    content: '▸';
+    transition: transform 0.15s ease;
+}
+
+figure.mu-html-block .mu-html-preview details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+figure.mu-html-block .mu-html-preview summary:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+figure.mu-html-block .mu-html-preview details[open] > summary {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    padding: 2px 6px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.4;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+figure.mu-html-block .mu-html-preview-details:hover .mu-html-details-edit-btn,
+figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn:focus-visible {
+    opacity: 1;
+}
+
+figure.mu-html-block .mu-html-preview .mu-html-details-edit-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 /* math block and diagram */
 figure.mu-math-block,
 figure.mu-diagram-block {

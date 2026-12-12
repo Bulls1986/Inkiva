@@ -389,3 +389,51 @@
     background: #ffffff;
     border-radius: 4px;
 }
+
+.markdown-body details {
+    margin: 12px 0;
+    padding: 8px 12px;
+    color: var(--text-primary, #24292f);
+    background: var(--surface-chrome, #f6f8fa);
+    border: 1px solid var(--border-subtle, #d0d7de);
+    border-radius: 6px;
+}
+
+.markdown-body details > summary {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 2px 0;
+    color: var(--text-primary, #24292f);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.markdown-body details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.markdown-body details > summary::before {
+    display: inline-block;
+    flex: 0 0 auto;
+    color: var(--text-secondary, #57606a);
+    font-size: 0.85em;
+    content: '▸';
+}
+
+.markdown-body details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.markdown-body details > summary:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring, 0 0 0 2px rgb(9 105 218 / 35%));
+}
+
+.markdown-body details[open] > summary {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-subtle, #d0d7de);
+}
