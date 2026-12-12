@@ -190,6 +190,8 @@
     "tokenTooltip": "离线启发式 Token 估算，仅供 AI 上下文预算参考（点击复制路径行号引用）",
     "tokenCopied": "已复制引用",
     "sourceModeExit": "源码模式 · 退出",
+    "plainTextMode": "纯文本模式",
+    "plainTextTooltip": "非 Markdown 纯文本工程文件（.json / .yaml / .toml / .txt），直通源码编辑器",
     "readOnlyBadge": "只读",
     "editableBadge": "可编辑",
     "readOnlyTooltip": "当前为只读模式（点击解锁）",

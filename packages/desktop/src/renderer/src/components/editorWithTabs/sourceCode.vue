@@ -19,6 +19,7 @@ import codeMirror, {
   setTextDirection
 } from '../../codeMirror'
 import { clampLineNumber } from '../../util/lineNavigation'
+import { resolveSourceLanguageMode } from '@shared/plainTextFiles'
 import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
@@ -681,6 +682,7 @@ onMounted(() => {
     lineWrapping: !degraded,
     styleActiveLine: true,
     direction: textDirection,
+    tabSize: preferencesStore.tabSize,
     viewportMargin: degraded ? EXTREME_DOCUMENT_VIEWPORT_MARGIN : Infinity,
     lineNumberFormatter (line: number) {
       if (line % 10 === 0 || line === 1) {
@@ -713,9 +715,22 @@ onMounted(() => {
   if (!container) return
   const codeMirrorInstance = codeMirror(container, codeMirrorConfig)
 
-  // `markdown-math` keeps `$...$` and `$$...$$` math spans out of Markdown emphasis.
-  codeMirrorInstance.setOption('mode', 'markdown-math')
+  codeMirrorInstance.setOption('mode', resolveSourceLanguageMode(currentTab.value?.pathname))
   codeMirrorInstance.setOption('readOnly', Boolean(currentTab.value?.isReadOnly))
+
+  watch(
+    () => currentTab.value?.pathname,
+    (nextPath) => {
+      editor.value?.setOption('mode', resolveSourceLanguageMode(nextPath))
+    }
+  )
+
+  watch(
+    () => preferencesStore.tabSize,
+    (nextTabSize) => {
+      editor.value?.setOption('tabSize', nextTabSize)
+    }
+  )
 
   codeMirrorInstance.on('contextmenu', (_cm, event) => {
     const e = event as Event
