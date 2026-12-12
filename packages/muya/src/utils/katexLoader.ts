@@ -34,8 +34,18 @@ export function resolveKatexMacros(raw: unknown): Record<string, string> {
     return resolved;
 }
 
+function isEmptyMacroMap(raw: unknown): boolean {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        return true;
+    for (const key in raw as Record<string, unknown>) {
+        if (Object.hasOwn(raw as object, key))
+            return false;
+    }
+    return true;
+}
+
 export function getKatexMacrosCacheKey(raw: unknown): string {
-    if (!raw || (typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length === 0))
+    if (isEmptyMacroMap(raw))
         return '';
     const resolved = resolveKatexMacros(raw);
     const keys = Object.keys(resolved).sort();
@@ -55,7 +65,7 @@ export function renderKatexString(
     } = {},
 ): string {
     const { macros: rawMacros, ...restOptions } = options;
-    if (!rawMacros || (typeof rawMacros === 'object' && !Array.isArray(rawMacros) && Object.keys(rawMacros).length === 0)) {
+    if (isEmptyMacroMap(rawMacros)) {
         return katex.renderToString(math, {
             ...restOptions,
             maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
