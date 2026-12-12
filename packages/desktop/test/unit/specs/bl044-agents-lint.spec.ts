@@ -180,19 +180,36 @@ describe('BL-044 Agent Spec Lint (@inkiva/kernel plugin & rules)', () => {
 
   it('safely checks relative paths on disk without allowing root escape', async() => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-bl044-'))
-    tempDirs.push(root)
+    const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-bl044-out-'))
+    tempDirs.push(root, outsideDir)
     const docsDir = path.join(root, 'docs')
+    const subDir = path.join(root, 'sub')
+    const scriptsDir = path.join(root, 'scripts')
     await fs.mkdir(docsDir, { recursive: true })
+    await fs.mkdir(subDir, { recursive: true })
+    await fs.mkdir(scriptsDir, { recursive: true })
     await fs.writeFile(path.join(docsDir, 'arch.md'), '# Arch', 'utf8')
+    await fs.writeFile(path.join(scriptsDir, 'verify.ts'), 'export {}', 'utf8')
+    await fs.writeFile(path.join(outsideDir, 'secret.txt'), 'secret', 'utf8')
     const agentFile = path.join(root, 'AGENTS.md')
+    const subAgentFile = path.join(subDir, 'AGENTS.md')
+    const readmeFile = path.join(root, 'README.md')
+    const outsideAgentFile = path.join(outsideDir, 'AGENTS.md')
     await fs.writeFile(agentFile, '# Agent', 'utf8')
+    await fs.writeFile(subAgentFile, '# Sub Agent', 'utf8')
+    await fs.writeFile(readmeFile, '# Readme', 'utf8')
+    await fs.writeFile(outsideAgentFile, '# Outside Agent', 'utf8')
+
+    // Symlink pointing outside workspaceRoot
+    await fs.symlink(path.join(outsideDir, 'secret.txt'), path.join(root, 'escape-link.txt'))
 
     const res = await checkRelativePathsFromDocument(root, agentFile, [
       'docs/arch.md',
       './docs/arch.md',
       'docs/missing.md',
       '../../etc/passwd',
-      '/etc/passwd'
+      '/etc/passwd',
+      'escape-link.txt'
     ])
 
     expect(res['docs/arch.md']).toBe(true)
@@ -200,5 +217,22 @@ describe('BL-044 Agent Spec Lint (@inkiva/kernel plugin & rules)', () => {
     expect(res['docs/missing.md']).toBe(false)
     expect(res['../../etc/passwd']).toBe(false)
     expect(res['/etc/passwd']).toBe(false)
+    expect(res['escape-link.txt']).toBe(false)
+
+    // Repo-root relative fallback for nested AGENTS.md inside workspaceRoot
+    const nestedRes = await checkRelativePathsFromDocument(root, subAgentFile, [
+      'scripts/verify.ts',
+      './scripts/verify.ts'
+    ])
+    expect(nestedRes['scripts/verify.ts']).toBe(true)
+    expect(nestedRes['./scripts/verify.ts']).toBe(false)
+
+    // Rejects non-Agent spec files (e.g. README.md)
+    const nonSpecRes = await checkRelativePathsFromDocument(root, readmeFile, ['docs/arch.md'])
+    expect(nonSpecRes).toEqual({})
+
+    // Rejects baseFilePath outside workspaceRoot (never falls back to realBaseDir)
+    const outsideRes = await checkRelativePathsFromDocument(root, outsideAgentFile, ['secret.txt'])
+    expect(outsideRes).toEqual({})
   })
 })

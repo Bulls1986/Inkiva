@@ -194,6 +194,17 @@ const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
+
+watch(agentsLintPanelOpen, (open) => {
+  if (open && reviewAnnotationsStore.panelOpen) {
+    reviewAnnotationsStore.closePanel()
+  }
+})
+watch(reviewPanelOpen, (open) => {
+  if (open && agentsLintStore.panelOpen) {
+    agentsLintStore.closePanel()
+  }
+})
 const updaterStore = useUpdaterStore()
 
 const handleReviewFileChanged = (payload: { id?: string | null; markdown?: string }): void => {

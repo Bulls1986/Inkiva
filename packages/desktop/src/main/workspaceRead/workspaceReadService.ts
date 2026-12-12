@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { WorkspaceMarkdownFileEntry } from '@shared/types/contracts'
 import type { WorkspaceFileReadResult } from '@shared/types/workspaceRead'
+import { isAgentSpecFilename } from '@shared/plugins/agentsLint/rules'
 
 export const MAX_WORKSPACE_FILES = 2000
 export const MAX_WORKSPACE_FILE_BYTES = 10 * 1024 * 1024
@@ -222,22 +223,41 @@ export async function checkRelativePathsFromDocument(
     return result
   }
 
+  let realBaseFile: string
   let realBaseDir: string
   try {
-    realBaseDir = await fs.realpath(path.dirname(baseFilePath))
+    realBaseFile = await fs.realpath(baseFilePath)
+    const baseStat = await fs.stat(realBaseFile)
+    if (!baseStat.isFile() || !isAgentSpecFilename(realBaseFile)) {
+      return result
+    }
+    realBaseDir = path.dirname(realBaseFile)
   } catch {
     return result
   }
 
   let realRoot = realBaseDir
-  if (workspaceRoot && typeof workspaceRoot === 'string' && !workspaceRoot.includes('\0')) {
+  if (workspaceRoot !== null && workspaceRoot !== undefined && workspaceRoot !== '') {
+    if (typeof workspaceRoot !== 'string' || workspaceRoot.includes('\0')) {
+      return result
+    }
     try {
       const candidateRoot = await fs.realpath(workspaceRoot)
-      if (candidateRoot === realBaseDir || isPathWithinRealRoot(candidateRoot, realBaseDir)) {
-        realRoot = candidateRoot
+      if (candidateRoot !== realBaseDir && !isPathWithinRealRoot(candidateRoot, realBaseDir)) {
+        return result
       }
+      realRoot = candidateRoot
     } catch {
-      // Fall back to document directory root when workspace root is unavailable.
+      return result
+    }
+  }
+
+  const isTargetInsideRoot = async(candidatePath: string): Promise<boolean> => {
+    try {
+      const realTarget = await fs.realpath(candidatePath)
+      return realTarget === realRoot || isPathWithinRealRoot(realRoot, realTarget)
+    } catch {
+      return false
     }
   }
 
@@ -259,13 +279,11 @@ export async function checkRelativePathsFromDocument(
       continue
     }
 
-    try {
-      const candidate = path.resolve(realBaseDir, normalized)
-      const realTarget = await fs.realpath(candidate)
-      result[trimmed] = realTarget === realRoot || isPathWithinRealRoot(realRoot, realTarget)
-    } catch {
-      result[trimmed] = false
+    let exists = await isTargetInsideRoot(path.resolve(realBaseDir, normalized))
+    if (!exists && !normalized.startsWith('.') && realRoot !== realBaseDir) {
+      exists = await isTargetInsideRoot(path.resolve(realRoot, normalized))
     }
+    result[trimmed] = exists
   }
 
   return result

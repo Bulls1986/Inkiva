@@ -129,7 +129,6 @@ export const useAgentsLintStore = defineStore('agentsLint', () => {
 
   function openPanel(): void {
     panelOpen.value = true
-    void runLintNow()
   }
 
   function closePanel(): void {

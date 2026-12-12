@@ -191,7 +191,7 @@ function formatMessage (item: AgentLintDiagnostic): string {
 .agents-lint-close {
   border: 1px solid var(--border-default, var(--editorColor10));
   background: transparent;
-  color: var(--editorColor70);
+  color: var(--text-secondary, var(--editorColor60));
   border-radius: var(--radius-sm, 4px);
   padding: 2px 8px;
   font-size: 11px;
@@ -200,8 +200,15 @@ function formatMessage (item: AgentLintDiagnostic): string {
 
 .agents-lint-btn:hover,
 .agents-lint-close:hover {
-  color: var(--editorColor);
-  background: var(--itemBgColor, var(--editorColor05));
+  color: var(--text-primary, var(--editorColor));
+  background: var(--surface-hover, var(--itemBgColor));
+}
+
+.agents-lint-btn:focus-visible,
+.agents-lint-close:focus-visible,
+.agents-lint-item-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .agents-lint-summary {
@@ -243,7 +250,7 @@ function formatMessage (item: AgentLintDiagnostic): string {
 }
 
 .agents-lint-pill.is-info {
-  color: var(--editorColor70);
+  color: var(--text-secondary, var(--editorColor60));
   background: var(--editorColor10);
 }
 
@@ -283,7 +290,7 @@ function formatMessage (item: AgentLintDiagnostic): string {
 }
 
 .agents-lint-item-btn:hover {
-  background: var(--itemBgColor, var(--editorColor05));
+  background: var(--surface-hover, var(--itemBgColor));
 }
 
 .agents-lint-severity {
@@ -305,7 +312,7 @@ function formatMessage (item: AgentLintDiagnostic): string {
 }
 
 .agents-lint-severity.is-info {
-  color: var(--editorColor70);
+  color: var(--text-secondary, var(--editorColor60));
   background: var(--editorColor10);
 }
 
