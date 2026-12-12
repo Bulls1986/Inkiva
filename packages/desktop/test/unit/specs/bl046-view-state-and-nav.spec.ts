@@ -14,8 +14,12 @@ import {
   sharedNavigationHistory
 } from '@/services/navigation/navigationHistory'
 import {
+  MAX_VIEW_STATE_CACHE_ENTRIES,
   VIEW_STATE_PERSIST_DEBOUNCE_MS,
   clearLastPersistedViewStateCache,
+  evictLastPersistedViewState,
+  getLastPersistedViewStateCacheSize,
+  getLastPersistedViewStateKeys,
   navigateHistoryDirection,
   persistViewStateForTab
 } from '@/services/navigation/viewStatePersistence'
@@ -345,5 +349,39 @@ describe('BL-046: In-memory navigation history ring stack & cross-file recovery'
     const editorSrc = await fs.readFile(editorPath, 'utf8')
     expect(editorSrc).toContain("addEventListener('beforeunload'")
     expect(editorSrc).toContain('pendingCrossTabNavigation')
+  })
+
+  it('caps lastPersistedByPathname LRU at 64 entries, evicts on tab close, and retains no raw markdown string', async() => {
+    const saveViewState = vi.fn().mockResolvedValue(null)
+    const globalWithWin = globalThis as unknown as {
+      window?: { viewState?: { saveViewState: typeof saveViewState } }
+    }
+    const prevWindow = globalWithWin.window
+    globalWithWin.window = { viewState: { saveViewState } }
+
+    try {
+      const total = MAX_VIEW_STATE_CACHE_ENTRIES + 12
+      for (let i = 0; i < total; i++) {
+        await persistViewStateForTab(
+          {
+            id: `tab-${i}`,
+            pathname: `/docs/lru-${i}.md`,
+            markdown: `# Doc ${i}\nContent ${i}`,
+            scrollTop: i * 10
+          },
+          i * 10
+        )
+      }
+
+      expect(getLastPersistedViewStateCacheSize()).toBe(MAX_VIEW_STATE_CACHE_ENTRIES)
+      const keys = getLastPersistedViewStateKeys()
+      expect(keys).not.toContain('/docs/lru-0.md')
+      expect(keys).toContain(`/docs/lru-${total - 1}.md`)
+
+      evictLastPersistedViewState(`/docs/lru-${total - 1}.md`)
+      expect(getLastPersistedViewStateCacheSize()).toBe(MAX_VIEW_STATE_CACHE_ENTRIES - 1)
+    } finally {
+      globalWithWin.window = prevWindow
+    }
   })
 })

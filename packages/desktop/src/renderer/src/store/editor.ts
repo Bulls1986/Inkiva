@@ -28,6 +28,7 @@ import { documentRevisionSnapshots } from '../services/documentRevisionSnapshot'
 import { debouncedSendBufferedState, sendBufferedState } from './bufferedState'
 import { AutosaveQueue, type AutosaveRequest } from './autosaveQueue'
 import {
+  evictLastPersistedViewState,
   extractLineColumnFromTab,
   pushNavigationLocation
 } from '../services/navigation/viewStatePersistence'
@@ -2165,6 +2166,7 @@ export const useEditorStore = defineStore('editor', {
 
       const { pathname } = file
       if (pathname) {
+        evictLastPersistedViewState(pathname)
         window.electron.ipcRenderer.send('mt::window-tab-closed', pathname)
       }
       this.SYNC_TAB_LIFECYCLE()

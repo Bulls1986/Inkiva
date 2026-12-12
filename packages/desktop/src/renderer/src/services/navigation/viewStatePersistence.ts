@@ -14,18 +14,44 @@ export interface ViewStateTabLike {
 
 let navigatingHistory = false
 
+export const MAX_VIEW_STATE_CACHE_ENTRIES = 64
+
 interface LastPersistedSignature {
   scrollTop: number
   line: number
   column: number
   anchorHeadingSlug?: string
-  markdown: string
+  markdownLength: number
+  fingerprint: number
 }
 
 const lastPersistedByPathname = new Map<string, LastPersistedSignature>()
 
+function computeFnv1aFingerprint(text: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
 export function clearLastPersistedViewStateCache(): void {
   lastPersistedByPathname.clear()
+}
+
+export function evictLastPersistedViewState(pathname: string | null | undefined): void {
+  if (pathname) {
+    lastPersistedByPathname.delete(pathname)
+  }
+}
+
+export function getLastPersistedViewStateCacheSize(): number {
+  return lastPersistedByPathname.size
+}
+
+export function getLastPersistedViewStateKeys(): string[] {
+  return [...lastPersistedByPathname.keys()]
 }
 
 export function isNavigatingHistory(): boolean {
@@ -71,6 +97,9 @@ export async function persistViewStateForTab(
       : Math.max(0, tab.scrollTop ?? 0)
   const slug = anchorHeadingSlug ?? tab.viewportAnchorSlug ?? undefined
 
+  const markdownLength = markdown.length
+  const fingerprint = computeFnv1aFingerprint(markdown)
+
   const prev = lastPersistedByPathname.get(tab.pathname)
   if (
     prev &&
@@ -78,19 +107,30 @@ export async function persistViewStateForTab(
     prev.line === line &&
     prev.column === column &&
     prev.anchorHeadingSlug === slug &&
-    prev.markdown === markdown
+    prev.markdownLength === markdownLength &&
+    prev.fingerprint === fingerprint
   ) {
+    // Refresh LRU order on hit
+    lastPersistedByPathname.delete(tab.pathname)
+    lastPersistedByPathname.set(tab.pathname, prev)
     return null
   }
 
   const contentSha256 = await computeContentSha256(markdown)
+  lastPersistedByPathname.delete(tab.pathname)
   lastPersistedByPathname.set(tab.pathname, {
     scrollTop,
     line,
     column,
     anchorHeadingSlug: slug,
-    markdown
+    markdownLength,
+    fingerprint
   })
+  while (lastPersistedByPathname.size > MAX_VIEW_STATE_CACHE_ENTRIES) {
+    const oldestKey = lastPersistedByPathname.keys().next().value
+    if (oldestKey === undefined) break
+    lastPersistedByPathname.delete(oldestKey)
+  }
 
   return window.viewState.saveViewState(tab.pathname, {
     scrollTop,
