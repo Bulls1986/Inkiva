@@ -23,6 +23,7 @@ import { registerWorkspaceReadHandlers } from './workspaceRead'
 import { registerViewStateHandlers } from './viewState'
 import { registerCssSnippetsHandlers } from './cssSnippets'
 import { registerImageExportHandlers } from './imageExport'
+import { registerTemplatesHandlers } from './templates'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -50,4 +51,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerViewStateHandlers()
   registerCssSnippetsHandlers()
   registerImageExportHandlers()
+  registerTemplatesHandlers()
 }

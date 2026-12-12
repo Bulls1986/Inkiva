@@ -19,6 +19,13 @@
         data-testid="primary-editor-pane"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
+        <frontmatter-property-bar
+          v-if="hasFrontmatterBar"
+          :markdown="props.markdown"
+          :read-only="Boolean(currentFile?.isReadOnly)"
+          @update-markdown="handleFrontmatterUpdate"
+          @switch-source="handleFrontmatterSwitchSource"
+        />
         <editor
           v-if="!isExtremeDocument && !isPlainTextDocument"
           :markdown="props.markdown"
@@ -104,6 +111,9 @@ import type { IFileState } from '@shared/types/files'
 // language/runtime dependencies out of the WYSIWYG first-paint path.
 const SourceCode = defineAsyncComponent(() => import('./sourceCode.vue'))
 const EditorSearch = defineAsyncComponent(() => import('../search/index.vue'))
+const FrontmatterPropertyBar = defineAsyncComponent(
+  () => import('../frontmatter/FrontmatterPropertyBar.vue')
+)
 
 const props = defineProps<{
   markdown: string
@@ -122,6 +132,29 @@ const { currentFile, tabs, tabLifecycle } = storeToRefs(editorStore)
 const { splitEditor, splitTabId } = storeToRefs(layoutStore)
 
 const isExtremeDocument = computed(() => shouldUseDegradedLargeDocumentMode(props.markdown))
+const hasFrontmatterBar = computed(
+  () =>
+    !props.sourceCode &&
+    !isExtremeDocument.value &&
+    !isPlainTextDocument.value &&
+    Boolean(currentFile.value) &&
+    /^(\uFEFF)?---[ \t]*\r?\n/.test(props.markdown)
+)
+
+const handleFrontmatterUpdate = (nextMarkdown: string): void => {
+  const file = currentFile.value
+  if (!file || file.isReadOnly) return
+  editorStore.LISTEN_FOR_CONTENT_CHANGE({
+    id: file.id,
+    markdown: nextMarkdown,
+    preserveTrailingNewlines: true
+  })
+  bus.emit('file-loaded', { id: file.id, markdown: nextMarkdown })
+}
+
+const handleFrontmatterSwitchSource = (): void => {
+  bus.emit('view:request-source-code-toggle')
+}
 const isPlainTextDocument = computed(() => isPlainTextDocumentPath(currentFile.value?.pathname))
 const degradedEditorRef = ref<HTMLElement | null>(null)
 let degradedPerformanceGeneration = 0
