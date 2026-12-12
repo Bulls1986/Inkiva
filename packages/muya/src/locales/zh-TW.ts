@@ -120,6 +120,7 @@ export const zhTW = {
         // preview block
         'Loading...': '載入中...',
         'Invalid Diagram Code': '圖表渲染失敗',
+        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.': '此圖表渲染器未內建以保持輕量化，可透過外掛擴充恢復，點擊編輯原始碼',
         'Retry': '重試',
         'Empty Diagram': '空圖表',
         'Input Mathematical Formula...': '輸入數學公式...',

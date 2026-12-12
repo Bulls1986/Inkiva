@@ -166,7 +166,7 @@ interface TemplatesBridge {
 }
 
 const getTemplatesBridge = (): TemplatesBridge | undefined =>
-  window.inkiva?.templates as TemplatesBridge | undefined
+  window.templates as TemplatesBridge | undefined
 
 const openTemplatesDir = async (): Promise<void> => {
   await getTemplatesBridge()?.openDir?.()
@@ -212,10 +212,10 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-lg, 10px);
-  background: var(--surface-editor, var(--editorBgColor));
+  background: var(--surface-elevated);
   color: var(--text-primary, var(--editorColor));
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-elevated, 0 12px 32px rgb(0 0 0 / 24%));
+  box-shadow: var(--elevation-floating);
   overflow: hidden;
 }
 
@@ -350,13 +350,35 @@ onMounted(async () => {
 }
 
 .template-btn.is-primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
   color: #ffffff;
+}
+
+.template-btn.is-primary:hover:not(:disabled) {
+  background: var(--color-accent-solid-hover);
+}
+
+.template-list-item:focus-visible,
+.template-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .template-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .template-modal-body {
+    flex-direction: column;
+  }
+
+  .template-list {
+    flex: 0 0 160px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
 }
 </style>

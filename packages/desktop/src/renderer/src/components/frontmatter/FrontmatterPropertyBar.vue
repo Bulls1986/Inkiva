@@ -264,6 +264,10 @@ const handleAddProperty = (): void => {
   outline: none;
 }
 
+.frontmatter-source-link:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
 .frontmatter-body {
   max-height: 240px;
   overflow-y: auto;

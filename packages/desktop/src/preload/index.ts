@@ -590,7 +590,9 @@ const cliAPI = {
 
 const workspaceReadAPI = {
   listMarkdown: () => invoke(WORKSPACE_READ_CHANNELS.listMarkdown),
-  readFile: (relativePath: string) => invoke(WORKSPACE_READ_CHANNELS.readFile, relativePath)
+  readFile: (relativePath: string) => invoke(WORKSPACE_READ_CHANNELS.readFile, relativePath),
+  checkRelativePaths: (baseFilePath: string, relativePaths: string[]) =>
+    invoke(WORKSPACE_READ_CHANNELS.checkRelativePaths, baseFilePath, relativePaths)
 }
 
 const viewStateAPI = {

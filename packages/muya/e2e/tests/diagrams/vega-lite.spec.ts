@@ -24,7 +24,7 @@ const VEGA_LITE_SPEC = JSON.stringify({
 });
 
 test.describe('vega-lite diagram', () => {
-    test('setContent with a vega-lite diagram renders an SVG with marks', async ({ page }) => {
+    test('setContent with a vega-lite diagram renders a graceful fallback card when unregistered', async ({ page }) => {
         await page.evaluate((text) => {
             const state: TState[] = [{
                 name: 'diagram',
@@ -34,20 +34,10 @@ test.describe('vega-lite diagram', () => {
             window.muya!.setContent(state);
         }, VEGA_LITE_SPEC);
 
-        // Vega-Lite renders asynchronously; allow up to 15s for the SVG.
-        const svg = page.locator(`${editor.diagramPreview} svg`).first();
-        await expect(svg).toBeVisible({ timeout: 15_000 });
-
-        // A 3-bar bar chart should yield at least 3 path/rect mark elements
-        // inside the rendered SVG. We use a permissive selector so a future
-        // theme change between `<rect>` and `<path>` doesn't regress us.
-        const markCount = await page.evaluate(() => {
-            const root = document.querySelector('.mu-diagram-preview svg');
-            if (!root)
-                return 0;
-            return root.querySelectorAll('path, rect').length;
-        });
-        expect(markCount).toBeGreaterThan(0);
+        const fallback = page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first();
+        await expect(fallback).toBeVisible({ timeout: 15_000 });
+        await expect(fallback).toContainText('vega-lite');
+        await expect(fallback).toContainText('"mark":"bar"');
     });
 
     test('vega-lite round-trips through getMarkdown', async ({ page }) => {
@@ -60,8 +50,8 @@ test.describe('vega-lite diagram', () => {
             window.muya!.setContent(state);
         }, VEGA_LITE_SPEC);
 
-        // Wait for the SVG to mount as a sync barrier before reading markdown.
-        await expect(page.locator(`${editor.diagramPreview} svg`).first())
+        // Wait for the fallback card as a sync barrier before reading markdown.
+        await expect(page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first())
             .toBeVisible({ timeout: 15_000 });
 
         const md = await page.evaluate(() => window.muya!.getMarkdown());

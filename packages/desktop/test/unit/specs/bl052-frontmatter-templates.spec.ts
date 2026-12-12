@@ -145,4 +145,39 @@ describe('BL-052 YAML Frontmatter lossless engine, templates & @inkiva/kernel pl
     expect(cleanup).toHaveBeenCalledTimes(1)
     expect(ctx.get(FRONTMATTER_TEMPLATES_SERVICE_NAME)).toBeUndefined()
   })
+
+  it('guards unsafe keys, flattens newlines, and quotes empty or ambiguous YAML values for round-trip safety', () => {
+    const base = '---\ntitle: Hello\n---\nBody'
+
+    // Invalid keys must be rejected without mutating markdown
+    expect(updateFrontmatterProperty(base, 'bad key', 'x').changed).toBe(false)
+    expect(updateFrontmatterProperty(base, 'a:b', 'x').changed).toBe(false)
+    expect(updateFrontmatterProperty(base, 'k\n---', 'x').changed).toBe(false)
+
+    // Newline injection in value must be flattened so it cannot break YAML fence
+    const multiline = updateFrontmatterProperty(base, 'title', 'First\n---\nSecond\r\nThird')
+    expect(multiline.changed).toBe(true)
+    expect(multiline.markdown).toContain('title: First --- Second Third\n---')
+    const reparsedMultiline = parseFrontmatterProperties(multiline.markdown)
+    expect(reparsedMultiline.supported).toBe(true)
+    expect(reparsedMultiline.properties[0]?.value).toBe('First --- Second Third')
+
+    // Empty and special-prefix values must be quoted so re-parse stays supported: true
+    for (const edgeVal of ['', '| block', '> folded', '*alias', '&anchor', 'a: b', '# tag']) {
+      const updated = updateFrontmatterProperty(base, 'note', edgeVal)
+      expect(updated.changed).toBe(true)
+      const reparsed = parseFrontmatterProperties(updated.markdown)
+      expect(reparsed.supported).toBe(true)
+      expect(reparsed.properties.find((p) => p.key === 'note')?.value).toBe(edgeVal.trim())
+    }
+  })
+
+  it('wires TemplatePickerModal to preload window.templates bridge rather than window.inkiva?.templates', async() => {
+    const modalSource = await fs.readFile(
+      path.resolve(__dirname, '../../../src/renderer/src/components/templates/TemplatePickerModal.vue'),
+      'utf8'
+    )
+    expect(modalSource).toContain('window.templates')
+    expect(modalSource).not.toContain('window.inkiva?.templates')
+  })
 })

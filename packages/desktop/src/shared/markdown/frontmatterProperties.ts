@@ -20,10 +20,12 @@ export interface ParsedFrontmatter {
   bom: string
 }
 
+const SAFE_KEY_RE = /^[A-Za-z0-9_.-]+$/
 const KEY_VALUE_RE = /^([A-Za-z0-9_.-]+)[ \t]*:[ \t]*(.*)$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/
 const NUMBER_RE = /^-?\d+(?:\.\d+)?$/
 const UNSUPPORTED_SCALAR_RE = /^(?:\||>|\*|&)/
+const AMBIGUOUS_UNQUOTED_VALUE_RE = /^(?:$|[|>*&!%@`#"']|.*(?::\s|\s#))/
 
 const detectQuoteAndUnquote = (
   rawValue: string
@@ -54,17 +56,24 @@ const inferValueType = (value: string, quoteStyle: 'double' | 'single' | 'none')
   return 'string'
 }
 
+const sanitizeScalarValue = (rawValue: string): string =>
+  rawValue.replace(/[\r\n]+/g, ' ').trim()
+
 const formatValueWithQuote = (
   nextValue: string,
   quoteStyle: 'double' | 'single' | 'none'
 ): string => {
+  const safeValue = sanitizeScalarValue(nextValue)
   if (quoteStyle === 'double') {
-    return `"${nextValue.replace(/"/g, '\\"')}"`
+    return `"${safeValue.replace(/"/g, '\\"')}"`
   }
   if (quoteStyle === 'single') {
-    return `'${nextValue.replace(/'/g, "''")}'`
+    return `'${safeValue.replace(/'/g, "''")}'`
   }
-  return nextValue
+  if (AMBIGUOUS_UNQUOTED_VALUE_RE.test(safeValue)) {
+    return `"${safeValue.replace(/"/g, '\\"')}"`
+  }
+  return safeValue
 }
 
 /**
@@ -199,7 +208,7 @@ export const updateFrontmatterProperty = (
   options?: { readOnly?: boolean }
 ): FrontmatterMutationResult => {
   const safeKey = key.trim()
-  if (!safeKey || options?.readOnly) {
+  if (!safeKey || !SAFE_KEY_RE.test(safeKey) || options?.readOnly) {
     return { markdown, changed: false, supported: true }
   }
   const parsed = parseFrontmatterProperties(markdown)
@@ -217,7 +226,8 @@ export const updateFrontmatterProperty = (
     }
     nextLines[existing.rawLineIndex] = nextLine
   } else {
-    nextLines.splice(parsed.closeLineIndex, 0, `${safeKey}: ${nextValue}`)
+    const formatted = formatValueWithQuote(nextValue, 'none')
+    nextLines.splice(parsed.closeLineIndex, 0, `${safeKey}: ${formatted}`)
   }
 
   return {
@@ -233,7 +243,7 @@ export const deleteFrontmatterProperty = (
   options?: { readOnly?: boolean }
 ): FrontmatterMutationResult => {
   const safeKey = key.trim()
-  if (!safeKey || options?.readOnly) {
+  if (!safeKey || !SAFE_KEY_RE.test(safeKey) || options?.readOnly) {
     return { markdown, changed: false, supported: true }
   }
   const parsed = parseFrontmatterProperties(markdown)

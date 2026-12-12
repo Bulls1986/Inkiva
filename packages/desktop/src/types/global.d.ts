@@ -426,6 +426,7 @@ declare global {
   interface WorkspaceReadAPI {
     listMarkdown(): Promise<WorkspaceMarkdownListResult>
     readFile(relativePath: string): Promise<WorkspaceFileReadResult>
+    checkRelativePaths(baseFilePath: string, relativePaths: string[]): Promise<Record<string, boolean>>
   }
 
   interface ViewStateAPI {

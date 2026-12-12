@@ -136,6 +136,7 @@ const hasFrontmatterBar = computed(
   () =>
     !props.sourceCode &&
     !isExtremeDocument.value &&
+    !isPlainTextDocument.value &&
     Boolean(currentFile.value) &&
     /^(\uFEFF)?---[ \t]*\r?\n/.test(props.markdown)
 )
