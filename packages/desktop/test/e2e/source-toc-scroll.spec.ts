@@ -28,7 +28,7 @@ const srcScrollTop = (page: Page): Promise<number> =>
 const headingLineTopInViewport = (page: Page, text: string): Promise<number | null> =>
   page.evaluate((needle) => {
     const container = document.querySelector('.source-code') as HTMLElement | null
-    const lines = Array.from(document.querySelectorAll('.source-code .CodeMirror-line'))
+    const lines = Array.from(document.querySelectorAll('.source-code .cm-line'))
     const target = lines.find((l) => (l.textContent || '').includes(needle)) as HTMLElement | undefined
     if (!container || !target) return null
     return Math.round(target.getBoundingClientRect().top - container.getBoundingClientRect().top)

@@ -15,11 +15,11 @@ type SourcePosition = { line: number; ch: number }
 
 const sourceValue = (page: Page): Promise<string> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    return root.CodeMirror.getValue()
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    return root.cm6Adapter.getValue()
   })
 
 const replaceSourceRange = (
@@ -30,43 +30,43 @@ const replaceSourceRange = (
 ): Promise<void> =>
   page.evaluate(
     ({ text, from, to }) => {
-      const root = document.querySelector('.source-code .CodeMirror') as
+      const root = document.querySelector('.source-code .cm-editor') as
         | (Element & {
-          CodeMirror?: {
+          cm6Adapter?: {
             focus(): void
             replaceRange(text: string, from: SourcePosition, to?: SourcePosition): void
           }
         })
         | null
-      if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-      root.CodeMirror.focus()
-      root.CodeMirror.replaceRange(text, from, to)
+      if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+      root.cm6Adapter.focus()
+      root.cm6Adapter.replaceRange(text, from, to)
     },
     { text, from, to }
   )
 
 const setSourceValue = (page: Page, markdown: string): Promise<void> =>
   page.evaluate((value) => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { setValue(value: string): void } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { setValue(value: string): void } })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    root.CodeMirror.setValue(value)
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    root.cm6Adapter.setValue(value)
   }, markdown)
 
 const sourceCursor = (page: Page): Promise<{ anchor: SourcePosition; focus: SourcePosition }> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
+    const root = document.querySelector('.source-code .cm-editor') as
       | (Element & {
-        CodeMirror?: {
+        cm6Adapter?: {
           getCursor(which: 'anchor' | 'focus'): SourcePosition
         }
       })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
     return {
-      anchor: root.CodeMirror.getCursor('anchor'),
-      focus: root.CodeMirror.getCursor('focus')
+      anchor: root.cm6Adapter.getCursor('anchor'),
+      focus: root.cm6Adapter.getCursor('focus')
     }
   })
 

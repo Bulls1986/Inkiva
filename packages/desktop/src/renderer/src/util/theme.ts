@@ -119,7 +119,7 @@ export const addThemeStyle = (theme: string): void => {
 
   // Keep CodeMirror bound to the default class so all themes style via
   // semantic `--source-syntax-*` CSS variables in `codeMirror/index.css`.
-  const cm = document.querySelector('.CodeMirror')
+  const cm = document.querySelector('.cm-editor')
   if (cm && !cm.classList.contains('cm-s-default')) {
     cm.classList.add('cm-s-default')
   }
@@ -169,7 +169,7 @@ export const addCommonStyle = (options: CommonStyleOptions): void => {
   }
 
   sheet.innerHTML = `${scrollbarStyle}
-.CodeMirror {
+.cm-editor {
 font-family: ${codeFontFamily}, ${DEFAULT_CODE_FONT_FAMILY};
 font-size: ${codeFontSize}px;
 }

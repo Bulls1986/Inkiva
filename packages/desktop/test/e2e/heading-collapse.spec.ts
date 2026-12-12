@@ -104,10 +104,10 @@ test('collapses sections, restores child state, and reveals only blocking ancest
     // valid collapse state.
     await enterSourceMode(page, app)
     const source = await page.evaluate(() => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: { getValue(): string } })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: { getValue(): string } })
         | null
-      return cm?.CodeMirror?.getValue() ?? ''
+      return cm?.cm6Adapter?.getValue() ?? ''
     })
     expect(source).toContain('Advanced notes.')
     expect(source).toContain('Troubleshooting notes.')

@@ -310,7 +310,7 @@ test.describe.serial('UI-14 visual regression baseline', () => {
   test('captures v0.5 Source Mode without changing the document', async() => {
     await page.bringToFront()
     await enterSourceMode(page, app)
-    await expect(page.locator('.source-code .CodeMirror')).toBeVisible()
+    await expect(page.locator('.source-code .cm-editor')).toBeVisible()
     try {
       await capture(page, 'v05-source-mode')
     } finally {

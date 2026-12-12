@@ -56,16 +56,16 @@ const waitForScrollSettled = async(page: Page): Promise<number> => {
 
 const setSourceValue = async(page: Page, value: string): Promise<void> => {
   await page.evaluate((markdown) => {
-    const root = document.querySelector('.source-code .CodeMirror') as
+    const root = document.querySelector('.source-code .cm-editor') as
       | (Element & {
-        CodeMirror?: {
+        cm6Adapter?: {
           setValue(value: string): void
           getValue(): string
         }
       })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    root.CodeMirror.setValue(markdown)
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    root.cm6Adapter.setValue(markdown)
   }, value)
 }
 

@@ -56,24 +56,24 @@ const readVirtualization = (page: Page): Promise<{
 
 const sourceValue = (page: Page): Promise<string> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    return root?.CodeMirror?.getValue() ?? ''
+    return root?.cm6Adapter?.getValue() ?? ''
   })
 
 const appendSource = async(page: Page, value: string): Promise<void> => {
   await page.evaluate((append) => {
-    const root = document.querySelector('.source-code .CodeMirror') as
+    const root = document.querySelector('.source-code .cm-editor') as
       | (Element & {
-        CodeMirror?: {
+        cm6Adapter?: {
           getValue(): string
           setValue(value: string): void
         }
       })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    root.CodeMirror.setValue(root.CodeMirror.getValue() + append)
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    root.cm6Adapter.setValue(root.cm6Adapter.getValue() + append)
   }, value)
 }
 

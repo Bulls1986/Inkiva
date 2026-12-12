@@ -39,10 +39,10 @@ test.describe('Parity PG2 — WYSIWYG caret restored after a source-mode edit', 
     await enterSourceMode(page, app)
     await page.evaluate(() => {
       const cm = (
-        document.querySelector('.source-code .CodeMirror') as Element & {
-          CodeMirror: { setCursor(p: { line: number; ch: number }): void; focus(): void }
+        document.querySelector('.source-code .cm-editor') as Element & {
+          cm6Adapter: { setCursor(p: { line: number; ch: number }): void; focus(): void }
         }
-      ).CodeMirror
+      ).cm6Adapter
       // Line 4 = "third para here"; place the source cursor inside it.
       cm.setCursor({ line: 4, ch: 6 })
       cm.focus()
@@ -255,14 +255,14 @@ test.describe('Item 248 — a real source-mode keystroke dirties the tab dot', (
     // `cursorActivity` listener runs.
     await page.evaluate(() => {
       const cm = (
-        document.querySelector('.source-code .CodeMirror') as Element & {
-          CodeMirror: {
+        document.querySelector('.source-code .cm-editor') as Element & {
+          cm6Adapter: {
             focus(): void
             setCursor(p: { line: number; ch: number }): void
             replaceSelection(text: string): void
           }
         }
-      ).CodeMirror
+      ).cm6Adapter
       cm.focus()
       cm.setCursor({ line: 0, ch: 'saved baseline'.length })
       cm.replaceSelection(' SRCKEY')
@@ -271,10 +271,10 @@ test.describe('Item 248 — a real source-mode keystroke dirties the tab dot', (
     // The CodeMirror value reflects the typed text while still in source mode.
     const sourceValue = await page.evaluate(() => {
       const cm = (
-        document.querySelector('.source-code .CodeMirror') as Element & {
-          CodeMirror: { getValue(): string }
+        document.querySelector('.source-code .cm-editor') as Element & {
+          cm6Adapter: { getValue(): string }
         }
-      ).CodeMirror
+      ).cm6Adapter
       return cm.getValue()
     })
     expect(sourceValue).toContain('saved baseline SRCKEY')

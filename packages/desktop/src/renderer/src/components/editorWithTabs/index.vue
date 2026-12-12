@@ -284,7 +284,7 @@ const beginDegradedEditorPerformance = (): void => {
   scheduleDegradedEditorPerformanceMilestones({
     requestFrame: (callback) => window.requestAnimationFrame(callback),
     isCurrent: () => generation === degradedPerformanceGeneration && isExtremeDocument.value,
-    hasEditorSurface: () => !!degradedEditorRef.value?.querySelector('.CodeMirror'),
+    hasEditorSurface: () => !!degradedEditorRef.value?.querySelector('.cm-editor'),
     markFirstScreen: () => markDegradedFirstScreen(documentId),
     markInteractive: () => markDegradedInteractive(documentId),
     markEditable: () => markDegradedEditable(documentId),

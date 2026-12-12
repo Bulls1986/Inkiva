@@ -6,14 +6,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import { findMarkdownHeadingLine, scrollSourceEditorToLine } from '@/util/sourceModeToc'
 import { pickAuthorImageLocation } from '@shared/pdf/authorImageDimensions'
 import bus, { type BusEvents } from '../../bus'
 import { storeToRefs } from 'pinia'
-import codeMirror, { setCursorAtFirstLine, setTextDirection } from '../../codeMirror'
+import codeMirror, {
+  type Cm6EditorAdapter,
+  setCursorAtFirstLine,
+  setTextDirection
+} from '../../codeMirror'
 import { clampLineNumber } from '../../util/lineNavigation'
 import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@muyajs/core'
 import { adjustCursor } from '../../util'
@@ -21,10 +25,9 @@ import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
 import { SourceSnapshotScheduler } from './sourceCodeHotPath'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 
-// CodeMirror 5 ships no first-party types; the wrapper in src/renderer/src/
-// codeMirror/index.ts also keeps the surface intentionally loose.
-type CMInstance = any
-type CMCursor = any
+// CodeMirror 6 adapter in src/renderer/src/codeMirror/index.ts
+type CMInstance = Cm6EditorAdapter | null
+type CMCursor = { line: number; ch: number }
 
 interface MuyaIndexCursorLike {
   anchor: CMCursor
@@ -45,7 +48,7 @@ const preferencesStore = usePreferencesStore()
 
 const sourceCodeContainer = ref<HTMLDivElement | null>(null)
 
-const editor = ref<CMInstance>(null)
+const editor = shallowRef<CMInstance>(null)
 const commitTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 const viewDestroyed = ref(false)
 const tabId = ref<string | null>(null)
@@ -161,7 +164,7 @@ watch(
   }
 )
 
-const getCursor = (cm: CMInstance) => {
+const getCursor = (cm: Cm6EditorAdapter) => {
   let focus = cm.getCursor('head')
   let anchor = cm.getCursor('anchor')
 
@@ -195,6 +198,15 @@ const getCursor = (cm: CMInstance) => {
 }
 
 const getMarkdownAndCursor = (cm: CMInstance) => {
+  if (!cm) {
+    return {
+      cursor: {
+        focus: { line: 0, ch: 0 },
+        anchor: { line: 0, ch: 0 }
+      },
+      markdown: latestMarkdown
+    }
+  }
   return { cursor: getCursor(cm), markdown: latestMarkdown }
 }
 
@@ -213,7 +225,7 @@ const commitWordCount = (id: string, markdown: string): void => {
   })
 }
 
-const captureSourceSnapshot = (id: string, revision: number, cm: CMInstance): void => {
+const captureSourceSnapshot = (id: string, revision: number, cm: Cm6EditorAdapter): void => {
   if (viewDestroyed.value || tabId.value !== id) return
   if (documentRevisionSnapshots.currentRevision(id) !== revision) return
   const markdown = cm.getValue() as string
@@ -498,6 +510,7 @@ interface ImageActionPayload {
 }
 
 const handleImageAction = (payload: unknown) => {
+  if (!editor.value) return
   const { id, result, alt } = payload as ImageActionPayload
   const value: string = editor.value.getValue()
   const focus = editor.value.getCursor('focus')
@@ -540,15 +553,15 @@ const handleImageAction = (payload: unknown) => {
 
     adjustPointer(focus)
     adjustPointer(anchor)
-    if (focus && anchor) {
+    if (focus && anchor && editor.value) {
       editor.value.setSelection(anchor, focus, { scroll: true })
-    } else {
+    } else if (editor.value) {
       setCursorAtFirstLine(editor.value)
     }
   }
 }
 
-const saveContent = (cm: CMInstance) => {
+const saveContent = (cm: Cm6EditorAdapter) => {
   // The CodeMirror change event is the P0 input boundary. Mark the tab dirty
   // and persist the caret synchronously, but defer the O(document-size)
   // `getValue()` snapshot until the coalesced idle timer or a hard boundary.
@@ -580,17 +593,18 @@ const saveContent = (cm: CMInstance) => {
   }
 }
 
-const saveCursor = (cm: CMInstance) => {
+const saveCursor = (cm: Cm6EditorAdapter) => {
   if (viewDestroyed.value || applyingFileChange || !tabId.value) return
   editorStore.PERSIST_MUYA_INDEX_CURSOR(tabId.value, getCursor(cm))
 }
 
 const listenChange = () => {
-  editor.value.on('change', (cm: CMInstance) => {
-    if (!applyingFileChange) saveContent(cm)
+  if (!editor.value) return
+  editor.value.on('change', (cm) => {
+    if (!applyingFileChange && cm) saveContent(cm as Cm6EditorAdapter)
   })
-  editor.value.on('cursorActivity', (cm: CMInstance) => {
-    saveCursor(cm)
+  editor.value.on('cursorActivity', (cm) => {
+    if (cm) saveCursor(cm as Cm6EditorAdapter)
   })
 }
 
@@ -696,22 +710,21 @@ onMounted(() => {
   bus.on('flush-active-editor-for-tab-switch', flushSourceSnapshot)
   bus.on('source-mode-exit-readiness', handleSourceModeExitReadiness)
 
-  // For some reason, code mirror does not seem to play well with Vue's refs if we reference editor.value directly.
-  // See https://github.com/codemirror/codemirror5/issues/6886 - hence, we need to use a local variable first.
+  if (!container) return
   const codeMirrorInstance = codeMirror(container, codeMirrorConfig)
 
-  // `markdown-math` wraps the standard Markdown mode and delegates `$...$` and
-  // `$$...$$` spans to stex so subscript underscores in math do not flip the
-  // outer mode into emphasis. See src/renderer/src/codeMirror/markdownMathMode.js.
+  // `markdown-math` keeps `$...$` and `$$...$$` math spans out of Markdown emphasis.
   codeMirrorInstance.setOption('mode', 'markdown-math')
   codeMirrorInstance.setOption('readOnly', Boolean(currentTab.value?.isReadOnly))
 
-  codeMirrorInstance.on('contextmenu', (_cm: CMInstance, event: Event) => {
-    event.preventDefault()
-    event.stopPropagation()
+  codeMirrorInstance.on('contextmenu', (_cm, event) => {
+    const e = event as Event
+    e.preventDefault()
+    e.stopPropagation()
   })
 
-  codeMirrorInstance.on('keydown', (_cm: CMInstance, event: KeyboardEvent) => {
+  codeMirrorInstance.on('keydown', (_cm, rawEvent) => {
+    const event = rawEvent as KeyboardEvent
     if (!currentTab.value?.isReadOnly) return
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (
@@ -782,6 +795,7 @@ onBeforeUnmount(() => {
   const { cursor, markdown: newMarkdown } = getMarkdownAndCursor(editor.value)
   if (id) commitWordCount(id, newMarkdown)
   sourceSnapshotScheduler.dispose()
+  editor.value?.destroy?.()
   bus.emit('file-changed', {
     id,
     markdown: newMarkdown,
@@ -801,18 +815,18 @@ onBeforeUnmount(() => {
   overflow: auto;
   padding-bottom: var(--editorBottomOverscrollPadding, 100vh);
 }
-.source-code .CodeMirror {
+.source-code .cm-editor {
   height: auto;
   margin: 50px auto;
   max-width: var(--editorAreaWidth);
   background: transparent;
 }
-.source-code .CodeMirror-gutters {
+.source-code .cm-gutters {
   border-right: none;
   background-color: transparent;
 }
-.source-code .CodeMirror-activeline-background,
-.source-code .CodeMirror-activeline-gutter {
+.source-code .cm-activeLine,
+.source-code .cm-activeLineGutter {
   background: var(--surface-hover);
 }
 </style>

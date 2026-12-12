@@ -183,15 +183,15 @@ test.describe('External disk reload — source-mode scroll position survives a s
     // the real overflow owner.
     const captured = await page.evaluate(() => {
       const container = document.querySelector('.source-code') as HTMLElement | null
-      const cmEl = document.querySelector('.source-code .CodeMirror') as
+      const cmEl = document.querySelector('.source-code .cm-editor') as
         | (Element & {
-          CodeMirror?: {
+          cm6Adapter?: {
             scrollTo(x: number, y: number): void
             getScrollerElement(): HTMLElement
           }
         })
         | null
-      const cm = cmEl?.CodeMirror
+      const cm = cmEl?.cm6Adapter
       if (cm) cm.scrollTo(0, 4000)
       if (container) container.scrollTop = 4000
       const scroller = cm?.getScrollerElement?.() ?? null
@@ -226,10 +226,10 @@ test.describe('External disk reload — source-mode scroll position survives a s
         () =>
           page.evaluate(() => {
             const container = document.querySelector('.source-code') as HTMLElement | null
-            const cmEl = document.querySelector('.source-code .CodeMirror') as
-              | (Element & { CodeMirror?: { getScrollerElement(): HTMLElement } })
+            const cmEl = document.querySelector('.source-code .cm-editor') as
+              | (Element & { cm6Adapter?: { getScrollerElement(): HTMLElement } })
               | null
-            const scroller = cmEl?.CodeMirror?.getScrollerElement?.() ?? null
+            const scroller = cmEl?.cm6Adapter?.getScrollerElement?.() ?? null
             return Math.max(container ? container.scrollTop : 0, scroller ? scroller.scrollTop : 0)
           }),
         { timeout: 4000 }

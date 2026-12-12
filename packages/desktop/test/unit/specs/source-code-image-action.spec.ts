@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import ts from 'typescript'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 // `handleImageAction` lives as a <script setup> closure in sourceCode.vue
 // (registered on the `image-action` bus during onMounted). The desktop unit
@@ -35,12 +35,11 @@ const loadComponent = (deps: Record<string, unknown>) => {
   const src = readFileSync(vuePath, 'utf8')
   const { descriptor } = parse(src)
   const compiled = compileScript(descriptor, { id: 'test' })
-  // Drop every import; bindings come from the injected `__deps` object so the
-  // store/codeMirror/muya/config modules never load.
+  // Drop every import (including multi-line imports); bindings come from the
+  // injected `__deps` object so the store/codeMirror/muya/config modules never load.
   const noImports = compiled.content
-    .split('\n')
-    .filter((l) => !/^\s*import\s/.test(l))
-    .join('\n')
+    .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"][^'"]+['"]\s*;?\s*$/gm, '')
+    .replace(/^\s*import\s+['"][^'"]+['"]\s*;?\s*$/gm, '')
   // esbuild's transformSync trips over jsdom's TextEncoder realm, so transpile
   // the TS away with the (pure-JS) typescript compiler.
   const js = ts.transpileModule(noImports, {
@@ -53,7 +52,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
     '__deps',
     'exports',
     'module',
-    `const { _defineComponent, ref, watch, onMounted, onBeforeUnmount, nextTick,
+    `const { _defineComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
       useEditorStore, usePreferencesStore, storeToRefs, codeMirror,
       setCursorAtFirstLine, setTextDirection, getWordCount, adjustCursor, bus,
       SourceSnapshotScheduler } = __deps
@@ -68,6 +67,7 @@ const loadComponent = (deps: Record<string, unknown>) => {
 const makeDeps = (over: Record<string, unknown> = {}) => ({
   _defineComponent: (o: unknown) => o,
   ref,
+  shallowRef,
   watch: () => {},
   onMounted: () => {},
   onBeforeUnmount: () => {},

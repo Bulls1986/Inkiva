@@ -56,26 +56,6 @@ const parseUrlArgs = (): UrlArgs => {
 }
 
 /**
- * Check if an error is a known non-fatal CodeMirror race condition.
- * These errors occur when clicking in the editor during rapid state changes
- * and don't affect functionality - the user can simply click again.
- *
- * @param error - The error to check
- * @returns True if this is a suppressible CodeMirror error
- */
-const isCodeMirrorRaceCondition = (error: Error | null | undefined): boolean => {
-  if (!error || !error.stack) return false
-
-  // CodeMirror internal error when line measurement data is unavailable during mouse click
-  // This happens when the document state is out of sync with the display during rapid changes
-  const isMapOnUndefined = error.message === "Cannot read properties of undefined (reading 'map')"
-  const isInPrepareMeasure = error.stack.includes('prepareMeasureForLine')
-  const isInCoordsChar = error.stack.includes('coordsChar') || error.stack.includes('posFromMouse')
-
-  return isMapOnUndefined && isInPrepareMeasure && isInCoordsChar
-}
-
-/**
  * WebKit can report a native Selection with no ranges while a Muya block is
  * being replaced. Selection.extend() is guarded in the editor now, but keep
  * this renderer boundary defensive for already-built documents and older
@@ -90,11 +70,6 @@ const isSelectionRangeRaceCondition = (error: Error | null | undefined): boolean
 const handleRendererError = (event: ErrorEvent | PromiseRejectionEvent | Event): void => {
   const errorEvent = event as ErrorEvent
   if (errorEvent.error) {
-    if (isCodeMirrorRaceCondition(errorEvent.error)) {
-      console.warn('Suppressed non-fatal CodeMirror race condition:', errorEvent.error.message)
-      return
-    }
-
     if (isSelectionRangeRaceCondition(errorEvent.error)) {
       console.warn(
         'Suppressed non-fatal native Selection race condition:',
