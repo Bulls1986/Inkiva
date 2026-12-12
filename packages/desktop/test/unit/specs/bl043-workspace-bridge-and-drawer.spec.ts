@@ -97,6 +97,31 @@ describe('BL-043: main workspaceReadService & CapabilityBridge security', () => 
     readSpy.mockRestore()
   })
 
+  it('rejects non-Markdown files, ignored directory segments (.git/node_modules), and intra-workspace .md -> .env symlinks', async() => {
+    const root = await createTempDir('inkiva-ws-allowlist-')
+    await fs.mkdir(path.join(root, '.git'), { recursive: true })
+    await fs.mkdir(path.join(root, 'node_modules', 'pkg'), { recursive: true })
+    await fs.writeFile(path.join(root, '.env'), 'SECRET_KEY=top-secret\n', 'utf8')
+    await fs.writeFile(path.join(root, '.git', 'config'), '[core]\n', 'utf8')
+    await fs.writeFile(path.join(root, '.git', 'COMMIT_EDITMSG.md'), '# ignored\n', 'utf8')
+    await fs.writeFile(path.join(root, 'node_modules', 'pkg', 'README.md'), '# ignored\n', 'utf8')
+    await fs.symlink(path.join(root, '.env'), path.join(root, 'alias.md'))
+    await fs.symlink(path.join(root, '.git', 'COMMIT_EDITMSG.md'), path.join(root, 'git-note.md'))
+
+    await expect(readWorkspaceMarkdownFile(root, '.env')).rejects.toThrow(/Only Markdown/i)
+    await expect(readWorkspaceMarkdownFile(root, '.git/config')).rejects.toThrow(/ignored directory/i)
+    await expect(readWorkspaceMarkdownFile(root, '.git/COMMIT_EDITMSG.md')).rejects.toThrow(
+      /ignored directory/i
+    )
+    await expect(readWorkspaceMarkdownFile(root, 'node_modules/pkg/README.md')).rejects.toThrow(
+      /ignored directory/i
+    )
+    await expect(readWorkspaceMarkdownFile(root, 'alias.md')).rejects.toThrow(/Only Markdown/i)
+    await expect(readWorkspaceMarkdownFile(root, 'git-note.md')).rejects.toThrow(
+      /ignored directory/i
+    )
+  })
+
   it('enforces the 2000-file hard cap during recursive enumeration', async() => {
     const root = await createTempDir('inkiva-ws-cap-')
     const batchDir = path.join(root, 'many')
@@ -197,5 +222,14 @@ describe('BL-043: CapabilityBridge adapter, section slicing & ContextBundleDrawe
     expect(source).toContain('131072')
     expect(source).toContain('indeterminate.prop')
     expect(source).not.toMatch(/fetch\(|axios|XMLHttpRequest|chat/i)
+  })
+
+  it('places contextBundle at the root level of en.json and zh-CN.json locales', async() => {
+    for (const locale of ['en.json', 'zh-CN.json']) {
+      const localePath = path.resolve(import.meta.dirname, `../../../static/locales/${locale}`)
+      const parsed = JSON.parse(await fs.readFile(localePath, 'utf8')) as Record<string, unknown>
+      expect(parsed.contextBundle).toBeDefined()
+      expect((parsed.editor as Record<string, unknown> | undefined)?.contextBundle).toBeUndefined()
+    }
   })
 })

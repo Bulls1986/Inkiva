@@ -4,7 +4,9 @@
     class="context-bundle-drawer"
     data-testid="context-bundle-drawer"
     role="dialog"
+    tabindex="-1"
     :aria-label="t('contextBundle.title')"
+    @keydown.esc="emit('close')"
   >
     <header class="context-bundle-drawer__header">
       <div class="context-bundle-drawer__title-group">
@@ -327,7 +329,7 @@ const props = withDefaults(
   }
 )
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
@@ -557,7 +559,10 @@ function setBudgetPreset (value: number): void {
 async function copyContextBundle (): Promise<void> {
   if (selectedCount.value === 0) return
   await rebuildBundleNow()
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  const electronClipboard = window.electron?.clipboard
+  if (typeof electronClipboard?.writeText === 'function') {
+    electronClipboard.writeText(bundleResult.value.output)
+  } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(bundleResult.value.output)
   }
   copiedToast.value = true
@@ -567,9 +572,23 @@ async function copyContextBundle (): Promise<void> {
   }, 2000)
 }
 
+function handleWindowKeydown (event: KeyboardEvent): void {
+  if (props.visible && event.key === 'Escape') {
+    event.preventDefault()
+    emit('close')
+  }
+}
+
 watch(
   () => props.visible,
   (visible) => {
+    if (typeof window !== 'undefined') {
+      if (visible) {
+        window.addEventListener('keydown', handleWindowKeydown)
+      } else {
+        window.removeEventListener('keydown', handleWindowKeydown)
+      }
+    }
     if (visible) {
       loadWorkspaceFiles().catch(() => undefined)
     }
@@ -589,6 +608,9 @@ watch([stripFrontmatter, stripHtmlComments, outputFormat], () => {
 })
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', handleWindowKeydown)
+  }
   if (searchTimer) clearTimeout(searchTimer)
   if (bundleTimer) clearTimeout(bundleTimer)
   if (toastTimer) clearTimeout(toastTimer)
@@ -604,11 +626,17 @@ onBeforeUnmount(() => {
   width: 400px;
   display: flex;
   flex-direction: column;
-  background: var(--surface-elevated, var(--editorBgColor, #ffffff));
-  color: var(--editorColor, #1f2937);
-  border-left: 1px solid var(--borderColor, rgba(128, 128, 128, 0.2));
+  background: var(--surface-elevated, #ffffff);
+  color: var(--text-primary, #1f2329);
+  border-left: 1px solid var(--border-subtle, #e7e9ed);
   box-shadow: var(--elevation-floating, -8px 0 24px rgba(0, 0, 0, 0.14));
   z-index: var(--z-modal, 1000);
+}
+
+.context-bundle-drawer button:focus-visible,
+.context-bundle-drawer input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 @media (max-width: 720px) {
@@ -622,7 +650,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--borderColor, rgba(128, 128, 128, 0.16));
+  border-bottom: 1px solid var(--border-subtle, #e7e9ed);
 }
 
 .context-bundle-drawer__title {
@@ -635,7 +663,7 @@ onBeforeUnmount(() => {
   display: block;
   margin-top: 2px;
   font-size: 11px;
-  opacity: 0.7;
+  color: var(--text-secondary, #59636e);
 }
 
 .context-bundle-drawer__close {
@@ -650,7 +678,7 @@ onBeforeUnmount(() => {
 
 .context-bundle-drawer__budget {
   padding: 10px 16px;
-  border-bottom: 1px solid var(--borderColor, rgba(128, 128, 128, 0.16));
+  border-bottom: 1px solid var(--border-subtle, #e7e9ed);
 }
 
 .context-bundle-drawer__budget-row {
@@ -677,7 +705,7 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   font-size: 11px;
   border-radius: 999px;
-  border: 1px solid var(--borderColor, rgba(128, 128, 128, 0.3));
+  border: 1px solid var(--border-default, #dadde3);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -716,7 +744,7 @@ onBeforeUnmount(() => {
 .context-bundle-drawer__over-budget {
   margin: 6px 0 0;
   font-size: 11px;
-  color: var(--color-danger, #ef4444);
+  color: var(--color-danger-text, #b91c1c);
 }
 
 .context-bundle-drawer__breakdown {
@@ -728,8 +756,7 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 0;
   font-size: 11px;
-  color: inherit;
-  opacity: 0.85;
+  color: var(--text-secondary, #59636e);
   cursor: pointer;
 }
 
@@ -758,12 +785,12 @@ onBeforeUnmount(() => {
 .context-bundle-drawer__breakdown-meta {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+  color: var(--text-secondary, #59636e);
 }
 
 .context-bundle-drawer__controls {
   padding: 10px 16px;
-  border-bottom: 1px solid var(--borderColor, rgba(128, 128, 128, 0.14));
+  border-bottom: 1px solid var(--border-subtle, #e7e9ed);
 }
 
 .context-bundle-drawer__search {
@@ -772,7 +799,7 @@ onBeforeUnmount(() => {
   padding: 6px 10px;
   font-size: 12px;
   border-radius: 6px;
-  border: 1px solid var(--borderColor, rgba(128, 128, 128, 0.3));
+  border: 1px solid var(--border-default, #dadde3);
   background: transparent;
   color: inherit;
 }
@@ -787,7 +814,7 @@ onBeforeUnmount(() => {
   padding: 3px 8px;
   font-size: 11px;
   border-radius: 4px;
-  border: 1px solid var(--borderColor, rgba(128, 128, 128, 0.3));
+  border: 1px solid var(--border-default, #dadde3);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -808,13 +835,12 @@ onBeforeUnmount(() => {
 .context-bundle-drawer__error {
   padding: 16px 8px;
   font-size: 12px;
-  opacity: 0.75;
+  color: var(--text-secondary, #59636e);
   text-align: center;
 }
 
 .context-bundle-drawer__error {
-  color: var(--color-danger, #ef4444);
-  opacity: 1;
+  color: var(--color-danger-text, #b91c1c);
 }
 
 .context-bundle-drawer__file-row {
@@ -865,20 +891,20 @@ onBeforeUnmount(() => {
 
 .context-bundle-drawer__section-meta {
   flex-shrink: 0;
-  opacity: 0.7;
+  color: var(--text-secondary, #59636e);
   font-variant-numeric: tabular-nums;
 }
 
 .context-bundle-drawer__section-empty {
   font-size: 11px;
-  opacity: 0.65;
+  color: var(--text-secondary, #59636e);
   padding: 2px 0;
 }
 
 .context-bundle-drawer__dir-preview {
   max-height: 140px;
   overflow: auto;
-  border-top: 1px solid var(--borderColor, rgba(128, 128, 128, 0.16));
+  border-top: 1px solid var(--border-subtle, #e7e9ed);
   padding: 8px 16px;
   font-size: 11px;
 }
@@ -898,7 +924,7 @@ onBeforeUnmount(() => {
 
 .context-bundle-drawer__footer {
   padding: 10px 16px 14px;
-  border-top: 1px solid var(--borderColor, rgba(128, 128, 128, 0.16));
+  border-top: 1px solid var(--border-subtle, #e7e9ed);
 }
 
 .context-bundle-drawer__options {
@@ -926,7 +952,7 @@ onBeforeUnmount(() => {
   padding: 7px 10px;
   font-size: 12px;
   border-radius: 6px;
-  border: 1px solid var(--borderColor, rgba(128, 128, 128, 0.3));
+  border: 1px solid var(--border-default, #dadde3);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -942,6 +968,10 @@ onBeforeUnmount(() => {
   background: var(--color-accent-solid, #2563eb);
   color: #ffffff;
   cursor: pointer;
+}
+
+.context-bundle-drawer__primary-btn:hover:not(:disabled) {
+  background: var(--color-accent-solid-hover, #0959d0);
 }
 
 .context-bundle-drawer__primary-btn:disabled,

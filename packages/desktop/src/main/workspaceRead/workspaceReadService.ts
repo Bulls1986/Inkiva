@@ -152,6 +152,17 @@ export async function listWorkspaceMarkdownFiles(
   return entries
 }
 
+function hasIgnoredDirectorySegment(relativePath: string): boolean {
+  return relativePath.split(/[\\/]/).some((seg) => IGNORED_DIRECTORY_NAMES.has(seg))
+}
+
+function assertAllowedMarkdownExtension(targetPath: string, displayPath: string): void {
+  const ext = path.extname(targetPath).toLowerCase()
+  if (!MARKDOWN_EXTENSIONS.has(ext)) {
+    throw new Error(`Only Markdown files are allowed: ${displayPath}`)
+  }
+}
+
 export async function readWorkspaceMarkdownFile(
   workspaceRoot: string | null | undefined,
   relativePath: string
@@ -161,6 +172,11 @@ export async function readWorkspaceMarkdownFile(
   }
 
   const safeRelative = assertRelativePathWithinRoot(workspaceRoot, relativePath)
+  if (hasIgnoredDirectorySegment(safeRelative)) {
+    throw new Error(`Access to ignored directory is not allowed: ${safeRelative}`)
+  }
+  assertAllowedMarkdownExtension(safeRelative, safeRelative)
+
   const realRoot = await fs.realpath(workspaceRoot)
   const candidatePath = path.resolve(realRoot, safeRelative)
   const realTarget = await fs.realpath(candidatePath)
@@ -168,6 +184,12 @@ export async function readWorkspaceMarkdownFile(
   if (!isPathWithinRealRoot(realRoot, realTarget)) {
     throw new Error(`Symlink escape is not allowed: ${safeRelative}`)
   }
+
+  const realRelative = path.relative(realRoot, realTarget)
+  if (hasIgnoredDirectorySegment(realRelative)) {
+    throw new Error(`Access to ignored directory is not allowed: ${safeRelative}`)
+  }
+  assertAllowedMarkdownExtension(realTarget, safeRelative)
 
   const stat = await fs.stat(realTarget)
   if (!stat.isFile()) {

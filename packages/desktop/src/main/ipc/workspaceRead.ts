@@ -11,6 +11,7 @@ import {
 } from '../workspaceRead/workspaceReadService'
 
 const windowWorkspaceRoots = new Map<number, string>()
+const closedHookBoundWindowIds = new Set<number>()
 let internalListenersInstalled = false
 
 function ensureWindowRootTracking(): void {
@@ -20,9 +21,13 @@ function ensureWindowRootTracking(): void {
   onInternalChannel('watcher-watch-directory', (win: BrowserWindow, pathname: string) => {
     if (win && typeof win.id === 'number' && typeof pathname === 'string' && pathname.length > 0) {
       windowWorkspaceRoots.set(win.id, pathname)
-      win.once('closed', () => {
-        windowWorkspaceRoots.delete(win.id)
-      })
+      if (!closedHookBoundWindowIds.has(win.id)) {
+        closedHookBoundWindowIds.add(win.id)
+        win.once('closed', () => {
+          windowWorkspaceRoots.delete(win.id)
+          closedHookBoundWindowIds.delete(win.id)
+        })
+      }
     }
   })
 
