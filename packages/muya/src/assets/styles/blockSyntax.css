@@ -1561,6 +1561,68 @@ figure.mu-diagram-block {
     position: relative;
 }
 
+.mu-diagram-toolbar {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 2px 4px;
+    border-radius: 999px;
+    background: var(--surface-elevated, var(--editor-bg-color));
+    border: 1px solid var(--border-subtle, var(--editor-color-10));
+    box-shadow: var(--elevation-floating, 0 4px 12px rgb(0 0 0 / 12%));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease;
+}
+
+figure.mu-diagram-block:hover > .mu-diagram-toolbar,
+figure.mu-diagram-block:focus-within > .mu-diagram-toolbar,
+figure.mu-math-block:hover > .mu-diagram-toolbar,
+figure.mu-math-block:focus-within > .mu-diagram-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+    .mu-diagram-toolbar {
+        opacity: 0.85;
+        pointer-events: auto;
+    }
+}
+
+.mu-diagram-toolbar-btn {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: var(--text-secondary, var(--editor-color-60));
+    cursor: pointer;
+}
+
+.mu-diagram-toolbar-btn:hover {
+    color: var(--text-primary, var(--editor-color));
+    background: var(--surface-hover, var(--editor-color-04));
+}
+
+.mu-diagram-toolbar-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring, 0 0 0 2px rgb(59 130 246 / 40%));
+}
+
+.mu-diagram-toolbar-btn.is-copied {
+    color: var(--color-success-text, #188038);
+}
+
 figure.mu-html-block:not(.mu-active, .mu-disable-html-render):hover,
 figure.mu-math-block:not(.mu-active):hover {
     background: var(--editor-color-04);

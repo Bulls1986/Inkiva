@@ -51,6 +51,7 @@ declare module 'vue' {
     ImageLightbox: typeof import('./src/components/lightbox/ImageLightbox.vue')['default']
     ImageRenamePromptDialog: typeof import('./src/components/rename/ImageRenamePromptDialog.vue')['default']
     Import: typeof import('./src/components/import/index.vue')['default']
+    InlineLinkAutocomplete: typeof import('./src/components/editorWithTabs/InlineLinkAutocomplete.vue')['default']
     LinkIcon: typeof import('./src/components/icons/LinkIcon.vue')['default']
     LinksHistoryIcon: typeof import('./src/components/icons/LinksHistoryIcon.vue')['default']
     Loading: typeof import('./src/components/loading/index.vue')['default']

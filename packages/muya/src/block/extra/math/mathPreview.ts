@@ -10,6 +10,9 @@ const debug = logger('mathPreview:');
 
 class MathPreview extends Parent {
     private _math: string;
+    private _disposed = false;
+    private _isViewportReady = false;
+    private _viewportObserver: IntersectionObserver | null = null;
 
     static override blockName = 'math-preview';
 
@@ -35,16 +38,57 @@ class MathPreview extends Parent {
         };
         this.createDomNode();
         this._attachDOMEvents();
+        this._installViewportObserver();
         // KaTeX resolves as a lazy chunk and nothing preloads it anymore: the
         // first math preview to exist triggers the load (memoized, so later
         // blocks are free) and re-renders once it lands.
         void loadKatex();
         onKatexLoaded(() => {
-            if (this.muya.destroyed)
+            if (this._disposed || this.muya.destroyed || !this._isViewportReady)
                 return;
             this.update();
         });
         this.update();
+    }
+
+    private _installViewportObserver() {
+        const isHappyDomDefaultStub
+            = typeof window !== 'undefined'
+                && 'happyDOM' in window
+                && typeof IntersectionObserver === 'function'
+                && IntersectionObserver.name === 'IntersectionObserver';
+        if (typeof IntersectionObserver === 'undefined' || isHappyDomDefaultStub) {
+            this._isViewportReady = true;
+            return;
+        }
+
+        const node = this.domNode;
+        if (!node)
+            return;
+
+        node.setAttribute('data-math-lazy', 'pending');
+        this._viewportObserver = new IntersectionObserver((entries) => {
+            if (this._disposed)
+                return;
+
+            const isIntersecting = entries.some(entry =>
+                entry.isIntersecting || entry.intersectionRatio > 0);
+            if (!isIntersecting)
+                return;
+
+            this._isViewportReady = true;
+            this.domNode?.removeAttribute('data-math-lazy');
+            this._viewportObserver?.disconnect();
+            this._viewportObserver = null;
+            this.update();
+        }, { rootMargin: '400px 0px' });
+        this._viewportObserver.observe(node);
+
+        this.registerDisposable(() => {
+            this._disposed = true;
+            this._viewportObserver?.disconnect();
+            this._viewportObserver = null;
+        });
     }
 
     override getState(): TState {
@@ -80,6 +124,10 @@ class MathPreview extends Parent {
         const { i18n } = this.muya;
 
         if (math) {
+            if (!this._isViewportReady) {
+                this.domNode!.innerHTML = '';
+                return;
+            }
             const katex = getKatex();
             if (!katex) {
                 this.domNode!.innerHTML = '';

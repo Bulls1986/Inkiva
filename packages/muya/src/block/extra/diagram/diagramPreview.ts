@@ -180,7 +180,7 @@ class DiagramPreview extends Parent {
 
                 if (this._viewportRenderFrameId === null)
                     this._scheduleViewportRenderAfterPaint();
-            }, { rootMargin: '0px' });
+            }, { rootMargin: '400px 0px' });
             this._viewportObserver.observe(this.domNode);
         }, 0);
     }
