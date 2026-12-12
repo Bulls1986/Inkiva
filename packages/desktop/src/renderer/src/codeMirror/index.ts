@@ -10,8 +10,15 @@ import {
 import { json } from '@codemirror/lang-json'
 import { markdown } from '@codemirror/lang-markdown'
 import { yaml } from '@codemirror/lang-yaml'
-import { defaultHighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
-import { searchKeymap } from '@codemirror/search'
+import {
+  StreamLanguage,
+  defaultHighlightStyle,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+  syntaxTree
+} from '@codemirror/language'
+import { searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import {
   Compartment,
   EditorSelection,
@@ -26,13 +33,18 @@ import {
   EditorView,
   ViewPlugin,
   type ViewUpdate,
+  crosshairCursor,
   drawSelection,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
-  lineNumbers
+  lineNumbers,
+  rectangularSelection
 } from '@codemirror/view'
+import type { SourceLanguageMode } from '@shared/plainTextFiles'
 import './index.css'
+
+export type { SourceLanguageMode }
 
 export interface CodeMirrorPosition {
   line: number
@@ -55,15 +67,38 @@ export interface CodeMirrorConfig {
   [key: string]: unknown
 }
 
-export type SourceLanguageMode = 'markdown' | 'markdown-math' | 'json' | 'yaml'
-
 const normalizeLanguageMode = (mode?: string): SourceLanguageMode => {
   const normalized = (mode ?? 'markdown').trim().toLowerCase()
   if (normalized === 'json' || normalized === 'application/json') return 'json'
   if (normalized === 'yaml' || normalized === 'yml' || normalized === 'text/x-yaml') return 'yaml'
+  if (normalized === 'toml' || normalized === 'text/x-toml') return 'toml'
+  if (normalized === 'text' || normalized === 'txt' || normalized === 'plain') return 'text'
   if (normalized === 'markdown-math') return 'markdown-math'
   return 'markdown'
 }
+
+const tomlLanguage = StreamLanguage.define({
+  token(stream) {
+    if (stream.sol()) {
+      stream.eatSpace()
+      if (stream.match(/^\[\[?[^\]\r\n]+\]?\]/)) return 'heading'
+    }
+    if (stream.eat('#')) {
+      stream.skipToEnd()
+      return 'comment'
+    }
+    if (stream.match(/^"(?:\\.|[^"\\])*"/) || stream.match(/^'(?:[^'])*'/)) {
+      return 'string'
+    }
+    if (stream.match(/^(?:true|false)\b/)) return 'atom'
+    if (stream.match(/^[+-]?(?:0[xob][0-9a-fA-F_]+|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d+)?)/)) {
+      return 'number'
+    }
+    if (stream.match(/^[A-Za-z0-9_-]+(?=\s*=)/)) return 'keyword'
+    stream.next()
+    return null
+  }
+})
 
 const mathMarkdownExtension = {
   defineNodes: ['InlineMath', 'BlockMath'],
@@ -159,6 +194,10 @@ export const createLanguageExtension = (mode?: string): Extension => {
       return json()
     case 'yaml':
       return yaml()
+    case 'toml':
+      return tomlLanguage
+    case 'text':
+      return []
     case 'markdown-math':
       return [markdown({ extensions: [mathMarkdownExtension as never] }), mathDecorationPlugin]
     case 'markdown':
@@ -177,6 +216,7 @@ export class Cm6EditorAdapter {
   private readonly _lineNumbersCompartment = new Compartment()
   private readonly _lineWrappingCompartment = new Compartment()
   private readonly _directionCompartment = new Compartment()
+  private readonly _tabSizeCompartment = new Compartment()
   private readonly _lineNumberFormatter?: (line: number) => string | number
   private readonly _listeners = new Map<string, Set<EventHandler>>()
   private _lastHeadPos: CodeMirrorPosition | null = null
@@ -189,6 +229,7 @@ export class Cm6EditorAdapter {
     const initialLineNumbers = config.lineNumbers !== false
     const initialLineWrapping = config.lineWrapping !== false
     const initialDirection = config.direction === 'rtl' ? 'rtl' : 'ltr'
+    const initialTabSize = typeof config.tabSize === 'number' && config.tabSize > 0 ? Math.trunc(config.tabSize) : 2
     this._lineNumberFormatter =
       typeof config.lineNumberFormatter === 'function' ? config.lineNumberFormatter : undefined
 
@@ -226,11 +267,25 @@ export class Cm6EditorAdapter {
       doc: initialDoc,
       extensions: [
         this._historyCompartment.of(history()),
+        EditorState.allowMultipleSelections.of(true),
         drawSelection(),
+        rectangularSelection(),
+        crosshairCursor(),
+        indentOnInput(),
         highlightActiveLine(),
         highlightActiveLineGutter(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+        keymap.of([
+          { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...searchKeymap,
+          indentWithTab
+        ]),
+        this._tabSizeCompartment.of([
+          EditorState.tabSize.of(initialTabSize),
+          indentUnit.of(' '.repeat(initialTabSize))
+        ]),
         this._languageCompartment.of(createLanguageExtension(initialMode)),
         this._readOnlyCompartment.of(EditorState.readOnly.of(initialReadOnly)),
         this._lineNumbersCompartment.of(lineNumberExt),
@@ -458,6 +513,8 @@ export class Cm6EditorAdapter {
       undo(this.view)
     } else if (command === 'redo') {
       redo(this.view)
+    } else if (command === 'selectNextOccurrence') {
+      selectNextOccurrence(this.view)
     }
   }
 
@@ -552,6 +609,14 @@ export class Cm6EditorAdapter {
         effects: this._directionCompartment.reconfigure(
           EditorView.contentAttributes.of({ dir })
         )
+      })
+    } else if (option === 'tabSize') {
+      const size = typeof value === 'number' && value > 0 ? Math.trunc(value) : 2
+      this.view.dispatch({
+        effects: this._tabSizeCompartment.reconfigure([
+          EditorState.tabSize.of(size),
+          indentUnit.of(' '.repeat(size))
+        ])
       })
     }
   }

@@ -319,7 +319,11 @@ const MARKDOWN_EXTENSIONS = [
   'mdtext',
   'mdx',
   'text',
-  'txt'
+  'txt',
+  'json',
+  'yaml',
+  'yml',
+  'toml'
 ] as const
 
 const hasMarkdownExtension = (filename: string): boolean => {

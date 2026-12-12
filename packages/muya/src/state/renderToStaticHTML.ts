@@ -9,6 +9,7 @@ export interface IRenderToStaticHTMLOptions {
     isGitlabCompatibilityEnabled?: boolean;
     superSubScript?: boolean;
     frontMatter?: boolean;
+    katexMacros?: Record<string, string>;
     /**
      * Skip DOMPurify sanitization. **Unsafe with untrusted input** — drops
      * the XSS guarantees of the default export path. Only intended for
@@ -55,6 +56,7 @@ export function renderToStaticHTML(
         isGitlabCompatibilityEnabled: options.isGitlabCompatibilityEnabled ?? true,
         superSubScript: options.superSubScript ?? true,
         frontMatter: options.frontMatter ?? false,
+        katexMacros: options.katexMacros,
     });
 
     // Post-process footnotes into the standard GFM / pandoc shape (inline

@@ -97,6 +97,7 @@ export interface PreferencesState {
   frontmatterType: FrontmatterType | string
   superSubScript: boolean
   footnote: boolean
+  katexMacros: Record<string, string>
   wordCountExcludeFrontmatter: boolean
   isHtmlEnabled: boolean
   isGitlabCompatibilityEnabled: boolean
@@ -234,6 +235,7 @@ export const usePreferencesStore = defineStore('preferences', {
     frontmatterType: '-',
     superSubScript: false,
     footnote: true,
+    katexMacros: {},
     wordCountExcludeFrontmatter: true,
     isHtmlEnabled: true,
     isGitlabCompatibilityEnabled: false,

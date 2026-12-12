@@ -56,18 +56,19 @@
         </button>
       </div>
       <button
-        v-if="sourceCode"
+        v-if="sourceCode || isPlainTextDocument"
         type="button"
         class="statusbar-pill statusbar-source-exit"
         data-testid="statusbar-source-exit"
-        :title="t('statusBar.sourceTooltip')"
+        :disabled="isPlainTextDocument"
+        :title="isPlainTextDocument ? t('statusBar.plainTextTooltip') : t('statusBar.sourceTooltip')"
         @click="exitSourceMode"
       >
         <span
           class="statusbar-source-dot"
           aria-hidden="true"
         />
-        <span>{{ t('statusBar.sourceModeExit') }}</span>
+        <span>{{ isPlainTextDocument ? t('statusBar.plainTextMode') : t('statusBar.sourceModeExit') }}</span>
       </button>
     </div>
 
@@ -115,10 +116,11 @@
         <button
           type="button"
           class="statusbar-mode-pill"
-          :class="{ 'is-active': sourceCode }"
+          :class="{ 'is-active': sourceCode || isPlainTextDocument }"
           data-testid="statusbar-mode-source"
-          :aria-pressed="sourceCode"
-          :title="t('statusBar.sourceTooltip')"
+          :disabled="isPlainTextDocument"
+          :aria-pressed="sourceCode || isPlainTextDocument"
+          :title="isPlainTextDocument ? t('statusBar.plainTextTooltip') : t('statusBar.sourceTooltip')"
           @click="toggleViewMode('sourceCode')"
         >
           {{ t('statusBar.sourceLabel') }}
@@ -264,6 +266,7 @@ import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
 import type { SpellcheckerDictionaryEventPayload } from '@shared/types/ipc'
+import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import bus from '@/bus'
 import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
@@ -637,8 +640,11 @@ const toggleLineEnding = (): void => {
   bus.emit('mt::set-line-ending', nextEnding)
 }
 
+const isPlainTextDocument = computed(() => isPlainTextDocumentPath(currentFile.value?.pathname))
+
 const toggleViewMode = (mode: 'sourceCode' | 'focus' | 'typewriter'): void => {
-  if (mode !== 'sourceCode' && sourceCode.value) return
+  if (mode === 'sourceCode' && isPlainTextDocument.value) return
+  if (mode !== 'sourceCode' && (sourceCode.value || isPlainTextDocument.value)) return
   bus.emit('view:toggle-view-entry', mode)
 }
 
@@ -683,7 +689,7 @@ const dismissExternalSyncNotice = (): void => {
 }
 
 const exitSourceMode = (): void => {
-  if (!sourceCode.value) return
+  if (!sourceCode.value || isPlainTextDocument.value) return
   bus.emit('view:toggle-view-entry', 'sourceCode')
 }
 </script>

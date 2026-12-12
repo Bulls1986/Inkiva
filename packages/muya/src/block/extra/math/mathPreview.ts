@@ -2,7 +2,7 @@ import type { Muya } from '../../../muya';
 import type { IMathBlockState, TState } from '../../../state/types';
 import { CLASS_NAMES } from '../../../config';
 import { escapeHTML } from '../../../utils';
-import { getKatex, loadKatex, onKatexLoaded } from '../../../utils/katexLoader';
+import { getKatex, loadKatex, onKatexLoaded, renderKatexString } from '../../../utils/katexLoader';
 import logger from '../../../utils/logger';
 import Parent from '../../base/parent';
 
@@ -86,8 +86,9 @@ class MathPreview extends Parent {
                 return;
             }
             try {
-                const html = katex.renderToString(math, {
+                const html = renderKatexString(katex, math, {
                     displayMode: true,
+                    macros: this.muya.options.katexMacros,
                 });
                 this.domNode!.innerHTML = html;
             }

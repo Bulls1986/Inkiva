@@ -6,6 +6,7 @@ export interface ILexOption {
     isGitlabCompatibilityEnabled?: boolean;
     frontMatter?: boolean;
     superSubScript?: boolean;
+    katexMacros?: Record<string, string>;
     pageBreak?: boolean;
     forceOpenCallouts?: boolean;
     imageCaptions?: boolean;
