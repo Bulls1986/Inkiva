@@ -109,6 +109,8 @@ const keybindings: Map<string, string> = new Map([
   ['view.toggle-section-fold', 'Command+Option+['],
   ['view.fold-all', 'Command+Option+Shift+['],
   ['view.unfold-all', 'Command+Option+Shift+]'],
+  ['view.navigate-back', 'Command+Option+Left'],
+  ['view.navigate-forward', 'Command+Option+Right'],
   ['view.toggle-dev-tools', 'Command+Option+I'],
   ['view.dev-reload', 'Command+Option+R'],
   ['view.reload-images', 'Command+R'],

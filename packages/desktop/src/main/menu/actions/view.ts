@@ -93,6 +93,14 @@ export const unfoldAllSections = (win: Win): void => {
   executeViewCommand(win, COMMANDS.VIEW_UNFOLD_ALL)
 }
 
+export const navigateBack = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_NAVIGATE_BACK)
+}
+
+export const navigateForward = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_NAVIGATE_FORWARD)
+}
+
 export const showTabBar = (win: Win): void => {
   setLayout(win, 'showTabBar', true)
 }
@@ -129,6 +137,8 @@ export const loadViewCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.VIEW_TOGGLE_SECTION_FOLD, toggleSectionFold)
   commandManager.add(COMMANDS.VIEW_FOLD_ALL, foldAllSections)
   commandManager.add(COMMANDS.VIEW_UNFOLD_ALL, unfoldAllSections)
+  commandManager.add(COMMANDS.VIEW_NAVIGATE_BACK, navigateBack)
+  commandManager.add(COMMANDS.VIEW_NAVIGATE_FORWARD, navigateForward)
 
   commandManager.add(COMMANDS.VIEW_DEV_RELOAD, debugReloadWindow)
   commandManager.add(COMMANDS.VIEW_TOGGLE_DEV_TOOLS, debugToggleDevTools)

@@ -113,6 +113,8 @@ const keybindings: Map<string, string> = new Map([
   ['view.toggle-section-fold', 'Ctrl+['],
   ['view.fold-all', 'Ctrl+Alt+Shift+['],
   ['view.unfold-all', 'Ctrl+Alt+Shift+]'],
+  ['view.navigate-back', 'Alt+Left'],
+  ['view.navigate-forward', 'Alt+Right'],
   ['view.toggle-dev-tools', 'Ctrl+Alt+I'],
   ['view.dev-reload', 'Ctrl+F5'],
   ['view.reload-images', 'F5'],

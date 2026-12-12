@@ -723,6 +723,18 @@ const commands: CommandDescriptor[] = [
       })
     }
   },
+  {
+    id: 'view.navigate-back',
+    execute: async() => {
+      bus.emit('view:navigate-back')
+    }
+  },
+  {
+    id: 'view.navigate-forward',
+    execute: async() => {
+      bus.emit('view:navigate-forward')
+    }
+  },
 
   {
     id: 'view.text-direction',

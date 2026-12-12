@@ -28,6 +28,11 @@ import { documentRevisionSnapshots } from '../services/documentRevisionSnapshot'
 import { debouncedSendBufferedState, sendBufferedState } from './bufferedState'
 import { AutosaveQueue, type AutosaveRequest } from './autosaveQueue'
 import {
+  extractLineColumnFromTab,
+  persistViewStateForTab,
+  pushNavigationLocation
+} from '../services/navigation/viewStatePersistence'
+import {
   createDocumentDurability,
   markDocumentDirty,
   markFileSaveFailed,
@@ -1873,7 +1878,26 @@ export const useEditorStore = defineStore('editor', {
         if (oldCurrentFile) {
           this.flushActiveEditorForTabSwitch()
           oldCurrentFile.sourceCodeMode = preferencesStore.sourceCode
+          const oldPos = extractLineColumnFromTab(oldCurrentFile)
+          pushNavigationLocation({
+            pathname: oldCurrentFile.pathname ?? null,
+            tabId: oldCurrentFile.id,
+            line: oldPos.line,
+            column: oldPos.column,
+            scrollTop: oldCurrentFile.scrollTop ?? 0,
+            anchorHeadingSlug: oldCurrentFile.viewportAnchorSlug ?? undefined
+          })
+          persistViewStateForTab(oldCurrentFile).catch(() => undefined)
         }
+        const nextPos = extractLineColumnFromTab(currentFile)
+        pushNavigationLocation({
+          pathname: currentFile.pathname ?? null,
+          tabId: currentFile.id,
+          line: nextPos.line,
+          column: nextPos.column,
+          scrollTop: currentFile.scrollTop ?? 0,
+          anchorHeadingSlug: currentFile.viewportAnchorSlug ?? undefined
+        })
 
         const targetSourceMode =
           typeof currentFile.sourceCodeMode === 'boolean'
