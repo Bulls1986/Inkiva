@@ -86,6 +86,7 @@ jobs:
       - name: Build static website
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          NEXT_PUBLIC_UMAMI_WEBSITE_ID: ${{ vars.NEXT_PUBLIC_UMAMI_WEBSITE_ID }}
         run: pnpm --filter inkiva-website run build:static
 
       - name: Verify static SEO and localization output

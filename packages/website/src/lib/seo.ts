@@ -12,12 +12,14 @@ export const DEFAULT_DESCRIPTION =
 export const DOCS_DESCRIPTION =
   'User guides, reference and developer documentation for Inkiva (墨映), the free, open-source WYSIWYG Markdown desktop editor.'
 
-export const TYPO_COMPARISON_TITLE = 'Typora vs MarkText vs Inkiva (2026): Free Markdown Editors'
+export const TYPO_COMPARISON_TITLE =
+  'Typora vs MarkText vs Inkiva (2026): Desktop Markdown Editors & MarkText Alternative'
 export const TYPO_COMPARISON_DESCRIPTION =
-  'Compare Typora ($14.99), MarkText (MIT), and Inkiva (GPL-3.0): Windows tabs, local history, section folding, paginated PDF & single-file HTML export.'
-export const MARKTEXT_COMPARISON_TITLE = 'Inkiva vs MarkText (2026): License, Platforms & Workflow'
+  'Compare Typora ($14.99, 1.14.x/2.0 Beta), MarkText (MIT, v0.24.0+) & Inkiva (GPL-3.0): tabs, local history, section folding & PDF export.'
+export const MARKTEXT_COMPARISON_TITLE =
+  'Inkiva vs MarkText (2026): Active MarkText Alternative (GPL-3.0 vs MIT)'
 export const MARKTEXT_COMPARISON_DESCRIPTION =
-  'Built on MarkText (v0.24.0+, MIT): compare Inkiva (GPL-3.0) on Windows/macOS focus, local history Diff, paginated PDF, and single-file HTML.'
+  'MarkText alternative built on v0.24.0+ (MIT): compare Inkiva (GPL-3.0) on Windows/macOS tabs, local history Diff, image captions & paginated PDF.'
 
 export const SOCIAL_IMAGE = {
   url: `${SITE_URL}/assets/inkiva-og.png`,

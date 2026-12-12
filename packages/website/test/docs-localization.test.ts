@@ -10,7 +10,7 @@ import { createDocumentationJsonLd } from '../src/lib/seo'
 test('Chinese user manual has exactly one registered entry for every English user page', () => {
   const english = ALL_PAGES.filter((page) => page.tab === 'user')
   const chinese = ALL_PAGES.filter((page) => page.tab === 'zh')
-  assert.equal(english.length, 20)
+  assert.equal(english.length, 21)
   assert.equal(chinese.length, english.length)
   assert.equal(DOC_TABS.find((tab) => tab.id === 'zh')?.label, '中文使用手册')
 
@@ -37,7 +37,7 @@ test('Chinese manual pages appear once in the public sitemap without duplicate U
   const sitemap = buildSitemapEntries(new Date('2026-10-30T00:00:00Z'))
   const urls = sitemap.map((entry) => String(entry.url))
   const localized = urls.filter((url) => url.includes('/docs/zh-CN/'))
-  assert.equal(localized.length, 20)
+  assert.equal(localized.length, 21)
   assert.equal(new Set(urls).size, urls.length)
   assert.ok(localized.every((url) => url.startsWith('https://www.inkiva.net/docs/zh-CN/')))
 })

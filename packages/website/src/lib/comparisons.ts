@@ -5,11 +5,11 @@ export type EditorKey = 'inkiva' | 'typora' | 'marktext'
 /**
  * Single verified baseline date shared across English and Chinese compare pages.
  */
-export const VERIFIED_AT_ISO = '2026-12-07'
+export const VERIFIED_AT_ISO = '2026-12-12'
 
 export const VERIFIED_AT_DISPLAY: Record<ComparisonLocale, string> = {
-  en: 'December 7, 2026',
-  'zh-CN': '2026 年 12 月 7 日'
+  en: 'December 12, 2026',
+  'zh-CN': '2026 年 12 月 12 日'
 }
 
 /**
@@ -24,11 +24,11 @@ export const COMPARISON_FEATURE_GATES = {
  * Explicit 5 AST serialization boundaries documented under M3 (BL-018).
  */
 export const M3_AST_WHITELIST_BOUNDARIES: readonly string[] = [
-  'Manual multi-space alignment inside Markdown table cells may normalize column padding.',
-  'More than two consecutive blank lines outside code or HTML blocks normalize to paragraph breaks.',
-  'Reference-style link definitions standardize spacing and block placement during AST emit.',
-  'Ordered list items sequentially normalize inconsistent delimiter spacing.',
-  'Trailing two-space vs backslash hard-break markers follow canonical block formatting.'
+  'List indentation width and post-marker spacing normalize during AST emit.',
+  'ATX heading spacing and optional closing # hashes normalize (preserving ATX vs. Setext headings).',
+  'Blockquote > prefix spacing normalizes consistently across nested quotes.',
+  'GFM table column padding and alignment delimiters normalize to canonical spacing.',
+  'Blank-line spacing between Markdown blocks normalizes to standard breaks.'
 ]
 
 export function buildCompareMarkdownSafetyCopy(
@@ -457,7 +457,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: 'Choose Inkiva',
-        body: 'Free GPL-3.0 for Windows & macOS: native tabs, persistent heading folding, local history Diff, paginated PDF preview, and self-contained HTML export.'
+        body: 'Free GPL-3.0 for Windows & macOS: native tabs (reopen closed tabs, drag-to-split), sidebar hidden-file toggle, persistent heading folding, local history Diff, standalone image captions, paginated PDF preview, and self-contained HTML export.'
       },
       {
         editor: 'typora',
@@ -479,7 +479,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
       },
       {
         heading: 'Commercial polish & Linux parity (Typora)',
-        body: 'Fits writers who want a mature commercial app, notarized/signed desktop binaries across Win/Mac/Linux, and do not mind US$14.99 one-time licensing.'
+        body: 'Fits writers who want a mature commercial app (v1.14.x / 2.0 Beta), notarized/signed desktop binaries across Win/Mac/Linux, and do not mind US$14.99 one-time licensing—or who are comparing subscription tools like Bear Pro ($39.99/yr) or multi-platform iA Writer ($89.98 across macOS and Windows, non-lifetime upgrades).'
       },
       {
         heading: 'MIT licensing & multi-root trees (MarkText)',
@@ -488,7 +488,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
     ],
     noteTitle: 'Important Scope & Verification Context',
     noteBody:
-      'Inkiva does not claim to outperform Typora or MarkText in every workflow. Linux, cloud sync, mobile apps, and AI assistants are outside Inkiva scope. On macOS, builds are currently unsigned—run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` after installing without disabling Gatekeeper.',
+      'Inkiva does not claim to outperform Typora (v1.14.x / 2.0 Beta) or MarkText (v0.24.0+) in every workflow. Linux, cloud sync, mobile apps, and AI assistants are outside Inkiva scope; Windows code signing / WinGet / Scoop distribution are not yet published. On macOS, builds are currently unsigned—run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` after installing without disabling Gatekeeper.',
     faqHeading: 'Frequently Asked Questions',
     faqs: SHARED_FAQS_EN,
     sourcesHeading: 'Primary Official Sources',

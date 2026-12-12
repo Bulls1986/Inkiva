@@ -12,6 +12,7 @@ Inkiva is a desktop document editor, not a hosted writing service, knowledge-bas
 - [Releases](https://github.com/Bulls1986/Inkiva/releases): Published desktop releases and downloadable packages.
 - [Installation guide](https://www.inkiva.net/docs/installation/): Supported platforms and installation instructions.
 - [User documentation](https://www.inkiva.net/docs/): Editing, Markdown syntax, preferences, export and other user guides.
+- [Editing Repo Markdown & Specs Without Breaking Git Diffs](https://www.inkiva.net/docs/editing-repo-markdown-without-breaking-git-diffs/): Working with `CLAUDE.md`, `AGENTS.md`, and `specs/*.md` in Git repositories with documented AST serialization boundaries.
 - [FAQ](https://www.inkiva.net/docs/faq/): Product scope, file model and common questions.
 
 ## Product capabilities
