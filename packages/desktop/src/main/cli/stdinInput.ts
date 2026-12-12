@@ -5,6 +5,19 @@ import path from 'node:path'
 
 export const MAX_CLI_STDIN_BYTES = 10 * 1024 * 1024 // 10 MB
 
+/**
+ * Return true only when the given fd is a pipe/FIFO or regular file,
+ * skipping character devices (such as /dev/null in GUI launches) or invalid fds.
+ */
+export function isReadableStdinFd(fd: number = 0): boolean {
+  try {
+    const stat = fs.fstatSync(fd)
+    return stat.isFIFO() || stat.isFile()
+  } catch {
+    return false
+  }
+}
+
 export type StdinReadErrorCode = 'TOO_LARGE' | 'BINARY_CONTENT' | 'INVALID_UTF8'
 
 export interface StdinReadResult {
@@ -90,6 +103,7 @@ export function readCliStdin(
       stream.removeListener('end', onEnd)
       stream.removeListener('close', onClose)
       stream.removeListener('error', onError)
+      ;(stream as { pause?: () => void }).pause?.()
     }
 
     const finish = (result: StdinReadResult): void => {

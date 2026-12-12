@@ -9,6 +9,7 @@ import { buildWindowsShimContent } from '../../../src/main/cli/installer'
 import {
   MAX_CLI_STDIN_BYTES,
   consumeStdinTempFile,
+  isReadableStdinFd,
   readCliStdin,
   validateCliTextContent,
   writeStdinTempFile
@@ -143,6 +144,42 @@ describe('BL-042 stdinInput', () => {
     const content = consumeStdinTempFile(filePath, tmpRoot)
     expect(content).toBe('# Draft from stdin\n')
     expect(fs.existsSync(filePath)).toBe(false)
+  })
+
+  it('pauses stream after idle timeout and detects readable stdin fds', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-bl042-fd-'))
+    tempPathsToCleanup.push(tmpRoot)
+    const sampleFile = path.join(tmpRoot, 'sample.md')
+    fs.writeFileSync(sampleFile, 'hello', 'utf8')
+    const fd = fs.openSync(sampleFile, 'r')
+    try {
+      expect(isReadableStdinFd(fd)).toBe(true)
+    } finally {
+      fs.closeSync(fd)
+    }
+    expect(isReadableStdinFd(-1)).toBe(false)
+    if (process.platform !== 'win32' && fs.existsSync('/dev/null')) {
+      const nullFd = fs.openSync('/dev/null', 'r')
+      try {
+        expect(isReadableStdinFd(nullFd)).toBe(false)
+      } finally {
+        fs.closeSync(nullFd)
+      }
+    }
+  })
+
+  it('calls pause() on stream cleanup when implicit stdin hits idle timeout', async() => {
+    const stream = new PassThrough()
+    let paused = false
+    const origPause = stream.pause.bind(stream)
+    stream.pause = (() => {
+      paused = true
+      return origPause()
+    }) as typeof stream.pause
+
+    const result = await readCliStdin(stream, { explicitDash: false, idleTimeoutMs: 10 })
+    expect(result).toEqual({ hasData: false, content: '' })
+    expect(paused).toBe(true)
   })
 })
 

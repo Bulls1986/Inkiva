@@ -205,11 +205,6 @@ class App {
    * The entry point into the application.
    */
   init(): void {
-    // Enable these features to use `backdrop-filter` css rules!
-    if (isOsx) {
-      app.commandLine.appendSwitch('enable-experimental-web-platform-features', 'true')
-    }
-
     app.on('second-instance', (_event, argv, workingDirectory, additionalData) => {
       void this._handleSecondInstance(argv, workingDirectory, additionalData)
     })
@@ -220,7 +215,7 @@ class App {
 
     app.on('open-file', this.openFile) // macOS only
 
-    app.on('ready', this.ready)
+    void app.whenReady().then(() => this.ready())
 
     app.on('window-all-closed', () => {
       closeImagePathWatchers()
@@ -357,18 +352,6 @@ class App {
 
     let useSafeRestore = false
     this._safeRestoreAttemptSessionId = null
-    this._waitSessionManager = new MainWaitSessionManager()
-    this._windowManager.on('tabClosed', (_windowId, pathname) => {
-      const key = canonicalPathKey(pathname)
-      if (key) {
-        this._waitSessionManager.markFileClosed(key)
-      }
-    })
-    this._windowManager.on('windowClosed', (windowId) => {
-      this._waitSessionManager.markWindowClosed(windowId, (fileKey) =>
-        this._isFileKeyOpenInAnyWindow(fileKey)
-      )
-    })
     if (isRestorePathway) {
       const safeRestoreDecision = evaluateSafeRestoreStartup(this._safeRestoreGuard, true)
       useSafeRestore = safeRestoreDecision.useSafeRestore
@@ -549,6 +532,7 @@ class App {
             const clipRes = await this._readValidatedClipboardText()
             if (!clipRes.ok) {
               log.error(clipRes.errorMessage)
+              process.stderr.write(`${clipRes.errorMessage}\n`)
               if (initialWait) {
                 app.exit(1)
                 return
@@ -849,18 +833,6 @@ class App {
   ): EditorWindow {
     const safeRestoreAttemptSessionId = this._safeRestoreAttemptSessionId
     this._safeRestoreAttemptSessionId = null
-    this._waitSessionManager = new MainWaitSessionManager()
-    this._windowManager.on('tabClosed', (_windowId, pathname) => {
-      const key = canonicalPathKey(pathname)
-      if (key) {
-        this._waitSessionManager.markFileClosed(key)
-      }
-    })
-    this._windowManager.on('windowClosed', (windowId) => {
-      this._waitSessionManager.markWindowClosed(windowId, (fileKey) =>
-        this._isFileKeyOpenInAnyWindow(fileKey)
-      )
-    })
     const editor = new EditorWindow(this._accessor)
     editor.on('window-shell-visible', () => {
       this._startupCoordinator.markShellVisible()

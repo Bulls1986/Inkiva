@@ -7,6 +7,7 @@ import { electronApp, optimizer } from '@electron-toolkit/utils'
 import cli from './cli'
 import {
   formatStdinErrorMessage,
+  isReadableStdinFd,
   readCliStdin,
   writeStdinTempFile
 } from './cli/stdinInput'
@@ -90,6 +91,11 @@ if (args['--disable-gpu']) {
   app.disableHardwareAcceleration()
 }
 
+// Enable experimental web platform features for `backdrop-filter` CSS rules before ready
+if (process.platform === 'darwin') {
+  app.commandLine.appendSwitch('enable-experimental-web-platform-features', 'true')
+}
+
 // Single instance lock & startup bootstrap
 const bootstrap = async(): Promise<void> => {
   const rawPositional = Array.isArray(args._) ? args._ : []
@@ -100,7 +106,8 @@ const bootstrap = async(): Promise<void> => {
 
   let stdinTempPath: string | undefined
   const shouldReadStdin =
-    explicitDash || (!process.stdin.isTTY && nonDashArgs.length === 0 && !fromClipboard)
+    explicitDash ||
+    (!process.stdin.isTTY && nonDashArgs.length === 0 && !fromClipboard && isReadableStdinFd(0))
 
   if (shouldReadStdin) {
     const stdinResult = await readCliStdin(process.stdin, { explicitDash })
