@@ -20,6 +20,7 @@ import { registerBatchReplaceHandlers } from './batchReplace'
 import { registerHtmlExportHandlers } from './htmlExport'
 import { registerCliHandlers } from './cli'
 import { registerWorkspaceReadHandlers } from './workspaceRead'
+import { registerViewStateHandlers } from './viewState'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -44,4 +45,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerHtmlExportHandlers()
   registerCliHandlers()
   registerWorkspaceReadHandlers()
+  registerViewStateHandlers()
 }

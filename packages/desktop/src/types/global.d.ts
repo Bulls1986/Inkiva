@@ -59,6 +59,11 @@ import type {
   WorkspaceMarkdownListResult
 } from '@shared/types/workspaceRead'
 import type {
+  ViewStateLoadContext,
+  ViewStateRecord,
+  ViewStateSaveInput
+} from '@shared/types/viewState'
+import type {
   OrphanImageScanRequest,
   OrphanImageScanResult,
   OrphanImageTrashRequest,
@@ -387,6 +392,11 @@ declare global {
     readFile(relativePath: string): Promise<WorkspaceFileReadResult>
   }
 
+  interface ViewStateAPI {
+    getViewState(pathname: string, context?: ViewStateLoadContext): Promise<ViewStateRecord | null>
+    saveViewState(pathname: string, input: ViewStateSaveInput): Promise<ViewStateRecord | null>
+  }
+
   interface ReviewAnnotationsAPI {
     load(pathname: string, currentContent?: string): Promise<ReviewAnnotationDocumentRecord | null>
     save(
@@ -431,6 +441,7 @@ declare global {
     htmlExport: HtmlExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
+    viewState: ViewStateAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

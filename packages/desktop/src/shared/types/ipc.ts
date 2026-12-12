@@ -47,6 +47,11 @@ import type {
   WorkspaceMarkdownListResult
 } from './workspaceRead'
 import type {
+  ViewStateLoadContext,
+  ViewStateRecord,
+  ViewStateSaveInput
+} from './viewState'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -364,6 +369,14 @@ export interface IpcInvokeChannels {
   'mt::cli::uninstall': { args: [options?: CliInstallOptions]; ret: CliActionResult }
   'mt::workspace-read::list-markdown': { args: []; ret: WorkspaceMarkdownListResult }
   'mt::workspace-read::read-file': { args: [relativePath: string]; ret: WorkspaceFileReadResult }
+  'mt::view-state::get': {
+    args: [pathname: string, context?: ViewStateLoadContext]
+    ret: ViewStateRecord | null
+  }
+  'mt::view-state::save': {
+    args: [pathname: string, input: ViewStateSaveInput]
+    ret: ViewStateRecord | null
+  }
   'mt::fonts::list': { args: []; ret: string[] }
   'mt::import::pick-files': { args: []; ret: string[] }
   'mt::update-get-status': { args: []; ret: UpdateStatus }
