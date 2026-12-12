@@ -139,12 +139,14 @@ describe('BL-046: viewStateStore persistence, LRU 500, rekey & safety guards', (
     expect(afterHeightShrink?.scrollTop).toBe(0)
   })
 
-  it('migrates identity on verified rekey and enforces 500-entry LRU cap', async() => {
+  it('migrates identity on verified rekey and enforces LRU cap', async() => {
+    expect(VIEW_STATE_MAX_ENTRIES).toBe(500)
     const dir = await createTempDir('inkiva-vs-lru-')
+    const testCap = 12
     const sidecar = createAtomicUserDataSidecarStore<ViewStateRecord>({
       filePath: path.join(dir, 'view-state-v1.json'),
       version: 1,
-      maxEntries: VIEW_STATE_MAX_ENTRIES
+      maxEntries: testCap
     })
     let currentInode = 'dev1:ino-1'
     const viewStore = createViewStateStore({
@@ -172,8 +174,8 @@ describe('BL-046: viewStateStore persistence, LRU 500, rekey & safety guards', (
     expect(loadedAfterRekey?.scrollTop).toBe(180)
     expect(loadedAfterRekey?.line).toBe(12)
 
-    // Fill 505 entries and verify LRU cap keeps max 500
-    for (let i = 0; i < 505; i++) {
+    // Fill 16 entries and verify LRU cap evicts oldest and retains newest 12
+    for (let i = 0; i < 16; i++) {
       await viewStore.save(`/docs/bulk-${i}.md`, {
         scrollTop: i,
         line: 1,
@@ -182,7 +184,10 @@ describe('BL-046: viewStateStore persistence, LRU 500, rekey & safety guards', (
       })
     }
     const allEntries = await sidecar.entries()
-    expect(allEntries.length).toBe(VIEW_STATE_MAX_ENTRIES)
+    expect(allEntries.length).toBe(testCap)
+    const keys = allEntries.map(([key]) => key)
+    expect(keys).not.toContain('dev1:/docs/bulk-0.md')
+    expect(keys).toContain('dev1:/docs/bulk-15.md')
   })
 })
 
