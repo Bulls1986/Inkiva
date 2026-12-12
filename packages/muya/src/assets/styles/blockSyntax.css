@@ -1242,6 +1242,10 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+}
+
+.mu-table:has(.mu-table-inner tr th:nth-child(4)),
+.mu-table:has(.mu-table-inner tr:first-child td:nth-child(4)) {
     scrollbar-width: thin;
 }
 
@@ -1271,7 +1275,8 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     background-attachment: local, local, scroll, scroll;
 }
 
-.mu-table::-webkit-scrollbar {
+.mu-table:has(.mu-table-inner tr th:nth-child(4))::-webkit-scrollbar,
+.mu-table:has(.mu-table-inner tr:first-child td:nth-child(4))::-webkit-scrollbar {
     height: 6px;
 }
 
@@ -1348,10 +1353,10 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     background: var(--markdown-surface-code, var(--code-block-bg-color));
 }
 
-.mu-table:hover .mu-table-inner tr th,
-.mu-table:focus-within .mu-table-inner tr th,
-.mu-table:hover .mu-table-inner tr:first-child td,
-.mu-table:focus-within .mu-table-inner tr:first-child td {
+.mu-table-inner:has(tr th:nth-child(4)) tr th,
+.mu-table-inner:has(tr:first-child td:nth-child(4)) tr th,
+.mu-table-inner:has(tr th:nth-child(4)) tr:first-child td,
+.mu-table-inner:has(tr:first-child td:nth-child(4)) tr:first-child td {
     padding: 6px 24px 6px 13px;
 }
 
