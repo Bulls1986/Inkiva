@@ -78,6 +78,7 @@ export default defineConfig({
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
+        '@inkiva/doc-core': resolve(__dirname, '../doc-core/src/index.ts'),
         common: resolve(__dirname, 'src/common'),
         '@shared': resolve(__dirname, 'src/shared')
       },
@@ -95,6 +96,7 @@ export default defineConfig({
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
+        '@inkiva/doc-core': resolve(__dirname, '../doc-core/src/index.ts'),
         common: resolve(__dirname, 'src/common'),
         '@shared': resolve(__dirname, 'src/shared')
       },
@@ -120,6 +122,7 @@ export default defineConfig({
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
+        '@inkiva/doc-core': resolve(__dirname, '../doc-core/src/index.ts'),
         '@muyajs/core': resolve(__dirname, '../muya/src/index.ts'),
         common: resolve(__dirname, 'src/common'),
         '@shared': resolve(__dirname, 'src/shared'),
