@@ -5187,6 +5187,12 @@ onMounted(() => {
     editorStore.NOTIFY_READ_ONLY_BLOCKED()
   })
 
+  editor.value.on('muya-diagram-zoom', (payload: { src?: string; alt?: string }) => {
+    if (payload?.src) {
+      openImageLightbox(payload.src, payload.alt ?? '')
+    }
+  })
+
   editor.value.on('json-change', (change: MuyaChange = {}) => {
     // Muya emits json-change synchronously while handling beforeinput. This
     // probe records the actual synchronous input-to-model boundary; it never
