@@ -1,6 +1,7 @@
 import type { IDiagramMeta } from '../../state/types';
 import loadRenderer from './index';
 import { normalizeMermaidSource, renderMermaid } from './mermaid';
+import { defaultDiagramRegistry, TIER2_DIAGRAM_TYPES } from './registry';
 
 export interface IDiagramRenderOptions {
     type: IDiagramMeta['type'];
@@ -10,6 +11,8 @@ export interface IDiagramRenderOptions {
     vegaTheme: string;
     plantumlServer?: string;
     sequenceTheme: 'hand' | 'simple';
+    /** Localized hint shown when a Tier 2 diagram renderer is not bundled. */
+    fallbackMessage?: string;
     /** Used by live previews to discard a renderer result that became stale. */
     isCurrent?: () => boolean;
 }
@@ -151,6 +154,46 @@ function createStagedDiagramResult(
     };
 }
 
+const TIER2_TYPE_SET = new Set<string>(TIER2_DIAGRAM_TYPES);
+const DEFAULT_DIAGRAM_FALLBACK_MESSAGE = 'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.';
+
+function createFallbackDiagramResult(
+    type: IDiagramMeta['type'],
+    source: string,
+    target: HTMLElement,
+    isCurrent?: () => boolean,
+    fallbackMessage?: string,
+): IDiagramRenderResult {
+    const stagingTarget = document.createElement('div');
+    const card = document.createElement('div');
+    card.className = 'mu-diagram-fallback';
+    card.setAttribute('data-diagram-type', type);
+
+    const header = document.createElement('div');
+    header.className = 'mu-diagram-fallback-header';
+
+    const badge = document.createElement('span');
+    badge.className = 'mu-diagram-fallback-badge';
+    badge.textContent = type;
+
+    const hint = document.createElement('span');
+    hint.className = 'mu-diagram-fallback-hint';
+    hint.textContent = fallbackMessage ?? DEFAULT_DIAGRAM_FALLBACK_MESSAGE;
+
+    header.append(badge, hint);
+
+    const pre = document.createElement('pre');
+    pre.className = 'mu-diagram-fallback-source';
+    const codeEl = document.createElement('code');
+    codeEl.textContent = source;
+    pre.appendChild(codeEl);
+
+    card.append(header, pre);
+    stagingTarget.appendChild(card);
+
+    return createStagedDiagramResult(target, stagingTarget, isCurrent);
+}
+
 /**
  * Render any diagram type through one adapter. The editor preview and HTML
  * export both use this function so parsing, source handling, sizing, and
@@ -178,7 +221,37 @@ export async function renderDiagram(
         };
     }
 
-    const renderer = await loadRenderer(type);
+    // eslint-disable-next-line ts/no-explicit-any
+    let renderer: any;
+    try {
+        renderer = await loadRenderer(type);
+    }
+    catch (error) {
+        if (TIER2_TYPE_SET.has(type) && !defaultDiagramRegistry.has(type)) {
+            return createFallbackDiagramResult(
+                type,
+                source,
+                target,
+                options.isCurrent,
+                options.fallbackMessage,
+            );
+        }
+        throw error;
+    }
+
+    if (!renderer || (typeof renderer === 'object' && '__diagramFallback' in renderer)) {
+        if (TIER2_TYPE_SET.has(type)) {
+            return createFallbackDiagramResult(
+                type,
+                source,
+                target,
+                options.isCurrent,
+                options.fallbackMessage,
+            );
+        }
+        throw new Error(`Unknown diagram name ${type}`);
+    }
+
     const stagingTarget = document.createElement('div');
 
     if (type === 'vega-lite') {

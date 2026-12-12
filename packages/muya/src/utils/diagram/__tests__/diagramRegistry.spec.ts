@@ -39,16 +39,18 @@ describe('diagramRegistry (Seam 1)', () => {
         expect(fallback).toHaveBeenCalledTimes(2);
     });
 
-    it('pre-registers all built-in diagram renderers in default registry', () => {
+    it('pre-registers Tier 1 diagram renderers and leaves Tier 2 extensible', async () => {
         const registry = createDefaultDiagramRegistry();
         expect(registry.list()).toEqual(
-            expect.arrayContaining([
-                'plantuml',
-                'mermaid',
-                'vega-lite',
-                'flowchart',
-                'sequence',
-            ]),
+            expect.arrayContaining(['plantuml', 'mermaid']),
         );
+        expect(registry.has('vega-lite')).toBe(false);
+        expect(registry.has('flowchart')).toBe(false);
+        expect(registry.has('sequence')).toBe(false);
+
+        const vegaRenderer = vi.fn();
+        registry.register('vega-lite', async () => ({ default: vegaRenderer }));
+        expect(registry.has('vega-lite')).toBe(true);
+        await expect(registry.load('vega-lite')).resolves.toBe(vegaRenderer);
     });
 });

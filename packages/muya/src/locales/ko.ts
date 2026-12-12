@@ -120,6 +120,7 @@ export const ko = {
         // preview block
         'Loading...': '로딩 중...',
         'Invalid Diagram Code': '잘못된 다이어그램 코드',
+        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.': '경량화를 위해 이 다이어그램 렌더러는 내장되어 있지 않습니다. 플러그인으로 확장하거나 클릭하여 소스를 편집하세요.',
         'Retry': '다시 시도',
         'Empty Diagram': '빈 다이어그램',
         'Input Mathematical Formula...': '수식 입력...',

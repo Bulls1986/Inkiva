@@ -2,9 +2,7 @@
 // Each entry is `any`-typed; refine as we discover the real shape.
 
 declare module 'dom-autoscroller'
-declare module 'flowchart.js'
 declare module 'joplin-turndown-plugin-gfm'
-declare module 'snapsvg-cjs'
 declare module '@hfelix/electron-localshortcut'
 declare module 'iso-639-1'
 declare module 'fuzzaldrin'

@@ -3,6 +3,7 @@ import type { ILocale, IMuyaOptions, TState } from '@muyajs/core';
 import {
     CodeBlockLanguageSelector,
     de,
+    defaultDiagramRegistry,
     EmojiSelector,
     en,
     es,
@@ -132,6 +133,7 @@ window.__e2e = {
     INITIAL_MARKDOWN,
     PICKED_IMAGE_URL,
     UPLOADED_IMAGE_URL,
+    defaultDiagramRegistry,
     rebuildMuya: (options: Partial<IMuyaOptions> = {}) => {
         muya.destroy();
         const fresh = makeEditorNode();

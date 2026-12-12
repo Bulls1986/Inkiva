@@ -50,6 +50,8 @@ export { default as TableChessboard } from './ui/tableChessboard';
 export { TableColumnToolbar } from './ui/tableColumnToolbar';
 export { TableDragBar } from './ui/tableDragBar';
 export { TableRowColumMenu } from './ui/tableRowColumMenu';
+export { defaultDiagramRegistry, DiagramRegistry, TIER2_DIAGRAM_TYPES } from './utils/diagram/registry';
+export type { DiagramFallbackHandler, DiagramRendererLoader } from './utils/diagram/registry';
 export type { IFootnoteRenumberMapping, IFootnoteRenumberResult } from './utils/footnoteRenumber';
 export { renumberNumericFootnotes } from './utils/footnoteRenumber';
 export type { IImageInfo } from './utils/image';
