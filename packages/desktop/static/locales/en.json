@@ -1582,5 +1582,35 @@
       "abortedTitle": "Rename aborted",
       "failedFallback": "Could not complete companion asset directory rename; document and links were left untouched."
     }
+  },
+  "reviewAnnotations": {
+    "panelTitle": "Review Annotations ({count})",
+    "addAction": "Add",
+    "close": "Close review annotations panel",
+    "filterLabel": "Filter annotations",
+    "filterAll": "All",
+    "filterOpen": "Open",
+    "filterResolved": "Resolved",
+    "filterOrphaned": "Orphaned",
+    "kindEdit": "Edit",
+    "kindDelete": "Delete",
+    "kindQuestion": "Question",
+    "stateResolved": "Resolved",
+    "stateOrphaned": "Orphaned",
+    "composerPlaceholder": "Write a review annotation (Cmd/Ctrl+Enter to save)...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "resolve": "Resolve",
+    "reopen": "Reopen",
+    "empty": "No review annotations match this filter.",
+    "unsavedNotice": "Save this Markdown file to disk to attach persistent local review annotations.",
+    "copyPrompt": "Copy Review Prompt ({count})",
+    "copiedPrompt": "Copied to clipboard",
+    "clearAll": "Clear all",
+    "confirmClear": "Confirm clear?",
+    "commandTogglePanel": "View: Toggle Review Annotations Panel",
+    "commandAdd": "Edit: Add Review Annotation"
   }
 }
