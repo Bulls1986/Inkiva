@@ -54,6 +54,27 @@ export function getKatexMacrosCacheKey(raw: unknown): string {
     return keys.map(k => `${k}=${resolved[k]}`).join('\u0000');
 }
 
+export const KATEX_RENDER_CACHE_MAX_ENTRIES = 64;
+
+let katexRenderCaches = new WeakMap<Katex, Map<string, string>>();
+
+export function clearKatexRenderCache(katex?: Katex): void {
+    if (katex) {
+        katexRenderCaches.delete(katex);
+        return;
+    }
+    katexRenderCaches = new WeakMap<Katex, Map<string, string>>();
+}
+
+function getKatexCache(katex: Katex): Map<string, string> {
+    let cache = katexRenderCaches.get(katex);
+    if (!cache) {
+        cache = new Map<string, string>();
+        katexRenderCaches.set(katex, cache);
+    }
+    return cache;
+}
+
 export function renderKatexString(
     katex: Katex,
     math: string,
@@ -65,25 +86,40 @@ export function renderKatexString(
     } = {},
 ): string {
     const { macros: rawMacros, ...restOptions } = options;
-    if (isEmptyMacroMap(rawMacros)) {
-        return katex.renderToString(math, {
+    const maxExpand = options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND;
+    const macrosKey = getKatexMacrosCacheKey(rawMacros);
+    const cacheKey = `${restOptions.displayMode ? 'D' : 'I'}\u0000${maxExpand}\u0000${restOptions.throwOnError ? '1' : '0'}\u0000${macrosKey}\u0000${math}`;
+    const cache = getKatexCache(katex);
+    const cached = cache.get(cacheKey);
+    if (cached !== undefined) {
+        cache.delete(cacheKey);
+        cache.set(cacheKey, cached);
+        return cached;
+    }
+
+    let html: string;
+    if (isEmptyMacroMap(rawMacros) || macrosKey.length === 0) {
+        html = katex.renderToString(math, {
             ...restOptions,
-            maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
+            maxExpand,
         });
     }
-    const resolvedMacros = resolveKatexMacros(rawMacros);
-    const macroKeys = Object.keys(resolvedMacros);
-    if (macroKeys.length === 0) {
-        return katex.renderToString(math, {
+    else {
+        const resolvedMacros = resolveKatexMacros(rawMacros);
+        html = katex.renderToString(math, {
             ...restOptions,
-            maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
+            macros: { ...resolvedMacros },
+            maxExpand,
         });
     }
-    return katex.renderToString(math, {
-        ...restOptions,
-        macros: { ...resolvedMacros },
-        maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
-    });
+
+    if (cache.size >= KATEX_RENDER_CACHE_MAX_ENTRIES) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey !== undefined)
+            cache.delete(oldestKey);
+    }
+    cache.set(cacheKey, html);
+    return html;
 }
 
 // KaTeX is fetched as a lazy chunk: the editor renders math placeholders on

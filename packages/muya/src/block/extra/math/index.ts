@@ -3,6 +3,7 @@ import type { IMathBlockState, IMathMeta } from '../../../state/types';
 import type { TBlockPath } from '../../types';
 import Parent from '../../base/parent';
 import { ScrollPage } from '../../scrollPage';
+import { attachBlockToolbar } from '../shared/blockToolbar';
 
 class MathBlock extends Parent {
     public meta: IMathMeta;
@@ -40,6 +41,14 @@ class MathBlock extends Parent {
         this.meta = meta;
         this.classList = ['mu-math-block'];
         this.createDomNode();
+        this.registerDisposable(attachBlockToolbar({
+            block: this,
+            kind: 'math',
+            getCopyText: () => this.firstContentInDescendant()?.text ?? '',
+            onEditSource: () => {
+                this.firstContentInDescendant()?.setCursor(0, 0);
+            },
+        }));
     }
 
     queryBlock(path: TBlockPath) {

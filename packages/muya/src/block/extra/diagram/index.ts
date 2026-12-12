@@ -5,6 +5,7 @@ import logger from '../../../utils/logger';
 import { loadLanguage } from '../../../utils/prism';
 import Parent from '../../base/parent';
 import { ScrollPage } from '../../scrollPage';
+import { attachBlockToolbar, serializeSvgToDataUrl } from '../shared/blockToolbar';
 
 const debug = logger('diagram:');
 
@@ -84,6 +85,41 @@ class DiagramBlock extends Parent {
         this.meta = meta;
         this.classList = ['mu-diagram-block'];
         this.createDomNode();
+        this.registerDisposable(attachBlockToolbar({
+            block: this,
+            kind: 'diagram',
+            getCopyText: () => {
+                const svg = this.domNode?.querySelector<SVGElement>('.mu-diagram-preview svg');
+                if (svg) {
+                    return typeof XMLSerializer !== 'undefined'
+                        ? new XMLSerializer().serializeToString(svg)
+                        : svg.outerHTML;
+                }
+                return this.firstContentInDescendant()?.text ?? '';
+            },
+            getZoomPayload: () => {
+                const svg = this.domNode?.querySelector<SVGElement>('.mu-diagram-preview svg');
+                if (svg) {
+                    return {
+                        src: serializeSvgToDataUrl(svg),
+                        alt: `${this.meta.type} diagram`,
+                    };
+                }
+                const img = this.domNode?.querySelector<HTMLImageElement>('.mu-diagram-preview img');
+                if (img?.src) {
+                    return {
+                        src: img.src,
+                        alt: img.alt || `${this.meta.type} diagram`,
+                    };
+                }
+                return null;
+            },
+            onEditSource: () => {
+                const preview = this.attachments.head as (Parent & { showSource?: () => void }) | null;
+                preview?.showSource?.();
+                this.firstContentInDescendant()?.setCursor(0, 0);
+            },
+        }));
     }
 
     queryBlock(path: TBlockPath) {
