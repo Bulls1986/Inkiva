@@ -1079,6 +1079,12 @@ export const saveAs = (win: Win): void => {
   }
 }
 
+export const reloadFromDisk = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_RELOAD_FROM_DISK)
+  }
+}
+
 export const exportPDF = (win: Win): void => {
   if (win && win.webContents) {
     exportFile(win, 'pdf')
@@ -1123,6 +1129,7 @@ export const loadFileCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.FILE_PRINT, printDocument)
   commandManager.add(COMMANDS.FILE_QUIT, app.quit)
   commandManager.add(COMMANDS.FILE_RENAME_FILE, rename)
+  commandManager.add(COMMANDS.FILE_RELOAD_FROM_DISK, reloadFromDisk)
   commandManager.add(COMMANDS.FILE_SAVE, save)
   commandManager.add(COMMANDS.FILE_SAVE_AS, saveAs)
   commandManager.add(COMMANDS.FILE_EXPORT_FILE_PDF, exportPDF)

@@ -1,0 +1,138 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useDocumentIntelligenceStore } from '../../../src/renderer/src/store/documentIntelligence'
+import { useEditorStore } from '../../../src/renderer/src/store/editor'
+
+const readDesktop = (relativePath: string): string =>
+  readFileSync(resolve(process.cwd(), relativePath), 'utf8').replace(/\r\n/g, '\n')
+
+describe('M2 (BL-031) Top-level Diff Review Dialog, Hunk Navigation & Protected Rollback', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    ;(window as unknown as Record<string, unknown>).electron = {
+      ipcRenderer: {
+        on: vi.fn(),
+        send: vi.fn(),
+        invoke: vi.fn().mockResolvedValue(undefined)
+      }
+    }
+    ;(window as unknown as Record<string, unknown>).fileUtils = {
+      isSamePathSync: (a?: string, b?: string) => a === b
+    }
+    ;(window as unknown as Record<string, unknown>).path = {
+      basename: (p: string) => p.split('/').pop() ?? p
+    }
+  })
+
+  it('lifts HistoryDiffDialog to app.vue and supports hunk navigation & external/dirty review modes', () => {
+    const appVue = readDesktop('src/renderer/src/pages/app.vue')
+    const diffDialog = readDesktop('src/renderer/src/components/sideBar/HistoryDiffDialog.vue')
+    const docIntelVue = readDesktop('src/renderer/src/components/sideBar/documentIntelligence.vue')
+
+    expect(appVue).toContain('HistoryDiffDialog')
+    expect(docIntelVue).not.toContain('<HistoryDiffDialog')
+    expect(diffDialog).toContain('history-diff-prev-hunk')
+    expect(diffDialog).toContain('history-diff-next-hunk')
+    expect(diffDialog).toContain('history-diff-hunk-counter')
+    expect(diffDialog).toContain('dirty-conflict')
+    expect(diffDialog).toContain('external-sync')
+    expect(diffDialog).not.toMatch(/[\u4e00-\u9fff]/)
+  })
+
+  it('defines external-sync history reason label in both en and zh-CN locales', () => {
+    const en = JSON.parse(readDesktop('static/locales/en.json'))
+    const zh = JSON.parse(readDesktop('static/locales/zh-CN.json'))
+
+    expect(en.sideBar.documentIntelligence.historyReasons['external-sync']).toBeTruthy()
+    expect(zh.sideBar.documentIntelligence.historyReasons['external-sync']).toBeTruthy()
+  })
+
+  it('opens external-sync and dirty-conflict diff dialogs via documentIntelligenceStore and preserves readOnly on restore', async() => {
+    const restoreSnapshotApi = vi.fn().mockResolvedValue({
+      id: 'snap-before',
+      filePath: '/tmp/plan.md',
+      content: '# Original Plan',
+      lineEnding: 'lf'
+    })
+    const getSnapshotApi = vi.fn().mockResolvedValue({
+      id: 'snap-before',
+      filePath: '/tmp/plan.md',
+      content: '# Original Plan',
+      createdAt: 1700000000000,
+      reason: 'external-sync',
+      size: 15,
+      lineEnding: 'lf'
+    })
+    ;(window as unknown as Record<string, unknown>).documentIntelligence = {
+      getSnapshot: getSnapshotApi,
+      restoreSnapshot: restoreSnapshotApi,
+      listHistory: vi.fn().mockResolvedValue([]),
+      getWorkspaceIndex: vi.fn().mockResolvedValue(null),
+      getBacklinks: vi.fn().mockResolvedValue([]),
+      getBrokenLinks: vi.fn().mockResolvedValue(null),
+      createCheckpoint: vi.fn(),
+      renameCheckpoint: vi.fn(),
+      deleteCheckpoint: vi.fn(),
+      indexWorkspace: vi.fn(),
+      refreshWorkspaceFile: vi.fn()
+    }
+
+    const editorStore = useEditorStore()
+    const docIntelStore = useDocumentIntelligenceStore()
+
+    const tab = {
+      id: 'tab-ro',
+      pathname: '/tmp/plan.md',
+      filename: 'plan.md',
+      markdown: '# External AI Plan',
+      isSaved: true,
+      isReadOnly: true,
+      notifications: [],
+      history: { stack: [], index: -1 },
+      encoding: { encoding: 'utf8', isBom: false },
+      lineEnding: 'lf',
+      adjustLineEndingOnSave: false,
+      trimTrailingNewline: 2,
+      cursor: null,
+      wordCount: { paragraph: 0, word: 0, character: 0, all: 0 },
+      searchMatches: { matches: [], index: -1 },
+      scrollTop: 0,
+      muyaIndexCursor: null
+    }
+    editorStore.tabs.push(tab as never)
+    editorStore.currentFile = tab as never
+
+    docIntelStore.START()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    const openedExternal = await docIntelStore.OPEN_EXTERNAL_SYNC_DIFF('snap-before')
+    expect(openedExternal).toBe(true)
+    expect(docIntelStore.diffDialogState?.mode).toBe('external-sync')
+
+    const restored = await docIntelStore.RESTORE_SNAPSHOT('snap-before')
+    expect(restored).toBe(true)
+    expect(restoreSnapshotApi).toHaveBeenCalledWith({
+      id: 'snap-before',
+      filePath: '/tmp/plan.md',
+      expectedCurrentContent: '# External AI Plan'
+    })
+    expect(tab.markdown).toBe('# Original Plan')
+    expect(tab.isReadOnly).toBe(true)
+
+    docIntelStore.OPEN_DIRTY_CONFLICT_DIFF({
+      tabId: 'tab-ro',
+      filePath: '/tmp/plan.md',
+      documentTitle: 'plan.md',
+      localMarkdown: '# Local Unsaved',
+      diskMarkdown: '# Disk Latest',
+      onAdoptDisk: vi.fn(),
+      onKeepLocal: vi.fn()
+    })
+    expect(docIntelStore.diffDialogState?.mode).toBe('dirty-conflict')
+
+    docIntelStore.CLOSE_DIFF_DIALOG()
+    expect(docIntelStore.diffDialogState).toBeNull()
+  })
+})

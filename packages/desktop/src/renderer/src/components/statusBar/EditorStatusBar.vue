@@ -6,6 +6,56 @@
   >
     <div class="statusbar-left">
       <button
+        v-if="currentFile"
+        type="button"
+        class="statusbar-pill statusbar-readonly-pill"
+        :class="{ 'is-readonly': isReadOnly }"
+        data-testid="statusbar-readonly-toggle"
+        :disabled="!currentFile.pathname"
+        :aria-pressed="isReadOnly"
+        :title="readOnlyTooltip"
+        @click="toggleReadOnly"
+      >
+        <el-icon :size="12">
+          <Lock v-if="isReadOnly" />
+          <Unlock v-else />
+        </el-icon>
+        <span>{{ isReadOnly ? t('statusBar.readOnlyBadge') : t('statusBar.editableBadge') }}</span>
+      </button>
+      <button
+        v-if="showReadOnlyBlockedHint"
+        type="button"
+        class="statusbar-pill statusbar-readonly-hint"
+        data-testid="statusbar-readonly-hint"
+        @click="unlockReadOnly"
+      >
+        <span>{{ t('statusBar.readOnlyBlockedHint') }}</span>
+      </button>
+      <div
+        v-if="showExternalSyncNotice"
+        class="statusbar-pill statusbar-external-sync"
+        data-testid="statusbar-external-sync-notice"
+        role="status"
+      >
+        <span>{{ t('statusBar.externalSyncNotice') }}</span>
+        <button
+          type="button"
+          class="statusbar-sync-link"
+          data-testid="statusbar-external-sync-diff"
+          @click="openExternalSyncDiff"
+        >
+          {{ t('statusBar.viewDiff') }}
+        </button>
+        <button
+          type="button"
+          class="statusbar-sync-dismiss"
+          :aria-label="t('statusBar.dismiss')"
+          @click="dismissExternalSyncNotice"
+        >
+          ×
+        </button>
+      </div>
+      <button
         v-if="sourceCode"
         type="button"
         class="statusbar-pill statusbar-source-exit"
@@ -203,7 +253,9 @@ import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import type { SpellcheckerDictionaryEventPayload } from '@shared/types/ipc'
 import bus from '@/bus'
+import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
+import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { usePreferencesStore } from '@/store/preferences'
 import { isOsx as checkIsOsx } from '@/util'
 import { SpellChecker } from '@/spellchecker'
@@ -221,9 +273,10 @@ interface DictionaryItem {
 const { t } = useI18n()
 const isOsx = checkIsOsx
 const editorStore = useEditorStore()
+const documentIntelligenceStore = useDocumentIntelligenceStore()
 const preferencesStore = usePreferencesStore()
 
-const { currentFile } = storeToRefs(editorStore)
+const { currentFile, readOnlyBlockedHintTabId, externalSyncNotice } = storeToRefs(editorStore)
 const {
   sourceCode,
   focus,
@@ -408,6 +461,46 @@ const toggleViewMode = (mode: 'sourceCode' | 'focus' | 'typewriter'): void => {
   bus.emit('view:toggle-view-entry', mode)
 }
 
+const isReadOnly = computed(() => Boolean(currentFile.value?.isReadOnly))
+
+const readOnlyTooltip = computed(() => {
+  if (!currentFile.value?.pathname) return t('statusBar.readOnlyUnavailableTooltip')
+  return isReadOnly.value ? t('statusBar.readOnlyTooltip') : t('statusBar.editableTooltip')
+})
+
+const showReadOnlyBlockedHint = computed(
+  () => Boolean(currentFile.value?.id && readOnlyBlockedHintTabId.value === currentFile.value.id && isReadOnly.value)
+)
+
+const showExternalSyncNotice = computed(
+  () => Boolean(currentFile.value?.id && externalSyncNotice.value?.tabId === currentFile.value.id)
+)
+
+const toggleReadOnly = (): void => {
+  if (!currentFile.value?.pathname) return
+  editorStore.TOGGLE_ACTIVE_TAB_READ_ONLY()
+}
+
+const unlockReadOnly = (): void => {
+  if (!currentFile.value?.id) return
+  editorStore.SET_TAB_READ_ONLY(currentFile.value.id, false)
+}
+
+const openExternalSyncDiff = async (): Promise<void> => {
+  const noticePayload = externalSyncNotice.value
+  if (!noticePayload?.snapshotId) {
+    documentIntelligenceStore.OPEN_LOCAL_HISTORY()
+    editorStore.DISMISS_EXTERNAL_SYNC_NOTICE()
+    return
+  }
+  await documentIntelligenceStore.OPEN_EXTERNAL_SYNC_DIFF(noticePayload.snapshotId)
+  editorStore.DISMISS_EXTERNAL_SYNC_NOTICE()
+}
+
+const dismissExternalSyncNotice = (): void => {
+  editorStore.DISMISS_EXTERNAL_SYNC_NOTICE()
+}
+
 const exitSourceMode = (): void => {
   if (!sourceCode.value) return
   bus.emit('view:toggle-view-entry', 'sourceCode')
@@ -445,6 +538,100 @@ const exitSourceMode = (): void => {
 
 .statusbar-right {
   margin-left: auto;
+}
+
+.statusbar-readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.statusbar-readonly-pill.is-readonly {
+  color: var(--color-warning-text);
+  border-color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+}
+
+.statusbar-readonly-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.statusbar-readonly-hint {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 240px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-warning-text);
+  background: var(--color-warning-soft);
+  color: var(--text-primary);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.statusbar-readonly-hint > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusbar-external-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 280px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-accent);
+  background: var(--color-info-soft);
+  color: var(--text-primary);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.statusbar-external-sync > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.statusbar-sync-link {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--color-accent-text);
+  font-weight: 600;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.statusbar-sync-dismiss {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .statusbar-modes {

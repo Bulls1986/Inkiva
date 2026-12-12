@@ -17,10 +17,11 @@
           v-for="file of tabs"
           :key="file.id"
           :title="file.pathname"
-          :class="{ active: currentFile?.id === file.id, unsaved: !file.isSaved, pinned: pinnedTabIds.includes(file.id) }"
+          :class="{ active: currentFile?.id === file.id, unsaved: !file.isSaved, pinned: pinnedTabIds.includes(file.id), readonly: Boolean(file.isReadOnly) }"
           :data-id="file.id"
           :data-tab-lifecycle="tabLifecycles[file.id] ?? 'cold'"
           :data-pinned="pinnedTabIds.includes(file.id)"
+          :data-readonly="Boolean(file.isReadOnly)"
           role="tab"
           :aria-selected="currentFile?.id === file.id"
           :tabindex="currentFile?.id === file.id ? 0 : -1"
@@ -37,6 +38,17 @@
           >
             <el-icon :size="12">
               <Paperclip />
+            </el-icon>
+          </span>
+          <span
+            v-if="file.isReadOnly"
+            class="readonly-indicator"
+            data-testid="tab-readonly-indicator"
+            :title="t('statusBar.readOnlyTabTooltip')"
+            :aria-label="t('statusBar.readOnlyTabTooltip')"
+          >
+            <el-icon :size="11">
+              <Lock />
             </el-icon>
           </span>
           <span class="tab-filename">{{ file.filename }}</span>
@@ -74,7 +86,7 @@ import { useLayoutStore } from '@/store/layout'
 import { storeToRefs } from 'pinia'
 import autoScroll from 'dom-autoscroller'
 import { setupTabDrag } from './tabDrag'
-import { Plus, Close, Paperclip } from '@element-plus/icons-vue'
+import { Plus, Close, Paperclip, Lock } from '@element-plus/icons-vue'
 import { showContextMenu } from '../../contextMenu/tabs'
 import { useI18n } from 'vue-i18n'
 import bus from '../../bus'
@@ -459,6 +471,13 @@ onBeforeUnmount(() => {
       flex: 0 0 auto;
       margin-right: 3px;
       color: var(--icon-secondary);
+    }
+    & > .readonly-indicator {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      margin-right: 4px;
+      color: var(--color-warning-text);
     }
     & > .tab-filename {
       min-width: 0;

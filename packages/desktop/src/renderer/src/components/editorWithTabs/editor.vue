@@ -4521,6 +4521,10 @@ onMounted(() => {
   // scheduling only. Markdown/history/AST serialization is deferred for text
   // input and only flushed synchronously for structural work or an explicit
   // boundary such as save/tab switch.
+  editor.value.on('readonly-blocked', () => {
+    editorStore.NOTIFY_READ_ONLY_BLOCKED()
+  })
+
   editor.value.on('json-change', (change: MuyaChange = {}) => {
     // Muya emits json-change synchronously while handling beforeinput. This
     // probe records the actual synchronous input-to-model boundary; it never

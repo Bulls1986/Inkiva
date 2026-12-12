@@ -97,6 +97,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.reload-from-disk',
+    execute: async() => {
+      bus.emit('file:reload-from-disk')
+    }
+  },
+  {
     id: 'file.print',
     execute: async() => {
       await delay(50)
@@ -654,6 +660,12 @@ const commands: CommandDescriptor[] = [
     id: 'view.focus-mode',
     execute: async() => {
       bus.emit('view:toggle-view-entry', 'focus')
+    }
+  },
+  {
+    id: 'view.toggle-read-only',
+    execute: async() => {
+      bus.emit('view:toggle-read-only')
     }
   },
   {

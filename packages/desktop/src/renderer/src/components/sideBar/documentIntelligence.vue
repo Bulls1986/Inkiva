@@ -453,6 +453,7 @@
               v-for="entry in snapshotEntries"
               :key="entry.id"
               class="document-intelligence__history-item"
+              :class="{ 'is-external-sync': entry.reason === 'external-sync' }"
             >
               <button
                 type="button"
@@ -460,9 +461,17 @@
                 :aria-label="t('sideBar.documentIntelligence.preview')"
                 @click="openHistoryPreview(entry)"
               >
-                <span class="document-intelligence__item-title">{{
-                  formatDate(entry.createdAt)
-                }}</span>
+                <span class="checkpoint-title-row">
+                  <span class="document-intelligence__item-title">{{
+                    formatDate(entry.createdAt)
+                  }}</span>
+                  <span
+                    v-if="entry.reason === 'external-sync'"
+                    class="external-sync-badge"
+                  >
+                    {{ historyReason(entry.reason) }}
+                  </span>
+                </span>
                 <span class="document-intelligence__item-detail">
                   {{ historyReason(entry.reason) }} · {{ formatSize(entry.size) }}
                 </span>
@@ -489,21 +498,6 @@
       </section>
     </template>
   </section>
-
-  <HistoryDiffDialog
-    v-if="selectedSnapshot && selectedEntry"
-    :document-title="editorStore.currentFile?.filename || basename(currentPath || '')"
-    :formatted-date="formatDate(selectedEntry.createdAt)"
-    :reason-label="selectedEntry.label || historyReason(selectedEntry.reason)"
-    :current-markdown="editorStore.currentFile?.markdown ?? ''"
-    :entry="selectedEntry"
-    :snapshot="selectedSnapshot"
-    :can-restore="canRestore"
-    :restoring="restoringSnapshotId === selectedEntry.id"
-    @close="closeHistoryPreview"
-    @open-copy="openSnapshotCopy"
-    @restore="restoreSelectedSnapshot"
-  />
 </template>
 
 <script setup lang="ts">
@@ -515,13 +509,11 @@ import type {
   BrokenMarkdownLinkFinding,
   LocalHistoryEntry,
   LocalHistoryReason,
-  LocalHistorySnapshot,
   MarkdownBacklink
 } from '@shared/types/documentIntelligence'
 import bus from '@/bus'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
-import HistoryDiffDialog from './HistoryDiffDialog.vue'
 
 const { t, locale } = useI18n()
 const editorStore = useEditorStore()
@@ -535,16 +527,12 @@ const {
   diagnosticsError,
   history,
   loading,
-  restoringSnapshotId,
   error,
   currentPath,
-  canRestore,
   canCreateCheckpoint
 } = storeToRefs(documentIntelligenceStore)
 
 const previewLoading = ref(false)
-const selectedEntry = ref<LocalHistoryEntry | null>(null)
-const selectedSnapshot = ref<LocalHistorySnapshot | null>(null)
 const repairError = ref(false)
 
 const creatingCheckpoint = ref(false)
@@ -642,33 +630,19 @@ const confirmDeleteCheckpoint = async (entry: LocalHistoryEntry): Promise<void> 
   }
 }
 
-const closeHistoryPreview = (): void => {
-  selectedEntry.value = null
-  selectedSnapshot.value = null
-}
-
 const openHistoryPreview = async (entry: LocalHistoryEntry): Promise<void> => {
   previewLoading.value = true
   try {
     const snapshot = await documentIntelligenceStore.GET_SNAPSHOT(entry.id)
     if (!snapshot) return
-    selectedEntry.value = entry
-    selectedSnapshot.value = snapshot
+    documentIntelligenceStore.OPEN_HISTORY_DIFF(entry, snapshot, {
+      documentTitle: editorStore.currentFile?.filename || basename(currentPath.value || ''),
+      formattedDate: formatDate(entry.createdAt),
+      reasonLabel: entry.label || historyReason(entry.reason)
+    })
   } finally {
     previewLoading.value = false
   }
-}
-
-const openSnapshotCopy = async (): Promise<void> => {
-  if (!selectedEntry.value) return
-  const opened = await documentIntelligenceStore.OPEN_SNAPSHOT_COPY(selectedEntry.value.id)
-  if (opened) closeHistoryPreview()
-}
-
-const restoreSelectedSnapshot = async (): Promise<void> => {
-  if (!selectedEntry.value) return
-  const restored = await documentIntelligenceStore.RESTORE_SNAPSHOT(selectedEntry.value.id)
-  if (restored) closeHistoryPreview()
 }
 
 const isActiveSource = (finding: BrokenMarkdownLinkFinding): boolean =>
@@ -1012,6 +986,17 @@ const openBacklink = (backlink: MarkdownBacklink, insideLink = false): void => {
   color: var(--text-primary);
   background: var(--surface-selected);
   border: 1px solid var(--border-subtle);
+}
+
+.external-sync-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-accent-text);
+  background: var(--color-info-soft);
+  border: 1px solid color-mix(in srgb, var(--color-accent-text) 25%, transparent);
 }
 
 .checkpoint-delete-confirm {

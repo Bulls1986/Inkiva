@@ -1,5 +1,6 @@
 import { computed, ref, watch, type WatchStopHandle } from 'vue'
 import { defineStore } from 'pinia'
+import { t } from '@/i18n'
 import type {
   BrokenMarkdownLinkFinding,
   BrokenMarkdownLinksResult,
@@ -20,6 +21,23 @@ import bus from '@/bus'
 import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { useProjectStore } from './project'
+
+export type DiffDialogMode = 'history' | 'external-sync' | 'dirty-conflict'
+
+export interface DiffDialogState {
+  mode: DiffDialogMode
+  documentTitle: string
+  formattedDate: string
+  reasonLabel: string
+  leftTitle?: string
+  rightTitle?: string
+  leftMarkdown: string
+  rightMarkdown: string
+  entry?: LocalHistoryEntry
+  snapshot?: LocalHistorySnapshot
+  onAdoptDisk?: () => Promise<void> | void
+  onKeepLocal?: () => void
+}
 
 const toDocument = (
   tab: ReturnType<typeof useEditorStore>['tabs'][number]
@@ -48,6 +66,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
   const started = ref(false)
   const activeSubTab = ref<'links' | 'history'>('links')
   const pendingBrokenLinkRepair = ref<BrokenMarkdownLinkFinding | null>(null)
+  const diffDialogState = ref<DiffDialogState | null>(null)
 
   let coordinator: DocumentIntelligenceCoordinator | null = null
   let scheduler: BackgroundTaskScheduler | null = null
@@ -229,7 +248,106 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
   }
 
   async function GET_SNAPSHOT(id: string): Promise<LocalHistorySnapshot | null> {
-    return (await coordinator?.getSnapshot(id)) ?? null
+    if (coordinator) {
+      return (await coordinator.getSnapshot(id)) ?? null
+    }
+    const targetPath = editorStore.currentFile?.pathname ?? currentPath.value
+    if (!targetPath) return null
+    return (await window.documentIntelligence?.getSnapshot?.(targetPath, id)) ?? null
+  }
+
+  function OPEN_HISTORY_DIFF(
+    entry: LocalHistoryEntry,
+    snapshot: LocalHistorySnapshot,
+    options?: {
+      documentTitle?: string
+      formattedDate?: string
+      reasonLabel?: string
+    }
+  ): void {
+    const current = editorStore.currentFile
+    diffDialogState.value = {
+      mode: 'history',
+      documentTitle: options?.documentTitle || current?.filename || '',
+      formattedDate: options?.formattedDate || new Date(entry.createdAt).toLocaleString(),
+      reasonLabel: options?.reasonLabel || entry.label || t(`sideBar.documentIntelligence.historyReasons.${entry.reason}`),
+      leftMarkdown: snapshot.content,
+      rightMarkdown: current?.markdown ?? '',
+      entry,
+      snapshot
+    }
+  }
+
+  async function OPEN_EXTERNAL_SYNC_DIFF(snapshotId: string): Promise<boolean> {
+    const current = editorStore.currentFile
+    if (!current) return false
+    const snapshot = await GET_SNAPSHOT(snapshotId)
+    if (!snapshot) return false
+    const formattedDate = new Date(snapshot.createdAt).toLocaleString()
+    const matchedEntry = history.value.find((item) => item.id === snapshotId)
+    const entry: LocalHistoryEntry = matchedEntry ?? {
+      id: snapshot.id,
+      filePath: snapshot.filePath,
+      createdAt: snapshot.createdAt,
+      reason: snapshot.reason,
+      size: snapshot.size,
+      lineEnding: snapshot.lineEnding,
+      label: snapshot.label
+    }
+    diffDialogState.value = {
+      mode: 'external-sync',
+      documentTitle: current.filename,
+      formattedDate,
+      reasonLabel: entry.label || t(`sideBar.documentIntelligence.historyReasons.${entry.reason}`),
+      leftTitle: t('sideBar.documentIntelligence.externalSyncBeforeTitle', { date: formattedDate }),
+      rightTitle: t('sideBar.documentIntelligence.externalSyncAfterTitle'),
+      leftMarkdown: snapshot.content,
+      rightMarkdown: current.markdown,
+      entry,
+      snapshot
+    }
+    return true
+  }
+
+  function OPEN_DIRTY_CONFLICT_DIFF(payload: {
+    tabId: string
+    filePath: string
+    documentTitle: string
+    localMarkdown: string
+    diskMarkdown: string
+    onAdoptDisk: () => Promise<void> | void
+    onKeepLocal: () => void
+  }): void {
+    const nowFormatted = new Date().toLocaleString()
+    const syntheticEntry: LocalHistoryEntry = {
+      id: `dirty-conflict-${payload.tabId}`,
+      filePath: payload.filePath,
+      createdAt: Date.now(),
+      reason: 'before-external-change',
+      size: payload.diskMarkdown.length
+    }
+    const syntheticSnapshot: LocalHistorySnapshot = {
+      ...syntheticEntry,
+      content: payload.localMarkdown
+    }
+    diffDialogState.value = {
+      mode: 'dirty-conflict',
+      documentTitle: payload.documentTitle,
+      formattedDate: nowFormatted,
+      reasonLabel: t('sideBar.documentIntelligence.historyReasons.before-external-change'),
+      leftTitle: t('sideBar.documentIntelligence.dirtyConflictLocalTitle'),
+      rightTitle: t('sideBar.documentIntelligence.dirtyConflictDiskTitle'),
+      leftMarkdown: payload.localMarkdown,
+      rightMarkdown: payload.diskMarkdown,
+      entry: syntheticEntry,
+      snapshot: syntheticSnapshot,
+      onAdoptDisk: payload.onAdoptDisk,
+      onKeepLocal: payload.onKeepLocal
+    }
+  }
+
+  function CLOSE_DIFF_DIALOG(): void {
+    diffDialogState.value = null
   }
 
   async function OPEN_SNAPSHOT_COPY(id: string): Promise<boolean> {
@@ -270,7 +388,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
 
   async function RESTORE_SNAPSHOT(id: string): Promise<boolean> {
     const current = editorStore.currentFile
-    if (!current?.pathname || !coordinator) {
+    if (!current?.pathname) {
       await coordinator?.restoreSnapshot(id, { protectUnsaved: true })
       return false
     }
@@ -280,9 +398,13 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
       pathname: current.pathname,
       markdown: current.markdown
     }
-    const snapshot: LocalHistorySnapshot | null = await coordinator.restoreSnapshot(id, {
-      protectUnsaved: true
-    })
+    const snapshot: LocalHistorySnapshot | null = coordinator
+      ? await coordinator.restoreSnapshot(id, { protectUnsaved: true })
+      : ((await window.documentIntelligence?.restoreSnapshot?.({
+        id,
+        filePath: current.pathname,
+        expectedCurrentContent: current.markdown
+      })) ?? null)
     if (!snapshot) return false
 
     const latest = editorStore.currentFile
@@ -324,6 +446,7 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     started,
     activeSubTab,
     pendingBrokenLinkRepair,
+    diffDialogState,
     canRestore,
     canCreateCheckpoint,
     requiresSaveBeforeRestore,
@@ -331,6 +454,10 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     STOP,
     REFRESH,
     GET_SNAPSHOT,
+    OPEN_HISTORY_DIFF,
+    OPEN_EXTERNAL_SYNC_DIFF,
+    OPEN_DIRTY_CONFLICT_DIFF,
+    CLOSE_DIFF_DIALOG,
     OPEN_SNAPSHOT_COPY,
     CREATE_CHECKPOINT,
     RENAME_CHECKPOINT,

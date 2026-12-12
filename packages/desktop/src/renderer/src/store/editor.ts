@@ -19,6 +19,7 @@ import { ElMessageBox } from 'element-plus'
 import { h } from 'vue'
 import { usePreferencesStore } from './preferences'
 import { useProjectStore } from './project'
+import { useDocumentIntelligenceStore } from './documentIntelligence'
 import { useRecentDocumentsStore } from './recentDocuments'
 import { DEFAULT_RIGHT_COLUMN, DEFAULT_SIDE_BAR_WIDTH, useLayoutStore } from './layout'
 import { useMainStore } from '.'
@@ -49,6 +50,9 @@ import {
 } from './externalReloadCoordinator'
 
 let activeReloadCoordinator: ExternalReloadCoordinator<FileChangePayload> | null = null
+let readOnlyBlockedHintTimer: ReturnType<typeof setTimeout> | null = null
+let externalSyncNoticeTimer: ReturnType<typeof setTimeout> | null = null
+let readOnlyAndReloadBusRegistered = false
 import type {
   IFileState,
   FileNotification,
@@ -136,6 +140,7 @@ interface PushTabNotificationPayload {
   style?: string
   exclusiveType?: string
   action?: FileNotification['action']
+  actions?: FileNotification['actions']
 }
 
 interface FileChangePayload {
@@ -239,6 +244,13 @@ export interface EditorState {
   activeTocSlug: string | null
   headingCollapseBySlug: Record<string, { collapsed: boolean; collapsible: boolean }>
   batchReplaceProtectedTabIds: Record<string, number>
+  readOnlyBlockedHintTabId: string | null
+  externalSyncNotice: {
+    tabId: string
+    pathname: string
+    filename: string
+    snapshotId: string | null
+  } | null
 }
 
 export type UntitledRecoveryDraft = BufferedTabState & {
@@ -312,7 +324,9 @@ export const useEditorStore = defineStore('editor', {
     toc: [],
     activeTocSlug: null,
     headingCollapseBySlug: {},
-    batchReplaceProtectedTabIds: {}
+    batchReplaceProtectedTabIds: {},
+    readOnlyBlockedHintTabId: null,
+    externalSyncNotice: null
   }),
 
   actions: {
@@ -685,7 +699,8 @@ export const useEditorStore = defineStore('editor', {
         showConfirm,
         style,
         exclusiveType,
-        action
+        action,
+        ...(data.actions ? { actions: data.actions } : {})
       })
     },
 
@@ -1873,6 +1888,9 @@ export const useEditorStore = defineStore('editor', {
           preferencesStore.SET_MODE({ type: 'sourceCode', checked: targetSourceMode })
           preferencesStore.DISPATCH_EDITOR_VIEW_STATE({ sourceCode: targetSourceMode })
         }
+        preferencesStore.DISPATCH_EDITOR_VIEW_STATE({
+          readOnly: Boolean(currentFile.isReadOnly)
+        })
 
         window.DIRNAME = pathname ? window.path.dirname(pathname) : ''
         this.currentFile = currentFile
@@ -3066,8 +3084,58 @@ export const useEditorStore = defineStore('editor', {
       tab.isReadOnly = nextReadOnly
       if (nextReadOnly) {
         autosaveQueue.cancel(tab.id)
+      } else if (this.readOnlyBlockedHintTabId === tab.id) {
+        this.CLEAR_READ_ONLY_BLOCKED_HINT()
+      }
+      if (this.currentFile?.id === tab.id) {
+        usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: nextReadOnly })
       }
       debouncedSendBufferedState()
+    },
+
+    NOTIFY_READ_ONLY_BLOCKED(): void {
+      const tab = this.currentFile
+      if (!tab || !tab.isReadOnly) return
+      this.readOnlyBlockedHintTabId = tab.id
+      if (readOnlyBlockedHintTimer) {
+        clearTimeout(readOnlyBlockedHintTimer)
+      }
+      readOnlyBlockedHintTimer = setTimeout(() => {
+        readOnlyBlockedHintTimer = null
+        this.readOnlyBlockedHintTabId = null
+      }, 3000)
+    },
+
+    CLEAR_READ_ONLY_BLOCKED_HINT(): void {
+      if (readOnlyBlockedHintTimer) {
+        clearTimeout(readOnlyBlockedHintTimer)
+        readOnlyBlockedHintTimer = null
+      }
+      this.readOnlyBlockedHintTabId = null
+    },
+
+    SHOW_EXTERNAL_SYNC_NOTICE(payload: {
+      tabId: string
+      pathname: string
+      filename: string
+      snapshotId: string | null
+    }): void {
+      this.externalSyncNotice = payload
+      if (externalSyncNoticeTimer) {
+        clearTimeout(externalSyncNoticeTimer)
+      }
+      externalSyncNoticeTimer = setTimeout(() => {
+        externalSyncNoticeTimer = null
+        this.externalSyncNotice = null
+      }, 6000)
+    },
+
+    DISMISS_EXTERNAL_SYNC_NOTICE(): void {
+      if (externalSyncNoticeTimer) {
+        clearTimeout(externalSyncNoticeTimer)
+        externalSyncNoticeTimer = null
+      }
+      this.externalSyncNotice = null
     },
 
     TOGGLE_ACTIVE_TAB_READ_ONLY(): boolean {
@@ -3123,6 +3191,15 @@ export const useEditorStore = defineStore('editor', {
 
     LISTEN_FOR_FILE_CHANGE(): void {
       const preferencesStore = usePreferencesStore()
+      if (!readOnlyAndReloadBusRegistered) {
+        readOnlyAndReloadBusRegistered = true
+        bus.on('view:toggle-read-only', () => {
+          this.TOGGLE_ACTIVE_TAB_READ_ONLY()
+        })
+        bus.on('file:reload-from-disk', () => {
+          void this.RELOAD_ACTIVE_TAB_FROM_DISK()
+        })
+      }
       activeReloadCoordinator?.clear()
       const reloadCoordinator = new ExternalReloadCoordinator<FileChangePayload>({
         debounceMs: 350,
@@ -3139,10 +3216,11 @@ export const useEditorStore = defineStore('editor', {
           const autoReload = preferencesStore.autoReloadOnExternalChange !== false
           if (tab.isSaved) {
             if (autoReload) {
+              let snapshotId: string | null = null
               const snapshotApi = window.documentIntelligence
               if (snapshotApi?.createSnapshot) {
                 try {
-                  await snapshotApi.createSnapshot({
+                  const created = await snapshotApi.createSnapshot({
                     filePath: tab.pathname,
                     content: baselineMarkdown,
                     reason: 'external-sync',
@@ -3150,11 +3228,18 @@ export const useEditorStore = defineStore('editor', {
                     isBom: tab.encoding?.isBom,
                     lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf'
                   })
+                  snapshotId = created?.id ?? null
                 } catch (err) {
                   console.warn('Failed to create external-sync snapshot:', err)
                 }
               }
               this.loadChange(change)
+              this.SHOW_EXTERNAL_SYNC_NOTICE({
+                tabId: tab.id,
+                pathname: tab.pathname,
+                filename: tab.filename,
+                snapshotId
+              })
               return
             }
             this.pushTabNotification({
@@ -3173,46 +3258,89 @@ export const useEditorStore = defineStore('editor', {
           }
 
           tab.isSaved = false
+          const dismissConflictNotification = () => {
+            const idx = tab.notifications.findIndex((n) => n.exclusiveType === 'file_changed')
+            if (idx >= 0) tab.notifications.splice(idx, 1)
+          }
+          const adoptDiskVersion = async() => {
+            const snapshotApi = window.documentIntelligence
+            if (!snapshotApi?.createSnapshot) {
+              notice.notify({
+                title: tab.filename,
+                message: 'Local History snapshot API unavailable for dirty reload protection',
+                type: 'error',
+                time: 5000,
+                showConfirm: false
+              })
+              return
+            }
+            try {
+              await snapshotApi.createSnapshot({
+                filePath: tab.pathname,
+                content: tab.markdown,
+                reason: 'before-external-change',
+                encoding: tab.encoding?.encoding,
+                isBom: tab.encoding?.isBom,
+                lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
+                durableFsync: true
+              })
+            } catch (err) {
+              notice.notify({
+                title: tab.filename,
+                message: err instanceof Error ? err.message : String(err),
+                type: 'error',
+                time: 5000,
+                showConfirm: false
+              })
+              return
+            }
+            dismissConflictNotification()
+            this.loadChange(change)
+          }
+          const keepLocalVersion = () => {
+            dismissConflictNotification()
+            tab.isSaved = false
+            debouncedSendBufferedState()
+          }
           this.pushTabNotification({
             tabId: tab.id,
             msg: t('store.editor.fileChangedOnDisk', { name: tab.filename }),
             showConfirm: true,
             exclusiveType: 'file_changed',
             action: async(status) => {
-              if (!status) return
-              const snapshotApi = window.documentIntelligence
-              if (!snapshotApi?.createSnapshot) {
-                notice.notify({
-                  title: tab.filename,
-                  message: 'Local History snapshot API unavailable for dirty reload protection',
-                  type: 'error',
-                  time: 5000,
-                  showConfirm: false
-                })
-                return
+              if (status) {
+                await adoptDiskVersion()
               }
-              try {
-                await snapshotApi.createSnapshot({
-                  filePath: tab.pathname,
-                  content: tab.markdown,
-                  reason: 'before-external-change',
-                  encoding: tab.encoding?.encoding,
-                  isBom: tab.encoding?.isBom,
-                  lineEnding: tab.lineEnding === 'crlf' ? 'crlf' : 'lf',
-                  durableFsync: true
-                })
-              } catch (err) {
-                notice.notify({
-                  title: tab.filename,
-                  message: err instanceof Error ? err.message : String(err),
-                  type: 'error',
-                  time: 5000,
-                  showConfirm: false
-                })
-                return
+            },
+            actions: [
+              {
+                id: 'compare-diff',
+                label: t('store.editor.compareDiff'),
+                onClick: () => {
+                  useDocumentIntelligenceStore().OPEN_DIRTY_CONFLICT_DIFF({
+                    tabId: tab.id,
+                    filePath: tab.pathname,
+                    documentTitle: tab.filename,
+                    localMarkdown: tab.markdown,
+                    diskMarkdown: change.data?.markdown ?? '',
+                    onAdoptDisk: adoptDiskVersion,
+                    onKeepLocal: keepLocalVersion
+                  })
+                }
+              },
+              {
+                id: 'load-disk',
+                label: t('store.editor.loadDiskVersion'),
+                primary: true,
+                style: 'primary',
+                onClick: adoptDiskVersion
+              },
+              {
+                id: 'keep-local',
+                label: t('store.editor.keepLocalVersion'),
+                onClick: keepLocalVersion
               }
-              this.loadChange(change)
-            }
+            ]
           })
           debouncedSendBufferedState()
         }
@@ -3230,12 +3358,36 @@ export const useEditorStore = defineStore('editor', {
             case 'unlink': {
               reloadCoordinator.markUnlinked(id)
               tab.isSaved = false
+              const dismissUnlinkNotification = () => {
+                const idx = tab.notifications.findIndex((n) => n.exclusiveType === 'file_changed')
+                if (idx >= 0) tab.notifications.splice(idx, 1)
+              }
               this.pushTabNotification({
                 tabId: id,
                 msg: t('store.editor.fileRemovedOnDisk', { name: filename }),
                 style: 'warn',
                 showConfirm: false,
-                exclusiveType: 'file_changed'
+                exclusiveType: 'file_changed',
+                actions: [
+                  {
+                    id: 'save-as',
+                    label: t('store.editor.saveAs'),
+                    onClick: () => {
+                      dismissUnlinkNotification()
+                      bus.emit('mt::editor-ask-file-save-as')
+                    }
+                  },
+                  {
+                    id: 'resave-original',
+                    label: t('store.editor.resaveToOriginalPath'),
+                    primary: true,
+                    style: 'primary',
+                    onClick: () => {
+                      dismissUnlinkNotification()
+                      bus.emit('mt::editor-ask-file-save')
+                    }
+                  }
+                ]
               })
               debouncedSendBufferedState()
               break
