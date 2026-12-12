@@ -54,18 +54,18 @@ describe('BL-047 long PNG export service', () => {
       widthPreset: 430,
       paddingPx: 40,
       themeMode: 'dark',
-      dpr: 2
+      dpr: 1
     })
     expect(tall.exceedsWarnThreshold).toBe(true)
     expect(tall.exceedsMaxTextureLimit).toBe(false)
 
-    const ultraTall = computeImageExportMetrics(MAX_SAFE_CAPTURE_HEIGHT_PX + 500, {
+    const ultraTall = computeImageExportMetrics(MAX_SAFE_CAPTURE_HEIGHT_PX / 2 + 500, {
       widthPreset: 860,
       paddingPx: 24,
       themeMode: 'light',
       dpr: 2
     })
-    expect(ultraTall.exceedsWarnThreshold).toBe(true)
+    expect(ultraTall.exceedsWarnThreshold).toBe(false)
     expect(ultraTall.exceedsMaxTextureLimit).toBe(true)
   })
 
@@ -102,7 +102,14 @@ describe('BL-047 long PNG export service', () => {
           expect(params).toMatchObject({
             format: 'png',
             captureBeyondViewport: true,
-            fromSurface: true
+            fromSurface: true,
+            clip: {
+              x: 0,
+              y: 0,
+              width: 860,
+              height: 2400,
+              scale: 1
+            }
           })
           return { data: pngBase64 }
         }
@@ -201,6 +208,61 @@ describe('BL-047 long PNG export service', () => {
 
       expect(mockWin.detachDebugger).toHaveBeenCalledTimes(1)
       expect(mockWin.destroy).toHaveBeenCalledTimes(1)
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('splits 10,000 CSS px at dpr=2 into slices <= 16,000 physical px each', async() => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-png-dpr2-'))
+    const outPath = path.join(tmpDir, 'tall.png')
+    const pngBase64 = Buffer.from('tile-png').toString('base64')
+    const capturedClips: Array<{ x: number; y: number; width: number; height: number; scale: number }> = []
+
+    const mockWin: IsolatedCaptureWindow = {
+      loadFile: vi.fn(async() => {}),
+      executeJavaScript: vi.fn(async(code: string) => {
+        if (code.includes('scrollHeight')) return 10000
+        return true
+      }) as unknown as IsolatedCaptureWindow['executeJavaScript'],
+      attachDebugger: vi.fn(),
+      detachDebugger: vi.fn(),
+      sendDebuggerCommand: vi.fn(async(method: string, params?: Record<string, unknown>) => {
+        if (method === 'Page.captureScreenshot' && params?.clip) {
+          capturedClips.push(params.clip as typeof capturedClips[number])
+          return { data: pngBase64 }
+        }
+        return {}
+      }) as unknown as IsolatedCaptureWindow['sendDebuggerCommand'],
+      destroy: vi.fn()
+    }
+
+    try {
+      const result = await captureLongPng(
+        {
+          createCaptureWindow: () => mockWin,
+          writeSelfContainedHtml: async({ filePath, html }) => {
+            await fs.writeFile(filePath, html, 'utf8')
+            return { filePath, embeddedLocalCount: 0, missingCount: 0, anomalies: [] }
+          },
+          tempDir: tmpDir
+        },
+        {
+          html: '<p>Very tall</p>',
+          filePath: outPath,
+          options: { widthPreset: 860, paddingPx: 24, themeMode: 'light', dpr: 2 }
+        }
+      )
+
+      expect(result.tiled).toBe(true)
+      expect(result.tileCount).toBe(2)
+      expect(capturedClips).toEqual([
+        { x: 0, y: 0, width: 860, height: 8000, scale: 1 },
+        { x: 0, y: 8000, width: 860, height: 2000, scale: 1 }
+      ])
+      for (const clip of capturedClips) {
+        expect(clip.height * 2).toBeLessThanOrEqual(MAX_SAFE_CAPTURE_HEIGHT_PX)
+      }
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true })
     }

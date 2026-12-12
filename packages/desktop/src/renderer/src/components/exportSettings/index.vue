@@ -63,6 +63,8 @@
               >
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngWidth === 860"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngWidth === 860 }"
                   data-testid="long-png-width-860"
@@ -72,6 +74,8 @@
                 </button>
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngWidth === 430"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngWidth === 430 }"
                   data-testid="long-png-width-430"
@@ -91,6 +95,8 @@
               >
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngPadding === 24"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngPadding === 24 }"
                   data-testid="long-png-padding-24"
@@ -100,6 +106,8 @@
                 </button>
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngPadding === 40"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngPadding === 40 }"
                   data-testid="long-png-padding-40"
@@ -119,6 +127,8 @@
               >
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngTheme === 'light'"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngTheme === 'light' }"
                   data-testid="long-png-theme-light"
@@ -128,6 +138,8 @@
                 </button>
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngTheme === 'dark'"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngTheme === 'dark' }"
                   data-testid="long-png-theme-dark"
@@ -137,6 +149,8 @@
                 </button>
                 <button
                   type="button"
+                  role="radio"
+                  :aria-checked="longPngTheme === 'paper'"
                   class="long-png-seg-btn"
                   :class="{ 'is-active': longPngTheme === 'paper' }"
                   data-testid="long-png-theme-paper"
@@ -2591,9 +2605,14 @@ const loadThemesFromDisk = async () => {
   cursor: pointer;
 }
 
+.long-png-seg-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .long-png-seg-btn.is-active {
-  background: var(--surface-hover, var(--editor-bg-color));
-  color: var(--text-primary);
+  background: var(--color-accent-selected);
+  color: var(--color-accent-text);
   font-weight: 600;
 }
 

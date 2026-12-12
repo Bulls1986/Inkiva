@@ -174,7 +174,12 @@ const zoomOut = () => {
 }
 
 const resetActualSize = () => {
-  const next = createInitialLightboxState()
+  const img = imageRef.value
+  let targetScale = 1
+  if (img && img.naturalWidth > 0 && img.clientWidth > 0) {
+    targetScale = img.naturalWidth / img.clientWidth
+  }
+  const next = applyLightboxZoom(createInitialLightboxState(), targetScale)
   scale.value = next.scale
   panX.value = next.panX
   panY.value = next.panY
@@ -345,6 +350,12 @@ onBeforeUnmount(() => {
 .inkiva-lightbox-image.is-dragging {
   cursor: grabbing;
   transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inkiva-lightbox-image {
+    transition: none;
+  }
 }
 
 .inkiva-lightbox-toolbar {

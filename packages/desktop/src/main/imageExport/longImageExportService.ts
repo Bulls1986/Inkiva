@@ -107,13 +107,15 @@ export const computeImageExportMetrics = (
   const widthPx = options.widthPreset
   const heightPx = Math.max(1, Math.ceil(contentHeightPx))
   const dpr = options.dpr ?? 2
+  const physicalWidthPx = Math.round(widthPx * dpr)
+  const physicalHeightPx = Math.round(heightPx * dpr)
   return {
     widthPx,
     heightPx,
-    physicalWidthPx: Math.round(widthPx * dpr),
-    physicalHeightPx: Math.round(heightPx * dpr),
+    physicalWidthPx,
+    physicalHeightPx,
     exceedsWarnThreshold: heightPx > WARN_TALL_DOCUMENT_HEIGHT_PX,
-    exceedsMaxTextureLimit: heightPx > MAX_SAFE_CAPTURE_HEIGHT_PX
+    exceedsMaxTextureLimit: physicalHeightPx > MAX_SAFE_CAPTURE_HEIGHT_PX
   }
 }
 
@@ -167,6 +169,7 @@ export interface LongImageExportDeps {
 }
 
 const DEFAULT_VIEWPORT_HEIGHT = 900
+const DEFAULT_FONTS_READY_TIMEOUT_MS = 5000
 
 const prepareTempHtml = async(
   deps: LongImageExportDeps,
@@ -201,7 +204,9 @@ const measureLoadedDocumentHeight = async(
     deviceScaleFactor: dpr,
     mobile: false
   })
-  await win.executeJavaScript('document.fonts && document.fonts.ready ? document.fonts.ready.then(() => true) : true')
+  await win.executeJavaScript(
+    `document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), ${DEFAULT_FONTS_READY_TIMEOUT_MS}))]) : true`
+  )
   const rawHeight = await win.executeJavaScript<number>(
     'Math.max(document.documentElement ? document.documentElement.scrollHeight : 0, document.body ? document.body.scrollHeight : 0)'
   )
@@ -253,7 +258,9 @@ export const captureLongPng = async(
     await win.loadFile(htmlPath)
     win.attachDebugger()
     const heightPx = await measureLoadedDocumentHeight(win, input.options)
-    const slices = computeCaptureTileSlices(heightPx, MAX_SAFE_CAPTURE_HEIGHT_PX)
+    const dpr = Math.max(1, input.options.dpr ?? 2)
+    const maxCssSliceHeight = Math.max(1, Math.floor(MAX_SAFE_CAPTURE_HEIGHT_PX / dpr))
+    const slices = computeCaptureTileSlices(heightPx, maxCssSliceHeight)
     const tilePaths: string[] = []
 
     for (let i = 0; i < slices.length; i++) {
@@ -262,10 +269,8 @@ export const captureLongPng = async(
       const params: Record<string, unknown> = {
         format: 'png',
         captureBeyondViewport: true,
-        fromSurface: true
-      }
-      if (slices.length > 1) {
-        params.clip = {
+        fromSurface: true,
+        clip: {
           x: 0,
           y: slice.y,
           width: input.options.widthPreset,
