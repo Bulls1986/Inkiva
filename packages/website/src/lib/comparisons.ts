@@ -24,11 +24,11 @@ export const COMPARISON_FEATURE_GATES = {
  * Explicit 5 AST serialization boundaries documented under M3 (BL-018).
  */
 export const M3_AST_WHITELIST_BOUNDARIES: readonly string[] = [
-  'Manual multi-space alignment inside Markdown table cells may normalize column padding.',
-  'More than two consecutive blank lines outside code or HTML blocks normalize to paragraph breaks.',
-  'Reference-style link definitions standardize spacing and block placement during AST emit.',
-  'Ordered list items sequentially normalize inconsistent delimiter spacing.',
-  'Trailing two-space vs backslash hard-break markers follow canonical block formatting.'
+  'List indentation width and post-marker spacing normalize during AST emit.',
+  'ATX heading spacing and optional closing # hashes normalize (preserving ATX vs. Setext headings).',
+  'Blockquote > prefix spacing normalizes consistently across nested quotes.',
+  'GFM table column padding and alignment delimiters normalize to canonical spacing.',
+  'Blank-line spacing between Markdown blocks normalizes to standard breaks.'
 ]
 
 export function buildCompareMarkdownSafetyCopy(

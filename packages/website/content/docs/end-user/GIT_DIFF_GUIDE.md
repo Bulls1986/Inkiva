@@ -11,15 +11,15 @@ When you work in a Git repository—maintaining `CLAUDE.md`, `AGENTS.md`, `READM
 
 ## Five documented AST normalization boundaries
 
-Inkiva aims for Git-friendly Markdown fidelity and documents its exact serialization boundaries rather than making blanket promises. On the first save after editing a block through the visual AST, five specific normalizations may occur:
+Inkiva aims for Git-friendly Markdown fidelity and documents its exact serialization boundaries rather than making blanket promises. On the first save after editing an externally hand-formatted `.md` file through the visual AST, five specific block-level normalizations may occur:
 
-1. **Table column padding**: Manual multi-space alignment inside Markdown table cells may normalize to canonical column spacing.
-2. **Excessive blank lines**: More than two consecutive blank lines outside code or HTML blocks normalize to standard paragraph breaks.
-3. **Reference-style link definitions**: Reference link definitions standardize spacing and block placement during AST emission.
-4. **Ordered list delimiter spacing**: Ordered list items sequentially normalize inconsistent delimiter spacing.
-5. **Hard line-break markers**: Trailing two-space vs. backslash hard-break markers follow canonical block formatting.
+1. **List indentation and post-marker spacing**: Nested list indentation width and spacing after list markers normalize to canonical AST output.
+2. **ATX heading spacing and optional closing hashes**: Space after `#` and optional closing `#` hashes on ATX headings normalize (while preserving ATX vs. Setext heading styles).
+3. **Blockquote prefix spacing**: Spacing around `>` prefixes in blockquotes normalizes consistently.
+4. **GFM table column padding and alignment**: Manual multi-space padding and alignment delimiters inside Markdown tables normalize to canonical column spacing.
+5. **Blank-line spacing between blocks**: Blank-line counts between Markdown blocks normalize to standard spacing.
 
-If a repository file relies on strict custom whitespace in one of those five patterns and you only need a targeted text change, switch to **View → Source Code Mode** (<kbd>CmdOrCtrl</kbd>+<kbd>/</kbd>) to edit the exact raw characters.
+Unedited inline syntax (such as reference-style links or `_` vs. `*` emphasis delimiters) stays intact on first save until you explicitly edit or reformat it. If a repository file relies on strict custom whitespace in one of those five block patterns and you only need a targeted text change, switch to **View → Source Code Mode** (<kbd>CmdOrCtrl</kbd>+<kbd>/</kbd>) to edit the exact raw characters.
 
 ## Related guides
 
