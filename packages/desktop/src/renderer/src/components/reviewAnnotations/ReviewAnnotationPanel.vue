@@ -509,10 +509,10 @@ const confirmClearAll = async (): Promise<void> => {
     position: fixed;
     top: var(--titleBarHeight, 32px);
     right: 0;
-    bottom: var(--statusBarHeight, 24px);
+    bottom: var(--status-bar-height, 26px);
     height: auto;
     z-index: 40;
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--elevation-floating);
   }
 }
 
@@ -946,5 +946,12 @@ const confirmClearAll = async (): Promise<void> => {
   color: var(--color-danger-text);
   font-size: 11px;
   cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>

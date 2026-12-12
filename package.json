@@ -1,6 +1,6 @@
 {
   "name": "inkiva-monorepo",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Inkiva monorepo root",
   "private": true,
   "homepage": "https://www.inkiva.net",

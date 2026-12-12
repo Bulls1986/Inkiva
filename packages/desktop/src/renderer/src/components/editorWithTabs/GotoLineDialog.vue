@@ -128,13 +128,14 @@ function handleClose (): void {
   left: 50%;
   transform: translateX(-50%);
   width: 280px;
+  max-width: calc(100vw - 24px);
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--surface-elevated, var(--editorBgColor, #ffffff));
   color: var(--text-primary, #1f2937);
   border: 1px solid var(--border-default, rgba(128, 128, 128, 0.25));
   box-shadow: var(--elevation-floating, 0 8px 24px rgba(0, 0, 0, 0.16));
-  z-index: var(--z-floating, 120);
+  z-index: var(--z-floating, 100);
 }
 
 .goto-line-dialog__row {

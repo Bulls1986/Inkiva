@@ -59,7 +59,10 @@ Output installers land in the repository's `dist/` folder.
 
 ## Updating
 
-Inkiva checks for updates on launch and displays update status in a compact status-bar update pill and under the **Help** menu. When an update is available, a non-blocking update card appears at the top right with download progress, Windows ready-to-install restart action, stall/error recovery controls, and release-page manual download guidance for unsigned macOS builds. Portable installs on Windows must still be updated by downloading the new zip.
+Inkiva checks for updates on launch and displays update status in a compact status-bar update pill and under the **Help** menu. When an update is available, a non-blocking update card appears at the top right with download progress, ready-to-restart action, and stall/error recovery controls:
+
+- **Windows**: Supports in-app installer updates (portable installs on Windows must still be updated by downloading the new zip).
+- **macOS**: When installed in a writable `/Applications/Inkiva.app`, supports SHA-256 verified in-app overwrite updates and safe restart with unsaved-document protection. If launched from a read-only DMG, App Translocation, or non-writable folder, it falls back to manual download guidance. Note that **initial fresh installations** of unsigned macOS builds still require running `xattr` once as described above.
 
 ## Uninstall
 

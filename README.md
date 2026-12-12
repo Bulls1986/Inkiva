@@ -32,6 +32,7 @@ Inkiva is designed for people who want the portability of Markdown with the imme
 - Recent documents, Quick Open, sidebar hidden-file toggle, tabs (reopen closed tab, open-policy preferences, drag-to-split), wide-screen right-pinned Outline, find/replace, folder-wide batch replace, live keyword search in Preferences & Keybindings, CLI `file.md:line[:col]` launch and one-click `inkiva` PATH installer UI (Windows & macOS).
 - Standard relative Markdown links with backlinks, explicit rename/move repair choices and `.assets` folder rename protection.
 - External file change SHA-256 hot-reload, per-tab Read-Only Mode, non-blocking dirty-tab conflict/unlink bars, local history snapshots with named checkpoints and external-sync diff review/one-click rollback, autosave, recovery protection and in-app update checks.
+- Local-first AI workflow helpers (zero built-in chat bloat): lossless AI paste cleanup, CLI `--wait` / `stdin` / `--from-clipboard`, zero-pollution inline review annotations with one-click Review Prompt copy, status-bar offline token estimator, Go to Line, and multi-document/cross-section AI Context Bundle packaging.
 - Offline simultaneous multi-language spellchecking on Windows and native system spellchecking on macOS, KaTeX math expressions, and Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
 - Focus mode, typewriter mode and syntax-highlighted source-code mode.
 - Light, Dark and Paper themes, syntax highlighting and configurable keyboard shortcuts.
@@ -51,7 +52,7 @@ Download the latest builds from [GitHub Releases](https://github.com/Bulls1986/I
 | macOS Intel         | `inkiva-mac-x64-<version>.dmg`       |
 | macOS Apple Silicon | `inkiva-mac-arm64-<version>.dmg`     |
 
-> **macOS note:** Builds are currently unsigned and not notarized. After dragging `Inkiva.app` into `/Applications`, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` in Terminal to allow launch; see the [Installation guide](https://www.inkiva.net/docs/installation/) for details.
+> **macOS note:** Builds are currently unsigned and not notarized. For an initial fresh install, drag `Inkiva.app` into `/Applications` and run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` once in Terminal; subsequent updates from a writable `/Applications` folder support in-app SHA-256 verified overwrite updates. See the [Installation guide](https://www.inkiva.net/docs/installation/) for details.
 
 Inkiva is currently in active development. The supported release targets are intentionally limited to Windows x64 and macOS Intel/Apple Silicon while packaging and updater contracts mature.
 
