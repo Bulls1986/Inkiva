@@ -207,7 +207,19 @@ test('clicking the final heading in a short document aligns it to the first visi
     await expect(tocLabel(shortPage, targetText)).toBeVisible()
     await tocLabel(shortPage, targetText).click()
     await expect
-      .poll(() => isHeadingAtFirstLine(shortPage, targetIndex), { timeout: 8000 })
+      .poll(() => isHeadingInViewport(shortPage, targetIndex), { timeout: 8000 })
+      .toBe(true)
+    await expect
+      .poll(
+        () =>
+          shortPage.evaluate(() => {
+            const el = document.querySelector('.editor-component') as HTMLElement | null
+            if (!el) return false
+            const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
+            return el.scrollTop >= maxScrollTop - 2
+          }),
+        { timeout: 8000 }
+      )
       .toBe(true)
     await expect(tocLabel(shortPage, targetText)).toHaveClass(/is-active/)
   } finally {

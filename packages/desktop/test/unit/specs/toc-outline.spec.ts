@@ -525,4 +525,50 @@ describe('TOC outline utilities', () => {
     sync.destroy()
     requestFrame.mockRestore()
   })
+
+  it('activates the final heading when scrolled to the bottom under reduced bottom overscroll', () => {
+    const container = document.createElement('div')
+    const root = document.createElement('div')
+    const firstHeading = document.createElement('h1')
+    const secondHeading = document.createElement('h2')
+    const thirdHeading = document.createElement('h2')
+    root.className = 'mu-container'
+    root.append(firstHeading, secondHeading, thirdHeading)
+    container.append(root)
+    document.body.append(container)
+
+    Object.defineProperty(container, 'clientHeight', { value: 700, configurable: true })
+    Object.defineProperty(container, 'scrollHeight', { value: 840, configurable: true })
+    container.scrollTop = 140
+
+    const rect = (top: number): DOMRect => ({
+      top,
+      bottom: top + 30,
+      height: 30,
+      left: 0,
+      right: 700,
+      width: 700,
+      x: 0,
+      y: top,
+      toJSON: () => ({})
+    } as DOMRect)
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(rect(0))
+    vi.spyOn(firstHeading, 'getBoundingClientRect').mockReturnValue(rect(-120))
+    vi.spyOn(secondHeading, 'getBoundingClientRect').mockReturnValue(rect(10))
+    vi.spyOn(thirdHeading, 'getBoundingClientRect').mockReturnValue(rect(310))
+
+    const onActiveChange = vi.fn()
+    const sync = createTocScrollSync(container, onActiveChange, 40)
+    sync.update([
+      { slug: 'uid-first' },
+      { slug: 'uid-second' },
+      { slug: 'uid-third' }
+    ])
+    sync.attach()
+    sync.refresh()
+
+    expect(onActiveChange).toHaveBeenLastCalledWith('uid-third')
+    sync.destroy()
+    container.remove()
+  })
 })
