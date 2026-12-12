@@ -10,6 +10,7 @@
       @dblclick="handleEditorDblClick"
     />
     <inline-link-autocomplete
+      v-if="inlineLinkVisible"
       :visible="inlineLinkVisible"
       :candidates="inlineLinkCandidates"
       :active-index="inlineLinkActiveIndex"
@@ -419,7 +420,7 @@ import {
 } from '@/services/editorInteraction'
 import { BACKGROUND_PRIORITY, BackgroundTaskScheduler } from '@/util/backgroundScheduler'
 import { LinkCompletionSession } from '@/services/linkCompletion'
-import InlineLinkAutocomplete from './InlineLinkAutocomplete.vue'
+const InlineLinkAutocomplete = defineAsyncComponent(() => import('./InlineLinkAutocomplete.vue'))
 import {
   detectInlineLinkContext,
   lookupInlineLinkCandidates,
@@ -639,6 +640,14 @@ let inlineLinkLookupGen = 0
 let inlineLinkDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const closeInlineLinkAutocomplete = (): void => {
+  if (
+    !inlineLinkVisible.value &&
+    inlineLinkCandidates.value.length === 0 &&
+    !activeInlineLinkContext &&
+    inlineLinkDebounceTimer === null
+  ) {
+    return
+  }
   if (inlineLinkDebounceTimer !== null) {
     clearTimeout(inlineLinkDebounceTimer)
     inlineLinkDebounceTimer = null
