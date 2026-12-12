@@ -17,6 +17,40 @@ import { ScrollPage } from '../../scrollPage';
 
 const debug = logger('table:');
 
+const NUMERIC_CELL_RE = /^[+-]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)$/;
+
+export function compareTableCellValues(
+    aText: string,
+    bText: string,
+    direction: 'asc' | 'desc' = 'asc',
+): number {
+    const aTrim = aText.trim();
+    const bTrim = bText.trim();
+    const aEmpty = aTrim.length === 0;
+    const bEmpty = bTrim.length === 0;
+
+    if (aEmpty && bEmpty)
+        return 0;
+    if (aEmpty)
+        return 1;
+    if (bEmpty)
+        return -1;
+
+    let cmp: number;
+    if (NUMERIC_CELL_RE.test(aTrim) && NUMERIC_CELL_RE.test(bTrim)) {
+        const numA = Number(aTrim.replace(/,/g, ''));
+        const numB = Number(bTrim.replace(/,/g, ''));
+        cmp = numA - numB;
+    }
+    else {
+        cmp = aTrim.localeCompare(bTrim, undefined, { numeric: true, sensitivity: 'base' });
+    }
+
+    return direction === 'desc'
+        ? -cmp
+        : cmp;
+}
+
 class Table extends Parent {
     override children: LinkedList<TableInner> = new LinkedList();
 
@@ -59,6 +93,9 @@ class Table extends Parent {
 
         return this.create(muya, state);
     }
+
+    private _sortDirections = new Map<number, 'asc' | 'desc'>();
+    private _hoveredSortColumn: number | null = null;
 
     override get path() {
         const { path: pPath } = this.parent!;
@@ -108,6 +145,70 @@ class Table extends Parent {
         const mousedownObservable = fromEvent(domNode!, 'mousedown');
         const mousedownSubscription = mousedownObservable.subscribe(mousedownHandler);
         this.registerDisposable(() => mousedownSubscription.unsubscribe());
+
+        const sortBtn = document.createElement('button');
+        sortBtn.type = 'button';
+        sortBtn.className = 'mu-table-sort-btn';
+        sortBtn.setAttribute('contenteditable', 'false');
+        sortBtn.setAttribute('aria-label', 'Sort column');
+        sortBtn.setAttribute('data-testid', 'table-column-sort');
+        sortBtn.textContent = '⇅';
+        sortBtn.style.display = 'none';
+        domNode!.appendChild(sortBtn);
+
+        const sortBtnClickSub = fromEvent(sortBtn, 'mousedown').subscribe((event: Event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (this._hoveredSortColumn !== null) {
+                const cursor = this.toggleColumnSort(this._hoveredSortColumn, 0);
+                cursor?.setCursor(0, 0, true);
+            }
+        });
+        this.registerDisposable(() => sortBtnClickSub.unsubscribe());
+
+        const mousemoveSub = fromEvent(domNode!, 'mousemove').subscribe((event: Event) => {
+            if (this.muya.options?.readOnly || this.rowCount <= 2) {
+                sortBtn.style.display = 'none';
+                return;
+            }
+            const target = event.target as HTMLElement | null;
+            const cellEl = target?.closest?.('tr:first-child td, tr:first-child th') as HTMLElement | null;
+            if (!cellEl || !domNode) {
+                if (target !== sortBtn) {
+                    sortBtn.style.display = 'none';
+                }
+                return;
+            }
+            const rowEl = cellEl.parentElement;
+            if (!rowEl)
+                return;
+            const colIndex = Array.prototype.indexOf.call(rowEl.children, cellEl);
+            if (colIndex < 0)
+                return;
+            this._hoveredSortColumn = colIndex;
+            const nextDir = this._sortDirections.get(colIndex) === 'asc'
+                ? 'desc'
+                : 'asc';
+            sortBtn.textContent = nextDir === 'asc'
+                ? '↑'
+                : '↓';
+            sortBtn.title = nextDir === 'asc'
+                ? 'Sort Ascending'
+                : 'Sort Descending';
+            sortBtn.style.display = 'inline-flex';
+            const domRect = domNode.getBoundingClientRect();
+            const cellRect = cellEl.getBoundingClientRect();
+            const cellLeft = cellRect.left - domRect.left + domNode.scrollLeft;
+            const cellTop = cellRect.top - domRect.top + domNode.scrollTop;
+            sortBtn.style.left = `${cellLeft + cellRect.width - 22}px`;
+            sortBtn.style.top = `${cellTop + (cellRect.height - 18) / 2}px`;
+        });
+        this.registerDisposable(() => mousemoveSub.unsubscribe());
+
+        const mouseleaveSub = fromEvent(domNode!, 'mouseleave').subscribe(() => {
+            sortBtn.style.display = 'none';
+        });
+        this.registerDisposable(() => mouseleaveSub.unsubscribe());
     }
 
     queryBlock(path: TBlockPath) {
@@ -435,6 +536,91 @@ class Table extends Parent {
         const newTable = this._replaceState(state);
         return newTable.cellAt(Math.max(0, Math.min(focusRow, newTable.rowCount - 1)), target)!
             .firstChild as TableCellContent;
+    }
+
+    private _applySortByColumn(
+        columnIndex: number,
+        direction: 'asc' | 'desc',
+        focusRow = 0,
+    ): { cursor: Nullable<TableCellContent>; changed: boolean } {
+        if (this.muya.options?.readOnly)
+            return { cursor: null, changed: false };
+
+        const maxColumn = this.columnCount - 1;
+        if (maxColumn < 0)
+            return { cursor: null, changed: false };
+
+        const targetColumn = Math.max(0, Math.min(columnIndex, maxColumn));
+        const state = this.getState();
+
+        // Row 0 is the GFM header row; sorting requires at least 2 body rows.
+        if (state.children.length <= 2) {
+            const safeRow = Math.max(0, Math.min(focusRow, this.rowCount - 1));
+            return {
+                cursor: (this.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null,
+                changed: false,
+            };
+        }
+
+        const headerRow = state.children[0];
+        const bodyRows = state.children.slice(1);
+        const indexed = bodyRows.map((row, idx) => ({ row, idx }));
+
+        indexed.sort((a, b) => {
+            const aText = a.row.children[targetColumn]?.text ?? '';
+            const bText = b.row.children[targetColumn]?.text ?? '';
+            const cmp = compareTableCellValues(aText, bText, direction);
+            return cmp !== 0
+                ? cmp
+                : a.idx - b.idx;
+        });
+
+        const orderChanged = indexed.some((entry, idx) => entry.idx !== idx);
+        if (!orderChanged) {
+            const safeRow = Math.max(0, Math.min(focusRow, this.rowCount - 1));
+            return {
+                cursor: (this.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null,
+                changed: false,
+            };
+        }
+
+        const nextState: ITableState = {
+            name: 'table',
+            children: [
+                headerRow,
+                ...indexed.map(entry => entry.row),
+            ],
+        };
+        const newTable = this._replaceState(nextState);
+        newTable._sortDirections = new Map(this._sortDirections);
+        newTable._sortDirections.set(targetColumn, direction);
+        const safeRow = Math.max(0, Math.min(focusRow, newTable.rowCount - 1));
+        return {
+            cursor: (newTable.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null,
+            changed: true,
+        };
+    }
+
+    sortByColumn(
+        columnIndex: number,
+        direction: 'asc' | 'desc',
+        focusRow = 0,
+    ): Nullable<TableCellContent> {
+        return this._applySortByColumn(columnIndex, direction, focusRow).cursor;
+    }
+
+    toggleColumnSort(columnIndex: number, focusRow = 0): Nullable<TableCellContent> {
+        const preferredDir = this._sortDirections.get(columnIndex) === 'asc'
+            ? 'desc'
+            : 'asc';
+        const firstAttempt = this._applySortByColumn(columnIndex, preferredDir, focusRow);
+        if (firstAttempt.changed)
+            return firstAttempt.cursor;
+
+        const fallbackDir = preferredDir === 'asc'
+            ? 'desc'
+            : 'asc';
+        return this._applySortByColumn(columnIndex, fallbackDir, focusRow).cursor;
     }
 
     applyCellMatrix(
