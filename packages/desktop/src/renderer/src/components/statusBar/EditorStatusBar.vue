@@ -88,6 +88,17 @@
       <button
         v-if="currentFile"
         type="button"
+        class="statusbar-item statusbar-token-count tabular-nums"
+        data-testid="statusbar-token-count"
+        :title="t('statusBar.tokenTooltip')"
+        @click="copyPathLineRef"
+      >
+        {{ copiedPathRef ? t('statusBar.tokenCopied') : formattedTokenCount }}
+      </button>
+
+      <button
+        v-if="currentFile"
+        type="button"
         class="statusbar-item statusbar-eol tabular-nums"
         data-testid="statusbar-eol"
         :title="t('statusBar.lineEndingLabel', { eol: lineEndingLabel })"
@@ -248,15 +259,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
+import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
 import type { SpellcheckerDictionaryEventPayload } from '@shared/types/ipc'
 import bus from '@/bus'
 import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { usePreferencesStore } from '@/store/preferences'
+import { useProjectStore } from '@/store/project'
 import { isOsx as checkIsOsx } from '@/util'
 import { SpellChecker } from '@/spellchecker'
 import { getLanguageName } from '@/spellchecker/languageMap'
@@ -275,6 +288,7 @@ const isOsx = checkIsOsx
 const editorStore = useEditorStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const preferencesStore = usePreferencesStore()
+const projectStore = useProjectStore()
 
 const { currentFile, readOnlyBlockedHintTabId, externalSyncNotice } = storeToRefs(editorStore)
 const {
@@ -414,7 +428,69 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleDocumentKeyDown, false)
   disposeDictListener?.()
   disposeDictListener = null
+  if (tokenEstimateTimer) {
+    clearTimeout(tokenEstimateTimer)
+    tokenEstimateTimer = null
+  }
+  if (copiedPathRefTimer) {
+    clearTimeout(copiedPathRefTimer)
+    copiedPathRefTimer = null
+  }
 })
+
+const estimatedTokens = ref(0)
+const copiedPathRef = ref(false)
+let tokenEstimateTimer: ReturnType<typeof setTimeout> | null = null
+let copiedPathRefTimer: ReturnType<typeof setTimeout> | null = null
+
+watch(
+  () => currentFile.value?.markdown ?? '',
+  (markdown) => {
+    if (tokenEstimateTimer) clearTimeout(tokenEstimateTimer)
+    tokenEstimateTimer = setTimeout(() => {
+      estimatedTokens.value = estimateTokensHeuristic(markdown).tokens
+    }, 300)
+  },
+  { immediate: true }
+)
+
+const formattedTokenCount = computed(() => {
+  const n = estimatedTokens.value
+  if (n >= 1000) {
+    return `~${(n / 1000).toFixed(1)}k tok`
+  }
+  return `~${n} tok`
+})
+
+const resolveRelativeFilePath = (): string => {
+  const pathname = currentFile.value?.pathname
+  if (!pathname) return 'untitled.md'
+  const normFile = pathname.replace(/\\/g, '/')
+  const root = projectStore.projectTree?.pathname
+  if (root) {
+    const normRoot = root.replace(/\\/g, '/').replace(/\/+$/, '')
+    if (normFile.startsWith(`${normRoot}/`)) {
+      return normFile.slice(normRoot.length + 1)
+    }
+  }
+  const idx = normFile.lastIndexOf('/')
+  return idx >= 0 ? normFile.slice(idx + 1) : normFile
+}
+
+const copyPathLineRef = async (): Promise<void> => {
+  const relPath = resolveRelativeFilePath()
+  const cursor = currentFile.value?.cursor as { anchor?: { line?: number } } | undefined
+  const line = cursor?.anchor?.line
+  const refStr = formatPathLineRef(relPath, typeof line === 'number' && line >= 1 ? line : 1)
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(refStr)
+  }
+  copiedPathRef.value = true
+  if (copiedPathRefTimer) clearTimeout(copiedPathRefTimer)
+  copiedPathRefTimer = setTimeout(() => {
+    copiedPathRef.value = false
+  }, 1500)
+}
 
 const wordCount = computed(() => currentFile.value?.wordCount)
 

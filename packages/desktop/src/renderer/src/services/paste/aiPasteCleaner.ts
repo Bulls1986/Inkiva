@@ -501,8 +501,16 @@ function repairBrokenTablesInSegment(segment: string): string {
           delimRow.cells.every(isDelimiterCell)
         ) {
           const expectedCols = delimRow.cells.length
-          out.push(!headerRow.hasTrailingPipe ? appendTrailingPipe(lines[i]) : lines[i])
-          out.push(!delimRow.hasTrailingPipe ? appendTrailingPipe(lines[j]) : lines[j])
+          out.push(
+            headerRow.hasLeadingPipe && !headerRow.hasTrailingPipe
+              ? appendTrailingPipe(lines[i])
+              : lines[i]
+          )
+          out.push(
+            delimRow.hasLeadingPipe && !delimRow.hasTrailingPipe
+              ? appendTrailingPipe(lines[j])
+              : lines[j]
+          )
 
           let k = j + 1
           while (k < lines.length) {
@@ -525,7 +533,11 @@ function repairBrokenTablesInSegment(segment: string): string {
               bodyRow.cells.length === expectedCols &&
               bodyRow.hasLeadingPipe === delimRow.hasLeadingPipe
             ) {
-              out.push(!bodyRow.hasTrailingPipe ? appendTrailingPipe(lines[lookahead]) : lines[lookahead])
+              out.push(
+                bodyRow.hasLeadingPipe && !bodyRow.hasTrailingPipe
+                  ? appendTrailingPipe(lines[lookahead])
+                  : lines[lookahead]
+              )
               k = lookahead + 1
             } else {
               out.push(...blanks)
@@ -675,6 +687,13 @@ function isTidyPunctuationAfterCitation(ch: string | undefined): boolean {
     ch === '!' ||
     ch === '?' ||
     ch === ')' ||
+    ch === '。' ||
+    ch === '，' ||
+    ch === '；' ||
+    ch === '：' ||
+    ch === '！' ||
+    ch === '？' ||
+    ch === '）' ||
     ch === '\n' ||
     ch === '\r'
   )

@@ -183,6 +183,8 @@
     }
   },
   "statusBar": {
+    "tokenTooltip": "离线启发式 Token 估算，仅供 AI 上下文预算参考（点击复制路径行号引用）",
+    "tokenCopied": "已复制引用",
     "sourceModeExit": "源码模式 · 退出",
     "readOnlyBadge": "只读",
     "editableBadge": "可编辑",
@@ -1641,5 +1643,27 @@
     "directoryPreviewTitle": "打包目录结构预览",
     "copyBundle": "一键复制 Context Bundle",
     "copiedToast": "已复制!"
+  },
+  "gotoLine": {
+    "commandTitle": "跳转到行...",
+    "title": "跳转到行",
+    "placeholder": "输入行号或 行:列（1–{maxLine}）",
+    "go": "跳转",
+    "invalidFormat": "请输入有效行号，如 42 或 42:8",
+    "outOfRange": "行号需在 1 到 {maxLine} 之间"
+  },
+  "aiPaste": {
+    "detectedSummary": "检测到 AI 粘贴格式问题（{count} 项）：{rules}",
+    "applyFix": "一键修复",
+    "ignore": "忽略",
+    "fixedLabel": "已修复",
+    "undo": "撤销",
+    "close": "关闭",
+    "rules": {
+      "normalize-invisible-whitespace": "不可见空白",
+      "convert-latex-delimiters": "LaTeX 公式定界符",
+      "repair-broken-table": "断行表格",
+      "strip-ai-citations": "AI 引用角标"
+    }
   }
 }
