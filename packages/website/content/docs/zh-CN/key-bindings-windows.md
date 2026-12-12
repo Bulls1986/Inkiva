@@ -13,4 +13,4 @@ Inkiva 在 Windows x64 上使用 **Ctrl**、**Alt**、**Shift** 等修饰键。�
 - `Ctrl+[`：折叠或展开当前标题节；`Ctrl+Alt+Shift+[` / `]`：全部折叠 / 全部展开标题节。
 - `Ctrl+单击`：有意跟随可编辑的文档链接。
 
-使用[快捷键总览](./key-bindings.md)查看常见操作。完整 MarkText 兼容预设的菜单按键表参阅[英文 Windows 快捷键参考](https://www.inkiva.net/docs/key-bindings-windows/)。
+使用[快捷键总览](./key-bindings.md)查看常见操作（设置页支持顶部实时中英文关键词搜索）；`file.reload-from-disk` 与 `view.toggle-read-only` 默认未绑定（`""`），可按需自定义。完整 MarkText 兼容预设的菜单按键表参阅[英文 Windows 快捷键参考](https://www.inkiva.net/docs/key-bindings-windows/)。

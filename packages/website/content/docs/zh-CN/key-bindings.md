@@ -14,6 +14,6 @@
 | 全部折叠标题节 | `Ctrl+Alt+Shift+[` | `Command+Option+Shift+[` |
 | 全部展开标题节 | `Ctrl+Alt+Shift+]` | `Command+Option+Shift+]` |
 
-在表格单元格内可以使用 **Shift+Enter** 输入硬换行。通过命令搜索可以寻找不熟悉的操作入口。
+在表格单元格内可以使用 **Shift+Enter** 输入硬换行。**Keybindings（快捷键）** 设置页顶部支持中英文实时关键词搜索与一键清空；`file.reload-from-disk`（从磁盘重载）与 `view.toggle-read-only`（切换只读模式）默认未绑定（`""`），可按需在设置页或 `keybindings.json` 中自定义。通过命令搜索可以寻找不熟悉的操作入口。
 
 完整预设和自定义说明见[英文快捷键总表](https://www.inkiva.net/docs/key-bindings/)、[macOS 表](./key-bindings-macos.md)及[Windows 表](./key-bindings-windows.md)。部分历史 MarkText 风格快捷键不适用于默认 Typora 预设。

@@ -27,11 +27,11 @@ Inkiva is a desktop Markdown editor built around a calm, document-first writing 
 
 Inkiva is designed for people who want the portability of Markdown with the immediacy of a visual editor:
 
-- Realtime WYSIWYG Markdown editing with persistent heading folding, keyboard/outline fold sync, `Alt/Option+Up/Down` line/block move and Git-friendly round-trip fidelity.
+- Realtime WYSIWYG Markdown editing with persistent heading folding, keyboard/outline fold sync, `Alt/Option+Up/Down` line/block move, live heading numbers (`H2–H6`, zero `.md` mutation), configurable bottom overscroll and Git-friendly round-trip fidelity.
 - CommonMark, GitHub Flavored Markdown, 5 standard GitHub Alerts, collapsible callouts, YAML frontmatter folding, standalone image captions (`<figure>/<figcaption>`) and footnotes.
-- Recent documents, Quick Open, sidebar hidden-file toggle, tabs (reopen closed tab, open-policy preferences, drag-to-split), wide-screen right-pinned Outline, find/replace, folder-wide batch replace and CLI `file.md:line[:col]` launch.
+- Recent documents, Quick Open, sidebar hidden-file toggle, tabs (reopen closed tab, open-policy preferences, drag-to-split), wide-screen right-pinned Outline, find/replace, folder-wide batch replace, live keyword search in Preferences & Keybindings, CLI `file.md:line[:col]` launch and one-click `inkiva` PATH installer UI (Windows & macOS).
 - Standard relative Markdown links with backlinks, explicit rename/move repair choices and `.assets` folder rename protection.
-- Local history snapshots with named checkpoints and diff restore, autosave, recovery protection and in-app update checks.
+- External file change SHA-256 hot-reload, per-tab Read-Only Mode, non-blocking dirty-tab conflict/unlink bars, local history snapshots with named checkpoints and external-sync diff review/one-click rollback, autosave, recovery protection and in-app update checks.
 - Offline simultaneous multi-language spellchecking on Windows and native system spellchecking on macOS, KaTeX math expressions, and Mermaid, PlantUML, flowchart and Vega-Lite diagrams.
 - Focus mode, typewriter mode and syntax-highlighted source-code mode.
 - Light, Dark and Paper themes, syntax highlighting and configurable keyboard shortcuts.

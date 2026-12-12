@@ -27,11 +27,11 @@ Inkiva（墨映）是一款桌面 Markdown 编辑器，专注于平静、流畅�
 
 Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用户：
 
-- 实时所见即所得 Markdown 编辑，支持标题持久化折叠、快捷键与大纲双向同步、`Alt/Option+Up/Down` 行块移动与 Git 友好保真读写。
+- 实时所见即所得 Markdown 编辑，支持标题持久化折叠、快捷键与大纲双向同步、`Alt/Option+Up/Down` 行块移动、正文实时标题编号（`H2–H6` 不污染源码）、可配文末过滚与 Git 友好保真读写。
 - 支持 CommonMark、GitHub Flavored Markdown、5 类标准 GitHub Alerts、可折叠 Callouts、YAML Frontmatter 折叠、独立图片图注（`<figure>/<figcaption>`）与脚注。
-- 支持最近文档、Quick Open、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换与 CLI `file.md:line[:col]` 直达跳转。
+- 支持最近文档、Quick Open、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
 - 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择与 `.assets` 目录改名保护。
-- 提供本地历史命名检查点与 Diff 对比恢复、自动保存、崩溃恢复保护及应用内更新提示。
+- 支持外部变更 SHA-256 热重载、单标签只读锁、脏页三动作冲突/外删保稿、本地历史命名检查点与外部变更 Diff 审阅及一键回滚、自动保存、崩溃恢复保护及应用内更新提示。
 - 支持 Windows 离线多语种并行拼写检查与 macOS 原生系统拼写检查、KaTeX 数学公式，以及 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
 - 支持专注模式、打字机模式和带语法高亮的源码模式。
 - 提供 Light / Dark / Paper 主题、语法高亮和可配置快捷键。

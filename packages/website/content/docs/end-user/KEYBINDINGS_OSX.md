@@ -23,6 +23,7 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | `file.open-folder`     | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Open folder                           |
 | `file.save`            | <kbd>Command</kbd>+<kbd>S</kbd>                  | Save                                  |
 | `file.save-as`         | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save as...                            |
+| `file.reload-from-disk`| -                                                | Reload current document from disk     |
 | `file.export-file.pdf` | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd>      | Export file as PDF                    |
 | `file.move-file`       | -                                                | Move current file to another location |
 | `file.rename-file`     | -                                                | Rename current file                   |
@@ -113,6 +114,7 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | ----------------------- | ------------------------------------------------- | ---------------------------------------- |
 | `view.command-palette`  | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>  | Toggle command palette                   |
 | `view.source-code-mode` | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>S</kbd> | Switch to source code mode               |
+| `view.toggle-read-only` | -                                                 | Toggle Read-Only Mode                    |
 | `view.typewriter-mode`  | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>T</kbd> | Enable typewriter mode                   |
 | `view.focus-mode`       | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>  | Enable focus mode                        |
 | `view.toggle-sidebar`   | <kbd>Command</kbd>+<kbd>J</kbd>                   | Toggle sidebar                           |

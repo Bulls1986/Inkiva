@@ -151,7 +151,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '5. Local History & Recovery',
       inkiva: {
         lead: 'Built-in history & Diff',
-        sub: 'Named checkpoints, visual Diff viewer, explicit restore, crash recovery'
+        sub: 'Named checkpoints, external SHA-256 hot-reload & read-only lock, external-sync Diff review/one-click rollback, crash recovery'
       },
       typora: {
         lead: 'No built-in local history',
@@ -166,7 +166,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '5. 本地历史与恢复',
       inkiva: {
         lead: '内置历史快照与 Diff',
-        sub: '命名检查点、可视化 Diff 对比、显式确认恢复与崩溃保护'
+        sub: '命名检查点、外部变更 SHA-256 热重载与只读锁、外部变更 Diff 审阅与一键回滚、崩溃保护'
       },
       typora: {
         lead: 'Win/Linux 无内置本地历史',
@@ -457,7 +457,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: 'Choose Inkiva',
-        body: 'Free GPL-3.0 for Windows & macOS: native tabs (reopen closed tabs, drag-to-split), sidebar hidden-file toggle, persistent heading folding, local history Diff, standalone image captions, paginated PDF preview, and self-contained HTML export.'
+        body: 'Free GPL-3.0 for Windows & macOS: native tabs (reopen closed tabs, drag-to-split), external SHA-256 hot-reload & read-only lock, external-sync Diff review/one-click rollback, persistent heading folding, standalone image captions, paginated PDF preview, and self-contained HTML export.'
       },
       {
         editor: 'typora',
@@ -508,7 +508,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: '选 Inkiva（墨映）',
-        body: '免费开源（GPL-3.0）；适合 Windows / macOS 长文写作，具备跨会话正文折叠、本地历史 Diff、免 LaTeX 分页 PDF 预览与单文件 HTML 导出。'
+        body: '免费开源（GPL-3.0）；适合 Windows / macOS 长文写作，具备跨会话正文折叠、外部变更 SHA-256 热重载与只读锁、外部变更 Diff 审阅与一键回滚、免 LaTeX 分页 PDF 预览与单文件 HTML 导出。'
       },
       {
         editor: 'typora',
@@ -539,7 +539,7 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
     ],
     noteTitle: '边界说明与安全提示',
     noteBody:
-      'Inkiva 并非在所有场景替代 Typora 或 MarkText：Linux、移动端、云端协同和 AI 生成均不在定位范围内。macOS 当前构建包暂未签名，拖入 /Applications 后请执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行，切勿全局关闭 Gatekeeper。',
+      'Inkiva 并非在所有场景替代 Typora 或 MarkText：Linux、移动端、云端协同和 AI 生成均不在定位范围内；Windows 代码签名与 WinGet / Scoop 分发尚未正式发布。macOS 当前构建包暂未签名，拖入 /Applications 后请执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行，切勿全局关闭 Gatekeeper。',
     faqHeading: '常见问题',
     faqs: SHARED_FAQS_ZH,
     sourcesHeading: '一手官方参考来源',
@@ -565,7 +565,7 @@ export const MARKTEXT_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: 'Choose Inkiva',
-        body: 'You run Windows or macOS, prefer single-folder safety, and want persistent heading folding, named history checkpoints with Diff, paginated PDF preview, and folder-wide find/replace.'
+        body: 'You run Windows or macOS, prefer single-folder safety, and want persistent heading folding, external SHA-256 hot-reload with read-only lock, external-sync Diff review/one-click rollback, paginated PDF preview, and folder-wide find/replace.'
       },
       {
         editor: 'marktext',
@@ -609,7 +609,7 @@ export const MARKTEXT_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: '选 Inkiva（墨映）',
-        body: '专注 Windows 与 macOS：需要跨会话正文折叠、命名历史与可视化 Diff、免 LaTeX 分页 PDF 预览、单文件 Base64 HTML、孤儿图清理与目录级替换。'
+        body: '专注 Windows 与 macOS：需要跨会话正文折叠、外部变更 SHA-256 热重载与只读锁、外部变更 Diff 审阅与一键回滚、免 LaTeX 分页 PDF 预览、单文件 Base64 HTML、孤儿图清理与目录级替换。'
       },
       {
         editor: 'marktext',

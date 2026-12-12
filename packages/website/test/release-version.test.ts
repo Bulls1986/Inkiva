@@ -7,29 +7,29 @@ import {
   selectLatestPublishedReleaseTag
 } from '../src/lib/release-version'
 
-test('excludes drafts and prereleases even when tagged >= 0.10.0', () => {
+test('excludes drafts and prereleases even when tagged >= 0.11.0', () => {
   const releases = [
     {
-      tag_name: 'v0.10.0',
+      tag_name: 'v0.11.0',
       draft: false,
       prerelease: true,
       published_at: '2026-10-05T00:00:00Z'
     },
     {
-      tag_name: 'v0.10.0-rc.1',
+      tag_name: 'v0.11.0-rc.1',
       draft: true,
       prerelease: false,
       published_at: null
     },
     {
-      tag_name: 'v0.9.0',
+      tag_name: 'v0.10.0',
       draft: false,
       prerelease: false,
-      published_at: '2026-09-07T09:01:02Z'
+      published_at: '2026-12-11T09:01:02Z'
     }
   ]
 
-  assert.equal(selectLatestPublishedReleaseTag(releases), 'v0.9.0')
+  assert.equal(selectLatestPublishedReleaseTag(releases), 'v0.10.0')
   assert.equal(isDeployReleaseReady(selectLatestPublishedReleaseTag(releases)), false)
 })
 
@@ -88,11 +88,11 @@ test('fails clearly when GitHub has no published release', () => {
   )
 })
 
-test('deploy gate requires stable release >= REQUIRED_STABLE_RELEASE (0.10.0)', () => {
-  assert.equal(REQUIRED_STABLE_RELEASE, '0.10.0')
-  assert.equal(isDeployReleaseReady('v0.9.0'), false)
-  assert.equal(isDeployReleaseReady('v0.10.0-beta.1'), false)
-  assert.equal(isDeployReleaseReady('v0.10.0'), true)
-  assert.equal(isDeployReleaseReady('v0.10.1'), true)
+test('deploy gate requires stable release >= REQUIRED_STABLE_RELEASE (0.11.0)', () => {
+  assert.equal(REQUIRED_STABLE_RELEASE, '0.11.0')
+  assert.equal(isDeployReleaseReady('v0.10.0'), false)
+  assert.equal(isDeployReleaseReady('v0.11.0-beta.1'), false)
+  assert.equal(isDeployReleaseReady('v0.11.0'), true)
+  assert.equal(isDeployReleaseReady('v0.11.1'), true)
   assert.equal(isDeployReleaseReady('v1.0.0'), true)
 })

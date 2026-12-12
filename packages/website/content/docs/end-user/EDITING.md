@@ -78,3 +78,15 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 **Inside the document:** press <kbd>CmdOrCtrl</kbd>+<kbd>F</kbd> to search the current document and use the replace controls when needed.
 
 **Across the opened folder:** open the **Search** sidebar panel to search Markdown files in the current folder. Search settings control exclusions, hidden files, ignore files, symlinks, and the maximum file size. Expand the replace bar in the Search sidebar to run folder-wide batch replace with live regex validation, per-file and per-match checkboxes, inline diff previews, and a confirmation modal with pre-checked `[Batch Replace]` Local History snapshots; unsaved tabs in the current window update in memory with single-step **Undo**, while files dirty in other windows, read-only targets, and concurrent edits are safely skipped.
+
+## External file changes, Read-Only Mode & Diff review
+
+- **Automatic hot-reload (`autoReloadOnExternalChange`)**: Enabled by default and decoupled from `autoSave`. When an external tool (such as an AI coding assistant) updates a clean document on disk, Inkiva deduplicates edits by SHA-256 content hash, records an `external-sync` Local History snapshot beforehand, and silently hot-reloads while preserving scroll position and editing mode (WYSIWYG or Source Code). Use **File → Reload from Disk** (`file.reload-from-disk`) anytime as a manual fallback.
+- **Dirty-tab conflict & unlink bars**: Unsaved tabs never silently drop local edits or overwrite disk changes. Non-blocking bars offer **Compare Diff**, **Load Disk Version** (with automatic Local History backup), and **Keep Local Version**; externally deleted or moved files keep their content in memory with **Save As** / **Re-save** recovery options.
+- **External change Diff review & one-click rollback**: Status-bar sync notices, dirty-tab conflict bars, and Local History `external-sync` badges open directly into the worker-backed line-level `HistoryDiffDialog` with hunk navigation and **One-Click Rollback** (automatically saving a protection snapshot of the current content first, with zero metadata files written to user Git repositories).
+- **Per-tab Read-Only Mode**: Toggle via the status-bar lock pill, **View → Toggle Read-Only Mode**, Command Palette, or `view.toggle-read-only` (or set `openFilesReadOnlyByDefault: true` in Preferences while leaving new untitled drafts editable). Read-only mode blocks typing, paste, drag-drop, formatting, autosave writes, and switching Mermaid/LaTeX/HTML preview blocks into source edit mode, while keeping copy, find, outline navigation, export, and external hot-reload active.
+
+## Live heading numbers & bottom overscroll
+
+- **Live heading numbers (`editorAutoNumberingHeadings`)**: Off by default. When enabled in **Preferences → Editor**, renders AST-backed `H2–H6` numbers (skipping `H1`, matching PDF export) without modifying `.md` source files.
+- **Bottom overscroll (`editorBottomOverscroll`)**: Enabled by default (`100vh` bottom scroll space in WYSIWYG and Source Code modes; toggle off for a compact `64px` bottom margin).

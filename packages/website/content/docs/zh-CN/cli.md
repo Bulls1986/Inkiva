@@ -13,7 +13,14 @@ Inkiva 可通过已安装的应用可执行文件和命令行参数打开本地 
 | `--version` | 显示版本 |
 | `-h`、`--help` | 帮助 |
 
-macOS 示例：
+## 一键安装到 PATH
+
+在 Windows 与 macOS 上，可通过 **偏好设置 → 通用**、命令面板或 **Help** 菜单一键安装 / 卸载 `inkiva` 命令并实时检测状态（不支持的 Linux 构建会自动隐藏该入口）：
+
+- **macOS**：安装前若从只读 DMG 或 App Translocation 路径启动，应用会提示先将 `Inkiva.app` 拖入 `/Applications` 目录。
+- **Windows**：在 `%LOCALAPPDATA%\Inkiva\bin` 生成用户级 `inkiva.cmd` shim 并写入用户 `PATH`，无需管理员权限。
+
+如需在 macOS 手动配置，也可在 shell 中添加 `alias`（`alias inkiva="/Applications/Inkiva.app/Contents/MacOS/Inkiva"`）或直接调用：
 
 ~~~sh
 /Applications/Inkiva.app/Contents/MacOS/Inkiva --version
