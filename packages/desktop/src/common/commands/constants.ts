@@ -1,4 +1,5 @@
 const COMMANDS = Object.freeze({
+  EDIT_ADD_FRONTMATTER: 'edit.add-frontmatter',
   EDIT_COPY: 'edit.copy',
   EDIT_COPY_AS_HTML: 'edit.copy-as-html',
   EDIT_COPY_AS_MARKDOWN: 'edit.copy-as-markdown',
@@ -31,6 +32,7 @@ const COMMANDS = Object.freeze({
   FILE_IMPORT_FILE: 'file.import-file',
   FILE_MOVE_FILE: 'file.move-file',
   FILE_NEW_FILE: 'file.new-window',
+  FILE_NEW_FROM_TEMPLATE: 'file.new-from-template',
   FILE_NEW_TAB: 'file.new-tab',
   FILE_OPEN_FILE: 'file.open-file',
   FILE_OPEN_FOLDER: 'file.open-folder',

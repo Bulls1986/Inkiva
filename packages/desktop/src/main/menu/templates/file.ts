@@ -21,6 +21,12 @@ export default function(
       }
     },
     {
+      label: t('menu.file.newFromTemplate'),
+      click(_menuItem, browserWindow) {
+        actions.newFromTemplate(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.file.newWindow'),
       accelerator: keybindings.getAccelerator('file.new-window') ?? undefined,
       click() {

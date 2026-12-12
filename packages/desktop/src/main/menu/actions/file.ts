@@ -1045,6 +1045,12 @@ export const newBlankTab = (win: Win): void => {
   }
 }
 
+export const newFromTemplate = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_NEW_FROM_TEMPLATE)
+  }
+}
+
 export const newEditorWindow = (): void => {
   ipcMain.emit('app-create-editor-window')
 }
@@ -1123,6 +1129,7 @@ export const loadFileCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.FILE_MOVE_FILE, moveTo)
   commandManager.add(COMMANDS.FILE_NEW_FILE, newEditorWindow)
   commandManager.add(COMMANDS.FILE_NEW_TAB, newBlankTab)
+  commandManager.add(COMMANDS.FILE_NEW_FROM_TEMPLATE, newFromTemplate)
   commandManager.add(COMMANDS.FILE_OPEN_FILE, openFile)
   commandManager.add(COMMANDS.FILE_OPEN_FOLDER, openFolder)
   commandManager.add(COMMANDS.FILE_PREFERENCES, userSetting)

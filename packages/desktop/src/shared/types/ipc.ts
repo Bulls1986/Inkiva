@@ -68,6 +68,7 @@ import type {
   CssSnippetItem,
   CssSnippetSaveInput
 } from './cssSnippets'
+import type { LocalTemplateEntry } from './templates'
 import type {
   HTML_EXPORT_CHANNELS,
   HtmlExportInspectRequest,
@@ -196,6 +197,9 @@ export type PreferenceMutationResult =
 
 export interface IpcInvokeChannels {
   'mt::recovery-center::get-state': { args: []; ret: RecoveryCenterState }
+  'mt::templates::list': { args: []; ret: LocalTemplateEntry[] }
+  'mt::templates::read': { args: [fileName: string]; ret: string }
+  'mt::templates::open-dir': { args: []; ret: string }
   'mt::recovery-center::open-copy': { args: [itemId: string]; ret: RecoveryOpenResult | null }
   'mt::recovery-center::replace-file': {
     args: [itemId: string, expectedDiskRevision: string | null]

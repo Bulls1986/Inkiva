@@ -8,6 +8,7 @@
     "file": {
       "file": "File",
       "newTab": "New Tab",
+      "newFromTemplate": "New from Template...",
       "newWindow": "New Window",
       "openFile": "Open File...",
       "openFolder": "Open Folder...",
@@ -39,6 +40,7 @@
     "edit": {
       "edit": "Edit",
       "undo": "Undo",
+      "addFrontmatter": "Add YAML Frontmatter",
       "redo": "Redo",
       "cut": "Cut",
       "copy": "Copy",
@@ -1182,6 +1184,7 @@
     "file": {
       "newWindow": "New Window",
       "newTab": "New Tab",
+      "newFromTemplate": "New from Template...",
       "openFile": "Open File",
       "openFolder": "Open Folder",
       "save": "Save",
@@ -1209,6 +1212,7 @@
     },
     "edit": {
       "undo": "Undo",
+      "addFrontmatter": "Add YAML Frontmatter",
       "redo": "Redo",
       "cut": "Cut",
       "copy": "Copy",
@@ -1722,5 +1726,24 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "Very tall document ({height} px). Exported image may be large or split automatically above 16,000 px.",
     "exportButton": "Export PNG..."
+  },
+  "frontmatter": {
+    "ariaLabel": "YAML Frontmatter properties",
+    "emptySummary": "Empty frontmatter",
+    "unsupportedSummary": "Complex YAML (read-only)",
+    "unsupportedNotice": "Complex or nested YAML detected. Edit in Source Mode to preserve structure.",
+    "switchToSource": "Switch to Source",
+    "deleteProperty": "Delete property",
+    "addProperty": "Add",
+    "keyPlaceholder": "Key",
+    "valuePlaceholder": "Value"
+  },
+  "templates": {
+    "dialogTitle": "New Document from Template",
+    "searchPlaceholder": "Search templates...",
+    "titlePlaceholder": "Document title (for {{title}})",
+    "emptyHint": "No Markdown templates found in your templates folder yet.",
+    "openDir": "Open Templates Folder",
+    "create": "Create"
   }
 }

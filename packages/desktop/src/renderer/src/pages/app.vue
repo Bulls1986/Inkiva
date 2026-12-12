@@ -97,6 +97,11 @@
       :active-relative-path="activeContextRelativePath"
       @close="showContextBundleDrawer = false"
     />
+    <template-picker-modal
+      v-if="templateModalVisible"
+      @close="templateModalVisible = false"
+      @create="handleCreateFromTemplate"
+    />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -139,6 +144,9 @@ import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useUpdaterStore } from '@/store/updater'
 import { rendererPerformance } from '@/services/performance/runtime'
+import { Context } from '@inkiva/kernel'
+import { addFrontmatterHeader } from '@shared/markdown/frontmatterProperties'
+import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplates/frontmatterTemplatesPlugin'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
@@ -158,6 +166,20 @@ const ImportModal = defineAsyncComponent(() => import('@/components/import/index
 const BatchReplaceConfirmModal = defineAsyncComponent(
   () => import('@/components/sideBar/BatchReplaceConfirmModal.vue')
 )
+const TemplatePickerModal = defineAsyncComponent(
+  () => import('@/components/templates/TemplatePickerModal.vue')
+)
+
+const templateModalVisible = ref(false)
+let frontmatterKernelCtx: Context | null = null
+
+const handleCreateFromTemplate = (payload: { title: string; markdown: string }): void => {
+  templateModalVisible.value = false
+  bus.emit('mt::new-untitled-tab', {
+    selected: true,
+    markdown: payload.markdown
+  })
+}
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
 const HistoryDiffDialog = defineAsyncComponent(
   () => import('@/components/sideBar/HistoryDiffDialog.vue')
@@ -417,6 +439,39 @@ onMounted(async () => {
       showContextBundleDrawer.value = true
     }
   })
+  frontmatterKernelCtx = new Context()
+  frontmatterKernelCtx.plugin(
+    createFrontmatterTemplatesPlugin({
+      onOpenTemplates: () => {
+        templateModalVisible.value = true
+      },
+      onAddFrontmatter: () => {
+        const file = editorStore.currentFile
+        if (!file || file.isReadOnly) return
+        const result = addFrontmatterHeader(file.markdown, undefined, {
+          readOnly: Boolean(file.isReadOnly)
+        })
+        if (result.changed) {
+          editorStore.LISTEN_FOR_CONTENT_CHANGE({
+            id: file.id,
+            markdown: result.markdown,
+            preserveTrailingNewlines: true
+          })
+          bus.emit('file-loaded', { id: file.id, markdown: result.markdown })
+        }
+      },
+      subscribe: (api) => {
+        const handleOpenTemplates = () => api.openTemplatePicker()
+        const handleAddFrontmatter = () => api.addFrontmatter()
+        bus.on('file:new-from-template', handleOpenTemplates)
+        bus.on('edit:add-frontmatter', handleAddFrontmatter)
+        return () => {
+          bus.off('file:new-from-template', handleOpenTemplates)
+          bus.off('edit:add-frontmatter', handleAddFrontmatter)
+        }
+      }
+    })
+  )
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   handleAppWindowResize()
@@ -434,6 +489,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  frontmatterKernelCtx?.dispose()
+  frontmatterKernelCtx = null
   updaterStore.dispose()
   documentIntelligenceStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)

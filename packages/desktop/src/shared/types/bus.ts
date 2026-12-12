@@ -288,4 +288,6 @@ export type BusEvents = {
   'view:navigate-forward': undefined
   'view:set-heading-collapsed': { slug: string; collapsed: boolean }
   'view:toggle-view-entry': ViewEntry
+  'file:new-from-template': undefined
+  'edit:add-frontmatter': undefined
 }

@@ -567,6 +567,12 @@ const cssSnippetsAPI = {
   importTypora: () => invoke('mt::css-snippets::import-typora')
 }
 
+const templatesAPI = {
+  list: () => invoke('mt::templates::list'),
+  read: (fileName: string) => invoke('mt::templates::read', fileName),
+  openDir: () => invoke('mt::templates::open-dir')
+}
+
 const imageExportAPI = {
   estimateLongPng: (request: {
     html: string
@@ -677,6 +683,7 @@ exposeBridgeEntries(
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
     ['cssSnippets', cssSnippetsAPI],
+    ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
