@@ -68,6 +68,12 @@ export const en = {
         'Eliminate': 'Eliminate',
         // Code block
         'Copy content': 'Copy content',
+        'Copied': 'Copied',
+        'Collapse code block': 'Collapse code block',
+        'Expand code block': 'Expand code block',
+        'Expand': 'Expand',
+        'Copy': 'Copy',
+        'Plain text': 'Plain text',
         'Toggle task completion': 'Toggle task completion',
         'Input Language Identifier...': 'Input Language Identifier...',
         // emojiPicker

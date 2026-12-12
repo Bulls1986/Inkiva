@@ -88,6 +88,7 @@ import {
   HTML_EXPORT_CHANNELS,
   type HtmlExportInspectRequest
 } from '@shared/types/htmlExport'
+import type { ImageExportRequest } from '@shared/types/imageExport'
 import type { CliInstallOptions } from '@shared/types/cli'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -551,6 +552,15 @@ const htmlExportAPI = {
   inspect: (request: HtmlExportInspectRequest) => invoke(HTML_EXPORT_CHANNELS.inspect, request)
 }
 
+const imageExportAPI = {
+  estimateLongPng: (request: {
+    html: string
+    baseDir?: string | null
+    options: ImageExportRequest['options']
+  }) => invoke('mt::estimate-long-png', request),
+  exportLongPng: (request: ImageExportRequest) => invoke('mt::export-long-png', request)
+}
+
 const cliAPI = {
   getStatus: (options?: CliInstallOptions) => invoke('mt::cli::get-status', options),
   install: (options?: CliInstallOptions) => invoke('mt::cli::install', options),
@@ -651,6 +661,7 @@ exposeBridgeEntries(
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
+    ['imageExport', imageExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI]

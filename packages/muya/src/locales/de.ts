@@ -68,6 +68,12 @@ export const de = {
         'Eliminate': 'Formatierung entfernen',
         // Code block
         'Copy content': 'Inhalt kopieren',
+        'Copied': 'Kopiert',
+        'Collapse code block': 'Codeblock einklappen',
+        'Expand code block': 'Codeblock ausklappen',
+        'Expand': 'Ausklappen',
+        'Copy': 'Kopieren',
+        'Plain text': 'Klartext',
         'Toggle task completion': 'Aufgabenstatus umschalten',
         'Input Language Identifier...': 'Sprachkennung eingeben...',
         // emojiPicker

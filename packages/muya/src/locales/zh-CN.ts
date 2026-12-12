@@ -68,6 +68,12 @@ export const zhCN = {
         'Eliminate': '清除样式',
         // Code block
         'Copy content': '复制内容',
+        'Copied': '已复制',
+        'Collapse code block': '折叠代码块',
+        'Expand code block': '展开代码块',
+        'Expand': '展开',
+        'Copy': '复制',
+        'Plain text': '纯文本',
         'Toggle task completion': '切换任务完成状态',
         'Input Language Identifier...': '输入程序语言标识...',
         // emojiPicker
