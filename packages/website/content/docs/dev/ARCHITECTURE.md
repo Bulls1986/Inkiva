@@ -58,3 +58,10 @@ The durable package and process boundaries are governed by:
 - [IPC contract](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-02-IPC-CONTRACT.md)
 - [Muya public type boundary](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-06-MUYA-PUBLIC-TYPE-BOUNDARY.md)
 - [Architecture and release governance](https://github.com/Bulls1986/Inkiva/blob/develop/docs/agent/ARCHITECTURE_RELEASE.md)
+
+## v0.13.0 Monorepo Packages & Plugin Control Plane
+
+- **`@inkiva/kernel`** (`packages/kernel`): Zero-dependency control-plane microkernel (`Context`, `Service`, `EffectScope`, `inject`) managing built-in plugins (`BL-044` Agent Spec Lint, `BL-049` Slideshow) with zero hot-path overhead.
+- **`@inkiva/doc-core`** (`packages/doc-core`): Pure Node/TS Markdown outline, stripping, token estimation, and context bundling shared by desktop, `@inkiva/cli`, and `@inkiva/mcp`.
+- **`@inkiva/cli` & `@inkiva/mcp`** (`packages/cli`, `packages/mcp`): Standalone GPL-3.0 CLI and read-only JSON-RPC 2.0 `stdio` MCP server (`+0 KB` desktop bundle impact).
+- **CodeMirror 6 & Muya Tier-2 slimming**: Lazy-loaded CM6 replaces CM5; Tier 2 diagram renderers are split out of the eager desktop bundle (`28M` → `21M` renderer assets).

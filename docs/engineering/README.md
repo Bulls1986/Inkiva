@@ -3,6 +3,7 @@
 This directory contains cross-cutting engineering audits and evidence records. Open the specific record when working on its subject; do not preload the full history for unrelated tasks.
 
 ## Release and version records
+- [v0.13.0 version bump](V0.13.0-VERSION-BUMP.md) — manifest alignment, bilingual CHANGELOG/README/user/dev docs, website matrix & deploy gate (`REQUIRED_STABLE_RELEASE = '0.13.0'`), and release-closure checks.
 - [v0.12.0 version bump](V0.12.0-VERSION-BUMP.md) — manifest alignment, UI P2 polish, updated version-bound tests, bilingual CHANGELOG/user-docs/comparison sync, and publication status.
 - [v0.11.0 version bump](V0.11.0-VERSION-BUMP.md) — manifest alignment, updated version-bound tests, bilingual CHANGELOG/user-docs/comparison sync, and publication status.
 - [v0.10.0 version bump](V0.10.0-VERSION-BUMP.md) — manifest alignment, updated version-bound tests, release/macOS Gatekeeper notice, documentation closeout, and publication status.

@@ -5,11 +5,11 @@ export type EditorKey = 'inkiva' | 'typora' | 'marktext'
 /**
  * Single verified baseline date shared across English and Chinese compare pages.
  */
-export const VERIFIED_AT_ISO = '2026-12-12'
+export const VERIFIED_AT_ISO = '2026-12-13'
 
 export const VERIFIED_AT_DISPLAY: Record<ComparisonLocale, string> = {
-  en: 'December 12, 2026',
-  'zh-CN': '2026 年 12 月 12 日'
+  en: 'December 13, 2026',
+  'zh-CN': '2026 年 12 月 13 日'
 }
 
 /**
@@ -108,8 +108,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '3. Win Multi-Tabs & Split',
       inkiva: {
-        lead: 'Native tabs + Read-only Split',
-        sub: 'Multi-tab bar, drag-to-split right preview pane & Reopen Closed Tab (Ctrl/Cmd+Shift+T)'
+        lead: 'Native tabs + Editable Split',
+        sub: 'Multi-tab bar, WYSIWYG + Source live sync & Dual Document editing, Back/Forward history & Reopen Closed Tab'
       },
       typora: { lead: 'No native Windows tabs', sub: 'Window-based workflow on Windows (Issue #638)' },
       marktext: { lead: 'Native multi-tabs', sub: 'Built-in tab bar across documents' }
@@ -117,8 +117,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '3. Win 多标签与分屏',
       inkiva: {
-        lead: '原生多标签 + 预览分屏',
-        sub: '内置多标签页、拖拽至右侧只读预览分屏与误关标签恢复（Ctrl/Cmd+Shift+T）'
+        lead: '原生多标签 + 可编辑真双栏',
+        sub: '内置多标签页、所见+源码实时同步与双文档并行编辑、前进/后退历史与误关标签恢复'
       },
       typora: { lead: 'Windows 无原生多标签', sub: '以独立窗口为主（官方请求 Issue #638）' },
       marktext: { lead: '原生多标签页', sub: '支持同窗口多标签切换' }
@@ -183,8 +183,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '6. Relative Links & Assets',
       inkiva: {
-        lead: 'Backlinks + Orphan cleanup',
-        sub: 'Explicit link repair, orphan image scan to Trash, .assets rename guard'
+        lead: 'Link Autocomplete + Backlinks',
+        sub: 'Zero-vault standard link/image/#heading completion, explicit link repair, ImageLightbox zoom & orphan cleanup'
       },
       typora: { lead: 'No auto link repair', sub: 'Renaming files does not rewrite relative links (#2490)' },
       marktext: {
@@ -195,8 +195,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '6. 相对链接与本地图片',
       inkiva: {
-        lead: '反链 + 孤儿图安全清理',
-        sub: '改名断链显式修复、未引用图移入回收站、.assets 目录联动保护'
+        lead: '链接补全 + 反链 + 孤儿图清理',
+        sub: '零 Vault 相对路径/标题补全、改名断链修复、图片灯箱缩放与未引用图移入回收站'
       },
       typora: { lead: '不支持改名自动修链', sub: '移动或重命名不自动修补相对链接（#2490）' },
       marktext: {
@@ -210,8 +210,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '7. PDF & HTML Delivery',
       inkiva: {
-        lead: 'Paginated PDF + Single-file HTML',
-        sub: 'LaTeX-free PDF preview, auto page numbers, Base64 HTML, <figure> image captions & clean rich copy'
+        lead: 'Paginated PDF, HTML, PNG & Slides',
+        sub: 'LaTeX-free PDF preview, auto page numbers, Base64 HTML, long PNG export & --- Slideshow mode'
       },
       typora: {
         lead: 'PDF header/footer, no preview',
@@ -225,8 +225,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '7. PDF 与 HTML 交付',
       inkiva: {
-        lead: '分页 PDF 预览 + 单文件 HTML',
-        sub: '免 LaTeX 分页预览与自动页码、Base64 离线 HTML、<figure> 独立图注导出与干净富文本复制'
+        lead: '分页 PDF、HTML、长 PNG 与幻灯片',
+        sub: '免 LaTeX 分页预览、自动页码、Base64 单文件 HTML、长图 PNG 导出与 --- 幻灯片演示'
       },
       typora: {
         lead: '支持页眉页脚但无分页预览',
@@ -243,8 +243,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '8. Modern GFM & Diagrams',
       inkiva: {
-        lead: '5 Alerts + Callouts + Diagrams',
-        sub: 'KaTeX, Mermaid, PlantUML, Flowchart, Vega-Lite, Frontmatter fold, Footnotes'
+        lead: '5 Alerts + Diagrams + Tables',
+        sub: 'Lazy KaTeX/Mermaid/PlantUML with custom macros & hover SVG copy/zoom, <details> toggle, Frontmatter bar, table sort & code copy/fold'
       },
       typora: {
         lead: '5 GitHub Alerts + Diagrams',
@@ -258,8 +258,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '8. 现代 GFM 与图表',
       inkiva: {
-        lead: '5 种 Alerts + Callout + 图表',
-        sub: 'KaTeX/Mermaid/PlantUML/Vega-Lite、Frontmatter 折叠与脚注增强'
+        lead: 'Alerts + 图表懒渲染 + 表格排序',
+        sub: 'KaTeX 自定义宏与图表悬停复制/缩放、<details> 折叠、Frontmatter 属性栏、宽表排序与代码复制/折叠'
       },
       typora: {
         lead: '支持 5 种 GitHub Alerts',
@@ -276,8 +276,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '9. Multi-File & Bilingual Writing',
       inkiva: {
-        lead: 'Folder Replace + Multi-lang Spell',
-        sub: 'Grouped Diff batch replace, dotfiles toggle, one-click CLI PATH (--wait/stdin) & offline multi-lang spellcheck'
+        lead: 'CM6 + CLI/MCP + Multi-lang Spell',
+        sub: 'CM6 multi-cursor & .json/.yaml/.toml/.txt fast-open, CSS snippets/Typora theme import, @inkiva/cli & stdio MCP, Spec Lint & folder replace'
       },
       typora: {
         lead: 'No folder-wide replace',
@@ -288,8 +288,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '9. 跨文件替换与双语拼写',
       inkiva: {
-        lead: '目录级批量替换 + 多语拼写',
-        sub: '分组 Diff 批量替换、侧栏点目录开关、一键 CLI PATH（--wait/管道）与本地离线多语拼写'
+        lead: 'CM6 + CLI/MCP + 多语拼写',
+        sub: 'CM6 多光标与纯文本快开、CSS 片段/Typora 主题导入、@inkiva/cli 与 stdio MCP、规范体检及目录批量替换'
       },
       typora: {
         lead: '不支持目录级批量替换',

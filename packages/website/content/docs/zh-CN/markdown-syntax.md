@@ -41,6 +41,6 @@ Inkiva 支持 CommonMark 和 GitHub Flavored Markdown（GFM），文档始终保
 
 GFM 表格使用 `|` 与分隔行；代码块使用三个反引号包围，可声明语言进行语法高亮。行内数学及独立数学块可通过编辑器相应命令录入，由 KaTeX 渲染。
 
-单元格内的 **Shift+Enter** 硬换行可以保存为 HTML `<br>`。Inkiva 也可渲染 Mermaid、PlantUML、Flowchart 和 Vega-Lite 等图表。
+单元格内的 **Shift+Enter** 硬换行可以保存为 HTML `<br>`。Inkiva 也支持原生 `<details>/<summary>` 交互折叠块、YAML Frontmatter 属性栏、`---` 幻灯片分页符、全局自定义 KaTeX Macros 以及 Mermaid/PlantUML 等图表。
 
 完整语法示例和不常用扩展请查阅[英文 Markdown 语法参考](https://www.inkiva.net/docs/markdown-syntax/)。

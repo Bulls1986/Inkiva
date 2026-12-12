@@ -27,3 +27,9 @@ Open this index only for architecture/governance work. The root agent guide inte
 - [Selection mapping contract](SELECTION-MAPPING-CONTRACT.md) — source-offset ↔ DOM-caret rules for hidden syntax and atomic inline tokens.
 
 Read only the document relevant to the subsystem being changed. Historical planning is not automatically authoritative over later completed contracts/closure reports.
+
+## v0.13.0 Kernel & Package Boundaries
+
+- `packages/kernel` (`@inkiva/kernel`): zero-dependency control plane guarded by `scripts/kernel-boundary.test.mjs`.
+- `packages/cli` & `packages/mcp`: standalone `@inkiva/cli` + `stdio` `@inkiva/mcp` guarded by `scripts/cli-mcp-boundary.test.mjs`.
+- `packages/muya`: Tier 2 diagram renderer split + `rxjs` removal; `test:arch:*` enforces all package isolation contracts.

@@ -32,8 +32,10 @@ Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用
 - 支持最近文档、Quick Open、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
 - 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择与 `.assets` 目录改名保护。
 - 支持外部变更 SHA-256 热重载、单标签只读锁、脏页三动作冲突/外删保稿、本地历史命名检查点与外部变更 Diff 审阅及一键回滚、自动保存、崩溃恢复保护及应用内更新提示。
-- 本地优先的 AI 双向工作流助手（零内置聊天框膨胀）：支持 AI 粘贴无损清洗、CLI `--wait` / `stdin` / `--from-clipboard`、本地零污染行内审阅批注与一键复制 Review Prompt、状态栏离线 Token 估算、跳转到行，以及多文档/跨章节 AI 上下文打包。
-- 支持 Windows 离线多语种并行拼写检查与 macOS 原生系统拼写检查、KaTeX 数学公式，以及 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
+- 支持真双栏可编辑分屏（**所见+源码**双向同步与**双文档**并行）、CodeMirror 6 源码模式多光标/智能缩进、`.json`/`.yaml`/`.toml`/`.txt` 纯文本直通快开与 `---` 幻灯片演示模式。
+- 本地优先的 AI 双向工作流助手（零内置聊天框膨胀）：支持 AI 粘贴无损清洗、CLI `--wait` / `stdin` / `--from-clipboard`、独立 `@inkiva/cli` 与 `stdio` `@inkiva/mcp`（`inkiva-cli mcp install`）、`AGENTS.md`/`CLAUDE.md`/`SKILL.md` 规范体检、本地零污染行内审阅批注与一键复制 Review Prompt、状态栏离线 Token 估算、跳转到行，以及多文档/跨章节 AI 上下文打包。
+- 支持零 Vault 标准相对 Markdown 链接自动补全、无损 YAML Frontmatter 属性栏与本地模板、`<details>/<summary>` 交互折叠、宽表滚动提示与列排序、代码块复制/折叠、图片与图表灯箱缩放、CSS 片段与 Typora `.css` 主题导入，以及文档视图状态前进/后退导航。
+- 支持 Windows 离线多语种并行拼写检查与 macOS 原生系统拼写检查、KaTeX 数学公式（含全局自定义 Macros 与 LRU 缓存），以及离屏懒渲染的 Mermaid/PlantUML 图表与悬停复制 SVG/放大工具条。
 - 支持专注模式、打字机模式和带语法高亮的源码模式。
 - 提供 Light / Dark / Paper 主题、语法高亮和可配置快捷键。
 - 支持图片粘贴命名模板、Excel/CSV/HTML 表格粘贴，以及安全移入回收站的孤儿图片清理。

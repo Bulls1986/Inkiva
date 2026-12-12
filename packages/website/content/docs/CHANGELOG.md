@@ -1,3 +1,88 @@
+## v0.13.0 — Editor Craftsmanship, Dual-Pane Sync, CLI/MCP Ecosystem & Plugin Kernel
+
+Published 2026-12-13.
+
+### English
+
+**Features**
+
+- **Editable dual-pane split view & bidirectional WYSIWYG/CM6 scroll sync (`BL-050`, PR #386)**:
+  - Upgraded the split workspace into an interactive dual-mode editor (`WYSIWYG + Source` live mirror and `Dual Document` side-by-side editing) with draggable/keyboard-accessible `25%–75%` divider, header capsule controls, and narrow-window auto-suspend (`< 960px`).
+- **CodeMirror 6 source mode, multi-cursor, smart indent & plain-text fast open (`TD-007`, `BL-034`, `BL-051`, PR #381, #385)**:
+  - Upgraded Source Mode from CodeMirror 5 to lazy-loaded CodeMirror 6 with `allowMultipleSelections`, `rectangularSelection`, `selectNextOccurrence` (`Cmd/Ctrl+D`), and `indentOnInput`.
+  - Added direct CM6 fast-open for `.json`, `.yaml`, `.yml`, `.toml`, and `.txt` files—skipping Muya Markdown parsing for byte-exact saves and external hot-reload.
+- **Standalone `@inkiva/cli`, stdio `@inkiva/mcp` & `inkiva-cli mcp install` (`BL-035`, `BL-055`, PR #376)**:
+  - Published standalone `@inkiva/cli` (`outline`, `section`, `search`, `tokens`, `bundle`, `mcp serve`, `mcp install`) and zero-dependency read-only JSON-RPC 2.0 `stdio` `@inkiva/mcp` with one-command Claude Code / Cursor / Codex registration (`+0 KB` desktop bundle impact).
+- **Zero-vault standard Markdown link autocomplete & global KaTeX macros (`BL-048`, `BL-054`, PR #379)**:
+  - Added on-demand `[text](`, `![](`, and `[text](#` completion for local Markdown files, images, and `#heading` anchors without any vault database or `[[wikilink]]` syntax.
+  - Added global custom KaTeX LaTeX macros in Preferences across all 3 math render paths.
+- **Diagram/math off-screen lazy render, LRU cache & hover toolbar (`BL-040`, PR #390)**:
+  - Added `IntersectionObserver` (`rootMargin: '400px 0px'`) off-screen lazy rendering for block math and diagrams, a 64-entry KaTeX LRU cache, and a hover `.mu-diagram-toolbar` (copy SVG/LaTeX, zoom in `ImageLightbox`, and source edit with `readOnly` guard).
+- **Code block copy/fold, image lightbox & long PNG export (`BL-047`, PR #380)**:
+  - Added one-click code block copy/collapse, `ImageLightbox` zoom/pan for images and diagrams, and paginated/long PNG export.
+- **Wide-table scroll cues, GFM sorting, `<details>` toggle & YAML Frontmatter/templates (`BL-033`, `BL-039`, `BL-052`, PR #378, #389, #391)**:
+  - Added wide-table horizontal scroll cues and 1-click ascending/descending column sorting (`BL-033`), native `<details>/<summary>` WYSIWYG toggle with search auto-expand (`BL-039`), and lossless YAML Frontmatter property bar + local templates picker (`BL-052`).
+- **CSS snippets, Typora `.css` theme import & CJK/Markdown formatter (`BL-053`, PR #382)**:
+  - Added toggleable user CSS snippets, safe Typora `.css` theme import, and a manual CJK/Markdown spacing formatter.
+- **Document view-state persistence & Back/Forward navigation (`BL-046`, PR #377)**:
+  - Persisted per-document scroll/fold/mode view state and added in-memory Back/Forward navigation (`Alt+Left` / `Alt+Right`).
+- **Built-in `@inkiva/kernel` plugins: Agent Spec Lint & Slideshow (`BL-044`, `BL-049`, PR #387, #388)**:
+  - Added `BL-044` (`AGENTS.md` / `CLAUDE.md` / `SKILL.md` / `.cursorrules` token budget, YAML frontmatter, relative route guard, and duplicate heading lint) and `BL-049` (`---` slide presentation mode with `G` jump, `F` fullscreen, and `Esc` exit), both running as zero-leak `@inkiva/kernel` plugins.
+
+**Architecture & Bundle Optimization**
+
+- **Zero-dependency `@inkiva/kernel` microkernel & Muya seam decoupling (`PR-13W2-A`, PR #383)**:
+  - Introduced `@inkiva/kernel` (`Context`, `Service`, `EffectScope`, `inject`), removed `rxjs` from Muya, and opened clean extension seams without touching keystroke/scroll hot paths.
+- **Muya two-tier diagram renderer slimming (`PR-13W2-B`, PR #384)**:
+  - Split heavy Tier 2 diagram renderers (Vega/ELK/Sequence/Flowchart) out of the eager desktop bundle while keeping KaTeX and core Mermaid offline-ready, reducing renderer assets from `28M` (`v0.12.0`) to `21M` (`-25%`).
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth; existing `preferences.json` profiles require no manual migration.
+- Official desktop packages target Windows x64 and macOS Intel / Apple Silicon.
+- **macOS installation & update note**: macOS builds remain unsigned and not notarized. For an initial fresh install, drag `Inkiva.app` into `/Applications` and run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` once in Terminal; subsequent updates from a writable `/Applications` folder support in-app SHA-256 verified overwrite updates.
+
+---
+
+### 中文（简体中文）
+
+**核心新特性**
+
+- **真双栏可编辑分屏与所见/CM6 双向同步滚动（`BL-050`，PR #386）**：
+  - 升级分屏工作区为双模式可编辑分屏（**所见+源码**实时双向同步与**双文档**并行编辑），支持可拖拽/键盘微调 `25%–75%` 分割条、顶栏胶囊控制与窄窗（`< 960px`）自动保护收起。
+- **CodeMirror 6 源码模式、多光标/智能缩进与纯文本直通快开（`TD-007`、`BL-034`、`BL-051`，PR #381、#385）**：
+  - 源码模式从 CodeMirror 5 全面升级至懒加载 CodeMirror 6，支持多光标/列选择、`Cmd/Ctrl+D` 选下一匹配项与自动缩进。
+  - `.json`、`.yaml`、`.yml`、`.toml`、`.txt` 工程纯文本文件跳过 Muya 解析直通 CM6 快开，保持逐字节保真保存与外部热重载。
+- **独立 `@inkiva/cli`、按需 `stdio` `@inkiva/mcp` 与一键接入 `inkiva-cli mcp install`（`BL-035`、`BL-055`，PR #376）**：
+  - 新增独立 `@inkiva/cli`（`outline`、`section`、`search`、`tokens`、`bundle`、`mcp serve`、`mcp install`）与零外部依赖只读 JSON-RPC 2.0 `stdio` `@inkiva/mcp`，支持一键写入 Claude Code / Cursor / Codex 配置（桌面端安装包 `+0 KB`）。
+- **零 Vault 标准 Markdown 链接自动补全与全局自定义 KaTeX Macros（`BL-048`、`BL-054`，PR #379）**：
+  - 支持 `[text](`、`![](`、`[text](#` 触发当前工作区相对 `.md`/图片/标题锚点补全，零数据库、零 `[[wikilink]]` 污染；偏好设置新增全局 KaTeX Macros 并统一接入全部 3 处公式渲染路径。
+- **图表/公式离屏懒渲染、LRU 缓存与悬停浮动工具条（`BL-040`，PR #390）**：
+  - 块级图表与公式接入 `IntersectionObserver`（`rootMargin: '400px 0px'`）近邻懒渲染与 64 条 KaTeX LRU 缓存；右上角悬停浮动条支持复制 SVG/源码、复用灯箱放大预览与源码编辑（只读态自动禁用编辑）。
+- **代码块复制/折叠、图片灯箱与长 PNG 导出（`BL-047`，PR #380）**：
+  - 新增代码块一键复制与折叠、图片/图表灯箱缩放平移浏览以及长图 PNG 导出能力。
+- **宽表横向滚动提示与列排序、`<details>` 交互折叠与 YAML Frontmatter/模板（`BL-033`、`BL-039`、`BL-052`，PR #378、#389、#391）**：
+  - 新增宽表溢出渐隐提示与一键升降序排序（`BL-033`）、原生 `<details>/<summary>` 所见交互开关与搜索命中自动展开（`BL-039`）、以及无损 YAML Frontmatter 属性栏与本地模板选择器（`BL-052`）。
+- **CSS 片段、Typora `.css` 主题导入与中英文排版格式化（`BL-053`，PR #382）**：
+  - 支持热插拔用户 CSS 片段、安全导入 Typora `.css` 主题及手动中英文/Markdown 间距格式化。
+- **文档视图状态持久化与前进/后退导航（`BL-046`，PR #377）**：
+  - 记忆每篇文档的滚动位置、折叠状态与编辑模式，支持内存级历史前进/后退（`Alt+Left` / `Alt+Right`）。
+- **首批 `@inkiva/kernel` 官方内建插件：Agent 规范体检与 Slideshow 演示模式（`BL-044`、`BL-049`，PR #387、#388）**：
+  - 新增 `BL-044`（面向 `AGENTS.md` / `CLAUDE.md` / `SKILL.md` / `.cursorrules` 的 Token 预算、Frontmatter、相对路径死链与重复标题体检）与 `BL-049`（基于 `---` 分页的幻灯片演示模式，支持 `G` 跳页、`F` 全屏与 `Esc` 退出），均通过 `@inkiva/kernel` 生命周期洁净托管。
+
+**架构演进与包体瘦身**
+
+- **零依赖微内核 `@inkiva/kernel` 与 Muya 扩展缝解耦（`PR-13W2-A`，PR #383）**：
+  - 落地 `@inkiva/kernel`（`Context`、`Service`、`EffectScope`、`inject`），移除 Muya 内残留 `rxjs` 依赖并开放受控扩展缝，零侵入击键与虚拟滚动热路径。
+- **Muya 两档分层瘦身（`PR-13W2-B`，PR #384）**：
+  - 将 Vega/ELK/Sequence/Flowchart 等 Tier 2 重型渲染器剥离出基础包，保留 KaTeX 与核心 Mermaid 离线能力；桌面端 renderer 产物实测由 `v0.12.0` 的 `28M` 缩减至 `21M`（`-25%`）。
+
+**兼容性与发布说明**
+
+- Markdown 文件始终作为唯一事实来源；现有 `preferences.json` 配置与本地文档无需手动迁移。
+- 正式桌面安装包覆盖 Windows x64 与 macOS Intel / Apple Silicon。
+- **macOS 安装与更新说明**：macOS 构建当前仍未签名与公证；首次全新安装拖入 `/Applications` 后，如遇 Gatekeeper 拦截需在终端执行一次 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行，后续版本支持应用内 SHA-256 校验覆盖更新。
+
 ## v0.12.0 — AI-era bidirectional Markdown workflow & macOS in-app overwrite updater
 
 Published 2026-12-12.

@@ -58,3 +58,5 @@ Keep filesystem and Electron implementation details in the main process. The ren
 3. Expose a narrow method through preload when a domain facade is appropriate; avoid spreading raw IPC calls across components.
 4. Add focused tests for the contract and its failure/cleanup behavior.
 5. Run the relevant typecheck and test gate. See [Testing](https://github.com/Bulls1986/Inkiva/blob/develop/docs/agent/TESTING.md) and [ARCH-02](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-02-IPC-CONTRACT.md).
+
+In `v0.13.0`, new IPC channels include `mt::view-state::*`, `mt::css-snippets::*` / `mt::css-snippets-updated`, `mt::templates::*`, `mt::workspace-read::check-relative-paths`, `mt::estimate-long-png`, and `mt::export-long-png`, all declared in `packages/desktop/src/shared/types/ipc.ts` (or domain channel contracts).

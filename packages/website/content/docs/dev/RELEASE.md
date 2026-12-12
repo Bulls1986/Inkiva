@@ -141,3 +141,5 @@ After publication:
 - Do not automatically bump `develop` to a new development version unless a separately approved next-version plan requires it. Keep the three package manifests aligned.
 
 For a hotfix based on an already-published release, see [Prepare a hotfix](RELEASE_HOTFIX.md).
+
+Note: `v0.13.0` keeps `package.json`, `packages/desktop/package.json`, and `packages/website/package.json` aligned at `0.13.0`, while `@muyajs/core` (`0.2.0`) and private workspace packages (`@inkiva/doc-core`, `@inkiva/kernel`, `@inkiva/cli`, `@inkiva/mcp` at `0.1.0`) maintain independent internal versions.
