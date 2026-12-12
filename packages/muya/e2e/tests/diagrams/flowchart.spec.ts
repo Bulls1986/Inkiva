@@ -17,7 +17,7 @@ import { editor } from '../helpers/selectors';
 const FLOWCHART_SOURCE = 'st=>start: Start\ne=>end: End\nst->e';
 
 test.describe('flowchart diagram', () => {
-    test('setContent with a flowchart diagram mounts an SVG in the preview', async ({ page }) => {
+    test('setContent with a flowchart diagram renders a graceful fallback card when unregistered', async ({ page }) => {
         await page.evaluate((text) => {
             const state: TState[] = [{
                 name: 'diagram',
@@ -27,21 +27,10 @@ test.describe('flowchart diagram', () => {
             window.muya!.setContent(state);
         }, FLOWCHART_SOURCE);
 
-        // flowchart.js draws the SVG synchronously after the loader resolves the
-        // dynamic import. Wait for the `<svg>` to mount under the preview.
-        const svg = page.locator(`${editor.diagramPreview} svg`).first();
-        await expect(svg).toBeVisible({ timeout: 15_000 });
-
-        // A start -> end flow yields at least a couple of shape/connector
-        // elements. Use a permissive selector so a Raphael internal change
-        // (rect vs path) doesn't regress us.
-        const markCount = await page.evaluate(() => {
-            const root = document.querySelector('.mu-diagram-preview svg');
-            if (!root)
-                return 0;
-            return root.querySelectorAll('path, rect, text').length;
-        });
-        expect(markCount).toBeGreaterThan(0);
+        const fallback = page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first();
+        await expect(fallback).toBeVisible({ timeout: 15_000 });
+        await expect(fallback).toContainText('flowchart');
+        await expect(fallback).toContainText('st=>start: Start');
     });
 
     test('flowchart round-trips through getMarkdown', async ({ page }) => {
@@ -54,8 +43,8 @@ test.describe('flowchart diagram', () => {
             window.muya!.setContent(state);
         }, FLOWCHART_SOURCE);
 
-        // Wait for the SVG to mount as a sync barrier before reading markdown.
-        await expect(page.locator(`${editor.diagramPreview} svg`).first())
+        // Wait for the fallback card as a sync barrier before reading markdown.
+        await expect(page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first())
             .toBeVisible({ timeout: 15_000 });
 
         const md = await page.evaluate(() => window.muya!.getMarkdown());

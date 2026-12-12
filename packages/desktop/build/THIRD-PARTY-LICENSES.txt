@@ -12,68 +12,55 @@ This file contains all third-party packages that are bundled and shipped with In
 3. @element-plus/icons-vue (MIT)
 4. @floating-ui/dom (MIT)
 5. @hfelix/electron-localshortcut (MIT)
-6. @iconify-json/fa6-brands (CC-BY-4.0)
-7. @iconify-json/fa6-regular (CC-BY-4.0)
-8. @iconify-json/fa6-solid (CC-BY-4.0)
-9. @intlify/core-base (MIT)
-10. @marktext/file-icons (MIT)
-11. @vscode/ripgrep (MIT)
-12. arg (MIT)
-13. ced ((ISC AND Apache-2.0))
-14. chokidar (MIT)
-15. codemirror (MIT)
-16. command-exists (MIT)
-17. dayjs (MIT)
-18. dom-autoscroller (MIT)
-19. dompurify ((MPL-2.0 OR Apache-2.0))
-20. dragula (MIT)
-21. electron-log (MIT)
-22. electron-store (MIT)
-23. electron-updater (MIT)
-24. electron-window-state (MIT)
-25. element-plus (MIT)
-26. fast-diff (Apache-2.0)
-27. flowchart.js (MIT)
-28. font-list (MIT)
-29. fs-extra (MIT)
-30. fuse.js (Apache-2.0)
-31. fuzzaldrin (MIT)
-32. github-markdown-css (MIT)
-33. html-tags (MIT)
-34. iconv-lite (MIT)
-35. iso-639-1 (MIT)
-36. joplin-turndown-plugin-gfm (MIT)
-37. katex (MIT)
-38. lodash (MIT)
-39. marked-highlight (MIT)
-40. marked (MIT)
-41. mermaid (MIT)
-42. minimatch (BlueOak-1.0.0)
-43. mitt (MIT)
-44. ms (MIT)
-45. native-keymap (MIT)
-46. ot-json1 (ISC)
-47. ot-text-unicode (ISC)
-48. pathe (MIT)
-49. pdfjs-dist (Apache-2.0)
-50. pinia (MIT)
-51. plantuml-encoder (MIT)
-52. plist (MIT)
-53. prismjs (MIT)
-54. rxjs (Apache-2.0)
-55. snabbdom-to-html (MIT)
-56. snabbdom (MIT)
-57. snapsvg-cjs (MIT)
-58. turndown (MIT)
-59. underscore (MIT)
-60. vega-embed (BSD-3-Clause)
-61. vega-lite (BSD-3-Clause)
-62. vega (BSD-3-Clause)
-63. vue-i18n (MIT)
-64. vue-router (MIT)
-65. vue (MIT)
-66. webfontloader (Apache-2.0)
-67. write-file-atomic (ISC)
+6. @intlify/core-base (MIT)
+7. @marktext/file-icons (MIT)
+8. @vscode/ripgrep (MIT)
+9. arg (MIT)
+10. ced ((ISC AND Apache-2.0))
+11. chokidar (MIT)
+12. codemirror (MIT)
+13. command-exists (MIT)
+14. dayjs (MIT)
+15. dom-autoscroller (MIT)
+16. dompurify ((MPL-2.0 OR Apache-2.0))
+17. electron-log (MIT)
+18. electron-store (MIT)
+19. electron-updater (MIT)
+20. electron-window-state (MIT)
+21. element-plus (MIT)
+22. fast-diff (Apache-2.0)
+23. font-list (MIT)
+24. fs-extra (MIT)
+25. fuse.js (Apache-2.0)
+26. fuzzaldrin (MIT)
+27. github-markdown-css (MIT)
+28. html-tags (MIT)
+29. iconv-lite (MIT)
+30. iso-639-1 (MIT)
+31. joplin-turndown-plugin-gfm (MIT)
+32. katex (MIT)
+33. marked-highlight (MIT)
+34. marked (MIT)
+35. mermaid (MIT)
+36. minimatch (BlueOak-1.0.0)
+37. mitt (MIT)
+38. ms (MIT)
+39. native-keymap (MIT)
+40. ot-json1 (ISC)
+41. ot-text-unicode (ISC)
+42. pathe (MIT)
+43. pdfjs-dist (Apache-2.0)
+44. pinia (MIT)
+45. plantuml-encoder (MIT)
+46. plist (MIT)
+47. prismjs (MIT)
+48. snabbdom-to-html (MIT)
+49. snabbdom (MIT)
+50. turndown (MIT)
+51. vue-i18n (MIT)
+52. vue-router (MIT)
+53. vue (MIT)
+54. write-file-atomic (ISC)
 
 
 -------------------------------------------------
@@ -105,24 +92,6 @@ undefined
 
 
 # @hfelix/electron-localshortcut (MIT)
--------------------------------------------------
-undefined
-
-
-
-# @iconify-json/fa6-brands (CC-BY-4.0)
--------------------------------------------------
-undefined
-
-
-
-# @iconify-json/fa6-regular (CC-BY-4.0)
--------------------------------------------------
-undefined
-
-
-
-# @iconify-json/fa6-solid (CC-BY-4.0)
 -------------------------------------------------
 undefined
 
@@ -194,12 +163,6 @@ undefined
 
 
 
-# dragula (MIT)
--------------------------------------------------
-undefined
-
-
-
 # electron-log (MIT)
 -------------------------------------------------
 undefined
@@ -231,12 +194,6 @@ undefined
 
 
 # fast-diff (Apache-2.0)
--------------------------------------------------
-undefined
-
-
-
-# flowchart.js (MIT)
 -------------------------------------------------
 undefined
 
@@ -297,12 +254,6 @@ undefined
 
 
 # katex (MIT)
--------------------------------------------------
-undefined
-
-
-
-# lodash (MIT)
 -------------------------------------------------
 undefined
 
@@ -398,12 +349,6 @@ undefined
 
 
 
-# rxjs (Apache-2.0)
--------------------------------------------------
-undefined
-
-
-
 # snabbdom-to-html (MIT)
 -------------------------------------------------
 undefined
@@ -416,37 +361,7 @@ undefined
 
 
 
-# snapsvg-cjs (MIT)
--------------------------------------------------
-undefined
-
-
-
 # turndown (MIT)
--------------------------------------------------
-undefined
-
-
-
-# underscore (MIT)
--------------------------------------------------
-undefined
-
-
-
-# vega-embed (BSD-3-Clause)
--------------------------------------------------
-undefined
-
-
-
-# vega-lite (BSD-3-Clause)
--------------------------------------------------
-undefined
-
-
-
-# vega (BSD-3-Clause)
 -------------------------------------------------
 undefined
 
@@ -465,12 +380,6 @@ undefined
 
 
 # vue (MIT)
--------------------------------------------------
-undefined
-
-
-
-# webfontloader (Apache-2.0)
 -------------------------------------------------
 undefined
 

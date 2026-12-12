@@ -370,6 +370,9 @@ class DiagramPreview extends Parent {
                     vegaTheme,
                     plantumlServer,
                     sequenceTheme,
+                    fallbackMessage: i18n.t(
+                        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.',
+                    ),
                 },
                 isCurrent: () => !this._disposed && generation === this._renderGeneration,
             });

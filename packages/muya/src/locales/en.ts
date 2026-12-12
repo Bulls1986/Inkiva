@@ -120,6 +120,7 @@ export const en = {
         // preview block
         'Loading...': 'Loading...',
         'Invalid Diagram Code': 'Invalid Diagram Code',
+        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.': 'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.',
         'Retry': 'Retry',
         'Empty Diagram': 'Empty Diagram',
         'Input Mathematical Formula...': 'Input Mathematical Formula...',

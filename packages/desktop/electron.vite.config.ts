@@ -58,6 +58,34 @@ function dedupeWoff2FontFallbacksPlugin(): PluginOption {
   }
 }
 
+const MERMAID_ELK_CHUNK_RE = /[/\\]mermaid[/\\]dist[/\\]chunks[/\\]mermaid\.core[/\\]elk-[^/\\]+\.mjs$/
+const VIRTUAL_MERMAID_ELK_ID = '\0inkiva:mermaid-elk-stub'
+
+/**
+ * Keep Mermaid's Dagre core while excluding the ~2.6 MB ELK layout chunk.
+ */
+function excludeMermaidElkPlugin(): PluginOption {
+  return {
+    name: 'inkiva:exclude-mermaid-elk',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source === '@mermaid-js/layout-elk') {
+        return VIRTUAL_MERMAID_ELK_ID
+      }
+      if (importer && source.startsWith('./elk-') && importer.includes('mermaid')) {
+        return VIRTUAL_MERMAID_ELK_ID
+      }
+      return null
+    },
+    load(id) {
+      if (id === VIRTUAL_MERMAID_ELK_ID || MERMAID_ELK_CHUNK_RE.test(id)) {
+        return 'export const render = () => { throw new Error("ELK layout is not bundled in Inkiva") };'
+      }
+      return null
+    }
+  }
+}
+
 export default defineConfig({
   main: {
     // --> Bundled as CommonJS
@@ -142,6 +170,7 @@ export default defineConfig({
       vue(),
       svgLoader(),
       dedupeWoff2FontFallbacksPlugin(),
+      excludeMermaidElkPlugin(),
       Components({
         resolvers: [ElementPlusResolver({ importStyle: 'css' })]
       })

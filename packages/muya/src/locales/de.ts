@@ -120,6 +120,7 @@ export const de = {
         // preview block
         'Loading...': 'Wird geladen...',
         'Invalid Diagram Code': 'Ungültiger Diagramm-Code',
+        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.': 'Diagramm-Renderer ist nicht integriert, um Inkiva schlank zu halten. Per Plugin erweiterbar oder zum Bearbeiten klicken.',
         'Retry': 'Erneut versuchen',
         'Empty Diagram': 'Leeres Diagramm',
         'Input Mathematical Formula...': 'Mathematische Formel eingeben...',

@@ -42,6 +42,22 @@ export default defineConfig({
         include: ['src/**/__tests__/**/*.{spec,test}.ts'],
     },
     plugins: [
+        {
+            name: 'inkiva:exclude-mermaid-elk',
+            enforce: 'pre',
+            resolveId(source, importer) {
+                if (source === '@mermaid-js/layout-elk')
+                    return '\0inkiva:mermaid-elk-stub';
+                if (importer && source.startsWith('./elk-') && importer.includes('mermaid'))
+                    return '\0inkiva:mermaid-elk-stub';
+                return null;
+            },
+            load(id) {
+                if (id === '\0inkiva:mermaid-elk-stub')
+                    return 'export const render = () => { throw new Error("ELK layout is not bundled in Inkiva") };';
+                return null;
+            },
+        },
         dts({
             entryRoot: 'src',
             outDirs: 'lib/types',
