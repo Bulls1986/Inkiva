@@ -67,13 +67,12 @@ export class DiagramRegistry {
     }
 }
 
+export const TIER2_DIAGRAM_TYPES = ['vega-lite', 'flowchart', 'sequence'] as const;
+
 export function createDefaultDiagramRegistry(): DiagramRegistry {
     const registry = new DiagramRegistry();
     registry.register('plantuml', () => import('./plantuml'));
     registry.register('mermaid', () => import('mermaid'));
-    registry.register('vega-lite', () => import('vega-embed'));
-    registry.register('flowchart', () => import('flowchart.js'));
-    registry.register('sequence', () => import('./sequence'));
     return registry;
 }
 

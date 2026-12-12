@@ -851,6 +851,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       codeMirror: vi.fn(() => cm),
       setCursorAtFirstLine: vi.fn(),
       setTextDirection: vi.fn(),
+      resolveSourceLanguageMode: () => 'markdown-math',
       isMarkdownWysiwygTransitionSafe: () => true,
       getWordCount: () => ({ word: 3, character: 18, paragraph: 1 }),
       adjustCursor: vi.fn(),
@@ -877,7 +878,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       `const { _defineComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
         useEditorStore, usePreferencesStore, findMarkdownHeadingLine,
         scrollSourceEditorToLine, pickAuthorImageLocation, bus, storeToRefs,
-        codeMirror, setCursorAtFirstLine, setTextDirection,
+        codeMirror, setCursorAtFirstLine, setTextDirection, resolveSourceLanguageMode,
         isMarkdownWysiwygTransitionSafe, getWordCount, adjustCursor,
         EXTREME_DOCUMENT_VIEWPORT_MARGIN, SourceSnapshotScheduler,
         documentRevisionSnapshots } = __deps

@@ -315,6 +315,12 @@
     "type": "boolean",
     "default": true
   },
+  "katexMacros": {
+    "description": "Markdown-Global custom KaTeX LaTeX macros (JSON object).",
+    "type": "object",
+    "additionalProperties": { "type": "string" },
+    "default": {}
+  },
   "wordCountExcludeFrontmatter": {
     "description": "Editor--Exclude YAML frontmatter from document word count.",
     "type": "boolean",

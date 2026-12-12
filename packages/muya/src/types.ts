@@ -49,6 +49,7 @@ export interface IMuyaOptions {
     spellcheckEnabled: boolean;
     spellcheckHideMarks: boolean;
     superSubScript: boolean;
+    katexMacros?: Record<string, string>;
     footnote: boolean;
     math: boolean;
     isGitlabCompatibilityEnabled: boolean;

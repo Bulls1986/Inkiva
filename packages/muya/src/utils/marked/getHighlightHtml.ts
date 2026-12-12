@@ -116,6 +116,7 @@ export function getHighlightHtml(src: string, options: ILexOption = {}) {
             mathExtension({
                 throwOnError: false,
                 useKatexRender: true,
+                katexMacros: options.katexMacros,
             }),
         );
         marked.use(tableMathPipeExtension());

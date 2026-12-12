@@ -50,7 +50,11 @@ const MARKDOWN_EXTENSIONS = new Set([
   'mdtext',
   'mdx',
   'text',
-  'txt'
+  'txt',
+  'json',
+  'yaml',
+  'yml',
+  'toml'
 ])
 
 export const isMarkdownQuickOpenPath = (pathname: string): boolean => {

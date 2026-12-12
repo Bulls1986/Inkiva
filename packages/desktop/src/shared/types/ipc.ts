@@ -44,7 +44,8 @@ import type {
 } from './reviewAnnotation'
 import type {
   WorkspaceFileReadResult,
-  WorkspaceMarkdownListResult
+  WorkspaceMarkdownListResult,
+  WorkspacePathCheckResult
 } from './workspaceRead'
 import type {
   ViewStateLoadContext,
@@ -387,6 +388,10 @@ export interface IpcInvokeChannels {
   'mt::cli::uninstall': { args: [options?: CliInstallOptions]; ret: CliActionResult }
   'mt::workspace-read::list-markdown': { args: []; ret: WorkspaceMarkdownListResult }
   'mt::workspace-read::read-file': { args: [relativePath: string]; ret: WorkspaceFileReadResult }
+  'mt::workspace-read::check-relative-paths': {
+    args: [baseFilePath: string, relativePaths: string[]]
+    ret: WorkspacePathCheckResult
+  }
   'mt::view-state::get': {
     args: [pathname: string, context?: ViewStateLoadContext]
     ret: ViewStateRecord | null

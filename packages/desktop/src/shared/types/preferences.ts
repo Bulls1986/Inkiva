@@ -52,6 +52,7 @@ export interface IUserPreferences {
   frontmatterType?: '-' | ';' | '+' | '{'
   superSubScript?: boolean
   footnote?: boolean
+  katexMacros?: Record<string, string>
   wordCountExcludeFrontmatter?: boolean
   isHtmlEnabled?: boolean
   isGitlabCompatibilityEnabled?: boolean

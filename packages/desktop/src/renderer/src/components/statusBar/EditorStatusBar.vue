@@ -56,22 +56,36 @@
         </button>
       </div>
       <button
-        v-if="sourceCode"
+        v-if="sourceCode || isPlainTextDocument"
         type="button"
         class="statusbar-pill statusbar-source-exit"
         data-testid="statusbar-source-exit"
-        :title="t('statusBar.sourceTooltip')"
+        :disabled="isPlainTextDocument"
+        :title="isPlainTextDocument ? t('statusBar.plainTextTooltip') : t('statusBar.sourceTooltip')"
         @click="exitSourceMode"
       >
         <span
           class="statusbar-source-dot"
           aria-hidden="true"
         />
-        <span>{{ t('statusBar.sourceModeExit') }}</span>
+        <span>{{ isPlainTextDocument ? t('statusBar.plainTextMode') : t('statusBar.sourceModeExit') }}</span>
       </button>
     </div>
 
     <div class="statusbar-right">
+      <button
+        v-if="agentsLintBadgeVisible"
+        type="button"
+        class="statusbar-pill statusbar-agents-lint-pill tabular-nums"
+        :class="agentsLintBadgeClass"
+        data-testid="statusbar-agents-lint-badge"
+        :aria-pressed="agentsLintPanelOpen"
+        :title="t('agentsLint.badgeTooltip')"
+        @click="toggleAgentsLintPanel"
+      >
+        <span>{{ agentsLintBadgeLabel }}</span>
+      </button>
+
       <update-status-bar :inline="true" />
 
       <button
@@ -115,10 +129,11 @@
         <button
           type="button"
           class="statusbar-mode-pill"
-          :class="{ 'is-active': sourceCode }"
+          :class="{ 'is-active': sourceCode || isPlainTextDocument }"
           data-testid="statusbar-mode-source"
-          :aria-pressed="sourceCode"
-          :title="t('statusBar.sourceTooltip')"
+          :disabled="isPlainTextDocument"
+          :aria-pressed="sourceCode || isPlainTextDocument"
+          :title="isPlainTextDocument ? t('statusBar.plainTextTooltip') : t('statusBar.sourceTooltip')"
           @click="toggleViewMode('sourceCode')"
         >
           {{ t('statusBar.sourceLabel') }}
@@ -264,12 +279,14 @@ import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
 import type { SpellcheckerDictionaryEventPayload } from '@shared/types/ipc'
+import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import bus from '@/bus'
 import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
+import { useAgentsLintStore } from '@/store/agentsLint'
 import { isOsx as checkIsOsx } from '@/util'
 import { SpellChecker } from '@/spellchecker'
 import { getLanguageName } from '@/spellchecker/languageMap'
@@ -289,6 +306,36 @@ const editorStore = useEditorStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
+const agentsLintStore = useAgentsLintStore()
+const {
+  badgeVisible: agentsLintBadgeVisible,
+  panelOpen: agentsLintPanelOpen,
+  result: agentsLintResult
+} = storeToRefs(agentsLintStore)
+
+const agentsLintBadgeClass = computed(() => {
+  const res = agentsLintResult.value
+  if (!res || !res.isAgentSpec) return ''
+  if (res.errorCount > 0) return 'is-error'
+  if (res.warningCount > 0) return 'is-warning'
+  return 'is-healthy'
+})
+
+const agentsLintBadgeLabel = computed(() => {
+  const res = agentsLintResult.value
+  if (!res || !res.isAgentSpec) return t('agentsLint.badgeIdle')
+  if (res.errorCount > 0 || res.warningCount > 0) {
+    return t('agentsLint.badgeIssues', {
+      errors: res.errorCount,
+      warnings: res.warningCount
+    })
+  }
+  return t('agentsLint.badgeOk')
+})
+
+const toggleAgentsLintPanel = (): void => {
+  agentsLintStore.togglePanel()
+}
 
 const { currentFile, readOnlyBlockedHintTabId, externalSyncNotice } = storeToRefs(editorStore)
 const {
@@ -637,8 +684,11 @@ const toggleLineEnding = (): void => {
   bus.emit('mt::set-line-ending', nextEnding)
 }
 
+const isPlainTextDocument = computed(() => isPlainTextDocumentPath(currentFile.value?.pathname))
+
 const toggleViewMode = (mode: 'sourceCode' | 'focus' | 'typewriter'): void => {
-  if (mode !== 'sourceCode' && sourceCode.value) return
+  if (mode === 'sourceCode' && isPlainTextDocument.value) return
+  if (mode !== 'sourceCode' && (sourceCode.value || isPlainTextDocument.value)) return
   bus.emit('view:toggle-view-entry', mode)
 }
 
@@ -683,7 +733,7 @@ const dismissExternalSyncNotice = (): void => {
 }
 
 const exitSourceMode = (): void => {
-  if (!sourceCode.value) return
+  if (!sourceCode.value || isPlainTextDocument.value) return
   bus.emit('view:toggle-view-entry', 'sourceCode')
 }
 </script>
@@ -1070,6 +1120,20 @@ const exitSourceMode = (): void => {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.statusbar-agents-lint-pill.is-error {
+  color: var(--color-danger-text, #d93025);
+  background: var(--color-danger-soft, rgba(217, 48, 37, 0.12));
+}
+
+.statusbar-agents-lint-pill.is-warning {
+  color: var(--color-warning-text, #b06000);
+  background: var(--color-warning-soft, rgba(242, 153, 0, 0.14));
+}
+
+.statusbar-agents-lint-pill.is-healthy {
+  color: var(--color-success-text, #188038);
 }
 
 @media (max-width: 590px) {

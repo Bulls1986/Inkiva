@@ -94,11 +94,7 @@ test.describe('export / MarkdownToHtml', () => {
         expect(html).not.toMatch(/<code[^>]*>[\s\S]*@startuml/);
     });
 
-    test('vega-lite diagram input renders a .vega-lite container', async ({ page }) => {
-        // vega-lite shares the _renderDiagram path. The container `<div
-        // class="vega-lite">` is created and inserted before the (async,
-        // CSP/headless-sensitive) embed runs, so the class survives whether
-        // the chart rasterises or falls back to `< Invalid Diagram >`.
+    test('vega-lite diagram input renders a .vega-lite container with readable fallback source', async ({ page }) => {
         const vegaMd = '```vega-lite\n'
             + '{"$schema":"https://vega.github.io/schema/vega-lite/v5.json",'
             + '"data":{"values":[{"a":"A","b":28},{"a":"B","b":55}]},'
@@ -110,13 +106,9 @@ test.describe('export / MarkdownToHtml', () => {
             return instance.generate();
         }, vegaMd);
 
-        // Diagram container class survives the pipeline. vega-embed appends
-        // its own `vega-embed` class, so the container reads
-        // `class="vega-lite vega-embed"` — match the `vega-lite` token within
-        // the class attribute rather than the exact literal.
         expect(html).toMatch(/<div\s+class="vega-lite(\s|")/);
-        // The raw spec must NOT remain wrapped in a <code> fence.
-        expect(html).not.toMatch(/<code[^>]*>[\s\S]*\$schema/);
+        expect(html).toContain('mu-diagram-fallback');
+        expect(html).toContain('$schema');
     });
 
     test('script injection: <script> tag is sanitised away and does not execute', async ({ page }) => {

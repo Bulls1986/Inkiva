@@ -120,6 +120,7 @@ export const zhCN = {
         // preview block
         'Loading...': '加载中...',
         'Invalid Diagram Code': '图表渲染失败',
+        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.': '此图表渲染器未内置以保持轻量化，可通过插件扩展恢复，点击编辑源码',
         'Retry': '重试',
         'Empty Diagram': '空图表',
         'Input Mathematical Formula...': '输入数学公式...',

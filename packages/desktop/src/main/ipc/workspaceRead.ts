@@ -2,10 +2,12 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   WORKSPACE_READ_CHANNELS,
   type WorkspaceFileReadResult,
-  type WorkspaceMarkdownListResult
+  type WorkspaceMarkdownListResult,
+  type WorkspacePathCheckResult
 } from '@shared/types/workspaceRead'
 import { onInternalChannel } from '../utils/internalIpc'
 import {
+  checkRelativePathsFromDocument,
   listWorkspaceMarkdownFiles,
   readWorkspaceMarkdownFile
 } from '../workspaceRead/workspaceReadService'
@@ -75,6 +77,22 @@ export function registerWorkspaceReadHandlers(
     async(event, relativePath: string): Promise<WorkspaceFileReadResult> => {
       const workspaceRoot = resolveRoot(event)
       return readWorkspaceMarkdownFile(workspaceRoot, relativePath)
+    }
+  )
+
+  ipcMain.handle(
+    WORKSPACE_READ_CHANNELS.checkRelativePaths,
+    async(
+      event,
+      baseFilePath: string,
+      relativePaths: string[]
+    ): Promise<WorkspacePathCheckResult> => {
+      const workspaceRoot = resolveRoot(event)
+      return checkRelativePathsFromDocument(
+        workspaceRoot,
+        baseFilePath,
+        Array.isArray(relativePaths) ? relativePaths : []
+      )
     }
   )
 }

@@ -191,6 +191,8 @@
     "tokenTooltip": "离线启发式 Token 估算，仅供 AI 上下文预算参考（点击复制路径行号引用）",
     "tokenCopied": "已复制引用",
     "sourceModeExit": "源码模式 · 退出",
+    "plainTextMode": "纯文本模式",
+    "plainTextTooltip": "非 Markdown 纯文本工程文件（.json / .yaml / .toml / .txt），直通源码编辑器",
     "readOnlyBadge": "只读",
     "editableBadge": "可编辑",
     "readOnlyTooltip": "当前为只读模式（点击解锁）",
@@ -1029,6 +1031,9 @@
         "superSubScript": "上标/下标",
         "footnote": "脚注",
         "footnoteNotes": "脚注注释",
+        "katexMacrosTitle": "全局自定义 KaTeX 宏 (JSON)",
+        "katexMacrosNotes": "以 JSON 对象配置全局 LaTeX 宏映射（键须以 \\ 开头，值为字符串展开式）。",
+        "katexMacrosInvalid": "宏 JSON 格式无效：请输入键以 \\ 开头、值为字符串的 JSON 对象。",
         "frontmatterType": {
           "jsonBrace": "带大括号的 JSON",
           "jsonSemicolon": "带分号的 JSON",
@@ -1729,5 +1734,33 @@
     "jump": "跳转页码 (G)",
     "fullscreen": "切换全屏 (F)",
     "exit": "退出演示 (Esc)"
+  },
+  "agentsLint": {
+    "commandTitle": "规范体检：切换 Agent 规范诊断面板",
+    "panelTitle": "Agent 规范体检",
+    "refresh": "重新检测",
+    "close": "关闭",
+    "metrics": "约 {tokens} tokens · {lines} 行",
+    "checkingRoutes": "正在校验路由...",
+    "errorCount": "{count} 错误",
+    "warningCount": "{count} 警告",
+    "infoCount": "{count} 提示",
+    "notAgentSpec": "当前文档不是 Agent 规范文件（AGENTS.md / CLAUDE.md / SKILL.md / .cursorrules）。",
+    "allClear": "全部检查通过，规范结构清晰精简。",
+    "lineNumber": "第 {line} 行",
+    "badgeIdle": "规范体检",
+    "badgeOk": "规范通过",
+    "badgeIssues": "规范: {errors}错 {warnings}警",
+    "badgeTooltip": "打开或收起 Agent 规范诊断面板",
+    "rules": {
+      "tokenBudgetError": "文档超过 {threshold} tokens（约 {tokens} tokens），可能导致上下文膨胀。",
+      "tokenBudgetWarning": "文档偏大（约 {tokens} tokens，{lines} 行），建议保持 Agent 规范精简。",
+      "skillFrontmatterMissing": "SKILL.md 必须以包含 \"name\" 与 \"description\" 的 YAML Frontmatter 开头。",
+      "skillFrontmatterField": "SKILL.md 的 Frontmatter 缺少非空 \"{field}\" 字段。",
+      "brokenRelativeRoute": "未找到引用的相对路径目标：{target}",
+      "duplicateHeading": "重复的一级/二级标题 \"{heading}\"（首次出现于第 {firstLine} 行）。",
+      "conflictingDirective": "第 {line} 行同时包含可能冲突的绝对指令词。",
+      "structureCompleteness": "建议补充以下明确分区：{sections}。"
+    }
   }
 }

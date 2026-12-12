@@ -192,6 +192,8 @@
     "tokenTooltip": "Offline heuristic token estimate for AI context budgeting (click to copy path:line)",
     "tokenCopied": "Copied ref",
     "sourceModeExit": "Source Mode · Exit",
+    "plainTextMode": "Plain Text",
+    "plainTextTooltip": "Plain-text engineering file (.json / .yaml / .toml / .txt) opened directly in Source Mode",
     "readOnlyBadge": "Read-Only",
     "editableBadge": "Editable",
     "readOnlyTooltip": "Read-Only mode active (click to unlock)",
@@ -1028,6 +1030,9 @@
         "superSubScript": "Super/Sub script",
         "footnote": "Footnote",
         "footnoteNotes": "Footnote notes",
+        "katexMacrosTitle": "Custom KaTeX Macros (JSON)",
+        "katexMacrosNotes": "Define global LaTeX macros as a JSON object mapping macro names (starting with \\) to expansions.",
+        "katexMacrosInvalid": "Invalid macros JSON: expected an object whose keys start with \\ and values are strings.",
         "frontmatterType": {
           "jsonBrace": "JSON with Braces",
           "jsonSemicolon": "JSON with Semicolon",
@@ -1729,5 +1734,33 @@
     "jump": "Jump to slide (G)",
     "fullscreen": "Toggle fullscreen (F)",
     "exit": "Exit slideshow (Esc)"
+  },
+  "agentsLint": {
+    "commandTitle": "Agent Spec Lint: Toggle Diagnostics",
+    "panelTitle": "Agent Spec Lint",
+    "refresh": "Re-check",
+    "close": "Close",
+    "metrics": "~{tokens} tokens · {lines} lines",
+    "checkingRoutes": "Checking routes...",
+    "errorCount": "{count} errors",
+    "warningCount": "{count} warnings",
+    "infoCount": "{count} info",
+    "notAgentSpec": "Current file is not an Agent spec (AGENTS.md, CLAUDE.md, SKILL.md, or .cursorrules).",
+    "allClear": "All checks passed. Spec looks healthy and concise.",
+    "lineNumber": "Line {line}",
+    "badgeIdle": "Spec Lint",
+    "badgeOk": "Spec OK",
+    "badgeIssues": "Spec: {errors}E {warnings}W",
+    "badgeTooltip": "Toggle Agent Spec Lint diagnostics panel",
+    "rules": {
+      "tokenBudgetError": "Document exceeds {threshold} tokens (~{tokens} tokens), which risks context bloat.",
+      "tokenBudgetWarning": "Document is large (~{tokens} tokens, {lines} lines); keep agent specs concise.",
+      "skillFrontmatterMissing": "SKILL.md must start with YAML frontmatter containing \"name\" and \"description\".",
+      "skillFrontmatterField": "SKILL.md frontmatter requires a non-empty \"{field}\" field.",
+      "brokenRelativeRoute": "Relative path target not found: {target}",
+      "duplicateHeading": "Duplicate heading \"{heading}\" (first defined on line {firstLine}).",
+      "conflictingDirective": "Line {line} contains potentially conflicting absolute directives.",
+      "structureCompleteness": "Consider adding explicit sections for: {sections}."
+    }
   }
 }

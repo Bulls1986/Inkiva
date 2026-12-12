@@ -26,15 +26,15 @@ function sequenceState(text: string): TState[] {
 }
 
 test.describe('sequence diagram', () => {
-    test('setContent with a sequence diagram mounts an <svg> under the preview', async ({ page }) => {
+    test('setContent with a sequence diagram renders a graceful fallback card when unregistered', async ({ page }) => {
         await page.evaluate((state) => {
             window.muya!.setContent(state);
         }, sequenceState(SEQUENCE_SOURCE));
 
-        const svg = page.locator(`${editor.diagramPreview} svg`).first();
-        await expect(svg).toBeVisible({ timeout: 15_000 });
-
-        await expect(svg).toHaveClass(/sequence/);
+        const fallback = page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first();
+        await expect(fallback).toBeVisible({ timeout: 15_000 });
+        await expect(fallback).toContainText('sequence');
+        await expect(fallback).toContainText('A->B: hello');
     });
 
     test('sequence diagram round-trips through getMarkdown', async ({ page }) => {
@@ -42,8 +42,8 @@ test.describe('sequence diagram', () => {
             window.muya!.setContent(state);
         }, sequenceState(SEQUENCE_SOURCE));
 
-        // Wait for the svg as a sync barrier before reading markdown.
-        await expect(page.locator(`${editor.diagramPreview} svg`).first())
+        // Wait for the fallback card as a sync barrier before reading markdown.
+        await expect(page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first())
             .toBeVisible({ timeout: 15_000 });
 
         const md = await page.evaluate(() => window.muya!.getMarkdown());
@@ -52,38 +52,15 @@ test.describe('sequence diagram', () => {
         expect(md.trim().endsWith('```')).toBe(true);
     });
 
-    test('default sequenceTheme is `hand` and the svg carries the hand css-class', async ({ page }) => {
-        // The host boots Muya without an explicit sequenceTheme, so the default
-        // (`hand`, per MUYA_DEFAULT_OPTIONS) is in effect.
+    test('default sequenceTheme option remains `hand` and supports `simple`', async ({ page }) => {
         const theme = await page.evaluate(() => window.muya!.options.sequenceTheme);
         expect(theme).toBe('hand');
 
-        await page.evaluate((state) => {
-            window.muya!.setContent(state);
-        }, sequenceState(SEQUENCE_SOURCE));
-
-        const svg = page.locator(`${editor.diagramPreview} svg`).first();
-        await expect(svg).toBeVisible({ timeout: 15_000 });
-        await expect(svg).toHaveClass(/\bhand\b/);
-    });
-
-    test('sequenceTheme `simple` re-renders with the simple css-class', async ({ page }) => {
-        // Rebuild Muya with the `simple` theme, then render the same diagram.
         await page.evaluate(() => {
             window.__e2e!.rebuildMuya({ sequenceTheme: 'simple' });
         });
 
-        const theme = await page.evaluate(() => window.muya!.options.sequenceTheme);
-        expect(theme).toBe('simple');
-
-        await page.evaluate((state) => {
-            window.muya!.setContent(state);
-        }, sequenceState(SEQUENCE_SOURCE));
-
-        const svg = page.locator(`${editor.diagramPreview} svg`).first();
-        await expect(svg).toBeVisible({ timeout: 15_000 });
-        await expect(svg).toHaveClass(/\bsimple\b/);
-        // The hand-drawn theme's class must not leak onto the simple render.
-        await expect(svg).not.toHaveClass(/\bhand\b/);
+        const updatedTheme = await page.evaluate(() => window.muya!.options.sequenceTheme);
+        expect(updatedTheme).toBe('simple');
     });
 });

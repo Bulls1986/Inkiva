@@ -116,4 +116,34 @@ describe('renderDiagram adapter', () => {
         result.commit?.();
         expect(target.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 320 240');
     });
+
+    it('renders a safe readable fallback card when a Tier 2 diagram renderer is unregistered', async () => {
+        loadRenderer.mockRejectedValue(new Error('Unknown diagram name vega-lite'));
+        const target = document.createElement('div');
+        const source = '{"mark":"<script>alert(1)</script>"}';
+
+        const result = await renderDiagram({
+            ...options(target, 'vega-lite', source),
+            fallbackMessage: 'Custom fallback hint',
+        });
+        result.commit?.();
+
+        const fallback = target.querySelector('.mu-diagram-fallback');
+        expect(fallback).not.toBeNull();
+        expect(fallback?.getAttribute('data-diagram-type')).toBe('vega-lite');
+        expect(target.querySelector('.mu-diagram-fallback-hint')?.textContent).toBe('Custom fallback hint');
+        expect(target.querySelector('.mu-diagram-fallback-source code')?.textContent).toBe(source);
+        expect(target.querySelector('script')).toBeNull();
+    });
+
+    it('falls back gracefully for flowchart and sequence when loader returns undefined', async () => {
+        loadRenderer.mockResolvedValue(undefined);
+        for (const type of ['flowchart', 'sequence'] as const) {
+            const target = document.createElement('div');
+            const result = await renderDiagram(options(target, type, 'A->B: hi'));
+            result.commit?.();
+            expect(target.querySelector('.mu-diagram-fallback')?.getAttribute('data-diagram-type')).toBe(type);
+            expect(target.querySelector('.mu-diagram-fallback-source code')?.textContent).toBe('A->B: hi');
+        }
+    });
 });

@@ -19,7 +19,7 @@ vi.mock('../index', () => ({
 const { renderMermaid } = await import('../mermaid');
 
 describe('renderMermaid', () => {
-    it('passes source text directly, registers icon packs once, and serializes themes', async () => {
+    it('passes source text directly, skips removed fa6 icon packs, and serializes themes', async () => {
         render.mockResolvedValue({ svg: '<svg></svg>' });
 
         const firstSource = 'flowchart TD\n  A[<b>raw & text</b>] --> B';
@@ -30,14 +30,18 @@ describe('renderMermaid', () => {
             renderMermaid(secondSource, 'dark'),
         ]);
 
-        expect(registerIconPacks).toHaveBeenCalledTimes(1);
-        expect(registerIconPacks.mock.calls[0][0].map((pack: { name: string }) => pack.name))
-            .toEqual(['fa', 'fas', 'far', 'fab']);
+        expect(registerIconPacks).not.toHaveBeenCalled();
 
         expect(initialize.mock.calls.map(call => call[0].theme)).toEqual([
             'forest',
             'dark',
         ]);
+        expect(initialize.mock.calls[0][0]).toEqual(
+            expect.objectContaining({
+                layout: 'dagre',
+                state: { layout: 'dagre' },
+            }),
+        );
         expect(render.mock.calls.map(call => call[1])).toEqual([
             firstSource,
             secondSource,

@@ -1,31 +1,8 @@
-import type { IconLoader, Mermaid, MermaidConfig, RenderResult } from 'mermaid';
+import type { Mermaid, MermaidConfig, RenderResult } from 'mermaid';
 import loadRenderer from './index';
 
 type MermaidRenderResult = Pick<RenderResult, 'svg' | 'bindFunctions'>;
 
-// Mermaid deliberately keeps icon collections out of its core bundle. The
-// loaders below preserve that behaviour: the icon data is downloaded by the
-// bundler only when a diagram actually references that pack.
-const mermaidIconPacks: IconLoader[] = [
-    {
-        name: 'fa',
-        loader: async () => (await import('@iconify-json/fa6-solid')).icons,
-    },
-    {
-        name: 'fas',
-        loader: async () => (await import('@iconify-json/fa6-solid')).icons,
-    },
-    {
-        name: 'far',
-        loader: async () => (await import('@iconify-json/fa6-regular')).icons,
-    },
-    {
-        name: 'fab',
-        loader: async () => (await import('@iconify-json/fa6-brands')).icons,
-    },
-];
-
-const registeredMermaidInstances = new WeakSet<object>();
 let renderId = 0;
 let renderQueue: Promise<void> = Promise.resolve();
 
@@ -34,14 +11,6 @@ export function normalizeMermaidSource(source: string): string {
     return source
         .replace(/^\uFEFF/, '')
         .replace(/\r\n?/g, '\n');
-}
-
-function registerMermaidIconPacks(mermaid: Mermaid) {
-    if (registeredMermaidInstances.has(mermaid))
-        return;
-
-    mermaid.registerIconPacks(mermaidIconPacks);
-    registeredMermaidInstances.add(mermaid);
 }
 
 function getNextRenderId(): string {
@@ -96,12 +65,15 @@ export function renderMermaid(
     return enqueueMermaidRender(async () => {
         const source = normalizeMermaidSource(code);
         const mermaid = (await loadRenderer('mermaid')) as Mermaid;
-        registerMermaidIconPacks(mermaid);
         mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
+            layout: 'dagre',
+            state: {
+                layout: 'dagre',
+            },
             theme: theme as MermaidConfig['theme'],
-        });
+        } as MermaidConfig);
 
         const id = getNextRenderId();
         try {
