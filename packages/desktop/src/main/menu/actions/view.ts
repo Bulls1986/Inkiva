@@ -75,6 +75,10 @@ export const togglePinOutlineRight = (win: Win): void => {
   toggleLayout(win, 'pinOutlineRight')
 }
 
+export const startSlideshow = (win: Win): void => {
+  executeViewCommand(win, COMMANDS.VIEW_SLIDESHOW_START)
+}
+
 const executeViewCommand = (win: Win, commandId: string): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::execute-command-by-id', commandId)
@@ -132,6 +136,7 @@ export const loadViewCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.VIEW_TOGGLE_TABBAR, toggleTabBar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TOC, showTableOfContents)
   commandManager.add(COMMANDS.VIEW_PIN_OUTLINE_RIGHT, togglePinOutlineRight)
+  commandManager.add(COMMANDS.VIEW_SLIDESHOW_START, startSlideshow)
   commandManager.add(COMMANDS.VIEW_TYPEWRITER_MODE, toggleTypewriterMode)
   commandManager.add(COMMANDS.VIEW_TOGGLE_READ_ONLY, toggleReadOnly)
   commandManager.add(COMMANDS.VIEW_TOGGLE_SECTION_FOLD, toggleSectionFold)

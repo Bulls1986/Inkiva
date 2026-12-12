@@ -726,6 +726,18 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'view.slideshow-start',
+    execute: async() => {
+      bus.emit('view:slideshow-start', { fromCursor: false })
+    }
+  },
+  {
+    id: 'view.slideshow-from-cursor',
+    execute: async() => {
+      bus.emit('view:slideshow-start', { fromCursor: true })
+    }
+  },
+  {
     id: 'view.toggle-section-fold',
     execute: async() => {
       await focusEditorAndExecute(() => {
