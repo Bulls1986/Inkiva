@@ -7,6 +7,7 @@ import { DocumentWriteQueue, type DocumentWriteResult } from './writeQueue'
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
 import { getReviewAnnotationStore } from '../documentState/reviewAnnotationStore'
+import { getViewStateStore } from '../documentState/viewStateStore'
 import { rekeyImageDimensionsAfterVerifiedSave } from '../pdfPreview/imageDimensionService'
 import { mainPerformance } from '../performance/runtime'
 
@@ -74,6 +75,7 @@ export const writeFileDirect = async(
         await Promise.all([
           getCollapseStateStore().rekey(previousKey, nextKey),
           getReviewAnnotationStore().rekey(previousKey, nextKey),
+          getViewStateStore().rekey(previousKey, nextKey),
           rekeyImageDimensionsAfterVerifiedSave(previousKey, nextKey)
         ])
       } catch {
@@ -130,6 +132,7 @@ export const writeFile = async(
             await Promise.all([
               getCollapseStateStore().rekey(previousKey, nextKey),
               getReviewAnnotationStore().rekey(previousKey, nextKey),
+              getViewStateStore().rekey(previousKey, nextKey),
               rekeyImageDimensionsAfterVerifiedSave(previousKey, nextKey)
             ])
           } catch {

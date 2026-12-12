@@ -195,6 +195,12 @@ export default function(
           }
         },
         {
+          label: t('menu.file.exportLongPng'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'longPng')
+          }
+        },
+        {
           id: 'quickExportPdfMenuItem',
           label: t('menu.file.quickExportPdf'),
           click(_menuItem, browserWindow) {

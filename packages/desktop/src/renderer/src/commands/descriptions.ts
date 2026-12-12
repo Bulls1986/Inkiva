@@ -184,6 +184,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.toggle-section-fold': 'commands.view.toggleSectionFold',
   'view.fold-all': 'commands.view.foldAll',
   'view.unfold-all': 'commands.view.unfoldAll',
+  'view.navigate-back': 'commands.view.navigateBack',
+  'view.navigate-forward': 'commands.view.navigateForward',
 
   // Edit modes
   'view.toggle-source-code-mode': 'commands.view.toggleSourceCodeMode',

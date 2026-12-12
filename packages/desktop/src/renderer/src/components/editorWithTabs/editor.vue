@@ -7,6 +7,7 @@
     <div
       ref="editorRef"
       class="editor-component"
+      @dblclick="handleEditorDblClick"
     />
     <inline-link-autocomplete
       :visible="inlineLinkVisible"
@@ -122,6 +123,12 @@
       </span>
       <div ref="imageViewerRef" />
     </div>
+    <ImageLightbox
+      :visible="lightboxVisible"
+      :src="lightboxSrc"
+      :alt="lightboxAlt"
+      @close="closeImageLightbox"
+    />
     <component
       :is="epDialog"
       v-model="dialogTableVisible"
@@ -376,9 +383,19 @@ import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useCommandCenterStore } from '@/store/commandCenter'
 import { createContentPipelineRegistry } from '@/services/contracts'
 import { computeAiPasteCleanedMarkdown, registerAiPasteCleaner } from '@/services/paste'
+import {
+  VIEW_STATE_PERSIST_DEBOUNCE_MS,
+  extractLineColumnFromTab,
+  loadRestorableViewState,
+  navigateHistoryDirection,
+  persistViewStateForTab,
+  pushNavigationLocation
+} from '@/services/navigation/viewStatePersistence'
+import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
+const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -1000,6 +1017,33 @@ const maybeConsumePendingBrokenLinkRepair = (documentId: string | undefined): vo
 const isShowClose = ref(false)
 const dialogTableVisible = ref(false)
 const imageViewerVisible = ref<boolean | null>(null)
+const lightboxVisible = ref(false)
+const lightboxSrc = ref('')
+const lightboxAlt = ref('')
+
+const openImageLightbox = (src: string, alt = '') => {
+  lightboxSrc.value = src
+  lightboxAlt.value = alt
+  lightboxVisible.value = true
+}
+
+const closeImageLightbox = () => {
+  lightboxVisible.value = false
+  nextTick(() => {
+    editor.value?.focus()
+  })
+}
+
+const handleEditorDblClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null
+  const img = target?.closest('img')
+  if (!img) return
+  const src = img.getAttribute('src') || img.currentSrc
+  if (!src) return
+  event.preventDefault()
+  event.stopPropagation()
+  openImageLightbox(src, img.getAttribute('alt') ?? '')
+}
 const tableChecker = reactive({
   rows: 4,
   columns: 3
@@ -1253,6 +1297,53 @@ const flushPendingScrollPosition = (): void => {
   if (pending) editorStore.updateScrollPosition(pending.id, pending.scrollTop)
 }
 
+let viewStatePersistTimer: ReturnType<typeof setTimeout> | null = null
+let lastNavRecordedScrollTop = 0
+
+const flushViewStatePersistence = (): void => {
+  if (viewStatePersistTimer !== null) {
+    clearTimeout(viewStatePersistTimer)
+    viewStatePersistTimer = null
+  }
+  const container = getScrollContainer()
+  if (currentFile.value?.pathname) {
+    persistViewStateForTab(
+      currentFile.value,
+      container?.scrollTop ?? currentFile.value.scrollTop
+    ).catch(() => undefined)
+  }
+}
+
+const scheduleViewStatePersistence = (scrollTop: number): void => {
+  if (!currentFile.value?.pathname) return
+  if (viewStatePersistTimer !== null) clearTimeout(viewStatePersistTimer)
+  viewStatePersistTimer = setTimeout(() => {
+    viewStatePersistTimer = null
+    const container = getScrollContainer()
+    const file = currentFile.value
+    if (!file) return
+    if (file.pathname) {
+      persistViewStateForTab(file, scrollTop).catch(() => undefined)
+    }
+    if (container && Math.abs(scrollTop - lastNavRecordedScrollTop) > container.clientHeight * 0.5) {
+      lastNavRecordedScrollTop = scrollTop
+      const pos = extractLineColumnFromTab(file)
+      pushNavigationLocation({
+        pathname: file.pathname ?? null,
+        tabId: file.id,
+        line: pos.line,
+        column: pos.column,
+        scrollTop,
+        anchorHeadingSlug: file.viewportAnchorSlug ?? undefined
+      })
+    }
+  }, VIEW_STATE_PERSIST_DEBOUNCE_MS)
+}
+
+const handleWindowBlurForViewState = (): void => {
+  flushViewStatePersistence()
+}
+
 const scheduleScrollPositionPersistence = (id: string, scrollTop: number): void => {
   pendingScrollPosition = { id, scrollTop }
   if (scrollPositionPersistTimer !== null) clearTimeout(scrollPositionPersistTimer)
@@ -1266,6 +1357,7 @@ const scheduleScrollPositionPersistence = (id: string, scrollTop: number): void 
 
 const flushActiveEditor = () => {
   flushPendingScrollPosition()
+  flushViewStatePersistence()
   const id = currentFile.value?.id
   editor.value?.flush()
   if (id) editorRuntime.flushSnapshot(id)
@@ -1284,6 +1376,7 @@ const flushActiveEditorForSave = () => {
 // reusable blocks cache; an idle snapshot can repopulate blocks later.
 const flushActiveEditorForTabSwitch = () => {
   flushPendingScrollPosition()
+  flushViewStatePersistence()
   const id = currentFile.value?.id
   editor.value?.flush()
   if (id) editorRuntime.flushSnapshot(id, 'switch')
@@ -2944,6 +3037,16 @@ const scrollToHeader = (slug: unknown) => {
   suspendTypewriterFollow()
   const container = getScrollContainer()
   if (!container) return
+  if (currentFile.value) {
+    const pos = extractLineColumnFromTab(currentFile.value)
+    pushNavigationLocation({
+      pathname: currentFile.value.pathname ?? null,
+      tabId: currentFile.value.id,
+      line: pos.line,
+      column: pos.column,
+      scrollTop: container.scrollTop
+    })
+  }
   // A TOC jump is an explicit activation: expand only the collapsed ancestors
   // hiding the target heading. The target's own collapsed state stays intact.
   if (typeof slug === 'string') {
@@ -3056,7 +3159,7 @@ const handleExport = async (options: unknown) => {
   const opts = options as ExportOptions
   const { type, headerFooterStyled, htmlTitle } = opts
 
-  if (!/^pdf|print|styledHtml$/.test(type)) {
+  if (!/^pdf|print|styledHtml|longPng$/.test(type)) {
     throw new Error(`Invalid type to export: "${type}".`)
   }
 
@@ -3114,6 +3217,46 @@ const handleExport = async (options: unknown) => {
       // PDF never renders in the editor window and never writes directly: it
       // goes through the preview artifact pipeline (P1-P4, P7).
       await handleExportPreview(opts)
+      break
+    }
+    case 'longPng': {
+      try {
+        const html = await exportStyledHTML(editor.value, markdown, {
+          title: currentFile.value?.filename || '',
+          printOptimization: false,
+          extraCss,
+          toc: htmlToc,
+          dir: props.textDirection
+        })
+        const imageExportOptions = (opts as {
+          imageExportOptions?: {
+            widthPreset: 860 | 430
+            paddingPx: 24 | 40
+            themeMode: 'light' | 'dark' | 'paper'
+            dpr?: number
+          }
+        }).imageExportOptions ?? {
+          widthPreset: 860,
+          paddingPx: 24,
+          themeMode: 'light',
+          dpr: 2
+        }
+        await window.imageExport.exportLongPng({
+          html,
+          baseDir: pathname ? window.path.dirname(pathname) : null,
+          title: currentFile.value?.filename,
+          pathname: pathname ?? undefined,
+          options: imageExportOptions
+        })
+      } catch (err) {
+        log.error('Failed to export long PNG:', err)
+        notice.notify({
+          title: t('editor.export.failed', { type: 'PNG' }),
+          type: 'error',
+          message:
+            (err as { message?: string } | null | undefined)?.message ?? t('editor.export.error')
+        })
+      }
       break
     }
     case 'print': {
@@ -3313,6 +3456,38 @@ const handleExportPreviewRequest = async (options: unknown): Promise<void> => {
       type: 'error',
       message: t('editor.export.errorExporting', { type: 'PDF' })
     })
+  }
+}
+
+const handleLongPngEstimateRequest = async (payload: unknown) => {
+  const req = payload as {
+    options: {
+      widthPreset: 860 | 430
+      paddingPx: 24 | 40
+      themeMode: 'light' | 'dark' | 'paper'
+      dpr?: number
+    }
+    callback: (estimate: unknown) => void
+  }
+  if (!req?.callback) return
+  try {
+    const markdown = getCurrentRevisionMarkdownSnapshot()
+    const pathname = (currentFile.value as unknown as { pathname?: string } | null)?.pathname ?? null
+    const html = await exportStyledHTML(editor.value, markdown, {
+      title: currentFile.value?.filename || '',
+      printOptimization: false,
+      extraCss: '',
+      toc: '',
+      dir: props.textDirection
+    })
+    const estimate = await window.imageExport.estimateLongPng({
+      html,
+      baseDir: pathname ? window.path.dirname(pathname) : null,
+      options: req.options
+    })
+    req.callback(estimate)
+  } catch {
+    req.callback(null)
   }
 }
 
@@ -3640,11 +3815,67 @@ const gotoLineMaxLine = computed(() => {
 const handleGotoLine = ({ line, column }: ParsedLineColumn): void => {
   const file = currentFile.value
   if (!file) return
+  const container = getScrollContainer()
+  const curPos = extractLineColumnFromTab(file)
+  pushNavigationLocation({
+    pathname: file.pathname ?? null,
+    tabId: file.id,
+    line: curPos.line,
+    column: curPos.column,
+    scrollTop: container?.scrollTop ?? file.scrollTop ?? 0,
+    mode: 'scroll'
+  })
+  pushNavigationLocation({
+    pathname: file.pathname ?? null,
+    tabId: file.id,
+    line,
+    column,
+    scrollTop: 0,
+    mode: 'line'
+  })
   bus.emit('navigate-document-line', {
     pathname: file.pathname ?? '',
     documentId: file.id,
     line,
     column
+  })
+}
+
+const pendingCrossTabNavigation = new Map<string, NavigationLocation>()
+
+const applyNavigationLocation = (loc: NavigationLocation): void => {
+  if (loc.mode === 'line' || (loc.line > 1 && loc.scrollTop === 0)) {
+    bus.emit('navigate-document-line', {
+      pathname: loc.pathname ?? '',
+      documentId: loc.tabId,
+      line: loc.line,
+      column: loc.column
+    })
+    return
+  }
+  scrollToCords(Math.max(0, loc.scrollTop))
+}
+
+const handleNavigateHistory = async (direction: 'back' | 'forward'): Promise<void> => {
+  await navigateHistoryDirection(direction, {
+    activeTabId: currentFile.value?.id ?? null,
+    findOpenTab: (loc) =>
+      editorStore.tabs.find(
+        (t) => t.id === loc.tabId || (loc.pathname !== null && t.pathname === loc.pathname)
+      ),
+    switchToTab: (tab) => {
+      if (currentFile.value?.id !== tab.id) {
+        editorStore.UPDATE_CURRENT_FILE(tab as Parameters<typeof editorStore.UPDATE_CURRENT_FILE>[0])
+      }
+    },
+    applyLocation: applyNavigationLocation,
+    scheduleCrossTabLocation: (tabId, loc) => {
+      pendingCrossTabNavigation.set(tabId, loc)
+    },
+    openFileOnDisk: (pathname) => {
+      window.electron.ipcRenderer.send('mt::open-file', pathname, {})
+    },
+    pathExists: async (pathname) => Boolean(await window.fileUtils?.pathExists(pathname))
   })
 }
 
@@ -4055,12 +4286,38 @@ const setMarkdownToEditor = (payload: unknown) => {
       if (!savedCollapse && pathname) {
         runWhenEditorRenderComplete(id, () => maybeRestoreCollapseFromDisk())
       }
+      if (pathname && !currentFile.value?.scrollTop && !currentFile.value?.viewportAnchorSlug) {
+        const targetTab = currentFile.value
+        runWhenEditorRenderComplete(id, () => {
+          const container = getScrollContainer()
+          const maxScrollTop = container
+            ? Math.max(0, container.scrollHeight - container.clientHeight)
+            : undefined
+          loadRestorableViewState(targetTab, maxScrollTop)
+            .then((restored) => {
+              if (!restored || currentFile.value?.id !== id) return
+              if (restored.scrollTop > 0) {
+                scrollToCords(restored.scrollTop)
+              }
+            })
+            .catch(() => undefined)
+        })
+      }
     }
     // A freshly created/opened tab should be ready to type into.
     focusFreshEditor()
     scheduleEditorMilestones(id)
     runWhenEditorRenderComplete(id, () => markEditorCommandContextReady(id))
     runWhenEditorRenderComplete(id, () => maybeConsumePendingBrokenLinkRepair(id))
+    if (id && pendingCrossTabNavigation.has(id)) {
+      const pendingLoc = pendingCrossTabNavigation.get(id)!
+      pendingCrossTabNavigation.delete(id)
+      runWhenEditorRenderComplete(id, () => {
+        if (currentFile.value?.id === id) {
+          applyNavigationLocation(pendingLoc)
+        }
+      })
+    }
   }
 }
 
@@ -4798,6 +5055,7 @@ onMounted(() => {
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)
+  registerBusHandler('long-png-estimate-request', handleLongPngEstimateRequest)
   registerBusHandler('print-service-clearup', handlePrintServiceClearup)
   registerBusHandler('paragraph', handleEditParagraph)
   registerBusHandler('format', handleInlineFormat)
@@ -4842,6 +5100,8 @@ onMounted(() => {
     }
   })
   window.addEventListener('keydown', handleGlobalGotoLineKeydown, false)
+  window.addEventListener('blur', handleWindowBlurForViewState, false)
+  window.addEventListener('beforeunload', handleWindowBlurForViewState, false)
   editorRef.value?.addEventListener('paste', handlePassiveAiPasteCheck, true)
   registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
   registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
@@ -4873,6 +5133,12 @@ onMounted(() => {
   registerBusHandler('view:fold-all', handleFoldAllSections)
   registerBusHandler('view:unfold-all', handleUnfoldAllSections)
   registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
+  registerBusHandler('view:navigate-back', () => {
+    handleNavigateHistory('back').catch(() => undefined)
+  })
+  registerBusHandler('view:navigate-forward', () => {
+    handleNavigateHistory('forward').catch(() => undefined)
+  })
 
   // The engine emits a low-level `json-change` on every document mutation. Keep
   // the input callback to classification, dirty-revision allocation, and
@@ -4921,6 +5187,7 @@ onMounted(() => {
     }
     if (currentFile.value) {
       scheduleScrollPositionPersistence(currentFile.value.id, container.scrollTop)
+      scheduleViewStatePersistence(container.scrollTop)
     }
 
     if (rendererPerformance.enabled) {
@@ -5100,6 +5367,12 @@ onBeforeUnmount(() => {
   cancelLinkCompletion()
   stopTypewriterScrollAnimation()
   window.removeEventListener('keydown', handleGlobalGotoLineKeydown, false)
+  window.removeEventListener('blur', handleWindowBlurForViewState, false)
+  window.removeEventListener('beforeunload', handleWindowBlurForViewState, false)
+  if (viewStatePersistTimer !== null) {
+    clearTimeout(viewStatePersistTimer)
+    viewStatePersistTimer = null
+  }
   editorRef.value?.removeEventListener('paste', handlePassiveAiPasteCheck, true)
   editorRef.value?.removeEventListener('keydown', handleInlineLinkKeydown, true)
   closeInlineLinkAutocomplete()

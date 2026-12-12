@@ -47,6 +47,11 @@ import type {
   WorkspaceMarkdownListResult
 } from './workspaceRead'
 import type {
+  ViewStateLoadContext,
+  ViewStateRecord,
+  ViewStateSaveInput
+} from './viewState'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -63,6 +68,11 @@ import type {
   HtmlExportInspectRequest,
   HtmlExportInspectResult
 } from './htmlExport'
+import type {
+  ImageExportEstimate,
+  ImageExportRequest,
+  ImageExportResult
+} from './imageExport'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -355,6 +365,14 @@ export interface IpcInvokeChannels {
     args: [request: HtmlExportInspectRequest]
     ret: HtmlExportInspectResult
   }
+  'mt::estimate-long-png': {
+    args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
+    ret: ImageExportEstimate
+  }
+  'mt::export-long-png': {
+    args: [request: ImageExportRequest]
+    ret: ImageExportResult
+  }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
@@ -364,6 +382,14 @@ export interface IpcInvokeChannels {
   'mt::cli::uninstall': { args: [options?: CliInstallOptions]; ret: CliActionResult }
   'mt::workspace-read::list-markdown': { args: []; ret: WorkspaceMarkdownListResult }
   'mt::workspace-read::read-file': { args: [relativePath: string]; ret: WorkspaceFileReadResult }
+  'mt::view-state::get': {
+    args: [pathname: string, context?: ViewStateLoadContext]
+    ret: ViewStateRecord | null
+  }
+  'mt::view-state::save': {
+    args: [pathname: string, input: ViewStateSaveInput]
+    ret: ViewStateRecord | null
+  }
   'mt::fonts::list': { args: []; ret: string[] }
   'mt::import::pick-files': { args: []; ret: string[] }
   'mt::update-get-status': { args: []; ret: UpdateStatus }

@@ -59,6 +59,11 @@ import type {
   WorkspaceMarkdownListResult
 } from '@shared/types/workspaceRead'
 import type {
+  ViewStateLoadContext,
+  ViewStateRecord,
+  ViewStateSaveInput
+} from '@shared/types/viewState'
+import type {
   OrphanImageScanRequest,
   OrphanImageScanResult,
   OrphanImageTrashRequest,
@@ -89,6 +94,11 @@ import type {
   HtmlExportInspectRequest,
   HtmlExportInspectResult
 } from '@shared/types/htmlExport'
+import type {
+  ImageExportEstimate,
+  ImageExportRequest,
+  ImageExportResult
+} from '@shared/types/imageExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 
 declare global {
@@ -376,6 +386,15 @@ declare global {
     inspect(request: HtmlExportInspectRequest): Promise<HtmlExportInspectResult>
   }
 
+  interface ImageExportAPI {
+    estimateLongPng(request: {
+      html: string
+      baseDir?: string | null
+      options: ImageExportRequest['options']
+    }): Promise<ImageExportEstimate>
+    exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
+  }
+
   interface CliAPI {
     getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
     install(options?: CliInstallOptions): Promise<CliActionResult>
@@ -385,6 +404,11 @@ declare global {
   interface WorkspaceReadAPI {
     listMarkdown(): Promise<WorkspaceMarkdownListResult>
     readFile(relativePath: string): Promise<WorkspaceFileReadResult>
+  }
+
+  interface ViewStateAPI {
+    getViewState(pathname: string, context?: ViewStateLoadContext): Promise<ViewStateRecord | null>
+    saveViewState(pathname: string, input: ViewStateSaveInput): Promise<ViewStateRecord | null>
   }
 
   interface ReviewAnnotationsAPI {
@@ -429,8 +453,10 @@ declare global {
     fonts: FontsAPI
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
+    imageExport: ImageExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
+    viewState: ViewStateAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

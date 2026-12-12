@@ -44,6 +44,11 @@ import {
 } from '@shared/types/reviewAnnotation'
 import { WORKSPACE_READ_CHANNELS } from '@shared/types/workspaceRead'
 import {
+  VIEW_STATE_CHANNELS,
+  type ViewStateLoadContext,
+  type ViewStateSaveInput
+} from '@shared/types/viewState'
+import {
   DOCUMENT_INTELLIGENCE_CHANNELS,
   type ApplyRenameRepairRequest,
   type LocalHistoryCreateRequest,
@@ -83,6 +88,7 @@ import {
   HTML_EXPORT_CHANNELS,
   type HtmlExportInspectRequest
 } from '@shared/types/htmlExport'
+import type { ImageExportRequest } from '@shared/types/imageExport'
 import type { CliInstallOptions } from '@shared/types/cli'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -546,6 +552,15 @@ const htmlExportAPI = {
   inspect: (request: HtmlExportInspectRequest) => invoke(HTML_EXPORT_CHANNELS.inspect, request)
 }
 
+const imageExportAPI = {
+  estimateLongPng: (request: {
+    html: string
+    baseDir?: string | null
+    options: ImageExportRequest['options']
+  }) => invoke('mt::estimate-long-png', request),
+  exportLongPng: (request: ImageExportRequest) => invoke('mt::export-long-png', request)
+}
+
 const cliAPI = {
   getStatus: (options?: CliInstallOptions) => invoke('mt::cli::get-status', options),
   install: (options?: CliInstallOptions) => invoke('mt::cli::install', options),
@@ -555,6 +570,13 @@ const cliAPI = {
 const workspaceReadAPI = {
   listMarkdown: () => invoke(WORKSPACE_READ_CHANNELS.listMarkdown),
   readFile: (relativePath: string) => invoke(WORKSPACE_READ_CHANNELS.readFile, relativePath)
+}
+
+const viewStateAPI = {
+  getViewState: (pathname: string, context?: ViewStateLoadContext) =>
+    invoke(VIEW_STATE_CHANNELS.get, pathname, context),
+  saveViewState: (pathname: string, input: ViewStateSaveInput) =>
+    invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
@@ -639,8 +661,10 @@ exposeBridgeEntries(
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
+    ['imageExport', imageExportAPI],
     ['cli', cliAPI],
-    ['workspaceRead', workspaceReadAPI]
+    ['workspaceRead', workspaceReadAPI],
+    ['viewState', viewStateAPI]
   ],
   preloadErrors,
   reportPreloadError

@@ -180,6 +180,14 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.export-file-long-png',
+        description: 'Export as Long PNG',
+        execute: async() => {
+          await delay(50)
+          bus.emit('showExportDialog', 'longPng')
+        }
+      },
+      {
         id: 'file.quick-export-pdf',
         description: 'Quick Export PDF (Last Settings)',
         execute: async() => {
@@ -721,6 +729,18 @@ const commands: CommandDescriptor[] = [
       await focusEditorAndExecute(() => {
         bus.emit('view:unfold-all')
       })
+    }
+  },
+  {
+    id: 'view.navigate-back',
+    execute: async() => {
+      bus.emit('view:navigate-back')
+    }
+  },
+  {
+    id: 'view.navigate-forward',
+    execute: async() => {
+      bus.emit('view:navigate-forward')
     }
   },
 
