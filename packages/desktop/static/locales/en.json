@@ -184,6 +184,8 @@
     }
   },
   "statusBar": {
+    "tokenTooltip": "Offline heuristic token estimate for AI context budgeting (click to copy path:line)",
+    "tokenCopied": "Copied ref",
     "sourceModeExit": "Source Mode · Exit",
     "readOnlyBadge": "Read-Only",
     "editableBadge": "Editable",
@@ -1641,5 +1643,27 @@
     "directoryPreviewTitle": "Bundled Directory Structure",
     "copyBundle": "Copy Context Bundle",
     "copiedToast": "Copied!"
+  },
+  "gotoLine": {
+    "commandTitle": "Go to Line...",
+    "title": "Go to Line",
+    "placeholder": "Line or line:column (1–{maxLine})",
+    "go": "Go",
+    "invalidFormat": "Enter a line number like 42 or 42:8",
+    "outOfRange": "Line must be between 1 and {maxLine}"
+  },
+  "aiPaste": {
+    "detectedSummary": "AI paste formatting detected ({count}): {rules}",
+    "applyFix": "Fix now",
+    "ignore": "Ignore",
+    "fixedLabel": "Cleaned",
+    "undo": "Undo",
+    "close": "Close",
+    "rules": {
+      "normalize-invisible-whitespace": "Invisible whitespace",
+      "convert-latex-delimiters": "LaTeX delimiters",
+      "repair-broken-table": "Table lines",
+      "strip-ai-citations": "AI citations"
+    }
   }
 }

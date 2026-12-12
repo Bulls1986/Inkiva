@@ -88,6 +88,17 @@
       <button
         v-if="currentFile"
         type="button"
+        class="statusbar-item statusbar-token-count tabular-nums"
+        data-testid="statusbar-token-count"
+        :title="t('statusBar.tokenTooltip')"
+        @click="copyPathLineRef"
+      >
+        {{ copiedPathRef ? t('statusBar.tokenCopied') : formattedTokenCount }}
+      </button>
+
+      <button
+        v-if="currentFile"
+        type="button"
         class="statusbar-item statusbar-eol tabular-nums"
         data-testid="statusbar-eol"
         :title="t('statusBar.lineEndingLabel', { eol: lineEndingLabel })"
@@ -248,15 +259,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
+import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
 import type { SpellcheckerDictionaryEventPayload } from '@shared/types/ipc'
 import bus from '@/bus'
 import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { usePreferencesStore } from '@/store/preferences'
+import { useProjectStore } from '@/store/project'
 import { isOsx as checkIsOsx } from '@/util'
 import { SpellChecker } from '@/spellchecker'
 import { getLanguageName } from '@/spellchecker/languageMap'
@@ -275,6 +288,7 @@ const isOsx = checkIsOsx
 const editorStore = useEditorStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const preferencesStore = usePreferencesStore()
+const projectStore = useProjectStore()
 
 const { currentFile, readOnlyBlockedHintTabId, externalSyncNotice } = storeToRefs(editorStore)
 const {
@@ -410,11 +424,178 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   document.removeEventListener('pointerdown', handleDocumentPointerDown, false)
   document.removeEventListener('keydown', handleDocumentKeyDown, false)
   disposeDictListener?.()
   disposeDictListener = null
+  clearScheduledTokenEstimate()
+  tokenEstimateCache.clear()
+  if (copiedPathRefTimer) {
+    clearTimeout(copiedPathRefTimer)
+    copiedPathRefTimer = null
+  }
 })
+
+const TOKEN_CACHE_MAX_ENTRIES = 16
+const TOKEN_ESTIMATE_DEBOUNCE_MS = 600
+const MAX_IDLE_DEFERS = 8
+
+const estimatedTokens = ref(0)
+const copiedPathRef = ref(false)
+const tokenEstimateCache = new Map<string, { fingerprint: string; tokens: number }>()
+let isUnmounted = false
+let tokenEstimateTimer: ReturnType<typeof setTimeout> | null = null
+let tokenEstimateIdleId: number | null = null
+let tokenEstimateFallbackTimer: ReturnType<typeof setTimeout> | null = null
+let copiedPathRefTimer: ReturnType<typeof setTimeout> | null = null
+
+const getMarkdownFingerprint = (markdown: string): string => {
+  const len = markdown.length
+  const sampleWindow = 32
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+
+  const feedRange = (start: number, end: number): void => {
+    for (let i = start; i < end; i += 1) {
+      const code = markdown.charCodeAt(i)
+      h1 = Math.imul(h1 ^ code, 0x01000193)
+      h2 = Math.imul(h2 ^ (code + i), 0x01000193)
+    }
+  }
+
+  feedRange(0, Math.min(sampleWindow, len))
+  if (len > sampleWindow) {
+    const midStart = Math.max(0, (len >> 1) - (sampleWindow >> 1))
+    feedRange(midStart, Math.min(len, midStart + sampleWindow))
+    feedRange(Math.max(0, len - sampleWindow), len)
+  }
+
+  return `${len}:${h1 >>> 0}:${h2 >>> 0}`
+}
+
+const clearScheduledTokenEstimate = (): void => {
+  if (tokenEstimateTimer !== null) {
+    clearTimeout(tokenEstimateTimer)
+    tokenEstimateTimer = null
+  }
+  if (tokenEstimateIdleId !== null) {
+    if (typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(tokenEstimateIdleId)
+    }
+    tokenEstimateIdleId = null
+  }
+  if (tokenEstimateFallbackTimer !== null) {
+    clearTimeout(tokenEstimateFallbackTimer)
+    tokenEstimateFallbackTimer = null
+  }
+}
+
+const setTokenEstimateCache = (tabId: string, fingerprint: string, tokens: number): void => {
+  if (tokenEstimateCache.has(tabId)) {
+    tokenEstimateCache.delete(tabId)
+  } else if (tokenEstimateCache.size >= TOKEN_CACHE_MAX_ENTRIES) {
+    const oldestKey = tokenEstimateCache.keys().next().value
+    if (oldestKey !== undefined) {
+      tokenEstimateCache.delete(oldestKey)
+    }
+  }
+  tokenEstimateCache.set(tabId, { fingerprint, tokens })
+}
+
+watch(
+  [
+    () => currentFile.value?.id ?? '__default__',
+    () => currentFile.value?.markdown ?? ''
+  ],
+  ([tabId, markdown]) => {
+    if (isUnmounted) return
+    clearScheduledTokenEstimate()
+    const fingerprint = getMarkdownFingerprint(markdown)
+    const cached = tokenEstimateCache.get(tabId)
+    if (cached && cached.fingerprint === fingerprint) {
+      tokenEstimateCache.delete(tabId)
+      tokenEstimateCache.set(tabId, cached)
+      estimatedTokens.value = cached.tokens
+      return
+    }
+    tokenEstimateTimer = setTimeout(() => {
+      tokenEstimateTimer = null
+      if (isUnmounted) return
+      let idleDefers = 0
+      const runEstimate = (): void => {
+        tokenEstimateIdleId = null
+        tokenEstimateFallbackTimer = null
+        if (isUnmounted) return
+        const tokens = estimateTokensHeuristic(markdown).tokens
+        setTokenEstimateCache(tabId, fingerprint, tokens)
+        const activeTabId = currentFile.value?.id ?? '__default__'
+        const activeMarkdown = currentFile.value?.markdown ?? ''
+        if (activeTabId === tabId && getMarkdownFingerprint(activeMarkdown) === fingerprint) {
+          estimatedTokens.value = tokens
+        }
+      }
+      const scheduleIdleEstimate = (): void => {
+        if (isUnmounted) return
+        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+          tokenEstimateIdleId = window.requestIdleCallback((deadline) => {
+            if (isUnmounted) return
+            if (!deadline.didTimeout && deadline.timeRemaining() < 6 && idleDefers < MAX_IDLE_DEFERS) {
+              idleDefers += 1
+              scheduleIdleEstimate()
+              return
+            }
+            runEstimate()
+          })
+        } else {
+          tokenEstimateFallbackTimer = setTimeout(runEstimate, 0)
+        }
+      }
+      scheduleIdleEstimate()
+    }, TOKEN_ESTIMATE_DEBOUNCE_MS)
+  },
+  { immediate: true, flush: 'post' }
+)
+
+const formattedTokenCount = computed(() => {
+  const n = estimatedTokens.value
+  if (n >= 1000) {
+    return `~${(n / 1000).toFixed(1)}k tok`
+  }
+  return `~${n} tok`
+})
+
+const resolveRelativeFilePath = (): string => {
+  const pathname = currentFile.value?.pathname
+  if (!pathname) return 'untitled.md'
+  const normFile = pathname.replace(/\\/g, '/')
+  const root = projectStore.projectTree?.pathname
+  if (root) {
+    const normRoot = root.replace(/\\/g, '/').replace(/\/+$/, '')
+    if (normFile.startsWith(`${normRoot}/`)) {
+      return normFile.slice(normRoot.length + 1)
+    }
+  }
+  const idx = normFile.lastIndexOf('/')
+  return idx >= 0 ? normFile.slice(idx + 1) : normFile
+}
+
+const copyPathLineRef = async (): Promise<void> => {
+  const relPath = resolveRelativeFilePath()
+  const cursor = currentFile.value?.cursor as { anchor?: { line?: number } } | undefined
+  const line = cursor?.anchor?.line
+  const refStr = formatPathLineRef(relPath, typeof line === 'number' && line >= 1 ? line : 1)
+  if (typeof window !== 'undefined' && window.electron?.clipboard?.writeText) {
+    window.electron.clipboard.writeText(refStr)
+  } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(refStr)
+  }
+  copiedPathRef.value = true
+  if (copiedPathRefTimer) clearTimeout(copiedPathRefTimer)
+  copiedPathRefTimer = setTimeout(() => {
+    copiedPathRef.value = false
+  }, 1500)
+}
 
 const wordCount = computed(() => currentFile.value?.wordCount)
 

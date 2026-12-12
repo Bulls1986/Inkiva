@@ -244,11 +244,27 @@
         </div>
       </template>
     </component>
+    <goto-line-dialog
+      v-if="gotoLineVisible"
+      :visible="gotoLineVisible"
+      :max-line="gotoLineMaxLine"
+      @jump="handleGotoLine"
+      @close="gotoLineVisible = false"
+    />
+    <ai-paste-clean-toast
+      v-if="aiPasteToast.visible"
+      :visible="aiPasteToast.visible"
+      :status="aiPasteToast.status"
+      :applied-rules="aiPasteToast.appliedRules"
+      @apply="applyAiPasteClean"
+      @undo="undoAiPasteClean"
+      @dismiss="dismissAiPasteClean"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, reactive, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, type Component } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, defineAsyncComponent, type Component } from 'vue'
 import log from 'electron-log'
 import {
   Muya,
@@ -350,6 +366,12 @@ import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useProjectStore } from '@/store/project'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
+import { useCommandCenterStore } from '@/store/commandCenter'
+import { createContentPipelineRegistry } from '@/services/contracts'
+import { computeAiPasteCleanedMarkdown, registerAiPasteCleaner } from '@/services/paste'
+import type { ParsedLineColumn } from './GotoLineDialog.vue'
+const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
+const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -3420,6 +3442,120 @@ const navigateDocumentLine = ({
   })
 }
 
+const gotoLineVisible = ref(false)
+const gotoLineMaxLine = computed(() => {
+  if (!gotoLineVisible.value) return 1
+  const md = currentFile.value?.markdown ?? ''
+  return md.length === 0 ? 1 : md.split('\n').length
+})
+
+const handleGotoLine = ({ line, column }: ParsedLineColumn): void => {
+  const file = currentFile.value
+  if (!file) return
+  bus.emit('navigate-document-line', {
+    pathname: file.pathname ?? '',
+    documentId: file.id,
+    line,
+    column
+  })
+}
+
+const handleGlobalGotoLineKeydown = (e: KeyboardEvent): void => {
+  const mod = isOsx ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g') {
+    if (!currentFile.value) return
+    e.preventDefault()
+    gotoLineVisible.value = true
+  }
+}
+
+const pastePipelineRegistry = createContentPipelineRegistry()
+let disposePasteCleaner: (() => void) | null = registerAiPasteCleaner(pastePipelineRegistry)
+
+const aiPasteToast = reactive<{
+  visible: boolean
+  status: 'prompt' | 'applied'
+  appliedRules: string[]
+  rawText: string
+  cleanedText: string
+  beforePasteMarkdown: string | null
+  beforeCleanMarkdown: string | null
+}>({
+  visible: false,
+  status: 'prompt',
+  appliedRules: [],
+  rawText: '',
+  cleanedText: '',
+  beforePasteMarkdown: null,
+  beforeCleanMarkdown: null
+})
+
+const handlePassiveAiPasteCheck = (event: ClipboardEvent): void => {
+  if (sourceCode.value || currentFile.value?.isReadOnly) return
+  const rawClipboardText = event.clipboardData?.getData('text/plain') ?? ''
+  if (!rawClipboardText) return
+  const pastedText = rawClipboardText.replace(/\r\n?/g, '\n')
+  const beforePasteMarkdown = editor.value?.getMarkdown?.() ?? currentFile.value?.markdown ?? ''
+
+  queueMicrotask(() => {
+    const res = pastePipelineRegistry.runPastePreprocessors({
+      rawText: pastedText,
+      mode: 'wysiwyg'
+    })
+    if (!res.changed) return
+    aiPasteToast.visible = true
+    aiPasteToast.status = 'prompt'
+    aiPasteToast.appliedRules = [...res.appliedRules]
+    aiPasteToast.rawText = pastedText
+    aiPasteToast.cleanedText = res.transformed
+    aiPasteToast.beforePasteMarkdown = beforePasteMarkdown
+    aiPasteToast.beforeCleanMarkdown = null
+  })
+}
+
+const applyAiPasteClean = (): void => {
+  const muya = editor.value
+  const currentMd = muya?.getMarkdown?.() ?? currentFile.value?.markdown ?? ''
+  if (!muya || !aiPasteToast.rawText) return
+  const nextMd = computeAiPasteCleanedMarkdown({
+    beforePasteMarkdown: aiPasteToast.beforePasteMarkdown,
+    currentMarkdown: currentMd,
+    normalizedRawText: aiPasteToast.rawText,
+    cleanedText: aiPasteToast.cleanedText
+  })
+  if (nextMd === null) {
+    aiPasteToast.visible = false
+    aiPasteToast.beforePasteMarkdown = null
+    return
+  }
+  aiPasteToast.beforeCleanMarkdown = currentMd
+  if (typeof muya.replaceContent === 'function') {
+    muya.replaceContent(nextMd)
+  } else {
+    muya.setContent(nextMd)
+  }
+  aiPasteToast.status = 'applied'
+}
+
+const undoAiPasteClean = (): void => {
+  const muya = editor.value
+  if (!muya || aiPasteToast.beforeCleanMarkdown === null) return
+  if (typeof muya.undo === 'function') {
+    muya.undo()
+  } else {
+    muya.setContent(aiPasteToast.beforeCleanMarkdown)
+  }
+  aiPasteToast.visible = false
+  aiPasteToast.beforeCleanMarkdown = null
+  aiPasteToast.beforePasteMarkdown = null
+}
+
+const dismissAiPasteClean = (): void => {
+  aiPasteToast.visible = false
+  aiPasteToast.beforeCleanMarkdown = null
+  aiPasteToast.beforePasteMarkdown = null
+}
+
 const navigateDocumentFragment = ({
   pathname,
   documentId,
@@ -4505,6 +4641,19 @@ onMounted(() => {
   registerBusHandler('scroll-to-header', scrollToHeader)
   registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
   registerBusHandler('navigate-document-line', navigateDocumentLine)
+
+  const commandCenterStore = useCommandCenterStore()
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'edit.goto-line',
+    description: t('gotoLine.commandTitle'),
+    execute: async () => {
+      if (currentFile.value) {
+        gotoLineVisible.value = true
+      }
+    }
+  })
+  window.addEventListener('keydown', handleGlobalGotoLineKeydown, false)
+  editorRef.value?.addEventListener('paste', handlePassiveAiPasteCheck, true)
   registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
   registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
     const muya = editor.value
@@ -4759,6 +4908,10 @@ onBeforeUnmount(() => {
   ).catch(() => {})
   cancelLinkCompletion()
   stopTypewriterScrollAnimation()
+  window.removeEventListener('keydown', handleGlobalGotoLineKeydown, false)
+  editorRef.value?.removeEventListener('paste', handlePassiveAiPasteCheck, true)
+  disposePasteCleaner?.()
+  disposePasteCleaner = null
   const container = getScrollContainer()
   if (container) {
     for (const eventName of editorInteractionEvents) {
