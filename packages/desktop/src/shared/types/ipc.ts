@@ -43,6 +43,10 @@ import type {
   ReviewPromptOptions
 } from './reviewAnnotation'
 import type {
+  WorkspaceFileReadResult,
+  WorkspaceMarkdownListResult
+} from './workspaceRead'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -358,6 +362,8 @@ export interface IpcInvokeChannels {
   'mt::cli::get-status': { args: [options?: CliInstallOptions]; ret: CliInstallStatus }
   'mt::cli::install': { args: [options?: CliInstallOptions]; ret: CliActionResult }
   'mt::cli::uninstall': { args: [options?: CliInstallOptions]; ret: CliActionResult }
+  'mt::workspace-read::list-markdown': { args: []; ret: WorkspaceMarkdownListResult }
+  'mt::workspace-read::read-file': { args: [relativePath: string]; ret: WorkspaceFileReadResult }
   'mt::fonts::list': { args: []; ret: string[] }
   'mt::import::pick-files': { args: []; ret: string[] }
   'mt::update-get-status': { args: []; ret: UpdateStatus }

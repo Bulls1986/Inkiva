@@ -42,6 +42,7 @@ import {
   type ReviewAnnotation,
   type ReviewPromptOptions
 } from '@shared/types/reviewAnnotation'
+import { WORKSPACE_READ_CHANNELS } from '@shared/types/workspaceRead'
 import {
   DOCUMENT_INTELLIGENCE_CHANNELS,
   type ApplyRenameRepairRequest,
@@ -551,6 +552,11 @@ const cliAPI = {
   uninstall: (options?: CliInstallOptions) => invoke('mt::cli::uninstall', options)
 }
 
+const workspaceReadAPI = {
+  listMarkdown: () => invoke(WORKSPACE_READ_CHANNELS.listMarkdown),
+  readFile: (relativePath: string) => invoke(WORKSPACE_READ_CHANNELS.readFile, relativePath)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -633,7 +639,8 @@ exposeBridgeEntries(
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
-    ['cli', cliAPI]
+    ['cli', cliAPI],
+    ['workspaceRead', workspaceReadAPI]
   ],
   preloadErrors,
   reportPreloadError

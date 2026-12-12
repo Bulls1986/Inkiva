@@ -1618,5 +1618,28 @@
     "confirmClear": "Confirm clear?",
     "commandTogglePanel": "View: Toggle Review Annotations Panel",
     "commandAdd": "Edit: Add Review Annotation"
+  },
+  "contextBundle": {
+    "commandTitle": "AI Context Bundle: Package Workspace Markdown",
+    "title": "AI Context Bundle",
+    "subtitle": "Offline token estimator & multi-doc packager",
+    "close": "Close",
+    "budgetSummary": "Selected ~{selected} / {budget} tok",
+    "overBudgetWarning": "Exceeds budget by ~{over} tokens",
+    "fileBreakdown": "Per-file token breakdown ({count})",
+    "searchPlaceholder": "Filter workspace markdown files...",
+    "selectCurrent": "Current file",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "loading": "Scanning workspace...",
+    "empty": "No Markdown files found in workspace",
+    "loadingSections": "Loading headings...",
+    "noHeadings": "No headings in this file",
+    "stripFrontmatter": "Strip Frontmatter",
+    "stripComments": "Strip Comments",
+    "previewDirectory": "Preview Tree",
+    "directoryPreviewTitle": "Bundled Directory Structure",
+    "copyBundle": "Copy Context Bundle",
+    "copiedToast": "Copied!"
   }
 }
