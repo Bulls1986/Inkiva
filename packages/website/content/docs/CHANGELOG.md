@@ -11,7 +11,7 @@ Published 2026-12-13.
 - **CodeMirror 6 source mode, multi-cursor, smart indent & plain-text fast open (`TD-007`, `BL-034`, `BL-051`, PR #381, #385)**:
   - Upgraded Source Mode from CodeMirror 5 to lazy-loaded CodeMirror 6 with `allowMultipleSelections`, `rectangularSelection`, `selectNextOccurrence` (`Cmd/Ctrl+D`), and `indentOnInput`.
   - Added direct CM6 fast-open for `.json`, `.yaml`, `.yml`, `.toml`, and `.txt` files—skipping Muya Markdown parsing for byte-exact saves and external hot-reload.
-- **Standalone `@inkiva/cli`, stdio `@inkiva/mcp` & `inkiva mcp install` (`BL-035`, `BL-055`, PR #376)**:
+- **Standalone `@inkiva/cli`, stdio `@inkiva/mcp` & `inkiva-cli mcp install` (`BL-035`, `BL-055`, PR #376)**:
   - Published standalone `@inkiva/cli` (`outline`, `section`, `search`, `tokens`, `bundle`, `mcp serve`, `mcp install`) and zero-dependency read-only JSON-RPC 2.0 `stdio` `@inkiva/mcp` with one-command Claude Code / Cursor / Codex registration (`+0 KB` desktop bundle impact).
 - **Zero-vault standard Markdown link autocomplete & global KaTeX macros (`BL-048`, `BL-054`, PR #379)**:
   - Added on-demand `[text](`, `![](`, and `[text](#` completion for local Markdown files, images, and `#heading` anchors without any vault database or `[[wikilink]]` syntax.
@@ -53,7 +53,7 @@ Published 2026-12-13.
 - **CodeMirror 6 源码模式、多光标/智能缩进与纯文本直通快开（`TD-007`、`BL-034`、`BL-051`，PR #381、#385）**：
   - 源码模式从 CodeMirror 5 全面升级至懒加载 CodeMirror 6，支持多光标/列选择、`Cmd/Ctrl+D` 选下一匹配项与自动缩进。
   - `.json`、`.yaml`、`.yml`、`.toml`、`.txt` 工程纯文本文件跳过 Muya 解析直通 CM6 快开，保持逐字节保真保存与外部热重载。
-- **独立 `@inkiva/cli`、按需 `stdio` `@inkiva/mcp` 与一键接入 `inkiva mcp install`（`BL-035`、`BL-055`，PR #376）**：
+- **独立 `@inkiva/cli`、按需 `stdio` `@inkiva/mcp` 与一键接入 `inkiva-cli mcp install`（`BL-035`、`BL-055`，PR #376）**：
   - 新增独立 `@inkiva/cli`（`outline`、`section`、`search`、`tokens`、`bundle`、`mcp serve`、`mcp install`）与零外部依赖只读 JSON-RPC 2.0 `stdio` `@inkiva/mcp`，支持一键写入 Claude Code / Cursor / Codex 配置（桌面端安装包 `+0 KB`）。
 - **零 Vault 标准 Markdown 链接自动补全与全局自定义 KaTeX Macros（`BL-048`、`BL-054`，PR #379）**：
   - 支持 `[text](`、`![](`、`[text](#` 触发当前工作区相对 `.md`/图片/标题锚点补全，零数据库、零 `[[wikilink]]` 污染；偏好设置新增全局 KaTeX Macros 并统一接入全部 3 处公式渲染路径。

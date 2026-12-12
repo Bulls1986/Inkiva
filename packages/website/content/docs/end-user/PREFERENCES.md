@@ -164,9 +164,10 @@ The following entries are marked `--internal` in the schema. They have no settin
 | ----------------- | ------- | ------- | ------------------------------------------------------------------------------ |
 | watcherUsePolling | Boolean | `false` | Use polling for file changes; useful for network shares but more CPU-intensive. |
 
-### v0.13.0 Additions (KaTeX Macros & CSS Snippets)
+### v0.13.0 Additions (KaTeX Macros & Theme CSS Snippets)
 
 | Key | Type | Default | Description |
 | --- | --- | ------- | ----------- |
 | `katexMacros` | Object | `{}` | Global custom KaTeX LaTeX macro definitions applied across inline math, block math, and HTML/PDF export. |
-| `customCssSnippets` | Array | `[]` | Toggleable user CSS snippets plus safe imported Typora `.css` themes. |
+
+Toggleable user CSS snippets and safe imported Typora `.css` themes are managed in **Preferences → Theme / Appearance** as standalone snippet files inside the application data directory (synchronized via `mt::css-snippets::*` IPC rather than stored in `preferences.json`).
