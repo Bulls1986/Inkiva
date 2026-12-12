@@ -38,6 +38,11 @@ import {
   type CollapseHeadingRecordPayload
 } from '@shared/types/collapseState'
 import {
+  REVIEW_ANNOTATION_CHANNELS,
+  type ReviewAnnotation,
+  type ReviewPromptOptions
+} from '@shared/types/reviewAnnotation'
+import {
   DOCUMENT_INTELLIGENCE_CHANNELS,
   type ApplyRenameRepairRequest,
   type LocalHistoryCreateRequest,
@@ -473,6 +478,18 @@ const collapseStateAPI = {
     invoke(COLLAPSE_STATE_CHANNELS.stage, pathname, headings)
 }
 
+const reviewAnnotationsAPI = {
+  load: (pathname: string, currentContent?: string) =>
+    invoke(REVIEW_ANNOTATION_CHANNELS.load, pathname, currentContent),
+  save: (pathname: string, annotations: ReviewAnnotation[], currentContent?: string) =>
+    invoke(REVIEW_ANNOTATION_CHANNELS.save, pathname, annotations, currentContent),
+  reanchor: (pathname: string, currentContent: string) =>
+    invoke(REVIEW_ANNOTATION_CHANNELS.reanchor, pathname, currentContent),
+  clear: (pathname: string) => invoke(REVIEW_ANNOTATION_CHANNELS.clear, pathname),
+  buildPrompt: (annotations: ReviewAnnotation[], options?: ReviewPromptOptions) =>
+    invoke(REVIEW_ANNOTATION_CHANNELS.buildPrompt, annotations, options)
+}
+
 const pdfPreviewAPI = {
   generate: (request: PdfPreviewGenerateRequest) =>
     invoke(PDF_PREVIEW_CHANNELS.generate, request),
@@ -610,6 +627,7 @@ exposeBridgeEntries(
     ['orphanImages', orphanImagesAPI],
     ['batchReplace', batchReplaceAPI],
     ['collapseState', collapseStateAPI],
+    ['reviewAnnotations', reviewAnnotationsAPI],
     ['pdfPreview', pdfPreviewAPI],
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],

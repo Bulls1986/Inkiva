@@ -37,6 +37,12 @@ import type {
   CollapseStateRecordPayload
 } from './collapseState'
 import type {
+  ReviewAnnotation,
+  ReviewAnnotationDocumentRecord,
+  ReviewPromptBuildResult,
+  ReviewPromptOptions
+} from './reviewAnnotation'
+import type {
   PdfImageDimensionLookupRequest,
   PdfImageDimensionReport,
   PdfPreviewCommitSaveRequest,
@@ -192,6 +198,26 @@ export interface IpcInvokeChannels {
   'mt::collapse-state::stage': {
     args: [pathname: string, headings: CollapseHeadingRecordPayload[]]
     ret: void
+  }
+  'mt::review-annotation::load': {
+    args: [pathname: string, currentContent?: string]
+    ret: ReviewAnnotationDocumentRecord | null
+  }
+  'mt::review-annotation::save': {
+    args: [pathname: string, annotations: ReviewAnnotation[], currentContent?: string]
+    ret: ReviewAnnotationDocumentRecord | null
+  }
+  'mt::review-annotation::reanchor': {
+    args: [pathname: string, currentContent: string]
+    ret: ReviewAnnotationDocumentRecord | null
+  }
+  'mt::review-annotation::clear': {
+    args: [pathname: string]
+    ret: boolean
+  }
+  'mt::review-annotation::build-prompt': {
+    args: [annotations: ReviewAnnotation[], options?: ReviewPromptOptions]
+    ret: ReviewPromptBuildResult
   }
   'mt::preferences::set': {
     args: [partial: PreferencePatch]
