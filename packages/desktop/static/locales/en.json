@@ -1027,6 +1027,9 @@
         "superSubScript": "Super/Sub script",
         "footnote": "Footnote",
         "footnoteNotes": "Footnote notes",
+        "katexMacrosTitle": "Custom KaTeX Macros (JSON)",
+        "katexMacrosNotes": "Define global LaTeX macros as a JSON object mapping macro names (starting with \\) to expansions.",
+        "katexMacrosInvalid": "Invalid macros JSON: expected an object whose keys start with \\ and values are strings.",
         "frontmatterType": {
           "jsonBrace": "JSON with Braces",
           "jsonSemicolon": "JSON with Semicolon",

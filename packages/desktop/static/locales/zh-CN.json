@@ -1028,6 +1028,9 @@
         "superSubScript": "上标/下标",
         "footnote": "脚注",
         "footnoteNotes": "脚注注释",
+        "katexMacrosTitle": "全局自定义 KaTeX 宏 (JSON)",
+        "katexMacrosNotes": "以 JSON 对象配置全局 LaTeX 宏映射（键须以 \\ 开头，值为字符串展开式）。",
+        "katexMacrosInvalid": "宏 JSON 格式无效：请输入键以 \\ 开头、值为字符串的 JSON 对象。",
         "frontmatterType": {
           "jsonBrace": "带大括号的 JSON",
           "jsonSemicolon": "带分号的 JSON",

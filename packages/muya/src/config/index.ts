@@ -356,6 +356,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     footnote: true,
     // Whether math block is supported.
     math: true,
+    katexMacros: {} as Record<string, string>,
     isGitlabCompatibilityEnabled: true,
     // Move checked task list item to the end of task list.
     autoMoveCheckedToEnd: false,

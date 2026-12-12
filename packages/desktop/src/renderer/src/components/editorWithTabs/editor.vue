@@ -9,6 +9,14 @@
       class="editor-component"
       @dblclick="handleEditorDblClick"
     />
+    <inline-link-autocomplete
+      v-if="inlineLinkVisible"
+      :visible="inlineLinkVisible"
+      :candidates="inlineLinkCandidates"
+      :active-index="inlineLinkActiveIndex"
+      :position="inlineLinkPosition"
+      @select="applyInlineLinkCandidate"
+    />
     <component
       :is="epDialog"
       v-model="linkCompletionVisible"
@@ -413,6 +421,13 @@ import {
 } from '@/services/editorInteraction'
 import { BACKGROUND_PRIORITY, BackgroundTaskScheduler } from '@/util/backgroundScheduler'
 import { LinkCompletionSession } from '@/services/linkCompletion'
+const InlineLinkAutocomplete = defineAsyncComponent(() => import('./InlineLinkAutocomplete.vue'))
+import {
+  detectInlineLinkContext,
+  lookupInlineLinkCandidates,
+  type InlineLinkCandidate,
+  type InlineLinkContext
+} from '@/services/inlineLinkAutocomplete'
 import type { MarkdownLinkCandidate } from '@shared/types/documentIntelligence'
 
 // Importing the engine entrypoint auto-injects its editor CSS (the muya.ts
@@ -530,6 +545,7 @@ const {
   frontmatterType,
   superSubScript,
   footnote,
+  katexMacros,
   wordCountExcludeFrontmatter,
   isHtmlEnabled,
   isGitlabCompatibilityEnabled,
@@ -615,6 +631,178 @@ const linkCompletionCandidates = ref<MarkdownLinkCandidate[]>([])
 const linkCompletionFocusedIndex = ref(0)
 const linkCompletionLoading = ref(false)
 const linkCompletionError = ref(false)
+
+const inlineLinkVisible = ref(false)
+const inlineLinkCandidates = ref<InlineLinkCandidate[]>([])
+const inlineLinkActiveIndex = ref(0)
+const inlineLinkPosition = ref({ left: 0, top: 0 })
+let activeInlineLinkContext: InlineLinkContext | null = null
+let inlineLinkLookupGen = 0
+let inlineLinkDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+const closeInlineLinkAutocomplete = (): void => {
+  if (
+    !inlineLinkVisible.value &&
+    inlineLinkCandidates.value.length === 0 &&
+    !activeInlineLinkContext &&
+    inlineLinkDebounceTimer === null
+  ) {
+    return
+  }
+  if (inlineLinkDebounceTimer !== null) {
+    clearTimeout(inlineLinkDebounceTimer)
+    inlineLinkDebounceTimer = null
+  }
+  inlineLinkLookupGen += 1
+  inlineLinkVisible.value = false
+  inlineLinkCandidates.value = []
+  inlineLinkActiveIndex.value = 0
+  activeInlineLinkContext = null
+}
+
+const applyInlineLinkCandidate = (candidate: InlineLinkCandidate): void => {
+  const ctx = activeInlineLinkContext
+  const instance = editor.value
+  if (!ctx || !instance || currentFile.value?.isReadOnly) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const sel = instance.getSelection() as {
+    start?: { block?: { text?: string; setCursor?: (s: number, e: number, u?: boolean) => void }; offset?: number }
+  } | null
+  const block = sel?.start?.block
+  const offset = typeof sel?.start?.offset === 'number' ? sel.start.offset : null
+  if (!block || typeof block.text !== 'string' || offset === null) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const before = block.text.slice(0, ctx.replaceStartOffset)
+  const after = block.text.slice(offset)
+  const suffix = after.startsWith(')') ? '' : ')'
+  const inserted = `${candidate.insertText}${suffix}`
+  block.text = `${before}${inserted}${after}`
+  const nextOffset = before.length + inserted.length
+  block.setCursor?.(nextOffset, nextOffset, true)
+  closeInlineLinkAutocomplete()
+}
+
+const refreshInlineLinkAutocomplete = async (changes: unknown): Promise<void> => {
+  if (currentFile.value?.isReadOnly || sourceCode.value) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const sel = changes as {
+    start?: { block?: { text?: string }; offset?: number }
+    end?: { offset?: number }
+  } | null
+  const text = sel?.start?.block?.text
+  const startOffset = sel?.start?.offset
+  const endOffset = sel?.end?.offset
+  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const ctx = detectInlineLinkContext(text.slice(0, startOffset))
+  if (!ctx) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const gen = ++inlineLinkLookupGen
+  activeInlineLinkContext = ctx
+
+  const domSel = window.getSelection?.()
+  if (domSel && domSel.rangeCount > 0) {
+    const rect = domSel.getRangeAt(0).getBoundingClientRect()
+    if (rect && (rect.left > 0 || rect.bottom > 0)) {
+      inlineLinkPosition.value = {
+        left: Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 356)),
+        top: Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 270))
+      }
+    }
+  }
+
+  const candidates = await lookupInlineLinkCandidates({
+    mode: ctx.mode,
+    query: ctx.query,
+    sourcePath: currentFile.value?.pathname,
+    markdown: currentFile.value?.markdown
+  })
+  if (gen !== inlineLinkLookupGen || activeInlineLinkContext !== ctx) return
+  if (candidates.length === 0) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  inlineLinkCandidates.value = candidates
+  inlineLinkActiveIndex.value = 0
+  inlineLinkVisible.value = true
+}
+
+const scheduleInlineLinkAutocomplete = (changes: unknown): void => {
+  if (currentFile.value?.isReadOnly || sourceCode.value) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const sel = changes as {
+    start?: { block?: { text?: string }; offset?: number }
+    end?: { offset?: number }
+  } | null
+  const text = sel?.start?.block?.text
+  const startOffset = sel?.start?.offset
+  const endOffset = sel?.end?.offset
+  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  if (!inlineLinkVisible.value) {
+    const lookbackStart = Math.max(0, startOffset - 120)
+    const tail = text.slice(lookbackStart, startOffset)
+    if (!tail.includes('(') && !tail.includes('[[')) {
+      if (
+        activeInlineLinkContext !== null ||
+        inlineLinkDebounceTimer !== null ||
+        inlineLinkCandidates.value.length > 0
+      ) {
+        closeInlineLinkAutocomplete()
+      }
+      return
+    }
+  }
+  if (!detectInlineLinkContext(text.slice(0, startOffset))) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  if (inlineLinkDebounceTimer !== null) {
+    clearTimeout(inlineLinkDebounceTimer)
+  }
+  inlineLinkDebounceTimer = setTimeout(() => {
+    inlineLinkDebounceTimer = null
+    refreshInlineLinkAutocomplete(changes).catch(() => undefined)
+  }, 130)
+}
+
+const handleInlineLinkKeydown = (event: KeyboardEvent): void => {
+  if (!inlineLinkVisible.value || inlineLinkCandidates.value.length === 0) return
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    event.stopPropagation()
+    inlineLinkActiveIndex.value = (inlineLinkActiveIndex.value + 1) % inlineLinkCandidates.value.length
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    event.stopPropagation()
+    inlineLinkActiveIndex.value =
+      (inlineLinkActiveIndex.value - 1 + inlineLinkCandidates.value.length) %
+      inlineLinkCandidates.value.length
+  } else if (event.key === 'Enter' || event.key === 'Tab') {
+    event.preventDefault()
+    event.stopPropagation()
+    const chosen = inlineLinkCandidates.value[inlineLinkActiveIndex.value]
+    if (chosen) applyInlineLinkCandidate(chosen)
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeInlineLinkAutocomplete()
+  }
+}
 const linkCompletionNeedsSave = ref(false)
 const linkCompletionWorkspaceAvailable = ref(false)
 const linkCompletionSubmitting = ref(false)
@@ -1950,6 +2138,28 @@ watch(footnote, (value, oldValue) => {
     applyRerenderingOptions({ footnote: value })
   }
 })
+
+const getKatexMacrosKey = (raw: unknown): string => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ''
+  const entries = Object.entries(raw as Record<string, unknown>)
+    .filter(([k, v]) => k.startsWith('\\') && typeof v === 'string')
+    .sort(([a], [b]) => a.localeCompare(b))
+  return entries.length > 0 ? JSON.stringify(entries) : ''
+}
+
+let lastAppliedKatexMacrosKey = getKatexMacrosKey(katexMacros.value)
+
+watch(
+  katexMacros,
+  (value) => {
+    const nextKey = getKatexMacrosKey(value)
+    if (nextKey === lastAppliedKatexMacrosKey) return
+    lastAppliedKatexMacrosKey = nextKey
+    if (editor.value) {
+      applyRerenderingOptions({ katexMacros: value })
+    }
+  }
+)
 
 watch(wordCountExcludeFrontmatter, (value, oldValue) => {
   if (value !== oldValue && !sourceCode.value && currentFile.value) {
@@ -4657,6 +4867,7 @@ onMounted(() => {
     frontmatterType: frontmatterType.value,
     superSubScript: superSubScript.value,
     footnote: footnote.value,
+    katexMacros: katexMacros.value,
     disableHtml: !isHtmlEnabled.value,
     virtualizeLargeDocuments: true,
     isGitlabCompatibilityEnabled: isGitlabCompatibilityEnabled.value,
@@ -5148,6 +5359,7 @@ onMounted(() => {
     }
 
     selectionChange.value = changes
+    scheduleInlineLinkAutocomplete(changes)
     // Persist the caret so a click/arrow-key move (which never fires
     // `json-change`) survives an in-session tab switch — `tab.cursor` is what
     // `handleFileChange` replays on re-activation. Cheap: serialized caret only.
@@ -5158,6 +5370,7 @@ onMounted(() => {
   })
 
   document.addEventListener('keyup', keyup)
+  editorRef.value?.addEventListener('keydown', handleInlineLinkKeydown, true)
 
   setEditorWidth(editorLineWidth.value)
   // The main process uses this milestone—not the earlier bootstrap handshake—
@@ -5199,6 +5412,8 @@ onBeforeUnmount(() => {
     viewStatePersistTimer = null
   }
   editorRef.value?.removeEventListener('paste', handlePassiveAiPasteCheck, true)
+  editorRef.value?.removeEventListener('keydown', handleInlineLinkKeydown, true)
+  closeInlineLinkAutocomplete()
   disposePasteCleaner?.()
   disposePasteCleaner = null
   const container = getScrollContainer()
