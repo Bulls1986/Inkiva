@@ -1,0 +1,13 @@
+{
+  "name": "@inkiva/doc-core",
+  "version": "0.1.0",
+  "description": "Pure Node/TS markdown document core utilities for Inkiva",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
