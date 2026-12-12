@@ -29,4 +29,11 @@ Inkiva 可通过已安装的应用可执行文件和命令行参数打开本地 
 /Applications/Inkiva.app/Contents/MacOS/Inkiva --version
 ~~~
 
+## 独立 `@inkiva/cli` 与只读 `stdio` `@inkiva/mcp`（v0.13.0）
+
+除桌面端命令行入口（`--wait`、`-` 标准输入管道、`--from-clipboard`、`file.md:line[:col]`）外，Inkiva 另提供零桌面包体膨胀的独立 CLI 与 MCP 工具：
+
+- **`@inkiva/cli`（`inkiva-cli`）**：支持 `outline <file>`、`section <file> <heading>`、`search <query> --root <dir>`、`tokens <path>`、`bundle <files...>`、`mcp serve` 与 `mcp install --client claude-code|cursor|codex`。
+- **`@inkiva/mcp`（`inkiva-mcp`）**：零外部依赖的只读 JSON-RPC 2.0 `stdio` MCP 服务（不常驻 HTTP 端口），执行 `inkiva-cli mcp install --client claude-code`（或 `cursor` / `codex`）即可一键完成配置写入。
+
 更多参数及平台限制见[英文命令行说明](https://www.inkiva.net/docs/cli/)。

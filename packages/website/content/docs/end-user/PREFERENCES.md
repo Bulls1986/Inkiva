@@ -163,3 +163,10 @@ The following entries are marked `--internal` in the schema. They have no settin
 | Key               | Type    | Default | Description                                                                    |
 | ----------------- | ------- | ------- | ------------------------------------------------------------------------------ |
 | watcherUsePolling | Boolean | `false` | Use polling for file changes; useful for network shares but more CPU-intensive. |
+
+### v0.13.0 Additions (KaTeX Macros & CSS Snippets)
+
+| Key | Type | Default | Description |
+| --- | --- | ------- | ----------- |
+| `katexMacros` | Object | `{}` | Global custom KaTeX LaTeX macro definitions applied across inline math, block math, and HTML/PDF export. |
+| `customCssSnippets` | Array | `[]` | Toggleable user CSS snippets plus safe imported Typora `.css` themes. |

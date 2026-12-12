@@ -90,3 +90,11 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 
 - **Live heading numbers (`editorAutoNumberingHeadings`)**: Off by default. When enabled in **Preferences → Editor**, renders AST-backed `H2–H6` numbers (skipping `H1`, matching PDF export) without modifying `.md` source files.
 - **Bottom overscroll (`editorBottomOverscroll`)**: Enabled by default (`100vh` bottom scroll space in WYSIWYG and Source Code modes; toggle off for a compact `64px` bottom margin).
+
+## Dual-pane split sync, CodeMirror 6, Slideshow & Spec Lint (v0.13.0)
+
+- **Editable split view & bidirectional sync**: Switch between **WYSIWYG + Source** (real-time bidirectional edit & scroll sync) and **Dual Document** side-by-side editing via the tab-bar split capsule, with a `25%–75%` draggable/keyboard splitter.
+- **CodeMirror 6 source mode & plain-text fast open**: Source Mode supports multi-cursor (`Cmd/Ctrl+D`), rectangular selection, and smart indent; `.json`, `.yaml`, `.yml`, `.toml`, and `.txt` files open directly in CM6 with byte-exact saves.
+- **Zero-vault link autocomplete, Frontmatter & templates**: Type `[text](`, `![](`, or `[text](#` for standard relative file/image/heading completion; edit simple YAML Frontmatter in a lossless property bar or create documents from local templates.
+- **Diagrams, tables, code blocks & `<details>`**: Hover Mermaid/KaTeX blocks for copy SVG/source, `ImageLightbox` zoom, and source edit; copy/fold code blocks; sort wide GFM tables; toggle `<details>/<summary>` interactively.
+- **Slideshow & Agent Spec Lint**: Present `---`-delimited documents in Slideshow mode (`G` jump, `F` fullscreen, `Esc` exit), and run built-in diagnostics on `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, and `.cursorrules`.

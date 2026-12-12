@@ -46,3 +46,5 @@ Earlier GEO-04/GEO-05 reports reflect their audit dates; GEO-06 supersedes the p
 
 - [US01 content safety](US01_CONTENT_SAFETY.md)
 - [Async geometry closure](geo-01-async-geometry-closure.md)
+- [v0.12.0 version bump](V0.12.0-VERSION-BUMP.md)
+- [v0.13.0 version bump](V0.13.0-VERSION-BUMP.md)

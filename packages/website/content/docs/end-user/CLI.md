@@ -32,3 +32,10 @@ If you prefer a manual shell setup on macOS, you can also create an alias:
 ```sh
 alias inkiva="/Applications/Inkiva.app/Contents/MacOS/Inkiva"
 ```
+
+## Standalone `@inkiva/cli` & `@inkiva/mcp` (v0.13.0)
+
+In addition to the desktop `inkiva` launcher (`--wait`, `-` stdin pipe, `--from-clipboard`, `file.md:line[:col]`), Inkiva ships standalone zero-bloat packages for AI coding tools:
+
+- **`@inkiva/cli` (`inkiva-cli`)**: `outline <file>`, `section <file> <heading>`, `search <query> --root <dir>`, `tokens <path>`, `bundle <files...>`, `mcp serve`, and `mcp install --client claude-code|cursor|codex`.
+- **`@inkiva/mcp` (`inkiva-mcp`)**: Read-only JSON-RPC 2.0 `stdio` MCP server (no background HTTP daemon). Run `inkiva-cli mcp install --client claude-code` (or `cursor` / `codex`) to register it automatically.

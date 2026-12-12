@@ -108,3 +108,7 @@ Inkiva includes **Inkiva Light**, **Inkiva Dark**, and **Inkiva Paper**. Choose 
 Open **File → Preferences** or the settings control at the bottom of the sidebar. Preferences can also be edited in `preferences.json` in the [application data directory](APPLICATION_DATA_DIRECTORY.md). The settings window groups general, theme, editor, and spelling options.
 
 ![Real Windows v0.8.0 Preferences dialog on the General page](../assets/inkiva-settings.png)
+
+## Navigation & Split View
+
+Inkiva remembers per-document scroll, fold, and mode state (`BL-046`), supports Back/Forward history (`Alt+Left` / `Alt+Right`), and provides an editable split view (`WYSIWYG + Source` or `Dual Document`) plus `---` Slideshow presentation mode.

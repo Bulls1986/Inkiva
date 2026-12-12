@@ -921,4 +921,6 @@ Renders to:
 
 ## Credits
 
+In Inkiva v0.13.0, native HTML `<details>/<summary>` collapsible blocks, YAML Frontmatter property bars, `---` slideshow slide separators, and custom global KaTeX macros are also supported directly in WYSIWYG mode.
+
 This markdown cheatsheet was created by [@jonschlinkert](https://twitter.com/jonschlinkert) and modified. The source can be found [here](https://gist.github.com/jonschlinkert/5854601).
