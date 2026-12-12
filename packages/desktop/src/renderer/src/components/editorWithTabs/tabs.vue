@@ -162,12 +162,13 @@ const { t } = useI18n()
 
 const { currentFile, tabs, tabLifecycle: tabLifecycles, pinnedTabIds, closedTabs } = storeToRefs(editorStore)
 const { splitEditor, splitMode, splitSyncScroll } = storeToRefs(layoutStore)
-const isWysiwygSourceDisabled = computed(() =>
-  Boolean(currentFile.value && shouldUseDegradedLargeDocumentMode(currentFile.value.markdown))
-)
+const isWysiwygSourceDisabled = computed(() => {
+  if (!splitEditor.value || !currentFile.value) return false
+  return shouldUseDegradedLargeDocumentMode(currentFile.value.markdown)
+})
 
 const openSplit = (): void => {
-  if (isWysiwygSourceDisabled.value) {
+  if (currentFile.value && shouldUseDegradedLargeDocumentMode(currentFile.value.markdown)) {
     layoutStore.SET_SPLIT_MODE('dual-document')
     return
   }

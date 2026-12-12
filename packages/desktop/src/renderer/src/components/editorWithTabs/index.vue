@@ -471,7 +471,7 @@ const primaryPaneStyle = computed(() => {
 })
 
 const editSyncCoordinator = new SplitEditSyncCoordinator({
-  initialMarkdown: props.markdown,
+  initialMarkdown: splitActive.value ? props.markdown : '',
   onSync: (target, nextMarkdown) => {
     const file = currentFile.value
     if (!file || !splitActive.value || splitMode.value !== 'wysiwyg-source') return
@@ -513,7 +513,21 @@ watch(
 watch(
   () => currentFile.value?.id,
   () => {
+    if (!splitActive.value || splitMode.value !== 'wysiwyg-source') return
     editSyncCoordinator.reset(props.markdown)
+  }
+)
+
+watch(
+  splitActive,
+  (active) => {
+    if (!active) return
+    if (typeof window !== 'undefined') {
+      windowWidth.value = window.innerWidth
+    }
+    if (splitMode.value === 'wysiwyg-source') {
+      editSyncCoordinator.reset(props.markdown)
+    }
   }
 )
 
@@ -605,6 +619,7 @@ const handleSplitterPointerDown = (event: PointerEvent): void => {
 }
 
 const handleWindowResize = (): void => {
+  if (!splitActive.value) return
   windowWidth.value = window.innerWidth
 }
 
