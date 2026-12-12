@@ -14,6 +14,16 @@ import { setBatchReplaceContext } from '../ipc/batchReplace'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { parseCliPathTarget } from '../cli/pathTarget'
+import {
+  consumeStdinTempFile,
+  formatStdinErrorMessage,
+  validateCliTextContent
+} from '../cli/stdinInput'
+import {
+  MainWaitSessionManager,
+  sendWaitCompletionError,
+  type CliAdditionalData
+} from '../cli/waitSession'
 import { normalizeAndResolvePath } from '../filesystem'
 import { normalizeMarkdownPath } from '../filesystem/markdown'
 import { registerKeyboardListeners } from '../keyboard'
@@ -101,6 +111,7 @@ class App {
   private _startupCoordinator: StartupPhaseCoordinator
   private _safeRestoreGuard: SafeRestoreGuard
   private _safeRestoreAttemptSessionId: string | null
+  private _waitSessionManager: MainWaitSessionManager
 
   /**
    * @param accessor The application accessor for application instances.
@@ -128,6 +139,18 @@ class App {
       createSafeRestoreStore(this._accessor.paths.userDataPath)
     )
     this._safeRestoreAttemptSessionId = null
+    this._waitSessionManager = new MainWaitSessionManager()
+    this._windowManager.on('tabClosed', (_windowId, pathname) => {
+      const key = canonicalPathKey(pathname)
+      if (key) {
+        this._waitSessionManager.markFileClosed(key)
+      }
+    })
+    this._windowManager.on('windowClosed', (windowId) => {
+      this._waitSessionManager.markWindowClosed(windowId, (fileKey) =>
+        this._isFileKeyOpenInAnyWindow(fileKey)
+      )
+    })
     this._accessor.shutdownCoordinator = new ShutdownCoordinator({
       getEditorWindows: () =>
         this._windowManager.getWindowsByType(WindowType.EDITOR).map(({ id }) => ({ id })),
@@ -182,29 +205,17 @@ class App {
    * The entry point into the application.
    */
   init(): void {
-    // Enable these features to use `backdrop-filter` css rules!
-    if (isOsx) {
-      app.commandLine.appendSwitch('enable-experimental-web-platform-features', 'true')
-    }
+    app.on('second-instance', (_event, argv, workingDirectory, additionalData) => {
+      void this._handleSecondInstance(argv, workingDirectory, additionalData)
+    })
 
-    app.on('second-instance', (_event, argv, workingDirectory) => {
-      const args = parseArgs(argv.slice(1)) as CliArgs
-
-      const paths = this._collectOpenPaths(args._, workingDirectory, true)
-      if (paths.length) {
-        this._openRequestCoordinator.enqueue({
-          source: 'second-instance',
-          newWindow: !!args['--new-window'],
-          paths
-        })
-      } else if (this._startupCompleted) {
-        this._windowManager.getActiveWindow()?.bringToFront()
-      }
+    app.on('before-quit', () => {
+      this._waitSessionManager.completeAll('app-quit', 0)
     })
 
     app.on('open-file', this.openFile) // macOS only
 
-    app.on('ready', this.ready)
+    void app.whenReady().then(() => this.ready())
 
     app.on('window-all-closed', () => {
       closeImagePathWatchers()
@@ -304,9 +315,17 @@ class App {
       })
     }
 
+    const initialWait = Boolean(args['--wait'])
+    const initialStdinTempPath =
+      typeof args.__stdinTempPath === 'string' ? args.__stdinTempPath : null
+    let initialDraftContent: string | null =
+      initialStdinTempPath !== null ? consumeStdinTempFile(initialStdinTempPath) : null
+    let hasInitialDraft = initialDraftContent !== null
+    const initialFromClipboard = !hasInitialDraft && Boolean(args['--from-clipboard'])
+
     // We should NOT restore the previous buffer or open a folder if the user just wants to double click to open a file
     let isRestorePathway = false
-    if (!this._openRequestCoordinator.hasPendingPaths()) {
+    if (!this._openRequestCoordinator.hasPendingPaths() && !hasInitialDraft && !initialFromClipboard) {
       if (startUpAction === 'restoreAll') {
         // Restore based off the previous buffer
         isRestorePathway = true
@@ -508,7 +527,22 @@ class App {
           // loading its files into the shell. This prevents a queued request
           // from being overwritten by the eventual `load-state` message.
           await restoreEditor.applyRestorePlan(useSafeRestore ? createBlankRestorePlan() : restorePlan)
-        } else if (this._openRequestCoordinator.hasPendingPaths()) {
+        } else if (this._openRequestCoordinator.hasPendingPaths() || hasInitialDraft || initialFromClipboard) {
+          if (initialFromClipboard) {
+            const clipRes = await this._readValidatedClipboardText()
+            if (!clipRes.ok) {
+              log.error(clipRes.errorMessage)
+              process.stderr.write(`${clipRes.errorMessage}\n`)
+              if (initialWait) {
+                app.exit(1)
+                return
+              }
+            } else {
+              initialDraftContent = clipRes.content
+              hasInitialDraft = true
+            }
+          }
+
           // Explicit startup/open-file request takes precedence over recovery.
           // Create the shell before clearing stale recovery files so cleanup
           // cannot delay first paint.
@@ -518,11 +552,44 @@ class App {
           const startupFiles = (startupRequest?.paths ?? [])
             .filter(({ isDir }) => !isDir)
             .map(({ path: pathname }) => pathname)
-          const editor = this._createEditorWindow(startupDirectory, startupFiles)
-          this._startupOpenTarget = editor
-          editor.once('window-shell-visible', () => {
-            editorBufferStore.clearBufferStoresWithAllSaved()
-          })
+          const trackedWindowIds: number[] = []
+
+          if (startupFiles.length > 0 || startupDirectory) {
+            const editor = this._createEditorWindow(startupDirectory, startupFiles)
+            this._startupOpenTarget = editor
+            editor.once('window-shell-visible', () => {
+              editorBufferStore.clearBufferStoresWithAllSaved()
+            })
+            if (hasInitialDraft) {
+              const draftEditor = this._createEditorWindow(null, [], [initialDraftContent ?? ''])
+              if (initialWait && draftEditor.id != null) {
+                trackedWindowIds.push(draftEditor.id)
+              }
+            }
+          } else if (hasInitialDraft) {
+            const draftEditor = this._createEditorWindow(null, [], [initialDraftContent ?? ''])
+            draftEditor.once('window-shell-visible', () => {
+              editorBufferStore.clearBufferStoresWithAllSaved()
+            })
+            if (initialWait && draftEditor.id != null) {
+              trackedWindowIds.push(draftEditor.id)
+            }
+          } else if (this._windowManager.windowCount === 0) {
+            this._createEditorWindow()
+          }
+
+          if (initialWait) {
+            const fileKeys = startupFiles
+              .map((p) => canonicalPathKey(p))
+              .filter((k): k is string => Boolean(k))
+            if (fileKeys.length > 0 || trackedWindowIds.length > 0) {
+              this._waitSessionManager.registerSession({
+                fileKeys,
+                windowIds: trackedWindowIds,
+                onComplete: () => app.quit()
+              })
+            }
+          }
         } else {
           this._createEditorWindow()
         }
@@ -582,6 +649,121 @@ class App {
   }
 
   // --- private --------------------------------
+
+  private async _handleSecondInstance(
+    argv: string[],
+    workingDirectory: string,
+    additionalData: unknown
+  ): Promise<void> {
+    const args = parseArgs(argv.slice(1)) as CliArgs
+    const cliData = (additionalData ?? {}) as CliAdditionalData
+    const positionalArgs = (args._ ?? []).filter((item) => item !== '-')
+    const paths = this._collectOpenPaths(positionalArgs, workingDirectory, true)
+    const isWait = Boolean(cliData.wait ?? args['--wait'])
+    const waitSocketPath = cliData.waitSocketPath
+
+    let draftContent: string | null = null
+    let hasDraftRequest = false
+    if (cliData.stdinTempPath) {
+      const consumed = consumeStdinTempFile(cliData.stdinTempPath)
+      if (consumed !== null) {
+        draftContent = consumed
+        hasDraftRequest = true
+      }
+    } else if (cliData.fromClipboard || args['--from-clipboard']) {
+      const clipRes = await this._readValidatedClipboardText()
+      if (!clipRes.ok) {
+        log.error(clipRes.errorMessage)
+        if (waitSocketPath) {
+          sendWaitCompletionError(waitSocketPath, 1)
+        }
+        return
+      }
+      draftContent = clipRes.content
+      hasDraftRequest = true
+    }
+
+    if (isWait && waitSocketPath) {
+      const fileKeys = paths
+        .filter((p) => !p.isDir)
+        .map((p) => canonicalPathKey(p.path))
+        .filter((k): k is string => Boolean(k))
+      const trackedWindowIds: number[] = []
+
+      if (hasDraftRequest) {
+        const draftEditor = this._openDraftContent(draftContent ?? '', true)
+        if (draftEditor?.id != null) {
+          trackedWindowIds.push(draftEditor.id)
+        }
+      }
+
+      if (paths.length) {
+        this._openRequestCoordinator.enqueue({
+          source: 'second-instance',
+          newWindow: !!args['--new-window'],
+          paths
+        })
+      }
+
+      this._waitSessionManager.registerSession({
+        waitSocketPath,
+        fileKeys,
+        windowIds: trackedWindowIds
+      })
+      return
+    }
+
+    if (hasDraftRequest) {
+      this._openDraftContent(draftContent ?? '', !!args['--new-window'])
+    }
+
+    if (paths.length) {
+      this._openRequestCoordinator.enqueue({
+        source: 'second-instance',
+        newWindow: !!args['--new-window'],
+        paths
+      })
+    } else if (!hasDraftRequest && this._startupCompleted) {
+      this._windowManager.getActiveWindow()?.bringToFront()
+    }
+  }
+
+  private _isFileKeyOpenInAnyWindow(fileKey: string): boolean {
+    for (const { win } of this._windowManager.getWindowsByType(WindowType.EDITOR)) {
+      if ((win as EditorWindow).hasPath(fileKey)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private async _readValidatedClipboardText(): Promise<
+    { ok: true; hasContent: boolean; content: string } | { ok: false; errorMessage: string }
+  > {
+    const raw = await clipboard.readText()
+    if (!raw) {
+      return { ok: true, hasContent: false, content: '' }
+    }
+    const validated = validateCliTextContent(raw)
+    if (!validated.ok) {
+      return { ok: false, errorMessage: formatStdinErrorMessage(validated.errorCode) }
+    }
+    return { ok: true, hasContent: true, content: validated.content }
+  }
+
+  private _openDraftContent(content: string, newWindow: boolean): EditorWindow | null {
+    if (!newWindow) {
+      const activeEditor = this._windowManager.getActiveEditor() as EditorWindow | undefined
+      if (activeEditor) {
+        activeEditor.openUntitledTab(true, content)
+        activeEditor.bringToFront()
+        return activeEditor
+      }
+    }
+    const editor = this._createEditorWindow(null, [], [content])
+    editor.bringToFront()
+    return editor
+  }
 
   private _collectOpenPaths(
     pathnames: readonly string[],

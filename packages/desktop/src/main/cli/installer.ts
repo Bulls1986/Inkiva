@@ -66,6 +66,17 @@ export function buildWindowsShimContent(execPath: string, appVersion: string): s
     `  echo Inkiva ${appVersion}`,
     '  exit /b 0',
     ')',
+    'set "_INKIVA_SYNC=0"',
+    'for %%A in (%*) do (',
+    '  if "%%~A"=="-w" set "_INKIVA_SYNC=1"',
+    '  if "%%~A"=="--wait" set "_INKIVA_SYNC=1"',
+    '  if "%%~A"=="--from-clipboard" set "_INKIVA_SYNC=1"',
+    '  if "%%~A"=="-" set "_INKIVA_SYNC=1"',
+    ')',
+    'if "%_INKIVA_SYNC%"=="1" (',
+    `  "${execPath}" %*`,
+    '  exit /b %ERRORLEVEL%',
+    ')',
     `start "" "${execPath}" %*`,
     ''
   ].join('\r\n')

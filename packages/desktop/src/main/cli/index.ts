@@ -23,12 +23,17 @@ const cli = (): ParsedArgs => {
         inkiva README.md
         inkiva docs/spec.md:42
         inkiva docs/spec.md:42:5
+        inkiva --wait README.md
+        claude -p "draft" | inkiva -
 
   Available commands:
 
         --debug                   Enable debug mode
         --safe                    Disable plugins and other user configuration
     -n, --new-window              Open a new window on second-instance
+    -w, --wait                    Wait for opened files or draft window to close before exiting
+        --from-clipboard          Open clipboard text as an untitled draft
+        -                         Read Markdown content from standard input
         --user-data-dir           Change the user data directory
         --disable-gpu             Disable GPU hardware acceleration
         --disable-spellcheck      Disable built-in spellchecker
