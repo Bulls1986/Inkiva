@@ -154,8 +154,6 @@
       "unfoldAll": "Unfold All Sections",
       "navigateBack": "Navigate Back",
       "navigateForward": "Navigate Forward",
-      "slideshowStart": "Start Slideshow",
-      "slideshowFromCursor": "Start Slideshow from Cursor",
       "splitEditor": "Split Editor",
       "commandPalette": "Command Palette",
       "sourceCodeMode": "Source Code Mode",
