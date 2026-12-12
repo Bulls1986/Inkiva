@@ -87,11 +87,17 @@ describe('BL-037 & BL-041: StatusBar token estimator, GotoLine, and AI paste UI 
       path.join(rendererRoot, 'components/editorWithTabs/AiPasteCleanToast.vue'),
       'utf8'
     )
+    const gotoLineSrc = await fs.readFile(
+      path.join(rendererRoot, 'components/editorWithTabs/GotoLineDialog.vue'),
+      'utf8'
+    )
 
     expect(statusBarSrc).toContain('estimateTokensHeuristic')
     expect(statusBarSrc).toContain('formatPathLineRef')
     expect(statusBarSrc).toContain('TOKEN_ESTIMATE_DEBOUNCE_MS = 600')
     expect(statusBarSrc).toContain('TOKEN_CACHE_MAX_ENTRIES = 32')
+    expect(statusBarSrc).toContain('MAX_IDLE_DEFERS = 8')
+    expect(statusBarSrc).toContain('isUnmounted')
     expect(statusBarSrc).toContain('tokenEstimateCache')
     expect(statusBarSrc).toContain('tokenEstimateCache.clear()')
     expect(statusBarSrc).toContain('cached.markdown === markdown')
@@ -117,6 +123,8 @@ describe('BL-037 & BL-041: StatusBar token estimator, GotoLine, and AI paste UI 
     expect(toastSrc).toContain('8000')
     expect(toastSrc).toContain('mouseenter')
     expect(toastSrc).toContain('mouseleave')
+
+    expect(gotoLineSrc).toContain('immediate: true')
   })
 
   it('replaces pasted text with LF normalization and falls back to common prefix/suffix diff on Muya re-serialization', () => {

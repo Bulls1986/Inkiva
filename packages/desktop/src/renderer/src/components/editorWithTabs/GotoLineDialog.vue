@@ -95,7 +95,8 @@ watch(
         inputRef.value?.select()
       }).catch(() => undefined)
     }
-  }
+  },
+  { immediate: true }
 )
 
 watch(rawInput, () => {

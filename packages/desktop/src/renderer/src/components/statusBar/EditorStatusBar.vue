@@ -424,6 +424,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   document.removeEventListener('pointerdown', handleDocumentPointerDown, false)
   document.removeEventListener('keydown', handleDocumentKeyDown, false)
   disposeDictListener?.()
@@ -438,10 +439,12 @@ onBeforeUnmount(() => {
 
 const TOKEN_CACHE_MAX_ENTRIES = 32
 const TOKEN_ESTIMATE_DEBOUNCE_MS = 600
+const MAX_IDLE_DEFERS = 8
 
 const estimatedTokens = ref(0)
 const copiedPathRef = ref(false)
 const tokenEstimateCache = new Map<string, { markdown: string; tokens: number }>()
+let isUnmounted = false
 let tokenEstimateTimer: ReturnType<typeof setTimeout> | null = null
 let tokenEstimateIdleId: number | null = null
 let tokenEstimateFallbackTimer: ReturnType<typeof setTimeout> | null = null
@@ -482,6 +485,7 @@ watch(
     () => currentFile.value?.markdown ?? ''
   ],
   ([tabId, markdown]) => {
+    if (isUnmounted) return
     clearScheduledTokenEstimate()
     const cached = tokenEstimateCache.get(tabId)
     if (cached && cached.markdown === markdown) {
@@ -492,9 +496,12 @@ watch(
     }
     tokenEstimateTimer = setTimeout(() => {
       tokenEstimateTimer = null
+      if (isUnmounted) return
+      let idleDefers = 0
       const runEstimate = (): void => {
         tokenEstimateIdleId = null
         tokenEstimateFallbackTimer = null
+        if (isUnmounted) return
         const tokens = estimateTokensHeuristic(markdown).tokens
         setTokenEstimateCache(tabId, markdown, tokens)
         const activeTabId = currentFile.value?.id ?? '__default__'
@@ -504,9 +511,12 @@ watch(
         }
       }
       const scheduleIdleEstimate = (): void => {
+        if (isUnmounted) return
         if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
           tokenEstimateIdleId = window.requestIdleCallback((deadline) => {
-            if (!deadline.didTimeout && deadline.timeRemaining() < 6) {
+            if (isUnmounted) return
+            if (!deadline.didTimeout && deadline.timeRemaining() < 6 && idleDefers < MAX_IDLE_DEFERS) {
+              idleDefers += 1
               scheduleIdleEstimate()
               return
             }
