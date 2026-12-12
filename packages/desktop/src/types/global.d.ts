@@ -99,6 +99,11 @@ import type {
   CssSnippetItem,
   CssSnippetSaveInput
 } from '@shared/types/cssSnippets'
+import type {
+  ImageExportEstimate,
+  ImageExportRequest,
+  ImageExportResult
+} from '@shared/types/imageExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 
 declare global {
@@ -396,6 +401,15 @@ declare global {
     importTypora(): Promise<CssSnippetImportResult>
   }
 
+  interface ImageExportAPI {
+    estimateLongPng(request: {
+      html: string
+      baseDir?: string | null
+      options: ImageExportRequest['options']
+    }): Promise<ImageExportEstimate>
+    exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
+  }
+
   interface CliAPI {
     getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
     install(options?: CliInstallOptions): Promise<CliActionResult>
@@ -455,6 +469,7 @@ declare global {
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
     cssSnippets: CssSnippetsAPI
+    imageExport: ImageExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI

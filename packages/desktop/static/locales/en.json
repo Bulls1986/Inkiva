@@ -25,6 +25,7 @@
       "export": "Export",
       "exportHtml": "Export as HTML",
       "exportPdf": "Export as PDF",
+      "exportLongPng": "Export as Long PNG",
       "quickExportPdf": "Quick Export PDF (Last Settings)",
       "exportAgain": "Export Again",
       "import": "Import",
@@ -1690,5 +1691,31 @@
       "repair-broken-table": "Table lines",
       "strip-ai-citations": "AI citations"
     }
+  },
+  "lightbox": {
+    "title": "Image Lightbox",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "actualSize": "Actual size (1:1)",
+    "fitScreen": "Fit",
+    "close": "Close"
+  },
+  "imageExport": {
+    "title": "Export as Long PNG",
+    "widthLabel": "Canvas Width",
+    "widthDesktop": "Desktop (860px)",
+    "widthMobile": "Mobile (430px)",
+    "paddingLabel": "Page Padding",
+    "paddingCompact": "Compact (24px)",
+    "paddingComfortable": "Comfortable (40px)",
+    "themeLabel": "Background Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themePaper": "Paper",
+    "estimateLabel": "Estimated Size",
+    "estimating": "Estimating dimensions...",
+    "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
+    "tallWarning": "Very tall document ({height} px). Exported image may be large or split automatically above 16,000 px.",
+    "exportButton": "Export PNG..."
   }
 }

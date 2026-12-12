@@ -25,6 +25,7 @@
       "export": "导出",
       "exportHtml": "导出为 HTML",
       "exportPdf": "导出为 PDF",
+      "exportLongPng": "导出为长图 PNG",
       "quickExportPdf": "沿用上次设置快速导出 PDF",
       "exportAgain": "再次导出",
       "import": "导入",
@@ -1690,5 +1691,31 @@
       "repair-broken-table": "断行表格",
       "strip-ai-citations": "AI 引用角标"
     }
+  },
+  "lightbox": {
+    "title": "图片灯箱",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "actualSize": "实际大小 (1:1)",
+    "fitScreen": "适应屏幕",
+    "close": "关闭"
+  },
+  "imageExport": {
+    "title": "导出为长图 PNG",
+    "widthLabel": "画布宽度",
+    "widthDesktop": "桌面宽版 (860px)",
+    "widthMobile": "移动竖版 (430px)",
+    "paddingLabel": "纸张留白",
+    "paddingCompact": "紧凑 (24px)",
+    "paddingComfortable": "舒适 (40px)",
+    "themeLabel": "背景主题",
+    "themeLight": "浅色",
+    "themeDark": "深色",
+    "themePaper": "纸张",
+    "estimateLabel": "预估尺寸",
+    "estimating": "正在估算尺寸...",
+    "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
+    "tallWarning": "文档较长（约 {height} px），导出图片体积可能较大；超过 16,000 px 将自动分段导出。",
+    "exportButton": "导出 PNG..."
   }
 }

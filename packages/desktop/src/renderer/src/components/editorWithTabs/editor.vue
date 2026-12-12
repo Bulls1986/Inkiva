@@ -7,6 +7,7 @@
     <div
       ref="editorRef"
       class="editor-component"
+      @dblclick="handleEditorDblClick"
     />
     <component
       :is="epDialog"
@@ -115,6 +116,12 @@
       </span>
       <div ref="imageViewerRef" />
     </div>
+    <ImageLightbox
+      :visible="lightboxVisible"
+      :src="lightboxSrc"
+      :alt="lightboxAlt"
+      @close="closeImageLightbox"
+    />
     <component
       :is="epDialog"
       v-model="dialogTableVisible"
@@ -381,6 +388,7 @@ import type { NavigationLocation } from '@/services/navigation/navigationHistory
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
+const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -844,6 +852,33 @@ const maybeConsumePendingBrokenLinkRepair = (documentId: string | undefined): vo
 const isShowClose = ref(false)
 const dialogTableVisible = ref(false)
 const imageViewerVisible = ref<boolean | null>(null)
+const lightboxVisible = ref(false)
+const lightboxSrc = ref('')
+const lightboxAlt = ref('')
+
+const openImageLightbox = (src: string, alt = '') => {
+  lightboxSrc.value = src
+  lightboxAlt.value = alt
+  lightboxVisible.value = true
+}
+
+const closeImageLightbox = () => {
+  lightboxVisible.value = false
+  nextTick(() => {
+    editor.value?.focus()
+  })
+}
+
+const handleEditorDblClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null
+  const img = target?.closest('img')
+  if (!img) return
+  const src = img.getAttribute('src') || img.currentSrc
+  if (!src) return
+  event.preventDefault()
+  event.stopPropagation()
+  openImageLightbox(src, img.getAttribute('alt') ?? '')
+}
 const tableChecker = reactive({
   rows: 4,
   columns: 3
@@ -2952,7 +2987,7 @@ const handleExport = async (options: unknown) => {
   const opts = options as ExportOptions
   const { type, headerFooterStyled, htmlTitle } = opts
 
-  if (!/^pdf|print|styledHtml$/.test(type)) {
+  if (!/^pdf|print|styledHtml|longPng$/.test(type)) {
     throw new Error(`Invalid type to export: "${type}".`)
   }
 
@@ -3010,6 +3045,46 @@ const handleExport = async (options: unknown) => {
       // PDF never renders in the editor window and never writes directly: it
       // goes through the preview artifact pipeline (P1-P4, P7).
       await handleExportPreview(opts)
+      break
+    }
+    case 'longPng': {
+      try {
+        const html = await exportStyledHTML(editor.value, markdown, {
+          title: currentFile.value?.filename || '',
+          printOptimization: false,
+          extraCss,
+          toc: htmlToc,
+          dir: props.textDirection
+        })
+        const imageExportOptions = (opts as {
+          imageExportOptions?: {
+            widthPreset: 860 | 430
+            paddingPx: 24 | 40
+            themeMode: 'light' | 'dark' | 'paper'
+            dpr?: number
+          }
+        }).imageExportOptions ?? {
+          widthPreset: 860,
+          paddingPx: 24,
+          themeMode: 'light',
+          dpr: 2
+        }
+        await window.imageExport.exportLongPng({
+          html,
+          baseDir: pathname ? window.path.dirname(pathname) : null,
+          title: currentFile.value?.filename,
+          pathname: pathname ?? undefined,
+          options: imageExportOptions
+        })
+      } catch (err) {
+        log.error('Failed to export long PNG:', err)
+        notice.notify({
+          title: t('editor.export.failed', { type: 'PNG' }),
+          type: 'error',
+          message:
+            (err as { message?: string } | null | undefined)?.message ?? t('editor.export.error')
+        })
+      }
       break
     }
     case 'print': {
@@ -3209,6 +3284,38 @@ const handleExportPreviewRequest = async (options: unknown): Promise<void> => {
       type: 'error',
       message: t('editor.export.errorExporting', { type: 'PDF' })
     })
+  }
+}
+
+const handleLongPngEstimateRequest = async (payload: unknown) => {
+  const req = payload as {
+    options: {
+      widthPreset: 860 | 430
+      paddingPx: 24 | 40
+      themeMode: 'light' | 'dark' | 'paper'
+      dpr?: number
+    }
+    callback: (estimate: unknown) => void
+  }
+  if (!req?.callback) return
+  try {
+    const markdown = getCurrentRevisionMarkdownSnapshot()
+    const pathname = (currentFile.value as unknown as { pathname?: string } | null)?.pathname ?? null
+    const html = await exportStyledHTML(editor.value, markdown, {
+      title: currentFile.value?.filename || '',
+      printOptimization: false,
+      extraCss: '',
+      toc: '',
+      dir: props.textDirection
+    })
+    const estimate = await window.imageExport.estimateLongPng({
+      html,
+      baseDir: pathname ? window.path.dirname(pathname) : null,
+      options: req.options
+    })
+    req.callback(estimate)
+  } catch {
+    req.callback(null)
   }
 }
 
@@ -4776,6 +4883,7 @@ onMounted(() => {
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)
+  registerBusHandler('long-png-estimate-request', handleLongPngEstimateRequest)
   registerBusHandler('print-service-clearup', handlePrintServiceClearup)
   registerBusHandler('paragraph', handleEditParagraph)
   registerBusHandler('format', handleInlineFormat)

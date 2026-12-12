@@ -1,6 +1,8 @@
 import type { ExportType } from './files'
 import type { BrokenMarkdownLinkFinding } from './documentIntelligence'
 
+import type { ImageExportEstimate } from './imageExport'
+
 export type ExportDialogType = 'print' | ExportType
 
 /**
@@ -244,6 +246,15 @@ export type BusEvents = {
   'show-command-palette': RendererCommandLike | null | undefined
   'source-mode-exit-readiness': SourceModeExitReadinessRequest
   showExportDialog: ExportDialogType | ExportDialogRequest
+  'long-png-estimate-request': {
+    options: {
+      widthPreset: 860 | 430
+      paddingPx: 24 | 40
+      themeMode: 'light' | 'dark' | 'paper'
+      dpr?: number
+    }
+    callback: (estimate: ImageExportEstimate | null) => void
+  }
   'SIDEBAR::copy-cut': SidebarClipboardType
   'SIDEBAR::new': SidebarCreateType
   'SIDEBAR::paste': undefined
