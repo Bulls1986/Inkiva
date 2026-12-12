@@ -93,7 +93,10 @@ const handleActionClick = (act: FileNotificationAction) => {
   position: relative;
   display: flex;
   flex-direction: row;
-  max-height: 100px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  max-height: none;
   margin: 8px 10px 0;
   background: var(--surface-elevated);
   color: var(--text-primary);
@@ -102,7 +105,6 @@ const handleActionClick = (act: FileNotificationAction) => {
   border-radius: var(--radius-md);
   padding: 8px 10px;
   user-select: none;
-  overflow: hidden;
   transition: background-color var(--motion-normal), border-color var(--motion-normal), color var(--motion-normal);
   &.warn {
     border-left-color: var(--color-warning);
@@ -147,6 +149,7 @@ const handleActionClick = (act: FileNotificationAction) => {
   & .action-buttons {
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
   }
@@ -168,8 +171,12 @@ const handleActionClick = (act: FileNotificationAction) => {
   }
   & .notification-action-btn.is-primary {
     color: var(--text-on-accent, #ffffff);
-    background: var(--color-accent);
-    border-color: var(--color-accent);
+    background: var(--color-accent-solid);
+    border-color: var(--color-accent-solid);
+  }
+  & .notification-action-btn.is-primary:hover {
+    background: var(--color-accent-solid-hover);
+    border-color: var(--color-accent-solid-hover);
   }
 }
 </style>

@@ -461,9 +461,17 @@
                 :aria-label="t('sideBar.documentIntelligence.preview')"
                 @click="openHistoryPreview(entry)"
               >
-                <span class="document-intelligence__item-title">{{
-                  formatDate(entry.createdAt)
-                }}</span>
+                <span class="checkpoint-title-row">
+                  <span class="document-intelligence__item-title">{{
+                    formatDate(entry.createdAt)
+                  }}</span>
+                  <span
+                    v-if="entry.reason === 'external-sync'"
+                    class="external-sync-badge"
+                  >
+                    {{ historyReason(entry.reason) }}
+                  </span>
+                </span>
                 <span class="document-intelligence__item-detail">
                   {{ historyReason(entry.reason) }} · {{ formatSize(entry.size) }}
                 </span>
@@ -978,6 +986,17 @@ const openBacklink = (backlink: MarkdownBacklink, insideLink = false): void => {
   color: var(--text-primary);
   background: var(--surface-selected);
   border: 1px solid var(--border-subtle);
+}
+
+.external-sync-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-accent-text);
+  background: var(--color-info-soft);
+  border: 1px solid color-mix(in srgb, var(--color-accent-text) 25%, transparent);
 }
 
 .checkpoint-delete-confirm {

@@ -717,7 +717,7 @@ onBeforeUnmount(() => {
 
 .history-diff-dialog__confirm-readonly {
   margin-top: 4px;
-  color: var(--color-warning, #d97706);
+  color: var(--color-warning-text);
   font-weight: 500;
 }
 

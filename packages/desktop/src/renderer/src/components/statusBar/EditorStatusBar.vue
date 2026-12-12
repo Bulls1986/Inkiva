@@ -543,6 +543,7 @@ const exitSourceMode = (): void => {
 .statusbar-readonly-pill {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
@@ -550,13 +551,14 @@ const exitSourceMode = (): void => {
   background: transparent;
   color: var(--text-secondary);
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .statusbar-readonly-pill.is-readonly {
-  color: var(--color-warning, #d97706);
-  border-color: var(--color-warning, #d97706);
-  background: color-mix(in srgb, var(--color-warning, #d97706) 10%, transparent);
+  color: var(--color-warning-text);
+  border-color: var(--color-warning-text);
+  background: var(--color-warning-soft);
 }
 
 .statusbar-readonly-pill:disabled {
@@ -567,34 +569,57 @@ const exitSourceMode = (): void => {
 .statusbar-readonly-hint {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  max-width: 240px;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-warning, #d97706);
-  background: color-mix(in srgb, var(--color-warning, #d97706) 14%, transparent);
+  border: 1px solid var(--color-warning-text);
+  background: var(--color-warning-soft);
   color: var(--text-primary);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
+}
+
+.statusbar-readonly-hint > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .statusbar-external-sync {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 280px;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  background: var(--color-info-soft);
   color: var(--text-primary);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.statusbar-external-sync > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .statusbar-sync-link {
+  flex: 0 0 auto;
   border: 0;
   background: transparent;
   padding: 0;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   font-weight: 600;
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
   text-decoration: underline;
 }

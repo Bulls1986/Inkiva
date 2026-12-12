@@ -472,6 +472,13 @@ onBeforeUnmount(() => {
       margin-right: 3px;
       color: var(--icon-secondary);
     }
+    & > .readonly-indicator {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      margin-right: 4px;
+      color: var(--color-warning-text);
+    }
     & > .tab-filename {
       min-width: 0;
     }
