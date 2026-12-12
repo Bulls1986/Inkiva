@@ -1722,5 +1722,33 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "Very tall document ({height} px). Exported image may be large or split automatically above 16,000 px.",
     "exportButton": "Export PNG..."
+  },
+  "agentsLint": {
+    "commandTitle": "Agent Spec Lint: Toggle Diagnostics",
+    "panelTitle": "Agent Spec Lint",
+    "refresh": "Re-check",
+    "close": "Close",
+    "metrics": "~{tokens} tokens · {lines} lines",
+    "checkingRoutes": "Checking routes...",
+    "errorCount": "{count} errors",
+    "warningCount": "{count} warnings",
+    "infoCount": "{count} info",
+    "notAgentSpec": "Current file is not an Agent spec (AGENTS.md, CLAUDE.md, SKILL.md, or .cursorrules).",
+    "allClear": "All checks passed. Spec looks healthy and concise.",
+    "lineNumber": "Line {line}",
+    "badgeIdle": "Spec Lint",
+    "badgeOk": "Spec OK",
+    "badgeIssues": "Spec: {errors}E {warnings}W",
+    "badgeTooltip": "Toggle Agent Spec Lint diagnostics panel",
+    "rules": {
+      "tokenBudgetError": "Document exceeds {threshold} tokens (~{tokens} tokens), which risks context bloat.",
+      "tokenBudgetWarning": "Document is large (~{tokens} tokens, {lines} lines); keep agent specs concise.",
+      "skillFrontmatterMissing": "SKILL.md must start with YAML frontmatter containing \"name\" and \"description\".",
+      "skillFrontmatterField": "SKILL.md frontmatter requires a non-empty \"{field}\" field.",
+      "brokenRelativeRoute": "Relative path target not found: {target}",
+      "duplicateHeading": "Duplicate heading \"{heading}\" (first defined on line {firstLine}).",
+      "conflictingDirective": "Line {line} contains potentially conflicting absolute directives.",
+      "structureCompleteness": "Consider adding explicit sections for: {sections}."
+    }
   }
 }

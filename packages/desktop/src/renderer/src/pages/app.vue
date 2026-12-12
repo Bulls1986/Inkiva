@@ -51,6 +51,7 @@
       </div>
 
       <review-annotation-panel v-if="init && reviewPanelOpen" />
+      <agents-lint-panel v-else-if="init && agentsLintPanelOpen" />
       <aside
         v-else-if="init && dualLayout.showRightOutline"
         class="right-pinned-outline"
@@ -137,6 +138,7 @@ import { useRecentDocumentsStore } from '@/store/recentDocuments'
 import { useNotificationStore } from '@/store/notification'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
+import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { rendererPerformance } from '@/services/performance/runtime'
 
@@ -168,6 +170,9 @@ const ReviewAnnotationOverlay = defineAsyncComponent(
 const ReviewAnnotationPanel = defineAsyncComponent(
   () => import('@/components/reviewAnnotations/ReviewAnnotationPanel.vue')
 )
+const AgentsLintPanel = defineAsyncComponent(
+  () => import('@/components/agentsLint/AgentsLintPanel.vue')
+)
 const ContextBundleDrawer = defineAsyncComponent(
   () => import('@/components/contextBundle/ContextBundleDrawer.vue')
 )
@@ -187,6 +192,19 @@ const notificationStore = useNotificationStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
+const agentsLintStore = useAgentsLintStore()
+const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
+
+watch(agentsLintPanelOpen, (open) => {
+  if (open && reviewAnnotationsStore.panelOpen) {
+    reviewAnnotationsStore.closePanel()
+  }
+})
+watch(reviewPanelOpen, (open) => {
+  if (open && agentsLintStore.panelOpen) {
+    agentsLintStore.closePanel()
+  }
+})
 const updaterStore = useUpdaterStore()
 
 const handleReviewFileChanged = (payload: { id?: string | null; markdown?: string }): void => {
@@ -417,6 +435,13 @@ onMounted(async () => {
       showContextBundleDrawer.value = true
     }
   })
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'agents-lint.toggle',
+    description: t('agentsLint.commandTitle'),
+    execute: async () => {
+      agentsLintStore.togglePanel()
+    }
+  })
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   handleAppWindowResize()
@@ -435,6 +460,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   updaterStore.dispose()
+  agentsLintStore.dispose()
   documentIntelligenceStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
   window.removeEventListener('dragover', handleDragOver, false)

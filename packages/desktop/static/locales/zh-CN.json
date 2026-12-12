@@ -1722,5 +1722,33 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "文档较长（约 {height} px），导出图片体积可能较大；超过 16,000 px 将自动分段导出。",
     "exportButton": "导出 PNG..."
+  },
+  "agentsLint": {
+    "commandTitle": "规范体检：切换 Agent 规范诊断面板",
+    "panelTitle": "Agent 规范体检",
+    "refresh": "重新检测",
+    "close": "关闭",
+    "metrics": "约 {tokens} tokens · {lines} 行",
+    "checkingRoutes": "正在校验路由...",
+    "errorCount": "{count} 错误",
+    "warningCount": "{count} 警告",
+    "infoCount": "{count} 提示",
+    "notAgentSpec": "当前文档不是 Agent 规范文件（AGENTS.md / CLAUDE.md / SKILL.md / .cursorrules）。",
+    "allClear": "全部检查通过，规范结构清晰精简。",
+    "lineNumber": "第 {line} 行",
+    "badgeIdle": "规范体检",
+    "badgeOk": "规范通过",
+    "badgeIssues": "规范: {errors}错 {warnings}警",
+    "badgeTooltip": "打开或收起 Agent 规范诊断面板",
+    "rules": {
+      "tokenBudgetError": "文档超过 {threshold} tokens（约 {tokens} tokens），可能导致上下文膨胀。",
+      "tokenBudgetWarning": "文档偏大（约 {tokens} tokens，{lines} 行），建议保持 Agent 规范精简。",
+      "skillFrontmatterMissing": "SKILL.md 必须以包含 \"name\" 与 \"description\" 的 YAML Frontmatter 开头。",
+      "skillFrontmatterField": "SKILL.md 的 Frontmatter 缺少非空 \"{field}\" 字段。",
+      "brokenRelativeRoute": "未找到引用的相对路径目标：{target}",
+      "duplicateHeading": "重复的一级/二级标题 \"{heading}\"（首次出现于第 {firstLine} 行）。",
+      "conflictingDirective": "第 {line} 行同时包含可能冲突的绝对指令词。",
+      "structureCompleteness": "建议补充以下明确分区：{sections}。"
+    }
   }
 }
