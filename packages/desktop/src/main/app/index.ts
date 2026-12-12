@@ -1199,6 +1199,9 @@ class App {
       this._broadcastUpdateStatus(this._updateManager.status)
     })
     ipcMain.handle('mt::update-get-status', () => this._updateManager.status)
+    ipcMain.on('mt::update-start-download', () => {
+      void this._updateManager.downloadUpdate()
+    })
     ipcMain.on('mt::update-cancel-download', () => {
       void this._updateManager.cancelDownload()
     })

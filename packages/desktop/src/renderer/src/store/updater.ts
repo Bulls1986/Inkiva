@@ -2,7 +2,12 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { UpdateStatus } from '@shared/types/update'
 
-export type UpdateCardVariant = 'downloading' | 'ready' | 'macos-available' | 'error'
+export type UpdateCardVariant =
+  | 'downloading'
+  | 'ready'
+  | 'macos-available'
+  | 'macos-restricted'
+  | 'error'
 
 const BYTES_PER_MIB = 1024 * 1024
 
@@ -42,7 +47,16 @@ const resolveCardVariant = (
 ): UpdateCardVariant | null => {
   const platform = status.platform ?? fallbackPlatform
   if (status.state === 'downloading') return 'downloading'
-  if (status.state === 'ready' && platform === 'win32') return 'ready'
+  if (status.state === 'ready' && (platform === 'win32' || platform === 'darwin')) return 'ready'
+  if (
+    platform === 'darwin' &&
+    (status.state === 'available' || status.state === 'error-recoverable') &&
+    (status.inAppInstallSupported === false ||
+      Boolean(status.installRestriction) ||
+      status.errorCode === 'ENVIRONMENT_RESTRICTED')
+  ) {
+    return 'macos-restricted'
+  }
   if (status.state === 'available' && platform === 'darwin') return 'macos-available'
   if (isSurfaceableError(status)) return 'error'
   return null
@@ -96,6 +110,10 @@ export const useUpdaterStore = defineStore('updater', () => {
     () => status.value.errorCode === 'NETWORK_ERROR' || status.value.errorCode === 'INVALID_RELEASE'
   )
 
+  const isVerifying = computed<boolean>(
+    () => status.value.state === 'downloading' && roundedPercent.value >= 100
+  )
+
   const applyStatus = (nextStatus: UpdateStatus): void => {
     const prevState = status.value.state
     const prevVariant = cardVariant.value
@@ -141,6 +159,18 @@ export const useUpdaterStore = defineStore('updater', () => {
 
   const collapseCard = (): void => {
     isCardVisible.value = false
+  }
+
+  const startDownload = (): void => {
+    if (
+      cardVariant.value === 'macos-restricted' ||
+      status.value.inAppInstallSupported === false ||
+      Boolean(status.value.installRestriction)
+    ) {
+      return
+    }
+    userCancelledDownload.value = false
+    window.electron?.updater?.startDownload()
   }
 
   const cancelDownload = (): void => {
@@ -199,9 +229,11 @@ export const useUpdaterStore = defineStore('updater', () => {
     byteProgressText,
     hasStatusPill,
     isCheckError,
+    isVerifying,
     applyStatus,
     reopenCard,
     collapseCard,
+    startDownload,
     cancelDownload,
     retry,
     restartToUpdate,

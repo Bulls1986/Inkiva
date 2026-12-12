@@ -157,6 +157,7 @@ declare global {
   interface ElectronUpdaterAPI {
     getStatus(): Promise<UpdateStatus>
     checkForUpdates(): void
+    startDownload(): void
     cancelDownload(): void
     retry(): void
     restartToUpdate(): void
