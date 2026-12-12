@@ -10,11 +10,15 @@ import {
 import { json } from '@codemirror/lang-json'
 import { markdown } from '@codemirror/lang-markdown'
 import { yaml } from '@codemirror/lang-yaml'
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { defaultHighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { searchKeymap } from '@codemirror/search'
-import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, type Extension, type Range } from '@codemirror/state'
 import {
+  Decoration,
+  type DecorationSet,
   EditorView,
+  ViewPlugin,
+  type ViewUpdate,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
@@ -51,14 +55,103 @@ const normalizeLanguageMode = (mode?: string): SourceLanguageMode => {
   return 'markdown'
 }
 
+const mathMarkdownExtension = {
+  defineNodes: ['InlineMath', 'BlockMath'],
+  parseInline: [
+    {
+      name: 'InlineMath',
+      parse(cx: { char: (pos: number) => number; end: number; addElement: (el: unknown) => number; elt: (type: string, from: number, to: number) => unknown }, next: number, pos: number): number {
+        if (next !== 36 /* $ */ || cx.char(pos + 1) === 36) return -1
+        for (let i = pos + 1; i < cx.end; i++) {
+          const ch = cx.char(i)
+          if (ch === 92 /* \ */) {
+            i++
+            continue
+          }
+          if (ch === 10 /* \n */) return -1
+          if (ch === 36 /* $ */) {
+            if (i === pos + 1) return -1
+            return cx.addElement(cx.elt('InlineMath', pos, i + 1))
+          }
+        }
+        return -1
+      }
+    }
+  ],
+  parseBlock: [
+    {
+      name: 'BlockMath',
+      endLeaf: (_cx: unknown, line: { text: string }) => /^\s*\$\$/.test(line.text),
+      parse(
+        cx: { lineStart: number; nextLine: () => boolean; addElement: (el: unknown) => void; elt: (type: string, from: number, to: number) => unknown },
+        line: { text: string; pos: number }
+      ): boolean {
+        if (!/^\s*\$\$\s*$/.test(line.text.slice(line.pos))) return false
+        const start = cx.lineStart + line.pos
+        let end = cx.lineStart + line.text.length
+        while (cx.nextLine()) {
+          end = cx.lineStart + line.text.length
+          if (/^\s*\$\$\s*$/.test(line.text.slice(line.pos))) {
+            cx.nextLine()
+            break
+          }
+        }
+        cx.addElement(cx.elt('BlockMath', start, end))
+        return true
+      }
+    }
+  ]
+}
+
+const buildMathDecorations = (view: EditorView): DecorationSet => {
+  const ranges: Range<Decoration>[] = []
+  const tree = syntaxTree(view.state)
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({
+      from,
+      to,
+      enter(node) {
+        if (node.name === 'InlineMath') {
+          ranges.push(Decoration.mark({ class: 'cm-math-inline' }).range(node.from, node.to))
+          return false
+        }
+        if (node.name === 'BlockMath') {
+          ranges.push(Decoration.mark({ class: 'cm-math-block' }).range(node.from, node.to))
+          return false
+        }
+        return undefined
+      }
+    })
+  }
+  return Decoration.set(ranges, true)
+}
+
+const mathDecorationPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+
+    constructor(view: EditorView) {
+      this.decorations = buildMathDecorations(view)
+    }
+
+    update(update: ViewUpdate): void {
+      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+        this.decorations = buildMathDecorations(update.view)
+      }
+    }
+  },
+  { decorations: (v) => v.decorations }
+)
+
 export const createLanguageExtension = (mode?: string): Extension => {
   switch (normalizeLanguageMode(mode)) {
     case 'json':
       return json()
     case 'yaml':
       return yaml()
-    case 'markdown':
     case 'markdown-math':
+      return [markdown({ extensions: [mathMarkdownExtension as never] }), mathDecorationPlugin]
+    case 'markdown':
     default:
       return markdown()
   }
@@ -266,6 +359,35 @@ export class Cm6EditorAdapter {
       selection: EditorSelection.range(anchorOffset, headOffset),
       scrollIntoView: options?.scroll === true
     })
+  }
+
+  getSelection(): string {
+    const sel = this.view.state.selection.main
+    return this.view.state.sliceDoc(sel.from, sel.to)
+  }
+
+  listSelections(): Array<{ anchor: CodeMirrorPosition; head: CodeMirrorPosition }> {
+    return this.view.state.selection.ranges.map((r) => ({
+      anchor: this._offsetToPos(r.anchor),
+      head: this._offsetToPos(r.head)
+    }))
+  }
+
+  getTokenAt(pos: CodeMirrorPosition, _precise?: boolean): {
+    start: number
+    end: number
+    string: string
+    type: string | null
+  } {
+    const offset = this._posToOffset(pos)
+    const node = syntaxTree(this.view.state).resolveInner(offset, -1)
+    const lineStart = this.view.state.doc.lineAt(offset).from
+    return {
+      start: Math.max(0, node.from - lineStart),
+      end: Math.max(0, node.to - lineStart),
+      string: this.view.state.sliceDoc(node.from, node.to),
+      type: node.name || null
+    }
   }
 
   focus(): void {

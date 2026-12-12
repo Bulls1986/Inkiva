@@ -759,7 +759,7 @@ onBeforeUnmount(() => {
   const { cursor, markdown: newMarkdown } = getMarkdownAndCursor(editor.value)
   if (id) commitWordCount(id, newMarkdown)
   sourceSnapshotScheduler.dispose()
-  editor.value?.destroy()
+  editor.value?.destroy?.()
   bus.emit('file-changed', {
     id,
     markdown: newMarkdown,

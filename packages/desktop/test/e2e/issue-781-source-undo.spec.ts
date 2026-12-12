@@ -19,24 +19,24 @@ import {
 const cmValue = (page: Page): Promise<string> =>
   page.evaluate(() => {
     const cm = (
-      document.querySelector('.source-code .CodeMirror') as Element & {
-        CodeMirror: { getValue(): string }
+      document.querySelector('.source-code .cm-editor') as Element & {
+        cm6Adapter: { getValue(): string }
       }
-    ).CodeMirror
+    ).cm6Adapter
     return cm.getValue()
   })
 
 const typeInCm = (page: Page, text: string): Promise<void> =>
   page.evaluate((t) => {
     const cm = (
-      document.querySelector('.source-code .CodeMirror') as Element & {
-        CodeMirror: {
+      document.querySelector('.source-code .cm-editor') as Element & {
+        cm6Adapter: {
           focus(): void
           setCursor(p: { line: number; ch: number }): void
           replaceSelection(text: string): void
         }
       }
-    ).CodeMirror
+    ).cm6Adapter
     cm.focus()
     cm.setCursor({ line: 0, ch: 'saved baseline'.length })
     cm.replaceSelection(t)

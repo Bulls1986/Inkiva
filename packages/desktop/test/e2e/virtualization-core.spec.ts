@@ -405,10 +405,10 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
 
     await enterSourceMode(page, app)
     const sourceCursor = await page.evaluate(() => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: { getCursor(): { line: number; ch: number } } })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: { getCursor(): { line: number; ch: number } } })
         | null
-      return cm?.CodeMirror?.getCursor() ?? null
+      return cm?.cm6Adapter?.getCursor() ?? null
     })
     expect(sourceCursor).toEqual({ line: (BLOCK_COUNT - 1) * 2, ch: 'paragraph 359'.length })
 

@@ -99,9 +99,20 @@ describe('TD-007 CodeMirror 6 Source Mode adapter', () => {
     expect(adapter.getCursor()).toMatchObject({ line: 1, ch: 3 })
 
     adapter.setSelection({ line: 1, ch: 0 }, { line: 1, ch: 6 })
-    const mainSel = adapter.view.state.selection.main
-    expect(adapter.view.state.sliceDoc(mainSel.from, mainSel.to)).toBe('second')
+    expect(adapter.getSelection()).toBe('second')
+    expect(adapter.listSelections()).toHaveLength(1)
     expect(typeof adapter.heightAtLine(1, 'local')).toBe('number')
+  })
+
+  it('keeps underscores inside $...$ math out of Emphasis nodes in markdown-math mode', () => {
+    const { container, adapter } = mountEditor('Inline $x_1 + x_2$ end.', {
+      mode: 'markdown-math'
+    })
+
+    expect(container.querySelectorAll('.cm-math-inline').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('.tok-emphasis').length).toBe(0)
+    const token = adapter.getTokenAt({ line: 0, ch: 10 }, true)
+    expect(token.type).toBe('InlineMath')
   })
 
   it('toggles readOnly state and text direction via compartments', () => {

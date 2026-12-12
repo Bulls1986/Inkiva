@@ -16,23 +16,23 @@ type SourcePosition = { line: number; ch: number }
 
 const sourceValue = (page: Page): Promise<string> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    return root.CodeMirror.getValue()
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    return root.cm6Adapter.getValue()
   })
 
 const ensureSourceSurface = async(page: Page, app: ElectronApplication): Promise<void> => {
-  const already = await page.evaluate(() => !!document.querySelector('.source-code .CodeMirror'))
+  const already = await page.evaluate(() => !!document.querySelector('.source-code .cm-editor'))
   if (!already) await clickMenuById(app, 'sourceCodeModeMenuItem')
-  await page.waitForSelector('.source-code .CodeMirror', { state: 'attached', timeout: 60000 })
+  await page.waitForSelector('.source-code .cm-editor', { state: 'attached', timeout: 60000 })
   await page.waitForFunction(
     () => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: unknown })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: unknown })
         | null
-      return !!cm?.CodeMirror
+      return !!cm?.cm6Adapter
     },
     null,
     { timeout: 60000 }
@@ -47,28 +47,28 @@ const replaceSourceRange = (
 ): Promise<void> =>
   page.evaluate(
     ({ text, from, to }) => {
-      const root = document.querySelector('.source-code .CodeMirror') as
+      const root = document.querySelector('.source-code .cm-editor') as
         | (Element & {
-          CodeMirror?: {
+          cm6Adapter?: {
             focus(): void
             replaceRange(text: string, from: SourcePosition, to?: SourcePosition): void
           }
         })
         | null
-      if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-      root.CodeMirror.focus()
-      root.CodeMirror.replaceRange(text, from, to)
+      if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+      root.cm6Adapter.focus()
+      root.cm6Adapter.replaceRange(text, from, to)
     },
     { text, from, to }
   )
 
 const setSourceValue = (page: Page, markdown: string): Promise<void> =>
   page.evaluate((value) => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { setValue(value: string): void } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { setValue(value: string): void } })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    root.CodeMirror.setValue(value)
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    root.cm6Adapter.setValue(value)
   }, markdown)
 
 const save = (app: ElectronApplication): Promise<void> =>
@@ -87,19 +87,19 @@ const readDiskEventually = async(
 
 const sourceSelectAll = (page: Page): Promise<string> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
+    const root = document.querySelector('.source-code .cm-editor') as
       | (Element & {
-        CodeMirror?: {
+        cm6Adapter?: {
           focus(): void
           execCommand(name: string): void
           getSelection(): string
         }
       })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    root.CodeMirror.focus()
-    root.CodeMirror.execCommand('selectAll')
-    return root.CodeMirror.getSelection()
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    root.cm6Adapter.focus()
+    root.cm6Adapter.execCommand('selectAll')
+    return root.cm6Adapter.getSelection()
   })
 
 const buildSizedMarkdown = (targetBytes: number): string => {
@@ -177,7 +177,7 @@ test.describe('CORRECTNESS-02 / Source Mode readiness', () => {
       let expected = '# Switch baseline\n\nbody\n'
       for (let cycle = 1; cycle <= 100; cycle++) {
         await enterSourceMode(launched.page, launched.app)
-        await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(1)
+        await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(1)
         if (cycle % 10 === 0) {
           const marker = 'cycle-' + String(cycle) + '\n'
           const lastLine = expected.split('\n').length - 1
@@ -186,7 +186,7 @@ test.describe('CORRECTNESS-02 / Source Mode readiness', () => {
         }
         expect(await sourceValue(launched.page)).toBe(expected)
         await exitSourceMode(launched.page, launched.app)
-        await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(0)
+        await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(0)
       }
       await enterSourceMode(launched.page, launched.app)
       expect(await sourceValue(launched.page)).toBe(expected)
@@ -255,7 +255,7 @@ test.describe('CORRECTNESS-02 / Source Mode readiness', () => {
       expect(await sourceValue(launched.page)).toBe(invalid)
 
       await clickMenuById(launched.app, 'sourceCodeModeMenuItem')
-      await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(1)
+      await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(1)
       expect(await sourceValue(launched.page)).toBe(invalid)
 
       await save(launched.app)

@@ -42,10 +42,10 @@ test.describe('Editor input and source-mode roundtrip', () => {
   test('Toggling source mode preserves content', async() => {
     await enterSourceMode(page, app)
     const md = await page.evaluate(() => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror: { getValue(): string } })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter: { getValue(): string } })
         | null
-      return cm ? cm.CodeMirror.getValue() : ''
+      return cm ? cm.cm6Adapter.getValue() : ''
     })
     expect(md).toContain('# Hello')
     await exitSourceMode(page, app)
