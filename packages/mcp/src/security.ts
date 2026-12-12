@@ -22,6 +22,11 @@ export const resolveSafeDocPath = async(
     throw new Error('Invalid document path')
   }
 
+  const rawSegments = requestedPath.replace(/\\/g, '/').split('/').filter(Boolean)
+  if (rawSegments.some((seg) => SKIP_DIRS.has(seg))) {
+    throw new Error(`Access to restricted directory is forbidden: ${requestedPath}`)
+  }
+
   const rootReal = await realpath(rootDir)
   const resolvedCandidate = path.resolve(rootReal, requestedPath)
   if (!isInsideRoot(rootReal, resolvedCandidate)) {
@@ -33,15 +38,22 @@ export const resolveSafeDocPath = async(
     throw new Error(`Symlink target escapes workspace root: ${requestedPath}`)
   }
 
+  const relativePath = path.relative(rootReal, fileReal).split(path.sep).join('/')
+  if (relativePath.split('/').some((seg) => SKIP_DIRS.has(seg))) {
+    throw new Error(`Access to restricted directory is forbidden: ${requestedPath}`)
+  }
+
   const fileStat = await stat(fileReal)
   if (!fileStat.isFile()) {
     throw new Error(`Not a regular file: ${requestedPath}`)
+  }
+  if (!isMarkdownFile(fileReal)) {
+    throw new Error(`Only Markdown files are readable: ${requestedPath}`)
   }
   if (fileStat.size > MAX_DOC_BYTES) {
     throw new Error(`Document exceeds 10 MB limit (${fileStat.size} bytes): ${requestedPath}`)
   }
 
-  const relativePath = path.relative(rootReal, fileReal).split(path.sep).join('/')
   return { rootReal, fileReal, relativePath, size: fileStat.size }
 }
 

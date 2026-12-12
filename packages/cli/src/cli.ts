@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { executeCli, type CliIo } from './commands'
@@ -25,10 +26,18 @@ export const runCli = async(
   }
 }
 
+const normalizeEntryPath = (targetPath: string): string => {
+  try {
+    return realpathSync(targetPath)
+  } catch {
+    return path.resolve(targetPath)
+  }
+}
+
 const isMainEntry = (): boolean => {
   const entry = process.argv[1]
   if (!entry) return false
-  return path.resolve(fileURLToPath(import.meta.url)) === path.resolve(entry)
+  return normalizeEntryPath(fileURLToPath(import.meta.url)) === normalizeEntryPath(entry)
 }
 
 if (isMainEntry()) {

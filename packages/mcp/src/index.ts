@@ -1,22 +1,23 @@
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { runStdioServer } from './server'
+import { runStdioServer } from './lib'
 
-export { MAX_DOC_BYTES, SKIP_DIRS, listSafeMarkdownFiles, readSafeDocText, resolveSafeDocPath } from './security'
-export { executeMcpTool, MCP_TOOLS, type McpToolDefinition } from './tools'
-export {
-  createMcpRequestHandler,
-  runStdioServer,
-  type JsonRpcRequest,
-  type JsonRpcResponse,
-  type McpServerOptions
-} from './server'
+export * from './lib'
+
+const normalizeEntryPath = (targetPath: string): string => {
+  try {
+    return realpathSync(targetPath)
+  } catch {
+    return path.resolve(targetPath)
+  }
+}
 
 const isMainEntry = (): boolean => {
   const entry = process.argv[1]
   if (!entry) return false
-  return path.resolve(fileURLToPath(import.meta.url)) === path.resolve(entry)
+  return normalizeEntryPath(fileURLToPath(import.meta.url)) === normalizeEntryPath(entry)
 }
 
 if (isMainEntry()) {

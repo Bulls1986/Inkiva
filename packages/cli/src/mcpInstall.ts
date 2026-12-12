@@ -78,7 +78,9 @@ export const mergeTomlMcpConfig = (
   }
 
   const lines = existingRaw.replace(/\r\n?/g, '\n').split('\n')
-  const startIdx = lines.findIndex((line) => line.trim() === '[mcp_servers.inkiva]')
+  const startIdx = lines.findIndex((line) =>
+    /^\s*\[\s*mcp_servers\.inkiva\s*\]\s*(?:#.*)?$/.test(line)
+  )
   if (startIdx === -1) {
     const trimmed = existingRaw.replace(/\s+$/, '')
     return `${trimmed}\n\n${sectionBlock}\n`
@@ -86,7 +88,7 @@ export const mergeTomlMcpConfig = (
 
   let endIdx = lines.length
   for (let i = startIdx + 1; i < lines.length; i++) {
-    if (/^\s*\[[^\]]+\]\s*$/.test(lines[i])) {
+    if (/^\s*\[[^\]]+\]\s*(?:#.*)?$/.test(lines[i])) {
       endIdx = i
       break
     }

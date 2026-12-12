@@ -137,6 +137,66 @@ test('MCP stdio server handles Content-Length framing and exits cleanly on stdin
     assert.equal(exitCode, 0)
     const childOut = Buffer.concat(outChunks).toString('utf8')
     assert.match(childOut, /"inkiva-mcp"/)
+
+    // Spawn dist/index.mjs via a temporary symlink to verify realpathSync isMainEntry
+    const linkPath = path.join(root, 'inkiva-mcp-link')
+    await symlink(path.join(pkgDir, 'dist', 'index.mjs'), linkPath)
+    const linkChild = spawn(process.execPath, [linkPath, '--root', root], {
+      cwd: root,
+      stdio: ['pipe', 'pipe', 'pipe']
+    })
+    const linkOut: Buffer[] = []
+    linkChild.stdout.on('data', (c: Buffer) => linkOut.push(c))
+    linkChild.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' })}\n`)
+    linkChild.stdin.end()
+    const linkExit = await new Promise<number | null>((resolve) => {
+      linkChild.once('close', (code) => resolve(code))
+    })
+    assert.equal(linkExit, 0)
+    assert.match(Buffer.concat(linkOut).toString('utf8'), /"id":2/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('MCP tools reject .env, .git/config, .git/ignored.md, and node_modules/dep.md on direct path calls', async() => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'inkiva-mcp-direct-block-'))
+  try {
+    await mkdir(path.join(root, '.git'), { recursive: true })
+    await mkdir(path.join(root, 'node_modules'), { recursive: true })
+    await writeFile(path.join(root, '.env'), 'SECRET=123', 'utf8')
+    await writeFile(path.join(root, '.git', 'config'), '[core]\n\trepositoryformatversion = 0\n', 'utf8')
+    await writeFile(path.join(root, '.git', 'ignored.md'), '# Hidden', 'utf8')
+    await writeFile(path.join(root, 'node_modules', 'dep.md'), '# Dep', 'utf8')
+
+    const handle = createMcpRequestHandler(root)
+    const blockedPaths = ['.env', '.git/config', '.git/ignored.md', 'node_modules/dep.md']
+
+    for (const targetPath of blockedPaths) {
+      const outlineRes = await handle({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'get_outline', arguments: { path: targetPath } }
+      })
+      assert.equal((outlineRes?.result as { isError: boolean }).isError, true, `get_outline must reject ${targetPath}`)
+
+      const sectionRes = await handle({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'read_section', arguments: { path: targetPath, heading: 'Hidden' } }
+      })
+      assert.equal((sectionRes?.result as { isError: boolean }).isError, true, `read_section must reject ${targetPath}`)
+
+      const bundleRes = await handle({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'build_context_bundle', arguments: { paths: [targetPath] } }
+      })
+      assert.equal((bundleRes?.result as { isError: boolean }).isError, true, `build_context_bundle must reject ${targetPath}`)
+    }
   } finally {
     await rm(root, { recursive: true, force: true })
   }
