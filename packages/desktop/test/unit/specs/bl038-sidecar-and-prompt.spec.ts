@@ -228,6 +228,61 @@ describe('BL-038 SidecarMetadataStore, ReviewAnnotationStore, Reanchor & PromptB
     expect(resL5[0].lastKnownStartLine).toBe(12)
     expect(resL5[0].lastKnownEndLine).toBe(18)
 
+    // Multi-line partial-line selections (< 8 chars and >= 8 chars) in L1 and L2 + trailing newline
+    const partialDoc = ['# Title', 'Before foo', 'bar After', 'Tail'].join('\n')
+    const partialL1Short = reanchorReviewAnnotations(
+      [
+        makeAnnotation({
+          id: 'partial-l1-short',
+          anchor: { startLine: 2, endLine: 3, quote: 'foo\nbar' }
+        })
+      ],
+      partialDoc
+    )
+    expect(partialL1Short[0].anchorState).toBe('exact')
+    expect(partialL1Short[0].anchor.startLine).toBe(2)
+    expect(partialL1Short[0].anchor.endLine).toBe(3)
+
+    const partialShiftedDoc = ['# Title', 'Inserted 1', 'Inserted 2', 'Before foo', 'bar After', 'Tail'].join('\n')
+    const partialL2Short = reanchorReviewAnnotations(
+      [
+        makeAnnotation({
+          id: 'partial-l2-short',
+          anchor: { startLine: 2, endLine: 3, quote: 'foo\nbar' }
+        })
+      ],
+      partialShiftedDoc
+    )
+    expect(partialL2Short[0].anchorState).toBe('reanchored')
+    expect(partialL2Short[0].anchor.startLine).toBe(4)
+    expect(partialL2Short[0].anchor.endLine).toBe(5)
+
+    const partialL2Long = reanchorReviewAnnotations(
+      [
+        makeAnnotation({
+          id: 'partial-l2-long',
+          anchor: { startLine: 2, endLine: 3, quote: 'Before foo\nbar After' }
+        })
+      ],
+      partialShiftedDoc
+    )
+    expect(partialL2Long[0].anchorState).toBe('reanchored')
+    expect(partialL2Long[0].anchor.startLine).toBe(4)
+    expect(partialL2Long[0].anchor.endLine).toBe(5)
+
+    const trailingNewlineRes = reanchorReviewAnnotations(
+      [
+        makeAnnotation({
+          id: 'trailing-nl',
+          anchor: { startLine: 2, endLine: 2, quote: 'Before foo\n' }
+        })
+      ],
+      partialShiftedDoc
+    )
+    expect(trailingNewlineRes[0].anchorState).toBe('reanchored')
+    expect(trailingNewlineRes[0].anchor.startLine).toBe(4)
+    expect(trailingNewlineRes[0].anchor.endLine).toBe(4)
+
     // Performance: 50,000 lines, 50 annotations < 10ms
     const fiftyKLines = Array.from({ length: 50000 }, (_, i) => `Line ${i + 1}: benchmark content`).join('\n')
     const fiftyAnnotations = Array.from({ length: 50 }, (_, i) => {
@@ -317,5 +372,23 @@ describe('BL-038 SidecarMetadataStore, ReviewAnnotationStore, Reanchor & PromptB
     expect(emptyResult.prompt).toBe('')
     expect(emptyResult.includedCount).toBe(0)
     expect(emptyResult.skippedResolvedCount).toBe(1)
+
+    const traversalPrompt = buildReviewPrompt([annotations[3]], {
+      relativePath: '../../Users/secret/plan.md',
+      format: 'markdown',
+      language: 'en'
+    })
+    expect(traversalPrompt.prompt).not.toContain('..')
+    expect(traversalPrompt.prompt).not.toContain('/Users/secret')
+    expect(traversalPrompt.prompt).toContain('plan.md:L5')
+
+    const dotSegmentPrompt = buildReviewPrompt([annotations[3]], {
+      relativePath: 'docs/./plan.md',
+      filePath: '/Users/secret/project/docs/plan.md',
+      format: 'xml',
+      language: 'en'
+    })
+    expect(dotSegmentPrompt.prompt).not.toContain('docs/./plan.md')
+    expect(dotSegmentPrompt.prompt).toContain('file="plan.md"')
   })
 })

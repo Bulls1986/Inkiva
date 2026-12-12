@@ -185,7 +185,7 @@ const reanchorSingle = (
   // L1: Exact match at the original line range.
   if (origStart >= 1 && origEnd >= origStart && origEnd <= totalLines) {
     const originalSlice = sliceLines(normalizedContent, lineStarts, origStart, origEnd)
-    if (originalSlice === quote || (quoteLineCount === 1 && originalSlice.includes(quote))) {
+    if (originalSlice === quote || originalSlice.includes(quote)) {
       return {
         ...annotation,
         anchorState: 'exact',
@@ -214,23 +214,14 @@ const reanchorSingle = (
       if (relIdx === -1) break
       const idx = winStartOffset + relIdx
       const matchedStart = findLineAtOffset(lineStarts, idx)
-      if (quoteLineCount === 1) {
-        windowExactCandidates.push({
-          startLine: matchedStart,
-          endLine: matchedStart
-        })
-      } else {
-        const matchedEnd = matchedStart + quoteLineCount - 1
-        if (
-          idx === lineStarts[matchedStart - 1] &&
-          idx + quote.length === getLineEndOffset(normalizedContent, lineStarts, matchedEnd)
-        ) {
-          windowExactCandidates.push({
-            startLine: matchedStart,
-            endLine: matchedEnd
-          })
-        }
-      }
+      const matchedEnd =
+        quoteLineCount === 1
+          ? matchedStart
+          : findLineAtOffset(lineStarts, idx + Math.max(0, quote.length - 1))
+      windowExactCandidates.push({
+        startLine: matchedStart,
+        endLine: matchedEnd
+      })
       searchFrom =
         matchedStart < totalLines
           ? lineStarts[matchedStart] - winStartOffset
@@ -265,7 +256,10 @@ const reanchorSingle = (
       const idx = normalizedContent.indexOf(quote, searchFrom)
       if (idx === -1) break
       const matchedStart = findLineAtOffset(lineStarts, idx)
-      const matchedEnd = matchedStart + quoteLineCount - 1
+      const matchedEnd =
+        quoteLineCount === 1
+          ? matchedStart
+          : findLineAtOffset(lineStarts, idx + Math.max(0, quote.length - 1))
       fullCandidates.push({ startLine: matchedStart, endLine: matchedEnd })
       searchFrom = idx + Math.max(1, quote.length)
     }
@@ -296,8 +290,7 @@ const reanchorSingle = (
       )
       if (
         candidateNormalized === normalizedQuote ||
-        (quoteLineCount === 1 &&
-          normalizedQuote.length >= FULL_SCAN_MIN_QUOTE_LENGTH &&
+        (normalizedQuote.length >= FULL_SCAN_MIN_QUOTE_LENGTH &&
           candidateNormalized.includes(normalizedQuote))
       ) {
         fuzzyCandidates.push({ startLine: lineNo, endLine: candidateEnd })

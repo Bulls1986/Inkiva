@@ -140,6 +140,7 @@ export class ReviewAnnotationStore {
     const needsPersist =
       matchedViaRealpathFallback ||
       shouldReanchor ||
+      record.realpathHash !== rpHash ||
       (identity !== null && identity !== matchedKey)
 
     if (needsPersist) {
@@ -236,17 +237,24 @@ export class ReviewAnnotationStore {
   }
 
   async rekey(previousIdentity: string, nextIdentity: string): Promise<boolean> {
-    const moved = await this.deps.store.rekey(previousIdentity, nextIdentity)
-    if (!moved) return false
-    const updated = await this.deps.store.get(nextIdentity)
-    if (updated && updated.identity !== nextIdentity) {
-      await this.deps.store.set(nextIdentity, {
-        ...updated,
+    if (!previousIdentity || !nextIdentity || previousIdentity === nextIdentity) {
+      return false
+    }
+    let moved = false
+    await this.deps.store.mutate((documents) => {
+      const existing = documents.get(previousIdentity)
+      if (!existing) return false
+      documents.delete(previousIdentity)
+      documents.delete(nextIdentity)
+      documents.set(nextIdentity, {
+        ...existing,
         identity: nextIdentity,
         updatedAt: (this.deps.now ?? Date.now)()
       })
-    }
-    return true
+      moved = true
+      return true
+    })
+    return moved
   }
 }
 

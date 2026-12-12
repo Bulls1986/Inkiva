@@ -14,14 +14,30 @@ const formatPathLineRef = (fileLabel: string, startLine: number, endLine?: numbe
   return `${fileLabel}:L${startLine}`
 }
 
+const isSafeRelativePath = (candidate: string): boolean => {
+  if (!candidate || candidate.includes('\0')) return false
+  if (candidate.startsWith('/') || candidate.startsWith('\\') || /^[A-Za-z]:/.test(candidate)) {
+    return false
+  }
+  const normalized = candidate.replace(/\\/g, '/')
+  const segments = normalized.split('/')
+  return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..')
+}
+
 const toSafeDisplayPath = (options: ReviewPromptOptions): string => {
   const rel = options.relativePath?.trim()
-  if (rel && !rel.startsWith('/') && !rel.startsWith('\\') && !/^[A-Za-z]:/.test(rel)) {
+  if (rel && isSafeRelativePath(rel)) {
     return rel.replace(/\\/g, '/')
   }
   const rawPath = options.filePath?.trim()
   if (rawPath) {
     return path.posix.basename(rawPath.replace(/\\/g, '/')) || 'document.md'
+  }
+  if (rel) {
+    const base = path.posix.basename(rel.replace(/\\/g, '/'))
+    if (base && base !== '.' && base !== '..') {
+      return base
+    }
   }
   return 'document.md'
 }
