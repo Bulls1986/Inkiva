@@ -82,6 +82,15 @@ importers:
         specifier: ^10.5.1
         version: 10.5.1(eslint@10.16.0(jiti@2.7.0))
 
+  packages/cli:
+    dependencies:
+      '@inkiva/doc-core':
+        specifier: workspace:*
+        version: link:../doc-core
+      '@inkiva/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+
   packages/desktop:
     dependencies:
       '@vscode/ripgrep':
@@ -318,6 +327,12 @@ importers:
         version: 8.0.0
 
   packages/doc-core: {}
+
+  packages/mcp:
+    dependencies:
+      '@inkiva/doc-core':
+        specifier: workspace:*
+        version: link:../doc-core
 
   packages/muya:
     dependencies:
