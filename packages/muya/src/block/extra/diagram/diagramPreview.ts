@@ -1,8 +1,6 @@
-import type { Subscription } from 'rxjs';
 import type { Muya } from '../../../muya';
 import type { IDiagramMeta, IDiagramState, TState } from '../../../state/types';
 import type { IDiagramRenderCoordinatorHandle } from '../../../utils/diagram/coordinator';
-import { fromEvent } from 'rxjs';
 import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../../config';
 import { sanitize } from '../../../utils';
 import { getDiagramRenderCoordinator } from '../../../utils/diagram/coordinator';
@@ -68,7 +66,7 @@ class DiagramPreview extends Parent {
     private _lastValidatedCode: string | null = null;
     private _disposed = false;
     private _activeRenderHandle: IDiagramRenderCoordinatorHandle | null = null;
-    private _clickSubscription: Subscription | null = null;
+    private _eventAbortController: AbortController | null = null;
     private _viewportObserver: IntersectionObserver | null = null;
     private _viewportObserveTimer: ReturnType<typeof setTimeout> | null = null;
     private _viewportRenderFrameId: number | null = null;
@@ -146,8 +144,12 @@ class DiagramPreview extends Parent {
     }
 
     private _attachDOMEvents() {
-        const clickObservable = fromEvent(this.domNode!, 'click');
-        this._clickSubscription = clickObservable.subscribe(this.clickHandler.bind(this));
+        this._eventAbortController?.abort();
+        const controller = new AbortController();
+        this._eventAbortController = controller;
+        this.domNode!.addEventListener('click', this.clickHandler.bind(this), {
+            signal: controller.signal,
+        });
     }
 
     private _installViewportObserver() {
@@ -546,8 +548,8 @@ class DiagramPreview extends Parent {
         this._activeRenderHandle = null;
         getDiagramRenderCoordinator(this.muya).dispose(this._renderBlockId);
         releaseDiagramInteractionTracker();
-        this._clickSubscription?.unsubscribe();
-        this._clickSubscription = null;
+        this._eventAbortController?.abort();
+        this._eventAbortController = null;
 
         for (const resolve of this._renderWaiters.values())
             resolve();

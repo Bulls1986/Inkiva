@@ -1,5 +1,4 @@
 import type { JSONOp, JSONOpComponent, JSONOpList } from 'ot-json1';
-import type { Subscription } from 'rxjs';
 import type Content from '../block/base/content';
 import type Format from '../block/base/format';
 import type { Muya } from '../muya';
@@ -7,7 +6,6 @@ import type { IHistorySelection } from '../selection/types';
 import type { TState } from '../state/types';
 import type { Nullable } from '../types';
 import * as otText from 'ot-text-unicode';
-import { fromEvent, merge } from 'rxjs';
 import { registerBlocks } from '../block';
 import { INITIAL_PROGRESSIVE_RENDER_START_DELAY_MS, ScrollPage } from '../block/scrollPage';
 import Clipboard from '../clipboard';
@@ -255,7 +253,7 @@ export class Editor {
     scrollPage: Nullable<ScrollPage> = null;
 
     private _activeContentBlock: Nullable<Content> = null;
-    private _eventSubscription: Subscription | null = null;
+    private _eventAbortController: AbortController | null = null;
     private _nativeInputPending = false;
 
     constructor(private _muya: Muya) {
@@ -416,16 +414,21 @@ export class Editor {
             }
         };
 
-        this._eventSubscription?.unsubscribe();
-        this._eventSubscription = merge(
-            fromEvent(domNode, 'click'),
-            fromEvent(domNode, 'contextmenu'),
-            fromEvent(domNode, 'input'),
-            fromEvent(domNode, 'keydown'),
-            fromEvent(domNode, 'keyup'),
-            fromEvent(domNode, 'compositionend'),
-            fromEvent(domNode, 'compositionstart'),
-        ).subscribe(eventHandler);
+        this._eventAbortController?.abort();
+        const controller = new AbortController();
+        this._eventAbortController = controller;
+        const { signal } = controller;
+        for (const eventName of [
+            'click',
+            'contextmenu',
+            'input',
+            'keydown',
+            'keyup',
+            'compositionend',
+            'compositionstart',
+        ]) {
+            domNode.addEventListener(eventName, eventHandler, { signal });
+        }
     }
 
     private _markNativeInputPending = () => {
@@ -434,8 +437,8 @@ export class Editor {
 
     destroy() {
         this._muya.domNode.removeEventListener('beforeinput', this._markNativeInputPending, true);
-        this._eventSubscription?.unsubscribe();
-        this._eventSubscription = null;
+        this._eventAbortController?.abort();
+        this._eventAbortController = null;
         this._nativeInputPending = false;
         this.scrollPage?.dispose();
         this.scrollPage = null;

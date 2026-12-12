@@ -84,7 +84,6 @@
         "ot-text-unicode": "^4.0.0",
         "plantuml-encoder": "^1.4.0",
         "prismjs": "^1.30.0",
-        "rxjs": "^7.8.2",
         "snabbdom": "^3.6.4",
         "snabbdom-to-html": "^7.1.0",
         "snapsvg-cjs": "^0.0.6",

@@ -1,6 +1,5 @@
 import type { Muya } from '../../../muya';
 import type { IMathBlockState, TState } from '../../../state/types';
-import { fromEvent } from 'rxjs';
 import { CLASS_NAMES } from '../../../config';
 import { escapeHTML } from '../../../utils';
 import { getKatex, loadKatex, onKatexLoaded } from '../../../utils/katexLoader';
@@ -54,9 +53,11 @@ class MathPreview extends Parent {
     }
 
     private _attachDOMEvents() {
-        const clickObservable = fromEvent(this.domNode!, 'click');
-        const clickSubscription = clickObservable.subscribe(this.clickHandler.bind(this));
-        this.registerDisposable(() => clickSubscription.unsubscribe());
+        const controller = new AbortController();
+        this.domNode!.addEventListener('click', this.clickHandler.bind(this), {
+            signal: controller.signal,
+        });
+        this.registerDisposable(() => controller.abort());
     }
 
     clickHandler(event: Event) {
