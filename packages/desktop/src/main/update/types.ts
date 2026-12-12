@@ -1,7 +1,8 @@
-import type { UpdateProgressInfo, UpdateStatus } from '../../shared/types/update'
+import type { MacUpdateRestriction, UpdateProgressInfo, UpdateStatus } from '../../shared/types/update'
 
 export {
   UPDATE_STATE,
+  type MacUpdateRestriction,
   type UpdateCheckSource,
   type UpdateErrorCode,
   type UpdateProgressInfo,
@@ -30,7 +31,9 @@ export interface UpdateCheckResult {
 
 export interface UpdateProvider {
   readonly autoDownload: boolean
+  readonly supportsBackgroundAutoDownload?: boolean
   checkForUpdates(): Promise<UpdateCheckResult>
+  getInstallRestriction?(): Promise<{ code: MacUpdateRestriction; message: string } | null>
   downloadUpdate?(onProgress: (progress: number, info?: UpdateProgressInfo) => void): Promise<void>
   cancelDownload?(): Promise<void> | void
   quitAndInstall(): void

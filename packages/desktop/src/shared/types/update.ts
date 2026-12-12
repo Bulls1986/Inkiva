@@ -29,6 +29,14 @@ export type UpdateErrorCode =
   | 'VERIFICATION_ERROR'
   | 'INSTALL_ERROR'
   | 'INVALID_RELEASE'
+  | 'ENVIRONMENT_RESTRICTED'
+
+export type MacUpdateRestriction =
+  | 'dmg-mounted'
+  | 'app-translocation'
+  | 'read-only-volume'
+  | 'not-writable'
+  | 'non-app-bundle'
 
 export interface UpdateProgressInfo {
   percent: number
@@ -47,6 +55,9 @@ export interface UpdateStatus {
   downloadedBytes?: number
   totalBytes?: number
   checkSource?: UpdateCheckSource
+  inAppInstallSupported?: boolean
+  installRestriction?: MacUpdateRestriction
+  installRestrictionMessage?: string
   errorCode?: UpdateErrorCode
   errorMessage?: string
 }
