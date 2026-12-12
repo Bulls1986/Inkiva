@@ -27,6 +27,7 @@ WAIT_COUNT=0
 while kill -0 "$PARENT_PID" 2>/dev/null; do
   WAIT_COUNT=$((WAIT_COUNT + 1))
   if [ "$WAIT_COUNT" -ge 300 ]; then
+    rm -rf "$STAGING_DIR" 2>/dev/null || true
     exit 1
   fi
   sleep 0.1
@@ -66,6 +67,7 @@ export interface PreparedMacUpdate {
 export interface FetchResponseLike {
   ok: boolean
   status: number
+  url?: string
   headers?: { get(name: string): string | null }
   body?: unknown
   text?(): Promise<string>
@@ -231,7 +233,7 @@ export class MacInAppUpdater {
     this._activeStagingDir = stagingDir
 
     try {
-      await fs.mkdir(workDir, { recursive: true })
+      await fs.mkdir(workDir, { recursive: true, mode: 0o700 })
       const actualSha256 = await this.downloadAndHash(
         assets.zipUrl,
         zipPath,
@@ -242,6 +244,9 @@ export class MacInAppUpdater {
       const checksumsResponse = await this._fetch(assets.checksumsUrl, {
         signal: this._abortController.signal
       })
+      if (checksumsResponse.url) {
+        assertAllowedDownloadUrl(checksumsResponse.url)
+      }
       if (!checksumsResponse.ok) {
         throw new Error(`Failed to fetch SHA256SUMS.txt: HTTP ${checksumsResponse.status}`)
       }
@@ -354,6 +359,9 @@ export class MacInAppUpdater {
       throw Object.assign(new Error('Download cancelled'), { code: 'ERR_CANCELLED' })
     }
     const response = await this._fetch(url, { signal })
+    if (response.url) {
+      assertAllowedDownloadUrl(response.url)
+    }
     if (!response.ok || !response.body) {
       throw new Error(`Failed to download macOS update archive: HTTP ${response.status}`)
     }

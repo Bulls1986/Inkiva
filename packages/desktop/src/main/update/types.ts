@@ -36,7 +36,7 @@ export interface UpdateProvider {
   getInstallRestriction?(): Promise<{ code: MacUpdateRestriction; message: string } | null>
   downloadUpdate?(onProgress: (progress: number, info?: UpdateProgressInfo) => void): Promise<void>
   cancelDownload?(): Promise<void> | void
-  quitAndInstall(): void
+  quitAndInstall(): Promise<void> | void
   openRelease?(url: string): Promise<void> | void
 }
 

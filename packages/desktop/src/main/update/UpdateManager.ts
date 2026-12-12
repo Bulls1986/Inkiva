@@ -501,7 +501,7 @@ export class UpdateManager {
           errorCode: undefined,
           errorMessage: undefined
         })
-        provider.quitAndInstall()
+        await provider.quitAndInstall()
         return true
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error)

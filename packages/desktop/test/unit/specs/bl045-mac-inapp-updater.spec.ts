@@ -19,6 +19,9 @@ import { UpdateManager } from '../../../src/main/update/UpdateManager'
 import { UPDATE_STATE } from '../../../src/shared/types/update'
 
 vi.mock('electron', () => ({
+  app: {
+    quit: vi.fn()
+  },
   shell: {
     openExternal: vi.fn(async() => {})
   }
@@ -385,6 +388,174 @@ describe('BL-045 macOS in-app updater core', () => {
       const content = await fs.readFile(path.join(updateDir, file), 'utf8')
       expect(content).not.toMatch(/\bxattr\b/i)
       expect(content).not.toMatch(/\bspctl\b/i)
+    }
+  })
+
+  it('calls quitApp after applyAndRelaunch succeeds and maps async install failures to INSTALL_ERROR without quitting', async() => {
+    const createReadyManager = (applyAndRelaunchImpl: () => Promise<void>) => {
+      const quitApp = vi.fn()
+      const fakeUpdater = {
+        preparedUpdate: {
+          version: '0.12.0',
+          targetAppPath: '/Applications/Inkiva.app',
+          stagedAppPath: '/Applications/.inkiva-update-staging-1/Inkiva.app',
+          backupAppPath: '/Applications/.inkiva-update-staging-1/Inkiva.app.backup',
+          stagingDir: '/Applications/.inkiva-update-staging-1'
+        },
+        prepareUpdate: vi.fn(async() => fakeUpdater.preparedUpdate),
+        cancel: vi.fn(async() => {}),
+        applyAndRelaunch: vi.fn(applyAndRelaunchImpl)
+      }
+      const provider = new MacReleaseChecker({
+        execPath: '/Applications/Inkiva.app/Contents/MacOS/Inkiva',
+        arch: 'arm64',
+        fsDeps: {
+          writeFile: async() => {},
+          rm: async() => {}
+        },
+        inAppUpdater: fakeUpdater as unknown as MacInAppUpdater,
+        quitApp,
+        fetchImpl: async() => ({
+          ok: true,
+          status: 200,
+          json: async() => ({
+            tag_name: 'v0.12.0',
+            draft: false,
+            prerelease: false,
+            html_url: 'https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0',
+            assets: [
+              {
+                name: 'inkiva-mac-arm64-0.12.0.zip',
+                browser_download_url:
+                  'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/inkiva-mac-arm64-0.12.0.zip'
+              },
+              {
+                name: 'SHA256SUMS.txt',
+                browser_download_url:
+                  'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/SHA256SUMS.txt'
+              }
+            ]
+          })
+        })
+      })
+      const manager = new UpdateManager({
+        platform: 'darwin',
+        currentVersion: '0.11.0',
+        provider,
+        store: { get: () => undefined, set: () => {} },
+        prepareRestart: async() => true
+      })
+      return { manager, fakeUpdater, quitApp }
+    }
+
+    const okCtx = createReadyManager(async() => {})
+    await okCtx.manager.checkForUpdate('manual')
+    await okCtx.manager.downloadUpdate()
+    expect(okCtx.manager.status.state).toBe(UPDATE_STATE.READY)
+    await expect(okCtx.manager.requestRestart()).resolves.toBe(true)
+    expect(okCtx.fakeUpdater.applyAndRelaunch).toHaveBeenCalledTimes(1)
+    expect(okCtx.quitApp).toHaveBeenCalledTimes(1)
+
+    const failCtx = createReadyManager(async() => {
+      throw new Error('detached spawn EACCES')
+    })
+    await failCtx.manager.checkForUpdate('manual')
+    await failCtx.manager.downloadUpdate()
+    await expect(failCtx.manager.requestRestart()).resolves.toBe(false)
+    expect(failCtx.manager.status).toMatchObject({
+      state: UPDATE_STATE.ERROR_RECOVERABLE,
+      errorCode: 'INSTALL_ERROR',
+      errorMessage: 'detached spawn EACCES'
+    })
+    expect(failCtx.quitApp).not.toHaveBeenCalled()
+  })
+
+  it('keeps release AVAILABLE for manual fallback when release assets are incomplete and defers error to downloadUpdate', async() => {
+    const provider = new MacReleaseChecker({
+      execPath: '/Applications/Inkiva.app/Contents/MacOS/Inkiva',
+      arch: 'arm64',
+      fsDeps: {
+        writeFile: async() => {},
+        rm: async() => {}
+      },
+      fetchImpl: async() => ({
+        ok: true,
+        status: 200,
+        json: async() => ({
+          tag_name: 'v0.12.0',
+          draft: false,
+          prerelease: false,
+          html_url: 'https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0',
+          assets: [
+            {
+              name: 'inkiva-mac-arm64-0.12.0.zip',
+              browser_download_url:
+                'https://github.com/Bulls1986/Inkiva/releases/download/v0.12.0/inkiva-mac-arm64-0.12.0.zip'
+            }
+            // Missing SHA256SUMS.txt
+          ]
+        })
+      })
+    })
+    const manager = new UpdateManager({
+      platform: 'darwin',
+      currentVersion: '0.11.0',
+      provider,
+      store: { get: () => undefined, set: () => {} }
+    })
+
+    const checked = await manager.checkForUpdate('manual')
+    expect(checked.state).toBe(UPDATE_STATE.AVAILABLE)
+    expect(checked.latestVersion).toBe('0.12.0')
+    expect(checked.releaseUrl).toBe('https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0')
+
+    const downloaded = await manager.downloadUpdate()
+    expect(downloaded.state).toBe(UPDATE_STATE.ERROR_RECOVERABLE)
+    expect(downloaded.errorCode).toBe('VERIFICATION_ERROR')
+    expect(downloaded.errorMessage).toContain('SHA256SUMS.txt')
+  })
+
+  it('rejects disallowed redirect response.url and cleans STAGING_DIR on detached script wait timeout', async() => {
+    expect(DETACHED_APPLY_SCRIPT).toContain('rm -rf "$STAGING_DIR" 2>/dev/null || true')
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-redirect-test-'))
+    try {
+      const assets = resolveMacReleaseAssets(
+        [
+          {
+            name: 'inkiva-mac-arm64-0.12.0.zip',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.12.0.zip'
+          },
+          {
+            name: 'SHA256SUMS.txt',
+            browser_download_url:
+              'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt'
+          }
+        ],
+        'arm64',
+        '0.12.0'
+      )
+
+      const redirectUpdater = new MacInAppUpdater({
+        tmpDir: () => tmpRoot,
+        fetchImpl: async() => ({
+          ok: true,
+          status: 200,
+          url: 'https://evil.example.com/malicious.zip',
+          body: makeReadableStream([Buffer.from('bad')])
+        })
+      })
+
+      await expect(
+        redirectUpdater.prepareUpdate({
+          version: '0.12.0',
+          assets,
+          targetAppPath: path.join(tmpRoot, 'Applications', 'Inkiva.app'),
+          onProgress: () => {}
+        })
+      ).rejects.toMatchObject({ code: 'ERR_UPDATER_INVALID_UPDATE_INFO' })
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true })
     }
   })
 })

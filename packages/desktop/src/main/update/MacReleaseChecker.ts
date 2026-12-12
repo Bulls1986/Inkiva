@@ -1,4 +1,5 @@
-import { shell } from 'electron'
+import { app, shell } from 'electron'
+import log from 'electron-log'
 import {
   MacInAppUpdater,
   resolveMacReleaseAssets,
@@ -36,6 +37,7 @@ export interface MacReleaseCheckerOptions {
   arch?: string
   fsDeps?: MacUpdateEnvironmentFsDeps
   inAppUpdater?: MacInAppUpdater
+  quitApp?: () => void
 }
 
 const isGitHubReleaseResponse = (
@@ -64,8 +66,10 @@ export class MacReleaseChecker implements UpdateProvider {
   private readonly _arch: string
   private readonly _fsDeps?: MacUpdateEnvironmentFsDeps
   private readonly _updater: MacInAppUpdater
+  private readonly _quitApp: () => void
   private _latestVersion: string | undefined
   private _latestAssets: ResolvedMacReleaseAssets | undefined
+  private _assetResolutionError: Error | undefined
 
   constructor(fetchImplOrOptions: FetchLike | MacReleaseCheckerOptions = fetch) {
     if (typeof fetchImplOrOptions === 'function') {
@@ -73,6 +77,7 @@ export class MacReleaseChecker implements UpdateProvider {
       this._execPath = process.execPath
       this._arch = process.arch
       this._updater = new MacInAppUpdater({ fetchImpl: fetchImplOrOptions })
+      this._quitApp = () => app.quit()
     } else {
       this._fetch =
         fetchImplOrOptions.fetchImpl ??
@@ -82,6 +87,7 @@ export class MacReleaseChecker implements UpdateProvider {
       this._fsDeps = fetchImplOrOptions.fsDeps
       this._updater =
         fetchImplOrOptions.inAppUpdater ?? new MacInAppUpdater({ fetchImpl: this._fetch })
+      this._quitApp = fetchImplOrOptions.quitApp ?? (() => app.quit())
     }
   }
 
@@ -105,9 +111,22 @@ export class MacReleaseChecker implements UpdateProvider {
 
     const version = release.tag_name.replace(/^v/, '')
     this._latestVersion = version
-    this._latestAssets = Array.isArray(release.assets)
-      ? resolveMacReleaseAssets(release.assets, this._arch, version)
-      : undefined
+    this._latestAssets = undefined
+    this._assetResolutionError = undefined
+    if (Array.isArray(release.assets)) {
+      try {
+        this._latestAssets = resolveMacReleaseAssets(release.assets, this._arch, version)
+      } catch (error) {
+        this._assetResolutionError = error instanceof Error ? error : new Error(String(error))
+        log.warn(
+          `macOS release asset resolution failed; keeping release available for manual download: ${this._assetResolutionError.message}`
+        )
+      }
+    } else {
+      this._assetResolutionError = Object.assign(new Error('Missing macOS release assets'), {
+        code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
+      })
+    }
 
     const candidate: ReleaseCandidate = {
       tagName: release.tag_name,
@@ -132,6 +151,9 @@ export class MacReleaseChecker implements UpdateProvider {
       throw Object.assign(new Error(env.message), { code: 'ENVIRONMENT_RESTRICTED' })
     }
     if (!this._latestVersion || !this._latestAssets) {
+      if (this._assetResolutionError) {
+        throw this._assetResolutionError
+      }
       throw Object.assign(new Error('No resolved macOS release assets available for download'), {
         code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
       })
@@ -149,9 +171,10 @@ export class MacReleaseChecker implements UpdateProvider {
     await this._updater.cancel()
   }
 
-  quitAndInstall(): void {
+  async quitAndInstall(): Promise<void> {
     if (!this._updater.preparedUpdate) return
-    void this._updater.applyAndRelaunch()
+    await this._updater.applyAndRelaunch()
+    this._quitApp()
   }
 
   openRelease(url: string): Promise<void> {
