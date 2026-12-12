@@ -148,6 +148,9 @@ importers:
       '@inkiva/doc-core':
         specifier: workspace:*
         version: link:../doc-core
+      '@inkiva/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@intlify/core-base':
         specifier: ^11.4.25
         version: 11.4.25

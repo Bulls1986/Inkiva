@@ -72,6 +72,7 @@
     "@element-plus/icons-vue": "^2.3.2",
     "@hfelix/electron-localshortcut": "^4.0.1",
     "@inkiva/doc-core": "workspace:*",
+    "@inkiva/kernel": "workspace:*",
     "@intlify/core-base": "^11.4.25",
     "@marktext/file-icons": "^1.1.0",
     "@muyajs/core": "workspace:*",

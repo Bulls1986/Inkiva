@@ -97,6 +97,13 @@
       :active-relative-path="activeContextRelativePath"
       @close="showContextBundleDrawer = false"
     />
+    <slideshow-overlay
+      v-if="slideshowVisible && editorStore.currentFile"
+      :markdown="editorStore.currentFile.markdown"
+      :cursor-line="slideshowCursorLine"
+      :pathname="editorStore.currentFile.pathname"
+      @close="closeSlideshow"
+    />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -139,6 +146,8 @@ import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useUpdaterStore } from '@/store/updater'
 import { rendererPerformance } from '@/services/performance/runtime'
+import { Context } from '@inkiva/kernel'
+import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
@@ -158,6 +167,18 @@ const ImportModal = defineAsyncComponent(() => import('@/components/import/index
 const BatchReplaceConfirmModal = defineAsyncComponent(
   () => import('@/components/sideBar/BatchReplaceConfirmModal.vue')
 )
+const SlideshowOverlay = defineAsyncComponent(
+  () => import('@/components/slideshow/SlideshowOverlay.vue')
+)
+
+const slideshowVisible = ref(false)
+const slideshowCursorLine = ref<number | undefined>(undefined)
+let slideshowKernelCtx: Context | null = null
+
+const closeSlideshow = (): void => {
+  slideshowVisible.value = false
+  slideshowCursorLine.value = undefined
+}
 const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryCenter/index.vue'))
 const HistoryDiffDialog = defineAsyncComponent(
   () => import('@/components/sideBar/HistoryDiffDialog.vue')
@@ -417,6 +438,37 @@ onMounted(async () => {
       showContextBundleDrawer.value = true
     }
   })
+  slideshowKernelCtx = new Context()
+  slideshowKernelCtx.plugin(
+    createSlideshowPlugin({
+      onStart: ({ fromCursor }) => {
+        const file = editorStore.currentFile
+        if (!file) return
+        const anchorLine = (
+          file.muyaIndexCursor as { anchor?: { line?: number } } | undefined
+        )?.anchor?.line
+        slideshowCursorLine.value =
+          fromCursor && typeof anchorLine === 'number' ? anchorLine + 1 : undefined
+        slideshowVisible.value = true
+      },
+      onStop: () => {
+        closeSlideshow()
+      },
+      subscribe: (api) => {
+        const handleStart = (payload?: { fromCursor?: boolean }) => {
+          if (payload?.fromCursor) api.startFromCursor()
+          else api.startFromBeginning()
+        }
+        const handleStop = () => api.stop()
+        bus.on('view:slideshow-start', handleStart)
+        bus.on('view:slideshow-stop', handleStop)
+        return () => {
+          bus.off('view:slideshow-start', handleStart)
+          bus.off('view:slideshow-stop', handleStop)
+        }
+      }
+    })
+  )
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   handleAppWindowResize()
@@ -434,6 +486,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  slideshowKernelCtx?.dispose()
+  slideshowKernelCtx = null
   updaterStore.dispose()
   documentIntelligenceStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)

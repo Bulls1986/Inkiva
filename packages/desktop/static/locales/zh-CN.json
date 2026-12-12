@@ -161,6 +161,7 @@
       "toggleReadOnly": "切换只读模式",
       "toggleTableOfContents": "切换大纲",
       "pinOutlineRight": "右侧固定显示大纲",
+      "slideshowMode": "幻灯片演示模式",
       "reloadImages": "重新加载图片",
       "showDeveloperTools": "显示开发者工具",
       "reloadWindow": "重新加载窗口"
@@ -1301,6 +1302,8 @@
       "unfoldAll": "全部展开",
       "navigateBack": "后退到上一位置",
       "navigateForward": "前进到下一位置",
+      "slideshowStart": "从头开始演示",
+      "slideshowFromCursor": "从当前页开始演示",
       "toggleDevTools": "切换开发者工具",
       "actualSize": "实际大小",
       "devToggleDeveloperTools": "切换开发者工具",
@@ -1717,5 +1720,14 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "文档较长（约 {height} px），导出图片体积可能较大；超过 16,000 px 将自动分段导出。",
     "exportButton": "导出 PNG..."
+  },
+  "slideshow": {
+    "ariaLabel": "幻灯片演示",
+    "outlineTitle": "页面目录",
+    "prev": "上一页",
+    "next": "下一页",
+    "jump": "跳转页码 (G)",
+    "fullscreen": "切换全屏 (F)",
+    "exit": "退出演示 (Esc)"
   }
 }

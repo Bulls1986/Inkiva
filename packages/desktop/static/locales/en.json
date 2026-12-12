@@ -154,6 +154,8 @@
       "unfoldAll": "Unfold All Sections",
       "navigateBack": "Navigate Back",
       "navigateForward": "Navigate Forward",
+      "slideshowStart": "Start Slideshow",
+      "slideshowFromCursor": "Start Slideshow from Cursor",
       "splitEditor": "Split Editor",
       "commandPalette": "Command Palette",
       "sourceCodeMode": "Source Code Mode",
@@ -162,6 +164,7 @@
       "toggleReadOnly": "Toggle Read-Only Mode",
       "toggleTableOfContents": "Toggle Outline",
       "pinOutlineRight": "Pin Outline to Right",
+      "slideshowMode": "Slideshow Mode",
       "reloadImages": "Reload Images",
       "showDeveloperTools": "Show Developer Tools",
       "reloadWindow": "Reload Window"
@@ -1300,6 +1303,8 @@
       "unfoldAll": "Unfold All Sections",
       "navigateBack": "Navigate Back",
       "navigateForward": "Navigate Forward",
+      "slideshowStart": "Start Slideshow",
+      "slideshowFromCursor": "Start Slideshow from Cursor",
       "splitEditor": "Split Editor",
       "toggleDevTools": "Toggle Developer Tools",
       "devReload": "Developer Reload",
@@ -1717,5 +1722,14 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "Very tall document ({height} px). Exported image may be large or split automatically above 16,000 px.",
     "exportButton": "Export PNG..."
+  },
+  "slideshow": {
+    "ariaLabel": "Slideshow presentation",
+    "outlineTitle": "Slides",
+    "prev": "Previous slide",
+    "next": "Next slide",
+    "jump": "Jump to slide (G)",
+    "fullscreen": "Toggle fullscreen (F)",
+    "exit": "Exit slideshow (Esc)"
   }
 }
