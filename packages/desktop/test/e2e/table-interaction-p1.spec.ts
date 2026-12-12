@@ -407,10 +407,10 @@ test.describe.serial('P1 table interaction simplification — Electron acceptanc
 
     await enterSourceMode(page, app)
     const source = await page.evaluate(() => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: { getValue(): string } })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: { getValue(): string } })
         | null
-      return cm?.CodeMirror?.getValue() ?? ''
+      return cm?.cm6Adapter?.getValue() ?? ''
     })
     expect(source).toContain('| --- |')
     await exitSourceMode(page, app)

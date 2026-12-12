@@ -210,13 +210,13 @@ test.describe('@virtualization-core virtualization common shortcuts', () => {
 
   test('SOURCE-KEY-001: configured Source shortcut round-trips the complete logical document', async() => {
     expect(await pressCommand(app, 'view.source-code-mode')).toBe(true)
-    await expect(page.locator('.source-code .CodeMirror')).toBeAttached({ timeout: 10000 })
+    await expect(page.locator('.source-code .cm-editor')).toBeAttached({ timeout: 10000 })
 
     const source = await page.evaluate(() => {
-      const root = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: { getValue(): string } })
+      const root = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: { getValue(): string } })
         | null
-      return root?.CodeMirror?.getValue() ?? ''
+      return root?.cm6Adapter?.getValue() ?? ''
     })
     expect(source).toContain('paragraph 0 virtualization-shortcut-regression')
     expect(source).toContain(
@@ -237,7 +237,7 @@ test.describe('@virtualization-core virtualization common shortcuts', () => {
     expect(applied).toBe('marktext')
 
     expect(await pressCommand(app, 'view.source-code-mode', markTextShortcuts)).toBe(true)
-    await expect(page.locator('.source-code .CodeMirror')).toBeAttached({ timeout: 10000 })
+    await expect(page.locator('.source-code .cm-editor')).toBeAttached({ timeout: 10000 })
     expect(await pressCommand(app, 'view.source-code-mode', markTextShortcuts)).toBe(true)
     await expect(page.locator('.source-code')).toHaveCount(0, { timeout: 10000 })
     await expectBoundedVirtualization(page)

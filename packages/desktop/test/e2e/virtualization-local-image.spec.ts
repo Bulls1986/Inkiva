@@ -50,10 +50,10 @@ const writeFixture = (
 
 const sourceValue = (page: Page): Promise<string> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    return root?.CodeMirror?.getValue() ?? ''
+    return root?.cm6Adapter?.getValue() ?? ''
   })
 
 const revealImageRegion = async(app: ElectronApplication, page: Page): Promise<void> => {

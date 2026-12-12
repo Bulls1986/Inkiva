@@ -3,7 +3,6 @@ import type { Muya } from '../../../muya';
 import type { CodeContentState, TState } from '../../../state/types';
 import type { Nullable } from '../../../types';
 import type CodeBlock from './index';
-import { fromEvent } from 'rxjs';
 import copyIcon from '../../../assets/icons/copy/2.png';
 import { CopyType } from '../../../clipboard/types';
 import { LINE_NUMBERS_ROWS_CLASS, lineNumbersWrapperHTML } from '../../../utils/codeBlockLineNumbers';
@@ -206,17 +205,18 @@ class Code extends Parent {
             event.preventDefault();
         };
 
+        const controller = new AbortController();
+        const { signal } = controller;
+        this.registerDisposable(() => controller.abort());
+
         if (copyBtn) {
             const clickHandler = (event: Event) => {
                 event.preventDefault();
                 event.stopPropagation();
                 this.copyCodeContent();
             };
-            const clickSubscription = fromEvent(copyBtn, 'click').subscribe(clickHandler);
-            this.registerDisposable(() => clickSubscription.unsubscribe());
-
-            const mousedownSubscription = fromEvent(copyBtn, 'mousedown').subscribe(mousedownHandler);
-            this.registerDisposable(() => mousedownSubscription.unsubscribe());
+            copyBtn.addEventListener('click', clickHandler, { signal });
+            copyBtn.addEventListener('mousedown', mousedownHandler, { signal });
         }
 
         if (foldBtn) {
@@ -225,11 +225,8 @@ class Code extends Parent {
                 event.stopPropagation();
                 this.parent?.toggleCollapsed?.();
             };
-            const foldClickSub = fromEvent(foldBtn, 'click').subscribe(foldClickHandler);
-            this.registerDisposable(() => foldClickSub.unsubscribe());
-
-            const foldMousedownSub = fromEvent(foldBtn, 'mousedown').subscribe(mousedownHandler);
-            this.registerDisposable(() => foldMousedownSub.unsubscribe());
+            foldBtn.addEventListener('click', foldClickHandler, { signal });
+            foldBtn.addEventListener('mousedown', mousedownHandler, { signal });
         }
     }
 }

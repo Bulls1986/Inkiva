@@ -89,10 +89,10 @@ const expectFirstTableCellCaret = async(page: Page, logicalOffset: number): Prom
 
 const readSource = async(page: Page): Promise<string> =>
   page.evaluate(() => {
-    const cm = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const cm = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    return cm?.CodeMirror?.getValue() ?? ''
+    return cm?.cm6Adapter?.getValue() ?? ''
   })
 
 test('Shift+Enter hard break stays visual in WYSIWYG and survives Source/save/reopen exactly once', async() => {

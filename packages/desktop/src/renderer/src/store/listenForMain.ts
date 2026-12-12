@@ -21,7 +21,8 @@ const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'findPrev',
   'replace',
   'findInFolder',
-  'renumberFootnotes'
+  'renumberFootnotes',
+  'formatCjkMarkdown'
 ])
 
 const PARAGRAPH_ACTIONS = new Set<ParagraphAction>([
@@ -94,6 +95,7 @@ const emitEditorEditAction = (type: EditorEditAction): void => {
     case 'replace': bus.emit('replace', 'replace'); break
     case 'findInFolder': bus.emit('findInFolder', 'findInFolder'); break
     case 'renumberFootnotes': bus.emit('renumberFootnotes', 'renumberFootnotes'); break
+    case 'formatCjkMarkdown': bus.emit('formatCjkMarkdown', 'formatCjkMarkdown'); break
   }
 }
 

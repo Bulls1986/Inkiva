@@ -26,11 +26,11 @@ interface CMInstance {
 const readSourceState = async(page: Page) => {
   await page.waitForFunction(
     () => {
-      const root = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: CMInstance })
+      const root = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: CMInstance })
         | null
-      if (!root || !root.CodeMirror) return false
-      const cm = root.CodeMirror
+      if (!root || !root.cm6Adapter) return false
+      const cm = root.cm6Adapter
       const last = cm.lastLine()
       cm.getTokenAt({ line: last, ch: cm.getLine(last).length }, true)
       return true
@@ -40,11 +40,11 @@ const readSourceState = async(page: Page) => {
   )
 
   return page.evaluate(() => {
-    const emTexts = Array.from(document.querySelectorAll('.source-code .CodeMirror .cm-em')).map(
+    const emTexts = Array.from(document.querySelectorAll('.source-code .cm-editor .tok-emphasis')).map(
       (s) => s.textContent
     )
-    const mathInline = document.querySelectorAll('.source-code .CodeMirror .cm-math-inline').length
-    const mathBlock = document.querySelectorAll('.source-code .CodeMirror .cm-math-block').length
+    const mathInline = document.querySelectorAll('.source-code .cm-editor .cm-math-inline').length
+    const mathBlock = document.querySelectorAll('.source-code .cm-editor .cm-math-block').length
     return { emTexts, mathInline, mathBlock }
   })
 }
@@ -82,7 +82,7 @@ test.describe('Source view: math tokenization (#4121)', () => {
     // The fixture's last paragraph has `$5 ... $10 only.` (no third $),
     // so any `$` after the second one must not start an unbounded math span.
     const lastLineHasMath = await page.evaluate(() => {
-      const root = document.querySelector('.source-code .CodeMirror')
+      const root = document.querySelector('.source-code .cm-editor')
       if (!root) return false
       const spans = root.querySelectorAll('.cm-math-inline, .cm-math-block')
       for (const span of spans) {

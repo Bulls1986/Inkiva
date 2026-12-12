@@ -1,183 +1,630 @@
-import { filter } from 'fuzzaldrin'
-import 'codemirror/addon/edit/closebrackets'
-import 'codemirror/addon/edit/closetag'
-import 'codemirror/addon/selection/active-line'
-import 'codemirror/mode/meta'
-import codeMirror from 'codemirror/lib/codemirror'
-import type CodeMirror from 'codemirror'
-
-import loadmode from './loadmode'
-import overlayMode from './overlayMode'
-import multiplexMode from './mltiplexMode'
-import registerMarkdownMathMode from './markdownMathMode'
-import languages from './modes'
-import 'codemirror/lib/codemirror.css'
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+  selectAll,
+  undo
+} from '@codemirror/commands'
+import { json } from '@codemirror/lang-json'
+import { markdown } from '@codemirror/lang-markdown'
+import { yaml } from '@codemirror/lang-yaml'
+import { defaultHighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
+import { searchKeymap } from '@codemirror/search'
+import {
+  Compartment,
+  EditorSelection,
+  EditorState,
+  Transaction,
+  type Extension,
+  type Range
+} from '@codemirror/state'
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  drawSelection,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers
+} from '@codemirror/view'
 import './index.css'
 
-// The runtime is imported from `codemirror/lib/codemirror` (an `any` shim), but
-// the public editor surface is typed via `@types/codemirror`.
-// Only the legacy `window.CodeMirror` exposure references this; never read typed.
-type CodeMirrorLike = unknown
-type CodeMirrorInstance = CodeMirror.Editor
-type CodeMirrorDoc = CodeMirror.Doc
-// `getCursor()` returns extra runtime flags not present on the typed `Position`.
-type CursorPosition = CodeMirror.Position & { outside?: boolean; hitSide?: boolean }
+export interface CodeMirrorPosition {
+  line: number
+  ch: number
+  outside?: boolean
+  hitSide?: boolean
+  sticky?: string | null
+}
 
-interface ModeInfoEntry {
-  name?: string
-  mime?: string | string[]
-  mimes?: string[]
+export interface CodeMirrorConfig {
+  value?: string
   mode?: string
+  lineNumbers?: boolean
+  lineWrapping?: boolean
+  readOnly?: boolean
+  direction?: 'ltr' | 'rtl'
+  tabSize?: number
+  autofocus?: boolean
+  lineNumberFormatter?: (line: number) => string | number
   [key: string]: unknown
 }
 
-interface MatchedMode {
-  name: string
-  mode: ModeInfoEntry
+export type SourceLanguageMode = 'markdown' | 'markdown-math' | 'json' | 'yaml'
+
+const normalizeLanguageMode = (mode?: string): SourceLanguageMode => {
+  const normalized = (mode ?? 'markdown').trim().toLowerCase()
+  if (normalized === 'json' || normalized === 'application/json') return 'json'
+  if (normalized === 'yaml' || normalized === 'yml' || normalized === 'text/x-yaml') return 'yaml'
+  if (normalized === 'markdown-math') return 'markdown-math'
+  return 'markdown'
 }
 
-loadmode(codeMirror)
-overlayMode(codeMirror)
-multiplexMode(codeMirror)
-registerMarkdownMathMode(codeMirror)
-;(window as unknown as { CodeMirror: CodeMirrorLike }).CodeMirror = codeMirror
-
-const modes: ModeInfoEntry[] = codeMirror.modeInfo
-codeMirror.modeURL = '../../../../node_modules/codemirror/mode/%N/%N.js'
-
-const getModeFromName = (name: string): MatchedMode | null => {
-  let result: MatchedMode | null = null
-  const lang = languages.filter((lang) => lang.name === name)[0]
-  if (lang) {
-    const { name, mode, mime } = lang
-    const matched = modes.filter((m) => {
-      if (m.mime) {
-        if (Array.isArray(m.mime) && m.mime.indexOf(mime) > -1 && m.mode === mode) {
-          return true
-        } else if (typeof m.mime === 'string' && m.mime === mime && m.mode === mode) {
-          return true
+const mathMarkdownExtension = {
+  defineNodes: ['InlineMath', 'BlockMath'],
+  parseInline: [
+    {
+      name: 'InlineMath',
+      parse(cx: { char: (pos: number) => number; end: number; addElement: (el: unknown) => number; elt: (type: string, from: number, to: number) => unknown }, next: number, pos: number): number {
+        if (next !== 36 /* $ */ || cx.char(pos + 1) === 36) return -1
+        for (let i = pos + 1; i < cx.end; i++) {
+          const ch = cx.char(i)
+          if (ch === 92 /* \ */) {
+            i++
+            continue
+          }
+          if (ch === 10 /* \n */) return -1
+          if (ch === 36 /* $ */) {
+            if (i === pos + 1) return -1
+            return cx.addElement(cx.elt('InlineMath', pos, i + 1))
+          }
         }
-      }
-      if (Array.isArray(m.mimes) && m.mimes.indexOf(mime) > -1 && m.mode === mode) {
-        return true
-      }
-      return false
-    })
-    if (matched.length && typeof matched[0] === 'object') {
-      result = {
-        name,
-        mode: matched[0]
+        return -1
       }
     }
+  ],
+  parseBlock: [
+    {
+      name: 'BlockMath',
+      endLeaf: (_cx: unknown, line: { text: string }) => /^\s*\$\$/.test(line.text),
+      parse(
+        cx: { lineStart: number; nextLine: () => boolean; addElement: (el: unknown) => void; elt: (type: string, from: number, to: number) => unknown },
+        line: { text: string; pos: number }
+      ): boolean {
+        if (!/^\s*\$\$\s*$/.test(line.text.slice(line.pos))) return false
+        const start = cx.lineStart + line.pos
+        let end = cx.lineStart + line.text.length
+        while (cx.nextLine()) {
+          end = cx.lineStart + line.text.length
+          if (/^\s*\$\$\s*$/.test(line.text.slice(line.pos))) {
+            cx.nextLine()
+            break
+          }
+        }
+        cx.addElement(cx.elt('BlockMath', start, end))
+        return true
+      }
+    }
+  ]
+}
+
+const buildMathDecorations = (view: EditorView): DecorationSet => {
+  const ranges: Range<Decoration>[] = []
+  const tree = syntaxTree(view.state)
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({
+      from,
+      to,
+      enter(node) {
+        if (node.name === 'InlineMath') {
+          ranges.push(Decoration.mark({ class: 'cm-math-inline' }).range(node.from, node.to))
+          return false
+        }
+        if (node.name === 'BlockMath') {
+          ranges.push(Decoration.mark({ class: 'cm-math-block' }).range(node.from, node.to))
+          return false
+        }
+        return undefined
+      }
+    })
   }
-  return result
+  return Decoration.set(ranges, true)
 }
 
-export const search = (text: string): MatchedMode[] => {
-  const matchedLangs = filter(languages, text, { key: 'name' })
-  return matchedLangs
-    .map(({ name }: { name: string }) => getModeFromName(name))
-    .filter((lang: MatchedMode | null): lang is MatchedMode => !!lang)
+const mathDecorationPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+
+    constructor(view: EditorView) {
+      this.decorations = buildMathDecorations(view)
+    }
+
+    update(update: ViewUpdate): void {
+      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+        this.decorations = buildMathDecorations(update.view)
+      }
+    }
+  },
+  { decorations: (v) => v.decorations }
+)
+
+export const createLanguageExtension = (mode?: string): Extension => {
+  switch (normalizeLanguageMode(mode)) {
+    case 'json':
+      return json()
+    case 'yaml':
+      return yaml()
+    case 'markdown-math':
+      return [markdown({ extensions: [mathMarkdownExtension as never] }), mathDecorationPlugin]
+    case 'markdown':
+    default:
+      return markdown()
+  }
 }
 
-/**
- * set cursor at the end of last line.
- */
-export const setCursorAtLastLine = (cm: CodeMirrorInstance): void => {
+type EventHandler = (...args: unknown[]) => void
+
+export class Cm6EditorAdapter {
+  readonly view: EditorView
+  private readonly _languageCompartment = new Compartment()
+  private readonly _historyCompartment = new Compartment()
+  private readonly _readOnlyCompartment = new Compartment()
+  private readonly _lineNumbersCompartment = new Compartment()
+  private readonly _lineWrappingCompartment = new Compartment()
+  private readonly _directionCompartment = new Compartment()
+  private readonly _lineNumberFormatter?: (line: number) => string | number
+  private readonly _listeners = new Map<string, Set<EventHandler>>()
+  private _lastHeadPos: CodeMirrorPosition | null = null
+  private _destroyed = false
+
+  constructor(container: HTMLElement, config: CodeMirrorConfig = {}) {
+    const initialDoc = typeof config.value === 'string' ? config.value : ''
+    const initialMode = typeof config.mode === 'string' ? config.mode : 'markdown-math'
+    const initialReadOnly = Boolean(config.readOnly)
+    const initialLineNumbers = config.lineNumbers !== false
+    const initialLineWrapping = config.lineWrapping !== false
+    const initialDirection = config.direction === 'rtl' ? 'rtl' : 'ltr'
+    this._lineNumberFormatter =
+      typeof config.lineNumberFormatter === 'function' ? config.lineNumberFormatter : undefined
+
+    const lineNumberExt = initialLineNumbers
+      ? lineNumbers(
+        this._lineNumberFormatter
+          ? { formatNumber: (lineNo) => String(this._lineNumberFormatter!(lineNo) ?? '') }
+          : undefined
+      )
+      : []
+
+    const updateListener = EditorView.updateListener.of((update) => {
+      if (this._destroyed) return
+      if (update.docChanged) {
+        this._emit('change', this, update)
+      }
+      if (update.selectionSet || update.docChanged) {
+        this._emit('cursorActivity', this, update)
+      }
+    })
+
+    const domEvents = EditorView.domEventHandlers({
+      contextmenu: (event) => {
+        this._emit('contextmenu', this, event)
+      },
+      keydown: (event) => {
+        this._emit('keydown', this, event)
+      },
+      paste: (event) => {
+        this._emit('paste', this, event)
+      }
+    })
+
+    const state = EditorState.create({
+      doc: initialDoc,
+      extensions: [
+        this._historyCompartment.of(history()),
+        drawSelection(),
+        highlightActiveLine(),
+        highlightActiveLineGutter(),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+        this._languageCompartment.of(createLanguageExtension(initialMode)),
+        this._readOnlyCompartment.of(EditorState.readOnly.of(initialReadOnly)),
+        this._lineNumbersCompartment.of(lineNumberExt),
+        this._lineWrappingCompartment.of(initialLineWrapping ? EditorView.lineWrapping : []),
+        this._directionCompartment.of(
+          EditorView.contentAttributes.of({ dir: initialDirection })
+        ),
+        updateListener,
+        domEvents
+      ]
+    })
+
+    this.view = new EditorView({
+      state,
+      parent: container
+    })
+    ;(this.view.dom as HTMLElement & { cm6Adapter?: Cm6EditorAdapter }).cm6Adapter = this
+    if (config.autofocus) {
+      this.view.focus()
+    }
+  }
+
+  private _emit(event: string, ...args: unknown[]): void {
+    const handlers = this._listeners.get(event)
+    if (!handlers) return
+    for (const handler of handlers) {
+      handler(...args)
+    }
+  }
+
+  on(event: string, handler: EventHandler): void {
+    let set = this._listeners.get(event)
+    if (!set) {
+      set = new Set()
+      this._listeners.set(event, set)
+    }
+    set.add(handler)
+  }
+
+  off(event: string, handler: EventHandler): void {
+    this._listeners.get(event)?.delete(handler)
+  }
+
+  getValue(): string {
+    return this.view.state.doc.toString()
+  }
+
+  setValue(value: string): void {
+    const current = this.getValue()
+    if (current === value) return
+    this.view.dispatch({
+      changes: { from: 0, to: this.view.state.doc.length, insert: value },
+      annotations: Transaction.addToHistory.of(false)
+    })
+    this.view.dispatch({
+      effects: this._historyCompartment.reconfigure([])
+    })
+    this.view.dispatch({
+      effects: this._historyCompartment.reconfigure(history())
+    })
+  }
+
+  replaceSelection(replacement: string): void {
+    this.view.dispatch(this.view.state.replaceSelection(replacement))
+  }
+
+  replaceRange(
+    replacement: string,
+    from: CodeMirrorPosition,
+    to?: CodeMirrorPosition,
+    _origin?: string
+  ): void {
+    const fromOffset = this._posToOffset(from)
+    const toOffset = to ? this._posToOffset(to) : fromOffset
+    this.view.dispatch({
+      changes: { from: fromOffset, to: toOffset, insert: replacement }
+    })
+  }
+
+  lineCount(): number {
+    return this.view.state.doc.lines
+  }
+
+  lastLine(): number {
+    return Math.max(0, this.view.state.doc.lines - 1)
+  }
+
+  getLine(lineIndex: number): string {
+    if (lineIndex < 0 || lineIndex >= this.view.state.doc.lines) return ''
+    return this.view.state.doc.line(lineIndex + 1).text
+  }
+
+  getLineHandle(lineIndex: number): { text: string } {
+    return { text: this.getLine(lineIndex) }
+  }
+
+  posFromIndex(index: number): CodeMirrorPosition {
+    const clamped = Math.max(0, Math.min(index, this.view.state.doc.length))
+    return this._offsetToPos(clamped)
+  }
+
+  private _posToOffset(pos: CodeMirrorPosition): number {
+    const lineNum = Math.max(1, Math.min(pos.line + 1, this.view.state.doc.lines))
+    const lineObj = this.view.state.doc.line(lineNum)
+    const ch = Math.max(0, Math.min(pos.ch, lineObj.length))
+    return lineObj.from + ch
+  }
+
+  private _offsetToPos(offset: number): CodeMirrorPosition {
+    const clamped = Math.max(0, Math.min(offset, this.view.state.doc.length))
+    const lineObj = this.view.state.doc.lineAt(clamped)
+    return {
+      line: lineObj.number - 1,
+      ch: clamped - lineObj.from
+    }
+  }
+
+  getCursor(which: 'head' | 'anchor' | 'from' | 'to' | 'focus' = 'head'): CodeMirrorPosition {
+    const sel = this.view.state.selection.main
+    let offset = sel.head
+    if (which === 'anchor') offset = sel.anchor
+    else if (which === 'from') offset = sel.from
+    else if (which === 'to') offset = sel.to
+
+    const pos = this._offsetToPos(offset)
+    const hitSide =
+      (pos.line === 0 && pos.ch === 0) ||
+      (pos.line === this.lastLine() && pos.ch === this.getLine(pos.line).length)
+    const outside =
+      this._lastHeadPos !== null &&
+      this._lastHeadPos.line === pos.line &&
+      this._lastHeadPos.ch === pos.ch
+    if (which === 'head' || which === 'focus') {
+      this._lastHeadPos = pos
+    }
+    return { ...pos, hitSide, outside, sticky: null }
+  }
+
+  setCursor(
+    posOrLine: CodeMirrorPosition | number,
+    ch?: number | null,
+    options?: { scroll?: boolean }
+  ): void {
+    const target: CodeMirrorPosition =
+      typeof posOrLine === 'number' ? { line: posOrLine, ch: ch ?? 0 } : posOrLine
+    const offset = this._posToOffset(target)
+    this.view.dispatch({
+      selection: EditorSelection.cursor(offset),
+      scrollIntoView: options?.scroll === true
+    })
+  }
+
+  setSelection(
+    anchor: CodeMirrorPosition,
+    head: CodeMirrorPosition,
+    options?: { scroll?: boolean }
+  ): void {
+    const anchorOffset = this._posToOffset(anchor)
+    const headOffset = this._posToOffset(head)
+    this.view.dispatch({
+      selection: EditorSelection.range(anchorOffset, headOffset),
+      scrollIntoView: options?.scroll === true
+    })
+  }
+
+  getSelection(): string {
+    const sel = this.view.state.selection.main
+    return this.view.state.sliceDoc(sel.from, sel.to)
+  }
+
+  listSelections(): Array<{ anchor: CodeMirrorPosition; head: CodeMirrorPosition }> {
+    return this.view.state.selection.ranges.map((r) => ({
+      anchor: this._offsetToPos(r.anchor),
+      head: this._offsetToPos(r.head)
+    }))
+  }
+
+  getTokenAt(pos: CodeMirrorPosition, _precise?: boolean): {
+    start: number
+    end: number
+    string: string
+    type: string | null
+  } {
+    const offset = this._posToOffset(pos)
+    const node = syntaxTree(this.view.state).resolveInner(offset, -1)
+    const lineStart = this.view.state.doc.lineAt(offset).from
+    return {
+      start: Math.max(0, node.from - lineStart),
+      end: Math.max(0, node.to - lineStart),
+      string: this.view.state.sliceDoc(node.from, node.to),
+      type: node.name || null
+    }
+  }
+
+  focus(): void {
+    this.view.focus()
+  }
+
+  hasFocus(): boolean {
+    return this.view.hasFocus
+  }
+
+  execCommand(command: string): void {
+    if (command === 'selectAll') {
+      selectAll(this.view)
+    } else if (command === 'undo') {
+      undo(this.view)
+    } else if (command === 'redo') {
+      redo(this.view)
+    }
+  }
+
+  operation(fn: () => void): void {
+    fn()
+  }
+
+  getScrollerElement(): HTMLElement {
+    return (this.view.dom.closest('.source-code') as HTMLElement | null) ?? this.view.scrollDOM
+  }
+
+  getScrollInfo(): { left: number; top: number; height: number; clientHeight: number } {
+    const el = this.getScrollerElement()
+    return {
+      left: el.scrollLeft,
+      top: el.scrollTop,
+      height: el.scrollHeight,
+      clientHeight: el.clientHeight
+    }
+  }
+
+  scrollTo(left: number | null, top: number | null): void {
+    const el = this.getScrollerElement()
+    if (typeof left === 'number') el.scrollLeft = left
+    if (typeof top === 'number') el.scrollTop = top
+  }
+
+  scrollIntoView(pos: CodeMirrorPosition, margin = 0): void {
+    const offset = this._posToOffset(pos)
+    const scroller = this.getScrollerElement()
+    if (scroller !== this.view.scrollDOM) {
+      const block = this.view.lineBlockAt(offset)
+      const editorTop = (this.view.dom as HTMLElement).offsetTop || 0
+      const lineTop = editorTop + block.top
+      const lineBottom = editorTop + block.bottom
+      if (lineTop - margin < scroller.scrollTop) {
+        scroller.scrollTop = Math.max(0, lineTop - margin)
+      } else if (lineBottom + margin > scroller.scrollTop + scroller.clientHeight) {
+        scroller.scrollTop = Math.max(0, lineBottom + margin - scroller.clientHeight)
+      }
+      return
+    }
+    this.view.dispatch({
+      effects: EditorView.scrollIntoView(offset, { y: 'nearest' })
+    })
+  }
+
+  heightAtLine(lineIndex: number, _mode?: 'local' | 'page' | 'div'): number {
+    const lineNum = Math.max(1, Math.min(lineIndex + 1, this.view.state.doc.lines))
+    const lineObj = this.view.state.doc.line(lineNum)
+    return this.view.lineBlockAt(lineObj.from).top
+  }
+
+  charCoords(pos: CodeMirrorPosition, _mode?: string): { left: number; top: number; bottom: number } {
+    const offset = this._posToOffset(pos)
+    const rect = this.view.coordsAtPos(offset)
+    if (!rect) return { left: 0, top: 0, bottom: 0 }
+    return { left: rect.left, top: rect.top, bottom: rect.bottom }
+  }
+
+  setOption(option: string, value: unknown): void {
+    if (option === 'mode') {
+      this.view.dispatch({
+        effects: this._languageCompartment.reconfigure(
+          createLanguageExtension(typeof value === 'string' ? value : 'markdown')
+        )
+      })
+    } else if (option === 'readOnly') {
+      const readOnly = Boolean(value)
+      this.view.dispatch({
+        effects: this._readOnlyCompartment.reconfigure(EditorState.readOnly.of(readOnly))
+      })
+    } else if (option === 'lineNumbers') {
+      this.view.dispatch({
+        effects: this._lineNumbersCompartment.reconfigure(
+          value
+            ? lineNumbers(
+              this._lineNumberFormatter
+                ? { formatNumber: (lineNo) => String(this._lineNumberFormatter!(lineNo) ?? '') }
+                : undefined
+            )
+            : []
+        )
+      })
+    } else if (option === 'lineWrapping') {
+      this.view.dispatch({
+        effects: this._lineWrappingCompartment.reconfigure(value ? EditorView.lineWrapping : [])
+      })
+    } else if (option === 'direction') {
+      const dir = value === 'rtl' ? 'rtl' : 'ltr'
+      this.view.dispatch({
+        effects: this._directionCompartment.reconfigure(
+          EditorView.contentAttributes.of({ dir })
+        )
+      })
+    }
+  }
+
+  invalidateImageCache(): void {
+    // CM6 source mode renders plain Markdown text without inline image widgets.
+  }
+
+  destroy(): void {
+    if (this._destroyed) return
+    this._destroyed = true
+    this._listeners.clear()
+    delete (this.view.dom as HTMLElement & { cm6Adapter?: Cm6EditorAdapter }).cm6Adapter
+    this.view.destroy()
+  }
+}
+
+export function createCodeMirrorEditor(
+  container: HTMLElement,
+  config: CodeMirrorConfig = {}
+): Cm6EditorAdapter {
+  return new Cm6EditorAdapter(container, config)
+}
+
+export const setCursorAtLastLine = (cm: Cm6EditorAdapter): void => {
   const lastLine = cm.lastLine()
-  const lineHandle = cm.getLineHandle(lastLine)
-
+  const lineText = cm.getLine(lastLine)
   cm.focus()
-  cm.setCursor(lastLine, lineHandle.text.length)
+  cm.setCursor(lastLine, lineText.length)
 }
 
-// if cursor at firstLine return true
-export const isCursorAtFirstLine = (cm: CodeMirrorInstance): boolean => {
-  const cursor = cm.getCursor() as CursorPosition
-  const { line, ch, outside } = cursor
-
+export const isCursorAtFirstLine = (cm: Cm6EditorAdapter): boolean => {
+  const { line, ch, outside } = cm.getCursor()
   return line === 0 && ch === 0 && !!outside
 }
 
-export const isCursorAtLastLine = (cm: CodeMirrorInstance): boolean => {
+export const isCursorAtLastLine = (cm: Cm6EditorAdapter): boolean => {
   const lastLine = cm.lastLine()
-  const cursor = cm.getCursor() as CursorPosition
-  const { line, outside, sticky } = cursor
-  return line === lastLine && (outside || !sticky)
+  const { line, outside, sticky } = cm.getCursor()
+  return line === lastLine && (!!outside || !sticky)
 }
 
-export const isCursorAtBegin = (cm: CodeMirrorInstance): boolean => {
-  const cursor = cm.getCursor() as CursorPosition
-  const { line, ch, hitSide } = cursor
+export const isCursorAtBegin = (cm: Cm6EditorAdapter): boolean => {
+  const { line, ch, hitSide } = cm.getCursor()
   return line === 0 && ch === 0 && !!hitSide
 }
 
-export const onlyHaveOneLine = (cm: CodeMirrorInstance): boolean => {
-  return cm.lineCount() === 1
-}
+export const onlyHaveOneLine = (cm: Cm6EditorAdapter): boolean => cm.lineCount() === 1
 
-export const isCursorAtEnd = (cm: CodeMirrorInstance): boolean => {
+export const isCursorAtEnd = (cm: Cm6EditorAdapter): boolean => {
   const lastLine = cm.lastLine()
-  const lastLineHandle = cm.getLineHandle(lastLine)
-  const cursor = cm.getCursor() as CursorPosition
-  const { line, ch, hitSide } = cursor
-
-  return line === lastLine && ch === lastLineHandle.text.length && !!hitSide
+  const lastLineText = cm.getLine(lastLine)
+  const { line, ch, hitSide } = cm.getCursor()
+  return line === lastLine && ch === lastLineText.length && !!hitSide
 }
 
 export const getBeginPosition = (): {
   anchor: { line: number; ch: number }
   head: { line: number; ch: number }
-} => {
-  return {
-    anchor: { line: 0, ch: 0 },
-    head: { line: 0, ch: 0 }
-  }
-}
+} => ({
+  anchor: { line: 0, ch: 0 },
+  head: { line: 0, ch: 0 }
+})
 
 export const getEndPosition = (
-  cm: CodeMirrorInstance
+  cm: Cm6EditorAdapter
 ): {
   anchor: { line: number; ch: number }
   head: { line: number; ch: number }
 } => {
-  const lastLine = cm.lastLine()
-  const lastLineHandle = cm.getLineHandle(lastLine)
-  const line = lastLine
-  const ch = lastLineHandle.text.length
+  const line = cm.lastLine()
+  const ch = cm.getLine(line).length
   return { anchor: { line, ch }, head: { line, ch } }
 }
 
-export const setCursorAtFirstLine = (cm: CodeMirrorInstance): void => {
+export const setCursorAtFirstLine = (cm: Cm6EditorAdapter): void => {
   cm.focus()
   cm.setCursor(0, 0)
 }
 
-export const setMode = (doc: CodeMirrorDoc, text: string): Promise<MatchedMode> => {
-  const m = getModeFromName(text)
-
-  if (!m) {
-    const errMsg = !text
-      ? "You'd better provided a language mode when you create code block"
-      : `${text} is not a valid language mode!`
-    return Promise.reject(errMsg)
-  }
-
-  const { mode, mime } = m.mode as { mode: string; mime: string | string[] }
-  return new Promise((resolve) => {
-    codeMirror.requireMode(mode, () => {
-      ;(doc as unknown as { setOption(option: string, value: unknown): void }).setOption(
-        'mode',
-        mime || mode
-      )
-      codeMirror.autoLoadMode(doc, mode)
-      resolve(m)
-    })
-  })
+export const setMode = async(
+  doc: Cm6EditorAdapter,
+  text: string
+): Promise<{ name: string; mode: SourceLanguageMode }> => {
+  const mode = normalizeLanguageMode(text)
+  doc.setOption('mode', mode)
+  return { name: mode, mode }
 }
 
-export const setTextDirection = (cm: CodeMirrorInstance, textDirection: string): void => {
-  cm.setOption('direction', textDirection as 'ltr' | 'rtl')
+export const setTextDirection = (cm: Cm6EditorAdapter, textDirection: string): void => {
+  cm.setOption('direction', textDirection === 'rtl' ? 'rtl' : 'ltr')
 }
 
-export default codeMirror
+export default createCodeMirrorEditor

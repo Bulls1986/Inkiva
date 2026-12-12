@@ -244,6 +244,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'edit.format-cjk-markdown',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('formatCjkMarkdown', 'formatCjkMarkdown'))
+    }
+  },
+  {
     id: 'edit.find',
     execute: async() => {
       await delay(150)

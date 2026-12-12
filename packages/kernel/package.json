@@ -1,0 +1,13 @@
+{
+  "name": "@inkiva/kernel",
+  "version": "0.1.0",
+  "description": "Zero-dependency control-plane microkernel for Inkiva (Context, Service, inject, EffectScope)",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

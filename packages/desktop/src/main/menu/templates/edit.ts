@@ -138,6 +138,13 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
         }
       },
       {
+        id: 'formatCjkMarkdownMenuItem',
+        label: t('menu.edit.formatCjkMarkdown'),
+        click(_menuItem, browserWindow) {
+          actions.editorFormatCjkMarkdown(browserWindow as BrowserWindow | undefined)
+        }
+      },
+      {
         type: 'separator'
       },
       {

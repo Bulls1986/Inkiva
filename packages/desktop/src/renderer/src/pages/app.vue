@@ -115,7 +115,7 @@ import {
 } from 'vue'
 import { useMainStore } from '@/store'
 import { storeToRefs } from 'pinia'
-import { addStyles, addThemeStyle, addCustomStyle, type AddStylesOptions } from '@/util/theme'
+import { addStyles, addThemeStyle, addCustomStyle, syncCssSnippetStyles, type AddStylesOptions } from '@/util/theme'
 import Recent from '@/components/recent/index.vue'
 import EditorWithTabs from '@/components/editorWithTabs/index.vue'
 import Tabs from '@/components/editorWithTabs/tabs.vue'
@@ -337,6 +337,12 @@ const handleDragOver = (e: DragEvent): void => {
 onMounted(async () => {
   rendererPerformance.mark('editor_shell_mounted', { phase: 'startup' })
   recentDocumentsStore.HYDRATE().catch(() => undefined)
+  window.cssSnippets?.list().then((items) => syncCssSnippetStyles(items)).catch(() => undefined)
+  window.electron?.ipcRenderer?.on('mt::css-snippets-updated', (_event, items) => {
+    if (Array.isArray(items)) {
+      syncCssSnippetStyles(items)
+    }
+  })
 
   if (window.inkiva?.initialState) {
     preferencesStore.SET_USER_PREFERENCE(window.inkiva.initialState)

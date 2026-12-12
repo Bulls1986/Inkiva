@@ -84,6 +84,7 @@ import {
   type BatchReplacePreviewRequest,
   type BatchReplaceSearchOptions
 } from '@shared/types/batchReplace'
+import type { CssSnippetSaveInput } from '@shared/types/cssSnippets'
 import {
   HTML_EXPORT_CHANNELS,
   type HtmlExportInspectRequest
@@ -552,6 +553,16 @@ const htmlExportAPI = {
   inspect: (request: HtmlExportInspectRequest) => invoke(HTML_EXPORT_CHANNELS.inspect, request)
 }
 
+const cssSnippetsAPI = {
+  list: () => invoke('mt::css-snippets::list'),
+  save: (input: CssSnippetSaveInput) => invoke('mt::css-snippets::save', input),
+  toggle: (id: string, enabled: boolean) => invoke('mt::css-snippets::toggle', id, enabled),
+  remove: (id: string) => invoke('mt::css-snippets::delete', id),
+  openDir: () => invoke('mt::css-snippets::open-dir'),
+  openFile: (fileName: string) => invoke('mt::css-snippets::open-file', fileName),
+  importTypora: () => invoke('mt::css-snippets::import-typora')
+}
+
 const imageExportAPI = {
   estimateLongPng: (request: {
     html: string
@@ -661,6 +672,7 @@ exposeBridgeEntries(
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
+    ['cssSnippets', cssSnippetsAPI],
     ['imageExport', imageExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],

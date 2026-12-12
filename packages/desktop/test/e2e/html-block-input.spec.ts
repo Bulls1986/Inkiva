@@ -4,7 +4,6 @@ import {
   launchWithMarkdown,
   setSourceMarkdown,
   getMarkdownContent,
-  typeIntoEditor,
   placeCaretInEditor
 } from './helpers'
 
@@ -70,8 +69,8 @@ test.describe('HTML block typing shortcut and single-image lowering', () => {
   test('typing "<div>" then Enter opens an html-block with caret between the tags', async() => {
     await resetToEmpty(page, app)
 
-    // Type the open tag into the empty paragraph, then commit with Enter.
-    await typeIntoEditor(page, '<div>')
+    // Type the open tag into the empty paragraph (already focused by resetToEmpty), then commit with Enter.
+    await page.keyboard.type('<div>', { delay: 0 })
     await page.keyboard.press('Enter')
 
     // An editable html-block must materialize (the HTML_BLOCK_REG path in

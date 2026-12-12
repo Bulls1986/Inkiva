@@ -23,14 +23,14 @@ describe('theme.ts style injection helpers', () => {
     document.body.className = ''
   })
 
-  // Items 196, 210 — addCommonStyle injects code font onto the source-mode .CodeMirror selector.
+  // Items 196, 210 — addCommonStyle injects code font onto the source-mode .cm-editor selector.
   describe('addCommonStyle', () => {
-    it('injects code font-family/size onto the .CodeMirror selector', () => {
+    it('injects code font-family/size onto the .cm-editor selector', () => {
       addCommonStyle({ codeFontFamily: 'Courier New', codeFontSize: 24 })
 
       const css = styleHtml(COMMON_STYLE_ID)
       // selector targets source-mode CodeMirror only (muya owns code-block font via --mu-code-* vars)
-      expect(css).toContain('.CodeMirror')
+      expect(css).toContain('.cm-editor')
       expect(css).not.toContain('.mu-code-block')
       // family is the requested font followed by the default fallback chain
       expect(css).toContain(`font-family: Courier New, ${DEFAULT_CODE_FONT_FAMILY};`)
@@ -38,11 +38,11 @@ describe('theme.ts style injection helpers', () => {
       expect(css).toContain('font-size: 24px;')
     })
 
-    it('targets only .CodeMirror (no legacy ag-* or mu-code-block classes)', () => {
+    it('targets only .cm-editor (no legacy ag-* or mu-code-block classes)', () => {
       addCommonStyle({ codeFontFamily: 'Courier New', codeFontSize: 14 })
 
       const css = styleHtml(COMMON_STYLE_ID)
-      expect(css).toContain('.CodeMirror')
+      expect(css).toContain('.cm-editor')
       expect(css).not.toContain('.ag-code-block')
       expect(css).not.toContain('.mu-code-block')
     })

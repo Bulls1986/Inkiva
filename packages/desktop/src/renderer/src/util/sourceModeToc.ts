@@ -12,8 +12,7 @@ interface ISourceEditor {
  * Scroll the Source Code editor so `line` sits at the TOP of the viewport,
  * animated.
  *
- * The editor runs CodeMirror with `viewportMargin: Infinity`, so CodeMirror
- * renders the whole document at full height and its own `.CodeMirror-scroll`
+ * The editor renders the whole document at full height and its own `.cm-scroller`
  * never scrolls — the OUTER `.source-code` container (`scrollContainer`) is the
  * scrollable element. So neither `cm.scrollTo` nor `cm.scrollIntoView` moves
  * anything; we scroll the container directly to the line's local Y, which puts

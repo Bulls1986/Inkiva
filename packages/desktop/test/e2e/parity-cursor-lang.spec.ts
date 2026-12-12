@@ -71,10 +71,12 @@ const placeCaretInParagraph = (
 
 const getCmCursor = (page: Page): Promise<{ line: number; ch: number } | null> =>
   page.evaluate(() => {
-    const cm = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getCursor(): { line: number; ch: number } } })
+    const cm = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getCursor(): { line: number; ch: number } } })
       | null
-    return cm && cm.CodeMirror ? cm.CodeMirror.getCursor() : null
+    if (!cm?.cm6Adapter) return null
+    const { line, ch } = cm.cm6Adapter.getCursor()
+    return { line, ch }
   })
 
 test.describe('Parity G7 — WYSIWYG -> source caret sync', () => {

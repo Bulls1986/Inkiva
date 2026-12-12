@@ -1,76 +1,102 @@
-.CodeMirror {
+.source-code .cm-editor {
   background: transparent;
   color: var(--text-primary);
   height: auto;
+  outline: none;
 }
 
-.source-code .CodeMirror-cursor {
-  border-left: 1px solid var(--text-primary);
+.source-code .cm-editor.cm-focused {
+  outline: none;
 }
 
-.source-code .CodeMirror-linenumber {
+.source-code .cm-scroller {
+  overflow: visible;
+  font-family: inherit;
+  line-height: 1.65;
+}
+
+.source-code .cm-cursor,
+.source-code .cm-dropCursor {
+  border-left: 1.5px solid var(--text-primary);
+}
+
+.source-code .cm-gutters {
+  background-color: transparent;
+  border-right: none;
   color: var(--source-syntax-marker);
 }
 
-/* US09 — keep the Source editing canvas (including line-end/empty-line
-   landing space) on the platform-native text cursor. Do not apply this to the
-   whole source container so gutters, scrollbars and future controls remain
-   free to expose their own pointer/resize semantics. */
-.source-code .CodeMirror-lines {
+.source-code .cm-lineNumbers .cm-gutterElement {
+  color: var(--source-syntax-marker);
+  font-variant-numeric: tabular-nums;
+}
+
+.source-code .cm-activeLine {
+  background: var(--surface-hover);
+}
+
+.source-code .cm-activeLineGutter {
+  background: var(--surface-hover);
+}
+
+/* US09 — keep the Source editing canvas on the platform-native text cursor
+   while leaving gutters and controls free to expose their own cursors. */
+.source-code .cm-content,
+.source-code .cm-line {
   cursor: text;
 }
-.CodeMirror-line::selection,
-.CodeMirror-line > span::selection,
-.CodeMirror-line > span > span::selection {
-  background: var(--selection-color, rgb(11 99 229 / 12%));
-}
-/* #2372 — make the source-mode selection use the same visible colour as the
-   WYSIWYG editor across Light, Dark and Paper appearances. */
-.source-code .CodeMirror div.CodeMirror-selected {
+
+.source-code .cm-selectionBackground,
+.source-code .cm-editor.cm-focused .cm-selectionBackground,
+.source-code .cm-content ::selection {
   background: var(--selection-color, rgb(45 170 219 / 30%)) !important;
 }
 
-/* Three-theme low-saturation Markdown/CodeMirror syntax tokens (BL-008) */
-.source-code .CodeMirror .cm-header {
+/* Three-theme low-saturation Markdown syntax tokens (BL-008) */
+.source-code .cm-editor .tok-heading {
   color: var(--source-syntax-heading);
   font-weight: 600;
 }
-.source-code .CodeMirror .cm-strong {
+
+.source-code .cm-editor .tok-strong {
   color: var(--source-syntax-strong);
   font-weight: 600;
 }
-.source-code .CodeMirror .cm-em {
+
+.source-code .cm-editor .tok-emphasis {
   color: var(--source-syntax-em);
   font-style: italic;
 }
-.source-code .CodeMirror .cm-link {
+
+.source-code .cm-editor .tok-link {
   color: var(--source-syntax-link);
   text-decoration: none;
 }
-.source-code .CodeMirror .cm-url,
-.source-code .CodeMirror .cm-string,
-.source-code .CodeMirror .cm-string-2 {
+
+.source-code .cm-editor .tok-url,
+.source-code .cm-editor .tok-string {
   color: var(--source-syntax-url);
 }
-.source-code .CodeMirror .cm-inline-code,
-.source-code .CodeMirror .cm-atom {
+
+.source-code .cm-editor .tok-monospace,
+.source-code .cm-editor .tok-atom {
   color: var(--source-syntax-code);
 }
-.source-code .CodeMirror .cm-quote {
+
+.source-code .cm-editor .tok-quote {
   color: var(--source-syntax-quote);
 }
-.source-code .CodeMirror .cm-formatting,
-.source-code .CodeMirror .cm-hr,
-.source-code .CodeMirror .cm-variable-2,
-.source-code .CodeMirror .cm-variable-3 {
+
+.source-code .cm-editor .tok-punctuation,
+.source-code .cm-editor .tok-processingInstruction {
   color: var(--source-syntax-marker);
 }
-.source-code .CodeMirror .cm-comment {
+
+.source-code .cm-editor .tok-comment {
   color: var(--source-syntax-comment);
 }
-.source-code .CodeMirror .cm-meta,
-.source-code .CodeMirror .cm-keyword,
-.source-code .CodeMirror .cm-tag,
-.source-code .CodeMirror .cm-attribute {
+
+.source-code .cm-editor .tok-meta,
+.source-code .cm-editor .tok-keyword {
   color: var(--source-syntax-meta);
 }

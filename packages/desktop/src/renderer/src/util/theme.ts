@@ -119,7 +119,7 @@ export const addThemeStyle = (theme: string): void => {
 
   // Keep CodeMirror bound to the default class so all themes style via
   // semantic `--source-syntax-*` CSS variables in `codeMirror/index.css`.
-  const cm = document.querySelector('.CodeMirror')
+  const cm = document.querySelector('.cm-editor')
   if (cm && !cm.classList.contains('cm-s-default')) {
     cm.classList.add('cm-s-default')
   }
@@ -169,7 +169,7 @@ export const addCommonStyle = (options: CommonStyleOptions): void => {
   }
 
   sheet.innerHTML = `${scrollbarStyle}
-.CodeMirror {
+.cm-editor {
 font-family: ${codeFontFamily}, ${DEFAULT_CODE_FONT_FAMILY};
 font-size: ${codeFontSize}px;
 }
@@ -199,6 +199,37 @@ export const addCustomStyle = (options: CustomStyleOptions): void => {
 
 export interface AddStylesOptions extends CommonStyleOptions {
   theme: string
+}
+
+export interface CssSnippetStyleInput {
+  id: string
+  enabled: boolean
+  sanitizedCss: string
+  parseError?: string
+}
+
+export const syncCssSnippetStyles = (items: CssSnippetStyleInput[]): void => {
+  const activeItems = items.filter((item) => item.enabled && !item.parseError && item.sanitizedCss.trim().length > 0)
+  const activeIds = new Set(activeItems.map((item) => item.id))
+
+  document.head.querySelectorAll('style[data-inkiva-snippet]').forEach((node) => {
+    const id = node.getAttribute('data-inkiva-snippet')
+    if (!id || !activeIds.has(id)) {
+      node.remove()
+    }
+  })
+
+  for (const item of activeItems) {
+    let styleEl = document.head.querySelector(
+      `style[data-inkiva-snippet="${item.id}"]`
+    ) as HTMLStyleElement | null
+    if (!styleEl) {
+      styleEl = document.createElement('style')
+      styleEl.setAttribute('data-inkiva-snippet', item.id)
+      document.head.appendChild(styleEl)
+    }
+    styleEl.textContent = item.sanitizedCss
+  }
 }
 
 // Append common sheet and theme at the end of head - order is important.

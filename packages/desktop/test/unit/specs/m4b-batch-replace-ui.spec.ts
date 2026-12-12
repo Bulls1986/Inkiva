@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import ts from 'typescript'
 
@@ -802,13 +802,15 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       }),
       on: vi.fn(),
       focus: vi.fn(),
-      invalidateImageCache: vi.fn()
+      invalidateImageCache: vi.fn(),
+      destroy: vi.fn()
     }
 
     const sourceUnmountedPayload: unknown[] = []
     const deps: Record<string, unknown> = {
       _defineComponent: (def: unknown) => def,
       ref,
+      shallowRef,
       watch,
       onMounted: vi.fn(),
       onBeforeUnmount: (fn: () => void) => {
@@ -872,7 +874,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       '__deps',
       'exports',
       'module',
-      `const { _defineComponent, ref, watch, onMounted, onBeforeUnmount, nextTick,
+      `const { _defineComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick,
         useEditorStore, usePreferencesStore, findMarkdownHeadingLine,
         scrollSourceEditorToLine, pickAuthorImageLocation, bus, storeToRefs,
         codeMirror, setCursorAtFirstLine, setTextDirection,

@@ -99,7 +99,7 @@ test.describe('View modes', () => {
 
   test('Toggle source-code mode swaps editor for CodeMirror', async() => {
     await clickMenuById(app, 'sourceCodeModeMenuItem')
-    await page.waitForSelector('.source-code .CodeMirror', { state: 'attached', timeout: 10000 })
+    await page.waitForSelector('.source-code .cm-editor', { state: 'attached', timeout: 10000 })
     await expect(page.locator('.editor-wrapper')).toHaveClass(/(^|\s)source(\s|$)/)
     await clickMenuById(app, 'sourceCodeModeMenuItem')
     await page.waitForFunction(() => !document.querySelector('.source-code'), null, {

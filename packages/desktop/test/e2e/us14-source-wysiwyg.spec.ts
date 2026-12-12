@@ -12,19 +12,19 @@ import {
 
 const sourceValue = (page: Page): Promise<string | null> =>
   page.evaluate(() => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    return root?.CodeMirror?.getValue() ?? null
+    return root?.cm6Adapter?.getValue() ?? null
   })
 
 const setSourceValue = (page: Page, markdown: string): Promise<void> =>
   page.evaluate((value) => {
-    const root = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { setValue(value: string): void } })
+    const root = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { setValue(value: string): void } })
       | null
-    if (!root?.CodeMirror) throw new Error('CodeMirror source editor is unavailable')
-    root.CodeMirror.setValue(value)
+    if (!root?.cm6Adapter) throw new Error('CodeMirror source editor is unavailable')
+    root.cm6Adapter.setValue(value)
   }, markdown)
 
 const dispatchComposition = (page: Page, type: 'compositionstart' | 'compositionend'): Promise<void> =>
@@ -51,7 +51,7 @@ test.describe('US14 / Source-WYSIWYG continuity', () => {
       await expect(launched.page.locator('.source-code')).toHaveCount(0)
 
       await dispatchComposition(launched.page, 'compositionend')
-      await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(1, {
+      await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(1, {
         timeout: 5000
       })
       await expectNoRendererErrors(launched.app)
@@ -68,17 +68,17 @@ test.describe('US14 / Source-WYSIWYG continuity', () => {
       await clearRendererErrors(launched.app)
       await enterSourceMode(launched.page, launched.app)
       await launched.page.evaluate(() => {
-        const input = document.querySelector('.source-code textarea')
+        const input = document.querySelector('.source-code .cm-content')
         if (!input) throw new Error('Source CodeMirror input is unavailable')
         input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '中' }))
       })
 
       await clickMenuById(launched.app, 'sourceCodeModeMenuItem')
       await launched.page.waitForTimeout(250)
-      await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(1)
+      await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(1)
 
       await launched.page.evaluate(() => {
-        const input = document.querySelector('.source-code textarea')
+        const input = document.querySelector('.source-code .cm-content')
         if (!input) throw new Error('Source CodeMirror input is unavailable')
         input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '中' }))
       })
@@ -142,11 +142,11 @@ test.describe('US14 / Source-WYSIWYG continuity', () => {
 
       const unfinished = '# Draft\n\n```ts\nconst value = 1\n'
       await setSourceValue(launched.page, unfinished)
-      await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(1)
+      await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(1)
 
       await clickMenuById(launched.app, 'sourceCodeModeMenuItem')
 
-      await expect(launched.page.locator('.source-code .CodeMirror')).toHaveCount(1)
+      await expect(launched.page.locator('.source-code .cm-editor')).toHaveCount(1)
       expect(await sourceValue(launched.page)).toBe(unfinished)
       await expectNoRendererErrors(launched.app)
     } finally {

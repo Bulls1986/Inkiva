@@ -133,10 +133,10 @@ test.describe('All blocks round-trip + save byte-stability (item 39)', () => {
     for (let i = 0; i < 2; i++) {
       await enterSourceMode(page, app)
       const inSource = await page.evaluate(() => {
-        const cm = document.querySelector('.source-code .CodeMirror') as
-          | (Element & { CodeMirror?: { getValue(): string } })
+        const cm = document.querySelector('.source-code .cm-editor') as
+          | (Element & { cm6Adapter?: { getValue(): string } })
           | null
-        return cm && cm.CodeMirror ? cm.CodeMirror.getValue() : null
+        return cm && cm.cm6Adapter ? cm.cm6Adapter.getValue() : null
       })
       expect(inSource).toBe(normalizeLf(original))
       await exitSourceMode(page, app)

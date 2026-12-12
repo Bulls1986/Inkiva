@@ -89,6 +89,10 @@ export const editorRenumberFootnotes = (win: Win): void => {
   edit(win, 'renumberFootnotes')
 }
 
+export const editorFormatCjkMarkdown = (win: Win): void => {
+  edit(win, 'formatCjkMarkdown')
+}
+
 export const editorFind = (win: Win): void => {
   edit(win, 'find')
 }
