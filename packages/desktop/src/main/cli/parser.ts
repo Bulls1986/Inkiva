@@ -17,6 +17,9 @@ const parseArgs = (argv: string[] | null = null, permissive: boolean = true) => 
 
     '--new-window': Boolean,
     '-n': '--new-window',
+    '--wait': Boolean,
+    '-w': '--wait',
+    '--from-clipboard': Boolean,
 
     '--disable-gpu': Boolean,
     '--disable-spellcheck': Boolean,

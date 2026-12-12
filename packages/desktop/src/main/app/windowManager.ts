@@ -69,6 +69,8 @@ class WindowActivityList {
  */
 export interface WindowManagerEvents {
   activeWindowChanged: [windowId: number | null]
+  tabClosed: [windowId: number, pathname: string]
+  windowClosed: [windowId: number]
 }
 
 interface AppMenuLike {
@@ -178,6 +180,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       this.setActiveWindow(nextWindowId)
 
       _windows.delete(windowId)
+      this.emit('windowClosed', windowId)
     }
     return window
   }
@@ -423,6 +426,7 @@ class WindowManager extends TypedEmitter<WindowManagerEvents> {
       const editor = this.get(win.id) as EditorWindow | undefined
       if (editor) {
         editor.removeFromOpenedFiles(pathname)
+        this.emit('tabClosed', win.id, pathname)
       }
     })
 
