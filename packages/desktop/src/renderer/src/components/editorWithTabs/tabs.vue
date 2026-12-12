@@ -77,6 +77,7 @@
           class="split-capsule-btn"
           :class="{ 'is-active': splitMode === 'wysiwyg-source' }"
           data-testid="split-mode-wysiwyg-source"
+          :disabled="isWysiwygSourceDisabled"
           :aria-pressed="splitMode === 'wysiwyg-source'"
           @click.stop="setSplitMode('wysiwyg-source')"
         >
@@ -140,9 +141,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
+import { usePreferencesStore } from '@/store/preferences'
+import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
 import { storeToRefs } from 'pinia'
 import autoScroll from 'dom-autoscroller'
 import { setupTabDrag } from './tabDrag'
@@ -154,12 +157,25 @@ import type { IFileState } from '@shared/types/files'
 
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
+const preferencesStore = usePreferencesStore()
 const { t } = useI18n()
 
 const { currentFile, tabs, tabLifecycle: tabLifecycles, pinnedTabIds, closedTabs } = storeToRefs(editorStore)
 const { splitEditor, splitMode, splitSyncScroll } = storeToRefs(layoutStore)
+const isWysiwygSourceDisabled = computed(() =>
+  Boolean(currentFile.value && shouldUseDegradedLargeDocumentMode(currentFile.value.markdown))
+)
 
 const openSplit = (): void => {
+  if (isWysiwygSourceDisabled.value) {
+    layoutStore.SET_SPLIT_MODE('dual-document')
+    return
+  }
+  if (preferencesStore.sourceCode) {
+    if (currentFile.value) currentFile.value.sourceCodeMode = false
+    preferencesStore.SET_MODE({ type: 'sourceCode', checked: false })
+    preferencesStore.DISPATCH_EDITOR_VIEW_STATE({ sourceCode: false })
+  }
   layoutStore.SET_SPLIT_EDITOR(true)
 }
 
@@ -168,6 +184,14 @@ const closeSplit = (): void => {
 }
 
 const setSplitMode = (mode: 'wysiwyg-source' | 'dual-document'): void => {
+  if (mode === 'wysiwyg-source') {
+    if (isWysiwygSourceDisabled.value) return
+    if (preferencesStore.sourceCode) {
+      if (currentFile.value) currentFile.value.sourceCodeMode = false
+      preferencesStore.SET_MODE({ type: 'sourceCode', checked: false })
+      preferencesStore.DISPATCH_EDITOR_VIEW_STATE({ sourceCode: false })
+    }
+  }
   layoutStore.SET_SPLIT_MODE(mode)
 }
 
@@ -684,9 +708,14 @@ onBeforeUnmount(() => {
 }
 
 .split-capsule-btn.is-active {
-  background: var(--surface-elevated, var(--surface-hover));
-  color: var(--text-primary);
-  font-weight: 500;
+  background: var(--color-accent-selected);
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+.split-capsule-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .split-capsule-btn:focus-visible,

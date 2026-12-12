@@ -155,6 +155,27 @@ export class SplitScrollSyncLock {
     return true
   }
 
+  static computeScrollRatio(
+    scrollTop: number,
+    scrollHeight: number,
+    clientHeight: number
+  ): number {
+    const max = Math.max(0, scrollHeight - clientHeight)
+    if (max <= 0) return 0
+    return Math.min(1, Math.max(0, scrollTop / max))
+  }
+
+  static computeScrollTopFromRatio(
+    ratio: number,
+    scrollHeight: number,
+    clientHeight: number
+  ): number {
+    const max = Math.max(0, scrollHeight - clientHeight)
+    if (max <= 0 || !Number.isFinite(ratio)) return 0
+    const clamped = Math.min(1, Math.max(0, ratio))
+    return Math.round(clamped * max)
+  }
+
   static computeTargetScrollTop({
     sourceScrollTop,
     sourceScrollHeight,
@@ -162,10 +183,15 @@ export class SplitScrollSyncLock {
     targetScrollHeight,
     targetClientHeight
   }: ScrollMappingInput): number {
-    const sourceMax = Math.max(0, sourceScrollHeight - sourceClientHeight)
-    const targetMax = Math.max(0, targetScrollHeight - targetClientHeight)
-    if (sourceMax <= 0 || targetMax <= 0) return 0
-    const ratio = Math.min(1, Math.max(0, sourceScrollTop / sourceMax))
-    return Math.round(ratio * targetMax)
+    const ratio = SplitScrollSyncLock.computeScrollRatio(
+      sourceScrollTop,
+      sourceScrollHeight,
+      sourceClientHeight
+    )
+    return SplitScrollSyncLock.computeScrollTopFromRatio(
+      ratio,
+      targetScrollHeight,
+      targetClientHeight
+    )
   }
 }

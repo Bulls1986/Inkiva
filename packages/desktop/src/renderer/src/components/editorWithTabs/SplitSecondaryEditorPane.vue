@@ -39,16 +39,19 @@ const mountEditor = (): void => {
     spellcheckEnabled: false,
     autoPairBracket: preferencesStore.autoPairBracket,
     autoPairMarkdownSyntax: preferencesStore.autoPairMarkdownSyntax,
-    autoPairQuote: preferencesStore.autoPairQuote
+    autoPairQuote: preferencesStore.autoPairQuote,
+    showImageCaption: preferencesStore.showImageCaption,
+    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
   })
   instance.locale(preferencesStore.language === 'zh-CN' ? zhCN : en)
   instance.init()
   instance.on('json-change', () => {
-    if (applyingExternal) return
+    if (applyingExternal || props.file.isReadOnly) return
     const nextMarkdown = instance.getMarkdown()
     editorStore.LISTEN_FOR_CONTENT_CHANGE({
       id: props.file.id,
-      markdown: nextMarkdown
+      markdown: nextMarkdown,
+      preserveTrailingNewlines: true
     })
   })
   muyaInstance.value = instance

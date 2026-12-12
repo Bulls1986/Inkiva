@@ -84,6 +84,8 @@
       v-else
       :file="file"
       :text-direction="textDirection"
+      :show-image-caption="preferencesStore.showImageCaption"
+      :fallback-image-caption-to-alt="preferencesStore.fallbackImageCaptionToAlt"
     />
   </section>
 </template>
@@ -95,6 +97,7 @@ import {
   getBoundedDocumentPreview,
   shouldUseDegradedLargeDocumentMode
 } from '@/util/largeDocumentMode'
+import { usePreferencesStore } from '@/store/preferences'
 import type { SplitMode } from '@/util/splitSync'
 import type { IFileState } from '@shared/types/files'
 
@@ -124,7 +127,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const sourcePaneRef = ref<{ setScrollTop: (top: number) => void } | null>(null)
+const preferencesStore = usePreferencesStore()
+const sourcePaneRef = ref<{
+  setScrollRatio: (ratio: number) => void
+  applySyncedMarkdown: (markdown: string) => void
+} | null>(null)
 
 const isDegradedPreview = computed(() =>
   shouldUseDegradedLargeDocumentMode(props.file.markdown)
@@ -141,11 +148,15 @@ const handleTabSelect = (event: Event): void => {
   }
 }
 
-const setSourceScrollTop = (top: number): void => {
-  sourcePaneRef.value?.setScrollTop(top)
+const setSourceScrollRatio = (ratio: number): void => {
+  sourcePaneRef.value?.setScrollRatio(ratio)
 }
 
-defineExpose({ setSourceScrollTop })
+const applySyncedMarkdown = (markdown: string): void => {
+  sourcePaneRef.value?.applySyncedMarkdown(markdown)
+}
+
+defineExpose({ setSourceScrollRatio, applySyncedMarkdown })
 </script>
 
 <style scoped>

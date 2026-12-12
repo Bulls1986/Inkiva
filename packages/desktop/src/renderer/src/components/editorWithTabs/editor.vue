@@ -372,6 +372,7 @@ import { addCommonStyle, setEditorWidth } from '@/util/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
+import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useCommandCenterStore } from '@/store/commandCenter'
@@ -4917,16 +4918,21 @@ onMounted(() => {
   registerBusHandler('scroll-to-header', scrollToHeader)
   registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
   registerBusHandler('navigate-document-line', navigateDocumentLine)
-  registerBusHandler('split-sync-scroll-wysiwyg', ({ scrollTop }) => {
+  registerBusHandler('split-sync-scroll-wysiwyg', ({ ratio }) => {
     if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
     const container = editorRef.value
     if (!container) return
-    container.scrollTop = Math.max(0, scrollTop)
+    container.scrollTop = SplitScrollSyncLock.computeScrollTopFromRatio(
+      ratio,
+      container.scrollHeight,
+      container.clientHeight
+    )
   })
   registerBusHandler('split-sync-to-wysiwyg', ({ id, markdown }) => {
     if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
     const instance = editor.value
     if (!instance || !currentFile.value || currentFile.value.id !== id) return
+    if (currentFile.value.isReadOnly) return
     if (currentFile.value.markdown === markdown) return
     suppressEditorMutationRecording = true
     try {

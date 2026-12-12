@@ -12,6 +12,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import codeMirror, { type Cm6EditorAdapter, setTextDirection } from '../../codeMirror'
 import { usePreferencesStore } from '@/store/preferences'
+import { SplitScrollSyncLock } from '@/util/splitSync'
 
 const props = defineProps<{
   markdown: string
@@ -42,13 +43,28 @@ const handleScroll = (): void => {
   })
 }
 
-const setScrollTop = (top: number): void => {
+const setScrollRatio = (ratio: number): void => {
   const el = containerRef.value
   if (!el) return
-  el.scrollTop = Math.max(0, top)
+  el.scrollTop = SplitScrollSyncLock.computeScrollTopFromRatio(
+    ratio,
+    el.scrollHeight,
+    el.clientHeight
+  )
 }
 
-defineExpose({ setScrollTop })
+const applySyncedMarkdown = (nextMarkdown: string): void => {
+  const cm = cmInstance.value
+  if (!cm || cm.getValue() === nextMarkdown) return
+  applyingExternal = true
+  try {
+    cm.syncValueWithoutHistory(nextMarkdown)
+  } finally {
+    applyingExternal = false
+  }
+}
+
+defineExpose({ setScrollRatio, applySyncedMarkdown })
 
 onMounted(() => {
   const container = containerRef.value
@@ -72,16 +88,23 @@ onMounted(() => {
 })
 
 watch(
-  () => [props.markdown, props.tabId] as const,
-  ([nextMarkdown]) => {
+  () => props.tabId,
+  () => {
     const cm = cmInstance.value
-    if (!cm || cm.getValue() === nextMarkdown) return
+    if (!cm) return
     applyingExternal = true
     try {
-      cm.setValue(nextMarkdown)
+      cm.setValue(props.markdown)
     } finally {
       applyingExternal = false
     }
+  }
+)
+
+watch(
+  () => props.markdown,
+  (nextMarkdown) => {
+    applySyncedMarkdown(nextMarkdown)
   }
 )
 
