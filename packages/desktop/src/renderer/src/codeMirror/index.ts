@@ -348,6 +348,24 @@ export class Cm6EditorAdapter {
     })
   }
 
+  /**
+   * Update document text without resetting the CM6 undo history, preserving
+   * the active selection clamped to the new document length.
+   */
+  syncValueWithoutHistory(value: string): void {
+    const current = this.getValue()
+    if (current === value) return
+    const sel = this.view.state.selection.main
+    const maxOffset = value.length
+    const nextAnchor = Math.min(sel.anchor, maxOffset)
+    const nextHead = Math.min(sel.head, maxOffset)
+    this.view.dispatch({
+      changes: { from: 0, to: this.view.state.doc.length, insert: value },
+      selection: EditorSelection.range(nextAnchor, nextHead),
+      annotations: Transaction.addToHistory.of(false)
+    })
+  }
+
   replaceSelection(replacement: string): void {
     this.view.dispatch(this.view.state.replaceSelection(replacement))
   }

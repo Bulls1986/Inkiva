@@ -1722,5 +1722,19 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "文档较长（约 {height} px），导出图片体积可能较大；超过 16,000 px 将自动分段导出。",
     "exportButton": "导出 PNG..."
+  },
+  "split": {
+    "openSplit": "双栏",
+    "closeSplit": "关闭双栏",
+    "modeWysiwygSource": "所见+源码",
+    "modeDualDocument": "双文档",
+    "syncScroll": "同步滚动",
+    "sourceBadge": "源码 (CM6)",
+    "useAsEditor": "切为主编辑区",
+    "selectSecondaryDocument": "选择次栏文档",
+    "secondaryPaneAriaLabel": "次栏文档面板",
+    "resizerAriaLabel": "调整双栏比例",
+    "narrowWindowNotice": "窗口宽度小于 960px，已暂停次栏显示以保证编辑区宽度。",
+    "degradedNotice": "超大文档次栏使用受限只读预览，请切换为主编辑区以编辑完整源码。"
   }
 }

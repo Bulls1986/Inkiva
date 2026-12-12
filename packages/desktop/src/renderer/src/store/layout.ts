@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import bus from '../bus'
 import { usePreferencesStore } from './preferences'
 import { debouncedSendBufferedState } from './bufferedState'
+import { SPLIT_RATIO_DEFAULT, clampSplitRatio, type SplitMode } from '../util/splitSync'
 
 interface LayoutPartial {
   rightColumn?: string
@@ -14,6 +15,9 @@ interface LayoutPartial {
   rightOutlineWidth?: number
   splitEditor?: boolean
   splitTabId?: string | null
+  splitMode?: SplitMode
+  splitSyncScroll?: boolean
+  splitRatio?: number
   focus?: boolean
   typewriter?: boolean
 }
@@ -186,6 +190,9 @@ export const useLayoutStore = defineStore('layout', () => {
   const windowWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1200)
   const splitEditor = ref(false)
   const splitTabId = ref<string | null>(null)
+  const splitMode = ref<SplitMode>('wysiwyg-source')
+  const splitSyncScroll = ref(true)
+  const splitRatio = ref(SPLIT_RATIO_DEFAULT)
 
   const dualLayout = computed<DualSidebarGeometry>(() =>
     computeDualSidebarGeometry({
@@ -269,6 +276,9 @@ export const useLayoutStore = defineStore('layout', () => {
     }
     if (layout.splitEditor !== undefined) splitEditor.value = !!layout.splitEditor
     if (layout.splitTabId !== undefined) splitTabId.value = layout.splitTabId ?? null
+    if (layout.splitMode !== undefined) splitMode.value = layout.splitMode
+    if (layout.splitSyncScroll !== undefined) splitSyncScroll.value = !!layout.splitSyncScroll
+    if (layout.splitRatio !== undefined) splitRatio.value = clampSplitRatio(layout.splitRatio)
     if (layout.splitEditor === false) splitTabId.value = null
     if (scheduleBufferUpdate) {
       debouncedSendBufferedState()
@@ -437,6 +447,24 @@ export const useLayoutStore = defineStore('layout', () => {
     debouncedSendBufferedState()
   }
 
+  function SET_SPLIT_MODE(mode: SplitMode): void {
+    splitMode.value = mode
+    if (!splitEditor.value) splitEditor.value = true
+    debouncedSendBufferedState()
+  }
+
+  function SET_SPLIT_SYNC_SCROLL(enabled: boolean): void {
+    splitSyncScroll.value = Boolean(enabled)
+  }
+
+  function TOGGLE_SPLIT_SYNC_SCROLL(): void {
+    splitSyncScroll.value = !splitSyncScroll.value
+  }
+
+  function SET_SPLIT_RATIO(ratio: number): void {
+    splitRatio.value = clampSplitRatio(ratio)
+  }
+
   function CHANGE_SIDE_BAR_WIDTH(width: number | string): void {
     SET_SIDE_BAR_WIDTH(width)
   }
@@ -453,6 +481,9 @@ export const useLayoutStore = defineStore('layout', () => {
     dualLayout,
     splitEditor,
     splitTabId,
+    splitMode,
+    splitSyncScroll,
+    splitRatio,
     effectiveSideBarWidth,
     SET_WINDOW_WIDTH,
     SET_LAYOUT,
@@ -464,6 +495,10 @@ export const useLayoutStore = defineStore('layout', () => {
     DISPATCH_LAYOUT_MENU_ITEMS,
     CHANGE_SIDE_BAR_WIDTH,
     SET_SPLIT_TAB,
-    SET_SPLIT_EDITOR
+    SET_SPLIT_EDITOR,
+    SET_SPLIT_MODE,
+    SET_SPLIT_SYNC_SCROLL,
+    TOGGLE_SPLIT_SYNC_SCROLL,
+    SET_SPLIT_RATIO
   }
 })
