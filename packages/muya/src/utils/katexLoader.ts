@@ -35,6 +35,8 @@ export function resolveKatexMacros(raw: unknown): Record<string, string> {
 }
 
 export function getKatexMacrosCacheKey(raw: unknown): string {
+    if (!raw || (typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length === 0))
+        return '';
     const resolved = resolveKatexMacros(raw);
     const keys = Object.keys(resolved).sort();
     if (keys.length === 0)
@@ -52,9 +54,23 @@ export function renderKatexString(
         maxExpand?: number;
     } = {},
 ): string {
-    const resolvedMacros = resolveKatexMacros(options.macros);
+    const { macros: rawMacros, ...restOptions } = options;
+    if (!rawMacros || (typeof rawMacros === 'object' && !Array.isArray(rawMacros) && Object.keys(rawMacros).length === 0)) {
+        return katex.renderToString(math, {
+            ...restOptions,
+            maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
+        });
+    }
+    const resolvedMacros = resolveKatexMacros(rawMacros);
+    const macroKeys = Object.keys(resolvedMacros);
+    if (macroKeys.length === 0) {
+        return katex.renderToString(math, {
+            ...restOptions,
+            maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
+        });
+    }
     return katex.renderToString(math, {
-        ...options,
+        ...restOptions,
         macros: { ...resolvedMacros },
         maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
     });

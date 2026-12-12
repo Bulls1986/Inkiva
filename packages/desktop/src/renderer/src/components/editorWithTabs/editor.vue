@@ -752,6 +752,20 @@ const scheduleInlineLinkAutocomplete = (changes: unknown): void => {
     closeInlineLinkAutocomplete()
     return
   }
+  if (!inlineLinkVisible.value) {
+    const lookbackStart = Math.max(0, startOffset - 120)
+    const tail = text.slice(lookbackStart, startOffset)
+    if (!tail.includes('(') && !tail.includes('[[')) {
+      if (
+        activeInlineLinkContext !== null ||
+        inlineLinkDebounceTimer !== null ||
+        inlineLinkCandidates.value.length > 0
+      ) {
+        closeInlineLinkAutocomplete()
+      }
+      return
+    }
+  }
   if (!detectInlineLinkContext(text.slice(0, startOffset))) {
     closeInlineLinkAutocomplete()
     return
@@ -2143,8 +2157,7 @@ watch(
     if (editor.value) {
       applyRerenderingOptions({ katexMacros: value })
     }
-  },
-  { deep: true }
+  }
 )
 
 watch(wordCountExcludeFrontmatter, (value, oldValue) => {
