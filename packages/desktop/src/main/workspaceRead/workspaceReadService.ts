@@ -205,3 +205,68 @@ export async function readWorkspaceMarkdownFile(
     content
   }
 }
+
+const MAX_RELATIVE_PATH_CHECKS = 100
+
+/**
+ * Safely verify whether relative path references from a document exist
+ * within the active workspace root (or the document's directory if standalone).
+ */
+export async function checkRelativePathsFromDocument(
+  workspaceRoot: string | null | undefined,
+  baseFilePath: string | null | undefined,
+  relativePaths: readonly string[]
+): Promise<Record<string, boolean>> {
+  const result: Record<string, boolean> = {}
+  if (!baseFilePath || typeof baseFilePath !== 'string' || baseFilePath.includes('\0')) {
+    return result
+  }
+
+  let realBaseDir: string
+  try {
+    realBaseDir = await fs.realpath(path.dirname(baseFilePath))
+  } catch {
+    return result
+  }
+
+  let realRoot = realBaseDir
+  if (workspaceRoot && typeof workspaceRoot === 'string' && !workspaceRoot.includes('\0')) {
+    try {
+      const candidateRoot = await fs.realpath(workspaceRoot)
+      if (candidateRoot === realBaseDir || isPathWithinRealRoot(candidateRoot, realBaseDir)) {
+        realRoot = candidateRoot
+      }
+    } catch {
+      // Fall back to document directory root when workspace root is unavailable.
+    }
+  }
+
+  const seen = new Set<string>()
+  for (const rawRel of relativePaths) {
+    if (seen.size >= MAX_RELATIVE_PATH_CHECKS) break
+    if (typeof rawRel !== 'string') continue
+    const trimmed = rawRel.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+
+    const normalized = trimmed.replace(/\\/g, '/')
+    if (
+      normalized.includes('\0') ||
+      normalized.startsWith('/') ||
+      WINDOWS_DRIVE_RE.test(normalized)
+    ) {
+      result[trimmed] = false
+      continue
+    }
+
+    try {
+      const candidate = path.resolve(realBaseDir, normalized)
+      const realTarget = await fs.realpath(candidate)
+      result[trimmed] = realTarget === realRoot || isPathWithinRealRoot(realRoot, realTarget)
+    } catch {
+      result[trimmed] = false
+    }
+  }
+
+  return result
+}
