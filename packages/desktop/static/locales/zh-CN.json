@@ -1582,5 +1582,35 @@
       "abortedTitle": "已中止重命名",
       "failedFallback": "未能重命名关联资源目录，已回滚/中止，源文档保持零修改。"
     }
+  },
+  "reviewAnnotations": {
+    "panelTitle": "审阅批注（{count}）",
+    "addAction": "添加",
+    "close": "关闭审阅批注面板",
+    "filterLabel": "筛选批注",
+    "filterAll": "全部",
+    "filterOpen": "未解决",
+    "filterResolved": "已解决",
+    "filterOrphaned": "孤立",
+    "kindEdit": "修改",
+    "kindDelete": "删除",
+    "kindQuestion": "疑问",
+    "stateResolved": "已解决",
+    "stateOrphaned": "孤立",
+    "composerPlaceholder": "输入审阅批注（Cmd/Ctrl+Enter 保存）…",
+    "save": "保存",
+    "cancel": "取消",
+    "edit": "编辑",
+    "delete": "删除",
+    "resolve": "解决",
+    "reopen": "重新打开",
+    "empty": "当前筛选下暂无审阅批注。",
+    "unsavedNotice": "请先将当前 Markdown 文档保存到磁盘，再添加本地零污染审阅批注。",
+    "copyPrompt": "一键复制 Review Prompt（{count} 条）",
+    "copiedPrompt": "已复制",
+    "clearAll": "清空全部",
+    "confirmClear": "确认清空？",
+    "commandTogglePanel": "视图: 打开/关闭审阅批注面板",
+    "commandAdd": "编辑: 添加审阅批注"
   }
 }

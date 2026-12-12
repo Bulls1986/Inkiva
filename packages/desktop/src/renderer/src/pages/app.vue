@@ -47,10 +47,12 @@
           :text-direction="textDirection"
           :platform="platform"
         />
+        <review-annotation-overlay v-if="hasCurrentFile && init" />
       </div>
 
+      <review-annotation-panel v-if="init && reviewPanelOpen" />
       <aside
-        v-if="init && dualLayout.showRightOutline"
+        v-else-if="init && dualLayout.showRightOutline"
         class="right-pinned-outline"
         data-testid="right-pinned-outline"
         :style="{ width: `${dualLayout.effectiveRightWidth}px` }"
@@ -128,6 +130,7 @@ import { useProjectStore } from '@/store/project'
 import { useRecentDocumentsStore } from '@/store/recentDocuments'
 import { useNotificationStore } from '@/store/notification'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
+import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useUpdaterStore } from '@/store/updater'
 import { rendererPerformance } from '@/services/performance/runtime'
 
@@ -153,6 +156,12 @@ const RecoveryCenter = defineAsyncComponent(() => import('@/components/recoveryC
 const HistoryDiffDialog = defineAsyncComponent(
   () => import('@/components/sideBar/HistoryDiffDialog.vue')
 )
+const ReviewAnnotationOverlay = defineAsyncComponent(
+  () => import('@/components/reviewAnnotations/ReviewAnnotationOverlay.vue')
+)
+const ReviewAnnotationPanel = defineAsyncComponent(
+  () => import('@/components/reviewAnnotations/ReviewAnnotationPanel.vue')
+)
 
 const { t } = useI18n()
 const mainStore = useMainStore()
@@ -165,7 +174,43 @@ const listenForMainStore = useListenForMainStore()
 const commandCenterStore = useCommandCenterStore()
 const notificationStore = useNotificationStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
+const reviewAnnotationsStore = useReviewAnnotationsStore()
+const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const updaterStore = useUpdaterStore()
+
+const handleReviewFileChanged = (payload: { id?: string | null; markdown?: string }): void => {
+  const file = editorStore.currentFile
+  if (!file?.pathname) return
+  if (payload?.id && file.id !== payload.id) return
+  reviewAnnotationsStore
+    .reanchorForDocument(
+      file.pathname,
+      typeof payload?.markdown === 'string' ? payload.markdown : file.markdown
+    )
+    .catch(() => undefined)
+}
+
+watch(
+  () => [editorStore.currentFile?.id ?? null, editorStore.currentFile?.pathname ?? null] as const,
+  ([id, pathname]) => {
+    reviewAnnotationsStore
+      .loadForDocument(pathname, id, editorStore.currentFile?.markdown)
+      .catch(() => undefined)
+  },
+  { immediate: true }
+)
+
+watch(
+  () => editorStore.currentFile?.isSaved,
+  (saved, prevSaved) => {
+    const file = editorStore.currentFile
+    if (saved && prevSaved === false && file?.pathname) {
+      reviewAnnotationsStore
+        .reanchorForDocument(file.pathname, file.markdown)
+        .catch(() => undefined)
+    }
+  }
+)
 
 const { diffDialogState, canRestore, restoringSnapshotId } = storeToRefs(documentIntelligenceStore)
 
@@ -308,6 +353,11 @@ onMounted(async () => {
   notificationStore.listenForNotification()
 
   await commandCenterReady
+  reviewAnnotationsStore.registerCommands({
+    togglePanel: t('reviewAnnotations.commandTogglePanel'),
+    addAnnotation: t('reviewAnnotations.commandAdd')
+  })
+  bus.on('file-changed', handleReviewFileChanged)
   layoutStore.LISTEN_FOR_LAYOUT()
   listenForMainStore.LISTEN_FOR_EDIT()
   preferencesStore.LISTEN_FOR_VIEW()
@@ -353,6 +403,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   updaterStore.dispose()
   documentIntelligenceStore.STOP()
+  bus.off('file-changed', handleReviewFileChanged)
   window.removeEventListener('dragover', handleDragOver, false)
   window.removeEventListener('resize', handleAppWindowResize, false)
   if (timer.value) {
