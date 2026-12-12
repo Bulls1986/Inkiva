@@ -28,6 +28,39 @@ const IMAGE_EXTENSIONS = new Set([
 
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.mdown', '.mkd'])
 
+const CACHE_TTL_MS = 4000
+const MAX_CACHE_ENTRIES = 8
+
+interface CachedListEntry<T> {
+  expiresAt: number
+  value: T
+}
+
+const dirCache = new Map<string, CachedListEntry<string[]>>()
+const workspaceCache = new Map<
+  string,
+  CachedListEntry<{ workspaceRoot: string | null; files: Array<{ relativePath: string }> }>
+>()
+
+const readWithTtl = async <T>(
+  cache: Map<string, CachedListEntry<T>>,
+  key: string,
+  loader: () => Promise<T>
+): Promise<T> => {
+  const now = Date.now()
+  const hit = cache.get(key)
+  if (hit && hit.expiresAt > now) {
+    return hit.value
+  }
+  const value = await loader()
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value
+    if (oldestKey !== undefined) cache.delete(oldestKey)
+  }
+  cache.set(key, { expiresAt: now + CACHE_TTL_MS, value })
+  return value
+}
+
 const slugifyHeading = (title: string): string =>
   title
     .toLowerCase()
@@ -88,9 +121,24 @@ export const collectHeadingAnchors = (
   const lowerQuery = query.trim().toLowerCase()
   const seenSlugs = new Map<string, number>()
   const results: InlineLinkCandidate[] = []
+  let fence: { char: string; len: number } | null = null
 
   for (let i = 0; i < lines.length; i++) {
-    const match = lines[i].match(/^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*$/)
+    const line = lines[i]
+    if (fence) {
+      const closeMatch = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/)
+      if (closeMatch && closeMatch[1][0] === fence.char && closeMatch[1].length >= fence.len) {
+        fence = null
+      }
+      continue
+    }
+    const openMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+    if (openMatch && !(openMatch[1][0] === '`' && openMatch[2].includes('`'))) {
+      fence = { char: openMatch[1][0], len: openMatch[1].length }
+      continue
+    }
+
+    const match = line.match(/^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*$/)
     if (!match) continue
     const level = match[1].length
     const title = match[2].trim()
@@ -191,8 +239,19 @@ export const lookupInlineLinkCandidates = async(
   const sourceDir = dirnamePosix(sourcePath)
   const lowerQuery = params.query.trim().toLowerCase()
 
-  const readdir = deps.readdir ?? window.fileUtils?.readdir
-  const listWorkspaceMarkdown = deps.listWorkspaceMarkdown ?? window.workspaceRead?.listMarkdown
+  const readdir =
+    deps.readdir ??
+    (window.fileUtils?.readdir
+      ? (dir: string) => readWithTtl(dirCache, dir, () => window.fileUtils.readdir(dir))
+      : undefined)
+  const listWorkspaceMarkdown =
+    deps.listWorkspaceMarkdown ??
+    (window.workspaceRead?.listMarkdown
+      ? () =>
+        readWithTtl(workspaceCache, '__workspace__', () =>
+          window.workspaceRead.listMarkdown()
+        )
+      : undefined)
 
   if (params.mode === 'file') {
     const candidates: InlineLinkCandidate[] = []

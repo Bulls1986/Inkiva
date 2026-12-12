@@ -619,8 +619,14 @@ const inlineLinkActiveIndex = ref(0)
 const inlineLinkPosition = ref({ left: 0, top: 0 })
 let activeInlineLinkContext: InlineLinkContext | null = null
 let inlineLinkLookupGen = 0
+let inlineLinkDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const closeInlineLinkAutocomplete = (): void => {
+  if (inlineLinkDebounceTimer !== null) {
+    clearTimeout(inlineLinkDebounceTimer)
+    inlineLinkDebounceTimer = null
+  }
+  inlineLinkLookupGen += 1
   inlineLinkVisible.value = false
   inlineLinkCandidates.value = []
   inlineLinkActiveIndex.value = 0
@@ -702,6 +708,35 @@ const refreshInlineLinkAutocomplete = async (changes: unknown): Promise<void> =>
   inlineLinkCandidates.value = candidates
   inlineLinkActiveIndex.value = 0
   inlineLinkVisible.value = true
+}
+
+const scheduleInlineLinkAutocomplete = (changes: unknown): void => {
+  if (currentFile.value?.isReadOnly || sourceCode.value) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  const sel = changes as {
+    start?: { block?: { text?: string }; offset?: number }
+    end?: { offset?: number }
+  } | null
+  const text = sel?.start?.block?.text
+  const startOffset = sel?.start?.offset
+  const endOffset = sel?.end?.offset
+  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  if (!detectInlineLinkContext(text.slice(0, startOffset))) {
+    closeInlineLinkAutocomplete()
+    return
+  }
+  if (inlineLinkDebounceTimer !== null) {
+    clearTimeout(inlineLinkDebounceTimer)
+  }
+  inlineLinkDebounceTimer = setTimeout(() => {
+    inlineLinkDebounceTimer = null
+    refreshInlineLinkAutocomplete(changes).catch(() => undefined)
+  }, 130)
 }
 
 const handleInlineLinkKeydown = (event: KeyboardEvent): void => {
@@ -1987,9 +2022,22 @@ watch(footnote, (value, oldValue) => {
   }
 })
 
+const getKatexMacrosKey = (raw: unknown): string => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ''
+  const entries = Object.entries(raw as Record<string, unknown>)
+    .filter(([k, v]) => k.startsWith('\\') && typeof v === 'string')
+    .sort(([a], [b]) => a.localeCompare(b))
+  return entries.length > 0 ? JSON.stringify(entries) : ''
+}
+
+let lastAppliedKatexMacrosKey = getKatexMacrosKey(katexMacros.value)
+
 watch(
   katexMacros,
   (value) => {
+    const nextKey = getKatexMacrosKey(value)
+    if (nextKey === lastAppliedKatexMacrosKey) return
+    lastAppliedKatexMacrosKey = nextKey
     if (editor.value) {
       applyRerenderingOptions({ katexMacros: value })
     }
@@ -5006,7 +5054,7 @@ onMounted(() => {
     }
 
     selectionChange.value = changes
-    refreshInlineLinkAutocomplete(changes).catch(() => undefined)
+    scheduleInlineLinkAutocomplete(changes)
     // Persist the caret so a click/arrow-key move (which never fires
     // `json-change`) survives an in-session tab switch — `tab.cursor` is what
     // `handleFileChange` replays on re-activation. Cheap: serialized caret only.

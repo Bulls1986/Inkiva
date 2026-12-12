@@ -84,6 +84,7 @@
           <div
             v-if="katexMacrosError"
             class="katex-macros-error"
+            role="alert"
             data-testid="pref-katex-macros-error"
           >
             {{ katexMacrosError }}
@@ -260,6 +261,11 @@ export default {
   font-family: var(--font-family-mono, monospace);
   font-size: 12px;
   resize: vertical;
+}
+.katex-macros-textarea:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
 }
 .katex-macros-error {
   font-size: 12px;

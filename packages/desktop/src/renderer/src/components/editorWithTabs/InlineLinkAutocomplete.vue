@@ -9,6 +9,7 @@
     <button
       v-for="(item, index) in candidates"
       :key="item.id"
+      :ref="(el) => setOptionRef(el as HTMLElement | null, index)"
       type="button"
       role="option"
       :aria-selected="index === activeIndex"
@@ -25,9 +26,10 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick, watch } from 'vue'
 import type { InlineLinkCandidate, InlineLinkMode } from '@/services/inlineLinkAutocomplete'
 
-defineProps<{
+const props = defineProps<{
   visible: boolean
   candidates: InlineLinkCandidate[]
   activeIndex: number
@@ -37,6 +39,22 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'select', candidate: InlineLinkCandidate): void
 }>()
+
+const optionRefs: Array<HTMLElement | null> = []
+
+const setOptionRef = (el: HTMLElement | null, index: number): void => {
+  optionRefs[index] = el
+}
+
+watch(
+  () => [props.visible, props.activeIndex] as const,
+  ([visible, idx]) => {
+    if (!visible) return
+    nextTick(() => {
+      optionRefs[idx]?.scrollIntoView?.({ block: 'nearest' })
+    }).catch(() => undefined)
+  }
+)
 
 const kindBadge = (kind: InlineLinkMode): string => {
   if (kind === 'image') return 'IMG'
@@ -49,6 +67,7 @@ const kindBadge = (kind: InlineLinkMode): string => {
 .inline-link-autocomplete {
   position: fixed;
   width: 340px;
+  max-width: calc(100vw - 24px);
   max-height: 260px;
   overflow-y: auto;
   background: var(--surface-elevated);
@@ -79,9 +98,12 @@ const kindBadge = (kind: InlineLinkMode): string => {
   box-sizing: border-box;
 }
 
-.inline-link-row:hover,
-.inline-link-row.is-active {
+.inline-link-row:hover {
   background: var(--surface-hover);
+}
+
+.inline-link-row.is-active {
+  background: var(--surface-selected);
 }
 
 .inline-link-kind {
@@ -110,6 +132,8 @@ const kindBadge = (kind: InlineLinkMode): string => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  direction: rtl;
+  text-align: left;
   font-size: 11px;
   color: var(--text-secondary);
 }

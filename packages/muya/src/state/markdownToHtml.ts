@@ -169,6 +169,7 @@ export class MarkdownToHtml {
             isGitlabCompatibilityEnabled:
         this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
             math: this._muya?.options?.math ?? true,
+            katexMacros: this._muya?.options?.katexMacros,
             pageBreak: true,
             forceOpenCallouts: options.forceOpenCallouts,
             imageCaptions: this._muya?.options?.showImageCaption ?? true,

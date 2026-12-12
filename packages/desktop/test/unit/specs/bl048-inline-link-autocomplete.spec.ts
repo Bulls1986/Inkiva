@@ -35,11 +35,18 @@ describe('BL-048 zero-vault standard Markdown inline link autocomplete', () => {
   it('collects heading anchors and computes standard POSIX relative paths', () => {
     const md = [
       '# Overview',
+      '```bash',
+      '# not a heading inside code fence',
+      '```',
+      '~~~python',
+      '# also not a heading',
+      '~~~',
       '## Setup Guide',
       '### Setup Guide',
       '## API Reference'
     ].join('\n')
 
+    expect(collectHeadingAnchors(md, 'not a heading')).toEqual([])
     const anchors = collectHeadingAnchors(md, 'setup')
     expect(anchors.map((a) => a.insertText)).toEqual(['#setup-guide', '#setup-guide-1'])
     for (const item of anchors) {
@@ -117,8 +124,12 @@ describe('BL-048 zero-vault standard Markdown inline link autocomplete', () => {
     expect(popupSrc).toContain('var(--radius-md)')
     expect(popupSrc).toContain('var(--elevation-floating)')
     expect(popupSrc).toContain('var(--z-floating)')
+    expect(popupSrc).toContain('var(--surface-selected)')
+    expect(popupSrc).toContain('scrollIntoView')
 
     expect(editorSrc).toContain('if (currentFile.value?.isReadOnly || sourceCode.value)')
+    expect(editorSrc).toContain('lastAppliedKatexMacrosKey')
+    expect(editorSrc).toContain('scheduleInlineLinkAutocomplete')
     expect(editorSrc).not.toContain('[[wikilink]]')
   })
 })

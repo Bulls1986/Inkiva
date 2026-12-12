@@ -8,7 +8,7 @@ import {
     resolveKatexMacros,
 } from '../katexLoader';
 
-describe('BL-054 global custom KaTeX macros', () => {
+describe('bl-054 global custom KaTeX macros', () => {
     it('validates macro keys/values and blocks prototype pollution keys', () => {
         expect(resolveKatexMacros(null)).toEqual({});
         expect(resolveKatexMacros('not-json')).toEqual({});
@@ -67,5 +67,16 @@ describe('BL-054 global custom KaTeX macros', () => {
             expect(src).toContain('renderKatexString(');
             expect(src).not.toContain('katex.renderToString(');
         }
+
+        const markdownToHtmlSrc = await fs.readFile(
+            path.resolve(__dirname, '../../state/markdownToHtml.ts'),
+            'utf8',
+        );
+        const renderToStaticSrc = await fs.readFile(
+            path.resolve(__dirname, '../../state/renderToStaticHTML.ts'),
+            'utf8',
+        );
+        expect(markdownToHtmlSrc).toContain('katexMacros: this._muya?.options?.katexMacros');
+        expect(renderToStaticSrc).toContain('katexMacros: options.katexMacros');
     });
 });

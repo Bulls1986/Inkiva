@@ -45,7 +45,9 @@ export default function inlineMath(this: Renderer, {
 
     const displayMode = false;
     const macrosKey = getKatexMacrosCacheKey(this.muya.options.katexMacros);
-    const key = macrosKey ? `${math}_${type}_${macrosKey}` : `${math}_${type}`;
+    let key = `${math}_${type}`;
+    if (macrosKey)
+        key += `_${macrosKey}`;
     let mathVnode = null;
     let previewSelector = `span.${CLASS_NAMES.MU_MATH_RENDER}`;
     // Inline math errors stay compact to keep the surrounding text baseline
