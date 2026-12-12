@@ -107,7 +107,11 @@ export class UpdateManager {
     this._checkPromise = promise
     try {
       const status = await promise
-      if (source === 'background' && status.state === UPDATE_STATE.AVAILABLE) {
+      if (
+        source === 'background' &&
+        status.state === UPDATE_STATE.AVAILABLE &&
+        this._provider?.supportsBackgroundAutoDownload !== false
+      ) {
         void this.downloadUpdate()
       }
       return status
@@ -134,6 +138,21 @@ export class UpdateManager {
     }
 
     if (this._status.state !== UPDATE_STATE.AVAILABLE || !this._latestRelease) {
+      return this.status
+    }
+
+    if (this._status.installRestriction) {
+      const message =
+        this._status.installRestrictionMessage ??
+        'In-app update is not supported in the current installation location.'
+      this._setStatus({
+        state: UPDATE_STATE.ERROR_RECOVERABLE,
+        inAppInstallSupported: false,
+        installRestriction: this._status.installRestriction,
+        installRestrictionMessage: message,
+        errorCode: 'ENVIRONMENT_RESTRICTED',
+        errorMessage: message
+      })
       return this.status
     }
 
@@ -234,11 +253,15 @@ export class UpdateManager {
       if (!release) return this._setNoUpdate(source)
 
       this._latestRelease = release
+      const restriction = (await this._provider.getInstallRestriction?.()) ?? null
       this._setStatus({
         state: UPDATE_STATE.AVAILABLE,
         checkSource: source,
         latestVersion: release.version,
         releaseUrl: release.releaseUrl,
+        inAppInstallSupported: restriction === null,
+        installRestriction: restriction?.code,
+        installRestrictionMessage: restriction?.message,
         downloadProgress: undefined,
         errorCode: undefined,
         errorMessage: undefined
@@ -272,6 +295,21 @@ export class UpdateManager {
   private async _download(): Promise<UpdateStatus> {
     const provider = this._provider
     if (!provider?.downloadUpdate) return this.status
+
+    if (provider.getInstallRestriction) {
+      const restriction = await provider.getInstallRestriction()
+      if (restriction) {
+        this._setStatus({
+          state: UPDATE_STATE.ERROR_RECOVERABLE,
+          inAppInstallSupported: false,
+          installRestriction: restriction.code,
+          installRestrictionMessage: restriction.message,
+          errorCode: 'ENVIRONMENT_RESTRICTED',
+          errorMessage: restriction.message
+        })
+        return this.status
+      }
+    }
 
     const attempt = ++this._downloadAttempt
     this._setStatus({
@@ -463,7 +501,7 @@ export class UpdateManager {
           errorCode: undefined,
           errorMessage: undefined
         })
-        provider.quitAndInstall()
+        await provider.quitAndInstall()
         return true
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error)
@@ -485,6 +523,9 @@ export class UpdateManager {
       checkSource: source,
       latestVersion: undefined,
       releaseUrl: undefined,
+      inAppInstallSupported: undefined,
+      installRestriction: undefined,
+      installRestrictionMessage: undefined,
       downloadProgress: undefined,
       errorCode: undefined,
       errorMessage: undefined
