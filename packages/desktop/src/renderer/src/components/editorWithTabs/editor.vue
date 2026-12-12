@@ -386,6 +386,7 @@ import {
 } from '@/services/navigation/viewStatePersistence'
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
+import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
@@ -2525,6 +2526,20 @@ const handleRenumberFootnotes = () => {
 
   if (editor.value) {
     editor.value.renumberNumericFootnotes()
+  }
+}
+
+const handleFormatCjkMarkdown = () => {
+  if (sourceCode.value || !editor.value) {
+    return
+  }
+  if (editor.value.options?.readOnly) {
+    return
+  }
+  const current = getCurrentRevisionMarkdownSnapshot()
+  const res = formatCjkMarkdown(current)
+  if (res.changed) {
+    editor.value.replaceContent(res.markdown)
   }
 }
 
@@ -4863,6 +4878,7 @@ onMounted(() => {
   registerBusHandler('undo', handleUndo)
   registerBusHandler('redo', handleRedo)
   registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
+  registerBusHandler('formatCjkMarkdown', handleFormatCjkMarkdown)
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)

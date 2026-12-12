@@ -64,6 +64,11 @@ import type {
   PdfResolvedImageDimension
 } from './pdfPreview'
 import type {
+  CssSnippetImportResult,
+  CssSnippetItem,
+  CssSnippetSaveInput
+} from './cssSnippets'
+import type {
   HTML_EXPORT_CHANNELS,
   HtmlExportInspectRequest,
   HtmlExportInspectResult
@@ -390,6 +395,13 @@ export interface IpcInvokeChannels {
     args: [pathname: string, input: ViewStateSaveInput]
     ret: ViewStateRecord | null
   }
+  'mt::css-snippets::list': { args: []; ret: CssSnippetItem[] }
+  'mt::css-snippets::save': { args: [input: CssSnippetSaveInput]; ret: CssSnippetItem }
+  'mt::css-snippets::toggle': { args: [id: string, enabled: boolean]; ret: CssSnippetItem | null }
+  'mt::css-snippets::delete': { args: [id: string]; ret: boolean }
+  'mt::css-snippets::open-dir': { args: []; ret: string }
+  'mt::css-snippets::open-file': { args: [fileName: string]; ret: string }
+  'mt::css-snippets::import-typora': { args: []; ret: CssSnippetImportResult }
   'mt::fonts::list': { args: []; ret: string[] }
   'mt::import::pick-files': { args: []; ret: string[] }
   'mt::update-get-status': { args: []; ret: UpdateStatus }
@@ -647,6 +659,7 @@ export interface IpcMainEventChannels {
   'mt::editor-rename-file': []
   'mt::execute-command-by-id': [commandId: string]
   'mt::export-success': [payload: { type: string; filePath: string; missingImageCount?: number }]
+  'mt::css-snippets-updated': [items: CssSnippetItem[]]
   'mt::file-saved': [tabId: string]
   'mt::force-close-tabs-by-id': [tabIds: string[], discard?: boolean]
   'mt::retain-and-close-tabs-by-id': [tabIds: string[]]

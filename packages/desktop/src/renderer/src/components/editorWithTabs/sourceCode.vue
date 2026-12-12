@@ -31,6 +31,8 @@ interface MuyaIndexCursorLike {
   focus: CMCursor
 }
 
+import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+
 const props = defineProps<{
   markdown?: string
   muyaIndexCursor?: unknown
@@ -455,6 +457,40 @@ const handleRenumberFootnotes = () => {
   })
 }
 
+const handleFormatCjkMarkdown = () => {
+  if (!isSourceSurface() || !editor.value) {
+    return
+  }
+  const cm = editor.value
+  if (currentTab.value?.isReadOnly) {
+    return
+  }
+  const current = cm.getValue() as string
+  const res = formatCjkMarkdown(current)
+  if (!res.changed) {
+    return
+  }
+
+  const prevCursor = cm.getCursor()
+  const scrollInfo = cm.getScrollInfo()
+  const lastLine = cm.lastLine()
+  const lastCh = cm.getLine(lastLine)?.length ?? 0
+
+  cm.operation(() => {
+    cm.replaceRange(
+      res.markdown,
+      { line: 0, ch: 0 },
+      { line: lastLine, ch: lastCh },
+      '+formatCjkMarkdown'
+    )
+    const nextLastLine = cm.lastLine()
+    const targetLine = Math.min(prevCursor.line, nextLastLine)
+    const targetCh = Math.min(prevCursor.ch, cm.getLine(targetLine)?.length ?? 0)
+    cm.setCursor({ line: targetLine, ch: targetCh })
+    cm.scrollTo(scrollInfo.left, scrollInfo.top)
+  })
+}
+
 interface ImageActionPayload {
   id: string
   result: string
@@ -649,6 +685,7 @@ onMounted(() => {
   bus.on('undo', handleUndo)
   bus.on('redo', handleRedo)
   bus.on('renumberFootnotes', handleRenumberFootnotes)
+  bus.on('formatCjkMarkdown', handleFormatCjkMarkdown)
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
@@ -726,6 +763,7 @@ onBeforeUnmount(() => {
   bus.off('undo', handleUndo)
   bus.off('redo', handleRedo)
   bus.off('renumberFootnotes', handleRenumberFootnotes)
+  bus.off('formatCjkMarkdown', handleFormatCjkMarkdown)
   bus.off('image-action', handleImageAction)
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)

@@ -95,6 +95,11 @@ import type {
   HtmlExportInspectResult
 } from '@shared/types/htmlExport'
 import type {
+  CssSnippetImportResult,
+  CssSnippetItem,
+  CssSnippetSaveInput
+} from '@shared/types/cssSnippets'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -386,6 +391,16 @@ declare global {
     inspect(request: HtmlExportInspectRequest): Promise<HtmlExportInspectResult>
   }
 
+  interface CssSnippetsAPI {
+    list(): Promise<CssSnippetItem[]>
+    save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
+    toggle(id: string, enabled: boolean): Promise<CssSnippetItem | null>
+    remove(id: string): Promise<boolean>
+    openDir(): Promise<string>
+    openFile(fileName: string): Promise<string>
+    importTypora(): Promise<CssSnippetImportResult>
+  }
+
   interface ImageExportAPI {
     estimateLongPng(request: {
       html: string
@@ -453,6 +468,7 @@ declare global {
     fonts: FontsAPI
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
+    cssSnippets: CssSnippetsAPI
     imageExport: ImageExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI

@@ -75,6 +75,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'edit.create-paragraph': 'commands.edit.createParagraph',
   'edit.delete-paragraph': 'commands.edit.deleteParagraph',
   'edit.renumber-footnotes': 'commands.edit.renumberFootnotes',
+  'edit.format-cjk-markdown': 'commands.edit.formatCjkMarkdown',
 
   // Find and replace
   'edit.find': 'commands.edit.find',

@@ -41,6 +41,7 @@ export type EditorEditAction =
   | 'replace'
   | 'findInFolder'
   | 'renumberFootnotes'
+  | 'formatCjkMarkdown'
 
 export type ParagraphAction =
   | 'heading 1'
@@ -231,6 +232,7 @@ export type BusEvents = {
   'project-tree-changed': ProjectTreeChangedPayload
   redo: 'redo'
   renumberFootnotes: 'renumberFootnotes'
+  formatCjkMarkdown: 'formatCjkMarkdown'
   rename: undefined
   replace: 'replace'
   'replace-misspelling': ReplaceMisspellingPayload
