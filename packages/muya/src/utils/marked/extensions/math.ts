@@ -1,4 +1,4 @@
-import { getKatex } from '../../katexLoader';
+import { getKatex, renderKatexString } from '../../katexLoader';
 
 export interface IMathToken {
     type: 'inlineMath' | 'multiplemath';
@@ -11,6 +11,7 @@ export interface IMathToken {
 interface IOptions {
     throwOnError?: boolean;
     useKatexRender?: boolean;
+    katexMacros?: Record<string, string>;
 }
 
 const inlineStartRule = /(\s|^)\${1,2}(?!\$)/;
@@ -36,16 +37,17 @@ export default function (options: IOptions = {}) {
 
 function createRenderer(options: IOptions, newlineAfter: boolean) {
     return (token: IMathToken) => {
-        const { useKatexRender, ...otherOpts } = options;
+        const { useKatexRender, katexMacros, ...otherOpts } = options;
         const { type, text, displayMode, mathStyle } = token;
         const katex = useKatexRender
             ? getKatex()
             : null;
         if (useKatexRender && katex) {
             return (
-                katex.renderToString(text, {
+                renderKatexString(katex, text, {
                     ...otherOpts,
                     displayMode,
+                    macros: katexMacros,
                 }) + (newlineAfter ? '\n' : '')
             );
         }

@@ -1,6 +1,65 @@
 type KatexModule = typeof import('katex/dist/katex.mjs');
 type Katex = KatexModule['default'];
 
+export const DEFAULT_KATEX_MAX_EXPAND = 1000;
+
+const FORBIDDEN_MACRO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function resolveKatexMacros(raw: unknown): Record<string, string> {
+    let source: unknown = raw;
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed)
+            return {};
+        try {
+            source = JSON.parse(trimmed);
+        }
+        catch {
+            return {};
+        }
+    }
+    if (!source || typeof source !== 'object' || Array.isArray(source))
+        return {};
+
+    const resolved: Record<string, string> = {};
+    for (const [key, value] of Object.entries(source as Record<string, unknown>)) {
+        if (FORBIDDEN_MACRO_KEYS.has(key))
+            continue;
+        if (!key.startsWith('\\') || key.length < 2)
+            continue;
+        if (typeof value !== 'string')
+            continue;
+        resolved[key] = value;
+    }
+    return resolved;
+}
+
+export function getKatexMacrosCacheKey(raw: unknown): string {
+    const resolved = resolveKatexMacros(raw);
+    const keys = Object.keys(resolved).sort();
+    if (keys.length === 0)
+        return '';
+    return keys.map(k => `${k}=${resolved[k]}`).join('\u0000');
+}
+
+export function renderKatexString(
+    katex: Katex,
+    math: string,
+    options: {
+        displayMode?: boolean;
+        throwOnError?: boolean;
+        macros?: Record<string, string>;
+        maxExpand?: number;
+    } = {},
+): string {
+    const resolvedMacros = resolveKatexMacros(options.macros);
+    return katex.renderToString(math, {
+        ...options,
+        macros: { ...resolvedMacros },
+        maxExpand: options.maxExpand ?? DEFAULT_KATEX_MAX_EXPAND,
+    });
+}
+
 // KaTeX is fetched as a lazy chunk: the editor renders math placeholders on
 // first paint and re-renders once the module resolves. Callers that need the
 // rendered output synchronously await `loadKatex()` first.

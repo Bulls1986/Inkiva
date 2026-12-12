@@ -1,7 +1,7 @@
 import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
-import { getKatex, loadKatex, onKatexLoaded } from '../../utils/katexLoader';
+import { getKatex, getKatexMacrosCacheKey, loadKatex, onKatexLoaded, renderKatexString } from '../../utils/katexLoader';
 import { htmlToVNode } from '../../utils/snabbdom';
 
 import 'katex/dist/katex.min.css';
@@ -44,7 +44,8 @@ export default function inlineMath(this: Renderer, {
     const { loadMathMap } = this;
 
     const displayMode = false;
-    const key = `${math}_${type}`;
+    const macrosKey = getKatexMacrosCacheKey(this.muya.options.katexMacros);
+    const key = macrosKey ? `${math}_${type}_${macrosKey}` : `${math}_${type}`;
     let mathVnode = null;
     let previewSelector = `span.${CLASS_NAMES.MU_MATH_RENDER}`;
     // Inline math errors stay compact to keep the surrounding text baseline
@@ -68,8 +69,9 @@ export default function inlineMath(this: Renderer, {
         }
         else {
             try {
-                const html = katex.renderToString(math, {
+                const html = renderKatexString(katex, math, {
                     displayMode,
+                    macros: this.muya.options.katexMacros,
                 });
                 mathVnode = htmlToVNode(html);
                 loadMathMap.set(key, mathVnode);

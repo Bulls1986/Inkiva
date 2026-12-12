@@ -1,0 +1,278 @@
+export type InlineLinkMode = 'file' | 'image' | 'heading'
+
+export interface InlineLinkContext {
+  mode: InlineLinkMode
+  query: string
+  /** 0-based offset within the block text where the destination/anchor starts (right after `(`). */
+  replaceStartOffset: number
+}
+
+export interface InlineLinkCandidate {
+  id: string
+  kind: InlineLinkMode
+  label: string
+  detail: string
+  insertText: string
+}
+
+const IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  '.bmp',
+  '.avif'
+])
+
+const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.mdown', '.mkd'])
+
+const slugifyHeading = (title: string): string =>
+  title
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'section'
+
+/**
+ * Detects standard Markdown link/image/heading-anchor autocomplete contexts
+ * (`[text](`, `![](`, `[text](#`). Explicitly ignores `[[wikilink]]` syntax.
+ */
+export const detectInlineLinkContext = (textBeforeCursor: string): InlineLinkContext | null => {
+  if (!textBeforeCursor || textBeforeCursor.includes('\n')) return null
+
+  const imageMatch = textBeforeCursor.match(/!\[[^\]]*\]\(([^)\n]*)$/)
+  if (imageMatch) {
+    const query = imageMatch[1]
+    return {
+      mode: 'image',
+      query,
+      replaceStartOffset: textBeforeCursor.length - query.length
+    }
+  }
+
+  const headingMatch = textBeforeCursor.match(/(?<!!)\[[^\]]+\]\((#[^)\n]*)$/)
+  if (headingMatch) {
+    const query = headingMatch[1].slice(1)
+    return {
+      mode: 'heading',
+      query,
+      replaceStartOffset: textBeforeCursor.length - headingMatch[1].length
+    }
+  }
+
+  const fileMatch = textBeforeCursor.match(/(?<!!)\[[^\]]+\]\(([^)\n]*)$/)
+  if (fileMatch) {
+    const query = fileMatch[1]
+    if (query.startsWith('#')) return null
+    return {
+      mode: 'file',
+      query,
+      replaceStartOffset: textBeforeCursor.length - query.length
+    }
+  }
+
+  return null
+}
+
+export const collectHeadingAnchors = (
+  markdown: string,
+  query: string,
+  limit = 30
+): InlineLinkCandidate[] => {
+  if (!markdown) return []
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const lowerQuery = query.trim().toLowerCase()
+  const seenSlugs = new Map<string, number>()
+  const results: InlineLinkCandidate[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*$/)
+    if (!match) continue
+    const level = match[1].length
+    const title = match[2].trim()
+    if (!title) continue
+
+    const baseSlug = slugifyHeading(title)
+    const count = seenSlugs.get(baseSlug) ?? 0
+    seenSlugs.set(baseSlug, count + 1)
+    const slug = count === 0 ? baseSlug : `${baseSlug}-${count}`
+    const anchor = `#${slug}`
+
+    if (
+      lowerQuery &&
+      !title.toLowerCase().includes(lowerQuery) &&
+      !slug.toLowerCase().includes(lowerQuery)
+    ) {
+      continue
+    }
+
+    results.push({
+      id: `heading:${i + 1}:${slug}`,
+      kind: 'heading',
+      label: title,
+      detail: `H${level} · L${i + 1} · ${anchor}`,
+      insertText: anchor
+    })
+    if (results.length >= limit) break
+  }
+
+  return results
+}
+
+export const computePosixRelativePath = (fromDir: string, targetPath: string): string => {
+  const normFrom = fromDir.replace(/\\/g, '/').replace(/\/+$/, '')
+  const normTarget = targetPath.replace(/\\/g, '/')
+  const fromParts = normFrom.split('/').filter(Boolean)
+  const targetParts = normTarget.split('/').filter(Boolean)
+
+  let common = 0
+  while (
+    common < fromParts.length &&
+    common < targetParts.length &&
+    fromParts[common] === targetParts[common]
+  ) {
+    common += 1
+  }
+
+  const up = fromParts.length - common
+  const rest = targetParts.slice(common)
+  if (up === 0) {
+    return `./${rest.join('/')}`
+  }
+  return `${'../'.repeat(up)}${rest.join('/')}`
+}
+
+const hasExtension = (name: string, set: Set<string>): boolean => {
+  const dot = name.lastIndexOf('.')
+  if (dot < 0) return false
+  return set.has(name.slice(dot).toLowerCase())
+}
+
+const joinPosix = (dir: string, entry: string): string => {
+  const clean = dir.replace(/\\/g, '/').replace(/\/+$/, '')
+  return clean ? `${clean}/${entry}` : entry
+}
+
+const dirnamePosix = (filePath: string): string => {
+  const clean = filePath.replace(/\\/g, '/')
+  const idx = clean.lastIndexOf('/')
+  return idx >= 0 ? clean.slice(0, idx) : ''
+}
+
+export interface InlineLinkLookupDeps {
+  listWorkspaceMarkdown?: () => Promise<{
+    workspaceRoot: string | null
+    files: Array<{ relativePath: string }>
+  }>
+  readdir?: (dirPath: string) => Promise<string[]>
+}
+
+export const lookupInlineLinkCandidates = async(
+  params: {
+    mode: InlineLinkMode
+    query: string
+    sourcePath?: string | null
+    markdown?: string
+    limit?: number
+  },
+  deps: InlineLinkLookupDeps = {}
+): Promise<InlineLinkCandidate[]> => {
+  const limit = params.limit ?? 30
+  if (params.mode === 'heading') {
+    return collectHeadingAnchors(params.markdown ?? '', params.query, limit)
+  }
+
+  const sourcePath = params.sourcePath?.trim()
+  if (!sourcePath) return []
+  const sourceDir = dirnamePosix(sourcePath)
+  const lowerQuery = params.query.trim().toLowerCase()
+
+  const readdir = deps.readdir ?? window.fileUtils?.readdir
+  const listWorkspaceMarkdown = deps.listWorkspaceMarkdown ?? window.workspaceRead?.listMarkdown
+
+  if (params.mode === 'file') {
+    const candidates: InlineLinkCandidate[] = []
+    if (listWorkspaceMarkdown) {
+      try {
+        const res = await listWorkspaceMarkdown()
+        if (res.workspaceRoot && Array.isArray(res.files)) {
+          const wsRoot = res.workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '')
+          for (const entry of res.files) {
+            const absTarget = joinPosix(wsRoot, entry.relativePath)
+            if (absTarget === sourcePath.replace(/\\/g, '/')) continue
+            const rel = computePosixRelativePath(sourceDir, absTarget)
+            if (lowerQuery && !rel.toLowerCase().includes(lowerQuery)) continue
+            candidates.push({
+              id: `file:${rel}`,
+              kind: 'file',
+              label: entry.relativePath.split('/').pop() ?? rel,
+              detail: rel,
+              insertText: rel
+            })
+            if (candidates.length >= limit) break
+          }
+          if (candidates.length > 0) return candidates
+        }
+      } catch {
+        // Fall through to current directory scan when workspaceRead is unavailable
+      }
+    }
+
+    if (readdir && sourceDir) {
+      try {
+        const entries = await readdir(sourceDir)
+        for (const name of entries.sort()) {
+          if (!hasExtension(name, MARKDOWN_EXTENSIONS)) continue
+          const absTarget = joinPosix(sourceDir, name)
+          if (absTarget === sourcePath.replace(/\\/g, '/')) continue
+          const rel = `./${name}`
+          if (lowerQuery && !rel.toLowerCase().includes(lowerQuery)) continue
+          candidates.push({
+            id: `file:${rel}`,
+            kind: 'file',
+            label: name,
+            detail: rel,
+            insertText: rel
+          })
+          if (candidates.length >= limit) break
+        }
+      } catch {
+        return []
+      }
+    }
+    return candidates
+  }
+
+  // Image mode: lightweight on-demand scan of current directory and common assets/images folders
+  if (!readdir || !sourceDir) return []
+  const dirsToScan = [sourceDir, joinPosix(sourceDir, 'assets'), joinPosix(sourceDir, 'images')]
+  const candidates: InlineLinkCandidate[] = []
+
+  for (const dir of dirsToScan) {
+    if (candidates.length >= limit) break
+    try {
+      const entries = await readdir(dir)
+      for (const name of entries.sort()) {
+        if (!hasExtension(name, IMAGE_EXTENSIONS)) continue
+        const rel = computePosixRelativePath(sourceDir, joinPosix(dir, name))
+        if (lowerQuery && !rel.toLowerCase().includes(lowerQuery)) continue
+        candidates.push({
+          id: `image:${rel}`,
+          kind: 'image',
+          label: name,
+          detail: rel,
+          insertText: rel
+        })
+        if (candidates.length >= limit) break
+      }
+    } catch {
+      continue
+    }
+  }
+
+  return candidates
+}
