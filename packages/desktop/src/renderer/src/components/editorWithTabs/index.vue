@@ -2,7 +2,7 @@
   <div
     ref="editorWithTabsRef"
     class="editor-with-tabs"
-    :class="{ 'is-split': splitActive }"
+    :class="{ 'is-split': splitActive && !isNarrowSplitSuspended, 'is-resizing-split': isDraggingSplitter }"
     data-testid="editor-with-tabs"
     @compositionstart.capture="handleCompositionStart"
     @compositionend.capture="handleCompositionEnd"
@@ -15,8 +15,17 @@
       data-testid="editor-split-container"
     >
       <div
+        v-if="isNarrowSplitSuspended"
+        class="split-narrow-notice"
+        data-testid="split-narrow-notice"
+        role="status"
+      >
+        {{ t('split.narrowWindowNotice') }}
+      </div>
+      <div
         class="primary-editor-pane"
         data-testid="primary-editor-pane"
+        :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
         <editor
@@ -52,11 +61,35 @@
           :text-direction="props.textDirection"
         />
       </div>
+      <div
+        v-if="splitActive && !isNarrowSplitSuspended && effectiveSecondaryFile"
+        class="split-resizer"
+        data-testid="split-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        tabindex="0"
+        :aria-label="t('split.resizerAriaLabel')"
+        aria-valuemin="25"
+        aria-valuemax="75"
+        :aria-valuenow="splitRatio"
+        @pointerdown="handleSplitterPointerDown"
+        @keydown="handleSplitterKeydown"
+        @dblclick="resetSplitRatio"
+      >
+        <span class="split-resizer-line" />
+      </div>
       <split-document-pane
-        v-if="splitActive && secondaryFile"
-        :file="secondaryFile"
+        v-if="splitActive && !isNarrowSplitSuspended && effectiveSecondaryFile"
+        ref="splitPaneRef"
+        :file="effectiveSecondaryFile"
         :text-direction="textDirection"
+        :mode="splitMode"
+        :tabs="tabs"
+        :ratio="splitRatio"
         @activate="activateSecondary"
+        @select-tab="handleSelectSecondaryTab"
+        @source-edit="handleSecondarySourceEdit"
+        @source-scroll="handleSecondarySourceScroll"
       />
     </div>
     <editor-search />
@@ -92,6 +125,15 @@ import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { getDefaultSplitTabId, normalizeSplitTabId, promoteSplitTab } from '@/util/splitEditor'
 import {
+  SPLIT_RATIO_DEFAULT,
+  SPLIT_RATIO_KEYBOARD_STEP,
+  SplitEditSyncCoordinator,
+  SplitScrollSyncLock,
+  adjustSplitRatioByStep,
+  computeRatioFromPointer,
+  shouldSuspendSplitForWidth
+} from '@/util/splitSync'
+import {
   evaluateTabSplitDropZone,
   resolveTabDropAction,
   SPLIT_DROP_MIN_WINDOW_WIDTH,
@@ -118,7 +160,10 @@ const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
 const { currentFile, tabs, tabLifecycle } = storeToRefs(editorStore)
-const { splitEditor, splitTabId } = storeToRefs(layoutStore)
+const { splitEditor, splitTabId, splitMode, splitSyncScroll, splitRatio } = storeToRefs(layoutStore)
+const splitPaneRef = ref<{ setSourceScrollTop: (top: number) => void } | null>(null)
+const windowWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280)
+const isDraggingSplitter = ref(false)
 
 const isExtremeDocument = computed(() => shouldUseDegradedLargeDocumentMode(props.markdown))
 const degradedEditorRef = ref<HTMLElement | null>(null)
@@ -396,10 +441,174 @@ const handleSplitDrop = (event: DragEvent): void => {
 }
 
 const splitActive = computed(() => splitEditor.value && !!currentFile.value)
+const isNarrowSplitSuspended = computed(
+  () => splitActive.value && shouldSuspendSplitForWidth(windowWidth.value)
+)
 const secondaryFile = computed<IFileState | null>(() => {
   if (!splitActive.value) return null
   const id = normalizeSplitTabId(splitTabId.value, currentFile.value?.id, tabs.value)
   return tabs.value.find((tab) => tab.id === id) ?? null
+})
+const effectiveSecondaryFile = computed<IFileState | null>(() => {
+  if (!splitActive.value) return null
+  if (splitMode.value === 'wysiwyg-source') {
+    return currentFile.value ?? null
+  }
+  return secondaryFile.value
+})
+const primaryPaneStyle = computed(() => {
+  if (!splitActive.value || isNarrowSplitSuspended.value || !effectiveSecondaryFile.value) {
+    return undefined
+  }
+  return {
+    flex: `0 0 ${splitRatio.value}%`
+  }
+})
+
+const editSyncCoordinator = new SplitEditSyncCoordinator({
+  initialMarkdown: props.markdown,
+  onSync: (target, nextMarkdown) => {
+    const file = currentFile.value
+    if (!file || !splitActive.value || splitMode.value !== 'wysiwyg-source') return
+    if (target === 'wysiwyg') {
+      bus.emit('split-sync-to-wysiwyg', { id: file.id, markdown: nextMarkdown })
+    }
+  }
+})
+
+const scrollSyncLock = new SplitScrollSyncLock(splitSyncScroll.value)
+let lastSourceScrollMetrics = { scrollHeight: 0, clientHeight: 0 }
+let lastPrimaryScrollMetrics = { scrollHeight: 0, clientHeight: 0 }
+
+watch(
+  splitSyncScroll,
+  (enabled) => {
+    scrollSyncLock.setEnabled(enabled)
+  },
+  { immediate: true }
+)
+
+watch(
+  () => currentFile.value?.id,
+  () => {
+    editSyncCoordinator.reset(props.markdown)
+  }
+)
+
+watch(
+  () => props.markdown,
+  (nextMarkdown) => {
+    if (!splitActive.value || splitMode.value !== 'wysiwyg-source') return
+    if (editSyncCoordinator.shouldIgnoreExternalUpdate('wysiwyg', nextMarkdown)) return
+    editSyncCoordinator.notifyEdit('wysiwyg', nextMarkdown)
+  }
+)
+
+const handleSecondarySourceEdit = (nextMarkdown: string): void => {
+  const file = currentFile.value
+  if (!file || !splitActive.value || splitMode.value !== 'wysiwyg-source') return
+  if (editSyncCoordinator.shouldIgnoreExternalUpdate('source', nextMarkdown)) return
+  editSyncCoordinator.notifyEdit('source', nextMarkdown)
+  bus.emit('split-sync-to-wysiwyg', { id: file.id, markdown: nextMarkdown })
+}
+
+const handleSecondarySourceScroll = (payload: {
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+}): void => {
+  lastSourceScrollMetrics = {
+    scrollHeight: payload.scrollHeight,
+    clientHeight: payload.clientHeight
+  }
+  if (!splitActive.value || splitMode.value !== 'wysiwyg-source') return
+  if (!scrollSyncLock.acquire('secondary')) return
+  const targetTop = SplitScrollSyncLock.computeTargetScrollTop({
+    sourceScrollTop: payload.scrollTop,
+    sourceScrollHeight: payload.scrollHeight,
+    sourceClientHeight: payload.clientHeight,
+    targetScrollHeight: lastPrimaryScrollMetrics.scrollHeight,
+    targetClientHeight: lastPrimaryScrollMetrics.clientHeight
+  })
+  bus.emit('split-sync-scroll-wysiwyg', { scrollTop: targetTop })
+}
+
+const handleWysiwygScroll = (payload: {
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+}): void => {
+  lastPrimaryScrollMetrics = {
+    scrollHeight: payload.scrollHeight,
+    clientHeight: payload.clientHeight
+  }
+  if (!splitActive.value || splitMode.value !== 'wysiwyg-source') return
+  if (!scrollSyncLock.acquire('primary')) return
+  const targetTop = SplitScrollSyncLock.computeTargetScrollTop({
+    sourceScrollTop: payload.scrollTop,
+    sourceScrollHeight: payload.scrollHeight,
+    sourceClientHeight: payload.clientHeight,
+    targetScrollHeight: lastSourceScrollMetrics.scrollHeight,
+    targetClientHeight: lastSourceScrollMetrics.clientHeight
+  })
+  splitPaneRef.value?.setSourceScrollTop(targetTop)
+}
+
+const handleSelectSecondaryTab = (tabId: string): void => {
+  layoutStore.SET_SPLIT_TAB(tabId)
+}
+
+const resetSplitRatio = (): void => {
+  layoutStore.SET_SPLIT_RATIO(SPLIT_RATIO_DEFAULT)
+}
+
+const handleSplitterKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    layoutStore.SET_SPLIT_RATIO(adjustSplitRatioByStep(splitRatio.value, -SPLIT_RATIO_KEYBOARD_STEP))
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    layoutStore.SET_SPLIT_RATIO(adjustSplitRatioByStep(splitRatio.value, SPLIT_RATIO_KEYBOARD_STEP))
+  }
+}
+
+const handleSplitterPointerMove = (event: PointerEvent): void => {
+  const container = editorWithTabsRef.value?.querySelector('.container') as HTMLElement | null
+  if (!container) return
+  const rect = container.getBoundingClientRect()
+  layoutStore.SET_SPLIT_RATIO(computeRatioFromPointer(event.clientX, rect.left, rect.width))
+}
+
+const stopSplitterDrag = (): void => {
+  if (!isDraggingSplitter.value) return
+  isDraggingSplitter.value = false
+  window.removeEventListener('pointermove', handleSplitterPointerMove)
+  window.removeEventListener('pointerup', stopSplitterDrag)
+  window.removeEventListener('pointercancel', stopSplitterDrag)
+}
+
+const handleSplitterPointerDown = (event: PointerEvent): void => {
+  event.preventDefault()
+  isDraggingSplitter.value = true
+  window.addEventListener('pointermove', handleSplitterPointerMove)
+  window.addEventListener('pointerup', stopSplitterDrag)
+  window.addEventListener('pointercancel', stopSplitterDrag)
+}
+
+const handleWindowResize = (): void => {
+  windowWidth.value = window.innerWidth
+}
+
+onMounted(() => {
+  window.addEventListener('resize', handleWindowResize, { passive: true })
+  bus.on('split-wysiwyg-scroll', handleWysiwygScroll)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleWindowResize)
+  bus.off('split-wysiwyg-scroll', handleWysiwygScroll)
+  stopSplitterDrag()
+  editSyncCoordinator.dispose()
 })
 
 watch(
@@ -489,8 +698,48 @@ const activateSecondary = (): void => {
   font-size: var(--font-size-shortcut);
 }
 
+.editor-with-tabs.is-resizing-split {
+  user-select: none;
+}
+
+.split-narrow-notice {
+  flex: 0 0 auto;
+  width: 100%;
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  color: var(--text-secondary);
+  background: var(--surface-chrome);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-size-shortcut, 12px);
+}
+
 .is-split .primary-editor-pane {
-  flex-basis: 50%;
+  min-width: 360px;
+}
+
+.split-resizer {
+  position: relative;
+  flex: 0 0 4px;
+  width: 4px;
+  cursor: col-resize;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  background: transparent;
+  outline: none;
+  z-index: 2;
+}
+
+.split-resizer-line {
+  width: 1px;
+  background: var(--border-subtle);
+  transition: width 120ms ease, background-color 120ms ease;
+}
+
+.split-resizer:hover .split-resizer-line,
+.split-resizer:focus-visible .split-resizer-line,
+.is-resizing-split .split-resizer-line {
+  width: 2px;
+  background: var(--color-accent);
 }
 
 .split-dropzone-guide {

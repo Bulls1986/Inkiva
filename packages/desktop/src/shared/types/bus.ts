@@ -288,4 +288,7 @@ export type BusEvents = {
   'view:navigate-forward': undefined
   'view:set-heading-collapsed': { slug: string; collapsed: boolean }
   'view:toggle-view-entry': ViewEntry
+  'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
+  'split-sync-scroll-wysiwyg': { scrollTop: number }
+  'split-sync-to-wysiwyg': { id: string; markdown: string }
 }

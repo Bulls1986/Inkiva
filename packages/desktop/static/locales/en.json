@@ -1717,5 +1717,19 @@
     "estimateValue": "{width} × {height} px (2x → {physW} × {physH} px)",
     "tallWarning": "Very tall document ({height} px). Exported image may be large or split automatically above 16,000 px.",
     "exportButton": "Export PNG..."
+  },
+  "split": {
+    "openSplit": "Split",
+    "closeSplit": "Close Split",
+    "modeWysiwygSource": "WYSIWYG + Source",
+    "modeDualDocument": "Dual Document",
+    "syncScroll": "Sync Scroll",
+    "sourceBadge": "Source (CM6)",
+    "useAsEditor": "Use as editor",
+    "selectSecondaryDocument": "Select secondary document",
+    "secondaryPaneAriaLabel": "Secondary document pane",
+    "resizerAriaLabel": "Resize split panes",
+    "narrowWindowNotice": "Window width is below 960px; secondary split pane is paused to keep editing comfortable.",
+    "degradedNotice": "Extreme documents use a bounded secondary preview. Activate the tab to edit the full source."
   }
 }

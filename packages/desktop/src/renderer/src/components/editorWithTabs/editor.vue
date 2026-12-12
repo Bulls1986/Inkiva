@@ -371,6 +371,7 @@ import {
 import { addCommonStyle, setEditorWidth } from '@/util/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
+import { useLayoutStore } from '@/store/layout'
 import { useProjectStore } from '@/store/project'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useCommandCenterStore } from '@/store/commandCenter'
@@ -513,6 +514,7 @@ const props = defineProps<{
 // Get stores
 const preferencesStore = usePreferencesStore()
 const editorStore = useEditorStore()
+const layoutStore = useLayoutStore()
 const projectStore = useProjectStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 
@@ -4915,6 +4917,31 @@ onMounted(() => {
   registerBusHandler('scroll-to-header', scrollToHeader)
   registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
   registerBusHandler('navigate-document-line', navigateDocumentLine)
+  registerBusHandler('split-sync-scroll-wysiwyg', ({ scrollTop }) => {
+    if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
+    const container = editorRef.value
+    if (!container) return
+    container.scrollTop = Math.max(0, scrollTop)
+  })
+  registerBusHandler('split-sync-to-wysiwyg', ({ id, markdown }) => {
+    if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
+    const instance = editor.value
+    if (!instance || !currentFile.value || currentFile.value.id !== id) return
+    if (currentFile.value.markdown === markdown) return
+    suppressEditorMutationRecording = true
+    try {
+      instance.setContent(markdown)
+    } finally {
+      suppressEditorMutationRecording = false
+    }
+    const revision = editorRuntime.currentRevision(id)
+    editorStore.LISTEN_FOR_CONTENT_CHANGE({
+      id,
+      revision,
+      markdown,
+      preserveTrailingNewlines: true
+    })
+  })
 
   const commandCenterStore = useCommandCenterStore()
   commandCenterStore.REGISTER_COMMAND({
@@ -5015,6 +5042,13 @@ onMounted(() => {
     if (currentFile.value) {
       scheduleScrollPositionPersistence(currentFile.value.id, container.scrollTop)
       scheduleViewStatePersistence(container.scrollTop)
+      if (layoutStore.splitEditor && layoutStore.splitMode === 'wysiwyg-source') {
+        bus.emit('split-wysiwyg-scroll', {
+          scrollTop: container.scrollTop,
+          scrollHeight: container.scrollHeight,
+          clientHeight: container.clientHeight
+        })
+      }
     }
 
     if (rendererPerformance.enabled) {

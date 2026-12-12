@@ -2,27 +2,72 @@
   <section
     class="split-document-pane"
     data-testid="split-document-pane"
+    :data-split-mode="mode"
     :dir="textDirection"
-    aria-label="Secondary document pane"
+    :style="paneStyle"
+    :aria-label="t('split.secondaryPaneAriaLabel')"
   >
     <header class="split-document-header">
-      <span
-        class="split-document-title"
-        :title="file.pathname || file.filename"
-      >{{
-        file.filename
-      }}</span>
+      <div class="split-document-header-left">
+        <template v-if="mode === 'dual-document' && tabs.length > 1">
+          <select
+            class="split-document-tab-select"
+            data-testid="split-document-tab-select"
+            :aria-label="t('split.selectSecondaryDocument')"
+            :value="file.id"
+            @change="handleTabSelect"
+          >
+            <option
+              v-for="tab of tabs"
+              :key="tab.id"
+              :value="tab.id"
+            >
+              {{ tab.filename }}
+            </option>
+          </select>
+        </template>
+        <span
+          v-else
+          class="split-document-title"
+          :title="file.pathname || file.filename"
+        >{{ file.filename }}</span>
+        <span
+          v-if="mode === 'wysiwyg-source'"
+          class="split-document-badge"
+        >
+          {{ t('split.sourceBadge') }}
+        </span>
+        <span
+          v-if="file.isReadOnly"
+          class="split-document-readonly-badge"
+        >
+          {{ t('statusBar.readOnlyBadge') }}
+        </span>
+      </div>
       <button
+        v-if="mode === 'dual-document'"
         type="button"
         class="split-document-activate"
         data-testid="split-document-activate"
         @click="$emit('activate')"
       >
-        Use as editor
+        {{ t('split.useAsEditor') }}
       </button>
     </header>
+
+    <split-source-pane
+      v-if="mode === 'wysiwyg-source'"
+      ref="sourcePaneRef"
+      :markdown="file.markdown"
+      :read-only="Boolean(file.isReadOnly)"
+      :text-direction="textDirection"
+      :tab-id="file.id"
+      @edit="$emit('sourceEdit', $event)"
+      @scroll="$emit('sourceScroll', $event)"
+    />
+
     <div
-      v-if="isDegradedPreview"
+      v-else-if="isDegradedPreview"
       class="split-document-bounded-preview"
       data-split-preview-mode="bounded-source"
     >
@@ -30,111 +75,109 @@
         class="split-document-degraded-notice"
         role="status"
       >
-        Extreme documents use a bounded secondary preview. Activate the tab to edit the full source.
+        {{ t('split.degradedNotice') }}
       </div>
       <pre class="split-document-source-preview">{{ preview }}</pre>
     </div>
-    <div
-      v-else-if="html"
-      class="split-document-content markdown-body"
-      v-html="html"
-    />
-    <p
+
+    <split-secondary-editor-pane
       v-else
-      class="split-document-loading"
-    >
-      Loading…
-    </p>
+      :file="file"
+      :text-direction="textDirection"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { loadMarkdownToHtml } from '@muyajs/core'
-import { usePreferencesStore } from '@/store/preferences'
+import { computed, defineAsyncComponent, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   getBoundedDocumentPreview,
   shouldUseDegradedLargeDocumentMode
 } from '@/util/largeDocumentMode'
+import type { SplitMode } from '@/util/splitSync'
 import type { IFileState } from '@shared/types/files'
 
-const props = defineProps<{
-  file: IFileState
-  textDirection: string
-}>()
+const SplitSourcePane = defineAsyncComponent(() => import('./SplitSourcePane.vue'))
+const SplitSecondaryEditorPane = defineAsyncComponent(() => import('./SplitSecondaryEditorPane.vue'))
 
-defineEmits<{
+const props = withDefaults(
+  defineProps<{
+    file: IFileState
+    textDirection: string
+    mode?: SplitMode
+    tabs?: readonly IFileState[]
+    ratio?: number
+  }>(),
+  {
+    mode: 'dual-document',
+    tabs: () => [],
+    ratio: 50
+  }
+)
+
+const emit = defineEmits<{
   activate: []
+  selectTab: [tabId: string]
+  sourceEdit: [markdown: string]
+  sourceScroll: [payload: { scrollTop: number; scrollHeight: number; clientHeight: number }]
 }>()
 
-const html = ref('')
-const preferencesStore = usePreferencesStore()
+const { t } = useI18n()
+const sourcePaneRef = ref<{ setScrollTop: (top: number) => void } | null>(null)
+
 const isDegradedPreview = computed(() =>
   shouldUseDegradedLargeDocumentMode(props.file.markdown)
 )
 const preview = computed(() => getBoundedDocumentPreview(props.file.markdown))
-let renderGeneration = 0
+const paneStyle = computed(() => ({
+  flex: `1 1 ${100 - props.ratio}%`
+}))
 
-const rewriteLocalImages = (value: string, pathname: string): string => {
-  if (!pathname) return value
-  const dirname = window.path.dirname(pathname)
-  return value.replace(
-    /(<img\b[^>]*?\ssrc=")(?!https?:|file:|data:)([^"]+)(")/gi,
-    (_match, prefix: string, src: string, suffix: string) => {
-      return `${prefix}file://${window.path.resolve(dirname, src)}${suffix}`
-    }
-  )
-}
-
-const render = async (): Promise<void> => {
-  const generation = ++renderGeneration
-  if (isDegradedPreview.value) {
-    html.value = ''
-    return
+const handleTabSelect = (event: Event): void => {
+  const target = event.target as HTMLSelectElement | null
+  if (target?.value) {
+    emit('selectTab', target.value)
   }
-  const MarkdownToHtml = await loadMarkdownToHtml()
-  const rendered = await new MarkdownToHtml(props.file.markdown).renderHtml({
-    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
-  })
-  if (generation !== renderGeneration || isDegradedPreview.value) return
-  html.value = rewriteLocalImages(rendered, props.file.pathname)
 }
 
-watch(
-  () => [props.file.id, props.file.markdown, props.file.pathname],
-  () => {
-    render().catch((error: unknown) => {
-      console.error('Failed to render split document preview', error)
-      html.value = ''
-    })
-  },
-  { immediate: true }
-)
+const setSourceScrollTop = (top: number): void => {
+  sourcePaneRef.value?.setScrollTop(top)
+}
+
+defineExpose({ setSourceScrollTop })
 </script>
 
 <style scoped>
 .split-document-pane {
   display: flex;
-  flex: 1 1 50%;
   flex-direction: column;
-  min-width: 0;
+  min-width: 360px;
   min-height: 0;
   overflow: hidden;
-  background: var(--surface-editor);
-  border-left: 1px solid var(--border-default);
+  background: var(--surface-editor, var(--editorBgColor));
 }
 
 .split-document-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex: 0 0 var(--documentTabsHeight);
+  gap: var(--space-2, 8px);
+  flex: 0 0 var(--documentTabsHeight, 38px);
   min-width: 0;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-3, 12px);
   color: var(--text-secondary);
   background: var(--surface-chrome);
   border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--font-size-shortcut);
+  font-size: var(--font-size-shortcut, 12px);
+}
+
+.split-document-header-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .split-document-title {
@@ -144,15 +187,37 @@ watch(
   white-space: nowrap;
 }
 
+.split-document-tab-select {
+  max-width: 240px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  color: var(--text-primary);
+  background: var(--surface-elevated, var(--surface-chrome));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 4px);
+  font: inherit;
+}
+
+.split-document-badge,
+.split-document-readonly-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-hover, transparent);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
 .split-document-activate {
   flex: 0 0 auto;
-  min-height: var(--hit-target-sm);
-  margin-left: var(--space-2);
-  padding: 2px var(--space-2);
+  min-height: var(--hit-target-sm, 24px);
+  padding: 2px var(--space-2, 8px);
   color: var(--text-secondary);
   background: transparent;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default, var(--border-subtle));
+  border-radius: var(--radius-sm, 4px);
   cursor: pointer;
   font: inherit;
 }
@@ -175,39 +240,26 @@ watch(
   min-height: 0;
   flex-direction: column;
   overflow: auto;
-  background: var(--surface-editor);
+  background: var(--surface-editor, var(--editorBgColor));
 }
 
 .split-document-degraded-notice {
   flex: 0 0 auto;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2, 8px) var(--space-4, 16px);
   color: var(--text-tertiary);
   background: var(--surface-chrome);
   border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--font-size-shortcut);
+  font-size: var(--font-size-shortcut, 12px);
 }
 
 .split-document-source-preview {
   flex: 0 0 auto;
   min-width: 0;
   margin: 0;
-  padding: var(--space-6) clamp(var(--space-4), 5vw, var(--space-10));
+  padding: var(--space-6, 24px) clamp(var(--space-4, 16px), 5vw, var(--space-10, 40px));
   color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: inherit;
-}
-
-.split-document-content {
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  overflow: auto;
-  padding: var(--space-6) clamp(var(--space-4), 5vw, var(--space-10));
-}
-
-.split-document-loading {
-  margin: var(--space-6);
-  color: var(--text-tertiary);
 }
 </style>

@@ -66,6 +66,66 @@
         </li>
       </ul>
     </div>
+    <div
+      v-if="tabs.length > 0"
+      class="split-controls-capsule"
+      data-testid="split-controls-capsule"
+    >
+      <template v-if="splitEditor">
+        <button
+          type="button"
+          class="split-capsule-btn"
+          :class="{ 'is-active': splitMode === 'wysiwyg-source' }"
+          data-testid="split-mode-wysiwyg-source"
+          :aria-pressed="splitMode === 'wysiwyg-source'"
+          @click.stop="setSplitMode('wysiwyg-source')"
+        >
+          {{ t('split.modeWysiwygSource') }}
+        </button>
+        <button
+          type="button"
+          class="split-capsule-btn"
+          :class="{ 'is-active': splitMode === 'dual-document' }"
+          data-testid="split-mode-dual-document"
+          :aria-pressed="splitMode === 'dual-document'"
+          @click.stop="setSplitMode('dual-document')"
+        >
+          {{ t('split.modeDualDocument') }}
+        </button>
+        <button
+          v-if="splitMode === 'wysiwyg-source'"
+          type="button"
+          class="split-capsule-btn"
+          :class="{ 'is-active': splitSyncScroll }"
+          data-testid="split-sync-scroll-toggle"
+          :aria-pressed="splitSyncScroll"
+          :title="t('split.syncScroll')"
+          @click.stop="toggleSyncScroll"
+        >
+          {{ splitSyncScroll ? '🔒' : '🔓' }} {{ t('split.syncScroll') }}
+        </button>
+        <button
+          type="button"
+          class="split-capsule-close"
+          data-testid="split-close-button"
+          :aria-label="t('split.closeSplit')"
+          :title="t('split.closeSplit')"
+          @click.stop="closeSplit"
+        >
+          ×
+        </button>
+      </template>
+      <button
+        v-else
+        type="button"
+        class="split-capsule-btn"
+        data-testid="split-open-button"
+        :title="t('split.openSplit')"
+        @click.stop="openSplit"
+      >
+        {{ t('split.openSplit') }}
+      </button>
+    </div>
     <button
       type="button"
       class="new-file"
@@ -97,6 +157,23 @@ const layoutStore = useLayoutStore()
 const { t } = useI18n()
 
 const { currentFile, tabs, tabLifecycle: tabLifecycles, pinnedTabIds, closedTabs } = storeToRefs(editorStore)
+const { splitEditor, splitMode, splitSyncScroll } = storeToRefs(layoutStore)
+
+const openSplit = (): void => {
+  layoutStore.SET_SPLIT_EDITOR(true)
+}
+
+const closeSplit = (): void => {
+  layoutStore.SET_SPLIT_EDITOR(false)
+}
+
+const setSplitMode = (mode: 'wysiwyg-source' | 'dual-document'): void => {
+  layoutStore.SET_SPLIT_MODE(mode)
+}
+
+const toggleSyncScroll = (): void => {
+  layoutStore.TOGGLE_SPLIT_SYNC_SCROLL()
+}
 
 interface AutoScroller {
   readonly down: boolean
@@ -566,5 +643,55 @@ onBeforeUnmount(() => {
 .tab-drop-before {
   border-left-color: var(--color-accent);
   opacity: 0.2;
+}
+
+.split-controls-capsule {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  height: 26px;
+  padding: 2px;
+  margin-right: 6px;
+  border-radius: var(--radius-md);
+  background: var(--surface-chrome);
+  border: 1px solid var(--border-subtle);
+}
+
+.split-capsule-btn,
+.split-capsule-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.split-capsule-btn:hover,
+.split-capsule-close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.split-capsule-btn.is-active {
+  background: var(--surface-elevated, var(--surface-hover));
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.split-capsule-btn:focus-visible,
+.split-capsule-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 </style>
