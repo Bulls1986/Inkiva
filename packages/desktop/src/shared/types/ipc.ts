@@ -535,6 +535,7 @@ export interface IpcSendChannels {
   'mt::update-format-menu': [windowId: number, state: Record<string, boolean>]
   'mt::restart-to-update': []
   'mt::open-update-release': []
+  'mt::update-start-download': []
   'mt::update-cancel-download': []
   'mt::update-retry': []
   'mt::update-preflight-response': [requestId: string, files: UnsavedFile[]]

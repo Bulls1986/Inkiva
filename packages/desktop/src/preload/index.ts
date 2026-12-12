@@ -562,6 +562,7 @@ const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
 const updaterAPI = {
   getStatus: () => invoke('mt::update-get-status'),
   checkForUpdates: () => send('mt::check-for-update'),
+  startDownload: () => send('mt::update-start-download'),
   cancelDownload: () => send('mt::update-cancel-download'),
   retry: () => send('mt::update-retry'),
   restartToUpdate: () => send('mt::restart-to-update'),

@@ -4,6 +4,7 @@
     class="update-card"
     :class="{
       'is-error': updaterStore.cardVariant === 'error',
+      'is-restricted': updaterStore.cardVariant === 'macos-restricted',
       'has-tabbar': showTabBar && hasCurrentFile
     }"
     role="status"
@@ -18,6 +19,7 @@
           :class="{
             'is-accent': updaterStore.cardVariant === 'downloading' || updaterStore.cardVariant === 'macos-available',
             'is-success': updaterStore.cardVariant === 'ready',
+            'is-warning': updaterStore.cardVariant === 'macos-restricted',
             'is-danger': updaterStore.cardVariant === 'error'
           }"
           aria-hidden="true"
@@ -83,7 +85,14 @@
           </svg>
         </span>
         <div class="uc-title tabular-nums">
-          {{ cardTitle }}
+          <span>{{ cardTitle }}</span>
+          <span
+            v-if="updaterStore.cardVariant === 'macos-available' && macArchLabel"
+            class="uc-arch-pill"
+            data-testid="update-arch-pill"
+          >
+            {{ macArchLabel }}
+          </span>
         </div>
       </div>
 
@@ -139,16 +148,25 @@
       v-else-if="updaterStore.cardVariant === 'macos-available'"
       class="uc-desc"
     >
-      {{ t('update.macosDesc') }}
+      {{ t('update.macosInAppDesc') }}
     </p>
 
-    <p
+    <div
+      v-else-if="updaterStore.cardVariant === 'macos-restricted'"
+      class="uc-notice-box is-warning"
+      data-testid="update-restricted-box"
+    >
+      {{ restrictedDescription }}
+    </div>
+
+    <div
       v-else
-      class="uc-desc uc-error-detail"
+      class="uc-notice-box is-danger uc-error-detail"
       :title="errorDescription"
+      data-testid="update-error-box"
     >
       {{ errorDescription }}
-    </p>
+    </div>
 
     <div class="uc-actions">
       <template v-if="updaterStore.cardVariant === 'downloading'">
@@ -162,6 +180,8 @@
         <button
           type="button"
           class="uc-btn uc-btn-ghost-danger"
+          :disabled="updaterStore.isVerifying"
+          data-testid="update-cancel-btn"
           @click="updaterStore.cancelDownload()"
         >
           {{ t('update.cancelDownload') }}
@@ -188,6 +208,7 @@
         <button
           type="button"
           class="uc-btn uc-btn-primary"
+          data-testid="update-restart-btn"
           @click="updaterStore.restartToUpdate()"
         >
           {{ t('update.restartNow') }}
@@ -195,6 +216,16 @@
       </template>
 
       <template v-else-if="updaterStore.cardVariant === 'macos-available'">
+        <button
+          v-if="hasReleaseUrl"
+          type="button"
+          class="uc-link-btn"
+          data-testid="update-manual-link"
+          @click="updaterStore.openReleasePage()"
+        >
+          <span>{{ t('update.manualDownloadLink') }}</span>
+          <span aria-hidden="true">↗</span>
+        </button>
         <button
           type="button"
           class="uc-btn uc-btn-secondary"
@@ -205,9 +236,30 @@
         <button
           type="button"
           class="uc-btn uc-btn-primary"
+          data-testid="update-now-btn"
+          @click="updaterStore.startDownload()"
+        >
+          {{ t('update.updateNow') }}
+        </button>
+      </template>
+
+      <template v-else-if="updaterStore.cardVariant === 'macos-restricted'">
+        <button
+          type="button"
+          class="uc-btn uc-btn-secondary"
+          data-testid="update-got-it-btn"
+          @click="updaterStore.collapseCard()"
+        >
+          {{ t('update.gotIt') }}
+        </button>
+        <button
+          v-if="hasReleaseUrl"
+          type="button"
+          class="uc-btn uc-btn-primary"
+          data-testid="update-restricted-manual-btn"
           @click="updaterStore.openReleasePage()"
         >
-          <span>{{ t('update.openRelease') }}</span>
+          <span>{{ t('update.manualDownloadLink') }}</span>
           <span aria-hidden="true">↗</span>
         </button>
       </template>
@@ -224,6 +276,7 @@
         <button
           type="button"
           class="uc-btn uc-btn-primary"
+          data-testid="update-retry-btn"
           @click="updaterStore.retry()"
         >
           {{ updaterStore.isCheckError ? t('update.retryCheck') : t('update.retryDownload') }}
@@ -250,17 +303,21 @@ const { currentFile } = storeToRefs(editorStore)
 const hasCurrentFile = computed(() => currentFile.value?.markdown !== undefined)
 
 const latestVersion = computed(() => updaterStore.status.latestVersion ?? '')
+const macArchLabel = computed(() => window.electron?.process?.arch ?? '')
 
 const cardTitle = computed(() => {
   switch (updaterStore.cardVariant) {
     case 'downloading':
-      return t('update.downloadingTitle', {
-        version: latestVersion.value,
-        percent: updaterStore.roundedPercent
-      })
+      return updaterStore.isVerifying
+        ? t('update.verifyingTitle', { version: latestVersion.value })
+        : t('update.downloadingTitle', {
+          version: latestVersion.value,
+          percent: updaterStore.roundedPercent
+        })
     case 'ready':
       return t('update.readyTitle', { version: latestVersion.value })
     case 'macos-available':
+    case 'macos-restricted':
       return t('update.macosTitle', { version: latestVersion.value })
     case 'error':
       return updaterStore.isCheckError ? t('update.errorCheckTitle') : t('update.errorTitle')
@@ -270,10 +327,18 @@ const cardTitle = computed(() => {
 })
 
 const downloadingMetaText = computed(() => {
+  if (updaterStore.isVerifying) {
+    return t('update.verifyingPackage')
+  }
   if (updaterStore.byteProgressText) {
     return t('update.downloadingMeta', { bytes: updaterStore.byteProgressText })
   }
   return t('update.downloading')
+})
+
+const restrictedDescription = computed(() => {
+  const detail = updaterStore.status.installRestrictionMessage?.trim()
+  return detail || t('update.macosRestrictedFallback')
 })
 
 const errorDescription = computed(() => {
@@ -289,7 +354,7 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
   position: fixed;
   top: calc(var(--titleBarHeight, 38px) + 12px);
   right: 16px;
-  width: 344px;
+  width: 340px;
   max-width: calc(100vw - 32px);
   padding: 14px 16px;
   background: var(--surface-elevated);
@@ -309,6 +374,10 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
 
 .update-card.is-error {
   border-left: 3px solid var(--color-danger);
+}
+
+.update-card.is-restricted {
+  border-left: 3px solid var(--color-warning);
 }
 
 .uc-header {
@@ -348,16 +417,51 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
   color: var(--color-success-text);
 }
 
+.uc-icon.is-warning {
+  color: var(--color-warning-text);
+}
+
 .uc-icon.is-danger {
   color: var(--color-danger-text);
 }
 
 .uc-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: var(--font-ui-md);
   line-height: 1.4;
   font-weight: var(--font-weight-emphasis);
   color: var(--text-primary);
   word-break: break-word;
+}
+
+.uc-arch-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-info-soft);
+  color: var(--color-accent-text);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+}
+
+.uc-notice-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-ui-sm);
+  line-height: 1.45;
+}
+
+.uc-notice-box.is-warning {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.uc-notice-box.is-danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
 }
 
 .uc-close {
@@ -491,8 +595,13 @@ const hasReleaseUrl = computed(() => Boolean(updaterStore.status.releaseUrl))
   color: var(--color-danger-text);
 }
 
-.uc-btn-ghost-danger:hover {
+.uc-btn-ghost-danger:hover:not(:disabled) {
   background: var(--color-danger-soft);
+}
+
+.uc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .uc-link-btn {
