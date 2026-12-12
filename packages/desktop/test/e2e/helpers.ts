@@ -639,16 +639,16 @@ export const waitForWorkspaceReady = async(page: Page): Promise<void> => {
 }
 
 export const enterSourceMode = async(page: Page, app: ElectronApplication): Promise<void> => {
-  const already = await page.evaluate(() => !!document.querySelector('.source-code .CodeMirror'))
+  const already = await page.evaluate(() => !!document.querySelector('.source-code .cm-editor'))
   if (already) return
   await clickMenuById(app, 'sourceCodeModeMenuItem')
-  await page.waitForSelector('.source-code .CodeMirror', { state: 'attached', timeout: 10000 })
+  await page.waitForSelector('.source-code .cm-editor', { state: 'attached', timeout: 10000 })
   await page.waitForFunction(
     () => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: unknown })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: unknown })
         | null
-      return cm && cm.CodeMirror
+      return cm && cm.cm6Adapter
     },
     null,
     { timeout: 10000 }
@@ -656,7 +656,7 @@ export const enterSourceMode = async(page: Page, app: ElectronApplication): Prom
 }
 
 export const exitSourceMode = async(page: Page, app: ElectronApplication): Promise<void> => {
-  const inSource = await page.evaluate(() => !!document.querySelector('.source-code .CodeMirror'))
+  const inSource = await page.evaluate(() => !!document.querySelector('.source-code .cm-editor'))
   if (!inSource) return
   await clickMenuById(app, 'sourceCodeModeMenuItem')
   await page.waitForFunction(() => !document.querySelector('.source-code'), null, {
@@ -669,14 +669,14 @@ export const getMarkdownContent = async(
   app: ElectronApplication
 ): Promise<string> => {
   const wasInSource = await page.evaluate(
-    () => !!document.querySelector('.source-code .CodeMirror')
+    () => !!document.querySelector('.source-code .cm-editor')
   )
   if (!wasInSource) await enterSourceMode(page, app)
   const value = await page.evaluate(() => {
-    const cm = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { getValue(): string } })
+    const cm = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
       | null
-    return cm && cm.CodeMirror ? cm.CodeMirror.getValue() : ''
+    return cm && cm.cm6Adapter ? cm.cm6Adapter.getValue() : ''
   })
   if (!wasInSource) await exitSourceMode(page, app)
   return value
@@ -778,10 +778,10 @@ export const setSourceMarkdown = async(
 ): Promise<void> => {
   await enterSourceMode(page, app)
   await page.evaluate((value) => {
-    const cm = document.querySelector('.source-code .CodeMirror') as
-      | (Element & { CodeMirror?: { setValue(v: string): void } })
+    const cm = document.querySelector('.source-code .cm-editor') as
+      | (Element & { cm6Adapter?: { setValue(v: string): void } })
       | null
-    if (cm && cm.CodeMirror) cm.CodeMirror.setValue(value)
+    if (cm && cm.cm6Adapter) cm.cm6Adapter.setValue(value)
   }, markdown)
   await exitSourceMode(page, app)
 }

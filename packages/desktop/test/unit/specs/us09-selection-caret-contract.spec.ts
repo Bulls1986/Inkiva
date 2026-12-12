@@ -42,10 +42,10 @@ describe('US09 selection, caret and pointer contract', () => {
     const sourceStyles = read('packages/desktop/src/renderer/src/codeMirror/index.css')
 
     expect(sourceStyles).toMatch(
-      /\.source-code \.CodeMirror-(?:lines|code)[^{]*\{[^}]*cursor:\s*text;/s
+      /\.source-code \.cm-(?:content|line)[^{]*\{[^}]*cursor:\s*text;/s
     )
     expect(sourceStyles).not.toMatch(/\.source-code\s*\{[^}]*cursor:\s*text;/s)
-    expect(sourceStyles).not.toMatch(/\.CodeMirror\s*\{[^}]*cursor:\s*text;/s)
+    expect(sourceStyles).not.toMatch(/\.cm-editor\s*\{[^}]*cursor:\s*text;/s)
   })
 
   it('keeps links editable on plain click and opens them only with Ctrl/Cmd-click', () => {

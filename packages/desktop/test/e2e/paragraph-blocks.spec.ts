@@ -244,10 +244,10 @@ test.describe('Table source-mode round-trip + modified indicator (item 89)', () 
   test('source mode preserves the left/center/right alignment markers', async() => {
     await enterSourceMode(page, app)
     const md = await page.evaluate(() => {
-      const cm = document.querySelector('.source-code .CodeMirror') as
-        | (Element & { CodeMirror?: { getValue(): string } })
+      const cm = document.querySelector('.source-code .cm-editor') as
+        | (Element & { cm6Adapter?: { getValue(): string } })
         | null
-      return cm && cm.CodeMirror ? cm.CodeMirror.getValue() : ''
+      return cm && cm.cm6Adapter ? cm.cm6Adapter.getValue() : ''
     })
     await exitSourceMode(page, app)
 
