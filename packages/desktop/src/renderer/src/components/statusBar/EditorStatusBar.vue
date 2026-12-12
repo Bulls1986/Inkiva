@@ -429,6 +429,7 @@ onBeforeUnmount(() => {
   disposeDictListener?.()
   disposeDictListener = null
   clearScheduledTokenEstimate()
+  tokenEstimateCache.clear()
   if (copiedPathRefTimer) {
     clearTimeout(copiedPathRefTimer)
     copiedPathRefTimer = null
@@ -436,8 +437,7 @@ onBeforeUnmount(() => {
 })
 
 const TOKEN_CACHE_MAX_ENTRIES = 32
-const TOKEN_ESTIMATE_DEBOUNCE_MS = 350
-const TOKEN_ESTIMATE_IDLE_TIMEOUT_MS = 1000
+const TOKEN_ESTIMATE_DEBOUNCE_MS = 600
 
 const estimatedTokens = ref(0)
 const copiedPathRef = ref(false)
@@ -503,16 +503,23 @@ watch(
           estimatedTokens.value = tokens
         }
       }
-      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        tokenEstimateIdleId = window.requestIdleCallback(() => {
-          runEstimate()
-        }, { timeout: TOKEN_ESTIMATE_IDLE_TIMEOUT_MS })
-      } else {
-        tokenEstimateFallbackTimer = setTimeout(runEstimate, 0)
+      const scheduleIdleEstimate = (): void => {
+        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+          tokenEstimateIdleId = window.requestIdleCallback((deadline) => {
+            if (!deadline.didTimeout && deadline.timeRemaining() < 6) {
+              scheduleIdleEstimate()
+              return
+            }
+            runEstimate()
+          })
+        } else {
+          tokenEstimateFallbackTimer = setTimeout(runEstimate, 0)
+        }
       }
+      scheduleIdleEstimate()
     }, TOKEN_ESTIMATE_DEBOUNCE_MS)
   },
-  { immediate: true }
+  { immediate: true, flush: 'post' }
 )
 
 const formattedTokenCount = computed(() => {

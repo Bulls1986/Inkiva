@@ -245,12 +245,14 @@
       </template>
     </component>
     <goto-line-dialog
+      v-if="gotoLineVisible"
       :visible="gotoLineVisible"
       :max-line="gotoLineMaxLine"
       @jump="handleGotoLine"
       @close="gotoLineVisible = false"
     />
     <ai-paste-clean-toast
+      v-if="aiPasteToast.visible"
       :visible="aiPasteToast.visible"
       :status="aiPasteToast.status"
       :applied-rules="aiPasteToast.appliedRules"
@@ -262,7 +264,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, type Component } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, defineAsyncComponent, type Component } from 'vue'
 import log from 'electron-log'
 import {
   Muya,
@@ -367,8 +369,9 @@ import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useCommandCenterStore } from '@/store/commandCenter'
 import { createContentPipelineRegistry } from '@/services/contracts'
 import { computeAiPasteCleanedMarkdown, registerAiPasteCleaner } from '@/services/paste'
-import GotoLineDialog, { type ParsedLineColumn } from './GotoLineDialog.vue'
-import AiPasteCleanToast from './AiPasteCleanToast.vue'
+import type { ParsedLineColumn } from './GotoLineDialog.vue'
+const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
+const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'

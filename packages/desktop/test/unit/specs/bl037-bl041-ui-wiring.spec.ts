@@ -73,7 +73,7 @@ describe('BL-037 & BL-041: StatusBar token estimator, GotoLine, and AI paste UI 
     dispose()
   })
 
-  it('verifies EditorStatusBar, editor.vue, and AiPasteCleanToast follow non-blocking & 350ms+idle/8s contracts', async() => {
+  it('verifies EditorStatusBar, editor.vue, and AiPasteCleanToast follow non-blocking & 600ms+idle/8s contracts', async() => {
     const rendererRoot = path.resolve(import.meta.dirname, '../../../src/renderer/src')
     const statusBarSrc = await fs.readFile(
       path.join(rendererRoot, 'components/statusBar/EditorStatusBar.vue'),
@@ -90,13 +90,20 @@ describe('BL-037 & BL-041: StatusBar token estimator, GotoLine, and AI paste UI 
 
     expect(statusBarSrc).toContain('estimateTokensHeuristic')
     expect(statusBarSrc).toContain('formatPathLineRef')
-    expect(statusBarSrc).toContain('TOKEN_ESTIMATE_DEBOUNCE_MS = 350')
+    expect(statusBarSrc).toContain('TOKEN_ESTIMATE_DEBOUNCE_MS = 600')
     expect(statusBarSrc).toContain('TOKEN_CACHE_MAX_ENTRIES = 32')
     expect(statusBarSrc).toContain('tokenEstimateCache')
+    expect(statusBarSrc).toContain('tokenEstimateCache.clear()')
     expect(statusBarSrc).toContain('cached.markdown === markdown')
     expect(statusBarSrc).toContain('requestIdleCallback')
+    expect(statusBarSrc).toContain('timeRemaining')
+    expect(statusBarSrc).toContain("flush: 'post'")
     expect(statusBarSrc).toContain('cancelIdleCallback')
     expect(statusBarSrc).toContain('clearScheduledTokenEstimate')
+
+    expect(editorSrc).toContain('defineAsyncComponent')
+    expect(editorSrc).toContain('v-if="gotoLineVisible"')
+    expect(editorSrc).toContain('v-if="aiPasteToast.visible"')
 
     expect(editorSrc).toContain('handlePassiveAiPasteCheck')
     expect(editorSrc).toContain("addEventListener('paste', handlePassiveAiPasteCheck, true)")
