@@ -71,6 +71,8 @@ declare module 'vue' {
     SideBar: typeof import('./src/components/sideBar/index.vue')['default']
     SourceCode: typeof import('./src/components/editorWithTabs/sourceCode.vue')['default']
     SplitDocumentPane: typeof import('./src/components/editorWithTabs/splitDocumentPane.vue')['default']
+    SplitSecondaryEditorPane: typeof import('./src/components/editorWithTabs/SplitSecondaryEditorPane.vue')['default']
+    SplitSourcePane: typeof import('./src/components/editorWithTabs/SplitSourcePane.vue')['default']
     Tabs: typeof import('./src/components/editorWithTabs/tabs.vue')['default']
     TemplatePickerModal: typeof import('./src/components/templates/TemplatePickerModal.vue')['default']
     TitleBar: typeof import('./src/components/titleBar/index.vue')['default']

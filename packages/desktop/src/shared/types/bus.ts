@@ -290,4 +290,7 @@ export type BusEvents = {
   'view:toggle-view-entry': ViewEntry
   'file:new-from-template': undefined
   'edit:add-frontmatter': undefined
+  'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
+  'split-sync-scroll-wysiwyg': { ratio: number }
+  'split-sync-to-wysiwyg': { id: string; markdown: string }
 }

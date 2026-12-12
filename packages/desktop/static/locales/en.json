@@ -1746,6 +1746,20 @@
     "openDir": "Open Templates Folder",
     "create": "Create"
   },
+  "split": {
+    "openSplit": "Split",
+    "closeSplit": "Close Split",
+    "modeWysiwygSource": "WYSIWYG + Source",
+    "modeDualDocument": "Dual Document",
+    "syncScroll": "Sync Scroll",
+    "sourceBadge": "Source (CM6)",
+    "useAsEditor": "Use as editor",
+    "selectSecondaryDocument": "Select secondary document",
+    "secondaryPaneAriaLabel": "Secondary document pane",
+    "resizerAriaLabel": "Resize split panes",
+    "narrowWindowNotice": "Window width is below 960px; secondary split pane is paused to keep editing comfortable.",
+    "degradedNotice": "Extreme documents use a bounded secondary preview. Activate the tab to edit the full source."
+  },
   "agentsLint": {
     "commandTitle": "Agent Spec Lint: Toggle Diagnostics",
     "panelTitle": "Agent Spec Lint",
