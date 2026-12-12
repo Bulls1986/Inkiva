@@ -12,9 +12,9 @@ describe('withBundledFonts (#3021)', () => {
     expect(result.indexOf('Open Sans')).toBeLessThan(result.indexOf('Arial'))
   })
 
-  it('prepends the bundled monospace font for the code-font picker', () => {
+  it('does not prepend removed DejaVu Sans Mono to the code-font picker', () => {
     const result = withBundledFonts(['Menlo', 'Consolas'], true)
-    expect(result).toContain('DejaVu Sans Mono')
+    expect(result).toEqual(['Menlo', 'Consolas'])
   })
 
   it('does not duplicate a bundled font already installed on the system', () => {
@@ -24,6 +24,6 @@ describe('withBundledFonts (#3021)', () => {
 
   it('exposes the bundled names so they stay in sync with @font-face', () => {
     expect(BUNDLED_PROPORTIONAL_FONTS).toContain('Open Sans')
-    expect(BUNDLED_MONOSPACE_FONTS).toContain('DejaVu Sans Mono')
+    expect(BUNDLED_MONOSPACE_FONTS).toEqual([])
   })
 })

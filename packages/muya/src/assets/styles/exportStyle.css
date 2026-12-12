@@ -346,3 +346,46 @@
         display: block;
     }
 }
+
+.markdown-body .mu-diagram-fallback {
+    box-sizing: border-box;
+    padding: 12px;
+    text-align: left;
+    background: #f8f9fa;
+    border: 1px dashed #d0d7de;
+    border-radius: 6px;
+}
+
+.markdown-body .mu-diagram-fallback-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+    color: #57606a;
+    font-size: 12px;
+}
+
+.markdown-body .mu-diagram-fallback-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    color: #24292f;
+    font-weight: 600;
+    font-family: monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    background: #eaeef2;
+    border-radius: 4px;
+}
+
+.markdown-body .mu-diagram-fallback-source {
+    margin: 0;
+    padding: 8px 10px;
+    overflow-x: auto;
+    color: #24292f;
+    font-family: monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    background: #ffffff;
+    border-radius: 4px;
+}

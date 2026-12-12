@@ -120,6 +120,7 @@ export const ja = {
         // preview block
         'Loading...': 'ロード中...',
         'Invalid Diagram Code': 'グラフのレンダリングが失敗しました',
+        'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.': '軽量化のためこの図のレンダラーは同梱されていません。プラグインで拡張するかクリックしてソースを編集してください。',
         'Retry': '再試行',
         'Empty Diagram': 'グラフがありません',
         'Input Mathematical Formula...': '数式を入力する...',

@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     About: typeof import('./src/components/about/index.vue')['default']
+    AgentsLintPanel: typeof import('./src/components/agentsLint/AgentsLintPanel.vue')['default']
     AiPasteCleanToast: typeof import('./src/components/editorWithTabs/AiPasteCleanToast.vue')['default']
     AssetsRenameDialog: typeof import('./src/components/rename/AssetsRenameDialog.vue')['default']
     BatchReplaceConfirmModal: typeof import('./src/components/sideBar/BatchReplaceConfirmModal.vue')['default']

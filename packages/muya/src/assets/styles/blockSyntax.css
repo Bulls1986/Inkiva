@@ -1941,6 +1941,49 @@ pre.mu-active.mu-fenced-code::after {
     outline-offset: 2px;
 }
 
+.mu-diagram-fallback {
+    box-sizing: border-box;
+    padding: var(--space-3, 12px);
+    text-align: left;
+    background: var(--interaction-surface, var(--editor-bg-color));
+    border: 1px dashed var(--interaction-border, var(--editor-color-20));
+    border-radius: var(--interaction-radius, 6px);
+}
+
+.mu-diagram-fallback-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+    color: var(--editor-color-60);
+    font-size: 12px;
+}
+
+.mu-diagram-fallback-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    color: var(--editor-color-80);
+    font-weight: 600;
+    font-family: var(--mu-code-font-family, monospace);
+    font-size: 11px;
+    text-transform: uppercase;
+    background: var(--editor-color-10);
+    border-radius: 4px;
+}
+
+.mu-diagram-fallback-source {
+    margin: 0;
+    padding: 8px 10px;
+    overflow-x: auto;
+    color: var(--editor-color-80);
+    font-family: var(--mu-code-font-family, monospace);
+    font-size: 12px;
+    line-height: 1.5;
+    background: var(--editor-color-04, transparent);
+    border-radius: 4px;
+}
+
 .mu-content:empty::after {
     content: '\200B';
 }

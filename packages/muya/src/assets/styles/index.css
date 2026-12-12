@@ -156,46 +156,6 @@
         url('./fonts/open-sans-v27-latin-ext_latin-700italic.woff') format('woff');
 }
 
-/*
- * DejaVu Sans Mono
- */
-@font-face {
-    font-family: 'DejaVu Sans Mono';
-    src: local('DejaVu Sans Mono'), url('./fonts/DejaVuSansMono.ttf');
-}
-
-@font-face {
-    font-weight: bold;
-    font-family: 'DejaVu Sans Mono';
-    src: url('./fonts/DejaVuSansMono-Bold.ttf');
-}
-
-@font-face {
-    font-weight: bold;
-    font-family: 'DejaVu Sans Mono';
-    font-style: oblique;
-    src: url('./fonts/DejaVuSansMono-BoldOblique.ttf');
-}
-
-@font-face {
-    font-weight: bold;
-    font-family: 'DejaVu Sans Mono';
-    font-style: italic;
-    src: url('./fonts/DejaVuSansMono-BoldOblique.ttf');
-}
-
-@font-face {
-    font-family: 'DejaVu Sans Mono';
-    font-style: italic;
-    src: url('./fonts/DejaVuSansMono-Oblique.ttf');
-}
-
-@font-face {
-    font-family: 'DejaVu Sans Mono';
-    font-style: oblique;
-    src: url('./fonts/DejaVuSansMono-Oblique.ttf');
-}
-
 @keyframes loading {
     0% {
         transform: rotate(0deg);

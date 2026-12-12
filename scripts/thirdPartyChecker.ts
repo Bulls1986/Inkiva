@@ -16,6 +16,7 @@ const repoRoot = path.resolve(__dirname, '..')
 const desktopPkg = require(path.join(repoRoot, 'packages/desktop/package.json'))
 const muyaPkg = require(path.join(repoRoot, 'packages/muya/package.json'))
 const docCorePkg = require(path.join(repoRoot, 'packages/doc-core/package.json'))
+const kernelPkg = require(path.join(repoRoot, 'packages/kernel/package.json'))
 
 const devToolNames = new Set([
   '@electron/rebuild',
@@ -64,7 +65,7 @@ const devToolExclusions = [...devToolNames]
   .map(resolveInstalledPkgId)
   .filter(Boolean)
 
-const workspaceExclusions = [desktopPkg, muyaPkg, docCorePkg]
+const workspaceExclusions = [desktopPkg, muyaPkg, docCorePkg, kernelPkg]
   .map(({ name, version }) => `${name}@${version}`)
   .concat('@marktext/file-icons')
   .concat(devToolExclusions)
