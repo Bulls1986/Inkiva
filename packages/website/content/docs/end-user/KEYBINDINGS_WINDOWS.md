@@ -14,6 +14,7 @@ Inkiva key bindings for Windows. The tables below document the MarkText-compatib
 | `file.open-folder`     | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Open folder                           |
 | `file.save`            | <kbd>Ctrl</kbd>+<kbd>S</kbd>                  | Save                                  |
 | `file.save-as`         | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save as...                            |
+| `file.reload-from-disk`| -                                             | Reload current document from disk     |
 | `file.export-file.pdf` | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd>   | Export file as PDF                    |
 | `file.move-file`       | -                                             | Move current file to another location |
 | `file.rename-file`     | -                                             | Rename current file                   |
@@ -105,6 +106,7 @@ Inkiva key bindings for Windows. The tables below document the MarkText-compatib
 | ----------------------- | --------------------------------------------- | ---------------------------------------- |
 | `view.command-palette`  | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Toggle command palette                   |
 | `view.source-code-mode` | <kbd>Ctrl</kbd>+<kbd>E</kbd>                  | Switch to source code mode               |
+| `view.toggle-read-only` | -                                             | Toggle Read-Only Mode                    |
 | `view.typewriter-mode`  | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Enable typewriter mode                   |
 | `view.focus-mode`       | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> | Enable focus mode                        |
 | `view.toggle-sidebar`   | <kbd>Ctrl</kbd>+<kbd>J</kbd>                  | Toggle sidebar                           |

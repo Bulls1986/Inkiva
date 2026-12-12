@@ -1,11 +1,11 @@
 # 偏好设置
 
-在应用的 **Preferences（偏好设置）** 窗口中配置一般行为、编辑器、Markdown、外观、拼写和图片选项。部分高级设置保存在用户数据目录中的 `preferences.json`；升级后如果界面表现与默认值不同，应先检查自己的配置。
+在应用的 **Preferences（偏好设置）** 窗口中配置一般行为、编辑器、Markdown、外观、拼写和图片选项；窗口顶部支持实时中英文关键词搜索与一键清空。部分高级设置保存在用户数据目录中的 `preferences.json`；升级后如果界面表现与默认值不同，应先检查自己的配置。
 
 ## 常用项目
 
-- **General**：自动保存、自动保存延迟、打开文件与文件夹的方式（含 `sidebarOpenMode`、`externalOpenMode`、`newTabPosition` 标签打开策略；`treeShowHiddenFiles` 文件树隐藏项开关与 `searchIncludeHidden` 搜索隐藏项相互独立，且 `.git/` 与 `node_modules/` 硬忽略）。
-- **Editor**：字体、字号、行高、阅读宽度，以及新装默认开启字数统计排除 Frontmatter（`wordCountExcludeFrontmatter: true`）。
+- **General**：自动保存、自动保存延迟、外部变更自动热重载（`autoReloadOnExternalChange: true`，与自动保存解耦）、默认以只读方式打开文件（`openFilesReadOnlyByDefault: false`，新建未命名草稿保持可编辑）、打开文件与文件夹的方式（含 `sidebarOpenMode`、`externalOpenMode`、`newTabPosition` 标签打开策略；`treeShowHiddenFiles` 文件树隐藏项开关与 `searchIncludeHidden` 搜索隐藏项相互独立，且 `.git/` 与 `node_modules/` 硬忽略），以及 Windows/macOS `inkiva` CLI PATH 一键安装/卸载入口。
+- **Editor**：字体、字号、行高、阅读宽度、文末过滚（`editorBottomOverscroll: true`，开启 `100vh` / 关闭 `64px`）、正文实时标题编号（`editorAutoNumberingHeadings: false`，为 `H2–H6` 实时编号并跳过 `H1`，不改写 `.md` 源码），以及新装默认开启字数统计排除 Frontmatter（`wordCountExcludeFrontmatter: true`）。
 - **Markdown**：格式化、新装默认启用脚注（`footnote: true`）与代码块空行策略等渲染选项。
 - **Theme / Appearance**：Inkiva Light、Dark、Paper 与跟随系统外观。
 - **Spelling**：多语言并行拼写检查（`spellcheckerLanguages`）与下划线显示。

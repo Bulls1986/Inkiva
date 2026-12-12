@@ -1,3 +1,37 @@
+## v0.11.0 — External hot-reload & read-only lock, external diff review/rollback, CLI PATH UI & editor polish
+
+Published 2026-12-12.
+
+**Features**
+
+- **External file change hot-reload, read-only lock & unlink protection (M1 / `BL-029`)**:
+  - Added SHA-256 content-hash deduplication, self-save echo suppression, and debounced hot-reload for clean documents modified externally (e.g., by AI coding tools), preserving scroll position and editor mode (WYSIWYG / Source Code) while recording an `external-sync` Local History safety snapshot beforehand. Controlled by `autoReloadOnExternalChange` (on by default, decoupled from `autoSave`).
+  - Added non-blocking conflict and unlink bars: dirty tabs never silently overwrite disk or drop local edits, offering **Compare Diff**, **Load Disk Version** (with automatic Local History backup), and **Keep Local Version**; externally deleted or moved files stay intact in memory with **Save As** / **Re-save** recovery options.
+  - Added per-tab **Read-Only Mode** (status-bar lock pill, tab badge, **View → Toggle Read-Only Mode**, Command Palette, and customizable `view.toggle-read-only` binding) plus `openFilesReadOnlyByDefault` (off by default, leaving new untitled drafts editable). Read-only mode blocks typing, paste, drag-drop, formatting, autosave writes, and switching Mermaid/LaTeX/HTML preview blocks into source edit mode while keeping copy, find, outline navigation, export, and external hot-reload working.
+  - Added manual **File → Reload from Disk** (`file.reload-from-disk`) as an explicit fallback when filesystem watchers do not fire.
+- **External change Diff review & one-click rollback (M2 / `BL-031`)**:
+  - Connected status-bar external-sync notices, dirty-tab conflict bars, and Local History `external-sync` badges directly to the worker-backed line-level `HistoryDiffDialog` with hunk navigation and **One-Click Rollback** (automatically capturing a protection snapshot of the current content before restoring).
+  - Keeps all Local History snapshots inside Inkiva's application data directory with zero metadata files added to user Git repositories.
+- **CLI PATH installer UI & editor/preferences polish (M4 / `BL-026`, `BL-027a/c/d`)**:
+  - Added one-click **Install / Uninstall `inkiva` Command in PATH** controls with live status detection in **Preferences → General**, Command Palette, and the **Help** menu on Windows and macOS (with DMG / App Translocation guidance on macOS; hidden on unsupported Linux).
+  - Added **Bottom Overscroll** (`editorBottomOverscroll`, on by default: `100vh` when enabled / `64px` compact margin when disabled, with bottom-edge outline activation guard) across WYSIWYG and Source Code modes.
+  - Added **Live Heading Numbers** (`editorAutoNumberingHeadings`, off by default) in **Preferences → Editor**, rendering AST-backed `H2–H6` numbers (skipping `H1`, matching PDF export) without modifying Markdown source files.
+  - Added live bilingual keyword search boxes (with clear button and empty state) to **Preferences** and **Keybindings**.
+- **Windows signing & package manager repository readiness (M3 / `BL-030`)**:
+  - Added `CODE_SIGNING_POLICY.md` (`GPL-3.0`), SignPath Foundation release signing pipeline integration in `.github/workflows/release.yml` (with post-signing `latest.yml` / `SHA256SUMS.txt` regeneration and `smokeWindowsPackage.ps1 -RequireSigned` verification), and WinGet (`Bulls1986.Inkiva`) / Scoop (`inkiva.json`) manifest templates under `packaging/`.
+  - *Status note*: Repository pipelines and manifest templates are ready; actual SignPath Foundation certificate approval, signed Windows binaries, and public WinGet / Scoop package publication are pending external review and are **not yet published** in this release.
+- **Website & documentation updates (M5 / `WEB-004`, `WEB-005`, `WEB-006`)**:
+  - Updated English/Chinese comparison pages and SEO metadata (moving paid Typora out of "Free Markdown Editors", strengthening MarkText alternative framing, and refreshing verified competitor facts as of 2026-12-12).
+  - Added an opt-in, cookie-free Umami analytics switch gated by build-time `NEXT_PUBLIC_UMAMI_WEBSITE_ID` (zero scripts or external requests when unset; `defer` + `data-do-not-track="true"` when enabled).
+  - Published the bilingual guide **Editing Repo Markdown & Specs Without Breaking Git Diffs** (`GIT_DIFF_GUIDE.md` / `zh-CN/git-diff-guide.md`) documenting the five AST normalization boundaries on first save, synced across `FAQ`, `docs-index.json`, `sitemap`, and `llms.txt`.
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth; existing `preferences.json` profiles require no manual migration.
+- Official desktop packages are published for Windows x64 and macOS Intel/Apple Silicon.
+- Windows builds in this release remain unsigned until SignPath Foundation approval and signing credentials are activated; WinGet and Scoop packages are not yet published.
+- macOS builds remain unsigned and not notarized (no Developer ID). After dragging `Inkiva.app` into `/Applications`, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` in Terminal (or `xattr -cr /Applications/Inkiva.app` when there are no permission conflicts) if Gatekeeper blocks launch or reports the app as damaged; see the [Installation guide](end-user/INSTALLATION.md) or the [v0.11.0 release page](https://github.com/Bulls1986/Inkiva/releases/tag/v0.11.0).
+
 ## v0.10.0 — Sidebar hidden-file toggle, tab reopen & split-drop, CLI line jump, line/block move, image captions & heading section folding
 
 Published 2026-12-11.

@@ -1,6 +1,6 @@
 # Preferences
 
-Preferences can be changed in the settings window or in `preferences.json` in the [application data directory](APPLICATION_DATA_DIRECTORY.md). The tables below describe the packaged defaults for a new profile. Existing profiles keep their own values, and values accepted by the application are defined in `packages/desktop/src/main/preferences/schema.json`.
+Preferences can be changed in the settings window (which includes a live keyword search box with a clear button and empty state) or in `preferences.json` in the [application data directory](APPLICATION_DATA_DIRECTORY.md). The tables below describe the packaged defaults for a new profile. Existing profiles keep their own values, and values accepted by the application are defined in `packages/desktop/src/main/preferences/schema.json`.
 
 The shipped default file is `packages/desktop/static/preference.json`. If a setting appears different after an upgrade, check the value in your own `preferences.json` first.
 
@@ -10,6 +10,8 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | ---------------------- | ------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
 | autoSave               | Boolean | `true`        | Automatically save the document after a change.                                                                  |
 | autoSaveDelay          | Number  | `5000`        | Delay in milliseconds before an automatic save. Minimum `1000`.                                                  |
+| autoReloadOnExternalChange | Boolean | `true`    | Automatically hot-reload clean documents when modified externally (decoupled from `autoSave`).                   |
+| openFilesReadOnlyByDefault | Boolean | `false`   | Open existing files in Read-Only Mode by default (new untitled drafts remain editable).                          |
 | titleBarStyle          | String  | `custom`      | Windows titlebar style: `custom` or `native`.                                                                    |
 | openFilesInNewWindow   | Boolean | `false`       | Open a file in a new window instead of the current window.                                                       |
 | sidebarOpenMode        | String  | `newTab`      | How files open when clicked in the sidebar: `newTab` or `replaceCurrent`.                                        |
@@ -28,6 +30,8 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | openedFilesInSidebar   | Boolean | `true`        | Show the Opened Files subsection in the Files panel.                                                            |
 | shortcutStyle          | String  | `typora`      | Shortcut preset: `typora` or `marktext`. See [Key bindings](KEYBINDINGS.md).                                     |
 | treePathExcludePatterns | Array of Strings | `[]` | Glob patterns excluded from the Files tree.                                                                  |
+
+On Windows and macOS, **Preferences → General** also includes a **Command Line Interface (`inkiva`)** card with live PATH status detection and one-click Install / Uninstall buttons (see [Command Line Interface](CLI.md)).
 
 ## Editor
 
@@ -56,6 +60,8 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | hideLinkPopup                      | Boolean | `false`            | Hide the link popup shown when hovering over a link.                                                            |
 | autoCheck                          | Boolean | `false`            | Automatically check related task items when one is toggled.                                                     |
 | wordCountExcludeFrontmatter        | Boolean | `true`             | Exclude YAML frontmatter from document word count.                                                               |
+| editorBottomOverscroll             | Boolean | `true`             | Add `100vh` bottom overscroll space in WYSIWYG and Source Code modes (`64px` compact margin when disabled).     |
+| editorAutoNumberingHeadings        | Boolean | `false`            | Display live AST-backed heading numbers (`H2–H6`, skipping `H1`) in the editor without modifying Markdown files. |
 
 The Editor page exposes the writing-surface controls described above:
 

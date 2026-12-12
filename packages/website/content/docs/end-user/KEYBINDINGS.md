@@ -1,6 +1,6 @@
 # Key Bindings
 
-Inkiva supports two shortcut presets. New profiles use the `typora` preset. Choose the `marktext` preset in preferences to use the baseline tables in the platform guides, or override individual commands in `keybindings.json`.
+Inkiva supports two shortcut presets. New profiles use the `typora` preset. Choose the `marktext` preset in preferences to use the baseline tables in the platform guides, or override individual commands in `keybindings.json`. The **Keybindings** settings page also includes a live bilingual keyword search box (with a clear button) to filter commands by name, ID, or shortcut.
 
 Inkiva's supported release platforms are Windows x64 and macOS (Intel and Apple Silicon). Linux is not a supported release platform.
 

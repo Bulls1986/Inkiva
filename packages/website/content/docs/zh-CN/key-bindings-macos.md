@@ -13,4 +13,4 @@ Inkiva 在 macOS 上使用 **Command**、**Option**、**Shift** 等修饰键。�
 - `Command+Option+[`：折叠或展开当前标题节；`Command+Option+Shift+[` / `]`：全部折叠 / 全部展开标题节。
 - `Command+单击`：有意跟随可编辑的文档链接。
 
-按键可以通过偏好设置更改；查看[快捷键总览](./key-bindings.md)。完整 MarkText 兼容预设命令表及自定义字段见[英文 macOS 快捷键参考](https://www.inkiva.net/docs/key-bindings-macos/)。
+按键可以通过偏好设置更改（支持顶部实时中英文关键词搜索）；`file.reload-from-disk` 与 `view.toggle-read-only` 默认未绑定（`""`），可按需自定义。查看[快捷键总览](./key-bindings.md)。完整 MarkText 兼容预设命令表及自定义字段见[英文 macOS 快捷键参考](https://www.inkiva.net/docs/key-bindings-macos/)。

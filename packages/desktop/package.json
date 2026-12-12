@@ -1,6 +1,6 @@
 {
   "name": "inkiva",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Inkiva — A free, open-source WYSIWYG Markdown editor",
   "main": "./out/main/index.js",
   "author": {
