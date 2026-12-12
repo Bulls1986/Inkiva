@@ -68,6 +68,11 @@ import type {
   HtmlExportInspectRequest,
   HtmlExportInspectResult
 } from './htmlExport'
+import type {
+  ImageExportEstimate,
+  ImageExportRequest,
+  ImageExportResult
+} from './imageExport'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -359,6 +364,14 @@ export interface IpcInvokeChannels {
   [HTML_EXPORT_CHANNELS.inspect]: {
     args: [request: HtmlExportInspectRequest]
     ret: HtmlExportInspectResult
+  }
+  'mt::estimate-long-png': {
+    args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
+    ret: ImageExportEstimate
+  }
+  'mt::export-long-png': {
+    args: [request: ImageExportRequest]
+    ret: ImageExportResult
   }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }

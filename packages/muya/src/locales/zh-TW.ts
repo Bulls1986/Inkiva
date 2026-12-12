@@ -68,6 +68,12 @@ export const zhTW = {
         'Eliminate': '清除樣式',
         // Code block
         'Copy content': '複製內容',
+        'Copied': '已複製',
+        'Collapse code block': '摺疊程式碼區塊',
+        'Expand code block': '展開程式碼區塊',
+        'Expand': '展開',
+        'Copy': '複製',
+        'Plain text': '純文字',
         'Toggle task completion': '切換任務完成狀態',
         'Input Language Identifier...': '輸入程式語言識別碼...',
         // emojiPicker
