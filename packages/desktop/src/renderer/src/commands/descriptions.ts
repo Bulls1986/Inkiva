@@ -14,6 +14,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // File creation and opening
   'file.new-window': 'commands.file.newWindow',
   'file.new-tab': 'commands.file.newTab',
+  'file.new-from-template': 'commands.file.newFromTemplate',
   'file.open-file': 'commands.file.openFile',
   'file.open-folder': 'commands.file.openFolder',
   'file.quick-open': 'commands.file.quickOpen',
@@ -55,6 +56,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // Undo and redo
   'edit.undo': 'commands.edit.undo',
+  'edit.add-frontmatter': 'commands.edit.addFrontmatter',
   'edit.redo': 'commands.edit.redo',
 
   // Clipboard operations
