@@ -170,10 +170,14 @@ export function translateTyporaSelector(selector: string): string {
   return translated
 }
 
+const SCOPE_ROOT_SIBLING_ESCAPE_RE =
+  /^(?::is\(\.mu-container,\s*\.markdown-body\)|\.mu-container|\.markdown-body)\s*[~+]/i
+const EXTERNAL_URL_RE = /url\(\s*['"]?\s*(?:https?:)?\/\/[^)]+\)/i
+
 function isHighRiskChromeSelector(selector: string): boolean {
   const trimmed = selector.trim()
   if (!trimmed) return true
-  if (trimmed.startsWith(EDITOR_SCOPE)) return false
+  if (SCOPE_ROOT_SIBLING_ESCAPE_RE.test(trimmed)) return true
   return CHROME_SELECTOR_PATTERNS.some((pattern) => pattern.test(trimmed))
 }
 
@@ -198,6 +202,21 @@ function scopeSingleSelector(rawSelector: string, isTypora: boolean): { kept: st
   }
 
   return { kept: `${EDITOR_SCOPE} ${translated}`, ignored: false }
+}
+
+function filterExternalUrlsFromDeclarations(body: string): { css: string; ignoredCount: number } {
+  const kept: string[] = []
+  let ignoredCount = 0
+  for (const part of body.split(';')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    if (EXTERNAL_URL_RE.test(trimmed)) {
+      ignoredCount += 1
+      continue
+    }
+    kept.push(`${trimmed};`)
+  }
+  return { css: kept.join(' '), ignoredCount }
 }
 
 function filterRootCustomProperties(body: string): { css: string; ignoredAny: boolean } {
@@ -245,7 +264,11 @@ function sanitizeBlockList(
     const body = trimmed.slice(braceIdx + 1, -1).trim()
 
     if (/^@(?:font-face|keyframes|-webkit-keyframes)\b/i.test(prelude)) {
-      cssParts.push(`${prelude} {\n${body}\n}`)
+      const filtered = filterExternalUrlsFromDeclarations(body)
+      ignoredRuleCount += filtered.ignoredCount
+      if (filtered.css) {
+        cssParts.push(`${prelude} {\n  ${filtered.css}\n}`)
+      }
       continue
     }
 
@@ -284,13 +307,19 @@ function sanitizeBlockList(
       if (rootProps.ignoredAny && keptSelectors.length === 0) {
         ignoredRuleCount += 1
       }
-      if (rootProps.css) {
-        cssParts.push(`:root {\n  ${rootProps.css}\n}`)
+      const rootFiltered = filterExternalUrlsFromDeclarations(rootProps.css)
+      ignoredRuleCount += rootFiltered.ignoredCount
+      if (rootFiltered.css) {
+        cssParts.push(`${EDITOR_SCOPE} {\n  ${rootFiltered.css}\n}`)
       }
     }
 
     if (keptSelectors.length > 0 && body) {
-      cssParts.push(`${keptSelectors.join(', ')} {\n  ${body}\n}`)
+      const filteredBody = filterExternalUrlsFromDeclarations(body)
+      ignoredRuleCount += filteredBody.ignoredCount
+      if (filteredBody.css) {
+        cssParts.push(`${keptSelectors.join(', ')} {\n  ${filteredBody.css}\n}`)
+      }
     }
   }
 

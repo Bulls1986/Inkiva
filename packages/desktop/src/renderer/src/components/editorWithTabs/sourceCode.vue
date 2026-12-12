@@ -31,6 +31,8 @@ interface MuyaIndexCursorLike {
   focus: CMCursor
 }
 
+import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+
 const props = defineProps<{
   markdown?: string
   muyaIndexCursor?: unknown
@@ -423,8 +425,6 @@ const handleRedo = () => {
   }
 }
 
-import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
-
 const handleRenumberFootnotes = () => {
   if (!isSourceSurface() || !editor.value) {
     return
@@ -462,7 +462,7 @@ const handleFormatCjkMarkdown = () => {
     return
   }
   const cm = editor.value
-  if (cm.getOption('readOnly')) {
+  if (currentTab.value?.isReadOnly) {
     return
   }
   const current = cm.getValue() as string

@@ -42,9 +42,26 @@ describe('BL-053 CSS snippet sanitizer & Typora compat', () => {
     const res = sanitizeCssSnippet(raw, { typoraCompat: true })
     expect(res.ok).toBe(true)
     expect(res.sanitizedCss).toContain('--bg-color: #fafafa;')
+    expect(res.sanitizedCss).not.toContain(':root')
     expect(res.sanitizedCss).not.toContain('background: red')
     expect(res.sanitizedCss).toContain(':is(.mu-container, .markdown-body) {')
     expect(res.sanitizedCss).toContain(':is(.mu-container, .markdown-body) h1 {')
+  })
+
+  it('blocks sibling escape selectors and external http(s) URLs in @font-face and declarations', () => {
+    const raw = `
+      @font-face { font-family: "Leak"; src: url("https://evil.example/font.woff2"); }
+      .mu-container ~ .sidebar { display: none; }
+      #write ~ .statusbar { opacity: 0; }
+      p { background-image: url(http://evil.example/track.png); color: #111; }
+    `
+    const res = sanitizeCssSnippet(raw, { typoraCompat: true })
+    expect(res.ok).toBe(true)
+    expect(res.ignoredRuleCount).toBe(4)
+    expect(res.sanitizedCss).not.toContain('.sidebar')
+    expect(res.sanitizedCss).not.toContain('.statusbar')
+    expect(res.sanitizedCss).not.toContain('evil.example')
+    expect(res.sanitizedCss).toContain('color: #111;')
   })
 
   it('rejects unbalanced braces or unclosed comments', () => {

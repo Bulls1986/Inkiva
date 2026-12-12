@@ -73,4 +73,31 @@ describe('BL-053 CJK/Markdown manual formatter', () => {
     const editorStoreSrc = fs.readFileSync(editorStorePath, 'utf8')
     expect(editorStoreSrc).not.toContain('formatCjkMarkdown')
   })
+
+  it('preserves bold/italic, horizontal rules, signed numbers, dates, and unclosed leading ---', () => {
+    const input = [
+      '正文段落。',
+      '---',
+      '**加粗Bold**与*斜体Italic*。',
+      '***',
+      '温度-10℃或+86电话，日期2026.01.01版本。',
+      '---'
+    ].join('\n')
+
+    const res = formatCjkMarkdown(input)
+    expect(res.markdown).toBe(
+      [
+        '正文段落。',
+        '---',
+        '**加粗 Bold**与*斜体 Italic*。',
+        '***',
+        '温度-10℃或+86 电话，日期 2026.01.01 版本。',
+        '---'
+      ].join('\n')
+    )
+
+    // Unclosed leading `---` must not swallow the whole document
+    const unclosed = ['---', '第一行Test内容'].join('\n')
+    expect(formatCjkMarkdown(unclosed).markdown).toBe(['---', '第一行 Test 内容'].join('\n'))
+  })
 })

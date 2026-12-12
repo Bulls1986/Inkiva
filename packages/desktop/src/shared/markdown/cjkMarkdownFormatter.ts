@@ -31,16 +31,36 @@ function formatProseSegment(segment: string): string {
 }
 
 function formatInlineLine(line: string): string {
-  // Preserve leading indentation + heading/list/blockquote prefix
-  const prefixMatch = line.match(/^(\s*(?:>\s*)*(?:#{1,6}(?=\S|\s)|[-*+]|\d+\.)?\s*)(.*)$/)
-  let prefix = prefixMatch ? prefixMatch[1] : ''
-  const rest = prefixMatch ? prefixMatch[2] : line
+  // 0. Protect horizontal rules (`---`, `***`, `___`, `- - -`) verbatim
+  if (/^\s*(?:[-*_][ \t]*){3,}$/.test(line)) {
+    return line
+  }
 
-  // Normalize `#Heading` -> `# Heading` (excluding `#tag` without space? Standard ATX `#Heading` if `#` at start)
-  if (/^\s*#{1,6}$/.test(prefix) && rest.length > 0) {
-    prefix = `${prefix} `
-  } else if (/^\s*(?:[-*+]|\d+\.)$/.test(prefix) && rest.length > 0) {
-    prefix = `${prefix} `
+  let prefix = ''
+  let rest = line
+
+  // 1. Explicit ATX heading (`#标题` -> `# 标题`), avoiding `#######`
+  const headingMatch = line.match(/^(\s*(?:>\s*)*#{1,6})(?![#])([ \t]*)(.*)$/)
+  if (headingMatch && headingMatch[3].length > 0) {
+    prefix = `${headingMatch[1]} `
+    rest = headingMatch[3]
+  } else {
+    // 2. Unambiguous unordered list (`- item` / `-列表`, never `**bold**`, `*italic*`, `-10℃`, `+86`)
+    //    or unambiguous ordered list (`1. item` / `1.列表`, never `2026.01.01`)
+    const spacedListMatch = line.match(/^(\s*(?:>\s*)*(?:[-*+]|\d+\.))[ \t]+(.*)$/)
+    const unspacedBulletMatch = line.match(/^(\s*(?:>\s*)*[-+])(?![ \t\d+\-*_])(.*)$/)
+    const unspacedOrderedMatch = line.match(/^(\s*(?:>\s*)*\d+\.)(?![ \t\d.])(.*)$/)
+    const listMatch = spacedListMatch ?? unspacedBulletMatch ?? unspacedOrderedMatch
+    if (listMatch && listMatch[2].length > 0) {
+      prefix = `${listMatch[1]} `
+      rest = listMatch[2]
+    } else {
+      const quoteMatch = line.match(/^(\s*(?:>\s*)+)(.*)$/)
+      if (quoteMatch) {
+        prefix = quoteMatch[1]
+        rest = quoteMatch[2]
+      }
+    }
   }
 
   // Preserve trailing 2-space Markdown hard break if present
@@ -153,17 +173,21 @@ export function formatCjkMarkdown(rawMarkdown: string): CjkFormatResult {
 
   let i = 0
 
-  // 1. Skip YAML Frontmatter at start of document
-  if (lines.length > 0 && lines[0].trim() === '---') {
-    resultLines.push(lines[0])
-    i = 1
-    while (i < lines.length) {
-      resultLines.push(lines[i])
-      if (lines[i].trim() === '---' || lines[i].trim() === '...') {
-        i++
+  // 1. Skip YAML Frontmatter at start of document ONLY when a closing `---` / `...` exists
+  if (lines.length > 1 && lines[0].trim() === '---') {
+    let closeIdx = -1
+    for (let j = 1; j < lines.length; j++) {
+      const trimmed = lines[j].trim()
+      if (trimmed === '---' || trimmed === '...') {
+        closeIdx = j
         break
       }
-      i++
+    }
+    if (closeIdx !== -1) {
+      for (let j = 0; j <= closeIdx; j++) {
+        resultLines.push(lines[j])
+      }
+      i = closeIdx + 1
     }
   }
 

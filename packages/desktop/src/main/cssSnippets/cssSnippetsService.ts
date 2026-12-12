@@ -70,10 +70,20 @@ export function assertSnippetSizeWithinLimit(rawCss: string): void {
 export class CssSnippetsService {
   private readonly snippetsDir: string
   private readonly indexPath: string
+  private writeQueue: Promise<unknown> = Promise.resolve()
 
   constructor(userDataPath: string) {
     this.snippetsDir = path.join(userDataPath, 'snippets')
     this.indexPath = path.join(this.snippetsDir, INDEX_FILE_NAME)
+  }
+
+  private enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.writeQueue.then(task, task)
+    this.writeQueue = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
   }
 
   getSnippetsDir(): string {
@@ -138,88 +148,94 @@ export class CssSnippetsService {
   }
 
   async saveSnippet(input: CssSnippetSaveInput): Promise<CssSnippetItem> {
-    assertSnippetSizeWithinLimit(input.css)
-    await this.ensureDir()
-    const index = await this.readIndex()
+    return this.enqueueWrite(async() => {
+      assertSnippetSizeWithinLimit(input.css)
+      await this.ensureDir()
+      const index = await this.readIndex()
 
-    const now = Date.now()
-    const existingIdx = input.id ? index.items.findIndex((i) => i.id === input.id) : -1
-    if (existingIdx === -1 && index.items.length >= CSS_SNIPPET_MAX_COUNT) {
-      throw new Error(`Maximum ${CSS_SNIPPET_MAX_COUNT} CSS snippets reached.`)
-    }
-
-    const source: CssSnippetSource = input.source ?? (existingIdx !== -1 ? index.items[existingIdx].source : 'user')
-    const sanitized = sanitizeCssSnippet(input.css, { typoraCompat: source === 'typora' })
-    const desiredEnabled = input.enabled ?? (existingIdx !== -1 ? index.items[existingIdx].enabled : true)
-    const effectiveEnabled = sanitized.ok ? desiredEnabled : false
-
-    let entry: SnippetMetadataEntry
-    if (existingIdx !== -1) {
-      entry = {
-        ...index.items[existingIdx],
-        name: input.name.trim() || index.items[existingIdx].name,
-        enabled: effectiveEnabled,
-        source,
-        updatedAt: now
+      const now = Date.now()
+      const existingIdx = input.id ? index.items.findIndex((i) => i.id === input.id) : -1
+      if (existingIdx === -1 && index.items.length >= CSS_SNIPPET_MAX_COUNT) {
+        throw new Error(`Maximum ${CSS_SNIPPET_MAX_COUNT} CSS snippets reached.`)
       }
-      index.items[existingIdx] = entry
-    } else {
-      const id = randomUUID().slice(0, 8)
-      const baseFileName = slugifySnippetFileName(input.name)
-      const stem = baseFileName.slice(0, -4)
-      const uniqueFileName = assertSafeSnippetFileName(`${stem}-${id}.css`)
-      entry = {
-        id,
-        name: input.name.trim() || 'Untitled Snippet',
-        fileName: uniqueFileName,
-        enabled: effectiveEnabled,
-        source,
-        updatedAt: now
-      }
-      index.items.push(entry)
-    }
 
-    const targetPath = path.join(this.snippetsDir, assertSafeSnippetFileName(entry.fileName))
-    await writeFileAtomic(targetPath, input.css, 'utf8')
-    await this.writeIndex(index)
-    return this.hydrateItem(entry, input.css)
+      const source: CssSnippetSource = input.source ?? (existingIdx !== -1 ? index.items[existingIdx].source : 'user')
+      const sanitized = sanitizeCssSnippet(input.css, { typoraCompat: source === 'typora' })
+      const desiredEnabled = input.enabled ?? (existingIdx !== -1 ? index.items[existingIdx].enabled : true)
+      const effectiveEnabled = sanitized.ok ? desiredEnabled : false
+
+      let entry: SnippetMetadataEntry
+      if (existingIdx !== -1) {
+        entry = {
+          ...index.items[existingIdx],
+          name: input.name.trim() || index.items[existingIdx].name,
+          enabled: effectiveEnabled,
+          source,
+          updatedAt: now
+        }
+        index.items[existingIdx] = entry
+      } else {
+        const id = randomUUID().slice(0, 8)
+        const baseFileName = slugifySnippetFileName(input.name)
+        const stem = baseFileName.slice(0, -4)
+        const uniqueFileName = assertSafeSnippetFileName(`${stem}-${id}.css`)
+        entry = {
+          id,
+          name: input.name.trim() || 'Untitled Snippet',
+          fileName: uniqueFileName,
+          enabled: effectiveEnabled,
+          source,
+          updatedAt: now
+        }
+        index.items.push(entry)
+      }
+
+      const targetPath = path.join(this.snippetsDir, assertSafeSnippetFileName(entry.fileName))
+      await writeFileAtomic(targetPath, input.css, 'utf8')
+      await this.writeIndex(index)
+      return this.hydrateItem(entry, input.css)
+    })
   }
 
   async toggleSnippet(id: string, enabled: boolean): Promise<CssSnippetItem | null> {
-    const index = await this.readIndex()
-    const idx = index.items.findIndex((i) => i.id === id)
-    if (idx === -1) return null
+    return this.enqueueWrite(async() => {
+      const index = await this.readIndex()
+      const idx = index.items.findIndex((i) => i.id === id)
+      if (idx === -1) return null
 
-    const entry = index.items[idx]
-    const filePath = path.join(this.snippetsDir, assertSafeSnippetFileName(entry.fileName))
-    const rawCss = await fs.readFile(filePath, 'utf8')
-    const hydrated = this.hydrateItem(entry, rawCss)
+      const entry = index.items[idx]
+      const filePath = path.join(this.snippetsDir, assertSafeSnippetFileName(entry.fileName))
+      const rawCss = await fs.readFile(filePath, 'utf8')
+      const hydrated = this.hydrateItem(entry, rawCss)
 
-    if (enabled && hydrated.parseError) {
-      return hydrated
-    }
+      if (enabled && hydrated.parseError) {
+        return hydrated
+      }
 
-    entry.enabled = enabled
-    entry.updatedAt = Date.now()
-    index.items[idx] = entry
-    await this.writeIndex(index)
-    return this.hydrateItem(entry, rawCss)
+      entry.enabled = enabled
+      entry.updatedAt = Date.now()
+      index.items[idx] = entry
+      await this.writeIndex(index)
+      return this.hydrateItem(entry, rawCss)
+    })
   }
 
   async deleteSnippet(id: string): Promise<boolean> {
-    const index = await this.readIndex()
-    const idx = index.items.findIndex((i) => i.id === id)
-    if (idx === -1) return false
+    return this.enqueueWrite(async() => {
+      const index = await this.readIndex()
+      const idx = index.items.findIndex((i) => i.id === id)
+      if (idx === -1) return false
 
-    const [removed] = index.items.splice(idx, 1)
-    try {
-      const filePath = path.join(this.snippetsDir, assertSafeSnippetFileName(removed.fileName))
-      await fs.rm(filePath, { force: true })
-    } catch {
-      // Ignore missing file on disk
-    }
-    await this.writeIndex(index)
-    return true
+      const [removed] = index.items.splice(idx, 1)
+      try {
+        const filePath = path.join(this.snippetsDir, assertSafeSnippetFileName(removed.fileName))
+        await fs.rm(filePath, { force: true })
+      } catch {
+        // Ignore missing file on disk
+      }
+      await this.writeIndex(index)
+      return true
+    })
   }
 
   async importTyporaCssFile(sourceFilePath: string): Promise<CssSnippetImportResult> {

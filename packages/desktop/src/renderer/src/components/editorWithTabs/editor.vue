@@ -386,6 +386,7 @@ import {
 } from '@/services/navigation/viewStatePersistence'
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
+import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
@@ -2518,8 +2519,6 @@ const handleRedo = () => {
   }
 }
 
-import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
-
 const handleRenumberFootnotes = () => {
   if (sourceCode.value) {
     return
@@ -2537,7 +2536,7 @@ const handleFormatCjkMarkdown = () => {
   if (editor.value.options?.readOnly) {
     return
   }
-  const current = editor.value.getMarkdown()
+  const current = getCurrentRevisionMarkdownSnapshot()
   const res = formatCjkMarkdown(current)
   if (res.changed) {
     editor.value.replaceContent(res.markdown)
