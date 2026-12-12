@@ -241,6 +241,9 @@ describe('BL-038 SidecarMetadataStore, ReviewAnnotationStore, Reanchor & PromptB
         }
       })
     })
+    // Warm up JIT once before measuring the 50K-line x 50-annotation hot path.
+    reanchorReviewAnnotations(fiftyAnnotations, fiftyKLines)
+
     const t0 = performance.now()
     const perfResult = reanchorReviewAnnotations(fiftyAnnotations, fiftyKLines)
     const elapsedMs = performance.now() - t0

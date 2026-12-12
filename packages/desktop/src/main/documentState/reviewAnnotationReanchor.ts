@@ -9,27 +9,29 @@ const normalizeLineEndings = (text: string): string =>
 
 const normalizeWhitespace = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-const buildLineIndex = (normalizedContent: string): {
-  lines: string[]
-  lineOffsets: number[]
-} => {
-  const lines = normalizedContent.split('\n')
-  const lineOffsets = new Array<number>(lines.length)
-  let offset = 0
-  for (let i = 0; i < lines.length; i += 1) {
-    lineOffsets[i] = offset
-    offset += lines[i].length + 1
+const buildLineStarts = (normalizedContent: string): number[] => {
+  const lineStarts: number[] = [0]
+  let idx = normalizedContent.indexOf('\n')
+  while (idx !== -1) {
+    lineStarts.push(idx + 1)
+    idx = normalizedContent.indexOf('\n', idx + 1)
   }
-  return { lines, lineOffsets }
+  return lineStarts
 }
 
-const findLineAtOffset = (lineOffsets: readonly number[], charOffset: number): number => {
+const getLineEndOffset = (
+  normalizedContent: string,
+  lineStarts: readonly number[],
+  lineNo: number
+): number => (lineNo < lineStarts.length ? lineStarts[lineNo] - 1 : normalizedContent.length)
+
+const findLineAtOffset = (lineStarts: readonly number[], charOffset: number): number => {
   let low = 0
-  let high = lineOffsets.length - 1
+  let high = lineStarts.length - 1
   let result = 0
   while (low <= high) {
-    const mid = low + Math.floor((high - low) / 2)
-    if (lineOffsets[mid] <= charOffset) {
+    const mid = low + ((high - low) >> 1)
+    if (lineStarts[mid] <= charOffset) {
       result = mid
       low = mid + 1
     } else {
@@ -39,33 +41,39 @@ const findLineAtOffset = (lineOffsets: readonly number[], charOffset: number): n
   return result + 1
 }
 
-const sliceLines = (lines: readonly string[], startLine: number, endLine: number): string => {
-  if (startLine === endLine) return lines[startLine - 1] ?? ''
-  return lines.slice(startLine - 1, endLine).join('\n')
-}
-
-const matchesExactAtLine = (
-  lines: readonly string[],
+const sliceLines = (
+  normalizedContent: string,
+  lineStarts: readonly number[],
   startLine: number,
-  quoteLines: readonly string[],
-  quote: string
-): boolean => {
-  if (quoteLines.length === 1) {
-    const line = lines[startLine - 1]
-    return line !== undefined && (line === quote || line.includes(quote))
-  }
-  if (startLine - 1 + quoteLines.length > lines.length) return false
-  for (let i = 0; i < quoteLines.length; i += 1) {
-    if (lines[startLine - 1 + i] !== quoteLines[i]) return false
-  }
-  return true
+  endLine: number
+): string => {
+  if (startLine < 1 || endLine < startLine || endLine > lineStarts.length) return ''
+  const start = lineStarts[startLine - 1]
+  const end = getLineEndOffset(normalizedContent, lineStarts, endLine)
+  return normalizedContent.slice(start, end)
 }
 
-const findNearestHeadingText = (lines: readonly string[], startLine: number): string => {
+const countLines = (text: string): number => {
+  let count = 1
+  let idx = text.indexOf('\n')
+  while (idx !== -1) {
+    count += 1
+    idx = text.indexOf('\n', idx + 1)
+  }
+  return count
+}
+
+const findNearestHeadingText = (
+  normalizedContent: string,
+  lineStarts: readonly number[],
+  startLine: number
+): string => {
   const floor = Math.max(0, startLine - 200)
   for (let i = startLine - 2; i >= floor; i -= 1) {
-    const line = lines[i]
-    if (!line || line[0] !== '#') continue
+    const start = lineStarts[i]
+    if (normalizedContent.charCodeAt(start) !== 35) continue
+    const end = getLineEndOffset(normalizedContent, lineStarts, i + 1)
+    const line = normalizedContent.slice(start, end)
     const match = line.match(/^#{1,6}\s+(.+?)\s*$/)
     if (match) return match[1]
   }
@@ -73,7 +81,8 @@ const findNearestHeadingText = (lines: readonly string[], startLine: number): st
 }
 
 const scoreCandidate = (
-  lines: readonly string[],
+  normalizedContent: string,
+  lineStarts: readonly number[],
   startLine: number,
   endLine: number,
   annotation: ReviewAnnotation
@@ -82,28 +91,40 @@ const scoreCandidate = (
   const { prefixContext, suffixContext, headingPath } = annotation.anchor
 
   if (prefixContext && prefixContext.length > 0) {
-    const prevSlice = lines
-      .slice(Math.max(0, startLine - 3), startLine - 1)
-      .join('\n')
+    const prevSlice =
+      startLine > 1
+        ? sliceLines(normalizedContent, lineStarts, Math.max(1, startLine - 2), startLine - 1)
+        : ''
+    const startLineText = sliceLines(normalizedContent, lineStarts, startLine, startLine)
     const tail = prefixContext.slice(-24)
-    if (prevSlice.includes(tail) || (lines[startLine - 1] ?? '').includes(tail)) {
+    if (prevSlice.includes(tail) || startLineText.includes(tail)) {
       score += 10
     }
   }
 
   if (suffixContext && suffixContext.length > 0) {
-    const nextSlice = lines
-      .slice(endLine, Math.min(lines.length, endLine + 2))
-      .join('\n')
+    const nextSlice =
+      endLine < lineStarts.length
+        ? sliceLines(
+          normalizedContent,
+          lineStarts,
+          endLine + 1,
+          Math.min(lineStarts.length, endLine + 2)
+        )
+        : ''
+    const endLineText = sliceLines(normalizedContent, lineStarts, endLine, endLine)
     const head = suffixContext.slice(0, 24)
-    if (nextSlice.includes(head) || (lines[endLine - 1] ?? '').includes(head)) {
+    if (nextSlice.includes(head) || endLineText.includes(head)) {
       score += 10
     }
   }
 
   if (headingPath && headingPath.length > 0) {
     const targetHeading = headingPath[headingPath.length - 1]
-    if (targetHeading && findNearestHeadingText(lines, startLine) === targetHeading) {
+    if (
+      targetHeading &&
+      findNearestHeadingText(normalizedContent, lineStarts, startLine) === targetHeading
+    ) {
       score += 6
     }
   }
@@ -113,7 +134,8 @@ const scoreCandidate = (
 }
 
 const pickBestCandidate = (
-  lines: readonly string[],
+  normalizedContent: string,
+  lineStarts: readonly number[],
   candidates: ReadonlyArray<{ startLine: number; endLine: number }>,
   annotation: ReviewAnnotation
 ): { startLine: number; endLine: number } | null => {
@@ -121,10 +143,22 @@ const pickBestCandidate = (
   if (candidates.length === 1) return candidates[0]
 
   let best = candidates[0]
-  let bestScore = scoreCandidate(lines, best.startLine, best.endLine, annotation)
+  let bestScore = scoreCandidate(
+    normalizedContent,
+    lineStarts,
+    best.startLine,
+    best.endLine,
+    annotation
+  )
   for (let i = 1; i < candidates.length; i += 1) {
     const current = candidates[i]
-    const currentScore = scoreCandidate(lines, current.startLine, current.endLine, annotation)
+    const currentScore = scoreCandidate(
+      normalizedContent,
+      lineStarts,
+      current.startLine,
+      current.endLine,
+      annotation
+    )
     if (currentScore > bestScore) {
       bestScore = currentScore
       best = current
@@ -136,22 +170,21 @@ const pickBestCandidate = (
 const reanchorSingle = (
   annotation: ReviewAnnotation,
   normalizedContent: string,
-  lines: readonly string[],
-  lineOffsets: readonly number[]
+  lineStarts: readonly number[]
 ): ReviewAnnotation => {
   const quote = normalizeLineEndings(annotation.anchor.quote)
   if (!quote) {
     return { ...annotation, anchorState: 'orphaned' }
   }
 
-  const quoteLines = quote.split('\n')
-  const quoteLineCount = quoteLines.length
+  const quoteLineCount = quote.includes('\n') ? countLines(quote) : 1
   const origStart = annotation.anchor.startLine
   const origEnd = annotation.anchor.endLine
+  const totalLines = lineStarts.length
 
   // L1: Exact match at the original line range.
-  if (origStart >= 1 && origEnd >= origStart && origEnd <= lines.length) {
-    const originalSlice = sliceLines(lines, origStart, origEnd)
+  if (origStart >= 1 && origEnd >= origStart && origEnd <= totalLines) {
+    const originalSlice = sliceLines(normalizedContent, lineStarts, origStart, origEnd)
     if (originalSlice === quote || (quoteLineCount === 1 && originalSlice.includes(quote))) {
       return {
         ...annotation,
@@ -164,28 +197,63 @@ const reanchorSingle = (
 
   // L2: Exact match within +/-80 line sliding window, ranked by context & heading.
   const winStart = Math.max(1, origStart - SLIDING_WINDOW_RADIUS)
-  const winEnd = Math.min(lines.length - quoteLineCount + 1, origStart + SLIDING_WINDOW_RADIUS)
-  const windowExactCandidates: Array<{ startLine: number; endLine: number }> = []
-  for (let lineNo = winStart; lineNo <= winEnd; lineNo += 1) {
-    if (matchesExactAtLine(lines, lineNo, quoteLines, quote)) {
-      windowExactCandidates.push({
-        startLine: lineNo,
-        endLine: lineNo + quoteLineCount - 1
-      })
+  const winEnd = Math.min(totalLines - quoteLineCount + 1, origStart + SLIDING_WINDOW_RADIUS)
+  if (winStart <= winEnd) {
+    const windowExactCandidates: Array<{ startLine: number; endLine: number }> = []
+    const winStartOffset = lineStarts[winStart - 1]
+    const winEndOffset = getLineEndOffset(
+      normalizedContent,
+      lineStarts,
+      winEnd + quoteLineCount - 1
+    )
+    const windowText = normalizedContent.slice(winStartOffset, winEndOffset)
+    let searchFrom = 0
+    const maxRelStart = windowText.length - quote.length
+    while (searchFrom <= maxRelStart) {
+      const relIdx = windowText.indexOf(quote, searchFrom)
+      if (relIdx === -1) break
+      const idx = winStartOffset + relIdx
+      const matchedStart = findLineAtOffset(lineStarts, idx)
+      if (quoteLineCount === 1) {
+        windowExactCandidates.push({
+          startLine: matchedStart,
+          endLine: matchedStart
+        })
+      } else {
+        const matchedEnd = matchedStart + quoteLineCount - 1
+        if (
+          idx === lineStarts[matchedStart - 1] &&
+          idx + quote.length === getLineEndOffset(normalizedContent, lineStarts, matchedEnd)
+        ) {
+          windowExactCandidates.push({
+            startLine: matchedStart,
+            endLine: matchedEnd
+          })
+        }
+      }
+      searchFrom =
+        matchedStart < totalLines
+          ? lineStarts[matchedStart] - winStartOffset
+          : windowText.length + 1
     }
-  }
-  const bestWindowExact = pickBestCandidate(lines, windowExactCandidates, annotation)
-  if (bestWindowExact) {
-    return {
-      ...annotation,
-      anchorState: 'reanchored',
-      anchor: {
-        ...annotation.anchor,
-        startLine: bestWindowExact.startLine,
-        endLine: bestWindowExact.endLine
-      },
-      lastKnownStartLine: bestWindowExact.startLine,
-      lastKnownEndLine: bestWindowExact.endLine
+    const bestWindowExact = pickBestCandidate(
+      normalizedContent,
+      lineStarts,
+      windowExactCandidates,
+      annotation
+    )
+    if (bestWindowExact) {
+      return {
+        ...annotation,
+        anchorState: 'reanchored',
+        anchor: {
+          ...annotation.anchor,
+          startLine: bestWindowExact.startLine,
+          endLine: bestWindowExact.endLine
+        },
+        lastKnownStartLine: bestWindowExact.startLine,
+        lastKnownEndLine: bestWindowExact.endLine
+      }
     }
   }
 
@@ -196,12 +264,12 @@ const reanchorSingle = (
     while (fullCandidates.length < MAX_FULL_SCAN_CANDIDATES) {
       const idx = normalizedContent.indexOf(quote, searchFrom)
       if (idx === -1) break
-      const matchedStart = findLineAtOffset(lineOffsets, idx)
+      const matchedStart = findLineAtOffset(lineStarts, idx)
       const matchedEnd = matchedStart + quoteLineCount - 1
       fullCandidates.push({ startLine: matchedStart, endLine: matchedEnd })
       searchFrom = idx + Math.max(1, quote.length)
     }
-    const bestFull = pickBestCandidate(lines, fullCandidates, annotation)
+    const bestFull = pickBestCandidate(normalizedContent, lineStarts, fullCandidates, annotation)
     if (bestFull) {
       return {
         ...annotation,
@@ -219,11 +287,13 @@ const reanchorSingle = (
 
   // L4: Whitespace-normalized match within +/-80 line sliding window.
   const normalizedQuote = normalizeWhitespace(quote)
-  if (normalizedQuote.length > 0) {
+  if (normalizedQuote.length > 0 && winStart <= winEnd) {
     const fuzzyCandidates: Array<{ startLine: number; endLine: number }> = []
     for (let lineNo = winStart; lineNo <= winEnd; lineNo += 1) {
       const candidateEnd = lineNo + quoteLineCount - 1
-      const candidateNormalized = normalizeWhitespace(sliceLines(lines, lineNo, candidateEnd))
+      const candidateNormalized = normalizeWhitespace(
+        sliceLines(normalizedContent, lineStarts, lineNo, candidateEnd)
+      )
       if (
         candidateNormalized === normalizedQuote ||
         (quoteLineCount === 1 &&
@@ -233,7 +303,7 @@ const reanchorSingle = (
         fuzzyCandidates.push({ startLine: lineNo, endLine: candidateEnd })
       }
     }
-    const bestFuzzy = pickBestCandidate(lines, fuzzyCandidates, annotation)
+    const bestFuzzy = pickBestCandidate(normalizedContent, lineStarts, fuzzyCandidates, annotation)
     if (bestFuzzy) {
       return {
         ...annotation,
@@ -264,8 +334,8 @@ export const reanchorReviewAnnotations = (
 ): ReviewAnnotation[] => {
   if (annotations.length === 0) return []
   const normalizedContent = normalizeLineEndings(content)
-  const { lines, lineOffsets } = buildLineIndex(normalizedContent)
+  const lineStarts = buildLineStarts(normalizedContent)
   return annotations.map((annotation) =>
-    reanchorSingle(annotation, normalizedContent, lines, lineOffsets)
+    reanchorSingle(annotation, normalizedContent, lineStarts)
   )
 }
