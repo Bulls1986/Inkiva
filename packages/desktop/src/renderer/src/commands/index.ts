@@ -68,6 +68,18 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.new-from-template',
+    execute: async() => {
+      bus.emit('file:new-from-template')
+    }
+  },
+  {
+    id: 'edit.add-frontmatter',
+    execute: async() => {
+      bus.emit('edit:add-frontmatter')
+    }
+  },
+  {
     id: 'file.new-window',
     execute: async() => {
       window.electron.commands.newEditorWindow()

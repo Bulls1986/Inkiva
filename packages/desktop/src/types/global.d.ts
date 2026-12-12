@@ -99,6 +99,7 @@ import type {
   CssSnippetItem,
   CssSnippetSaveInput
 } from '@shared/types/cssSnippets'
+import type { LocalTemplateEntry } from '@shared/types/templates'
 import type {
   ImageExportEstimate,
   ImageExportRequest,
@@ -401,6 +402,12 @@ declare global {
     importTypora(): Promise<CssSnippetImportResult>
   }
 
+  interface TemplatesAPI {
+    list(): Promise<LocalTemplateEntry[]>
+    read(fileName: string): Promise<string>
+    openDir(): Promise<string>
+  }
+
   interface ImageExportAPI {
     estimateLongPng(request: {
       html: string
@@ -470,6 +477,7 @@ declare global {
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
     cssSnippets: CssSnippetsAPI
+    templates: TemplatesAPI
     imageExport: ImageExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI

@@ -8,6 +8,7 @@
     "file": {
       "file": "文件",
       "newTab": "新建标签页",
+      "newFromTemplate": "从本地模板新建…",
       "newWindow": "新建窗口",
       "openFile": "打开文件…",
       "openFolder": "打开文件夹…",
@@ -39,6 +40,7 @@
     "edit": {
       "edit": "编辑",
       "undo": "撤销",
+      "addFrontmatter": "添加 YAML Frontmatter 属性",
       "redo": "重做",
       "cut": "剪切",
       "copy": "复制",
@@ -1184,6 +1186,7 @@
     "file": {
       "newWindow": "新建窗口",
       "newTab": "新建标签页",
+      "newFromTemplate": "从本地模板新建…",
       "openFile": "打开文件",
       "openFolder": "打开文件夹",
       "save": "保存",
@@ -1211,6 +1214,7 @@
     },
     "edit": {
       "undo": "撤销",
+      "addFrontmatter": "添加 YAML Frontmatter 属性",
       "redo": "重做",
       "cut": "剪切",
       "copy": "复制",
@@ -1734,6 +1738,25 @@
     "jump": "跳转页码 (G)",
     "fullscreen": "切换全屏 (F)",
     "exit": "退出演示 (Esc)"
+  },
+  "frontmatter": {
+    "ariaLabel": "YAML Frontmatter 属性",
+    "emptySummary": "空 Frontmatter",
+    "unsupportedSummary": "复杂 YAML（只读）",
+    "unsupportedNotice": "检测到复杂或嵌套 YAML 结构，已降级为只读，请切换源码编辑以免破坏格式。",
+    "switchToSource": "切换源码编辑",
+    "deleteProperty": "删除属性",
+    "addProperty": "添加",
+    "keyPlaceholder": "属性名",
+    "valuePlaceholder": "属性值"
+  },
+  "templates": {
+    "dialogTitle": "从本地模板新建文档",
+    "searchPlaceholder": "搜索模板…",
+    "titlePlaceholder": "文档标题（替换 {{title}}）",
+    "emptyHint": "模板文件夹中暂无 Markdown 模板。",
+    "openDir": "打开模板文件夹",
+    "create": "创建"
   },
   "split": {
     "openSplit": "双栏",

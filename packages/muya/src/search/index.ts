@@ -1,5 +1,6 @@
 import type Content from '../block/base/content';
 import type TreeNode from '../block/base/treeNode';
+import type HTMLPreview from '../block/commonMark/html/htmlPreview';
 import type { IHighlight } from '../inlineRenderer/types';
 import type { Muya } from '../muya';
 import type { IMatch } from './types';
@@ -84,8 +85,19 @@ export class Search {
             if (block.parent?.active && !isActive)
                 block.blurHandler();
 
-            if (isActive && !isClear)
+            if (isActive && !isClear) {
+                let ancestor = block.parent;
+                while (ancestor) {
+                    if (ancestor.blockName === 'html-block') {
+                        const preview = ancestor.attachments?.head;
+                        if (preview?.blockName === 'html-preview')
+                            (preview as HTMLPreview).expandDetailsForMatch();
+                        break;
+                    }
+                    ancestor = ancestor.parent;
+                }
                 block.focusHandler();
+            }
         }
     }
 
