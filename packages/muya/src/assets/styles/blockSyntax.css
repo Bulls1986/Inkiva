@@ -1080,6 +1080,7 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
 
 /* table */
 .mu-table {
+    --table-scroll-shadow: rgb(15 23 42 / 12%);
     position: relative;
     max-width: 100%;
     margin: 0.75em 0 0;
@@ -1091,13 +1092,35 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     scrollbar-width: thin;
 
     background:
-        linear-gradient(to right, var(--editor-bg-color, #ffffff) 30%, rgba(255, 255, 255, 0)) left center,
-        linear-gradient(to right, rgba(255, 255, 255, 0), var(--editor-bg-color, #ffffff) 70%) right center,
-        radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0)) left center,
-        radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0)) right center;
+        linear-gradient(
+                to right,
+                var(--editor-bg-color, #ffffff) 30%,
+                color-mix(in srgb, var(--editor-bg-color, #ffffff) 0%, transparent)
+            )
+            left center,
+        linear-gradient(
+                to right,
+                color-mix(in srgb, var(--editor-bg-color, #ffffff) 0%, transparent),
+                var(--editor-bg-color, #ffffff) 70%
+            )
+            right center,
+        radial-gradient(farthest-side at 0 50%, var(--table-scroll-shadow), transparent) left center,
+        radial-gradient(farthest-side at 100% 50%, var(--table-scroll-shadow), transparent) right center;
     background-repeat: no-repeat;
-    background-size: 24px 100%, 24px 100%, 10px 100%, 10px 100%;
+    background-size:
+        24px 100%,
+        24px 100%,
+        10px 100%,
+        10px 100%;
     background-attachment: local, local, scroll, scroll;
+}
+
+.mu-table::-webkit-scrollbar {
+    height: 6px;
+}
+
+:is(.dark, [data-theme='dark'], [data-theme='material-dark'], [data-theme='one-dark']) .mu-table {
+    --table-scroll-shadow: rgb(0 0 0 / 42%);
 }
 
 .mu-table-sort-btn {
@@ -1117,8 +1140,19 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     cursor: pointer;
 }
 
+.mu-table-sort-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+    border-color: var(--border-default);
+}
+
+.mu-table-sort-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 .mu-table-inner {
-    min-width: max-content;
+    min-width: 100%;
     width: max-content;
     padding: 0;
 
@@ -1137,7 +1171,7 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     min-width: 96px;
 
     margin: 0;
-    padding: 6px 13px;
+    padding: 6px 24px 6px 13px;
 
     color: var(--markdown-text-primary, var(--editor-color-80));
     font-weight: 600;
@@ -1163,6 +1197,7 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
 }
 
 .mu-table-inner tr:first-child td {
+    padding: 6px 24px 6px 13px;
     color: var(--markdown-text-primary, var(--editor-color-80));
     font-weight: 600;
 

@@ -143,6 +143,38 @@ describe('bL-033: wide table horizontal reading & quick column sort', () => {
         const css = await fs.readFile(cssPath, 'utf8');
         expect(css).toContain('overflow-x: auto;');
         expect(css).toContain('min-width: 96px;');
-        expect(css).toContain('min-width: max-content;');
+        expect(css).toContain('min-width: 100%;');
+        expect(css).toContain('width: max-content;');
+        expect(css).toContain('--table-scroll-shadow');
+    });
+
+    it('preserves toggleColumnSort direction across _replaceState and flips immediately on already-sorted columns', () => {
+        const alreadyAscMd = [
+            '| Name | Score |',
+            '| --- | --- |',
+            '| Alice | 10 |',
+            '| Bob | 20 |',
+            '| Charlie | 30 |',
+        ].join('\n');
+
+        const muya = bootMuya(alreadyAscMd);
+
+        // 1st click on already-ascending column 1 flips directly to descending (30, 20, 10)
+        findTable(muya).toggleColumnSort(1, 0);
+        const step1 = muya.getMarkdown().trim().split('\n');
+        expect(step1[2]).toContain('30');
+        expect(step1[4]).toContain('10');
+
+        // 2nd click toggles back to ascending (10, 20, 30)
+        findTable(muya).toggleColumnSort(1, 0);
+        const step2 = muya.getMarkdown().trim().split('\n');
+        expect(step2[2]).toContain('10');
+        expect(step2[4]).toContain('30');
+
+        // 3rd click toggles again to descending (30, 20, 10)
+        findTable(muya).toggleColumnSort(1, 0);
+        const step3 = muya.getMarkdown().trim().split('\n');
+        expect(step3[2]).toContain('30');
+        expect(step3[4]).toContain('10');
     });
 });

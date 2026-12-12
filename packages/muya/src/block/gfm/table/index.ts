@@ -196,8 +196,12 @@ class Table extends Parent {
                 ? 'Sort Ascending'
                 : 'Sort Descending';
             sortBtn.style.display = 'inline-flex';
-            sortBtn.style.left = `${cellEl.offsetLeft + cellEl.offsetWidth - 22}px`;
-            sortBtn.style.top = `${cellEl.offsetTop + 4}px`;
+            const domRect = domNode.getBoundingClientRect();
+            const cellRect = cellEl.getBoundingClientRect();
+            const cellLeft = cellRect.left - domRect.left + domNode.scrollLeft;
+            const cellTop = cellRect.top - domRect.top + domNode.scrollTop;
+            sortBtn.style.left = `${cellLeft + cellRect.width - 22}px`;
+            sortBtn.style.top = `${cellTop + (cellRect.height - 18) / 2}px`;
         });
         this.registerDisposable(() => mousemoveSub.unsubscribe());
 
@@ -534,17 +538,17 @@ class Table extends Parent {
             .firstChild as TableCellContent;
     }
 
-    sortByColumn(
+    private _applySortByColumn(
         columnIndex: number,
         direction: 'asc' | 'desc',
         focusRow = 0,
-    ): Nullable<TableCellContent> {
+    ): { cursor: Nullable<TableCellContent>; changed: boolean } {
         if (this.muya.options?.readOnly)
-            return null;
+            return { cursor: null, changed: false };
 
         const maxColumn = this.columnCount - 1;
         if (maxColumn < 0)
-            return null;
+            return { cursor: null, changed: false };
 
         const targetColumn = Math.max(0, Math.min(columnIndex, maxColumn));
         const state = this.getState();
@@ -552,7 +556,10 @@ class Table extends Parent {
         // Row 0 is the GFM header row; sorting requires at least 2 body rows.
         if (state.children.length <= 2) {
             const safeRow = Math.max(0, Math.min(focusRow, this.rowCount - 1));
-            return (this.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null;
+            return {
+                cursor: (this.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null,
+                changed: false,
+            };
         }
 
         const headerRow = state.children[0];
@@ -571,7 +578,10 @@ class Table extends Parent {
         const orderChanged = indexed.some((entry, idx) => entry.idx !== idx);
         if (!orderChanged) {
             const safeRow = Math.max(0, Math.min(focusRow, this.rowCount - 1));
-            return (this.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null;
+            return {
+                cursor: (this.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null,
+                changed: false,
+            };
         }
 
         const nextState: ITableState = {
@@ -582,16 +592,35 @@ class Table extends Parent {
             ],
         };
         const newTable = this._replaceState(nextState);
+        newTable._sortDirections = new Map(this._sortDirections);
+        newTable._sortDirections.set(targetColumn, direction);
         const safeRow = Math.max(0, Math.min(focusRow, newTable.rowCount - 1));
-        return (newTable.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null;
+        return {
+            cursor: (newTable.cellAt(safeRow, targetColumn)?.firstChild as TableCellContent | undefined) ?? null,
+            changed: true,
+        };
+    }
+
+    sortByColumn(
+        columnIndex: number,
+        direction: 'asc' | 'desc',
+        focusRow = 0,
+    ): Nullable<TableCellContent> {
+        return this._applySortByColumn(columnIndex, direction, focusRow).cursor;
     }
 
     toggleColumnSort(columnIndex: number, focusRow = 0): Nullable<TableCellContent> {
-        const nextDir = this._sortDirections.get(columnIndex) === 'asc'
+        const preferredDir = this._sortDirections.get(columnIndex) === 'asc'
             ? 'desc'
             : 'asc';
-        this._sortDirections.set(columnIndex, nextDir);
-        return this.sortByColumn(columnIndex, nextDir, focusRow);
+        const firstAttempt = this._applySortByColumn(columnIndex, preferredDir, focusRow);
+        if (firstAttempt.changed)
+            return firstAttempt.cursor;
+
+        const fallbackDir = preferredDir === 'asc'
+            ? 'desc'
+            : 'asc';
+        return this._applySortByColumn(columnIndex, fallbackDir, focusRow).cursor;
     }
 
     applyCellMatrix(
