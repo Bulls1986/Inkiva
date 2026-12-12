@@ -1080,15 +1080,46 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
 
 /* table */
 .mu-table {
+    position: relative;
     max-width: 100%;
     margin: 0.75em 0 0;
     padding: 0.5em 0;
 
-    overflow: auto hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+
+    background:
+        linear-gradient(to right, var(--editor-bg-color, #ffffff) 30%, rgba(255, 255, 255, 0)) left center,
+        linear-gradient(to right, rgba(255, 255, 255, 0), var(--editor-bg-color, #ffffff) 70%) right center,
+        radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0)) left center,
+        radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0)) right center;
+    background-repeat: no-repeat;
+    background-size: 24px 100%, 24px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+}
+
+.mu-table-sort-btn {
+    position: absolute;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--markdown-border-subtle, var(--table-border-color));
+    border-radius: 4px;
+    background: var(--editor-bg-color, #ffffff);
+    color: var(--markdown-text-secondary, var(--editor-color-60));
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
 }
 
 .mu-table-inner {
     min-width: max-content;
+    width: max-content;
     padding: 0;
 
     word-break: initial;
@@ -1103,6 +1134,7 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
 
 .mu-table-inner tr th {
     position: relative;
+    min-width: 96px;
 
     margin: 0;
     padding: 6px 13px;
@@ -1110,17 +1142,20 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     color: var(--markdown-text-primary, var(--editor-color-80));
     font-weight: 600;
     text-align: left;
+    overflow-wrap: break-word;
 
     background: var(--markdown-surface-code, var(--code-block-bg-color));
 }
 
 .mu-table-inner tr td {
     position: relative;
+    min-width: 96px;
 
     margin: 0;
     padding: 6px 13px;
 
     text-align: left;
+    overflow-wrap: break-word;
 }
 
 .mu-table-inner tr td:focus-within {
