@@ -150,8 +150,10 @@ describe('TD-007 CodeMirror 6 Source Mode adapter', () => {
     adapter.replaceSelection('CM6')
     expect(adapter.getValue()).toBe('hello CM6')
 
+    onChange.mockClear()
     adapter.setValue('fresh document')
     expect(adapter.getValue()).toBe('fresh document')
+    expect(onChange).toHaveBeenCalledTimes(1)
     adapter.execCommand('undo')
     expect(adapter.getValue()).toBe('fresh document')
 

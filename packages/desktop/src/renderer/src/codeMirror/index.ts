@@ -180,7 +180,6 @@ export class Cm6EditorAdapter {
   private readonly _lineNumberFormatter?: (line: number) => string | number
   private readonly _listeners = new Map<string, Set<EventHandler>>()
   private _lastHeadPos: CodeMirrorPosition | null = null
-  private _suppressEvents = false
   private _destroyed = false
 
   constructor(container: HTMLElement, config: CodeMirrorConfig = {}) {
@@ -202,7 +201,7 @@ export class Cm6EditorAdapter {
       : []
 
     const updateListener = EditorView.updateListener.of((update) => {
-      if (this._suppressEvents || this._destroyed) return
+      if (this._destroyed) return
       if (update.docChanged) {
         this._emit('change', this, update)
       }
@@ -282,21 +281,16 @@ export class Cm6EditorAdapter {
   setValue(value: string): void {
     const current = this.getValue()
     if (current === value) return
-    this._suppressEvents = true
-    try {
-      this.view.dispatch({
-        changes: { from: 0, to: this.view.state.doc.length, insert: value },
-        annotations: Transaction.addToHistory.of(false)
-      })
-      this.view.dispatch({
-        effects: this._historyCompartment.reconfigure([])
-      })
-      this.view.dispatch({
-        effects: this._historyCompartment.reconfigure(history())
-      })
-    } finally {
-      this._suppressEvents = false
-    }
+    this.view.dispatch({
+      changes: { from: 0, to: this.view.state.doc.length, insert: value },
+      annotations: Transaction.addToHistory.of(false)
+    })
+    this.view.dispatch({
+      effects: this._historyCompartment.reconfigure([])
+    })
+    this.view.dispatch({
+      effects: this._historyCompartment.reconfigure(history())
+    })
   }
 
   replaceSelection(replacement: string): void {
