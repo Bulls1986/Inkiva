@@ -161,6 +161,15 @@ export const DOC_TABS: DocTab[] = [
         label: 'More',
         pages: [
           {
+            slug: ['editing-repo-markdown-without-breaking-git-diffs'],
+            title: 'Git-friendly repo Markdown',
+            file: 'end-user/GIT_DIFF_GUIDE.md',
+            hint: 'Edit CLAUDE.md, AGENTS.md & specs without noisy Git diffs',
+            seoTitle: 'Editing Repo Markdown & Specs Without Breaking Git Diffs',
+            seoDescription:
+              'How Inkiva edits CLAUDE.md, AGENTS.md, and specs/*.md in place with Git-friendly Markdown fidelity and five documented AST boundaries.'
+          },
+          {
             slug: ['portable'],
             title: 'Portable mode',
             file: 'end-user/PORTABLE.md',
@@ -399,6 +408,12 @@ export const DOC_TABS: DocTab[] = [
       {
         label: '更多',
         pages: [
+          {
+            slug: ['zh-CN', 'editing-repo-markdown-without-breaking-git-diffs'],
+            title: 'Git 友好的仓库 Markdown 写作',
+            file: 'zh-CN/git-diff-guide.md',
+            hint: '在 Git 仓库中编辑 CLAUDE.md 与 specs 文档'
+          },
           {
             slug: ['zh-CN', 'portable'],
             title: '便携模式',

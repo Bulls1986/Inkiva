@@ -500,7 +500,13 @@ function AppearanceVisual({ name }: { name: string }) {
 function DownloadCard({ target }: { target: (typeof DOWNLOAD_TARGETS)[number] }) {
   const Icon = target.id === 'windows-x64' ? WindowsIcon : MacIcon
   return (
-    <a className="quiet-platform" href={target.href} {...EXT_LINK}>
+    <a
+      className="quiet-platform"
+      href={target.href}
+      data-umami-event="download-click"
+      data-umami-event-platform={target.id}
+      {...EXT_LINK}
+    >
       <Icon aria-hidden="true" />
       <span>
         <strong>{target.label}</strong>
@@ -529,7 +535,13 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             </h1>
             <p>{copy.heroBody}</p>
             <div className="quiet-hero-actions">
-              <a className="quiet-button quiet-button--primary" href={DOWNLOAD.releases} {...EXT_LINK}>
+              <a
+                className="quiet-button quiet-button--primary"
+                href={DOWNLOAD.releases}
+                data-umami-event="download-click"
+                data-umami-event-platform="hero-releases"
+                {...EXT_LINK}
+              >
                 <DownloadIcon aria-hidden="true" />
                 {copy.heroDownload}
               </a>

@@ -35,12 +35,19 @@ test('sitemap contains unique final URLs for every indexable route', () => {
 })
 
 test('Typora and MarkText comparison metadata match search intent without duplicate brand suffix', () => {
-  assert.equal(TYPO_COMPARISON_TITLE, 'Typora vs MarkText vs Inkiva (2026): Free Markdown Editors')
+  assert.equal(
+    TYPO_COMPARISON_TITLE,
+    'Typora vs MarkText vs Inkiva (2026): Desktop Markdown Editors & MarkText Alternative'
+  )
+  assert.doesNotMatch(TYPO_COMPARISON_TITLE, /Free Markdown Editors/i)
   assert.doesNotMatch(TYPO_COMPARISON_TITLE, /\|\s*Inkiva$/)
   assert.ok(TYPO_COMPARISON_DESCRIPTION.length <= 155)
   assert.match(TYPO_COMPARISON_DESCRIPTION, /\$14\.99/)
   assert.match(TYPO_COMPARISON_DESCRIPTION, /GPL-3\.0/)
-  assert.equal(MARKTEXT_COMPARISON_TITLE, 'Inkiva vs MarkText (2026): License, Platforms & Workflow')
+  assert.equal(
+    MARKTEXT_COMPARISON_TITLE,
+    'Inkiva vs MarkText (2026): Active MarkText Alternative (GPL-3.0 vs MIT)'
+  )
   assert.ok(MARKTEXT_COMPARISON_DESCRIPTION.length <= 155)
 })
 

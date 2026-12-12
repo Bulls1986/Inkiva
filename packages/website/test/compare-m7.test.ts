@@ -18,7 +18,7 @@ import { postprocessStaticHtml } from '../scripts/postprocess-static-html.mjs'
 const WEBSITE_ROOT = path.resolve(import.meta.dirname, '..')
 
 test('comparisons module locks centralized verification date, 10 dimensions, and zero blank assessments', () => {
-  assert.equal(VERIFIED_AT_ISO, '2026-12-07')
+  assert.equal(VERIFIED_AT_ISO, '2026-12-12')
   assert.equal(COMPARISON_DIMENSIONS.length, 10)
   assert.equal(COMPARISON_FEATURE_GATES.gitZeroDiffClaimEnabled, false)
   assert.equal(M3_AST_WHITELIST_BOUNDARIES.length, 5)

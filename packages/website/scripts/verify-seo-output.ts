@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { access, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
+import { VERIFIED_AT_DISPLAY, VERIFIED_AT_ISO } from '../src/lib/comparisons'
 import { ALL_PAGES } from '../src/lib/docs-nav'
 import { verifyStaticHtmlAndSitemapTargets } from './seo-static-audit'
 import {
@@ -145,7 +146,7 @@ for (const route of [
   const html = await readOutput(route)
   assert.ok(html.includes('"@type":"TechArticle"'), `${route} missing TechArticle JSON-LD`)
   assert.ok(html.includes('"@type":"FAQPage"'), `${route} missing FAQPage JSON-LD`)
-  assert.ok(html.includes('2026-12-07') || html.includes('2026 年 12 月 7 日'), `${route} missing verified date`)
+  assert.ok(html.includes(VERIFIED_AT_ISO) || html.includes(VERIFIED_AT_DISPLAY['zh-CN']), `${route} missing verified date`)
 }
 
 const comparisonHtml = await readOutput('compare/typora/index.html')

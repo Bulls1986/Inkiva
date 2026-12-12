@@ -12,6 +12,7 @@ import {
   stringifyJsonLd
 } from '@/lib/seo'
 import { INKIVA_VERSION } from '@/lib/version'
+import { getUmamiScriptConfig } from '@/lib/analytics'
 import './globals.css'
 
 const geistSans = Geist({
@@ -85,6 +86,7 @@ const themeBootstrap = `(function(){try{var t=localStorage.getItem(${JSON.string
 const localeBootstrap = `(function(){try{document.documentElement.lang=(location.pathname.indexOf('/zh-CN')===0||location.pathname.indexOf('/docs/zh-CN')===0)?'zh-CN':'en';}catch(e){}})();`
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const umami = getUmamiScriptConfig()
   return (
     <html
       lang="en"
@@ -94,6 +96,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <script dangerouslySetInnerHTML={{ __html: localeBootstrap }} />
+        {umami ? (
+          <script
+            defer
+            src={umami.src}
+            data-website-id={umami.websiteId}
+            data-do-not-track={umami.doNotTrack}
+          />
+        ) : null}
       </head>
       <body>
         {children}
