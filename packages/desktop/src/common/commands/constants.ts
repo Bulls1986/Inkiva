@@ -113,6 +113,8 @@ const COMMANDS = Object.freeze({
   VIEW_NAVIGATE_BACK: 'view.navigate-back',
   VIEW_NAVIGATE_FORWARD: 'view.navigate-forward',
   VIEW_PIN_OUTLINE_RIGHT: 'view.pin-outline-right',
+  VIEW_SLIDESHOW_FROM_CURSOR: 'view.slideshow-from-cursor',
+  VIEW_SLIDESHOW_START: 'view.slideshow-start',
   VIEW_SOURCE_CODE_MODE: 'view.source-code-mode',
   VIEW_TOGGLE_DEV_TOOLS: 'view.toggle-dev-tools',
   VIEW_TOGGLE_READ_ONLY: 'view.toggle-read-only',

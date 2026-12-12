@@ -187,6 +187,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.unfold-all': 'commands.view.unfoldAll',
   'view.navigate-back': 'commands.view.navigateBack',
   'view.navigate-forward': 'commands.view.navigateForward',
+  'view.slideshow-start': 'commands.view.slideshowStart',
+  'view.slideshow-from-cursor': 'commands.view.slideshowFromCursor',
 
   // Edit modes
   'view.toggle-source-code-mode': 'commands.view.toggleSourceCodeMode',
