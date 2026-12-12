@@ -290,4 +290,7 @@ export type BusEvents = {
   'view:slideshow-start': { fromCursor?: boolean } | undefined
   'view:slideshow-stop': undefined
   'view:toggle-view-entry': ViewEntry
+  'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
+  'split-sync-scroll-wysiwyg': { ratio: number }
+  'split-sync-to-wysiwyg': { id: string; markdown: string }
 }
