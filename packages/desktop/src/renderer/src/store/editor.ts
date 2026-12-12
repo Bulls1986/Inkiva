@@ -29,7 +29,6 @@ import { debouncedSendBufferedState, sendBufferedState } from './bufferedState'
 import { AutosaveQueue, type AutosaveRequest } from './autosaveQueue'
 import {
   extractLineColumnFromTab,
-  persistViewStateForTab,
   pushNavigationLocation
 } from '../services/navigation/viewStatePersistence'
 import {
@@ -1887,7 +1886,6 @@ export const useEditorStore = defineStore('editor', {
             scrollTop: oldCurrentFile.scrollTop ?? 0,
             anchorHeadingSlug: oldCurrentFile.viewportAnchorSlug ?? undefined
           })
-          persistViewStateForTab(oldCurrentFile).catch(() => undefined)
         }
         const nextPos = extractLineColumnFromTab(currentFile)
         pushNavigationLocation({

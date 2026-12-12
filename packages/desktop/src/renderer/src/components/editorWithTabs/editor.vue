@@ -377,6 +377,7 @@ import {
   persistViewStateForTab,
   pushNavigationLocation
 } from '@/services/navigation/viewStatePersistence'
+import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
@@ -3526,14 +3527,16 @@ const handleGotoLine = ({ line, column }: ParsedLineColumn): void => {
     tabId: file.id,
     line: curPos.line,
     column: curPos.column,
-    scrollTop: container?.scrollTop ?? file.scrollTop ?? 0
+    scrollTop: container?.scrollTop ?? file.scrollTop ?? 0,
+    mode: 'scroll'
   })
   pushNavigationLocation({
     pathname: file.pathname ?? null,
     tabId: file.id,
     line,
     column,
-    scrollTop: container?.scrollTop ?? file.scrollTop ?? 0
+    scrollTop: 0,
+    mode: 'line'
   })
   bus.emit('navigate-document-line', {
     pathname: file.pathname ?? '',
@@ -3543,8 +3546,24 @@ const handleGotoLine = ({ line, column }: ParsedLineColumn): void => {
   })
 }
 
+const pendingCrossTabNavigation = new Map<string, NavigationLocation>()
+
+const applyNavigationLocation = (loc: NavigationLocation): void => {
+  if (loc.mode === 'line' || (loc.line > 1 && loc.scrollTop === 0)) {
+    bus.emit('navigate-document-line', {
+      pathname: loc.pathname ?? '',
+      documentId: loc.tabId,
+      line: loc.line,
+      column: loc.column
+    })
+    return
+  }
+  scrollToCords(Math.max(0, loc.scrollTop))
+}
+
 const handleNavigateHistory = async (direction: 'back' | 'forward'): Promise<void> => {
   await navigateHistoryDirection(direction, {
+    activeTabId: currentFile.value?.id ?? null,
     findOpenTab: (loc) =>
       editorStore.tabs.find(
         (t) => t.id === loc.tabId || (loc.pathname !== null && t.pathname === loc.pathname)
@@ -3554,17 +3573,9 @@ const handleNavigateHistory = async (direction: 'back' | 'forward'): Promise<voi
         editorStore.UPDATE_CURRENT_FILE(tab as Parameters<typeof editorStore.UPDATE_CURRENT_FILE>[0])
       }
     },
-    applyLocation: (loc) => {
-      if (loc.scrollTop > 0) {
-        scrollToCords(loc.scrollTop)
-      } else if (loc.line > 1) {
-        bus.emit('navigate-document-line', {
-          pathname: loc.pathname ?? '',
-          documentId: loc.tabId,
-          line: loc.line,
-          column: loc.column
-        })
-      }
+    applyLocation: applyNavigationLocation,
+    scheduleCrossTabLocation: (tabId, loc) => {
+      pendingCrossTabNavigation.set(tabId, loc)
     },
     openFileOnDisk: (pathname) => {
       window.electron.ipcRenderer.send('mt::open-file', pathname, {})
@@ -4003,6 +4014,15 @@ const setMarkdownToEditor = (payload: unknown) => {
     scheduleEditorMilestones(id)
     runWhenEditorRenderComplete(id, () => markEditorCommandContextReady(id))
     runWhenEditorRenderComplete(id, () => maybeConsumePendingBrokenLinkRepair(id))
+    if (id && pendingCrossTabNavigation.has(id)) {
+      const pendingLoc = pendingCrossTabNavigation.get(id)!
+      pendingCrossTabNavigation.delete(id)
+      runWhenEditorRenderComplete(id, () => {
+        if (currentFile.value?.id === id) {
+          applyNavigationLocation(pendingLoc)
+        }
+      })
+    }
   }
 }
 
@@ -4784,6 +4804,7 @@ onMounted(() => {
   })
   window.addEventListener('keydown', handleGlobalGotoLineKeydown, false)
   window.addEventListener('blur', handleWindowBlurForViewState, false)
+  window.addEventListener('beforeunload', handleWindowBlurForViewState, false)
   editorRef.value?.addEventListener('paste', handlePassiveAiPasteCheck, true)
   registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
   registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
@@ -5048,6 +5069,7 @@ onBeforeUnmount(() => {
   stopTypewriterScrollAnimation()
   window.removeEventListener('keydown', handleGlobalGotoLineKeydown, false)
   window.removeEventListener('blur', handleWindowBlurForViewState, false)
+  window.removeEventListener('beforeunload', handleWindowBlurForViewState, false)
   if (viewStatePersistTimer !== null) {
     clearTimeout(viewStatePersistTimer)
     viewStatePersistTimer = null

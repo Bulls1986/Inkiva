@@ -15,7 +15,9 @@ import {
 } from '@/services/navigation/navigationHistory'
 import {
   VIEW_STATE_PERSIST_DEBOUNCE_MS,
-  navigateHistoryDirection
+  clearLastPersistedViewStateCache,
+  navigateHistoryDirection,
+  persistViewStateForTab
 } from '@/services/navigation/viewStatePersistence'
 
 const tempDirs: string[] = []
@@ -28,6 +30,7 @@ async function createTempDir(prefix: string): Promise<string> {
 
 afterEach(async() => {
   sharedNavigationHistory.clear()
+  clearLastPersistedViewStateCache()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     await fs.rm(dir, { recursive: true, force: true })
@@ -231,5 +234,116 @@ describe('BL-046: In-memory navigation history ring stack & cross-file recovery'
 
     expect(landed?.pathname).toBe('/existing.md')
     expect(openFileOnDisk).toHaveBeenCalledWith('/existing.md')
+  })
+
+  it('navigates back to top (scrollTop === 0, line === 1), preserves GotoLine mode across back/forward, and defers cross-tab applyLocation', async() => {
+    sharedNavigationHistory.clear()
+    sharedNavigationHistory.push({
+      pathname: '/doc-a.md',
+      tabId: 'tab-a',
+      line: 1,
+      column: 1,
+      scrollTop: 0,
+      mode: 'scroll'
+    })
+    sharedNavigationHistory.push({
+      pathname: '/doc-a.md',
+      tabId: 'tab-a',
+      line: 88,
+      column: 4,
+      scrollTop: 0,
+      mode: 'line'
+    })
+    sharedNavigationHistory.push({
+      pathname: '/doc-b.md',
+      tabId: 'tab-b',
+      line: 10,
+      column: 1,
+      scrollTop: 240,
+      mode: 'scroll'
+    })
+
+    const applyLocation = vi.fn()
+    const scheduleCrossTabLocation = vi.fn()
+    const switchToTab = vi.fn()
+
+    // Cross-tab back from tab-b to tab-a defers applyLocation via scheduleCrossTabLocation
+    const crossBack = await navigateHistoryDirection('back', {
+      activeTabId: 'tab-b',
+      findOpenTab: (loc) => ({ id: loc.tabId, pathname: loc.pathname }),
+      switchToTab,
+      applyLocation,
+      scheduleCrossTabLocation,
+      openFileOnDisk: vi.fn(),
+      pathExists: async() => true
+    })
+    expect(crossBack?.tabId).toBe('tab-a')
+    expect(crossBack?.mode).toBe('line')
+    expect(crossBack?.line).toBe(88)
+    expect(scheduleCrossTabLocation).toHaveBeenCalledTimes(1)
+    expect(applyLocation).not.toHaveBeenCalled()
+
+    // Same-tab back to top (scrollTop === 0, line === 1) applies location explicitly
+    const toTop = await navigateHistoryDirection('back', {
+      activeTabId: 'tab-a',
+      findOpenTab: (loc) => ({ id: loc.tabId, pathname: loc.pathname }),
+      switchToTab,
+      applyLocation,
+      scheduleCrossTabLocation,
+      openFileOnDisk: vi.fn(),
+      pathExists: async() => true
+    })
+    expect(toTop?.scrollTop).toBe(0)
+    expect(toTop?.line).toBe(1)
+    expect(applyLocation).toHaveBeenCalledWith(expect.objectContaining({ scrollTop: 0, line: 1 }))
+
+    // Forward back to GotoLine target preserves mode: 'line' and line: 88 (no stale scrollTop)
+    const forwardToLine = await navigateHistoryDirection('forward', {
+      activeTabId: 'tab-a',
+      findOpenTab: (loc) => ({ id: loc.tabId, pathname: loc.pathname }),
+      switchToTab,
+      applyLocation,
+      scheduleCrossTabLocation,
+      openFileOnDisk: vi.fn(),
+      pathExists: async() => true
+    })
+    expect(forwardToLine?.mode).toBe('line')
+    expect(forwardToLine?.line).toBe(88)
+    expect(forwardToLine?.column).toBe(4)
+  })
+
+  it('deduplicates unchanged persistViewStateForTab calls and wires beforeunload flush in editor.vue', async() => {
+    const saveViewState = vi.fn().mockResolvedValue(null)
+    const globalWithWin = globalThis as unknown as {
+      window?: { viewState?: { saveViewState: typeof saveViewState } }
+    }
+    const prevWindow = globalWithWin.window
+    globalWithWin.window = { viewState: { saveViewState } }
+
+    try {
+      const tab = {
+        id: 't1',
+        pathname: '/docs/dedup.md',
+        markdown: '# Hello\nWorld',
+        scrollTop: 120,
+        cursor: { anchor: { line: 2, ch: 3 } }
+      }
+      await persistViewStateForTab(tab, 120)
+      await persistViewStateForTab(tab, 120)
+      expect(saveViewState).toHaveBeenCalledTimes(1)
+
+      await persistViewStateForTab(tab, 240)
+      expect(saveViewState).toHaveBeenCalledTimes(2)
+    } finally {
+      globalWithWin.window = prevWindow
+    }
+
+    const editorPath = path.resolve(
+      import.meta.dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const editorSrc = await fs.readFile(editorPath, 'utf8')
+    expect(editorSrc).toContain("addEventListener('beforeunload'")
+    expect(editorSrc).toContain('pendingCrossTabNavigation')
   })
 })

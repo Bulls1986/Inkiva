@@ -7,6 +7,7 @@ export interface NavigationLocation {
   line: number
   column: number
   scrollTop: number
+  mode?: 'scroll' | 'line'
   anchorHeadingSlug?: string
 }
 
@@ -21,6 +22,7 @@ const normalizeLocation = (loc: NavigationLocation): NavigationLocation => ({
   line: Math.max(1, Math.trunc(loc.line)),
   column: Math.max(1, Math.trunc(loc.column)),
   scrollTop: Math.max(0, Number.isFinite(loc.scrollTop) ? loc.scrollTop : 0),
+  ...(loc.mode ? { mode: loc.mode } : {}),
   ...(loc.anchorHeadingSlug ? { anchorHeadingSlug: loc.anchorHeadingSlug } : {})
 })
 
@@ -29,6 +31,7 @@ const isSameLocation = (a: NavigationLocation, b: NavigationLocation): boolean =
   a.tabId === b.tabId &&
   a.line === b.line &&
   a.column === b.column &&
+  a.mode === b.mode &&
   Math.abs(a.scrollTop - b.scrollTop) < SCROLL_DEDUP_THRESHOLD_PX
 
 export function createNavigationHistoryStack(maxSize: number = MAX_NAVIGATION_HISTORY) {

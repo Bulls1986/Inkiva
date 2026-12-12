@@ -14,6 +14,20 @@ export interface ViewStateTabLike {
 
 let navigatingHistory = false
 
+interface LastPersistedSignature {
+  scrollTop: number
+  line: number
+  column: number
+  anchorHeadingSlug?: string
+  markdown: string
+}
+
+const lastPersistedByPathname = new Map<string, LastPersistedSignature>()
+
+export function clearLastPersistedViewStateCache(): void {
+  lastPersistedByPathname.clear()
+}
+
 export function isNavigatingHistory(): boolean {
   return navigatingHistory
 }
@@ -50,13 +64,33 @@ export async function persistViewStateForTab(
     return null
   }
   const markdown = typeof tab.markdown === 'string' ? tab.markdown : ''
-  const contentSha256 = await computeContentSha256(markdown)
   const { line, column } = extractLineColumnFromTab(tab)
   const scrollTop =
     typeof scrollTopOverride === 'number' && Number.isFinite(scrollTopOverride)
       ? Math.max(0, scrollTopOverride)
       : Math.max(0, tab.scrollTop ?? 0)
   const slug = anchorHeadingSlug ?? tab.viewportAnchorSlug ?? undefined
+
+  const prev = lastPersistedByPathname.get(tab.pathname)
+  if (
+    prev &&
+    prev.scrollTop === scrollTop &&
+    prev.line === line &&
+    prev.column === column &&
+    prev.anchorHeadingSlug === slug &&
+    prev.markdown === markdown
+  ) {
+    return null
+  }
+
+  const contentSha256 = await computeContentSha256(markdown)
+  lastPersistedByPathname.set(tab.pathname, {
+    scrollTop,
+    line,
+    column,
+    anchorHeadingSlug: slug,
+    markdown
+  })
 
   return window.viewState.saveViewState(tab.pathname, {
     scrollTop,
@@ -93,9 +127,11 @@ export function pushNavigationLocation(loc: NavigationLocation): void {
 export async function navigateHistoryDirection(
   direction: 'back' | 'forward',
   deps: {
+    activeTabId?: string | null
     findOpenTab: (loc: NavigationLocation) => ViewStateTabLike | undefined
     switchToTab: (tab: ViewStateTabLike) => void
     applyLocation: (loc: NavigationLocation) => void
+    scheduleCrossTabLocation?: (tabId: string, loc: NavigationLocation) => void
     openFileOnDisk: (pathname: string) => void
     pathExists: (pathname: string) => Promise<boolean>
   }
@@ -109,8 +145,14 @@ export async function navigateHistoryDirection(
 
       const openTab = deps.findOpenTab(target)
       if (openTab) {
-        deps.switchToTab(openTab)
-        deps.applyLocation(target)
+        const isCrossTab = deps.activeTabId !== undefined && deps.activeTabId !== openTab.id
+        if (isCrossTab && deps.scheduleCrossTabLocation) {
+          deps.scheduleCrossTabLocation(openTab.id, target)
+          deps.switchToTab(openTab)
+        } else {
+          deps.switchToTab(openTab)
+          deps.applyLocation(target)
+        }
         return target
       }
 
