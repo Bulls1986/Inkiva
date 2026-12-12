@@ -9,7 +9,7 @@ Inkiva 可通过已安装的应用可执行文件和命令行参数打开本地 
 | `-n`、`--new-window` | 在新窗口打开 |
 | `-w`、`--wait` | 阻塞等待文档关闭后再退出（可用作 `$EDITOR`） |
 | `--from-clipboard` | 将剪贴板内容作为未命名草稿立即打开 |
-| `-` | 从标准输入（`stdin`）读取 Markdown（如 `claude -p "draft" | inkiva -`） |
+| `-` | 从标准输入（`stdin`）读取 Markdown（如 `claude -p "draft" \| inkiva -`） |
 | `--user-data-dir` | 指定应用数据目录 |
 | `--disable-gpu` | 关闭 GPU 硬件加速 |
 | `--disable-spellcheck` | 本次运行关闭拼写检查 |
