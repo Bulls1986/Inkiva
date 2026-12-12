@@ -8,7 +8,6 @@ import type TableBodyCell from './cell';
 import type TableRow from './row';
 import type TableInner from './table';
 import diff from 'fast-diff';
-import { fromEvent } from 'rxjs';
 import { diffToTextOp } from '../../../utils';
 import logger from '../../../utils/logger';
 import { LinkedList } from '../../base/linkedList/linkedList';
@@ -142,9 +141,11 @@ class Table extends Parent {
             }
         };
 
-        const mousedownObservable = fromEvent(domNode!, 'mousedown');
-        const mousedownSubscription = mousedownObservable.subscribe(mousedownHandler);
-        this.registerDisposable(() => mousedownSubscription.unsubscribe());
+        const controller = new AbortController();
+        const { signal } = controller;
+        this.registerDisposable(() => controller.abort());
+
+        domNode!.addEventListener('mousedown', mousedownHandler, { signal });
 
         const sortBtn = document.createElement('button');
         sortBtn.type = 'button';
@@ -156,59 +157,68 @@ class Table extends Parent {
         sortBtn.style.display = 'none';
         domNode!.appendChild(sortBtn);
 
-        const sortBtnClickSub = fromEvent(sortBtn, 'mousedown').subscribe((event: Event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (this._hoveredSortColumn !== null) {
-                const cursor = this.toggleColumnSort(this._hoveredSortColumn, 0);
-                cursor?.setCursor(0, 0, true);
-            }
-        });
-        this.registerDisposable(() => sortBtnClickSub.unsubscribe());
-
-        const mousemoveSub = fromEvent(domNode!, 'mousemove').subscribe((event: Event) => {
-            if (this.muya.options?.readOnly || this.rowCount <= 2) {
-                sortBtn.style.display = 'none';
-                return;
-            }
-            const target = event.target as HTMLElement | null;
-            const cellEl = target?.closest?.('tr:first-child td, tr:first-child th') as HTMLElement | null;
-            if (!cellEl || !domNode) {
-                if (target !== sortBtn) {
-                    sortBtn.style.display = 'none';
+        sortBtn.addEventListener(
+            'mousedown',
+            (event: Event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (this._hoveredSortColumn !== null) {
+                    const cursor = this.toggleColumnSort(this._hoveredSortColumn, 0);
+                    cursor?.setCursor(0, 0, true);
                 }
-                return;
-            }
-            const rowEl = cellEl.parentElement;
-            if (!rowEl)
-                return;
-            const colIndex = Array.prototype.indexOf.call(rowEl.children, cellEl);
-            if (colIndex < 0)
-                return;
-            this._hoveredSortColumn = colIndex;
-            const nextDir = this._sortDirections.get(colIndex) === 'asc'
-                ? 'desc'
-                : 'asc';
-            sortBtn.textContent = nextDir === 'asc'
-                ? '↑'
-                : '↓';
-            sortBtn.title = nextDir === 'asc'
-                ? 'Sort Ascending'
-                : 'Sort Descending';
-            sortBtn.style.display = 'inline-flex';
-            const domRect = domNode.getBoundingClientRect();
-            const cellRect = cellEl.getBoundingClientRect();
-            const cellLeft = cellRect.left - domRect.left + domNode.scrollLeft;
-            const cellTop = cellRect.top - domRect.top + domNode.scrollTop;
-            sortBtn.style.left = `${cellLeft + cellRect.width - 22}px`;
-            sortBtn.style.top = `${cellTop + (cellRect.height - 18) / 2}px`;
-        });
-        this.registerDisposable(() => mousemoveSub.unsubscribe());
+            },
+            { signal },
+        );
 
-        const mouseleaveSub = fromEvent(domNode!, 'mouseleave').subscribe(() => {
-            sortBtn.style.display = 'none';
-        });
-        this.registerDisposable(() => mouseleaveSub.unsubscribe());
+        domNode!.addEventListener(
+            'mousemove',
+            (event: Event) => {
+                if (this.muya.options?.readOnly || this.rowCount <= 2) {
+                    sortBtn.style.display = 'none';
+                    return;
+                }
+                const target = event.target as HTMLElement | null;
+                const cellEl = target?.closest?.('tr:first-child td, tr:first-child th') as HTMLElement | null;
+                if (!cellEl || !domNode) {
+                    if (target !== sortBtn) {
+                        sortBtn.style.display = 'none';
+                    }
+                    return;
+                }
+                const rowEl = cellEl.parentElement;
+                if (!rowEl)
+                    return;
+                const colIndex = Array.prototype.indexOf.call(rowEl.children, cellEl);
+                if (colIndex < 0)
+                    return;
+                this._hoveredSortColumn = colIndex;
+                const nextDir = this._sortDirections.get(colIndex) === 'asc'
+                    ? 'desc'
+                    : 'asc';
+                sortBtn.textContent = nextDir === 'asc'
+                    ? '↑'
+                    : '↓';
+                sortBtn.title = nextDir === 'asc'
+                    ? 'Sort Ascending'
+                    : 'Sort Descending';
+                sortBtn.style.display = 'inline-flex';
+                const domRect = domNode.getBoundingClientRect();
+                const cellRect = cellEl.getBoundingClientRect();
+                const cellLeft = cellRect.left - domRect.left + domNode.scrollLeft;
+                const cellTop = cellRect.top - domRect.top + domNode.scrollTop;
+                sortBtn.style.left = `${cellLeft + cellRect.width - 22}px`;
+                sortBtn.style.top = `${cellTop + (cellRect.height - 18) / 2}px`;
+            },
+            { signal },
+        );
+
+        domNode!.addEventListener(
+            'mouseleave',
+            () => {
+                sortBtn.style.display = 'none';
+            },
+            { signal },
+        );
     }
 
     queryBlock(path: TBlockPath) {

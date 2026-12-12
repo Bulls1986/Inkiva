@@ -10,17 +10,18 @@ import type { IHistorySelection, IPublicCursorInput } from './selection/types';
 import type { ITocItem } from './state/getTOC';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
 import type { IMuyaOptions, Nullable } from './types';
+import type { IFloatToolPluginInstance } from './ui/floatRegistry';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, parseAlertReplacementLabel, replaceBlockByLabel } from './block/blockTransforms';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
-
 import {
     CLASS_NAMES,
     DATA_URL_REG,
     MUYA_DEFAULT_OPTIONS,
     URL_REG,
 } from './config/index';
+
 import { Editor } from './editor/index';
 import EventCenter from './event/index';
 import I18n from './i18n/index';
@@ -31,6 +32,7 @@ import {
     resolveSentinelCursor,
 } from './selection/offsetCursor';
 import { isAnyListState, isAtxHeadingState, isCodeBlockState } from './state/types';
+import { FloatToolRegistry } from './ui/floatRegistry';
 import { Ui } from './ui/ui';
 import { deepClone } from './utils';
 import { disposeDiagramRenderCoordinator } from './utils/diagram/coordinator';
@@ -160,6 +162,7 @@ export class Muya {
     public ui: Ui;
     public i18n: I18n;
 
+    public readonly floatTools = new FloatToolRegistry();
     private _uiPlugins: Record<string, unknown> = {};
     private _uiPluginCursor = 0;
     private _destroyed = false;
@@ -246,6 +249,7 @@ export class Muya {
             });
             this.editor.activeContentBlock = null;
 
+            this.floatTools.hideAll();
             for (const plugin of Object.values(this._uiPlugins)) {
                 (plugin as { hide?: () => void } | undefined)?.hide?.();
             }
@@ -278,7 +282,9 @@ export class Muya {
         if (!plugin)
             return false;
 
-        this._uiPlugins[plugin.pluginName] = plugin.create(this);
+        const instance = plugin.create(this) as IFloatToolPluginInstance;
+        this.floatTools.mount(plugin.pluginName, instance);
+        this._uiPlugins[plugin.pluginName] = instance;
         return true;
     }
 
@@ -297,7 +303,9 @@ export class Muya {
             if (this._uiPlugins[plugin.pluginName])
                 continue;
 
-            this._uiPlugins[plugin.pluginName] = plugin.create(this);
+            const instance = plugin.create(this) as IFloatToolPluginInstance;
+            this.floatTools.mount(plugin.pluginName, instance);
+            this._uiPlugins[plugin.pluginName] = instance;
             return this._uiPluginCursor < Muya.plugins.length;
         }
 
@@ -2123,7 +2131,11 @@ export class Muya {
         // Destroy every registered UI plugin so the nodes they appended to
         // `document.body` (float boxes, the image resize bar, tooltips) are
         // removed rather than leaked (#3315).
+        const destroyedPlugins = new Set<unknown>(this.floatTools.values());
+        this.floatTools.destroyAll();
         for (const plugin of Object.values(this._uiPlugins)) {
+            if (destroyedPlugins.has(plugin))
+                continue;
             const destroy = (plugin as { destroy?: unknown })?.destroy;
             if (typeof destroy === 'function')
                 (destroy as () => void).call(plugin);

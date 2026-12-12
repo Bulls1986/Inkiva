@@ -1,43 +1,14 @@
-const rendererCache = new Map();
+import { defaultDiagramRegistry } from './registry';
+
+export { createDefaultDiagramRegistry, defaultDiagramRegistry, DiagramRegistry } from './registry';
+export type { DiagramFallbackHandler, DiagramRendererLoader } from './registry';
+
 /**
- *
- * @param {string} name the renderer name: plantuml, mermaid, vega-lite, flowchart, sequence
+ * Load a registered diagram renderer by name (e.g., plantuml, mermaid, vega-lite, flowchart, sequence).
  */
-async function loadRenderer(name: string) {
-    if (!rendererCache.has(name)) {
-        let m;
-        switch (name) {
-            case 'plantuml':
-                m = await import('./plantuml');
-                rendererCache.set(name, m.default);
-                break;
-
-            case 'mermaid':
-                m = await import('mermaid');
-                rendererCache.set(name, m.default);
-                break;
-
-            case 'vega-lite':
-                m = await import('vega-embed');
-                rendererCache.set(name, m.default);
-                break;
-
-            case 'flowchart':
-                m = await import('flowchart.js');
-                rendererCache.set(name, m.default);
-                break;
-
-            case 'sequence':
-                m = await import('./sequence');
-                rendererCache.set(name, m.default);
-                break;
-
-            default:
-                throw new Error(`Unknown diagram name ${name}`);
-        }
-    }
-
-    return rendererCache.get(name);
+// eslint-disable-next-line ts/no-explicit-any
+async function loadRenderer(name: string): Promise<any> {
+    return defaultDiagramRegistry.load(name);
 }
 
 export default loadRenderer;
