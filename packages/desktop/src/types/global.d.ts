@@ -55,6 +55,10 @@ import type {
   ReviewPromptOptions
 } from '@shared/types/reviewAnnotation'
 import type {
+  WorkspaceFileReadResult,
+  WorkspaceMarkdownListResult
+} from '@shared/types/workspaceRead'
+import type {
   OrphanImageScanRequest,
   OrphanImageScanResult,
   OrphanImageTrashRequest,
@@ -377,6 +381,11 @@ declare global {
     uninstall(options?: CliInstallOptions): Promise<CliActionResult>
   }
 
+  interface WorkspaceReadAPI {
+    listMarkdown(): Promise<WorkspaceMarkdownListResult>
+    readFile(relativePath: string): Promise<WorkspaceFileReadResult>
+  }
+
   interface ReviewAnnotationsAPI {
     load(pathname: string, currentContent?: string): Promise<ReviewAnnotationDocumentRecord | null>
     save(
@@ -420,6 +429,7 @@ declare global {
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
     cli: CliAPI
+    workspaceRead: WorkspaceReadAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

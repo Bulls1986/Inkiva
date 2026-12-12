@@ -91,6 +91,12 @@
       @adopt-disk="handleDiffAdoptDisk"
       @keep-local="handleDiffKeepLocal"
     />
+    <context-bundle-drawer
+      v-if="showContextBundleDrawer"
+      :visible="showContextBundleDrawer"
+      :active-relative-path="activeContextRelativePath"
+      @close="showContextBundleDrawer = false"
+    />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -162,6 +168,11 @@ const ReviewAnnotationOverlay = defineAsyncComponent(
 const ReviewAnnotationPanel = defineAsyncComponent(
   () => import('@/components/reviewAnnotations/ReviewAnnotationPanel.vue')
 )
+const ContextBundleDrawer = defineAsyncComponent(
+  () => import('@/components/contextBundle/ContextBundleDrawer.vue')
+)
+
+const showContextBundleDrawer = ref(false)
 
 const { t } = useI18n()
 const mainStore = useMainStore()
@@ -283,6 +294,15 @@ const muyaIndexCursor = computed<Record<string, unknown> | undefined>(
   () => currentFile.value?.muyaIndexCursor as Record<string, unknown> | undefined
 )
 const hasCurrentFile = computed<boolean>(() => currentFile.value?.markdown !== undefined)
+const activeContextRelativePath = computed<string | null>(() => {
+  const root = projectStore.projectTree?.pathname
+  const filePath = currentFile.value?.pathname
+  if (!root || !filePath) return null
+  const normRoot = root.replace(/\\/g, '/').replace(/\/+$/, '')
+  const normFile = filePath.replace(/\\/g, '/')
+  if (!normFile.startsWith(`${normRoot}/`)) return null
+  return normFile.slice(normRoot.length + 1)
+})
 
 watch(theme, (value, oldValue) => {
   if (value !== oldValue) addThemeStyle(value)
@@ -384,6 +404,13 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_RELOAD_IMAGES()
   editorStore.LISTEN_FOR_CONTEXT_MENU()
   documentIntelligenceStore.START()
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'context-bundle.open',
+    description: t('contextBundle.commandTitle'),
+    execute: async () => {
+      showContextBundleDrawer.value = true
+    }
+  })
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   handleAppWindowResize()

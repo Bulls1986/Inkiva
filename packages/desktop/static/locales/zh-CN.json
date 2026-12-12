@@ -1581,6 +1581,29 @@
       "cancel": "取消",
       "abortedTitle": "已中止重命名",
       "failedFallback": "未能重命名关联资源目录，已回滚/中止，源文档保持零修改。"
+    },
+    "contextBundle": {
+      "commandTitle": "AI 上下文打包：多文档与章节打包器",
+      "title": "AI 上下文打包",
+      "subtitle": "离线 Token 估算与跨章节打包",
+      "close": "关闭",
+      "budgetSummary": "已选 ~{selected} / {budget} tok",
+      "overBudgetWarning": "超出预算约 {over} tokens",
+      "fileBreakdown": "分文件占比 ({count})",
+      "searchPlaceholder": "过滤工作区 Markdown 文件...",
+      "selectCurrent": "当前文件",
+      "selectAll": "全选",
+      "clear": "清空",
+      "loading": "正在扫描工作区...",
+      "empty": "工作区中未找到 Markdown 文件",
+      "loadingSections": "正在解析章节...",
+      "noHeadings": "该文件暂无标题结构",
+      "stripFrontmatter": "剥离 Frontmatter",
+      "stripComments": "剥离注释",
+      "previewDirectory": "预览目录结构",
+      "directoryPreviewTitle": "打包目录结构预览",
+      "copyBundle": "一键复制 Context Bundle",
+      "copiedToast": "已复制!"
     }
   },
   "reviewAnnotations": {
