@@ -49,6 +49,12 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  ReviewAnnotation,
+  ReviewAnnotationDocumentRecord,
+  ReviewPromptBuildResult,
+  ReviewPromptOptions
+} from '@shared/types/reviewAnnotation'
+import type {
   OrphanImageScanRequest,
   OrphanImageScanResult,
   OrphanImageTrashRequest,
@@ -371,6 +377,21 @@ declare global {
     uninstall(options?: CliInstallOptions): Promise<CliActionResult>
   }
 
+  interface ReviewAnnotationsAPI {
+    load(pathname: string, currentContent?: string): Promise<ReviewAnnotationDocumentRecord | null>
+    save(
+      pathname: string,
+      annotations: ReviewAnnotation[],
+      currentContent?: string
+    ): Promise<ReviewAnnotationDocumentRecord | null>
+    reanchor(pathname: string, currentContent: string): Promise<ReviewAnnotationDocumentRecord | null>
+    clear(pathname: string): Promise<boolean>
+    buildPrompt(
+      annotations: ReviewAnnotation[],
+      options?: ReviewPromptOptions
+    ): Promise<ReviewPromptBuildResult>
+  }
+
   interface ProcessShim {
     platform: NodeJS.Platform
     arch?: string
@@ -393,6 +414,7 @@ declare global {
     orphanImages: OrphanImagesAPI
     batchReplace: BatchReplaceAPI
     collapseState: CollapseStateAPI
+    reviewAnnotations: ReviewAnnotationsAPI
     pdfPreview: PdfPreviewAPI
     fonts: FontsAPI
     assetsRename: AssetsRenameAPI

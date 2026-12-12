@@ -12,6 +12,7 @@ import { registerPerformanceHandlers } from './performance'
 import { registerDocumentIntelligenceHandlers } from './documentIntelligence'
 import { registerRecoveryHandlers } from './recovery'
 import { registerCollapseStateHandlers } from './collapseState'
+import { registerReviewAnnotationHandlers } from './reviewAnnotation'
 import { registerPdfPreviewHandlers } from './pdfPreview'
 import { registerOrphanImagesHandlers } from './orphanImages'
 import { registerAssetsRenameHandlers } from './assetsRename'
@@ -34,6 +35,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerDocumentIntelligenceHandlers()
   registerRecoveryHandlers()
   registerCollapseStateHandlers()
+  registerReviewAnnotationHandlers()
   registerPdfPreviewHandlers()
   registerOrphanImagesHandlers()
   registerAssetsRenameHandlers()
