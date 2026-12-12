@@ -32,6 +32,7 @@ Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用
 - 支持最近文档、Quick Open、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
 - 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择与 `.assets` 目录改名保护。
 - 支持外部变更 SHA-256 热重载、单标签只读锁、脏页三动作冲突/外删保稿、本地历史命名检查点与外部变更 Diff 审阅及一键回滚、自动保存、崩溃恢复保护及应用内更新提示。
+- 本地优先的 AI 双向工作流助手（零内置聊天框膨胀）：支持 AI 粘贴无损清洗、CLI `--wait` / `stdin` / `--from-clipboard`、本地零污染行内审阅批注与一键复制 Review Prompt、状态栏离线 Token 估算、跳转到行，以及多文档/跨章节 AI 上下文打包。
 - 支持 Windows 离线多语种并行拼写检查与 macOS 原生系统拼写检查、KaTeX 数学公式，以及 Mermaid、PlantUML、Flowchart 和 Vega-Lite 图表。
 - 支持专注模式、打字机模式和带语法高亮的源码模式。
 - 提供 Light / Dark / Paper 主题、语法高亮和可配置快捷键。
@@ -51,7 +52,7 @@ Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用
 | macOS Intel         | `inkiva-mac-x64-<version>.dmg`       |
 | macOS Apple Silicon | `inkiva-mac-arm64-<version>.dmg`     |
 
-> **macOS 提示：** 当前 macOS 安装包尚未签名与公证。将 `Inkiva.app` 拖入 `/Applications` 后，请在终端执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行；完整说明见[中文安装说明](https://www.inkiva.net/docs/zh-CN/installation/)。
+> **macOS 提示：** 当前 macOS 安装包尚未签名与公证。首次全新安装将 `Inkiva.app` 拖入 `/Applications` 后，请在终端执行一次 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行；安装到位后，后续版本支持应用内 SHA-256 校验覆盖更新。完整说明见[中文安装说明](https://www.inkiva.net/docs/zh-CN/installation/)。
 
 Inkiva 目前仍在积极开发中；当前正式发布目标明确为 Windows x64、macOS Intel 和 macOS Apple Silicon。
 

@@ -88,7 +88,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '2. Platforms & Signing',
       inkiva: {
         lead: 'Windows x64 · macOS',
-        sub: 'Intel & Apple Silicon; macOS unsigned (xattr quarantine removal); no Linux'
+        sub: 'Intel & Apple Silicon; macOS unsigned (one-time xattr on fresh install, SHA-256 in-app updates after); no Linux'
       },
       typora: { lead: 'Windows, macOS, Linux', sub: 'Signed commercial desktop installers' },
       marktext: { lead: 'Windows, macOS, Linux', sub: 'Community builds across Win / Mac / Linux' }
@@ -97,7 +97,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '2. 桌面平台与签名',
       inkiva: {
         lead: 'Windows x64 · macOS',
-        sub: '支持 Intel / Apple Silicon；macOS 未签名需执行 xattr 放行；暂不支持 Linux'
+        sub: '支持 Intel / Apple Silicon；macOS 未签名（首次安装需 xattr 放行一次，后续支持应用内 SHA-256 覆盖更新）；暂不支持 Linux'
       },
       typora: { lead: 'Windows / macOS / Linux', sub: '官方签名商业桌面安装包' },
       marktext: { lead: 'Windows / macOS / Linux', sub: '提供三大桌面系统社区构建包' }
@@ -108,8 +108,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '3. Win Multi-Tabs & Split',
       inkiva: {
-        lead: 'Native tabs + Split View',
-        sub: 'Built-in multi-tab bar and two-pane editing on Windows & macOS'
+        lead: 'Native tabs + Read-only Split',
+        sub: 'Multi-tab bar, drag-to-split right preview pane & Reopen Closed Tab (Ctrl/Cmd+Shift+T)'
       },
       typora: { lead: 'No native Windows tabs', sub: 'Window-based workflow on Windows (Issue #638)' },
       marktext: { lead: 'Native multi-tabs', sub: 'Built-in tab bar across documents' }
@@ -117,8 +117,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '3. Win 多标签与分屏',
       inkiva: {
-        lead: '原生多标签 + 双栏分屏',
-        sub: 'Windows 与 macOS 均内置多标签页与双栏并排编辑'
+        lead: '原生多标签 + 预览分屏',
+        sub: '内置多标签页、拖拽至右侧只读预览分屏与误关标签恢复（Ctrl/Cmd+Shift+T）'
       },
       typora: { lead: 'Windows 无原生多标签', sub: '以独立窗口为主（官方请求 Issue #638）' },
       marktext: { lead: '原生多标签页', sub: '支持同窗口多标签切换' }
@@ -130,7 +130,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '4. Long-Form Section Folding',
       inkiva: {
         lead: 'H1–H6 persistent folding',
-        sub: 'Collapse body headings across sessions with Fold/Unfold All commands'
+        sub: 'Persistent body folding, fold shortcuts with Outline sync & zero-mutation live heading numbers'
       },
       typora: { lead: 'Outline folding only', sub: 'No in-document body section folding (#499)' },
       marktext: { lead: 'Session-only body folding', sub: 'Resets when tabs close (PR #6060)' }
@@ -139,7 +139,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '4. 长文正文折叠',
       inkiva: {
         lead: 'H1–H6 跨会话持久化',
-        sub: '支持正文标题折叠记忆与一键全折 / 全展'
+        sub: '支持正文折叠跨会话记忆、折叠快捷键与大纲双向同步、正文实时标题编号（不污染源码）'
       },
       typora: { lead: '仅大纲侧栏折叠', sub: '不支持正文区域折叠（Issue #499）' },
       marktext: { lead: '仅标签页存活期折叠', sub: '关闭标签后折叠状态重置（PR #6060）' }
@@ -211,7 +211,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '7. PDF & HTML Delivery',
       inkiva: {
         lead: 'Paginated PDF + Single-file HTML',
-        sub: 'LaTeX-free PDF preview, auto page numbers, Base64 HTML, clean rich copy'
+        sub: 'LaTeX-free PDF preview, auto page numbers, Base64 HTML, <figure> image captions & clean rich copy'
       },
       typora: {
         lead: 'PDF header/footer, no preview',
@@ -226,7 +226,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '7. PDF 与 HTML 交付',
       inkiva: {
         lead: '分页 PDF 预览 + 单文件 HTML',
-        sub: '免 LaTeX 分页预览与同产物保存、Base64 离线 HTML、干净富文本复制'
+        sub: '免 LaTeX 分页预览与自动页码、Base64 离线 HTML、<figure> 独立图注导出与干净富文本复制'
       },
       typora: {
         lead: '支持页眉页脚但无分页预览',
@@ -277,7 +277,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '9. Multi-File & Bilingual Writing',
       inkiva: {
         lead: 'Folder Replace + Multi-lang Spell',
-        sub: 'Grouped Diff batch replace + offline simultaneous multi-language spellcheck'
+        sub: 'Grouped Diff batch replace, dotfiles toggle, one-click CLI PATH (--wait/stdin) & offline multi-lang spellcheck'
       },
       typora: {
         lead: 'No folder-wide replace',
@@ -289,7 +289,7 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
       label: '9. 跨文件替换与双语拼写',
       inkiva: {
         lead: '目录级批量替换 + 多语拼写',
-        sub: '分组 Diff 预览与保护快照 + 本地离线多语种并行拼写检查'
+        sub: '分组 Diff 批量替换、侧栏点目录开关、一键 CLI PATH（--wait/管道）与本地离线多语拼写'
       },
       typora: {
         lead: '不支持目录级批量替换',
@@ -392,12 +392,12 @@ const SHARED_FAQS_EN: readonly ComparisonFaqItem[] = [
   {
     question: 'Does Inkiva support Linux, and how do I open the unsigned macOS build?',
     answer:
-      'Linux is not a current Inkiva release target—use Typora or MarkText on Linux. On macOS, because builds are currently unsigned, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` after dragging the app into /Applications (never disable Gatekeeper globally).'
+      'Linux is not a current Inkiva release target—use Typora or MarkText on Linux. On macOS, because builds are currently unsigned, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` once after dragging the app into /Applications for a fresh install (never disable Gatekeeper globally); subsequent updates from /Applications support Inkiva\'s SHA-256 verified in-app updater.'
   },
   {
     question: 'Does Inkiva work offline, and does it include cloud sync or AI?',
     answer:
-      'Inkiva is 100% local and offline-first: there is no user account, no built-in cloud sync, and no built-in AI writing assistant.'
+      'Inkiva is 100% local and offline-first: there is no user account, no built-in cloud sync, and no built-in AI chat sidebar. Instead, it offers local AI workflow helpers—lossless AI paste cleanup, zero-pollution review annotations with Review Prompt copy, offline token estimation, CLI --wait/stdin, and multi-doc Context Bundle packaging.'
   }
 ]
 
@@ -419,12 +419,12 @@ const SHARED_FAQS_ZH: readonly ComparisonFaqItem[] = [
   {
     question: '是否支持 Linux？macOS 未签名安装包如何安全打开？',
     answer:
-      '当前正式发布目标仅含 Windows x64 与 macOS，不支持 Linux。macOS 安装包当前未签名，拖入 /Applications 后请在终端执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行（严禁全局关闭 Gatekeeper）。'
+      'Inkiva 当前暂不支持 Linux，Linux 用户可继续使用 Typora 或 MarkText。macOS 安装包当前尚未签名，首次全新安装拖入 /Applications 后请在终端执行一次 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` 放行（切勿全局关闭 Gatekeeper）；安装到位后后续版本可直接在应用内通过 SHA-256 校验覆盖更新。'
   },
   {
     question: '是否完全离线可用？有没有云同步或内置 AI？',
     answer:
-      '纯本地离线优先设计：无账号体系、无官方云同步、无内置 AI 服务，所有文档内容保留在本地设备中。'
+      'Inkiva 坚持 100% 本地离线优先，没有账号体系、云同步或内置 AI 聊天框；同时提供面向外部 AI 工具的本地工作流能力，包括 AI 粘贴无损清洗、零污染审阅批注与 Review Prompt 导出、离线 Token 估算、CLI --wait/管道及跨文档 Context Bundle 打包。'
   }
 ]
 

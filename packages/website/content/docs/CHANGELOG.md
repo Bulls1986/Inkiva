@@ -1,3 +1,71 @@
+## v0.12.0 — AI-era bidirectional Markdown workflow & macOS in-app overwrite updater
+
+Published 2026-12-12.
+
+### English
+
+**Features**
+
+- **macOS in-app overwrite updater (`BL-045`, PR #369, #374)**:
+  - Added a 5-state in-app update flow (`Update now` → downloading → SHA-256 verification & extraction → ready to restart → error/fallback) for macOS Intel and Apple Silicon builds.
+  - Downloads the official release archive, verifies its SHA-256 checksum against release metadata, replaces `/Applications/Inkiva.app` in place, and restarts safely with unsaved-document protection.
+  - Automatically falls back to manual download guidance when Inkiva is launched from a read-only DMG, App Translocation, or non-writable directory.
+- **Lossless AI paste normalizer (`BL-041`, PR #370, #373)**:
+  - Added an offline AI paste detection and cleanup engine (built on `ContentPipelineRegistry`) paired with a non-blocking toast offering **Fix now**, **Ignore**, and single-step **Undo**.
+  - Normalizes common AI-copied artifacts—invisible whitespace, LaTeX delimiters (`\(...\)` / `\[...\]`), broken table lines, and AI citation markers—while preserving fenced code blocks, inline code, and URLs untouched.
+- **CLI `$EDITOR --wait`, `stdin` pipe & `--from-clipboard` (`BL-042`, PR #368)**:
+  - Added `-w, --wait` so Inkiva works as a blocking `$EDITOR` for terminal and AI coding workflows (such as Claude Code `Ctrl+G` or Git commit/draft editing).
+  - Added `-` to read Markdown directly from `stdin` (e.g., `claude -p "draft" | inkiva -`) and `--from-clipboard` to open clipboard text immediately as an untitled draft.
+- **Zero-pollution inline review annotations & Review Prompt export (`BL-038`, PR #366, #371)**:
+  - Added local sidecar review annotations (`Edit`, `Delete`, `Question`) stored exclusively in Inkiva's application data directory via `SidecarMetadataStore`—adding zero markup to `.md` files and zero tracking files to Git repositories.
+  - Added L1–L5 sliding-window reanchoring across external edits, a read-only highlight overlay, and a right-side **Review Annotations** panel with status filters (`All` / `Open` / `Resolved` / `Orphaned`) and one-click **Copy Review Prompt** to feed structured revision instructions back to AI tools.
+- **Multi-document & cross-section AI Context Bundle (`BL-043`, PR #372)**:
+  - Added the **AI Context Bundle** drawer backed by a read-only workspace bridge (`CapabilityBridge`), letting you pick workspace Markdown files or specific heading sections, track an offline token budget with per-file breakdown, optionally strip frontmatter/comments, preview the bundled directory tree, and copy a clean prompt-ready bundle in one click.
+- **Status-bar offline token estimator & Go to Line (`BL-037`, PR #373)**:
+  - Added an idle-scheduled offline heuristic token count pill in the status bar (click to copy `path:line` reference for AI tools) and a **Go to Line…** dialog supporting `line` and `line:column` navigation.
+- **Shared `@inkiva/doc-core` & 6 minimal extension contracts (`PR-W1-1`, PR #367)**:
+  - Extracted pure Node.js Markdown outline, stripping, token estimation, and context bundling into `@inkiva/doc-core` alongside 6 minimal extension contracts (`DocumentReadPort`, `DocumentEventBus`, `SidecarMetadataStore`, `ContentPipelineRegistry`, `ContributionRegistry`, `CapabilityBridge`) guarded by automated architecture boundary tests.
+
+**Compatibility and release**
+
+- Markdown files remain the source of truth; existing `preferences.json` profiles require no manual migration.
+- Official desktop packages are published for Windows x64 and macOS Intel / Apple Silicon.
+- Windows builds remain unsigned until SignPath Foundation approval and signing credentials are activated; WinGet and Scoop packages are not yet published.
+- **macOS installation & update note**: macOS builds remain unsigned and not notarized (no Developer ID). **For an initial fresh installation**, drag `Inkiva.app` into `/Applications` and run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` once in Terminal (or `xattr -cr /Applications/Inkiva.app` when there are no permission conflicts) if Gatekeeper blocks launch or reports the app as damaged; do not disable Gatekeeper globally. Once installed in a writable `/Applications` directory, subsequent releases can use Inkiva's in-app SHA-256 verified overwrite updater. See the [Installation guide](end-user/INSTALLATION.md) or the [v0.12.0 release page](https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0).
+
+---
+
+### 中文（简体中文）
+
+**核心新特性**
+
+- **macOS 应用内一键覆盖更新（`BL-045`，PR #369、#374）**：
+  - 为 macOS Intel 与 Apple Silicon 版本新增 5 态应用内更新流（**立即更新** → 下载进度 → SHA-256 校验与解压 → 准备重启 → 异常/降级提示）。
+  - 自动下载官方发布归档、核验 SHA-256 校验和并在本地覆盖替换 `/Applications/Inkiva.app`，重启前保留未保存文档保护提示。
+  - 当应用运行在只读 DMG、App Translocation 或无写权限目录时，自动降级为提示移至 `/Applications` 或前往发布页手动下载。
+- **AI 粘贴无损清洗（`BL-041`，PR #370、#373）**：
+  - 新增离线 AI 粘贴格式检测与清洗引擎（基于 `ContentPipelineRegistry`）及非阻塞轻浮条，支持**一键修复**、**忽略**与单步**撤销**。
+  - 精准清理 AI 复制文本中常见的不可见空白、LaTeX 公式定界符（`\(...\)` / `\[...\]`）、断行表格与 AI 引用角标，同时严格保护代码块、行内代码与 URL 不被误改。
+- **CLI `$EDITOR --wait`、`stdin` 管道与 `--from-clipboard`（`BL-042`，PR #368）**：
+  - 新增 `-w, --wait` 阻塞等待模式，可直接作为终端与 AI 编程工具（如 Claude Code `Ctrl+G`、Git 提交/草稿编辑）的外部 `$EDITOR`。
+  - 新增 `-` 标准输入管道（如 `claude -p "draft" | inkiva -`）与 `--from-clipboard` 参数，将剪贴板内容瞬间作为未命名草稿打开精修。
+- **本地零污染行内审阅批注与一键复制 Review Prompt（`BL-038`，PR #366、#371）**：
+  - 通过 `SidecarMetadataStore` 将审阅批注（**修改** / **删除** / **疑问**）独立存放在应用数据目录，对 `.md` 源码零侵入、对 Git 仓库零额外文件污染。
+  - 内置 L1–L5 滑窗重锚定算法应对外部改写，提供编辑器只读高亮装饰层与右侧**审阅批注**面板，支持按状态筛选（全部 / 未解决 / 已解决 / 孤立）与**一键复制 Review Prompt**，方便将修改意见结构化回传给 AI 工具。
+- **多文档/跨章节 AI 上下文打包器（`BL-043`，PR #372）**：
+  - 新增 **AI 上下文打包** 抽屉（基于只读 `CapabilityBridge` 工作区桥接），支持勾选工作区 Markdown 文件或按标题选取指定章节、实时查看离线 Token 预算与分文件占比、可选剥离 Frontmatter / 注释、预览打包目录树，并**一键复制 Context Bundle**。
+- **状态栏离线 Token 估算与跳转到行（`BL-037`，PR #373）**：
+  - 状态栏新增空闲帧调度的离线启发式 Token 估算（点击可快速复制 `路径:行号` 引用），并新增**跳转到行…** 弹窗（支持 `行号` 与 `行:列` 跳转）。
+- **纯 Node 共享核 `@inkiva/doc-core` 与 6 类最小扩展契约（`PR-W1-1`，PR #367）**：
+  - 将大纲解析、内容剥离、Token 估算与上下文打包抽离为纯 Node 共享包 `@inkiva/doc-core`，同步落地 6 类最小扩展契约与自动化边界门禁，为后续轻量插件与独立 CLI/MCP 演进奠定底座。
+
+**兼容性与发布说明**
+
+- Markdown 文件始终作为唯一事实来源；现有 `preferences.json` 配置与本地文档无需手动迁移。
+- 正式桌面安装包覆盖 Windows x64 与 macOS Intel / Apple Silicon。
+- Windows 安装包在 SignPath Foundation 审批与签名凭据激活前仍为未签名版本；WinGet 与 Scoop 尚待外部提审，本版本尚未上架。
+- **macOS 安装与更新说明**：macOS 构建当前仍未签名与公证（无 Developer ID）。**首次全新安装**将 `Inkiva.app` 拖入 `/Applications` 后，如 Gatekeeper 拦截启动或提示「已损坏」，仍需在终端执行一次 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app`（无权限冲突时 `xattr -cr /Applications/Inkiva.app` 亦可）放行，切勿全局关闭 Gatekeeper。安装到可写 `/Applications` 目录后，后续版本可直接使用应用内 SHA-256 校验覆盖更新。详见[中文安装说明](zh-CN/installation.md)或 [v0.12.0 发布页](https://github.com/Bulls1986/Inkiva/releases/tag/v0.12.0)。
+
 ## v0.11.0 — External hot-reload & read-only lock, external diff review/rollback, CLI PATH UI & editor polish
 
 Published 2026-12-12.

@@ -26,6 +26,6 @@ sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app
 
 在对应版本发布页查找 `SHA256SUMS.txt`，校验安装包摘要是否匹配。不要只根据文件名判断安装包真伪。
 
-升级前保存并备份正在编辑的文档。可使用应用内更新检查或手动下载新版；更新不应改变普通 Markdown 文件格式。针对已安装旧版直接升级的完整实机矩阵尚未被声明为全部通过。
+升级前保存并备份正在编辑的文档。可使用应用内更新检查或手动下载新版；更新不应改变普通 Markdown 文件格式。在 macOS 上，将 `Inkiva.app` 安装到可写 `/Applications` 目录后，后续版本支持应用内 SHA-256 校验覆盖更新与未保存文档保护重启（若从只读 DMG 或 App Translocation 启动，则自动降级提示手动下载）；**首次全新安装**仍需按上文执行一次 `xattr` 放行。针对已安装旧版直接升级的完整实机矩阵尚未被声明为全部通过。
 
 完整安装、卸载、校验命令参考[英文安装说明](https://www.inkiva.net/docs/installation/)。正在从其他 Markdown 编辑器迁移？查看 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 及 [Inkiva vs MarkText 专项对比](/zh-CN/compare/marktext/)。

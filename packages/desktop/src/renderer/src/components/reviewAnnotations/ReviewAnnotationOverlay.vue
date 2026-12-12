@@ -119,4 +119,11 @@ const handleSelect = (item: ReviewAnnotation): void => {
 .review-overlay-badge.is-orphaned {
   border-style: dashed;
 }
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 </style>

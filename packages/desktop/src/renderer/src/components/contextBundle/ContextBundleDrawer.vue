@@ -720,7 +720,7 @@ onBeforeUnmount(() => {
 .context-bundle-drawer__progress-track {
   height: 6px;
   border-radius: 999px;
-  background: rgba(128, 128, 128, 0.18);
+  background: var(--border-subtle);
   overflow: hidden;
 }
 
