@@ -1,0 +1,22 @@
+{
+  "name": "@inkiva/mcp",
+  "version": "0.1.0",
+  "description": "Read-only stdio MCP server for Inkiva markdown workspaces",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "bin": {
+    "inkiva-mcp": "./dist/index.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@inkiva/doc-core": "workspace:*"
+  }
+}

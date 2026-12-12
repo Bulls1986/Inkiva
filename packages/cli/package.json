@@ -1,0 +1,23 @@
+{
+  "name": "@inkiva/cli",
+  "version": "0.1.0",
+  "description": "Standalone Markdown CLI and MCP installer for Inkiva",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "bin": {
+    "inkiva-cli": "./dist/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/cli.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@inkiva/doc-core": "workspace:*",
+    "@inkiva/mcp": "workspace:*"
+  }
+}
