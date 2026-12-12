@@ -39,7 +39,7 @@
     "test:arch:muya-types": "node --test scripts/muya-public-type-boundary.test.mjs",
     "test:arch:recovery-history": "node --test scripts/recovery-history-boundary.test.mjs",
     "test:arch:doc-core": "node --test scripts/doc-core-boundary.test.mjs",
-    "typecheck": "pnpm test:arch:muya-types && pnpm test:arch:recovery-history && pnpm test:arch:doc-core && pnpm --filter @muyajs/core build:types && pnpm --filter inkiva typecheck",
+    "typecheck": "pnpm test:arch:muya-types && pnpm test:arch:recovery-history && pnpm test:arch:doc-core && tsc -p packages/doc-core/tsconfig.json --noEmit && pnpm --filter @muyajs/core build:types && pnpm --filter inkiva typecheck",
     "typecheck:watch": "pnpm --filter inkiva typecheck:watch",
     "check": "pnpm lint && pnpm typecheck",
     "gen-third-party": "tsx scripts/generateThirdPartyLicense.ts",

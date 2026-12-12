@@ -28,13 +28,26 @@ export function assertRelativePathWithinRoot(
   return segments.join('/')
 }
 
+const utf8Encoder = new TextEncoder()
+
+/**
+ * Renderer-side CapabilityBridge wrapper.
+ * Enforces lexical relative-path validation and a returned UTF-8 byte-size fallback.
+ * Main-process adapters MUST still enforce `fs.realpath` root containment (anti-symlink escape)
+ * and `stat.size <= MAX_WORKSPACE_FILE_BYTES` before reading files from disk.
+ */
 export function createCapabilityBridge(adapter: CapabilityBridge): CapabilityBridge {
   return {
     getWorkspaceRoot: () => adapter.getWorkspaceRoot(),
 
     async listWorkspaceMarkdownFiles(): Promise<WorkspaceMarkdownFileEntry[]> {
       const entries = await adapter.listWorkspaceMarkdownFiles()
-      return entries.filter((entry) => entry.sizeBytes <= MAX_WORKSPACE_FILE_BYTES)
+      return entries.filter(
+        (entry) =>
+          Number.isFinite(entry.sizeBytes) &&
+          entry.sizeBytes >= 0 &&
+          entry.sizeBytes <= MAX_WORKSPACE_FILE_BYTES
+      )
     },
 
     async readWorkspaceFile(
@@ -45,7 +58,11 @@ export function createCapabilityBridge(adapter: CapabilityBridge): CapabilityBri
         throw new Error('Workspace root is not available')
       }
       const safeRelative = assertRelativePathWithinRoot(root, relativePath)
-      return adapter.readWorkspaceFile(safeRelative)
+      const res = await adapter.readWorkspaceFile(safeRelative)
+      if (utf8Encoder.encode(res.content).byteLength > MAX_WORKSPACE_FILE_BYTES) {
+        throw new Error(`Workspace file exceeds ${MAX_WORKSPACE_FILE_BYTES} bytes: ${safeRelative}`)
+      }
+      return res
     }
   }
 }

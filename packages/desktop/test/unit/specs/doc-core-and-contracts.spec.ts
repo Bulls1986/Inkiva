@@ -151,6 +151,9 @@ describe('@inkiva/doc-core & 6 minimal extension contracts', () => {
       getWorkspaceRoot: async() => '/repo',
       listWorkspaceMarkdownFiles: async() => [
         { relativePath: 'ok.md', sizeBytes: 100, mtimeMs: 1 },
+        { relativePath: 'neg.md', sizeBytes: -1, mtimeMs: 1 },
+        { relativePath: 'nan.md', sizeBytes: Number.NaN, mtimeMs: 1 },
+        { relativePath: 'inf.md', sizeBytes: Number.POSITIVE_INFINITY, mtimeMs: 1 },
         { relativePath: 'huge.md', sizeBytes: MAX_WORKSPACE_FILE_BYTES + 1, mtimeMs: 1 }
       ],
       readWorkspaceFile: readMock
@@ -159,10 +162,16 @@ describe('@inkiva/doc-core & 6 minimal extension contracts', () => {
     const files = await bridge.listWorkspaceMarkdownFiles()
     expect(files.map((f) => f.relativePath)).toEqual(['ok.md'])
     await expect(bridge.readWorkspaceFile('../escape.md')).rejects.toThrow(/traversal/i)
+    await expect(bridge.readWorkspaceFile('a/./b.md')).rejects.toThrow(/traversal/i)
     await expect(bridge.readWorkspaceFile('docs/ok.md')).resolves.toEqual({
       relativePath: 'docs/ok.md',
       content: 'ok'
     })
+
+    // CJK 3-byte UTF-8 expansion: character length < MAX_WORKSPACE_FILE_BYTES, UTF-8 byte length > MAX_WORKSPACE_FILE_BYTES
+    const oversizedUtf8 = '中'.repeat(Math.floor(MAX_WORKSPACE_FILE_BYTES / 3) + 10)
+    readMock.mockResolvedValueOnce({ relativePath: 'docs/cjk-huge.md', content: oversizedUtf8 })
+    await expect(bridge.readWorkspaceFile('docs/cjk-huge.md')).rejects.toThrow(/exceeds/i)
   })
 
   it('SidecarMetadataPort scopes operations to its namespace', async() => {

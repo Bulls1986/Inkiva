@@ -5,8 +5,14 @@ import { estimateTokensHeuristic } from './tokens'
 import type { ContextBundleFileInput, ContextBundleOptions, ContextBundleResult } from './types'
 
 const normalizePath = (raw: string): string => {
-  const p = raw.replace(/\\/g, '/').replace(/^\.\//, '').trim()
-  if (!p || p.startsWith('/') || p.includes('\0') || p.split('/').some((s) => !s || s === '..')) {
+  const p = raw.replace(/\\/g, '/').trim()
+  if (
+    !p ||
+    p.startsWith('/') ||
+    /^[a-zA-Z]:/.test(p) ||
+    p.includes('\0') ||
+    p.split('/').some((s) => !s || s === '.' || s === '..')
+  ) {
     throw new Error(`Unsafe relativePath: ${raw}`)
   }
   return p
@@ -79,7 +85,7 @@ export function buildContextBundle(
       for (const s of e.segs) {
         const lines = s.endLine > s.startLine ? `L${s.startLine}-L${s.endLine}` : `L${s.startLine}`
         const title = s.title ? ` section="${escXml(s.title)}"` : ''
-        out.push(`<file path="${escXml(e.relativePath)}" lines="${lines}"${title}>`, s.content.replace(/<\/file>/g, '<\\/file>'), '</file>')
+        out.push(`<file path="${escXml(e.relativePath)}" lines="${lines}"${title}>`, s.content.replace(/<\/(file|context_bundle)>/gi, '<\\/$1>'), '</file>')
       }
     }
     out.push('</context_bundle>')

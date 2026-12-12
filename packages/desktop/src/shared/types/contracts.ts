@@ -119,6 +119,8 @@ export interface ContributionRegistry {
 }
 
 // 6. CapabilityBridge (read-only workspace whitelist & controlled main-process facade)
+// Responsibility boundary: renderer wrapper enforces lexical path & returned UTF-8 byte-cap fallback;
+// main-process adapter MUST verify fs.realpath root containment (no symlink escape) and stat.size cap before reading.
 export interface WorkspaceMarkdownFileEntry {
   relativePath: string
   sizeBytes: number

@@ -33,10 +33,10 @@ export function estimateTokensHeuristic(text: string): TokenEstimateResult {
     if (code < 0x80) {
       const kind = ASCII_KIND[code]
       if (kind === 1) {
-        inWs = false
+        if (inWs) inWs = false
         asciiWordChars++
       } else if (kind === 0) {
-        inWs = false
+        if (inWs) inWs = false
         symbolChars++
       } else {
         if (kind === 3) lineCount++
@@ -46,15 +46,15 @@ export function estimateTokensHeuristic(text: string): TokenEstimateResult {
         }
       }
     } else {
-      inWs = false
+      if (inWs) inWs = false
       if (
-        (code >= 0x4e00 && code <= 0x9fff) ||
-        (code >= 0x3400 && code <= 0x4dbf) ||
-        (code >= 0x3040 && code <= 0x30ff) ||
-        (code >= 0xac00 && code <= 0xd7af) ||
-        (code >= 0x3000 && code <= 0x303f) ||
-        (code >= 0xf900 && code <= 0xfaff) ||
-        (code >= 0xff00 && code <= 0xffef)
+        code >= 0x3000 &&
+        ((code <= 0x30ff) ||
+          (code >= 0x3400 && code <= 0x4dbf) ||
+          (code >= 0x4e00 && code <= 0x9fff) ||
+          (code >= 0xac00 && code <= 0xd7af) ||
+          (code >= 0xf900 && code <= 0xfaff) ||
+          (code >= 0xff00 && code <= 0xffef))
       ) {
         cjkChars++
       } else {
