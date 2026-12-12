@@ -428,28 +428,89 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', handleDocumentKeyDown, false)
   disposeDictListener?.()
   disposeDictListener = null
-  if (tokenEstimateTimer) {
-    clearTimeout(tokenEstimateTimer)
-    tokenEstimateTimer = null
-  }
+  clearScheduledTokenEstimate()
   if (copiedPathRefTimer) {
     clearTimeout(copiedPathRefTimer)
     copiedPathRefTimer = null
   }
 })
 
+const TOKEN_CACHE_MAX_ENTRIES = 32
+const TOKEN_ESTIMATE_DEBOUNCE_MS = 350
+const TOKEN_ESTIMATE_IDLE_TIMEOUT_MS = 1000
+
 const estimatedTokens = ref(0)
 const copiedPathRef = ref(false)
+const tokenEstimateCache = new Map<string, { markdown: string; tokens: number }>()
 let tokenEstimateTimer: ReturnType<typeof setTimeout> | null = null
+let tokenEstimateIdleId: number | null = null
+let tokenEstimateFallbackTimer: ReturnType<typeof setTimeout> | null = null
 let copiedPathRefTimer: ReturnType<typeof setTimeout> | null = null
 
+const clearScheduledTokenEstimate = (): void => {
+  if (tokenEstimateTimer !== null) {
+    clearTimeout(tokenEstimateTimer)
+    tokenEstimateTimer = null
+  }
+  if (tokenEstimateIdleId !== null) {
+    if (typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(tokenEstimateIdleId)
+    }
+    tokenEstimateIdleId = null
+  }
+  if (tokenEstimateFallbackTimer !== null) {
+    clearTimeout(tokenEstimateFallbackTimer)
+    tokenEstimateFallbackTimer = null
+  }
+}
+
+const setTokenEstimateCache = (tabId: string, markdown: string, tokens: number): void => {
+  if (tokenEstimateCache.has(tabId)) {
+    tokenEstimateCache.delete(tabId)
+  } else if (tokenEstimateCache.size >= TOKEN_CACHE_MAX_ENTRIES) {
+    const oldestKey = tokenEstimateCache.keys().next().value
+    if (oldestKey !== undefined) {
+      tokenEstimateCache.delete(oldestKey)
+    }
+  }
+  tokenEstimateCache.set(tabId, { markdown, tokens })
+}
+
 watch(
-  () => currentFile.value?.markdown ?? '',
-  (markdown) => {
-    if (tokenEstimateTimer) clearTimeout(tokenEstimateTimer)
+  [
+    () => currentFile.value?.id ?? '__default__',
+    () => currentFile.value?.markdown ?? ''
+  ],
+  ([tabId, markdown]) => {
+    clearScheduledTokenEstimate()
+    const cached = tokenEstimateCache.get(tabId)
+    if (cached && cached.markdown === markdown) {
+      tokenEstimateCache.delete(tabId)
+      tokenEstimateCache.set(tabId, cached)
+      estimatedTokens.value = cached.tokens
+      return
+    }
     tokenEstimateTimer = setTimeout(() => {
-      estimatedTokens.value = estimateTokensHeuristic(markdown).tokens
-    }, 300)
+      tokenEstimateTimer = null
+      const runEstimate = (): void => {
+        tokenEstimateIdleId = null
+        tokenEstimateFallbackTimer = null
+        const tokens = estimateTokensHeuristic(markdown).tokens
+        setTokenEstimateCache(tabId, markdown, tokens)
+        const activeTabId = currentFile.value?.id ?? '__default__'
+        const activeMarkdown = currentFile.value?.markdown ?? ''
+        if (activeTabId === tabId && activeMarkdown === markdown) {
+          estimatedTokens.value = tokens
+        }
+      }
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        tokenEstimateIdleId = window.requestIdleCallback(() => {
+          runEstimate()
+        }, { timeout: TOKEN_ESTIMATE_IDLE_TIMEOUT_MS })
+      } else {
+        tokenEstimateFallbackTimer = setTimeout(runEstimate, 0)
+      }
+    }, TOKEN_ESTIMATE_DEBOUNCE_MS)
   },
   { immediate: true }
 )
