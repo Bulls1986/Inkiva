@@ -247,7 +247,7 @@ test.describe('diagram via quick-insert menu', () => {
         expect(md).toContain('A-->B');
     });
 
-    test('inserting a vega-lite diagram from the slash menu renders an <svg>', async ({ page }) => {
+    test('inserting a vega-lite diagram from the slash menu renders a graceful fallback card', async ({ page }) => {
         await openQuickInsert(page, 'vega');
 
         // Click the diagram entry — `data-label="diagram vega-lite"`.
@@ -259,18 +259,10 @@ test.describe('diagram via quick-insert menu', () => {
 
         // The empty quick-inserted diagram serializes as a vega-lite fence with
         // `meta.lang: 'json'` (buildDiagramBlock) before any body is authored.
-        // The in-place replace settles a tick after the DOM node mounts, so
-        // poll the serialized markdown rather than reading it once.
         await expect
             .poll(() => page.evaluate(() => window.muya!.getMarkdown()))
             .toContain('```vega-lite');
 
-        // Author the JSON body on the freshly-inserted code block — typing it
-        // key-by-key would trip the editor's `{`/`"` auto-pair. The caret was
-        // placed in the diagram's code editor on insert, so its `outContainer`
-        // is the diagram block and `attachments.head` is the live preview;
-        // writing the text then calling `preview.update(text)` is exactly the
-        // path the engine's own `_updatePreviewIfHave` runs on every keystroke.
         const spec = JSON.stringify({
             $schema: 'https://vega.github.io/schema/vega-lite/v5.json',
             data: { values: [{ a: 'A', b: 28 }, { a: 'B', b: 55 }, { a: 'C', b: 43 }] },
@@ -289,17 +281,15 @@ test.describe('diagram via quick-insert menu', () => {
             block!.outContainer?.attachments?.head?.update(text);
         }, spec);
 
-        // Vega-Lite renders asynchronously to an `<svg>` with mark elements.
-        const svg = page.locator(`${editor.diagramPreview} svg`).first();
-        await expect(svg).toBeAttached({ timeout: 15_000 });
+        // Unregistered Tier 2 vega-lite renders a readable fallback card.
+        const fallback = page.locator(`${editor.diagramPreview} .mu-diagram-fallback`).first();
+        await expect(fallback).toBeAttached({ timeout: 15_000 });
         await page.evaluate(() => {
             window.muya!.editor.activeContentBlock = null;
         });
-        await expect(svg).toBeVisible({ timeout: 15_000 });
-        await expect.poll(() => page.evaluate(() => {
-            const root = document.querySelector('.mu-diagram-preview svg');
-            return root ? root.querySelectorAll('path, rect').length : 0;
-        })).toBeGreaterThan(0);
+        await expect(fallback).toBeVisible({ timeout: 15_000 });
+        await expect(fallback).toContainText('vega-lite');
+        await expect(fallback).toContainText('"mark":"bar"');
 
         // The fence language round-trips back to ```vega-lite carrying the body.
         const md = await page.evaluate(() => window.muya!.getMarkdown());

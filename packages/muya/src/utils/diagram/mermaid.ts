@@ -68,8 +68,12 @@ export function renderMermaid(
         mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
+            layout: 'dagre',
+            state: {
+                layout: 'dagre',
+            },
             theme: theme as MermaidConfig['theme'],
-        });
+        } as MermaidConfig);
 
         const id = getNextRenderId();
         try {

@@ -1,19 +1,31 @@
-import { resolve } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import libAssetsPlugin from '@laynezh/vite-plugin-lib-assets';
 import dts from 'vite-plugin-dts';
 import { defineConfig } from 'vitest/config';
 
 import pkg from './package.json';
 
+const require = createRequire(import.meta.url);
+const mermaidCoreChunksDir = resolve(dirname(require.resolve('mermaid')), 'chunks/mermaid.core');
+const mermaidDagreChunkFile = readdirSync(mermaidCoreChunksDir).find(
+    file => file.startsWith('dagre-') && file.endsWith('.mjs'),
+);
+const mermaidDagreChunkPath = mermaidDagreChunkFile
+    ? resolve(mermaidCoreChunksDir, mermaidDagreChunkFile)
+    : null;
+const MERMAID_ELK_CHUNK_RE = /[/\\]mermaid[/\\]dist[/\\]chunks[/\\]mermaid\.core[/\\]elk-[^/\\]+\.mjs$/;
+const VIRTUAL_MERMAID_ELK_ID = '\0inkiva:mermaid-elk-stub';
 // eslint-disable-next-line node/prefer-global/process
-const dirname = process.cwd();
+const rootDir = process.cwd();
 
 export default defineConfig({
     build: {
         target: 'chrome70',
         outDir: 'lib',
         lib: {
-            entry: resolve(dirname, 'src/index.ts'),
+            entry: resolve(rootDir, 'src/index.ts'),
             name: pkg.name,
             fileName: format => `${format}/index.js`,
             formats: ['es', 'umd', 'cjs'],
@@ -47,14 +59,17 @@ export default defineConfig({
             enforce: 'pre',
             resolveId(source, importer) {
                 if (source === '@mermaid-js/layout-elk')
-                    return '\0inkiva:mermaid-elk-stub';
+                    return VIRTUAL_MERMAID_ELK_ID;
                 if (importer && source.startsWith('./elk-') && importer.includes('mermaid'))
-                    return '\0inkiva:mermaid-elk-stub';
+                    return VIRTUAL_MERMAID_ELK_ID;
                 return null;
             },
             load(id) {
-                if (id === '\0inkiva:mermaid-elk-stub')
-                    return 'export const render = () => { throw new Error("ELK layout is not bundled in Inkiva") };';
+                if (id === VIRTUAL_MERMAID_ELK_ID || MERMAID_ELK_CHUNK_RE.test(id)) {
+                    if (mermaidDagreChunkPath)
+                        return `export { render } from ${JSON.stringify(mermaidDagreChunkPath)};`;
+                    return 'export const render = () => { throw new Error("Dagre layout fallback unavailable") };';
+                }
                 return null;
             },
         },

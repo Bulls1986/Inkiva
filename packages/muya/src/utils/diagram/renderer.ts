@@ -1,6 +1,7 @@
 import type { IDiagramMeta } from '../../state/types';
 import loadRenderer from './index';
 import { normalizeMermaidSource, renderMermaid } from './mermaid';
+import { defaultDiagramRegistry, TIER2_DIAGRAM_TYPES } from './registry';
 
 export interface IDiagramRenderOptions {
     type: IDiagramMeta['type'];
@@ -153,12 +154,7 @@ function createStagedDiagramResult(
     };
 }
 
-const TIER2_FALLBACK_TYPES = new Set<string>([
-    'vega-lite',
-    'flowchart',
-    'sequence',
-    'plantuml',
-]);
+const TIER2_TYPE_SET = new Set<string>(TIER2_DIAGRAM_TYPES);
 const DEFAULT_DIAGRAM_FALLBACK_MESSAGE = 'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.';
 
 function createFallbackDiagramResult(
@@ -231,7 +227,7 @@ export async function renderDiagram(
         renderer = await loadRenderer(type);
     }
     catch (error) {
-        if (TIER2_FALLBACK_TYPES.has(type)) {
+        if (TIER2_TYPE_SET.has(type) && !defaultDiagramRegistry.has(type)) {
             return createFallbackDiagramResult(
                 type,
                 source,
@@ -244,7 +240,7 @@ export async function renderDiagram(
     }
 
     if (!renderer || (typeof renderer === 'object' && '__diagramFallback' in renderer)) {
-        if (TIER2_FALLBACK_TYPES.has(type)) {
+        if (TIER2_TYPE_SET.has(type)) {
             return createFallbackDiagramResult(
                 type,
                 source,

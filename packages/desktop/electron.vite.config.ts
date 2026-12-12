@@ -1,4 +1,6 @@
 import { resolve, dirname } from 'path'
+import { readdirSync } from 'fs'
+import { createRequire } from 'module'
 import type { PluginOption } from 'vite'
 import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
@@ -61,8 +63,18 @@ function dedupeWoff2FontFallbacksPlugin(): PluginOption {
 const MERMAID_ELK_CHUNK_RE = /[/\\]mermaid[/\\]dist[/\\]chunks[/\\]mermaid\.core[/\\]elk-[^/\\]+\.mjs$/
 const VIRTUAL_MERMAID_ELK_ID = '\0inkiva:mermaid-elk-stub'
 
+const require = createRequire(import.meta.url)
+const mermaidCoreChunksDir = resolve(dirname(require.resolve('mermaid')), 'chunks/mermaid.core')
+const mermaidDagreChunkFile = readdirSync(mermaidCoreChunksDir).find(
+  file => file.startsWith('dagre-') && file.endsWith('.mjs')
+)
+const mermaidDagreChunkPath = mermaidDagreChunkFile
+  ? resolve(mermaidCoreChunksDir, mermaidDagreChunkFile)
+  : null
+
 /**
- * Keep Mermaid's Dagre core while excluding the ~2.6 MB ELK layout chunk.
+ * Keep Mermaid's Dagre core while delegating the ~2.6 MB ELK layout chunk
+ * to Dagre so legacy `flowchart-elk` / `layout: elk` documents still render.
  */
 function excludeMermaidElkPlugin(): PluginOption {
   return {
@@ -79,7 +91,10 @@ function excludeMermaidElkPlugin(): PluginOption {
     },
     load(id) {
       if (id === VIRTUAL_MERMAID_ELK_ID || MERMAID_ELK_CHUNK_RE.test(id)) {
-        return 'export const render = () => { throw new Error("ELK layout is not bundled in Inkiva") };'
+        if (mermaidDagreChunkPath) {
+          return `export { render } from ${JSON.stringify(mermaidDagreChunkPath)};`
+        }
+        return 'export const render = () => { throw new Error("Dagre layout fallback unavailable") };'
       }
       return null
     }

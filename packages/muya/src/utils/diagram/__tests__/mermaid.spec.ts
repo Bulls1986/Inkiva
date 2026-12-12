@@ -36,6 +36,12 @@ describe('renderMermaid', () => {
             'forest',
             'dark',
         ]);
+        expect(initialize.mock.calls[0][0]).toEqual(
+            expect.objectContaining({
+                layout: 'dagre',
+                state: { layout: 'dagre' },
+            }),
+        );
         expect(render.mock.calls.map(call => call[1])).toEqual([
             firstSource,
             secondSource,
