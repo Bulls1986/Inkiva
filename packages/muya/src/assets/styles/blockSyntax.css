@@ -709,25 +709,59 @@
     white-space: inherit;
 }
 
-.mu-code-copy {
+.mu-code-toolbar {
     position: absolute;
-    top: 0.5em;
-    right: 0.5em;
-    z-index: 1;
+    top: 6px;
+    right: 8px;
+    z-index: 2;
 
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    height: 24px;
+    padding: 0 3px;
+
+    background: var(--surface-elevated, var(--float-bg-color));
+    border: 1px solid var(--border-subtle, var(--editor-color-10));
+    border-radius: 999px;
+    opacity: 0;
+
+    transition: opacity var(--motion-fast, 120ms) ease;
+}
+
+.mu-code-block:hover .mu-code-toolbar,
+.mu-code-block:focus-within .mu-code-toolbar,
+.mu-code-toolbar:focus-within {
+    opacity: 1;
+}
+
+@media (pointer: coarse) {
+    .mu-code-toolbar {
+        opacity: 0.85;
+    }
+}
+
+.mu-code-fold,
+.mu-code-copy {
+    position: relative;
+
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
     width: 20px;
     height: 20px;
-
     padding: 0;
 
-    color: var(--icon-color);
+    color: var(--icon-secondary, var(--icon-color));
     font: inherit;
+    font-size: 11px;
+    line-height: 1;
 
     background: transparent;
     border: 0;
-    border-radius: var(--interaction-radius);
+    border-radius: 999px;
     cursor: pointer;
-    opacity: 0;
 
     transition:
         opacity var(--motion-fast, 120ms) ease,
@@ -735,44 +769,160 @@
         background-color var(--motion-fast, 120ms) ease;
 }
 
-.mu-code-copy:focus-visible {
-    outline: none;
-    box-shadow: var(--interaction-focus-ring);
+/* Standalone copy button inside frontmatter / math / diagram / html */
+.mu-code > .mu-code-copy {
+    position: absolute;
+    top: 0.5em;
+    right: 0.5em;
+    z-index: 1;
+
+    border-radius: var(--interaction-radius);
+    opacity: 0;
 }
 
-.mu-code.mu-active .mu-code-copy {
+.mu-code-fold:focus-visible,
+.mu-code-copy:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring, var(--interaction-focus-ring));
+}
+
+.mu-code.mu-active > .mu-code-copy {
     opacity: 0.5;
 }
 
+.mu-code-fold:hover,
 code.mu-code .mu-code-copy:hover {
-    color: var(--color-accent, var(--theme-color));
+    color: var(--icon-primary, var(--color-accent, var(--theme-color)));
 
-    background: var(--interaction-surface-hover);
+    background: var(--surface-hover, var(--interaction-surface-hover));
     opacity: 1 !important;
 }
 
-.mu-code:not(.mu-active):hover .mu-code-copy {
+.mu-code:not(.mu-active):hover > .mu-code-copy {
     opacity: 0.5;
 }
 
-.mu-code-copy i.icon {
-    position: absolute;
-    top: 2px;
-    left: 2px;
+.mu-code-copy-label {
+    display: none;
 
-    width: 16px;
-    height: 16px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.mu-code-copy.is-copied {
+    width: auto;
+    padding: 0 6px;
+
+    color: var(--color-success-text, #16a34a);
+}
+
+.mu-code-copy.is-copied i.icon {
+    display: none;
+}
+
+.mu-code-copy.is-copied .mu-code-copy-label {
+    display: inline;
+}
+
+.mu-code-copy i.icon {
+    position: relative;
+
+    display: block;
+    width: 14px;
+    height: 14px;
     overflow: hidden;
 }
 
 .mu-code-copy i.icon > i[class^='icon-'] {
     position: absolute;
-    left: -16px;
+    left: -14px;
 
     width: 100%;
     height: 100%;
 
-    filter: drop-shadow(16px 0 var(--icon-color));
+    filter: drop-shadow(14px 0 var(--icon-secondary, var(--icon-color)));
+}
+
+/* Collapsed code block summary bar (temporary view-only state) */
+.mu-code-summary {
+    display: none;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    height: 34px;
+    padding: 0 12px;
+
+    color: var(--text-secondary, var(--editor-color-50));
+    font-size: 12px;
+    line-height: 1;
+
+    cursor: pointer;
+    user-select: none;
+}
+
+.mu-code-summary-meta {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.mu-code-summary-text {
+    overflow: hidden;
+
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.mu-code-summary-actions {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 6px;
+    align-items: center;
+}
+
+.mu-code-summary-btn {
+    height: 22px;
+    padding: 0 8px;
+
+    color: var(--icon-secondary, var(--text-secondary, var(--editor-color-50)));
+    font: inherit;
+    font-size: 11px;
+
+    background: var(--surface-elevated, var(--float-bg-color));
+    border: 1px solid var(--border-subtle, var(--editor-color-10));
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.mu-code-summary-btn:hover {
+    color: var(--icon-primary, var(--text-primary));
+
+    background: var(--surface-hover, var(--interaction-surface-hover));
+}
+
+.mu-code-summary-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring, var(--interaction-focus-ring));
+}
+
+.mu-code-summary-copy.is-copied {
+    color: var(--color-success-text, #16a34a);
+}
+
+.mu-code-block.mu-code-collapsed {
+    padding: 0;
+}
+
+.mu-code-block.mu-code-collapsed > code.mu-code,
+.mu-code-block.mu-code-collapsed > span.mu-language-input,
+.mu-code-block.mu-code-collapsed > .mu-line-numbers-rows {
+    display: none;
+}
+
+.mu-code-block.mu-code-collapsed > .mu-code-summary {
+    display: flex;
 }
 
 .mu-fenced-code.mu-active .mu-code::after {

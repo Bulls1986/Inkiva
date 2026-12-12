@@ -68,6 +68,12 @@ export const ko = {
         'Eliminate': '서식 지우기',
         // Code block
         'Copy content': '내용 복사',
+        'Copied': '복사됨',
+        'Collapse code block': '코드 블록 접기',
+        'Expand code block': '코드 블록 펼치기',
+        'Expand': '펼치기',
+        'Copy': '복사',
+        'Plain text': '일반 텍스트',
         'Toggle task completion': '작업 완료 상태 전환',
         'Input Language Identifier...': '언어 식별자 입력...',
         // emojiPicker

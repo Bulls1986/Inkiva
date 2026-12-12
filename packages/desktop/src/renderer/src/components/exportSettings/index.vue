@@ -49,7 +49,143 @@
           ref="settingsColumnRef"
           class="dialog-settings"
         >
-          <el-tabs v-model="activeName">
+          <div
+            v-if="isLongPng"
+            class="long-png-settings-panel"
+            data-testid="long-png-settings-panel"
+          >
+            <div class="long-png-field">
+              <span class="long-png-label">{{ t('imageExport.widthLabel') }}</span>
+              <div
+                class="long-png-segmented"
+                role="radiogroup"
+                :aria-label="t('imageExport.widthLabel')"
+              >
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngWidth === 860 }"
+                  data-testid="long-png-width-860"
+                  @click="longPngWidth = 860"
+                >
+                  {{ t('imageExport.widthDesktop') }}
+                </button>
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngWidth === 430 }"
+                  data-testid="long-png-width-430"
+                  @click="longPngWidth = 430"
+                >
+                  {{ t('imageExport.widthMobile') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="long-png-field">
+              <span class="long-png-label">{{ t('imageExport.paddingLabel') }}</span>
+              <div
+                class="long-png-segmented"
+                role="radiogroup"
+                :aria-label="t('imageExport.paddingLabel')"
+              >
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngPadding === 24 }"
+                  data-testid="long-png-padding-24"
+                  @click="longPngPadding = 24"
+                >
+                  {{ t('imageExport.paddingCompact') }}
+                </button>
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngPadding === 40 }"
+                  data-testid="long-png-padding-40"
+                  @click="longPngPadding = 40"
+                >
+                  {{ t('imageExport.paddingComfortable') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="long-png-field">
+              <span class="long-png-label">{{ t('imageExport.themeLabel') }}</span>
+              <div
+                class="long-png-segmented"
+                role="radiogroup"
+                :aria-label="t('imageExport.themeLabel')"
+              >
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngTheme === 'light' }"
+                  data-testid="long-png-theme-light"
+                  @click="longPngTheme = 'light'"
+                >
+                  {{ t('imageExport.themeLight') }}
+                </button>
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngTheme === 'dark' }"
+                  data-testid="long-png-theme-dark"
+                  @click="longPngTheme = 'dark'"
+                >
+                  {{ t('imageExport.themeDark') }}
+                </button>
+                <button
+                  type="button"
+                  class="long-png-seg-btn"
+                  :class="{ 'is-active': longPngTheme === 'paper' }"
+                  data-testid="long-png-theme-paper"
+                  @click="longPngTheme = 'paper'"
+                >
+                  {{ t('imageExport.themePaper') }}
+                </button>
+              </div>
+            </div>
+
+            <div
+              class="long-png-estimate-box"
+              data-testid="long-png-estimate-box"
+            >
+              <span class="long-png-estimate-label">{{ t('imageExport.estimateLabel') }}</span>
+              <span
+                v-if="longPngEstimating"
+                class="long-png-estimate-value"
+              >
+                {{ t('imageExport.estimating') }}
+              </span>
+              <span
+                v-else-if="longPngEstimate"
+                class="long-png-estimate-value"
+              >
+                {{
+                  t('imageExport.estimateValue', {
+                    width: longPngEstimate.widthPx,
+                    height: longPngEstimate.heightPx,
+                    physW: longPngEstimate.physicalWidthPx,
+                    physH: longPngEstimate.physicalHeightPx
+                  })
+                }}
+              </span>
+            </div>
+
+            <div
+              v-if="longPngEstimate?.exceedsWarnThreshold"
+              class="long-png-warning-banner"
+              data-testid="long-png-tall-warning"
+            >
+              {{ t('imageExport.tallWarning', { height: longPngEstimate.heightPx }) }}
+            </div>
+          </div>
+
+          <el-tabs
+            v-else
+            v-model="activeName"
+          >
             <el-tab-pane
               :label="t('exportSettings.page.label')"
               name="page"
@@ -793,6 +929,29 @@
             </div>
           </div>
         </template>
+        <template v-else-if="exportType === 'longPng'">
+          <div class="html-footer-row">
+            <span class="html-footer-hint" />
+            <div class="footer-actions">
+              <button
+                type="button"
+                class="button-plain"
+                data-testid="export-long-png-cancel"
+                @click="handleCancelPreview"
+              >
+                {{ t('exportSettings.cancel') }}
+              </button>
+              <button
+                type="button"
+                class="button-primary"
+                data-testid="export-long-png-confirm"
+                @click="handleClicked"
+              >
+                {{ t('imageExport.exportButton') }}
+              </button>
+            </div>
+          </div>
+        </template>
         <button
           v-else
           type="button"
@@ -831,6 +990,13 @@ import { requestPdfPreviewFromEditor } from '@/services/pdfPreviewContentProvide
 import { computeSettingsVersion } from './previewVersions'
 import { resolveInitialPageNumbers } from './pageNumberDefault'
 import { useEditorStore } from '@/store/editor'
+import { usePreferencesStore } from '@/store/preferences'
+import type {
+  ImageExportEstimate,
+  ImageExportPaddingPreset,
+  ImageExportThemeMode,
+  ImageExportWidthPreset
+} from '@shared/types/imageExport'
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import type { HtmlExportAssetAnomalyKind, HtmlExportInspectResult } from '@shared/types/htmlExport'
 import {
@@ -841,10 +1007,53 @@ import {
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
+const preferencesStore = usePreferencesStore()
 const exportThemesDocUrl = 'https://marktext.me/docs/export-themes'
 
 const previewState = pdfPreviewSession.state
 const isPdf = computed(() => exportType.value === 'pdf')
+const isLongPng = computed(() => exportType.value === 'longPng')
+
+const resolveThemeModeFromPreferences = (): ImageExportThemeMode => {
+  const themeName = String(preferencesStore.theme || '').toLowerCase()
+  if (themeName.includes('dark') || themeName.includes('one-dark') || themeName.includes('material')) {
+    return 'dark'
+  }
+  if (themeName.includes('paper') || themeName.includes('ulysses')) {
+    return 'paper'
+  }
+  return 'light'
+}
+
+const longPngWidth = ref<ImageExportWidthPreset>(860)
+const longPngPadding = ref<ImageExportPaddingPreset>(24)
+const longPngTheme = ref<ImageExportThemeMode>('light')
+const longPngEstimate = ref<ImageExportEstimate | null>(null)
+const longPngEstimating = ref(false)
+let longPngEstimateTimer: ReturnType<typeof setTimeout> | null = null
+
+const scheduleLongPngEstimate = () => {
+  if (!showExportSettingsDialog.value || !isLongPng.value) return
+  if (longPngEstimateTimer) {
+    clearTimeout(longPngEstimateTimer)
+  }
+  longPngEstimating.value = true
+  longPngEstimateTimer = setTimeout(() => {
+    longPngEstimateTimer = null
+    bus.emit('long-png-estimate-request', {
+      options: {
+        widthPreset: longPngWidth.value,
+        paddingPx: longPngPadding.value,
+        themeMode: longPngTheme.value,
+        dpr: 2
+      },
+      callback: (estimate: ImageExportEstimate | null) => {
+        longPngEstimate.value = estimate
+        longPngEstimating.value = false
+      }
+    })
+  }, 200)
+}
 
 const dialogTitleRef = ref<HTMLElement | null>(null)
 const settingsColumnRef = ref<HTMLElement | null>(null)
@@ -1172,6 +1381,13 @@ const showDialog = (type: unknown) => {
   } else {
     htmlInspectResult.value = null
   }
+  if (exportTypeValue === 'longPng') {
+    longPngTheme.value = resolveThemeModeFromPreferences()
+    scheduleLongPngEstimate()
+  } else {
+    longPngEstimate.value = null
+    longPngEstimating.value = false
+  }
   bus.emit('editor-blur')
 
   if (!themesLoaded.value) {
@@ -1340,6 +1556,15 @@ const collectOptions = (): Record<string, unknown> => {
     })
   }
 
+  if (exportType.value === 'longPng') {
+    options.imageExportOptions = {
+      widthPreset: longPngWidth.value,
+      paddingPx: longPngPadding.value,
+      themeMode: longPngTheme.value,
+      dpr: 2
+    }
+  }
+
   return options
 }
 
@@ -1361,8 +1586,16 @@ watch(previewSettingsVersion, (next) => {
   pdfPreviewSession.invalidate('settings')
 })
 
+watch([longPngWidth, longPngPadding, longPngTheme], () => {
+  scheduleLongPngEstimate()
+})
+
 watch(showExportSettingsDialog, (visible) => {
   if (!visible) {
+    if (longPngEstimateTimer) {
+      clearTimeout(longPngEstimateTimer)
+      longPngEstimateTimer = null
+    }
     hiddenForNativeSave.value = false
     pdfPreviewSession.teardown()
   }
@@ -2316,5 +2549,80 @@ const loadThemesFromDisk = async () => {
   & input {
     border: none !important;
   }
+}
+
+.long-png-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0;
+}
+
+.long-png-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.long-png-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.long-png-segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-elevated, var(--surface-editor));
+  border: 1px solid var(--border-subtle);
+}
+
+.long-png-seg-btn {
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.long-png-seg-btn.is-active {
+  background: var(--surface-hover, var(--editor-bg-color));
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.long-png-estimate-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-elevated, var(--surface-editor));
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.long-png-estimate-label {
+  color: var(--text-secondary);
+}
+
+.long-png-estimate-value {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.long-png-warning-banner {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  font-size: 12px;
+  line-height: 1.45;
 }
 </style>

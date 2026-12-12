@@ -68,6 +68,12 @@ export const ja = {
         'Eliminate': '書式をクリアする',
         // Code block
         'Copy content': '内容をコピーする',
+        'Copied': 'コピーしました',
+        'Collapse code block': 'コードブロックを折りたたむ',
+        'Expand code block': 'コードブロックを展開する',
+        'Expand': '展開',
+        'Copy': 'コピー',
+        'Plain text': 'プレーンテキスト',
         'Toggle task completion': 'タスクの完了状態を切り替え',
         'Input Language Identifier...': 'プログラム言語IDを入力する...',
         // emojiPicker
