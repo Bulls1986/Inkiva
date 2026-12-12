@@ -164,6 +164,15 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.ai-paste-toast__primary:hover {
+  background: var(--color-accent-solid-hover, #1d4ed8);
+}
+
+.ai-paste-toast__primary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
+}
+
 .ai-paste-toast__secondary {
   flex-shrink: 0;
   padding: 3px 8px;
@@ -175,6 +184,15 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.ai-paste-toast__secondary:hover {
+  background: var(--surface-hover, rgba(128, 128, 128, 0.1));
+}
+
+.ai-paste-toast__secondary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
+}
+
 .ai-paste-toast__close {
   flex-shrink: 0;
   border: none;
@@ -184,5 +202,15 @@ onBeforeUnmount(() => {
   line-height: 1;
   cursor: pointer;
   padding: 0 4px;
+  border-radius: 4px;
+}
+
+.ai-paste-toast__close:hover {
+  background: var(--surface-hover, rgba(128, 128, 128, 0.1));
+}
+
+.ai-paste-toast__close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
 }
 </style>

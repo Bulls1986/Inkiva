@@ -130,6 +130,7 @@ function handleClose (): void {
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--surface-elevated, var(--editorBgColor, #ffffff));
+  color: var(--text-primary, #1f2937);
   border: 1px solid var(--border-default, rgba(128, 128, 128, 0.25));
   box-shadow: var(--elevation-floating, 0 8px 24px rgba(0, 0, 0, 0.16));
   z-index: var(--z-floating, 120);
@@ -146,11 +147,17 @@ function handleClose (): void {
   min-width: 0;
   padding: 4px 8px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   border-radius: 5px;
   border: 1px solid var(--border-default, rgba(128, 128, 128, 0.3));
   background: transparent;
   color: inherit;
   outline: none;
+}
+
+.goto-line-dialog__input:focus {
+  border-color: var(--border-focus, var(--color-accent, #2563eb));
+  box-shadow: var(--focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
 }
 
 .goto-line-dialog__btn {
@@ -162,6 +169,15 @@ function handleClose (): void {
   background: var(--color-accent-solid, #2563eb);
   color: #ffffff;
   cursor: pointer;
+}
+
+.goto-line-dialog__btn:hover {
+  background: var(--color-accent-solid-hover, #1d4ed8);
+}
+
+.goto-line-dialog__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
 }
 
 .goto-line-dialog__error {

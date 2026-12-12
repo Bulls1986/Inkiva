@@ -7,7 +7,11 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
 import { createContentPipelineRegistry } from '@/services/contracts'
-import { cleanAiPasteMarkdown, registerAiPasteCleaner } from '@/services/paste'
+import {
+  cleanAiPasteMarkdown,
+  computeAiPasteCleanedMarkdown,
+  registerAiPasteCleaner
+} from '@/services/paste'
 
 function loadParseLineColumnInput(): (
   raw: string,
@@ -89,11 +93,41 @@ describe('BL-037 & BL-041: StatusBar token estimator, GotoLine, and AI paste UI 
     expect(statusBarSrc).toContain('300')
 
     expect(editorSrc).toContain('handlePassiveAiPasteCheck')
+    expect(editorSrc).toContain("addEventListener('paste', handlePassiveAiPasteCheck, true)")
+    expect(editorSrc).toContain("removeEventListener('paste', handlePassiveAiPasteCheck, true)")
+    expect(editorSrc).toContain('muya.replaceContent(nextMd)')
+    expect(editorSrc).toContain('muya.undo()')
+    expect(editorSrc).toContain('if (!gotoLineVisible.value) return 1')
     expect(editorSrc).toContain('queueMicrotask')
     expect(editorSrc).toContain('edit.goto-line')
 
     expect(toastSrc).toContain('8000')
     expect(toastSrc).toContain('mouseenter')
     expect(toastSrc).toContain('mouseleave')
+  })
+
+  it('replaces pasted text with LF normalization and falls back to common prefix/suffix diff on Muya re-serialization', () => {
+    const rawCrlf = '结论 [1]。\r\n公式 \\( a + b \\)'
+    const normalizedRaw = rawCrlf.replace(/\r\n?/g, '\n')
+    const cleaned = cleanAiPasteMarkdown(normalizedRaw).transformed
+    expect(cleaned).toBe('结论。\n公式 $a + b$')
+
+    // Direct LF match inside editor markdown
+    const directRes = computeAiPasteCleanedMarkdown({
+      beforePasteMarkdown: '# Doc\n\n',
+      currentMarkdown: '# Doc\n\n结论 [1]。\n公式 \\( a + b \\)\n\nTail',
+      normalizedRawText: normalizedRaw,
+      cleanedText: cleaned
+    })
+    expect(directRes).toBe('# Doc\n\n结论。\n公式 $a + b$\n\nTail')
+
+    // Fallback when Muya re-serializes pasted blocks (exact rawText not found)
+    const fallbackRes = computeAiPasteCleanedMarkdown({
+      beforePasteMarkdown: '# Doc\n\nTail',
+      currentMarkdown: '# Doc\n\n结论 [1]。\n\n公式 \\(a + b\\)\n\nTail',
+      normalizedRawText: normalizedRaw,
+      cleanedText: cleaned
+    })
+    expect(fallbackRes).toBe('# Doc\n\n结论。\n公式 $a + b$\n\nTail')
   })
 })

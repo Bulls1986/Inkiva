@@ -861,3 +861,81 @@ export function cleanAiPasteMarkdown(
     appliedRules
   }
 }
+
+export interface ComputeAiPasteReplacementParams {
+  beforePasteMarkdown: string | null
+  currentMarkdown: string
+  normalizedRawText: string
+  cleanedText: string
+}
+
+/**
+ * Locate the pasted region in `currentMarkdown` (preferring exact LF match, falling back to
+ * common prefix/suffix diff against `beforePasteMarkdown` when Muya re-serializes pasted blocks)
+ * and replace it with `cleanedText`.
+ */
+export function computeAiPasteCleanedMarkdown({
+  beforePasteMarkdown,
+  currentMarkdown,
+  normalizedRawText,
+  cleanedText
+}: ComputeAiPasteReplacementParams): string | null {
+  if (!normalizedRawText) return null
+
+  const normalizedCurrent = currentMarkdown.replace(/\r\n?/g, '\n')
+  const directIdx = normalizedCurrent.lastIndexOf(normalizedRawText)
+  if (directIdx !== -1) {
+    return (
+      normalizedCurrent.slice(0, directIdx) +
+      cleanedText +
+      normalizedCurrent.slice(directIdx + normalizedRawText.length)
+    )
+  }
+
+  if (beforePasteMarkdown === null) return null
+
+  const normalizedBefore = beforePasteMarkdown.replace(/\r\n?/g, '\n')
+  if (normalizedBefore === normalizedCurrent) return null
+
+  const minLen = Math.min(normalizedBefore.length, normalizedCurrent.length)
+  let prefixLen = 0
+  while (prefixLen < minLen && normalizedBefore[prefixLen] === normalizedCurrent[prefixLen]) {
+    prefixLen++
+  }
+
+  let suffixLen = 0
+  while (
+    suffixLen < minLen - prefixLen &&
+    normalizedBefore[normalizedBefore.length - 1 - suffixLen] ===
+      normalizedCurrent[normalizedCurrent.length - 1 - suffixLen]
+  ) {
+    suffixLen++
+  }
+
+  const inserted = normalizedCurrent.slice(prefixLen, normalizedCurrent.length - suffixLen)
+  if (inserted.length === 0) return null
+
+  // Preserve block-separator newlines added by Muya around the pasted region
+  // if the original pasted text did not start/end with newlines.
+  let trimStart = 0
+  if (!normalizedRawText.startsWith('\n')) {
+    while (trimStart < inserted.length && inserted[trimStart] === '\n') {
+      trimStart++
+    }
+  }
+  let trimEnd = 0
+  if (!normalizedRawText.endsWith('\n')) {
+    while (
+      trimEnd < inserted.length - trimStart &&
+      inserted[inserted.length - 1 - trimEnd] === '\n'
+    ) {
+      trimEnd++
+    }
+  }
+
+  return (
+    normalizedCurrent.slice(0, prefixLen + trimStart) +
+    cleanedText +
+    normalizedCurrent.slice(normalizedCurrent.length - suffixLen - trimEnd)
+  )
+}

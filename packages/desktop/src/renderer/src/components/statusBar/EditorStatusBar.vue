@@ -482,7 +482,9 @@ const copyPathLineRef = async (): Promise<void> => {
   const cursor = currentFile.value?.cursor as { anchor?: { line?: number } } | undefined
   const line = cursor?.anchor?.line
   const refStr = formatPathLineRef(relPath, typeof line === 'number' && line >= 1 ? line : 1)
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  if (typeof window !== 'undefined' && window.electron?.clipboard?.writeText) {
+    window.electron.clipboard.writeText(refStr)
+  } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(refStr)
   }
   copiedPathRef.value = true
