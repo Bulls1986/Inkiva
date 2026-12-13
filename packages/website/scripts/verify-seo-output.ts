@@ -96,11 +96,20 @@ async function verifyRoute(
 }
 
 await access(resolve(OUT, 'index.html'))
-await verifyRoute('index.html', { title: 'Inkiva', url: absoluteUrl('/') })
+await verifyRoute('index.html', {
+  title: 'Inkiva · 墨映 — Free Open-Source WYSIWYG Markdown Editor',
+  url: absoluteUrl('/'),
+  description:
+    'Free, open-source WYSIWYG Markdown editor for Windows & macOS: editable split view, Typora CSS import, --- slides, CodeMirror 6 & local CLI/MCP. Zero lock-in.',
+  exactTitle: true
+})
 await verifyRoute('zh-CN/index.html', {
-  title: 'Inkiva',
+  title: 'Inkiva（墨映）— 免费开源所见即所得 Markdown 编辑器',
   url: absoluteUrl('/zh-CN/'),
-  lang: 'zh-CN'
+  description:
+    'Windows 与 macOS 免费开源 Markdown 编辑器（GPL-3.0）：所见+源码可编辑真双栏、Typora 主题导入、--- 幻灯片演示、本地历史 Diff、JSON/YAML 快开与纯本地 CLI/MCP，文件零锁定。',
+  lang: 'zh-CN',
+  exactTitle: true
 })
 await verifyRoute('docs/index.html', {
   title: 'Documentation',
@@ -113,8 +122,10 @@ await verifyRoute('compare/typora/index.html', {
   exactTitle: true
 })
 await verifyRoute('zh-CN/compare/typora/index.html', {
-  title: 'Typora、MarkText 与 Inkiva 对比 (2026)：免费 Markdown 编辑器',
+  title: 'Typora vs MarkText vs Inkiva 对比 (2026)：免费开源替代方案',
   url: absoluteUrl('/zh-CN/compare/typora/'),
+  description:
+    '实测对比 Typora（14.99 美元）、MarkText（MIT）与 Inkiva（免费开源）：可编辑真双栏、Typora 主题导入、本地历史 Diff、--- 幻灯片、零 Vault 链接补全与本地 CLI/MCP。',
   lang: 'zh-CN',
   exactTitle: true
 })
@@ -125,8 +136,10 @@ await verifyRoute('compare/marktext/index.html', {
   exactTitle: true
 })
 await verifyRoute('zh-CN/compare/marktext/index.html', {
-  title: 'Inkiva vs MarkText 对比 (2026)：协议、平台与工作流差异',
+  title: 'Inkiva vs MarkText 对比 (2026)：协议差异与功能演进',
   url: absoluteUrl('/zh-CN/compare/marktext/'),
+  description:
+    '致谢上游 MarkText（v0.24.0+，MIT）：对比 Inkiva（GPL-3.0）新增的可编辑双栏同步、CodeMirror 6、本地历史 Diff、链接补全、--- 演示与本地 CLI/MCP。',
   lang: 'zh-CN',
   exactTitle: true
 })

@@ -6,20 +6,20 @@ export const REPOSITORY_URL = 'https://github.com/Bulls1986/Inkiva'
 export const RELEASES_URL = `${REPOSITORY_URL}/releases`
 export const PUBLISHER_NAME = 'Bulls1986'
 
-export const DEFAULT_TITLE = 'Inkiva Markdown Editor · 墨映 — Free, Open-Source WYSIWYG'
+export const DEFAULT_TITLE = 'Inkiva · 墨映 — Free Open-Source WYSIWYG Markdown Editor'
 export const DEFAULT_DESCRIPTION =
-  'Inkiva (墨映) is a free, open-source WYSIWYG Markdown desktop editor for Windows and macOS. Edit ordinary CommonMark/GFM files in place, with local navigation, history and recovery.'
+  'Free, open-source WYSIWYG Markdown editor for Windows & macOS: editable split view, Typora CSS import, --- slides, CodeMirror 6 & local CLI/MCP. Zero lock-in.'
 export const DOCS_DESCRIPTION =
   'User guides, reference and developer documentation for Inkiva (墨映), the free, open-source WYSIWYG Markdown desktop editor.'
 
 export const TYPO_COMPARISON_TITLE =
-  'Typora vs MarkText vs Inkiva (2026): Desktop Markdown Editors & MarkText Alternative'
+  'Typora vs MarkText vs Inkiva (2026): Free Open-Source Editor'
 export const TYPO_COMPARISON_DESCRIPTION =
-  'Compare Typora ($14.99, 1.14.x/2.0 Beta), MarkText (MIT, v0.24.0+) & Inkiva (GPL-3.0): tabs, local history, section folding & PDF export.'
+  'Compare Typora ($14.99), MarkText (MIT) & Inkiva (free, GPL-3.0): editable split view, Typora CSS theme import, local history Diff, --- slides & CLI/MCP.'
 export const MARKTEXT_COMPARISON_TITLE =
-  'Inkiva vs MarkText (2026): Active MarkText Alternative (GPL-3.0 vs MIT)'
+  'Inkiva vs MarkText (2026): Free Alternative (GPL-3.0 vs MIT)'
 export const MARKTEXT_COMPARISON_DESCRIPTION =
-  'MarkText alternative built on v0.24.0+ (MIT): compare Inkiva (GPL-3.0) on Windows/macOS tabs, local history Diff, image captions & paginated PDF.'
+  'Built on MarkText (v0.24.0+, MIT): see how Inkiva (GPL-3.0) adds editable split, CodeMirror 6, local history Diff, link autocomplete, --- slides & CLI/MCP.'
 
 export const SOCIAL_IMAGE = {
   url: `${SITE_URL}/assets/inkiva-og.png`,
@@ -150,14 +150,16 @@ export function createSiteJsonLd(softwareVersion: string) {
         downloadUrl: `${REPOSITORY_URL}/releases/latest`,
         softwareVersion,
         featureList: [
-          'In-place WYSIWYG Markdown editing with persistent heading folding and syntax-highlighted source mode',
-          'CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter folding, and footnotes',
-          'Ordinary local Markdown files and folders with relative links, backlinks, broken-link repair, and unreferenced local image cleanup',
-          'Tabs, two-pane editing, document outline, Quick Open, folder search, and grouped folder-wide find and replace',
-          'Local history with named checkpoints and diff restore, autosave, and crash recovery',
-          'Offline multi-language spellchecking, KaTeX mathematics, and Mermaid, PlantUML, Flowchart, and Vega-Lite diagrams',
-          'Paginated PDF preview and export, self-contained single-file Base64 HTML export, clean rich-text copy, and native document import',
-          'Windows x64 and macOS desktop applications under GPL-3.0'
+          'In-place WYSIWYG Markdown editing with persistent H1-H6 heading folding, <details> blocks, wide table sorting, and CodeMirror 6 source mode with multi-cursor editing',
+          'Editable two-pane split view (synchronized WYSIWYG + CodeMirror 6 mirror or two independent documents) and fast plain-text opening for .json, .yaml, .toml, and .txt files',
+          'CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter property bar and local templates, and footnotes',
+          'Zero-vault standard relative Markdown link, image, and #heading autocomplete, backlinks, rename link repair, and unreferenced local image cleanup',
+          'Cursor/scroll history with Alt+Left/Right navigation, Quick Open, folder search, and grouped folder-wide find and replace',
+          'Local history with named checkpoints and diff restore, external reload diff recovery, autosave, and crash recovery',
+          'Full-screen --- slideshow presentation mode, paginated PDF preview/export, long-PNG export, and self-contained single-file Base64 HTML export',
+          'Typora .css theme import, multi-snippet custom CSS management, Light/Dark/Paper appearances, and custom KaTeX macros',
+          'Offline multi-language spellchecking, viewport lazy-rendered KaTeX/Mermaid/PlantUML diagrams with hover zoom and SVG copy, and image lightbox',
+          'Standalone @inkiva/cli, on-demand read-only stdio @inkiva/mcp, AGENTS.md/CLAUDE.md/SKILL.md spec lint, zero-pollution inline review annotations, and Context Bundle packaging for Windows x64 and macOS under GPL-3.0'
         ]
       }
     ]

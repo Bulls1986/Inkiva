@@ -9,9 +9,9 @@ import {
   stringifyJsonLd
 } from '@/lib/seo'
 
-const TITLE = 'Inkiva vs MarkText 对比 (2026)：协议、平台与工作流差异'
+const TITLE = 'Inkiva vs MarkText 对比 (2026)：协议差异与功能演进'
 const DESCRIPTION =
-  '致谢 MarkText 上游（v0.24.0+ 活跃维护，MIT）：对比 Inkiva（GPL-3.0）在 Windows/macOS 聚焦、本地历史 Diff、分页 PDF 与单文件 HTML 上的差异。'
+  '致谢上游 MarkText（v0.24.0+，MIT）：对比 Inkiva（GPL-3.0）新增的可编辑双栏同步、CodeMirror 6、本地历史 Diff、链接补全、--- 演示与本地 CLI/MCP。'
 const PATH = '/zh-CN/compare/marktext/'
 
 export const metadata: Metadata = createPageMetadata({

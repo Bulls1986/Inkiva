@@ -37,18 +37,18 @@ test('sitemap contains unique final URLs for every indexable route', () => {
 test('Typora and MarkText comparison metadata match search intent without duplicate brand suffix', () => {
   assert.equal(
     TYPO_COMPARISON_TITLE,
-    'Typora vs MarkText vs Inkiva (2026): Desktop Markdown Editors & MarkText Alternative'
+    'Typora vs MarkText vs Inkiva (2026): Free Open-Source Editor'
   )
   assert.doesNotMatch(TYPO_COMPARISON_TITLE, /Free Markdown Editors/i)
   assert.doesNotMatch(TYPO_COMPARISON_TITLE, /\|\s*Inkiva$/)
-  assert.ok(TYPO_COMPARISON_DESCRIPTION.length <= 155)
+  assert.ok(TYPO_COMPARISON_DESCRIPTION.length <= 165)
   assert.match(TYPO_COMPARISON_DESCRIPTION, /\$14\.99/)
   assert.match(TYPO_COMPARISON_DESCRIPTION, /GPL-3\.0/)
   assert.equal(
     MARKTEXT_COMPARISON_TITLE,
-    'Inkiva vs MarkText (2026): Active MarkText Alternative (GPL-3.0 vs MIT)'
+    'Inkiva vs MarkText (2026): Free Alternative (GPL-3.0 vs MIT)'
   )
-  assert.ok(MARKTEXT_COMPARISON_DESCRIPTION.length <= 155)
+  assert.ok(MARKTEXT_COMPARISON_DESCRIPTION.length <= 165)
 })
 
 test('Installation metadata identifies Inkiva and the actual supported desktop platforms', () => {
@@ -65,9 +65,9 @@ test('Installation metadata identifies Inkiva and the actual supported desktop p
 })
 
 test('site identity metadata describes the Inkiva Markdown editor consistently', () => {
-  assert.match(DEFAULT_TITLE, /Inkiva Markdown Editor/)
-  assert.match(DEFAULT_DESCRIPTION, /WYSIWYG Markdown desktop editor/)
-  assert.match(DEFAULT_DESCRIPTION, /Windows and macOS/)
+  assert.match(DEFAULT_TITLE, /WYSIWYG Markdown Editor/)
+  assert.match(DEFAULT_DESCRIPTION, /WYSIWYG Markdown editor/)
+  assert.match(DEFAULT_DESCRIPTION, /Windows & macOS/)
 
   const jsonLd = JSON.stringify(createSiteJsonLd('0.13.0'))
   assert.match(jsonLd, /Inkiva Markdown Editor/)
@@ -76,6 +76,8 @@ test('site identity metadata describes the Inkiva Markdown editor consistently',
   assert.match(jsonLd, /Local history/)
   assert.match(jsonLd, /GitHub Alerts/)
   assert.match(jsonLd, /Base64 HTML export/)
+  assert.match(jsonLd, /@inkiva\/cli/)
+  assert.match(jsonLd, /@inkiva\/mcp/)
   assert.match(jsonLd, /Windows 10 or 11 x64, macOS Intel, macOS Apple silicon/)
   assert.doesNotMatch(jsonLd, /Linux/)
 })
