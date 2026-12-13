@@ -397,7 +397,7 @@ const SHARED_FAQS_EN: readonly ComparisonFaqItem[] = [
   {
     question: 'Does Inkiva work offline, and does it include cloud sync or AI?',
     answer:
-      'Inkiva is 100% local and offline-first: there is no user account, no cloud sync or upload, and no built-in AI chat sidebar. Instead, it offers local AI workflow helpers—standalone @inkiva/cli (--wait/stdin), on-demand read-only stdio @inkiva/mcp (`inkiva-cli mcp install`, zero resident ports), AGENTS.md/CLAUDE.md/SKILL.md spec lint, lossless AI paste cleanup, zero-pollution review annotations with Review Prompt copy, offline token estimation, and multi-doc Context Bundle packaging.'
+      'Inkiva is 100% local and offline-first: there is no user account, no cloud sync or upload, and no built-in AI chat sidebar. Instead, it offers local AI workflow helpers—desktop CLI (--wait, stdin, --from-clipboard), standalone @inkiva/cli (outline/section/search/tokens/bundle), on-demand read-only stdio @inkiva/mcp (`inkiva-cli mcp install`, zero resident ports), AGENTS.md/CLAUDE.md/SKILL.md spec lint, lossless AI paste cleanup, zero-pollution review annotations with Review Prompt copy, offline token estimation, and multi-doc Context Bundle packaging.'
   }
 ]
 
@@ -424,7 +424,7 @@ const SHARED_FAQS_ZH: readonly ComparisonFaqItem[] = [
   {
     question: '是否完全离线可用？有没有云同步或内置 AI？',
     answer:
-      'Inkiva 坚持 100% 本地离线优先，没有账号体系、云同步或云端上传，也没有内置 AI 聊天框；同时提供面向外部 AI 工具的纯本地工作流能力，包括独立 @inkiva/cli（--wait/管道）、一键配置按需只读 stdio @inkiva/mcp（`inkiva-cli mcp install`，零常驻端口）、AGENTS.md/CLAUDE.md/SKILL.md 规范体检、AI 粘贴无损清洗、零污染审阅批注与 Review Prompt 导出、离线 Token 估算及跨文档 Context Bundle 打包。'
+      'Inkiva 坚持 100% 本地离线优先，没有账号体系、云同步或云端上传，也没有内置 AI 聊天框；同时提供面向外部 AI 工具的纯本地工作流能力，包括桌面端 CLI（--wait/管道/剪贴板）、独立 @inkiva/cli（outline/section/search/tokens/bundle）、一键配置按需只读 stdio @inkiva/mcp（`inkiva-cli mcp install`，零常驻端口）、AGENTS.md/CLAUDE.md/SKILL.md 规范体检、AI 粘贴无损清洗、零污染审阅批注与 Review Prompt 导出、离线 Token 估算及跨文档 Context Bundle 打包。'
   }
 ]
 
