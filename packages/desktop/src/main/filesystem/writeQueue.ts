@@ -1,4 +1,4 @@
-import path from 'path'
+import { canonicalizeFsPath } from './pathCaseSensitivity'
 
 export interface DocumentWriteRequest {
   pathname: string
@@ -29,12 +29,8 @@ interface WriteEntry {
   lastWrittenRevision?: number
 }
 
-const getPathKey = (pathname: string): string => {
-  const normalized = path.resolve(pathname)
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? normalized.toLowerCase()
-    : normalized
-}
+const getPathKey = (pathname: string): string =>
+  canonicalizeFsPath(pathname)
 
 const skippedResult = (revision?: number): DocumentWriteResult => ({
   written: false,

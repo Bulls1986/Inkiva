@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { access, mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
+import { canonicalizeFsPath } from '../filesystem/pathCaseSensitivity'
 
 import type {
   LocalHistoryCreateRequest,
@@ -63,12 +64,8 @@ export interface LocalHistoryStoreOptions {
   removeMovedSnapshot?: (snapshotPath: string) => Promise<void>
 }
 
-const canonicalFilePath = (filePath: string): string => {
-  const resolved = path.resolve(filePath)
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? resolved.toLowerCase()
-    : resolved
-}
+const canonicalFilePath = (filePath: string): string =>
+  canonicalizeFsPath(filePath)
 
 const remapMovedFilePath = (
   filePath: string,

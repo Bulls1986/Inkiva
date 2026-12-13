@@ -14,8 +14,7 @@ import {
 } from './markdownLinks'
 import {
   canonicalDocumentPath,
-  relativeMarkdownLinkPath,
-  resolveMarkdownLinkTarget
+  relativeMarkdownLinkPath
 } from './markdownLinkIndex'
 
 export interface RenameRepairFileAdapter {
@@ -51,20 +50,22 @@ const remapMovedPath = (
   toPath: string,
   pathKind: RenameRepairPathKind
 ): string => {
-  const candidate = canonicalDocumentPath(candidatePath)
-  if (samePath(candidate, fromPath)) return toPath
-  if (pathKind !== 'directory') return candidate
+  const resolvedCandidate = path.resolve(candidatePath)
+  if (samePath(resolvedCandidate, fromPath)) return toPath
+  if (pathKind !== 'directory') return resolvedCandidate
 
-  const relative = path.relative(fromPath, candidate)
+  const relative = path.relative(canonicalDocumentPath(fromPath), canonicalDocumentPath(resolvedCandidate))
   if (
     !relative ||
     relative === '..' ||
     relative.startsWith(`..${path.sep}`) ||
     path.isAbsolute(relative)
   ) {
-    return candidate
+    return resolvedCandidate
   }
-  return canonicalDocumentPath(path.join(toPath, relative))
+  const segmentCount = relative.split(path.sep).length
+  const preservedRelative = resolvedCandidate.split(path.sep).slice(-segmentCount)
+  return path.resolve(path.join(toPath, ...preservedRelative))
 }
 
 const repairedRelativePath = (
@@ -90,12 +91,20 @@ const uniqueDocuments = (documents: readonly MarkdownDocumentInput[]): MarkdownD
   const seen = new Set<string>()
   const result: MarkdownDocumentInput[] = []
   for (const document of documents) {
-    const pathname = canonicalDocumentPath(document.pathname)
-    if (seen.has(pathname)) continue
-    seen.add(pathname)
-    result.push({ pathname, markdown: document.markdown })
+    const key = canonicalDocumentPath(document.pathname)
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push({ pathname: path.resolve(document.pathname), markdown: document.markdown })
   }
   return result
+}
+
+const resolveRawLinkTarget = (sourcePath: string, linkPath: string): string => {
+  try {
+    return path.resolve(path.dirname(sourcePath), decodeURIComponent(linkPath))
+  } catch {
+    return path.resolve(path.dirname(sourcePath), linkPath)
+  }
 }
 
 /**
@@ -110,8 +119,8 @@ export const createRenameRepairPlan = (request: {
   includeResources?: boolean
   documents: readonly MarkdownDocumentInput[]
 }): RenameRepairPlan => {
-  const fromPath = canonicalDocumentPath(request.fromPath)
-  const toPath = canonicalDocumentPath(request.toPath)
+  const fromPath = path.resolve(request.fromPath)
+  const toPath = path.resolve(request.toPath)
   const pathKind = request.pathKind ?? 'file'
   const parseRelativeDestinations = request.includeResources
     ? parseStandardRelativeMarkdownResources
@@ -123,7 +132,7 @@ export const createRenameRepairPlan = (request: {
     const edits: RenameRepairFileChange['edits'] = []
 
     for (const link of parseRelativeDestinations(document.markdown)) {
-      const currentTarget = resolveMarkdownLinkTarget(document.pathname, link.path)
+      const currentTarget = resolveRawLinkTarget(document.pathname, link.path)
       const targetPathAfter = remapMovedPath(currentTarget, fromPath, toPath, pathKind)
       const sourceMoved = sourcePathAfter !== document.pathname
       const targetMoved = targetPathAfter !== currentTarget

@@ -24,6 +24,7 @@ import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
 import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import { normalizeAndResolvePath, writeFile } from '../../filesystem'
+import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeMarkdownFile } from '../../filesystem/markdown'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
@@ -679,9 +680,7 @@ ipcMain.on('mt::rename', async(e, { id, pathname, newPathname }: RenamePayload) 
     return
   }
 
-  const isCaseOnly =
-    path.resolve(pathname) !== path.resolve(newPathname) &&
-    path.resolve(pathname).toLowerCase() === path.resolve(newPathname).toLowerCase()
+  const isCaseOnly = isCaseOnlyRenameOnVolume(pathname, newPathname)
 
   const finishRenameSuccess = (): void => {
     ipcMain.emit('window-change-file-path', win.id, newPathname, pathname)

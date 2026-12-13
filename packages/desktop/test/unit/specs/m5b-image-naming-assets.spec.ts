@@ -207,7 +207,7 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
     expect(updatedMd).not.toMatch(/(?:^|[\s("./'])\.?\/?guide\.assets\//m)
   })
 
-  it('uses two-step temp intermediary for case-only .assets & .md rename (Guide -> guide)', async() => {
+  it('uses two-step temp intermediary for case-only .assets & .md rename on case-insensitive volume (Guide -> guide)', async() => {
     const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
     const root = trackDir()
     const docBefore = path.join(root, 'Guide.md')
@@ -220,6 +220,7 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
     const calls: Array<[string, string]> = []
     const { rename } = await import('node:fs/promises')
     const service = new AssetsRenameService({
+      isCaseInsensitive: () => true,
       renamePath: async(src, dest) => {
         calls.push([path.basename(src), path.basename(dest)])
         await rename(src, dest)
@@ -232,12 +233,57 @@ describe('M5b: Paste image naming rules & .assets rename linkage guard (BL-020 /
       renameAssetsDir: true
     })
     expect(res.ok).toBe(true)
-    // Case-only rename must step through an intermediary temp name for .assets first
+    // Case-only rename on case-insensitive volume must step through an intermediary temp name for .assets first
     expect(calls.length).toBeGreaterThanOrEqual(3)
     expect(calls[0][0]).toBe('Guide.assets')
     expect(calls[1][1]).toBe('guide.assets')
     const content = readFileSync(docAfter, 'utf8')
     expect(content).toContain('./guide.assets/hero.png')
+  })
+
+  it('uses direct single-step rename and blocks existing case-variant target on case-sensitive volume', async() => {
+    const { AssetsRenameService } = await import('main_renderer/assetsRename/assetsRenameService')
+    const root = trackDir()
+    const docBefore = path.join(root, 'Guide.md')
+    const docAfter = path.join(root, 'guide.md')
+    const assetsBefore = path.join(root, 'Guide.assets')
+    mkdirSync(assetsBefore, { recursive: true })
+    writeFileSync(path.join(assetsBefore, 'hero.png'), Buffer.from([1]))
+    writeFileSync(docBefore, '![hero](./Guide.assets/hero.png)\n', 'utf8')
+
+    const calls: Array<[string, string]> = []
+    const service = new AssetsRenameService({
+      isCaseInsensitive: () => false,
+      pathExists: async() => false,
+      renamePath: async(src, dest) => {
+        calls.push([path.basename(src), path.basename(dest)])
+      }
+    })
+    const okRes = await service.execute({
+      fromPath: docBefore,
+      toPath: docAfter,
+      rootPath: root,
+      renameAssetsDir: true
+    })
+    expect(okRes.ok).toBe(true)
+    expect(calls).toEqual([
+      ['Guide.assets', 'guide.assets'],
+      ['Guide.md', 'guide.md']
+    ])
+
+    const collidingService = new AssetsRenameService({
+      isCaseInsensitive: () => false,
+      pathExists: async(targetPath) => path.basename(targetPath) === 'guide.md',
+      renamePath: async() => undefined
+    })
+    const blockedRes = await collidingService.execute({
+      fromPath: docBefore,
+      toPath: docAfter,
+      rootPath: root,
+      renameAssetsDir: true
+    })
+    expect(blockedRes.ok).toBe(false)
+    expect(blockedRes.error).toContain('Target document already exists')
   })
 
   it('blocks renaming shared .assets directory when referenced by another .md file or dirty tab buffer', async() => {

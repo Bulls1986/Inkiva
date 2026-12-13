@@ -192,7 +192,6 @@ describe('MarkdownLinkIndex', () => {
     const source = canonicalDocumentPath('/virtual/inkiva-docs/notes/current.md')
     const target = canonicalDocumentPath('/virtual/inkiva-docs/notes/target.md')
     const readmeInput = path.resolve('/virtual/inkiva-docs/README.md')
-    const readme = canonicalDocumentPath(readmeInput)
 
     expect(relativeMarkdownLinkPath(source, target)).toBe('./target.md')
     expect(
@@ -204,7 +203,7 @@ describe('MarkdownLinkIndex', () => {
       ])
     ).toEqual([
       {
-        pathname: readme,
+        pathname: readmeInput,
         relativePath: '../README.md'
       },
       {
