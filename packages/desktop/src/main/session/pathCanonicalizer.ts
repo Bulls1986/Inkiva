@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { isPathCaseInsensitive } from '../filesystem/pathCaseSensitivity'
 
 export interface CanonicalPath {
   /** Normalized path used when opening or displaying the document. */
@@ -43,7 +44,10 @@ export const canonicalizePath = (
     normalized = normalized.replace(/^([a-z]):/, (_, drive: string) => `${drive.toUpperCase()}:`)
   }
 
-  const key = platform === 'win32' || platform === 'darwin' ? normalized.toLowerCase() : normalized
+  const isCaseInsensitive =
+    platform === 'win32' ||
+    (platform === 'darwin' && (platform !== process.platform || isPathCaseInsensitive(normalized)))
+  const key = isCaseInsensitive ? normalized.toLowerCase() : normalized
   return { path: normalized, key }
 }
 

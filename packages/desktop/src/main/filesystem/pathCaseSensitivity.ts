@@ -47,16 +47,41 @@ const findSameVolumeProbeTarget = (existingPath: string, existingStat: Stats): s
     }
   }
 
-  if (!existingStat.isDirectory()) return null
-  try {
-    const entries = readdirSync(existingPath)
-    for (const entry of entries) {
-      if (hasAsciiLetters(entry)) {
-        return path.join(existingPath, entry)
+  if (existingStat.isDirectory()) {
+    try {
+      const entries = readdirSync(existingPath)
+      for (const entry of entries) {
+        if (hasAsciiLetters(entry)) {
+          return path.join(existingPath, entry)
+        }
       }
+    } catch {
+      // Fall through to ancestor walk when directory listing is unavailable.
     }
-  } catch {
-    return null
+  }
+
+  let cursor = existingPath
+  while (true) {
+    const cursorParent = path.dirname(cursor)
+    if (cursorParent === cursor) break
+    try {
+      if (statSync(cursorParent).dev !== existingStat.dev) break
+      if (hasAsciiLetters(path.basename(cursor))) {
+        return cursor
+      }
+      try {
+        for (const entry of readdirSync(cursorParent)) {
+          if (hasAsciiLetters(entry)) {
+            return path.join(cursorParent, entry)
+          }
+        }
+      } catch {
+        // Ignore unreadable parent directory and keep walking up the same volume.
+      }
+      cursor = cursorParent
+    } catch {
+      break
+    }
   }
   return null
 }
@@ -119,6 +144,21 @@ export const canonicalizeFsPath = (pathname: string, options?: CanonicalPathOpti
   const normalized = options?.nfc ? resolved.normalize('NFC') : resolved
   return isPathCaseInsensitive(normalized) ? normalized.toLowerCase() : normalized
 }
+
+export const isLexicallyCaseOnlyRename = (src: string, dest: string): boolean => {
+  const srcResolved = path.resolve(src)
+  const destResolved = path.resolve(dest)
+  return (
+    srcResolved !== destResolved &&
+    srcResolved.toLowerCase() === destResolved.toLowerCase()
+  )
+}
+
+export const isCaseOnlyRenameOnVolume = (
+  src: string,
+  dest: string,
+  isCaseInsensitive: (targetPath: string) => boolean = isPathCaseInsensitive
+): boolean => isLexicallyCaseOnlyRename(src, dest) && isCaseInsensitive(src)
 
 export const clearVolumeCaseSensitivityCache = (): void => {
   volumeCaseInsensitiveCache.clear()

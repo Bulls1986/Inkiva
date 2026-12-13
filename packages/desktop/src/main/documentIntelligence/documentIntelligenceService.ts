@@ -171,9 +171,10 @@ export class DocumentIntelligenceService {
 
   indexDocument(pathname: string, markdown: string, scopeId = 0): void {
     const scope = this.getScope(scopeId)
-    scope.openDocuments.set(canonicalDocumentPath(pathname), markdown)
+    const key = canonicalDocumentPath(pathname)
+    scope.openDocuments.set(key, markdown)
     scope.diagnosticsRevision += 1
-    scope.openDocumentPaths.set(canonicalDocumentPath(pathname), path.resolve(pathname))
+    scope.openDocumentPaths.set(key, path.resolve(pathname))
     scope.linkIndex.updateDocument(pathname, markdown)
   }
 
@@ -252,8 +253,9 @@ export class DocumentIntelligenceService {
           const markdown = await this.files.readFile(pathname)
           if (generation !== scope.generation) break
           totalBytes += size
-          documents.set(canonicalDocumentPath(pathname), markdown)
-          documentPaths.set(canonicalDocumentPath(pathname), pathname)
+          const key = canonicalDocumentPath(pathname)
+          documents.set(key, markdown)
+          documentPaths.set(key, pathname)
         } catch {
           skippedFiles += 1
         }

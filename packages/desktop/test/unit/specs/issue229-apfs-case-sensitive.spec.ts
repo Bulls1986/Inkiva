@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,8 +12,13 @@ import { BatchReplaceEngine } from '../../../src/main/batchReplace/batchReplaceE
 import { LocalHistoryService } from '../../../src/main/documentIntelligence/localHistoryService'
 import { OrphanImageService } from '../../../src/main/orphanImages/orphanImageService'
 import { DocumentWriteQueue } from '../../../src/main/filesystem/writeQueue'
+import { canonicalPathKey } from '../../../src/main/session/pathCanonicalizer'
+import { isCaseOnlyRenameOnVolume, isPathCaseInsensitive } from '../../../src/main/filesystem/pathCaseSensitivity'
 
-const caseSensitiveBase = process.env.INKIVA_TEST_CASE_SENSITIVE_DIR
+const rawCaseSensitiveBase =
+  process.env.INKIVA_TEST_CASE_SENSITIVE_DIR ||
+  (process.platform === 'linux' ? os.tmpdir() : undefined)
+const caseSensitiveBase = rawCaseSensitiveBase ? realpathSync(rawCaseSensitiveBase) : undefined
 const describeCaseSensitive = caseSensitiveBase ? describe : describe.skip
 
 describe('Issue #229: per-volume case sensitivity & path casing preservation', () => {
@@ -235,6 +240,28 @@ describe('Issue #229: per-volume case sensitivity & path casing preservation', (
       expect(upperList).toHaveLength(1)
       expect(lowerList).toHaveLength(1)
       expect(upperList[0]?.id).not.toBe(lowerList[0]?.id)
+    })
+
+    it('keeps Note.md and note.md distinct in canonicalPathKey and disables case-only rename exemption', () => {
+      const workspace = makeTempDir(caseSensitiveBase)
+      const noteUpper = path.join(workspace, 'Note.md')
+      const noteLower = path.join(workspace, 'note.md')
+      writeFileSync(noteUpper, 'upper', 'utf8')
+      writeFileSync(noteLower, 'lower', 'utf8')
+
+      expect(isPathCaseInsensitive(workspace)).toBe(false)
+      expect(canonicalPathKey(noteUpper)).not.toBe(canonicalPathKey(noteLower))
+      expect(isCaseOnlyRenameOnVolume(noteUpper, noteLower)).toBe(false)
+    })
+
+    it('detects case-sensitivity even inside nested non-ASCII directories', () => {
+      const workspace = makeTempDir(caseSensitiveBase)
+      const nestedNonAscii = path.join(workspace, '笔记', '2026')
+      mkdirSync(nestedNonAscii, { recursive: true })
+      const probeFile = path.join(nestedNonAscii, '12345')
+      writeFileSync(probeFile, 'test', 'utf8')
+
+      expect(isPathCaseInsensitive(probeFile)).toBe(false)
     })
   })
 })

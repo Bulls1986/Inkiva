@@ -2,7 +2,11 @@ import type fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
-import { canonicalizeFsPath, isPathCaseInsensitive } from '../filesystem/pathCaseSensitivity'
+import {
+  canonicalizeFsPath,
+  isCaseOnlyRenameOnVolume,
+  isPathCaseInsensitive
+} from '../filesystem/pathCaseSensitivity'
 import { parseStandardRelativeMarkdownResources } from '../documentIntelligence/markdownLinks'
 import type {
   AssetsRenameExecuteRequest,
@@ -46,6 +50,7 @@ export interface AssetsRenameServiceOptions {
   isDirectory?: (targetPath: string) => Promise<boolean>
   statFileSize?: (filePath: string) => Promise<number>
   probeOpenTabs?: () => Promise<OpenTabsProbeResult>
+  isCaseInsensitive?: (targetPath: string) => boolean
 }
 
 interface ResourceSpan {
@@ -57,16 +62,6 @@ interface ResourceSpan {
 
 const normalizeComparePath = (targetPath: string): string =>
   canonicalizeFsPath(targetPath, { nfc: true })
-
-const isCaseOnlyRename = (src: string, dest: string): boolean => {
-  if (!isPathCaseInsensitive(src)) return false
-  const srcResolved = path.resolve(src)
-  const destResolved = path.resolve(dest)
-  return (
-    srcResolved !== destResolved &&
-    srcResolved.toLowerCase() === destResolved.toLowerCase()
-  )
-}
 
 const isChildOrSamePath = (parentDir: string, candidate: string): boolean => {
   const normParent = normalizeComparePath(parentDir)
@@ -326,6 +321,7 @@ export class AssetsRenameService {
   private readonly _isDirectory: (targetPath: string) => Promise<boolean>
   private readonly _statFileSize: (filePath: string) => Promise<number>
   private readonly _probeOpenTabs?: () => Promise<OpenTabsProbeResult>
+  private readonly _isCaseInsensitive: (targetPath: string) => boolean
 
   constructor(options: AssetsRenameServiceOptions = {}) {
     this._renamePath = options.renamePath ?? ((src, dest) => fsPromises.rename(src, dest))
@@ -378,6 +374,7 @@ export class AssetsRenameService {
         return stat.size
       })
     this._probeOpenTabs = options.probeOpenTabs
+    this._isCaseInsensitive = options.isCaseInsensitive ?? isPathCaseInsensitive
   }
 
   private static computeCompanionAssetsDir(docPath: string): {
@@ -650,9 +647,13 @@ export class AssetsRenameService {
     }
   }
 
+  private isInsensitiveCaseOnlyRename(src: string, dest: string): boolean {
+    return isCaseOnlyRenameOnVolume(src, dest, this._isCaseInsensitive)
+  }
+
   private async renameWithCaseSupport(src: string, dest: string): Promise<void> {
     if (path.resolve(src) === path.resolve(dest)) return
-    if (isCaseOnlyRename(src, dest)) {
+    if (this.isInsensitiveCaseOnlyRename(src, dest)) {
       const parsed = path.parse(dest)
       const tempPath = path.join(
         parsed.dir,
@@ -698,8 +699,8 @@ export class AssetsRenameService {
 
     let assetsRenamed = false
 
-    // Check target document collision unless case-only rename
-    if (!isCaseOnlyRename(fromPath, toPath) && (await this._pathExists(toPath))) {
+    // Check target document collision unless case-only rename on a case-insensitive volume
+    if (!this.isInsensitiveCaseOnlyRename(fromPath, toPath) && (await this._pathExists(toPath))) {
       return {
         ok: false,
         error: `Target document already exists: "${path.basename(toPath)}"`,
@@ -716,7 +717,10 @@ export class AssetsRenameService {
 
     // CE-05 Step 1: Rename .assets directory FIRST before touching .md
     if (shouldRenameAssets && oldAssetsDir && newAssetsDir) {
-      if (!isCaseOnlyRename(oldAssetsDir, newAssetsDir) && (await this._pathExists(newAssetsDir))) {
+      if (
+        !this.isInsensitiveCaseOnlyRename(oldAssetsDir, newAssetsDir) &&
+        (await this._pathExists(newAssetsDir))
+      ) {
         return {
           ok: false,
           error: `Target assets directory already exists: "${path.basename(newAssetsDir)}"`,
