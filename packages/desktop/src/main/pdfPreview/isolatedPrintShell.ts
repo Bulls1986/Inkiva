@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { EventEmitter } from 'node:events'
+import { isPathCaseInsensitive } from '../filesystem/pathCaseSensitivity'
 import {
   extractAuthorImageUrls,
   fileUrlToLocalPath
@@ -95,7 +96,7 @@ export const normalizeAuthorizedLocalPath = (rawPath: string): string => {
       canonical = resolved
     }
   }
-  return process.platform === 'win32' || process.platform === 'darwin'
+  return isPathCaseInsensitive(canonical)
     ? canonical.toLowerCase()
     : canonical
 }

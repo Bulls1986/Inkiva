@@ -2,6 +2,7 @@ import type fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import writeFileAtomic from 'write-file-atomic'
+import { canonicalizeFsPath, isPathCaseInsensitive } from '../filesystem/pathCaseSensitivity'
 import { parseStandardRelativeMarkdownResources } from '../documentIntelligence/markdownLinks'
 import type {
   AssetsRenameExecuteRequest,
@@ -54,15 +55,11 @@ interface ResourceSpan {
   wrapAngleBrackets: boolean
 }
 
-const isCaseInsensitivePlatform = (): boolean =>
-  process.platform === 'win32' || process.platform === 'darwin'
-
-const normalizeComparePath = (targetPath: string): string => {
-  const resolved = path.resolve(targetPath).normalize('NFC')
-  return isCaseInsensitivePlatform() ? resolved.toLowerCase() : resolved
-}
+const normalizeComparePath = (targetPath: string): string =>
+  canonicalizeFsPath(targetPath, { nfc: true })
 
 const isCaseOnlyRename = (src: string, dest: string): boolean => {
+  if (!isPathCaseInsensitive(src)) return false
   const srcResolved = path.resolve(src)
   const destResolved = path.resolve(dest)
   return (

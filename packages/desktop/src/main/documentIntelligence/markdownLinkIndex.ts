@@ -1,16 +1,13 @@
-import path from 'path'
+import path from 'node:path'
 import type {
   MarkdownBacklink,
   MarkdownLinkCandidate
 } from '@shared/types/documentIntelligence'
+import { canonicalizeFsPath } from '../filesystem/pathCaseSensitivity'
 import { isMarkdownPath, parseStandardRelativeMarkdownLinks } from './markdownLinks'
 
-export const canonicalDocumentPath = (pathname: string): string => {
-  const resolved = path.resolve(pathname)
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? resolved.toLowerCase()
-    : resolved
-}
+export const canonicalDocumentPath = (pathname: string): string =>
+  canonicalizeFsPath(pathname)
 
 const decodePath = (value: string): string => {
   try {
@@ -92,7 +89,8 @@ export class MarkdownLinkIndex {
   private readonly backlinksByTarget = new Map<string, Map<string, MarkdownBacklink[]>>()
 
   updateDocument(pathname: string, markdown: string): void {
-    const canonicalPath = canonicalDocumentPath(pathname)
+    const resolvedPath = path.resolve(pathname)
+    const canonicalPath = canonicalDocumentPath(resolvedPath)
     const links = parseStandardRelativeMarkdownLinks(markdown)
     const byTarget = new Map<string, MarkdownBacklink[]>()
     let lineStart = 0
@@ -102,14 +100,14 @@ export class MarkdownLinkIndex {
         lineStart = nextLineBreak + 1
         nextLineBreak = markdown.indexOf('\n', lineStart)
       }
-      const target = resolveMarkdownLinkTarget(canonicalPath, link.path)
+      const target = resolveMarkdownLinkTarget(resolvedPath, link.path)
       let backlinks = byTarget.get(target)
       if (!backlinks) {
         backlinks = []
         byTarget.set(target, backlinks)
       }
       backlinks.push({
-        sourcePath: canonicalPath,
+        sourcePath: resolvedPath,
         label: link.label,
         destination: link.destination,
         fragment: link.fragment,
@@ -120,7 +118,7 @@ export class MarkdownLinkIndex {
       })
     }
 
-    this.removeDocument(canonicalPath)
+    this.removeDocument(resolvedPath)
     this.documents.set(canonicalPath, {
       targets: [...byTarget.keys()]
     })
@@ -170,15 +168,15 @@ export class MarkdownLinkIndex {
   }
 
   getLinkCandidates(sourcePath: string, pathnames: readonly string[]): MarkdownLinkCandidate[] {
-    const source = canonicalDocumentPath(sourcePath)
+    const resolvedSource = path.resolve(sourcePath)
     const candidates = new Map<string, MarkdownLinkCandidate>()
 
     for (const pathname of pathnames) {
       if (!isMarkdownPath(pathname)) continue
       const resolvedTarget = path.resolve(pathname)
       const target = canonicalDocumentPath(resolvedTarget)
-      const relativePath = relativeMarkdownLinkPath(source, resolvedTarget)
-      candidates.set(target, { pathname: target, relativePath })
+      const relativePath = relativeMarkdownLinkPath(resolvedSource, resolvedTarget)
+      candidates.set(target, { pathname: resolvedTarget, relativePath })
     }
 
     return [...candidates.values()].sort((left, right) =>

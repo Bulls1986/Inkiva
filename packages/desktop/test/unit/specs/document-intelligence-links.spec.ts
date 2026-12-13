@@ -204,7 +204,7 @@ describe('MarkdownLinkIndex', () => {
       ])
     ).toEqual([
       {
-        pathname: readme,
+        pathname: readmeInput,
         relativePath: '../README.md'
       },
       {

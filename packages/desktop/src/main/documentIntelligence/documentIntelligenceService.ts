@@ -341,10 +341,14 @@ export class DocumentIntelligenceService {
 
   private rebuildIndex(scope: LinkIndexScope): void {
     scope.linkIndex.clear()
-    for (const [pathname, markdown] of scope.workspaceDocuments) {
-      if (!scope.openDocuments.has(pathname)) scope.linkIndex.updateDocument(pathname, markdown)
+    for (const [key, markdown] of scope.workspaceDocuments) {
+      if (!scope.openDocuments.has(key)) {
+        const pathname = scope.workspaceDocumentPaths.get(key) ?? key
+        scope.linkIndex.updateDocument(pathname, markdown)
+      }
     }
-    for (const [pathname, markdown] of scope.openDocuments) {
+    for (const [key, markdown] of scope.openDocuments) {
+      const pathname = scope.openDocumentPaths.get(key) ?? key
       scope.linkIndex.updateDocument(pathname, markdown)
     }
   }
@@ -458,8 +462,9 @@ export class DocumentIntelligenceService {
     const findings: BrokenMarkdownLinkFinding[] = []
     for (const link of links) {
       if (!current()) return empty(true)
-      const source = scope.openDocumentPaths.get(link.sourcePath) ??
-        scope.workspaceDocumentPaths.get(link.sourcePath) ?? link.sourcePath
+      const sourceKey = canonicalDocumentPath(link.sourcePath)
+      const source = scope.openDocumentPaths.get(sourceKey) ??
+        scope.workspaceDocumentPaths.get(sourceKey) ?? link.sourcePath
       if (!isWithinDirectory(rootPath, source)) continue
       const destination = parseNavigableMarkdownDestination(link.destination)
       if (!destination) continue

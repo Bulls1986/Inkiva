@@ -129,7 +129,7 @@ describe('V06-08 LINK-AC14/15 / guarded multi-document rename repair', () => {
         includeResources: true,
         documents: [{ pathname: fromPath, markdown: before }]
       })
-      const newPath = canonicalDocumentPath(toPath)
+      const newPath = path.resolve(toPath)
       const bytes = new Map([[newPath, before]])
       const adapter = {
         readFile: async(filePath: string) => bytes.get(filePath) ?? '',
