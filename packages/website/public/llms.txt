@@ -17,14 +17,16 @@ Inkiva is a desktop document editor, not a hosted writing service, knowledge-bas
 
 ## Product capabilities
 
-- In-place WYSIWYG Markdown editing with persistent heading folding (fold/unfold all) and a syntax-highlighted source editing mode.
-- CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter folding and footnotes.
-- Ordinary local Markdown files and folders; documents stay standard CommonMark/GFM without proprietary databases.
-- Multi-tab and two-pane editing, document outline, Quick Open, folder navigation and grouped folder-wide find and replace.
-- Autosave, local history with named checkpoints and diff restore, and crash recovery.
-- Offline simultaneous multi-language spellchecking, KaTeX mathematics, and Mermaid, PlantUML, Flowchart and Vega-Lite diagrams.
-- Native document import, self-contained single-file Base64 HTML export, clean rich-text copy, and paginated PDF export with live preview, explicit page breaks, optional page numbers, keep-together blocks, Quick Export PDF, and missing-image placeholders.
-- Light, Dark and Paper appearances, unreferenced local image cleanup, and non-blocking in-app update notifications.
+- In-place WYSIWYG Markdown editing with persistent H1–H6 heading folding (fold/unfold all), `<details>` folding, wide table sorting, collapsible code blocks with copy, and a CodeMirror 6 source editing mode with multi-cursor editing and smart indent.
+- Editable two-pane split view (synchronized WYSIWYG + CodeMirror 6 mirror or two independent documents) and fast plain-text opening for `.json`, `.yaml`, `.toml`, and `.txt` files directly in CodeMirror 6 without AST reformatting.
+- CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter property bar and local templates, and footnotes.
+- Ordinary local Markdown files and folders with zero vault or background database: standard relative path, image, and `#heading` link autocomplete, backlinks, automatic link repair on rename, and unreferenced local image cleanup.
+- Cursor/scroll history with forward/back navigation (`Alt+Left/Right`), multi-tab editing, document outline, Quick Open, folder navigation, and grouped folder-wide find and replace.
+- Autosave, local history with named checkpoints and diff restore, external disk reload with diff recovery, and crash recovery.
+- Offline simultaneous multi-language spellchecking, custom KaTeX macros, and viewport lazy-rendered Mermaid, PlantUML, Flowchart, and Vega-Lite diagrams with hover zoom and SVG copy, plus double-click image lightbox.
+- Full-screen `---` slideshow presentation mode, native document import, self-contained single-file Base64 HTML export, long PNG export, clean rich-text copy, and paginated PDF export with live preview, explicit page breaks, optional page numbers, keep-together blocks, Quick Export PDF, and missing-image placeholders.
+- Typora `.css` theme import, multi-snippet custom CSS management, Light, Dark and Paper appearances, and non-blocking in-app update notifications (with SHA-256 verified in-app replacement on macOS once installed in `/Applications`).
+- Local AI workflow helpers without a built-in AI chat sidebar or cloud uploads: standalone `@inkiva/cli` (`--wait`, stdin/clipboard), on-demand read-only `stdio` `@inkiva/mcp` (`inkiva-cli mcp install`, zero resident HTTP/SSE ports), `AGENTS.md`/`CLAUDE.md`/`SKILL.md` spec lint, zero-pollution sidecar inline review annotations with Review Prompt export, offline token estimation, lossless AI paste cleanup, and multi-doc Context Bundle packaging.
 
 ## Platform and license
 

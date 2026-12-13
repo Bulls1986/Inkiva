@@ -9,9 +9,9 @@ import {
   stringifyJsonLd
 } from '@/lib/seo'
 
-const TITLE = 'Typora、MarkText 与 Inkiva 对比 (2026)：免费 Markdown 编辑器'
+const TITLE = 'Typora vs MarkText vs Inkiva 对比 (2026)：免费开源替代方案'
 const DESCRIPTION =
-  '横向对比 Typora（14.99 美元）、MarkText（MIT）与 Inkiva（GPL-3.0）：Windows 多标签、本地历史、长文折叠、分页 PDF 预览与单文件 HTML 导出。'
+  '实测对比 Typora（14.99 美元）、MarkText（MIT）与 Inkiva（免费开源）：可编辑真双栏、Typora 主题导入、本地历史 Diff、--- 幻灯片、零 Vault 链接补全与本地 CLI/MCP。'
 const PATH = '/zh-CN/compare/typora/'
 
 export const metadata: Metadata = createPageMetadata({

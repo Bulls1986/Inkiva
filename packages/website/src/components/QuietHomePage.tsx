@@ -40,6 +40,7 @@ type Copy = {
   heroBody: string
   heroDownload: string
   heroDocs: string
+  heroCompare: string
   heroNote: string
   editorTitle: string
   editorDocuments: string
@@ -100,9 +101,11 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: 'A document-first Markdown editor',
     heroTitle: 'A calmer space',
     heroTitleAccent: 'for deeper writing.',
-    heroBody: 'Inkiva is a free, open-source WYSIWYG Markdown desktop editor for Windows and macOS. Edit ordinary Markdown files directly in the rendered document, with local navigation, history and recovery.',
+    heroBody:
+      'Free, open-source WYSIWYG Markdown editor for Windows and macOS. Edit ordinary CommonMark/GFM files in place — with editable split view, Typora CSS theme import, built-in --- slides, local history Diff, and zero-lock-in CLI/MCP.',
     heroDownload: 'Download Inkiva',
     heroDocs: 'Read the docs',
+    heroCompare: 'Compare with Typora & MarkText →',
     heroNote: 'Windows 10 / 11 · macOS · Free & open source',
     editorTitle: 'The Art of Enough.md',
     editorDocuments: 'Documents',
@@ -130,28 +133,33 @@ const COPY: Record<Locale, Copy> = {
     features: [
       {
         number: '01',
-        title: 'Write beautifully',
-        body: 'Headings, emphasis, links, lists and code render in place, keeping you in the flow. What you see is what you are writing.'
+        title: 'Write & split in sync',
+        body: 'Headings, emphasis, links, lists and code render in place — or edit side by side in synchronized WYSIWYG and CodeMirror 6 split view (or two independent files) with multi-cursor editing, <details> blocks, wide table sorting, collapsible code blocks, and custom KaTeX macros.'
       },
       {
         number: '02',
-        title: 'Navigate naturally',
-        body: 'Open files and folders, and keep your recent documents close. Everything you need is just a few clicks away.'
+        title: 'Navigate & return instantly',
+        body: 'Open files and folders with cursor/scroll memory and Alt+Left/Right history navigation, persistent H1–H6 heading folding, hover zoom and SVG copy for diagrams, and double-click image lightbox.'
       },
       {
         number: '03',
-        title: 'Find your work',
-        body: 'Quickly open recent documents or search for Markdown files. Get back to what you were writing, without leaving the editor.'
+        title: 'Open whole project folders',
+        body: 'Open .json, .yaml, .toml, and .txt files directly in CodeMirror 6 without AST reformatting, jump anywhere with Quick Open, and run grouped find and replace across an entire folder.'
       },
       {
         number: '04',
-        title: 'Keep documents connected',
-        body: 'Use standard relative Markdown links and headings. Backlinks and repair prompts help you keep your documents in shape.'
+        title: 'Connected files, zero vault',
+        body: 'Standard relative path, image, and #heading link autocomplete with zero vault or background database, plus backlinks, automatic link repair on file rename, and unreferenced local image cleanup.'
       },
       {
         number: '05',
-        title: 'Keep your work safe',
-        body: 'Your files live on your device. Local history, autosave and crash recovery help protect your work while you write.'
+        title: 'History, slides & Typora themes',
+        body: 'External disk reload with one-click Diff recovery, named local history checkpoints, full-screen --- slideshow presentation, paginated PDF, long PNG, and single-file HTML export, YAML frontmatter property bar and local templates, plus Typora .css theme import and custom CSS snippets.'
+      },
+      {
+        number: '06',
+        title: 'Built for local CLI & AI workflows',
+        body: 'Standalone @inkiva/cli and on-demand read-only stdio @inkiva/mcp (zero built-in chat sidebar, zero resident ports), AGENTS.md/CLAUDE.md/SKILL.md spec lint, zero-pollution sidecar inline review annotations, and multi-doc Context Bundle packaging.'
       }
     ],
     appearancesKicker: 'Appearances',
@@ -185,9 +193,11 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: '文档优先的 Markdown 编辑器',
     heroTitle: '一个更安静的空间，',
     heroTitleAccent: '写出更深的内容。',
-    heroBody: 'Inkiva（墨映）是一款免费开源的所见即所得 Markdown 桌面编辑器，支持 Windows 和 macOS。直接在渲染后的文档中编辑普通 Markdown 文件，并提供本地导航、历史记录与恢复能力。',
+    heroBody:
+      'Windows 与 macOS 免费开源所见即所得 Markdown 编辑器。直接编辑普通本地文件，内置可编辑真双栏、Typora 主题导入、--- 幻灯片演示、本地历史 Diff 与纯本地 CLI/MCP，无数据库锁定。',
     heroDownload: '下载 Inkiva',
     heroDocs: '查看文档',
+    heroCompare: '对比 Typora 与 MarkText →',
     heroNote: 'Windows 10 / 11 · macOS · 免费开源',
     editorTitle: '恰到好处.md',
     editorDocuments: '文档',
@@ -215,28 +225,33 @@ const COPY: Record<Locale, Copy> = {
     features: [
       {
         number: '01',
-        title: '写得漂亮',
-        body: '标题、强调、链接、列表和代码会在原处渲染，让你始终保持写作状态。你看到的，就是正在写的内容。'
+        title: '所见即所得，双栏同步编辑',
+        body: '标题、强调、链接、列表与代码原处即时渲染，或开启可编辑真双栏（所见与 CodeMirror 6 源码实时镜像，或双文档并行）；支持多光标编辑、<details> 折叠块、宽表排序、代码块复制/折叠与自定义 KaTeX 宏。'
       },
       {
         number: '02',
-        title: '自然导航',
-        body: '打开文件和文件夹，把最近文档留在手边。需要的内容，几次点击就能找到。'
+        title: '长文导航，随时回到原处',
+        body: '打开文件与目录，支持光标与滚动位置记忆及前进/后退导航（Alt+←/→）、H1–H6 标题持久化折叠、图表悬停缩放与 SVG 复制，以及图片双击灯箱预览。'
       },
       {
         number: '03',
-        title: '找回你的工作',
-        body: '快速打开最近文档，或搜索文件夹中的 Markdown 文件，不必离开编辑器就能回到刚才的工作。'
+        title: '一个窗口看懂整个项目目录',
+        body: '支持 .json、.yaml、.toml、.txt 纯文本直通 CodeMirror 6 快开不重排，搭配 Quick Open 快速跳转与目录级分组批量查找替换，一个窗口理顺整个项目。'
       },
       {
         number: '04',
-        title: '让文档保持连接',
-        body: '使用标准的相对 Markdown 链接和标题。反向链接与修复提示，帮助你维护文档之间的关系。'
+        title: '零 Vault 链接补全与断链修复',
+        body: '零 Vault 与后台索引库，直接按需补全标准相对路径、图片与 #标题锚点链接；提供反向链接面板、文件改名自动修链与孤儿图片一键清理。'
       },
       {
         number: '05',
-        title: '放心写作',
-        body: '文件始终保存在自己的设备上。本地历史、自动保存和崩溃恢复，会在写作时保护你的内容。'
+        title: '历史回滚、即写即演与主题迁移',
+        body: '支持外部改盘热重载与本地历史 Diff 一键回滚、--- 全屏幻灯片演示、分页 PDF/长图 PNG/单文件 HTML 导出、Frontmatter 属性栏与本地模板，以及 Typora .css 主题导入与多段 CSS 片段管理。'
+      },
+      {
+        number: '06',
+        title: '为本地 CLI 与 AI 工作流而生',
+        body: '提供独立 @inkiva/cli 与按需只读 stdio @inkiva/mcp（零内置聊天框、零常驻端口），内置 AGENTS.md/CLAUDE.md/SKILL.md 规范体检、零污染行内审阅批注与多文档 AI 上下文打包。'
       }
     ],
     appearancesKicker: '外观',
@@ -456,15 +471,29 @@ function FeatureVisual({ index, copy }: { index: number; copy: Copy }) {
     )
   }
 
+  if (index === 4) {
+    return (
+      <div className="quiet-visual quiet-visual--history">
+        <div className="quiet-history-icon">
+          <TargetIcon aria-hidden="true" />
+        </div>
+        <div>
+          <strong>{localeText(copy, 'Local history', '本地历史')}</strong>
+          <span>{localeText(copy, 'Browse and restore previous versions of your document.', '浏览并恢复文档的历史版本。')}</span>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="quiet-visual quiet-visual--history">
-      <div className="quiet-history-icon">
-        <TargetIcon aria-hidden="true" />
-      </div>
-      <div>
-        <strong>{localeText(copy, 'Local history', '本地历史')}</strong>
-        <span>{localeText(copy, 'Browse and restore previous versions of your document.', '浏览并恢复文档的历史版本。')}</span>
-      </div>
+    <div className="quiet-visual quiet-visual--typing">
+      <div className="quiet-visual-label">{localeText(copy, 'Local CLI & MCP', '纯本地 CLI 与 MCP')}</div>
+      <code>inkiva-cli mcp install</code>{' '}
+      {localeText(
+        copy,
+        'for read-only stdio MCP, spec lint, and Context Bundles.',
+        '按需启用只读 stdio MCP、规范体检与上下文打包。'
+      )}
     </div>
   )
 }
@@ -545,8 +574,11 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
                 <DownloadIcon aria-hidden="true" />
                 {copy.heroDownload}
               </a>
-              <Link className="quiet-hero-link" href="/docs/installation/">
+              <Link className="quiet-hero-link" href={isChinese ? '/docs/zh-CN/installation/' : '/docs/installation/'}>
                 {copy.heroDocs}
+              </Link>
+              <Link className="quiet-hero-link" href={isChinese ? '/zh-CN/compare/typora/' : '/compare/typora/'}>
+                {copy.heroCompare}
               </Link>
             </div>
             <p className="quiet-hero-note">{copy.heroNote}</p>
