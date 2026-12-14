@@ -33,6 +33,9 @@ jobs:
     name: Build (${{ matrix.name }})
     needs: validate
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read
 
     strategy:
       fail-fast: false
@@ -174,6 +177,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Upload Windows unpacked executable for signing
+        id: upload_win_unpacked
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: signpath-win-unpacked-${{ matrix.arch }}
+          path: dist/win-unpacked/inkiva.exe
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Sign Windows unpacked executable (SignPath)
         if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
@@ -184,10 +197,19 @@ jobs:
           project-slug: ${{ steps.sign_config.outputs.project_slug }}
           signing-policy-slug: ${{ steps.sign_config.outputs.policy_slug }}
           artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
-          input-artifact-path: dist/win-unpacked/inkiva.exe
-          output-artifact-path: dist/win-unpacked/inkiva.exe
+          github-artifact-id: ${{ steps.upload_win_unpacked.outputs.artifact-id }}
+          output-artifact-directory: dist/signpath-win-unpacked
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 600
+
+      - name: Apply signed Windows unpacked executable
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $signedExe = Get-ChildItem -Path 'dist/signpath-win-unpacked' -Filter 'inkiva.exe' -Recurse -File | Select-Object -First 1
+          if (-not $signedExe) { throw 'Signed inkiva.exe not found in dist/signpath-win-unpacked' }
+          Copy-Item -Path $signedExe.FullName -Destination 'dist/win-unpacked/inkiva.exe' -Force
+          Remove-Item -Path 'dist/signpath-win-unpacked' -Recurse -Force
 
       - name: Repackage signed Windows ZIP and NSIS installer
         if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
@@ -202,6 +224,16 @@ jobs:
           Write-Output "setup_exe=dist/$($setup.Name)" >> $env:GITHUB_OUTPUT
         id: repackage_win
 
+      - name: Upload Windows NSIS installer for signing
+        id: upload_win_setup
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: signpath-win-setup-${{ matrix.arch }}
+          path: ${{ steps.repackage_win.outputs.setup_exe }}
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Sign Windows NSIS installer (SignPath)
         if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
@@ -212,10 +244,21 @@ jobs:
           project-slug: ${{ steps.sign_config.outputs.project_slug }}
           signing-policy-slug: ${{ steps.sign_config.outputs.policy_slug }}
           artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
-          input-artifact-path: ${{ steps.repackage_win.outputs.setup_exe }}
-          output-artifact-path: ${{ steps.repackage_win.outputs.setup_exe }}
+          github-artifact-id: ${{ steps.upload_win_setup.outputs.artifact-id }}
+          output-artifact-directory: dist/signpath-win-setup
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 600
+
+      - name: Apply signed Windows NSIS installer
+        if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $targetSetup = '${{ steps.repackage_win.outputs.setup_exe }}'
+          $setupName = Split-Path -Path $targetSetup -Leaf
+          $signedSetup = Get-ChildItem -Path 'dist/signpath-win-setup' -Filter $setupName -Recurse -File | Select-Object -First 1
+          if (-not $signedSetup) { throw "Signed $setupName not found in dist/signpath-win-setup" }
+          Copy-Item -Path $signedSetup.FullName -Destination $targetSetup -Force
+          Remove-Item -Path 'dist/signpath-win-setup' -Recurse -Force
 
       - name: Rebuild blockmap and refresh Windows latest.yml
         if: matrix.platform == 'windows' && steps.sign_config.outputs.enabled == 'true'
@@ -318,6 +361,7 @@ jobs:
       - name: Download all platform artifacts
         uses: actions/download-artifact@v4.3.0
         with:
+          pattern: inkiva-*
           path: artifact-downloads
 
       - name: Assemble release artifacts

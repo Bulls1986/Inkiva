@@ -31,26 +31,86 @@ test('CODE_SIGNING_POLICY.md declares GPL-3.0 and SignPath Foundation governance
   assert.doesNotMatch(policy, /\bMIT License\b/i)
 })
 
-test('release.yml parses cleanly and enforces post-signing metadata and smoke gate', async() => {
+test('release.yml parses cleanly and enforces SignPath v2 artifact isolation, permissions, and smoke gate', async() => {
   const yaml = loadYamlParser()
   const workflowRaw = await readFile(
     path.join(repositoryRoot, '.github/workflows/release.yml'),
     'utf8'
   )
   const parsed = yaml.load(workflowRaw) as {
-    jobs?: Record<string, { steps?: Array<{ name?: string; run?: string; uses?: string }> }>
+    permissions?: Record<string, string>
+    jobs?: Record<
+      string,
+      {
+        permissions?: Record<string, string>
+        steps?: Array<{
+          id?: string
+          name?: string
+          run?: string
+          uses?: string
+          with?: Record<string, unknown>
+        }>
+      }
+    >
   }
-  assert.ok(parsed.jobs?.build)
+  const buildJob = parsed.jobs?.build
+  const releaseJob = parsed.jobs?.release
+  assert.ok(buildJob)
   assert.ok(parsed.jobs?.['package-smoke'])
-  assert.ok(parsed.jobs?.release)
+  assert.ok(releaseJob)
 
-  assert.match(
-    workflowRaw,
-    /signpath\/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627/
+  // Minimal permissions: workflow keeps contents: read, build adds actions: read for SignPath artifact download.
+  assert.equal(parsed.permissions?.contents, 'read')
+  assert.equal(buildJob.permissions?.contents, 'read')
+  assert.equal(buildJob.permissions?.actions, 'read')
+
+  // Forbid deprecated/unsupported SignPath v1/invalid inputs.
+  assert.doesNotMatch(workflowRaw, /\binput-artifact-path\b/)
+  assert.doesNotMatch(workflowRaw, /\boutput-artifact-path\b/)
+
+  const buildSteps = buildJob.steps ?? []
+  const signpathSteps = buildSteps.filter((step) =>
+    step.uses?.startsWith('signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627')
   )
+  assert.equal(signpathSteps.length, 2)
+  for (const step of signpathSteps) {
+    assert.match(String(step.with?.['github-artifact-id'] ?? ''), /^\$\{\{\s*steps\.[^.]+\.outputs\.artifact-id\s*\}\}$/)
+    assert.ok(
+      typeof step.with?.['output-artifact-directory'] === 'string' &&
+        step.with['output-artifact-directory'].length > 0,
+      'SignPath step must specify output-artifact-directory'
+    )
+  }
+
+  const signpathUploads = buildSteps.filter(
+    (step) =>
+      step.uses === 'actions/upload-artifact@v4.6.2' &&
+      typeof step.with?.name === 'string' &&
+      step.with.name.startsWith('signpath-')
+  )
+  assert.equal(signpathUploads.length, 2)
+  for (const upload of signpathUploads) {
+    assert.equal(upload.with?.['retention-days'], 1)
+  }
+
+  const downloadAllStep = (releaseJob.steps ?? []).find(
+    (step) => step.name === 'Download all platform artifacts'
+  )
+  assert.equal(downloadAllStep?.uses, 'actions/download-artifact@v4.3.0')
+  assert.equal(downloadAllStep?.with?.pattern, 'inkiva-*')
+
   assert.match(workflowRaw, /refreshWindowsUpdateMetadata\.ts/)
   assert.match(workflowRaw, /smokeWindowsPackage\.ps1 dist -RequireSigned/)
   assert.match(workflowRaw, /assembleReleaseArtifacts\.ts/)
+})
+
+test('README.md includes SignPath Foundation free code signing acknowledgement', async() => {
+  const readme = await readFile(path.join(repositoryRoot, 'README.md'), 'utf8')
+  assert.match(readme, /## Acknowledgements/)
+  assert.ok(
+    readme.includes('Free code signing provided by SignPath.io, certificate by SignPath Foundation'),
+    'README.md must include the exact SignPath Foundation acknowledgement'
+  )
 })
 
 test('smokeWindowsPackage.ps1 exposes -RequireSigned Authenticode check for SignPath Foundation', async() => {
