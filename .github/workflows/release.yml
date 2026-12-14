@@ -167,7 +167,6 @@ jobs:
           $projectSlug = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_PROJECT_SLUG)) { 'inkiva' } else { $env:SIGNPATH_PROJECT_SLUG }
           $policySlug = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)) { 'release-signing' } else { $env:SIGNPATH_SIGNING_POLICY_SLUG }
           Write-Output 'enabled=true' >> $env:GITHUB_OUTPUT
-          Write-Output "organization_id=$($env:SIGNPATH_ORGANIZATION_ID)" >> $env:GITHUB_OUTPUT
           Write-Output "project_slug=$projectSlug" >> $env:GITHUB_OUTPUT
           Write-Output "policy_slug=$policySlug" >> $env:GITHUB_OUTPUT
 
@@ -193,10 +192,10 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ steps.sign_config.outputs.organization_id }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ steps.sign_config.outputs.project_slug }}
           signing-policy-slug: ${{ steps.sign_config.outputs.policy_slug }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.upload_win_unpacked.outputs.artifact-id }}
           output-artifact-directory: dist/signpath-win-unpacked
           wait-for-completion: true
@@ -240,10 +239,10 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ steps.sign_config.outputs.organization_id }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ steps.sign_config.outputs.project_slug }}
           signing-policy-slug: ${{ steps.sign_config.outputs.policy_slug }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.upload_win_setup.outputs.artifact-id }}
           output-artifact-directory: dist/signpath-win-setup
           wait-for-completion: true

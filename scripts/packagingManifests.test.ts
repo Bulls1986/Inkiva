@@ -64,9 +64,11 @@ test('release.yml parses cleanly and enforces SignPath v2 artifact isolation, pe
   assert.equal(buildJob.permissions?.contents, 'read')
   assert.equal(buildJob.permissions?.actions, 'read')
 
-  // Forbid deprecated/unsupported SignPath v1/invalid inputs.
+  // Forbid deprecated/unsupported SignPath v1/invalid inputs, GITHUB_OUTPUT secret passthrough, and hardcoded 'default' slug fallback.
   assert.doesNotMatch(workflowRaw, /\binput-artifact-path\b/)
   assert.doesNotMatch(workflowRaw, /\boutput-artifact-path\b/)
+  assert.doesNotMatch(workflowRaw, /organization_id=/)
+  assert.doesNotMatch(workflowRaw, /\|\|\s*'default'/)
 
   const buildSteps = buildJob.steps ?? []
   const signpathSteps = buildSteps.filter((step) =>
@@ -74,6 +76,15 @@ test('release.yml parses cleanly and enforces SignPath v2 artifact isolation, pe
   )
   assert.equal(signpathSteps.length, 2)
   for (const step of signpathSteps) {
+    assert.match(
+      String(step.with?.['organization-id'] ?? ''),
+      /^\$\{\{\s*secrets\.SIGNPATH_ORGANIZATION_ID \|\| vars\.SIGNPATH_ORGANIZATION_ID\s*\}\}$/
+    )
+    assert.doesNotMatch(String(step.with?.['organization-id'] ?? ''), /steps\.[^.]+\.outputs\./)
+    assert.match(
+      String(step.with?.['artifact-configuration-slug'] ?? ''),
+      /^\$\{\{\s*vars\.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG\s*\}\}$/
+    )
     assert.match(String(step.with?.['github-artifact-id'] ?? ''), /^\$\{\{\s*steps\.[^.]+\.outputs\.artifact-id\s*\}\}$/)
     assert.ok(
       typeof step.with?.['output-artifact-directory'] === 'string' &&
