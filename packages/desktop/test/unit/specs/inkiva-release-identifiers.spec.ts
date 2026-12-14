@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 const desktopRoot = path.resolve(__dirname, '../../../')
 const repositoryRoot = path.resolve(desktopRoot, '../..')
-const expectedStableVersion = '0.13.0'
+const expectedDesktopVersion = '0.13.1-rc.2'
+const expectedWebsiteStableVersion = '0.13.0'
 
 const readJson = <T>(filePath: string): T => JSON.parse(fs.readFileSync(filePath, 'utf8')) as T
 
@@ -22,16 +23,17 @@ const collectSourceFiles = (directory: string): string[] => {
 }
 
 describe('Inkiva release and runtime identifiers', () => {
-  it(`uses the stable v${expectedStableVersion} version in every published package manifest`, () => {
-    const versionFiles = [
-      path.join(repositoryRoot, 'package.json'),
-      path.join(desktopRoot, 'package.json'),
-      path.join(repositoryRoot, 'packages/website/package.json')
-    ]
-
-    expect(versionFiles.map((filePath) => readJson<{ version: string }>(filePath).version)).toEqual(
-      [expectedStableVersion, expectedStableVersion, expectedStableVersion]
+  it(`uses v${expectedDesktopVersion} in root and desktop manifests while website stays at v${expectedWebsiteStableVersion}`, () => {
+    expect(readJson<{ version: string }>(path.join(repositoryRoot, 'package.json')).version).toBe(
+      expectedDesktopVersion
     )
+    expect(readJson<{ version: string }>(path.join(desktopRoot, 'package.json')).version).toBe(
+      expectedDesktopVersion
+    )
+    expect(
+      readJson<{ version: string }>(path.join(repositoryRoot, 'packages/website/package.json'))
+        .version
+    ).toBe(expectedWebsiteStableVersion)
   })
 
   it('does not expose active MarkText runtime identifiers', () => {

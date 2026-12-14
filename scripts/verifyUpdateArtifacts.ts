@@ -132,7 +132,10 @@ const verifyMetadata = ({
 
 if (!tag || !tag.startsWith('v')) fail('GITHUB_REF_NAME must be a v-prefixed release tag')
 
-const packageJson = readJson<{ version: string }>(path.join(root, 'packages/desktop/package.json'))
+const packageJsonPath = process.env.UPDATE_PACKAGE_JSON_PATH
+  ? path.resolve(root, process.env.UPDATE_PACKAGE_JSON_PATH)
+  : path.join(root, 'packages/desktop/package.json')
+const packageJson = readJson<{ version: string }>(packageJsonPath)
 const version = tag.slice(1)
 if (packageJson.version !== version) {
   fail(
