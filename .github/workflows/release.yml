@@ -311,13 +311,16 @@ jobs:
           ENABLE_WINDOWS_SIGNING: ${{ vars.ENABLE_WINDOWS_SIGNING }}
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
           SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID || vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
         run: |
           $disabled = $env:ENABLE_WINDOWS_SIGNING -eq 'false'
           $hasCredentials = -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID)
           if ($disabled -or -not $hasCredentials) {
             Write-Output 'enabled=false' >> $env:GITHUB_OUTPUT
           } else {
+            $policySlug = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)) { 'release-signing' } else { $env:SIGNPATH_SIGNING_POLICY_SLUG }
             Write-Output 'enabled=true' >> $env:GITHUB_OUTPUT
+            Write-Output "policy_slug=$policySlug" >> $env:GITHUB_OUTPUT
           }
 
       - name: Smoke Windows installer and ZIP
@@ -325,7 +328,11 @@ jobs:
         shell: pwsh
         run: |
           if ('${{ steps.sign_config.outputs.enabled }}' -eq 'true') {
-            ./scripts/smokeWindowsPackage.ps1 dist -RequireSigned
+            if ('${{ steps.sign_config.outputs.policy_slug }}' -eq 'test-signing') {
+              ./scripts/smokeWindowsPackage.ps1 dist -RequireSigned -AllowTestSigned
+            } else {
+              ./scripts/smokeWindowsPackage.ps1 dist -RequireSigned
+            }
           } else {
             ./scripts/smokeWindowsPackage.ps1 dist
           }

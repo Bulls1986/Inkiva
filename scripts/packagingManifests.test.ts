@@ -55,8 +55,9 @@ test('release.yml parses cleanly and enforces SignPath v2 artifact isolation, pe
   }
   const buildJob = parsed.jobs?.build
   const releaseJob = parsed.jobs?.release
+  const smokeJob = parsed.jobs?.['package-smoke']
   assert.ok(buildJob)
-  assert.ok(parsed.jobs?.['package-smoke'])
+  assert.ok(smokeJob)
   assert.ok(releaseJob)
 
   // Minimal permissions: workflow keeps contents: read, build adds actions: read for SignPath artifact download.
@@ -110,8 +111,15 @@ test('release.yml parses cleanly and enforces SignPath v2 artifact isolation, pe
   assert.equal(downloadAllStep?.uses, 'actions/download-artifact@v4.3.0')
   assert.equal(downloadAllStep?.with?.pattern, 'inkiva-*')
 
+  const smokeSteps = smokeJob.steps ?? []
+  const smokeConfigStep = smokeSteps.find((step) => step.name === 'Check Windows signing configuration')
+  assert.match(String(smokeConfigStep?.run ?? ''), /policy_slug=\$policySlug/)
+  const smokeWinStep = smokeSteps.find((step) => step.name === 'Smoke Windows installer and ZIP')
+  assert.match(String(smokeWinStep?.run ?? ''), /smokeWindowsPackage\.ps1 dist -RequireSigned -AllowTestSigned/)
+  assert.match(String(smokeWinStep?.run ?? ''), /policy_slug.*-eq\s*'test-signing'/)
+
   assert.match(workflowRaw, /refreshWindowsUpdateMetadata\.ts/)
-  assert.match(workflowRaw, /smokeWindowsPackage\.ps1 dist -RequireSigned/)
+  assert.match(workflowRaw, /smokeWindowsPackage\.ps1 dist -RequireSigned(?:\r?\n|\s|$)/)
   assert.match(workflowRaw, /assembleReleaseArtifacts\.ts/)
 })
 
@@ -124,15 +132,18 @@ test('README.md includes SignPath Foundation free code signing acknowledgement',
   )
 })
 
-test('smokeWindowsPackage.ps1 exposes -RequireSigned Authenticode check for SignPath Foundation', async() => {
+test('smokeWindowsPackage.ps1 exposes -RequireSigned and -AllowTestSigned Authenticode checks', async() => {
   const smokeScript = await readFile(
     path.join(repositoryRoot, 'scripts/smokeWindowsPackage.ps1'),
     'utf8'
   )
   assert.match(smokeScript, /\[switch\]\$RequireSigned/)
+  assert.match(smokeScript, /\[switch\]\$AllowTestSigned/)
   assert.match(smokeScript, /Get-AuthenticodeSignature/)
   assert.match(smokeScript, /\$signature\.Status -ne 'Valid'/)
   assert.match(smokeScript, /SignPath Foundation/)
+  assert.match(smokeScript, /NotSigned/)
+  assert.match(smokeScript, /HashMismatch/)
 })
 
 test('WinGet templates and generator produce valid Bulls1986.Inkiva manifests aligned with electron-builder.yml', async() => {
