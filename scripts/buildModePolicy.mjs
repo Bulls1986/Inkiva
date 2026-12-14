@@ -8,6 +8,8 @@ const SENSITIVE_PACKAGING_PATTERNS = [
   /^scripts\/.*Package/,
   /^scripts\/.*Release/,
   /^scripts\/verifyUpdateArtifacts/,
+  /^scripts\/verifyBundleBudgets/,
+  /^scripts\/bundle-budgets\.json$/,
   /^scripts\/postinstall(?:\.ts)?$/,
   /^scripts\/buildModePolicy\.mjs$/,
   /^\.github\/workflows\/build\.yml$/,

@@ -323,6 +323,9 @@ jobs:
       - name: Assemble release artifacts
         run: pnpm tsx scripts/assembleReleaseArtifacts.ts artifact-downloads dist
 
+      - name: Verify installer bundle budgets
+        run: pnpm tsx scripts/verifyBundleBudgets.ts --mode installers
+
       - name: Verify stable updater artifact contract
         run: pnpm verify-update-artifacts
         env:

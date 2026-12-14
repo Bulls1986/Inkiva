@@ -35,6 +35,9 @@ test('fast performance policy rejects missing and legacy long-run modes', () => 
 
 test('fast policy requires every hard metric family', () => {
   assert.deepEqual(FAST_GATE_REQUIRED_METRICS, [
+    'startup.cold.window',
+    'startup.cold.editable',
+    'startup.cold.mainBlock',
     'document.50k.firstScreen',
     'document.50k.editable',
     'core.input.latency',

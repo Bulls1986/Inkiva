@@ -9,6 +9,9 @@ export const FAST_GATE_HEARTBEAT_INTERVAL_MS = 1000
  * series is missing, malformed, or has fewer than twenty samples.
  */
 export const FAST_GATE_REQUIRED_METRICS = [
+  'startup.cold.window',
+  'startup.cold.editable',
+  'startup.cold.mainBlock',
   'document.50k.firstScreen',
   'document.50k.editable',
   'core.input.latency',

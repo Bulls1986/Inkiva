@@ -15,6 +15,8 @@ describe('PR Build detect-mode policy', () => {
       'scripts/smokeWindowsPackage.ps1',
       'scripts/assembleReleaseArtifacts.ts',
       'scripts/verifyUpdateArtifacts.ts',
+      'scripts/verifyBundleBudgets.ts',
+      'scripts/bundle-budgets.json',
       'scripts/postinstall.ts',
       'scripts/buildModePolicy.mjs',
       '.github/workflows/build.yml',

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "renderer": {
+    "totalMaxMiB": 21.0,
+    "appEntryMaxMiB": 3.8,
+    "chunkMaxMiB": 1.6
+  },
+  "installers": {
+    "mac-arm64-dmg": {
+      "pattern": "^inkiva-mac-arm64-.+\\.dmg$",
+      "maxMiB": 118
+    },
+    "mac-arm64-zip": {
+      "pattern": "^inkiva-mac-arm64-.+\\.zip$",
+      "maxMiB": 125
+    },
+    "mac-x64-dmg": {
+      "pattern": "^inkiva-mac-x64-.+\\.dmg$",
+      "maxMiB": 122
+    },
+    "mac-x64-zip": {
+      "pattern": "^inkiva-mac-x64-.+\\.zip$",
+      "maxMiB": 130
+    },
+    "win-x64-setup": {
+      "pattern": "^inkiva-win-x64-.+-setup\\.exe$",
+      "maxMiB": 122
+    },
+    "win-x64-zip": {
+      "pattern": "^inkiva-win-x64-.+\\.zip$",
+      "maxMiB": 152
+    }
+  }
+}

@@ -5,6 +5,46 @@
     "P0": {
       "gates": [
         {
+          "id": "fast-startup-cold-window-p50",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 1200
+        },
+        {
+          "id": "fast-startup-cold-window-p95",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 2200
+        },
+        {
+          "id": "fast-startup-cold-editable-p50",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 2000
+        },
+        {
+          "id": "fast-startup-cold-editable-p95",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 3500
+        },
+        {
+          "id": "fast-startup-cold-main-block-p95",
+          "metric": "startup.cold.mainBlock",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 150
+        },
+        {
           "id": "fast-document-first-screen-p95",
           "metric": "document.50k.firstScreen",
           "unit": "ms",
@@ -200,6 +240,46 @@
     },
     "P1": {
       "gates": [
+        {
+          "id": "fast-startup-cold-window-p50",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 1200
+        },
+        {
+          "id": "fast-startup-cold-window-p95",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 2200
+        },
+        {
+          "id": "fast-startup-cold-editable-p50",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 2000
+        },
+        {
+          "id": "fast-startup-cold-editable-p95",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 3500
+        },
+        {
+          "id": "fast-startup-cold-main-block-p95",
+          "metric": "startup.cold.mainBlock",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 150
+        },
         {
           "id": "fast-document-first-screen-p95",
           "metric": "document.50k.firstScreen",
@@ -397,6 +477,46 @@
     "P2": {
       "gates": [
         {
+          "id": "fast-startup-cold-window-p50",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 1200
+        },
+        {
+          "id": "fast-startup-cold-window-p95",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 2200
+        },
+        {
+          "id": "fast-startup-cold-editable-p50",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 2000
+        },
+        {
+          "id": "fast-startup-cold-editable-p95",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 3500
+        },
+        {
+          "id": "fast-startup-cold-main-block-p95",
+          "metric": "startup.cold.mainBlock",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 150
+        },
+        {
           "id": "fast-document-first-screen-p95",
           "metric": "document.50k.firstScreen",
           "unit": "ms",
@@ -592,6 +712,46 @@
     },
     "P3": {
       "gates": [
+        {
+          "id": "fast-startup-cold-window-p50",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 1200
+        },
+        {
+          "id": "fast-startup-cold-window-p95",
+          "metric": "startup.cold.window",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 2200
+        },
+        {
+          "id": "fast-startup-cold-editable-p50",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p50",
+          "operator": "lt",
+          "limit": 2000
+        },
+        {
+          "id": "fast-startup-cold-editable-p95",
+          "metric": "startup.cold.editable",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 3500
+        },
+        {
+          "id": "fast-startup-cold-main-block-p95",
+          "metric": "startup.cold.mainBlock",
+          "unit": "ms",
+          "statistic": "p95",
+          "operator": "lt",
+          "limit": 150
+        },
         {
           "id": "fast-document-first-screen-p95",
           "metric": "document.50k.firstScreen",

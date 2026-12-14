@@ -43,6 +43,7 @@ type GatePhase =
   | 'memory'
 
 const SAMPLE_COUNT = 20
+const STARTUP_WARMUP_COUNT = 2
 const FAST_MEMORY_WINDOW_SIZE = SAMPLE_COUNT
 const FAST_MEMORY_CYCLE_COUNT = FAST_MEMORY_WINDOW_SIZE + SAMPLE_COUNT - 1
 const STABILITY_OBSERVATION_WINDOW_MS = 128
@@ -56,6 +57,7 @@ interface CaptureDirectory {
 
 interface FastFixtures {
   root: string
+  startupRegular: string
   documents: string[]
   searchDocuments: string[]
   diagram: string
@@ -898,11 +900,78 @@ const writeFixtures = (): FastFixtures => {
 
   const memoryFirst = path.join(root, 'memory-first.md')
   const memoryCycle = path.join(root, 'memory-cycle.md')
+  const startupRegular = path.join(root, 'startup-regular.md')
   const memoryMarkdown = createMarkdownFixture('regular').markdown
   fs.writeFileSync(memoryFirst, memoryMarkdown, 'utf8')
   fs.writeFileSync(memoryCycle, memoryMarkdown, 'utf8')
+  fs.writeFileSync(startupRegular, memoryMarkdown, 'utf8')
 
-  return { root, documents, searchDocuments, diagram, memoryFirst, memoryCycle }
+  return { root, startupRegular, documents, searchDocuments, diagram, memoryFirst, memoryCycle }
+}
+
+const waitForPerformanceGateBridge = async(page: Page): Promise<void> => {
+  await page.waitForFunction(() => Boolean(window.__inkivaPerformanceGate), null, {
+    timeout: 60_000
+  })
+}
+
+const collectStartupSamples = async(
+  fixtures: FastFixtures,
+  capture: CaptureDirectory,
+  startedAt: number
+): Promise<void> => {
+  for (let warmup = 0; warmup < STARTUP_WARMUP_COUNT; warmup += 1) {
+    let app: ElectronApplication | undefined
+    try {
+      const launched = await launchCaptured([fixtures.startupRegular], capture)
+      app = launched.app
+      await waitForEditor(launched.page, 60_000)
+      await expectNoRendererErrors(app)
+      assertWithinBudget(startedAt)
+    } finally {
+      if (app) {
+        await closeElectron(app)
+      }
+    }
+  }
+  clearCaptureFiles(capture.directory)
+
+  for (let index = 0; index < SAMPLE_COUNT; index += 1) {
+    let app: ElectronApplication | undefined
+    const sampleStartedAt = hostPerformance.now()
+    try {
+      const launched = await launchCaptured([fixtures.startupRegular], capture)
+      const windowMs = hostPerformance.now() - sampleStartedAt
+      app = launched.app
+      const { page } = launched
+      await installFastGateProbe(page)
+      await waitForPerformanceGateBridge(page)
+      await recordSample(page, 'startup.cold.window', 'ms', windowMs, 'startup', {
+        sampleIndex: index
+      })
+
+      await waitForEditor(page, 60_000)
+      const editableMs = hostPerformance.now() - sampleStartedAt
+      await recordSample(page, 'startup.cold.editable', 'ms', editableMs, 'startup', {
+        sampleIndex: index
+      })
+      await recordSample(
+        page,
+        'startup.cold.mainBlock',
+        'ms',
+        await readMaxEventLoopLag(page),
+        'startup',
+        { sampleIndex: index }
+      )
+      await expectNoRendererErrors(app)
+      assertWithinBudget(startedAt)
+    } finally {
+      if (app) {
+        await closeElectron(app)
+        appendCapture(capture.directory)
+      }
+    }
+  }
 }
 
 const assertWithinBudget = (startedAt: number): void => {
@@ -1195,6 +1264,7 @@ test.describe('@perf-fast-gate PR smoke hard gate', () => {
     const startedAt = hostPerformance.now()
     try {
       clearCaptureFiles(capture.directory)
+      await collectStartupSamples(fixtures, capture, startedAt)
       await collectDocumentSamples(fixtures, capture, startedAt)
       await collectTabSwitchSamples(fixtures, capture, startedAt)
       await collectDiagramSamples(fixtures, capture, startedAt)

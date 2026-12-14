@@ -108,6 +108,50 @@ test('fast runner evaluates every required hard metric', () => {
   assert.deepEqual(result.failures, [])
 })
 
+test('startup cold gate enforces window/editable p50 & p95 and mainBlock p95 without max', () => {
+  const passing = evaluateFastPerformanceGate(
+    report({
+      'startup.cold.window': Array.from({ length: 19 }, () => 1199).concat(2199),
+      'startup.cold.editable': Array.from({ length: 19 }, () => 1999).concat(3499),
+      'startup.cold.mainBlock': Array.from({ length: 19 }, () => 149).concat(155)
+    })
+  )
+  assert.equal(passing.passed, true)
+
+  const windowP50Fail = evaluateFastPerformanceGate(
+    report({ 'startup.cold.window': Array.from({ length: 20 }, () => 1200) })
+  )
+  assert.equal(windowP50Fail.passed, false)
+  assert.equal(
+    windowP50Fail.failures.some(
+      (failure) => failure.code === 'threshold-failed' && failure.metric === 'startup.cold.window'
+    ),
+    true
+  )
+
+  const editableP95Fail = evaluateFastPerformanceGate(
+    report({ 'startup.cold.editable': Array.from({ length: 18 }, () => 1500).concat([3500, 3500]) })
+  )
+  assert.equal(editableP95Fail.passed, false)
+  assert.equal(
+    editableP95Fail.failures.some(
+      (failure) => failure.code === 'threshold-failed' && failure.metric === 'startup.cold.editable'
+    ),
+    true
+  )
+
+  const mainBlockP95Fail = evaluateFastPerformanceGate(
+    report({ 'startup.cold.mainBlock': Array.from({ length: 18 }, () => 50).concat([150, 150]) })
+  )
+  assert.equal(mainBlockP95Fail.passed, false)
+  assert.equal(
+    mainBlockP95Fail.failures.some(
+      (failure) => failure.code === 'threshold-failed' && failure.metric === 'startup.cold.mainBlock'
+    ),
+    true
+  )
+})
+
 test('50K scroll gate accepts 55 FPS and rejects 54 FPS', () => {
   const atCeiling = evaluateFastPerformanceGate(
     report({ 'document.50k.scrollFps': Array.from({ length: 20 }, () => 55) })

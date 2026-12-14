@@ -126,6 +126,9 @@ jobs:
       - name: Build application
         run: pnpm --filter inkiva build:app
 
+      - name: Verify renderer bundle budgets
+        run: pnpm tsx scripts/verifyBundleBudgets.ts --mode renderer
+
       - name: Validate release assembly contracts
         if: needs.detect-mode.outputs.full_package == 'false' && matrix.name == 'windows-x64'
         run: pnpm test:release
@@ -207,6 +210,9 @@ jobs:
 
       - name: Assemble reused release artifacts
         run: pnpm tsx scripts/assembleReleaseArtifacts.ts artifact-downloads dist
+
+      - name: Verify installer bundle budgets
+        run: pnpm tsx scripts/verifyBundleBudgets.ts --mode installers
 
       - name: Validate release assembly contracts
         run: pnpm test:release
