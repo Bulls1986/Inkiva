@@ -1,6 +1,7 @@
 param(
   [string]$ArtifactDirectory = 'dist',
-  [switch]$RequireSigned
+  [switch]$RequireSigned,
+  [switch]$AllowTestSigned
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,10 +13,20 @@ function Assert-AuthenticodeSigned {
   )
 
   $signature = Get-AuthenticodeSignature -FilePath $FilePath
+  $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '' }
+  if ($AllowTestSigned) {
+    if (-not $signature.SignerCertificate) {
+      throw "Windows test signature check failed for ${FilePath}: missing SignerCertificate (Status=$($signature.Status), StatusMessage=$($signature.StatusMessage))"
+    }
+    if ($signature.Status -in @('NotSigned', 'HashMismatch')) {
+      throw "Windows test signature check failed for ${FilePath}: Status=$($signature.Status), StatusMessage=$($signature.StatusMessage)"
+    }
+    Write-Output "Verified test Authenticode signature for ${FilePath}: Subject=$subject, Status=$($signature.Status)"
+    return
+  }
   if ($signature.Status -ne 'Valid') {
     throw "Windows signature check failed for ${FilePath}: Status=$($signature.Status), StatusMessage=$($signature.StatusMessage)"
   }
-  $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '' }
   if ($subject -notlike '*SignPath Foundation*') {
     throw "Windows signature subject mismatch for ${FilePath}: expected 'SignPath Foundation', got '$subject'"
   }
