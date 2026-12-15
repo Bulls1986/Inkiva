@@ -932,7 +932,7 @@
         "wrapCodeBlocks": "Wrap code blocks",
         "wordCountExcludeFrontmatter": "Exclude YAML frontmatter from word count",
         "editorBottomOverscroll": "Bottom overscroll padding",
-        "editorBottomOverscrollNotes": "Keep ample overscroll space (100vh) below the last line; disable for compact bottom padding.",
+        "editorBottomOverscrollNotes": "Add extra breathing space (~45% viewport height) below the last line when scrolling to the bottom. Off by default.",
         "editorAutoNumberingHeadings": "Live heading numbering",
         "editorAutoNumberingHeadingsNotes": "Render hierarchical numbers on H2–H6 headings (skipping H1) without modifying Markdown."
       }

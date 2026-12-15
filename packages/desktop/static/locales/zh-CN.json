@@ -932,7 +932,7 @@
         "wrapCodeBlocks": "换行代码块",
         "wordCountExcludeFrontmatter": "字数统计排除 YAML Frontmatter",
         "editorBottomOverscroll": "文末过滚留白",
-        "editorBottomOverscrollNotes": "在编辑区底部提供充足滚动余量（100vh），关闭后收紧至紧凑边距。",
+        "editorBottomOverscrollNotes": "允许在文档末尾额外向下滚动约半屏留白（45% 视口高度），方便长文收尾时保持舒适视平线；默认关闭。",
         "editorAutoNumberingHeadings": "正文实时标题编号",
         "editorAutoNumberingHeadingsNotes": "自动为 H2–H6 标题渲染层级编号（跳过 H1），不修改 Markdown 源码。"
       }

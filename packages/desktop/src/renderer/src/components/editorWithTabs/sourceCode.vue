@@ -828,7 +828,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   box-sizing: border-box;
   overflow: auto;
-  padding-bottom: var(--editorBottomOverscrollPadding, 100vh);
+  padding-bottom: var(--editorBottomOverscrollPadding, 45vh);
 }
 .source-code .cm-editor {
   height: auto;

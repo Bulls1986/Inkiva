@@ -15,9 +15,10 @@ describe('BL-027a/c and M1 preference switches & styles', () => {
       'utf8'
     )
 
-    expect(editorVue).toContain('var(--editorBottomOverscrollPadding, 100vh)')
-    expect(editorVue).toContain("value !== false ? '100vh' : '64px'")
-    expect(sourceCodeVue).toContain('var(--editorBottomOverscrollPadding, 100vh)')
+    expect(editorVue).toContain('var(--editorBottomOverscrollPadding, 45vh)')
+    expect(editorVue).toContain("value === true ? '45vh' : '64px'")
+    expect(editorVue).toMatch(/\.typewriter\s+\.editor-component\s+\.mu-container\s*\{[^}]*padding-bottom:\s*0/)
+    expect(sourceCodeVue).toContain('var(--editorBottomOverscrollPadding, 45vh)')
   })
 
   it('styles data-heading-number::before for H2-H6 only without CSS counters', () => {
