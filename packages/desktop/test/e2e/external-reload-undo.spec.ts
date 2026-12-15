@@ -145,9 +145,15 @@ test.describe('External disk reload — stale WYSIWYG scroll range is removed', 
       // The restore padding is temporary and must not remain after the short
       // document has settled.
       expect(metrics.inlinePaddingBottom).toBe('')
-      // At the end, only the intentional base padding may remain below content.
-      expect(metrics.bottomGap).toBeLessThanOrEqual(metrics.basePaddingBottom + 40)
-      expect(metrics.scrollTop).toBe(metrics.maxScrollTop)
+      // With compact bottom padding (64px), a 2-line short document fits inside
+      // the viewport (maxScrollTop === 0, clamping scrollTop back to 0); if it
+      // overflows, only the intentional base padding may remain below content.
+      if (metrics.maxScrollTop === 0) {
+        expect(metrics.scrollTop).toBe(0)
+      } else {
+        expect(metrics.bottomGap).toBeLessThanOrEqual(metrics.basePaddingBottom + 40)
+        expect(metrics.scrollTop).toBe(metrics.maxScrollTop)
+      }
     } finally {
       await app.close()
     }
