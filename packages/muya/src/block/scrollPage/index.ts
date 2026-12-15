@@ -482,6 +482,11 @@ export class ScrollPage extends Parent implements IDocumentSurface {
     private _headingStructureSignature = '';
     private _headingStructureDirty = true;
     private _collapseDomApplied = false;
+    private _collapseClampRestore: {
+        heading: Parent;
+        preViewportOffset: number;
+        clampedScrollTop: number;
+    } | null = null;
     private _hiddenVirtualRanges: IVirtualRange[] = [];
 
     // The desktop keeps at most two non-active tabs warm. Cache the bounded
@@ -1288,6 +1293,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         this._virtualMountedIndexes.clear();
         this._virtualMaterializedIndexes.clear();
         this._virtualStates = [];
+        this._collapseClampRestore = null;
         this._virtualOffsetIndex.clear();
         this._virtualSegmentOffsetIndex.clear();
         this._virtualMeasuredHeights.clear();
@@ -2628,34 +2634,183 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         return Boolean(this.muya.editor.activeContentBlock?.isComposing);
     }
 
+    private _captureHeadingAnchorNode(
+        container: HTMLElement,
+        preferredHeading: Parent | null,
+    ): { node: HTMLElement; viewportOffset: number } | null {
+        const containerTop = container.getBoundingClientRect().top;
+        const preferredNode = preferredHeading?.domNode;
+        if (
+            preferredNode instanceof HTMLElement
+            && this.domNode?.contains(preferredNode)
+            && !preferredNode.classList.contains('mu-heading-section-hidden')
+        ) {
+            return {
+                node: preferredNode,
+                viewportOffset: preferredNode.getBoundingClientRect().top - containerTop,
+            };
+        }
+
+        let bestNode: HTMLElement | null = null;
+        let bestViewportOffset = 0;
+        let bestDistance = Number.POSITIVE_INFINITY;
+        this.children.forEach((child) => {
+            if (!child.isParent())
+                return;
+            const node = (child as Parent).domNode;
+            if (!(node instanceof HTMLElement) || node.classList.contains('mu-heading-section-hidden'))
+                return;
+            const viewportOffset = node.getBoundingClientRect().top - containerTop;
+            const distance = Math.abs(viewportOffset);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestNode = node;
+                bestViewportOffset = viewportOffset;
+            }
+        });
+        return bestNode ? { node: bestNode, viewportOffset: bestViewportOffset } : null;
+    }
+
+    private _captureVirtualHeadingAnchor(
+        container: HTMLElement,
+        preferredHeading: Parent | null,
+    ): { index: number; viewportOffset: number } {
+        if (preferredHeading) {
+            const index = this.children.offset(preferredHeading);
+            const node = preferredHeading.domNode;
+            if (
+                index >= this._virtualWindowStart
+                && index < this._virtualWindowEnd
+                && !this._isVirtualIndexHidden(index)
+                && node instanceof HTMLElement
+                && this.domNode?.contains(node)
+            ) {
+                const containerRect = container.getBoundingClientRect();
+                const nodeRect = node.getBoundingClientRect();
+                const viewportOffset = nodeRect.top - containerRect.top;
+                const viewportHeight = container.clientHeight || VIRTUAL_RENDERER_DEFAULT_VIEWPORT_PX;
+                if (viewportOffset >= -nodeRect.height && viewportOffset <= viewportHeight) {
+                    return { index, viewportOffset };
+                }
+            }
+        }
+        return this._captureVirtualViewportAnchor(container);
+    }
+
     private _applyHeadingCollapse(options: {
         moveCaret?: boolean;
         preferredHeading?: Parent | null;
     } = {}): void {
+        const preferredHeading = options.preferredHeading ?? null;
+        const clampRestore = this._collapseClampRestore;
+        this._collapseClampRestore = null;
+        const isExpandingPreferred = Boolean(
+            preferredHeading && !this._collapsedHeadings.has(preferredHeading),
+        );
+
+        const virtualContainer = this._virtualizationEnabled
+            ? this._virtualScrollContainer
+            : null;
+        const virtualAnchor = virtualContainer
+            ? this._captureVirtualHeadingAnchor(virtualContainer, preferredHeading)
+            : null;
+        const preVirtualAnchorOffset = virtualAnchor
+            ? this._virtualOffsetAt(virtualAnchor.index)
+            : 0;
+        const preVirtualScrollTop = virtualContainer?.scrollTop ?? this._virtualLastScrollTop;
+
+        const nonVirtualContainer = !this._virtualizationEnabled
+            ? findScrollContainer(this.muya.domNode)
+            : null;
+        const nonVirtualAnchor = nonVirtualContainer
+            ? this._captureHeadingAnchorNode(nonVirtualContainer, preferredHeading)
+            : null;
+
+        const activeContainer = virtualContainer ?? nonVirtualContainer;
+        const canRestoreClampedOffset = Boolean(
+            clampRestore
+            && preferredHeading
+            && clampRestore.heading === preferredHeading
+            && isExpandingPreferred
+            && activeContainer
+            && Math.abs(activeContainer.scrollTop - clampRestore.clampedScrollTop) <= 2,
+        );
+
         const structureChanged = this._refreshHeadingSections();
         this._syncHeadingCollapseDom();
 
+        if (options.moveCaret !== false)
+            this._moveCaretOutOfHiddenSection(preferredHeading);
+
         if (this._virtualizationEnabled) {
-            const container = this._virtualScrollContainer;
-            const anchor = container
-                ? this._captureVirtualViewportAnchor(container)
-                : null;
-            this._virtualMeasuredHeights.clear();
             this._rebuildVirtualOffsets(this._virtualStates);
-            if (container) {
-                const scrollTop = anchor
-                    ? Math.max(0, this._virtualOffsetAt(anchor.index) - anchor.viewportOffset)
+            if (virtualContainer) {
+                const postVirtualAnchorOffset = virtualAnchor
+                    ? this._virtualOffsetAt(virtualAnchor.index)
+                    : 0;
+                const targetViewportOffset = canRestoreClampedOffset && clampRestore
+                    ? clampRestore.preViewportOffset
+                    : (virtualAnchor?.viewportOffset ?? 0);
+                const clampDelta = canRestoreClampedOffset && clampRestore && virtualAnchor
+                    ? (virtualAnchor.viewportOffset - clampRestore.preViewportOffset)
+                    : 0;
+                const intendedScrollTop = virtualAnchor
+                    ? Math.max(0, preVirtualScrollTop + (postVirtualAnchorOffset - preVirtualAnchorOffset) + clampDelta)
                     : this._virtualLastScrollTop;
-                container.scrollTop = scrollTop;
+                virtualContainer.scrollTop = intendedScrollTop;
+                const appliedScrollTop = virtualContainer.scrollTop;
+                if (
+                    preferredHeading
+                    && this._collapsedHeadings.has(preferredHeading)
+                    && intendedScrollTop - appliedScrollTop > 1
+                ) {
+                    this._collapseClampRestore = {
+                        heading: preferredHeading,
+                        preViewportOffset: targetViewportOffset,
+                        clampedScrollTop: appliedScrollTop,
+                    };
+                }
                 this.updateVirtualWindowForViewport(
-                    scrollTop,
-                    container.clientHeight || VIRTUAL_RENDERER_DEFAULT_VIEWPORT_PX,
+                    appliedScrollTop,
+                    virtualContainer.clientHeight || VIRTUAL_RENDERER_DEFAULT_VIEWPORT_PX,
                 );
+                this._virtualLastScrollTop = appliedScrollTop;
+                if (virtualAnchor) {
+                    this._virtualViewportAnchorIndex = virtualAnchor.index;
+                    this._virtualViewportAnchorOffset = this._virtualOffsetAt(virtualAnchor.index) - appliedScrollTop;
+                    this._virtualViewportAnchorExact = true;
+                    this._virtualUserScrollIntent = false;
+                }
             }
         }
-
-        if (options.moveCaret !== false)
-            this._moveCaretOutOfHiddenSection(options.preferredHeading ?? null);
+        else if (
+            nonVirtualContainer
+            && nonVirtualAnchor
+            && this.domNode?.contains(nonVirtualAnchor.node)
+        ) {
+            const targetViewportOffset = canRestoreClampedOffset && clampRestore
+                ? clampRestore.preViewportOffset
+                : nonVirtualAnchor.viewportOffset;
+            const postViewportOffset = nonVirtualAnchor.node.getBoundingClientRect().top
+                - nonVirtualContainer.getBoundingClientRect().top;
+            const delta = postViewportOffset - targetViewportOffset;
+            if (Math.abs(delta) > 0.5) {
+                const intendedScrollTop = Math.max(0, nonVirtualContainer.scrollTop + delta);
+                nonVirtualContainer.scrollTop = intendedScrollTop;
+                const appliedScrollTop = nonVirtualContainer.scrollTop;
+                if (
+                    preferredHeading
+                    && this._collapsedHeadings.has(preferredHeading)
+                    && intendedScrollTop - appliedScrollTop > 1
+                ) {
+                    this._collapseClampRestore = {
+                        heading: preferredHeading,
+                        preViewportOffset: targetViewportOffset,
+                        clampedScrollTop: appliedScrollTop,
+                    };
+                }
+            }
+        }
 
         this.muya.eventCenter.emit('heading-collapse-change', {
             state: this.getHeadingCollapseState(),

@@ -183,6 +183,10 @@ export function createEditorLayoutReconciler(
       const containerRect = container.getBoundingClientRect()
       for (const change of changes) {
         if (!change.previous || change.delta === 0) continue
+        // Hidden blocks (e.g. collapsed heading sections with display: none)
+        // report a zeroed rect (0, 0, 0, 0). They must not be treated as
+        // blocks above the viewport when they become visible again.
+        if (change.previous.height === 0 && change.previous.top === 0 && change.previous.bottom === 0) continue
         // A block whose old bottom was above the viewport moves the visible
         // content. Keep the user's anchor at the same viewport coordinate.
         if (change.previous.bottom <= containerRect.top + 1) {
