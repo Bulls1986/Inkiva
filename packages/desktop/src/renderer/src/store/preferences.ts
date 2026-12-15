@@ -202,7 +202,7 @@ export const usePreferencesStore = defineStore('preferences', {
     trimUnnecessaryCodeBlockEmptyLines: false,
     wrapCodeBlocks: false,
     editorLineWidth: '80%',
-    editorBottomOverscroll: true,
+    editorBottomOverscroll: false,
     editorAutoNumberingHeadings: false,
 
     autoPairBracket: true,

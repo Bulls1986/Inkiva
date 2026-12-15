@@ -258,7 +258,7 @@
   "editorBottomOverscroll": {
     "description": "Editor--Keep extra overscroll space below the last line in the editor.",
     "type": "boolean",
-    "default": true
+    "default": false
   },
   "editorAutoNumberingHeadings": {
     "description": "Editor--Display live heading numbers in the editor without modifying Markdown.",

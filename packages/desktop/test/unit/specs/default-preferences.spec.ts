@@ -18,7 +18,7 @@ describe('private build first-run defaults', () => {
       autoSave: true,
       autoReloadOnExternalChange: true,
       openFilesReadOnlyByDefault: false,
-      editorBottomOverscroll: true,
+      editorBottomOverscroll: false,
       editorAutoNumberingHeadings: false,
       language: 'zh-CN',
       shortcutStyle: 'typora',

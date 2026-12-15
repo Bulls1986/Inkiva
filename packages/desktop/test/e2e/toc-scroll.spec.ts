@@ -184,7 +184,7 @@ test.describe('TOC sidebar click scrolls the live editor', () => {
   })
 })
 
-test('clicking the final heading in a short document aligns it to the first visible line', async() => {
+test('clicking the final heading in a short document keeps it visible without overscrolling into blank space', async() => {
   const shortDocument = [
     '# Workstation architecture',
     '## MVP 顺序',
@@ -207,9 +207,19 @@ test('clicking the final heading in a short document aligns it to the first visi
     await expect(tocLabel(shortPage, targetText)).toBeVisible()
     await tocLabel(shortPage, targetText).click()
     await expect
-      .poll(() => isHeadingAtFirstLine(shortPage, targetIndex), { timeout: 8000 })
+      .poll(() => isHeadingInViewport(shortPage, targetIndex), { timeout: 8000 })
       .toBe(true)
     await expect(tocLabel(shortPage, targetText)).toHaveClass(/is-active/)
+    const lastBlockVisible = await shortPage.evaluate(() => {
+      const container = document.querySelector('.editor-component') as HTMLElement | null
+      const blocks = Array.from(document.querySelectorAll('.mu-container > *'))
+      const lastBlock = blocks[blocks.length - 1] as HTMLElement | undefined
+      if (!container || !lastBlock) return false
+      const cRect = container.getBoundingClientRect()
+      const bRect = lastBlock.getBoundingClientRect()
+      return bRect.bottom > cRect.top && bRect.top < cRect.bottom
+    })
+    expect(lastBlockVisible).toBe(true)
   } finally {
     await shortApp.close()
   }
