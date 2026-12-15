@@ -287,4 +287,154 @@ describe('v0.7.0 heading collapse', () => {
             ]),
         );
     });
+
+    it('preserves non-hidden measured heights and virtual anchor across collapse and expand', async () => {
+        const wrapper = document.createElement('div');
+        wrapper.style.overflowY = 'auto';
+        wrapper.style.height = '600px';
+        let virtualScrollTop = 0;
+        Object.defineProperty(wrapper, 'clientHeight', { value: 600, configurable: true });
+        Object.defineProperty(wrapper, 'scrollTop', {
+            get: () => virtualScrollTop,
+            set: (val: number) => {
+                virtualScrollTop = Math.max(0, val);
+            },
+            configurable: true,
+        });
+        document.body.appendChild(wrapper);
+        bootedHosts.push(wrapper);
+
+        const host = document.createElement('div');
+        wrapper.appendChild(host);
+
+        const topBulk = Array.from({ length: 130 }, (_, index) => `top paragraph ${index}`).join('\n\n');
+        const midBulk = Array.from({ length: 20 }, (_, index) => `mid paragraph ${index}`).join('\n\n');
+        const tailBulk = Array.from({ length: 110 }, (_, index) => `tail paragraph ${index}`).join('\n\n');
+        const longMarkdown = `# Alpha\n\n${topBulk}\n\n## Mid\n\n${midBulk}\n\n## Tail\n\n${tailBulk}\n`;
+
+        const muya = new Muya(host, { markdown: longMarkdown, virtualizeLargeDocuments: true } as ConstructorParameters<typeof Muya>[1]);
+        muya.init();
+        await muya.whenRenderComplete();
+
+        const scrollPage = muya.editor.scrollPage as ScrollPage;
+        const internal = scrollPage as unknown as {
+            _virtualMeasuredHeights: Map<number, number>;
+            _virtualViewportAnchorIndex: number | null;
+            _virtualViewportAnchorExact: boolean;
+            _rebuildVirtualOffsets: (state: unknown[]) => void;
+            _virtualStates: unknown[];
+        };
+
+        // Simulate real measured heights above ## Mid that differ from estimates.
+        for (let i = 0; i <= 130; i += 1)
+            internal._virtualMeasuredHeights.set(i, 120);
+        internal._rebuildVirtualOffsets(internal._virtualStates);
+
+        wrapper.scrollTop = 131 * 120;
+        scrollPage.updateVirtualWindowForViewport(wrapper.scrollTop, 600);
+        const scrollTopBefore = wrapper.scrollTop;
+        expect(scrollTopBefore).toBeGreaterThan(0);
+
+        clickToggle(muya, 'Mid');
+        // Measured heights of non-hidden blocks above ## Mid must not be wiped.
+        expect(internal._virtualMeasuredHeights.get(0)).toBe(120);
+        expect(internal._virtualViewportAnchorExact).toBe(true);
+
+        clickToggle(muya, 'Mid');
+        expect(internal._virtualMeasuredHeights.get(0)).toBe(120);
+        expect(Math.abs(wrapper.scrollTop - scrollTopBefore)).toBeLessThanOrEqual(2);
+    });
+
+    it('restores non-virtualized heading viewport position after bottom clamp on collapse and immediate expand', () => {
+        const wrapper = document.createElement('div');
+        wrapper.style.overflowY = 'auto';
+        wrapper.style.height = '400px';
+        document.body.appendChild(wrapper);
+        bootedHosts.push(wrapper);
+
+        const host = document.createElement('div');
+        wrapper.appendChild(host);
+
+        const doc = [
+            '# Top',
+            '',
+            'Top body.',
+            '',
+            '## Target',
+            '',
+            'Target body 1.',
+            '',
+            'Target body 2.',
+            '',
+            '## End',
+            '',
+            'End body.',
+        ].join('\n');
+
+        const muya = new Muya(host, { markdown: doc } as ConstructorParameters<typeof Muya>[1]);
+        muya.init();
+
+        const targetHeading = headingByText(muya, 'Target');
+        let currentScrollTop = 500;
+        let maxScrollTop = 520;
+
+        Object.defineProperty(wrapper, 'scrollTop', {
+            get: () => currentScrollTop,
+            set: (val: number) => {
+                currentScrollTop = Math.max(0, Math.min(maxScrollTop, val));
+            },
+            configurable: true,
+        });
+        vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue({
+            top: 0,
+            bottom: 400,
+            left: 0,
+            right: 800,
+            width: 800,
+            height: 400,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+        });
+        // Heading's document Y is 700, so viewportOffset = 700 - currentScrollTop (200px before collapse).
+        vi.spyOn(targetHeading, 'getBoundingClientRect').mockImplementation(() => {
+            const top = 700 - currentScrollTop;
+            return {
+                top,
+                bottom: top + 32,
+                left: 0,
+                right: 800,
+                width: 800,
+                height: 32,
+                x: 0,
+                y: top,
+                toJSON: () => ({}),
+            };
+        });
+
+        // Browser shrinks maxScrollTop to 350 during _syncHeadingCollapseDom() when
+        // section blocks are hidden, and restores maxScrollTop to 520 on expand.
+        const scrollPageInternal = muya.editor.scrollPage as unknown as {
+            _syncHeadingCollapseDom: () => void;
+        };
+        const origSyncDom = scrollPageInternal._syncHeadingCollapseDom.bind(scrollPageInternal);
+        vi.spyOn(scrollPageInternal, '_syncHeadingCollapseDom').mockImplementation(() => {
+            origSyncDom();
+            if (targetHeading.classList.contains('mu-heading-collapsed')) {
+                maxScrollTop = 350;
+                currentScrollTop = Math.min(currentScrollTop, maxScrollTop);
+            }
+            else {
+                maxScrollTop = 520;
+            }
+        });
+
+        clickToggle(muya, 'Target');
+        expect(currentScrollTop).toBe(350);
+
+        // Immediately expand without scrolling: scrollTop and viewportOffset must return to 500 / 200.
+        clickToggle(muya, 'Target');
+        expect(currentScrollTop).toBe(500);
+        expect(targetHeading.getBoundingClientRect().top).toBe(200);
+    });
 });

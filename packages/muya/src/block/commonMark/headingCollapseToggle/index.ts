@@ -89,6 +89,9 @@ class HeadingCollapseToggle extends TreeNode {
         btn.hidden = true;
         this._ellipsisNode = btn;
         const { eventCenter } = this.muya;
+        const mousedownHandler = (event: Event) => {
+            event.preventDefault();
+        };
         const clickHandler = (event: Event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -104,6 +107,7 @@ class HeadingCollapseToggle extends TreeNode {
             this._activate();
         };
         this._ellipsisEventIds.push(
+            eventCenter.attachDOMEvent(btn, 'mousedown', mousedownHandler),
             eventCenter.attachDOMEvent(btn, 'click', clickHandler),
             eventCenter.attachDOMEvent(btn, 'keydown', keydownHandler),
         );
@@ -181,6 +185,9 @@ class HeadingCollapseToggle extends TreeNode {
         const { domNode, muya } = this;
         const { eventCenter } = muya;
 
+        const mousedownHandler = (event: Event) => {
+            event.preventDefault();
+        };
         const clickHandler = (event: Event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -197,6 +204,7 @@ class HeadingCollapseToggle extends TreeNode {
         };
 
         this._eventIds.push(
+            eventCenter.attachDOMEvent(domNode!, 'mousedown', mousedownHandler),
             eventCenter.attachDOMEvent(domNode!, 'click', clickHandler),
             eventCenter.attachDOMEvent(domNode!, 'keydown', keydownHandler),
         );

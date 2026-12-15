@@ -5303,6 +5303,10 @@ onMounted(() => {
       // previous document's collapse state under the new one, which is exactly how
       // B inherited A (and how it got persisted on the next click).
       if (documentContentSwitching) { return }
+      // ScrollPage._applyHeadingCollapse already anchored the viewport for this
+      // toggle; resync the layout reconciler so hidden/expanded blocks do not
+      // trigger a secondary scroll jump or bottom-pinning override on the next rAF.
+      editorLayoutReconciler?.reset(false)
       editorStore.SET_HEADING_COLLAPSE_STATE(state)
       if (insideProgrammaticCollapse) {
         if (currentFile.value?.id) {
