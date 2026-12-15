@@ -1,3 +1,33 @@
+## v0.13.1 — Bug Fixes & Editor Stability
+
+Published 2026-12-15.
+
+### English
+
+**Fixes**
+
+- **Per-volume case sensitivity detection on macOS (`TD-001`, PR #394)**:
+  - Replaced the global `process.platform === 'darwin'` assumption with per-volume case-sensitivity probing, preserving distinct file identities and backlinks on case-sensitive APFS/HFS+ volumes.
+- **Heading collapse/expand viewport position stability (`TD-012`, PR #398)**:
+  - Anchored the toggled heading across collapse and expand operations so the viewport no longer drifts or jumps after repeated toggles or async virtualization measurements.
+- **Editor bottom overscroll defaults & 45vh cap (`TD-013`, PR #399)**:
+  - Defaulted `editorBottomOverscroll` to `false` (`64px` compact bottom padding in both WYSIWYG and Source modes), capped the enabled state at `45vh`, and removed duplicate Typewriter bottom padding so scrolling to the end of a document keeps the final lines visible.
+
+---
+
+### 中文（简体中文）
+
+**修复**
+
+- **macOS 卷级大小写敏感检测（`TD-001`，PR #394）**：
+  - 将全局 `process.platform === 'darwin'` 假设替换为按卷探测大小写敏感性，修复区分大小写 APFS/HFS+ 卷上的文件身份与反向链接误归并问题。
+- **标题折叠/展开视口位置保持（`TD-012`，PR #398）**：
+  - 在标题折叠与展开过程中锚定目标标题的视口位置，避免反复切换或虚拟化异步测量后发生视口漂移与跳变。
+- **默认关闭编辑器底部过度滚动并将开启态上限设为 45vh（`TD-013`，PR #399）**：
+  - 将 `editorBottomOverscroll` 默认值调整为 `false`（所见与源码模式统一保留 `64px` 紧凑底边距），开启态上限收紧至 `45vh`，并消除打字机模式双倍底部留白，确保滑到文末时正文清晰可见。
+
+---
+
 ## v0.13.0 — Editor Craftsmanship, Dual-Pane Sync, CLI/MCP Ecosystem & Plugin Kernel
 
 Published 2026-12-13.

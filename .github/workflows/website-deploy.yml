@@ -92,7 +92,7 @@ jobs:
       - name: Verify static SEO and localization output
         run: pnpm --filter inkiva-website run verify:seo
 
-      - name: Check stable release deploy gate (REQUIRED_STABLE_RELEASE 0.13.0)
+      - name: Check stable release deploy gate (REQUIRED_STABLE_RELEASE 0.13.1)
         id: release_gate
         env:
           GITHUB_TOKEN: ${{ github.token }}
