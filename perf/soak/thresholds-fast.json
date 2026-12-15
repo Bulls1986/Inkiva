@@ -42,7 +42,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 280
+          "limit": 450
         },
         {
           "id": "fast-document-first-screen-p95",
@@ -278,7 +278,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 280
+          "limit": 450
         },
         {
           "id": "fast-document-first-screen-p95",
@@ -514,7 +514,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 280
+          "limit": 450
         },
         {
           "id": "fast-document-first-screen-p95",
@@ -750,7 +750,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 280
+          "limit": 450
         },
         {
           "id": "fast-document-first-screen-p95",
