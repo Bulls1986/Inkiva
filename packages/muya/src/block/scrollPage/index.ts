@@ -1069,8 +1069,11 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                     this._virtualOffsetAt(this._virtualViewportAnchorIndex)
                     - this._virtualViewportAnchorOffset,
                 );
-                if (Math.abs(container.scrollTop - anchoredScrollTop) > 2)
+                if (Math.abs(container.scrollTop - anchoredScrollTop) > 2) {
+                    this._virtualViewportAnchorIndex = null;
+                    this._virtualViewportAnchorOffset = null;
                     this._virtualViewportAnchorExact = false;
+                }
             }
 
             this._scheduleVirtualWindowHydration(container);
@@ -2778,11 +2781,19 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                     virtualContainer.clientHeight || VIRTUAL_RENDERER_DEFAULT_VIEWPORT_PX,
                 );
                 this._virtualLastScrollTop = appliedScrollTop;
-                if (virtualAnchor) {
+                if (
+                    virtualAnchor
+                    && (preferredHeading !== null || structureChanged || this._collapsedHeadings.size > 0)
+                ) {
                     this._virtualViewportAnchorIndex = virtualAnchor.index;
                     this._virtualViewportAnchorOffset = this._virtualOffsetAt(virtualAnchor.index) - appliedScrollTop;
                     this._virtualViewportAnchorExact = true;
                     this._virtualUserScrollIntent = false;
+                }
+                else {
+                    this._virtualViewportAnchorIndex = null;
+                    this._virtualViewportAnchorOffset = null;
+                    this._virtualViewportAnchorExact = false;
                 }
             }
         }
