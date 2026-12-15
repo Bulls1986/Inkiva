@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 const desktopRoot = path.resolve(__dirname, '../../../')
 const repositoryRoot = path.resolve(desktopRoot, '../..')
-const expectedDesktopVersion = '0.13.1-rc.2'
-const expectedWebsiteStableVersion = '0.13.0'
+const expectedDesktopVersion = '0.13.1'
+const expectedWebsiteStableVersion = '0.13.1'
 
 const readJson = <T>(filePath: string): T => JSON.parse(fs.readFileSync(filePath, 'utf8')) as T
 
@@ -23,7 +23,7 @@ const collectSourceFiles = (directory: string): string[] => {
 }
 
 describe('Inkiva release and runtime identifiers', () => {
-  it(`uses v${expectedDesktopVersion} in root and desktop manifests while website stays at v${expectedWebsiteStableVersion}`, () => {
+  it(`uses v${expectedDesktopVersion} in root, desktop, and website manifests`, () => {
     expect(readJson<{ version: string }>(path.join(repositoryRoot, 'package.json')).version).toBe(
       expectedDesktopVersion
     )

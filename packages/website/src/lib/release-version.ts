@@ -8,10 +8,10 @@ export interface GitHubRelease {
 const RELEASES_URL = 'https://api.github.com/repos/Bulls1986/Inkiva/releases?per_page=100'
 
 /**
- * Minimum published stable release required before deploying v0.13.0 marketing
+ * Minimum published stable release required before deploying v0.13.1 marketing
  * and comparison updates live to production GitHub Pages.
  */
-export const REQUIRED_STABLE_RELEASE = '0.13.0'
+export const REQUIRED_STABLE_RELEASE = '0.13.1'
 
 function parseStableSemverTuple(rawTag: string): [number, number, number] | null {
   const cleaned = rawTag.trim().replace(/^v/i, '')

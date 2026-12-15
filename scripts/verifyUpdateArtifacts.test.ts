@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
-const version = '0.13.0'
+const version = '0.13.1'
 const windowsInstaller = `inkiva-win-x64-${version}-setup.exe`
 const macIntelZip = `inkiva-mac-x64-${version}.zip`
 const macArmZip = `inkiva-mac-arm64-${version}.zip`
@@ -207,8 +207,15 @@ test('rejects unsupported Linux release artifacts', async() => {
   }
 })
 
-test('skips stable updater checks for prerelease tag matching packages/desktop/package.json', async() => {
-  const result = runVerifier(repositoryRoot, { tag: 'v0.13.1-rc.2' })
-  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
-  assert.match(result.stdout, /Skipping stable updater artifact checks for prerelease v0\.13\.1-rc\.2\./)
+test('skips stable updater checks for prerelease tag matching desktop package.json', async() => {
+  const rootDir = await mkdtemp(path.join(tmpdir(), 'inkiva-prerelease-'))
+  const packageJsonPath = path.join(rootDir, 'package.json')
+  try {
+    await writeFile(packageJsonPath, JSON.stringify({ version: '0.13.1-rc.2' }, null, 2))
+    const result = runVerifier(rootDir, { tag: 'v0.13.1-rc.2', packageJsonPath })
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+    assert.match(result.stdout, /Skipping stable updater artifact checks for prerelease v0\.13\.1-rc\.2\./)
+  } finally {
+    await rm(rootDir, { recursive: true, force: true })
+  }
 })
