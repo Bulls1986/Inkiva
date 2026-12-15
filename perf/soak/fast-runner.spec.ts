@@ -113,7 +113,7 @@ test('startup cold gate enforces window/editable p50 & p95 and mainBlock p95 wit
     report({
       'startup.cold.window': Array.from({ length: 19 }, () => 1199).concat(2199),
       'startup.cold.editable': Array.from({ length: 19 }, () => 1999).concat(3499),
-      'startup.cold.mainBlock': Array.from({ length: 19 }, () => 149).concat(155)
+      'startup.cold.mainBlock': Array.from({ length: 19 }, () => 279).concat(285)
     })
   )
   assert.equal(passing.passed, true)
@@ -141,7 +141,7 @@ test('startup cold gate enforces window/editable p50 & p95 and mainBlock p95 wit
   )
 
   const mainBlockP95Fail = evaluateFastPerformanceGate(
-    report({ 'startup.cold.mainBlock': Array.from({ length: 18 }, () => 50).concat([150, 150]) })
+    report({ 'startup.cold.mainBlock': Array.from({ length: 18 }, () => 50).concat([280, 280]) })
   )
   assert.equal(mainBlockP95Fail.passed, false)
   assert.equal(

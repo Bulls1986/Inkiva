@@ -1094,6 +1094,20 @@ const collectTabSwitchSamples = async(
     await expect(page.locator('.tabs-container > li')).toHaveCount(8, { timeout: 60_000 })
     await waitForPaint(page)
 
+    // Warm up warm/cold/adjacent tab switching before sampling so first-time
+    // renderer JIT/layout work does not skew tabs.8.switch/freeze on CI runners.
+    const warmupWarmId = await page.locator('.tabs-container > li[data-tab-lifecycle="warm"]').first().getAttribute('data-id')
+    const warmupColdId = await page.locator('.tabs-container > li[data-tab-lifecycle="cold"]').first().getAttribute('data-id')
+    if (warmupWarmId) {
+      await measureTabClick(page, page.locator(`.tabs-container > li[data-id="${warmupWarmId}"]`), true)
+    }
+    if (warmupColdId) {
+      await measureTabClick(page, page.locator(`.tabs-container > li[data-id="${warmupColdId}"]`), true)
+    }
+    await measureTabClick(page, page.locator('.tabs-container > li').nth(0))
+    await waitForPaint(page)
+    await resetFastGateProbe(page)
+
     for (let index = 0; index < SAMPLE_COUNT; index += 1) {
       const warm = page.locator('.tabs-container > li[data-tab-lifecycle="warm"]').first()
       const cold = page.locator('.tabs-container > li[data-tab-lifecycle="cold"]').first()
