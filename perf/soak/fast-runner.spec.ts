@@ -236,7 +236,10 @@ test('fast runner CLI writes a report and rejects alternate thresholds', () => {
     assert.equal(JSON.parse(readFileSync(outputPath, 'utf8')).passed, true)
     const diskReport = JSON.parse(readFileSync(reportOutputPath, 'utf8'))
     assert.equal(diskReport.level, 'P0')
-    assert.equal(diskReport.productVersion, '0.13.0')
+    const expectedProductVersion = JSON.parse(
+      readFileSync(path.resolve('packages/desktop/package.json'), 'utf8')
+    ).version
+    assert.equal(diskReport.productVersion, expectedProductVersion)
     assert.equal(typeof diskReport.provenance?.commit, 'string')
     assert.equal(diskReport.provenance?.runMode, 'pr-smoke')
     assert.equal(diskReport.provenance?.graphicsBackend, 'default')

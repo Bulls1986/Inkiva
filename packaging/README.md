@@ -12,7 +12,7 @@ Before generating final package manager manifests for a release:
 2. Configure the repository signing credentials and variables:
    - Secret: `SIGNPATH_API_TOKEN`
    - Secret or Variable: `SIGNPATH_ORGANIZATION_ID`
-   - Optional Variables: `SIGNPATH_PROJECT_SLUG` (default: `inkiva`), `SIGNPATH_SIGNING_POLICY_SLUG` (default: `release-signing`), `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` (default: `default`), `ENABLE_WINDOWS_SIGNING` (`false` forces unsigned fallback)
+   - Optional Variables: `SIGNPATH_PROJECT_SLUG` (default: `inkiva`), `SIGNPATH_SIGNING_POLICY_SLUG` (default: `release-signing`), `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` (leave unset to use the SignPath project's default artifact configuration), `ENABLE_WINDOWS_SIGNING` (`false` forces unsigned fallback)
 3. Trigger a release tag (`vX.Y.Z`) and verify both:
    - `scripts/smokeWindowsPackage.ps1 -RequireSigned` passes on `setup.exe`, installed `inkiva.exe`, and portable `.zip` `inkiva.exe`.
    - `SHA256SUMS.txt` and `latest.yml` are generated/refreshed *after* signing.

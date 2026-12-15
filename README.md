@@ -94,6 +94,8 @@ Inkiva is based on and gratefully acknowledges [MarkText](https://github.com/mar
 
 The original MarkText copyright, source attribution and required license notice are retained in [NOTICE.md](NOTICE.md). This preserves the upstream provenance and notice requirements without changing Inkiva's project-level license to MIT. Third-party package notices are available in [`packages/desktop/build/THIRD-PARTY-LICENSES.txt`](packages/desktop/build/THIRD-PARTY-LICENSES.txt).
 
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
 ## License
 
 Inkiva project-level work is distributed under the [GNU General Public License v3.0](LICENSE). MarkText copyright, source attribution and required license notices are retained in [NOTICE.md](NOTICE.md); retaining them does not make MIT the project-level license of Inkiva. Third-party package notices are listed in [`packages/desktop/build/THIRD-PARTY-LICENSES.txt`](packages/desktop/build/THIRD-PARTY-LICENSES.txt).

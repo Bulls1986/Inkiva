@@ -94,6 +94,8 @@ Inkiva 基于并致谢 [MarkText](https://github.com/marktext/marktext)。MarkTe
 
 原 MarkText 的版权声明、来源信息以及必要的许可证通知保留在 [NOTICE.md](NOTICE.md) 中，用于保留上游来源并满足通知要求；这不改变 Inkiva 项目整体采用 GPL-3.0 的许可证定位，也不表示 Inkiva 项目延续 MIT 许可证。第三方依赖的许可证信息见 [packages/desktop/build/THIRD-PARTY-LICENSES.txt](packages/desktop/build/THIRD-PARTY-LICENSES.txt)。
 
+Windows 发行版免费代码签名由 [SignPath.io](https://signpath.io) 提供，证书由 SignPath Foundation 签发（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。
+
 ## 许可证
 
 Inkiva 项目采用 [GNU General Public License v3.0](LICENSE) 发布。NOTICE.md 中保留的 MarkText 原始许可证通知仅用于上游来源和许可证通知合规，不改变 Inkiva 项目采用 GPL-3.0，也不表示 Inkiva 项目整体采用或延续 MIT 许可证。第三方组件的许可证信息见 [packages/desktop/build/THIRD-PARTY-LICENSES.txt](packages/desktop/build/THIRD-PARTY-LICENSES.txt)。
