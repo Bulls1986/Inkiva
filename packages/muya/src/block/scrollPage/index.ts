@@ -487,6 +487,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         preViewportOffset: number;
         clampedScrollTop: number;
     } | null = null;
+
     private _hiddenVirtualRanges: IVirtualRange[] = [];
 
     // The desktop keeps at most two non-active tabs warm. Cache the bounded
@@ -2668,7 +2669,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                 bestViewportOffset = viewportOffset;
             }
         });
-        return bestNode ? { node: bestNode, viewportOffset: bestViewportOffset } : null;
+        return bestNode
+            ? { node: bestNode, viewportOffset: bestViewportOffset }
+            : null;
     }
 
     private _captureVirtualHeadingAnchor(
