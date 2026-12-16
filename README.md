@@ -27,7 +27,7 @@ Inkiva is a desktop Markdown editor built around a calm, document-first writing 
 
 Inkiva is designed for people who want the portability of Markdown with the immediacy of a visual editor:
 
-- Realtime WYSIWYG Markdown editing with persistent heading folding, keyboard/outline fold sync, `Alt/Option+Up/Down` line/block move, live heading numbers (`H2–H6`, zero `.md` mutation), configurable bottom overscroll and Git-friendly round-trip fidelity.
+- Realtime WYSIWYG Markdown editing with persistent heading folding, keyboard/outline fold sync, `Alt/Option+Up/Down` line/block move, Outline drag-and-drop & keyboard section reorder, live heading numbers (`H2–H6`, zero `.md` mutation), configurable bottom overscroll and Git-friendly round-trip fidelity.
 - CommonMark, GitHub Flavored Markdown, 5 standard GitHub Alerts, collapsible callouts, YAML frontmatter folding, standalone image captions (`<figure>/<figcaption>`) and footnotes.
 - Recent documents, Quick Open, sidebar hidden-file toggle, tabs (reopen closed tab, open-policy preferences, drag-to-split), wide-screen right-pinned Outline, find/replace, folder-wide batch replace, live keyword search in Preferences & Keybindings, CLI `file.md:line[:col]` launch and one-click `inkiva` PATH installer UI (Windows & macOS).
 - Standard relative Markdown links with backlinks, explicit rename/move repair choices and `.assets` folder rename protection.

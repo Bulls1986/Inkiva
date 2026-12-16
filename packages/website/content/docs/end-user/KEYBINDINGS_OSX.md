@@ -49,6 +49,7 @@ Inkiva key bindings for macOS. The tables below document the MarkText-compatible
 | `edit.create-paragraph`   | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>  | Create a new paragraph after the current one    |
 | `edit.delete-paragraph`   | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>  | Delete current paragraph                        |
 | - (editor action)         | <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | Move current line or block up / down            |
+| - (outline action)        | <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | Move outline section up / down (Outline focused) |
 | `edit.find`               | <kbd>Command</kbd>+<kbd>F</kbd>                   | Find information in the document                |
 | `edit.find-next`          | <kbd>Cmd</kbd>+<kbd>G</kbd>                       | Continue the search and find the next match     |
 | `edit.find-previous`      | <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>G</kbd>      | Continue the search and find the previous match |

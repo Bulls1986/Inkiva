@@ -12,6 +12,18 @@ You can use an image command, type the Markdown syntax, paste an image or its pa
 
 Configure these options in **Preferences → Image**. A failed save, paste or drop must not leave a permanent `loading-*` placeholder in your document. Try again after correcting write permissions, the destination directory or the selected source.
 
+## Blocking remote images (privacy mode)
+
+**Preferences → General → Privacy & Security** offers **Block remote images (offline privacy mode)** (key `blockRemoteImages`, off by default). When it is on, Inkiva cancels outbound network requests for remote http(s) images in the main process and renders a lightweight "Remote image blocked" placeholder instead; local images keep rendering normally, and your Markdown source is never modified.
+
+The editor keeps you in control without touching the document:
+
+- **Counted banner**: a top banner reports how many remote images were blocked ("this session only, source unchanged").
+- **Allow once per tab**: **Allow remote images for this session** temporarily allows remote images for the current document; blocking resumes when the tab closes, and **Restore blocking** re-blocks immediately.
+- **Status bar pill**: dismissing the banner collapses it; the status bar keeps a 🛡 blocked-count pill that reopens the banner.
+
+Exporting interacts with this mode too: see [Export a document](EXPORT.md) for the export-time warning and placeholder behavior.
+
 ## Relative asset folders
 
 When relative image placement is enabled, Inkiva can place new images in a folder relative to the document. Common examples are:

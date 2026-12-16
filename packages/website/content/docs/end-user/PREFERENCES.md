@@ -12,6 +12,7 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | autoSaveDelay          | Number  | `5000`        | Delay in milliseconds before an automatic save. Minimum `1000`.                                                  |
 | autoReloadOnExternalChange | Boolean | `true`    | Automatically hot-reload clean documents when modified externally (decoupled from `autoSave`).                   |
 | openFilesReadOnlyByDefault | Boolean | `false`   | Open existing files in Read-Only Mode by default (new untitled drafts remain editable).                          |
+| blockRemoteImages          | Boolean | `false`   | Block loading of remote http(s) images (offline privacy mode, Preferences → General → **Privacy & Security**): cancels outbound requests for remote images and shows lightweight placeholders; local images are unaffected. See [Image support](IMAGES.md). |
 | titleBarStyle          | String  | `custom`      | Windows titlebar style: `custom` or `native`.                                                                    |
 | openFilesInNewWindow   | Boolean | `false`       | Open a file in a new window instead of the current window.                                                       |
 | sidebarOpenMode        | String  | `newTab`      | How files open when clicked in the sidebar: `newTab` or `replaceCurrent`.                                        |

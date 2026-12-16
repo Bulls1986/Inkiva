@@ -15,6 +15,16 @@ In the formatted WYSIWYG editor, headings H1–H6 expose a collapse/expand toggl
 - **Cross-session persistence**: For saved documents, heading collapse states are stored by file identity and restored automatically when you reopen the document.
 - **Bulk fold and unfold**: Use **View → Fold All Sections** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> / <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd>) and **View → Unfold All Sections** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> / <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd>), or run them from **View → Command Palette**.
 
+## Reordering sections from the Outline
+
+The **Outline** sidebar supports dragging a heading to move its entire section — the heading itself plus all content down to the next heading of the same or higher level — before or after another section. This works in both the regular outline and the virtualized outline used for large documents:
+
+- **Drag and drop**: Press and drag an outline item past a small movement threshold (5 px), then release it above or below the target heading; a drop indicator shows where the section will land. Dropping onto the dragged section itself or any of its subsections is rejected, and dragging near the top or bottom edge of the panel auto-scrolls the outline.
+- **Keyboard**: Focus an outline item and press <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> (Windows) or <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> (macOS) to move the whole section one step up or down.
+- **Cancel**: Press <kbd>Escape</kbd> during a drag, or move focus out of the window, to cancel the move.
+- **When unavailable**: Reordering is disabled in read-only mode, Source Code Mode, and while the outline search filter is active.
+- **After the move**: The outline refreshes immediately, the active item follows the moved section, and the editor scrolls to keep the moved heading in view. The entire section move is a single atomic operation that you can undo or redo in one step.
+
 ## Text selection and formatting
 
 Select text with the mouse, double-click a word, or use <kbd>Shift</kbd>+<kbd>Arrow Keys</kbd>. Use the **Format** menu or the available keyboard shortcuts to apply bold, italic, underline, strikethrough, inline code, inline math, links, images, and clear formatting. The editor's **Format** menu provides the supported formatting actions.

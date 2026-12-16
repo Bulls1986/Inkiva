@@ -29,11 +29,30 @@ Inkiva 可通过已安装的应用可执行文件和命令行参数打开本地 
 /Applications/Inkiva.app/Contents/MacOS/Inkiva --version
 ~~~
 
-## 独立 `@inkiva/cli` 与只读 `stdio` `@inkiva/mcp`（v0.13.0）
+## 独立 `@inkiva/cli` 与只读 `stdio` `@inkiva/mcp`（v0.14.0）
 
 除桌面端命令行入口（`--wait`、`-` 标准输入管道、`--from-clipboard`、`file.md:line[:col]`）外，Inkiva 另提供零桌面包体膨胀的独立 CLI 与 MCP 工具：
 
-- **`@inkiva/cli`（`inkiva-cli`）**：支持 `outline <file>`、`section <file> <heading>`、`search <query> --root <dir>`、`tokens <path>`、`bundle <files...>`、`mcp serve` 与 `mcp install --client claude-code|cursor|codex`。
+- **`@inkiva/cli`（`inkiva-cli`）**：支持 `outline <file>`、`section <file> <heading>`、`search <query> [--root <dir>]`、`tokens <path>`、`bundle <files...>`、`mcp serve`、`mcp scope-check` 与 `mcp install --client claude-code|cursor|codex`。
 - **`@inkiva/mcp`（`inkiva-mcp`）**：零外部依赖的只读 JSON-RPC 2.0 `stdio` MCP 服务（不常驻 HTTP 端口），执行 `inkiva-cli mcp install --client claude-code`（或 `cursor` / `codex`）即可一键完成配置写入。
+
+### 工作区作用域：`.inkivaignore`、`--allow` / `--deny` 与 `scope-check`
+
+`mcp serve`、`mcp install` 与 `mcp scope-check` 支持声明式工作区作用域参数，控制只读 MCP 服务可见的文件范围：
+
+```
+inkiva-cli mcp serve [--root <dir>] [--allow <glob,...>] [--deny <glob,...>]
+inkiva-cli mcp install --client claude-code [--root <dir>] [--allow <glob,...>] [--deny <glob,...>] [--dry-run] [--config <path>]
+inkiva-cli mcp scope-check [--root <dir>] [--allow <glob,...>] [--deny <glob,...>] [--json]
+```
+
+- **`.inkivaignore`**：在工作区根目录放置 `.inkivaignore` 文件即可声明式排除路径——每行一条 glob 规则，支持 `#` 注释与空行；不支持取反模式（`!`），遇到会直接报错。
+- **Glob 语义**：`*` 只匹配单个路径段，`**` 可跨段，`?` 匹配单字符，`[...]` 字符组（组内 `!`/`^` 表示取反）；规则以 `/` 结尾时仅匹配目录；以 `/` 开头时锚定工作区根；不含斜杠的模式在任意深度匹配。
+- **硬忽略目录**：`.git` 与 `node_modules` 始终被排除，无法通过规则放行。
+- **优先级**：硬忽略 → `.inkivaignore` → `--deny` → `--allow` 白名单。给定 `--allow` 后，白名单之外的文件一律拒绝。符号链接会解析为真实路径：目标被忽略/拒绝、落在白名单之外或逃出工作区根的符号链接均被拒绝。
+- **`mcp install` 持久化**：`mcp install` 传入的 `--allow` / `--deny` 会写入生成的 MCP 客户端命令（`mcp serve --root <dir> --allow … --deny …`），并在安装时生成作用域预览。
+- **`scope-check`**：不启动服务，仅预览生效规则与逐文件计数（允许/拒绝，含示例路径与命中规则）；`--json` 输出机器可读报告。
+
+作用域约束落在文件访问层（`resolveSafeDocPath` 与目录遍历），所有工具调用均受同一规则约束。
 
 更多参数及平台限制见[英文命令行说明](https://www.inkiva.net/docs/cli/)。

@@ -19,6 +19,19 @@ When exporting as PDF, Inkiva separates preview generation from writing the file
 
 For PDF export and printing, choose the page size, orientation, and margins before exporting.
 
+- **Paper size quick presets**: pick **A4**, **Letter**, or **A5** in one click, or keep a custom width/height (each side at least 100 mm).
+- **Margin presets**: **Compact (12 mm)**, **Standard (20 mm)**, or **Wide (28 mm)** applied to all four sides; custom per-side values are still accepted within 0–100 mm.
+
+## Print fidelity and keep-together
+
+**Keep code blocks and short tables together** prevents short blocks from splitting across a page break. Beyond code blocks and short tables, the same protection now covers Mermaid, flowchart, sequence, Vega-Lite, and PlantUML diagrams, display math blocks, and figures. Blocks taller than one printed page are detected automatically and allowed to split, so a very long block never strands itself behind a mostly empty page.
+
+Print output also improves fidelity:
+
+- **Repeating table headers**: table header and footer rows repeat at the top and bottom of every printed page.
+- **Mermaid fidelity**: exported Mermaid SVGs keep their arrowheads and foreignObject labels instead of clipping them.
+- **No editor chrome**: editor-only UI (fold and copy buttons, diagram toolbars, remote-image banners, and other overlay controls) is hidden in PDF and print output.
+
 ## Style
 
 Adjust the exported page without changing the document or its application appearance:
@@ -35,6 +48,8 @@ Choose a page theme for the exported document. See [Export themes](EXPORT_THEMES
 
 PDF export and printing support optional headers and footers. Choose no header/footer, or use a single-cell or three-cell layout, then enter the text in the export options. Headers may be multiline; footers are single-line. Exported PDF and print footers are rendered inside CSS `@page` bottom-margin boxes so they stay clear of body lines on long documents instead of overlapping the last line of body text.
 
+Four **header & footer presets** fill the layout fields in one click: **None**, **Minimal page** (centered `page / pages` footer), **Title + page** (centered document title header with a `page / pages` footer), and **Academic** (styled header with title and date, styled footer with filename and `page / pages`). Every field remains editable after choosing a preset.
+
 ## Explicit page breaks
 
 Use **Paragraph → Insert Page Break** or type `/pagebreak` in an empty paragraph to insert an explicit page break block. Inkiva stores it in standard Markdown as `<!-- pagebreak -->` so exported PDFs and printed pages break cleanly at that point without proprietary syntax.
@@ -49,6 +64,14 @@ Missing local images do not block PDF export and never rewrite your source Markd
 
 - **Visible placeholders**: Previewed and exported PDFs render visible placeholder boxes inside an isolated print shell. Where an image's original dimensions are known, the placeholder preserves that size; when dimensions are unknown, a compact placeholder is rendered and Inkiva notes that page breaks may shift once the image file is restored.
 - **Privacy-safe summary banner**: A top banner summarizes the missing-image count using sanitized labels and never exposes local absolute filesystem paths.
+
+## Blocked remote images during export
+
+When **Block remote images (offline privacy mode)** is on (see [Image support](IMAGES.md)), remote images are not loaded, and the export dialog surfaces this before anything is written:
+
+- **Counted warning**: the dialog reports how many remote images are blocked by privacy mode — or, when you are offline or a load failed, how many simply did not load.
+- **Choices per situation**: for privacy-blocked images, **Continue Export (Keep Placeholders)** exports with visible placeholders, or **Temporarily Allow & Export** loads them once for this export. For offline or failed loads you can **Retry load** / **Allow once & reload**, or continue with placeholders.
+- **Placeholders in output**: blocked remote images render as visible placeholder boxes in the isolated PDF print shell, tagged with the privacy-blocked reason; your source Markdown is never rewritten.
 
 ## Self-contained HTML export
 
@@ -66,6 +89,17 @@ When exporting to HTML, the **Self-contained single-file HTML** option is enable
 The number is drawn inside the bottom page margin. After every preview generation Inkiva checks the real layout: the body, the existing footer and the page number must each keep their own line. If a small bottom margin or a tall footer makes them collide, the preview is flagged, saving is refused and nothing is written; enlarge the bottom margin or shorten the footer text and generate again.
 
 There are two paths for the setting: a new export from **File → Export → PDF** always starts with page numbers off, while **Export Again** after a successful save carries the page-number setting of that export and still needs a freshly generated preview before it can save again.
+
+## Batch export a folder
+
+**File → Batch Export Folder (PDF / HTML)…** exports every Markdown file in a folder in one run:
+
+- **Source folder**: pre-filled with the folder you currently have open; **Choose Folder...** picks another one. The scan is top-level only (not recursive) and covers `.md` / `.markdown` files, listed by name.
+- **Selection**: keep the listed files or adjust the export scope with **Select All** / **Invert**.
+- **Output folder**: defaults to the source folder; **Browse...** moves the output elsewhere.
+- **Format**: **PDF** (the same paginated print pipeline as single-document export) or **self-contained HTML**. HTML export honors privacy mode: when remote-image blocking is active, blocked remote images stay blocked.
+- **Progress and cancellation**: files export one at a time with per-file progress and succeeded/failed counts; **Cancel** stops the run and marks the remaining files as cancelled.
+- **Output files**: names mirror the source names, sanitized for filesystem-illegal characters, made collision-safe with ` (1)`, ` (2)`, … suffixes, and written atomically; **Open Output Folder** jumps to the result when the run finishes.
 
 ## Compare PDF & HTML export across editors
 

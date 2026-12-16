@@ -10,6 +10,7 @@ Inkiva 在 Windows x64 上使用 **Ctrl**、**Alt**、**Shift** 等修饰键。�
 - `Ctrl+T`：插入表格（MarkText 兼容预设为 `Ctrl+Alt+T`）。
 - `Ctrl+1`～`6`：切换标题级别。
 - `Alt+Up` / `Alt+Down`：上下移动当前行或块。
+- 焦点在 **Outline（大纲）** 侧栏时，`Alt+Up` / `Alt+Down`：上下移动整节标题章节（也支持直接拖拽重排，见[编辑详解](./editing.md)）。
 - `Ctrl+[`：折叠或展开当前标题节；`Ctrl+Alt+Shift+[` / `]`：全部折叠 / 全部展开标题节。
 - `Ctrl+单击`：有意跟随可编辑的文档链接。
 
