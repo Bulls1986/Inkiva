@@ -268,7 +268,11 @@
       "pageMargin": "ページ余白 (mm):",
       "topBottom": "上/下:",
       "leftRight": "左/右:",
-      "widthHeight": "幅/高さ (mm):"
+      "widthHeight": "幅/高さ (mm):",
+      "marginPresetLabel": "Margin presets",
+      "marginCompact": "Compact (12mm)",
+      "marginStandard": "Standard (20mm)",
+      "marginWide": "Wide (28mm)"
     },
     "showFrontMatter": "フロントマターを表示",
     "style": {
@@ -300,7 +304,12 @@
       "mainHeaderText": "メインヘッダーテキスト",
       "rightFooterText": "右フッターテキスト",
       "rightHeaderText": "右ヘッダーテキスト",
-      "description": "ヘッダーやフッターが定義されている場合、テキストはすべてのページに表示されます。"
+      "description": "ヘッダーやフッターが定義されている場合、テキストはすべてのページに表示されます。",
+      "presetLabel": "Header & footer presets",
+      "presetNone": "None",
+      "presetMinimalPage": "Minimal page",
+      "presetTitleAndPage": "Title + page",
+      "presetAcademic": "Academic"
     },
     "toc": {
       "includeTopHeading": "最上位見出しを含める",
@@ -335,6 +344,16 @@
         "default": "GitHub (デフォルト)",
         "liber": "リベル"
       }
+    },
+    "remoteWarning": {
+      "offlineTitle": "{count} remote image(s) did not load",
+      "privacyTitle": "{count} remote image(s) blocked by privacy mode",
+      "privacyDetail": "Allow remote images once to load them into this export, or continue with placeholders.",
+      "offlineNetworkDetail": "You are offline. Reconnect to retry loading, or continue with placeholders.",
+      "failedDetail": "Some remote images failed to load. You can retry or continue with placeholders.",
+      "allowOnceBtn": "Allow once & reload",
+      "retryBtn": "Retry load",
+      "continueBtn": "Continue (keep placeholders)"
     }
   },
   "recent": {

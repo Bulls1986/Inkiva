@@ -23,12 +23,20 @@ export const PDF_PREVIEW_CHANNELS = {
 
 export type PdfPreviewInvalidateReason = 'settings' | 'document' | 'resources'
 
+export type RemoteImagePolicy = 'respect' | 'allow-once'
+
+export type MissingImageReason = 'missing-local' | 'offline-or-failed' | 'privacy-blocked'
+
 export interface PdfPreviewMissingImageSummary {
   index: number
   alt: string
   displayName?: string
   knownSize: boolean
   layoutKind: 'block' | 'inline'
+  /** Whether the missing image originates from a remote http(s) URL. */
+  isRemote?: boolean
+  /** Normalized reason for failure (BL-032 / BL-057). */
+  reason?: MissingImageReason
   /** Placeholder rendered size in PDF points (72 DPI), used by preview locate highlight. */
   boxWidthPt?: number
   boxHeightPt?: number
@@ -160,12 +168,14 @@ export interface PdfPreviewGenerateRequest extends PdfPreviewVersionKey {
   pageOptions?: PdfPreviewPageOptions
   /** Localized short placeholder label ("图片缺失" / "Missing image") for printed PDF output. */
   missingLabel?: string
+  /** Policy for remote images during export (BL-032 / BL-057). */
+  remoteImagePolicy?: RemoteImagePolicy
+  /** Whether privacy mode blocks remote images by default (BL-057 hook). */
+  blockRemoteImages?: boolean
   /** Known natural or box dimensions keyed by image index/source for missing placeholders. */
   knownDimensions?: Record<string, PdfKnownImageDimensionHint>
   /** Context for recording settled PDF image frames after successful non-superseded generation. */
   dimensionRecordContext?: PdfDimensionRecordContext
-  /** Block remote http(s) image requests inside the isolated print partition (BL-057). */
-  blockRemoteImages?: boolean
   /**
    * Local images the HTML embeds, with the SHA-256 of their bytes at generation
    * time (`null` = unreadable then). Main re-hashes them right before writing,

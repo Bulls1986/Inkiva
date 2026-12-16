@@ -263,12 +263,28 @@ export const getCssForOptions = async(options: PdfCssOptions): Promise<string> =
     // Keep a heading with the content that follows it, so a page never breaks
     // immediately after a heading, and never split a multi-line heading (#3039).
     output += 'h1,h2,h3,h4,h5,h6{break-after:avoid;break-inside:avoid;}'
-    // Keep short code blocks & short tables together unless marked taller than a page by isolatedPrintShell.
+    // Repeat table headers across printed pages and hide any UI chrome in print mode (BL-032).
+    output += '.markdown-body thead{display:table-header-group;}.markdown-body tfoot{display:table-footer-group;}'
+    output +=
+      '.markdown-body .mu-overlay,.markdown-body .mu-fold-btn,.markdown-body .mu-section-fold-toggle,' +
+      '.markdown-body .mu-code-copy,.markdown-body .mu-diagram-toolbar,.markdown-body .mu-diagram-zoom,' +
+      '.markdown-body .mu-remote-image-banner,.markdown-body .inkiva-remote-image-bar,' +
+      '.markdown-body [data-inkiva-print-hide="true"],.markdown-body [data-inkiva-ui-chrome="true"]{display:none!important;}'
+    // Keep short code blocks, diagrams, math blocks, figures & short tables together
+    // unless marked taller than a page by isolatedPrintShell.
     if (avoidPageBreakInside !== false) {
       output +=
         '.markdown-body pre:not([data-inkiva-tall-block="true"]),' +
         '.markdown-body table:not([data-inkiva-tall-block="true"]),' +
-        '.markdown-body figure.inkiva-figure{break-inside:avoid;page-break-inside:avoid;}' +
+        '.markdown-body div.mermaid:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body div.flowchart:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body div.sequence:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body div.vega-lite:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body div.plantuml:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body .katex-display:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body .mu-math-block:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body figure.inkiva-figure:not([data-inkiva-tall-block="true"]),' +
+        '.markdown-body figure:not([data-inkiva-tall-block="true"]){break-inside:avoid;page-break-inside:avoid;}' +
         '.markdown-body tr{break-inside:avoid;page-break-inside:avoid;}'
     }
   }

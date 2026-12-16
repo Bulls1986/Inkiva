@@ -514,7 +514,11 @@
       "unitMm": "mm",
       "marginRangeError": "页边距需在 0–100 mm 之间",
       "customSizeError": "纸张宽度与高度需不小于 100 mm",
-      "avoidCodeAndTableSplit": "避免代码块与短表格跨页截断"
+      "avoidCodeAndTableSplit": "避免代码块与短表格跨页截断",
+      "marginPresetLabel": "边距预设",
+      "marginCompact": "紧凑 12mm",
+      "marginStandard": "标准 20mm",
+      "marginWide": "宽幅 28mm"
     },
     "htmlSelfContained": {
       "toggleTitle": "导出为自包含单文件 HTML（离线可读）",
@@ -569,7 +573,12 @@
       "chipFilename": "+ 文件名",
       "chipDate": "+ 日期",
       "chipPage": "+ 当前页",
-      "chipPages": "+ 总页数"
+      "chipPages": "+ 总页数",
+      "presetLabel": "页眉/页脚/页码模板",
+      "presetNone": "无",
+      "presetMinimalPage": "极简页码",
+      "presetTitleAndPage": "标题+页码",
+      "presetAcademic": "学术规范"
     },
     "toc": {
       "label": "目录",
@@ -657,6 +666,16 @@
         "default": "GitHub (默认)",
         "liber": "Liber"
       }
+    },
+    "remoteWarning": {
+      "offlineTitle": "有 {count} 张远端图片未加载",
+      "privacyTitle": "隐私模式已拦截 {count} 张远端图片",
+      "privacyDetail": "可临时放行并加载后导出，或继续导出并保留占位提示。",
+      "offlineNetworkDetail": "当前处于离线状态，联网后可重试加载，或继续导出并保留占位。",
+      "failedDetail": "部分远端图片加载失败，可重试加载，或继续导出并保留占位。",
+      "allowOnceBtn": "临时放行并加载",
+      "retryBtn": "重试加载",
+      "continueBtn": "继续导出（保留占位）"
     }
   },
   "recent": {
