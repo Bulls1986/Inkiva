@@ -357,7 +357,8 @@
       "foldSectionInEditor": "折叠正文此章节 ({shortcut})",
       "unfoldSectionInEditor": "展开正文此章节 ({shortcut})",
       "noMatches": "没有匹配的标题",
-      "empty": "文档中没有标题"
+      "empty": "文档中没有标题",
+      "emptyHeading": "（空标题）"
     },
     "documentIntelligence": {
       "title": "文档信息",

@@ -2,6 +2,7 @@
   <div
     ref="viewport"
     class="el-tree toc-virtualized-tree"
+    :class="{ 'is-reordering': isReordering }"
     role="tree"
     aria-label="Document outline"
     tabindex="0"
@@ -33,6 +34,16 @@
         >
           <div
             class="el-tree-node__content"
+            :class="{
+              'is-draggable': !reorderDisabled,
+              'is-dragging': isReordering && dragSourceKey === row.key,
+              'is-drop-before':
+                isReordering && dropTargetKey === row.key && dropPosition === 'before' && !dropInvalid,
+              'is-drop-after':
+                isReordering && dropTargetKey === row.key && dropPosition === 'after' && !dropInvalid,
+              'is-drop-invalid': isReordering && dropTargetKey === row.key && dropInvalid
+            }"
+            :data-toc-key="row.key"
             :style="{ paddingLeft: `${row.depth * 10 + 8}px` }"
             @mousedown.prevent
             @click="handleRowClick(row)"
@@ -57,11 +68,14 @@
             </button>
             <span
               class="el-tree-node__label toc-node-label"
-              :class="{ 'is-active': row.slug === activeTocSlug }"
+              :class="{
+                'is-active': row.slug === activeTocSlug,
+                'toc-node-label--empty': isEmptyLabel(row.label)
+              }"
               :aria-current="row.slug === activeTocSlug ? 'location' : undefined"
               data-testid="toc-node-label"
             >
-              {{ row.label }}
+              {{ formatLabel(row.label) }}
             </span>
             <button
               v-if="isSectionCollapsed(row.key)"
@@ -138,9 +152,23 @@ const props = withDefaults(
     activeTocSlug: unknown
     wordWrap: boolean
     headingCollapseBySlug?: Record<string, { collapsed: boolean; collapsible: boolean }>
+    reorderDisabled?: boolean
+    isReordering?: boolean
+    dragSourceKey?: string | null
+    dropTargetKey?: string | null
+    dropPosition?: 'before' | 'after' | null
+    dropInvalid?: boolean
+    emptyHeadingLabel?: string
   }>(),
   {
-    headingCollapseBySlug: () => ({})
+    headingCollapseBySlug: () => ({}),
+    reorderDisabled: false,
+    isReordering: false,
+    dragSourceKey: null,
+    dropTargetKey: null,
+    dropPosition: null,
+    dropInvalid: false,
+    emptyHeadingLabel: '(Untitled heading)'
   }
 )
 
@@ -150,7 +178,16 @@ const emit = defineEmits<{
   (event: 'node-collapse', data: { key: string }): void
   (event: 'set-section-collapsed', data: { slug: string; collapsed: boolean }): void
   (event: 'node-contextmenu', data: { event: MouseEvent; data: { key?: unknown; slug?: unknown } }): void
+  (event: 'keyboard-reorder', data: { key: string; slug: unknown; direction: 'up' | 'down' }): void
 }>()
+
+const isEmptyLabel = (label: unknown): boolean =>
+  typeof label !== 'string' || label.trim().length === 0
+
+const formatLabel = (label: unknown): string => {
+  if (typeof label === 'string' && label.trim().length > 0) return label
+  return props.emptyHeadingLabel
+}
 
 const isSectionCollapsed = (key: unknown): boolean =>
   typeof key === 'string' && Boolean(props.headingCollapseBySlug[key]?.collapsed)
@@ -244,6 +281,21 @@ const handleKeydown = (event: KeyboardEvent): void => {
   const index = rawIndex >= 0 ? rawIndex : 0
   const row = rows[index]
   if (!row) return
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!props.reorderDisabled) {
+        emit('keyboard-reorder', {
+          key: row.key,
+          slug: row.slug,
+          direction: event.key === 'ArrowUp' ? 'up' : 'down'
+        })
+      }
+      return
+    }
+  }
+
   let next: number | null = null
 
   if (event.key === 'ArrowDown') next = Math.min(index + 1, rows.length - 1)
@@ -309,6 +361,19 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateViewportHeight)
+})
+
+const revealAndFocusSlug = (slug: unknown): boolean => {
+  if (typeof slug !== 'string' || !slug) return false
+  const index = keyboardRows.value.findIndex((row) => row.slug === slug)
+  if (index < 0) return false
+  focusRow(index)
+  return true
+}
+
+defineExpose({
+  revealAndFocusSlug,
+  getScrollContainer: () => viewport.value
 })
 </script>
 

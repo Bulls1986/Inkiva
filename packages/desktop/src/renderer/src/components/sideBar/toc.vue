@@ -1,14 +1,19 @@
 <template>
   <div
+    ref="rootRef"
     class="side-bar-toc"
     :class="[
       {
         'side-bar-toc-overflow': !wordWrapInToc,
         'side-bar-toc-wordwrap': wordWrapInToc,
-        'side-bar-toc--pinned-right': pinnedRight
+        'side-bar-toc--pinned-right': pinnedRight,
+        'is-reordering': dragState.isDragging
       }
     ]"
     :data-outline-host="pinnedRight ? 'right' : 'left'"
+    @mousedown="handleOutlineMouseDown"
+    @click.capture="handleOutlineClickCapture"
+    @keydown="handleOutlineKeydown"
   >
     <div
       v-if="pinnedRight"
@@ -164,12 +169,19 @@
       <template #default="{ data }">
         <span
           class="el-tree-node__label"
-          :class="['toc-node-label', { 'is-active': data.slug === activeTocSlug }]"
+          :class="[
+            'toc-node-label',
+            {
+              'is-active': data.slug === activeTocSlug,
+              'toc-node-label--empty': isEmptyTocLabel(data.label)
+            }
+          ]"
+          :data-toc-key="data.key"
           :aria-current="data.slug === activeTocSlug ? 'location' : undefined"
           data-testid="toc-node-label"
           @contextmenu.prevent="openNodeContextMenu($event, data)"
         >
-          {{ data.label }}
+          {{ formatTocLabel(data.label) }}
         </span>
         <button
           v-if="isSectionCollapsed(data.key)"
@@ -223,16 +235,25 @@
     </el-tree>
     <toc-virtualized
       v-else-if="filteredToc.length"
+      ref="virtualTreeRef"
       :nodes="filteredToc"
       :expanded-keys="expandedKeys"
       :active-toc-slug="activeTocSlug"
       :word-wrap="wordWrapInToc"
       :heading-collapse-by-slug="headingCollapseBySlug"
+      :reorder-disabled="isReorderDisabled"
+      :is-reordering="dragState.isDragging"
+      :drag-source-key="dragState.sourceKey"
+      :drop-target-key="dragState.targetKey"
+      :drop-position="dragState.position"
+      :drop-invalid="dragState.dropStatus === 'invalid'"
+      :empty-heading-label="t('sideBar.toc.emptyHeading')"
       @node-click="handleClick"
       @node-expand="onExpand"
       @node-collapse="onCollapse"
       @set-section-collapsed="({ slug, collapsed }) => setSectionCollapsed(slug, collapsed)"
       @node-contextmenu="({ event, data }) => openNodeContextMenu(event, data)"
+      @keyboard-reorder="handleVirtualKeyboardReorder"
     />
     <div
       v-else
@@ -265,12 +286,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import { filterTocTree, getExpandableTocKeys } from '@/util/tocOutline'
+import {
+  computeEdgeAutoScrollVelocity,
+  computeKeyboardMoveTarget,
+  computeTocDropAction,
+  findTocNodeKeyBySlug,
+  flattenTocTree,
+  isTocReorderDisabled,
+  resolveBottomBlankDropTarget,
+  TOC_DRAG_THRESHOLD_PX,
+  type TocDropPosition
+} from '@/util/tocReorder'
 import { countTocRows } from '@/util/tocVirtualization'
 import TocVirtualized from './tocVirtualized.vue'
 import bus from '../../bus'
@@ -313,7 +345,21 @@ const defaultProps = {
 }
 
 const { toc, activeTocSlug, currentFile, headingCollapseBySlug } = storeToRefs(editorStore)
-const { wordWrapInToc } = storeToRefs(preferencesStore)
+const { wordWrapInToc, sourceCode } = storeToRefs(preferencesStore)
+
+const rootRef = ref<HTMLElement | null>(null)
+const virtualTreeRef = ref<{
+  revealAndFocusSlug: (slug: unknown) => boolean
+  getScrollContainer: () => HTMLElement | null
+} | null>(null)
+
+const isEmptyTocLabel = (label: unknown): boolean =>
+  typeof label !== 'string' || label.trim().length === 0
+
+const formatTocLabel = (label: unknown): string => {
+  if (typeof label === 'string' && label.trim().length > 0) return label
+  return t('sideBar.toc.emptyHeading')
+}
 
 const isMac = typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
@@ -485,6 +531,10 @@ const collapseAll = (): void => {
 }
 
 const handleClick = (data: { slug?: unknown }): void => {
+  if (suppressNextClick) {
+    suppressNextClick = false
+    return
+  }
   // editor.vue builds a CSS selector with `#${slug}` — bail out if the
   // node has no slug (e.g. unsluggable headings) to avoid emitting
   // `undefined` / non-string payloads and producing `#undefined` selectors.
@@ -492,6 +542,492 @@ const handleClick = (data: { slug?: unknown }): void => {
   editorStore.UPDATE_ACTIVE_TOC(data.slug)
   bus.emit('scroll-to-header', data.slug)
 }
+
+const isReorderDisabled = computed(() =>
+  isTocReorderDisabled({
+    isReadOnly: Boolean(currentFile.value?.isReadOnly),
+    isSourceCode: Boolean(sourceCode.value),
+    searchQuery: searchQuery.value
+  })
+)
+
+const allFlatNodes = computed(() => flattenTocTree(keyedToc.value))
+
+const visibleFlatNodes = computed(() => {
+  const expanded = new Set(expandedKeys.value)
+  const visible: Array<{ key: string }> = []
+  const walk = (nodes: KeyedTocNode[]): void => {
+    for (const node of nodes) {
+      visible.push({ key: node.key })
+      if (node.children.length > 0 && expanded.has(node.key)) {
+        walk(node.children)
+      }
+    }
+  }
+  walk(filteredToc.value)
+  return visible
+})
+
+const dragState = reactive<{
+  isDragging: boolean
+  sourceKey: string | null
+  targetKey: string | null
+  position: TocDropPosition | null
+  dropStatus: 'valid' | 'invalid' | 'noop' | null
+}>({
+  isDragging: false,
+  sourceKey: null,
+  targetKey: null,
+  position: null,
+  dropStatus: null
+})
+
+let pendingSourceKey: string | null = null
+let pendingAction: {
+  sourceBlockIndex: number
+  targetBlockIndex: number
+  position: TocDropPosition
+} | null = null
+let dragStartX = 0
+let dragStartY = 0
+let lastPointerX = 0
+let lastPointerY = 0
+let suppressNextClick = false
+let autoScrollRaf: number | null = null
+let autoScrollVelocity = 0
+let pendingFocusRestore: { slug: string; focus: boolean } | null = null
+
+const resolveRowKeyFromElement = (contentEl: Element | null): string | null => {
+  if (!contentEl) return null
+  const labelKey = contentEl.querySelector('[data-toc-key]')?.getAttribute('data-toc-key')
+  if (labelKey) return labelKey
+  const directKey = contentEl.getAttribute('data-toc-key')
+  if (directKey) return directKey
+  return contentEl.closest('.el-tree-node')?.getAttribute('data-key') ?? null
+}
+
+const getActiveTreeContainer = (): HTMLElement | null => {
+  if (shouldVirtualize.value) {
+    return virtualTreeRef.value?.getScrollContainer() ?? null
+  }
+  return rootRef.value?.querySelector('.el-tree') ?? null
+}
+
+const getActiveScrollContainer = (): HTMLElement | null => {
+  if (shouldVirtualize.value) {
+    return virtualTreeRef.value?.getScrollContainer() ?? null
+  }
+  return rootRef.value
+}
+
+const stopEdgeAutoScroll = (): void => {
+  autoScrollVelocity = 0
+  if (autoScrollRaf !== null) {
+    cancelAnimationFrame(autoScrollRaf)
+    autoScrollRaf = null
+  }
+}
+
+const stepEdgeAutoScroll = (): void => {
+  if (!dragState.isDragging || autoScrollVelocity === 0) {
+    autoScrollRaf = null
+    return
+  }
+  const scrollEl = getActiveScrollContainer()
+  if (scrollEl) {
+    const prevTop = scrollEl.scrollTop
+    scrollEl.scrollTop = prevTop + autoScrollVelocity
+    if (scrollEl.scrollTop !== prevTop) {
+      updateDropTargetFromPointer(lastPointerX, lastPointerY)
+    }
+  }
+  autoScrollRaf = requestAnimationFrame(stepEdgeAutoScroll)
+}
+
+const updateEdgeAutoScroll = (clientX: number, clientY: number): void => {
+  const scrollEl = getActiveScrollContainer()
+  if (!scrollEl) {
+    stopEdgeAutoScroll()
+    return
+  }
+  const rect = scrollEl.getBoundingClientRect()
+  if (clientX < rect.left || clientX > rect.right) {
+    stopEdgeAutoScroll()
+    return
+  }
+  const velocity = computeEdgeAutoScrollVelocity(clientY, rect.top, rect.bottom)
+  autoScrollVelocity = velocity
+  if (velocity !== 0 && autoScrollRaf === null) {
+    autoScrollRaf = requestAnimationFrame(stepEdgeAutoScroll)
+  } else if (velocity === 0) {
+    stopEdgeAutoScroll()
+  }
+}
+
+const updateDropTargetFromPointer = (clientX: number, clientY: number): void => {
+  const container = getActiveTreeContainer()
+  if (!container || !dragState.sourceKey) {
+    dragState.targetKey = null
+    dragState.position = null
+    dragState.dropStatus = null
+    pendingAction = null
+    return
+  }
+
+  const containerRect = container.getBoundingClientRect()
+  if (
+    clientX < containerRect.left ||
+    clientX > containerRect.right ||
+    clientY < containerRect.top ||
+    clientY > containerRect.bottom
+  ) {
+    dragState.targetKey = null
+    dragState.position = null
+    dragState.dropStatus = null
+    pendingAction = null
+    return
+  }
+
+  const rows = Array.from(container.querySelectorAll('.el-tree-node__content'))
+  let hitKey: string | null = null
+  let hitPosition: TocDropPosition | null = null
+  let lastBottom = -Infinity
+
+  for (const rowEl of rows) {
+    const rect = rowEl.getBoundingClientRect()
+    if (rect.height <= 0) continue
+    if (rect.bottom > lastBottom) lastBottom = rect.bottom
+    if (clientY >= rect.top && clientY <= rect.bottom) {
+      hitKey = resolveRowKeyFromElement(rowEl)
+      hitPosition = clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      break
+    }
+  }
+
+  if (!hitKey && clientY > lastBottom) {
+    const bottomTarget = resolveBottomBlankDropTarget(visibleFlatNodes.value)
+    if (bottomTarget) {
+      hitKey = bottomTarget.targetKey
+      hitPosition = bottomTarget.position
+    }
+  }
+
+  if (!hitKey || !hitPosition) {
+    dragState.targetKey = null
+    dragState.position = null
+    dragState.dropStatus = null
+    pendingAction = null
+    return
+  }
+
+  const action = computeTocDropAction(
+    allFlatNodes.value,
+    dragState.sourceKey,
+    hitKey,
+    hitPosition
+  )
+
+  dragState.targetKey = hitKey
+  dragState.position = hitPosition
+
+  if (!action.valid) {
+    dragState.dropStatus = 'invalid'
+    pendingAction = null
+  } else if (action.isNoOp) {
+    dragState.dropStatus = 'noop'
+    pendingAction = null
+  } else if (
+    typeof action.sourceBlockIndex === 'number' &&
+    typeof action.targetBlockIndex === 'number' &&
+    action.position
+  ) {
+    dragState.dropStatus = 'valid'
+    pendingAction = {
+      sourceBlockIndex: action.sourceBlockIndex,
+      targetBlockIndex: action.targetBlockIndex,
+      position: action.position
+    }
+  } else {
+    dragState.dropStatus = null
+    pendingAction = null
+  }
+}
+
+const performReorder = (
+  action: {
+    sourceBlockIndex: number
+    targetBlockIndex: number
+    position: TocDropPosition
+  },
+  sourceSlug: unknown,
+  restoreFocus: boolean
+): void => {
+  if (typeof sourceSlug === 'string' && sourceSlug.length > 0) {
+    pendingFocusRestore = { slug: sourceSlug, focus: restoreFocus }
+  }
+  bus.emit('toc:reorder-section', action)
+}
+
+const cancelDrag = (): void => {
+  stopEdgeAutoScroll()
+  window.removeEventListener('mousemove', handleWindowMouseMove)
+  window.removeEventListener('mouseup', handleWindowMouseUp)
+  window.removeEventListener('keydown', handleDragEscapeKeydown, true)
+  window.removeEventListener('blur', handleWindowBlurCancel)
+  window.removeEventListener('contextmenu', handleWindowContextCancel, true)
+
+  pendingSourceKey = null
+  pendingAction = null
+  dragState.isDragging = false
+  dragState.sourceKey = null
+  dragState.targetKey = null
+  dragState.position = null
+  dragState.dropStatus = null
+}
+
+const handleDragEscapeKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    suppressNextClick = false
+    cancelDrag()
+  }
+}
+
+const handleWindowBlurCancel = (): void => {
+  suppressNextClick = false
+  cancelDrag()
+}
+
+const handleWindowContextCancel = (): void => {
+  suppressNextClick = false
+  cancelDrag()
+}
+
+const handleWindowMouseMove = (event: MouseEvent): void => {
+  lastPointerX = event.clientX
+  lastPointerY = event.clientY
+
+  if (!dragState.isDragging) {
+    if (!pendingSourceKey) return
+    const distance = Math.hypot(event.clientX - dragStartX, event.clientY - dragStartY)
+    if (distance <= TOC_DRAG_THRESHOLD_PX) return
+    dragState.isDragging = true
+    dragState.sourceKey = pendingSourceKey
+    suppressNextClick = true
+  }
+
+  updateDropTargetFromPointer(event.clientX, event.clientY)
+  updateEdgeAutoScroll(event.clientX, event.clientY)
+}
+
+const handleWindowMouseUp = (): void => {
+  const shouldCommit = dragState.isDragging && dragState.dropStatus === 'valid' && pendingAction
+  const committedAction = shouldCommit ? pendingAction : null
+  const sourceNode = dragState.sourceKey
+    ? allFlatNodes.value.find((n) => n.key === dragState.sourceKey)
+    : undefined
+
+  cancelDrag()
+
+  if (suppressNextClick) {
+    requestAnimationFrame(() => {
+      suppressNextClick = false
+    })
+  }
+
+  if (committedAction) {
+    performReorder(committedAction, sourceNode?.slug, false)
+  }
+}
+
+const handleOutlineMouseDown = (event: MouseEvent): void => {
+  if (isReorderDisabled.value || event.button !== 0) return
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  if (
+    target.closest(
+      '.el-tree-node__expand-icon, .toc-virtual-toggle, .toc-node-folded-badge, .toc-node-fold-btn, .toc-context-menu, button, .toc-toolbar, .toc-pinned-header'
+    )
+  ) {
+    return
+  }
+
+  const contentEl = target.closest('.el-tree-node__content')
+  if (!contentEl) return
+  const key = resolveRowKeyFromElement(contentEl)
+  if (!key) return
+
+  cancelDrag()
+  pendingSourceKey = key
+  dragStartX = event.clientX
+  dragStartY = event.clientY
+  lastPointerX = event.clientX
+  lastPointerY = event.clientY
+
+  window.addEventListener('mousemove', handleWindowMouseMove)
+  window.addEventListener('mouseup', handleWindowMouseUp)
+  window.addEventListener('keydown', handleDragEscapeKeydown, true)
+  window.addEventListener('blur', handleWindowBlurCancel)
+  window.addEventListener('contextmenu', handleWindowContextCancel, true)
+}
+
+const handleOutlineClickCapture = (event: MouseEvent): void => {
+  if (!suppressNextClick) return
+  event.preventDefault()
+  event.stopPropagation()
+  suppressNextClick = false
+}
+
+const handleVirtualKeyboardReorder = (payload: {
+  key: string
+  slug: unknown
+  direction: 'up' | 'down'
+}): void => {
+  if (isReorderDisabled.value) return
+  const action = computeKeyboardMoveTarget(allFlatNodes.value, payload.key, payload.direction)
+  if (!action) return
+  performReorder(
+    {
+      sourceBlockIndex: action.sourceBlockIndex,
+      targetBlockIndex: action.targetBlockIndex,
+      position: action.position
+    },
+    payload.slug,
+    true
+  )
+}
+
+const handleOutlineKeydown = (event: KeyboardEvent): void => {
+  if (shouldVirtualize.value) return
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+
+  const target = event.target as HTMLElement | null
+  if (target?.closest('.toc-toolbar, input, textarea')) return
+  const activeEl = document.activeElement as HTMLElement | null
+  if (!activeEl || !rootRef.value?.contains(activeEl)) return
+
+  event.preventDefault()
+  event.stopPropagation()
+  if (isReorderDisabled.value) return
+
+  const focusedNode = activeEl.closest('.el-tree-node')
+  const currentKey =
+    focusedNode?.getAttribute('data-key') ??
+    focusedNode?.querySelector('[data-toc-key]')?.getAttribute('data-toc-key') ??
+    findTocNodeKeyBySlug(filteredToc.value, activeTocSlug.value)
+
+  if (!currentKey) return
+  const action = computeKeyboardMoveTarget(
+    allFlatNodes.value,
+    currentKey,
+    event.key === 'ArrowUp' ? 'up' : 'down'
+  )
+  if (!action) return
+
+  const sourceNode = allFlatNodes.value.find((node) => node.key === currentKey)
+  performReorder(
+    {
+      sourceBlockIndex: action.sourceBlockIndex,
+      targetBlockIndex: action.targetBlockIndex,
+      position: action.position
+    },
+    sourceNode?.slug,
+    true
+  )
+}
+
+const syncElTreeRowClasses = (): void => {
+  if (shouldVirtualize.value) return
+  const treeEl = rootRef.value?.querySelector('.el-tree')
+  if (!treeEl) return
+  const rows = treeEl.querySelectorAll('.el-tree-node__content')
+  const draggable = !isReorderDisabled.value
+  const activeDrag = dragState.isDragging
+
+  for (const rowEl of rows) {
+    const key = resolveRowKeyFromElement(rowEl)
+    rowEl.classList.toggle('is-draggable', draggable)
+    rowEl.classList.toggle('is-dragging', Boolean(activeDrag && key && key === dragState.sourceKey))
+    rowEl.classList.toggle(
+      'is-drop-before',
+      Boolean(
+        activeDrag &&
+          key &&
+          key === dragState.targetKey &&
+          dragState.position === 'before' &&
+          dragState.dropStatus !== 'invalid' &&
+          dragState.dropStatus !== 'noop'
+      )
+    )
+    rowEl.classList.toggle(
+      'is-drop-after',
+      Boolean(
+        activeDrag &&
+          key &&
+          key === dragState.targetKey &&
+          dragState.position === 'after' &&
+          dragState.dropStatus !== 'invalid' &&
+          dragState.dropStatus !== 'noop'
+      )
+    )
+    rowEl.classList.toggle(
+      'is-drop-invalid',
+      Boolean(activeDrag && key && key === dragState.targetKey && dragState.dropStatus === 'invalid')
+    )
+  }
+}
+
+watch(
+  [
+    () => dragState.isDragging,
+    () => dragState.sourceKey,
+    () => dragState.targetKey,
+    () => dragState.position,
+    () => dragState.dropStatus,
+    isReorderDisabled,
+    filteredToc,
+    expandedKeys,
+    shouldVirtualize
+  ],
+  () => {
+    syncElTreeRowClasses()
+  },
+  { flush: 'post' }
+)
+
+watch(
+  keyedToc,
+  async () => {
+    const restore = pendingFocusRestore
+    if (!restore) return
+    pendingFocusRestore = null
+    await nextTick()
+
+    if (shouldVirtualize.value) {
+      if (restore.focus) {
+        virtualTreeRef.value?.revealAndFocusSlug(restore.slug)
+      }
+      return
+    }
+
+    const newKey = findTocNodeKeyBySlug(filteredToc.value, restore.slug)
+    if (!newKey) return
+    const labelEl = rootRef.value?.querySelector(`[data-toc-key="${CSS.escape(newKey)}"]`)
+    const treeNodeEl = labelEl?.closest('.el-tree-node') as HTMLElement | null
+    if (!treeNodeEl) return
+    treeNodeEl.scrollIntoView({ block: 'nearest' })
+    if (restore.focus) {
+      treeNodeEl.focus({ preventScroll: true })
+    }
+  },
+  { flush: 'post' }
+)
+
+onBeforeUnmount(() => {
+  cancelDrag()
+})
 </script>
 
 <style>
@@ -732,5 +1268,84 @@ const handleClick = (data: { slug?: unknown }): void => {
   white-space: normal;
   height: auto;
   min-height: 26px;
+}
+
+.side-bar-toc .el-tree-node__content {
+  position: relative;
+}
+
+.side-bar-toc .el-tree-node__content.is-draggable {
+  cursor: grab;
+}
+
+.side-bar-toc.is-reordering,
+.side-bar-toc.is-reordering .el-tree-node__content.is-draggable {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.side-bar-toc .el-tree-node__content.is-draggable .el-tree-node__expand-icon,
+.side-bar-toc .el-tree-node__content.is-draggable .toc-virtual-toggle,
+.side-bar-toc .el-tree-node__content.is-draggable .toc-node-folded-badge,
+.side-bar-toc .el-tree-node__content.is-draggable .toc-node-fold-btn {
+  cursor: pointer;
+}
+
+.side-bar-toc .el-tree-node__content.is-dragging {
+  opacity: 0.4;
+  background: var(--surface-hover);
+  transition: opacity var(--motion-fast);
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-invalid {
+  cursor: not-allowed;
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-before::before,
+.side-bar-toc .el-tree-node__content.is-drop-after::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-before::before {
+  top: 0;
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-after::before {
+  bottom: 0;
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-before::after,
+.side-bar-toc .el-tree-node__content.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-before::after {
+  top: -2px;
+}
+
+.side-bar-toc .el-tree-node__content.is-drop-after::after {
+  bottom: -2px;
+}
+
+.side-bar-toc .toc-node-label--empty {
+  color: var(--text-tertiary);
+  font-style: italic;
+  min-height: 20px;
 }
 </style>

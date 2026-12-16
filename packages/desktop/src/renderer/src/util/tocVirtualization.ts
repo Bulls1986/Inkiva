@@ -4,6 +4,7 @@ export interface VirtualTocRow {
   key: string
   label: unknown
   slug: unknown
+  blockIndex?: number
   depth: number
   hasChildren: boolean
 }
@@ -56,6 +57,7 @@ function * iterateTocRows(
         key: node.key,
         label: node.label,
         slug: node.slug,
+        ...(typeof node.blockIndex === 'number' ? { blockIndex: node.blockIndex } : {}),
         depth,
         hasChildren: node.children.length > 0
       }

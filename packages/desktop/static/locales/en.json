@@ -357,7 +357,8 @@
       "foldSectionInEditor": "Fold section in editor ({shortcut})",
       "unfoldSectionInEditor": "Unfold section in editor ({shortcut})",
       "noMatches": "No headings match your search.",
-      "empty": "No headings in this document"
+      "empty": "No headings in this document",
+      "emptyHeading": "(Untitled heading)"
     },
     "documentIntelligence": {
       "title": "Document Info",
