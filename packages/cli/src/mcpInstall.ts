@@ -2,6 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { copyFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import {
+  inspectWorkspaceScope,
+  parseScopePatternList,
+  type ScopeInspectionResult
+} from '@inkiva/mcp'
 
 export type McpClientName = 'claude-code' | 'cursor' | 'codex'
 
@@ -12,6 +17,8 @@ export interface McpInstallOptions {
   configPath?: string
   command?: string
   args?: string[]
+  allow?: string | string[]
+  deny?: string | string[]
 }
 
 export interface McpInstallResult {
@@ -20,6 +27,7 @@ export interface McpInstallResult {
   dryRun: boolean
   backupPath: string | null
   content: string
+  scopePreview?: ScopeInspectionResult
 }
 
 export const resolveDefaultMcpConfigPath = (
@@ -104,9 +112,22 @@ export const installMcpConfig = async(options: McpInstallOptions): Promise<McpIn
   const client = options.client
   const targetPath = path.resolve(options.configPath ?? resolveDefaultMcpConfigPath(client))
   const rootDir = path.resolve(options.rootDir)
+  const allowPatterns = parseScopePatternList(options.allow)
+  const denyPatterns = parseScopePatternList(options.deny)
   const command = options.command ?? 'inkiva-cli'
-  const args = options.args ?? ['mcp', 'serve', '--root', rootDir]
+  const defaultArgs = ['mcp', 'serve', '--root', rootDir]
+  if (allowPatterns.length > 0) {
+    defaultArgs.push('--allow', allowPatterns.join(','))
+  }
+  if (denyPatterns.length > 0) {
+    defaultArgs.push('--deny', denyPatterns.join(','))
+  }
+  const args = options.args ?? defaultArgs
   const dryRun = Boolean(options.dryRun)
+  const scopePreview = await inspectWorkspaceScope(rootDir, {
+    allow: allowPatterns,
+    deny: denyPatterns
+  })
 
   let existingRaw: string | null = null
   try {
@@ -128,7 +149,8 @@ export const installMcpConfig = async(options: McpInstallOptions): Promise<McpIn
       configPath: targetPath,
       dryRun: true,
       backupPath: null,
-      content
+      content,
+      scopePreview
     }
   }
 
@@ -156,6 +178,7 @@ export const installMcpConfig = async(options: McpInstallOptions): Promise<McpIn
     configPath: targetPath,
     dryRun: false,
     backupPath,
-    content
+    content,
+    scopePreview
   }
 }

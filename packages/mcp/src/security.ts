@@ -1,8 +1,15 @@
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import {
+  formatScopeRejectionError,
+  HARD_IGNORED_DIRS,
+  loadWorkspaceScope,
+  type WorkspaceScope,
+  type WorkspaceScopeOptions
+} from './scope'
 
 export const MAX_DOC_BYTES = 10 * 1024 * 1024
-export const SKIP_DIRS = new Set(['.git', 'node_modules'])
+export const SKIP_DIRS = HARD_IGNORED_DIRS
 
 const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdown', '.mkd'])
 
@@ -14,9 +21,23 @@ const isInsideRoot = (rootReal: string, candidateReal: string): boolean => {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
+const isWorkspaceScope = (
+  value?: WorkspaceScope | WorkspaceScopeOptions
+): value is WorkspaceScope =>
+  Boolean(value && typeof (value as WorkspaceScope).evaluate === 'function')
+
+const ensureScope = async(
+  rootDir: string,
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
+): Promise<WorkspaceScope> =>
+  isWorkspaceScope(scopeOrOptions)
+    ? scopeOrOptions
+    : loadWorkspaceScope(rootDir, scopeOrOptions)
+
 export const resolveSafeDocPath = async(
   rootDir: string,
-  requestedPath: string
+  requestedPath: string,
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
 ): Promise<{ rootReal: string; fileReal: string; relativePath: string; size: number }> => {
   if (!requestedPath || requestedPath.includes('\0')) {
     throw new Error('Invalid document path')
@@ -27,10 +48,17 @@ export const resolveSafeDocPath = async(
     throw new Error(`Access to restricted directory is forbidden: ${requestedPath}`)
   }
 
-  const rootReal = await realpath(rootDir)
+  const scope = await ensureScope(rootDir, scopeOrOptions)
+  const rootReal = scope.rootReal
   const resolvedCandidate = path.resolve(rootReal, requestedPath)
   if (!isInsideRoot(rootReal, resolvedCandidate)) {
     throw new Error(`Path escapes workspace root: ${requestedPath}`)
+  }
+
+  const logicalRel = path.relative(rootReal, resolvedCandidate).split(path.sep).join('/')
+  const logicalDecision = scope.evaluate(logicalRel, logicalRel, false)
+  if (!logicalDecision.allowed) {
+    throw formatScopeRejectionError(requestedPath, logicalDecision)
   }
 
   const fileReal = await realpath(resolvedCandidate)
@@ -38,9 +66,10 @@ export const resolveSafeDocPath = async(
     throw new Error(`Symlink target escapes workspace root: ${requestedPath}`)
   }
 
-  const relativePath = path.relative(rootReal, fileReal).split(path.sep).join('/')
-  if (relativePath.split('/').some((seg) => SKIP_DIRS.has(seg))) {
-    throw new Error(`Access to restricted directory is forbidden: ${requestedPath}`)
+  const realRel = path.relative(rootReal, fileReal).split(path.sep).join('/')
+  const dualDecision = scope.evaluate(logicalRel, realRel, false)
+  if (!dualDecision.allowed) {
+    throw formatScopeRejectionError(requestedPath, dualDecision)
   }
 
   const fileStat = await stat(fileReal)
@@ -54,14 +83,19 @@ export const resolveSafeDocPath = async(
     throw new Error(`Document exceeds 10 MB limit (${fileStat.size} bytes): ${requestedPath}`)
   }
 
-  return { rootReal, fileReal, relativePath, size: fileStat.size }
+  return { rootReal, fileReal, relativePath: logicalRel, size: fileStat.size }
 }
 
 export const readSafeDocText = async(
   rootDir: string,
-  requestedPath: string
+  requestedPath: string,
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
 ): Promise<{ relativePath: string; content: string; size: number }> => {
-  const { fileReal, relativePath, size } = await resolveSafeDocPath(rootDir, requestedPath)
+  const { fileReal, relativePath, size } = await resolveSafeDocPath(
+    rootDir,
+    requestedPath,
+    scopeOrOptions
+  )
   const content = await readFile(fileReal, 'utf8')
   return { relativePath, content, size }
 }
@@ -71,18 +105,23 @@ export interface SafeDocEntry {
   size: number
 }
 
-export const listSafeMarkdownFiles = async(rootDir: string): Promise<SafeDocEntry[]> => {
-  const rootReal = await realpath(rootDir)
+export const listSafeMarkdownFiles = async(
+  rootDir: string,
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
+): Promise<SafeDocEntry[]> => {
+  const scope = await ensureScope(rootDir, scopeOrOptions)
+  const rootReal = scope.rootReal
   const visitedDirs = new Set<string>([rootReal])
   const results: SafeDocEntry[] = []
 
-  const walk = async(dirReal: string): Promise<void> => {
+  const walk = async(dirReal: string, dirLogicalRel: string): Promise<void> => {
     const entries = await readdir(dirReal, { withFileTypes: true })
     entries.sort((a, b) => a.name.localeCompare(b.name))
 
     for (const entry of entries) {
       if (SKIP_DIRS.has(entry.name)) continue
       const fullPath = path.join(dirReal, entry.name)
+      const logicalRel = dirLogicalRel ? `${dirLogicalRel}/${entry.name}` : entry.name
 
       let targetReal: string
       let targetStat: Awaited<ReturnType<typeof stat>>
@@ -100,22 +139,25 @@ export const listSafeMarkdownFiles = async(rootDir: string): Promise<SafeDocEntr
         continue
       }
 
+      const realRel = path.relative(rootReal, targetReal).split(path.sep).join('/')
+
       if (targetStat.isDirectory()) {
+        if (scope.isDirDenied(logicalRel, realRel)) continue
         if (visitedDirs.has(targetReal)) continue
         visitedDirs.add(targetReal)
-        await walk(targetReal)
+        await walk(targetReal, logicalRel)
         continue
       }
 
       if (!targetStat.isFile()) continue
       if (!isMarkdownFile(entry.name)) continue
       if (targetStat.size > MAX_DOC_BYTES) continue
+      if (!scope.evaluate(logicalRel, realRel, false).allowed) continue
 
-      const relativePath = path.relative(rootReal, targetReal).split(path.sep).join('/')
-      results.push({ relativePath, size: targetStat.size })
+      results.push({ relativePath: logicalRel, size: targetStat.size })
     }
   }
 
-  await walk(rootReal)
+  await walk(rootReal, '')
   return results
 }
