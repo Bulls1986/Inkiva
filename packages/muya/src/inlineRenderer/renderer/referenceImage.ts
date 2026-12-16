@@ -32,7 +32,8 @@ export default function referenceImage(
     let isViewportLazy;
     let resolvedSrc: string | undefined;
     let selector;
-    if (src) {
+    const isRemoteBlocked = Boolean(src && this.muya.options?.shouldBlockRemoteImage?.(src));
+    if (src && !isRemoteBlocked) {
         ({ id, isSuccess, url: resolvedSrc, isViewportLazy } = this.loadImageAsync(
             imageSrc,
             { alt },

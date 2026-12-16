@@ -579,6 +579,11 @@
     },
     "export": "Export...",
     "quickExportPdf": "Quick Export PDF",
+    "remoteImagesBlocked": {
+      "summary": "{count} remote image(s) are blocked by privacy mode and will appear as placeholders unless temporarily allowed.",
+      "continueWithPlaceholders": "Continue Export (Keep Placeholders)",
+      "allowAndExport": "Temporarily Allow & Export"
+    },
     "generatePreview": "Generate preview",
     "refreshPreview": "Refresh preview",
     "retryPreview": "Retry preview",
@@ -783,6 +788,11 @@
         "autoReloadOnExternalChangeNotes": "Silently refresh clean documents when modified on disk and save a local history checkpoint first.",
         "openFilesReadOnlyByDefault": "Open files in read-only mode by default",
         "openFilesReadOnlyByDefaultNotes": "Lock newly opened disk files to read-only by default; toggle per tab anytime from the status bar."
+      },
+      "privacy": {
+        "title": "Privacy & Security",
+        "blockRemoteImages": "Block loading remote http(s) images",
+        "blockRemoteImagesNotes": "Prevent outbound network requests for remote http(s) images and show lightweight placeholders instead. Local images still render normally."
       },
       "window": {
         "title": "Window",
@@ -1522,6 +1532,11 @@
   },
   "editor": {
     "degradedNotice": "Large document mode keeps the full text editable, while full outline and syntax decorations stay paused on unrendered sections.",
+    "remoteImagesBlocked": {
+      "banner": "Remote images are blocked for privacy ({count} blocked in this document).",
+      "allowOnce": "Allow remote images for this session",
+      "placeholderBadge": "Remote image blocked"
+    },
     "export": {
       "error": "Export error",
       "errorExporting": "Error exporting {type} file",

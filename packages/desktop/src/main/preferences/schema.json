@@ -21,6 +21,11 @@
     "type": "boolean",
     "default": false
   },
+  "blockRemoteImages": {
+    "description": "General--Privacy & Security: Block loading remote http(s) images.",
+    "type": "boolean",
+    "default": false
+  },
   "titleBarStyle": {
     "description": "General--The title bar style (Windows and Linux system only).",
     "enum": ["custom", "native"],

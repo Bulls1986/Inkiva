@@ -164,6 +164,8 @@ export interface PdfPreviewGenerateRequest extends PdfPreviewVersionKey {
   knownDimensions?: Record<string, PdfKnownImageDimensionHint>
   /** Context for recording settled PDF image frames after successful non-superseded generation. */
   dimensionRecordContext?: PdfDimensionRecordContext
+  /** Block remote http(s) image requests inside the isolated print partition (BL-057). */
+  blockRemoteImages?: boolean
   /**
    * Local images the HTML embeds, with the SHA-256 of their bytes at generation
    * time (`null` = unreadable then). Main re-hashes them right before writing,

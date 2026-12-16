@@ -579,6 +579,11 @@
     "showFrontMatter": "显示前置元数据",
     "export": "导出…",
     "quickExportPdf": "沿用上次设置快速导出",
+    "remoteImagesBlocked": {
+      "summary": "当前处于隐私拦截模式，共有 {count} 张远端图片未加载；直接导出将保留占位符。",
+      "continueWithPlaceholders": "继续导出（保留占位）",
+      "allowAndExport": "临时放行并加载后导出"
+    },
     "generatePreview": "生成预览",
     "refreshPreview": "刷新预览",
     "retryPreview": "重试预览",
@@ -783,6 +788,11 @@
         "autoReloadOnExternalChangeNotes": "当外部工具（如 AI 助手）改写磁盘上的干净文档时自动静默刷新并保留本地历史保护点。",
         "openFilesReadOnlyByDefault": "默认以只读方式打开文件",
         "openFilesReadOnlyByDefaultNotes": "新打开的磁盘文档默认锁定为只读防误改，可随时在状态栏或标签页一键解锁。"
+      },
+      "privacy": {
+        "title": "隐私与安全",
+        "blockRemoteImages": "阻止加载远端 http(s) 图片",
+        "blockRemoteImagesNotes": "开启后禁止向远端 http(s) 图片地址发起任何网络请求，改为显示轻量占位符；本地相对/绝对路径图片不受影响。"
       },
       "window": {
         "title": "窗口",
@@ -1522,6 +1532,11 @@
   },
   "editor": {
     "degradedNotice": "大文档模式保留完整正文可编辑；未渲染区域的大纲与语法装饰暂不展开。",
+    "remoteImagesBlocked": {
+      "banner": "隐私模式已拦截远端图片外联请求（本篇共 {count} 处）。",
+      "allowOnce": "仅本次允许加载远端图片",
+      "placeholderBadge": "已拦截远端图片"
+    },
     "linkCompletion": {
       "title": "插入链接",
       "destination": "链接目标",

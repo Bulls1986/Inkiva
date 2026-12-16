@@ -107,7 +107,9 @@ export default function image(
     const width = token.attrs.width;
     const height = token.attrs.height;
 
-    if (src) {
+    const isRemoteBlocked = Boolean(src && this.muya.options?.shouldBlockRemoteImage?.(src));
+
+    if (src && !isRemoteBlocked) {
         ({ id, isSuccess, url: resolvedUrl, width: naturalWidth, height: naturalHeight, isViewportLazy }
             = this.loadImageAsync(
                 imageSrc,
@@ -186,6 +188,46 @@ export default function image(
     }
 
     if (src) {
+        if (isRemoteBlocked) {
+            let domain = src;
+            try {
+                domain = new URL(src).hostname || src;
+            } catch {
+                // Keep raw src fallback if URL parsing fails
+            }
+            const cleanAlt = alt ? alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '').trim() : '';
+            const placeholderLabel = cleanAlt ? `${cleanAlt} (${domain})` : domain;
+            const blockedLabel = i18n.t('Remote image blocked');
+
+            this.muya?.eventCenter?.emit('remote-image-blocked', {
+                src,
+                alt: cleanAlt,
+                host: domain,
+            });
+
+            wrapperSelector += '.mu-image-blocked';
+            if (isImageSelected(selectedImage, block, token, id))
+                wrapperSelector += `.${CLASS_NAMES.MU_INLINE_IMAGE_SELECTED}`;
+
+            return [
+                h(wrapperSelector, data, [
+                    ...imageIcons,
+                    renderImageContainer(
+                        h('span.mu-image-blocked-placeholder', {
+                            attrs: {
+                                'data-blocked-remote-src': src,
+                                'data-testid': 'remote-image-placeholder',
+                                'title': src,
+                            },
+                        }, [
+                            h('span.mu-image-blocked-badge', blockedLabel),
+                            h('span.mu-image-blocked-label', placeholderLabel),
+                        ]),
+                    ),
+                ]),
+            ];
+        }
+
     // image is loading...
         if (typeof isSuccess === 'undefined') {
             wrapperSelector += `.${CLASS_NAMES.MU_IMAGE_LOADING}`;

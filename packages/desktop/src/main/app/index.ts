@@ -3,7 +3,7 @@ import fsPromises from 'fs/promises'
 import { exec } from 'child_process'
 import dayjs from 'dayjs'
 import log from 'electron-log'
-import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, nativeTheme, session, shell, ipcMain, webContents } from 'electron'
 import type { BrowserWindowConstructorOptions } from 'electron'
 import { isChildOfDirectory } from 'common/filesystem/paths'
 import type { IUserPreferences } from '@shared/types/preferences'
@@ -63,6 +63,7 @@ import {
 import { getNativeThemeSource, isDarkApplicationTheme } from './nativeTheme'
 import { StartupPhaseCoordinator } from './startup'
 import { mainPerformance } from '../performance/runtime'
+import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -112,6 +113,7 @@ class App {
   private _safeRestoreGuard: SafeRestoreGuard
   private _safeRestoreAttemptSessionId: string | null
   private _waitSessionManager: MainWaitSessionManager
+  private _remoteImageGuard: RemoteImageGuard | null = null
 
   /**
    * @param accessor The application accessor for application instances.
@@ -249,6 +251,9 @@ class App {
       contents.setWindowOpenHandler(() => {
         return { action: 'deny' }
       })
+      contents.once('destroyed', () => {
+        this._remoteImageGuard?.clearWebContents(contents.id)
+      })
     })
   }
 
@@ -294,6 +299,30 @@ class App {
 
     const { _args: args } = this
     const { preferences, editorBufferStore } = this._accessor
+
+    if (!this._remoteImageGuard) {
+      this._remoteImageGuard = createRemoteImageGuard({
+        getBlockRemoteImages: () => Boolean(preferences.getItem<boolean>('blockRemoteImages')),
+        getPageUrl: (wcId) => webContents.fromId(wcId)?.getURL()
+      })
+      this._remoteImageGuard.attachToSession(session.defaultSession)
+      ipcMain.on('mt::remote-image-guard-set-active-tab', (event, tabId: unknown) => {
+        this._remoteImageGuard?.setActiveTab(event.sender.id, typeof tabId === 'string' ? tabId : null)
+      })
+      ipcMain.on(
+        'mt::remote-image-guard-set-tab-allowed',
+        (event, payload: { tabId?: unknown, allowed?: unknown } | undefined) => {
+          if (payload && typeof payload.tabId === 'string') {
+            this._remoteImageGuard?.setTabAllowed(event.sender.id, payload.tabId, Boolean(payload.allowed))
+          }
+        }
+      )
+      ipcMain.on('mt::remote-image-guard-revoke-tab', (event, tabId: unknown) => {
+        if (typeof tabId === 'string') {
+          this._remoteImageGuard?.revokeTab(event.sender.id, tabId)
+        }
+      })
+    }
 
     // Initialize language settings
     const { startUpAction, defaultDirectoryToOpen, theme, language } = preferences.getAll()

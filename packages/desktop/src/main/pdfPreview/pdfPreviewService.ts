@@ -25,6 +25,7 @@ export interface PdfPrintPageLoadOptions {
   missingLabel?: string
   knownDimensions?: Record<string, { width: number, height: number }>
   expectedImageSources?: Array<{ sourceIdentity?: string, rawSrc?: string }>
+  blockRemoteImages?: boolean
 }
 
 export interface PdfPrintPageResolvedDimension {
@@ -80,6 +81,7 @@ export interface PdfPreviewRequest extends PdfPreviewVersionKey {
   missingLabel?: string
   knownDimensions?: Record<string, { width: number, height: number }>
   dimensionRecordContext?: PdfDimensionRecordContext
+  blockRemoteImages?: boolean
   /** Local resources whose content the saved PDF depends on. */
   resources?: PdfPreviewResourceIdentity[]
 }
@@ -504,10 +506,14 @@ export class PdfPreviewService {
         rawSrc: ref.rawSrc
       }))
       const loadOptions: PdfPrintPageLoadOptions | undefined =
-        request.missingLabel || request.knownDimensions || (expectedImageSources && expectedImageSources.length > 0)
+        request.missingLabel ||
+        request.knownDimensions ||
+        request.blockRemoteImages ||
+        (expectedImageSources && expectedImageSources.length > 0)
           ? {
             ...(request.missingLabel ? { missingLabel: request.missingLabel } : {}),
             ...(request.knownDimensions ? { knownDimensions: request.knownDimensions } : {}),
+            ...(request.blockRemoteImages ? { blockRemoteImages: true } : {}),
             ...(expectedImageSources && expectedImageSources.length > 0
               ? { expectedImageSources }
               : {})

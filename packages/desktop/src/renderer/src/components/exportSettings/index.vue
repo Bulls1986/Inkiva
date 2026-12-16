@@ -819,6 +819,36 @@
       </p>
 
       <div
+        v-if="exportBlockedRemoteImageCount > 0 && (isPdf || exportType === 'styledHtml')"
+        class="export-remote-image-blocked-banner"
+        data-testid="export-remote-image-blocked-banner"
+        role="note"
+        aria-live="polite"
+      >
+        <div class="export-remote-image-blocked-banner__summary">
+          {{ t('exportSettings.remoteImagesBlocked.summary', { count: exportBlockedRemoteImageCount }) }}
+        </div>
+        <div class="export-remote-image-blocked-banner__actions">
+          <button
+            type="button"
+            class="button-plain"
+            data-testid="export-remote-images-continue"
+            @click="handleContinueExportWithPlaceholders"
+          >
+            {{ t('exportSettings.remoteImagesBlocked.continueWithPlaceholders') }}
+          </button>
+          <button
+            type="button"
+            class="button-primary"
+            data-testid="export-remote-images-allow-and-export"
+            @click="handleAllowRemoteImagesAndExport"
+          >
+            {{ t('exportSettings.remoteImagesBlocked.allowAndExport') }}
+          </button>
+        </div>
+      </div>
+
+      <div
         class="button-controlls"
         :class="{ 'button-controlls--pdf': isPdf }"
       >
@@ -1027,6 +1057,42 @@ const exportThemesDocUrl = 'https://marktext.me/docs/export-themes'
 const previewState = pdfPreviewSession.state
 const isPdf = computed(() => exportType.value === 'pdf')
 const isLongPng = computed(() => exportType.value === 'longPng')
+
+const exportBlockedRemoteImageCount = computed(() => {
+  const tabId = editorStore.currentFile?.id
+  if (!tabId || !preferencesStore.blockRemoteImages || editorStore.temporarilyAllowedRemoteImageTabs[tabId]) {
+    return 0
+  }
+  const editorBlockedCount = editorStore.blockedRemoteImagesByTab[tabId]?.length ?? 0
+  const inspectRemoteCount = htmlInspectResult.value
+    ? htmlInspectResult.value.anomalies.filter((item) => item.kind === 'remote').length
+    : 0
+  return Math.max(editorBlockedCount, inspectRemoteCount)
+})
+
+const handleContinueExportWithPlaceholders = () => {
+  if (isPdf.value) {
+    if (previewState.status === 'ready') {
+      handleSavePreview().catch(() => {})
+    } else {
+      handleGeneratePreview()
+    }
+    return
+  }
+  handleClicked()
+}
+
+const handleAllowRemoteImagesAndExport = () => {
+  const tabId = editorStore.currentFile?.id
+  if (tabId) {
+    editorStore.allowRemoteImagesForTab(tabId)
+  }
+  if (isPdf.value) {
+    handleGeneratePreview()
+    return
+  }
+  handleClicked()
+}
 
 const resolveThemeModeFromPreferences = (): ImageExportThemeMode => {
   const themeName = String(preferencesStore.theme || '').toLowerCase()
@@ -1729,6 +1795,11 @@ const runQuickPdfExport = async (fromMenu: boolean): Promise<void> => {
     }
   } else if (hasInvalidMargin.value) {
     activeName.value = 'page'
+    return
+  }
+
+  if (exportBlockedRemoteImageCount.value > 0) {
+    openPdfDialogFallback()
     return
   }
 
@@ -2643,5 +2714,26 @@ const loadThemesFromDisk = async () => {
   color: var(--color-warning-text);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.export-remote-image-blocked-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 6px);
+  background: var(--color-warning-soft);
+  border: 1px solid var(--border-subtle);
+  color: var(--color-warning-text);
+  font-size: var(--font-ui-sm, 12px);
+  line-height: 1.45;
+}
+
+.export-remote-image-blocked-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
 }
 </style>

@@ -28,6 +28,25 @@
         :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
+        <div
+          v-if="blockedRemoteImagesCount > 0"
+          class="remote-image-blocked-banner"
+          data-testid="remote-image-blocked-banner"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="remote-image-blocked-banner__text">
+            {{ t('editor.remoteImagesBlocked.banner', { count: blockedRemoteImagesCount }) }}
+          </span>
+          <button
+            type="button"
+            class="remote-image-blocked-banner__action"
+            data-testid="remote-image-allow-once-btn"
+            @click="handleAllowRemoteImagesOnce"
+          >
+            {{ t('editor.remoteImagesBlocked.allowOnce') }}
+          </button>
+        </div>
         <frontmatter-property-bar
           v-if="hasFrontmatterBar"
           :markdown="props.markdown"
@@ -170,7 +189,22 @@ const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
-const { currentFile, tabs, tabLifecycle } = storeToRefs(editorStore)
+const { currentFile, tabs, tabLifecycle, blockedRemoteImagesByTab, temporarilyAllowedRemoteImageTabs } = storeToRefs(editorStore)
+const { blockRemoteImages } = storeToRefs(preferencesStore)
+
+const blockedRemoteImagesCount = computed(() => {
+  const id = currentFile.value?.id
+  if (!id || !blockRemoteImages.value || temporarilyAllowedRemoteImageTabs.value[id]) {
+    return 0
+  }
+  return blockedRemoteImagesByTab.value[id]?.length ?? 0
+})
+
+const handleAllowRemoteImagesOnce = () => {
+  const id = currentFile.value?.id
+  if (!id) return
+  editorStore.allowRemoteImagesForTab(id)
+}
 const { splitEditor, splitTabId, splitMode, splitSyncScroll, splitRatio } = storeToRefs(layoutStore)
 const splitPaneRef = ref<{
   setSourceScrollRatio: (ratio: number) => void
@@ -821,5 +855,36 @@ const activateSecondary = (): void => {
   border-radius: var(--radius-md, 6px);
   pointer-events: none;
   z-index: var(--z-floating, 100);
+}
+
+.remote-image-blocked-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  background: var(--color-warning-soft, rgb(183 121 31 / 10%));
+  border-bottom: 1px solid var(--border-subtle, #E7E9ED);
+  color: var(--color-warning-text, #9a4d0c);
+  font-family: var(--font-family-ui, system-ui, sans-serif);
+  font-size: var(--font-ui-sm, 12px);
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.remote-image-blocked-banner__action {
+  padding: 4px 10px;
+  border: 1px solid var(--border-default, #DADDE3);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-elevated, #ffffff);
+  color: var(--text-primary, #1f2329);
+  font-size: var(--font-ui-sm, 12px);
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.remote-image-blocked-banner__action:hover {
+  background: var(--surface-hover, #F0F2F5);
 }
 </style>

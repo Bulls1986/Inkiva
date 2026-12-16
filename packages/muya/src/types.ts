@@ -65,6 +65,8 @@ export interface IMuyaOptions {
     showImageCaption?: boolean;
     /** Fall back to raw Alt text when Title is empty. */
     fallbackImageCaptionToAlt?: boolean;
+    /** Optional predicate to block loading remote image URLs (e.g. privacy mode). */
+    shouldBlockRemoteImage?: (src: string) => boolean;
     locale: {
         name: string;
         resource: {

@@ -134,13 +134,19 @@ interface PartitionRegistration {
   allowedLocalPaths: Set<string>
   shellHtmlPath: string
   observer: PrintRequestObserver
+  blockRemoteImages: boolean
+}
+
+export interface PartitionRegistrationOptions {
+  blockRemoteImages?: boolean
 }
 
 export interface PartitionRequestRouter {
   register: (
     webContentsId: number,
     allowedLocalPaths: Set<string>,
-    shellHtmlPath: string
+    shellHtmlPath: string,
+    options?: PartitionRegistrationOptions
   ) => { observer: PrintRequestObserver, dispose: () => void }
   isUrlAuthorized: (webContentsId: number, url: string) => boolean
   activeCount: () => number
@@ -153,7 +159,10 @@ const isAllowedForRegistration = (reg: PartitionRegistration, rawUrl: string): b
   } catch {
     return false
   }
-  if (protocol === 'http:' || protocol === 'https:' || protocol === 'data:' || protocol === 'about:') {
+  if (protocol === 'http:' || protocol === 'https:') {
+    return !reg.blockRemoteImages
+  }
+  if (protocol === 'data:' || protocol === 'about:') {
     return true
   }
   if (protocol === 'file:') {
@@ -207,7 +216,7 @@ export const createPartitionRequestRouter = (sessionLike: SessionLike): Partitio
   })
 
   return {
-    register(webContentsId, allowedLocalPaths, shellHtmlPath) {
+    register(webContentsId, allowedLocalPaths, shellHtmlPath, options) {
       const normalizedAllowed = new Set<string>()
       for (const p of allowedLocalPaths) {
         normalizedAllowed.add(normalizeAuthorizedLocalPath(p))
@@ -215,7 +224,8 @@ export const createPartitionRequestRouter = (sessionLike: SessionLike): Partitio
       const reg: PartitionRegistration = {
         allowedLocalPaths: normalizedAllowed,
         shellHtmlPath: normalizeAuthorizedLocalPath(shellHtmlPath),
-        observer: { records: [] }
+        observer: { records: [] },
+        blockRemoteImages: Boolean(options?.blockRemoteImages)
       }
       registrations.set(webContentsId, reg)
       return {
@@ -845,6 +855,7 @@ export const prepareAndRegisterPrintShell = async(input: {
   router: Pick<PartitionRequestRouter, 'register'>
   mkdir: (dirPath: string) => Promise<unknown>
   writeFile: (filePath: string, content: string) => Promise<unknown>
+  blockRemoteImages?: boolean
 }): Promise<{
   articleHtml: string
   allowedPaths: Set<string>
@@ -857,7 +868,8 @@ export const prepareAndRegisterPrintShell = async(input: {
   const registration = input.router.register(
     input.webContentsId,
     allowedPaths,
-    input.htmlPath
+    input.htmlPath,
+    { blockRemoteImages: input.blockRemoteImages }
   )
   return { articleHtml, allowedPaths, registration }
 }
