@@ -2907,7 +2907,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                 this._collapsedHeadingLevelByKey.set(key, section.level);
             }
         }
-        this._applyHeadingCollapse({ moveCaret: false });
+        this._applyHeadingCollapse({ moveCaret: true });
     }
 
     getHeadingCollapseState(): IHeadingCollapseState[] {

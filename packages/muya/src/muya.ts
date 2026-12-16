@@ -602,7 +602,7 @@ export class Muya {
             type: SelectionCaretType.CARET,
         };
 
-        history.recordRebuild(op, prevState, prevSelection);
+        history.recordRebuild(op, prevState, prevSelection, prevCollapsedIndices);
         history.suppressRecording(() => {
             this.editor.rebuildContents(op, nextSelection, 'api');
         });

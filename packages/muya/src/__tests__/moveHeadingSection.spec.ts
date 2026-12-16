@@ -253,5 +253,21 @@ describe('muya.moveHeadingSection (BL-003b)', () => {
         // Verify DOM hidden classes match the moved section's body (block 3), not block 1.
         expect(isSectionHidden(muya.editor.scrollPage!.find(1) as Parent)).toBe(false);
         expect(isSectionHidden(muya.editor.scrollPage!.find(3) as Parent)).toBe(true);
+
+        // Undo must restore collapse state to the original first `## Notes` (block 1), not swap onto block 3.
+        muya.undo();
+        const collapseAfterUndo = muya.getHeadingCollapseState();
+        expect(collapseAfterUndo[0].collapsed).toBe(true);
+        expect(collapseAfterUndo[1].collapsed).toBe(false);
+        expect(isSectionHidden(muya.editor.scrollPage!.find(1) as Parent)).toBe(true);
+        expect(isSectionHidden(muya.editor.scrollPage!.find(3) as Parent)).toBe(false);
+
+        // Redo must restore collapse state back to the moved `## Notes` (block 3).
+        muya.redo();
+        const collapseAfterRedo = muya.getHeadingCollapseState();
+        expect(collapseAfterRedo[0].collapsed).toBe(false);
+        expect(collapseAfterRedo[1].collapsed).toBe(true);
+        expect(isSectionHidden(muya.editor.scrollPage!.find(1) as Parent)).toBe(false);
+        expect(isSectionHidden(muya.editor.scrollPage!.find(3) as Parent)).toBe(true);
     });
 });
