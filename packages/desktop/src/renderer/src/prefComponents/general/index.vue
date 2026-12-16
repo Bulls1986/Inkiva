@@ -212,23 +212,6 @@
     <compound>
       <template #head>
         <h6 class="title">
-          {{ t('preferences.general.privacy.title') }}
-        </h6>
-      </template>
-      <template #children>
-        <bool
-          :description="t('preferences.general.privacy.blockRemoteImages')"
-          :notes="t('preferences.general.privacy.blockRemoteImagesNotes')"
-          :bool="blockRemoteImages"
-          data-testid="pref-block-remote-images-toggle"
-          :on-change="(value) => onSelectChange('blockRemoteImages', value)"
-        />
-      </template>
-    </compound>
-
-    <compound>
-      <template #head>
-        <h6 class="title">
           {{ t('preferences.general.misc.title') }}
         </h6>
       </template>
@@ -277,7 +260,6 @@ const {
   autoSaveDelay,
   autoReloadOnExternalChange,
   openFilesReadOnlyByDefault,
-  blockRemoteImages,
   titleBarStyle,
   defaultDirectoryToOpen,
   sidebarOpenMode,

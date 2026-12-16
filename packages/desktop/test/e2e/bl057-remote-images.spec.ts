@@ -88,10 +88,25 @@ test.describe('BL-057: block remote http(s) images and single-tab allow', () => 
     // Zero outbound HTTP requests were sent
     expect(requests).toEqual([])
 
-    // Click "Allow remote images for this session"
+    // Dismiss banner -> status bar capsule appears -> click capsule to reopen banner
+    await page.locator('[data-testid="remote-image-banner-dismiss-btn"]').click()
+    await expect(page.locator('[data-testid="remote-image-blocked-banner"]')).toHaveCount(0, {
+      timeout: 5000
+    })
+    const statusPill = page.locator('[data-testid="statusbar-remote-image-pill"]')
+    await expect(statusPill).toBeVisible({ timeout: 5000 })
+    await statusPill.click()
+    await expect(page.locator('[data-testid="remote-image-blocked-banner"]')).toBeVisible({
+      timeout: 5000
+    })
+
+    // Click "Allow remote images for this session" -> reversible allowed banner appears
     await page.locator('[data-testid="remote-image-allow-once-btn"]').click()
 
     await expect(page.locator('[data-testid="remote-image-blocked-banner"]')).toHaveCount(0, {
+      timeout: 10000
+    })
+    await expect(page.locator('[data-testid="remote-image-allowed-banner"]')).toBeVisible({
       timeout: 10000
     })
     await expect(page.locator('[data-testid="remote-image-placeholder"]')).toHaveCount(0, {
@@ -100,6 +115,24 @@ test.describe('BL-057: block remote http(s) images and single-tab allow', () => 
     await expect
       .poll(() => requests.length, { timeout: 10000 })
       .toBeGreaterThanOrEqual(2)
+
+    // Restore blocking from the reversible allowed banner
+    await page.locator('[data-testid="remote-image-restore-block-btn"]').click()
+    await expect(page.locator('[data-testid="remote-image-allowed-banner"]')).toHaveCount(0, {
+      timeout: 10000
+    })
+    await expect(page.locator('[data-testid="remote-image-blocked-banner"]')).toBeVisible({
+      timeout: 10000
+    })
+    await expect(page.locator('[data-testid="remote-image-placeholder"]')).toHaveCount(2, {
+      timeout: 10000
+    })
+
+    // Allow again before testing tab close/reopen
+    await page.locator('[data-testid="remote-image-allow-once-btn"]').click()
+    await expect(page.locator('[data-testid="remote-image-allowed-banner"]')).toBeVisible({
+      timeout: 10000
+    })
 
     // Markdown file on disk must remain untouched
     expect(await fs.readFile(mdPath, 'utf8')).toBe(markdown)

@@ -205,6 +205,8 @@
     "externalSyncNotice": "已同步外部变更",
     "viewDiff": "查看差异",
     "dismiss": "关闭",
+    "remoteImagesBlockedPill": "🛡 已阻止 {count} 张远端图 · 查看",
+    "remoteImagesBlockedTooltip": "点击重新展开顶部远端图片放行条",
     "sourceLabel": "源码",
     "focusLabel": "专注",
     "typewriterLabel": "打字机",
@@ -699,7 +701,8 @@
         "searcher": "搜索器",
         "watcher": "监听器",
         "spelling": "拼写",
-        "custom css": "自定义 CSS"
+        "custom css": "自定义 CSS",
+        "privacy": "隐私与安全"
       },
       "items": {
         "autoSave": "自动保存正在编辑的内容",
@@ -762,7 +765,8 @@
         "imageRelativeDirectoryBase": "相对图片的复制位置",
         "imageRelativeDirectoryName": "相对图片文件夹名称",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
-        "openedFilesInSidebar": "是否在侧边栏中显示已打开文件"
+        "openedFilesInSidebar": "是否在侧边栏中显示已打开文件",
+        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
       "noMatches": "当前分类下未找到匹配的设置项",
@@ -775,7 +779,23 @@
       "spelling": "拼写",
       "theme": "主题",
       "image": "图片",
+      "privacy": "隐私与安全",
       "keybindings": "快捷键"
+    },
+    "privacy": {
+      "title": "隐私与安全",
+      "lead": "控制文档渲染时的外部网络边界，保护本地写作与审阅陌生 / AI 生成文档时的隐私安全。",
+      "remoteImages": {
+        "title": "远端图片拦截",
+        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
+        "blockRemoteImagesNotes": "开启后拦截文档中所有 http:// 与 https:// 远端图片请求（含 Markdown 语法与内联 <img>），仅渲染本地图片；可在单篇文档顶部临时放行，关闭标签页后自动恢复拦截。默认值：关闭。"
+      },
+      "disclosure": {
+        "title": "隐私边界说明",
+        "zeroOutbound": "零外联承诺：开启后，未点击放行前不会向远端图片域名发起 DNS / HTTP / HTTPS 请求，防止公网 IP 泄露与追踪像素回传。",
+        "zeroMutation": "零源码污染：单篇放行仅作用于当前标签会话内存态，绝不修改原 .md 文件内容，完全兼容只读模式。",
+        "exportPrompt": "导出明确提示：拦截态下导出 PDF / 单文件 HTML 时将弹出明确提示，避免静默留白，支持临时放行加载或保留占位导出。"
+      }
     },
     "general": {
       "title": "通用",
@@ -1533,8 +1553,15 @@
   "editor": {
     "degradedNotice": "大文档模式保留完整正文可编辑；未渲染区域的大纲与语法装饰暂不展开。",
     "remoteImagesBlocked": {
-      "banner": "隐私模式已拦截远端图片外联请求（本篇共 {count} 处）。",
+      "regionLabel": "远端图片拦截提示",
+      "banner": "已阻止 {count} 张远端图片加载",
+      "bannerMeta": "（仅本次会话生效，不修改源码）",
       "allowOnce": "仅本次允许加载远端图片",
+      "dismiss": "忽略提示条",
+      "dismissTooltip": "收起提示条（可从底部状态栏重新展开）",
+      "allowedBanner": "已临时允许当前文档加载远端图片，关闭标签后自动恢复拦截",
+      "restoreBlock": "恢复拦截",
+      "collapse": "收起提示条",
       "placeholderBadge": "已拦截远端图片"
     },
     "linkCompletion": {

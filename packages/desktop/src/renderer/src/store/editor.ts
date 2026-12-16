@@ -253,6 +253,7 @@ export interface EditorState {
   readOnlyBlockedHintTabId: string | null
   temporarilyAllowedRemoteImageTabs: Record<string, boolean>
   blockedRemoteImagesByTab: Record<string, Array<{ src: string; alt?: string; host: string }>>
+  dismissedRemoteImageBannerByTab: Record<string, boolean>
   externalSyncNotice: {
     tabId: string
     pathname: string
@@ -336,6 +337,7 @@ export const useEditorStore = defineStore('editor', {
     readOnlyBlockedHintTabId: null,
     temporarilyAllowedRemoteImageTabs: {},
     blockedRemoteImagesByTab: {},
+    dismissedRemoteImageBannerByTab: {},
     externalSyncNotice: null
   }),
 
@@ -3172,11 +3174,27 @@ export const useEditorStore = defineStore('editor', {
         ...this.temporarilyAllowedRemoteImageTabs,
         [tabId]: true
       }
+      this.reopenRemoteImageBanner(tabId)
       this.clearBlockedRemoteImages(tabId)
       window.electron?.ipcRenderer?.send('mt::remote-image-guard-set-tab-allowed', {
         tabId,
         allowed: true
       })
+    },
+
+    dismissRemoteImageBanner(tabId: string): void {
+      if (!tabId) return
+      this.dismissedRemoteImageBannerByTab = {
+        ...this.dismissedRemoteImageBannerByTab,
+        [tabId]: true
+      }
+    },
+
+    reopenRemoteImageBanner(tabId: string): void {
+      if (!tabId || !this.dismissedRemoteImageBannerByTab[tabId]) return
+      const next = { ...this.dismissedRemoteImageBannerByTab }
+      delete next[tabId]
+      this.dismissedRemoteImageBannerByTab = next
     },
 
     revokeRemoteImageTabSession(tabId: string): void {
@@ -3186,6 +3204,7 @@ export const useEditorStore = defineStore('editor', {
         delete next[tabId]
         this.temporarilyAllowedRemoteImageTabs = next
       }
+      this.reopenRemoteImageBanner(tabId)
       this.clearBlockedRemoteImages(tabId)
       window.electron?.ipcRenderer?.send('mt::remote-image-guard-revoke-tab', tabId)
     },

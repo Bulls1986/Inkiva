@@ -168,6 +168,7 @@ describe('BL-057: remoteImageGuard & isolatedPrintShell network blocking', () =>
       fs.readFileSync(path.join(desktopRoot, 'static/preference.json'), 'utf8')
     )
 
+    expect(schema.blockRemoteImages?.description).toMatch(/^Privacy--/)
     expect(schema.blockRemoteImages?.type).toBe('boolean')
     expect(schema.blockRemoteImages?.default).toBe(false)
     expect(staticPref.blockRemoteImages).toBe(false)
@@ -178,21 +179,43 @@ describe('BL-057: remoteImageGuard & isolatedPrintShell network blocking', () =>
     const zh = JSON.parse(
       fs.readFileSync(path.join(desktopRoot, 'static/locales/zh-CN.json'), 'utf8')
     )
-    expect(en.preferences?.general?.privacy?.blockRemoteImages).toBeTruthy()
-    expect(zh.preferences?.general?.privacy?.blockRemoteImages).toBeTruthy()
+    expect(en.preferences?.categories?.privacy).toBeTruthy()
+    expect(zh.preferences?.categories?.privacy).toBeTruthy()
+    expect(en.preferences?.privacy?.remoteImages?.blockRemoteImages).toBeTruthy()
+    expect(zh.preferences?.privacy?.remoteImages?.blockRemoteImages).toBeTruthy()
     expect(en.editor?.remoteImagesBlocked?.allowOnce).toBeTruthy()
     expect(zh.editor?.remoteImagesBlocked?.allowOnce).toBeTruthy()
+    expect(en.editor?.remoteImagesBlocked?.restoreBlock).toBeTruthy()
+    expect(zh.editor?.remoteImagesBlocked?.restoreBlock).toBeTruthy()
+    expect(en.statusBar?.remoteImagesBlockedPill).toBeTruthy()
+    expect(zh.statusBar?.remoteImagesBlockedPill).toBeTruthy()
     expect(en.exportSettings?.remoteImagesBlocked?.continueWithPlaceholders).toBeTruthy()
     expect(zh.exportSettings?.remoteImagesBlocked?.continueWithPlaceholders).toBeTruthy()
   })
 
-  it('wires preferences toggle, non-blocking tab banner, and export prompt controls', () => {
+  it('wires privacy preference category, reversible top banner, statusbar pill, and export prompt controls', () => {
     const generalPref = fs.readFileSync(
       path.join(desktopRoot, 'src/renderer/src/prefComponents/general/index.vue'),
       'utf8'
     )
+    const privacyPref = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/prefComponents/privacy/index.vue'),
+      'utf8'
+    )
+    const sideBarConfig = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/prefComponents/sideBar/config.ts'),
+      'utf8'
+    )
+    const routerIndex = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/router/index.ts'),
+      'utf8'
+    )
     const editorWithTabs = fs.readFileSync(
       path.join(desktopRoot, 'src/renderer/src/components/editorWithTabs/index.vue'),
+      'utf8'
+    )
+    const statusBar = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/components/statusBar/EditorStatusBar.vue'),
       'utf8'
     )
     const exportSettings = fs.readFileSync(
@@ -200,9 +223,16 @@ describe('BL-057: remoteImageGuard & isolatedPrintShell network blocking', () =>
       'utf8'
     )
 
-    expect(generalPref).toContain('pref-block-remote-images-toggle')
+    expect(generalPref).not.toContain('pref-block-remote-images-toggle')
+    expect(privacyPref).toContain('pref-block-remote-images-toggle')
+    expect(sideBarConfig).toContain("label: 'privacy'")
+    expect(routerIndex).toContain("name: 'privacy'")
     expect(editorWithTabs).toContain('remote-image-blocked-banner')
     expect(editorWithTabs).toContain('remote-image-allow-once-btn')
+    expect(editorWithTabs).toContain('remote-image-allowed-banner')
+    expect(editorWithTabs).toContain('remote-image-restore-block-btn')
+    expect(editorWithTabs).toContain('remote-image-banner-dismiss-btn')
+    expect(statusBar).toContain('statusbar-remote-image-pill')
     expect(exportSettings).toContain('export-remote-image-blocked-banner')
     expect(exportSettings).toContain('export-remote-images-continue')
     expect(exportSettings).toContain('export-remote-images-allow-and-export')
