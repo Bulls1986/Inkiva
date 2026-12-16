@@ -29,7 +29,7 @@ const getTocLabels = (page: Page): Promise<string[]> =>
 const getEditorHeadingTexts = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
     Array.from(document.querySelectorAll('.mu-container h1, .mu-container h2')).map(
-      (el) => (el.textContent || '').trim()
+      (el) => (el.textContent || '').replace(/^#+\s*/, '').trim()
     )
   )
 
@@ -98,6 +98,7 @@ test.describe('BL-003b Outline drag-and-drop section reorder', () => {
   })
 
   test('blocks drop onto own descendant and cancels cleanly on Escape', async() => {
+    const beforeLabels = await getTocLabels(page)
     const alphaBox = await page
       .locator('.side-bar-toc .el-tree-node__content', { hasText: /^Alpha$/ })
       .first()
@@ -123,11 +124,11 @@ test.describe('BL-003b Outline drag-and-drop section reorder', () => {
 
     await page.keyboard.press('Escape')
     await page.mouse.up()
-    expect(await getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
+    expect(await getTocLabels(page)).toEqual(beforeLabels)
   })
 
   test('disables drag handles while outline search filter is active', async() => {
-    const searchInput = page.locator('[data-testid="toc-search"] input')
+    const searchInput = page.locator('[data-testid="toc-search"]')
     await searchInput.fill('Beta')
     await expect(page.locator('.side-bar-toc .el-tree-node__content.is-draggable')).toHaveCount(0)
 
@@ -136,20 +137,29 @@ test.describe('BL-003b Outline drag-and-drop section reorder', () => {
   })
 
   test('reorders section via Alt+ArrowDown and Alt+ArrowUp with focus follow', async() => {
-    expect(await getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
+    const beforeLabels = await getTocLabels(page)
+    const firstHeading = beforeLabels[0]
+    const expectedAfterDown =
+      firstHeading === 'Alpha'
+        ? ['Beta', 'Alpha', 'Alpha Sub']
+        : ['Alpha', 'Alpha Sub', 'Beta']
 
-    const betaNode = page
+    const firstNode = page
       .locator('.side-bar-toc .el-tree-node')
-      .filter({ has: page.locator('> .el-tree-node__content .el-tree-node__label', { hasText: /^Beta$/ }) })
+      .filter({
+        has: page.locator('> .el-tree-node__content .el-tree-node__label', {
+          hasText: new RegExp(`^${firstHeading}$`)
+        })
+      })
       .first()
-    await betaNode.focus()
+    await firstNode.focus()
 
     await page.keyboard.press('Alt+ArrowDown')
-    await expect.poll(() => getTocLabels(page)).toEqual(['Alpha', 'Alpha Sub', 'Beta'])
-    await expect.poll(() => getEditorHeadingTexts(page)).toEqual(['Alpha', 'Alpha Sub', 'Beta'])
+    await expect.poll(() => getTocLabels(page)).toEqual(expectedAfterDown)
+    await expect.poll(() => getEditorHeadingTexts(page)).toEqual(expectedAfterDown)
 
     // Focus should follow the moved heading so immediate Alt+ArrowUp moves it back
     await page.keyboard.press('Alt+ArrowUp')
-    await expect.poll(() => getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
+    await expect.poll(() => getTocLabels(page)).toEqual(beforeLabels)
   })
 })

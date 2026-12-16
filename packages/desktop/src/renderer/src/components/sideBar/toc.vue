@@ -349,7 +349,7 @@ const { wordWrapInToc, sourceCode } = storeToRefs(preferencesStore)
 
 const rootRef = ref<HTMLElement | null>(null)
 const virtualTreeRef = ref<{
-  revealAndFocusSlug: (slug: unknown) => boolean
+  revealAndFocusSlug: (slug: unknown, shouldFocus?: boolean) => boolean
   getScrollContainer: () => HTMLElement | null
 } | null>(null)
 
