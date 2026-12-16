@@ -249,7 +249,7 @@ export function correctImageSrc(src: string) {
     return src;
 }
 
-export interface RemoteImageBlockedInfo {
+export interface IRemoteImageBlockedInfo {
     src: string;
     alt: string;
     host: string;
@@ -261,7 +261,7 @@ export function createRemoteImageBlockedInfo(
     src: string,
     alt: string,
     blockedLabel: string,
-): RemoteImageBlockedInfo {
+): IRemoteImageBlockedInfo {
     let host = src;
     try {
         host = new URL(src).hostname || src;

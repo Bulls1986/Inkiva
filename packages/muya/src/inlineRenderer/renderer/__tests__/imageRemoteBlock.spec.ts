@@ -116,7 +116,12 @@ describe('bL-057: Muya remote image blocking', () => {
     it('blocks reference images (![alt][id]) with placeholder and emits remote-image-blocked', () => {
         const { renderer, emit } = makeRenderer(src => /^https?:\/\//i.test(src));
         (renderer as unknown as { parent: { labels: Map<string, { href: string; title: string }> } }).parent = {
-            labels: new Map([['ref1', { href: 'https://ref.example.com/pic.png', title: '' }]]),
+            labels: new Map([
+                [
+                    'ref1',
+                    { href: 'https://ref.example.com/pic.png', title: '' },
+                ],
+            ]),
         };
         (renderer as unknown as { getClassName: () => string }).getClassName = () => 'mu-image';
         (renderer as unknown as { highlight: () => unknown[] }).highlight = () => ['![ref][ref1]'];
@@ -158,7 +163,9 @@ describe('bL-057: Muya remote image blocking', () => {
                 readOnly: false,
                 shouldBlockRemoteImage: (src: string) => /^https?:\/\//i.test(src),
             },
-            i18n: { t: (k: string) => k },
+            i18n: {
+                t: (k: string) => k,
+            },
             eventCenter: { emit },
         };
         const preview = Object.create(HTMLPreview.prototype) as unknown as {

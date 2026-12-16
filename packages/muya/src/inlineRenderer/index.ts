@@ -3,6 +3,7 @@ import type { Muya } from '../muya';
 import type { IRenderCursor } from '../selection/types';
 import type { IParagraphState, TContainerState, TState } from '../state/types';
 import type { IHighlight, Labels } from './types';
+import HTMLPreview from '../block/commonMark/html/htmlPreview';
 import logger from '../utils/logger';
 import { tokenizer } from './lexer';
 import Renderer from './renderer';
@@ -90,8 +91,8 @@ class InlineRenderer {
         scrollPage.breadthFirstTraverse((node) => {
             if (node.isContent())
                 node.update();
-            else if (node.blockName === 'html-preview')
-                (node as unknown as { update: () => void }).update();
+            else if (node instanceof HTMLPreview)
+                node.update();
         });
     }
 
