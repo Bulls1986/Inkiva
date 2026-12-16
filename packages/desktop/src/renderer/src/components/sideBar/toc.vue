@@ -13,7 +13,7 @@
     :data-outline-host="pinnedRight ? 'right' : 'left'"
     @mousedown="handleOutlineMouseDown"
     @click.capture="handleOutlineClickCapture"
-    @keydown="handleOutlineKeydown"
+    @keydown.capture="handleOutlineKeydown"
   >
     <div
       v-if="pinnedRight"

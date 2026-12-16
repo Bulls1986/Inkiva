@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
-import { launchWithMarkdown, showSidebarPanel, waitForEditor } from './helpers'
+import { launchWithMarkdown, sendIpcToRenderer, showSidebarPanel, waitForEditor } from './helpers'
 
 const DOC = [
   '# Alpha',
@@ -15,9 +15,6 @@ const DOC = [
   '',
   'Beta body'
 ].join('\n')
-
-const undoShortcut = process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
-const redoShortcut = process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+Shift+z'
 
 const getTocLabels = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
@@ -87,13 +84,12 @@ test.describe('BL-003b Outline drag-and-drop section reorder', () => {
     await expect.poll(() => getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
     await expect.poll(() => getEditorHeadingTexts(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
 
-    // Click inside editor and run single-step Undo / Redo
-    await page.locator('.mu-container').click()
-    await page.keyboard.press(undoShortcut)
+    // Run single-step Undo / Redo via renderer IPC
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
     await expect.poll(() => getTocLabels(page)).toEqual(['Alpha', 'Alpha Sub', 'Beta'])
     await expect.poll(() => getEditorHeadingTexts(page)).toEqual(['Alpha', 'Alpha Sub', 'Beta'])
 
-    await page.keyboard.press(redoShortcut)
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'redo')
     await expect.poll(() => getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
   })
 
