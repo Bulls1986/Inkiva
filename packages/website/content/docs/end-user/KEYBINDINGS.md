@@ -24,6 +24,7 @@ The preset changes the most frequently used commands while leaving the rest of t
 | New window | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> |
 | Heading 1–6 | <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>6</kbd> | <kbd>Command</kbd>+<kbd>1</kbd>…<kbd>6</kbd> |
 | Move line / block up or down | <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> |
+| Move heading section up / down (Outline focused) | <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> | <kbd>Option</kbd>+<kbd>Up</kbd> / <kbd>Down</kbd> |
 | Toggle heading section fold | <kbd>Ctrl</kbd>+<kbd>[</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>[</kbd> |
 | Fold all sections | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> |
 | Unfold all sections | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> | <kbd>Command</kbd>+<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> |

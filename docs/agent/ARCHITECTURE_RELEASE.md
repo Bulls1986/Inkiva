@@ -69,3 +69,11 @@ Performance/virtualization history is kept separately in [docs/performance](../p
 - do not claim merge before GitHub reports merged.
 - release work verifies required tests, packaging, updater/artifact contracts, version/docs consistency, and current platform targets.
 - release-to-website deployment is chained via `workflow_call` from `.github/workflows/release.yml` to `.github/workflows/website-deploy.yml` (PR #343) and enforced by the fail-closed `REQUIRED_STABLE_RELEASE` gate in `packages/website/src/lib/release-version.ts` (so static website deployment stays blocked until the matching stable GitHub release is published).
+
+### Release gate: documentation sync
+
+Before closing a release (or trunk), the test/acceptance role verifies each item below; a missing item blocks documentation closure (团队文档治理规范 §5):
+
+- [ ] The bilingual CHANGELOG (`packages/website/content/docs/CHANGELOG.md`) gains this version's entry, consistent with the tag and the GitHub Release Notes.
+- [ ] Website `end-user/` and `zh-CN/` stay mirrored in the same release batch: new CLI flags, new preference keys, and new export/privacy behavior are verified page by page.
+- [ ] `docs/product/` requirement statuses are archived and the backlog ledger is reconciled.

@@ -10,6 +10,7 @@
 | 插入表格 | `Ctrl+T` | `Command+Option+T` |
 | 标题 1–6 | `Ctrl+1`～`6` | `Command+1`～`6` |
 | 上下移动当前行或块 | `Alt+Up` / `Down` | `Option+Up` / `Down` |
+| 大纲内上下移动标题节（焦点在大纲） | `Alt+Up` / `Down` | `Option+Up` / `Down` |
 | 折叠 / 展开当前标题节 | `Ctrl+[` | `Command+Option+[` |
 | 全部折叠标题节 | `Ctrl+Alt+Shift+[` | `Command+Option+Shift+[` |
 | 全部展开标题节 | `Ctrl+Alt+Shift+]` | `Command+Option+Shift+]` |

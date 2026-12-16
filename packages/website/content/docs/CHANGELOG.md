@@ -1,3 +1,51 @@
+## v0.14.0 — Workspace Scope, Privacy Mode, Publish-Ready Export & Outline Section Reorder
+
+Published 2026-12-16.
+
+### English
+
+**Features**
+
+- **Declarative MCP workspace scope: `.inkivaignore`, `--allow` / `--deny` & `mcp scope-check` (`BL-056`, PR #402)**:
+  - Added a declarative `.inkivaignore` exclusion file (one glob per line, `#` comments, no negation) plus `--allow` / `--deny` glob flags on `mcp serve`, `mcp install`, and `mcp scope-check`; `.git` and `node_modules` stay hard-ignored, symlinked targets are resolved to real paths and denied on escape, and precedence runs hard-ignore → ignore rules → deny rules → allowlist.
+  - `mcp install` persists the chosen scope flags into the generated client command and previews the effective scope at install time; `mcp scope-check` prints the effective rules with allowed/denied counts (or `--json`), and the CLI/MCP docs now cover the full scope model.
+- **Offline privacy mode: block remote http(s) images with per-tab allow-once (`BL-057`, PR #403)**:
+  - Added the `blockRemoteImages` preference (off by default): when on, the main process cancels outbound requests for remote http(s) images and renders lightweight placeholders; local images and your Markdown source are untouched.
+  - A counted banner offers **Allow remote images for this session** (per tab, revokes when the tab closes) or **Restore blocking**, with a collapsible status-bar pill to reopen it; the export dialog warns with the blocked count and offers continue-with-placeholders or temporarily allow & export.
+- **PDF publishing presets, Mermaid/print fidelity & tall-block pagination (`BL-032`, PR #404)**:
+  - Added paper size quick presets (A4 / Letter / A5), margin presets (Compact 12 mm / Standard 20 mm / Wide 28 mm), and header & footer presets (None / Minimal page / Title + page / Academic) in the export dialog.
+  - Print fidelity: keep-together now covers diagrams, display math and figures (blocks taller than one page are detected automatically and allowed to split), table header/footer rows repeat across printed pages, Mermaid SVGs keep arrowheads and labels, and editor-only UI chrome is hidden in print output.
+- **Single-directory batch export to PDF & self-contained HTML (`BL-028a`, PR #405)**:
+  - Added **File → Batch Export Folder (PDF / HTML)…**: top-level `.md` / `.markdown` scan of the open folder with Select All / Invert, output folder defaulting to the source, PDF via the same paginated pipeline or privacy-aware self-contained HTML, sequential per-file progress with cancel, sanitized collision-safe atomic output names, and an Open Output Folder action.
+- **Outline drag-and-drop section reorder with atomic Undo (`BL-003b`, PR #406 + #407)**:
+  - Drag any heading in the **Outline** sidebar (regular and virtualized outlines alike) to move its entire section — the heading plus all content down to the next heading of the same or higher level — before or after another section. A 5 px drag threshold keeps plain clicks as navigation, drops onto the source section or its own subsections are rejected, and dragging near the top/bottom panel edge auto-scrolls.
+  - Focus an outline item and press `Alt/Option+Up` / `Alt/Option+Down` to move the section up or down; `Escape` or a window focus loss cancels an in-flight drag.
+  - Reordering is disabled in read-only mode, Source Code Mode, and while the outline search filter is active. After a move the outline refreshes, the active heading follows the moved section, and the editor scrolls to keep it in view; the whole move undoes/redoes in a single step via the new atomic Muya `moveHeadingSection` API (collapsed-heading indices are remapped so duplicate titles never swap fold state).
+
+---
+
+### 中文（简体中文）
+
+**功能**
+
+- **MCP 声明式工作区作用域：`.inkivaignore`、`--allow` / `--deny` 与 `mcp scope-check`（`BL-056`，PR #402）**：
+  - 新增声明式 `.inkivaignore` 排除文件（每行一条 glob、`#` 注释、不支持取反），并在 `mcp serve`、`mcp install`、`mcp scope-check` 上提供 `--allow` / `--deny` glob 参数；`.git` 与 `node_modules` 恒为硬忽略，符号链接按真实路径判定、越界即拒绝，优先级为硬忽略 → ignore 规则 → deny 规则 → allowlist。
+  - `mcp install` 会把作用域参数写入生成的客户端命令并在安装时预览生效范围；`mcp scope-check` 打印生效规则与允许/拒绝计数（支持 `--json`），CLI 与 MCP 文档同步覆盖完整作用域模型。
+- **离线隐私模式：拦截远端 http(s) 图片并支持按标签页临时放行（`BL-057`，PR #403）**：
+  - 新增 `blockRemoteImages` 偏好（默认关闭）：开启后主进程拦截远端 http(s) 图片的外联请求并渲染轻量占位符，本地图片与 Markdown 源文件不受影响。
+  - 编辑器顶部横幅显示拦截数量，可「仅本次允许加载远端图片」（按标签页生效、关闭标签自动恢复拦截）或「恢复拦截」，横幅收起后可从状态栏 🛡 胶囊重新展开；导出面板按数量提示并提供保留占位导出或临时放行导出。
+- **PDF 发布预设、Mermaid/打印保真与高块分页（`BL-032`，PR #404）**：
+  - 导出弹窗新增纸张快捷预设（A4 / Letter / A5）、边距预设（紧凑 12mm / 标准 20mm / 宽幅 28mm）与页眉/页脚/页码模板（无 / 极简页码 / 标题+页码 / 学术规范）。
+  - 打印保真：防跨页断开扩展覆盖图示、行间公式与图片（自动识别超过一页的高块并允许分页），表头/表尾行跨页重复，Mermaid SVG 保留箭头与标签，打印输出隐藏编辑器专属 UI。
+- **同目录批量导出 PDF 与自包含 HTML（`BL-028a`，PR #405）**：
+  - 新增「文件 → 同目录批量导出 (PDF / HTML)…」：顶层扫描当前文件夹的 `.md` / `.markdown` 并支持全选/反选，输出目录默认与源目录一致，PDF 走同一分页管线、自包含 HTML 尊重隐私模式，逐文件顺序导出带进度与取消，输出名做非法字符清洗与重名后缀并原子写入，完成后可打开输出目录。
+- **大纲拖拽重排章节与原子撤销（`BL-003b`，PR #406 + #407）**：
+  - 在 **Outline（大纲）** 侧栏（常规与虚拟化大纲均支持）拖拽任意标题，即可将整节正文——该标题及其延伸至下一个同级或更高级标题之前的全部内容——移动到目标章节之前或之后；5px 拖拽阈值保证普通点击仍是跳转，禁止拖入自身或其子节，拖近面板上/下边缘时自动滚动。
+  - 聚焦大纲条目后按 `Alt/Option+Up` / `Alt/Option+Down` 可将该节上移或下移；拖拽过程中按 `Escape` 或窗口失焦即取消。
+  - 只读模式、源码模式与大纲搜索过滤态下禁用重排。重排后大纲自动刷新，激活标题跟随被移动章节，编辑区滚动保持其在视野内；整节移动经新增的 Muya 原子 `moveHeadingSection` API 支持单步撤销/重做（折叠标题索引同步重映射，同名标题不会串换折叠状态）。
+
+---
+
 ## v0.13.1 — Bug Fixes & Editor Stability
 
 Published 2026-12-15.
