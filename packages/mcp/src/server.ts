@@ -1,4 +1,5 @@
 import { executeMcpTool, MCP_TOOLS } from './tools'
+import { loadWorkspaceScope, type WorkspaceScope, type WorkspaceScopeOptions } from './scope'
 
 export interface JsonRpcRequest {
   jsonrpc?: string
@@ -19,12 +20,37 @@ export interface JsonRpcResponse {
 
 export interface McpServerOptions {
   rootDir: string
+  allow?: string | string[]
+  deny?: string | string[]
+  scope?: WorkspaceScope
   stdin?: NodeJS.ReadableStream
   stdout?: NodeJS.WritableStream
   stderr?: NodeJS.WritableStream
 }
 
-export const createMcpRequestHandler = (rootDir: string) => {
+export interface McpHandlerOptions {
+  allow?: string | string[]
+  deny?: string | string[]
+  scope?: WorkspaceScope
+}
+
+export const createMcpRequestHandler = (
+  rootDir: string,
+  handlerOptions?: McpHandlerOptions
+) => {
+  let cachedScope: Promise<WorkspaceScope> | null = null
+  const getScope = (): Promise<WorkspaceScope> => {
+    if (handlerOptions?.scope) return Promise.resolve(handlerOptions.scope)
+    if (!cachedScope) {
+      const scopeOpts: WorkspaceScopeOptions = {
+        allow: handlerOptions?.allow,
+        deny: handlerOptions?.deny
+      }
+      cachedScope = loadWorkspaceScope(rootDir, scopeOpts)
+    }
+    return cachedScope
+  }
+
   return async(req: JsonRpcRequest): Promise<JsonRpcResponse | null> => {
     const hasId = req.id !== undefined && req.id !== null
     const id = hasId ? req.id! : null
@@ -70,7 +96,8 @@ export const createMcpRequestHandler = (rootDir: string) => {
               ? (req.params.arguments as Record<string, unknown>)
               : {}
           try {
-            const output = await executeMcpTool(rootDir, toolName, toolArgs)
+            const scope = await getScope()
+            const output = await executeMcpTool(rootDir, toolName, toolArgs, scope)
             return {
               jsonrpc: '2.0',
               id,
@@ -120,7 +147,11 @@ export const runStdioServer = (options: McpServerOptions): Promise<void> => {
   const stdin = options.stdin ?? process.stdin
   const stdout = options.stdout ?? process.stdout
   const stderr = options.stderr ?? process.stderr
-  const handleRequest = createMcpRequestHandler(options.rootDir)
+  const handleRequest = createMcpRequestHandler(options.rootDir, {
+    allow: options.allow,
+    deny: options.deny,
+    scope: options.scope
+  })
 
   let buffer = Buffer.alloc(0)
   let inFlight = Promise.resolve()

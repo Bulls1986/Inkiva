@@ -5,6 +5,7 @@ import {
   sliceSections
 } from '@inkiva/doc-core'
 import { listSafeMarkdownFiles, readSafeDocText } from './security'
+import type { WorkspaceScope, WorkspaceScopeOptions } from './scope'
 
 export interface McpToolDefinition {
   name: string
@@ -88,13 +89,14 @@ export const MCP_TOOLS: McpToolDefinition[] = [
 export const executeMcpTool = async(
   rootDir: string,
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  scopeOrOptions?: WorkspaceScope | WorkspaceScopeOptions
 ): Promise<unknown> => {
   switch (name) {
     case 'list_docs': {
       const prefix = typeof args.prefix === 'string' ? args.prefix.replace(/^\/+/, '') : ''
       const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 200
-      const docs = await listSafeMarkdownFiles(rootDir)
+      const docs = await listSafeMarkdownFiles(rootDir, scopeOrOptions)
       const filtered = prefix ? docs.filter((d) => d.relativePath.startsWith(prefix)) : docs
       return {
         root: '.',
@@ -105,7 +107,7 @@ export const executeMcpTool = async(
 
     case 'get_outline': {
       const docPath = String(args.path ?? '')
-      const { relativePath, content } = await readSafeDocText(rootDir, docPath)
+      const { relativePath, content } = await readSafeDocText(rootDir, docPath, scopeOrOptions)
       const sections = parseOutlineWithLines(content)
       const tokenEstimate = estimateTokensHeuristic(content)
       return {
@@ -122,7 +124,7 @@ export const executeMcpTool = async(
       const includeSubsections =
         typeof args.includeSubsections === 'boolean' ? args.includeSubsections : true
 
-      const { relativePath, content } = await readSafeDocText(rootDir, docPath)
+      const { relativePath, content } = await readSafeDocText(rootDir, docPath, scopeOrOptions)
       const outline = parseOutlineWithLines(content)
       const lower = heading.toLowerCase()
       const matched = outline.find(
@@ -143,13 +145,13 @@ export const executeMcpTool = async(
       if (!query) throw new Error('query is required')
       const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50
       const lowerQuery = query.toLowerCase()
-      const docs = await listSafeMarkdownFiles(rootDir)
+      const docs = await listSafeMarkdownFiles(rootDir, scopeOrOptions)
       const matches: Array<{ path: string; line: number; preview: string }> = []
 
       for (const doc of docs) {
         if (matches.length >= limit) break
         try {
-          const { content } = await readSafeDocText(rootDir, doc.relativePath)
+          const { content } = await readSafeDocText(rootDir, doc.relativePath, scopeOrOptions)
           const lines = content.replace(/\r\n?/g, '\n').split('\n')
           for (let i = 0; i < lines.length; i++) {
             if (lines[i].toLowerCase().includes(lowerQuery)) {
@@ -175,7 +177,7 @@ export const executeMcpTool = async(
 
       const files = await Promise.all(
         rawPaths.map(async(p) => {
-          const { relativePath, content } = await readSafeDocText(rootDir, p)
+          const { relativePath, content } = await readSafeDocText(rootDir, p, scopeOrOptions)
           return { relativePath, content }
         })
       )

@@ -24,13 +24,15 @@ if (isMainEntry()) {
   const { values } = parseArgs({
     args: process.argv.slice(2),
     options: {
-      root: { type: 'string', short: 'r' }
+      root: { type: 'string', short: 'r' },
+      allow: { type: 'string', multiple: true },
+      deny: { type: 'string', multiple: true }
     },
     allowPositionals: true
   })
 
   const rootDir = path.resolve(values.root ?? process.cwd())
-  runStdioServer({ rootDir })
+  runStdioServer({ rootDir, allow: values.allow, deny: values.deny })
     .then(() => {
       process.exit(0)
     })

@@ -8,7 +8,13 @@ import {
   parseOutlineWithLines,
   sliceSections
 } from '@inkiva/doc-core'
-import { listSafeMarkdownFiles, readSafeDocText, runStdioServer } from '@inkiva/mcp'
+import {
+  inspectWorkspaceScope,
+  listSafeMarkdownFiles,
+  readSafeDocText,
+  runStdioServer,
+  type ScopeInspectionResult
+} from '@inkiva/mcp'
 import { installMcpConfig, type McpClientName } from './mcpInstall'
 
 export interface CliIo {
@@ -18,6 +24,26 @@ export interface CliIo {
 }
 
 const VALID_CLIENTS = new Set<McpClientName>(['claude-code', 'cursor', 'codex'])
+
+const formatScopeCheckReport = (report: ScopeInspectionResult): string => {
+  const lines = [
+    `Workspace root: ${report.rootReal}`,
+    `.inkivaignore: ${report.ignoreFile ?? '(none)'} (${report.ignoreRules.length} rules)`,
+    `Hard-ignored dirs: ${report.hardIgnoredDirs.join(', ')}`,
+    `Allow rules: ${report.allowRules.length > 0 ? report.allowRules.join(', ') : '(all non-denied)'}`,
+    `Deny rules: ${report.denyRules.length > 0 ? report.denyRules.join(', ') : '(none)'}`,
+    `Allowed files: ${report.allowedCount}`,
+    `Denied files: ${report.deniedCount}`
+  ]
+  if (report.deniedSamples.length > 0) {
+    lines.push('Denied sample paths:')
+    for (const sample of report.deniedSamples) {
+      const ruleInfo = sample.matchedRule ? `, rule: ${sample.matchedRule}` : ''
+      lines.push(`  - ${sample.path} (${sample.reason}${ruleInfo})`)
+    }
+  }
+  return lines.join('\n')
+}
 
 const printHelp = (stdout: NodeJS.WritableStream): void => {
   stdout.write(
@@ -31,9 +57,12 @@ const printHelp = (stdout: NodeJS.WritableStream): void => {
       '  tokens <file-or-dir>                          Estimate heuristic token count',
       '  bundle <files...> [--strip-frontmatter] [--strip-comments]',
       '                                                Build clean context bundle',
-      '  mcp serve [--root <dir>]                      Start read-only stdio MCP server',
-      '  mcp install --client claude-code|cursor|codex [--root <dir>] [--dry-run] [--config <path>]',
-      '                                                Merge Inkiva stdio MCP entry'
+      '  mcp serve [--root <dir>] [--allow <glob,...>] [--deny <glob,...>]',
+      '                                                Start read-only stdio MCP server',
+      '  mcp install --client claude-code|cursor|codex [--root <dir>] [--allow <glob,...>] [--deny <glob,...>] [--dry-run] [--config <path>]',
+      '                                                Merge Inkiva stdio MCP entry',
+      '  mcp scope-check [--root <dir>] [--allow <glob,...>] [--deny <glob,...>] [--json]',
+      '                                                Preview effective MCP scope rules and file counts'
     ].join('\n') + '\n'
   )
 }
@@ -224,12 +253,18 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
       if (subcommand === 'serve') {
         const { values } = parseArgs({
           args: subRest,
-          options: { root: { type: 'string', short: 'r' } },
+          options: {
+            root: { type: 'string', short: 'r' },
+            allow: { type: 'string', multiple: true },
+            deny: { type: 'string', multiple: true }
+          },
           allowPositionals: true
         })
         const rootDir = path.resolve(values.root ?? process.cwd())
         await runStdioServer({
           rootDir,
+          allow: values.allow,
+          deny: values.deny,
           stdin: io.stdin ?? process.stdin,
           stdout: io.stdout,
           stderr: io.stderr
@@ -243,6 +278,8 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
           options: {
             client: { type: 'string' },
             root: { type: 'string', short: 'r' },
+            allow: { type: 'string', multiple: true },
+            deny: { type: 'string', multiple: true },
             'dry-run': { type: 'boolean', default: false },
             config: { type: 'string' }
           },
@@ -256,10 +293,36 @@ export const executeCli = async(argv: string[], io: CliIo): Promise<number> => {
         const res = await installMcpConfig({
           client,
           rootDir,
+          allow: values.allow,
+          deny: values.deny,
           dryRun: values['dry-run'],
           configPath: values.config
         })
         io.stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+        return 0
+      }
+
+      if (subcommand === 'scope-check') {
+        const { values } = parseArgs({
+          args: subRest,
+          options: {
+            root: { type: 'string', short: 'r' },
+            allow: { type: 'string', multiple: true },
+            deny: { type: 'string', multiple: true },
+            json: { type: 'boolean', default: false }
+          },
+          allowPositionals: true
+        })
+        const rootDir = path.resolve(values.root ?? process.cwd())
+        const report = await inspectWorkspaceScope(rootDir, {
+          allow: values.allow,
+          deny: values.deny
+        })
+        if (values.json) {
+          io.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+        } else {
+          io.stdout.write(`${formatScopeCheckReport(report)}\n`)
+        }
         return 0
       }
 
