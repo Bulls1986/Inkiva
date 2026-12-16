@@ -8,6 +8,7 @@ import type { Search as SearchModule } from './search';
 import type { IIndexCursor } from './selection/offsetCursor';
 import type { IHistorySelection, IPublicCursorInput } from './selection/types';
 import type { ITocItem } from './state/getTOC';
+import type { HeadingSectionDropPosition } from './state/sectionReorder';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
 import type { IMuyaOptions, Nullable } from './types';
 import type { IFloatToolPluginInstance } from './ui/floatRegistry';
@@ -31,6 +32,8 @@ import {
     locateSentinelOffsets,
     resolveSentinelCursor,
 } from './selection/offsetCursor';
+import { SelectionCaretType, SelectionDirection } from './selection/types';
+import { reorderHeadingSection } from './state/sectionReorder';
 import { isAnyListState, isAtxHeadingState, isCodeBlockState } from './state/types';
 import { FloatToolRegistry } from './ui/floatRegistry';
 import { Ui } from './ui/ui';
@@ -542,6 +545,76 @@ export class Muya {
         });
 
         return true;
+    }
+
+    /**
+     * Atomically move a heading section (`[sourceBlockIndex, nextSameOrHigherHeading)`)
+     * before or after a target heading's section as a single undoable rebuild
+     * boundary, remapping any collapsed heading indices so duplicate heading
+     * titles do not swap collapse state.
+     */
+    moveHeadingSection(
+        sourceBlockIndex: number,
+        targetBlockIndex: number,
+        position: HeadingSectionDropPosition,
+    ): { moved: boolean; nextHeadingIndex: number } {
+        this.editor.flush();
+        const { jsonState, history, scrollPage } = this.editor;
+        const currentState = jsonState.getState();
+        const result = reorderHeadingSection(
+            currentState,
+            sourceBlockIndex,
+            targetBlockIndex,
+            position,
+        );
+
+        if (!result.moved) {
+            return {
+                moved: false,
+                nextHeadingIndex: sourceBlockIndex,
+            };
+        }
+
+        const { op, prevState } = jsonState.buildReplaceOp(result.nextState);
+        if (op.length === 0) {
+            return {
+                moved: false,
+                nextHeadingIndex: sourceBlockIndex,
+            };
+        }
+
+        const prevCollapsedIndices = scrollPage?.getCollapsedHeadingIndices() ?? [];
+        const remappedCollapsedIndices = prevCollapsedIndices.map(idx => result.remapBlockIndex(idx));
+
+        const prevSelection = this.editor.selection.getSelection();
+        const nextSelection: IHistorySelection = {
+            anchor: {
+                offset: 0,
+                path: [result.nextHeadingIndex, 'text'],
+            },
+            focus: {
+                offset: 0,
+                path: [result.nextHeadingIndex, 'text'],
+            },
+            isCollapsed: true,
+            isSelectionInSameBlock: true,
+            direction: SelectionDirection.NONE,
+            type: SelectionCaretType.CARET,
+        };
+
+        history.recordRebuild(op, prevState, prevSelection);
+        history.suppressRecording(() => {
+            this.editor.rebuildContents(op, nextSelection, 'api');
+        });
+
+        if (scrollPage && (prevCollapsedIndices.length > 0 || scrollPage.getCollapsedHeadingIndices().length > 0)) {
+            scrollPage.restoreCollapsedHeadingIndices(remappedCollapsedIndices);
+        }
+
+        return {
+            moved: true,
+            nextHeadingIndex: result.nextHeadingIndex,
+        };
     }
 
     setOptions(options: Partial<IMuyaOptions>, forceRender = false) {

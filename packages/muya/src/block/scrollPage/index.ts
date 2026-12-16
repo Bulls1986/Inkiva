@@ -2877,6 +2877,39 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         return this._headingSectionBySlug.get(slug) ?? null;
     }
 
+    getCollapsedHeadingIndices(): number[] {
+        if (this._collapsedHeadings.size === 0)
+            return [];
+        if (this._headingStructureDirty)
+            this._refreshHeadingSections();
+        return this._headingSections
+            .filter(section => this._collapsedHeadings.has(section.block))
+            .map(section => section.index);
+    }
+
+    restoreCollapsedHeadingIndices(indices: readonly number[]): void {
+        this._refreshHeadingSections();
+        this._updateHeadingKeys();
+        const byIndex = new Map(
+            this._headingSections.map(section => [section.index, section]),
+        );
+        this._collapsedHeadings.clear();
+        this._collapsedHeadingKeys.clear();
+        this._collapsedHeadingLevelByKey.clear();
+        for (const index of indices) {
+            const section = byIndex.get(index);
+            if (!section?.hasContent)
+                continue;
+            this._collapsedHeadings.add(section.block);
+            const key = this._headingKeyByBlock.get(section.block);
+            if (key) {
+                this._collapsedHeadingKeys.add(key);
+                this._collapsedHeadingLevelByKey.set(key, section.level);
+            }
+        }
+        this._applyHeadingCollapse({ moveCaret: false });
+    }
+
     getHeadingCollapseState(): IHeadingCollapseState[] {
         this._refreshHeadingSections();
         this._updateHeadingKeys();

@@ -22,6 +22,8 @@ export { isMarkdownWysiwygTransitionSafe } from './state/markdownWysiwygSafety';
 export type { IMarkdownWysiwygSafetyOptions } from './state/markdownWysiwygSafety';
 export { renderToStaticHTML } from './state/renderToStaticHTML';
 export type { IRenderToStaticHTMLOptions } from './state/renderToStaticHTML';
+export { getHeadingSectionRange, isHeadingState, reorderHeadingSection } from './state/sectionReorder';
+export type { HeadingSectionDropPosition, IHeadingSectionRange, ISectionReorderResult } from './state/sectionReorder';
 export type { TState } from './state/types';
 export type {
     IImageActionState,
