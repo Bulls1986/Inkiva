@@ -89,6 +89,13 @@ import {
   HTML_EXPORT_CHANNELS,
   type HtmlExportInspectRequest
 } from '@shared/types/htmlExport'
+import {
+  BATCH_EXPORT_CHANNELS,
+  type BatchExportProgress,
+  type BatchExportRenderRequest,
+  type BatchExportRenderResponse,
+  type BatchExportStartRequest
+} from '@shared/types/batchExport'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import type { CliInstallOptions } from '@shared/types/cli'
 
@@ -557,6 +564,21 @@ const htmlExportAPI = {
   inspect: (request: HtmlExportInspectRequest) => invoke(HTML_EXPORT_CHANNELS.inspect, request)
 }
 
+const batchExportAPI = {
+  scan: (dirPath: string) => invoke(BATCH_EXPORT_CHANNELS.scan, { dirPath }),
+  start: (request: BatchExportStartRequest) => invoke(BATCH_EXPORT_CHANNELS.start, request),
+  cancel: (jobId: string) => invoke(BATCH_EXPORT_CHANNELS.cancel, jobId),
+  pickFolder: () => invoke(BATCH_EXPORT_CHANNELS.pickFolder),
+  pickOutputDir: (defaultPath?: string) => invoke(BATCH_EXPORT_CHANNELS.pickOutputDir, defaultPath),
+  openOutputDir: (dirPath: string) => invoke(BATCH_EXPORT_CHANNELS.openOutputDir, dirPath),
+  onProgress: (listener: (progress: BatchExportProgress) => void) =>
+    subscribeRendererEvent(BATCH_EXPORT_CHANNELS.progress, listener),
+  onRenderRequest: (listener: (request: BatchExportRenderRequest) => void) =>
+    subscribeRendererEvent(BATCH_EXPORT_CHANNELS.renderRequest, listener),
+  respondRender: (response: BatchExportRenderResponse) =>
+    send(BATCH_EXPORT_CHANNELS.renderResponse, response)
+}
+
 const cssSnippetsAPI = {
   list: () => invoke('mt::css-snippets::list'),
   save: (input: CssSnippetSaveInput) => invoke('mt::css-snippets::save', input),
@@ -684,6 +706,7 @@ exposeBridgeEntries(
     ['fonts', fontsAPI],
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
+    ['batchExport', batchExportAPI],
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],

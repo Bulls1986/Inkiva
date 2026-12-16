@@ -28,6 +28,7 @@
       "exportPdf": "导出为 PDF",
       "exportLongPng": "导出为长图 PNG",
       "quickExportPdf": "沿用上次设置快速导出 PDF",
+      "batchExport": "同目录批量导出 (PDF / HTML)…",
       "exportAgain": "再次导出",
       "import": "导入",
       "print": "打印",
@@ -1824,5 +1825,33 @@
       "conflictingDirective": "第 {line} 行同时包含可能冲突的绝对指令词。",
       "structureCompleteness": "建议补充以下明确分区：{sections}。"
     }
+  },
+  "batchExport": {
+    "title": "同目录批量导出",
+    "sourceDir": "源目录",
+    "outputDir": "输出目录",
+    "format": "导出格式",
+    "selfContainedHtml": "自包含单文件 HTML",
+    "filesHeader": "Markdown 文件",
+    "selectAll": "全选",
+    "invertSelection": "反选",
+    "chooseFolder": "选择文件夹…",
+    "browse": "浏览…",
+    "scanning": "正在扫描目录…",
+    "noFolderOpen": "当前未打开文件夹",
+    "noMarkdownFiles": "当前目录下未找到 Markdown 文件",
+    "exporting": "正在导出…",
+    "statusDone": "批量导出已完成",
+    "statusCancelled": "批量导出已取消",
+    "succeededCount": "成功 {count} 篇",
+    "failedCount": "失败 {count} 篇",
+    "cancelledBadge": "已取消",
+    "itemSucceeded": "已导出",
+    "itemFailed": "导出失败",
+    "itemCancelled": "已取消",
+    "openOutputDir": "打开输出目录",
+    "cancel": "取消",
+    "close": "关闭",
+    "startExport": "开始导出"
   }
 }

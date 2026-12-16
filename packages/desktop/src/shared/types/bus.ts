@@ -226,6 +226,7 @@ export type BusEvents = {
   'open-command-spellchecker-switch-language': undefined
   'open-local-history': undefined
   'open-orphan-images': undefined
+  'open-batch-export': undefined
   paragraph: ParagraphAction
   pasteAsPlainText: 'pasteAsPlainText'
   'print-service-clearup': undefined

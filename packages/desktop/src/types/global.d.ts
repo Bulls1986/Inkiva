@@ -95,6 +95,14 @@ import type {
   HtmlExportInspectResult
 } from '@shared/types/htmlExport'
 import type {
+  BatchExportProgress,
+  BatchExportRenderRequest,
+  BatchExportRenderResponse,
+  BatchExportResult,
+  BatchExportScanResult,
+  BatchExportStartRequest
+} from '@shared/types/batchExport'
+import type {
   CssSnippetImportResult,
   CssSnippetItem,
   CssSnippetSaveInput
@@ -392,6 +400,18 @@ declare global {
     inspect(request: HtmlExportInspectRequest): Promise<HtmlExportInspectResult>
   }
 
+  interface BatchExportAPI {
+    scan(dirPath: string): Promise<BatchExportScanResult>
+    start(request: BatchExportStartRequest): Promise<BatchExportResult>
+    cancel(jobId: string): Promise<boolean>
+    pickFolder(): Promise<string | null>
+    pickOutputDir(defaultPath?: string): Promise<string | null>
+    openOutputDir(dirPath: string): Promise<boolean>
+    onProgress(listener: (progress: BatchExportProgress) => void): () => void
+    onRenderRequest(listener: (request: BatchExportRenderRequest) => void): () => void
+    respondRender(response: BatchExportRenderResponse): void
+  }
+
   interface CssSnippetsAPI {
     list(): Promise<CssSnippetItem[]>
     save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
@@ -476,6 +496,7 @@ declare global {
     fonts: FontsAPI
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
+    batchExport: BatchExportAPI
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI

@@ -76,6 +76,16 @@ import type {
   HtmlExportInspectResult
 } from './htmlExport'
 import type {
+  BATCH_EXPORT_CHANNELS,
+  BatchExportProgress,
+  BatchExportRenderRequest,
+  BatchExportRenderResponse,
+  BatchExportResult,
+  BatchExportScanRequest,
+  BatchExportScanResult,
+  BatchExportStartRequest
+} from './batchExport'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -375,6 +385,30 @@ export interface IpcInvokeChannels {
     args: [request: HtmlExportInspectRequest]
     ret: HtmlExportInspectResult
   }
+  [BATCH_EXPORT_CHANNELS.scan]: {
+    args: [request: BatchExportScanRequest]
+    ret: BatchExportScanResult
+  }
+  [BATCH_EXPORT_CHANNELS.start]: {
+    args: [request: BatchExportStartRequest]
+    ret: BatchExportResult
+  }
+  [BATCH_EXPORT_CHANNELS.cancel]: {
+    args: [jobId: string]
+    ret: boolean
+  }
+  [BATCH_EXPORT_CHANNELS.pickFolder]: {
+    args: []
+    ret: string | null
+  }
+  [BATCH_EXPORT_CHANNELS.pickOutputDir]: {
+    args: [defaultPath?: string]
+    ret: string | null
+  }
+  [BATCH_EXPORT_CHANNELS.openOutputDir]: {
+    args: [dirPath: string]
+    ret: boolean
+  }
   'mt::estimate-long-png': {
     args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
     ret: ImageExportEstimate
@@ -499,6 +533,7 @@ export interface IpcSendChannels {
   'menu-clear-recently-used': []
   'mt::add-recently-used-document': [filePath: string]
   'mt::assets-rename::tabs-probe-response': [requestId: string, tabs: AssetsRenameOpenTabInput[]]
+  [BATCH_EXPORT_CHANNELS.renderResponse]: [response: BatchExportRenderResponse]
   'mt::app-try-quit': []
   'mt::check-for-update': []
   'mt::ask-for-image-auto-path': [payload: unknown]
@@ -695,6 +730,9 @@ export interface IpcMainEventChannels {
   'mt::open-directory': [directoryPath: string]
   'mt::open-local-history': []
   'mt::open-orphan-images': []
+  'mt::open-batch-export': []
+  [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
+  [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]
   'mt::open-recovery-center': []
   'mt::show-import-dialog': []
   'mt::quick-export-pdf': []
