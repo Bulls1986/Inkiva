@@ -110,7 +110,7 @@ const getTocSlugIndex = (owner: object, toc: TocItem[]): Set<string> => {
   return slugs
 }
 
-const isSameTocSnapshot = (left: TocItem[], right: TocItem[]): boolean => {
+export const isSameTocSnapshot = (left: TocItem[], right: TocItem[]): boolean => {
   if (left === right) return true
   if (left.length !== right.length) return false
 
@@ -121,7 +121,8 @@ const isSameTocSnapshot = (left: TocItem[], right: TocItem[]): boolean => {
       a?.slug !== b?.slug ||
       a?.githubSlug !== b?.githubSlug ||
       a?.content !== b?.content ||
-      a?.lvl !== b?.lvl
+      a?.lvl !== b?.lvl ||
+      a?.blockIndex !== b?.blockIndex
     ) {
       return false
     }

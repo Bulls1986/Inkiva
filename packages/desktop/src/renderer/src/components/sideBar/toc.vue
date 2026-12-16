@@ -244,8 +244,8 @@
       :reorder-disabled="isReorderDisabled"
       :is-reordering="dragState.isDragging"
       :drag-source-key="dragState.sourceKey"
-      :drop-target-key="dragState.targetKey"
-      :drop-position="dragState.position"
+      :drop-target-key="dragState.dropStatus === 'noop' ? null : dragState.targetKey"
+      :drop-position="dragState.dropStatus === 'valid' ? dragState.position : null"
       :drop-invalid="dragState.dropStatus === 'invalid'"
       :empty-heading-label="t('sideBar.toc.emptyHeading')"
       @node-click="handleClick"
@@ -424,6 +424,9 @@ const handleGlobalKeydown = (event: KeyboardEvent): void => {
 onMounted(() => {
   window.addEventListener('click', closeContextMenu)
   window.addEventListener('keydown', handleGlobalKeydown)
+  nextTick(() => {
+    syncElTreeRowClasses()
+  })
 })
 
 onBeforeUnmount(() => {
@@ -515,6 +518,8 @@ watch(
       if (expanded.has(key)) node.expand()
       else node.collapse()
     }
+    await nextTick()
+    syncElTreeRowClasses()
   },
   { flush: 'post' }
 )
@@ -595,7 +600,7 @@ let lastPointerY = 0
 let suppressNextClick = false
 let autoScrollRaf: number | null = null
 let autoScrollVelocity = 0
-let pendingFocusRestore: { slug: string; focus: boolean } | null = null
+let pendingFocusRestore: { focus: boolean } | null = null
 
 const resolveRowKeyFromElement = (contentEl: Element | null): string | null => {
   if (!contentEl) return null
@@ -759,12 +764,9 @@ const performReorder = (
     targetBlockIndex: number
     position: TocDropPosition
   },
-  sourceSlug: unknown,
   restoreFocus: boolean
 ): void => {
-  if (typeof sourceSlug === 'string' && sourceSlug.length > 0) {
-    pendingFocusRestore = { slug: sourceSlug, focus: restoreFocus }
-  }
+  pendingFocusRestore = { focus: restoreFocus }
   bus.emit('toc:reorder-section', action)
 }
 
@@ -824,9 +826,6 @@ const handleWindowMouseMove = (event: MouseEvent): void => {
 const handleWindowMouseUp = (): void => {
   const shouldCommit = dragState.isDragging && dragState.dropStatus === 'valid' && pendingAction
   const committedAction = shouldCommit ? pendingAction : null
-  const sourceNode = dragState.sourceKey
-    ? allFlatNodes.value.find((n) => n.key === dragState.sourceKey)
-    : undefined
 
   cancelDrag()
 
@@ -837,7 +836,7 @@ const handleWindowMouseUp = (): void => {
   }
 
   if (committedAction) {
-    performReorder(committedAction, sourceNode?.slug, false)
+    performReorder(committedAction, false)
   }
 }
 
@@ -893,7 +892,6 @@ const handleVirtualKeyboardReorder = (payload: {
       targetBlockIndex: action.targetBlockIndex,
       position: action.position
     },
-    payload.slug,
     true
   )
 }
@@ -926,14 +924,12 @@ const handleOutlineKeydown = (event: KeyboardEvent): void => {
   )
   if (!action) return
 
-  const sourceNode = allFlatNodes.value.find((node) => node.key === currentKey)
   performReorder(
     {
       sourceBlockIndex: action.sourceBlockIndex,
       targetBlockIndex: action.targetBlockIndex,
       position: action.position
     },
-    sourceNode?.slug,
     true
   )
 }
@@ -994,7 +990,7 @@ watch(
   () => {
     syncElTreeRowClasses()
   },
-  { flush: 'post' }
+  { flush: 'post', immediate: true }
 )
 
 watch(
@@ -1005,14 +1001,15 @@ watch(
     pendingFocusRestore = null
     await nextTick()
 
+    const targetSlug = activeTocSlug.value
+    if (typeof targetSlug !== 'string' || !targetSlug) return
+
     if (shouldVirtualize.value) {
-      if (restore.focus) {
-        virtualTreeRef.value?.revealAndFocusSlug(restore.slug)
-      }
+      virtualTreeRef.value?.revealAndFocusSlug(targetSlug, restore.focus)
       return
     }
 
-    const newKey = findTocNodeKeyBySlug(filteredToc.value, restore.slug)
+    const newKey = findTocNodeKeyBySlug(filteredToc.value, targetSlug)
     if (!newKey) return
     const labelEl = rootRef.value?.querySelector(`[data-toc-key="${CSS.escape(newKey)}"]`)
     const treeNodeEl = labelEl?.closest('.el-tree-node') as HTMLElement | null
@@ -1233,6 +1230,7 @@ onBeforeUnmount(() => {
 }
 
 .side-bar-toc .el-tree {
+  flex: 1 0 auto;
   background: transparent;
   color: var(--text-secondary);
 }
@@ -1297,7 +1295,8 @@ onBeforeUnmount(() => {
   transition: opacity var(--motion-fast);
 }
 
-.side-bar-toc .el-tree-node__content.is-drop-invalid {
+.side-bar-toc.is-reordering .el-tree-node__content.is-drop-invalid,
+.side-bar-toc.is-reordering .el-tree-node__content.is-draggable.is-drop-invalid {
   cursor: not-allowed;
 }
 

@@ -20,10 +20,10 @@
       >
         <div
           v-for="row in visibleRows"
+          :id="`toc-virtual-${row.key}`"
           :key="row.key"
           class="el-tree-node"
           :data-key="row.key"
-          :id="`toc-virtual-${row.key}`"
           :data-focused="row.key === keyboardTargetKey"
           role="treeitem"
           :aria-level="row.depth + 1"
@@ -363,11 +363,15 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateViewportHeight)
 })
 
-const revealAndFocusSlug = (slug: unknown): boolean => {
+const revealAndFocusSlug = (slug: unknown, shouldFocus = true): boolean => {
   if (typeof slug !== 'string' || !slug) return false
   const index = keyboardRows.value.findIndex((row) => row.slug === slug)
   if (index < 0) return false
-  focusRow(index)
+  if (shouldFocus) {
+    focusRow(index)
+  } else {
+    revealOutlineRow(index)
+  }
   return true
 }
 
@@ -410,6 +414,9 @@ defineExpose({
 
 .toc-virtualized-tree .el-tree-node__content {
   height: 34px;
+}
+
+.toc-virtualized-tree .el-tree-node__content:not(.is-draggable) {
   cursor: pointer;
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isSameTocSnapshot } from '@/store/editor'
 import listToTree from '@/util/listToTree'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import { createTocRowModel } from '@/util/tocVirtualization'
@@ -208,5 +209,14 @@ describe('tocReorder helpers', () => {
       { key: 'notes-1', blockIndex: 7 },
       { key: 'heading', blockIndex: 11 }
     ])
+  })
+
+  it('invalidates TOC snapshot cache when blockIndex shifts after paragraph edits', () => {
+    const before = [{ lvl: 1, content: 'Title', slug: 's1', githubSlug: 'title', blockIndex: 1 }]
+    const same = [{ lvl: 1, content: 'Title', slug: 's1', githubSlug: 'title', blockIndex: 1 }]
+    const shifted = [{ lvl: 1, content: 'Title', slug: 's1', githubSlug: 'title', blockIndex: 3 }]
+
+    expect(isSameTocSnapshot(before, same)).toBe(true)
+    expect(isSameTocSnapshot(before, shifted)).toBe(false)
   })
 })

@@ -134,4 +134,22 @@ test.describe('BL-003b Outline drag-and-drop section reorder', () => {
     await searchInput.fill('')
     await expect(page.locator('.side-bar-toc .el-tree-node__content.is-draggable')).toHaveCount(3)
   })
+
+  test('reorders section via Alt+ArrowDown and Alt+ArrowUp with focus follow', async() => {
+    expect(await getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
+
+    const betaNode = page
+      .locator('.side-bar-toc .el-tree-node')
+      .filter({ has: page.locator('> .el-tree-node__content .el-tree-node__label', { hasText: /^Beta$/ }) })
+      .first()
+    await betaNode.focus()
+
+    await page.keyboard.press('Alt+ArrowDown')
+    await expect.poll(() => getTocLabels(page)).toEqual(['Alpha', 'Alpha Sub', 'Beta'])
+    await expect.poll(() => getEditorHeadingTexts(page)).toEqual(['Alpha', 'Alpha Sub', 'Beta'])
+
+    // Focus should follow the moved heading so immediate Alt+ArrowUp moves it back
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect.poll(() => getTocLabels(page)).toEqual(['Beta', 'Alpha', 'Alpha Sub'])
+  })
 })
