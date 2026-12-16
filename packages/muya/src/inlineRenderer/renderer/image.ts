@@ -7,7 +7,7 @@ import DeleteIcon from '../../assets/icons/delete/2.png';
 import ImageIcon from '../../assets/icons/image/2.png';
 import ImageFailIcon from '../../assets/icons/image_fail/2.png';
 import { CLASS_NAMES } from '../../config';
-import { getImageSrc } from '../../utils/image';
+import { createRemoteImageBlockedInfo, getImageSrc } from '../../utils/image';
 import { resolveImageCaption } from '../../utils/imageCaption';
 
 function renderIcon(h: H, className: string, icon: string) {
@@ -189,25 +189,12 @@ export default function image(
 
     if (src) {
         if (isRemoteBlocked) {
-            let domain = src;
-            try {
-                domain = new URL(src).hostname || src;
-            }
-            catch {
-                // Keep raw src fallback if URL parsing fails
-            }
-            const cleanAlt = alt
-                ? alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '').trim()
-                : '';
-            const placeholderLabel = cleanAlt
-                ? `${cleanAlt} (${domain})`
-                : domain;
-            const blockedLabel = i18n.t('Remote image blocked');
+            const info = createRemoteImageBlockedInfo(src, alt, i18n.t('Remote image blocked'));
 
             this.muya?.eventCenter?.emit('remote-image-blocked', {
-                src,
-                alt: cleanAlt,
-                host: domain,
+                src: info.src,
+                alt: info.alt,
+                host: info.host,
             });
 
             wrapperSelector += '.mu-image-blocked';
@@ -220,13 +207,13 @@ export default function image(
                     renderImageContainer(
                         h('span.mu-image-blocked-placeholder', {
                             attrs: {
-                                'data-blocked-remote-src': src,
+                                'data-blocked-remote-src': info.src,
                                 'data-testid': 'remote-image-placeholder',
-                                'title': src,
+                                'title': info.src,
                             },
                         }, [
-                            h('span.mu-image-blocked-badge', blockedLabel),
-                            h('span.mu-image-blocked-label', placeholderLabel),
+                            h('span.mu-image-blocked-badge', info.blockedLabel),
+                            h('span.mu-image-blocked-label', info.placeholderLabel),
                         ]),
                     ),
                 ]),

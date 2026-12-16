@@ -1045,6 +1045,7 @@ import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import type { HtmlExportAssetAnomalyKind, HtmlExportInspectResult } from '@shared/types/htmlExport'
 import {
   buildHtmlExportInspectRequest,
+  countRemoteImagesInMarkdown,
   formatHtmlExportBytes,
   getHtmlExportMarkdown
 } from './htmlInspect'
@@ -1067,7 +1068,9 @@ const exportBlockedRemoteImageCount = computed(() => {
   const inspectRemoteCount = htmlInspectResult.value
     ? htmlInspectResult.value.anomalies.filter((item) => item.kind === 'remote').length
     : 0
-  return Math.max(editorBlockedCount, inspectRemoteCount)
+  const sourceMarkdown = getHtmlExportMarkdown(editorStore.currentFile?.markdown ?? '')
+  const sourceRemoteCount = countRemoteImagesInMarkdown(sourceMarkdown)
+  return Math.max(editorBlockedCount, inspectRemoteCount, sourceRemoteCount)
 })
 
 const handleContinueExportWithPlaceholders = () => {
@@ -2735,5 +2738,47 @@ const loadThemesFromDisk = async () => {
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
+}
+
+.export-remote-image-blocked-banner__actions .button-plain,
+.export-remote-image-blocked-banner__actions .button-primary {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: var(--radius-sm, 4px);
+  white-space: nowrap;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.export-remote-image-blocked-banner__actions .button-plain {
+  border: 1px solid var(--border-default);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  transition:
+    border-color var(--motion-fast, 120ms),
+    background-color var(--motion-fast, 120ms),
+    color var(--motion-fast, 120ms);
+}
+
+.export-remote-image-blocked-banner__actions .button-plain:hover:not(:disabled) {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
+  border-color: var(--text-tertiary, #7b8794);
+}
+
+.export-remote-image-blocked-banner__actions .button-plain:active:not(:disabled) {
+  background: var(--surface-chrome, rgba(0, 0, 0, 0.08));
+}
+
+.export-remote-image-blocked-banner__actions .button-plain:focus-visible,
+.export-remote-image-blocked-banner__actions .button-primary:focus-visible {
+  outline: 2px solid var(--color-accent, #0b63e5);
+  outline-offset: 2px;
+}
+
+.export-remote-image-blocked-banner__actions .button-plain:disabled,
+.export-remote-image-blocked-banner__actions .button-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

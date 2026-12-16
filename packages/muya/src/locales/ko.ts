@@ -137,5 +137,6 @@ export const ko = {
         'Go to': '이동 및 편집 →',
         'Create': '만들기',
         'Line': '줄',
+        'Remote image blocked': '원격 이미지 차단됨',
     },
 };

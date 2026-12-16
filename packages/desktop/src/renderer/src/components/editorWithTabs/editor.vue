@@ -2284,7 +2284,9 @@ watch(
     }
   ],
   ([blockedPref, tabId, tabAllowed], [prevBlockedPref, _prevTabId, prevTabAllowed]) => {
-    editorStore.syncActiveRemoteImageTab(tabId)
+    if (blockedPref || prevBlockedPref) {
+      editorStore.syncActiveRemoteImageTab(tabId)
+    }
     if (tabId && (!blockedPref || tabAllowed)) {
       editorStore.clearBlockedRemoteImages(tabId)
     }
@@ -3262,7 +3264,8 @@ const handleExport = async (options: unknown) => {
           type,
           content,
           reuseLastPath: opts.reuseLastPath,
-          selfContained: opts.selfContained !== false
+          selfContained: opts.selfContained !== false,
+          blockRemoteImages: editorStore.isRemoteImageBlockingActiveForTab(currentFile.value?.id)
         })
       } catch (err) {
         log.error('Failed to export document:', err)

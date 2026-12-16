@@ -94,6 +94,14 @@ export const createRemoteImageGuard = (options: RemoteImageGuardOptions): Remote
     url: string
     resourceType?: string
   }): boolean => {
+    const blockRemoteImages = options.getBlockRemoteImages()
+    if (!blockRemoteImages) {
+      return false
+    }
+    if (details.resourceType && details.resourceType !== 'image') {
+      return false
+    }
+
     const wcId = details.webContentsId
     const activeTabId = typeof wcId === 'number' ? (activeTabByWc.get(wcId) ?? null) : null
     const isTemporarilyAllowed =
@@ -103,7 +111,7 @@ export const createRemoteImageGuard = (options: RemoteImageGuardOptions): Remote
       url: details.url,
       resourceType: details.resourceType,
       pageUrl: typeof wcId === 'number' ? options.getPageUrl?.(wcId) : undefined,
-      blockRemoteImages: options.getBlockRemoteImages(),
+      blockRemoteImages,
       isTemporarilyAllowed
     })
   }

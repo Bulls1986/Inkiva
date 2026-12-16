@@ -137,5 +137,6 @@ export const pt = {
         'Go to': 'Ir e editar →',
         'Create': 'Criar',
         'Line': 'Linha',
+        'Remote image blocked': 'Imagem remota bloqueada',
     },
 };

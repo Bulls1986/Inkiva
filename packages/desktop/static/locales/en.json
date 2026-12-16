@@ -701,8 +701,7 @@
         "searcher": "Searcher",
         "watcher": "Watcher",
         "spelling": "Spelling",
-        "custom css": "Custom CSS",
-        "privacy": "Privacy & Security"
+        "custom css": "Custom CSS"
       },
       "items": {
         "autoSave": "Automatically save the content being edited",
@@ -779,23 +778,7 @@
       "spelling": "Spelling",
       "theme": "Theme",
       "image": "Image",
-      "privacy": "Privacy & Security",
       "keybindings": "Keybindings"
-    },
-    "privacy": {
-      "title": "Privacy & Security",
-      "lead": "Control external network boundaries when rendering documents to protect privacy during local writing and reviewing untrusted or AI-generated files.",
-      "remoteImages": {
-        "title": "Remote Image Guard",
-        "blockRemoteImages": "Block remote images (offline privacy mode)",
-        "blockRemoteImagesNotes": "Blocks all http:// and https:// remote image requests (Markdown and inline <img>) while rendering local images normally. You can allow per document for the current session; closing the tab restores blocking. Default: Off."
-      },
-      "disclosure": {
-        "title": "Privacy Boundary Disclosure",
-        "zeroOutbound": "Zero outbound requests: No DNS, HTTP, or HTTPS requests are sent to remote image hosts until you explicitly allow them.",
-        "zeroMutation": "Zero source mutation: Per-tab allow-once is kept in session memory only and never modifies your .md file, compatible with Read-Only mode.",
-        "exportPrompt": "Clear export prompt: Exporting to PDF or single-file HTML while blocked prompts you to either allow loading or keep placeholders."
-      }
     },
     "general": {
       "title": "General",

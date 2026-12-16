@@ -286,13 +286,6 @@ const webUtilsAPI = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file)
 }
 
-const remoteImageGuardAPI = {
-  setActiveTab: (tabId: string | null) => send('mt::remote-image-guard-set-active-tab', tabId),
-  setTabAllowed: (tabId: string, allowed: boolean) =>
-    send('mt::remote-image-guard-set-tab-allowed', { tabId, allowed }),
-  revokeTab: (tabId: string) => send('mt::remote-image-guard-revoke-tab', tabId)
-}
-
 const windowControlAPI = {
   minimize: () => send('mt::win::minimize'),
   maximize: () => send('mt::win::maximize'),
@@ -696,8 +689,7 @@ exposeBridgeEntries(
     ['imageExport', imageExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
-    ['viewState', viewStateAPI],
-    ['remoteImageGuard', remoteImageGuardAPI]
+    ['viewState', viewStateAPI]
   ],
   preloadErrors,
   reportPreloadError

@@ -90,6 +90,8 @@ class InlineRenderer {
         scrollPage.breadthFirstTraverse((node) => {
             if (node.isContent())
                 node.update();
+            else if (node.blockName === 'html-preview')
+                (node as unknown as { update: () => void }).update();
         });
     }
 

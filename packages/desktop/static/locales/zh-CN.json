@@ -701,8 +701,7 @@
         "searcher": "搜索器",
         "watcher": "监听器",
         "spelling": "拼写",
-        "custom css": "自定义 CSS",
-        "privacy": "隐私与安全"
+        "custom css": "自定义 CSS"
       },
       "items": {
         "autoSave": "自动保存正在编辑的内容",
@@ -779,23 +778,7 @@
       "spelling": "拼写",
       "theme": "主题",
       "image": "图片",
-      "privacy": "隐私与安全",
       "keybindings": "快捷键"
-    },
-    "privacy": {
-      "title": "隐私与安全",
-      "lead": "控制文档渲染时的外部网络边界，保护本地写作与审阅陌生 / AI 生成文档时的隐私安全。",
-      "remoteImages": {
-        "title": "远端图片拦截",
-        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
-        "blockRemoteImagesNotes": "开启后拦截文档中所有 http:// 与 https:// 远端图片请求（含 Markdown 语法与内联 <img>），仅渲染本地图片；可在单篇文档顶部临时放行，关闭标签页后自动恢复拦截。默认值：关闭。"
-      },
-      "disclosure": {
-        "title": "隐私边界说明",
-        "zeroOutbound": "零外联承诺：开启后，未点击放行前不会向远端图片域名发起 DNS / HTTP / HTTPS 请求，防止公网 IP 泄露与追踪像素回传。",
-        "zeroMutation": "零源码污染：单篇放行仅作用于当前标签会话内存态，绝不修改原 .md 文件内容，完全兼容只读模式。",
-        "exportPrompt": "导出明确提示：拦截态下导出 PDF / 单文件 HTML 时将弹出明确提示，避免静默留白，支持临时放行加载或保留占位导出。"
-      }
     },
     "general": {
       "title": "通用",

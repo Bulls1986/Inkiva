@@ -1014,6 +1014,7 @@ const activateSecondary = (): void => {
 
 .remote-image-banner__text {
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .remote-image-banner__meta {

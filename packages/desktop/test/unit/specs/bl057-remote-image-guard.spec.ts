@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { writeSelfContainedHtmlFile } from '../../../src/main/htmlExport/selfContainedHtml'
 import { createPartitionRequestRouter } from '../../../src/main/pdfPreview/isolatedPrintShell'
 import {
   createRemoteImageGuard,
   shouldBlockRemoteImageRequest
 } from '../../../src/main/remoteImageGuard'
+import { countRemoteImagesInMarkdown } from '../../../src/renderer/src/components/exportSettings/htmlInspect'
 
 const desktopRoot = path.resolve(__dirname, '../../..')
 
@@ -229,5 +232,84 @@ describe('BL-057: remoteImageGuard & isolatedPrintShell network blocking', () =>
     expect(exportSettings).toContain('export-remote-image-blocked-banner')
     expect(exportSettings).toContain('export-remote-images-continue')
     expect(exportSettings).toContain('export-remote-images-allow-and-export')
+    expect(exportSettings).toContain('.export-remote-image-blocked-banner__actions .button-plain')
+
+    const splitPane = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/components/editorWithTabs/SplitSecondaryEditorPane.vue'),
+      'utf8'
+    )
+    expect(splitPane).toContain('shouldBlockRemoteImage')
+    expect(splitPane).toContain('remote-image-blocked')
+  })
+
+  it('short-circuits remoteImageGuard onBeforeRequest when disabled or non-image resourceType', () => {
+    const getPageUrl = vi.fn(() => 'file:///app/index.html')
+    const guard = createRemoteImageGuard({
+      getBlockRemoteImages: () => false,
+      getPageUrl
+    })
+
+    expect(
+      guard.shouldCancelRequest({
+        webContentsId: 1,
+        url: 'https://example.com/a.png',
+        resourceType: 'image'
+      })
+    ).toBe(false)
+    expect(getPageUrl).not.toHaveBeenCalled()
+
+    const enabledGuard = createRemoteImageGuard({
+      getBlockRemoteImages: () => true,
+      getPageUrl
+    })
+    expect(
+      enabledGuard.shouldCancelRequest({
+        webContentsId: 1,
+        url: 'https://example.com/a.js',
+        resourceType: 'script'
+      })
+    ).toBe(false)
+    expect(getPageUrl).not.toHaveBeenCalled()
+  })
+
+  it('replaces remote <img> tags and strips remote srcset in selfContainedHtml when blockRemoteImages is true', async() => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-bl057-html-'))
+    const outFile = path.join(tmpDir, 'out.html')
+    try {
+      const result = await writeSelfContainedHtmlFile({
+        filePath: outFile,
+        selfContained: true,
+        blockRemoteImages: true,
+        html:
+          '<html><body>' +
+          '<p><img src="https://tracker.example.com/pixel.png" alt="Tracking"></p>' +
+          '<picture><source srcset="https://cdn.example.com/hero.webp 1x"></picture>' +
+          '</body></html>'
+      })
+
+      const written = fs.readFileSync(outFile, 'utf8')
+      expect(written).not.toContain('<img ')
+      expect(written).toContain('inkiva-blocked-remote-image')
+      expect(written).not.toContain('srcset="https://cdn.example.com/hero.webp')
+      expect(result.anomalies.some((a) => a.kind === 'remote')).toBe(true)
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('counts remote images in markdown source including reference and html img blocks', () => {
+    const md = [
+      '![inline](https://a.example.com/1.png)',
+      '',
+      '![ref][r1]',
+      '',
+      '<p><img src="https://b.example.com/2.png" alt="html"></p>',
+      '',
+      '![local](./local.png)',
+      '',
+      '[r1]: https://c.example.com/3.png'
+    ].join('\n')
+
+    expect(countRemoteImagesInMarkdown(md)).toBe(3)
   })
 })

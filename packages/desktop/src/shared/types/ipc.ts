@@ -550,6 +550,7 @@ export interface IpcSendChannels {
       pageOptions: PageOptions
       reuseLastPath?: boolean
       selfContained?: boolean
+      blockRemoteImages?: boolean
     }
   ]
   'mt::response-file-move-to': [payload: { id: string; pathname: string }]

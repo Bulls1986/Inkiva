@@ -175,6 +175,7 @@ interface ExportPayload {
   pageOptions?: PageOptions
   reuseLastPath?: boolean
   selfContained?: boolean
+  blockRemoteImages?: boolean
 }
 
 interface AutoSavePayload {
@@ -3004,7 +3005,7 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    EXPORT({ type, content, pageOptions, reuseLastPath, selfContained }: ExportPayload): void {
+    EXPORT({ type, content, pageOptions, reuseLastPath, selfContained, blockRemoteImages }: ExportPayload): void {
       if (this.currentFile === null) return
 
       let title = ''
@@ -3031,7 +3032,8 @@ export const useEditorStore = defineStore('editor', {
         pathname,
         pageOptions: pageOptions ?? {},
         reuseLastPath: reuseLastPath ?? false,
-        selfContained: Boolean(selfContained)
+        selfContained: Boolean(selfContained),
+        blockRemoteImages: Boolean(blockRemoteImages)
       })
     },
 
@@ -3213,10 +3215,15 @@ export const useEditorStore = defineStore('editor', {
       window.electron?.ipcRenderer?.send('mt::remote-image-guard-set-active-tab', tabId ?? null)
     },
 
-    isRemoteImageBlockedForTab(tabId: string | null | undefined, src: string): boolean {
+    isRemoteImageBlockingActiveForTab(tabId: string | null | undefined): boolean {
       const preferencesStore = usePreferencesStore()
       if (!preferencesStore.blockRemoteImages) return false
       if (tabId && this.temporarilyAllowedRemoteImageTabs[tabId]) return false
+      return true
+    },
+
+    isRemoteImageBlockedForTab(tabId: string | null | undefined, src: string): boolean {
+      if (!this.isRemoteImageBlockingActiveForTab(tabId)) return false
       return /^https?:\/\//i.test(src)
     },
 

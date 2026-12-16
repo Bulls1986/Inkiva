@@ -130,5 +130,6 @@ export const tr = {
         'Go to': 'Git ve Düzenle →',
         'Create': 'Oluştur',
         'Line': 'Satır',
+        'Remote image blocked': 'Uzak görsel engellendi',
     },
 };
