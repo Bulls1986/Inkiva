@@ -337,6 +337,31 @@
                   v-if="exportType === 'pdf'"
                   class="page-settings-group"
                 >
+                  <div class="preset-section">
+                    <div class="section-heading">
+                      {{ t('exportSettings.page.pageSize') }}
+                    </div>
+                    <div
+                      class="export-segmented"
+                      role="radiogroup"
+                      :aria-label="t('exportSettings.page.pageSize')"
+                      data-testid="pdf-paper-preset-group"
+                    >
+                      <button
+                        v-for="preset in paperQuickPresets"
+                        :key="preset"
+                        type="button"
+                        role="radio"
+                        :aria-checked="pageSize === preset"
+                        class="export-seg-btn"
+                        :class="{ 'is-active': pageSize === preset }"
+                        :data-testid="`pdf-paper-preset-${preset.toLowerCase()}`"
+                        @click="onSelectChange('pageSize', preset)"
+                      >
+                        {{ preset }}
+                      </button>
+                    </div>
+                  </div>
                   <cur-select
                     class="page-size-select"
                     :description="t('exportSettings.page.pageSize')"
@@ -424,6 +449,29 @@
                 </div>
 
                 <div class="margin-section">
+                  <div class="section-heading">
+                    {{ t('exportSettings.page.marginPresetLabel') }}
+                  </div>
+                  <div
+                    class="export-segmented margin-preset-segmented"
+                    role="radiogroup"
+                    :aria-label="t('exportSettings.page.marginPresetLabel')"
+                    data-testid="pdf-margin-preset-group"
+                  >
+                    <button
+                      v-for="preset in marginPresetOptions"
+                      :key="preset.key"
+                      type="button"
+                      role="radio"
+                      :aria-checked="activeMarginPreset === preset.key"
+                      class="export-seg-btn"
+                      :class="{ 'is-active': activeMarginPreset === preset.key }"
+                      :data-testid="`pdf-margin-preset-${preset.key}`"
+                      @click="selectMarginPreset(preset.key)"
+                    >
+                      {{ t(preset.labelKey) }}
+                    </button>
+                  </div>
                   <div class="section-heading">
                     {{ t('exportSettings.page.pageMargin') }}
                   </div>
@@ -602,6 +650,31 @@
               :label="t('exportSettings.headerFooter.label')"
               name="header"
             >
+              <div class="preset-section">
+                <div class="section-heading">
+                  {{ t('exportSettings.headerFooter.presetLabel') }}
+                </div>
+                <div
+                  class="export-segmented hf-preset-segmented"
+                  role="radiogroup"
+                  :aria-label="t('exportSettings.headerFooter.presetLabel')"
+                  data-testid="pdf-hf-preset-group"
+                >
+                  <button
+                    v-for="preset in headerFooterPresetOptions"
+                    :key="preset.key"
+                    type="button"
+                    role="radio"
+                    :aria-checked="activeHeaderFooterPreset === preset.key"
+                    class="export-seg-btn"
+                    :class="{ 'is-active': activeHeaderFooterPreset === preset.key }"
+                    :data-testid="`pdf-hf-preset-${preset.key}`"
+                    @click="selectHeaderFooterPreset(preset.key)"
+                  >
+                    {{ t(preset.labelKey) }}
+                  </button>
+                </div>
+              </div>
               <div class="text">
                 {{ t('exportSettings.headerFooter.description') }}
               </div>
@@ -819,6 +892,37 @@
       </p>
 
       <div
+        v-if="showRemoteImageWarning"
+        class="remote-image-warn-banner"
+        role="status"
+        data-testid="pdf-remote-image-warning"
+      >
+        <div class="remote-warn-copy">
+          <strong class="remote-warn-title">{{ remoteWarningTitle }}</strong>
+          <span class="remote-warn-detail">{{ remoteWarningDetail }}</span>
+        </div>
+        <div class="remote-warn-actions">
+          <button
+            type="button"
+            class="remote-warn-btn remote-warn-btn--primary"
+            data-testid="remote-image-action-btn"
+            :disabled="remotePrimaryActionDisabled"
+            @click="handleRemoteWarningPrimaryAction"
+          >
+            {{ remotePrimaryActionLabel }}
+          </button>
+          <button
+            type="button"
+            class="remote-warn-btn"
+            data-testid="remote-image-continue-btn"
+            @click="handleRemoteWarningContinue"
+          >
+            {{ t('exportSettings.remoteWarning.continueBtn') }}
+          </button>
+        </div>
+      </div>
+
+      <div
         class="button-controlls"
         :class="{ 'button-controlls--pdf': isPdf }"
       >
@@ -989,13 +1093,22 @@ import {
   markPdfExportHistorySaved,
   saveExportSettings
 } from './persistence'
-import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
+import type { PdfPreviewMissingImageSummary, RemoteImagePolicy } from '@shared/types/pdfPreview'
 import Bool from '@/prefComponents/common/bool/index.vue'
 import CurSelect from '@/prefComponents/common/select/index.vue'
 import FontTextBox from '@/prefComponents/common/fontTextBox/index.vue'
 import Range from '@/prefComponents/common/range/index.vue'
 import TextBox from '@/prefComponents/common/textBox/index.vue'
 import { getPageSizeList, getHeaderFooterTypes, getExportThemeList } from './exportOptions'
+import {
+  PAPER_SIZE_QUICK_PRESETS,
+  MARGIN_PRESETS,
+  resolveMarginPreset,
+  applyHeaderFooterPreset,
+  resolveHeaderFooterPreset,
+  type MarginPresetKey,
+  type HeaderFooterPresetKey
+} from './presets'
 import { useI18n } from 'vue-i18n'
 import PdfPreviewPanel from './PdfPreviewPanel.vue'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
@@ -1145,6 +1258,81 @@ const selfContainedHtml = ref(true)
 const htmlInspectResult = ref<HtmlExportInspectResult | null>(null)
 let htmlInspectSeq = 0
 
+const remoteImagePolicy = ref<RemoteImagePolicy>('respect')
+const remoteWarningDismissed = ref(false)
+const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
+
+const handleOnlineStatusChange = () => {
+  isOnline.value = typeof navigator !== 'undefined' ? navigator.onLine : true
+}
+
+const paperQuickPresets = PAPER_SIZE_QUICK_PRESETS
+const marginPresetOptions: Array<{ key: MarginPresetKey; labelKey: string }> = [
+  { key: 'compact', labelKey: 'exportSettings.page.marginCompact' },
+  { key: 'standard', labelKey: 'exportSettings.page.marginStandard' },
+  { key: 'wide', labelKey: 'exportSettings.page.marginWide' }
+]
+const headerFooterPresetOptions: Array<{ key: HeaderFooterPresetKey; labelKey: string }> = [
+  { key: 'none', labelKey: 'exportSettings.headerFooter.presetNone' },
+  { key: 'minimalPage', labelKey: 'exportSettings.headerFooter.presetMinimalPage' },
+  { key: 'titleAndPage', labelKey: 'exportSettings.headerFooter.presetTitleAndPage' },
+  { key: 'academic', labelKey: 'exportSettings.headerFooter.presetAcademic' }
+]
+
+const activeMarginPreset = computed(() =>
+  resolveMarginPreset({
+    top: pageMarginTop.value,
+    right: pageMarginRight.value,
+    bottom: pageMarginBottom.value,
+    left: pageMarginLeft.value
+  })
+)
+
+const selectMarginPreset = (key: MarginPresetKey) => {
+  const preset = MARGIN_PRESETS[key]
+  pageMarginTop.value = preset.top
+  pageMarginRight.value = preset.right
+  pageMarginBottom.value = preset.bottom
+  pageMarginLeft.value = preset.left
+  marginInvalidFlags.top = false
+  marginInvalidFlags.right = false
+  marginInvalidFlags.bottom = false
+  marginInvalidFlags.left = false
+}
+
+const activeHeaderFooterPreset = computed(() =>
+  resolveHeaderFooterPreset({
+    headerType: headerType.value,
+    headerTextLeft: headerTextLeft.value,
+    headerTextCenter: headerTextCenter.value,
+    headerTextRight: headerTextRight.value,
+    footerType: footerType.value,
+    footerTextLeft: footerTextLeft.value,
+    footerTextCenter: footerTextCenter.value,
+    footerTextRight: footerTextRight.value,
+    showPageNumber: showPageNumber.value
+  })
+)
+
+const selectHeaderFooterPreset = (key: HeaderFooterPresetKey) => {
+  const values = applyHeaderFooterPreset(key)
+  headerType.value = values.headerType
+  headerTextLeft.value = values.headerTextLeft
+  headerTextCenter.value = values.headerTextCenter
+  headerTextRight.value = values.headerTextRight
+  footerType.value = values.footerType
+  footerTextLeft.value = values.footerTextLeft
+  footerTextCenter.value = values.footerTextCenter
+  footerTextRight.value = values.footerTextRight
+  showPageNumber.value = values.showPageNumber
+  if (typeof values.headerFooterCustomize === 'boolean') {
+    headerFooterCustomize.value = values.headerFooterCustomize
+  }
+  if (typeof values.headerFooterStyled === 'boolean') {
+    headerFooterStyled.value = values.headerFooterStyled
+  }
+}
+
 const onMarginInput = (edge: MarginEdge, raw: number | null | undefined) => {
   marginInvalidFlags[edge] = raw === null || raw === undefined || Number.isNaN(raw) || raw < 0 || raw > 100
 }
@@ -1257,12 +1445,16 @@ onMounted(() => {
   bus.on('showExportDialog', showDialog)
   bus.on('quick-export-pdf', handleQuickExportFromMenu)
   bus.on('language-changed', updateTranslations)
+  window.addEventListener('online', handleOnlineStatusChange)
+  window.addEventListener('offline', handleOnlineStatusChange)
 })
 
 onBeforeUnmount(() => {
   bus.off('showExportDialog', showDialog)
   bus.off('quick-export-pdf', handleQuickExportFromMenu)
   bus.off('language-changed', updateTranslations)
+  window.removeEventListener('online', handleOnlineStatusChange)
+  window.removeEventListener('offline', handleOnlineStatusChange)
 })
 
 const updateTranslations = () => {
@@ -1356,6 +1548,9 @@ watch(selfContainedHtml, () => {
 const showDialog = (type: unknown) => {
   dialogSession += 1
   hiddenForNativeSave.value = false
+  remoteImagePolicy.value = 'respect'
+  remoteWarningDismissed.value = false
+  handleOnlineStatusChange()
   marginInvalidFlags.top = false
   marginInvalidFlags.bottom = false
   marginInvalidFlags.left = false
@@ -1465,6 +1660,87 @@ const effectiveMissingCount = computed(() => {
   return previewState.missingResources.length
 })
 
+const remoteMissingImages = computed<PdfPreviewMissingImageSummary[]>(() =>
+  (previewState.missingImages ?? []).filter(
+    (item) =>
+      item.isRemote === true ||
+      item.reason === 'offline-or-failed' ||
+      item.reason === 'privacy-blocked'
+  )
+)
+
+const hasPrivacyBlockedImages = computed(() =>
+  remoteMissingImages.value.some((item) => item.reason === 'privacy-blocked')
+)
+
+const htmlRemoteAnomaliesCount = computed(() => {
+  const anomalies = htmlInspectResult.value?.anomalies ?? []
+  return anomalies.filter((item) => item.kind === 'remote').length
+})
+
+const showRemoteImageWarning = computed(() => {
+  if (remoteWarningDismissed.value) return false
+  if (isPdf.value) {
+    return (
+      (previewState.status === 'ready' || previewState.status === 'saved') &&
+      remoteMissingImages.value.length > 0
+    )
+  }
+  if (exportType.value === 'styledHtml' && selfContainedHtml.value) {
+    return htmlRemoteAnomaliesCount.value > 0
+  }
+  return false
+})
+
+const remoteUnloadedCount = computed(() =>
+  isPdf.value ? remoteMissingImages.value.length : htmlRemoteAnomaliesCount.value
+)
+
+const remoteWarningTitle = computed(() => {
+  if (hasPrivacyBlockedImages.value) {
+    return t('exportSettings.remoteWarning.privacyTitle', { count: remoteUnloadedCount.value })
+  }
+  return t('exportSettings.remoteWarning.offlineTitle', { count: remoteUnloadedCount.value })
+})
+
+const remoteWarningDetail = computed(() => {
+  if (hasPrivacyBlockedImages.value) {
+    return t('exportSettings.remoteWarning.privacyDetail')
+  }
+  if (!isOnline.value) {
+    return t('exportSettings.remoteWarning.offlineNetworkDetail')
+  }
+  return t('exportSettings.remoteWarning.failedDetail')
+})
+
+const remotePrimaryActionDisabled = computed(() => {
+  if (!isOnline.value) return true
+  if (isPdf.value && isBusy.value) return true
+  return false
+})
+
+const remotePrimaryActionLabel = computed(() =>
+  hasPrivacyBlockedImages.value
+    ? t('exportSettings.remoteWarning.allowOnceBtn')
+    : t('exportSettings.remoteWarning.retryBtn')
+)
+
+const handleRemoteWarningPrimaryAction = () => {
+  if (remotePrimaryActionDisabled.value) return
+  if (hasPrivacyBlockedImages.value) {
+    remoteImagePolicy.value = 'allow-once'
+  }
+  if (isPdf.value) {
+    handleGeneratePreview()
+  } else {
+    refreshHtmlAssetInspection().catch(() => {})
+  }
+}
+
+const handleRemoteWarningContinue = () => {
+  remoteWarningDismissed.value = true
+}
+
 const footerStatusDetail = computed(() => {
   if (previewState.saveFailed && previewState.status === 'ready') {
     return t('exportSettings.preview.saveFailedDetail')
@@ -1512,7 +1788,8 @@ const collectOptions = (): Record<string, unknown> => {
     showFrontMatter: showFrontMatter.value,
     theme: theme.value === 'default' ? null : theme.value,
     tocTitle: tocTitle.value,
-    tocIncludeTopHeading: tocIncludeTopHeading.value
+    tocIncludeTopHeading: tocIncludeTopHeading.value,
+    remoteImagePolicy: remoteImagePolicy.value
   }
 
   if (!isPrintable.value) {
@@ -2584,6 +2861,7 @@ const loadThemesFromDisk = async () => {
   color: var(--text-secondary);
 }
 
+.export-segmented,
 .long-png-segmented {
   display: inline-flex;
   gap: 4px;
@@ -2593,6 +2871,7 @@ const loadThemesFromDisk = async () => {
   border: 1px solid var(--border-subtle);
 }
 
+.export-seg-btn,
 .long-png-seg-btn {
   flex: 1 1 0;
   height: 28px;
@@ -2602,18 +2881,113 @@ const loadThemesFromDisk = async () => {
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
+.export-seg-btn:focus-visible,
 .long-png-seg-btn:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 
+.export-seg-btn.is-active,
 .long-png-seg-btn.is-active {
   background: var(--color-accent-selected);
   color: var(--color-accent-text);
   font-weight: 600;
+}
+
+.preset-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.margin-preset-segmented {
+  margin-bottom: 10px;
+}
+
+.hf-preset-segmented {
+  width: 100%;
+}
+
+.remote-image-warn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--color-warning-soft);
+  border: 1px solid color-mix(in srgb, var(--color-warning-text) 35%, transparent);
+  color: var(--color-warning-text);
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-warn-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.remote-warn-title {
+  font-weight: 600;
+}
+
+.remote-warn-detail {
+  opacity: 0.92;
+}
+
+.remote-warn-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.remote-warn-btn {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid color-mix(in srgb, var(--color-warning-text) 35%, transparent);
+  background: transparent;
+  color: var(--color-warning-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.remote-warn-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-warning-text) 12%, transparent);
+}
+
+.remote-warn-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.remote-warn-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.remote-warn-btn--primary {
+  background: var(--color-warning-text);
+  border-color: var(--color-warning-text);
+  color: var(--surface-editor, #ffffff);
+  font-weight: 500;
+}
+
+.remote-warn-btn--primary:hover:not(:disabled) {
+  opacity: 0.9;
+  background: var(--color-warning-text);
 }
 
 .long-png-estimate-box {

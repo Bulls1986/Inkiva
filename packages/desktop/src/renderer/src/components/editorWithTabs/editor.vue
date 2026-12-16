@@ -3451,6 +3451,8 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
       pageNumberPattern: opts.pageNumberPattern
     },
     missingLabel: t('exportSettings.preview.missingImageLabel'),
+    remoteImagePolicy: opts.remoteImagePolicy === 'allow-once' ? 'allow-once' : 'respect',
+    blockRemoteImages: opts.blockRemoteImages === true,
     knownDimensions,
     ...(refs.length > 0
       ? {

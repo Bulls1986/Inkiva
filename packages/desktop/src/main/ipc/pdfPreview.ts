@@ -184,6 +184,8 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
           knownDimensions: loadOptions?.knownDimensions,
           expectedImageSources: loadOptions?.expectedImageSources,
           missingLabel: loadOptions?.missingLabel,
+          remoteImagePolicy: loadOptions?.remoteImagePolicy,
+          blockRemoteImages: loadOptions?.blockRemoteImages,
           usablePageHeightPx: computePrintableBodyHeightPx(pageOptions)
         })
         settled = (await raceWithPageLifecycle(

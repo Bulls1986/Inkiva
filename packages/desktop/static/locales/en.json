@@ -513,7 +513,11 @@
       "unitMm": "mm",
       "marginRangeError": "Margins must be between 0 and 100 mm",
       "customSizeError": "Width and height must be at least 100 mm",
-      "avoidCodeAndTableSplit": "Keep code blocks and short tables together"
+      "avoidCodeAndTableSplit": "Keep code blocks and short tables together",
+      "marginPresetLabel": "Margin presets",
+      "marginCompact": "Compact (12mm)",
+      "marginStandard": "Standard (20mm)",
+      "marginWide": "Wide (28mm)"
     },
     "htmlSelfContained": {
       "toggleTitle": "Export as self-contained single-file HTML (offline-ready)",
@@ -569,7 +573,12 @@
       "chipFilename": "+ Filename",
       "chipDate": "+ Date",
       "chipPage": "+ Page",
-      "chipPages": "+ Pages"
+      "chipPages": "+ Pages",
+      "presetLabel": "Header & footer presets",
+      "presetNone": "None",
+      "presetMinimalPage": "Minimal page",
+      "presetTitleAndPage": "Title + page",
+      "presetAcademic": "Academic"
     },
     "toc": {
       "includeTopHeading": "Include top heading",
@@ -650,6 +659,16 @@
         "default": "GitHub (Default)",
         "liber": "Liber"
       }
+    },
+    "remoteWarning": {
+      "offlineTitle": "{count} remote image(s) did not load",
+      "privacyTitle": "{count} remote image(s) blocked by privacy mode",
+      "privacyDetail": "Allow remote images once to load them into this export, or continue with placeholders.",
+      "offlineNetworkDetail": "You are offline. Reconnect to retry loading, or continue with placeholders.",
+      "failedDetail": "Some remote images failed to load. You can retry or continue with placeholders.",
+      "allowOnceBtn": "Allow once & reload",
+      "retryBtn": "Retry load",
+      "continueBtn": "Continue (keep placeholders)"
     }
   },
   "recent": {
