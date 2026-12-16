@@ -22,7 +22,7 @@
     "default": false
   },
   "blockRemoteImages": {
-    "description": "Privacy--Block loading remote http(s) images.",
+    "description": "General--Privacy & Security: Block loading remote http(s) images.",
     "type": "boolean",
     "default": false
   },

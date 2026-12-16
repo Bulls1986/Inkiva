@@ -5,7 +5,6 @@ import {
   Brush as ThemeIcon,
   Picture as ImageIcon,
   Reading as SpellIcon,
-  Lock as PrivacyIcon,
   Operation as KeyBindingIcon
 } from '@element-plus/icons-vue'
 
@@ -104,12 +103,6 @@ export const getCategory = (): PrefCategory[] => [
     path: '/preference/image'
   },
   {
-    name: t('preferences.categories.privacy'),
-    label: 'privacy',
-    icon: PrivacyIcon,
-    path: '/preference/privacy'
-  },
-  {
     name: t('preferences.categories.keybindings'),
     label: 'keybindings',
     icon: KeyBindingIcon,
@@ -152,7 +145,6 @@ export const getTranslatedSearchContent: CachedTranslator = (() => {
       else if (categoryName === 'Markdown') mappedCategory = 'markdown'
       else if (categoryName === 'Theme') mappedCategory = 'theme'
       else if (categoryName === 'Image') mappedCategory = 'image'
-      else if (categoryName === 'Privacy') mappedCategory = 'privacy'
       else if (categoryName === 'View') mappedCategory = 'view'
       else if (categoryName === 'Searcher') mappedCategory = 'searcher'
       else if (categoryName === 'Watcher') mappedCategory = 'watcher'
@@ -172,7 +164,6 @@ export const getTranslatedSearchContent: CachedTranslator = (() => {
         'spelling',
         'theme',
         'image',
-        'privacy',
         'keybindings'
       ]
       if (!validRoutes.includes(routeCategory)) routeCategory = 'general'

@@ -14,7 +14,6 @@ const Markdown = () => import('@/prefComponents/markdown/index.vue')
 const SpellChecker = () => import('@/prefComponents/spellchecker/index.vue')
 const Theme = () => import('@/prefComponents/theme/index.vue')
 const Image = () => import('@/prefComponents/image/index.vue')
-const Privacy = () => import('@/prefComponents/privacy/index.vue')
 const Keybindings = () => import('@/prefComponents/keybindings/index.vue')
 
 const parseSettingsPage = (type: string | null | undefined): string => {
@@ -71,11 +70,6 @@ const routes = (type: string | null | undefined): RouteRecordRaw[] => [
         path: 'image',
         component: Image,
         name: 'image'
-      },
-      {
-        path: 'privacy',
-        component: Privacy,
-        name: 'privacy'
       },
       {
         path: 'keybindings',

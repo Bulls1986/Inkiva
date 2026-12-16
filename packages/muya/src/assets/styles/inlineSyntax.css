@@ -665,9 +665,9 @@ blockquote .mu-hide.mu-math > .mu-math-render {
     max-width: 100%;
     min-height: 36px;
     padding: 6px var(--space-3, 12px);
-    border: 1px dashed var(--border-default, #DADDE3);
+    border: 1px dashed var(--border-default, #dadde3);
     border-radius: var(--radius-md, 6px);
-    background: var(--figure-caption-fallback-bg, var(--surface-chrome, #F7F8FA));
+    background: var(--figure-caption-fallback-bg, var(--surface-chrome, #f7f8fa));
     color: var(--text-secondary, #59636e);
     font-family: var(--font-family-ui, system-ui, sans-serif);
     font-size: var(--font-ui-sm, 12px);

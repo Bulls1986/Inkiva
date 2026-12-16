@@ -192,11 +192,16 @@ export default function image(
             let domain = src;
             try {
                 domain = new URL(src).hostname || src;
-            } catch {
+            }
+            catch {
                 // Keep raw src fallback if URL parsing fails
             }
-            const cleanAlt = alt ? alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '').trim() : '';
-            const placeholderLabel = cleanAlt ? `${cleanAlt} (${domain})` : domain;
+            const cleanAlt = alt
+                ? alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '').trim()
+                : '';
+            const placeholderLabel = cleanAlt
+                ? `${cleanAlt} (${domain})`
+                : domain;
             const blockedLabel = i18n.t('Remote image blocked');
 
             this.muya?.eventCenter?.emit('remote-image-blocked', {
@@ -228,7 +233,7 @@ export default function image(
             ];
         }
 
-    // image is loading...
+        // image is loading...
         if (typeof isSuccess === 'undefined') {
             wrapperSelector += `.${CLASS_NAMES.MU_IMAGE_LOADING}`;
         }

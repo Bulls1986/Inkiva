@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 
+import type Format from '../../../block/base/format';
+import type { ImageToken, ISyntaxRenderOptions } from '../../types';
+import type Renderer from '../index';
 import { describe, expect, it, vi } from 'vitest';
 import { h } from '../../../utils/snabbdom';
 import image from '../image';
 import loadImageAsync from '../loadImageAsync';
-import type Renderer from '../index';
-import type { ImageToken, ISyntaxRenderOptions } from '../../types';
-import type Format from '../../../block/base/format';
 
 function makeRenderer(shouldBlockRemoteImage?: (src: string) => boolean) {
     const emit = vi.fn();
@@ -26,9 +26,13 @@ function makeRenderer(shouldBlockRemoteImage?: (src: string) => boolean) {
                 fallbackImageCaptionToAlt: false,
                 shouldBlockRemoteImage,
             },
-            i18n: { t: (k: string) => k },
+            i18n: {
+                t: (k: string) => k,
+            },
             eventCenter: { emit },
-            editor: { selection: { image: null } },
+            editor: {
+                selection: { image: null },
+            },
         },
     } as unknown as Renderer;
 
@@ -44,7 +48,7 @@ function makeToken(src: string, alt = 'diagram'): ImageToken {
     } as unknown as ImageToken;
 }
 
-describe('BL-057: Muya remote image blocking', () => {
+describe('bL-057: Muya remote image blocking', () => {
     it('blocks remote http(s) images without calling loadImageAsync or rendering <img>, and renders placeholder with alt/domain', () => {
         const { renderer, emit } = makeRenderer(src => /^https?:\/\//i.test(src));
         const block = { text: '![architecture](https://cdn.example.com/arch.png)' } as unknown as Format;
