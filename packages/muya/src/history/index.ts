@@ -28,6 +28,7 @@ interface IOperation {
     // itself is a normal, fully-invertible ot-json1 op, so compose / transform /
     // invert continue to work unchanged.
     rebuild?: boolean;
+    collapsedHeadingIndices?: number[];
 }
 
 interface IStack {
@@ -55,6 +56,7 @@ interface ISerializableOperation {
     operation: JSONOpList;
     selection: Nullable<ISerializableSelection>;
     rebuild?: boolean;
+    collapsedHeadingIndices?: number[];
 }
 
 // The public, JSON-serializable shape returned by `getHistory` and accepted by
@@ -201,26 +203,37 @@ class History {
         if (this._stack[source].length === 0)
             return;
 
-        const { id, operation, selection, rebuild } = this._stack[source].pop()!;
+        const { id, operation, selection, rebuild, collapsedHeadingIndices } = this._stack[source].pop()!;
         const inverseOperation = json1.type.invertWithDoc(
             operation,
             asDoc(this._muya.editor.jsonState.getState()),
         );
+        const scrollPage = this._muya.editor.scrollPage;
+        const inverseCollapsedHeadingIndices = rebuild && collapsedHeadingIndices !== undefined
+            ? (scrollPage?.getCollapsedHeadingIndices() ?? [])
+            : undefined;
 
         this._stack[dest].push({
             id,
             operation: inverseOperation as JSONOpList,
             selection: this._selection.getSelection(),
             rebuild,
+            ...(inverseCollapsedHeadingIndices !== undefined
+                ? { collapsedHeadingIndices: inverseCollapsedHeadingIndices }
+                : {}),
         });
 
         this.cutoff();
         this._ignoreChange = true;
         try {
-            if (rebuild)
+            if (rebuild) {
                 this._muya.editor.rebuildContents(operation, selection, 'user');
-            else
+                if (collapsedHeadingIndices !== undefined)
+                    scrollPage?.restoreCollapsedHeadingIndices(collapsedHeadingIndices);
+            }
+            else {
                 this._muya.editor.updateContents(operation, selection, 'user');
+            }
         }
         finally {
             this._ignoreChange = false;
@@ -275,6 +288,11 @@ class History {
             ...(op.rebuild
                 ? { rebuild: true }
                 : {}),
+            ...(op.collapsedHeadingIndices !== undefined
+                ? {
+                        collapsedHeadingIndices: [...op.collapsedHeadingIndices],
+                    }
+                : {}),
         };
     }
 
@@ -285,6 +303,11 @@ class History {
             selection: this._fromSerializableSelection(op.selection),
             ...(op.rebuild
                 ? { rebuild: true }
+                : {}),
+            ...(op.collapsedHeadingIndices !== undefined
+                ? {
+                        collapsedHeadingIndices: [...op.collapsedHeadingIndices],
+                    }
                 : {}),
         };
     }
@@ -644,7 +667,12 @@ class History {
      * with neighbouring edits: `_lastRecorded` is reset so the next ordinary
      * edit also starts its own boundary, and the redo stack is cleared.
      */
-    recordRebuild(op: JSONOpList, prevDoc: TState[], selection: Nullable<IHistorySelection>) {
+    recordRebuild(
+        op: JSONOpList,
+        prevDoc: TState[],
+        selection: Nullable<IHistorySelection>,
+        collapsedHeadingIndices?: number[],
+    ) {
         if (op.length === 0)
             return;
 
@@ -659,6 +687,11 @@ class History {
             operation: undoOperation,
             selection,
             rebuild: true,
+            ...(collapsedHeadingIndices !== undefined
+                ? {
+                        collapsedHeadingIndices: [...collapsedHeadingIndices],
+                    }
+                : {}),
         });
         // Force the next ordinary edit into its own undo entry — the bulk
         // replacement must not absorb a later keystroke (or vice versa).
