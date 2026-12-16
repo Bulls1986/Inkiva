@@ -268,7 +268,11 @@
       "pageMargin": "mm cinsinden sayfa kenar boşluğu:",
       "topBottom": "Üst/Alt:",
       "leftRight": "Sol/Sağ:",
-      "widthHeight": "mm cinsinden Genişlik/Yükseklik:"
+      "widthHeight": "mm cinsinden Genişlik/Yükseklik:",
+      "marginPresetLabel": "Margin presets",
+      "marginCompact": "Compact (12mm)",
+      "marginStandard": "Standard (20mm)",
+      "marginWide": "Wide (28mm)"
     },
     "showFrontMatter": "Ön bilgiyi göster",
     "style": {
@@ -300,7 +304,12 @@
       "mainHeaderText": "Ana üst bilgi metni",
       "rightFooterText": "Sağ alt bilgi metni",
       "rightHeaderText": "Sağ üst bilgi metni",
-      "description": "Üst bilgi ve/veya alt bilgi tanımlanmışsa metin tüm sayfalarda görünür."
+      "description": "Üst bilgi ve/veya alt bilgi tanımlanmışsa metin tüm sayfalarda görünür.",
+      "presetLabel": "Header & footer presets",
+      "presetNone": "None",
+      "presetMinimalPage": "Minimal page",
+      "presetTitleAndPage": "Title + page",
+      "presetAcademic": "Academic"
     },
     "toc": {
       "includeTopHeading": "En üst başlığı dahil et",
@@ -335,6 +344,16 @@
         "default": "GitHub (Varsayılan)",
         "liber": "Liber"
       }
+    },
+    "remoteWarning": {
+      "offlineTitle": "{count} remote image(s) did not load",
+      "privacyTitle": "{count} remote image(s) blocked by privacy mode",
+      "privacyDetail": "Allow remote images once to load them into this export, or continue with placeholders.",
+      "offlineNetworkDetail": "You are offline. Reconnect to retry loading, or continue with placeholders.",
+      "failedDetail": "Some remote images failed to load. You can retry or continue with placeholders.",
+      "allowOnceBtn": "Allow once & reload",
+      "retryBtn": "Retry load",
+      "continueBtn": "Continue (keep placeholders)"
     }
   },
   "recent": {

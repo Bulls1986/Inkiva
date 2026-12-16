@@ -10,7 +10,8 @@ import type { PdfPageSizeOptions } from './pageOptions'
 import { PdfPreviewError } from './pdfPreviewService'
 import type {
   PdfKnownImageDimensionHint,
-  PdfPreviewMissingImageSummary
+  PdfPreviewMissingImageSummary,
+  RemoteImagePolicy
 } from '@shared/types/pdfPreview'
 
 export const PDF_PRINT_PARTITION = 'inkiva-pdf-print'
@@ -379,6 +380,8 @@ export interface AuthorImageSettlementPayload {
   expectedImageSources: Array<{ sourceIdentity?: string, rawSrc?: string }>
   missingLabel: string
   usablePageHeightPx: number
+  remoteImagePolicy: RemoteImagePolicy
+  blockRemoteImages: boolean
 }
 
 const parsePositiveEnvInt = (value: string | undefined): number | undefined => {
@@ -397,6 +400,8 @@ export const buildAuthorImageSettlementPayload = (input: {
   expectedImageSources?: Array<{ sourceIdentity?: string, rawSrc?: string }>
   missingLabel?: string
   usablePageHeightPx?: number
+  remoteImagePolicy?: RemoteImagePolicy
+  blockRemoteImages?: boolean
 }): AuthorImageSettlementPayload => ({
   articleHtml: input.articleHtml,
   singleTimeoutMs:
@@ -418,7 +423,9 @@ export const buildAuthorImageSettlementPayload = (input: {
   usablePageHeightPx:
     typeof input.usablePageHeightPx === 'number' && Number.isFinite(input.usablePageHeightPx) && input.usablePageHeightPx > 0
       ? Math.max(240, Math.round(input.usablePageHeightPx))
-      : computePrintableBodyHeightPx()
+      : computePrintableBodyHeightPx(),
+  remoteImagePolicy: input.remoteImagePolicy === 'allow-once' ? 'allow-once' : 'respect',
+  blockRemoteImages: input.blockRemoteImages === true
 })
 
 export interface PrintPageSettlementResult {
@@ -596,7 +603,7 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       return siblings.length === 0 && /^(P|DIV|FIGURE|LI|TD|TH|BLOCKQUOTE)$/i.test(parent.tagName);
     };
 
-    const replaceWithPlaceholder = (img, index) => {
+    const replaceWithPlaceholder = (img, index, explicitReason) => {
       const pic = img.closest('picture');
       if (pic) {
         Array.from(pic.querySelectorAll('source')).forEach((s) => {
@@ -614,6 +621,8 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
 
       const altText = sanitizeAlt(img.getAttribute('alt'));
       const effectiveSrc = rawSrc || firstSrcsetUrl(rawSrcset);
+      const isRemote = /^https?:\\/\\//i.test(effectiveSrc);
+      const reason = explicitReason || (isRemote ? 'offline-or-failed' : 'missing-local');
       const displayName = safeDisplayName(effectiveSrc, altText);
       const declW = parseDim(img.getAttribute('width'));
       const declH = parseDim(img.getAttribute('height'));
@@ -697,7 +706,15 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
 
       target.replaceWith(node);
       missingPlaceholderNodes.set(index, node);
-      missingImages.push({ index, alt: altText, displayName, knownSize, layoutKind });
+      missingImages.push({
+        index,
+        alt: altText,
+        displayName,
+        knownSize,
+        layoutKind,
+        isRemote,
+        reason
+      });
     };
 
     const freezeSelectedImage = (img, index) => {
@@ -732,6 +749,16 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
       const remainingTotal = Math.max(10, deadline - Date.now());
       const budget = Math.min(payload.singleTimeoutMs, remainingTotal);
 
+      const deferredSrcset = img.getAttribute('data-inkiva-srcset');
+      const deferredSrc = img.getAttribute('data-inkiva-src');
+      const candidateSrc = deferredSrc || firstSrcsetUrl(deferredSrcset || '') || img.getAttribute('src') || '';
+      const isRemote = /^https?:\\/\\//i.test(candidateSrc);
+
+      if (isRemote && payload.blockRemoteImages && payload.remoteImagePolicy !== 'allow-once') {
+        replaceWithPlaceholder(img, index, 'privacy-blocked');
+        return;
+      }
+
       const pic = img.closest('picture');
       if (pic) {
         Array.from(pic.querySelectorAll('source[data-inkiva-srcset]')).forEach((source) => {
@@ -740,8 +767,6 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
           source.removeAttribute('data-inkiva-srcset');
         });
       }
-      const deferredSrcset = img.getAttribute('data-inkiva-srcset');
-      const deferredSrc = img.getAttribute('data-inkiva-src');
 
       const ok = await new Promise((resolve) => {
         let done = false;
@@ -803,11 +828,15 @@ export const buildSettlementEvalScript = (payload: AuthorImageSettlementPayload)
     await Promise.all(workers);
 
     // Annotate blocks taller than a single printable page so CSS break-inside: avoid
-    // never forces a blank gap page or truncates oversized code/table blocks (BL-001).
+    // never forces a blank gap page or truncates oversized blocks (BL-001 / BL-032).
     const maxSinglePageHeight = (payload.usablePageHeightPx || 900) * 0.96;
-    const splittableCandidates = Array.from(root.querySelectorAll('pre, table'));
+    const splittableCandidates = Array.from(
+      root.querySelectorAll(
+        'pre, table, div.mermaid, div.flowchart, div.sequence, div.vega-lite, div.plantuml, .katex-display, .mu-math-block, figure'
+      )
+    );
     for (const block of splittableCandidates) {
-      if (block.classList.contains('front-matter') || isDiagramNode(block)) continue;
+      if (block.classList.contains('front-matter')) continue;
       const rect = block.getBoundingClientRect();
       if (rect && rect.height > maxSinglePageHeight) {
         block.setAttribute('data-inkiva-tall-block', 'true');

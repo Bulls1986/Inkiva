@@ -155,13 +155,19 @@
 
 /* flowchart.js and js-sequence-diagrams emit fixed pixel dimensions without a
    viewBox. The renderer adapter adds one, and these rules make every exported
-   diagram scale to the document width instead of being clipped. */
+   diagram scale to the document width instead of being clipped.
+   overflow: visible preserves <defs>/<marker> arrowheads and foreignObject labels. */
 .markdown-body div.mermaid > svg,
 .markdown-body div.vega-lite > svg,
 .markdown-body div.flowchart > svg,
 .markdown-body div.sequence > svg {
     max-width: 100%;
     height: auto;
+    overflow: visible;
+}
+
+.markdown-body div.mermaid svg foreignObject {
+    overflow: visible;
 }
 
 .markdown-body div.plantuml > img {
@@ -344,6 +350,27 @@
 
     .markdown-body details.markdown-callout > .markdown-callout-body {
         display: block;
+    }
+
+    .markdown-body thead {
+        display: table-header-group;
+    }
+
+    .markdown-body tfoot {
+        display: table-footer-group;
+    }
+
+    .markdown-body .mu-overlay,
+    .markdown-body .mu-fold-btn,
+    .markdown-body .mu-section-fold-toggle,
+    .markdown-body .mu-code-copy,
+    .markdown-body .mu-diagram-toolbar,
+    .markdown-body .mu-diagram-zoom,
+    .markdown-body .mu-remote-image-banner,
+    .markdown-body .inkiva-remote-image-bar,
+    .markdown-body [data-inkiva-print-hide='true'],
+    .markdown-body [data-inkiva-ui-chrome='true'] {
+        display: none !important;
     }
 }
 

@@ -229,10 +229,11 @@ describe('BL-057: remoteImageGuard & isolatedPrintShell network blocking', () =>
     expect(editorWithTabs).toContain('remote-image-restore-block-btn')
     expect(editorWithTabs).toContain('remote-image-banner-dismiss-btn')
     expect(statusBar).toContain('statusbar-remote-image-pill')
-    expect(exportSettings).toContain('export-remote-image-blocked-banner')
-    expect(exportSettings).toContain('export-remote-images-continue')
-    expect(exportSettings).toContain('export-remote-images-allow-and-export')
-    expect(exportSettings).toContain('.export-remote-image-blocked-banner__actions .button-plain')
+    expect(exportSettings).toContain('pdf-remote-image-warning')
+    expect(exportSettings).toContain('remote-image-continue-btn')
+    expect(exportSettings).toContain('remote-image-action-btn')
+    expect(exportSettings).toContain('.remote-warn-btn')
+    expect(exportSettings).toContain('countRemoteImagesInMarkdown')
 
     const splitPane = fs.readFileSync(
       path.join(desktopRoot, 'src/renderer/src/components/editorWithTabs/SplitSecondaryEditorPane.vue'),

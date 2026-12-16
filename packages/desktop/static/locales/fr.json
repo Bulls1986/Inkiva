@@ -268,7 +268,11 @@
       "pageMargin": "Marge de page (mm) :",
       "topBottom": "Haut/Bas :",
       "leftRight": "Gauche/Droite :",
-      "widthHeight": "Largeur/Hauteur (mm) :"
+      "widthHeight": "Largeur/Hauteur (mm) :",
+      "marginPresetLabel": "Margin presets",
+      "marginCompact": "Compact (12mm)",
+      "marginStandard": "Standard (20mm)",
+      "marginWide": "Wide (28mm)"
     },
     "showFrontMatter": "Afficher les métadonnées",
     "style": {
@@ -300,7 +304,12 @@
       "mainHeaderText": "Texte de l'en-tête principal",
       "rightFooterText": "Texte du pied de page droit",
       "rightHeaderText": "Texte de l'en-tête droit",
-      "description": "Si un en-tête et/ou un pied de page est défini, le texte apparaîtra sur toutes les pages."
+      "description": "Si un en-tête et/ou un pied de page est défini, le texte apparaîtra sur toutes les pages.",
+      "presetLabel": "Header & footer presets",
+      "presetNone": "None",
+      "presetMinimalPage": "Minimal page",
+      "presetTitleAndPage": "Title + page",
+      "presetAcademic": "Academic"
     },
     "toc": {
       "includeTopHeading": "Inclure le titre de niveau supérieur",
@@ -335,6 +344,16 @@
         "default": "GitHub (par défaut)",
         "liber": "Liber"
       }
+    },
+    "remoteWarning": {
+      "offlineTitle": "{count} remote image(s) did not load",
+      "privacyTitle": "{count} remote image(s) blocked by privacy mode",
+      "privacyDetail": "Allow remote images once to load them into this export, or continue with placeholders.",
+      "offlineNetworkDetail": "You are offline. Reconnect to retry loading, or continue with placeholders.",
+      "failedDetail": "Some remote images failed to load. You can retry or continue with placeholders.",
+      "allowOnceBtn": "Allow once & reload",
+      "retryBtn": "Retry load",
+      "continueBtn": "Continue (keep placeholders)"
     }
   },
   "recent": {

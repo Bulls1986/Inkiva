@@ -157,7 +157,7 @@ export const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPr
         router: getPrintPartitionRouter(),
         mkdir: (dirPath) => fs.mkdir(dirPath, { recursive: true }),
         writeFile: (filePath, content) => fs.writeFile(filePath, content, 'utf8'),
-        blockRemoteImages: Boolean(loadOptions?.blockRemoteImages)
+        blockRemoteImages: Boolean(loadOptions?.blockRemoteImages) && loadOptions?.remoteImagePolicy !== 'allow-once'
       })
       const { articleHtml, allowedPaths } = prepared
       registration = prepared.registration
@@ -185,6 +185,8 @@ export const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPr
           knownDimensions: loadOptions?.knownDimensions,
           expectedImageSources: loadOptions?.expectedImageSources,
           missingLabel: loadOptions?.missingLabel,
+          remoteImagePolicy: loadOptions?.remoteImagePolicy,
+          blockRemoteImages: loadOptions?.blockRemoteImages,
           usablePageHeightPx: computePrintableBodyHeightPx(pageOptions)
         })
         settled = (await raceWithPageLifecycle(

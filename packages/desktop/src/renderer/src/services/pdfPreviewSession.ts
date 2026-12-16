@@ -160,6 +160,8 @@ export interface PdfPreviewRequestInput {
   html: string
   pageOptions?: PdfPreviewPageOptions
   missingLabel?: string
+  remoteImagePolicy?: PdfPreviewGenerateRequest['remoteImagePolicy']
+  blockRemoteImages?: boolean
   knownDimensions?: Record<string, { width: number, height: number }>
   dimensionRecordContext?: PdfDimensionRecordContext
   versions: PdfPreviewVersionSnapshot
@@ -225,6 +227,8 @@ export class PdfPreviewSession {
       html: input.html,
       pageOptions: input.pageOptions,
       ...(input.missingLabel ? { missingLabel: input.missingLabel } : {}),
+      ...(input.remoteImagePolicy ? { remoteImagePolicy: input.remoteImagePolicy } : {}),
+      ...(input.blockRemoteImages ? { blockRemoteImages: input.blockRemoteImages } : {}),
       ...(input.knownDimensions ? { knownDimensions: input.knownDimensions } : {}),
       ...(input.dimensionRecordContext
         ? { dimensionRecordContext: input.dimensionRecordContext }
