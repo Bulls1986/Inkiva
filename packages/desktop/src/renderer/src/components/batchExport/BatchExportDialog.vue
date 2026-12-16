@@ -46,9 +46,11 @@
 
       <div class="batch-export-row">
         <span class="batch-export-label">{{ t('batchExport.format') }}</span>
-        <div class="batch-export-format-group">
+        <div class="batch-export-format-group" role="radiogroup">
           <button
             type="button"
+            role="radio"
+            :aria-checked="format === 'pdf'"
             class="batch-export-btn"
             :class="{ 'is-active': format === 'pdf' }"
             :disabled="running"
@@ -58,6 +60,8 @@
           </button>
           <button
             type="button"
+            role="radio"
+            :aria-checked="format === 'styledHtml'"
             class="batch-export-btn"
             :class="{ 'is-active': format === 'styledHtml' }"
             :disabled="running"
@@ -456,11 +460,12 @@ onBeforeUnmount(() => {
 }
 
 .batch-export-btn {
+  min-height: 28px;
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 500;
   border-radius: 6px;
-  border: 1px solid var(--floatBorderColor, rgb(128 128 128 / 22%));
+  border: 1px solid var(--border-default);
   background: var(--surface-elevated);
   color: var(--text-primary);
   cursor: pointer;
@@ -483,20 +488,28 @@ onBeforeUnmount(() => {
 
 .batch-export-btn.is-active,
 .batch-export-btn.is-primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
   color: #ffffff;
 }
 
 .batch-export-btn.is-active:hover:not(:disabled),
 .batch-export-btn.is-primary:hover:not(:disabled) {
-  background: var(--color-accent-hover);
+  background: var(--color-accent-solid-hover);
+  border-color: var(--color-accent-solid-hover);
 }
 
 .batch-export-btn.is-danger {
   background: var(--color-danger);
   border-color: var(--color-danger);
   color: #ffffff;
+}
+
+.batch-export-btn.is-danger:hover:not(:disabled) {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: #ffffff;
+  filter: brightness(0.9);
 }
 
 .batch-export-files-section {
@@ -617,6 +630,12 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 3px 4px;
   font-size: 12px;
+}
+
+.batch-export-result-name,
+.batch-export-result-status {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .batch-export-result-item.is-failed .batch-export-result-status {
