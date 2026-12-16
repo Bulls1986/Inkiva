@@ -18,6 +18,7 @@ import { registerOrphanImagesHandlers } from './orphanImages'
 import { registerAssetsRenameHandlers } from './assetsRename'
 import { registerBatchReplaceHandlers } from './batchReplace'
 import { registerHtmlExportHandlers } from './htmlExport'
+import { registerBatchExportHandlers } from './batchExport'
 import { registerCliHandlers } from './cli'
 import { registerWorkspaceReadHandlers } from './workspaceRead'
 import { registerViewStateHandlers } from './viewState'
@@ -46,6 +47,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerAssetsRenameHandlers()
   registerBatchReplaceHandlers()
   registerHtmlExportHandlers()
+  registerBatchExportHandlers()
   registerCliHandlers()
   registerWorkspaceReadHandlers()
   registerViewStateHandlers()

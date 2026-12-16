@@ -3,7 +3,7 @@
 // directory so a link to a local file still works after the exported HTML / PDF
 // is moved out of the source folder. In-page fragments, any URL scheme, and
 // already-absolute paths are left untouched.
-export function resolveLocalLinkHref(href: string): string {
+export function resolveLocalLinkHref(href: string, baseDir?: string): string {
   if (!href) return href
   // In-page fragment anchor (#heading) — never a filesystem path.
   if (href.startsWith('#')) return href
@@ -15,6 +15,7 @@ export function resolveLocalLinkHref(href: string): string {
   // Any URL scheme (http:, https:, file:, mailto:, tel:, data:…) — leave as-is.
   if (/^[a-z][a-z\d+.-]*:/i.test(href)) return href
   // Relative local path — resolve against the document directory.
-  if (window.DIRNAME) return `file://${window.path.resolve(window.DIRNAME, href)}`
+  const dir = baseDir || window.DIRNAME
+  if (dir) return `file://${window.path.resolve(dir, href)}`
   return href
 }

@@ -28,6 +28,7 @@
       "exportPdf": "Export as PDF",
       "exportLongPng": "Export as Long PNG",
       "quickExportPdf": "Quick Export PDF (Last Settings)",
+      "batchExport": "Batch Export Folder (PDF / HTML)...",
       "exportAgain": "Export Again",
       "import": "Import",
       "print": "Print",
@@ -1843,5 +1844,33 @@
       "conflictingDirective": "Line {line} contains potentially conflicting absolute directives.",
       "structureCompleteness": "Consider adding explicit sections for: {sections}."
     }
+  },
+  "batchExport": {
+    "title": "Batch Export Folder",
+    "sourceDir": "Source Folder",
+    "outputDir": "Output Folder",
+    "format": "Format",
+    "selfContainedHtml": "Self-Contained HTML",
+    "filesHeader": "Markdown Files",
+    "selectAll": "Select All",
+    "invertSelection": "Invert",
+    "chooseFolder": "Choose Folder...",
+    "browse": "Browse...",
+    "scanning": "Scanning directory...",
+    "noFolderOpen": "No folder is currently open",
+    "noMarkdownFiles": "No Markdown files found in this folder",
+    "exporting": "Exporting...",
+    "statusDone": "Batch export finished",
+    "statusCancelled": "Batch export cancelled",
+    "succeededCount": "{count} succeeded",
+    "failedCount": "{count} failed",
+    "cancelledBadge": "Cancelled",
+    "itemSucceeded": "Exported",
+    "itemFailed": "Failed",
+    "itemCancelled": "Cancelled",
+    "openOutputDir": "Open Output Folder",
+    "cancel": "Cancel",
+    "close": "Close",
+    "startExport": "Start Export"
   }
 }

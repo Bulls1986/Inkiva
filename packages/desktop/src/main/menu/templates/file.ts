@@ -214,6 +214,13 @@ export default function(
           }
         },
         {
+          id: 'batchExportMenuItem',
+          label: t('menu.file.batchExport'),
+          click(_menuItem, browserWindow) {
+            actions.openBatchExport(browserWindow as BrowserWindow | undefined)
+          }
+        },
+        {
           type: 'separator'
         },
         {

@@ -68,6 +68,7 @@
     <export-setting-dialog />
     <rename />
     <orphan-images-dialog />
+    <batch-export-dialog />
     <assets-rename-dialog />
     <image-rename-prompt-dialog />
     <import-modal />
@@ -159,6 +160,7 @@ import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplate
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
+const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')

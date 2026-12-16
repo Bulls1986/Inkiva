@@ -102,7 +102,7 @@ const temporaryPreviewRoot = (): string =>
  * application state) inside a non-persistent `inkiva-pdf-print` partition and
  * is thrown away after one job (S-01 ~ S-04).
  */
-const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage => {
+export const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage => {
   const viewport = computePrintViewportSize(pageOptions)
   const win = new BrowserWindow({
     show: false,

@@ -6,7 +6,7 @@
 // the source folder.
 const IMAGE_EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp)(?=\?|$)/i
 
-export function resolveLocalImageSrc(src: string): string {
+export function resolveLocalImageSrc(src: string, baseDir?: string): string {
   if (!src) return src
   // Already a URL or data: URI — leave as-is (avoids `file://file://…`).
   if (/^(?:https?:|file:|data:)/i.test(src)) return src
@@ -17,6 +17,7 @@ export function resolveLocalImageSrc(src: string): string {
   // Absolute local image path (POSIX / UNC / Windows drive) → file://.
   if (/^(?:\/|\\\\|[a-zA-Z]:[\\/])/.test(src)) return `file://${src}`
   // Relative local image path — resolve against the document directory.
-  if (window.DIRNAME) return `file://${window.path.resolve(window.DIRNAME, src)}`
+  const dir = baseDir || window.DIRNAME
+  if (dir) return `file://${window.path.resolve(dir, src)}`
   return src
 }

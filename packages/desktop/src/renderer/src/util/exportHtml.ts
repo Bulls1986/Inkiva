@@ -32,6 +32,8 @@ export interface ExportStyledHtmlOptions {
   headerFooterStyled?: boolean
   /** Editor text direction ('ltr' | 'rtl' | 'auto'); set on the exported <html>. */
   dir?: string
+  /** Optional base directory for resolving relative images/links (used by batch export). */
+  baseDir?: string
 }
 
 // Legacy `<table class="page-container">` / `<thead class="page-header">`
@@ -49,8 +51,8 @@ const TOC_REG = /^ {0,3}\[TOC\] *$/im
  * folder (issue 230, S-01). Remote URLs, `data:` URIs, and diagram subtrees are
  * left untouched.
  */
-const rewriteImageSrcs = (html: string): string =>
-  rewriteAuthorImageSources(html, resolveLocalImageSrc)
+const rewriteImageSrcs = (html: string, baseDir?: string): string =>
+  rewriteAuthorImageSources(html, (src) => resolveLocalImageSrc(src, baseDir))
 
 // Match the `href="…"` of an <a> tag in the (already sanitized, double-quoted)
 // engine output, so relative local links are rewritten to absolute `file://`
@@ -63,9 +65,9 @@ const ANCHOR_HREF_REG = /(<a\b[^>]*?\shref=")([^"]*)(")/gi
  * the source folder (#1688). Remote URLs, `mailto:`/`data:` schemes and in-page
  * fragment anchors are left untouched.
  */
-const rewriteAnchorHrefs = (html: string): string =>
+const rewriteAnchorHrefs = (html: string, baseDir?: string): string =>
   html.replace(ANCHOR_HREF_REG, (match, pre: string, href: string, post: string) => {
-    const resolved = resolveLocalLinkHref(href)
+    const resolved = resolveLocalLinkHref(href, baseDir)
     return resolved === href ? match : `${pre}${resolved}${post}`
   })
 
@@ -76,7 +78,7 @@ const rewriteAnchorHrefs = (html: string): string =>
  * without table wrappers so `@page` margin boxes and `.mu-page-break` rules work cleanly.
  */
 export const exportStyledHTML = async(
-  muya: Muya,
+  muya: Muya | undefined,
   markdown: string,
   options: ExportStyledHtmlOptions = {}
 ): Promise<string> => {
@@ -85,7 +87,7 @@ export const exportStyledHTML = async(
   // continues to consume the package's normal public declarations.
   const { loadMarkdownToHtml } = await import('./exportRenderer')
   const MarkdownToHtml = await loadMarkdownToHtml()
-  const { title = '', toc = '', extraCss = '', dir, printOptimization } = options
+  const { title = '', toc = '', extraCss = '', dir, printOptimization, baseDir } = options
 
   // Render the engine's full HTML document. We re-extract its <article> body so
   // we can rewrite relative assets and inject the TOC, then re-emit the document shell.
@@ -101,10 +103,10 @@ export const exportStyledHTML = async(
 
   // Resolve relative image paths to absolute file:// URLs so the saved document
   // still shows its images when opened from a different folder (issue 230).
-  article = rewriteImageSrcs(article)
+  article = rewriteImageSrcs(article, baseDir)
   // Same for relative local links so they still resolve after the document is
   // moved out of the source folder (#1688).
-  article = rewriteAnchorHrefs(article)
+  article = rewriteAnchorHrefs(article, baseDir)
 
   // Inject the TOC at the `[TOC]` marker (legacy behaviour: only appears when
   // the document explicitly contains `[TOC]`). The marker is rendered as a

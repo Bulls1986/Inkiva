@@ -1047,6 +1047,10 @@ export const openOrphanImageCleaner = (win: Win): void => {
   if (win?.webContents) win.webContents.send('mt::open-orphan-images')
 }
 
+export const openBatchExport = (win: Win): void => {
+  if (win?.webContents) win.webContents.send('mt::open-batch-export')
+}
+
 export const newBlankTab = (win: Win): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::new-untitled-tab')
