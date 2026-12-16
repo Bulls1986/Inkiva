@@ -7,7 +7,7 @@ import DeleteIcon from '../../assets/icons/delete/2.png';
 import ImageIcon from '../../assets/icons/image/2.png';
 import ImageFailIcon from '../../assets/icons/image_fail/2.png';
 import { CLASS_NAMES } from '../../config';
-import { getImageSrc } from '../../utils/image';
+import { createRemoteImageBlockedInfo, getImageSrc } from '../../utils/image';
 import { resolveImageCaption } from '../../utils/imageCaption';
 
 function renderIcon(h: H, className: string, icon: string) {
@@ -107,7 +107,9 @@ export default function image(
     const width = token.attrs.width;
     const height = token.attrs.height;
 
-    if (src) {
+    const isRemoteBlocked = Boolean(src && this.muya.options?.shouldBlockRemoteImage?.(src));
+
+    if (src && !isRemoteBlocked) {
         ({ id, isSuccess, url: resolvedUrl, width: naturalWidth, height: naturalHeight, isViewportLazy }
             = this.loadImageAsync(
                 imageSrc,
@@ -186,7 +188,39 @@ export default function image(
     }
 
     if (src) {
-    // image is loading...
+        if (isRemoteBlocked) {
+            const info = createRemoteImageBlockedInfo(src, alt, i18n.t('Remote image blocked'));
+
+            this.muya?.eventCenter?.emit('remote-image-blocked', {
+                src: info.src,
+                alt: info.alt,
+                host: info.host,
+            });
+
+            wrapperSelector += '.mu-image-blocked';
+            if (isImageSelected(selectedImage, block, token, id))
+                wrapperSelector += `.${CLASS_NAMES.MU_INLINE_IMAGE_SELECTED}`;
+
+            return [
+                h(wrapperSelector, data, [
+                    ...imageIcons,
+                    renderImageContainer(
+                        h('span.mu-image-blocked-placeholder', {
+                            attrs: {
+                                'data-blocked-remote-src': info.src,
+                                'data-testid': 'remote-image-placeholder',
+                                'title': info.src,
+                            },
+                        }, [
+                            h('span.mu-image-blocked-badge', info.blockedLabel),
+                            h('span.mu-image-blocked-label', info.placeholderLabel),
+                        ]),
+                    ),
+                ]),
+            ];
+        }
+
+        // image is loading...
         if (typeof isSuccess === 'undefined') {
             wrapperSelector += `.${CLASS_NAMES.MU_IMAGE_LOADING}`;
         }

@@ -1,4 +1,5 @@
 import { PdfPreviewSession } from './pdfPreviewSession'
+import { useEditorStore } from '@/store/editor'
 
 /**
  * The one PDF preview session for the current editor window.
@@ -12,7 +13,14 @@ export const pdfPreviewSession = new PdfPreviewSession({
       ;(globalThis as unknown as { __inkiva_pdf_preview_html__?: string })
         .__inkiva_pdf_preview_html__ = request.html
     }
-    return window.pdfPreview.generate(request)
+    const editorStore = useEditorStore()
+    const effectiveRequest = {
+      ...request,
+      blockRemoteImages:
+        request.blockRemoteImages ??
+        editorStore.isRemoteImageBlockedForTab(editorStore.currentFile?.id, 'https://example.com')
+    }
+    return window.pdfPreview.generate(effectiveRequest)
   },
   prepareSave: (request) => window.pdfPreview.prepareSave(request),
   commitSave: (request) => window.pdfPreview.commitSave(request),

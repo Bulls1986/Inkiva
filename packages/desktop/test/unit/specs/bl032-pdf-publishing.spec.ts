@@ -117,7 +117,7 @@ describe('BL-032 AC-02: Mermaid SVG fidelity and @media print UI chrome cleanup'
     expect(css).toContain('.mu-fold-btn')
     expect(css).toContain('.mu-diagram-zoom')
     expect(css).toContain('.inkiva-remote-image-bar')
-    expect(css).toContain('[data-inkiva-print-hide="true"]')
+    expect(css).toMatch(/\[data-inkiva-print-hide=['"]true['"]\]/)
 
     const pdfCss = await getCssForOptions({
       type: 'pdf',
@@ -128,7 +128,7 @@ describe('BL-032 AC-02: Mermaid SVG fidelity and @media print UI chrome cleanup'
     })
     expect(pdfCss).toContain('.mu-fold-btn')
     expect(pdfCss).toContain('.inkiva-remote-image-bar')
-    expect(pdfCss).toContain('[data-inkiva-print-hide="true"]')
+    expect(pdfCss).toMatch(/\[data-inkiva-print-hide=['"]?true['"]?\]/)
   })
 })
 

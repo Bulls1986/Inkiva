@@ -31,6 +31,16 @@
       >
         <span>{{ t('statusBar.readOnlyBlockedHint') }}</span>
       </button>
+      <button
+        v-if="showBlockedRemoteImagesPill"
+        type="button"
+        class="statusbar-pill statusbar-remote-image-pill tabular-nums"
+        data-testid="statusbar-remote-image-pill"
+        :title="t('statusBar.remoteImagesBlockedTooltip')"
+        @click="reopenRemoteImagesBanner"
+      >
+        <span>{{ t('statusBar.remoteImagesBlockedPill', { count: blockedRemoteImagesCount }) }}</span>
+      </button>
       <div
         v-if="showExternalSyncNotice"
         class="statusbar-pill statusbar-external-sync"
@@ -337,14 +347,22 @@ const toggleAgentsLintPanel = (): void => {
   agentsLintStore.togglePanel()
 }
 
-const { currentFile, readOnlyBlockedHintTabId, externalSyncNotice } = storeToRefs(editorStore)
+const {
+  currentFile,
+  readOnlyBlockedHintTabId,
+  externalSyncNotice,
+  blockedRemoteImagesByTab,
+  temporarilyAllowedRemoteImageTabs,
+  dismissedRemoteImageBannerByTab
+} = storeToRefs(editorStore)
 const {
   sourceCode,
   focus,
   typewriter,
   spellcheckerEnabled,
   spellcheckerLanguage,
-  spellcheckerLanguages
+  spellcheckerLanguages,
+  blockRemoteImages
 } = storeToRefs(preferencesStore)
 
 const counterMode = ref<CounterMode>('summary')
@@ -707,6 +725,29 @@ const showExternalSyncNotice = computed(
   () => Boolean(currentFile.value?.id && externalSyncNotice.value?.tabId === currentFile.value.id)
 )
 
+const blockedRemoteImagesCount = computed(() => {
+  const id = currentFile.value?.id
+  if (!id || !blockRemoteImages.value || temporarilyAllowedRemoteImageTabs.value[id]) {
+    return 0
+  }
+  return blockedRemoteImagesByTab.value[id]?.length ?? 0
+})
+
+const showBlockedRemoteImagesPill = computed(() => {
+  const id = currentFile.value?.id
+  return Boolean(
+    id &&
+      blockedRemoteImagesCount.value > 0 &&
+      dismissedRemoteImageBannerByTab.value[id]
+  )
+})
+
+const reopenRemoteImagesBanner = (): void => {
+  const id = currentFile.value?.id
+  if (!id) return
+  editorStore.reopenRemoteImageBanner(id)
+}
+
 const toggleReadOnly = (): void => {
   if (!currentFile.value?.pathname) return
   editorStore.TOGGLE_ACTIVE_TAB_READ_ONLY()
@@ -817,6 +858,24 @@ const exitSourceMode = (): void => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.statusbar-remote-image-pill {
+  border: 0;
+  background: var(--color-info-soft, rgb(57 120 184 / 10%));
+  color: var(--color-info-text, #22588f);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.statusbar-remote-image-pill:hover {
+  filter: brightness(0.96);
+}
+
+.statusbar-remote-image-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .statusbar-external-sync {

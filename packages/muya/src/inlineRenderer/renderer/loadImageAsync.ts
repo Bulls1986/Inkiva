@@ -207,6 +207,13 @@ export default function loadImageAsync(
     ownerRoot: HTMLElement | null = null,
 ) {
     const { src, isUnknownType } = imageInfo;
+    if (src && this.muya?.options?.shouldBlockRemoteImage?.(src)) {
+        return {
+            id: getUniqueId(),
+            isSuccess: false,
+            isBlocked: true,
+        };
+    }
     let id: string;
     let isSuccess: boolean | undefined;
     let url: string | undefined;

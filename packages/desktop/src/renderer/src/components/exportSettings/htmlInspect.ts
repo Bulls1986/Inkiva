@@ -77,6 +77,21 @@ export const buildHtmlExportInspectRequest = (
   }
 }
 
+export const countRemoteImagesInMarkdown = (markdown: string): number => {
+  if (!markdown) return 0
+  const refs = extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
+    resolveLocalImageSrc(raw)
+  )
+  const uniqueRemote = new Set<string>()
+  for (const ref of refs) {
+    const candidate = (ref.sourceIdentity || ref.rawSrc || '').trim()
+    if (/^https?:\/\//i.test(candidate)) {
+      uniqueRemote.add(candidate)
+    }
+  }
+  return uniqueRemote.size
+}
+
 export const formatHtmlExportBytes = (bytes: number): string => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
   if (bytes < 1024) return `${Math.round(bytes)} B`

@@ -2,7 +2,7 @@ import type { Muya } from '../../../muya';
 import type { IHtmlBlockState, TState } from '../../../state/types';
 import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../../config';
 import { sanitize } from '../../../utils';
-import { getImageSrc } from '../../../utils/image';
+import { createRemoteImageBlockedInfo, getImageSrc } from '../../../utils/image';
 import logger from '../../../utils/logger';
 import Parent from '../../base/parent';
 
@@ -171,9 +171,39 @@ class HTMLPreview extends Parent {
             const imgs = doc.documentElement.querySelectorAll('img');
 
             for (const img of imgs) {
-                const src = img.getAttribute('src')!;
+                const src = img.getAttribute('src') ?? '';
                 const imageSrc = getImageSrc(src);
-                img.setAttribute('src', imageSrc.src);
+                const resolvedSrc = imageSrc.src;
+                if (resolvedSrc && this.muya.options?.shouldBlockRemoteImage?.(resolvedSrc)) {
+                    const info = createRemoteImageBlockedInfo(
+                        resolvedSrc,
+                        img.getAttribute('alt') ?? '',
+                        this.muya.i18n.t('Remote image blocked'),
+                    );
+                    this.muya.eventCenter?.emit('remote-image-blocked', {
+                        src: info.src,
+                        alt: info.alt,
+                        host: info.host,
+                    });
+                    const placeholder = doc.createElement('span');
+                    placeholder.className = 'mu-image-blocked-placeholder';
+                    placeholder.setAttribute('data-blocked-remote-src', info.src);
+                    placeholder.setAttribute('data-testid', 'remote-image-placeholder');
+                    placeholder.setAttribute('title', info.src);
+
+                    const badge = doc.createElement('span');
+                    badge.className = 'mu-image-blocked-badge';
+                    badge.textContent = info.blockedLabel;
+
+                    const label = doc.createElement('span');
+                    label.className = 'mu-image-blocked-label';
+                    label.textContent = info.placeholderLabel;
+
+                    placeholder.append(badge, label);
+                    img.replaceWith(placeholder);
+                    continue;
+                }
+                img.setAttribute('src', resolvedSrc);
             }
 
             this.domNode!.innerHTML

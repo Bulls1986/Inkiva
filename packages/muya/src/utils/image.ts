@@ -248,3 +248,39 @@ export function correctImageSrc(src: string) {
 
     return src;
 }
+
+export interface IRemoteImageBlockedInfo {
+    src: string;
+    alt: string;
+    host: string;
+    placeholderLabel: string;
+    blockedLabel: string;
+}
+
+export function createRemoteImageBlockedInfo(
+    src: string,
+    alt: string,
+    blockedLabel: string,
+): IRemoteImageBlockedInfo {
+    let host = src;
+    try {
+        host = new URL(src).hostname || src;
+    }
+    catch {
+        // Keep raw src fallback if URL parsing fails
+    }
+    const cleanAlt = alt
+        ? alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '').trim()
+        : '';
+    const placeholderLabel = cleanAlt
+        ? `${cleanAlt} (${host})`
+        : host;
+
+    return {
+        src,
+        alt: cleanAlt,
+        host,
+        placeholderLabel,
+        blockedLabel,
+    };
+}

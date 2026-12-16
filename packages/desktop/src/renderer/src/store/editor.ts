@@ -175,6 +175,7 @@ interface ExportPayload {
   pageOptions?: PageOptions
   reuseLastPath?: boolean
   selfContained?: boolean
+  blockRemoteImages?: boolean
 }
 
 interface AutoSavePayload {
@@ -251,6 +252,9 @@ export interface EditorState {
   headingCollapseBySlug: Record<string, { collapsed: boolean; collapsible: boolean }>
   batchReplaceProtectedTabIds: Record<string, number>
   readOnlyBlockedHintTabId: string | null
+  temporarilyAllowedRemoteImageTabs: Record<string, boolean>
+  blockedRemoteImagesByTab: Record<string, Array<{ src: string; alt?: string; host: string }>>
+  dismissedRemoteImageBannerByTab: Record<string, boolean>
   externalSyncNotice: {
     tabId: string
     pathname: string
@@ -332,6 +336,9 @@ export const useEditorStore = defineStore('editor', {
     headingCollapseBySlug: {},
     batchReplaceProtectedTabIds: {},
     readOnlyBlockedHintTabId: null,
+    temporarilyAllowedRemoteImageTabs: {},
+    blockedRemoteImagesByTab: {},
+    dismissedRemoteImageBannerByTab: {},
     externalSyncNotice: null
   }),
 
@@ -2134,6 +2141,7 @@ export const useEditorStore = defineStore('editor', {
         autosaveQueue.cancel(file.id)
         documentRevisionSnapshots.release(file.id)
         delete this.durabilityByTabId[file.id]
+        this.revokeRemoteImageTabSession(file.id)
       }
 
       this.updateTabIdToIndex() // Update before sending it out to prevent stale mappings.
@@ -2319,6 +2327,7 @@ export const useEditorStore = defineStore('editor', {
         autosaveQueue.cancel(id)
         this.tabs.splice(index, 1)
         delete this.durabilityByTabId[id]
+        this.revokeRemoteImageTabSession(id)
         this.pinnedTabIds = this.pinnedTabIds.filter((tabId) => tabId !== id)
         if (this.currentFile?.id === id) {
           this.currentFile = null
@@ -2996,7 +3005,7 @@ export const useEditorStore = defineStore('editor', {
       )
     },
 
-    EXPORT({ type, content, pageOptions, reuseLastPath, selfContained }: ExportPayload): void {
+    EXPORT({ type, content, pageOptions, reuseLastPath, selfContained, blockRemoteImages }: ExportPayload): void {
       if (this.currentFile === null) return
 
       let title = ''
@@ -3023,7 +3032,8 @@ export const useEditorStore = defineStore('editor', {
         pathname,
         pageOptions: pageOptions ?? {},
         reuseLastPath: reuseLastPath ?? false,
-        selfContained: Boolean(selfContained)
+        selfContained: Boolean(selfContained),
+        blockRemoteImages: Boolean(blockRemoteImages)
       })
     },
 
@@ -3141,6 +3151,80 @@ export const useEditorStore = defineStore('editor', {
         readOnlyBlockedHintTimer = null
       }
       this.readOnlyBlockedHintTabId = null
+    },
+
+    recordBlockedRemoteImage(tabId: string, item: { src: string; alt?: string; host: string }): void {
+      if (!tabId || !item.src) return
+      const existing = this.blockedRemoteImagesByTab[tabId] ?? []
+      if (existing.some((entry) => entry.src === item.src)) return
+      this.blockedRemoteImagesByTab = {
+        ...this.blockedRemoteImagesByTab,
+        [tabId]: [...existing, item]
+      }
+    },
+
+    clearBlockedRemoteImages(tabId: string): void {
+      if (!tabId || !this.blockedRemoteImagesByTab[tabId]) return
+      const next = { ...this.blockedRemoteImagesByTab }
+      delete next[tabId]
+      this.blockedRemoteImagesByTab = next
+    },
+
+    allowRemoteImagesForTab(tabId: string): void {
+      if (!tabId) return
+      this.temporarilyAllowedRemoteImageTabs = {
+        ...this.temporarilyAllowedRemoteImageTabs,
+        [tabId]: true
+      }
+      this.reopenRemoteImageBanner(tabId)
+      this.clearBlockedRemoteImages(tabId)
+      window.electron?.ipcRenderer?.send('mt::remote-image-guard-set-tab-allowed', {
+        tabId,
+        allowed: true
+      })
+    },
+
+    dismissRemoteImageBanner(tabId: string): void {
+      if (!tabId) return
+      this.dismissedRemoteImageBannerByTab = {
+        ...this.dismissedRemoteImageBannerByTab,
+        [tabId]: true
+      }
+    },
+
+    reopenRemoteImageBanner(tabId: string): void {
+      if (!tabId || !this.dismissedRemoteImageBannerByTab[tabId]) return
+      const next = { ...this.dismissedRemoteImageBannerByTab }
+      delete next[tabId]
+      this.dismissedRemoteImageBannerByTab = next
+    },
+
+    revokeRemoteImageTabSession(tabId: string): void {
+      if (!tabId) return
+      if (this.temporarilyAllowedRemoteImageTabs[tabId]) {
+        const next = { ...this.temporarilyAllowedRemoteImageTabs }
+        delete next[tabId]
+        this.temporarilyAllowedRemoteImageTabs = next
+      }
+      this.reopenRemoteImageBanner(tabId)
+      this.clearBlockedRemoteImages(tabId)
+      window.electron?.ipcRenderer?.send('mt::remote-image-guard-revoke-tab', tabId)
+    },
+
+    syncActiveRemoteImageTab(tabId: string | null | undefined): void {
+      window.electron?.ipcRenderer?.send('mt::remote-image-guard-set-active-tab', tabId ?? null)
+    },
+
+    isRemoteImageBlockingActiveForTab(tabId: string | null | undefined): boolean {
+      const preferencesStore = usePreferencesStore()
+      if (!preferencesStore.blockRemoteImages) return false
+      if (tabId && this.temporarilyAllowedRemoteImageTabs[tabId]) return false
+      return true
+    },
+
+    isRemoteImageBlockedForTab(tabId: string | null | undefined, src: string): boolean {
+      if (!this.isRemoteImageBlockingActiveForTab(tabId)) return false
+      return /^https?:\/\//i.test(src)
     },
 
     SHOW_EXTERNAL_SYNC_NOTICE(payload: {

@@ -28,6 +28,98 @@
         :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
+        <div
+          v-if="showBlockedRemoteImagesBanner"
+          class="remote-image-banner remote-image-banner--blocked"
+          data-testid="remote-image-blocked-banner"
+          role="region"
+          :aria-label="t('editor.remoteImagesBlocked.regionLabel')"
+        >
+          <div class="remote-image-banner__main">
+            <span
+              class="remote-image-banner__icon remote-image-banner__icon--info"
+              aria-hidden="true"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 16 16"
+                fill="none"
+              >
+                <path
+                  d="M8 1.5L2.5 3.8v4.1c0 3.3 2.3 5.7 5.5 6.6 3.2-.9 5.5-3.3 5.5-6.6V3.8L8 1.5z"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="remote-image-banner__text">
+              {{ t('editor.remoteImagesBlocked.banner', { count: blockedRemoteImagesCount }) }}
+              <span class="remote-image-banner__meta">
+                {{ t('editor.remoteImagesBlocked.bannerMeta') }}
+              </span>
+            </span>
+          </div>
+          <div class="remote-image-banner__actions">
+            <button
+              type="button"
+              class="remote-image-banner__btn remote-image-banner__btn--primary"
+              data-testid="remote-image-allow-once-btn"
+              @click="handleAllowRemoteImagesOnce"
+            >
+              {{ t('editor.remoteImagesBlocked.allowOnce') }}
+            </button>
+            <button
+              type="button"
+              class="remote-image-banner__dismiss"
+              data-testid="remote-image-banner-dismiss-btn"
+              :aria-label="t('editor.remoteImagesBlocked.dismiss')"
+              :title="t('editor.remoteImagesBlocked.dismissTooltip')"
+              @click="handleDismissRemoteImagesBanner"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+        <div
+          v-else-if="showAllowedRemoteImagesBanner"
+          class="remote-image-banner remote-image-banner--allowed"
+          data-testid="remote-image-allowed-banner"
+          role="status"
+          aria-live="polite"
+        >
+          <div class="remote-image-banner__main">
+            <span
+              class="remote-image-banner__icon"
+              aria-hidden="true"
+            >
+              ✓
+            </span>
+            <span class="remote-image-banner__text">
+              {{ t('editor.remoteImagesBlocked.allowedBanner') }}
+            </span>
+          </div>
+          <div class="remote-image-banner__actions">
+            <button
+              type="button"
+              class="remote-image-banner__btn remote-image-banner__btn--secondary"
+              data-testid="remote-image-restore-block-btn"
+              @click="handleRestoreRemoteImagesBlock"
+            >
+              {{ t('editor.remoteImagesBlocked.restoreBlock') }}
+            </button>
+            <button
+              type="button"
+              class="remote-image-banner__dismiss"
+              data-testid="remote-image-banner-dismiss-btn"
+              :aria-label="t('editor.remoteImagesBlocked.collapse')"
+              @click="handleDismissRemoteImagesBanner"
+            >
+              ×
+            </button>
+          </div>
+        </div>
         <frontmatter-property-bar
           v-if="hasFrontmatterBar"
           :markdown="props.markdown"
@@ -170,7 +262,59 @@ const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
-const { currentFile, tabs, tabLifecycle } = storeToRefs(editorStore)
+const {
+  currentFile,
+  tabs,
+  tabLifecycle,
+  blockedRemoteImagesByTab,
+  temporarilyAllowedRemoteImageTabs,
+  dismissedRemoteImageBannerByTab
+} = storeToRefs(editorStore)
+const { blockRemoteImages } = storeToRefs(preferencesStore)
+
+const isCurrentTabRemoteImagesAllowed = computed(() => {
+  const id = currentFile.value?.id
+  return Boolean(id && blockRemoteImages.value && temporarilyAllowedRemoteImageTabs.value[id])
+})
+
+const isRemoteImageBannerDismissed = computed(() => {
+  const id = currentFile.value?.id
+  return Boolean(id && dismissedRemoteImageBannerByTab.value[id])
+})
+
+const blockedRemoteImagesCount = computed(() => {
+  const id = currentFile.value?.id
+  if (!id || !blockRemoteImages.value || temporarilyAllowedRemoteImageTabs.value[id]) {
+    return 0
+  }
+  return blockedRemoteImagesByTab.value[id]?.length ?? 0
+})
+
+const showBlockedRemoteImagesBanner = computed(
+  () => blockedRemoteImagesCount.value > 0 && !isRemoteImageBannerDismissed.value
+)
+
+const showAllowedRemoteImagesBanner = computed(
+  () => isCurrentTabRemoteImagesAllowed.value && !isRemoteImageBannerDismissed.value
+)
+
+const handleAllowRemoteImagesOnce = () => {
+  const id = currentFile.value?.id
+  if (!id) return
+  editorStore.allowRemoteImagesForTab(id)
+}
+
+const handleRestoreRemoteImagesBlock = () => {
+  const id = currentFile.value?.id
+  if (!id) return
+  editorStore.revokeRemoteImageTabSession(id)
+}
+
+const handleDismissRemoteImagesBanner = () => {
+  const id = currentFile.value?.id
+  if (!id) return
+  editorStore.dismissRemoteImageBanner(id)
+}
 const { splitEditor, splitTabId, splitMode, splitSyncScroll, splitRatio } = storeToRefs(layoutStore)
 const splitPaneRef = ref<{
   setSourceScrollRatio: (ratio: number) => void
@@ -821,5 +965,130 @@ const activateSecondary = (): void => {
   border-radius: var(--radius-md, 6px);
   pointer-events: none;
   z-index: var(--z-floating, 100);
+}
+
+.remote-image-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  border-bottom: 1px solid var(--border-subtle, #E7E9ED);
+  font-family: var(--font-family-ui, system-ui, sans-serif);
+  font-size: var(--font-ui-sm, 12px);
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.remote-image-banner--blocked {
+  border-left: 3px solid var(--color-info, #3978b8);
+  background: var(--surface-elevated, #ffffff);
+  color: var(--text-primary, #1f2329);
+}
+
+.remote-image-banner--allowed {
+  border-left: 3px solid var(--color-success, #1f9d62);
+  background: var(--color-success-soft, rgb(31 157 98 / 10%));
+  color: var(--color-success-text, #16794b);
+}
+
+.remote-image-banner__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  flex: 1;
+}
+
+.remote-image-banner__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.remote-image-banner__icon--info {
+  color: var(--color-info, #3978b8);
+}
+
+.remote-image-banner__text {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-image-banner__meta {
+  color: var(--text-secondary, #59636e);
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+.remote-image-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.remote-image-banner__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm, 4px);
+  font-size: var(--font-ui-sm, 12px);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--motion-fast, 120ms), border-color var(--motion-fast, 120ms);
+}
+
+.remote-image-banner__btn:focus-visible,
+.remote-image-banner__dismiss:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.remote-image-banner__btn--primary {
+  background: var(--color-accent-solid, #0B63E5);
+  color: #ffffff;
+  border: 1px solid var(--color-accent-solid, #0B63E5);
+}
+
+.remote-image-banner__btn--primary:hover {
+  background: var(--color-accent-solid-hover, #0959D0);
+  border-color: var(--color-accent-solid-hover, #0959D0);
+}
+
+.remote-image-banner__btn--secondary {
+  background: var(--surface-editor, #ffffff);
+  color: var(--text-primary, #1f2329);
+  border: 1px solid var(--border-default, #DADDE3);
+}
+
+.remote-image-banner__btn--secondary:hover {
+  background: var(--surface-hover, #F0F2F5);
+}
+
+.remote-image-banner__dismiss {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--icon-secondary, #7b8794);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.remote-image-banner__dismiss:hover {
+  background: var(--surface-hover, #F0F2F5);
+  color: var(--icon-primary, #3d4650);
 }
 </style>

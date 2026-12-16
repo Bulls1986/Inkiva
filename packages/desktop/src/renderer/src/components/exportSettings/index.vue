@@ -1128,6 +1128,7 @@ import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import type { HtmlExportAssetAnomalyKind, HtmlExportInspectResult } from '@shared/types/htmlExport'
 import {
   buildHtmlExportInspectRequest,
+  countRemoteImagesInMarkdown,
   formatHtmlExportBytes,
   getHtmlExportMarkdown
 } from './htmlInspect'
@@ -1140,6 +1141,33 @@ const exportThemesDocUrl = 'https://marktext.me/docs/export-themes'
 const previewState = pdfPreviewSession.state
 const isPdf = computed(() => exportType.value === 'pdf')
 const isLongPng = computed(() => exportType.value === 'longPng')
+
+const isRemoteImageBlockingActive = computed(() => {
+  const tabId = editorStore.currentFile?.id
+  if (tabId) {
+    return editorStore.isRemoteImageBlockingActiveForTab(tabId)
+  }
+  return Boolean(preferencesStore.blockRemoteImages)
+})
+
+const exportBlockedRemoteImageCount = computed(() => {
+  const tabId = editorStore.currentFile?.id
+  if (
+    !tabId ||
+    !preferencesStore.blockRemoteImages ||
+    editorStore.temporarilyAllowedRemoteImageTabs[tabId] ||
+    remoteImagePolicy.value === 'allow-once'
+  ) {
+    return 0
+  }
+  const editorBlockedCount = editorStore.blockedRemoteImagesByTab[tabId]?.length ?? 0
+  const inspectRemoteCount = htmlInspectResult.value
+    ? htmlInspectResult.value.anomalies.filter((item) => item.kind === 'remote').length
+    : 0
+  const sourceMarkdown = getHtmlExportMarkdown(editorStore.currentFile?.markdown ?? '')
+  const sourceRemoteCount = countRemoteImagesInMarkdown(sourceMarkdown)
+  return Math.max(editorBlockedCount, inspectRemoteCount, sourceRemoteCount)
+})
 
 const resolveThemeModeFromPreferences = (): ImageExportThemeMode => {
   const themeName = String(preferencesStore.theme || '').toLowerCase()
@@ -1670,7 +1698,8 @@ const remoteMissingImages = computed<PdfPreviewMissingImageSummary[]>(() =>
 )
 
 const hasPrivacyBlockedImages = computed(() =>
-  remoteMissingImages.value.some((item) => item.reason === 'privacy-blocked')
+  remoteMissingImages.value.some((item) => item.reason === 'privacy-blocked') ||
+  exportBlockedRemoteImageCount.value > 0
 )
 
 const htmlRemoteAnomaliesCount = computed(() => {
@@ -1682,19 +1711,25 @@ const showRemoteImageWarning = computed(() => {
   if (remoteWarningDismissed.value) return false
   if (isPdf.value) {
     return (
-      (previewState.status === 'ready' || previewState.status === 'saved') &&
-      remoteMissingImages.value.length > 0
+      ((previewState.status === 'ready' || previewState.status === 'saved') &&
+        remoteMissingImages.value.length > 0) ||
+      exportBlockedRemoteImageCount.value > 0
     )
   }
   if (exportType.value === 'styledHtml' && selfContainedHtml.value) {
-    return htmlRemoteAnomaliesCount.value > 0
+    return htmlRemoteAnomaliesCount.value > 0 || exportBlockedRemoteImageCount.value > 0
   }
   return false
 })
 
-const remoteUnloadedCount = computed(() =>
-  isPdf.value ? remoteMissingImages.value.length : htmlRemoteAnomaliesCount.value
-)
+const remoteUnloadedCount = computed(() => {
+  if (isPdf.value) {
+    return previewState.status === 'ready' || previewState.status === 'saved'
+      ? Math.max(remoteMissingImages.value.length, exportBlockedRemoteImageCount.value)
+      : exportBlockedRemoteImageCount.value
+  }
+  return Math.max(htmlRemoteAnomaliesCount.value, exportBlockedRemoteImageCount.value)
+})
 
 const remoteWarningTitle = computed(() => {
   if (hasPrivacyBlockedImages.value) {
@@ -1729,6 +1764,10 @@ const handleRemoteWarningPrimaryAction = () => {
   if (remotePrimaryActionDisabled.value) return
   if (hasPrivacyBlockedImages.value) {
     remoteImagePolicy.value = 'allow-once'
+    const tabId = editorStore.currentFile?.id
+    if (tabId) {
+      editorStore.allowRemoteImagesForTab(tabId)
+    }
   }
   if (isPdf.value) {
     handleGeneratePreview()
@@ -1789,7 +1828,8 @@ const collectOptions = (): Record<string, unknown> => {
     theme: theme.value === 'default' ? null : theme.value,
     tocTitle: tocTitle.value,
     tocIncludeTopHeading: tocIncludeTopHeading.value,
-    remoteImagePolicy: remoteImagePolicy.value
+    remoteImagePolicy: remoteImagePolicy.value,
+    blockRemoteImages: isRemoteImageBlockingActive.value && remoteImagePolicy.value !== 'allow-once'
   }
 
   if (!isPrintable.value) {
@@ -2006,6 +2046,11 @@ const runQuickPdfExport = async (fromMenu: boolean): Promise<void> => {
     }
   } else if (hasInvalidMargin.value) {
     activeName.value = 'page'
+    return
+  }
+
+  if (exportBlockedRemoteImageCount.value > 0) {
+    openPdfDialogFallback()
     return
   }
 
@@ -2864,6 +2909,8 @@ const loadThemesFromDisk = async () => {
 .export-segmented,
 .long-png-segmented {
   display: inline-flex;
+  width: 100%;
+  box-sizing: border-box;
   gap: 4px;
   padding: 3px;
   border-radius: 8px;

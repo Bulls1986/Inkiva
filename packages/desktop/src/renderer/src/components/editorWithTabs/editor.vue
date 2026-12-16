@@ -577,6 +577,7 @@ const {
   imagePromptRenameOnPaste,
   showImageCaption,
   fallbackImageCaptionToAlt,
+  blockRemoteImages,
   theme,
   sequenceTheme,
   hideScrollbar,
@@ -2273,6 +2274,29 @@ watch([showImageCaption, fallbackImageCaptionToAlt], ([showCaption, fallbackAlt]
   }
 })
 
+watch(
+  [
+    blockRemoteImages,
+    () => currentFile.value?.id ?? null,
+    () => {
+      const id = currentFile.value?.id
+      return id ? Boolean(editorStore.temporarilyAllowedRemoteImageTabs[id]) : false
+    }
+  ],
+  ([blockedPref, tabId, tabAllowed], [prevBlockedPref, _prevTabId, prevTabAllowed]) => {
+    if (blockedPref || prevBlockedPref) {
+      editorStore.syncActiveRemoteImageTab(tabId)
+    }
+    if (tabId && (!blockedPref || tabAllowed)) {
+      editorStore.clearBlockedRemoteImages(tabId)
+    }
+    if (editor.value && (blockedPref !== prevBlockedPref || tabAllowed !== prevTabAllowed)) {
+      editor.value.invalidateImageCache()
+    }
+  },
+  { immediate: true }
+)
+
 watch(autoCheck, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     editor.value.setOptions({ autoCheck: value })
@@ -3240,7 +3264,8 @@ const handleExport = async (options: unknown) => {
           type,
           content,
           reuseLastPath: opts.reuseLastPath,
-          selfContained: opts.selfContained !== false
+          selfContained: opts.selfContained !== false,
+          blockRemoteImages: editorStore.isRemoteImageBlockingActiveForTab(currentFile.value?.id)
         })
       } catch (err) {
         log.error('Failed to export document:', err)
@@ -4880,6 +4905,8 @@ onMounted(() => {
     hideLinkPopup: hideLinkPopup.value,
     showImageCaption: showImageCaption.value,
     fallbackImageCaptionToAlt: fallbackImageCaptionToAlt.value,
+    shouldBlockRemoteImage: (src: string) =>
+      editorStore.isRemoteImageBlockedForTab(currentFile.value?.id, src),
     autoCheck: autoCheck.value,
     autoNumberingHeadings: editorAutoNumberingHeadings.value === true,
     sequenceTheme: sequenceTheme.value,
@@ -4985,6 +5012,17 @@ onMounted(() => {
     documentId: performanceDocumentId
   })
   editor.value = muya
+  muya.eventCenter.on('remote-image-blocked', (payload: unknown) => {
+    const tabId = currentFile.value?.id
+    if (!tabId || !payload || typeof payload !== 'object') return
+    const item = payload as { src?: unknown; alt?: unknown; host?: unknown }
+    if (typeof item.src !== 'string' || !item.src) return
+    editorStore.recordBlockedRemoteImage(tabId, {
+      src: item.src,
+      ...(typeof item.alt === 'string' && item.alt ? { alt: item.alt } : {}),
+      host: typeof item.host === 'string' && item.host ? item.host : item.src
+    })
+  })
   watch(
     () => Boolean(currentFile.value?.isReadOnly),
     (isReadOnly) => {

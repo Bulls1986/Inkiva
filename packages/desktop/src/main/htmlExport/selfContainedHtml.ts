@@ -236,6 +236,27 @@ const buildMissingImagePlaceholder = (rawSrc: string, alt: string, baseDir?: str
   )
 }
 
+const buildBlockedRemoteImagePlaceholder = (rawSrc: string, alt: string): string => {
+  let host = rawSrc
+  try {
+    host = new URL(rawSrc).hostname || rawSrc
+  } catch {
+    // Keep rawSrc fallback if URL parsing fails
+  }
+  const cleanAlt = alt.trim()
+  const label = cleanAlt ? `${cleanAlt} (${host})` : host
+  const escapedLabel = escapeHtmlAttrOrText(label)
+  const escapedSrc = escapeHtmlAttrOrText(rawSrc)
+  return (
+    `<span class="inkiva-blocked-remote-image" role="img" aria-label="Remote image blocked: ${escapedLabel}" ` +
+    `data-blocked-remote-src="${escapedSrc}" title="${escapedSrc}" ` +
+    'style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;' +
+    'border:1px dashed #9aa4b2;border-radius:6px;background-color:#f6f8fa;color:#57606a;' +
+    'font-size:12px;line-height:1.4;">' +
+    `Remote image blocked: ${escapedLabel}</span>`
+  )
+}
+
 export const streamFileAsBase64 = async(
   filePath: string,
   writeAscii: (chunk: string) => Promise<void>
@@ -277,6 +298,7 @@ export interface WriteSelfContainedHtmlOptions {
   html: string
   selfContained: boolean
   baseDir?: string | null
+  blockRemoteImages?: boolean
 }
 
 export interface WriteSelfContainedHtmlResult {
@@ -326,7 +348,7 @@ const writeSegmentsAtomically = async(
 export const writeSelfContainedHtmlFile = async(
   options: WriteSelfContainedHtmlOptions
 ): Promise<WriteSelfContainedHtmlResult> => {
-  const { filePath, html, selfContained, baseDir = null } = options
+  const { filePath, html, selfContained, baseDir = null, blockRemoteImages = false } = options
   if (!selfContained) {
     const dir = path.dirname(filePath)
     if (!isDirectory(dir)) {
@@ -374,10 +396,14 @@ export const writeSelfContainedHtmlFile = async(
           displayPath: candidate.url,
           reason: 'remote-image'
         })
-        candidateParts.push({
-          segments: [{ kind: 'text', value: candidate.url }],
-          descriptor: candidate.descriptor
-        })
+        if (blockRemoteImages) {
+          modified = true
+        } else {
+          candidateParts.push({
+            segments: [{ kind: 'text', value: candidate.url }],
+            descriptor: candidate.descriptor
+          })
+        }
         continue
       }
       if (isInlineDataUri(candidate.url)) {
@@ -483,6 +509,16 @@ export const writeSelfContainedHtmlFile = async(
           displayPath: rawSrc,
           reason: 'remote-image'
         })
+        if (blockRemoteImages) {
+          const altAttr = extractAttrValue(token, 'alt')
+          segments.push({ kind: 'text', value: html.slice(cursor, match.index) })
+          segments.push({
+            kind: 'text',
+            value: buildBlockedRemoteImagePlaceholder(rawSrc, altAttr?.value ?? '')
+          })
+          cursor = TOKEN_RE.lastIndex
+          continue
+        }
       }
 
       if (srcAttr && rawSrc && !isRemoteHttpUrl(rawSrc) && !isInlineDataUri(rawSrc)) {

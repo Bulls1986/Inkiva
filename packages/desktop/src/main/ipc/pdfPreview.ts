@@ -156,7 +156,8 @@ const createIsolatedPrintPage = (pageOptions?: PdfPageSizeOptions): PdfPrintPage
         webContentsId: win.webContents.id,
         router: getPrintPartitionRouter(),
         mkdir: (dirPath) => fs.mkdir(dirPath, { recursive: true }),
-        writeFile: (filePath, content) => fs.writeFile(filePath, content, 'utf8')
+        writeFile: (filePath, content) => fs.writeFile(filePath, content, 'utf8'),
+        blockRemoteImages: Boolean(loadOptions?.blockRemoteImages) && loadOptions?.remoteImagePolicy !== 'allow-once'
       })
       const { articleHtml, allowedPaths } = prepared
       registration = prepared.registration

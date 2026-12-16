@@ -3,6 +3,7 @@
   "autoSaveDelay": 5000,
   "autoReloadOnExternalChange": true,
   "openFilesReadOnlyByDefault": false,
+  "blockRemoteImages": false,
   "titleBarStyle": "custom",
   "openFilesInNewWindow": false,
   "sidebarOpenMode": "newTab",

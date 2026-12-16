@@ -137,5 +137,6 @@ export const ja = {
         'Go to': '移動して編集 →',
         'Create': '作成',
         'Line': '行',
+        'Remote image blocked': 'リモート画像をブロック済み',
     },
 };

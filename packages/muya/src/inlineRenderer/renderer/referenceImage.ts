@@ -1,7 +1,7 @@
 import type { ISyntaxRenderOptions, ReferenceImageToken } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
-import { getImageSrc } from '../../utils/image';
+import { createRemoteImageBlockedInfo, getImageSrc } from '../../utils/image';
 
 // reference_image
 export default function referenceImage(
@@ -32,7 +32,8 @@ export default function referenceImage(
     let isViewportLazy;
     let resolvedSrc: string | undefined;
     let selector;
-    if (src) {
+    const isRemoteBlocked = Boolean(src && this.muya.options?.shouldBlockRemoteImage?.(src));
+    if (src && !isRemoteBlocked) {
         ({ id, isSuccess, url: resolvedSrc, isViewportLazy } = this.loadImageAsync(
             imageSrc,
             { alt },
@@ -59,6 +60,30 @@ export default function referenceImage(
                 attrs: { 'data-image-lazy': 'pending' },
             }
         : {};
+    if (isRemoteBlocked) {
+        const { i18n } = this.muya;
+        const info = createRemoteImageBlockedInfo(src, alt, i18n.t('Remote image blocked'));
+        this.muya?.eventCenter?.emit('remote-image-blocked', {
+            src: info.src,
+            alt: info.alt,
+            host: info.host,
+        });
+        selector += '.mu-image-blocked';
+        return [
+            h(selector, wrapperData, tag),
+            h(`span.mu-image-blocked-placeholder.${CLASS_NAMES.MU_COPY_REMOVE}`, {
+                attrs: {
+                    'data-blocked-remote-src': info.src,
+                    'data-testid': 'remote-image-placeholder',
+                    'title': info.src,
+                },
+            }, [
+                h('span.mu-image-blocked-badge', info.blockedLabel),
+                h('span.mu-image-blocked-label', info.placeholderLabel),
+            ]),
+        ];
+    }
+
     if (isSuccess)
         selector += `.${className}`;
     else if (isViewportLazy)

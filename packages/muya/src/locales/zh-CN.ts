@@ -137,5 +137,6 @@ export const zhCN = {
         'Go to': '跳转并编辑 →',
         'Create': '创建定义',
         'Line': '行',
+        'Remote image blocked': '已拦截远端图片',
     },
 };

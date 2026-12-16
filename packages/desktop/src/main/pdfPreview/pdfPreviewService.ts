@@ -517,7 +517,7 @@ export class PdfPreviewService {
             ...(request.missingLabel ? { missingLabel: request.missingLabel } : {}),
             ...(request.knownDimensions ? { knownDimensions: request.knownDimensions } : {}),
             ...(request.remoteImagePolicy ? { remoteImagePolicy: request.remoteImagePolicy } : {}),
-            ...(request.blockRemoteImages ? { blockRemoteImages: request.blockRemoteImages } : {}),
+            ...(request.blockRemoteImages ? { blockRemoteImages: true } : {}),
             ...(expectedImageSources && expectedImageSources.length > 0
               ? { expectedImageSources }
               : {})
