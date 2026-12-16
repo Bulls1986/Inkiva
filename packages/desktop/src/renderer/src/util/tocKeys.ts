@@ -2,6 +2,8 @@ export interface KeyedTocNode {
   key: string
   label: unknown
   slug: unknown
+  lvl?: number | null
+  blockIndex?: number
   children: KeyedTocNode[]
 }
 
@@ -9,6 +11,8 @@ interface TocLike {
   label?: unknown
   slug?: unknown
   githubSlug?: unknown
+  lvl?: number | null
+  blockIndex?: unknown
   children?: TocLike[]
 }
 
@@ -30,6 +34,10 @@ export function deriveKeyedToc(nodes: TocLike[]): KeyedTocNode[] {
         key: count === 0 ? base : `${base}-${count}`,
         label: node.label,
         slug: node.slug,
+        ...(typeof node.lvl === 'number' || node.lvl === null ? { lvl: node.lvl } : {}),
+        ...(typeof node.blockIndex === 'number' && Number.isInteger(node.blockIndex)
+          ? { blockIndex: node.blockIndex }
+          : {}),
         children: assign(node.children ?? [])
       }
     })

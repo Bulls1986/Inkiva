@@ -288,6 +288,11 @@ export type BusEvents = {
   'view:navigate-back': undefined
   'view:navigate-forward': undefined
   'view:set-heading-collapsed': { slug: string; collapsed: boolean }
+  'toc:reorder-section': {
+    sourceBlockIndex: number
+    targetBlockIndex: number
+    position: 'before' | 'after'
+  }
   'view:slideshow-start': { fromCursor?: boolean } | undefined
   'view:slideshow-stop': undefined
   'view:toggle-view-entry': ViewEntry

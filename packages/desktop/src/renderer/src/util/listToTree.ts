@@ -16,6 +16,7 @@ export interface TreeNode<T extends ListItem = ListItem> {
   label: unknown
   slug: unknown
   githubSlug: unknown
+  blockIndex?: number
   children: Array<TreeNode<T>>
 }
 
@@ -25,6 +26,7 @@ class Node<T extends ListItem> implements TreeNode<T> {
   label: unknown
   slug: unknown
   githubSlug: unknown
+  blockIndex?: number
   children: Array<TreeNode<T>>
 
   constructor(item: {
@@ -33,8 +35,9 @@ class Node<T extends ListItem> implements TreeNode<T> {
     content?: unknown
     slug?: unknown
     githubSlug?: unknown
+    blockIndex?: unknown
   }) {
-    const { parent, lvl, content, slug, githubSlug } = item
+    const { parent, lvl, content, slug, githubSlug, blockIndex } = item
     this.parent = parent
     this.lvl = lvl
     this.label = content
@@ -42,6 +45,9 @@ class Node<T extends ListItem> implements TreeNode<T> {
     // Carried through for the TOC: a content-derived id that, unlike `slug`
     // (a per-render object id), survives a document reload / tab switch (#3791).
     this.githubSlug = githubSlug
+    if (typeof blockIndex === 'number' && Number.isInteger(blockIndex) && blockIndex >= 0) {
+      this.blockIndex = blockIndex
+    }
     this.children = []
   }
 

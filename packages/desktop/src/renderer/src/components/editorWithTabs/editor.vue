@@ -3690,6 +3690,46 @@ const handleSetHeadingCollapsed = ({ slug, collapsed }: { slug: string; collapse
   editor.value?.setHeadingCollapsed(slug, collapsed)
 }
 
+const handleReorderHeadingSection = ({
+  sourceBlockIndex,
+  targetBlockIndex,
+  position
+}: {
+  sourceBlockIndex: number
+  targetBlockIndex: number
+  position: 'before' | 'after'
+}) => {
+  const instance = editor.value
+  if (!instance || sourceCode.value || currentFile.value?.isReadOnly) {
+    return
+  }
+  const result = instance.moveHeadingSection(sourceBlockIndex, targetBlockIndex, position)
+  if (!result?.moved) {
+    return
+  }
+
+  editorStore.UPDATE_TOC(instance.getTOC(), true)
+  const movedItem = editorStore.listToc.find((item) => item.blockIndex === result.nextHeadingIndex)
+  const movedSlug = typeof movedItem?.slug === 'string' ? movedItem.slug : null
+  if (movedSlug) {
+    editorStore.UPDATE_ACTIVE_TOC(movedSlug)
+  }
+
+  nextTick(() => {
+    const container = getScrollContainer()
+    if (!container) return
+    if (documentGeometry.revealBlock(result.nextHeadingIndex, { viewportOffset: 120 })) {
+      return
+    }
+    const targetEl = movedSlug
+      ? resolveTocHeadingElement(container, editorStore.listToc, movedSlug)
+      : null
+    if (targetEl) {
+      scrollElementIntoView(targetEl, 200, 120)
+    }
+  })
+}
+
 const handleDialogTableConfirm = () => {
   dialogTableVisible.value = false
   editor.value && editor.value.createTable(tableChecker)
@@ -5244,6 +5284,7 @@ onMounted(() => {
   registerBusHandler('view:fold-all', handleFoldAllSections)
   registerBusHandler('view:unfold-all', handleUnfoldAllSections)
   registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
+  registerBusHandler('toc:reorder-section', handleReorderHeadingSection)
   registerBusHandler('view:navigate-back', () => {
     handleNavigateHistory('back').catch(() => undefined)
   })
