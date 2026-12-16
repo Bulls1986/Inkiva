@@ -31,6 +31,7 @@ export interface PreferencesState {
   autoSaveDelay: number
   autoReloadOnExternalChange: boolean
   openFilesReadOnlyByDefault: boolean
+  blockRemoteImages: boolean
   titleBarStyle: TitleBarStyle | string
   openFilesInNewWindow: boolean
   sidebarOpenMode: 'newTab' | 'replaceCurrent'
@@ -171,6 +172,7 @@ export const usePreferencesStore = defineStore('preferences', {
     autoSaveDelay: 5000,
     autoReloadOnExternalChange: true,
     openFilesReadOnlyByDefault: false,
+    blockRemoteImages: false,
     titleBarStyle: 'custom',
     openFilesInNewWindow: false,
     sidebarOpenMode: 'newTab',

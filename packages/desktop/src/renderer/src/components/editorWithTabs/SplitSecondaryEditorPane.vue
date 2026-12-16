@@ -41,10 +41,23 @@ const mountEditor = (): void => {
     autoPairMarkdownSyntax: preferencesStore.autoPairMarkdownSyntax,
     autoPairQuote: preferencesStore.autoPairQuote,
     showImageCaption: preferencesStore.showImageCaption,
-    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
+    fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt,
+    shouldBlockRemoteImage: (src: string) =>
+      editorStore.isRemoteImageBlockedForTab(props.file.id, src)
   })
   instance.locale(preferencesStore.language === 'zh-CN' ? zhCN : en)
   instance.init()
+  instance.eventCenter.on('remote-image-blocked', (payload: unknown) => {
+    const tabId = props.file.id
+    if (!tabId || !payload || typeof payload !== 'object') return
+    const item = payload as { src?: unknown; alt?: unknown; host?: unknown }
+    if (typeof item.src !== 'string' || !item.src) return
+    editorStore.recordBlockedRemoteImage(tabId, {
+      src: item.src,
+      ...(typeof item.alt === 'string' && item.alt ? { alt: item.alt } : {}),
+      host: typeof item.host === 'string' && item.host ? item.host : item.src
+    })
+  })
   instance.on('json-change', () => {
     if (applyingExternal || props.file.isReadOnly) return
     const nextMarkdown = instance.getMarkdown()
@@ -87,6 +100,24 @@ watch(
   () => Boolean(props.file.isReadOnly),
   (nextReadOnly) => {
     muyaInstance.value?.setReadOnly(nextReadOnly)
+  }
+)
+
+watch(
+  [
+    () => preferencesStore.blockRemoteImages,
+    () => Boolean(editorStore.temporarilyAllowedRemoteImageTabs[props.file.id])
+  ],
+  ([blockedPref, tabAllowed], [prevBlockedPref, prevTabAllowed]) => {
+    if (!blockedPref || tabAllowed) {
+      editorStore.clearBlockedRemoteImages(props.file.id)
+    }
+    if (
+      muyaInstance.value &&
+      (blockedPref !== prevBlockedPref || tabAllowed !== prevTabAllowed)
+    ) {
+      muyaInstance.value.invalidateImageCache()
+    }
   }
 )
 

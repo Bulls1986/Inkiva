@@ -205,6 +205,8 @@
     "externalSyncNotice": "已同步外部变更",
     "viewDiff": "查看差异",
     "dismiss": "关闭",
+    "remoteImagesBlockedPill": "🛡 已阻止 {count} 张远端图 · 查看",
+    "remoteImagesBlockedTooltip": "点击重新展开顶部远端图片放行条",
     "sourceLabel": "源码",
     "focusLabel": "专注",
     "typewriterLabel": "打字机",
@@ -579,6 +581,11 @@
     "showFrontMatter": "显示前置元数据",
     "export": "导出…",
     "quickExportPdf": "沿用上次设置快速导出",
+    "remoteImagesBlocked": {
+      "summary": "当前处于隐私拦截模式，共有 {count} 张远端图片未加载；直接导出将保留占位符。",
+      "continueWithPlaceholders": "继续导出（保留占位）",
+      "allowAndExport": "临时放行并加载后导出"
+    },
     "generatePreview": "生成预览",
     "refreshPreview": "刷新预览",
     "retryPreview": "重试预览",
@@ -757,7 +764,8 @@
         "imageRelativeDirectoryBase": "相对图片的复制位置",
         "imageRelativeDirectoryName": "相对图片文件夹名称",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
-        "openedFilesInSidebar": "是否在侧边栏中显示已打开文件"
+        "openedFilesInSidebar": "是否在侧边栏中显示已打开文件",
+        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
       "noMatches": "当前分类下未找到匹配的设置项",
@@ -783,6 +791,11 @@
         "autoReloadOnExternalChangeNotes": "当外部工具（如 AI 助手）改写磁盘上的干净文档时自动静默刷新并保留本地历史保护点。",
         "openFilesReadOnlyByDefault": "默认以只读方式打开文件",
         "openFilesReadOnlyByDefaultNotes": "新打开的磁盘文档默认锁定为只读防误改，可随时在状态栏或标签页一键解锁。"
+      },
+      "privacy": {
+        "title": "隐私与安全",
+        "blockRemoteImages": "阻止加载远端 http(s) 图片",
+        "blockRemoteImagesNotes": "开启后禁止向远端 http(s) 图片地址发起任何网络请求，改为显示轻量占位符；本地相对/绝对路径图片不受影响。"
       },
       "window": {
         "title": "窗口",
@@ -1522,6 +1535,18 @@
   },
   "editor": {
     "degradedNotice": "大文档模式保留完整正文可编辑；未渲染区域的大纲与语法装饰暂不展开。",
+    "remoteImagesBlocked": {
+      "regionLabel": "远端图片拦截提示",
+      "banner": "已阻止 {count} 张远端图片加载",
+      "bannerMeta": "（仅本次会话生效，不修改源码）",
+      "allowOnce": "仅本次允许加载远端图片",
+      "dismiss": "忽略提示条",
+      "dismissTooltip": "收起提示条（可从底部状态栏重新展开）",
+      "allowedBanner": "已临时允许当前文档加载远端图片，关闭标签后自动恢复拦截",
+      "restoreBlock": "恢复拦截",
+      "collapse": "收起提示条",
+      "placeholderBadge": "已拦截远端图片"
+    },
     "linkCompletion": {
       "title": "插入链接",
       "destination": "链接目标",

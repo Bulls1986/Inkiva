@@ -137,5 +137,6 @@ export const de = {
         'Go to': 'Zur Definition →',
         'Create': 'Erstellen',
         'Line': 'Zeile',
+        'Remote image blocked': 'Externes Bild blockiert',
     },
 };

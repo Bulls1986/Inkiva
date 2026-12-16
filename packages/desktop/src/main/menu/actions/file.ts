@@ -71,13 +71,22 @@ interface ExportPayload {
   title?: string
   reuseLastPath?: boolean
   selfContained?: boolean
+  blockRemoteImages?: boolean
 }
 
 const lastExportTargets = new WeakMap<BrowserWindow, LastExportTarget>()
 
 // Handle the export response from renderer process.
 const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): Promise<void> => {
-  const { type, content, pathname, title, reuseLastPath = false, selfContained = false } = payload
+  const {
+    type,
+    content,
+    pathname,
+    title,
+    reuseLastPath = false,
+    selfContained = false,
+    blockRemoteImages = false
+  } = payload
   const win = BrowserWindow.fromWebContents(e.sender)
   if (!win) {
     return
@@ -125,7 +134,8 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
           filePath: exportedPath,
           html: content,
           selfContained: true,
-          baseDir: pathname ? path.dirname(pathname) : null
+          baseDir: pathname ? path.dirname(pathname) : null,
+          blockRemoteImages: Boolean(blockRemoteImages)
         })
         missingImageCount = result.missingCount
       } else {

@@ -137,5 +137,6 @@ export const zhTW = {
         'Go to': '跳轉並編輯 →',
         'Create': '建立定義',
         'Line': '行',
+        'Remote image blocked': '已攔截遠端圖片',
     },
 };
