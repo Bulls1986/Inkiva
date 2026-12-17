@@ -652,7 +652,15 @@
         "neverDetected": "Jamais détecté",
         "neverSuccessful": "Jamais réussi"
       },
-      "defaultBehavior": "Comportement par défaut après avoir collé ou glissé une image dans Inkiva"
+      "defaultBehavior": "Comportement par défaut après avoir collé ou glissé une image dans Inkiva",
+      "webp": {
+        "title": "Compression WebP automatique",
+        "enable": "Compresser automatiquement les images collées en WebP",
+        "enableHint": "Désactivé par défaut ; convertit PNG/JPEG en WebP léger",
+        "qualityLabel": "Qualité de compression",
+        "maxWidthLabel": "Largeur maximale (px, 0 = sans redimensionner)",
+        "hint": "Préserve la transparence alpha ; les GIF animés et SVG sont ignorés."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1078,6 +1086,29 @@
       "copyBtn": "Copier les détails",
       "copiedBtn": "Copié ✓",
       "closeBtn": "Compris"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Modifier l'image",
+      "localize": "Enregistrer localement",
+      "toBase64": "Convertir en Base64",
+      "extractLocal": "Extraire vers un fichier local",
+      "resetWidth": "Réinitialiser la largeur",
+      "delete": "Supprimer l'image"
+    },
+    "alert": {
+      "offlineGuardTitle": "Mode hors ligne actif",
+      "offlineGuard": "Le mode hors ligne est actif. Autoriser un téléchargement unique depuis {host} ?",
+      "allowOnce": "Autoriser cette fois",
+      "bloatTitle": "Image volumineuse (> 512 Ko)",
+      "bloatWarning": "L'image fait {size}. La conversion en Base64 augmentera le fichier d'environ {estimated}. Continuer ?",
+      "continueConvert": "Convertir quand même"
+    },
+    "feedback": {
+      "localized": "Image enregistrée localement dans {path}",
+      "convertedBase64": "Image convertie en Base64",
+      "extractedLocal": "Image Base64 extraite vers {path}"
     }
   }
 }

@@ -378,7 +378,7 @@ export function isKeyboardEvent(event: Event): event is KeyboardEvent {
 
 // narrowing Event type to MouseEvent.
 export function isMouseEvent(event: Event): event is MouseEvent {
-    return 'x' in event;
+    return 'x' in event || 'clientX' in event;
 }
 
 export function isInputEvent(event: Event): event is InputEvent {

@@ -98,6 +98,12 @@ import {
 } from '@shared/types/batchExport'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
+  IMAGE_LOCALIZE_CHANNELS,
+  type ExtractBase64ImageRequest,
+  type LocalizeRemoteImageRequest,
+  type ReadLocalImageForBase64Request
+} from '@shared/types/imageLocalize'
+import {
   DOCUMENT_EXPORT_CHANNELS,
   type DocumentExportProgress,
   type DocumentExportRequest
@@ -609,6 +615,15 @@ const imageExportAPI = {
   exportLongPng: (request: ImageExportRequest) => invoke('mt::export-long-png', request)
 }
 
+const imageLocalizeAPI = {
+  localizeRemote: (request: LocalizeRemoteImageRequest) =>
+    invoke(IMAGE_LOCALIZE_CHANNELS.localizeRemote, request),
+  readLocalForBase64: (request: ReadLocalImageForBase64Request) =>
+    invoke(IMAGE_LOCALIZE_CHANNELS.readLocalForBase64, request),
+  extractBase64: (request: ExtractBase64ImageRequest) =>
+    invoke(IMAGE_LOCALIZE_CHANNELS.extractBase64, request)
+}
+
 const documentExportAPI = {
   checkPandoc: () => invoke(DOCUMENT_EXPORT_CHANNELS.checkPandoc),
   run: (request: DocumentExportRequest) => invoke(DOCUMENT_EXPORT_CHANNELS.run, request),
@@ -722,6 +737,7 @@ exposeBridgeEntries(
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
+    ['imageLocalize', imageLocalizeAPI],
     ['documentExport', documentExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],

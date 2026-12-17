@@ -652,7 +652,15 @@
         "neverDetected": "감지된 적 없음",
         "neverSuccessful": "성공한 적 없음"
       },
-      "defaultBehavior": "이미지를 Inkiva에 붙여넣거나 드래그한 후의 기본 동작"
+      "defaultBehavior": "이미지를 Inkiva에 붙여넣거나 드래그한 후의 기본 동작",
+      "webp": {
+        "title": "WebP 자동 압축",
+        "enable": "붙여넣은 이미지를 WebP로 자동 압축",
+        "enableHint": "기본값 꺼짐; PNG/JPEG를 가벼운 WebP로 변환합니다",
+        "qualityLabel": "압축 품질",
+        "maxWidthLabel": "최대 너비 (px, 0 = 크기 조절 안 함)",
+        "hint": "알파 투명 채널을 유지하며 애니메이션 GIF 및 벡터 SVG는 자동으로 건너뜁니다."
+      }
     },
     "markdown": {
       "title": "마크다운",
@@ -1078,6 +1086,29 @@
       "copyBtn": "오류 세부 정보 복사",
       "copiedBtn": "복사됨 ✓",
       "closeBtn": "확인"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "이미지 편집",
+      "localize": "로컬에 저장",
+      "toBase64": "Base64로 변환",
+      "extractLocal": "로컬 파일로 추출",
+      "resetWidth": "원래 너비로 복원",
+      "delete": "이미지 삭제"
+    },
+    "alert": {
+      "offlineGuardTitle": "오프라인 보호 모드 활성화됨",
+      "offlineGuard": "오프라인 모드가 켜져 있습니다. {host}에서 이번 한 번 다운로드를 허용할까요?",
+      "allowOnce": "이번만 허용",
+      "bloatTitle": "대용량 이미지 경고 (> 512 KB)",
+      "bloatWarning": "이미지 크기가 {size}입니다. Base64로 변환하면 Markdown 크기가 약 {estimated} 증가합니다. 계속할까요?",
+      "continueConvert": "계속 변환"
+    },
+    "feedback": {
+      "localized": "이미지를 로컬에 저장했습니다: {path}",
+      "convertedBase64": "이미지를 Base64로 변환했습니다",
+      "extractedLocal": "Base64 이미지를 추출했습니다: {path}"
     }
   }
 }

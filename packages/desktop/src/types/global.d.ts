@@ -13,6 +13,14 @@ import type {
   RipgrepRequest,
   RipgrepStartResult
 } from '@shared/types/ipc'
+import type {
+  ExtractBase64ImageRequest,
+  ExtractBase64ImageResult,
+  LocalizeRemoteImageRequest,
+  LocalizeRemoteImageResult,
+  ReadLocalImageForBase64Request,
+  ReadLocalImageForBase64Result
+} from '@shared/types/imageLocalize'
 import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 import type {
@@ -443,6 +451,12 @@ declare global {
     exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
   }
 
+  interface ImageLocalizeAPI {
+    localizeRemote(request: LocalizeRemoteImageRequest): Promise<LocalizeRemoteImageResult>
+    readLocalForBase64(request: ReadLocalImageForBase64Request): Promise<ReadLocalImageForBase64Result>
+    extractBase64(request: ExtractBase64ImageRequest): Promise<ExtractBase64ImageResult>
+  }
+
   interface DocumentExportAPI {
     checkPandoc(): Promise<PandocStatusResult>
     run(request: DocumentExportRequest): Promise<DocumentExportResponse>
@@ -512,6 +526,7 @@ declare global {
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
+    imageLocalize: ImageLocalizeAPI
     documentExport: DocumentExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI

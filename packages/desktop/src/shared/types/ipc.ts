@@ -99,6 +99,15 @@ import type {
   DocumentExportResponse,
   PandocStatusResult
 } from './documentExport'
+import type {
+  ExtractBase64ImageRequest,
+  ExtractBase64ImageResult,
+  IMAGE_LOCALIZE_CHANNELS,
+  LocalizeRemoteImageRequest,
+  LocalizeRemoteImageResult,
+  ReadLocalImageForBase64Request,
+  ReadLocalImageForBase64Result
+} from './imageLocalize'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -489,6 +498,18 @@ export interface IpcInvokeChannels {
   'mt::fs::save-image-unique': {
     args: [input: { outputDir: string; baseName: string; ext?: string; data: unknown }]
     ret: { filePath: string; fileName: string }
+  }
+  [IMAGE_LOCALIZE_CHANNELS.localizeRemote]: {
+    args: [request: LocalizeRemoteImageRequest]
+    ret: LocalizeRemoteImageResult
+  }
+  [IMAGE_LOCALIZE_CHANNELS.readLocalForBase64]: {
+    args: [request: ReadLocalImageForBase64Request]
+    ret: ReadLocalImageForBase64Result
+  }
+  [IMAGE_LOCALIZE_CHANNELS.extractBase64]: {
+    args: [request: ExtractBase64ImageRequest]
+    ret: ExtractBase64ImageResult
   }
   'mt::pick-move-destination': { args: [defaultPath: string]; ret: string | null }
   'mt::assets-rename::inspect': {

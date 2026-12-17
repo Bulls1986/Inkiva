@@ -89,6 +89,9 @@ export interface PreferencesState {
   imageNamingPreset: ImageNamingPreset | string
   imageNamingTemplate: string
   imagePromptRenameOnPaste: boolean
+  imageWebpCompressionEnabled: boolean
+  imageWebpCompressionQuality: number
+  imageWebpCompressionMaxWidth: number
   hideLinkPopup: boolean
   autoCheck: boolean
 
@@ -228,6 +231,9 @@ export const usePreferencesStore = defineStore('preferences', {
     imageNamingPreset: 'timestamp',
     imageNamingTemplate: 'image-$' + '{timestamp}',
     imagePromptRenameOnPaste: false,
+    imageWebpCompressionEnabled: false,
+    imageWebpCompressionQuality: 82,
+    imageWebpCompressionMaxWidth: 1920,
     hideLinkPopup: false,
     autoCheck: false,
 

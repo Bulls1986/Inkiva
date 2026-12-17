@@ -1061,7 +1061,15 @@
         "pleaseInstall": "请安装",
         "scriptPath": "脚本路径"
       },
-      "defaultBehavior": "粘贴或拖拽图片到 Inkiva 后的默认行为"
+      "defaultBehavior": "粘贴或拖拽图片到 Inkiva 后的默认行为",
+      "webp": {
+        "title": "WebP 自动压缩",
+        "enable": "粘贴图片时自动压缩转 WebP",
+        "enableHint": "默认关闭；开启后将剪贴板 PNG/JPEG 转为轻量 WebP",
+        "qualityLabel": "压缩质量（Quality）",
+        "maxWidthLabel": "最大宽度限制（px，0 表示不缩放）",
+        "hint": "保留透明通道（Alpha），动图 GIF 与矢量 SVG 自动跳过防损毁，零外部二进制依赖。"
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1934,6 +1942,29 @@
       "copyBtn": "复制错误信息",
       "copiedBtn": "已复制 ✓",
       "closeBtn": "知道了"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "编辑图片",
+      "localize": "远端图转存本地",
+      "toBase64": "转为 Base64",
+      "extractLocal": "还原为本地文件",
+      "resetWidth": "恢复原宽",
+      "delete": "删除图片"
+    },
+    "alert": {
+      "offlineGuardTitle": "离线零外联模式（BL-057）已开启",
+      "offlineGuard": "离线模式已开启，是否允许向 {host} 发起本次单图下载并转存本地？",
+      "allowOnce": "允许本次下载",
+      "bloatTitle": "大图体积膨胀提醒（> 512 KB）",
+      "bloatWarning": "当前图片为 {size}（超过 512 KB），转为 Base64 将使 Markdown 源码增加约 {estimated}，是否继续？",
+      "continueConvert": "仍要转换"
+    },
+    "feedback": {
+      "localized": "已转存本地路径：{path}",
+      "convertedBase64": "已将本地图片转为内嵌 Base64",
+      "extractedLocal": "已将 Base64 还原为本地文件：{path}"
     }
   }
 }

@@ -1,15 +1,20 @@
 .mu-transformer .bar {
-    position: absolute;
+    position: fixed;
+    z-index: 4;
 
     display: inline-block;
     box-sizing: border-box;
-    width: 10px;
-    height: 50px;
+    width: 6px;
+    height: 36px;
 
-    background: var(--theme-color);
-    border: 2px solid var(--interaction-surface);
-    border-radius: var(--interaction-radius);
-    box-shadow: var(--interaction-shadow);
+    background: var(--surface-elevated, var(--interaction-surface, #fff));
+    border: 1.5px solid var(--border-focus, var(--theme-color));
+    border-radius: 999px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+
+    transition:
+        opacity var(--motion-fast, 120ms) ease,
+        transform var(--motion-fast, 120ms) ease;
 }
 
 .mu-transformer .left {
@@ -18,4 +23,60 @@
 
 .mu-transformer .right {
     cursor: ew-resize;
+}
+
+.mu-transformer .corner {
+    position: fixed;
+    z-index: 4;
+
+    display: inline-block;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+
+    background: var(--surface-elevated, var(--interaction-surface, #fff));
+    border: 2px solid var(--border-focus, var(--theme-color));
+    border-radius: 50%;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+    cursor: nwse-resize;
+
+    transition:
+        opacity var(--motion-fast, 120ms) ease,
+        transform var(--motion-fast, 120ms) ease;
+}
+
+.mu-transformer .mu-image-width-capsule {
+    position: fixed;
+    z-index: 5;
+
+    padding: 3px 9px;
+
+    color: var(--capsule-text, #fff);
+    font-weight: 500;
+    font-size: 11px;
+    font-family: var(--font-family-ui, system-ui, -apple-system, sans-serif);
+    line-height: 1.4;
+    white-space: nowrap;
+
+    background: var(--capsule-bg, #1f2329);
+    border-radius: 999px;
+
+    box-shadow: var(--elevation-floating, 0 8px 24px rgb(15 23 42 / 12%));
+    transform: translateX(-50%);
+    opacity: 0;
+
+    transition: opacity var(--motion-fast, 120ms) ease;
+
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.mu-transformer .mu-image-width-capsule.is-visible {
+    opacity: 1;
+}
+
+.mu-transformer .mu-image-width-capsule.is-visible.is-fading {
+    opacity: 0;
+
+    transition: opacity 180ms ease;
 }
