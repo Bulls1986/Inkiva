@@ -38,6 +38,7 @@ const HEADING_ICONS = [
 const DIAGRAM_ICONS = {
     'plantuml': plantumlIcon,
     'd2': plantumlIcon,
+    'typst': codeIcon,
     'mermaid': mermaidIcon,
     'vega-lite': vegaIcon,
     'flowchart': flowchartIcon,

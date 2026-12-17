@@ -170,6 +170,10 @@ import type {
   DocumentExportResponse,
   PandocStatusResult
 } from '@shared/types/documentExport'
+import type {
+  TextBundleImportRequest,
+  TextBundleImportResult
+} from '@shared/types/textBundle'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 import type {
   SidebarWorkspaceStateEntry,
@@ -194,12 +198,19 @@ import type {
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
 import type { LinkRefactorAPI } from '@shared/types/linkRefactor'
+import type { WordGoalAPI } from '@shared/types/wordGoal'
+import type { MarkdownEmbedAPI } from '@shared/types/embed'
 import type {
   DiagramCliProbeRequest,
   DiagramCliProbeResult,
   DiagramCliRenderRequest,
   DiagramCliRenderResponse
 } from '@shared/types/diagramCli'
+import type {
+  TypstCliProbeResult,
+  TypstPdfExportRequest,
+  TypstPdfExportResponse
+} from '@shared/types/typstExport'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -559,6 +570,11 @@ declare global {
     onProgress(listener: (progress: DocumentExportProgress) => void): () => void
   }
 
+  interface TextBundleAPI {
+    pickAndImport(): Promise<TextBundleImportResult>
+    importPath(request: TextBundleImportRequest): Promise<TextBundleImportResult>
+  }
+
   interface CitationAPI {
     loadLibrary(request: CitationLoadRequest): Promise<CitationLibrarySnapshot>
     unwatch(): Promise<void>
@@ -658,6 +674,11 @@ declare global {
     render(request: DiagramCliRenderRequest): Promise<DiagramCliRenderResponse>
   }
 
+  interface TypstExportAPI {
+    probe(refresh?: boolean): Promise<TypstCliProbeResult>
+    exportPdf(request: TypstPdfExportRequest): Promise<TypstPdfExportResponse>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -683,6 +704,7 @@ declare global {
     imageExport: ImageExportAPI
     imageLocalize: ImageLocalizeAPI
     documentExport: DocumentExportAPI
+    textBundle: TextBundleAPI
     citation: CitationAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
@@ -694,7 +716,10 @@ declare global {
     documentEncryption: DocumentEncryptionAPI
     preflight: PreflightAPI
     linkRefactor: LinkRefactorAPI
+    wordGoal: WordGoalAPI
     diagramCli: DiagramCliAPI
+    markdownEmbed: MarkdownEmbedAPI
+    typstExport: TypstExportAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

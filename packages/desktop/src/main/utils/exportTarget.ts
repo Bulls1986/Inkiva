@@ -1,4 +1,11 @@
-export type RepeatableExportType = 'pdf' | 'styledHtml' | 'docx' | 'odt' | 'portableZip'
+export type RepeatableExportType =
+  | 'pdf'
+  | 'styledHtml'
+  | 'docx'
+  | 'odt'
+  | 'portableZip'
+  | 'textbundle'
+  | 'textpack'
 
 /** BL-014a: Pandoc-backed binary export formats produced via the local CLI. */
 export type PandocExportFormat = 'docx' | 'odt'
@@ -10,6 +17,10 @@ export const PANDOC_EXPORT_EXTENSIONS: Record<PandocExportFormat, string> = {
 
 /** BL-014b: the portable archive is a standards-compliant `.zip`. */
 export const PORTABLE_ZIP_EXTENSION = '.zip'
+
+/** BL-077: open-standard TextBundle v2 & TextPack container extensions. */
+export const TEXTBUNDLE_EXTENSION = '.textbundle'
+export const TEXTPACK_EXTENSION = '.textpack'
 
 export const isPandocExportFormat = (value: string): value is PandocExportFormat =>
   value === 'docx' || value === 'odt'
@@ -40,7 +51,9 @@ export const isRepeatableExportType = (type: string): type is RepeatableExportTy
   type === 'styledHtml' ||
   type === 'docx' ||
   type === 'odt' ||
-  type === 'portableZip'
+  type === 'portableZip' ||
+  type === 'textbundle' ||
+  type === 'textpack'
 
 const lastExportTargetsByWindow = new WeakMap<object, LastExportTarget>()
 

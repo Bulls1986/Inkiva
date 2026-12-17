@@ -104,6 +104,7 @@ const PARAGRAPH_LABEL_MAP: Record<string, string> = {
     'mermaid': 'diagram mermaid',
     'plantuml': 'diagram plantuml',
     'd2': 'diagram d2',
+    'typst': 'diagram typst',
     'vega-lite': 'diagram vega-lite',
     'flowchart': 'diagram flowchart',
     'sequence': 'diagram sequence',

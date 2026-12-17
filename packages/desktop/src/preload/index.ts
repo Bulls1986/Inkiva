@@ -131,6 +131,11 @@ import {
   type DiagramCliRenderRequest
 } from '@shared/types/diagramCli'
 import {
+  TYPST_EXPORT_CHANNELS,
+  toPlainTypstPdfExportRequest,
+  type TypstPdfExportRequest
+} from '@shared/types/typstExport'
+import {
   LANGUAGETOOL_CHANNELS,
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
@@ -160,6 +165,10 @@ import {
   type DocumentExportProgress,
   type DocumentExportRequest
 } from '@shared/types/documentExport'
+import {
+  TEXTBUNDLE_CHANNELS,
+  type TextBundleImportRequest
+} from '@shared/types/textBundle'
 import type { CliInstallOptions } from '@shared/types/cli'
 import {
   SIDEBAR_STATE_CHANNELS,
@@ -180,6 +189,13 @@ import {
   toPlainLinkRefactorApplyRequest,
   toPlainLinkRefactorInspectRequest
 } from '@shared/linkRefactor/linkRefactorEngine'
+import { WORD_GOAL_CHANNELS, type WordGoalSaveInput } from '@shared/types/wordGoal'
+import { toPlainWordGoalSaveInput } from '@shared/wordGoal/wordGoalEngine'
+import {
+  EMBED_CHANNELS,
+  type EmbedResolveRequest
+} from '@shared/types/embed'
+import { toPlainEmbedResolveRequest } from '@shared/embed/markdownEmbedEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -731,6 +747,15 @@ const documentExportAPI = {
     subscribeRendererEvent(DOCUMENT_EXPORT_CHANNELS.progress, listener)
 }
 
+const textBundleAPI = {
+  pickAndImport: () => invoke(TEXTBUNDLE_CHANNELS.pickAndImport),
+  importPath: (request: TextBundleImportRequest) =>
+    invoke(TEXTBUNDLE_CHANNELS.importPath, {
+      sourcePath: request.sourcePath,
+      ...(request.outputParentDir ? { outputParentDir: request.outputParentDir } : {})
+    })
+}
+
 const citationAPI = {
   loadLibrary: (request: CitationLoadRequest) => invoke(CITATION_CHANNELS.loadLibrary, request),
   unwatch: () => invoke(CITATION_CHANNELS.unwatch),
@@ -816,6 +841,18 @@ const linkRefactorAPI = {
     invoke(LINK_REFACTOR_CHANNELS.apply, toPlainLinkRefactorApplyRequest(request))
 }
 
+const wordGoalAPI = {
+  load: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.load, pathname),
+  save: (pathname: string | null, input: WordGoalSaveInput) =>
+    invoke(WORD_GOAL_CHANNELS.save, pathname, toPlainWordGoalSaveInput(input)),
+  clear: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.clear, pathname)
+}
+
+const markdownEmbedAPI = {
+  resolve: (request: EmbedResolveRequest) =>
+    invoke(EMBED_CHANNELS.resolve, toPlainEmbedResolveRequest(request))
+}
+
 const diagramCliAPI = {
   probe: (request: DiagramCliProbeRequest) =>
     invoke(DIAGRAM_CLI_CHANNELS.probe, { type: request.type, refresh: request.refresh }),
@@ -826,6 +863,13 @@ const diagramCliAPI = {
       refreshProbe: request.refreshProbe,
       timeoutMs: request.timeoutMs
     })
+}
+
+const typstExportAPI = {
+  probe: (refresh = false) =>
+    invoke(TYPST_EXPORT_CHANNELS.probe, { refresh: Boolean(refresh) }),
+  exportPdf: (request: TypstPdfExportRequest) =>
+    invoke(TYPST_EXPORT_CHANNELS.exportPdf, toPlainTypstPdfExportRequest(request))
 }
 
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
@@ -918,6 +962,7 @@ exposeBridgeEntries(
     ['imageExport', imageExportAPI],
     ['imageLocalize', imageLocalizeAPI],
     ['documentExport', documentExportAPI],
+    ['textBundle', textBundleAPI],
     ['citation', citationAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
@@ -929,7 +974,10 @@ exposeBridgeEntries(
     ['documentEncryption', documentEncryptionAPI],
     ['preflight', preflightAPI],
     ['diagramCli', diagramCliAPI],
-    ['linkRefactor', linkRefactorAPI]
+    ['linkRefactor', linkRefactorAPI],
+    ['wordGoal', wordGoalAPI],
+    ['markdownEmbed', markdownEmbedAPI],
+    ['typstExport', typstExportAPI]
   ],
   preloadErrors,
   reportPreloadError

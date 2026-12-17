@@ -38,7 +38,11 @@
       "encryptDocument": "加密鎖定此文件…",
       "lockDocument": "立即鎖定",
       "changePassword": "變更文件密碼…",
-      "removeEncryption": "解除加密…"
+      "removeEncryption": "解除加密…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "編輯",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "匯入或開啟",
-    "description": "拖放到這裡將您的內容匯入 Inkiva"
+    "description": "拖放到這裡將您的內容匯入 Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "偏好設定",
@@ -708,7 +713,7 @@
         "scriptConfigSaved": "腳本設定已儲存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "自訂 CLI 命令",
+          "cliScript": "CLI 腳本",
           "piclist": "PicList (CLI / HTTP 服務)"
         },
         "pleaseInstall": "請安裝",
@@ -927,7 +932,11 @@
       "encryptDocument": "檔案: 加密鎖定此文件…",
       "lockDocument": "檔案: 立即鎖定加密文件",
       "changeDocumentPassword": "檔案: 變更文件密碼…",
-      "removeDocumentEncryption": "檔案: 解除文件加密…"
+      "removeDocumentEncryption": "檔案: 解除文件加密…",
+      "importTextBundle": "檔案: 匯入 TextBundle / TextPack...",
+      "exportFileTextBundle": "匯出為 TextBundle (.textbundle)",
+      "exportFileTextPack": "匯出為 TextPack (.textpack)",
+      "exportFileTypstPdf": "匯出為 PDF (Typst)"
     },
     "edit": {
       "undo": "復原",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "可攜式壓縮檔 (.zip)"
+      "portableZip": "可攜式壓縮檔 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "正在匯出 {format}...",
@@ -1306,6 +1317,29 @@
       "cancel": "取消",
       "close": "關閉",
       "exportButton": "匯出單本…"
+    },
+    "typstPdf": {
+      "title": "匯出 Typst PDF",
+      "cliMissing": "未偵測到本機 typst CLI，請先安裝或設定 INKIVA_TYPST。",
+      "templateLabel": "排版範本",
+      "templates": {
+        "clean": "簡潔文件",
+        "academic": "學術論文",
+        "whitepaper": "技術白皮書"
+      },
+      "templateDesc": {
+        "clean": "清晰無襯線排版",
+        "academic": "自動編號襯線體",
+        "whitepaper": "標題線框報告風"
+      },
+      "paperSizeLabel": "紙張大小",
+      "marginLabel": "邊界",
+      "marginNormal": "標準",
+      "marginCompact": "緊湊",
+      "exportBtn": "匯出 PDF…",
+      "exportingBtn": "正在匯出…",
+      "toastSuccess": "已透過 Typst 匯出 PDF",
+      "exportFailed": "Typst 匯出 PDF 失敗"
     }
   },
   "webClipper": {
@@ -1525,5 +1559,33 @@
     "toastUpdated": "已更新 {files} 篇文件中的 {links} 處相對連結",
     "toastPartialSkipped": "已更新 {files} 篇文件中的 {links} 處相對連結（已略過 {skipped} 個檔案）",
     "toastFailed": "更新相對連結失敗"
+  },
+  "wordGoal": {
+    "title": "單篇字數目標",
+    "placeholder": "例如 2000",
+    "unitLabel": "統計單位",
+    "unitWords": "字數 Words",
+    "unitChars": "字元 Chars",
+    "clear": "清除目標",
+    "save": "儲存",
+    "reached": "已達成字數目標（{pct}%）",
+    "sidecarNote": "僅存 Sidecar，不改動 .md 原始碼"
+  },
+  "embed": {
+    "badge": "嵌入",
+    "openSource": "開啟來源檔案",
+    "toggleCollapse": "摺疊 / 展開嵌入預覽",
+    "reload": "重新載入",
+    "missing": "找不到嵌入目標：{path}",
+    "outsideWorkspace": "已攔截工作區外越界路徑：{path}",
+    "tooLarge": "嵌入檔案超過 2 MB 大小上限：{path}",
+    "cycle": "已攔截循環嵌入：{chain}",
+    "maxDepth": "已達到最大嵌入巢狀深度（{max} 層）"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 匯入成功",
+    "importSuccessMessage": "已開啟「{name}」（已還原 {count} 張本機圖片）。",
+    "importFailureTitle": "TextBundle 匯入失敗",
+    "importFailureMessage": "無法匯入所選的 TextBundle / TextPack。"
   }
 }

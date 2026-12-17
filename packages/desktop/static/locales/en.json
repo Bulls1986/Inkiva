@@ -46,7 +46,11 @@
       "encryptDocument": "Encrypt Document…",
       "lockDocument": "Lock Now",
       "changePassword": "Change Document Password…",
-      "removeEncryption": "Remove Encryption…"
+      "removeEncryption": "Remove Encryption…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Edit",
@@ -747,7 +751,8 @@
     "pandocChecking": "Checking local Pandoc availability...",
     "pandocReady": "Pandoc is ready. All 5 import formats are supported.",
     "pandocMissing": "Pandoc not detected: .md and .html can be imported directly; .docx, .tex, and .wiki require Pandoc.",
-    "pandocGuideLink": "View guide ↗"
+    "pandocGuideLink": "View guide ↗",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Preferences",
@@ -1129,7 +1134,7 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Custom CLI Command",
+          "cliScript": "CLI Script",
           "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
@@ -1381,7 +1386,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "File: Import TextBundle / TextPack...",
+      "exportFileTextBundle": "Export as TextBundle (.textbundle)",
+      "exportFileTextPack": "Export as TextPack (.textpack)",
+      "exportFileTypstPdf": "Export as PDF (Typst)"
     },
     "edit": {
       "undo": "Undo",
@@ -2036,7 +2045,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portable Archive (.zip)"
+      "portableZip": "Portable Archive (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exporting {format}...",
@@ -2171,6 +2182,29 @@
       "cancel": "Cancel",
       "close": "Close",
       "exportButton": "Export Book…"
+    },
+    "typstPdf": {
+      "title": "Export Typst PDF",
+      "cliMissing": "Local typst CLI was not found on PATH or INKIVA_TYPST.",
+      "templateLabel": "Template",
+      "templates": {
+        "clean": "Clean",
+        "academic": "Academic",
+        "whitepaper": "Whitepaper"
+      },
+      "templateDesc": {
+        "clean": "Balanced sans-serif",
+        "academic": "Numbered & serif",
+        "whitepaper": "Technical report"
+      },
+      "paperSizeLabel": "Paper Size",
+      "marginLabel": "Margins",
+      "marginNormal": "Normal",
+      "marginCompact": "Compact",
+      "exportBtn": "Export PDF…",
+      "exportingBtn": "Exporting…",
+      "toastSuccess": "Exported PDF via Typst",
+      "exportFailed": "Typst PDF export failed"
     }
   },
   "webClipper": {
@@ -2379,5 +2413,33 @@
     "toastUpdated": "Updated {links} relative links across {files} documents",
     "toastPartialSkipped": "Updated {links} relative links across {files} documents ({skipped} skipped)",
     "toastFailed": "Failed to update relative links"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "Embedded",
+    "openSource": "Open Source",
+    "toggleCollapse": "Collapse / Expand embed preview",
+    "reload": "Reload",
+    "missing": "Embedded file not found: {path}",
+    "outsideWorkspace": "Blocked path outside workspace boundary: {path}",
+    "tooLarge": "Embedded file exceeds 2 MB size limit: {path}",
+    "cycle": "Circular embed blocked: {chain}",
+    "maxDepth": "Embed nesting depth limit ({max}) reached"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle Imported",
+    "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
+    "importFailureTitle": "TextBundle Import Failed",
+    "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
   }
 }

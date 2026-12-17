@@ -38,7 +38,11 @@
       "encryptDocument": "문서 암호화…",
       "lockDocument": "지금 잠그기",
       "changePassword": "문서 비밀번호 변경…",
-      "removeEncryption": "암호화 제거…"
+      "removeEncryption": "암호화 제거…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "편집",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "가져오기 또는 열기",
-    "description": "여기에 드롭하여 Inkiva로 가져오세요"
+    "description": "여기에 드롭하여 Inkiva로 가져오세요",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "환경설정",
@@ -708,7 +713,7 @@
         "scriptConfigSaved": "스크립트 구성 저장됨",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "사용자 지정 CLI 명령",
+          "cliScript": "CLI 스크립트",
           "piclist": "PicList (CLI / HTTP 서버)"
         },
         "pleaseInstall": "설치하세요",
@@ -927,7 +932,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "파일: TextBundle / TextPack 가져오기...",
+      "exportFileTextBundle": "TextBundle (.textbundle)(으)로 내보내기",
+      "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기",
+      "exportFileTypstPdf": "PDF (Typst)로 내보내기"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "포터블 아카이브 (.zip)"
+      "portableZip": "포터블 아카이브 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} 내보내는 중...",
@@ -1306,6 +1317,29 @@
       "cancel": "취소",
       "close": "닫기",
       "exportButton": "한 권으로 내보내기…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF 내보내기",
+      "cliMissing": "로컬 typst CLI를 찾을 수 없습니다(PATH 또는 INKIVA_TYPST).",
+      "templateLabel": "템플릿",
+      "templates": {
+        "clean": "깔끔한 문서",
+        "academic": "학술 논문",
+        "whitepaper": "기술 백서"
+      },
+      "templateDesc": {
+        "clean": "균형 잡힌 산세리프",
+        "academic": "번호 매김 세리프",
+        "whitepaper": "기술 보고서 스타일"
+      },
+      "paperSizeLabel": "용지 크기",
+      "marginLabel": "여백",
+      "marginNormal": "보통",
+      "marginCompact": "좁게",
+      "exportBtn": "PDF 내보내기…",
+      "exportingBtn": "내보내는 중…",
+      "toastSuccess": "Typst로 PDF를 내보냈습니다",
+      "exportFailed": "Typst PDF 내보내기에 실패했습니다"
     }
   },
   "webClipper": {
@@ -1525,5 +1559,33 @@
     "toastUpdated": "{files}개 문서에서 상대 링크 {links}개를 업데이트했습니다",
     "toastPartialSkipped": "{files}개 문서에서 상대 링크 {links}개를 업데이트했습니다 ({skipped}개 건너뜀)",
     "toastFailed": "상대 링크 업데이트에 실패했습니다"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "임베드",
+    "openSource": "원본 열기",
+    "toggleCollapse": "임베드 미리보기 접기 / 펼치기",
+    "reload": "다시 로드",
+    "missing": "임베드 파일을 찾을 수 없습니다: {path}",
+    "outsideWorkspace": "작업 영역을 벗어난 경로를 차단했습니다: {path}",
+    "tooLarge": "임베드 파일이 2 MB 제한을 초과했습니다: {path}",
+    "cycle": "순환 임베드가 차단되었습니다: {chain}",
+    "maxDepth": "최대 임베드 중첩 깊이({max})에 도달했습니다"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 가져오기 완료",
+    "importSuccessMessage": "\"{name}\" 열기 완료(로컬 이미지 {count}개 복원됨).",
+    "importFailureTitle": "TextBundle 가져오기 실패",
+    "importFailureMessage": "선택한 TextBundle / TextPack을 가져올 수 없습니다."
   }
 }

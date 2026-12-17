@@ -38,7 +38,11 @@
       "encryptDocument": "Cifrar documento…",
       "lockDocument": "Bloquear ahora",
       "changePassword": "Cambiar contraseña del documento…",
-      "removeEncryption": "Quitar cifrado…"
+      "removeEncryption": "Quitar cifrado…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Editar",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "Importar o Abrir",
-    "description": "Arrastra aquí para obtener tu contenido en Inkiva"
+    "description": "Arrastra aquí para obtener tu contenido en Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Preferencias",
@@ -708,7 +713,7 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Comando CLI personalizado",
+          "cliScript": "Script CLI",
           "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
@@ -927,7 +932,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Archivo: Importar TextBundle / TextPack...",
+      "exportFileTextBundle": "Exportar como TextBundle (.textbundle)",
+      "exportFileTextPack": "Exportar como TextPack (.textpack)",
+      "exportFileTypstPdf": "Exportar como PDF (Typst)"
     },
     "edit": {
       "undo": "Deshacer",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Archivo portátil (.zip)"
+      "portableZip": "Archivo portátil (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exportando {format}...",
@@ -1306,6 +1317,29 @@
       "cancel": "Cancelar",
       "close": "Cerrar",
       "exportButton": "Exportar libro…"
+    },
+    "typstPdf": {
+      "title": "Exportar PDF con Typst",
+      "cliMissing": "No se encontró la CLI local de typst (PATH o INKIVA_TYPST).",
+      "templateLabel": "Plantilla",
+      "templates": {
+        "clean": "Limpio",
+        "academic": "Académico",
+        "whitepaper": "Libro blanco"
+      },
+      "templateDesc": {
+        "clean": "Sans-serif equilibrada",
+        "academic": "Numerado y serif",
+        "whitepaper": "Informe técnico"
+      },
+      "paperSizeLabel": "Tamaño de papel",
+      "marginLabel": "Márgenes",
+      "marginNormal": "Normal",
+      "marginCompact": "Compacto",
+      "exportBtn": "Exportar PDF…",
+      "exportingBtn": "Exportando…",
+      "toastSuccess": "PDF exportado con Typst",
+      "exportFailed": "Error al exportar PDF con Typst"
     }
   },
   "webClipper": {
@@ -1525,5 +1559,33 @@
     "toastUpdated": "Se actualizaron {links} enlaces relativos en {files} documentos",
     "toastPartialSkipped": "Se actualizaron {links} enlaces relativos en {files} documentos ({skipped} omitidos)",
     "toastFailed": "Error al actualizar los enlaces relativos"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "Incrustado",
+    "openSource": "Abrir origen",
+    "toggleCollapse": "Contraer / expandir vista incrustada",
+    "reload": "Recargar",
+    "missing": "No se encontró el archivo incrustado: {path}",
+    "outsideWorkspace": "Se bloqueó una ruta fuera del espacio de trabajo: {path}",
+    "tooLarge": "El archivo incrustado supera el límite de 2 MB: {path}",
+    "cycle": "Incrustación circular bloqueada: {chain}",
+    "maxDepth": "Se alcanzó la profundidad máxima de anidación ({max})"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importado",
+    "importSuccessMessage": "Se abrió \"{name}\" ({count} imágenes locales restauradas).",
+    "importFailureTitle": "Error al importar TextBundle",
+    "importFailureMessage": "No se pudo importar el TextBundle / TextPack seleccionado."
   }
 }
