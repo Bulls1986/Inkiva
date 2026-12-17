@@ -2150,5 +2150,16 @@
       "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
     },
     "fixAll": "一键修复 ({count})"
+  },
+  "wordGoal": {
+    "title": "单篇字数目标",
+    "placeholder": "例如 2000",
+    "unitLabel": "统计口径",
+    "unitWords": "字数 Words",
+    "unitChars": "字符 Chars",
+    "clear": "清除目标",
+    "save": "保存",
+    "reached": "已达成字数目标（{pct}%）",
+    "sidecarNote": "仅存 Sidecar，不改动 .md 源码"
   }
 }

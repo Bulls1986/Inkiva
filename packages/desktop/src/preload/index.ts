@@ -141,6 +141,8 @@ import {
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
+import { WORD_GOAL_CHANNELS, type WordGoalSaveInput } from '@shared/types/wordGoal'
+import { toPlainWordGoalSaveInput } from '@shared/wordGoal/wordGoalEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -741,6 +743,13 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const wordGoalAPI = {
+  load: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.load, pathname),
+  save: (pathname: string | null, input: WordGoalSaveInput) =>
+    invoke(WORD_GOAL_CHANNELS.save, pathname, toPlainWordGoalSaveInput(input)),
+  clear: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.clear, pathname)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -837,7 +846,8 @@ exposeBridgeEntries(
     ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
-    ['preflight', preflightAPI]
+    ['preflight', preflightAPI],
+    ['wordGoal', wordGoalAPI]
   ],
   preloadErrors,
   reportPreloadError

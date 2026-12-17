@@ -1294,5 +1294,16 @@
       "trailingWhitespaceDesc": "清理行末多餘空格或定位字元。"
     },
     "fixAll": "一鍵修復 ({count})"
+  },
+  "wordGoal": {
+    "title": "單篇字數目標",
+    "placeholder": "例如 2000",
+    "unitLabel": "統計單位",
+    "unitWords": "字數 Words",
+    "unitChars": "字元 Chars",
+    "clear": "清除目標",
+    "save": "儲存",
+    "reached": "已達成字數目標（{pct}%）",
+    "sidecarNote": "僅存 Sidecar，不改動 .md 原始碼"
   }
 }

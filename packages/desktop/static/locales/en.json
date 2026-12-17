@@ -2150,5 +2150,16 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
   }
 }

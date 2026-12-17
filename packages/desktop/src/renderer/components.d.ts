@@ -94,5 +94,6 @@ declare module 'vue' {
     UpdateCard: typeof import('./src/components/updater/UpdateCard.vue')['default']
     UpdateStatusBar: typeof import('./src/components/updater/UpdateStatusBar.vue')['default']
     WebClipperDialog: typeof import('./src/components/webClipper/WebClipperDialog.vue')['default']
+    WordGoalPopover: typeof import('./src/components/statusBar/WordGoalPopover.vue')['default']
   }
 }

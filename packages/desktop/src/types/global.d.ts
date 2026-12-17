@@ -171,6 +171,7 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
+import type { WordGoalAPI } from '@shared/types/wordGoal'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -633,6 +634,7 @@ declare global {
     sidebarState: SidebarStateAPI
     git: GitAPI
     preflight: PreflightAPI
+    wordGoal: WordGoalAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

@@ -115,8 +115,48 @@
         data-testid="statusbar-word-count"
         :title="wordCountTooltip"
         @click="cycleCounterMode"
+        @contextmenu.prevent="openWordGoalPopover"
       >
         {{ formattedWordCount }}
+      </button>
+
+      <button
+        v-if="wordGoalProgress"
+        type="button"
+        class="statusbar-item statusbar-word-goal-pill tabular-nums"
+        :class="{ 'is-reached': wordGoalProgress.reached }"
+        data-testid="statusbar-word-goal-ring"
+        :aria-label="wordGoalTooltip"
+        :aria-expanded="wordGoalPopoverOpen"
+        :title="wordGoalTooltip"
+        @click="toggleWordGoalPopover"
+      >
+        <svg
+          class="word-goal-svg"
+          width="14"
+          height="14"
+          viewBox="0 0 14 14"
+          aria-hidden="true"
+        >
+          <circle
+            class="word-goal-track"
+            cx="7"
+            cy="7"
+            r="5"
+          />
+          <circle
+            class="word-goal-arc"
+            cx="7"
+            cy="7"
+            r="5"
+            :stroke-dasharray="wordGoalProgress.strokeDasharray"
+            :stroke-dashoffset="wordGoalProgress.strokeDashoffset"
+          />
+        </svg>
+        <span class="word-goal-pct">{{ wordGoalProgress.displayPct }}%</span>
+        <span class="word-goal-detail">
+          ({{ wordGoalProgress.current.toLocaleString() }}/{{ wordGoalProgress.target.toLocaleString() }})
+        </span>
       </button>
 
       <button
@@ -290,11 +330,19 @@
         </section>
       </div>
     </div>
+
+    <WordGoalPopover
+      v-if="wordGoalPopoverOpen"
+      :current-goal="activeWordGoal"
+      @save="handleSaveWordGoal"
+      @clear="handleClearWordGoal"
+      @close="wordGoalStore.closePopover()"
+    />
   </footer>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { estimateTokensHeuristic, formatPathLineRef } from '@inkiva/doc-core'
@@ -308,10 +356,15 @@ import { useGitStore } from '@/store/git'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
 import { useAgentsLintStore } from '@/store/agentsLint'
+import { useWordGoalStore } from '@/store/wordGoal'
+import { computeWordGoalProgress } from '@shared/wordGoal/wordGoalEngine'
+import type { WordGoalSaveInput } from '@shared/types/wordGoal'
 import { isOsx as checkIsOsx } from '@/util'
 import { SpellChecker } from '@/spellchecker'
 import { getLanguageName } from '@/spellchecker/languageMap'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
+
+const WordGoalPopover = defineAsyncComponent(() => import('./WordGoalPopover.vue'))
 
 type CounterMode = 'summary' | 'word' | 'character' | 'paragraph'
 
@@ -329,6 +382,8 @@ const gitStore = useGitStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
 const agentsLintStore = useAgentsLintStore()
+const wordGoalStore = useWordGoalStore()
+const { popoverOpen: wordGoalPopoverOpen } = storeToRefs(wordGoalStore)
 const {
   badgeVisible: agentsLintBadgeVisible,
   panelOpen: agentsLintPanelOpen,
@@ -809,6 +864,77 @@ const gitStatusPillLabel = computed(() => {
 const openGitHeadDiff = (): void => {
   gitStore.OPEN_VS_HEAD_DIFF().catch(() => undefined)
 }
+
+const activeWordGoal = computed(() =>
+  wordGoalStore.getGoal(currentFile.value?.pathname, currentFile.value?.id)
+)
+
+const wordGoalProgress = computed(() => {
+  const goal = activeWordGoal.value
+  const counts = wordCount.value
+  if (!goal || !counts) return null
+  return computeWordGoalProgress({
+    currentWords: counts.word ?? 0,
+    currentChars: counts.character ?? 0,
+    target: goal.target,
+    unit: goal.unit
+  })
+})
+
+const wordGoalTooltip = computed(() => {
+  const p = wordGoalProgress.value
+  if (!p) return t('wordGoal.title')
+  if (p.reached) {
+    return t('wordGoal.reached', { pct: p.displayPct })
+  }
+  return `${p.current.toLocaleString()} / ${p.target.toLocaleString()} (${p.displayPct}%)`
+})
+
+const openWordGoalPopover = (): void => {
+  if (!currentFile.value) return
+  wordGoalStore.openPopover()
+}
+
+const toggleWordGoalPopover = (): void => {
+  if (!currentFile.value) return
+  wordGoalStore.togglePopover()
+}
+
+const handleSaveWordGoal = async (payload: WordGoalSaveInput): Promise<void> => {
+  const file = currentFile.value
+  if (!file) return
+  await wordGoalStore.saveGoal(file.pathname ?? null, payload, file.id)
+  wordGoalStore.closePopover()
+}
+
+const handleClearWordGoal = async (): Promise<void> => {
+  const file = currentFile.value
+  if (!file) return
+  await wordGoalStore.clearGoal(file.pathname ?? null, file.id)
+  wordGoalStore.closePopover()
+}
+
+watch(
+  () => currentFile.value?.pathname ?? null,
+  (nextPathname) => {
+    if (nextPathname) {
+      wordGoalStore.ensureLoaded(nextPathname).catch(() => undefined)
+    }
+  },
+  { immediate: true }
+)
+
+const handleBusOpenWordGoal = (): void => {
+  openWordGoalPopover()
+}
+
+onMounted(() => {
+  bus.on('word-goal:open', handleBusOpenWordGoal)
+})
+
+onBeforeUnmount(() => {
+  bus.off('word-goal:open', handleBusOpenWordGoal)
+})
 </script>
 
 <style scoped>
@@ -1248,6 +1374,55 @@ const openGitHeadDiff = (): void => {
   .spellcheck-popover {
     right: 8px;
     width: min(268px, calc(100vw - 16px));
+  }
+}
+
+.statusbar-word-goal-pill {
+  gap: 5px;
+  padding: 0 6px;
+}
+
+.word-goal-svg {
+  transform: rotate(-90deg);
+  flex-shrink: 0;
+}
+
+.word-goal-track {
+  fill: none;
+  stroke: var(--border-default);
+  stroke-width: 2;
+}
+
+.word-goal-arc {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--motion-normal) ease, stroke var(--motion-fast) ease;
+}
+
+.statusbar-word-goal-pill.is-reached .word-goal-arc {
+  stroke: var(--color-success);
+}
+
+.word-goal-pct {
+  font-size: 11px;
+}
+
+.word-goal-detail {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 680px) {
+  .word-goal-detail {
+    display: none;
+  }
+}
+
+@media (max-width: 550px) {
+  .word-goal-pct {
+    display: none;
   }
 }
 </style>
