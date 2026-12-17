@@ -176,6 +176,13 @@ import type {
 } from '@shared/types/textBundle'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 import type {
+  AuthorshipClearOptions,
+  AuthorshipExportReportRequest,
+  AuthorshipExportReportResult,
+  AuthorshipSaveInput,
+  AuthorshipSidecarRecord
+} from '@shared/types/authorship'
+import type {
   SidebarWorkspaceStateEntry,
   SidebarWorkspaceStateSaveInput
 } from '@shared/types/sidebarState'
@@ -648,6 +655,14 @@ declare global {
     onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
   }
 
+  interface AuthorshipAPI {
+    load(pathname: string | null): Promise<AuthorshipSidecarRecord | null>
+    save(pathname: string | null, input: AuthorshipSaveInput): Promise<AuthorshipSidecarRecord | null>
+    saveSync(pathname: string | null, input: AuthorshipSaveInput): boolean
+    clear(pathname: string | null, options?: AuthorshipClearOptions): Promise<boolean>
+    exportReport(request: AuthorshipExportReportRequest): Promise<AuthorshipExportReportResult>
+  }
+
   interface LanguageToolAPI {
     checkText(request: LanguagetoolCheckRequest): Promise<LanguagetoolCheckResponse>
     testConnection(
@@ -712,6 +727,7 @@ declare global {
     tagsTasks: TagsTasksAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
+    authorship: AuthorshipAPI
     languagetool: LanguageToolAPI
     documentEncryption: DocumentEncryptionAPI
     preflight: PreflightAPI

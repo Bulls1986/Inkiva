@@ -2400,6 +2400,34 @@
       "strong": "Strong"
     }
   },
+  "authorship": {
+    "drawerTitle": "Writing Authorship",
+    "zeroPollutionNote": "Stored in local sidecar · zero .md pollution",
+    "closeDrawer": "Close Authorship Review",
+    "charsTotal": "{count} chars",
+    "segmentsCount": "{count} segments",
+    "charsCount": "{count} chars",
+    "filterLabel": "Filter authorship segments",
+    "filter": {
+      "all": "All"
+    },
+    "source": {
+      "human": "Human",
+      "ai": "AI",
+      "paste": "Paste"
+    },
+    "emptySegments": "No authorship segments in this filter.",
+    "companionToggle": "Write .inkiva-authorship.json beside file",
+    "approveAllHuman": "Approve All as Human",
+    "reset": "Clear",
+    "exportReport": "Export Report",
+    "approvedMessage": "Marked all content as human-reviewed.",
+    "resetMessage": "Cleared document authorship records.",
+    "exportedMessage": "Authorship provenance report exported.",
+    "capsuleRatio": "Human {human}% · AI {ai}%",
+    "capsuleTooltip": "Toggle Writing Authorship Review",
+    "toggleCommand": "View: Toggle Writing Authorship Review"
+  },
   "linkRefactor": {
     "title": "Update Relative Links",
     "summary": "{files} docs · {links} links",

@@ -1546,6 +1546,34 @@
       "strong": "Strong"
     }
   },
+  "authorship": {
+    "drawerTitle": "Trazabilidad de Autoría",
+    "zeroPollutionNote": "Sidecar local · cero marcas en .md",
+    "closeDrawer": "Cerrar revisión de autoría",
+    "charsTotal": "{count} caracteres",
+    "segmentsCount": "{count} segmentos",
+    "charsCount": "{count} caracteres",
+    "filterLabel": "Filtrar segmentos por origen",
+    "filter": {
+      "all": "Todo"
+    },
+    "source": {
+      "human": "Humano",
+      "ai": "IA",
+      "paste": "Pegado"
+    },
+    "emptySegments": "No hay segmentos para este filtro.",
+    "companionToggle": "Guardar .inkiva-authorship.json junto al archivo",
+    "approveAllHuman": "Aprobar todo como humano",
+    "reset": "Limpiar",
+    "exportReport": "Exportar informe",
+    "approvedMessage": "Todo marcado como revisado por humano.",
+    "resetMessage": "Registros de autoría eliminados.",
+    "exportedMessage": "Informe de trazabilidad exportado.",
+    "capsuleRatio": "Humano {human}% · IA {ai}%",
+    "capsuleTooltip": "Alternar revisión de autoría",
+    "toggleCommand": "Ver: Alternar revisión de autoría"
+  },
   "linkRefactor": {
     "title": "Actualizar enlaces relativos",
     "summary": "{files} documentos · {links} enlaces",

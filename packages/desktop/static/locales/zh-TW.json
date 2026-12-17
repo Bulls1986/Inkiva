@@ -1546,6 +1546,34 @@
       "strong": "強"
     }
   },
+  "authorship": {
+    "drawerTitle": "人機寫作溯源",
+    "zeroPollutionNote": "本機 sidecar 儲存 · 原 .md 零污染",
+    "closeDrawer": "關閉寫作溯源審閱",
+    "charsTotal": "共 {count} 字元",
+    "segmentsCount": "{count} 個片段",
+    "charsCount": "{count} 字元",
+    "filterLabel": "依來源篩選溯源片段",
+    "filter": {
+      "all": "全部"
+    },
+    "source": {
+      "human": "人工",
+      "ai": "AI",
+      "paste": "貼上"
+    },
+    "emptySegments": "目前篩選條件下尚無溯源片段。",
+    "companionToggle": "同時於同目錄寫入 .inkiva-authorship.json 伴生檔案",
+    "approveAllHuman": "全部標記為人工審閱通過",
+    "reset": "清空紀錄",
+    "exportReport": "匯出證明",
+    "approvedMessage": "已全部標記為人工審閱通過。",
+    "resetMessage": "已清空目前文件的溯源紀錄。",
+    "exportedMessage": "已匯出寫作溯源證明報告。",
+    "capsuleRatio": "人 {human}% · AI {ai}%",
+    "capsuleTooltip": "開啟/關閉寫作溯源審閱",
+    "toggleCommand": "檢視：切換寫作溯源審閱"
+  },
   "linkRefactor": {
     "title": "更新相對連結",
     "summary": "涉及 {files} 篇文件 · {links} 處連結",
