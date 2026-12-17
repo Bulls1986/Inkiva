@@ -1,5 +1,35 @@
 export type RepeatableExportType = 'pdf' | 'styledHtml'
 
+/** BL-014a: Pandoc-backed binary export formats produced via the local CLI. */
+export type PandocExportFormat = 'docx' | 'odt'
+
+export const PANDOC_EXPORT_EXTENSIONS: Record<PandocExportFormat, string> = {
+  docx: '.docx',
+  odt: '.odt'
+}
+
+/** BL-014b: the portable archive is a standards-compliant `.zip`. */
+export const PORTABLE_ZIP_EXTENSION = '.zip'
+
+export const isPandocExportFormat = (value: string): value is PandocExportFormat =>
+  value === 'docx' || value === 'odt'
+
+const sanitizeFileNameSegment = (name: string): string => {
+  const cleaned = name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '_').trim()
+  return cleaned || 'Untitled'
+}
+
+/** Derive a cross-platform-safe default export file name (e.g. `My Doc` + `.docx`). */
+export const deriveExportFileName = (baseName: string, extension: string): string =>
+  `${sanitizeFileNameSegment(baseName)}${extension}`
+
+/** Append `extension` only when the path does not already end with it (case-insensitive). */
+export const ensureExportExtension = (filePath: string, extension: string): string =>
+  filePath.toLowerCase().endsWith(extension.toLowerCase()) ? filePath : `${filePath}${extension}`
+
+export const derivePortableZipFileName = (baseName: string): string =>
+  deriveExportFileName(baseName, PORTABLE_ZIP_EXTENSION)
+
 export interface LastExportTarget {
   type: string
   filePath: string
