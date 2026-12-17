@@ -75,6 +75,7 @@
     <image-rename-prompt-dialog />
     <import-modal />
     <batch-replace-confirm-modal />
+    <save-failure-recovery-modal />
     <history-diff-dialog
       v-if="diffDialogState && diffDialogState.entry && diffDialogState.snapshot"
       :mode="diffDialogState.mode"
@@ -142,6 +143,7 @@ import SideBar from '@/components/sideBar/index.vue'
 import UpdateCard from '@/components/updater/UpdateCard.vue'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
+import SaveFailureRecoveryModal from '@/components/editorWithTabs/SaveFailureRecoveryModal.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'

@@ -24,11 +24,11 @@ export interface IExternalDiagramRenderRequest {
     refreshProbe?: boolean;
 }
 
-export type ExternalDiagramRenderResult =
-    | { status: 'ok'; svg: string; cached?: boolean; executablePath?: string | null }
-    | { status: 'cli-missing'; cli: 'd2' | 'plantuml'; installUrl: string; message?: string }
-    | { status: 'compile-error'; cli: 'd2' | 'plantuml'; message: string; stderr?: string; stderrTruncated?: boolean }
-    | { status: 'fallback-remote' };
+export type ExternalDiagramRenderResult
+    = | { status: 'ok'; svg: string; cached?: boolean; executablePath?: string | null }
+        | { status: 'cli-missing'; cli: 'd2' | 'plantuml'; installUrl: string; message?: string }
+        | { status: 'compile-error'; cli: 'd2' | 'plantuml'; message: string; stderr?: string; stderrTruncated?: boolean }
+        | { status: 'fallback-remote' };
 
 export interface IExternalDiagramUiLabels {
     cliMissingHint?: (cli: string) => string;

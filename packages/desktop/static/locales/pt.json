@@ -1295,6 +1295,41 @@
     },
     "fixAll": "Fix All ({count})"
   },
+  "statusBar": {
+    "osReadOnlyBadge": "Somente leitura (SO)",
+    "osReadOnlyTooltip": "Somente leitura do sistema / Sem permissão de gravação: protegido pelo SO. Use «Salvar uma cópia» para salvar em um local gravável.",
+    "osReadOnlyTabTooltip": "Somente leitura (SO)",
+    "osReadOnlyBlockedMsg": "Arquivo somente leitura do sistema — não é possível salvar diretamente",
+    "saveAsCopy": "Salvar uma cópia",
+    "editInMemory": "Editar na memória",
+    "osReadOnlyInMemoryBadge": "Em memória · Salvar como",
+    "osReadOnlyInMemoryTooltip": "Editando na memória um arquivo somente leitura do sistema. Use «Salvar como» para gravar em outro caminho.",
+    "saveBlockedBadge": "Não salvo · Gravação bloqueada"
+  },
+  "saveFailure": {
+    "modalTitle": "Não foi possível salvar no arquivo original",
+    "safetyNote": "Todas as suas edições (incluindo alterações não salvas) continuam preservadas nesta aba sem perda de dados.",
+    "saveAs": "Salvar como…",
+    "retry": "Tentar novamente",
+    "cancelKeepDirty": "Cancelar (Manter não salvo)",
+    "autosaveBannerSub": "Novas tentativas automáticas pausadas nesta aba; todas as edições permanecem seguras na memória.",
+    "reasons": {
+      "EACCES": "O sistema negou acesso de gravação (sem permissão ou somente leitura). Escolha «Salvar como…» para salvar em um local gravável.",
+      "EPERM": "Operação não permitida pelo sistema (EPERM). Escolha «Salvar como…» para salvar em um local gravável.",
+      "EROFS": "O volume de destino está montado como somente leitura (EROFS). Escolha «Salvar como…» para salvar em uma pasta local gravável.",
+      "EBUSY": "O arquivo está bloqueado por outro aplicativo (EBUSY). Feche-o e clique em «Tentar novamente», ou use «Salvar como…».",
+      "ENOSPC": "O disco de destino está sem espaço (ENOSPC). Libere espaço e clique em «Tentar novamente», ou use «Salvar como…».",
+      "UNKNOWN": "Falha inesperada ao gravar no arquivo. Escolha «Salvar como…» para salvar suas alterações com segurança."
+    },
+    "autosaveBanner": {
+      "EACCES": "Falha no salvamento automático: Sem permissão de gravação (EACCES)",
+      "EPERM": "Falha no salvamento automático: Operação não permitida (EPERM)",
+      "EROFS": "Falha no salvamento automático: Sistema de arquivos somente leitura (EROFS)",
+      "EBUSY": "Falha no salvamento automático: Arquivo bloqueado por outro app (EBUSY)",
+      "ENOSPC": "Falha no salvamento automático: Disco de destino cheio (ENOSPC)",
+      "UNKNOWN": "Falha no salvamento automático: Não foi possível gravar no arquivo"
+    }
+  },
   "diagram": {
     "cliMissing": "{cli} local não encontrado; exibindo bloco de código-fonte",
     "installGuide": "Guia de instalação ↗",
