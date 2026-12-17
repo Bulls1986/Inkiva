@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "포터블 아카이브 (.zip)...",
-      "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…"
+      "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
+      "clipWebPage": "웹 페이지 클립…"
     },
     "edit": {
       "edit": "편집",
@@ -843,7 +844,8 @@
       "exportFileDocx": "Word (.docx)로 내보내기",
       "exportFileOdt": "OpenDocument (.odt)로 내보내기",
       "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기",
-      "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…"
+      "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
+      "clipWebPage": "파일: 웹 페이지를 Markdown으로 클립…"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1211,5 +1213,25 @@
       "close": "닫기",
       "exportButton": "한 권으로 내보내기…"
     }
+  },
+  "webClipper": {
+    "title": "웹 페이지를 깔끔한 Markdown으로 클립",
+    "urlLabel": "공개 웹 URL (http:// 또는 https://만 허용)",
+    "urlHint": "헤드리스 브라우저 없이 정적 본문을 가져옵니다. ssrfGuard가 file:// 및 사설 주소를 차단합니다.",
+    "localizeImages": "본문 이미지를 로컬 자산 폴더에 자동 저장",
+    "localizeImagesSub": "끄면 원본 원격 링크를 유지합니다",
+    "includeFrontmatter": "출처 Frontmatter 메타데이터 포함",
+    "includeFrontmatterSub": "title, source_url, clipped_at 기록",
+    "fetchingTitle": "본문을 가져와 Markdown으로 정리 중…",
+    "offlineTitle": "오프라인 개인정보 보호 모드(BL-057) 활성화됨",
+    "offlineGuard": "오프라인 모드가 켜져 있습니다. {host}에서 이번 한 번 클립을 허용하시겠습니까?",
+    "allowOnce": "이번만 허용",
+    "cancel": "취소",
+    "errorTitle": "클립 차단 또는 실패 ({code})",
+    "genericError": "이 URL을 클립할 수 없습니다.",
+    "footerNote": "결과는 저장되지 않은 새 초안 탭에서 열리며 현재 문서를 덮어쓰지 않습니다",
+    "clipButton": "클립 및 변환",
+    "partialImagesTitle": "일부 이미지를 다운로드하지 못했습니다",
+    "partialImagesMessage": "{count}개의 이미지가 원본 원격 URL을 유지했습니다."
   }
 }

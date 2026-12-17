@@ -45,6 +45,14 @@
             >
               {{ t('import.chooseFileButton') }}
             </button>
+            <button
+              type="button"
+              class="clip-url-btn"
+              data-testid="import-clip-url"
+              @click="openWebClipper"
+            >
+              {{ t('menu.file.clipWebPage') }}
+            </button>
           </div>
         </div>
         <div class="formats-row">
@@ -157,6 +165,11 @@ const openPandocGuide = () => {
   window.electron.shell.openExternal(PANDOC_INSTALL_URL).catch(() => {})
 }
 
+const openWebClipper = () => {
+  showImport.value = false
+  bus.emit('open-web-clipper')
+}
+
 const dragOverHandler = () => {
   isOver.value = true
 }
@@ -261,6 +274,22 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   display: flex;
   justify-content: center;
+  gap: 8px;
+}
+.clip-url-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md, 6px);
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms);
+}
+.clip-url-btn:hover {
+  background-color: var(--surface-hover);
 }
 .choose-file-btn {
   height: 32px;

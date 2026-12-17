@@ -66,6 +66,7 @@ import { StartupPhaseCoordinator } from './startup'
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
+import { setWebClipperContext } from '../webClipper/webClipperService'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -1253,6 +1254,15 @@ class App {
       getFallbackImageFolder: () => {
         const raw = this._accessor.dataCenter.getItem('imageFolderPath')
         return typeof raw === 'string' ? raw : ''
+      }
+    })
+    setWebClipperContext({
+      getBlockRemoteImages: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
+      getFallbackAssetsDir: () => {
+        const raw: unknown = this._accessor.dataCenter.getItem('imageFolderPath')
+        if (typeof raw === 'string' && raw.trim()) return raw
+        return path.join(this._accessor.paths.userDataPath, 'clipped-assets')
       }
     })
     setOrphanImagesContext({

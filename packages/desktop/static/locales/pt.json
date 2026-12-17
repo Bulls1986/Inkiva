@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Arquivo Portátil (.zip)...",
-      "bookExport": "Mesclar e exportar livro (PDF / EPUB)…"
+      "bookExport": "Mesclar e exportar livro (PDF / EPUB)…",
+      "clipWebPage": "Recortar página da Web…"
     },
     "edit": {
       "edit": "Editar",
@@ -843,7 +844,8 @@
       "exportFileDocx": "Exportar como Word (.docx)",
       "exportFileOdt": "Exportar como OpenDocument (.odt)",
       "exportFilePortableZip": "Exportar como Arquivo Portátil (.zip)",
-      "exportFileBook": "Arquivo: Mesclar e exportar livro (PDF / EPUB)…"
+      "exportFileBook": "Arquivo: Mesclar e exportar livro (PDF / EPUB)…",
+      "clipWebPage": "Arquivo: Recortar página da Web para Markdown…"
     },
     "edit": {
       "undo": "Desfazer",
@@ -1211,5 +1213,25 @@
       "close": "Fechar",
       "exportButton": "Exportar livro…"
     }
+  },
+  "webClipper": {
+    "title": "Recortar página da Web para Markdown limpo",
+    "urlLabel": "URL pública (somente http:// ou https://)",
+    "urlHint": "Obtém conteúdo estático sem navegador headless; ssrfGuard bloqueia file:// e IPs privados/loopback.",
+    "localizeImages": "Baixar imagens para a pasta local de ativos",
+    "localizeImagesSub": "Mantenha desativado para preservar links remotos",
+    "includeFrontmatter": "Incluir metadados Frontmatter de origem",
+    "includeFrontmatterSub": "Registra title, source_url e clipped_at",
+    "fetchingTitle": "Buscando artigo e limpando Markdown…",
+    "offlineTitle": "Modo offline (BL-057) ativo",
+    "offlineGuard": "Modo offline ativo. Permitir recorte único de {host}?",
+    "allowOnce": "Permitir uma vez",
+    "cancel": "Cancelar",
+    "errorTitle": "Recorte bloqueado ou falhou ({code})",
+    "genericError": "Não foi possível recortar esta URL.",
+    "footerNote": "O resultado abre como um novo rascunho sem sobrescrever o documento atual",
+    "clipButton": "Recortar para Markdown",
+    "partialImagesTitle": "Algumas imagens não puderam ser baixadas",
+    "partialImagesMessage": "{count} imagem(ns) mantiveram sua URL remota original."
   }
 }

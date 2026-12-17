@@ -109,6 +109,10 @@ import {
   type BookExportRenderResponse,
   type BookExportStartRequest
 } from '@shared/types/bookExport'
+import {
+  WEB_CLIPPER_CHANNELS,
+  type WebClipperRequest
+} from '@shared/types/webClipper'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -629,6 +633,10 @@ const bookExportAPI = {
     send(BOOK_EXPORT_CHANNELS.renderResponse, response)
 }
 
+const webClipperAPI = {
+  clip: (request: WebClipperRequest) => invoke(WEB_CLIPPER_CHANNELS.clip, request)
+}
+
 const cssSnippetsAPI = {
   list: () => invoke('mt::css-snippets::list'),
   save: (input: CssSnippetSaveInput) => invoke('mt::css-snippets::save', input),
@@ -784,6 +792,7 @@ exposeBridgeEntries(
     ['htmlExport', htmlExportAPI],
     ['batchExport', batchExportAPI],
     ['bookExport', bookExportAPI],
+    ['webClipper', webClipperAPI],
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],

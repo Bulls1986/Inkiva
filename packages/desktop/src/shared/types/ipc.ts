@@ -106,6 +106,11 @@ import type {
   BookExportStartRequest
 } from './bookExport'
 import type {
+  WEB_CLIPPER_CHANNELS,
+  WebClipperRequest,
+  WebClipperResult
+} from './webClipper'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -483,6 +488,10 @@ export interface IpcInvokeChannels {
     args: [filePath: string]
     ret: boolean
   }
+  [WEB_CLIPPER_CHANNELS.clip]: {
+    args: [request: WebClipperRequest]
+    ret: WebClipperResult
+  }
   'mt::estimate-long-png': {
     args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
     ret: ImageExportEstimate
@@ -845,6 +854,7 @@ export interface IpcMainEventChannels {
   'mt::open-orphan-images': []
   'mt::open-batch-export': []
   'mt::open-book-export': []
+  'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]
   [BOOK_EXPORT_CHANNELS.progress]: [progress: BookExportProgress]

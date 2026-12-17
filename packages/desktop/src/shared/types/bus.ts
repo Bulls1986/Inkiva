@@ -230,6 +230,7 @@ export type BusEvents = {
   'open-orphan-images': undefined
   'open-batch-export': undefined
   'open-book-export': { dirPath?: string } | undefined
+  'open-web-clipper': undefined
   paragraph: ParagraphAction
   pasteAsPlainText: 'pasteAsPlainText'
   'print-service-clearup': undefined

@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Portables Archiv (.zip)...",
-      "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…"
+      "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…",
+      "clipWebPage": "Webseite ausschneiden…"
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -843,7 +844,8 @@
       "exportFileDocx": "Als Word (.docx) exportieren",
       "exportFileOdt": "Als OpenDocument (.odt) exportieren",
       "exportFilePortableZip": "Als portables Archiv (.zip) exportieren",
-      "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…"
+      "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…",
+      "clipWebPage": "Datei: Webseite als Markdown ausschneiden…"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1211,5 +1213,25 @@
       "close": "Schließen",
       "exportButton": "Buch exportieren…"
     }
+  },
+  "webClipper": {
+    "title": "Webseite als sauberes Markdown ausschneiden",
+    "urlLabel": "Öffentliche Web-URL (nur http:// oder https://)",
+    "urlHint": "Lädt statische Artikelinhalte ohne Headless-Browser; ssrfGuard blockiert file:// und private/Loopback-Adressen.",
+    "localizeImages": "Eingebettete Bilder in lokalen Assets-Ordner herunterladen",
+    "localizeImagesSub": "Deaktiviert lassen, um Remote-Links ohne Datenträger-Schreibvorgänge zu behalten",
+    "includeFrontmatter": "Quell-Frontmatter-Metadaten einfügen",
+    "includeFrontmatterSub": "Speichert title, source_url und clipped_at",
+    "fetchingTitle": "Artikel wird abgerufen und bereinigt…",
+    "offlineTitle": "Offline-Datenschutzmodus (BL-057) aktiv",
+    "offlineGuard": "Offline-Modus ist aktiv. Einmaliges Ausschneiden von {host} erlauben?",
+    "allowOnce": "Einmalig erlauben",
+    "cancel": "Abbrechen",
+    "errorTitle": "Ausschneiden blockiert oder fehlgeschlagen ({code})",
+    "genericError": "Diese URL konnte nicht ausgeschnitten werden.",
+    "footerNote": "Das Ergebnis wird als ungespeicherter Entwurf geöffnet und überschreibt nie das aktuelle Dokument",
+    "clipButton": "Ausschneiden & konvertieren",
+    "partialImagesTitle": "Einige Bilder konnten nicht heruntergeladen werden",
+    "partialImagesMessage": "{count} Bild(er) behielten ihre ursprüngliche Remote-URL."
   }
 }

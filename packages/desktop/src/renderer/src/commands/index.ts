@@ -167,6 +167,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.clip-web-page',
+    execute: async() => {
+      bus.emit('open-web-clipper')
+    }
+  },
+  {
     id: 'file.clean-unused-images',
     execute: async() => {
       bus.emit('open-orphan-images')
