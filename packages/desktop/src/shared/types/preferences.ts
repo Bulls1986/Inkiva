@@ -105,6 +105,9 @@ export interface IUserPreferences {
   blogPublishPlatform?: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
   blogPublishEndpoint?: string
   blogPublishHashnodePubId?: string
+  codeRunPluginEnabled?: boolean
+  codeRunTimeoutSeconds?: number
+  codeRunMaxOutputKb?: number
   [key: string]: unknown
 }
 

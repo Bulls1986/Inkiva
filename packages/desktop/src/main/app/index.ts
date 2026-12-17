@@ -13,6 +13,7 @@ import type { BatchReplaceOpenTabInput } from '@shared/types/batchReplace'
 import { setBatchReplaceContext } from '../ipc/batchReplace'
 import { setDocumentExportCitationConfigProvider } from '../ipc/documentExport'
 import { setTagsTasksContext } from '../ipc/tagsTasks'
+import { setCodeRunContext } from '../ipc/codeRun'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { parseCliPathTarget } from '../cli/pathTarget'
@@ -1285,6 +1286,10 @@ class App {
         Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
       getBlogPluginEnabled: () =>
         Boolean(this._accessor.preferences.getItem<boolean>('blogPublishPluginEnabled'))
+    })
+    setCodeRunContext({
+      getPluginEnabled: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('codeRunPluginEnabled'))
     })
     setOrphanImagesContext({
       getOtherWindowOpenTabs: async(excludeScopeId) => {

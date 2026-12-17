@@ -439,6 +439,93 @@
         </div>
       </div>
     </section>
+
+    <section
+      class="plugin-card"
+      data-testid="code-run-plugin-card"
+    >
+      <div class="plugin-row">
+        <div class="plugin-meta">
+          <div class="plugin-title">
+            {{ t('codeRun.settings.title') }}
+          </div>
+          <div class="plugin-subtitle">
+            {{ t('codeRun.settings.subtitle') }}
+          </div>
+        </div>
+        <el-switch
+          :model-value="codeRunPluginEnabled"
+          data-testid="code-run-plugin-toggle"
+          @change="onToggleCodeRunEnabled"
+        />
+      </div>
+
+      <div
+        class="lt-offline-warning code-run-safety-card"
+        data-testid="code-run-safety-notice"
+      >
+        {{ t('codeRun.settings.safetyNotice') }}
+      </div>
+
+      <div
+        class="plugin-fields"
+        :class="{ 'is-disabled': !codeRunPluginEnabled }"
+        data-testid="code-run-plugin-fields"
+      >
+        <div class="code-run-limits-grid">
+          <div class="form-field">
+            <label for="code-run-timeout-input">
+              {{ t('codeRun.settings.timeoutLabel') }}
+            </label>
+            <input
+              id="code-run-timeout-input"
+              v-model.number="codeRunTimeoutDraft"
+              type="number"
+              min="1"
+              max="120"
+              class="lt-text-input code-run-number-input"
+              :disabled="!codeRunPluginEnabled"
+              data-testid="code-run-timeout-input"
+              @change="commitCodeRunTimeout"
+              @blur="commitCodeRunTimeout"
+            >
+          </div>
+          <div class="form-field">
+            <label for="code-run-output-kb-input">
+              {{ t('codeRun.settings.maxOutputLabel') }}
+            </label>
+            <input
+              id="code-run-output-kb-input"
+              v-model.number="codeRunMaxOutputDraft"
+              type="number"
+              min="4"
+              max="1024"
+              class="lt-text-input code-run-number-input"
+              :disabled="!codeRunPluginEnabled"
+              data-testid="code-run-output-kb-input"
+              @change="commitCodeRunMaxOutput"
+              @blur="commitCodeRunMaxOutput"
+            >
+          </div>
+        </div>
+
+        <div
+          v-if="codeRunPluginEnabled && codeRunStore.runtimes.length > 0"
+          class="code-run-runtime-pills"
+          data-testid="code-run-runtime-pills"
+        >
+          <span
+            v-for="rt in codeRunStore.runtimes"
+            :key="rt.language"
+            class="code-run-runtime-pill"
+            :class="rt.available ? 'is-ok' : 'is-missing'"
+            :title="rt.executablePath || t('codeRun.runtimeMissing', { runtime: rt.language })"
+          >
+            {{ rt.language }}: {{ rt.available ? t('codeRun.settings.detected') : t('codeRun.settings.notFound') }}
+          </span>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -453,13 +540,19 @@ import {
   type BlogTokenStatus
 } from '@shared/types/publishCopy'
 import { useCitationStore } from '@/store/citation'
+import { useCodeRunStore } from '@/store/codeRun'
 import { usePreferencesStore } from '@/store/preferences'
+import {
+  clampCodeRunMaxOutputKb,
+  clampCodeRunTimeoutSeconds
+} from '@shared/types/codeRun'
 import Compound from '../common/compound/index.vue'
 import Bool from '../common/bool/index.vue'
 
 const { t } = useI18n()
 const preferenceStore = usePreferencesStore()
 const citationStore = useCitationStore()
+const codeRunStore = useCodeRunStore()
 
 const {
   bibtexPluginEnabled,
@@ -473,7 +566,10 @@ const {
   blogPublishPluginEnabled: rawBlogPublishPluginEnabled,
   blogPublishPlatform,
   blogPublishEndpoint,
-  blogPublishHashnodePubId
+  blogPublishHashnodePubId,
+  codeRunPluginEnabled,
+  codeRunTimeoutSeconds,
+  codeRunMaxOutputKb
 } = storeToRefs(preferenceStore)
 
 const bibPathDraft = ref(bibtexLibraryPath.value ?? '')
@@ -818,6 +914,48 @@ async function clearBlogToken (): Promise<void> {
   blogTokenMessage.value = t('preferences.plugins.blogPublish.tokenCleared')
   await refreshBlogTokenStatus()
 }
+
+const codeRunTimeoutDraft = ref(clampCodeRunTimeoutSeconds(codeRunTimeoutSeconds.value))
+const codeRunMaxOutputDraft = ref(clampCodeRunMaxOutputKb(codeRunMaxOutputKb.value))
+
+watch(codeRunTimeoutSeconds, (value) => {
+  codeRunTimeoutDraft.value = clampCodeRunTimeoutSeconds(value)
+})
+
+watch(codeRunMaxOutputKb, (value) => {
+  codeRunMaxOutputDraft.value = clampCodeRunMaxOutputKb(value)
+})
+
+function onToggleCodeRunEnabled (value: string | number | boolean): void {
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'codeRunPluginEnabled',
+      value: Boolean(value)
+    })
+    .catch(() => undefined)
+}
+
+function commitCodeRunTimeout (): void {
+  const normalized = clampCodeRunTimeoutSeconds(codeRunTimeoutDraft.value)
+  codeRunTimeoutDraft.value = normalized
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'codeRunTimeoutSeconds',
+      value: normalized
+    })
+    .catch(() => undefined)
+}
+
+function commitCodeRunMaxOutput (): void {
+  const normalized = clampCodeRunMaxOutputKb(codeRunMaxOutputDraft.value)
+  codeRunMaxOutputDraft.value = normalized
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'codeRunMaxOutputKb',
+      value: normalized
+    })
+    .catch(() => undefined)
+}
 </script>
 
 <style scoped>
@@ -1141,5 +1279,44 @@ async function clearBlogToken (): Promise<void> {
   cursor: pointer;
   padding: 0 2px;
   font-size: 13px;
+}
+
+.code-run-safety-card {
+  margin-top: 12px;
+}
+
+.code-run-limits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.code-run-number-input {
+  max-width: 140px;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-run-runtime-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.code-run-runtime-pill {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.code-run-runtime-pill.is-ok {
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+.code-run-runtime-pill.is-missing {
+  background: var(--surface-editor);
+  color: var(--text-tertiary);
 }
 </style>

@@ -136,6 +136,9 @@ export interface PreferencesState {
   blogPublishPlatform: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
   blogPublishEndpoint: string
   blogPublishHashnodePubId: string
+  codeRunPluginEnabled: boolean
+  codeRunTimeoutSeconds: number
+  codeRunMaxOutputKb: number
 
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
@@ -294,6 +297,9 @@ export const usePreferencesStore = defineStore('preferences', {
     blogPublishPlatform: 'devto',
     blogPublishEndpoint: 'https://dev.to/api/articles',
     blogPublishHashnodePubId: '',
+    codeRunPluginEnabled: false,
+    codeRunTimeoutSeconds: 15,
+    codeRunMaxOutputKb: 64,
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,

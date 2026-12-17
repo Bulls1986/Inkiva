@@ -21,6 +21,7 @@ declare module 'vue' {
     BlogDraftConfirmDialog: typeof import('./src/components/publishCopy/BlogDraftConfirmDialog.vue')['default']
     BookExportDialog: typeof import('./src/components/bookExport/BookExportDialog.vue')['default']
     CitationOverlay: typeof import('./src/components/editorWithTabs/CitationOverlay.vue')['default']
+    CodeBlockRunOverlay: typeof import('./src/components/editorWithTabs/CodeBlockRunOverlay.vue')['default']
     CommandPalette: typeof import('./src/components/commandPalette/index.vue')['default']
     ContextBundleDrawer: typeof import('./src/components/contextBundle/ContextBundleDrawer.vue')['default']
     DocumentEncryptionModal: typeof import('./src/components/encryption/DocumentEncryptionModal.vue')['default']

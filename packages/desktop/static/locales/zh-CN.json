@@ -2533,5 +2533,34 @@
     "cancel": "取消",
     "pushingDraft": "正在推送草稿...",
     "confirmDraft": "确认推送草稿"
+  },
+  "codeRun": {
+    "run": "运行",
+    "stop": "中止",
+    "noOutput": "（无输出）",
+    "running": "运行中…",
+    "exitCode": "退出码 {code}",
+    "timedOut": "已超时",
+    "aborted": "已中止",
+    "failed": "执行失败",
+    "truncated": "已截断",
+    "copyOutput": "复制输出",
+    "copied": "已复制",
+    "insertOutput": "插入输出块",
+    "collapse": "折叠",
+    "expand": "展开",
+    "clear": "清空",
+    "outputRegionLabel": "代码块执行输出",
+    "readOnlyDisabled": "只读模式下不可运行代码",
+    "runtimeMissing": "未检测到本机解释器：{runtime}",
+    "settings": {
+      "title": "可执行代码块",
+      "subtitle": "在代码块右上角显式点击运行本机 python、bash、sh 或 js/node 代码。",
+      "safetyNotice": "仅在您手动点击「运行」时调用本机解释器；打开任何文档绝不自动执行代码，也不会擅自改写原 Markdown 文件。",
+      "timeoutLabel": "单次超时（秒）",
+      "maxOutputLabel": "输出上限（KB）",
+      "detected": "就绪",
+      "notFound": "未安装"
+    }
   }
 }

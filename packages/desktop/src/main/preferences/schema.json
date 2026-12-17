@@ -619,5 +619,24 @@
     "description": "Plugins--Optional Hashnode Publication ID for draft publishing.",
     "type": "string",
     "default": ""
+  },
+  "codeRunPluginEnabled": {
+    "description": "Plugins--Enable optional executable code blocks plugin (manual Run only).",
+    "type": "boolean",
+    "default": false
+  },
+  "codeRunTimeoutSeconds": {
+    "description": "Plugins--Code block execution timeout in seconds.",
+    "type": "number",
+    "minimum": 1,
+    "maximum": 120,
+    "default": 15
+  },
+  "codeRunMaxOutputKb": {
+    "description": "Plugins--Maximum stdout/stderr capture size per code run (KB).",
+    "type": "number",
+    "minimum": 4,
+    "maximum": 1024,
+    "default": 64
   }
 }

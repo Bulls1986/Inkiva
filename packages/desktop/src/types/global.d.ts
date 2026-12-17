@@ -227,6 +227,7 @@ import type {
   RichClipboardWriteRequest,
   RichClipboardWriteResult
 } from '@shared/types/publishCopy'
+import type { CodeRunAPI } from '@shared/types/codeRun'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -754,6 +755,7 @@ declare global {
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
     blogPublish: BlogPublishAPI
+    codeRun?: CodeRunAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

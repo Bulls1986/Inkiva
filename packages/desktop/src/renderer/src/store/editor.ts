@@ -22,6 +22,7 @@ import { usePreferencesStore } from './preferences'
 import { useProjectStore } from './project'
 import { useDocumentIntelligenceStore } from './documentIntelligence'
 import { useRecentDocumentsStore } from './recentDocuments'
+import { codeExecutionOutputs } from '../services/editor/codeExecutionOutputs'
 import { DEFAULT_RIGHT_COLUMN, DEFAULT_SIDE_BAR_WIDTH, useLayoutStore } from './layout'
 import { useMainStore } from '.'
 import { t } from '../i18n'
@@ -2542,6 +2543,7 @@ export const useEditorStore = defineStore('editor', {
         delete this.durabilityByTabId[file.id]
         this.CLEAR_SAVE_FAILURE_STATE(file.id)
         this.revokeRemoteImageTabSession(file.id)
+        codeExecutionOutputs.clearTab(file.id)
         if (file.isEncrypted) {
           void window.documentEncryption?.lockDocument({ tabId: file.id, pathname: file.pathname }).catch(() => undefined)
           file.markdown = ''
@@ -2748,6 +2750,7 @@ export const useEditorStore = defineStore('editor', {
         delete this.durabilityByTabId[id]
         this.CLEAR_SAVE_FAILURE_STATE(id)
         this.revokeRemoteImageTabSession(id)
+        codeExecutionOutputs.clearTab(id)
         this.pinnedTabIds = this.pinnedTabIds.filter((tabId) => tabId !== id)
         if (this.currentFile?.id === id) {
           this.currentFile = null

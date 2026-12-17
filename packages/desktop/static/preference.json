@@ -113,5 +113,8 @@
   "blogPublishPluginEnabled": false,
   "blogPublishPlatform": "devto",
   "blogPublishEndpoint": "https://dev.to/api/articles",
-  "blogPublishHashnodePubId": ""
+  "blogPublishHashnodePubId": "",
+  "codeRunPluginEnabled": false,
+  "codeRunTimeoutSeconds": 15,
+  "codeRunMaxOutputKb": 64
 }
