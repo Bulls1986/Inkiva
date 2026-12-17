@@ -360,6 +360,16 @@ export const useProjectStore = defineStore('project', () => {
         useSidebarStateStore().toggleFavorite(pathname)
       }
     })
+    bus.on('SIDEBAR::compare-with-file', () => {
+      const { pathname, name, isFile } = activeItem.value ?? {}
+      if (!isFile || !pathname) return
+      void import('../services/compareFiles').then(({ compareDocumentWithPickedFile }) =>
+        compareDocumentWithPickedFile({
+          pathname: String(pathname),
+          filename: typeof name === 'string' ? name : undefined
+        })
+      )
+    })
   }
 
   async function CREATE_FILE_DIRECTORY(name: string): Promise<void> {

@@ -89,6 +89,15 @@ export const getToggleHiddenFiles = () => ({
   }
 })
 
+export const getCompareWithFile = () => ({
+  label: t('diff.compareWithFile'),
+  id: 'compareWithFileMenuItem',
+  enabled: true,
+  click(_menuItem: unknown, _browserWindow: unknown) {
+    contextMenu.compareWithFile()
+  }
+})
+
 // Retained for backward compatibility
 export const NEW_FILE = getNewFile()
 export const NEW_DIRECTORY = getNewDirectory()

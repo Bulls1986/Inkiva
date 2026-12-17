@@ -266,6 +266,7 @@ export type BusEvents = {
   'SIDEBAR::show-in-folder': undefined
   'SIDEBAR::toggle-favorite': undefined
   'SIDEBAR::toggle-hidden-files': undefined
+  'SIDEBAR::compare-with-file': undefined
   'SIDEBAR::show-new-input': undefined
   'SIDEBAR::show-rename-input': undefined
   'switch-spellchecker-language': string | undefined
@@ -274,6 +275,8 @@ export type BusEvents = {
   'TABS::close-right': string
   'TABS::close-saved': undefined
   'TABS::close-this': string
+  'TABS::compare-with-file': string
+  'TABS::compare-with-head': string
   'TABS::copy-path': string
   'TABS::rename': string
   'TABS::reopen-closed': undefined
@@ -307,4 +310,5 @@ export type BusEvents = {
   'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
   'split-sync-scroll-wysiwyg': { ratio: number }
   'split-sync-to-wysiwyg': { id: string; markdown: string }
+  'git:revert-hunk-markdown': { documentId: string; markdown: string }
 }

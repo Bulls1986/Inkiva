@@ -87,7 +87,7 @@
             >
             <span
               v-else
-              class="tree-file-label"
+              class="tree-file-name"
             >{{ row.node.name }}</span>
             <button
               v-if="renameCache !== row.node.pathname"
@@ -115,6 +115,14 @@
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
               </svg>
             </button>
+            <span
+              v-if="gitStore.getFileBadge(row.node.pathname)"
+              class="git-tree-badge"
+              :class="gitStore.getFileBadge(row.node.pathname) === 'M' ? 'is-modified' : 'is-untracked'"
+              :data-testid="`tree-git-badge-${gitStore.getFileBadge(row.node.pathname)}`"
+              :aria-label="gitStore.getFileBadge(row.node.pathname) === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+              :title="gitStore.getFileBadge(row.node.pathname) === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+            >{{ gitStore.getFileBadge(row.node.pathname) }}</span>
           </div>
           <div
             v-else
@@ -143,6 +151,7 @@ import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { useSidebarStateStore } from '@/store/sidebarState'
+import { useGitStore } from '@/store/git'
 import { calculateVirtualWindow } from '@/util/virtualization'
 import {
   createTreeRowModel,
@@ -181,6 +190,7 @@ const { t } = useI18n()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
 const sidebarStateStore = useSidebarStateStore()
+const gitStore = useGitStore()
 const { renameCache, createCache, activeItem, clipboard } = storeToRefs(projectStore)
 const { currentFile, tabs } = storeToRefs(editorStore)
 
@@ -311,8 +321,9 @@ const handleFileKeydown = (event: KeyboardEvent, file: TreeFileNode): void => {
 const handleContextMenu = (event: MouseEvent, node: TreeFolderNode | TreeFileNode): void => {
   projectStore.CHANGE_ACTIVE_ITEM(node)
   showContextMenu(event, !!clipboard.value, {
-    isFile: node.isFile,
-    isFavorite: node.isFile ? sidebarStateStore.isFavorite(node.pathname) : false
+    isFile: Boolean(node.isFile),
+    isFavorite: node.isFile ? sidebarStateStore.isFavorite(node.pathname) : false,
+    isMarkdown: Boolean(node.isMarkdown)
   })
 }
 
@@ -392,9 +403,12 @@ watch(
 }
 
 .virtual-tree-row {
+  display: flex;
+  align-items: center;
   box-sizing: border-box;
   height: 30px;
   margin-inline: 6px;
+  padding-right: 10px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   user-select: none;
@@ -404,6 +418,37 @@ watch(
   display: flex;
   align-items: center;
   padding-right: 18px;
+}
+
+.virtual-tree-row.side-bar-folder {
+  display: block;
+  padding-right: 0;
+}
+
+.tree-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-tree-badge {
+  flex: 0 0 16px;
+  width: 16px;
+  margin-left: 4px;
+  text-align: center;
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.git-tree-badge.is-modified {
+  color: var(--git-badge-m);
+}
+
+.git-tree-badge.is-untracked {
+  color: var(--git-badge-u);
 }
 
 .virtual-tree-row .folder-name {
@@ -436,7 +481,7 @@ watch(
   box-shadow: var(--focus-ring);
 }
 
-.virtual-tree-row > .tree-file-label {
+.virtual-tree-row > .tree-file-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;

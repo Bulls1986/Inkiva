@@ -31,7 +31,7 @@
     >
     <span
       v-else
-      class="tree-file-label"
+      class="tree-file-name"
     >{{ file.name }}</span>
     <button
       v-if="renameCache !== file.pathname"
@@ -59,6 +59,14 @@
         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
       </svg>
     </button>
+    <span
+      v-if="gitBadge"
+      class="git-tree-badge"
+      :class="gitBadge === 'M' ? 'is-modified' : 'is-untracked'"
+      :data-testid="`tree-git-badge-${gitBadge}`"
+      :aria-label="gitBadge === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+      :title="gitBadge === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+    >{{ gitBadge }}</span>
   </div>
 </template>
 
@@ -69,6 +77,7 @@ import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { useSidebarStateStore } from '@/store/sidebarState'
+import { useGitStore } from '@/store/git'
 import FileIcon from './icon.vue'
 import { showContextMenu } from '../../contextMenu/sideBar'
 import bus from '../../bus'
@@ -84,6 +93,7 @@ const { t } = useI18n()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
 const sidebarStateStore = useSidebarStateStore()
+const gitStore = useGitStore()
 
 const newName = ref('')
 const fileEl = ref<HTMLDivElement | null>(null)
@@ -103,6 +113,8 @@ const isStarred = computed<boolean>(() => sidebarStateStore.isFavorite(props.fil
 const toggleStar = (): void => {
   sidebarStateStore.toggleFavorite(props.file.pathname)
 }
+
+const gitBadge = computed(() => gitStore.getFileBadge(props.file.pathname))
 
 // from fileMixins
 const handleFileClick = (): void => {
@@ -150,7 +162,8 @@ onMounted(() => {
       projectStore.CHANGE_ACTIVE_ITEM(props.file)
       showContextMenu(event, !!clipboard.value, {
         isFile: true,
-        isFavorite: isStarred.value
+        isFavorite: isStarred.value,
+        isMarkdown: Boolean(props.file.isMarkdown)
       })
     })
   }
@@ -176,8 +189,8 @@ onMounted(() => {
   &:hover {
     background: var(--surface-hover);
   }
-  & > .tree-file-label {
-    flex: 1;
+  & > .tree-file-name {
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -224,6 +237,24 @@ onMounted(() => {
   box-shadow: var(--focus-ring);
 }
 
+.git-tree-badge {
+  flex: 0 0 16px;
+  width: 16px;
+  margin-left: 4px;
+  text-align: center;
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.git-tree-badge.is-modified {
+  color: var(--git-badge-m);
+}
+
+.git-tree-badge.is-untracked {
+  color: var(--git-badge-u);
+}
+
 .side-bar-file:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -234,11 +265,11 @@ onMounted(() => {
   color: var(--text-primary);
 }
 
-.side-bar-file.current > span {
+.side-bar-file.current > .tree-file-name {
   color: var(--text-primary);
 }
 
-.side-bar-file.active > span {
+.side-bar-file.active > .tree-file-name {
   color: var(--text-primary);
 }
 
@@ -250,8 +281,8 @@ onMounted(() => {
   color: var(--tree-hidden-item-icon);
 }
 
-.side-bar-file.is-hidden-item.current > span,
-.side-bar-file.is-hidden-item.active > span {
+.side-bar-file.is-hidden-item.current > .tree-file-name,
+.side-bar-file.is-hidden-item.active > .tree-file-name {
   color: var(--color-accent-text);
 }
 input.rename {

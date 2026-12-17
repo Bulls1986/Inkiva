@@ -9,13 +9,15 @@ import {
   getDELETE,
   getShowInFolder,
   getToggleFavorite,
-  getToggleHiddenFiles
+  getToggleHiddenFiles,
+  getCompareWithFile
 } from './menuItems'
 import { popupContextMenu, type ContextMenuItem } from '../popupMenu'
 
 export interface SidebarContextMenuOptions {
   isFile?: boolean
   isFavorite?: boolean
+  isMarkdown?: boolean
 }
 
 export const showContextMenu = (
@@ -26,6 +28,10 @@ export const showContextMenu = (
   const pasteItem: ContextMenuItem = {
     ...getPASTE(),
     enabled: hasPathCache
+  }
+  const compareItem: ContextMenuItem = {
+    ...getCompareWithFile(),
+    enabled: Boolean(options.isFile && options.isMarkdown !== false)
   }
 
   const contextItems: ContextMenuItem[] = [
@@ -41,6 +47,7 @@ export const showContextMenu = (
     SEPARATOR,
     ...(options.isFile ? [getToggleFavorite(Boolean(options.isFavorite)), SEPARATOR] : []),
     getShowInFolder(),
+    ...(options.isFile ? [compareItem] : []),
     getToggleHiddenFiles()
   ]
 
