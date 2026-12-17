@@ -132,6 +132,10 @@ export interface PreferencesState {
   languagetoolEndpoint: string
   languagetoolLanguage: string
   languagetoolIgnoredRules: string[]
+  blogPublishPluginEnabled: boolean
+  blogPublishPlatform: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
+  blogPublishEndpoint: string
+  blogPublishHashnodePubId: string
   codeRunPluginEnabled: boolean
   codeRunTimeoutSeconds: number
   codeRunMaxOutputKb: number
@@ -289,6 +293,10 @@ export const usePreferencesStore = defineStore('preferences', {
     languagetoolEndpoint: 'http://127.0.0.1:8081/v2/check',
     languagetoolLanguage: 'auto',
     languagetoolIgnoredRules: [],
+    blogPublishPluginEnabled: false,
+    blogPublishPlatform: 'devto',
+    blogPublishEndpoint: 'https://dev.to/api/articles',
+    blogPublishHashnodePubId: '',
     codeRunPluginEnabled: false,
     codeRunTimeoutSeconds: 15,
     codeRunMaxOutputKb: 64,

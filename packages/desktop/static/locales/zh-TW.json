@@ -42,7 +42,8 @@
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
-      "exportTypstPdf": "PDF (Typst)..."
+      "exportTypstPdf": "PDF (Typst)...",
+      "publishCopyHub": "多平台富文本複製 / 推送草稿..."
     },
     "edit": {
       "edit": "編輯",
@@ -67,7 +68,13 @@
       "screenshot": "螢幕截圖",
       "lineEnding": "行結束符",
       "lineEndingCrlf": "CRLF(Windows)",
-      "lineEndingLf": "LF(Linux/Mac)"
+      "lineEndingLf": "LF(Linux/Mac)",
+      "copyForPlatform": "複製為平台排版",
+      "copyAsWechat": "複製為微信公眾號排版",
+      "copyAsZhihu": "複製為知乎排版",
+      "copyAsJuejin": "複製為掘金排版",
+      "copyAsMedium": "複製為 Medium 排版",
+      "copyAsSubstack": "複製為 Substack 排版"
     },
     "paragraph": {
       "title": "段落",
@@ -887,6 +894,27 @@
         "loading": "正在載入文獻庫…",
         "entryCount": "已載入 {count} 筆條目",
         "exportLinkageHint": "匯出連動：使用 BL-014a 匯出 DOCX / ODT 時自動傳遞 --citeproc --bibliography --csl；支援 Frontmatter bibliography: 覆寫全域設定。"
+      },
+      "blogPublish": {
+        "enableTitle": "部落格草稿發佈外掛（僅推草稿）",
+        "enableSubtitle": "基於 @inkiva/kernel 的可選外掛（預設關閉、零背景連線），僅手動建立草稿至 Ghost、Dev.to、Hashnode 或 GitHub Gist。",
+        "offlineBlockedWarning": "已開啟 BL-057 嚴格離線模式，遠端草稿推送已停用。",
+        "platformLabel": "目標平台",
+        "endpointLabel": "HTTPS API 端點",
+        "hashnodePubIdLabel": "Hashnode Publication ID",
+        "tokenLabel": "本機 API Token",
+        "tokenPlaceholder": "貼上 API Token（加密儲存，絕不寫明文）",
+        "showToken": "顯示",
+        "hideToken": "隱藏",
+        "saveToken": "加密儲存",
+        "clearToken": "清除",
+        "safeStorageNote": "經系統 safeStorage 加密儲存於應用私有目錄，絕不寫入文件目錄。",
+        "safeStorageUnavailable": "系統安全儲存不可用（已拒寫明文）",
+        "tokenEncryptedReady": "已加密儲存 ({hint})",
+        "tokenNotConfigured": "未設定 Token",
+        "tokenSaved": "Token 已透過 safeStorage 加密儲存。",
+        "tokenSaveFailed": "Token 安全儲存失敗。",
+        "tokenCleared": "已清除已存 Token。"
       }
     }
   },
@@ -1615,6 +1643,42 @@
     "importSuccessMessage": "已開啟「{name}」（已還原 {count} 張本機圖片）。",
     "importFailureTitle": "TextBundle 匯入失敗",
     "importFailureMessage": "無法匯入所選的 TextBundle / TextPack。"
+  },
+  "publishCopy": {
+    "dialogTitle": "多平台富文本排版複製與草稿交付",
+    "offlineZeroNetworkBadge": "100% 離線 · 零網路",
+    "richCopySubtitle": "純本機產生帶內嵌 CSS 的乾淨富文本並寫入剪貼簿。",
+    "platformLabel": "選擇富文本目標平台預設",
+    "platforms": {
+      "wechat": "微信公眾號 (WeChat)",
+      "zhihu": "知乎 (Zhihu)",
+      "juejin": "掘金 (Juejin)",
+      "medium": "Medium",
+      "substack": "Substack"
+    },
+    "encryptedLockedHint": "目前加密文件尚未解鎖，請先解鎖後再複製富文本。",
+    "emptyDocHint": "目前文件為空，無法複製。",
+    "copySuccess": "✓ 已複製為 {platform} 富文本排版，可直接貼上。",
+    "copyRichButton": "一鍵複製富文本",
+    "blogDraftTitle": "可選部落格草稿發佈外掛（@inkiva/kernel）",
+    "blogDraftReadySummary": "已就緒目標：{platform}（僅建立草稿）",
+    "blogPluginDisabledHint": "預設關閉（零背景連線）。請前往 設定 → 外掛 啟用。",
+    "openDraftDialogButton": "推送為草稿...",
+    "configurePluginInSettings": "前往外掛設定...",
+    "deliveryAdapterHint": "已對接引擎 4 統一 DeliveryTargetAdapter 契約",
+    "close": "關閉",
+    "draftConfirmTitle": "推送部落格草稿",
+    "draftOnlyBadge": "僅建立草稿 · 不會公開上線",
+    "offlineModeBlocked": "已開啟 BL-057 嚴格離線模式，部落格草稿推送已停用。",
+    "targetEndpointLabel": "目標端點 URL",
+    "documentTitleLabel": "文件標題",
+    "tagsSummaryLabel": "標籤摘要",
+    "noTags": "無標籤",
+    "draftPushSuccess": "✓ 已建立遠端草稿（未公開發佈）。",
+    "openDraftLink": "開啟草稿",
+    "cancel": "取消",
+    "pushingDraft": "正在推送草稿...",
+    "confirmDraft": "確認推送草稿"
   },
   "codeRun": {
     "run": "執行",

@@ -332,6 +332,13 @@ export default function(
           }
         },
         {
+          id: 'publishCopyMenuItem',
+          label: t('menu.file.publishCopyHub'),
+          click(_menuItem, browserWindow) {
+            actions.openPublishCopy(browserWindow as BrowserWindow | undefined)
+          }
+        },
+        {
           id: 'exportAgainMenuItem',
           label: t('menu.file.exportAgain'),
           click(_menuItem, browserWindow) {
