@@ -201,6 +201,8 @@ import type {
   LanguagetoolTestConnectionResponse
 } from '@shared/types/languagetool'
 import type {
+  PreflightLoadGlossaryRequest,
+  PreflightLoadGlossaryResult,
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
@@ -675,6 +677,9 @@ declare global {
     checkLocalTargets(
       request: PreflightLocalTargetCheckRequest
     ): Promise<PreflightLocalTargetCheckResult>
+    loadGlossary(
+      request: PreflightLoadGlossaryRequest
+    ): Promise<PreflightLoadGlossaryResult>
   }
 
   interface DocumentEncryptionAPI {
