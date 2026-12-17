@@ -50,9 +50,9 @@ export const useEmbedStore = defineStore('embed', () => {
     // Zero overhead when the document has no embed-like syntax or no file identity.
     if (!sourcePath || !hasEmbedDirectiveSyntax(markdown)) {
       resolveSerial += 1
-      blocks.value = []
-      resolvedSourcePath.value = sourcePath
-      loading.value = false
+      if (blocks.value.length > 0) blocks.value = []
+      if (resolvedSourcePath.value !== sourcePath) resolvedSourcePath.value = sourcePath
+      if (loading.value) loading.value = false
       return
     }
 
