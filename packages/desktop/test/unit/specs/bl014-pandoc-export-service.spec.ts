@@ -176,6 +176,43 @@ describe('BL-014a: pandocExportService', () => {
     expect(leftovers).toEqual([])
   })
 
+  it('cleans the temp artifact when pandoc writes partial output before a non-zero exit', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-partialfail-')
+    await setFakeEnv(dir)
+    const command = await writeFakePandoc(
+      dir,
+      [
+        'OUT=""',
+        'PREV=""',
+        'for A in "$@"; do',
+        '  if [ "$PREV" = "-o" ]; then OUT="$A"; fi',
+        '  PREV="$A"',
+        'done',
+        'printf \'partial-docx-bytes\' > "$OUT"',
+        'echo "ERR: failed mid-write" 1>&2',
+        'exit 7'
+      ].join('\n')
+    )
+    const targetPath = path.join(dir, 'keepme.docx')
+    await fs.writeFile(targetPath, 'ORIGINAL', 'utf8')
+
+    const result = await exportMarkdownViaPandoc({
+      format: 'docx',
+      targetPath,
+      markdown: '# Hi\n',
+      pandocCommand: command
+    })
+
+    expect(result.ok).toBe(false)
+    expect(result.errorCode).toBe('nonzero-exit')
+    expect(result.exitCode).toBe(7)
+    expect(result.stderr).toContain('failed mid-write')
+    // The original target is untouched and no partial temp artifact is left behind
+    expect(await fs.readFile(targetPath, 'utf8')).toBe('ORIGINAL')
+    const leftovers = (await fs.readdir(dir)).filter((name) => name.includes('.tmp'))
+    expect(leftovers).toEqual([])
+  })
+
   it('aborts with the timeout error code and kills the process when pandoc hangs', async() => {
     const dir = await makeTmpDir('inkiva-bl014-timeout-')
     await setFakeEnv(dir)

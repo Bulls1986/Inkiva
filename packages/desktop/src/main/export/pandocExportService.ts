@@ -225,6 +225,9 @@ export const exportMarkdownViaPandoc = async(
             return
           }
           if (code !== 0) {
+            // Pandoc may have written a partial artifact before failing; never
+            // leave temp files behind in the target directory.
+            await fsPromises.rm(tmpOutput, { force: true }).catch(() => undefined)
             finish({
               ok: false,
               errorCode: 'nonzero-exit',

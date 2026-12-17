@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -226,5 +227,156 @@ describe('BL-014b: portableZipService', () => {
     expect(files).toEqual(['out.zip'])
     const buf = await fs.readFile(targetPath)
     expect(parseZipBuffer(buf).entries).toHaveLength(1)
+  })
+
+  it('strips query strings and hash fragments before deriving asset basenames', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-query-')
+    await writeImage(path.join(dir, 'img', 'pic.png'), 'QDATA')
+    const markdown = '![pic](img/pic.png?v=1#section)\n'
+    const targetPath = path.join(dir, 'out.zip')
+
+    const result = await exportPortableZip({ markdown, targetPath, baseDir: dir })
+
+    expect(result.ok).toBe(true)
+    expect(result.imageCount).toBe(1)
+    const entries = await unzipEntries(targetPath)
+    const assetNames = entries.map((e) => e.name).filter((n) => n.startsWith('assets/'))
+    // Extension must survive intact — no `_v=1` suffix corruption
+    expect(assetNames).toEqual(['assets/pic.png'])
+    const md = entries.find((e) => e.name === 'out.md')!.data.toString('utf8')
+    expect(md).toContain('./assets/pic.png')
+    expect(md).not.toContain('?v=1')
+    expect(md).not.toContain('#section')
+  })
+
+  it('deduplicates the same physical file referenced via different relative paths', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-dedup-')
+    await writeImage(path.join(dir, 'pic.png'), 'SAME')
+    // Three references to the same physical file via different path forms
+    const markdown = [
+      '![a](pic.png)',
+      '![b](./pic.png)',
+      '![c](sub/../pic.png)'
+    ].join('\n')
+    const targetPath = path.join(dir, 'out.zip')
+
+    const result = await exportPortableZip({ markdown, targetPath, baseDir: dir })
+
+    expect(result.ok).toBe(true)
+    // Only one image entry despite three references
+    expect(result.imageCount).toBe(1)
+    const entries = await unzipEntries(targetPath)
+    const assetNames = entries.map((e) => e.name).filter((n) => n.startsWith('assets/'))
+    expect(assetNames).toEqual(['assets/pic.png'])
+    const md = entries.find((e) => e.name === 'out.md')!.data.toString('utf8')
+    // All three references rewritten to the same asset
+    expect(md.match(/\.\/assets\/pic\.png/g)).toHaveLength(3)
+  })
+
+  it('preserves file extensions through multiple basename collisions', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-multicoll-')
+    await writeImage(path.join(dir, 'a', '图片.png'), 'AAA')
+    await writeImage(path.join(dir, 'b', '图片.png'), 'BBB')
+    await writeImage(path.join(dir, 'c', '图片.png'), 'CCC')
+    const markdown = [
+      '![one](a/图片.png)',
+      '![two](b/图片.png)',
+      '![three](c/图片.png)'
+    ].join('\n')
+    const targetPath = path.join(dir, 'out.zip')
+
+    const result = await exportPortableZip({ markdown, targetPath, baseDir: dir })
+
+    expect(result.ok).toBe(true)
+    expect(result.imageCount).toBe(3)
+    const entries = await unzipEntries(targetPath)
+    const assetNames = entries.map((e) => e.name).filter((n) => n.startsWith('assets/'))
+    expect(assetNames).toHaveLength(3)
+    expect(new Set(assetNames).size).toBe(3)
+    // Every entry must retain the .png extension
+    for (const name of assetNames) {
+      expect(path.extname(name)).toBe('.png')
+    }
+  })
+
+  it('does not corrupt paths when image filenames contain $ special characters', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-dollar-')
+    await writeImage(path.join(dir, 'price$1.png'), 'DOLLAR')
+    const markdown = '![img](price$1.png)\n'
+    const targetPath = path.join(dir, 'out.zip')
+
+    const result = await exportPortableZip({ markdown, targetPath, baseDir: dir })
+
+    expect(result.ok).toBe(true)
+    const entries = await unzipEntries(targetPath)
+    const md = entries.find((e) => e.name === 'out.md')!.data.toString('utf8')
+    // The literal `$1` in the file name must survive the replacement verbatim
+    // (string-template replacement would expand `$1` to the regex prefix group)
+    expect(md).toContain('./assets/price$1.png')
+    const image = entries.find((e) => e.name === 'assets/price$1.png')!
+    expect(image.data.toString('utf8')).toBe('DOLLAR')
+  })
+
+  it('does not rewrite image paths inside fenced code blocks, inline code or indented code', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-codeblock-')
+    await writeImage(path.join(dir, 'real.png'), 'REAL')
+    const markdown = [
+      '![real](real.png)',
+      '',
+      '```markdown',
+      '![example](real.png)',
+      '```',
+      '',
+      '    ![indented](real.png)',
+      '',
+      'Inline `real.png` stays untouched.',
+      ''
+    ].join('\n')
+    const targetPath = path.join(dir, 'out.zip')
+
+    const result = await exportPortableZip({ markdown, targetPath, baseDir: dir })
+
+    expect(result.ok).toBe(true)
+    const entries = await unzipEntries(targetPath)
+    const md = entries.find((e) => e.name === 'out.md')!.data.toString('utf8')
+    // The real reference is rewritten
+    expect(md).toContain('./assets/real.png')
+    // Code block, indented code and inline code references are preserved verbatim
+    expect(md).toContain('![example](real.png)')
+    expect(md).toContain('![indented](real.png)')
+    expect(md).toContain('`real.png`')
+  })
+
+  it('converges a zip-build overflow into a structured limit-exceeded result', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-overflow-')
+    // Incompressible payload so the built archive exceeds maxTotalBytes + overhead
+    const payload = randomBytes(1_500_000).toString('base64')
+    const result = await exportPortableZip({
+      markdown: payload,
+      targetPath: path.join(dir, 'out.zip'),
+      baseDir: dir,
+      maxTotalBytes: 10
+    })
+    expect(result.ok).toBe(false)
+    expect(result.errorCode).toBe('limit-exceeded')
+    // No temp file left behind
+    const files = await fs.readdir(dir)
+    expect(files.filter((f) => f.includes('.tmp'))).toEqual([])
+  })
+
+  it('handles edge-case markdown entry names (. and ..) without throwing', async() => {
+    const dir = await makeTmpDir('inkiva-bl014-zip-dotdot-')
+    const targetPath = path.join(dir, 'out.zip')
+    const result = await exportPortableZip({
+      markdown: '# Hi\n',
+      targetPath,
+      baseDir: dir,
+      markdownEntryName: '..'
+    })
+    expect(result.ok).toBe(true)
+    const entries = await unzipEntries(targetPath)
+    // The entry name must be sanitized, not '..'
+    expect(entries[0]!.name).not.toBe('..')
+    expect(entries[0]!.name).not.toBe('.')
   })
 })

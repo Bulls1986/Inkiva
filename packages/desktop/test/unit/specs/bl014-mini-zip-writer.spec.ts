@@ -87,6 +87,37 @@ describe('BL-014b: miniZipWriter (zero-dependency PKZIP writer)', () => {
     expect(decoded.minutes).toBe(4)
   })
 
+  it('clamps DOS timestamp years into the representable [1980, 2107] range', () => {
+    const tooOld = buildMiniZip([{ name: 'a.txt', data: Buffer.from('x'), mtime: new Date(1970, 0, 1) }])
+    const tooOldDecoded = decodeDosDateTime(
+      parseZipBuffer(tooOld.buffer).entries[0]!.dosTime,
+      parseZipBuffer(tooOld.buffer).entries[0]!.dosDate
+    )
+    expect(tooOldDecoded.year).toBe(1980)
+
+    const tooNew = buildMiniZip([{ name: 'b.txt', data: Buffer.from('x'), mtime: new Date(2200, 5, 6) }])
+    const tooNewDecoded = decodeDosDateTime(
+      parseZipBuffer(tooNew.buffer).entries[0]!.dosTime,
+      parseZipBuffer(tooNew.buffer).entries[0]!.dosDate
+    )
+    expect(tooNewDecoded.year).toBe(2107)
+  })
+
+  it('counts the end-of-central-directory record against maxOutputBytes', () => {
+    const entries = [{ name: 'a.txt', data: Buffer.from('x'.repeat(100)) }]
+    const full = buildMiniZip(entries)
+    // The archive is exactly N bytes; a limit of N-1 must reject it because the
+    // EOCD push is capped too (previously only entry/central pushes were capped).
+    expect(full.buffer.length).toBeGreaterThan(0)
+    expect(() => buildMiniZip(entries, { maxOutputBytes: full.buffer.length - 1 })).toThrow(
+      MiniZipOverflowError
+    )
+    // Exactly N bytes still fits
+    expect(buildMiniZip(entries, { maxOutputBytes: full.buffer.length }).buffer.length).toBe(
+      full.buffer.length
+    )
+  })
+
   it('rejects empty archives as a valid ZIP with zero entries', () => {
     const result = buildMiniZip([])
     expect(result.entryCount).toBe(0)

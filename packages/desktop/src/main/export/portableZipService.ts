@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import { extractMarkdownAssetReferences } from '../orphanImages/assetReferenceScanner'
-import { buildMiniZip, type MiniZipEntry } from './miniZipWriter'
+import { buildMiniZip, MiniZipOverflowError, type MiniZipBuildResult, type MiniZipEntry } from './miniZipWriter'
 
 /**
  * BL-014b: portable archive export — a standards-compliant `.zip` holding the
@@ -76,19 +76,96 @@ const isRemoteHttpUrl = (src: string): boolean => /^https?:\/\//i.test(src.trim(
 
 const isDataUri = (src: string): boolean => /^data:/i.test(src.trim())
 
-const sanitizeEntryBasename = (raw: string): string => {
+const sanitizeEntryBasename = (raw: string, fallback = 'image'): string => {
   const base = path.win32.basename(raw.replace(/\\/g, '/'))
   const cleaned = base.replace(/[\\/:*?"<>|\p{Cc}]/gu, '_').trim()
-  return cleaned || 'image'
+  // `.` and `..` are valid filenames but invalid ZIP entry names; fall back
+  // instead of letting buildMiniZip throw an uncaught InvalidZipEntryNameError.
+  if (!cleaned || cleaned === '.' || cleaned === '..') return fallback
+  return cleaned
 }
 
-const withHashSuffix = (name: string, hash: string): string => {
-  const ext = path.extname(name)
-  const stem = ext ? name.slice(0, -ext.length) : name
-  return `${stem}-${hash}${ext}`
-}
+const withHashSuffix = (stem: string, ext: string, suffix: string): string =>
+  `${stem}-${suffix}${ext}`
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const isEscaped = (value: string, offset: number): boolean => {
+  let slashes = 0
+  for (let index = offset - 1; index >= 0 && value[index] === '\\'; index -= 1) {
+    slashes += 1
+  }
+  return slashes % 2 === 1
+}
+
+/**
+ * Per-character protection mask aligned with `assetReferenceScanner`'s masking
+ * semantics: fenced code blocks, indented code blocks and inline code spans
+ * keep their literal paths — the portable-ZIP reference rewrite must not
+ * touch examples inside them.
+ */
+const computeCodeProtectedMask = (markdown: string): Uint8Array => {
+  const mask = new Uint8Array(markdown.length)
+  const markRange = (start: number, end: number): void => {
+    for (let index = start; index < end; index += 1) mask[index] = 1
+  }
+
+  // 1. Fence-delimited and indented code lines (line-based, like the scanner).
+  const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+  let openFence: { marker: string; length: number } | null = null
+  let lineStart = 0
+  while (lineStart <= markdown.length) {
+    const newline = markdown.indexOf('\n', lineStart)
+    const lineEnd = newline === -1 ? markdown.length : newline
+    const line = markdown.slice(lineStart, lineEnd)
+    const fence = FENCE_RE.exec(line)
+    if (!openFence && fence) {
+      openFence = { marker: fence[1][0], length: fence[1].length }
+      markRange(lineStart, lineEnd)
+    } else if (openFence) {
+      markRange(lineStart, lineEnd)
+      const closing = new RegExp(
+        `^ {0,3}${openFence.marker}{${openFence.length},}\\s*$`
+      ).test(line)
+      if (closing) openFence = null
+    } else if (/^(?: {4}|\t)/.test(line)) {
+      markRange(lineStart, lineEnd)
+    }
+    if (newline === -1) break
+    lineStart = newline + 1
+  }
+
+  // 2. Inline code spans (backtick runs), skipping already-protected regions.
+  let index = 0
+  while (index < markdown.length) {
+    if (mask[index] === 1 || markdown[index] !== '`' || isEscaped(markdown, index)) {
+      index += 1
+      continue
+    }
+    let length = 1
+    while (markdown[index + length] === '`') length += 1
+    let close = index + length
+    let closed = false
+    while (close < markdown.length) {
+      if (
+        markdown[close] === '`' &&
+        markdown.slice(close, close + length) === '`'.repeat(length) &&
+        !isEscaped(markdown, close)
+      ) {
+        close += length
+        closed = true
+        break
+      }
+      close += 1
+    }
+    // An unterminated span protects the rest of the document, like the scanner.
+    const end = closed ? close : markdown.length
+    markRange(index, end)
+    index = end
+  }
+
+  return mask
+}
 
 const resolveLocalPath = (dest: string, baseDir: string | null): string | null => {
   const trimmed = dest.trim()
@@ -147,6 +224,9 @@ export const exportPortableZip = async(
   const replacements: Array<{ dest: string; entryName: string }> = []
   const imageEntries: MiniZipEntry[] = []
   const usedNames = new Set<string>()
+  // The same physical file referenced via different path forms (pic.png,
+  // ./pic.png, sub/../pic.png) is packaged exactly once, under one entry.
+  const entryByRealPath = new Map<string, string>()
   let totalUncompressed = 0
 
   for (const dest of uniqueDests) {
@@ -185,9 +265,16 @@ export const exportPortableZip = async(
         missingImages
       }
     }
-    const data = await fsPromises.readFile(realPath)
-    totalUncompressed += data.length
-    if (totalUncompressed > maxTotalBytes) {
+
+    const existingEntry = entryByRealPath.get(realPath)
+    if (existingEntry) {
+      replacements.push({ dest, entryName: existingEntry })
+      continue
+    }
+
+    // Check the archive budget before reading, so an oversized payload never
+    // gets allocated into memory just to be rejected afterwards.
+    if (totalUncompressed + stat.size > maxTotalBytes) {
       return {
         ok: false,
         errorCode: 'limit-exceeded',
@@ -198,46 +285,101 @@ export const exportPortableZip = async(
       }
     }
 
-    let entryName = `assets/${sanitizeEntryBasename(dest)}`
+    let data: Buffer
+    try {
+      data = await fsPromises.readFile(realPath)
+    } catch {
+      // TOCTOU: the file vanished or became unreadable between stat and read.
+      missingImages.push(dest)
+      continue
+    }
+    totalUncompressed += data.length
+
+    // Derive the entry name from the query/hash-stripped destination so
+    // `img/pic.png?v=1` lands as `assets/pic.png`, never `assets/pic.png_v=1`.
+    const baseName = sanitizeEntryBasename(stripQueryAndHash(dest))
+    let entryName = `assets/${baseName}`
     if (usedNames.has(entryName)) {
       const hash = createHash('sha1').update(realPath).digest('hex').slice(0, 8)
-      entryName = `assets/${withHashSuffix(path.basename(entryName), hash)}`
+      const ext = path.extname(baseName)
+      const stem = ext ? baseName.slice(0, -ext.length) : baseName
+      let candidate = withHashSuffix(stem, ext, hash)
       let counter = 1
-      while (usedNames.has(entryName)) {
-        entryName = `assets/${withHashSuffix(
-          path.basename(entryName, path.extname(entryName)),
-          `${hash}${counter}`
-        )}`
+      while (usedNames.has(`assets/${candidate}`)) {
+        candidate = withHashSuffix(stem, ext, `${hash}-${counter}`)
         counter += 1
       }
+      entryName = `assets/${candidate}`
     }
     usedNames.add(entryName)
+    entryByRealPath.set(realPath, entryName)
     imageEntries.push({ name: entryName, data, method: 'store' })
     replacements.push({ dest, entryName })
   }
 
   // 2. Rewrite local references to the flattened `./assets/<name>` layout.
+  // One pass over the original text keeps every match offset valid for the
+  // protection mask, and the callback replacement avoids JS `$` template
+  // expansion when file names contain `$1`, `$&` and friends.
   let rewritten = options.markdown
-  for (const { dest, entryName } of replacements) {
+  if (replacements.length > 0) {
+    const protectedMask = computeCodeProtectedMask(options.markdown)
+    const entryByDest = new Map(
+      replacements.map(({ dest, entryName }) => [dest, entryName] as const)
+    )
     const boundaryAware = new RegExp(
-      `(^|[\\s(=:"'\`<])(${escapeRegExp(dest)})(?=[\\s)\\]:"'\`>]|$)`,
+      `(^|[\\s(=:"'\`<])(${replacements
+        .map(({ dest }) => escapeRegExp(dest))
+        .join('|')})(?=[\\s)\\]:"'\`>]|$)`,
       'g'
     )
-    rewritten = rewritten.replace(boundaryAware, `$1./${entryName}`)
+    rewritten = options.markdown.replace(
+      boundaryAware,
+      (match: string, prefix: string, dest: string, offset: number) => {
+        const destStart = offset + prefix.length
+        if (protectedMask[destStart] === 1) return match
+        const entryName = entryByDest.get(dest)
+        return entryName ? `${prefix}./${entryName}` : match
+      }
+    )
   }
 
   const markdownEntryName = options.markdownEntryName
-    ? sanitizeEntryBasename(options.markdownEntryName)
+    ? sanitizeEntryBasename(options.markdownEntryName, 'document.md')
     : deriveMarkdownEntryName(targetPath)
 
   // 3. Build the archive and land it atomically.
-  const zip = buildMiniZip(
-    [
-      { name: markdownEntryName, data: Buffer.from(rewritten, 'utf8'), method: 'deflate' },
-      ...imageEntries
-    ],
-    { maxOutputBytes: maxTotalBytes + 1024 * 1024 }
-  )
+  let zip: MiniZipBuildResult
+  try {
+    zip = buildMiniZip(
+      [
+        { name: markdownEntryName, data: Buffer.from(rewritten, 'utf8'), method: 'deflate' },
+        ...imageEntries
+      ],
+      { maxOutputBytes: maxTotalBytes + 1024 * 1024 }
+    )
+  } catch (err) {
+    // Converge build failures into the structured result contract instead of
+    // letting them reject the promise at the UI boundary.
+    if (err instanceof MiniZipOverflowError) {
+      return {
+        ok: false,
+        errorCode: 'limit-exceeded',
+        message: `The portable archive exceeds the ${maxTotalBytes}-byte limit.`,
+        imageCount: imageEntries.length,
+        skippedRemote,
+        missingImages
+      }
+    }
+    return {
+      ok: false,
+      errorCode: 'unknown',
+      message: `Failed to build the archive: ${(err as Error).message}`,
+      imageCount: imageEntries.length,
+      skippedRemote,
+      missingImages
+    }
+  }
 
   const tmpPath = path.join(
     path.dirname(targetPath),

@@ -109,7 +109,9 @@ const assertSafeEntryName = (name: string): void => {
 }
 
 const dosDateTime = (date: Date): { time: number; date: number } => {
-  const year = Math.max(1980, date.getFullYear())
+  // The DOS date year field is 7 bits: clamp into the representable range so
+  // out-of-range system clocks can never corrupt the timestamp bits.
+  const year = Math.min(2107, Math.max(1980, date.getFullYear()))
   const time =
     (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2)
   const dosDate = ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
@@ -226,6 +228,8 @@ export const buildMiniZip = (
   eocd.writeUInt32LE(centralOffset, 16) // central directory offset
   eocd.writeUInt16LE(0, 20) // comment length
   push(eocd)
+  // Cap the final EOCD push too, so maxOutputBytes covers the whole archive.
+  capOutput()
 
   return {
     buffer: Buffer.concat(chunks, offset),
