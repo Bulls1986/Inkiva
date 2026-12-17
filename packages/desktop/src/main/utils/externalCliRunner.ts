@@ -26,6 +26,7 @@ export interface ProbeCliOptions {
 export type ExternalCliErrorCode =
   | 'cli-missing'
   | 'timeout'
+  | 'aborted'
   | 'nonzero-exit'
   | 'permission'
   | 'output-limit'
@@ -37,6 +38,10 @@ export interface ExternalCliRunOptions {
   stdin?: string
   cwd?: string
   timeoutMs?: number
+  maxStdoutBytes?: number
+  maxStderrBytes?: number
+  truncateStdoutOnLimit?: boolean
+  signal?: AbortSignal
   useCache?: boolean
   cacheNamespace?: string
 }
@@ -46,8 +51,11 @@ export interface ExternalCliRunResult {
   stdout: string
   stderr: string
   stderrTruncated: boolean
+  stdoutTruncated?: boolean
   exitCode: number | null
   cached: boolean
+  aborted?: boolean
+  durationMs?: number
   errorCode?: ExternalCliErrorCode
   message?: string
 }
@@ -200,6 +208,22 @@ export class ExternalCliRunner {
   }
 
   async run(options: ExternalCliRunOptions): Promise<ExternalCliRunResult> {
+    if (options.signal?.aborted) {
+      return {
+        ok: false,
+        stdout: '',
+        stderr: '',
+        stderrTruncated: false,
+        stdoutTruncated: false,
+        exitCode: null,
+        cached: false,
+        aborted: true,
+        durationMs: 0,
+        errorCode: 'aborted',
+        message: 'Process aborted'
+      }
+    }
+
     const useCache = options.useCache !== false
     const cacheKey = useCache ? this.buildCacheKey(options) : ''
     if (useCache) {
@@ -211,10 +235,20 @@ export class ExternalCliRunner {
       typeof options.timeoutMs === 'number' && options.timeoutMs > 0
         ? options.timeoutMs
         : EXTERNAL_CLI_DEFAULT_TIMEOUT_MS
+    const maxStdoutBytes =
+      typeof options.maxStdoutBytes === 'number' && options.maxStdoutBytes > 0
+        ? options.maxStdoutBytes
+        : EXTERNAL_CLI_STDOUT_LIMIT_BYTES
+    const maxStderrBytes =
+      typeof options.maxStderrBytes === 'number' && options.maxStderrBytes > 0
+        ? options.maxStderrBytes
+        : EXTERNAL_CLI_STDERR_LIMIT_BYTES
+    const startedAt = Date.now()
 
     const result = await new Promise<ExternalCliRunResult>((resolve) => {
       let settled = false
       let timedOut = false
+      let aborted = false
       let stdoutExceeded = false
       let stderrTruncated = false
       let stdoutBytes = 0
@@ -236,8 +270,11 @@ export class ExternalCliRunner {
           stdout: '',
           stderr: '',
           stderrTruncated: false,
+          stdoutTruncated: false,
           exitCode: null,
           cached: false,
+          aborted: false,
+          durationMs: Math.max(0, Date.now() - startedAt),
           errorCode: mapSpawnError(errno),
           message: errno.message || 'Failed to spawn external CLI'
         })
@@ -258,27 +295,45 @@ export class ExternalCliRunner {
         }
       }
 
-      const finish = (outcome: ExternalCliRunResult): void => {
-        if (settled) return
-        settled = true
-        clearTimers()
-        resolve(outcome)
-      }
-
-      timeoutTimer = setTimeout(() => {
-        timedOut = true
+      const terminateChild = (): void => {
         try {
           child.kill('SIGTERM')
         } catch {
           // Ignore kill errors if process already exited.
         }
-        killTimer = setTimeout(() => {
-          try {
-            child.kill('SIGKILL')
-          } catch {
-            // Ignore kill errors if process already exited.
-          }
-        }, EXTERNAL_CLI_KILL_GRACE_MS)
+        if (killTimer === null) {
+          killTimer = setTimeout(() => {
+            try {
+              child.kill('SIGKILL')
+            } catch {
+              // Ignore kill errors if process already exited.
+            }
+          }, EXTERNAL_CLI_KILL_GRACE_MS)
+        }
+      }
+
+      const onAbort = (): void => {
+        aborted = true
+        terminateChild()
+      }
+
+      if (options.signal) {
+        options.signal.addEventListener('abort', onAbort, { once: true })
+      }
+
+      const finish = (outcome: ExternalCliRunResult): void => {
+        if (settled) return
+        settled = true
+        clearTimers()
+        if (options.signal) {
+          options.signal.removeEventListener('abort', onAbort)
+        }
+        resolve(outcome)
+      }
+
+      timeoutTimer = setTimeout(() => {
+        timedOut = true
+        terminateChild()
       }, timeoutMs)
 
       child.stdout?.on('data', (chunk: Buffer | string) => {
@@ -287,16 +342,12 @@ export class ExternalCliRunner {
           stdoutChunks,
           stdoutBytes,
           buf,
-          EXTERNAL_CLI_STDOUT_LIMIT_BYTES
+          maxStdoutBytes
         )
         stdoutBytes = next.nextBytes
         if (next.truncated) {
           stdoutExceeded = true
-          try {
-            child.kill('SIGTERM')
-          } catch {
-            // Ignore
-          }
+          terminateChild()
         }
       })
 
@@ -306,7 +357,7 @@ export class ExternalCliRunner {
           stderrChunks,
           stderrBytes,
           buf,
-          EXTERNAL_CLI_STDERR_LIMIT_BYTES
+          maxStderrBytes
         )
         stderrBytes = next.nextBytes
         if (next.truncated) {
@@ -321,8 +372,11 @@ export class ExternalCliRunner {
           stdout: Buffer.concat(stdoutChunks).toString('utf8'),
           stderr: Buffer.concat(stderrChunks).toString('utf8'),
           stderrTruncated,
+          stdoutTruncated: stdoutExceeded,
           exitCode: null,
           cached: false,
+          aborted,
+          durationMs: Math.max(0, Date.now() - startedAt),
           errorCode: mapSpawnError(errno),
           message: errno.message || 'External CLI process error'
         })
@@ -331,6 +385,24 @@ export class ExternalCliRunner {
       child.on('close', (code) => {
         const stdout = Buffer.concat(stdoutChunks).toString('utf8')
         const stderr = Buffer.concat(stderrChunks).toString('utf8')
+        const durationMs = Math.max(0, Date.now() - startedAt)
+
+        if (aborted) {
+          finish({
+            ok: false,
+            stdout,
+            stderr,
+            stderrTruncated,
+            stdoutTruncated: stdoutExceeded,
+            exitCode: code,
+            cached: false,
+            aborted: true,
+            durationMs,
+            errorCode: 'aborted',
+            message: 'Process aborted by user'
+          })
+          return
+        }
 
         if (timedOut) {
           finish({
@@ -338,8 +410,11 @@ export class ExternalCliRunner {
             stdout,
             stderr,
             stderrTruncated,
+            stdoutTruncated: stdoutExceeded,
             exitCode: code,
             cached: false,
+            aborted: false,
+            durationMs,
             errorCode: 'timeout',
             message: `Process timed out after ${timeoutMs} ms`
           })
@@ -349,11 +424,14 @@ export class ExternalCliRunner {
         if (stdoutExceeded) {
           finish({
             ok: false,
-            stdout: '',
+            stdout: options.truncateStdoutOnLimit ? stdout : '',
             stderr,
             stderrTruncated,
+            stdoutTruncated: true,
             exitCode: code,
             cached: false,
+            aborted: false,
+            durationMs,
             errorCode: 'output-limit',
             message: 'External CLI output exceeded limit'
           })
@@ -366,8 +444,11 @@ export class ExternalCliRunner {
             stdout,
             stderr,
             stderrTruncated,
+            stdoutTruncated: false,
             exitCode: code,
             cached: false,
+            aborted: false,
+            durationMs,
             errorCode: 'nonzero-exit',
             message: stderr.trim() || `Process exited with code ${String(code)}`
           })
@@ -379,8 +460,11 @@ export class ExternalCliRunner {
           stdout,
           stderr,
           stderrTruncated,
+          stdoutTruncated: false,
           exitCode: 0,
-          cached: false
+          cached: false,
+          aborted: false,
+          durationMs
         })
       })
 

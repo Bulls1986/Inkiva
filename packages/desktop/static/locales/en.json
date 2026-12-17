@@ -2441,5 +2441,34 @@
     "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
     "importFailureTitle": "TextBundle Import Failed",
     "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
+  },
+  "codeRun": {
+    "run": "Run",
+    "stop": "Stop",
+    "noOutput": "(No output)",
+    "running": "Running...",
+    "exitCode": "Exit {code}",
+    "timedOut": "Timed out",
+    "aborted": "Stopped",
+    "failed": "Failed",
+    "truncated": "Truncated",
+    "copyOutput": "Copy output",
+    "copied": "Copied",
+    "insertOutput": "Insert output block",
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "clear": "Clear",
+    "outputRegionLabel": "Code block execution output",
+    "readOnlyDisabled": "Execution is disabled in read-only mode",
+    "runtimeMissing": "Interpreter not found: {runtime}",
+    "settings": {
+      "title": "Executable Code Blocks",
+      "subtitle": "Run python, bash, sh, or js/node code blocks locally on explicit click.",
+      "safetyNotice": "Local interpreters are invoked only when you explicitly click Run. Opening any document never executes code automatically or modifies Markdown without your action.",
+      "timeoutLabel": "Timeout (seconds)",
+      "maxOutputLabel": "Max output size (KB)",
+      "detected": "Ready",
+      "notFound": "Not found"
+    }
   }
 }

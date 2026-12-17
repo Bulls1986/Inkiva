@@ -151,6 +151,13 @@ import type {
   TypstPdfExportResponse
 } from './typstExport'
 import type {
+  CODE_RUN_CHANNELS,
+  CodeRunAbortRequest,
+  CodeRunExecuteRequest,
+  CodeRunExecuteResult,
+  CodeRunProbeResponse
+} from './codeRun'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -801,6 +808,18 @@ export interface IpcInvokeChannels {
   [TYPST_EXPORT_CHANNELS.exportPdf]: {
     args: [request: TypstPdfExportRequest]
     ret: TypstPdfExportResponse
+  }
+  [CODE_RUN_CHANNELS.probe]: {
+    args: [refresh?: boolean]
+    ret: CodeRunProbeResponse
+  }
+  [CODE_RUN_CHANNELS.execute]: {
+    args: [request: CodeRunExecuteRequest]
+    ret: CodeRunExecuteResult
+  }
+  [CODE_RUN_CHANNELS.abort]: {
+    args: [request: CodeRunAbortRequest]
+    ret: boolean
   }
 }
 

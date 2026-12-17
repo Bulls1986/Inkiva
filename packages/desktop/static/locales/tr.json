@@ -1587,5 +1587,34 @@
     "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
     "importFailureTitle": "TextBundle içe aktarılamadı",
     "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
+  },
+  "codeRun": {
+    "run": "Çalıştır",
+    "stop": "Durdur",
+    "noOutput": "(Çıktı yok)",
+    "running": "Çalıştırılıyor…",
+    "exitCode": "Çıkış {code}",
+    "timedOut": "Zaman aşımı",
+    "aborted": "Durduruldu",
+    "failed": "Başarısız",
+    "truncated": "Kırpıldı",
+    "copyOutput": "Çıktıyı kopyala",
+    "copied": "Kopyalandı",
+    "insertOutput": "Çıktı bloğu ekle",
+    "collapse": "Daralt",
+    "expand": "Genişlet",
+    "clear": "Temizle",
+    "outputRegionLabel": "Kod bloğu yürütme çıktısı",
+    "readOnlyDisabled": "Salt okunur modda yürütme devre dışı",
+    "runtimeMissing": "Yorumlayıcı bulunamadı: {runtime}",
+    "settings": {
+      "title": "Çalıştırılabilir Kod Blokları",
+      "subtitle": "python, bash, sh veya js/node bloklarını yalnızca tıklama ile yerelde çalıştırın.",
+      "safetyNotice": "Yerel yorumlayıcılar yalnızca Çalıştır düğmesine bastığınızda çağrılır. Belge açıldığında otomatik kod çalıştırılmaz.",
+      "timeoutLabel": "Zaman aşımı (saniye)",
+      "maxOutputLabel": "Maksimum çıktı boyutu (KB)",
+      "detected": "Hazır",
+      "notFound": "Bulunamadı"
+    }
   }
 }

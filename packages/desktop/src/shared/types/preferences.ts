@@ -101,6 +101,9 @@ export interface IUserPreferences {
   languagetoolEndpoint?: string
   languagetoolLanguage?: string
   languagetoolIgnoredRules?: string[]
+  codeRunPluginEnabled?: boolean
+  codeRunTimeoutSeconds?: number
+  codeRunMaxOutputKb?: number
   [key: string]: unknown
 }
 

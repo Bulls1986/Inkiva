@@ -211,6 +211,7 @@ import type {
   TypstPdfExportRequest,
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
+import type { CodeRunAPI } from '@shared/types/codeRun'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -720,6 +721,7 @@ declare global {
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
+    codeRun?: CodeRunAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate
