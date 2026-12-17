@@ -80,6 +80,16 @@
         />
         <span>{{ isPlainTextDocument ? t('statusBar.plainTextMode') : t('statusBar.sourceModeExit') }}</span>
       </button>
+      <button
+        v-if="showGitStatusPill"
+        type="button"
+        class="statusbar-pill statusbar-git-pill tabular-nums"
+        data-testid="statusbar-git-diff-pill"
+        :title="t('git.diff.compareHead')"
+        @click="openGitHeadDiff"
+      >
+        <span>{{ gitStatusPillLabel }}</span>
+      </button>
     </div>
 
     <div class="statusbar-right">
@@ -294,6 +304,7 @@ import bus from '@/bus'
 import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
+import { useGitStore } from '@/store/git'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
 import { useAgentsLintStore } from '@/store/agentsLint'
@@ -314,6 +325,7 @@ const { t } = useI18n()
 const isOsx = checkIsOsx
 const editorStore = useEditorStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
+const gitStore = useGitStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
 const agentsLintStore = useAgentsLintStore()
@@ -776,6 +788,26 @@ const dismissExternalSyncNotice = (): void => {
 const exitSourceMode = (): void => {
   if (!sourceCode.value || isPlainTextDocument.value) return
   bus.emit('view:toggle-view-entry', 'sourceCode')
+}
+
+const showGitStatusPill = computed(
+  () =>
+    gitStore.isGitRepo &&
+    Boolean(currentFile.value?.pathname) &&
+    gitStore.hasActiveHeadBaseline
+)
+
+const gitStatusPillLabel = computed(() => {
+  const branchText = gitStore.branch || 'HEAD'
+  const summary = gitStore.activeSummary
+  if (summary.hunks.length === 0) {
+    return `⎇ ${branchText}`
+  }
+  return `⎇ ${branchText} · +${summary.addedHunks} ~${summary.modifiedHunks} -${summary.deletedHunks}`
+})
+
+const openGitHeadDiff = (): void => {
+  gitStore.OPEN_VS_HEAD_DIFF().catch(() => undefined)
 }
 </script>
 

@@ -1,7 +1,12 @@
 import fs from 'fs-extra'
 import { statSync, constants, type Stats } from 'fs'
-import { ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { isFile as commonIsFile, isDirectory as commonIsDirectory } from 'common/filesystem'
+import { MARKDOWN_EXTENSIONS } from 'common/filesystem/paths'
+import {
+  readCompareMarkdownFile,
+  readCompareMarkdownPair
+} from '../filesystem/compareRead'
 import {
   copyImageUniqueToDir,
   saveImageUniqueToDir,
@@ -77,6 +82,36 @@ export const registerFsHandlers = (): void => {
   ipcMain.handle('mt::fs::read-file', async(_e, p: string, encoding?: BufferEncoding) => {
     const buf = await fs.readFile(p, encoding)
     return buf
+  })
+  ipcMain.handle('mt::fs::read-compare-file', (_e, filePath: string) =>
+    readCompareMarkdownFile(filePath)
+  )
+  ipcMain.handle('mt::fs::read-compare-pair', (_e, leftPath: string, rightPath: string) =>
+    readCompareMarkdownPair(leftPath, rightPath)
+  )
+  ipcMain.handle('mt::fs::pick-markdown-file', async(e, defaultPath?: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openFile'],
+      defaultPath: defaultPath || undefined,
+      filters: [
+        {
+          name: 'Markdown',
+          extensions: [...MARKDOWN_EXTENSIONS]
+        },
+        {
+          name: 'All Files',
+          extensions: ['*']
+        }
+      ]
+    }
+    const { canceled, filePaths } = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (canceled || !Array.isArray(filePaths) || filePaths.length === 0) {
+      return null
+    }
+    return filePaths[0] ?? null
   })
   ipcMain.handle('mt::fs::path-exists', (_e, p: string) => fs.pathExists(p))
   ipcMain.handle('mt::fs::unlink', (_e, p: string) => fs.unlink(p))

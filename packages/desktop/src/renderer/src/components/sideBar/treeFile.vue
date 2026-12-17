@@ -29,15 +29,28 @@
       @click.stop="noop"
       @keypress.enter="rename"
     >
-    <span v-else>{{ file.name }}</span>
+    <span
+      v-else
+      class="tree-file-name"
+    >{{ file.name }}</span>
+    <span
+      v-if="gitBadge"
+      class="git-tree-badge"
+      :class="gitBadge === 'M' ? 'is-modified' : 'is-untracked'"
+      :data-testid="`tree-git-badge-${gitBadge}`"
+      :aria-label="gitBadge === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+      :title="gitBadge === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+    >{{ gitBadge }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
+import { useGitStore } from '@/store/git'
 import FileIcon from './icon.vue'
 import { showContextMenu } from '../../contextMenu/sideBar'
 import bus from '../../bus'
@@ -49,8 +62,10 @@ const props = defineProps<{
   depth: number
 }>()
 
+const { t } = useI18n()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
+const gitStore = useGitStore()
 
 const newName = ref('')
 const fileEl = ref<HTMLDivElement | null>(null)
@@ -65,6 +80,7 @@ const { currentFile, tabs } = storeToRefs(editorStore)
 const isHiddenFile = computed<boolean>(() =>
   isHiddenTreeItem(props.file.pathname, projectTree.value?.pathname)
 )
+const gitBadge = computed(() => gitStore.getFileBadge(props.file.pathname))
 
 // from fileMixins
 const handleFileClick = (): void => {
@@ -110,7 +126,10 @@ onMounted(() => {
     fileEl.value.addEventListener('contextmenu', (event) => {
       event.preventDefault()
       projectStore.CHANGE_ACTIVE_ITEM(props.file)
-      showContextMenu(event, !!clipboard.value)
+      showContextMenu(event, !!clipboard.value, {
+        isFile: true,
+        isMarkdown: Boolean(props.file.isMarkdown)
+      })
     })
   }
 
@@ -135,11 +154,31 @@ onMounted(() => {
   &:hover {
     background: var(--surface-hover);
   }
-  & > span {
+  & > .tree-file-name {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+.git-tree-badge {
+  flex: 0 0 16px;
+  width: 16px;
+  margin-left: 4px;
+  text-align: center;
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.git-tree-badge.is-modified {
+  color: var(--git-badge-m);
+}
+
+.git-tree-badge.is-untracked {
+  color: var(--git-badge-u);
 }
 
 .side-bar-file:focus-visible {

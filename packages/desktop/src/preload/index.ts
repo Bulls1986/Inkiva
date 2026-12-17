@@ -103,6 +103,7 @@ import {
   type DocumentExportRequest
 } from '@shared/types/documentExport'
 import type { CliInstallOptions } from '@shared/types/cli'
+import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -393,6 +394,10 @@ const fileUtilsAPI = {
   }) => invoke('mt::fs::save-image-unique', input),
   pickMoveDestination: (defaultPath: string) => invoke('mt::pick-move-destination', defaultPath),
   readFile: (p: string, encoding?: string) => invoke('mt::fs::read-file', p, encoding),
+  readCompareFile: (filePath: string) => invoke('mt::fs::read-compare-file', filePath),
+  readComparePair: (leftPath: string, rightPath: string) =>
+    invoke('mt::fs::read-compare-pair', leftPath, rightPath),
+  pickMarkdownFile: (defaultPath?: string) => invoke('mt::fs::pick-markdown-file', defaultPath),
   pathExists: (p: string) => invoke('mt::fs::path-exists', p),
   unlink: (p: string) => invoke('mt::fs::unlink', p),
   readdir: (p: string) => invoke('mt::fs::readdir', p),
@@ -636,6 +641,16 @@ const viewStateAPI = {
     invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
+const gitAPI = {
+  probeRepo: (dirPath?: string | null) => invoke(GIT_CHANNELS.probeRepo, dirPath),
+  getStatus: (dirPath?: string | null) => invoke(GIT_CHANNELS.getStatus, dirPath),
+  showHead: (filePath: string, dirPath?: string | null) =>
+    invoke(GIT_CHANNELS.showHead, filePath, dirPath),
+  invalidateCache: (dirPath?: string | null) => invoke(GIT_CHANNELS.invalidateCache, dirPath),
+  onHeadChanged: (listener: (event: GitHeadChangedEvent) => void) =>
+    subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -725,7 +740,8 @@ exposeBridgeEntries(
     ['documentExport', documentExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
-    ['viewState', viewStateAPI]
+    ['viewState', viewStateAPI],
+    ['git', gitAPI]
   ],
   preloadErrors,
   reportPreloadError
