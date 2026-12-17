@@ -701,7 +701,7 @@
         "scriptConfigSaved": "Configuration du script enregistrée",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI",
+          "cliScript": "Commande CLI personnalisée",
           "piclist": "PicList (CLI / Serveur HTTP)"
         },
         "pleaseInstall": "Veuillez installer",
@@ -1401,6 +1401,23 @@
       "EBUSY": "Échec de l’enregistrement auto : Fichier verrouillé par une autre app (EBUSY)",
       "ENOSPC": "Échec de l’enregistrement auto : Disque plein (ENOSPC)",
       "UNKNOWN": "Échec de l’enregistrement auto : Impossible d’écrire le fichier"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "Suggestions de formules LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Symboles rapides",
+      "label": "Symboles LaTeX courants",
+      "categories": {
+        "greek": "Grec",
+        "operators": "Opérateurs",
+        "relations": "Relations",
+        "calculus": "Calcul",
+        "matrices": "Matrices"
+      }
     }
   }
 }

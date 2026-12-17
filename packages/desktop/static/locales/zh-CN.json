@@ -1123,7 +1123,7 @@
         "scriptConfigSaved": "脚本配置已保存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 脚本",
+          "cliScript": "自定义 CLI 命令",
           "piclist": "PicList (CLI / HTTP 服务)"
         },
         "pleaseInstall": "请安装",
@@ -2255,6 +2255,23 @@
       "EBUSY": "自动保存失败：文件正被其他程序占用锁定（EBUSY）",
       "ENOSPC": "自动保存失败：目标磁盘空间不足（ENOSPC）",
       "UNKNOWN": "自动保存失败：无法写入原文件"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 公式命令补全",
+      "macroBadge": "宏"
+    },
+    "symbols": {
+      "toggle": "常用符号速查",
+      "label": "常用 LaTeX 符号",
+      "categories": {
+        "greek": "希腊字母",
+        "operators": "运算符",
+        "relations": "关系",
+        "calculus": "微积分",
+        "matrices": "矩阵"
+      }
     }
   }
 }

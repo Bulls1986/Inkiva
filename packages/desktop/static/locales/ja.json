@@ -701,7 +701,7 @@
         "scriptConfigSaved": "スクリプト設定が保存されました",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLIスクリプト",
+          "cliScript": "カスタム CLI コマンド",
           "piclist": "PicList (CLI / HTTP サーバー)"
         },
         "pleaseInstall": "インストールしてください",
@@ -1401,6 +1401,23 @@
       "EBUSY": "自動保存に失敗しました：他のアプリがファイルをロック中（EBUSY）",
       "ENOSPC": "自動保存に失敗しました：ディスク容量不足（ENOSPC）",
       "UNKNOWN": "自動保存に失敗しました：ファイルに書き込めません"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 数式コマンド補完",
+      "macroBadge": "マクロ"
+    },
+    "symbols": {
+      "toggle": "よく使う記号",
+      "label": "よく使う LaTeX 記号",
+      "categories": {
+        "greek": "ギリシャ",
+        "operators": "演算子",
+        "relations": "関係",
+        "calculus": "微積分",
+        "matrices": "行列"
+      }
     }
   }
 }

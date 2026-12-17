@@ -705,7 +705,7 @@
         "scriptConfigSaved": "Betik yapılandırması kaydedildi",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Betiği",
+          "cliScript": "Özel CLI Komutu",
           "piclist": "PicList (CLI / HTTP Sunucusu)"
         },
         "pleaseInstall": "Lütfen yükleyin",
@@ -1401,6 +1401,23 @@
       "EBUSY": "Otomatik kaydetme başarısız: Dosya başka bir uygulama tarafından kilitli (EBUSY)",
       "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu (ENOSPC)",
       "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formül önerileri",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Hızlı Semboller",
+      "label": "Yaygın LaTeX sembolleri",
+      "categories": {
+        "greek": "Yunan",
+        "operators": "İşleçler",
+        "relations": "İlişkiler",
+        "calculus": "Kalkülüs",
+        "matrices": "Matrisler"
+      }
     }
   }
 }

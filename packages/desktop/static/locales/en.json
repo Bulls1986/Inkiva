@@ -1122,7 +1122,7 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Script",
+          "cliScript": "Custom CLI Command",
           "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
@@ -2255,6 +2255,23 @@
       "EBUSY": "Auto-save failed: File locked (EBUSY)",
       "ENOSPC": "Auto-save failed: Disk full (ENOSPC)",
       "UNKNOWN": "Auto-save failed: Write error"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formula suggestions",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Quick Symbols",
+      "label": "Common LaTeX symbols",
+      "categories": {
+        "greek": "Greek",
+        "operators": "Operators",
+        "relations": "Relations",
+        "calculus": "Calculus",
+        "matrices": "Matrices"
+      }
     }
   }
 }
