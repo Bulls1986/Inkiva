@@ -1,4 +1,4 @@
-export type ExternalDiagramCliType = 'd2' | 'plantuml'
+export type ExternalDiagramCliType = 'd2' | 'plantuml' | 'typst'
 
 export const DIAGRAM_CLI_CHANNELS = {
   probe: 'mt::diagram-cli::probe',

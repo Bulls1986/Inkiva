@@ -34,7 +34,8 @@
       "exportPortableZip": "Archivo portátil (.zip)...",
       "bookExport": "Combinar y exportar libro (PDF / EPUB)…",
       "clipWebPage": "Recortar página web…",
-      "preflightCheck": "Comprobación previa a publicar…"
+      "preflightCheck": "Comprobación previa a publicar…",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Editar",
@@ -919,7 +920,8 @@
       "exportFilePortableZip": "Exportar como archivo portátil (.zip)",
       "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…",
       "clipWebPage": "Archivo: Recortar página web a Markdown…",
-      "preflightCheck": "Archivo: Comprobación previa a publicar"
+      "preflightCheck": "Archivo: Comprobación previa a publicar",
+      "exportFileTypstPdf": "Exportar como PDF (Typst)"
     },
     "edit": {
       "undo": "Deshacer",
@@ -1298,6 +1300,29 @@
       "cancel": "Cancelar",
       "close": "Cerrar",
       "exportButton": "Exportar libro…"
+    },
+    "typstPdf": {
+      "title": "Exportar PDF con Typst",
+      "cliMissing": "No se encontró la CLI local de typst (PATH o INKIVA_TYPST).",
+      "templateLabel": "Plantilla",
+      "templates": {
+        "clean": "Limpio",
+        "academic": "Académico",
+        "whitepaper": "Libro blanco"
+      },
+      "templateDesc": {
+        "clean": "Sans-serif equilibrada",
+        "academic": "Numerado y serif",
+        "whitepaper": "Informe técnico"
+      },
+      "paperSizeLabel": "Tamaño de papel",
+      "marginLabel": "Márgenes",
+      "marginNormal": "Normal",
+      "marginCompact": "Compacto",
+      "exportBtn": "Exportar PDF…",
+      "exportingBtn": "Exportando…",
+      "toastSuccess": "PDF exportado con Typst",
+      "exportFailed": "Error al exportar PDF con Typst"
     }
   },
   "webClipper": {

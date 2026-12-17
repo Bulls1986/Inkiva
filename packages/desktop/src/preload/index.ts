@@ -131,6 +131,11 @@ import {
   type DiagramCliRenderRequest
 } from '@shared/types/diagramCli'
 import {
+  TYPST_EXPORT_CHANNELS,
+  toPlainTypstPdfExportRequest,
+  type TypstPdfExportRequest
+} from '@shared/types/typstExport'
+import {
   LANGUAGETOOL_CHANNELS,
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
@@ -786,6 +791,13 @@ const diagramCliAPI = {
     })
 }
 
+const typstExportAPI = {
+  probe: (refresh = false) =>
+    invoke(TYPST_EXPORT_CHANNELS.probe, { refresh: Boolean(refresh) }),
+  exportPdf: (request: TypstPdfExportRequest) =>
+    invoke(TYPST_EXPORT_CHANNELS.exportPdf, toPlainTypstPdfExportRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -885,6 +897,7 @@ exposeBridgeEntries(
     ['git', gitAPI],
     ['preflight', preflightAPI],
     ['diagramCli', diagramCliAPI],
+    ['typstExport', typstExportAPI],
     ['languagetool', languagetoolAPI]
   ],
   preloadErrors,

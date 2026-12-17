@@ -32,6 +32,12 @@ const DIAGRAM_CLI_SPECS: Record<ExternalDiagramCliType, DiagramCliSpec> = {
     envVar: 'INKIVA_PLANTUML',
     args: ['-tsvg', '-pipe'],
     installUrl: 'https://plantuml.com/starting'
+  },
+  typst: {
+    command: 'typst',
+    envVar: 'INKIVA_TYPST',
+    args: ['compile', '--format', 'svg', '-', '-'],
+    installUrl: 'https://typst.app/open-source/#download'
   }
 }
 

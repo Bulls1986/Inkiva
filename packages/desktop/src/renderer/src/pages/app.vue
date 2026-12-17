@@ -115,6 +115,7 @@
       @create="handleCreateFromTemplate"
     />
     <document-export-overlay :controller="documentExportController" />
+    <typst-export-dialog />
     <preflight-drawer v-if="preflightDrawerOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
@@ -174,6 +175,7 @@ const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
 const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
+const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstExport/TypstExportDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))

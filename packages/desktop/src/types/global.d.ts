@@ -189,6 +189,11 @@ import type {
   DiagramCliRenderRequest,
   DiagramCliRenderResponse
 } from '@shared/types/diagramCli'
+import type {
+  TypstCliProbeResult,
+  TypstPdfExportRequest,
+  TypstPdfExportResponse
+} from '@shared/types/typstExport'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -639,6 +644,11 @@ declare global {
     render(request: DiagramCliRenderRequest): Promise<DiagramCliRenderResponse>
   }
 
+  interface TypstExportAPI {
+    probe(refresh?: boolean): Promise<TypstCliProbeResult>
+    exportPdf(request: TypstPdfExportRequest): Promise<TypstPdfExportResponse>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -674,6 +684,7 @@ declare global {
     languagetool: LanguageToolAPI
     preflight: PreflightAPI
     diagramCli: DiagramCliAPI
+    typstExport: TypstExportAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

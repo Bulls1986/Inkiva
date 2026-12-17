@@ -234,6 +234,7 @@ export type BusEvents = {
   'open-batch-export': undefined
   'open-book-export': { dirPath?: string } | undefined
   'open-preflight': undefined
+  'open-typst-export': undefined
   'preflight-apply-markdown': { documentId: string; markdown: string }
   'open-web-clipper': undefined
   paragraph: ParagraphAction

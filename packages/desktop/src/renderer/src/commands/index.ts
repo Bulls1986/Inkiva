@@ -198,6 +198,14 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.export-file-typst-pdf',
+        description: 'Export as PDF (Typst)',
+        execute: async() => {
+          await delay(50)
+          bus.emit('open-typst-export')
+        }
+      },
+      {
         id: 'file.export-file-long-png',
         description: 'Export as Long PNG',
         execute: async() => {

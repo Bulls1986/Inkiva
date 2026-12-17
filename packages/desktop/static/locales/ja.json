@@ -34,7 +34,8 @@
       "exportPortableZip": "ポータブルアーカイブ (.zip)...",
       "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
       "clipWebPage": "Web ページをクリップ…",
-      "preflightCheck": "公開前プリフライトチェック…"
+      "preflightCheck": "公開前プリフライトチェック…",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "編集",
@@ -919,7 +920,8 @@
       "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート",
       "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
       "clipWebPage": "ファイル: Web ページを Markdown にクリップ…",
-      "preflightCheck": "ファイル: 公開前プリフライトチェック"
+      "preflightCheck": "ファイル: 公開前プリフライトチェック",
+      "exportFileTypstPdf": "PDF (Typst) としてエクスポート"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1298,6 +1300,29 @@
       "cancel": "キャンセル",
       "close": "閉じる",
       "exportButton": "1冊として書き出す…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF エクスポート",
+      "cliMissing": "ローカルの typst CLI が見つかりません（PATH または INKIVA_TYPST）。",
+      "templateLabel": "テンプレート",
+      "templates": {
+        "clean": "シンプル",
+        "academic": "学術論文",
+        "whitepaper": "技術白書"
+      },
+      "templateDesc": {
+        "clean": "読みやすいサンセリフ",
+        "academic": "章番号付きセリフ体",
+        "whitepaper": "技術レポート構成"
+      },
+      "paperSizeLabel": "用紙サイズ",
+      "marginLabel": "余白",
+      "marginNormal": "標準",
+      "marginCompact": "狭め",
+      "exportBtn": "PDF をエクスポート…",
+      "exportingBtn": "エクスポート中…",
+      "toastSuccess": "Typst で PDF をエクスポートしました",
+      "exportFailed": "Typst PDF エクスポートに失敗しました"
     }
   },
   "webClipper": {

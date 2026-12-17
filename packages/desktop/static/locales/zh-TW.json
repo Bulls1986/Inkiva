@@ -34,7 +34,8 @@
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
       "bookExport": "合併匯出為單本（PDF / EPUB）…",
       "clipWebPage": "網頁剪藏為 Markdown…",
-      "preflightCheck": "發佈前體檢（Preflight）…"
+      "preflightCheck": "發佈前體檢（Preflight）…",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "編輯",
@@ -919,7 +920,8 @@
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
       "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
       "clipWebPage": "檔案: 從網頁剪藏為乾淨 Markdown…",
-      "preflightCheck": "檔案：發佈前體檢（Preflight）"
+      "preflightCheck": "檔案：發佈前體檢（Preflight）",
+      "exportFileTypstPdf": "匯出為 PDF (Typst)"
     },
     "edit": {
       "undo": "復原",
@@ -1298,6 +1300,29 @@
       "cancel": "取消",
       "close": "關閉",
       "exportButton": "匯出單本…"
+    },
+    "typstPdf": {
+      "title": "匯出 Typst PDF",
+      "cliMissing": "未偵測到本機 typst CLI，請先安裝或設定 INKIVA_TYPST。",
+      "templateLabel": "排版範本",
+      "templates": {
+        "clean": "簡潔文件",
+        "academic": "學術論文",
+        "whitepaper": "技術白皮書"
+      },
+      "templateDesc": {
+        "clean": "清晰無襯線排版",
+        "academic": "自動編號襯線體",
+        "whitepaper": "標題線框報告風"
+      },
+      "paperSizeLabel": "紙張大小",
+      "marginLabel": "邊界",
+      "marginNormal": "標準",
+      "marginCompact": "緊湊",
+      "exportBtn": "匯出 PDF…",
+      "exportingBtn": "正在匯出…",
+      "toastSuccess": "已透過 Typst 匯出 PDF",
+      "exportFailed": "Typst 匯出 PDF 失敗"
     }
   },
   "webClipper": {

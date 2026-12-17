@@ -191,7 +191,7 @@ export function sanitizeExternalDiagramSvg(rawSvg: string): string {
 }
 
 function createMissingCliBannerResult(
-    cli: 'd2' | 'plantuml',
+    cli: 'd2' | 'plantuml' | 'typst',
     installUrl: string,
     target: HTMLElement,
     isCurrent?: () => boolean,
@@ -240,7 +240,7 @@ function createMissingCliBannerResult(
 }
 
 function createCliCompileErrorResult(
-    cli: 'd2' | 'plantuml',
+    cli: 'd2' | 'plantuml' | 'typst',
     message: string,
     stderr: string,
     target: HTMLElement,
@@ -349,7 +349,7 @@ export async function renderDiagram(
         };
     }
 
-    if ((type === 'd2' || type === 'plantuml') && options.externalDiagramRenderer) {
+    if ((type === 'd2' || type === 'plantuml' || type === 'typst') && options.externalDiagramRenderer) {
         const cliOutcome = await options.externalDiagramRenderer({
             type,
             source,
@@ -387,6 +387,16 @@ export async function renderDiagram(
         return createMissingCliBannerResult(
             'd2',
             'https://d2lang.com/tour/install',
+            target,
+            options.isCurrent,
+            options.externalDiagramUiLabels,
+        );
+    }
+
+    if (type === 'typst') {
+        return createMissingCliBannerResult(
+            'typst',
+            'https://typst.app/open-source/#download',
             target,
             options.isCurrent,
             options.externalDiagramUiLabels,

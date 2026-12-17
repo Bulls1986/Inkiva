@@ -208,6 +208,13 @@ export default function(
           }
         },
         {
+          id: 'exportTypstPdfMenuItem',
+          label: t('menu.file.exportTypstPdf'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'typstPdf')
+          }
+        },
+        {
           label: t('menu.file.exportLongPng'),
           click(_menuItem, browserWindow) {
             actions.exportFile(browserWindow as BrowserWindow | undefined, 'longPng')

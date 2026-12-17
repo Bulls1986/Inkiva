@@ -955,6 +955,10 @@ ipcMain.on('mt::cmd-import-file', (e) => {
 
 export const exportFile = (win: Win, type: string): void => {
   if (win && win.webContents) {
+    if (type === 'typstPdf') {
+      win.webContents.send('mt::open-typst-export')
+      return
+    }
     if (type === 'docx' || type === 'odt' || type === 'portableZip') {
       win.webContents.send('mt::export-document', type)
       return

@@ -19,15 +19,15 @@ export interface ITableResizeRequest {
 }
 
 export interface IExternalDiagramRenderRequest {
-    type: 'd2' | 'plantuml';
+    type: 'd2' | 'plantuml' | 'typst';
     source: string;
     refreshProbe?: boolean;
 }
 
 export type ExternalDiagramRenderResult
     = | { status: 'ok'; svg: string; cached?: boolean; executablePath?: string | null }
-        | { status: 'cli-missing'; cli: 'd2' | 'plantuml'; installUrl: string; message?: string }
-        | { status: 'compile-error'; cli: 'd2' | 'plantuml'; message: string; stderr?: string; stderrTruncated?: boolean }
+        | { status: 'cli-missing'; cli: 'd2' | 'plantuml' | 'typst'; installUrl: string; message?: string }
+        | { status: 'compile-error'; cli: 'd2' | 'plantuml' | 'typst'; message: string; stderr?: string; stderrTruncated?: boolean }
         | { status: 'fallback-remote' };
 
 export interface IExternalDiagramUiLabels {

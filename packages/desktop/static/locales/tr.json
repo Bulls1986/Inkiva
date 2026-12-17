@@ -34,7 +34,8 @@
       "exportPortableZip": "Taşınabilir Arşiv (.zip)...",
       "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
       "clipWebPage": "Web Sayfasını Kırp…",
-      "preflightCheck": "Yayın Öncesi Denetim (Preflight)…"
+      "preflightCheck": "Yayın Öncesi Denetim (Preflight)…",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Düzen",
@@ -919,7 +920,8 @@
       "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar",
       "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
       "clipWebPage": "Dosya: Web Sayfasını Markdown’a Kırp…",
-      "preflightCheck": "Dosya: Yayın Öncesi Denetim (Preflight)"
+      "preflightCheck": "Dosya: Yayın Öncesi Denetim (Preflight)",
+      "exportFileTypstPdf": "PDF (Typst) olarak dışa aktar"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1298,6 +1300,29 @@
       "cancel": "İptal",
       "close": "Kapat",
       "exportButton": "Kitabı Dışa Aktar…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF Dışa Aktar",
+      "cliMissing": "Yerel typst CLI bulunamadı (PATH veya INKIVA_TYPST).",
+      "templateLabel": "Şablon",
+      "templates": {
+        "clean": "Sade",
+        "academic": "Akademik",
+        "whitepaper": "Teknik Rapor"
+      },
+      "templateDesc": {
+        "clean": "Dengeli sans-serif",
+        "academic": "Numaralı ve serif",
+        "whitepaper": "Teknik rapor düzeni"
+      },
+      "paperSizeLabel": "Kağıt Boyutu",
+      "marginLabel": "Kenar Boşlukları",
+      "marginNormal": "Normal",
+      "marginCompact": "Sıkı",
+      "exportBtn": "PDF Dışa Aktar…",
+      "exportingBtn": "Dışa aktarılıyor…",
+      "toastSuccess": "Typst ile PDF dışa aktarıldı",
+      "exportFailed": "Typst PDF dışa aktarma başarısız"
     }
   },
   "webClipper": {

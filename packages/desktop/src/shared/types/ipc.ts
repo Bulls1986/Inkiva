@@ -133,6 +133,12 @@ import type {
   DiagramCliRenderResponse
 } from './diagramCli'
 import type {
+  TYPST_EXPORT_CHANNELS,
+  TypstCliProbeResult,
+  TypstPdfExportRequest,
+  TypstPdfExportResponse
+} from './typstExport'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -708,6 +714,14 @@ export interface IpcInvokeChannels {
     args: [request: DiagramCliRenderRequest]
     ret: DiagramCliRenderResponse
   }
+  [TYPST_EXPORT_CHANNELS.probe]: {
+    args: [request?: { refresh?: boolean }]
+    ret: TypstCliProbeResult
+  }
+  [TYPST_EXPORT_CHANNELS.exportPdf]: {
+    args: [request: TypstPdfExportRequest]
+    ret: TypstPdfExportResponse
+  }
 }
 
 // =================================================================
@@ -937,6 +951,7 @@ export interface IpcMainEventChannels {
   'mt::open-batch-export': []
   'mt::open-book-export': []
   'mt::open-preflight': []
+  'mt::open-typst-export': []
   'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]

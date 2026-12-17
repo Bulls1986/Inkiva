@@ -96,6 +96,7 @@ declare module 'vue' {
     TreeFolder: typeof import('./src/components/sideBar/treeFolder.vue')['default']
     TreeOpenedTab: typeof import('./src/components/sideBar/treeOpenedTab.vue')['default']
     TreeVirtualized: typeof import('./src/components/sideBar/treeVirtualized.vue')['default']
+    TypstExportDialog: typeof import('./src/components/typstExport/TypstExportDialog.vue')['default']
     UpdateCard: typeof import('./src/components/updater/UpdateCard.vue')['default']
     UpdateStatusBar: typeof import('./src/components/updater/UpdateStatusBar.vue')['default']
     WebClipperDialog: typeof import('./src/components/webClipper/WebClipperDialog.vue')['default']

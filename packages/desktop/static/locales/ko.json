@@ -34,7 +34,8 @@
       "exportPortableZip": "포터블 아카이브 (.zip)...",
       "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
       "clipWebPage": "웹 페이지 클립…",
-      "preflightCheck": "게시 전 프리플라이트 검사…"
+      "preflightCheck": "게시 전 프리플라이트 검사…",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "편집",
@@ -919,7 +920,8 @@
       "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기",
       "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
       "clipWebPage": "파일: 웹 페이지를 Markdown으로 클립…",
-      "preflightCheck": "파일: 게시 전 프리플라이트 검사"
+      "preflightCheck": "파일: 게시 전 프리플라이트 검사",
+      "exportFileTypstPdf": "PDF (Typst)로 내보내기"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1298,6 +1300,29 @@
       "cancel": "취소",
       "close": "닫기",
       "exportButton": "한 권으로 내보내기…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF 내보내기",
+      "cliMissing": "로컬 typst CLI를 찾을 수 없습니다(PATH 또는 INKIVA_TYPST).",
+      "templateLabel": "템플릿",
+      "templates": {
+        "clean": "깔끔한 문서",
+        "academic": "학술 논문",
+        "whitepaper": "기술 백서"
+      },
+      "templateDesc": {
+        "clean": "균형 잡힌 산세리프",
+        "academic": "번호 매김 세리프",
+        "whitepaper": "기술 보고서 스타일"
+      },
+      "paperSizeLabel": "용지 크기",
+      "marginLabel": "여백",
+      "marginNormal": "보통",
+      "marginCompact": "좁게",
+      "exportBtn": "PDF 내보내기…",
+      "exportingBtn": "내보내는 중…",
+      "toastSuccess": "Typst로 PDF를 내보냈습니다",
+      "exportFailed": "Typst PDF 내보내기에 실패했습니다"
     }
   },
   "webClipper": {

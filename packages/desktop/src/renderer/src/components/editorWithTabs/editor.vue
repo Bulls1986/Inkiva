@@ -6505,7 +6505,7 @@ onMounted(() => {
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
     externalDiagramRenderer: diagramCliService
-      ? (req: { type: 'd2' | 'plantuml'; source: string; refreshProbe?: boolean }) =>
+      ? (req: { type: 'd2' | 'plantuml' | 'typst'; source: string; refreshProbe?: boolean }) =>
           diagramCliService.renderExternal(req)
       : undefined,
     externalDiagramUiLabels: {

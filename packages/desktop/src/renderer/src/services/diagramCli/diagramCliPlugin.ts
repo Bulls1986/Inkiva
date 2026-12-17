@@ -86,7 +86,9 @@ export const diagramCliPlugin: PluginFunction<DiagramCliPluginConfig> = (
           installUrl:
             request.type === 'd2'
               ? 'https://d2lang.com/tour/install'
-              : 'https://plantuml.com/starting',
+              : request.type === 'typst'
+                ? 'https://typst.app/open-source/#download'
+                : 'https://plantuml.com/starting',
           message: ''
         }
       }
