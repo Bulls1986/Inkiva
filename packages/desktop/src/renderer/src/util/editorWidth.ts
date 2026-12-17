@@ -99,6 +99,36 @@ export interface FullComfortToggleResult {
   isFullWidth: boolean
 }
 
+export interface FullComfortToggleInput {
+  /** Currently measured writing-column width (content element minus padding). */
+  currentWidthPx: number
+  /** Raw panel width (`wrapper.clientWidth`). */
+  panelWidthPx: number
+  /** Horizontal padding of the content column (`.mu-container` left + right). */
+  horizontalPaddingPx: number
+  comfortMemoryPx: number | null
+}
+
+/**
+ * Double-click toggle with the *unified usable-width basis* (§3.2.3): at
+ * `100%` the measured column is `panelWidthPx − horizontalPaddingPx` (the
+ * container spans the panel, the text column does not), so comparing that
+ * measurement against the raw panel width missed the full-width state and the
+ * toggle could never switch back. Expressing both sides on the usable basis
+ * (`panelWidthPx − horizontalPaddingPx`) fixes the misjudgement.
+ */
+export function resolveFullComfortToggle(input: FullComfortToggleInput): FullComfortToggleResult {
+  const usablePanelWidthPx = Math.max(
+    0,
+    Math.round(input.panelWidthPx) - Math.round(input.horizontalPaddingPx)
+  )
+  return toggleFullComfortWidth(
+    Math.round(input.currentWidthPx),
+    input.comfortMemoryPx,
+    usablePanelWidthPx
+  )
+}
+
 /**
  * Double-click toggle (§3.2.3): full ↔ last comfort width. The remembered
  * comfort width falls back to the 760px default when the user never

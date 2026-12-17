@@ -16,6 +16,7 @@ import {
   isEdgeInteractionEnabled,
   parseLineWidth,
   readComfortWidthMemory,
+  resolveFullComfortToggle,
   stepWidthPx,
   toggleFullComfortWidth,
   writeComfortWidthMemory
@@ -145,6 +146,67 @@ describe('toggleFullComfortWidth — double-click full ↔ comfort (AC-BL059-03)
   it('clamps the restored comfort width into [420px, panel]', () => {
     expect(toggleFullComfortWidth(1200, 300, 1200).nextWidthPx).toBe(420)
     expect(toggleFullComfortWidth(1200, 5000, 1200).nextWidthPx).toBe(1200)
+  })
+})
+
+describe('resolveFullComfortToggle — unified usable-width basis (regression: 100% double-click)', () => {
+  // At `100%` the container spans the whole panel while the text column is
+  // `panel − horizontalPadding`. Comparing that measurement against the RAW
+  // panel width read it as non-full (900 < 960 for a 1000px panel), so the
+  // double-click toggle re-applied full width instead of restoring comfort.
+  it('detects a 100% column as full on the usable basis and restores comfort', () => {
+    expect(
+      resolveFullComfortToggle({
+        currentWidthPx: 900,
+        panelWidthPx: 1000,
+        horizontalPaddingPx: 100,
+        comfortMemoryPx: 760
+      })
+    ).toEqual({ nextWidthPx: 760, isFullWidth: false })
+  })
+
+  it('falls back to the 760px default comfort when nothing was customized', () => {
+    expect(
+      resolveFullComfortToggle({
+        currentWidthPx: 900,
+        panelWidthPx: 1000,
+        horizontalPaddingPx: 100,
+        comfortMemoryPx: null
+      }).nextWidthPx
+    ).toBe(760)
+  })
+
+  it('treats a comfort column as non-full and toggles to the usable-basis full width', () => {
+    expect(
+      resolveFullComfortToggle({
+        currentWidthPx: 760,
+        panelWidthPx: 1000,
+        horizontalPaddingPx: 100,
+        comfortMemoryPx: 760
+      })
+    ).toEqual({ nextWidthPx: 900, isFullWidth: true })
+  })
+
+  it('formats the usable-basis full width back to the 100% preference', () => {
+    // The toggle's full-width target must serialize to `100%`, not `900px`.
+    const result = resolveFullComfortToggle({
+      currentWidthPx: 760,
+      panelWidthPx: 1000,
+      horizontalPaddingPx: 100,
+      comfortMemoryPx: 760
+    })
+    expect(formatWidthPreference(result.nextWidthPx, 900)).toBe('100%')
+  })
+
+  it('keeps the raw-basis behaviour when the column has no padding', () => {
+    expect(
+      resolveFullComfortToggle({
+        currentWidthPx: 1200,
+        panelWidthPx: 1200,
+        horizontalPaddingPx: 0,
+        comfortMemoryPx: 840
+      })
+    ).toEqual({ nextWidthPx: 840, isFullWidth: false })
   })
 })
 

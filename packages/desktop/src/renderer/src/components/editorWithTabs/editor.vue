@@ -426,8 +426,8 @@ import {
   formatWidthReadout,
   isEdgeInteractionEnabled,
   readComfortWidthMemory,
+  resolveFullComfortToggle,
   stepWidthPx,
-  toggleFullComfortWidth,
   writeComfortWidthMemory
 } from '@/util/editorWidth'
 import { usePreferencesStore } from '@/store/preferences'
@@ -2283,7 +2283,14 @@ interface EdgeWidthDragState {
   edge: 'left' | 'right'
   startClientX: number
   startWidthPx: number
+  /** Raw wrapper width, for hot-zone placement only. */
   panelWidthPx: number
+  /** `panelWidthPx − horizontalPaddingPx`: the width-math basis. */
+  usablePanelWidthPx: number
+  horizontalPaddingPx: number
+  /** Pointer-capture bookkeeping, released on every finish path. */
+  pointerId: number | null
+  captureTarget: HTMLElement | null
   liveWidthPx: number
   latestDeltaPx: number
   moved: boolean
@@ -2299,51 +2306,113 @@ const edgeWidthReadoutLabels = (): { fullWidth: string; comfortWidth: string } =
   comfortWidth: t('editor.edgeWidth.comfortWidth')
 })
 
-/** The element whose width represents the writing column (WYSIWYG container or
- *  the CodeMirror content area in source mode; the gutter sits outside it). */
+/** The element whose width represents the writing column: the WYSIWYG
+ *  `.mu-container`. Source mode renders CodeMirror in a sibling component and
+ *  disables the hot zones entirely, so there is no source-mode branch here. */
 const getEdgeWidthContentElement = (): HTMLElement | null => {
   const root = editorRef.value
   if (!root) return null
-  return (
-    (root.querySelector('.mu-container') as HTMLElement | null) ??
-    (root.querySelector('.cm-content') as HTMLElement | null) ??
-    root
-  )
+  return (root.querySelector('.mu-container') as HTMLElement | null) ?? root
 }
 
-/** Current writing-column width in px, measured from the live DOM so any
- *  `px`/`%`/`ch` preference value is honoured without rewriting it first. */
-const measureCurrentContentWidthPx = (): number => {
+/** Single measurement point for every width decision: the raw panel width,
+ *  the content column's horizontal padding, the current measured column width
+ *  (content element minus padding — any `px`/`%`/`ch` preference honoured
+ *  without rewriting it first), and the *usable* basis
+ *  (`panelWidthPx − horizontalPaddingPx`) that all full-width/clamp math runs
+ *  on. Unifying the basis fixes the `100%` double-click misjudgement and the
+ *  100px edge-magnet offset. One DOM read per interaction — no duplicated
+ *  getComputedStyle/getBoundingClientRect. */
+const measureEdgeWidthBasis = (): {
+  panelWidthPx: number
+  horizontalPaddingPx: number
+  usablePanelWidthPx: number
+  currentWidthPx: number
+} | null => {
   const wrapper = editorWrapperRef.value
+  if (!wrapper) return null
+  const panelWidthPx = wrapper.clientWidth
   const content = getEdgeWidthContentElement()
-  if (!wrapper || !content) return wrapper?.clientWidth ?? 0
-  const rect = content.getBoundingClientRect()
-  const styles = window.getComputedStyle(content)
-  const horizontalPadding =
-    (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0)
-  return Math.max(0, rect.width - horizontalPadding)
+  let horizontalPaddingPx = 0
+  let currentWidthPx = panelWidthPx
+  if (content) {
+    const rect = content.getBoundingClientRect()
+    const styles = window.getComputedStyle(content)
+    horizontalPaddingPx =
+      (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0)
+    currentWidthPx = Math.max(0, rect.width - horizontalPaddingPx)
+  }
+  return {
+    panelWidthPx,
+    horizontalPaddingPx,
+    usablePanelWidthPx: Math.max(0, panelWidthPx - horizontalPaddingPx),
+    currentWidthPx
+  }
+}
+
+// Slideshow (BL-049) state mirror: the overlay lives in app.vue, so editor.vue
+// follows it through the bus events instead of a shared store.
+const isSlideshowActive = ref(false)
+
+/** Source mode and slideshow mode never accept width interaction (§3.2.5). */
+const isEdgeWidthInteractionBlocked = (): boolean => sourceCode.value || isSlideshowActive.value
+
+// Inline preview variables used *during* a drag. `setEditorWidth()` rewrites a
+// <head> stylesheet and reorders it (a synchronous reflow) — far too heavy per
+// animation frame. Two inline custom properties on <html> override the
+// stylesheet values at zero layout cost until the drag commits.
+const applyEdgeWidthPreviewStyles = (widthPx: number): void => {
+  // Mirrors setEditorWidth(): the +100px compensates the container padding.
+  const value = `calc(100px + ${Math.round(widthPx)}px)`
+  const rootStyle = document.documentElement.style
+  rootStyle.setProperty('--editorAreaWidth', value)
+  rootStyle.setProperty('--editor-area-width', value)
+}
+
+const clearEdgeWidthPreviewStyles = (): void => {
+  const rootStyle = document.documentElement.style
+  rootStyle.removeProperty('--editorAreaWidth')
+  rootStyle.removeProperty('--editor-area-width')
+}
+
+/** Shared hot-zone placement from the content column's wrapper-relative edges. */
+const applyEdgeZoneLayout = (
+  wrapperWidthPx: number,
+  contentLeftPx: number,
+  contentRightPx: number
+): void => {
+  const layout = computeEdgeZoneLayout({ wrapperWidthPx, contentLeftPx, contentRightPx })
+  edgeWidthZones.leftOffsetPx = layout.leftOffsetPx
+  edgeWidthZones.rightOffsetPx = layout.rightOffsetPx
+  edgeWidthZones.zoneWidthPx = layout.zoneWidthPx
 }
 
 const updateEdgeWidthGeometry = (): void => {
   const wrapper = editorWrapperRef.value
   if (!wrapper) return
   const panelWidthPx = wrapper.clientWidth
-  // Slideshow (BL-049) renders a fixed full-screen overlay that already
-  // swallows pointer events; the flag exists for explicitness and tests.
-  const enabled = isEdgeInteractionEnabled({ panelWidthPx })
+  // Source mode renders the CodeMirror pane as a sibling component and the
+  // slideshow (BL-049) a fixed full-screen overlay: in both modes the hot
+  // zones are disabled outright (§3.2.5).
+  const enabled = isEdgeInteractionEnabled({
+    panelWidthPx,
+    isSlideshow: isSlideshowActive.value || sourceCode.value
+  })
   edgeWidthZones.enabled = enabled
-  if (!enabled) return
+  if (!enabled) {
+    // The zones can vanish mid-drag (mode switch, narrow panel): end any
+    // active drag so pointer capture and window listeners cannot stick.
+    if (edgeWidthDragState) finishEdgeWidthDrag(false)
+    return
+  }
   const content = getEdgeWidthContentElement()
   const wrapperRect = wrapper.getBoundingClientRect()
   const contentRect = (content ?? wrapper).getBoundingClientRect()
-  const layout = computeEdgeZoneLayout({
-    wrapperWidthPx: wrapperRect.width,
-    contentLeftPx: contentRect.left - wrapperRect.left,
-    contentRightPx: contentRect.right - wrapperRect.left
-  })
-  edgeWidthZones.leftOffsetPx = layout.leftOffsetPx
-  edgeWidthZones.rightOffsetPx = layout.rightOffsetPx
-  edgeWidthZones.zoneWidthPx = layout.zoneWidthPx
+  applyEdgeZoneLayout(
+    wrapperRect.width,
+    contentRect.left - wrapperRect.left,
+    contentRect.right - wrapperRect.left
+  )
 }
 
 const showEdgeWidthCapsule = (text: string): void => {
@@ -2384,6 +2453,15 @@ const commitEdgeWidth = (widthPx: number, panelWidthPx: number): void => {
   if (value !== '100%') writeComfortWidthMemory(widthPx)
 }
 
+/** Hot-zone offsets for the live drag width by pure math: the centered
+ *  container spans `width + padding` (capped at the panel), so no
+ *  getBoundingClientRect() runs per frame. The release path re-measures. */
+const updateEdgeZoneOffsetsForDragPreview = (widthPx: number, drag: EdgeWidthDragState): void => {
+  const containerWidthPx = Math.min(widthPx + drag.horizontalPaddingPx, drag.panelWidthPx)
+  const contentLeftPx = Math.max(0, (drag.panelWidthPx - containerWidthPx) / 2)
+  applyEdgeZoneLayout(drag.panelWidthPx, contentLeftPx, contentLeftPx + containerWidthPx)
+}
+
 const flushEdgeWidthDrag = (): void => {
   const drag = edgeWidthDragState
   if (!drag) return
@@ -2393,41 +2471,58 @@ const flushEdgeWidthDrag = (): void => {
     drag.startWidthPx,
     drag.edge,
     drag.latestDeltaPx,
-    drag.panelWidthPx,
+    drag.usablePanelWidthPx,
     snapTarget
   )
   drag.liveWidthPx = width
-  // Visual-only while dragging: the preference is written once on release.
-  setEditorWidth(`${width}px`)
+  // Visual-only while dragging, and cheap: two inline CSS variables on <html>
+  // instead of a <head> stylesheet rewrite + forced reflow every frame. The
+  // preference is written once on release.
+  applyEdgeWidthPreviewStyles(width)
   showEdgeWidthCapsule(
-    formatWidthReadout(width, drag.panelWidthPx, edgeWidthReadoutLabels())
+    formatWidthReadout(width, drag.usablePanelWidthPx, edgeWidthReadoutLabels())
   )
-  updateEdgeWidthGeometry()
+  updateEdgeZoneOffsetsForDragPreview(width, drag)
 }
 
 const startEdgeWidthDrag = (event: PointerEvent, edge: 'left' | 'right'): void => {
   if (!edgeWidthZones.enabled || edgeWidthDragState || event.button !== 0) return
+  if (isEdgeWidthInteractionBlocked()) return
   const wrapper = editorWrapperRef.value
   if (!wrapper) return
-  const startWidthPx = measureCurrentContentWidthPx()
+  // Suppress the native text-selection/drag gesture up front: the
+  // `user-select: none` class lands a tick later, and without this the
+  // pointer can "stick" to a document selection mid-drag.
+  event.preventDefault()
+  const basis = measureEdgeWidthBasis()
+  if (!basis) return
+  const captureTarget = (event.currentTarget as HTMLElement | null) ?? null
   edgeWidthDragState = {
     edge,
     startClientX: event.clientX,
-    startWidthPx,
-    panelWidthPx: wrapper.clientWidth,
-    liveWidthPx: startWidthPx,
+    startWidthPx: basis.currentWidthPx,
+    panelWidthPx: basis.panelWidthPx,
+    usablePanelWidthPx: basis.usablePanelWidthPx,
+    horizontalPaddingPx: basis.horizontalPaddingPx,
+    pointerId: event.pointerId,
+    captureTarget,
+    liveWidthPx: basis.currentWidthPx,
     latestDeltaPx: 0,
     moved: false,
     rafId: null
   }
   // Pointer capture keeps the drag alive even when the pointer leaves the
   // window, so releasing outside never leaves a "sticky" drag state.
-  ;(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId)
+  captureTarget?.setPointerCapture?.(event.pointerId)
   wrapper.classList.add('is-edge-width-dragging')
   window.addEventListener('keydown', handleEdgeWidthDragKeydown, true)
   window.addEventListener('blur', handleEdgeWidthDragBlur)
   showEdgeWidthCapsule(
-    formatWidthReadout(startWidthPx, edgeWidthDragState.panelWidthPx, edgeWidthReadoutLabels())
+    formatWidthReadout(
+      basis.currentWidthPx,
+      basis.usablePanelWidthPx,
+      edgeWidthReadoutLabels()
+    )
   )
 }
 
@@ -2449,18 +2544,42 @@ const finishEdgeWidthDrag = (commit: boolean): void => {
   if (!drag) return
   if (drag.rafId != null) cancelAnimationFrame(drag.rafId)
   edgeWidthDragState = null
+  // Release the pointer capture on every finish path: Esc/blur never get a
+  // pointerup that would auto-release it, which otherwise leaves the zone
+  // "holding" the pointer.
+  const captureTarget = drag.captureTarget
+  const pointerId = drag.pointerId
+  drag.captureTarget = null
+  drag.pointerId = null
+  if (captureTarget && pointerId != null) {
+    try {
+      if (captureTarget.hasPointerCapture(pointerId)) captureTarget.releasePointerCapture(pointerId)
+    } catch {
+      // Already released (pointerup/pointercancel auto-release the capture).
+    }
+  }
   editorWrapperRef.value?.classList.remove('is-edge-width-dragging')
   window.removeEventListener('keydown', handleEdgeWidthDragKeydown, true)
   window.removeEventListener('blur', handleEdgeWidthDragBlur)
+  // The inline preview must go before the committed value is re-applied, or
+  // it would keep overriding the stylesheet.
+  clearEdgeWidthPreviewStyles()
   if (commit) {
-    if (drag.moved) commitEdgeWidth(drag.liveWidthPx, drag.panelWidthPx)
+    if (drag.moved) {
+      commitEdgeWidth(drag.liveWidthPx, drag.usablePanelWidthPx)
+      // Land on the exact committed value now; the preference watcher would
+      // apply the same value a tick later.
+      setEditorWidth(formatWidthPreference(drag.liveWidthPx, drag.usablePanelWidthPx))
+    }
     scheduleEdgeWidthCapsuleFade(300)
   } else {
     // Esc: restore the pre-drag width without touching the preference (§3.4.1).
     setEditorWidth(editorLineWidth.value)
-    updateEdgeWidthGeometry()
     scheduleEdgeWidthCapsuleFade(0)
   }
+  // One deliberate reflow on release (not per frame) so the zones follow the
+  // final geometry.
+  updateEdgeWidthGeometry()
 }
 
 const handleEdgeWidthPointerUp = (): void => {
@@ -2501,17 +2620,26 @@ const handleEdgeZoneWheel = (event: WheelEvent): void => {
 const toggleEdgeWidthFullComfort = (): void => {
   const wrapper = editorWrapperRef.value
   if (!wrapper || !edgeWidthZones.enabled || edgeWidthDragState) return
-  const panelWidthPx = wrapper.clientWidth
-  const currentWidthPx = measureCurrentContentWidthPx()
-  const { nextWidthPx, isFullWidth } = toggleFullComfortWidth(
-    currentWidthPx,
-    readComfortWidthMemory(),
-    panelWidthPx
-  )
-  commitEdgeWidth(nextWidthPx, panelWidthPx)
-  setEditorWidth(formatWidthPreference(nextWidthPx, panelWidthPx))
+  if (isEdgeWidthInteractionBlocked()) return
+  const basis = measureEdgeWidthBasis()
+  if (!basis) return
+  // Unified usable basis: a `100%` column measures `panel − padding`, which
+  // only reads as "full" against the same usable reference (§3.2.3).
+  const { nextWidthPx, isFullWidth } = resolveFullComfortToggle({
+    currentWidthPx: basis.currentWidthPx,
+    panelWidthPx: basis.panelWidthPx,
+    horizontalPaddingPx: basis.horizontalPaddingPx,
+    comfortMemoryPx: readComfortWidthMemory()
+  })
+  commitEdgeWidth(nextWidthPx, basis.usablePanelWidthPx)
+  setEditorWidth(formatWidthPreference(nextWidthPx, basis.usablePanelWidthPx))
   showEdgeWidthCapsule(
-    formatToggleToast(isFullWidth, nextWidthPx, panelWidthPx, edgeWidthReadoutLabels())
+    formatToggleToast(
+      isFullWidth,
+      nextWidthPx,
+      basis.usablePanelWidthPx,
+      edgeWidthReadoutLabels()
+    )
   )
   // ≈1.5s total: hold, then the shared 300ms fade.
   scheduleEdgeWidthCapsuleFade(1200)
@@ -2520,13 +2648,16 @@ const toggleEdgeWidthFullComfort = (): void => {
 const handleEditorWidthStep = (payload: { direction?: number } | undefined): void => {
   const wrapper = editorWrapperRef.value
   if (!wrapper || !edgeWidthZones.enabled) return
-  const panelWidthPx = wrapper.clientWidth
+  // Keyboard width commands are intercepted in source/slideshow mode (§3.2.5).
+  if (isEdgeWidthInteractionBlocked()) return
+  const basis = measureEdgeWidthBasis()
+  if (!basis) return
   const direction: 1 | -1 = payload?.direction === -1 ? -1 : 1
-  const nextWidthPx = stepWidthPx(measureCurrentContentWidthPx(), direction, panelWidthPx)
-  commitEdgeWidth(nextWidthPx, panelWidthPx)
-  setEditorWidth(formatWidthPreference(nextWidthPx, panelWidthPx))
+  const nextWidthPx = stepWidthPx(basis.currentWidthPx, direction, basis.usablePanelWidthPx)
+  commitEdgeWidth(nextWidthPx, basis.usablePanelWidthPx)
+  setEditorWidth(formatWidthPreference(nextWidthPx, basis.usablePanelWidthPx))
   showEdgeWidthCapsule(
-    formatWidthReadout(nextWidthPx, panelWidthPx, edgeWidthReadoutLabels())
+    formatWidthReadout(nextWidthPx, basis.usablePanelWidthPx, edgeWidthReadoutLabels())
   )
   scheduleEdgeWidthCapsuleFade(800)
 }
@@ -2535,10 +2666,20 @@ registerBusHandler('editor-width:step', handleEditorWidthStep)
 registerBusHandler('editor-width:toggle-full', () => {
   toggleEdgeWidthFullComfort()
 })
+// Slideshow (BL-049) lives in app.vue; mirror its state through the bus so
+// the hot zones switch off while presenting (§3.2.5).
+registerBusHandler('view:slideshow-start', () => {
+  isSlideshowActive.value = true
+  updateEdgeWidthGeometry()
+})
+registerBusHandler('view:slideshow-stop', () => {
+  isSlideshowActive.value = false
+  updateEdgeWidthGeometry()
+})
 
 watch(sourceCode, async () => {
-  // The content element changes between WYSIWYG and source mode; re-measure
-  // after the DOM settles.
+  // Source mode disables the hot zones and leaving it re-enables them against
+  // the WYSIWYG column; re-measure once the DOM has settled.
   await nextTick()
   updateEdgeWidthGeometry()
 })
@@ -2553,16 +2694,9 @@ onMounted(() => {
   }
 })
 
-onBeforeUnmount(() => {
-  if (edgeWidthDragState && edgeWidthDragState.rafId != null) {
-    cancelAnimationFrame(edgeWidthDragState.rafId)
-  }
-  edgeWidthDragState = null
-  if (edgeWidthCapsuleHideTimer != null) clearTimeout(edgeWidthCapsuleHideTimer)
-  if (edgeWidthCapsuleFadeTimer != null) clearTimeout(edgeWidthCapsuleFadeTimer)
-  edgeWidthResizeObserver?.disconnect()
-  edgeWidthResizeObserver = null
-})
+// NOTE: the edge-width teardown lives in the component's main onBeforeUnmount
+// below — a second hook here broke the single-teardown contract checked by
+// editor-switch-protection.spec.
 
 watch(
   editorBottomOverscroll,
@@ -5925,6 +6059,14 @@ onBeforeUnmount(() => {
   }
   editorPerformanceGeneration += 1
   flushActiveEditor()
+  // BL-059: end any in-flight edge-width drag and tear down its preview,
+  // timers and observer so nothing leaks across unmount.
+  finishEdgeWidthDrag(false)
+  clearEdgeWidthPreviewStyles()
+  if (edgeWidthCapsuleHideTimer != null) clearTimeout(edgeWidthCapsuleHideTimer)
+  if (edgeWidthCapsuleFadeTimer != null) clearTimeout(edgeWidthCapsuleFadeTimer)
+  edgeWidthResizeObserver?.disconnect()
+  edgeWidthResizeObserver = null
   editorRuntime.dispose()
 })
 </script>

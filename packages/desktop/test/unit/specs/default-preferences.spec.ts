@@ -37,12 +37,15 @@ describe('private build first-run defaults', () => {
     }
   })
 
-  it('migrates the previous pixel default to the percentage default', () => {
+  // BL-059 removed the former `'780px' → '80%'` normalization: with the
+  // edge-drag width control, whole-`px` values are first-class and every legal
+  // value must survive hydration/persistence verbatim (no silent rewrites).
+  it('preserves a stored pixel editorLineWidth verbatim without legacy migration', () => {
     const preferences = usePreferencesStore()
 
     preferences.SET_USER_PREFERENCE({ editorLineWidth: '780px' })
 
-    expect(preferences.editorLineWidth).toBe('80%')
+    expect(preferences.editorLineWidth).toBe('780px')
   })
 
   it('preserves an explicit true trimUnnecessaryCodeBlockEmptyLines from existing users without migration', () => {
