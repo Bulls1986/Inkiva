@@ -136,6 +136,15 @@ import {
   type TypstPdfExportRequest
 } from '@shared/types/typstExport'
 import {
+  LIGHTBOX_REDACT_CHANNELS,
+  toPlainLightboxRedactClearTabRequest,
+  toPlainLightboxRedactOverwriteRequest,
+  toPlainLightboxRedactRevertRequest,
+  type LightboxRedactClearTabRequest,
+  type LightboxRedactOverwriteRequest,
+  type LightboxRedactRevertRequest
+} from '@shared/types/lightboxRedact'
+import {
   LANGUAGETOOL_CHANNELS,
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
@@ -898,6 +907,15 @@ const typstExportAPI = {
     invoke(TYPST_EXPORT_CHANNELS.exportPdf, toPlainTypstPdfExportRequest(request))
 }
 
+const lightboxRedactAPI = {
+  overwrite: (request: LightboxRedactOverwriteRequest) =>
+    invoke(LIGHTBOX_REDACT_CHANNELS.overwrite, toPlainLightboxRedactOverwriteRequest(request)),
+  revert: (request: LightboxRedactRevertRequest) =>
+    invoke(LIGHTBOX_REDACT_CHANNELS.revert, toPlainLightboxRedactRevertRequest(request)),
+  clearTab: (request: LightboxRedactClearTabRequest) =>
+    invoke(LIGHTBOX_REDACT_CHANNELS.clearTab, toPlainLightboxRedactClearTabRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1004,7 +1022,8 @@ exposeBridgeEntries(
     ['linkRefactor', linkRefactorAPI],
     ['wordGoal', wordGoalAPI],
     ['markdownEmbed', markdownEmbedAPI],
-    ['typstExport', typstExportAPI]
+    ['typstExport', typstExportAPI],
+    ['lightboxRedact', lightboxRedactAPI]
   ],
   preloadErrors,
   reportPreloadError

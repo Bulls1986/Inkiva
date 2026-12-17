@@ -151,6 +151,14 @@ import type {
   TypstPdfExportResponse
 } from './typstExport'
 import type {
+  LIGHTBOX_REDACT_CHANNELS,
+  LightboxRedactClearTabRequest,
+  LightboxRedactOverwriteRequest,
+  LightboxRedactOverwriteResult,
+  LightboxRedactRevertRequest,
+  LightboxRedactRevertResult
+} from './lightboxRedact'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -822,6 +830,18 @@ export interface IpcInvokeChannels {
   [TYPST_EXPORT_CHANNELS.exportPdf]: {
     args: [request: TypstPdfExportRequest]
     ret: TypstPdfExportResponse
+  }
+  [LIGHTBOX_REDACT_CHANNELS.overwrite]: {
+    args: [request: LightboxRedactOverwriteRequest]
+    ret: LightboxRedactOverwriteResult
+  }
+  [LIGHTBOX_REDACT_CHANNELS.revert]: {
+    args: [request: LightboxRedactRevertRequest]
+    ret: LightboxRedactRevertResult
+  }
+  [LIGHTBOX_REDACT_CHANNELS.clearTab]: {
+    args: [request: LightboxRedactClearTabRequest]
+    ret: number
   }
 }
 

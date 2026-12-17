@@ -218,6 +218,7 @@ import type {
   TypstPdfExportRequest,
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
+import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -736,6 +737,7 @@ declare global {
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
+    lightboxRedact?: LightboxRedactAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate
