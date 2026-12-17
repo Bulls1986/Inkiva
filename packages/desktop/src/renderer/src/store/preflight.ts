@@ -130,6 +130,7 @@ export const usePreflightStore = defineStore('preflight', () => {
   }
 
   async function openAndRun(): Promise<void> {
+    bus.emit('review-annotations:close-panel')
     drawerOpen.value = true
     await runCheck()
   }
@@ -137,6 +138,8 @@ export const usePreflightStore = defineStore('preflight', () => {
   function closeDrawer(): void {
     drawerOpen.value = false
   }
+
+  bus.on('preflight-close-drawer', closeDrawer)
 
   function jumpToIssue(issue: PreflightIssue): void {
     const file = editorStore.currentFile

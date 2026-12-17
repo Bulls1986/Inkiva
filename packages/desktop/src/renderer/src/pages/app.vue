@@ -19,6 +19,7 @@
         :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
       >
         <recovery-center />
+        <inline-review-bar v-if="hasCurrentFile && init && inlineReviewBarOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
           band. Keeping the tab strip inside the editor column preserves the
@@ -175,6 +176,7 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
+import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
@@ -191,6 +193,9 @@ const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchE
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
 const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstExport/TypstExportDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const InlineReviewBar = defineAsyncComponent(
+  () => import('@/components/inlineReview/InlineReviewBar.vue')
+)
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
@@ -429,6 +434,17 @@ const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
+}
+const inlineReviewStore = useInlineReviewStore()
+const inlineReviewBarOpen = computed(() => inlineReviewStore.reviewBarOpen)
+const handleToggleInlineReview = (): void => {
+  if (inlineReviewStore.reviewBarOpen) {
+    inlineReviewStore.closeReviewBar()
+  } else {
+    inlineReviewStore.openReviewBar({
+      currentMarkdown: editorStore.currentFile?.markdown ?? ''
+    })
+  }
 }
 
 const documentExportController = initDocumentExportController({
@@ -819,6 +835,7 @@ onMounted(async () => {
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   bus.on('open-preflight', handleOpenPreflight)
+  bus.on('inline-review:toggle', handleToggleInlineReview)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -848,6 +865,7 @@ onBeforeUnmount(() => {
   bus.off('encryption:open-modal', openEncryptionModal)
   bus.off('encryption:lock-now', handleEncryptionLockNow)
   bus.off('open-preflight', handleOpenPreflight)
+  bus.off('inline-review:toggle', handleToggleInlineReview)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)
