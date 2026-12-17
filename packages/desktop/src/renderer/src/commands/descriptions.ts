@@ -259,7 +259,15 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // # CLI
   // ============================================
   'cli.install': 'commands.cli.install',
-  'cli.uninstall': 'commands.cli.uninstall'
+  'cli.uninstall': 'commands.cli.uninstall',
+
+  // ============================================
+  // # AI Assistant (BL-066)
+  // ============================================
+  'ai.polish': 'commands.ai.polish',
+  'ai.translate': 'commands.ai.translate',
+  'ai.summarize': 'commands.ai.summarize',
+  'ai.continue': 'commands.ai.continue'
 }
 
 const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {

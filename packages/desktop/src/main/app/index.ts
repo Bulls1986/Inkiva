@@ -66,6 +66,7 @@ import { StartupPhaseCoordinator } from './startup'
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
+import { setAiAssistantContext } from '../ipc/aiAssistant'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -1254,6 +1255,12 @@ class App {
         const raw = this._accessor.dataCenter.getItem('imageFolderPath')
         return typeof raw === 'string' ? raw : ''
       }
+    })
+    setAiAssistantContext({
+      getBlockRemoteImages: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
+      getAiAssistantEnabled: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('aiAssistantEnabled'))
     })
     setOrphanImagesContext({
       getOtherWindowOpenTabs: async(excludeScopeId) => {

@@ -4,6 +4,7 @@
   "autoReloadOnExternalChange": true,
   "openFilesReadOnlyByDefault": false,
   "blockRemoteImages": false,
+  "aiAssistantEnabled": false,
   "titleBarStyle": "custom",
   "openFilesInNewWindow": false,
   "sidebarOpenMode": "newTab",

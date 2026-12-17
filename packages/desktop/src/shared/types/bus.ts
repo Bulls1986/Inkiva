@@ -3,6 +3,7 @@ import type { BrokenMarkdownLinkFinding } from './documentIntelligence'
 
 import type { ImageExportEstimate } from './imageExport'
 import type { DocumentExportFormat } from './documentExport'
+import type { AiActionType } from './aiAssistant'
 
 export type ExportDialogType = 'print' | ExportType
 
@@ -313,4 +314,13 @@ export type BusEvents = {
   'split-sync-scroll-wysiwyg': { ratio: number }
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
+  'ai:run-action': { action: AiActionType; customInstruction?: string }
+  'mt::authorship-mark-range': {
+    documentId: string
+    pathname: string | null
+    beforeMarkdown: string
+    afterMarkdown: string
+    source: 'ai' | 'human' | 'paste'
+    note?: string
+  }
 }

@@ -140,6 +140,7 @@ import {
 } from 'vue'
 import { useCommandCenterStore } from '@/store/commandCenter'
 import { useEditorStore } from '@/store/editor'
+import { usePreferencesStore } from '@/store/preferences'
 import { Search } from '@element-plus/icons-vue'
 import log from 'electron-log'
 import bus from '../../bus'
@@ -176,6 +177,7 @@ let commandItems: HTMLElement[] = []
 const { t } = useI18n()
 const commandCenterStore = useCommandCenterStore()
 const editorStore = useEditorStore()
+const preferencesStore = usePreferencesStore()
 const currentCommand = ref<CommandItem | null>(null)
 const showCommandPalette = ref(false)
 const commandInitializing = ref(false)
@@ -452,7 +454,10 @@ const updateCommands = (): void => {
 
   if (isRootCommand.value) {
     const normalizedQuery = queryString.toLowerCase()
-    const commands = command.subcommands ?? []
+    const aiEnabled = Boolean(preferencesStore.aiAssistantEnabled)
+    const commands = (command.subcommands ?? []).filter(
+      (item) => aiEnabled || !item.id.startsWith('ai.')
+    )
     const quickOpen = commands.find((item) => item.id === 'file.quick-open')
     const searchableCommands = normalizedQuery
       ? commands.filter((item) => item.id !== 'file.quick-open')
@@ -514,7 +519,10 @@ const updateCommands = (): void => {
   }
 
   const normalizedQuery = queryString.toLowerCase()
-  const commands = command.subcommands ?? []
+  const aiEnabled = Boolean(preferencesStore.aiAssistantEnabled)
+  const commands = (command.subcommands ?? []).filter(
+    (item) => aiEnabled || !item.id.startsWith('ai.')
+  )
   const result = normalizedQuery
     ? commands.filter((item) =>
       [item.description, item.title, item.id]

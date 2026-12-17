@@ -157,6 +157,7 @@ import type {
   GitRepoInfo,
   GitStatusResult
 } from '@shared/types/git'
+import type { AiAssistantAPI } from '@shared/types/aiAssistant'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -601,6 +602,7 @@ declare global {
     viewState: ViewStateAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
+    aiAssistant: AiAssistantAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

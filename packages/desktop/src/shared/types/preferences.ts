@@ -12,6 +12,7 @@ export interface IUserPreferences {
   autoReloadOnExternalChange?: boolean
   openFilesReadOnlyByDefault?: boolean
   blockRemoteImages?: boolean
+  aiAssistantEnabled?: boolean
   editorBottomOverscroll?: boolean
   editorAutoNumberingHeadings?: boolean
   titleBarStyle?: 'custom' | 'native'

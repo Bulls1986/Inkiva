@@ -328,6 +328,14 @@
       @undo="undoAiPasteClean"
       @dismiss="dismissAiPasteClean"
     />
+    <ai-assistant-overlay
+      v-if="preferencesStore.aiAssistantEnabled"
+      :selection-rect="aiSelectionRect"
+      :selected-text="aiSelectedText"
+      :read-only="Boolean(currentFile?.isReadOnly)"
+      @run="handleAiSelectionRun"
+      @apply="handleAiPreviewApply"
+    />
     <component
       :is="epDialog"
       v-model="offlineImageConfirm.visible"
@@ -524,6 +532,10 @@ import {
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
+import { useAiAssistantStore } from '@/store/aiAssistant'
+import { computeAiAppliedMarkdown } from '@shared/ai/aiAssistantEngine'
+import type { AiActionType } from '@shared/types/aiAssistant'
+import type { AiSelectionAnchorRect } from './AiAssistantOverlay.vue'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -546,6 +558,7 @@ const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue')
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
+const AiAssistantOverlay = defineAsyncComponent(() => import('./AiAssistantOverlay.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -5144,6 +5157,81 @@ const dismissAiPasteClean = (): void => {
   aiPasteToast.beforePasteMarkdown = null
 }
 
+const aiAssistantStore = useAiAssistantStore()
+const aiSelectionRect = ref<AiSelectionAnchorRect | null>(null)
+const aiSelectedText = ref('')
+
+const syncAiSelectionOverlay = (): void => {
+  if (!preferencesStore.aiAssistantEnabled) return
+  if (sourceCode.value || currentFile.value?.isReadOnly) {
+    aiSelectionRect.value = null
+    aiSelectedText.value = ''
+    return
+  }
+  const domSel = window.getSelection?.()
+  const text = domSel && !domSel.isCollapsed ? domSel.toString().trim() : ''
+  if (!domSel || !text || domSel.rangeCount === 0) {
+    if (!aiAssistantStore.isRunning && !aiAssistantStore.preview.visible) {
+      aiSelectionRect.value = null
+      aiSelectedText.value = ''
+    }
+    return
+  }
+  const range = domSel.getRangeAt(0)
+  const rect = range.getBoundingClientRect()
+  if (rect.width <= 0 && rect.height <= 0) return
+  aiSelectedText.value = text
+  aiSelectionRect.value = {
+    top: rect.top,
+    left: rect.left,
+    bottom: rect.bottom,
+    width: rect.width
+  }
+}
+
+const handleAiSelectionRun = (action: AiActionType, customInstruction?: string): void => {
+  if (!preferencesStore.aiAssistantEnabled || currentFile.value?.isReadOnly) return
+  const tab = currentFile.value
+  if (!tab?.id) return
+  const text = (aiSelectedText.value || window.getSelection?.()?.toString() || '').trim()
+  if (!text) return
+  const beforeMarkdown = getCurrentRevisionMarkdownSnapshot()
+  aiAssistantStore
+    .runSelectionAction({
+      action,
+      selectedText: text,
+      documentId: tab.id,
+      pathname: tab.pathname ?? null,
+      beforeMarkdown,
+      targetLanguage: preferencesStore.language,
+      customInstruction
+    })
+    .catch(() => {})
+}
+
+const handleAiPreviewApply = (mode: 'replace' | 'insert-below'): void => {
+  aiAssistantStore.applyPreview(mode, (applyMode, suggestedText, originalText) => {
+    const instance = editor.value
+    if (!instance || currentFile.value?.isReadOnly) return null
+    const currentMd = getCurrentRevisionMarkdownSnapshot()
+    const nextMd = computeAiAppliedMarkdown({
+      beforeMarkdown: currentMd,
+      originalText,
+      suggestedText,
+      mode: applyMode
+    })
+    if (nextMd === null) return null
+    if (typeof instance.replaceContent === 'function') {
+      instance.replaceContent(nextMd)
+    } else {
+      instance.setContent(nextMd)
+    }
+    aiSelectionRect.value = null
+    aiSelectedText.value = ''
+    return nextMd
+  })
+}
+
 const navigateDocumentFragment = ({
   pathname,
   documentId,
@@ -6318,6 +6406,9 @@ onMounted(() => {
       instance.setContent(markdown)
     }
   })
+  registerBusHandler('ai:run-action', ({ action, customInstruction }) => {
+    handleAiSelectionRun(action, customInstruction)
+  })
 
   const commandCenterStore = useCommandCenterStore()
   commandCenterStore.REGISTER_COMMAND({
@@ -6577,6 +6668,7 @@ onMounted(() => {
       editorStore.PERSIST_CURSOR(currentFile.value.id, serializeCursor(editor.value.getSelection()))
     }
     pushSelectionMenuState(changes)
+    syncAiSelectionOverlay()
   })
 
   document.addEventListener('keyup', keyup)

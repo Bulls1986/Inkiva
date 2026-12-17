@@ -889,6 +889,30 @@ const commands: CommandDescriptor[] = [
     execute: async() => {
       bus.emit('SIDEBAR::toggle-hidden-files')
     }
+  },
+  {
+    id: 'ai.polish',
+    execute: async() => {
+      bus.emit('ai:run-action', { action: 'polish' })
+    }
+  },
+  {
+    id: 'ai.translate',
+    execute: async() => {
+      bus.emit('ai:run-action', { action: 'translate' })
+    }
+  },
+  {
+    id: 'ai.summarize',
+    execute: async() => {
+      bus.emit('ai:run-action', { action: 'summarize' })
+    }
+  },
+  {
+    id: 'ai.continue',
+    execute: async() => {
+      bus.emit('ai:run-action', { action: 'continue' })
+    }
   }
 ]
 

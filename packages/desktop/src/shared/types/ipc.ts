@@ -146,6 +146,15 @@ import type {
   GitStatusResult
 } from './git'
 import type {
+  AI_ASSISTANT_CHANNELS,
+  AiAssistantConfigInput,
+  AiAssistantSanitizedConfig,
+  AiRunActionRequest,
+  AiRunActionResult,
+  AiTestConnectionRequest,
+  AiTestConnectionResult
+} from './aiAssistant'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -576,6 +585,20 @@ export interface IpcInvokeChannels {
     ret: GitHeadContentResult
   }
   [GIT_CHANNELS.invalidateCache]: { args: [dirPath?: string | null]; ret: void }
+  [AI_ASSISTANT_CHANNELS.getConfig]: { args: []; ret: AiAssistantSanitizedConfig }
+  [AI_ASSISTANT_CHANNELS.saveConfig]: {
+    args: [input: AiAssistantConfigInput]
+    ret: AiAssistantSanitizedConfig
+  }
+  [AI_ASSISTANT_CHANNELS.testConnection]: {
+    args: [request: AiTestConnectionRequest]
+    ret: AiTestConnectionResult
+  }
+  [AI_ASSISTANT_CHANNELS.runAction]: {
+    args: [request: AiRunActionRequest]
+    ret: AiRunActionResult
+  }
+  [AI_ASSISTANT_CHANNELS.cancelRun]: { args: [requestId: string]; ret: boolean }
   'mt::fs::readdir': { args: [path: string]; ret: string[] }
   'mt::fs::stat': { args: [path: string]; ret: SerializedStat }
   'mt::fs::unlink': { args: [path: string]; ret: void }

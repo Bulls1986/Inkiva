@@ -732,7 +732,8 @@
         "searcher": "搜索器",
         "watcher": "监听器",
         "spelling": "拼写",
-        "custom css": "自定义 CSS"
+        "custom css": "自定义 CSS",
+        "ai-assistant": "AI 助手"
       },
       "items": {
         "autoSave": "自动保存正在编辑的内容",
@@ -796,7 +797,8 @@
         "imageRelativeDirectoryName": "相对图片文件夹名称",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
         "openedFilesInSidebar": "是否在侧边栏中显示已打开文件",
-        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）"
+        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
+        "aiAssistantEnabled": "启用离线 AI 写作助手"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
       "noMatches": "当前分类下未找到匹配的设置项",
@@ -809,7 +811,8 @@
       "spelling": "拼写",
       "theme": "主题",
       "image": "图片",
-      "keybindings": "快捷键"
+      "keybindings": "快捷键",
+      "aiAssistant": "AI 助手"
     },
     "general": {
       "title": "通用",
@@ -1249,6 +1252,38 @@
       "macSystemNote": "macOS 端不展示冗余的多选词典列表，可在「系统设置 → 键盘 → 拼写」中管理已启用的系统语言。",
       "hideMarksForErrors": "隐藏拼写错误标记",
       "title": "拼写检查器"
+    },
+    "aiAssistant": {
+      "title": "AI 写作助手",
+      "subtitle": "可选本地优先写作助手（Ollama）或自带密钥（BYOK）OpenAI 兼容接口。默认彻底关闭、零遥测、不绑定云端。",
+      "activationTitle": "开关控制",
+      "enableLabel": "启用离线 AI 写作助手",
+      "enableNote": "默认关闭。关闭状态下零浮窗挂载、零菜单噪声、零网络探测与零性能开销。",
+      "providerSectionTitle": "模型提供方",
+      "providerLabel": "服务类型",
+      "providerOllama": "Ollama（本地）",
+      "providerOpenAi": "OpenAI 兼容接口（BYOK）",
+      "baseUrlLabel": "接口 Base URL",
+      "baseUrlHintOllama": "本地回环 Ollama 地址，例如 http://127.0.0.1:11434（全程本地零外联）。",
+      "baseUrlHintOpenAi": "填写兼容 OpenAI Chat Completions 的地址（如 LM Studio、vLLM、DeepSeek 等）。",
+      "offlineBlockedBanner": "当前已开启 BL-057 严格离线模式：仅允许本地回环地址（127.0.0.1 / localhost / ::1），已阻止外联远程 BYOK 端点。",
+      "modelLabel": "模型名称",
+      "apiKeyLabel": "API Key（本地加密存储）",
+      "apiKeyPlaceholder": "输入 API Key（通过系统钥匙串加密保存）",
+      "apiKeyHint": "密钥仅在主进程加密落盘，绝不以明文返回前端或写入日志。",
+      "keyEncryptedBadge": "已通过系统钥匙串加密保存（{masked}）",
+      "keyStoredBadge": "已本地脱敏保存（{masked}）",
+      "saveSettings": "保存密钥",
+      "clearApiKey": "清除密钥",
+      "timeoutLabel": "请求超时（秒）",
+      "testConnection": "测试连接",
+      "testingConnection": "测试中...",
+      "testSuccess": "连接成功（{ms} ms）",
+      "testFailed": "连接失败：{reason}",
+      "privacySectionTitle": "隐私与溯源",
+      "linkAuthorshipLabel": "联动 BL-062 人机写作溯源",
+      "linkAuthorshipNote": "用户确认接受 AI 建议写回时，仅在本地伴生溯源数据中标注 AI 来源，绝不污染原 .md 正文。",
+      "privacyGuarantee": "非破坏性工作流：所有 AI 生成结果必须先进入 Diff 预览浮层，经显式点击接受或插入后才写回文档。"
     }
   },
   "about": {
@@ -1433,6 +1468,12 @@
     "cli": {
       "install": "安装 'inkiva' 命令到 PATH",
       "uninstall": "从 PATH 卸载 'inkiva' 命令"
+    },
+    "ai": {
+      "polish": "AI：润色选中内容",
+      "translate": "AI：翻译选中内容",
+      "summarize": "AI：总结选中内容",
+      "continue": "AI：续写选中内容"
     }
   },
   "common": {
@@ -2071,6 +2112,25 @@
       "cancel": "取消",
       "close": "关闭",
       "exportButton": "导出单本…"
+    }
+  },
+  "aiAssistant": {
+    "toolbarAriaLabel": "AI 写作助手快捷操作",
+    "badge": "AI",
+    "running": "正在生成...",
+    "cancel": "取消",
+    "diffTitle": "AI 建议 Diff 预览",
+    "localModel": "本地模型",
+    "undoHint": "接受后可用 Cmd/Ctrl+Z 撤销",
+    "discard": "放弃",
+    "insertBelow": "插入下方",
+    "acceptReplace": "接受替换",
+    "offlineBlockedError": "已开启严格离线模式，远程 BYOK 请求已被拦截；请使用本地 Ollama（127.0.0.1）。",
+    "actions": {
+      "polish": "润色",
+      "translate": "翻译",
+      "summarize": "总结",
+      "continue": "续写"
     }
   }
 }
