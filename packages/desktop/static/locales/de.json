@@ -418,7 +418,8 @@
         "searcher": "Suche",
         "watcher": "Watcher",
         "spelling": "Rechtschreibung",
-        "custom css": "Benutzerdefiniertes CSS"
+        "custom css": "Benutzerdefiniertes CSS",
+        "plugins": "Plugins"
       },
       "items": {
         "autoSave": "Den bearbeiteten Inhalt automatisch speichern",
@@ -480,7 +481,10 @@
         "imageRelativeDirectoryBase": "Wohin relative Bilder kopiert werden",
         "imageRelativeDirectoryName": "Der relative Bildordner-Name",
         "fileSortOrder": "Sortierreihenfolge für Dateien in geöffneten Ordnern: aufsteigend oder absteigend.",
-        "openedFilesInSidebar": "Ob geöffnete Dateien in der Seitenleiste angezeigt werden sollen."
+        "openedFilesInSidebar": "Ob geöffnete Dateien in der Seitenleiste angezeigt werden sollen.",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -490,7 +494,8 @@
       "spelling": "Rechtschreibung",
       "theme": "Design",
       "image": "Bild",
-      "keybindings": "Tastenkürzel"
+      "keybindings": "Tastenkürzel",
+      "plugins": "Plugins"
     },
     "general": {
       "title": "Allgemein",
@@ -827,6 +832,9 @@
       "enableSpellChecking": "Rechtschreibprüfung aktivieren",
       "hideMarksForErrors": "Markierungen für Rechtschreibfehler ausblenden",
       "title": "Rechtschreibprüfung"
+    },
+    "plugins": {
+      "title": "Plugins"
     }
   },
   "about": {
@@ -1256,6 +1264,30 @@
     "partialImagesTitle": "Einige Bilder konnten nicht heruntergeladen werden",
     "partialImagesMessage": "{count} Bild(er) behielten ihre ursprüngliche Remote-URL."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "LanguageTool-Grammatikprüfung aktivieren",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "Strenger Offline-Modus hat den externen Endpunkt blockiert. Bitte lokal auf 127.0.0.1 wechseln.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Lokaler Dienst (127.0.0.1:8081)",
+      "customPreset": "Benutzerdefinierter Endpunkt",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Verbindung testen",
+      "testingConnection": "Teste...",
+      "connectionOk": "Verbunden ({ms} ms)",
+      "connectionFailed": "Verbindung fehlgeschlagen",
+      "ignoreRule": "Regel ignorieren",
+      "close": "Schließen",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Preflight-Prüfung",
     "badgeErrors": "{count} Fehler",
@@ -1328,6 +1360,23 @@
       "EBUSY": "Auto-Speichern fehlgeschlagen: Datei durch anderes Programm gesperrt (EBUSY)",
       "ENOSPC": "Auto-Speichern fehlgeschlagen: Datenträger voll (ENOSPC)",
       "UNKNOWN": "Auto-Speichern fehlgeschlagen: Schreiben in Datei nicht möglich"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX-Formelvorschläge",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Schnellsymbole",
+      "label": "Häufige LaTeX-Symbole",
+      "categories": {
+        "greek": "Griechisch",
+        "operators": "Operatoren",
+        "relations": "Relationen",
+        "calculus": "Analysis",
+        "matrices": "Matrizen"
+      }
     }
   },
   "authorship": {

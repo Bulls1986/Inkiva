@@ -118,6 +118,11 @@ import {
   WEB_CLIPPER_CHANNELS,
   type WebClipperRequest
 } from '@shared/types/webClipper'
+import {
+  LANGUAGETOOL_CHANNELS,
+  type LanguagetoolCheckRequest,
+  type LanguagetoolTestConnectionRequest
+} from '@shared/types/languagetool'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -762,6 +767,13 @@ const authorshipAPI = {
     invoke(AUTHORSHIP_CHANNELS.exportReport, toPlainAuthorshipExportRequest(request))
 }
 
+const languagetoolAPI = {
+  checkText: (request: LanguagetoolCheckRequest) =>
+    invoke(LANGUAGETOOL_CHANNELS.checkText, request),
+  testConnection: (request: LanguagetoolTestConnectionRequest) =>
+    invoke(LANGUAGETOOL_CHANNELS.testConnection, request)
+}
+
 const preflightAPI = {
   checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
@@ -864,6 +876,7 @@ exposeBridgeEntries(
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
     ['authorship', authorshipAPI],
+    ['languagetool', languagetoolAPI],
     ['preflight', preflightAPI]
   ],
   preloadErrors,

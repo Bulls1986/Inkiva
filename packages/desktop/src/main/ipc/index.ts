@@ -34,6 +34,7 @@ import { registerAuthorshipHandlers } from './authorship'
 import { registerBookExportHandlers } from './bookExport'
 import { registerPreflightHandlers } from './preflight'
 import { registerWebClipperHandlers } from './webClipper'
+import { registerLanguageToolHandlers } from './languagetool'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -72,4 +73,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerBookExportHandlers()
   registerPreflightHandlers()
   registerWebClipperHandlers()
+  registerLanguageToolHandlers()
 }

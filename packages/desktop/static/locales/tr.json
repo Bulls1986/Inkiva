@@ -418,7 +418,8 @@
         "searcher": "Arayıcı",
         "watcher": "İzleyici",
         "spelling": "Yazım",
-        "custom css": "Özel CSS"
+        "custom css": "Özel CSS",
+        "plugins": "Eklentiler"
       },
       "items": {
         "autoSave": "Düzenlenen içeriği otomatik olarak kaydet",
@@ -480,7 +481,10 @@
         "plantumlServer": "PlantUML sunucu URL'si",
         "autoNormalizeLineEndings": "Dosyaları açarken yeni satır karakterlerini otomatik olarak normalleştir. Devre dışı bırakıldığında dosyalar olduğu gibi açılır.",
         "fileSortOrder": "Açık klasörlerdeki dosyaların sıralama düzeni: artan veya azalan.",
-        "openedFilesInSidebar": "Açık dosyaların kenar çubuğunda gösterilip gösterilmeyeceği."
+        "openedFilesInSidebar": "Açık dosyaların kenar çubuğunda gösterilip gösterilmeyeceği.",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -490,7 +494,8 @@
       "spelling": "Yazım",
       "theme": "Tema",
       "image": "Görsel",
-      "keybindings": "Kısayol Tuşları"
+      "keybindings": "Kısayol Tuşları",
+      "plugins": "Eklentiler"
     },
     "general": {
       "title": "Genel",
@@ -827,6 +832,9 @@
       "enableSpellChecking": "Yazım denetimini etkinleştir",
       "hideMarksForErrors": "Yazım hataları için işaretleri gizle",
       "title": "Yazım Denetleyici"
+    },
+    "plugins": {
+      "title": "Eklentiler"
     }
   },
   "about": {
@@ -1256,6 +1264,30 @@
     "partialImagesTitle": "Bazı görseller indirilemedi",
     "partialImagesMessage": "{count} görsel özgün uzak URL’sini korudu."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "LanguageTool Dilbilgisi Denetimini Etkinleştir",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "Katı çevrimdışı mod harici uç noktayı engelledi. Yerel 127.0.0.1 adresine geçin.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Yerel Hizmet (127.0.0.1:8081)",
+      "customPreset": "Özel Harici Uç Nokta",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Bağlantıyı Test Et",
+      "testingConnection": "Test ediliyor...",
+      "connectionOk": "Bağlandı ({ms} ms)",
+      "connectionFailed": "Bağlantı başarısız",
+      "ignoreRule": "Kuralı Yoksay",
+      "close": "Kapat",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Yayın Öncesi Denetim",
     "badgeErrors": "{count} Hata",
@@ -1328,6 +1360,23 @@
       "EBUSY": "Otomatik kaydetme başarısız: Dosya başka bir uygulama tarafından kilitli (EBUSY)",
       "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu (ENOSPC)",
       "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formül önerileri",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Hızlı Semboller",
+      "label": "Yaygın LaTeX sembolleri",
+      "categories": {
+        "greek": "Yunan",
+        "operators": "İşleçler",
+        "relations": "İlişkiler",
+        "calculus": "Kalkülüs",
+        "matrices": "Matrisler"
+      }
     }
   },
   "authorship": {

@@ -418,7 +418,8 @@
         "searcher": "Buscador",
         "watcher": "Observador",
         "spelling": "Ortografía",
-        "custom css": "CSS personalizado"
+        "custom css": "CSS personalizado",
+        "plugins": "Complementos"
       },
       "items": {
         "autoSave": "Guardar automáticamente el contenido que se está editando",
@@ -480,7 +481,10 @@
         "imageRelativeDirectoryBase": "Dónde se copian las imágenes relativas",
         "imageRelativeDirectoryName": "El nombre de la carpeta de imagen relativa",
         "fileSortOrder": "El orden de clasificación de los archivos en las carpetas abiertas: ascendente o descendente",
-        "openedFilesInSidebar": "Si mostrar los archivos abiertos en la barra lateral"
+        "openedFilesInSidebar": "Si mostrar los archivos abiertos en la barra lateral",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -490,7 +494,8 @@
       "spelling": "Ortografía",
       "theme": "Tema",
       "image": "Imagen",
-      "keybindings": "Atajos de Teclado"
+      "keybindings": "Atajos de Teclado",
+      "plugins": "Complementos"
     },
     "general": {
       "title": "General",
@@ -827,6 +832,9 @@
       "enableSpellChecking": "Habilitar corrección ortográfica",
       "hideMarksForErrors": "Ocultar marcas para errores ortográficos",
       "title": "Corrector Ortográfico"
+    },
+    "plugins": {
+      "title": "Complementos"
     }
   },
   "about": {
@@ -1256,6 +1264,30 @@
     "partialImagesTitle": "Algunas imágenes no se descargaron",
     "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "Activar revisión gramatical de LanguageTool",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "El modo sin conexión estricto bloqueó este punto final externo. Cambie a 127.0.0.1 local.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Servicio local (127.0.0.1:8081)",
+      "customPreset": "Punto final personalizado",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Probar conexión",
+      "testingConnection": "Probando...",
+      "connectionOk": "Conectado ({ms} ms)",
+      "connectionFailed": "Error de conexión",
+      "ignoreRule": "Ignorar regla",
+      "close": "Cerrar",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Preflight previo",
     "badgeErrors": "{count} errores",
@@ -1328,6 +1360,23 @@
       "EBUSY": "Error de autoguardado: Archivo bloqueado por otra aplicación (EBUSY)",
       "ENOSPC": "Error de autoguardado: Disco de destino lleno (ENOSPC)",
       "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "Sugerencias de fórmulas LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Símbolos rápidos",
+      "label": "Símbolos LaTeX frecuentes",
+      "categories": {
+        "greek": "Griego",
+        "operators": "Operadores",
+        "relations": "Relaciones",
+        "calculus": "Cálculo",
+        "matrices": "Matrices"
+      }
     }
   },
   "authorship": {

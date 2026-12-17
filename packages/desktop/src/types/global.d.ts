@@ -175,6 +175,12 @@ import type {
   GitStatusResult
 } from '@shared/types/git'
 import type {
+  LanguagetoolCheckRequest,
+  LanguagetoolCheckResponse,
+  LanguagetoolTestConnectionRequest,
+  LanguagetoolTestConnectionResponse
+} from '@shared/types/languagetool'
+import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
@@ -610,6 +616,13 @@ declare global {
     exportReport(request: AuthorshipExportReportRequest): Promise<AuthorshipExportReportResult>
   }
 
+  interface LanguageToolAPI {
+    checkText(request: LanguagetoolCheckRequest): Promise<LanguagetoolCheckResponse>
+    testConnection(
+      request: LanguagetoolTestConnectionRequest
+    ): Promise<LanguagetoolTestConnectionResponse>
+  }
+
   interface PreflightAPI {
     checkLocalTargets(
       request: PreflightLocalTargetCheckRequest
@@ -648,6 +661,7 @@ declare global {
     sidebarState: SidebarStateAPI
     git: GitAPI
     authorship: AuthorshipAPI
+    languagetool: LanguageToolAPI
     preflight: PreflightAPI
     process: ProcessShim
     rgPath: string
