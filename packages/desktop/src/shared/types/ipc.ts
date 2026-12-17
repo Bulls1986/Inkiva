@@ -293,6 +293,12 @@ import type {
   WordGoalSaveInput
 } from './wordGoal'
 import type {
+  INLINE_REVIEW_CHANNELS,
+  InlineReviewSidecarRecord,
+  InlineReviewSidecarSaveInput,
+  InlineReviewSidecarSaveResult
+} from './inlineReview'
+import type {
   EMBED_CHANNELS,
   EmbedResolveRequest,
   EmbedResolveResult
@@ -876,6 +882,18 @@ export interface IpcInvokeChannels {
     ret: WordGoalRecord | null
   }
   [WORD_GOAL_CHANNELS.clear]: { args: [pathname: string | null]; ret: boolean }
+  [INLINE_REVIEW_CHANNELS.loadState]: {
+    args: [pathname: string]
+    ret: InlineReviewSidecarRecord | null
+  }
+  [INLINE_REVIEW_CHANNELS.saveState]: {
+    args: [pathname: string, input: InlineReviewSidecarSaveInput]
+    ret: InlineReviewSidecarSaveResult
+  }
+  [INLINE_REVIEW_CHANNELS.clearState]: {
+    args: [pathname: string]
+    ret: boolean
+  }
   [DIAGRAM_CLI_CHANNELS.probe]: {
     args: [request: DiagramCliProbeRequest]
     ret: DiagramCliProbeResult

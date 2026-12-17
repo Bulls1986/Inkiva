@@ -50,6 +50,7 @@ import { registerWorkspaceIndexHandlers } from './workspaceIndex'
 import { registerNativeOcrHandlers } from './nativeOcr'
 import { registerPreflightExtHandlers } from './preflightExt'
 import { registerOutlineStudioHandlers } from './outlineStudio'
+import { registerInlineReviewHandlers } from './inlineReview'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -104,4 +105,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerNativeOcrHandlers()
   registerPreflightExtHandlers()
   registerOutlineStudioHandlers()
+  registerInlineReviewHandlers()
 }
