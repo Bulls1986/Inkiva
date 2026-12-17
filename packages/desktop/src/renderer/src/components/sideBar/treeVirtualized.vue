@@ -85,7 +85,18 @@
               @click.stop
               @keypress.enter="rename"
             >
-            <span v-else>{{ row.node.name }}</span>
+            <span
+              v-else
+              class="tree-file-name"
+            >{{ row.node.name }}</span>
+            <span
+              v-if="gitStore.getFileBadge(row.node.pathname)"
+              class="git-tree-badge"
+              :class="gitStore.getFileBadge(row.node.pathname) === 'M' ? 'is-modified' : 'is-untracked'"
+              :data-testid="`tree-git-badge-${gitStore.getFileBadge(row.node.pathname)}`"
+              :aria-label="gitStore.getFileBadge(row.node.pathname) === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+              :title="gitStore.getFileBadge(row.node.pathname) === 'M' ? t('git.badge.modified') : t('git.badge.untracked')"
+            >{{ gitStore.getFileBadge(row.node.pathname) }}</span>
           </div>
           <div
             v-else
@@ -109,9 +120,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
+import { useGitStore } from '@/store/git'
 import { calculateVirtualWindow } from '@/util/virtualization'
 import {
   createTreeRowModel,
@@ -146,8 +159,10 @@ interface CreateRow {
 
 type DisplayRow = VirtualTreeRow | CreateRow
 
+const { t } = useI18n()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
+const gitStore = useGitStore()
 const { renameCache, createCache, activeItem, clipboard } = storeToRefs(projectStore)
 const { currentFile, tabs } = storeToRefs(editorStore)
 
@@ -277,7 +292,10 @@ const handleFileKeydown = (event: KeyboardEvent, file: TreeFileNode): void => {
 
 const handleContextMenu = (event: MouseEvent, node: TreeFolderNode | TreeFileNode): void => {
   projectStore.CHANGE_ACTIVE_ITEM(node)
-  showContextMenu(event, !!clipboard.value)
+  showContextMenu(event, !!clipboard.value, {
+    isFile: Boolean(node.isFile),
+    isMarkdown: Boolean(node.isMarkdown)
+  })
 }
 
 const focusRenameInput = (): void => {
@@ -352,12 +370,46 @@ watch(
 }
 
 .virtual-tree-row {
+  display: flex;
+  align-items: center;
   box-sizing: border-box;
   height: 30px;
   margin-inline: 6px;
+  padding-right: 10px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   user-select: none;
+}
+
+.virtual-tree-row.side-bar-folder {
+  display: block;
+  padding-right: 0;
+}
+
+.tree-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-tree-badge {
+  flex: 0 0 16px;
+  width: 16px;
+  margin-left: 4px;
+  text-align: center;
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.git-tree-badge.is-modified {
+  color: var(--git-badge-m);
+}
+
+.git-tree-badge.is-untracked {
+  color: var(--git-badge-u);
 }
 
 .virtual-tree-row .folder-name {

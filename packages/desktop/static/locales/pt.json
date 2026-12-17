@@ -930,7 +930,8 @@
   },
   "common": {
     "cancel": "Cancelar",
-    "ok": "OK"
+    "ok": "OK",
+    "close": "Fechar"
   },
   "dialog": {
     "cancel": "Cancelar",
@@ -1110,5 +1111,32 @@
       "convertedBase64": "Imagem convertida para Base64",
       "extractedLocal": "Imagem Base64 extraída para {path}"
     }
+  },
+  "git": {
+    "gutter": {
+      "modified": "Modified",
+      "added": "Added",
+      "deleted": "Deleted"
+    },
+    "hunk": {
+      "revert": "Revert Hunk",
+      "fullDiff": "Full Diff"
+    },
+    "diff": {
+      "compareHead": "Compare with HEAD",
+      "compareHeadCommand": "Git: Compare with HEAD"
+    },
+    "badge": {
+      "modified": "Modified in Git",
+      "untracked": "Untracked in Git"
+    },
+    "workingTree": "Working Tree"
+  },
+  "diff": {
+    "compareWithFile": "Compare with File...",
+    "compareWithFileTitle": "Compare Files",
+    "compareWithFileCommand": "File: Compare with Another File...",
+    "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
+    "compareFileReadError": "Unable to read the selected file for comparison."
   }
 }

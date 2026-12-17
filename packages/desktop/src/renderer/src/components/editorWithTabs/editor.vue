@@ -10,6 +10,19 @@
       class="editor-component"
       @dblclick="handleEditorDblClick"
     />
+    <!-- BL-060: read-only Git Gutter overlay; unmounted (v-if) when no active hunks. -->
+    <editor-gutter-overlay
+      v-if="gitGutterOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :markdown="currentFile?.markdown ?? ''"
+      :hunks="gitActiveHunks"
+      :selected-hunk-id="gitSelectedHunkId"
+      :is-read-only="Boolean(currentFile?.isReadOnly)"
+      @select-hunk="gitStore.SELECT_HUNK"
+      @revert-hunk="gitStore.REVERT_HUNK"
+      @open-full-diff="gitStore.OPEN_VS_HEAD_DIFF"
+    />
     <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
@@ -510,6 +523,7 @@ import {
 } from '@/util/editorWidth'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
+import { useGitStore } from '@/store/git'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -531,6 +545,7 @@ import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
+const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -664,6 +679,18 @@ const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const projectStore = useProjectStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
+const gitStore = useGitStore()
+const {
+  activeHunks: gitActiveHunks,
+  selectedHunkId: gitSelectedHunkId,
+  hasActiveHeadBaseline: gitHasActiveHeadBaseline
+} = storeToRefs(gitStore)
+const gitGutterOverlayVisible = computed(
+  () =>
+    !sourceCode.value &&
+    gitHasActiveHeadBaseline.value &&
+    gitActiveHunks.value.length > 0
+)
 
 // Use storeToRefs to extract reactive properties from the stores
 const {
@@ -5350,6 +5377,7 @@ const scheduleEditorMilestones = (
       })
       editorUiPluginScheduler.setInteractivePending(false)
       scheduleEditorUiPlugins()
+      gitStore.MARK_EDITOR_EDITABLE()
       longTaskObserver?.disconnect()
     },
     notifyMainProcess: notifyMainProcess
@@ -6279,6 +6307,16 @@ onMounted(() => {
       markdown,
       preserveTrailingNewlines: true
     })
+  })
+  registerBusHandler('git:revert-hunk-markdown', ({ documentId, markdown }) => {
+    const instance = editor.value
+    if (!instance || !currentFile.value || currentFile.value.id !== documentId) return
+    if (currentFile.value.isReadOnly) return
+    if (typeof instance.replaceContent === 'function') {
+      instance.replaceContent(markdown)
+    } else {
+      instance.setContent(markdown)
+    }
   })
 
   const commandCenterStore = useCommandCenterStore()

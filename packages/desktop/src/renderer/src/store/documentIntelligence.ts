@@ -22,7 +22,12 @@ import { useEditorStore } from './editor'
 import { useLayoutStore } from './layout'
 import { useProjectStore } from './project'
 
-export type DiffDialogMode = 'history' | 'external-sync' | 'dirty-conflict'
+export type DiffDialogMode =
+  | 'history'
+  | 'external-sync'
+  | 'dirty-conflict'
+  | 'git-head'
+  | 'compare-file'
 
 export interface DiffDialogState {
   mode: DiffDialogMode
@@ -346,6 +351,73 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     }
   }
 
+  function OPEN_GIT_HEAD_DIFF(payload: {
+    filePath: string
+    documentTitle: string
+    leftTitle: string
+    rightTitle: string
+    headMarkdown: string
+    workingMarkdown: string
+  }): void {
+    const syntheticEntry: LocalHistoryEntry = {
+      id: `git-head-${payload.filePath}`,
+      filePath: payload.filePath,
+      createdAt: Date.now(),
+      reason: 'manual',
+      size: payload.headMarkdown.length
+    }
+    const syntheticSnapshot: LocalHistorySnapshot = {
+      ...syntheticEntry,
+      content: payload.headMarkdown
+    }
+    diffDialogState.value = {
+      mode: 'git-head',
+      documentTitle: payload.documentTitle,
+      formattedDate: '',
+      reasonLabel: t('git.diff.compareHead'),
+      leftTitle: payload.leftTitle,
+      rightTitle: payload.rightTitle,
+      leftMarkdown: payload.headMarkdown,
+      rightMarkdown: payload.workingMarkdown,
+      entry: syntheticEntry,
+      snapshot: syntheticSnapshot
+    }
+  }
+
+  function OPEN_COMPARE_DIFF(payload: {
+    leftPath: string
+    rightPath: string
+    documentTitle: string
+    leftTitle: string
+    rightTitle: string
+    leftMarkdown: string
+    rightMarkdown: string
+  }): void {
+    const syntheticEntry: LocalHistoryEntry = {
+      id: `compare-file-${payload.leftPath}-${payload.rightPath}`,
+      filePath: payload.leftPath,
+      createdAt: Date.now(),
+      reason: 'manual',
+      size: payload.leftMarkdown.length
+    }
+    const syntheticSnapshot: LocalHistorySnapshot = {
+      ...syntheticEntry,
+      content: payload.leftMarkdown
+    }
+    diffDialogState.value = {
+      mode: 'compare-file',
+      documentTitle: payload.documentTitle,
+      formattedDate: '',
+      reasonLabel: t('diff.compareWithFileTitle'),
+      leftTitle: payload.leftTitle,
+      rightTitle: payload.rightTitle,
+      leftMarkdown: payload.leftMarkdown,
+      rightMarkdown: payload.rightMarkdown,
+      entry: syntheticEntry,
+      snapshot: syntheticSnapshot
+    }
+  }
+
   function CLOSE_DIFF_DIALOG(): void {
     diffDialogState.value = null
   }
@@ -457,6 +529,8 @@ export const useDocumentIntelligenceStore = defineStore('documentIntelligence', 
     OPEN_HISTORY_DIFF,
     OPEN_EXTERNAL_SYNC_DIFF,
     OPEN_DIRTY_CONFLICT_DIFF,
+    OPEN_GIT_HEAD_DIFF,
+    OPEN_COMPARE_DIFF,
     CLOSE_DIFF_DIALOG,
     OPEN_SNAPSHOT_COPY,
     CREATE_CHECKPOINT,

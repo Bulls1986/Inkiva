@@ -113,6 +113,15 @@ import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from './cli'
 import type {
+  GIT_CHANNELS,
+  CompareFileReadResult,
+  ComparePairReadResult,
+  GitHeadChangedEvent,
+  GitHeadContentResult,
+  GitRepoInfo,
+  GitStatusResult
+} from './git'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -490,6 +499,19 @@ export interface IpcInvokeChannels {
   'mt::fs::output-file': { args: [path: string, data: string | Uint8Array]; ret: void }
   'mt::fs::path-exists': { args: [path: string]; ret: boolean }
   'mt::fs::read-file': { args: [path: string, encoding?: string]; ret: string | Uint8Array }
+  'mt::fs::read-compare-file': { args: [filePath: string]; ret: CompareFileReadResult }
+  'mt::fs::read-compare-pair': {
+    args: [leftPath: string, rightPath: string]
+    ret: ComparePairReadResult
+  }
+  'mt::fs::pick-markdown-file': { args: [defaultPath?: string]; ret: string | null }
+  [GIT_CHANNELS.probeRepo]: { args: [dirPath?: string | null]; ret: GitRepoInfo }
+  [GIT_CHANNELS.getStatus]: { args: [dirPath?: string | null]; ret: GitStatusResult }
+  [GIT_CHANNELS.showHead]: {
+    args: [filePath: string, dirPath?: string | null]
+    ret: GitHeadContentResult
+  }
+  [GIT_CHANNELS.invalidateCache]: { args: [dirPath?: string | null]; ret: void }
   'mt::fs::readdir': { args: [path: string]; ret: string[] }
   'mt::fs::stat': { args: [path: string]; ret: SerializedStat }
   'mt::fs::unlink': { args: [path: string]; ret: void }
@@ -748,6 +770,7 @@ export interface IpcMainEventChannels {
   'mt::css-snippets-updated': [items: CssSnippetItem[]]
   'mt::file-saved': [tabId: string]
   'mt::force-close-tabs-by-id': [tabIds: string[], discard?: boolean]
+  [GIT_CHANNELS.headChanged]: [event: GitHeadChangedEvent]
   'mt::retain-and-close-tabs-by-id': [tabIds: string[]]
   'mt::retain-and-close-window': []
   'mt::invalidate-image-cache': []

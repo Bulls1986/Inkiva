@@ -93,6 +93,23 @@ export const getShowInFolder = () => ({
   }
 })
 
+export const getCompareWithFile = () => ({
+  label: t('diff.compareWithFile'),
+  id: 'compareWithFile',
+  click(menuItem: TabMenuItem, _browserWindow?: unknown) {
+    contextMenu.compareWithFile(menuItem._tabId)
+  }
+})
+
+export const getCompareWithHead = () => ({
+  label: t('git.diff.compareHead'),
+  id: 'compareWithHead',
+  enabled: true,
+  click(menuItem: TabMenuItem, _browserWindow?: unknown) {
+    contextMenu.compareWithHead(menuItem._tabId)
+  }
+})
+
 // Retained for backward compatibility
 export const CLOSE_THIS = getCloseThis()
 export const CLOSE_OTHERS = getCloseOthers()
