@@ -881,6 +881,191 @@ export class Muya {
     }
 
     /**
+     * Transform the currently selected plain text in-place as a single undoable
+     * editor operation. Returns `false` if there is no non-empty selection or the
+     * transform produces no change.
+     */
+    transformSelectedText(transformFn: (text: string) => string): boolean {
+        const sel = this.editor.selection.getSelection();
+        if (!sel || sel.isCollapsed)
+            return false;
+
+        if (sel.isSelectionInSameBlock) {
+            const block = sel.anchor.block;
+            if (!block || typeof block.text !== 'string')
+                return false;
+
+            const markerLen = this._headingMarkerLen(block);
+            const lo = Math.max(Math.min(sel.anchor.offset, sel.focus.offset), markerLen);
+            const hi = Math.max(sel.anchor.offset, sel.focus.offset);
+            if (hi <= lo)
+                return false;
+
+            const original = block.text.slice(lo, hi);
+            const next = transformFn(original);
+            if (next === original)
+                return false;
+
+            this.editor.history.runUserOperation(() => {
+                block.text = block.text.slice(0, lo) + next + block.text.slice(hi);
+                block.setCursor(lo, lo + next.length, true);
+            });
+            return true;
+        }
+
+        const { text, markdown } = this.editor.clipboard.getClipboardData();
+        const original = text || markdown || '';
+        if (!original)
+            return false;
+
+        const next = transformFn(original);
+        if (next === original)
+            return false;
+
+        return this.editor.history.runUserOperation(() => {
+            this.editor.clipboard.cutHandler();
+            const postSel = this.editor.selection.getSelection();
+            const block = postSel?.anchor.block;
+            if (!block || typeof block.text !== 'string')
+                return false;
+
+            const pos = Math.min(postSel.anchor.offset, block.text.length);
+            const before = block.text.slice(0, pos);
+            const after = block.text.slice(pos);
+
+            if (!next.includes('\n')) {
+                block.text = before + next + after;
+                block.setCursor(pos, pos + next.length, true);
+                return true;
+            }
+
+            const lines = next.split(/\n+/);
+            const wrapper = block.outMostBlock;
+            const parent = wrapper?.parent;
+            if (!wrapper || !parent || lines.length <= 1) {
+                const collapsed = lines.join(' ');
+                block.text = before + collapsed + after;
+                block.setCursor(pos, pos + collapsed.length, true);
+                return true;
+            }
+
+            block.text = before + lines[0];
+            const anchorBlock: Content = block;
+            let focusBlock: Content = block;
+            let prevWrapper = wrapper;
+            for (let i = 1; i < lines.length; i++) {
+                const lineText = i === lines.length - 1
+                    ? lines[i] + after
+                    : lines[i];
+                const nextParagraph = ScrollPage.loadBlock('paragraph').create(this, {
+                    name: 'paragraph',
+                    text: lineText,
+                });
+                parent.insertAfter(nextParagraph, prevWrapper);
+                prevWrapper = nextParagraph;
+                const leaf = nextParagraph.firstContentInDescendant();
+                if (leaf)
+                    focusBlock = leaf;
+            }
+            const focusEndOffset = focusBlock === anchorBlock
+                ? pos + lines[0].length
+                : Math.max(0, focusBlock.text.length - after.length);
+            this.editor.selection.setSelection(
+                { offset: pos, block: anchorBlock, path: anchorBlock.path },
+                { offset: focusEndOffset, block: focusBlock, path: focusBlock.path },
+            );
+            return true;
+        });
+    }
+
+    /**
+     * Replace `[replaceStartOffset, replaceEndOffset]` in the active block with
+     * an expanded snippet and place the caret at `cursorOffset` inside `text`
+     * as a single undoable operation.
+     */
+    insertSnippetText(
+        replaceStartOffset: number,
+        replaceEndOffset: number,
+        text: string,
+        cursorOffset: number,
+    ): boolean {
+        const sel = this.editor.selection.getSelection();
+        const block = sel?.anchor?.block;
+        if (!block || typeof block.text !== 'string')
+            return false;
+
+        const start = Math.max(0, Math.min(replaceStartOffset, block.text.length));
+        const end = Math.max(start, Math.min(replaceEndOffset, block.text.length));
+        const before = block.text.slice(0, start);
+        const after = block.text.slice(end);
+        const clampedCursor = Math.max(0, Math.min(cursorOffset, text.length));
+
+        if (!text.includes('\n') || block.blockName === 'codeblock.content' || block.blockName === 'table.cell.content') {
+            const safeText = block.blockName === 'table.cell.content'
+                ? text.replace(/\n+/g, '<br>')
+                : text;
+            const nextOffset = start + Math.min(clampedCursor, safeText.length);
+            this.editor.history.runUserOperation(() => {
+                block.text = before + safeText + after;
+                block.setCursor(nextOffset, nextOffset, true);
+            });
+            return true;
+        }
+
+        const lines = text.split('\n');
+        let remaining = clampedCursor;
+        let targetLineIdx = lines.length - 1;
+        let targetCol = lines[targetLineIdx].length;
+        for (let i = 0; i < lines.length; i++) {
+            if (remaining <= lines[i].length) {
+                targetLineIdx = i;
+                targetCol = remaining;
+                break;
+            }
+            remaining -= lines[i].length + 1;
+        }
+
+        return this.editor.history.runUserOperation(() => {
+            const wrapper = block.outMostBlock;
+            const parent = wrapper?.parent;
+            if (!wrapper || !parent) {
+                const flat = text.replace(/\n+/g, ' ');
+                const nextOffset = start + Math.min(clampedCursor, flat.length);
+                block.text = before + flat + after;
+                block.setCursor(nextOffset, nextOffset, true);
+                return true;
+            }
+
+            block.text = before + lines[0];
+            let targetBlock: Content = block;
+            let targetOffset = start + targetCol;
+            let prevWrapper = wrapper;
+
+            for (let i = 1; i < lines.length; i++) {
+                const lineText = i === lines.length - 1
+                    ? lines[i] + after
+                    : lines[i];
+                const nextParagraph = ScrollPage.loadBlock('paragraph').create(this, {
+                    name: 'paragraph',
+                    text: lineText,
+                });
+                parent.insertAfter(nextParagraph, prevWrapper);
+                prevWrapper = nextParagraph;
+                if (i === targetLineIdx) {
+                    const leaf = nextParagraph.firstContentInDescendant();
+                    if (leaf) {
+                        targetBlock = leaf;
+                        targetOffset = targetCol;
+                    }
+                }
+            }
+
+            targetBlock.setCursor(targetOffset, targetOffset, true);
+            return true;
+        });
+    }
+
+    /**
      * Return the current selection, or null when the editor has no selection.
      */
     getSelection() {

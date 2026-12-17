@@ -183,6 +183,22 @@
     "type": "boolean",
     "default": true
   },
+  "customSnippets": {
+    "description": "Editor--Custom text snippets with trigger keywords and templates.",
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "trigger": { "type": "string" },
+        "template": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "trigger", "template"],
+      "additionalProperties": false
+    },
+    "default": []
+  },
   "endOfLine": {
     "description": "Editor--The newline character used at the end of each line. The default value is default, which selects your operating system's default newline character.",
     "enum": ["default", "lf", "crlf"],
