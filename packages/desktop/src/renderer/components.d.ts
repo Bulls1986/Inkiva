@@ -71,6 +71,7 @@ declare module 'vue' {
     ReviewAnnotationPanel: typeof import('./src/components/reviewAnnotations/ReviewAnnotationPanel.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SaveFailureRecoveryModal: typeof import('./src/components/editorWithTabs/SaveFailureRecoveryModal.vue')['default']
     Search: typeof import('./src/components/search/index.vue')['default']
     SearchResultItem: typeof import('./src/components/sideBar/searchResultItem.vue')['default']
     SideBar: typeof import('./src/components/sideBar/index.vue')['default']

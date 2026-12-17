@@ -231,7 +231,16 @@
       "cachedBadge": "Cached",
       "downloadBadge": "Needs .bdic",
       "downloadFailed": "Unable to download dictionary for {lang} offline; kept your previous selection."
-    }
+    },
+    "osReadOnlyBadge": "Read-Only (OS)",
+    "osReadOnlyTooltip": "OS read-only. Use Save a Copy to save elsewhere.",
+    "osReadOnlyTabTooltip": "Read-Only (OS)",
+    "osReadOnlyBlockedMsg": "System read-only — cannot save directly",
+    "saveAsCopy": "Save a Copy",
+    "editInMemory": "Edit in Memory",
+    "osReadOnlyInMemoryBadge": "In-Memory · Save As",
+    "osReadOnlyInMemoryTooltip": "In-memory edit on OS read-only file. Use Save As for a new path.",
+    "saveBlockedBadge": "Unsaved · Write Blocked"
   },
   "titlebar": {
     "saved": "Saved",
@@ -2150,6 +2159,30 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "saveFailure": {
+    "modalTitle": "Unable to Save File",
+    "safetyNote": "Unsaved edits remain safely kept in this tab.",
+    "saveAs": "Save As…",
+    "retry": "Retry",
+    "cancelKeepDirty": "Cancel (Keep Unsaved)",
+    "autosaveBannerSub": "Auto-retry paused; edits kept in memory.",
+    "reasons": {
+      "EACCES": "Write access denied (read-only). Use Save As… to save elsewhere.",
+      "EPERM": "Not permitted by OS. Use Save As… to save elsewhere.",
+      "EROFS": "Read-only volume (EROFS). Use Save As… to save elsewhere.",
+      "EBUSY": "File locked by another app (EBUSY). Retry or Save As….",
+      "ENOSPC": "Disk full (ENOSPC). Free space and Retry or Save As….",
+      "UNKNOWN": "Write failed unexpectedly. Retry or Save As…."
+    },
+    "autosaveBanner": {
+      "EACCES": "Auto-save failed: No write permission (EACCES)",
+      "EPERM": "Auto-save failed: Not permitted (EPERM)",
+      "EROFS": "Auto-save failed: Read-only volume (EROFS)",
+      "EBUSY": "Auto-save failed: File locked (EBUSY)",
+      "ENOSPC": "Auto-save failed: Disk full (ENOSPC)",
+      "UNKNOWN": "Auto-save failed: Write error"
+    }
   },
   "wordGoal": {
     "title": "Document Word Goal",

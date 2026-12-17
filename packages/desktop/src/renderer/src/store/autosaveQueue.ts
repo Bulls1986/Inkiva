@@ -8,6 +8,7 @@ export interface AutosaveRequest {
   markdown: string
   options: SaveOptions
   defaultPath?: string
+  trigger?: 'autosave' | 'manual'
 }
 
 export interface AutosaveAck {
@@ -86,6 +87,10 @@ export class AutosaveQueue {
     return this.entries.has(id)
   }
 
+  peekInFlight(id: string): AutosaveRequest | null {
+    return this.entries.get(id)?.inFlight ?? null
+  }
+
   acknowledge(id: string, revision?: number, error?: unknown): AutosaveAck | null {
     const entry = this.entries.get(id)
     if (!entry?.inFlight) return null
@@ -115,6 +120,17 @@ export class AutosaveQueue {
     entry.timer = null
     entry.pending = null
     if (entry.inFlight === null) this.entries.delete(id)
+  }
+
+  /**
+   * Drop queued background autosave work without discarding an explicit
+   * user-triggered manual save waiting behind an in-flight write.
+   */
+  cancelPendingAutosave(id: string): void {
+    const entry = this.entries.get(id)
+    if (entry?.pending && entry.pending.trigger !== 'manual') {
+      this.cancel(id)
+    }
   }
 
   dispose(): void {
