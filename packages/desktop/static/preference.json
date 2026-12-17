@@ -98,5 +98,8 @@
 
   "watcherUsePolling": false,
   "showImageCaption": true,
-  "fallbackImageCaptionToAlt": false
+  "fallbackImageCaptionToAlt": false,
+  "bibtexPluginEnabled": false,
+  "bibtexLibraryPath": "",
+  "bibtexCslPath": ""
 }

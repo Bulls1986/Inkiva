@@ -394,7 +394,8 @@
         "searcher": "Recherche",
         "watcher": "Surveillant",
         "spelling": "Orthographe",
-        "custom css": "CSS personnalisé"
+        "custom css": "CSS personnalisé",
+        "plugins": "Extensions"
       },
       "items": {
         "autoSave": "Sauvegarder automatiquement le contenu en cours d'édition",
@@ -456,7 +457,10 @@
         "imageRelativeDirectoryBase": "Où les images relatives sont copiées",
         "imageRelativeDirectoryName": "Le nom du dossier d'image relatif",
         "fileSortOrder": "Ordre de tri des fichiers dans les dossiers ouverts : croissant ou décroissant.",
-        "openedFilesInSidebar": "Afficher ou non les fichiers ouverts dans la barre latérale."
+        "openedFilesInSidebar": "Afficher ou non les fichiers ouverts dans la barre latérale.",
+        "bibtexPluginEnabled": "Activer les citations académiques BibTeX / CSL",
+        "bibtexLibraryPath": "Bibliographie par défaut (.bib ou CSL-JSON)",
+        "bibtexCslPath": "Fichier de style CSL optionnel (.csl)"
       }
     },
     "categories": {
@@ -466,7 +470,8 @@
       "spelling": "Orthographe",
       "theme": "Thème",
       "image": "Image",
-      "keybindings": "Raccourcis clavier"
+      "keybindings": "Raccourcis clavier",
+      "plugins": "Extensions"
     },
     "general": {
       "title": "Général",
@@ -767,6 +772,21 @@
       "enableSpellChecking": "Activer la vérification orthographique",
       "hideMarksForErrors": "Masquer les marques d'erreurs orthographiques",
       "title": "Vérification orthographique"
+    },
+    "plugins": {
+      "title": "Extensions",
+      "citation": {
+        "enableTitle": "Activer les citations BibTeX / CSL",
+        "enableSubtitle": "Désactivé par défaut ; aucune consommation ni surveillance de fichiers à l’arrêt.",
+        "bibPathLabel": "Bibliographie par défaut (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Style de citation (.csl, optionnel)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Parcourir…",
+        "loading": "Chargement…",
+        "entryCount": "{count} entrées chargées",
+        "exportLinkageHint": "Lien Pandoc : lors de l’export DOCX/ODT (BL-014a), --citeproc, --bibliography et --csl sont ajoutés automatiquement. Le frontmatter bibliography: est prioritaire."
+      }
     }
   },
   "about": {
@@ -1078,6 +1098,18 @@
       "copyBtn": "Copier les détails",
       "copiedBtn": "Copié ✓",
       "closeBtn": "Compris"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "Citer",
+      "titleWithQuery": "Citations · \"{query}\"",
+      "empty": "Aucune référence correspondante"
+    },
+    "card": {
+      "copy": "Copier la citation",
+      "copied": "Copié",
+      "openDoi": "Ouvrir DOI"
     }
   }
 }

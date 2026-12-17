@@ -725,7 +725,8 @@
         "searcher": "Searcher",
         "watcher": "Watcher",
         "spelling": "Spelling",
-        "custom css": "Custom CSS"
+        "custom css": "Custom CSS",
+        "plugins": "Plugins"
       },
       "items": {
         "autoSave": "Automatically save the content being edited",
@@ -789,7 +790,10 @@
         "autoNormalizeLineEndings": "Automatically normalize line endings when opening files. When disabled, files are opened as-is.",
         "fileSortOrder": "Sort order for files in opened folders: ascending or descending.",
         "openedFilesInSidebar": "Whether to show opened files in the sidebar.",
-        "blockRemoteImages": "Block remote images (offline privacy mode)"
+        "blockRemoteImages": "Block remote images (offline privacy mode)",
+        "bibtexPluginEnabled": "Enable BibTeX / CSL Academic Citations",
+        "bibtexLibraryPath": "Default bibliography file (.bib or CSL-JSON)",
+        "bibtexCslPath": "Optional CSL citation style file (.csl)"
       },
       "filterPagePlaceholder": "Filter settings in this section (English or localized)",
       "noMatches": "No matching settings found",
@@ -802,7 +806,8 @@
       "spelling": "Spelling",
       "theme": "Theme",
       "image": "Image",
-      "keybindings": "Keybindings"
+      "keybindings": "Keybindings",
+      "plugins": "Plugins"
     },
     "general": {
       "title": "General",
@@ -1205,6 +1210,21 @@
       "macSystemNote": "Configure enabled system languages in macOS System Settings -> Keyboard -> Spelling.",
       "hideMarksForErrors": "Hide marks for spelling errors",
       "title": "Spell Checker"
+    },
+    "plugins": {
+      "title": "Plugins",
+      "citation": {
+        "enableTitle": "Enable BibTeX / CSL Academic Citations",
+        "enableSubtitle": "Off by default; zero memory, file-watch, or editing overhead when disabled.",
+        "bibPathLabel": "Default Bibliography (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Citation Style File (.csl, optional)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Browse...",
+        "loading": "Loading library...",
+        "entryCount": "{count} entries loaded",
+        "exportLinkageHint": "Pandoc Export Linkage: when exporting DOCX or ODT (BL-014a), Inkiva automatically passes --citeproc, --bibliography, and optional --csl flags. YAML Frontmatter bibliography: overrides the global library."
+      }
     }
   },
   "about": {
@@ -1934,6 +1954,18 @@
       "copyBtn": "Copy Error Details",
       "copiedBtn": "Copied ✓",
       "closeBtn": "Got it"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "Cite entry",
+      "titleWithQuery": "Cite · \"{query}\"",
+      "empty": "No matching entries in bibliography"
+    },
+    "card": {
+      "copy": "Copy Citation",
+      "copied": "Copied",
+      "openDoi": "Open DOI"
     }
   }
 }

@@ -394,7 +394,8 @@
         "searcher": "검색기",
         "watcher": "감시자",
         "spelling": "맞춤법",
-        "custom css": "사용자 정의 CSS"
+        "custom css": "사용자 정의 CSS",
+        "plugins": "플러그인"
       },
       "items": {
         "autoSave": "편집 중인 내용을 자동으로 저장",
@@ -456,7 +457,10 @@
         "imageRelativeDirectoryBase": "상대 이미지가 복사되는 위치",
         "imageRelativeDirectoryName": "상대 이미지 폴더 이름",
         "fileSortOrder": "열린 폴더의 파일 정렬 순서: 오름차순 또는 내림차순",
-        "openedFilesInSidebar": "사이드바에 열린 파일을 표시할지 여부"
+        "openedFilesInSidebar": "사이드바에 열린 파일을 표시할지 여부",
+        "bibtexPluginEnabled": "BibTeX / CSL 학술 인용 플러그인 사용",
+        "bibtexLibraryPath": "기본 참고문헌 파일 (.bib 또는 CSL-JSON)",
+        "bibtexCslPath": "선택적 CSL 인용 스타일 파일 (.csl)"
       }
     },
     "categories": {
@@ -466,7 +470,8 @@
       "spelling": "맞춤법",
       "theme": "테마",
       "image": "이미지",
-      "keybindings": "키 바인딩"
+      "keybindings": "키 바인딩",
+      "plugins": "플러그인"
     },
     "general": {
       "title": "일반",
@@ -767,6 +772,21 @@
       "enableSpellChecking": "맞춤법 검사 활성화",
       "hideMarksForErrors": "맞춤법 오류 표시 숨기기",
       "title": "맞춤법 검사기"
+    },
+    "plugins": {
+      "title": "플러그인",
+      "citation": {
+        "enableTitle": "BibTeX / CSL 인용 활성화",
+        "enableSubtitle": "기본값 꺼짐; 비활성 시 메모리 및 파일 감시 오버헤드가 없습니다.",
+        "bibPathLabel": "기본 참고문헌 (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "인용 스타일 파일 (.csl, 선택 사항)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "찾아보기…",
+        "loading": "라이브러리 불러오는 중…",
+        "entryCount": "{count}개 항목 로드됨",
+        "exportLinkageHint": "Pandoc 내보내기 연동: DOCX / ODT 내보내기(BL-014a) 시 --citeproc, --bibliography, --csl 인수를 자동 전달합니다. Frontmatter의 bibliography:가 우선합니다."
+      }
     }
   },
   "about": {
@@ -1078,6 +1098,18 @@
       "copyBtn": "오류 세부 정보 복사",
       "copiedBtn": "복사됨 ✓",
       "closeBtn": "확인"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "인용 삽입",
+      "titleWithQuery": "인용 · \"{query}\"",
+      "empty": "참고문헌에서 일치하는 항목을 찾을 수 없음"
+    },
+    "card": {
+      "copy": "인용 복사",
+      "copied": "복사됨",
+      "openDoi": "DOI 열기"
     }
   }
 }

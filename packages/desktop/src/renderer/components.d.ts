@@ -17,6 +17,7 @@ declare module 'vue' {
     AssetsRenameDialog: typeof import('./src/components/rename/AssetsRenameDialog.vue')['default']
     BatchExportDialog: typeof import('./src/components/batchExport/BatchExportDialog.vue')['default']
     BatchReplaceConfirmModal: typeof import('./src/components/sideBar/BatchReplaceConfirmModal.vue')['default']
+    CitationOverlay: typeof import('./src/components/editorWithTabs/CitationOverlay.vue')['default']
     CommandPalette: typeof import('./src/components/commandPalette/index.vue')['default']
     ContextBundleDrawer: typeof import('./src/components/contextBundle/ContextBundleDrawer.vue')['default']
     DocumentExportOverlay: typeof import('./src/components/documentExport/DocumentExportOverlay.vue')['default']

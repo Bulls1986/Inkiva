@@ -57,6 +57,13 @@ import {
   type MoveHistoryPathRequest,
   type PrepareRenameRepairRequest
 } from '@shared/types/documentIntelligence'
+import {
+  CITATION_CHANNELS,
+  type CitationLibrarySnapshot,
+  type CitationLoadRequest,
+  type CitationOpenDoiRequest,
+  type CitationPickFileRequest
+} from '@shared/types/citation'
 import type { UpdateStatus } from '@shared/types/update'
 import {
   PDF_PREVIEW_CHANNELS,
@@ -616,6 +623,15 @@ const documentExportAPI = {
     subscribeRendererEvent(DOCUMENT_EXPORT_CHANNELS.progress, listener)
 }
 
+const citationAPI = {
+  loadLibrary: (request: CitationLoadRequest) => invoke(CITATION_CHANNELS.loadLibrary, request),
+  unwatch: () => invoke(CITATION_CHANNELS.unwatch),
+  pickFile: (request: CitationPickFileRequest) => invoke(CITATION_CHANNELS.pickFile, request),
+  openDoi: (request: CitationOpenDoiRequest) => invoke(CITATION_CHANNELS.openDoi, request),
+  onLibraryUpdated: (listener: (snapshot: CitationLibrarySnapshot) => void) =>
+    subscribeRendererEvent(CITATION_CHANNELS.libraryUpdated, listener)
+}
+
 const cliAPI = {
   getStatus: (options?: CliInstallOptions) => invoke('mt::cli::get-status', options),
   install: (options?: CliInstallOptions) => invoke('mt::cli::install', options),
@@ -723,6 +739,7 @@ exposeBridgeEntries(
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
     ['documentExport', documentExportAPI],
+    ['citation', citationAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI]

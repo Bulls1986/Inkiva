@@ -394,7 +394,8 @@
         "searcher": "Arayıcı",
         "watcher": "İzleyici",
         "spelling": "Yazım",
-        "custom css": "Özel CSS"
+        "custom css": "Özel CSS",
+        "plugins": "Eklentiler"
       },
       "items": {
         "autoSave": "Düzenlenen içeriği otomatik olarak kaydet",
@@ -456,7 +457,10 @@
         "plantumlServer": "PlantUML sunucu URL'si",
         "autoNormalizeLineEndings": "Dosyaları açarken yeni satır karakterlerini otomatik olarak normalleştir. Devre dışı bırakıldığında dosyalar olduğu gibi açılır.",
         "fileSortOrder": "Açık klasörlerdeki dosyaların sıralama düzeni: artan veya azalan.",
-        "openedFilesInSidebar": "Açık dosyaların kenar çubuğunda gösterilip gösterilmeyeceği."
+        "openedFilesInSidebar": "Açık dosyaların kenar çubuğunda gösterilip gösterilmeyeceği.",
+        "bibtexPluginEnabled": "BibTeX / CSL Akademik Atıfları Etkinleştir",
+        "bibtexLibraryPath": "Varsayılan kaynakça dosyası (.bib veya CSL-JSON)",
+        "bibtexCslPath": "İsteğe bağlı CSL atıf stili dosyası (.csl)"
       }
     },
     "categories": {
@@ -466,7 +470,8 @@
       "spelling": "Yazım",
       "theme": "Tema",
       "image": "Görsel",
-      "keybindings": "Kısayol Tuşları"
+      "keybindings": "Kısayol Tuşları",
+      "plugins": "Eklentiler"
     },
     "general": {
       "title": "Genel",
@@ -767,6 +772,21 @@
       "enableSpellChecking": "Yazım denetimini etkinleştir",
       "hideMarksForErrors": "Yazım hataları için işaretleri gizle",
       "title": "Yazım Denetleyici"
+    },
+    "plugins": {
+      "title": "Eklentiler",
+      "citation": {
+        "enableTitle": "BibTeX / CSL Atıflarını Etkinleştir",
+        "enableSubtitle": "Varsayılan olarak kapalıdır; kapalıyken bellek veya dosya izleme yükü yoktur.",
+        "bibPathLabel": "Varsayılan Kaynakça (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Atıf Stili Dosyası (.csl, isteğe bağlı)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Göz at…",
+        "loading": "Kütüphane yükleniyor…",
+        "entryCount": "{count} kayıt yüklendi",
+        "exportLinkageHint": "Pandoc Dışa Aktarma: DOCX / ODT dışa aktarımında (BL-014a) --citeproc, --bibliography ve --csl bayrakları otomatik eklenir. Frontmatter bibliography: önceliklidir."
+      }
     }
   },
   "about": {
@@ -1078,6 +1098,18 @@
       "copyBtn": "Hata Ayrıntılarını Kopyala",
       "copiedBtn": "Kopyalandı ✓",
       "closeBtn": "Anladım"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "Atıf ekle",
+      "titleWithQuery": "Atıf · \"{query}\"",
+      "empty": "Kaynakçada eşleşen kayıt bulunamadı"
+    },
+    "card": {
+      "copy": "Atfı Kopyala",
+      "copied": "Kopyalandı",
+      "openDoi": "DOI Aç"
     }
   }
 }

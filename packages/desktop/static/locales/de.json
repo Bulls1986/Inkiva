@@ -394,7 +394,8 @@
         "searcher": "Suche",
         "watcher": "Watcher",
         "spelling": "Rechtschreibung",
-        "custom css": "Benutzerdefiniertes CSS"
+        "custom css": "Benutzerdefiniertes CSS",
+        "plugins": "Plugins"
       },
       "items": {
         "autoSave": "Den bearbeiteten Inhalt automatisch speichern",
@@ -456,7 +457,10 @@
         "imageRelativeDirectoryBase": "Wohin relative Bilder kopiert werden",
         "imageRelativeDirectoryName": "Der relative Bildordner-Name",
         "fileSortOrder": "Sortierreihenfolge für Dateien in geöffneten Ordnern: aufsteigend oder absteigend.",
-        "openedFilesInSidebar": "Ob geöffnete Dateien in der Seitenleiste angezeigt werden sollen."
+        "openedFilesInSidebar": "Ob geöffnete Dateien in der Seitenleiste angezeigt werden sollen.",
+        "bibtexPluginEnabled": "BibTeX / CSL Akademische Zitate aktivieren",
+        "bibtexLibraryPath": "Standard-Bibliografiedatei (.bib oder CSL-JSON)",
+        "bibtexCslPath": "Optionale CSL-Zitierstildatei (.csl)"
       }
     },
     "categories": {
@@ -466,7 +470,8 @@
       "spelling": "Rechtschreibung",
       "theme": "Design",
       "image": "Bild",
-      "keybindings": "Tastenkürzel"
+      "keybindings": "Tastenkürzel",
+      "plugins": "Plugins"
     },
     "general": {
       "title": "Allgemein",
@@ -767,6 +772,21 @@
       "enableSpellChecking": "Rechtschreibprüfung aktivieren",
       "hideMarksForErrors": "Markierungen für Rechtschreibfehler ausblenden",
       "title": "Rechtschreibprüfung"
+    },
+    "plugins": {
+      "title": "Plugins",
+      "citation": {
+        "enableTitle": "BibTeX / CSL-Zitate aktivieren",
+        "enableSubtitle": "Standardmäßig deaktiviert; null Speicher- oder Dateiüberwachungs-Overhead.",
+        "bibPathLabel": "Standard-Bibliografie (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Zitierstil-Datei (.csl, optional)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Durchsuchen…",
+        "loading": "Bibliothek wird geladen…",
+        "entryCount": "{count} Einträge geladen",
+        "exportLinkageHint": "Pandoc-Verknüpfung: Beim DOCX-/ODT-Export (BL-014a) werden --citeproc, --bibliography und optional --csl übergeben. Frontmatter bibliography: überschreibt global."
+      }
     }
   },
   "about": {
@@ -1078,6 +1098,18 @@
       "copyBtn": "Fehlerdetails kopieren",
       "copiedBtn": "Kopiert ✓",
       "closeBtn": "Verstanden"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "Zitat einfügen",
+      "titleWithQuery": "Zitate · \"{query}\"",
+      "empty": "Keine passenden Einträge in der Bibliografie"
+    },
+    "card": {
+      "copy": "Zitat kopieren",
+      "copied": "Kopiert",
+      "openDoi": "DOI öffnen"
     }
   }
 }

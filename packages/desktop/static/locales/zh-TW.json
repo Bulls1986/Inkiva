@@ -394,7 +394,8 @@
         "searcher": "搜尋器",
         "watcher": "監聽器",
         "spelling": "拼字",
-        "custom css": "自訂 CSS"
+        "custom css": "自訂 CSS",
+        "plugins": "外掛"
       },
       "items": {
         "autoSave": "自動儲存正在編輯的內容",
@@ -456,7 +457,10 @@
         "imageRelativeDirectoryBase": "相對圖片的複製位置",
         "imageRelativeDirectoryName": "相對圖片資料夾名稱",
         "fileSortOrder": "開啟資料夾中檔案的排序順序：遞增或遞減",
-        "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案"
+        "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案",
+        "bibtexPluginEnabled": "啟用 BibTeX / CSL 學術引用外掛",
+        "bibtexLibraryPath": "預設文獻庫路徑（.bib / CSL-JSON）",
+        "bibtexCslPath": "選填預設引用樣式檔（.csl）"
       }
     },
     "categories": {
@@ -466,7 +470,8 @@
       "spelling": "拼字",
       "theme": "主題",
       "image": "圖片",
-      "keybindings": "按鍵綁定"
+      "keybindings": "按鍵綁定",
+      "plugins": "外掛"
     },
     "general": {
       "title": "一般",
@@ -767,6 +772,21 @@
       "enableSpellChecking": "啟用拼字檢查",
       "hideMarksForErrors": "隱藏拼字錯誤標記",
       "title": "拼字檢查"
+    },
+    "plugins": {
+      "title": "外掛",
+      "citation": {
+        "enableTitle": "啟用 BibTeX / CSL 學術引用",
+        "enableSubtitle": "預設關閉；關閉時零記憶體與檔案監聽開銷。",
+        "bibPathLabel": "預設文獻庫（.bib / CSL-JSON）",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "引用樣式檔（.csl，選填）",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "瀏覽…",
+        "loading": "正在載入文獻庫…",
+        "entryCount": "已載入 {count} 筆條目",
+        "exportLinkageHint": "匯出連動：使用 BL-014a 匯出 DOCX / ODT 時自動傳遞 --citeproc --bibliography --csl；支援 Frontmatter bibliography: 覆寫全域設定。"
+      }
     }
   },
   "about": {
@@ -1078,6 +1098,18 @@
       "copyBtn": "複製錯誤訊息",
       "copiedBtn": "已複製 ✓",
       "closeBtn": "知道了"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "插入引文",
+      "titleWithQuery": "引文補全 · \"{query}\"",
+      "empty": "未在文獻庫中找到相符引文"
+    },
+    "card": {
+      "copy": "複製引用",
+      "copied": "已複製",
+      "openDoi": "開啟 DOI"
     }
   }
 }

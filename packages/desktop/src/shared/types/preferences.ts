@@ -88,6 +88,9 @@ export interface IUserPreferences {
   treeShowHiddenFiles?: boolean
   showImageCaption?: boolean
   fallbackImageCaptionToAlt?: boolean
+  bibtexPluginEnabled?: boolean
+  bibtexLibraryPath?: string
+  bibtexCslPath?: string
   [key: string]: unknown
 }
 

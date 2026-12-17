@@ -394,7 +394,8 @@
         "searcher": "検索",
         "watcher": "ウォッチャー",
         "spelling": "スペリング",
-        "custom css": "カスタムCSS"
+        "custom css": "カスタムCSS",
+        "plugins": "プラグイン"
       },
       "items": {
         "autoSave": "編集中のコンテンツを自動保存",
@@ -456,7 +457,10 @@
         "imageRelativeDirectoryBase": "相対画像のコピー先",
         "imageRelativeDirectoryName": "相対画像フォルダ名",
         "fileSortOrder": "開いたフォルダ内のファイルの並べ替え順、昇順または降順",
-        "openedFilesInSidebar": "開いているファイルをサイドバーに表示するかどうか"
+        "openedFilesInSidebar": "開いているファイルをサイドバーに表示するかどうか",
+        "bibtexPluginEnabled": "BibTeX / CSL 学術引用プラグインを有効化",
+        "bibtexLibraryPath": "デフォルト文献ライブラリ (.bib / CSL-JSON)",
+        "bibtexCslPath": "引用スタイルファイル (.csl、任意)"
       }
     },
     "categories": {
@@ -466,7 +470,8 @@
       "spelling": "スペルチェック",
       "theme": "テーマ",
       "image": "画像",
-      "keybindings": "キーバインド"
+      "keybindings": "キーバインド",
+      "plugins": "プラグイン"
     },
     "general": {
       "title": "一般",
@@ -767,6 +772,21 @@
       "enableSpellChecking": "スペルチェックを有効",
       "hideMarksForErrors": "スペルエラーのマークを隠す",
       "title": "スペルチェック"
+    },
+    "plugins": {
+      "title": "プラグイン",
+      "citation": {
+        "enableTitle": "BibTeX / CSL 引用を有効にする",
+        "enableSubtitle": "既定で無効。無効時はメモリ消費・ファイル監視ゼロです。",
+        "bibPathLabel": "デフォルト文献ライブラリ (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "引用スタイルファイル (.csl、任意)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "参照…",
+        "loading": "読み込み中…",
+        "entryCount": "{count} 件のエントリを読み込み済み",
+        "exportLinkageHint": "Pandoc エクスポート連携：DOCX / ODT 出力時（BL-014a）に --citeproc --bibliography --csl を自動付与します。Frontmatter の bibliography: 指定が優先されます。"
+      }
     }
   },
   "about": {
@@ -1078,6 +1098,18 @@
       "copyBtn": "エラー詳細をコピー",
       "copiedBtn": "コピーしました ✓",
       "closeBtn": "閉じる"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "引用を挿入",
+      "titleWithQuery": "引用補完 · \"{query}\"",
+      "empty": "文献ライブラリに一致する項目がありません"
+    },
+    "card": {
+      "copy": "引用をコピー",
+      "copied": "コピーしました",
+      "openDoi": "DOI を開く"
     }
   }
 }
