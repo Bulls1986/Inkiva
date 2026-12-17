@@ -103,6 +103,9 @@ export interface IUserPreferences {
   languagetoolIgnoredRules?: string[]
   styleLinterPluginEnabled?: boolean
   styleLinterIgnoredItems?: string[]
+  codeRunPluginEnabled?: boolean
+  codeRunTimeoutSeconds?: number
+  codeRunMaxOutputKb?: number
   [key: string]: unknown
 }
 

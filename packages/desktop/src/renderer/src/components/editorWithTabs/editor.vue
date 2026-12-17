@@ -66,6 +66,22 @@
       @toggle-collapse="embedStore.toggleCollapsed"
       @reload="embedStore.reloadCurrentDocument"
     />
+    <!-- BL-072: lazy @inkiva/kernel executable code blocks overlay; unmounted when disabled or absent. -->
+    <code-block-run-overlay
+      v-if="codeRunOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :blocks="codeRunBlocks"
+      :records-revision="codeRunRevision"
+      :is-read-only="Boolean(currentFile?.isReadOnly)"
+      :is-runtime-available="codeRunStore.isRuntimeAvailable"
+      :get-record="codeRunStore.getRecordForBlock"
+      @run="codeRunStore.runBlock"
+      @abort="codeRunStore.abortBlock"
+      @toggle-collapse="codeRunStore.toggleCollapsed"
+      @clear="codeRunStore.clearBlockOutput"
+      @insert-output="handleCodeRunInsertOutput"
+    />
     <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
@@ -599,6 +615,9 @@ import { useAuthorshipStore } from '@/store/authorship'
 import { useLanguagetoolStore } from '@/store/languagetool'
 import { useStyleLinterStore } from '@/store/styleLinter'
 import { useEmbedStore } from '@/store/embed'
+import { useCodeRunStore } from '@/store/codeRun'
+import { insertCodeExecutionOutputBlock } from '@shared/plugins/codeRun'
+import type { CodeRunBlockRecord, ExecutableCodeBlock } from '@shared/types/codeRun'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -639,6 +658,7 @@ const StyleLinterOverlay = defineAsyncComponent(
 const EditorEmbedOverlay = defineAsyncComponent(
   () => import('./EditorEmbedOverlay.vue')
 )
+const CodeBlockRunOverlay = defineAsyncComponent(() => import('./CodeBlockRunOverlay.vue'))
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -895,6 +915,42 @@ watch(
   },
   { immediate: true }
 )
+
+const codeRunStore = useCodeRunStore()
+const {
+  enabled: codeRunEnabled,
+  executableBlocks: codeRunBlocks,
+  revision: codeRunRevision
+} = storeToRefs(codeRunStore)
+const codeRunOverlayVisible = computed(
+  () => !sourceCode.value && codeRunEnabled.value && codeRunBlocks.value.length > 0
+)
+
+const handleCodeRunInsertOutput = (
+  block: ExecutableCodeBlock,
+  record: CodeRunBlockRecord
+): void => {
+  const muya = editor.value
+  const markdown = currentFile.value?.markdown
+  if (!muya || typeof markdown !== 'string' || currentFile.value?.isReadOnly) return
+  const nextMd = insertCodeExecutionOutputBlock(
+    markdown,
+    block,
+    {
+      stdout: record.stdout,
+      stderr: record.stderr,
+      exitCode: record.exitCode,
+      updatedAt: record.updatedAt
+    },
+    t('codeRun.noOutput')
+  )
+  if (nextMd === markdown) return
+  if (typeof muya.replaceContent === 'function') {
+    muya.replaceContent(nextMd)
+  } else {
+    muya.setContent(nextMd)
+  }
+}
 
 // Use storeToRefs to extract reactive properties from the stores
 const {

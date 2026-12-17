@@ -1616,6 +1616,35 @@
     "importFailureTitle": "TextBundle のインポートに失敗しました",
     "importFailureMessage": "選択した TextBundle / TextPack をインポートできませんでした。"
   },
+  "codeRun": {
+    "run": "実行",
+    "stop": "停止",
+    "noOutput": "（出力なし）",
+    "running": "実行中…",
+    "exitCode": "終了コード {code}",
+    "timedOut": "タイムアウト",
+    "aborted": "中止",
+    "failed": "失敗",
+    "truncated": "切り捨て",
+    "copyOutput": "出力をコピー",
+    "copied": "コピー済み",
+    "insertOutput": "出力ブロックを挿入",
+    "collapse": "折りたたむ",
+    "expand": "展開",
+    "clear": "クリア",
+    "outputRegionLabel": "コードブロック実行出力",
+    "readOnlyDisabled": "読み取り専用モードでは実行できません",
+    "runtimeMissing": "インタプリタが見つかりません: {runtime}",
+    "settings": {
+      "title": "実行可能コードブロック",
+      "subtitle": "明示的にクリックした場合のみローカルの python / bash / sh / js / node を実行します。",
+      "safetyNotice": "「実行」をクリックした時のみローカルのインタプリタを呼び出します。ドキュメントを開いても自動実行されません。",
+      "timeoutLabel": "タイムアウト（秒）",
+      "maxOutputLabel": "最大出力サイズ（KB）",
+      "detected": "利用可能",
+      "notFound": "未検出"
+    }
+  },
   "styleLinter": {
     "title": "文体・AI 表現チェック",
     "offlineBadge": "100% オフライン · 通信ゼロ",

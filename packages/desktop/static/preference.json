@@ -111,5 +111,8 @@
   "languagetoolLanguage": "auto",
   "languagetoolIgnoredRules": [],
   "styleLinterPluginEnabled": false,
-  "styleLinterIgnoredItems": []
+  "styleLinterIgnoredItems": [],
+  "codeRunPluginEnabled": false,
+  "codeRunTimeoutSeconds": 15,
+  "codeRunMaxOutputKb": 64
 }

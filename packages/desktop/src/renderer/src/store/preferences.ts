@@ -134,6 +134,9 @@ export interface PreferencesState {
   languagetoolIgnoredRules: string[]
   styleLinterPluginEnabled: boolean
   styleLinterIgnoredItems: string[]
+  codeRunPluginEnabled: boolean
+  codeRunTimeoutSeconds: number
+  codeRunMaxOutputKb: number
 
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
@@ -290,6 +293,9 @@ export const usePreferencesStore = defineStore('preferences', {
     languagetoolIgnoredRules: [],
     styleLinterPluginEnabled: false,
     styleLinterIgnoredItems: [],
+    codeRunPluginEnabled: false,
+    codeRunTimeoutSeconds: 15,
+    codeRunMaxOutputKb: 64,
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,

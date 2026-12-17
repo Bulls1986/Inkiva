@@ -1616,6 +1616,35 @@
     "importFailureTitle": "Échec de l’import TextBundle",
     "importFailureMessage": "Impossible d’importer le fichier TextBundle / TextPack sélectionné."
   },
+  "codeRun": {
+    "run": "Exécuter",
+    "stop": "Arrêter",
+    "noOutput": "(Aucune sortie)",
+    "running": "Exécution…",
+    "exitCode": "Code {code}",
+    "timedOut": "Délai dépassé",
+    "aborted": "Arrêté",
+    "failed": "Échec",
+    "truncated": "Tronqué",
+    "copyOutput": "Copier la sortie",
+    "copied": "Copié",
+    "insertOutput": "Insérer le bloc de sortie",
+    "collapse": "Réduire",
+    "expand": "Développer",
+    "clear": "Effacer",
+    "outputRegionLabel": "Sortie du bloc de code",
+    "readOnlyDisabled": "Exécution désactivée en mode lecture seule",
+    "runtimeMissing": "Interpréteur introuvable : {runtime}",
+    "settings": {
+      "title": "Blocs de code exécutables",
+      "subtitle": "Exécuter python, bash, sh ou js/node localement sur clic explicite.",
+      "safetyNotice": "Les interpréteurs locaux ne sont appelés que lorsque vous cliquez sur Exécuter. Aucun code n’est exécuté à l’ouverture.",
+      "timeoutLabel": "Délai maximal (secondes)",
+      "maxOutputLabel": "Taille maximale de sortie (Ko)",
+      "detected": "Prêt",
+      "notFound": "Introuvable"
+    }
+  },
   "styleLinter": {
     "title": "Analyseur de style et tics IA",
     "offlineBadge": "100% hors ligne · Zéro réseau",
