@@ -27,6 +27,7 @@
   --color-important: #6B46C1;
   --color-important-text: #5B35B2;
   --color-important-soft: rgb(107 70 193 / 8%);
+  --favorite-star: #D97706;
 
   /* Text */
   --text-primary: #1f2329;
@@ -214,6 +215,7 @@
   --color-important: #B899F0;
   --color-important-text: #C9B2F6;
   --color-important-soft: rgb(184 153 240 / 14%);
+  --favorite-star: #FBBF24;
 
   --text-primary: #e8ebf0;
   --text-secondary: #aeb6c2;
@@ -307,6 +309,7 @@
   --color-important: #6445A8;
   --color-important-text: #553896;
   --color-important-soft: rgb(100 69 168 / 9%);
+  --favorite-star: #C26D05;
   /* Paper stays soft and low-contrast without the yellow cast that caused
      eye strain in the previous palette. */
   --text-primary: #303236;

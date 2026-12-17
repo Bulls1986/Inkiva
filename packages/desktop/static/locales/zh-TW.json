@@ -31,7 +31,8 @@
       "preferences": "偏好設定",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "可攜式壓縮檔 (.zip)..."
+      "exportPortableZip": "可攜式壓縮檔 (.zip)...",
+      "bookExport": "合併匯出為單本（PDF / EPUB）…"
     },
     "edit": {
       "edit": "編輯",
@@ -176,7 +177,8 @@
       "paste": "貼上",
       "rename": "重新命名",
       "moveToTrash": "移到垃圾桶",
-      "showInFolder": "在資料夾中顯示"
+      "showInFolder": "在資料夾中顯示",
+      "bookExport": "合併匯出為單本…"
     },
     "tabs": {
       "close": "關閉",
@@ -237,6 +239,11 @@
       "search": "搜尋",
       "toc": "目錄",
       "settings": "設定"
+    },
+    "favorites": {
+      "title": "已收藏",
+      "add": "新增至收藏",
+      "remove": "取消收藏"
     }
   },
   "commandPalette": {
@@ -860,7 +867,8 @@
       "zoom": "縮放",
       "exportFileDocx": "匯出為 Word (.docx)",
       "exportFileOdt": "匯出為 OpenDocument (.odt)",
-      "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)"
+      "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
+      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…"
     },
     "edit": {
       "undo": "復原",
@@ -1137,16 +1145,27 @@
       "closeBtn": "知道了"
     }
   },
-  "citation": {
-    "suggest": {
-      "title": "插入引文",
-      "titleWithQuery": "引文補全 · \"{query}\"",
-      "empty": "未在文獻庫中找到相符引文"
+  "image": {
+    "action": {
+      "edit": "編輯圖片",
+      "localize": "遠端圖片轉存本地",
+      "toBase64": "轉為 Base64",
+      "extractLocal": "還原為本地檔案",
+      "resetWidth": "恢復原寬",
+      "delete": "刪除圖片"
     },
-    "card": {
-      "copy": "複製引用",
-      "copied": "已複製",
-      "openDoi": "開啟 DOI"
+    "alert": {
+      "offlineGuardTitle": "離線隱私模式已開啟",
+      "offlineGuard": "離線模式已開啟，是否允許向 {host} 進行本次單圖下載並轉存本地？",
+      "allowOnce": "允許本次下載",
+      "bloatTitle": "大圖體積膨脹提醒（> 512 KB）",
+      "bloatWarning": "目前圖片為 {size}（超過 512 KB），轉為 Base64 將使 Markdown 增加約 {estimated}，是否繼續？",
+      "continueConvert": "仍要轉換"
+    },
+    "feedback": {
+      "localized": "已轉存本地路徑：{path}",
+      "convertedBase64": "已將本地圖片轉為內嵌 Base64",
+      "extractedLocal": "已將 Base64 還原為本地檔案：{path}"
     }
   },
   "git": {
@@ -1176,27 +1195,58 @@
     "compareFileTooLarge": "所選檔案超過 10 MB 對比大小上限。",
     "compareFileReadError": "無法讀取所選檔案進行對比。"
   },
-  "image": {
-    "action": {
-      "edit": "編輯圖片",
-      "localize": "遠端圖片轉存本地",
-      "toBase64": "轉為 Base64",
-      "extractLocal": "還原為本地檔案",
-      "resetWidth": "恢復原寬",
-      "delete": "刪除圖片"
+  "export": {
+    "book": {
+      "title": "合併匯出為單本（PDF / EPUB）",
+      "summary": "{chapters} 章 · {words} 字",
+      "chaptersLabel": "章節選擇與排序（拖曳或上下微調）",
+      "chooseFolder": "選擇資料夾…",
+      "addFiles": "新增文件…",
+      "selectAll": "全選",
+      "invertSelection": "反選",
+      "scanning": "正在掃描 Markdown 文件…",
+      "emptyChapters": "請選擇包含 Markdown 文件的資料夾或手動新增章節。",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeChapter": "移除",
+      "formatLabel": "匯出格式",
+      "bookTitleLabel": "書名（Book Title）",
+      "bookTitlePlaceholder": "輸入書名",
+      "authorLabel": "作者（Author）",
+      "authorPlaceholder": "作者姓名（可選）",
+      "languageLabel": "語言",
+      "coverOption": "產生封面 / 標題頁",
+      "toc": "自動產生合併總目錄（TOC）",
+      "pageBreak": "章節之間插入分頁符",
+      "pandocMissingTitle": "未偵測到本機 Pandoc（已就緒內建輕量 EPUB 3 打包）",
+      "pandocMissingBody": "Inkiva 為保持安裝包輕量未內建 Pandoc。您可直接匯出使用內建 EPUB 3 容器，或安裝 Pandoc 後重新偵測。",
+      "installPandoc": "前往安裝 Pandoc",
+      "recheckPandoc": "重新偵測",
+      "checkingPandoc": "偵測中…",
+      "stagePreparing": "正在整理章節與資源…",
+      "stageRendering": "正在算繪 PDF 頁面…",
+      "stagePackaging": "正在打包成書…",
+      "stageDone": "匯出完成",
+      "stageCancelled": "已取消",
+      "exportSuccess": "單本成書匯出成功",
+      "exportFailed": "成書匯出失敗",
+      "showInFolder": "在資料夾中顯示",
+      "footerHint": "自動規範跨章相對圖片路徑與重名標題錨點（來源檔案唯讀）",
+      "cancel": "取消",
+      "close": "關閉",
+      "exportButton": "匯出單本…"
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "插入引文",
+      "titleWithQuery": "引文補全 · \"{query}\"",
+      "empty": "未在文獻庫中找到相符引文"
     },
-    "alert": {
-      "offlineGuardTitle": "離線隱私模式已開啟",
-      "offlineGuard": "離線模式已開啟，是否允許向 {host} 進行本次單圖下載並轉存本地？",
-      "allowOnce": "允許本次下載",
-      "bloatTitle": "大圖體積膨脹提醒（> 512 KB）",
-      "bloatWarning": "目前圖片為 {size}（超過 512 KB），轉為 Base64 將使 Markdown 增加約 {estimated}，是否繼續？",
-      "continueConvert": "仍要轉換"
-    },
-    "feedback": {
-      "localized": "已轉存本地路徑：{path}",
-      "convertedBase64": "已將本地圖片轉為內嵌 Base64",
-      "extractedLocal": "已將 Base64 還原為本地檔案：{path}"
+    "card": {
+      "copy": "複製引用",
+      "copied": "已複製",
+      "openDoi": "開啟 DOI"
     }
   }
 }

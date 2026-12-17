@@ -101,6 +101,18 @@ import type {
   BatchExportStartRequest
 } from './batchExport'
 import type {
+  BOOK_EXPORT_CHANNELS,
+  BookExportFileEntry,
+  BookExportPickSaveRequest,
+  BookExportProgress,
+  BookExportRenderRequest,
+  BookExportRenderResponse,
+  BookExportResult,
+  BookExportScanRequest,
+  BookExportScanResult,
+  BookExportStartRequest
+} from './bookExport'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -126,6 +138,11 @@ import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from './cli'
+import type {
+  SIDEBAR_STATE_CHANNELS,
+  SidebarWorkspaceStateEntry,
+  SidebarWorkspaceStateSaveInput
+} from './sidebarState'
 import type {
   GIT_CHANNELS,
   CompareFileReadResult,
@@ -273,6 +290,18 @@ export interface IpcInvokeChannels {
   'mt::collapse-state::stage': {
     args: [pathname: string, headings: CollapseHeadingRecordPayload[]]
     ret: void
+  }
+  [SIDEBAR_STATE_CHANNELS.load]: {
+    args: [workspaceRoot?: string | null]
+    ret: SidebarWorkspaceStateEntry | null
+  }
+  [SIDEBAR_STATE_CHANNELS.save]: {
+    args: [workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput]
+    ret: SidebarWorkspaceStateEntry | null
+  }
+  [SIDEBAR_STATE_CHANNELS.clear]: {
+    args: [workspaceRoot?: string | null]
+    ret: boolean
   }
   'mt::review-annotation::load': {
     args: [pathname: string, currentContent?: string]
@@ -450,6 +479,34 @@ export interface IpcInvokeChannels {
     args: [dirPath: string]
     ret: boolean
   }
+  [BOOK_EXPORT_CHANNELS.scan]: {
+    args: [request: BookExportScanRequest]
+    ret: BookExportScanResult
+  }
+  [BOOK_EXPORT_CHANNELS.pickFolder]: {
+    args: []
+    ret: string | null
+  }
+  [BOOK_EXPORT_CHANNELS.pickFiles]: {
+    args: []
+    ret: BookExportFileEntry[]
+  }
+  [BOOK_EXPORT_CHANNELS.pickSaveTarget]: {
+    args: [request: BookExportPickSaveRequest]
+    ret: string | null
+  }
+  [BOOK_EXPORT_CHANNELS.start]: {
+    args: [request: BookExportStartRequest]
+    ret: BookExportResult
+  }
+  [BOOK_EXPORT_CHANNELS.cancel]: {
+    args: [jobId: string]
+    ret: boolean
+  }
+  [BOOK_EXPORT_CHANNELS.showItemInFolder]: {
+    args: [filePath: string]
+    ret: boolean
+  }
   'mt::estimate-long-png': {
     args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
     ret: ImageExportEstimate
@@ -616,6 +673,7 @@ export interface IpcSendChannels {
   'mt::add-recently-used-document': [filePath: string]
   'mt::assets-rename::tabs-probe-response': [requestId: string, tabs: AssetsRenameOpenTabInput[]]
   [BATCH_EXPORT_CHANNELS.renderResponse]: [response: BatchExportRenderResponse]
+  [BOOK_EXPORT_CHANNELS.renderResponse]: [response: BookExportRenderResponse]
   'mt::app-try-quit': []
   'mt::check-for-update': []
   'mt::ask-for-image-auto-path': [payload: unknown]
@@ -759,6 +817,10 @@ export interface IpcSyncChannels {
     args: [pathname: string, headings: CollapseHeadingRecordPayload[]]
     ret: boolean
   }
+  [SIDEBAR_STATE_CHANNELS.saveSync]: {
+    args: [workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput]
+    ret: boolean
+  }
 }
 
 // =================================================================
@@ -814,8 +876,11 @@ export interface IpcMainEventChannels {
   'mt::open-local-history': []
   'mt::open-orphan-images': []
   'mt::open-batch-export': []
+  'mt::open-book-export': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]
+  [BOOK_EXPORT_CHANNELS.progress]: [progress: BookExportProgress]
+  [BOOK_EXPORT_CHANNELS.renderRequest]: [request: BookExportRenderRequest]
   'mt::open-recovery-center': []
   'mt::show-import-dialog': []
   'mt::quick-export-pdf': []
