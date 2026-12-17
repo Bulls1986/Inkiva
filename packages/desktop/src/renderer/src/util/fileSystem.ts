@@ -174,7 +174,12 @@ export const moveImageToFolder = async(
 export interface UploadImagePreferences {
   currentUploader: string
   cliScript?: string
+  cliCommand?: string
+  cliArgs?: string[]
   picgoAppPath?: string
+  piclistMode?: 'http' | 'cli'
+  piclistPort?: number
+  piclistAppPath?: string
 }
 
 export const uploadImage = async(
@@ -187,13 +192,30 @@ export const uploadImage = async(
   const ipcPrefs: {
     currentUploader: string
     cliScript: string
+    cliCommand?: string
+    cliArgs?: string[]
     picgoAppPath?: string
+    piclistMode?: 'http' | 'cli'
+    piclistPort?: number
+    piclistAppPath?: string
   } = {
     currentUploader: preferences.currentUploader,
     cliScript: preferences.cliScript ?? ''
   }
   if (preferences.currentUploader === 'picgoApp') {
     ipcPrefs.picgoAppPath = preferences.picgoAppPath ?? ''
+  } else if (preferences.currentUploader === 'piclist') {
+    ipcPrefs.piclistMode = preferences.piclistMode === 'cli' ? 'cli' : 'http'
+    ipcPrefs.piclistPort =
+      typeof preferences.piclistPort === 'number' && Number.isFinite(preferences.piclistPort)
+        ? preferences.piclistPort
+        : 36677
+    ipcPrefs.piclistAppPath = preferences.piclistAppPath ?? ''
+  } else if (preferences.currentUploader === 'cliScript') {
+    ipcPrefs.cliCommand = preferences.cliCommand ?? preferences.cliScript ?? ''
+    ipcPrefs.cliArgs = Array.isArray(preferences.cliArgs)
+      ? preferences.cliArgs.map((arg) => String(arg))
+      : []
   }
   const isPath = typeof image === 'string'
   if (isPath) {

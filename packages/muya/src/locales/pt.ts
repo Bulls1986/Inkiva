@@ -94,6 +94,10 @@ export const pt = {
         'Edit Image': 'Editar imagem',
         'Inline Image': 'Imagem em linha',
         'Remove Image': 'Remover imagem',
+        'Download to Local': 'Salvar localmente',
+        'Convert to Base64': 'Converter para Base64',
+        'Extract to Local File': 'Extrair para arquivo local',
+        'Reset Width': 'Redefinir largura',
         // ImageSelector
         'Select': 'Selecionar',
         'Embed link': 'Inserir link',

@@ -25,6 +25,7 @@ import { registerViewStateHandlers } from './viewState'
 import { registerCssSnippetsHandlers } from './cssSnippets'
 import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
+import { registerImageLocalizeHandlers } from './imageLocalize'
 import { registerTemplatesHandlers } from './templates'
 import { registerGitHandlers } from './git'
 import { registerAuthorshipHandlers } from './authorship'
@@ -56,6 +57,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerViewStateHandlers()
   registerCssSnippetsHandlers()
   registerImageExportHandlers()
+  registerImageLocalizeHandlers()
   registerDocumentExportHandlers()
   registerTemplatesHandlers()
   registerGitHandlers()

@@ -647,12 +647,48 @@
         "scriptConfigSaved": "Betik yapılandırması kaydedildi",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Betiği"
+          "cliScript": "Özel CLI Komutu",
+          "piclist": "PicList (CLI / HTTP Sunucusu)"
         },
         "pleaseInstall": "Lütfen yükleyin",
-        "scriptPath": "Betik yolu"
+        "scriptPath": "Betik yolu",
+        "browse": "Göz at…",
+        "testUpload": "Yüklemeyi Test Et",
+        "copyStderr": "stderr kopyala",
+        "copied": "Kopyalandı",
+        "testSucceeded": "Yükleme testi başarılı ({ms}ms)",
+        "testFailed": "Yükleme başarısız",
+        "testFailedExit": "Yükleme başarısız (çıkış kodu {code})",
+        "testFailedTimeout": "Yükleme zaman aşımına uğradı (30s)",
+        "piclist": {
+          "modeLabel": "Çağırma Modu",
+          "modeHttp": "PicList HTTP Sunucusu",
+          "modeCli": "PicList CLI Çalıştırılabilir Dosyası",
+          "portLabel": "Yerel Sunucu Bağlantı Noktası",
+          "appPathLabel": "PicList Uygulama Yolu (isteğe bağlı)",
+          "cliPathLabel": "PicList CLI / Çalıştırılabilir Yol",
+          "checking": "PicList kontrol ediliyor…",
+          "serverReady": "PicList HTTP sunucusu hazır",
+          "appFoundStandby": "PicList uygulaması bulundu (hazır)",
+          "cliReady": "PicList çalıştırılabilir dosyası hazır",
+          "notDetected": "PicList algılanmadı"
+        },
+        "customCli": {
+          "title": "Özel CLI Yükleme Komutu",
+          "executableLabel": "Çalıştırılabilir Dosya Yolu",
+          "argsLabel": "Bağımsız Değişken Şablonu (boşlukla ayrılmış, eklemek için tıklayın)",
+          "securityHint": "Güvenlik notu: Kabuk birleştirme olmadan spawn (shell: false) bağımsız değişken dizisiyle çalıştırılır."
+        }
       },
-      "defaultBehavior": "Görseli Inkiva'e yapıştırdıktan veya sürükledikten sonraki varsayılan davranış"
+      "defaultBehavior": "Görseli Inkiva'e yapıştırdıktan veya sürükledikten sonraki varsayılan davranış",
+      "webp": {
+        "title": "Otomatik WebP Sıkıştırma",
+        "enable": "Yapıştırılan görselleri otomatik WebP'ye sıkıştır",
+        "enableHint": "Varsayılan kapalı; PNG/JPEG görsellerini hafif WebP'ye dönüştürür",
+        "qualityLabel": "Sıkıştırma Kalitesi",
+        "maxWidthLabel": "Maksimum Genişlik (px, 0 = boyutlandırma yok)",
+        "hint": "Alfa kanalını korur; hareketli GIF ve vektörel SVG otomatik olarak atlanır."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1079,6 +1115,29 @@
       "copyBtn": "Hata Ayrıntılarını Kopyala",
       "copiedBtn": "Kopyalandı ✓",
       "closeBtn": "Anladım"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Görseli Düzenle",
+      "localize": "Yerel Olarak Kaydet",
+      "toBase64": "Base64'e Dönüştür",
+      "extractLocal": "Yerel Dosyaya Çıkar",
+      "resetWidth": "Genişliği Sıfırla",
+      "delete": "Görseli Kaldır"
+    },
+    "alert": {
+      "offlineGuardTitle": "Çevrimdışı Gizlilik Modu Etkin",
+      "offlineGuard": "Çevrimdışı mod etkin. {host} adresinden tek seferlik indirmeye izin verilsin mi?",
+      "allowOnce": "Bir Kez İzin Ver",
+      "bloatTitle": "Büyük Görsel Uyarısı (> 512 KB)",
+      "bloatWarning": "Görsel boyutu {size}. Base64'e dönüştürmek Markdown boyutunu ~{estimated} artırır. Devam edilsin mi?",
+      "continueConvert": "Yine de Dönüştür"
+    },
+    "feedback": {
+      "localized": "Görsel yerel olarak kaydedildi: {path}",
+      "convertedBase64": "Görsel Base64'e dönüştürüldü",
+      "extractedLocal": "Base64 görseli şuraya çıkarıldı: {path}"
     }
   },
   "git": {

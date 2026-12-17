@@ -82,10 +82,54 @@ describe('BL-062 Authorship UI Store, ReadOnlyDecorationPort & Visual Contracts'
     expect(report?.ok).toBe(true)
     expect(exportReportMock).toHaveBeenCalled()
 
-    // Approve all as human clears AI ratio
+    // Approve all as human clears AI ratio and flushes structured-clone-safe IPC sync payload
     store.approveAllAsHuman('/ws/doc.md', nextMd)
     expect(store.activeSummary.aiChars).toBe(0)
     expect(store.activeSummary.humanPct).toBe(100)
+    store.flushPendingSaveSync()
+    expect(saveSyncMock).toHaveBeenCalled()
+  })
+
+  it('strips Vue reactive proxies so save/saveSync/exportReport IPC payloads pass structuredClone', async() => {
+    vi.useFakeTimers()
+    try {
+      const savePayloads: unknown[] = []
+      const syncPayloads: unknown[] = []
+      ;(window as unknown as Record<string, unknown>).authorship = {
+        load: vi.fn().mockResolvedValue(null),
+        save: vi.fn().mockImplementation((_pathname: unknown, payload: unknown) => {
+          savePayloads.push(structuredClone(payload))
+          return Promise.resolve(undefined)
+        }),
+        saveSync: vi.fn().mockImplementation((_pathname: unknown, payload: unknown) => {
+          syncPayloads.push(structuredClone(payload))
+          return true
+        }),
+        clear: vi.fn().mockResolvedValue(true),
+        exportReport: vi.fn().mockImplementation((payload: unknown) =>
+          Promise.resolve({ ok: true, format: 'json', content: JSON.stringify(structuredClone(payload)) })
+        )
+      }
+
+      const { useAuthorshipStore } = await import('@/store/authorship')
+      const store = useAuthorshipStore()
+      await store.hydrateDocument('tab-clone', '/ws/clone.md', 'Line 1')
+      store.recordAttribution({
+        documentKey: '/ws/clone.md',
+        beforeMarkdown: 'Line 1',
+        afterMarkdown: 'Line 1\nLine 2',
+        source: 'ai'
+      })
+
+      vi.advanceTimersByTime(400)
+      expect(savePayloads).toHaveLength(1)
+
+      store.approveAllAsHuman('/ws/clone.md', 'Line 1\nLine 2')
+      store.flushPendingSaveSync()
+      expect(syncPayloads).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('defines BL-062 tokens in 3 themes, mounts outer lane without CJK literals, and includes full i18n', () => {

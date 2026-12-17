@@ -17,6 +17,13 @@
  *   3. Wire the caller via the typed preload bridge in src/preload/index.ts.
  */
 
+import type {
+  CustomCliTestRequest,
+  PicListStatusResult,
+  PicListTestRequest,
+  PickExecutableRequest,
+  UploaderTestResult
+} from './uploader'
 import type { IKeyboardLayoutInfo, IKeyboardMapping } from 'native-keymap'
 import type {
   MarkdownDocument,
@@ -99,6 +106,15 @@ import type {
   DocumentExportResponse,
   PandocStatusResult
 } from './documentExport'
+import type {
+  ExtractBase64ImageRequest,
+  ExtractBase64ImageResult,
+  IMAGE_LOCALIZE_CHANNELS,
+  LocalizeRemoteImageRequest,
+  LocalizeRemoteImageResult,
+  ReadLocalImageForBase64Request,
+  ReadLocalImageForBase64Result
+} from './imageLocalize'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -520,6 +536,18 @@ export interface IpcInvokeChannels {
     args: [input: { outputDir: string; baseName: string; ext?: string; data: unknown }]
     ret: { filePath: string; fileName: string }
   }
+  [IMAGE_LOCALIZE_CHANNELS.localizeRemote]: {
+    args: [request: LocalizeRemoteImageRequest]
+    ret: LocalizeRemoteImageResult
+  }
+  [IMAGE_LOCALIZE_CHANNELS.readLocalForBase64]: {
+    args: [request: ReadLocalImageForBase64Request]
+    ret: ReadLocalImageForBase64Result
+  }
+  [IMAGE_LOCALIZE_CHANNELS.extractBase64]: {
+    args: [request: ExtractBase64ImageRequest]
+    ret: ExtractBase64ImageResult
+  }
   'mt::pick-move-destination': { args: [defaultPath: string]; ret: string | null }
   'mt::assets-rename::inspect': {
     args: [request: AssetsRenameInspectRequest]
@@ -550,8 +578,12 @@ export interface IpcInvokeChannels {
   'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: boolean | void }
   'mt::spellchecker-set-languages': { args: [languages: string[]]; ret: SpellcheckerSetLanguagesResult }
   'mt::spellchecker-switch-language': { args: [language: string]; ret: void }
+  'mt::uploader::check-piclist': { args: [req: PicListTestRequest]; ret: PicListStatusResult }
+  'mt::uploader::pick-executable': { args: [req?: PickExecutableRequest]; ret: string }
   'mt::uploader::pick-picgo-app': { args: []; ret: string }
+  'mt::uploader::test-custom-cli': { args: [req: CustomCliTestRequest]; ret: UploaderTestResult }
   'mt::uploader::test-picgo-app': { args: [picgoAppPath: string]; ret: string }
+  'mt::uploader::test-piclist': { args: [req: PicListTestRequest]; ret: UploaderTestResult }
   'mt::uploader::upload': { args: [req: unknown]; ret: unknown }
   'mt::win::is-fullscreen': { args: []; ret: boolean }
   'mt::win::is-maximized': { args: []; ret: boolean }

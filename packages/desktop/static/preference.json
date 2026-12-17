@@ -54,6 +54,9 @@
   "imageNamingPreset": "timestamp",
   "imageNamingTemplate": "image-${timestamp}",
   "imagePromptRenameOnPaste": false,
+  "imageWebpCompressionEnabled": false,
+  "imageWebpCompressionQuality": 82,
+  "imageWebpCompressionMaxWidth": 1920,
   "hideLinkPopup": false,
   "autoCheck": false,
 
