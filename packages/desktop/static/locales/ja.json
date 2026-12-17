@@ -195,7 +195,8 @@
       "rename": "名前を変更",
       "copyPath": "パスをコピー",
       "showInFolder": "フォルダで表示"
-    }
+    },
+    "transformText": "テキスト変換"
   },
   "search": {
     "searchPlaceholder": "検索",
@@ -616,6 +617,34 @@
         "autoCheck": "自動チェック",
         "autoNormalizeLineEndings": "開くときに改行コードを自動的にLFに正規化する",
         "wrapCodeBlocks": "コードブロックを折り返し"
+      },
+      "snippets": {
+        "title": "カスタムスニペット",
+        "searchPlaceholder": "Search snippets by trigger or template...",
+        "newButton": "+ 新規スニペット",
+        "variablesHint": "Available placeholders:",
+        "triggerLabel": "Trigger Keyword",
+        "triggerPlaceholder": "e.g. ;sig or ;meet",
+        "descriptionLabel": "Description (optional)",
+        "descriptionPlaceholder": "Short note for this snippet",
+        "templateLabel": "Template",
+        "templatePlaceholder": "Enter expansion text...",
+        "previewLabel": "Live Preview",
+        "cancel": "キャンセル",
+        "save": "保存",
+        "edit": "編集",
+        "delete": "削除",
+        "empty": "No custom snippets yet. Click + New Snippet to create one.",
+        "importExamples": "サンプルを読み込む",
+        "colTrigger": "Trigger",
+        "colTemplate": "Template",
+        "colActions": "Actions",
+        "errors": {
+          "whitespace": "Trigger cannot contain spaces.",
+          "slash-conflict": "Trigger cannot start with \"/\" (reserved for quick insert).",
+          "duplicate": "A snippet with this trigger already exists.",
+          "too-long": "Trigger must be 48 characters or fewer."
+        }
       }
     },
     "image": {
@@ -1093,6 +1122,18 @@
     "edgeWidth": {
       "fullWidth": "全幅",
       "comfortWidth": "快適幅"
+    },
+    "textTransform": {
+      "title": "テキスト変換",
+      "uppercase": "UPPERCASE",
+      "lowercase": "lowercase",
+      "titleCase": "Title Case",
+      "sentenceCase": "Sentence case",
+      "mergeLines": "改行を結合",
+      "smartQuotes": "スマートクォート",
+      "cjkFullwidth": "Full-width CJK Punctuation",
+      "cjkHalfwidth": "Half-width ASCII Punctuation",
+      "feedback": "変換済み: {action}"
     }
   },
   "documentExport": {

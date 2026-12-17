@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import bus from '../bus'
 import { setLanguage } from '../i18n'
+import { normalizeCustomSnippets } from '@shared/snippets/snippetEngine'
+import type { CustomSnippet } from '@shared/types/snippets'
 import type { PreferenceMutationResult } from '@shared/types/ipc'
 
 // Finite-value unions where the runtime currently constrains the field.
@@ -69,6 +71,7 @@ export interface PreferencesState {
   editorLineWidth: string
   editorBottomOverscroll: boolean
   editorAutoNumberingHeadings: boolean
+  customSnippets: CustomSnippet[]
 
   // ----- Markdown editing -----
   autoPairBracket: boolean
@@ -217,6 +220,7 @@ export const usePreferencesStore = defineStore('preferences', {
     editorLineWidth: '80%',
     editorBottomOverscroll: false,
     editorAutoNumberingHeadings: false,
+    customSnippets: [],
 
     autoPairBracket: true,
     autoPairMarkdownSyntax: true,
@@ -372,14 +376,16 @@ export const usePreferencesStore = defineStore('preferences', {
       const previousValue = target[type as string]
       const previousLanguage = this.language
 
-      target[type as string] = value
-      if (type === 'language' && typeof value === 'string') {
-        setLanguage(value)
+      const nextValue =
+        type === 'customSnippets' ? normalizeCustomSnippets(value) : value
+      target[type as string] = nextValue
+      if (type === 'language' && typeof nextValue === 'string') {
+        setLanguage(nextValue)
       }
 
       try {
         const result = await window.electron.ipcRenderer.invoke('mt::preferences::set', {
-          [type as string]: value
+          [type as string]: nextValue
         })
         if (!result.ok) {
           target[type as string] = previousValue

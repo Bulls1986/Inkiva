@@ -3595,6 +3595,9 @@ export const useEditorStore = defineStore('editor', {
       window.electron.ipcRenderer.on('mt::cm-insert-paragraph', (_, location) => {
         bus.emit('insertParagraph', location)
       })
+      window.electron.ipcRenderer.on('mt::cm-transform-text', (_, kind) => {
+        bus.emit('editor:transform-text', kind)
+      })
 
       // Spelling
       window.electron.ipcRenderer.on('mt::spelling-replace-misspelling', (_, info) => {

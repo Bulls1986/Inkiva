@@ -195,7 +195,8 @@
       "rename": "重新命名",
       "copyPath": "複製路徑",
       "showInFolder": "在資料夾中顯示"
-    }
+    },
+    "transformText": "文字轉換"
   },
   "search": {
     "searchPlaceholder": "搜尋",
@@ -616,6 +617,34 @@
         "autoCheck": "自動檢查",
         "autoNormalizeLineEndings": "開啟時自動將行尾標準化為 LF",
         "wrapCodeBlocks": "換行程式碼區塊"
+      },
+      "snippets": {
+        "title": "自訂文字片段（Snippets）",
+        "searchPlaceholder": "依觸發詞或範本搜尋片段...",
+        "newButton": "+ 新增片段",
+        "variablesHint": "可用變數與游標位置：",
+        "triggerLabel": "觸發詞",
+        "triggerPlaceholder": "例如 ;sig 或 ;meet",
+        "descriptionLabel": "說明（選填）",
+        "descriptionPlaceholder": "簡短描述此片段用途",
+        "templateLabel": "展開範本",
+        "templatePlaceholder": "輸入展開內容...",
+        "previewLabel": "即時預覽",
+        "cancel": "取消",
+        "save": "儲存",
+        "edit": "編輯",
+        "delete": "刪除",
+        "empty": "尚無自訂片段，點擊右上角新增",
+        "importExamples": "匯入常用範例",
+        "colTrigger": "觸發詞",
+        "colTemplate": "展開範本",
+        "colActions": "操作",
+        "errors": {
+          "whitespace": "觸發詞不可包含空白字元。",
+          "slash-conflict": "觸發詞不可使用 \"/\" 開頭（避免與斜線快捷插入衝突）。",
+          "duplicate": "此觸發詞已存在。",
+          "too-long": "觸發詞長度不可超過 48 個字元。"
+        }
       }
     },
     "image": {
@@ -1093,6 +1122,18 @@
     "edgeWidth": {
       "fullWidth": "全寬",
       "comfortWidth": "舒適寬"
+    },
+    "textTransform": {
+      "title": "文字轉換",
+      "uppercase": "全大寫 UPPERCASE",
+      "lowercase": "全小寫 lowercase",
+      "titleCase": "字首大寫 Title Case",
+      "sentenceCase": "句首大寫 Sentence case",
+      "mergeLines": "合併多餘斷行",
+      "smartQuotes": "智慧彎引號",
+      "cjkFullwidth": "轉為中文全形標點",
+      "cjkHalfwidth": "轉為英文半形標點",
+      "feedback": "已轉換：{action}"
     }
   },
   "documentExport": {

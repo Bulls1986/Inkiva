@@ -40,6 +40,7 @@ import type {
 } from './files'
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { RecoveryCenterState, RecoveryOpenResult, RecoveryReplaceResult } from './recovery'
+import type { TextTransformKind } from './snippets'
 import type {
   CollapseHeadingRecordPayload,
   CollapseStateRecordPayload
@@ -855,6 +856,7 @@ export interface IpcMainEventChannels {
   'mt::cm-copy-as-rich': []
   'mt::cm-insert-paragraph': [direction: 'before' | 'after']
   'mt::cm-paste-as-plain-text': []
+  'mt::cm-transform-text': [kind: TextTransformKind]
   'mt::current-language': [language: string]
   'mt::editor-ask-file-save': []
   'mt::editor-ask-file-save-as': []
