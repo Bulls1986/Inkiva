@@ -41,7 +41,8 @@
       "removeEncryption": "暗号化を解除…",
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
-      "exportTextPack": "TextPack (.textpack)..."
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "編集",
@@ -934,7 +935,8 @@
       "removeDocumentEncryption": "File: Remove Document Encryption…",
       "importTextBundle": "ファイル: TextBundle / TextPack をインポート...",
       "exportFileTextBundle": "TextBundle (.textbundle) としてエクスポート",
-      "exportFileTextPack": "TextPack (.textpack) としてエクスポート"
+      "exportFileTextPack": "TextPack (.textpack) としてエクスポート",
+      "exportFileTypstPdf": "PDF (Typst) としてエクスポート"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1315,6 +1317,29 @@
       "cancel": "キャンセル",
       "close": "閉じる",
       "exportButton": "1冊として書き出す…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF エクスポート",
+      "cliMissing": "ローカルの typst CLI が見つかりません（PATH または INKIVA_TYPST）。",
+      "templateLabel": "テンプレート",
+      "templates": {
+        "clean": "シンプル",
+        "academic": "学術論文",
+        "whitepaper": "技術白書"
+      },
+      "templateDesc": {
+        "clean": "読みやすいサンセリフ",
+        "academic": "章番号付きセリフ体",
+        "whitepaper": "技術レポート構成"
+      },
+      "paperSizeLabel": "用紙サイズ",
+      "marginLabel": "余白",
+      "marginNormal": "標準",
+      "marginCompact": "狭め",
+      "exportBtn": "PDF をエクスポート…",
+      "exportingBtn": "エクスポート中…",
+      "toastSuccess": "Typst で PDF をエクスポートしました",
+      "exportFailed": "Typst PDF エクスポートに失敗しました"
     }
   },
   "webClipper": {

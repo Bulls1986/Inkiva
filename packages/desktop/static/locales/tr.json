@@ -41,7 +41,8 @@
       "removeEncryption": "Şifrelemeyi Kaldır…",
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
-      "exportTextPack": "TextPack (.textpack)..."
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Düzen",
@@ -934,7 +935,8 @@
       "removeDocumentEncryption": "File: Remove Document Encryption…",
       "importTextBundle": "Dosya: TextBundle / TextPack İçe Aktar...",
       "exportFileTextBundle": "TextBundle (.textbundle) olarak dışa aktar",
-      "exportFileTextPack": "TextPack (.textpack) olarak dışa aktar"
+      "exportFileTextPack": "TextPack (.textpack) olarak dışa aktar",
+      "exportFileTypstPdf": "PDF (Typst) olarak dışa aktar"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1315,6 +1317,29 @@
       "cancel": "İptal",
       "close": "Kapat",
       "exportButton": "Kitabı Dışa Aktar…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF Dışa Aktar",
+      "cliMissing": "Yerel typst CLI bulunamadı (PATH veya INKIVA_TYPST).",
+      "templateLabel": "Şablon",
+      "templates": {
+        "clean": "Sade",
+        "academic": "Akademik",
+        "whitepaper": "Teknik Rapor"
+      },
+      "templateDesc": {
+        "clean": "Dengeli sans-serif",
+        "academic": "Numaralı ve serif",
+        "whitepaper": "Teknik rapor düzeni"
+      },
+      "paperSizeLabel": "Kağıt Boyutu",
+      "marginLabel": "Kenar Boşlukları",
+      "marginNormal": "Normal",
+      "marginCompact": "Sıkı",
+      "exportBtn": "PDF Dışa Aktar…",
+      "exportingBtn": "Dışa aktarılıyor…",
+      "toastSuccess": "Typst ile PDF dışa aktarıldı",
+      "exportFailed": "Typst PDF dışa aktarma başarısız"
     }
   },
   "webClipper": {

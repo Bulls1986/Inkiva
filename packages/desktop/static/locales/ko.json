@@ -41,7 +41,8 @@
       "removeEncryption": "암호화 제거…",
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
-      "exportTextPack": "TextPack (.textpack)..."
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "편집",
@@ -934,7 +935,8 @@
       "removeDocumentEncryption": "File: Remove Document Encryption…",
       "importTextBundle": "파일: TextBundle / TextPack 가져오기...",
       "exportFileTextBundle": "TextBundle (.textbundle)(으)로 내보내기",
-      "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기"
+      "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기",
+      "exportFileTypstPdf": "PDF (Typst)로 내보내기"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1315,6 +1317,29 @@
       "cancel": "취소",
       "close": "닫기",
       "exportButton": "한 권으로 내보내기…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF 내보내기",
+      "cliMissing": "로컬 typst CLI를 찾을 수 없습니다(PATH 또는 INKIVA_TYPST).",
+      "templateLabel": "템플릿",
+      "templates": {
+        "clean": "깔끔한 문서",
+        "academic": "학술 논문",
+        "whitepaper": "기술 백서"
+      },
+      "templateDesc": {
+        "clean": "균형 잡힌 산세리프",
+        "academic": "번호 매김 세리프",
+        "whitepaper": "기술 보고서 스타일"
+      },
+      "paperSizeLabel": "용지 크기",
+      "marginLabel": "여백",
+      "marginNormal": "보통",
+      "marginCompact": "좁게",
+      "exportBtn": "PDF 내보내기…",
+      "exportingBtn": "내보내는 중…",
+      "toastSuccess": "Typst로 PDF를 내보냈습니다",
+      "exportFailed": "Typst PDF 내보내기에 실패했습니다"
     }
   },
   "webClipper": {
