@@ -488,7 +488,10 @@
         "openedFilesInSidebar": "Si mostrar los archivos abiertos en la barra lateral",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "Activar citas académicas BibTeX / CSL",
+        "bibtexLibraryPath": "Archivo de bibliografía predeterminado (.bib o CSL-JSON)",
+        "bibtexCslPath": "Archivo de estilo CSL opcional (.csl)"
       }
     },
     "categories": {
@@ -838,7 +841,19 @@
       "title": "Corrector Ortográfico"
     },
     "plugins": {
-      "title": "Complementos"
+      "title": "Complementos",
+      "citation": {
+        "enableTitle": "Activar citas BibTeX / CSL",
+        "enableSubtitle": "Desactivado por defecto; sin consumo de memoria ni observadores cuando está apagado.",
+        "bibPathLabel": "Bibliografía predeterminada (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Archivo de estilo (.csl, opcional)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Examinar…",
+        "loading": "Cargando biblioteca…",
+        "entryCount": "{count} entradas cargadas",
+        "exportLinkageHint": "Exportación con Pandoc: al exportar DOCX u ODT (BL-014a) se pasan automáticamente --citeproc, --bibliography y --csl. El frontmatter bibliography: tiene prioridad."
+      }
     }
   },
   "about": {
@@ -1393,5 +1408,17 @@
     "importSuccessMessage": "Se abrió \"{name}\" ({count} imágenes locales restauradas).",
     "importFailureTitle": "Error al importar TextBundle",
     "importFailureMessage": "No se pudo importar el TextBundle / TextPack seleccionado."
+  },
+  "citation": {
+    "suggest": {
+      "title": "Insertar cita",
+      "titleWithQuery": "Citas · \"{query}\"",
+      "empty": "No hay entradas coincidentes en la bibliografía"
+    },
+    "card": {
+      "copy": "Copiar cita",
+      "copied": "Copiado",
+      "openDoi": "Abrir DOI"
+    }
   }
 }

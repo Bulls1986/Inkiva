@@ -488,7 +488,10 @@
         "openedFilesInSidebar": "Se os arquivos abertos são mostrados na barra lateral.",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "Ativar citações acadêmicas BibTeX / CSL",
+        "bibtexLibraryPath": "Arquivo de bibliografia padrão (.bib ou CSL-JSON)",
+        "bibtexCslPath": "Arquivo de estilo CSL opcional (.csl)"
       }
     },
     "categories": {
@@ -838,7 +841,19 @@
       "title": "Corretor Ortográfico"
     },
     "plugins": {
-      "title": "Plugins"
+      "title": "Plugins",
+      "citation": {
+        "enableTitle": "Ativar citações BibTeX / CSL",
+        "enableSubtitle": "Desativado por padrão; zero uso de memória ou observação de arquivos quando desligado.",
+        "bibPathLabel": "Bibliografia padrão (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Estilo de citação (.csl, opcional)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Procurar…",
+        "loading": "Carregando biblioteca…",
+        "entryCount": "{count} entradas carregadas",
+        "exportLinkageHint": "Integração Pandoc: ao exportar DOCX ou ODT (BL-014a), --citeproc, --bibliography e --csl são passados automaticamente. Frontmatter bibliography: tem prioridade."
+      }
     }
   },
   "about": {
@@ -1393,5 +1408,17 @@
     "importSuccessMessage": "\"{name}\" aberto ({count} imagens locais restauradas).",
     "importFailureTitle": "Falha ao importar TextBundle",
     "importFailureMessage": "Não foi possível importar o TextBundle / TextPack selecionado."
+  },
+  "citation": {
+    "suggest": {
+      "title": "Citar entrada",
+      "titleWithQuery": "Citações · \"{query}\"",
+      "empty": "Nenhuma entrada correspondente na bibliografia"
+    },
+    "card": {
+      "copy": "Copiar citação",
+      "copied": "Copiado",
+      "openDoi": "Abrir DOI"
+    }
   }
 }

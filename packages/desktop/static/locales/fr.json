@@ -488,7 +488,10 @@
         "openedFilesInSidebar": "Afficher ou non les fichiers ouverts dans la barre latérale.",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "Activer les citations académiques BibTeX / CSL",
+        "bibtexLibraryPath": "Bibliographie par défaut (.bib ou CSL-JSON)",
+        "bibtexCslPath": "Fichier de style CSL optionnel (.csl)"
       }
     },
     "categories": {
@@ -838,7 +841,19 @@
       "title": "Vérification orthographique"
     },
     "plugins": {
-      "title": "Extensions"
+      "title": "Extensions",
+      "citation": {
+        "enableTitle": "Activer les citations BibTeX / CSL",
+        "enableSubtitle": "Désactivé par défaut ; aucune consommation ni surveillance de fichiers à l’arrêt.",
+        "bibPathLabel": "Bibliographie par défaut (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Style de citation (.csl, optionnel)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Parcourir…",
+        "loading": "Chargement…",
+        "entryCount": "{count} entrées chargées",
+        "exportLinkageHint": "Lien Pandoc : lors de l’export DOCX/ODT (BL-014a), --citeproc, --bibliography et --csl sont ajoutés automatiquement. Le frontmatter bibliography: est prioritaire."
+      }
     }
   },
   "about": {
@@ -1393,5 +1408,17 @@
     "importSuccessMessage": "\"{name}\" ouvert ({count} images locales restaurées).",
     "importFailureTitle": "Échec de l’import TextBundle",
     "importFailureMessage": "Impossible d’importer le fichier TextBundle / TextPack sélectionné."
+  },
+  "citation": {
+    "suggest": {
+      "title": "Citer",
+      "titleWithQuery": "Citations · \"{query}\"",
+      "empty": "Aucune référence correspondante"
+    },
+    "card": {
+      "copy": "Copier la citation",
+      "copied": "Copié",
+      "openDoi": "Ouvrir DOI"
+    }
   }
 }

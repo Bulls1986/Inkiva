@@ -28,6 +28,7 @@ import { registerDocumentExportHandlers } from './documentExport'
 import { registerTextBundleHandlers } from './textBundle'
 import { registerImageLocalizeHandlers } from './imageLocalize'
 import { registerTemplatesHandlers } from './templates'
+import { registerCitationHandlers } from './citation'
 import { registerTagsTasksHandlers } from './tagsTasks'
 import { registerSidebarStateHandlers } from './sidebarState'
 import { registerGitHandlers } from './git'
@@ -67,6 +68,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerDocumentExportHandlers()
   registerTextBundleHandlers()
   registerTemplatesHandlers()
+  registerCitationHandlers()
   registerTagsTasksHandlers()
   registerSidebarStateHandlers()
   registerGitHandlers()

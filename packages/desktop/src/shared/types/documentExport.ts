@@ -17,6 +17,8 @@ export interface DocumentExportRequest {
   pathname?: string | null
   title?: string | null
   reuseLastPath?: boolean
+  bibliographyPath?: string | null
+  cslPath?: string | null
 }
 
 export interface DocumentExportProgress {
