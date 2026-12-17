@@ -176,7 +176,7 @@ onMounted(() => {
   &:hover {
     background: var(--surface-hover);
   }
-  & > span {
+  & > .tree-file-label {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -210,7 +210,7 @@ onMounted(() => {
 }
 
 .star-btn:hover {
-  background: var(--surface-active);
+  background: var(--surface-elevated);
   color: var(--favorite-star);
 }
 

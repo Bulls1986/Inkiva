@@ -436,7 +436,7 @@ watch(
   box-shadow: var(--focus-ring);
 }
 
-.virtual-tree-row > span {
+.virtual-tree-row > .tree-file-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -469,7 +469,7 @@ watch(
 }
 
 .virtual-tree-row .star-btn:hover {
-  background: var(--surface-active);
+  background: var(--surface-elevated);
   color: var(--favorite-star);
 }
 

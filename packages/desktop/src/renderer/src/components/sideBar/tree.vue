@@ -647,7 +647,7 @@ onBeforeUnmount(() => {
 }
 
 .favorite-row .star-btn:hover {
-  background: var(--surface-active);
+  background: var(--surface-elevated);
 }
 
 .favorite-row .star-btn:focus-visible {
@@ -689,7 +689,7 @@ onBeforeUnmount(() => {
   box-shadow: var(--focus-ring);
 }
 
-.tree-section-toggle > span {
+.tree-section-toggle > .text-overflow {
   flex: 1;
   min-width: 0;
 }
