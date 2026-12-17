@@ -31,7 +31,8 @@
       "preferences": "환경설정",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "포터블 아카이브 (.zip)..."
+      "exportPortableZip": "포터블 아카이브 (.zip)...",
+      "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…"
     },
     "edit": {
       "edit": "편집",
@@ -176,7 +177,8 @@
       "paste": "붙여넣기",
       "rename": "이름 바꾸기",
       "moveToTrash": "휴지통으로 이동",
-      "showInFolder": "폴더에서 보기"
+      "showInFolder": "폴더에서 보기",
+      "bookExport": "한 권으로 병합 내보내기…"
     },
     "tabs": {
       "close": "닫기",
@@ -804,7 +806,8 @@
       "zoom": "확대/축소",
       "exportFileDocx": "Word (.docx)로 내보내기",
       "exportFileOdt": "OpenDocument (.odt)로 내보내기",
-      "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기"
+      "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기",
+      "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1107,5 +1110,47 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "export": {
+    "book": {
+      "title": "한 권으로 병합 내보내기 (PDF / EPUB)",
+      "summary": "{chapters}장 · {words}단어",
+      "chaptersLabel": "장 선택 및 순서 (드래그 또는 이동)",
+      "chooseFolder": "폴더 선택…",
+      "addFiles": "파일 추가…",
+      "selectAll": "전체 선택",
+      "invertSelection": "선택 반전",
+      "scanning": "Markdown 파일 스캔 중…",
+      "emptyChapters": "폴더를 선택하거나 Markdown 파일을 추가하세요.",
+      "moveUp": "위로",
+      "moveDown": "아래로",
+      "removeChapter": "제거",
+      "formatLabel": "내보내기 형식",
+      "bookTitleLabel": "책 제목",
+      "bookTitlePlaceholder": "제목 입력",
+      "authorLabel": "저자",
+      "authorPlaceholder": "저자 이름(선택)",
+      "languageLabel": "언어",
+      "coverOption": "표지 / 제목 페이지 포함",
+      "toc": "통합 목차(TOC) 자동 생성",
+      "pageBreak": "장 사이 페이지 나누기 삽입",
+      "pandocMissingTitle": "Pandoc 미설치 (내장 경량 EPUB 3 사용 가능)",
+      "pandocMissingBody": "경량 설치를 위해 Pandoc이 내장되어 있지 않습니다. 내장 EPUB 3 빌더로 바로 내보내거나 Pandoc을 설치할 수 있습니다.",
+      "installPandoc": "Pandoc 설치",
+      "recheckPandoc": "다시 확인",
+      "checkingPandoc": "확인 중…",
+      "stagePreparing": "장 준비 중…",
+      "stageRendering": "PDF 렌더링 중…",
+      "stagePackaging": "패키징 중…",
+      "stageDone": "완료",
+      "stageCancelled": "취소됨",
+      "exportSuccess": "책 내보내기 완료",
+      "exportFailed": "책 내보내기 실패",
+      "showInFolder": "폴더에서 보기",
+      "footerHint": "상대 이미지 경로 및 중복 제목 앵커 자동 정규화 (원본 읽기 전용)",
+      "cancel": "취소",
+      "close": "닫기",
+      "exportButton": "한 권으로 내보내기…"
+    }
   }
 }

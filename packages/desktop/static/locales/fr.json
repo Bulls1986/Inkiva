@@ -31,7 +31,8 @@
       "preferences": "Préférences",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "Archive portable (.zip)..."
+      "exportPortableZip": "Archive portable (.zip)...",
+      "bookExport": "Fusionner et exporter en livre (PDF / EPUB)…"
     },
     "edit": {
       "edit": "Édition",
@@ -176,7 +177,8 @@
       "paste": "Coller",
       "rename": "Renommer",
       "moveToTrash": "Déplacer vers la corbeille",
-      "showInFolder": "Afficher dans le dossier"
+      "showInFolder": "Afficher dans le dossier",
+      "bookExport": "Fusionner et exporter en livre…"
     },
     "tabs": {
       "close": "Fermer",
@@ -804,7 +806,8 @@
       "zoom": "Zoom",
       "exportFileDocx": "Exporter en Word (.docx)",
       "exportFileOdt": "Exporter en OpenDocument (.odt)",
-      "exportFilePortableZip": "Exporter en archive portable (.zip)"
+      "exportFilePortableZip": "Exporter en archive portable (.zip)",
+      "exportFileBook": "Fichier : Fusionner et exporter en livre (PDF / EPUB)…"
     },
     "edit": {
       "undo": "Annuler",
@@ -1107,5 +1110,47 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "export": {
+    "book": {
+      "title": "Fusionner et exporter en livre (PDF / EPUB)",
+      "summary": "{chapters} chapitres · {words} mots",
+      "chaptersLabel": "Chapitres et ordre (glisser ou déplacer)",
+      "chooseFolder": "Choisir un dossier…",
+      "addFiles": "Ajouter des fichiers…",
+      "selectAll": "Tout",
+      "invertSelection": "Inverser",
+      "scanning": "Analyse des fichiers Markdown…",
+      "emptyChapters": "Choisissez un dossier ou ajoutez des fichiers Markdown.",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "removeChapter": "Retirer",
+      "formatLabel": "Format d’exportation",
+      "bookTitleLabel": "Titre du livre",
+      "bookTitlePlaceholder": "Saisir le titre",
+      "authorLabel": "Auteur",
+      "authorPlaceholder": "Nom de l’auteur (optionnel)",
+      "languageLabel": "Langue",
+      "coverOption": "Inclure une page de couverture",
+      "toc": "Générer la table des matières (TOC)",
+      "pageBreak": "Saut de page entre les chapitres",
+      "pandocMissingTitle": "Pandoc introuvable (EPUB 3 léger intégré prêt)",
+      "pandocMissingBody": "Inkiva reste léger sans inclure Pandoc. Vous pouvez exporter via le conteneur EPUB 3 intégré ou installer Pandoc.",
+      "installPandoc": "Installer Pandoc",
+      "recheckPandoc": "Revérifier",
+      "checkingPandoc": "Vérification…",
+      "stagePreparing": "Préparation des chapitres…",
+      "stageRendering": "Rendu du PDF…",
+      "stagePackaging": "Empaquetage du livre…",
+      "stageDone": "Terminé",
+      "stageCancelled": "Annulé",
+      "exportSuccess": "Livre exporté avec succès",
+      "exportFailed": "Échec de l’exportation du livre",
+      "showInFolder": "Afficher dans le dossier",
+      "footerHint": "Normalise les chemins d’images relatifs et déduplique les ancres (lecture seule)",
+      "cancel": "Annuler",
+      "close": "Fermer",
+      "exportButton": "Exporter le livre…"
+    }
   }
 }

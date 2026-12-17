@@ -358,6 +358,14 @@ export const useProjectStore = defineStore('project', () => {
         })
       )
     })
+    bus.on('SIDEBAR::book-export', () => {
+      const { pathname, isDirectory } = activeItem.value ?? {}
+      if (isDirectory && pathname) {
+        bus.emit('open-book-export', { dirPath: String(pathname) })
+      } else {
+        bus.emit('open-book-export')
+      }
+    })
   }
 
   async function CREATE_FILE_DIRECTORY(name: string): Promise<void> {
