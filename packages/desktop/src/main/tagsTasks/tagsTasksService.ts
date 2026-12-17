@@ -16,6 +16,8 @@ import {
   type TaskToggleResult
 } from '@shared/types/tagsTasks'
 import { guessEncoding } from '../filesystem/encoding'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { writeFile } from '../filesystem'
 import { isPathWithinRealRoot } from '../workspaceRead/workspaceReadService'
 import {
@@ -312,6 +314,10 @@ export const scanWorkspaceTagsAndTasks = async(
         let content: string
         let isDirty = false
 
+        if (openTab?.isEncrypted || documentEncryptionSessions.isEncryptedPath(file.fullPath)) {
+          return null
+        }
+
         if (openTab && !openTab.isSaved) {
           content = openTab.markdown
           isDirty = true
@@ -331,6 +337,10 @@ export const scanWorkspaceTagsAndTasks = async(
           } catch {
             return null
           }
+        }
+
+        if (isEncryptedDocumentContent(content)) {
+          return null
         }
 
         const extracted = extractTagsAndTasksFromMarkdown(content)
@@ -488,6 +498,14 @@ export const toggleTaskInWorkspaceFile = async(
   const openTabByPath = await isDirtyTabMap(openTabs)
   const matchingOpenTab = openTabByPath.get(targetCompareKey)
 
+  if (matchingOpenTab?.isEncrypted || documentEncryptionSessions.isEncryptedPath(realTarget)) {
+    return {
+      ok: false,
+      reason: 'encrypted',
+      message: 'Cannot modify encrypted document'
+    }
+  }
+
   if (matchingOpenTab && !matchingOpenTab.isSaved) {
     const outcome = applySingleLineTaskToggle(
       matchingOpenTab.markdown,
@@ -530,6 +548,14 @@ export const toggleTaskInWorkspaceFile = async(
   const detected = guessEncoding(buffer, true)
   const encodingName = iconv.encodingExists(detected.encoding) ? detected.encoding : 'utf8'
   const decodedText = iconv.decode(buffer, encodingName)
+
+  if (isEncryptedDocumentContent(decodedText)) {
+    return {
+      ok: false,
+      reason: 'encrypted',
+      message: 'Cannot modify encrypted document'
+    }
+  }
 
   const outcome = applySingleLineTaskToggle(
     decodedText,

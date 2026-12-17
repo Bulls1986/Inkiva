@@ -10,6 +10,9 @@ import type {
   LocalHistorySnapshot,
   MoveHistoryPathRequest
 } from '@shared/types/documentIntelligence'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { LocalHistoryStore, type LocalHistoryStoreOptions } from './localHistoryStore'
 
 export interface LocalHistoryFileAdapter {
@@ -43,6 +46,13 @@ export class LocalHistoryRollbackUnavailableError extends Error {
   constructor(filePath: string) {
     super(`Local History restore refused because no retained rollback snapshot is available: ${filePath}`)
     this.name = 'LocalHistoryRollbackUnavailableError'
+  }
+}
+
+export class EncryptedDocumentHistoryBlockedError extends Error {
+  constructor(filePath: string) {
+    super(`Local History snapshots are blocked for encrypted documents: ${filePath}`)
+    this.name = 'EncryptedDocumentHistoryBlockedError'
   }
 }
 
@@ -90,7 +100,15 @@ export class LocalHistoryService {
     this.onAfterRestoreWrite = options.onAfterRestoreWrite
   }
 
-  createSnapshot(request: LocalHistoryCreateRequest): Promise<LocalHistoryEntry> {
+  async createSnapshot(request: LocalHistoryCreateRequest): Promise<LocalHistoryEntry> {
+    if (
+      request.isEncrypted ||
+      isEncryptedDocumentContent(request.content) ||
+      documentEncryptionSessions.isEncryptedPath(request.filePath) ||
+      (await isEncryptedFileOnDisk(request.filePath))
+    ) {
+      throw new EncryptedDocumentHistoryBlockedError(request.filePath)
+    }
     return this.store.save(request)
   }
 
@@ -127,6 +145,12 @@ export class LocalHistoryService {
     onBeforeRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
     onAfterRestoreWrite?: (filePath: string, content: string) => void | Promise<void>
   }): Promise<LocalHistorySnapshot> {
+    if (
+      documentEncryptionSessions.isEncryptedPath(request.filePath) ||
+      (await isEncryptedFileOnDisk(request.filePath))
+    ) {
+      throw new EncryptedDocumentHistoryBlockedError(request.filePath)
+    }
     const snapshot = await this.store.read(request.filePath, request.id)
     if (!snapshot) throw new LocalHistorySnapshotNotFoundError(request.filePath, request.id)
 

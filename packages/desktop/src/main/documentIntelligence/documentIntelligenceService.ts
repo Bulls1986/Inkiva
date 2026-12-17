@@ -27,6 +27,8 @@ import {
   createRenameRepairPlan,
   type RenameRepairFileAdapter
 } from './renameRepair'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import {
   LocalHistoryRollbackUnavailableError,
   LocalHistoryService,
@@ -170,6 +172,12 @@ export class DocumentIntelligenceService {
   }
 
   indexDocument(pathname: string, markdown: string, scopeId = 0): void {
+    if (
+      documentEncryptionSessions.isEncryptedPath(pathname) ||
+      isEncryptedDocumentContent(markdown)
+    ) {
+      return
+    }
     const scope = this.getScope(scopeId)
     const key = canonicalDocumentPath(pathname)
     scope.openDocuments.set(key, markdown)
