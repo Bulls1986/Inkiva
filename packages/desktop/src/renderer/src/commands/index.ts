@@ -734,6 +734,26 @@ const commands: CommandDescriptor[] = [
       bus.emit('view:toggle-layout-entry', 'showStatusBar')
     }
   },
+  // BL-059: writing column width nudging & full/comfort toggle. Deliberately
+  // unassigned by default — users bind their own shortcuts if desired.
+  {
+    id: 'view.widen-editor-column',
+    execute: async() => {
+      bus.emit('editor-width:step', { direction: 1 })
+    }
+  },
+  {
+    id: 'view.narrow-editor-column',
+    execute: async() => {
+      bus.emit('editor-width:step', { direction: -1 })
+    }
+  },
+  {
+    id: 'view.toggle-full-comfort-width',
+    execute: async() => {
+      bus.emit('editor-width:toggle-full')
+    }
+  },
   {
     id: 'view.toggle-split-editor',
     execute: async() => {

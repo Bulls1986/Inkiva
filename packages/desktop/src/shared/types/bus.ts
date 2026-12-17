@@ -283,6 +283,9 @@ export type BusEvents = {
   'file:reload-from-disk': undefined
   'view:toggle-read-only': undefined
   'view:toggle-layout-entry': LayoutEntry
+  // BL-059: edge-drag writing column width commands (command palette / shortcuts).
+  'editor-width:step': { direction?: number }
+  'editor-width:toggle-full': undefined
   'view:request-source-code-toggle': undefined
   'view:toggle-section-fold': undefined
   'view:fold-all': undefined

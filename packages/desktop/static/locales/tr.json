@@ -891,7 +891,10 @@
       "reloadImages": "Görselleri Yeniden Yükle",
       "textDirection": "Metin Yönü",
       "actualSize": "Gerçek Boyut",
-      "devToggleDeveloperTools": "Geliştirici Araçlarını Aç/Kapat"
+      "devToggleDeveloperTools": "Geliştirici Araçlarını Aç/Kapat",
+      "widenEditorColumn": "Yazma sütununu genişlet",
+      "narrowEditorColumn": "Yazma sütununu daralt",
+      "toggleFullComfortWidth": "Tam genişlik / rahat genişlik arasında geçiş"
     },
     "tabs": {
       "cycleForward": "İleri Geç",
@@ -1022,6 +1025,10 @@
       "languageMissing": "Yazım denetimi dili eksik {languageCode}",
       "switchError": "{languageCode} için yazım denetimi değiştirme hatası, {error}",
       "title": "Yazım Denetimi"
+    },
+    "edgeWidth": {
+      "fullWidth": "Tam genişlik",
+      "comfortWidth": "Rahat genişlik"
     }
   },
   "documentExport": {

@@ -891,7 +891,10 @@
       "reloadImages": "Recargar Imágenes",
       "textDirection": "Dirección del Texto",
       "actualSize": "Tamaño real",
-      "devToggleDeveloperTools": "Alternar herramientas de desarrollador"
+      "devToggleDeveloperTools": "Alternar herramientas de desarrollador",
+      "widenEditorColumn": "Ampliar la columna de escritura",
+      "narrowEditorColumn": "Reducir la columna de escritura",
+      "toggleFullComfortWidth": "Alternar entre ancho completo y cómodo"
     },
     "tabs": {
       "cycleForward": "Ciclar Adelante",
@@ -1022,6 +1025,10 @@
       "languageMissing": "Idioma del corrector ortográfico faltante {languageCode}",
       "switchError": "Error del corrector ortográfico para {languageCode}, {error}",
       "title": "Corrector ortográfico"
+    },
+    "edgeWidth": {
+      "fullWidth": "Ancho completo",
+      "comfortWidth": "Ancho cómodo"
     }
   },
   "documentExport": {

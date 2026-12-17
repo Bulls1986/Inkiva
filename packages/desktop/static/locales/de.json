@@ -891,7 +891,10 @@
       "reloadImages": "Bilder neu laden",
       "textDirection": "Textrichtung",
       "actualSize": "Tatsächliche Größe",
-      "devToggleDeveloperTools": "Entwicklertools umschalten"
+      "devToggleDeveloperTools": "Entwicklertools umschalten",
+      "widenEditorColumn": "Schreibspalte verbreitern",
+      "narrowEditorColumn": "Schreibspalte verschmälern",
+      "toggleFullComfortWidth": "Volle Breite / Komfortbreite umschalten"
     },
     "tabs": {
       "cycleForward": "Vorwärts wechseln",
@@ -1022,6 +1025,10 @@
       "languageMissing": "Rechtschreibprüfungssprache fehlt {languageCode}",
       "switchError": "Rechtschreibprüfung-Wechselfehler für {languageCode}, {error}",
       "title": "Rechtschreibprüfung"
+    },
+    "edgeWidth": {
+      "fullWidth": "Volle Breite",
+      "comfortWidth": "Komfortbreite"
     }
   },
   "documentExport": {
