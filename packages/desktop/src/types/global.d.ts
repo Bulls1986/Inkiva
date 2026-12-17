@@ -222,6 +222,7 @@ import type {
 } from '@shared/types/typstExport'
 import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
+import type { LiveLinksAPI } from '@shared/types/liveLinks'
 import type { WorkspaceIndexAPI } from '@shared/types/workspaceIndex'
 import type { NativeOcrAPI } from '@shared/types/nativeOcr'
 import type { PreflightExtAPI } from '@shared/types/preflightExt'
@@ -749,6 +750,7 @@ declare global {
     typstExport: TypstExportAPI
     lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
+    liveLinks?: LiveLinksAPI
     workspaceIndex?: WorkspaceIndexAPI
     nativeOcr?: NativeOcrAPI
     preflightExt?: PreflightExtAPI

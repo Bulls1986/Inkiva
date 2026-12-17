@@ -157,6 +157,11 @@ import {
   type CodeRunExecuteRequest
 } from '@shared/types/codeRun'
 import {
+  LIVE_LINKS_CHANNELS,
+  toPlainLiveLinkReadTargetRequest,
+  type LiveLinkReadTargetRequest
+} from '@shared/types/liveLinks'
+import {
   toPlainDeleteStarredViewRequest,
   toPlainSaveStarredViewRequest,
   toPlainWorkspaceFrontmatterUpdateRequest,
@@ -975,6 +980,11 @@ const codeRunAPI = {
     invoke(CODE_RUN_CHANNELS.abort, toPlainCodeRunAbortRequest(request))
 }
 
+const liveLinksAPI = {
+  readTarget: (request: LiveLinkReadTargetRequest) =>
+    invoke(LIVE_LINKS_CHANNELS.readTarget, toPlainLiveLinkReadTargetRequest(request))
+}
+
 const workspaceIndexAPI = {
   scanWorkspace: (request?: WorkspaceIndexScanRequest) =>
     invoke(WORKSPACE_INDEX_CHANNELS.scanWorkspace, toPlainWorkspaceIndexScanRequest(request)),
@@ -1137,6 +1147,7 @@ exposeBridgeEntries(
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
+    ['liveLinks', liveLinksAPI],
     ['workspaceIndex', workspaceIndexAPI],
     ['nativeOcr', nativeOcrAPI],
     ['preflightExt', preflightExtAPI],

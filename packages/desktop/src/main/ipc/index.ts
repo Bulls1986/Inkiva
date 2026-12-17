@@ -45,6 +45,7 @@ import { registerTypstExportHandlers } from './typstExport'
 import { registerEncryptionHandlers } from './encryption'
 import { registerLightboxRedactHandlers } from './lightboxRedact'
 import { registerCodeRunHandlers } from './codeRun'
+import { registerLiveLinksHandlers } from './liveLinks'
 import { registerWorkspaceIndexHandlers } from './workspaceIndex'
 import { registerNativeOcrHandlers } from './nativeOcr'
 import { registerPreflightExtHandlers } from './preflightExt'
@@ -98,6 +99,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerEncryptionHandlers()
   registerLightboxRedactHandlers()
   registerCodeRunHandlers()
+  registerLiveLinksHandlers()
   registerWorkspaceIndexHandlers()
   registerNativeOcrHandlers()
   registerPreflightExtHandlers()

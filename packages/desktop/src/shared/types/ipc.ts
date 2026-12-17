@@ -166,6 +166,11 @@ import type {
   CodeRunProbeResponse
 } from './codeRun'
 import type {
+  LIVE_LINKS_CHANNELS,
+  LiveLinkReadTargetRequest,
+  LiveLinkReadTargetResult
+} from './liveLinks'
+import type {
   DeleteStarredViewRequest,
   SaveStarredViewRequest,
   SaveStarredViewResult,
@@ -910,6 +915,10 @@ export interface IpcInvokeChannels {
   [CODE_RUN_CHANNELS.abort]: {
     args: [request: CodeRunAbortRequest]
     ret: boolean
+  }
+  [LIVE_LINKS_CHANNELS.readTarget]: {
+    args: [request: LiveLinkReadTargetRequest]
+    ret: LiveLinkReadTargetResult
   }
   [WORKSPACE_INDEX_CHANNELS.scanWorkspace]: {
     args: [request?: WorkspaceIndexScanRequest]
