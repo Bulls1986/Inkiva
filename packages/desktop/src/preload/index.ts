@@ -162,6 +162,19 @@ import {
   type NativeOcrRecognizeRequest
 } from '@shared/types/nativeOcr'
 import {
+  PREFLIGHT_EXT_CHANNELS,
+  toPlainClipboardHtmlConvertRequest,
+  toPlainCreateCleanCopyRequest,
+  toPlainLocalHookRunRequest,
+  toPlainNotebookImportRequest,
+  toPlainStripImageExifRequest,
+  type ClipboardHtmlConvertRequest,
+  type CreateCleanCopyRequest,
+  type LocalHookRunRequest,
+  type NotebookImportRequest,
+  type StripImageExifRequest
+} from '@shared/types/preflightExt'
+import {
   OUTLINE_STUDIO_CHANNELS,
   toPlainCompileManuscriptRequest,
   toPlainGetHeatmapRequest,
@@ -957,6 +970,24 @@ const nativeOcrAPI = {
   checkCapability: () => invoke(NATIVE_OCR_CHANNELS.checkCapability)
 }
 
+const preflightExtAPI = {
+  convertClipboardHtml: (request: ClipboardHtmlConvertRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.convertClipboardHtml, toPlainClipboardHtmlConvertRequest(request)),
+  importNotebook: (request: NotebookImportRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.importNotebook, toPlainNotebookImportRequest(request)),
+  stripImageExif: (request: StripImageExifRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.stripImageExif, toPlainStripImageExifRequest(request)),
+  createCleanCopy: (request: CreateCleanCopyRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.createCleanCopy, toPlainCreateCleanCopyRequest(request)),
+  loadProjectRules: () => invoke(PREFLIGHT_EXT_CHANNELS.loadProjectRules),
+  listTrustedHookDirs: () => invoke(PREFLIGHT_EXT_CHANNELS.listTrustedHookDirs),
+  trustHookDir: () => invoke(PREFLIGHT_EXT_CHANNELS.trustHookDir),
+  revokeHookDir: (dirPath?: string | null) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.revokeHookDir, typeof dirPath === 'string' ? dirPath : null),
+  runLocalHook: (request: LocalHookRunRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.runLocalHook, toPlainLocalHookRunRequest(request))
+}
+
 const outlineStudioAPI = {
   compileManuscript: (request: CompileManuscriptRequest) =>
     invoke(OUTLINE_STUDIO_CHANNELS.compileManuscript, toPlainCompileManuscriptRequest(request)),
@@ -1080,6 +1111,7 @@ exposeBridgeEntries(
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
     ['nativeOcr', nativeOcrAPI],
+    ['preflightExt', preflightExtAPI],
     ['outlineStudio', outlineStudioAPI]
   ],
   preloadErrors,

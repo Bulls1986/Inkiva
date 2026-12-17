@@ -223,6 +223,7 @@ import type {
 import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
 import type { NativeOcrAPI } from '@shared/types/nativeOcr'
+import type { PreflightExtAPI } from '@shared/types/preflightExt'
 import type { OutlineStudioAPI } from '@shared/types/outlineStudio'
 
 declare global {
@@ -748,6 +749,7 @@ declare global {
     lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
     nativeOcr?: NativeOcrAPI
+    preflightExt?: PreflightExtAPI
     outlineStudio?: OutlineStudioAPI
     process: ProcessShim
     rgPath: string
