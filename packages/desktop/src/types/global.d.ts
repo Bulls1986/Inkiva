@@ -222,6 +222,7 @@ import type {
 } from '@shared/types/typstExport'
 import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
+import type { WorkspaceIndexAPI } from '@shared/types/workspaceIndex'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -745,6 +746,7 @@ declare global {
     typstExport: TypstExportAPI
     lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
+    workspaceIndex?: WorkspaceIndexAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

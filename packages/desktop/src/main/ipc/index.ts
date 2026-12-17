@@ -45,6 +45,7 @@ import { registerTypstExportHandlers } from './typstExport'
 import { registerEncryptionHandlers } from './encryption'
 import { registerLightboxRedactHandlers } from './lightboxRedact'
 import { registerCodeRunHandlers } from './codeRun'
+import { registerWorkspaceIndexHandlers } from './workspaceIndex'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -94,4 +95,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerEncryptionHandlers()
   registerLightboxRedactHandlers()
   registerCodeRunHandlers()
+  registerWorkspaceIndexHandlers()
 }

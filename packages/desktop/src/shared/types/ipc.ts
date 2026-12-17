@@ -166,6 +166,17 @@ import type {
   CodeRunProbeResponse
 } from './codeRun'
 import type {
+  DeleteStarredViewRequest,
+  SaveStarredViewRequest,
+  SaveStarredViewResult,
+  StarredDynamicView,
+  WORKSPACE_INDEX_CHANNELS,
+  WorkspaceFrontmatterUpdateRequest,
+  WorkspaceFrontmatterUpdateResult,
+  WorkspaceIndexScanRequest,
+  WorkspaceIndexSnapshot
+} from './workspaceIndex'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -866,6 +877,26 @@ export interface IpcInvokeChannels {
   }
   [CODE_RUN_CHANNELS.abort]: {
     args: [request: CodeRunAbortRequest]
+    ret: boolean
+  }
+  [WORKSPACE_INDEX_CHANNELS.scanWorkspace]: {
+    args: [request?: WorkspaceIndexScanRequest]
+    ret: WorkspaceIndexSnapshot
+  }
+  [WORKSPACE_INDEX_CHANNELS.updateFrontmatter]: {
+    args: [request: WorkspaceFrontmatterUpdateRequest]
+    ret: WorkspaceFrontmatterUpdateResult
+  }
+  [WORKSPACE_INDEX_CHANNELS.listStarredViews]: {
+    args: [workspaceRoot?: string | null]
+    ret: StarredDynamicView[]
+  }
+  [WORKSPACE_INDEX_CHANNELS.saveStarredView]: {
+    args: [request: SaveStarredViewRequest]
+    ret: SaveStarredViewResult
+  }
+  [WORKSPACE_INDEX_CHANNELS.deleteStarredView]: {
+    args: [request: DeleteStarredViewRequest]
     ret: boolean
   }
 }

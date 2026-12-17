@@ -157,6 +157,17 @@ import {
   type CodeRunExecuteRequest
 } from '@shared/types/codeRun'
 import {
+  toPlainDeleteStarredViewRequest,
+  toPlainSaveStarredViewRequest,
+  toPlainWorkspaceFrontmatterUpdateRequest,
+  toPlainWorkspaceIndexScanRequest,
+  WORKSPACE_INDEX_CHANNELS,
+  type DeleteStarredViewRequest,
+  type SaveStarredViewRequest,
+  type WorkspaceFrontmatterUpdateRequest,
+  type WorkspaceIndexScanRequest
+} from '@shared/types/workspaceIndex'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -935,6 +946,22 @@ const codeRunAPI = {
     invoke(CODE_RUN_CHANNELS.abort, toPlainCodeRunAbortRequest(request))
 }
 
+const workspaceIndexAPI = {
+  scanWorkspace: (request?: WorkspaceIndexScanRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.scanWorkspace, toPlainWorkspaceIndexScanRequest(request)),
+  updateFrontmatter: (request: WorkspaceFrontmatterUpdateRequest) =>
+    invoke(
+      WORKSPACE_INDEX_CHANNELS.updateFrontmatter,
+      toPlainWorkspaceFrontmatterUpdateRequest(request)
+    ),
+  listStarredViews: (workspaceRoot?: string | null) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.listStarredViews, workspaceRoot ?? null),
+  saveStarredView: (request: SaveStarredViewRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.saveStarredView, toPlainSaveStarredViewRequest(request)),
+  deleteStarredView: (request: DeleteStarredViewRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.deleteStarredView, toPlainDeleteStarredViewRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1043,7 +1070,8 @@ exposeBridgeEntries(
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
-    ['codeRun', codeRunAPI]
+    ['codeRun', codeRunAPI],
+    ['workspaceIndex', workspaceIndexAPI]
   ],
   preloadErrors,
   reportPreloadError
