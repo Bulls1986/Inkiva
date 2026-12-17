@@ -422,7 +422,8 @@
         "searcher": "検索",
         "watcher": "ウォッチャー",
         "spelling": "スペリング",
-        "custom css": "カスタムCSS"
+        "custom css": "カスタムCSS",
+        "plugins": "プラグイン"
       },
       "items": {
         "autoSave": "編集中のコンテンツを自動保存",
@@ -484,7 +485,10 @@
         "imageRelativeDirectoryBase": "相対画像のコピー先",
         "imageRelativeDirectoryName": "相対画像フォルダ名",
         "fileSortOrder": "開いたフォルダ内のファイルの並べ替え順、昇順または降順",
-        "openedFilesInSidebar": "開いているファイルをサイドバーに表示するかどうか"
+        "openedFilesInSidebar": "開いているファイルをサイドバーに表示するかどうか",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -494,7 +498,8 @@
       "spelling": "スペルチェック",
       "theme": "テーマ",
       "image": "画像",
-      "keybindings": "キーバインド"
+      "keybindings": "キーバインド",
+      "plugins": "プラグイン"
     },
     "general": {
       "title": "一般",
@@ -831,6 +836,9 @@
       "enableSpellChecking": "スペルチェックを有効",
       "hideMarksForErrors": "スペルエラーのマークを隠す",
       "title": "スペルチェック"
+    },
+    "plugins": {
+      "title": "プラグイン"
     }
   },
   "about": {
@@ -1265,6 +1273,30 @@
     "partialImagesTitle": "一部の画像を保存できませんでした",
     "partialImagesMessage": "{count} 件の画像は元のリモート URL を維持しました。"
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "LanguageTool 文法・スタイルチェックを有効にする",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "厳格なオフラインモードにより外部エンドポイントがブロックされました。ローカルの 127.0.0.1 に切り替えてください。",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "ローカルサービス (127.0.0.1:8081)",
+      "customPreset": "カスタム外部エンドポイント",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "接続テスト",
+      "testingConnection": "接続中...",
+      "connectionOk": "接続成功 ({ms} ms)",
+      "connectionFailed": "接続に失敗しました",
+      "ignoreRule": "このルールを無視",
+      "close": "閉じる",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "公開前プリフライト",
     "badgeErrors": "{count} エラー",
@@ -1337,6 +1369,23 @@
       "EBUSY": "自動保存に失敗しました：他のアプリがファイルをロック中（EBUSY）",
       "ENOSPC": "自動保存に失敗しました：ディスク容量不足（ENOSPC）",
       "UNKNOWN": "自動保存に失敗しました：ファイルに書き込めません"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 数式コマンド補完",
+      "macroBadge": "マクロ"
+    },
+    "symbols": {
+      "toggle": "よく使う記号",
+      "label": "よく使う LaTeX 記号",
+      "categories": {
+        "greek": "ギリシャ",
+        "operators": "演算子",
+        "relations": "関係",
+        "calculus": "微積分",
+        "matrices": "行列"
+      }
     }
   },
   "textBundle": {

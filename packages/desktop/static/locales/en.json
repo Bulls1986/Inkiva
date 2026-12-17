@@ -762,7 +762,8 @@
         "searcher": "Searcher",
         "watcher": "Watcher",
         "spelling": "Spelling",
-        "custom css": "Custom CSS"
+        "custom css": "Custom CSS",
+        "plugins": "Plugins"
       },
       "items": {
         "autoSave": "Automatically save the content being edited",
@@ -826,7 +827,10 @@
         "autoNormalizeLineEndings": "Automatically normalize line endings when opening files. When disabled, files are opened as-is.",
         "fileSortOrder": "Sort order for files in opened folders: ascending or descending.",
         "openedFilesInSidebar": "Whether to show opened files in the sidebar.",
-        "blockRemoteImages": "Block remote images (offline privacy mode)"
+        "blockRemoteImages": "Block remote images (offline privacy mode)",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       },
       "filterPagePlaceholder": "Filter settings in this section (English or localized)",
       "noMatches": "No matching settings found",
@@ -839,7 +843,8 @@
       "spelling": "Spelling",
       "theme": "Theme",
       "image": "Image",
-      "keybindings": "Keybindings"
+      "keybindings": "Keybindings",
+      "plugins": "Plugins"
     },
     "general": {
       "title": "General",
@@ -1278,6 +1283,9 @@
       "macSystemNote": "Configure enabled system languages in macOS System Settings -> Keyboard -> Spelling.",
       "hideMarksForErrors": "Hide marks for spelling errors",
       "title": "Spell Checker"
+    },
+    "plugins": {
+      "title": "Plugins"
     }
   },
   "about": {
@@ -2130,6 +2138,30 @@
     "partialImagesTitle": "Some images could not be downloaded",
     "partialImagesMessage": "{count} image(s) kept their original remote URLs."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "Enable LanguageTool Grammar Check",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "Strict offline mode blocked this external grammar endpoint. Switch to local 127.0.0.1.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Local Service (127.0.0.1:8081)",
+      "customPreset": "Custom External Endpoint",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Test Connection",
+      "testingConnection": "Testing...",
+      "connectionOk": "Connected ({ms} ms)",
+      "connectionFailed": "Connection failed",
+      "ignoreRule": "Ignore Rule",
+      "close": "Close",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Pre-Publish Preflight",
     "badgeErrors": "{count} Errors",
@@ -2191,6 +2223,23 @@
       "EBUSY": "Auto-save failed: File locked (EBUSY)",
       "ENOSPC": "Auto-save failed: Disk full (ENOSPC)",
       "UNKNOWN": "Auto-save failed: Write error"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formula suggestions",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Quick Symbols",
+      "label": "Common LaTeX symbols",
+      "categories": {
+        "greek": "Greek",
+        "operators": "Operators",
+        "relations": "Relations",
+        "calculus": "Calculus",
+        "matrices": "Matrices"
+      }
     }
   },
   "textBundle": {

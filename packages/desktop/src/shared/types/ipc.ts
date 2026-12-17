@@ -118,6 +118,13 @@ import type {
   WebClipperResult
 } from './webClipper'
 import type {
+  LANGUAGETOOL_CHANNELS,
+  LanguagetoolCheckRequest,
+  LanguagetoolCheckResponse,
+  LanguagetoolTestConnectionRequest,
+  LanguagetoolTestConnectionResponse
+} from './languagetool'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -654,6 +661,14 @@ export interface IpcInvokeChannels {
   }
   'mt::keybinding-set-style': { args: [style: ShortcutStyle]; ret: KeybindingPreferences }
   'mt::keybinding-save-user-keybindings': { args: [bindings: unknown]; ret: boolean }
+  [LANGUAGETOOL_CHANNELS.checkText]: {
+    args: [request: LanguagetoolCheckRequest]
+    ret: LanguagetoolCheckResponse
+  }
+  [LANGUAGETOOL_CHANNELS.testConnection]: {
+    args: [request: LanguagetoolTestConnectionRequest]
+    ret: LanguagetoolTestConnectionResponse
+  }
   'mt::paths::is-image': { args: [path: string]; ret: boolean }
   'mt::rg::start': { args: [req: RipgrepRequest]; ret: RipgrepStartResult }
   'mt::shell::open-external': { args: [url: string]; ret: void }

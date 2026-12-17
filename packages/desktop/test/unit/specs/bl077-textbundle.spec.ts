@@ -17,6 +17,8 @@ import {
 import { runDocumentExport } from '../../../src/main/ipc/documentExport'
 import { runTextBundleImport } from '../../../src/main/ipc/textBundle'
 
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
+
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn(() => os.tmpdir()),
