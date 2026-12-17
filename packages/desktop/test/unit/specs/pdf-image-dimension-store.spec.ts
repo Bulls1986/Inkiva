@@ -479,6 +479,9 @@ describe('Layer 1: PdfImageDimensionStore security, persistence & LRU bounds (C-
         }
       })
       const failedFlush = await store.flush(1000)
+      // PR-A-Q7: a flush whose persistence task fails (write error) must
+      // report failure, not silently succeed like a timeout-free completion.
+      expect(failedFlush).toBe(false)
       expect(failures).toBe(1)
       const retry = await store.flush(1500)
       expect(retry).toBe(true)

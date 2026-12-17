@@ -509,7 +509,8 @@ export class PdfImageDimensionStore {
 
   /**
    * Flush pending debounced writes within a bounded exit budget (<= 1500ms).
-   * Returns true if persistence finished inside the budget, false on timeout.
+   * Returns true if persistence finished successfully inside the budget,
+   * false on timeout or write failure (PR-A-Q6).
    */
   async flush(budgetMs = DEFAULT_QUIT_BUDGET_MS): Promise<boolean> {
     if (this.debounceTimer) {
@@ -554,8 +555,10 @@ export const flushShutdownWithBudget = async(
         return Promise.reject(err)
       }
     })
-  ).then(() => {
-    completed = true
+  ).then((results) => {
+    // PR-A-Q6: a rejected task (e.g. failed disk write) must count as
+    // incomplete, so flush() reports false instead of a silent success.
+    completed = results.every((r) => r.status === 'fulfilled')
   })
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, budgetMs)

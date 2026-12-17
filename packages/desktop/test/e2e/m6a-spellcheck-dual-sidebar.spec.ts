@@ -59,7 +59,10 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
     const statusBar = page.locator('[data-testid="editor-statusbar"]')
     await expect(statusBar).toBeVisible()
     const statusBarBox = await statusBar.boundingBox()
-    expect(statusBarBox?.height).toBe(26)
+    // QA-TEST-01: Windows 125% fractional-DPI scaling can make Chromium's
+    // sub-pixel layout report 25.98/26.02 instead of exactly 26; allow ±0.5px.
+    expect(statusBarBox?.height).toBeGreaterThanOrEqual(25.5)
+    expect(statusBarBox?.height).toBeLessThanOrEqual(26.5)
 
     const pill = page.locator('[data-testid="statusbar-spellcheck-pill"]')
     await expect(pill).toBeVisible()
