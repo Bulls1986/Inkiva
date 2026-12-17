@@ -32,7 +32,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Isolate by the requested source ref so manual runs for different
+  # inputs.ref values do not cancel each other (github.ref here is the
+  # workflow's own branch, not the checkout target).
+  group: ${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -113,6 +116,9 @@ jobs:
         run: |
           set -euo pipefail
           SNAP_DIR=packages/desktop/test/e2e/visual-regression.spec.ts-snapshots
+          # Record intent-to-add so newly created (untracked) snapshots also
+          # appear in git diff as "new file" entries and land in the patch.
+          git add -N -- "$SNAP_DIR"
           if ! git diff --quiet -- "$SNAP_DIR"; then
             git diff --binary -- "$SNAP_DIR" > visual-baseline-update.patch
           else
