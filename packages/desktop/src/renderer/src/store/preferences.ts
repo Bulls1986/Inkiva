@@ -22,8 +22,11 @@ export type FileSortBy = 'created' | 'modified' | 'title'
 export type FileSortOrder = 'asc' | 'desc'
 export type ShortcutStyle = 'marktext' | 'typora'
 
-const normalizeEditorLineWidth = (value: unknown): unknown =>
-  value === '780px' ? '80%' : value
+// NOTE (BL-059): a former `normalizeEditorLineWidth` here rewrote the legacy
+// default `'780px'` into `'80%'` on every write/read path. With whole-`px`
+// widths now first-class (edge-drag width control), that silent rewrite is a
+// persistence trap: any legal `px` value must round-trip verbatim. Do not
+// reintroduce value-rewriting normalization for `editorLineWidth`.
 
 export interface PreferencesState {
   // ----- General -----
@@ -299,13 +302,11 @@ export const usePreferencesStore = defineStore('preferences', {
 
       Object.keys(preference).forEach((key) => {
         const incoming = (preference as Record<string, unknown>)[key]
-        const normalizedIncoming =
-          key === 'editorLineWidth' ? normalizeEditorLineWidth(incoming) : incoming
         if (
-          typeof normalizedIncoming !== 'undefined' &&
+          typeof incoming !== 'undefined' &&
           typeof (this as unknown as Record<string, unknown>)[key] !== 'undefined'
         ) {
-          ;(this as unknown as Record<string, unknown>)[key] = normalizedIncoming
+          ;(this as unknown as Record<string, unknown>)[key] = incoming
         }
       })
 
@@ -351,19 +352,18 @@ export const usePreferencesStore = defineStore('preferences', {
       type,
       value
     }: SingleSetPreferencePayload): Promise<PreferenceMutationResult> {
-      const normalizedValue = type === 'editorLineWidth' ? normalizeEditorLineWidth(value) : value
       const target = this as unknown as Record<string, unknown>
       const previousValue = target[type as string]
       const previousLanguage = this.language
 
-      target[type as string] = normalizedValue
-      if (type === 'language' && typeof normalizedValue === 'string') {
-        setLanguage(normalizedValue)
+      target[type as string] = value
+      if (type === 'language' && typeof value === 'string') {
+        setLanguage(value)
       }
 
       try {
         const result = await window.electron.ipcRenderer.invoke('mt::preferences::set', {
-          [type as string]: normalizedValue
+          [type as string]: value
         })
         if (!result.ok) {
           target[type as string] = previousValue

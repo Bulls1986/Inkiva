@@ -885,7 +885,10 @@
       "reloadImages": "重新載入圖片",
       "textDirection": "文字方向",
       "actualSize": "實際大小",
-      "devToggleDeveloperTools": "切換開發者工具"
+      "devToggleDeveloperTools": "切換開發者工具",
+      "widenEditorColumn": "加寬寫作列寬",
+      "narrowEditorColumn": "收窄寫作列寬",
+      "toggleFullComfortWidth": "切換全寬 / 舒適寬"
     },
     "tabs": {
       "cycleForward": "向前循環",
@@ -1016,6 +1019,10 @@
       "languageMissing": "拼字檢查語言遺失",
       "switchError": "拼字檢查切換錯誤",
       "title": "拼字檢查"
+    },
+    "edgeWidth": {
+      "fullWidth": "全寬",
+      "comfortWidth": "舒適寬"
     }
   },
   "statusBar": {

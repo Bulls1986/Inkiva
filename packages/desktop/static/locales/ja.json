@@ -885,7 +885,10 @@
       "reloadImages": "画像を再読み込み",
       "textDirection": "テキスト方向",
       "actualSize": "実際のサイズ",
-      "devToggleDeveloperTools": "開発者ツールの切り替え"
+      "devToggleDeveloperTools": "開発者ツールの切り替え",
+      "widenEditorColumn": "執筆列の幅を広げる",
+      "narrowEditorColumn": "執筆列の幅を狭める",
+      "toggleFullComfortWidth": "全幅と快適幅を切り替え"
     },
     "tabs": {
       "cycleForward": "前方に循環",
@@ -1016,6 +1019,10 @@
       "languageMissing": "スペルチェック言語が見つかりません",
       "switchError": "スペルチェックの切り替えエラー",
       "title": "スペルチェック"
+    },
+    "edgeWidth": {
+      "fullWidth": "全幅",
+      "comfortWidth": "快適幅"
     }
   },
   "statusBar": {

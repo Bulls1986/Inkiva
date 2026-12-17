@@ -1361,7 +1361,10 @@
       "devToggleDeveloperTools": "切换开发者工具",
       "devReload": "开发者重载",
       "reloadImages": "重新加载图片",
-      "textDirection": "文本方向"
+      "textDirection": "文本方向",
+      "widenEditorColumn": "加宽写作列宽",
+      "narrowEditorColumn": "收窄写作列宽",
+      "toggleFullComfortWidth": "切换全宽 / 舒适宽"
     },
     "tabs": {
       "cycleForward": "向前循环",
@@ -1682,6 +1685,10 @@
       "cancel": "取消",
       "abortedTitle": "已中止重命名",
       "failedFallback": "未能重命名关联资源目录，已回滚/中止，源文档保持零修改。"
+    },
+    "edgeWidth": {
+      "fullWidth": "全宽",
+      "comfortWidth": "舒适宽"
     }
   },
   "reviewAnnotations": {
