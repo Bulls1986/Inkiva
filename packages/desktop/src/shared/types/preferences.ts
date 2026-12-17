@@ -1,3 +1,5 @@
+import type { CustomSnippet } from './snippets'
+
 // User preferences shape. The canonical schema lives in
 // src/main/preferences/schema.json + src/main/preferences/index.js — this
 // interface is the renderer-facing mirror that lets the preferences store
@@ -14,6 +16,7 @@ export interface IUserPreferences {
   blockRemoteImages?: boolean
   editorBottomOverscroll?: boolean
   editorAutoNumberingHeadings?: boolean
+  customSnippets?: CustomSnippet[]
   titleBarStyle?: 'custom' | 'native'
   openFilesInNewWindow?: boolean
   sidebarOpenMode?: 'newTab' | 'replaceCurrent'

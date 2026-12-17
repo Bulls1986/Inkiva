@@ -852,6 +852,9 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
       setCursorAtFirstLine: vi.fn(),
       setTextDirection: vi.fn(),
       resolveSourceLanguageMode: () => 'markdown-math',
+      useI18n: () => ({ t: (k: string) => k }),
+      formatCjkMarkdown: (s: string) => ({ markdown: s, changed: false }),
+      transformSelectedText: (s: string) => s,
       isMarkdownWysiwygTransitionSafe: () => true,
       getWordCount: () => ({ word: 3, character: 18, paragraph: 1 }),
       adjustCursor: vi.fn(),
@@ -879,6 +882,7 @@ describe('M4b P1-336-01..03 renderer regression guards', () => {
         useEditorStore, usePreferencesStore, findMarkdownHeadingLine,
         scrollSourceEditorToLine, pickAuthorImageLocation, bus, storeToRefs,
         codeMirror, setCursorAtFirstLine, setTextDirection, resolveSourceLanguageMode,
+        useI18n, formatCjkMarkdown, transformSelectedText,
         isMarkdownWysiwygTransitionSafe, getWordCount, adjustCursor,
         EXTREME_DOCUMENT_VIEWPORT_MARGIN, SourceSnapshotScheduler,
         documentRevisionSnapshots } = __deps

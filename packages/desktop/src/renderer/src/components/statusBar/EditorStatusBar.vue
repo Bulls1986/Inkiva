@@ -106,6 +106,14 @@
       >
         <span>{{ gitStatusPillLabel }}</span>
       </button>
+      <span
+        v-if="transformFeedbackText"
+        class="statusbar-pill statusbar-transform-feedback"
+        data-testid="statusbar-transform-feedback"
+        role="status"
+      >
+        {{ transformFeedbackText }}
+      </span>
     </div>
 
     <div class="statusbar-right">
@@ -521,8 +529,27 @@ const handleDocumentKeyDown = (event: KeyboardEvent): void => {
 }
 
 let disposeDictListener: (() => void) | null = null
+const transformFeedbackText = ref('')
+let transformFeedbackTimer: ReturnType<typeof setTimeout> | null = null
+
+const handleTransformFeedback = (payload: { label: string } | null): void => {
+  if (transformFeedbackTimer) {
+    clearTimeout(transformFeedbackTimer)
+    transformFeedbackTimer = null
+  }
+  if (!payload?.label) {
+    transformFeedbackText.value = ''
+    return
+  }
+  transformFeedbackText.value = payload.label
+  transformFeedbackTimer = setTimeout(() => {
+    transformFeedbackTimer = null
+    transformFeedbackText.value = ''
+  }, 1200)
+}
 
 onMounted(() => {
+  bus.on('editor:transform-text-feedback', handleTransformFeedback)
   document.addEventListener('pointerdown', handleDocumentPointerDown, false)
   document.addEventListener('keydown', handleDocumentKeyDown, false)
   disposeDictListener = window.electron.ipcRenderer.on(
@@ -548,6 +575,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   isUnmounted = true
+  bus.off('editor:transform-text-feedback', handleTransformFeedback)
+  if (transformFeedbackTimer) {
+    clearTimeout(transformFeedbackTimer)
+    transformFeedbackTimer = null
+  }
   document.removeEventListener('pointerdown', handleDocumentPointerDown, false)
   document.removeEventListener('keydown', handleDocumentKeyDown, false)
   disposeDictListener?.()
@@ -1024,6 +1056,17 @@ const toggleAuthorshipDrawer = (): void => {
 .statusbar-remote-image-pill:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+.statusbar-transform-feedback {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: 11px;
+  font-weight: 500;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .statusbar-external-sync {

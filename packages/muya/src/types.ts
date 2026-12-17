@@ -18,6 +18,27 @@ export interface ITableResizeRequest {
     nonEmptyCount: number;
 }
 
+export interface IExternalDiagramRenderRequest {
+    type: 'd2' | 'plantuml';
+    source: string;
+    refreshProbe?: boolean;
+}
+
+export type ExternalDiagramRenderResult
+    = | { status: 'ok'; svg: string; cached?: boolean; executablePath?: string | null }
+        | { status: 'cli-missing'; cli: 'd2' | 'plantuml'; installUrl: string; message?: string }
+        | { status: 'compile-error'; cli: 'd2' | 'plantuml'; message: string; stderr?: string; stderrTruncated?: boolean }
+        | { status: 'fallback-remote' };
+
+export interface IExternalDiagramUiLabels {
+    cliMissingHint?: (cli: string) => string;
+    installGuide?: string;
+    recheck?: string;
+    rechecking?: string;
+    stderrDetailsTitle?: string;
+    compileFailed?: (cli: string) => string;
+}
+
 export interface IMuyaOptions {
     fontSize: number;
     lineHeight: number;
@@ -67,6 +88,12 @@ export interface IMuyaOptions {
     fallbackImageCaptionToAlt?: boolean;
     /** Optional predicate to block loading remote image URLs (e.g. privacy mode). */
     shouldBlockRemoteImage?: (src: string) => boolean;
+    /** Optional external CLI renderer for d2 / plantuml (BL-036). */
+    externalDiagramRenderer?: (request: IExternalDiagramRenderRequest) => Promise<ExternalDiagramRenderResult>;
+    /** Localized UI labels for BL-036 missing-CLI & stderr panels. */
+    externalDiagramUiLabels?: IExternalDiagramUiLabels;
+    /** Safe external link opener (shell.openExternal). */
+    openExternalUrl?: (url: string) => void;
     locale: {
         name: string;
         resource: {

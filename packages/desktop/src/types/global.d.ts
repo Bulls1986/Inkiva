@@ -190,6 +190,12 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
+import type {
+  DiagramCliProbeRequest,
+  DiagramCliProbeResult,
+  DiagramCliRenderRequest,
+  DiagramCliRenderResponse
+} from '@shared/types/diagramCli'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -643,6 +649,11 @@ declare global {
     ): Promise<PreflightLocalTargetCheckResult>
   }
 
+  interface DiagramCliAPI {
+    probe(request: DiagramCliProbeRequest): Promise<DiagramCliProbeResult>
+    render(request: DiagramCliRenderRequest): Promise<DiagramCliRenderResponse>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -678,6 +689,7 @@ declare global {
     authorship: AuthorshipAPI
     languagetool: LanguageToolAPI
     preflight: PreflightAPI
+    diagramCli: DiagramCliAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

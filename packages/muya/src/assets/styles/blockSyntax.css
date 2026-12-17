@@ -2148,6 +2148,115 @@ pre.mu-active.mu-fenced-code::after {
     border-radius: 4px;
 }
 
+.mu-diagram-cli-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-sizing: border-box;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+    background: var(--surface-chrome, var(--editor-bg-color));
+    border: 1px solid var(--border-subtle, var(--editor-color-20));
+    border-radius: var(--radius-sm, 6px);
+}
+
+.mu-diagram-cli-banner-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--text-primary, var(--editor-color-80));
+}
+
+.mu-diagram-cli-warn-icon {
+    flex-shrink: 0;
+    color: var(--color-warning-text, var(--interaction-danger));
+}
+
+.mu-diagram-cli-banner-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mu-diagram-cli-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.mu-diagram-cli-btn {
+    padding: 2px 8px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-secondary, var(--editor-color-80));
+    background: var(--surface-editor, transparent);
+    border: 1px solid var(--border-default, var(--editor-color-20));
+    border-radius: var(--radius-sm, 4px);
+    cursor: pointer;
+}
+
+.mu-diagram-cli-btn:hover:not(:disabled) {
+    background: var(--surface-hover, var(--editor-color-04));
+    color: var(--text-primary, var(--editor-color-80));
+}
+
+.mu-diagram-cli-btn:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.mu-diagram-cli-compile-error {
+    text-align: left;
+    font-style: normal;
+    background: var(--color-danger-soft, var(--interaction-surface));
+    color: var(--color-danger-text, var(--interaction-danger));
+    border: 1px solid var(--border-default, var(--interaction-border));
+}
+
+.mu-diagram-cli-error-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mu-diagram-cli-error-header .mu-diagram-error-retry {
+    margin-top: 0;
+    flex-shrink: 0;
+}
+
+.mu-diagram-stderr-details {
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.mu-diagram-stderr-details > summary {
+    cursor: pointer;
+    user-select: none;
+    color: inherit;
+}
+
+.mu-diagram-stderr {
+    margin: 6px 0 0;
+    padding: 6px 8px;
+    max-height: 7.5em;
+    overflow-y: auto;
+    line-height: 1.5;
+    font-size: 11.5px;
+    font-family: var(--mu-code-font-family, monospace);
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--surface-editor, transparent);
+    border: 1px solid var(--border-subtle, var(--editor-color-20));
+    border-radius: var(--radius-sm, 4px);
+    color: var(--text-primary, inherit);
+}
+
 .mu-content:empty::after {
     content: '\200B';
 }
