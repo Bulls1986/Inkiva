@@ -667,7 +667,7 @@
         "scriptConfigSaved": "Skriptkonfiguration gespeichert",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Benutzerdefinierter CLI-Befehl",
+          "cliScript": "CLI-Skript",
           "piclist": "PicList (CLI / HTTP-Server)"
         },
         "pleaseInstall": "Bitte installieren",
@@ -1294,5 +1294,40 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "statusBar": {
+    "osReadOnlyBadge": "Schreibgeschützt (OS)",
+    "osReadOnlyTooltip": "System-Schreibschutz / Keine Schreibrechte: Durch Dateiberechtigungen geschützt. Verwenden Sie „Kopie speichern“, um an einem beschreibbaren Ort zu speichern.",
+    "osReadOnlyTabTooltip": "Schreibgeschützt (OS)",
+    "osReadOnlyBlockedMsg": "System-schreibgeschützte Datei — direktes Speichern nicht möglich",
+    "saveAsCopy": "Kopie speichern",
+    "editInMemory": "Im Speicher bearbeiten",
+    "osReadOnlyInMemoryBadge": "Im Speicher · Speichern unter",
+    "osReadOnlyInMemoryTooltip": "Bearbeitung einer OS-schreibgeschützten Datei im Speicher. Nutzen Sie „Speichern unter“, um Änderungen zu sichern.",
+    "saveBlockedBadge": "Ungespeichert · Schreibfehler"
+  },
+  "saveFailure": {
+    "modalTitle": "Speichern in Originaldatei fehlgeschlagen",
+    "safetyNote": "Alle Änderungen (einschließlich ungespeicherter Inhalte) bleiben sicher in diesem Tab erhalten.",
+    "saveAs": "Speichern unter…",
+    "retry": "Erneut versuchen",
+    "cancelKeepDirty": "Abbrechen (Änderungen behalten)",
+    "autosaveBannerSub": "Automatisches Wiederholen für diesen Tab pausiert; alle Änderungen bleiben sicher im Speicher.",
+    "reasons": {
+      "EACCES": "Das Betriebssystem hat den Schreibzugriff verweigert (fehlende Berechtigung oder schreibgeschützt). Wählen Sie „Speichern unter…“ für einen beschreibbaren Pfad.",
+      "EPERM": "Der Vorgang wurde vom System nicht zugelassen (EPERM). Wählen Sie „Speichern unter…“ für einen beschreibbaren Pfad.",
+      "EROFS": "Das Zielvolume ist schreibgeschützt eingehängt (EROFS). Wählen Sie „Speichern unter…“ für einen lokalen Ordner.",
+      "EBUSY": "Die Datei wird derzeit von einer anderen Anwendung gesperrt (EBUSY). Schließen Sie diese und klicken Sie auf „Erneut versuchen“, oder nutzen Sie „Speichern unter…“.",
+      "ENOSPC": "Auf dem Zieldatenträger ist kein Speicherplatz mehr frei (ENOSPC). Schaffen Sie Platz und versuchen Sie es erneut, oder nutzen Sie „Speichern unter…“.",
+      "UNKNOWN": "Unerwarteter Fehler beim Schreiben der Datei. Wählen Sie „Speichern unter…“, um Ihre Änderungen zu sichern."
+    },
+    "autosaveBanner": {
+      "EACCES": "Auto-Speichern fehlgeschlagen: Keine Schreibrechte (EACCES)",
+      "EPERM": "Auto-Speichern fehlgeschlagen: Vorgang nicht zulässig (EPERM)",
+      "EROFS": "Auto-Speichern fehlgeschlagen: Schreibgeschütztes Dateisystem (EROFS)",
+      "EBUSY": "Auto-Speichern fehlgeschlagen: Datei durch anderes Programm gesperrt (EBUSY)",
+      "ENOSPC": "Auto-Speichern fehlgeschlagen: Datenträger voll (ENOSPC)",
+      "UNKNOWN": "Auto-Speichern fehlgeschlagen: Schreiben in Datei nicht möglich"
+    }
   }
 }

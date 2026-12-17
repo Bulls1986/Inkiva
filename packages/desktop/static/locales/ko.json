@@ -667,7 +667,7 @@
         "scriptConfigSaved": "스크립트 구성 저장됨",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "사용자 지정 CLI 명령",
+          "cliScript": "CLI 스크립트",
           "piclist": "PicList (CLI / HTTP 서버)"
         },
         "pleaseInstall": "설치하세요",
@@ -1294,5 +1294,40 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "statusBar": {
+    "osReadOnlyBadge": "읽기 전용 (OS)",
+    "osReadOnlyTooltip": "시스템 읽기 전용 / 쓰기 권한 없음: OS 권한으로 보호되어 직접 덮어쓸 수 없습니다. ‘사본 저장’으로 쓰기 가능한 위치에 저장하세요.",
+    "osReadOnlyTabTooltip": "읽기 전용 (OS)",
+    "osReadOnlyBlockedMsg": "시스템 읽기 전용 파일이므로 직접 저장할 수 없습니다",
+    "saveAsCopy": "사본 저장",
+    "editInMemory": "메모리에서 편집",
+    "osReadOnlyInMemoryBadge": "메모리 편집 · 다른 이름으로 저장",
+    "osReadOnlyInMemoryTooltip": "OS 읽기 전용 파일을 메모리에서 편집 중입니다. 변경 사항을 기록하려면 다른 이름으로 저장하세요.",
+    "saveBlockedBadge": "저장 안 됨 · 쓰기 차단"
+  },
+  "saveFailure": {
+    "modalTitle": "원본 파일에 저장할 수 없음",
+    "safetyNote": "저장되지 않은 내용을 포함한 모든 편집 내용이 현재 탭에 안전하게 유지됩니다.",
+    "saveAs": "다른 이름으로 저장…",
+    "retry": "다시 시도",
+    "cancelKeepDirty": "취소 (변경 사항 유지)",
+    "autosaveBannerSub": "이 탭의 자동 재시도가 일시 중지되었으며, 모든 최신 편집 내용은 메모리에 안전하게 보관됩니다.",
+    "reasons": {
+      "EACCES": "OS에서 쓰기 액세스를 거부했습니다(권한 부족 또는 읽기 전용). ‘다른 이름으로 저장…’을 선택해 쓰기 가능한 위치에 저장하세요.",
+      "EPERM": "시스템에서 쓰기 작업을 허용하지 않았습니다(EPERM). ‘다른 이름으로 저장…’으로 다른 위치에 저장하세요.",
+      "EROFS": "대상 볼륨이 읽기 전용으로 마운트되어 있습니다(EROFS). ‘다른 이름으로 저장…’으로 쓰기 가능한 폴더에 저장하세요.",
+      "EBUSY": "다른 프로그램이 파일을 사용 중입니다(EBUSY). 해당 앱을 닫고 ‘다시 시도’하거나 ‘다른 이름으로 저장…’을 사용하세요.",
+      "ENOSPC": "대상 디스크에 여유 공간이 부족합니다(ENOSPC). 공간을 확보한 후 ‘다시 시도’하거나 ‘다른 이름으로 저장…’을 사용하세요.",
+      "UNKNOWN": "파일 쓰기에 예기치 않게 실패했습니다. ‘다른 이름으로 저장…’으로 안전하게 저장하거나 ‘다시 시도’를 클릭하세요."
+    },
+    "autosaveBanner": {
+      "EACCES": "자동 저장 실패: 쓰기 권한 없음 (EACCES)",
+      "EPERM": "자동 저장 실패: 작업이 허용되지 않음 (EPERM)",
+      "EROFS": "자동 저장 실패: 읽기 전용 파일 시스템 (EROFS)",
+      "EBUSY": "자동 저장 실패: 다른 앱에서 파일 잠금 중 (EBUSY)",
+      "ENOSPC": "자동 저장 실패: 디스크 공간 부족 (ENOSPC)",
+      "UNKNOWN": "자동 저장 실패: 파일에 쓸 수 없음"
+    }
   }
 }
