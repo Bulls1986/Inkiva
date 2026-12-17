@@ -172,6 +172,21 @@ import type {
   NativeOcrRecognizeResult
 } from './nativeOcr'
 import type {
+  ClipboardHtmlConvertRequest,
+  ClipboardHtmlConvertResult,
+  CreateCleanCopyRequest,
+  CreateCleanCopyResponse,
+  InkivaRcLoadResult,
+  LocalHookRunRequest,
+  LocalHookRunResult,
+  NotebookConvertResult,
+  NotebookImportRequest,
+  PREFLIGHT_EXT_CHANNELS,
+  StripImageExifRequest,
+  StripImageExifResponse,
+  TrustedHookDirEntry
+} from './preflightExt'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -881,6 +896,42 @@ export interface IpcInvokeChannels {
   [NATIVE_OCR_CHANNELS.checkCapability]: {
     args: []
     ret: NativeOcrCapabilityResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.convertClipboardHtml]: {
+    args: [request: ClipboardHtmlConvertRequest]
+    ret: ClipboardHtmlConvertResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.importNotebook]: {
+    args: [request: NotebookImportRequest]
+    ret: NotebookConvertResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.stripImageExif]: {
+    args: [request: StripImageExifRequest]
+    ret: StripImageExifResponse
+  }
+  [PREFLIGHT_EXT_CHANNELS.createCleanCopy]: {
+    args: [request: CreateCleanCopyRequest]
+    ret: CreateCleanCopyResponse
+  }
+  [PREFLIGHT_EXT_CHANNELS.loadProjectRules]: {
+    args: []
+    ret: InkivaRcLoadResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.listTrustedHookDirs]: {
+    args: []
+    ret: TrustedHookDirEntry[]
+  }
+  [PREFLIGHT_EXT_CHANNELS.trustHookDir]: {
+    args: []
+    ret: { ok: boolean; entry?: TrustedHookDirEntry; error?: string }
+  }
+  [PREFLIGHT_EXT_CHANNELS.revokeHookDir]: {
+    args: [dirPath?: string | null]
+    ret: boolean
+  }
+  [PREFLIGHT_EXT_CHANNELS.runLocalHook]: {
+    args: [request: LocalHookRunRequest]
+    ret: LocalHookRunResult
   }
 }
 
