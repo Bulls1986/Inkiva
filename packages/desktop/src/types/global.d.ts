@@ -223,6 +223,7 @@ import type {
 import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
 import type { NativeOcrAPI } from '@shared/types/nativeOcr'
+import type { OutlineStudioAPI } from '@shared/types/outlineStudio'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -747,6 +748,7 @@ declare global {
     lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
     nativeOcr?: NativeOcrAPI
+    outlineStudio?: OutlineStudioAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

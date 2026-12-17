@@ -162,6 +162,17 @@ import {
   type NativeOcrRecognizeRequest
 } from '@shared/types/nativeOcr'
 import {
+  OUTLINE_STUDIO_CHANNELS,
+  toPlainCompileManuscriptRequest,
+  toPlainGetHeatmapRequest,
+  toPlainOutlineTtsSpeakRequest,
+  toPlainRecordWritingDeltaRequest,
+  type CompileManuscriptRequest,
+  type GetHeatmapRequest,
+  type OutlineTtsSpeakRequest,
+  type RecordWritingDeltaRequest
+} from '@shared/types/outlineStudio'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -946,6 +957,19 @@ const nativeOcrAPI = {
   checkCapability: () => invoke(NATIVE_OCR_CHANNELS.checkCapability)
 }
 
+const outlineStudioAPI = {
+  compileManuscript: (request: CompileManuscriptRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.compileManuscript, toPlainCompileManuscriptRequest(request)),
+  recordWritingDelta: (request: RecordWritingDeltaRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.recordWritingDelta, toPlainRecordWritingDeltaRequest(request)),
+  getHeatmap: (request?: GetHeatmapRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.getHeatmap, toPlainGetHeatmapRequest(request)),
+  ttsSpeak: (request: OutlineTtsSpeakRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.ttsSpeak, toPlainOutlineTtsSpeakRequest(request)),
+  ttsStop: () => invoke(OUTLINE_STUDIO_CHANNELS.ttsStop),
+  ttsCapability: () => invoke(OUTLINE_STUDIO_CHANNELS.ttsCapability)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1055,7 +1079,8 @@ exposeBridgeEntries(
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
-    ['nativeOcr', nativeOcrAPI]
+    ['nativeOcr', nativeOcrAPI],
+    ['outlineStudio', outlineStudioAPI]
   ],
   preloadErrors,
   reportPreloadError
