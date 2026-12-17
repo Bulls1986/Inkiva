@@ -12,6 +12,89 @@ import {
   type BufferStoreState
 } from './restore'
 import buildRestorePlan, { type RecoverySource, type RestorePlan } from '../session/restorePlan'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { isEncryptedFileOnDisk } from '../encryption/documentEncryption'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
+
+const isEncryptedBufferTabSync = (tab: {
+  isEncrypted?: unknown
+  pathname?: unknown
+  markdown?: unknown
+}): boolean => {
+  if (tab.isEncrypted === true) return true
+  if (typeof tab.pathname === 'string' && documentEncryptionSessions.isEncryptedPath(tab.pathname)) {
+    return true
+  }
+  if (typeof tab.markdown === 'string' && isEncryptedDocumentContent(tab.markdown)) {
+    return true
+  }
+  return false
+}
+
+const sanitizeEncryptedBufferTab = <T extends Record<string, unknown>>(tab: T): T => ({
+  ...tab,
+  markdown: '',
+  isSaved: true,
+  isEncrypted: true,
+  isLocked: true,
+  cursor: null,
+  muyaIndexCursor: null,
+  history: { stack: [], index: -1 },
+  blocks: undefined
+})
+
+const sanitizeBufferStateSync = (state: BufferStoreState): BufferStoreState => {
+  const nextTabs = state.tabs.map((tab) =>
+    isEncryptedBufferTabSync(tab) ? sanitizeEncryptedBufferTab(tab) : tab
+  )
+  const rawRetained = Array.isArray(state.retainedRecoveryTabs)
+    ? (state.retainedRecoveryTabs as Array<Record<string, unknown>>).filter(
+      (tab) => !isEncryptedBufferTabSync(tab)
+    )
+    : undefined
+  return {
+    ...state,
+    tabs: nextTabs,
+    ...(rawRetained !== undefined ? { retainedRecoveryTabs: rawRetained } : {})
+  }
+}
+
+const sanitizeBufferStateAsync = async(state: BufferStoreState): Promise<BufferStoreState> => {
+  const syncSanitized = sanitizeBufferStateSync(state)
+  const nextTabs = await Promise.all(
+    syncSanitized.tabs.map(async(tab) => {
+      if (isEncryptedBufferTabSync(tab)) {
+        return sanitizeEncryptedBufferTab(tab)
+      }
+      if (typeof tab.pathname === 'string' && tab.pathname && (await isEncryptedFileOnDisk(tab.pathname))) {
+        return sanitizeEncryptedBufferTab(tab)
+      }
+      return tab
+    })
+  )
+  const rawRetained = Array.isArray(syncSanitized.retainedRecoveryTabs)
+    ? (syncSanitized.retainedRecoveryTabs as Array<Record<string, unknown>>)
+    : undefined
+  const nextRetained = rawRetained
+    ? (
+      await Promise.all(
+        rawRetained.map(async(tab) => {
+          if (isEncryptedBufferTabSync(tab)) return null
+          if (typeof tab.pathname === 'string' && tab.pathname && (await isEncryptedFileOnDisk(tab.pathname))) {
+            return null
+          }
+          return tab
+        })
+      )
+    ).filter((tab): tab is Record<string, unknown> => tab !== null)
+    : undefined
+
+  return {
+    ...syncSanitized,
+    tabs: nextTabs,
+    ...(nextRetained !== undefined ? { retainedRecoveryTabs: nextRetained } : {})
+  }
+}
 
 interface EditorBufferStorePaths {
   editorBufferStorePath: string
@@ -344,9 +427,14 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
     serializedState?: string
   ): Promise<void> {
     // Callers use _enqueueBufferWrite for version normalization and
-    // coalescing. Keep this primitive small so it remains useful to the
-    // recovery migration and direct durability tests.
-    await writeFileAtomic(filePath, serializedState ?? JSON.stringify(newState), {
+    // coalescing. Always scrub encrypted-tab plaintext before writing to disk.
+    const sanitized =
+      newState && typeof newState === 'object' && Array.isArray((newState as BufferStoreState).tabs)
+        ? await sanitizeBufferStateAsync(newState as BufferStoreState)
+        : newState
+    const payload =
+      sanitized !== newState || !serializedState ? JSON.stringify(sanitized) : serializedState
+    await writeFileAtomic(filePath, payload, {
       encoding: 'utf8'
     })
   }
@@ -364,7 +452,7 @@ class EditorBufferStore extends TypedEmitter<EditorBufferStoreEvents> {
   }
 
   private _enqueueBufferWrite(filePath: string, newState: unknown): Promise<void> {
-    const state = normalizeBufferStoreState(newState)
+    const state = sanitizeBufferStateSync(normalizeBufferStoreState(newState))
     const fingerprint = fingerprintBufferState(state)
     const lastWrittenStateFingerprints = this._getLastWrittenStateFingerprints()
     if (lastWrittenStateFingerprints.get(filePath) === fingerprint) {
