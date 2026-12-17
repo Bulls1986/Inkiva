@@ -672,7 +672,7 @@
         "scriptConfigSaved": "腳本設定已儲存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 腳本",
+          "cliScript": "自訂 CLI 命令",
           "piclist": "PicList (CLI / HTTP 服務)"
         },
         "pleaseInstall": "請安裝",
@@ -1360,6 +1360,23 @@
       "EBUSY": "自動儲存失敗：檔案正被其他程式佔用鎖定（EBUSY）",
       "ENOSPC": "自動儲存失敗：目標磁碟空間不足（ENOSPC）",
       "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 公式命令補全",
+      "macroBadge": "巨集"
+    },
+    "symbols": {
+      "toggle": "常用符號速查",
+      "label": "常用 LaTeX 符號",
+      "categories": {
+        "greek": "希臘字母",
+        "operators": "運算符",
+        "relations": "關係",
+        "calculus": "微積分",
+        "matrices": "矩陣"
+      }
     }
   }
 }

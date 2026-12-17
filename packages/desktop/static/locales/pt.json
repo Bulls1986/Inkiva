@@ -672,7 +672,7 @@
         "scriptConfigSaved": "Configuração de script salva",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI",
+          "cliScript": "Comando CLI personalizado",
           "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instale",
@@ -1360,6 +1360,23 @@
       "EBUSY": "Falha no salvamento automático: Arquivo bloqueado por outro app (EBUSY)",
       "ENOSPC": "Falha no salvamento automático: Disco de destino cheio (ENOSPC)",
       "UNKNOWN": "Falha no salvamento automático: Não foi possível gravar no arquivo"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "Sugestões de fórmulas LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Símbolos rápidos",
+      "label": "Símbolos LaTeX comuns",
+      "categories": {
+        "greek": "Grego",
+        "operators": "Operadores",
+        "relations": "Relações",
+        "calculus": "Cálculo",
+        "matrices": "Matrizes"
+      }
     }
   }
 }

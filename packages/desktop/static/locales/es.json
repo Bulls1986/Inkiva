@@ -672,7 +672,7 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI",
+          "cliScript": "Comando CLI personalizado",
           "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
@@ -1360,6 +1360,23 @@
       "EBUSY": "Error de autoguardado: Archivo bloqueado por otra aplicación (EBUSY)",
       "ENOSPC": "Error de autoguardado: Disco de destino lleno (ENOSPC)",
       "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "Sugerencias de fórmulas LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Símbolos rápidos",
+      "label": "Símbolos LaTeX frecuentes",
+      "categories": {
+        "greek": "Griego",
+        "operators": "Operadores",
+        "relations": "Relaciones",
+        "calculus": "Cálculo",
+        "matrices": "Matrices"
+      }
     }
   }
 }

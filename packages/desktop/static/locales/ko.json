@@ -672,7 +672,7 @@
         "scriptConfigSaved": "스크립트 구성 저장됨",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 스크립트",
+          "cliScript": "사용자 지정 CLI 명령",
           "piclist": "PicList (CLI / HTTP 서버)"
         },
         "pleaseInstall": "설치하세요",
@@ -1360,6 +1360,23 @@
       "EBUSY": "자동 저장 실패: 다른 앱에서 파일 잠금 중 (EBUSY)",
       "ENOSPC": "자동 저장 실패: 디스크 공간 부족 (ENOSPC)",
       "UNKNOWN": "자동 저장 실패: 파일에 쓸 수 없음"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 수식 명령 자동 완성",
+      "macroBadge": "매크로"
+    },
+    "symbols": {
+      "toggle": "자주 쓰는 기호",
+      "label": "자주 쓰는 LaTeX 기호",
+      "categories": {
+        "greek": "그리스",
+        "operators": "연산자",
+        "relations": "관계",
+        "calculus": "미적분",
+        "matrices": "행렬"
+      }
     }
   }
 }

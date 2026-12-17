@@ -672,7 +672,7 @@
         "scriptConfigSaved": "Skriptkonfiguration gespeichert",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI-Skript",
+          "cliScript": "Benutzerdefinierter CLI-Befehl",
           "piclist": "PicList (CLI / HTTP-Server)"
         },
         "pleaseInstall": "Bitte installieren",
@@ -1360,6 +1360,23 @@
       "EBUSY": "Auto-Speichern fehlgeschlagen: Datei durch anderes Programm gesperrt (EBUSY)",
       "ENOSPC": "Auto-Speichern fehlgeschlagen: Datenträger voll (ENOSPC)",
       "UNKNOWN": "Auto-Speichern fehlgeschlagen: Schreiben in Datei nicht möglich"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX-Formelvorschläge",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Schnellsymbole",
+      "label": "Häufige LaTeX-Symbole",
+      "categories": {
+        "greek": "Griechisch",
+        "operators": "Operatoren",
+        "relations": "Relationen",
+        "calculus": "Analysis",
+        "matrices": "Matrizen"
+      }
     }
   }
 }
