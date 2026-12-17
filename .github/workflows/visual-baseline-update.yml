@@ -1,0 +1,153 @@
+name: Visual Baseline Update (Manual)
+
+# TD-009: controlled update flow for the Linux visual-regression snapshot
+# baselines under packages/desktop/test/e2e/visual-regression.spec.ts-snapshots.
+#
+# The baselines can only be regenerated in the same pixel environment as the
+# E2E CI (Linux, xvfb, Noto CJK fonts). macOS ARM64 local machines cannot
+# produce matching snapshots, so this manual workflow regenerates them on
+# ubuntu-24.04 and delivers the result as reviewable artifacts instead of
+# pushing anything back to the repository.
+#
+# This workflow never modifies branch content automatically: it uploads the
+# regenerated snapshots plus a `git diff --binary` patch as artifacts. A
+# developer reviews the patch locally (`git apply`), then lands it via a
+# regular PR. The default E2E workflow (e2e.yml) and its triggers are
+# untouched.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or tag to regenerate baselines from'
+        type: string
+        default: 'develop'
+      grep:
+        description: 'Optional Playwright --grep filter, e.g. "floating dialog". Empty = all visual tests.'
+        type: string
+        default: ''
+
+# Read-only: the workflow never writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update-baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install System Dependencies
+        run: |
+          # Mirror of e2e.yml system dependencies so regenerated snapshots
+          # come from an identical pixel environment.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i 's#http://azure.archive.ubuntu.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/apt-mirrors.txt
+          fi
+          sudo apt-get update
+          sudo apt-get install -y \
+            libx11-dev libxkbfile-dev libfontconfig-dev \
+            xvfb libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
+            libdrm2 libgtk-3-0 libgbm1 libasound2t64 fonts-noto-cjk
+
+      - uses: ./.github/actions/setup
+
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Cache Linux native-keymap Electron ABI build
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/desktop/node_modules/native-keymap/build
+            packages/desktop/node_modules/ced/build
+          key: native-keymap-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'packages/desktop/patches/**', 'scripts/postinstall.ts') }}
+
+      # Same postinstall as e2e.yml: Electron binary, patch-package,
+      # electron-rebuild (skipped on Linux ABI cache hit), minify-locales.
+      - name: Run postinstall
+        run: pnpm tsx scripts/postinstall.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm_config_user_agent: 'pnpm'
+          USE_ELECTRON_CLANG: '0'
+          INKIVA_SKIP_REBUILD_IF_CACHED: '1'
+
+      - name: Build app
+        run: pnpm build
+
+      # inputs.* are passed through env only (never interpolated into run:)
+      # to keep shell injection out of this workflow.
+      - name: Regenerate visual baselines
+        env:
+          GREP_FILTER: ${{ inputs.grep }}
+        run: |
+          set -euo pipefail
+          GW_ARGS=()
+          if [ -n "$GREP_FILTER" ]; then
+            GW_ARGS=(--grep "$GREP_FILTER")
+          fi
+          xvfb-run --auto-servernum pnpm --filter inkiva exec playwright test \
+            test/e2e/visual-regression.spec.ts \
+            --config=test/e2e/playwright.config.ts \
+            --update-snapshots \
+            "${GW_ARGS[@]}"
+
+      - name: Package patch and snapshots
+        env:
+          REF_INPUT: ${{ inputs.ref }}
+          GREP_FILTER: ${{ inputs.grep }}
+        run: |
+          set -euo pipefail
+          SNAP_DIR=packages/desktop/test/e2e/visual-regression.spec.ts-snapshots
+          if ! git diff --quiet -- "$SNAP_DIR"; then
+            git diff --binary -- "$SNAP_DIR" > visual-baseline-update.patch
+          else
+            : > visual-baseline-update.patch
+            echo "No snapshot changes detected." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          {
+            echo "## Visual baseline update"
+            echo ""
+            echo "- Source ref: \`${REF_INPUT}\`"
+            echo "- Grep filter: \`${GREP_FILTER:-<none>}\`"
+            echo "- Triggered by: @${GITHUB_ACTOR}"
+            echo "- Commit: \`$(git rev-parse HEAD)\`"
+            echo ""
+            echo "### Changed snapshots"
+            echo '```'
+            git status --porcelain -- "$SNAP_DIR" || true
+            echo '```'
+            echo ""
+            echo "### How to review and apply locally"
+            echo '```bash'
+            echo 'git checkout <your-branch>'
+            echo 'gh run download <run-id> -n visual-baseline-update --dir /tmp/vbu'
+            echo 'git apply --stat /tmp/vbu/visual-baseline-update.patch   # review'
+            echo 'git apply /tmp/vbu/visual-baseline-update.patch          # apply'
+            echo 'pnpm --filter inkiva test:e2e                             # verify unchanged'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload baseline update artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baseline-update
+          path: |
+            visual-baseline-update.patch
+            packages/desktop/test/e2e/visual-regression.spec.ts-snapshots
+          if-no-files-found: error
+          retention-days: 14
