@@ -239,6 +239,11 @@
       "search": "Suchen",
       "toc": "Inhaltsverzeichnis",
       "settings": "Einstellungen"
+    },
+    "favorites": {
+      "title": "Favoriten",
+      "add": "Zu Favoriten hinzufügen",
+      "remove": "Aus Favoriten entfernen"
     }
   },
   "commandPalette": {

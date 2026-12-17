@@ -13,6 +13,7 @@ import { getFileStateFromData } from './help'
 import { useLayoutStore } from './layout'
 import { useEditorStore } from './editor'
 import { useRecentDocumentsStore } from './recentDocuments'
+import { useSidebarStateStore } from './sidebarState'
 import { debouncedSendBufferedState } from './bufferedState'
 import { ProjectTreeEventBatcher } from '../util/projectTreeEventBatch'
 import { isInlineFileData } from '../util/projectTreeEvents'
@@ -138,6 +139,7 @@ export const useProjectStore = defineStore('project', () => {
 
     projectTree.value = tree
     useRecentDocumentsStore().RECORD_FOLDER(tree.pathname)
+    useSidebarStateStore().hydrateWorkspace(tree.pathname).catch(() => undefined)
 
     const layout = {
       // Keep the current panel when a project is opened. On first launch the
@@ -176,6 +178,7 @@ export const useProjectStore = defineStore('project', () => {
       projectTreeEventBatcher.clear()
       projectTree.value = null
       pendingTreeEvents.value = []
+      useSidebarStateStore().hydrateWorkspace(null).catch(() => undefined)
     }
   }
 
@@ -228,12 +231,14 @@ export const useProjectStore = defineStore('project', () => {
       case 'unlink':
         unlinkFile(projectTree.value!, change)
         editorStore.SET_SAVE_STATUS_WHEN_REMOVE(change)
+        useSidebarStateStore().handlePathRemoved(change.pathname, false)
         break
       case 'addDir':
         addDirectory(projectTree.value!, change)
         break
       case 'unlinkDir':
         unlinkDirectory(projectTree.value!, change)
+        useSidebarStateStore().handlePathRemoved(change.pathname, true)
         break
       case 'change':
         if (change?.mtimeMs !== undefined) {
@@ -318,6 +323,7 @@ export const useProjectStore = defineStore('project', () => {
 
               editorStore.RENAME_IF_NEEDED({ src, dest, pathKind })
               recentStore.MOVE_PATH({ src, dest, pathKind })
+              useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
               void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
               void window.documentIntelligence
                 .moveHistoryPath({ fromPath: src, toPath: dest, pathKind })
@@ -347,6 +353,12 @@ export const useProjectStore = defineStore('project', () => {
       renameCache.value = pathname
       renamePathKindCache.value = isDirectory ? 'directory' : 'file'
       bus.emit('SIDEBAR::show-rename-input')
+    })
+    bus.on('SIDEBAR::toggle-favorite', () => {
+      const { pathname, isFile } = activeItem.value ?? {}
+      if (isFile && pathname) {
+        useSidebarStateStore().toggleFavorite(pathname)
+      }
     })
     bus.on('SIDEBAR::compare-with-file', () => {
       const { pathname, name, isFile } = activeItem.value ?? {}
@@ -425,6 +437,7 @@ export const useProjectStore = defineStore('project', () => {
         editorStore.APPLY_ASSETS_RENAME_RESULT?.(rewritten)
       }
       recentStore.MOVE_PATH({ src, dest, pathKind })
+      useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
       void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
       renameCache.value = null
       void window.documentIntelligence

@@ -35,6 +35,10 @@ export const showInFolder = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWi
   bus.emit('SIDEBAR::show-in-folder')
 }
 
+export const toggleFavorite = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
+  bus.emit('SIDEBAR::toggle-favorite')
+}
+
 export const toggleHiddenFiles = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
   bus.emit('SIDEBAR::toggle-hidden-files')
 }

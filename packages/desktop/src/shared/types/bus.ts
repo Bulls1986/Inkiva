@@ -265,6 +265,7 @@ export type BusEvents = {
   'SIDEBAR::remove': undefined
   'SIDEBAR::rename': undefined
   'SIDEBAR::show-in-folder': undefined
+  'SIDEBAR::toggle-favorite': undefined
   'SIDEBAR::toggle-hidden-files': undefined
   'SIDEBAR::compare-with-file': undefined
   'SIDEBAR::book-export': undefined

@@ -153,6 +153,10 @@ import type {
   AuthorshipSidecarRecord
 } from '@shared/types/authorship'
 import type {
+  SidebarWorkspaceStateEntry,
+  SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
+import type {
   CompareFileReadResult,
   ComparePairReadResult,
   GitHeadChangedEvent,
@@ -557,6 +561,16 @@ declare global {
     nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) => void
   }
 
+  interface SidebarStateAPI {
+    load(workspaceRoot?: string | null): Promise<SidebarWorkspaceStateEntry | null>
+    save(
+      workspaceRoot: string | null,
+      input: SidebarWorkspaceStateSaveInput
+    ): Promise<SidebarWorkspaceStateEntry | null>
+    saveSync(workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput): boolean
+    clear(workspaceRoot?: string | null): Promise<boolean>
+  }
+
   interface GitAPI {
     probeRepo(dirPath?: string | null): Promise<GitRepoInfo>
     getStatus(dirPath?: string | null): Promise<GitStatusResult>
@@ -600,6 +614,7 @@ declare global {
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    sidebarState: SidebarStateAPI
     git: GitAPI
     authorship: AuthorshipAPI
     process: ProcessShim
