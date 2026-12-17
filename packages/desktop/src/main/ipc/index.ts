@@ -46,6 +46,7 @@ import { registerEncryptionHandlers } from './encryption'
 import { registerLightboxRedactHandlers } from './lightboxRedact'
 import { registerCodeRunHandlers } from './codeRun'
 import { registerNativeOcrHandlers } from './nativeOcr'
+import { registerOutlineStudioHandlers } from './outlineStudio'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -96,4 +97,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerLightboxRedactHandlers()
   registerCodeRunHandlers()
   registerNativeOcrHandlers()
+  registerOutlineStudioHandlers()
 }
