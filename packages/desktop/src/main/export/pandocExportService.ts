@@ -55,6 +55,10 @@ export interface PandocExportOptions {
   pandocCommand?: string
   /** Test/injection: directory for the atomic temp artifact (default: target directory). */
   tempDir?: string
+  /** BL-063: optional bibliography file (.bib / .json) passed with `--citeproc`. */
+  bibliographyPath?: string | null
+  /** BL-063: optional CSL style file passed with `--csl=`. */
+  cslPath?: string | null
 }
 
 export const PANDOC_STDERR_LIMIT_BYTES = 16 * 1024
@@ -98,6 +102,27 @@ const buildResourcePath = (docDir?: string | null): string => {
   return parts.join(path.delimiter)
 }
 
+export const buildPandocArgs = (options: PandocExportOptions, tmpOutput: string): string[] => {
+  const args = [
+    '-f',
+    PANDOC_INPUT_FORMAT,
+    '-t',
+    options.format,
+    '-o',
+    tmpOutput,
+    `--resource-path=${buildResourcePath(options.docDir)}`
+  ]
+  const bibliographyPath = options.bibliographyPath?.trim()
+  if (bibliographyPath) {
+    args.push('--citeproc', `--bibliography=${bibliographyPath}`)
+    const cslPath = options.cslPath?.trim()
+    if (cslPath) {
+      args.push(`--csl=${cslPath}`)
+    }
+  }
+  return args
+}
+
 export const exportMarkdownViaPandoc = async(
   options: PandocExportOptions
 ): Promise<PandocExportResult> => {
@@ -122,15 +147,7 @@ export const exportMarkdownViaPandoc = async(
       tempDir,
       `.inkiva-pandoc-${randomUUID()}${PANDOC_EXPORT_EXTENSIONS[options.format]}.tmp`
     )
-    const args = [
-      '-f',
-      PANDOC_INPUT_FORMAT,
-      '-t',
-      options.format,
-      '-o',
-      tmpOutput,
-      `--resource-path=${buildResourcePath(options.docDir)}`
-    ]
+    const args = buildPandocArgs(options, tmpOutput)
 
     return await new Promise<PandocExportResult>((resolve) => {
       let settled = false

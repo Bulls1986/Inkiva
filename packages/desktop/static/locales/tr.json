@@ -484,7 +484,10 @@
         "openedFilesInSidebar": "Açık dosyaların kenar çubuğunda gösterilip gösterilmeyeceği.",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "BibTeX / CSL Akademik Atıfları Etkinleştir",
+        "bibtexLibraryPath": "Varsayılan kaynakça dosyası (.bib veya CSL-JSON)",
+        "bibtexCslPath": "İsteğe bağlı CSL atıf stili dosyası (.csl)"
       }
     },
     "categories": {
@@ -834,7 +837,19 @@
       "title": "Yazım Denetleyici"
     },
     "plugins": {
-      "title": "Eklentiler"
+      "title": "Eklentiler",
+      "citation": {
+        "enableTitle": "BibTeX / CSL Atıflarını Etkinleştir",
+        "enableSubtitle": "Varsayılan olarak kapalıdır; kapalıyken bellek veya dosya izleme yükü yoktur.",
+        "bibPathLabel": "Varsayılan Kaynakça (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Atıf Stili Dosyası (.csl, isteğe bağlı)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Göz at…",
+        "loading": "Kütüphane yükleniyor…",
+        "entryCount": "{count} kayıt yüklendi",
+        "exportLinkageHint": "Pandoc Dışa Aktarma: DOCX / ODT dışa aktarımında (BL-014a) --citeproc, --bibliography ve --csl bayrakları otomatik eklenir. Frontmatter bibliography: önceliklidir."
+      }
     }
   },
   "about": {
@@ -1377,6 +1392,18 @@
         "calculus": "Kalkülüs",
         "matrices": "Matrisler"
       }
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "Atıf ekle",
+      "titleWithQuery": "Atıf · \"{query}\"",
+      "empty": "Kaynakçada eşleşen kayıt bulunamadı"
+    },
+    "card": {
+      "copy": "Atfı Kopyala",
+      "copied": "Kopyalandı",
+      "openDoi": "DOI Aç"
     }
   }
 }
