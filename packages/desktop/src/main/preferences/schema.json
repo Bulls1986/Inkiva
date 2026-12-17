@@ -442,6 +442,25 @@
     "type": "boolean",
     "default": false
   },
+  "imageWebpCompressionEnabled": {
+    "description": "Image--Auto-compress pasted images to WebP.",
+    "type": "boolean",
+    "default": false
+  },
+  "imageWebpCompressionQuality": {
+    "description": "Image--WebP compression quality percentage (60-95).",
+    "type": "number",
+    "minimum": 60,
+    "maximum": 95,
+    "default": 82
+  },
+  "imageWebpCompressionMaxWidth": {
+    "description": "Image--Maximum width in pixels for pasted WebP images (0 disables resizing).",
+    "type": "number",
+    "minimum": 0,
+    "maximum": 7680,
+    "default": 1920
+  },
   "sideBarVisibility": {
     "description": "View--Whether the side bar is visible.--internal",
     "type": "boolean",

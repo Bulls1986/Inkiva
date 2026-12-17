@@ -92,6 +92,65 @@
     <Uploader v-if="imageInsertAction === 'upload'" />
     <Separator />
     <section
+      class="image-webp-card"
+      data-testid="image-webp-settings"
+    >
+      <h5>{{ t('preferences.image.webp.title') }}</h5>
+      <Bool
+        :description="t('preferences.image.webp.enable')"
+        :notes="t('preferences.image.webp.enableHint')"
+        :bool="imageWebpCompressionEnabled"
+        data-testid="image-webp-toggle"
+        :on-change="(value) => onSelectChange('imageWebpCompressionEnabled', value)"
+      />
+      <div
+        class="image-webp-details"
+        :class="{ 'is-disabled': !imageWebpCompressionEnabled }"
+      >
+        <div class="image-webp-field">
+          <label class="image-webp-label-row" for="image-webp-quality-range">
+            <span>{{ t('preferences.image.webp.qualityLabel') }}</span>
+            <strong class="image-webp-value" data-testid="image-webp-quality-value">
+              {{ normalizedWebpQuality }}%
+            </strong>
+          </label>
+          <input
+            id="image-webp-quality-range"
+            type="range"
+            class="image-webp-range"
+            min="60"
+            max="95"
+            step="1"
+            :value="normalizedWebpQuality"
+            :disabled="!imageWebpCompressionEnabled"
+            data-testid="image-webp-quality-slider"
+            @input="onWebpQualityChange"
+          >
+        </div>
+        <div class="image-webp-field">
+          <label class="image-naming-label" for="image-webp-max-width-input">
+            {{ t('preferences.image.webp.maxWidthLabel') }}
+          </label>
+          <input
+            id="image-webp-max-width-input"
+            type="number"
+            class="image-naming-input"
+            min="0"
+            max="7680"
+            step="10"
+            :value="normalizedWebpMaxWidth"
+            :disabled="!imageWebpCompressionEnabled"
+            data-testid="image-webp-max-width-input"
+            @change="onWebpMaxWidthChange"
+          >
+        </div>
+        <p class="image-naming-hint">
+          {{ t('preferences.image.webp.hint') }}
+        </p>
+      </div>
+    </section>
+    <Separator />
+    <section
       class="image-caption-card"
       data-testid="image-caption-settings"
     >
@@ -141,6 +200,9 @@ const {
   imageNamingPreset,
   imageNamingTemplate,
   imagePromptRenameOnPaste,
+  imageWebpCompressionEnabled,
+  imageWebpCompressionQuality,
+  imageWebpCompressionMaxWidth,
   showImageCaption,
   fallbackImageCaptionToAlt
 } = storeToRefs(preferenceStore)
@@ -227,6 +289,32 @@ const appendVariableChip = (chip: string) => {
     ? `${current}-${chip}`
     : `${current}${chip}`
   preferenceStore.SET_SINGLE_PREFERENCE({ type: 'imageNamingTemplate', value: next })
+}
+
+const normalizedWebpQuality = computed(() => {
+  const raw = Number(imageWebpCompressionQuality.value)
+  if (!Number.isFinite(raw)) return 82
+  return Math.min(95, Math.max(60, Math.round(raw)))
+})
+
+const normalizedWebpMaxWidth = computed(() => {
+  const raw = Number(imageWebpCompressionMaxWidth.value)
+  if (!Number.isFinite(raw) || raw < 0) return 1920
+  return Math.min(7680, Math.round(raw))
+})
+
+const onWebpQualityChange = (event: Event) => {
+  const raw = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(raw)) return
+  const clamped = Math.min(95, Math.max(60, Math.round(raw)))
+  preferenceStore.SET_SINGLE_PREFERENCE({ type: 'imageWebpCompressionQuality', value: clamped })
+}
+
+const onWebpMaxWidthChange = (event: Event) => {
+  const raw = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(raw)) return
+  const clamped = Math.min(7680, Math.max(0, Math.round(raw)))
+  preferenceStore.SET_SINGLE_PREFERENCE({ type: 'imageWebpCompressionMaxWidth', value: clamped })
 }
 </script>
 
@@ -365,5 +453,58 @@ const appendVariableChip = (chip: string) => {
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-secondary, var(--sideBarColor));
+}
+
+.image-webp-card,
+.image-caption-card {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg, 8px);
+  border: 1px solid var(--border-subtle, var(--floatBorderColor));
+  background: var(--surface-chrome, var(--editorBgColor));
+}
+
+.image-webp-card h5,
+.image-caption-card h5 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, var(--editorColor));
+}
+
+.image-webp-details {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, var(--floatBorderColor));
+  transition: opacity var(--motion-fast, 120ms) ease;
+}
+
+.image-webp-details.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.image-webp-field {
+  margin-bottom: 12px;
+}
+
+.image-webp-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--text-secondary, var(--sideBarColor));
+}
+
+.image-webp-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--editorColor));
+}
+
+.image-webp-range {
+  width: 100%;
+  accent-color: var(--color-accent-solid, var(--themeColor));
+  cursor: pointer;
 }
 </style>

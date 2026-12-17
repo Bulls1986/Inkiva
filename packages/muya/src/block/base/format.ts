@@ -444,6 +444,43 @@ class Format extends Content {
             image.click();
     }
 
+    resetImageWidth({ imageId, token }: IImageInfo) {
+        const { start, end } = token.range;
+        const oldText = this.text;
+        const attrs = Object.assign({}, token.attrs);
+        delete attrs.width;
+
+        const extraKeys = Object.keys(attrs).filter(
+            k => k !== 'src' && k !== 'alt' && k !== 'title' && attrs[k] !== undefined && attrs[k] !== '',
+        );
+        const canUseStandardMarkdown = extraKeys.length === 0;
+        const imageText = canUseStandardMarkdown
+            ? formatStandardMarkdownImage({
+                    alt: attrs.alt ?? '',
+                    src: attrs.src
+                        ? encodeImageSrc(attrs.src)
+                        : '',
+                    title: attrs.title ?? '',
+                })
+            : formatHtmlImgTag(attrs);
+
+        this.text
+            = oldText.substring(0, start) + imageText + oldText.substring(end);
+
+        this.update();
+
+        const selector = `#${imageId.includes('_')
+            ? imageId
+            : `${imageId}_${token.range.start}`
+        } img`;
+        const image: Nullable<HTMLElement>
+            = this.domNode?.querySelector<HTMLElement>(selector)
+                ?? document.querySelector<HTMLElement>(selector);
+
+        if (image)
+            image.click();
+    }
+
     // Replace the link's source text (e.g. `[Anthropic](https://…)`) with the
     // visible anchor text only (`Anthropic`), stripping the markdown / HTML
     // around it. We keep the visible text rather than substituting the URL,

@@ -64,6 +64,11 @@ import {
   type CitationOpenDoiRequest,
   type CitationPickFileRequest
 } from '@shared/types/citation'
+import type {
+  CustomCliTestRequest,
+  PicListTestRequest,
+  PickExecutableRequest
+} from '@shared/types/uploader'
 import type { UpdateStatus } from '@shared/types/update'
 import {
   PDF_PREVIEW_CHANNELS,
@@ -104,6 +109,12 @@ import {
   type BatchExportStartRequest
 } from '@shared/types/batchExport'
 import type { ImageExportRequest } from '@shared/types/imageExport'
+import {
+  IMAGE_LOCALIZE_CHANNELS,
+  type ExtractBase64ImageRequest,
+  type LocalizeRemoteImageRequest,
+  type ReadLocalImageForBase64Request
+} from '@shared/types/imageLocalize'
 import {
   DOCUMENT_EXPORT_CHANNELS,
   type DocumentExportProgress,
@@ -461,7 +472,11 @@ const ripgrepAPI = {
 const uploaderAPI = {
   uploadImage: (req: unknown) => invoke('mt::uploader::upload', req),
   testPicgoApp: (picgoAppPath: string) => invoke('mt::uploader::test-picgo-app', picgoAppPath),
-  pickPicgoAppPath: () => invoke('mt::uploader::pick-picgo-app')
+  pickPicgoAppPath: () => invoke('mt::uploader::pick-picgo-app'),
+  testPiclist: (req: PicListTestRequest) => invoke('mt::uploader::test-piclist', req),
+  checkPiclist: (req: PicListTestRequest) => invoke('mt::uploader::check-piclist', req),
+  testCustomCli: (req: CustomCliTestRequest) => invoke('mt::uploader::test-custom-cli', req),
+  pickExecutable: (req?: PickExecutableRequest) => invoke('mt::uploader::pick-executable', req)
 }
 
 const documentIntelligenceAPI = {
@@ -621,6 +636,15 @@ const imageExportAPI = {
   exportLongPng: (request: ImageExportRequest) => invoke('mt::export-long-png', request)
 }
 
+const imageLocalizeAPI = {
+  localizeRemote: (request: LocalizeRemoteImageRequest) =>
+    invoke(IMAGE_LOCALIZE_CHANNELS.localizeRemote, request),
+  readLocalForBase64: (request: ReadLocalImageForBase64Request) =>
+    invoke(IMAGE_LOCALIZE_CHANNELS.readLocalForBase64, request),
+  extractBase64: (request: ExtractBase64ImageRequest) =>
+    invoke(IMAGE_LOCALIZE_CHANNELS.extractBase64, request)
+}
+
 const documentExportAPI = {
   checkPandoc: () => invoke(DOCUMENT_EXPORT_CHANNELS.checkPandoc),
   run: (request: DocumentExportRequest) => invoke(DOCUMENT_EXPORT_CHANNELS.run, request),
@@ -753,6 +777,7 @@ exposeBridgeEntries(
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
+    ['imageLocalize', imageLocalizeAPI],
     ['documentExport', documentExportAPI],
     ['citation', citationAPI],
     ['cli', cliAPI],

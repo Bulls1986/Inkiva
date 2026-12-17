@@ -19,8 +19,37 @@
     "description": "The current image uploader",
     "type": "string"
   },
+  "cliScript": {
+    "description": "Legacy CLI script path for image upload.",
+    "type": "string"
+  },
+  "cliCommand": {
+    "description": "Custom CLI uploader executable path.",
+    "type": "string"
+  },
+  "cliArgs": {
+    "description": "Custom CLI uploader argument template tokens.",
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "picgoAppPath": {
     "description": "The PicGo App executable path.",
+    "type": "string"
+  },
+  "piclistMode": {
+    "description": "PicList invocation mode (http or cli).",
+    "enum": ["http", "cli"]
+  },
+  "piclistPort": {
+    "description": "PicList local HTTP server port.",
+    "type": "number",
+    "minimum": 1,
+    "maximum": 65535
+  },
+  "piclistAppPath": {
+    "description": "The PicList App or CLI executable path.",
     "type": "string"
   }
 }

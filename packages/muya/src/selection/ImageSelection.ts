@@ -195,6 +195,33 @@ class ImageSelection {
             return;
         }
 
+        const blockedPlaceholder = isHTMLElement(target)
+            ? target.closest<HTMLElement>('.mu-image-blocked-placeholder')
+            : null;
+        if (blockedPlaceholder && imageWrapper.classList.contains('mu-image-blocked')) {
+            if (this._muya.options?.readOnly) {
+                eventCenter.emit('readonly-blocked', { source: 'image-selection' });
+                return;
+            }
+            const imageContainer = imageWrapper.querySelector(
+                `.${CLASS_NAMES.MU_IMAGE_CONTAINER}`,
+            );
+            const rect = (imageContainer ?? blockedPlaceholder).getBoundingClientRect();
+            const reference = {
+                getBoundingClientRect: () => rect,
+                width: imageWrapper.offsetWidth,
+                height: imageWrapper.offsetHeight,
+            };
+            eventCenter.emit('muya-transformer', { reference: null });
+            eventCenter.emit('muya-image-toolbar', {
+                block: contentBlock,
+                reference,
+                imageInfo,
+            });
+            this._selection.selectImage(Object.assign({}, imageInfo, { block: contentBlock }));
+            return;
+        }
+
         if (
             imageWrapper.classList.contains(CLASS_NAMES.MU_EMPTY_IMAGE)
             || imageWrapper.classList.contains(CLASS_NAMES.MU_IMAGE_FAIL)

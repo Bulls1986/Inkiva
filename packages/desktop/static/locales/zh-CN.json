@@ -1061,12 +1061,48 @@
         "scriptConfigSaved": "脚本配置已保存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 脚本"
+          "cliScript": "自定义 CLI 命令",
+          "piclist": "PicList (CLI / HTTP 服务)"
         },
         "pleaseInstall": "请安装",
-        "scriptPath": "脚本路径"
+        "scriptPath": "脚本路径",
+        "browse": "浏览…",
+        "testUpload": "测试上传",
+        "copyStderr": "复制 stderr",
+        "copied": "已复制",
+        "testSucceeded": "上传测试成功（{ms}ms）",
+        "testFailed": "上传失败",
+        "testFailedExit": "上传失败（退出码 {code}）",
+        "testFailedTimeout": "上传超时（超过 30 秒限制）",
+        "piclist": {
+          "modeLabel": "调用模式",
+          "modeHttp": "PicList HTTP 服务",
+          "modeCli": "PicList CLI 可执行文件",
+          "portLabel": "本地服务端口",
+          "appPathLabel": "PicList 应用路径（可选，用于自动拉起）",
+          "cliPathLabel": "PicList CLI / 可执行文件路径",
+          "checking": "正在检测 PicList…",
+          "serverReady": "PicList HTTP 服务就绪",
+          "appFoundStandby": "已检测到 PicList 应用（待启动）",
+          "cliReady": "PicList 可执行文件就绪",
+          "notDetected": "未检测到 PicList"
+        },
+        "customCli": {
+          "title": "自定义 CLI 上传命令",
+          "executableLabel": "可执行文件路径",
+          "argsLabel": "参数模板（空格分隔，点击插入占位符）",
+          "securityHint": "安全说明：通过参数数组 spawn（shell: false）执行，严禁 shell 拼接防命令注入。"
+        }
       },
-      "defaultBehavior": "粘贴或拖拽图片到 Inkiva 后的默认行为"
+      "defaultBehavior": "粘贴或拖拽图片到 Inkiva 后的默认行为",
+      "webp": {
+        "title": "WebP 自动压缩",
+        "enable": "粘贴图片时自动压缩转 WebP",
+        "enableHint": "默认关闭；开启后将剪贴板 PNG/JPEG 转为轻量 WebP",
+        "qualityLabel": "压缩质量（Quality）",
+        "maxWidthLabel": "最大宽度限制（px，0 表示不缩放）",
+        "hint": "保留透明通道（Alpha），动图 GIF 与矢量 SVG 自动跳过防损毁，零外部二进制依赖。"
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1995,5 +2031,28 @@
     "compareWithFileCommand": "文件: 与其他文件对比…",
     "compareFileTooLarge": "所选文件超过 10 MB 对比大小上限。",
     "compareFileReadError": "无法读取所选文件进行对比。"
+  },
+  "image": {
+    "action": {
+      "edit": "编辑图片",
+      "localize": "远端图转存本地",
+      "toBase64": "转为 Base64",
+      "extractLocal": "还原为本地文件",
+      "resetWidth": "恢复原宽",
+      "delete": "删除图片"
+    },
+    "alert": {
+      "offlineGuardTitle": "离线零外联模式（BL-057）已开启",
+      "offlineGuard": "离线模式已开启，是否允许向 {host} 发起本次单图下载并转存本地？",
+      "allowOnce": "允许本次下载",
+      "bloatTitle": "大图体积膨胀提醒（> 512 KB）",
+      "bloatWarning": "当前图片为 {size}（超过 512 KB），转为 Base64 将使 Markdown 源码增加约 {estimated}，是否继续？",
+      "continueConvert": "仍要转换"
+    },
+    "feedback": {
+      "localized": "已转存本地路径：{path}",
+      "convertedBase64": "已将本地图片转为内嵌 Base64",
+      "extractedLocal": "已将 Base64 还原为本地文件：{path}"
+    }
   }
 }
