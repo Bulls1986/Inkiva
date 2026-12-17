@@ -186,6 +186,14 @@ describe('Wave 9E Engine 2 Extended Core (BL-117 SVG Whiteboard + BL-118 HTTP Li
     // SSRF guard blocks loopback, private LAN, and cloud metadata IPs unless explicitly allowlisted
     expect(validateHttpRequestUrl('http://127.0.0.1:8080/health')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })
     expect(validateHttpRequestUrl('http://[::1]:3000/api')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })
+    expect(validateHttpRequestUrl('http://[::ffff:127.0.0.1]/secret')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })
+    expect(validateHttpRequestUrl('http://[::ffff:169.254.169.254]/latest/meta-data/')).toMatchObject({
+      ok: false,
+      code: 'SSRF_BLOCKED'
+    })
+    expect(validateHttpRequestUrl('http://[::ffff:10.0.0.1]/')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })
+    expect(validateHttpRequestUrl('https://fc2.com/api')).toMatchObject({ ok: true })
+    expect(validateHttpRequestUrl('https://fdroid.org/repo')).toMatchObject({ ok: true })
     expect(validateHttpRequestUrl('http://169.254.169.254/latest/meta-data')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })
     expect(validateHttpRequestUrl('http://10.0.0.5/internal')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })
     expect(validateHttpRequestUrl('http://172.16.5.4/internal')).toMatchObject({ ok: false, code: 'SSRF_BLOCKED' })

@@ -142,6 +142,16 @@ function isPrivateOrMetadataIpv4(octets: [number, number, number, number]): bool
   return false
 }
 
+function parseIpv4MappedSuffix(suffix: string): [number, number, number, number] | null {
+  const dotted = parseIpv4Bytes(suffix)
+  if (dotted) return dotted
+  const hexPair = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(suffix)
+  if (!hexPair) return null
+  const hi = Number.parseInt(hexPair[1], 16)
+  const lo = Number.parseInt(hexPair[2], 16)
+  return [(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff]
+}
+
 function classifyHostname(rawHost: string): {
   isLoopback: boolean
   isPrivateOrMetadata: boolean
@@ -159,16 +169,21 @@ function classifyHostname(rawHost: string): {
   if (stripped === '::1') {
     return { isLoopback: true, isPrivateOrMetadata: true }
   }
-  if (stripped === '::' || stripped.startsWith('fe80:') || stripped.startsWith('fc') || stripped.startsWith('fd')) {
+  if (
+    stripped === '::' ||
+    stripped.startsWith('fe80:') ||
+    (stripped.includes(':') && (stripped.startsWith('fc') || stripped.startsWith('fd')))
+  ) {
     return { isLoopback: false, isPrivateOrMetadata: true }
   }
   if (stripped.startsWith('::ffff:')) {
-    const mappedV4 = parseIpv4Bytes(stripped.slice('::ffff:'.length))
-    if (mappedV4) {
-      return {
-        isLoopback: isLoopbackIpv4(mappedV4),
-        isPrivateOrMetadata: isPrivateOrMetadataIpv4(mappedV4)
-      }
+    const mappedV4 = parseIpv4MappedSuffix(stripped.slice('::ffff:'.length))
+    if (!mappedV4) {
+      return { isLoopback: false, isPrivateOrMetadata: true }
+    }
+    return {
+      isLoopback: isLoopbackIpv4(mappedV4),
+      isPrivateOrMetadata: isPrivateOrMetadataIpv4(mappedV4)
     }
   }
   const v4 = parseIpv4Bytes(stripped)
