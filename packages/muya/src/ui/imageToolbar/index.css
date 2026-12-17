@@ -107,3 +107,29 @@
 
     background: var(--interaction-selection);
 }
+
+.mu-image-toolbar li.item.localize,
+.mu-image-toolbar li.item.extract-local {
+    color: var(--color-accent-text, var(--theme-color));
+}
+
+.mu-image-toolbar li.item.localize,
+.mu-image-toolbar li.item.to-base64,
+.mu-image-toolbar li.item.extract-local {
+    margin-left: 9px;
+}
+
+.mu-image-toolbar li.item.localize::before,
+.mu-image-toolbar li.item.to-base64::before,
+.mu-image-toolbar li.item.extract-local::before {
+    position: absolute;
+    top: 6px;
+    left: -6px;
+
+    width: 1px;
+    height: 16px;
+
+    background: var(--interaction-border);
+
+    content: '';
+}

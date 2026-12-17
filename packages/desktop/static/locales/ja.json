@@ -31,7 +31,8 @@
       "preferences": "環境設定",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "ポータブルアーカイブ (.zip)..."
+      "exportPortableZip": "ポータブルアーカイブ (.zip)...",
+      "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…"
     },
     "edit": {
       "edit": "編集",
@@ -176,7 +177,8 @@
       "paste": "貼り付け",
       "rename": "名前を変更",
       "moveToTrash": "ゴミ箱に移動",
-      "showInFolder": "フォルダで表示"
+      "showInFolder": "フォルダで表示",
+      "bookExport": "1冊に結合してエクスポート…"
     },
     "tabs": {
       "close": "閉じる",
@@ -237,6 +239,11 @@
       "search": "検索",
       "toc": "目次",
       "settings": "設定"
+    },
+    "favorites": {
+      "title": "お気に入り",
+      "add": "お気に入りに追加",
+      "remove": "お気に入りから削除"
     }
   },
   "commandPalette": {
@@ -643,16 +650,52 @@
         "scriptConfigSaved": "スクリプト設定が保存されました",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLIスクリプト"
+          "cliScript": "CLIスクリプト",
+          "piclist": "PicList (CLI / HTTP サーバー)"
         },
         "pleaseInstall": "インストールしてください",
         "scriptPath": "スクリプトパス",
         "picgoDetection": "PicGo検出",
         "lastSuccessTime": "最後の成功時刻",
         "neverDetected": "検出されたことがない",
-        "neverSuccessful": "成功したことがない"
+        "neverSuccessful": "成功したことがない",
+        "browse": "参照…",
+        "testUpload": "テストアップロード",
+        "copyStderr": "stderr をコピー",
+        "copied": "コピーしました",
+        "testSucceeded": "アップロードテスト成功（{ms}ms）",
+        "testFailed": "アップロード失敗",
+        "testFailedExit": "アップロード失敗（終了コード {code}）",
+        "testFailedTimeout": "アップロードがタイムアウトしました（30秒上限）",
+        "piclist": {
+          "modeLabel": "呼び出しモード",
+          "modeHttp": "PicList HTTP サーバー",
+          "modeCli": "PicList CLI 実行ファイル",
+          "portLabel": "ローカルポート",
+          "appPathLabel": "PicList アプリパス（任意・自動起動用）",
+          "cliPathLabel": "PicList CLI / 実行ファイルパス",
+          "checking": "PicList を確認中…",
+          "serverReady": "PicList HTTP サーバー準備完了",
+          "appFoundStandby": "PicList アプリ検出済み（待機中）",
+          "cliReady": "PicList 実行ファイル準備完了",
+          "notDetected": "PicList が見つかりません"
+        },
+        "customCli": {
+          "title": "カスタム CLI アップロードコマンド",
+          "executableLabel": "実行ファイルパス",
+          "argsLabel": "引数テンプレート（空白区切り、チップをクリックして挿入）",
+          "securityHint": "セキュリティ注意：シェル連結を使わず、引数配列 spawn (shell: false) で安全に実行します。"
+        }
       },
-      "defaultBehavior": "Inkivaに画像を貼り付けまたはドラッグした後のデフォルト動作"
+      "defaultBehavior": "Inkivaに画像を貼り付けまたはドラッグした後のデフォルト動作",
+      "webp": {
+        "title": "WebP 自動圧縮",
+        "enable": "貼り付け画像を自動で WebP に圧縮",
+        "enableHint": "初期設定はオフ。PNG/JPEG を軽量な WebP に変換します",
+        "qualityLabel": "圧縮品質",
+        "maxWidthLabel": "最大幅（px、0 でリサイズなし）",
+        "hint": "透過チャンネルを保持し、アニメーション GIF とベクター SVG は自動的にスキップします。"
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -804,7 +847,8 @@
       "zoom": "ズーム",
       "exportFileDocx": "Word (.docx) としてエクスポート",
       "exportFileOdt": "OpenDocument (.odt) としてエクスポート",
-      "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート"
+      "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート",
+      "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1081,6 +1125,29 @@
       "closeBtn": "閉じる"
     }
   },
+  "image": {
+    "action": {
+      "edit": "画像を編集",
+      "localize": "ローカルに保存",
+      "toBase64": "Base64 に変換",
+      "extractLocal": "ローカルファイルに書き出す",
+      "resetWidth": "元の幅に戻す",
+      "delete": "画像を削除"
+    },
+    "alert": {
+      "offlineGuardTitle": "オフライン保護モード有効",
+      "offlineGuard": "オフラインモードが有効です。{host} から今回のみダウンロードを許可しますか？",
+      "allowOnce": "今回のみ許可",
+      "bloatTitle": "大容量画像の警告（> 512 KB）",
+      "bloatWarning": "画像サイズは {size} です。Base64 に変換すると Markdown が約 {estimated} 増加します。続行しますか？",
+      "continueConvert": "このまま変換"
+    },
+    "feedback": {
+      "localized": "ローカルに保存しました: {path}",
+      "convertedBase64": "画像を Base64 に変換しました",
+      "extractedLocal": "Base64 画像を書き出しました: {path}"
+    }
+  },
   "git": {
     "gutter": {
       "modified": "Modified",
@@ -1107,6 +1174,48 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "export": {
+    "book": {
+      "title": "1冊に結合してエクスポート (PDF / EPUB)",
+      "summary": "{chapters} 章 · {words} 語",
+      "chaptersLabel": "章の選択と並び替え（ドラッグまたは移動）",
+      "chooseFolder": "フォルダを選択…",
+      "addFiles": "ファイルを追加…",
+      "selectAll": "すべて選択",
+      "invertSelection": "選択反転",
+      "scanning": "Markdown ファイルをスキャン中…",
+      "emptyChapters": "フォルダを選択するか、Markdown ファイルを追加してください。",
+      "moveUp": "上へ",
+      "moveDown": "下へ",
+      "removeChapter": "削除",
+      "formatLabel": "エクスポート形式",
+      "bookTitleLabel": "書名（タイトル）",
+      "bookTitlePlaceholder": "書名を入力",
+      "authorLabel": "著者",
+      "authorPlaceholder": "著者名（任意）",
+      "languageLabel": "言語",
+      "coverOption": "表紙・タイトルページを含める",
+      "toc": "統合目次 (TOC) を自動生成",
+      "pageBreak": "章の間に改ページを挿入",
+      "pandocMissingTitle": "Pandoc 未検出（内蔵軽量 EPUB 3 出力が利用可能）",
+      "pandocMissingBody": "軽量性のため Pandoc は同梱されていません。内蔵 EPUB 3 コンテナですぐに書き出すか、Pandoc をインストールできます。",
+      "installPandoc": "Pandoc をインストール",
+      "recheckPandoc": "再検出",
+      "checkingPandoc": "確認中…",
+      "stagePreparing": "章を準備中…",
+      "stageRendering": "PDF を生成中…",
+      "stagePackaging": "パッケージ化中…",
+      "stageDone": "完了",
+      "stageCancelled": "キャンセル",
+      "exportSuccess": "ブックのエクスポートが完了しました",
+      "exportFailed": "ブックのエクスポートに失敗しました",
+      "showInFolder": "フォルダに表示",
+      "footerHint": "相対画像パスと重複見出しアンカーを自動正規化（元ファイルは読み取り専用）",
+      "cancel": "キャンセル",
+      "close": "閉じる",
+      "exportButton": "1冊として書き出す…"
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "読み取り専用 (OS)",

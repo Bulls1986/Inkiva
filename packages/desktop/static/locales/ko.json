@@ -31,7 +31,8 @@
       "preferences": "환경설정",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "포터블 아카이브 (.zip)..."
+      "exportPortableZip": "포터블 아카이브 (.zip)...",
+      "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…"
     },
     "edit": {
       "edit": "편집",
@@ -176,7 +177,8 @@
       "paste": "붙여넣기",
       "rename": "이름 바꾸기",
       "moveToTrash": "휴지통으로 이동",
-      "showInFolder": "폴더에서 보기"
+      "showInFolder": "폴더에서 보기",
+      "bookExport": "한 권으로 병합 내보내기…"
     },
     "tabs": {
       "close": "닫기",
@@ -237,6 +239,11 @@
       "search": "검색",
       "toc": "목차",
       "settings": "설정"
+    },
+    "favorites": {
+      "title": "즐겨찾기",
+      "add": "즐겨찾기에 추가",
+      "remove": "즐겨찾기에서 제거"
     }
   },
   "commandPalette": {
@@ -643,16 +650,52 @@
         "scriptConfigSaved": "스크립트 구성 저장됨",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 스크립트"
+          "cliScript": "CLI 스크립트",
+          "piclist": "PicList (CLI / HTTP 서버)"
         },
         "pleaseInstall": "설치하세요",
         "scriptPath": "스크립트 경로",
         "picgoDetection": "PicGo 감지",
         "lastSuccessTime": "마지막 성공 시간",
         "neverDetected": "감지된 적 없음",
-        "neverSuccessful": "성공한 적 없음"
+        "neverSuccessful": "성공한 적 없음",
+        "browse": "찾아보기…",
+        "testUpload": "업로드 테스트",
+        "copyStderr": "stderr 복사",
+        "copied": "복사됨",
+        "testSucceeded": "업로드 테스트 성공 ({ms}ms)",
+        "testFailed": "업로드 실패",
+        "testFailedExit": "업로드 실패 (종료 코드 {code})",
+        "testFailedTimeout": "업로드 시간 초과 (30초 제한)",
+        "piclist": {
+          "modeLabel": "호출 모드",
+          "modeHttp": "PicList HTTP 서버",
+          "modeCli": "PicList CLI 실행 파일",
+          "portLabel": "로컬 서버 포트",
+          "appPathLabel": "PicList 앱 경로 (선택 사항, 자동 실행)",
+          "cliPathLabel": "PicList CLI / 실행 파일 경로",
+          "checking": "PicList 확인 중…",
+          "serverReady": "PicList HTTP 서버 준비됨",
+          "appFoundStandby": "PicList 앱 감지됨 (대기 중)",
+          "cliReady": "PicList 실행 파일 준비됨",
+          "notDetected": "PicList를 찾을 수 없음"
+        },
+        "customCli": {
+          "title": "사용자 지정 CLI 업로드 명령",
+          "executableLabel": "실행 파일 경로",
+          "argsLabel": "인수 템플릿 (공백 구분, 칩 클릭으로 삽입)",
+          "securityHint": "보안 안내: 셸 문자열 결합 없이 인수 배열 spawn (shell: false)으로 안전하게 실행됩니다."
+        }
       },
-      "defaultBehavior": "이미지를 Inkiva에 붙여넣거나 드래그한 후의 기본 동작"
+      "defaultBehavior": "이미지를 Inkiva에 붙여넣거나 드래그한 후의 기본 동작",
+      "webp": {
+        "title": "WebP 자동 압축",
+        "enable": "붙여넣은 이미지를 WebP로 자동 압축",
+        "enableHint": "기본값 꺼짐; PNG/JPEG를 가벼운 WebP로 변환합니다",
+        "qualityLabel": "압축 품질",
+        "maxWidthLabel": "최대 너비 (px, 0 = 크기 조절 안 함)",
+        "hint": "알파 투명 채널을 유지하며 애니메이션 GIF 및 벡터 SVG는 자동으로 건너뜁니다."
+      }
     },
     "markdown": {
       "title": "마크다운",
@@ -804,7 +847,8 @@
       "zoom": "확대/축소",
       "exportFileDocx": "Word (.docx)로 내보내기",
       "exportFileOdt": "OpenDocument (.odt)로 내보내기",
-      "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기"
+      "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기",
+      "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1081,6 +1125,29 @@
       "closeBtn": "확인"
     }
   },
+  "image": {
+    "action": {
+      "edit": "이미지 편집",
+      "localize": "로컬에 저장",
+      "toBase64": "Base64로 변환",
+      "extractLocal": "로컬 파일로 추출",
+      "resetWidth": "원래 너비로 복원",
+      "delete": "이미지 삭제"
+    },
+    "alert": {
+      "offlineGuardTitle": "오프라인 보호 모드 활성화됨",
+      "offlineGuard": "오프라인 모드가 켜져 있습니다. {host}에서 이번 한 번 다운로드를 허용할까요?",
+      "allowOnce": "이번만 허용",
+      "bloatTitle": "대용량 이미지 경고 (> 512 KB)",
+      "bloatWarning": "이미지 크기가 {size}입니다. Base64로 변환하면 Markdown 크기가 약 {estimated} 증가합니다. 계속할까요?",
+      "continueConvert": "계속 변환"
+    },
+    "feedback": {
+      "localized": "이미지를 로컬에 저장했습니다: {path}",
+      "convertedBase64": "이미지를 Base64로 변환했습니다",
+      "extractedLocal": "Base64 이미지를 추출했습니다: {path}"
+    }
+  },
   "git": {
     "gutter": {
       "modified": "Modified",
@@ -1107,6 +1174,48 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "export": {
+    "book": {
+      "title": "한 권으로 병합 내보내기 (PDF / EPUB)",
+      "summary": "{chapters}장 · {words}단어",
+      "chaptersLabel": "장 선택 및 순서 (드래그 또는 이동)",
+      "chooseFolder": "폴더 선택…",
+      "addFiles": "파일 추가…",
+      "selectAll": "전체 선택",
+      "invertSelection": "선택 반전",
+      "scanning": "Markdown 파일 스캔 중…",
+      "emptyChapters": "폴더를 선택하거나 Markdown 파일을 추가하세요.",
+      "moveUp": "위로",
+      "moveDown": "아래로",
+      "removeChapter": "제거",
+      "formatLabel": "내보내기 형식",
+      "bookTitleLabel": "책 제목",
+      "bookTitlePlaceholder": "제목 입력",
+      "authorLabel": "저자",
+      "authorPlaceholder": "저자 이름(선택)",
+      "languageLabel": "언어",
+      "coverOption": "표지 / 제목 페이지 포함",
+      "toc": "통합 목차(TOC) 자동 생성",
+      "pageBreak": "장 사이 페이지 나누기 삽입",
+      "pandocMissingTitle": "Pandoc 미설치 (내장 경량 EPUB 3 사용 가능)",
+      "pandocMissingBody": "경량 설치를 위해 Pandoc이 내장되어 있지 않습니다. 내장 EPUB 3 빌더로 바로 내보내거나 Pandoc을 설치할 수 있습니다.",
+      "installPandoc": "Pandoc 설치",
+      "recheckPandoc": "다시 확인",
+      "checkingPandoc": "확인 중…",
+      "stagePreparing": "장 준비 중…",
+      "stageRendering": "PDF 렌더링 중…",
+      "stagePackaging": "패키징 중…",
+      "stageDone": "완료",
+      "stageCancelled": "취소됨",
+      "exportSuccess": "책 내보내기 완료",
+      "exportFailed": "책 내보내기 실패",
+      "showInFolder": "폴더에서 보기",
+      "footerHint": "상대 이미지 경로 및 중복 제목 앵커 자동 정규화 (원본 읽기 전용)",
+      "cancel": "취소",
+      "close": "닫기",
+      "exportButton": "한 권으로 내보내기…"
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "읽기 전용 (OS)",

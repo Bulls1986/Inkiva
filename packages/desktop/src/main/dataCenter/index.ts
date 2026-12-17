@@ -7,7 +7,11 @@ import log from 'electron-log'
 import { ensureDirSync } from 'common/filesystem'
 import { IMAGE_EXTENSIONS } from 'common/filesystem/paths'
 import { TypedEmitter } from '@shared/types/typedEmitter'
-import { getDefaultPicgoAppPath } from '../ipc/picgoApp'
+import {
+  PICLIST_DEFAULT_PORT,
+  getDefaultPicgoAppPath,
+  getDefaultPiclistAppPath
+} from '../ipc/picgoApp'
 
 const DATA_CENTER_NAME = 'dataCenter'
 
@@ -58,7 +62,13 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
       webImages: [],
       cloudImages: [],
       currentUploader: 'picgoApp',
-      picgoAppPath: getDefaultPicgoAppPath()
+      picgoAppPath: getDefaultPicgoAppPath(),
+      cliScript: '',
+      cliCommand: '',
+      cliArgs: [],
+      piclistMode: 'http',
+      piclistPort: PICLIST_DEFAULT_PORT,
+      piclistAppPath: getDefaultPiclistAppPath()
     }
 
     if (!hasDataCenterFile) {
@@ -70,7 +80,7 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
       if (stored === 'none' || stored === 'github' || stored === 'picgo') {
         // PicGo App is the supported desktop-first path. Migrate the old
         // PicGo Core default, while preserving an explicitly selected CLI
-        // script or any future uploader value.
+        // script, PicList, or any future uploader value.
         store.set('currentUploader', 'picgoApp')
       }
 
@@ -78,6 +88,22 @@ class DataCenter extends TypedEmitter<DataCenterEvents> {
       // uploader introduced after the original uploader settings.
       if (typeof store.get('picgoAppPath') !== 'string') {
         store.set('picgoAppPath', getDefaultPicgoAppPath())
+      }
+      if (typeof store.get('cliCommand') !== 'string') {
+        const legacyScript = store.get('cliScript')
+        store.set('cliCommand', typeof legacyScript === 'string' ? legacyScript : '')
+      }
+      if (!Array.isArray(store.get('cliArgs'))) {
+        store.set('cliArgs', [])
+      }
+      if (typeof store.get('piclistMode') !== 'string') {
+        store.set('piclistMode', 'http')
+      }
+      if (typeof store.get('piclistPort') !== 'number') {
+        store.set('piclistPort', PICLIST_DEFAULT_PORT)
+      }
+      if (typeof store.get('piclistAppPath') !== 'string') {
+        store.set('piclistAppPath', getDefaultPiclistAppPath())
       }
     }
 

@@ -13,6 +13,14 @@ import type {
   RipgrepRequest,
   RipgrepStartResult
 } from '@shared/types/ipc'
+import type {
+  ExtractBase64ImageRequest,
+  ExtractBase64ImageResult,
+  LocalizeRemoteImageRequest,
+  LocalizeRemoteImageResult,
+  ReadLocalImageForBase64Request,
+  ReadLocalImageForBase64Result
+} from '@shared/types/imageLocalize'
 import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 import type {
@@ -89,6 +97,13 @@ import type {
   PdfPreviewSaveResponse,
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
+import type {
+  CustomCliTestRequest,
+  PicListStatusResult,
+  PicListTestRequest,
+  PickExecutableRequest,
+  UploaderTestResult
+} from '@shared/types/uploader'
 import type { UpdateStatus } from '@shared/types/update'
 import type {
   HtmlExportInspectRequest,
@@ -102,6 +117,16 @@ import type {
   BatchExportScanResult,
   BatchExportStartRequest
 } from '@shared/types/batchExport'
+import type {
+  BookExportFileEntry,
+  BookExportPickSaveRequest,
+  BookExportProgress,
+  BookExportRenderRequest,
+  BookExportRenderResponse,
+  BookExportResult,
+  BookExportScanResult,
+  BookExportStartRequest
+} from '@shared/types/bookExport'
 import type {
   CssSnippetImportResult,
   CssSnippetItem,
@@ -120,6 +145,10 @@ import type {
   PandocStatusResult
 } from '@shared/types/documentExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
+import type {
+  SidebarWorkspaceStateEntry,
+  SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
 import type {
   CompareFileReadResult,
   ComparePairReadResult,
@@ -340,6 +369,10 @@ declare global {
     uploadImage(req: unknown): Promise<unknown>
     testPicgoApp(picgoAppPath: string): Promise<string>
     pickPicgoAppPath(): Promise<string>
+    testPiclist(req: PicListTestRequest): Promise<UploaderTestResult>
+    checkPiclist(req: PicListTestRequest): Promise<PicListStatusResult>
+    testCustomCli(req: CustomCliTestRequest): Promise<UploaderTestResult>
+    pickExecutable(req?: PickExecutableRequest): Promise<string>
   }
 
   interface FontsAPI {
@@ -429,6 +462,19 @@ declare global {
     respondRender(response: BatchExportRenderResponse): void
   }
 
+  interface BookExportAPI {
+    scan(dirPath: string): Promise<BookExportScanResult>
+    pickFolder(): Promise<string | null>
+    pickFiles(): Promise<BookExportFileEntry[]>
+    pickSaveTarget(request: BookExportPickSaveRequest): Promise<string | null>
+    start(request: BookExportStartRequest): Promise<BookExportResult>
+    cancel(jobId: string): Promise<boolean>
+    showItemInFolder(filePath: string): Promise<boolean>
+    onProgress(listener: (progress: BookExportProgress) => void): () => void
+    onRenderRequest(listener: (request: BookExportRenderRequest) => void): () => void
+    respondRender(response: BookExportRenderResponse): void
+  }
+
   interface CssSnippetsAPI {
     list(): Promise<CssSnippetItem[]>
     save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
@@ -452,6 +498,12 @@ declare global {
       options: ImageExportRequest['options']
     }): Promise<ImageExportEstimate>
     exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
+  }
+
+  interface ImageLocalizeAPI {
+    localizeRemote(request: LocalizeRemoteImageRequest): Promise<LocalizeRemoteImageResult>
+    readLocalForBase64(request: ReadLocalImageForBase64Request): Promise<ReadLocalImageForBase64Result>
+    extractBase64(request: ExtractBase64ImageRequest): Promise<ExtractBase64ImageResult>
   }
 
   interface DocumentExportAPI {
@@ -502,6 +554,16 @@ declare global {
     nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) => void
   }
 
+  interface SidebarStateAPI {
+    load(workspaceRoot?: string | null): Promise<SidebarWorkspaceStateEntry | null>
+    save(
+      workspaceRoot: string | null,
+      input: SidebarWorkspaceStateSaveInput
+    ): Promise<SidebarWorkspaceStateEntry | null>
+    saveSync(workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput): boolean
+    clear(workspaceRoot?: string | null): Promise<boolean>
+  }
+
   interface GitAPI {
     probeRepo(dirPath?: string | null): Promise<GitRepoInfo>
     getStatus(dirPath?: string | null): Promise<GitStatusResult>
@@ -528,13 +590,16 @@ declare global {
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
     batchExport: BatchExportAPI
+    bookExport: BookExportAPI
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
+    imageLocalize: ImageLocalizeAPI
     documentExport: DocumentExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    sidebarState: SidebarStateAPI
     git: GitAPI
     process: ProcessShim
     rgPath: string

@@ -544,7 +544,8 @@ blockquote .mu-hide.mu-math > .mu-math-render {
 }
 
 .mu-inline-image.mu-image-success.mu-inline-image-selected .mu-image-container {
-    outline: 2px solid var(--interaction-selection);
+    border-radius: var(--radius-md, 6px);
+    outline: 1px solid var(--border-focus, var(--interaction-selection));
     outline-offset: 2px;
 }
 

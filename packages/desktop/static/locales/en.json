@@ -39,7 +39,8 @@
       "preferences": "Preferences",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "Portable Archive (.zip)..."
+      "exportPortableZip": "Portable Archive (.zip)...",
+      "bookExport": "Merge & Export Book (PDF / EPUB)…"
     },
     "edit": {
       "edit": "Edit",
@@ -275,7 +276,8 @@
       "rename": "Rename",
       "moveToTrash": "Move To Trash",
       "showInFolder": "Show In Folder",
-      "toggleHiddenFiles": "Toggle Show Hidden Files and Folders"
+      "toggleHiddenFiles": "Toggle Show Hidden Files and Folders",
+      "bookExport": "Merge & Export Book…"
     },
     "tabs": {
       "close": "Close",
@@ -481,6 +483,11 @@
       "documentIntelligence": "Links & History",
       "documentIntelligenceShort": "Links",
       "settings": "Settings"
+    },
+    "favorites": {
+      "title": "Favorites",
+      "add": "Add to Favorites",
+      "remove": "Remove from Favorites"
     }
   },
   "commandPalette": {
@@ -1064,12 +1071,48 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Script"
+          "cliScript": "CLI Script",
+          "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
-        "scriptPath": "Script path"
+        "scriptPath": "Script path",
+        "browse": "Browse...",
+        "testUpload": "Test Upload",
+        "copyStderr": "Copy stderr",
+        "copied": "Copied",
+        "testSucceeded": "Upload test succeeded ({ms}ms)",
+        "testFailed": "Upload failed",
+        "testFailedExit": "Upload failed (exit code {code})",
+        "testFailedTimeout": "Upload timed out (30s limit)",
+        "piclist": {
+          "modeLabel": "Invocation Mode",
+          "modeHttp": "PicList HTTP Server",
+          "modeCli": "PicList CLI Executable",
+          "portLabel": "Local Server Port",
+          "appPathLabel": "PicList App Path (optional, for auto-launch)",
+          "cliPathLabel": "PicList CLI / Executable Path",
+          "checking": "Checking PicList...",
+          "serverReady": "PicList HTTP server ready",
+          "appFoundStandby": "PicList App found (standby)",
+          "cliReady": "PicList executable ready",
+          "notDetected": "PicList not detected"
+        },
+        "customCli": {
+          "title": "Custom CLI Upload Command",
+          "executableLabel": "Executable Path",
+          "argsLabel": "Arguments Template (space-separated, click chip to insert placeholder)",
+          "securityHint": "Security notice: executed via argument array with spawn (shell: false), never shell string concatenation."
+        }
       },
-      "defaultBehavior": "The default behavior after pasting or dragging the image to Inkiva"
+      "defaultBehavior": "The default behavior after pasting or dragging the image to Inkiva",
+      "webp": {
+        "title": "WebP Auto-Compression",
+        "enable": "Auto-compress pasted images to WebP",
+        "enableHint": "Off by default; converts pasted PNG/JPEG into compact WebP",
+        "qualityLabel": "Compression Quality",
+        "maxWidthLabel": "Max Width (px, 0 = no resize)",
+        "hint": "Preserves alpha channel; animated GIF and vector SVG are automatically skipped."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1258,7 +1301,8 @@
       "zoom": "Zoom",
       "exportFileDocx": "Export as Word (.docx)",
       "exportFileOdt": "Export as OpenDocument (.odt)",
-      "exportFilePortableZip": "Export as Portable Archive (.zip)"
+      "exportFilePortableZip": "Export as Portable Archive (.zip)",
+      "exportFileBook": "File: Merge & Export Book (PDF / EPUB)…"
     },
     "edit": {
       "undo": "Undo",
@@ -1946,6 +1990,29 @@
       "closeBtn": "Got it"
     }
   },
+  "image": {
+    "action": {
+      "edit": "Edit Image",
+      "localize": "Download to Local",
+      "toBase64": "Convert to Base64",
+      "extractLocal": "Extract to Local File",
+      "resetWidth": "Reset Width",
+      "delete": "Remove Image"
+    },
+    "alert": {
+      "offlineGuardTitle": "Offline Privacy Mode Active",
+      "offlineGuard": "Offline mode is active. Allow a one-time download for {host}?",
+      "allowOnce": "Allow Once",
+      "bloatTitle": "Large Image Bloat Warning (> 512 KB)",
+      "bloatWarning": "Image is {size} (> 512 KB). Converting to Base64 will expand Markdown by ~{estimated}. Continue?",
+      "continueConvert": "Convert Anyway"
+    },
+    "feedback": {
+      "localized": "Saved remote image locally to {path}",
+      "convertedBase64": "Converted image to inline Base64",
+      "extractedLocal": "Extracted Base64 image to {path}"
+    }
+  },
   "git": {
     "gutter": {
       "modified": "Modified",
@@ -1972,6 +2039,48 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "export": {
+    "book": {
+      "title": "Merge & Export Book (PDF / EPUB)",
+      "summary": "{chapters} chapters · {words} words",
+      "chaptersLabel": "Chapters & Order (Drag or Move)",
+      "chooseFolder": "Choose Folder…",
+      "addFiles": "Add Files…",
+      "selectAll": "Select All",
+      "invertSelection": "Invert",
+      "scanning": "Scanning Markdown files…",
+      "emptyChapters": "Open or choose a folder with Markdown files, or add files manually.",
+      "moveUp": "Move Up",
+      "moveDown": "Move Down",
+      "removeChapter": "Remove",
+      "formatLabel": "Export Format",
+      "bookTitleLabel": "Book Title",
+      "bookTitlePlaceholder": "Enter book title",
+      "authorLabel": "Author",
+      "authorPlaceholder": "Author name (optional)",
+      "languageLabel": "Language",
+      "coverOption": "Include Cover / Title Page",
+      "toc": "Generate Master TOC",
+      "pageBreak": "Page Break Between Chapters",
+      "pandocMissingTitle": "Pandoc Not Detected (Using Lightweight Built-in EPUB 3)",
+      "pandocMissingBody": "Inkiva keeps the installer lightweight without bundling Pandoc. You can export immediately with the built-in EPUB 3 container, or install Pandoc for enhanced typography.",
+      "installPandoc": "Install Pandoc",
+      "recheckPandoc": "Recheck",
+      "checkingPandoc": "Checking…",
+      "stagePreparing": "Preparing chapters…",
+      "stageRendering": "Rendering PDF pages…",
+      "stagePackaging": "Packaging book…",
+      "stageDone": "Completed",
+      "stageCancelled": "Cancelled",
+      "exportSuccess": "Book exported successfully",
+      "exportFailed": "Book export failed",
+      "showInFolder": "Show in Folder",
+      "footerHint": "Normalizes relative image paths & deduplicates heading anchors (source files remain read-only)",
+      "cancel": "Cancel",
+      "close": "Close",
+      "exportButton": "Export Book…"
+    }
   },
   "saveFailure": {
     "modalTitle": "Unable to Save File",

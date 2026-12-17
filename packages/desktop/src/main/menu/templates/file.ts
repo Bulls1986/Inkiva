@@ -221,6 +221,13 @@ export default function(
           }
         },
         {
+          id: 'bookExportMenuItem',
+          label: t('menu.file.bookExport'),
+          click(_menuItem, browserWindow) {
+            actions.openBookExport(browserWindow as BrowserWindow | undefined)
+          }
+        },
+        {
           type: 'separator'
         },
         {

@@ -8,7 +8,7 @@ import type { Icon } from './config';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
 import { createOverlaySvgIcon } from '../utils/svgIcon';
-import icons from './config';
+import icons, { ASSET_ACTION_ICONS } from './config';
 import './index.css';
 
 const defaultOptions = {
@@ -65,12 +65,44 @@ export class ImageToolBar extends BaseFloat {
         });
     }
 
+    private _resolveVisibleIcons(): Icon[] {
+        const attrs: Record<string, string | undefined> = this._imageInfo?.token?.attrs ?? {};
+        const src = (attrs.src ?? '').trim();
+        const extra: Icon[] = [];
+
+        if (/^https?:\/\//i.test(src)) {
+            extra.push(ASSET_ACTION_ICONS.localize);
+        }
+        else if (/^data:image\//i.test(src)) {
+            extra.push(ASSET_ACTION_ICONS['extract-local']);
+        }
+        else if (src) {
+            extra.push(ASSET_ACTION_ICONS['to-base64']);
+        }
+
+        if (typeof attrs.width === 'string' && attrs.width.trim().length > 0) {
+            extra.push(ASSET_ACTION_ICONS['reset-width']);
+        }
+
+        if (extra.length === 0)
+            return this._icons;
+
+        const baseWithoutDelete = this._icons.slice(0, -1);
+        const deleteIcon = this._icons[this._icons.length - 1];
+        return [
+            ...baseWithoutDelete,
+            ...extra,
+            deleteIcon,
+        ];
+    }
+
     private _render() {
-        const { _icons: icons, _oldVNode: oldVNode, _toolbarContainer: toolbarContainer, _imageInfo: imageInfo } = this;
+        const { _oldVNode: oldVNode, _toolbarContainer: toolbarContainer, _imageInfo: imageInfo } = this;
         const { i18n } = this.muya;
         const { attrs } = imageInfo!.token;
         const dataAlign = attrs['data-align'];
-        const children = icons.map((i) => {
+        const visibleIcons = this._resolveVisibleIcons();
+        const children = visibleIcons.map((i) => {
             const iconWrapper = h('div.icon-wrapper', createOverlaySvgIcon(i.svg));
             let itemSelector = `li.item.${i.type}`;
 
@@ -142,6 +174,28 @@ export class ImageToolBar extends BaseFloat {
                     block: this._block,
                     reference,
                     imageInfo,
+                });
+
+                return this.hide();
+            }
+
+            case 'reset-width': {
+                this._block!.resetImageWidth(imageInfo!);
+                this.muya.eventCenter.emit('muya-transformer', {
+                    reference: null,
+                });
+
+                return this.hide();
+            }
+
+            case 'localize':
+            case 'to-base64':
+            case 'extract-local': {
+                this.muya.eventCenter.emit('image-asset-action', {
+                    action: item.type,
+                    block: this._block,
+                    imageInfo,
+                    reference: this._reference,
                 });
 
                 return this.hide();

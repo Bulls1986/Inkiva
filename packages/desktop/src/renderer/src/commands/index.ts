@@ -229,6 +229,13 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.export-file-book',
+        description: 'Merge & Export Book (PDF / EPUB)…',
+        execute: async() => {
+          bus.emit('open-book-export')
+        }
+      },
+      {
         id: 'file.export-file-again',
         execute: async() => {
           bus.emit('export-again')

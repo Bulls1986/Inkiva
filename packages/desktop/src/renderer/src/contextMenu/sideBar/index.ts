@@ -8,23 +8,32 @@ import {
   getRENAME,
   getDELETE,
   getShowInFolder,
+  getToggleFavorite,
   getToggleHiddenFiles,
-  getCompareWithFile
+  getCompareWithFile,
+  getBookExport
 } from './menuItems'
 import { popupContextMenu, type ContextMenuItem } from '../popupMenu'
 
-export interface SideBarContextOptions {
+export interface SidebarContextMenuOptions {
   isFile?: boolean
+  isFavorite?: boolean
   isMarkdown?: boolean
 }
 
 export const showContextMenu = (
   event: { clientX: number; clientY: number },
   hasPathCache: boolean,
-  options: SideBarContextOptions = {}
+  options: SidebarContextMenuOptions = {}
 ): void => {
-  const compareItem = getCompareWithFile()
-  compareItem.enabled = Boolean(options.isFile && options.isMarkdown !== false)
+  const pasteItem: ContextMenuItem = {
+    ...getPASTE(),
+    enabled: hasPathCache
+  }
+  const compareItem: ContextMenuItem = {
+    ...getCompareWithFile(),
+    enabled: Boolean(options.isFile && options.isMarkdown !== false)
+  }
 
   const contextItems: ContextMenuItem[] = [
     getNewFile(),
@@ -32,18 +41,16 @@ export const showContextMenu = (
     SEPARATOR,
     getCOPY(),
     getCUT(),
-    getPASTE(),
+    pasteItem,
     SEPARATOR,
     getRENAME(),
     getDELETE(),
     SEPARATOR,
+    ...(options.isFile ? [getToggleFavorite(Boolean(options.isFavorite)), SEPARATOR] : []),
     getShowInFolder(),
-    ...(options.isFile ? [compareItem] : []),
+    ...(options.isFile ? [compareItem] : [getBookExport()]),
     getToggleHiddenFiles()
   ]
-
-  // PASTE entry (index 5) toggles based on the cached source path.
-  contextItems[5].enabled = hasPathCache
 
   const items: ContextMenuItem[] = contextItems.map((item) => {
     if (!item || item.type === 'separator') return item

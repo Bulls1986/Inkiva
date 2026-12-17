@@ -94,6 +94,10 @@ export const ko = {
         'Edit Image': '이미지 편집',
         'Inline Image': '인라인 이미지',
         'Remove Image': '이미지 삭제',
+        'Download to Local': '로컬에 저장',
+        'Convert to Base64': 'Base64로 변환',
+        'Extract to Local File': '로컬 파일로 추출',
+        'Reset Width': '원래 너비로 복원',
         // ImageSelector
         'Select': '선택',
         'Embed link': '링크 삽입',
