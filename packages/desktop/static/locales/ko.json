@@ -199,7 +199,8 @@
       "rename": "이름 바꾸기",
       "copyPath": "경로 복사",
       "showInFolder": "폴더에서 보기"
-    }
+    },
+    "transformText": "텍스트 변환"
   },
   "search": {
     "searchPlaceholder": "검색",
@@ -628,6 +629,34 @@
         "autoCheck": "자동 확인",
         "autoNormalizeLineEndings": "열 때 줄 바꿈을 자동으로 LF로 정규화",
         "wrapCodeBlocks": "코드 블록 줄바꿈"
+      },
+      "snippets": {
+        "title": "사용자 지정 스니펫",
+        "searchPlaceholder": "Search snippets by trigger or template...",
+        "newButton": "+ 새 스니펫",
+        "variablesHint": "Available placeholders:",
+        "triggerLabel": "Trigger Keyword",
+        "triggerPlaceholder": "e.g. ;sig or ;meet",
+        "descriptionLabel": "Description (optional)",
+        "descriptionPlaceholder": "Short note for this snippet",
+        "templateLabel": "Template",
+        "templatePlaceholder": "Enter expansion text...",
+        "previewLabel": "Live Preview",
+        "cancel": "취소",
+        "save": "저장",
+        "edit": "편집",
+        "delete": "삭제",
+        "empty": "No custom snippets yet. Click + New Snippet to create one.",
+        "importExamples": "기본 예시 가져오기",
+        "colTrigger": "Trigger",
+        "colTemplate": "Template",
+        "colActions": "Actions",
+        "errors": {
+          "whitespace": "Trigger cannot contain spaces.",
+          "slash-conflict": "Trigger cannot start with \"/\" (reserved for quick insert).",
+          "duplicate": "A snippet with this trigger already exists.",
+          "too-long": "Trigger must be 48 characters or fewer."
+        }
       }
     },
     "image": {
@@ -1124,6 +1153,18 @@
     "edgeWidth": {
       "fullWidth": "전체 너비",
       "comfortWidth": "쾌적 너비"
+    },
+    "textTransform": {
+      "title": "텍스트 변환",
+      "uppercase": "UPPERCASE",
+      "lowercase": "lowercase",
+      "titleCase": "Title Case",
+      "sentenceCase": "Sentence case",
+      "mergeLines": "줄 바꿈 병합",
+      "smartQuotes": "스마트 따옴표",
+      "cjkFullwidth": "Full-width CJK Punctuation",
+      "cjkHalfwidth": "Half-width ASCII Punctuation",
+      "feedback": "변환됨: {action}"
     }
   },
   "documentExport": {
@@ -1401,6 +1442,14 @@
         "matrices": "행렬"
       }
     }
+  },
+  "diagram": {
+    "cliMissing": "로컬 {cli}을(를) 찾을 수 없어 소스 블록을 표시합니다",
+    "installGuide": "설치 가이드 ↗",
+    "recheck": "다시 확인",
+    "rechecking": "확인 중...",
+    "compileFailed": "{cli} 렌더링 오류",
+    "stderr": "진단 출력 (stderr)"
   },
   "citation": {
     "suggest": {

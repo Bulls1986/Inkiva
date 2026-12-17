@@ -298,7 +298,8 @@
       "copyPath": "复制路径",
       "showInFolder": "在文件夹中显示",
       "toggleHiddenFiles": "切换显示隐藏文件与目录"
-    }
+    },
+    "transformText": "文本转换"
   },
   "search": {
     "searchPlaceholder": "搜索",
@@ -1017,6 +1018,34 @@
         "editorBottomOverscrollNotes": "允许在文档末尾额外向下滚动约半屏留白（45% 视口高度），方便长文收尾时保持舒适视平线；默认关闭。",
         "editorAutoNumberingHeadings": "正文实时标题编号",
         "editorAutoNumberingHeadingsNotes": "自动为 H2–H6 标题渲染层级编号（跳过 H1），不修改 Markdown 源码。"
+      },
+      "snippets": {
+        "title": "自定义文本片段（Snippets）",
+        "searchPlaceholder": "按触发词或模板搜索片段...",
+        "newButton": "+ 新建片段",
+        "variablesHint": "可用变量与光标位：",
+        "triggerLabel": "触发词",
+        "triggerPlaceholder": "例如 ;sig 或 ;meet",
+        "descriptionLabel": "说明（可选）",
+        "descriptionPlaceholder": "简短描述该片段用途",
+        "templateLabel": "展开模板",
+        "templatePlaceholder": "输入展开内容...",
+        "previewLabel": "实时预览",
+        "cancel": "取消",
+        "save": "保存",
+        "edit": "编辑",
+        "delete": "删除",
+        "empty": "暂无自定义片段，点击右上角新建",
+        "importExamples": "导入常用示例",
+        "colTrigger": "触发词",
+        "colTemplate": "展开模板",
+        "colActions": "操作",
+        "errors": {
+          "whitespace": "触发词不能包含空白字符。",
+          "slash-conflict": "触发词不能以 \"/\" 开头（避免与斜杠快捷插入冲突）。",
+          "duplicate": "该触发词已存在。",
+          "too-long": "触发词长度不能超过 48 个字符。"
+        }
       }
     },
     "image": {
@@ -1790,6 +1819,18 @@
     "edgeWidth": {
       "fullWidth": "全宽",
       "comfortWidth": "舒适宽"
+    },
+    "textTransform": {
+      "title": "文本转换",
+      "uppercase": "全大写 UPPERCASE",
+      "lowercase": "全小写 lowercase",
+      "titleCase": "首字母大写 Title Case",
+      "sentenceCase": "句首大写 Sentence case",
+      "mergeLines": "合并多余断行",
+      "smartQuotes": "智能弯引号",
+      "cjkFullwidth": "转为中文全角标点",
+      "cjkHalfwidth": "转为英文半角标点",
+      "feedback": "已转换：{action}"
     }
   },
   "reviewAnnotations": {
@@ -2255,6 +2296,14 @@
         "matrices": "矩阵"
       }
     }
+  },
+  "diagram": {
+    "cliMissing": "未检测到本机 {cli}，已降级为源码展示",
+    "installGuide": "安装指引 ↗",
+    "recheck": "重新检测",
+    "rechecking": "检测中...",
+    "compileFailed": "{cli} 渲染错误",
+    "stderr": "诊断输出 (stderr)"
   },
   "citation": {
     "suggest": {

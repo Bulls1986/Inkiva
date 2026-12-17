@@ -575,6 +575,10 @@ export class DiagramRenderCoordinator {
         job.resolve(outcome);
     }
 
+    clearCache(): void {
+        this._cache.clear();
+    }
+
     private _getCached(key: string): IDiagramRenderSnapshot | undefined {
         const snapshot = this._cache.get(key);
         if (!snapshot)
@@ -606,7 +610,12 @@ export class DiagramRenderCoordinator {
 
         const promise = this._renderSnapshot(options)
             .then((snapshot) => {
-                this._setCached(key, snapshot);
+                const shouldSkipCache
+                    = Boolean(options.refreshProbe)
+                        || snapshot.value.includes('mu-diagram-cli-banner')
+                        || snapshot.value.includes('mu-diagram-error');
+                if (!shouldSkipCache)
+                    this._setCached(key, snapshot);
                 return snapshot;
             })
             .finally(() => {
