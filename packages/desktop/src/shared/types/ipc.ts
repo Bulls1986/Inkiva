@@ -113,6 +113,14 @@ import type {
   GitStatusResult
 } from './git'
 import type {
+  AUTHORSHIP_CHANNELS,
+  AuthorshipClearOptions,
+  AuthorshipExportReportRequest,
+  AuthorshipExportReportResult,
+  AuthorshipSaveInput,
+  AuthorshipSidecarRecord
+} from './authorship'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -550,6 +558,19 @@ export interface IpcInvokeChannels {
   // Main derives the BrowserWindow via BrowserWindow.fromWebContents(e.sender);
   // no need to pass windowId. Payload is the editor+project+layout snapshot.
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
+  [AUTHORSHIP_CHANNELS.load]: { args: [pathname: string | null]; ret: AuthorshipSidecarRecord | null }
+  [AUTHORSHIP_CHANNELS.save]: {
+    args: [pathname: string | null, input: AuthorshipSaveInput]
+    ret: AuthorshipSidecarRecord | null
+  }
+  [AUTHORSHIP_CHANNELS.clear]: {
+    args: [pathname: string | null, options?: AuthorshipClearOptions]
+    ret: boolean
+  }
+  [AUTHORSHIP_CHANNELS.exportReport]: {
+    args: [request: AuthorshipExportReportRequest]
+    ret: AuthorshipExportReportResult
+  }
 }
 
 // =================================================================
@@ -714,6 +735,10 @@ export interface IpcSyncChannels {
   // collapse write has to land in the same turn.
   'mt::collapse-state::save-sync': {
     args: [pathname: string, headings: CollapseHeadingRecordPayload[]]
+    ret: boolean
+  }
+  [AUTHORSHIP_CHANNELS.saveSync]: {
+    args: [pathname: string | null, input: AuthorshipSaveInput]
     ret: boolean
   }
 }

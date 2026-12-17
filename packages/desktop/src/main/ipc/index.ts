@@ -27,6 +27,7 @@ import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
 import { registerTemplatesHandlers } from './templates'
 import { registerGitHandlers } from './git'
+import { registerAuthorshipHandlers } from './authorship'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -58,4 +59,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerDocumentExportHandlers()
   registerTemplatesHandlers()
   registerGitHandlers()
+  registerAuthorshipHandlers()
 }

@@ -104,6 +104,12 @@ import {
 } from '@shared/types/documentExport'
 import type { CliInstallOptions } from '@shared/types/cli'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
+import {
+  AUTHORSHIP_CHANNELS,
+  type AuthorshipClearOptions,
+  type AuthorshipExportReportRequest,
+  type AuthorshipSaveInput
+} from '@shared/types/authorship'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -651,6 +657,18 @@ const gitAPI = {
     subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
 }
 
+const authorshipAPI = {
+  load: (pathname: string | null) => invoke(AUTHORSHIP_CHANNELS.load, pathname),
+  save: (pathname: string | null, input: AuthorshipSaveInput) =>
+    invoke(AUTHORSHIP_CHANNELS.save, pathname, input),
+  saveSync: (pathname: string | null, input: AuthorshipSaveInput) =>
+    ipcWrapper.sendSync(AUTHORSHIP_CHANNELS.saveSync, pathname, input),
+  clear: (pathname: string | null, options?: AuthorshipClearOptions) =>
+    invoke(AUTHORSHIP_CHANNELS.clear, pathname, options),
+  exportReport: (request: AuthorshipExportReportRequest) =>
+    invoke(AUTHORSHIP_CHANNELS.exportReport, request)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -741,7 +759,8 @@ exposeBridgeEntries(
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
-    ['git', gitAPI]
+    ['git', gitAPI],
+    ['authorship', authorshipAPI]
   ],
   preloadErrors,
   reportPreloadError

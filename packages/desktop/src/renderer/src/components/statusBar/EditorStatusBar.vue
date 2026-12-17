@@ -94,6 +94,33 @@
 
     <div class="statusbar-right">
       <button
+        v-if="showAuthorshipPill"
+        type="button"
+        class="statusbar-pill statusbar-authorship-pill tabular-nums"
+        :class="{ 'is-active': authorshipDrawerOpen }"
+        data-testid="statusbar-authorship-pill"
+        :aria-pressed="authorshipDrawerOpen"
+        :title="t('authorship.capsuleTooltip')"
+        @click="toggleAuthorshipDrawer"
+      >
+        <span class="authorship-mini-bar" aria-hidden="true">
+          <span
+            class="authorship-mini-seg is-human"
+            :style="{ width: `${authorshipSummary.humanPct}%` }"
+          />
+          <span
+            class="authorship-mini-seg is-ai"
+            :style="{ width: `${authorshipSummary.aiPct}%` }"
+          />
+          <span
+            class="authorship-mini-seg is-paste"
+            :style="{ width: `${authorshipSummary.pastePct}%` }"
+          />
+        </span>
+        <span>{{ authorshipCapsuleLabel }}</span>
+      </button>
+
+      <button
         v-if="agentsLintBadgeVisible"
         type="button"
         class="statusbar-pill statusbar-agents-lint-pill tabular-nums"
@@ -305,6 +332,7 @@ import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useGitStore } from '@/store/git'
+import { useAuthorshipStore } from '@/store/authorship'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
 import { useAgentsLintStore } from '@/store/agentsLint'
@@ -326,6 +354,7 @@ const isOsx = checkIsOsx
 const editorStore = useEditorStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const gitStore = useGitStore()
+const authorshipStore = useAuthorshipStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
 const agentsLintStore = useAgentsLintStore()
@@ -809,6 +838,26 @@ const gitStatusPillLabel = computed(() => {
 const openGitHeadDiff = (): void => {
   gitStore.OPEN_VS_HEAD_DIFF().catch(() => undefined)
 }
+
+const {
+  reviewDrawerOpen: authorshipDrawerOpen,
+  activeSummary: authorshipSummary
+} = storeToRefs(authorshipStore)
+
+const showAuthorshipPill = computed(
+  () => Boolean(currentFile.value) && authorshipSummary.value.totalChars > 0
+)
+
+const authorshipCapsuleLabel = computed(() =>
+  t('authorship.capsuleRatio', {
+    human: authorshipSummary.value.humanPct,
+    ai: authorshipSummary.value.aiPct
+  })
+)
+
+const toggleAuthorshipDrawer = (): void => {
+  authorshipStore.toggleReviewDrawer()
+}
 </script>
 
 <style scoped>
@@ -1230,6 +1279,48 @@ const openGitHeadDiff = (): void => {
 
 .statusbar-agents-lint-pill.is-healthy {
   color: var(--color-success-text, #188038);
+}
+
+.statusbar-authorship-pill {
+  gap: 6px;
+  font-size: 11px;
+}
+
+.statusbar-authorship-pill:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.statusbar-authorship-pill.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  border-color: var(--color-accent-focus);
+}
+
+.authorship-mini-bar {
+  display: inline-flex;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.authorship-mini-seg {
+  height: 100%;
+}
+
+.authorship-mini-seg.is-human {
+  background: var(--authorship-human);
+}
+
+.authorship-mini-seg.is-ai {
+  background: var(--authorship-ai);
+}
+
+.authorship-mini-seg.is-paste {
+  background: var(--authorship-agent);
 }
 
 @media (max-width: 590px) {

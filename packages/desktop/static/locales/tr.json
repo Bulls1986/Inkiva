@@ -1107,5 +1107,33 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "authorship": {
+    "drawerTitle": "Yazım Kaynağı İzleme",
+    "zeroPollutionNote": "Yerel sidecar · .md dosyasına sıfır ek",
+    "closeDrawer": "Yazım kaynağı panelini kapat",
+    "charsTotal": "{count} karakter",
+    "segmentsCount": "{count} bölüm",
+    "charsCount": "{count} karakter",
+    "filterLabel": "Kaynağa göre filtrele",
+    "filter": {
+      "all": "Tümü"
+    },
+    "source": {
+      "human": "İnsan",
+      "ai": "Yapay Zeka",
+      "paste": "Yapıştır"
+    },
+    "emptySegments": "Bu filtrede bölüm yok.",
+    "companionToggle": "Dosya yanında .inkiva-authorship.json tut",
+    "approveAllHuman": "Tümünü İnsan Olarak Onayla",
+    "reset": "Temizle",
+    "exportReport": "Raporu Dışa Aktar",
+    "approvedMessage": "Tüm bölümler insan incelemesi olarak işaretlendi.",
+    "resetMessage": "Belge yazım kaynağı kayıtları temizlendi.",
+    "exportedMessage": "Yazım kaynağı kanıt raporu dışa aktarıldı.",
+    "capsuleRatio": "İnsan {human}% · YZ {ai}%",
+    "capsuleTooltip": "Yazım Kaynağı İncelemesini Aç/Kapat",
+    "toggleCommand": "Görünüm: Yazım Kaynağı İncelemesini Aç/Kapat"
   }
 }

@@ -1107,5 +1107,33 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "authorship": {
+    "drawerTitle": "Rastreabilidade de Autoria",
+    "zeroPollutionNote": "Sidecar local · zero marcação no .md",
+    "closeDrawer": "Fechar revisão de autoria",
+    "charsTotal": "{count} caracteres",
+    "segmentsCount": "{count} segmentos",
+    "charsCount": "{count} caracteres",
+    "filterLabel": "Filtrar segmentos por origem",
+    "filter": {
+      "all": "Tudo"
+    },
+    "source": {
+      "human": "Humano",
+      "ai": "IA",
+      "paste": "Colado"
+    },
+    "emptySegments": "Nenhum segmento neste filtro.",
+    "companionToggle": "Gravar .inkiva-authorship.json ao lado do arquivo",
+    "approveAllHuman": "Aprovar tudo como humano",
+    "reset": "Limpar",
+    "exportReport": "Exportar relatório",
+    "approvedMessage": "Tudo marcado como revisado por humano.",
+    "resetMessage": "Registros de autoria limpos.",
+    "exportedMessage": "Relatório de autoria exportado.",
+    "capsuleRatio": "Humano {human}% · IA {ai}%",
+    "capsuleTooltip": "Alternar revisão de autoria",
+    "toggleCommand": "Exibir: Alternar revisão de autoria"
   }
 }

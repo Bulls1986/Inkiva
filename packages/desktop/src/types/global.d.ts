@@ -121,6 +121,13 @@ import type {
 } from '@shared/types/documentExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 import type {
+  AuthorshipClearOptions,
+  AuthorshipExportReportRequest,
+  AuthorshipExportReportResult,
+  AuthorshipSaveInput,
+  AuthorshipSidecarRecord
+} from '@shared/types/authorship'
+import type {
   CompareFileReadResult,
   ComparePairReadResult,
   GitHeadChangedEvent,
@@ -510,6 +517,14 @@ declare global {
     onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
   }
 
+  interface AuthorshipAPI {
+    load(pathname: string | null): Promise<AuthorshipSidecarRecord | null>
+    save(pathname: string | null, input: AuthorshipSaveInput): Promise<AuthorshipSidecarRecord | null>
+    saveSync(pathname: string | null, input: AuthorshipSaveInput): boolean
+    clear(pathname: string | null, options?: AuthorshipClearOptions): Promise<boolean>
+    exportReport(request: AuthorshipExportReportRequest): Promise<AuthorshipExportReportResult>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -536,6 +551,7 @@ declare global {
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
     git: GitAPI
+    authorship: AuthorshipAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

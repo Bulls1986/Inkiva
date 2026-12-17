@@ -170,6 +170,14 @@
   --git-badge-m: #9A4D0C;
   --git-badge-u: #16794B;
 
+  /* Wave 3 BL-062 Authorship Provenance (Light WCAG AA) */
+  --authorship-human: #34A874;
+  --authorship-human-lane: rgb(31 157 98 / 32%);
+  --authorship-ai: #7C58D3;
+  --authorship-ai-lane: rgb(107 70 193 / 36%);
+  --authorship-agent: #C88424;
+  --authorship-agent-lane: rgb(183 121 31 / 40%);
+
   /* Motion and elevation */
   --motion-fast: 120ms;
   --motion-normal: 180ms;
@@ -270,6 +278,14 @@
   --git-badge-m: #FBBF24;
   --git-badge-u: #4ADE80;
 
+  /* Wave 3 BL-062 Authorship Provenance (Dark WCAG AA) */
+  --authorship-human: #5BD197;
+  --authorship-human-lane: rgb(91 209 151 / 34%);
+  --authorship-ai: #B899F0;
+  --authorship-ai-lane: rgb(184 153 240 / 42%);
+  --authorship-agent: #FBBF24;
+  --authorship-agent-lane: rgb(251 191 36 / 38%);
+
   /* Source mode syntax highlight tokens (Dark #1B1D21 — WCAG AA >= 4.5:1) */
   --source-syntax-heading: #79B8FF;
   --source-syntax-strong: #E8EBF0;
@@ -354,6 +370,14 @@
   --git-gutter-del: #D64545;
   --git-badge-m: #9A4D0C;
   --git-badge-u: #136D43;
+
+  /* Wave 3 BL-062 Authorship Provenance (Paper WCAG AA) */
+  --authorship-human: #2E9666;
+  --authorship-human-lane: rgb(31 157 98 / 30%);
+  --authorship-ai: #6B46C1;
+  --authorship-ai-lane: rgb(107 70 193 / 34%);
+  --authorship-agent: #B7791F;
+  --authorship-agent-lane: rgb(183 121 31 / 38%);
 
   /* Source mode syntax highlight tokens (Paper #F8F8F6 — WCAG AA >= 4.5:1) */
   --source-syntax-heading: #224B7A;
