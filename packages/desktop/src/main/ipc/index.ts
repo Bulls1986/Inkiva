@@ -37,6 +37,7 @@ import { registerPreflightHandlers } from './preflight'
 import { registerWebClipperHandlers } from './webClipper'
 import { registerDiagramCliHandlers } from './diagramCli'
 import { registerLanguageToolHandlers } from './languagetool'
+import { registerEncryptionHandlers } from './encryption'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -78,4 +79,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerWebClipperHandlers()
   registerDiagramCliHandlers()
   registerLanguageToolHandlers()
+  registerEncryptionHandlers()
 }

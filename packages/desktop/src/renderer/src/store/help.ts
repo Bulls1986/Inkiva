@@ -58,6 +58,8 @@ const defaultFileStateWithoutId = {
   isReadOnly: false,
   readOnlySource: 'none' as const,
   readOnlyReason: undefined,
+  isEncrypted: false,
+  isLocked: false,
   viewportAnchorSlug: null,
   tocCollapsedKeys: [],
   notifications: []
@@ -102,6 +104,8 @@ const documentStateKeys = [
   'isReadOnly',
   'readOnlySource',
   'readOnlyReason',
+  'isEncrypted',
+  'isLocked',
   'viewportAnchorSlug',
   'tocCollapsedKeys',
   'notifications'
