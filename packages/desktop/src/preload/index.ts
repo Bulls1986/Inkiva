@@ -150,6 +150,13 @@ import {
   type LanguagetoolTestConnectionRequest
 } from '@shared/types/languagetool'
 import {
+  CODE_RUN_CHANNELS,
+  toPlainCodeRunAbortRequest,
+  toPlainCodeRunExecuteRequest,
+  type CodeRunAbortRequest,
+  type CodeRunExecuteRequest
+} from '@shared/types/codeRun'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -916,6 +923,14 @@ const lightboxRedactAPI = {
     invoke(LIGHTBOX_REDACT_CHANNELS.clearTab, toPlainLightboxRedactClearTabRequest(request))
 }
 
+const codeRunAPI = {
+  probe: (refresh = false) => invoke(CODE_RUN_CHANNELS.probe, Boolean(refresh)),
+  execute: (request: CodeRunExecuteRequest) =>
+    invoke(CODE_RUN_CHANNELS.execute, toPlainCodeRunExecuteRequest(request)),
+  abort: (request: CodeRunAbortRequest) =>
+    invoke(CODE_RUN_CHANNELS.abort, toPlainCodeRunAbortRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1023,7 +1038,8 @@ exposeBridgeEntries(
     ['wordGoal', wordGoalAPI],
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
-    ['lightboxRedact', lightboxRedactAPI]
+    ['lightboxRedact', lightboxRedactAPI],
+    ['codeRun', codeRunAPI]
   ],
   preloadErrors,
   reportPreloadError

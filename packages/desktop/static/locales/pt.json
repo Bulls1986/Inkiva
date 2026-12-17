@@ -1615,5 +1615,34 @@
     "importSuccessMessage": "\"{name}\" aberto ({count} imagens locais restauradas).",
     "importFailureTitle": "Falha ao importar TextBundle",
     "importFailureMessage": "Não foi possível importar o TextBundle / TextPack selecionado."
+  },
+  "codeRun": {
+    "run": "Executar",
+    "stop": "Parar",
+    "noOutput": "(Sem saída)",
+    "running": "Executando…",
+    "exitCode": "Saída {code}",
+    "timedOut": "Tempo esgotado",
+    "aborted": "Interrompido",
+    "failed": "Falhou",
+    "truncated": "Truncado",
+    "copyOutput": "Copiar saída",
+    "copied": "Copiado",
+    "insertOutput": "Inserir bloco de saída",
+    "collapse": "Recolher",
+    "expand": "Expandir",
+    "clear": "Limpar",
+    "outputRegionLabel": "Saída do bloco de código",
+    "readOnlyDisabled": "Execução desabilitada no modo somente leitura",
+    "runtimeMissing": "Interpretador não encontrado: {runtime}",
+    "settings": {
+      "title": "Blocos de código executáveis",
+      "subtitle": "Execute python, bash, sh ou js/node localmente apenas ao clicar.",
+      "safetyNotice": "Os interpretadores locais só são chamados quando você clica em Executar. Abrir documentos nunca executa código automaticamente.",
+      "timeoutLabel": "Tempo limite (segundos)",
+      "maxOutputLabel": "Tamanho máximo da saída (KB)",
+      "detected": "Pronto",
+      "notFound": "Não encontrado"
+    }
   }
 }

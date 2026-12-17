@@ -159,6 +159,13 @@ import type {
   LightboxRedactRevertResult
 } from './lightboxRedact'
 import type {
+  CODE_RUN_CHANNELS,
+  CodeRunAbortRequest,
+  CodeRunExecuteRequest,
+  CodeRunExecuteResult,
+  CodeRunProbeResponse
+} from './codeRun'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -842,6 +849,18 @@ export interface IpcInvokeChannels {
   [LIGHTBOX_REDACT_CHANNELS.clearTab]: {
     args: [request: LightboxRedactClearTabRequest]
     ret: number
+  }
+  [CODE_RUN_CHANNELS.probe]: {
+    args: [refresh?: boolean]
+    ret: CodeRunProbeResponse
+  }
+  [CODE_RUN_CHANNELS.execute]: {
+    args: [request: CodeRunExecuteRequest]
+    ret: CodeRunExecuteResult
+  }
+  [CODE_RUN_CHANNELS.abort]: {
+    args: [request: CodeRunAbortRequest]
+    ret: boolean
   }
 }
 

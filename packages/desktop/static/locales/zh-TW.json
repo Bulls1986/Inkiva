@@ -1615,5 +1615,34 @@
     "importSuccessMessage": "已開啟「{name}」（已還原 {count} 張本機圖片）。",
     "importFailureTitle": "TextBundle 匯入失敗",
     "importFailureMessage": "無法匯入所選的 TextBundle / TextPack。"
+  },
+  "codeRun": {
+    "run": "執行",
+    "stop": "中止",
+    "noOutput": "（無輸出）",
+    "running": "執行中…",
+    "exitCode": "結束碼 {code}",
+    "timedOut": "已逾時",
+    "aborted": "已中止",
+    "failed": "執行失敗",
+    "truncated": "已截斷",
+    "copyOutput": "複製輸出",
+    "copied": "已複製",
+    "insertOutput": "插入輸出區塊",
+    "collapse": "摺疊",
+    "expand": "展開",
+    "clear": "清除",
+    "outputRegionLabel": "程式碼區塊執行輸出",
+    "readOnlyDisabled": "唯讀模式下無法執行程式碼",
+    "runtimeMissing": "找不到本機直譯器：{runtime}",
+    "settings": {
+      "title": "可執行程式碼區塊",
+      "subtitle": "僅在使用者明確點擊執行時呼叫本機 python、bash、sh 或 js/node 直譯器。",
+      "safetyNotice": "僅於手動點擊「執行」時呼叫本機直譯器；開啟任何文件絕不會自動執行程式碼或自動修改原始 Markdown。",
+      "timeoutLabel": "逾時時間（秒）",
+      "maxOutputLabel": "輸出上限（KB）",
+      "detected": "就緒",
+      "notFound": "未找到"
+    }
   }
 }

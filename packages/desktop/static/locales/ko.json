@@ -1615,5 +1615,34 @@
     "importSuccessMessage": "\"{name}\" 열기 완료(로컬 이미지 {count}개 복원됨).",
     "importFailureTitle": "TextBundle 가져오기 실패",
     "importFailureMessage": "선택한 TextBundle / TextPack을 가져올 수 없습니다."
+  },
+  "codeRun": {
+    "run": "실행",
+    "stop": "중지",
+    "noOutput": "(출력 없음)",
+    "running": "실행 중…",
+    "exitCode": "종료 코드 {code}",
+    "timedOut": "시간 초과",
+    "aborted": "중지됨",
+    "failed": "실패",
+    "truncated": "잘림",
+    "copyOutput": "출력 복사",
+    "copied": "복사됨",
+    "insertOutput": "출력 블록 삽입",
+    "collapse": "접기",
+    "expand": "펼치기",
+    "clear": "지우기",
+    "outputRegionLabel": "코드 블록 실행 출력",
+    "readOnlyDisabled": "읽기 전용 모드에서는 실행할 수 없습니다",
+    "runtimeMissing": "인터프리터를 찾을 수 없음: {runtime}",
+    "settings": {
+      "title": "실행 가능한 코드 블록",
+      "subtitle": "실행 버튼을 직접 클릭할 때만 로컬 python, bash, sh 또는 js/node를 실행합니다.",
+      "safetyNotice": "사용자가 실행을 클릭한 경우에만 로컬 인터프리터를 호출합니다. 문서를 열 때 자동으로 실행되지 않습니다.",
+      "timeoutLabel": "제한 시간(초)",
+      "maxOutputLabel": "최대 출력 크기(KB)",
+      "detected": "준비됨",
+      "notFound": "없음"
+    }
   }
 }

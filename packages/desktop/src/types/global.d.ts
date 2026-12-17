@@ -219,6 +219,7 @@ import type {
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
 import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
+import type { CodeRunAPI } from '@shared/types/codeRun'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -738,6 +739,7 @@ declare global {
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
     lightboxRedact?: LightboxRedactAPI
+    codeRun?: CodeRunAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

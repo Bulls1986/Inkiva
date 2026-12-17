@@ -1615,5 +1615,34 @@
     "importSuccessMessage": "\"{name}\" geöffnet ({count} lokale Bilder wiederhergestellt).",
     "importFailureTitle": "TextBundle-Import fehlgeschlagen",
     "importFailureMessage": "Ausgewähltes TextBundle / TextPack konnte nicht importiert werden."
+  },
+  "codeRun": {
+    "run": "Ausführen",
+    "stop": "Stopp",
+    "noOutput": "(Keine Ausgabe)",
+    "running": "Wird ausgeführt…",
+    "exitCode": "Exit {code}",
+    "timedOut": "Zeitüberschreitung",
+    "aborted": "Gestoppt",
+    "failed": "Fehlgeschlagen",
+    "truncated": "Gekürzt",
+    "copyOutput": "Ausgabe kopieren",
+    "copied": "Kopiert",
+    "insertOutput": "Ausgabeblock einfügen",
+    "collapse": "Einklappen",
+    "expand": "Ausklappen",
+    "clear": "Leeren",
+    "outputRegionLabel": "Codeblock-Ausgabe",
+    "readOnlyDisabled": "Ausführung im Schreibschutzmodus deaktiviert",
+    "runtimeMissing": "Interpreter nicht gefunden: {runtime}",
+    "settings": {
+      "title": "Ausführbare Codeblöcke",
+      "subtitle": "Python, Bash, Sh oder JS/Node lokal per explizitem Klick ausführen.",
+      "safetyNotice": "Lokale Interpreter werden nur nach manuellem Klick auf Ausführen gestartet. Beim Öffnen von Dokumenten wird niemals Code ausgeführt.",
+      "timeoutLabel": "Zeitlimit (Sekunden)",
+      "maxOutputLabel": "Maximale Ausgabegröße (KB)",
+      "detected": "Bereit",
+      "notFound": "Nicht gefunden"
+    }
   }
 }
