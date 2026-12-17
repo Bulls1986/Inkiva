@@ -1,4 +1,5 @@
 import fsPromises from 'fs/promises'
+import { constants as fsConstants } from 'node:fs'
 import path from 'path'
 import log from 'electron-log'
 import iconv from 'iconv-lite'
@@ -25,6 +26,10 @@ export interface MarkdownDocumentRaw {
   adjustLineEndingOnSave: boolean
   trimTrailingNewline: number
   isMixedLineEndings: boolean
+  /** BL-058: OS-level read-only state probed in parallel while loading. */
+  isFileReadOnly: boolean
+  readOnlySource: 'none' | 'os-readonly'
+  readOnlyReason?: 'fs-readonly' | 'dir-readonly'
 }
 
 const getLineEnding = (lineEnding: LineEnding): string => {
@@ -107,6 +112,52 @@ export const writeMarkdownFile = (
 }
 
 /**
+ * BL-058 read-only probe result for a loaded markdown document.
+ */
+export interface MarkdownReadOnlyProbe {
+  isFileReadOnly: boolean
+  readOnlySource: 'none' | 'os-readonly'
+  readOnlyReason?: 'fs-readonly' | 'dir-readonly'
+}
+
+/**
+ * `true` when the target passes a `W_OK` check (or cannot be classified,
+ * e.g. a missing file — the subsequent read fails naturally and no read-only
+ * state is reported for it).
+ */
+const probeWritable = async(target: string): Promise<boolean> => {
+  try {
+    await fsPromises.access(target, fsConstants.W_OK)
+    return true
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') {
+      return true
+    }
+    return false
+  }
+}
+
+/**
+ * BL-058: detect whether the OS would currently block writing this file —
+ * through the file's own permissions, or (on POSIX) a non-writable parent
+ * directory, which would also break write-file-atomic's rename step.
+ */
+const probeFileReadOnlyState = async(resolvedPath: string): Promise<MarkdownReadOnlyProbe> => {
+  const dirProbe =
+    process.platform === 'win32' ? Promise.resolve(true) : probeWritable(path.dirname(resolvedPath))
+  const [fileWritable, dirWritable] = await Promise.all([probeWritable(resolvedPath), dirProbe])
+  if (fileWritable && dirWritable) {
+    return { isFileReadOnly: false, readOnlySource: 'none' }
+  }
+  return {
+    isFileReadOnly: true,
+    readOnlySource: 'os-readonly',
+    readOnlyReason: fileWritable ? 'dir-readonly' : 'fs-readonly'
+  }
+}
+
+/**
  * Reads the contents of a markdown file.
  */
 export const loadMarkdownFile = async(
@@ -119,7 +170,13 @@ export const loadMarkdownFile = async(
   // TODO: Use streams to not buffer the file multiple times and only guess
   //       encoding on the first 256/512 bytes.
 
-  const buffer = await fsPromises.readFile(path.resolve(pathname))
+  const resolvedPath = path.resolve(pathname)
+  // BL-058: probe OS-level read-only state in parallel with the read so the
+  // renderer learns about a read-only target without a second round trip.
+  const [buffer, readOnlyProbe] = await Promise.all([
+    fsPromises.readFile(resolvedPath),
+    probeFileReadOnlyState(resolvedPath)
+  ])
 
   const encoding = guessEncoding(buffer, autoGuessEncoding)
   const supported = iconv.encodingExists(encoding.encoding)
@@ -176,6 +233,11 @@ export const loadMarkdownFile = async(
     lineEnding,
     adjustLineEndingOnSave,
     trimTrailingNewline,
-    isMixedLineEndings
+    isMixedLineEndings,
+    isFileReadOnly: readOnlyProbe.isFileReadOnly,
+    readOnlySource: readOnlyProbe.readOnlySource,
+    ...(readOnlyProbe.readOnlyReason
+      ? { readOnlyReason: readOnlyProbe.readOnlyReason }
+      : {})
   }
 }

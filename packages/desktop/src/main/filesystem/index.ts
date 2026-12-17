@@ -1,10 +1,13 @@
 import { readlinkSync, ensureDir } from 'fs-extra'
+import { constants as fsConstants } from 'node:fs'
+import fsPromises from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import path from 'path'
 import log from 'electron-log'
 import { isDirectory, isFile, isSymbolicLink } from 'common/filesystem'
 import { DocumentWriteQueue, type DocumentWriteResult } from './writeQueue'
 import { atomicWriteWithIdentityReceipt, roundDurationMs } from './atomicSaveReceipt'
+import { createSaveFailureError } from './saveError'
 import { getCollapseStateStore } from '../documentState/collapseStateService'
 import { getReviewAnnotationStore } from '../documentState/reviewAnnotationStore'
 import { getViewStateStore } from '../documentState/viewStateStore'
@@ -32,6 +35,28 @@ export const normalizeAndResolvePath = (pathname: string): string => {
   return path.resolve(pathname)
 }
 
+/**
+ * BL-058: `write-file-atomic` renames a temp file over the target, which on
+ * POSIX only requires write access to the parent directory — a chmod-444
+ * target would be silently replaced, destroying the original content. Verify
+ * an existing target is writable before any write begins and refuse with a
+ * structured EACCES error instead. Missing targets (new files) are unaffected.
+ */
+const ensureExistingTargetWritable = async(resolvedPath: string): Promise<void> => {
+  try {
+    await fsPromises.access(resolvedPath, fsConstants.W_OK)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') {
+      return
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      throw createSaveFailureError('EACCES')
+    }
+    throw err
+  }
+}
+
 export const runInDocumentWriteQueue = <T>(
   pathname: string,
   task: () => Promise<T>
@@ -49,6 +74,9 @@ export const writeFileDirect = async(
     throw new Error('[ERROR] Cannot save file without path.')
   }
   const resolvedPath = !extension || pathname.endsWith(extension) ? pathname : `${pathname}${extension}`
+
+  // BL-058: refuse to silently replace a read-only existing target.
+  await ensureExistingTargetWritable(resolvedPath)
 
   // write-file-atomic does not create parent directories; recreate a moved
   // or deleted folder first so an (auto)save into it still succeeds (#3509).
@@ -105,6 +133,9 @@ export const writeFile = async(
     write: async() => {
       const writeStartedAt = performance.now()
       const queueWaitMs = roundDurationMs(writeStartedAt - enqueuedAt)
+      // BL-058: refuse to silently replace a read-only existing target
+      // (POSIX rename bypass) before any mutation begins.
+      await ensureExistingTargetWritable(pathname)
       // write-file-atomic does not create parent directories; recreate a moved
       // or deleted folder first so an (auto)save into it still succeeds (#3509).
       // Only do this when the parent does not already exist. On Windows fs.mkdir
