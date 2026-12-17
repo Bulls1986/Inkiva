@@ -303,6 +303,59 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'edit.transform-text',
+    subcommands: [
+      {
+        id: 'edit.transform-text-uppercase',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'uppercase'))
+        }
+      },
+      {
+        id: 'edit.transform-text-lowercase',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'lowercase'))
+        }
+      },
+      {
+        id: 'edit.transform-text-title-case',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'title-case'))
+        }
+      },
+      {
+        id: 'edit.transform-text-sentence-case',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'sentence-case'))
+        }
+      },
+      {
+        id: 'edit.transform-text-merge-lines',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'merge-lines'))
+        }
+      },
+      {
+        id: 'edit.transform-text-smart-quotes',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'smart-quotes'))
+        }
+      },
+      {
+        id: 'edit.transform-text-cjk-fullwidth',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'cjk-fullwidth'))
+        }
+      },
+      {
+        id: 'edit.transform-text-cjk-halfwidth',
+        execute: async() => {
+          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'cjk-halfwidth'))
+        }
+      }
+    ]
+  },
+  {
     id: 'edit.find',
     execute: async() => {
       await delay(150)

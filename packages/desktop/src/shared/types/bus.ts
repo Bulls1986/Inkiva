@@ -3,6 +3,7 @@ import type { BrokenMarkdownLinkFinding } from './documentIntelligence'
 
 import type { ImageExportEstimate } from './imageExport'
 import type { DocumentExportFormat } from './documentExport'
+import type { TextTransformKind } from './snippets'
 
 export type ExportDialogType = 'print' | ExportType
 
@@ -165,6 +166,8 @@ export type BusEvents = {
   copyAsMarkdown: 'copyAsMarkdown'
   copyAsPlainText: 'copyAsPlainText'
   copyAsRich: 'copyAsRich'
+  'editor:transform-text': TextTransformKind
+  'editor:transform-text-feedback': { label: string } | null
   createParagraph: 'createParagraph'
   deleteParagraph: 'deleteParagraph'
   duplicate: 'duplicate'

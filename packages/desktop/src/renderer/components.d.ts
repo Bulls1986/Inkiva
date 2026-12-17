@@ -79,6 +79,7 @@ declare module 'vue' {
     SearchResultItem: typeof import('./src/components/sideBar/searchResultItem.vue')['default']
     SideBar: typeof import('./src/components/sideBar/index.vue')['default']
     SlideshowOverlay: typeof import('./src/components/slideshow/SlideshowOverlay.vue')['default']
+    SnippetAutocomplete: typeof import('./src/components/editorWithTabs/SnippetAutocomplete.vue')['default']
     SourceCode: typeof import('./src/components/editorWithTabs/sourceCode.vue')['default']
     SplitDocumentPane: typeof import('./src/components/editorWithTabs/splitDocumentPane.vue')['default']
     SplitSecondaryEditorPane: typeof import('./src/components/editorWithTabs/SplitSecondaryEditorPane.vue')['default']

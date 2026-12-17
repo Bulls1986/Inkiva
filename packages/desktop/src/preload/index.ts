@@ -126,6 +126,11 @@ import {
   type WebClipperRequest
 } from '@shared/types/webClipper'
 import {
+  DIAGRAM_CLI_CHANNELS,
+  type DiagramCliProbeRequest,
+  type DiagramCliRenderRequest
+} from '@shared/types/diagramCli'
+import {
   LANGUAGETOOL_CHANNELS,
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
@@ -778,6 +783,18 @@ const wordGoalAPI = {
   clear: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.clear, pathname)
 }
 
+const diagramCliAPI = {
+  probe: (request: DiagramCliProbeRequest) =>
+    invoke(DIAGRAM_CLI_CHANNELS.probe, { type: request.type, refresh: request.refresh }),
+  render: (request: DiagramCliRenderRequest) =>
+    invoke(DIAGRAM_CLI_CHANNELS.render, {
+      type: request.type,
+      source: request.source,
+      refreshProbe: request.refreshProbe,
+      timeoutMs: request.timeoutMs
+    })
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -877,6 +894,7 @@ exposeBridgeEntries(
     ['git', gitAPI],
     ['languagetool', languagetoolAPI],
     ['preflight', preflightAPI],
+    ['diagramCli', diagramCliAPI],
     ['wordGoal', wordGoalAPI]
   ],
   preloadErrors,

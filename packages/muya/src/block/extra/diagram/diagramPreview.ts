@@ -274,11 +274,39 @@ class DiagramPreview extends Parent {
     }
 
     clickHandler(event: Event) {
+        const target = event.target;
+        if (target instanceof Element) {
+            if (target.closest('details, summary, .mu-diagram-stderr')) {
+                event.stopPropagation();
+                return;
+            }
+            const installBtn = target.closest('.mu-diagram-cli-install');
+            if (installBtn) {
+                event.preventDefault();
+                event.stopPropagation();
+                const installUrl = installBtn.getAttribute('data-install-url');
+                if (installUrl) {
+                    this.muya?.options?.openExternalUrl?.(installUrl);
+                }
+                return;
+            }
+            const recheckBtn = target.closest('.mu-diagram-cli-recheck');
+            if (recheckBtn instanceof HTMLButtonElement) {
+                event.preventDefault();
+                event.stopPropagation();
+                recheckBtn.disabled = true;
+                recheckBtn.textContent = this.muya?.options?.externalDiagramUiLabels?.rechecking ?? 'Checking...';
+                getDiagramRenderCoordinator(this.muya).clearCache();
+                void this._renderImmediately(true);
+                return;
+            }
+        }
+
         event.preventDefault();
         event.stopPropagation();
 
-        const target = event.target;
         if (target instanceof Element && target.closest('.mu-diagram-error-retry')) {
+            getDiagramRenderCoordinator(this.muya).clearCache();
             void this._renderImmediately();
             return;
         }
@@ -320,7 +348,7 @@ class DiagramPreview extends Parent {
         }
     }
 
-    private async _render(code: string, generation: number) {
+    private async _render(code: string, generation: number, refreshProbe = false) {
         const { i18n } = this.muya;
         if (this._disposed || generation !== this._renderGeneration)
             return;
@@ -354,7 +382,14 @@ class DiagramPreview extends Parent {
         if (!this._hasRenderedResult)
             this.domNode!.innerHTML = i18n.t('Loading...');
 
-        const { mermaidTheme, vegaTheme, plantumlServer, sequenceTheme } = this.muya.options;
+        const {
+            mermaidTheme,
+            vegaTheme,
+            plantumlServer,
+            sequenceTheme,
+            externalDiagramRenderer,
+            externalDiagramUiLabels,
+        } = this.muya.options;
         const { _type: type } = this;
 
         let handle: IDiagramRenderCoordinatorHandle | null = null;
@@ -370,6 +405,9 @@ class DiagramPreview extends Parent {
                     vegaTheme,
                     plantumlServer,
                     sequenceTheme,
+                    externalDiagramRenderer,
+                    externalDiagramUiLabels,
+                    refreshProbe,
                     fallbackMessage: i18n.t(
                         'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.',
                     ),
@@ -388,8 +426,16 @@ class DiagramPreview extends Parent {
                 return;
             }
 
-            this._hasRenderedResult = true;
             this._lastValidatedCode = code;
+            const degradedNode = this.domNode!.querySelector('.mu-diagram-cli-banner, .mu-diagram-error');
+            if (degradedNode) {
+                this._hasRenderedResult = false;
+                this.domNode!.removeAttribute('data-diagram-error');
+                this._setPresentationMode('error');
+                return;
+            }
+
+            this._hasRenderedResult = true;
             this.domNode!.removeAttribute('data-diagram-error');
             // A successful background validation must not steal focus from a
             // diagram source that is still being edited. The active block's
@@ -460,11 +506,11 @@ class DiagramPreview extends Parent {
         return generation;
     }
 
-    private _renderImmediately(): Promise<void> {
+    private _renderImmediately(refreshProbe = false): Promise<void> {
         if (this._disposed)
             return Promise.resolve();
 
-        if (!this._isViewportReady) {
+        if (!this._isViewportReady && !refreshProbe) {
             this._prepareRender(this._code);
             return Promise.resolve();
         }
@@ -473,7 +519,7 @@ class DiagramPreview extends Parent {
 
         return new Promise((resolve) => {
             this._renderWaiters.set(generation, resolve);
-            void this._render(this._code, generation)
+            void this._render(this._code, generation, refreshProbe)
                 .catch((error) => {
                     debug.error(`render ${this._type} diagram crashed`, error);
                 })

@@ -167,7 +167,7 @@ export interface IFrontmatterState {
 
 export interface IDiagramMeta {
     lang: string; // 'yaml' | 'json';
-    type: 'mermaid' | 'plantuml' | 'vega-lite' | 'flowchart' | 'sequence';
+    type: 'mermaid' | 'plantuml' | 'd2' | 'vega-lite' | 'flowchart' | 'sequence';
     // False only when the source fenced diagram has no closing fence yet.
     fenceClosed?: boolean;
 }

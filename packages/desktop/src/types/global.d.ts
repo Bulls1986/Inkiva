@@ -184,6 +184,12 @@ import type {
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
 import type { WordGoalAPI } from '@shared/types/wordGoal'
+import type {
+  DiagramCliProbeRequest,
+  DiagramCliProbeResult,
+  DiagramCliRenderRequest,
+  DiagramCliRenderResponse
+} from '@shared/types/diagramCli'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -629,6 +635,11 @@ declare global {
     ): Promise<PreflightLocalTargetCheckResult>
   }
 
+  interface DiagramCliAPI {
+    probe(request: DiagramCliProbeRequest): Promise<DiagramCliProbeResult>
+    render(request: DiagramCliRenderRequest): Promise<DiagramCliRenderResponse>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -664,6 +675,7 @@ declare global {
     languagetool: LanguageToolAPI
     preflight: PreflightAPI
     wordGoal: WordGoalAPI
+    diagramCli: DiagramCliAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate
