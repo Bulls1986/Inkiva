@@ -1361,5 +1361,16 @@
       "ENOSPC": "自動儲存失敗：目標磁碟空間不足（ENOSPC）",
       "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
     }
+  },
+  "embed": {
+    "badge": "嵌入",
+    "openSource": "開啟來源檔案",
+    "toggleCollapse": "摺疊 / 展開嵌入預覽",
+    "reload": "重新載入",
+    "missing": "找不到嵌入目標：{path}",
+    "outsideWorkspace": "已攔截工作區外越界路徑：{path}",
+    "tooLarge": "嵌入檔案超過 2 MB 大小上限：{path}",
+    "cycle": "已攔截循環嵌入：{chain}",
+    "maxDepth": "已達到最大嵌入巢狀深度（{max} 層）"
   }
 }

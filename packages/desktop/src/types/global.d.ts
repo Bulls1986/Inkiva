@@ -177,6 +177,7 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
+import type { MarkdownEmbedAPI } from '@shared/types/embed'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -647,6 +648,7 @@ declare global {
     git: GitAPI
     languagetool: LanguageToolAPI
     preflight: PreflightAPI
+    markdownEmbed: MarkdownEmbedAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

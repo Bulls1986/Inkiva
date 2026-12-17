@@ -1361,5 +1361,16 @@
       "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu (ENOSPC)",
       "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
     }
+  },
+  "embed": {
+    "badge": "Gömülü",
+    "openSource": "Kaynağı Aç",
+    "toggleCollapse": "Gömülü önizlemeyi daralt / genişlet",
+    "reload": "Yeniden Yükle",
+    "missing": "Gömülü dosya bulunamadı: {path}",
+    "outsideWorkspace": "Çalışma alanı dışındaki yol engellendi: {path}",
+    "tooLarge": "Gömülü dosya 2 MB boyut sınırını aşıyor: {path}",
+    "cycle": "Döngüsel gömme engellendi: {chain}",
+    "maxDepth": "Maksimum gömme derinliğine ({max}) ulaşıldı"
   }
 }

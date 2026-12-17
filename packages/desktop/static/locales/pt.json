@@ -1361,5 +1361,16 @@
       "ENOSPC": "Falha no salvamento automático: Disco de destino cheio (ENOSPC)",
       "UNKNOWN": "Falha no salvamento automático: Não foi possível gravar no arquivo"
     }
+  },
+  "embed": {
+    "badge": "Incorporado",
+    "openSource": "Abrir origem",
+    "toggleCollapse": "Recolher / expandir pré-visualização incorporada",
+    "reload": "Recarregar",
+    "missing": "Arquivo incorporado não encontrado: {path}",
+    "outsideWorkspace": "Caminho fora do espaço de trabalho bloqueado: {path}",
+    "tooLarge": "Arquivo incorporado excede o limite de 2 MB: {path}",
+    "cycle": "Incorporação circular bloqueada: {chain}",
+    "maxDepth": "Profundidade máxima de aninhamento ({max}) atingida"
   }
 }

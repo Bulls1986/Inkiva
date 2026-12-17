@@ -1361,5 +1361,16 @@
       "ENOSPC": "자동 저장 실패: 디스크 공간 부족 (ENOSPC)",
       "UNKNOWN": "자동 저장 실패: 파일에 쓸 수 없음"
     }
+  },
+  "embed": {
+    "badge": "임베드",
+    "openSource": "원본 열기",
+    "toggleCollapse": "임베드 미리보기 접기 / 펼치기",
+    "reload": "다시 로드",
+    "missing": "임베드 파일을 찾을 수 없습니다: {path}",
+    "outsideWorkspace": "작업 영역을 벗어난 경로를 차단했습니다: {path}",
+    "tooLarge": "임베드 파일이 2 MB 제한을 초과했습니다: {path}",
+    "cycle": "순환 임베드가 차단되었습니다: {chain}",
+    "maxDepth": "최대 임베드 중첩 깊이({max})에 도달했습니다"
   }
 }

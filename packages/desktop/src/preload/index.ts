@@ -146,6 +146,11 @@ import {
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
+import {
+  EMBED_CHANNELS,
+  type EmbedResolveRequest
+} from '@shared/types/embed'
+import { toPlainEmbedResolveRequest } from '@shared/embed/markdownEmbedEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -753,6 +758,11 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const markdownEmbedAPI = {
+  resolve: (request: EmbedResolveRequest) =>
+    invoke(EMBED_CHANNELS.resolve, toPlainEmbedResolveRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -850,7 +860,8 @@ exposeBridgeEntries(
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
     ['languagetool', languagetoolAPI],
-    ['preflight', preflightAPI]
+    ['preflight', preflightAPI],
+    ['markdownEmbed', markdownEmbedAPI]
   ],
   preloadErrors,
   reportPreloadError

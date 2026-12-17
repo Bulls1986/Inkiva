@@ -2215,5 +2215,16 @@
       "ENOSPC": "Auto-save failed: Disk full (ENOSPC)",
       "UNKNOWN": "Auto-save failed: Write error"
     }
+  },
+  "embed": {
+    "badge": "Embedded",
+    "openSource": "Open Source",
+    "toggleCollapse": "Collapse / Expand embed preview",
+    "reload": "Reload",
+    "missing": "Embedded file not found: {path}",
+    "outsideWorkspace": "Blocked path outside workspace boundary: {path}",
+    "tooLarge": "Embedded file exceeds 2 MB size limit: {path}",
+    "cycle": "Circular embed blocked: {chain}",
+    "maxDepth": "Embed nesting depth limit ({max}) reached"
   }
 }

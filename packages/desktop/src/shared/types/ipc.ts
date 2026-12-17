@@ -170,6 +170,11 @@ import type {
   PreflightLocalTargetCheckResult
 } from './preflight'
 import type {
+  EMBED_CHANNELS,
+  EmbedResolveRequest,
+  EmbedResolveResult
+} from './embed'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -527,6 +532,10 @@ export interface IpcInvokeChannels {
   [PREFLIGHT_CHANNELS.checkLocalTargets]: {
     args: [request: PreflightLocalTargetCheckRequest]
     ret: PreflightLocalTargetCheckResult
+  }
+  [EMBED_CHANNELS.resolve]: {
+    args: [request: EmbedResolveRequest]
+    ret: EmbedResolveResult
   }
   [WEB_CLIPPER_CHANNELS.clip]: {
     args: [request: WebClipperRequest]
