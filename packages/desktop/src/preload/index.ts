@@ -136,6 +136,11 @@ import {
   type SidebarWorkspaceStateSaveInput
 } from '@shared/types/sidebarState'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
+import {
+  PREFLIGHT_CHANNELS,
+  type PreflightLocalTargetCheckRequest
+} from '@shared/types/preflight'
+import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -731,6 +736,11 @@ const gitAPI = {
     subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
 }
 
+const preflightAPI = {
+  checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
+    invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -826,7 +836,8 @@ exposeBridgeEntries(
     ['viewState', viewStateAPI],
     ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
-    ['git', gitAPI]
+    ['git', gitAPI],
+    ['preflight', preflightAPI]
   ],
   preloadErrors,
   reportPreloadError

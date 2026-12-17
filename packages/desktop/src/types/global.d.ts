@@ -167,6 +167,10 @@ import type {
   GitRepoInfo,
   GitStatusResult
 } from '@shared/types/git'
+import type {
+  PreflightLocalTargetCheckRequest,
+  PreflightLocalTargetCheckResult
+} from '@shared/types/preflight'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -591,6 +595,12 @@ declare global {
     onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
   }
 
+  interface PreflightAPI {
+    checkLocalTargets(
+      request: PreflightLocalTargetCheckRequest
+    ): Promise<PreflightLocalTargetCheckResult>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -622,6 +632,7 @@ declare global {
     tagsTasks: TagsTasksAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
+    preflight: PreflightAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

@@ -158,6 +158,11 @@ import type {
   GitStatusResult
 } from './git'
 import type {
+  PREFLIGHT_CHANNELS,
+  PreflightLocalTargetCheckRequest,
+  PreflightLocalTargetCheckResult
+} from './preflight'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -511,6 +516,10 @@ export interface IpcInvokeChannels {
   [BOOK_EXPORT_CHANNELS.showItemInFolder]: {
     args: [filePath: string]
     ret: boolean
+  }
+  [PREFLIGHT_CHANNELS.checkLocalTargets]: {
+    args: [request: PreflightLocalTargetCheckRequest]
+    ret: PreflightLocalTargetCheckResult
   }
   [WEB_CLIPPER_CHANNELS.clip]: {
     args: [request: WebClipperRequest]
@@ -884,6 +893,7 @@ export interface IpcMainEventChannels {
   'mt::open-orphan-images': []
   'mt::open-batch-export': []
   'mt::open-book-export': []
+  'mt::open-preflight': []
   'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]

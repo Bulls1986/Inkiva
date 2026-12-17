@@ -33,6 +33,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.export-file-odt': 'commands.file.exportFileOdt',
   'file.export-file-portable-zip': 'commands.file.exportFilePortableZip',
   'file.export-file-book': 'commands.file.exportFileBook',
+  'file.preflight-check': 'commands.file.preflightCheck',
   'file.export-file-again': 'commands.file.exportFileAgain',
 
   // File management
