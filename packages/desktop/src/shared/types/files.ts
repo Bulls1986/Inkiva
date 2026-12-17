@@ -6,6 +6,19 @@
 
 export type LineEnding = 'lf' | 'crlf'
 
+/**
+ * BL-058: structured save-failure codes passed through to the renderer so UI
+ * layers can react to specific write failures (read-only targets, full disks,
+ * locked files) without parsing raw error messages.
+ */
+export type SaveFailureCode = 'EACCES' | 'EPERM' | 'EROFS' | 'EBUSY' | 'ENOSPC' | 'UNKNOWN'
+
+export interface SaveFailureDetail {
+  code: SaveFailureCode
+  /** Sanitized, path-free summary; never raw error text or stack details. */
+  summary: string
+}
+
 export interface SerializedStat {
   size: number
   mtimeMs: number
@@ -23,6 +36,10 @@ export interface MarkdownDocument {
   adjustLineEndingOnSave?: boolean
   trimTrailingNewline?: number
   isMixedLineEndings?: boolean
+  /** BL-058: OS-level read-only state probed at load time (optional for legacy payloads). */
+  isFileReadOnly?: boolean
+  readOnlySource?: 'none' | 'os-readonly'
+  readOnlyReason?: 'fs-readonly' | 'dir-readonly'
 }
 
 export interface FileHistory {

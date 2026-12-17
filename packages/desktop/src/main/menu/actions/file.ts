@@ -27,6 +27,7 @@ import { normalizeAndResolvePath, writeFile } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
 import { writeMarkdownFile } from '../../filesystem/markdown'
+import { classifySaveError } from '../../filesystem/saveError'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
 import pandoc from '../../utils/pandoc'
 import { t } from '../../i18n'
@@ -241,7 +242,7 @@ const handleResponseForSave = async(
     .catch((err: unknown) => {
       log.error('Error while saving:', err)
       const msg = err instanceof Error ? err.message : String(err)
-      win.webContents.send('mt::tab-save-failure', id, msg, revision)
+      win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
       throw err
     })
 }
@@ -300,7 +301,7 @@ export const saveUnsavedFilesForUpdate = async(
     } catch (error) {
       log.error('Error while saving before update install:', error)
       const message = error instanceof Error ? error.message : String(error)
-      win.webContents.send('mt::tab-save-failure', file.id, message, file.revision)
+      win.webContents.send('mt::tab-save-failure', file.id, message, file.revision, classifySaveError(error))
       return false
     }
   }
@@ -517,7 +518,7 @@ ipcMain.on(
         .catch((err: unknown) => {
           log.error('Error while save as:', err)
           const msg = err instanceof Error ? err.message : String(err)
-          win.webContents.send('mt::tab-save-failure', id, msg, revision)
+          win.webContents.send('mt::tab-save-failure', id, msg, revision, classifySaveError(err))
         })
     }
   }

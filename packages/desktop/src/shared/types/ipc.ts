@@ -28,7 +28,8 @@ import type {
   SerializedStat,
   LineEnding,
   FileChangeDetail,
-  UnsavedFile
+  UnsavedFile,
+  SaveFailureDetail
 } from './files'
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { RecoveryCenterState, RecoveryOpenResult, RecoveryReplaceResult } from './recovery'
@@ -779,7 +780,7 @@ export interface IpcMainEventChannels {
     navigationSourceInteractionRevision?: number
   ]
   'mt::switch-tab-by-index': [index: number]
-  'mt::tab-save-failure': [tabId: string, message: string, revision?: number]
+  'mt::tab-save-failure': [tabId: string, message: string, revision?: number, failure?: SaveFailureDetail]
   'mt::tab-saved': [tabId: string, revision?: number]
   'mt::tabs-cycle-left': []
   'mt::tabs-cycle-right': []
