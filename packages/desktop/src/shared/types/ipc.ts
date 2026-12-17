@@ -177,6 +177,12 @@ import type {
   WorkspaceIndexSnapshot
 } from './workspaceIndex'
 import type {
+  NATIVE_OCR_CHANNELS,
+  NativeOcrCapabilityResult,
+  NativeOcrRecognizeRequest,
+  NativeOcrRecognizeResult
+} from './nativeOcr'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -898,6 +904,14 @@ export interface IpcInvokeChannels {
   [WORKSPACE_INDEX_CHANNELS.deleteStarredView]: {
     args: [request: DeleteStarredViewRequest]
     ret: boolean
+  }
+  [NATIVE_OCR_CHANNELS.recognizeImage]: {
+    args: [request: NativeOcrRecognizeRequest]
+    ret: NativeOcrRecognizeResult
+  }
+  [NATIVE_OCR_CHANNELS.checkCapability]: {
+    args: []
+    ret: NativeOcrCapabilityResult
   }
 }
 

@@ -168,6 +168,11 @@ import {
   type WorkspaceIndexScanRequest
 } from '@shared/types/workspaceIndex'
 import {
+  NATIVE_OCR_CHANNELS,
+  toPlainNativeOcrRecognizeRequest,
+  type NativeOcrRecognizeRequest
+} from '@shared/types/nativeOcr'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -962,6 +967,12 @@ const workspaceIndexAPI = {
     invoke(WORKSPACE_INDEX_CHANNELS.deleteStarredView, toPlainDeleteStarredViewRequest(request))
 }
 
+const nativeOcrAPI = {
+  recognizeImage: (request: NativeOcrRecognizeRequest) =>
+    invoke(NATIVE_OCR_CHANNELS.recognizeImage, toPlainNativeOcrRecognizeRequest(request)),
+  checkCapability: () => invoke(NATIVE_OCR_CHANNELS.checkCapability)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1071,7 +1082,8 @@ exposeBridgeEntries(
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
-    ['workspaceIndex', workspaceIndexAPI]
+    ['workspaceIndex', workspaceIndexAPI],
+    ['nativeOcr', nativeOcrAPI]
   ],
   preloadErrors,
   reportPreloadError
