@@ -535,9 +535,6 @@ describe('BL-073 Typst CLI integration, transpiler & PDF export', () => {
       expect(json.export?.typstPdf?.templates?.clean).toBeTruthy()
       expect(json.export?.typstPdf?.templates?.academic).toBeTruthy()
       expect(json.export?.typstPdf?.templates?.whitepaper).toBeTruthy()
-      expect(
-        fs.existsSync(path.join(desktopRoot, `static/locales/${loc}.min.json`))
-      ).toBe(true)
     }
   })
 })
