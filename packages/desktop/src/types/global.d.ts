@@ -211,6 +211,15 @@ import type {
   TypstPdfExportRequest,
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
+import type {
+  BlogDraftPushRequest,
+  BlogDraftPushResult,
+  BlogPublishPlatform,
+  BlogTokenSaveResult,
+  BlogTokenStatus,
+  RichClipboardWriteRequest,
+  RichClipboardWriteResult
+} from '@shared/types/publishCopy'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -266,6 +275,7 @@ declare global {
 
   interface ElectronClipboardAPI {
     writeText(text: string): void
+    writeRich(request: RichClipboardWriteRequest): Promise<RichClipboardWriteResult>
     readText(): Promise<string>
     guessFilePath(): Promise<string | null>
   }
@@ -679,6 +689,13 @@ declare global {
     exportPdf(request: TypstPdfExportRequest): Promise<TypstPdfExportResponse>
   }
 
+  interface BlogPublishAPI {
+    saveToken(platform: BlogPublishPlatform, token: string): Promise<BlogTokenSaveResult>
+    clearToken(platform: BlogPublishPlatform): Promise<{ ok: boolean }>
+    getTokenStatus(platform: BlogPublishPlatform): Promise<BlogTokenStatus>
+    pushDraft(request: BlogDraftPushRequest): Promise<BlogDraftPushResult>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -720,6 +737,7 @@ declare global {
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
+    blogPublish: BlogPublishAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

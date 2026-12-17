@@ -225,6 +225,18 @@ import type {
   EmbedResolveResult
 } from './embed'
 import type {
+  PUBLISH_COPY_CHANNELS,
+  BlogDraftPushRequest,
+  BlogDraftPushResult,
+  BlogTokenSaveRequest,
+  BlogTokenSaveResult,
+  BlogTokenStatus,
+  BlogTokenStatusRequest,
+  RichClipboardWriteRequest,
+  RichClipboardWriteResult,
+  RichTextCopyPlatform
+} from './publishCopy'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -802,6 +814,26 @@ export interface IpcInvokeChannels {
     args: [request: TypstPdfExportRequest]
     ret: TypstPdfExportResponse
   }
+  [PUBLISH_COPY_CHANNELS.writeRichClipboard]: {
+    args: [request: RichClipboardWriteRequest]
+    ret: RichClipboardWriteResult
+  }
+  [PUBLISH_COPY_CHANNELS.saveDraftToken]: {
+    args: [request: BlogTokenSaveRequest]
+    ret: BlogTokenSaveResult
+  }
+  [PUBLISH_COPY_CHANNELS.clearDraftToken]: {
+    args: [request: BlogTokenStatusRequest]
+    ret: { ok: boolean }
+  }
+  [PUBLISH_COPY_CHANNELS.getDraftTokenStatus]: {
+    args: [request: BlogTokenStatusRequest]
+    ret: BlogTokenStatus
+  }
+  [PUBLISH_COPY_CHANNELS.pushDraft]: {
+    args: [request: BlogDraftPushRequest]
+    ret: BlogDraftPushResult
+  }
 }
 
 // =================================================================
@@ -1033,6 +1065,8 @@ export interface IpcMainEventChannels {
   'mt::open-book-export': []
   'mt::open-preflight': []
   'mt::open-typst-export': []
+  'mt::open-publish-copy': []
+  'mt::copy-as-platform-rich': [platform: RichTextCopyPlatform]
   'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]

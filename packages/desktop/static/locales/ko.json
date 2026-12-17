@@ -42,7 +42,8 @@
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
-      "exportTypstPdf": "PDF (Typst)..."
+      "exportTypstPdf": "PDF (Typst)...",
+      "publishCopyHub": "서식 복사 / 초안 게시..."
     },
     "edit": {
       "edit": "편집",
@@ -67,7 +68,12 @@
       "screenshot": "스크린샷",
       "lineEnding": "줄 끝",
       "lineEndingCrlf": "CRLF(Windows)",
-      "lineEndingLf": "LF(Linux/Mac)"
+      "lineEndingLf": "LF(Linux/Mac)",
+      "copyAsWechat": "WeChat 공식 계정 서식으로 복사",
+      "copyAsZhihu": "Zhihu 서식으로 복사",
+      "copyAsJuejin": "Juejin 서식으로 복사",
+      "copyAsMedium": "Medium 서식으로 복사",
+      "copyAsSubstack": "Substack 서식으로 복사"
     },
     "paragraph": {
       "title": "단락",
@@ -887,6 +893,27 @@
         "loading": "라이브러리 불러오는 중…",
         "entryCount": "{count}개 항목 로드됨",
         "exportLinkageHint": "Pandoc 내보내기 연동: DOCX / ODT 내보내기(BL-014a) 시 --citeproc, --bibliography, --csl 인수를 자동 전달합니다. Frontmatter의 bibliography:가 우선합니다."
+      },
+      "blogPublish": {
+        "enableTitle": "Blog Draft Publisher (Draft Only)",
+        "enableSubtitle": "Optional @inkiva/kernel plugin to push remote drafts to Ghost, Dev.to, Hashnode, or GitHub Gist. Disabled by default with zero background network calls.",
+        "offlineBlockedWarning": "Strict offline mode (BL-057) is enabled; external blog draft pushes are blocked.",
+        "platformLabel": "Target Platform",
+        "endpointLabel": "HTTPS API Endpoint",
+        "hashnodePubIdLabel": "Hashnode Publication ID",
+        "tokenLabel": "Personal API Token",
+        "tokenPlaceholder": "Paste API token (stored encrypted, never plaintext)",
+        "showToken": "Show",
+        "hideToken": "Hide",
+        "saveToken": "Save Token",
+        "clearToken": "Clear",
+        "safeStorageNote": "Encrypted via system safeStorage in app userData. Never written to document folders or plaintext configs.",
+        "safeStorageUnavailable": "safeStorage unavailable (plaintext blocked)",
+        "tokenEncryptedReady": "Encrypted ({hint})",
+        "tokenNotConfigured": "No token saved",
+        "tokenSaved": "Token encrypted and saved.",
+        "tokenSaveFailed": "Unable to save token safely.",
+        "tokenCleared": "Stored token cleared."
       }
     }
   },
@@ -1587,5 +1614,41 @@
     "importSuccessMessage": "\"{name}\" 열기 완료(로컬 이미지 {count}개 복원됨).",
     "importFailureTitle": "TextBundle 가져오기 실패",
     "importFailureMessage": "선택한 TextBundle / TextPack을 가져올 수 없습니다."
+  },
+  "publishCopy": {
+    "dialogTitle": "Rich Copy & Blog Draft Delivery",
+    "offlineZeroNetworkBadge": "100% Offline · Zero Network",
+    "richCopySubtitle": "Render inline CSS cleanly offline and write formatted rich HTML to clipboard.",
+    "platformLabel": "Target rich-text platform preset",
+    "platforms": {
+      "wechat": "WeChat (公众号)",
+      "zhihu": "Zhihu (知乎)",
+      "juejin": "Juejin (掘金)",
+      "medium": "Medium",
+      "substack": "Substack"
+    },
+    "encryptedLockedHint": "This encrypted document is locked. Unlock it before copying formatted content.",
+    "emptyDocHint": "Current document is empty.",
+    "copySuccess": "✓ Copied formatted rich layout for {platform}. Ready to paste.",
+    "copyRichButton": "Copy Rich Layout",
+    "blogDraftTitle": "Optional Blog Draft Plugin (@inkiva/kernel)",
+    "blogDraftReadySummary": "Target: {platform} (Draft Only · Explicit confirmation required)",
+    "blogPluginDisabledHint": "Disabled by default (zero background requests). Enable in Preferences → Plugins.",
+    "openDraftDialogButton": "Push as Draft...",
+    "configurePluginInSettings": "Configure in Plugins...",
+    "deliveryAdapterHint": "Engine 4 DeliveryTargetAdapter · Offline clipboard ready",
+    "close": "Close",
+    "draftConfirmTitle": "Push Blog Draft",
+    "draftOnlyBadge": "Draft Only · Will Not Publish Publicly",
+    "offlineModeBlocked": "Strict offline mode (BL-057) is active. Blog draft upload is blocked.",
+    "targetEndpointLabel": "Target Endpoint",
+    "documentTitleLabel": "Document Title",
+    "tagsSummaryLabel": "Tags",
+    "noTags": "None",
+    "draftPushSuccess": "✓ Draft created remotely (never published publicly).",
+    "openDraftLink": "Open Draft",
+    "cancel": "Cancel",
+    "pushingDraft": "Pushing Draft...",
+    "confirmDraft": "Push as Draft"
   }
 }

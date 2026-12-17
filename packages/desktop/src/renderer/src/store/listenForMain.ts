@@ -172,6 +172,12 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::open-typst-export', () => {
       bus.emit('open-typst-export')
     })
+    window.electron.ipcRenderer.on('mt::open-publish-copy', () => {
+      bus.emit('open-publish-copy')
+    })
+    window.electron.ipcRenderer.on('mt::copy-as-platform-rich', (_e, platform) => {
+      bus.emit('copy-as-platform-rich', platform)
+    })
     window.electron.ipcRenderer.on('mt::open-web-clipper', () => {
       bus.emit('open-web-clipper')
     })

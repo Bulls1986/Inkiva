@@ -593,5 +593,31 @@
       "type": "string"
     },
     "default": []
+  },
+  "blogPublishPluginEnabled": {
+    "description": "Plugins--Enable the optional @inkiva/kernel blog draft publishing plugin.",
+    "type": "boolean",
+    "default": false
+  },
+  "blogPublishPlatform": {
+    "description": "Plugins--Target platform for optional blog draft publishing.",
+    "type": "string",
+    "enum": [
+      "ghost",
+      "devto",
+      "hashnode",
+      "github-gist"
+    ],
+    "default": "devto"
+  },
+  "blogPublishEndpoint": {
+    "description": "Plugins--HTTPS API endpoint for optional blog draft publishing.",
+    "type": "string",
+    "default": "https://dev.to/api/articles"
+  },
+  "blogPublishHashnodePubId": {
+    "description": "Plugins--Optional Hashnode Publication ID for draft publishing.",
+    "type": "string",
+    "default": ""
   }
 }

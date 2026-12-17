@@ -101,6 +101,10 @@ export interface IUserPreferences {
   languagetoolEndpoint?: string
   languagetoolLanguage?: string
   languagetoolIgnoredRules?: string[]
+  blogPublishPluginEnabled?: boolean
+  blogPublishPlatform?: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
+  blogPublishEndpoint?: string
+  blogPublishHashnodePubId?: string
   [key: string]: unknown
 }
 

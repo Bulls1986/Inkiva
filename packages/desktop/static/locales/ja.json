@@ -42,7 +42,8 @@
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
-      "exportTypstPdf": "PDF (Typst)..."
+      "exportTypstPdf": "PDF (Typst)...",
+      "publishCopyHub": "リッチテキストコピー / 下書き投稿..."
     },
     "edit": {
       "edit": "編集",
@@ -67,7 +68,12 @@
       "screenshot": "スクリーンショット",
       "lineEnding": "改行コード",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Linux/Mac)"
+      "lineEndingLf": "LF (Linux/Mac)",
+      "copyAsWechat": "WeChat公式アカウント形式でコピー",
+      "copyAsZhihu": "Zhihu形式でコピー",
+      "copyAsJuejin": "Juejin形式でコピー",
+      "copyAsMedium": "Medium形式でコピー",
+      "copyAsSubstack": "Substack形式でコピー"
     },
     "paragraph": {
       "title": "段落",
@@ -887,6 +893,27 @@
         "loading": "読み込み中…",
         "entryCount": "{count} 件のエントリを読み込み済み",
         "exportLinkageHint": "Pandoc エクスポート連携：DOCX / ODT 出力時（BL-014a）に --citeproc --bibliography --csl を自動付与します。Frontmatter の bibliography: 指定が優先されます。"
+      },
+      "blogPublish": {
+        "enableTitle": "Blog Draft Publisher (Draft Only)",
+        "enableSubtitle": "Optional @inkiva/kernel plugin to push remote drafts to Ghost, Dev.to, Hashnode, or GitHub Gist. Disabled by default with zero background network calls.",
+        "offlineBlockedWarning": "Strict offline mode (BL-057) is enabled; external blog draft pushes are blocked.",
+        "platformLabel": "Target Platform",
+        "endpointLabel": "HTTPS API Endpoint",
+        "hashnodePubIdLabel": "Hashnode Publication ID",
+        "tokenLabel": "Personal API Token",
+        "tokenPlaceholder": "Paste API token (stored encrypted, never plaintext)",
+        "showToken": "Show",
+        "hideToken": "Hide",
+        "saveToken": "Save Token",
+        "clearToken": "Clear",
+        "safeStorageNote": "Encrypted via system safeStorage in app userData. Never written to document folders or plaintext configs.",
+        "safeStorageUnavailable": "safeStorage unavailable (plaintext blocked)",
+        "tokenEncryptedReady": "Encrypted ({hint})",
+        "tokenNotConfigured": "No token saved",
+        "tokenSaved": "Token encrypted and saved.",
+        "tokenSaveFailed": "Unable to save token safely.",
+        "tokenCleared": "Stored token cleared."
       }
     }
   },
@@ -1587,5 +1614,41 @@
     "importSuccessMessage": "「{name}」を開きました（ローカル画像 {count} 枚を復元）。",
     "importFailureTitle": "TextBundle のインポートに失敗しました",
     "importFailureMessage": "選択した TextBundle / TextPack をインポートできませんでした。"
+  },
+  "publishCopy": {
+    "dialogTitle": "Rich Copy & Blog Draft Delivery",
+    "offlineZeroNetworkBadge": "100% Offline · Zero Network",
+    "richCopySubtitle": "Render inline CSS cleanly offline and write formatted rich HTML to clipboard.",
+    "platformLabel": "Target rich-text platform preset",
+    "platforms": {
+      "wechat": "WeChat (公众号)",
+      "zhihu": "Zhihu (知乎)",
+      "juejin": "Juejin (掘金)",
+      "medium": "Medium",
+      "substack": "Substack"
+    },
+    "encryptedLockedHint": "This encrypted document is locked. Unlock it before copying formatted content.",
+    "emptyDocHint": "Current document is empty.",
+    "copySuccess": "✓ Copied formatted rich layout for {platform}. Ready to paste.",
+    "copyRichButton": "Copy Rich Layout",
+    "blogDraftTitle": "Optional Blog Draft Plugin (@inkiva/kernel)",
+    "blogDraftReadySummary": "Target: {platform} (Draft Only · Explicit confirmation required)",
+    "blogPluginDisabledHint": "Disabled by default (zero background requests). Enable in Preferences → Plugins.",
+    "openDraftDialogButton": "Push as Draft...",
+    "configurePluginInSettings": "Configure in Plugins...",
+    "deliveryAdapterHint": "Engine 4 DeliveryTargetAdapter · Offline clipboard ready",
+    "close": "Close",
+    "draftConfirmTitle": "Push Blog Draft",
+    "draftOnlyBadge": "Draft Only · Will Not Publish Publicly",
+    "offlineModeBlocked": "Strict offline mode (BL-057) is active. Blog draft upload is blocked.",
+    "targetEndpointLabel": "Target Endpoint",
+    "documentTitleLabel": "Document Title",
+    "tagsSummaryLabel": "Tags",
+    "noTags": "None",
+    "draftPushSuccess": "✓ Draft created remotely (never published publicly).",
+    "openDraftLink": "Open Draft",
+    "cancel": "Cancel",
+    "pushingDraft": "Pushing Draft...",
+    "confirmDraft": "Push as Draft"
   }
 }

@@ -1137,6 +1137,10 @@ export const openPreflightCheck = (win: Win): void => {
   if (win?.webContents) win.webContents.send('mt::open-preflight')
 }
 
+export const openPublishCopy = (win: Win): void => {
+  if (win?.webContents) win.webContents.send('mt::open-publish-copy')
+}
+
 export const openWebClipper = (win: Win): void => {
   if (win?.webContents) win.webContents.send('mt::open-web-clipper')
 }

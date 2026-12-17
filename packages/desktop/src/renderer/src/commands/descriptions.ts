@@ -279,7 +279,14 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   'cli.install': 'commands.cli.install',
   'cli.uninstall': 'commands.cli.uninstall',
-  'editor.word-goal': 'wordGoal.title'
+  'editor.word-goal': 'wordGoal.title',
+  'publish.open-hub': 'publishCopy.dialogTitle',
+  'publish.open-draft-dialog': 'publishCopy.draftConfirmTitle',
+  'publish.copy-wechat': 'menu.edit.copyAsWechat',
+  'publish.copy-zhihu': 'menu.edit.copyAsZhihu',
+  'publish.copy-juejin': 'menu.edit.copyAsJuejin',
+  'publish.copy-medium': 'menu.edit.copyAsMedium',
+  'publish.copy-substack': 'menu.edit.copyAsSubstack'
 }
 
 const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {

@@ -3,6 +3,7 @@ import { BrowserWindow, ipcMain, type Menu, type MenuItem } from 'electron'
 import log from 'electron-log'
 import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
+import type { RichTextCopyPlatform } from '../../../shared/types/publishCopy'
 import { searchFilesAndDir } from '../../utils/imagePathAutoComplement'
 
 type Win = BrowserWindow | null | undefined
@@ -63,6 +64,12 @@ export const editorCopyAsHtml = (win: Win): void => {
 
 export const editorCopyAsMarkdown = (win: Win): void => {
   edit(win, 'copyAsMarkdown')
+}
+
+export const editorCopyAsPlatformRich = (win: Win, platform: RichTextCopyPlatform): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::copy-as-platform-rich', platform)
+  }
 }
 
 export const editorPasteAsPlainText = (win: Win): void => {
