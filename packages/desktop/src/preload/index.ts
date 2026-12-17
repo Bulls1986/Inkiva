@@ -157,6 +157,11 @@ import {
   type CodeRunExecuteRequest
 } from '@shared/types/codeRun'
 import {
+  LIVE_LINKS_CHANNELS,
+  toPlainLiveLinkReadTargetRequest,
+  type LiveLinkReadTargetRequest
+} from '@shared/types/liveLinks'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -935,6 +940,11 @@ const codeRunAPI = {
     invoke(CODE_RUN_CHANNELS.abort, toPlainCodeRunAbortRequest(request))
 }
 
+const liveLinksAPI = {
+  readTarget: (request: LiveLinkReadTargetRequest) =>
+    invoke(LIVE_LINKS_CHANNELS.readTarget, toPlainLiveLinkReadTargetRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1043,7 +1053,8 @@ exposeBridgeEntries(
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
-    ['codeRun', codeRunAPI]
+    ['codeRun', codeRunAPI],
+    ['liveLinks', liveLinksAPI]
   ],
   preloadErrors,
   reportPreloadError
