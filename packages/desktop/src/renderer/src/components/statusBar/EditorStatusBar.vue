@@ -118,6 +118,33 @@
 
     <div class="statusbar-right">
       <button
+        v-if="showAuthorshipPill"
+        type="button"
+        class="statusbar-pill statusbar-authorship-pill tabular-nums"
+        :class="{ 'is-active': authorshipDrawerOpen }"
+        data-testid="statusbar-authorship-pill"
+        :aria-pressed="authorshipDrawerOpen"
+        :title="t('authorship.capsuleTooltip')"
+        @click="toggleAuthorshipDrawer"
+      >
+        <span class="authorship-mini-bar" aria-hidden="true">
+          <span
+            class="authorship-mini-seg is-human"
+            :style="{ width: `${authorshipSummary.humanPct}%` }"
+          />
+          <span
+            class="authorship-mini-seg is-ai"
+            :style="{ width: `${authorshipSummary.aiPct}%` }"
+          />
+          <span
+            class="authorship-mini-seg is-paste"
+            :style="{ width: `${authorshipSummary.pastePct}%` }"
+          />
+        </span>
+        <span class="statusbar-authorship-text">{{ authorshipCapsuleLabel }}</span>
+      </button>
+
+      <button
         v-if="agentsLintBadgeVisible"
         type="button"
         class="statusbar-pill statusbar-agents-lint-pill tabular-nums"
@@ -392,6 +419,7 @@ import { Lock, Unlock } from '@element-plus/icons-vue'
 import { useEditorStore } from '@/store/editor'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useGitStore } from '@/store/git'
+import { useAuthorshipStore } from '@/store/authorship'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
 import { useAgentsLintStore } from '@/store/agentsLint'
@@ -418,6 +446,7 @@ const isOsx = checkIsOsx
 const editorStore = useEditorStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
 const gitStore = useGitStore()
+const authorshipStore = useAuthorshipStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
 const agentsLintStore = useAgentsLintStore()
@@ -968,6 +997,26 @@ const openGitHeadDiff = (): void => {
   gitStore.OPEN_VS_HEAD_DIFF().catch(() => undefined)
 }
 
+const {
+  reviewDrawerOpen: authorshipDrawerOpen,
+  activeSummary: authorshipSummary
+} = storeToRefs(authorshipStore)
+
+const showAuthorshipPill = computed(
+  () => Boolean(currentFile.value) && !currentFile.value?.isEncrypted && authorshipSummary.value.totalChars > 0
+)
+
+const authorshipCapsuleLabel = computed(() =>
+  t('authorship.capsuleRatio', {
+    human: authorshipSummary.value.humanPct,
+    ai: authorshipSummary.value.aiPct
+  })
+)
+
+const toggleAuthorshipDrawer = (): void => {
+  authorshipStore.toggleReviewDrawer()
+}
+
 const activeWordGoal = computed(() =>
   wordGoalStore.getGoal(currentFile.value?.pathname, currentFile.value?.id)
 )
@@ -1042,6 +1091,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .editor-statusbar {
+  width: 100%;
+  max-width: 100%;
   height: var(--status-bar-height);
   flex: 0 0 var(--status-bar-height);
   display: flex;
@@ -1049,6 +1100,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   padding: 0 12px;
+  overflow: hidden;
   background: var(--surface-chrome);
   border-top: 1px solid var(--border-subtle);
   color: var(--text-secondary);
@@ -1489,6 +1541,58 @@ onBeforeUnmount(() => {
   color: var(--color-success-text, #188038);
 }
 
+.statusbar-authorship-pill {
+  gap: 6px;
+  font-size: 11px;
+}
+
+.statusbar-authorship-pill:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.statusbar-authorship-pill.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  border-color: var(--color-accent-focus);
+}
+
+.authorship-mini-bar {
+  display: inline-flex;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.authorship-mini-seg {
+  height: 100%;
+}
+
+.authorship-mini-seg.is-human {
+  background: var(--authorship-human);
+}
+
+.authorship-mini-seg.is-ai {
+  background: var(--authorship-ai);
+}
+
+.authorship-mini-seg.is-paste {
+  background: var(--authorship-agent);
+}
+
+@media (max-width: 640px) {
+  .statusbar-authorship-text {
+    display: none;
+  }
+
+  .authorship-mini-bar {
+    width: 24px;
+  }
+}
+
 .statusbar-encryption-pill {
   height: 20px;
   padding: 0 6px;
@@ -1512,6 +1616,22 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 590px) {
+  .editor-statusbar {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .statusbar-left,
+  .statusbar-right {
+    gap: 4px;
+  }
+
+  .statusbar-item,
+  .statusbar-mode-pill,
+  .statusbar-pill {
+    padding: 0 5px;
+  }
+
   .statusbar-spellcheck-wrap {
     display: none;
   }

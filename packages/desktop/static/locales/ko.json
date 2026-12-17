@@ -1573,6 +1573,34 @@
       "strong": "Strong"
     }
   },
+  "authorship": {
+    "drawerTitle": "작성 출처 추적",
+    "zeroPollutionNote": "로컬 sidecar 저장 · .md 무오염",
+    "closeDrawer": "출처 검토 닫기",
+    "charsTotal": "{count}자",
+    "segmentsCount": "{count}개 구간",
+    "charsCount": "{count}자",
+    "filterLabel": "출처별 필터",
+    "filter": {
+      "all": "전체"
+    },
+    "source": {
+      "human": "직접",
+      "ai": "AI",
+      "paste": "붙여넣기"
+    },
+    "emptySegments": "선택한 조건에 해당하는 구간이 없습니다.",
+    "companionToggle": "같은 폴더에 .inkiva-authorship.json 함께 저장",
+    "approveAllHuman": "모두 사람 검토 완료로 표시",
+    "reset": "초기화",
+    "exportReport": "보고서 내보내기",
+    "approvedMessage": "모든 내용을 사람 검토 완료로 표시했습니다.",
+    "resetMessage": "현재 문서의 출처 기록을 지웠습니다.",
+    "exportedMessage": "작성 출처 증명 보고서를 내보냈습니다.",
+    "capsuleRatio": "사람 {human}% · AI {ai}%",
+    "capsuleTooltip": "작성 출처 검토 전환",
+    "toggleCommand": "보기: 작성 출처 검토 전환"
+  },
   "linkRefactor": {
     "title": "상대 링크 업데이트",
     "summary": "문서 {files}개 · 링크 {links}개",

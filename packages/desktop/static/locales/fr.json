@@ -1573,6 +1573,34 @@
       "strong": "Strong"
     }
   },
+  "authorship": {
+    "drawerTitle": "Traçabilité d’écriture",
+    "zeroPollutionNote": "Stockage sidecar local · zéro trace .md",
+    "closeDrawer": "Fermer la revue d’auteur",
+    "charsTotal": "{count} caractères",
+    "segmentsCount": "{count} segments",
+    "charsCount": "{count} caractères",
+    "filterLabel": "Filtrer par source",
+    "filter": {
+      "all": "Tout"
+    },
+    "source": {
+      "human": "Humain",
+      "ai": "IA",
+      "paste": "Collé"
+    },
+    "emptySegments": "Aucun segment pour ce filtre.",
+    "companionToggle": "Écrire .inkiva-authorship.json à côté du fichier",
+    "approveAllHuman": "Tout valider comme humain",
+    "reset": "Effacer",
+    "exportReport": "Exporter le rapport",
+    "approvedMessage": "Tout le document est validé comme humain.",
+    "resetMessage": "Historique d’auteur effacé.",
+    "exportedMessage": "Rapport de traçabilité exporté.",
+    "capsuleRatio": "Humain {human}% · IA {ai}%",
+    "capsuleTooltip": "Afficher/masquer la traçabilité d’écriture",
+    "toggleCommand": "Affichage : Basculer la traçabilité d’écriture"
+  },
   "linkRefactor": {
     "title": "Mettre à jour les liens relatifs",
     "summary": "{files} documents · {links} liens",

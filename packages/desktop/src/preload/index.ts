@@ -184,6 +184,16 @@ import {
 } from '@shared/types/sidebarState'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
 import {
+  AUTHORSHIP_CHANNELS,
+  type AuthorshipClearOptions,
+  type AuthorshipExportReportRequest,
+  type AuthorshipSaveInput
+} from '@shared/types/authorship'
+import {
+  toPlainAuthorshipExportRequest,
+  toPlainAuthorshipSaveInput
+} from '@shared/authorship/authorshipEngine'
+import {
   PREFLIGHT_CHANNELS,
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
@@ -819,6 +829,22 @@ const gitAPI = {
     subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
 }
 
+const authorshipAPI = {
+  load: (pathname: string | null) => invoke(AUTHORSHIP_CHANNELS.load, pathname),
+  save: (pathname: string | null, input: AuthorshipSaveInput) =>
+    invoke(AUTHORSHIP_CHANNELS.save, pathname, toPlainAuthorshipSaveInput(input)),
+  saveSync: (pathname: string | null, input: AuthorshipSaveInput) =>
+    ipcWrapper.sendSync(AUTHORSHIP_CHANNELS.saveSync, pathname, toPlainAuthorshipSaveInput(input)),
+  clear: (pathname: string | null, options?: AuthorshipClearOptions) =>
+    invoke(
+      AUTHORSHIP_CHANNELS.clear,
+      pathname,
+      options ? { companionEnabled: Boolean(options.companionEnabled) } : undefined
+    ),
+  exportReport: (request: AuthorshipExportReportRequest) =>
+    invoke(AUTHORSHIP_CHANNELS.exportReport, toPlainAuthorshipExportRequest(request))
+}
+
 const languagetoolAPI = {
   checkText: (request: LanguagetoolCheckRequest) =>
     invoke(LANGUAGETOOL_CHANNELS.checkText, request),
@@ -991,6 +1017,7 @@ exposeBridgeEntries(
     ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
+    ['authorship', authorshipAPI],
     ['languagetool', languagetoolAPI],
     ['documentEncryption', documentEncryptionAPI],
     ['preflight', preflightAPI],

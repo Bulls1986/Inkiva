@@ -23,6 +23,14 @@
       @revert-hunk="gitStore.REVERT_HUNK"
       @open-full-diff="gitStore.OPEN_VS_HEAD_DIFF"
     />
+    <!-- BL-062: read-only outer-lane authorship overlay; unmounted (v-if) when review mode is off. -->
+    <editor-authorship-overlay
+      v-if="authorshipOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :document-id="currentFile?.id ?? ''"
+      :markdown="currentFile?.markdown ?? ''"
+    />
     <!-- BL-066: lazy read-only LanguageTool diagnostics overlay; unmounted when disabled or clean. -->
     <editor-inline-diagnostics-overlay
       v-if="languagetoolOverlayVisible"
@@ -379,6 +387,7 @@
       @undo="undoAiPasteClean"
       @dismiss="dismissAiPasteClean"
     />
+    <authorship-review-drawer v-if="authorshipReviewDrawerOpen" />
     <component
       :is="epDialog"
       v-model="offlineImageConfirm.visible"
@@ -575,6 +584,7 @@ import {
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
+import { useAuthorshipStore } from '@/store/authorship'
 import { useLanguagetoolStore } from '@/store/languagetool'
 import { useEmbedStore } from '@/store/embed'
 import { useLayoutStore } from '@/store/layout'
@@ -595,6 +605,7 @@ import {
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { Context } from '@inkiva/kernel'
 import {
   DIAGRAM_CLI_SERVICE_NAME,
@@ -605,6 +616,8 @@ const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue')
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
+const EditorAuthorshipOverlay = defineAsyncComponent(() => import('./EditorAuthorshipOverlay.vue'))
+const AuthorshipReviewDrawer = defineAsyncComponent(() => import('./AuthorshipReviewDrawer.vue'))
 const EditorInlineDiagnosticsOverlay = defineAsyncComponent(
   () => import('./EditorInlineDiagnosticsOverlay.vue')
 )
@@ -778,6 +791,18 @@ const gitGutterOverlayVisible = computed(
     !sourceCode.value &&
     gitHasActiveHeadBaseline.value &&
     gitActiveHunks.value.length > 0
+)
+const authorshipStore = useAuthorshipStore()
+const {
+  reviewModeEnabled: authorshipReviewModeEnabled,
+  reviewDrawerOpen: authorshipReviewDrawerOpen,
+  activeSegments: authorshipActiveSegments
+} = storeToRefs(authorshipStore)
+const authorshipOverlayVisible = computed(
+  () =>
+    !sourceCode.value &&
+    authorshipReviewModeEnabled.value &&
+    authorshipActiveSegments.value.length > 0
 )
 
 const diagramCliKernelCtx = new Context()
@@ -1984,6 +2009,7 @@ let viewStatePersistTimer: ReturnType<typeof setTimeout> | null = null
 let lastNavRecordedScrollTop = 0
 
 const flushViewStatePersistence = (): void => {
+  authorshipStore.flushPendingSaveSync()
   if (viewStatePersistTimer !== null) {
     clearTimeout(viewStatePersistTimer)
     viewStatePersistTimer = null
@@ -3505,6 +3531,55 @@ watch(currentFile, (value, oldValue) => {
     }
   }
 })
+
+let pendingClipboardPaste: {
+  documentKey: string
+  beforeMarkdown: string
+  expiresAt: number
+} | null = null
+
+watch(
+  () =>
+    [
+      currentFile.value?.id ?? null,
+      currentFile.value?.pathname ?? null,
+      currentFile.value?.markdown ?? '',
+      Boolean(currentFile.value?.isEncrypted)
+    ] as const,
+  ([nextId, nextPath, nextMd, nextEncrypted], prev) => {
+    const [prevId, prevPath, prevMd, prevEncrypted] = prev ?? [null, null, '', false]
+    if (nextEncrypted || isEncryptedDocumentContent(nextMd)) {
+      pendingClipboardPaste = null
+      authorshipStore.hydrateDocument(nextId, null, '').catch(() => undefined)
+      return
+    }
+    const key = (nextPath && nextPath.trim()) || nextId
+    if (nextId !== prevId || nextPath !== prevPath || nextEncrypted !== prevEncrypted) {
+      pendingClipboardPaste = null
+      authorshipStore.hydrateDocument(nextId, nextPath, nextMd).catch(() => undefined)
+      return
+    }
+    if (!key || nextMd === prevMd) return
+    if (
+      pendingClipboardPaste &&
+      pendingClipboardPaste.documentKey === key &&
+      Date.now() <= pendingClipboardPaste.expiresAt
+    ) {
+      const captured = pendingClipboardPaste
+      pendingClipboardPaste = null
+      authorshipStore.recordAttribution({
+        documentKey: key,
+        beforeMarkdown: captured.beforeMarkdown,
+        afterMarkdown: nextMd,
+        source: 'paste',
+        note: 'clipboard-paste'
+      })
+      return
+    }
+    authorshipStore.scheduleHumanDiff(key, nextMd)
+  },
+  { immediate: true }
+)
 
 watch(
   listToc,
@@ -5610,6 +5685,14 @@ const handlePassiveAiPasteCheck = (event: ClipboardEvent): void => {
   if (!rawClipboardText) return
   const pastedText = rawClipboardText.replace(/\r\n?/g, '\n')
   const beforePasteMarkdown = editor.value?.getMarkdown?.() ?? currentFile.value?.markdown ?? ''
+  const activeKey = currentFile.value?.pathname || currentFile.value?.id || ''
+  if (activeKey && (pastedText.includes('\n') || pastedText.length >= 16)) {
+    pendingClipboardPaste = {
+      documentKey: activeKey,
+      beforeMarkdown: beforePasteMarkdown,
+      expiresAt: Date.now() + 1200
+    }
+  }
 
   queueMicrotask(() => {
     const res = pastePipelineRegistry.runPastePreprocessors({
@@ -5649,6 +5732,17 @@ const applyAiPasteClean = (): void => {
     muya.setContent(nextMd)
   }
   aiPasteToast.status = 'applied'
+  const activeKey = currentFile.value?.pathname || currentFile.value?.id || ''
+  if (activeKey && !currentFile.value?.isEncrypted && !isEncryptedDocumentContent(nextMd)) {
+    pendingClipboardPaste = null
+    authorshipStore.recordAttribution({
+      documentKey: activeKey,
+      beforeMarkdown: aiPasteToast.beforePasteMarkdown ?? currentMd,
+      afterMarkdown: nextMd,
+      source: 'ai',
+      note: 'ai-paste-clean'
+    })
+  }
 }
 
 const undoAiPasteClean = (): void => {
@@ -6203,6 +6297,7 @@ const handleFileChange = (payload: unknown) => {
       }
       withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
       resetCollapseIfNoSessionRecord()
+      authorshipStore.handleExternalReload(currentFile.value?.pathname ?? id ?? null, newMarkdown)
       refreshEditorTocWhenReady(id)
       if (newCursor) {
         applyCursor(editor.value, newCursor)
@@ -6889,6 +6984,15 @@ onMounted(() => {
     execute: async () => {
       if (currentFile.value) {
         gotoLineVisible.value = true
+      }
+    }
+  })
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'view.toggle-authorship-review',
+    description: t('authorship.toggleCommand'),
+    execute: async () => {
+      if (currentFile.value) {
+        authorshipStore.toggleReviewDrawer()
       }
     }
   })

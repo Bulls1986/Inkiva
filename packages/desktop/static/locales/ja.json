@@ -1573,6 +1573,34 @@
       "strong": "Strong"
     }
   },
+  "authorship": {
+    "drawerTitle": "執筆来歴トラッキング",
+    "zeroPollutionNote": "ローカル sidecar 保存 · .md 非改変",
+    "closeDrawer": "来歴レビューを閉じる",
+    "charsTotal": "{count} 文字",
+    "segmentsCount": "{count} セグメント",
+    "charsCount": "{count} 文字",
+    "filterLabel": "ソースで絞り込み",
+    "filter": {
+      "all": "すべて"
+    },
+    "source": {
+      "human": "人間",
+      "ai": "AI",
+      "paste": "貼付"
+    },
+    "emptySegments": "該当する来歴セグメントがありません。",
+    "companionToggle": "同ディレクトリに .inkiva-authorship.json を出力",
+    "approveAllHuman": "すべて人間レビュー済みにする",
+    "reset": "消去",
+    "exportReport": "レポート出力",
+    "approvedMessage": "すべて人間レビュー済みとして記録しました。",
+    "resetMessage": "この文書の来歴記録を消去しました。",
+    "exportedMessage": "執筆来歴レポートを出力しました。",
+    "capsuleRatio": "人 {human}% · AI {ai}%",
+    "capsuleTooltip": "執筆来歴レビューを切り替え",
+    "toggleCommand": "表示: 執筆来歴レビューを切り替え"
+  },
   "linkRefactor": {
     "title": "相対リンクを更新",
     "summary": "{files} 件のドキュメント · {links} 件のリンク",

@@ -1573,6 +1573,34 @@
       "strong": "Strong"
     }
   },
+  "authorship": {
+    "drawerTitle": "Autorschafts-Herkunft",
+    "zeroPollutionNote": "Lokaler Sidecar-Speicher · ohne .md-Spuren",
+    "closeDrawer": "Autorschaftsansicht schließen",
+    "charsTotal": "{count} Zeichen",
+    "segmentsCount": "{count} Abschnitte",
+    "charsCount": "{count} Zeichen",
+    "filterLabel": "Abschnitte nach Quelle filtern",
+    "filter": {
+      "all": "Alle"
+    },
+    "source": {
+      "human": "Mensch",
+      "ai": "KI",
+      "paste": "Einfügen"
+    },
+    "emptySegments": "Keine Abschnitte für diesen Filter.",
+    "companionToggle": ".inkiva-authorship.json neben Datei speichern",
+    "approveAllHuman": "Alle als menschlich geprüft markieren",
+    "reset": "Löschen",
+    "exportReport": "Bericht exportieren",
+    "approvedMessage": "Alle Abschnitte als menschlich geprüft markiert.",
+    "resetMessage": "Herkunftsdaten des Dokuments gelöscht.",
+    "exportedMessage": "Herkunftsnachweis exportiert.",
+    "capsuleRatio": "Mensch {human}% · KI {ai}%",
+    "capsuleTooltip": "Autorschaftsprüfung umschalten",
+    "toggleCommand": "Ansicht: Autorschaftsprüfung umschalten"
+  },
   "linkRefactor": {
     "title": "Relative Links aktualisieren",
     "summary": "{files} Dokumente · {links} Links",

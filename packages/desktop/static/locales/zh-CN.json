@@ -2427,6 +2427,34 @@
       "strong": "强"
     }
   },
+  "authorship": {
+    "drawerTitle": "人机写作溯源",
+    "zeroPollutionNote": "本地 sidecar 存储 · 原 .md 零污染",
+    "closeDrawer": "关闭写作溯源审阅",
+    "charsTotal": "共 {count} 字符",
+    "segmentsCount": "{count} 个片段",
+    "charsCount": "{count} 字符",
+    "filterLabel": "按来源筛选溯源片段",
+    "filter": {
+      "all": "全部"
+    },
+    "source": {
+      "human": "人工",
+      "ai": "AI",
+      "paste": "粘贴"
+    },
+    "emptySegments": "当前筛选条件下暂无溯源片段。",
+    "companionToggle": "同时在同目录写入 .inkiva-authorship.json 伴生文件",
+    "approveAllHuman": "全部标记为人工审阅通过",
+    "reset": "清空记录",
+    "exportReport": "导出证明",
+    "approvedMessage": "已全部标记为人工审阅通过。",
+    "resetMessage": "已清空当前文档的溯源记录。",
+    "exportedMessage": "已导出写作溯源证明报告。",
+    "capsuleRatio": "人 {human}% · AI {ai}%",
+    "capsuleTooltip": "开启/关闭写作溯源审阅",
+    "toggleCommand": "视图：切换写作溯源审阅"
+  },
   "linkRefactor": {
     "title": "更新相对链接",
     "summary": "涉及 {files} 篇文档 · {links} 处链接",
