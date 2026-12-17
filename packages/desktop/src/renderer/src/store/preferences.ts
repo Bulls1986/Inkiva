@@ -132,6 +132,9 @@ export interface PreferencesState {
   languagetoolEndpoint: string
   languagetoolLanguage: string
   languagetoolIgnoredRules: string[]
+  codeRunPluginEnabled: boolean
+  codeRunTimeoutSeconds: number
+  codeRunMaxOutputKb: number
 
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
@@ -286,6 +289,9 @@ export const usePreferencesStore = defineStore('preferences', {
     languagetoolEndpoint: 'http://127.0.0.1:8081/v2/check',
     languagetoolLanguage: 'auto',
     languagetoolIgnoredRules: [],
+    codeRunPluginEnabled: false,
+    codeRunTimeoutSeconds: 15,
+    codeRunMaxOutputKb: 64,
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,

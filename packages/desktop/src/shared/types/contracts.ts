@@ -183,3 +183,15 @@ export interface ReadOnlyDecorationPort {
   hasActiveProviders(): boolean
   onChange(listener: (documentId?: string) => void): Disposer
 }
+
+// 8. CodeExecutionOutputsRegistry (Engine 2 live code execution read-only memory registry)
+export interface CodeExecutionOutputEntry {
+  stdout: string
+  stderr: string
+  exitCode: number | null
+  updatedAt: number
+}
+
+export interface CodeExecutionOutputsRegistry {
+  getOutput(tabId: string, blockId: string): CodeExecutionOutputEntry | null
+}
