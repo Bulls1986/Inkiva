@@ -285,7 +285,10 @@ describe('BL-068 PicList & Custom CLI uploader backend', () => {
       appPath: '/Applications/PicList.app'
     })
     expect(piclistCliRes.ok).toBe(true)
-    expect(spawnMock.mock.calls[1][0]).toBe('/Applications/PicList.app/Contents/MacOS/PicList')
+    const expectedPiclistExecutable = process.platform === 'darwin'
+      ? '/Applications/PicList.app/Contents/MacOS/PicList'
+      : '/Applications/PicList.app'
+    expect(spawnMock.mock.calls[1][0]).toBe(expectedPiclistExecutable)
     expect(spawnMock.mock.calls[1][2].shell).toBe(false)
 
     for (const tmp of tempFiles) {
