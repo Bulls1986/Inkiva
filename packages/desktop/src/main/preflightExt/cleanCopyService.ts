@@ -108,9 +108,39 @@ async function resolveTargetInsideWorkspace(
     }
   }
 
-  // Output path may not exist yet: validate nearest existing parent directory realpath
+  // Output path may not exist yet: validate nearest existing ancestor BEFORE creating any directory
   const parentDir = path.dirname(candidate)
   try {
+    let probeDir = parentDir
+    let existingAncestor: string | null = null
+    while (probeDir) {
+      try {
+        await fs.lstat(probeDir)
+        existingAncestor = probeDir
+        break
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code
+        if (code !== 'ENOENT') {
+          return { ok: false, error: 'Failed to inspect output ancestor directory' }
+        }
+        const nextParent = path.dirname(probeDir)
+        if (nextParent === probeDir) break
+        probeDir = nextParent
+      }
+    }
+    if (!existingAncestor) {
+      return { ok: false, error: 'Output parent ancestor does not exist' }
+    }
+
+    const realAncestor = await fs.realpath(existingAncestor)
+    const ancestorStat = await fs.stat(realAncestor)
+    if (!ancestorStat.isDirectory()) {
+      return { ok: false, error: 'Output ancestor is not a directory' }
+    }
+    if (realAncestor !== realRoot && !isPathWithinRealRoot(realRoot, realAncestor)) {
+      return { ok: false, error: 'Output ancestor symlink or path escapes workspace root' }
+    }
+
     await fs.mkdir(parentDir, { recursive: true })
     const realParent = await fs.realpath(parentDir)
     const parentStat = await fs.stat(realParent)

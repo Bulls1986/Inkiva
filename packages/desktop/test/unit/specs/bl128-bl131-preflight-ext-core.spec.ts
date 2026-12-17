@@ -300,6 +300,18 @@ describe('Wave 8F Preflight Ext Core (BL-128 / BL-129 / BL-130 / BL-131)', () =>
     expect(cleanCopy.ok).toBe(true)
     const writtenClean = fs.readFileSync(path.join(workspace, 'report.clean.md'), 'utf8')
     expect(writtenClean).not.toContain('/Users/alice')
+
+    // Symlink escape on non-existent subdir must block BEFORE creating any external directory
+    const symDirLink = path.join(workspace, 'link')
+    fs.symlinkSync(outsideDir, symDirLink)
+    const blockedClean = await createSanitizedCleanCopy({
+      workspaceRoot: workspace,
+      markdown: '# Report',
+      outputPath: path.join(symDirLink, 'new-sub', 'out.md')
+    })
+    expect(blockedClean.ok).toBe(false)
+    expect(blockedClean.errorCode).toBe('OUTSIDE_WORKSPACE')
+    expect(fs.existsSync(path.join(outsideDir, 'new-sub'))).toBe(false)
   })
 
   it('BL-130: safely loads .inkivarc.json within size/symlink limits and blocks hook/gate privilege escalation', async() => {

@@ -187,6 +187,17 @@ import type {
   TrustedHookDirEntry
 } from './preflightExt'
 import type {
+  CompileManuscriptRequest,
+  CompileManuscriptResult,
+  GetHeatmapRequest,
+  Heatmap12WeekMatrix,
+  OUTLINE_STUDIO_CHANNELS,
+  OutlineTtsCapabilityResult,
+  OutlineTtsSpeakRequest,
+  OutlineTtsSpeakResult,
+  RecordWritingDeltaRequest
+} from './outlineStudio'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -932,6 +943,30 @@ export interface IpcInvokeChannels {
   [PREFLIGHT_EXT_CHANNELS.runLocalHook]: {
     args: [request: LocalHookRunRequest]
     ret: LocalHookRunResult
+  }
+  [OUTLINE_STUDIO_CHANNELS.compileManuscript]: {
+    args: [request: CompileManuscriptRequest]
+    ret: CompileManuscriptResult
+  }
+  [OUTLINE_STUDIO_CHANNELS.recordWritingDelta]: {
+    args: [request: RecordWritingDeltaRequest]
+    ret: Record<string, number>
+  }
+  [OUTLINE_STUDIO_CHANNELS.getHeatmap]: {
+    args: [request?: GetHeatmapRequest]
+    ret: Heatmap12WeekMatrix
+  }
+  [OUTLINE_STUDIO_CHANNELS.ttsSpeak]: {
+    args: [request: OutlineTtsSpeakRequest]
+    ret: OutlineTtsSpeakResult
+  }
+  [OUTLINE_STUDIO_CHANNELS.ttsStop]: {
+    args: []
+    ret: boolean
+  }
+  [OUTLINE_STUDIO_CHANNELS.ttsCapability]: {
+    args: []
+    ret: OutlineTtsCapabilityResult
   }
 }
 
