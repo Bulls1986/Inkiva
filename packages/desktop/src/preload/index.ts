@@ -57,6 +57,11 @@ import {
   type MoveHistoryPathRequest,
   type PrepareRenameRepairRequest
 } from '@shared/types/documentIntelligence'
+import type {
+  CustomCliTestRequest,
+  PicListTestRequest,
+  PickExecutableRequest
+} from '@shared/types/uploader'
 import type { UpdateStatus } from '@shared/types/update'
 import {
   PDF_PREVIEW_CHANNELS,
@@ -449,7 +454,11 @@ const ripgrepAPI = {
 const uploaderAPI = {
   uploadImage: (req: unknown) => invoke('mt::uploader::upload', req),
   testPicgoApp: (picgoAppPath: string) => invoke('mt::uploader::test-picgo-app', picgoAppPath),
-  pickPicgoAppPath: () => invoke('mt::uploader::pick-picgo-app')
+  pickPicgoAppPath: () => invoke('mt::uploader::pick-picgo-app'),
+  testPiclist: (req: PicListTestRequest) => invoke('mt::uploader::test-piclist', req),
+  checkPiclist: (req: PicListTestRequest) => invoke('mt::uploader::check-piclist', req),
+  testCustomCli: (req: CustomCliTestRequest) => invoke('mt::uploader::test-custom-cli', req),
+  pickExecutable: (req?: PickExecutableRequest) => invoke('mt::uploader::pick-executable', req)
 }
 
 const documentIntelligenceAPI = {

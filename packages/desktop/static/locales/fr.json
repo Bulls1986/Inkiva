@@ -643,14 +643,42 @@
         "scriptConfigSaved": "Configuration du script enregistrée",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI"
+          "cliScript": "Commande CLI personnalisée",
+          "piclist": "PicList (CLI / Serveur HTTP)"
         },
         "pleaseInstall": "Veuillez installer",
         "scriptPath": "Chemin du script",
         "picgoDetection": "Détection PicGo",
         "lastSuccessTime": "Dernière heure de succès",
         "neverDetected": "Jamais détecté",
-        "neverSuccessful": "Jamais réussi"
+        "neverSuccessful": "Jamais réussi",
+        "browse": "Parcourir…",
+        "testUpload": "Tester le téléversement",
+        "copyStderr": "Copier stderr",
+        "copied": "Copié",
+        "testSucceeded": "Test de téléversement réussi ({ms}ms)",
+        "testFailed": "Échec du téléversement",
+        "testFailedExit": "Échec du téléversement (code {code})",
+        "testFailedTimeout": "Délai dépassé (limite 30s)",
+        "piclist": {
+          "modeLabel": "Mode d’appel",
+          "modeHttp": "Serveur HTTP PicList",
+          "modeCli": "Exécutable CLI PicList",
+          "portLabel": "Port du serveur local",
+          "appPathLabel": "Chemin de l’app PicList (optionnel)",
+          "cliPathLabel": "Chemin de l’exécutable / CLI PicList",
+          "checking": "Vérification de PicList…",
+          "serverReady": "Serveur HTTP PicList prêt",
+          "appFoundStandby": "App PicList détectée (en veille)",
+          "cliReady": "Exécutable PicList prêt",
+          "notDetected": "PicList non détecté"
+        },
+        "customCli": {
+          "title": "Commande CLI de téléversement personnalisée",
+          "executableLabel": "Chemin de l’exécutable",
+          "argsLabel": "Modèle d’arguments (séparés par des espaces, cliquer pour insérer)",
+          "securityHint": "Sécurité : exécuté par tableau d’arguments via spawn (shell: false), jamais par shell."
+        }
       },
       "defaultBehavior": "Comportement par défaut après avoir collé ou glissé une image dans Inkiva"
     },

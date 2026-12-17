@@ -643,14 +643,42 @@
         "scriptConfigSaved": "Configuração de script salva",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI"
+          "cliScript": "Comando CLI personalizado",
+          "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instale",
         "scriptPath": "Caminho do script",
         "picgoDetection": "Detecção do PicGo",
         "lastSuccessTime": "Última vez bem-sucedida",
         "neverDetected": "Nunca detectado",
-        "neverSuccessful": "Nunca bem-sucedido"
+        "neverSuccessful": "Nunca bem-sucedido",
+        "browse": "Procurar…",
+        "testUpload": "Testar envio",
+        "copyStderr": "Copiar stderr",
+        "copied": "Copiado",
+        "testSucceeded": "Teste de envio bem-sucedido ({ms}ms)",
+        "testFailed": "Falha no envio",
+        "testFailedExit": "Falha no envio (código {code})",
+        "testFailedTimeout": "Tempo esgotado no envio (limite de 30s)",
+        "piclist": {
+          "modeLabel": "Modo de invocação",
+          "modeHttp": "Servidor HTTP PicList",
+          "modeCli": "Executável CLI PicList",
+          "portLabel": "Porta do servidor local",
+          "appPathLabel": "Caminho do app PicList (opcional)",
+          "cliPathLabel": "Caminho do executável / CLI PicList",
+          "checking": "Verificando PicList…",
+          "serverReady": "Servidor HTTP PicList pronto",
+          "appFoundStandby": "App PicList encontrado (em espera)",
+          "cliReady": "Executável PicList pronto",
+          "notDetected": "PicList não detectado"
+        },
+        "customCli": {
+          "title": "Comando CLI de envio personalizado",
+          "executableLabel": "Caminho do executável",
+          "argsLabel": "Modelo de argumentos (separados por espaço, clique para inserir)",
+          "securityHint": "Aviso de segurança: executado via array de argumentos com spawn (shell: false), nunca via shell."
+        }
       },
       "defaultBehavior": "O comportamento padrão após colar ou arrastar a imagem para o Inkiva"
     },

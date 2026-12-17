@@ -643,14 +643,42 @@
         "scriptConfigSaved": "腳本設定已儲存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 腳本"
+          "cliScript": "自訂 CLI 命令",
+          "piclist": "PicList (CLI / HTTP 服務)"
         },
         "pleaseInstall": "請安裝",
         "scriptPath": "腳本路徑",
         "picgoDetection": "PicGo 偵測",
         "lastSuccessTime": "上次成功時間",
         "neverDetected": "從未偵測",
-        "neverSuccessful": "從未成功"
+        "neverSuccessful": "從未成功",
+        "browse": "瀏覽…",
+        "testUpload": "測試上傳",
+        "copyStderr": "複製 stderr",
+        "copied": "已複製",
+        "testSucceeded": "上傳測試成功（{ms}ms）",
+        "testFailed": "上傳失敗",
+        "testFailedExit": "上傳失敗（結束代碼 {code}）",
+        "testFailedTimeout": "上傳逾時（超過 30 秒限制）",
+        "piclist": {
+          "modeLabel": "呼叫模式",
+          "modeHttp": "PicList HTTP 服務",
+          "modeCli": "PicList CLI 可執行檔",
+          "portLabel": "本機服務連接埠",
+          "appPathLabel": "PicList 應用程式路徑（選填，自動啟動）",
+          "cliPathLabel": "PicList CLI / 可執行檔路徑",
+          "checking": "正在偵測 PicList…",
+          "serverReady": "PicList HTTP 服務就緒",
+          "appFoundStandby": "已偵測到 PicList 應用程式（待啟動）",
+          "cliReady": "PicList 可執行檔就緒",
+          "notDetected": "未偵測到 PicList"
+        },
+        "customCli": {
+          "title": "自訂 CLI 上傳命令",
+          "executableLabel": "可執行檔路徑",
+          "argsLabel": "參數範本（空白分隔，點擊插入預留位置）",
+          "securityHint": "安全說明：透過參數陣列 spawn（shell: false）執行，嚴禁 shell 拼接以防命令注入。"
+        }
       },
       "defaultBehavior": "貼上或拖曳圖片到 Inkiva 後的預設行為"
     },

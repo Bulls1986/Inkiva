@@ -643,14 +643,42 @@
         "scriptConfigSaved": "Skriptkonfiguration gespeichert",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI-Skript"
+          "cliScript": "Benutzerdefinierter CLI-Befehl",
+          "piclist": "PicList (CLI / HTTP-Server)"
         },
         "pleaseInstall": "Bitte installieren",
         "scriptPath": "Skriptpfad",
         "picgoDetection": "PicGo-Erkennung",
         "lastSuccessTime": "Letzte erfolgreiche Zeit",
         "neverDetected": "Nie erkannt",
-        "neverSuccessful": "Nie erfolgreich"
+        "neverSuccessful": "Nie erfolgreich",
+        "browse": "Durchsuchen…",
+        "testUpload": "Upload testen",
+        "copyStderr": "stderr kopieren",
+        "copied": "Kopiert",
+        "testSucceeded": "Upload-Test erfolgreich ({ms}ms)",
+        "testFailed": "Upload fehlgeschlagen",
+        "testFailedExit": "Upload fehlgeschlagen (Exit-Code {code})",
+        "testFailedTimeout": "Zeitüberschreitung beim Upload (30s)",
+        "piclist": {
+          "modeLabel": "Aufrufmodus",
+          "modeHttp": "PicList HTTP-Server",
+          "modeCli": "PicList CLI-Programm",
+          "portLabel": "Lokaler Server-Port",
+          "appPathLabel": "PicList-App-Pfad (optional, Autostart)",
+          "cliPathLabel": "PicList CLI- / Programmpfad",
+          "checking": "PicList wird geprüft…",
+          "serverReady": "PicList HTTP-Server bereit",
+          "appFoundStandby": "PicList-App gefunden (Bereit)",
+          "cliReady": "PicList-Programm bereit",
+          "notDetected": "PicList nicht erkannt"
+        },
+        "customCli": {
+          "title": "Benutzerdefinierter CLI-Upload-Befehl",
+          "executableLabel": "Programmpfad",
+          "argsLabel": "Argumentvorlage (durch Leerzeichen getrennt, Chip zum Einfügen klicken)",
+          "securityHint": "Sicherheitshinweis: Ausführung per Argument-Array mit spawn (shell: false), ohne Shell-Verkettung."
+        }
       },
       "defaultBehavior": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in Inkiva"
     },

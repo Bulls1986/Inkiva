@@ -643,14 +643,42 @@
         "scriptConfigSaved": "스크립트 구성 저장됨",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI 스크립트"
+          "cliScript": "사용자 지정 CLI 명령",
+          "piclist": "PicList (CLI / HTTP 서버)"
         },
         "pleaseInstall": "설치하세요",
         "scriptPath": "스크립트 경로",
         "picgoDetection": "PicGo 감지",
         "lastSuccessTime": "마지막 성공 시간",
         "neverDetected": "감지된 적 없음",
-        "neverSuccessful": "성공한 적 없음"
+        "neverSuccessful": "성공한 적 없음",
+        "browse": "찾아보기…",
+        "testUpload": "업로드 테스트",
+        "copyStderr": "stderr 복사",
+        "copied": "복사됨",
+        "testSucceeded": "업로드 테스트 성공 ({ms}ms)",
+        "testFailed": "업로드 실패",
+        "testFailedExit": "업로드 실패 (종료 코드 {code})",
+        "testFailedTimeout": "업로드 시간 초과 (30초 제한)",
+        "piclist": {
+          "modeLabel": "호출 모드",
+          "modeHttp": "PicList HTTP 서버",
+          "modeCli": "PicList CLI 실행 파일",
+          "portLabel": "로컬 서버 포트",
+          "appPathLabel": "PicList 앱 경로 (선택 사항, 자동 실행)",
+          "cliPathLabel": "PicList CLI / 실행 파일 경로",
+          "checking": "PicList 확인 중…",
+          "serverReady": "PicList HTTP 서버 준비됨",
+          "appFoundStandby": "PicList 앱 감지됨 (대기 중)",
+          "cliReady": "PicList 실행 파일 준비됨",
+          "notDetected": "PicList를 찾을 수 없음"
+        },
+        "customCli": {
+          "title": "사용자 지정 CLI 업로드 명령",
+          "executableLabel": "실행 파일 경로",
+          "argsLabel": "인수 템플릿 (공백 구분, 칩 클릭으로 삽입)",
+          "securityHint": "보안 안내: 셸 문자열 결합 없이 인수 배열 spawn (shell: false)으로 안전하게 실행됩니다."
+        }
       },
       "defaultBehavior": "이미지를 Inkiva에 붙여넣거나 드래그한 후의 기본 동작"
     },

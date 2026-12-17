@@ -250,30 +250,252 @@
         </div>
       </div>
       <div
-        v-if="currentUploader === 'cliScript'"
-        class="script"
+        v-if="currentUploader === 'piclist'"
+        class="uploader-card"
+        data-testid="uploader-piclist-panel"
       >
+        <div class="uploader-card-title">
+          PicList
+        </div>
+        <div class="form-group">
+          <div class="label">
+            {{ t('preferences.image.uploader.piclist.modeLabel') }}
+          </div>
+          <cur-select
+            :value="piclistMode"
+            :options="piclistModeOptions"
+            data-testid="piclist-mode-select"
+            :on-change="onPiclistModeChange"
+          />
+        </div>
+        <div
+          v-if="piclistMode === 'http'"
+          class="form-group"
+        >
+          <div class="label">
+            {{ t('preferences.image.uploader.piclist.portLabel') }}
+          </div>
+          <div class="piclist-port-row">
+            <input
+              v-model.number="piclistPort"
+              type="number"
+              min="1"
+              max="65535"
+              class="uploader-input mono piclist-port-input"
+              data-testid="piclist-port-input"
+              @change="savePiclistConfig"
+              @blur="savePiclistConfig"
+            >
+            <code class="uploader-endpoint-preview" data-testid="piclist-endpoint-preview">
+              {{ piclistEndpointPreview }}
+            </code>
+          </div>
+        </div>
+        <div class="form-group">
+          <div class="label">
+            {{
+              piclistMode === 'http'
+                ? t('preferences.image.uploader.piclist.appPathLabel')
+                : t('preferences.image.uploader.piclist.cliPathLabel')
+            }}
+          </div>
+          <div class="picgo-app-path">
+            <el-input
+              v-model="piclistAppPath"
+              class="mono-el-input"
+              size="mini"
+              :placeholder="getDefaultPiclistAppPath()"
+              data-testid="piclist-path-input"
+              @change="savePiclistConfig"
+              @blur="savePiclistConfig"
+            />
+            <el-button
+              class="picgo-app-browse"
+              size="mini"
+              data-testid="piclist-browse-btn"
+              @click="choosePiclistPath"
+            >
+              {{ t('preferences.image.uploader.browse') }}
+            </el-button>
+          </div>
+        </div>
+        <div class="form-group uploader-action-row">
+          <el-button
+            type="primary"
+            size="mini"
+            :loading="isTestingPiclist"
+            :disabled="isTestingPiclist"
+            data-testid="piclist-test-upload-btn"
+            @click="testPiclistUpload"
+          >
+            {{ t('preferences.image.uploader.testUpload') }}
+          </el-button>
+          <span
+            class="uploader-ready-pill"
+            :class="piclistReady ? 'is-ready' : 'is-unready'"
+            data-testid="piclist-status-pill"
+          >
+            <span class="ready-dot">●</span>
+            <span>{{ piclistStatusText }}</span>
+          </span>
+        </div>
+        <div
+          v-if="piclistTestResult"
+          :class="['uploader-result-alert', piclistTestResult.ok ? 'is-success' : 'is-danger']"
+          data-testid="piclist-test-result"
+        >
+          <template v-if="piclistTestResult.ok">
+            <div class="result-title">
+              {{ t('preferences.image.uploader.testSucceeded', { ms: piclistTestResult.durationMs }) }}
+            </div>
+            <code class="result-url">{{ piclistTestResult.url }}</code>
+          </template>
+          <template v-else>
+            <div class="result-header">
+              <strong class="result-title">
+                {{ formatUploadFailureTitle(piclistTestResult) }}
+              </strong>
+              <button
+                v-if="piclistTestResult.stderr"
+                type="button"
+                class="copy-stderr-btn"
+                data-testid="piclist-copy-stderr-btn"
+                @click="copyDiagnosticStderr('piclist', piclistTestResult.stderr || '')"
+              >
+                {{
+                  copiedStderrTarget === 'piclist'
+                    ? t('preferences.image.uploader.copied')
+                    : t('preferences.image.uploader.copyStderr')
+                }}
+              </button>
+            </div>
+            <pre
+              v-if="piclistTestResult.stderr"
+              class="stderr-diagnostic-box"
+              data-testid="piclist-stderr-box"
+            >{{ piclistTestResult.stderr }}</pre>
+          </template>
+        </div>
+      </div>
+      <div
+        v-if="currentUploader === 'cliScript'"
+        class="script uploader-card"
+        data-testid="uploader-custom-cli-panel"
+      >
+        <div class="uploader-card-title">
+          {{ t('preferences.image.uploader.customCli.title') }}
+        </div>
         <div class="description">
           {{ t('preferences.image.uploader.scriptDescription') }}
         </div>
         <div class="form-group">
           <div class="label">
-            {{ t('preferences.image.uploader.scriptLocation') }}:
+            {{ t('preferences.image.uploader.customCli.executableLabel') }}
           </div>
-          <el-input
-            v-model="cliScript"
-            :placeholder="t('preferences.image.uploader.scriptPath')"
-            size="mini"
-          />
+          <div class="picgo-app-path">
+            <el-input
+              v-model="cliCommand"
+              class="mono-el-input"
+              :placeholder="t('preferences.image.uploader.scriptPath')"
+              size="mini"
+              data-testid="custom-cli-command-input"
+              @change="saveCustomCliConfig(false)"
+              @blur="saveCustomCliConfig(false)"
+            />
+            <el-button
+              class="picgo-app-browse"
+              size="mini"
+              data-testid="custom-cli-browse-btn"
+              @click="chooseCustomCliExecutable"
+            >
+              {{ t('preferences.image.uploader.browse') }}
+            </el-button>
+          </div>
         </div>
         <div class="form-group">
+          <div class="label">
+            {{ t('preferences.image.uploader.customCli.argsLabel') }}
+          </div>
+          <input
+            ref="cliArgsInputEl"
+            v-model="cliArgsTemplate"
+            type="text"
+            class="uploader-input mono"
+            :placeholder="cliArgsPlaceholderExample"
+            data-testid="custom-cli-args-input"
+            @change="saveCustomCliConfig(false)"
+            @blur="saveCustomCliConfig(false)"
+          >
+          <div class="cli-chip-row">
+            <button
+              type="button"
+              class="uploader-var-chip"
+              data-testid="custom-cli-filepath-chip"
+              @click="insertFilePathPlaceholder"
+            >
+              {{ FILE_PATH_PLACEHOLDER }}
+            </button>
+            <span class="cli-security-hint" data-testid="custom-cli-security-hint">
+              {{ t('preferences.image.uploader.customCli.securityHint') }}
+            </span>
+          </div>
+        </div>
+        <div class="form-group uploader-action-row">
+          <el-button
+            type="primary"
+            size="mini"
+            :loading="isTestingCustomCli"
+            :disabled="!cliCommand.trim() || isTestingCustomCli"
+            data-testid="custom-cli-test-upload-btn"
+            @click="testCustomCliUpload"
+          >
+            {{ t('preferences.image.uploader.testUpload') }}
+          </el-button>
           <el-button
             size="mini"
-            :disabled="cliScriptDisable"
+            :disabled="!cliCommand.trim()"
+            data-testid="custom-cli-save-btn"
             @click="save()"
           >
             {{ t('preferences.image.uploader.save') }}
           </el-button>
+        </div>
+        <div
+          v-if="customCliTestResult"
+          :class="['uploader-result-alert', customCliTestResult.ok ? 'is-success' : 'is-danger']"
+          data-testid="custom-cli-test-result"
+        >
+          <template v-if="customCliTestResult.ok">
+            <div class="result-title">
+              {{ t('preferences.image.uploader.testSucceeded', { ms: customCliTestResult.durationMs }) }}
+            </div>
+            <code class="result-url">{{ customCliTestResult.url }}</code>
+          </template>
+          <template v-else>
+            <div class="result-header">
+              <strong class="result-title">
+                {{ formatUploadFailureTitle(customCliTestResult) }}
+              </strong>
+              <button
+                v-if="customCliTestResult.stderr"
+                type="button"
+                class="copy-stderr-btn"
+                data-testid="custom-cli-copy-stderr-btn"
+                @click="copyDiagnosticStderr('cli', customCliTestResult.stderr || '')"
+              >
+                {{
+                  copiedStderrTarget === 'cli'
+                    ? t('preferences.image.uploader.copied')
+                    : t('preferences.image.uploader.copyStderr')
+                }}
+              </button>
+            </div>
+            <pre
+              v-if="customCliTestResult.stderr"
+              class="stderr-diagnostic-box"
+              data-testid="custom-cli-stderr-box"
+            >{{ customCliTestResult.stderr }}</pre>
+          </template>
         </div>
       </div>
     </section>
@@ -295,7 +517,8 @@ import { useI18n } from 'vue-i18n'
 import { usePreferencesStore } from '@/store/preferences'
 import getServices from './services'
 import type { UploaderServiceId } from './services'
-import { isFileExecutable } from '@/util/fileSystem'
+import { FILE_PATH_PLACEHOLDER, formatCliArgsTemplate, parseCliArgsTemplate } from '@shared/cliArgs'
+import type { PicListMode, PicListStatusResult, UploaderTestResult } from '@shared/types/uploader'
 import CurSelect from '@/prefComponents/common/select/index.vue'
 import notice from '@/services/notification'
 import { storeToRefs } from 'pinia'
@@ -308,15 +531,60 @@ const { t } = useI18n()
 const preferenceStore = usePreferencesStore()
 
 // data
-const uploaderOptions: PrefSelectOption<string>[] = Object.keys(getServices()).map((name) => {
+const uploaderOptions = computed<PrefSelectOption<string>[]>(() => {
   const services = getServices()
-  const { name: label } = services[name as UploaderServiceId]
-  return {
-    label,
+  return (Object.keys(services) as UploaderServiceId[]).map((name) => ({
+    label: services[name].name,
     value: name
-  }
+  }))
 })
-const cliScript = ref<string>('')
+const cliCommand = ref<string>('')
+const cliArgsTemplate = ref<string>('')
+const cliArgsInputEl = ref<HTMLInputElement | null>(null)
+const cliArgsPlaceholderExample = `upload ${FILE_PATH_PLACEHOLDER}`
+const isTestingCustomCli = ref<boolean>(false)
+const customCliTestResult = ref<UploaderTestResult | null>(null)
+
+const piclistMode = ref<PicListMode>('http')
+const piclistPort = ref<number>(36677)
+const piclistAppPath = ref<string>('')
+const isTestingPiclist = ref<boolean>(false)
+const piclistTestResult = ref<UploaderTestResult | null>(null)
+const piclistStatus = ref<PicListStatusResult | null>(null)
+const copiedStderrTarget = ref<'cli' | 'piclist' | null>(null)
+let copiedStderrTimer: ReturnType<typeof setTimeout> | null = null
+
+const piclistModeOptions = computed<PrefSelectOption<string>[]>(() => [
+  { label: t('preferences.image.uploader.piclist.modeHttp'), value: 'http' },
+  { label: t('preferences.image.uploader.piclist.modeCli'), value: 'cli' }
+])
+
+const piclistEndpointPreview = computed(() => {
+  const port = Number.isInteger(piclistPort.value) && piclistPort.value >= 1 && piclistPort.value <= 65535
+    ? piclistPort.value
+    : 36677
+  return `http://127.0.0.1:${port}/upload`
+})
+
+const piclistReady = computed(() => {
+  if (!piclistStatus.value) return false
+  return piclistMode.value === 'http'
+    ? piclistStatus.value.httpReachable || piclistStatus.value.executableFound
+    : piclistStatus.value.executableFound
+})
+
+const piclistStatusText = computed(() => {
+  if (!piclistStatus.value) return t('preferences.image.uploader.piclist.checking')
+  if (piclistMode.value === 'http') {
+    if (piclistStatus.value.httpReachable) return t('preferences.image.uploader.piclist.serverReady')
+    if (piclistStatus.value.executableFound) return t('preferences.image.uploader.piclist.appFoundStandby')
+    return t('preferences.image.uploader.piclist.notDetected')
+  }
+  return piclistStatus.value.executableFound
+    ? t('preferences.image.uploader.piclist.cliReady')
+    : t('preferences.image.uploader.piclist.notDetected')
+})
+
 const picgoAppPath = ref<string>('')
 const isTestingPicgoApp = ref<boolean>(false)
 const picgoExists = ref<boolean>(false)
@@ -343,7 +611,12 @@ const showStandaloneRefreshButton = ref<boolean>(true) // Whether to show the st
 const {
   currentUploader,
   cliScript: prefCliScript,
-  picgoAppPath: prefPicgoAppPath
+  cliCommand: prefCliCommand,
+  cliArgs: prefCliArgs,
+  picgoAppPath: prefPicgoAppPath,
+  piclistMode: prefPiclistMode,
+  piclistPort: prefPiclistPort,
+  piclistAppPath: prefPiclistAppPath
 } = storeToRefs(preferenceStore)
 
 const getDefaultPicgoAppPath = (): string => {
@@ -353,36 +626,58 @@ const getDefaultPicgoAppPath = (): string => {
   return ''
 }
 
+const getDefaultPiclistAppPath = (): string => {
+  const platform = window.electron.process.platform
+  if (platform === 'win32') return String.raw`C:\Program Files\PicList\PicList.exe`
+  if (platform === 'darwin') return '/Applications/PicList.app/Contents/MacOS/PicList'
+  return ''
+}
+
 const ensurePicgoAppPath = (): void => {
   const configuredPath = prefPicgoAppPath.value || getDefaultPicgoAppPath()
   picgoAppPath.value = configuredPath
+}
+
+const ensurePiclistConfig = (): void => {
+  piclistMode.value = prefPiclistMode.value === 'cli' ? 'cli' : 'http'
+  piclistPort.value =
+    typeof prefPiclistPort.value === 'number' && prefPiclistPort.value >= 1 && prefPiclistPort.value <= 65535
+      ? prefPiclistPort.value
+      : 36677
+  piclistAppPath.value = prefPiclistAppPath.value || getDefaultPiclistAppPath()
 }
 
 watch(prefPicgoAppPath, (value) => {
   if (value) picgoAppPath.value = value
 })
 
-// `isFileExecutable` is async via IPC; track the result in a ref so the
-// disabled state still updates reactively.
-const cliScriptExecutable = ref(false)
-watch(
-  cliScript,
-  async (value) => {
-    if (!value) {
-      cliScriptExecutable.value = false
-      return
-    }
-    try {
-      cliScriptExecutable.value = await isFileExecutable(value)
-    } catch {
-      cliScriptExecutable.value = false
-    }
-  },
-  { immediate: true }
-)
-const cliScriptDisable = computed(() => !cliScript.value || !cliScriptExecutable.value)
+watch([prefCliCommand, prefCliScript], ([cmd, legacy]) => {
+  const resolved = cmd || legacy || ''
+  if (resolved !== cliCommand.value) cliCommand.value = resolved
+})
 
-// Listen for uploader switch; immediately start detection when switching to picgo
+watch(prefCliArgs, (args) => {
+  cliArgsTemplate.value = Array.isArray(args) ? formatCliArgsTemplate(args) : ''
+})
+
+watch([prefPiclistMode, prefPiclistPort, prefPiclistAppPath], () => {
+  ensurePiclistConfig()
+})
+
+const refreshPiclistStatus = async (): Promise<void> => {
+  if (typeof window.uploader?.checkPiclist !== 'function') return
+  try {
+    piclistStatus.value = await window.uploader.checkPiclist({
+      mode: piclistMode.value,
+      port: piclistPort.value,
+      appPath: piclistAppPath.value
+    })
+  } catch {
+    piclistStatus.value = null
+  }
+}
+
+// Listen for uploader switch; immediately start detection when switching to picgo or piclist
 watch(currentUploader, (newValue, oldValue) => {
   if (newValue === 'picgo') {
     startRealtimeDetection()
@@ -394,6 +689,10 @@ watch(currentUploader, (newValue, oldValue) => {
     showRefreshButton.value = false
     showStatusIndicator.value = false
     animationActive.value = false
+  }
+  if (newValue === 'piclist') {
+    ensurePiclistConfig()
+    refreshPiclistStatus().catch(() => undefined)
   }
 })
 
@@ -537,8 +836,15 @@ const handleComponentDeactivated = () => {
 
 onMounted(() => {
   nextTick(() => {
-    cliScript.value = prefCliScript.value
+    cliCommand.value = prefCliCommand.value || prefCliScript.value || ''
+    cliArgsTemplate.value = Array.isArray(prefCliArgs.value)
+      ? formatCliArgsTemplate(prefCliArgs.value)
+      : ''
     ensurePicgoAppPath()
+    ensurePiclistConfig()
+    if (currentUploader.value === 'piclist') {
+      refreshPiclistStatus().catch(() => undefined)
+    }
 
     // Core detection startup logic — ensure it starts on onMounted
     if (currentUploader.value === 'picgo') {
@@ -602,6 +908,11 @@ onUnmounted(() => {
   // Stop animation and clean up timers
   stopAnimationAndButton()
 
+  if (copiedStderrTimer) {
+    clearTimeout(copiedStderrTimer)
+    copiedStderrTimer = null
+  }
+
   // Remove page visibility listener
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
@@ -619,16 +930,162 @@ const open = (link: string): void => {
   window.electron.shell.openExternal(link)
 }
 
-const save = (): void => {
+const saveCustomCliConfig = (showToast: boolean = true): void => {
+  const command = cliCommand.value.trim()
+  const parsedArgs = parseCliArgsTemplate(cliArgsTemplate.value)
+  cliCommand.value = command
+  preferenceStore.SET_USER_DATA({
+    type: 'cliCommand',
+    value: command
+  })
   preferenceStore.SET_USER_DATA({
     type: 'cliScript',
-    value: cliScript.value
+    value: command
   })
-  notice.notify({
-    title: t('preferences.image.uploader.saveConfig'),
-    message: t('preferences.image.uploader.scriptConfigSaved'),
-    type: 'primary'
+  preferenceStore.SET_USER_DATA({
+    type: 'cliArgs',
+    value: parsedArgs
   })
+  if (showToast) {
+    notice.notify({
+      title: t('preferences.image.uploader.saveConfig'),
+      message: t('preferences.image.uploader.scriptConfigSaved'),
+      type: 'primary'
+    })
+  }
+}
+
+const save = (): void => {
+  saveCustomCliConfig(true)
+}
+
+const chooseCustomCliExecutable = async (): Promise<void> => {
+  const selectedPath = await window.uploader.pickExecutable({ kind: 'cli' })
+  if (!selectedPath) return
+  cliCommand.value = selectedPath
+  saveCustomCliConfig(false)
+}
+
+const insertFilePathPlaceholder = (): void => {
+  const current = cliArgsTemplate.value
+  const input = cliArgsInputEl.value
+  if (input && typeof input.selectionStart === 'number' && typeof input.selectionEnd === 'number') {
+    const start = input.selectionStart
+    const end = input.selectionEnd
+    const before = current.slice(0, start)
+    const after = current.slice(end)
+    const needLeadingSpace = before.length > 0 && !/\s$/.test(before) ? ' ' : ''
+    const needTrailingSpace = after.length > 0 && !/^\s/.test(after) ? ' ' : ''
+    cliArgsTemplate.value = `${before}${needLeadingSpace}${FILE_PATH_PLACEHOLDER}${needTrailingSpace}${after}`
+  } else {
+    cliArgsTemplate.value = current.trim()
+      ? `${current.trim()} ${FILE_PATH_PLACEHOLDER}`
+      : FILE_PATH_PLACEHOLDER
+  }
+  saveCustomCliConfig(false)
+}
+
+const formatUploadFailureTitle = (result: UploaderTestResult): string => {
+  if (result.timedOut) {
+    return t('preferences.image.uploader.testFailedTimeout')
+  }
+  if (typeof result.exitCode === 'number') {
+    return t('preferences.image.uploader.testFailedExit', { code: result.exitCode })
+  }
+  return result.error || t('preferences.image.uploader.testFailed')
+}
+
+const copyDiagnosticStderr = async (target: 'cli' | 'piclist', stderr: string): Promise<void> => {
+  if (!stderr) return
+  try {
+    await navigator.clipboard.writeText(stderr)
+    copiedStderrTarget.value = target
+    if (copiedStderrTimer) clearTimeout(copiedStderrTimer)
+    copiedStderrTimer = setTimeout(() => {
+      copiedStderrTarget.value = null
+      copiedStderrTimer = null
+    }, 1500)
+  } catch {
+    /* ignore clipboard failure */
+  }
+}
+
+const testCustomCliUpload = async (): Promise<void> => {
+  if (isTestingCustomCli.value) return
+  saveCustomCliConfig(false)
+  isTestingCustomCli.value = true
+  try {
+    customCliTestResult.value = await window.uploader.testCustomCli({
+      cliCommand: cliCommand.value,
+      cliArgs: parseCliArgsTemplate(cliArgsTemplate.value)
+    })
+  } catch (error) {
+    customCliTestResult.value = {
+      ok: false,
+      durationMs: 0,
+      error: error instanceof Error ? error.message : String(error),
+      stderr: error instanceof Error ? error.message : String(error)
+    }
+  } finally {
+    isTestingCustomCli.value = false
+  }
+}
+
+const savePiclistConfig = (): void => {
+  const normalizedPort = Number.isInteger(piclistPort.value) && piclistPort.value >= 1 && piclistPort.value <= 65535
+    ? piclistPort.value
+    : 36677
+  piclistPort.value = normalizedPort
+  const trimmedPath = piclistAppPath.value.trim()
+  piclistAppPath.value = trimmedPath
+  preferenceStore.SET_USER_DATA({
+    type: 'piclistMode',
+    value: piclistMode.value
+  })
+  preferenceStore.SET_USER_DATA({
+    type: 'piclistPort',
+    value: normalizedPort
+  })
+  preferenceStore.SET_USER_DATA({
+    type: 'piclistAppPath',
+    value: trimmedPath
+  })
+  refreshPiclistStatus().catch(() => undefined)
+}
+
+const onPiclistModeChange = (value: string | number | boolean): void => {
+  piclistMode.value = value === 'cli' ? 'cli' : 'http'
+  savePiclistConfig()
+}
+
+const choosePiclistPath = async (): Promise<void> => {
+  const selectedPath = await window.uploader.pickExecutable({ kind: 'piclist' })
+  if (!selectedPath) return
+  piclistAppPath.value = selectedPath
+  savePiclistConfig()
+}
+
+const testPiclistUpload = async (): Promise<void> => {
+  if (isTestingPiclist.value) return
+  savePiclistConfig()
+  isTestingPiclist.value = true
+  try {
+    piclistTestResult.value = await window.uploader.testPiclist({
+      mode: piclistMode.value,
+      port: piclistPort.value,
+      appPath: piclistAppPath.value
+    })
+    refreshPiclistStatus().catch(() => undefined)
+  } catch (error) {
+    piclistTestResult.value = {
+      ok: false,
+      durationMs: 0,
+      error: error instanceof Error ? error.message : String(error),
+      stderr: error instanceof Error ? error.message : String(error)
+    }
+  } finally {
+    isTestingPiclist.value = false
+  }
 }
 
 const savePicgoAppPath = (): void => {
@@ -674,6 +1131,7 @@ const testPicgoApp = async (): Promise<void> => {
 
 const setCurrentUploader = (value: string | number | boolean): void => {
   if (value === 'picgoApp') ensurePicgoAppPath()
+  if (value === 'piclist') ensurePiclistConfig()
   const type = 'currentUploader'
   preferenceStore.SET_USER_DATA({ type, value })
 }
@@ -1312,6 +1770,173 @@ const testPicgo = async (): Promise<void> => {
 .pref-image-uploader .el-button.btn-reset,
 .pref-image-uploader .button-group {
   margin-top: 30px;
+}
+
+.pref-image-uploader .uploader-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--surface-chrome);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.pref-image-uploader .uploader-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pref-image-uploader .uploader-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.pref-image-uploader .uploader-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+.pref-image-uploader .mono,
+.pref-image-uploader .mono-el-input :deep(.el-input__inner) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.pref-image-uploader .piclist-port-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pref-image-uploader .piclist-port-input {
+  width: 110px;
+  flex: 0 0 auto;
+}
+
+.pref-image-uploader .uploader-endpoint-preview {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.pref-image-uploader .cli-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pref-image-uploader .uploader-var-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--color-accent-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pref-image-uploader .uploader-var-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-focus);
+}
+
+.pref-image-uploader .cli-security-hint {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.pref-image-uploader .uploader-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pref-image-uploader .uploader-ready-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.pref-image-uploader .uploader-ready-pill.is-ready {
+  color: var(--color-success-text);
+}
+
+.pref-image-uploader .uploader-result-alert {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+}
+
+.pref-image-uploader .uploader-result-alert.is-success {
+  background: var(--color-success-soft);
+  border: 1px solid var(--color-success);
+  color: var(--color-success-text);
+}
+
+.pref-image-uploader .uploader-result-alert.is-danger {
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger-text);
+}
+
+.pref-image-uploader .result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pref-image-uploader .result-url {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.pref-image-uploader .copy-stderr-btn {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pref-image-uploader .copy-stderr-btn:hover {
+  background: var(--surface-hover);
+}
+
+.pref-image-uploader .stderr-diagnostic-box {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  max-height: calc(6 * 1.45em + 16px);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 </style>

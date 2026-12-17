@@ -89,6 +89,13 @@ import type {
   PdfPreviewSaveResponse,
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
+import type {
+  CustomCliTestRequest,
+  PicListStatusResult,
+  PicListTestRequest,
+  PickExecutableRequest,
+  UploaderTestResult
+} from '@shared/types/uploader'
 import type { UpdateStatus } from '@shared/types/update'
 import type {
   HtmlExportInspectRequest,
@@ -329,6 +336,10 @@ declare global {
     uploadImage(req: unknown): Promise<unknown>
     testPicgoApp(picgoAppPath: string): Promise<string>
     pickPicgoAppPath(): Promise<string>
+    testPiclist(req: PicListTestRequest): Promise<UploaderTestResult>
+    checkPiclist(req: PicListTestRequest): Promise<PicListStatusResult>
+    testCustomCli(req: CustomCliTestRequest): Promise<UploaderTestResult>
+    pickExecutable(req?: PickExecutableRequest): Promise<string>
   }
 
   interface FontsAPI {
