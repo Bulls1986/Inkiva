@@ -36,7 +36,10 @@
       "reopenClosedTab": "Reopen Closed Tab",
       "closeWindow": "Close Window",
       "quit": "Quit",
-      "preferences": "Preferences"
+      "preferences": "Preferences",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "Portable Archive (.zip)..."
     },
     "edit": {
       "edit": "Edit",
@@ -1243,7 +1246,10 @@
       "exportFile": "Export File",
       "exportFilePdf": "Export as PDF",
       "exportFileAgain": "Export Again",
-      "zoom": "Zoom"
+      "zoom": "Zoom",
+      "exportFileDocx": "Export as Word (.docx)",
+      "exportFileOdt": "Export as OpenDocument (.odt)",
+      "exportFilePortableZip": "Export as Portable Archive (.zip)"
     },
     "edit": {
       "undo": "Undo",
@@ -1880,5 +1886,54 @@
     "cancel": "Cancel",
     "close": "Close",
     "startExport": "Start Export"
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "Portable Archive (.zip)"
+    },
+    "progress": {
+      "title": "Exporting {format}...",
+      "pandocHint": "Converting via local Pandoc. You can keep editing while it finishes.",
+      "zipHint": "Packaging Markdown and local images. You can keep editing while it finishes."
+    },
+    "success": {
+      "title": "Exported {name}",
+      "savedTo": "Saved to {path}",
+      "zipSummary": "Bundled Markdown and {count} local image(s) (./assets/).",
+      "zipNoImages": "Bundled Markdown (no local images referenced).",
+      "zipSkippedRemote": "Skipped {count} remote http(s) image(s) per privacy policy (links preserved).",
+      "zipMissingLocal": "{count} local image(s) could not be found and were skipped.",
+      "showInFolder": "Show in Folder",
+      "dismiss": "Dismiss"
+    },
+    "pandocGuide": {
+      "title": "Local Pandoc Required for Word / ODT Export",
+      "description": "To keep Inkiva lightweight, Pandoc is not bundled. Install the open-source Pandoc CLI once to export .docx and .odt documents without restarting Inkiva.",
+      "statusMissing": "pandoc was not found in system PATH or INKIVA_PANDOC.",
+      "statusChecking": "Checking local pandoc executable...",
+      "statusStillMissing": "Pandoc is still not detected. Complete installation and ensure pandoc is on your PATH, then re-check.",
+      "statusReady": "Pandoc detected — continuing export...",
+      "statusReadyVersion": "Pandoc {version} detected — continuing export...",
+      "installBtn": "Install Pandoc ↗",
+      "recheckBtn": "Installed, Re-check",
+      "cancelBtn": "Cancel"
+    },
+    "failure": {
+      "title": "Failed to Export {format}",
+      "summaryBusy": "The target file is currently in use or locked by another program (such as Word or WPS). Close it and try again, or choose another filename.",
+      "summaryTimeout": "Export timed out because Pandoc did not finish in time. Large documents or slow image resources may cause delays.",
+      "summaryPermission": "Inkiva does not have write permission for the target path. Choose a writable folder or check file permissions.",
+      "summaryLimit": "The portable archive exceeded the size limit (50 MB per image or 200 MB total).",
+      "summaryNonzeroExit": "Pandoc exited with code {code}. Check referenced image paths or expand technical details below.",
+      "summaryIo": "Failed to write the export file to disk. Check available space and target path.",
+      "summaryUnknown": "An unexpected error occurred during export. Expand technical details below for diagnostics.",
+      "stderrSummary": "Technical Details (stderr)",
+      "stderrTruncated": "(stderr truncated to 16 KB)",
+      "copyBtn": "Copy Error Details",
+      "copiedBtn": "Copied ✓",
+      "closeBtn": "Got it"
+    }
   }
 }

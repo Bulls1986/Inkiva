@@ -19,6 +19,7 @@ declare module 'vue' {
     BatchReplaceConfirmModal: typeof import('./src/components/sideBar/BatchReplaceConfirmModal.vue')['default']
     CommandPalette: typeof import('./src/components/commandPalette/index.vue')['default']
     ContextBundleDrawer: typeof import('./src/components/contextBundle/ContextBundleDrawer.vue')['default']
+    DocumentExportOverlay: typeof import('./src/components/documentExport/DocumentExportOverlay.vue')['default']
     DocumentIntelligence: typeof import('./src/components/sideBar/documentIntelligence.vue')['default']
     Editor: typeof import('./src/components/editorWithTabs/editor.vue')['default']
     EditorStatusBar: typeof import('./src/components/statusBar/EditorStatusBar.vue')['default']

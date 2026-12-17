@@ -34,7 +34,11 @@ import { t } from '../../i18n'
 import type { UnsavedFile } from '@shared/types/files'
 import type { TabOptions } from '@shared/types/files'
 import { parseNavigableMarkdownDestination } from '../../documentIntelligence/markdownLinks'
-import { getReusableExportPath, type LastExportTarget } from '../../utils/exportTarget'
+import {
+  getReusableExportPath,
+  getWindowLastExportTarget,
+  setWindowLastExportTarget
+} from '../../utils/exportTarget'
 
 type Win = BrowserWindow | null | undefined
 
@@ -75,8 +79,6 @@ interface ExportPayload {
   blockRemoteImages?: boolean
 }
 
-const lastExportTargets = new WeakMap<BrowserWindow, LastExportTarget>()
-
 // Handle the export response from renderer process.
 const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): Promise<void> => {
   const {
@@ -104,7 +106,7 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
   let canceled = false
 
   if (reuseLastPath) {
-    filePath = getReusableExportPath(lastExportTargets.get(win), type)
+    filePath = getReusableExportPath(getWindowLastExportTarget(win), type)
     if (!filePath) {
       win.webContents.send('mt::show-notification', {
         title: t('exportSettings.title'),
@@ -142,7 +144,7 @@ const handleResponseForExport = async(e: IpcMainEvent, payload: ExportPayload): 
       } else {
         await writeFile(filePath, content, extension!, 'utf8')
       }
-      lastExportTargets.set(win, { type, filePath: exportedPath })
+      setWindowLastExportTarget(win, { type, filePath: exportedPath })
       win.webContents.send('mt::export-success', { type, filePath: exportedPath, missingImageCount })
     } catch (err) {
       log.error('Error while exporting:', err)
@@ -953,6 +955,10 @@ ipcMain.on('mt::cmd-import-file', (e) => {
 
 export const exportFile = (win: Win, type: string): void => {
   if (win && win.webContents) {
+    if (type === 'docx' || type === 'odt' || type === 'portableZip') {
+      win.webContents.send('mt::export-document', type)
+      return
+    }
     win.webContents.send('mt::show-export-dialog', type)
   }
 }

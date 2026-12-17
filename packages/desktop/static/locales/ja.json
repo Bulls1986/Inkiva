@@ -28,7 +28,10 @@
       "closeTab": "タブを閉じる",
       "closeWindow": "ウィンドウを閉じる",
       "quit": "終了",
-      "preferences": "環境設定"
+      "preferences": "環境設定",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "ポータブルアーカイブ (.zip)..."
     },
     "edit": {
       "edit": "編集",
@@ -798,7 +801,10 @@
       "exportFile": "ファイルをエクスポート",
       "exportFilePdf": "PDFとしてエクスポート",
       "exportFileAgain": "再度エクスポート",
-      "zoom": "ズーム"
+      "zoom": "ズーム",
+      "exportFileDocx": "Word (.docx) としてエクスポート",
+      "exportFileOdt": "OpenDocument (.odt) としてエクスポート",
+      "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1023,6 +1029,55 @@
     "edgeWidth": {
       "fullWidth": "全幅",
       "comfortWidth": "快適幅"
+    }
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "ポータブルアーカイブ (.zip)"
+    },
+    "progress": {
+      "title": "{format} をエクスポート中...",
+      "pandocHint": "ローカルの Pandoc で変換しています。完了を待たずに編集を続けられます。",
+      "zipHint": "Markdown とローカル画像をパッケージング中です。編集を続けられます。"
+    },
+    "success": {
+      "title": "{name} をエクスポートしました",
+      "savedTo": "保存先: {path}",
+      "zipSummary": "Markdown とローカル画像 {count} 枚を同梱しました（./assets/）。",
+      "zipNoImages": "Markdown を同梱しました（ローカル画像なし）。",
+      "zipSkippedRemote": "プライバシー保護のためリモート http(s) 画像 {count} 枚をスキップしました（リンクは保持）。",
+      "zipMissingLocal": "見つからないローカル画像 {count} 枚をスキップしました。",
+      "showInFolder": "フォルダに表示",
+      "dismiss": "閉じる"
+    },
+    "pandocGuide": {
+      "title": "Word / ODT エクスポートには Pandoc が必要です",
+      "description": "Inkiva を軽量に保つため Pandoc は同梱されていません。Pandoc をインストールすると再起動なしで .docx / .odt を出力できます。",
+      "statusMissing": "システム PATH または INKIVA_PANDOC に pandoc が見つかりません。",
+      "statusChecking": "ローカルの pandoc を確認中...",
+      "statusStillMissing": "Pandoc がまだ検出されません。インストール後に再確認してください。",
+      "statusReady": "Pandoc を検出しました — エクスポートを続行します...",
+      "statusReadyVersion": "Pandoc {version} を検出しました — エクスポートを続行します...",
+      "installBtn": "Pandoc をインストール ↗",
+      "recheckBtn": "インストール済み・再確認",
+      "cancelBtn": "キャンセル"
+    },
+    "failure": {
+      "title": "{format} のエクスポートに失敗しました",
+      "summaryBusy": "出力先ファイルが他のアプリ（Word など）で開かれています。閉じて再試行するか別名を指定してください。",
+      "summaryTimeout": "Pandoc の変換がタイムアウトしました。",
+      "summaryPermission": "出力先への書き込み権限がありません。",
+      "summaryLimit": "アーカイブのサイズ上限（画像1枚 50 MB / 合計 200 MB）を超えました。",
+      "summaryNonzeroExit": "Pandoc が終了コード {code} で終了しました。画像パスまたは詳細を確認してください。",
+      "summaryIo": "ファイルの書き込みに失敗しました。",
+      "summaryUnknown": "エクスポート中に予期しないエラーが発生しました。",
+      "stderrSummary": "技術詳細 (stderr)",
+      "stderrTruncated": "(stderr は 16 KB で切り詰められました)",
+      "copyBtn": "エラー詳細をコピー",
+      "copiedBtn": "コピーしました ✓",
+      "closeBtn": "閉じる"
     }
   }
 }

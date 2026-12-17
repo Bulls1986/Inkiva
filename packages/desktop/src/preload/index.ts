@@ -97,6 +97,11 @@ import {
   type BatchExportStartRequest
 } from '@shared/types/batchExport'
 import type { ImageExportRequest } from '@shared/types/imageExport'
+import {
+  DOCUMENT_EXPORT_CHANNELS,
+  type DocumentExportProgress,
+  type DocumentExportRequest
+} from '@shared/types/documentExport'
 import type { CliInstallOptions } from '@shared/types/cli'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -604,6 +609,13 @@ const imageExportAPI = {
   exportLongPng: (request: ImageExportRequest) => invoke('mt::export-long-png', request)
 }
 
+const documentExportAPI = {
+  checkPandoc: () => invoke(DOCUMENT_EXPORT_CHANNELS.checkPandoc),
+  run: (request: DocumentExportRequest) => invoke(DOCUMENT_EXPORT_CHANNELS.run, request),
+  onProgress: (listener: (progress: DocumentExportProgress) => void) =>
+    subscribeRendererEvent(DOCUMENT_EXPORT_CHANNELS.progress, listener)
+}
+
 const cliAPI = {
   getStatus: (options?: CliInstallOptions) => invoke('mt::cli::get-status', options),
   install: (options?: CliInstallOptions) => invoke('mt::cli::install', options),
@@ -710,6 +722,7 @@ exposeBridgeEntries(
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
+    ['documentExport', documentExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI]

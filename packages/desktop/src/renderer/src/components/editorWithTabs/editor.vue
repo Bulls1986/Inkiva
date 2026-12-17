@@ -396,6 +396,7 @@ import {
   sanitizeImageBaseName
 } from '@shared/imageNaming'
 import { requestImageCustomName } from '@/services/imageRenamePrompt'
+import { getDocumentExportController } from '@/services/documentExport'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
 import {
@@ -3694,6 +3695,7 @@ const rememberLastExport = (options: ExportOptions) => {
     (options.type === 'pdf' || options.type === 'styledHtml') &&
     currentFile.value?.id
   ) {
+    getDocumentExportController()?.clearLastExport(currentFile.value.id)
     lastExportRequest = {
       fileId: currentFile.value.id,
       options: { ...options }
@@ -4060,6 +4062,9 @@ const handleLongPngEstimateRequest = async (payload: unknown) => {
 }
 
 const handleExportAgain = () => {
+  if (getDocumentExportController()?.hasLastExport(currentFile.value?.id)) {
+    return
+  }
   if (!lastExportRequest || lastExportRequest.fileId !== currentFile.value?.id) {
     notice.notify({
       title: t('exportSettings.title'),

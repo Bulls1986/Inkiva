@@ -1,4 +1,4 @@
-export type RepeatableExportType = 'pdf' | 'styledHtml'
+export type RepeatableExportType = 'pdf' | 'styledHtml' | 'docx' | 'odt' | 'portableZip'
 
 /** BL-014a: Pandoc-backed binary export formats produced via the local CLI. */
 export type PandocExportFormat = 'docx' | 'odt'
@@ -36,7 +36,20 @@ export interface LastExportTarget {
 }
 
 export const isRepeatableExportType = (type: string): type is RepeatableExportType =>
-  type === 'pdf' || type === 'styledHtml'
+  type === 'pdf' ||
+  type === 'styledHtml' ||
+  type === 'docx' ||
+  type === 'odt' ||
+  type === 'portableZip'
+
+const lastExportTargetsByWindow = new WeakMap<object, LastExportTarget>()
+
+export const getWindowLastExportTarget = (win: object): LastExportTarget | undefined =>
+  lastExportTargetsByWindow.get(win)
+
+export const setWindowLastExportTarget = (win: object, target: LastExportTarget): void => {
+  lastExportTargetsByWindow.set(win, target)
+}
 
 /**
  * Return a prior target only when it belongs to the same file-export mode.

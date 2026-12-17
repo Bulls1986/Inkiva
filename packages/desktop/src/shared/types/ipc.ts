@@ -91,6 +91,14 @@ import type {
   ImageExportRequest,
   ImageExportResult
 } from './imageExport'
+import type {
+  DOCUMENT_EXPORT_CHANNELS,
+  DocumentExportFormat,
+  DocumentExportProgress,
+  DocumentExportRequest,
+  DocumentExportResponse,
+  PandocStatusResult
+} from './documentExport'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
@@ -417,6 +425,14 @@ export interface IpcInvokeChannels {
   'mt::export-long-png': {
     args: [request: ImageExportRequest]
     ret: ImageExportResult
+  }
+  [DOCUMENT_EXPORT_CHANNELS.checkPandoc]: {
+    args: []
+    ret: PandocStatusResult
+  }
+  [DOCUMENT_EXPORT_CHANNELS.run]: {
+    args: [request: DocumentExportRequest]
+    ret: DocumentExportResponse
   }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
@@ -768,6 +784,8 @@ export interface IpcMainEventChannels {
   'mt::set-view-layout': [layout: unknown]
   'mt::show-command-palette': []
   'mt::show-export-dialog': [type: ExportType]
+  'mt::export-document': [format: DocumentExportFormat]
+  [DOCUMENT_EXPORT_CHANNELS.progress]: [progress: DocumentExportProgress]
   'mt::export-again': []
   'mt::show-notification': [payload: unknown]
   'mt::spelling-replace-misspelling': [payload: unknown]

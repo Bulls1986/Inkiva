@@ -28,7 +28,10 @@
       "closeTab": "Fermer l'onglet",
       "closeWindow": "Fermer la fenêtre",
       "quit": "Quitter",
-      "preferences": "Préférences"
+      "preferences": "Préférences",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "Archive portable (.zip)..."
     },
     "edit": {
       "edit": "Édition",
@@ -798,7 +801,10 @@
       "exportFile": "Exporter un fichier",
       "exportFilePdf": "Exporter en PDF",
       "exportFileAgain": "Exporter à nouveau",
-      "zoom": "Zoom"
+      "zoom": "Zoom",
+      "exportFileDocx": "Exporter en Word (.docx)",
+      "exportFileOdt": "Exporter en OpenDocument (.odt)",
+      "exportFilePortableZip": "Exporter en archive portable (.zip)"
     },
     "edit": {
       "undo": "Annuler",
@@ -1023,6 +1029,55 @@
     "edgeWidth": {
       "fullWidth": "Pleine largeur",
       "comfortWidth": "Largeur confortable"
+    }
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "Archive portable (.zip)"
+    },
+    "progress": {
+      "title": "Exportation {format}...",
+      "pandocHint": "Conversion via Pandoc local. Vous pouvez continuer à éditer.",
+      "zipHint": "Empaquetage du Markdown et des images locales. Vous pouvez continuer à éditer."
+    },
+    "success": {
+      "title": "{name} exporté",
+      "savedTo": "Enregistré dans {path}",
+      "zipSummary": "Markdown et {count} image(s) locale(s) empaquetées (./assets/).",
+      "zipNoImages": "Markdown empaqueté (aucune image locale).",
+      "zipSkippedRemote": "{count} image(s) distante(s) http(s) ignorée(s) par confidentialité (liens conservés).",
+      "zipMissingLocal": "{count} image(s) locale(s) introuvable(s) et ignorée(s).",
+      "showInFolder": "Afficher dans le dossier",
+      "dismiss": "Fermer"
+    },
+    "pandocGuide": {
+      "title": "Pandoc local requis pour exporter en Word / ODT",
+      "description": "Pour garder Inkiva léger, Pandoc n’est pas intégré. Installez Pandoc pour exporter en .docx et .odt sans redémarrer.",
+      "statusMissing": "pandoc introuvable dans le PATH système ou INKIVA_PANDOC.",
+      "statusChecking": "Vérification de pandoc...",
+      "statusStillMissing": "Pandoc toujours introuvable. Terminez l’installation puis revérifiez.",
+      "statusReady": "Pandoc détecté — reprise de l’export...",
+      "statusReadyVersion": "Pandoc {version} détecté — reprise de l’export...",
+      "installBtn": "Installer Pandoc ↗",
+      "recheckBtn": "Installé, revérifier",
+      "cancelBtn": "Annuler"
+    },
+    "failure": {
+      "title": "Échec de l’export {format}",
+      "summaryBusy": "Le fichier cible est utilisé par un autre programme (Word/WPS). Fermez-le ou choisissez un autre nom.",
+      "summaryTimeout": "Délai dépassé lors de la conversion Pandoc.",
+      "summaryPermission": "Permission d’écriture refusée pour le chemin cible.",
+      "summaryLimit": "L’archive dépasse la limite de taille (50 Mo par image / 200 Mo au total).",
+      "summaryNonzeroExit": "Pandoc s’est terminé avec le code {code}. Vérifiez les images ou les détails techniques.",
+      "summaryIo": "Impossible d’écrire le fichier exporté sur le disque.",
+      "summaryUnknown": "Erreur inattendue lors de l’export. Consultez les détails techniques.",
+      "stderrSummary": "Détails techniques (stderr)",
+      "stderrTruncated": "(stderr tronqué à 16 Ko)",
+      "copyBtn": "Copier les détails",
+      "copiedBtn": "Copié ✓",
+      "closeBtn": "Compris"
     }
   }
 }

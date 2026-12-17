@@ -2,6 +2,7 @@ import type { ExportType } from './files'
 import type { BrokenMarkdownLinkFinding } from './documentIntelligence'
 
 import type { ImageExportEstimate } from './imageExport'
+import type { DocumentExportFormat } from './documentExport'
 
 export type ExportDialogType = 'print' | ExportType
 
@@ -177,6 +178,7 @@ export type BusEvents = {
   }
   'batch-replace-rebaseline-tab': { id: string; markdown: string }
   export: object
+  'export-document': DocumentExportFormat
   'export-again': undefined
   'quick-export-pdf': undefined
   'locate-export-image-in-editor': {

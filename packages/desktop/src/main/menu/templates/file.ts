@@ -224,6 +224,30 @@ export default function(
           type: 'separator'
         },
         {
+          id: 'exportDocxMenuItem',
+          label: t('menu.file.exportDocx'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'docx')
+          }
+        },
+        {
+          id: 'exportOdtMenuItem',
+          label: t('menu.file.exportOdt'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'odt')
+          }
+        },
+        {
+          id: 'exportPortableZipMenuItem',
+          label: t('menu.file.exportPortableZip'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'portableZip')
+          }
+        },
+        {
+          type: 'separator'
+        },
+        {
           id: 'exportAgainMenuItem',
           label: t('menu.file.exportAgain'),
           click(_menuItem, browserWindow) {
