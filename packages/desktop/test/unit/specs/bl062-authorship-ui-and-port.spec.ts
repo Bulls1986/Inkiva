@@ -13,13 +13,23 @@ describe('BL-062 Authorship UI Store, ReadOnlyDecorationPort & Visual Contracts'
 
   it('keeps review overlay off by default, projects outer-lane decorations when enabled, and supports AI marking API', async() => {
     const loadMock = vi.fn().mockResolvedValue(null)
-    const saveMock = vi.fn().mockResolvedValue(undefined)
-    const saveSyncMock = vi.fn().mockReturnValue(true)
+    const saveMock = vi.fn().mockImplementation((_pathname: unknown, payload: unknown) => {
+      // Simulate Electron structured-clone boundary (throws if Vue Proxy leaks through)
+      expect(() => structuredClone(payload)).not.toThrow()
+      return Promise.resolve(undefined)
+    })
+    const saveSyncMock = vi.fn().mockImplementation((_pathname: unknown, payload: unknown) => {
+      expect(() => structuredClone(payload)).not.toThrow()
+      return true
+    })
     const clearMock = vi.fn().mockResolvedValue(true)
-    const exportReportMock = vi.fn().mockResolvedValue({
-      ok: true,
-      format: 'markdown',
-      content: '# Authorship Provenance'
+    const exportReportMock = vi.fn().mockImplementation((payload: unknown) => {
+      expect(() => structuredClone(payload)).not.toThrow()
+      return Promise.resolve({
+        ok: true,
+        format: 'markdown',
+        content: '# Authorship Provenance'
+      })
     })
 
     ;(window as unknown as Record<string, unknown>).authorship = {

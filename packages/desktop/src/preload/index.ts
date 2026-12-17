@@ -110,6 +110,10 @@ import {
   type AuthorshipExportReportRequest,
   type AuthorshipSaveInput
 } from '@shared/types/authorship'
+import {
+  toPlainAuthorshipExportRequest,
+  toPlainAuthorshipSaveInput
+} from '@shared/authorship/authorshipEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -660,13 +664,17 @@ const gitAPI = {
 const authorshipAPI = {
   load: (pathname: string | null) => invoke(AUTHORSHIP_CHANNELS.load, pathname),
   save: (pathname: string | null, input: AuthorshipSaveInput) =>
-    invoke(AUTHORSHIP_CHANNELS.save, pathname, input),
+    invoke(AUTHORSHIP_CHANNELS.save, pathname, toPlainAuthorshipSaveInput(input)),
   saveSync: (pathname: string | null, input: AuthorshipSaveInput) =>
-    ipcWrapper.sendSync(AUTHORSHIP_CHANNELS.saveSync, pathname, input),
+    ipcWrapper.sendSync(AUTHORSHIP_CHANNELS.saveSync, pathname, toPlainAuthorshipSaveInput(input)),
   clear: (pathname: string | null, options?: AuthorshipClearOptions) =>
-    invoke(AUTHORSHIP_CHANNELS.clear, pathname, options),
+    invoke(
+      AUTHORSHIP_CHANNELS.clear,
+      pathname,
+      options ? { companionEnabled: Boolean(options.companionEnabled) } : undefined
+    ),
   exportReport: (request: AuthorshipExportReportRequest) =>
-    invoke(AUTHORSHIP_CHANNELS.exportReport, request)
+    invoke(AUTHORSHIP_CHANNELS.exportReport, toPlainAuthorshipExportRequest(request))
 }
 
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(

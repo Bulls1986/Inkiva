@@ -1,8 +1,41 @@
 import type {
+  AuthorshipExportReportRequest,
+  AuthorshipSaveInput,
   AuthorshipSegment,
   AuthorshipSource,
   AuthorshipSummary
 } from '../types/authorship'
+
+export const toPlainAuthorshipSegments = (
+  segments: readonly AuthorshipSegment[]
+): AuthorshipSegment[] =>
+  Array.from(segments, (seg) => ({
+    id: String(seg.id),
+    source: seg.source,
+    startLine: Number(seg.startLine),
+    endLine: Number(seg.endLine),
+    charCount: Number(seg.charCount),
+    lineHashes: Array.isArray(seg.lineHashes) ? Array.from(seg.lineHashes, (h) => String(h)) : [],
+    updatedAt: Number(seg.updatedAt),
+    ...(seg.note ? { note: String(seg.note) } : {})
+  }))
+
+export const toPlainAuthorshipSaveInput = (input: AuthorshipSaveInput): AuthorshipSaveInput => ({
+  segments: toPlainAuthorshipSegments(input.segments ?? []),
+  ...(input.companionEnabled !== undefined
+    ? { companionEnabled: Boolean(input.companionEnabled) }
+    : {})
+})
+
+export const toPlainAuthorshipExportRequest = (
+  request: AuthorshipExportReportRequest
+): AuthorshipExportReportRequest => ({
+  filePath: request.filePath ? String(request.filePath) : null,
+  markdown: String(request.markdown ?? ''),
+  segments: toPlainAuthorshipSegments(request.segments ?? []),
+  format: request.format,
+  ...(request.saveToFile !== undefined ? { saveToFile: Boolean(request.saveToFile) } : {})
+})
 
 export const splitMarkdownLines = (markdown: string): string[] => {
   if (!markdown) return []

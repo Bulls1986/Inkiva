@@ -16,7 +16,9 @@ import {
   applyAttributionDiff,
   approveAllSegmentsAsHuman,
   computeAuthorshipSummary,
-  reconcileAuthorshipWithMarkdown
+  reconcileAuthorshipWithMarkdown,
+  toPlainAuthorshipExportRequest,
+  toPlainAuthorshipSaveInput
 } from '@shared/authorship/authorshipEngine'
 import { sharedReadOnlyDecorations } from '@/services/editor/readOnlyDecorations'
 
@@ -160,9 +162,11 @@ export const useAuthorshipStore = defineStore('authorship', () => {
       saveTimers.delete(key)
       dirtySaveKeys.delete(key)
       const segments = segmentsByKey.value[key] ?? []
-      const payload = companionEnabled.value
-        ? { segments, companionEnabled: true }
-        : { segments }
+      const payload = toPlainAuthorshipSaveInput(
+        companionEnabled.value
+          ? { segments, companionEnabled: true }
+          : { segments }
+      )
       window.authorship.save(targetPath, payload).catch(() => undefined)
     }, SAVE_DEBOUNCE_MS)
     saveTimers.set(key, timer)
@@ -180,9 +184,11 @@ export const useAuthorshipStore = defineStore('authorship', () => {
       const targetPath = filePathByKey.value[key] ?? (key.includes('/') || key.includes('\\') ? key : null)
       if (!targetPath) continue
       const segments = segmentsByKey.value[key] ?? []
-      const payload = companionEnabled.value
-        ? { segments, companionEnabled: true }
-        : { segments }
+      const payload = toPlainAuthorshipSaveInput(
+        companionEnabled.value
+          ? { segments, companionEnabled: true }
+          : { segments }
+      )
       try {
         window.authorship.saveSync(targetPath, payload)
       } catch {
@@ -449,13 +455,15 @@ export const useAuthorshipStore = defineStore('authorship', () => {
     const content = markdown ?? (key ? markdownByKey.value[key] : '') ?? ''
     const segments = key ? (segmentsByKey.value[key] ?? []) : []
 
-    const res = await window.authorship.exportReport({
-      filePath: filePath ?? null,
-      markdown: content,
-      segments,
-      format,
-      saveToFile
-    })
+    const res = await window.authorship.exportReport(
+      toPlainAuthorshipExportRequest({
+        filePath: filePath ?? null,
+        markdown: content,
+        segments,
+        format,
+        saveToFile
+      })
+    )
     return res
   }
 
