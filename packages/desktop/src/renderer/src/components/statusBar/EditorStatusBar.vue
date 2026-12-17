@@ -862,6 +862,8 @@ const toggleAuthorshipDrawer = (): void => {
 
 <style scoped>
 .editor-statusbar {
+  width: 100%;
+  max-width: 100%;
   height: var(--status-bar-height);
   flex: 0 0 var(--status-bar-height);
   display: flex;
@@ -869,6 +871,7 @@ const toggleAuthorshipDrawer = (): void => {
   justify-content: space-between;
   gap: 8px;
   padding: 0 12px;
+  overflow: hidden;
   background: var(--surface-chrome);
   border-top: 1px solid var(--border-subtle);
   color: var(--text-secondary);
@@ -1323,13 +1326,35 @@ const toggleAuthorshipDrawer = (): void => {
   background: var(--authorship-agent);
 }
 
+@media (max-width: 640px) {
+  .authorship-mini-bar {
+    display: none;
+  }
+}
+
 @media (max-width: 590px) {
+  .editor-statusbar {
+    padding: 0 8px;
+    gap: 4px;
+  }
+
+  .statusbar-left,
+  .statusbar-right {
+    gap: 4px;
+  }
+
+  .statusbar-item,
+  .statusbar-mode-pill,
+  .statusbar-pill {
+    padding: 0 5px;
+  }
+
   .statusbar-spellcheck-wrap {
     display: none;
   }
 }
 
-@media (min-width: 591px) and (max-width: 760px) {
+@media (max-width: 760px) {
   .statusbar-eol {
     display: none;
   }
