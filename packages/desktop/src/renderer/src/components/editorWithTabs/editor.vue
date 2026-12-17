@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="editorWrapperRef"
     class="editor-wrapper"
     :class="[{ typewriter: typewriter, focus: focus, source: sourceCode }]"
     :dir="textDirection"
@@ -9,6 +10,45 @@
       class="editor-component"
       @dblclick="handleEditorDblClick"
     />
+    <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
+         column width. Invisible at rest; a faint guide line fades in on hover.
+         Hidden entirely on narrow panels (<560px) and unreachable in slideshow
+         mode (the fixed full-screen BL-049 overlay swallows pointer events). -->
+    <div v-if="edgeWidthZones.enabled" class="editor-width-layer">
+      <div
+        class="editor-width-hotzone editor-width-hotzone--left"
+        :style="{ left: `${edgeWidthZones.leftOffsetPx}px`, width: `${edgeWidthZones.zoneWidthPx}px` }"
+        @pointerdown="startEdgeWidthDrag($event, 'left')"
+        @pointermove="handleEdgeWidthPointerMove"
+        @pointerup="handleEdgeWidthPointerUp"
+        @pointercancel="handleEdgeWidthPointerCancel"
+        @wheel="handleEdgeZoneWheel"
+        @dblclick="toggleEdgeWidthFullComfort"
+      >
+        <span class="editor-width-hotzone-line" aria-hidden="true" />
+      </div>
+      <div
+        class="editor-width-hotzone editor-width-hotzone--right"
+        :style="{ right: `${edgeWidthZones.rightOffsetPx}px`, width: `${edgeWidthZones.zoneWidthPx}px` }"
+        @pointerdown="startEdgeWidthDrag($event, 'right')"
+        @pointermove="handleEdgeWidthPointerMove"
+        @pointerup="handleEdgeWidthPointerUp"
+        @pointercancel="handleEdgeWidthPointerCancel"
+        @wheel="handleEdgeZoneWheel"
+        @dblclick="toggleEdgeWidthFullComfort"
+      >
+        <span class="editor-width-hotzone-line" aria-hidden="true" />
+      </div>
+    </div>
+    <!-- BL-059: live width readout / toggle toast capsule. -->
+    <div
+      v-if="edgeWidthCapsule.visible"
+      class="editor-width-capsule"
+      :class="{ 'is-fading': edgeWidthCapsule.fading }"
+      aria-hidden="true"
+    >
+      {{ edgeWidthCapsule.text }}
+    </div>
     <inline-link-autocomplete
       v-if="inlineLinkVisible"
       :visible="inlineLinkVisible"
@@ -377,6 +417,19 @@ import {
   isTypewriterEditingInput
 } from '@/util/typewriterFollow'
 import { addCommonStyle, setEditorWidth } from '@/util/theme'
+import {
+  BL059_CONSTANTS,
+  computeEdgeZoneLayout,
+  dragWidthFromPointer,
+  formatToggleToast,
+  formatWidthPreference,
+  formatWidthReadout,
+  isEdgeInteractionEnabled,
+  readComfortWidthMemory,
+  stepWidthPx,
+  toggleFullComfortWidth,
+  writeComfortWidthMemory
+} from '@/util/editorWidth'
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
@@ -2195,6 +2248,320 @@ watch(editorLineWidth, (value, oldValue) => {
   if (value !== oldValue) {
     setEditorWidth(value)
   }
+  // BL-059: preference changes from the settings page move the content column,
+  // so the edge hot zones must follow the new geometry.
+  updateEdgeWidthGeometry()
+})
+
+// ---------------------------------------------------------------------------
+// BL-059 — edge-drag writing column width (AC-BL059-01…06)
+//
+// Pure math lives in @/util/editorWidth (unit-tested); this block only measures
+// geometry, forwards pointer/keyboard input, and persists through the existing
+// `editorLineWidth` preference pipeline. Width tweaks are a view preference:
+// they never touch document content, so dragging is safe (and allowed) in
+// read-only mode and never marks the document dirty.
+// ---------------------------------------------------------------------------
+
+const editorWrapperRef = ref<HTMLDivElement | null>(null)
+
+const edgeWidthZones = reactive<{
+  enabled: boolean
+  leftOffsetPx: number
+  rightOffsetPx: number
+  zoneWidthPx: number
+}>({
+  enabled: false,
+  leftOffsetPx: 0,
+  rightOffsetPx: 0,
+  zoneWidthPx: BL059_CONSTANTS.HOTZONE_WIDTH_PX
+})
+
+const edgeWidthCapsule = reactive({ visible: false, fading: false, text: '' })
+
+interface EdgeWidthDragState {
+  edge: 'left' | 'right'
+  startClientX: number
+  startWidthPx: number
+  panelWidthPx: number
+  liveWidthPx: number
+  latestDeltaPx: number
+  moved: boolean
+  rafId: number | null
+}
+let edgeWidthDragState: EdgeWidthDragState | null = null
+let edgeWidthCapsuleHideTimer: number | null = null
+let edgeWidthCapsuleFadeTimer: number | null = null
+let edgeWidthResizeObserver: ResizeObserver | null = null
+
+const edgeWidthReadoutLabels = (): { fullWidth: string; comfortWidth: string } => ({
+  fullWidth: t('editor.edgeWidth.fullWidth'),
+  comfortWidth: t('editor.edgeWidth.comfortWidth')
+})
+
+/** The element whose width represents the writing column (WYSIWYG container or
+ *  the CodeMirror content area in source mode; the gutter sits outside it). */
+const getEdgeWidthContentElement = (): HTMLElement | null => {
+  const root = editorRef.value
+  if (!root) return null
+  return (
+    (root.querySelector('.mu-container') as HTMLElement | null) ??
+    (root.querySelector('.cm-content') as HTMLElement | null) ??
+    root
+  )
+}
+
+/** Current writing-column width in px, measured from the live DOM so any
+ *  `px`/`%`/`ch` preference value is honoured without rewriting it first. */
+const measureCurrentContentWidthPx = (): number => {
+  const wrapper = editorWrapperRef.value
+  const content = getEdgeWidthContentElement()
+  if (!wrapper || !content) return wrapper?.clientWidth ?? 0
+  const rect = content.getBoundingClientRect()
+  const styles = window.getComputedStyle(content)
+  const horizontalPadding =
+    (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0)
+  return Math.max(0, rect.width - horizontalPadding)
+}
+
+const updateEdgeWidthGeometry = (): void => {
+  const wrapper = editorWrapperRef.value
+  if (!wrapper) return
+  const panelWidthPx = wrapper.clientWidth
+  // Slideshow (BL-049) renders a fixed full-screen overlay that already
+  // swallows pointer events; the flag exists for explicitness and tests.
+  const enabled = isEdgeInteractionEnabled({ panelWidthPx })
+  edgeWidthZones.enabled = enabled
+  if (!enabled) return
+  const content = getEdgeWidthContentElement()
+  const wrapperRect = wrapper.getBoundingClientRect()
+  const contentRect = (content ?? wrapper).getBoundingClientRect()
+  const layout = computeEdgeZoneLayout({
+    wrapperWidthPx: wrapperRect.width,
+    contentLeftPx: contentRect.left - wrapperRect.left,
+    contentRightPx: contentRect.right - wrapperRect.left
+  })
+  edgeWidthZones.leftOffsetPx = layout.leftOffsetPx
+  edgeWidthZones.rightOffsetPx = layout.rightOffsetPx
+  edgeWidthZones.zoneWidthPx = layout.zoneWidthPx
+}
+
+const showEdgeWidthCapsule = (text: string): void => {
+  if (edgeWidthCapsuleHideTimer != null) {
+    clearTimeout(edgeWidthCapsuleHideTimer)
+    edgeWidthCapsuleHideTimer = null
+  }
+  if (edgeWidthCapsuleFadeTimer != null) {
+    clearTimeout(edgeWidthCapsuleFadeTimer)
+    edgeWidthCapsuleFadeTimer = null
+  }
+  edgeWidthCapsule.text = text
+  edgeWidthCapsule.fading = false
+  edgeWidthCapsule.visible = true
+}
+
+const scheduleEdgeWidthCapsuleFade = (delayMs: number): void => {
+  if (edgeWidthCapsuleHideTimer != null) clearTimeout(edgeWidthCapsuleHideTimer)
+  edgeWidthCapsuleHideTimer = window.setTimeout(() => {
+    edgeWidthCapsuleHideTimer = null
+    edgeWidthCapsule.fading = true
+    edgeWidthCapsuleFadeTimer = window.setTimeout(() => {
+      edgeWidthCapsuleFadeTimer = null
+      edgeWidthCapsule.visible = false
+    }, 300)
+  }, delayMs)
+}
+
+/** Persist a committed width through the existing preference pipeline and
+ *  remember non-full widths as the double-click "comfort width" (§3.2.3/4). */
+const commitEdgeWidth = (widthPx: number, panelWidthPx: number): void => {
+  const value = formatWidthPreference(widthPx, panelWidthPx)
+  if (value !== editorLineWidth.value) {
+    preferencesStore
+      .SET_SINGLE_PREFERENCE({ type: 'editorLineWidth', value })
+      .catch(() => undefined)
+  }
+  if (value !== '100%') writeComfortWidthMemory(widthPx)
+}
+
+const flushEdgeWidthDrag = (): void => {
+  const drag = edgeWidthDragState
+  if (!drag) return
+  drag.rafId = null
+  const snapTarget = readComfortWidthMemory() ?? BL059_CONSTANTS.DEFAULT_COMFORT_PX
+  const width = dragWidthFromPointer(
+    drag.startWidthPx,
+    drag.edge,
+    drag.latestDeltaPx,
+    drag.panelWidthPx,
+    snapTarget
+  )
+  drag.liveWidthPx = width
+  // Visual-only while dragging: the preference is written once on release.
+  setEditorWidth(`${width}px`)
+  showEdgeWidthCapsule(
+    formatWidthReadout(width, drag.panelWidthPx, edgeWidthReadoutLabels())
+  )
+  updateEdgeWidthGeometry()
+}
+
+const startEdgeWidthDrag = (event: PointerEvent, edge: 'left' | 'right'): void => {
+  if (!edgeWidthZones.enabled || edgeWidthDragState || event.button !== 0) return
+  const wrapper = editorWrapperRef.value
+  if (!wrapper) return
+  const startWidthPx = measureCurrentContentWidthPx()
+  edgeWidthDragState = {
+    edge,
+    startClientX: event.clientX,
+    startWidthPx,
+    panelWidthPx: wrapper.clientWidth,
+    liveWidthPx: startWidthPx,
+    latestDeltaPx: 0,
+    moved: false,
+    rafId: null
+  }
+  // Pointer capture keeps the drag alive even when the pointer leaves the
+  // window, so releasing outside never leaves a "sticky" drag state.
+  ;(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId)
+  wrapper.classList.add('is-edge-width-dragging')
+  window.addEventListener('keydown', handleEdgeWidthDragKeydown, true)
+  window.addEventListener('blur', handleEdgeWidthDragBlur)
+  showEdgeWidthCapsule(
+    formatWidthReadout(startWidthPx, edgeWidthDragState.panelWidthPx, edgeWidthReadoutLabels())
+  )
+}
+
+const handleEdgeWidthPointerMove = (event: PointerEvent): void => {
+  const drag = edgeWidthDragState
+  if (!drag) return
+  const delta = event.clientX - drag.startClientX
+  if (!drag.moved && Math.abs(delta) > 2) drag.moved = true
+  if (!drag.moved) return
+  drag.latestDeltaPx = delta
+  // rAF-throttled so 120Hz mice and large documents stay smooth (§3.5 AC-02).
+  if (drag.rafId == null) {
+    drag.rafId = window.requestAnimationFrame(flushEdgeWidthDrag)
+  }
+}
+
+const finishEdgeWidthDrag = (commit: boolean): void => {
+  const drag = edgeWidthDragState
+  if (!drag) return
+  if (drag.rafId != null) cancelAnimationFrame(drag.rafId)
+  edgeWidthDragState = null
+  editorWrapperRef.value?.classList.remove('is-edge-width-dragging')
+  window.removeEventListener('keydown', handleEdgeWidthDragKeydown, true)
+  window.removeEventListener('blur', handleEdgeWidthDragBlur)
+  if (commit) {
+    if (drag.moved) commitEdgeWidth(drag.liveWidthPx, drag.panelWidthPx)
+    scheduleEdgeWidthCapsuleFade(300)
+  } else {
+    // Esc: restore the pre-drag width without touching the preference (§3.4.1).
+    setEditorWidth(editorLineWidth.value)
+    updateEdgeWidthGeometry()
+    scheduleEdgeWidthCapsuleFade(0)
+  }
+}
+
+const handleEdgeWidthPointerUp = (): void => {
+  finishEdgeWidthDrag(true)
+}
+
+const handleEdgeWidthPointerCancel = (): void => {
+  finishEdgeWidthDrag(true)
+}
+
+const handleEdgeWidthDragKeydown = (event: KeyboardEvent): void => {
+  if (event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopPropagation()
+  finishEdgeWidthDrag(false)
+}
+
+const handleEdgeWidthDragBlur = (): void => {
+  // Window lost focus mid-drag: end safely, keeping what was already shown.
+  finishEdgeWidthDrag(true)
+}
+
+/** Hot zones sit above the scroll container, so forward wheel scrolls to it
+ *  to avoid a dead strip at the content edges (§3.4.2). */
+const handleEdgeZoneWheel = (event: WheelEvent): void => {
+  const scroller = editorRef.value
+  if (!scroller) return
+  if (event.deltaY !== 0) {
+    scroller.scrollTop += event.deltaY
+    event.preventDefault()
+  }
+  if (event.deltaX !== 0) {
+    scroller.scrollLeft += event.deltaX
+    event.preventDefault()
+  }
+}
+
+const toggleEdgeWidthFullComfort = (): void => {
+  const wrapper = editorWrapperRef.value
+  if (!wrapper || !edgeWidthZones.enabled || edgeWidthDragState) return
+  const panelWidthPx = wrapper.clientWidth
+  const currentWidthPx = measureCurrentContentWidthPx()
+  const { nextWidthPx, isFullWidth } = toggleFullComfortWidth(
+    currentWidthPx,
+    readComfortWidthMemory(),
+    panelWidthPx
+  )
+  commitEdgeWidth(nextWidthPx, panelWidthPx)
+  setEditorWidth(formatWidthPreference(nextWidthPx, panelWidthPx))
+  showEdgeWidthCapsule(
+    formatToggleToast(isFullWidth, nextWidthPx, panelWidthPx, edgeWidthReadoutLabels())
+  )
+  // ≈1.5s total: hold, then the shared 300ms fade.
+  scheduleEdgeWidthCapsuleFade(1200)
+}
+
+const handleEditorWidthStep = (payload: { direction?: number } | undefined): void => {
+  const wrapper = editorWrapperRef.value
+  if (!wrapper || !edgeWidthZones.enabled) return
+  const panelWidthPx = wrapper.clientWidth
+  const direction: 1 | -1 = payload?.direction === -1 ? -1 : 1
+  const nextWidthPx = stepWidthPx(measureCurrentContentWidthPx(), direction, panelWidthPx)
+  commitEdgeWidth(nextWidthPx, panelWidthPx)
+  setEditorWidth(formatWidthPreference(nextWidthPx, panelWidthPx))
+  showEdgeWidthCapsule(
+    formatWidthReadout(nextWidthPx, panelWidthPx, edgeWidthReadoutLabels())
+  )
+  scheduleEdgeWidthCapsuleFade(800)
+}
+
+registerBusHandler('editor-width:step', handleEditorWidthStep)
+registerBusHandler('editor-width:toggle-full', () => {
+  toggleEdgeWidthFullComfort()
+})
+
+watch(sourceCode, async () => {
+  // The content element changes between WYSIWYG and source mode; re-measure
+  // after the DOM settles.
+  await nextTick()
+  updateEdgeWidthGeometry()
+})
+
+onMounted(() => {
+  updateEdgeWidthGeometry()
+  if (editorWrapperRef.value && typeof ResizeObserver !== 'undefined') {
+    edgeWidthResizeObserver = new ResizeObserver(() => {
+      updateEdgeWidthGeometry()
+    })
+    edgeWidthResizeObserver.observe(editorWrapperRef.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (edgeWidthDragState && edgeWidthDragState.rafId != null) {
+    cancelAnimationFrame(edgeWidthDragState.rafId)
+  }
+  edgeWidthDragState = null
+  if (edgeWidthCapsuleHideTimer != null) clearTimeout(edgeWidthCapsuleHideTimer)
+  if (edgeWidthCapsuleFadeTimer != null) clearTimeout(edgeWidthCapsuleFadeTimer)
+  edgeWidthResizeObserver?.disconnect()
+  edgeWidthResizeObserver = null
 })
 
 watch(
@@ -5504,6 +5871,9 @@ onMounted(() => {
   editorRef.value?.addEventListener('keydown', handleInlineLinkKeydown, true)
 
   setEditorWidth(editorLineWidth.value)
+  // BL-059: the editor DOM now exists — position the edge hot zones against
+  // the real content column geometry.
+  updateEdgeWidthGeometry()
   // The main process uses this milestone—not the earlier bootstrap handshake—
   // to release deferred startup work and safe-restore state. The scheduler
   // crosses a paint boundary before first-screen, then publishes interactive
@@ -5571,6 +5941,79 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   color: var(--text-primary);
+}
+
+/* --------------------------------------------------------------------------
+   BL-059 — edge-drag writing column width.
+   At rest these zones are fully transparent (zero visual noise); only the
+   2px guide line fades in on hover. During a drag the wrapper switches to
+   col-resize and suppresses text selection.
+   -------------------------------------------------------------------------- */
+.editor-width-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.editor-width-hotzone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: auto;
+  cursor: col-resize;
+  display: flex;
+  justify-content: center;
+  touch-action: none;
+}
+
+.editor-width-hotzone-line {
+  align-self: stretch;
+  width: 2px;
+  margin: 56px 0;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--border-focus) 45%, transparent);
+  opacity: 0;
+  transition: opacity var(--motion-fast, 150ms) ease;
+}
+
+.editor-width-hotzone:hover .editor-width-hotzone-line {
+  opacity: 1;
+}
+
+.editor-wrapper.is-edge-width-dragging,
+.editor-wrapper.is-edge-width-dragging .editor-component {
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.editor-wrapper.is-edge-width-dragging .editor-width-hotzone-line {
+  opacity: 1;
+}
+
+.editor-width-capsule {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 10%);
+  opacity: 1;
+  transition: opacity 300ms ease;
+}
+
+.editor-width-capsule.is-fading {
+  opacity: 0;
 }
 
 .ag-link-completion-dialog {
