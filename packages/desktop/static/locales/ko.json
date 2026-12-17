@@ -39,6 +39,9 @@
       "lockDocument": "지금 잠그기",
       "changePassword": "문서 비밀번호 변경…",
       "removeEncryption": "암호화 제거…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -408,7 +411,8 @@
   },
   "import": {
     "title": "가져오기 또는 열기",
-    "description": "여기에 드롭하여 Inkiva로 가져오세요"
+    "description": "여기에 드롭하여 Inkiva로 가져오세요",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "환경설정",
@@ -929,6 +933,9 @@
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
       "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "파일: TextBundle / TextPack 가져오기...",
+      "exportFileTextBundle": "TextBundle (.textbundle)(으)로 내보내기",
+      "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기",
       "exportFileTypstPdf": "PDF (Typst)로 내보내기"
     },
     "edit": {
@@ -1173,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "포터블 아카이브 (.zip)"
+      "portableZip": "포터블 아카이브 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} 내보내는 중...",
@@ -1536,5 +1545,11 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 가져오기 완료",
+    "importSuccessMessage": "\"{name}\" 열기 완료(로컬 이미지 {count}개 복원됨).",
+    "importFailureTitle": "TextBundle 가져오기 실패",
+    "importFailureMessage": "선택한 TextBundle / TextPack을 가져올 수 없습니다."
   }
 }

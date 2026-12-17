@@ -39,6 +39,9 @@
       "lockDocument": "今すぐロック",
       "changePassword": "パスワードを変更…",
       "removeEncryption": "暗号化を解除…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -408,7 +411,8 @@
   },
   "import": {
     "title": "インポートまたは開く",
-    "description": "ここにドラッグしてInkivaにコンテンツをインポート"
+    "description": "ここにドラッグしてInkivaにコンテンツをインポート",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "環境設定",
@@ -929,6 +933,9 @@
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
       "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "ファイル: TextBundle / TextPack をインポート...",
+      "exportFileTextBundle": "TextBundle (.textbundle) としてエクスポート",
+      "exportFileTextPack": "TextPack (.textpack) としてエクスポート",
       "exportFileTypstPdf": "PDF (Typst) としてエクスポート"
     },
     "edit": {
@@ -1173,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "ポータブルアーカイブ (.zip)"
+      "portableZip": "ポータブルアーカイブ (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} をエクスポート中...",
@@ -1536,5 +1545,11 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle をインポートしました",
+    "importSuccessMessage": "「{name}」を開きました（ローカル画像 {count} 枚を復元）。",
+    "importFailureTitle": "TextBundle のインポートに失敗しました",
+    "importFailureMessage": "選択した TextBundle / TextPack をインポートできませんでした。"
   }
 }

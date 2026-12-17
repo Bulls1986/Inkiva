@@ -47,6 +47,9 @@
       "lockDocument": "Lock Now",
       "changePassword": "Change Document Password…",
       "removeEncryption": "Remove Encryption…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -748,7 +751,8 @@
     "pandocChecking": "Checking local Pandoc availability...",
     "pandocReady": "Pandoc is ready. All 5 import formats are supported.",
     "pandocMissing": "Pandoc not detected: .md and .html can be imported directly; .docx, .tex, and .wiki require Pandoc.",
-    "pandocGuideLink": "View guide ↗"
+    "pandocGuideLink": "View guide ↗",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Preferences",
@@ -1383,6 +1387,9 @@
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
       "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "File: Import TextBundle / TextPack...",
+      "exportFileTextBundle": "Export as TextBundle (.textbundle)",
+      "exportFileTextPack": "Export as TextPack (.textpack)",
       "exportFileTypstPdf": "Export as PDF (Typst)"
     },
     "edit": {
@@ -2038,7 +2045,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portable Archive (.zip)"
+      "portableZip": "Portable Archive (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exporting {format}...",
@@ -2390,5 +2399,11 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle Imported",
+    "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
+    "importFailureTitle": "TextBundle Import Failed",
+    "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
   }
 }

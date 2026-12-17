@@ -39,6 +39,9 @@
       "lockDocument": "Şimdi Kilitle",
       "changePassword": "Belge Parolasını Değiştir…",
       "removeEncryption": "Şifrelemeyi Kaldır…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -408,7 +411,8 @@
   },
   "import": {
     "title": "İçe Aktar veya Aç",
-    "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın"
+    "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Tercihler",
@@ -929,6 +933,9 @@
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
       "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Dosya: TextBundle / TextPack İçe Aktar...",
+      "exportFileTextBundle": "TextBundle (.textbundle) olarak dışa aktar",
+      "exportFileTextPack": "TextPack (.textpack) olarak dışa aktar",
       "exportFileTypstPdf": "PDF (Typst) olarak dışa aktar"
     },
     "edit": {
@@ -1173,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Taşınabilir Arşiv (.zip)"
+      "portableZip": "Taşınabilir Arşiv (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} dışa aktarılıyor...",
@@ -1536,5 +1545,11 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle içe aktarıldı",
+    "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
+    "importFailureTitle": "TextBundle içe aktarılamadı",
+    "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
   }
 }

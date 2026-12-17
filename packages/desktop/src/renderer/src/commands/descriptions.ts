@@ -19,6 +19,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.open-folder': 'commands.file.openFolder',
   'file.quick-open': 'commands.file.quickOpen',
   'file.import-file': 'commands.file.importFile',
+  'file.import-textbundle': 'commands.file.importTextBundle',
   'file.clip-web-page': 'commands.file.clipWebPage',
 
   // File save and export
@@ -33,6 +34,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.export-file-docx': 'commands.file.exportFileDocx',
   'file.export-file-odt': 'commands.file.exportFileOdt',
   'file.export-file-portable-zip': 'commands.file.exportFilePortableZip',
+  'file.export-file-textbundle': 'commands.file.exportFileTextBundle',
+  'file.export-file-textpack': 'commands.file.exportFileTextPack',
   'file.export-file-book': 'commands.file.exportFileBook',
   'file.preflight-check': 'commands.file.preflightCheck',
   'file.export-file-again': 'commands.file.exportFileAgain',

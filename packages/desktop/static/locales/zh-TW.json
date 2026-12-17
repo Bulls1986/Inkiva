@@ -39,6 +39,9 @@
       "lockDocument": "立即鎖定",
       "changePassword": "變更文件密碼…",
       "removeEncryption": "解除加密…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -408,7 +411,8 @@
   },
   "import": {
     "title": "匯入或開啟",
-    "description": "拖放到這裡將您的內容匯入 Inkiva"
+    "description": "拖放到這裡將您的內容匯入 Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "偏好設定",
@@ -929,6 +933,9 @@
       "lockDocument": "檔案: 立即鎖定加密文件",
       "changeDocumentPassword": "檔案: 變更文件密碼…",
       "removeDocumentEncryption": "檔案: 解除文件加密…",
+      "importTextBundle": "檔案: 匯入 TextBundle / TextPack...",
+      "exportFileTextBundle": "匯出為 TextBundle (.textbundle)",
+      "exportFileTextPack": "匯出為 TextPack (.textpack)",
       "exportFileTypstPdf": "匯出為 PDF (Typst)"
     },
     "edit": {
@@ -1173,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "可攜式壓縮檔 (.zip)"
+      "portableZip": "可攜式壓縮檔 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "正在匯出 {format}...",
@@ -1536,5 +1545,11 @@
       "medium": "中",
       "strong": "強"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 匯入成功",
+    "importSuccessMessage": "已開啟「{name}」（已還原 {count} 張本機圖片）。",
+    "importFailureTitle": "TextBundle 匯入失敗",
+    "importFailureMessage": "無法匯入所選的 TextBundle / TextPack。"
   }
 }

@@ -47,6 +47,9 @@
       "lockDocument": "立即锁定",
       "changePassword": "修改文档密码…",
       "removeEncryption": "解除加密…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -748,7 +751,8 @@
     "pandocChecking": "正在检测本地 Pandoc 可用性…",
     "pandocReady": "Pandoc 已就绪，支持全部 5 种格式导入",
     "pandocMissing": "未检测到 Pandoc：.md / .html 可直接导入；导入 .docx / .tex / .wiki 需先安装 Pandoc",
-    "pandocGuideLink": "查看说明 ↗"
+    "pandocGuideLink": "查看说明 ↗",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "偏好设置",
@@ -1384,6 +1388,9 @@
       "lockDocument": "文件: 立即锁定加密文档",
       "changeDocumentPassword": "文件: 修改文档密码…",
       "removeDocumentEncryption": "文件: 解除文档加密…",
+      "importTextBundle": "文件: 导入 TextBundle / TextPack...",
+      "exportFileTextBundle": "导出为 TextBundle (.textbundle)",
+      "exportFileTextPack": "导出为 TextPack (.textpack)",
       "exportFileTypstPdf": "导出为 PDF (Typst)"
     },
     "edit": {
@@ -2038,7 +2045,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "便携压缩包 (.zip)"
+      "portableZip": "便携压缩包 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "正在导出 {format}...",
@@ -2390,5 +2399,11 @@
       "medium": "中",
       "strong": "强"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 导入成功",
+    "importSuccessMessage": "已打开“{name}”（已还原 {count} 张本地图片）。",
+    "importFailureTitle": "TextBundle 导入失败",
+    "importFailureMessage": "无法导入所选的 TextBundle / TextPack。"
   }
 }

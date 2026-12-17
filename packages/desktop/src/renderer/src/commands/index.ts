@@ -167,6 +167,13 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.import-textbundle',
+    description: 'Import TextBundle / TextPack...',
+    execute: async() => {
+      await window.textBundle?.pickAndImport?.()
+    }
+  },
+  {
     id: 'file.clip-web-page',
     execute: async() => {
       bus.emit('open-web-clipper')
@@ -264,6 +271,20 @@ const commands: CommandDescriptor[] = [
         description: 'Export as Portable Archive (.zip)',
         execute: async() => {
           bus.emit('export-document', 'portableZip')
+        }
+      },
+      {
+        id: 'file.export-file-textbundle',
+        description: 'Export as TextBundle (.textbundle)',
+        execute: async() => {
+          bus.emit('export-document', 'textbundle')
+        }
+      },
+      {
+        id: 'file.export-file-textpack',
+        description: 'Export as TextPack (.textpack)',
+        execute: async() => {
+          bus.emit('export-document', 'textpack')
         }
       },
       {
