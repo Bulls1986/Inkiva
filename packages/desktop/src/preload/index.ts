@@ -123,6 +123,11 @@ import {
   type DiagramCliProbeRequest,
   type DiagramCliRenderRequest
 } from '@shared/types/diagramCli'
+import {
+  LANGUAGETOOL_CHANNELS,
+  type LanguagetoolCheckRequest,
+  type LanguagetoolTestConnectionRequest
+} from '@shared/types/languagetool'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -741,6 +746,13 @@ const gitAPI = {
     subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
 }
 
+const languagetoolAPI = {
+  checkText: (request: LanguagetoolCheckRequest) =>
+    invoke(LANGUAGETOOL_CHANNELS.checkText, request),
+  testConnection: (request: LanguagetoolTestConnectionRequest) =>
+    invoke(LANGUAGETOOL_CHANNELS.testConnection, request)
+}
+
 const preflightAPI = {
   checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
@@ -855,7 +867,8 @@ exposeBridgeEntries(
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
     ['preflight', preflightAPI],
-    ['diagramCli', diagramCliAPI]
+    ['diagramCli', diagramCliAPI],
+    ['languagetool', languagetoolAPI]
   ],
   preloadErrors,
   reportPreloadError
