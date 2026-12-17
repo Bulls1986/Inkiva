@@ -8,14 +8,24 @@ import {
   getRENAME,
   getDELETE,
   getShowInFolder,
-  getToggleHiddenFiles
+  getToggleHiddenFiles,
+  getCompareWithFile
 } from './menuItems'
 import { popupContextMenu, type ContextMenuItem } from '../popupMenu'
 
+export interface SideBarContextOptions {
+  isFile?: boolean
+  isMarkdown?: boolean
+}
+
 export const showContextMenu = (
   event: { clientX: number; clientY: number },
-  hasPathCache: boolean
+  hasPathCache: boolean,
+  options: SideBarContextOptions = {}
 ): void => {
+  const compareItem = getCompareWithFile()
+  compareItem.enabled = Boolean(options.isFile && options.isMarkdown !== false)
+
   const contextItems: ContextMenuItem[] = [
     getNewFile(),
     getNewDirectory(),
@@ -28,6 +38,7 @@ export const showContextMenu = (
     getDELETE(),
     SEPARATOR,
     getShowInFolder(),
+    ...(options.isFile ? [compareItem] : []),
     getToggleHiddenFiles()
   ]
 

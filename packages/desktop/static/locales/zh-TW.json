@@ -950,7 +950,8 @@
   },
   "common": {
     "cancel": "取消",
-    "ok": "確定"
+    "ok": "確定",
+    "close": "關閉"
   },
   "dialog": {
     "cancel": "取消",
@@ -1107,5 +1108,32 @@
       "copiedBtn": "已複製 ✓",
       "closeBtn": "知道了"
     }
+  },
+  "git": {
+    "gutter": {
+      "modified": "已修改",
+      "added": "新增",
+      "deleted": "已刪除"
+    },
+    "hunk": {
+      "revert": "還原此區塊",
+      "fullDiff": "完整對比"
+    },
+    "diff": {
+      "compareHead": "與 HEAD 對比",
+      "compareHeadCommand": "Git: 與 HEAD 對比"
+    },
+    "badge": {
+      "modified": "Git 已修改",
+      "untracked": "Git 未追蹤"
+    },
+    "workingTree": "工作區"
+  },
+  "diff": {
+    "compareWithFile": "與其他檔案對比…",
+    "compareWithFileTitle": "檔案對比",
+    "compareWithFileCommand": "檔案: 與其他檔案對比…",
+    "compareFileTooLarge": "所選檔案超過 10 MB 對比大小上限。",
+    "compareFileReadError": "無法讀取所選檔案進行對比。"
   }
 }
