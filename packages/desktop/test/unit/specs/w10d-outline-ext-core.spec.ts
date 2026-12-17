@@ -156,6 +156,12 @@ describe('Wave 10D Engine 4 Extended Core (BL-124 + BL-126 + BL-127 + @inkiva/ke
     expect(result.directives[0].sanitizedHtml).not.toContain('javascript:')
     expect(result.directives[1].sanitizedHtml).not.toContain('onerror=')
     expect(result.blockedXssCount).toBeGreaterThanOrEqual(3)
+
+    // Attribute-breakout XSS regression without leading whitespace before on*
+    const attrEscapeRes = parseDocSiteCompatPreview('{{< note foo"onmouseover="alert(1) >}}x{{< /note >}}')
+    expect(attrEscapeRes.directives).toHaveLength(1)
+    expect(attrEscapeRes.directives[0].sanitizedHtml).toContain('&quot;')
+    expect(attrEscapeRes.directives[0].sanitizedHtml).not.toContain('foo"onmouseover=')
   })
 
   it('@inkiva/kernel plugin defaults to disabled and disposes cleanly', () => {

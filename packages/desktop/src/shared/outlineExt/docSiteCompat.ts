@@ -23,8 +23,11 @@ function sanitizeDirectiveText(raw: string): { sanitized: string; blockedCount: 
   }
 
   out = out
+    .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 
   return { sanitized: out, blockedCount }
 }
