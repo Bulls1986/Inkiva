@@ -46,7 +46,10 @@
       "encryptDocument": "Encrypt Document…",
       "lockDocument": "Lock Now",
       "changePassword": "Change Document Password…",
-      "removeEncryption": "Remove Encryption…"
+      "removeEncryption": "Remove Encryption…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Edit",
@@ -747,7 +750,8 @@
     "pandocChecking": "Checking local Pandoc availability...",
     "pandocReady": "Pandoc is ready. All 5 import formats are supported.",
     "pandocMissing": "Pandoc not detected: .md and .html can be imported directly; .docx, .tex, and .wiki require Pandoc.",
-    "pandocGuideLink": "View guide ↗"
+    "pandocGuideLink": "View guide ↗",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Preferences",
@@ -1381,7 +1385,10 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "File: Import TextBundle / TextPack...",
+      "exportFileTextBundle": "Export as TextBundle (.textbundle)",
+      "exportFileTextPack": "Export as TextPack (.textpack)"
     },
     "edit": {
       "undo": "Undo",
@@ -2036,7 +2043,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portable Archive (.zip)"
+      "portableZip": "Portable Archive (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exporting {format}...",
@@ -2376,5 +2385,11 @@
     "tooLarge": "Embedded file exceeds 2 MB size limit: {path}",
     "cycle": "Circular embed blocked: {chain}",
     "maxDepth": "Embed nesting depth limit ({max}) reached"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle Imported",
+    "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
+    "importFailureTitle": "TextBundle Import Failed",
+    "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
   }
 }
