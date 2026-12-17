@@ -218,6 +218,7 @@ import type {
   TypstPdfExportRequest,
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
+import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
 
 declare global {
@@ -737,6 +738,7 @@ declare global {
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
+    lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
     process: ProcessShim
     rgPath: string

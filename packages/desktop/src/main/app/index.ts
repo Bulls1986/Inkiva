@@ -36,6 +36,7 @@ import { dockMenu } from '../menu/templates'
 import registerSpellcheckerListeners from '../spellchecker'
 import { closeImagePathWatchers } from '../utils/imagePathAutoComplement'
 import { disposeGitReadOnlyService } from '../ipc/git'
+import { sharedLightboxRedactService } from '../lightboxRedact/lightboxRedactService'
 import { readClipboardPngBuffer } from '../utils/clipboard'
 import { onInternalChannel } from '../utils/internalIpc'
 import { WindowType } from '../windows/base'
@@ -220,6 +221,7 @@ class App {
 
     app.on('before-quit', () => {
       disposeGitReadOnlyService()
+      void sharedLightboxRedactService.clearAllBackups()
       this._waitSessionManager.completeAll('app-quit', 0)
     })
 
@@ -230,6 +232,7 @@ class App {
     app.on('window-all-closed', () => {
       closeImagePathWatchers()
       disposeGitReadOnlyService()
+      void sharedLightboxRedactService.clearAllBackups()
       this._windowManager.closeWatcher()
       if (!isOsx) {
         app.quit()
