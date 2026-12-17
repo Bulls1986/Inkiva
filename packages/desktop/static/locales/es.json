@@ -419,7 +419,8 @@
         "searcher": "Buscador",
         "watcher": "Observador",
         "spelling": "Ortografía",
-        "custom css": "CSS personalizado"
+        "custom css": "CSS personalizado",
+        "plugins": "Complementos"
       },
       "items": {
         "autoSave": "Guardar automáticamente el contenido que se está editando",
@@ -481,7 +482,10 @@
         "imageRelativeDirectoryBase": "Dónde se copian las imágenes relativas",
         "imageRelativeDirectoryName": "El nombre de la carpeta de imagen relativa",
         "fileSortOrder": "El orden de clasificación de los archivos en las carpetas abiertas: ascendente o descendente",
-        "openedFilesInSidebar": "Si mostrar los archivos abiertos en la barra lateral"
+        "openedFilesInSidebar": "Si mostrar los archivos abiertos en la barra lateral",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -491,7 +495,8 @@
       "spelling": "Ortografía",
       "theme": "Tema",
       "image": "Imagen",
-      "keybindings": "Atajos de Teclado"
+      "keybindings": "Atajos de Teclado",
+      "plugins": "Complementos"
     },
     "general": {
       "title": "General",
@@ -696,7 +701,7 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Comando CLI personalizado",
+          "cliScript": "Script CLI",
           "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
@@ -856,6 +861,9 @@
       "enableSpellChecking": "Habilitar corrección ortográfica",
       "hideMarksForErrors": "Ocultar marcas para errores ortográficos",
       "title": "Corrector Ortográfico"
+    },
+    "plugins": {
+      "title": "Complementos"
     }
   },
   "about": {
@@ -1297,6 +1305,30 @@
     "partialImagesTitle": "Algunas imágenes no se descargaron",
     "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "Activar revisión gramatical de LanguageTool",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "El modo sin conexión estricto bloqueó este punto final externo. Cambie a 127.0.0.1 local.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Servicio local (127.0.0.1:8081)",
+      "customPreset": "Punto final personalizado",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Probar conexión",
+      "testingConnection": "Probando...",
+      "connectionOk": "Conectado ({ms} ms)",
+      "connectionFailed": "Error de conexión",
+      "ignoreRule": "Ignorar regla",
+      "close": "Cerrar",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Preflight previo",
     "badgeErrors": "{count} errores",
@@ -1335,5 +1367,40 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "statusBar": {
+    "osReadOnlyBadge": "Solo lectura (SO)",
+    "osReadOnlyTooltip": "Solo lectura del sistema / Sin permisos de escritura: protegido por el SO. Usa «Guardar una copia» para guardar en una ruta editable.",
+    "osReadOnlyTabTooltip": "Solo lectura (SO)",
+    "osReadOnlyBlockedMsg": "Archivo de solo lectura del sistema — no se puede guardar directamente",
+    "saveAsCopy": "Guardar una copia",
+    "editInMemory": "Editar en memoria",
+    "osReadOnlyInMemoryBadge": "En memoria · Guardar como",
+    "osReadOnlyInMemoryTooltip": "Editando en memoria un archivo de solo lectura del sistema. Usa «Guardar como» para guardar en una ruta editable.",
+    "saveBlockedBadge": "Sin guardar · Escritura bloqueada"
+  },
+  "saveFailure": {
+    "modalTitle": "No se pudo guardar en el archivo original",
+    "safetyNote": "Todos tus cambios (incluidos los no guardados) permanecen intactos en esta pestaña sin pérdida de datos.",
+    "saveAs": "Guardar como…",
+    "retry": "Reintentar",
+    "cancelKeepDirty": "Cancelar (Mantener cambios)",
+    "autosaveBannerSub": "Reintento automático pausado para esta pestaña; todos los cambios siguen seguros en memoria.",
+    "reasons": {
+      "EACCES": "El sistema denegó el acceso de escritura (permiso denegado o solo lectura). Elige «Guardar como…» para guardar en una ubicación editable.",
+      "EPERM": "Operación no permitida por el sistema (EPERM). Elige «Guardar como…» para guardar en una ubicación editable.",
+      "EROFS": "El volumen de destino está montado como solo lectura (EROFS). Elige «Guardar como…» para guardar en una carpeta local editable.",
+      "EBUSY": "Otro programa está bloqueando el archivo (EBUSY). Ciérralo y pulsa «Reintentar», o usa «Guardar como…».",
+      "ENOSPC": "No queda espacio en el disco de destino (ENOSPC). Libera espacio y pulsa «Reintentar», o usa «Guardar como…».",
+      "UNKNOWN": "Error inesperado al escribir el archivo. Elige «Guardar como…» para guardar tus cambios de forma segura."
+    },
+    "autosaveBanner": {
+      "EACCES": "Error de autoguardado: Sin permiso de escritura (EACCES)",
+      "EPERM": "Error de autoguardado: Operación no permitida (EPERM)",
+      "EROFS": "Error de autoguardado: Sistema de archivos de solo lectura (EROFS)",
+      "EBUSY": "Error de autoguardado: Archivo bloqueado por otra aplicación (EBUSY)",
+      "ENOSPC": "Error de autoguardado: Disco de destino lleno (ENOSPC)",
+      "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo"
+    }
   }
 }

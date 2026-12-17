@@ -230,7 +230,16 @@
       "cachedBadge": "已缓存",
       "downloadBadge": "首次需下 .bdic",
       "downloadFailed": "离线状态下无法下载 {lang} 词典包，已保留原有语种配置。"
-    }
+    },
+    "osReadOnlyBadge": "只读（系统权限）",
+    "osReadOnlyTooltip": "系统只读 / 无写入权限：文件受操作系统权限保护，无法直接覆写原文件。请点击「另存为副本」保存到可写位置。",
+    "osReadOnlyTabTooltip": "系统只读",
+    "osReadOnlyBlockedMsg": "此文件为系统只读，无法直接保存",
+    "saveAsCopy": "另存为副本",
+    "editInMemory": "仅内存编辑",
+    "osReadOnlyInMemoryBadge": "仅内存编辑 · 需另存为",
+    "osReadOnlyInMemoryTooltip": "当前正在仅内存编辑系统只读文件，保存时请使用「另存为」写入可写路径。",
+    "saveBlockedBadge": "未保存 · 写盘受阻"
   },
   "titlebar": {
     "saved": "已保存",
@@ -750,7 +759,8 @@
         "searcher": "搜索器",
         "watcher": "监听器",
         "spelling": "拼写",
-        "custom css": "自定义 CSS"
+        "custom css": "自定义 CSS",
+        "plugins": "插件"
       },
       "items": {
         "autoSave": "自动保存正在编辑的内容",
@@ -814,7 +824,10 @@
         "imageRelativeDirectoryName": "相对图片文件夹名称",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
         "openedFilesInSidebar": "是否在侧边栏中显示已打开文件",
-        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）"
+        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
+        "languagetoolPluginEnabled": "启用 LanguageTool 语法与文风检查",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check 端点地址",
+        "languagetoolLanguage": "LanguageTool 检查语言"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
       "noMatches": "当前分类下未找到匹配的设置项",
@@ -827,7 +840,8 @@
       "spelling": "拼写",
       "theme": "主题",
       "image": "图片",
-      "keybindings": "快捷键"
+      "keybindings": "快捷键",
+      "plugins": "插件"
     },
     "general": {
       "title": "通用",
@@ -1109,7 +1123,7 @@
         "scriptConfigSaved": "脚本配置已保存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "自定义 CLI 命令",
+          "cliScript": "CLI 脚本",
           "piclist": "PicList (CLI / HTTP 服务)"
         },
         "pleaseInstall": "请安装",
@@ -1295,6 +1309,9 @@
       "macSystemNote": "macOS 端不展示冗余的多选词典列表，可在「系统设置 → 键盘 → 拼写」中管理已启用的系统语言。",
       "hideMarksForErrors": "隐藏拼写错误标记",
       "title": "拼写检查器"
+    },
+    "plugins": {
+      "title": "插件"
     }
   },
   "about": {
@@ -2153,6 +2170,30 @@
     "partialImagesTitle": "部分图片未能转存本地",
     "partialImagesMessage": "共 {count} 张图片因受限保留了原始外链。"
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "可选本机或外部语法与文风检查（零内嵌引擎、默认彻底关闭）。",
+      "enable": "启用 LanguageTool 语法/文风检查",
+      "privacyNotice": "仅在显式启用后将纯正文段落（自动剥离代码块/公式/Frontmatter）发送至您配置的端点；强烈推荐本机 http://127.0.0.1:8081/v2/check。",
+      "offlineBlockedWarning": "严格离线模式已拦截外部语法检查端点，请切换至本机 127.0.0.1。",
+      "endpointModeLabel": "端点模式",
+      "localPreset": "本机服务 (127.0.0.1:8081)",
+      "customPreset": "自定义外部端点",
+      "endpointUrlLabel": "LanguageTool API 端点 (/v2/check)",
+      "languageLabel": "检查语言",
+      "langAuto": "自动识别 (auto)",
+      "testConnection": "测试连接",
+      "testingConnection": "连接测试中...",
+      "connectionOk": "连接成功（{ms} ms）",
+      "connectionFailed": "连接失败",
+      "ignoreRule": "忽略此规则",
+      "close": "关闭",
+      "noSuggestions": "暂无替换建议",
+      "ignoredRulesTitle": "已忽略规则",
+      "clearIgnoredRules": "全部恢复",
+      "restoreRule": "恢复此规则"
+    }
+  },
   "preflight": {
     "title": "发布前体检（Preflight）",
     "badgeErrors": "{count} 错误",
@@ -2191,5 +2232,29 @@
       "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
     },
     "fixAll": "一键修复 ({count})"
+  },
+  "saveFailure": {
+    "modalTitle": "无法保存到原文件",
+    "safetyNote": "你的全部修改（含未保存内容）均完整保留在当前标签，未发生任何丢失。",
+    "saveAs": "另存为…",
+    "retry": "重试",
+    "cancelKeepDirty": "取消（保留未保存态）",
+    "autosaveBannerSub": "已暂停该标签自动重试，所有最新修改均安全保留在内存中",
+    "reasons": {
+      "EACCES": "操作系统拒绝写入此文件（权限不足或已被设为只读）。请选择「另存为…」将当前修改保存到可写位置。",
+      "EPERM": "系统不允许此次写入操作（EPERM）。请选择「另存为…」将当前修改保存到可写位置。",
+      "EROFS": "目标路径位于只读挂载卷或受保护目录（EROFS）。请选择「另存为…」保存到本地可写目录。",
+      "EBUSY": "目标文件正被其他程序占用锁定（EBUSY）。你可以关闭占用程序后点「重试」，或直接「另存为…」新文件。",
+      "ENOSPC": "目标磁盘空间不足（ENOSPC）。请清理磁盘空间后点「重试」，或「另存为…」到其他位置。",
+      "UNKNOWN": "写入文件时发生未知错误。建议选择「另存为…」安全落盘，或稍后点击「重试」。"
+    },
+    "autosaveBanner": {
+      "EACCES": "自动保存失败：当前文件无写入权限（EACCES）",
+      "EPERM": "自动保存失败：系统拒绝写入操作（EPERM）",
+      "EROFS": "自动保存失败：目标位于只读磁盘卷（EROFS）",
+      "EBUSY": "自动保存失败：文件正被其他程序占用锁定（EBUSY）",
+      "ENOSPC": "自动保存失败：目标磁盘空间不足（ENOSPC）",
+      "UNKNOWN": "自动保存失败：无法写入原文件"
+    }
   }
 }

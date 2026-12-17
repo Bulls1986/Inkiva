@@ -127,6 +127,12 @@ export interface PreferencesState {
   spellcheckerLanguage: string
   spellcheckerLanguages: string[]
 
+  // ----- Plugins -----
+  languagetoolPluginEnabled: boolean
+  languagetoolEndpoint: string
+  languagetoolLanguage: string
+  languagetoolIgnoredRules: string[]
+
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
   pinOutlineRight: boolean
@@ -272,6 +278,11 @@ export const usePreferencesStore = defineStore('preferences', {
     spellcheckerNoUnderline: false,
     spellcheckerLanguage: 'en-US',
     spellcheckerLanguages: ['en-US'],
+
+    languagetoolPluginEnabled: false,
+    languagetoolEndpoint: 'http://127.0.0.1:8081/v2/check',
+    languagetoolLanguage: 'auto',
+    languagetoolIgnoredRules: [],
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,

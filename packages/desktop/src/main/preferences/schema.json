@@ -555,5 +555,28 @@
     "description": "Watcher--Whether to use polling. Polling may leads to high CPU utilization but is necessary to watch files over a network.--internal",
     "type": "boolean",
     "default": false
+  },
+  "languagetoolPluginEnabled": {
+    "description": "Plugins--Enable optional LanguageTool grammar and style checking.",
+    "type": "boolean",
+    "default": false
+  },
+  "languagetoolEndpoint": {
+    "description": "Plugins--LanguageTool HTTP /v2/check endpoint URL.",
+    "type": "string",
+    "default": "http://127.0.0.1:8081/v2/check"
+  },
+  "languagetoolLanguage": {
+    "description": "Plugins--LanguageTool language code (or auto).",
+    "type": "string",
+    "default": "auto"
+  },
+  "languagetoolIgnoredRules": {
+    "description": "Plugins--Ignored LanguageTool rule IDs.--internal",
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "default": []
   }
 }

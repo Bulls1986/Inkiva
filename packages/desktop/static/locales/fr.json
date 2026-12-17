@@ -419,7 +419,8 @@
         "searcher": "Recherche",
         "watcher": "Surveillant",
         "spelling": "Orthographe",
-        "custom css": "CSS personnalisé"
+        "custom css": "CSS personnalisé",
+        "plugins": "Extensions"
       },
       "items": {
         "autoSave": "Sauvegarder automatiquement le contenu en cours d'édition",
@@ -481,7 +482,10 @@
         "imageRelativeDirectoryBase": "Où les images relatives sont copiées",
         "imageRelativeDirectoryName": "Le nom du dossier d'image relatif",
         "fileSortOrder": "Ordre de tri des fichiers dans les dossiers ouverts : croissant ou décroissant.",
-        "openedFilesInSidebar": "Afficher ou non les fichiers ouverts dans la barre latérale."
+        "openedFilesInSidebar": "Afficher ou non les fichiers ouverts dans la barre latérale.",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -491,7 +495,8 @@
       "spelling": "Orthographe",
       "theme": "Thème",
       "image": "Image",
-      "keybindings": "Raccourcis clavier"
+      "keybindings": "Raccourcis clavier",
+      "plugins": "Extensions"
     },
     "general": {
       "title": "Général",
@@ -696,7 +701,7 @@
         "scriptConfigSaved": "Configuration du script enregistrée",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Commande CLI personnalisée",
+          "cliScript": "Script CLI",
           "piclist": "PicList (CLI / Serveur HTTP)"
         },
         "pleaseInstall": "Veuillez installer",
@@ -856,6 +861,9 @@
       "enableSpellChecking": "Activer la vérification orthographique",
       "hideMarksForErrors": "Masquer les marques d'erreurs orthographiques",
       "title": "Vérification orthographique"
+    },
+    "plugins": {
+      "title": "Extensions"
     }
   },
   "about": {
@@ -1297,6 +1305,30 @@
     "partialImagesTitle": "Certaines images n’ont pas été téléchargées",
     "partialImagesMessage": "{count} image(s) ont conservé leur URL distante."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "Activer la vérification grammaticale LanguageTool",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "Le mode hors ligne strict a bloqué ce point de terminaison externe. Passez à 127.0.0.1 local.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Service local (127.0.0.1:8081)",
+      "customPreset": "Point de terminaison personnalisé",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Tester la connexion",
+      "testingConnection": "Test...",
+      "connectionOk": "Connecté ({ms} ms)",
+      "connectionFailed": "Échec de la connexion",
+      "ignoreRule": "Ignorer la règle",
+      "close": "Fermer",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Contrôle pré-publication",
     "badgeErrors": "{count} erreurs",
@@ -1335,5 +1367,40 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "statusBar": {
+    "osReadOnlyBadge": "Lecture seule (OS)",
+    "osReadOnlyTooltip": "Lecture seule système / Sans droit d’écriture : protégé par le système. Utilisez « Enregistrer une copie » vers un emplacement accessible.",
+    "osReadOnlyTabTooltip": "Lecture seule (OS)",
+    "osReadOnlyBlockedMsg": "Fichier système en lecture seule — enregistrement direct impossible",
+    "saveAsCopy": "Enregistrer une copie",
+    "editInMemory": "Modifier en mémoire",
+    "osReadOnlyInMemoryBadge": "En mémoire · Enregistrer sous",
+    "osReadOnlyInMemoryTooltip": "Modification en mémoire d’un fichier système en lecture seule. Utilisez « Enregistrer sous » pour écrire sur disque.",
+    "saveBlockedBadge": "Non enregistré · Écriture bloquée"
+  },
+  "saveFailure": {
+    "modalTitle": "Impossible d’enregistrer dans le fichier d’origine",
+    "safetyNote": "Toutes vos modifications (y compris non enregistrées) sont conservées en toute sécurité dans cet onglet.",
+    "saveAs": "Enregistrer sous…",
+    "retry": "Réessayer",
+    "cancelKeepDirty": "Annuler (Conserver non enregistré)",
+    "autosaveBannerSub": "Nouvelle tentative automatique suspendue pour cet onglet ; vos modifications restent en mémoire.",
+    "reasons": {
+      "EACCES": "Le système a refusé l’accès en écriture (permission refusée ou lecture seule). Choisissez « Enregistrer sous… » pour choisir un dossier accessible.",
+      "EPERM": "Opération non autorisée par le système (EPERM). Choisissez « Enregistrer sous… » pour enregistrer ailleurs.",
+      "EROFS": "Le volume cible est monté en lecture seule (EROFS). Choisissez « Enregistrer sous… » vers un dossier local accessible.",
+      "EBUSY": "Le fichier est verrouillé par une autre application (EBUSY). Fermez-la puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
+      "ENOSPC": "Le disque de destination est plein (ENOSPC). Libérez de l’espace puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
+      "UNKNOWN": "Échec inattendu lors de l’écriture du fichier. Choisissez « Enregistrer sous… » pour sécuriser vos modifications."
+    },
+    "autosaveBanner": {
+      "EACCES": "Échec de l’enregistrement auto : Permission d’écriture refusée (EACCES)",
+      "EPERM": "Échec de l’enregistrement auto : Opération non autorisée (EPERM)",
+      "EROFS": "Échec de l’enregistrement auto : Système de fichiers en lecture seule (EROFS)",
+      "EBUSY": "Échec de l’enregistrement auto : Fichier verrouillé par une autre app (EBUSY)",
+      "ENOSPC": "Échec de l’enregistrement auto : Disque plein (ENOSPC)",
+      "UNKNOWN": "Échec de l’enregistrement auto : Impossible d’écrire le fichier"
+    }
   }
 }
