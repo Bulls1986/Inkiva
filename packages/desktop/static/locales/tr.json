@@ -717,7 +717,7 @@
         "scriptConfigSaved": "Betik yapılandırması kaydedildi",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Özel CLI Komutu",
+          "cliScript": "CLI Betiği",
           "piclist": "PicList (CLI / HTTP Sunucusu)"
         },
         "pleaseInstall": "Lütfen yükleyin",
@@ -1545,6 +1545,17 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "embed": {
+    "badge": "Gömülü",
+    "openSource": "Kaynağı Aç",
+    "toggleCollapse": "Gömülü önizlemeyi daralt / genişlet",
+    "reload": "Yeniden Yükle",
+    "missing": "Gömülü dosya bulunamadı: {path}",
+    "outsideWorkspace": "Çalışma alanı dışındaki yol engellendi: {path}",
+    "tooLarge": "Gömülü dosya 2 MB boyut sınırını aşıyor: {path}",
+    "cycle": "Döngüsel gömme engellendi: {chain}",
+    "maxDepth": "Maksimum gömme derinliğine ({max}) ulaşıldı"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle içe aktarıldı",

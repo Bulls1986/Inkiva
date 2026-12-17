@@ -713,7 +713,7 @@
         "scriptConfigSaved": "스크립트 구성 저장됨",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "사용자 지정 CLI 명령",
+          "cliScript": "CLI 스크립트",
           "piclist": "PicList (CLI / HTTP 서버)"
         },
         "pleaseInstall": "설치하세요",
@@ -1545,6 +1545,17 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "embed": {
+    "badge": "임베드",
+    "openSource": "원본 열기",
+    "toggleCollapse": "임베드 미리보기 접기 / 펼치기",
+    "reload": "다시 로드",
+    "missing": "임베드 파일을 찾을 수 없습니다: {path}",
+    "outsideWorkspace": "작업 영역을 벗어난 경로를 차단했습니다: {path}",
+    "tooLarge": "임베드 파일이 2 MB 제한을 초과했습니다: {path}",
+    "cycle": "순환 임베드가 차단되었습니다: {chain}",
+    "maxDepth": "최대 임베드 중첩 깊이({max})에 도달했습니다"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle 가져오기 완료",

@@ -180,6 +180,11 @@ import {
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
+import {
+  EMBED_CHANNELS,
+  type EmbedResolveRequest
+} from '@shared/types/embed'
+import { toPlainEmbedResolveRequest } from '@shared/embed/markdownEmbedEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -818,6 +823,11 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const markdownEmbedAPI = {
+  resolve: (request: EmbedResolveRequest) =>
+    invoke(EMBED_CHANNELS.resolve, toPlainEmbedResolveRequest(request))
+}
+
 const diagramCliAPI = {
   probe: (request: DiagramCliProbeRequest) =>
     invoke(DIAGRAM_CLI_CHANNELS.probe, { type: request.type, refresh: request.refresh }),
@@ -939,6 +949,7 @@ exposeBridgeEntries(
     ['documentEncryption', documentEncryptionAPI],
     ['preflight', preflightAPI],
     ['diagramCli', diagramCliAPI],
+    ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI]
   ],
   preloadErrors,

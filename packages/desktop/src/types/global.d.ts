@@ -197,6 +197,7 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
+import type { MarkdownEmbedAPI } from '@shared/types/embed'
 import type {
   DiagramCliProbeRequest,
   DiagramCliProbeResult,
@@ -713,6 +714,7 @@ declare global {
     documentEncryption: DocumentEncryptionAPI
     preflight: PreflightAPI
     diagramCli: DiagramCliAPI
+    markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
     process: ProcessShim
     rgPath: string

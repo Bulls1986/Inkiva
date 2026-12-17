@@ -1134,7 +1134,7 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Custom CLI Command",
+          "cliScript": "CLI Script",
           "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
@@ -2399,6 +2399,17 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "embed": {
+    "badge": "Embedded",
+    "openSource": "Open Source",
+    "toggleCollapse": "Collapse / Expand embed preview",
+    "reload": "Reload",
+    "missing": "Embedded file not found: {path}",
+    "outsideWorkspace": "Blocked path outside workspace boundary: {path}",
+    "tooLarge": "Embedded file exceeds 2 MB size limit: {path}",
+    "cycle": "Circular embed blocked: {chain}",
+    "maxDepth": "Embed nesting depth limit ({max}) reached"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle Imported",

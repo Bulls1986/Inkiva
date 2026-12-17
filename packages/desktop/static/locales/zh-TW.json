@@ -713,7 +713,7 @@
         "scriptConfigSaved": "腳本設定已儲存",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "自訂 CLI 命令",
+          "cliScript": "CLI 腳本",
           "piclist": "PicList (CLI / HTTP 服務)"
         },
         "pleaseInstall": "請安裝",
@@ -1545,6 +1545,17 @@
       "medium": "中",
       "strong": "強"
     }
+  },
+  "embed": {
+    "badge": "嵌入",
+    "openSource": "開啟來源檔案",
+    "toggleCollapse": "摺疊 / 展開嵌入預覽",
+    "reload": "重新載入",
+    "missing": "找不到嵌入目標：{path}",
+    "outsideWorkspace": "已攔截工作區外越界路徑：{path}",
+    "tooLarge": "嵌入檔案超過 2 MB 大小上限：{path}",
+    "cycle": "已攔截循環嵌入：{chain}",
+    "maxDepth": "已達到最大嵌入巢狀深度（{max} 層）"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle 匯入成功",

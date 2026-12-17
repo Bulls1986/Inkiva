@@ -5,6 +5,7 @@ import type {
   BookExportFileEntry,
   BookExportScanResult
 } from '@shared/types/bookExport'
+import { sharedEmbedService } from '../embed/embedService'
 
 const BOOK_MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown'])
 
@@ -657,7 +658,11 @@ export const mergeBookChapters = async(options: MergeBookOptions): Promise<Merge
 
     const rawMarkdown = await fs.readFile(sourcePath, 'utf8')
     const stripped = stripYamlFrontmatter(rawMarkdown)
-    const body = stripped.body
+    const body = await sharedEmbedService.expandDocumentForExport({
+      docPath: sourcePath,
+      allowedRoot: effectiveRoot,
+      markdown: stripped.body
+    })
     const mask = computeCodeProtectedMask(body)
     const { headings, localAnchorMap } = extractHeadingsAndDeduplicate(body, mask, usedSlugs)
 

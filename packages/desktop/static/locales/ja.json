@@ -713,7 +713,7 @@
         "scriptConfigSaved": "スクリプト設定が保存されました",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "カスタム CLI コマンド",
+          "cliScript": "CLIスクリプト",
           "piclist": "PicList (CLI / HTTP サーバー)"
         },
         "pleaseInstall": "インストールしてください",
@@ -1545,6 +1545,17 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "embed": {
+    "badge": "埋め込み",
+    "openSource": "ソースを開く",
+    "toggleCollapse": "埋め込みプレビューを折りたたむ / 展開",
+    "reload": "再読み込み",
+    "missing": "埋め込みファイルが見つかりません: {path}",
+    "outsideWorkspace": "ワークスペース外のパスをブロックしました: {path}",
+    "tooLarge": "埋め込みファイルが 2 MB の上限を超えています: {path}",
+    "cycle": "循環埋め込みをブロックしました: {chain}",
+    "maxDepth": "埋め込みの最大ネスト深度 ({max}) に達しました"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle をインポートしました",

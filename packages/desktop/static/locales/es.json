@@ -713,7 +713,7 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Comando CLI personalizado",
+          "cliScript": "Script CLI",
           "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
@@ -1545,6 +1545,17 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "embed": {
+    "badge": "Incrustado",
+    "openSource": "Abrir origen",
+    "toggleCollapse": "Contraer / expandir vista incrustada",
+    "reload": "Recargar",
+    "missing": "No se encontró el archivo incrustado: {path}",
+    "outsideWorkspace": "Se bloqueó una ruta fuera del espacio de trabajo: {path}",
+    "tooLarge": "El archivo incrustado supera el límite de 2 MB: {path}",
+    "cycle": "Incrustación circular bloqueada: {chain}",
+    "maxDepth": "Se alcanzó la profundidad máxima de anidación ({max})"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle importado",

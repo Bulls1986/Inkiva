@@ -713,7 +713,7 @@
         "scriptConfigSaved": "Configuration du script enregistrée",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Commande CLI personnalisée",
+          "cliScript": "Script CLI",
           "piclist": "PicList (CLI / Serveur HTTP)"
         },
         "pleaseInstall": "Veuillez installer",
@@ -1545,6 +1545,17 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "embed": {
+    "badge": "Intégré",
+    "openSource": "Ouvrir la source",
+    "toggleCollapse": "Réduire / développer l’aperçu intégré",
+    "reload": "Recharger",
+    "missing": "Fichier intégré introuvable : {path}",
+    "outsideWorkspace": "Chemin hors espace de travail bloqué : {path}",
+    "tooLarge": "Le fichier intégré dépasse la limite de 2 Mo : {path}",
+    "cycle": "Inclusion circulaire bloquée : {chain}",
+    "maxDepth": "Profondeur d’imbrication maximale ({max}) atteinte"
   },
   "textBundle": {
     "importSuccessTitle": "TextBundle importé",
