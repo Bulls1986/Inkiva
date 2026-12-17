@@ -7,9 +7,9 @@
  *   - IpcSyncChannels        : renderer → main, synchronous
  *   - IpcMainEventChannels   : main → renderer, push events (renderer .on)
  *
- * Channel names are typed strictly; argument and return shapes are
- * intentionally permissive (`unknown[]` / `unknown`) during the migration.
- * Concrete types tighten as each handler/caller converts in commits 5–8.
+ * Channel names are typed strictly; argument and return shapes are concrete
+ * per channel (PR-A-Q10). Only intentionally opaque pass-through payloads
+ * use `unknown` (e.g. user-data broadcasts, uploader requests).
  *
  * To register a new channel:
  *   1. Add an entry to the appropriate interface here.
