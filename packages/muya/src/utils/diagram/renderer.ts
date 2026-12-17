@@ -1,4 +1,10 @@
 import type { IDiagramMeta } from '../../state/types';
+import type {
+    ExternalDiagramRenderResult,
+    IExternalDiagramRenderRequest,
+    IExternalDiagramUiLabels,
+} from '../../types';
+import sanitizeHtml from '../dompurify';
 import loadRenderer from './index';
 import { normalizeMermaidSource, renderMermaid } from './mermaid';
 import { defaultDiagramRegistry, TIER2_DIAGRAM_TYPES } from './registry';
@@ -15,6 +21,14 @@ export interface IDiagramRenderOptions {
     fallbackMessage?: string;
     /** Used by live previews to discard a renderer result that became stale. */
     isCurrent?: () => boolean;
+    /** Optional external CLI renderer for d2 / plantuml (BL-036). */
+    externalDiagramRenderer?: (
+        request: IExternalDiagramRenderRequest,
+    ) => Promise<ExternalDiagramRenderResult>;
+    /** Localized labels for BL-036 CLI banners & error diagnostics. */
+    externalDiagramUiLabels?: IExternalDiagramUiLabels;
+    /** Force fresh CLI probing on manual Re-check. */
+    refreshProbe?: boolean;
 }
 
 export interface IDiagramRenderResult {
@@ -157,6 +171,114 @@ function createStagedDiagramResult(
 const TIER2_TYPE_SET = new Set<string>(TIER2_DIAGRAM_TYPES);
 const DEFAULT_DIAGRAM_FALLBACK_MESSAGE = 'Diagram renderer not bundled to keep Inkiva lightweight. Extend via plugin or click to edit source.';
 
+export function sanitizeExternalDiagramSvg(rawSvg: string): string {
+    return sanitizeHtml(rawSvg, {
+        USE_PROFILES: {
+            svg: true,
+            svgFilters: true,
+        },
+        FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed'],
+        FORBID_ATTR: ['contenteditable'],
+        ALLOW_DATA_ATTR: false,
+        RETURN_TRUSTED_TYPE: false,
+    });
+}
+
+function createMissingCliBannerResult(
+    cli: 'd2' | 'plantuml',
+    installUrl: string,
+    target: HTMLElement,
+    isCurrent?: () => boolean,
+    labels?: IExternalDiagramUiLabels,
+): IDiagramRenderResult {
+    const stagingTarget = document.createElement('div');
+    const banner = document.createElement('div');
+    banner.className = 'mu-diagram-cli-banner';
+    banner.setAttribute('data-diagram-cli', cli);
+
+    const left = document.createElement('div');
+    left.className = 'mu-diagram-cli-banner-left';
+
+    const icon = document.createElement('span');
+    icon.className = 'mu-diagram-cli-warn-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '⚠';
+
+    const text = document.createElement('span');
+    text.className = 'mu-diagram-cli-banner-text';
+    text.textContent = labels?.cliMissingHint
+        ? labels.cliMissingHint(cli)
+        : `Local ${cli} CLI not found; showing source block`;
+
+    left.append(icon, text);
+
+    const actions = document.createElement('div');
+    actions.className = 'mu-diagram-cli-actions';
+
+    const installBtn = document.createElement('button');
+    installBtn.type = 'button';
+    installBtn.className = 'mu-diagram-cli-btn mu-diagram-cli-install';
+    installBtn.setAttribute('data-install-url', installUrl);
+    installBtn.textContent = labels?.installGuide ?? 'Install Guide ↗';
+
+    const recheckBtn = document.createElement('button');
+    recheckBtn.type = 'button';
+    recheckBtn.className = 'mu-diagram-cli-btn mu-diagram-cli-recheck';
+    recheckBtn.textContent = labels?.recheck ?? 'Re-check';
+
+    actions.append(installBtn, recheckBtn);
+    banner.append(left, actions);
+    stagingTarget.appendChild(banner);
+
+    return createStagedDiagramResult(target, stagingTarget, isCurrent);
+}
+
+function createCliCompileErrorResult(
+    cli: 'd2' | 'plantuml',
+    message: string,
+    stderr: string,
+    target: HTMLElement,
+    isCurrent?: () => boolean,
+    labels?: IExternalDiagramUiLabels,
+): IDiagramRenderResult {
+    const stagingTarget = document.createElement('div');
+    const card = document.createElement('div');
+    card.className = 'mu-diagram-error mu-diagram-cli-compile-error';
+    card.setAttribute('data-diagram-cli', cli);
+
+    const header = document.createElement('div');
+    header.className = 'mu-diagram-cli-error-header';
+
+    const summary = document.createElement('span');
+    summary.className = 'mu-diagram-cli-error-summary';
+    summary.textContent = labels?.compileFailed
+        ? `${labels.compileFailed(cli)}: ${message}`
+        : `${cli} error: ${message}`;
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'mu-diagram-error-retry';
+    retryBtn.textContent = 'Retry';
+
+    header.append(summary, retryBtn);
+    card.appendChild(header);
+
+    if (stderr.trim()) {
+        const details = document.createElement('details');
+        details.className = 'mu-diagram-stderr-details';
+        const summaryEl = document.createElement('summary');
+        summaryEl.textContent = labels?.stderrDetailsTitle ?? 'stderr';
+        const pre = document.createElement('pre');
+        pre.className = 'mu-diagram-stderr';
+        pre.textContent = stderr;
+        details.append(summaryEl, pre);
+        card.appendChild(details);
+    }
+
+    stagingTarget.appendChild(card);
+    return createStagedDiagramResult(target, stagingTarget, isCurrent);
+}
+
 function createFallbackDiagramResult(
     type: IDiagramMeta['type'],
     source: string,
@@ -219,6 +341,50 @@ export async function renderDiagram(
             ...result,
             dispose: () => {},
         };
+    }
+
+    if ((type === 'd2' || type === 'plantuml') && options.externalDiagramRenderer) {
+        const cliOutcome = await options.externalDiagramRenderer({
+            type,
+            source,
+            refreshProbe: options.refreshProbe,
+        });
+        if (cliOutcome.status === 'ok') {
+            const stagingTarget = document.createElement('div');
+            stagingTarget.innerHTML = sanitizeExternalDiagramSvg(cliOutcome.svg);
+            addDiagramViewBox(stagingTarget);
+            return createStagedDiagramResult(target, stagingTarget, options.isCurrent);
+        }
+        if (cliOutcome.status === 'cli-missing') {
+            return createMissingCliBannerResult(
+                cliOutcome.cli,
+                cliOutcome.installUrl,
+                target,
+                options.isCurrent,
+                options.externalDiagramUiLabels,
+            );
+        }
+        if (cliOutcome.status === 'compile-error') {
+            return createCliCompileErrorResult(
+                cliOutcome.cli,
+                cliOutcome.message,
+                cliOutcome.stderr ?? '',
+                target,
+                options.isCurrent,
+                options.externalDiagramUiLabels,
+            );
+        }
+        // 'fallback-remote' for plantuml falls through to plantuml-encoder below.
+    }
+
+    if (type === 'd2') {
+        return createMissingCliBannerResult(
+            'd2',
+            'https://d2lang.com/tour/install',
+            target,
+            options.isCurrent,
+            options.externalDiagramUiLabels,
+        );
     }
 
     // eslint-disable-next-line ts/no-explicit-any

@@ -1294,5 +1294,13 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "diagram": {
+    "cliMissing": "{cli} local não encontrado; exibindo bloco de código-fonte",
+    "installGuide": "Guia de instalação ↗",
+    "recheck": "Verificar novamente",
+    "rechecking": "Verificando...",
+    "compileFailed": "Erro de renderização {cli}",
+    "stderr": "Saída de diagnóstico (stderr)"
   }
 }

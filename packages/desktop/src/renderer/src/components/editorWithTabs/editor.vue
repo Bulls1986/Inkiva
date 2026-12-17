@@ -542,6 +542,12 @@ import {
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import { Context } from '@inkiva/kernel'
+import {
+  DIAGRAM_CLI_SERVICE_NAME,
+  diagramCliPlugin,
+  type DiagramCliService
+} from '@/services/diagramCli/diagramCliPlugin'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
@@ -691,6 +697,13 @@ const gitGutterOverlayVisible = computed(
     gitHasActiveHeadBaseline.value &&
     gitActiveHunks.value.length > 0
 )
+
+const diagramCliKernelCtx = new Context()
+diagramCliKernelCtx.plugin(diagramCliPlugin, {
+  isOffline: () => Boolean(preferencesStore.blockRemoteImages),
+  hasPlantumlServer: () => Boolean((preferencesStore.plantumlServer || '').trim())
+})
+const diagramCliService = diagramCliKernelCtx.get<DiagramCliService>(DIAGRAM_CLI_SERVICE_NAME)
 
 // Use storeToRefs to extract reactive properties from the stores
 const {
@@ -6014,6 +6027,21 @@ onMounted(() => {
     autoNumberingHeadings: editorAutoNumberingHeadings.value === true,
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
+    externalDiagramRenderer: diagramCliService
+      ? (req: { type: 'd2' | 'plantuml'; source: string; refreshProbe?: boolean }) =>
+          diagramCliService.renderExternal(req)
+      : undefined,
+    externalDiagramUiLabels: {
+      cliMissingHint: (cli: string) => t('diagram.cliMissing', { cli }),
+      installGuide: t('diagram.installGuide'),
+      recheck: t('diagram.recheck'),
+      rechecking: t('diagram.rechecking'),
+      compileFailed: (cli: string) => t('diagram.compileFailed', { cli }),
+      stderrDetailsTitle: t('diagram.stderr')
+    },
+    openExternalUrl: (url: string) => {
+      window.electron.shell.openExternal(url)
+    },
     spellcheckEnabled: spellcheckerEnabled.value,
     spellcheckHideMarks: spellcheckerNoUnderline.value,
     readOnly: Boolean(currentFile.value?.isReadOnly),

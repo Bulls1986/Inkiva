@@ -1294,5 +1294,13 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "diagram": {
+    "cliMissing": "Yerel {cli} bulunamadı; kaynak bloğu gösteriliyor",
+    "installGuide": "Kurulum Kılavuzu ↗",
+    "recheck": "Yeniden Kontrol Et",
+    "rechecking": "Kontrol ediliyor...",
+    "compileFailed": "{cli} işleme hatası",
+    "stderr": "Tanılama çıktısı (stderr)"
   }
 }

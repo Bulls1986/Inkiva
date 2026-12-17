@@ -118,6 +118,13 @@ import type {
   WebClipperResult
 } from './webClipper'
 import type {
+  DIAGRAM_CLI_CHANNELS,
+  DiagramCliProbeRequest,
+  DiagramCliProbeResult,
+  DiagramCliRenderRequest,
+  DiagramCliRenderResponse
+} from './diagramCli'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -666,6 +673,14 @@ export interface IpcInvokeChannels {
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
   [TAGS_TASKS_CHANNELS.scan]: { args: [request: TagsTasksScanRequest]; ret: TagsTasksScanResult }
   [TAGS_TASKS_CHANNELS.toggleTask]: { args: [request: TaskToggleRequest]; ret: TaskToggleResult }
+  [DIAGRAM_CLI_CHANNELS.probe]: {
+    args: [request: DiagramCliProbeRequest]
+    ret: DiagramCliProbeResult
+  }
+  [DIAGRAM_CLI_CHANNELS.render]: {
+    args: [request: DiagramCliRenderRequest]
+    ret: DiagramCliRenderResponse
+  }
 }
 
 // =================================================================

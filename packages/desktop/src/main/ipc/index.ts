@@ -33,6 +33,7 @@ import { registerGitHandlers } from './git'
 import { registerBookExportHandlers } from './bookExport'
 import { registerPreflightHandlers } from './preflight'
 import { registerWebClipperHandlers } from './webClipper'
+import { registerDiagramCliHandlers } from './diagramCli'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -70,4 +71,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerBookExportHandlers()
   registerPreflightHandlers()
   registerWebClipperHandlers()
+  registerDiagramCliHandlers()
 }

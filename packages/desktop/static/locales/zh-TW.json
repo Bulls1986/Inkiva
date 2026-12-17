@@ -1294,5 +1294,13 @@
       "trailingWhitespaceDesc": "清理行末多餘空格或定位字元。"
     },
     "fixAll": "一鍵修復 ({count})"
+  },
+  "diagram": {
+    "cliMissing": "未偵測到本機 {cli}，已降級為原始碼顯示",
+    "installGuide": "安裝指引 ↗",
+    "recheck": "重新偵測",
+    "rechecking": "偵測中...",
+    "compileFailed": "{cli} 算繪錯誤",
+    "stderr": "診斷輸出 (stderr)"
   }
 }
