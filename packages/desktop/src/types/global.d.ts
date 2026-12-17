@@ -161,6 +161,12 @@ import type {
   GitRepoInfo,
   GitStatusResult
 } from '@shared/types/git'
+import type {
+  LanguagetoolCheckRequest,
+  LanguagetoolCheckResponse,
+  LanguagetoolTestConnectionRequest,
+  LanguagetoolTestConnectionResponse
+} from '@shared/types/languagetool'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -580,6 +586,13 @@ declare global {
     onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
   }
 
+  interface LanguageToolAPI {
+    checkText(request: LanguagetoolCheckRequest): Promise<LanguagetoolCheckResponse>
+    testConnection(
+      request: LanguagetoolTestConnectionRequest
+    ): Promise<LanguagetoolTestConnectionResponse>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -610,6 +623,7 @@ declare global {
     viewState: ViewStateAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
+    languagetool: LanguageToolAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

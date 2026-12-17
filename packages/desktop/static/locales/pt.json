@@ -402,7 +402,8 @@
         "searcher": "Pesquisador",
         "watcher": "Observador",
         "spelling": "Ortografia",
-        "custom css": "CSS personalizado"
+        "custom css": "CSS personalizado",
+        "plugins": "Plugins"
       },
       "items": {
         "autoSave": "Salvar automaticamente o conteúdo sendo editado",
@@ -464,7 +465,10 @@
         "imageRelativeDirectoryBase": "Onde as imagens relativas são copiadas",
         "imageRelativeDirectoryName": "O nome da pasta de imagem relativa",
         "fileSortOrder": "Ordem de classificação dos arquivos nas pastas abertas: ascendente ou descendente.",
-        "openedFilesInSidebar": "Se os arquivos abertos são mostrados na barra lateral."
+        "openedFilesInSidebar": "Se os arquivos abertos são mostrados na barra lateral.",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -474,7 +478,8 @@
       "spelling": "Ortografia",
       "theme": "Tema",
       "image": "Imagem",
-      "keybindings": "Atalhos de Teclado"
+      "keybindings": "Atalhos de Teclado",
+      "plugins": "Plugins"
     },
     "general": {
       "title": "Geral",
@@ -811,6 +816,9 @@
       "enableSpellChecking": "Habilitar verificação ortográfica",
       "hideMarksForErrors": "Ocultar marcas para erros ortográficos",
       "title": "Corretor Ortográfico"
+    },
+    "plugins": {
+      "title": "Plugins"
     }
   },
   "about": {
@@ -1238,5 +1246,29 @@
     "clipButton": "Recortar para Markdown",
     "partialImagesTitle": "Algumas imagens não puderam ser baixadas",
     "partialImagesMessage": "{count} imagem(ns) mantiveram sua URL remota original."
+  },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "Ativar verificação gramatical LanguageTool",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "O modo offline estrito bloqueou o endpoint externo. Mude para 127.0.0.1 local.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Serviço local (127.0.0.1:8081)",
+      "customPreset": "Endpoint personalizado",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Testar conexão",
+      "testingConnection": "Testando...",
+      "connectionOk": "Conectado ({ms} ms)",
+      "connectionFailed": "Falha na conexão",
+      "ignoreRule": "Ignorar regra",
+      "close": "Fechar",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
   }
 }

@@ -31,6 +31,7 @@ import { registerSidebarStateHandlers } from './sidebarState'
 import { registerGitHandlers } from './git'
 import { registerBookExportHandlers } from './bookExport'
 import { registerWebClipperHandlers } from './webClipper'
+import { registerLanguageToolHandlers } from './languagetool'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -66,4 +67,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerGitHandlers()
   registerBookExportHandlers()
   registerWebClipperHandlers()
+  registerLanguageToolHandlers()
 }

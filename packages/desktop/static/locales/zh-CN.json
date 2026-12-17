@@ -733,7 +733,8 @@
         "searcher": "搜索器",
         "watcher": "监听器",
         "spelling": "拼写",
-        "custom css": "自定义 CSS"
+        "custom css": "自定义 CSS",
+        "plugins": "插件"
       },
       "items": {
         "autoSave": "自动保存正在编辑的内容",
@@ -797,7 +798,10 @@
         "imageRelativeDirectoryName": "相对图片文件夹名称",
         "fileSortOrder": "打开文件夹中文件的排序顺序：升序或降序",
         "openedFilesInSidebar": "是否在侧边栏中显示已打开文件",
-        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）"
+        "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
+        "languagetoolPluginEnabled": "启用 LanguageTool 语法与文风检查",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check 端点地址",
+        "languagetoolLanguage": "LanguageTool 检查语言"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
       "noMatches": "当前分类下未找到匹配的设置项",
@@ -810,7 +814,8 @@
       "spelling": "拼写",
       "theme": "主题",
       "image": "图片",
-      "keybindings": "快捷键"
+      "keybindings": "快捷键",
+      "plugins": "插件"
     },
     "general": {
       "title": "通用",
@@ -1250,6 +1255,9 @@
       "macSystemNote": "macOS 端不展示冗余的多选词典列表，可在「系统设置 → 键盘 → 拼写」中管理已启用的系统语言。",
       "hideMarksForErrors": "隐藏拼写错误标记",
       "title": "拼写检查器"
+    },
+    "plugins": {
+      "title": "插件"
     }
   },
   "about": {
@@ -2094,5 +2102,29 @@
     "clipButton": "抓取并转 Markdown",
     "partialImagesTitle": "部分图片未能转存本地",
     "partialImagesMessage": "共 {count} 张图片因受限保留了原始外链。"
+  },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "可选本机或外部语法与文风检查（零内嵌引擎、默认彻底关闭）。",
+      "enable": "启用 LanguageTool 语法/文风检查",
+      "privacyNotice": "仅在显式启用后将纯正文段落（自动剥离代码块/公式/Frontmatter）发送至您配置的端点；强烈推荐本机 http://127.0.0.1:8081/v2/check。",
+      "offlineBlockedWarning": "严格离线模式已拦截外部语法检查端点，请切换至本机 127.0.0.1。",
+      "endpointModeLabel": "端点模式",
+      "localPreset": "本机服务 (127.0.0.1:8081)",
+      "customPreset": "自定义外部端点",
+      "endpointUrlLabel": "LanguageTool API 端点 (/v2/check)",
+      "languageLabel": "检查语言",
+      "langAuto": "自动识别 (auto)",
+      "testConnection": "测试连接",
+      "testingConnection": "连接测试中...",
+      "connectionOk": "连接成功（{ms} ms）",
+      "connectionFailed": "连接失败",
+      "ignoreRule": "忽略此规则",
+      "close": "关闭",
+      "noSuggestions": "暂无替换建议",
+      "ignoredRulesTitle": "已忽略规则",
+      "clearIgnoredRules": "全部恢复",
+      "restoreRule": "恢复此规则"
+    }
   }
 }

@@ -23,6 +23,18 @@
       @revert-hunk="gitStore.REVERT_HUNK"
       @open-full-diff="gitStore.OPEN_VS_HEAD_DIFF"
     />
+    <!-- BL-066: lazy read-only LanguageTool diagnostics overlay; unmounted when disabled or clean. -->
+    <editor-inline-diagnostics-overlay
+      v-if="languagetoolOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :markdown="currentFile?.markdown ?? ''"
+      :diagnostics="languagetoolDiagnostics"
+      :selected-id="languagetoolSelectedId"
+      @select-diagnostic="languagetoolStore.selectDiagnostic"
+      @apply-replacement="handleLanguageToolReplacement"
+      @ignore-rule="handleLanguageToolIgnoreRule"
+    />
     <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
@@ -524,6 +536,7 @@ import {
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
+import { useLanguagetoolStore } from '@/store/languagetool'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -546,6 +559,9 @@ const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue')
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
+const EditorInlineDiagnosticsOverlay = defineAsyncComponent(
+  () => import('./EditorInlineDiagnosticsOverlay.vue')
+)
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -691,6 +707,38 @@ const gitGutterOverlayVisible = computed(
     gitHasActiveHeadBaseline.value &&
     gitActiveHunks.value.length > 0
 )
+
+const languagetoolStore = useLanguagetoolStore()
+const {
+  enabled: languagetoolEnabled,
+  diagnostics: languagetoolDiagnostics,
+  selectedDiagnosticId: languagetoolSelectedId
+} = storeToRefs(languagetoolStore)
+const languagetoolOverlayVisible = computed(
+  () =>
+    !sourceCode.value &&
+    languagetoolEnabled.value &&
+    languagetoolDiagnostics.value.length > 0
+)
+
+const handleLanguageToolReplacement = (payload: {
+  diagnosticId: string
+  replacement: string
+}): void => {
+  const muya = editor.value
+  if (!muya) return
+  languagetoolStore.applyReplacement(payload.diagnosticId, payload.replacement, (nextMd) => {
+    if (typeof muya.replaceContent === 'function') {
+      muya.replaceContent(nextMd)
+    } else {
+      muya.setContent(nextMd)
+    }
+  })
+}
+
+const handleLanguageToolIgnoreRule = (ruleId: string): void => {
+  languagetoolStore.ignoreRule(ruleId).catch(() => {})
+}
 
 // Use storeToRefs to extract reactive properties from the stores
 const {

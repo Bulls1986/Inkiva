@@ -402,7 +402,8 @@
         "searcher": "검색기",
         "watcher": "감시자",
         "spelling": "맞춤법",
-        "custom css": "사용자 정의 CSS"
+        "custom css": "사용자 정의 CSS",
+        "plugins": "플러그인"
       },
       "items": {
         "autoSave": "편집 중인 내용을 자동으로 저장",
@@ -464,7 +465,10 @@
         "imageRelativeDirectoryBase": "상대 이미지가 복사되는 위치",
         "imageRelativeDirectoryName": "상대 이미지 폴더 이름",
         "fileSortOrder": "열린 폴더의 파일 정렬 순서: 오름차순 또는 내림차순",
-        "openedFilesInSidebar": "사이드바에 열린 파일을 표시할지 여부"
+        "openedFilesInSidebar": "사이드바에 열린 파일을 표시할지 여부",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language"
       }
     },
     "categories": {
@@ -474,7 +478,8 @@
       "spelling": "맞춤법",
       "theme": "테마",
       "image": "이미지",
-      "keybindings": "키 바인딩"
+      "keybindings": "키 바인딩",
+      "plugins": "플러그인"
     },
     "general": {
       "title": "일반",
@@ -811,6 +816,9 @@
       "enableSpellChecking": "맞춤법 검사 활성화",
       "hideMarksForErrors": "맞춤법 오류 표시 숨기기",
       "title": "맞춤법 검사기"
+    },
+    "plugins": {
+      "title": "플러그인"
     }
   },
   "about": {
@@ -1238,5 +1246,29 @@
     "clipButton": "클립 및 변환",
     "partialImagesTitle": "일부 이미지를 다운로드하지 못했습니다",
     "partialImagesMessage": "{count}개의 이미지가 원본 원격 URL을 유지했습니다."
+  },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "LanguageTool 문법 검사 사용",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "엄격한 오프라인 모드가 외부 엔드포인트를 차단했습니다. 로컬 127.0.0.1로 전환하세요.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "로컬 서비스 (127.0.0.1:8081)",
+      "customPreset": "사용자 지정 엔드포인트",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "연결 테스트",
+      "testingConnection": "테스트 중...",
+      "connectionOk": "연결됨 ({ms} ms)",
+      "connectionFailed": "연결 실패",
+      "ignoreRule": "규칙 무시",
+      "close": "닫기",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
   }
 }

@@ -113,6 +113,11 @@ import {
   WEB_CLIPPER_CHANNELS,
   type WebClipperRequest
 } from '@shared/types/webClipper'
+import {
+  LANGUAGETOOL_CHANNELS,
+  type LanguagetoolCheckRequest,
+  type LanguagetoolTestConnectionRequest
+} from '@shared/types/languagetool'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -721,6 +726,13 @@ const gitAPI = {
     subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
 }
 
+const languagetoolAPI = {
+  checkText: (request: LanguagetoolCheckRequest) =>
+    invoke(LANGUAGETOOL_CHANNELS.checkText, request),
+  testConnection: (request: LanguagetoolTestConnectionRequest) =>
+    invoke(LANGUAGETOOL_CHANNELS.testConnection, request)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -815,7 +827,8 @@ exposeBridgeEntries(
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
     ['sidebarState', sidebarStateAPI],
-    ['git', gitAPI]
+    ['git', gitAPI],
+    ['languagetool', languagetoolAPI]
   ],
   preloadErrors,
   reportPreloadError
