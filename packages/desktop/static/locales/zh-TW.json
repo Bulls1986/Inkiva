@@ -484,7 +484,10 @@
         "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案",
         "languagetoolPluginEnabled": "啟用 LanguageTool 語法與文風檢查",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check 端點位址",
-        "languagetoolLanguage": "LanguageTool 檢查語言"
+        "languagetoolLanguage": "LanguageTool 檢查語言",
+        "bibtexPluginEnabled": "啟用 BibTeX / CSL 學術引用外掛",
+        "bibtexLibraryPath": "預設文獻庫路徑（.bib / CSL-JSON）",
+        "bibtexCslPath": "選填預設引用樣式檔（.csl）"
       }
     },
     "categories": {
@@ -834,7 +837,19 @@
       "title": "拼字檢查"
     },
     "plugins": {
-      "title": "外掛"
+      "title": "外掛",
+      "citation": {
+        "enableTitle": "啟用 BibTeX / CSL 學術引用",
+        "enableSubtitle": "預設關閉；關閉時零記憶體與檔案監聽開銷。",
+        "bibPathLabel": "預設文獻庫（.bib / CSL-JSON）",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "引用樣式檔（.csl，選填）",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "瀏覽…",
+        "loading": "正在載入文獻庫…",
+        "entryCount": "已載入 {count} 筆條目",
+        "exportLinkageHint": "匯出連動：使用 BL-014a 匯出 DOCX / ODT 時自動傳遞 --citeproc --bibliography --csl；支援 Frontmatter bibliography: 覆寫全域設定。"
+      }
     }
   },
   "about": {
@@ -1377,6 +1392,18 @@
         "calculus": "微積分",
         "matrices": "矩陣"
       }
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "插入引文",
+      "titleWithQuery": "引文補全 · \"{query}\"",
+      "empty": "未在文獻庫中找到相符引文"
+    },
+    "card": {
+      "copy": "複製引用",
+      "copied": "已複製",
+      "openDoi": "開啟 DOI"
     }
   },
   "wordGoal": {
