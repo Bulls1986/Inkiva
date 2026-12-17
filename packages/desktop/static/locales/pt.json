@@ -38,7 +38,10 @@
       "encryptDocument": "Criptografar documento…",
       "lockDocument": "Bloquear agora",
       "changePassword": "Alterar senha do documento…",
-      "removeEncryption": "Remover criptografia…"
+      "removeEncryption": "Remover criptografia…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Editar",
@@ -407,7 +410,8 @@
   },
   "import": {
     "title": "Importar ou Abrir",
-    "description": "Solte aqui para colocar suas coisas no Inkiva"
+    "description": "Solte aqui para colocar suas coisas no Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Preferências",
@@ -927,7 +931,10 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Arquivo: Importar TextBundle / TextPack...",
+      "exportFileTextBundle": "Exportar como TextBundle (.textbundle)",
+      "exportFileTextPack": "Exportar como TextPack (.textpack)"
     },
     "edit": {
       "undo": "Desfazer",
@@ -1171,7 +1178,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Arquivo Portátil (.zip)"
+      "portableZip": "Arquivo Portátil (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exportando {format}...",
@@ -1511,5 +1520,11 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importado",
+    "importSuccessMessage": "\"{name}\" aberto ({count} imagens locais restauradas).",
+    "importFailureTitle": "Falha ao importar TextBundle",
+    "importFailureMessage": "Não foi possível importar o TextBundle / TextPack selecionado."
   }
 }

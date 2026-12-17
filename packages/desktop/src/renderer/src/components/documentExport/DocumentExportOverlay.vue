@@ -299,11 +299,17 @@ const toastDescription = computed(() => {
   const current = toast.value
   if (!current) return ''
   if (current.kind === 'progress') {
-    return current.format === 'portableZip'
+    return current.format === 'portableZip' ||
+      current.format === 'textbundle' ||
+      current.format === 'textpack'
       ? t('documentExport.progress.zipHint')
       : t('documentExport.progress.pandocHint')
   }
-  if (current.format === 'portableZip') {
+  if (
+    current.format === 'portableZip' ||
+    current.format === 'textbundle' ||
+    current.format === 'textpack'
+  ) {
     const parts = [
       (current.imageCount ?? 0) > 0
         ? t('documentExport.success.zipSummary', { count: current.imageCount ?? 0 })

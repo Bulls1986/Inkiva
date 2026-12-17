@@ -38,7 +38,10 @@
       "encryptDocument": "Dokument verschlüsseln…",
       "lockDocument": "Jetzt sperren",
       "changePassword": "Dokumentpasswort ändern…",
-      "removeEncryption": "Verschlüsselung entfernen…"
+      "removeEncryption": "Verschlüsselung entfernen…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -407,7 +410,8 @@
   },
   "import": {
     "title": "Importieren oder öffnen",
-    "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren"
+    "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Einstellungen",
@@ -927,7 +931,10 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Datei: TextBundle / TextPack importieren...",
+      "exportFileTextBundle": "Als TextBundle (.textbundle) exportieren",
+      "exportFileTextPack": "Als TextPack (.textpack) exportieren"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1171,7 +1178,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portables Archiv (.zip)"
+      "portableZip": "Portables Archiv (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} wird exportiert...",
@@ -1511,5 +1520,11 @@
       "medium": "Fair",
       "strong": "Strong"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importiert",
+    "importSuccessMessage": "\"{name}\" geöffnet ({count} lokale Bilder wiederhergestellt).",
+    "importFailureTitle": "TextBundle-Import fehlgeschlagen",
+    "importFailureMessage": "Ausgewähltes TextBundle / TextPack konnte nicht importiert werden."
   }
 }
