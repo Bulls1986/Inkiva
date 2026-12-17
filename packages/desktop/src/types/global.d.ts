@@ -168,6 +168,12 @@ import type {
   GitStatusResult
 } from '@shared/types/git'
 import type {
+  LanguagetoolCheckRequest,
+  LanguagetoolCheckResponse,
+  LanguagetoolTestConnectionRequest,
+  LanguagetoolTestConnectionResponse
+} from '@shared/types/languagetool'
+import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
@@ -595,6 +601,13 @@ declare global {
     onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
   }
 
+  interface LanguageToolAPI {
+    checkText(request: LanguagetoolCheckRequest): Promise<LanguagetoolCheckResponse>
+    testConnection(
+      request: LanguagetoolTestConnectionRequest
+    ): Promise<LanguagetoolTestConnectionResponse>
+  }
+
   interface PreflightAPI {
     checkLocalTargets(
       request: PreflightLocalTargetCheckRequest
@@ -632,6 +645,7 @@ declare global {
     tagsTasks: TagsTasksAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
+    languagetool: LanguageToolAPI
     preflight: PreflightAPI
     process: ProcessShim
     rgPath: string

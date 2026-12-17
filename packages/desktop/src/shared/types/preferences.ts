@@ -91,6 +91,10 @@ export interface IUserPreferences {
   treeShowHiddenFiles?: boolean
   showImageCaption?: boolean
   fallbackImageCaptionToAlt?: boolean
+  languagetoolPluginEnabled?: boolean
+  languagetoolEndpoint?: string
+  languagetoolLanguage?: string
+  languagetoolIgnoredRules?: string[]
   [key: string]: unknown
 }
 
