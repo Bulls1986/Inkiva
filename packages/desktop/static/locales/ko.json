@@ -885,7 +885,10 @@
       "reloadImages": "이미지 새로고침",
       "textDirection": "텍스트 방향",
       "actualSize": "실제 크기",
-      "devToggleDeveloperTools": "개발자 도구 전환"
+      "devToggleDeveloperTools": "개발자 도구 전환",
+      "widenEditorColumn": "집필 열 너비 넓히기",
+      "narrowEditorColumn": "집필 열 너비 좁히기",
+      "toggleFullComfortWidth": "전체 너비 / 쾌적 너비 전환"
     },
     "tabs": {
       "cycleForward": "앞으로 순환",
@@ -1016,6 +1019,10 @@
       "languageMissing": "맞춤법 검사 언어가 없습니다",
       "switchError": "맞춤법 검사 전환 오류",
       "title": "맞춤법 검사"
+    },
+    "edgeWidth": {
+      "fullWidth": "전체 너비",
+      "comfortWidth": "쾌적 너비"
     }
   }
 }

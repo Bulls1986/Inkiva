@@ -1352,7 +1352,10 @@
       "reloadImages": "Reload Images",
       "textDirection": "Text Direction",
       "actualSize": "Actual Size",
-      "devToggleDeveloperTools": "Toggle Developer Tools"
+      "devToggleDeveloperTools": "Toggle Developer Tools",
+      "widenEditorColumn": "Widen Writing Column Width",
+      "narrowEditorColumn": "Narrow Writing Column Width",
+      "toggleFullComfortWidth": "Toggle Full Width / Comfort Width"
     },
     "tabs": {
       "cycleForward": "Cycle Forward",
@@ -1673,6 +1676,10 @@
       "cancel": "Cancel",
       "abortedTitle": "Rename aborted",
       "failedFallback": "Could not complete companion asset directory rename; document and links were left untouched."
+    },
+    "edgeWidth": {
+      "fullWidth": "Full width",
+      "comfortWidth": "Comfort width"
     }
   },
   "reviewAnnotations": {

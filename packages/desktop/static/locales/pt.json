@@ -885,7 +885,10 @@
       "reloadImages": "Recarregar Imagens",
       "textDirection": "Direção do Texto",
       "actualSize": "Tamanho real",
-      "devToggleDeveloperTools": "Alternar ferramentas de desenvolvedor"
+      "devToggleDeveloperTools": "Alternar ferramentas de desenvolvedor",
+      "widenEditorColumn": "Ampliar a coluna de escrita",
+      "narrowEditorColumn": "Reduzir a coluna de escrita",
+      "toggleFullComfortWidth": "Alternar largura total / confortável"
     },
     "tabs": {
       "cycleForward": "Ciclar para Frente",
@@ -1016,6 +1019,10 @@
       "languageMissing": "Idioma da verificação ortográfica não encontrado",
       "switchError": "Erro ao trocar verificação ortográfica",
       "title": "Verificação Ortográfica"
+    },
+    "edgeWidth": {
+      "fullWidth": "Largura total",
+      "comfortWidth": "Largura confortável"
     }
   }
 }
