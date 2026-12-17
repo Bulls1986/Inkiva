@@ -104,6 +104,8 @@ export interface IFileState {
   // for legacy recovery payloads; missing means use the configured new-tab default.
   sourceCodeMode?: boolean
   isReadOnly?: boolean
+  readOnlySource?: 'none' | 'user' | 'os-readonly'
+  readOnlyReason?: 'fs-readonly' | 'dir-readonly'
   viewportAnchorSlug?: string | null
   scrollRatio?: number
   tocCollapsedKeys?: string[]

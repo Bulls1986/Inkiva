@@ -29,6 +29,75 @@
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
         <div
+          v-if="autosaveFailureBanner"
+          class="remote-image-banner as-fail"
+          data-testid="autosave-failure-banner"
+          role="alert"
+        >
+          <div class="remote-image-banner__main">
+            <span class="as-fail__i" aria-hidden="true">!</span>
+            <div>
+              <b>{{ t(getAutosaveBannerKey(autosaveFailureBanner.code)) }}</b>
+              <span class="as-fail__s">{{ t('saveFailure.autosaveBannerSub') }}</span>
+            </div>
+          </div>
+          <div class="remote-image-banner__actions">
+            <button
+              type="button"
+              class="remote-image-banner__btn as-fail__cta"
+              data-testid="autosave-banner-save-as-btn"
+              @click="editorStore.FILE_SAVE_AS(autosaveFailureBanner.tabId)"
+            >
+              {{ t('saveFailure.saveAs') }}
+            </button>
+            <button
+              type="button"
+              class="remote-image-banner__btn remote-image-banner__btn--secondary"
+              data-testid="autosave-banner-retry-btn"
+              @click="editorStore.RETRY_SAVE_TAB(autosaveFailureBanner.tabId)"
+            >
+              {{ t('saveFailure.retry') }}
+            </button>
+          </div>
+        </div>
+        <div
+          v-if="showOsReadOnlyInterceptBar"
+          class="remote-image-banner os-ro-intercept-bar"
+          data-testid="os-readonly-intercept-bar"
+          role="status"
+        >
+          <div class="remote-image-banner__main">
+            <span class="remote-image-banner__text">{{ t('statusBar.osReadOnlyBlockedMsg') }}</span>
+          </div>
+          <div class="remote-image-banner__actions">
+            <button
+              type="button"
+              class="remote-image-banner__btn os-ro-intercept-cta"
+              data-testid="os-readonly-save-as-btn"
+              @click="currentFile && (editorStore.CLEAR_READ_ONLY_BLOCKED_HINT(), editorStore.FILE_SAVE_AS(currentFile.id))"
+            >
+              {{ t('statusBar.saveAsCopy') }}
+            </button>
+            <button
+              type="button"
+              class="os-ro-intercept-sec"
+              data-testid="os-readonly-edit-memory-btn"
+              @click="editorStore.ENABLE_IN_MEMORY_EDIT_FOR_OS_READONLY()"
+            >
+              {{ t('statusBar.editInMemory') }}
+            </button>
+            <button
+              type="button"
+              class="remote-image-banner__dismiss"
+              data-testid="os-readonly-dismiss-btn"
+              :aria-label="t('statusBar.dismiss')"
+              @click="editorStore.CLEAR_READ_ONLY_BLOCKED_HINT()"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+        <div
           v-if="showBlockedRemoteImagesBanner"
           class="remote-image-banner remote-image-banner--blocked"
           data-testid="remote-image-blocked-banner"
@@ -219,6 +288,7 @@ import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPer
 import Editor from './editor.vue'
 import TabNotifications from './notifications.vue'
 import SplitDocumentPane from './splitDocumentPane.vue'
+import { getAutosaveBannerKey } from '@/util/saveRecovery'
 import { storeToRefs } from 'pinia'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
@@ -266,11 +336,30 @@ const {
   currentFile,
   tabs,
   tabLifecycle,
+  readOnlyBlockedHintTabId,
+  autosavePausedByTabId,
+  saveFailureByTabId,
   blockedRemoteImagesByTab,
   temporarilyAllowedRemoteImageTabs,
   dismissedRemoteImageBannerByTab
 } = storeToRefs(editorStore)
 const { blockRemoteImages } = storeToRefs(preferencesStore)
+
+const autosaveFailureBanner = computed(() => {
+  const file = currentFile.value
+  return file && !file.isSaved && autosavePausedByTabId.value[file.id]
+    ? saveFailureByTabId.value[file.id] ?? null
+    : null
+})
+
+const showOsReadOnlyInterceptBar = computed(() =>
+  Boolean(
+    currentFile.value?.id &&
+      readOnlyBlockedHintTabId.value === currentFile.value.id &&
+      currentFile.value.isReadOnly &&
+      currentFile.value.readOnlySource === 'os-readonly'
+  )
+)
 
 const isCurrentTabRemoteImagesAllowed = computed(() => {
   const id = currentFile.value?.id
@@ -1091,4 +1180,35 @@ const activateSecondary = (): void => {
   background: var(--surface-hover, #F0F2F5);
   color: var(--icon-primary, #3d4650);
 }
+
+.os-ro-intercept-bar {
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+.os-ro-intercept-cta {
+  background: var(--color-warning);
+  border: 1px solid var(--color-warning);
+  color: #fff;
+}
+.os-ro-intercept-cta:hover { filter: brightness(0.94); }
+.os-ro-intercept-sec {
+  border: 0;
+  background: transparent;
+  color: var(--color-warning-text);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.os-ro-intercept-sec:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.as-fail { background: var(--color-danger-soft); border-left: 3px solid var(--color-danger); }
+.as-fail__i {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--color-danger); color: #fff; font: 700 12px/1 sans-serif;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.as-fail b { color: var(--color-danger-text); font-weight: 500; }
+.as-fail__s { color: var(--text-secondary); font-size: 11.5px; margin-left: 6px; }
+.as-fail__cta { background: var(--color-danger); border: 1px solid var(--color-danger); color: #fff; }
+.as-fail__cta:hover { filter: brightness(0.95); }
 </style>

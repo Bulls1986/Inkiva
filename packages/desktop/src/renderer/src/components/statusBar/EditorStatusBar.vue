@@ -9,7 +9,12 @@
         v-if="currentFile"
         type="button"
         class="statusbar-pill statusbar-readonly-pill"
-        :class="{ 'is-readonly': isReadOnly }"
+        :class="{
+          'is-readonly': isReadOnly,
+          'is-user-readonly': isReadOnly && !isOsReadOnly,
+          'is-os-readonly': isOsReadOnly,
+          'is-os-readonly-memory': isOsReadOnlyInMemory
+        }"
         data-testid="statusbar-readonly-toggle"
         :disabled="!currentFile.pathname"
         :aria-pressed="isReadOnly"
@@ -20,16 +25,27 @@
           <Lock v-if="isReadOnly" />
           <Unlock v-else />
         </el-icon>
-        <span>{{ isReadOnly ? t('statusBar.readOnlyBadge') : t('statusBar.editableBadge') }}</span>
+        <span>{{ readOnlyBadgeLabel }}</span>
       </button>
       <button
-        v-if="showReadOnlyBlockedHint"
+        v-if="showReadOnlyBlockedHint && !isOsReadOnly"
         type="button"
         class="statusbar-pill statusbar-readonly-hint"
         data-testid="statusbar-readonly-hint"
         @click="unlockReadOnly"
       >
         <span>{{ t('statusBar.readOnlyBlockedHint') }}</span>
+      </button>
+      <button
+        v-if="currentSaveFailure"
+        type="button"
+        class="statusbar-pill statusbar-save-error-pill is-save-error"
+        data-testid="statusbar-save-error-pill"
+        :title="currentSaveFailure.summary"
+        @click="editorStore.OPEN_SAVE_FAILURE_MODAL(currentSaveFailure.tabId)"
+      >
+        <span aria-hidden="true">●</span>
+        <span>{{ t('statusBar.saveBlockedBadge') }}</span>
       </button>
       <button
         v-if="showBlockedRemoteImagesPill"
@@ -391,6 +407,7 @@ const toggleAgentsLintPanel = (): void => {
 const {
   currentFile,
   readOnlyBlockedHintTabId,
+  saveFailureByTabId,
   externalSyncNotice,
   blockedRemoteImagesByTab,
   temporarilyAllowedRemoteImageTabs,
@@ -753,10 +770,40 @@ const toggleViewMode = (mode: 'sourceCode' | 'focus' | 'typewriter'): void => {
 
 const isReadOnly = computed(() => Boolean(currentFile.value?.isReadOnly))
 
-const readOnlyTooltip = computed(() => {
-  if (!currentFile.value?.pathname) return t('statusBar.readOnlyUnavailableTooltip')
-  return isReadOnly.value ? t('statusBar.readOnlyTooltip') : t('statusBar.editableTooltip')
+const isOsReadOnly = computed(
+  () => Boolean(currentFile.value?.isReadOnly && currentFile.value?.readOnlySource === 'os-readonly')
+)
+const isOsReadOnlyInMemory = computed(
+  () => Boolean(!currentFile.value?.isReadOnly && currentFile.value?.readOnlySource === 'os-readonly')
+)
+const currentSaveFailure = computed(() => {
+  const f = currentFile.value
+  return f && !f.isSaved ? saveFailureByTabId.value[f.id] ?? null : null
 })
+const readOnlyBadgeLabel = computed(() =>
+  t(
+    isOsReadOnly.value
+      ? 'statusBar.osReadOnlyBadge'
+      : isReadOnly.value
+        ? 'statusBar.readOnlyBadge'
+        : isOsReadOnlyInMemory.value
+          ? 'statusBar.osReadOnlyInMemoryBadge'
+          : 'statusBar.editableBadge'
+  )
+)
+const readOnlyTooltip = computed(() =>
+  t(
+    !currentFile.value?.pathname
+      ? 'statusBar.readOnlyUnavailableTooltip'
+      : isOsReadOnly.value
+        ? 'statusBar.osReadOnlyTooltip'
+        : isReadOnly.value
+          ? 'statusBar.readOnlyTooltip'
+          : isOsReadOnlyInMemory.value
+            ? 'statusBar.osReadOnlyInMemoryTooltip'
+            : 'statusBar.editableTooltip'
+  )
+)
 
 const showReadOnlyBlockedHint = computed(
   () => Boolean(currentFile.value?.id && readOnlyBlockedHintTabId.value === currentFile.value.id && isReadOnly.value)
@@ -911,16 +958,33 @@ const toggleAuthorshipDrawer = (): void => {
   cursor: pointer;
 }
 
-.statusbar-readonly-pill.is-readonly {
+.statusbar-readonly-pill.is-user-readonly {
+  color: var(--color-accent-text);
+  border-color: rgb(11 99 229 / 18%);
+  background: var(--color-accent-soft);
+}
+
+.statusbar-readonly-pill.is-os-readonly {
   color: var(--color-warning-text);
-  border-color: var(--color-warning-text);
+  border-color: rgb(183 121 31 / 28%);
   background: var(--color-warning-soft);
+  font-weight: 600;
+}
+
+.statusbar-readonly-pill.is-os-readonly-memory {
+  color: var(--color-warning-text);
+  border-color: rgb(183 121 31 / 28%);
+  background: transparent;
 }
 
 .statusbar-readonly-pill:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.statusbar-save-error-pill { border-color: rgb(214 69 69 / 28%); background: var(--color-danger-soft); color: var(--color-danger-text); font-weight: 600; }
+.statusbar-save-error-pill:hover { filter: brightness(0.94); }
+.statusbar-save-error-pill:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .statusbar-readonly-hint {
   display: inline-flex;
@@ -967,15 +1031,15 @@ const toggleAuthorshipDrawer = (): void => {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: 280px;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-accent);
-  background: var(--color-info-soft);
-  color: var(--text-primary);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
+  max-width: 280px;
+  border: 1px solid var(--color-accent);
+  background: var(--color-info-soft);
+  color: var(--text-primary);
 }
 
 .statusbar-external-sync > span {

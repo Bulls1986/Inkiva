@@ -1295,6 +1295,41 @@
     },
     "fixAll": "Fix All ({count})"
   },
+  "statusBar": {
+    "osReadOnlyBadge": "Lecture seule (OS)",
+    "osReadOnlyTooltip": "Lecture seule système / Sans droit d’écriture : protégé par le système. Utilisez « Enregistrer une copie » vers un emplacement accessible.",
+    "osReadOnlyTabTooltip": "Lecture seule (OS)",
+    "osReadOnlyBlockedMsg": "Fichier système en lecture seule — enregistrement direct impossible",
+    "saveAsCopy": "Enregistrer une copie",
+    "editInMemory": "Modifier en mémoire",
+    "osReadOnlyInMemoryBadge": "En mémoire · Enregistrer sous",
+    "osReadOnlyInMemoryTooltip": "Modification en mémoire d’un fichier système en lecture seule. Utilisez « Enregistrer sous » pour écrire sur disque.",
+    "saveBlockedBadge": "Non enregistré · Écriture bloquée"
+  },
+  "saveFailure": {
+    "modalTitle": "Impossible d’enregistrer dans le fichier d’origine",
+    "safetyNote": "Toutes vos modifications (y compris non enregistrées) sont conservées en toute sécurité dans cet onglet.",
+    "saveAs": "Enregistrer sous…",
+    "retry": "Réessayer",
+    "cancelKeepDirty": "Annuler (Conserver non enregistré)",
+    "autosaveBannerSub": "Nouvelle tentative automatique suspendue pour cet onglet ; vos modifications restent en mémoire.",
+    "reasons": {
+      "EACCES": "Le système a refusé l’accès en écriture (permission refusée ou lecture seule). Choisissez « Enregistrer sous… » pour choisir un dossier accessible.",
+      "EPERM": "Opération non autorisée par le système (EPERM). Choisissez « Enregistrer sous… » pour enregistrer ailleurs.",
+      "EROFS": "Le volume cible est monté en lecture seule (EROFS). Choisissez « Enregistrer sous… » vers un dossier local accessible.",
+      "EBUSY": "Le fichier est verrouillé par une autre application (EBUSY). Fermez-la puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
+      "ENOSPC": "Le disque de destination est plein (ENOSPC). Libérez de l’espace puis cliquez sur « Réessayer », ou utilisez « Enregistrer sous… ».",
+      "UNKNOWN": "Échec inattendu lors de l’écriture du fichier. Choisissez « Enregistrer sous… » pour sécuriser vos modifications."
+    },
+    "autosaveBanner": {
+      "EACCES": "Échec de l’enregistrement auto : Permission d’écriture refusée (EACCES)",
+      "EPERM": "Échec de l’enregistrement auto : Opération non autorisée (EPERM)",
+      "EROFS": "Échec de l’enregistrement auto : Système de fichiers en lecture seule (EROFS)",
+      "EBUSY": "Échec de l’enregistrement auto : Fichier verrouillé par une autre app (EBUSY)",
+      "ENOSPC": "Échec de l’enregistrement auto : Disque plein (ENOSPC)",
+      "UNKNOWN": "Échec de l’enregistrement auto : Impossible d’écrire le fichier"
+    }
+  },
   "authorship": {
     "drawerTitle": "Traçabilité d’écriture",
     "zeroPollutionNote": "Stockage sidecar local · zéro trace .md",
