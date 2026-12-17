@@ -165,8 +165,24 @@ describe('BL-076 100% offline style & AI-ism linter + Engine 5 preflight contrac
       path.join(desktopRoot, 'src/renderer/src/pages/app.vue'),
       'utf8'
     )
-    expect(appSrc).toContain("defineAsyncComponent(() => import('@/components/styleLinter/StyleLinterDrawer.vue'))")
-    expect(appSrc).toContain('v-if="styleLinterDrawerOpen"')
+    expect(appSrc).not.toContain('StyleLinterDrawer')
+    expect(appSrc).toContain('<preflight-drawer v-if="preflightDrawerOpen" />')
+    expect(fs.existsSync(path.join(desktopRoot, 'src/renderer/src/components/styleLinter/StyleLinterDrawer.vue'))).toBe(false)
+
+    const preflightDrawerSrc = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/components/preflight/PreflightDrawer.vue'),
+      'utf8'
+    )
+    expect(preflightDrawerSrc).toContain('preflight-style-toggle-btn')
+    expect(preflightDrawerSrc).toContain('preflight-style-ignore-btn')
+    expect(preflightDrawerSrc).toContain('!isReadOnly')
+
+    const statusBarSrc = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/components/statusBar/EditorStatusBar.vue'),
+      'utf8'
+    )
+    expect(statusBarSrc).toContain('statusbar-preflight-pill')
+    expect(statusBarSrc).toContain('statusbar-preflight-label')
 
     const localesDir = path.join(desktopRoot, 'static/locales')
     const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json'))

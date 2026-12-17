@@ -155,6 +155,12 @@ export const useStyleLinterStore = defineStore('styleLinter', () => {
         value: next
       })
       .catch(() => undefined)
+    const service = rootCtx?.get<StyleLinterService>(STYLE_LINTER_SERVICE_NAME)
+    if (service) {
+      service.setIgnoredKeys(next)
+      const docId = getActiveDocumentId()
+      issues.value = docId ? [...service.getIssues(docId)] : []
+    }
   }
 
   async function restoreIgnoredItem(ignoreKey: string): Promise<void> {
@@ -165,6 +171,12 @@ export const useStyleLinterStore = defineStore('styleLinter', () => {
         value: next
       })
       .catch(() => undefined)
+    const service = rootCtx?.get<StyleLinterService>(STYLE_LINTER_SERVICE_NAME)
+    if (service) {
+      service.setIgnoredKeys(next)
+      const docId = getActiveDocumentId()
+      issues.value = docId ? [...service.getIssues(docId)] : []
+    }
   }
 
   async function clearIgnoredItems(): Promise<void> {
@@ -174,26 +186,26 @@ export const useStyleLinterStore = defineStore('styleLinter', () => {
         value: []
       })
       .catch(() => undefined)
+    const service = rootCtx?.get<StyleLinterService>(STYLE_LINTER_SERVICE_NAME)
+    if (service) {
+      service.setIgnoredKeys([])
+      const docId = getActiveDocumentId()
+      issues.value = docId ? [...service.getIssues(docId)] : []
+    }
   }
 
   function openDrawer(): void {
-    bus.emit('preflight-close-drawer')
-    drawerOpen.value = true
-    if (enabled.value) {
-      runCheckNow()
-    }
+    drawerOpen.value = false
+    bus.emit('open-preflight')
   }
 
   function closeDrawer(): void {
     drawerOpen.value = false
+    bus.emit('preflight-close-drawer')
   }
 
   function toggleDrawer(): void {
-    if (drawerOpen.value) {
-      closeDrawer()
-    } else {
-      openDrawer()
-    }
+    bus.emit('open-preflight')
   }
 
   watch(

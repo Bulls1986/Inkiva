@@ -2286,9 +2286,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "Unlocalized Remote Image",
+      "sensitiveSecretTitle": "Suspected Secret or Credential",
+      "sensitivePiiTitle": "Suspected Personal Data",
+      "glossaryTermTitle": "Glossary Term Consistency",
+      "glossaryCjkTitle": "CJK Spacing Rule"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "Ready",
+    "statusTooltip": "Toggle Pre-Publish Preflight Gate",
+    "readOnlyHint": "Read-only file: auto-fix and redaction actions are disabled.",
+    "redactOne": "Redact"
   },
   "saveFailure": {
     "modalTitle": "Unable to Save File",

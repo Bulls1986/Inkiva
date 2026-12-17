@@ -1421,9 +1421,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "未ローカル化のリモート画像",
+      "sensitiveSecretTitle": "機密キーまたは認証情報の疑い",
+      "sensitivePiiTitle": "個人情報の疑い",
+      "glossaryTermTitle": "用語集の表記一貫性",
+      "glossaryCjkTitle": "和欧文間スペース規則"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "準備完了",
+    "statusTooltip": "公開前チェック（Preflight）を切り替え",
+    "readOnlyHint": "読み取り専用ファイルのため、一括修復とマスク処理は無効です。",
+    "redactOne": "マスク"
   },
   "statusBar": {
     "osReadOnlyBadge": "読み取り専用 (OS)",

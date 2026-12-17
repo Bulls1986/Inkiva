@@ -303,7 +303,7 @@ const commands: CommandDescriptor[] = [
       },
       {
         id: 'view.style-linter',
-        description: 'Toggle Offline Style & AI-ism Linter Drawer',
+        description: 'Open Release Preflight Gate & Offline Style Linter',
         execute: async() => {
           bus.emit('open-style-linter')
         }

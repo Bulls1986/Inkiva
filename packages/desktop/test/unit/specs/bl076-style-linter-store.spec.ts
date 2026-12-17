@@ -97,18 +97,35 @@ describe('BL-076 useStyleLinterStore & single-slot drawer exclusivity', () => {
       styleStore.issues.length
     )
 
-    // Opening StyleLinter drawer closes Preflight drawer and vice versa (§10.1)
+    // §10.1 convergence: StyleLinter opens unified PreflightDrawer and feeds issues into it
     await preflightStore.openAndRun()
     expect(preflightStore.drawerOpen).toBe(true)
-    expect(styleStore.drawerOpen).toBe(false)
+    expect(preflightStore.report.warnings.some((i) => i.ruleId === 'style-ai-ism')).toBe(true)
 
-    styleStore.openDrawer()
-    expect(styleStore.drawerOpen).toBe(true)
+    preflightStore.closeDrawer()
     expect(preflightStore.drawerOpen).toBe(false)
 
+    const bus = (await import('@/bus')).default
+    let openPreflightCount = 0
+    const onOpenPreflight = () => {
+      openPreflightCount += 1
+    }
+    bus.on('open-preflight', onOpenPreflight)
+    styleStore.openDrawer()
+    expect(openPreflightCount).toBe(1)
+    bus.off('open-preflight', onOpenPreflight)
+
     await preflightStore.openAndRun()
     expect(preflightStore.drawerOpen).toBe(true)
-    expect(styleStore.drawerOpen).toBe(false)
+
+    const firstStyleIssue = preflightStore.report.warnings.find((i) => i.ignoreKey)
+    expect(firstStyleIssue).toBeTruthy()
+    if (firstStyleIssue) {
+      await preflightStore.ignoreStyleIssue(firstStyleIssue)
+    }
+    expect(
+      preflightStore.report.warnings.some((i) => i.ignoreKey === firstStyleIssue?.ignoreKey)
+    ).toBe(false)
 
     // Disabling clears all decorations
     await styleStore.toggleEnabled(false)

@@ -129,7 +129,6 @@
     <document-export-overlay :controller="documentExportController" />
     <typst-export-dialog />
     <preflight-drawer v-if="preflightDrawerOpen" />
-    <style-linter-drawer v-if="styleLinterDrawerOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -176,7 +175,6 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
-import { useStyleLinterStore } from '@/store/styleLinter'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
@@ -193,7 +191,6 @@ const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchE
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
 const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstExport/TypstExportDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
-const StyleLinterDrawer = defineAsyncComponent(() => import('@/components/styleLinter/StyleLinterDrawer.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
@@ -433,10 +430,8 @@ const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
 }
-const styleLinterStore = useStyleLinterStore()
-const styleLinterDrawerOpen = computed(() => styleLinterStore.drawerOpen)
 const handleOpenStyleLinter = (): void => {
-  styleLinterStore.toggleDrawer()
+  preflightStore.openAndRun().catch(() => undefined)
 }
 
 const documentExportController = initDocumentExportController({

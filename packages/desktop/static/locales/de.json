@@ -1421,9 +1421,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "Nicht lokalisiertes Remote-Bild",
+      "sensitiveSecretTitle": "Verdächtiger Schlüssel oder Zugangsdaten",
+      "sensitivePiiTitle": "Verdächtige personenbezogene Daten",
+      "glossaryTermTitle": "Glossar-Begriffskonsistenz",
+      "glossaryCjkTitle": "CJK-Abstandsregel"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "Bereit",
+    "statusTooltip": "Preflight-Prüfung umschalten",
+    "readOnlyHint": "Schreibgeschützte Datei: Automatische Korrekturen sind deaktiviert.",
+    "redactOne": "Schwärzen"
   },
   "statusBar": {
     "osReadOnlyBadge": "Schreibgeschützt (OS)",

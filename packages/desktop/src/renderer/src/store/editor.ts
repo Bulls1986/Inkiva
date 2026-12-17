@@ -2543,6 +2543,7 @@ export const useEditorStore = defineStore('editor', {
         delete this.durabilityByTabId[file.id]
         this.CLEAR_SAVE_FAILURE_STATE(file.id)
         this.revokeRemoteImageTabSession(file.id)
+        void window.lightboxRedact?.clearTab({ tabId: file.id }).catch(() => undefined)
         codeExecutionOutputs.clearTab(file.id)
         if (file.isEncrypted) {
           void window.documentEncryption?.lockDocument({ tabId: file.id, pathname: file.pathname }).catch(() => undefined)
@@ -2750,6 +2751,7 @@ export const useEditorStore = defineStore('editor', {
         delete this.durabilityByTabId[id]
         this.CLEAR_SAVE_FAILURE_STATE(id)
         this.revokeRemoteImageTabSession(id)
+        void window.lightboxRedact?.clearTab({ tabId: id }).catch(() => undefined)
         codeExecutionOutputs.clearTab(id)
         this.pinnedTabIds = this.pinnedTabIds.filter((tabId) => tabId !== id)
         if (this.currentFile?.id === id) {

@@ -2286,9 +2286,18 @@
       "mixedListMarkersTitle": "无序列表符混用",
       "mixedListMarkersDesc": "建议同级列表统一使用「{expected}」替代混用的「{actual}」。",
       "trailingWhitespaceTitle": "行尾多余尾随空格",
-      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
+      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。",
+      "unlocalizedRemoteImageTitle": "未本地化远端图片",
+      "sensitiveSecretTitle": "疑似敏感密钥或凭证",
+      "sensitivePiiTitle": "疑似个人隐私信息",
+      "glossaryTermTitle": "术语与品牌词一致性",
+      "glossaryCjkTitle": "中英混排空格规范"
     },
-    "fixAll": "一键修复 ({count})"
+    "fixAll": "一键修复 ({count})",
+    "statusReady": "就绪",
+    "statusTooltip": "打开/关闭发布安全闸（Preflight）",
+    "readOnlyHint": "当前为只读模式，已禁用一键修复与敏感脱敏。",
+    "redactOne": "一键脱敏"
   },
   "saveFailure": {
     "modalTitle": "无法保存到原文件",

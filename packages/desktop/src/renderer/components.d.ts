@@ -91,7 +91,6 @@ declare module 'vue' {
     SplitDocumentPane: typeof import('./src/components/editorWithTabs/splitDocumentPane.vue')['default']
     SplitSecondaryEditorPane: typeof import('./src/components/editorWithTabs/SplitSecondaryEditorPane.vue')['default']
     SplitSourcePane: typeof import('./src/components/editorWithTabs/SplitSourcePane.vue')['default']
-    StyleLinterDrawer: typeof import('./src/components/styleLinter/StyleLinterDrawer.vue')['default']
     StyleLinterOverlay: typeof import('./src/components/editorWithTabs/StyleLinterOverlay.vue')['default']
     Tabs: typeof import('./src/components/editorWithTabs/tabs.vue')['default']
     TagsTasksIcon: typeof import('./src/components/icons/TagsTasksIcon.vue')['default']

@@ -172,6 +172,23 @@
         <span class="statusbar-encryption-label">{{ t('encryption.statusPill') }}</span>
       </button>
 
+      <button
+        v-if="currentFile"
+        type="button"
+        class="statusbar-pill statusbar-preflight-pill tabular-nums"
+        :class="[preflightHealthClass, { 'is-active': preflightDrawerOpen }]"
+        data-testid="statusbar-preflight-pill"
+        :aria-pressed="preflightDrawerOpen"
+        :title="preflightBadgeTooltip"
+        @click="togglePreflightDrawer"
+      >
+        <span
+          class="preflight-health-dot"
+          aria-hidden="true"
+        />
+        <span class="statusbar-preflight-label">{{ preflightBadgeLabel }}</span>
+      </button>
+
       <update-status-bar :inline="true" />
 
       <button
@@ -423,6 +440,7 @@ import { useAuthorshipStore } from '@/store/authorship'
 import { usePreferencesStore } from '@/store/preferences'
 import { useProjectStore } from '@/store/project'
 import { useAgentsLintStore } from '@/store/agentsLint'
+import { usePreflightStore } from '@/store/preflight'
 import { useWordGoalStore } from '@/store/wordGoal'
 import { computeWordGoalProgress } from '@shared/wordGoal/wordGoalEngine'
 import type { WordGoalSaveInput } from '@shared/types/wordGoal'
@@ -450,7 +468,48 @@ const authorshipStore = useAuthorshipStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
 const agentsLintStore = useAgentsLintStore()
+const preflightStore = usePreflightStore()
 const wordGoalStore = useWordGoalStore()
+const {
+  drawerOpen: preflightDrawerOpen,
+  errorCount: preflightErrorCount,
+  warningCount: preflightWarningCount
+} = storeToRefs(preflightStore)
+
+const preflightHealthClass = computed(() => {
+  if (preflightErrorCount.value > 0) return 'is-error'
+  if (preflightWarningCount.value > 0) return 'is-warning'
+  return 'is-healthy'
+})
+
+const preflightBadgeLabel = computed(() => {
+  if (preflightErrorCount.value > 0) {
+    return t('preflight.badgeErrors', { count: preflightErrorCount.value })
+  }
+  if (preflightWarningCount.value > 0) {
+    return t('preflight.badgeWarnings', { count: preflightWarningCount.value })
+  }
+  return t('preflight.statusReady')
+})
+
+const preflightBadgeTooltip = computed(() => {
+  const base = t('preflight.statusTooltip')
+  if (preflightErrorCount.value > 0) {
+    return `${base} · ${t('preflight.badgeErrors', { count: preflightErrorCount.value })}`
+  }
+  if (preflightWarningCount.value > 0) {
+    return `${base} · ${t('preflight.badgeWarnings', { count: preflightWarningCount.value })}`
+  }
+  return `${base} · ${t('preflight.statusReady')}`
+})
+
+const togglePreflightDrawer = (): void => {
+  if (preflightDrawerOpen.value) {
+    preflightStore.closeDrawer()
+  } else {
+    preflightStore.openAndRun().catch(() => undefined)
+  }
+}
 const { popoverOpen: wordGoalPopoverOpen } = storeToRefs(wordGoalStore)
 const {
   badgeVisible: agentsLintBadgeVisible,
@@ -1695,6 +1754,44 @@ onBeforeUnmount(() => {
 
 @media (max-width: 550px) {
   .word-goal-pct {
+    display: none;
+  }
+}
+
+.statusbar-preflight-pill {
+  gap: 5px;
+  font-size: 11px;
+}
+
+.statusbar-preflight-pill:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.statusbar-preflight-pill.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  border-color: var(--color-accent-focus);
+}
+
+.preflight-health-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-success);
+}
+
+.statusbar-preflight-pill.is-warning .preflight-health-dot {
+  background: var(--color-warning);
+}
+
+.statusbar-preflight-pill.is-error .preflight-health-dot {
+  background: var(--color-danger);
+}
+
+@media (max-width: 680px) {
+  .statusbar-preflight-label {
     display: none;
   }
 }
