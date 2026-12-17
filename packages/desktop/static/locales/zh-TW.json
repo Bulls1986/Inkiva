@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
-      "bookExport": "合併匯出為單本（PDF / EPUB）…"
+      "bookExport": "合併匯出為單本（PDF / EPUB）…",
+      "clipWebPage": "網頁剪藏為 Markdown…"
     },
     "edit": {
       "edit": "編輯",
@@ -848,7 +849,8 @@
       "exportFileDocx": "匯出為 Word (.docx)",
       "exportFileOdt": "匯出為 OpenDocument (.odt)",
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
-      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…"
+      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
+      "clipWebPage": "檔案: 從網頁剪藏為乾淨 Markdown…"
     },
     "edit": {
       "undo": "復原",
@@ -1216,5 +1218,25 @@
       "close": "關閉",
       "exportButton": "匯出單本…"
     }
+  },
+  "webClipper": {
+    "title": "從網頁剪藏為乾淨 Markdown",
+    "urlLabel": "公開網頁網址（僅支援 http:// 或 https://）",
+    "urlHint": "僅擷取公開靜態內文，不內嵌無頭瀏覽器；透過 ssrfGuard 自動攔截 file:// 與內網/本機位址。",
+    "localizeImages": "自動轉存內文圖片至本機資產目錄",
+    "localizeImagesSub": "關閉時保留原始外鏈，避免冗餘落盤",
+    "includeFrontmatter": "寫入來源 Frontmatter 中繼資料",
+    "includeFrontmatterSub": "自動記錄 title、source_url 與 clipped_at",
+    "fetchingTitle": "正在擷取內文並清理為 Markdown…",
+    "offlineTitle": "離線零外連模式（BL-057）已開啟",
+    "offlineGuard": "離線模式已開啟，是否允許向 {host} 發起本次剪藏？",
+    "allowOnce": "允許本次剪藏",
+    "cancel": "取消",
+    "errorTitle": "擷取被攔截或失敗（{code}）",
+    "genericError": "無法剪藏此網址。",
+    "footerNote": "剪藏結果將開啟為未儲存新草稿，絕不覆蓋目前文件",
+    "clipButton": "擷取並轉為 Markdown",
+    "partialImagesTitle": "部分圖片未能轉存本機",
+    "partialImagesMessage": "共 {count} 張圖片保留了原始外鏈。"
   }
 }

@@ -90,5 +90,6 @@ declare module 'vue' {
     TreeVirtualized: typeof import('./src/components/sideBar/treeVirtualized.vue')['default']
     UpdateCard: typeof import('./src/components/updater/UpdateCard.vue')['default']
     UpdateStatusBar: typeof import('./src/components/updater/UpdateStatusBar.vue')['default']
+    WebClipperDialog: typeof import('./src/components/webClipper/WebClipperDialog.vue')['default']
   }
 }

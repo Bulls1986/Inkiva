@@ -19,6 +19,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.open-folder': 'commands.file.openFolder',
   'file.quick-open': 'commands.file.quickOpen',
   'file.import-file': 'commands.file.importFile',
+  'file.clip-web-page': 'commands.file.clipWebPage',
 
   // File save and export
   'file.save': 'commands.file.save',

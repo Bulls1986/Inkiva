@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Archivo portátil (.zip)...",
-      "bookExport": "Combinar y exportar libro (PDF / EPUB)…"
+      "bookExport": "Combinar y exportar libro (PDF / EPUB)…",
+      "clipWebPage": "Recortar página web…"
     },
     "edit": {
       "edit": "Editar",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Exportar como Word (.docx)",
       "exportFileOdt": "Exportar como OpenDocument (.odt)",
       "exportFilePortableZip": "Exportar como archivo portátil (.zip)",
-      "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…"
+      "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…",
+      "clipWebPage": "Archivo: Recortar página web a Markdown…"
     },
     "edit": {
       "undo": "Deshacer",
@@ -1216,5 +1218,25 @@
       "close": "Cerrar",
       "exportButton": "Exportar libro…"
     }
+  },
+  "webClipper": {
+    "title": "Recortar página web a Markdown limpio",
+    "urlLabel": "URL web pública (solo http:// o https://)",
+    "urlHint": "Obtiene contenido estático sin navegador headless; ssrfGuard bloquea file:// y direcciones privadas/loopback.",
+    "localizeImages": "Descargar imágenes en línea a la carpeta local de recursos",
+    "localizeImagesSub": "Desactivar para conservar enlaces remotos sin escrituras en disco",
+    "includeFrontmatter": "Incluir metadatos Frontmatter de origen",
+    "includeFrontmatterSub": "Registra title, source_url y clipped_at",
+    "fetchingTitle": "Obteniendo artículo y limpiando Markdown…",
+    "offlineTitle": "Modo sin conexión (BL-057) activo",
+    "offlineGuard": "El modo sin conexión está activo. ¿Permitir un recorte único desde {host}?",
+    "allowOnce": "Permitir esta vez",
+    "cancel": "Cancelar",
+    "errorTitle": "Recorte bloqueado o fallido ({code})",
+    "genericError": "No se pudo recortar esta URL.",
+    "footerNote": "El resultado se abre como un borrador nuevo y nunca sobrescribe el documento actual",
+    "clipButton": "Recortar a Markdown",
+    "partialImagesTitle": "Algunas imágenes no se descargaron",
+    "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original."
   }
 }

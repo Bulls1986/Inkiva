@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Taşınabilir Arşiv (.zip)...",
-      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
+      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
+      "clipWebPage": "Web Sayfasını Kırp…"
     },
     "edit": {
       "edit": "Düzen",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Word (.docx) olarak dışa aktar",
       "exportFileOdt": "OpenDocument (.odt) olarak dışa aktar",
       "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar",
-      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
+      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
+      "clipWebPage": "Dosya: Web Sayfasını Markdown’a Kırp…"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1216,5 +1218,25 @@
       "close": "Kapat",
       "exportButton": "Kitabı Dışa Aktar…"
     }
+  },
+  "webClipper": {
+    "title": "Web Sayfasını Temiz Markdown’a Kırp",
+    "urlLabel": "Herkese açık Web URL’si (yalnızca http:// veya https://)",
+    "urlHint": "Başsız tarayıcı olmadan statik içeriği alır; ssrfGuard file:// ve yerel ağ adreslerini engeller.",
+    "localizeImages": "Satır içi görselleri yerel varlık klasörüne indir",
+    "localizeImagesSub": "Uzak bağlantıları korumak için kapalı tutun",
+    "includeFrontmatter": "Kaynak Frontmatter meta verilerini ekle",
+    "includeFrontmatterSub": "title, source_url ve clipped_at kaydeder",
+    "fetchingTitle": "İçerik alınıyor ve Markdown temizleniyor…",
+    "offlineTitle": "Çevrimdışı Gizlilik Modu (BL-057) Etkin",
+    "offlineGuard": "Çevrimdışı mod etkin. {host} için tek seferlik kırpmaya izin verilsin mi?",
+    "allowOnce": "Bir Kez İzin Ver",
+    "cancel": "İptal",
+    "errorTitle": "Kırpma Engellendi veya Başarısız ({code})",
+    "genericError": "Bu URL kırpılamadı.",
+    "footerNote": "Sonuç yeni kaydedilmemiş taslak olarak açılır ve etkin belgeyi asla ezmez",
+    "clipButton": "Kırp ve Markdown’a Dönüştür",
+    "partialImagesTitle": "Bazı görseller indirilemedi",
+    "partialImagesMessage": "{count} görsel özgün uzak URL’sini korudu."
   }
 }

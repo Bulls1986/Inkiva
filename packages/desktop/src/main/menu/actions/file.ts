@@ -1062,6 +1062,10 @@ export const openBookExport = (win: Win): void => {
   if (win?.webContents) win.webContents.send('mt::open-book-export')
 }
 
+export const openWebClipper = (win: Win): void => {
+  if (win?.webContents) win.webContents.send('mt::open-web-clipper')
+}
+
 export const newBlankTab = (win: Win): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::new-untitled-tab')
