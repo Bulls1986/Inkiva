@@ -27,6 +27,7 @@ declare module 'vue' {
     DocumentIntelligence: typeof import('./src/components/sideBar/documentIntelligence.vue')['default']
     Editor: typeof import('./src/components/editorWithTabs/editor.vue')['default']
     EditorAuthorshipOverlay: typeof import('./src/components/editorWithTabs/EditorAuthorshipOverlay.vue')['default']
+    EditorEmbedOverlay: typeof import('./src/components/editorWithTabs/EditorEmbedOverlay.vue')['default']
     EditorGutterOverlay: typeof import('./src/components/editorWithTabs/EditorGutterOverlay.vue')['default']
     EditorInlineDiagnosticsOverlay: typeof import('./src/components/editorWithTabs/EditorInlineDiagnosticsOverlay.vue')['default']
     EditorStatusBar: typeof import('./src/components/statusBar/EditorStatusBar.vue')['default']
@@ -64,6 +65,7 @@ declare module 'vue' {
     InlineLinkAutocomplete: typeof import('./src/components/editorWithTabs/InlineLinkAutocomplete.vue')['default']
     LatexCompletionOverlay: typeof import('./src/components/editorWithTabs/LatexCompletionOverlay.vue')['default']
     LinkIcon: typeof import('./src/components/icons/LinkIcon.vue')['default']
+    LinkRefactorDialog: typeof import('./src/components/linkRefactor/LinkRefactorDialog.vue')['default']
     LinksHistoryIcon: typeof import('./src/components/icons/LinksHistoryIcon.vue')['default']
     Loading: typeof import('./src/components/loading/index.vue')['default']
     LockedDocumentPlaceholder: typeof import('./src/components/encryption/LockedDocumentPlaceholder.vue')['default']
@@ -100,8 +102,10 @@ declare module 'vue' {
     TreeFolder: typeof import('./src/components/sideBar/treeFolder.vue')['default']
     TreeOpenedTab: typeof import('./src/components/sideBar/treeOpenedTab.vue')['default']
     TreeVirtualized: typeof import('./src/components/sideBar/treeVirtualized.vue')['default']
+    TypstExportDialog: typeof import('./src/components/typstExport/TypstExportDialog.vue')['default']
     UpdateCard: typeof import('./src/components/updater/UpdateCard.vue')['default']
     UpdateStatusBar: typeof import('./src/components/updater/UpdateStatusBar.vue')['default']
     WebClipperDialog: typeof import('./src/components/webClipper/WebClipperDialog.vue')['default']
+    WordGoalPopover: typeof import('./src/components/statusBar/WordGoalPopover.vue')['default']
   }
 }

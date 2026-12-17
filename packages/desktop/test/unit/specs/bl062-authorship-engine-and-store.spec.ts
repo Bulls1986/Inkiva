@@ -171,4 +171,50 @@ describe('BL-062 authorship engine & zero-pollution sidecar persistence', () => 
     const parsedJson = JSON.parse(jsonReport.content) as { summary: { aiChars: number } }
     expect(parsedJson.summary.aiChars).toBeGreaterThan(0)
   })
+
+  it('isolates BL-075 encrypted paths from reading or writing authorship sidecars', async() => {
+    const { createAuthorshipStore, isValidAuthorshipRecord } = await import(
+      'main_renderer/documentState/authorshipStore'
+    )
+    const { createAtomicUserDataSidecarStore } = await import(
+      'main_renderer/documentState/sidecarMetadataStore'
+    )
+    const { documentEncryptionSessions } = await import(
+      'main_renderer/encryption/encryptionSessionStore'
+    )
+
+    const userDataDir = makeTempDir()
+    const docDir = makeTempDir()
+    const secretPath = path.join(docDir, 'secret.md')
+    fs.writeFileSync(secretPath, 'INKIVA-ENC-v1\n', 'utf8')
+    const resolvedSecretPath = fs.realpathSync(secretPath)
+    documentEncryptionSessions.markEncryptedPath(resolvedSecretPath)
+
+    try {
+      const sidecar = createAtomicUserDataSidecarStore({
+        filePath: path.join(userDataDir, 'authorship-v1.json'),
+        version: 1,
+        maxEntries: 200,
+        validateEntry: isValidAuthorshipRecord
+      })
+      const store = createAuthorshipStore({ store: sidecar, now: () => 999 })
+      const segments = [
+        {
+          id: 'enc-1',
+          source: 'ai' as const,
+          startLine: 1,
+          endLine: 1,
+          charCount: 10,
+          lineHashes: ['hash'],
+          updatedAt: 999
+        }
+      ]
+      expect(await store.save(secretPath, { segments, companionEnabled: true })).toBeNull()
+      expect(store.saveSync(secretPath, { segments, companionEnabled: true })).toBe(false)
+      expect(await store.load(secretPath)).toBeNull()
+      expect(fs.existsSync(path.join(docDir, '.inkiva-authorship.json'))).toBe(false)
+    } finally {
+      documentEncryptionSessions.unmarkEncryptedPath(resolvedSecretPath)
+    }
+  })
 })

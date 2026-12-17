@@ -38,7 +38,11 @@
       "encryptDocument": "Chiffrer le document…",
       "lockDocument": "Verrouiller maintenant",
       "changePassword": "Modifier le mot de passe…",
-      "removeEncryption": "Supprimer le chiffrement…"
+      "removeEncryption": "Supprimer le chiffrement…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Édition",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "Importer ou ouvrir",
-    "description": "Glissez-déposez ici pour importer votre contenu dans Inkiva"
+    "description": "Glissez-déposez ici pour importer votre contenu dans Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Préférences",
@@ -708,7 +713,7 @@
         "scriptConfigSaved": "Configuration du script enregistrée",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Commande CLI personnalisée",
+          "cliScript": "Script CLI",
           "piclist": "PicList (CLI / Serveur HTTP)"
         },
         "pleaseInstall": "Veuillez installer",
@@ -927,7 +932,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Fichier : Importer TextBundle / TextPack...",
+      "exportFileTextBundle": "Exporter en TextBundle (.textbundle)",
+      "exportFileTextPack": "Exporter en TextPack (.textpack)",
+      "exportFileTypstPdf": "Exporter en PDF (Typst)"
     },
     "edit": {
       "undo": "Annuler",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Archive portable (.zip)"
+      "portableZip": "Archive portable (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exportation {format}...",
@@ -1306,6 +1317,29 @@
       "cancel": "Annuler",
       "close": "Fermer",
       "exportButton": "Exporter le livre…"
+    },
+    "typstPdf": {
+      "title": "Exporter en PDF Typst",
+      "cliMissing": "CLI typst locale introuvable (PATH ou INKIVA_TYPST).",
+      "templateLabel": "Modèle",
+      "templates": {
+        "clean": "Épuré",
+        "academic": "Académique",
+        "whitepaper": "Livre blanc"
+      },
+      "templateDesc": {
+        "clean": "Sans-serif équilibré",
+        "academic": "Numéroté & serif",
+        "whitepaper": "Rapport technique"
+      },
+      "paperSizeLabel": "Format de papier",
+      "marginLabel": "Marges",
+      "marginNormal": "Normales",
+      "marginCompact": "Compactes",
+      "exportBtn": "Exporter en PDF…",
+      "exportingBtn": "Exportation…",
+      "toastSuccess": "PDF exporté via Typst",
+      "exportFailed": "Échec de l’export PDF Typst"
     }
   },
   "webClipper": {
@@ -1539,5 +1573,47 @@
     "capsuleRatio": "Humain {human}% · IA {ai}%",
     "capsuleTooltip": "Afficher/masquer la traçabilité d’écriture",
     "toggleCommand": "Affichage : Basculer la traçabilité d’écriture"
+  },
+  "linkRefactor": {
+    "title": "Mettre à jour les liens relatifs",
+    "summary": "{files} documents · {links} liens",
+    "selectAll": "Tout sélectionner",
+    "matchCount": "{count} liens",
+    "safetyBanner": "Un instantané d'historique local sera créé avant l'écriture de chaque document concerné ; seuls les chemins de liens sont modifiés.",
+    "cancel": "Annuler",
+    "moveOnly": "Déplacer uniquement (conserver les liens)",
+    "updateAll": "Mettre à jour les liens sélectionnés ({count})",
+    "applying": "Mise à jour...",
+    "toastUpdated": "{links} liens relatifs mis à jour dans {files} documents",
+    "toastPartialSkipped": "{links} liens relatifs mis à jour dans {files} documents ({skipped} ignorés)",
+    "toastFailed": "Échec de la mise à jour des liens relatifs"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "Intégré",
+    "openSource": "Ouvrir la source",
+    "toggleCollapse": "Réduire / développer l’aperçu intégré",
+    "reload": "Recharger",
+    "missing": "Fichier intégré introuvable : {path}",
+    "outsideWorkspace": "Chemin hors espace de travail bloqué : {path}",
+    "tooLarge": "Le fichier intégré dépasse la limite de 2 Mo : {path}",
+    "cycle": "Inclusion circulaire bloquée : {chain}",
+    "maxDepth": "Profondeur d’imbrication maximale ({max}) atteinte"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importé",
+    "importSuccessMessage": "\"{name}\" ouvert ({count} images locales restaurées).",
+    "importFailureTitle": "Échec de l’import TextBundle",
+    "importFailureMessage": "Impossible d’importer le fichier TextBundle / TextPack sélectionné."
   }
 }

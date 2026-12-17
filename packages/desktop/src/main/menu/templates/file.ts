@@ -220,6 +220,13 @@ export default function(
       }
     },
     {
+      id: 'importTextBundleMenuItem',
+      label: t('menu.file.importTextBundle'),
+      click(_menuItem, browserWindow) {
+        void actions.importTextBundle((browserWindow as BrowserWindow | undefined) ?? null)
+      }
+    },
+    {
       id: 'clipWebPageMenuItem',
       label: t('menu.file.clipWebPage'),
       click(_menuItem, browserWindow) {
@@ -240,6 +247,13 @@ export default function(
           accelerator: keybindings.getAccelerator('file.export-file.pdf') ?? undefined,
           click(_menuItem, browserWindow) {
             actions.exportFile(browserWindow as BrowserWindow | undefined, 'pdf')
+          }
+        },
+        {
+          id: 'exportTypstPdfMenuItem',
+          label: t('menu.file.exportTypstPdf'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'typstPdf')
           }
         },
         {
@@ -291,6 +305,20 @@ export default function(
           label: t('menu.file.exportPortableZip'),
           click(_menuItem, browserWindow) {
             actions.exportFile(browserWindow as BrowserWindow | undefined, 'portableZip')
+          }
+        },
+        {
+          id: 'exportTextBundleMenuItem',
+          label: t('menu.file.exportTextBundle'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'textbundle')
+          }
+        },
+        {
+          id: 'exportTextPackMenuItem',
+          label: t('menu.file.exportTextPack'),
+          click(_menuItem, browserWindow) {
+            actions.exportFile(browserWindow as BrowserWindow | undefined, 'textpack')
           }
         },
         {

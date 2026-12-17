@@ -38,7 +38,11 @@
       "encryptDocument": "Dokument verschlüsseln…",
       "lockDocument": "Jetzt sperren",
       "changePassword": "Dokumentpasswort ändern…",
-      "removeEncryption": "Verschlüsselung entfernen…"
+      "removeEncryption": "Verschlüsselung entfernen…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "Importieren oder öffnen",
-    "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren"
+    "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Einstellungen",
@@ -708,7 +713,7 @@
         "scriptConfigSaved": "Skriptkonfiguration gespeichert",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Benutzerdefinierter CLI-Befehl",
+          "cliScript": "CLI-Skript",
           "piclist": "PicList (CLI / HTTP-Server)"
         },
         "pleaseInstall": "Bitte installieren",
@@ -927,7 +932,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Datei: TextBundle / TextPack importieren...",
+      "exportFileTextBundle": "Als TextBundle (.textbundle) exportieren",
+      "exportFileTextPack": "Als TextPack (.textpack) exportieren",
+      "exportFileTypstPdf": "Als PDF (Typst) exportieren"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portables Archiv (.zip)"
+      "portableZip": "Portables Archiv (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} wird exportiert...",
@@ -1306,6 +1317,29 @@
       "cancel": "Abbrechen",
       "close": "Schließen",
       "exportButton": "Buch exportieren…"
+    },
+    "typstPdf": {
+      "title": "Typst-PDF exportieren",
+      "cliMissing": "Lokale typst-CLI nicht gefunden (PATH oder INKIVA_TYPST).",
+      "templateLabel": "Vorlage",
+      "templates": {
+        "clean": "Schlicht",
+        "academic": "Akademisch",
+        "whitepaper": "Whitepaper"
+      },
+      "templateDesc": {
+        "clean": "Klare Sans-Serif",
+        "academic": "Nummeriert & Serif",
+        "whitepaper": "Technischer Bericht"
+      },
+      "paperSizeLabel": "Papierformat",
+      "marginLabel": "Seitenränder",
+      "marginNormal": "Normal",
+      "marginCompact": "Kompakt",
+      "exportBtn": "PDF exportieren…",
+      "exportingBtn": "Exportiere…",
+      "toastSuccess": "PDF über Typst exportiert",
+      "exportFailed": "Typst-PDF-Export fehlgeschlagen"
     }
   },
   "webClipper": {
@@ -1539,5 +1573,47 @@
     "capsuleRatio": "Mensch {human}% · KI {ai}%",
     "capsuleTooltip": "Autorschaftsprüfung umschalten",
     "toggleCommand": "Ansicht: Autorschaftsprüfung umschalten"
+  },
+  "linkRefactor": {
+    "title": "Relative Links aktualisieren",
+    "summary": "{files} Dokumente · {links} Links",
+    "selectAll": "Alle auswählen",
+    "matchCount": "{count} Treffer",
+    "safetyBanner": "Vor dem Schreiben wird für jedes betroffene Dokument ein lokaler Verlaufs-Snapshot erstellt; nur Linkpfade werden geändert.",
+    "cancel": "Abbrechen",
+    "moveOnly": "Nur verschieben (Links behalten)",
+    "updateAll": "Ausgewählte Links aktualisieren ({count})",
+    "applying": "Wird aktualisiert...",
+    "toastUpdated": "{links} relative Links in {files} Dokumenten aktualisiert",
+    "toastPartialSkipped": "{links} relative Links in {files} Dokumenten aktualisiert ({skipped} übersprungen)",
+    "toastFailed": "Relative Links konnten nicht aktualisiert werden"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "Eingebettet",
+    "openSource": "Quelle öffnen",
+    "toggleCollapse": "Eingebettete Vorschau ein-/ausklappen",
+    "reload": "Neu laden",
+    "missing": "Eingebettete Datei nicht gefunden: {path}",
+    "outsideWorkspace": "Pfad außerhalb des Arbeitsbereichs blockiert: {path}",
+    "tooLarge": "Eingebettete Datei überschreitet das 2-MB-Limit: {path}",
+    "cycle": "Zirkuläre Einbettung blockiert: {chain}",
+    "maxDepth": "Maximale Verschachtelungstiefe ({max}) für Einbettungen erreicht"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importiert",
+    "importSuccessMessage": "\"{name}\" geöffnet ({count} lokale Bilder wiederhergestellt).",
+    "importFailureTitle": "TextBundle-Import fehlgeschlagen",
+    "importFailureMessage": "Ausgewähltes TextBundle / TextPack konnte nicht importiert werden."
   }
 }

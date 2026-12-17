@@ -38,7 +38,11 @@
       "encryptDocument": "ドキュメントを暗号化…",
       "lockDocument": "今すぐロック",
       "changePassword": "パスワードを変更…",
-      "removeEncryption": "暗号化を解除…"
+      "removeEncryption": "暗号化を解除…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "編集",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "インポートまたは開く",
-    "description": "ここにドラッグしてInkivaにコンテンツをインポート"
+    "description": "ここにドラッグしてInkivaにコンテンツをインポート",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "環境設定",
@@ -708,7 +713,7 @@
         "scriptConfigSaved": "スクリプト設定が保存されました",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "カスタム CLI コマンド",
+          "cliScript": "CLIスクリプト",
           "piclist": "PicList (CLI / HTTP サーバー)"
         },
         "pleaseInstall": "インストールしてください",
@@ -927,7 +932,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "ファイル: TextBundle / TextPack をインポート...",
+      "exportFileTextBundle": "TextBundle (.textbundle) としてエクスポート",
+      "exportFileTextPack": "TextPack (.textpack) としてエクスポート",
+      "exportFileTypstPdf": "PDF (Typst) としてエクスポート"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "ポータブルアーカイブ (.zip)"
+      "portableZip": "ポータブルアーカイブ (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} をエクスポート中...",
@@ -1306,6 +1317,29 @@
       "cancel": "キャンセル",
       "close": "閉じる",
       "exportButton": "1冊として書き出す…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF エクスポート",
+      "cliMissing": "ローカルの typst CLI が見つかりません（PATH または INKIVA_TYPST）。",
+      "templateLabel": "テンプレート",
+      "templates": {
+        "clean": "シンプル",
+        "academic": "学術論文",
+        "whitepaper": "技術白書"
+      },
+      "templateDesc": {
+        "clean": "読みやすいサンセリフ",
+        "academic": "章番号付きセリフ体",
+        "whitepaper": "技術レポート構成"
+      },
+      "paperSizeLabel": "用紙サイズ",
+      "marginLabel": "余白",
+      "marginNormal": "標準",
+      "marginCompact": "狭め",
+      "exportBtn": "PDF をエクスポート…",
+      "exportingBtn": "エクスポート中…",
+      "toastSuccess": "Typst で PDF をエクスポートしました",
+      "exportFailed": "Typst PDF エクスポートに失敗しました"
     }
   },
   "webClipper": {
@@ -1539,5 +1573,47 @@
     "capsuleRatio": "人 {human}% · AI {ai}%",
     "capsuleTooltip": "執筆来歴レビューを切り替え",
     "toggleCommand": "表示: 執筆来歴レビューを切り替え"
+  },
+  "linkRefactor": {
+    "title": "相対リンクを更新",
+    "summary": "{files} 件のドキュメント · {links} 件のリンク",
+    "selectAll": "すべて選択",
+    "matchCount": "{count} 件",
+    "safetyBanner": "書き込み前に各ドキュメントのローカル履歴スナップショットを自動作成し、リンクパスのみを更新します。",
+    "cancel": "キャンセル",
+    "moveOnly": "移動のみ（リンクは維持）",
+    "updateAll": "選択したリンクを更新 ({count})",
+    "applying": "更新中...",
+    "toastUpdated": "{files} 件のドキュメントで {links} 件の相対リンクを更新しました",
+    "toastPartialSkipped": "{files} 件のドキュメントで {links} 件の相対リンクを更新しました（{skipped} 件スキップ）",
+    "toastFailed": "相対リンクの更新に失敗しました"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "埋め込み",
+    "openSource": "ソースを開く",
+    "toggleCollapse": "埋め込みプレビューを折りたたむ / 展開",
+    "reload": "再読み込み",
+    "missing": "埋め込みファイルが見つかりません: {path}",
+    "outsideWorkspace": "ワークスペース外のパスをブロックしました: {path}",
+    "tooLarge": "埋め込みファイルが 2 MB の上限を超えています: {path}",
+    "cycle": "循環埋め込みをブロックしました: {chain}",
+    "maxDepth": "埋め込みの最大ネスト深度 ({max}) に達しました"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle をインポートしました",
+    "importSuccessMessage": "「{name}」を開きました（ローカル画像 {count} 枚を復元）。",
+    "importFailureTitle": "TextBundle のインポートに失敗しました",
+    "importFailureMessage": "選択した TextBundle / TextPack をインポートできませんでした。"
   }
 }

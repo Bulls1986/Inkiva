@@ -8,10 +8,12 @@ import {
   type AuthorshipExportReportResult,
   type AuthorshipSaveInput
 } from '@shared/types/authorship'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import {
   buildProvenanceReport,
   getAuthorshipStore
 } from '../documentState/authorshipStore'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 
 export const registerAuthorshipHandlers = (): void => {
   const store = getAuthorshipStore()
@@ -41,6 +43,18 @@ export const registerAuthorshipHandlers = (): void => {
   ipcMain.handle(
     AUTHORSHIP_CHANNELS.exportReport,
     async(event, request: AuthorshipExportReportRequest): Promise<AuthorshipExportReportResult> => {
+      if (
+        isEncryptedDocumentContent(request.markdown) ||
+        (request.filePath && documentEncryptionSessions.isEncryptedPath(request.filePath))
+      ) {
+        return {
+          ok: false,
+          canceled: false,
+          format: request.format,
+          content: '',
+          error: 'Authorship report export is blocked for encrypted documents.'
+        }
+      }
       const report = buildProvenanceReport({
         filePath: request.filePath,
         markdown: request.markdown,

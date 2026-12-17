@@ -10,6 +10,7 @@ import type {
   AuthorshipSource
 } from '@shared/types/authorship'
 import { computeAuthorshipSummary } from '@shared/authorship/authorshipEngine'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import {
   createAtomicUserDataSidecarStore,
   type SidecarMetadataStore
@@ -177,7 +178,7 @@ export function createAuthorshipStore(deps: AuthorshipStoreDeps) {
     async load(pathname: string | null | undefined): Promise<AuthorshipSidecarRecord | null> {
       if (!pathname) return null
       const key = await normalizeAuthorshipDocKey(pathname)
-      if (!key) return null
+      if (!key || documentEncryptionSessions.isEncryptedPath(key)) return null
       const existing = await store.get(key)
       if (existing) {
         return {
@@ -204,7 +205,7 @@ export function createAuthorshipStore(deps: AuthorshipStoreDeps) {
     ): Promise<AuthorshipSidecarRecord | null> {
       if (!pathname) return null
       const key = await normalizeAuthorshipDocKey(pathname)
-      if (!key) return null
+      if (!key || documentEncryptionSessions.isEncryptedPath(key)) return null
       const companionEnabled = Boolean(input?.companionEnabled)
       const entry: AuthorshipSidecarRecord = {
         segments: sanitizeSegments(input?.segments ?? []),
@@ -221,7 +222,7 @@ export function createAuthorshipStore(deps: AuthorshipStoreDeps) {
     saveSync(pathname: string | null | undefined, input: AuthorshipSaveInput): boolean {
       if (!pathname) return false
       const key = normalizeAuthorshipDocKeySync(pathname)
-      if (!key) return false
+      if (!key || documentEncryptionSessions.isEncryptedPath(key)) return false
       const entry: AuthorshipSidecarRecord = {
         segments: sanitizeSegments(input?.segments ?? []),
         companionEnabled: Boolean(input?.companionEnabled),

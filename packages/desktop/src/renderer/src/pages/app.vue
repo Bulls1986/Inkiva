@@ -72,6 +72,7 @@
     <book-export-dialog />
     <web-clipper-dialog />
     <assets-rename-dialog />
+    <link-refactor-dialog v-if="linkRefactorStore.dialogVisible" />
     <image-rename-prompt-dialog />
     <import-modal />
     <batch-replace-confirm-modal />
@@ -126,6 +127,7 @@
       @create="handleCreateFromTemplate"
     />
     <document-export-overlay :controller="documentExportController" />
+    <typst-export-dialog />
     <preflight-drawer v-if="preflightDrawerOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
@@ -173,6 +175,7 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
+import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -186,6 +189,7 @@ const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
 const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
+const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstExport/TypstExportDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
@@ -196,6 +200,9 @@ const Rename = defineAsyncComponent(() => import('@/components/rename/index.vue'
 const Toc = defineAsyncComponent(() => import('@/components/sideBar/toc.vue'))
 const AssetsRenameDialog = defineAsyncComponent(
   () => import('@/components/rename/AssetsRenameDialog.vue')
+)
+const LinkRefactorDialog = defineAsyncComponent(
+  () => import('@/components/linkRefactor/LinkRefactorDialog.vue')
 )
 const ImageRenamePromptDialog = defineAsyncComponent(
   () => import('@/components/rename/ImageRenamePromptDialog.vue')
@@ -417,6 +424,7 @@ const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
+const linkRefactorStore = useLinkRefactorStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {

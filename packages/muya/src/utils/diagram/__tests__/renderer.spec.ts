@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loadRenderer = vi.fn();
@@ -17,7 +17,7 @@ const { renderDiagram } = await import('../renderer');
 
 function options(
     target: HTMLElement,
-    type: 'mermaid' | 'plantuml' | 'vega-lite' | 'flowchart' | 'sequence',
+    type: 'mermaid' | 'plantuml' | 'd2' | 'typst' | 'vega-lite' | 'flowchart' | 'sequence',
     code = '{}',
 ) {
     return {
@@ -145,5 +145,26 @@ describe('renderDiagram adapter', () => {
             expect(target.querySelector('.mu-diagram-fallback')?.getAttribute('data-diagram-type')).toBe(type);
             expect(target.querySelector('.mu-diagram-fallback-source code')?.textContent).toBe('A->B: hi');
         }
+    });
+
+    it('renders typst via externalDiagramRenderer with sanitization and missing-CLI banner fallback', async () => {
+        const targetOk = document.createElement('div');
+        const resOk = await renderDiagram({
+            ...options(targetOk, 'typst', '= Hello'),
+            externalDiagramRenderer: async () => ({
+                status: 'ok',
+                svg: '<svg width="120" height="40"><script>alert(1)</script><rect width="10" height="10"/></svg>',
+            }),
+        });
+        resOk.commit?.();
+        expect(targetOk.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 120 40');
+        expect(targetOk.querySelector('script')).toBeNull();
+
+        const targetMissing = document.createElement('div');
+        const resMissing = await renderDiagram(options(targetMissing, 'typst', '= Hello'));
+        resMissing.commit?.();
+        const banner = targetMissing.querySelector('.mu-diagram-cli-banner');
+        expect(banner?.getAttribute('data-diagram-cli')).toBe('typst');
+        expect(targetMissing.querySelector('.mu-diagram-cli-install')?.getAttribute('data-install-url')).toContain('typst.app');
     });
 });

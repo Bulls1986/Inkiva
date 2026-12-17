@@ -25,6 +25,7 @@ import { registerViewStateHandlers } from './viewState'
 import { registerCssSnippetsHandlers } from './cssSnippets'
 import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
+import { registerTextBundleHandlers } from './textBundle'
 import { registerImageLocalizeHandlers } from './imageLocalize'
 import { registerTemplatesHandlers } from './templates'
 import { registerCitationHandlers } from './citation'
@@ -35,8 +36,12 @@ import { registerAuthorshipHandlers } from './authorship'
 import { registerBookExportHandlers } from './bookExport'
 import { registerPreflightHandlers } from './preflight'
 import { registerWebClipperHandlers } from './webClipper'
+import { registerLinkRefactorHandlers } from './linkRefactor'
+import { registerWordGoalHandlers } from './wordGoal'
 import { registerDiagramCliHandlers } from './diagramCli'
 import { registerLanguageToolHandlers } from './languagetool'
+import { registerEmbedHandlers } from './embed'
+import { registerTypstExportHandlers } from './typstExport'
 import { registerEncryptionHandlers } from './encryption'
 
 export const registerSandboxIpcHandlers = (): void => {
@@ -68,6 +73,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerImageExportHandlers()
   registerImageLocalizeHandlers()
   registerDocumentExportHandlers()
+  registerTextBundleHandlers()
   registerTemplatesHandlers()
   registerCitationHandlers()
   registerTagsTasksHandlers()
@@ -77,7 +83,11 @@ export const registerSandboxIpcHandlers = (): void => {
   registerBookExportHandlers()
   registerPreflightHandlers()
   registerWebClipperHandlers()
+  registerLinkRefactorHandlers()
+  registerWordGoalHandlers()
   registerDiagramCliHandlers()
   registerLanguageToolHandlers()
+  registerEmbedHandlers()
+  registerTypstExportHandlers()
   registerEncryptionHandlers()
 }

@@ -1,4 +1,4 @@
-export type DocumentExportFormat = 'docx' | 'odt' | 'portableZip'
+export type DocumentExportFormat = 'docx' | 'odt' | 'portableZip' | 'textbundle' | 'textpack'
 
 export type DocumentExportErrorCode =
   | 'pandoc-missing'

@@ -84,7 +84,7 @@ export class MarkdownToHtml {
 
     private async _renderDiagram() {
         const selector
-            = 'code.language-vega-lite, code.language-plantuml, code.language-d2, code.language-flowchart, code.language-sequence';
+            = 'code.language-vega-lite, code.language-plantuml, code.language-d2, code.language-typst, code.language-flowchart, code.language-sequence';
         const codes = this._exportContainer!.querySelectorAll(selector);
 
         for (const code of codes) {
@@ -94,6 +94,8 @@ export class MarkdownToHtml {
                     return 'plantuml';
                 else if (code.classList.contains('language-d2'))
                     return 'd2';
+                else if (code.classList.contains('language-typst'))
+                    return 'typst';
                 else if (code.classList.contains('language-flowchart'))
                     return 'flowchart';
                 else if (code.classList.contains('language-sequence'))

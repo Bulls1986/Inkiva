@@ -43,6 +43,18 @@
       @apply-replacement="handleLanguageToolReplacement"
       @ignore-rule="handleLanguageToolIgnoreRule"
     />
+    <!-- BL-074: lazy read-only cross-file embed cards; unmounted when document has no embeds. -->
+    <editor-embed-overlay
+      v-if="embedOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :markdown="currentFile?.markdown ?? ''"
+      :blocks="embedBlocks"
+      :collapsed-map="embedCollapsedIds"
+      @open-source="embedStore.openSource"
+      @toggle-collapse="embedStore.toggleCollapsed"
+      @reload="embedStore.reloadCurrentDocument"
+    />
     <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
@@ -574,6 +586,7 @@ import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
 import { useAuthorshipStore } from '@/store/authorship'
 import { useLanguagetoolStore } from '@/store/languagetool'
+import { useEmbedStore } from '@/store/embed'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -592,6 +605,7 @@ import {
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import { Context } from '@inkiva/kernel'
 import {
   DIAGRAM_CLI_SERVICE_NAME,
@@ -606,6 +620,9 @@ const EditorAuthorshipOverlay = defineAsyncComponent(() => import('./EditorAutho
 const AuthorshipReviewDrawer = defineAsyncComponent(() => import('./AuthorshipReviewDrawer.vue'))
 const EditorInlineDiagnosticsOverlay = defineAsyncComponent(
   () => import('./EditorInlineDiagnosticsOverlay.vue')
+)
+const EditorEmbedOverlay = defineAsyncComponent(
+  () => import('./EditorEmbedOverlay.vue')
 )
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
@@ -825,6 +842,27 @@ const handleLanguageToolReplacement = (payload: {
 const handleLanguageToolIgnoreRule = (ruleId: string): void => {
   languagetoolStore.ignoreRule(ruleId).catch(() => {})
 }
+
+const embedStore = useEmbedStore()
+const {
+  blocks: embedBlocks,
+  collapsedIds: embedCollapsedIds,
+  hasBlocks: hasEmbedBlocks
+} = storeToRefs(embedStore)
+const embedOverlayVisible = computed(
+  () => !sourceCode.value && hasEmbedBlocks.value
+)
+
+watch(
+  () => [currentFile.value?.id, currentFile.value?.pathname, currentFile.value?.markdown] as const,
+  ([, pathname, markdown]) => {
+    embedStore.scheduleResolveForCurrentDocument({
+      sourcePath: pathname ?? null,
+      markdown: markdown ?? ''
+    })
+  },
+  { immediate: true }
+)
 
 // Use storeToRefs to extract reactive properties from the stores
 const {
@@ -3505,12 +3543,18 @@ watch(
     [
       currentFile.value?.id ?? null,
       currentFile.value?.pathname ?? null,
-      currentFile.value?.markdown ?? ''
+      currentFile.value?.markdown ?? '',
+      Boolean(currentFile.value?.isEncrypted)
     ] as const,
-  ([nextId, nextPath, nextMd], prev) => {
-    const [prevId, prevPath, prevMd] = prev ?? [null, null, '']
+  ([nextId, nextPath, nextMd, nextEncrypted], prev) => {
+    const [prevId, prevPath, prevMd, prevEncrypted] = prev ?? [null, null, '', false]
+    if (nextEncrypted || isEncryptedDocumentContent(nextMd)) {
+      pendingClipboardPaste = null
+      authorshipStore.hydrateDocument(nextId, null, '').catch(() => undefined)
+      return
+    }
     const key = (nextPath && nextPath.trim()) || nextId
-    if (nextId !== prevId || nextPath !== prevPath) {
+    if (nextId !== prevId || nextPath !== prevPath || nextEncrypted !== prevEncrypted) {
       pendingClipboardPaste = null
       authorshipStore.hydrateDocument(nextId, nextPath, nextMd).catch(() => undefined)
       return
@@ -5689,7 +5733,7 @@ const applyAiPasteClean = (): void => {
   }
   aiPasteToast.status = 'applied'
   const activeKey = currentFile.value?.pathname || currentFile.value?.id || ''
-  if (activeKey) {
+  if (activeKey && !currentFile.value?.isEncrypted && !isEncryptedDocumentContent(nextMd)) {
     pendingClipboardPaste = null
     authorshipStore.recordAttribution({
       documentKey: activeKey,
@@ -6593,7 +6637,7 @@ onMounted(() => {
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
     externalDiagramRenderer: diagramCliService
-      ? (req: { type: 'd2' | 'plantuml'; source: string; refreshProbe?: boolean }) =>
+      ? (req: { type: 'd2' | 'plantuml' | 'typst'; source: string; refreshProbe?: boolean }) =>
           diagramCliService.renderExternal(req)
       : undefined,
     externalDiagramUiLabels: {

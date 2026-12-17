@@ -145,6 +145,12 @@ import type {
   DiagramCliRenderResponse
 } from './diagramCli'
 import type {
+  TYPST_EXPORT_CHANNELS,
+  TypstCliProbeResult,
+  TypstPdfExportRequest,
+  TypstPdfExportResponse
+} from './typstExport'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -164,6 +170,11 @@ import type {
   DocumentExportResponse,
   PandocStatusResult
 } from './documentExport'
+import type {
+  TEXTBUNDLE_CHANNELS,
+  TextBundleImportRequest,
+  TextBundleImportResult
+} from './textBundle'
 import type {
   ExtractBase64ImageRequest,
   ExtractBase64ImageResult,
@@ -204,6 +215,23 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from './preflight'
+import type {
+  LINK_REFACTOR_CHANNELS,
+  LinkRefactorApplyRequest,
+  LinkRefactorApplyResult,
+  LinkRefactorInspectRequest,
+  LinkRefactorInspectResult
+} from './linkRefactor'
+import type {
+  WORD_GOAL_CHANNELS,
+  WordGoalRecord,
+  WordGoalSaveInput
+} from './wordGoal'
+import type {
+  EMBED_CHANNELS,
+  EmbedResolveRequest,
+  EmbedResolveResult
+} from './embed'
 import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
@@ -563,6 +591,18 @@ export interface IpcInvokeChannels {
     args: [request: PreflightLocalTargetCheckRequest]
     ret: PreflightLocalTargetCheckResult
   }
+  [LINK_REFACTOR_CHANNELS.inspect]: {
+    args: [request: LinkRefactorInspectRequest]
+    ret: LinkRefactorInspectResult
+  }
+  [LINK_REFACTOR_CHANNELS.apply]: {
+    args: [request: LinkRefactorApplyRequest]
+    ret: LinkRefactorApplyResult
+  }
+  [EMBED_CHANNELS.resolve]: {
+    args: [request: EmbedResolveRequest]
+    ret: EmbedResolveResult
+  }
   [WEB_CLIPPER_CHANNELS.clip]: {
     args: [request: WebClipperRequest]
     ret: WebClipperResult
@@ -582,6 +622,14 @@ export interface IpcInvokeChannels {
   [DOCUMENT_EXPORT_CHANNELS.run]: {
     args: [request: DocumentExportRequest]
     ret: DocumentExportResponse
+  }
+  [TEXTBUNDLE_CHANNELS.pickAndImport]: {
+    args: []
+    ret: TextBundleImportResult
+  }
+  [TEXTBUNDLE_CHANNELS.importPath]: {
+    args: [request: TextBundleImportRequest]
+    ret: TextBundleImportResult
   }
   [ENCRYPTION_CHANNELS.encrypt]: {
     args: [request: EncryptDocumentRequest]
@@ -753,6 +801,12 @@ export interface IpcInvokeChannels {
   }
   [TAGS_TASKS_CHANNELS.scan]: { args: [request: TagsTasksScanRequest]; ret: TagsTasksScanResult }
   [TAGS_TASKS_CHANNELS.toggleTask]: { args: [request: TaskToggleRequest]; ret: TaskToggleResult }
+  [WORD_GOAL_CHANNELS.load]: { args: [pathname: string | null]; ret: WordGoalRecord | null }
+  [WORD_GOAL_CHANNELS.save]: {
+    args: [pathname: string | null, input: WordGoalSaveInput]
+    ret: WordGoalRecord | null
+  }
+  [WORD_GOAL_CHANNELS.clear]: { args: [pathname: string | null]; ret: boolean }
   [DIAGRAM_CLI_CHANNELS.probe]: {
     args: [request: DiagramCliProbeRequest]
     ret: DiagramCliProbeResult
@@ -760,6 +814,14 @@ export interface IpcInvokeChannels {
   [DIAGRAM_CLI_CHANNELS.render]: {
     args: [request: DiagramCliRenderRequest]
     ret: DiagramCliRenderResponse
+  }
+  [TYPST_EXPORT_CHANNELS.probe]: {
+    args: [request?: { refresh?: boolean }]
+    ret: TypstCliProbeResult
+  }
+  [TYPST_EXPORT_CHANNELS.exportPdf]: {
+    args: [request: TypstPdfExportRequest]
+    ret: TypstPdfExportResponse
   }
 }
 
@@ -995,6 +1057,7 @@ export interface IpcMainEventChannels {
   'mt::open-batch-export': []
   'mt::open-book-export': []
   'mt::open-preflight': []
+  'mt::open-typst-export': []
   'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]

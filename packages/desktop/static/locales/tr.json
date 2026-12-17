@@ -38,7 +38,11 @@
       "encryptDocument": "Belgeyi Şifrele…",
       "lockDocument": "Şimdi Kilitle",
       "changePassword": "Belge Parolasını Değiştir…",
-      "removeEncryption": "Şifrelemeyi Kaldır…"
+      "removeEncryption": "Şifrelemeyi Kaldır…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Düzen",
@@ -407,7 +411,8 @@
   },
   "import": {
     "title": "İçe Aktar veya Aç",
-    "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın"
+    "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Tercihler",
@@ -712,7 +717,7 @@
         "scriptConfigSaved": "Betik yapılandırması kaydedildi",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Özel CLI Komutu",
+          "cliScript": "CLI Betiği",
           "piclist": "PicList (CLI / HTTP Sunucusu)"
         },
         "pleaseInstall": "Lütfen yükleyin",
@@ -927,7 +932,11 @@
       "encryptDocument": "File: Encrypt Document…",
       "lockDocument": "File: Lock Encrypted Document Now",
       "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…"
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
+      "importTextBundle": "Dosya: TextBundle / TextPack İçe Aktar...",
+      "exportFileTextBundle": "TextBundle (.textbundle) olarak dışa aktar",
+      "exportFileTextPack": "TextPack (.textpack) olarak dışa aktar",
+      "exportFileTypstPdf": "PDF (Typst) olarak dışa aktar"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1171,7 +1180,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Taşınabilir Arşiv (.zip)"
+      "portableZip": "Taşınabilir Arşiv (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} dışa aktarılıyor...",
@@ -1306,6 +1317,29 @@
       "cancel": "İptal",
       "close": "Kapat",
       "exportButton": "Kitabı Dışa Aktar…"
+    },
+    "typstPdf": {
+      "title": "Typst PDF Dışa Aktar",
+      "cliMissing": "Yerel typst CLI bulunamadı (PATH veya INKIVA_TYPST).",
+      "templateLabel": "Şablon",
+      "templates": {
+        "clean": "Sade",
+        "academic": "Akademik",
+        "whitepaper": "Teknik Rapor"
+      },
+      "templateDesc": {
+        "clean": "Dengeli sans-serif",
+        "academic": "Numaralı ve serif",
+        "whitepaper": "Teknik rapor düzeni"
+      },
+      "paperSizeLabel": "Kağıt Boyutu",
+      "marginLabel": "Kenar Boşlukları",
+      "marginNormal": "Normal",
+      "marginCompact": "Sıkı",
+      "exportBtn": "PDF Dışa Aktar…",
+      "exportingBtn": "Dışa aktarılıyor…",
+      "toastSuccess": "Typst ile PDF dışa aktarıldı",
+      "exportFailed": "Typst PDF dışa aktarma başarısız"
     }
   },
   "webClipper": {
@@ -1539,5 +1573,47 @@
     "capsuleRatio": "İnsan {human}% · YZ {ai}%",
     "capsuleTooltip": "Yazım Kaynağı İncelemesini Aç/Kapat",
     "toggleCommand": "Görünüm: Yazım Kaynağı İncelemesini Aç/Kapat"
+  },
+  "linkRefactor": {
+    "title": "Göreli Bağlantıları Güncelle",
+    "summary": "{files} belge · {links} bağlantı",
+    "selectAll": "Tümünü seç",
+    "matchCount": "{count} eşleşme",
+    "safetyBanner": "Etkilenen her belge yazılmadan önce otomatik bir Yerel Geçmiş anlık görüntüsü oluşturulur; yalnızca bağlantı yolları güncellenir.",
+    "cancel": "İptal",
+    "moveOnly": "Yalnızca Taşı (Bağlantıları Koru)",
+    "updateAll": "Seçili Bağlantıları Güncelle ({count})",
+    "applying": "Güncelleniyor...",
+    "toastUpdated": "{files} belgedeki {links} göreli bağlantı güncellendi",
+    "toastPartialSkipped": "{files} belgedeki {links} göreli bağlantı güncellendi ({skipped} atlandı)",
+    "toastFailed": "Göreli bağlantılar güncellenemedi"
+  },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
+  "embed": {
+    "badge": "Gömülü",
+    "openSource": "Kaynağı Aç",
+    "toggleCollapse": "Gömülü önizlemeyi daralt / genişlet",
+    "reload": "Yeniden Yükle",
+    "missing": "Gömülü dosya bulunamadı: {path}",
+    "outsideWorkspace": "Çalışma alanı dışındaki yol engellendi: {path}",
+    "tooLarge": "Gömülü dosya 2 MB boyut sınırını aşıyor: {path}",
+    "cycle": "Döngüsel gömme engellendi: {chain}",
+    "maxDepth": "Maksimum gömme derinliğine ({max}) ulaşıldı"
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle içe aktarıldı",
+    "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
+    "importFailureTitle": "TextBundle içe aktarılamadı",
+    "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
   }
 }

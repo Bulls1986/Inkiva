@@ -169,6 +169,9 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::open-preflight', () => {
       bus.emit('open-preflight')
     })
+    window.electron.ipcRenderer.on('mt::open-typst-export', () => {
+      bus.emit('open-typst-export')
+    })
     window.electron.ipcRenderer.on('mt::open-web-clipper', () => {
       bus.emit('open-web-clipper')
     })

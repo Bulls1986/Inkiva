@@ -234,6 +234,7 @@ export type BusEvents = {
   'open-batch-export': undefined
   'open-book-export': { dirPath?: string } | undefined
   'open-preflight': undefined
+  'open-typst-export': undefined
   'preflight-apply-markdown': { documentId: string; markdown: string }
   'open-web-clipper': undefined
   paragraph: ParagraphAction
@@ -321,4 +322,5 @@ export type BusEvents = {
   'split-sync-scroll-wysiwyg': { ratio: number }
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
+  'word-goal:open': undefined
 }

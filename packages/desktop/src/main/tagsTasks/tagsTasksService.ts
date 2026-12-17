@@ -95,7 +95,7 @@ export const parseInkivaIgnore = (content: string): IgnoreRule[] => {
   return rules
 }
 
-const isIgnoredByInkivaIgnore = (
+export const isIgnoredByInkivaIgnore = (
   relativePosix: string,
   isDirectory: boolean,
   rules: readonly IgnoreRule[]
@@ -114,7 +114,7 @@ const isIgnoredByInkivaIgnore = (
   return false
 }
 
-const loadInkivaIgnoreRules = async(
+export const loadInkivaIgnoreRules = async(
   realRoot: string
 ): Promise<{ hasInkivaIgnore: boolean; rules: IgnoreRule[] }> => {
   const ignorePath = path.join(realRoot, '.inkivaignore')

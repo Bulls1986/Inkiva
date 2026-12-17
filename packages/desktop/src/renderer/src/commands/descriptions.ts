@@ -19,6 +19,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.open-folder': 'commands.file.openFolder',
   'file.quick-open': 'commands.file.quickOpen',
   'file.import-file': 'commands.file.importFile',
+  'file.import-textbundle': 'commands.file.importTextBundle',
   'file.clip-web-page': 'commands.file.clipWebPage',
 
   // File save and export
@@ -29,9 +30,12 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'git.compare-with-head': 'git.diff.compareHeadCommand',
   'file.export-file': 'commands.file.exportFile',
   'file.export-file.pdf': 'commands.file.exportFilePdf',
+  'file.export-file-typst-pdf': 'commands.file.exportFileTypstPdf',
   'file.export-file-docx': 'commands.file.exportFileDocx',
   'file.export-file-odt': 'commands.file.exportFileOdt',
   'file.export-file-portable-zip': 'commands.file.exportFilePortableZip',
+  'file.export-file-textbundle': 'commands.file.exportFileTextBundle',
+  'file.export-file-textpack': 'commands.file.exportFileTextPack',
   'file.export-file-book': 'commands.file.exportFileBook',
   'file.preflight-check': 'commands.file.preflightCheck',
   'file.export-file-again': 'commands.file.exportFileAgain',
@@ -274,7 +278,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // # CLI
   // ============================================
   'cli.install': 'commands.cli.install',
-  'cli.uninstall': 'commands.cli.uninstall'
+  'cli.uninstall': 'commands.cli.uninstall',
+  'editor.word-goal': 'wordGoal.title'
 }
 
 const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {
