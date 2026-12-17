@@ -826,7 +826,10 @@
         "blockRemoteImages": "阻止加载远端图片（离线零外联隐私模式）",
         "languagetoolPluginEnabled": "启用 LanguageTool 语法与文风检查",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check 端点地址",
-        "languagetoolLanguage": "LanguageTool 检查语言"
+        "languagetoolLanguage": "LanguageTool 检查语言",
+        "bibtexPluginEnabled": "启用 BibTeX / CSL 学术引用插件",
+        "bibtexLibraryPath": "默认文献库文件路径（.bib / CSL-JSON）",
+        "bibtexCslPath": "可选默认引用样式文件（.csl）"
       },
       "filterPagePlaceholder": "实时过滤当前设置项（支持中英文关键词）",
       "noMatches": "当前分类下未找到匹配的设置项",
@@ -1282,7 +1285,19 @@
       "title": "拼写检查器"
     },
     "plugins": {
-      "title": "插件"
+      "title": "插件",
+      "citation": {
+        "enableTitle": "启用 BibTeX / CSL 学术引用",
+        "enableSubtitle": "默认关闭；关闭态零内存、零文件监听与零编辑热路径开销。",
+        "bibPathLabel": "默认文献库（.bib / CSL-JSON）",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "引用样式文件（.csl，可选）",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "浏览…",
+        "loading": "正在加载文献库…",
+        "entryCount": "已解析 {count} 条文献",
+        "exportLinkageHint": "导出联动：使用 BL-014a 导出 DOCX / ODT 时自动透传 --citeproc --bibliography --csl 生成参考文献表；支持文档 Frontmatter bibliography: 局部覆盖全局配置。"
+      }
     }
   },
   "about": {
@@ -2231,6 +2246,18 @@
         "calculus": "微积分",
         "matrices": "矩阵"
       }
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "插入文献引文",
+      "titleWithQuery": "引文补全 · \"{query}\"",
+      "empty": "未在文献库中找到匹配引文"
+    },
+    "card": {
+      "copy": "复制引用",
+      "copied": "已复制",
+      "openDoi": "打开 DOI"
     }
   },
   "authorship": {

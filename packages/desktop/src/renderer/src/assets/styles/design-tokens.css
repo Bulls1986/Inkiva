@@ -168,6 +168,10 @@
   --diff-del-accent: #B83232;
   --diff-del-word-bg: rgb(214 69 69 / 20%);
 
+  /* Citation chip tokens (BL-063 Light) */
+  --cite-chip-bg: rgb(11 99 229 / 8%);
+  --cite-chip-text: #084DB5;
+
   /* Wave 2 BL-060 Git Gutter & File Tree Badges (Light WCAG AA) */
   --git-gutter-add: #1F9D62;
   --git-gutter-mod: #0B63E5;
@@ -307,6 +311,10 @@
   --source-syntax-marker: #8D98A6;
   --source-syntax-comment: #828C99;
   --source-syntax-meta: #B899F0;
+
+  /* Citation chip tokens (BL-063 Dark) */
+  --cite-chip-bg: rgb(76 154 255 / 16%);
+  --cite-chip-text: #79B8FF;
 }
 
 :root[data-inkiva-appearance='paper'] {
@@ -405,6 +413,10 @@
   --source-syntax-marker: #666D73;
   --source-syntax-comment: #686E74;
   --source-syntax-meta: #6445A8;
+
+  /* Citation chip tokens (BL-063 Paper) */
+  --cite-chip-bg: rgb(11 99 229 / 8%);
+  --cite-chip-text: #084DB5;
 }
 
 @media (prefers-reduced-motion: reduce) {
