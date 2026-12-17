@@ -278,7 +278,7 @@ async function handleConfirmPush (): Promise<void> {
 .bdcd-btn.is-primary {
   border-color: var(--color-accent-solid);
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--capsule-text, #ffffff);
 }
 
 .bdcd-btn:disabled {

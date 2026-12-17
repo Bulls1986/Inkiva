@@ -78,6 +78,15 @@
         {{ lastCopyStatus.error }}
       </div>
 
+      <div
+        v-if="blogPluginEnabled && isOfflineMode"
+        class="pcd-banner is-warning"
+        role="alert"
+        data-testid="publish-copy-offline-warning"
+      >
+        {{ t('publishCopy.offlineModeBlocked') }}
+      </div>
+
       <section
         class="pcd-draft-section"
         data-testid="publish-copy-draft-section"
@@ -380,7 +389,7 @@ function openPluginSettings (): void {
 .pcd-btn.is-primary {
   border-color: var(--color-accent-solid);
   background: var(--color-accent-solid);
-  color: #ffffff;
+  color: var(--capsule-text, #ffffff);
 }
 
 .pcd-btn:disabled {

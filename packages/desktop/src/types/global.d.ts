@@ -201,6 +201,8 @@ import type {
   LanguagetoolTestConnectionResponse
 } from '@shared/types/languagetool'
 import type {
+  PreflightLoadGlossaryRequest,
+  PreflightLoadGlossaryResult,
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
@@ -227,7 +229,13 @@ import type {
   RichClipboardWriteRequest,
   RichClipboardWriteResult
 } from '@shared/types/publishCopy'
+import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
+import type { LiveLinksAPI } from '@shared/types/liveLinks'
+import type { WorkspaceIndexAPI } from '@shared/types/workspaceIndex'
+import type { NativeOcrAPI } from '@shared/types/nativeOcr'
+import type { PreflightExtAPI } from '@shared/types/preflightExt'
+import type { OutlineStudioAPI } from '@shared/types/outlineStudio'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -685,6 +693,9 @@ declare global {
     checkLocalTargets(
       request: PreflightLocalTargetCheckRequest
     ): Promise<PreflightLocalTargetCheckResult>
+    loadGlossary(
+      request: PreflightLoadGlossaryRequest
+    ): Promise<PreflightLoadGlossaryResult>
   }
 
   interface DocumentEncryptionAPI {
@@ -755,7 +766,13 @@ declare global {
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
     blogPublish: BlogPublishAPI
+    lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
+    liveLinks?: LiveLinksAPI
+    workspaceIndex?: WorkspaceIndexAPI
+    nativeOcr?: NativeOcrAPI
+    preflightExt?: PreflightExtAPI
+    outlineStudio?: OutlineStudioAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate
