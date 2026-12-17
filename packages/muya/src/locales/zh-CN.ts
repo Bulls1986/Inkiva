@@ -94,6 +94,10 @@ export const zhCN = {
         'Edit Image': '编辑图片',
         'Inline Image': '行内图片',
         'Remove Image': '删除图片',
+        'Download to Local': '远端图转存本地',
+        'Convert to Base64': '转为 Base64',
+        'Extract to Local File': '还原为本地文件',
+        'Reset Width': '恢复原宽',
         // ImageSelector
         'Select': '选择',
         'Embed link': '插入链接',

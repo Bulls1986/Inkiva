@@ -658,16 +658,52 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI"
+          "cliScript": "Comando CLI personalizado",
+          "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
         "scriptPath": "Ruta del script",
         "picgoDetection": "Detección de PicGo",
         "lastSuccessTime": "Última vez exitosa",
         "neverDetected": "Nunca detectado",
-        "neverSuccessful": "Nunca exitoso"
+        "neverSuccessful": "Nunca exitoso",
+        "browse": "Examinar…",
+        "testUpload": "Probar subida",
+        "copyStderr": "Copiar stderr",
+        "copied": "Copiado",
+        "testSucceeded": "Prueba de subida correcta ({ms}ms)",
+        "testFailed": "Error al subir",
+        "testFailedExit": "Error al subir (código {code})",
+        "testFailedTimeout": "Tiempo de espera agotado (límite 30s)",
+        "piclist": {
+          "modeLabel": "Modo de invocación",
+          "modeHttp": "Servidor HTTP de PicList",
+          "modeCli": "Ejecutable CLI de PicList",
+          "portLabel": "Puerto del servidor local",
+          "appPathLabel": "Ruta de la app PicList (opcional, inicio automático)",
+          "cliPathLabel": "Ruta del ejecutable / CLI de PicList",
+          "checking": "Comprobando PicList…",
+          "serverReady": "Servidor HTTP de PicList listo",
+          "appFoundStandby": "App PicList encontrada (en espera)",
+          "cliReady": "Ejecutable PicList listo",
+          "notDetected": "PicList no detectado"
+        },
+        "customCli": {
+          "title": "Comando CLI de subida personalizado",
+          "executableLabel": "Ruta del ejecutable",
+          "argsLabel": "Plantilla de argumentos (separados por espacios, pulsa el chip para insertar)",
+          "securityHint": "Aviso de seguridad: se ejecuta mediante array de argumentos con spawn (shell: false), nunca mediante shell."
+        }
       },
-      "defaultBehavior": "El comportamiento predeterminado después de pegar o arrastrar la imagen a Inkiva"
+      "defaultBehavior": "El comportamiento predeterminado después de pegar o arrastrar la imagen a Inkiva",
+      "webp": {
+        "title": "Compresión automática WebP",
+        "enable": "Comprimir automáticamente imágenes pegadas a WebP",
+        "enableHint": "Desactivado por defecto; convierte PNG/JPEG a WebP compacto",
+        "qualityLabel": "Calidad de compresión",
+        "maxWidthLabel": "Ancho máximo (px, 0 = sin redimensionar)",
+        "hint": "Conserva el canal alfa; omite GIF animados y SVG vectoriales."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1094,6 +1130,29 @@
       "copyBtn": "Copiar detalles del error",
       "copiedBtn": "Copiado ✓",
       "closeBtn": "Entendido"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Editar imagen",
+      "localize": "Descargar localmente",
+      "toBase64": "Convertir a Base64",
+      "extractLocal": "Extraer a archivo local",
+      "resetWidth": "Restablecer ancho",
+      "delete": "Eliminar imagen"
+    },
+    "alert": {
+      "offlineGuardTitle": "Modo sin conexión activo",
+      "offlineGuard": "El modo sin conexión está activo. ¿Permitir una descarga única desde {host}?",
+      "allowOnce": "Permitir una vez",
+      "bloatTitle": "Aviso de imagen grande (> 512 KB)",
+      "bloatWarning": "La imagen ocupa {size}. Convertir a Base64 aumentará el archivo Markdown en ~{estimated}. ¿Continuar?",
+      "continueConvert": "Convertir de todos modos"
+    },
+    "feedback": {
+      "localized": "Imagen guardada localmente en {path}",
+      "convertedBase64": "Imagen convertida a Base64",
+      "extractedLocal": "Imagen Base64 extraída a {path}"
     }
   },
   "git": {

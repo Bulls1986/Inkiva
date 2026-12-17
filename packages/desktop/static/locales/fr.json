@@ -658,16 +658,52 @@
         "scriptConfigSaved": "Configuration du script enregistrée",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI"
+          "cliScript": "Commande CLI personnalisée",
+          "piclist": "PicList (CLI / Serveur HTTP)"
         },
         "pleaseInstall": "Veuillez installer",
         "scriptPath": "Chemin du script",
         "picgoDetection": "Détection PicGo",
         "lastSuccessTime": "Dernière heure de succès",
         "neverDetected": "Jamais détecté",
-        "neverSuccessful": "Jamais réussi"
+        "neverSuccessful": "Jamais réussi",
+        "browse": "Parcourir…",
+        "testUpload": "Tester le téléversement",
+        "copyStderr": "Copier stderr",
+        "copied": "Copié",
+        "testSucceeded": "Test de téléversement réussi ({ms}ms)",
+        "testFailed": "Échec du téléversement",
+        "testFailedExit": "Échec du téléversement (code {code})",
+        "testFailedTimeout": "Délai dépassé (limite 30s)",
+        "piclist": {
+          "modeLabel": "Mode d’appel",
+          "modeHttp": "Serveur HTTP PicList",
+          "modeCli": "Exécutable CLI PicList",
+          "portLabel": "Port du serveur local",
+          "appPathLabel": "Chemin de l’app PicList (optionnel)",
+          "cliPathLabel": "Chemin de l’exécutable / CLI PicList",
+          "checking": "Vérification de PicList…",
+          "serverReady": "Serveur HTTP PicList prêt",
+          "appFoundStandby": "App PicList détectée (en veille)",
+          "cliReady": "Exécutable PicList prêt",
+          "notDetected": "PicList non détecté"
+        },
+        "customCli": {
+          "title": "Commande CLI de téléversement personnalisée",
+          "executableLabel": "Chemin de l’exécutable",
+          "argsLabel": "Modèle d’arguments (séparés par des espaces, cliquer pour insérer)",
+          "securityHint": "Sécurité : exécuté par tableau d’arguments via spawn (shell: false), jamais par shell."
+        }
       },
-      "defaultBehavior": "Comportement par défaut après avoir collé ou glissé une image dans Inkiva"
+      "defaultBehavior": "Comportement par défaut après avoir collé ou glissé une image dans Inkiva",
+      "webp": {
+        "title": "Compression WebP automatique",
+        "enable": "Compresser automatiquement les images collées en WebP",
+        "enableHint": "Désactivé par défaut ; convertit PNG/JPEG en WebP léger",
+        "qualityLabel": "Qualité de compression",
+        "maxWidthLabel": "Largeur maximale (px, 0 = sans redimensionner)",
+        "hint": "Préserve la transparence alpha ; les GIF animés et SVG sont ignorés."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1094,6 +1130,29 @@
       "copyBtn": "Copier les détails",
       "copiedBtn": "Copié ✓",
       "closeBtn": "Compris"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Modifier l'image",
+      "localize": "Enregistrer localement",
+      "toBase64": "Convertir en Base64",
+      "extractLocal": "Extraire vers un fichier local",
+      "resetWidth": "Réinitialiser la largeur",
+      "delete": "Supprimer l'image"
+    },
+    "alert": {
+      "offlineGuardTitle": "Mode hors ligne actif",
+      "offlineGuard": "Le mode hors ligne est actif. Autoriser un téléchargement unique depuis {host} ?",
+      "allowOnce": "Autoriser cette fois",
+      "bloatTitle": "Image volumineuse (> 512 Ko)",
+      "bloatWarning": "L'image fait {size}. La conversion en Base64 augmentera le fichier d'environ {estimated}. Continuer ?",
+      "continueConvert": "Convertir quand même"
+    },
+    "feedback": {
+      "localized": "Image enregistrée localement dans {path}",
+      "convertedBase64": "Image convertie en Base64",
+      "extractedLocal": "Image Base64 extraite vers {path}"
     }
   },
   "git": {

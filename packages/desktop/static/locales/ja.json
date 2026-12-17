@@ -658,16 +658,52 @@
         "scriptConfigSaved": "スクリプト設定が保存されました",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLIスクリプト"
+          "cliScript": "カスタム CLI コマンド",
+          "piclist": "PicList (CLI / HTTP サーバー)"
         },
         "pleaseInstall": "インストールしてください",
         "scriptPath": "スクリプトパス",
         "picgoDetection": "PicGo検出",
         "lastSuccessTime": "最後の成功時刻",
         "neverDetected": "検出されたことがない",
-        "neverSuccessful": "成功したことがない"
+        "neverSuccessful": "成功したことがない",
+        "browse": "参照…",
+        "testUpload": "テストアップロード",
+        "copyStderr": "stderr をコピー",
+        "copied": "コピーしました",
+        "testSucceeded": "アップロードテスト成功（{ms}ms）",
+        "testFailed": "アップロード失敗",
+        "testFailedExit": "アップロード失敗（終了コード {code}）",
+        "testFailedTimeout": "アップロードがタイムアウトしました（30秒上限）",
+        "piclist": {
+          "modeLabel": "呼び出しモード",
+          "modeHttp": "PicList HTTP サーバー",
+          "modeCli": "PicList CLI 実行ファイル",
+          "portLabel": "ローカルポート",
+          "appPathLabel": "PicList アプリパス（任意・自動起動用）",
+          "cliPathLabel": "PicList CLI / 実行ファイルパス",
+          "checking": "PicList を確認中…",
+          "serverReady": "PicList HTTP サーバー準備完了",
+          "appFoundStandby": "PicList アプリ検出済み（待機中）",
+          "cliReady": "PicList 実行ファイル準備完了",
+          "notDetected": "PicList が見つかりません"
+        },
+        "customCli": {
+          "title": "カスタム CLI アップロードコマンド",
+          "executableLabel": "実行ファイルパス",
+          "argsLabel": "引数テンプレート（空白区切り、チップをクリックして挿入）",
+          "securityHint": "セキュリティ注意：シェル連結を使わず、引数配列 spawn (shell: false) で安全に実行します。"
+        }
       },
-      "defaultBehavior": "Inkivaに画像を貼り付けまたはドラッグした後のデフォルト動作"
+      "defaultBehavior": "Inkivaに画像を貼り付けまたはドラッグした後のデフォルト動作",
+      "webp": {
+        "title": "WebP 自動圧縮",
+        "enable": "貼り付け画像を自動で WebP に圧縮",
+        "enableHint": "初期設定はオフ。PNG/JPEG を軽量な WebP に変換します",
+        "qualityLabel": "圧縮品質",
+        "maxWidthLabel": "最大幅（px、0 でリサイズなし）",
+        "hint": "透過チャンネルを保持し、アニメーション GIF とベクター SVG は自動的にスキップします。"
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1094,6 +1130,29 @@
       "copyBtn": "エラー詳細をコピー",
       "copiedBtn": "コピーしました ✓",
       "closeBtn": "閉じる"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "画像を編集",
+      "localize": "ローカルに保存",
+      "toBase64": "Base64 に変換",
+      "extractLocal": "ローカルファイルに書き出す",
+      "resetWidth": "元の幅に戻す",
+      "delete": "画像を削除"
+    },
+    "alert": {
+      "offlineGuardTitle": "オフライン保護モード有効",
+      "offlineGuard": "オフラインモードが有効です。{host} から今回のみダウンロードを許可しますか？",
+      "allowOnce": "今回のみ許可",
+      "bloatTitle": "大容量画像の警告（> 512 KB）",
+      "bloatWarning": "画像サイズは {size} です。Base64 に変換すると Markdown が約 {estimated} 増加します。続行しますか？",
+      "continueConvert": "このまま変換"
+    },
+    "feedback": {
+      "localized": "ローカルに保存しました: {path}",
+      "convertedBase64": "画像を Base64 に変換しました",
+      "extractedLocal": "Base64 画像を書き出しました: {path}"
     }
   },
   "git": {

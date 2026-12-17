@@ -13,6 +13,14 @@ import type {
   RipgrepRequest,
   RipgrepStartResult
 } from '@shared/types/ipc'
+import type {
+  ExtractBase64ImageRequest,
+  ExtractBase64ImageResult,
+  LocalizeRemoteImageRequest,
+  LocalizeRemoteImageResult,
+  ReadLocalImageForBase64Request,
+  ReadLocalImageForBase64Result
+} from '@shared/types/imageLocalize'
 import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 import type {
@@ -95,6 +103,13 @@ import type {
   PdfPreviewSaveResponse,
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
+import type {
+  CustomCliTestRequest,
+  PicListStatusResult,
+  PicListTestRequest,
+  PickExecutableRequest,
+  UploaderTestResult
+} from '@shared/types/uploader'
 import type { UpdateStatus } from '@shared/types/update'
 import type {
   HtmlExportInspectRequest,
@@ -346,6 +361,10 @@ declare global {
     uploadImage(req: unknown): Promise<unknown>
     testPicgoApp(picgoAppPath: string): Promise<string>
     pickPicgoAppPath(): Promise<string>
+    testPiclist(req: PicListTestRequest): Promise<UploaderTestResult>
+    checkPiclist(req: PicListTestRequest): Promise<PicListStatusResult>
+    testCustomCli(req: CustomCliTestRequest): Promise<UploaderTestResult>
+    pickExecutable(req?: PickExecutableRequest): Promise<string>
   }
 
   interface FontsAPI {
@@ -460,6 +479,12 @@ declare global {
     exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
   }
 
+  interface ImageLocalizeAPI {
+    localizeRemote(request: LocalizeRemoteImageRequest): Promise<LocalizeRemoteImageResult>
+    readLocalForBase64(request: ReadLocalImageForBase64Request): Promise<ReadLocalImageForBase64Result>
+    extractBase64(request: ExtractBase64ImageRequest): Promise<ExtractBase64ImageResult>
+  }
+
   interface DocumentExportAPI {
     checkPandoc(): Promise<PandocStatusResult>
     run(request: DocumentExportRequest): Promise<DocumentExportResponse>
@@ -542,6 +567,7 @@ declare global {
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
+    imageLocalize: ImageLocalizeAPI
     documentExport: DocumentExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI

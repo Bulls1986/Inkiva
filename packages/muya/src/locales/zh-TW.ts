@@ -94,6 +94,10 @@ export const zhTW = {
         'Edit Image': '編輯圖片',
         'Inline Image': '行內圖片',
         'Remove Image': '刪除圖片',
+        'Download to Local': '遠端圖片轉存本地',
+        'Convert to Base64': '轉為 Base64',
+        'Extract to Local File': '還原為本地檔案',
+        'Reset Width': '恢復原寬',
         // ImageSelector
         'Select': '選擇',
         'Embed link': '插入連結',

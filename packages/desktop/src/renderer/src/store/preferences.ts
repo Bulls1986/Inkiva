@@ -89,6 +89,9 @@ export interface PreferencesState {
   imageNamingPreset: ImageNamingPreset | string
   imageNamingTemplate: string
   imagePromptRenameOnPaste: boolean
+  imageWebpCompressionEnabled: boolean
+  imageWebpCompressionQuality: number
+  imageWebpCompressionMaxWidth: number
   hideLinkPopup: boolean
   autoCheck: boolean
 
@@ -151,7 +154,12 @@ export interface PreferencesState {
   cloudImages: unknown[]
   currentUploader: string
   cliScript: string
+  cliCommand: string
+  cliArgs: string[]
   picgoAppPath: string
+  piclistMode: 'http' | 'cli'
+  piclistPort: number
+  piclistAppPath: string
 }
 
 interface SingleSetPreferencePayload {
@@ -228,6 +236,9 @@ export const usePreferencesStore = defineStore('preferences', {
     imageNamingPreset: 'timestamp',
     imageNamingTemplate: 'image-$' + '{timestamp}',
     imagePromptRenameOnPaste: false,
+    imageWebpCompressionEnabled: false,
+    imageWebpCompressionQuality: 82,
+    imageWebpCompressionMaxWidth: 1920,
     hideLinkPopup: false,
     autoCheck: false,
 
@@ -289,7 +300,12 @@ export const usePreferencesStore = defineStore('preferences', {
     cloudImages: [],
     currentUploader: 'picgoApp',
     cliScript: '',
-    picgoAppPath: ''
+    cliCommand: '',
+    cliArgs: [],
+    picgoAppPath: '',
+    piclistMode: 'http',
+    piclistPort: 36677,
+    piclistAppPath: ''
   }),
 
   getters: {
@@ -387,6 +403,10 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     SET_USER_DATA({ type, value }: SetUserDataPayload): void {
+      const target = this as unknown as Record<string, unknown>
+      if (typeof target[type] !== 'undefined') {
+        target[type] = value
+      }
       window.electron.ipcRenderer.send('mt::set-user-data', { [type]: value })
     },
 

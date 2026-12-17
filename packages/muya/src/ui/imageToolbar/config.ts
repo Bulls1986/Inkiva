@@ -1,8 +1,20 @@
 import type { ISvgShapeSpec } from '../utils/svgShapes';
 import { svgPath, svgRect } from '../utils/svgShapes';
 
+export type ImageToolActionType
+    = | 'edit'
+        | 'inline'
+        | 'left'
+        | 'center'
+        | 'right'
+        | 'delete'
+        | 'localize'
+        | 'to-base64'
+        | 'extract-local'
+        | 'reset-width';
+
 export interface IImageToolIcon {
-    type: 'edit' | 'inline' | 'left' | 'center' | 'right' | 'delete';
+    type: ImageToolActionType;
     tooltip: string;
     svg: readonly ISvgShapeSpec[];
 }
@@ -66,6 +78,47 @@ const icons: IImageToolIcon[] = [
         ],
     },
 ];
+
+export const ASSET_ACTION_ICONS: Record<
+    'localize' | 'to-base64' | 'extract-local' | 'reset-width',
+    IImageToolIcon
+> = {
+    'localize': {
+        type: 'localize',
+        tooltip: 'Download to Local',
+        svg: [
+            svgPath('M8 2.5v7.5'),
+            svgPath('M5 7.2L8 10.2l3-3'),
+            svgPath('M3 12.5h10'),
+        ],
+    },
+    'to-base64': {
+        type: 'to-base64',
+        tooltip: 'Convert to Base64',
+        svg: [
+            svgPath('M5.5 4.5L2.5 8l3 3.5'),
+            svgPath('M10.5 4.5L13.5 8l-3 3.5'),
+            svgPath('M9 3.5l-2 9'),
+        ],
+    },
+    'extract-local': {
+        type: 'extract-local',
+        tooltip: 'Extract to Local File',
+        svg: [
+            svgPath('M8 10V2.5'),
+            svgPath('M5 5.5L8 2.5l3 3'),
+            svgPath('M3 12.5h10'),
+        ],
+    },
+    'reset-width': {
+        type: 'reset-width',
+        tooltip: 'Reset Width',
+        svg: [
+            svgPath('M3.5 8a4.5 4.5 0 1 1 1.3 3.2'),
+            svgPath('M3.5 4.5v3.5h3.5'),
+        ],
+    },
+};
 
 export default icons;
 

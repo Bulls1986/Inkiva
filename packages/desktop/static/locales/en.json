@@ -1070,12 +1070,48 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Script"
+          "cliScript": "Custom CLI Command",
+          "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
-        "scriptPath": "Script path"
+        "scriptPath": "Script path",
+        "browse": "Browse...",
+        "testUpload": "Test Upload",
+        "copyStderr": "Copy stderr",
+        "copied": "Copied",
+        "testSucceeded": "Upload test succeeded ({ms}ms)",
+        "testFailed": "Upload failed",
+        "testFailedExit": "Upload failed (exit code {code})",
+        "testFailedTimeout": "Upload timed out (30s limit)",
+        "piclist": {
+          "modeLabel": "Invocation Mode",
+          "modeHttp": "PicList HTTP Server",
+          "modeCli": "PicList CLI Executable",
+          "portLabel": "Local Server Port",
+          "appPathLabel": "PicList App Path (optional, for auto-launch)",
+          "cliPathLabel": "PicList CLI / Executable Path",
+          "checking": "Checking PicList...",
+          "serverReady": "PicList HTTP server ready",
+          "appFoundStandby": "PicList App found (standby)",
+          "cliReady": "PicList executable ready",
+          "notDetected": "PicList not detected"
+        },
+        "customCli": {
+          "title": "Custom CLI Upload Command",
+          "executableLabel": "Executable Path",
+          "argsLabel": "Arguments Template (space-separated, click chip to insert placeholder)",
+          "securityHint": "Security notice: executed via argument array with spawn (shell: false), never shell string concatenation."
+        }
       },
-      "defaultBehavior": "The default behavior after pasting or dragging the image to Inkiva"
+      "defaultBehavior": "The default behavior after pasting or dragging the image to Inkiva",
+      "webp": {
+        "title": "WebP Auto-Compression",
+        "enable": "Auto-compress pasted images to WebP",
+        "enableHint": "Off by default; converts pasted PNG/JPEG into compact WebP",
+        "qualityLabel": "Compression Quality",
+        "maxWidthLabel": "Max Width (px, 0 = no resize)",
+        "hint": "Preserves alpha channel; animated GIF and vector SVG are automatically skipped."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1950,6 +1986,29 @@
       "copyBtn": "Copy Error Details",
       "copiedBtn": "Copied ✓",
       "closeBtn": "Got it"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Edit Image",
+      "localize": "Download to Local",
+      "toBase64": "Convert to Base64",
+      "extractLocal": "Extract to Local File",
+      "resetWidth": "Reset Width",
+      "delete": "Remove Image"
+    },
+    "alert": {
+      "offlineGuardTitle": "Offline Privacy Mode Active",
+      "offlineGuard": "Offline mode is active. Allow a one-time download for {host}?",
+      "allowOnce": "Allow Once",
+      "bloatTitle": "Large Image Bloat Warning (> 512 KB)",
+      "bloatWarning": "Image is {size} (> 512 KB). Converting to Base64 will expand Markdown by ~{estimated}. Continue?",
+      "continueConvert": "Convert Anyway"
+    },
+    "feedback": {
+      "localized": "Saved remote image locally to {path}",
+      "convertedBase64": "Converted image to inline Base64",
+      "extractedLocal": "Extracted Base64 image to {path}"
     }
   },
   "git": {

@@ -66,6 +66,7 @@ import { getNativeThemeSource, isDarkApplicationTheme } from './nativeTheme'
 import { StartupPhaseCoordinator } from './startup'
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
+import { setImageLocalizeContext } from '../ipc/imageLocalize'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -1247,6 +1248,14 @@ class App {
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
     registerSpellcheckerListeners({ preferences: this._accessor.preferences })
+    setImageLocalizeContext({
+      getBlockRemoteImages: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
+      getFallbackImageFolder: () => {
+        const raw = this._accessor.dataCenter.getItem('imageFolderPath')
+        return typeof raw === 'string' ? raw : ''
+      }
+    })
     setOrphanImagesContext({
       getOtherWindowOpenTabs: async(excludeScopeId) => {
         const { collectOtherWindowOpenTabs } = await import('../orphanImages/orphanImageService')
