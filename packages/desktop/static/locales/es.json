@@ -34,7 +34,11 @@
       "exportPortableZip": "Archivo portátil (.zip)...",
       "bookExport": "Combinar y exportar libro (PDF / EPUB)…",
       "clipWebPage": "Recortar página web…",
-      "preflightCheck": "Comprobación previa a publicar…"
+      "preflightCheck": "Comprobación previa a publicar…",
+      "encryptDocument": "Cifrar documento…",
+      "lockDocument": "Bloquear ahora",
+      "changePassword": "Cambiar contraseña del documento…",
+      "removeEncryption": "Quitar cifrado…"
     },
     "edit": {
       "edit": "Editar",
@@ -875,7 +879,11 @@
       "exportFilePortableZip": "Exportar como archivo portátil (.zip)",
       "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…",
       "clipWebPage": "Archivo: Recortar página web a Markdown…",
-      "preflightCheck": "Archivo: Comprobación previa a publicar"
+      "preflightCheck": "Archivo: Comprobación previa a publicar",
+      "encryptDocument": "File: Encrypt Document…",
+      "lockDocument": "File: Lock Encrypted Document Now",
+      "changeDocumentPassword": "File: Change Document Password…",
+      "removeDocumentEncryption": "File: Remove Document Encryption…"
     },
     "edit": {
       "undo": "Deshacer",
@@ -1377,6 +1385,55 @@
         "calculus": "Cálculo",
         "matrices": "Matrices"
       }
+    }
+  },
+  "encryption": {
+    "menu": {
+      "encrypt": "Encrypt Document…",
+      "lockNow": "Lock Now",
+      "changePassword": "Change Document Password…",
+      "decrypt": "Remove Encryption…"
+    },
+    "encryptTitle": "Encrypt Document",
+    "changeTitle": "Change Document Password",
+    "decryptTitle": "Remove Encryption",
+    "unlockTitle": "Unlock Encrypted Document",
+    "warningIrreversible": "Offline local encryption has no cloud recovery. Forgotten passwords mean permanent data loss; encrypted documents never write plaintext Local History snapshots.",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter document password",
+    "currentPasswordLabel": "Current Password",
+    "currentPasswordPlaceholder": "Enter current password",
+    "newPasswordLabel": "Set Password",
+    "newPasswordPlaceholder": "Enter password",
+    "confirmPasswordLabel": "Confirm Password",
+    "confirmPasswordPlaceholder": "Re-enter password",
+    "togglePasswordVisibility": "Toggle password visibility",
+    "passwordMismatch": "Passwords do not match.",
+    "wrongPassword": "Incorrect password. Please try again.",
+    "unlockHint": "Forgotten passwords cannot be recovered. Keep your passphrase safe.",
+    "encryptSubmit": "Encrypt & Save",
+    "changeSubmit": "Update Password",
+    "decryptSubmit": "Remove Encryption",
+    "unlockSubmit": "Unlock",
+    "closeTab": "Close Tab",
+    "statusPill": "Encrypted",
+    "statusTooltip": "Document encrypted · Click to lock now",
+    "lockedPlaceholderTitle": "Encrypted Document",
+    "lockedPlaceholderBody": "This document is encrypted with a local password.",
+    "unlockNowButton": "Enter Password to Unlock",
+    "unsavedLockConfirm": "This encrypted document has unsaved changes. Save encrypted changes before locking?",
+    "saveAndLock": "Save & Lock",
+    "encryptSuccessTitle": "Document encrypted",
+    "encryptSuccessMessage": "Saved encrypted ciphertext to disk with AES-256-GCM.",
+    "changeSuccessTitle": "Password updated",
+    "changeSuccessMessage": "Document re-encrypted with the new password.",
+    "decryptSuccessTitle": "Encryption removed",
+    "decryptSuccessMessage": "Document saved as standard unencrypted Markdown.",
+    "operationFailed": "Encryption operation failed. Please try again.",
+    "strength": {
+      "weak": "Weak",
+      "medium": "Fair",
+      "strong": "Strong"
     }
   }
 }

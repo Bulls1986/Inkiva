@@ -42,7 +42,11 @@
       "exportPortableZip": "便携压缩包 (.zip)...",
       "bookExport": "合并导出为单本（PDF / EPUB）…",
       "clipWebPage": "网页剪藏为 Markdown…",
-      "preflightCheck": "发布前体检（Preflight）…"
+      "preflightCheck": "发布前体检（Preflight）…",
+      "encryptDocument": "加密锁定此文档…",
+      "lockDocument": "立即锁定",
+      "changePassword": "修改文档密码…",
+      "removeEncryption": "解除加密…"
     },
     "edit": {
       "edit": "编辑",
@@ -1330,7 +1334,11 @@
       "exportFilePortableZip": "导出为便携压缩包 (.zip)",
       "exportFileBook": "文件: 合并导出为单本（PDF / EPUB）…",
       "clipWebPage": "文件: 从网页剪藏为干净 Markdown…",
-      "preflightCheck": "文件：发布前体检（Preflight）"
+      "preflightCheck": "文件：发布前体检（Preflight）",
+      "encryptDocument": "文件: 加密锁定此文档…",
+      "lockDocument": "文件: 立即锁定加密文档",
+      "changeDocumentPassword": "文件: 修改文档密码…",
+      "removeDocumentEncryption": "文件: 解除文档加密…"
     },
     "edit": {
       "undo": "撤销",
@@ -2231,6 +2239,55 @@
         "calculus": "微积分",
         "matrices": "矩阵"
       }
+    }
+  },
+  "encryption": {
+    "menu": {
+      "encrypt": "加密锁定此文档…",
+      "lockNow": "立即锁定",
+      "changePassword": "修改文档密码…",
+      "decrypt": "解除加密…"
+    },
+    "encryptTitle": "加密锁定此文档",
+    "changeTitle": "修改文档密码",
+    "decryptTitle": "解除文档加密",
+    "unlockTitle": "解锁加密文档",
+    "warningIrreversible": "本地离线加密无云端找回，忘记密码将永久无法恢复文档内容；加密文档不会写入本地历史明文快照。",
+    "passwordLabel": "口令密码",
+    "passwordPlaceholder": "输入解锁密码",
+    "currentPasswordLabel": "当前密码",
+    "currentPasswordPlaceholder": "输入当前密码",
+    "newPasswordLabel": "设置密码",
+    "newPasswordPlaceholder": "输入新密码",
+    "confirmPasswordLabel": "确认密码",
+    "confirmPasswordPlaceholder": "再次输入密码",
+    "togglePasswordVisibility": "切换密码可见性",
+    "passwordMismatch": "两次输入的密码不一致",
+    "wrongPassword": "密码不正确，请重试",
+    "unlockHint": "忘记密码无法找回，请妥善保管口令",
+    "encryptSubmit": "加密并保存",
+    "changeSubmit": "更新密码",
+    "decryptSubmit": "解除加密",
+    "unlockSubmit": "解锁",
+    "closeTab": "关闭标签",
+    "statusPill": "已加密",
+    "statusTooltip": "文档已加密 · 点击立即锁定",
+    "lockedPlaceholderTitle": "已加密文档",
+    "lockedPlaceholderBody": "此文档已使用本地密码加密",
+    "unlockNowButton": "输入密码解锁",
+    "unsavedLockConfirm": "当前加密文档有未保存修改，是否先加密保存后再锁定？",
+    "saveAndLock": "保存并锁定",
+    "encryptSuccessTitle": "文档已加密",
+    "encryptSuccessMessage": "已使用 AES-256-GCM 密文信封保存至磁盘。",
+    "changeSuccessTitle": "密码已更新",
+    "changeSuccessMessage": "已使用新密码重新加密并保存文档。",
+    "decryptSuccessTitle": "已解除加密",
+    "decryptSuccessMessage": "文档已还原为标准明文 Markdown 并保存。",
+    "operationFailed": "加密操作失败，请重试。",
+    "strength": {
+      "weak": "弱",
+      "medium": "中",
+      "strong": "强"
     }
   }
 }

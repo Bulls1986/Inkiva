@@ -13,6 +13,7 @@ export interface TagsTasksOpenTabInput {
   pathname: string
   markdown: string
   isSaved: boolean
+  isEncrypted?: boolean
 }
 
 export interface TagOccurrenceItem {
@@ -73,6 +74,7 @@ export type TaskToggleFailureReason =
   | 'line-mismatch'
   | 'read-only'
   | 'dirty-in-other-window'
+  | 'encrypted'
   | 'write-failed'
 
 export interface TaskToggleResult {

@@ -311,6 +311,8 @@ export type BusEvents = {
   'view:slideshow-stop': undefined
   'view:toggle-view-entry': ViewEntry
   'file:new-from-template': undefined
+  'encryption:open-modal': { mode: 'encrypt' | 'change' | 'decrypt' | 'unlock'; tabId?: string }
+  'encryption:lock-now': string | undefined
   'edit:add-frontmatter': undefined
   'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
   'split-sync-scroll-wysiwyg': { ratio: number }

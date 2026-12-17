@@ -14,6 +14,7 @@ import { setLanguage } from '../i18n.js'
 import type Preference from '../preferences'
 import type Keybindings from '../keyboard/shortcutHandler'
 import type { IUserPreferences } from '@shared/types/preferences'
+import type { EncryptionMenuState } from '@shared/types/encryption'
 import type { UpdateStatus } from '@shared/types/update'
 
 const getUpdateMenuSignature = (status: UpdateStatus | null): string => {
@@ -529,6 +530,33 @@ class AppMenu {
     })
     ipcMain.on('mt::update-line-ending-menu', (_e, windowId: number, lineEnding: string) => {
       this.updateLineEndingMenu(windowId, lineEnding)
+    })
+    ipcMain.on('mt::update-encryption-menu', (_e, windowId: number, state: EncryptionMenuState) => {
+      if (!this.has(windowId)) return
+      const menu = this.getWindowMenuById(windowId)
+      const encryptItem = menu.getMenuItemById('encryptDocumentMenuItem')
+      const lockItem = menu.getMenuItemById('lockDocumentMenuItem')
+      const changeItem = menu.getMenuItemById('changePasswordMenuItem')
+      const removeItem = menu.getMenuItemById('removeEncryptionMenuItem')
+      const isEncrypted = Boolean(state?.isEncrypted)
+      const isUnlockedEncrypted = isEncrypted && !state?.isLocked
+      const hasDocument = Boolean(state?.hasDocument)
+      if (encryptItem) {
+        encryptItem.visible = !isEncrypted
+        encryptItem.enabled = hasDocument && !isEncrypted
+      }
+      if (lockItem) {
+        lockItem.visible = isEncrypted
+        lockItem.enabled = isUnlockedEncrypted
+      }
+      if (changeItem) {
+        changeItem.visible = isEncrypted
+        changeItem.enabled = isUnlockedEncrypted
+      }
+      if (removeItem) {
+        removeItem.visible = isEncrypted
+        removeItem.enabled = isUnlockedEncrypted
+      }
     })
     ipcMain.on(
       'mt::update-format-menu',

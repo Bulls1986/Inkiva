@@ -138,6 +138,16 @@ import type {
   WebClipperResult
 } from '@shared/types/webClipper'
 import type {
+  ChangePasswordRequest,
+  EncryptDocumentRequest,
+  EncryptDocumentResult,
+  EncryptionActionResult,
+  LockDocumentRequest,
+  RemoveEncryptionRequest,
+  UnlockDocumentRequest,
+  UnlockDocumentResult
+} from '@shared/types/encryption'
+import type {
   CssSnippetImportResult,
   CssSnippetItem,
   CssSnippetSaveInput
@@ -614,6 +624,14 @@ declare global {
     ): Promise<PreflightLocalTargetCheckResult>
   }
 
+  interface DocumentEncryptionAPI {
+    encryptDocument(request: EncryptDocumentRequest): Promise<EncryptDocumentResult>
+    unlockDocument(request: UnlockDocumentRequest): Promise<UnlockDocumentResult>
+    changePassword(request: ChangePasswordRequest): Promise<EncryptionActionResult>
+    removeEncryption(request: RemoveEncryptionRequest): Promise<EncryptionActionResult>
+    lockDocument(request: LockDocumentRequest): Promise<boolean>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -646,6 +664,7 @@ declare global {
     sidebarState: SidebarStateAPI
     git: GitAPI
     languagetool: LanguageToolAPI
+    documentEncryption: DocumentEncryptionAPI
     preflight: PreflightAPI
     process: ProcessShim
     rgPath: string
