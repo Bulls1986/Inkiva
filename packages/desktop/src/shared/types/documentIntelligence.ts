@@ -165,6 +165,7 @@ export interface LocalHistoryCreateRequest {
   isBom?: boolean
   lineEnding?: 'lf' | 'crlf'
   durableFsync?: boolean
+  isEncrypted?: boolean
 }
 
 export interface LocalHistoryRenameRequest {

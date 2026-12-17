@@ -125,7 +125,10 @@ vi.mock('common/filesystem/paths', () => ({
   isSamePathSync: vi.fn(() => false)
 }))
 vi.mock('main_renderer/contextMenu/editor', () => ({ showEditorContextMenu: vi.fn() }))
-vi.mock('main_renderer/filesystem/markdown', () => ({ loadMarkdownFile: vi.fn() }))
+vi.mock('main_renderer/filesystem/markdown', () => ({
+  loadMarkdownFile: vi.fn(),
+  encodeMarkdownBuffer: vi.fn((content: string) => Buffer.from(content, 'utf8'))
+}))
 vi.mock('main_renderer/spellchecker', () => ({
   attachSpellcheckerSessionEvents: vi.fn(),
   setSpellCheckerLanguages: vi.fn(() => ['en-US']),
