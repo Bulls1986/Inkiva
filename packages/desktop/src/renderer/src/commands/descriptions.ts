@@ -26,6 +26,9 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.reload-from-disk': 'commands.file.reloadFromDisk',
   'file.export-file': 'commands.file.exportFile',
   'file.export-file.pdf': 'commands.file.exportFilePdf',
+  'file.export-file-docx': 'commands.file.exportFileDocx',
+  'file.export-file-odt': 'commands.file.exportFileOdt',
+  'file.export-file-portable-zip': 'commands.file.exportFilePortableZip',
   'file.export-file-again': 'commands.file.exportFileAgain',
 
   // File management

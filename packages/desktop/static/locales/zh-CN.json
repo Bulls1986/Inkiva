@@ -36,7 +36,10 @@
       "reopenClosedTab": "重新打开关闭的标签页",
       "closeWindow": "关闭窗口",
       "quit": "退出",
-      "preferences": "偏好设置"
+      "preferences": "偏好设置",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "便携压缩包 (.zip)..."
     },
     "edit": {
       "edit": "编辑",
@@ -1244,7 +1247,10 @@
       "exportFilePdf": "导出为 PDF",
       "exportFileAgain": "再次导出",
       "zoom": "缩放",
-      "changeLineEnding": "更改行结束符"
+      "changeLineEnding": "更改行结束符",
+      "exportFileDocx": "导出为 Word (.docx)",
+      "exportFileOdt": "导出为 OpenDocument (.odt)",
+      "exportFilePortableZip": "导出为便携压缩包 (.zip)"
     },
     "edit": {
       "undo": "撤销",
@@ -1873,5 +1879,54 @@
     "cancel": "取消",
     "close": "关闭",
     "startExport": "开始导出"
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "便携压缩包 (.zip)"
+    },
+    "progress": {
+      "title": "正在导出 {format}...",
+      "pandocHint": "正在通过本机 Pandoc 转换，你可以继续编辑文档，无需等待。",
+      "zipHint": "正在打包 Markdown 与本地图片，你可以继续编辑文档，无需等待。"
+    },
+    "success": {
+      "title": "已导出 {name}",
+      "savedTo": "已保存至 {path}",
+      "zipSummary": "已打包标准 Markdown 与 {count} 张本地图片（./assets/）。",
+      "zipNoImages": "已打包标准 Markdown（无本地图片引用）。",
+      "zipSkippedRemote": "已按隐私策略跳过 {count} 张远端 http(s) 图片（保留原链接）。",
+      "zipMissingLocal": "有 {count} 张本地图片未找到或无法读取，已跳过。",
+      "showInFolder": "在文件夹中显示",
+      "dismiss": "关闭提示"
+    },
+    "pandocGuide": {
+      "title": "导出 Word / ODT 需要本机 Pandoc",
+      "description": "Inkiva 为保持安装包轻量未内置 Pandoc。安装开源工具 Pandoc 后，即可导出高保真 .docx 与 .odt 文档，无需重启应用。",
+      "statusMissing": "未在系统 PATH 或 INKIVA_PANDOC 中检测到 pandoc。",
+      "statusChecking": "正在重新检测本机 pandoc 可执行文件…",
+      "statusStillMissing": "仍未检测到 Pandoc。请完成安装并确认 pandoc 在系统 PATH 中后再次检测。",
+      "statusReady": "已检测到本机 Pandoc，正在继续导出…",
+      "statusReadyVersion": "已检测到 Pandoc {version}，正在继续导出…",
+      "installBtn": "前往安装 Pandoc ↗",
+      "recheckBtn": "已安装，重新检测",
+      "cancelBtn": "取消"
+    },
+    "failure": {
+      "title": "导出 {format} 失败",
+      "summaryBusy": "目标文件正被其他程序占用或锁定（如 Word / WPS）。请先关闭占用程序后重试，或另选文件名。",
+      "summaryTimeout": "Pandoc 转换超时未能按时完成，可能是文档过大或图片资源解析耗时较长。",
+      "summaryPermission": "目标路径没有写入权限。请选择可写目录或检查文件与目录权限。",
+      "summaryLimit": "便携压缩包超出体积上限（单张图片 50 MB 或归档总计 200 MB）。",
+      "summaryNonzeroExit": "Pandoc 转换返回异常退出码（{code}）。请检查文档引用的图片路径，或展开下方技术详情排查。",
+      "summaryIo": "写入导出文件失败，请检查磁盘空间或目标路径是否有效。",
+      "summaryUnknown": "导出过程中发生未知错误，可展开下方技术详情查看诊断信息。",
+      "stderrSummary": "技术详情（stderr 输出）",
+      "stderrTruncated": "（stderr 已截断至 16 KB）",
+      "copyBtn": "复制错误信息",
+      "copiedBtn": "已复制 ✓",
+      "closeBtn": "知道了"
+    }
   }
 }

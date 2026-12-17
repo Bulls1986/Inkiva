@@ -28,7 +28,10 @@
       "closeTab": "Tab schließen",
       "closeWindow": "Fenster schließen",
       "quit": "Beenden",
-      "preferences": "Einstellungen"
+      "preferences": "Einstellungen",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "Portables Archiv (.zip)..."
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -798,7 +801,10 @@
       "exportFile": "Datei exportieren",
       "exportFilePdf": "Als PDF exportieren",
       "exportFileAgain": "Erneut exportieren",
-      "zoom": "Zoom"
+      "zoom": "Zoom",
+      "exportFileDocx": "Als Word (.docx) exportieren",
+      "exportFileOdt": "Als OpenDocument (.odt) exportieren",
+      "exportFilePortableZip": "Als portables Archiv (.zip) exportieren"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1016,6 +1022,55 @@
       "languageMissing": "Rechtschreibprüfungssprache fehlt {languageCode}",
       "switchError": "Rechtschreibprüfung-Wechselfehler für {languageCode}, {error}",
       "title": "Rechtschreibprüfung"
+    }
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "Portables Archiv (.zip)"
+    },
+    "progress": {
+      "title": "{format} wird exportiert...",
+      "pandocHint": "Konvertierung über lokales Pandoc läuft. Sie können weiter bearbeiten.",
+      "zipHint": "Markdown und lokale Bilder werden gepackt. Sie können weiter bearbeiten."
+    },
+    "success": {
+      "title": "{name} exportiert",
+      "savedTo": "Gespeichert unter {path}",
+      "zipSummary": "Markdown und {count} lokale(s) Bild(er) gepackt (./assets/).",
+      "zipNoImages": "Markdown gepackt (keine lokalen Bilder referenziert).",
+      "zipSkippedRemote": "{count} externe http(s)-Bilder aus Datenschutzgründen übersprungen (Links erhalten).",
+      "zipMissingLocal": "{count} lokale(s) Bild(er) nicht gefunden und übersprungen.",
+      "showInFolder": "Im Ordner anzeigen",
+      "dismiss": "Schließen"
+    },
+    "pandocGuide": {
+      "title": "Lokales Pandoc für Word-/ODT-Export erforderlich",
+      "description": "Um Inkiva schlank zu halten, ist Pandoc nicht integriert. Installieren Sie Pandoc einmalig, um .docx und .odt ohne Neustart zu exportieren.",
+      "statusMissing": "pandoc wurde weder im System-PATH noch in INKIVA_PANDOC gefunden.",
+      "statusChecking": "Lokales pandoc wird geprüft...",
+      "statusStillMissing": "Pandoc noch nicht gefunden. Bitte Installation abschließen und erneut prüfen.",
+      "statusReady": "Pandoc erkannt — Export wird fortgesetzt...",
+      "statusReadyVersion": "Pandoc {version} erkannt — Export wird fortgesetzt...",
+      "installBtn": "Pandoc installieren ↗",
+      "recheckBtn": "Installiert, erneut prüfen",
+      "cancelBtn": "Abbrechen"
+    },
+    "failure": {
+      "title": "Export als {format} fehlgeschlagen",
+      "summaryBusy": "Die Zieldatei wird von einem anderen Programm (z. B. Word) verwendet. Schließen Sie es oder wählen Sie einen anderen Namen.",
+      "summaryTimeout": "Zeitüberschreitung beim Pandoc-Export.",
+      "summaryPermission": "Keine Schreibberechtigung für den Zielpfad.",
+      "summaryLimit": "Das Archiv überschreitet das Größenlimit (50 MB pro Bild / 200 MB gesamt).",
+      "summaryNonzeroExit": "Pandoc wurde mit Code {code} beendet. Prüfen Sie Bildpfade oder Details unten.",
+      "summaryIo": "Exportdatei konnte nicht geschrieben werden.",
+      "summaryUnknown": "Unerwarteter Exportfehler. Details siehe unten.",
+      "stderrSummary": "Technische Details (stderr)",
+      "stderrTruncated": "(stderr auf 16 KB gekürzt)",
+      "copyBtn": "Fehlerdetails kopieren",
+      "copiedBtn": "Kopiert ✓",
+      "closeBtn": "Verstanden"
     }
   }
 }

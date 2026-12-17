@@ -113,6 +113,12 @@ import type {
   ImageExportRequest,
   ImageExportResult
 } from '@shared/types/imageExport'
+import type {
+  DocumentExportProgress,
+  DocumentExportRequest,
+  DocumentExportResponse,
+  PandocStatusResult
+} from '@shared/types/documentExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 
 declare global {
@@ -437,6 +443,12 @@ declare global {
     exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
   }
 
+  interface DocumentExportAPI {
+    checkPandoc(): Promise<PandocStatusResult>
+    run(request: DocumentExportRequest): Promise<DocumentExportResponse>
+    onProgress(listener: (progress: DocumentExportProgress) => void): () => void
+  }
+
   interface CliAPI {
     getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
     install(options?: CliInstallOptions): Promise<CliActionResult>
@@ -500,6 +512,7 @@ declare global {
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
+    documentExport: DocumentExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI

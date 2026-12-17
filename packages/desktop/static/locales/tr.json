@@ -28,7 +28,10 @@
       "closeTab": "Sekmeyi Kapat",
       "closeWindow": "Pencereyi Kapat",
       "quit": "Çıkış",
-      "preferences": "Tercihler"
+      "preferences": "Tercihler",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "Taşınabilir Arşiv (.zip)..."
     },
     "edit": {
       "edit": "Düzen",
@@ -798,7 +801,10 @@
       "exportFile": "Dosya Dışa Aktar",
       "exportFilePdf": "PDF Olarak Dışa Aktar",
       "exportFileAgain": "Yeniden Dışa Aktar",
-      "zoom": "Yakınlaştırma"
+      "zoom": "Yakınlaştırma",
+      "exportFileDocx": "Word (.docx) olarak dışa aktar",
+      "exportFileOdt": "OpenDocument (.odt) olarak dışa aktar",
+      "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1016,6 +1022,55 @@
       "languageMissing": "Yazım denetimi dili eksik {languageCode}",
       "switchError": "{languageCode} için yazım denetimi değiştirme hatası, {error}",
       "title": "Yazım Denetimi"
+    }
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "Taşınabilir Arşiv (.zip)"
+    },
+    "progress": {
+      "title": "{format} dışa aktarılıyor...",
+      "pandocHint": "Yerel Pandoc ile dönüştürülüyor. Düzenlemeye devam edebilirsiniz.",
+      "zipHint": "Markdown ve yerel görseller paketleniyor. Düzenlemeye devam edebilirsiniz."
+    },
+    "success": {
+      "title": "{name} dışa aktarıldı",
+      "savedTo": "Kaydedildi: {path}",
+      "zipSummary": "Markdown ve {count} yerel görsel paketlendi (./assets/).",
+      "zipNoImages": "Markdown paketlendi (yerel görsel yok).",
+      "zipSkippedRemote": "Gizlilik politikası gereği {count} uzak http(s) görseli atlandı (bağlantılar korundu).",
+      "zipMissingLocal": "{count} yerel görsel bulunamadı ve atlandı.",
+      "showInFolder": "Klasörde Göster",
+      "dismiss": "Kapat"
+    },
+    "pandocGuide": {
+      "title": "Word / ODT Dışa Aktarımı için Yerel Pandoc Gerekli",
+      "description": "Inkiva boyutunu küçük tutmak için Pandoc dahili değildir. Yeniden başlatmadan .docx ve .odt dışa aktarmak için Pandoc kurun.",
+      "statusMissing": "Sistem PATH veya INKIVA_PANDOC içinde pandoc bulunamadı.",
+      "statusChecking": "Yerel pandoc kontrol ediliyor...",
+      "statusStillMissing": "Pandoc hala algılanmadı. Kurulumu tamamlayıp tekrar kontrol edin.",
+      "statusReady": "Pandoc algılandı — dışa aktarma devam ediyor...",
+      "statusReadyVersion": "Pandoc {version} algılandı — dışa aktarma devam ediyor...",
+      "installBtn": "Pandoc Kur ↗",
+      "recheckBtn": "Kuruldu, Tekrar Kontrol Et",
+      "cancelBtn": "İptal"
+    },
+    "failure": {
+      "title": "{format} dışa aktarılamadı",
+      "summaryBusy": "Hedef dosya başka bir program (Word/WPS) tarafından kullanılıyor. Kapatıp tekrar deneyin veya başka bir ad seçin.",
+      "summaryTimeout": "Pandoc dönüştürmesi zaman aşımına uğradı.",
+      "summaryPermission": "Hedef yol için yazma izni yok.",
+      "summaryLimit": "Arşiv boyut sınırını aştı (görsel başına 50 MB / toplam 200 MB).",
+      "summaryNonzeroExit": "Pandoc {code} çıkış koduyla sonlandı. Görsel yollarını veya teknik ayrıntıları kontrol edin.",
+      "summaryIo": "Dışa aktarılan dosya diske yazılamadı.",
+      "summaryUnknown": "Dışa aktarma sırasında beklenmeyen bir hata oluştu.",
+      "stderrSummary": "Teknik Ayrıntılar (stderr)",
+      "stderrTruncated": "(stderr 16 KB ile sınırlandı)",
+      "copyBtn": "Hata Ayrıntılarını Kopyala",
+      "copiedBtn": "Kopyalandı ✓",
+      "closeBtn": "Anladım"
     }
   }
 }

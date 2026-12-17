@@ -111,6 +111,7 @@
       @close="templateModalVisible = false"
       @create="handleCreateFromTemplate"
     />
+    <document-export-overlay :controller="documentExportController" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -157,6 +158,10 @@ import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
 import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplates/frontmatterTemplatesPlugin'
+import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
+import { initDocumentExportController } from '@/services/documentExport'
+import type { DocumentExportFormat } from '@shared/types/documentExport'
+import DocumentExportOverlay from '@/components/documentExport/DocumentExportOverlay.vue'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
@@ -222,6 +227,7 @@ const ContextBundleDrawer = defineAsyncComponent(
 )
 
 const showContextBundleDrawer = ref(false)
+let disposeDocumentExportProgress: (() => void) | null = null
 
 const { t } = useI18n()
 const mainStore = useMainStore()
@@ -238,6 +244,44 @@ const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
+
+const documentExportController = initDocumentExportController({
+  getCurrentFile: () => {
+    const file = editorStore.currentFile
+    if (!file) return null
+    return {
+      id: file.id,
+      pathname: file.pathname ?? null,
+      filename: file.filename ?? null,
+      markdown: file.markdown
+    }
+  },
+  readLatestMarkdown: (tabId, fallback) =>
+    documentRevisionSnapshots.readMarkdown(tabId, documentRevisionSnapshots.currentRevision(tabId)) ?? fallback,
+  flushActiveEditor: () => editorStore.flushActiveEditorForSave(),
+  runExport: (request) => window.documentExport.run(request),
+  checkPandoc: () => window.documentExport.checkPandoc(),
+  showItemInFolder: (filePath) => window.electron.shell.showItemInFolder(filePath),
+  openExternal: (url) => window.electron.shell.openExternal(url),
+  writeClipboard: async (text) => {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      window.electron.clipboard.writeText(text)
+    }
+  }
+})
+
+const handleExportDocument = (format: DocumentExportFormat): void => {
+  documentExportController.exportDocument(format).catch(() => undefined)
+}
+
+const handleDocumentExportAgain = (): void => {
+  const id = editorStore.currentFile?.id
+  if (documentExportController.hasLastExport(id)) {
+    documentExportController.exportAgain(id).catch(() => undefined)
+  }
+}
 
 watch(agentsLintPanelOpen, (open) => {
   if (open && reviewAnnotationsStore.panelOpen) {
@@ -439,6 +483,12 @@ onMounted(async () => {
   projectStore.LISTEN_FOR_SIDEBAR_CONTEXT_MENU()
   listenForMainStore.LISTEN_FOR_SHOW_DIALOG()
   notificationStore.listenForNotification()
+  bus.on('export-document', handleExportDocument)
+  bus.on('export-again', handleDocumentExportAgain)
+  disposeDocumentExportProgress =
+    window.documentExport?.onProgress((progress) => {
+      documentExportController.onProgress(progress)
+    }) ?? null
 
   await commandCenterReady
   reviewAnnotationsStore.registerCommands({
@@ -576,6 +626,10 @@ onBeforeUnmount(() => {
   agentsLintStore.dispose()
   documentIntelligenceStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
+  bus.off('export-document', handleExportDocument)
+  bus.off('export-again', handleDocumentExportAgain)
+  disposeDocumentExportProgress?.()
+  disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)
   window.removeEventListener('resize', handleAppWindowResize, false)
   if (timer.value) {
