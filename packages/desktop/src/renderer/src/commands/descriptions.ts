@@ -24,6 +24,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.save': 'commands.file.save',
   'file.save-as': 'commands.file.saveAs',
   'file.reload-from-disk': 'commands.file.reloadFromDisk',
+  'file.compare-with-file': 'diff.compareWithFileCommand',
+  'git.compare-with-head': 'git.diff.compareHeadCommand',
   'file.export-file': 'commands.file.exportFile',
   'file.export-file.pdf': 'commands.file.exportFilePdf',
   'file.export-file-docx': 'commands.file.exportFileDocx',

@@ -1393,7 +1393,8 @@
   },
   "common": {
     "cancel": "取消",
-    "ok": "确定"
+    "ok": "确定",
+    "close": "关闭"
   },
   "dialog": {
     "cancel": "取消",
@@ -1935,5 +1936,32 @@
       "copiedBtn": "已复制 ✓",
       "closeBtn": "知道了"
     }
+  },
+  "git": {
+    "gutter": {
+      "modified": "已修改",
+      "added": "新增",
+      "deleted": "已删除"
+    },
+    "hunk": {
+      "revert": "还原此块",
+      "fullDiff": "完整对比"
+    },
+    "diff": {
+      "compareHead": "与 HEAD 对比",
+      "compareHeadCommand": "Git: 与 HEAD 对比"
+    },
+    "badge": {
+      "modified": "Git 已修改",
+      "untracked": "Git 未跟踪"
+    },
+    "workingTree": "工作区"
+  },
+  "diff": {
+    "compareWithFile": "与其他文件对比…",
+    "compareWithFileTitle": "文件对比",
+    "compareWithFileCommand": "文件: 与其他文件对比…",
+    "compareFileTooLarge": "所选文件超过 10 MB 对比大小上限。",
+    "compareFileReadError": "无法读取所选文件进行对比。"
   }
 }

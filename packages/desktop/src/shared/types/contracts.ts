@@ -132,3 +132,54 @@ export interface CapabilityBridge {
   listWorkspaceMarkdownFiles(): Promise<WorkspaceMarkdownFileEntry[]>
   readWorkspaceFile(relativePath: string): Promise<{ relativePath: string; content: string }>
 }
+
+// 7. ReadOnlyDecorationPort (viewport overlay decorations without mutating Muya DOM)
+// Lane geometry from text left edge (0px):
+//   - inner lane 'git' (BL-060): left -11px (2px resting, 3px hover; 12px hit target)
+//   - outer lane 'authorship' (Wave 3 BL-062): left -22px (3px bar, 4px gap, never overlaps -28px fold toggle)
+export type DecorationGutterLane = 'git' | 'authorship'
+
+export type DecorationGutterChangeType = 'add' | 'mod' | 'del' | 'human' | 'ai' | 'agent'
+
+export interface GutterDecoration {
+  id: string
+  kind: 'gutter'
+  lane: DecorationGutterLane
+  changeType: DecorationGutterChangeType
+  startLine: number
+  endLine: number
+  anchorLine?: number
+  label?: string
+}
+
+export interface InlineRangeDecoration {
+  id: string
+  kind: 'inline-range'
+  startLine: number
+  endLine: number
+  startColumn?: number
+  endColumn?: number
+  severity?: 'info' | 'warning' | 'error'
+  message?: string
+  source?: string
+}
+
+export type ReadOnlyDecoration = GutterDecoration | InlineRangeDecoration
+
+export interface ReadOnlyDecorationProvider {
+  id: string
+  lane?: DecorationGutterLane
+}
+
+export interface ReadOnlyDecorationPort {
+  registerProvider(provider: ReadOnlyDecorationProvider): Disposer
+  setDecorations(
+    providerId: string,
+    documentId: string,
+    decorations: readonly ReadOnlyDecoration[]
+  ): void
+  clearDecorations(providerId: string, documentId?: string): void
+  getDecorations(documentId: string): readonly ReadOnlyDecoration[]
+  hasActiveProviders(): boolean
+  onChange(listener: (documentId?: string) => void): Disposer
+}
