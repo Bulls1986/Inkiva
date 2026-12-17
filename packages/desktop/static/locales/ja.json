@@ -1423,7 +1423,52 @@
       "trailingWhitespaceTitle": "Trailing whitespace",
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "hub": {
+      "title": "Engine 5 衛生・安全ゲート",
+      "rescan": "再スキャン",
+      "securityTitle": "機密情報・用語ガード",
+      "riskCount": "{count} 件のリスク",
+      "riskClean": "安全",
+      "redactSensitive": "一括マスク",
+      "unifyGlossary": "用語を統一",
+      "assetHygiene": "孤立画像整理",
+      "tokenDietTitle": "Token-Diet・クリーンコピー",
+      "tokenSaved": "-{tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "クリーン Markdown をコピー",
+      "exportCleanCopy": "クリーンコピーを書き出し",
+      "exifTitle": "画像 EXIF 削除",
+      "exifEligibleCount": "{count} 枚のビットマップ",
+      "stripExifAction": "EXIF を一括削除",
+      "rcTitle": "プロジェクト規則 (.inkivarc)",
+      "rcLoaded": "読込済",
+      "rcNone": "未設定",
+      "rcError": "設定エラー",
+      "rcStats": "用語 {glossary} 件 · 機密ルール {patterns} 件",
+      "hookPlaceholder": "ローカル Hook コマンド (例: prettier --check .)",
+      "runHookAction": "Hook 実行",
+      "redactedResult": "{count} 件の機密情報をマスクしました。",
+      "glossaryResult": "{count} 件の用語を統一しました。",
+      "noChanges": "変更はありません。",
+      "encryptedBlocked": "暗号化ドキュメントではブロックされます。",
+      "copiedClean": "クリーン Markdown をコピーしました（{tokens} tokens 削減）。",
+      "exportedClean": "クリーンコピーを書き出しました: {path}",
+      "exifResult": "{stripped} ファイルの EXIF を削除しました（{bytes} バイト）。",
+      "hookSuccess": "Hook が終了コード {code} で完了しました。",
+      "actionFailed": "操作に失敗しました。",
+      "hookDialog": {
+        "title": "ローカル Hook 実行の確認",
+        "trustedWarning": "このワークスペースは信頼済みですが、ローカル CLI 実行には明示的な確認が必要です。",
+        "untrustedWarning": "このワークスペースはまだ信頼されていません。確認するとディレクトリを信頼してコマンドを実行します。",
+        "workspaceLabel": "ワークスペース境界",
+        "trustedBadge": "信頼済み",
+        "untrustedBadge": "未信頼",
+        "commandLabel": "コマンドとフィンガープリント",
+        "cancel": "キャンセル",
+        "confirmRun": "確認して実行",
+        "confirmTrustAndRun": "信頼して実行"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "読み取り専用 (OS)",
@@ -1643,6 +1688,27 @@
       "maxOutputLabel": "最大出力サイズ（KB）",
       "detected": "利用可能",
       "notFound": "未検出"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "オフラインネイティブ OCR",
+    "offlineBadge": "完全オフライン",
+    "close": "OCR カプセルを閉じる",
+    "copyText": "テキストコピー",
+    "copied": "コピー済",
+    "insertMarkdown": "Markdown として挿入"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "モザイク",
+      "rect": "枠線",
+      "arrow": "矢印",
+      "undo": "元に戻す",
+      "clear": "クリア",
+      "applyAndWriteBack": "適用して上書き保存",
+      "saving": "保存中...",
+      "revertBackup": "元画像へ戻す",
+      "readOnlyDisabled": "読み取り専用"
     }
   }
 }

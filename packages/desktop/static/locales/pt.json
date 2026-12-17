@@ -1423,7 +1423,52 @@
       "trailingWhitespaceTitle": "Trailing whitespace",
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "hub": {
+      "title": "Central de Higiene e Segurança (Motor 5)",
+      "rescan": "Reexaminar",
+      "securityTitle": "Segurança e Glossário",
+      "riskCount": "{count} riscos",
+      "riskClean": "Limpo",
+      "redactSensitive": "Ocultar sensíveis",
+      "unifyGlossary": "Unificar termos",
+      "assetHygiene": "Imagens órfãs",
+      "tokenDietTitle": "Token-Diet e Cópia Limpa",
+      "tokenSaved": "-{tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "Copiar Markdown limpo",
+      "exportCleanCopy": "Exportar cópia limpa",
+      "exifTitle": "Remoção EXIF",
+      "exifEligibleCount": "{count} imagens bitmap",
+      "stripExifAction": "Remover EXIF",
+      "rcTitle": "Regras do projeto (.inkivarc)",
+      "rcLoaded": "Carregado",
+      "rcNone": "Ausente",
+      "rcError": "Erro de config",
+      "rcStats": "{glossary} termos · {patterns} regras sensíveis",
+      "hookPlaceholder": "Comando hook local (ex.: prettier --check .)",
+      "runHookAction": "Executar Hook",
+      "redactedResult": "{count} itens sensíveis ocultados.",
+      "glossaryResult": "{count} termos unificados.",
+      "noChanges": "Sem alterações necessárias.",
+      "encryptedBlocked": "Bloqueado em documento criptografado.",
+      "copiedClean": "Markdown limpo copiado ({tokens} tokens economizados).",
+      "exportedClean": "Cópia limpa exportada: {path}",
+      "exifResult": "EXIF removido de {stripped} arquivos ({bytes} bytes).",
+      "hookSuccess": "Hook concluído com código {code}.",
+      "actionFailed": "Ação falhou.",
+      "hookDialog": {
+        "title": "Confirmar execução do Hook local",
+        "trustedWarning": "O espaço de trabalho é confiável, mas a execução local exige sua confirmação explícita.",
+        "untrustedWarning": "Este espaço ainda não é confiável. Confirmar adicionará confiança ao diretório e executará o comando.",
+        "workspaceLabel": "Limite do espaço",
+        "trustedBadge": "Confiável",
+        "untrustedBadge": "Não confiável",
+        "commandLabel": "Comando e impressão digital",
+        "cancel": "Cancelar",
+        "confirmRun": "Confirmar e executar",
+        "confirmTrustAndRun": "Confiar e executar"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "Somente leitura (SO)",
@@ -1643,6 +1688,27 @@
       "maxOutputLabel": "Tamanho máximo da saída (KB)",
       "detected": "Pronto",
       "notFound": "Não encontrado"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "OCR nativo offline",
+    "offlineBadge": "100% Offline",
+    "close": "Fechar OCR",
+    "copyText": "Copiar texto",
+    "copied": "Copiado",
+    "insertMarkdown": "Inserir como Markdown"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "Mosaico",
+      "rect": "Quadro",
+      "arrow": "Seta",
+      "undo": "Desfazer",
+      "clear": "Limpar",
+      "applyAndWriteBack": "Aplicar e gravar local",
+      "saving": "Salvando...",
+      "revertBackup": "Reverter backup",
+      "readOnlyDisabled": "Somente leitura"
     }
   }
 }

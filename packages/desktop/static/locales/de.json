@@ -1423,7 +1423,52 @@
       "trailingWhitespaceTitle": "Trailing whitespace",
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "hub": {
+      "title": "Engine 5 Hygiene & Sicherheits-Hub",
+      "rescan": "Neu prüfen",
+      "securityTitle": "Sicherheits- & Glossar-Gate",
+      "riskCount": "{count} Risiken",
+      "riskClean": "Sicher",
+      "redactSensitive": "Sensibles schwärzen",
+      "unifyGlossary": "Begriffe angleichen",
+      "assetHygiene": "Verwaiste Assets",
+      "tokenDietTitle": "Token-Diet & Saubere Kopie",
+      "tokenSaved": "-{tokens} Tokens (-{percent}%)",
+      "copyCleanMarkdown": "Sauberes Markdown kopieren",
+      "exportCleanCopy": "Saubere Kopie exportieren",
+      "exifTitle": "EXIF-Bereinigung",
+      "exifEligibleCount": "{count} Rasterbilder",
+      "stripExifAction": "EXIF entfernen",
+      "rcTitle": "Projektregeln (.inkivarc)",
+      "rcLoaded": "Geladen",
+      "rcNone": "Nicht gefunden",
+      "rcError": "Konfigurationsfehler",
+      "rcStats": "{glossary} Glossarbegriffe · {patterns} Regeln",
+      "hookPlaceholder": "Lokaler Hook-Befehl (z. B. prettier --check .)",
+      "runHookAction": "Hook ausführen",
+      "redactedResult": "{count} sensible Einträge geschwärzt.",
+      "glossaryResult": "{count} Begriffe vereinheitlicht.",
+      "noChanges": "Keine Änderungen erforderlich.",
+      "encryptedBlocked": "Bei verschlüsseltem Dokument blockiert.",
+      "copiedClean": "Sauberes Markdown kopiert ({tokens} Tokens gespart).",
+      "exportedClean": "Saubere Kopie exportiert: {path}",
+      "exifResult": "EXIF aus {stripped} Bildern entfernt ({bytes} Bytes).",
+      "hookSuccess": "Hook mit Exit-Code {code} beendet.",
+      "actionFailed": "Aktion fehlgeschlagen.",
+      "hookDialog": {
+        "title": "Lokalen Hook bestätigen",
+        "trustedWarning": "Der Arbeitsbereich ist vertrauenswürdig, die Ausführung erfordert jedoch Ihre ausdrückliche Bestätigung.",
+        "untrustedWarning": "Dieser Arbeitsbereich ist noch nicht vertrauenswürdig. Bestätigen vertraut dem Ordner und führt den Befehl aus.",
+        "workspaceLabel": "Arbeitsbereich",
+        "trustedBadge": "Vertraut",
+        "untrustedBadge": "Nicht vertraut",
+        "commandLabel": "Befehl & Prüfwert",
+        "cancel": "Abbrechen",
+        "confirmRun": "Bestätigen & ausführen",
+        "confirmTrustAndRun": "Ordner vertrauen & ausführen"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "Schreibgeschützt (OS)",
@@ -1643,6 +1688,27 @@
       "maxOutputLabel": "Maximale Ausgabegröße (KB)",
       "detected": "Bereit",
       "notFound": "Nicht gefunden"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "Lokale Offline-OCR",
+    "offlineBadge": "100% Offline",
+    "close": "OCR schließen",
+    "copyText": "Text kopieren",
+    "copied": "Kopiert",
+    "insertMarkdown": "Als Markdown einfügen"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "Mosaik",
+      "rect": "Rahmen",
+      "arrow": "Pfeil",
+      "undo": "Rückgängig",
+      "clear": "Leeren",
+      "applyAndWriteBack": "Anwenden & zurückschreiben",
+      "saving": "Speichern...",
+      "revertBackup": "Backup wiederherstellen",
+      "readOnlyDisabled": "Schreibgeschützt"
     }
   }
 }

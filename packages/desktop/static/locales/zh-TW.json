@@ -1423,7 +1423,52 @@
       "trailingWhitespaceTitle": "行尾多餘空格",
       "trailingWhitespaceDesc": "清理行末多餘空格或定位字元。"
     },
-    "fixAll": "一鍵修復 ({count})"
+    "fixAll": "一鍵修復 ({count})",
+    "hub": {
+      "title": "引擎 5 潔癖與安全閘門",
+      "rescan": "重新掃描",
+      "securityTitle": "安全與術語守衛",
+      "riskCount": "{count} 項風險",
+      "riskClean": "無風險",
+      "redactSensitive": "一鍵脫敏",
+      "unifyGlossary": "統一術語",
+      "assetHygiene": "孤立圖片清理",
+      "tokenDietTitle": "瘦身與乾淨複製",
+      "tokenSaved": "省 {tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "複製乾淨 Markdown",
+      "exportCleanCopy": "匯出乾淨副本",
+      "exifTitle": "圖片 EXIF 隱私抹除",
+      "exifEligibleCount": "{count} 張點陣圖",
+      "stripExifAction": "批次抹除 EXIF",
+      "rcTitle": "專案規則 (.inkivarc)",
+      "rcLoaded": "已載入",
+      "rcNone": "未設定",
+      "rcError": "設定異常",
+      "rcStats": "{glossary} 條術語 · {patterns} 條敏感規則",
+      "hookPlaceholder": "本機 Hook 指令 (如 prettier --check .)",
+      "runHookAction": "執行 Hook",
+      "redactedResult": "已脫敏 {count} 處敏感資訊。",
+      "glossaryResult": "已統一 {count} 處術語。",
+      "noChanges": "無需變更。",
+      "encryptedBlocked": "加密文件已攔截此操作。",
+      "copiedClean": "已複製乾淨 Markdown（節省 {tokens} tokens）。",
+      "exportedClean": "已匯出乾淨副本：{path}",
+      "exifResult": "已清理 {stripped} 張圖片 EXIF（共 {bytes} 位元組）。",
+      "hookSuccess": "Hook 執行完成，結束碼 {code}。",
+      "actionFailed": "操作失敗。",
+      "hookDialog": {
+        "title": "確認執行本機 Hook 指令",
+        "trustedWarning": "目前工作區已受信任，但本機 CLI 執行仍需您明確確認後方可執行。",
+        "untrustedWarning": "目前工作區尚未受信任。確認後將信任該目錄並執行下方本機指令。",
+        "workspaceLabel": "工作區目錄邊界",
+        "trustedBadge": "已信任",
+        "untrustedBadge": "未信任",
+        "commandLabel": "精確指令與指紋摘要",
+        "cancel": "取消",
+        "confirmRun": "確認執行",
+        "confirmTrustAndRun": "信任工作區並執行"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "唯讀（系統權限）",
@@ -1643,6 +1688,27 @@
       "maxOutputLabel": "輸出上限（KB）",
       "detected": "就緒",
       "notFound": "未找到"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "系統原生離線 OCR",
+    "offlineBadge": "100% 離線",
+    "close": "關閉 OCR 膠囊",
+    "copyText": "複製文字",
+    "copied": "已複製",
+    "insertMarkdown": "插入為 Markdown"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "馬賽克",
+      "rect": "標註框",
+      "arrow": "箭頭",
+      "undo": "復原",
+      "clear": "清除",
+      "applyAndWriteBack": "套用並寫回本機圖片",
+      "saving": "寫回中...",
+      "revertBackup": "還原原圖",
+      "readOnlyDisabled": "唯讀停用"
     }
   }
 }

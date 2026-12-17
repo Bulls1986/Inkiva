@@ -256,7 +256,23 @@
       :visible="lightboxVisible"
       :src="lightboxSrc"
       :alt="lightboxAlt"
+      :tab-id="currentFile?.id ?? ''"
+      :document-path="currentFile?.pathname ?? null"
+      :is-read-only="Boolean(currentFile?.isReadOnly)"
+      :is-encrypted-document="Boolean(currentFile?.isEncrypted)"
       @close="closeImageLightbox"
+      @redacted="handleInvalidateImageCache"
+    />
+    <OcrCaptureCapsule
+      :visible="ocrCapsule.state.visible"
+      :text="ocrCapsule.state.text"
+      :copied="ocrCapsule.state.copied"
+      :is-read-only="Boolean(currentFile?.isReadOnly)"
+      @insert="handleInsertOcrMarkdown"
+      @copy="handleCopyOcrText"
+      @close="ocrCapsule.dismiss()"
+      @pause="ocrCapsule.pauseDismiss()"
+      @resume="ocrCapsule.resumeDismiss()"
     />
     <component
       :is="epDialog"
@@ -634,6 +650,11 @@ import {
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
+const OcrCaptureCapsule = defineAsyncComponent(() => import('../ocr/OcrCaptureCapsule.vue'))
+import {
+  buildMarkdownWithInsertedOcr,
+  createOcrCapsuleController
+} from '../ocr/ocrCapsuleState'
 const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
 const EditorAuthorshipOverlay = defineAsyncComponent(() => import('./EditorAuthorshipOverlay.vue'))
 const AuthorshipReviewDrawer = defineAsyncComponent(() => import('./AuthorshipReviewDrawer.vue'))
@@ -1784,6 +1805,28 @@ const imageViewerVisible = ref<boolean | null>(null)
 const lightboxVisible = ref(false)
 const lightboxSrc = ref('')
 const lightboxAlt = ref('')
+
+const ocrCapsule = createOcrCapsuleController()
+
+const handleCopyOcrText = () => {
+  ocrCapsule.copyExtractedText().catch(() => undefined)
+}
+
+const handleInsertOcrMarkdown = () => {
+  const file = currentFile.value
+  if (!file || file.isReadOnly || !ocrCapsule.state.text) return
+  const nextMarkdown = buildMarkdownWithInsertedOcr(
+    file.markdown ?? '',
+    ocrCapsule.state.imagePath,
+    ocrCapsule.state.text
+  )
+  if (nextMarkdown !== (file.markdown ?? '')) {
+    const documentId = String(file.id ?? '')
+    bus.emit('preflight-apply-markdown', { documentId, markdown: nextMarkdown })
+    file.markdown = nextMarkdown
+  }
+  ocrCapsule.dismiss()
+}
 
 const openImageLightbox = (src: string, alt = '') => {
   lightboxSrc.value = src
@@ -3967,6 +4010,13 @@ const imageAction = async (
       result: destImagePath,
       alt
     })
+  }
+  if (destImagePath && !currentFile.value?.isEncrypted && !currentFile.value?.isReadOnly) {
+    ocrCapsule.triggerForImage({
+      imagePath: destImagePath,
+      documentPath: currentPathname ?? null,
+      isEncryptedDocument: Boolean(currentFile.value?.isEncrypted)
+    }).catch(() => undefined)
   }
   return destImagePath
 }

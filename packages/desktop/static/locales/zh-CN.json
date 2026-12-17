@@ -1923,7 +1923,18 @@
     "zoomOut": "缩小",
     "actualSize": "实际大小 (1:1)",
     "fitScreen": "适应屏幕",
-    "close": "关闭"
+    "close": "关闭",
+    "redact": {
+      "mosaic": "马赛克",
+      "rect": "标注框",
+      "arrow": "箭头",
+      "undo": "撤销",
+      "clear": "清空",
+      "applyAndWriteBack": "应用并回写本地图片",
+      "saving": "回写中...",
+      "revertBackup": "撤回原图",
+      "readOnlyDisabled": "只读禁用"
+    }
   },
   "imageExport": {
     "title": "导出为长图 PNG",
@@ -2288,7 +2299,52 @@
       "trailingWhitespaceTitle": "行尾多余尾随空格",
       "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
     },
-    "fixAll": "一键修复 ({count})"
+    "fixAll": "一键修复 ({count})",
+    "hub": {
+      "title": "引擎 5 洁癖与安全放行闸",
+      "rescan": "重新扫描",
+      "securityTitle": "安全与术语守卫",
+      "riskCount": "{count} 项风险",
+      "riskClean": "无风险",
+      "redactSensitive": "一键脱敏",
+      "unifyGlossary": "统一术语",
+      "assetHygiene": "孤立图片清理",
+      "tokenDietTitle": "瘦身与干净复制",
+      "tokenSaved": "省 {tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "复制干净 Markdown",
+      "exportCleanCopy": "导出干净副本",
+      "exifTitle": "图片 EXIF 隐私擦除",
+      "exifEligibleCount": "{count} 张位图",
+      "stripExifAction": "批量抹除 EXIF",
+      "rcTitle": "项目规则 (.inkivarc)",
+      "rcLoaded": "已加载",
+      "rcNone": "未配置",
+      "rcError": "配置异常",
+      "rcStats": "{glossary} 条术语 · {patterns} 条敏感规则",
+      "hookPlaceholder": "本机 Hook 命令 (如 prettier --check .)",
+      "runHookAction": "运行 Hook",
+      "redactedResult": "已脱敏 {count} 处敏感信息。",
+      "glossaryResult": "已统一 {count} 处术语。",
+      "noChanges": "无需修改。",
+      "encryptedBlocked": "加密文档已拦截此操作。",
+      "copiedClean": "已复制干净 Markdown（节省 {tokens} tokens）。",
+      "exportedClean": "已导出干净副本：{path}",
+      "exifResult": "已清理 {stripped} 张图片 EXIF（共 {bytes} 字节）。",
+      "hookSuccess": "Hook 执行完成，退出码 {code}。",
+      "actionFailed": "操作失败。",
+      "hookDialog": {
+        "title": "确认执行本机 Hook 命令",
+        "trustedWarning": "当前工作区已信任，但本机 CLI 执行仍需你逐次明确确认后才可运行。",
+        "untrustedWarning": "当前工作区尚未授予信任。确认后将信任该目录并立即执行下方本机命令。",
+        "workspaceLabel": "工作区目录边界",
+        "trustedBadge": "已信任",
+        "untrustedBadge": "未信任",
+        "commandLabel": "精确命令与指纹摘要",
+        "cancel": "取消",
+        "confirmRun": "确认运行",
+        "confirmTrustAndRun": "信任工作区并运行"
+      }
+    }
   },
   "saveFailure": {
     "modalTitle": "无法保存到原文件",
@@ -2498,5 +2554,13 @@
       "detected": "就绪",
       "notFound": "未安装"
     }
+  },
+  "ocr": {
+    "capsuleTitle": "系统原生离线 OCR",
+    "offlineBadge": "零网络",
+    "close": "关闭 OCR 胶囊",
+    "copyText": "复制文本",
+    "copied": "已复制",
+    "insertMarkdown": "插入为 Markdown"
   }
 }

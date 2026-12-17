@@ -1423,7 +1423,52 @@
       "trailingWhitespaceTitle": "Trailing whitespace",
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "hub": {
+      "title": "Engine 5 위생 및 안전 허브",
+      "rescan": "다시 검사",
+      "securityTitle": "보안 및 용어 가드",
+      "riskCount": "위험 {count}건",
+      "riskClean": "안전",
+      "redactSensitive": "민감 정보 가리기",
+      "unifyGlossary": "용어 통일",
+      "assetHygiene": "고립 이미지 정리",
+      "tokenDietTitle": "Token-Diet 및 클린 복사",
+      "tokenSaved": "-{tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "클린 Markdown 복사",
+      "exportCleanCopy": "클린 사본 내보내기",
+      "exifTitle": "이미지 EXIF 제거",
+      "exifEligibleCount": "비트맵 이미지 {count}개",
+      "stripExifAction": "EXIF 일괄 제거",
+      "rcTitle": "프로젝트 규칙 (.inkivarc)",
+      "rcLoaded": "불러옴",
+      "rcNone": "없음",
+      "rcError": "설정 오류",
+      "rcStats": "용어 {glossary}개 · 민감 규칙 {patterns}개",
+      "hookPlaceholder": "로컬 Hook 명령 (예: prettier --check .)",
+      "runHookAction": "Hook 실행",
+      "redactedResult": "민감 항목 {count}건을 가렸습니다.",
+      "glossaryResult": "용어 {count}건을 통일했습니다.",
+      "noChanges": "변경 사항이 없습니다.",
+      "encryptedBlocked": "암호화된 문서에서는 차단됩니다.",
+      "copiedClean": "클린 Markdown 복사됨({tokens} tokens 절감).",
+      "exportedClean": "클린 사본 내보냄: {path}",
+      "exifResult": "{stripped}개 파일에서 EXIF 제거됨({bytes} 바이트).",
+      "hookSuccess": "Hook이 종료 코드 {code}(으)로 완료되었습니다.",
+      "actionFailed": "작업에 실패했습니다.",
+      "hookDialog": {
+        "title": "로컬 Hook 실행 확인",
+        "trustedWarning": "작업 영역이 신뢰되었더라도 로컬 CLI 실행에는 명시적인 확인이 필요합니다.",
+        "untrustedWarning": "이 작업 영역은 아직 신뢰되지 않았습니다. 확인하면 디렉터리를 신뢰하고 아래 명령을 실행합니다.",
+        "workspaceLabel": "작업 영역 경계",
+        "trustedBadge": "신뢰됨",
+        "untrustedBadge": "미신뢰",
+        "commandLabel": "명령 및 지문",
+        "cancel": "취소",
+        "confirmRun": "확인 및 실행",
+        "confirmTrustAndRun": "신뢰 후 실행"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "읽기 전용 (OS)",
@@ -1643,6 +1688,27 @@
       "maxOutputLabel": "최대 출력 크기(KB)",
       "detected": "준비됨",
       "notFound": "없음"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "오프라인 네이티브 OCR",
+    "offlineBadge": "100% 오프라인",
+    "close": "OCR 캡슐 닫기",
+    "copyText": "텍스트 복사",
+    "copied": "복사됨",
+    "insertMarkdown": "Markdown으로 삽입"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "모자이크",
+      "rect": "사각형",
+      "arrow": "화살표",
+      "undo": "실행 취소",
+      "clear": "지우기",
+      "applyAndWriteBack": "적용 및 로컬 이미지 덮어쓰기",
+      "saving": "저장 중...",
+      "revertBackup": "원본 복원",
+      "readOnlyDisabled": "읽기 전용"
     }
   }
 }

@@ -1923,7 +1923,18 @@
     "zoomOut": "Zoom out",
     "actualSize": "Actual size (1:1)",
     "fitScreen": "Fit",
-    "close": "Close"
+    "close": "Close",
+    "redact": {
+      "mosaic": "Mosaic",
+      "rect": "Box",
+      "arrow": "Arrow",
+      "undo": "Undo",
+      "clear": "Clear",
+      "applyAndWriteBack": "Apply & Write Back",
+      "saving": "Saving...",
+      "revertBackup": "Revert Backup",
+      "readOnlyDisabled": "Read-only"
+    }
   },
   "imageExport": {
     "title": "Export as Long PNG",
@@ -2288,7 +2299,52 @@
       "trailingWhitespaceTitle": "Trailing whitespace",
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "hub": {
+      "title": "Engine 5 Hygiene & Safety Hub",
+      "rescan": "Rescan",
+      "securityTitle": "Security & Terminology Gate",
+      "riskCount": "{count} risks",
+      "riskClean": "Clean",
+      "redactSensitive": "Redact Sensitive",
+      "unifyGlossary": "Unify Terms",
+      "assetHygiene": "Orphan Assets",
+      "tokenDietTitle": "Token-Diet & Clean Copy",
+      "tokenSaved": "-{tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "Copy Clean Markdown",
+      "exportCleanCopy": "Export Clean Copy",
+      "exifTitle": "Image EXIF Scrub",
+      "exifEligibleCount": "{count} bitmap images",
+      "stripExifAction": "Strip EXIF Metadata",
+      "rcTitle": "Project Rules (.inkivarc)",
+      "rcLoaded": "Loaded",
+      "rcNone": "Not found",
+      "rcError": "Config error",
+      "rcStats": "{glossary} glossary terms · {patterns} sensitive rules",
+      "hookPlaceholder": "Local hook command (e.g. prettier --check .)",
+      "runHookAction": "Run Hook",
+      "redactedResult": "Redacted {count} sensitive items.",
+      "glossaryResult": "Unified {count} terminology matches.",
+      "noChanges": "No changes needed.",
+      "encryptedBlocked": "Blocked on encrypted document.",
+      "copiedClean": "Copied clean Markdown (saved {tokens} tokens).",
+      "exportedClean": "Exported clean copy: {path}",
+      "exifResult": "Stripped EXIF from {stripped} files ({bytes} bytes).",
+      "hookSuccess": "Hook completed with exit code {code}.",
+      "actionFailed": "Action failed.",
+      "hookDialog": {
+        "title": "Confirm Local Hook Execution",
+        "trustedWarning": "Workspace is trusted, yet local CLI execution still requires your explicit confirmation.",
+        "untrustedWarning": "This workspace is not trusted yet. Confirming will trust this directory and execute the command below.",
+        "workspaceLabel": "Workspace Boundary",
+        "trustedBadge": "Trusted",
+        "untrustedBadge": "Untrusted",
+        "commandLabel": "Command & Fingerprint",
+        "cancel": "Cancel",
+        "confirmRun": "Confirm & Run",
+        "confirmTrustAndRun": "Trust Workspace & Run"
+      }
+    }
   },
   "saveFailure": {
     "modalTitle": "Unable to Save File",
@@ -2498,5 +2554,13 @@
       "detected": "Ready",
       "notFound": "Not found"
     }
+  },
+  "ocr": {
+    "capsuleTitle": "Offline Native OCR",
+    "offlineBadge": "100% Offline",
+    "close": "Dismiss OCR capsule",
+    "copyText": "Copy Text",
+    "copied": "Copied",
+    "insertMarkdown": "Insert as Markdown"
   }
 }

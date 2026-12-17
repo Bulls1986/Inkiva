@@ -157,6 +157,8 @@
           {{ t('preflight.allPassedDesc') }}
         </p>
       </div>
+
+      <PreflightSecurityHubSection />
     </div>
   </aside>
 </template>
@@ -168,6 +170,7 @@ import { useI18n } from 'vue-i18n'
 import type { PreflightIssue } from '@shared/types/preflight'
 import { usePreflightStore } from '@/store/preflight'
 import { useEditorStore } from '@/store/editor'
+import PreflightSecurityHubSection from './PreflightSecurityHubSection.vue'
 
 const { t } = useI18n()
 const preflightStore = usePreflightStore()
