@@ -167,6 +167,13 @@
   --cite-chip-bg: rgb(11 99 229 / 8%);
   --cite-chip-text: #084DB5;
 
+  /* Wave 2 BL-060 Git Gutter & File Tree Badges (Light WCAG AA) */
+  --git-gutter-add: #1F9D62;
+  --git-gutter-mod: #0B63E5;
+  --git-gutter-del: #D64545;
+  --git-badge-m: #9A4D0C;
+  --git-badge-u: #16794B;
+
   /* Motion and elevation */
   --motion-fast: 120ms;
   --motion-normal: 180ms;
@@ -260,6 +267,13 @@
   --diff-del-accent: #F88A8A;
   --diff-del-word-bg: rgb(248 138 138 / 24%);
 
+  /* Wave 2 BL-060 Git Gutter & File Tree Badges (Dark WCAG AA) */
+  --git-gutter-add: #5BD197;
+  --git-gutter-mod: #4C9AFF;
+  --git-gutter-del: #F88A8A;
+  --git-badge-m: #FBBF24;
+  --git-badge-u: #4ADE80;
+
   /* Source mode syntax highlight tokens (Dark #1B1D21 — WCAG AA >= 4.5:1) */
   --source-syntax-heading: #79B8FF;
   --source-syntax-strong: #E8EBF0;
@@ -341,6 +355,13 @@
   --diff-del-bg: #F7E9E9;
   --diff-del-accent: #B83232;
   --diff-del-word-bg: rgb(214 69 69 / 18%);
+
+  /* Wave 2 BL-060 Git Gutter & File Tree Badges (Paper WCAG AA) */
+  --git-gutter-add: #1F9D62;
+  --git-gutter-mod: #0B63E5;
+  --git-gutter-del: #D64545;
+  --git-badge-m: #9A4D0C;
+  --git-badge-u: #136D43;
 
   /* Source mode syntax highlight tokens (Paper #F8F8F6 — WCAG AA >= 4.5:1) */
   --source-syntax-heading: #224B7A;

@@ -942,7 +942,8 @@
   },
   "common": {
     "cancel": "Abbrechen",
-    "ok": "OK"
+    "ok": "OK",
+    "close": "Schließen"
   },
   "dialog": {
     "cancel": "Abbrechen",
@@ -1111,5 +1112,32 @@
       "copied": "Kopiert",
       "openDoi": "DOI öffnen"
     }
+  },
+  "git": {
+    "gutter": {
+      "modified": "Modified",
+      "added": "Added",
+      "deleted": "Deleted"
+    },
+    "hunk": {
+      "revert": "Revert Hunk",
+      "fullDiff": "Full Diff"
+    },
+    "diff": {
+      "compareHead": "Compare with HEAD",
+      "compareHeadCommand": "Git: Compare with HEAD"
+    },
+    "badge": {
+      "modified": "Modified in Git",
+      "untracked": "Untracked in Git"
+    },
+    "workingTree": "Working Tree"
+  },
+  "diff": {
+    "compareWithFile": "Compare with File...",
+    "compareWithFileTitle": "Compare Files",
+    "compareWithFileCommand": "File: Compare with Another File...",
+    "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
+    "compareFileReadError": "Unable to read the selected file for comparison."
   }
 }

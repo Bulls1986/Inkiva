@@ -267,6 +267,19 @@
           </button>
         </div>
         <div
+          v-else-if="mode === 'git-head' || mode === 'compare-file'"
+          class="history-diff-dialog__actions"
+        >
+          <button
+            type="button"
+            class="history-diff-dialog__btn history-diff-dialog__btn--primary"
+            data-testid="history-diff-close-btn"
+            @click="$emit('close')"
+          >
+            {{ t('common.close') }}
+          </button>
+        </div>
+        <div
           v-else
           class="history-diff-dialog__actions"
         >
@@ -318,7 +331,7 @@ import {
 import { DiffWorkerClient } from '@/services/diff/diffWorkerClient'
 
 const props = defineProps<{
-  mode?: 'history' | 'external-sync' | 'dirty-conflict'
+  mode?: 'history' | 'external-sync' | 'dirty-conflict' | 'git-head' | 'compare-file'
   leftTitle?: string
   rightTitle?: string
   isReadOnly?: boolean
@@ -355,11 +368,17 @@ let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
 const workerClient = new DiffWorkerClient()
 
 const headingText = computed(() => {
+  if (props.mode === 'git-head') {
+    return `${t('git.diff.compareHead')} — ${props.documentTitle}`
+  }
+  if (props.mode === 'compare-file') {
+    return `${t('diff.compareWithFileTitle')} — ${props.documentTitle}`
+  }
   const base = t('sideBar.documentIntelligence.previewCompareHeading', {
     name: props.documentTitle,
     date: props.formattedDate
   })
-  return props.entry.label ? `${base}（★ ${props.entry.label}）` : base
+  return props.entry.label ? `${base} (★ ${props.entry.label})` : base
 })
 
 const hunkById = computed(() => {
