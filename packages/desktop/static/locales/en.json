@@ -2248,6 +2248,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "Local {cli} not found; showing source block",
+    "installGuide": "Install Guide ↗",
+    "recheck": "Re-check",
+    "rechecking": "Checking...",
+    "compileFailed": "{cli} render error",
+    "stderr": "Diagnostic output (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "Cite entry",

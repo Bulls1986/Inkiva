@@ -1394,6 +1394,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "{cli} local introuvable ; affichage du bloc source",
+    "installGuide": "Guide d’installation ↗",
+    "recheck": "Revérifier",
+    "rechecking": "Vérification...",
+    "compileFailed": "Erreur de rendu {cli}",
+    "stderr": "Sortie de diagnostic (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "Citer",

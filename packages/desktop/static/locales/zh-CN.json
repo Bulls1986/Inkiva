@@ -2248,6 +2248,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "未检测到本机 {cli}，已降级为源码展示",
+    "installGuide": "安装指引 ↗",
+    "recheck": "重新检测",
+    "rechecking": "检测中...",
+    "compileFailed": "{cli} 渲染错误",
+    "stderr": "诊断输出 (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "插入文献引文",

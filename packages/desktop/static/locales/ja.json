@@ -1394,6 +1394,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "ローカルの {cli} が見つかりません。ソースブロックを表示しています",
+    "installGuide": "インストールガイド ↗",
+    "recheck": "再検出",
+    "rechecking": "確認中...",
+    "compileFailed": "{cli} レンダリングエラー",
+    "stderr": "診断出力 (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "引用を挿入",

@@ -1394,6 +1394,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "로컬 {cli}을(를) 찾을 수 없어 소스 블록을 표시합니다",
+    "installGuide": "설치 가이드 ↗",
+    "recheck": "다시 확인",
+    "rechecking": "확인 중...",
+    "compileFailed": "{cli} 렌더링 오류",
+    "stderr": "진단 출력 (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "인용 삽입",

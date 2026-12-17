@@ -1394,6 +1394,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "Lokales {cli} nicht gefunden; Quellblock wird angezeigt",
+    "installGuide": "Installationsanleitung ↗",
+    "recheck": "Erneut prüfen",
+    "rechecking": "Prüfe...",
+    "compileFailed": "{cli}-Renderfehler",
+    "stderr": "Diagnoseausgabe (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "Zitat einfügen",

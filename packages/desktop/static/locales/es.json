@@ -1394,6 +1394,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "No se encontró {cli} local; mostrando bloque fuente",
+    "installGuide": "Guía de instalación ↗",
+    "recheck": "Volver a comprobar",
+    "rechecking": "Comprobando...",
+    "compileFailed": "Error de renderizado de {cli}",
+    "stderr": "Salida de diagnóstico (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "Insertar cita",

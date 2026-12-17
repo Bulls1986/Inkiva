@@ -1394,6 +1394,14 @@
       }
     }
   },
+  "diagram": {
+    "cliMissing": "Yerel {cli} bulunamadı; kaynak bloğu gösteriliyor",
+    "installGuide": "Kurulum Kılavuzu ↗",
+    "recheck": "Yeniden Kontrol Et",
+    "rechecking": "Kontrol ediliyor...",
+    "compileFailed": "{cli} işleme hatası",
+    "stderr": "Tanılama çıktısı (stderr)"
+  },
   "citation": {
     "suggest": {
       "title": "Atıf ekle",
