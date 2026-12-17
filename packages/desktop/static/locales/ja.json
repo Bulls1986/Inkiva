@@ -33,7 +33,8 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "ポータブルアーカイブ (.zip)...",
       "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
-      "clipWebPage": "Web ページをクリップ…"
+      "clipWebPage": "Web ページをクリップ…",
+      "preflightCheck": "公開前プリフライトチェック…"
     },
     "edit": {
       "edit": "編集",
@@ -239,12 +240,27 @@
       "files": "ファイル",
       "search": "検索",
       "toc": "目次",
-      "settings": "設定"
+      "settings": "設定",
+      "tagsTasks": "タグとタスク",
+      "tagsTasksShort": "タグ"
     },
     "favorites": {
       "title": "お気に入り",
       "add": "お気に入りに追加",
       "remove": "お気に入りから削除"
+    },
+    "aggregate": {
+      "tags": "タグ",
+      "tasks": "タスク",
+      "refresh": "タグとタスクを更新",
+      "filterPlaceholder": "タグまたはタスクを検索…",
+      "openOnly": "未完了のみ",
+      "allTasks": "すべて",
+      "scanCapNotice": "{count} ファイルの軽量スキャン上限に達しました。.inkivaignore でアーカイブを除外できます。",
+      "writebackToast": "単一行を同期しました: {target}",
+      "noFolder": "フォルダを開くとタグとタスクを表示できます。",
+      "emptyTags": "一致するタグはありません。",
+      "emptyTasks": "一致するタスクはありません。"
     }
   },
   "commandPalette": {
@@ -858,7 +874,8 @@
       "exportFileOdt": "OpenDocument (.odt) としてエクスポート",
       "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート",
       "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
-      "clipWebPage": "ファイル: Web ページを Markdown にクリップ…"
+      "clipWebPage": "ファイル: Web ページを Markdown にクリップ…",
+      "preflightCheck": "ファイル: 公開前プリフライトチェック"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1270,5 +1287,44 @@
       "clearIgnoredRules": "Clear All",
       "restoreRule": "Restore rule"
     }
+  },
+  "preflight": {
+    "title": "公開前プリフライト",
+    "badgeErrors": "{count} エラー",
+    "badgeWarnings": "{count} 警告",
+    "badgeReady": "準備完了",
+    "recheck": "再チェック",
+    "close": "閉じる",
+    "group": {
+      "errors": "ブロッキングエラー",
+      "warnings": "書式警告"
+    },
+    "quickFix": "クイック修正",
+    "quickFixHeading": "{hashes} に修正",
+    "allPassed": "すべて合格 · 公開準備完了",
+    "allPassedDesc": "ローカル画像・リンク・コード/数式ブロック・見出し階層・Base64 サイズを確認し問題は見つかりませんでした。",
+    "rules": {
+      "missingLocalImageTitle": "ローカル画像が見つかりません",
+      "missingLocalImageDesc": "画像パス \"{target}\" がディスク上に存在しません。",
+      "brokenLocalLinkTitle": "無効なローカルリンク",
+      "brokenLocalLinkDesc": "リンク先 \"{target}\" が見つかりません。",
+      "unclosedCodeFenceTitle": "未閉じコードブロック",
+      "unclosedCodeFenceDesc": "コードフェンスが文書末尾まで閉じられていません。",
+      "unclosedMathBlockTitle": "未閉じ数式ブロック",
+      "unclosedMathBlockDesc": "数式フェンス $$ が閉じられていません。",
+      "headingLevelSkipTitle": "見出しレベルのスキップ (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "アウトラインの連続性のため {suggested} への調整を推奨します。",
+      "emptyLinkTargetTitle": "空のリンク先",
+      "emptyLinkTargetDesc": "リンク \"{text}\" の URL が空です。",
+      "oversizedBase64Title": "過大な Base64 画像 ({sizeKb} KB)",
+      "oversizedBase64Desc": "512 KB を超える埋め込み画像（{sizeKb} KB）はローカルファイル化を推奨します。",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   }
 }

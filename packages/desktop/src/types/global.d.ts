@@ -57,6 +57,12 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  TagsTasksScanRequest,
+  TagsTasksScanResult,
+  TaskToggleRequest,
+  TaskToggleResult
+} from '@shared/types/tagsTasks'
+import type {
   ReviewAnnotation,
   ReviewAnnotationDocumentRecord,
   ReviewPromptBuildResult,
@@ -167,6 +173,10 @@ import type {
   LanguagetoolTestConnectionRequest,
   LanguagetoolTestConnectionResponse
 } from '@shared/types/languagetool'
+import type {
+  PreflightLocalTargetCheckRequest,
+  PreflightLocalTargetCheckResult
+} from '@shared/types/preflight'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -543,6 +553,11 @@ declare global {
     saveViewState(pathname: string, input: ViewStateSaveInput): Promise<ViewStateRecord | null>
   }
 
+  interface TagsTasksAPI {
+    scan(request: TagsTasksScanRequest): Promise<TagsTasksScanResult>
+    toggleTask(request: TaskToggleRequest): Promise<TaskToggleResult>
+  }
+
   interface ReviewAnnotationsAPI {
     load(pathname: string, currentContent?: string): Promise<ReviewAnnotationDocumentRecord | null>
     save(
@@ -593,6 +608,12 @@ declare global {
     ): Promise<LanguagetoolTestConnectionResponse>
   }
 
+  interface PreflightAPI {
+    checkLocalTargets(
+      request: PreflightLocalTargetCheckRequest
+    ): Promise<PreflightLocalTargetCheckResult>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -621,9 +642,11 @@ declare global {
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    tagsTasks: TagsTasksAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
     languagetool: LanguageToolAPI
+    preflight: PreflightAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

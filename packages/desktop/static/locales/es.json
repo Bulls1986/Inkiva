@@ -33,7 +33,8 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Archivo portátil (.zip)...",
       "bookExport": "Combinar y exportar libro (PDF / EPUB)…",
-      "clipWebPage": "Recortar página web…"
+      "clipWebPage": "Recortar página web…",
+      "preflightCheck": "Comprobación previa a publicar…"
     },
     "edit": {
       "edit": "Editar",
@@ -239,12 +240,27 @@
       "files": "Archivos",
       "search": "Buscar",
       "toc": "Tabla de Contenidos",
-      "settings": "Configuración"
+      "settings": "Configuración",
+      "tagsTasks": "Etiquetas y tareas",
+      "tagsTasksShort": "Etiquetas"
     },
     "favorites": {
       "title": "Favoritos",
       "add": "Añadir a favoritos",
       "remove": "Quitar de favoritos"
+    },
+    "aggregate": {
+      "tags": "Etiquetas",
+      "tasks": "Tareas",
+      "refresh": "Actualizar etiquetas y tareas",
+      "filterPlaceholder": "Filtrar etiquetas o tareas…",
+      "openOnly": "Pendientes",
+      "allTasks": "Todas",
+      "scanCapNotice": "Límite ligero de {count} archivos alcanzado; excluye archivos en .inkivaignore.",
+      "writebackToast": "Línea sincronizada: {target}",
+      "noFolder": "Abre una carpeta para ver etiquetas y tareas.",
+      "emptyTags": "No hay etiquetas coincidentes.",
+      "emptyTasks": "No hay tareas coincidentes."
     }
   },
   "commandPalette": {
@@ -858,7 +874,8 @@
       "exportFileOdt": "Exportar como OpenDocument (.odt)",
       "exportFilePortableZip": "Exportar como archivo portátil (.zip)",
       "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…",
-      "clipWebPage": "Archivo: Recortar página web a Markdown…"
+      "clipWebPage": "Archivo: Recortar página web a Markdown…",
+      "preflightCheck": "Archivo: Comprobación previa a publicar"
     },
     "edit": {
       "undo": "Deshacer",
@@ -1270,5 +1287,44 @@
       "clearIgnoredRules": "Clear All",
       "restoreRule": "Restore rule"
     }
+  },
+  "preflight": {
+    "title": "Preflight previo",
+    "badgeErrors": "{count} errores",
+    "badgeWarnings": "{count} avisos",
+    "badgeReady": "Listo",
+    "recheck": "Volver a comprobar",
+    "close": "Cerrar",
+    "group": {
+      "errors": "Errores bloqueantes",
+      "warnings": "Avisos de formato"
+    },
+    "quickFix": "Corrección rápida",
+    "quickFixHeading": "Ajustar a {hashes}",
+    "allPassed": "Todo correcto · Listo para publicar",
+    "allPassedDesc": "Imágenes locales, enlaces, bloques de código/fórmulas, encabezados y Base64 verificados sin fallos.",
+    "rules": {
+      "missingLocalImageTitle": "Imagen local ausente",
+      "missingLocalImageDesc": "No se encontró \"{target}\" en disco.",
+      "brokenLocalLinkTitle": "Enlace local roto",
+      "brokenLocalLinkDesc": "No se encontró \"{target}\" en disco.",
+      "unclosedCodeFenceTitle": "Bloque de código sin cerrar",
+      "unclosedCodeFenceDesc": "El bloque de código llegó al final sin cierre.",
+      "unclosedMathBlockTitle": "Bloque matemático sin cerrar",
+      "unclosedMathBlockDesc": "El bloque $$ quedó abierto hasta el final.",
+      "headingLevelSkipTitle": "Salto de encabezado (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Se recomienda ajustar a {suggested}.",
+      "emptyLinkTargetTitle": "Enlace vacío",
+      "emptyLinkTargetDesc": "El enlace \"{text}\" no tiene URL de destino.",
+      "oversizedBase64Title": "Imagen Base64 grande ({sizeKb} KB)",
+      "oversizedBase64Desc": "Supera 512 KB ({sizeKb} KB); conviértela a archivo local.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   }
 }

@@ -242,6 +242,13 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.preflight-check',
+        description: 'Run Pre-Publish Preflight Check',
+        execute: async() => {
+          bus.emit('open-preflight')
+        }
+      },
+      {
         id: 'file.export-file-again',
         execute: async() => {
           bus.emit('export-again')

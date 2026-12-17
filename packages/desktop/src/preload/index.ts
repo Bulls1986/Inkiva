@@ -44,6 +44,11 @@ import {
 } from '@shared/types/reviewAnnotation'
 import { WORKSPACE_READ_CHANNELS } from '@shared/types/workspaceRead'
 import {
+  TAGS_TASKS_CHANNELS,
+  type TagsTasksScanRequest,
+  type TaskToggleRequest
+} from '@shared/types/tagsTasks'
+import {
   VIEW_STATE_CHANNELS,
   type ViewStateLoadContext,
   type ViewStateSaveInput
@@ -136,6 +141,11 @@ import {
   type SidebarWorkspaceStateSaveInput
 } from '@shared/types/sidebarState'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
+import {
+  PREFLIGHT_CHANNELS,
+  type PreflightLocalTargetCheckRequest
+} from '@shared/types/preflight'
+import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -707,6 +717,11 @@ const viewStateAPI = {
     invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
+const tagsTasksAPI = {
+  scan: (request: TagsTasksScanRequest) => invoke(TAGS_TASKS_CHANNELS.scan, request),
+  toggleTask: (request: TaskToggleRequest) => invoke(TAGS_TASKS_CHANNELS.toggleTask, request)
+}
+
 const sidebarStateAPI = {
   load: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.load, workspaceRoot),
   save: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
@@ -731,6 +746,11 @@ const languagetoolAPI = {
     invoke(LANGUAGETOOL_CHANNELS.checkText, request),
   testConnection: (request: LanguagetoolTestConnectionRequest) =>
     invoke(LANGUAGETOOL_CHANNELS.testConnection, request)
+}
+
+const preflightAPI = {
+  checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
+    invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
@@ -826,9 +846,11 @@ exposeBridgeEntries(
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
+    ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
-    ['languagetool', languagetoolAPI]
+    ['languagetool', languagetoolAPI],
+    ['preflight', preflightAPI]
   ],
   preloadErrors,
   reportPreloadError

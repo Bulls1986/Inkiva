@@ -6366,6 +6366,26 @@ onMounted(() => {
       instance.setContent(markdown)
     }
   })
+  registerBusHandler('preflight-apply-markdown', ({ documentId, markdown }) => {
+    if (!currentFile.value || currentFile.value.id !== documentId) return
+    if (currentFile.value.isReadOnly) return
+    if (sourceCode.value) {
+      editorStore.LISTEN_FOR_CONTENT_CHANGE({
+        id: documentId,
+        revision: editorRuntime.currentRevision(documentId),
+        markdown,
+        preserveTrailingNewlines: true
+      })
+      return
+    }
+    const instance = editor.value
+    if (!instance) return
+    if (typeof instance.replaceContent === 'function') {
+      instance.replaceContent(markdown)
+    } else {
+      instance.setContent(markdown)
+    }
+  })
 
   const commandCenterStore = useCommandCenterStore()
   commandCenterStore.REGISTER_COMMAND({
