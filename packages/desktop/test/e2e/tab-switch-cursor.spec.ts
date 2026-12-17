@@ -95,15 +95,22 @@ test.describe('Tab switch restores the per-tab caret', () => {
       tabSelector,
       { timeout: 5000 }
     )
-    await page.waitForTimeout(200)
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.querySelector('.editor-component span.mu-paragraph-content')?.textContent ?? ''
+          ),
+        { timeout: 5000 }
+      )
+      .toContain('other tab body')
 
     // Switch back to tab A (index 0).
     await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
-    await page.waitForTimeout(300)
 
-    // The caret must be restored to the third paragraph at offset 6.
-    const caret = await readCaret(page)
-    expect(caret).toEqual({ index: 2, offset: 6 })
+    // The caret must be restored to the third paragraph at offset 6 once
+    // Muya finishes rendering the switched-back tab (`whenRenderComplete`).
+    await expect.poll(() => readCaret(page), { timeout: 5000 }).toEqual({ index: 2, offset: 6 })
   })
 })
 
