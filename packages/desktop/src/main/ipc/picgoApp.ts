@@ -3,10 +3,13 @@ import https from 'https'
 import path from 'path'
 import { spawn, type ChildProcess } from 'child_process'
 import fs from 'fs-extra'
+import type { PicListStatusResult } from '@shared/types/uploader'
 
 export const PICGO_SERVER_HOST = '127.0.0.1'
 export const PICGO_SERVER_PORT = 36677
 export const PICGO_SERVER_URL = `http://${PICGO_SERVER_HOST}:${PICGO_SERVER_PORT}`
+export const PICLIST_DEFAULT_PORT = 36677
+export const PICLIST_DEFAULT_SERVER_URL = `http://${PICGO_SERVER_HOST}:${PICLIST_DEFAULT_PORT}`
 
 const REQUEST_TIMEOUT_MS = 10000
 const STARTUP_TIMEOUT_MS = 10000
@@ -27,6 +30,14 @@ const uniquePaths = (paths: string[]): string[] => {
   })
 }
 
+export const buildLocalPiclistServerUrl = (port: number | string = PICLIST_DEFAULT_PORT): string => {
+  const numeric = typeof port === 'number' ? port : Number(String(port).trim())
+  if (!Number.isInteger(numeric) || numeric < 1 || numeric > 65535) {
+    throw new Error(`Invalid PicList local port: ${String(port)} (expected 1-65535).`)
+  }
+  return `http://${PICGO_SERVER_HOST}:${numeric}`
+}
+
 /**
  * The path shown by default in the settings page follows the path used by the
  * standard PicGo desktop installation. The actual launcher also probes the
@@ -39,13 +50,43 @@ export const getDefaultPicgoAppPath = (platform: NodeJS.Platform = process.platf
   return ''
 }
 
-const getPicgoAppPathCandidates = (configuredPath: string): string[] => {
+export const getDefaultPiclistAppPath = (platform: NodeJS.Platform = process.platform): string => {
+  if (platform === 'win32') return String.raw`C:\Program Files\PicList\PicList.exe`
+  if (platform === 'darwin') return '/Applications/PicList.app/Contents/MacOS/PicList'
+  return ''
+}
+
+interface DesktopAppCandidateSpec {
+  appName: 'PicGo' | 'PicList'
+  exeName: string
+  macBundleName: string
+  getDefaultPath: (platform?: NodeJS.Platform) => string
+}
+
+const PICGO_APP_SPEC: DesktopAppCandidateSpec = {
+  appName: 'PicGo',
+  exeName: 'PicGo.exe',
+  macBundleName: 'PicGo.app',
+  getDefaultPath: getDefaultPicgoAppPath
+}
+
+const PICLIST_APP_SPEC: DesktopAppCandidateSpec = {
+  appName: 'PicList',
+  exeName: 'PicList.exe',
+  macBundleName: 'PicList.app',
+  getDefaultPath: getDefaultPiclistAppPath
+}
+
+const getDesktopAppPathCandidates = (
+  configuredPath: string,
+  spec: DesktopAppCandidateSpec
+): string[] => {
   const configured = configuredPath.trim()
   const candidates = configured ? [configured] : []
-  const defaultPath = getDefaultPicgoAppPath()
+  const defaultPath = spec.getDefaultPath()
 
   // A non-default user path is authoritative. Do not silently launch another
-  // PicGo installation when that explicitly configured path is unavailable.
+  // installation when that explicitly configured path is unavailable.
   if (configured && normalizePathForComparison(configured) !== normalizePathForComparison(defaultPath)) {
     return uniquePaths(candidates)
   }
@@ -57,21 +98,22 @@ const getPicgoAppPathCandidates = (configuredPath: string): string[] => {
     const programW6432 = process.env.ProgramW6432
 
     candidates.push(defaultPath)
-    if (programFiles) candidates.push(path.join(programFiles, 'PicGo', 'PicGo.exe'))
-    if (programW6432) candidates.push(path.join(programW6432, 'PicGo', 'PicGo.exe'))
-    if (programFilesX86) candidates.push(path.join(programFilesX86, 'PicGo', 'PicGo.exe'))
+    if (programFiles) candidates.push(path.join(programFiles, spec.appName, spec.exeName))
+    if (programW6432) candidates.push(path.join(programW6432, spec.appName, spec.exeName))
+    if (programFilesX86) candidates.push(path.join(programFilesX86, spec.appName, spec.exeName))
     if (localAppData) {
-      candidates.push(path.join(localAppData, 'Programs', 'PicGo', 'PicGo.exe'))
-      candidates.push(path.join(localAppData, 'PicGo', 'PicGo.exe'))
+      candidates.push(path.join(localAppData, 'Programs', spec.appName, spec.exeName))
+      candidates.push(path.join(localAppData, spec.appName, spec.exeName))
     }
   } else if (process.platform === 'darwin') {
+    const bundleStem = spec.macBundleName.replace(/\.app$/i, '')
     candidates.push(defaultPath)
     if (process.env.HOME) {
-      candidates.push(path.join(process.env.HOME, 'Applications', 'PicGo.app', 'Contents', 'MacOS', 'PicGo'))
+      candidates.push(path.join(process.env.HOME, 'Applications', spec.macBundleName, 'Contents', 'MacOS', bundleStem))
     }
     // Allow the macOS application bundle itself to be selected from the
-    // settings page; launchPicgoApp converts it to an `open -a` invocation.
-    candidates.push('/Applications/PicGo.app')
+    // settings page; launchDesktopApp converts it to an `open -a` invocation.
+    candidates.push(path.join('/Applications', spec.macBundleName))
   }
 
   return uniquePaths(candidates)
@@ -160,7 +202,7 @@ export const isPicgoServerAvailable = async(serverUrl: string = PICGO_SERVER_URL
   }
 }
 
-const launchPicgoApp = async(appPath: string): Promise<void> => {
+const launchDesktopApp = async(appPath: string): Promise<void> => {
   const isMacApplicationBundle = process.platform === 'darwin' && appPath.toLowerCase().endsWith('.app')
   const command = isMacApplicationBundle ? 'open' : appPath
   const args = isMacApplicationBundle ? ['-a', appPath] : []
@@ -169,9 +211,9 @@ const launchPicgoApp = async(appPath: string): Promise<void> => {
     let settled = false
     let child: ChildProcess
     try {
-      // Passing the executable and arguments separately avoids invoking a
-      // shell with a user-controlled PicGo path.
-      child = spawn(command, args, { detached: true, stdio: 'ignore' })
+      // Passing the executable and arguments separately with shell: false
+      // avoids invoking a shell with a user-controlled path.
+      child = spawn(command, args, { detached: true, stdio: 'ignore', shell: false })
     } catch (error) {
       reject(error)
       return
@@ -191,8 +233,11 @@ const launchPicgoApp = async(appPath: string): Promise<void> => {
   })
 }
 
-const resolvePicgoAppPath = (configuredPath: string): string | null => {
-  for (const candidate of getPicgoAppPathCandidates(configuredPath)) {
+const resolveDesktopAppPath = (
+  configuredPath: string,
+  spec: DesktopAppCandidateSpec
+): string | null => {
+  for (const candidate of getDesktopAppPathCandidates(configuredPath, spec)) {
     try {
       if (fs.pathExistsSync(candidate)) return candidate
     } catch {
@@ -202,24 +247,29 @@ const resolvePicgoAppPath = (configuredPath: string): string | null => {
   return null
 }
 
+export const resolvePiclistAppPath = (configuredPath: string = ''): string | null => {
+  return resolveDesktopAppPath(configuredPath, PICLIST_APP_SPEC)
+}
+
 const delay = (milliseconds: number): Promise<void> => {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
-let startPicgoServerPromise: Promise<void> | null = null
+const startServerPromises = new Map<string, Promise<void>>()
 
-const startPicgoServerAndWait = async(
+const startDesktopServerAndWait = async(
   configuredPath: string,
-  serverUrl: string
+  serverUrl: string,
+  spec: DesktopAppCandidateSpec
 ): Promise<void> => {
-  const appPath = resolvePicgoAppPath(configuredPath)
+  const appPath = resolveDesktopAppPath(configuredPath, spec)
   if (!appPath) {
     throw new Error(
-      `PicGo App executable not found. Please set PicGo Path (default: ${getDefaultPicgoAppPath() || 'not available on this platform'}).`
+      `${spec.appName} App executable not found. Please set ${spec.appName} Path (default: ${spec.getDefaultPath() || 'not available on this platform'}).`
     )
   }
 
-  await launchPicgoApp(appPath)
+  await launchDesktopApp(appPath)
 
   const deadline = Date.now() + STARTUP_TIMEOUT_MS
   while (Date.now() < deadline) {
@@ -227,7 +277,25 @@ const startPicgoServerAndWait = async(
     await delay(STARTUP_POLL_INTERVAL_MS)
   }
 
-  throw new Error(`PicGo Server did not become available at ${serverUrl}.`)
+  throw new Error(`${spec.appName} Server did not become available at ${serverUrl}.`)
+}
+
+const ensureDesktopServer = async(
+  configuredPath: string,
+  serverUrl: string,
+  spec: DesktopAppCandidateSpec
+): Promise<void> => {
+  if (await isPicgoServerAvailable(serverUrl)) return
+
+  const promiseKey = `${spec.appName}:${serverUrl}`
+  let pending = startServerPromises.get(promiseKey)
+  if (!pending) {
+    pending = startDesktopServerAndWait(configuredPath, serverUrl, spec).finally(() => {
+      startServerPromises.delete(promiseKey)
+    })
+    startServerPromises.set(promiseKey, pending)
+  }
+  return pending
 }
 
 /**
@@ -239,14 +307,14 @@ export const ensurePicgoServer = async(
   configuredPath: string = '',
   serverUrl: string = PICGO_SERVER_URL
 ): Promise<void> => {
-  if (await isPicgoServerAvailable(serverUrl)) return
+  return ensureDesktopServer(configuredPath, serverUrl, PICGO_APP_SPEC)
+}
 
-  if (!startPicgoServerPromise) {
-    startPicgoServerPromise = startPicgoServerAndWait(configuredPath, serverUrl).finally(() => {
-      startPicgoServerPromise = null
-    })
-  }
-  return startPicgoServerPromise
+export const ensurePiclistServer = async(
+  configuredPath: string = '',
+  serverUrl: string = PICLIST_DEFAULT_SERVER_URL
+): Promise<void> => {
+  return ensureDesktopServer(configuredPath, serverUrl, PICLIST_APP_SPEC)
 }
 
 interface PicgoUploadResponse {
@@ -285,4 +353,39 @@ export const uploadByPicgoApp = async(
     JSON.stringify({ list: [localPath] })
   )
   return getPicgoUploadUrl(response)
+}
+
+export const uploadByPiclistHttp = async(
+  localPath: string,
+  port: number | string = PICLIST_DEFAULT_PORT,
+  configuredPath: string = ''
+): Promise<string> => {
+  const serverUrl = buildLocalPiclistServerUrl(port)
+  await ensurePiclistServer(configuredPath, serverUrl)
+  const response = await requestPicgoServer(
+    serverUrl,
+    '/upload',
+    'POST',
+    JSON.stringify({ list: [localPath] })
+  )
+  return getPicgoUploadUrl(response)
+}
+
+export const probePiclistStatus = async(
+  mode: 'http' | 'cli' = 'http',
+  port: number | string = PICLIST_DEFAULT_PORT,
+  configuredPath: string = ''
+): Promise<PicListStatusResult> => {
+  const serverUrl = buildLocalPiclistServerUrl(port)
+  const [httpReachable, executablePath] = await Promise.all([
+    mode === 'http' ? isPicgoServerAvailable(serverUrl) : Promise.resolve(false),
+    Promise.resolve(resolvePiclistAppPath(configuredPath))
+  ])
+  return {
+    mode,
+    httpReachable,
+    executableFound: Boolean(executablePath),
+    executablePath,
+    serverUrl: `${serverUrl}/upload`
+  }
 }

@@ -643,14 +643,42 @@
         "scriptConfigSaved": "スクリプト設定が保存されました",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLIスクリプト"
+          "cliScript": "カスタム CLI コマンド",
+          "piclist": "PicList (CLI / HTTP サーバー)"
         },
         "pleaseInstall": "インストールしてください",
         "scriptPath": "スクリプトパス",
         "picgoDetection": "PicGo検出",
         "lastSuccessTime": "最後の成功時刻",
         "neverDetected": "検出されたことがない",
-        "neverSuccessful": "成功したことがない"
+        "neverSuccessful": "成功したことがない",
+        "browse": "参照…",
+        "testUpload": "テストアップロード",
+        "copyStderr": "stderr をコピー",
+        "copied": "コピーしました",
+        "testSucceeded": "アップロードテスト成功（{ms}ms）",
+        "testFailed": "アップロード失敗",
+        "testFailedExit": "アップロード失敗（終了コード {code}）",
+        "testFailedTimeout": "アップロードがタイムアウトしました（30秒上限）",
+        "piclist": {
+          "modeLabel": "呼び出しモード",
+          "modeHttp": "PicList HTTP サーバー",
+          "modeCli": "PicList CLI 実行ファイル",
+          "portLabel": "ローカルポート",
+          "appPathLabel": "PicList アプリパス（任意・自動起動用）",
+          "cliPathLabel": "PicList CLI / 実行ファイルパス",
+          "checking": "PicList を確認中…",
+          "serverReady": "PicList HTTP サーバー準備完了",
+          "appFoundStandby": "PicList アプリ検出済み（待機中）",
+          "cliReady": "PicList 実行ファイル準備完了",
+          "notDetected": "PicList が見つかりません"
+        },
+        "customCli": {
+          "title": "カスタム CLI アップロードコマンド",
+          "executableLabel": "実行ファイルパス",
+          "argsLabel": "引数テンプレート（空白区切り、チップをクリックして挿入）",
+          "securityHint": "セキュリティ注意：シェル連結を使わず、引数配列 spawn (shell: false) で安全に実行します。"
+        }
       },
       "defaultBehavior": "Inkivaに画像を貼り付けまたはドラッグした後のデフォルト動作",
       "webp": {

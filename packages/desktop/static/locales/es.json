@@ -643,14 +643,42 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI"
+          "cliScript": "Comando CLI personalizado",
+          "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
         "scriptPath": "Ruta del script",
         "picgoDetection": "Detección de PicGo",
         "lastSuccessTime": "Última vez exitosa",
         "neverDetected": "Nunca detectado",
-        "neverSuccessful": "Nunca exitoso"
+        "neverSuccessful": "Nunca exitoso",
+        "browse": "Examinar…",
+        "testUpload": "Probar subida",
+        "copyStderr": "Copiar stderr",
+        "copied": "Copiado",
+        "testSucceeded": "Prueba de subida correcta ({ms}ms)",
+        "testFailed": "Error al subir",
+        "testFailedExit": "Error al subir (código {code})",
+        "testFailedTimeout": "Tiempo de espera agotado (límite 30s)",
+        "piclist": {
+          "modeLabel": "Modo de invocación",
+          "modeHttp": "Servidor HTTP de PicList",
+          "modeCli": "Ejecutable CLI de PicList",
+          "portLabel": "Puerto del servidor local",
+          "appPathLabel": "Ruta de la app PicList (opcional, inicio automático)",
+          "cliPathLabel": "Ruta del ejecutable / CLI de PicList",
+          "checking": "Comprobando PicList…",
+          "serverReady": "Servidor HTTP de PicList listo",
+          "appFoundStandby": "App PicList encontrada (en espera)",
+          "cliReady": "Ejecutable PicList listo",
+          "notDetected": "PicList no detectado"
+        },
+        "customCli": {
+          "title": "Comando CLI de subida personalizado",
+          "executableLabel": "Ruta del ejecutable",
+          "argsLabel": "Plantilla de argumentos (separados por espacios, pulsa el chip para insertar)",
+          "securityHint": "Aviso de seguridad: se ejecuta mediante array de argumentos con spawn (shell: false), nunca mediante shell."
+        }
       },
       "defaultBehavior": "El comportamiento predeterminado después de pegar o arrastrar la imagen a Inkiva",
       "webp": {

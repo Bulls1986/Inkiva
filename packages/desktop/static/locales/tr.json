@@ -647,10 +647,38 @@
         "scriptConfigSaved": "Betik yapılandırması kaydedildi",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Betiği"
+          "cliScript": "Özel CLI Komutu",
+          "piclist": "PicList (CLI / HTTP Sunucusu)"
         },
         "pleaseInstall": "Lütfen yükleyin",
-        "scriptPath": "Betik yolu"
+        "scriptPath": "Betik yolu",
+        "browse": "Göz at…",
+        "testUpload": "Yüklemeyi Test Et",
+        "copyStderr": "stderr kopyala",
+        "copied": "Kopyalandı",
+        "testSucceeded": "Yükleme testi başarılı ({ms}ms)",
+        "testFailed": "Yükleme başarısız",
+        "testFailedExit": "Yükleme başarısız (çıkış kodu {code})",
+        "testFailedTimeout": "Yükleme zaman aşımına uğradı (30s)",
+        "piclist": {
+          "modeLabel": "Çağırma Modu",
+          "modeHttp": "PicList HTTP Sunucusu",
+          "modeCli": "PicList CLI Çalıştırılabilir Dosyası",
+          "portLabel": "Yerel Sunucu Bağlantı Noktası",
+          "appPathLabel": "PicList Uygulama Yolu (isteğe bağlı)",
+          "cliPathLabel": "PicList CLI / Çalıştırılabilir Yol",
+          "checking": "PicList kontrol ediliyor…",
+          "serverReady": "PicList HTTP sunucusu hazır",
+          "appFoundStandby": "PicList uygulaması bulundu (hazır)",
+          "cliReady": "PicList çalıştırılabilir dosyası hazır",
+          "notDetected": "PicList algılanmadı"
+        },
+        "customCli": {
+          "title": "Özel CLI Yükleme Komutu",
+          "executableLabel": "Çalıştırılabilir Dosya Yolu",
+          "argsLabel": "Bağımsız Değişken Şablonu (boşlukla ayrılmış, eklemek için tıklayın)",
+          "securityHint": "Güvenlik notu: Kabuk birleştirme olmadan spawn (shell: false) bağımsız değişken dizisiyle çalıştırılır."
+        }
       },
       "defaultBehavior": "Görseli Inkiva'e yapıştırdıktan veya sürükledikten sonraki varsayılan davranış",
       "webp": {

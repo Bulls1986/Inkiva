@@ -17,6 +17,13 @@
  *   3. Wire the caller via the typed preload bridge in src/preload/index.ts.
  */
 
+import type {
+  CustomCliTestRequest,
+  PicListStatusResult,
+  PicListTestRequest,
+  PickExecutableRequest,
+  UploaderTestResult
+} from './uploader'
 import type { IKeyboardLayoutInfo, IKeyboardMapping } from 'native-keymap'
 import type {
   MarkdownDocument,
@@ -563,8 +570,12 @@ export interface IpcInvokeChannels {
   'mt::spellchecker-set-enabled': { args: [enabled: boolean]; ret: boolean | void }
   'mt::spellchecker-set-languages': { args: [languages: string[]]; ret: SpellcheckerSetLanguagesResult }
   'mt::spellchecker-switch-language': { args: [language: string]; ret: void }
+  'mt::uploader::check-piclist': { args: [req: PicListTestRequest]; ret: PicListStatusResult }
+  'mt::uploader::pick-executable': { args: [req?: PickExecutableRequest]; ret: string }
   'mt::uploader::pick-picgo-app': { args: []; ret: string }
+  'mt::uploader::test-custom-cli': { args: [req: CustomCliTestRequest]; ret: UploaderTestResult }
   'mt::uploader::test-picgo-app': { args: [picgoAppPath: string]; ret: string }
+  'mt::uploader::test-piclist': { args: [req: PicListTestRequest]; ret: UploaderTestResult }
   'mt::uploader::upload': { args: [req: unknown]; ret: unknown }
   'mt::win::is-fullscreen': { args: []; ret: boolean }
   'mt::win::is-maximized': { args: []; ret: boolean }

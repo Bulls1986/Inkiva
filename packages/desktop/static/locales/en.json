@@ -1055,10 +1055,38 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Script"
+          "cliScript": "Custom CLI Command",
+          "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
-        "scriptPath": "Script path"
+        "scriptPath": "Script path",
+        "browse": "Browse...",
+        "testUpload": "Test Upload",
+        "copyStderr": "Copy stderr",
+        "copied": "Copied",
+        "testSucceeded": "Upload test succeeded ({ms}ms)",
+        "testFailed": "Upload failed",
+        "testFailedExit": "Upload failed (exit code {code})",
+        "testFailedTimeout": "Upload timed out (30s limit)",
+        "piclist": {
+          "modeLabel": "Invocation Mode",
+          "modeHttp": "PicList HTTP Server",
+          "modeCli": "PicList CLI Executable",
+          "portLabel": "Local Server Port",
+          "appPathLabel": "PicList App Path (optional, for auto-launch)",
+          "cliPathLabel": "PicList CLI / Executable Path",
+          "checking": "Checking PicList...",
+          "serverReady": "PicList HTTP server ready",
+          "appFoundStandby": "PicList App found (standby)",
+          "cliReady": "PicList executable ready",
+          "notDetected": "PicList not detected"
+        },
+        "customCli": {
+          "title": "Custom CLI Upload Command",
+          "executableLabel": "Executable Path",
+          "argsLabel": "Arguments Template (space-separated, click chip to insert placeholder)",
+          "securityHint": "Security notice: executed via argument array with spawn (shell: false), never shell string concatenation."
+        }
       },
       "defaultBehavior": "The default behavior after pasting or dragging the image to Inkiva",
       "webp": {
