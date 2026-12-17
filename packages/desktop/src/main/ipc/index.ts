@@ -27,9 +27,12 @@ import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
 import { registerImageLocalizeHandlers } from './imageLocalize'
 import { registerTemplatesHandlers } from './templates'
+import { registerTagsTasksHandlers } from './tagsTasks'
 import { registerSidebarStateHandlers } from './sidebarState'
 import { registerGitHandlers } from './git'
 import { registerBookExportHandlers } from './bookExport'
+import { registerPreflightHandlers } from './preflight'
+import { registerWebClipperHandlers } from './webClipper'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -61,7 +64,10 @@ export const registerSandboxIpcHandlers = (): void => {
   registerImageLocalizeHandlers()
   registerDocumentExportHandlers()
   registerTemplatesHandlers()
+  registerTagsTasksHandlers()
   registerSidebarStateHandlers()
   registerGitHandlers()
   registerBookExportHandlers()
+  registerPreflightHandlers()
+  registerWebClipperHandlers()
 }

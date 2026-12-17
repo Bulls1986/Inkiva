@@ -57,6 +57,12 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  TagsTasksScanRequest,
+  TagsTasksScanResult,
+  TaskToggleRequest,
+  TaskToggleResult
+} from '@shared/types/tagsTasks'
+import type {
   ReviewAnnotation,
   ReviewAnnotationDocumentRecord,
   ReviewPromptBuildResult,
@@ -128,6 +134,10 @@ import type {
   BookExportStartRequest
 } from '@shared/types/bookExport'
 import type {
+  WebClipperRequest,
+  WebClipperResult
+} from '@shared/types/webClipper'
+import type {
   CssSnippetImportResult,
   CssSnippetItem,
   CssSnippetSaveInput
@@ -157,6 +167,10 @@ import type {
   GitRepoInfo,
   GitStatusResult
 } from '@shared/types/git'
+import type {
+  PreflightLocalTargetCheckRequest,
+  PreflightLocalTargetCheckResult
+} from '@shared/types/preflight'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -475,6 +489,10 @@ declare global {
     respondRender(response: BookExportRenderResponse): void
   }
 
+  interface WebClipperAPI {
+    clip(request: WebClipperRequest): Promise<WebClipperResult>
+  }
+
   interface CssSnippetsAPI {
     list(): Promise<CssSnippetItem[]>
     save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
@@ -529,6 +547,11 @@ declare global {
     saveViewState(pathname: string, input: ViewStateSaveInput): Promise<ViewStateRecord | null>
   }
 
+  interface TagsTasksAPI {
+    scan(request: TagsTasksScanRequest): Promise<TagsTasksScanResult>
+    toggleTask(request: TaskToggleRequest): Promise<TaskToggleResult>
+  }
+
   interface ReviewAnnotationsAPI {
     load(pathname: string, currentContent?: string): Promise<ReviewAnnotationDocumentRecord | null>
     save(
@@ -572,6 +595,12 @@ declare global {
     onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
   }
 
+  interface PreflightAPI {
+    checkLocalTargets(
+      request: PreflightLocalTargetCheckRequest
+    ): Promise<PreflightLocalTargetCheckResult>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -591,6 +620,7 @@ declare global {
     htmlExport: HtmlExportAPI
     batchExport: BatchExportAPI
     bookExport: BookExportAPI
+    webClipper: WebClipperAPI
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
@@ -599,8 +629,10 @@ declare global {
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    tagsTasks: TagsTasksAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
+    preflight: PreflightAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

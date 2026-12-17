@@ -32,7 +32,9 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
-      "bookExport": "合併匯出為單本（PDF / EPUB）…"
+      "bookExport": "合併匯出為單本（PDF / EPUB）…",
+      "clipWebPage": "網頁剪藏為 Markdown…",
+      "preflightCheck": "發佈前體檢（Preflight）…"
     },
     "edit": {
       "edit": "編輯",
@@ -238,12 +240,27 @@
       "files": "檔案",
       "search": "搜尋",
       "toc": "目錄",
-      "settings": "設定"
+      "settings": "設定",
+      "tagsTasks": "標籤與任務",
+      "tagsTasksShort": "標籤"
     },
     "favorites": {
       "title": "已收藏",
       "add": "新增至收藏",
       "remove": "取消收藏"
+    },
+    "aggregate": {
+      "tags": "標籤",
+      "tasks": "任務",
+      "refresh": "重新整理標籤與任務",
+      "filterPlaceholder": "篩選標籤或任務…",
+      "openOnly": "僅未完成",
+      "allTasks": "全部",
+      "scanCapNotice": "目前目錄已達 {count} 檔案輕量掃描上限；可在 .inkivaignore 排除封存目錄。",
+      "writebackToast": "已同步單行寫回：{target}",
+      "noFolder": "開啟資料夾後即可檢視標籤與待辦任務。",
+      "emptyTags": "此資料夾中找不到符合的標籤。",
+      "emptyTasks": "此資料夾中找不到符合的任務。"
     }
   },
   "commandPalette": {
@@ -848,7 +865,9 @@
       "exportFileDocx": "匯出為 Word (.docx)",
       "exportFileOdt": "匯出為 OpenDocument (.odt)",
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
-      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…"
+      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
+      "clipWebPage": "檔案: 從網頁剪藏為乾淨 Markdown…",
+      "preflightCheck": "檔案：發佈前體檢（Preflight）"
     },
     "edit": {
       "undo": "復原",
@@ -1216,6 +1235,65 @@
       "close": "關閉",
       "exportButton": "匯出單本…"
     }
+  },
+  "webClipper": {
+    "title": "從網頁剪藏為乾淨 Markdown",
+    "urlLabel": "公開網頁網址（僅支援 http:// 或 https://）",
+    "urlHint": "僅擷取公開靜態內文，不內嵌無頭瀏覽器；透過 ssrfGuard 自動攔截 file:// 與內網/本機位址。",
+    "localizeImages": "自動轉存內文圖片至本機資產目錄",
+    "localizeImagesSub": "關閉時保留原始外鏈，避免冗餘落盤",
+    "includeFrontmatter": "寫入來源 Frontmatter 中繼資料",
+    "includeFrontmatterSub": "自動記錄 title、source_url 與 clipped_at",
+    "fetchingTitle": "正在擷取內文並清理為 Markdown…",
+    "offlineTitle": "離線零外連模式（BL-057）已開啟",
+    "offlineGuard": "離線模式已開啟，是否允許向 {host} 發起本次剪藏？",
+    "allowOnce": "允許本次剪藏",
+    "cancel": "取消",
+    "errorTitle": "擷取被攔截或失敗（{code}）",
+    "genericError": "無法剪藏此網址。",
+    "footerNote": "剪藏結果將開啟為未儲存新草稿，絕不覆蓋目前文件",
+    "clipButton": "擷取並轉為 Markdown",
+    "partialImagesTitle": "部分圖片未能轉存本機",
+    "partialImagesMessage": "共 {count} 張圖片保留了原始外鏈。"
+  },
+  "preflight": {
+    "title": "發佈前體檢（Preflight）",
+    "badgeErrors": "{count} 錯誤",
+    "badgeWarnings": "{count} 警告",
+    "badgeReady": "可發佈",
+    "recheck": "重新體檢",
+    "close": "關閉發佈前體檢",
+    "group": {
+      "errors": "阻塞錯誤",
+      "warnings": "格式警告"
+    },
+    "quickFix": "一鍵修復",
+    "quickFixHeading": "一鍵修復為 {hashes}",
+    "allPassed": "全部通過 · 可放心發佈",
+    "allPassedDesc": "已檢查本機圖片、相對連結、程式碼區塊/公式閉合、標題層級與 Base64 體積，未發現異常。",
+    "rules": {
+      "missingLocalImageTitle": "缺失本機圖片",
+      "missingLocalImageDesc": "圖片路徑「{target}」不存在於磁碟中。",
+      "brokenLocalLinkTitle": "失效本機相對連結",
+      "brokenLocalLinkDesc": "連結目標「{target}」不存在於磁碟中。",
+      "unclosedCodeFenceTitle": "未閉合圍欄程式碼區塊",
+      "unclosedCodeFenceDesc": "程式碼圍欄到達文件末尾仍未閉合。",
+      "unclosedMathBlockTitle": "未閉合區塊數學公式",
+      "unclosedMathBlockDesc": "區塊公式 $$ 到達文件末尾仍未閉合。",
+      "headingLevelSkipTitle": "標題層級跳躍（H{prev} → H{curr}）",
+      "headingLevelSkipDesc": "建議調整為 {suggested} 以維持大綱層級連續。",
+      "emptyLinkTargetTitle": "空連結目標",
+      "emptyLinkTargetDesc": "連結「{text}」的目標位址為空。",
+      "oversizedBase64Title": "超大 Base64 內嵌圖（{sizeKb} KB）",
+      "oversizedBase64Desc": "內嵌圖片超過 512 KB（{sizeKb} KB），建議改存為本機資產檔案。",
+      "excessiveBlankLinesTitle": "多餘連續空行（連續 {count} 行）",
+      "excessiveBlankLinesDesc": "將 3 行以上連續空行收斂為雙空行。",
+      "mixedListMarkersTitle": "無序清單符號混用",
+      "mixedListMarkersDesc": "建議同層級統一使用「{expected}」取代「{actual}」。",
+      "trailingWhitespaceTitle": "行尾多餘空格",
+      "trailingWhitespaceDesc": "清理行末多餘空格或定位字元。"
+    },
+    "fixAll": "一鍵修復 ({count})"
   },
   "statusBar": {
     "osReadOnlyBadge": "唯讀（系統權限）",

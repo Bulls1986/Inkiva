@@ -51,6 +51,13 @@ import type {
   ReviewPromptOptions
 } from './reviewAnnotation'
 import type {
+  TAGS_TASKS_CHANNELS,
+  TagsTasksScanRequest,
+  TagsTasksScanResult,
+  TaskToggleRequest,
+  TaskToggleResult
+} from './tagsTasks'
+import type {
   WorkspaceFileReadResult,
   WorkspaceMarkdownListResult,
   WorkspacePathCheckResult
@@ -106,6 +113,11 @@ import type {
   BookExportStartRequest
 } from './bookExport'
 import type {
+  WEB_CLIPPER_CHANNELS,
+  WebClipperRequest,
+  WebClipperResult
+} from './webClipper'
+import type {
   ImageExportEstimate,
   ImageExportRequest,
   ImageExportResult
@@ -145,6 +157,11 @@ import type {
   GitRepoInfo,
   GitStatusResult
 } from './git'
+import type {
+  PREFLIGHT_CHANNELS,
+  PreflightLocalTargetCheckRequest,
+  PreflightLocalTargetCheckResult
+} from './preflight'
 import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
@@ -500,6 +517,14 @@ export interface IpcInvokeChannels {
     args: [filePath: string]
     ret: boolean
   }
+  [PREFLIGHT_CHANNELS.checkLocalTargets]: {
+    args: [request: PreflightLocalTargetCheckRequest]
+    ret: PreflightLocalTargetCheckResult
+  }
+  [WEB_CLIPPER_CHANNELS.clip]: {
+    args: [request: WebClipperRequest]
+    ret: WebClipperResult
+  }
   'mt::estimate-long-png': {
     args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
     ret: ImageExportEstimate
@@ -639,6 +664,8 @@ export interface IpcInvokeChannels {
   // Main derives the BrowserWindow via BrowserWindow.fromWebContents(e.sender);
   // no need to pass windowId. Payload is the editor+project+layout snapshot.
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
+  [TAGS_TASKS_CHANNELS.scan]: { args: [request: TagsTasksScanRequest]; ret: TagsTasksScanResult }
+  [TAGS_TASKS_CHANNELS.toggleTask]: { args: [request: TaskToggleRequest]; ret: TaskToggleResult }
 }
 
 // =================================================================
@@ -866,6 +893,8 @@ export interface IpcMainEventChannels {
   'mt::open-orphan-images': []
   'mt::open-batch-export': []
   'mt::open-book-export': []
+  'mt::open-preflight': []
+  'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]
   [BOOK_EXPORT_CHANNELS.progress]: [progress: BookExportProgress]
