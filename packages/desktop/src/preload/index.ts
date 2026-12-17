@@ -157,6 +157,17 @@ import {
   type CodeRunExecuteRequest
 } from '@shared/types/codeRun'
 import {
+  toPlainDeleteStarredViewRequest,
+  toPlainSaveStarredViewRequest,
+  toPlainWorkspaceFrontmatterUpdateRequest,
+  toPlainWorkspaceIndexScanRequest,
+  WORKSPACE_INDEX_CHANNELS,
+  type DeleteStarredViewRequest,
+  type SaveStarredViewRequest,
+  type WorkspaceFrontmatterUpdateRequest,
+  type WorkspaceIndexScanRequest
+} from '@shared/types/workspaceIndex'
+import {
   NATIVE_OCR_CHANNELS,
   toPlainNativeOcrRecognizeRequest,
   type NativeOcrRecognizeRequest
@@ -964,6 +975,22 @@ const codeRunAPI = {
     invoke(CODE_RUN_CHANNELS.abort, toPlainCodeRunAbortRequest(request))
 }
 
+const workspaceIndexAPI = {
+  scanWorkspace: (request?: WorkspaceIndexScanRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.scanWorkspace, toPlainWorkspaceIndexScanRequest(request)),
+  updateFrontmatter: (request: WorkspaceFrontmatterUpdateRequest) =>
+    invoke(
+      WORKSPACE_INDEX_CHANNELS.updateFrontmatter,
+      toPlainWorkspaceFrontmatterUpdateRequest(request)
+    ),
+  listStarredViews: (workspaceRoot?: string | null) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.listStarredViews, workspaceRoot ?? null),
+  saveStarredView: (request: SaveStarredViewRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.saveStarredView, toPlainSaveStarredViewRequest(request)),
+  deleteStarredView: (request: DeleteStarredViewRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.deleteStarredView, toPlainDeleteStarredViewRequest(request))
+}
+
 const nativeOcrAPI = {
   recognizeImage: (request: NativeOcrRecognizeRequest) =>
     invoke(NATIVE_OCR_CHANNELS.recognizeImage, toPlainNativeOcrRecognizeRequest(request)),
@@ -1110,6 +1137,7 @@ exposeBridgeEntries(
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
+    ['workspaceIndex', workspaceIndexAPI],
     ['nativeOcr', nativeOcrAPI],
     ['preflightExt', preflightExtAPI],
     ['outlineStudio', outlineStudioAPI]
