@@ -180,6 +180,8 @@ import {
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
+import { WORD_GOAL_CHANNELS, type WordGoalSaveInput } from '@shared/types/wordGoal'
+import { toPlainWordGoalSaveInput } from '@shared/wordGoal/wordGoalEngine'
 import {
   EMBED_CHANNELS,
   type EmbedResolveRequest
@@ -823,6 +825,13 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const wordGoalAPI = {
+  load: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.load, pathname),
+  save: (pathname: string | null, input: WordGoalSaveInput) =>
+    invoke(WORD_GOAL_CHANNELS.save, pathname, toPlainWordGoalSaveInput(input)),
+  clear: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.clear, pathname)
+}
+
 const markdownEmbedAPI = {
   resolve: (request: EmbedResolveRequest) =>
     invoke(EMBED_CHANNELS.resolve, toPlainEmbedResolveRequest(request))
@@ -949,6 +958,7 @@ exposeBridgeEntries(
     ['documentEncryption', documentEncryptionAPI],
     ['preflight', preflightAPI],
     ['diagramCli', diagramCliAPI],
+    ['wordGoal', wordGoalAPI],
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI]
   ],

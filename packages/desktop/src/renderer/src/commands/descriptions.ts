@@ -278,7 +278,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // # CLI
   // ============================================
   'cli.install': 'commands.cli.install',
-  'cli.uninstall': 'commands.cli.uninstall'
+  'cli.uninstall': 'commands.cli.uninstall',
+  'editor.word-goal': 'wordGoal.title'
 }
 
 const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {

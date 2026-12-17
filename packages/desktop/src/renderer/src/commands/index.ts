@@ -1008,6 +1008,12 @@ const commands: CommandDescriptor[] = [
     execute: async() => {
       bus.emit('SIDEBAR::toggle-hidden-files')
     }
+  },
+  {
+    id: 'editor.word-goal',
+    execute: async() => {
+      bus.emit('word-goal:open')
+    }
   }
 ]
 

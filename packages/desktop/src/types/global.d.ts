@@ -197,6 +197,7 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
+import type { WordGoalAPI } from '@shared/types/wordGoal'
 import type { MarkdownEmbedAPI } from '@shared/types/embed'
 import type {
   DiagramCliProbeRequest,
@@ -713,6 +714,7 @@ declare global {
     languagetool: LanguageToolAPI
     documentEncryption: DocumentEncryptionAPI
     preflight: PreflightAPI
+    wordGoal: WordGoalAPI
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI

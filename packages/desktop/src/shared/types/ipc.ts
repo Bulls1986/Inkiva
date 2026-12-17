@@ -208,6 +208,11 @@ import type {
   PreflightLocalTargetCheckResult
 } from './preflight'
 import type {
+  WORD_GOAL_CHANNELS,
+  WordGoalRecord,
+  WordGoalSaveInput
+} from './wordGoal'
+import type {
   EMBED_CHANNELS,
   EmbedResolveRequest,
   EmbedResolveResult
@@ -760,6 +765,12 @@ export interface IpcInvokeChannels {
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
   [TAGS_TASKS_CHANNELS.scan]: { args: [request: TagsTasksScanRequest]; ret: TagsTasksScanResult }
   [TAGS_TASKS_CHANNELS.toggleTask]: { args: [request: TaskToggleRequest]; ret: TaskToggleResult }
+  [WORD_GOAL_CHANNELS.load]: { args: [pathname: string | null]; ret: WordGoalRecord | null }
+  [WORD_GOAL_CHANNELS.save]: {
+    args: [pathname: string | null, input: WordGoalSaveInput]
+    ret: WordGoalRecord | null
+  }
+  [WORD_GOAL_CHANNELS.clear]: { args: [pathname: string | null]; ret: boolean }
   [DIAGRAM_CLI_CHANNELS.probe]: {
     args: [request: DiagramCliProbeRequest]
     ret: DiagramCliProbeResult

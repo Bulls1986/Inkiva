@@ -1546,6 +1546,17 @@
       "strong": "Strong"
     }
   },
+  "wordGoal": {
+    "title": "Document Word Goal",
+    "placeholder": "e.g. 2000",
+    "unitLabel": "Count unit",
+    "unitWords": "Words",
+    "unitChars": "Chars",
+    "clear": "Clear Goal",
+    "save": "Save",
+    "reached": "Word goal reached ({pct}%)",
+    "sidecarNote": "Sidecar only · Never modifies .md source"
+  },
   "embed": {
     "badge": "Incorporado",
     "openSource": "Abrir origem",

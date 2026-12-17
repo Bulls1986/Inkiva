@@ -1546,6 +1546,17 @@
       "strong": "強"
     }
   },
+  "wordGoal": {
+    "title": "單篇字數目標",
+    "placeholder": "例如 2000",
+    "unitLabel": "統計單位",
+    "unitWords": "字數 Words",
+    "unitChars": "字元 Chars",
+    "clear": "清除目標",
+    "save": "儲存",
+    "reached": "已達成字數目標（{pct}%）",
+    "sidecarNote": "僅存 Sidecar，不改動 .md 原始碼"
+  },
   "embed": {
     "badge": "嵌入",
     "openSource": "開啟來源檔案",

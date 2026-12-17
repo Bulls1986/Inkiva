@@ -322,4 +322,5 @@ export type BusEvents = {
   'split-sync-scroll-wysiwyg': { ratio: number }
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
+  'word-goal:open': undefined
 }

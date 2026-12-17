@@ -2400,6 +2400,17 @@
       "strong": "强"
     }
   },
+  "wordGoal": {
+    "title": "单篇字数目标",
+    "placeholder": "例如 2000",
+    "unitLabel": "统计口径",
+    "unitWords": "字数 Words",
+    "unitChars": "字符 Chars",
+    "clear": "清除目标",
+    "save": "保存",
+    "reached": "已达成字数目标（{pct}%）",
+    "sidecarNote": "仅存 Sidecar，不改动 .md 源码"
+  },
   "embed": {
     "badge": "嵌入",
     "openSource": "打开源文件",
