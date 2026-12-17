@@ -37,7 +37,7 @@ export function registerLightboxRedactHandlers(): void {
     LIGHTBOX_REDACT_CHANNELS.overwrite,
     async(event, request: LightboxRedactOverwriteRequest): Promise<LightboxRedactOverwriteResult> => {
       const windowId = trackSenderCleanup(event)
-      const workspaceRoot = request.workspaceRoot ?? resolveWindowWorkspaceRoot(event)
+      const workspaceRoot = resolveWindowWorkspaceRoot(event)
       return await sharedLightboxRedactService.overwriteBitmap({
         ...request,
         windowId,

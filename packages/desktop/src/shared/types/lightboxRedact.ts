@@ -109,14 +109,14 @@ export interface LightboxRedactAPI {
   clearTab(request: LightboxRedactClearTabRequest): Promise<number>
 }
 
-function toPlainBytes(raw: Uint8Array | number[] | unknown): number[] {
+function toPlainBytes(raw: Uint8Array | number[] | unknown): Uint8Array {
   if (raw instanceof Uint8Array) {
-    return Array.from(raw)
+    return new Uint8Array(raw)
   }
   if (Array.isArray(raw)) {
-    return raw.map((byte) => Number(byte) & 0xff)
+    return Uint8Array.from(raw, (byte) => Number(byte) & 0xff)
   }
-  return []
+  return new Uint8Array(0)
 }
 
 export function toPlainLightboxRedactOverwriteRequest(

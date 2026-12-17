@@ -362,16 +362,38 @@ describe('BL-110 Track A: Canvas redaction state machine & atomic main-process w
     type RevertArgs = IpcInvokeChannels['mt::lightbox-redact::revert']['args']
     type ClearArgs = IpcInvokeChannels['mt::lightbox-redact::clear-tab']['args']
 
+    const sourceBytes = new Uint8Array([1, 2, 3])
     const overwriteReq: OverwriteArgs = [
       toPlainLightboxRedactOverwriteRequest({
         tabId: 'tab-1',
         documentPath: '/ws/doc.md',
         workspaceRoot: '/ws',
         imagePath: '.assets/a.png',
-        data: new Uint8Array([1, 2, 3]),
+        data: sourceBytes,
         isEncryptedDocument: false
       })
     ]
+    sourceBytes[0] = 99
+    expect(overwriteReq[0].data).toBeInstanceOf(Uint8Array)
+    expect(Array.isArray(overwriteReq[0].data)).toBe(false)
+    expect(overwriteReq[0].data).toEqual(new Uint8Array([1, 2, 3]))
+
+    const fromArrayReq = toPlainLightboxRedactOverwriteRequest({
+      tabId: 'tab-1',
+      imagePath: '.assets/b.png',
+      data: [10, 260, -1]
+    })
+    expect(fromArrayReq.data).toBeInstanceOf(Uint8Array)
+    expect(fromArrayReq.data).toEqual(new Uint8Array([10, 4, 255]))
+
+    const fromInvalidReq = toPlainLightboxRedactOverwriteRequest({
+      tabId: 'tab-1',
+      imagePath: '.assets/c.png',
+      data: null as unknown as Uint8Array
+    })
+    expect(fromInvalidReq.data).toBeInstanceOf(Uint8Array)
+    expect(fromInvalidReq.data).toEqual(new Uint8Array(0))
+
     const revertReq: RevertArgs = [
       toPlainLightboxRedactRevertRequest({
         tabId: 'tab-1',
@@ -387,5 +409,77 @@ describe('BL-110 Track A: Canvas redaction state machine & atomic main-process w
     expect(() => structuredClone(overwriteReq)).not.toThrow()
     expect(() => structuredClone(revertReq)).not.toThrow()
     expect(() => structuredClone(clearReq)).not.toThrow()
+  })
+
+  it('ignores forged renderer workspaceRoot in IPC overwrite handler and uses window root', async() => {
+    vi.resetModules()
+    const handlers = new Map<string, (event: unknown, req: unknown) => Promise<unknown>>()
+    const overwriteBitmapMock = vi.fn().mockResolvedValue({
+      ok: true,
+      targetPath: '/trusted-root/.assets/pic.png',
+      mimeType: 'image/png',
+      backupToken: 'tok-trusted',
+      canRevert: true
+    })
+    const clearWindowBackupsMock = vi.fn().mockResolvedValue(0)
+    const resolveWindowWorkspaceRootMock = vi.fn().mockReturnValue('/trusted-root')
+
+    vi.doMock('electron', () => ({
+      ipcMain: {
+        handle: (channel: string, listener: (event: unknown, req: unknown) => Promise<unknown>) => {
+          handlers.set(channel, listener)
+        }
+      },
+      BrowserWindow: {
+        fromWebContents: vi.fn().mockReturnValue({ id: 42 })
+      }
+    }))
+    vi.doMock('../../../src/main/ipc/workspaceRead', () => ({
+      resolveWindowWorkspaceRoot: resolveWindowWorkspaceRootMock
+    }))
+    vi.doMock('../../../src/main/lightboxRedact/lightboxRedactService', () => ({
+      sharedLightboxRedactService: {
+        overwriteBitmap: overwriteBitmapMock,
+        revertBitmap: vi.fn(),
+        clearTabBackups: vi.fn(),
+        clearWindowBackups: clearWindowBackupsMock
+      }
+    }))
+
+    try {
+      const { registerLightboxRedactHandlers } = await import('../../../src/main/ipc/lightboxRedact')
+      registerLightboxRedactHandlers()
+
+      const handler = handlers.get(LIGHTBOX_REDACT_CHANNELS.overwrite)
+      expect(handler).toBeTypeOf('function')
+
+      const event = {
+        sender: {
+          id: 7,
+          once: vi.fn()
+        }
+      }
+      await handler?.(event, {
+        tabId: 'tab-1',
+        workspaceRoot: '/etc/forged-root',
+        imagePath: '.assets/pic.png',
+        data: new Uint8Array([1, 2, 3])
+      })
+
+      expect(resolveWindowWorkspaceRootMock).toHaveBeenCalledWith(event)
+      expect(overwriteBitmapMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          windowId: 42,
+          workspaceRoot: '/trusted-root',
+          imagePath: '.assets/pic.png'
+        })
+      )
+      expect(overwriteBitmapMock.mock.calls[0]?.[0]?.workspaceRoot).not.toBe('/etc/forged-root')
+    } finally {
+      vi.doUnmock('electron')
+      vi.doUnmock('../../../src/main/ipc/workspaceRead')
+      vi.doUnmock('../../../src/main/lightboxRedact/lightboxRedactService')
+      vi.resetModules()
+    }
   })
 })
