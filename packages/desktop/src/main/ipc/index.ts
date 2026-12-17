@@ -43,6 +43,7 @@ import { registerLanguageToolHandlers } from './languagetool'
 import { registerEmbedHandlers } from './embed'
 import { registerTypstExportHandlers } from './typstExport'
 import { registerEncryptionHandlers } from './encryption'
+import { registerLightboxRedactHandlers } from './lightboxRedact'
 import { registerCodeRunHandlers } from './codeRun'
 import { registerNativeOcrHandlers } from './nativeOcr'
 
@@ -92,6 +93,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerEmbedHandlers()
   registerTypstExportHandlers()
   registerEncryptionHandlers()
+  registerLightboxRedactHandlers()
   registerCodeRunHandlers()
   registerNativeOcrHandlers()
 }

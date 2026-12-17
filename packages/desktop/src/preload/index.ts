@@ -136,6 +136,15 @@ import {
   type TypstPdfExportRequest
 } from '@shared/types/typstExport'
 import {
+  LIGHTBOX_REDACT_CHANNELS,
+  toPlainLightboxRedactClearTabRequest,
+  toPlainLightboxRedactOverwriteRequest,
+  toPlainLightboxRedactRevertRequest,
+  type LightboxRedactClearTabRequest,
+  type LightboxRedactOverwriteRequest,
+  type LightboxRedactRevertRequest
+} from '@shared/types/lightboxRedact'
+import {
   LANGUAGETOOL_CHANNELS,
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
@@ -910,6 +919,15 @@ const typstExportAPI = {
     invoke(TYPST_EXPORT_CHANNELS.exportPdf, toPlainTypstPdfExportRequest(request))
 }
 
+const lightboxRedactAPI = {
+  overwrite: (request: LightboxRedactOverwriteRequest) =>
+    invoke(LIGHTBOX_REDACT_CHANNELS.overwrite, toPlainLightboxRedactOverwriteRequest(request)),
+  revert: (request: LightboxRedactRevertRequest) =>
+    invoke(LIGHTBOX_REDACT_CHANNELS.revert, toPlainLightboxRedactRevertRequest(request)),
+  clearTab: (request: LightboxRedactClearTabRequest) =>
+    invoke(LIGHTBOX_REDACT_CHANNELS.clearTab, toPlainLightboxRedactClearTabRequest(request))
+}
+
 const codeRunAPI = {
   probe: (refresh = false) => invoke(CODE_RUN_CHANNELS.probe, Boolean(refresh)),
   execute: (request: CodeRunExecuteRequest) =>
@@ -1031,6 +1049,7 @@ exposeBridgeEntries(
     ['wordGoal', wordGoalAPI],
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
+    ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
     ['nativeOcr', nativeOcrAPI]
   ],
