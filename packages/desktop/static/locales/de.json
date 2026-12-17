@@ -652,7 +652,15 @@
         "neverDetected": "Nie erkannt",
         "neverSuccessful": "Nie erfolgreich"
       },
-      "defaultBehavior": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in Inkiva"
+      "defaultBehavior": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in Inkiva",
+      "webp": {
+        "title": "Automatische WebP-Komprimierung",
+        "enable": "Eingefügte Bilder automatisch in WebP komprimieren",
+        "enableHint": "Standardmäßig aus; wandelt PNG/JPEG in kompaktes WebP um",
+        "qualityLabel": "Komprimierungsqualität",
+        "maxWidthLabel": "Maximale Breite (px, 0 = nicht skalieren)",
+        "hint": "Erhält den Alpha-Kanal; animierte GIFs und Vektor-SVGs werden übersprungen."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1079,6 +1087,29 @@
       "copyBtn": "Fehlerdetails kopieren",
       "copiedBtn": "Kopiert ✓",
       "closeBtn": "Verstanden"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Bild bearbeiten",
+      "localize": "Lokal speichern",
+      "toBase64": "In Base64 umwandeln",
+      "extractLocal": "Als lokale Datei extrahieren",
+      "resetWidth": "Breite zurücksetzen",
+      "delete": "Bild entfernen"
+    },
+    "alert": {
+      "offlineGuardTitle": "Offline-Datenschutzmodus aktiv",
+      "offlineGuard": "Der Offline-Modus ist aktiv. Einmaligen Download von {host} erlauben?",
+      "allowOnce": "Einmal erlauben",
+      "bloatTitle": "Warnung vor großer Bilddatei (> 512 KB)",
+      "bloatWarning": "Das Bild ist {size} groß. Base64 vergrößert die Markdown-Datei um ca. {estimated}. Fortfahren?",
+      "continueConvert": "Trotzdem umwandeln"
+    },
+    "feedback": {
+      "localized": "Bild lokal unter {path} gespeichert",
+      "convertedBase64": "Bild in Base64 umgewandelt",
+      "extractedLocal": "Base64-Bild nach {path} extrahiert"
     }
   },
   "git": {

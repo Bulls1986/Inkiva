@@ -94,6 +94,10 @@ export const ja = {
         'Edit Image': '画像を編集する',
         'Inline Image': '行内画像',
         'Remove Image': '画像を削除する',
+        'Download to Local': 'ローカルに保存',
+        'Convert to Base64': 'Base64 に変換',
+        'Extract to Local File': 'ローカルファイルに書き出す',
+        'Reset Width': '元の幅に戻す',
         // ImageSelector
         'Select': '選択',
         'Embed link': 'リンクを埋め込む',

@@ -328,6 +328,81 @@
       @undo="undoAiPasteClean"
       @dismiss="dismissAiPasteClean"
     />
+    <component
+      :is="epDialog"
+      v-model="offlineImageConfirm.visible"
+      :modal="true"
+      :close-on-click-modal="false"
+      class="ag-image-guard-dialog"
+      width="440px"
+      center
+      data-testid="bl057-localize-confirm-dialog"
+      @closed="handleOfflineImageConfirmClosed"
+    >
+      <template #title>
+        <div class="dialog-title">
+          {{ t('image.alert.offlineGuardTitle') }}
+        </div>
+      </template>
+      <div class="image-guard-message">
+        <p>{{ t('image.alert.offlineGuard', { host: offlineImageConfirm.host }) }}</p>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="finishOfflineImageConfirm(false)">
+            {{ t('common.cancel') }}
+          </el-button>
+          <el-button
+            type="primary"
+            data-testid="bl057-localize-allow-once-btn"
+            @click="finishOfflineImageConfirm(true)"
+          >
+            {{ t('image.alert.allowOnce') }}
+          </el-button>
+        </div>
+      </template>
+    </component>
+    <component
+      :is="epDialog"
+      v-model="base64BloatConfirm.visible"
+      :modal="true"
+      :close-on-click-modal="false"
+      class="ag-image-guard-dialog"
+      width="440px"
+      center
+      data-testid="base64-bloat-confirm-dialog"
+      @closed="handleBase64BloatConfirmClosed"
+    >
+      <template #title>
+        <div class="dialog-title">
+          {{ t('image.alert.bloatTitle') }}
+        </div>
+      </template>
+      <div class="image-guard-message">
+        <p>
+          {{
+            t('image.alert.bloatWarning', {
+              size: base64BloatConfirm.sizeLabel,
+              estimated: base64BloatConfirm.estimatedLabel
+            })
+          }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="finishBase64BloatConfirm(false)">
+            {{ t('common.cancel') }}
+          </el-button>
+          <el-button
+            type="primary"
+            data-testid="base64-bloat-confirm-btn"
+            @click="finishBase64BloatConfirm(true)"
+          >
+            {{ t('image.alert.continueConvert') }}
+          </el-button>
+        </div>
+      </template>
+    </component>
   </div>
 </template>
 
@@ -412,6 +487,8 @@ import { requestImageCustomName } from '@/services/imageRenamePrompt'
 import { getDocumentExportController } from '@/services/documentExport'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
+import { compressImageToWebp } from '@/util/imageWebpCompressor'
+import { popupContextMenu, type ContextMenuItem } from '@/contextMenu/popupMenu'
 import {
   getCssForOptions,
   getHtmlToc,
@@ -656,6 +733,9 @@ const {
   imageNamingPreset,
   imageNamingTemplate,
   imagePromptRenameOnPaste,
+  imageWebpCompressionEnabled,
+  imageWebpCompressionQuality,
+  imageWebpCompressionMaxWidth,
   showImageCaption,
   fallbackImageCaptionToAlt,
   blockRemoteImages,
@@ -2623,6 +2703,8 @@ const handleEdgeWidthDragKeydown = (event: KeyboardEvent): void => {
   event.preventDefault()
   event.stopPropagation()
   finishEdgeWidthDrag(false)
+  finishOfflineImageConfirm(false)
+  finishBase64BloatConfirm(false)
 }
 
 const handleEdgeWidthDragBlur = (): void => {
@@ -2997,6 +3079,80 @@ const imagePathAutoComplete = async (src: string) => {
   })
 }
 
+const EXT_MIME_MAP: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.avif': 'image/avif'
+}
+
+const maybeCompressPastedImageToWebp = async (
+  rawInput: string | File,
+  currentPathname: string | undefined,
+  allowLocalPathCompression: boolean
+): Promise<string | File> => {
+  let target: string | File = rawInput
+  if (typeof target === 'string' && /^data:image\//i.test(target)) {
+    try {
+      target = dataUrlToFile(target)
+    } catch {
+      return rawInput
+    }
+  }
+
+  if (!imageWebpCompressionEnabled.value) {
+    return target
+  }
+
+  const compressionOptions = {
+    enabled: true,
+    quality: imageWebpCompressionQuality.value,
+    maxWidth: imageWebpCompressionMaxWidth.value
+  }
+
+  if (target instanceof File) {
+    const res = await compressImageToWebp(target, compressionOptions)
+    return res.file
+  }
+
+  if (
+    allowLocalPathCompression &&
+    typeof target === 'string' &&
+    !/^https?:\/\//i.test(target)
+  ) {
+    try {
+      let localPath = target.trim()
+      if (/^file:\/\//i.test(localPath)) {
+        localPath = decodeURIComponent(localPath.replace(/^file:\/\//i, ''))
+      }
+      if (!window.path.isAbsolute(localPath)) {
+        if (!currentPathname) return target
+        localPath = window.path.resolve(window.path.dirname(currentPathname), localPath)
+      }
+      const ext = window.path.extname(localPath).toLowerCase()
+      if (ext === '.gif' || ext === '.svg') return target
+      const mime = EXT_MIME_MAP[ext]
+      if (!mime) return target
+      const rawBytes = await window.fileUtils.readFile(localPath)
+      if (!(rawBytes instanceof Uint8Array)) return target
+      const buf = new ArrayBuffer(rawBytes.byteLength)
+      new Uint8Array(buf).set(rawBytes)
+      const file = new File([buf], window.path.basename(localPath), { type: mime })
+      const res = await compressImageToWebp(file, compressionOptions)
+      return res.compressed ? res.file : target
+    } catch {
+      return target
+    }
+  }
+
+  return target
+}
+
 const imageAction = async (
   image: string | File,
   id: string | null,
@@ -3005,6 +3161,12 @@ const imageAction = async (
   // TODO(Refactor): Refactor this method.
   if (!currentFile.value) return ''
   const { filename, pathname: currentPathname } = currentFile.value
+
+  const preparedImage = await maybeCompressPastedImageToWebp(
+    image,
+    currentPathname,
+    imageInsertAction.value === 'folder' || imageInsertAction.value === 'upload'
+  )
 
   // Figure out the current working directory.
   // Save an image relative to the file, otherwise use the project root when available.
@@ -3085,10 +3247,10 @@ const imageAction = async (
   let destImagePath = ''
   switch (imageInsertAction.value) {
     case 'upload': {
-      let uploadSource: string | File = image
+      let uploadSource: string | File = preparedImage
       try {
-        if (typeof image === 'string' && /^data:image\//i.test(image)) {
-          uploadSource = await dataUrlToFile(image)
+        if (typeof uploadSource === 'string' && /^data:image\//i.test(uploadSource)) {
+          uploadSource = await dataUrlToFile(uploadSource)
         }
         // Pass the full preferences state object to avoid dereferencing non-existent .value
         destImagePath = (await uploadImage(
@@ -3115,14 +3277,14 @@ const imageAction = async (
       break
     }
     case 'folder': {
-      const naming = await resolveNamingOptions(image)
+      const naming = await resolveNamingOptions(preparedImage)
       if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
         // `image` may be a path string (paste/drag/image-selector) — pass
         // `currentPathname` so moveImageToFolder can resolve relative paths
         // via `path.dirname(pathname)` instead of crashing on `dirname(null)`.
         destImagePath = (await moveImageToFolder(
           currentPathname,
-          image,
+          preparedImage,
           resolvedImageRelativeFullDirectoryPath as string,
           true,
           currentPathname,
@@ -3131,7 +3293,7 @@ const imageAction = async (
       } else {
         destImagePath = (await moveImageToFolder(
           currentPathname,
-          image,
+          preparedImage,
           resolvedGlobalImageFolderPath,
           false,
           null,
@@ -3141,18 +3303,18 @@ const imageAction = async (
       break
     }
     case 'path': {
-      if (typeof image === 'string') {
+      if (typeof preparedImage === 'string') {
         // Input is a local path.
-        destImagePath = image
+        destImagePath = preparedImage
       } else {
         // Save and move image to image folder if input is binary.
-        const naming = await resolveNamingOptions(image)
+        const naming = await resolveNamingOptions(preparedImage)
 
         // Respect user preferences if tab exists on disk.
         if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
           destImagePath = (await moveImageToFolder(
             null as unknown as string,
-            image,
+            preparedImage,
             resolvedImageRelativeFullDirectoryPath as string,
             true,
             currentPathname,
@@ -3161,7 +3323,7 @@ const imageAction = async (
         } else {
           destImagePath = (await moveImageToFolder(
             currentPathname,
-            image,
+            preparedImage,
             resolvedGlobalImageFolderPath,
             false,
             null,
@@ -3181,6 +3343,373 @@ const imageAction = async (
     })
   }
   return destImagePath
+}
+
+const formatByteSizeLabel = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${Math.round(kb)} KB`
+  return `${(kb / 1024).toFixed(2)} MB`
+}
+
+const offlineImageConfirm = reactive({
+  visible: false,
+  host: ''
+})
+let offlineImageConfirmResolver: ((confirmed: boolean) => void) | null = null
+
+const requestOfflineImageConfirm = (host: string): Promise<boolean> => {
+  if (offlineImageConfirmResolver) {
+    offlineImageConfirmResolver(false)
+    offlineImageConfirmResolver = null
+  }
+  offlineImageConfirm.host = host
+  offlineImageConfirm.visible = true
+  return new Promise((resolve) => {
+    offlineImageConfirmResolver = resolve
+  })
+}
+
+const finishOfflineImageConfirm = (confirmed: boolean) => {
+  const resolve = offlineImageConfirmResolver
+  offlineImageConfirmResolver = null
+  offlineImageConfirm.visible = false
+  resolve?.(confirmed)
+}
+
+const handleOfflineImageConfirmClosed = () => {
+  if (offlineImageConfirmResolver) {
+    const resolve = offlineImageConfirmResolver
+    offlineImageConfirmResolver = null
+    resolve(false)
+  }
+}
+
+const base64BloatConfirm = reactive({
+  visible: false,
+  sizeLabel: '',
+  estimatedLabel: ''
+})
+let base64BloatConfirmResolver: ((confirmed: boolean) => void) | null = null
+
+const requestBase64BloatConfirm = (bytes: number, estimatedBytes: number): Promise<boolean> => {
+  if (base64BloatConfirmResolver) {
+    base64BloatConfirmResolver(false)
+    base64BloatConfirmResolver = null
+  }
+  base64BloatConfirm.sizeLabel = formatByteSizeLabel(bytes)
+  base64BloatConfirm.estimatedLabel = formatByteSizeLabel(estimatedBytes)
+  base64BloatConfirm.visible = true
+  return new Promise((resolve) => {
+    base64BloatConfirmResolver = resolve
+  })
+}
+
+const finishBase64BloatConfirm = (confirmed: boolean) => {
+  const resolve = base64BloatConfirmResolver
+  base64BloatConfirmResolver = null
+  base64BloatConfirm.visible = false
+  resolve?.(confirmed)
+}
+
+const handleBase64BloatConfirmClosed = () => {
+  if (base64BloatConfirmResolver) {
+    const resolve = base64BloatConfirmResolver
+    base64BloatConfirmResolver = null
+    resolve(false)
+  }
+}
+
+interface ImageAssetPayload {
+  action: 'localize' | 'to-base64' | 'extract-local' | 'reset-width'
+  block: {
+    text: string
+    replaceImage: (info: unknown, next: { alt: string; src: string; title: string }) => void
+    resetImageWidth?: (info: unknown) => void
+    deleteImage?: (info: unknown) => void
+  }
+  imageInfo: {
+    token: {
+      type: string
+      raw: string
+      range: { start: number; end: number }
+      attrs: Record<string, string>
+    }
+    imageId: string
+  }
+  reference?: unknown
+}
+
+const resolveImageAssetTargetConfig = () => {
+  const file = currentFile.value
+  const currentPathname = file?.pathname || null
+  const docFilename = file?.filename || ''
+  const isTabSavedOnDisk = Boolean(currentPathname)
+  const replaceDocToken = (pattern: string) => {
+    const replacement = isTabSavedOnDisk ? docFilename.replace(/\.[^/.]+$/, '') : ''
+    return pattern.replace(/\${filename}/g, replacement)
+  }
+
+  let relativeBasePath: string | null = currentPathname ? window.path.dirname(currentPathname) : null
+  if (isTabSavedOnDisk && imageRelativeDirectoryBase.value !== 'file' && projectTree.value) {
+    const { pathname: rootPath } = projectTree.value as { pathname?: string }
+    if (rootPath && window.fileUtils.isChildOfDirectory(rootPath, currentPathname!)) {
+      relativeBasePath = rootPath
+    }
+  }
+
+  const preferRelative = Boolean(isTabSavedOnDisk && imagePreferRelativeDirectory.value)
+  const relDirName = replaceDocToken(imageRelativeDirectoryName.value || 'assets')
+  const globalDir = replaceDocToken(imageFolderPath.value || '')
+  const outputDir =
+    preferRelative && relativeBasePath
+      ? window.path.join(relativeBasePath, relDirName)
+      : globalDir || (relativeBasePath ? window.path.join(relativeBasePath, relDirName) : null)
+
+  return {
+    documentPath: currentPathname,
+    outputDir,
+    preferRelative: isTabSavedOnDisk
+  }
+}
+
+const applyImageAssetReplacement = (
+  targetTabId: string | undefined,
+  payload: ImageAssetPayload,
+  newSrc: string
+): boolean => {
+  if (!targetTabId || currentFile.value?.id !== targetTabId) return false
+  const { block, imageInfo } = payload
+  const { start, end } = imageInfo.token.range
+  if (block.text.slice(start, end) !== imageInfo.token.raw) return false
+  const attrs = imageInfo.token.attrs ?? {}
+  block.replaceImage(imageInfo, {
+    alt: attrs.alt ?? '',
+    src: newSrc,
+    title: attrs.title ?? ''
+  })
+  return true
+}
+
+const handleImageAssetAction = async (rawPayload: unknown) => {
+  const payload = rawPayload as ImageAssetPayload | null
+  if (!payload || !payload.block || !payload.imageInfo || !currentFile.value) return
+  if (currentFile.value.isReadOnly) {
+    editorStore.NOTIFY_READ_ONLY_BLOCKED()
+    return
+  }
+
+  const targetTabId = currentFile.value.id
+  const attrs = payload.imageInfo.token?.attrs ?? {}
+  const src = (attrs.src ?? '').trim()
+  const alt = (attrs.alt ?? '').trim()
+  if (!src) return
+
+  const targetConfig = resolveImageAssetTargetConfig()
+
+  if (payload.action === 'localize') {
+    let res = await window.imageLocalize.localizeRemote({
+      url: src,
+      documentPath: targetConfig.documentPath,
+      outputDir: targetConfig.outputDir,
+      preferRelative: targetConfig.preferRelative,
+      baseNameHint: alt || undefined,
+      userConfirmedOfflineBypass: false
+    })
+
+    if (!res.ok && res.code === 'OFFLINE_GUARD_REQUIRED') {
+      const allowed = await requestOfflineImageConfirm(res.host || src)
+      if (!allowed) return
+      res = await window.imageLocalize.localizeRemote({
+        url: src,
+        documentPath: targetConfig.documentPath,
+        outputDir: targetConfig.outputDir,
+        preferRelative: targetConfig.preferRelative,
+        baseNameHint: alt || undefined,
+        userConfirmedOfflineBypass: true
+      })
+    }
+
+    if (!res.ok) {
+      notice.notify({
+        title: t('image.action.localize'),
+        type: 'warning',
+        message: res.message
+      })
+      return
+    }
+
+    if (applyImageAssetReplacement(targetTabId, payload, res.markdownSrc)) {
+      notice.notify({
+        title: t('image.action.localize'),
+        type: 'info',
+        message: t('image.feedback.localized', { path: res.markdownSrc })
+      })
+    }
+    return
+  }
+
+  if (payload.action === 'to-base64') {
+    let res = await window.imageLocalize.readLocalForBase64({
+      src,
+      documentPath: targetConfig.documentPath,
+      allowLarge: false
+    })
+
+    if (!res.ok && res.code === 'NEEDS_CONFIRMATION') {
+      const confirmed = await requestBase64BloatConfirm(
+        res.byteLength ?? 0,
+        res.estimatedBase64Bytes ?? 0
+      )
+      if (!confirmed) return
+      res = await window.imageLocalize.readLocalForBase64({
+        src,
+        documentPath: targetConfig.documentPath,
+        allowLarge: true
+      })
+    }
+
+    if (!res.ok) {
+      notice.notify({
+        title: t('image.action.toBase64'),
+        type: 'warning',
+        message: res.message
+      })
+      return
+    }
+
+    if (applyImageAssetReplacement(targetTabId, payload, res.dataUrl)) {
+      notice.notify({
+        title: t('image.action.toBase64'),
+        type: 'info',
+        message: t('image.feedback.convertedBase64')
+      })
+    }
+    return
+  }
+
+  if (payload.action === 'extract-local') {
+    const res = await window.imageLocalize.extractBase64({
+      dataUrl: src,
+      documentPath: targetConfig.documentPath,
+      outputDir: targetConfig.outputDir,
+      preferRelative: targetConfig.preferRelative,
+      baseNameHint: alt || undefined
+    })
+
+    if (!res.ok) {
+      notice.notify({
+        title: t('image.action.extractLocal'),
+        type: 'warning',
+        message: res.message
+      })
+      return
+    }
+
+    if (applyImageAssetReplacement(targetTabId, payload, res.markdownSrc)) {
+      notice.notify({
+        title: t('image.action.extractLocal'),
+        type: 'info',
+        message: t('image.feedback.extractedLocal', { path: res.markdownSrc })
+      })
+    }
+  }
+}
+
+const handleImageContextMenu = (rawPayload: unknown) => {
+  const payload = rawPayload as {
+    event: MouseEvent
+    block: ImageAssetPayload['block']
+    imageInfo: ImageAssetPayload['imageInfo']
+    reference: unknown
+  } | null
+  if (!payload || !payload.event || !payload.block || !payload.imageInfo) return
+  if (currentFile.value?.isReadOnly) return
+
+  const attrs = payload.imageInfo.token?.attrs ?? {}
+  const src = (attrs.src ?? '').trim()
+  const items: ContextMenuItem[] = [
+    {
+      id: 'image-edit',
+      label: t('image.action.edit'),
+      click: () => {
+        editor.value?.eventCenter.emit('muya-transformer', { reference: null })
+        editor.value?.eventCenter.emit('muya-image-selector', {
+          block: payload.block,
+          reference: payload.reference,
+          imageInfo: payload.imageInfo
+        })
+      }
+    }
+  ]
+
+  if (/^https?:\/\//i.test(src)) {
+    items.push({
+      id: 'image-localize',
+      label: t('image.action.localize'),
+      click: () => {
+        handleImageAssetAction({
+          action: 'localize',
+          block: payload.block,
+          imageInfo: payload.imageInfo,
+          reference: payload.reference
+        }).catch(() => undefined)
+      }
+    })
+  } else if (/^data:image\//i.test(src)) {
+    items.push({
+      id: 'image-extract-local',
+      label: t('image.action.extractLocal'),
+      click: () => {
+        handleImageAssetAction({
+          action: 'extract-local',
+          block: payload.block,
+          imageInfo: payload.imageInfo,
+          reference: payload.reference
+        }).catch(() => undefined)
+      }
+    })
+  } else if (src) {
+    items.push({
+      id: 'image-to-base64',
+      label: t('image.action.toBase64'),
+      click: () => {
+        handleImageAssetAction({
+          action: 'to-base64',
+          block: payload.block,
+          imageInfo: payload.imageInfo,
+          reference: payload.reference
+        }).catch(() => undefined)
+      }
+    })
+  }
+
+  if (typeof attrs.width === 'string' && attrs.width.trim().length > 0) {
+    items.push({
+      id: 'image-reset-width',
+      label: t('image.action.resetWidth'),
+      click: () => {
+        payload.block.resetImageWidth?.(payload.imageInfo)
+        editor.value?.eventCenter.emit('muya-transformer', { reference: null })
+      }
+    })
+  }
+
+  items.push({ type: 'separator' })
+  items.push({
+    id: 'image-delete',
+    label: t('image.action.delete'),
+    click: () => {
+      payload.block.deleteImage?.(payload.imageInfo)
+      editor.value?.eventCenter.emit('muya-transformer', { reference: null })
+      editor.value?.eventCenter.emit('muya-image-toolbar', { reference: null })
+    }
+  })
+
+  popupContextMenu(items, {
+    x: Math.round(payload.event.clientX),
+    y: Math.round(payload.event.clientY)
+  })
 }
 
 // Adapt the engine's `imageAction` contract (`{ src, alt, title }`) to the
@@ -5597,6 +6126,12 @@ onMounted(() => {
       host: typeof item.host === 'string' && item.host ? item.host : item.src
     })
   })
+  muya.eventCenter.on('image-asset-action', (payload: unknown) => {
+    handleImageAssetAction(payload).catch(() => undefined)
+  })
+  muya.eventCenter.on('image-contextmenu', (payload: unknown) => {
+    handleImageContextMenu(payload)
+  })
   watch(
     () => Boolean(currentFile.value?.isReadOnly),
     (isReadOnly) => {
@@ -6105,6 +6640,8 @@ onBeforeUnmount(() => {
   // BL-059: end any in-flight edge-width drag and tear down its preview,
   // timers and observer so nothing leaks across unmount.
   finishEdgeWidthDrag(false)
+  finishOfflineImageConfirm(false)
+  finishBase64BloatConfirm(false)
   clearEdgeWidthPreviewStyles()
   if (edgeWidthCapsuleHideTimer != null) clearTimeout(edgeWidthCapsuleHideTimer)
   if (edgeWidthCapsuleFadeTimer != null) clearTimeout(edgeWidthCapsuleFadeTimer)

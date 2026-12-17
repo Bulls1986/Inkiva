@@ -652,7 +652,15 @@
         "neverDetected": "從未偵測",
         "neverSuccessful": "從未成功"
       },
-      "defaultBehavior": "貼上或拖曳圖片到 Inkiva 後的預設行為"
+      "defaultBehavior": "貼上或拖曳圖片到 Inkiva 後的預設行為",
+      "webp": {
+        "title": "WebP 自動壓縮",
+        "enable": "貼上圖片時自動壓縮轉 WebP",
+        "enableHint": "預設關閉；開啟後將剪貼簿 PNG/JPEG 轉為輕量 WebP",
+        "qualityLabel": "壓縮品質（Quality）",
+        "maxWidthLabel": "最大寬度限制（px，0 表示不縮放）",
+        "hint": "保留透明通道（Alpha），動圖 GIF 與向量 SVG 自動略過以防損毀。"
+      }
     },
     "markdown": {
       "title": "PicGo 設定",
@@ -1079,6 +1087,29 @@
       "copyBtn": "複製錯誤訊息",
       "copiedBtn": "已複製 ✓",
       "closeBtn": "知道了"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "編輯圖片",
+      "localize": "遠端圖片轉存本地",
+      "toBase64": "轉為 Base64",
+      "extractLocal": "還原為本地檔案",
+      "resetWidth": "恢復原寬",
+      "delete": "刪除圖片"
+    },
+    "alert": {
+      "offlineGuardTitle": "離線隱私模式已開啟",
+      "offlineGuard": "離線模式已開啟，是否允許向 {host} 進行本次單圖下載並轉存本地？",
+      "allowOnce": "允許本次下載",
+      "bloatTitle": "大圖體積膨脹提醒（> 512 KB）",
+      "bloatWarning": "目前圖片為 {size}（超過 512 KB），轉為 Base64 將使 Markdown 增加約 {estimated}，是否繼續？",
+      "continueConvert": "仍要轉換"
+    },
+    "feedback": {
+      "localized": "已轉存本地路徑：{path}",
+      "convertedBase64": "已將本地圖片轉為內嵌 Base64",
+      "extractedLocal": "已將 Base64 還原為本地檔案：{path}"
     }
   },
   "git": {

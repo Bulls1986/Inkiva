@@ -94,6 +94,10 @@ export const en = {
         'Edit Image': 'Edit Image',
         'Inline Image': 'Inline Image',
         'Remove Image': 'Remove Image',
+        'Download to Local': 'Download to Local',
+        'Convert to Base64': 'Convert to Base64',
+        'Extract to Local File': 'Extract to Local File',
+        'Reset Width': 'Reset Width',
         // ImageSelector
         'Select': 'Select',
         'Embed link': 'Embed link',

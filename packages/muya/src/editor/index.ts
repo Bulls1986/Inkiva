@@ -14,9 +14,11 @@ import History from '../history';
 import InlineRenderer from '../inlineRenderer';
 import { Search } from '../search';
 import Selection from '../selection';
+import { findContentDOM } from '../selection/dom';
 import JSONState from '../state';
 import { hasPick, isHTMLElement } from '../utils';
 import { getBlock } from '../utils/dom';
+import { getImageInfo } from '../utils/image';
 import logger from '../utils/logger';
 import { attachDragDropImageHandlers } from './dragDropImage';
 import { attachLinkMouseHandlers } from './linkMouseEvents';
@@ -323,9 +325,35 @@ export class Editor {
                 this._nativeInputPending = false;
 
             if (event.type === 'contextmenu') {
-                let target = isHTMLElement(event.target)
+                const rawTarget = isHTMLElement(event.target)
                     ? event.target
                     : null;
+                const imageWrapper = rawTarget?.closest<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
+                if (imageWrapper && domNode.contains(imageWrapper) && !this._muya.options?.readOnly) {
+                    const contentDom = findContentDOM(imageWrapper);
+                    const contentBlock = contentDom
+                        ? getBlock(contentDom)
+                        : null;
+                    if (contentBlock?.isContent()) {
+                        const imageInfo = getImageInfo(imageWrapper);
+                        const imageContainer = imageWrapper.querySelector(`.${CLASS_NAMES.MU_IMAGE_CONTAINER}`) ?? imageWrapper;
+                        const rect = imageContainer.getBoundingClientRect();
+                        const reference = {
+                            getBoundingClientRect: () => rect,
+                            width: imageWrapper.offsetWidth,
+                            height: imageWrapper.offsetHeight,
+                        };
+                        event.preventDefault();
+                        this._muya.eventCenter.emit('image-contextmenu', {
+                            event,
+                            block: contentBlock,
+                            imageInfo,
+                            reference,
+                        });
+                        return;
+                    }
+                }
+                let target = rawTarget;
                 while (target && target !== domNode) {
                     const block = getBlock(target);
                     if (block?.isContent()) {

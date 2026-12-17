@@ -88,6 +88,10 @@ export const tr = {
         'Edit Image': 'Görseli Düzenle',
         'Inline Image': 'Satır İçi Görsel',
         'Remove Image': 'Görseli Kaldır',
+        'Download to Local': 'Yerel Olarak Kaydet',
+        'Convert to Base64': 'Base64\'e Dönüştür',
+        'Extract to Local File': 'Yerel Dosyaya Çıkar',
+        'Reset Width': 'Genişliği Sıfırla',
         // ImageSelector
         'Select': 'Seç',
         'Embed link': 'Bağlantı göm',

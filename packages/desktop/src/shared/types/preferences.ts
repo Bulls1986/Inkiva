@@ -70,6 +70,9 @@ export interface IUserPreferences {
   imageNamingPreset?: 'timestamp' | 'filename-timestamp' | 'prompt'
   imageNamingTemplate?: string
   imagePromptRenameOnPaste?: boolean
+  imageWebpCompressionEnabled?: boolean
+  imageWebpCompressionQuality?: number
+  imageWebpCompressionMaxWidth?: number
   imageBed?: { selected?: string; [key: string]: unknown }
   imageBedAlias?: { [key: string]: unknown }
   watcher?: { usePolling?: boolean; [key: string]: unknown }

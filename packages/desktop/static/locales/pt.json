@@ -652,7 +652,15 @@
         "neverDetected": "Nunca detectado",
         "neverSuccessful": "Nunca bem-sucedido"
       },
-      "defaultBehavior": "O comportamento padrão após colar ou arrastar a imagem para o Inkiva"
+      "defaultBehavior": "O comportamento padrão após colar ou arrastar a imagem para o Inkiva",
+      "webp": {
+        "title": "Compressão automática WebP",
+        "enable": "Comprimir imagens coladas para WebP automaticamente",
+        "enableHint": "Desativado por padrão; converte PNG/JPEG para WebP compacto",
+        "qualityLabel": "Qualidade da compressão",
+        "maxWidthLabel": "Largura máxima (px, 0 = sem redimensionar)",
+        "hint": "Preserva o canal alfa; GIFs animados e SVGs vetoriais são ignorados."
+      }
     },
     "markdown": {
       "title": "Markdown",
@@ -1079,6 +1087,29 @@
       "copyBtn": "Copiar detalhes do erro",
       "copiedBtn": "Copiado ✓",
       "closeBtn": "Entendi"
+    }
+  },
+  "image": {
+    "action": {
+      "edit": "Editar imagem",
+      "localize": "Salvar localmente",
+      "toBase64": "Converter para Base64",
+      "extractLocal": "Extrair para arquivo local",
+      "resetWidth": "Redefinir largura",
+      "delete": "Remover imagem"
+    },
+    "alert": {
+      "offlineGuardTitle": "Modo offline ativo",
+      "offlineGuard": "O modo offline está ativo. Permitir um download único de {host}?",
+      "allowOnce": "Permitir uma vez",
+      "bloatTitle": "Aviso de imagem grande (> 512 KB)",
+      "bloatWarning": "A imagem tem {size}. Converter para Base64 aumentará o Markdown em ~{estimated}. Continuar?",
+      "continueConvert": "Converter mesmo assim"
+    },
+    "feedback": {
+      "localized": "Imagem salva localmente em {path}",
+      "convertedBase64": "Imagem convertida para Base64",
+      "extractedLocal": "Imagem Base64 extraída para {path}"
     }
   },
   "git": {
