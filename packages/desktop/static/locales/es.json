@@ -1315,6 +1315,41 @@
     },
     "fixAll": "Fix All ({count})"
   },
+  "statusBar": {
+    "osReadOnlyBadge": "Solo lectura (SO)",
+    "osReadOnlyTooltip": "Solo lectura del sistema / Sin permisos de escritura: protegido por el SO. Usa «Guardar una copia» para guardar en una ruta editable.",
+    "osReadOnlyTabTooltip": "Solo lectura (SO)",
+    "osReadOnlyBlockedMsg": "Archivo de solo lectura del sistema — no se puede guardar directamente",
+    "saveAsCopy": "Guardar una copia",
+    "editInMemory": "Editar en memoria",
+    "osReadOnlyInMemoryBadge": "En memoria · Guardar como",
+    "osReadOnlyInMemoryTooltip": "Editando en memoria un archivo de solo lectura del sistema. Usa «Guardar como» para guardar en una ruta editable.",
+    "saveBlockedBadge": "Sin guardar · Escritura bloqueada"
+  },
+  "saveFailure": {
+    "modalTitle": "No se pudo guardar en el archivo original",
+    "safetyNote": "Todos tus cambios (incluidos los no guardados) permanecen intactos en esta pestaña sin pérdida de datos.",
+    "saveAs": "Guardar como…",
+    "retry": "Reintentar",
+    "cancelKeepDirty": "Cancelar (Mantener cambios)",
+    "autosaveBannerSub": "Reintento automático pausado para esta pestaña; todos los cambios siguen seguros en memoria.",
+    "reasons": {
+      "EACCES": "El sistema denegó el acceso de escritura (permiso denegado o solo lectura). Elige «Guardar como…» para guardar en una ubicación editable.",
+      "EPERM": "Operación no permitida por el sistema (EPERM). Elige «Guardar como…» para guardar en una ubicación editable.",
+      "EROFS": "El volumen de destino está montado como solo lectura (EROFS). Elige «Guardar como…» para guardar en una carpeta local editable.",
+      "EBUSY": "Otro programa está bloqueando el archivo (EBUSY). Ciérralo y pulsa «Reintentar», o usa «Guardar como…».",
+      "ENOSPC": "No queda espacio en el disco de destino (ENOSPC). Libera espacio y pulsa «Reintentar», o usa «Guardar como…».",
+      "UNKNOWN": "Error inesperado al escribir el archivo. Elige «Guardar como…» para guardar tus cambios de forma segura."
+    },
+    "autosaveBanner": {
+      "EACCES": "Error de autoguardado: Sin permiso de escritura (EACCES)",
+      "EPERM": "Error de autoguardado: Operación no permitida (EPERM)",
+      "EROFS": "Error de autoguardado: Sistema de archivos de solo lectura (EROFS)",
+      "EBUSY": "Error de autoguardado: Archivo bloqueado por otra aplicación (EBUSY)",
+      "ENOSPC": "Error de autoguardado: Disco de destino lleno (ENOSPC)",
+      "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo"
+    }
+  },
   "citation": {
     "suggest": {
       "title": "Insertar cita",

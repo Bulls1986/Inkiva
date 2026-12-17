@@ -155,4 +155,34 @@ describe('AutosaveQueue', () => {
 
     queue.dispose()
   })
+
+  it('cancelPendingAutosave drops queued autosave work but preserves a queued manual save', () => {
+    const sent: AutosaveRequest[] = []
+    const queue = new AutosaveQueue({ send: value => sent.push(value) })
+
+    // Autosave in flight, another autosave pending -> cancelPendingAutosave drops pending
+    queue.schedule({ ...request(1), trigger: 'autosave' }, 0)
+    vi.runOnlyPendingTimers()
+    queue.schedule({ ...request(2), trigger: 'autosave' }, 50)
+    queue.cancelPendingAutosave('doc-1')
+    expect(queue.acknowledge('doc-1', 1, new Error('EACCES'))).toMatchObject({
+      success: false
+    })
+    expect(sent.map(value => value.revision)).toEqual([1])
+    expect(queue.hasWork('doc-1')).toBe(false)
+
+    // Autosave in flight, manual save pending -> cancelPendingAutosave preserves manual save
+    queue.schedule({ ...request(3), trigger: 'autosave' }, 0)
+    vi.runOnlyPendingTimers()
+    queue.schedule({ ...request(4), trigger: 'manual' }, 0)
+    queue.flush('doc-1')
+    queue.cancelPendingAutosave('doc-1')
+    expect(queue.acknowledge('doc-1', 3, new Error('EACCES'))).toMatchObject({
+      isLatest: false,
+      success: false
+    })
+    expect(sent.map(value => value.revision)).toEqual([1, 3, 4])
+
+    queue.dispose()
+  })
 })
