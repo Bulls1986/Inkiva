@@ -30,6 +30,7 @@ import { registerTemplatesHandlers } from './templates'
 import { registerSidebarStateHandlers } from './sidebarState'
 import { registerGitHandlers } from './git'
 import { registerBookExportHandlers } from './bookExport'
+import { registerAiAssistantHandlers } from './aiAssistant'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -64,4 +65,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerSidebarStateHandlers()
   registerGitHandlers()
   registerBookExportHandlers()
+  registerAiAssistantHandlers()
 }

@@ -127,6 +127,12 @@ import {
   type SidebarWorkspaceStateSaveInput
 } from '@shared/types/sidebarState'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
+import {
+  AI_ASSISTANT_CHANNELS,
+  type AiAssistantConfigInput,
+  type AiRunActionRequest,
+  type AiTestConnectionRequest
+} from '@shared/types/aiAssistant'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -713,6 +719,15 @@ const gitAPI = {
     subscribeRendererEvent(GIT_CHANNELS.headChanged, listener)
 }
 
+const aiAssistantAPI = {
+  getConfig: () => invoke(AI_ASSISTANT_CHANNELS.getConfig),
+  saveConfig: (input: AiAssistantConfigInput) => invoke(AI_ASSISTANT_CHANNELS.saveConfig, input),
+  testConnection: (request: AiTestConnectionRequest) =>
+    invoke(AI_ASSISTANT_CHANNELS.testConnection, request),
+  runAction: (request: AiRunActionRequest) => invoke(AI_ASSISTANT_CHANNELS.runAction, request),
+  cancelRun: (requestId: string) => invoke(AI_ASSISTANT_CHANNELS.cancelRun, requestId)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -806,7 +821,8 @@ exposeBridgeEntries(
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
     ['sidebarState', sidebarStateAPI],
-    ['git', gitAPI]
+    ['git', gitAPI],
+    ['aiAssistant', aiAssistantAPI]
   ],
   preloadErrors,
   reportPreloadError

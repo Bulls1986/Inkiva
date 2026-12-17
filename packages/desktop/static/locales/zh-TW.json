@@ -401,7 +401,8 @@
         "searcher": "搜尋器",
         "watcher": "監聽器",
         "spelling": "拼字",
-        "custom css": "自訂 CSS"
+        "custom css": "自訂 CSS",
+        "ai-assistant": "AI 助手"
       },
       "items": {
         "autoSave": "自動儲存正在編輯的內容",
@@ -463,7 +464,8 @@
         "imageRelativeDirectoryBase": "相對圖片的複製位置",
         "imageRelativeDirectoryName": "相對圖片資料夾名稱",
         "fileSortOrder": "開啟資料夾中檔案的排序順序：遞增或遞減",
-        "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案"
+        "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案",
+        "aiAssistantEnabled": "啟用離線 AI 寫作助手"
       }
     },
     "categories": {
@@ -473,7 +475,8 @@
       "spelling": "拼字",
       "theme": "主題",
       "image": "圖片",
-      "keybindings": "按鍵綁定"
+      "keybindings": "按鍵綁定",
+      "aiAssistant": "AI 助手"
     },
     "general": {
       "title": "一般",
@@ -810,6 +813,38 @@
       "enableSpellChecking": "啟用拼字檢查",
       "hideMarksForErrors": "隱藏拼字錯誤標記",
       "title": "拼字檢查"
+    },
+    "aiAssistant": {
+      "title": "AI 寫作助手",
+      "subtitle": "可選本機優先寫作助手（Ollama）或自備金鑰（BYOK）OpenAI 相容介面。預設徹底關閉、零遙測、不綁定雲端。",
+      "activationTitle": "啟用控制",
+      "enableLabel": "啟用離線 AI 寫作助手",
+      "enableNote": "預設關閉。關閉時不掛載浮窗、不產生選單雜訊或網路探測。",
+      "providerSectionTitle": "模型提供者",
+      "providerLabel": "服務類型",
+      "providerOllama": "Ollama（本機）",
+      "providerOpenAi": "OpenAI 相容介面（BYOK）",
+      "baseUrlLabel": "端點 Base URL",
+      "baseUrlHintOllama": "本機回環 Ollama 位址，例如 http://127.0.0.1:11434。",
+      "baseUrlHintOpenAi": "OpenAI Chat Completions 相容端點位址。",
+      "offlineBlockedBanner": "已開啟嚴格離線模式：僅允許本機回環位址（127.0.0.1 / localhost / ::1），已攔截遠端 BYOK 端點。",
+      "modelLabel": "模型名稱",
+      "apiKeyLabel": "API Key（本機加密儲存）",
+      "apiKeyPlaceholder": "輸入 API Key",
+      "apiKeyHint": "金鑰僅在主程序加密儲存，絕不回傳明文或寫入日誌。",
+      "keyEncryptedBadge": "已透過系統鑰匙圈加密儲存（{masked}）",
+      "keyStoredBadge": "已本機儲存（{masked}）",
+      "saveSettings": "儲存金鑰",
+      "clearApiKey": "清除金鑰",
+      "timeoutLabel": "請求逾時（秒）",
+      "testConnection": "測試連線",
+      "testingConnection": "測試中...",
+      "testSuccess": "連線成功（{ms} ms）",
+      "testFailed": "連線失敗：{reason}",
+      "privacySectionTitle": "隱私與溯源",
+      "linkAuthorshipLabel": "連動 BL-062 人機寫作溯源",
+      "linkAuthorshipNote": "接受 AI 建議寫回時於伴生中繼資料標註 AI 來源，絕不修改 .md 語法。",
+      "privacyGuarantee": "非破壞性工作流：AI 結果均會先開啟 Diff 預覽確認，絕不靜默覆寫原文。"
     }
   },
   "about": {
@@ -962,6 +997,12 @@
     },
     "spellchecker": {
       "switchLanguage": "切換語言"
+    },
+    "ai": {
+      "polish": "AI：潤飾選取內容",
+      "translate": "AI：翻譯選取內容",
+      "summarize": "AI：摘要選取內容",
+      "continue": "AI：續寫選取內容"
     }
   },
   "common": {
@@ -1215,6 +1256,25 @@
       "cancel": "取消",
       "close": "關閉",
       "exportButton": "匯出單本…"
+    }
+  },
+  "aiAssistant": {
+    "toolbarAriaLabel": "AI 寫作助手操作",
+    "badge": "AI",
+    "running": "產生中...",
+    "cancel": "取消",
+    "diffTitle": "AI 建議 Diff 預覽",
+    "localModel": "本機模型",
+    "undoHint": "套用後支援 Cmd/Ctrl+Z 復原",
+    "discard": "放棄",
+    "insertBelow": "插入下方",
+    "acceptReplace": "接受並取代",
+    "offlineBlockedError": "嚴格離線模式已攔截遠端請求，請改用本機 Ollama（127.0.0.1）。",
+    "actions": {
+      "polish": "潤飾",
+      "translate": "翻譯",
+      "summarize": "摘要",
+      "continue": "續寫"
     }
   }
 }

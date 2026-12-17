@@ -26,6 +26,11 @@
     "type": "boolean",
     "default": false
   },
+  "aiAssistantEnabled": {
+    "description": "AI Assistant--Enable offline AI writing assistant.",
+    "type": "boolean",
+    "default": false
+  },
   "titleBarStyle": {
     "description": "General--The title bar style (Windows and Linux system only).",
     "enum": ["custom", "native"],

@@ -15,6 +15,7 @@ const SpellChecker = () => import('@/prefComponents/spellchecker/index.vue')
 const Theme = () => import('@/prefComponents/theme/index.vue')
 const Image = () => import('@/prefComponents/image/index.vue')
 const Keybindings = () => import('@/prefComponents/keybindings/index.vue')
+const AiAssistant = () => import('@/prefComponents/aiAssistant/index.vue')
 
 const parseSettingsPage = (type: string | null | undefined): string => {
   let pageUrl = '/preference'
@@ -75,6 +76,11 @@ const routes = (type: string | null | undefined): RouteRecordRaw[] => [
         path: 'keybindings',
         component: Keybindings,
         name: 'keybindings'
+      },
+      {
+        path: 'ai-assistant',
+        component: AiAssistant,
+        name: 'aiAssistant'
       }
     ]
   }

@@ -35,6 +35,7 @@ export interface PreferencesState {
   autoReloadOnExternalChange: boolean
   openFilesReadOnlyByDefault: boolean
   blockRemoteImages: boolean
+  aiAssistantEnabled: boolean
   titleBarStyle: TitleBarStyle | string
   openFilesInNewWindow: boolean
   sidebarOpenMode: 'newTab' | 'replaceCurrent'
@@ -184,6 +185,7 @@ export const usePreferencesStore = defineStore('preferences', {
     autoReloadOnExternalChange: true,
     openFilesReadOnlyByDefault: false,
     blockRemoteImages: false,
+    aiAssistantEnabled: false,
     titleBarStyle: 'custom',
     openFilesInNewWindow: false,
     sidebarOpenMode: 'newTab',
