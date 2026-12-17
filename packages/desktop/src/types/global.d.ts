@@ -118,6 +118,16 @@ import type {
   BatchExportStartRequest
 } from '@shared/types/batchExport'
 import type {
+  BookExportFileEntry,
+  BookExportPickSaveRequest,
+  BookExportProgress,
+  BookExportRenderRequest,
+  BookExportRenderResponse,
+  BookExportResult,
+  BookExportScanResult,
+  BookExportStartRequest
+} from '@shared/types/bookExport'
+import type {
   CssSnippetImportResult,
   CssSnippetItem,
   CssSnippetSaveInput
@@ -455,6 +465,19 @@ declare global {
     respondRender(response: BatchExportRenderResponse): void
   }
 
+  interface BookExportAPI {
+    scan(dirPath: string): Promise<BookExportScanResult>
+    pickFolder(): Promise<string | null>
+    pickFiles(): Promise<BookExportFileEntry[]>
+    pickSaveTarget(request: BookExportPickSaveRequest): Promise<string | null>
+    start(request: BookExportStartRequest): Promise<BookExportResult>
+    cancel(jobId: string): Promise<boolean>
+    showItemInFolder(filePath: string): Promise<boolean>
+    onProgress(listener: (progress: BookExportProgress) => void): () => void
+    onRenderRequest(listener: (request: BookExportRenderRequest) => void): () => void
+    respondRender(response: BookExportRenderResponse): void
+  }
+
   interface CssSnippetsAPI {
     list(): Promise<CssSnippetItem[]>
     save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
@@ -568,6 +591,7 @@ declare global {
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
     batchExport: BatchExportAPI
+    bookExport: BookExportAPI
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI

@@ -31,7 +31,8 @@
       "preferences": "Tercihler",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "Taşınabilir Arşiv (.zip)..."
+      "exportPortableZip": "Taşınabilir Arşiv (.zip)...",
+      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
     },
     "edit": {
       "edit": "Düzen",
@@ -176,7 +177,8 @@
       "paste": "Yapıştır",
       "rename": "Yeniden Adlandır",
       "moveToTrash": "Çöp Kutusuna Taşı",
-      "showInFolder": "Klasörde Göster"
+      "showInFolder": "Klasörde Göster",
+      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar…"
     },
     "tabs": {
       "close": "Kapat",
@@ -840,7 +842,8 @@
       "zoom": "Yakınlaştırma",
       "exportFileDocx": "Word (.docx) olarak dışa aktar",
       "exportFileOdt": "OpenDocument (.odt) olarak dışa aktar",
-      "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar"
+      "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar",
+      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1166,6 +1169,48 @@
     "compareWithFileCommand": "File: Compare with Another File...",
     "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
     "compareFileReadError": "Unable to read the selected file for comparison."
+  },
+  "export": {
+    "book": {
+      "title": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)",
+      "summary": "{chapters} bölüm · {words} kelime",
+      "chaptersLabel": "Bölümler ve Sıralama (Sürükle veya Taşı)",
+      "chooseFolder": "Klasör Seç…",
+      "addFiles": "Dosya Ekle…",
+      "selectAll": "Tümünü Seç",
+      "invertSelection": "Tersine Çevir",
+      "scanning": "Markdown dosyaları taranıyor…",
+      "emptyChapters": "Bir klasör seçin veya Markdown dosyaları ekleyin.",
+      "moveUp": "Yukarı",
+      "moveDown": "Aşağı",
+      "removeChapter": "Kaldır",
+      "formatLabel": "Dışa Aktarım Biçimi",
+      "bookTitleLabel": "Kitap Başlığı",
+      "bookTitlePlaceholder": "Kitap başlığını girin",
+      "authorLabel": "Yazar",
+      "authorPlaceholder": "Yazar (isteğe bağlı)",
+      "languageLabel": "Dil",
+      "coverOption": "Kapak / Başlık Sayfası Ekle",
+      "toc": "Genel İçindekiler (TOC) Oluştur",
+      "pageBreak": "Bölümler Arasında Sayfa Sonu Ekle",
+      "pandocMissingTitle": "Pandoc Algılanmadı (Yerleşik Hafif EPUB 3 Hazır)",
+      "pandocMissingBody": "Inkiva kurulumu hafif tutmak için Pandoc içermez. Yerleşik EPUB 3 ile hemen dışa aktarabilir veya Pandoc kurabilirsiniz.",
+      "installPandoc": "Pandoc Kur",
+      "recheckPandoc": "Yeniden Kontrol Et",
+      "checkingPandoc": "Kontrol ediliyor…",
+      "stagePreparing": "Bölümler hazırlanıyor…",
+      "stageRendering": "PDF oluşturuluyor…",
+      "stagePackaging": "Kitap paketleniyor…",
+      "stageDone": "Tamamlandı",
+      "stageCancelled": "İptal edildi",
+      "exportSuccess": "Kitap başarıyla dışa aktarıldı",
+      "exportFailed": "Kitap dışa aktarılamadı",
+      "showInFolder": "Klasörde Göster",
+      "footerHint": "Göreli görsel yollarını normalleştirir ve çakışan başlık bağlantılarını ayırır",
+      "cancel": "İptal",
+      "close": "Kapat",
+      "exportButton": "Kitabı Dışa Aktar…"
+    }
   },
   "authorship": {
     "drawerTitle": "Yazım Kaynağı İzleme",

@@ -69,6 +69,7 @@
     <rename />
     <orphan-images-dialog />
     <batch-export-dialog />
+    <book-export-dialog />
     <assets-rename-dialog />
     <image-rename-prompt-dialog />
     <import-modal />
@@ -167,6 +168,7 @@ import DocumentExportOverlay from '@/components/documentExport/DocumentExportOve
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
 const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
+const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')

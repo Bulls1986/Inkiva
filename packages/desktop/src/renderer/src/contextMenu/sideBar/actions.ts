@@ -42,3 +42,7 @@ export const toggleHiddenFiles = (_menuItem?: MenuItemArg, _browserWindow?: Brow
 export const compareWithFile = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
   bus.emit('SIDEBAR::compare-with-file')
 }
+
+export const bookExport = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
+  bus.emit('SIDEBAR::book-export')
+}

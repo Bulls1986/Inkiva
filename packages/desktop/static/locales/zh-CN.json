@@ -39,7 +39,8 @@
       "preferences": "偏好设置",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "便携压缩包 (.zip)..."
+      "exportPortableZip": "便携压缩包 (.zip)...",
+      "bookExport": "合并导出为单本（PDF / EPUB）…"
     },
     "edit": {
       "edit": "编辑",
@@ -265,7 +266,8 @@
       "rename": "重命名",
       "moveToTrash": "移动到废纸篓",
       "showInFolder": "在文件夹中显示",
-      "toggleHiddenFiles": "切换显示隐藏文件与目录"
+      "toggleHiddenFiles": "切换显示隐藏文件与目录",
+      "bookExport": "合并导出为单本…"
     },
     "tabs": {
       "close": "关闭",
@@ -1286,7 +1288,8 @@
       "changeLineEnding": "更改行结束符",
       "exportFileDocx": "导出为 Word (.docx)",
       "exportFileOdt": "导出为 OpenDocument (.odt)",
-      "exportFilePortableZip": "导出为便携压缩包 (.zip)"
+      "exportFilePortableZip": "导出为便携压缩包 (.zip)",
+      "exportFileBook": "文件: 合并导出为单本（PDF / EPUB）…"
     },
     "edit": {
       "undo": "撤销",
@@ -2022,6 +2025,48 @@
     "compareWithFileCommand": "文件: 与其他文件对比…",
     "compareFileTooLarge": "所选文件超过 10 MB 对比大小上限。",
     "compareFileReadError": "无法读取所选文件进行对比。"
+  },
+  "export": {
+    "book": {
+      "title": "合并导出为单本（PDF / EPUB）",
+      "summary": "{chapters} 章 · {words} 字",
+      "chaptersLabel": "章节选择与排序（拖拽或上下微调）",
+      "chooseFolder": "选择文件夹…",
+      "addFiles": "添加文档…",
+      "selectAll": "全选",
+      "invertSelection": "反选",
+      "scanning": "正在扫描 Markdown 文档…",
+      "emptyChapters": "请选择包含 Markdown 文档的文件夹或手动添加章节。",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeChapter": "移除",
+      "formatLabel": "导出格式",
+      "bookTitleLabel": "书名（Book Title）",
+      "bookTitlePlaceholder": "输入书名",
+      "authorLabel": "作者（Author）",
+      "authorPlaceholder": "作者姓名（可选）",
+      "languageLabel": "语言",
+      "coverOption": "生成封面 / 标题页",
+      "toc": "自动生成合并总目录（TOC）",
+      "pageBreak": "章节之间插入分页符",
+      "pandocMissingTitle": "未检测到本机 Pandoc（已就绪内置轻量 EPUB 3 打包）",
+      "pandocMissingBody": "Inkiva 为保持安装包轻量未内置 Pandoc。您可直接点击导出使用内置轻量 EPUB 3 容器，或安装开源工具 Pandoc 后重新检测增强排版。",
+      "installPandoc": "前往安装 Pandoc",
+      "recheckPandoc": "重新检测",
+      "checkingPandoc": "检测中…",
+      "stagePreparing": "正在汇总章节与资源…",
+      "stageRendering": "正在渲染 PDF 页面…",
+      "stagePackaging": "正在打包成书…",
+      "stageDone": "导出完成",
+      "stageCancelled": "已取消",
+      "exportSuccess": "单本成书导出成功",
+      "exportFailed": "成书导出失败",
+      "showInFolder": "在文件夹中显示",
+      "footerHint": "自动规范跨章相对图片路径与重名标题锚点（源文件严格只读）",
+      "cancel": "取消",
+      "close": "关闭",
+      "exportButton": "导出单本…"
+    }
   },
   "authorship": {
     "drawerTitle": "人机写作溯源",

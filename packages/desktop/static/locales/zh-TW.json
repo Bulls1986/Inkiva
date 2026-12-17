@@ -31,7 +31,8 @@
       "preferences": "偏好設定",
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "可攜式壓縮檔 (.zip)..."
+      "exportPortableZip": "可攜式壓縮檔 (.zip)...",
+      "bookExport": "合併匯出為單本（PDF / EPUB）…"
     },
     "edit": {
       "edit": "編輯",
@@ -176,7 +177,8 @@
       "paste": "貼上",
       "rename": "重新命名",
       "moveToTrash": "移到垃圾桶",
-      "showInFolder": "在資料夾中顯示"
+      "showInFolder": "在資料夾中顯示",
+      "bookExport": "合併匯出為單本…"
     },
     "tabs": {
       "close": "關閉",
@@ -840,7 +842,8 @@
       "zoom": "縮放",
       "exportFileDocx": "匯出為 Word (.docx)",
       "exportFileOdt": "匯出為 OpenDocument (.odt)",
-      "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)"
+      "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
+      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…"
     },
     "edit": {
       "undo": "復原",
@@ -1166,6 +1169,48 @@
     "compareWithFileCommand": "檔案: 與其他檔案對比…",
     "compareFileTooLarge": "所選檔案超過 10 MB 對比大小上限。",
     "compareFileReadError": "無法讀取所選檔案進行對比。"
+  },
+  "export": {
+    "book": {
+      "title": "合併匯出為單本（PDF / EPUB）",
+      "summary": "{chapters} 章 · {words} 字",
+      "chaptersLabel": "章節選擇與排序（拖曳或上下微調）",
+      "chooseFolder": "選擇資料夾…",
+      "addFiles": "新增文件…",
+      "selectAll": "全選",
+      "invertSelection": "反選",
+      "scanning": "正在掃描 Markdown 文件…",
+      "emptyChapters": "請選擇包含 Markdown 文件的資料夾或手動新增章節。",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeChapter": "移除",
+      "formatLabel": "匯出格式",
+      "bookTitleLabel": "書名（Book Title）",
+      "bookTitlePlaceholder": "輸入書名",
+      "authorLabel": "作者（Author）",
+      "authorPlaceholder": "作者姓名（可選）",
+      "languageLabel": "語言",
+      "coverOption": "產生封面 / 標題頁",
+      "toc": "自動產生合併總目錄（TOC）",
+      "pageBreak": "章節之間插入分頁符",
+      "pandocMissingTitle": "未偵測到本機 Pandoc（已就緒內建輕量 EPUB 3 打包）",
+      "pandocMissingBody": "Inkiva 為保持安裝包輕量未內建 Pandoc。您可直接匯出使用內建 EPUB 3 容器，或安裝 Pandoc 後重新偵測。",
+      "installPandoc": "前往安裝 Pandoc",
+      "recheckPandoc": "重新偵測",
+      "checkingPandoc": "偵測中…",
+      "stagePreparing": "正在整理章節與資源…",
+      "stageRendering": "正在算繪 PDF 頁面…",
+      "stagePackaging": "正在打包成書…",
+      "stageDone": "匯出完成",
+      "stageCancelled": "已取消",
+      "exportSuccess": "單本成書匯出成功",
+      "exportFailed": "成書匯出失敗",
+      "showInFolder": "在資料夾中顯示",
+      "footerHint": "自動規範跨章相對圖片路徑與重名標題錨點（來源檔案唯讀）",
+      "cancel": "取消",
+      "close": "關閉",
+      "exportButton": "匯出單本…"
+    }
   },
   "authorship": {
     "drawerTitle": "人機寫作溯源",

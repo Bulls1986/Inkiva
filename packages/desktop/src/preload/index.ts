@@ -101,6 +101,14 @@ import {
   type BatchExportRenderResponse,
   type BatchExportStartRequest
 } from '@shared/types/batchExport'
+import {
+  BOOK_EXPORT_CHANNELS,
+  type BookExportPickSaveRequest,
+  type BookExportProgress,
+  type BookExportRenderRequest,
+  type BookExportRenderResponse,
+  type BookExportStartRequest
+} from '@shared/types/bookExport'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -614,6 +622,23 @@ const batchExportAPI = {
     send(BATCH_EXPORT_CHANNELS.renderResponse, response)
 }
 
+const bookExportAPI = {
+  scan: (dirPath: string) => invoke(BOOK_EXPORT_CHANNELS.scan, { dirPath }),
+  pickFolder: () => invoke(BOOK_EXPORT_CHANNELS.pickFolder),
+  pickFiles: () => invoke(BOOK_EXPORT_CHANNELS.pickFiles),
+  pickSaveTarget: (request: BookExportPickSaveRequest) =>
+    invoke(BOOK_EXPORT_CHANNELS.pickSaveTarget, request),
+  start: (request: BookExportStartRequest) => invoke(BOOK_EXPORT_CHANNELS.start, request),
+  cancel: (jobId: string) => invoke(BOOK_EXPORT_CHANNELS.cancel, jobId),
+  showItemInFolder: (filePath: string) => invoke(BOOK_EXPORT_CHANNELS.showItemInFolder, filePath),
+  onProgress: (listener: (progress: BookExportProgress) => void) =>
+    subscribeRendererEvent(BOOK_EXPORT_CHANNELS.progress, listener),
+  onRenderRequest: (listener: (request: BookExportRenderRequest) => void) =>
+    subscribeRendererEvent(BOOK_EXPORT_CHANNELS.renderRequest, listener),
+  respondRender: (response: BookExportRenderResponse) =>
+    send(BOOK_EXPORT_CHANNELS.renderResponse, response)
+}
+
 const cssSnippetsAPI = {
   list: () => invoke('mt::css-snippets::list'),
   save: (input: CssSnippetSaveInput) => invoke('mt::css-snippets::save', input),
@@ -784,6 +809,7 @@ exposeBridgeEntries(
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
     ['batchExport', batchExportAPI],
+    ['bookExport', bookExportAPI],
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
