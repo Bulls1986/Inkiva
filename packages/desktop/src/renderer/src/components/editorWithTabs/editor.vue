@@ -90,6 +90,14 @@
       :position="snippetPosition"
       @select="applySnippetCandidate"
     />
+    <citation-overlay
+      v-if="citationStore.enabled"
+      ref="citationOverlayRef"
+      :editor-element="editorRef"
+      :read-only="Boolean(currentFile?.isReadOnly)"
+      :source-code="sourceCode"
+      @select="applyCitationCandidate"
+    />
     <latex-completion-overlay
       v-if="latexCompletionVisible"
       :visible="latexCompletionVisible"
@@ -606,6 +614,9 @@ import { BACKGROUND_PRIORITY, BackgroundTaskScheduler } from '@/util/backgroundS
 import { LinkCompletionSession } from '@/services/linkCompletion'
 const InlineLinkAutocomplete = defineAsyncComponent(() => import('./InlineLinkAutocomplete.vue'))
 const SnippetAutocomplete = defineAsyncComponent(() => import('./SnippetAutocomplete.vue'))
+const CitationOverlay = defineAsyncComponent(() => import('./CitationOverlay.vue'))
+import { useCitationStore } from '@/store/citation'
+import type { CitationSelectionPayload } from './CitationOverlay.vue'
 const LatexCompletionOverlay = defineAsyncComponent(() => import('./LatexCompletionOverlay.vue'))
 import {
   detectInlineLinkContext,
@@ -1032,7 +1043,36 @@ const scheduleInlineLinkAutocomplete = (changes: unknown): void => {
   }, 130)
 }
 
+const citationStore = useCitationStore()
+const citationOverlayRef = ref<{
+  handleSelectionChange: (changes: unknown) => void
+  handleKeydown: (event: KeyboardEvent) => boolean
+  closeAutocomplete: () => void
+} | null>(null)
+
+const applyCitationCandidate = ({ entry, replaceStartOffset }: CitationSelectionPayload): void => {
+  const instance = editor.value
+  if (!instance || currentFile.value?.isReadOnly) return
+  const sel = instance.getSelection() as {
+    start?: { block?: { text?: string; setCursor?: (s: number, e: number, u?: boolean) => void }; offset?: number }
+  } | null
+  const block = sel?.start?.block
+  const offset = typeof sel?.start?.offset === 'number' ? sel.start.offset : null
+  if (!block || typeof block.text !== 'string' || offset === null) return
+
+  const before = block.text.slice(0, replaceStartOffset)
+  const after = block.text.slice(offset)
+  const suffix = after.startsWith(']') ? '' : ']'
+  const inserted = `[@${entry.key}${suffix}`
+  block.text = `${before}${inserted}${after}`
+  const nextOffset = before.length + inserted.length
+  block.setCursor?.(nextOffset, nextOffset, true)
+}
+
 const handleInlineLinkKeydown = (event: KeyboardEvent): void => {
+  if (citationOverlayRef.value?.handleKeydown(event)) {
+    return
+  }
   if (!inlineLinkVisible.value || inlineLinkCandidates.value.length === 0) return
   if (event.key === 'ArrowDown') {
     event.preventDefault()
@@ -7030,6 +7070,9 @@ onMounted(() => {
     selectionChange.value = changes
     scheduleInlineLinkAutocomplete(changes)
     scheduleSnippetAutocomplete(changes)
+    if (citationStore.enabled) {
+      citationOverlayRef.value?.handleSelectionChange(changes)
+    }
     scheduleLatexCompletion(changes)
     // Persist the caret so a click/arrow-key move (which never fires
     // `json-change`) survives an in-session tab switch — `tab.cursor` is what

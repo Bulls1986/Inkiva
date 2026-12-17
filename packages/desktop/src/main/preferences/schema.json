@@ -556,6 +556,21 @@
     "type": "boolean",
     "default": false
   },
+  "bibtexPluginEnabled": {
+    "description": "Plugins--Enable the @inkiva/kernel BibTeX and CSL-JSON academic citation plugin.",
+    "type": "boolean",
+    "default": false
+  },
+  "bibtexLibraryPath": {
+    "description": "Plugins--Default bibliography file (.bib or .json) used for citations.",
+    "type": "string",
+    "default": ""
+  },
+  "bibtexCslPath": {
+    "description": "Plugins--Optional default CSL citation style file (.csl).",
+    "type": "string",
+    "default": ""
+  },
   "languagetoolPluginEnabled": {
     "description": "Plugins--Enable optional LanguageTool grammar and style checking.",
     "type": "boolean",

@@ -142,6 +142,9 @@ export interface PreferencesState {
   openedFilesInSidebar: boolean
   showImageCaption: boolean
   fallbackImageCaptionToAlt: boolean
+  bibtexPluginEnabled: boolean
+  bibtexLibraryPath: string
+  bibtexCslPath: string
 
   // ----- Search -----
   searchExclusions: string[]
@@ -293,6 +296,9 @@ export const usePreferencesStore = defineStore('preferences', {
     openedFilesInSidebar: true,
     showImageCaption: true,
     fallbackImageCaptionToAlt: false,
+    bibtexPluginEnabled: false,
+    bibtexLibraryPath: '',
+    bibtexCslPath: '',
 
     searchExclusions: [],
     searchMaxFileSize: '',
