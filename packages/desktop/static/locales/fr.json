@@ -1362,6 +1362,23 @@
       "UNKNOWN": "Échec de l’enregistrement auto : Impossible d’écrire le fichier"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "Suggestions de formules LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Symboles rapides",
+      "label": "Symboles LaTeX courants",
+      "categories": {
+        "greek": "Grec",
+        "operators": "Opérateurs",
+        "relations": "Relations",
+        "calculus": "Calcul",
+        "matrices": "Matrices"
+      }
+    }
+  },
   "embed": {
     "badge": "Intégré",
     "openSource": "Ouvrir la source",

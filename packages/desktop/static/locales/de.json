@@ -1362,6 +1362,23 @@
       "UNKNOWN": "Auto-Speichern fehlgeschlagen: Schreiben in Datei nicht möglich"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX-Formelvorschläge",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Schnellsymbole",
+      "label": "Häufige LaTeX-Symbole",
+      "categories": {
+        "greek": "Griechisch",
+        "operators": "Operatoren",
+        "relations": "Relationen",
+        "calculus": "Analysis",
+        "matrices": "Matrizen"
+      }
+    }
+  },
   "embed": {
     "badge": "Eingebettet",
     "openSource": "Quelle öffnen",

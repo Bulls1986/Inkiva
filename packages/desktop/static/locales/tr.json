@@ -1362,6 +1362,23 @@
       "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formül önerileri",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Hızlı Semboller",
+      "label": "Yaygın LaTeX sembolleri",
+      "categories": {
+        "greek": "Yunan",
+        "operators": "İşleçler",
+        "relations": "İlişkiler",
+        "calculus": "Kalkülüs",
+        "matrices": "Matrisler"
+      }
+    }
+  },
   "embed": {
     "badge": "Gömülü",
     "openSource": "Kaynağı Aç",

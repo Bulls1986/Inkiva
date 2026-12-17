@@ -2216,6 +2216,23 @@
       "UNKNOWN": "Auto-save failed: Write error"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formula suggestions",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Quick Symbols",
+      "label": "Common LaTeX symbols",
+      "categories": {
+        "greek": "Greek",
+        "operators": "Operators",
+        "relations": "Relations",
+        "calculus": "Calculus",
+        "matrices": "Matrices"
+      }
+    }
+  },
   "embed": {
     "badge": "Embedded",
     "openSource": "Open Source",
