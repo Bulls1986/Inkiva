@@ -1362,6 +1362,23 @@
       "UNKNOWN": "Error de autoguardado: No se pudo escribir el archivo"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "Sugerencias de fórmulas LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Símbolos rápidos",
+      "label": "Símbolos LaTeX frecuentes",
+      "categories": {
+        "greek": "Griego",
+        "operators": "Operadores",
+        "relations": "Relaciones",
+        "calculus": "Cálculo",
+        "matrices": "Matrices"
+      }
+    }
+  },
   "diagram": {
     "cliMissing": "No se encontró {cli} local; mostrando bloque fuente",
     "installGuide": "Guía de instalación ↗",

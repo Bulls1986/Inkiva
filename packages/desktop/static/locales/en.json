@@ -2216,6 +2216,23 @@
       "UNKNOWN": "Auto-save failed: Write error"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formula suggestions",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Quick Symbols",
+      "label": "Common LaTeX symbols",
+      "categories": {
+        "greek": "Greek",
+        "operators": "Operators",
+        "relations": "Relations",
+        "calculus": "Calculus",
+        "matrices": "Matrices"
+      }
+    }
+  },
   "diagram": {
     "cliMissing": "Local {cli} not found; showing source block",
     "installGuide": "Install Guide ↗",

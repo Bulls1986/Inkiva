@@ -1362,6 +1362,23 @@
       "UNKNOWN": "Falha no salvamento automático: Não foi possível gravar no arquivo"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "Sugestões de fórmulas LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Símbolos rápidos",
+      "label": "Símbolos LaTeX comuns",
+      "categories": {
+        "greek": "Grego",
+        "operators": "Operadores",
+        "relations": "Relações",
+        "calculus": "Cálculo",
+        "matrices": "Matrizes"
+      }
+    }
+  },
   "diagram": {
     "cliMissing": "{cli} local não encontrado; exibindo bloco de código-fonte",
     "installGuide": "Guia de instalação ↗",

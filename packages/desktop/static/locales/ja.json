@@ -1362,6 +1362,23 @@
       "UNKNOWN": "自動保存に失敗しました：ファイルに書き込めません"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 数式コマンド補完",
+      "macroBadge": "マクロ"
+    },
+    "symbols": {
+      "toggle": "よく使う記号",
+      "label": "よく使う LaTeX 記号",
+      "categories": {
+        "greek": "ギリシャ",
+        "operators": "演算子",
+        "relations": "関係",
+        "calculus": "微積分",
+        "matrices": "行列"
+      }
+    }
+  },
   "diagram": {
     "cliMissing": "ローカルの {cli} が見つかりません。ソースブロックを表示しています",
     "installGuide": "インストールガイド ↗",

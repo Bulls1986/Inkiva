@@ -1362,6 +1362,23 @@
       "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 公式命令補全",
+      "macroBadge": "巨集"
+    },
+    "symbols": {
+      "toggle": "常用符號速查",
+      "label": "常用 LaTeX 符號",
+      "categories": {
+        "greek": "希臘字母",
+        "operators": "運算符",
+        "relations": "關係",
+        "calculus": "微積分",
+        "matrices": "矩陣"
+      }
+    }
+  },
   "diagram": {
     "cliMissing": "未偵測到本機 {cli}，已降級為原始碼顯示",
     "installGuide": "安裝指引 ↗",

@@ -1362,6 +1362,23 @@
       "UNKNOWN": "자동 저장 실패: 파일에 쓸 수 없음"
     }
   },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 수식 명령 자동 완성",
+      "macroBadge": "매크로"
+    },
+    "symbols": {
+      "toggle": "자주 쓰는 기호",
+      "label": "자주 쓰는 LaTeX 기호",
+      "categories": {
+        "greek": "그리스",
+        "operators": "연산자",
+        "relations": "관계",
+        "calculus": "미적분",
+        "matrices": "행렬"
+      }
+    }
+  },
   "diagram": {
     "cliMissing": "로컬 {cli}을(를) 찾을 수 없어 소스 블록을 표시합니다",
     "installGuide": "설치 가이드 ↗",
