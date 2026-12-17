@@ -191,11 +191,11 @@ onMounted(() => {
   color: var(--text-primary);
 }
 
-.side-bar-file.current > span {
+.side-bar-file.current > .tree-file-name {
   color: var(--text-primary);
 }
 
-.side-bar-file.active > span {
+.side-bar-file.active > .tree-file-name {
   color: var(--text-primary);
 }
 
@@ -207,8 +207,8 @@ onMounted(() => {
   color: var(--tree-hidden-item-icon);
 }
 
-.side-bar-file.is-hidden-item.current > span,
-.side-bar-file.is-hidden-item.active > span {
+.side-bar-file.is-hidden-item.current > .tree-file-name,
+.side-bar-file.is-hidden-item.active > .tree-file-name {
   color: var(--color-accent-text);
 }
 input.rename {

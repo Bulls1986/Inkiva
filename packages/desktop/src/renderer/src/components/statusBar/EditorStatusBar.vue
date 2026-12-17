@@ -988,9 +988,14 @@ const openGitHeadDiff = (): void => {
 }
 
 .statusbar-item:hover:not(:disabled),
-.statusbar-mode-pill:hover:not(:disabled) {
+.statusbar-mode-pill:hover:not(:disabled),
+.statusbar-git-pill:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-primary);
+}
+
+.statusbar-git-pill {
+  cursor: pointer;
 }
 
 .statusbar-item:focus-visible,
