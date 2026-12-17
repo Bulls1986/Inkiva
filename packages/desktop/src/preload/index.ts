@@ -106,6 +106,14 @@ import {
   type BatchExportRenderResponse,
   type BatchExportStartRequest
 } from '@shared/types/batchExport'
+import {
+  BOOK_EXPORT_CHANNELS,
+  type BookExportPickSaveRequest,
+  type BookExportProgress,
+  type BookExportRenderRequest,
+  type BookExportRenderResponse,
+  type BookExportStartRequest
+} from '@shared/types/bookExport'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -119,6 +127,10 @@ import {
   type DocumentExportRequest
 } from '@shared/types/documentExport'
 import type { CliInstallOptions } from '@shared/types/cli'
+import {
+  SIDEBAR_STATE_CHANNELS,
+  type SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -609,6 +621,23 @@ const batchExportAPI = {
     send(BATCH_EXPORT_CHANNELS.renderResponse, response)
 }
 
+const bookExportAPI = {
+  scan: (dirPath: string) => invoke(BOOK_EXPORT_CHANNELS.scan, { dirPath }),
+  pickFolder: () => invoke(BOOK_EXPORT_CHANNELS.pickFolder),
+  pickFiles: () => invoke(BOOK_EXPORT_CHANNELS.pickFiles),
+  pickSaveTarget: (request: BookExportPickSaveRequest) =>
+    invoke(BOOK_EXPORT_CHANNELS.pickSaveTarget, request),
+  start: (request: BookExportStartRequest) => invoke(BOOK_EXPORT_CHANNELS.start, request),
+  cancel: (jobId: string) => invoke(BOOK_EXPORT_CHANNELS.cancel, jobId),
+  showItemInFolder: (filePath: string) => invoke(BOOK_EXPORT_CHANNELS.showItemInFolder, filePath),
+  onProgress: (listener: (progress: BookExportProgress) => void) =>
+    subscribeRendererEvent(BOOK_EXPORT_CHANNELS.progress, listener),
+  onRenderRequest: (listener: (request: BookExportRenderRequest) => void) =>
+    subscribeRendererEvent(BOOK_EXPORT_CHANNELS.renderRequest, listener),
+  respondRender: (response: BookExportRenderResponse) =>
+    send(BOOK_EXPORT_CHANNELS.renderResponse, response)
+}
+
 const cssSnippetsAPI = {
   list: () => invoke('mt::css-snippets::list'),
   save: (input: CssSnippetSaveInput) => invoke('mt::css-snippets::save', input),
@@ -673,6 +702,15 @@ const viewStateAPI = {
 const tagsTasksAPI = {
   scan: (request: TagsTasksScanRequest) => invoke(TAGS_TASKS_CHANNELS.scan, request),
   toggleTask: (request: TaskToggleRequest) => invoke(TAGS_TASKS_CHANNELS.toggleTask, request)
+}
+
+const sidebarStateAPI = {
+  load: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.load, workspaceRoot),
+  save: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
+    invoke(SIDEBAR_STATE_CHANNELS.save, workspaceRoot, input),
+  saveSync: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
+    ipcWrapper.sendSync(SIDEBAR_STATE_CHANNELS.saveSync, workspaceRoot, input),
+  clear: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.clear, workspaceRoot)
 }
 
 const gitAPI = {
@@ -768,6 +806,7 @@ exposeBridgeEntries(
     ['assetsRename', assetsRenameAPI],
     ['htmlExport', htmlExportAPI],
     ['batchExport', batchExportAPI],
+    ['bookExport', bookExportAPI],
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
@@ -777,6 +816,7 @@ exposeBridgeEntries(
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
     ['tagsTasks', tagsTasksAPI],
+    ['sidebarState', sidebarStateAPI],
     ['git', gitAPI]
   ],
   preloadErrors,

@@ -124,6 +124,16 @@ import type {
   BatchExportStartRequest
 } from '@shared/types/batchExport'
 import type {
+  BookExportFileEntry,
+  BookExportPickSaveRequest,
+  BookExportProgress,
+  BookExportRenderRequest,
+  BookExportRenderResponse,
+  BookExportResult,
+  BookExportScanResult,
+  BookExportStartRequest
+} from '@shared/types/bookExport'
+import type {
   CssSnippetImportResult,
   CssSnippetItem,
   CssSnippetSaveInput
@@ -141,6 +151,10 @@ import type {
   PandocStatusResult
 } from '@shared/types/documentExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
+import type {
+  SidebarWorkspaceStateEntry,
+  SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
 import type {
   CompareFileReadResult,
   ComparePairReadResult,
@@ -454,6 +468,19 @@ declare global {
     respondRender(response: BatchExportRenderResponse): void
   }
 
+  interface BookExportAPI {
+    scan(dirPath: string): Promise<BookExportScanResult>
+    pickFolder(): Promise<string | null>
+    pickFiles(): Promise<BookExportFileEntry[]>
+    pickSaveTarget(request: BookExportPickSaveRequest): Promise<string | null>
+    start(request: BookExportStartRequest): Promise<BookExportResult>
+    cancel(jobId: string): Promise<boolean>
+    showItemInFolder(filePath: string): Promise<boolean>
+    onProgress(listener: (progress: BookExportProgress) => void): () => void
+    onRenderRequest(listener: (request: BookExportRenderRequest) => void): () => void
+    respondRender(response: BookExportRenderResponse): void
+  }
+
   interface CssSnippetsAPI {
     list(): Promise<CssSnippetItem[]>
     save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
@@ -538,6 +565,16 @@ declare global {
     nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) => void
   }
 
+  interface SidebarStateAPI {
+    load(workspaceRoot?: string | null): Promise<SidebarWorkspaceStateEntry | null>
+    save(
+      workspaceRoot: string | null,
+      input: SidebarWorkspaceStateSaveInput
+    ): Promise<SidebarWorkspaceStateEntry | null>
+    saveSync(workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput): boolean
+    clear(workspaceRoot?: string | null): Promise<boolean>
+  }
+
   interface GitAPI {
     probeRepo(dirPath?: string | null): Promise<GitRepoInfo>
     getStatus(dirPath?: string | null): Promise<GitStatusResult>
@@ -564,6 +601,7 @@ declare global {
     assetsRename: AssetsRenameAPI
     htmlExport: HtmlExportAPI
     batchExport: BatchExportAPI
+    bookExport: BookExportAPI
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
@@ -573,6 +611,7 @@ declare global {
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
     tagsTasks: TagsTasksAPI
+    sidebarState: SidebarStateAPI
     git: GitAPI
     process: ProcessShim
     rgPath: string
