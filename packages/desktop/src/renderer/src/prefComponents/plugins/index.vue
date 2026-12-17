@@ -281,6 +281,68 @@
         </div>
       </div>
     </section>
+
+    <section
+      class="plugin-card"
+      data-testid="style-linter-plugin-card"
+    >
+      <div class="plugin-row">
+        <div class="plugin-meta">
+          <div class="plugin-title-row">
+            <span class="plugin-title">{{ t('styleLinter.settings.title') }}</span>
+            <span
+              class="style-linter-offline-pill"
+              data-testid="style-linter-settings-offline-badge"
+            >
+              {{ t('styleLinter.offlineBadge') }}
+            </span>
+          </div>
+          <div class="plugin-subtitle">
+            {{ t('styleLinter.settings.subtitle') }}
+          </div>
+        </div>
+        <el-switch
+          :model-value="styleLinterPluginEnabled"
+          data-testid="style-linter-plugin-toggle"
+          @change="onToggleStyleLinterEnabled"
+        />
+      </div>
+
+      <div
+        v-if="styleIgnoredList.length > 0"
+        class="lt-ignored-rules style-linter-ignored"
+      >
+        <div class="lt-ignored-header">
+          <span>{{ t('styleLinter.settings.ignoredTitle') }} ({{ styleIgnoredList.length }})</span>
+          <button
+            type="button"
+            class="lt-link-btn"
+            :disabled="!styleLinterPluginEnabled"
+            @click="handleClearStyleIgnored"
+          >
+            {{ t('styleLinter.settings.clearIgnored') }}
+          </button>
+        </div>
+        <div class="lt-ignored-chips">
+          <span
+            v-for="key in styleIgnoredList"
+            :key="key"
+            class="lt-ignored-chip"
+          >
+            <span>{{ key }}</span>
+            <button
+              type="button"
+              class="lt-ignored-remove"
+              :disabled="!styleLinterPluginEnabled"
+              :aria-label="t('styleLinter.settings.restoreItem')"
+              @click="handleRestoreStyleIgnored(key)"
+            >
+              ×
+            </button>
+          </span>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -306,6 +368,8 @@ const {
   languagetoolEndpoint,
   languagetoolLanguage,
   languagetoolIgnoredRules,
+  styleLinterPluginEnabled,
+  styleLinterIgnoredItems,
   blockRemoteImages
 } = storeToRefs(preferenceStore)
 
@@ -524,6 +588,38 @@ function handleClearIgnoredRules (): void {
       value: []
     })
     .catch(() => {})
+}
+
+const styleIgnoredList = computed(() =>
+  Array.isArray(styleLinterIgnoredItems.value) ? styleLinterIgnoredItems.value : []
+)
+
+function onToggleStyleLinterEnabled (value: string | number | boolean): void {
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'styleLinterPluginEnabled',
+      value: Boolean(value)
+    })
+    .catch(() => undefined)
+}
+
+function handleRestoreStyleIgnored (itemKey: string): void {
+  const next = styleIgnoredList.value.filter((k) => k !== itemKey)
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'styleLinterIgnoredItems',
+      value: next
+    })
+    .catch(() => undefined)
+}
+
+function handleClearStyleIgnored (): void {
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'styleLinterIgnoredItems',
+      value: []
+    })
+    .catch(() => undefined)
 }
 </script>
 
@@ -848,5 +944,25 @@ function handleClearIgnoredRules (): void {
   cursor: pointer;
   padding: 0 2px;
   font-size: 13px;
+}
+
+.plugin-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.style-linter-offline-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.style-linter-ignored {
+  margin-top: 12px;
 }
 </style>

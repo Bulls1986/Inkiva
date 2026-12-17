@@ -1615,5 +1615,27 @@
     "importSuccessMessage": "\"{name}\" ouvert ({count} images locales restaurées).",
     "importFailureTitle": "Échec de l’import TextBundle",
     "importFailureMessage": "Impossible d’importer le fichier TextBundle / TextPack sélectionné."
+  },
+  "styleLinter": {
+    "title": "Analyseur de style et tics IA",
+    "offlineBadge": "100% hors ligne · Zéro réseau",
+    "clean": "Aucun problème de style ou tic d’IA détecté",
+    "enableBtn": "Activer",
+    "disableBtn": "Désactiver",
+    "all": "Tout",
+    "ignoreItem": "Ignorer",
+    "close": "Fermer",
+    "categories": {
+      "longSentence": "Phrase longue",
+      "repetition": "Répétition",
+      "aiIsm": "Tic IA"
+    },
+    "settings": {
+      "title": "Analyseur de style et tics IA hors ligne",
+      "subtitle": "Règles 100% locales pour phrases longues, répétitions et formules IA (ignore code, maths et frontmatter).",
+      "ignoredTitle": "Éléments ignorés",
+      "clearIgnored": "Tout effacer",
+      "restoreItem": "Restaurer l’élément"
+    }
   }
 }

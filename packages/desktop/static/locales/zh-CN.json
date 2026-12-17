@@ -2469,5 +2469,27 @@
     "importSuccessMessage": "已打开“{name}”（已还原 {count} 张本地图片）。",
     "importFailureTitle": "TextBundle 导入失败",
     "importFailureMessage": "无法导入所选的 TextBundle / TextPack。"
+  },
+  "styleLinter": {
+    "title": "文风与 AI 味体检",
+    "offlineBadge": "100% 离线 · 零网络",
+    "clean": "未检出明显长难句或 AI 模板腔",
+    "enableBtn": "启用",
+    "disableBtn": "停用",
+    "all": "全部",
+    "ignoreItem": "忽略此项",
+    "close": "关闭",
+    "categories": {
+      "longSentence": "长难句",
+      "repetition": "重复词",
+      "aiIsm": "AI 模板腔"
+    },
+    "settings": {
+      "title": "离线文风与 AI 味体检",
+      "subtitle": "100% 本地确定性规则检测超长句、重复词与常见 AI 模板腔（自动跳过代码块、公式与 Frontmatter）。",
+      "ignoredTitle": "已忽略项",
+      "clearIgnored": "全部恢复",
+      "restoreItem": "恢复此项"
+    }
   }
 }

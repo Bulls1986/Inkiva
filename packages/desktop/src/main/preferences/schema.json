@@ -593,5 +593,18 @@
       "type": "string"
     },
     "default": []
+  },
+  "styleLinterPluginEnabled": {
+    "description": "Plugins--Enable 100% offline style and AI-ism linter plugin.",
+    "type": "boolean",
+    "default": false
+  },
+  "styleLinterIgnoredItems": {
+    "description": "Plugins--Ignored offline style linter rules and phrase keys.--internal",
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "default": []
   }
 }

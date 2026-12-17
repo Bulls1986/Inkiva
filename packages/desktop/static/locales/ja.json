@@ -1615,5 +1615,27 @@
     "importSuccessMessage": "「{name}」を開きました（ローカル画像 {count} 枚を復元）。",
     "importFailureTitle": "TextBundle のインポートに失敗しました",
     "importFailureMessage": "選択した TextBundle / TextPack をインポートできませんでした。"
+  },
+  "styleLinter": {
+    "title": "文体・AI 表現チェック",
+    "offlineBadge": "100% オフライン · 通信ゼロ",
+    "clean": "長文や AI 定型表現は見つかりませんでした",
+    "enableBtn": "有効化",
+    "disableBtn": "無効化",
+    "all": "すべて",
+    "ignoreItem": "無視する",
+    "close": "閉じる",
+    "categories": {
+      "longSentence": "長文",
+      "repetition": "重複語",
+      "aiIsm": "AI 定型表現"
+    },
+    "settings": {
+      "title": "オフライン文体・AI 表現チェック",
+      "subtitle": "100% ローカルルールで長文・重複表現・AI 定型句を検出（コード・数式・Frontmatter を除外）。",
+      "ignoredTitle": "無視された項目",
+      "clearIgnored": "すべて解除",
+      "restoreItem": "項目を復元"
+    }
   }
 }

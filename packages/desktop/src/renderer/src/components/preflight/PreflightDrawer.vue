@@ -201,6 +201,12 @@ const issueTitle = (issue: PreflightIssue): string => {
       return t('preflight.rules.mixedListMarkersTitle')
     case 'trailing-whitespace':
       return t('preflight.rules.trailingWhitespaceTitle')
+    case 'style-long-sentence':
+      return t('styleLinter.categories.longSentence')
+    case 'style-repetition':
+      return t('styleLinter.categories.repetition')
+    case 'style-ai-ism':
+      return t('styleLinter.categories.aiIsm')
   }
 }
 
@@ -231,6 +237,10 @@ const issueDescription = (issue: PreflightIssue): string => {
       })
     case 'trailing-whitespace':
       return t('preflight.rules.trailingWhitespaceDesc')
+    case 'style-long-sentence':
+    case 'style-repetition':
+    case 'style-ai-ism':
+      return issue.message || issue.suggestion || ''
   }
 }
 

@@ -1615,5 +1615,27 @@
     "importSuccessMessage": "\"{name}\" geöffnet ({count} lokale Bilder wiederhergestellt).",
     "importFailureTitle": "TextBundle-Import fehlgeschlagen",
     "importFailureMessage": "Ausgewähltes TextBundle / TextPack konnte nicht importiert werden."
+  },
+  "styleLinter": {
+    "title": "Stil- & KI-Floskel-Prüfung",
+    "offlineBadge": "100% Offline · Kein Netzwerk",
+    "clean": "Keine Stil- oder KI-Floskel-Hinweise gefunden",
+    "enableBtn": "Aktivieren",
+    "disableBtn": "Deaktivieren",
+    "all": "Alle",
+    "ignoreItem": "Ignorieren",
+    "close": "Schließen",
+    "categories": {
+      "longSentence": "Langer Satz",
+      "repetition": "Wiederholung",
+      "aiIsm": "KI-Floskel"
+    },
+    "settings": {
+      "title": "Offline Stil- & KI-Floskel-Prüfung",
+      "subtitle": "100% lokale Regeln für Schachtelsätze, Wortwiederholungen und KI-Floskeln (überspringt Code, Mathe und Frontmatter).",
+      "ignoredTitle": "Ignorierte Regeln & Begriffe",
+      "clearIgnored": "Alle löschen",
+      "restoreItem": "Eintrag wiederherstellen"
+    }
   }
 }

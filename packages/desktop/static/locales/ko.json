@@ -1615,5 +1615,27 @@
     "importSuccessMessage": "\"{name}\" 열기 완료(로컬 이미지 {count}개 복원됨).",
     "importFailureTitle": "TextBundle 가져오기 실패",
     "importFailureMessage": "선택한 TextBundle / TextPack을 가져올 수 없습니다."
+  },
+  "styleLinter": {
+    "title": "문체 및 AI 투 검사",
+    "offlineBadge": "100% 오프라인 · 네트워크 0",
+    "clean": "문체 또는 AI 상투적 표현 문제가 없습니다",
+    "enableBtn": "활성화",
+    "disableBtn": "비활성화",
+    "all": "전체",
+    "ignoreItem": "무시",
+    "close": "닫기",
+    "categories": {
+      "longSentence": "긴 문장",
+      "repetition": "반복어",
+      "aiIsm": "AI 투 표현"
+    },
+    "settings": {
+      "title": "오프라인 문체 및 AI 투 검사",
+      "subtitle": "100% 로컬 규칙으로 긴 문장, 단어 반복 및 AI 상투어를 탐지합니다(코드, 수식, Frontmatter 제외).",
+      "ignoredTitle": "무시된 항목",
+      "clearIgnored": "모두 지우기",
+      "restoreItem": "무시 항목 복원"
+    }
   }
 }

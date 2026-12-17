@@ -1615,5 +1615,27 @@
     "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
     "importFailureTitle": "TextBundle içe aktarılamadı",
     "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
+  },
+  "styleLinter": {
+    "title": "Üslup ve YZ İfade Denetleyicisi",
+    "offlineBadge": "%100 Çevrimdışı · Ağ Yok",
+    "clean": "Üslup veya YZ kalıp ifadesi bulunamadı",
+    "enableBtn": "Etkinleştir",
+    "disableBtn": "Devre dışı bırak",
+    "all": "Tümü",
+    "ignoreItem": "Yoksay",
+    "close": "Kapat",
+    "categories": {
+      "longSentence": "Uzun cümle",
+      "repetition": "Tekrar",
+      "aiIsm": "YZ kalıbı"
+    },
+    "settings": {
+      "title": "Çevrimdışı Üslup ve YZ İfade Denetleyicisi",
+      "subtitle": "Uzun cümleleri, kelime tekrarlarını ve YZ kalıplarını %100 yerel kurallarla algılar (kod, matematik ve frontmatter atlanır).",
+      "ignoredTitle": "Yoksayılan öğeler",
+      "clearIgnored": "Tümünü temizle",
+      "restoreItem": "Öğeyi geri yükle"
+    }
   }
 }

@@ -1615,5 +1615,27 @@
     "importSuccessMessage": "已開啟「{name}」（已還原 {count} 張本機圖片）。",
     "importFailureTitle": "TextBundle 匯入失敗",
     "importFailureMessage": "無法匯入所選的 TextBundle / TextPack。"
+  },
+  "styleLinter": {
+    "title": "文風與 AI 味體檢",
+    "offlineBadge": "100% 離線 · 零網路",
+    "clean": "未檢出明顯長難句或 AI 範本腔",
+    "enableBtn": "啟用",
+    "disableBtn": "停用",
+    "all": "全部",
+    "ignoreItem": "忽略此項",
+    "close": "關閉",
+    "categories": {
+      "longSentence": "長難句",
+      "repetition": "重複詞",
+      "aiIsm": "AI 範本腔"
+    },
+    "settings": {
+      "title": "離線文風與 AI 味體檢",
+      "subtitle": "100% 本機確定性規則偵測超長句、重複詞與常見 AI 範本腔（自動略過程式碼區塊、公式與 Frontmatter）。",
+      "ignoredTitle": "已忽略項目",
+      "clearIgnored": "全部恢復",
+      "restoreItem": "恢復此項"
+    }
   }
 }

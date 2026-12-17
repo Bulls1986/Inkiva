@@ -323,4 +323,7 @@ export type BusEvents = {
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
   'word-goal:open': undefined
+  'open-style-linter': undefined
+  'style-linter-close-drawer': undefined
+  'preflight-close-drawer': undefined
 }

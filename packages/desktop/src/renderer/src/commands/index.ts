@@ -302,6 +302,13 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'view.style-linter',
+        description: 'Toggle Offline Style & AI-ism Linter Drawer',
+        execute: async() => {
+          bus.emit('open-style-linter')
+        }
+      },
+      {
         id: 'file.export-file-again',
         execute: async() => {
           bus.emit('export-again')

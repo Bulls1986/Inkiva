@@ -101,6 +101,8 @@ export interface IUserPreferences {
   languagetoolEndpoint?: string
   languagetoolLanguage?: string
   languagetoolIgnoredRules?: string[]
+  styleLinterPluginEnabled?: boolean
+  styleLinterIgnoredItems?: string[]
   [key: string]: unknown
 }
 
