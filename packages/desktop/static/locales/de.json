@@ -488,7 +488,10 @@
         "openedFilesInSidebar": "Ob geöffnete Dateien in der Seitenleiste angezeigt werden sollen.",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "BibTeX / CSL Akademische Zitate aktivieren",
+        "bibtexLibraryPath": "Standard-Bibliografiedatei (.bib oder CSL-JSON)",
+        "bibtexCslPath": "Optionale CSL-Zitierstildatei (.csl)"
       }
     },
     "categories": {
@@ -838,7 +841,19 @@
       "title": "Rechtschreibprüfung"
     },
     "plugins": {
-      "title": "Plugins"
+      "title": "Plugins",
+      "citation": {
+        "enableTitle": "BibTeX / CSL-Zitate aktivieren",
+        "enableSubtitle": "Standardmäßig deaktiviert; null Speicher- oder Dateiüberwachungs-Overhead.",
+        "bibPathLabel": "Standard-Bibliografie (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Zitierstil-Datei (.csl, optional)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Durchsuchen…",
+        "loading": "Bibliothek wird geladen…",
+        "entryCount": "{count} Einträge geladen",
+        "exportLinkageHint": "Pandoc-Verknüpfung: Beim DOCX-/ODT-Export (BL-014a) werden --citeproc, --bibliography und optional --csl übergeben. Frontmatter bibliography: überschreibt global."
+      }
     }
   },
   "about": {
@@ -1385,6 +1400,18 @@
         "calculus": "Analysis",
         "matrices": "Matrizen"
       }
+    }
+  },
+  "citation": {
+    "suggest": {
+      "title": "Zitat einfügen",
+      "titleWithQuery": "Zitate · \"{query}\"",
+      "empty": "Keine passenden Einträge in der Bibliografie"
+    },
+    "card": {
+      "copy": "Zitat kopieren",
+      "copied": "Kopiert",
+      "openDoi": "DOI öffnen"
     }
   },
   "encryption": {

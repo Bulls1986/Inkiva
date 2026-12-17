@@ -11,6 +11,7 @@ import type { KeybindingPreferences } from '@shared/types/ipc'
 import { setOrphanImagesContext } from '../ipc/orphanImages'
 import type { BatchReplaceOpenTabInput } from '@shared/types/batchReplace'
 import { setBatchReplaceContext } from '../ipc/batchReplace'
+import { setDocumentExportCitationConfigProvider } from '../ipc/documentExport'
 import { setTagsTasksContext } from '../ipc/tagsTasks'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
@@ -1250,6 +1251,11 @@ class App {
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
     registerSpellcheckerListeners({ preferences: this._accessor.preferences })
+    setDocumentExportCitationConfigProvider(() => ({
+      enabled: Boolean(this._accessor.preferences.getItem<boolean>('bibtexPluginEnabled')),
+      globalBibPath: this._accessor.preferences.getItem<string>('bibtexLibraryPath') ?? '',
+      globalCslPath: this._accessor.preferences.getItem<string>('bibtexCslPath') ?? ''
+    }))
     setImageLocalizeContext({
       getBlockRemoteImages: () =>
         Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),

@@ -2,6 +2,7 @@ import path from 'node:path'
 import { writeFile } from '../filesystem'
 import {
   encodeMarkdownBuffer,
+  writeMarkdownFile,
   type MarkdownDocumentOptions
 } from '../filesystem/markdown'
 import { isEncryptedFileOnDisk } from './documentEncryption'
@@ -26,10 +27,15 @@ export const writeTabMarkdownToDisk = async(input: {
 }): Promise<EncryptedAwareSaveResult> => {
   const { tabId, filePath, markdown, options, revision } = input
   const extension = path.extname(filePath) || '.md'
-  const encodedPlaintext = encodeMarkdownBuffer(markdown, options)
 
   if (documentEncryptionSessions.hasActiveSession(tabId)) {
-    const envelope = documentEncryptionSessions.encryptForTab(tabId, encodedPlaintext)
+    const encodedPlaintext = encodeMarkdownBuffer(markdown, options)
+    let envelope: string | null
+    try {
+      envelope = documentEncryptionSessions.encryptForTab(tabId, encodedPlaintext)
+    } finally {
+      encodedPlaintext.fill(0)
+    }
     if (!envelope) {
       throw new Error('Encrypted document session disappeared before save.')
     }
@@ -45,7 +51,7 @@ export const writeTabMarkdownToDisk = async(input: {
     throw new Error('Encrypted document is locked; unlock before saving.')
   }
 
-  await writeFile(filePath, encodedPlaintext, extension, undefined, revision)
+  await writeMarkdownFile(filePath, markdown, options, revision)
   return {
     isEncrypted: false,
     expectedWatcherContent: markdown
