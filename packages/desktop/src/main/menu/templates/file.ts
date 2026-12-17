@@ -255,6 +255,13 @@ export default function(
           type: 'separator'
         },
         {
+          id: 'preflightCheckMenuItem',
+          label: t('menu.file.preflightCheck'),
+          click(_menuItem, browserWindow) {
+            actions.openPreflightCheck(browserWindow as BrowserWindow | undefined)
+          }
+        },
+        {
           id: 'exportAgainMenuItem',
           label: t('menu.file.exportAgain'),
           click(_menuItem, browserWindow) {

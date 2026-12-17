@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Portables Archiv (.zip)...",
-      "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…"
+      "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…",
+      "preflightCheck": "Preflight-Prüfung vor Veröffentlichung…"
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Als Word (.docx) exportieren",
       "exportFileOdt": "Als OpenDocument (.odt) exportieren",
       "exportFilePortableZip": "Als portables Archiv (.zip) exportieren",
-      "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…"
+      "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…",
+      "preflightCheck": "Datei: Preflight-Prüfung vor Veröffentlichung"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1215,6 +1217,38 @@
       "cancel": "Abbrechen",
       "close": "Schließen",
       "exportButton": "Buch exportieren…"
+    }
+  },
+  "preflight": {
+    "title": "Preflight-Prüfung",
+    "badgeErrors": "{count} Fehler",
+    "badgeWarnings": "{count} Warn.",
+    "badgeReady": "Bereit",
+    "recheck": "Prüfung wiederholen",
+    "close": "Schließen",
+    "group": {
+      "errors": "Blockierende Fehler",
+      "warnings": "Formatwarnungen"
+    },
+    "quickFix": "Schnellkorrektur",
+    "quickFixHeading": "Zu {hashes} korrigieren",
+    "allPassed": "Alle Prüfungen bestanden · Bereit",
+    "allPassedDesc": "Lokale Bilder, Links, Code-/Matheblöcke, Überschriften und Base64-Größen ohne Befund geprüft.",
+    "rules": {
+      "missingLocalImageTitle": "Lokales Bild fehlt",
+      "missingLocalImageDesc": "Bildpfad \"{target}\" wurde auf dem Datenträger nicht gefunden.",
+      "brokenLocalLinkTitle": "Defekter lokaler Link",
+      "brokenLocalLinkDesc": "Verknüpftes Ziel \"{target}\" nicht gefunden.",
+      "unclosedCodeFenceTitle": "Nicht geschlossener Codeblock",
+      "unclosedCodeFenceDesc": "Codeblock wurde bis zum Dokumentende nicht geschlossen.",
+      "unclosedMathBlockTitle": "Nicht geschlossener Matheblock",
+      "unclosedMathBlockDesc": "Mathe-Begrenzer $$ wurde nicht geschlossen.",
+      "headingLevelSkipTitle": "Überschriften-Sprung (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Anpassung auf {suggested} empfohlen.",
+      "emptyLinkTargetTitle": "Leeres Linkziel",
+      "emptyLinkTargetDesc": "Link \"{text}\" hat keine Ziel-URL.",
+      "oversizedBase64Title": "Übergroßes Base64-Bild ({sizeKb} KB)",
+      "oversizedBase64Desc": "Überschreitet 512 KB ({sizeKb} KB); lokale Bilddatei empfohlen."
     }
   }
 }

@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Archivo portátil (.zip)...",
-      "bookExport": "Combinar y exportar libro (PDF / EPUB)…"
+      "bookExport": "Combinar y exportar libro (PDF / EPUB)…",
+      "preflightCheck": "Comprobación previa a publicar…"
     },
     "edit": {
       "edit": "Editar",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Exportar como Word (.docx)",
       "exportFileOdt": "Exportar como OpenDocument (.odt)",
       "exportFilePortableZip": "Exportar como archivo portátil (.zip)",
-      "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…"
+      "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…",
+      "preflightCheck": "Archivo: Comprobación previa a publicar"
     },
     "edit": {
       "undo": "Deshacer",
@@ -1215,6 +1217,38 @@
       "cancel": "Cancelar",
       "close": "Cerrar",
       "exportButton": "Exportar libro…"
+    }
+  },
+  "preflight": {
+    "title": "Preflight previo",
+    "badgeErrors": "{count} errores",
+    "badgeWarnings": "{count} avisos",
+    "badgeReady": "Listo",
+    "recheck": "Volver a comprobar",
+    "close": "Cerrar",
+    "group": {
+      "errors": "Errores bloqueantes",
+      "warnings": "Avisos de formato"
+    },
+    "quickFix": "Corrección rápida",
+    "quickFixHeading": "Ajustar a {hashes}",
+    "allPassed": "Todo correcto · Listo para publicar",
+    "allPassedDesc": "Imágenes locales, enlaces, bloques de código/fórmulas, encabezados y Base64 verificados sin fallos.",
+    "rules": {
+      "missingLocalImageTitle": "Imagen local ausente",
+      "missingLocalImageDesc": "No se encontró \"{target}\" en disco.",
+      "brokenLocalLinkTitle": "Enlace local roto",
+      "brokenLocalLinkDesc": "No se encontró \"{target}\" en disco.",
+      "unclosedCodeFenceTitle": "Bloque de código sin cerrar",
+      "unclosedCodeFenceDesc": "El bloque de código llegó al final sin cierre.",
+      "unclosedMathBlockTitle": "Bloque matemático sin cerrar",
+      "unclosedMathBlockDesc": "El bloque $$ quedó abierto hasta el final.",
+      "headingLevelSkipTitle": "Salto de encabezado (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Se recomienda ajustar a {suggested}.",
+      "emptyLinkTargetTitle": "Enlace vacío",
+      "emptyLinkTargetDesc": "El enlace \"{text}\" no tiene URL de destino.",
+      "oversizedBase64Title": "Imagen Base64 grande ({sizeKb} KB)",
+      "oversizedBase64Desc": "Supera 512 KB ({sizeKb} KB); conviértela a archivo local."
     }
   }
 }

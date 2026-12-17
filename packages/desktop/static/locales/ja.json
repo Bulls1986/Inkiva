@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "ポータブルアーカイブ (.zip)...",
-      "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…"
+      "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
+      "preflightCheck": "公開前プリフライトチェック…"
     },
     "edit": {
       "edit": "編集",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Word (.docx) としてエクスポート",
       "exportFileOdt": "OpenDocument (.odt) としてエクスポート",
       "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート",
-      "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…"
+      "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
+      "preflightCheck": "ファイル: 公開前プリフライトチェック"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1215,6 +1217,38 @@
       "cancel": "キャンセル",
       "close": "閉じる",
       "exportButton": "1冊として書き出す…"
+    }
+  },
+  "preflight": {
+    "title": "公開前プリフライト",
+    "badgeErrors": "{count} エラー",
+    "badgeWarnings": "{count} 警告",
+    "badgeReady": "準備完了",
+    "recheck": "再チェック",
+    "close": "閉じる",
+    "group": {
+      "errors": "ブロッキングエラー",
+      "warnings": "書式警告"
+    },
+    "quickFix": "クイック修正",
+    "quickFixHeading": "{hashes} に修正",
+    "allPassed": "すべて合格 · 公開準備完了",
+    "allPassedDesc": "ローカル画像・リンク・コード/数式ブロック・見出し階層・Base64 サイズを確認し問題は見つかりませんでした。",
+    "rules": {
+      "missingLocalImageTitle": "ローカル画像が見つかりません",
+      "missingLocalImageDesc": "画像パス \"{target}\" がディスク上に存在しません。",
+      "brokenLocalLinkTitle": "無効なローカルリンク",
+      "brokenLocalLinkDesc": "リンク先 \"{target}\" が見つかりません。",
+      "unclosedCodeFenceTitle": "未閉じコードブロック",
+      "unclosedCodeFenceDesc": "コードフェンスが文書末尾まで閉じられていません。",
+      "unclosedMathBlockTitle": "未閉じ数式ブロック",
+      "unclosedMathBlockDesc": "数式フェンス $$ が閉じられていません。",
+      "headingLevelSkipTitle": "見出しレベルのスキップ (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "アウトラインの連続性のため {suggested} への調整を推奨します。",
+      "emptyLinkTargetTitle": "空のリンク先",
+      "emptyLinkTargetDesc": "リンク \"{text}\" の URL が空です。",
+      "oversizedBase64Title": "過大な Base64 画像 ({sizeKb} KB)",
+      "oversizedBase64Desc": "512 KB を超える埋め込み画像（{sizeKb} KB）はローカルファイル化を推奨します。"
     }
   }
 }

@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Taşınabilir Arşiv (.zip)...",
-      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
+      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
+      "preflightCheck": "Yayın Öncesi Denetim (Preflight)…"
     },
     "edit": {
       "edit": "Düzen",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Word (.docx) olarak dışa aktar",
       "exportFileOdt": "OpenDocument (.odt) olarak dışa aktar",
       "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar",
-      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
+      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
+      "preflightCheck": "Dosya: Yayın Öncesi Denetim (Preflight)"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1215,6 +1217,38 @@
       "cancel": "İptal",
       "close": "Kapat",
       "exportButton": "Kitabı Dışa Aktar…"
+    }
+  },
+  "preflight": {
+    "title": "Yayın Öncesi Denetim",
+    "badgeErrors": "{count} Hata",
+    "badgeWarnings": "{count} Uyarı",
+    "badgeReady": "Hazır",
+    "recheck": "Yeniden Denetle",
+    "close": "Kapat",
+    "group": {
+      "errors": "Engelleyen Hatalar",
+      "warnings": "Biçim Uyarıları"
+    },
+    "quickFix": "Hızlı Düzelt",
+    "quickFixHeading": "{hashes} olarak düzelt",
+    "allPassed": "Tümü Geçti · Yayıma Hazır",
+    "allPassedDesc": "Yerel görseller, bağlantılar, kod/matematik blokları, başlık sırası ve Base64 boyutları temiz.",
+    "rules": {
+      "missingLocalImageTitle": "Eksik Yerel Görsel",
+      "missingLocalImageDesc": "Görsel yolu \"{target}\" diskte bulunamadı.",
+      "brokenLocalLinkTitle": "Bozuk Yerel Bağlantı",
+      "brokenLocalLinkDesc": "Bağlantı hedefi \"{target}\" bulunamadı.",
+      "unclosedCodeFenceTitle": "Kapatılmamış Kod Bloğu",
+      "unclosedCodeFenceDesc": "Kod bloğu dosya sonuna kadar kapatılmamış.",
+      "unclosedMathBlockTitle": "Kapatılmamış Matematik Bloğu",
+      "unclosedMathBlockDesc": "Matematik bloğu $$ kapatılmamış.",
+      "headingLevelSkipTitle": "Başlık Seviyesi Atlaması (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Süreklilik için {suggested} olarak ayarlanması önerilir.",
+      "emptyLinkTargetTitle": "Boş Bağlantı Hedefi",
+      "emptyLinkTargetDesc": "\"{text}\" bağlantısının hedef adresi boş.",
+      "oversizedBase64Title": "Büyük Base64 Görsel ({sizeKb} KB)",
+      "oversizedBase64Desc": "512 KB sınırını aşıyor ({sizeKb} KB); yerel dosyaya aktarmanız önerilir."
     }
   }
 }

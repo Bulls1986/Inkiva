@@ -146,6 +146,11 @@ import type {
   GitStatusResult
 } from './git'
 import type {
+  PREFLIGHT_CHANNELS,
+  PreflightLocalTargetCheckRequest,
+  PreflightLocalTargetCheckResult
+} from './preflight'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -499,6 +504,10 @@ export interface IpcInvokeChannels {
   [BOOK_EXPORT_CHANNELS.showItemInFolder]: {
     args: [filePath: string]
     ret: boolean
+  }
+  [PREFLIGHT_CHANNELS.checkLocalTargets]: {
+    args: [request: PreflightLocalTargetCheckRequest]
+    ret: PreflightLocalTargetCheckResult
   }
   'mt::estimate-long-png': {
     args: [request: { html: string; baseDir?: string | null; options: ImageExportRequest['options'] }]
@@ -866,6 +875,7 @@ export interface IpcMainEventChannels {
   'mt::open-orphan-images': []
   'mt::open-batch-export': []
   'mt::open-book-export': []
+  'mt::open-preflight': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]
   [BOOK_EXPORT_CHANNELS.progress]: [progress: BookExportProgress]

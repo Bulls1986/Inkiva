@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Arquivo Portátil (.zip)...",
-      "bookExport": "Mesclar e exportar livro (PDF / EPUB)…"
+      "bookExport": "Mesclar e exportar livro (PDF / EPUB)…",
+      "preflightCheck": "Verificação pré-publicação…"
     },
     "edit": {
       "edit": "Editar",
@@ -848,7 +849,8 @@
       "exportFileDocx": "Exportar como Word (.docx)",
       "exportFileOdt": "Exportar como OpenDocument (.odt)",
       "exportFilePortableZip": "Exportar como Arquivo Portátil (.zip)",
-      "exportFileBook": "Arquivo: Mesclar e exportar livro (PDF / EPUB)…"
+      "exportFileBook": "Arquivo: Mesclar e exportar livro (PDF / EPUB)…",
+      "preflightCheck": "Arquivo: Verificação pré-publicação"
     },
     "edit": {
       "undo": "Desfazer",
@@ -1215,6 +1217,38 @@
       "cancel": "Cancelar",
       "close": "Fechar",
       "exportButton": "Exportar livro…"
+    }
+  },
+  "preflight": {
+    "title": "Preflight de publicação",
+    "badgeErrors": "{count} erros",
+    "badgeWarnings": "{count} avisos",
+    "badgeReady": "Pronto",
+    "recheck": "Verificar novamente",
+    "close": "Fechar",
+    "group": {
+      "errors": "Erros bloqueantes",
+      "warnings": "Avisos de formato"
+    },
+    "quickFix": "Correção rápida",
+    "quickFixHeading": "Ajustar para {hashes}",
+    "allPassed": "Tudo aprovado · Pronto para publicar",
+    "allPassedDesc": "Imagens locais, links, blocos de código/fórmula, títulos e Base64 verificados sem erros.",
+    "rules": {
+      "missingLocalImageTitle": "Imagem local ausente",
+      "missingLocalImageDesc": "Caminho \"{target}\" não encontrado no disco.",
+      "brokenLocalLinkTitle": "Link local quebrado",
+      "brokenLocalLinkDesc": "Destino \"{target}\" não encontrado no disco.",
+      "unclosedCodeFenceTitle": "Bloco de código não fechado",
+      "unclosedCodeFenceDesc": "O bloco chegou ao fim sem fechamento.",
+      "unclosedMathBlockTitle": "Bloco matemático não fechado",
+      "unclosedMathBlockDesc": "O delimitador $$ não foi fechado.",
+      "headingLevelSkipTitle": "Salto de título (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Recomenda-se ajustar para {suggested}.",
+      "emptyLinkTargetTitle": "Destino de link vazio",
+      "emptyLinkTargetDesc": "O link \"{text}\" está sem URL de destino.",
+      "oversizedBase64Title": "Imagem Base64 grande ({sizeKb} KB)",
+      "oversizedBase64Desc": "Excede 512 KB ({sizeKb} KB); recomenda-se converter para arquivo local."
     }
   }
 }

@@ -113,6 +113,7 @@
       @create="handleCreateFromTemplate"
     />
     <document-export-overlay :controller="documentExportController" />
+    <preflight-drawer v-if="preflightDrawerOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -156,6 +157,7 @@ import { useGitStore } from '@/store/git'
 import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
+import { usePreflightStore } from '@/store/preflight'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -169,6 +171,7 @@ const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
 const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
+const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')
@@ -248,6 +251,11 @@ const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
+const preflightStore = usePreflightStore()
+const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
+const handleOpenPreflight = (): void => {
+  preflightStore.openAndRun().catch(() => undefined)
+}
 
 const documentExportController = initDocumentExportController({
   getCurrentFile: () => {
@@ -623,6 +631,7 @@ onMounted(async () => {
   )
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
+  bus.on('open-preflight', handleOpenPreflight)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -649,6 +658,7 @@ onBeforeUnmount(() => {
   bus.off('file-changed', handleReviewFileChanged)
   bus.off('export-document', handleExportDocument)
   bus.off('export-again', handleDocumentExportAgain)
+  bus.off('open-preflight', handleOpenPreflight)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)

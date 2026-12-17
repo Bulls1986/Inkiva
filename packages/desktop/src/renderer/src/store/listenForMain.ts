@@ -166,6 +166,9 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::open-book-export', () => {
       bus.emit('open-book-export')
     })
+    window.electron.ipcRenderer.on('mt::open-preflight', () => {
+      bus.emit('open-preflight')
+    })
   }
 
   function LISTEN_FOR_PARAGRAPH_INLINE_STYLE(): void {

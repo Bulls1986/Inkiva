@@ -32,7 +32,8 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
-      "bookExport": "合併匯出為單本（PDF / EPUB）…"
+      "bookExport": "合併匯出為單本（PDF / EPUB）…",
+      "preflightCheck": "發佈前體檢（Preflight）…"
     },
     "edit": {
       "edit": "編輯",
@@ -848,7 +849,8 @@
       "exportFileDocx": "匯出為 Word (.docx)",
       "exportFileOdt": "匯出為 OpenDocument (.odt)",
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
-      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…"
+      "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
+      "preflightCheck": "檔案：發佈前體檢（Preflight）"
     },
     "edit": {
       "undo": "復原",
@@ -1215,6 +1217,38 @@
       "cancel": "取消",
       "close": "關閉",
       "exportButton": "匯出單本…"
+    }
+  },
+  "preflight": {
+    "title": "發佈前體檢（Preflight）",
+    "badgeErrors": "{count} 錯誤",
+    "badgeWarnings": "{count} 警告",
+    "badgeReady": "可發佈",
+    "recheck": "重新體檢",
+    "close": "關閉發佈前體檢",
+    "group": {
+      "errors": "阻塞錯誤",
+      "warnings": "格式警告"
+    },
+    "quickFix": "一鍵修復",
+    "quickFixHeading": "一鍵修復為 {hashes}",
+    "allPassed": "全部通過 · 可放心發佈",
+    "allPassedDesc": "已檢查本機圖片、相對連結、程式碼區塊/公式閉合、標題層級與 Base64 體積，未發現異常。",
+    "rules": {
+      "missingLocalImageTitle": "缺失本機圖片",
+      "missingLocalImageDesc": "圖片路徑「{target}」不存在於磁碟中。",
+      "brokenLocalLinkTitle": "失效本機相對連結",
+      "brokenLocalLinkDesc": "連結目標「{target}」不存在於磁碟中。",
+      "unclosedCodeFenceTitle": "未閉合圍欄程式碼區塊",
+      "unclosedCodeFenceDesc": "程式碼圍欄到達文件末尾仍未閉合。",
+      "unclosedMathBlockTitle": "未閉合區塊數學公式",
+      "unclosedMathBlockDesc": "區塊公式 $$ 到達文件末尾仍未閉合。",
+      "headingLevelSkipTitle": "標題層級跳躍（H{prev} → H{curr}）",
+      "headingLevelSkipDesc": "建議調整為 {suggested} 以維持大綱層級連續。",
+      "emptyLinkTargetTitle": "空連結目標",
+      "emptyLinkTargetDesc": "連結「{text}」的目標位址為空。",
+      "oversizedBase64Title": "超大 Base64 內嵌圖（{sizeKb} KB）",
+      "oversizedBase64Desc": "內嵌圖片超過 512 KB（{sizeKb} KB），建議改存為本機資產檔案。"
     }
   }
 }

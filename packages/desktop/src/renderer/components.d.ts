@@ -63,6 +63,7 @@ declare module 'vue' {
     Notifications: typeof import('./src/components/editorWithTabs/notifications.vue')['default']
     OrphanImagesDialog: typeof import('./src/components/orphanImages/OrphanImagesDialog.vue')['default']
     PdfPreviewPanel: typeof import('./src/components/exportSettings/PdfPreviewPanel.vue')['default']
+    PreflightDrawer: typeof import('./src/components/preflight/PreflightDrawer.vue')['default']
     Recent: typeof import('./src/components/recent/index.vue')['default']
     RecoveryCenter: typeof import('./src/components/recoveryCenter/index.vue')['default']
     Rename: typeof import('./src/components/rename/index.vue')['default']
