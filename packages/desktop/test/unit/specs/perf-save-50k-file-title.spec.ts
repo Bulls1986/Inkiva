@@ -33,7 +33,8 @@ vi.mock('main_renderer/filesystem', () => ({
   writeFile: vi.fn(async() => undefined)
 }))
 vi.mock('main_renderer/filesystem/markdown', () => ({
-  writeMarkdownFile: writeMarkdownFileSpy
+  writeMarkdownFile: writeMarkdownFileSpy,
+  encodeMarkdownBuffer: vi.fn((content: string) => Buffer.from(content, 'utf8'))
 }))
 vi.mock('main_renderer/utils', () => ({
   getPath: vi.fn(() => '/tmp'),

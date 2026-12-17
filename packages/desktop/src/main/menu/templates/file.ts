@@ -162,6 +162,41 @@ export default function(
       type: 'separator'
     },
     {
+      id: 'encryptDocumentMenuItem',
+      label: t('menu.file.encryptDocument'),
+      visible: true,
+      click(_menuItem, browserWindow) {
+        actions.encryptDocument(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      id: 'lockDocumentMenuItem',
+      label: t('menu.file.lockDocument'),
+      visible: false,
+      click(_menuItem, browserWindow) {
+        actions.lockDocument(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      id: 'changePasswordMenuItem',
+      label: t('menu.file.changePassword'),
+      visible: false,
+      click(_menuItem, browserWindow) {
+        actions.changeDocumentPassword(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      id: 'removeEncryptionMenuItem',
+      label: t('menu.file.removeEncryption'),
+      visible: false,
+      click(_menuItem, browserWindow) {
+        actions.removeDocumentEncryption(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
+      type: 'separator'
+    },
+    {
       label: t('menu.file.moveTo'),
       accelerator: keybindings.getAccelerator('file.move-file') ?? undefined,
       click(_menuItem, browserWindow) {
