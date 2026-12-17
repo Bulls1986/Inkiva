@@ -32,7 +32,9 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Archive portable (.zip)...",
-      "bookExport": "Fusionner et exporter en livre (PDF / EPUB)…"
+      "bookExport": "Fusionner et exporter en livre (PDF / EPUB)…",
+      "clipWebPage": "Capturer une page web…",
+      "preflightCheck": "Vérification avant publication…"
     },
     "edit": {
       "edit": "Édition",
@@ -238,12 +240,27 @@
       "files": "Fichiers",
       "search": "Rechercher",
       "toc": "Table des matières",
-      "settings": "Paramètres"
+      "settings": "Paramètres",
+      "tagsTasks": "Étiquettes et tâches",
+      "tagsTasksShort": "Tags"
     },
     "favorites": {
       "title": "Favoris",
       "add": "Ajouter aux favoris",
       "remove": "Retirer des favoris"
+    },
+    "aggregate": {
+      "tags": "Étiquettes",
+      "tasks": "Tâches",
+      "refresh": "Actualiser les étiquettes et tâches",
+      "filterPlaceholder": "Filtrer étiquettes ou tâches…",
+      "openOnly": "Ouvertes",
+      "allTasks": "Toutes",
+      "scanCapNotice": "Limite légère de {count} fichiers atteinte ; excluez les archives dans .inkivaignore.",
+      "writebackToast": "Ligne synchronisée : {target}",
+      "noFolder": "Ouvrez un dossier pour afficher les étiquettes et tâches.",
+      "emptyTags": "Aucune étiquette correspondante.",
+      "emptyTasks": "Aucune tâche correspondante."
     }
   },
   "commandPalette": {
@@ -848,7 +865,9 @@
       "exportFileDocx": "Exporter en Word (.docx)",
       "exportFileOdt": "Exporter en OpenDocument (.odt)",
       "exportFilePortableZip": "Exporter en archive portable (.zip)",
-      "exportFileBook": "Fichier : Fusionner et exporter en livre (PDF / EPUB)…"
+      "exportFileBook": "Fichier : Fusionner et exporter en livre (PDF / EPUB)…",
+      "clipWebPage": "Fichier : Capturer une page web en Markdown…",
+      "preflightCheck": "Fichier : Vérification avant publication"
     },
     "edit": {
       "undo": "Annuler",
@@ -1216,6 +1235,65 @@
       "close": "Fermer",
       "exportButton": "Exporter le livre…"
     }
+  },
+  "webClipper": {
+    "title": "Capturer une page web en Markdown propre",
+    "urlLabel": "URL web publique (http:// ou https:// uniquement)",
+    "urlHint": "Récupère le contenu statique sans navigateur headless ; ssrfGuard bloque file:// et les adresses privées.",
+    "localizeImages": "Télécharger les images dans le dossier local",
+    "localizeImagesSub": "Désactiver pour conserver les liens distants sans écriture sur disque",
+    "includeFrontmatter": "Inclure les métadonnées Frontmatter source",
+    "includeFrontmatterSub": "Enregistre title, source_url et clipped_at",
+    "fetchingTitle": "Récupération et nettoyage Markdown…",
+    "offlineTitle": "Mode hors ligne (BL-057) actif",
+    "offlineGuard": "Le mode hors ligne est actif. Autoriser une capture ponctuelle depuis {host} ?",
+    "allowOnce": "Autoriser cette fois",
+    "cancel": "Annuler",
+    "errorTitle": "Capture bloquée ou échouée ({code})",
+    "genericError": "Impossible de capturer cette URL.",
+    "footerNote": "Le résultat s’ouvre dans un nouvel onglet brouillon sans écraser le document actif",
+    "clipButton": "Capturer en Markdown",
+    "partialImagesTitle": "Certaines images n’ont pas été téléchargées",
+    "partialImagesMessage": "{count} image(s) ont conservé leur URL distante."
+  },
+  "preflight": {
+    "title": "Contrôle pré-publication",
+    "badgeErrors": "{count} erreurs",
+    "badgeWarnings": "{count} avert.",
+    "badgeReady": "Prêt",
+    "recheck": "Relancer",
+    "close": "Fermer",
+    "group": {
+      "errors": "Erreurs bloquantes",
+      "warnings": "Avertissements"
+    },
+    "quickFix": "Corriger",
+    "quickFixHeading": "Ajuster en {hashes}",
+    "allPassed": "Tout est conforme · Prêt à publier",
+    "allPassedDesc": "Images locales, liens, blocs code/maths, titres et Base64 vérifiés sans anomalie.",
+    "rules": {
+      "missingLocalImageTitle": "Image locale manquante",
+      "missingLocalImageDesc": "Chemin \"{target}\" introuvable sur le disque.",
+      "brokenLocalLinkTitle": "Lien local cassé",
+      "brokenLocalLinkDesc": "Cible \"{target}\" introuvable sur le disque.",
+      "unclosedCodeFenceTitle": "Bloc de code non fermé",
+      "unclosedCodeFenceDesc": "Le bloc de code atteint la fin sans fermeture.",
+      "unclosedMathBlockTitle": "Bloc mathématique non fermé",
+      "unclosedMathBlockDesc": "Le bloc $$ n’est pas refermé.",
+      "headingLevelSkipTitle": "Saut de niveau de titre (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Ajustement recommandé vers {suggested}.",
+      "emptyLinkTargetTitle": "Cible de lien vide",
+      "emptyLinkTargetDesc": "Le lien \"{text}\" n’a pas d’URL cible.",
+      "oversizedBase64Title": "Image Base64 lourde ({sizeKb} KB)",
+      "oversizedBase64Desc": "Dépasse 512 KB ({sizeKb} KB) ; privilégiez un fichier local.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   },
   "authorship": {
     "drawerTitle": "Traçabilité d’écriture",

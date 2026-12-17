@@ -117,7 +117,7 @@
             :style="{ width: `${authorshipSummary.pastePct}%` }"
           />
         </span>
-        <span>{{ authorshipCapsuleLabel }}</span>
+        <span class="statusbar-authorship-text">{{ authorshipCapsuleLabel }}</span>
       </button>
 
       <button
@@ -1327,8 +1327,12 @@ const toggleAuthorshipDrawer = (): void => {
 }
 
 @media (max-width: 640px) {
-  .authorship-mini-bar {
+  .statusbar-authorship-text {
     display: none;
+  }
+
+  .authorship-mini-bar {
+    width: 24px;
   }
 }
 
@@ -1354,7 +1358,7 @@ const toggleAuthorshipDrawer = (): void => {
   }
 }
 
-@media (max-width: 760px) {
+@media (min-width: 591px) and (max-width: 760px) {
   .statusbar-eol {
     display: none;
   }

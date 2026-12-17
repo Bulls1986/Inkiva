@@ -185,6 +185,13 @@ export default function(
       }
     },
     {
+      id: 'clipWebPageMenuItem',
+      label: t('menu.file.clipWebPage'),
+      click(_menuItem, browserWindow) {
+        actions.openWebClipper(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.file.export'),
       submenu: [
         {
@@ -253,6 +260,13 @@ export default function(
         },
         {
           type: 'separator'
+        },
+        {
+          id: 'preflightCheckMenuItem',
+          label: t('menu.file.preflightCheck'),
+          click(_menuItem, browserWindow) {
+            actions.openPreflightCheck(browserWindow as BrowserWindow | undefined)
+          }
         },
         {
           id: 'exportAgainMenuItem',

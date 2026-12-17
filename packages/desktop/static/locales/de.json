@@ -32,7 +32,9 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Portables Archiv (.zip)...",
-      "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…"
+      "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…",
+      "clipWebPage": "Webseite ausschneiden…",
+      "preflightCheck": "Preflight-Prüfung vor Veröffentlichung…"
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -238,12 +240,27 @@
       "files": "Dateien",
       "search": "Suchen",
       "toc": "Inhaltsverzeichnis",
-      "settings": "Einstellungen"
+      "settings": "Einstellungen",
+      "tagsTasks": "Tags & Aufgaben",
+      "tagsTasksShort": "Tags"
     },
     "favorites": {
       "title": "Favoriten",
       "add": "Zu Favoriten hinzufügen",
       "remove": "Aus Favoriten entfernen"
+    },
+    "aggregate": {
+      "tags": "Tags",
+      "tasks": "Aufgaben",
+      "refresh": "Tags und Aufgaben aktualisieren",
+      "filterPlaceholder": "Tags oder Aufgaben filtern…",
+      "openOnly": "Nur offene",
+      "allTasks": "Alle",
+      "scanCapNotice": "Limit von {count} Dateien erreicht; Archivordner in .inkivaignore ausschließen.",
+      "writebackToast": "Einzelzeile synchronisiert: {target}",
+      "noFolder": "Ordner öffnen, um Tags und Aufgaben anzuzeigen.",
+      "emptyTags": "Keine passenden Tags gefunden.",
+      "emptyTasks": "Keine passenden Aufgaben gefunden."
     }
   },
   "commandPalette": {
@@ -848,7 +865,9 @@
       "exportFileDocx": "Als Word (.docx) exportieren",
       "exportFileOdt": "Als OpenDocument (.odt) exportieren",
       "exportFilePortableZip": "Als portables Archiv (.zip) exportieren",
-      "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…"
+      "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…",
+      "clipWebPage": "Datei: Webseite als Markdown ausschneiden…",
+      "preflightCheck": "Datei: Preflight-Prüfung vor Veröffentlichung"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1216,6 +1235,65 @@
       "close": "Schließen",
       "exportButton": "Buch exportieren…"
     }
+  },
+  "webClipper": {
+    "title": "Webseite als sauberes Markdown ausschneiden",
+    "urlLabel": "Öffentliche Web-URL (nur http:// oder https://)",
+    "urlHint": "Lädt statische Artikelinhalte ohne Headless-Browser; ssrfGuard blockiert file:// und private/Loopback-Adressen.",
+    "localizeImages": "Eingebettete Bilder in lokalen Assets-Ordner herunterladen",
+    "localizeImagesSub": "Deaktiviert lassen, um Remote-Links ohne Datenträger-Schreibvorgänge zu behalten",
+    "includeFrontmatter": "Quell-Frontmatter-Metadaten einfügen",
+    "includeFrontmatterSub": "Speichert title, source_url und clipped_at",
+    "fetchingTitle": "Artikel wird abgerufen und bereinigt…",
+    "offlineTitle": "Offline-Datenschutzmodus (BL-057) aktiv",
+    "offlineGuard": "Offline-Modus ist aktiv. Einmaliges Ausschneiden von {host} erlauben?",
+    "allowOnce": "Einmalig erlauben",
+    "cancel": "Abbrechen",
+    "errorTitle": "Ausschneiden blockiert oder fehlgeschlagen ({code})",
+    "genericError": "Diese URL konnte nicht ausgeschnitten werden.",
+    "footerNote": "Das Ergebnis wird als ungespeicherter Entwurf geöffnet und überschreibt nie das aktuelle Dokument",
+    "clipButton": "Ausschneiden & konvertieren",
+    "partialImagesTitle": "Einige Bilder konnten nicht heruntergeladen werden",
+    "partialImagesMessage": "{count} Bild(er) behielten ihre ursprüngliche Remote-URL."
+  },
+  "preflight": {
+    "title": "Preflight-Prüfung",
+    "badgeErrors": "{count} Fehler",
+    "badgeWarnings": "{count} Warn.",
+    "badgeReady": "Bereit",
+    "recheck": "Prüfung wiederholen",
+    "close": "Schließen",
+    "group": {
+      "errors": "Blockierende Fehler",
+      "warnings": "Formatwarnungen"
+    },
+    "quickFix": "Schnellkorrektur",
+    "quickFixHeading": "Zu {hashes} korrigieren",
+    "allPassed": "Alle Prüfungen bestanden · Bereit",
+    "allPassedDesc": "Lokale Bilder, Links, Code-/Matheblöcke, Überschriften und Base64-Größen ohne Befund geprüft.",
+    "rules": {
+      "missingLocalImageTitle": "Lokales Bild fehlt",
+      "missingLocalImageDesc": "Bildpfad \"{target}\" wurde auf dem Datenträger nicht gefunden.",
+      "brokenLocalLinkTitle": "Defekter lokaler Link",
+      "brokenLocalLinkDesc": "Verknüpftes Ziel \"{target}\" nicht gefunden.",
+      "unclosedCodeFenceTitle": "Nicht geschlossener Codeblock",
+      "unclosedCodeFenceDesc": "Codeblock wurde bis zum Dokumentende nicht geschlossen.",
+      "unclosedMathBlockTitle": "Nicht geschlossener Matheblock",
+      "unclosedMathBlockDesc": "Mathe-Begrenzer $$ wurde nicht geschlossen.",
+      "headingLevelSkipTitle": "Überschriften-Sprung (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Anpassung auf {suggested} empfohlen.",
+      "emptyLinkTargetTitle": "Leeres Linkziel",
+      "emptyLinkTargetDesc": "Link \"{text}\" hat keine Ziel-URL.",
+      "oversizedBase64Title": "Übergroßes Base64-Bild ({sizeKb} KB)",
+      "oversizedBase64Desc": "Überschreitet 512 KB ({sizeKb} KB); lokale Bilddatei empfohlen.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   },
   "authorship": {
     "drawerTitle": "Autorschafts-Herkunft",

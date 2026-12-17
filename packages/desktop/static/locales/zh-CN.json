@@ -40,7 +40,9 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "便携压缩包 (.zip)...",
-      "bookExport": "合并导出为单本（PDF / EPUB）…"
+      "bookExport": "合并导出为单本（PDF / EPUB）…",
+      "clipWebPage": "网页剪藏为 Markdown…",
+      "preflightCheck": "发布前体检（Preflight）…"
     },
     "edit": {
       "edit": "编辑",
@@ -473,12 +475,27 @@
       "toc": "大纲",
       "documentIntelligence": "链接与历史",
       "documentIntelligenceShort": "关联",
-      "settings": "设置"
+      "settings": "设置",
+      "tagsTasks": "标签与任务",
+      "tagsTasksShort": "标签"
     },
     "favorites": {
       "title": "已收藏",
       "add": "添加到收藏",
       "remove": "取消收藏"
+    },
+    "aggregate": {
+      "tags": "标签",
+      "tasks": "任务",
+      "refresh": "刷新标签与任务索引",
+      "filterPlaceholder": "筛选标签或任务…",
+      "openOnly": "仅未完成",
+      "allTasks": "全部",
+      "scanCapNotice": "当前目录已达 {count} 文件轻量扫描上限；可在 .inkivaignore 排除归档目录。",
+      "writebackToast": "已同步单行回写：{target}",
+      "noFolder": "打开本地文件夹后，即可浏览跨文档标签与待办任务。",
+      "emptyTags": "当前目录暂无匹配的标签。",
+      "emptyTasks": "当前目录暂无匹配的任务。"
     }
   },
   "commandPalette": {
@@ -1294,7 +1311,9 @@
       "exportFileDocx": "导出为 Word (.docx)",
       "exportFileOdt": "导出为 OpenDocument (.odt)",
       "exportFilePortableZip": "导出为便携压缩包 (.zip)",
-      "exportFileBook": "文件: 合并导出为单本（PDF / EPUB）…"
+      "exportFileBook": "文件: 合并导出为单本（PDF / EPUB）…",
+      "clipWebPage": "文件: 从网页剪藏为干净 Markdown…",
+      "preflightCheck": "文件：发布前体检（Preflight）"
     },
     "edit": {
       "undo": "撤销",
@@ -2072,6 +2091,65 @@
       "close": "关闭",
       "exportButton": "导出单本…"
     }
+  },
+  "webClipper": {
+    "title": "从网页剪藏为干净 Markdown",
+    "urlLabel": "公开网页地址（仅支持 http:// 或 https://）",
+    "urlHint": "仅抓取公开静态正文，不内嵌无头浏览器；自动通过 ssrfGuard 拦截 file:// 与内网/环回地址。",
+    "localizeImages": "自动转存正文图片到本地资产目录",
+    "localizeImagesSub": "关闭时保留原始外链，遵循零冗余落盘",
+    "includeFrontmatter": "写入来源 Frontmatter 元数据",
+    "includeFrontmatterSub": "自动记录 title、source_url 与 clipped_at",
+    "fetchingTitle": "正在拉取正文并清洗为干净 Markdown…",
+    "offlineTitle": "离线零外联模式（BL-057）已开启",
+    "offlineGuard": "离线模式已开启，是否允许向 {host} 发起本次剪藏？",
+    "allowOnce": "允许本次剪藏",
+    "cancel": "取消",
+    "errorTitle": "抓取被拦截或失败（{code}）",
+    "genericError": "无法剪藏该网页地址。",
+    "footerNote": "剪藏结果将打开为未保存新草稿，绝不覆盖当前文档",
+    "clipButton": "抓取并转 Markdown",
+    "partialImagesTitle": "部分图片未能转存本地",
+    "partialImagesMessage": "共 {count} 张图片因受限保留了原始外链。"
+  },
+  "preflight": {
+    "title": "发布前体检（Preflight）",
+    "badgeErrors": "{count} 错误",
+    "badgeWarnings": "{count} 警告",
+    "badgeReady": "可发布",
+    "recheck": "重新体检",
+    "close": "关闭发布前体检",
+    "group": {
+      "errors": "阻塞错误",
+      "warnings": "格式警告"
+    },
+    "quickFix": "一键修复",
+    "quickFixHeading": "一键修复为 {hashes}",
+    "allPassed": "全部通过 · 可放心发布",
+    "allPassedDesc": "已检查本地图片、相对链接、代码块/公式闭合、标题层级与 Base64 体积，未发现任何异常。",
+    "rules": {
+      "missingLocalImageTitle": "缺失本地图片",
+      "missingLocalImageDesc": "图片路径「{target}」在磁盘上不存在，导出时可能破图。",
+      "brokenLocalLinkTitle": "失效本地相对链接",
+      "brokenLocalLinkDesc": "链接目标「{target}」在磁盘上不存在。",
+      "unclosedCodeFenceTitle": "未闭合围栏代码块",
+      "unclosedCodeFenceDesc": "代码块围栏到达文档末尾仍未闭合，可能导致后续正文渲染异常。",
+      "unclosedMathBlockTitle": "未闭合块级公式",
+      "unclosedMathBlockDesc": "块级公式 $$ 到达文档末尾仍未闭合。",
+      "headingLevelSkipTitle": "标题层级跳跃（H{prev} → H{curr}）",
+      "headingLevelSkipDesc": "建议平滑调整为 {suggested} 以保持目录大纲连续。",
+      "emptyLinkTargetTitle": "空链接目标",
+      "emptyLinkTargetDesc": "链接「{text}」的目标地址为空。",
+      "oversizedBase64Title": "超大 Base64 内嵌图（{sizeKb} KB）",
+      "oversizedBase64Desc": "内嵌 Base64 图片超过 512 KB（{sizeKb} KB），建议转存为本地资产文件。",
+      "excessiveBlankLinesTitle": "多余连续空行（连续 {count} 行）",
+      "excessiveBlankLinesDesc": "连续 3 行及以上的空行可收拢为双空行，保持版式紧凑。",
+      "mixedListMarkersTitle": "无序列表符混用",
+      "mixedListMarkersDesc": "建议同级列表统一使用「{expected}」替代混用的「{actual}」。",
+      "trailingWhitespaceTitle": "行尾多余尾随空格",
+      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
+    },
+    "fixAll": "一键修复 ({count})"
   },
   "authorship": {
     "drawerTitle": "人机写作溯源",

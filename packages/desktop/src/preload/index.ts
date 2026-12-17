@@ -44,6 +44,11 @@ import {
 } from '@shared/types/reviewAnnotation'
 import { WORKSPACE_READ_CHANNELS } from '@shared/types/workspaceRead'
 import {
+  TAGS_TASKS_CHANNELS,
+  type TagsTasksScanRequest,
+  type TaskToggleRequest
+} from '@shared/types/tagsTasks'
+import {
   VIEW_STATE_CHANNELS,
   type ViewStateLoadContext,
   type ViewStateSaveInput
@@ -109,6 +114,10 @@ import {
   type BookExportRenderResponse,
   type BookExportStartRequest
 } from '@shared/types/bookExport'
+import {
+  WEB_CLIPPER_CHANNELS,
+  type WebClipperRequest
+} from '@shared/types/webClipper'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -137,6 +146,11 @@ import {
   toPlainAuthorshipExportRequest,
   toPlainAuthorshipSaveInput
 } from '@shared/authorship/authorshipEngine'
+import {
+  PREFLIGHT_CHANNELS,
+  type PreflightLocalTargetCheckRequest
+} from '@shared/types/preflight'
+import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -643,6 +657,10 @@ const bookExportAPI = {
     send(BOOK_EXPORT_CHANNELS.renderResponse, response)
 }
 
+const webClipperAPI = {
+  clip: (request: WebClipperRequest) => invoke(WEB_CLIPPER_CHANNELS.clip, request)
+}
+
 const cssSnippetsAPI = {
   list: () => invoke('mt::css-snippets::list'),
   save: (input: CssSnippetSaveInput) => invoke('mt::css-snippets::save', input),
@@ -704,6 +722,11 @@ const viewStateAPI = {
     invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
+const tagsTasksAPI = {
+  scan: (request: TagsTasksScanRequest) => invoke(TAGS_TASKS_CHANNELS.scan, request),
+  toggleTask: (request: TaskToggleRequest) => invoke(TAGS_TASKS_CHANNELS.toggleTask, request)
+}
+
 const sidebarStateAPI = {
   load: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.load, workspaceRoot),
   save: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
@@ -737,6 +760,11 @@ const authorshipAPI = {
     ),
   exportReport: (request: AuthorshipExportReportRequest) =>
     invoke(AUTHORSHIP_CHANNELS.exportReport, toPlainAuthorshipExportRequest(request))
+}
+
+const preflightAPI = {
+  checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
+    invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
@@ -823,6 +851,7 @@ exposeBridgeEntries(
     ['htmlExport', htmlExportAPI],
     ['batchExport', batchExportAPI],
     ['bookExport', bookExportAPI],
+    ['webClipper', webClipperAPI],
     ['cssSnippets', cssSnippetsAPI],
     ['templates', templatesAPI],
     ['imageExport', imageExportAPI],
@@ -831,9 +860,11 @@ exposeBridgeEntries(
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
+    ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
-    ['authorship', authorshipAPI]
+    ['authorship', authorshipAPI],
+    ['preflight', preflightAPI]
   ],
   preloadErrors,
   reportPreloadError
