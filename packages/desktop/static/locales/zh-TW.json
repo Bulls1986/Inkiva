@@ -418,7 +418,8 @@
         "searcher": "搜尋器",
         "watcher": "監聽器",
         "spelling": "拼字",
-        "custom css": "自訂 CSS"
+        "custom css": "自訂 CSS",
+        "plugins": "外掛"
       },
       "items": {
         "autoSave": "自動儲存正在編輯的內容",
@@ -480,7 +481,10 @@
         "imageRelativeDirectoryBase": "相對圖片的複製位置",
         "imageRelativeDirectoryName": "相對圖片資料夾名稱",
         "fileSortOrder": "開啟資料夾中檔案的排序順序：遞增或遞減",
-        "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案"
+        "openedFilesInSidebar": "是否在側邊欄中顯示已開啟的檔案",
+        "languagetoolPluginEnabled": "啟用 LanguageTool 語法與文風檢查",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check 端點位址",
+        "languagetoolLanguage": "LanguageTool 檢查語言"
       }
     },
     "categories": {
@@ -490,7 +494,8 @@
       "spelling": "拼字",
       "theme": "主題",
       "image": "圖片",
-      "keybindings": "按鍵綁定"
+      "keybindings": "按鍵綁定",
+      "plugins": "外掛"
     },
     "general": {
       "title": "一般",
@@ -827,6 +832,9 @@
       "enableSpellChecking": "啟用拼字檢查",
       "hideMarksForErrors": "隱藏拼字錯誤標記",
       "title": "拼字檢查"
+    },
+    "plugins": {
+      "title": "外掛"
     }
   },
   "about": {
@@ -1256,6 +1264,30 @@
     "partialImagesTitle": "部分圖片未能轉存本機",
     "partialImagesMessage": "共 {count} 張圖片保留了原始外鏈。"
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "可選本機或外部語法與文風檢查（零內嵌引擎、預設徹底關閉）。",
+      "enable": "啟用 LanguageTool 語法/文風檢查",
+      "privacyNotice": "僅於明確啟用後將純正文段落（自動剝離程式碼區塊/公式/Frontmatter）傳送至您設定的端點；強烈建議本機 http://127.0.0.1:8081/v2/check。",
+      "offlineBlockedWarning": "嚴格離線模式已攔截外部語法檢查端點，請切換至本機 127.0.0.1。",
+      "endpointModeLabel": "端點模式",
+      "localPreset": "本機服務 (127.0.0.1:8081)",
+      "customPreset": "自訂外部端點",
+      "endpointUrlLabel": "LanguageTool API 端點 (/v2/check)",
+      "languageLabel": "檢查語言",
+      "langAuto": "自動偵測 (auto)",
+      "testConnection": "測試連線",
+      "testingConnection": "測試中...",
+      "connectionOk": "連線成功（{ms} ms）",
+      "connectionFailed": "連線失敗",
+      "ignoreRule": "忽略此規則",
+      "close": "關閉",
+      "noSuggestions": "尚無替換建議",
+      "ignoredRulesTitle": "已忽略規則",
+      "clearIgnoredRules": "全部恢復",
+      "restoreRule": "恢復規則"
+    }
+  },
   "preflight": {
     "title": "發佈前體檢（Preflight）",
     "badgeErrors": "{count} 錯誤",
@@ -1328,6 +1360,23 @@
       "EBUSY": "自動儲存失敗：檔案正被其他程式佔用鎖定（EBUSY）",
       "ENOSPC": "自動儲存失敗：目標磁碟空間不足（ENOSPC）",
       "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 公式命令補全",
+      "macroBadge": "巨集"
+    },
+    "symbols": {
+      "toggle": "常用符號速查",
+      "label": "常用 LaTeX 符號",
+      "categories": {
+        "greek": "希臘字母",
+        "operators": "運算符",
+        "relations": "關係",
+        "calculus": "微積分",
+        "matrices": "矩陣"
+      }
     }
   },
   "linkRefactor": {
