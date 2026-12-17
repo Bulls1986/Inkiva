@@ -94,6 +94,10 @@ export interface IUserPreferences {
   bibtexPluginEnabled?: boolean
   bibtexLibraryPath?: string
   bibtexCslPath?: string
+  languagetoolPluginEnabled?: boolean
+  languagetoolEndpoint?: string
+  languagetoolLanguage?: string
+  languagetoolIgnoredRules?: string[]
   [key: string]: unknown
 }
 

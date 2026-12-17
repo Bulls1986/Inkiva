@@ -482,6 +482,9 @@
         "imageRelativeDirectoryName": "상대 이미지 폴더 이름",
         "fileSortOrder": "열린 폴더의 파일 정렬 순서: 오름차순 또는 내림차순",
         "openedFilesInSidebar": "사이드바에 열린 파일을 표시할지 여부",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language",
         "bibtexPluginEnabled": "BibTeX / CSL 학술 인용 플러그인 사용",
         "bibtexLibraryPath": "기본 참고문헌 파일 (.bib 또는 CSL-JSON)",
         "bibtexCslPath": "선택적 CSL 인용 스타일 파일 (.csl)"
@@ -1276,6 +1279,30 @@
     "partialImagesTitle": "일부 이미지를 다운로드하지 못했습니다",
     "partialImagesMessage": "{count}개의 이미지가 원본 원격 URL을 유지했습니다."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "LanguageTool 문법 검사 사용",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "엄격한 오프라인 모드가 외부 엔드포인트를 차단했습니다. 로컬 127.0.0.1로 전환하세요.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "로컬 서비스 (127.0.0.1:8081)",
+      "customPreset": "사용자 지정 엔드포인트",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "연결 테스트",
+      "testingConnection": "테스트 중...",
+      "connectionOk": "연결됨 ({ms} ms)",
+      "connectionFailed": "연결 실패",
+      "ignoreRule": "규칙 무시",
+      "close": "닫기",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "게시 전 프리플라이트",
     "badgeErrors": "오류 {count}",
@@ -1348,6 +1375,23 @@
       "EBUSY": "자동 저장 실패: 다른 앱에서 파일 잠금 중 (EBUSY)",
       "ENOSPC": "자동 저장 실패: 디스크 공간 부족 (ENOSPC)",
       "UNKNOWN": "자동 저장 실패: 파일에 쓸 수 없음"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 수식 명령 자동 완성",
+      "macroBadge": "매크로"
+    },
+    "symbols": {
+      "toggle": "자주 쓰는 기호",
+      "label": "자주 쓰는 LaTeX 기호",
+      "categories": {
+        "greek": "그리스",
+        "operators": "연산자",
+        "relations": "관계",
+        "calculus": "미적분",
+        "matrices": "행렬"
+      }
     }
   },
   "citation": {

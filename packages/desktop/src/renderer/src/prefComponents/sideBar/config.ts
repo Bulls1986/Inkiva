@@ -156,8 +156,8 @@ export const getTranslatedSearchContent: CachedTranslator = (() => {
       else if (categoryName === 'Searcher') mappedCategory = 'searcher'
       else if (categoryName === 'Watcher') mappedCategory = 'watcher'
       else if (categoryName === 'Spelling') mappedCategory = 'spelling'
-      else if (categoryName === 'Custom CSS') mappedCategory = 'custom css'
       else if (categoryName === 'Plugins') mappedCategory = 'plugins'
+      else if (categoryName === 'Custom CSS') mappedCategory = 'custom css'
       else {
         // Handle special category names
         mappedCategory = categoryName.toLowerCase().replace(/\s+/g, '-')

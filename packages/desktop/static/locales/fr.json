@@ -482,6 +482,9 @@
         "imageRelativeDirectoryName": "Le nom du dossier d'image relatif",
         "fileSortOrder": "Ordre de tri des fichiers dans les dossiers ouverts : croissant ou décroissant.",
         "openedFilesInSidebar": "Afficher ou non les fichiers ouverts dans la barre latérale.",
+        "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
+        "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
+        "languagetoolLanguage": "LanguageTool checking language",
         "bibtexPluginEnabled": "Activer les citations académiques BibTeX / CSL",
         "bibtexLibraryPath": "Bibliographie par défaut (.bib ou CSL-JSON)",
         "bibtexCslPath": "Fichier de style CSL optionnel (.csl)"
@@ -1276,6 +1279,30 @@
     "partialImagesTitle": "Certaines images n’ont pas été téléchargées",
     "partialImagesMessage": "{count} image(s) ont conservé leur URL distante."
   },
+  "plugins": {
+    "languagetool": {
+      "subtitle": "Optional local or external grammar and style checking without any bundled engine.",
+      "enable": "Activer la vérification grammaticale LanguageTool",
+      "privacyNotice": "Plain prose paragraphs only (code blocks, math, and YAML frontmatter are automatically stripped) are sent ONLY after you explicitly turn this plugin on. Local http://127.0.0.1:8081/v2/check is strongly recommended.",
+      "offlineBlockedWarning": "Le mode hors ligne strict a bloqué ce point de terminaison externe. Passez à 127.0.0.1 local.",
+      "endpointModeLabel": "Endpoint Mode",
+      "localPreset": "Service local (127.0.0.1:8081)",
+      "customPreset": "Point de terminaison personnalisé",
+      "endpointUrlLabel": "LanguageTool API Endpoint (/v2/check)",
+      "languageLabel": "Checking Language",
+      "langAuto": "Auto Detect",
+      "testConnection": "Tester la connexion",
+      "testingConnection": "Test...",
+      "connectionOk": "Connecté ({ms} ms)",
+      "connectionFailed": "Échec de la connexion",
+      "ignoreRule": "Ignorer la règle",
+      "close": "Fermer",
+      "noSuggestions": "No replacement suggestions",
+      "ignoredRulesTitle": "Ignored Rules",
+      "clearIgnoredRules": "Clear All",
+      "restoreRule": "Restore rule"
+    }
+  },
   "preflight": {
     "title": "Contrôle pré-publication",
     "badgeErrors": "{count} erreurs",
@@ -1348,6 +1375,23 @@
       "EBUSY": "Échec de l’enregistrement auto : Fichier verrouillé par une autre app (EBUSY)",
       "ENOSPC": "Échec de l’enregistrement auto : Disque plein (ENOSPC)",
       "UNKNOWN": "Échec de l’enregistrement auto : Impossible d’écrire le fichier"
+    }
+  },
+  "math": {
+    "suggest": {
+      "label": "Suggestions de formules LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Symboles rapides",
+      "label": "Symboles LaTeX courants",
+      "categories": {
+        "greek": "Grec",
+        "operators": "Opérateurs",
+        "relations": "Relations",
+        "calculus": "Calcul",
+        "matrices": "Matrices"
+      }
     }
   },
   "citation": {

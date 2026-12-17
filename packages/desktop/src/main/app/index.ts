@@ -69,6 +69,7 @@ import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
 import { setWebClipperContext } from '../webClipper/webClipperService'
+import { setLanguageToolContext } from '../ipc/languagetool'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -1271,6 +1272,12 @@ class App {
         if (typeof raw === 'string' && raw.trim()) return raw
         return path.join(this._accessor.paths.userDataPath, 'clipped-assets')
       }
+    })
+    setLanguageToolContext({
+      getBlockRemoteImages: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
+      getPluginEnabled: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('languagetoolPluginEnabled'))
     })
     setOrphanImagesContext({
       getOtherWindowOpenTabs: async(excludeScopeId) => {

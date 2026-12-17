@@ -23,6 +23,18 @@
       @revert-hunk="gitStore.REVERT_HUNK"
       @open-full-diff="gitStore.OPEN_VS_HEAD_DIFF"
     />
+    <!-- BL-066: lazy read-only LanguageTool diagnostics overlay; unmounted when disabled or clean. -->
+    <editor-inline-diagnostics-overlay
+      v-if="languagetoolOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :markdown="currentFile?.markdown ?? ''"
+      :diagnostics="languagetoolDiagnostics"
+      :selected-id="languagetoolSelectedId"
+      @select-diagnostic="languagetoolStore.selectDiagnostic"
+      @apply-replacement="handleLanguageToolReplacement"
+      @ignore-rule="handleLanguageToolIgnoreRule"
+    />
     <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
@@ -77,6 +89,17 @@
       :read-only="Boolean(currentFile?.isReadOnly)"
       :source-code="sourceCode"
       @select="applyCitationCandidate"
+    />
+    <latex-completion-overlay
+      v-if="latexCompletionVisible"
+      :visible="latexCompletionVisible"
+      :candidates="latexCandidates"
+      :active-index="latexActiveIndex"
+      :position="latexPosition"
+      :symbols-expanded="latexSymbolsExpanded"
+      @select="applyLatexCompletionEntry"
+      @select-symbol="applyLatexCompletionEntry"
+      @update:symbols-expanded="handleLatexSymbolsToggle"
     />
     <component
       :is="epDialog"
@@ -532,6 +555,7 @@ import {
 import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
+import { useLanguagetoolStore } from '@/store/languagetool'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -554,6 +578,9 @@ const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue')
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
 const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
+const EditorInlineDiagnosticsOverlay = defineAsyncComponent(
+  () => import('./EditorInlineDiagnosticsOverlay.vue')
+)
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -581,12 +608,21 @@ const InlineLinkAutocomplete = defineAsyncComponent(() => import('./InlineLinkAu
 const CitationOverlay = defineAsyncComponent(() => import('./CitationOverlay.vue'))
 import { useCitationStore } from '@/store/citation'
 import type { CitationSelectionPayload } from './CitationOverlay.vue'
+const LatexCompletionOverlay = defineAsyncComponent(() => import('./LatexCompletionOverlay.vue'))
 import {
   detectInlineLinkContext,
   lookupInlineLinkCandidates,
   type InlineLinkCandidate,
   type InlineLinkContext
 } from '@/services/inlineLinkAutocomplete'
+import {
+  detectLatexCompletionContext,
+  shouldProbeLatexCompletion,
+  type LatexAffiliationLike,
+  type LatexCompletionContext,
+  type LatexFormatTokenLike
+} from '@/services/latexCompletionContext'
+import type { LatexCommandEntry } from '@shared/math/latexCommands'
 import type { MarkdownLinkCandidate } from '@shared/types/documentIntelligence'
 
 // Importing the engine entrypoint auto-injects its editor CSS (the muya.ts
@@ -702,6 +738,38 @@ const gitGutterOverlayVisible = computed(
     gitHasActiveHeadBaseline.value &&
     gitActiveHunks.value.length > 0
 )
+
+const languagetoolStore = useLanguagetoolStore()
+const {
+  enabled: languagetoolEnabled,
+  diagnostics: languagetoolDiagnostics,
+  selectedDiagnosticId: languagetoolSelectedId
+} = storeToRefs(languagetoolStore)
+const languagetoolOverlayVisible = computed(
+  () =>
+    !sourceCode.value &&
+    languagetoolEnabled.value &&
+    languagetoolDiagnostics.value.length > 0
+)
+
+const handleLanguageToolReplacement = (payload: {
+  diagnosticId: string
+  replacement: string
+}): void => {
+  const muya = editor.value
+  if (!muya) return
+  languagetoolStore.applyReplacement(payload.diagnosticId, payload.replacement, (nextMd) => {
+    if (typeof muya.replaceContent === 'function') {
+      muya.replaceContent(nextMd)
+    } else {
+      muya.setContent(nextMd)
+    }
+  })
+}
+
+const handleLanguageToolIgnoreRule = (ruleId: string): void => {
+  languagetoolStore.ignoreRule(ruleId).catch(() => {})
+}
 
 // Use storeToRefs to extract reactive properties from the stores
 const {
@@ -1006,6 +1074,203 @@ const handleInlineLinkKeydown = (event: KeyboardEvent): void => {
     event.preventDefault()
     event.stopPropagation()
     closeInlineLinkAutocomplete()
+  }
+}
+
+const latexCompletionVisible = ref(false)
+const latexCandidates = ref<LatexCommandEntry[]>([])
+const latexActiveIndex = ref(0)
+const latexPosition = ref({ left: 0, top: 0 })
+const latexSymbolsExpanded = ref(false)
+let activeLatexContext: LatexCompletionContext | null = null
+let latexLookupGen = 0
+let latexCommandsModule: typeof import('@shared/math/latexCommands') | null = null
+let latexCommandsPromise: Promise<typeof import('@shared/math/latexCommands')> | null = null
+let cachedMergedLatexKey = ''
+let cachedMergedLatexCommands: LatexCommandEntry[] = []
+
+const loadLatexCommandsModule = (): Promise<typeof import('@shared/math/latexCommands')> => {
+  if (latexCommandsModule) return Promise.resolve(latexCommandsModule)
+  latexCommandsPromise ??= import('@shared/math/latexCommands').then((mod) => {
+    latexCommandsModule = mod
+    return mod
+  })
+  return latexCommandsPromise
+}
+
+const closeLatexCompletion = (): void => {
+  if (
+    !latexCompletionVisible.value &&
+    latexCandidates.value.length === 0 &&
+    !activeLatexContext &&
+    !latexSymbolsExpanded.value
+  ) {
+    return
+  }
+  latexLookupGen += 1
+  latexCompletionVisible.value = false
+  latexCandidates.value = []
+  latexActiveIndex.value = 0
+  latexSymbolsExpanded.value = false
+  activeLatexContext = null
+}
+
+const handleLatexSymbolsToggle = (expanded: boolean): void => {
+  latexSymbolsExpanded.value = expanded
+  if (!expanded && latexCandidates.value.length === 0) {
+    closeLatexCompletion()
+  }
+}
+
+const updateLatexPopupPosition = (changes: MuyaChange): void => {
+  const coords = changes.cursorCoords as DOMRect | null | undefined
+  let rect: { left: number; top: number; bottom: number } | null =
+    coords && (coords.left > 0 || coords.bottom > 0) ? coords : null
+  if (!rect) {
+    const domSel = window.getSelection?.()
+    if (domSel && domSel.rangeCount > 0) {
+      const domRect = domSel.getRangeAt(0).getBoundingClientRect()
+      if (domRect && (domRect.left > 0 || domRect.bottom > 0)) {
+        rect = domRect
+      }
+    }
+  }
+  if (!rect) return
+  const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 316))
+  const estimatedHeight = latexSymbolsExpanded.value ? 360 : 276
+  const top =
+    rect.bottom + estimatedHeight > window.innerHeight && rect.top > estimatedHeight
+      ? Math.max(12, rect.top - estimatedHeight)
+      : Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 280))
+  latexPosition.value = { left, top }
+}
+
+const scheduleLatexCompletion = (changes: MuyaChange): void => {
+  const anchorBlock = changes.anchorBlock
+  const focusBlock = changes.focusBlock
+  const anchorOffset = typeof changes.anchor?.offset === 'number' ? changes.anchor.offset : null
+  const focusOffset = typeof changes.focus?.offset === 'number' ? changes.focus.offset : null
+  const text = typeof anchorBlock?.text === 'string' ? anchorBlock.text : null
+  const affiliation = changes.affiliation as readonly LatexAffiliationLike[] | undefined
+  const formats = changes.formats as readonly LatexFormatTokenLike[] | undefined
+
+  if (
+    text === null ||
+    anchorOffset === null ||
+    !shouldProbeLatexCompletion({
+      isReadOnly: Boolean(currentFile.value?.isReadOnly),
+      sourceCode: sourceCode.value,
+      anchorOffset,
+      focusOffset,
+      sameBlock: Boolean(anchorBlock && anchorBlock === focusBlock),
+      text,
+      affiliation,
+      formats
+    })
+  ) {
+    closeLatexCompletion()
+    return
+  }
+
+  const ctx = detectLatexCompletionContext({
+    text,
+    offset: anchorOffset,
+    affiliation,
+    formats
+  })
+  if (!ctx) {
+    closeLatexCompletion()
+    return
+  }
+
+  const gen = ++latexLookupGen
+  activeLatexContext = ctx
+  updateLatexPopupPosition(changes)
+
+  const applySearch = (mod: typeof import('@shared/math/latexCommands')): void => {
+    if (gen !== latexLookupGen || activeLatexContext !== ctx) return
+    const macrosKey = getKatexMacrosKey(katexMacros.value)
+    if (!cachedMergedLatexCommands.length || cachedMergedLatexKey !== macrosKey) {
+      cachedMergedLatexCommands = mod.mergeLatexCommandsWithMacros(
+        mod.BUILTIN_LATEX_COMMANDS,
+        katexMacros.value
+      )
+      cachedMergedLatexKey = macrosKey
+    }
+    const hits = mod.searchLatexCommands(cachedMergedLatexCommands, ctx.query, 30)
+    if (hits.length === 0 && !latexSymbolsExpanded.value) {
+      closeLatexCompletion()
+      return
+    }
+    latexCandidates.value = hits
+    latexActiveIndex.value = 0
+    latexCompletionVisible.value = true
+  }
+
+  if (latexCommandsModule) {
+    applySearch(latexCommandsModule)
+  } else {
+    loadLatexCommandsModule().then(applySearch).catch(() => undefined)
+  }
+}
+
+const applyLatexCompletionEntry = async (entry: LatexCommandEntry): Promise<void> => {
+  const instance = editor.value
+  const ctx = activeLatexContext
+  if (!instance || currentFile.value?.isReadOnly) {
+    closeLatexCompletion()
+    return
+  }
+  const mod = latexCommandsModule ?? (await loadLatexCommandsModule().catch(() => null))
+  if (!mod) {
+    closeLatexCompletion()
+    return
+  }
+  const sel = instance.getSelection?.() as {
+    anchor?: {
+      block?: { text?: string; setCursor?: (s: number, e: number, u?: boolean) => void }
+      offset?: number
+    }
+  } | null
+  const block = sel?.anchor?.block
+  const offset = typeof sel?.anchor?.offset === 'number' ? sel.anchor.offset : null
+  if (!block || typeof block.text !== 'string' || offset === null) {
+    closeLatexCompletion()
+    return
+  }
+  const replaceStart = ctx && ctx.replaceStartOffset <= offset ? ctx.replaceStartOffset : offset
+  const inserted = mod.applyLatexCommandInsertion(block.text, replaceStart, offset, entry)
+  instance.editor?.history?.cutoff?.()
+  block.text = inserted.text
+  block.setCursor?.(inserted.cursorOffset, inserted.cursorOffset, true)
+  closeLatexCompletion()
+}
+
+const handleLatexCompletionKeydown = (event: KeyboardEvent): void => {
+  if (!latexCompletionVisible.value) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeLatexCompletion()
+    return
+  }
+  if (latexCandidates.value.length === 0) return
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    event.stopPropagation()
+    latexActiveIndex.value = (latexActiveIndex.value + 1) % latexCandidates.value.length
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    event.stopPropagation()
+    latexActiveIndex.value =
+      (latexActiveIndex.value - 1 + latexCandidates.value.length) % latexCandidates.value.length
+  } else if (event.key === 'Enter' || event.key === 'Tab') {
+    event.preventDefault()
+    event.stopPropagation()
+    const chosen = latexCandidates.value[latexActiveIndex.value]
+    if (chosen) {
+      applyLatexCompletionEntry(chosen).catch(() => undefined)
+    }
   }
 }
 const linkCompletionNeedsSave = ref(false)
@@ -2222,6 +2487,7 @@ watch(focus, (value) => {
 watch(sourceCode, (isSource) => {
   const windowId = window.inkiva?.env?.windowId ?? -1
   if (isSource) {
+    closeLatexCompletion()
     window.electron.ipcRenderer.send('mt::set-editor-format-menus-enabled', windowId, false)
     return
   }
@@ -5573,6 +5839,7 @@ const handleFileChange = (payload: unknown) => {
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
   if (isStaleEditorEvent(id, currentFile.value?.id)) return
+  closeLatexCompletion()
   linkNavigationSerial += 1
   const container = getScrollContainer()
   invalidateEditorCommandContext(id)
@@ -6633,6 +6900,7 @@ onMounted(() => {
     if (citationStore.enabled) {
       citationOverlayRef.value?.handleSelectionChange(changes)
     }
+    scheduleLatexCompletion(changes)
     // Persist the caret so a click/arrow-key move (which never fires
     // `json-change`) survives an in-session tab switch — `tab.cursor` is what
     // `handleFileChange` replays on re-activation. Cheap: serialized caret only.
@@ -6644,6 +6912,7 @@ onMounted(() => {
 
   document.addEventListener('keyup', keyup)
   editorRef.value?.addEventListener('keydown', handleInlineLinkKeydown, true)
+  editorRef.value?.addEventListener('keydown', handleLatexCompletionKeydown, true)
 
   setEditorWidth(editorLineWidth.value)
   // BL-059: the editor DOM now exists — position the edge hot zones against
@@ -6689,7 +6958,9 @@ onBeforeUnmount(() => {
   }
   editorRef.value?.removeEventListener('paste', handlePassiveAiPasteCheck, true)
   editorRef.value?.removeEventListener('keydown', handleInlineLinkKeydown, true)
+  editorRef.value?.removeEventListener('keydown', handleLatexCompletionKeydown, true)
   closeInlineLinkAutocomplete()
+  closeLatexCompletion()
   disposePasteCleaner?.()
   disposePasteCleaner = null
   const container = getScrollContainer()
