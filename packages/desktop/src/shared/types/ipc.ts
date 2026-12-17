@@ -38,6 +38,13 @@ import type {
   UnsavedFile,
   SaveFailureDetail
 } from './files'
+import type {
+  CITATION_CHANNELS,
+  CitationLibrarySnapshot,
+  CitationLoadRequest,
+  CitationOpenDoiRequest,
+  CitationPickFileRequest
+} from './citation'
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { RecoveryCenterState, RecoveryOpenResult, RecoveryReplaceResult } from './recovery'
 import type {
@@ -681,6 +688,10 @@ export interface IpcInvokeChannels {
   'mt::uploader::test-picgo-app': { args: [picgoAppPath: string]; ret: string }
   'mt::uploader::test-piclist': { args: [req: PicListTestRequest]; ret: UploaderTestResult }
   'mt::uploader::upload': { args: [req: unknown]; ret: unknown }
+  [CITATION_CHANNELS.loadLibrary]: { args: [request: CitationLoadRequest]; ret: CitationLibrarySnapshot }
+  [CITATION_CHANNELS.unwatch]: { args: []; ret: void }
+  [CITATION_CHANNELS.pickFile]: { args: [request: CitationPickFileRequest]; ret: string }
+  [CITATION_CHANNELS.openDoi]: { args: [request: CitationOpenDoiRequest]; ret: boolean }
   'mt::win::is-fullscreen': { args: []; ret: boolean }
   'mt::win::is-maximized': { args: []; ret: boolean }
   // Main derives the BrowserWindow via BrowserWindow.fromWebContents(e.sender);
@@ -976,6 +987,7 @@ export interface IpcMainEventChannels {
     navigationSourceRevision?: number,
     navigationSourceInteractionRevision?: number
   ]
+  [CITATION_CHANNELS.libraryUpdated]: [snapshot: CitationLibrarySnapshot]
   'mt::switch-tab-by-index': [index: number]
   'mt::tab-save-failure': [tabId: string, message: string, revision?: number, failure?: SaveFailureDetail]
   'mt::tab-saved': [tabId: string, revision?: number]

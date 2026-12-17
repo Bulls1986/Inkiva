@@ -826,7 +826,10 @@
         "blockRemoteImages": "Block remote images (offline privacy mode)",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "Enable BibTeX / CSL Academic Citations",
+        "bibtexLibraryPath": "Default bibliography file (.bib or CSL-JSON)",
+        "bibtexCslPath": "Optional CSL citation style file (.csl)"
       },
       "filterPagePlaceholder": "Filter settings in this section (English or localized)",
       "noMatches": "No matching settings found",
@@ -1281,7 +1284,19 @@
       "title": "Spell Checker"
     },
     "plugins": {
-      "title": "Plugins"
+      "title": "Plugins",
+      "citation": {
+        "enableTitle": "Enable BibTeX / CSL Academic Citations",
+        "enableSubtitle": "Off by default; zero memory, file-watch, or editing overhead when disabled.",
+        "bibPathLabel": "Default Bibliography (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "Citation Style File (.csl, optional)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "Browse...",
+        "loading": "Loading library...",
+        "entryCount": "{count} entries loaded",
+        "exportLinkageHint": "Pandoc Export Linkage: when exporting DOCX or ODT (BL-014a), Inkiva automatically passes --citeproc, --bibliography, and optional --csl flags. YAML Frontmatter bibliography: overrides the global library."
+      }
     }
   },
   "about": {
@@ -2240,5 +2255,17 @@
     "rechecking": "Checking...",
     "compileFailed": "{cli} render error",
     "stderr": "Diagnostic output (stderr)"
+  },
+  "citation": {
+    "suggest": {
+      "title": "Cite entry",
+      "titleWithQuery": "Cite · \"{query}\"",
+      "empty": "No matching entries in bibliography"
+    },
+    "card": {
+      "copy": "Copy Citation",
+      "copied": "Copied",
+      "openDoi": "Open DOI"
+    }
   }
 }

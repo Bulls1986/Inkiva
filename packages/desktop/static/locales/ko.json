@@ -484,7 +484,10 @@
         "openedFilesInSidebar": "사이드바에 열린 파일을 표시할지 여부",
         "languagetoolPluginEnabled": "Enable optional LanguageTool grammar and style checking",
         "languagetoolEndpoint": "LanguageTool HTTP /v2/check endpoint URL",
-        "languagetoolLanguage": "LanguageTool checking language"
+        "languagetoolLanguage": "LanguageTool checking language",
+        "bibtexPluginEnabled": "BibTeX / CSL 학술 인용 플러그인 사용",
+        "bibtexLibraryPath": "기본 참고문헌 파일 (.bib 또는 CSL-JSON)",
+        "bibtexCslPath": "선택적 CSL 인용 스타일 파일 (.csl)"
       }
     },
     "categories": {
@@ -834,7 +837,19 @@
       "title": "맞춤법 검사기"
     },
     "plugins": {
-      "title": "플러그인"
+      "title": "플러그인",
+      "citation": {
+        "enableTitle": "BibTeX / CSL 인용 활성화",
+        "enableSubtitle": "기본값 꺼짐; 비활성 시 메모리 및 파일 감시 오버헤드가 없습니다.",
+        "bibPathLabel": "기본 참고문헌 (.bib / CSL-JSON)",
+        "bibPathPlaceholder": "~/Papers/references.bib",
+        "cslPathLabel": "인용 스타일 파일 (.csl, 선택 사항)",
+        "cslPathPlaceholder": "~/Papers/ieee.csl",
+        "browse": "찾아보기…",
+        "loading": "라이브러리 불러오는 중…",
+        "entryCount": "{count}개 항목 로드됨",
+        "exportLinkageHint": "Pandoc 내보내기 연동: DOCX / ODT 내보내기(BL-014a) 시 --citeproc, --bibliography, --csl 인수를 자동 전달합니다. Frontmatter의 bibliography:가 우선합니다."
+      }
     }
   },
   "about": {
@@ -1386,5 +1401,17 @@
     "rechecking": "확인 중...",
     "compileFailed": "{cli} 렌더링 오류",
     "stderr": "진단 출력 (stderr)"
+  },
+  "citation": {
+    "suggest": {
+      "title": "인용 삽입",
+      "titleWithQuery": "인용 · \"{query}\"",
+      "empty": "참고문헌에서 일치하는 항목을 찾을 수 없음"
+    },
+    "card": {
+      "copy": "인용 복사",
+      "copied": "복사됨",
+      "openDoi": "DOI 열기"
+    }
   }
 }
