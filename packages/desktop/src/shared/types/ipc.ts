@@ -227,6 +227,8 @@ import type {
 } from './authorship'
 import type {
   PREFLIGHT_CHANNELS,
+  PreflightLoadGlossaryRequest,
+  PreflightLoadGlossaryResult,
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from './preflight'
@@ -605,6 +607,10 @@ export interface IpcInvokeChannels {
   [PREFLIGHT_CHANNELS.checkLocalTargets]: {
     args: [request: PreflightLocalTargetCheckRequest]
     ret: PreflightLocalTargetCheckResult
+  }
+  [PREFLIGHT_CHANNELS.loadGlossary]: {
+    args: [request: PreflightLoadGlossaryRequest]
+    ret: PreflightLoadGlossaryResult
   }
   [LINK_REFACTOR_CHANNELS.inspect]: {
     args: [request: LinkRefactorInspectRequest]

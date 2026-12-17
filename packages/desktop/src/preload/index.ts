@@ -203,6 +203,8 @@ import {
 } from '@shared/authorship/authorshipEngine'
 import {
   PREFLIGHT_CHANNELS,
+  toPlainPreflightLoadGlossaryRequest,
+  type PreflightLoadGlossaryRequest,
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
@@ -873,7 +875,9 @@ const documentEncryptionAPI = {
 
 const preflightAPI = {
   checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
-    invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
+    invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request)),
+  loadGlossary: (request: PreflightLoadGlossaryRequest) =>
+    invoke(PREFLIGHT_CHANNELS.loadGlossary, toPlainPreflightLoadGlossaryRequest(request))
 }
 
 const linkRefactorAPI = {

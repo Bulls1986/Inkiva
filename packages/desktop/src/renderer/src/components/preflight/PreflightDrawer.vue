@@ -201,6 +201,14 @@ const issueTitle = (issue: PreflightIssue): string => {
       return t('preflight.rules.mixedListMarkersTitle')
     case 'trailing-whitespace':
       return t('preflight.rules.trailingWhitespaceTitle')
+    case 'unlocalized-remote-image':
+      return issue.message || issue.target || 'Unlocalized Remote Image'
+    case 'sensitive-secret':
+    case 'sensitive-pii':
+      return issue.message || 'Sensitive Content Detected'
+    case 'glossary-term':
+    case 'glossary-cjk-spacing':
+      return issue.message || issue.target || 'Glossary Consistency'
   }
 }
 
@@ -231,6 +239,12 @@ const issueDescription = (issue: PreflightIssue): string => {
       })
     case 'trailing-whitespace':
       return t('preflight.rules.trailingWhitespaceDesc')
+    case 'unlocalized-remote-image':
+    case 'sensitive-secret':
+    case 'sensitive-pii':
+    case 'glossary-term':
+    case 'glossary-cjk-spacing':
+      return issue.message || issue.target || ''
   }
 }
 
