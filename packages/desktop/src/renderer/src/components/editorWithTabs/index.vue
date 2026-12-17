@@ -189,45 +189,52 @@
             </button>
           </div>
         </div>
-        <frontmatter-property-bar
-          v-if="hasFrontmatterBar"
-          :markdown="props.markdown"
-          :read-only="Boolean(currentFile?.isReadOnly)"
-          @update-markdown="handleFrontmatterUpdate"
-          @switch-source="handleFrontmatterSwitchSource"
+        <locked-document-placeholder
+          v-if="isCurrentTabEncryptedLocked"
+          :filename="currentFile?.filename ?? ''"
+          @unlock="openUnlockModal"
         />
-        <editor
-          v-if="!isExtremeDocument && !isPlainTextDocument"
-          :markdown="props.markdown"
-          :cursor="props.cursor"
-          :text-direction="props.textDirection"
-          :platform="props.platform"
-        />
-        <div
-          v-else
-          ref="degradedEditorRef"
-          class="editor-component degraded-editor-component"
-          data-editor-mode="bounded-source"
-        >
+        <template v-else>
+          <frontmatter-property-bar
+            v-if="hasFrontmatterBar"
+            :markdown="props.markdown"
+            :read-only="Boolean(currentFile?.isReadOnly)"
+            @update-markdown="handleFrontmatterUpdate"
+            @switch-source="handleFrontmatterSwitchSource"
+          />
+          <editor
+            v-if="!isExtremeDocument && !isPlainTextDocument"
+            :markdown="props.markdown"
+            :cursor="props.cursor"
+            :text-direction="props.textDirection"
+            :platform="props.platform"
+          />
           <div
-            class="degraded-editor-notice"
-            role="status"
+            v-else
+            ref="degradedEditorRef"
+            class="editor-component degraded-editor-component"
+            data-editor-mode="bounded-source"
           >
-            {{ t('editor.degradedNotice') }}
+            <div
+              class="degraded-editor-notice"
+              role="status"
+            >
+              {{ t('editor.degradedNotice') }}
+            </div>
+            <source-code
+              :markdown="props.markdown"
+              :muya-index-cursor="props.muyaIndexCursor"
+              :text-direction="props.textDirection"
+              :degraded="true"
+            />
           </div>
           <source-code
+            v-if="(sourceCode || isPlainTextDocument) && !isExtremeDocument"
             :markdown="props.markdown"
             :muya-index-cursor="props.muyaIndexCursor"
             :text-direction="props.textDirection"
-            :degraded="true"
           />
-        </div>
-        <source-code
-          v-if="(sourceCode || isPlainTextDocument) && !isExtremeDocument"
-          :markdown="props.markdown"
-          :muya-index-cursor="props.muyaIndexCursor"
-          :text-direction="props.textDirection"
-        />
+        </template>
       </div>
       <div
         v-if="splitActive && !isNarrowSplitSuspended && effectiveSecondaryFile"
@@ -317,6 +324,9 @@ const SourceCode = defineAsyncComponent(() => import('./sourceCode.vue'))
 const EditorSearch = defineAsyncComponent(() => import('../search/index.vue'))
 const FrontmatterPropertyBar = defineAsyncComponent(
   () => import('../frontmatter/FrontmatterPropertyBar.vue')
+)
+const LockedDocumentPlaceholder = defineAsyncComponent(
+  () => import('../encryption/LockedDocumentPlaceholder.vue')
 )
 
 const props = defineProps<{
@@ -436,6 +446,15 @@ const handleFrontmatterUpdate = (nextMarkdown: string): void => {
 const handleFrontmatterSwitchSource = (): void => {
   bus.emit('view:request-source-code-toggle')
 }
+const isCurrentTabEncryptedLocked = computed(() =>
+  Boolean(currentFile.value?.isEncrypted && currentFile.value?.isLocked)
+)
+
+const openUnlockModal = (): void => {
+  if (!currentFile.value?.id) return
+  bus.emit('encryption:open-modal', { mode: 'unlock', tabId: currentFile.value.id })
+}
+
 const isPlainTextDocument = computed(() => isPlainTextDocumentPath(currentFile.value?.pathname))
 const degradedEditorRef = ref<HTMLElement | null>(null)
 let degradedPerformanceGeneration = 0

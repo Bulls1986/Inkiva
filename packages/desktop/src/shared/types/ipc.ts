@@ -66,6 +66,18 @@ import type {
   TaskToggleResult
 } from './tagsTasks'
 import type {
+  ENCRYPTION_CHANNELS,
+  EncryptDocumentRequest,
+  EncryptDocumentResult,
+  UnlockDocumentRequest,
+  UnlockDocumentResult,
+  ChangePasswordRequest,
+  RemoveEncryptionRequest,
+  LockDocumentRequest,
+  EncryptionActionResult,
+  EncryptionMenuState
+} from './encryption'
+import type {
   WorkspaceFileReadResult,
   WorkspaceMarkdownListResult,
   WorkspacePathCheckResult
@@ -578,6 +590,26 @@ export interface IpcInvokeChannels {
     args: [request: DocumentExportRequest]
     ret: DocumentExportResponse
   }
+  [ENCRYPTION_CHANNELS.encrypt]: {
+    args: [request: EncryptDocumentRequest]
+    ret: EncryptDocumentResult
+  }
+  [ENCRYPTION_CHANNELS.unlock]: {
+    args: [request: UnlockDocumentRequest]
+    ret: UnlockDocumentResult
+  }
+  [ENCRYPTION_CHANNELS.changePassword]: {
+    args: [request: ChangePasswordRequest]
+    ret: EncryptionActionResult
+  }
+  [ENCRYPTION_CHANNELS.removeEncryption]: {
+    args: [request: RemoveEncryptionRequest]
+    ret: EncryptionActionResult
+  }
+  [ENCRYPTION_CHANNELS.lock]: {
+    args: [request: LockDocumentRequest]
+    ret: boolean
+  }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
@@ -845,6 +877,7 @@ export interface IpcSendChannels {
   'mt::update-retry': []
   'mt::update-preflight-response': [requestId: string, files: UnsavedFile[]]
   'mt::update-line-ending-menu': [windowId: number, lineEnding: LineEnding]
+  'mt::update-encryption-menu': [windowId: number, state: EncryptionMenuState]
   'mt::update-sidebar-menu': [windowId: number, visible: boolean]
   'mt::view-layout-changed': [windowId: number, layout: unknown]
   'mt::win::close': []

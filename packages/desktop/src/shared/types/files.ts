@@ -40,6 +40,9 @@ export interface MarkdownDocument {
   isFileReadOnly?: boolean
   readOnlySource?: 'none' | 'os-readonly'
   readOnlyReason?: 'fs-readonly' | 'dir-readonly'
+  /** BL-075: Single-document local encryption state. */
+  isEncrypted?: boolean
+  isLocked?: boolean
 }
 
 export interface FileHistory {
@@ -115,6 +118,9 @@ export interface IFileState {
   blocks?: unknown
   isMixedLineEndings?: boolean
   recoverySourcePath?: string
+  /** BL-075: Single-document local encryption state (never stored with plaintext). */
+  isEncrypted?: boolean
+  isLocked?: boolean
 }
 
 /**

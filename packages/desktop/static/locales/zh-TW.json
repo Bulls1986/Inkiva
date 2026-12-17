@@ -34,7 +34,11 @@
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
       "bookExport": "合併匯出為單本（PDF / EPUB）…",
       "clipWebPage": "網頁剪藏為 Markdown…",
-      "preflightCheck": "發佈前體檢（Preflight）…"
+      "preflightCheck": "發佈前體檢（Preflight）…",
+      "encryptDocument": "加密鎖定此文件…",
+      "lockDocument": "立即鎖定",
+      "changePassword": "變更文件密碼…",
+      "removeEncryption": "解除加密…"
     },
     "edit": {
       "edit": "編輯",
@@ -919,7 +923,11 @@
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
       "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
       "clipWebPage": "檔案: 從網頁剪藏為乾淨 Markdown…",
-      "preflightCheck": "檔案：發佈前體檢（Preflight）"
+      "preflightCheck": "檔案：發佈前體檢（Preflight）",
+      "encryptDocument": "檔案: 加密鎖定此文件…",
+      "lockDocument": "檔案: 立即鎖定加密文件",
+      "changeDocumentPassword": "檔案: 變更文件密碼…",
+      "removeDocumentEncryption": "檔案: 解除文件加密…"
     },
     "edit": {
       "undo": "復原",
@@ -1453,6 +1461,55 @@
       "copy": "複製引用",
       "copied": "已複製",
       "openDoi": "開啟 DOI"
+    }
+  },
+  "encryption": {
+    "menu": {
+      "encrypt": "加密鎖定此文件…",
+      "lockNow": "立即鎖定",
+      "changePassword": "變更文件密碼…",
+      "decrypt": "解除加密…"
+    },
+    "encryptTitle": "加密鎖定此文件",
+    "changeTitle": "變更文件密碼",
+    "decryptTitle": "解除文件加密",
+    "unlockTitle": "解鎖加密文件",
+    "warningIrreversible": "本機離線加密無雲端找回，忘記密碼將永久無法復原文件內容；加密文件不會寫入本機歷史明文快照。",
+    "passwordLabel": "密碼",
+    "passwordPlaceholder": "輸入解鎖密碼",
+    "currentPasswordLabel": "目前密碼",
+    "currentPasswordPlaceholder": "輸入目前密碼",
+    "newPasswordLabel": "設定密碼",
+    "newPasswordPlaceholder": "輸入新密碼",
+    "confirmPasswordLabel": "確認密碼",
+    "confirmPasswordPlaceholder": "再次輸入密碼",
+    "togglePasswordVisibility": "切換密碼顯示",
+    "passwordMismatch": "兩次輸入的密碼不一致",
+    "wrongPassword": "密碼不正確，請重試",
+    "unlockHint": "忘記密碼無法找回，請妥善保管口令",
+    "encryptSubmit": "加密並儲存",
+    "changeSubmit": "更新密碼",
+    "decryptSubmit": "解除加密",
+    "unlockSubmit": "解鎖",
+    "closeTab": "關閉分頁",
+    "statusPill": "已加密",
+    "statusTooltip": "文件已加密 · 點擊立即鎖定",
+    "lockedPlaceholderTitle": "已加密文件",
+    "lockedPlaceholderBody": "此文件已使用本機密碼加密",
+    "unlockNowButton": "輸入密碼解鎖",
+    "unsavedLockConfirm": "目前加密文件有未儲存的變更，是否先加密儲存後再鎖定？",
+    "saveAndLock": "儲存並鎖定",
+    "encryptSuccessTitle": "文件已加密",
+    "encryptSuccessMessage": "已使用 AES-256-GCM 密文信封儲存至磁碟。",
+    "changeSuccessTitle": "密碼已更新",
+    "changeSuccessMessage": "已使用新密碼重新加密並儲存文件。",
+    "decryptSuccessTitle": "已解除加密",
+    "decryptSuccessMessage": "文件已還原為標準明文 Markdown 並儲存。",
+    "operationFailed": "加密操作失敗，請重試。",
+    "strength": {
+      "weak": "弱",
+      "medium": "中",
+      "strong": "強"
     }
   },
   "linkRefactor": {

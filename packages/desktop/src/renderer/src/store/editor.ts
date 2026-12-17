@@ -78,6 +78,11 @@ import type {
 import { isLinkNavigationOriginCurrent } from '@shared/linkNavigationOrigin'
 import { getExplicitEditorInteractionRevision } from '@/services/editorInteraction'
 import { runAssetsGuardedRename } from '@/services/assetsRenameDialog'
+import type {
+  EncryptionActionResult,
+  EncryptDocumentResult,
+  UnlockDocumentResult
+} from '@shared/types/encryption'
 import {
   normalizeSaveFailureDetail,
   resolveOpenedReadOnlyState,
@@ -171,6 +176,8 @@ interface FileChangePayload {
     isFileReadOnly?: boolean
     readOnlySource?: 'none' | 'os-readonly'
     readOnlyReason?: TabReadOnlyReason
+    isEncrypted?: boolean
+    isLocked?: boolean
   }
 }
 
@@ -298,6 +305,8 @@ export type ClosedTabState = Pick<
   | 'scrollTop'
 > & {
   pinned: boolean
+  isEncrypted?: boolean
+  isLocked?: boolean
 }
 
 const MAX_RETAINED_RECOVERY_TABS = 10
@@ -391,15 +400,16 @@ export const useEditorStore = defineStore('editor', {
         id: file.id,
         filename: file.filename,
         pathname: file.pathname,
-        markdown: file.markdown,
-        isSaved: file.isSaved,
+        markdown: file.isEncrypted ? '' : file.markdown,
+        isSaved: file.isEncrypted ? true : file.isSaved,
         encoding: cloneEditorValue(file.encoding),
         lineEnding: file.lineEnding,
         adjustLineEndingOnSave: file.adjustLineEndingOnSave,
         trimTrailingNewline: file.trimTrailingNewline,
-        cursor: cloneEditorValue(file.cursor),
-        scrollTop: file.scrollTop,
-        pinned: this.pinnedTabIds.includes(file.id)
+        cursor: file.isEncrypted ? null : cloneEditorValue(file.cursor),
+        scrollTop: file.isEncrypted ? 0 : file.scrollTop,
+        pinned: this.pinnedTabIds.includes(file.id),
+        ...(file.isEncrypted ? { isEncrypted: true, isLocked: true } : {})
       }
       this.closedTabs = pushClosedTab(this.closedTabs, closedTab, MAX_CLOSED_TABS)
       this._syncClosedTabsMenuState()
@@ -412,6 +422,7 @@ export const useEditorStore = defineStore('editor', {
     },
 
     _retainRecoveryTab(file: IFileState): void {
+      if (file.isEncrypted) return
       const retained: ClosedTabState = {
         id: file.id,
         filename: file.filename,
@@ -520,6 +531,16 @@ export const useEditorStore = defineStore('editor', {
       const pendingUntitledRecoveries: UntitledRecoveryDraft[] = []
       const visibleBufferedTabs: BufferedTabState[] = []
       ;[...restoredById.values()].forEach((tab, originalIndex) => {
+        if (tab.isEncrypted) {
+          visibleBufferedTabs.push({
+            ...tab,
+            markdown: '',
+            isSaved: true,
+            cursor: null,
+            muyaIndexCursor: null
+          })
+          return
+        }
         if (!tab.pathname && !tab.isSaved) {
           pendingUntitledRecoveries.push({ ...tab, originalIndex })
         } else {
@@ -530,6 +551,11 @@ export const useEditorStore = defineStore('editor', {
       const oldIdToNewId: Record<string, string> = {}
       const tabs: IFileState[] = visibleBufferedTabs.map((tab) => {
         const fileState = createDocumentState(tab as unknown as Record<string, unknown>)
+        if (fileState.isEncrypted) {
+          fileState.isLocked = true
+          fileState.markdown = ''
+          fileState.isSaved = true
+        }
         if (!preferencesStore.restoreLayoutState) {
           // Outline expansion belongs to the restored window layout. Preserve
           // document-owned mode and viewport state, but start outline layout
@@ -585,6 +611,7 @@ export const useEditorStore = defineStore('editor', {
       this.SYNC_TAB_LIFECYCLE()
       window.DIRNAME = currentFile?.pathname ? window.path.dirname(currentFile.pathname) : ''
       this.UPDATE_LINE_ENDING_MENU()
+      this.UPDATE_ENCRYPTION_MENU()
       this._syncClosedTabsMenuState()
       if (currentFile) {
         const restoredSourceMode = isPlainTextDocumentPath(currentFile.pathname)
@@ -803,6 +830,19 @@ export const useEditorStore = defineStore('editor', {
         tab.history.stack.pop()
       }
 
+      if (data.isEncrypted && tab.isEncrypted && !tab.isLocked) {
+        this._applyReloadedReadOnly(
+          tab,
+          {
+            isReadOnly: oldIsReadOnly,
+            readOnlySource: oldReadOnlySource,
+            readOnlyReason: oldReadOnlyReason
+          },
+          data
+        )
+        return
+      }
+
       // Update file content and restore some entries.
       Object.assign(tab, newFileState)
       tab.id = oldId
@@ -954,6 +994,233 @@ export const useEditorStore = defineStore('editor', {
         .then(() => {
           window.electron.clipboard.writeText(deletionUrl)
         })
+    },
+
+    UPDATE_ENCRYPTION_MENU(): void {
+      if (typeof window === 'undefined' || typeof window.electron?.ipcRenderer?.send !== 'function') {
+        return
+      }
+      const { windowId } = window.inkiva?.env ?? { windowId: -1 }
+      const tab = this.currentFile
+      window.electron.ipcRenderer.send('mt::update-encryption-menu', windowId, {
+        hasDocument: Boolean(tab),
+        isEncrypted: Boolean(tab?.isEncrypted),
+        isLocked: Boolean(tab?.isLocked)
+      })
+    },
+
+    async ENCRYPT_TAB(tabId: string, password: string): Promise<EncryptDocumentResult> {
+      const tab = this.tabs.find((item) => item.id === tabId) ?? this.currentFile
+      if (!tab || !window.documentEncryption?.encryptDocument) {
+        return { ok: false, reason: 'invalid-input', message: 'No active document.' }
+      }
+      if (this.currentFile?.id === tab.id) {
+        this.flushActiveEditorForSave()
+      }
+      const revision = getDocumentRevision(tab.id)
+      const markdown = documentRevisionSnapshots.readMarkdown(tab.id, revision) ?? tab.markdown
+      const defaultPath = getRootFolderFromState(useProjectStore())
+      const result = await window.documentEncryption.encryptDocument({
+        tabId: tab.id,
+        pathname: tab.pathname || null,
+        filename: tab.filename,
+        markdown,
+        password,
+        defaultPath,
+        options: deepClone(getOptionsFromState(tab))
+      })
+      if (!result.ok) return result
+
+      if (result.pathname && result.pathname !== tab.pathname) {
+        tab.pathname = result.pathname
+        tab.filename = result.filename || tab.filename
+        if (this.currentFile?.id === tab.id) {
+          window.DIRNAME = window.path.dirname(result.pathname)
+        }
+      }
+      tab.markdown = markdown
+      tab.isEncrypted = true
+      tab.isLocked = false
+      tab.isSaved = true
+      this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+      this.UPDATE_ENCRYPTION_MENU()
+      debouncedSendBufferedState()
+      return result
+    },
+
+    async UNLOCK_TAB(tabId: string, password: string): Promise<UnlockDocumentResult> {
+      const tab = this.tabs.find((item) => item.id === tabId)
+      if (!tab || !tab.pathname || !window.documentEncryption?.unlockDocument) {
+        return { ok: false, reason: 'invalid-input', message: 'Document path is missing.' }
+      }
+      const preferencesStore = usePreferencesStore()
+      const result = await window.documentEncryption.unlockDocument({
+        tabId: tab.id,
+        pathname: tab.pathname,
+        password,
+        preferredEol: preferencesStore.endOfLine as LineEnding,
+        autoGuessEncoding: preferencesStore.autoGuessEncoding,
+        trimTrailingNewline: preferencesStore.trimTrailingNewline,
+        autoNormalizeLineEndings: preferencesStore.autoNormalizeLineEndings
+      })
+      if (!result.ok || typeof result.markdown !== 'string') return result
+
+      tab.markdown = result.markdown
+      if (result.encoding) tab.encoding = result.encoding
+      if (result.lineEnding) tab.lineEnding = result.lineEnding
+      if (typeof result.adjustLineEndingOnSave === 'boolean') {
+        tab.adjustLineEndingOnSave = result.adjustLineEndingOnSave
+      }
+      if (typeof result.trimTrailingNewline === 'number') {
+        tab.trimTrailingNewline = result.trimTrailingNewline
+      }
+      tab.isMixedLineEndings = Boolean(result.isMixedLineEndings)
+      tab.isEncrypted = true
+      tab.isLocked = false
+      tab.isSaved = true
+      tab.history = { stack: [], index: -1 }
+      tab.lastSavedHistoryId = 0
+      const rev = nextDocumentRevision(tab.id)
+      documentRevisionSnapshots.seedMarkdown(tab.id, rev, result.markdown)
+      if (this.currentFile?.id === tab.id) {
+        bus.emit('file-changed', {
+          id: tab.id,
+          markdown: result.markdown,
+          cursor: tab.cursor,
+          muyaIndexCursor: tab.muyaIndexCursor,
+          renderCursor: true,
+          history: tab.history,
+          scrollTop: tab.scrollTop
+        })
+      }
+      this.UPDATE_ENCRYPTION_MENU()
+      debouncedSendBufferedState()
+      return result
+    },
+
+    async CHANGE_TAB_PASSWORD(
+      tabId: string,
+      currentPassword: string,
+      newPassword: string
+    ): Promise<EncryptionActionResult> {
+      const tab = this.tabs.find((item) => item.id === tabId)
+      if (!tab || !tab.pathname || !window.documentEncryption?.changePassword) {
+        return { ok: false, reason: 'invalid-input', message: 'Document path is missing.' }
+      }
+      if (this.currentFile?.id === tab.id) {
+        this.flushActiveEditorForSave()
+      }
+      const revision = getDocumentRevision(tab.id)
+      const markdown = documentRevisionSnapshots.readMarkdown(tab.id, revision) ?? tab.markdown
+      const result = await window.documentEncryption.changePassword({
+        tabId: tab.id,
+        pathname: tab.pathname,
+        currentPassword,
+        newPassword,
+        markdown,
+        options: deepClone(getOptionsFromState(tab))
+      })
+      if (result.ok) {
+        tab.isSaved = true
+        this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+      }
+      return result
+    },
+
+    async REMOVE_TAB_ENCRYPTION(
+      tabId: string,
+      currentPassword: string
+    ): Promise<EncryptionActionResult> {
+      const tab = this.tabs.find((item) => item.id === tabId)
+      if (!tab || !tab.pathname || !window.documentEncryption?.removeEncryption) {
+        return { ok: false, reason: 'invalid-input', message: 'Document path is missing.' }
+      }
+      if (this.currentFile?.id === tab.id) {
+        this.flushActiveEditorForSave()
+      }
+      const revision = getDocumentRevision(tab.id)
+      const markdown = documentRevisionSnapshots.readMarkdown(tab.id, revision) ?? tab.markdown
+      const result = await window.documentEncryption.removeEncryption({
+        tabId: tab.id,
+        pathname: tab.pathname,
+        currentPassword,
+        markdown,
+        options: deepClone(getOptionsFromState(tab))
+      })
+      if (result.ok) {
+        tab.isEncrypted = false
+        tab.isLocked = false
+        tab.isSaved = true
+        this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+        this.UPDATE_ENCRYPTION_MENU()
+        debouncedSendBufferedState()
+      }
+      return result
+    },
+
+    async LOCK_ENCRYPTED_TAB(tabId?: string): Promise<boolean> {
+      const tab =
+        typeof tabId === 'string'
+          ? this.tabs.find((item) => item.id === tabId)
+          : this.currentFile
+      if (!tab || !tab.isEncrypted || tab.isLocked) return false
+
+      if (this.currentFile?.id === tab.id) {
+        this.flushActiveEditorForSave()
+      }
+
+      if (!tab.isSaved) {
+        try {
+          await ElMessageBox.confirm(
+            t('encryption.unsavedLockConfirm'),
+            t('encryption.menu.lockNow'),
+            {
+              confirmButtonText: t('encryption.saveAndLock'),
+              cancelButtonText: t('dialog.cancel'),
+              type: 'warning'
+            }
+          )
+        } catch {
+          return false
+        }
+        this.FILE_SAVE(tab.id)
+        const deadline = Date.now() + 5000
+        while (!tab.isSaved && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 40))
+        }
+        if (!tab.isSaved) return false
+      }
+
+      autosaveQueue.cancel(tab.id)
+      documentRevisionSnapshots.release(tab.id)
+      await window.documentEncryption?.lockDocument({ tabId: tab.id, pathname: tab.pathname }).catch(() => false)
+
+      tab.markdown = ''
+      tab.history = { stack: [], index: -1 }
+      tab.blocks = undefined
+      tab.cursor = null
+      tab.muyaIndexCursor = null
+      tab.tocCollapsedKeys = []
+      tab.isLocked = true
+      tab.isSaved = true
+
+      if (this.currentFile?.id === tab.id) {
+        this.listToc = []
+        this.toc = []
+        this.activeTocSlug = null
+        bus.emit('file-changed', {
+          id: tab.id,
+          markdown: '',
+          cursor: null,
+          muyaIndexCursor: null,
+          renderCursor: false,
+          history: tab.history,
+          scrollTop: 0
+        })
+      }
+      this.UPDATE_ENCRYPTION_MENU()
+      debouncedSendBufferedState()
+      return true
     },
 
     // We need to update line endings menu when changing tabs.
@@ -2086,6 +2353,7 @@ export const useEditorStore = defineStore('editor', {
       }
 
       this.UPDATE_LINE_ENDING_MENU()
+      this.UPDATE_ENCRYPTION_MENU()
       this._syncClosedTabsMenuState()
       if (didUpdateCurrentFile) {
         debouncedSendBufferedState()
@@ -2274,6 +2542,13 @@ export const useEditorStore = defineStore('editor', {
         delete this.durabilityByTabId[file.id]
         this.CLEAR_SAVE_FAILURE_STATE(file.id)
         this.revokeRemoteImageTabSession(file.id)
+        if (file.isEncrypted) {
+          void window.documentEncryption?.lockDocument({ tabId: file.id, pathname: file.pathname }).catch(() => undefined)
+          file.markdown = ''
+          file.history = { stack: [], index: -1 }
+          file.blocks = undefined
+          file.cursor = null
+        }
       }
 
       this.updateTabIdToIndex() // Update before sending it out to prevent stale mappings.
@@ -2396,6 +2671,11 @@ export const useEditorStore = defineStore('editor', {
 
       this.SHOW_TAB_VIEW(false)
       const restored = createDocumentState(closedTab as unknown as Record<string, unknown>)
+      if (restored.isEncrypted) {
+        restored.isLocked = true
+        restored.markdown = ''
+        restored.isSaved = true
+      }
       this.UPDATE_CURRENT_FILE(restored)
       if (closedTab.pinned) {
         this.pinnedTabIds = [...this.pinnedTabIds, restored.id]
@@ -2457,6 +2737,13 @@ export const useEditorStore = defineStore('editor', {
         }
 
         autosaveQueue.cancel(id)
+        if (closed?.isEncrypted) {
+          void window.documentEncryption?.lockDocument({ tabId: id, pathname }).catch(() => undefined)
+          closed.markdown = ''
+          closed.history = { stack: [], index: -1 }
+          closed.blocks = undefined
+          closed.cursor = null
+        }
         this.tabs.splice(index, 1)
         delete this.durabilityByTabId[id]
         this.CLEAR_SAVE_FAILURE_STATE(id)
@@ -3464,7 +3751,7 @@ export const useEditorStore = defineStore('editor', {
         })
         return { reloaded: false, reason: 'unchanged' }
       }
-      if (!tab.isSaved) {
+      if (!tab.isSaved && !tab.isEncrypted) {
         const snapshotApi = window.documentIntelligence
         if (!snapshotApi?.createSnapshot) {
           throw new Error('Local History snapshot API unavailable for dirty reload protection')
@@ -3512,7 +3799,7 @@ export const useEditorStore = defineStore('editor', {
             if (autoReload) {
               let snapshotId: string | null = null
               const snapshotApi = window.documentIntelligence
-              if (snapshotApi?.createSnapshot) {
+              if (snapshotApi?.createSnapshot && !tab.isEncrypted) {
                 try {
                   const created = await snapshotApi.createSnapshot({
                     filePath: tab.pathname,
@@ -3557,6 +3844,11 @@ export const useEditorStore = defineStore('editor', {
             if (idx >= 0) tab.notifications.splice(idx, 1)
           }
           const adoptDiskVersion = async() => {
+            if (tab.isEncrypted) {
+              dismissConflictNotification()
+              this.loadChange(change)
+              return
+            }
             const snapshotApi = window.documentIntelligence
             if (!snapshotApi?.createSnapshot) {
               notice.notify({
@@ -4093,16 +4385,24 @@ interface BufferedTabState {
   viewportAnchorSlug: string | null
   tocCollapsedKeys: string[]
   protectedAt: number
+  isEncrypted?: boolean
+  isLocked?: boolean
 }
 
 const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): BufferedTabState => {
   const protectedAt = (tab as Partial<BufferedTabState>).protectedAt
+  const isEncrypted = Boolean(tab.isEncrypted)
   return {
     id: tab.id,
     pathname: tab.pathname ?? defaultFileState.pathname,
     filename: tab.filename ?? defaultFileState.filename,
-    markdown: typeof tab.markdown === 'string' ? tab.markdown : defaultFileState.markdown,
-    isSaved: tab.isSaved ?? defaultFileState.isSaved,
+    markdown: isEncrypted
+      ? ''
+      : typeof tab.markdown === 'string'
+        ? tab.markdown
+        : defaultFileState.markdown,
+    isSaved: isEncrypted ? true : (tab.isSaved ?? defaultFileState.isSaved),
+    ...(isEncrypted ? { isEncrypted: true, isLocked: true } : {}),
     encoding: toSerializableValue(tab.encoding, defaultFileState.encoding),
     lineEnding: tab.lineEnding ?? defaultFileState.lineEnding,
     trimTrailingNewline:
@@ -4110,17 +4410,31 @@ const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): Buff
         ? tab.trimTrailingNewline
         : defaultFileState.trimTrailingNewline,
     adjustLineEndingOnSave: tab.adjustLineEndingOnSave ?? defaultFileState.adjustLineEndingOnSave,
-    cursor: toSerializableValue(tab.cursor, defaultFileState.cursor),
-    wordCount: toSerializableValue(tab.wordCount, defaultFileState.wordCount),
-    muyaIndexCursor: toSerializableValue(tab.muyaIndexCursor, defaultFileState.muyaIndexCursor),
-    scrollTop: tab.scrollTop ?? defaultFileState.scrollTop,
+    cursor: isEncrypted ? null : toSerializableValue(tab.cursor, defaultFileState.cursor),
+    wordCount: isEncrypted
+      ? { paragraph: 0, word: 0, character: 0, all: 0 }
+      : toSerializableValue(tab.wordCount, defaultFileState.wordCount),
+    muyaIndexCursor: isEncrypted
+      ? null
+      : toSerializableValue(tab.muyaIndexCursor, defaultFileState.muyaIndexCursor),
+    scrollTop: isEncrypted ? 0 : (tab.scrollTop ?? defaultFileState.scrollTop),
     sourceCodeMode: typeof tab.sourceCodeMode === 'boolean' ? tab.sourceCodeMode : undefined,
-    viewportAnchorSlug:
-      typeof tab.viewportAnchorSlug === 'string' ? tab.viewportAnchorSlug : null,
-    tocCollapsedKeys: Array.isArray(tab.tocCollapsedKeys)
-      ? tab.tocCollapsedKeys.filter((key): key is string => typeof key === 'string')
-      : [],
-    protectedAt: typeof protectedAt === 'number' ? protectedAt : tab.pathname ? 0 : Date.now()
+    viewportAnchorSlug: isEncrypted
+      ? null
+      : typeof tab.viewportAnchorSlug === 'string'
+        ? tab.viewportAnchorSlug
+        : null,
+    tocCollapsedKeys:
+      !isEncrypted && Array.isArray(tab.tocCollapsedKeys)
+        ? tab.tocCollapsedKeys.filter((key): key is string => typeof key === 'string')
+        : [],
+    protectedAt: isEncrypted
+      ? 0
+      : typeof protectedAt === 'number'
+        ? protectedAt
+        : tab.pathname
+          ? 0
+          : Date.now()
   }
 }
 
