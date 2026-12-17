@@ -104,6 +104,11 @@ import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from './cli'
 import type {
+  SIDEBAR_STATE_CHANNELS,
+  SidebarWorkspaceStateEntry,
+  SidebarWorkspaceStateSaveInput
+} from './sidebarState'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -241,6 +246,18 @@ export interface IpcInvokeChannels {
   'mt::collapse-state::stage': {
     args: [pathname: string, headings: CollapseHeadingRecordPayload[]]
     ret: void
+  }
+  [SIDEBAR_STATE_CHANNELS.load]: {
+    args: [workspaceRoot?: string | null]
+    ret: SidebarWorkspaceStateEntry | null
+  }
+  [SIDEBAR_STATE_CHANNELS.save]: {
+    args: [workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput]
+    ret: SidebarWorkspaceStateEntry | null
+  }
+  [SIDEBAR_STATE_CHANNELS.clear]: {
+    args: [workspaceRoot?: string | null]
+    ret: boolean
   }
   'mt::review-annotation::load': {
     args: [pathname: string, currentContent?: string]
@@ -692,6 +709,10 @@ export interface IpcSyncChannels {
   // collapse write has to land in the same turn.
   'mt::collapse-state::save-sync': {
     args: [pathname: string, headings: CollapseHeadingRecordPayload[]]
+    ret: boolean
+  }
+  [SIDEBAR_STATE_CHANNELS.saveSync]: {
+    args: [workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput]
     ret: boolean
   }
 }

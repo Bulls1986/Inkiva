@@ -68,6 +68,79 @@
       </div>
     </div>
 
+    <!-- Favorites section (hidden when empty) -->
+    <div
+      v-if="favoriteItems.length > 0"
+      class="favorites-section"
+      data-testid="sidebar-favorites-section"
+    >
+      <div class="title favorites-header">
+        <button
+          type="button"
+          class="tree-section-toggle"
+          :aria-expanded="!favoritesSectionCollapsed"
+          aria-controls="sidebar-favorites-list"
+          @click.stop="sidebarStateStore.toggleFavoritesSection()"
+        >
+          <el-icon
+            class="icon-arrow"
+            :class="{ fold: favoritesSectionCollapsed }"
+            :size="12"
+          >
+            <ArrowRight />
+          </el-icon>
+          <span class="text-overflow">{{ t('sideBar.favorites.title') }}</span>
+          <span class="favorites-count-pill">{{ favoriteItems.length }}</span>
+        </button>
+      </div>
+      <div
+        v-show="!favoritesSectionCollapsed"
+        id="sidebar-favorites-list"
+        class="favorites-list"
+      >
+        <div
+          v-for="item in favoriteItems"
+          :key="item.pathname"
+          class="favorite-row"
+          :class="{ current: currentFile?.pathname === item.pathname }"
+          role="button"
+          tabindex="0"
+          :title="item.pathname"
+          :aria-label="item.name"
+          :aria-current="currentFile?.pathname === item.pathname ? 'page' : undefined"
+          @click="openFavoriteFile(item.pathname)"
+          @keydown="handleFavoriteKeydown($event, item.pathname)"
+        >
+          <file-icon :name="item.name" />
+          <span class="favorite-row-name">{{ item.name }}</span>
+          <button
+            type="button"
+            class="star-btn starred"
+            data-testid="sidebar-favorite-unstar-btn"
+            :aria-label="t('sideBar.favorites.remove')"
+            :title="t('sideBar.favorites.remove')"
+            aria-pressed="true"
+            @click.stop="sidebarStateStore.setFavorite(item.pathname, false)"
+            @keydown.stop
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="12"
+              height="12"
+              fill="currentColor"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Project tree view -->
     <div
       v-if="projectTree"
@@ -246,6 +319,7 @@ import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
+import { useSidebarStateStore } from '@/store/sidebarState'
 import Folder from './treeFolder.vue'
 import File from './treeFile.vue'
 import VirtualizedTree from './treeVirtualized.vue'
@@ -271,13 +345,6 @@ const props = defineProps<{
 }>()
 
 const depth = 0
-const collapsedPaths = ref<Set<string>>(new Set())
-const expandedPaths = ref<Set<string>>(new Set())
-
-const isVirtualizedTree = computed(() =>
-  props.projectTree !== null &&
-  hasMoreThanTreeRows(props.projectTree, 300, collapsedPaths.value, expandedPaths.value)
-)
 // Persist the section collapse state (#2421). The tree is rendered under a
 // v-if and is destroyed when the sidebar is closed, so local refs reset to
 // expanded on re-open. Back them with localStorage (like the sidebar width)
@@ -294,11 +361,31 @@ let removeGlobalListeners: (() => void) | null = null
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
+const sidebarStateStore = useSidebarStateStore()
 
 // Computed properties
 const { createCache } = storeToRefs(projectStore)
 const { clipboard } = storeToRefs(projectStore)
+const { currentFile, tabs: storeTabs } = storeToRefs(editorStore)
 const { openedFilesInSidebar, treeShowHiddenFiles } = storeToRefs(preferencesStore)
+const {
+  favorites,
+  collapsedFolders: collapsedPaths,
+  expandedFolders: expandedPaths,
+  favoritesSectionCollapsed
+} = storeToRefs(sidebarStateStore)
+
+const isVirtualizedTree = computed(() =>
+  props.projectTree !== null &&
+  hasMoreThanTreeRows(props.projectTree, 300, collapsedPaths.value, expandedPaths.value)
+)
+
+const favoriteItems = computed(() =>
+  favorites.value.map((pathname) => ({
+    pathname,
+    name: window.path?.basename ? window.path.basename(pathname) : (pathname.split(/[\\/]/).pop() ?? pathname)
+  }))
+)
 
 // The createCache state is `{ dirname, type }` while an input is shown, and
 // `{}` otherwise. Expose a typed accessor for the template so we don't have
@@ -311,17 +398,24 @@ const createCacheDirname = computed<string | undefined>(() => {
 // Folder expansion is shared by the regular and virtualized renderers so a
 // large branch can cross the virtualization threshold without losing state.
 const handleFolderToggle = (pathname: string, collapsed: boolean): void => {
-  const nextCollapsed = new Set(collapsedPaths.value)
-  const nextExpanded = new Set(expandedPaths.value)
-  if (collapsed) {
-    nextCollapsed.add(pathname)
-    nextExpanded.delete(pathname)
+  sidebarStateStore.setFolderCollapsed(pathname, collapsed)
+}
+
+const openFavoriteFile = (pathname: string): void => {
+  const openedTab = storeTabs.value.find((f) => window.fileUtils.isSamePathSync(f.pathname, pathname))
+  if (openedTab) {
+    if (currentFile.value?.pathname === openedTab.pathname) return
+    editorStore.UPDATE_CURRENT_FILE(openedTab)
   } else {
-    nextCollapsed.delete(pathname)
-    nextExpanded.add(pathname)
+    window.electron.ipcRenderer.send('mt::open-file', pathname, {})
   }
-  collapsedPaths.value = nextCollapsed
-  expandedPaths.value = nextExpanded
+}
+
+const handleFavoriteKeydown = (event: KeyboardEvent, pathname: string): void => {
+  if (event.target !== event.currentTarget) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  openFavoriteFile(pathname)
 }
 
 // Methods
@@ -398,9 +492,14 @@ const handleDocumentKeydown = (event: Event): void => {
   }
 }
 
+const handleBeforeUnload = (): void => {
+  sidebarStateStore.flushPendingSaveSync()
+}
+
 onMounted(() => {
   bus.on('SIDEBAR::show-new-input', handleInputFocus)
   bus.on('SIDEBAR::toggle-hidden-files', toggleHiddenFiles)
+  window.addEventListener('beforeunload', handleBeforeUnload)
   removeGlobalListeners = attachSidebarGlobalListeners(document, {
     click: handleDocumentClick,
     contextmenu: handleDocumentContextMenu,
@@ -411,6 +510,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   bus.off('SIDEBAR::show-new-input', handleInputFocus)
   bus.off('SIDEBAR::toggle-hidden-files', toggleHiddenFiles)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
   removeGlobalListeners?.()
   removeGlobalListeners = null
 })
@@ -457,6 +557,102 @@ onBeforeUnmount(() => {
 
 .icon-arrow.fold {
   transform: rotate(0);
+}
+
+.favorites-section {
+  flex-shrink: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.favorites-section > .title.favorites-header {
+  height: 26px;
+  line-height: 26px;
+  font-size: 12px;
+  padding-inline: 15px;
+  display: flex;
+  align-items: center;
+}
+
+.favorites-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.favorites-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.favorite-row {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin-inline: 6px;
+  padding: 0 18px 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: default;
+  user-select: none;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.favorite-row:hover {
+  background: var(--surface-hover);
+}
+
+.favorite-row.current {
+  background: var(--color-accent-soft);
+  color: var(--text-primary);
+}
+
+.favorite-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.favorite-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.favorite-row .star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--favorite-star);
+  cursor: pointer;
+}
+
+.favorite-row .star-btn:hover {
+  background: var(--surface-active);
+}
+
+.favorite-row .star-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .opened-files > .title,

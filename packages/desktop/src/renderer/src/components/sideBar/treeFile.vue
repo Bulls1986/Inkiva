@@ -29,15 +29,46 @@
       @click.stop="noop"
       @keypress.enter="rename"
     >
-    <span v-else>{{ file.name }}</span>
+    <span
+      v-else
+      class="tree-file-label"
+    >{{ file.name }}</span>
+    <button
+      v-if="renameCache !== file.pathname"
+      type="button"
+      class="star-btn"
+      :class="{ starred: isStarred }"
+      data-testid="sidebar-tree-star-btn"
+      :aria-label="isStarred ? t('sideBar.favorites.remove') : t('sideBar.favorites.add')"
+      :title="isStarred ? t('sideBar.favorites.remove') : t('sideBar.favorites.add')"
+      :aria-pressed="isStarred"
+      @click.stop="toggleStar"
+      @keydown.stop
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="12"
+        height="12"
+        :fill="isStarred ? 'currentColor' : 'none'"
+        stroke="currentColor"
+        :stroke-width="isStarred ? '1.5' : '1.8'"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+      </svg>
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
+import { useSidebarStateStore } from '@/store/sidebarState'
 import FileIcon from './icon.vue'
 import { showContextMenu } from '../../contextMenu/sideBar'
 import bus from '../../bus'
@@ -49,8 +80,10 @@ const props = defineProps<{
   depth: number
 }>()
 
+const { t } = useI18n()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
+const sidebarStateStore = useSidebarStateStore()
 
 const newName = ref('')
 const fileEl = ref<HTMLDivElement | null>(null)
@@ -65,6 +98,11 @@ const { currentFile, tabs } = storeToRefs(editorStore)
 const isHiddenFile = computed<boolean>(() =>
   isHiddenTreeItem(props.file.pathname, projectTree.value?.pathname)
 )
+const isStarred = computed<boolean>(() => sidebarStateStore.isFavorite(props.file.pathname))
+
+const toggleStar = (): void => {
+  sidebarStateStore.toggleFavorite(props.file.pathname)
+}
 
 // from fileMixins
 const handleFileClick = (): void => {
@@ -110,7 +148,10 @@ onMounted(() => {
     fileEl.value.addEventListener('contextmenu', (event) => {
       event.preventDefault()
       projectStore.CHANGE_ACTIVE_ITEM(props.file)
-      showContextMenu(event, !!clipboard.value)
+      showContextMenu(event, !!clipboard.value, {
+        isFile: true,
+        isFavorite: isStarred.value
+      })
     })
   }
 
@@ -128,7 +169,7 @@ onMounted(() => {
   height: 30px;
   box-sizing: border-box;
   margin-inline: 6px;
-  padding-right: 15px;
+  padding-right: 18px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   transition: background-color var(--motion-fast), color var(--motion-fast);
@@ -136,10 +177,51 @@ onMounted(() => {
     background: var(--surface-hover);
   }
   & > span {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--icon-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--motion-fast), color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.side-bar-file:hover .star-btn,
+.side-bar-file:focus-within .star-btn,
+.star-btn:focus-visible {
+  opacity: 1;
+}
+
+.star-btn:hover {
+  background: var(--surface-active);
+  color: var(--favorite-star);
+}
+
+.star-btn.starred {
+  opacity: 1;
+  color: var(--favorite-star);
+}
+
+.star-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .side-bar-file:focus-visible {

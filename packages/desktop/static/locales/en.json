@@ -472,6 +472,11 @@
       "documentIntelligence": "Links & History",
       "documentIntelligenceShort": "Links",
       "settings": "Settings"
+    },
+    "favorites": {
+      "title": "Favorites",
+      "add": "Add to Favorites",
+      "remove": "Remove from Favorites"
     }
   },
   "commandPalette": {

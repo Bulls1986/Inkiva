@@ -26,6 +26,7 @@ import { registerCssSnippetsHandlers } from './cssSnippets'
 import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
 import { registerTemplatesHandlers } from './templates'
+import { registerSidebarStateHandlers } from './sidebarState'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -56,4 +57,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerImageExportHandlers()
   registerDocumentExportHandlers()
   registerTemplatesHandlers()
+  registerSidebarStateHandlers()
 }

@@ -85,7 +85,36 @@
               @click.stop
               @keypress.enter="rename"
             >
-            <span v-else>{{ row.node.name }}</span>
+            <span
+              v-else
+              class="tree-file-label"
+            >{{ row.node.name }}</span>
+            <button
+              v-if="renameCache !== row.node.pathname"
+              type="button"
+              class="star-btn"
+              :class="{ starred: sidebarStateStore.isFavorite(row.node.pathname) }"
+              data-testid="sidebar-tree-star-btn"
+              :aria-label="sidebarStateStore.isFavorite(row.node.pathname) ? t('sideBar.favorites.remove') : t('sideBar.favorites.add')"
+              :title="sidebarStateStore.isFavorite(row.node.pathname) ? t('sideBar.favorites.remove') : t('sideBar.favorites.add')"
+              :aria-pressed="sidebarStateStore.isFavorite(row.node.pathname)"
+              @click.stop="toggleStar(row.node.pathname)"
+              @keydown.stop
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="12"
+                height="12"
+                :fill="sidebarStateStore.isFavorite(row.node.pathname) ? 'currentColor' : 'none'"
+                stroke="currentColor"
+                :stroke-width="sidebarStateStore.isFavorite(row.node.pathname) ? '1.5' : '1.8'"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+            </button>
           </div>
           <div
             v-else
@@ -110,8 +139,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
+import { useSidebarStateStore } from '@/store/sidebarState'
 import { calculateVirtualWindow } from '@/util/virtualization'
 import {
   createTreeRowModel,
@@ -146,8 +177,10 @@ interface CreateRow {
 
 type DisplayRow = VirtualTreeRow | CreateRow
 
+const { t } = useI18n()
 const projectStore = useProjectStore()
 const editorStore = useEditorStore()
+const sidebarStateStore = useSidebarStateStore()
 const { renameCache, createCache, activeItem, clipboard } = storeToRefs(projectStore)
 const { currentFile, tabs } = storeToRefs(editorStore)
 
@@ -277,7 +310,14 @@ const handleFileKeydown = (event: KeyboardEvent, file: TreeFileNode): void => {
 
 const handleContextMenu = (event: MouseEvent, node: TreeFolderNode | TreeFileNode): void => {
   projectStore.CHANGE_ACTIVE_ITEM(node)
-  showContextMenu(event, !!clipboard.value)
+  showContextMenu(event, !!clipboard.value, {
+    isFile: node.isFile,
+    isFavorite: node.isFile ? sidebarStateStore.isFavorite(node.pathname) : false
+  })
+}
+
+const toggleStar = (pathname: string): void => {
+  sidebarStateStore.toggleFavorite(pathname)
 }
 
 const focusRenameInput = (): void => {
@@ -360,6 +400,12 @@ watch(
   user-select: none;
 }
 
+.virtual-tree-row.side-bar-file {
+  display: flex;
+  align-items: center;
+  padding-right: 18px;
+}
+
 .virtual-tree-row .folder-name {
   display: flex;
   align-items: center;
@@ -391,9 +437,50 @@ watch(
 }
 
 .virtual-tree-row > span {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.virtual-tree-row .star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--icon-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--motion-fast), color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.virtual-tree-row.side-bar-file:hover .star-btn,
+.virtual-tree-row.side-bar-file:focus-within .star-btn,
+.virtual-tree-row .star-btn:focus-visible {
+  opacity: 1;
+}
+
+.virtual-tree-row .star-btn:hover {
+  background: var(--surface-active);
+  color: var(--favorite-star);
+}
+
+.virtual-tree-row .star-btn.starred {
+  opacity: 1;
+  color: var(--favorite-star);
+}
+
+.virtual-tree-row .star-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .virtual-tree-row .file-icon {

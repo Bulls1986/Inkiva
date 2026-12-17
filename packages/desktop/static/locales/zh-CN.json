@@ -472,6 +472,11 @@
       "documentIntelligence": "链接与历史",
       "documentIntelligenceShort": "关联",
       "settings": "设置"
+    },
+    "favorites": {
+      "title": "已收藏",
+      "add": "添加到收藏",
+      "remove": "取消收藏"
     }
   },
   "commandPalette": {

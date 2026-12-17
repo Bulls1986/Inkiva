@@ -120,6 +120,10 @@ import type {
   PandocStatusResult
 } from '@shared/types/documentExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
+import type {
+  SidebarWorkspaceStateEntry,
+  SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -491,6 +495,16 @@ declare global {
     nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) => void
   }
 
+  interface SidebarStateAPI {
+    load(workspaceRoot?: string | null): Promise<SidebarWorkspaceStateEntry | null>
+    save(
+      workspaceRoot: string | null,
+      input: SidebarWorkspaceStateSaveInput
+    ): Promise<SidebarWorkspaceStateEntry | null>
+    saveSync(workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput): boolean
+    clear(workspaceRoot?: string | null): Promise<boolean>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -516,6 +530,7 @@ declare global {
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    sidebarState: SidebarStateAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

@@ -237,6 +237,11 @@
       "search": "搜尋",
       "toc": "目錄",
       "settings": "設定"
+    },
+    "favorites": {
+      "title": "已收藏",
+      "add": "新增至收藏",
+      "remove": "取消收藏"
     }
   },
   "commandPalette": {

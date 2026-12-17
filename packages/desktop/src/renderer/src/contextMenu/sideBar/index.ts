@@ -8,31 +8,41 @@ import {
   getRENAME,
   getDELETE,
   getShowInFolder,
+  getToggleFavorite,
   getToggleHiddenFiles
 } from './menuItems'
 import { popupContextMenu, type ContextMenuItem } from '../popupMenu'
 
+export interface SidebarContextMenuOptions {
+  isFile?: boolean
+  isFavorite?: boolean
+}
+
 export const showContextMenu = (
   event: { clientX: number; clientY: number },
-  hasPathCache: boolean
+  hasPathCache: boolean,
+  options: SidebarContextMenuOptions = {}
 ): void => {
+  const pasteItem: ContextMenuItem = {
+    ...getPASTE(),
+    enabled: hasPathCache
+  }
+
   const contextItems: ContextMenuItem[] = [
     getNewFile(),
     getNewDirectory(),
     SEPARATOR,
     getCOPY(),
     getCUT(),
-    getPASTE(),
+    pasteItem,
     SEPARATOR,
     getRENAME(),
     getDELETE(),
     SEPARATOR,
+    ...(options.isFile ? [getToggleFavorite(Boolean(options.isFavorite)), SEPARATOR] : []),
     getShowInFolder(),
     getToggleHiddenFiles()
   ]
-
-  // PASTE entry (index 5) toggles based on the cached source path.
-  contextItems[5].enabled = hasPathCache
 
   const items: ContextMenuItem[] = contextItems.map((item) => {
     if (!item || item.type === 'separator') return item

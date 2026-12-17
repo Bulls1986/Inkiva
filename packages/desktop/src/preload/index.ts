@@ -103,6 +103,10 @@ import {
   type DocumentExportRequest
 } from '@shared/types/documentExport'
 import type { CliInstallOptions } from '@shared/types/cli'
+import {
+  SIDEBAR_STATE_CHANNELS,
+  type SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -636,6 +640,15 @@ const viewStateAPI = {
     invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
+const sidebarStateAPI = {
+  load: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.load, workspaceRoot),
+  save: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
+    invoke(SIDEBAR_STATE_CHANNELS.save, workspaceRoot, input),
+  saveSync: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
+    ipcWrapper.sendSync(SIDEBAR_STATE_CHANNELS.saveSync, workspaceRoot, input),
+  clear: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.clear, workspaceRoot)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -725,7 +738,8 @@ exposeBridgeEntries(
     ['documentExport', documentExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
-    ['viewState', viewStateAPI]
+    ['viewState', viewStateAPI],
+    ['sidebarState', sidebarStateAPI]
   ],
   preloadErrors,
   reportPreloadError

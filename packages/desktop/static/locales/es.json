@@ -237,6 +237,11 @@
       "search": "Buscar",
       "toc": "Tabla de Contenidos",
       "settings": "Configuración"
+    },
+    "favorites": {
+      "title": "Favoritos",
+      "add": "Añadir a favoritos",
+      "remove": "Quitar de favoritos"
     }
   },
   "commandPalette": {
