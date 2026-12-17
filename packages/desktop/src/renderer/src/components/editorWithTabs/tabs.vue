@@ -143,6 +143,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useEditorStore } from '@/store/editor'
+import { useGitStore } from '@/store/git'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
@@ -156,6 +157,7 @@ import bus from '../../bus'
 import type { IFileState } from '@shared/types/files'
 
 const editorStore = useEditorStore()
+const gitStore = useGitStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
 const { t } = useI18n()
@@ -359,13 +361,37 @@ const showInFolder = (tabId: unknown) => {
   }
 }
 
+const compareWithFile = (tabId: unknown) => {
+  const tab = tabs.value.find((f) => f.id === tabId)
+  if (!tab) return
+  import('@/services/compareFiles')
+    .then(({ compareDocumentWithPickedFile }) =>
+      compareDocumentWithPickedFile({
+        pathname: tab.pathname || null,
+        filename: tab.filename,
+        markdown: tab.markdown
+      })
+    )
+    .catch(() => undefined)
+}
+
+const compareWithHead = (tabId: unknown) => {
+  const tab = tabs.value.find((f) => f.id === tabId)
+  if (!tab || !tab.pathname) return
+  if (currentFile.value?.id !== tab.id) {
+    editorStore.UPDATE_CURRENT_FILE(tab)
+  }
+  gitStore.OPEN_VS_HEAD_DIFF().catch(() => undefined)
+}
+
 const handleContextMenu = (event: MouseEvent, tab: IFileState) => {
   if (tab.id) {
     showContextMenu(event, {
       id: tab.id,
       pathname: tab.pathname,
       pinned: pinnedTabIds.value.includes(tab.id),
-      canReopenClosed: closedTabs.value.length > 0
+      canReopenClosed: closedTabs.value.length > 0,
+      canCompareWithHead: Boolean(gitStore.isGitRepo && tab.pathname)
     })
   }
 }
@@ -388,6 +414,8 @@ onMounted(() => {
   bus.on('TABS::rename', rename)
   bus.on('TABS::copy-path', copyPath)
   bus.on('TABS::show-in-folder', showInFolder)
+  bus.on('TABS::compare-with-file', compareWithFile)
+  bus.on('TABS::compare-with-head', compareWithHead)
   bus.on('EDITOR_TABS::change-max-width', changeMaxWidth)
 
   const tabsEl = tabContainer.value
@@ -446,6 +474,8 @@ onBeforeUnmount(() => {
   bus.off('TABS::rename', rename)
   bus.off('TABS::copy-path', copyPath)
   bus.off('TABS::show-in-folder', showInFolder)
+  bus.off('TABS::compare-with-file', compareWithFile)
+  bus.off('TABS::compare-with-head', compareWithHead)
   bus.off('EDITOR_TABS::change-max-width', changeMaxWidth)
 })
 </script>

@@ -22,6 +22,7 @@ declare module 'vue' {
     DocumentExportOverlay: typeof import('./src/components/documentExport/DocumentExportOverlay.vue')['default']
     DocumentIntelligence: typeof import('./src/components/sideBar/documentIntelligence.vue')['default']
     Editor: typeof import('./src/components/editorWithTabs/editor.vue')['default']
+    EditorGutterOverlay: typeof import('./src/components/editorWithTabs/EditorGutterOverlay.vue')['default']
     EditorStatusBar: typeof import('./src/components/statusBar/EditorStatusBar.vue')['default']
     EditorWithTabs: typeof import('./src/components/editorWithTabs/index.vue')['default']
     ElAutocomplete: typeof import('element-plus/es')['ElAutocomplete']

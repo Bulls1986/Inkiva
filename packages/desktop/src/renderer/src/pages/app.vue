@@ -151,6 +151,7 @@ import { useProjectStore } from '@/store/project'
 import { useRecentDocumentsStore } from '@/store/recentDocuments'
 import { useNotificationStore } from '@/store/notification'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
+import { useGitStore } from '@/store/git'
 import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
@@ -240,6 +241,7 @@ const listenForMainStore = useListenForMainStore()
 const commandCenterStore = useCommandCenterStore()
 const notificationStore = useNotificationStore()
 const documentIntelligenceStore = useDocumentIntelligenceStore()
+const gitStore = useGitStore()
 const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
@@ -522,6 +524,22 @@ onMounted(async () => {
   editorStore.LISTEN_FOR_RELOAD_IMAGES()
   editorStore.LISTEN_FOR_CONTEXT_MENU()
   documentIntelligenceStore.START()
+  gitStore.START()
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'git.compare-with-head',
+    description: t('git.diff.compareHeadCommand'),
+    execute: async () => {
+      await gitStore.OPEN_VS_HEAD_DIFF()
+    }
+  })
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'file.compare-with-file',
+    description: t('diff.compareWithFileCommand'),
+    execute: async () => {
+      const { compareDocumentWithPickedFile } = await import('@/services/compareFiles')
+      await compareDocumentWithPickedFile()
+    }
+  })
   commandCenterStore.REGISTER_COMMAND({
     id: 'context-bundle.open',
     description: t('contextBundle.commandTitle'),
@@ -625,6 +643,7 @@ onBeforeUnmount(() => {
   updaterStore.dispose()
   agentsLintStore.dispose()
   documentIntelligenceStore.STOP()
+  gitStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
   bus.off('export-document', handleExportDocument)
   bus.off('export-again', handleDocumentExportAgain)

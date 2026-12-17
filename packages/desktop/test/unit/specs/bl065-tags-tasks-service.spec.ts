@@ -1,7 +1,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// Avoid native `ced` binary requirement in headless Linux CI test runners.
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
 
 const tempDirs: string[] = []
 

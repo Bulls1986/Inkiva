@@ -39,3 +39,11 @@ export const copyPath = (tabId: string): void => {
 export const showInFolder = (tabId: string): void => {
   bus.emit('TABS::show-in-folder', tabId)
 }
+
+export const compareWithFile = (tabId: string): void => {
+  bus.emit('TABS::compare-with-file', tabId)
+}
+
+export const compareWithHead = (tabId: string): void => {
+  bus.emit('TABS::compare-with-head', tabId)
+}
