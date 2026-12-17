@@ -162,6 +162,46 @@ import {
   type LiveLinkReadTargetRequest
 } from '@shared/types/liveLinks'
 import {
+  toPlainDeleteStarredViewRequest,
+  toPlainSaveStarredViewRequest,
+  toPlainWorkspaceFrontmatterUpdateRequest,
+  toPlainWorkspaceIndexScanRequest,
+  WORKSPACE_INDEX_CHANNELS,
+  type DeleteStarredViewRequest,
+  type SaveStarredViewRequest,
+  type WorkspaceFrontmatterUpdateRequest,
+  type WorkspaceIndexScanRequest
+} from '@shared/types/workspaceIndex'
+import {
+  NATIVE_OCR_CHANNELS,
+  toPlainNativeOcrRecognizeRequest,
+  type NativeOcrRecognizeRequest
+} from '@shared/types/nativeOcr'
+import {
+  PREFLIGHT_EXT_CHANNELS,
+  toPlainClipboardHtmlConvertRequest,
+  toPlainCreateCleanCopyRequest,
+  toPlainLocalHookRunRequest,
+  toPlainNotebookImportRequest,
+  toPlainStripImageExifRequest,
+  type ClipboardHtmlConvertRequest,
+  type CreateCleanCopyRequest,
+  type LocalHookRunRequest,
+  type NotebookImportRequest,
+  type StripImageExifRequest
+} from '@shared/types/preflightExt'
+import {
+  OUTLINE_STUDIO_CHANNELS,
+  toPlainCompileManuscriptRequest,
+  toPlainGetHeatmapRequest,
+  toPlainOutlineTtsSpeakRequest,
+  toPlainRecordWritingDeltaRequest,
+  type CompileManuscriptRequest,
+  type GetHeatmapRequest,
+  type OutlineTtsSpeakRequest,
+  type RecordWritingDeltaRequest
+} from '@shared/types/outlineStudio'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -945,6 +985,59 @@ const liveLinksAPI = {
     invoke(LIVE_LINKS_CHANNELS.readTarget, toPlainLiveLinkReadTargetRequest(request))
 }
 
+const workspaceIndexAPI = {
+  scanWorkspace: (request?: WorkspaceIndexScanRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.scanWorkspace, toPlainWorkspaceIndexScanRequest(request)),
+  updateFrontmatter: (request: WorkspaceFrontmatterUpdateRequest) =>
+    invoke(
+      WORKSPACE_INDEX_CHANNELS.updateFrontmatter,
+      toPlainWorkspaceFrontmatterUpdateRequest(request)
+    ),
+  listStarredViews: (workspaceRoot?: string | null) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.listStarredViews, workspaceRoot ?? null),
+  saveStarredView: (request: SaveStarredViewRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.saveStarredView, toPlainSaveStarredViewRequest(request)),
+  deleteStarredView: (request: DeleteStarredViewRequest) =>
+    invoke(WORKSPACE_INDEX_CHANNELS.deleteStarredView, toPlainDeleteStarredViewRequest(request))
+}
+
+const nativeOcrAPI = {
+  recognizeImage: (request: NativeOcrRecognizeRequest) =>
+    invoke(NATIVE_OCR_CHANNELS.recognizeImage, toPlainNativeOcrRecognizeRequest(request)),
+  checkCapability: () => invoke(NATIVE_OCR_CHANNELS.checkCapability)
+}
+
+const preflightExtAPI = {
+  convertClipboardHtml: (request: ClipboardHtmlConvertRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.convertClipboardHtml, toPlainClipboardHtmlConvertRequest(request)),
+  importNotebook: (request: NotebookImportRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.importNotebook, toPlainNotebookImportRequest(request)),
+  stripImageExif: (request: StripImageExifRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.stripImageExif, toPlainStripImageExifRequest(request)),
+  createCleanCopy: (request: CreateCleanCopyRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.createCleanCopy, toPlainCreateCleanCopyRequest(request)),
+  loadProjectRules: () => invoke(PREFLIGHT_EXT_CHANNELS.loadProjectRules),
+  listTrustedHookDirs: () => invoke(PREFLIGHT_EXT_CHANNELS.listTrustedHookDirs),
+  trustHookDir: () => invoke(PREFLIGHT_EXT_CHANNELS.trustHookDir),
+  revokeHookDir: (dirPath?: string | null) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.revokeHookDir, typeof dirPath === 'string' ? dirPath : null),
+  runLocalHook: (request: LocalHookRunRequest) =>
+    invoke(PREFLIGHT_EXT_CHANNELS.runLocalHook, toPlainLocalHookRunRequest(request))
+}
+
+const outlineStudioAPI = {
+  compileManuscript: (request: CompileManuscriptRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.compileManuscript, toPlainCompileManuscriptRequest(request)),
+  recordWritingDelta: (request: RecordWritingDeltaRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.recordWritingDelta, toPlainRecordWritingDeltaRequest(request)),
+  getHeatmap: (request?: GetHeatmapRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.getHeatmap, toPlainGetHeatmapRequest(request)),
+  ttsSpeak: (request: OutlineTtsSpeakRequest) =>
+    invoke(OUTLINE_STUDIO_CHANNELS.ttsSpeak, toPlainOutlineTtsSpeakRequest(request)),
+  ttsStop: () => invoke(OUTLINE_STUDIO_CHANNELS.ttsStop),
+  ttsCapability: () => invoke(OUTLINE_STUDIO_CHANNELS.ttsCapability)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1054,7 +1147,11 @@ exposeBridgeEntries(
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
-    ['liveLinks', liveLinksAPI]
+    ['liveLinks', liveLinksAPI],
+    ['workspaceIndex', workspaceIndexAPI],
+    ['nativeOcr', nativeOcrAPI],
+    ['preflightExt', preflightExtAPI],
+    ['outlineStudio', outlineStudioAPI]
   ],
   preloadErrors,
   reportPreloadError

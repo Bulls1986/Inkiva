@@ -44,6 +44,7 @@ export interface ExternalCliRunOptions {
   signal?: AbortSignal
   useCache?: boolean
   cacheNamespace?: string
+  env?: NodeJS.ProcessEnv
 }
 
 export interface ExternalCliRunResult {
@@ -176,7 +177,7 @@ export class ExternalCliRunner {
   }
 
   private buildCacheKey(options: ExternalCliRunOptions): string {
-    return createHash('sha256')
+    const hash = createHash('sha256')
       .update(options.cacheNamespace ?? '')
       .update('\0')
       .update(options.command)
@@ -184,7 +185,15 @@ export class ExternalCliRunner {
       .update(options.args.join('\0'))
       .update('\0')
       .update(options.stdin ?? '')
-      .digest('hex')
+    if (options.env) {
+      const sortedKeys = Object.keys(options.env).sort()
+      for (const k of sortedKeys) {
+        if (k.startsWith('INKIVA_')) {
+          hash.update('\0').update(k).update('=').update(options.env[k] ?? '')
+        }
+      }
+    }
+    return hash.digest('hex')
   }
 
   private readCache(key: string): ExternalCliRunResult | undefined {
@@ -261,6 +270,7 @@ export class ExternalCliRunner {
         child = this.spawnImpl(options.command, [...options.args], {
           shell: false,
           cwd: options.cwd,
+          ...(options.env ? { env: options.env } : {}),
           stdio: ['pipe', 'pipe', 'pipe']
         })
       } catch (err) {
