@@ -35,6 +35,18 @@
       @apply-replacement="handleLanguageToolReplacement"
       @ignore-rule="handleLanguageToolIgnoreRule"
     />
+    <!-- BL-074: lazy read-only cross-file embed cards; unmounted when document has no embeds. -->
+    <editor-embed-overlay
+      v-if="embedOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :markdown="currentFile?.markdown ?? ''"
+      :blocks="embedBlocks"
+      :collapsed-map="embedCollapsedIds"
+      @open-source="embedStore.openSource"
+      @toggle-collapse="embedStore.toggleCollapsed"
+      @reload="embedStore.reloadCurrentDocument"
+    />
     <!-- BL-059: zero-noise edge hot zones for drag-adjusting the writing
          column width. Invisible at rest; a faint guide line fades in on hover.
          Hidden entirely on narrow panels (<560px) and unreachable in slideshow
@@ -564,6 +576,7 @@ import { usePreferencesStore } from '@/store/preferences'
 import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
 import { useLanguagetoolStore } from '@/store/languagetool'
+import { useEmbedStore } from '@/store/embed'
 import { useLayoutStore } from '@/store/layout'
 import { SplitScrollSyncLock } from '@/util/splitSync'
 import { useProjectStore } from '@/store/project'
@@ -594,6 +607,9 @@ const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightb
 const EditorGutterOverlay = defineAsyncComponent(() => import('./EditorGutterOverlay.vue'))
 const EditorInlineDiagnosticsOverlay = defineAsyncComponent(
   () => import('./EditorInlineDiagnosticsOverlay.vue')
+)
+const EditorEmbedOverlay = defineAsyncComponent(
+  () => import('./EditorEmbedOverlay.vue')
 )
 import { debouncedSendBufferedState } from '@/store/bufferedState'
 import { storeToRefs } from 'pinia'
@@ -801,6 +817,27 @@ const handleLanguageToolReplacement = (payload: {
 const handleLanguageToolIgnoreRule = (ruleId: string): void => {
   languagetoolStore.ignoreRule(ruleId).catch(() => {})
 }
+
+const embedStore = useEmbedStore()
+const {
+  blocks: embedBlocks,
+  collapsedIds: embedCollapsedIds,
+  hasBlocks: hasEmbedBlocks
+} = storeToRefs(embedStore)
+const embedOverlayVisible = computed(
+  () => !sourceCode.value && hasEmbedBlocks.value
+)
+
+watch(
+  () => [currentFile.value?.id, currentFile.value?.pathname, currentFile.value?.markdown] as const,
+  ([, pathname, markdown]) => {
+    embedStore.scheduleResolveForCurrentDocument({
+      sourcePath: pathname ?? null,
+      markdown: markdown ?? ''
+    })
+  },
+  { immediate: true }
+)
 
 // Use storeToRefs to extract reactive properties from the stores
 const {
@@ -6505,7 +6542,7 @@ onMounted(() => {
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
     externalDiagramRenderer: diagramCliService
-      ? (req: { type: 'd2' | 'plantuml'; source: string; refreshProbe?: boolean }) =>
+      ? (req: { type: 'd2' | 'plantuml' | 'typst'; source: string; refreshProbe?: boolean }) =>
           diagramCliService.renderExternal(req)
       : undefined,
     externalDiagramUiLabels: {
