@@ -151,12 +151,63 @@ import type {
   TypstPdfExportResponse
 } from './typstExport'
 import type {
+  LIGHTBOX_REDACT_CHANNELS,
+  LightboxRedactClearTabRequest,
+  LightboxRedactOverwriteRequest,
+  LightboxRedactOverwriteResult,
+  LightboxRedactRevertRequest,
+  LightboxRedactRevertResult
+} from './lightboxRedact'
+import type {
   CODE_RUN_CHANNELS,
   CodeRunAbortRequest,
   CodeRunExecuteRequest,
   CodeRunExecuteResult,
   CodeRunProbeResponse
 } from './codeRun'
+import type {
+  DeleteStarredViewRequest,
+  SaveStarredViewRequest,
+  SaveStarredViewResult,
+  StarredDynamicView,
+  WORKSPACE_INDEX_CHANNELS,
+  WorkspaceFrontmatterUpdateRequest,
+  WorkspaceFrontmatterUpdateResult,
+  WorkspaceIndexScanRequest,
+  WorkspaceIndexSnapshot
+} from './workspaceIndex'
+import type {
+  NATIVE_OCR_CHANNELS,
+  NativeOcrCapabilityResult,
+  NativeOcrRecognizeRequest,
+  NativeOcrRecognizeResult
+} from './nativeOcr'
+import type {
+  ClipboardHtmlConvertRequest,
+  ClipboardHtmlConvertResult,
+  CreateCleanCopyRequest,
+  CreateCleanCopyResponse,
+  InkivaRcLoadResult,
+  LocalHookRunRequest,
+  LocalHookRunResult,
+  NotebookConvertResult,
+  NotebookImportRequest,
+  PREFLIGHT_EXT_CHANNELS,
+  StripImageExifRequest,
+  StripImageExifResponse,
+  TrustedHookDirEntry
+} from './preflightExt'
+import type {
+  CompileManuscriptRequest,
+  CompileManuscriptResult,
+  GetHeatmapRequest,
+  Heatmap12WeekMatrix,
+  OUTLINE_STUDIO_CHANNELS,
+  OutlineTtsCapabilityResult,
+  OutlineTtsSpeakRequest,
+  OutlineTtsSpeakResult,
+  RecordWritingDeltaRequest
+} from './outlineStudio'
 import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
@@ -219,6 +270,8 @@ import type {
 } from './authorship'
 import type {
   PREFLIGHT_CHANNELS,
+  PreflightLoadGlossaryRequest,
+  PreflightLoadGlossaryResult,
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from './preflight'
@@ -604,6 +657,10 @@ export interface IpcInvokeChannels {
     args: [request: PreflightLocalTargetCheckRequest]
     ret: PreflightLocalTargetCheckResult
   }
+  [PREFLIGHT_CHANNELS.loadGlossary]: {
+    args: [request: PreflightLoadGlossaryRequest]
+    ret: PreflightLoadGlossaryResult
+  }
   [LINK_REFACTOR_CHANNELS.inspect]: {
     args: [request: LinkRefactorInspectRequest]
     ret: LinkRefactorInspectResult
@@ -848,6 +905,18 @@ export interface IpcInvokeChannels {
     args: [request: TypstPdfExportRequest]
     ret: TypstPdfExportResponse
   }
+  [LIGHTBOX_REDACT_CHANNELS.overwrite]: {
+    args: [request: LightboxRedactOverwriteRequest]
+    ret: LightboxRedactOverwriteResult
+  }
+  [LIGHTBOX_REDACT_CHANNELS.revert]: {
+    args: [request: LightboxRedactRevertRequest]
+    ret: LightboxRedactRevertResult
+  }
+  [LIGHTBOX_REDACT_CHANNELS.clearTab]: {
+    args: [request: LightboxRedactClearTabRequest]
+    ret: number
+  }
   [CODE_RUN_CHANNELS.probe]: {
     args: [refresh?: boolean]
     ret: CodeRunProbeResponse
@@ -859,6 +928,94 @@ export interface IpcInvokeChannels {
   [CODE_RUN_CHANNELS.abort]: {
     args: [request: CodeRunAbortRequest]
     ret: boolean
+  }
+  [WORKSPACE_INDEX_CHANNELS.scanWorkspace]: {
+    args: [request?: WorkspaceIndexScanRequest]
+    ret: WorkspaceIndexSnapshot
+  }
+  [WORKSPACE_INDEX_CHANNELS.updateFrontmatter]: {
+    args: [request: WorkspaceFrontmatterUpdateRequest]
+    ret: WorkspaceFrontmatterUpdateResult
+  }
+  [WORKSPACE_INDEX_CHANNELS.listStarredViews]: {
+    args: [workspaceRoot?: string | null]
+    ret: StarredDynamicView[]
+  }
+  [WORKSPACE_INDEX_CHANNELS.saveStarredView]: {
+    args: [request: SaveStarredViewRequest]
+    ret: SaveStarredViewResult
+  }
+  [WORKSPACE_INDEX_CHANNELS.deleteStarredView]: {
+    args: [request: DeleteStarredViewRequest]
+    ret: boolean
+  }
+  [NATIVE_OCR_CHANNELS.recognizeImage]: {
+    args: [request: NativeOcrRecognizeRequest]
+    ret: NativeOcrRecognizeResult
+  }
+  [NATIVE_OCR_CHANNELS.checkCapability]: {
+    args: []
+    ret: NativeOcrCapabilityResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.convertClipboardHtml]: {
+    args: [request: ClipboardHtmlConvertRequest]
+    ret: ClipboardHtmlConvertResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.importNotebook]: {
+    args: [request: NotebookImportRequest]
+    ret: NotebookConvertResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.stripImageExif]: {
+    args: [request: StripImageExifRequest]
+    ret: StripImageExifResponse
+  }
+  [PREFLIGHT_EXT_CHANNELS.createCleanCopy]: {
+    args: [request: CreateCleanCopyRequest]
+    ret: CreateCleanCopyResponse
+  }
+  [PREFLIGHT_EXT_CHANNELS.loadProjectRules]: {
+    args: []
+    ret: InkivaRcLoadResult
+  }
+  [PREFLIGHT_EXT_CHANNELS.listTrustedHookDirs]: {
+    args: []
+    ret: TrustedHookDirEntry[]
+  }
+  [PREFLIGHT_EXT_CHANNELS.trustHookDir]: {
+    args: []
+    ret: { ok: boolean; entry?: TrustedHookDirEntry; error?: string }
+  }
+  [PREFLIGHT_EXT_CHANNELS.revokeHookDir]: {
+    args: [dirPath?: string | null]
+    ret: boolean
+  }
+  [PREFLIGHT_EXT_CHANNELS.runLocalHook]: {
+    args: [request: LocalHookRunRequest]
+    ret: LocalHookRunResult
+  }
+  [OUTLINE_STUDIO_CHANNELS.compileManuscript]: {
+    args: [request: CompileManuscriptRequest]
+    ret: CompileManuscriptResult
+  }
+  [OUTLINE_STUDIO_CHANNELS.recordWritingDelta]: {
+    args: [request: RecordWritingDeltaRequest]
+    ret: Record<string, number>
+  }
+  [OUTLINE_STUDIO_CHANNELS.getHeatmap]: {
+    args: [request?: GetHeatmapRequest]
+    ret: Heatmap12WeekMatrix
+  }
+  [OUTLINE_STUDIO_CHANNELS.ttsSpeak]: {
+    args: [request: OutlineTtsSpeakRequest]
+    ret: OutlineTtsSpeakResult
+  }
+  [OUTLINE_STUDIO_CHANNELS.ttsStop]: {
+    args: []
+    ret: boolean
+  }
+  [OUTLINE_STUDIO_CHANNELS.ttsCapability]: {
+    args: []
+    ret: OutlineTtsCapabilityResult
   }
 }
 
