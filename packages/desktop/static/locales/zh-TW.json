@@ -1238,5 +1238,22 @@
     "clipButton": "擷取並轉為 Markdown",
     "partialImagesTitle": "部分圖片未能轉存本機",
     "partialImagesMessage": "共 {count} 張圖片保留了原始外鏈。"
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 公式命令補全",
+      "macroBadge": "巨集"
+    },
+    "symbols": {
+      "toggle": "常用符號速查",
+      "label": "常用 LaTeX 符號",
+      "categories": {
+        "greek": "希臘字母",
+        "operators": "運算符",
+        "relations": "關係",
+        "calculus": "微積分",
+        "matrices": "矩陣"
+      }
+    }
   }
 }

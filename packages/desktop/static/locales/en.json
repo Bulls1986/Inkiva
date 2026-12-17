@@ -2094,5 +2094,22 @@
     "clipButton": "Clip & Convert to Markdown",
     "partialImagesTitle": "Some images could not be downloaded",
     "partialImagesMessage": "{count} image(s) kept their original remote URLs."
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formula suggestions",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Quick Symbols",
+      "label": "Common LaTeX symbols",
+      "categories": {
+        "greek": "Greek",
+        "operators": "Operators",
+        "relations": "Relations",
+        "calculus": "Calculus",
+        "matrices": "Matrices"
+      }
+    }
   }
 }

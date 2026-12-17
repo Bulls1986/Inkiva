@@ -1238,5 +1238,22 @@
     "clipButton": "클립 및 변환",
     "partialImagesTitle": "일부 이미지를 다운로드하지 못했습니다",
     "partialImagesMessage": "{count}개의 이미지가 원본 원격 URL을 유지했습니다."
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 수식 명령 자동 완성",
+      "macroBadge": "매크로"
+    },
+    "symbols": {
+      "toggle": "자주 쓰는 기호",
+      "label": "자주 쓰는 LaTeX 기호",
+      "categories": {
+        "greek": "그리스",
+        "operators": "연산자",
+        "relations": "관계",
+        "calculus": "미적분",
+        "matrices": "행렬"
+      }
+    }
   }
 }

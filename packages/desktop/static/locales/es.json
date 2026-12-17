@@ -1238,5 +1238,22 @@
     "clipButton": "Recortar a Markdown",
     "partialImagesTitle": "Algunas imágenes no se descargaron",
     "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original."
+  },
+  "math": {
+    "suggest": {
+      "label": "Sugerencias de fórmulas LaTeX",
+      "macroBadge": "Macro"
+    },
+    "symbols": {
+      "toggle": "Símbolos rápidos",
+      "label": "Símbolos LaTeX frecuentes",
+      "categories": {
+        "greek": "Griego",
+        "operators": "Operadores",
+        "relations": "Relaciones",
+        "calculus": "Cálculo",
+        "matrices": "Matrices"
+      }
+    }
   }
 }

@@ -1238,5 +1238,22 @@
     "clipButton": "Ausschneiden & konvertieren",
     "partialImagesTitle": "Einige Bilder konnten nicht heruntergeladen werden",
     "partialImagesMessage": "{count} Bild(er) behielten ihre ursprüngliche Remote-URL."
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX-Formelvorschläge",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Schnellsymbole",
+      "label": "Häufige LaTeX-Symbole",
+      "categories": {
+        "greek": "Griechisch",
+        "operators": "Operatoren",
+        "relations": "Relationen",
+        "calculus": "Analysis",
+        "matrices": "Matrizen"
+      }
+    }
   }
 }

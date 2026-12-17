@@ -1238,5 +1238,22 @@
     "clipButton": "クリップして変換",
     "partialImagesTitle": "一部の画像を保存できませんでした",
     "partialImagesMessage": "{count} 件の画像は元のリモート URL を維持しました。"
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX 数式コマンド補完",
+      "macroBadge": "マクロ"
+    },
+    "symbols": {
+      "toggle": "よく使う記号",
+      "label": "よく使う LaTeX 記号",
+      "categories": {
+        "greek": "ギリシャ",
+        "operators": "演算子",
+        "relations": "関係",
+        "calculus": "微積分",
+        "matrices": "行列"
+      }
+    }
   }
 }

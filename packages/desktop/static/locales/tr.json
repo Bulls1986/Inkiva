@@ -1238,5 +1238,22 @@
     "clipButton": "Kırp ve Markdown’a Dönüştür",
     "partialImagesTitle": "Bazı görseller indirilemedi",
     "partialImagesMessage": "{count} görsel özgün uzak URL’sini korudu."
+  },
+  "math": {
+    "suggest": {
+      "label": "LaTeX formül önerileri",
+      "macroBadge": "Makro"
+    },
+    "symbols": {
+      "toggle": "Hızlı Semboller",
+      "label": "Yaygın LaTeX sembolleri",
+      "categories": {
+        "greek": "Yunan",
+        "operators": "İşleçler",
+        "relations": "İlişkiler",
+        "calculus": "Kalkülüs",
+        "matrices": "Matrisler"
+      }
+    }
   }
 }
