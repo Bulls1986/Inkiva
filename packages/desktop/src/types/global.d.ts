@@ -184,6 +184,12 @@ import type {
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
 import type { MarkdownEmbedAPI } from '@shared/types/embed'
+import type {
+  DiagramCliProbeRequest,
+  DiagramCliProbeResult,
+  DiagramCliRenderRequest,
+  DiagramCliRenderResponse
+} from '@shared/types/diagramCli'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -629,6 +635,11 @@ declare global {
     ): Promise<PreflightLocalTargetCheckResult>
   }
 
+  interface DiagramCliAPI {
+    probe(request: DiagramCliProbeRequest): Promise<DiagramCliProbeResult>
+    render(request: DiagramCliRenderRequest): Promise<DiagramCliRenderResponse>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -663,6 +674,7 @@ declare global {
     git: GitAPI
     languagetool: LanguageToolAPI
     preflight: PreflightAPI
+    diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     process: ProcessShim
     rgPath: string

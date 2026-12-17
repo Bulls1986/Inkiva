@@ -94,6 +94,14 @@
       :position="inlineLinkPosition"
       @select="applyInlineLinkCandidate"
     />
+    <snippet-autocomplete
+      v-if="snippetAutocompleteVisible"
+      :visible="snippetAutocompleteVisible"
+      :candidates="snippetCandidates"
+      :active-index="snippetActiveIndex"
+      :position="snippetPosition"
+      @select="applySnippetCandidate"
+    />
     <citation-overlay
       v-if="citationStore.enabled"
       ref="citationOverlayRef"
@@ -587,6 +595,12 @@ import {
 import type { NavigationLocation } from '@/services/navigation/navigationHistory'
 import type { ParsedLineColumn } from './GotoLineDialog.vue'
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import { Context } from '@inkiva/kernel'
+import {
+  DIAGRAM_CLI_SERVICE_NAME,
+  diagramCliPlugin,
+  type DiagramCliService
+} from '@/services/diagramCli/diagramCliPlugin'
 const GotoLineDialog = defineAsyncComponent(() => import('./GotoLineDialog.vue'))
 const AiPasteCleanToast = defineAsyncComponent(() => import('./AiPasteCleanToast.vue'))
 const ImageLightbox = defineAsyncComponent(() => import('../lightbox/ImageLightbox.vue'))
@@ -621,6 +635,7 @@ import {
 import { BACKGROUND_PRIORITY, BackgroundTaskScheduler } from '@/util/backgroundScheduler'
 import { LinkCompletionSession } from '@/services/linkCompletion'
 const InlineLinkAutocomplete = defineAsyncComponent(() => import('./InlineLinkAutocomplete.vue'))
+const SnippetAutocomplete = defineAsyncComponent(() => import('./SnippetAutocomplete.vue'))
 const CitationOverlay = defineAsyncComponent(() => import('./CitationOverlay.vue'))
 import { useCitationStore } from '@/store/citation'
 import type { CitationSelectionPayload } from './CitationOverlay.vue'
@@ -631,6 +646,16 @@ import {
   type InlineLinkCandidate,
   type InlineLinkContext
 } from '@/services/inlineLinkAutocomplete'
+import {
+  detectSnippetQuery,
+  expandSnippetTemplate
+} from '@shared/snippets/snippetEngine'
+import { transformSelectedText } from '@shared/snippets/textTransform'
+import type {
+  CustomSnippet,
+  SnippetQueryMatch,
+  TextTransformKind
+} from '@shared/types/snippets'
 import {
   detectLatexCompletionContext,
   shouldProbeLatexCompletion,
@@ -755,6 +780,12 @@ const gitGutterOverlayVisible = computed(
     gitActiveHunks.value.length > 0
 )
 
+const diagramCliKernelCtx = new Context()
+diagramCliKernelCtx.plugin(diagramCliPlugin, {
+  isOffline: () => Boolean(preferencesStore.blockRemoteImages),
+  hasPlantumlServer: () => Boolean((preferencesStore.plantumlServer || '').trim())
+})
+const diagramCliService = diagramCliKernelCtx.get<DiagramCliService>(DIAGRAM_CLI_SERVICE_NAME)
 const languagetoolStore = useLanguagetoolStore()
 const {
   enabled: languagetoolEnabled,
@@ -1111,6 +1142,127 @@ const handleInlineLinkKeydown = (event: KeyboardEvent): void => {
     event.preventDefault()
     event.stopPropagation()
     closeInlineLinkAutocomplete()
+  }
+}
+
+const snippetAutocompleteVisible = ref(false)
+const snippetCandidates = ref<CustomSnippet[]>([])
+const snippetActiveIndex = ref(0)
+const snippetPosition = ref({ left: 0, top: 0 })
+let activeSnippetMatch: SnippetQueryMatch | null = null
+let activeSnippetEndOffset = 0
+let snippetDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+const closeSnippetAutocomplete = (): void => {
+  if (
+    !snippetAutocompleteVisible.value &&
+    snippetCandidates.value.length === 0 &&
+    !activeSnippetMatch &&
+    snippetDebounceTimer === null
+  ) {
+    return
+  }
+  if (snippetDebounceTimer !== null) {
+    clearTimeout(snippetDebounceTimer)
+    snippetDebounceTimer = null
+  }
+  snippetAutocompleteVisible.value = false
+  snippetCandidates.value = []
+  snippetActiveIndex.value = 0
+  activeSnippetMatch = null
+  activeSnippetEndOffset = 0
+}
+
+const applySnippetCandidate = (snippet: CustomSnippet): void => {
+  const match = activeSnippetMatch
+  const instance = editor.value
+  if (!match || !instance || currentFile.value?.isReadOnly) {
+    closeSnippetAutocomplete()
+    return
+  }
+  const sel = instance.getSelection() as {
+    start?: { offset?: number }
+  } | null
+  const endOffset = typeof sel?.start?.offset === 'number' ? sel.start.offset : activeSnippetEndOffset
+  const expanded = expandSnippetTemplate(snippet.template)
+  instance.insertSnippetText(match.replaceStartOffset, endOffset, expanded.text, expanded.cursorOffset)
+  closeSnippetAutocomplete()
+}
+
+const scheduleSnippetAutocomplete = (changes: unknown): void => {
+  if (preferencesStore.customSnippets.length === 0) {
+    closeSnippetAutocomplete()
+    return
+  }
+  if (currentFile.value?.isReadOnly || sourceCode.value || inlineLinkVisible.value) {
+    closeSnippetAutocomplete()
+    return
+  }
+  const sel = changes as {
+    start?: { block?: { text?: string }; offset?: number }
+    end?: { offset?: number }
+  } | null
+  const text = sel?.start?.block?.text
+  const startOffset = sel?.start?.offset
+  const endOffset = sel?.end?.offset
+  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
+    closeSnippetAutocomplete()
+    return
+  }
+
+  const runProbe = () => {
+    const match = detectSnippetQuery(text.slice(0, startOffset), preferencesStore.customSnippets)
+    if (!match) {
+      closeSnippetAutocomplete()
+      return
+    }
+    const domSel = window.getSelection?.()
+    if (domSel && domSel.rangeCount > 0) {
+      const rect = domSel.getRangeAt(0).getBoundingClientRect()
+      if (rect && (rect.left > 0 || rect.bottom > 0)) {
+        snippetPosition.value = {
+          left: Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 312)),
+          top: Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 256))
+        }
+      }
+    }
+    activeSnippetMatch = match
+    activeSnippetEndOffset = startOffset
+    snippetCandidates.value = match.matches
+    snippetActiveIndex.value = 0
+    snippetAutocompleteVisible.value = true
+  }
+
+  if (snippetDebounceTimer !== null) {
+    clearTimeout(snippetDebounceTimer)
+  }
+  snippetDebounceTimer = setTimeout(() => {
+    snippetDebounceTimer = null
+    runProbe()
+  }, 80)
+}
+
+const handleSnippetKeydown = (event: KeyboardEvent): void => {
+  if (!snippetAutocompleteVisible.value || snippetCandidates.value.length === 0) return
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    event.stopPropagation()
+    snippetActiveIndex.value = (snippetActiveIndex.value + 1) % snippetCandidates.value.length
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    event.stopPropagation()
+    snippetActiveIndex.value =
+      (snippetActiveIndex.value - 1 + snippetCandidates.value.length) %
+      snippetCandidates.value.length
+  } else if (event.key === 'Enter' || event.key === 'Tab') {
+    event.preventDefault()
+    event.stopPropagation()
+    const chosen = snippetCandidates.value[snippetActiveIndex.value]
+    if (chosen) applySnippetCandidate(chosen)
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeSnippetAutocomplete()
   }
 }
 
@@ -4167,6 +4319,37 @@ const handleRenumberFootnotes = () => {
   }
 }
 
+const TRANSFORM_LABEL_KEYS: Record<TextTransformKind, string> = {
+  uppercase: 'editor.textTransform.uppercase',
+  lowercase: 'editor.textTransform.lowercase',
+  'title-case': 'editor.textTransform.titleCase',
+  'sentence-case': 'editor.textTransform.sentenceCase',
+  'merge-lines': 'editor.textTransform.mergeLines',
+  'smart-quotes': 'editor.textTransform.smartQuotes',
+  'cjk-fullwidth': 'editor.textTransform.cjkFullwidth',
+  'cjk-halfwidth': 'editor.textTransform.cjkHalfwidth'
+}
+
+const handleTransformText = (kind: unknown) => {
+  if (sourceCode.value || !editor.value || currentFile.value?.isReadOnly) {
+    return
+  }
+  const transformKind = kind as TextTransformKind
+  if (!TRANSFORM_LABEL_KEYS[transformKind]) {
+    return
+  }
+  const applied = editor.value.transformSelectedText((text: string) =>
+    transformSelectedText(text, transformKind)
+  )
+  if (applied) {
+    bus.emit('editor:transform-text-feedback', {
+      label: t('editor.textTransform.feedback', {
+        action: t(TRANSFORM_LABEL_KEYS[transformKind])
+      })
+    })
+  }
+}
+
 const handleFormatCjkMarkdown = () => {
   if (sourceCode.value || !editor.value) {
     return
@@ -6358,6 +6541,21 @@ onMounted(() => {
     autoNumberingHeadings: editorAutoNumberingHeadings.value === true,
     sequenceTheme: sequenceTheme.value,
     plantumlServer: preferencesStore.plantumlServer,
+    externalDiagramRenderer: diagramCliService
+      ? (req: { type: 'd2' | 'plantuml'; source: string; refreshProbe?: boolean }) =>
+          diagramCliService.renderExternal(req)
+      : undefined,
+    externalDiagramUiLabels: {
+      cliMissingHint: (cli: string) => t('diagram.cliMissing', { cli }),
+      installGuide: t('diagram.installGuide'),
+      recheck: t('diagram.recheck'),
+      rechecking: t('diagram.rechecking'),
+      compileFailed: (cli: string) => t('diagram.compileFailed', { cli }),
+      stderrDetailsTitle: t('diagram.stderr')
+    },
+    openExternalUrl: (url: string) => {
+      window.electron.shell.openExternal(url)
+    },
     spellcheckEnabled: spellcheckerEnabled.value,
     spellcheckHideMarks: spellcheckerNoUnderline.value,
     readOnly: Boolean(currentFile.value?.isReadOnly),
@@ -6586,6 +6784,7 @@ onMounted(() => {
   registerBusHandler('redo', handleRedo)
   registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
   registerBusHandler('formatCjkMarkdown', handleFormatCjkMarkdown)
+  registerBusHandler('editor:transform-text', handleTransformText)
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)
@@ -6934,6 +7133,7 @@ onMounted(() => {
 
     selectionChange.value = changes
     scheduleInlineLinkAutocomplete(changes)
+    scheduleSnippetAutocomplete(changes)
     if (citationStore.enabled) {
       citationOverlayRef.value?.handleSelectionChange(changes)
     }
@@ -6949,6 +7149,7 @@ onMounted(() => {
 
   document.addEventListener('keyup', keyup)
   editorRef.value?.addEventListener('keydown', handleInlineLinkKeydown, true)
+  editorRef.value?.addEventListener('keydown', handleSnippetKeydown, true)
   editorRef.value?.addEventListener('keydown', handleLatexCompletionKeydown, true)
 
   setEditorWidth(editorLineWidth.value)
@@ -6995,8 +7196,10 @@ onBeforeUnmount(() => {
   }
   editorRef.value?.removeEventListener('paste', handlePassiveAiPasteCheck, true)
   editorRef.value?.removeEventListener('keydown', handleInlineLinkKeydown, true)
+  editorRef.value?.removeEventListener('keydown', handleSnippetKeydown, true)
   editorRef.value?.removeEventListener('keydown', handleLatexCompletionKeydown, true)
   closeInlineLinkAutocomplete()
+  closeSnippetAutocomplete()
   closeLatexCompletion()
   disposePasteCleaner?.()
   disposePasteCleaner = null

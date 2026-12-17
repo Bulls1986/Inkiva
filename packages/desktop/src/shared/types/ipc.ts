@@ -47,6 +47,7 @@ import type {
 } from './citation'
 import type { BufferedState as BufferedStateType } from './bufferedState'
 import type { RecoveryCenterState, RecoveryOpenResult, RecoveryReplaceResult } from './recovery'
+import type { TextTransformKind } from './snippets'
 import type {
   CollapseHeadingRecordPayload,
   CollapseStateRecordPayload
@@ -124,6 +125,13 @@ import type {
   WebClipperRequest,
   WebClipperResult
 } from './webClipper'
+import type {
+  DIAGRAM_CLI_CHANNELS,
+  DiagramCliProbeRequest,
+  DiagramCliProbeResult,
+  DiagramCliRenderRequest,
+  DiagramCliRenderResponse
+} from './diagramCli'
 import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
@@ -701,6 +709,14 @@ export interface IpcInvokeChannels {
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
   [TAGS_TASKS_CHANNELS.scan]: { args: [request: TagsTasksScanRequest]; ret: TagsTasksScanResult }
   [TAGS_TASKS_CHANNELS.toggleTask]: { args: [request: TaskToggleRequest]; ret: TaskToggleResult }
+  [DIAGRAM_CLI_CHANNELS.probe]: {
+    args: [request: DiagramCliProbeRequest]
+    ret: DiagramCliProbeResult
+  }
+  [DIAGRAM_CLI_CHANNELS.render]: {
+    args: [request: DiagramCliRenderRequest]
+    ret: DiagramCliRenderResponse
+  }
 }
 
 // =================================================================
@@ -890,6 +906,7 @@ export interface IpcMainEventChannels {
   'mt::cm-copy-as-rich': []
   'mt::cm-insert-paragraph': [direction: 'before' | 'after']
   'mt::cm-paste-as-plain-text': []
+  'mt::cm-transform-text': [kind: TextTransformKind]
   'mt::current-language': [language: string]
   'mt::editor-ask-file-save': []
   'mt::editor-ask-file-save-as': []

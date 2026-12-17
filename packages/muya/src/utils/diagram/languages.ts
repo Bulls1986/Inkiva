@@ -9,6 +9,7 @@
 export const DIAGRAM_LANGUAGES = [
     'mermaid',
     'plantuml',
+    'd2',
     'vega-lite',
     'flowchart',
     'sequence',
