@@ -103,13 +103,14 @@ onBeforeUnmount(() => {
 .sf-body { padding: 0 18px 16px; }
 .sf-path, .sf-note { border-radius: var(--radius-md); padding: 7px 10px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 .sf-path {
-  font: 11.5px/1.4 var(--font-family-mono); background: var(--surface-chrome);
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px; line-height: 1.4; background: var(--surface-chrome);
   border: 1px solid var(--border-subtle); color: var(--text-secondary); justify-content: space-between;
 }
 .sf-path span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sf-path b { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; flex-shrink: 0; background: var(--color-danger-soft); color: var(--color-danger-text); }
 .sf-note { margin-top: 10px; background: var(--color-success-soft); color: var(--color-success-text); }
-.sf-card footer { background: var(--surface-chrome); border-top: 1px solid var(--border-subtle); align-items: center; justify-content: space-between; }
+.sf-card footer { background: var(--surface-chrome); border-top: 1px solid var(--border-subtle); align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .sf-card footer div { display: flex; gap: 8px; }
 .sf-card button {
   height: 30px; padding: 0 13px; border-radius: var(--radius-md); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;

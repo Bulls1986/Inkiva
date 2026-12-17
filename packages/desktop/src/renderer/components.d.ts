@@ -15,7 +15,6 @@ declare module 'vue' {
     AgentsLintPanel: typeof import('./src/components/agentsLint/AgentsLintPanel.vue')['default']
     AiPasteCleanToast: typeof import('./src/components/editorWithTabs/AiPasteCleanToast.vue')['default']
     AssetsRenameDialog: typeof import('./src/components/rename/AssetsRenameDialog.vue')['default']
-    AutosaveFailureBanner: typeof import('./src/components/editorWithTabs/AutosaveFailureBanner.vue')['default']
     BatchExportDialog: typeof import('./src/components/batchExport/BatchExportDialog.vue')['default']
     BatchReplaceConfirmModal: typeof import('./src/components/sideBar/BatchReplaceConfirmModal.vue')['default']
     CommandPalette: typeof import('./src/components/commandPalette/index.vue')['default']

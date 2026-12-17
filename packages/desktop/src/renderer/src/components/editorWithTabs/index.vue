@@ -28,7 +28,38 @@
         :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
-        <autosave-failure-banner />
+        <div
+          v-if="autosaveFailureBanner"
+          class="remote-image-banner as-fail"
+          data-testid="autosave-failure-banner"
+          role="alert"
+        >
+          <div class="remote-image-banner__main">
+            <span class="as-fail__i" aria-hidden="true">!</span>
+            <div>
+              <b>{{ t(getAutosaveBannerKey(autosaveFailureBanner.code)) }}</b>
+              <span class="as-fail__s">{{ t('saveFailure.autosaveBannerSub') }}</span>
+            </div>
+          </div>
+          <div class="remote-image-banner__actions">
+            <button
+              type="button"
+              class="remote-image-banner__btn as-fail__cta"
+              data-testid="autosave-banner-save-as-btn"
+              @click="editorStore.FILE_SAVE_AS(autosaveFailureBanner.tabId)"
+            >
+              {{ t('saveFailure.saveAs') }}
+            </button>
+            <button
+              type="button"
+              class="remote-image-banner__btn remote-image-banner__btn--secondary"
+              data-testid="autosave-banner-retry-btn"
+              @click="editorStore.RETRY_SAVE_TAB(autosaveFailureBanner.tabId)"
+            >
+              {{ t('saveFailure.retry') }}
+            </button>
+          </div>
+        </div>
         <div
           v-if="showOsReadOnlyInterceptBar"
           class="remote-image-banner os-ro-intercept-bar"
@@ -257,7 +288,7 @@ import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPer
 import Editor from './editor.vue'
 import TabNotifications from './notifications.vue'
 import SplitDocumentPane from './splitDocumentPane.vue'
-import AutosaveFailureBanner from './AutosaveFailureBanner.vue'
+import { getAutosaveBannerKey } from '@/util/saveRecovery'
 import { storeToRefs } from 'pinia'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
@@ -306,11 +337,20 @@ const {
   tabs,
   tabLifecycle,
   readOnlyBlockedHintTabId,
+  autosavePausedByTabId,
+  saveFailureByTabId,
   blockedRemoteImagesByTab,
   temporarilyAllowedRemoteImageTabs,
   dismissedRemoteImageBannerByTab
 } = storeToRefs(editorStore)
 const { blockRemoteImages } = storeToRefs(preferencesStore)
+
+const autosaveFailureBanner = computed(() => {
+  const file = currentFile.value
+  return file && !file.isSaved && autosavePausedByTabId.value[file.id]
+    ? saveFailureByTabId.value[file.id] ?? null
+    : null
+})
 
 const showOsReadOnlyInterceptBar = computed(() =>
   Boolean(
@@ -1162,4 +1202,13 @@ const activateSecondary = (): void => {
   white-space: nowrap;
 }
 .os-ro-intercept-sec:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.as-fail { background: var(--color-danger-soft); border-left: 3px solid var(--color-danger); }
+.as-fail__i {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--color-danger); color: #fff; font: 700 12px/1 sans-serif;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.as-fail b { color: var(--color-danger-text); font-weight: 500; }
+.as-fail__s { color: var(--text-secondary); font-size: 11.5px; margin-left: 6px; }
+.as-fail__cta { background: var(--color-danger); border: 1px solid var(--color-danger); color: #fff; }
+.as-fail__cta:hover { filter: brightness(0.95); }
 </style>

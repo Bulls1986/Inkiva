@@ -605,12 +605,11 @@ describe('BL-058 store integration: OS read-only guards & zero-data-loss save re
 })
 
 describe('BL-058 UI components, safety boundaries, and 10-language i18n completeness', () => {
-  it('wires status bar OS read-only badge/intercept bar, top autosave banner, and recovery modal without hardcoded CJK or privilege escalation', () => {
+  it('wires status bar OS read-only badge, top intercept bar, inline autosave banner, and recovery modal without hardcoded CJK or privilege escalation', () => {
     const statusBar = readDesktop('src/renderer/src/components/statusBar/EditorStatusBar.vue')
     const tabs = readDesktop('src/renderer/src/components/editorWithTabs/tabs.vue')
     const editorWithTabs = readDesktop('src/renderer/src/components/editorWithTabs/index.vue')
     const appVue = readDesktop('src/renderer/src/pages/app.vue')
-    const banner = readDesktop('src/renderer/src/components/editorWithTabs/AutosaveFailureBanner.vue')
     const modal = readDesktop('src/renderer/src/components/editorWithTabs/SaveFailureRecoveryModal.vue')
     const saveRecoveryTs = readDesktop('src/renderer/src/util/saveRecovery.ts')
 
@@ -619,26 +618,29 @@ describe('BL-058 UI components, safety boundaries, and 10-language i18n complete
     expect(statusBar).not.toContain('os-ro-intercept-bar')
     expect(statusBar).toContain('statusbar-save-error-pill')
     expect(tabs).toContain('os-readonly')
-    expect(editorWithTabs).toContain('AutosaveFailureBanner')
+    expect(editorWithTabs).not.toContain('AutosaveFailureBanner')
+    expect(editorWithTabs).toContain('autosave-failure-banner')
+    expect(editorWithTabs).toContain('autosave-banner-save-as-btn')
+    expect(editorWithTabs).toContain('autosave-banner-retry-btn')
+    expect(editorWithTabs).toContain('.as-fail')
     expect(editorWithTabs).toContain('os-ro-intercept-bar')
     expect(editorWithTabs).toContain('os-readonly-intercept-bar')
     expect(editorWithTabs).toContain('os-readonly-save-as-btn')
     expect(editorWithTabs).toContain('os-readonly-edit-memory-btn')
     expect(appVue).toContain('SaveFailureRecoveryModal')
-    expect(banner).toContain('autosave-failure-banner')
-    expect(banner).toContain('autosave-banner-save-as-btn')
-    expect(banner).toContain('autosave-banner-retry-btn')
     expect(modal).toContain('save-failure-recovery-modal')
     expect(modal).toContain('tabindex="-1"')
     expect(modal).toContain("window.addEventListener('keydown'")
     expect(modal).toContain("window.removeEventListener('keydown'")
     expect(modal).toContain('.focus()')
+    expect(modal).toContain('ui-monospace')
+    expect(modal).toContain('flex-wrap: wrap')
     expect(modal).toContain('save-failure-save-as-btn')
     expect(modal).toContain('save-failure-retry-btn')
     expect(modal).toContain('save-failure-cancel-btn')
 
     // Zero hardcoded CJK and zero privilege escalation / chmod / attrib calls
-    for (const source of [statusBar, tabs, banner, modal, saveRecoveryTs]) {
+    for (const source of [statusBar, tabs, modal, saveRecoveryTs]) {
       expect(source).not.toMatch(/[\u4e00-\u9fff]/)
       expect(source).not.toMatch(/\b(chmod|attrib|sudo|runas)\b/i)
     }
