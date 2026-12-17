@@ -76,6 +76,17 @@
     <import-modal />
     <batch-replace-confirm-modal />
     <save-failure-recovery-modal />
+    <document-encryption-modal
+      v-if="encryptionModalOpen"
+      ref="encryptionModalRef"
+      :mode="encryptionModalMode"
+      :filename="encryptionModalFilename"
+      :submitting="encryptionModalSubmitting"
+      :server-error="encryptionModalError"
+      @close="closeEncryptionModal"
+      @close-tab="handleEncryptionCloseTab"
+      @submit="handleEncryptionSubmit"
+    />
     <history-diff-dialog
       v-if="diffDialogState && diffDialogState.entry && diffDialogState.snapshot"
       :mode="diffDialogState.mode"
@@ -146,6 +157,7 @@ import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 import EditorStatusBar from '@/components/statusBar/EditorStatusBar.vue'
 import SaveFailureRecoveryModal from '@/components/editorWithTabs/SaveFailureRecoveryModal.vue'
 import bus from '@/bus'
+import notice from '@/services/notification'
 import { DEFAULT_STYLE } from '@/config'
 import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'
 import { useI18n } from 'vue-i18n'
@@ -237,6 +249,156 @@ const AgentsLintPanel = defineAsyncComponent(
 const ContextBundleDrawer = defineAsyncComponent(
   () => import('@/components/contextBundle/ContextBundleDrawer.vue')
 )
+const DocumentEncryptionModal = defineAsyncComponent(
+  () => import('@/components/encryption/DocumentEncryptionModal.vue')
+)
+import type { EncryptionModalMode } from '@/components/encryption/DocumentEncryptionModal.vue'
+
+const encryptionModalOpen = ref(false)
+const encryptionModalMode = ref<EncryptionModalMode>('encrypt')
+const encryptionModalTabId = ref<string | null>(null)
+const encryptionModalSubmitting = ref(false)
+const encryptionModalError = ref('')
+const encryptionModalRef = ref<{ focusPrimaryInput?: () => void } | null>(null)
+const dismissedUnlockTabIds = ref<Set<string>>(new Set())
+
+const encryptionModalFilename = computed(() => {
+  const tab = editorStore.tabs.find((item) => item.id === encryptionModalTabId.value) ?? editorStore.currentFile
+  return tab?.filename ?? ''
+})
+
+const openEncryptionModal = (payload: { mode: EncryptionModalMode; tabId?: string }): void => {
+  const tab =
+    (payload.tabId ? editorStore.tabs.find((item) => item.id === payload.tabId) : null) ??
+    editorStore.currentFile
+  if (!tab) return
+  let resolvedMode = payload.mode
+  if (tab.isEncrypted) {
+    if (tab.isLocked) {
+      resolvedMode = 'unlock'
+    } else if (resolvedMode === 'encrypt' || resolvedMode === 'unlock') {
+      resolvedMode = 'change'
+    }
+  } else if (resolvedMode !== 'encrypt') {
+    resolvedMode = 'encrypt'
+  }
+  encryptionModalMode.value = resolvedMode
+  encryptionModalTabId.value = tab.id
+  encryptionModalError.value = ''
+  encryptionModalSubmitting.value = false
+  encryptionModalOpen.value = true
+}
+
+const closeEncryptionModal = (): void => {
+  if (encryptionModalMode.value === 'unlock' && encryptionModalTabId.value) {
+    dismissedUnlockTabIds.value.add(encryptionModalTabId.value)
+  }
+  encryptionModalOpen.value = false
+  encryptionModalError.value = ''
+  encryptionModalSubmitting.value = false
+}
+
+const handleEncryptionCloseTab = (): void => {
+  const tab = editorStore.tabs.find((item) => item.id === encryptionModalTabId.value) ?? editorStore.currentFile
+  encryptionModalOpen.value = false
+  encryptionModalError.value = ''
+  if (tab) {
+    editorStore.CLOSE_TAB(tab)
+  }
+}
+
+const handleEncryptionLockNow = (): void => {
+  editorStore.LOCK_ENCRYPTED_TAB().catch(() => undefined)
+}
+
+const handleEncryptionSubmit = async (payload: {
+  mode: EncryptionModalMode
+  password?: string
+  currentPassword?: string
+  newPassword?: string
+}): Promise<void> => {
+  const tabId = encryptionModalTabId.value ?? editorStore.currentFile?.id
+  if (!tabId) return
+  encryptionModalSubmitting.value = true
+  encryptionModalError.value = ''
+  try {
+    if (payload.mode === 'encrypt') {
+      const res = await editorStore.ENCRYPT_TAB(tabId, payload.newPassword ?? '')
+      if (res.ok) {
+        encryptionModalOpen.value = false
+        notice.notify({
+          title: t('encryption.encryptSuccessTitle'),
+          message: t('encryption.encryptSuccessMessage'),
+          type: 'info',
+          time: 4000,
+          showConfirm: false
+        })
+      } else if (!res.canceled) {
+        encryptionModalError.value = res.message || t('encryption.operationFailed')
+      } else {
+        encryptionModalOpen.value = false
+      }
+      return
+    }
+    if (payload.mode === 'unlock') {
+      const res = await editorStore.UNLOCK_TAB(tabId, payload.password ?? '')
+      if (res.ok) {
+        dismissedUnlockTabIds.value.delete(tabId)
+        encryptionModalOpen.value = false
+      } else {
+        encryptionModalError.value =
+          res.reason === 'wrong-password'
+            ? t('encryption.wrongPassword')
+            : res.message || t('encryption.operationFailed')
+        encryptionModalRef.value?.focusPrimaryInput?.()
+      }
+      return
+    }
+    if (payload.mode === 'change') {
+      const res = await editorStore.CHANGE_TAB_PASSWORD(
+        tabId,
+        payload.currentPassword ?? '',
+        payload.newPassword ?? ''
+      )
+      if (res.ok) {
+        encryptionModalOpen.value = false
+        notice.notify({
+          title: t('encryption.changeSuccessTitle'),
+          message: t('encryption.changeSuccessMessage'),
+          type: 'info',
+          time: 4000,
+          showConfirm: false
+        })
+      } else {
+        encryptionModalError.value =
+          res.reason === 'wrong-password'
+            ? t('encryption.wrongPassword')
+            : res.message || t('encryption.operationFailed')
+      }
+      return
+    }
+    if (payload.mode === 'decrypt') {
+      const res = await editorStore.REMOVE_TAB_ENCRYPTION(tabId, payload.currentPassword ?? '')
+      if (res.ok) {
+        encryptionModalOpen.value = false
+        notice.notify({
+          title: t('encryption.decryptSuccessTitle'),
+          message: t('encryption.decryptSuccessMessage'),
+          type: 'info',
+          time: 4000,
+          showConfirm: false
+        })
+      } else {
+        encryptionModalError.value =
+          res.reason === 'wrong-password'
+            ? t('encryption.wrongPassword')
+            : res.message || t('encryption.operationFailed')
+      }
+    }
+  } finally {
+    encryptionModalSubmitting.value = false
+  }
+}
 
 const showContextBundleDrawer = ref(false)
 let disposeDocumentExportProgress: (() => void) | null = null
@@ -503,6 +665,19 @@ onMounted(async () => {
   notificationStore.listenForNotification()
   bus.on('export-document', handleExportDocument)
   bus.on('export-again', handleDocumentExportAgain)
+  bus.on('encryption:open-modal', openEncryptionModal)
+  bus.on('encryption:lock-now', handleEncryptionLockNow)
+  watch(
+    () => [editorStore.currentFile?.id, editorStore.currentFile?.isEncrypted, editorStore.currentFile?.isLocked] as const,
+    ([id, isEncrypted, isLocked]) => {
+      if (id && isEncrypted && isLocked && !dismissedUnlockTabIds.value.has(id)) {
+        openEncryptionModal({ mode: 'unlock', tabId: id })
+      } else if (id && (!isEncrypted || !isLocked)) {
+        dismissedUnlockTabIds.value.delete(id)
+      }
+    },
+    { immediate: true }
+  )
   disposeDocumentExportProgress =
     window.documentExport?.onProgress((progress) => {
       documentExportController.onProgress(progress)
@@ -664,6 +839,8 @@ onBeforeUnmount(() => {
   bus.off('file-changed', handleReviewFileChanged)
   bus.off('export-document', handleExportDocument)
   bus.off('export-again', handleDocumentExportAgain)
+  bus.off('encryption:open-modal', openEncryptionModal)
+  bus.off('encryption:lock-now', handleEncryptionLockNow)
   bus.off('open-preflight', handleOpenPreflight)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null

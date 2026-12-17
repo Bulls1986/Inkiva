@@ -179,6 +179,30 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.encrypt-document',
+    execute: async() => {
+      bus.emit('encryption:open-modal', { mode: 'encrypt' })
+    }
+  },
+  {
+    id: 'file.lock-document',
+    execute: async() => {
+      bus.emit('encryption:lock-now')
+    }
+  },
+  {
+    id: 'file.change-document-password',
+    execute: async() => {
+      bus.emit('encryption:open-modal', { mode: 'change' })
+    }
+  },
+  {
+    id: 'file.remove-document-encryption',
+    execute: async() => {
+      bus.emit('encryption:open-modal', { mode: 'decrypt' })
+    }
+  },
+  {
     id: 'file.export-file',
     subcommands: [
       {

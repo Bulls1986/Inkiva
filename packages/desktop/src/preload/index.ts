@@ -140,6 +140,19 @@ import {
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
 } from '@shared/types/languagetool'
+import {
+  ENCRYPTION_CHANNELS,
+  toPlainChangePasswordRequest,
+  toPlainEncryptDocumentRequest,
+  toPlainLockDocumentRequest,
+  toPlainRemoveEncryptionRequest,
+  toPlainUnlockDocumentRequest,
+  type ChangePasswordRequest,
+  type EncryptDocumentRequest,
+  type LockDocumentRequest,
+  type RemoveEncryptionRequest,
+  type UnlockDocumentRequest
+} from '@shared/types/encryption'
 import type { ImageExportRequest } from '@shared/types/imageExport'
 import {
   IMAGE_LOCALIZE_CHANNELS,
@@ -774,6 +787,19 @@ const languagetoolAPI = {
     invoke(LANGUAGETOOL_CHANNELS.testConnection, request)
 }
 
+const documentEncryptionAPI = {
+  encryptDocument: (request: EncryptDocumentRequest) =>
+    invoke(ENCRYPTION_CHANNELS.encrypt, toPlainEncryptDocumentRequest(request)),
+  unlockDocument: (request: UnlockDocumentRequest) =>
+    invoke(ENCRYPTION_CHANNELS.unlock, toPlainUnlockDocumentRequest(request)),
+  changePassword: (request: ChangePasswordRequest) =>
+    invoke(ENCRYPTION_CHANNELS.changePassword, toPlainChangePasswordRequest(request)),
+  removeEncryption: (request: RemoveEncryptionRequest) =>
+    invoke(ENCRYPTION_CHANNELS.removeEncryption, toPlainRemoveEncryptionRequest(request)),
+  lockDocument: (request: LockDocumentRequest) =>
+    invoke(ENCRYPTION_CHANNELS.lock, toPlainLockDocumentRequest(request))
+}
+
 const preflightAPI = {
   checkLocalTargets: (request: PreflightLocalTargetCheckRequest) =>
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
@@ -895,10 +921,11 @@ exposeBridgeEntries(
     ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
+    ['languagetool', languagetoolAPI],
+    ['documentEncryption', documentEncryptionAPI],
     ['preflight', preflightAPI],
     ['diagramCli', diagramCliAPI],
-    ['typstExport', typstExportAPI],
-    ['languagetool', languagetoolAPI]
+    ['typstExport', typstExportAPI]
   ],
   preloadErrors,
   reportPreloadError

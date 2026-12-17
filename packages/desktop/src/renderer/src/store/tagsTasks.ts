@@ -189,13 +189,20 @@ export const useTagsTasksStore = defineStore('tagsTasks', () => {
   })
 
   const collectCurrentWindowOpenTabs = (): TagsTasksOpenTabInput[] => {
+    const encryptedByTabId = new Map(
+      (editorStore.tabs ?? []).map((tab) => [tab.id, Boolean(tab.isEncrypted)])
+    )
     if (typeof editorStore.GET_OPEN_TABS_FOR_BATCH_REPLACE === 'function') {
-      return editorStore.GET_OPEN_TABS_FOR_BATCH_REPLACE().map((tab) => ({
-        tabId: tab.tabId,
-        pathname: tab.pathname,
-        markdown: tab.markdown,
-        isSaved: tab.isSaved
-      }))
+      return editorStore.GET_OPEN_TABS_FOR_BATCH_REPLACE().map((tab) => {
+        const isEncrypted = encryptedByTabId.get(tab.tabId) === true
+        return {
+          tabId: tab.tabId,
+          pathname: tab.pathname,
+          markdown: isEncrypted ? '' : tab.markdown,
+          isSaved: isEncrypted ? true : tab.isSaved,
+          ...(isEncrypted ? { isEncrypted: true } : {})
+        }
+      })
     }
     return []
   }

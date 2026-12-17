@@ -35,6 +35,10 @@
       "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
       "clipWebPage": "웹 페이지 클립…",
       "preflightCheck": "게시 전 프리플라이트 검사…",
+      "encryptDocument": "문서 암호화…",
+      "lockDocument": "지금 잠그기",
+      "changePassword": "문서 비밀번호 변경…",
+      "removeEncryption": "암호화 제거…",
       "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
@@ -921,6 +925,10 @@
       "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
       "clipWebPage": "파일: 웹 페이지를 Markdown으로 클립…",
       "preflightCheck": "파일: 게시 전 프리플라이트 검사",
+      "encryptDocument": "File: Encrypt Document…",
+      "lockDocument": "File: Lock Encrypted Document Now",
+      "changeDocumentPassword": "File: Change Document Password…",
+      "removeDocumentEncryption": "File: Remove Document Encryption…",
       "exportFileTypstPdf": "PDF (Typst)로 내보내기"
     },
     "edit": {
@@ -1478,6 +1486,55 @@
       "copy": "인용 복사",
       "copied": "복사됨",
       "openDoi": "DOI 열기"
+    }
+  },
+  "encryption": {
+    "menu": {
+      "encrypt": "Encrypt Document…",
+      "lockNow": "Lock Now",
+      "changePassword": "Change Document Password…",
+      "decrypt": "Remove Encryption…"
+    },
+    "encryptTitle": "Encrypt Document",
+    "changeTitle": "Change Document Password",
+    "decryptTitle": "Remove Encryption",
+    "unlockTitle": "Unlock Encrypted Document",
+    "warningIrreversible": "Offline local encryption has no cloud recovery. Forgotten passwords mean permanent data loss; encrypted documents never write plaintext Local History snapshots.",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter document password",
+    "currentPasswordLabel": "Current Password",
+    "currentPasswordPlaceholder": "Enter current password",
+    "newPasswordLabel": "Set Password",
+    "newPasswordPlaceholder": "Enter password",
+    "confirmPasswordLabel": "Confirm Password",
+    "confirmPasswordPlaceholder": "Re-enter password",
+    "togglePasswordVisibility": "Toggle password visibility",
+    "passwordMismatch": "Passwords do not match.",
+    "wrongPassword": "Incorrect password. Please try again.",
+    "unlockHint": "Forgotten passwords cannot be recovered. Keep your passphrase safe.",
+    "encryptSubmit": "Encrypt & Save",
+    "changeSubmit": "Update Password",
+    "decryptSubmit": "Remove Encryption",
+    "unlockSubmit": "Unlock",
+    "closeTab": "Close Tab",
+    "statusPill": "Encrypted",
+    "statusTooltip": "Document encrypted · Click to lock now",
+    "lockedPlaceholderTitle": "Encrypted Document",
+    "lockedPlaceholderBody": "This document is encrypted with a local password.",
+    "unlockNowButton": "Enter Password to Unlock",
+    "unsavedLockConfirm": "This encrypted document has unsaved changes. Save encrypted changes before locking?",
+    "saveAndLock": "Save & Lock",
+    "encryptSuccessTitle": "Document encrypted",
+    "encryptSuccessMessage": "Saved encrypted ciphertext to disk with AES-256-GCM.",
+    "changeSuccessTitle": "Password updated",
+    "changeSuccessMessage": "Document re-encrypted with the new password.",
+    "decryptSuccessTitle": "Encryption removed",
+    "decryptSuccessMessage": "Document saved as standard unencrypted Markdown.",
+    "operationFailed": "Encryption operation failed. Please try again.",
+    "strength": {
+      "weak": "Weak",
+      "medium": "Fair",
+      "strong": "Strong"
     }
   }
 }

@@ -7,6 +7,8 @@ import { LINE_ENDING_REG, LF_LINE_ENDING_REG, CRLF_LINE_ENDING_REG } from '../co
 import { isDirectory2 } from 'common/filesystem'
 import { isMarkdownFile } from 'common/filesystem/paths'
 import { normalizeAndResolvePath, writeFile, writeFileDirect } from '../filesystem'
+import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+import { documentEncryptionSessions } from '../encryption/encryptionSessionStore'
 import { guessEncoding } from './encoding'
 import type { Encoding } from 'common/encoding'
 import type { LineEnding } from '@shared/types/files'
@@ -30,6 +32,9 @@ export interface MarkdownDocumentRaw {
   isFileReadOnly: boolean
   readOnlySource: 'none' | 'os-readonly'
   readOnlyReason?: 'fs-readonly' | 'dir-readonly'
+  /** BL-075: Single-document local encryption state. */
+  isEncrypted?: boolean
+  isLocked?: boolean
 }
 
 const getLineEnding = (lineEnding: LineEnding): string => {
@@ -185,6 +190,28 @@ export const loadMarkdownFile = async(
   }
 
   let markdown = iconv.decode(buffer, encoding.encoding)
+  const filename = path.basename(pathname)
+
+  if (isEncryptedDocumentContent(markdown)) {
+    documentEncryptionSessions.markEncryptedPath(resolvedPath)
+    return {
+      markdown: '',
+      filename,
+      pathname,
+      encoding,
+      lineEnding: preferredEol,
+      adjustLineEndingOnSave: false,
+      trimTrailingNewline: trimTrailingNewline === 2 ? 3 : trimTrailingNewline,
+      isMixedLineEndings: false,
+      isFileReadOnly: readOnlyProbe.isFileReadOnly,
+      readOnlySource: readOnlyProbe.readOnlySource,
+      ...(readOnlyProbe.readOnlyReason
+        ? { readOnlyReason: readOnlyProbe.readOnlyReason }
+        : {}),
+      isEncrypted: true,
+      isLocked: true
+    }
+  }
 
   // Detect line ending
   const isLf = LF_LINE_ENDING_REG.test(markdown)
@@ -222,8 +249,6 @@ export const loadMarkdownFile = async(
       }
     }
   }
-
-  const filename = path.basename(pathname)
 
   return {
     markdown,

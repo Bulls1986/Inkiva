@@ -130,6 +130,21 @@
         <span>{{ agentsLintBadgeLabel }}</span>
       </button>
 
+      <button
+        v-if="showEncryptionPill"
+        type="button"
+        class="statusbar-pill statusbar-encryption-pill"
+        data-testid="statusbar-encryption-pill"
+        :title="t('encryption.statusTooltip')"
+        :aria-label="t('encryption.statusTooltip')"
+        @click="lockEncryptedDocument"
+      >
+        <el-icon :size="12">
+          <Lock />
+        </el-icon>
+        <span class="statusbar-encryption-label">{{ t('encryption.statusPill') }}</span>
+      </button>
+
       <update-status-bar :inline="true" />
 
       <button
@@ -381,6 +396,15 @@ const agentsLintBadgeLabel = computed(() => {
 
 const toggleAgentsLintPanel = (): void => {
   agentsLintStore.togglePanel()
+}
+
+const showEncryptionPill = computed(() =>
+  Boolean(currentFile.value?.isEncrypted && !currentFile.value?.isLocked)
+)
+
+const lockEncryptedDocument = (): void => {
+  if (!currentFile.value?.id) return
+  editorStore.LOCK_ENCRYPTED_TAB(currentFile.value.id).catch(() => undefined)
 }
 
 const {
@@ -1337,6 +1361,28 @@ const openGitHeadDiff = (): void => {
 
 .statusbar-agents-lint-pill.is-healthy {
   color: var(--color-success-text, #188038);
+}
+
+.statusbar-encryption-pill {
+  height: 20px;
+  padding: 0 6px;
+  gap: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--color-important-soft);
+  color: var(--color-important-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.statusbar-encryption-pill:hover {
+  border-color: var(--color-important-text);
+}
+
+@media (max-width: 550px) {
+  .statusbar-encryption-label {
+    display: none;
+  }
 }
 
 @media (max-width: 590px) {

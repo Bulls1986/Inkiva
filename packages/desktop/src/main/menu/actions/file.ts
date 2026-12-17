@@ -26,7 +26,8 @@ import { EXTENSION_HASN, PANDOC_EXTENSIONS, URL_REG } from '../../config'
 import { normalizeAndResolvePath, writeFile } from '../../filesystem'
 import { isCaseOnlyRenameOnVolume } from '../../filesystem/pathCaseSensitivity'
 import { writeSelfContainedHtmlFile } from '../../htmlExport/selfContainedHtml'
-import { writeMarkdownFile } from '../../filesystem/markdown'
+import { writeTabMarkdownToDisk } from '../../encryption/encryptedSaveHelper'
+import type { MarkdownDocumentOptions } from '../../filesystem/markdown'
 import { classifySaveError } from '../../filesystem/saveError'
 import { getPath, getRecommendTitleFromMarkdownString } from '../../utils'
 import pandoc from '../../utils/pandoc'
@@ -216,17 +217,18 @@ const handleResponseForSave = async(
   // requires the strict `MarkdownDocumentOptions` shape — the renderer always
   // populates every field for the unsaved-file dialog payload, so the cast
   // is safe at this seam.
-  return writeMarkdownFile(
+  return writeTabMarkdownToDisk({
+    tabId: id,
     filePath,
     markdown,
-    options as Parameters<typeof writeMarkdownFile>[2],
+    options: options as MarkdownDocumentOptions,
     revision
-  )
-    .then(() => {
+  })
+    .then(({ expectedWatcherContent }) => {
       if (!alreadyExistOnDisk) {
         ipcMain.emit('window-add-file-path', win.id, filePath)
         ipcMain.emit('menu-add-recently-used', filePath)
-        ipcMain.emit('window-file-saved', win.id, filePath, markdown)
+        ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
 
         const newFilename = path.basename(filePath!)
         win.webContents.send('mt::set-pathname', {
@@ -236,7 +238,7 @@ const handleResponseForSave = async(
           revision
         })
       } else {
-        ipcMain.emit('window-file-saved', win.id, filePath, markdown)
+        ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
         win.webContents.send('mt::tab-saved', id, revision)
       }
       return id
@@ -279,17 +281,18 @@ export const saveUnsavedFilesForUpdate = async(
     if (!filePath.endsWith(extension)) filePath += extension
 
     try {
-      await writeMarkdownFile(
+      const { expectedWatcherContent } = await writeTabMarkdownToDisk({
+        tabId: file.id,
         filePath,
-        file.markdown,
-        file.options as Parameters<typeof writeMarkdownFile>[2],
-        file.revision
-      )
+        markdown: file.markdown,
+        options: file.options as MarkdownDocumentOptions,
+        revision: file.revision
+      })
 
       if (!alreadyExistOnDisk) {
         ipcMain.emit('window-add-file-path', win.id, filePath)
         ipcMain.emit('menu-add-recently-used', filePath)
-        ipcMain.emit('window-file-saved', win.id, filePath, file.markdown)
+        ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
         win.webContents.send('mt::set-pathname', {
           id: file.id,
           pathname: filePath,
@@ -297,7 +300,7 @@ export const saveUnsavedFilesForUpdate = async(
           revision: file.revision
         })
       } else {
-        ipcMain.emit('window-file-saved', win.id, filePath, file.markdown)
+        ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
         win.webContents.send('mt::tab-saved', file.id, file.revision)
       }
     } catch (error) {
@@ -481,17 +484,18 @@ ipcMain.on(
 
     if (filePath && !canceled) {
       filePath = path.resolve(filePath)
-      writeMarkdownFile(
+      writeTabMarkdownToDisk({
+        tabId: id,
         filePath,
         markdown,
-        options as Parameters<typeof writeMarkdownFile>[2],
+        options: options as MarkdownDocumentOptions,
         revision
-      )
-        .then(() => {
+      })
+        .then(({ expectedWatcherContent }) => {
           if (!alreadyExistOnDisk) {
             ipcMain.emit('window-add-file-path', win.id, filePath)
             ipcMain.emit('menu-add-recently-used', filePath)
-            ipcMain.emit('window-file-saved', win.id, filePath, markdown)
+            ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
 
             const newFilename = path.basename(filePath!)
             win.webContents.send('mt::set-pathname', {
@@ -503,7 +507,7 @@ ipcMain.on(
           } else if (pathname !== filePath) {
             // Update window file list and watcher.
             ipcMain.emit('window-change-file-path', win.id, filePath, pathname)
-            ipcMain.emit('window-file-saved', win.id, filePath, markdown)
+            ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
 
             const newFilename = path.basename(filePath!)
             win.webContents.send('mt::set-pathname', {
@@ -513,7 +517,7 @@ ipcMain.on(
               revision
             })
           } else {
-            ipcMain.emit('window-file-saved', win.id, filePath, markdown)
+            ipcMain.emit('window-file-saved', win.id, filePath, expectedWatcherContent)
             win.webContents.send('mt::tab-saved', id, revision)
           }
         })
@@ -1124,6 +1128,30 @@ export const saveAs = (win: Win): void => {
 export const reloadFromDisk = (win: Win): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_RELOAD_FROM_DISK)
+  }
+}
+
+export const encryptDocument = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_ENCRYPT_DOCUMENT)
+  }
+}
+
+export const lockDocument = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_LOCK_DOCUMENT)
+  }
+}
+
+export const changeDocumentPassword = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_CHANGE_DOCUMENT_PASSWORD)
+  }
+}
+
+export const removeDocumentEncryption = (win: Win): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::execute-command-by-id', COMMANDS.FILE_REMOVE_DOCUMENT_ENCRYPTION)
   }
 }
 

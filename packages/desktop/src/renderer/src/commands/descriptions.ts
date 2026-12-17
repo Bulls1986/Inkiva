@@ -41,6 +41,10 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.move-file': 'commands.file.moveFile',
   'file.rename-file': 'commands.file.renameFile',
   'file.clean-unused-images': 'commands.file.cleanUnusedImages',
+  'file.encrypt-document': 'commands.file.encryptDocument',
+  'file.lock-document': 'commands.file.lockDocument',
+  'file.change-document-password': 'commands.file.changeDocumentPassword',
+  'file.remove-document-encryption': 'commands.file.removeDocumentEncryption',
   'file.toggle-auto-save': 'commands.file.toggleAutoSave',
 
   // File settings
