@@ -206,6 +206,7 @@ import type {
 } from '@shared/types/preflight'
 import type { LinkRefactorAPI } from '@shared/types/linkRefactor'
 import type { WordGoalAPI } from '@shared/types/wordGoal'
+import type { InlineReviewAPI } from '@shared/types/inlineReview'
 import type { MarkdownEmbedAPI } from '@shared/types/embed'
 import type {
   DiagramCliProbeRequest,
@@ -734,6 +735,7 @@ declare global {
     preflight: PreflightAPI
     linkRefactor: LinkRefactorAPI
     wordGoal: WordGoalAPI
+    inlineReview?: InlineReviewAPI
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI

@@ -209,6 +209,11 @@ import {
 import { WORD_GOAL_CHANNELS, type WordGoalSaveInput } from '@shared/types/wordGoal'
 import { toPlainWordGoalSaveInput } from '@shared/wordGoal/wordGoalEngine'
 import {
+  INLINE_REVIEW_CHANNELS,
+  toPlainInlineReviewSidecarSaveInput,
+  type InlineReviewSidecarSaveInput
+} from '@shared/types/inlineReview'
+import {
   EMBED_CHANNELS,
   type EmbedResolveRequest
 } from '@shared/types/embed'
@@ -881,6 +886,13 @@ const wordGoalAPI = {
   clear: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.clear, pathname)
 }
 
+const inlineReviewAPI = {
+  loadState: (pathname: string) => invoke(INLINE_REVIEW_CHANNELS.loadState, pathname),
+  saveState: (pathname: string, input: InlineReviewSidecarSaveInput) =>
+    invoke(INLINE_REVIEW_CHANNELS.saveState, pathname, toPlainInlineReviewSidecarSaveInput(input)),
+  clearState: (pathname: string) => invoke(INLINE_REVIEW_CHANNELS.clearState, pathname)
+}
+
 const markdownEmbedAPI = {
   resolve: (request: EmbedResolveRequest) =>
     invoke(EMBED_CHANNELS.resolve, toPlainEmbedResolveRequest(request))
@@ -1018,6 +1030,7 @@ exposeBridgeEntries(
     ['diagramCli', diagramCliAPI],
     ['linkRefactor', linkRefactorAPI],
     ['wordGoal', wordGoalAPI],
+    ['inlineReview', inlineReviewAPI],
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
     ['codeRun', codeRunAPI]
