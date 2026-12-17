@@ -236,7 +236,22 @@
       "files": "Dateien",
       "search": "Suchen",
       "toc": "Inhaltsverzeichnis",
-      "settings": "Einstellungen"
+      "settings": "Einstellungen",
+      "tagsTasks": "Tags & Aufgaben",
+      "tagsTasksShort": "Tags"
+    },
+    "aggregate": {
+      "tags": "Tags",
+      "tasks": "Aufgaben",
+      "refresh": "Tags und Aufgaben aktualisieren",
+      "filterPlaceholder": "Tags oder Aufgaben filtern…",
+      "openOnly": "Nur offene",
+      "allTasks": "Alle",
+      "scanCapNotice": "Limit von {count} Dateien erreicht; Archivordner in .inkivaignore ausschließen.",
+      "writebackToast": "Einzelzeile synchronisiert: {target}",
+      "noFolder": "Ordner öffnen, um Tags und Aufgaben anzuzeigen.",
+      "emptyTags": "Keine passenden Tags gefunden.",
+      "emptyTasks": "Keine passenden Aufgaben gefunden."
     }
   },
   "commandPalette": {

@@ -236,7 +236,22 @@
       "files": "檔案",
       "search": "搜尋",
       "toc": "目錄",
-      "settings": "設定"
+      "settings": "設定",
+      "tagsTasks": "標籤與任務",
+      "tagsTasksShort": "標籤"
+    },
+    "aggregate": {
+      "tags": "標籤",
+      "tasks": "任務",
+      "refresh": "重新整理標籤與任務",
+      "filterPlaceholder": "篩選標籤或任務…",
+      "openOnly": "僅未完成",
+      "allTasks": "全部",
+      "scanCapNotice": "目前目錄已達 {count} 檔案輕量掃描上限；可在 .inkivaignore 排除封存目錄。",
+      "writebackToast": "已同步單行寫回：{target}",
+      "noFolder": "開啟資料夾後即可檢視標籤與待辦任務。",
+      "emptyTags": "此資料夾中找不到符合的標籤。",
+      "emptyTasks": "此資料夾中找不到符合的任務。"
     }
   },
   "commandPalette": {

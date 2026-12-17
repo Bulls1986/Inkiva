@@ -38,7 +38,13 @@
               :aria-label="c.name()"
               :aria-pressed="c.id === rightColumn"
               :title="c.name()"
-              :data-testid="c.id === 'document-intelligence' ? 'sidebar-document-info-button' : 'sidebar-panel-button'"
+              :data-testid="
+                c.id === 'document-intelligence'
+                  ? 'sidebar-document-info-button'
+                  : c.id === 'tags-tasks'
+                    ? 'sidebar-tags-tasks-button'
+                    : 'sidebar-panel-button'
+              "
               @click="handlePanelClick(c.id)"
             >
               <component
@@ -63,6 +69,7 @@
         <side-bar-search v-show="rightColumn === 'search'" />
         <toc v-if="rightColumn === 'toc' && !dualLayout.showRightOutline" />
         <document-intelligence v-if="rightColumn === 'document-intelligence'" />
+        <tags-tasks-panel v-if="rightColumn === 'tags-tasks'" />
       </div>
       <div class="sidebar-footer">
         <button
@@ -100,6 +107,7 @@ import { useI18n } from 'vue-i18n'
 import { sideBarIcons, sideBarBottomIcons } from './help'
 import Tree from './tree.vue'
 const DocumentIntelligence = defineAsyncComponent(() => import('./documentIntelligence.vue'))
+const TagsTasksPanel = defineAsyncComponent(() => import('./TagsTasksPanel.vue'))
 const SideBarSearch = defineAsyncComponent(() => import('./search.vue'))
 const Toc = defineAsyncComponent(() => import('./toc.vue'))
 import { storeToRefs } from 'pinia'

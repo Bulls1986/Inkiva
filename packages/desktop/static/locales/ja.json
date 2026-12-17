@@ -236,7 +236,22 @@
       "files": "ファイル",
       "search": "検索",
       "toc": "目次",
-      "settings": "設定"
+      "settings": "設定",
+      "tagsTasks": "タグとタスク",
+      "tagsTasksShort": "タグ"
+    },
+    "aggregate": {
+      "tags": "タグ",
+      "tasks": "タスク",
+      "refresh": "タグとタスクを更新",
+      "filterPlaceholder": "タグまたはタスクを検索…",
+      "openOnly": "未完了のみ",
+      "allTasks": "すべて",
+      "scanCapNotice": "{count} ファイルの軽量スキャン上限に達しました。.inkivaignore でアーカイブを除外できます。",
+      "writebackToast": "単一行を同期しました: {target}",
+      "noFolder": "フォルダを開くとタグとタスクを表示できます。",
+      "emptyTags": "一致するタグはありません。",
+      "emptyTasks": "一致するタスクはありません。"
     }
   },
   "commandPalette": {

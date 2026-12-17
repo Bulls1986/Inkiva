@@ -44,6 +44,11 @@ import {
 } from '@shared/types/reviewAnnotation'
 import { WORKSPACE_READ_CHANNELS } from '@shared/types/workspaceRead'
 import {
+  TAGS_TASKS_CHANNELS,
+  type TagsTasksScanRequest,
+  type TaskToggleRequest
+} from '@shared/types/tagsTasks'
+import {
   VIEW_STATE_CHANNELS,
   type ViewStateLoadContext,
   type ViewStateSaveInput
@@ -636,6 +641,11 @@ const viewStateAPI = {
     invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
+const tagsTasksAPI = {
+  scan: (request: TagsTasksScanRequest) => invoke(TAGS_TASKS_CHANNELS.scan, request),
+  toggleTask: (request: TaskToggleRequest) => invoke(TAGS_TASKS_CHANNELS.toggleTask, request)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -725,7 +735,8 @@ exposeBridgeEntries(
     ['documentExport', documentExportAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
-    ['viewState', viewStateAPI]
+    ['viewState', viewStateAPI],
+    ['tagsTasks', tagsTasksAPI]
   ],
   preloadErrors,
   reportPreloadError
