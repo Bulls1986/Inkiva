@@ -3,6 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+// `guessEncoding` depends on native `ced`, which may not be built in unit-test CI.
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
+
 import {
   applyMarkdownLinkRefactorEdits,
   planMarkdownLinkRefactorForContent,

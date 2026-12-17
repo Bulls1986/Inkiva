@@ -1295,6 +1295,41 @@
     },
     "fixAll": "一鍵修復 ({count})"
   },
+  "statusBar": {
+    "osReadOnlyBadge": "唯讀（系統權限）",
+    "osReadOnlyTooltip": "系統唯讀 / 無寫入權限：檔案受作業系統權限保護，無法直接覆寫原檔案。請點擊「另存為副本」儲存到可寫入位置。",
+    "osReadOnlyTabTooltip": "系統唯讀",
+    "osReadOnlyBlockedMsg": "此檔案為系統唯讀，無法直接儲存",
+    "saveAsCopy": "另存為副本",
+    "editInMemory": "僅記憶體編輯",
+    "osReadOnlyInMemoryBadge": "僅記憶體編輯 · 需另存為",
+    "osReadOnlyInMemoryTooltip": "目前正在僅記憶體編輯系統唯讀檔案，儲存時請使用「另存新檔」寫入可寫入路徑。",
+    "saveBlockedBadge": "未儲存 · 寫入受阻"
+  },
+  "saveFailure": {
+    "modalTitle": "無法儲存至原檔案",
+    "safetyNote": "您的全部修改（含未儲存內容）均完整保留在目前分頁中，未發生任何遺失。",
+    "saveAs": "另存新檔…",
+    "retry": "重試",
+    "cancelKeepDirty": "取消（保留未儲存狀態）",
+    "autosaveBannerSub": "已暫停此分頁自動重試，所有最新修改均安全保留在記憶體中",
+    "reasons": {
+      "EACCES": "作業系統拒絕寫入此檔案（權限不足或已設為唯讀）。請選擇「另存新檔…」將修改儲存至可寫入位置。",
+      "EPERM": "系統不允許此次寫入操作（EPERM）。請選擇「另存新檔…」將修改儲存至可寫入位置。",
+      "EROFS": "目標路徑位於唯讀掛載磁區（EROFS）。請選擇「另存新檔…」儲存至本機可寫入目錄。",
+      "EBUSY": "目標檔案正被其他程式佔用鎖定（EBUSY）。請關閉佔用程式後點擊「重試」，或直接「另存新檔…」。",
+      "ENOSPC": "目標磁碟空間不足（ENOSPC）。請釋放磁碟空間後點擊「重試」，或「另存新檔…」至其他位置。",
+      "UNKNOWN": "寫入檔案時發生非預期錯誤。建議選擇「另存新檔…」安全儲存修改，或點擊「重試」。"
+    },
+    "autosaveBanner": {
+      "EACCES": "自動儲存失敗：目前檔案無寫入權限（EACCES）",
+      "EPERM": "自動儲存失敗：系統拒絕寫入操作（EPERM）",
+      "EROFS": "自動儲存失敗：目標位於唯讀磁碟區（EROFS）",
+      "EBUSY": "自動儲存失敗：檔案正被其他程式佔用鎖定（EBUSY）",
+      "ENOSPC": "自動儲存失敗：目標磁碟空間不足（ENOSPC）",
+      "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
+    }
+  },
   "linkRefactor": {
     "title": "更新相對連結",
     "summary": "涉及 {files} 篇文件 · {links} 處連結",

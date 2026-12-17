@@ -78,6 +78,13 @@ import type {
 import { isLinkNavigationOriginCurrent } from '@shared/linkNavigationOrigin'
 import { getExplicitEditorInteractionRevision } from '@/services/editorInteraction'
 import { runAssetsGuardedRename } from '@/services/assetsRenameDialog'
+import {
+  normalizeSaveFailureDetail,
+  resolveOpenedReadOnlyState,
+  resolveReloadedReadOnlyState,
+  type SaveFailureRecord,
+  type TabReadOnlyReason
+} from '../util/saveRecovery'
 
 // ----------------------------------------------------------------------------
 // Local helper types
@@ -161,6 +168,9 @@ interface FileChangePayload {
     encoding?: IFileState['encoding']
     markdown: string
     filename: string
+    isFileReadOnly?: boolean
+    readOnlySource?: 'none' | 'os-readonly'
+    readOnlyReason?: TabReadOnlyReason
   }
 }
 
@@ -254,6 +264,10 @@ export interface EditorState {
   headingCollapseBySlug: Record<string, { collapsed: boolean; collapsible: boolean }>
   batchReplaceProtectedTabIds: Record<string, number>
   readOnlyBlockedHintTabId: string | null
+  saveFailureByTabId: Record<string, SaveFailureRecord>
+  autosavePausedByTabId: Record<string, boolean>
+  activeSaveFailureModalTabId: string | null
+  saveFailureModalQueue: string[]
   temporarilyAllowedRemoteImageTabs: Record<string, boolean>
   blockedRemoteImagesByTab: Record<string, Array<{ src: string; alt?: string; host: string }>>
   dismissedRemoteImageBannerByTab: Record<string, boolean>
@@ -338,6 +352,10 @@ export const useEditorStore = defineStore('editor', {
     headingCollapseBySlug: {},
     batchReplaceProtectedTabIds: {},
     readOnlyBlockedHintTabId: null,
+    saveFailureByTabId: {},
+    autosavePausedByTabId: {},
+    activeSaveFailureModalTabId: null,
+    saveFailureModalQueue: [],
     temporarilyAllowedRemoteImageTabs: {},
     blockedRemoteImagesByTab: {},
     dismissedRemoteImageBannerByTab: {},
@@ -763,6 +781,8 @@ export const useEditorStore = defineStore('editor', {
       // Preserve scroll & presentation locks across external reload so the editor stays put.
       const oldScrollTop = tab.scrollTop
       const oldIsReadOnly = Boolean(tab.isReadOnly)
+      const oldReadOnlySource = tab.readOnlySource
+      const oldReadOnlyReason = tab.readOnlyReason
       const oldSourceCodeMode = tab.sourceCodeMode
       const oldViewportAnchorSlug = tab.viewportAnchorSlug
       const oldScrollRatio = tab.scrollRatio
@@ -788,7 +808,15 @@ export const useEditorStore = defineStore('editor', {
       tab.id = oldId
       tab.notifications = oldNotifications
       tab.scrollTop = oldScrollTop
-      tab.isReadOnly = oldIsReadOnly
+      this._applyReloadedReadOnly(
+        tab,
+        {
+          isReadOnly: oldIsReadOnly,
+          readOnlySource: oldReadOnlySource,
+          readOnlyReason: oldReadOnlyReason
+        },
+        data
+      )
       tab.sourceCodeMode = oldSourceCodeMode
       tab.viewportAnchorSlug = oldViewportAnchorSlug
       tab.scrollRatio = oldScrollRatio
@@ -985,50 +1013,8 @@ export const useEditorStore = defineStore('editor', {
         })
     },
 
-    FILE_SAVE(): void {
-      if (!this.currentFile) return
-      if (this.currentFile.isReadOnly) return
-      this.flushActiveEditorForSave()
-      const projectStore = useProjectStore()
-      const { id, filename, pathname } = this.currentFile
-      const options = getOptionsFromState(this.currentFile)
-      const defaultPath = getRootFolderFromState(projectStore)
-      if (id) {
-        const revision = getDocumentRevision(id)
-        const markdown =
-          documentRevisionSnapshots.readMarkdown(id, revision) ?? this.currentFile.markdown
-        // An explicit save already contains the newest flushed snapshot. Leave no
-        // delayed autosave behind to rewrite the same document a few seconds later.
-        // An older write that is already in flight is still acknowledged normally;
-        // the per-document write queue keeps this revision ordered after it.
-        autosaveQueue.cancel(id)
-        if (pathname) {
-          autosaveQueue.schedule(
-            {
-              id,
-              revision,
-              filename,
-              pathname,
-              markdown,
-              options: deepClone(options),
-              defaultPath
-            },
-            0
-          )
-          autosaveQueue.flush(id)
-        } else {
-          window.electron.ipcRenderer.send(
-            'mt::response-file-save',
-            id,
-            filename,
-            pathname,
-            markdown,
-            deepClone(options),
-            defaultPath,
-            revision
-          )
-        }
-      }
+    FILE_SAVE(targetTabId?: string): void {
+      this._dispatchTabSave('mt::response-file-save', targetTabId, false)
     },
 
     // need pass some data to main process when `save` menu item clicked
@@ -1041,31 +1027,114 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
-    FILE_SAVE_AS(): void {
-      if (!this.currentFile) return
-      this.flushActiveEditorForSave()
-      const projectStore = useProjectStore()
-      const { id, filename, pathname } = this.currentFile
-      const options = getOptionsFromState(this.currentFile)
-      const defaultPath = getRootFolderFromState(projectStore)
+    FILE_SAVE_AS(targetTabId?: string): void {
+      this._dispatchTabSave('mt::response-file-save-as', targetTabId, true)
+    },
 
-      if (id) {
-        const revision = getDocumentRevision(id)
-        const markdown =
-          documentRevisionSnapshots.readMarkdown(id, revision) ?? this.currentFile.markdown
-        // Save As is also an explicit durable snapshot. It must supersede any
-        // delayed autosave associated with the current tab before the path changes.
-        autosaveQueue.cancel(id)
-        window.electron.ipcRenderer.send(
-          'mt::response-file-save-as',
-          id,
-          filename,
-          pathname,
-          markdown,
-          deepClone(options),
-          defaultPath,
-          revision
+    _dispatchTabSave(
+      channel: 'mt::response-file-save' | 'mt::response-file-save-as',
+      targetTabId: string | undefined,
+      allowReadOnly: boolean
+    ): void {
+      const target =
+        typeof targetTabId === 'string'
+          ? this.tabs.find((t) => t.id === targetTabId)
+          : this.currentFile
+      if (!target || (!allowReadOnly && target.isReadOnly)) return
+      if (this.currentFile?.id === target.id) {
+        this.flushActiveEditorForSave()
+      }
+      const { id, filename, pathname } = target
+      if (!id) return
+      const options = deepClone(getOptionsFromState(target))
+      const defaultPath = getRootFolderFromState(useProjectStore())
+      const revision = getDocumentRevision(id)
+      const markdown = documentRevisionSnapshots.readMarkdown(id, revision) ?? target.markdown
+      autosaveQueue.cancel(id)
+      if (channel === 'mt::response-file-save' && pathname) {
+        autosaveQueue.schedule(
+          { id, revision, filename, pathname, markdown, options, defaultPath, trigger: 'manual' },
+          0
         )
+        autosaveQueue.flush(id)
+        return
+      }
+      window.electron.ipcRenderer.send(
+        channel,
+        id,
+        filename,
+        pathname,
+        markdown,
+        options,
+        defaultPath,
+        revision
+      )
+    },
+
+    RETRY_SAVE_TAB(tabId: string): void {
+      const tab = this.tabs.find((t) => t.id === tabId)
+      if (!tab) return
+      this.DISMISS_SAVE_FAILURE_MODAL(tabId)
+      delete this.autosavePausedByTabId[tabId]
+      if (tab.isReadOnly && tab.readOnlySource === 'os-readonly') {
+        this.FILE_SAVE_AS(tabId)
+        return
+      }
+      this.FILE_SAVE(tabId)
+    },
+
+    DISMISS_SAVE_FAILURE_MODAL(tabId?: string): void {
+      if (!tabId || this.activeSaveFailureModalTabId === tabId) {
+        this.activeSaveFailureModalTabId = this.saveFailureModalQueue.shift() ?? null
+      } else {
+        this.saveFailureModalQueue = this.saveFailureModalQueue.filter((id) => id !== tabId)
+      }
+    },
+
+    OPEN_SAVE_FAILURE_MODAL(tabId: string): void {
+      if (!this.saveFailureByTabId[tabId]) return
+      this.saveFailureModalQueue = this.saveFailureModalQueue.filter((id) => id !== tabId)
+      this.activeSaveFailureModalTabId = tabId
+    },
+
+    CLEAR_SAVE_FAILURE_STATE(tabId: string): void {
+      delete this.saveFailureByTabId[tabId]
+      delete this.autosavePausedByTabId[tabId]
+      this.DISMISS_SAVE_FAILURE_MODAL(tabId)
+    },
+
+    _applyReloadedReadOnly(
+      tab: IFileState,
+      current: {
+        isReadOnly: boolean
+        readOnlySource?: 'none' | 'user' | 'os-readonly'
+        readOnlyReason?: TabReadOnlyReason
+      },
+      incoming: FileChangePayload['data']
+    ): void {
+      const next = resolveReloadedReadOnlyState(current, incoming)
+      Object.assign(tab, next)
+      if (this.currentFile?.id === tab.id) {
+        usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: next.isReadOnly })
+      }
+      if (next.readOnlySource === 'none') {
+        if (this.readOnlyBlockedHintTabId === tab.id) {
+          this.CLEAR_READ_ONLY_BLOCKED_HINT()
+        }
+        this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+      }
+    },
+
+    _clearOsReadOnlyIfActive(tab: IFileState): void {
+      if (tab.readOnlySource !== 'os-readonly') return
+      tab.isReadOnly = false
+      tab.readOnlySource = 'none'
+      tab.readOnlyReason = undefined
+      if (this.readOnlyBlockedHintTabId === tab.id) {
+        this.CLEAR_READ_ONLY_BLOCKED_HINT()
+      }
+      if (this.currentFile?.id === tab.id) {
+        usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: false })
       }
     },
 
@@ -1139,6 +1208,8 @@ export const useEditorStore = defineStore('editor', {
               savedRevision
             )
             delete tab.recoverySourcePath
+            this._clearOsReadOnlyIfActive(tab)
+            this.CLEAR_SAVE_FAILURE_STATE(id)
             if (pathname) useRecentDocumentsStore().RECORD_FILE(pathname)
           }
           debouncedSendBufferedState()
@@ -1175,12 +1246,25 @@ export const useEditorStore = defineStore('editor', {
             }
           }
           tab.isSaved = true
+          this._clearOsReadOnlyIfActive(tab)
+          this.CLEAR_SAVE_FAILURE_STATE(tabId)
           debouncedSendBufferedState()
         }
       })
 
-      window.electron.ipcRenderer.on('mt::tab-save-failure', (_, tabId, msg, revision) => {
-        autosaveQueue.acknowledge(tabId, revision, msg)
+      window.electron.ipcRenderer.on('mt::tab-save-failure', (_, tabId, msg, revision, failure) => {
+        const inFlightTrigger = autosaveQueue.peekInFlight(tabId)?.trigger
+        if (inFlightTrigger === 'autosave') {
+          // Drop queued pending autosave revisions so an unrecoverable permission
+          // or disk error does not immediately drain into a retry storm, while
+          // preserving any queued explicit manual save.
+          autosaveQueue.cancelPendingAutosave(tabId)
+        }
+        const autosaveAck = autosaveQueue.acknowledge(tabId, revision, msg)
+        const trigger: 'manual' | 'autosave' =
+          (autosaveAck?.request.trigger ?? inFlightTrigger) === 'autosave'
+            ? 'autosave'
+            : 'manual'
         const tab = this.tabs.find((t) => t.id === tabId)
         const failedRevision = revision ?? getDocumentRevision(tabId)
         this.durabilityByTabId[tabId] = markFileSaveFailed(
@@ -1199,12 +1283,27 @@ export const useEditorStore = defineStore('editor', {
           return
         }
 
+        // BL-058 zero-data-loss invariant: never clear dirty flag or drop buffer.
         tab.isSaved = false
-        this.pushTabNotification({
+        const detail = normalizeSaveFailureDetail(failure, msg)
+        this.saveFailureByTabId[tabId] = {
           tabId,
-          msg: t('store.editor.errorWhileSaving', { msg }),
-          style: 'crit'
-        })
+          pathname: tab.pathname,
+          filename: tab.filename,
+          ...detail,
+          trigger,
+          revision: failedRevision
+        }
+
+        if (trigger === 'autosave') {
+          this.autosavePausedByTabId[tabId] = true
+        } else {
+          if (!this.activeSaveFailureModalTabId || this.activeSaveFailureModalTabId === tabId) {
+            this.activeSaveFailureModalTabId = tabId
+          } else if (!this.saveFailureModalQueue.includes(tabId)) {
+            this.saveFailureModalQueue.push(tabId)
+          }
+        }
         debouncedSendBufferedState()
       })
     },
@@ -2173,6 +2272,7 @@ export const useEditorStore = defineStore('editor', {
         autosaveQueue.cancel(file.id)
         documentRevisionSnapshots.release(file.id)
         delete this.durabilityByTabId[file.id]
+        this.CLEAR_SAVE_FAILURE_STATE(file.id)
         this.revokeRemoteImageTabSession(file.id)
       }
 
@@ -2359,6 +2459,7 @@ export const useEditorStore = defineStore('editor', {
         autosaveQueue.cancel(id)
         this.tabs.splice(index, 1)
         delete this.durabilityByTabId[id]
+        this.CLEAR_SAVE_FAILURE_STATE(id)
         this.revokeRemoteImageTabSession(id)
         this.pinnedTabIds = this.pinnedTabIds.filter((tabId) => tabId !== id)
         if (this.currentFile?.id === id) {
@@ -2683,12 +2784,13 @@ export const useEditorStore = defineStore('editor', {
       } else if (typeof docState.sourceCodeMode !== 'boolean') {
         docState.sourceCodeMode = usePreferencesStore().sourceCode
       }
-      if (typeof (options as { isReadOnly?: unknown }).isReadOnly === 'boolean') {
-        docState.isReadOnly = Boolean((options as { isReadOnly?: boolean }).isReadOnly)
-      } else {
-        docState.isReadOnly =
-          Boolean(pathname) && Boolean(usePreferencesStore().openFilesReadOnlyByDefault)
-      }
+      const resolvedReadOnly = resolveOpenedReadOnlyState(
+        markdownDocument,
+        options,
+        pathname,
+        Boolean(usePreferencesStore().openFilesReadOnlyByDefault)
+      )
+      Object.assign(docState, resolvedReadOnly)
       const { id, cursor } = docState
 
       if (selected) {
@@ -2942,8 +3044,12 @@ export const useEditorStore = defineStore('editor', {
       }
       const tabIndex = this.tabIdToIndex[id]
       const tab = tabIndex == null ? undefined : this.tabs[tabIndex]
-      if (tab?.isReadOnly) {
-        autosaveQueue.cancel(id)
+      if (
+        tab?.isReadOnly ||
+        tab?.readOnlySource === 'os-readonly' ||
+        this.autosavePausedByTabId[id]
+      ) {
+        autosaveQueue.cancelPendingAutosave(id)
         return
       }
 
@@ -2959,7 +3065,8 @@ export const useEditorStore = defineStore('editor', {
           pathname,
           markdown,
           options: deepClone(options),
-          defaultPath
+          defaultPath,
+          trigger: 'autosave'
         },
         autoSaveDelay
       )
@@ -3150,9 +3257,21 @@ export const useEditorStore = defineStore('editor', {
       const index = this.tabIdToIndex[tabId]
       const tab = index == null ? undefined : this.tabs[index]
       if (!tab) return
+      // OS read-only files cannot be silently unlocked as writable; show the
+      // intercept bar instead unless re-locking an in-memory edit session.
+      if (tab.readOnlySource === 'os-readonly' && !readOnly) {
+        if (this.currentFile?.id === tab.id) {
+          this.NOTIFY_READ_ONLY_BLOCKED()
+        }
+        return
+      }
       // Untitled drafts have no disk backing path and always stay editable.
       const nextReadOnly = Boolean(tab.pathname) && Boolean(readOnly)
       tab.isReadOnly = nextReadOnly
+      if (tab.readOnlySource !== 'os-readonly') {
+        tab.readOnlySource = nextReadOnly ? 'user' : 'none'
+        tab.readOnlyReason = undefined
+      }
       if (nextReadOnly) {
         autosaveQueue.cancel(tab.id)
       } else if (this.readOnlyBlockedHintTabId === tab.id) {
@@ -3164,6 +3283,22 @@ export const useEditorStore = defineStore('editor', {
       debouncedSendBufferedState()
     },
 
+    ENABLE_IN_MEMORY_EDIT_FOR_OS_READONLY(targetTabId?: string): void {
+      const tab =
+        typeof targetTabId === 'string'
+          ? this.tabs.find((t) => t.id === targetTabId)
+          : this.currentFile
+      if (!tab || tab.readOnlySource !== 'os-readonly') return
+      tab.isReadOnly = false
+      if (this.readOnlyBlockedHintTabId === tab.id) {
+        this.CLEAR_READ_ONLY_BLOCKED_HINT()
+      }
+      if (this.currentFile?.id === tab.id) {
+        usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: false })
+      }
+      debouncedSendBufferedState()
+    },
+
     NOTIFY_READ_ONLY_BLOCKED(): void {
       const tab = this.currentFile
       if (!tab || !tab.isReadOnly) return
@@ -3171,10 +3306,11 @@ export const useEditorStore = defineStore('editor', {
       if (readOnlyBlockedHintTimer) {
         clearTimeout(readOnlyBlockedHintTimer)
       }
+      const timeoutMs = tab.readOnlySource === 'os-readonly' ? 8000 : 3000
       readOnlyBlockedHintTimer = setTimeout(() => {
         readOnlyBlockedHintTimer = null
         this.readOnlyBlockedHintTabId = null
-      }, 3000)
+      }, timeoutMs)
     },
 
     CLEAR_READ_ONLY_BLOCKED_HINT(): void {
@@ -3286,6 +3422,10 @@ export const useEditorStore = defineStore('editor', {
     TOGGLE_ACTIVE_TAB_READ_ONLY(): boolean {
       const tab = this.currentFile
       if (!tab) return false
+      if (tab.isReadOnly && tab.readOnlySource === 'os-readonly') {
+        this.NOTIFY_READ_ONLY_BLOCKED()
+        return true
+      }
       const next = !tab.isReadOnly
       this.SET_TAB_READ_ONLY(tab.id, next)
       return Boolean(tab.isReadOnly)
@@ -3306,6 +3446,15 @@ export const useEditorStore = defineStore('editor', {
       }
       const payload = result as FileChangePayload
       if (normalizeLineEndingsToLf(payload.data.markdown) === normalizeLineEndingsToLf(tab.markdown)) {
+        this._applyReloadedReadOnly(
+          tab,
+          {
+            isReadOnly: Boolean(tab.isReadOnly),
+            readOnlySource: tab.readOnlySource,
+            readOnlyReason: tab.readOnlyReason
+          },
+          payload.data
+        )
         notice.notify({
           title: tab.filename,
           message: t('store.editor.fileUpToDate', { name: tab.filename }),

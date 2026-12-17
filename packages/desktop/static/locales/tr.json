@@ -1295,6 +1295,41 @@
     },
     "fixAll": "Fix All ({count})"
   },
+  "statusBar": {
+    "osReadOnlyBadge": "Salt Okunur (İS)",
+    "osReadOnlyTooltip": "Sistem salt okunur / Yazma izni yok: İS dosya izinleriyle korunuyor. Yazılabilir bir konuma kaydetmek için «Kopya Kaydet»i kullanın.",
+    "osReadOnlyTabTooltip": "Salt Okunur (İS)",
+    "osReadOnlyBlockedMsg": "Sistem salt okunur dosyası — doğrudan kaydedilemez",
+    "saveAsCopy": "Kopya Kaydet",
+    "editInMemory": "Bellekte Düzenle",
+    "osReadOnlyInMemoryBadge": "Bellekte · Farklı Kaydet",
+    "osReadOnlyInMemoryTooltip": "İS salt okunur dosyası bellekte düzenleniyor. Değişiklikleri diske yazmak için Farklı Kaydet’i kullanın.",
+    "saveBlockedBadge": "Kaydedilmedi · Yazma Engellendi"
+  },
+  "saveFailure": {
+    "modalTitle": "Özgün Dosyaya Kaydedilemedi",
+    "safetyNote": "Kaydedilmemiş değişiklikler dahil tüm düzenlemeleriniz bu sekmede veri kaybı olmadan güvenle korunmaktadır.",
+    "saveAs": "Farklı Kaydet…",
+    "retry": "Yeniden Dene",
+    "cancelKeepDirty": "İptal (Kaydedilmemiş Tut)",
+    "autosaveBannerSub": "Bu sekme için otomatik yeniden deneme duraklatıldı; tüm son düzenlemeler bellekte güvende.",
+    "reasons": {
+      "EACCES": "İşletim sistemi yazma erişimini reddetti (izin yok veya salt okunur). Yazılabilir bir konuma kaydetmek için «Farklı Kaydet…»i seçin.",
+      "EPERM": "İşleme sistem tarafından izin verilmedi (EPERM). Yazılabilir bir konuma kaydetmek için «Farklı Kaydet…»i seçin.",
+      "EROFS": "Hedef birim salt okunur bağlanmış (EROFS). Yazılabilir bir yerel klasöre kaydetmek için «Farklı Kaydet…»i seçin.",
+      "EBUSY": "Dosya başka bir uygulama tarafından kilitli (EBUSY). Uygulamayı kapatıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
+      "ENOSPC": "Hedef diskte yer kalmadı (ENOSPC). Alan açıp «Yeniden Dene»ye tıklayın veya «Farklı Kaydet…»i kullanın.",
+      "UNKNOWN": "Dosyaya yazma beklenmedik şekilde başarısız oldu. Değişiklikleri güvenle kaydetmek için «Farklı Kaydet…»i seçin."
+    },
+    "autosaveBanner": {
+      "EACCES": "Otomatik kaydetme başarısız: Yazma izni yok (EACCES)",
+      "EPERM": "Otomatik kaydetme başarısız: İşleme izin verilmedi (EPERM)",
+      "EROFS": "Otomatik kaydetme başarısız: Salt okunur dosya sistemi (EROFS)",
+      "EBUSY": "Otomatik kaydetme başarısız: Dosya başka bir uygulama tarafından kilitli (EBUSY)",
+      "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu (ENOSPC)",
+      "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
+    }
+  },
   "linkRefactor": {
     "title": "Göreli Bağlantıları Güncelle",
     "summary": "{files} belge · {links} bağlantı",
