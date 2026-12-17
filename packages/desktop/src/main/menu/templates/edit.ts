@@ -77,26 +77,27 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
             click(_menuItem, browserWindow) {
               actions.editorCopyAsHtml(browserWindow as BrowserWindow | undefined)
             }
-          },
-          {
-            type: 'separator'
-          },
-          ...(
-            [
-              ['wechat', 'copyAsWechatMenuItem', 'menu.edit.copyAsWechat'],
-              ['zhihu', 'copyAsZhihuMenuItem', 'menu.edit.copyAsZhihu'],
-              ['juejin', 'copyAsJuejinMenuItem', 'menu.edit.copyAsJuejin'],
-              ['medium', 'copyAsMediumMenuItem', 'menu.edit.copyAsMedium'],
-              ['substack', 'copyAsSubstackMenuItem', 'menu.edit.copyAsSubstack']
-            ] as Array<[RichTextCopyPlatform, string, string]>
-          ).map(([platform, id, labelKey]) => ({
-            label: t(labelKey),
-            id,
-            click(_menuItem: unknown, browserWindow: unknown) {
-              actions.editorCopyAsPlatformRich(browserWindow as BrowserWindow | undefined, platform)
-            }
-          }))
+          }
         ]
+      },
+      {
+        label: t('menu.edit.copyForPlatform'),
+        id: 'copyForPlatformMenuItem',
+        submenu: (
+          [
+            ['wechat', 'copyAsWechatMenuItem', 'menu.edit.copyAsWechat'],
+            ['zhihu', 'copyAsZhihuMenuItem', 'menu.edit.copyAsZhihu'],
+            ['juejin', 'copyAsJuejinMenuItem', 'menu.edit.copyAsJuejin'],
+            ['medium', 'copyAsMediumMenuItem', 'menu.edit.copyAsMedium'],
+            ['substack', 'copyAsSubstackMenuItem', 'menu.edit.copyAsSubstack']
+          ] as Array<[RichTextCopyPlatform, string, string]>
+        ).map(([platform, id, labelKey]) => ({
+          label: t(labelKey),
+          id,
+          click(_menuItem: unknown, browserWindow: unknown) {
+            actions.editorCopyAsPlatformRich(browserWindow as BrowserWindow | undefined, platform)
+          }
+        }))
       },
       {
         type: 'separator'

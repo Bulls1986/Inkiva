@@ -69,6 +69,7 @@
       "lineEnding": "Terminação de Linha",
       "lineEndingCrlf": "CRLF(Windows)",
       "lineEndingLf": "LF(Linux/Mac)",
+      "copyForPlatform": "Copiar formatado para plataforma",
       "copyAsWechat": "Copiar para WeChat",
       "copyAsZhihu": "Copiar para Zhihu",
       "copyAsJuejin": "Copiar para Juejin",

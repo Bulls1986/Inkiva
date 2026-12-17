@@ -85,8 +85,14 @@ export const getCopyAsSubmenu = (): MenuItemConstructorOptions => ({
     getCopyAsPlainText(),
     getCopyAsMarkdown(),
     getCopyAsRich(),
-    getCopyAsHtml(),
-    { type: 'separator' },
+    getCopyAsHtml()
+  ]
+})
+
+export const getCopyForPlatformSubmenu = (): MenuItemConstructorOptions => ({
+  label: t('menu.edit.copyForPlatform'),
+  id: 'cmCopyForPlatformMenuItem',
+  submenu: [
     makePlatformCopyItem('wechat', 'cmCopyAsWechatMenuItem', 'menu.edit.copyAsWechat'),
     makePlatformCopyItem('zhihu', 'cmCopyAsZhihuMenuItem', 'menu.edit.copyAsZhihu'),
     makePlatformCopyItem('juejin', 'cmCopyAsJuejinMenuItem', 'menu.edit.copyAsJuejin'),

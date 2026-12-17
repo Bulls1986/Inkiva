@@ -69,6 +69,7 @@
       "lineEnding": "줄 끝",
       "lineEndingCrlf": "CRLF(Windows)",
       "lineEndingLf": "LF(Linux/Mac)",
+      "copyForPlatform": "플랫폼 서식으로 복사",
       "copyAsWechat": "WeChat 공식 계정 서식으로 복사",
       "copyAsZhihu": "Zhihu 서식으로 복사",
       "copyAsJuejin": "Juejin 서식으로 복사",

@@ -69,6 +69,7 @@
       "lineEnding": "行結束符",
       "lineEndingCrlf": "CRLF(Windows)",
       "lineEndingLf": "LF(Linux/Mac)",
+      "copyForPlatform": "複製為平台排版",
       "copyAsWechat": "複製為微信公眾號排版",
       "copyAsZhihu": "複製為知乎排版",
       "copyAsJuejin": "複製為掘金排版",

@@ -1,8 +1,23 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { Context } from '@inkiva/kernel'
-import { renderToStaticHTML } from '@muyajs/core'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
+
+type RenderStaticHtmlFn = (
+  markdown: string,
+  options?: { footnote?: boolean; math?: boolean; frontMatter?: boolean }
+) => string
+
+let cachedRenderToStaticHTML: RenderStaticHtmlFn | null = null
+
+async function ensureStaticHtmlRenderer(): Promise<RenderStaticHtmlFn> {
+  if (cachedRenderToStaticHTML) {
+    return cachedRenderToStaticHTML
+  }
+  const { renderToStaticHTML } = await import('@muyajs/core')
+  cachedRenderToStaticHTML = renderToStaticHTML
+  return renderToStaticHTML
+}
 import { blogPublishPlugin, BLOG_PUBLISH_SERVICE_NAME, type BlogPublishService } from '@shared/plugins/blogPublish'
 import {
   createDeliveryTargetRegistry,
@@ -105,15 +120,32 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
 
   const pluginActive = ref(false)
   let kernelCtx: Context | null = null
+  let registry: DeliveryTargetRegistry | null = null
 
-  const registry: DeliveryTargetRegistry = createDeliveryTargetRegistry()
-  for (const platform of ALL_RICH_PLATFORMS) {
-    registry.register(
-      createRichClipboardDeliveryAdapter(platform, {
-        renderMarkdown: (md) => renderToStaticHTML(md, { footnote: true, math: true, frontMatter: false }),
-        writeClipboard: writeRichToClipboardBridge
-      })
-    )
+  function ensureRegistry(): DeliveryTargetRegistry {
+    if (registry) {
+      return registry
+    }
+    const created = createDeliveryTargetRegistry()
+    for (const platform of ALL_RICH_PLATFORMS) {
+      created.register(
+        createRichClipboardDeliveryAdapter(platform, {
+          renderMarkdown: (md) => {
+            if (!cachedRenderToStaticHTML) {
+              throw new Error('Static HTML renderer must be loaded before executing rich copy.')
+            }
+            return cachedRenderToStaticHTML(md, {
+              footnote: true,
+              math: true,
+              frontMatter: false
+            })
+          },
+          writeClipboard: writeRichToClipboardBridge
+        })
+      )
+    }
+    registry = created
+    return created
   }
 
   const blogPluginEnabled = computed(() => Boolean(preferencesStore.blogPublishPluginEnabled))
@@ -186,7 +218,7 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
 
     const nextCtx = new Context()
     nextCtx.plugin(blogPublishPlugin, {
-      registry,
+      registry: ensureRegistry(),
       platform: blogPlatform.value,
       endpoint: blogEndpoint.value,
       ...(blogHashnodePubId.value ? { publicationId: blogHashnodePubId.value } : {}),
@@ -208,16 +240,20 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
     pluginActive.value = true
   }
 
+  if (blogPluginEnabled.value) {
+    syncKernelPlugin()
+  }
+
   watch(
     [blogPluginEnabled, blogPlatform, blogEndpoint, blogHashnodePubId],
     () => {
       syncKernelPlugin()
-    },
-    { immediate: true }
+    }
   )
 
   function openDialog(): void {
     lastCopyStatus.value = null
+    void ensureStaticHtmlRenderer().catch(() => undefined)
     dialogVisible.value = true
   }
 
@@ -257,7 +293,8 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
 
     copyingRich.value = true
     try {
-      const result = await registry.execute(`rich-copy-${platform}`, {
+      await ensureStaticHtmlRenderer()
+      const result = await ensureRegistry().execute(`rich-copy-${platform}`, {
         documentId: doc.documentId,
         filePath: doc.filePath,
         title: doc.title,
@@ -311,8 +348,9 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
     pushingDraft.value = true
     lastDraftResult.value = null
     try {
-      const html = renderToStaticHTML(doc.markdown, { footnote: true, math: true, frontMatter: false })
-      const result = await registry.execute(
+      const renderHtml = await ensureStaticHtmlRenderer()
+      const html = renderHtml(doc.markdown, { footnote: true, math: true, frontMatter: false })
+      const result = await ensureRegistry().execute(
         targetId,
         {
           documentId: doc.documentId,
@@ -340,7 +378,7 @@ export const usePublishCopyStore = defineStore('publishCopy', () => {
   }
 
   function getDeliveryRegistry(): DeliveryTargetRegistry {
-    return registry
+    return ensureRegistry()
   }
 
   return {

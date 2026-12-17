@@ -69,6 +69,7 @@
       "lineEnding": "改行コード",
       "lineEndingCrlf": "CRLF (Windows)",
       "lineEndingLf": "LF (Linux/Mac)",
+      "copyForPlatform": "プラットフォーム向けにコピー",
       "copyAsWechat": "WeChat公式アカウント形式でコピー",
       "copyAsZhihu": "Zhihu形式でコピー",
       "copyAsJuejin": "Juejin形式でコピー",

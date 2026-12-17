@@ -69,6 +69,7 @@
       "lineEnding": "Satır Sonu",
       "lineEndingCrlf": "CRLF(Windows)",
       "lineEndingLf": "LF(Linux/Mac)",
+      "copyForPlatform": "Platform Biçiminde Kopyala",
       "copyAsWechat": "WeChat olarak kopyala",
       "copyAsZhihu": "Zhihu olarak kopyala",
       "copyAsJuejin": "Juejin olarak kopyala",
