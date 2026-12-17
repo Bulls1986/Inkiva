@@ -70,6 +70,8 @@ export class MarkdownToHtml {
                     vegaTheme: 'latimes',
                     sequenceTheme: this._muya?.options.sequenceTheme ?? 'hand',
                     plantumlServer: this._muya?.options.plantumlServer,
+                    externalDiagramRenderer: this._muya?.options.externalDiagramRenderer,
+                    externalDiagramUiLabels: this._muya?.options.externalDiagramUiLabels,
                 });
                 node.innerHTML = svg ?? '';
                 bindFunctions?.(node);
@@ -82,7 +84,7 @@ export class MarkdownToHtml {
 
     private async _renderDiagram() {
         const selector
-            = 'code.language-vega-lite, code.language-plantuml, code.language-flowchart, code.language-sequence';
+            = 'code.language-vega-lite, code.language-plantuml, code.language-d2, code.language-flowchart, code.language-sequence';
         const codes = this._exportContainer!.querySelectorAll(selector);
 
         for (const code of codes) {
@@ -90,6 +92,8 @@ export class MarkdownToHtml {
             const functionType: Exclude<IDiagramMeta['type'], 'mermaid'> = (() => {
                 if (code.classList.contains('language-plantuml'))
                     return 'plantuml';
+                else if (code.classList.contains('language-d2'))
+                    return 'd2';
                 else if (code.classList.contains('language-flowchart'))
                     return 'flowchart';
                 else if (code.classList.contains('language-sequence'))
@@ -112,6 +116,8 @@ export class MarkdownToHtml {
                     vegaTheme: 'latimes',
                     sequenceTheme: this._muya?.options.sequenceTheme ?? 'hand',
                     plantumlServer: this._muya?.options.plantumlServer,
+                    externalDiagramRenderer: this._muya?.options.externalDiagramRenderer,
+                    externalDiagramUiLabels: this._muya?.options.externalDiagramUiLabels,
                 });
                 result.commit?.();
                 this._diagramDisposers.push(result.dispose);

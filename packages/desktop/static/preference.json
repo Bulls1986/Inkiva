@@ -36,6 +36,7 @@
   "editorLineWidth": "80%",
   "editorBottomOverscroll": false,
   "editorAutoNumberingHeadings": false,
+  "customSnippets": [],
 
   "autoPairBracket": true,
   "autoPairMarkdownSyntax": true,

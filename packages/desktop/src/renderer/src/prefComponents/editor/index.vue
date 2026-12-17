@@ -205,6 +205,7 @@
         />
       </template>
     </compound>
+    <snippet-manager-section />
   </div>
 </template>
 
@@ -219,6 +220,7 @@ import Range from '../common/range/index.vue'
 import CurSelect from '../common/select/index.vue'
 import Bool from '../common/bool/index.vue'
 import TextBox from '../common/textBox/index.vue'
+import SnippetManagerSection from './SnippetManagerSection.vue'
 import {
   tabSizeOptions,
   getEndOfLineOptions,

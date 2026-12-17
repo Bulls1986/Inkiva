@@ -195,7 +195,8 @@
       "rename": "Renommer",
       "copyPath": "Copier le chemin",
       "showInFolder": "Afficher dans le dossier"
-    }
+    },
+    "transformText": "Transformer le texte"
   },
   "search": {
     "searchPlaceholder": "Rechercher",
@@ -624,6 +625,34 @@
         "autoCheck": "Vérification automatique",
         "autoNormalizeLineEndings": "Normaliser automatiquement les fins de ligne en LF à l'ouverture",
         "wrapCodeBlocks": "Retour à la ligne des blocs de code"
+      },
+      "snippets": {
+        "title": "Extraits personnalisés",
+        "searchPlaceholder": "Search snippets by trigger or template...",
+        "newButton": "+ Nouvel extrait",
+        "variablesHint": "Available placeholders:",
+        "triggerLabel": "Trigger Keyword",
+        "triggerPlaceholder": "e.g. ;sig or ;meet",
+        "descriptionLabel": "Description (optional)",
+        "descriptionPlaceholder": "Short note for this snippet",
+        "templateLabel": "Template",
+        "templatePlaceholder": "Enter expansion text...",
+        "previewLabel": "Live Preview",
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "edit": "Modifier",
+        "delete": "Supprimer",
+        "empty": "No custom snippets yet. Click + New Snippet to create one.",
+        "importExamples": "Import Common Examples",
+        "colTrigger": "Trigger",
+        "colTemplate": "Template",
+        "colActions": "Actions",
+        "errors": {
+          "whitespace": "Trigger cannot contain spaces.",
+          "slash-conflict": "Trigger cannot start with \"/\" (reserved for quick insert).",
+          "duplicate": "A snippet with this trigger already exists.",
+          "too-long": "Trigger must be 48 characters or fewer."
+        }
       }
     },
     "image": {
@@ -1116,6 +1145,18 @@
     "edgeWidth": {
       "fullWidth": "Pleine largeur",
       "comfortWidth": "Largeur confortable"
+    },
+    "textTransform": {
+      "title": "Transformer le texte",
+      "uppercase": "UPPERCASE",
+      "lowercase": "lowercase",
+      "titleCase": "Title Case",
+      "sentenceCase": "Sentence case",
+      "mergeLines": "Fusionner les sauts de ligne",
+      "smartQuotes": "Guillemets typographiques",
+      "cjkFullwidth": "Full-width CJK Punctuation",
+      "cjkHalfwidth": "Half-width ASCII Punctuation",
+      "feedback": "Transformé : {action}"
     }
   },
   "documentExport": {
@@ -1393,6 +1434,14 @@
         "matrices": "Matrices"
       }
     }
+  },
+  "diagram": {
+    "cliMissing": "{cli} local introuvable ; affichage du bloc source",
+    "installGuide": "Guide d’installation ↗",
+    "recheck": "Revérifier",
+    "rechecking": "Vérification...",
+    "compileFailed": "Erreur de rendu {cli}",
+    "stderr": "Sortie de diagnostic (stderr)"
   },
   "citation": {
     "suggest": {
