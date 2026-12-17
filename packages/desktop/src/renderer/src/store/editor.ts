@@ -807,7 +807,8 @@ export const useEditorStore = defineStore('editor', {
       tab.id = oldId
       tab.notifications = oldNotifications
       tab.scrollTop = oldScrollTop
-      const reloadedReadOnly = resolveReloadedReadOnlyState(
+      this._applyReloadedReadOnly(
+        tab,
         {
           isReadOnly: oldIsReadOnly,
           readOnlySource: oldReadOnlySource,
@@ -815,15 +816,6 @@ export const useEditorStore = defineStore('editor', {
         },
         data
       )
-      tab.isReadOnly = reloadedReadOnly.isReadOnly
-      tab.readOnlySource = reloadedReadOnly.readOnlySource
-      tab.readOnlyReason = reloadedReadOnly.readOnlyReason
-      if (this.currentFile?.id === tab.id) {
-        usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: reloadedReadOnly.isReadOnly })
-      }
-      if (reloadedReadOnly.readOnlySource === 'none') {
-        this.CLEAR_SAVE_FAILURE_STATE(tab.id)
-      }
       tab.sourceCodeMode = oldSourceCodeMode
       tab.viewportAnchorSlug = oldViewportAnchorSlug
       tab.scrollRatio = oldScrollRatio
@@ -1110,6 +1102,28 @@ export const useEditorStore = defineStore('editor', {
       this.DISMISS_SAVE_FAILURE_MODAL(tabId)
     },
 
+    _applyReloadedReadOnly(
+      tab: IFileState,
+      current: {
+        isReadOnly: boolean
+        readOnlySource?: 'none' | 'user' | 'os-readonly'
+        readOnlyReason?: TabReadOnlyReason
+      },
+      incoming: FileChangePayload['data']
+    ): void {
+      const next = resolveReloadedReadOnlyState(current, incoming)
+      Object.assign(tab, next)
+      if (this.currentFile?.id === tab.id) {
+        usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: next.isReadOnly })
+      }
+      if (next.readOnlySource === 'none') {
+        if (this.readOnlyBlockedHintTabId === tab.id) {
+          this.CLEAR_READ_ONLY_BLOCKED_HINT()
+        }
+        this.CLEAR_SAVE_FAILURE_STATE(tab.id)
+      }
+    },
+
     _clearOsReadOnlyIfActive(tab: IFileState): void {
       if (tab.readOnlySource !== 'os-readonly') return
       tab.isReadOnly = false
@@ -1241,8 +1255,9 @@ export const useEditorStore = defineStore('editor', {
         const inFlightTrigger = autosaveQueue.peekInFlight(tabId)?.trigger
         if (inFlightTrigger === 'autosave') {
           // Drop queued pending autosave revisions so an unrecoverable permission
-          // or disk error does not immediately drain into a retry storm.
-          autosaveQueue.cancel(tabId)
+          // or disk error does not immediately drain into a retry storm, while
+          // preserving any queued explicit manual save.
+          autosaveQueue.cancelPendingAutosave(tabId)
         }
         const autosaveAck = autosaveQueue.acknowledge(tabId, revision, msg)
         const trigger: 'manual' | 'autosave' =
@@ -1274,8 +1289,7 @@ export const useEditorStore = defineStore('editor', {
           tabId,
           pathname: tab.pathname,
           filename: tab.filename,
-          code: detail.code,
-          summary: detail.summary,
+          ...detail,
           trigger,
           revision: failedRevision
         }
@@ -2745,9 +2759,7 @@ export const useEditorStore = defineStore('editor', {
         pathname,
         Boolean(usePreferencesStore().openFilesReadOnlyByDefault)
       )
-      docState.isReadOnly = resolvedReadOnly.isReadOnly
-      docState.readOnlySource = resolvedReadOnly.readOnlySource
-      docState.readOnlyReason = resolvedReadOnly.readOnlyReason
+      Object.assign(docState, resolvedReadOnly)
       const { id, cursor } = docState
 
       if (selected) {
@@ -3001,8 +3013,12 @@ export const useEditorStore = defineStore('editor', {
       }
       const tabIndex = this.tabIdToIndex[id]
       const tab = tabIndex == null ? undefined : this.tabs[tabIndex]
-      if (tab?.isReadOnly || this.autosavePausedByTabId[id]) {
-        autosaveQueue.cancel(id)
+      if (
+        tab?.isReadOnly ||
+        tab?.readOnlySource === 'os-readonly' ||
+        this.autosavePausedByTabId[id]
+      ) {
+        autosaveQueue.cancelPendingAutosave(id)
         return
       }
 
@@ -3399,7 +3415,8 @@ export const useEditorStore = defineStore('editor', {
       }
       const payload = result as FileChangePayload
       if (normalizeLineEndingsToLf(payload.data.markdown) === normalizeLineEndingsToLf(tab.markdown)) {
-        const reloadedReadOnly = resolveReloadedReadOnlyState(
+        this._applyReloadedReadOnly(
+          tab,
           {
             isReadOnly: Boolean(tab.isReadOnly),
             readOnlySource: tab.readOnlySource,
@@ -3407,18 +3424,6 @@ export const useEditorStore = defineStore('editor', {
           },
           payload.data
         )
-        tab.isReadOnly = reloadedReadOnly.isReadOnly
-        tab.readOnlySource = reloadedReadOnly.readOnlySource
-        tab.readOnlyReason = reloadedReadOnly.readOnlyReason
-        if (this.currentFile?.id === tab.id) {
-          usePreferencesStore().DISPATCH_EDITOR_VIEW_STATE({ readOnly: reloadedReadOnly.isReadOnly })
-        }
-        if (reloadedReadOnly.readOnlySource === 'none') {
-          if (this.readOnlyBlockedHintTabId === tab.id) {
-            this.CLEAR_READ_ONLY_BLOCKED_HINT()
-          }
-          this.CLEAR_SAVE_FAILURE_STATE(tab.id)
-        }
         notice.notify({
           title: tab.filename,
           message: t('store.editor.fileUpToDate', { name: tab.filename }),

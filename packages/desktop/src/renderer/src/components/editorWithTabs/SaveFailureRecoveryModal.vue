@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div v-if="failure" class="sf-bg" data-testid="save-failure-recovery-modal" @click.self="close">
-      <div class="sf-card" role="dialog" aria-modal="true" aria-labelledby="sf-title" @keydown.escape.prevent="close">
+      <div ref="cardRef" class="sf-card" role="dialog" aria-modal="true" aria-labelledby="sf-title" tabindex="-1">
         <header>
           <span class="sf-ico" aria-hidden="true">!</span>
           <div>
@@ -35,24 +35,51 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { storeToRefs } from 'pinia'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEditorStore } from '@/store/editor'
 import { getSaveFailureDescriptionKey } from '@/util/saveRecovery'
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
-const { activeSaveFailureModalTabId, saveFailureByTabId } = storeToRefs(editorStore)
+
+const cardRef = ref<HTMLElement | null>(null)
 
 const failure = computed(() =>
-  activeSaveFailureModalTabId.value
-    ? saveFailureByTabId.value[activeSaveFailureModalTabId.value] ?? null
+  editorStore.activeSaveFailureModalTabId
+    ? editorStore.saveFailureByTabId[editorStore.activeSaveFailureModalTabId] ?? null
     : null
 )
 const close = (): void => {
   if (failure.value) editorStore.DISMISS_SAVE_FAILURE_MODAL(failure.value.tabId)
 }
+
+const onKeydown = (e: KeyboardEvent): void => {
+  if (e.key === 'Escape' && failure.value) {
+    e.preventDefault()
+    e.stopPropagation()
+    close()
+  }
+}
+
+watch(
+  () => Boolean(failure.value),
+  (open) => {
+    if (open) {
+      window.addEventListener('keydown', onKeydown, true)
+      nextTick(() => {
+        if (failure.value) (cardRef.value?.querySelector<HTMLElement>('.is-p') ?? cardRef.value)?.focus()
+      })
+    } else {
+      window.removeEventListener('keydown', onKeydown, true)
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown, true)
+})
 </script>
 
 <style>
@@ -63,7 +90,7 @@ const close = (): void => {
 :root[data-inkiva-appearance='dark'] .sf-bg { background: rgb(0 0 0 / 56%); }
 .sf-card {
   width: 100%; max-width: 476px; background: var(--surface-elevated); border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg, 10px); box-shadow: var(--elevation-floating); overflow: hidden;
+  border-radius: var(--radius-lg); box-shadow: var(--elevation-floating); overflow: hidden; outline: none;
 }
 .sf-card header, .sf-card footer { padding: 14px 18px; display: flex; gap: 12px; }
 .sf-card header { align-items: flex-start; }
@@ -76,7 +103,7 @@ const close = (): void => {
 .sf-body { padding: 0 18px 16px; }
 .sf-path, .sf-note { border-radius: var(--radius-md); padding: 7px 10px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 .sf-path {
-  font: 11.5px/1.4 var(--font-family-mono, monospace); background: var(--surface-chrome);
+  font: 11.5px/1.4 var(--font-family-mono); background: var(--surface-chrome);
   border: 1px solid var(--border-subtle); color: var(--text-secondary); justify-content: space-between;
 }
 .sf-path span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

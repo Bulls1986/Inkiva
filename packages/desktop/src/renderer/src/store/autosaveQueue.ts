@@ -122,6 +122,17 @@ export class AutosaveQueue {
     if (entry.inFlight === null) this.entries.delete(id)
   }
 
+  /**
+   * Drop queued background autosave work without discarding an explicit
+   * user-triggered manual save waiting behind an in-flight write.
+   */
+  cancelPendingAutosave(id: string): void {
+    const entry = this.entries.get(id)
+    if (entry?.pending && entry.pending.trigger !== 'manual') {
+      this.cancel(id)
+    }
+  }
+
   dispose(): void {
     for (const entry of this.entries.values()) {
       if (entry.timer !== null) this.clearTimer(entry.timer)

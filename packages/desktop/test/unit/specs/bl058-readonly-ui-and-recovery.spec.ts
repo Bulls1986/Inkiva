@@ -467,6 +467,107 @@ describe('BL-058 store integration: OS read-only guards & zero-data-loss save re
     expect(tab.isSaved).toBe(true)
   })
 
+  it('does not trigger background autosave when OS read-only tab is in explicit in-memory edit mode', () => {
+    vi.useFakeTimers()
+    const prefs = usePreferencesStore()
+    prefs.autoSave = true
+    prefs.autoSaveDelay = 50
+
+    const editorStore = openDiskTab()
+    const tab = editorStore.currentFile!
+
+    editorStore.ENABLE_IN_MEMORY_EDIT_FOR_OS_READONLY(tab.id)
+    expect(tab.isReadOnly).toBe(false)
+    expect(tab.readOnlySource).toBe('os-readonly')
+
+    sendMock.mockClear()
+    const rev = editorStore.MARK_CONTENT_DIRTY(tab.id)
+    editorStore.HANDLE_AUTO_SAVE({
+      id: tab.id,
+      revision: rev,
+      filename: tab.filename,
+      pathname: tab.pathname,
+      markdown: '# In-memory edit\n',
+      options: {
+        encoding: tab.encoding,
+        lineEnding: tab.lineEnding,
+        adjustLineEndingOnSave: tab.adjustLineEndingOnSave,
+        trimTrailingNewline: tab.trimTrailingNewline
+      }
+    })
+    vi.advanceTimersByTime(200)
+
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(tab.isSaved).toBe(false)
+    expect(editorStore.saveFailureByTabId[tab.id]).toBeUndefined()
+
+    // Explicit manual save / Save As still work
+    editorStore.FILE_SAVE(tab.id)
+    vi.runAllTimers()
+    expect(sendMock).toHaveBeenCalledWith(
+      'mt::response-file-save',
+      tab.id,
+      'spec.md',
+      '/readonly/spec.md',
+      expect.any(String),
+      expect.any(Object),
+      '',
+      rev
+    )
+  })
+
+  it('preserves a queued manual save when an in-flight autosave fails', () => {
+    vi.useFakeTimers()
+    const prefs = usePreferencesStore()
+    prefs.autoSave = true
+    prefs.autoSaveDelay = 50
+
+    const editorStore = openDiskTab({
+      pathname: '/repo/race.md',
+      filename: 'race.md',
+      isFileReadOnly: false,
+      readOnlySource: 'none',
+      readOnlyReason: undefined
+    })
+    const tab = editorStore.currentFile!
+
+    sendMock.mockClear()
+    const rev1 = editorStore.MARK_CONTENT_DIRTY(tab.id)
+    editorStore.HANDLE_AUTO_SAVE({
+      id: tab.id,
+      revision: rev1,
+      filename: tab.filename,
+      pathname: tab.pathname,
+      markdown: '# Autosave rev\n',
+      options: {
+        encoding: tab.encoding,
+        lineEnding: tab.lineEnding,
+        adjustLineEndingOnSave: tab.adjustLineEndingOnSave,
+        trimTrailingNewline: tab.trimTrailingNewline
+      }
+    })
+    vi.advanceTimersByTime(60)
+    expect(sendMock.mock.calls.filter((c) => c[0] === 'mt::response-file-save')).toHaveLength(1)
+
+    // User triggers manual Ctrl/Cmd+S while rev1 autosave is still in flight
+    const rev2 = editorStore.MARK_CONTENT_DIRTY(tab.id)
+    tab.markdown = '# Manual save rev\n'
+    editorStore.FILE_SAVE(tab.id)
+
+    const saveFailureHandler = ipcHandlers.get('mt::tab-save-failure')!
+    saveFailureHandler(
+      {},
+      tab.id,
+      'EACCES: permission denied',
+      rev1,
+      { code: 'EACCES', summary: 'Permission denied' }
+    )
+
+    const saveCalls = sendMock.mock.calls.filter((c) => c[0] === 'mt::response-file-save')
+    expect(saveCalls).toHaveLength(2)
+    expect(saveCalls[1][7]).toBe(rev2)
+  })
+
   it('updates OS read-only state on RELOAD_ACTIVE_TAB_FROM_DISK even when markdown content is unchanged', async() => {
     const editorStore = openDiskTab({
       pathname: '/repo/recovered.md',
@@ -514,17 +615,24 @@ describe('BL-058 UI components, safety boundaries, and 10-language i18n complete
     const saveRecoveryTs = readDesktop('src/renderer/src/util/saveRecovery.ts')
 
     expect(statusBar).toContain('is-os-readonly')
-    expect(statusBar).toContain('os-ro-intercept-bar')
-    expect(statusBar).toContain('os-readonly-save-as-btn')
-    expect(statusBar).toContain('os-readonly-edit-memory-btn')
+    expect(statusBar).toContain('statusbar-readonly-hint')
+    expect(statusBar).not.toContain('os-ro-intercept-bar')
     expect(statusBar).toContain('statusbar-save-error-pill')
     expect(tabs).toContain('os-readonly')
     expect(editorWithTabs).toContain('AutosaveFailureBanner')
+    expect(editorWithTabs).toContain('os-ro-intercept-bar')
+    expect(editorWithTabs).toContain('os-readonly-intercept-bar')
+    expect(editorWithTabs).toContain('os-readonly-save-as-btn')
+    expect(editorWithTabs).toContain('os-readonly-edit-memory-btn')
     expect(appVue).toContain('SaveFailureRecoveryModal')
     expect(banner).toContain('autosave-failure-banner')
     expect(banner).toContain('autosave-banner-save-as-btn')
     expect(banner).toContain('autosave-banner-retry-btn')
     expect(modal).toContain('save-failure-recovery-modal')
+    expect(modal).toContain('tabindex="-1"')
+    expect(modal).toContain("window.addEventListener('keydown'")
+    expect(modal).toContain("window.removeEventListener('keydown'")
+    expect(modal).toContain('.focus()')
     expect(modal).toContain('save-failure-save-as-btn')
     expect(modal).toContain('save-failure-retry-btn')
     expect(modal).toContain('save-failure-cancel-btn')

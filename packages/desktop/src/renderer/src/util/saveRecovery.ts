@@ -24,17 +24,14 @@ export interface SaveFailureRecord {
   revision: number
 }
 
-const VALID_FAILURE_CODES = new Set<SaveFailureCode>([
-  'EACCES',
-  'EPERM',
-  'EROFS',
-  'EBUSY',
-  'ENOSPC',
-  'UNKNOWN'
-])
-
 const isFailureCode = (code: unknown): code is SaveFailureCode =>
-  typeof code === 'string' && VALID_FAILURE_CODES.has(code as SaveFailureCode)
+  typeof code === 'string' && /^(EACCES|EPERM|EROFS|EBUSY|ENOSPC|UNKNOWN)$/.test(code)
+
+const osReadOnlyState = (readOnlyReason?: TabReadOnlyReason): ResolvedReadOnlyState => ({
+  isReadOnly: true,
+  readOnlySource: 'os-readonly',
+  readOnlyReason
+})
 
 /**
  * Normalize an incoming IPC save-failure payload into a known SaveFailureDetail,
@@ -77,11 +74,7 @@ export const resolveOpenedReadOnlyState = (
   openFilesReadOnlyByDefault: boolean
 ): ResolvedReadOnlyState => {
   if (doc.isFileReadOnly === true || doc.readOnlySource === 'os-readonly') {
-    return {
-      isReadOnly: true,
-      readOnlySource: 'os-readonly',
-      readOnlyReason: doc.readOnlyReason
-    }
+    return osReadOnlyState(doc.readOnlyReason)
   }
 
   if (typeof options.isReadOnly === 'boolean') {
@@ -121,11 +114,7 @@ export const resolveReloadedReadOnlyState = (
   incoming: Pick<MarkdownDocument, 'isFileReadOnly' | 'readOnlySource' | 'readOnlyReason'>
 ): ResolvedReadOnlyState => {
   if (incoming.isFileReadOnly === true || incoming.readOnlySource === 'os-readonly') {
-    return {
-      isReadOnly: true,
-      readOnlySource: 'os-readonly',
-      readOnlyReason: incoming.readOnlyReason
-    }
+    return osReadOnlyState(incoming.readOnlyReason)
   }
 
   if (incoming.isFileReadOnly === false || incoming.readOnlySource === 'none') {
