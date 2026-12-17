@@ -474,12 +474,27 @@
       "toc": "大纲",
       "documentIntelligence": "链接与历史",
       "documentIntelligenceShort": "关联",
-      "settings": "设置"
+      "settings": "设置",
+      "tagsTasks": "标签与任务",
+      "tagsTasksShort": "标签"
     },
     "favorites": {
       "title": "已收藏",
       "add": "添加到收藏",
       "remove": "取消收藏"
+    },
+    "aggregate": {
+      "tags": "标签",
+      "tasks": "任务",
+      "refresh": "刷新标签与任务索引",
+      "filterPlaceholder": "筛选标签或任务…",
+      "openOnly": "仅未完成",
+      "allTasks": "全部",
+      "scanCapNotice": "当前目录已达 {count} 文件轻量扫描上限；可在 .inkivaignore 排除归档目录。",
+      "writebackToast": "已同步单行回写：{target}",
+      "noFolder": "打开本地文件夹后，即可浏览跨文档标签与待办任务。",
+      "emptyTags": "当前目录暂无匹配的标签。",
+      "emptyTasks": "当前目录暂无匹配的任务。"
     }
   },
   "commandPalette": {

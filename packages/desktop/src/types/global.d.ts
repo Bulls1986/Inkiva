@@ -57,6 +57,12 @@ import type {
   CollapseStateRecordPayload
 } from '@shared/types/collapseState'
 import type {
+  TagsTasksScanRequest,
+  TagsTasksScanResult,
+  TaskToggleRequest,
+  TaskToggleResult
+} from '@shared/types/tagsTasks'
+import type {
   ReviewAnnotation,
   ReviewAnnotationDocumentRecord,
   ReviewPromptBuildResult,
@@ -537,6 +543,11 @@ declare global {
     saveViewState(pathname: string, input: ViewStateSaveInput): Promise<ViewStateRecord | null>
   }
 
+  interface TagsTasksAPI {
+    scan(request: TagsTasksScanRequest): Promise<TagsTasksScanResult>
+    toggleTask(request: TaskToggleRequest): Promise<TaskToggleResult>
+  }
+
   interface ReviewAnnotationsAPI {
     load(pathname: string, currentContent?: string): Promise<ReviewAnnotationDocumentRecord | null>
     save(
@@ -608,6 +619,7 @@ declare global {
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    tagsTasks: TagsTasksAPI
     sidebarState: SidebarStateAPI
     git: GitAPI
     process: ProcessShim

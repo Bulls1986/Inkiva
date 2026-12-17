@@ -239,12 +239,27 @@
       "files": "파일",
       "search": "검색",
       "toc": "목차",
-      "settings": "설정"
+      "settings": "설정",
+      "tagsTasks": "태그 및 작업",
+      "tagsTasksShort": "태그"
     },
     "favorites": {
       "title": "즐겨찾기",
       "add": "즐겨찾기에 추가",
       "remove": "즐겨찾기에서 제거"
+    },
+    "aggregate": {
+      "tags": "태그",
+      "tasks": "작업",
+      "refresh": "태그 및 작업 새로고침",
+      "filterPlaceholder": "태그 또는 작업 필터링…",
+      "openOnly": "미완료만",
+      "allTasks": "전체",
+      "scanCapNotice": "{count}개 파일 경량 스캔 상한에 도달했습니다. .inkivaignore에서 보관 폴더를 제외하세요.",
+      "writebackToast": "단일 줄 동기화 완료: {target}",
+      "noFolder": "폴더를 열면 태그와 작업을 볼 수 있습니다.",
+      "emptyTags": "일치하는 태그가 없습니다.",
+      "emptyTasks": "일치하는 작업이 없습니다."
     }
   },
   "commandPalette": {

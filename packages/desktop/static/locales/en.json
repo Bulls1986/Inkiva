@@ -474,12 +474,27 @@
       "toc": "Outline",
       "documentIntelligence": "Links & History",
       "documentIntelligenceShort": "Links",
-      "settings": "Settings"
+      "settings": "Settings",
+      "tagsTasks": "Tags & Tasks",
+      "tagsTasksShort": "Tags"
     },
     "favorites": {
       "title": "Favorites",
       "add": "Add to Favorites",
       "remove": "Remove from Favorites"
+    },
+    "aggregate": {
+      "tags": "Tags",
+      "tasks": "Tasks",
+      "refresh": "Refresh tags and tasks",
+      "filterPlaceholder": "Filter tags or tasks…",
+      "openOnly": "Open Only",
+      "allTasks": "All",
+      "scanCapNotice": "Reached {count}-file lightweight scan cap; exclude archive folders in .inkivaignore.",
+      "writebackToast": "Synced single-line toggle: {target}",
+      "noFolder": "Open a folder to browse tags and tasks.",
+      "emptyTags": "No matching tags in this folder.",
+      "emptyTasks": "No matching tasks in this folder."
     }
   },
   "commandPalette": {

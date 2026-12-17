@@ -51,6 +51,13 @@ import type {
   ReviewPromptOptions
 } from './reviewAnnotation'
 import type {
+  TAGS_TASKS_CHANNELS,
+  TagsTasksScanRequest,
+  TagsTasksScanResult,
+  TaskToggleRequest,
+  TaskToggleResult
+} from './tagsTasks'
+import type {
   WorkspaceFileReadResult,
   WorkspaceMarkdownListResult,
   WorkspacePathCheckResult
@@ -648,6 +655,8 @@ export interface IpcInvokeChannels {
   // Main derives the BrowserWindow via BrowserWindow.fromWebContents(e.sender);
   // no need to pass windowId. Payload is the editor+project+layout snapshot.
   'update-buffer-state': { args: [payload: BufferedStateType]; ret: boolean }
+  [TAGS_TASKS_CHANNELS.scan]: { args: [request: TagsTasksScanRequest]; ret: TagsTasksScanResult }
+  [TAGS_TASKS_CHANNELS.toggleTask]: { args: [request: TaskToggleRequest]; ret: TaskToggleResult }
 }
 
 // =================================================================

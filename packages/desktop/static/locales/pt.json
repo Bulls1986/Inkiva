@@ -239,12 +239,27 @@
       "files": "Arquivos",
       "search": "Pesquisar",
       "toc": "Índice",
-      "settings": "Configurações"
+      "settings": "Configurações",
+      "tagsTasks": "Tags e Tarefas",
+      "tagsTasksShort": "Tags"
     },
     "favorites": {
       "title": "Favoritos",
       "add": "Adicionar aos favoritos",
       "remove": "Remover dos favoritos"
+    },
+    "aggregate": {
+      "tags": "Tags",
+      "tasks": "Tarefas",
+      "refresh": "Atualizar tags e tarefas",
+      "filterPlaceholder": "Filtrar tags ou tarefas…",
+      "openOnly": "Abertas",
+      "allTasks": "Todas",
+      "scanCapNotice": "Limite leve de {count} arquivos atingido; exclua pastas em .inkivaignore.",
+      "writebackToast": "Linha sincronizada: {target}",
+      "noFolder": "Abra uma pasta para ver tags e tarefas.",
+      "emptyTags": "Nenhuma tag correspondente.",
+      "emptyTasks": "Nenhuma tarefa correspondente."
     }
   },
   "commandPalette": {

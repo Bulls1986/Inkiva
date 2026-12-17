@@ -239,12 +239,27 @@
       "files": "Fichiers",
       "search": "Rechercher",
       "toc": "Table des matières",
-      "settings": "Paramètres"
+      "settings": "Paramètres",
+      "tagsTasks": "Étiquettes et tâches",
+      "tagsTasksShort": "Tags"
     },
     "favorites": {
       "title": "Favoris",
       "add": "Ajouter aux favoris",
       "remove": "Retirer des favoris"
+    },
+    "aggregate": {
+      "tags": "Étiquettes",
+      "tasks": "Tâches",
+      "refresh": "Actualiser les étiquettes et tâches",
+      "filterPlaceholder": "Filtrer étiquettes ou tâches…",
+      "openOnly": "Ouvertes",
+      "allTasks": "Toutes",
+      "scanCapNotice": "Limite légère de {count} fichiers atteinte ; excluez les archives dans .inkivaignore.",
+      "writebackToast": "Ligne synchronisée : {target}",
+      "noFolder": "Ouvrez un dossier pour afficher les étiquettes et tâches.",
+      "emptyTags": "Aucune étiquette correspondante.",
+      "emptyTasks": "Aucune tâche correspondante."
     }
   },
   "commandPalette": {

@@ -27,6 +27,7 @@ import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
 import { registerImageLocalizeHandlers } from './imageLocalize'
 import { registerTemplatesHandlers } from './templates'
+import { registerTagsTasksHandlers } from './tagsTasks'
 import { registerSidebarStateHandlers } from './sidebarState'
 import { registerGitHandlers } from './git'
 import { registerBookExportHandlers } from './bookExport'
@@ -62,6 +63,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerImageLocalizeHandlers()
   registerDocumentExportHandlers()
   registerTemplatesHandlers()
+  registerTagsTasksHandlers()
   registerSidebarStateHandlers()
   registerGitHandlers()
   registerBookExportHandlers()

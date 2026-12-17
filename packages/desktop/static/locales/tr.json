@@ -239,12 +239,27 @@
       "files": "Dosyalar",
       "search": "Ara",
       "toc": "İçindekiler",
-      "settings": "Ayarlar"
+      "settings": "Ayarlar",
+      "tagsTasks": "Etiketler ve Görevler",
+      "tagsTasksShort": "Etiketler"
     },
     "favorites": {
       "title": "Favoriler",
       "add": "Favorilere Ekle",
       "remove": "Favorilerden Kaldır"
+    },
+    "aggregate": {
+      "tags": "Etiketler",
+      "tasks": "Görevler",
+      "refresh": "Etiketleri ve görevleri yenile",
+      "filterPlaceholder": "Etiket veya görev filtrele…",
+      "openOnly": "Yalnızca Açık",
+      "allTasks": "Tümü",
+      "scanCapNotice": "{count} dosya hafif tarama sınırına ulaşıldı; arşiv klasörlerini .inkivaignore ile hariç tutun.",
+      "writebackToast": "Tek satır eşitlendi: {target}",
+      "noFolder": "Etiketleri ve görevleri görmek için bir klasör açın.",
+      "emptyTags": "Eşleşen etiket bulunamadı.",
+      "emptyTasks": "Eşleşen görev bulunamadı."
     }
   },
   "commandPalette": {
