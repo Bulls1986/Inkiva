@@ -28,7 +28,10 @@
       "closeTab": "탭 닫기",
       "closeWindow": "창 닫기",
       "quit": "종료",
-      "preferences": "환경설정"
+      "preferences": "환경설정",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "포터블 아카이브 (.zip)..."
     },
     "edit": {
       "edit": "편집",
@@ -798,7 +801,10 @@
       "exportFile": "파일 내보내기",
       "exportFilePdf": "PDF로 내보내기",
       "exportFileAgain": "다시 내보내기",
-      "zoom": "확대/축소"
+      "zoom": "확대/축소",
+      "exportFileDocx": "Word (.docx)로 내보내기",
+      "exportFileOdt": "OpenDocument (.odt)로 내보내기",
+      "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기"
     },
     "edit": {
       "undo": "실행 취소",
@@ -916,7 +922,8 @@
   },
   "common": {
     "cancel": "취소",
-    "ok": "확인"
+    "ok": "확인",
+    "close": "닫기"
   },
   "dialog": {
     "cancel": "취소",
@@ -1024,6 +1031,82 @@
       "fullWidth": "전체 너비",
       "comfortWidth": "쾌적 너비"
     }
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "포터블 아카이브 (.zip)"
+    },
+    "progress": {
+      "title": "{format} 내보내는 중...",
+      "pandocHint": "로컬 Pandoc으로 변환 중입니다. 계속 편집할 수 있습니다.",
+      "zipHint": "Markdown과 로컬 이미지를 패키징 중입니다. 계속 편집할 수 있습니다."
+    },
+    "success": {
+      "title": "{name} 내보내기 완료",
+      "savedTo": "저장 위치: {path}",
+      "zipSummary": "Markdown과 로컬 이미지 {count}개를 포함했습니다(./assets/).",
+      "zipNoImages": "Markdown을 포함했습니다(로컬 이미지 없음).",
+      "zipSkippedRemote": "개인정보 보호 정책에 따라 원격 http(s) 이미지 {count}개를 건너뛰었습니다(링크 유지).",
+      "zipMissingLocal": "찾을 수 없는 로컬 이미지 {count}개를 건너뛰었습니다.",
+      "showInFolder": "폴더에서 보기",
+      "dismiss": "닫기"
+    },
+    "pandocGuide": {
+      "title": "Word / ODT 내보내기에 로컬 Pandoc 필요",
+      "description": "Inkiva를 가볍게 유지하기 위해 Pandoc이 내장되어 있지 않습니다. Pandoc을 설치하면 재시작 없이 .docx 및 .odt로 내보낼 수 있습니다.",
+      "statusMissing": "시스템 PATH 또는 INKIVA_PANDOC에서 pandoc을 찾을 수 없습니다.",
+      "statusChecking": "로컬 pandoc 실행 파일 확인 중...",
+      "statusStillMissing": "Pandoc이 아직 감지되지 않았습니다. 설치 후 다시 확인하세요.",
+      "statusReady": "Pandoc 감지됨 — 내보내기를 계속합니다...",
+      "statusReadyVersion": "Pandoc {version} 감지됨 — 내보내기를 계속합니다...",
+      "installBtn": "Pandoc 설치 ↗",
+      "recheckBtn": "설치됨, 다시 확인",
+      "cancelBtn": "취소"
+    },
+    "failure": {
+      "title": "{format} 내보내기 실패",
+      "summaryBusy": "대상 파일이 다른 프로그램(Word 등)에서 사용 중입니다. 닫고 다시 시도하거나 다른 이름을 선택하세요.",
+      "summaryTimeout": "Pandoc 변환 시간이 초과되었습니다.",
+      "summaryPermission": "대상 경로에 쓰기 권한이 없습니다.",
+      "summaryLimit": "아카이브 크기 제한(이미지당 50 MB / 전체 200 MB)을 초과했습니다.",
+      "summaryNonzeroExit": "Pandoc이 종료 코드 {code}(으)로 종료되었습니다. 이미지 경로나 기술 세부 정보를 확인하세요.",
+      "summaryIo": "내보낸 파일을 디스크에 쓰지 못했습니다.",
+      "summaryUnknown": "내보내기 중 예기치 않은 오류가 발생했습니다.",
+      "stderrSummary": "기술 세부 정보 (stderr)",
+      "stderrTruncated": "(stderr가 16 KB로 잘림)",
+      "copyBtn": "오류 세부 정보 복사",
+      "copiedBtn": "복사됨 ✓",
+      "closeBtn": "확인"
+    }
+  },
+  "git": {
+    "gutter": {
+      "modified": "Modified",
+      "added": "Added",
+      "deleted": "Deleted"
+    },
+    "hunk": {
+      "revert": "Revert Hunk",
+      "fullDiff": "Full Diff"
+    },
+    "diff": {
+      "compareHead": "Compare with HEAD",
+      "compareHeadCommand": "Git: Compare with HEAD"
+    },
+    "badge": {
+      "modified": "Modified in Git",
+      "untracked": "Untracked in Git"
+    },
+    "workingTree": "Working Tree"
+  },
+  "diff": {
+    "compareWithFile": "Compare with File...",
+    "compareWithFileTitle": "Compare Files",
+    "compareWithFileCommand": "File: Compare with Another File...",
+    "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
+    "compareFileReadError": "Unable to read the selected file for comparison."
   },
   "statusBar": {
     "osReadOnlyBadge": "읽기 전용 (OS)",

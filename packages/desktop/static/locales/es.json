@@ -28,7 +28,10 @@
       "closeTab": "Cerrar Pestaña",
       "closeWindow": "Cerrar Ventana",
       "quit": "Salir",
-      "preferences": "Preferencias"
+      "preferences": "Preferencias",
+      "exportDocx": "Word (.docx)...",
+      "exportOdt": "OpenDocument (.odt)...",
+      "exportPortableZip": "Archivo portátil (.zip)..."
     },
     "edit": {
       "edit": "Editar",
@@ -798,7 +801,10 @@
       "exportFile": "Exportar Archivo",
       "exportFilePdf": "Exportar como PDF",
       "exportFileAgain": "Exportar de nuevo",
-      "zoom": "Zoom"
+      "zoom": "Zoom",
+      "exportFileDocx": "Exportar como Word (.docx)",
+      "exportFileOdt": "Exportar como OpenDocument (.odt)",
+      "exportFilePortableZip": "Exportar como archivo portátil (.zip)"
     },
     "edit": {
       "undo": "Deshacer",
@@ -916,7 +922,8 @@
   },
   "common": {
     "cancel": "Cancelar",
-    "ok": "OK"
+    "ok": "OK",
+    "close": "Cerrar"
   },
   "dialog": {
     "cancel": "Cancelar",
@@ -1024,6 +1031,82 @@
       "fullWidth": "Ancho completo",
       "comfortWidth": "Ancho cómodo"
     }
+  },
+  "documentExport": {
+    "formats": {
+      "docx": "Word (.docx)",
+      "odt": "OpenDocument (.odt)",
+      "portableZip": "Archivo portátil (.zip)"
+    },
+    "progress": {
+      "title": "Exportando {format}...",
+      "pandocHint": "Convirtiendo con Pandoc local. Puedes seguir editando mientras termina.",
+      "zipHint": "Empaquetando Markdown e imágenes locales. Puedes seguir editando mientras termina."
+    },
+    "success": {
+      "title": "Exportado {name}",
+      "savedTo": "Guardado en {path}",
+      "zipSummary": "Markdown e {count} imagen(es) local(es) empaquetadas (./assets/).",
+      "zipNoImages": "Markdown empaquetado (sin imágenes locales).",
+      "zipSkippedRemote": "Se omitieron {count} imagen(es) remotas http(s) por privacidad (enlaces conservados).",
+      "zipMissingLocal": "No se encontraron {count} imagen(es) locales y se omitieron.",
+      "showInFolder": "Mostrar en carpeta",
+      "dismiss": "Cerrar"
+    },
+    "pandocGuide": {
+      "title": "Se requiere Pandoc local para exportar Word / ODT",
+      "description": "Para mantener Inkiva ligero, Pandoc no viene incluido. Instala Pandoc una vez para exportar .docx y .odt sin reiniciar.",
+      "statusMissing": "No se encontró pandoc en el PATH del sistema ni en INKIVA_PANDOC.",
+      "statusChecking": "Comprobando ejecutable local de pandoc...",
+      "statusStillMissing": "Aún no se detecta Pandoc. Completa la instalación y vuelve a comprobar.",
+      "statusReady": "Pandoc detectado — continuando exportación...",
+      "statusReadyVersion": "Pandoc {version} detectado — continuando exportación...",
+      "installBtn": "Instalar Pandoc ↗",
+      "recheckBtn": "Instalado, volver a comprobar",
+      "cancelBtn": "Cancelar"
+    },
+    "failure": {
+      "title": "Error al exportar {format}",
+      "summaryBusy": "El archivo de destino está en uso por otro programa (Word/WPS). Ciérralo o elige otro nombre.",
+      "summaryTimeout": "La conversión con Pandoc superó el tiempo límite.",
+      "summaryPermission": "Sin permiso de escritura en la ruta de destino.",
+      "summaryLimit": "El archivo portátil superó el límite de tamaño (50 MB por imagen / 200 MB en total).",
+      "summaryNonzeroExit": "Pandoc terminó con el código {code}. Revisa las rutas de imágenes o los detalles técnicos.",
+      "summaryIo": "No se pudo escribir el archivo exportado en disco.",
+      "summaryUnknown": "Error inesperado durante la exportación. Consulta los detalles técnicos.",
+      "stderrSummary": "Detalles técnicos (stderr)",
+      "stderrTruncated": "(stderr truncado a 16 KB)",
+      "copyBtn": "Copiar detalles del error",
+      "copiedBtn": "Copiado ✓",
+      "closeBtn": "Entendido"
+    }
+  },
+  "git": {
+    "gutter": {
+      "modified": "Modified",
+      "added": "Added",
+      "deleted": "Deleted"
+    },
+    "hunk": {
+      "revert": "Revert Hunk",
+      "fullDiff": "Full Diff"
+    },
+    "diff": {
+      "compareHead": "Compare with HEAD",
+      "compareHeadCommand": "Git: Compare with HEAD"
+    },
+    "badge": {
+      "modified": "Modified in Git",
+      "untracked": "Untracked in Git"
+    },
+    "workingTree": "Working Tree"
+  },
+  "diff": {
+    "compareWithFile": "Compare with File...",
+    "compareWithFileTitle": "Compare Files",
+    "compareWithFileCommand": "File: Compare with Another File...",
+    "compareFileTooLarge": "The selected file exceeds the 10 MB comparison limit.",
+    "compareFileReadError": "Unable to read the selected file for comparison."
   },
   "statusBar": {
     "osReadOnlyBadge": "Solo lectura (SO)",

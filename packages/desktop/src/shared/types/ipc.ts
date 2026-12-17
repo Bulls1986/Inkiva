@@ -91,10 +91,27 @@ import type {
   ImageExportRequest,
   ImageExportResult
 } from './imageExport'
+import type {
+  DOCUMENT_EXPORT_CHANNELS,
+  DocumentExportFormat,
+  DocumentExportProgress,
+  DocumentExportRequest,
+  DocumentExportResponse,
+  PandocStatusResult
+} from './documentExport'
 import type { MenuTemplate, MenuPopupPosition } from './menu'
 import type { ShortcutStyle } from './preferences'
 import type { UpdateStatus } from './update'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from './cli'
+import type {
+  GIT_CHANNELS,
+  CompareFileReadResult,
+  ComparePairReadResult,
+  GitHeadChangedEvent,
+  GitHeadContentResult,
+  GitRepoInfo,
+  GitStatusResult
+} from './git'
 import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
@@ -418,6 +435,14 @@ export interface IpcInvokeChannels {
     args: [request: ImageExportRequest]
     ret: ImageExportResult
   }
+  [DOCUMENT_EXPORT_CHANNELS.checkPandoc]: {
+    args: []
+    ret: PandocStatusResult
+  }
+  [DOCUMENT_EXPORT_CHANNELS.run]: {
+    args: [request: DocumentExportRequest]
+    ret: DocumentExportResponse
+  }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
@@ -465,6 +490,19 @@ export interface IpcInvokeChannels {
   'mt::fs::output-file': { args: [path: string, data: string | Uint8Array]; ret: void }
   'mt::fs::path-exists': { args: [path: string]; ret: boolean }
   'mt::fs::read-file': { args: [path: string, encoding?: string]; ret: string | Uint8Array }
+  'mt::fs::read-compare-file': { args: [filePath: string]; ret: CompareFileReadResult }
+  'mt::fs::read-compare-pair': {
+    args: [leftPath: string, rightPath: string]
+    ret: ComparePairReadResult
+  }
+  'mt::fs::pick-markdown-file': { args: [defaultPath?: string]; ret: string | null }
+  [GIT_CHANNELS.probeRepo]: { args: [dirPath?: string | null]; ret: GitRepoInfo }
+  [GIT_CHANNELS.getStatus]: { args: [dirPath?: string | null]; ret: GitStatusResult }
+  [GIT_CHANNELS.showHead]: {
+    args: [filePath: string, dirPath?: string | null]
+    ret: GitHeadContentResult
+  }
+  [GIT_CHANNELS.invalidateCache]: { args: [dirPath?: string | null]; ret: void }
   'mt::fs::readdir': { args: [path: string]; ret: string[] }
   'mt::fs::stat': { args: [path: string]; ret: SerializedStat }
   'mt::fs::unlink': { args: [path: string]; ret: void }
@@ -711,6 +749,7 @@ export interface IpcMainEventChannels {
   'mt::css-snippets-updated': [items: CssSnippetItem[]]
   'mt::file-saved': [tabId: string]
   'mt::force-close-tabs-by-id': [tabIds: string[], discard?: boolean]
+  [GIT_CHANNELS.headChanged]: [event: GitHeadChangedEvent]
   'mt::retain-and-close-tabs-by-id': [tabIds: string[]]
   'mt::retain-and-close-window': []
   'mt::invalidate-image-cache': []
@@ -768,6 +807,8 @@ export interface IpcMainEventChannels {
   'mt::set-view-layout': [layout: unknown]
   'mt::show-command-palette': []
   'mt::show-export-dialog': [type: ExportType]
+  'mt::export-document': [format: DocumentExportFormat]
+  [DOCUMENT_EXPORT_CHANNELS.progress]: [progress: DocumentExportProgress]
   'mt::export-again': []
   'mt::show-notification': [payload: unknown]
   'mt::spelling-replace-misspelling': [payload: unknown]

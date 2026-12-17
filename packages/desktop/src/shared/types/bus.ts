@@ -2,6 +2,7 @@ import type { ExportType } from './files'
 import type { BrokenMarkdownLinkFinding } from './documentIntelligence'
 
 import type { ImageExportEstimate } from './imageExport'
+import type { DocumentExportFormat } from './documentExport'
 
 export type ExportDialogType = 'print' | ExportType
 
@@ -177,6 +178,7 @@ export type BusEvents = {
   }
   'batch-replace-rebaseline-tab': { id: string; markdown: string }
   export: object
+  'export-document': DocumentExportFormat
   'export-again': undefined
   'quick-export-pdf': undefined
   'locate-export-image-in-editor': {
@@ -263,6 +265,7 @@ export type BusEvents = {
   'SIDEBAR::rename': undefined
   'SIDEBAR::show-in-folder': undefined
   'SIDEBAR::toggle-hidden-files': undefined
+  'SIDEBAR::compare-with-file': undefined
   'SIDEBAR::show-new-input': undefined
   'SIDEBAR::show-rename-input': undefined
   'switch-spellchecker-language': string | undefined
@@ -271,6 +274,8 @@ export type BusEvents = {
   'TABS::close-right': string
   'TABS::close-saved': undefined
   'TABS::close-this': string
+  'TABS::compare-with-file': string
+  'TABS::compare-with-head': string
   'TABS::copy-path': string
   'TABS::rename': string
   'TABS::reopen-closed': undefined
@@ -304,4 +309,5 @@ export type BusEvents = {
   'split-wysiwyg-scroll': { scrollTop: number; scrollHeight: number; clientHeight: number }
   'split-sync-scroll-wysiwyg': { ratio: number }
   'split-sync-to-wysiwyg': { id: string; markdown: string }
+  'git:revert-hunk-markdown': { documentId: string; markdown: string }
 }

@@ -129,6 +129,9 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::show-export-dialog', (_e, type) => {
       bus.emit('showExportDialog', type)
     })
+    window.electron.ipcRenderer.on('mt::export-document', (_e, format) => {
+      bus.emit('export-document', format)
+    })
     window.electron.ipcRenderer.on('mt::export-again', () => {
       bus.emit('export-again')
     })

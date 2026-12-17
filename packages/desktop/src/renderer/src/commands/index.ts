@@ -208,6 +208,27 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.export-file-docx',
+        description: 'Export as Word (.docx)',
+        execute: async() => {
+          bus.emit('export-document', 'docx')
+        }
+      },
+      {
+        id: 'file.export-file-odt',
+        description: 'Export as OpenDocument (.odt)',
+        execute: async() => {
+          bus.emit('export-document', 'odt')
+        }
+      },
+      {
+        id: 'file.export-file-portable-zip',
+        description: 'Export as Portable Archive (.zip)',
+        execute: async() => {
+          bus.emit('export-document', 'portableZip')
+        }
+      },
+      {
         id: 'file.export-file-again',
         execute: async() => {
           bus.emit('export-again')

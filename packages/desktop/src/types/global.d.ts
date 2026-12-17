@@ -113,7 +113,21 @@ import type {
   ImageExportRequest,
   ImageExportResult
 } from '@shared/types/imageExport'
+import type {
+  DocumentExportProgress,
+  DocumentExportRequest,
+  DocumentExportResponse,
+  PandocStatusResult
+} from '@shared/types/documentExport'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
+import type {
+  CompareFileReadResult,
+  ComparePairReadResult,
+  GitHeadChangedEvent,
+  GitHeadContentResult,
+  GitRepoInfo,
+  GitStatusResult
+} from '@shared/types/git'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -268,6 +282,9 @@ declare global {
     }): Promise<{ filePath: string; fileName: string }>
     pickMoveDestination(defaultPath: string): Promise<string | null>
     readFile(p: string, encoding?: string): Promise<string | Uint8Array>
+    readCompareFile(filePath: string): Promise<CompareFileReadResult>
+    readComparePair(leftPath: string, rightPath: string): Promise<ComparePairReadResult>
+    pickMarkdownFile(defaultPath?: string): Promise<string | null>
     pathExists(p: string): Promise<boolean>
     unlink(p: string): Promise<void>
     readdir(p: string): Promise<string[]>
@@ -437,6 +454,12 @@ declare global {
     exportLongPng(request: ImageExportRequest): Promise<ImageExportResult>
   }
 
+  interface DocumentExportAPI {
+    checkPandoc(): Promise<PandocStatusResult>
+    run(request: DocumentExportRequest): Promise<DocumentExportResponse>
+    onProgress(listener: (progress: DocumentExportProgress) => void): () => void
+  }
+
   interface CliAPI {
     getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
     install(options?: CliInstallOptions): Promise<CliActionResult>
@@ -479,6 +502,14 @@ declare global {
     nextTick: (fn: (...args: unknown[]) => void, ...args: unknown[]) => void
   }
 
+  interface GitAPI {
+    probeRepo(dirPath?: string | null): Promise<GitRepoInfo>
+    getStatus(dirPath?: string | null): Promise<GitStatusResult>
+    showHead(filePath: string, dirPath?: string | null): Promise<GitHeadContentResult>
+    invalidateCache(dirPath?: string | null): Promise<void>
+    onHeadChanged(listener: (event: GitHeadChangedEvent) => void): () => void
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -500,9 +531,11 @@ declare global {
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI
+    documentExport: DocumentExportAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI
+    git: GitAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate

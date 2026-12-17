@@ -9,7 +9,9 @@ import {
   getCloseAll,
   getRENAME,
   getCopyPath,
-  getShowInFolder
+  getShowInFolder,
+  getCompareWithFile,
+  getCompareWithHead
 } from './menuItems'
 import { popupContextMenu } from '../popupMenu'
 
@@ -39,6 +41,7 @@ interface TabLike {
   pathname?: string | null
   pinned?: boolean
   canReopenClosed?: boolean
+  canCompareWithHead?: boolean
 }
 
 export const showContextMenu = (event: ContextMenuClickEvent, tab: TabLike): void => {
@@ -53,10 +56,13 @@ export const showContextMenu = (event: ContextMenuClickEvent, tab: TabLike): voi
   const rename = getRENAME()
   const copyPath = getCopyPath()
   const showInFolder = getShowInFolder()
+  const compareWithFile = getCompareWithFile()
+  const compareWithHead = getCompareWithHead()
 
   ;([rename, copyPath, showInFolder] as MenuItemShape[]).forEach((item) => {
     item.enabled = !!pathname
   })
+  compareWithHead.enabled = Boolean(pathname && tab.canCompareWithHead)
 
   const items = [
     closeThis,
@@ -69,7 +75,10 @@ export const showContextMenu = (event: ContextMenuClickEvent, tab: TabLike): voi
     SEPARATOR,
     rename,
     copyPath,
-    showInFolder
+    showInFolder,
+    SEPARATOR,
+    compareWithFile,
+    ...(tab.canCompareWithHead ? [compareWithHead] : [])
   ].map((item) => wrapClick(item as MenuItemShape, tab.id))
 
   popupContextMenu(items, { x: event.clientX, y: event.clientY })

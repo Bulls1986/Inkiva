@@ -38,3 +38,7 @@ export const showInFolder = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWi
 export const toggleHiddenFiles = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
   bus.emit('SIDEBAR::toggle-hidden-files')
 }
+
+export const compareWithFile = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
+  bus.emit('SIDEBAR::compare-with-file')
+}
