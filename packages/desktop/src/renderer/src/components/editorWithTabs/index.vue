@@ -28,6 +28,7 @@
         :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
       >
+        <autosave-failure-banner />
         <div
           v-if="showBlockedRemoteImagesBanner"
           class="remote-image-banner remote-image-banner--blocked"
@@ -219,6 +220,7 @@ import { scheduleDegradedEditorPerformanceMilestones } from './degradedEditorPer
 import Editor from './editor.vue'
 import TabNotifications from './notifications.vue'
 import SplitDocumentPane from './splitDocumentPane.vue'
+import AutosaveFailureBanner from './AutosaveFailureBanner.vue'
 import { storeToRefs } from 'pinia'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'

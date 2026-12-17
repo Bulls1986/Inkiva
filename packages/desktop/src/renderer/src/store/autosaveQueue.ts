@@ -8,6 +8,7 @@ export interface AutosaveRequest {
   markdown: string
   options: SaveOptions
   defaultPath?: string
+  trigger?: 'autosave' | 'manual'
 }
 
 export interface AutosaveAck {
@@ -84,6 +85,10 @@ export class AutosaveQueue {
 
   hasWork(id: string): boolean {
     return this.entries.has(id)
+  }
+
+  peekInFlight(id: string): AutosaveRequest | null {
+    return this.entries.get(id)?.inFlight ?? null
   }
 
   acknowledge(id: string, revision?: number, error?: unknown): AutosaveAck | null {

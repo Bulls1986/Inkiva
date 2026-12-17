@@ -17,11 +17,12 @@
           v-for="file of tabs"
           :key="file.id"
           :title="file.pathname"
-          :class="{ active: currentFile?.id === file.id, unsaved: !file.isSaved, pinned: pinnedTabIds.includes(file.id), readonly: Boolean(file.isReadOnly) }"
+          :class="{ active: currentFile?.id === file.id, unsaved: !file.isSaved, pinned: pinnedTabIds.includes(file.id), readonly: Boolean(file.isReadOnly), 'os-readonly': Boolean(file.isReadOnly && file.readOnlySource === 'os-readonly') }"
           :data-id="file.id"
           :data-tab-lifecycle="tabLifecycles[file.id] ?? 'cold'"
           :data-pinned="pinnedTabIds.includes(file.id)"
           :data-readonly="Boolean(file.isReadOnly)"
+          :data-readonly-source="file.readOnlySource || 'none'"
           role="tab"
           :aria-selected="currentFile?.id === file.id"
           :tabindex="currentFile?.id === file.id ? 0 : -1"
@@ -44,8 +45,8 @@
             v-if="file.isReadOnly"
             class="readonly-indicator"
             data-testid="tab-readonly-indicator"
-            :title="t('statusBar.readOnlyTabTooltip')"
-            :aria-label="t('statusBar.readOnlyTabTooltip')"
+            :title="file.readOnlySource === 'os-readonly' ? t('statusBar.osReadOnlyTabTooltip') : t('statusBar.readOnlyTabTooltip')"
+            :aria-label="file.readOnlySource === 'os-readonly' ? t('statusBar.osReadOnlyTabTooltip') : t('statusBar.readOnlyTabTooltip')"
           >
             <el-icon :size="11">
               <Lock />
@@ -579,6 +580,9 @@ onBeforeUnmount(() => {
       align-items: center;
       flex-shrink: 0;
       margin-right: 4px;
+      color: var(--color-accent-text);
+    }
+    &.os-readonly > .readonly-indicator {
       color: var(--color-warning-text);
     }
     & > .tab-filename {
