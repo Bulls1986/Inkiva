@@ -21,11 +21,19 @@ import {
   type PortableZipExportOptions,
   type PortableZipExportResult
 } from '../export/portableZipService'
+import {
+  exportTextBundle,
+  exportTextPack,
+  type TextBundleExportOptions,
+  type TextBundleExportResult
+} from '../export/textBundleService'
 import { getPath } from '../utils'
 import pandoc from '../utils/pandoc'
 import {
   PANDOC_EXPORT_EXTENSIONS,
   PORTABLE_ZIP_EXTENSION,
+  TEXTBUNDLE_EXTENSION,
+  TEXTPACK_EXTENSION,
   deriveExportFileName,
   ensureExportExtension,
   getReusableExportPath,
@@ -42,14 +50,26 @@ export interface DocumentExportDeps {
   ) => Promise<{ canceled: boolean; filePath?: string }>
   exportPandoc: (options: PandocExportOptions) => Promise<PandocExportResult>
   exportZip: (options: PortableZipExportOptions) => Promise<PortableZipExportResult>
+  exportTextBundle?: (options: TextBundleExportOptions) => Promise<TextBundleExportResult>
+  exportTextPack?: (options: TextBundleExportOptions) => Promise<TextBundleExportResult>
   notifyProgress: (progress: DocumentExportProgress) => void
   getLastTarget: (win: object) => LastExportTarget | undefined
   setLastTarget: (win: object, target: LastExportTarget) => void
   getDocumentsDir: () => string
 }
 
-const getFormatExtension = (format: DocumentExportFormat): string =>
-  format === 'portableZip' ? PORTABLE_ZIP_EXTENSION : PANDOC_EXPORT_EXTENSIONS[format]
+const getFormatExtension = (format: DocumentExportFormat): string => {
+  switch (format) {
+    case 'portableZip':
+      return PORTABLE_ZIP_EXTENSION
+    case 'textbundle':
+      return TEXTBUNDLE_EXTENSION
+    case 'textpack':
+      return TEXTPACK_EXTENSION
+    default:
+      return PANDOC_EXPORT_EXTENSIONS[format]
+  }
+}
 
 const getSaveDialogFilters = (format: DocumentExportFormat): Electron.FileFilter[] => {
   switch (format) {
@@ -59,6 +79,10 @@ const getSaveDialogFilters = (format: DocumentExportFormat): Electron.FileFilter
       return [{ name: 'OpenDocument Text', extensions: ['odt'] }]
     case 'portableZip':
       return [{ name: 'Portable Archive', extensions: ['zip'] }]
+    case 'textbundle':
+      return [{ name: 'TextBundle Package', extensions: ['textbundle'] }]
+    case 'textpack':
+      return [{ name: 'TextPack Archive', extensions: ['textpack'] }]
   }
 }
 
@@ -163,34 +187,40 @@ export const runDocumentExport = async(
 
   const docDir = request.pathname ? path.dirname(request.pathname) : null
 
-  if (format === 'portableZip') {
-    const zipResult = await deps.exportZip({
+  if (format === 'portableZip' || format === 'textbundle' || format === 'textpack') {
+    const runArchive =
+      format === 'portableZip'
+        ? deps.exportZip
+        : format === 'textbundle'
+          ? (deps.exportTextBundle ?? exportTextBundle)
+          : (deps.exportTextPack ?? exportTextPack)
+    const archiveResult = await runArchive({
       markdown: request.markdown,
       targetPath,
       baseDir: docDir
     })
-    if (zipResult.ok) {
-      const exportedPath = zipResult.filePath ?? targetPath
+    if (archiveResult.ok) {
+      const exportedPath = archiveResult.filePath ?? targetPath
       deps.setLastTarget(win, { type: format, filePath: exportedPath })
       return {
         ok: true,
         format,
         filePath: exportedPath,
-        sizeBytes: zipResult.sizeBytes,
-        imageCount: zipResult.imageCount,
-        skippedRemote: zipResult.skippedRemote,
-        missingImages: zipResult.missingImages
+        sizeBytes: archiveResult.sizeBytes,
+        imageCount: archiveResult.imageCount,
+        skippedRemote: archiveResult.skippedRemote,
+        missingImages: archiveResult.missingImages
       }
     }
     return {
       ok: false,
       format,
       filePath: targetPath,
-      errorCode: zipResult.errorCode ?? 'unknown',
-      message: zipResult.message,
-      imageCount: zipResult.imageCount,
-      skippedRemote: zipResult.skippedRemote,
-      missingImages: zipResult.missingImages
+      errorCode: archiveResult.errorCode ?? 'unknown',
+      message: archiveResult.message,
+      imageCount: archiveResult.imageCount,
+      skippedRemote: archiveResult.skippedRemote,
+      missingImages: archiveResult.missingImages
     }
   }
 

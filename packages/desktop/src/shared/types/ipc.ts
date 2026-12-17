@@ -131,6 +131,11 @@ import type {
   PandocStatusResult
 } from './documentExport'
 import type {
+  TEXTBUNDLE_CHANNELS,
+  TextBundleImportRequest,
+  TextBundleImportResult
+} from './textBundle'
+import type {
   ExtractBase64ImageRequest,
   ExtractBase64ImageResult,
   IMAGE_LOCALIZE_CHANNELS,
@@ -540,6 +545,14 @@ export interface IpcInvokeChannels {
   [DOCUMENT_EXPORT_CHANNELS.run]: {
     args: [request: DocumentExportRequest]
     ret: DocumentExportResponse
+  }
+  [TEXTBUNDLE_CHANNELS.pickAndImport]: {
+    args: []
+    ret: TextBundleImportResult
+  }
+  [TEXTBUNDLE_CHANNELS.importPath]: {
+    args: [request: TextBundleImportRequest]
+    ret: TextBundleImportResult
   }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }

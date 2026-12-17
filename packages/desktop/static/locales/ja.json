@@ -34,7 +34,10 @@
       "exportPortableZip": "ポータブルアーカイブ (.zip)...",
       "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
       "clipWebPage": "Web ページをクリップ…",
-      "preflightCheck": "公開前プリフライトチェック…"
+      "preflightCheck": "公開前プリフライトチェック…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "編集",
@@ -402,7 +405,8 @@
   },
   "import": {
     "title": "インポートまたは開く",
-    "description": "ここにドラッグしてInkivaにコンテンツをインポート"
+    "description": "ここにドラッグしてInkivaにコンテンツをインポート",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "環境設定",
@@ -867,7 +871,10 @@
       "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート",
       "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
       "clipWebPage": "ファイル: Web ページを Markdown にクリップ…",
-      "preflightCheck": "ファイル: 公開前プリフライトチェック"
+      "preflightCheck": "ファイル: 公開前プリフライトチェック",
+      "importTextBundle": "ファイル: TextBundle / TextPack をインポート...",
+      "exportFileTextBundle": "TextBundle (.textbundle) としてエクスポート",
+      "exportFileTextPack": "TextPack (.textpack) としてエクスポート"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1099,7 +1106,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "ポータブルアーカイブ (.zip)"
+      "portableZip": "ポータブルアーカイブ (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} をエクスポート中...",
@@ -1329,5 +1338,11 @@
       "ENOSPC": "自動保存に失敗しました：ディスク容量不足（ENOSPC）",
       "UNKNOWN": "自動保存に失敗しました：ファイルに書き込めません"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle をインポートしました",
+    "importSuccessMessage": "「{name}」を開きました（ローカル画像 {count} 枚を復元）。",
+    "importFailureTitle": "TextBundle のインポートに失敗しました",
+    "importFailureMessage": "選択した TextBundle / TextPack をインポートできませんでした。"
   }
 }

@@ -34,7 +34,10 @@
       "exportPortableZip": "포터블 아카이브 (.zip)...",
       "bookExport": "여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
       "clipWebPage": "웹 페이지 클립…",
-      "preflightCheck": "게시 전 프리플라이트 검사…"
+      "preflightCheck": "게시 전 프리플라이트 검사…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "편집",
@@ -402,7 +405,8 @@
   },
   "import": {
     "title": "가져오기 또는 열기",
-    "description": "여기에 드롭하여 Inkiva로 가져오세요"
+    "description": "여기에 드롭하여 Inkiva로 가져오세요",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "환경설정",
@@ -867,7 +871,10 @@
       "exportFilePortableZip": "포터블 아카이브 (.zip)로 내보내기",
       "exportFileBook": "파일: 여러 문서를 한 권으로 병합 내보내기 (PDF / EPUB)…",
       "clipWebPage": "파일: 웹 페이지를 Markdown으로 클립…",
-      "preflightCheck": "파일: 게시 전 프리플라이트 검사"
+      "preflightCheck": "파일: 게시 전 프리플라이트 검사",
+      "importTextBundle": "파일: TextBundle / TextPack 가져오기...",
+      "exportFileTextBundle": "TextBundle (.textbundle)(으)로 내보내기",
+      "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1099,7 +1106,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "포터블 아카이브 (.zip)"
+      "portableZip": "포터블 아카이브 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} 내보내는 중...",
@@ -1329,5 +1338,11 @@
       "ENOSPC": "자동 저장 실패: 디스크 공간 부족 (ENOSPC)",
       "UNKNOWN": "자동 저장 실패: 파일에 쓸 수 없음"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 가져오기 완료",
+    "importSuccessMessage": "\"{name}\" 열기 완료(로컬 이미지 {count}개 복원됨).",
+    "importFailureTitle": "TextBundle 가져오기 실패",
+    "importFailureMessage": "선택한 TextBundle / TextPack을 가져올 수 없습니다."
   }
 }

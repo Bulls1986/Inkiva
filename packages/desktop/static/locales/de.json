@@ -34,7 +34,10 @@
       "exportPortableZip": "Portables Archiv (.zip)...",
       "bookExport": "Als Buch zusammenführen & exportieren (PDF / EPUB)…",
       "clipWebPage": "Webseite ausschneiden…",
-      "preflightCheck": "Preflight-Prüfung vor Veröffentlichung…"
+      "preflightCheck": "Preflight-Prüfung vor Veröffentlichung…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -402,7 +405,8 @@
   },
   "import": {
     "title": "Importieren oder öffnen",
-    "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren"
+    "description": "Hier hineinziehen, um Ihren Inhalt in Inkiva zu importieren",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Einstellungen",
@@ -867,7 +871,10 @@
       "exportFilePortableZip": "Als portables Archiv (.zip) exportieren",
       "exportFileBook": "Datei: Als Buch zusammenführen & exportieren (PDF / EPUB)…",
       "clipWebPage": "Datei: Webseite als Markdown ausschneiden…",
-      "preflightCheck": "Datei: Preflight-Prüfung vor Veröffentlichung"
+      "preflightCheck": "Datei: Preflight-Prüfung vor Veröffentlichung",
+      "importTextBundle": "Datei: TextBundle / TextPack importieren...",
+      "exportFileTextBundle": "Als TextBundle (.textbundle) exportieren",
+      "exportFileTextPack": "Als TextPack (.textpack) exportieren"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1099,7 +1106,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portables Archiv (.zip)"
+      "portableZip": "Portables Archiv (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} wird exportiert...",
@@ -1329,5 +1338,11 @@
       "ENOSPC": "Auto-Speichern fehlgeschlagen: Datenträger voll (ENOSPC)",
       "UNKNOWN": "Auto-Speichern fehlgeschlagen: Schreiben in Datei nicht möglich"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importiert",
+    "importSuccessMessage": "\"{name}\" geöffnet ({count} lokale Bilder wiederhergestellt).",
+    "importFailureTitle": "TextBundle-Import fehlgeschlagen",
+    "importFailureMessage": "Ausgewähltes TextBundle / TextPack konnte nicht importiert werden."
   }
 }

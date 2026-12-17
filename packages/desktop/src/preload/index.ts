@@ -130,6 +130,10 @@ import {
   type DocumentExportProgress,
   type DocumentExportRequest
 } from '@shared/types/documentExport'
+import {
+  TEXTBUNDLE_CHANNELS,
+  type TextBundleImportRequest
+} from '@shared/types/textBundle'
 import type { CliInstallOptions } from '@shared/types/cli'
 import {
   SIDEBAR_STATE_CHANNELS,
@@ -692,6 +696,15 @@ const documentExportAPI = {
     subscribeRendererEvent(DOCUMENT_EXPORT_CHANNELS.progress, listener)
 }
 
+const textBundleAPI = {
+  pickAndImport: () => invoke(TEXTBUNDLE_CHANNELS.pickAndImport),
+  importPath: (request: TextBundleImportRequest) =>
+    invoke(TEXTBUNDLE_CHANNELS.importPath, {
+      sourcePath: request.sourcePath,
+      ...(request.outputParentDir ? { outputParentDir: request.outputParentDir } : {})
+    })
+}
+
 const cliAPI = {
   getStatus: (options?: CliInstallOptions) => invoke('mt::cli::get-status', options),
   install: (options?: CliInstallOptions) => invoke('mt::cli::install', options),
@@ -831,6 +844,7 @@ exposeBridgeEntries(
     ['imageExport', imageExportAPI],
     ['imageLocalize', imageLocalizeAPI],
     ['documentExport', documentExportAPI],
+    ['textBundle', textBundleAPI],
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],

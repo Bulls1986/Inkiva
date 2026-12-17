@@ -42,7 +42,10 @@
       "exportPortableZip": "便携压缩包 (.zip)...",
       "bookExport": "合并导出为单本（PDF / EPUB）…",
       "clipWebPage": "网页剪藏为 Markdown…",
-      "preflightCheck": "发布前体检（Preflight）…"
+      "preflightCheck": "发布前体检（Preflight）…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "编辑",
@@ -742,7 +745,8 @@
     "pandocChecking": "正在检测本地 Pandoc 可用性…",
     "pandocReady": "Pandoc 已就绪，支持全部 5 种格式导入",
     "pandocMissing": "未检测到 Pandoc：.md / .html 可直接导入；导入 .docx / .tex / .wiki 需先安装 Pandoc",
-    "pandocGuideLink": "查看说明 ↗"
+    "pandocGuideLink": "查看说明 ↗",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "偏好设置",
@@ -1322,7 +1326,10 @@
       "exportFilePortableZip": "导出为便携压缩包 (.zip)",
       "exportFileBook": "文件: 合并导出为单本（PDF / EPUB）…",
       "clipWebPage": "文件: 从网页剪藏为干净 Markdown…",
-      "preflightCheck": "文件：发布前体检（Preflight）"
+      "preflightCheck": "文件：发布前体检（Preflight）",
+      "importTextBundle": "文件: 导入 TextBundle / TextPack...",
+      "exportFileTextBundle": "导出为 TextBundle (.textbundle)",
+      "exportFileTextPack": "导出为 TextPack (.textpack)"
     },
     "edit": {
       "undo": "撤销",
@@ -1964,7 +1971,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "便携压缩包 (.zip)"
+      "portableZip": "便携压缩包 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "正在导出 {format}...",
@@ -2183,5 +2192,11 @@
       "ENOSPC": "自动保存失败：目标磁盘空间不足（ENOSPC）",
       "UNKNOWN": "自动保存失败：无法写入原文件"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 导入成功",
+    "importSuccessMessage": "已打开“{name}”（已还原 {count} 张本地图片）。",
+    "importFailureTitle": "TextBundle 导入失败",
+    "importFailureMessage": "无法导入所选的 TextBundle / TextPack。"
   }
 }

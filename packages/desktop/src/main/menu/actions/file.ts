@@ -39,6 +39,7 @@ import {
   getWindowLastExportTarget,
   setWindowLastExportTarget
 } from '../../utils/exportTarget'
+import { importTextBundleOrTextPack } from '../../export/textBundleService'
 
 type Win = BrowserWindow | null | undefined
 
@@ -601,8 +602,41 @@ const importHtmlFile = async(win: BrowserWindow, file: string): Promise<void> =>
   }
 }
 
+const isTextBundlePath = (filepath: string): boolean =>
+  /\.(?:textbundle|textpack)$/i.test(filepath)
+
+const importTextBundleFromPath = async(win: BrowserWindow, sourcePath: string): Promise<void> => {
+  const result = await importTextBundleOrTextPack({ sourcePath })
+  if (result.ok && result.markdownPath) {
+    openFileOrFolder(win, result.markdownPath)
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('mt::show-notification', {
+        title: t('textBundle.importSuccessTitle'),
+        type: 'info',
+        message: t('textBundle.importSuccessMessage', {
+          name: path.basename(result.markdownPath),
+          count: result.imageCount
+        }),
+        time: 5000
+      })
+    }
+  } else if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+    win.webContents.send('mt::show-notification', {
+      title: t('textBundle.importFailureTitle'),
+      type: 'error',
+      message: result.message || t('textBundle.importFailureMessage'),
+      time: 7000
+    })
+  }
+}
+
 const handleImportFileList = async(win: BrowserWindow, fileList: string[]): Promise<void> => {
   for (const file of fileList) {
+    if (isTextBundlePath(file)) {
+      await importTextBundleFromPath(win, file)
+      continue
+    }
+
     if (isMarkdownFile(file)) {
       openFileOrFolder(win, file)
       continue
@@ -649,7 +683,7 @@ ipcMain.handle('mt::import::pick-files', async(e) => {
     filters: [
       {
         name: 'Supported Documents',
-        extensions: [...MARKDOWN_EXTENSIONS, ...PANDOC_EXTENSIONS, 'htm', 'xhtml']
+        extensions: [...MARKDOWN_EXTENSIONS, ...PANDOC_EXTENSIONS, 'htm', 'xhtml', 'textpack']
       },
       {
         name: 'All Files',
@@ -955,7 +989,13 @@ ipcMain.on('mt::cmd-import-file', (e) => {
 
 export const exportFile = (win: Win, type: string): void => {
   if (win && win.webContents) {
-    if (type === 'docx' || type === 'odt' || type === 'portableZip') {
+    if (
+      type === 'docx' ||
+      type === 'odt' ||
+      type === 'portableZip' ||
+      type === 'textbundle' ||
+      type === 'textpack'
+    ) {
       win.webContents.send('mt::export-document', type)
       return
     }
@@ -980,6 +1020,29 @@ export const importFile = async(win: BrowserWindow | null): Promise<void> => {
     return
   }
   win.webContents.send('mt::show-import-dialog')
+}
+
+export const importTextBundle = async(win: BrowserWindow | null): Promise<void> => {
+  const options: Electron.OpenDialogOptions = {
+    properties: ['openFile', 'openDirectory'],
+    filters: [
+      {
+        name: 'TextBundle / TextPack',
+        extensions: ['textbundle', 'textpack']
+      },
+      {
+        name: 'All Files',
+        extensions: ['*']
+      }
+    ]
+  }
+  const { canceled, filePaths } = win
+    ? await dialog.showOpenDialog(win, options)
+    : await dialog.showOpenDialog(options)
+  if (canceled || !Array.isArray(filePaths) || filePaths.length === 0 || !win) {
+    return
+  }
+  await importTextBundleFromPath(win, filePaths[0])
 }
 
 export const printDocument = (win: Win): void => {

@@ -154,6 +154,10 @@ import type {
   DocumentExportResponse,
   PandocStatusResult
 } from '@shared/types/documentExport'
+import type {
+  TextBundleImportRequest,
+  TextBundleImportResult
+} from '@shared/types/textBundle'
 import type { CliActionResult, CliInstallOptions, CliInstallStatus } from '@shared/types/cli'
 import type {
   SidebarWorkspaceStateEntry,
@@ -530,6 +534,11 @@ declare global {
     onProgress(listener: (progress: DocumentExportProgress) => void): () => void
   }
 
+  interface TextBundleAPI {
+    pickAndImport(): Promise<TextBundleImportResult>
+    importPath(request: TextBundleImportRequest): Promise<TextBundleImportResult>
+  }
+
   interface CliAPI {
     getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
     install(options?: CliInstallOptions): Promise<CliActionResult>
@@ -626,6 +635,7 @@ declare global {
     imageExport: ImageExportAPI
     imageLocalize: ImageLocalizeAPI
     documentExport: DocumentExportAPI
+    textBundle: TextBundleAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI

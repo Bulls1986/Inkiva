@@ -25,6 +25,7 @@ import { registerViewStateHandlers } from './viewState'
 import { registerCssSnippetsHandlers } from './cssSnippets'
 import { registerImageExportHandlers } from './imageExport'
 import { registerDocumentExportHandlers } from './documentExport'
+import { registerTextBundleHandlers } from './textBundle'
 import { registerImageLocalizeHandlers } from './imageLocalize'
 import { registerTemplatesHandlers } from './templates'
 import { registerTagsTasksHandlers } from './tagsTasks'
@@ -63,6 +64,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerImageExportHandlers()
   registerImageLocalizeHandlers()
   registerDocumentExportHandlers()
+  registerTextBundleHandlers()
   registerTemplatesHandlers()
   registerTagsTasksHandlers()
   registerSidebarStateHandlers()

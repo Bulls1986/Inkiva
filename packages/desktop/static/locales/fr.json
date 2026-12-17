@@ -34,7 +34,10 @@
       "exportPortableZip": "Archive portable (.zip)...",
       "bookExport": "Fusionner et exporter en livre (PDF / EPUB)…",
       "clipWebPage": "Capturer une page web…",
-      "preflightCheck": "Vérification avant publication…"
+      "preflightCheck": "Vérification avant publication…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Édition",
@@ -402,7 +405,8 @@
   },
   "import": {
     "title": "Importer ou ouvrir",
-    "description": "Glissez-déposez ici pour importer votre contenu dans Inkiva"
+    "description": "Glissez-déposez ici pour importer votre contenu dans Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Préférences",
@@ -867,7 +871,10 @@
       "exportFilePortableZip": "Exporter en archive portable (.zip)",
       "exportFileBook": "Fichier : Fusionner et exporter en livre (PDF / EPUB)…",
       "clipWebPage": "Fichier : Capturer une page web en Markdown…",
-      "preflightCheck": "Fichier : Vérification avant publication"
+      "preflightCheck": "Fichier : Vérification avant publication",
+      "importTextBundle": "Fichier : Importer TextBundle / TextPack...",
+      "exportFileTextBundle": "Exporter en TextBundle (.textbundle)",
+      "exportFileTextPack": "Exporter en TextPack (.textpack)"
     },
     "edit": {
       "undo": "Annuler",
@@ -1099,7 +1106,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Archive portable (.zip)"
+      "portableZip": "Archive portable (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exportation {format}...",
@@ -1329,5 +1338,11 @@
       "ENOSPC": "Échec de l’enregistrement auto : Disque plein (ENOSPC)",
       "UNKNOWN": "Échec de l’enregistrement auto : Impossible d’écrire le fichier"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importé",
+    "importSuccessMessage": "\"{name}\" ouvert ({count} images locales restaurées).",
+    "importFailureTitle": "Échec de l’import TextBundle",
+    "importFailureMessage": "Impossible d’importer le fichier TextBundle / TextPack sélectionné."
   }
 }

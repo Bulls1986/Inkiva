@@ -34,7 +34,10 @@
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
       "bookExport": "合併匯出為單本（PDF / EPUB）…",
       "clipWebPage": "網頁剪藏為 Markdown…",
-      "preflightCheck": "發佈前體檢（Preflight）…"
+      "preflightCheck": "發佈前體檢（Preflight）…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "編輯",
@@ -402,7 +405,8 @@
   },
   "import": {
     "title": "匯入或開啟",
-    "description": "拖放到這裡將您的內容匯入 Inkiva"
+    "description": "拖放到這裡將您的內容匯入 Inkiva",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "偏好設定",
@@ -867,7 +871,10 @@
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
       "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
       "clipWebPage": "檔案: 從網頁剪藏為乾淨 Markdown…",
-      "preflightCheck": "檔案：發佈前體檢（Preflight）"
+      "preflightCheck": "檔案：發佈前體檢（Preflight）",
+      "importTextBundle": "檔案: 匯入 TextBundle / TextPack...",
+      "exportFileTextBundle": "匯出為 TextBundle (.textbundle)",
+      "exportFileTextPack": "匯出為 TextPack (.textpack)"
     },
     "edit": {
       "undo": "復原",
@@ -1099,7 +1106,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "可攜式壓縮檔 (.zip)"
+      "portableZip": "可攜式壓縮檔 (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "正在匯出 {format}...",
@@ -1329,5 +1338,11 @@
       "ENOSPC": "自動儲存失敗：目標磁碟空間不足（ENOSPC）",
       "UNKNOWN": "自動儲存失敗：無法寫入原檔案"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle 匯入成功",
+    "importSuccessMessage": "已開啟「{name}」（已還原 {count} 張本機圖片）。",
+    "importFailureTitle": "TextBundle 匯入失敗",
+    "importFailureMessage": "無法匯入所選的 TextBundle / TextPack。"
   }
 }

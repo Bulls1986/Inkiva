@@ -48,6 +48,14 @@
             <button
               type="button"
               class="clip-url-btn"
+              data-testid="import-textbundle"
+              @click="importTextBundle"
+            >
+              {{ t('import.textBundleButton') }}
+            </button>
+            <button
+              type="button"
+              class="clip-url-btn"
               data-testid="import-clip-url"
               @click="openWebClipper"
             >
@@ -60,6 +68,8 @@
           <div class="file-list">
             <span class="format-badge">.md</span>
             <span class="format-badge">.html</span>
+            <span class="format-badge">.textbundle</span>
+            <span class="format-badge">.textpack</span>
             <span class="format-badge">.docx*</span>
             <span class="format-badge">.tex*</span>
             <span class="format-badge">.wiki*</span>
@@ -170,6 +180,17 @@ const openWebClipper = () => {
   bus.emit('open-web-clipper')
 }
 
+const importTextBundle = async () => {
+  try {
+    const res = await window.textBundle?.pickAndImport?.()
+    if (res?.ok) {
+      showImport.value = false
+    }
+  } catch (err) {
+    console.error('Failed to import TextBundle:', err)
+  }
+}
+
 const dragOverHandler = () => {
   isOver.value = true
 }
@@ -274,6 +295,7 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .clip-url-btn {

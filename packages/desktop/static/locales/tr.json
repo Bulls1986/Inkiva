@@ -34,7 +34,10 @@
       "exportPortableZip": "Taşınabilir Arşiv (.zip)...",
       "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
       "clipWebPage": "Web Sayfasını Kırp…",
-      "preflightCheck": "Yayın Öncesi Denetim (Preflight)…"
+      "preflightCheck": "Yayın Öncesi Denetim (Preflight)…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Düzen",
@@ -402,7 +405,8 @@
   },
   "import": {
     "title": "İçe Aktar veya Aç",
-    "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın"
+    "description": "İçeriklerinizi Inkiva'e almak için buraya bırakın",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Tercihler",
@@ -867,7 +871,10 @@
       "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar",
       "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
       "clipWebPage": "Dosya: Web Sayfasını Markdown’a Kırp…",
-      "preflightCheck": "Dosya: Yayın Öncesi Denetim (Preflight)"
+      "preflightCheck": "Dosya: Yayın Öncesi Denetim (Preflight)",
+      "importTextBundle": "Dosya: TextBundle / TextPack İçe Aktar...",
+      "exportFileTextBundle": "TextBundle (.textbundle) olarak dışa aktar",
+      "exportFileTextPack": "TextPack (.textpack) olarak dışa aktar"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1099,7 +1106,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Taşınabilir Arşiv (.zip)"
+      "portableZip": "Taşınabilir Arşiv (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "{format} dışa aktarılıyor...",
@@ -1329,5 +1338,11 @@
       "ENOSPC": "Otomatik kaydetme başarısız: Hedef disk dolu (ENOSPC)",
       "UNKNOWN": "Otomatik kaydetme başarısız: Dosyaya yazılamadı"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle içe aktarıldı",
+    "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
+    "importFailureTitle": "TextBundle içe aktarılamadı",
+    "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
   }
 }

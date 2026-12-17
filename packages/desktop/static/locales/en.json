@@ -42,7 +42,10 @@
       "exportPortableZip": "Portable Archive (.zip)...",
       "bookExport": "Merge & Export Book (PDF / EPUB)…",
       "clipWebPage": "Clip Web Page…",
-      "preflightCheck": "Pre-Publish Preflight Check…"
+      "preflightCheck": "Pre-Publish Preflight Check…",
+      "importTextBundle": "TextBundle / TextPack...",
+      "exportTextBundle": "TextBundle (.textbundle)...",
+      "exportTextPack": "TextPack (.textpack)..."
     },
     "edit": {
       "edit": "Edit",
@@ -742,7 +745,8 @@
     "pandocChecking": "Checking local Pandoc availability...",
     "pandocReady": "Pandoc is ready. All 5 import formats are supported.",
     "pandocMissing": "Pandoc not detected: .md and .html can be imported directly; .docx, .tex, and .wiki require Pandoc.",
-    "pandocGuideLink": "View guide ↗"
+    "pandocGuideLink": "View guide ↗",
+    "textBundleButton": "TextBundle / TextPack..."
   },
   "preferences": {
     "title": "Preferences",
@@ -1321,7 +1325,10 @@
       "exportFilePortableZip": "Export as Portable Archive (.zip)",
       "exportFileBook": "File: Merge & Export Book (PDF / EPUB)…",
       "clipWebPage": "File: Clip Web Page to Markdown…",
-      "preflightCheck": "File: Pre-Publish Preflight Check"
+      "preflightCheck": "File: Pre-Publish Preflight Check",
+      "importTextBundle": "File: Import TextBundle / TextPack...",
+      "exportFileTextBundle": "Export as TextBundle (.textbundle)",
+      "exportFileTextPack": "Export as TextPack (.textpack)"
     },
     "edit": {
       "undo": "Undo",
@@ -1964,7 +1971,9 @@
     "formats": {
       "docx": "Word (.docx)",
       "odt": "OpenDocument (.odt)",
-      "portableZip": "Portable Archive (.zip)"
+      "portableZip": "Portable Archive (.zip)",
+      "textbundle": "TextBundle (.textbundle)",
+      "textpack": "TextPack (.textpack)"
     },
     "progress": {
       "title": "Exporting {format}...",
@@ -2183,5 +2192,11 @@
       "ENOSPC": "Auto-save failed: Disk full (ENOSPC)",
       "UNKNOWN": "Auto-save failed: Write error"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle Imported",
+    "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
+    "importFailureTitle": "TextBundle Import Failed",
+    "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
   }
 }
