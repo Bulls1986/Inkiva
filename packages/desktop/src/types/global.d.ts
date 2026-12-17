@@ -219,6 +219,7 @@ import type {
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
 import type { CodeRunAPI } from '@shared/types/codeRun'
+import type { NativeOcrAPI } from '@shared/types/nativeOcr'
 
 declare global {
   // ---- Build-time defines (electron-vite `define`) ----
@@ -738,6 +739,7 @@ declare global {
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
     codeRun?: CodeRunAPI
+    nativeOcr?: NativeOcrAPI
     process: ProcessShim
     rgPath: string
     __inkivaPerformanceGate?: WindowPerformanceGate
