@@ -89,6 +89,15 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'edit.delete-paragraph': 'commands.edit.deleteParagraph',
   'edit.renumber-footnotes': 'commands.edit.renumberFootnotes',
   'edit.format-cjk-markdown': 'commands.edit.formatCjkMarkdown',
+  'edit.transform-text': 'editor.textTransform.title',
+  'edit.transform-text-uppercase': 'editor.textTransform.uppercase',
+  'edit.transform-text-lowercase': 'editor.textTransform.lowercase',
+  'edit.transform-text-title-case': 'editor.textTransform.titleCase',
+  'edit.transform-text-sentence-case': 'editor.textTransform.sentenceCase',
+  'edit.transform-text-merge-lines': 'editor.textTransform.mergeLines',
+  'edit.transform-text-smart-quotes': 'editor.textTransform.smartQuotes',
+  'edit.transform-text-cjk-fullwidth': 'editor.textTransform.cjkFullwidth',
+  'edit.transform-text-cjk-halfwidth': 'editor.textTransform.cjkHalfwidth',
 
   // Find and replace
   'edit.find': 'commands.edit.find',

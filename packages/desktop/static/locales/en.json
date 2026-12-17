@@ -297,7 +297,8 @@
       "rename": "Rename",
       "copyPath": "Copy path",
       "showInFolder": "Show in folder"
-    }
+    },
+    "transformText": "Transform Text"
   },
   "search": {
     "searchPlaceholder": "Search",
@@ -1017,6 +1018,34 @@
         "editorBottomOverscrollNotes": "Add extra breathing space (~45% viewport height) below the last line when scrolling to the bottom. Off by default.",
         "editorAutoNumberingHeadings": "Live heading numbering",
         "editorAutoNumberingHeadingsNotes": "Render hierarchical numbers on H2–H6 headings (skipping H1) without modifying Markdown."
+      },
+      "snippets": {
+        "title": "Custom Snippets",
+        "searchPlaceholder": "Search snippets by trigger or template...",
+        "newButton": "+ New Snippet",
+        "variablesHint": "Available placeholders:",
+        "triggerLabel": "Trigger Keyword",
+        "triggerPlaceholder": "e.g. ;sig or ;meet",
+        "descriptionLabel": "Description (optional)",
+        "descriptionPlaceholder": "Short note for this snippet",
+        "templateLabel": "Template",
+        "templatePlaceholder": "Enter expansion text...",
+        "previewLabel": "Live Preview",
+        "cancel": "Cancel",
+        "save": "Save",
+        "edit": "Edit",
+        "delete": "Delete",
+        "empty": "No custom snippets yet. Click + New Snippet to create one.",
+        "importExamples": "Import Common Examples",
+        "colTrigger": "Trigger",
+        "colTemplate": "Template",
+        "colActions": "Actions",
+        "errors": {
+          "whitespace": "Trigger cannot contain spaces.",
+          "slash-conflict": "Trigger cannot start with \"/\" (reserved for quick insert).",
+          "duplicate": "A snippet with this trigger already exists.",
+          "too-long": "Trigger must be 48 characters or fewer."
+        }
       }
     },
     "image": {
@@ -1100,7 +1129,7 @@
         "scriptConfigSaved": "Script configuration saved",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Script",
+          "cliScript": "Custom CLI Command",
           "piclist": "PicList (CLI / HTTP Server)"
         },
         "pleaseInstall": "Please install",
@@ -1789,6 +1818,18 @@
     "edgeWidth": {
       "fullWidth": "Full width",
       "comfortWidth": "Comfort width"
+    },
+    "textTransform": {
+      "title": "Transform Text",
+      "uppercase": "UPPERCASE",
+      "lowercase": "lowercase",
+      "titleCase": "Title Case",
+      "sentenceCase": "Sentence case",
+      "mergeLines": "Merge Line Breaks",
+      "smartQuotes": "Smart Quotes",
+      "cjkFullwidth": "Full-width CJK Punctuation",
+      "cjkHalfwidth": "Half-width ASCII Punctuation",
+      "feedback": "Transformed: {action}"
     }
   },
   "reviewAnnotations": {
@@ -2257,11 +2298,13 @@
       }
     }
   },
-  "textBundle": {
-    "importSuccessTitle": "TextBundle Imported",
-    "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
-    "importFailureTitle": "TextBundle Import Failed",
-    "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
+  "diagram": {
+    "cliMissing": "Local {cli} not found; showing source block",
+    "installGuide": "Install Guide ↗",
+    "recheck": "Re-check",
+    "rechecking": "Checking...",
+    "compileFailed": "{cli} render error",
+    "stderr": "Diagnostic output (stderr)"
   },
   "citation": {
     "suggest": {
@@ -2274,5 +2317,11 @@
       "copied": "Copied",
       "openDoi": "Open DOI"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle Imported",
+    "importSuccessMessage": "Opened \"{name}\" ({count} local images restored).",
+    "importFailureTitle": "TextBundle Import Failed",
+    "importFailureMessage": "Unable to import the selected TextBundle / TextPack."
   }
 }

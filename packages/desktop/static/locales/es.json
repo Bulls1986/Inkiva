@@ -198,7 +198,8 @@
       "rename": "Renombrar",
       "copyPath": "Copiar ruta",
       "showInFolder": "Mostrar en carpeta"
-    }
+    },
+    "transformText": "Transformar texto"
   },
   "search": {
     "searchPlaceholder": "Buscar",
@@ -628,6 +629,34 @@
         "autoCheck": "Verificación automática",
         "autoNormalizeLineEndings": "Normalizar automáticamente los finales de línea a LF al abrir",
         "wrapCodeBlocks": "Ajustar bloques de código"
+      },
+      "snippets": {
+        "title": "Fragmentos personalizados",
+        "searchPlaceholder": "Search snippets by trigger or template...",
+        "newButton": "+ Nuevo fragmento",
+        "variablesHint": "Available placeholders:",
+        "triggerLabel": "Trigger Keyword",
+        "triggerPlaceholder": "e.g. ;sig or ;meet",
+        "descriptionLabel": "Description (optional)",
+        "descriptionPlaceholder": "Short note for this snippet",
+        "templateLabel": "Template",
+        "templatePlaceholder": "Enter expansion text...",
+        "previewLabel": "Live Preview",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "edit": "Editar",
+        "delete": "Eliminar",
+        "empty": "No custom snippets yet. Click + New Snippet to create one.",
+        "importExamples": "Import Common Examples",
+        "colTrigger": "Trigger",
+        "colTemplate": "Template",
+        "colActions": "Actions",
+        "errors": {
+          "whitespace": "Trigger cannot contain spaces.",
+          "slash-conflict": "Trigger cannot start with \"/\" (reserved for quick insert).",
+          "duplicate": "A snippet with this trigger already exists.",
+          "too-long": "Trigger must be 48 characters or fewer."
+        }
       }
     },
     "image": {
@@ -679,7 +708,7 @@
         "scriptConfigSaved": "Configuración de script guardada",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "Script CLI",
+          "cliScript": "Comando CLI personalizado",
           "piclist": "PicList (CLI / Servidor HTTP)"
         },
         "pleaseInstall": "Por favor instala",
@@ -1123,6 +1152,18 @@
     "edgeWidth": {
       "fullWidth": "Ancho completo",
       "comfortWidth": "Ancho cómodo"
+    },
+    "textTransform": {
+      "title": "Transformar texto",
+      "uppercase": "UPPERCASE",
+      "lowercase": "lowercase",
+      "titleCase": "Title Case",
+      "sentenceCase": "Sentence case",
+      "mergeLines": "Combinar saltos de línea",
+      "smartQuotes": "Comillas tipográficas",
+      "cjkFullwidth": "Full-width CJK Punctuation",
+      "cjkHalfwidth": "Half-width ASCII Punctuation",
+      "feedback": "Transformado: {action}"
     }
   },
   "documentExport": {
@@ -1403,11 +1444,13 @@
       }
     }
   },
-  "textBundle": {
-    "importSuccessTitle": "TextBundle importado",
-    "importSuccessMessage": "Se abrió \"{name}\" ({count} imágenes locales restauradas).",
-    "importFailureTitle": "Error al importar TextBundle",
-    "importFailureMessage": "No se pudo importar el TextBundle / TextPack seleccionado."
+  "diagram": {
+    "cliMissing": "No se encontró {cli} local; mostrando bloque fuente",
+    "installGuide": "Guía de instalación ↗",
+    "recheck": "Volver a comprobar",
+    "rechecking": "Comprobando...",
+    "compileFailed": "Error de renderizado de {cli}",
+    "stderr": "Salida de diagnóstico (stderr)"
   },
   "citation": {
     "suggest": {
@@ -1420,5 +1463,11 @@
       "copied": "Copiado",
       "openDoi": "Abrir DOI"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle importado",
+    "importSuccessMessage": "Se abrió \"{name}\" ({count} imágenes locales restauradas).",
+    "importFailureTitle": "Error al importar TextBundle",
+    "importFailureMessage": "No se pudo importar el TextBundle / TextPack seleccionado."
   }
 }

@@ -17,6 +17,7 @@ import walkTokens from './walkTokens';
 const DIAGRAM_TYPE = [
     'mermaid',
     'plantuml',
+    'd2',
     'vega-lite',
     'flowchart',
     'sequence',

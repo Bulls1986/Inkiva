@@ -126,6 +126,11 @@ import {
   type WebClipperRequest
 } from '@shared/types/webClipper'
 import {
+  DIAGRAM_CLI_CHANNELS,
+  type DiagramCliProbeRequest,
+  type DiagramCliRenderRequest
+} from '@shared/types/diagramCli'
+import {
   LANGUAGETOOL_CHANNELS,
   type LanguagetoolCheckRequest,
   type LanguagetoolTestConnectionRequest
@@ -782,6 +787,18 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const diagramCliAPI = {
+  probe: (request: DiagramCliProbeRequest) =>
+    invoke(DIAGRAM_CLI_CHANNELS.probe, { type: request.type, refresh: request.refresh }),
+  render: (request: DiagramCliRenderRequest) =>
+    invoke(DIAGRAM_CLI_CHANNELS.render, {
+      type: request.type,
+      source: request.source,
+      refreshProbe: request.refreshProbe,
+      timeoutMs: request.timeoutMs
+    })
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -880,8 +897,9 @@ exposeBridgeEntries(
     ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
-    ['languagetool', languagetoolAPI],
-    ['preflight', preflightAPI]
+    ['preflight', preflightAPI],
+    ['diagramCli', diagramCliAPI],
+    ['languagetool', languagetoolAPI]
   ],
   preloadErrors,
   reportPreloadError

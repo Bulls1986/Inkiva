@@ -1,6 +1,7 @@
 // NOTE: This are mutable fields that may change at runtime.
 
 import { type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import type { TextTransformKind } from '../../../shared/types/snippets'
 import { t } from '../../i18n'
 
 // Use function form to avoid calling the translation function during module load
@@ -81,6 +82,52 @@ export const getPasteAsPlainText = (): MenuItemConstructorOptions => ({
       ;(targetWindow as BrowserWindow).webContents.send('mt::cm-paste-as-plain-text')
     }
   }
+})
+
+const makeTransformItem = (
+  id: string,
+  labelKey: string,
+  kind: TextTransformKind
+): MenuItemConstructorOptions => ({
+  label: t(labelKey),
+  id,
+  click(_menuItem, targetWindow) {
+    if (targetWindow) {
+      ;(targetWindow as BrowserWindow).webContents.send('mt::cm-transform-text', kind)
+    }
+  }
+})
+
+export const getTextTransformSubmenu = (): MenuItemConstructorOptions => ({
+  label: t('contextMenu.transformText'),
+  id: 'transformTextMenuItem',
+  submenu: [
+    makeTransformItem('transformUppercaseMenuItem', 'editor.textTransform.uppercase', 'uppercase'),
+    makeTransformItem('transformLowercaseMenuItem', 'editor.textTransform.lowercase', 'lowercase'),
+    makeTransformItem('transformTitleCaseMenuItem', 'editor.textTransform.titleCase', 'title-case'),
+    makeTransformItem(
+      'transformSentenceCaseMenuItem',
+      'editor.textTransform.sentenceCase',
+      'sentence-case'
+    ),
+    { type: 'separator' },
+    makeTransformItem('transformMergeLinesMenuItem', 'editor.textTransform.mergeLines', 'merge-lines'),
+    makeTransformItem(
+      'transformSmartQuotesMenuItem',
+      'editor.textTransform.smartQuotes',
+      'smart-quotes'
+    ),
+    makeTransformItem(
+      'transformCjkFullwidthMenuItem',
+      'editor.textTransform.cjkFullwidth',
+      'cjk-fullwidth'
+    ),
+    makeTransformItem(
+      'transformCjkHalfwidthMenuItem',
+      'editor.textTransform.cjkHalfwidth',
+      'cjk-halfwidth'
+    )
+  ]
 })
 
 export const getInsertBefore = (): MenuItemConstructorOptions => ({

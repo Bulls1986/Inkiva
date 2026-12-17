@@ -36,6 +36,9 @@ interface MuyaIndexCursorLike {
 }
 
 import { formatCjkMarkdown } from '@shared/markdown/cjkMarkdownFormatter'
+import { transformSelectedText } from '@shared/snippets/textTransform'
+import type { TextTransformKind } from '@shared/types/snippets'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   markdown?: string
@@ -470,6 +473,40 @@ const handleRenumberFootnotes = () => {
   })
 }
 
+const { t } = useI18n()
+
+const TRANSFORM_LABEL_KEYS: Record<TextTransformKind, string> = {
+  uppercase: 'editor.textTransform.uppercase',
+  lowercase: 'editor.textTransform.lowercase',
+  'title-case': 'editor.textTransform.titleCase',
+  'sentence-case': 'editor.textTransform.sentenceCase',
+  'merge-lines': 'editor.textTransform.mergeLines',
+  'smart-quotes': 'editor.textTransform.smartQuotes',
+  'cjk-fullwidth': 'editor.textTransform.cjkFullwidth',
+  'cjk-halfwidth': 'editor.textTransform.cjkHalfwidth'
+}
+
+const handleTransformText = (kind: unknown) => {
+  if (!isSourceSurface() || !editor.value || currentTab.value?.isReadOnly) {
+    return
+  }
+  const transformKind = kind as TextTransformKind
+  if (!TRANSFORM_LABEL_KEYS[transformKind]) {
+    return
+  }
+  const cm = editor.value
+  const selected = cm.getSelection() as string
+  if (!selected) return
+  const next = transformSelectedText(selected, transformKind)
+  if (next === selected) return
+  cm.replaceSelection(next)
+  bus.emit('editor:transform-text-feedback', {
+    label: t('editor.textTransform.feedback', {
+      action: t(TRANSFORM_LABEL_KEYS[transformKind])
+    })
+  })
+}
+
 const handleFormatCjkMarkdown = () => {
   if (!isSourceSurface() || !editor.value) {
     return
@@ -702,6 +739,7 @@ onMounted(() => {
   bus.on('redo', handleRedo)
   bus.on('renumberFootnotes', handleRenumberFootnotes)
   bus.on('formatCjkMarkdown', handleFormatCjkMarkdown)
+  bus.on('editor:transform-text', handleTransformText)
   bus.on('image-action', handleImageAction)
   bus.on('scroll-to-header', handleScrollToHeader)
   bus.on('searchValue', handleSourceSearch)
@@ -792,6 +830,7 @@ onBeforeUnmount(() => {
   bus.off('redo', handleRedo)
   bus.off('renumberFootnotes', handleRenumberFootnotes)
   bus.off('formatCjkMarkdown', handleFormatCjkMarkdown)
+  bus.off('editor:transform-text', handleTransformText)
   bus.off('image-action', handleImageAction)
   bus.off('scroll-to-header', handleScrollToHeader)
   bus.off('searchValue', handleSourceSearch)

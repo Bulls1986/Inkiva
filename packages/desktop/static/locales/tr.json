@@ -198,7 +198,8 @@
       "rename": "Yeniden Adlandır",
       "copyPath": "Yolu kopyala",
       "showInFolder": "Klasörde göster"
-    }
+    },
+    "transformText": "Metni Dönüştür"
   },
   "search": {
     "searchPlaceholder": "Ara",
@@ -628,6 +629,34 @@
         "autoCheck": "Otomatik işaretle",
         "autoNormalizeLineEndings": "Açılışta satır sonlarını LF'ye otomatik normalleştir",
         "wrapCodeBlocks": "Kod bloklarını kaydır"
+      },
+      "snippets": {
+        "title": "Özel Kod Parçacıkları",
+        "searchPlaceholder": "Search snippets by trigger or template...",
+        "newButton": "+ Yeni Parçacık",
+        "variablesHint": "Available placeholders:",
+        "triggerLabel": "Trigger Keyword",
+        "triggerPlaceholder": "e.g. ;sig or ;meet",
+        "descriptionLabel": "Description (optional)",
+        "descriptionPlaceholder": "Short note for this snippet",
+        "templateLabel": "Template",
+        "templatePlaceholder": "Enter expansion text...",
+        "previewLabel": "Live Preview",
+        "cancel": "İptal",
+        "save": "Kaydet",
+        "edit": "Düzenle",
+        "delete": "Sil",
+        "empty": "No custom snippets yet. Click + New Snippet to create one.",
+        "importExamples": "Import Common Examples",
+        "colTrigger": "Trigger",
+        "colTemplate": "Template",
+        "colActions": "Actions",
+        "errors": {
+          "whitespace": "Trigger cannot contain spaces.",
+          "slash-conflict": "Trigger cannot start with \"/\" (reserved for quick insert).",
+          "duplicate": "A snippet with this trigger already exists.",
+          "too-long": "Trigger must be 48 characters or fewer."
+        }
       }
     },
     "image": {
@@ -683,7 +712,7 @@
         "scriptConfigSaved": "Betik yapılandırması kaydedildi",
         "services": {
           "picgo": "PicGo",
-          "cliScript": "CLI Betiği",
+          "cliScript": "Özel CLI Komutu",
           "piclist": "PicList (CLI / HTTP Sunucusu)"
         },
         "pleaseInstall": "Lütfen yükleyin",
@@ -1123,6 +1152,18 @@
     "edgeWidth": {
       "fullWidth": "Tam genişlik",
       "comfortWidth": "Rahat genişlik"
+    },
+    "textTransform": {
+      "title": "Metni Dönüştür",
+      "uppercase": "UPPERCASE",
+      "lowercase": "lowercase",
+      "titleCase": "Title Case",
+      "sentenceCase": "Sentence case",
+      "mergeLines": "Satır Sonlarını Birleştir",
+      "smartQuotes": "Akıllı Tırnaklar",
+      "cjkFullwidth": "Full-width CJK Punctuation",
+      "cjkHalfwidth": "Half-width ASCII Punctuation",
+      "feedback": "Dönüştürüldü: {action}"
     }
   },
   "documentExport": {
@@ -1403,11 +1444,13 @@
       }
     }
   },
-  "textBundle": {
-    "importSuccessTitle": "TextBundle içe aktarıldı",
-    "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
-    "importFailureTitle": "TextBundle içe aktarılamadı",
-    "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
+  "diagram": {
+    "cliMissing": "Yerel {cli} bulunamadı; kaynak bloğu gösteriliyor",
+    "installGuide": "Kurulum Kılavuzu ↗",
+    "recheck": "Yeniden Kontrol Et",
+    "rechecking": "Kontrol ediliyor...",
+    "compileFailed": "{cli} işleme hatası",
+    "stderr": "Tanılama çıktısı (stderr)"
   },
   "citation": {
     "suggest": {
@@ -1420,5 +1463,11 @@
       "copied": "Kopyalandı",
       "openDoi": "DOI Aç"
     }
+  },
+  "textBundle": {
+    "importSuccessTitle": "TextBundle içe aktarıldı",
+    "importSuccessMessage": "\"{name}\" açıldı ({count} yerel görsel geri yüklendi).",
+    "importFailureTitle": "TextBundle içe aktarılamadı",
+    "importFailureMessage": "Seçilen TextBundle / TextPack içe aktarılamadı."
   }
 }
