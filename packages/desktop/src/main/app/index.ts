@@ -11,6 +11,7 @@ import type { KeybindingPreferences } from '@shared/types/ipc'
 import { setOrphanImagesContext } from '../ipc/orphanImages'
 import type { BatchReplaceOpenTabInput } from '@shared/types/batchReplace'
 import { setBatchReplaceContext } from '../ipc/batchReplace'
+import { setTagsTasksContext } from '../ipc/tagsTasks'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { parseCliPathTarget } from '../cli/pathTarget'
@@ -1277,35 +1278,41 @@ class App {
       }
     })
     setAssetsRenameEditorWindowsProvider(() => this._getEditorBrowserWindows())
+    const getOtherWindowUnsavedTabs = async(
+      excludeScopeId?: number
+    ): Promise<BatchReplaceOpenTabInput[]> => {
+      const tabs: BatchReplaceOpenTabInput[] = []
+      const editors = this._windowManager.getWindowsByType(WindowType.EDITOR)
+      for (const { id, win } of editors) {
+        const browserWin = win.browserWindow
+        if (!browserWin || browserWin.isDestroyed()) continue
+        if (excludeScopeId !== undefined && browserWin.webContents.id === excludeScopeId) {
+          continue
+        }
+        try {
+          const unsavedFiles = await this._updatePreflight.request(browserWin)
+          for (const file of unsavedFiles) {
+            if (!file.pathname) continue
+            tabs.push({
+              windowId: id,
+              tabId: file.id,
+              pathname: file.pathname,
+              markdown: file.markdown,
+              isSaved: false
+            })
+          }
+        } catch (error) {
+          log.warn(`Unable to query unsaved tabs for editor window ${id}:`, error)
+        }
+      }
+      return tabs
+    }
     setBatchReplaceContext({
       getShutdownCoordinator: () => this._accessor.shutdownCoordinator,
-      getOtherWindowOpenTabs: async(excludeScopeId) => {
-        const tabs: BatchReplaceOpenTabInput[] = []
-        const editors = this._windowManager.getWindowsByType(WindowType.EDITOR)
-        for (const { id, win } of editors) {
-          const browserWin = win.browserWindow
-          if (!browserWin || browserWin.isDestroyed()) continue
-          if (excludeScopeId !== undefined && browserWin.webContents.id === excludeScopeId) {
-            continue
-          }
-          try {
-            const unsavedFiles = await this._updatePreflight.request(browserWin)
-            for (const file of unsavedFiles) {
-              if (!file.pathname) continue
-              tabs.push({
-                windowId: id,
-                tabId: file.id,
-                pathname: file.pathname,
-                markdown: file.markdown,
-                isSaved: false
-              })
-            }
-          } catch (error) {
-            log.warn(`Unable to query unsaved tabs for editor window ${id}:`, error)
-          }
-        }
-        return tabs
-      }
+      getOtherWindowOpenTabs: getOtherWindowUnsavedTabs
+    })
+    setTagsTasksContext({
+      getOtherWindowOpenTabs: getOtherWindowUnsavedTabs
     })
 
     // Handle language setting requests

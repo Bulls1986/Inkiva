@@ -41,7 +41,8 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Portable Archive (.zip)...",
       "bookExport": "Merge & Export Book (PDF / EPUB)…",
-      "clipWebPage": "Clip Web Page…"
+      "clipWebPage": "Clip Web Page…",
+      "preflightCheck": "Pre-Publish Preflight Check…"
     },
     "edit": {
       "edit": "Edit",
@@ -474,12 +475,27 @@
       "toc": "Outline",
       "documentIntelligence": "Links & History",
       "documentIntelligenceShort": "Links",
-      "settings": "Settings"
+      "settings": "Settings",
+      "tagsTasks": "Tags & Tasks",
+      "tagsTasksShort": "Tags"
     },
     "favorites": {
       "title": "Favorites",
       "add": "Add to Favorites",
       "remove": "Remove from Favorites"
+    },
+    "aggregate": {
+      "tags": "Tags",
+      "tasks": "Tasks",
+      "refresh": "Refresh tags and tasks",
+      "filterPlaceholder": "Filter tags or tasks…",
+      "openOnly": "Open Only",
+      "allTasks": "All",
+      "scanCapNotice": "Reached {count}-file lightweight scan cap; exclude archive folders in .inkivaignore.",
+      "writebackToast": "Synced single-line toggle: {target}",
+      "noFolder": "Open a folder to browse tags and tasks.",
+      "emptyTags": "No matching tags in this folder.",
+      "emptyTasks": "No matching tasks in this folder."
     }
   },
   "commandPalette": {
@@ -1295,7 +1311,8 @@
       "exportFileOdt": "Export as OpenDocument (.odt)",
       "exportFilePortableZip": "Export as Portable Archive (.zip)",
       "exportFileBook": "File: Merge & Export Book (PDF / EPUB)…",
-      "clipWebPage": "File: Clip Web Page to Markdown…"
+      "clipWebPage": "File: Clip Web Page to Markdown…",
+      "preflightCheck": "File: Pre-Publish Preflight Check"
     },
     "edit": {
       "undo": "Undo",
@@ -2094,6 +2111,45 @@
     "clipButton": "Clip & Convert to Markdown",
     "partialImagesTitle": "Some images could not be downloaded",
     "partialImagesMessage": "{count} image(s) kept their original remote URLs."
+  },
+  "preflight": {
+    "title": "Pre-Publish Preflight",
+    "badgeErrors": "{count} Errors",
+    "badgeWarnings": "{count} Warns",
+    "badgeReady": "Ready",
+    "recheck": "Re-run Preflight Check",
+    "close": "Close Preflight",
+    "group": {
+      "errors": "Blocking Errors",
+      "warnings": "Format Warnings"
+    },
+    "quickFix": "Quick Fix",
+    "quickFixHeading": "Fix to {hashes}",
+    "allPassed": "All Checks Passed · Ready to Publish",
+    "allPassedDesc": "Checked local images, links, fenced code/math blocks, heading levels, and Base64 sizes with zero issues.",
+    "rules": {
+      "missingLocalImageTitle": "Missing Local Image",
+      "missingLocalImageDesc": "Image path \"{target}\" was not found on disk.",
+      "brokenLocalLinkTitle": "Broken Local Link",
+      "brokenLocalLinkDesc": "Linked target \"{target}\" was not found on disk.",
+      "unclosedCodeFenceTitle": "Unclosed Code Fence",
+      "unclosedCodeFenceDesc": "Code fence reached end of document without a matching closing fence.",
+      "unclosedMathBlockTitle": "Unclosed Math Block",
+      "unclosedMathBlockDesc": "Block math delimiter $$ reached end of document without closing $$.",
+      "headingLevelSkipTitle": "Heading Level Skip (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Recommend adjusting to {suggested} to keep outline hierarchy continuous.",
+      "emptyLinkTargetTitle": "Empty Link Target",
+      "emptyLinkTargetDesc": "Link \"{text}\" has an empty destination URL.",
+      "oversizedBase64Title": "Oversized Base64 Image ({sizeKb} KB)",
+      "oversizedBase64Desc": "Embedded image exceeds 512 KB ({sizeKb} KB); consider converting to a local asset file.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   },
   "math": {
     "suggest": {

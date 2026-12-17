@@ -251,7 +251,7 @@ describe('BL-070 LaTeX formula autocomplete and quick symbols', () => {
     expect(editorSrc).toContain('shouldProbeLatexCompletion')
     expect(editorSrc).toContain('handleLatexCompletionKeydown')
 
-    // 10 locales + minified parity
+    // 10 source locales (without depending on generated *.min.json build artifacts)
     const localesDir = path.resolve(__dirname, '../../../static/locales')
     const codes = ['de', 'en', 'es', 'fr', 'ja', 'ko', 'pt', 'tr', 'zh-CN', 'zh-TW']
     for (const code of codes) {
@@ -265,12 +265,10 @@ describe('BL-070 LaTeX formula autocomplete and quick symbols', () => {
           }
         }
       }
-      const min = JSON.parse(readFileSync(path.join(localesDir, `${code}.min.json`), 'utf8')) as typeof full
       expect(full.math?.suggest?.macroBadge).toBeTruthy()
       expect(full.math?.symbols?.toggle).toBeTruthy()
       for (const cat of LATEX_SYMBOL_CATEGORIES) {
         expect(full.math?.symbols?.categories?.[cat]).toBeTruthy()
-        expect(min.math?.symbols?.categories?.[cat]).toBe(full.math?.symbols?.categories?.[cat])
       }
     }
   })
