@@ -70,6 +70,7 @@ import type {
 } from '@shared/types/files'
 import type { RenameRepairPathKind } from '@shared/types/documentIntelligence'
 import type { AssetsRenameExecuteResult, AssetsRenameOpenTabInput } from '@shared/types/assetsRename'
+import type { LinkRefactorUpdatedFile } from '@shared/types/linkRefactor'
 import type {
   BatchReplaceOpenTabInput,
   BatchReplaceOpenTabUpdate
@@ -1450,6 +1451,36 @@ export const useEditorStore = defineStore('editor', {
           scrollTop: tab.scrollTop,
           viewportAnchorSlug: tab.viewportAnchorSlug
         })
+      }
+    },
+
+    APPLY_LINK_REFACTOR_UPDATES(updatedFiles: readonly LinkRefactorUpdatedFile[]): void {
+      if (!Array.isArray(updatedFiles) || updatedFiles.length === 0) {
+        return
+      }
+      for (const item of updatedFiles) {
+        const tab = this.tabs.find(
+          (candidate) =>
+            candidate.pathname === item.filePath ||
+            Boolean(window.fileUtils?.isSamePathSync?.(candidate.pathname, item.filePath))
+        )
+        if (!tab) continue
+        if (tab.markdown === item.updatedMarkdown) continue
+        tab.markdown = item.updatedMarkdown
+        if (!item.writtenToDisk) {
+          tab.isSaved = false
+        }
+        if (this.currentFile?.id === tab.id) {
+          bus.emit('file-changed', {
+            id: tab.id,
+            markdown: tab.markdown,
+            cursor: tab.cursor,
+            muyaIndexCursor: tab.muyaIndexCursor,
+            history: tab.history,
+            scrollTop: tab.scrollTop,
+            viewportAnchorSlug: tab.viewportAnchorSlug
+          })
+        }
       }
     },
 

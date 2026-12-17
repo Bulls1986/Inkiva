@@ -1294,5 +1294,19 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "linkRefactor": {
+    "title": "Relative Links aktualisieren",
+    "summary": "{files} Dokumente · {links} Links",
+    "selectAll": "Alle auswählen",
+    "matchCount": "{count} Treffer",
+    "safetyBanner": "Vor dem Schreiben wird für jedes betroffene Dokument ein lokaler Verlaufs-Snapshot erstellt; nur Linkpfade werden geändert.",
+    "cancel": "Abbrechen",
+    "moveOnly": "Nur verschieben (Links behalten)",
+    "updateAll": "Ausgewählte Links aktualisieren ({count})",
+    "applying": "Wird aktualisiert...",
+    "toastUpdated": "{links} relative Links in {files} Dokumenten aktualisiert",
+    "toastPartialSkipped": "{links} relative Links in {files} Dokumenten aktualisiert ({skipped} übersprungen)",
+    "toastFailed": "Relative Links konnten nicht aktualisiert werden"
   }
 }

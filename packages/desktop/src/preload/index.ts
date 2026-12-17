@@ -141,6 +141,15 @@ import {
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
+import {
+  LINK_REFACTOR_CHANNELS,
+  type LinkRefactorApplyRequest,
+  type LinkRefactorInspectRequest
+} from '@shared/types/linkRefactor'
+import {
+  toPlainLinkRefactorApplyRequest,
+  toPlainLinkRefactorInspectRequest
+} from '@shared/linkRefactor/linkRefactorEngine'
 
 // Set the application appearance before the renderer module starts. This lets
 // the inline loading shell select the persisted Light/Dark/Paper surface
@@ -741,6 +750,13 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const linkRefactorAPI = {
+  inspect: (request: LinkRefactorInspectRequest) =>
+    invoke(LINK_REFACTOR_CHANNELS.inspect, toPlainLinkRefactorInspectRequest(request)),
+  apply: (request: LinkRefactorApplyRequest) =>
+    invoke(LINK_REFACTOR_CHANNELS.apply, toPlainLinkRefactorApplyRequest(request))
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -837,7 +853,8 @@ exposeBridgeEntries(
     ['tagsTasks', tagsTasksAPI],
     ['sidebarState', sidebarStateAPI],
     ['git', gitAPI],
-    ['preflight', preflightAPI]
+    ['preflight', preflightAPI],
+    ['linkRefactor', linkRefactorAPI]
   ],
   preloadErrors,
   reportPreloadError

@@ -14,6 +14,7 @@ import { useLayoutStore } from './layout'
 import { useEditorStore } from './editor'
 import { useRecentDocumentsStore } from './recentDocuments'
 import { useSidebarStateStore } from './sidebarState'
+import { useLinkRefactorStore } from './linkRefactor'
 import { debouncedSendBufferedState } from './bufferedState'
 import { ProjectTreeEventBatcher } from '../util/projectTreeEventBatch'
 import { isInlineFileData } from '../util/projectTreeEvents'
@@ -325,6 +326,11 @@ export const useProjectStore = defineStore('project', () => {
               recentStore.MOVE_PATH({ src, dest, pathKind })
               useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
               void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
+              void useLinkRefactorStore().inspectAfterPathChange({
+                fromPath: src,
+                toPath: dest,
+                pathKind
+              })
               void window.documentIntelligence
                 .moveHistoryPath({ fromPath: src, toPath: dest, pathKind })
                 .catch((error) => {
@@ -439,6 +445,11 @@ export const useProjectStore = defineStore('project', () => {
       recentStore.MOVE_PATH({ src, dest, pathKind })
       useSidebarStateStore().handlePathRenamed(src, dest, pathKind === 'directory')
       void editorStore.REPAIR_MOVED_REFERENCES({ src, dest, pathKind })
+      void useLinkRefactorStore().inspectAfterPathChange({
+        fromPath: src,
+        toPath: dest,
+        pathKind
+      })
       renameCache.value = null
       void window.documentIntelligence
         .moveHistoryPath({ fromPath: src, toPath: dest, pathKind })

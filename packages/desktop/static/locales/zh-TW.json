@@ -1294,5 +1294,19 @@
       "trailingWhitespaceDesc": "清理行末多餘空格或定位字元。"
     },
     "fixAll": "一鍵修復 ({count})"
+  },
+  "linkRefactor": {
+    "title": "更新相對連結",
+    "summary": "涉及 {files} 篇文件 · {links} 處連結",
+    "selectAll": "全選",
+    "matchCount": "{count} 處",
+    "safetyBanner": "寫入前將自動為受影響文件建立本機歷史保護點，僅替換連結路徑不更動其餘正文",
+    "cancel": "取消",
+    "moveOnly": "僅移動檔案（不改連結）",
+    "updateAll": "更新已選連結（{count}）",
+    "applying": "正在更新...",
+    "toastUpdated": "已更新 {files} 篇文件中的 {links} 處相對連結",
+    "toastPartialSkipped": "已更新 {files} 篇文件中的 {links} 處相對連結（已略過 {skipped} 個檔案）",
+    "toastFailed": "更新相對連結失敗"
   }
 }

@@ -163,6 +163,13 @@ import type {
   PreflightLocalTargetCheckResult
 } from './preflight'
 import type {
+  LINK_REFACTOR_CHANNELS,
+  LinkRefactorApplyRequest,
+  LinkRefactorApplyResult,
+  LinkRefactorInspectRequest,
+  LinkRefactorInspectResult
+} from './linkRefactor'
+import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
   AssetsRenameInspectRequest,
@@ -520,6 +527,14 @@ export interface IpcInvokeChannels {
   [PREFLIGHT_CHANNELS.checkLocalTargets]: {
     args: [request: PreflightLocalTargetCheckRequest]
     ret: PreflightLocalTargetCheckResult
+  }
+  [LINK_REFACTOR_CHANNELS.inspect]: {
+    args: [request: LinkRefactorInspectRequest]
+    ret: LinkRefactorInspectResult
+  }
+  [LINK_REFACTOR_CHANNELS.apply]: {
+    args: [request: LinkRefactorApplyRequest]
+    ret: LinkRefactorApplyResult
   }
   [WEB_CLIPPER_CHANNELS.clip]: {
     args: [request: WebClipperRequest]

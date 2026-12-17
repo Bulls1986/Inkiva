@@ -1294,5 +1294,19 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "linkRefactor": {
+    "title": "Göreli Bağlantıları Güncelle",
+    "summary": "{files} belge · {links} bağlantı",
+    "selectAll": "Tümünü seç",
+    "matchCount": "{count} eşleşme",
+    "safetyBanner": "Etkilenen her belge yazılmadan önce otomatik bir Yerel Geçmiş anlık görüntüsü oluşturulur; yalnızca bağlantı yolları güncellenir.",
+    "cancel": "İptal",
+    "moveOnly": "Yalnızca Taşı (Bağlantıları Koru)",
+    "updateAll": "Seçili Bağlantıları Güncelle ({count})",
+    "applying": "Güncelleniyor...",
+    "toastUpdated": "{files} belgedeki {links} göreli bağlantı güncellendi",
+    "toastPartialSkipped": "{files} belgedeki {links} göreli bağlantı güncellendi ({skipped} atlandı)",
+    "toastFailed": "Göreli bağlantılar güncellenemedi"
   }
 }

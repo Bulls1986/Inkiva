@@ -1294,5 +1294,19 @@
       "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
     },
     "fixAll": "Fix All ({count})"
+  },
+  "linkRefactor": {
+    "title": "상대 링크 업데이트",
+    "summary": "문서 {files}개 · 링크 {links}개",
+    "selectAll": "전체 선택",
+    "matchCount": "{count}개",
+    "safetyBanner": "쓰기 전 각 문서의 로컬 히스토리 스냅샷을 자동으로 생성하며, 링크 경로만 교체합니다.",
+    "cancel": "취소",
+    "moveOnly": "파일만 이동 (링크 유지)",
+    "updateAll": "선택한 링크 업데이트 ({count})",
+    "applying": "업데이트 중...",
+    "toastUpdated": "{files}개 문서에서 상대 링크 {links}개를 업데이트했습니다",
+    "toastPartialSkipped": "{files}개 문서에서 상대 링크 {links}개를 업데이트했습니다 ({skipped}개 건너뜀)",
+    "toastFailed": "상대 링크 업데이트에 실패했습니다"
   }
 }

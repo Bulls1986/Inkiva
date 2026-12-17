@@ -58,6 +58,7 @@ declare module 'vue' {
     Import: typeof import('./src/components/import/index.vue')['default']
     InlineLinkAutocomplete: typeof import('./src/components/editorWithTabs/InlineLinkAutocomplete.vue')['default']
     LinkIcon: typeof import('./src/components/icons/LinkIcon.vue')['default']
+    LinkRefactorDialog: typeof import('./src/components/linkRefactor/LinkRefactorDialog.vue')['default']
     LinksHistoryIcon: typeof import('./src/components/icons/LinksHistoryIcon.vue')['default']
     Loading: typeof import('./src/components/loading/index.vue')['default']
     Notifications: typeof import('./src/components/editorWithTabs/notifications.vue')['default']
