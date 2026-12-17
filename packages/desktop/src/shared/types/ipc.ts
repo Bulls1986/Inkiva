@@ -208,6 +208,13 @@ import type {
   PreflightLocalTargetCheckResult
 } from './preflight'
 import type {
+  LINK_REFACTOR_CHANNELS,
+  LinkRefactorApplyRequest,
+  LinkRefactorApplyResult,
+  LinkRefactorInspectRequest,
+  LinkRefactorInspectResult
+} from './linkRefactor'
+import type {
   WORD_GOAL_CHANNELS,
   WordGoalRecord,
   WordGoalSaveInput
@@ -575,6 +582,14 @@ export interface IpcInvokeChannels {
   [PREFLIGHT_CHANNELS.checkLocalTargets]: {
     args: [request: PreflightLocalTargetCheckRequest]
     ret: PreflightLocalTargetCheckResult
+  }
+  [LINK_REFACTOR_CHANNELS.inspect]: {
+    args: [request: LinkRefactorInspectRequest]
+    ret: LinkRefactorInspectResult
+  }
+  [LINK_REFACTOR_CHANNELS.apply]: {
+    args: [request: LinkRefactorApplyRequest]
+    ret: LinkRefactorApplyResult
   }
   [EMBED_CHANNELS.resolve]: {
     args: [request: EmbedResolveRequest]

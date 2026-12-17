@@ -180,6 +180,15 @@ import {
   type PreflightLocalTargetCheckRequest
 } from '@shared/types/preflight'
 import { toPlainPreflightTargetRequest } from '@shared/preflight/preflightEngine'
+import {
+  LINK_REFACTOR_CHANNELS,
+  type LinkRefactorApplyRequest,
+  type LinkRefactorInspectRequest
+} from '@shared/types/linkRefactor'
+import {
+  toPlainLinkRefactorApplyRequest,
+  toPlainLinkRefactorInspectRequest
+} from '@shared/linkRefactor/linkRefactorEngine'
 import { WORD_GOAL_CHANNELS, type WordGoalSaveInput } from '@shared/types/wordGoal'
 import { toPlainWordGoalSaveInput } from '@shared/wordGoal/wordGoalEngine'
 import {
@@ -825,6 +834,13 @@ const preflightAPI = {
     invoke(PREFLIGHT_CHANNELS.checkLocalTargets, toPlainPreflightTargetRequest(request))
 }
 
+const linkRefactorAPI = {
+  inspect: (request: LinkRefactorInspectRequest) =>
+    invoke(LINK_REFACTOR_CHANNELS.inspect, toPlainLinkRefactorInspectRequest(request)),
+  apply: (request: LinkRefactorApplyRequest) =>
+    invoke(LINK_REFACTOR_CHANNELS.apply, toPlainLinkRefactorApplyRequest(request))
+}
+
 const wordGoalAPI = {
   load: (pathname: string | null) => invoke(WORD_GOAL_CHANNELS.load, pathname),
   save: (pathname: string | null, input: WordGoalSaveInput) =>
@@ -958,6 +974,7 @@ exposeBridgeEntries(
     ['documentEncryption', documentEncryptionAPI],
     ['preflight', preflightAPI],
     ['diagramCli', diagramCliAPI],
+    ['linkRefactor', linkRefactorAPI],
     ['wordGoal', wordGoalAPI],
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI]

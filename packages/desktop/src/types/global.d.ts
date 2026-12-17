@@ -197,6 +197,7 @@ import type {
   PreflightLocalTargetCheckRequest,
   PreflightLocalTargetCheckResult
 } from '@shared/types/preflight'
+import type { LinkRefactorAPI } from '@shared/types/linkRefactor'
 import type { WordGoalAPI } from '@shared/types/wordGoal'
 import type { MarkdownEmbedAPI } from '@shared/types/embed'
 import type {
@@ -714,6 +715,7 @@ declare global {
     languagetool: LanguageToolAPI
     documentEncryption: DocumentEncryptionAPI
     preflight: PreflightAPI
+    linkRefactor: LinkRefactorAPI
     wordGoal: WordGoalAPI
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI

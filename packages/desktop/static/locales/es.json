@@ -1546,6 +1546,20 @@
       "strong": "Strong"
     }
   },
+  "linkRefactor": {
+    "title": "Actualizar enlaces relativos",
+    "summary": "{files} documentos · {links} enlaces",
+    "selectAll": "Seleccionar todo",
+    "matchCount": "{count} refs",
+    "safetyBanner": "Se creará una instantánea del historial local antes de escribir cada documento afectado; solo se actualizan las rutas de enlace.",
+    "cancel": "Cancelar",
+    "moveOnly": "Solo mover (mantener enlaces)",
+    "updateAll": "Actualizar enlaces seleccionados ({count})",
+    "applying": "Actualizando...",
+    "toastUpdated": "Se actualizaron {links} enlaces relativos en {files} documentos",
+    "toastPartialSkipped": "Se actualizaron {links} enlaces relativos en {files} documentos ({skipped} omitidos)",
+    "toastFailed": "Error al actualizar los enlaces relativos"
+  },
   "wordGoal": {
     "title": "Document Word Goal",
     "placeholder": "e.g. 2000",

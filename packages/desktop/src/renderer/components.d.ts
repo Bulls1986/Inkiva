@@ -63,6 +63,7 @@ declare module 'vue' {
     InlineLinkAutocomplete: typeof import('./src/components/editorWithTabs/InlineLinkAutocomplete.vue')['default']
     LatexCompletionOverlay: typeof import('./src/components/editorWithTabs/LatexCompletionOverlay.vue')['default']
     LinkIcon: typeof import('./src/components/icons/LinkIcon.vue')['default']
+    LinkRefactorDialog: typeof import('./src/components/linkRefactor/LinkRefactorDialog.vue')['default']
     LinksHistoryIcon: typeof import('./src/components/icons/LinksHistoryIcon.vue')['default']
     Loading: typeof import('./src/components/loading/index.vue')['default']
     LockedDocumentPlaceholder: typeof import('./src/components/encryption/LockedDocumentPlaceholder.vue')['default']

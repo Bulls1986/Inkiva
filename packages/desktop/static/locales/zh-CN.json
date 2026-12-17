@@ -2400,6 +2400,20 @@
       "strong": "强"
     }
   },
+  "linkRefactor": {
+    "title": "更新相对链接",
+    "summary": "涉及 {files} 篇文档 · {links} 处链接",
+    "selectAll": "全选",
+    "matchCount": "{count} 处",
+    "safetyBanner": "写入前将自动为受影响文档创建本地历史保护点，仅替换链接路径不改动其余正文",
+    "cancel": "取消",
+    "moveOnly": "仅移动文件（不改链接）",
+    "updateAll": "更新已选链接（{count}）",
+    "applying": "正在更新...",
+    "toastUpdated": "已更新 {files} 篇文档中的 {links} 处相对链接",
+    "toastPartialSkipped": "已更新 {files} 篇文档中的 {links} 处相对链接（已跳过 {skipped} 个文件）",
+    "toastFailed": "更新相对链接失败"
+  },
   "wordGoal": {
     "title": "单篇字数目标",
     "placeholder": "例如 2000",

@@ -35,6 +35,7 @@ import { registerGitHandlers } from './git'
 import { registerBookExportHandlers } from './bookExport'
 import { registerPreflightHandlers } from './preflight'
 import { registerWebClipperHandlers } from './webClipper'
+import { registerLinkRefactorHandlers } from './linkRefactor'
 import { registerWordGoalHandlers } from './wordGoal'
 import { registerDiagramCliHandlers } from './diagramCli'
 import { registerLanguageToolHandlers } from './languagetool'
@@ -80,6 +81,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerBookExportHandlers()
   registerPreflightHandlers()
   registerWebClipperHandlers()
+  registerLinkRefactorHandlers()
   registerWordGoalHandlers()
   registerDiagramCliHandlers()
   registerLanguageToolHandlers()

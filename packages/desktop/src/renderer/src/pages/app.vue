@@ -72,6 +72,7 @@
     <book-export-dialog />
     <web-clipper-dialog />
     <assets-rename-dialog />
+    <link-refactor-dialog v-if="linkRefactorStore.dialogVisible" />
     <image-rename-prompt-dialog />
     <import-modal />
     <batch-replace-confirm-modal />
@@ -174,6 +175,7 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
+import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -198,6 +200,9 @@ const Rename = defineAsyncComponent(() => import('@/components/rename/index.vue'
 const Toc = defineAsyncComponent(() => import('@/components/sideBar/toc.vue'))
 const AssetsRenameDialog = defineAsyncComponent(
   () => import('@/components/rename/AssetsRenameDialog.vue')
+)
+const LinkRefactorDialog = defineAsyncComponent(
+  () => import('@/components/linkRefactor/LinkRefactorDialog.vue')
 )
 const ImageRenamePromptDialog = defineAsyncComponent(
   () => import('@/components/rename/ImageRenamePromptDialog.vue')
@@ -419,6 +424,7 @@ const reviewAnnotationsStore = useReviewAnnotationsStore()
 const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
+const linkRefactorStore = useLinkRefactorStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {

@@ -1546,6 +1546,20 @@
       "strong": "Strong"
     }
   },
+  "linkRefactor": {
+    "title": "相対リンクを更新",
+    "summary": "{files} 件のドキュメント · {links} 件のリンク",
+    "selectAll": "すべて選択",
+    "matchCount": "{count} 件",
+    "safetyBanner": "書き込み前に各ドキュメントのローカル履歴スナップショットを自動作成し、リンクパスのみを更新します。",
+    "cancel": "キャンセル",
+    "moveOnly": "移動のみ（リンクは維持）",
+    "updateAll": "選択したリンクを更新 ({count})",
+    "applying": "更新中...",
+    "toastUpdated": "{files} 件のドキュメントで {links} 件の相対リンクを更新しました",
+    "toastPartialSkipped": "{files} 件のドキュメントで {links} 件の相対リンクを更新しました（{skipped} 件スキップ）",
+    "toastFailed": "相対リンクの更新に失敗しました"
+  },
   "wordGoal": {
     "title": "Document Word Goal",
     "placeholder": "e.g. 2000",
