@@ -71,11 +71,5 @@
     "unplugin-vue-components": "^32.1.0",
     "vue-eslint-parser": "^10.5.1"
   },
-  "license": "GPL-3.0",
-  "pnpm": {
-    "overrides": {
-      "semver@>=7.0.0 <7.8.6": "7.8.6",
-      "css-what": "8.1.0"
-    }
-  }
+  "license": "GPL-3.0"
 }
