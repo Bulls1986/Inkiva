@@ -104,6 +104,12 @@ import type {
   PdfResolvedImageDimension
 } from '@shared/types/pdfPreview'
 import type {
+  CitationLibrarySnapshot,
+  CitationLoadRequest,
+  CitationOpenDoiRequest,
+  CitationPickFileRequest
+} from '@shared/types/citation'
+import type {
   CustomCliTestRequest,
   PicListStatusResult,
   PicListTestRequest,
@@ -537,6 +543,14 @@ declare global {
     onProgress(listener: (progress: DocumentExportProgress) => void): () => void
   }
 
+  interface CitationAPI {
+    loadLibrary(request: CitationLoadRequest): Promise<CitationLibrarySnapshot>
+    unwatch(): Promise<void>
+    pickFile(request: CitationPickFileRequest): Promise<string>
+    openDoi(request: CitationOpenDoiRequest): Promise<boolean>
+    onLibraryUpdated(listener: (snapshot: CitationLibrarySnapshot) => void): () => void
+  }
+
   interface CliAPI {
     getStatus(options?: CliInstallOptions): Promise<CliInstallStatus>
     install(options?: CliInstallOptions): Promise<CliActionResult>
@@ -640,6 +654,7 @@ declare global {
     imageExport: ImageExportAPI
     imageLocalize: ImageLocalizeAPI
     documentExport: DocumentExportAPI
+    citation: CitationAPI
     cli: CliAPI
     workspaceRead: WorkspaceReadAPI
     viewState: ViewStateAPI

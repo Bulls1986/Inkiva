@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process'
+import os from 'node:os'
 import path from 'node:path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import log from 'electron-log'
+import { isFile2 } from 'common/filesystem'
+import { resolveEffectiveBibPaths } from '@shared/citation/frontmatterBib'
 import {
   DOCUMENT_EXPORT_CHANNELS,
   type DocumentExportFormat,
@@ -194,11 +197,14 @@ export const runDocumentExport = async(
     }
   }
 
+  const citationFiles = resolveExportCitationFiles(request)
   const pandocResult = await deps.exportPandoc({
     format,
     targetPath,
     markdown: request.markdown,
-    docDir
+    docDir,
+    bibliographyPath: citationFiles.bibliographyPath,
+    cslPath: citationFiles.cslPath
   })
   if (pandocResult.ok) {
     const exportedPath = pandocResult.filePath ?? targetPath
@@ -220,6 +226,48 @@ export const runDocumentExport = async(
     stderr: pandocResult.stderr,
     stderrTruncated: pandocResult.stderrTruncated,
     exitCode: pandocResult.exitCode
+  }
+}
+
+export interface DocumentExportCitationConfig {
+  enabled: boolean
+  globalBibPath?: string | null
+  globalCslPath?: string | null
+}
+
+let citationConfigProvider: (() => DocumentExportCitationConfig) | null = null
+
+export const setDocumentExportCitationConfigProvider = (
+  provider: (() => DocumentExportCitationConfig) | null
+): void => {
+  citationConfigProvider = provider
+}
+
+const resolveExportCitationFiles = (request: DocumentExportRequest): {
+  bibliographyPath?: string
+  cslPath?: string
+} => {
+  const explicitBib = request.bibliographyPath?.trim()
+  const explicitCsl = request.cslPath?.trim()
+  if (explicitBib) {
+    return {
+      bibliographyPath: isFile2(explicitBib) ? explicitBib : undefined,
+      cslPath: explicitCsl && isFile2(explicitCsl) ? explicitCsl : undefined
+    }
+  }
+  const config = citationConfigProvider?.()
+  if (!config?.enabled) return {}
+  const resolved = resolveEffectiveBibPaths({
+    markdown: request.markdown,
+    documentPath: request.pathname ?? null,
+    globalBibPath: config.globalBibPath,
+    globalCslPath: config.globalCslPath,
+    homeDir: os.homedir()
+  })
+  if (!resolved.bibPath || !isFile2(resolved.bibPath)) return {}
+  return {
+    bibliographyPath: resolved.bibPath,
+    cslPath: resolved.cslPath && isFile2(resolved.cslPath) ? resolved.cslPath : undefined
   }
 }
 
