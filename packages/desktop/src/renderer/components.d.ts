@@ -64,6 +64,7 @@ declare module 'vue' {
     Notifications: typeof import('./src/components/editorWithTabs/notifications.vue')['default']
     OrphanImagesDialog: typeof import('./src/components/orphanImages/OrphanImagesDialog.vue')['default']
     PdfPreviewPanel: typeof import('./src/components/exportSettings/PdfPreviewPanel.vue')['default']
+    PreflightDrawer: typeof import('./src/components/preflight/PreflightDrawer.vue')['default']
     Recent: typeof import('./src/components/recent/index.vue')['default']
     RecoveryCenter: typeof import('./src/components/recoveryCenter/index.vue')['default']
     Rename: typeof import('./src/components/rename/index.vue')['default']
@@ -80,6 +81,8 @@ declare module 'vue' {
     SplitSecondaryEditorPane: typeof import('./src/components/editorWithTabs/SplitSecondaryEditorPane.vue')['default']
     SplitSourcePane: typeof import('./src/components/editorWithTabs/SplitSourcePane.vue')['default']
     Tabs: typeof import('./src/components/editorWithTabs/tabs.vue')['default']
+    TagsTasksIcon: typeof import('./src/components/icons/TagsTasksIcon.vue')['default']
+    TagsTasksPanel: typeof import('./src/components/sideBar/TagsTasksPanel.vue')['default']
     TemplatePickerModal: typeof import('./src/components/templates/TemplatePickerModal.vue')['default']
     TitleBar: typeof import('./src/components/titleBar/index.vue')['default']
     Toc: typeof import('./src/components/sideBar/toc.vue')['default']
@@ -91,5 +94,6 @@ declare module 'vue' {
     TreeVirtualized: typeof import('./src/components/sideBar/treeVirtualized.vue')['default']
     UpdateCard: typeof import('./src/components/updater/UpdateCard.vue')['default']
     UpdateStatusBar: typeof import('./src/components/updater/UpdateStatusBar.vue')['default']
+    WebClipperDialog: typeof import('./src/components/webClipper/WebClipperDialog.vue')['default']
   }
 }

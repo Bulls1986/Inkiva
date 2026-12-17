@@ -32,7 +32,9 @@
       "exportDocx": "Word (.docx)...",
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Taşınabilir Arşiv (.zip)...",
-      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
+      "bookExport": "Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
+      "clipWebPage": "Web Sayfasını Kırp…",
+      "preflightCheck": "Yayın Öncesi Denetim (Preflight)…"
     },
     "edit": {
       "edit": "Düzen",
@@ -238,12 +240,27 @@
       "files": "Dosyalar",
       "search": "Ara",
       "toc": "İçindekiler",
-      "settings": "Ayarlar"
+      "settings": "Ayarlar",
+      "tagsTasks": "Etiketler ve Görevler",
+      "tagsTasksShort": "Etiketler"
     },
     "favorites": {
       "title": "Favoriler",
       "add": "Favorilere Ekle",
       "remove": "Favorilerden Kaldır"
+    },
+    "aggregate": {
+      "tags": "Etiketler",
+      "tasks": "Görevler",
+      "refresh": "Etiketleri ve görevleri yenile",
+      "filterPlaceholder": "Etiket veya görev filtrele…",
+      "openOnly": "Yalnızca Açık",
+      "allTasks": "Tümü",
+      "scanCapNotice": "{count} dosya hafif tarama sınırına ulaşıldı; arşiv klasörlerini .inkivaignore ile hariç tutun.",
+      "writebackToast": "Tek satır eşitlendi: {target}",
+      "noFolder": "Etiketleri ve görevleri görmek için bir klasör açın.",
+      "emptyTags": "Eşleşen etiket bulunamadı.",
+      "emptyTasks": "Eşleşen görev bulunamadı."
     }
   },
   "commandPalette": {
@@ -868,7 +885,9 @@
       "exportFileDocx": "Word (.docx) olarak dışa aktar",
       "exportFileOdt": "OpenDocument (.odt) olarak dışa aktar",
       "exportFilePortableZip": "Taşınabilir Arşiv (.zip) olarak dışa aktar",
-      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…"
+      "exportFileBook": "Dosya: Kitap Olarak Birleştir ve Dışa Aktar (PDF / EPUB)…",
+      "clipWebPage": "Dosya: Web Sayfasını Markdown’a Kırp…",
+      "preflightCheck": "Dosya: Yayın Öncesi Denetim (Preflight)"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1236,6 +1255,65 @@
       "close": "Kapat",
       "exportButton": "Kitabı Dışa Aktar…"
     }
+  },
+  "webClipper": {
+    "title": "Web Sayfasını Temiz Markdown’a Kırp",
+    "urlLabel": "Herkese açık Web URL’si (yalnızca http:// veya https://)",
+    "urlHint": "Başsız tarayıcı olmadan statik içeriği alır; ssrfGuard file:// ve yerel ağ adreslerini engeller.",
+    "localizeImages": "Satır içi görselleri yerel varlık klasörüne indir",
+    "localizeImagesSub": "Uzak bağlantıları korumak için kapalı tutun",
+    "includeFrontmatter": "Kaynak Frontmatter meta verilerini ekle",
+    "includeFrontmatterSub": "title, source_url ve clipped_at kaydeder",
+    "fetchingTitle": "İçerik alınıyor ve Markdown temizleniyor…",
+    "offlineTitle": "Çevrimdışı Gizlilik Modu (BL-057) Etkin",
+    "offlineGuard": "Çevrimdışı mod etkin. {host} için tek seferlik kırpmaya izin verilsin mi?",
+    "allowOnce": "Bir Kez İzin Ver",
+    "cancel": "İptal",
+    "errorTitle": "Kırpma Engellendi veya Başarısız ({code})",
+    "genericError": "Bu URL kırpılamadı.",
+    "footerNote": "Sonuç yeni kaydedilmemiş taslak olarak açılır ve etkin belgeyi asla ezmez",
+    "clipButton": "Kırp ve Markdown’a Dönüştür",
+    "partialImagesTitle": "Bazı görseller indirilemedi",
+    "partialImagesMessage": "{count} görsel özgün uzak URL’sini korudu."
+  },
+  "preflight": {
+    "title": "Yayın Öncesi Denetim",
+    "badgeErrors": "{count} Hata",
+    "badgeWarnings": "{count} Uyarı",
+    "badgeReady": "Hazır",
+    "recheck": "Yeniden Denetle",
+    "close": "Kapat",
+    "group": {
+      "errors": "Engelleyen Hatalar",
+      "warnings": "Biçim Uyarıları"
+    },
+    "quickFix": "Hızlı Düzelt",
+    "quickFixHeading": "{hashes} olarak düzelt",
+    "allPassed": "Tümü Geçti · Yayıma Hazır",
+    "allPassedDesc": "Yerel görseller, bağlantılar, kod/matematik blokları, başlık sırası ve Base64 boyutları temiz.",
+    "rules": {
+      "missingLocalImageTitle": "Eksik Yerel Görsel",
+      "missingLocalImageDesc": "Görsel yolu \"{target}\" diskte bulunamadı.",
+      "brokenLocalLinkTitle": "Bozuk Yerel Bağlantı",
+      "brokenLocalLinkDesc": "Bağlantı hedefi \"{target}\" bulunamadı.",
+      "unclosedCodeFenceTitle": "Kapatılmamış Kod Bloğu",
+      "unclosedCodeFenceDesc": "Kod bloğu dosya sonuna kadar kapatılmamış.",
+      "unclosedMathBlockTitle": "Kapatılmamış Matematik Bloğu",
+      "unclosedMathBlockDesc": "Matematik bloğu $$ kapatılmamış.",
+      "headingLevelSkipTitle": "Başlık Seviyesi Atlaması (H{prev} → H{curr})",
+      "headingLevelSkipDesc": "Süreklilik için {suggested} olarak ayarlanması önerilir.",
+      "emptyLinkTargetTitle": "Boş Bağlantı Hedefi",
+      "emptyLinkTargetDesc": "\"{text}\" bağlantısının hedef adresi boş.",
+      "oversizedBase64Title": "Büyük Base64 Görsel ({sizeKb} KB)",
+      "oversizedBase64Desc": "512 KB sınırını aşıyor ({sizeKb} KB); yerel dosyaya aktarmanız önerilir.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   },
   "citation": {
     "suggest": {

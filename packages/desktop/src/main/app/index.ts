@@ -12,6 +12,7 @@ import { setOrphanImagesContext } from '../ipc/orphanImages'
 import type { BatchReplaceOpenTabInput } from '@shared/types/batchReplace'
 import { setBatchReplaceContext } from '../ipc/batchReplace'
 import { setDocumentExportCitationConfigProvider } from '../ipc/documentExport'
+import { setTagsTasksContext } from '../ipc/tagsTasks'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { parseCliPathTarget } from '../cli/pathTarget'
@@ -67,6 +68,7 @@ import { StartupPhaseCoordinator } from './startup'
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
+import { setWebClipperContext } from '../webClipper/webClipperService'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -1261,6 +1263,15 @@ class App {
         return typeof raw === 'string' ? raw : ''
       }
     })
+    setWebClipperContext({
+      getBlockRemoteImages: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
+      getFallbackAssetsDir: () => {
+        const raw: unknown = this._accessor.dataCenter.getItem('imageFolderPath')
+        if (typeof raw === 'string' && raw.trim()) return raw
+        return path.join(this._accessor.paths.userDataPath, 'clipped-assets')
+      }
+    })
     setOrphanImagesContext({
       getOtherWindowOpenTabs: async(excludeScopeId) => {
         const { collectOtherWindowOpenTabs } = await import('../orphanImages/orphanImageService')
@@ -1273,35 +1284,41 @@ class App {
       }
     })
     setAssetsRenameEditorWindowsProvider(() => this._getEditorBrowserWindows())
+    const getOtherWindowUnsavedTabs = async(
+      excludeScopeId?: number
+    ): Promise<BatchReplaceOpenTabInput[]> => {
+      const tabs: BatchReplaceOpenTabInput[] = []
+      const editors = this._windowManager.getWindowsByType(WindowType.EDITOR)
+      for (const { id, win } of editors) {
+        const browserWin = win.browserWindow
+        if (!browserWin || browserWin.isDestroyed()) continue
+        if (excludeScopeId !== undefined && browserWin.webContents.id === excludeScopeId) {
+          continue
+        }
+        try {
+          const unsavedFiles = await this._updatePreflight.request(browserWin)
+          for (const file of unsavedFiles) {
+            if (!file.pathname) continue
+            tabs.push({
+              windowId: id,
+              tabId: file.id,
+              pathname: file.pathname,
+              markdown: file.markdown,
+              isSaved: false
+            })
+          }
+        } catch (error) {
+          log.warn(`Unable to query unsaved tabs for editor window ${id}:`, error)
+        }
+      }
+      return tabs
+    }
     setBatchReplaceContext({
       getShutdownCoordinator: () => this._accessor.shutdownCoordinator,
-      getOtherWindowOpenTabs: async(excludeScopeId) => {
-        const tabs: BatchReplaceOpenTabInput[] = []
-        const editors = this._windowManager.getWindowsByType(WindowType.EDITOR)
-        for (const { id, win } of editors) {
-          const browserWin = win.browserWindow
-          if (!browserWin || browserWin.isDestroyed()) continue
-          if (excludeScopeId !== undefined && browserWin.webContents.id === excludeScopeId) {
-            continue
-          }
-          try {
-            const unsavedFiles = await this._updatePreflight.request(browserWin)
-            for (const file of unsavedFiles) {
-              if (!file.pathname) continue
-              tabs.push({
-                windowId: id,
-                tabId: file.id,
-                pathname: file.pathname,
-                markdown: file.markdown,
-                isSaved: false
-              })
-            }
-          } catch (error) {
-            log.warn(`Unable to query unsaved tabs for editor window ${id}:`, error)
-          }
-        }
-        return tabs
-      }
+      getOtherWindowOpenTabs: getOtherWindowUnsavedTabs
+    })
+    setTagsTasksContext({
+      getOtherWindowOpenTabs: getOtherWindowUnsavedTabs
     })
 
     // Handle language setting requests

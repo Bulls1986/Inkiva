@@ -12,7 +12,9 @@ describe('M2 Slice 4 & 5: Sidebar 4 entries, Links/History tabs, Diff Modal, cro
 
     expect(sidebar).not.toContain('MoreFilled')
     expect(sidebar).not.toContain('sidebar-more-button')
-    expect(sidebar).toContain("c.id === 'document-intelligence' ? 'sidebar-document-info-button' : 'sidebar-panel-button'")
+    expect(sidebar).toContain("c.id === 'document-intelligence'")
+    expect(sidebar).toContain("'sidebar-document-info-button'")
+    expect(sidebar).toContain("'sidebar-panel-button'")
     expect(sidebar).toContain('v-for="(c, index) of sideBarIcons"')
     expect(toc).not.toContain("t('sideBar.toc.title')")
   })

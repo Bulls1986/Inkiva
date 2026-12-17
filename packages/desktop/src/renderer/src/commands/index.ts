@@ -167,6 +167,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'file.clip-web-page',
+    execute: async() => {
+      bus.emit('open-web-clipper')
+    }
+  },
+  {
     id: 'file.clean-unused-images',
     execute: async() => {
       bus.emit('open-orphan-images')
@@ -233,6 +239,13 @@ const commands: CommandDescriptor[] = [
         description: 'Merge & Export Book (PDF / EPUB)…',
         execute: async() => {
           bus.emit('open-book-export')
+        }
+      },
+      {
+        id: 'file.preflight-check',
+        description: 'Run Pre-Publish Preflight Check',
+        execute: async() => {
+          bus.emit('open-preflight')
         }
       },
       {

@@ -1,6 +1,12 @@
 export { buildContextBundle } from './bundle'
 export { formatPathLineRef } from './lineRange'
-export { parseOutlineWithLines, sliceSections } from './outline'
+export {
+  detectFrontmatterEnd,
+  isFenceClose,
+  matchFenceOpen,
+  parseOutlineWithLines,
+  sliceSections
+} from './outline'
 export { stripFrontmatterAndComments } from './strip'
 export { estimateTokensHeuristic } from './tokens'
 export type {
