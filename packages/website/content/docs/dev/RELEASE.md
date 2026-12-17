@@ -4,7 +4,7 @@ This guide describes the release process implemented by [`.github/workflows/rele
 
 ## Current published baseline
 
-The latest stable release verified by this guide is [Inkiva v0.6.0](https://github.com/Bulls1986/Inkiva/releases/tag/v0.6.0), published on 2026-10-29. Its tag-triggered workflow built and smoke-tested Windows x64, macOS Intel x64 and macOS Apple Silicon arm64 packages, verified updater metadata, assembled checksums and published 14 assets.
+The latest stable release verified by this guide is [Inkiva v0.14.0](https://github.com/Bulls1986/Inkiva/releases/tag/v0.14.0), published on 2026-12-16. Its tag-triggered workflow built and smoke-tested Windows x64, macOS Intel x64 and macOS Apple Silicon arm64 packages, verified updater metadata, assembled checksums and published 14 assets.
 
 ## Release model
 
