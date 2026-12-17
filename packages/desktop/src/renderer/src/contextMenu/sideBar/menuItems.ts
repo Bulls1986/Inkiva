@@ -89,6 +89,15 @@ export const getCompareWithFile = () => ({
   }
 })
 
+export const getBookExport = () => ({
+  label: t('contextMenu.sideBar.bookExport'),
+  id: 'bookExportSideBarMenuItem',
+  enabled: true,
+  click(_menuItem: unknown, _browserWindow: unknown) {
+    contextMenu.bookExport()
+  }
+})
+
 // Retained for backward compatibility
 export const NEW_FILE = getNewFile()
 export const NEW_DIRECTORY = getNewDirectory()

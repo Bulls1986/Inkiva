@@ -9,7 +9,8 @@ import {
   getDELETE,
   getShowInFolder,
   getToggleHiddenFiles,
-  getCompareWithFile
+  getCompareWithFile,
+  getBookExport
 } from './menuItems'
 import { popupContextMenu, type ContextMenuItem } from '../popupMenu'
 
@@ -38,7 +39,7 @@ export const showContextMenu = (
     getDELETE(),
     SEPARATOR,
     getShowInFolder(),
-    ...(options.isFile ? [compareItem] : []),
+    ...(options.isFile ? [compareItem] : [getBookExport()]),
     getToggleHiddenFiles()
   ]
 
