@@ -18,6 +18,7 @@ const DIAGRAM_TYPE = [
     'mermaid',
     'plantuml',
     'd2',
+    'typst',
     'vega-lite',
     'flowchart',
     'sequence',

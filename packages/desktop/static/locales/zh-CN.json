@@ -49,7 +49,8 @@
       "removeEncryption": "解除加密…",
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
-      "exportTextPack": "TextPack (.textpack)..."
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "编辑",
@@ -1389,7 +1390,8 @@
       "removeDocumentEncryption": "文件: 解除文档加密…",
       "importTextBundle": "文件: 导入 TextBundle / TextPack...",
       "exportFileTextBundle": "导出为 TextBundle (.textbundle)",
-      "exportFileTextPack": "导出为 TextPack (.textpack)"
+      "exportFileTextPack": "导出为 TextPack (.textpack)",
+      "exportFileTypstPdf": "导出为 PDF (Typst)"
     },
     "edit": {
       "undo": "撤销",
@@ -2180,6 +2182,29 @@
       "cancel": "取消",
       "close": "关闭",
       "exportButton": "导出单本…"
+    },
+    "typstPdf": {
+      "title": "导出 Typst PDF",
+      "cliMissing": "未检测到本机 typst CLI，请先安装或配置 INKIVA_TYPST。",
+      "templateLabel": "排版模板",
+      "templates": {
+        "clean": "简洁文档",
+        "academic": "学术论文",
+        "whitepaper": "技术白皮书"
+      },
+      "templateDesc": {
+        "clean": "清晰无衬线排版",
+        "academic": "自动编号衬线体",
+        "whitepaper": "标题线框报告风"
+      },
+      "paperSizeLabel": "纸张尺寸",
+      "marginLabel": "页边距",
+      "marginNormal": "标准",
+      "marginCompact": "紧凑",
+      "exportBtn": "导出 PDF…",
+      "exportingBtn": "正在导出…",
+      "toastSuccess": "已通过 Typst 导出 PDF",
+      "exportFailed": "Typst 导出 PDF 失败"
     }
   },
   "webClipper": {

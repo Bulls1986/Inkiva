@@ -41,7 +41,8 @@
       "removeEncryption": "Verschlüsselung entfernen…",
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
-      "exportTextPack": "TextPack (.textpack)..."
+      "exportTextPack": "TextPack (.textpack)...",
+      "exportTypstPdf": "PDF (Typst)..."
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -934,7 +935,8 @@
       "removeDocumentEncryption": "File: Remove Document Encryption…",
       "importTextBundle": "Datei: TextBundle / TextPack importieren...",
       "exportFileTextBundle": "Als TextBundle (.textbundle) exportieren",
-      "exportFileTextPack": "Als TextPack (.textpack) exportieren"
+      "exportFileTextPack": "Als TextPack (.textpack) exportieren",
+      "exportFileTypstPdf": "Als PDF (Typst) exportieren"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -1315,6 +1317,29 @@
       "cancel": "Abbrechen",
       "close": "Schließen",
       "exportButton": "Buch exportieren…"
+    },
+    "typstPdf": {
+      "title": "Typst-PDF exportieren",
+      "cliMissing": "Lokale typst-CLI nicht gefunden (PATH oder INKIVA_TYPST).",
+      "templateLabel": "Vorlage",
+      "templates": {
+        "clean": "Schlicht",
+        "academic": "Akademisch",
+        "whitepaper": "Whitepaper"
+      },
+      "templateDesc": {
+        "clean": "Klare Sans-Serif",
+        "academic": "Nummeriert & Serif",
+        "whitepaper": "Technischer Bericht"
+      },
+      "paperSizeLabel": "Papierformat",
+      "marginLabel": "Seitenränder",
+      "marginNormal": "Normal",
+      "marginCompact": "Kompakt",
+      "exportBtn": "PDF exportieren…",
+      "exportingBtn": "Exportiere…",
+      "toastSuccess": "PDF über Typst exportiert",
+      "exportFailed": "Typst-PDF-Export fehlgeschlagen"
     }
   },
   "webClipper": {
