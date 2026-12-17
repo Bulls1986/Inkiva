@@ -122,6 +122,10 @@ import {
   type DocumentExportRequest
 } from '@shared/types/documentExport'
 import type { CliInstallOptions } from '@shared/types/cli'
+import {
+  SIDEBAR_STATE_CHANNELS,
+  type SidebarWorkspaceStateSaveInput
+} from '@shared/types/sidebarState'
 import { GIT_CHANNELS, type GitHeadChangedEvent } from '@shared/types/git'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -690,6 +694,15 @@ const viewStateAPI = {
     invoke(VIEW_STATE_CHANNELS.save, pathname, input)
 }
 
+const sidebarStateAPI = {
+  load: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.load, workspaceRoot),
+  save: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
+    invoke(SIDEBAR_STATE_CHANNELS.save, workspaceRoot, input),
+  saveSync: (workspaceRoot: string | null, input: SidebarWorkspaceStateSaveInput) =>
+    ipcWrapper.sendSync(SIDEBAR_STATE_CHANNELS.saveSync, workspaceRoot, input),
+  clear: (workspaceRoot?: string | null) => invoke(SIDEBAR_STATE_CHANNELS.clear, workspaceRoot)
+}
+
 const gitAPI = {
   probeRepo: (dirPath?: string | null) => invoke(GIT_CHANNELS.probeRepo, dirPath),
   getStatus: (dirPath?: string | null) => invoke(GIT_CHANNELS.getStatus, dirPath),
@@ -792,6 +805,7 @@ exposeBridgeEntries(
     ['cli', cliAPI],
     ['workspaceRead', workspaceReadAPI],
     ['viewState', viewStateAPI],
+    ['sidebarState', sidebarStateAPI],
     ['git', gitAPI]
   ],
   preloadErrors,

@@ -72,6 +72,15 @@ export const getShowInFolder = () => ({
   }
 })
 
+export const getToggleFavorite = (isFavorite: boolean) => ({
+  label: isFavorite ? t('sideBar.favorites.remove') : t('sideBar.favorites.add'),
+  id: 'toggleFavoriteMenuItem',
+  enabled: true,
+  click(_menuItem: unknown, _browserWindow: unknown) {
+    contextMenu.toggleFavorite()
+  }
+})
+
 export const getToggleHiddenFiles = () => ({
   label: t('contextMenu.sideBar.toggleHiddenFiles'),
   id: 'toggleHiddenFilesMenuItem',

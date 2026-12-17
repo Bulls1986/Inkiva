@@ -239,6 +239,11 @@
       "search": "Rechercher",
       "toc": "Table des matières",
       "settings": "Paramètres"
+    },
+    "favorites": {
+      "title": "Favoris",
+      "add": "Ajouter aux favoris",
+      "remove": "Retirer des favoris"
     }
   },
   "commandPalette": {

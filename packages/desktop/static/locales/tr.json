@@ -239,6 +239,11 @@
       "search": "Ara",
       "toc": "İçindekiler",
       "settings": "Ayarlar"
+    },
+    "favorites": {
+      "title": "Favoriler",
+      "add": "Favorilere Ekle",
+      "remove": "Favorilerden Kaldır"
     }
   },
   "commandPalette": {

@@ -239,6 +239,11 @@
       "search": "검색",
       "toc": "목차",
       "settings": "설정"
+    },
+    "favorites": {
+      "title": "즐겨찾기",
+      "add": "즐겨찾기에 추가",
+      "remove": "즐겨찾기에서 제거"
     }
   },
   "commandPalette": {
