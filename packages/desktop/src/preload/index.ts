@@ -157,6 +157,11 @@ import {
   type CodeRunExecuteRequest
 } from '@shared/types/codeRun'
 import {
+  NATIVE_OCR_CHANNELS,
+  toPlainNativeOcrRecognizeRequest,
+  type NativeOcrRecognizeRequest
+} from '@shared/types/nativeOcr'
+import {
   ENCRYPTION_CHANNELS,
   toPlainChangePasswordRequest,
   toPlainEncryptDocumentRequest,
@@ -935,6 +940,12 @@ const codeRunAPI = {
     invoke(CODE_RUN_CHANNELS.abort, toPlainCodeRunAbortRequest(request))
 }
 
+const nativeOcrAPI = {
+  recognizeImage: (request: NativeOcrRecognizeRequest) =>
+    invoke(NATIVE_OCR_CHANNELS.recognizeImage, toPlainNativeOcrRecognizeRequest(request)),
+  checkCapability: () => invoke(NATIVE_OCR_CHANNELS.checkCapability)
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1043,7 +1054,8 @@ exposeBridgeEntries(
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
     ['lightboxRedact', lightboxRedactAPI],
-    ['codeRun', codeRunAPI]
+    ['codeRun', codeRunAPI],
+    ['nativeOcr', nativeOcrAPI]
   ],
   preloadErrors,
   reportPreloadError

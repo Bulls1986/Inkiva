@@ -166,6 +166,12 @@ import type {
   CodeRunProbeResponse
 } from './codeRun'
 import type {
+  NATIVE_OCR_CHANNELS,
+  NativeOcrCapabilityResult,
+  NativeOcrRecognizeRequest,
+  NativeOcrRecognizeResult
+} from './nativeOcr'
+import type {
   LANGUAGETOOL_CHANNELS,
   LanguagetoolCheckRequest,
   LanguagetoolCheckResponse,
@@ -867,6 +873,14 @@ export interface IpcInvokeChannels {
   [CODE_RUN_CHANNELS.abort]: {
     args: [request: CodeRunAbortRequest]
     ret: boolean
+  }
+  [NATIVE_OCR_CHANNELS.recognizeImage]: {
+    args: [request: NativeOcrRecognizeRequest]
+    ret: NativeOcrRecognizeResult
+  }
+  [NATIVE_OCR_CHANNELS.checkCapability]: {
+    args: []
+    ret: NativeOcrCapabilityResult
   }
 }
 
