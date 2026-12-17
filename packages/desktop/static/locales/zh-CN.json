@@ -41,6 +41,7 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "便携压缩包 (.zip)...",
       "bookExport": "合并导出为单本（PDF / EPUB）…",
+      "clipWebPage": "网页剪藏为 Markdown…",
       "preflightCheck": "发布前体检（Preflight）…"
     },
     "edit": {
@@ -1296,6 +1297,7 @@
       "exportFileOdt": "导出为 OpenDocument (.odt)",
       "exportFilePortableZip": "导出为便携压缩包 (.zip)",
       "exportFileBook": "文件: 合并导出为单本（PDF / EPUB）…",
+      "clipWebPage": "文件: 从网页剪藏为干净 Markdown…",
       "preflightCheck": "文件：发布前体检（Preflight）"
     },
     "edit": {
@@ -2075,6 +2077,26 @@
       "exportButton": "导出单本…"
     }
   },
+  "webClipper": {
+    "title": "从网页剪藏为干净 Markdown",
+    "urlLabel": "公开网页地址（仅支持 http:// 或 https://）",
+    "urlHint": "仅抓取公开静态正文，不内嵌无头浏览器；自动通过 ssrfGuard 拦截 file:// 与内网/环回地址。",
+    "localizeImages": "自动转存正文图片到本地资产目录",
+    "localizeImagesSub": "关闭时保留原始外链，遵循零冗余落盘",
+    "includeFrontmatter": "写入来源 Frontmatter 元数据",
+    "includeFrontmatterSub": "自动记录 title、source_url 与 clipped_at",
+    "fetchingTitle": "正在拉取正文并清洗为干净 Markdown…",
+    "offlineTitle": "离线零外联模式（BL-057）已开启",
+    "offlineGuard": "离线模式已开启，是否允许向 {host} 发起本次剪藏？",
+    "allowOnce": "允许本次剪藏",
+    "cancel": "取消",
+    "errorTitle": "抓取被拦截或失败（{code}）",
+    "genericError": "无法剪藏该网页地址。",
+    "footerNote": "剪藏结果将打开为未保存新草稿，绝不覆盖当前文档",
+    "clipButton": "抓取并转 Markdown",
+    "partialImagesTitle": "部分图片未能转存本地",
+    "partialImagesMessage": "共 {count} 张图片因受限保留了原始外链。"
+  },
   "preflight": {
     "title": "发布前体检（Preflight）",
     "badgeErrors": "{count} 错误",
@@ -2104,7 +2126,14 @@
       "emptyLinkTargetTitle": "空链接目标",
       "emptyLinkTargetDesc": "链接「{text}」的目标地址为空。",
       "oversizedBase64Title": "超大 Base64 内嵌图（{sizeKb} KB）",
-      "oversizedBase64Desc": "内嵌 Base64 图片超过 512 KB（{sizeKb} KB），建议转存为本地资产文件。"
-    }
+      "oversizedBase64Desc": "内嵌 Base64 图片超过 512 KB（{sizeKb} KB），建议转存为本地资产文件。",
+      "excessiveBlankLinesTitle": "多余连续空行（连续 {count} 行）",
+      "excessiveBlankLinesDesc": "连续 3 行及以上的空行可收拢为双空行，保持版式紧凑。",
+      "mixedListMarkersTitle": "无序列表符混用",
+      "mixedListMarkersDesc": "建议同级列表统一使用「{expected}」替代混用的「{actual}」。",
+      "trailingWhitespaceTitle": "行尾多余尾随空格",
+      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
+    },
+    "fixAll": "一键修复 ({count})"
   }
 }

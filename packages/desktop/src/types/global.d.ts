@@ -128,6 +128,10 @@ import type {
   BookExportStartRequest
 } from '@shared/types/bookExport'
 import type {
+  WebClipperRequest,
+  WebClipperResult
+} from '@shared/types/webClipper'
+import type {
   CssSnippetImportResult,
   CssSnippetItem,
   CssSnippetSaveInput
@@ -479,6 +483,10 @@ declare global {
     respondRender(response: BookExportRenderResponse): void
   }
 
+  interface WebClipperAPI {
+    clip(request: WebClipperRequest): Promise<WebClipperResult>
+  }
+
   interface CssSnippetsAPI {
     list(): Promise<CssSnippetItem[]>
     save(input: CssSnippetSaveInput): Promise<CssSnippetItem>
@@ -601,6 +609,7 @@ declare global {
     htmlExport: HtmlExportAPI
     batchExport: BatchExportAPI
     bookExport: BookExportAPI
+    webClipper: WebClipperAPI
     cssSnippets: CssSnippetsAPI
     templates: TemplatesAPI
     imageExport: ImageExportAPI

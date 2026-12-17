@@ -33,6 +33,7 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "ポータブルアーカイブ (.zip)...",
       "bookExport": "複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
+      "clipWebPage": "Web ページをクリップ…",
       "preflightCheck": "公開前プリフライトチェック…"
     },
     "edit": {
@@ -850,6 +851,7 @@
       "exportFileOdt": "OpenDocument (.odt) としてエクスポート",
       "exportFilePortableZip": "ポータブルアーカイブ (.zip) としてエクスポート",
       "exportFileBook": "ファイル: 複数ドキュメントを1冊に結合してエクスポート (PDF / EPUB)…",
+      "clipWebPage": "ファイル: Web ページを Markdown にクリップ…",
       "preflightCheck": "ファイル: 公開前プリフライトチェック"
     },
     "edit": {
@@ -1219,6 +1221,26 @@
       "exportButton": "1冊として書き出す…"
     }
   },
+  "webClipper": {
+    "title": "Web ページをクリーンな Markdown にクリップ",
+    "urlLabel": "公開 Web URL（http:// または https:// のみ）",
+    "urlHint": "ヘッドレスブラウザなしで静的本文を取得します。ssrfGuard が file:// やプライベート/ループバックを遮断します。",
+    "localizeImages": "本文の画像をローカル資産フォルダへ自動保存",
+    "localizeImagesSub": "オフの場合はリモートリンクを維持（不要な書き込みゼロ）",
+    "includeFrontmatter": "ソース Frontmatter メタデータを書き込む",
+    "includeFrontmatterSub": "title・source_url・clipped_at を記録",
+    "fetchingTitle": "記事を取得して Markdown を生成中…",
+    "offlineTitle": "オフラインモード (BL-057) が有効です",
+    "offlineGuard": "オフラインモードが有効です。{host} への1回限りのクリップを許可しますか？",
+    "allowOnce": "今回のみ許可",
+    "cancel": "キャンセル",
+    "errorTitle": "取得がブロックまたは失敗しました ({code})",
+    "genericError": "この URL をクリップできませんでした。",
+    "footerNote": "結果は未保存の新しい下書きタブで開かれ、現在の文書は上書きされません",
+    "clipButton": "クリップして変換",
+    "partialImagesTitle": "一部の画像を保存できませんでした",
+    "partialImagesMessage": "{count} 件の画像は元のリモート URL を維持しました。"
+  },
   "preflight": {
     "title": "公開前プリフライト",
     "badgeErrors": "{count} エラー",
@@ -1248,7 +1270,14 @@
       "emptyLinkTargetTitle": "空のリンク先",
       "emptyLinkTargetDesc": "リンク \"{text}\" の URL が空です。",
       "oversizedBase64Title": "過大な Base64 画像 ({sizeKb} KB)",
-      "oversizedBase64Desc": "512 KB を超える埋め込み画像（{sizeKb} KB）はローカルファイル化を推奨します。"
-    }
+      "oversizedBase64Desc": "512 KB を超える埋め込み画像（{sizeKb} KB）はローカルファイル化を推奨します。",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   }
 }

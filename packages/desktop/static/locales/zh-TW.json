@@ -33,6 +33,7 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "可攜式壓縮檔 (.zip)...",
       "bookExport": "合併匯出為單本（PDF / EPUB）…",
+      "clipWebPage": "網頁剪藏為 Markdown…",
       "preflightCheck": "發佈前體檢（Preflight）…"
     },
     "edit": {
@@ -850,6 +851,7 @@
       "exportFileOdt": "匯出為 OpenDocument (.odt)",
       "exportFilePortableZip": "匯出為可攜式壓縮檔 (.zip)",
       "exportFileBook": "檔案: 合併匯出為單本（PDF / EPUB）…",
+      "clipWebPage": "檔案: 從網頁剪藏為乾淨 Markdown…",
       "preflightCheck": "檔案：發佈前體檢（Preflight）"
     },
     "edit": {
@@ -1219,6 +1221,26 @@
       "exportButton": "匯出單本…"
     }
   },
+  "webClipper": {
+    "title": "從網頁剪藏為乾淨 Markdown",
+    "urlLabel": "公開網頁網址（僅支援 http:// 或 https://）",
+    "urlHint": "僅擷取公開靜態內文，不內嵌無頭瀏覽器；透過 ssrfGuard 自動攔截 file:// 與內網/本機位址。",
+    "localizeImages": "自動轉存內文圖片至本機資產目錄",
+    "localizeImagesSub": "關閉時保留原始外鏈，避免冗餘落盤",
+    "includeFrontmatter": "寫入來源 Frontmatter 中繼資料",
+    "includeFrontmatterSub": "自動記錄 title、source_url 與 clipped_at",
+    "fetchingTitle": "正在擷取內文並清理為 Markdown…",
+    "offlineTitle": "離線零外連模式（BL-057）已開啟",
+    "offlineGuard": "離線模式已開啟，是否允許向 {host} 發起本次剪藏？",
+    "allowOnce": "允許本次剪藏",
+    "cancel": "取消",
+    "errorTitle": "擷取被攔截或失敗（{code}）",
+    "genericError": "無法剪藏此網址。",
+    "footerNote": "剪藏結果將開啟為未儲存新草稿，絕不覆蓋目前文件",
+    "clipButton": "擷取並轉為 Markdown",
+    "partialImagesTitle": "部分圖片未能轉存本機",
+    "partialImagesMessage": "共 {count} 張圖片保留了原始外鏈。"
+  },
   "preflight": {
     "title": "發佈前體檢（Preflight）",
     "badgeErrors": "{count} 錯誤",
@@ -1248,7 +1270,14 @@
       "emptyLinkTargetTitle": "空連結目標",
       "emptyLinkTargetDesc": "連結「{text}」的目標位址為空。",
       "oversizedBase64Title": "超大 Base64 內嵌圖（{sizeKb} KB）",
-      "oversizedBase64Desc": "內嵌圖片超過 512 KB（{sizeKb} KB），建議改存為本機資產檔案。"
-    }
+      "oversizedBase64Desc": "內嵌圖片超過 512 KB（{sizeKb} KB），建議改存為本機資產檔案。",
+      "excessiveBlankLinesTitle": "多餘連續空行（連續 {count} 行）",
+      "excessiveBlankLinesDesc": "將 3 行以上連續空行收斂為雙空行。",
+      "mixedListMarkersTitle": "無序清單符號混用",
+      "mixedListMarkersDesc": "建議同層級統一使用「{expected}」取代「{actual}」。",
+      "trailingWhitespaceTitle": "行尾多餘空格",
+      "trailingWhitespaceDesc": "清理行末多餘空格或定位字元。"
+    },
+    "fixAll": "一鍵修復 ({count})"
   }
 }

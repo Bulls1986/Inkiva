@@ -94,11 +94,29 @@ export const analyzeMarkdownPreflight = (
   let activeFence: { char: '`' | '~'; len: number; line: number } | null = null
   let openMathLine: number | null = null
   let prevHeadingLevel = 0
+  let consecutiveBlankLines = 0
+  let blankRunStartLine = 0
+  const activeListMarkers = new Map<number, '-' | '*' | '+'>()
   let issueSeq = 0
 
   const nextId = (ruleId: string, line: number): string => {
     issueSeq += 1
     return `${ruleId}:${line}:${issueSeq}`
+  }
+
+  const flushBlankLineRun = (): void => {
+    if (consecutiveBlankLines >= 3) {
+      issues.push({
+        id: nextId('excessive-blank-lines', blankRunStartLine),
+        severity: 'warning',
+        ruleId: 'excessive-blank-lines',
+        line: blankRunStartLine,
+        blankLineCount: consecutiveBlankLines,
+        fixable: true
+      })
+    }
+    consecutiveBlankLines = 0
+    blankRunStartLine = 0
   }
 
   for (let idx = startIdx; idx < lines.length; idx += 1) {
@@ -107,6 +125,8 @@ export const analyzeMarkdownPreflight = (
 
     const fenceOpenMatch = rawLine.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
     if (activeFence === null && fenceOpenMatch) {
+      flushBlankLineRun()
+      activeListMarkers.clear()
       const marker = fenceOpenMatch[1] ?? '```'
       const char = (marker[0] === '~' ? '~' : '`') as '`' | '~'
       activeFence = { char, len: marker.length, line: lineNo }
@@ -126,6 +146,8 @@ export const analyzeMarkdownPreflight = (
 
     const trimmedLine = rawLine.trim()
     if (trimmedLine.startsWith('$$')) {
+      flushBlankLineRun()
+      activeListMarkers.clear()
       const isSingleLineMath = trimmedLine.length > 2 && trimmedLine.endsWith('$$')
       if (!isSingleLineMath) {
         if (openMathLine === null) {
@@ -138,6 +160,65 @@ export const analyzeMarkdownPreflight = (
     }
     if (openMathLine !== null) {
       continue
+    }
+
+    // Track excessive consecutive blank lines (>= 3) & trailing whitespace (BL-079)
+    if (trimmedLine === '') {
+      if (consecutiveBlankLines === 0) {
+        blankRunStartLine = lineNo
+      }
+      consecutiveBlankLines += 1
+      if (/[ \t]+$/.test(rawLine)) {
+        issues.push({
+          id: nextId('trailing-whitespace', lineNo),
+          severity: 'warning',
+          ruleId: 'trailing-whitespace',
+          line: lineNo,
+          fixable: true
+        })
+      }
+      continue
+    }
+
+    flushBlankLineRun()
+
+    if (/[ \t]+$/.test(rawLine)) {
+      issues.push({
+        id: nextId('trailing-whitespace', lineNo),
+        severity: 'warning',
+        ruleId: 'trailing-whitespace',
+        line: lineNo,
+        fixable: true
+      })
+    }
+
+    // Mixed unordered list markers at same indentation level (BL-079)
+    const listMatch = rawLine.match(/^(\s*)([-*+])(\s+)\S/)
+    if (listMatch) {
+      const indentLen = (listMatch[1] ?? '').length
+      const marker = listMatch[2] as '-' | '*' | '+'
+      // Reset deeper nested markers when returning to a shallower indent
+      for (const depth of Array.from(activeListMarkers.keys())) {
+        if (depth > indentLen) activeListMarkers.delete(depth)
+      }
+      const expectedMarker = activeListMarkers.get(indentLen)
+      if (!expectedMarker) {
+        activeListMarkers.set(indentLen, marker)
+      } else if (expectedMarker !== marker) {
+        issues.push({
+          id: nextId('mixed-list-markers', lineNo),
+          severity: 'warning',
+          ruleId: 'mixed-list-markers',
+          line: lineNo,
+          fixable: true,
+          listFixMeta: {
+            expectedMarker,
+            actualMarker: marker
+          }
+        })
+      }
+    } else if (!/^\s+\S/.test(rawLine)) {
+      activeListMarkers.clear()
     }
 
     const lineWithoutInlineCode = stripInlineCodeSpans(rawLine)
@@ -285,6 +366,8 @@ export const analyzeMarkdownPreflight = (
     }
   }
 
+  flushBlankLineRun()
+
   if (activeFence !== null) {
     issues.push({
       id: nextId('unclosed-code-fence', activeFence.line),
@@ -339,5 +422,50 @@ export const applyPreflightQuickFix = (markdown: string, issue: PreflightIssue):
     return lines.join(eol)
   }
 
+  if (issue.ruleId === 'trailing-whitespace') {
+    lines[lineIdx] = lineText.replace(/[ \t]+$/, '')
+    return lines.join(eol)
+  }
+
+  if (issue.ruleId === 'mixed-list-markers' && issue.listFixMeta) {
+    const marker = issue.listFixMeta.expectedMarker
+    lines[lineIdx] = lineText.replace(/^(\s*)[-*+](\s+)/, `$1${marker}$2`)
+    return lines.join(eol)
+  }
+
+  if (issue.ruleId === 'excessive-blank-lines') {
+    let endIdx = lineIdx
+    while (endIdx + 1 < lines.length && (lines[endIdx + 1] ?? '').trim() === '') {
+      endIdx += 1
+    }
+    const blankCount = endIdx - lineIdx + 1
+    if (blankCount >= 3) {
+      lines.splice(lineIdx, blankCount, '', '')
+      return lines.join(eol)
+    }
+  }
+
   return markdown
+}
+
+export const applyAllPreflightQuickFixes = (
+  markdown: string,
+  options: AnalyzePreflightOptions = {}
+): string => {
+  let current = markdown
+  for (let pass = 0; pass < 100; pass += 1) {
+    const report = analyzeMarkdownPreflight(current, options)
+    // Apply from bottom line upward when collapsing lines so earlier line numbers stay stable
+    const fixable = report.issues
+      .filter((item) => item.fixable)
+      .sort((a, b) => b.line - a.line)
+    if (fixable.length === 0) break
+    let updated = current
+    for (const issue of fixable) {
+      updated = applyPreflightQuickFix(updated, issue)
+    }
+    if (updated === current) break
+    current = updated
+  }
+  return current
 }

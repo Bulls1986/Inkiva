@@ -9,19 +9,37 @@
       <div class="pf-title-wrap">
         <strong class="pf-title">{{ t('preflight.title') }}</strong>
         <div class="pf-badges">
-          <span v-if="errorCount > 0" class="pf-badge-err">
+          <span
+            v-if="errorCount > 0"
+            class="pf-badge-err"
+          >
             {{ t('preflight.badgeErrors', { count: errorCount }) }}
           </span>
-          <span v-if="warningCount > 0" class="pf-badge-warn">
+          <span
+            v-if="warningCount > 0"
+            class="pf-badge-warn"
+          >
             {{ t('preflight.badgeWarnings', { count: warningCount }) }}
           </span>
-          <span v-if="allPassed" class="pf-badge-ok">
+          <span
+            v-if="allPassed"
+            class="pf-badge-ok"
+          >
             ✓ {{ t('preflight.badgeReady') }}
           </span>
         </div>
       </div>
 
       <div class="pf-head-actions">
+        <button
+          v-if="fixableCount > 0 && !isReadOnly"
+          type="button"
+          class="pf-fix-all-btn"
+          data-testid="preflight-fix-all-btn"
+          @click="handleFixAll"
+        >
+          ✦ {{ t('preflight.fixAll', { count: fixableCount }) }}
+        </button>
         <button
           type="button"
           class="pf-icon-btn"
@@ -48,7 +66,9 @@
 
     <div class="pf-list">
       <template v-if="errorCount > 0">
-        <div class="pf-group-title">{{ t('preflight.group.errors') }}</div>
+        <div class="pf-group-title">
+          {{ t('preflight.group.errors') }}
+        </div>
         <div
           v-for="issue in report.errors"
           :key="issue.id"
@@ -61,17 +81,25 @@
         >
           <div class="pf-item-top">
             <span class="pf-item-title">
-              <span class="pf-sev-dot is-error" aria-hidden="true" />
+              <span
+                class="pf-sev-dot is-error"
+                aria-hidden="true"
+              />
               <span>{{ issueTitle(issue) }}</span>
             </span>
             <span class="pf-item-line tabular-nums">L{{ issue.line }}</span>
           </div>
-          <div class="pf-item-desc">{{ issueDescription(issue) }}</div>
+          <div class="pf-item-desc">
+            {{ issueDescription(issue) }}
+          </div>
         </div>
       </template>
 
       <template v-if="warningCount > 0">
-        <div class="pf-group-title" :class="{ 'has-gap': errorCount > 0 }">
+        <div
+          class="pf-group-title"
+          :class="{ 'has-gap': errorCount > 0 }"
+        >
           {{ t('preflight.group.warnings') }}
         </div>
         <div
@@ -86,13 +114,21 @@
         >
           <div class="pf-item-top">
             <span class="pf-item-title">
-              <span class="pf-sev-dot is-warning" aria-hidden="true" />
+              <span
+                class="pf-sev-dot is-warning"
+                aria-hidden="true"
+              />
               <span>{{ issueTitle(issue) }}</span>
             </span>
             <span class="pf-item-line tabular-nums">L{{ issue.line }}</span>
           </div>
-          <div class="pf-item-desc">{{ issueDescription(issue) }}</div>
-          <div v-if="issue.fixable && !isReadOnly" class="pf-item-actions">
+          <div class="pf-item-desc">
+            {{ issueDescription(issue) }}
+          </div>
+          <div
+            v-if="issue.fixable && !isReadOnly"
+            class="pf-item-actions"
+          >
             <button
               type="button"
               class="pf-fix-btn"
@@ -105,10 +141,21 @@
         </div>
       </template>
 
-      <div v-if="allPassed" class="pf-all-pass" data-testid="preflight-all-passed">
-        <div class="pf-pass-icon" aria-hidden="true">✓</div>
+      <div
+        v-if="allPassed"
+        class="pf-all-pass"
+        data-testid="preflight-all-passed"
+      >
+        <div
+          class="pf-pass-icon"
+          aria-hidden="true"
+        >
+          ✓
+        </div>
         <strong class="pf-pass-title">{{ t('preflight.allPassed') }}</strong>
-        <p class="pf-pass-desc">{{ t('preflight.allPassedDesc') }}</p>
+        <p class="pf-pass-desc">
+          {{ t('preflight.allPassedDesc') }}
+        </p>
       </div>
     </div>
   </aside>
@@ -126,7 +173,7 @@ const { t } = useI18n()
 const preflightStore = usePreflightStore()
 const editorStore = useEditorStore()
 
-const { checking, report, allPassed, errorCount, warningCount } = storeToRefs(preflightStore)
+const { checking, report, allPassed, errorCount, warningCount, fixableCount } = storeToRefs(preflightStore)
 const isReadOnly = computed(() => Boolean(editorStore.currentFile?.isReadOnly))
 
 const issueTitle = (issue: PreflightIssue): string => {
@@ -148,6 +195,12 @@ const issueTitle = (issue: PreflightIssue): string => {
       return t('preflight.rules.emptyLinkTargetTitle')
     case 'oversized-base64-image':
       return t('preflight.rules.oversizedBase64Title', { sizeKb: issue.sizeKb ?? 512 })
+    case 'excessive-blank-lines':
+      return t('preflight.rules.excessiveBlankLinesTitle', { count: issue.blankLineCount ?? 3 })
+    case 'mixed-list-markers':
+      return t('preflight.rules.mixedListMarkersTitle')
+    case 'trailing-whitespace':
+      return t('preflight.rules.trailingWhitespaceTitle')
   }
 }
 
@@ -169,6 +222,15 @@ const issueDescription = (issue: PreflightIssue): string => {
       return t('preflight.rules.emptyLinkTargetDesc', { text: issue.linkText ?? '' })
     case 'oversized-base64-image':
       return t('preflight.rules.oversizedBase64Desc', { sizeKb: issue.sizeKb ?? 512 })
+    case 'excessive-blank-lines':
+      return t('preflight.rules.excessiveBlankLinesDesc', { count: issue.blankLineCount ?? 3 })
+    case 'mixed-list-markers':
+      return t('preflight.rules.mixedListMarkersDesc', {
+        actual: issue.listFixMeta?.actualMarker ?? '*',
+        expected: issue.listFixMeta?.expectedMarker ?? '-'
+      })
+    case 'trailing-whitespace':
+      return t('preflight.rules.trailingWhitespaceDesc')
   }
 }
 
@@ -187,6 +249,10 @@ const handleRefresh = (): void => {
 
 const handleQuickFix = (issue: PreflightIssue): void => {
   preflightStore.applyQuickFix(issue).catch(() => undefined)
+}
+
+const handleFixAll = (): void => {
+  preflightStore.applyAllQuickFixes().catch(() => undefined)
 }
 
 const handleKeydown = (event: KeyboardEvent): void => {
@@ -278,6 +344,22 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.pf-fix-all-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pf-fix-all-btn:hover {
+  background: var(--surface-hover);
 }
 
 .pf-icon-btn {

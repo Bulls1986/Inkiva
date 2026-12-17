@@ -33,6 +33,7 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Archivo portátil (.zip)...",
       "bookExport": "Combinar y exportar libro (PDF / EPUB)…",
+      "clipWebPage": "Recortar página web…",
       "preflightCheck": "Comprobación previa a publicar…"
     },
     "edit": {
@@ -850,6 +851,7 @@
       "exportFileOdt": "Exportar como OpenDocument (.odt)",
       "exportFilePortableZip": "Exportar como archivo portátil (.zip)",
       "exportFileBook": "Archivo: Combinar y exportar libro (PDF / EPUB)…",
+      "clipWebPage": "Archivo: Recortar página web a Markdown…",
       "preflightCheck": "Archivo: Comprobación previa a publicar"
     },
     "edit": {
@@ -1219,6 +1221,26 @@
       "exportButton": "Exportar libro…"
     }
   },
+  "webClipper": {
+    "title": "Recortar página web a Markdown limpio",
+    "urlLabel": "URL web pública (solo http:// o https://)",
+    "urlHint": "Obtiene contenido estático sin navegador headless; ssrfGuard bloquea file:// y direcciones privadas/loopback.",
+    "localizeImages": "Descargar imágenes en línea a la carpeta local de recursos",
+    "localizeImagesSub": "Desactivar para conservar enlaces remotos sin escrituras en disco",
+    "includeFrontmatter": "Incluir metadatos Frontmatter de origen",
+    "includeFrontmatterSub": "Registra title, source_url y clipped_at",
+    "fetchingTitle": "Obteniendo artículo y limpiando Markdown…",
+    "offlineTitle": "Modo sin conexión (BL-057) activo",
+    "offlineGuard": "El modo sin conexión está activo. ¿Permitir un recorte único desde {host}?",
+    "allowOnce": "Permitir esta vez",
+    "cancel": "Cancelar",
+    "errorTitle": "Recorte bloqueado o fallido ({code})",
+    "genericError": "No se pudo recortar esta URL.",
+    "footerNote": "El resultado se abre como un borrador nuevo y nunca sobrescribe el documento actual",
+    "clipButton": "Recortar a Markdown",
+    "partialImagesTitle": "Algunas imágenes no se descargaron",
+    "partialImagesMessage": "{count} imagen(es) conservaron su URL remota original."
+  },
   "preflight": {
     "title": "Preflight previo",
     "badgeErrors": "{count} errores",
@@ -1248,7 +1270,14 @@
       "emptyLinkTargetTitle": "Enlace vacío",
       "emptyLinkTargetDesc": "El enlace \"{text}\" no tiene URL de destino.",
       "oversizedBase64Title": "Imagen Base64 grande ({sizeKb} KB)",
-      "oversizedBase64Desc": "Supera 512 KB ({sizeKb} KB); conviértela a archivo local."
-    }
+      "oversizedBase64Desc": "Supera 512 KB ({sizeKb} KB); conviértela a archivo local.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   }
 }

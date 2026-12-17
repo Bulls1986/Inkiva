@@ -109,6 +109,69 @@ describe('BL-070 Pre-Publish Preflight Engine & Local Target Checker', () => {
     expect(fixedLink).toContain('Check Docs here.')
   })
 
+  it('detects BL-079 excessive blank lines (>=3), mixed list markers, and trailing whitespace outside code/math blocks with one-click fixes', async() => {
+    const {
+      analyzeMarkdownPreflight,
+      applyAllPreflightQuickFixes,
+      applyPreflightQuickFix
+    } = await import('@shared/preflight/preflightEngine')
+
+    const md = [
+      '# Lint Target',
+      '',
+      '',
+      '',
+      '- item one   ',
+      '* item two',
+      '  + nested star ok',
+      '+ item three',
+      '',
+      '```md',
+      '- in-code-ignored',
+      '* in-code-ignored   ',
+      '',
+      '',
+      '',
+      '```',
+      '',
+      '$$',
+      'x = 1   ',
+      '',
+      '',
+      '',
+      '$$',
+      '',
+      'Paragraph with trailing tab\t'
+    ].join('\n')
+
+    const report = analyzeMarkdownPreflight(md)
+    const blankIssues = report.warnings.filter((i) => i.ruleId === 'excessive-blank-lines')
+    const listIssues = report.warnings.filter((i) => i.ruleId === 'mixed-list-markers')
+    const wsIssues = report.warnings.filter((i) => i.ruleId === 'trailing-whitespace')
+
+    expect(blankIssues).toHaveLength(1)
+    expect(listIssues).toHaveLength(2)
+    expect(wsIssues).toHaveLength(2)
+    expect(wsIssues.every((i) => i.line !== 12 && i.line !== 19)).toBe(true)
+
+    const fixedOneWs = applyPreflightQuickFix(md, wsIssues[0]!)
+    expect(fixedOneWs).toContain('- item one\n')
+
+    const fixedAll = applyAllPreflightQuickFixes(md)
+    expect(fixedAll).toContain('- item one\n- item two\n  + nested star ok\n- item three')
+    expect(fixedAll.endsWith('Paragraph with trailing tab')).toBe(true)
+    expect(fixedAll).not.toContain('\t')
+    expect(fixedAll).toContain('* in-code-ignored   ')
+    expect(fixedAll).toContain('x = 1   ')
+
+    const cleanReport = analyzeMarkdownPreflight(fixedAll)
+    expect(cleanReport.warnings.filter((i) =>
+      i.ruleId === 'excessive-blank-lines' ||
+      i.ruleId === 'mixed-list-markers' ||
+      i.ruleId === 'trailing-whitespace'
+    )).toHaveLength(0)
+  })
+
   it('checks local images and relative links in main process while guarding against workspace path escapes', async() => {
     const { checkPreflightLocalTargets } = await import(
       'main_renderer/preflight/preflightService'

@@ -41,6 +41,7 @@
       "exportOdt": "OpenDocument (.odt)...",
       "exportPortableZip": "Portable Archive (.zip)...",
       "bookExport": "Merge & Export Book (PDF / EPUB)…",
+      "clipWebPage": "Clip Web Page…",
       "preflightCheck": "Pre-Publish Preflight Check…"
     },
     "edit": {
@@ -1295,6 +1296,7 @@
       "exportFileOdt": "Export as OpenDocument (.odt)",
       "exportFilePortableZip": "Export as Portable Archive (.zip)",
       "exportFileBook": "File: Merge & Export Book (PDF / EPUB)…",
+      "clipWebPage": "File: Clip Web Page to Markdown…",
       "preflightCheck": "File: Pre-Publish Preflight Check"
     },
     "edit": {
@@ -2075,6 +2077,26 @@
       "exportButton": "Export Book…"
     }
   },
+  "webClipper": {
+    "title": "Clip Web Page to Clean Markdown",
+    "urlLabel": "Public Web URL (http:// or https:// only)",
+    "urlHint": "Fetches static article content without bundling a headless browser; ssrfGuard automatically blocks file:// and private/loopback addresses.",
+    "localizeImages": "Download inline images to local assets folder",
+    "localizeImagesSub": "Keep off to preserve remote links with zero disk writes",
+    "includeFrontmatter": "Include source Frontmatter metadata",
+    "includeFrontmatterSub": "Records title, source_url, and clipped_at",
+    "fetchingTitle": "Fetching article and cleaning Markdown…",
+    "offlineTitle": "Offline Privacy Mode (BL-057) Active",
+    "offlineGuard": "Offline mode is active. Allow a one-time clip from {host}?",
+    "allowOnce": "Allow Once Clip",
+    "cancel": "Cancel",
+    "errorTitle": "Clip Blocked or Failed ({code})",
+    "genericError": "Unable to clip this URL.",
+    "footerNote": "Result opens as an unsaved draft tab and never overwrites your active document",
+    "clipButton": "Clip & Convert to Markdown",
+    "partialImagesTitle": "Some images could not be downloaded",
+    "partialImagesMessage": "{count} image(s) kept their original remote URLs."
+  },
   "preflight": {
     "title": "Pre-Publish Preflight",
     "badgeErrors": "{count} Errors",
@@ -2104,7 +2126,14 @@
       "emptyLinkTargetTitle": "Empty Link Target",
       "emptyLinkTargetDesc": "Link \"{text}\" has an empty destination URL.",
       "oversizedBase64Title": "Oversized Base64 Image ({sizeKb} KB)",
-      "oversizedBase64Desc": "Embedded image exceeds 512 KB ({sizeKb} KB); consider converting to a local asset file."
-    }
+      "oversizedBase64Desc": "Embedded image exceeds 512 KB ({sizeKb} KB); consider converting to a local asset file.",
+      "excessiveBlankLinesTitle": "Excessive blank lines ({count} in a row)",
+      "excessiveBlankLinesDesc": "Collapse 3 or more consecutive blank lines to keep vertical rhythm clean.",
+      "mixedListMarkersTitle": "Mixed list markers",
+      "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
+      "trailingWhitespaceTitle": "Trailing whitespace",
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+    },
+    "fixAll": "Fix All ({count})"
   }
 }

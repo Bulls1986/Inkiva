@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import type { PreflightIssue, PreflightReport } from '@shared/types/preflight'
 import {
   analyzeMarkdownPreflight,
+  applyAllPreflightQuickFixes,
   applyPreflightQuickFix,
   extractLocalTargetPaths,
   toPlainPreflightTargetRequest
@@ -34,6 +35,7 @@ export const usePreflightStore = defineStore('preflight', () => {
 
   const errorCount = computed(() => report.value.errors.length)
   const warningCount = computed(() => report.value.warnings.length)
+  const fixableCount = computed(() => report.value.issues.filter((item) => item.fixable).length)
 
   async function runCheck(): Promise<PreflightReport> {
     const file = editorStore.currentFile
@@ -114,6 +116,24 @@ export const usePreflightStore = defineStore('preflight', () => {
     return true
   }
 
+  async function applyAllQuickFixes(): Promise<boolean> {
+    const file = editorStore.currentFile
+    if (!file || file.isReadOnly) return false
+
+    const nextMarkdown = applyAllPreflightQuickFixes(file.markdown ?? '')
+    if (nextMarkdown === (file.markdown ?? '')) return false
+
+    bus.emit('preflight-apply-markdown', {
+      documentId: String(file.id ?? ''),
+      markdown: nextMarkdown
+    })
+    if (file.markdown !== nextMarkdown) {
+      file.markdown = nextMarkdown
+    }
+    await runCheck()
+    return true
+  }
+
   return {
     drawerOpen,
     checking,
@@ -121,10 +141,12 @@ export const usePreflightStore = defineStore('preflight', () => {
     allPassed,
     errorCount,
     warningCount,
+    fixableCount,
     runCheck,
     openAndRun,
     closeDrawer,
     jumpToIssue,
-    applyQuickFix
+    applyQuickFix,
+    applyAllQuickFixes
   }
 })

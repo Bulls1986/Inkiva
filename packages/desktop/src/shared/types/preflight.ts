@@ -14,11 +14,19 @@ export type PreflightRuleId =
   | 'heading-level-skip'
   | 'empty-link-target'
   | 'oversized-base64-image'
+  | 'excessive-blank-lines'
+  | 'mixed-list-markers'
+  | 'trailing-whitespace'
 
 export interface PreflightHeadingFixMeta {
   prevLevel: number
   currentLevel: number
   suggestedLevel: number
+}
+
+export interface PreflightListMarkerFixMeta {
+  expectedMarker: '-' | '*' | '+'
+  actualMarker: '-' | '*' | '+'
 }
 
 export interface PreflightIssue {
@@ -30,8 +38,10 @@ export interface PreflightIssue {
   target?: string
   linkText?: string
   sizeKb?: number
+  blankLineCount?: number
   fixable: boolean
   fixMeta?: PreflightHeadingFixMeta
+  listFixMeta?: PreflightListMarkerFixMeta
 }
 
 export interface PreflightReport {

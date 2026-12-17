@@ -185,6 +185,13 @@ export default function(
       }
     },
     {
+      id: 'clipWebPageMenuItem',
+      label: t('menu.file.clipWebPage'),
+      click(_menuItem, browserWindow) {
+        actions.openWebClipper(browserWindow as BrowserWindow | undefined)
+      }
+    },
+    {
       label: t('menu.file.export'),
       submenu: [
         {

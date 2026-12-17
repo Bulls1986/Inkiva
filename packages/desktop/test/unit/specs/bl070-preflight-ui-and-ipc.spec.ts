@@ -70,6 +70,15 @@ describe('BL-070 Preflight Store, Drawer UI, IPC & 10-Language Contracts', () =>
     await preflightStore.runCheck()
     expect(preflightStore.allPassed).toBe(true)
 
+    // Verify batch fixAll dispatches explicit editor rewrite event (BL-079)
+    ;(editorStore.currentFile as unknown as { markdown: string }).markdown =
+      '# Title\n\n\n\n- one   \n* two\n'
+    await preflightStore.runCheck()
+    expect(preflightStore.fixableCount).toBeGreaterThanOrEqual(3)
+    const batchOk = await preflightStore.applyAllQuickFixes()
+    expect(batchOk).toBe(true)
+    expect(emitted.some((e) => e.event === 'apply')).toBe(true)
+
     bus.off('navigate-document-line', onNav)
     bus.off('preflight-apply-markdown', onApply)
   })

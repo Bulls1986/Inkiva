@@ -70,6 +70,7 @@
     <orphan-images-dialog />
     <batch-export-dialog />
     <book-export-dialog />
+    <web-clipper-dialog />
     <assets-rename-dialog />
     <image-rename-prompt-dialog />
     <import-modal />
@@ -172,6 +173,7 @@ const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orpha
 const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
   () => import('@/components/exportSettings/index.vue')
