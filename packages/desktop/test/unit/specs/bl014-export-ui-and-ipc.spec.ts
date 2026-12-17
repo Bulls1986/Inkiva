@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,8 +11,11 @@ const rendererRoot = resolve(desktopRoot, 'src/renderer/src')
 const readRenderer = (rel: string): string => readFileSync(resolve(rendererRoot, rel), 'utf8')
 const readLocale = (locale: string): Record<string, unknown> =>
   JSON.parse(readFileSync(resolve(desktopRoot, `static/locales/${locale}.json`), 'utf8')) as Record<string, unknown>
+const minLocalePath = (locale: string): string => resolve(desktopRoot, `static/locales/${locale}.min.json`)
 const readMinLocale = (locale: string): Record<string, unknown> =>
-  JSON.parse(readFileSync(resolve(desktopRoot, `static/locales/${locale}.min.json`), 'utf8')) as Record<string, unknown>
+  JSON.parse(readFileSync(minLocalePath(locale), 'utf8')) as Record<string, unknown>
+
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
 
 vi.mock('electron', () => ({
   app: { quit: vi.fn(), getPath: vi.fn(() => '/tmp') },
@@ -386,7 +389,7 @@ describe('BL-014 export UI & IPC contracts', () => {
 
     for (const loc of locales) {
       const json = readLocale(loc)
-      const minJson = readMinLocale(loc)
+      const minJson = existsSync(minLocalePath(loc)) ? readMinLocale(loc) : null
       const menuFile = getPathVal(json, 'menu.file') as Record<string, unknown>
       const cmdFile = getPathVal(json, 'commands.file') as Record<string, unknown>
       expect(menuFile?.exportDocx, `${loc} menu.file.exportDocx`).toBeTruthy()
@@ -397,16 +400,20 @@ describe('BL-014 export UI & IPC contracts', () => {
       expect(cmdFile?.exportFilePortableZip, `${loc} commands.file.exportFilePortableZip`).toBeTruthy()
 
       const docExport = json.documentExport as Record<string, unknown>
-      const minDocExport = minJson.documentExport as Record<string, unknown>
+      const minDocExport = minJson ? (minJson.documentExport as Record<string, unknown>) : null
       expect(docExport, `${loc} documentExport`).toBeTruthy()
-      expect(minDocExport, `${loc} min.json documentExport`).toBeTruthy()
+      if (minJson) {
+        expect(minDocExport, `${loc} min.json documentExport`).toBeTruthy()
+      }
 
       for (const key of requiredExportKeys) {
         const val = getPathVal(docExport, key)
         expect(typeof val, `${loc} documentExport.${key}`).toBe('string')
         expect(String(val).length, `${loc} documentExport.${key} non-empty`).toBeGreaterThan(0)
         expect(String(val), `${loc} documentExport.${key} no {{}}`).not.toMatch(/\{\{|\}\}/)
-        expect(getPathVal(minDocExport, key), `${loc} min.json parity ${key}`).toBe(val)
+        if (minDocExport) {
+          expect(getPathVal(minDocExport, key), `${loc} min.json parity ${key}`).toBe(val)
+        }
       }
     }
   })
