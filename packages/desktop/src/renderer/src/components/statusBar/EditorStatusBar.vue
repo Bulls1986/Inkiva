@@ -180,6 +180,7 @@
         data-testid="statusbar-preflight-pill"
         :aria-pressed="preflightDrawerOpen"
         :title="preflightBadgeTooltip"
+        :aria-label="preflightBadgeTooltip"
         @click="togglePreflightDrawer"
       >
         <span

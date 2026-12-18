@@ -43,6 +43,7 @@ import { registerLanguageToolHandlers } from './languagetool'
 import { registerEmbedHandlers } from './embed'
 import { registerTypstExportHandlers } from './typstExport'
 import { registerEncryptionHandlers } from './encryption'
+import { registerPublishCopyHandlers } from './publishCopy'
 import { registerLightboxRedactHandlers } from './lightboxRedact'
 import { registerCodeRunHandlers } from './codeRun'
 import { registerLiveLinksHandlers } from './liveLinks'
@@ -50,6 +51,7 @@ import { registerWorkspaceIndexHandlers } from './workspaceIndex'
 import { registerNativeOcrHandlers } from './nativeOcr'
 import { registerPreflightExtHandlers } from './preflightExt'
 import { registerOutlineStudioHandlers } from './outlineStudio'
+import { registerInlineReviewHandlers } from './inlineReview'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -97,6 +99,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerEmbedHandlers()
   registerTypstExportHandlers()
   registerEncryptionHandlers()
+  registerPublishCopyHandlers()
   registerLightboxRedactHandlers()
   registerCodeRunHandlers()
   registerLiveLinksHandlers()
@@ -104,4 +107,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerNativeOcrHandlers()
   registerPreflightExtHandlers()
   registerOutlineStudioHandlers()
+  registerInlineReviewHandlers()
 }

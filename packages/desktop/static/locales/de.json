@@ -42,7 +42,8 @@
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
-      "exportTypstPdf": "PDF (Typst)..."
+      "exportTypstPdf": "PDF (Typst)...",
+      "publishCopyHub": "Rich-Text kopieren / Entwurf senden..."
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -67,7 +68,13 @@
       "screenshot": "Screenshot",
       "lineEnding": "Zeilenendezeichen",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Linux/Mac)"
+      "lineEndingLf": "LF (Linux/Mac)",
+      "copyForPlatform": "Für Plattform formatiert kopieren",
+      "copyAsWechat": "Für WeChat kopieren",
+      "copyAsZhihu": "Für Zhihu kopieren",
+      "copyAsJuejin": "Für Juejin kopieren",
+      "copyAsMedium": "Für Medium kopieren",
+      "copyAsSubstack": "Für Substack kopieren"
     },
     "paragraph": {
       "title": "Absatz",
@@ -887,6 +894,27 @@
         "loading": "Bibliothek wird geladen…",
         "entryCount": "{count} Einträge geladen",
         "exportLinkageHint": "Pandoc-Verknüpfung: Beim DOCX-/ODT-Export (BL-014a) werden --citeproc, --bibliography und optional --csl übergeben. Frontmatter bibliography: überschreibt global."
+      },
+      "blogPublish": {
+        "enableTitle": "Blog Draft Publisher (Draft Only)",
+        "enableSubtitle": "Optional @inkiva/kernel plugin to push remote drafts to Ghost, Dev.to, Hashnode, or GitHub Gist. Disabled by default with zero background network calls.",
+        "offlineBlockedWarning": "Strict offline mode (BL-057) is enabled; external blog draft pushes are blocked.",
+        "platformLabel": "Target Platform",
+        "endpointLabel": "HTTPS API Endpoint",
+        "hashnodePubIdLabel": "Hashnode Publication ID",
+        "tokenLabel": "Personal API Token",
+        "tokenPlaceholder": "Paste API token (stored encrypted, never plaintext)",
+        "showToken": "Show",
+        "hideToken": "Hide",
+        "saveToken": "Save Token",
+        "clearToken": "Clear",
+        "safeStorageNote": "Encrypted via system safeStorage in app userData. Never written to document folders or plaintext configs.",
+        "safeStorageUnavailable": "safeStorage unavailable (plaintext blocked)",
+        "tokenEncryptedReady": "Encrypted ({hint})",
+        "tokenNotConfigured": "No token saved",
+        "tokenSaved": "Token encrypted and saved.",
+        "tokenSaveFailed": "Unable to save token safely.",
+        "tokenCleared": "Stored token cleared."
       }
     }
   },
@@ -1624,6 +1652,42 @@
     "importSuccessMessage": "\"{name}\" geöffnet ({count} lokale Bilder wiederhergestellt).",
     "importFailureTitle": "TextBundle-Import fehlgeschlagen",
     "importFailureMessage": "Ausgewähltes TextBundle / TextPack konnte nicht importiert werden."
+  },
+  "publishCopy": {
+    "dialogTitle": "Rich Copy & Blog Draft Delivery",
+    "offlineZeroNetworkBadge": "100% Offline · Zero Network",
+    "richCopySubtitle": "Render inline CSS cleanly offline and write formatted rich HTML to clipboard.",
+    "platformLabel": "Target rich-text platform preset",
+    "platforms": {
+      "wechat": "WeChat (公众号)",
+      "zhihu": "Zhihu (知乎)",
+      "juejin": "Juejin (掘金)",
+      "medium": "Medium",
+      "substack": "Substack"
+    },
+    "encryptedLockedHint": "This encrypted document is locked. Unlock it before copying formatted content.",
+    "emptyDocHint": "Current document is empty.",
+    "copySuccess": "✓ Copied formatted rich layout for {platform}. Ready to paste.",
+    "copyRichButton": "Copy Rich Layout",
+    "blogDraftTitle": "Optional Blog Draft Plugin (@inkiva/kernel)",
+    "blogDraftReadySummary": "Target: {platform} (Draft Only · Explicit confirmation required)",
+    "blogPluginDisabledHint": "Disabled by default (zero background requests). Enable in Preferences → Plugins.",
+    "openDraftDialogButton": "Push as Draft...",
+    "configurePluginInSettings": "Configure in Plugins...",
+    "deliveryAdapterHint": "Engine 4 DeliveryTargetAdapter · Offline clipboard ready",
+    "close": "Close",
+    "draftConfirmTitle": "Push Blog Draft",
+    "draftOnlyBadge": "Draft Only · Will Not Publish Publicly",
+    "offlineModeBlocked": "Strict offline mode (BL-057) is active. Blog draft upload is blocked.",
+    "targetEndpointLabel": "Target Endpoint",
+    "documentTitleLabel": "Document Title",
+    "tagsSummaryLabel": "Tags",
+    "noTags": "None",
+    "draftPushSuccess": "✓ Draft created remotely (never published publicly).",
+    "openDraftLink": "Open Draft",
+    "cancel": "Cancel",
+    "pushingDraft": "Pushing Draft...",
+    "confirmDraft": "Push as Draft"
   },
   "codeRun": {
     "run": "Ausführen",

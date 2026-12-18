@@ -134,6 +134,10 @@ export interface PreferencesState {
   languagetoolIgnoredRules: string[]
   styleLinterPluginEnabled: boolean
   styleLinterIgnoredItems: string[]
+  blogPublishPluginEnabled: boolean
+  blogPublishPlatform: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
+  blogPublishEndpoint: string
+  blogPublishHashnodePubId: string
   codeRunPluginEnabled: boolean
   codeRunTimeoutSeconds: number
   codeRunMaxOutputKb: number
@@ -293,6 +297,10 @@ export const usePreferencesStore = defineStore('preferences', {
     languagetoolIgnoredRules: [],
     styleLinterPluginEnabled: false,
     styleLinterIgnoredItems: [],
+    blogPublishPluginEnabled: false,
+    blogPublishPlatform: 'devto',
+    blogPublishEndpoint: 'https://dev.to/api/articles',
+    blogPublishHashnodePubId: '',
     codeRunPluginEnabled: false,
     codeRunTimeoutSeconds: 15,
     codeRunMaxOutputKb: 64,

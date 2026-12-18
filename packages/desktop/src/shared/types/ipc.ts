@@ -293,10 +293,28 @@ import type {
   WordGoalSaveInput
 } from './wordGoal'
 import type {
+  INLINE_REVIEW_CHANNELS,
+  InlineReviewSidecarRecord,
+  InlineReviewSidecarSaveInput,
+  InlineReviewSidecarSaveResult
+} from './inlineReview'
+import type {
   EMBED_CHANNELS,
   EmbedResolveRequest,
   EmbedResolveResult
 } from './embed'
+import type {
+  PUBLISH_COPY_CHANNELS,
+  BlogDraftPushRequest,
+  BlogDraftPushResult,
+  BlogTokenSaveRequest,
+  BlogTokenSaveResult,
+  BlogTokenStatus,
+  BlogTokenStatusRequest,
+  RichClipboardWriteRequest,
+  RichClipboardWriteResult,
+  RichTextCopyPlatform
+} from './publishCopy'
 import type {
   AssetsRenameExecuteRequest,
   AssetsRenameExecuteResult,
@@ -876,6 +894,18 @@ export interface IpcInvokeChannels {
     ret: WordGoalRecord | null
   }
   [WORD_GOAL_CHANNELS.clear]: { args: [pathname: string | null]; ret: boolean }
+  [INLINE_REVIEW_CHANNELS.loadState]: {
+    args: [pathname: string]
+    ret: InlineReviewSidecarRecord | null
+  }
+  [INLINE_REVIEW_CHANNELS.saveState]: {
+    args: [pathname: string, input: InlineReviewSidecarSaveInput]
+    ret: InlineReviewSidecarSaveResult
+  }
+  [INLINE_REVIEW_CHANNELS.clearState]: {
+    args: [pathname: string]
+    ret: boolean
+  }
   [DIAGRAM_CLI_CHANNELS.probe]: {
     args: [request: DiagramCliProbeRequest]
     ret: DiagramCliProbeResult
@@ -891,6 +921,26 @@ export interface IpcInvokeChannels {
   [TYPST_EXPORT_CHANNELS.exportPdf]: {
     args: [request: TypstPdfExportRequest]
     ret: TypstPdfExportResponse
+  }
+  [PUBLISH_COPY_CHANNELS.writeRichClipboard]: {
+    args: [request: RichClipboardWriteRequest]
+    ret: RichClipboardWriteResult
+  }
+  [PUBLISH_COPY_CHANNELS.saveDraftToken]: {
+    args: [request: BlogTokenSaveRequest]
+    ret: BlogTokenSaveResult
+  }
+  [PUBLISH_COPY_CHANNELS.clearDraftToken]: {
+    args: [request: BlogTokenStatusRequest]
+    ret: { ok: boolean }
+  }
+  [PUBLISH_COPY_CHANNELS.getDraftTokenStatus]: {
+    args: [request: BlogTokenStatusRequest]
+    ret: BlogTokenStatus
+  }
+  [PUBLISH_COPY_CHANNELS.pushDraft]: {
+    args: [request: BlogDraftPushRequest]
+    ret: BlogDraftPushResult
   }
   [LIGHTBOX_REDACT_CHANNELS.overwrite]: {
     args: [request: LightboxRedactOverwriteRequest]
@@ -1243,6 +1293,8 @@ export interface IpcMainEventChannels {
   'mt::open-book-export': []
   'mt::open-preflight': []
   'mt::open-typst-export': []
+  'mt::open-publish-copy': []
+  'mt::copy-as-platform-rich': [platform: RichTextCopyPlatform]
   'mt::open-web-clipper': []
   [BATCH_EXPORT_CHANNELS.progress]: [progress: BatchExportProgress]
   [BATCH_EXPORT_CHANNELS.renderRequest]: [request: BatchExportRenderRequest]

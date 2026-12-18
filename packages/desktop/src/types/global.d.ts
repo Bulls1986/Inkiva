@@ -208,6 +208,7 @@ import type {
 } from '@shared/types/preflight'
 import type { LinkRefactorAPI } from '@shared/types/linkRefactor'
 import type { WordGoalAPI } from '@shared/types/wordGoal'
+import type { InlineReviewAPI } from '@shared/types/inlineReview'
 import type { MarkdownEmbedAPI } from '@shared/types/embed'
 import type {
   DiagramCliProbeRequest,
@@ -220,6 +221,15 @@ import type {
   TypstPdfExportRequest,
   TypstPdfExportResponse
 } from '@shared/types/typstExport'
+import type {
+  BlogDraftPushRequest,
+  BlogDraftPushResult,
+  BlogPublishPlatform,
+  BlogTokenSaveResult,
+  BlogTokenStatus,
+  RichClipboardWriteRequest,
+  RichClipboardWriteResult
+} from '@shared/types/publishCopy'
 import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
 import type { LiveLinksAPI } from '@shared/types/liveLinks'
@@ -282,6 +292,7 @@ declare global {
 
   interface ElectronClipboardAPI {
     writeText(text: string): void
+    writeRich(request: RichClipboardWriteRequest): Promise<RichClipboardWriteResult>
     readText(): Promise<string>
     guessFilePath(): Promise<string | null>
   }
@@ -706,6 +717,13 @@ declare global {
     exportPdf(request: TypstPdfExportRequest): Promise<TypstPdfExportResponse>
   }
 
+  interface BlogPublishAPI {
+    saveToken(platform: BlogPublishPlatform, token: string): Promise<BlogTokenSaveResult>
+    clearToken(platform: BlogPublishPlatform): Promise<{ ok: boolean }>
+    getTokenStatus(platform: BlogPublishPlatform): Promise<BlogTokenStatus>
+    pushDraft(request: BlogDraftPushRequest): Promise<BlogDraftPushResult>
+  }
+
   interface Window {
     electron: ElectronAPI
     fileUtils: FileUtilsAPI
@@ -745,9 +763,11 @@ declare global {
     preflight: PreflightAPI
     linkRefactor: LinkRefactorAPI
     wordGoal: WordGoalAPI
+    inlineReview?: InlineReviewAPI
     diagramCli: DiagramCliAPI
     markdownEmbed: MarkdownEmbedAPI
     typstExport: TypstExportAPI
+    blogPublish: BlogPublishAPI
     lightboxRedact?: LightboxRedactAPI
     codeRun?: CodeRunAPI
     liveLinks?: LiveLinksAPI

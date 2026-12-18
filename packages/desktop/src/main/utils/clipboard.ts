@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
-import { nativeImage, type Clipboard } from 'electron'
+import { ClipboardItem, nativeImage, type Clipboard } from 'electron'
 import * as plist from 'plist'
 
 export type MainClipboardReader = Pick<Clipboard, 'read'>
+export type MainClipboardWriter = Pick<Clipboard, 'write'>
 
 export interface PngConvertibleImage {
   isEmpty: () => boolean
@@ -123,4 +124,27 @@ export const readClipboardPngBuffer = async(
   const image = createImageFromBuffer(rawBuffer)
   if (image.isEmpty()) return null
   return image.toPNG()
+}
+
+export interface RichClipboardWritePayload {
+  html: string
+  text: string
+}
+
+export const writeRichClipboard = async(
+  writer: MainClipboardWriter,
+  payload: RichClipboardWritePayload,
+  ClipboardItemCtor: new (
+    items: Record<string, string | Blob | Promise<string | Blob>>
+  ) => Electron.ClipboardItem = ClipboardItem
+): Promise<boolean> => {
+  const html = typeof payload.html === 'string' ? payload.html : ''
+  const text = typeof payload.text === 'string' ? payload.text : ''
+  if (!html && !text) return false
+  const item = new ClipboardItemCtor({
+    'text/html': html,
+    'text/plain': text
+  })
+  await writer.write([item])
+  return true
 }
