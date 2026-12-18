@@ -260,7 +260,6 @@ export type PortableBundleFormat = 'zip' | 'directory'
 export interface ExportPortableBundleRequest {
   relativePaths: string[]
   format: PortableBundleFormat
-  targetPath?: string | null
   bundleName?: string
 }
 
@@ -392,11 +391,6 @@ export function toPlainExportPortableBundleRequest(
       ? request.relativePaths.map((p) => String(p))
       : [],
     format: request?.format === 'directory' ? 'directory' : 'zip',
-    ...(typeof request?.targetPath === 'string'
-      ? { targetPath: request.targetPath }
-      : request?.targetPath === null
-        ? { targetPath: null }
-        : {}),
     ...(typeof request?.bundleName === 'string' ? { bundleName: request.bundleName } : {})
   }
 }

@@ -18,13 +18,38 @@ import { documentEncryptionSessions } from '../../../src/main/encryption/encrypt
 import { encryptDocumentEnvelope } from '../../../src/main/encryption/documentEncryption'
 import { exportPortableProjectBundle } from '../../../src/main/workspaceExt/portableProjectBundleService'
 import {
+  registerWorkspaceExtHandlers,
   runBatchUpdateFrontmatter,
   runCreateTodayNote,
   runExportMocPage,
+  runExportPortableBundleViaDialog,
   runListCanvasFiles,
   runReadCanvasFile,
-  runWriteCanvasFile
+  runWriteCanvasFile,
+  sanitizePortableBundleBaseName
 } from '../../../src/main/ipc/workspaceExt'
+import * as workspaceReadIpc from '../../../src/main/ipc/workspaceRead'
+
+const electronMocks = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  showSaveDialog: vi.fn(),
+  showOpenDialog: vi.fn(),
+  fromWebContents: vi.fn(() => null)
+}))
+
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => os.tmpdir()) },
+  BrowserWindow: { fromWebContents: electronMocks.fromWebContents },
+  dialog: {
+    showSaveDialog: electronMocks.showSaveDialog,
+    showOpenDialog: electronMocks.showOpenDialog
+  },
+  ipcMain: {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
+      electronMocks.handlers.set(channel, handler)
+    })
+  }
+}))
 
 const readDesktop = (rel: string): string =>
   fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8').replace(/\r\n/g, '\n')
@@ -322,6 +347,122 @@ describe('Wave 9 Engine 3 UI, Store, Bundle & IPC (BL-090..093, BL-106..107, BL-
     })
     expect(badCanvas.ok).toBe(false)
     expect(badCanvas.errorCode).toBe('PATH_ESCAPE')
+  })
+
+  it('blocks symlink-before-mkdir escapes in MOC/canvas writes, sanitizes bundleName, and rejects renderer targetPath over IPC', async() => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-ext-sec-'))
+    const ws = path.join(base, 'ws')
+    const outside = path.join(base, 'outside')
+    const selectedExportRoot = path.join(base, 'selected-export')
+    tempDirs.push(base)
+    fs.mkdirSync(ws, { recursive: true })
+    fs.mkdirSync(outside, { recursive: true })
+    fs.mkdirSync(selectedExportRoot, { recursive: true })
+    fs.writeFileSync(path.join(ws, 'doc.md'), '# Safe Doc\n')
+    fs.symlinkSync(outside, path.join(ws, 'linked-out'))
+
+    // 1. Symlink ancestor escape BEFORE mkdir (MOC & .canvas)
+    const mocSymlinkRes = await runExportMocPage(ws, {
+      relativePaths: ['doc.md'],
+      fileName: 'linked-out/nested/moc.md'
+    })
+    expect(mocSymlinkRes.ok).toBe(false)
+    expect(mocSymlinkRes.errorCode).toBe('PATH_ESCAPE')
+    expect(fs.existsSync(path.join(outside, 'nested'))).toBe(false)
+
+    const canvasSymlinkRes = await runWriteCanvasFile(ws, {
+      relativePath: 'linked-out/nested/evil.canvas',
+      document: { nodes: [], edges: [] }
+    })
+    expect(canvasSymlinkRes.ok).toBe(false)
+    expect(canvasSymlinkRes.errorCode).toBe('PATH_ESCAPE')
+    expect(fs.existsSync(path.join(outside, 'nested'))).toBe(false)
+
+    // Existing symlink file target pointing outside workspace is also blocked
+    const outsideTarget = path.join(outside, 'untouched.md')
+    fs.writeFileSync(outsideTarget, 'ORIGINAL')
+    fs.symlinkSync(outsideTarget, path.join(ws, 'sym-moc.md'))
+    const symFileMocRes = await runExportMocPage(ws, {
+      relativePaths: ['doc.md'],
+      fileName: 'sym-moc.md'
+    })
+    expect(symFileMocRes.ok).toBe(false)
+    expect(symFileMocRes.errorCode).toBe('PATH_ESCAPE')
+    expect(fs.readFileSync(outsideTarget, 'utf8')).toBe('ORIGINAL')
+
+    // 2. Single-segment bundleName sanitization blocks path traversal & dots
+    expect(sanitizePortableBundleBaseName('../../etc/passwd')).toBe('etcpasswd')
+    expect(sanitizePortableBundleBaseName('..\\..\\evil')).toBe('evil')
+    expect(sanitizePortableBundleBaseName('....')).toBe('inkiva-project-bundle')
+    expect(sanitizePortableBundleBaseName('../..')).toBe('inkiva-project-bundle')
+    expect(sanitizePortableBundleBaseName('.')).toBe('inkiva-project-bundle')
+    expect(sanitizePortableBundleBaseName('my.project-v0.15')).toBe('my.project-v0.15')
+
+    // 3. Dialog helper always uses OS dialog & sanitized bundleName inside selected directory
+    const showOpenDialog = vi.fn().mockResolvedValue({
+      canceled: false,
+      filePaths: [selectedExportRoot]
+    })
+    const dirDialogRes = await runExportPortableBundleViaDialog(
+      ws,
+      {
+        relativePaths: ['doc.md'],
+        format: 'directory',
+        bundleName: '../../outside-escape',
+        targetPath: path.join(outside, 'bypass-dir')
+      } as never,
+      {
+        showSaveDialog: vi.fn(),
+        showOpenDialog
+      }
+    )
+    expect(showOpenDialog).toHaveBeenCalledTimes(1)
+    expect(dirDialogRes.ok).toBe(true)
+    expect(fs.realpathSync(dirDialogRes.outputPath ?? '')).toBe(
+      path.join(fs.realpathSync(selectedExportRoot), 'outside-escape')
+    )
+    expect(fs.existsSync(path.join(outside, 'bypass-dir'))).toBe(false)
+
+    // 4. Actual IPC handler ignores any spoofed renderer targetPath and forces save dialog
+    electronMocks.handlers.clear()
+    electronMocks.showSaveDialog.mockReset()
+    electronMocks.showOpenDialog.mockReset()
+    const spoofedZipPath = path.join(outside, 'evil-bypass.zip')
+    const dialogZipPath = path.join(selectedExportRoot, 'user-picked.zip')
+    electronMocks.showSaveDialog.mockResolvedValue({
+      canceled: false,
+      filePath: dialogZipPath
+    })
+    vi.spyOn(workspaceReadIpc, 'resolveWindowWorkspaceRoot').mockReturnValue(ws)
+
+    registerWorkspaceExtHandlers()
+    const exportHandler = electronMocks.handlers.get(WORKSPACE_EXT_CHANNELS.exportPortableBundle)
+    expect(exportHandler).toBeTypeOf('function')
+
+    const ipcRes = (await exportHandler?.(
+      { sender: {} },
+      {
+        relativePaths: ['doc.md'],
+        format: 'zip',
+        bundleName: '../../evil-name',
+        targetPath: spoofedZipPath
+      }
+    )) as { ok: boolean; outputPath?: string }
+
+    expect(electronMocks.showSaveDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: 'evil-name.zip' })
+    )
+    expect(ipcRes.ok).toBe(true)
+    expect(fs.realpathSync(ipcRes.outputPath ?? '')).toBe(fs.realpathSync(dialogZipPath))
+    expect(fs.existsSync(spoofedZipPath)).toBe(false)
+
+    // Preload sanitizer drops any injected targetPath
+    const plainReq = toPlainExportPortableBundleRequest({
+      relativePaths: ['doc.md'],
+      format: 'zip',
+      targetPath: spoofedZipPath
+    } as never) as unknown as Record<string, unknown>
+    expect('targetPath' in plainReq).toBe(false)
   })
 
   it('closes IPC contracts & structuredClone sanitizers for WORKSPACE_EXT_CHANNELS', () => {

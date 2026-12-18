@@ -557,8 +557,7 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
   }
 
   const exportPortableBundle = async(
-    format: PortableBundleFormat,
-    targetPath?: string | null
+    format: PortableBundleFormat
   ): Promise<ExportPortableBundleResult> => {
     if (!window.workspaceExt?.exportPortableBundle) {
       return {
@@ -580,7 +579,6 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     return window.workspaceExt.exportPortableBundle({
       relativePaths,
       format,
-      targetPath,
       bundleName: window.path?.basename?.(workspaceRoot.value ?? '') || 'inkiva-bundle'
     })
   }

@@ -467,6 +467,9 @@ const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
 }
+const handleOpenStyleLinter = (): void => {
+  preflightStore.openAndRun().catch(() => undefined)
+}
 const handleOpenPublishCopy = (payload?: { openDraftConfirm?: boolean }): void => {
   if (payload?.openDraftConfirm) {
     publishCopyStore.openDraftConfirmDialog()
@@ -897,6 +900,7 @@ onMounted(async () => {
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   bus.on('open-preflight', handleOpenPreflight)
+  bus.on('open-style-linter', handleOpenStyleLinter)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
   bus.on('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
@@ -931,6 +935,7 @@ onBeforeUnmount(() => {
   bus.off('encryption:open-modal', openEncryptionModal)
   bus.off('encryption:lock-now', handleEncryptionLockNow)
   bus.off('open-preflight', handleOpenPreflight)
+  bus.off('open-style-linter', handleOpenStyleLinter)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
   bus.off('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)

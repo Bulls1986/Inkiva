@@ -132,6 +132,8 @@ export interface PreferencesState {
   languagetoolEndpoint: string
   languagetoolLanguage: string
   languagetoolIgnoredRules: string[]
+  styleLinterPluginEnabled: boolean
+  styleLinterIgnoredItems: string[]
   blogPublishPluginEnabled: boolean
   blogPublishPlatform: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
   blogPublishEndpoint: string
@@ -293,6 +295,8 @@ export const usePreferencesStore = defineStore('preferences', {
     languagetoolEndpoint: 'http://127.0.0.1:8081/v2/check',
     languagetoolLanguage: 'auto',
     languagetoolIgnoredRules: [],
+    styleLinterPluginEnabled: false,
+    styleLinterIgnoredItems: [],
     blogPublishPluginEnabled: false,
     blogPublishPlatform: 'devto',
     blogPublishEndpoint: 'https://dev.to/api/articles',

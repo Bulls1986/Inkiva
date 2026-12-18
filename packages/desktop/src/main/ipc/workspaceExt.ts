@@ -65,6 +65,143 @@ async function resolveVerifiedWorkspaceRoot(rawRoot: string | null): Promise<str
   }
 }
 
+type SafeWriteTargetResult =
+  | { ok: true; safeTargetPath: string }
+  | { ok: false; errorCode: 'PATH_ESCAPE' | 'READ_ONLY' | 'IO_ERROR'; message: string }
+
+/**
+ * Validates that a workspace write target (whether existing or not yet created)
+ * cannot escape `realRoot` through an ancestor symlink before `mkdir` runs.
+ */
+async function resolveSafeWorkspaceWriteTarget(
+  realRoot: string,
+  candidateAbs: string,
+  options: { checkExistingWritable?: boolean } = {}
+): Promise<SafeWriteTargetResult> {
+  if (!isPathWithinRealRoot(realRoot, candidateAbs)) {
+    return { ok: false, errorCode: 'PATH_ESCAPE', message: 'Target path escapes workspace root' }
+  }
+
+  const parentDir = path.dirname(candidateAbs)
+  let probeDir = parentDir
+  let existingAncestor: string | null = null
+  while (probeDir) {
+    try {
+      await fs.lstat(probeDir)
+      existingAncestor = probeDir
+      break
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      if (code !== 'ENOENT') {
+        return {
+          ok: false,
+          errorCode: 'IO_ERROR',
+          message: 'Failed to inspect output ancestor directory'
+        }
+      }
+      const nextParent = path.dirname(probeDir)
+      if (nextParent === probeDir) break
+      probeDir = nextParent
+    }
+  }
+
+  if (!existingAncestor) {
+    return {
+      ok: false,
+      errorCode: 'PATH_ESCAPE',
+      message: 'Output parent ancestor does not exist'
+    }
+  }
+
+  let realAncestor: string
+  let ancestorStat: Awaited<ReturnType<typeof fs.stat>>
+  try {
+    realAncestor = await fs.realpath(existingAncestor)
+    ancestorStat = await fs.stat(realAncestor)
+  } catch {
+    return {
+      ok: false,
+      errorCode: 'PATH_ESCAPE',
+      message: 'Output ancestor symlink or path is invalid'
+    }
+  }
+
+  if (!ancestorStat.isDirectory()) {
+    return {
+      ok: false,
+      errorCode: 'IO_ERROR',
+      message: 'Output ancestor is not a directory'
+    }
+  }
+
+  if (realAncestor !== realRoot && !isPathWithinRealRoot(realRoot, realAncestor)) {
+    return {
+      ok: false,
+      errorCode: 'PATH_ESCAPE',
+      message: 'Output ancestor symlink escapes workspace root'
+    }
+  }
+
+  try {
+    const existingLstat = await fs.lstat(candidateAbs)
+    if (existingLstat.isDirectory()) {
+      return { ok: false, errorCode: 'IO_ERROR', message: 'Target path is a directory' }
+    }
+    let realExisting: string
+    try {
+      realExisting = await fs.realpath(candidateAbs)
+    } catch {
+      return { ok: false, errorCode: 'PATH_ESCAPE', message: 'Target is a dangling symlink' }
+    }
+    if (!isPathWithinRealRoot(realRoot, realExisting)) {
+      return {
+        ok: false,
+        errorCode: 'PATH_ESCAPE',
+        message: 'Target symlink escapes workspace root'
+      }
+    }
+    if (options.checkExistingWritable) {
+      try {
+        await fs.access(realExisting, fs.constants.W_OK)
+      } catch {
+        return { ok: false, errorCode: 'READ_ONLY', message: 'Target file is read-only' }
+      }
+    }
+    return { ok: true, safeTargetPath: realExisting }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code
+    if (code !== 'ENOENT') {
+      return { ok: false, errorCode: 'IO_ERROR', message: 'Failed to inspect target file' }
+    }
+  }
+
+  const relFromAncestor = path.relative(existingAncestor, candidateAbs)
+  const canonicalCandidate = path.resolve(realAncestor, relFromAncestor)
+  if (!isPathWithinRealRoot(realRoot, canonicalCandidate)) {
+    return { ok: false, errorCode: 'PATH_ESCAPE', message: 'Target path escapes workspace root' }
+  }
+  return { ok: true, safeTargetPath: canonicalCandidate }
+}
+
+export function sanitizePortableBundleBaseName(rawName?: string): string {
+  const raw = typeof rawName === 'string' ? rawName : ''
+  let cleaned = ''
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0)
+    if (code < 0x20 || '/\\<>:"|?*'.includes(ch)) continue
+    cleaned += ch
+  }
+  cleaned = cleaned.trim()
+  while (cleaned.includes('..')) {
+    cleaned = cleaned.replace(/\.{2,}/g, '')
+  }
+  cleaned = cleaned.replace(/^\.+/, '').replace(/[. ]+$/, '').trim()
+  if (!cleaned || cleaned === '.' || cleaned === '..') {
+    return 'inkiva-project-bundle'
+  }
+  return cleaned
+}
+
 async function atomicWriteUtf8(targetPath: string, content: string, mode?: number): Promise<void> {
   const dir = path.dirname(targetPath)
   await fs.mkdir(dir, { recursive: true })
@@ -334,6 +471,22 @@ export async function runExportMocPage(
     return { ok: false, linkCount: 0, errorCode: 'ENCRYPTED_BLOCKED', message: 'Target is encrypted' }
   }
 
+  const safeTarget = await resolveSafeWorkspaceWriteTarget(realRoot, destAbs, {
+    checkExistingWritable: true
+  })
+  if (!safeTarget.ok) {
+    return {
+      ok: false,
+      linkCount: 0,
+      errorCode: safeTarget.errorCode,
+      message: safeTarget.message
+    }
+  }
+
+  if (documentEncryptionSessions.isEncryptedPath(safeTarget.safeTargetPath)) {
+    return { ok: false, linkCount: 0, errorCode: 'ENCRYPTED_BLOCKED', message: 'Target is encrypted' }
+  }
+
   const validRelPaths = Array.from(
     new Set(
       (request.relativePaths ?? [])
@@ -365,11 +518,11 @@ export async function runExportMocPage(
   lines.push('')
 
   try {
-    await atomicWriteUtf8(destAbs, lines.join('\n'))
+    await atomicWriteUtf8(safeTarget.safeTargetPath, lines.join('\n'))
     return {
       ok: true,
       relativePath: cleanRel,
-      filePath: destAbs,
+      filePath: safeTarget.safeTargetPath,
       linkCount: validRelPaths.length
     }
   } catch (err) {
@@ -401,12 +554,22 @@ export async function runCreateTodayNote(
   const relPath = `${todayIso}.md`
   const absPath = path.resolve(realRoot, relPath)
 
+  const safeTarget = await resolveSafeWorkspaceWriteTarget(realRoot, absPath)
+  if (!safeTarget.ok) {
+    return {
+      ok: false,
+      created: false,
+      errorCode: safeTarget.errorCode === 'READ_ONLY' ? 'READ_ONLY' : 'IO_ERROR',
+      message: safeTarget.message
+    }
+  }
+
   try {
-    await fs.access(absPath)
+    await fs.access(safeTarget.safeTargetPath)
     return {
       ok: true,
       relativePath: relPath,
-      filePath: absPath,
+      filePath: safeTarget.safeTargetPath,
       created: false
     }
   } catch {
@@ -415,11 +578,11 @@ export async function runCreateTodayNote(
 
   const content = ['---', `title: ${todayIso}`, `date: ${todayIso}`, 'tags: [daily]', '---', '', `# ${todayIso}`, '', '- [ ] ', ''].join('\n')
   try {
-    await atomicWriteUtf8(absPath, content)
+    await atomicWriteUtf8(safeTarget.safeTargetPath, content)
     return {
       ok: true,
       relativePath: relPath,
-      filePath: absPath,
+      filePath: safeTarget.safeTargetPath,
       created: true
     }
   } catch (err) {
@@ -586,18 +749,18 @@ export async function runWriteCanvasFile(
   }
 
   try {
-    const existingReal = await fs.realpath(candidateAbs).catch(() => null)
-    if (existingReal) {
-      if (!isPathWithinRealRoot(realRoot, existingReal)) {
-        return { ok: false, relativePath: cleanRel, errorCode: 'PATH_ESCAPE' }
-      }
-      try {
-        await fs.access(existingReal, fs.constants.W_OK)
-      } catch {
-        return { ok: false, relativePath: cleanRel, errorCode: 'READ_ONLY' }
+    const safeTarget = await resolveSafeWorkspaceWriteTarget(realRoot, candidateAbs, {
+      checkExistingWritable: true
+    })
+    if (!safeTarget.ok) {
+      return {
+        ok: false,
+        relativePath: cleanRel,
+        errorCode: safeTarget.errorCode,
+        message: safeTarget.message
       }
     }
-    await atomicWriteUtf8(candidateAbs, serialized)
+    await atomicWriteUtf8(safeTarget.safeTargetPath, serialized)
     return { ok: true, relativePath: cleanRel }
   } catch (err) {
     return {
@@ -607,6 +770,91 @@ export async function runWriteCanvasFile(
       message: err instanceof Error ? err.message : 'Failed writing .canvas file'
     }
   }
+}
+
+export interface ExportPortableBundleDialogDeps {
+  showSaveDialog: (
+    options: Electron.SaveDialogOptions
+  ) => Promise<Electron.SaveDialogReturnValue>
+  showOpenDialog: (
+    options: Electron.OpenDialogOptions
+  ) => Promise<Electron.OpenDialogReturnValue>
+}
+
+/**
+ * Always resolves the destination path through the OS file dialog and sanitizes
+ * `bundleName` as a single path segment; never trusts a renderer-supplied path.
+ */
+export async function runExportPortableBundleViaDialog(
+  workspaceRoot: string | null,
+  request: ExportPortableBundleRequest,
+  dialogDeps: ExportPortableBundleDialogDeps
+): Promise<ExportPortableBundleResult> {
+  const format = request?.format === 'directory' ? 'directory' : 'zip'
+  const safeBaseName = sanitizePortableBundleBaseName(request?.bundleName)
+  let targetPath: string
+
+  if (format === 'zip') {
+    const defaultZipName = safeBaseName.toLowerCase().endsWith('.zip')
+      ? safeBaseName
+      : `${safeBaseName}.zip`
+    const picked = await dialogDeps.showSaveDialog({
+      defaultPath: defaultZipName,
+      filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+    })
+    if (picked.canceled || !picked.filePath) {
+      return {
+        ok: false,
+        canceled: true,
+        format,
+        docCount: 0,
+        assetCount: 0,
+        skippedRemoteCount: 0,
+        skippedEncryptedCount: 0,
+        missingLinks: []
+      }
+    }
+    targetPath = picked.filePath
+  } else {
+    const picked = await dialogDeps.showOpenDialog({
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (picked.canceled || !picked.filePaths?.[0]) {
+      return {
+        ok: false,
+        canceled: true,
+        format,
+        docCount: 0,
+        assetCount: 0,
+        skippedRemoteCount: 0,
+        skippedEncryptedCount: 0,
+        missingLinks: []
+      }
+    }
+    const selectedRoot = path.resolve(picked.filePaths[0])
+    const joinedTarget = path.join(selectedRoot, safeBaseName)
+    if (!isPathWithinRealRoot(selectedRoot, joinedTarget)) {
+      return {
+        ok: false,
+        format,
+        docCount: 0,
+        assetCount: 0,
+        skippedRemoteCount: 0,
+        skippedEncryptedCount: 0,
+        missingLinks: [],
+        errorCode: 'PATH_ESCAPE',
+        message: 'Bundle name escapes selected directory'
+      }
+    }
+    targetPath = joinedTarget
+  }
+
+  return exportPortableProjectBundle({
+    workspaceRoot,
+    relativePaths: Array.isArray(request?.relativePaths) ? request.relativePaths : [],
+    format,
+    targetPath
+  })
 }
 
 export const registerWorkspaceExtHandlers = (): void => {
@@ -638,64 +886,12 @@ export const registerWorkspaceExtHandlers = (): void => {
     WORKSPACE_EXT_CHANNELS.exportPortableBundle,
     async(event, request: ExportPortableBundleRequest): Promise<ExportPortableBundleResult> => {
       const trustedRoot = resolveWindowWorkspaceRoot(event)
-      const format = request?.format === 'directory' ? 'directory' : 'zip'
-      let targetPath = request?.targetPath?.trim() || ''
-
-      if (!targetPath) {
-        const win = BrowserWindow.fromWebContents(event.sender)
-        const baseName = request?.bundleName?.trim() || 'inkiva-project-bundle'
-        if (format === 'zip') {
-          const picked = win
-            ? await dialog.showSaveDialog(win, {
-              defaultPath: `${baseName}.zip`,
-              filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
-            })
-            : await dialog.showSaveDialog({
-              defaultPath: `${baseName}.zip`,
-              filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
-            })
-          if (picked.canceled || !picked.filePath) {
-            return {
-              ok: false,
-              canceled: true,
-              format,
-              docCount: 0,
-              assetCount: 0,
-              skippedRemoteCount: 0,
-              skippedEncryptedCount: 0,
-              missingLinks: []
-            }
-          }
-          targetPath = picked.filePath
-        } else {
-          const picked = win
-            ? await dialog.showOpenDialog(win, {
-              properties: ['openDirectory', 'createDirectory']
-            })
-            : await dialog.showOpenDialog({
-              properties: ['openDirectory', 'createDirectory']
-            })
-          if (picked.canceled || !picked.filePaths?.[0]) {
-            return {
-              ok: false,
-              canceled: true,
-              format,
-              docCount: 0,
-              assetCount: 0,
-              skippedRemoteCount: 0,
-              skippedEncryptedCount: 0,
-              missingLinks: []
-            }
-          }
-          targetPath = path.join(picked.filePaths[0], baseName)
-        }
-      }
-
-      return exportPortableProjectBundle({
-        workspaceRoot: trustedRoot,
-        relativePaths: Array.isArray(request?.relativePaths) ? request.relativePaths : [],
-        format,
-        targetPath
+      const win = BrowserWindow.fromWebContents(event.sender)
+      return runExportPortableBundleViaDialog(trustedRoot, request, {
+        showSaveDialog: (options) =>
+          win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options),
+        showOpenDialog: (options) =>
+          win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)
       })
     }
   )
