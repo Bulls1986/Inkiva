@@ -1,6 +1,7 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import bus from '@/bus'
+import { outlineHeatmapSignal } from './outlineStudioSignals'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
 import {
   countSectionWords,
@@ -172,6 +173,7 @@ export const useOutlineStudioStore = defineStore('outlineStudio', () => {
 
   // UI chrome state (all 0px / closed at rest)
   const heatmapEnabled = ref(false)
+  outlineHeatmapSignal.value = false
   const corkboardOpen = ref(false)
   const multiReadOpen = ref(false)
   const intelligenceDrawerOpen = ref(false)
@@ -206,13 +208,40 @@ export const useOutlineStudioStore = defineStore('outlineStudio', () => {
   const ttsCapability = ref<OutlineTtsCapabilityResult | null>(null)
   const ttsLastResult = ref<OutlineTtsSpeakResult | null>(null)
 
-  // BL-126 Focus Cockpit & 12-week heatmap
-  let cockpitMachine = new FocusCockpitStateMachine({ mode: 'pomodoro', initialWords: 0 })
+  // BL-126 Focus Cockpit & 12-week heatmap (lazy-initialized to keep store setup light)
+  let cockpitMachine: FocusCockpitStateMachine | null = null
+  const getCockpitMachine = (): FocusCockpitStateMachine => {
+    if (!cockpitMachine) {
+      cockpitMachine = new FocusCockpitStateMachine({ mode: 'pomodoro', initialWords: 0 })
+    }
+    return cockpitMachine
+  }
   const focusMode = ref<FocusMode>('pomodoro')
   const ambientPreset = ref<AmbientNoisePreset>('none')
   const ambientVolume = ref(0.5)
-  const focusSnapshot = ref<FocusSessionSnapshot>(cockpitMachine.getSnapshot())
-  const heatmapMatrix = ref<Heatmap12WeekMatrix>(build12WeekHeatmapMatrix({}))
+  const focusSnapshot = shallowRef<FocusSessionSnapshot>({
+    mode: 'pomodoro',
+    state: 'idle',
+    startedAtMs: null,
+    lastTickMs: null,
+    elapsedMs: 0,
+    targetDurationMs: 25 * 60_000,
+    initialWords: 0,
+    currentWords: 0,
+    netWords: 0,
+    targetNetWords: null,
+    goalProgress: null,
+    ambientNoise: { preset: 'none', volume: 0.5 },
+    typewriterCentered: true,
+    spotlightParagraph: true
+  })
+  const heatmapMatrix = shallowRef<Heatmap12WeekMatrix | null>(null)
+  const resolvedHeatmapMatrix = computed<Heatmap12WeekMatrix>(() => {
+    if (!heatmapMatrix.value) {
+      heatmapMatrix.value = build12WeekHeatmapMatrix({})
+    }
+    return heatmapMatrix.value
+  })
 
   // Lazy @inkiva/kernel services
   let kernelCtx: Context | null = null
@@ -379,7 +408,7 @@ export const useOutlineStudioStore = defineStore('outlineStudio', () => {
   watch(
     () => [preflightStore.drawerOpen, reviewAnnotationsStore.panelOpen] as const,
     ([preflightOpen, reviewOpen]) => {
-      if (preflightOpen || reviewOpen) {
+      if (intelligenceDrawerOpen.value && (preflightOpen || reviewOpen)) {
         intelligenceDrawerOpen.value = false
       }
     },
@@ -407,6 +436,7 @@ export const useOutlineStudioStore = defineStore('outlineStudio', () => {
 
   function toggleHeatmap(): void {
     heatmapEnabled.value = !heatmapEnabled.value
+    outlineHeatmapSignal.value = heatmapEnabled.value
   }
 
   function openCorkboard(): void {
@@ -573,17 +603,17 @@ export const useOutlineStudioStore = defineStore('outlineStudio', () => {
   }
 
   function startFocusSession(nowMs = Date.now()): FocusSessionSnapshot {
-    focusSnapshot.value = cockpitMachine.start(nowMs)
+    focusSnapshot.value = getCockpitMachine().start(nowMs)
     return focusSnapshot.value
   }
 
   function pauseFocusSession(nowMs = Date.now()): FocusSessionSnapshot {
-    focusSnapshot.value = cockpitMachine.pause(nowMs)
+    focusSnapshot.value = getCockpitMachine().pause(nowMs)
     return focusSnapshot.value
   }
 
   function resumeFocusSession(nowMs = Date.now()): FocusSessionSnapshot {
-    focusSnapshot.value = cockpitMachine.resume(nowMs)
+    focusSnapshot.value = getCockpitMachine().resume(nowMs)
     return focusSnapshot.value
   }
 
@@ -647,7 +677,7 @@ export const useOutlineStudioStore = defineStore('outlineStudio', () => {
     ambientPreset,
     ambientVolume,
     focusSnapshot,
-    heatmapMatrix,
+    heatmapMatrix: resolvedHeatmapMatrix,
     currentDocId,
     currentPathname,
     currentMarkdown,

@@ -83,26 +83,6 @@
         <button
           type="button"
           class="toc-toolbar-button toc-toolbar-icon-button"
-          data-testid="toc-corkboard-btn"
-          :title="t('outlineStudio.corkboard.title')"
-          :aria-label="t('outlineStudio.corkboard.title')"
-          @click="bus.emit('outline-studio:toggle-corkboard')"
-        >
-          ▤
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button toc-toolbar-icon-button"
-          data-testid="toc-intelligence-btn"
-          :title="t('outlineStudio.intelligence.title')"
-          :aria-label="t('outlineStudio.intelligence.title')"
-          @click="bus.emit('outline-studio:toggle-intelligence')"
-        >
-          ✦
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button toc-toolbar-icon-button"
           data-testid="toc-fold-all-sections"
           :title="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
           :aria-label="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
@@ -317,11 +297,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
-import { useOutlineStudioStore } from '@/store/outlineStudio'
+import { outlineHeatmapSignal } from '@/store/outlineStudioSignals'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import { filterTocTree, getExpandableTocKeys } from '@/util/tocOutline'
 import {
@@ -354,13 +334,24 @@ const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
-const outlineStudioStore = useOutlineStudioStore()
-const outlineHeatmapEnabled = computed(() => outlineStudioStore.heatmapEnabled)
+type OutlineStudioStore = ReturnType<typeof import('@/store/outlineStudio')['useOutlineStudioStore']>
+const outlineHeatmapEnabled = computed(() => outlineHeatmapSignal.value)
+const outlineStudioStoreRef = shallowRef<OutlineStudioStore | null>(null)
+watch(outlineHeatmapEnabled, (enabled) => {
+  if (!enabled || outlineStudioStoreRef.value) return
+  import('@/store/outlineStudio')
+    .then(({ useOutlineStudioStore }) => {
+      outlineStudioStoreRef.value = useOutlineStudioStore()
+    })
+    .catch(() => undefined)
+})
 const tocHeatWidth = (label: unknown): number => {
+  const store = outlineStudioStoreRef.value
+  if (!store) return 12
   const title = typeof label === 'string' ? label.trim() : ''
-  const hit = outlineStudioStore.outlineParse.flatChapters.find((c) => c.title === title)
+  const hit = store.outlineParse.flatChapters.find((c) => c.title === title)
   if (!hit) return 12
-  return outlineStudioStore.chapterHeatmapPercentById[hit.id] ?? 12
+  return store.chapterHeatmapPercentById[hit.id] ?? 12
 }
 
 const { dualLayout } = storeToRefs(layoutStore)

@@ -165,6 +165,7 @@ import {
   onMounted,
   onBeforeUnmount,
   ref,
+  shallowRef,
   defineAsyncComponent
 } from 'vue'
 import { useMainStore } from '@/store'
@@ -197,7 +198,6 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
-import { useOutlineStudioStore } from '@/store/outlineStudio'
 import { useLiveLinksStore } from '@/store/liveLinks'
 import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
@@ -487,22 +487,39 @@ const publishCopyStore = usePublishCopyStore()
 const viewMorphStore = useViewMorphStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
-const outlineStudioStore = useOutlineStudioStore()
-const outlineMultiReadOpen = computed(() => outlineStudioStore.multiReadOpen)
-const outlineIntelligenceOpen = computed(() => outlineStudioStore.intelligenceDrawerOpen)
-const outlineCorkboardOpen = computed(() => outlineStudioStore.corkboardOpen)
-const outlineDeliveryOpen = computed(() => outlineStudioStore.deliveryModalOpen)
+type OutlineStudioStore = ReturnType<typeof import('@/store/outlineStudio')['useOutlineStudioStore']>
+const outlineStudioStoreRef = shallowRef<OutlineStudioStore | null>(null)
+let outlineStudioStorePromise: Promise<OutlineStudioStore> | null = null
+const ensureOutlineStudioStore = (): Promise<OutlineStudioStore> => {
+  if (outlineStudioStoreRef.value) return Promise.resolve(outlineStudioStoreRef.value)
+  if (!outlineStudioStorePromise) {
+    outlineStudioStorePromise = import('@/store/outlineStudio')
+      .then(({ useOutlineStudioStore }) => {
+        const store = useOutlineStudioStore()
+        outlineStudioStoreRef.value = store
+        return store
+      })
+      .finally(() => {
+        outlineStudioStorePromise = null
+      })
+  }
+  return outlineStudioStorePromise
+}
+const outlineMultiReadOpen = computed(() => outlineStudioStoreRef.value?.multiReadOpen ?? false)
+const outlineIntelligenceOpen = computed(() => outlineStudioStoreRef.value?.intelligenceDrawerOpen ?? false)
+const outlineCorkboardOpen = computed(() => outlineStudioStoreRef.value?.corkboardOpen ?? false)
+const outlineDeliveryOpen = computed(() => outlineStudioStoreRef.value?.deliveryModalOpen ?? false)
 const handleToggleOutlineCorkboard = (): void => {
-  outlineStudioStore.toggleCorkboard()
+  ensureOutlineStudioStore().then((store) => store.toggleCorkboard()).catch(() => undefined)
 }
 const handleToggleOutlineIntelligence = (): void => {
-  outlineStudioStore.toggleIntelligenceDrawer()
+  ensureOutlineStudioStore().then((store) => store.toggleIntelligenceDrawer()).catch(() => undefined)
 }
 const handleToggleMultiRead = (): void => {
-  outlineStudioStore.toggleMultiRead()
+  ensureOutlineStudioStore().then((store) => store.toggleMultiRead()).catch(() => undefined)
 }
 const handleOpenDeliveryHub = (): void => {
-  outlineStudioStore.openDeliveryHub('article')
+  ensureOutlineStudioStore().then((store) => store.openDeliveryHub('article')).catch(() => undefined)
 }
 const liveLinksStore = useLiveLinksStore()
 const liveLinksHasTargets = computed(() => liveLinksStore.hasEngine2Targets)
@@ -1002,7 +1019,7 @@ onBeforeUnmount(() => {
   updaterStore.dispose()
   agentsLintStore.dispose()
   publishCopyStore.disposeKernelPlugin()
-  outlineStudioStore.disposeKernelServices()
+  outlineStudioStoreRef.value?.disposeKernelServices()
   liveLinksStore.disposeKernelService()
   documentIntelligenceStore.STOP()
   gitStore.STOP()

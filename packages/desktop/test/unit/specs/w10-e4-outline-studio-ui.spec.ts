@@ -6,6 +6,7 @@ import bus from '@/bus'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useEditorStore } from '@/store/editor'
 import { useOutlineStudioStore } from '@/store/outlineStudio'
+import { outlineHeatmapSignal } from '@/store/outlineStudioSignals'
 import { usePreferencesStore } from '@/store/preferences'
 import { usePreflightStore } from '@/store/preflight'
 import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
@@ -131,6 +132,7 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
 
     studioStore.toggleHeatmap()
     expect(studioStore.heatmapEnabled).toBe(true)
+    expect(outlineHeatmapSignal.value).toBe(true)
     expect(studioStore.chapterHeatmapPercentById[ch2.id]).toBeGreaterThan(0)
 
     studioStore.setFocusChapter(ch2.id)
@@ -318,25 +320,37 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
     }
   })
 
-  it('places corkboard & intelligence buttons before toc-collapse-all so V06-09 Tab -> tree remains 1 hop', () => {
+  it('preserves 0px resting TOC chrome (no permanent toolbar buttons, lazy store import) and 1-hop V06-09 Tab -> tree order', () => {
     const tocVue = readFileSync(resolve(desktopRoot, 'src/renderer/src/components/sideBar/toc.vue'), 'utf8')
+    const appVue = readFileSync(resolve(desktopRoot, 'src/renderer/src/pages/app.vue'), 'utf8')
     const toolbarMatch = tocVue.match(/<div class="toc-toolbar-actions">([\s\S]*?)<\/div>\s*<\/div>/)
     expect(toolbarMatch).toBeTruthy()
     const toolbarHtml = toolbarMatch?.[1] ?? ''
 
-    const corkboardIdx = toolbarHtml.indexOf('data-testid="toc-corkboard-btn"')
-    const intelligenceIdx = toolbarHtml.indexOf('data-testid="toc-intelligence-btn"')
+    // Zero permanent Outline Studio buttons in TOC toolbar at rest (entries live in Command Palette)
+    expect(toolbarHtml).not.toContain('data-testid="toc-corkboard-btn"')
+    expect(toolbarHtml).not.toContain('data-testid="toc-intelligence-btn"')
+
     const expandIdx = toolbarHtml.indexOf('data-testid="toc-expand-all"')
     const collapseIdx = toolbarHtml.indexOf('data-testid="toc-collapse-all"')
-
-    expect(corkboardIdx).toBeGreaterThan(-1)
-    expect(intelligenceIdx).toBeGreaterThan(-1)
-    expect(corkboardIdx).toBeLessThan(expandIdx)
-    expect(intelligenceIdx).toBeLessThan(expandIdx)
+    expect(expandIdx).toBeGreaterThan(-1)
     expect(collapseIdx).toBeGreaterThan(expandIdx)
-
-    // No button may follow toc-collapse-all inside .toc-toolbar-actions
     expect(toolbarHtml.slice(collapseIdx)).not.toContain('<button')
-    expect(toolbarHtml).not.toMatch(/toc-(?:corkboard|intelligence)-btn[^>]*tabindex="-1"/)
+
+    // Neither toc.vue nor app.vue may eagerly import @/store/outlineStudio on the resting hot path
+    expect(tocVue).not.toMatch(/from\s+['"]@\/store\/outlineStudio['"]/)
+    expect(appVue).not.toMatch(/from\s+['"]@\/store\/outlineStudio['"]/)
+    expect(appVue).toMatch(/import\(['"]@\/store\/outlineStudio['"]\)/)
+  })
+
+  it('skips expensive diagnostics parsing when intelligence drawer and corkboard are closed', () => {
+    const bigMarkdown = Array.from({ length: 400 }, (_, i) => `# Heading ${i}\n\nParagraph ${i} content.`).join('\n\n')
+    setCurrentDocument(bigMarkdown, { id: 'tab-perf-guard' })
+    const studioStore = useOutlineStudioStore()
+
+    expect(outlineHeatmapSignal.value).toBe(false)
+    expect(studioStore.intelligenceDrawerOpen).toBe(false)
+    expect(studioStore.corkboardOpen).toBe(false)
+    expect(studioStore.diagnostics).toEqual([])
   })
 })
