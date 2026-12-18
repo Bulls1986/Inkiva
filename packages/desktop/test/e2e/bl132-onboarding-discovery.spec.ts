@@ -202,4 +202,23 @@ test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
       await launched.app.close()
     }
   })
+
+  test('BL-132c: rapid in-tab edits within 900ms after crossing threshold do not swallow contextual hint', async() => {
+    const launched = await launchWithMarkdown('# Rapid Edit Doc\n\nHello\n')
+
+    try {
+      const { app, page } = launched
+      await waitForMenuReady(app)
+
+      await expect(page.locator('[data-testid="contextual-hint-capsule"]')).toHaveCount(0)
+      await page.locator('.editor-component .mu-content').first().click()
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('See [[Wiki Note]]')
+      await page.waitForTimeout(200)
+      await page.keyboard.type(' continued')
+      await expect(page.locator('[data-testid="contextual-hint-capsule"]')).toBeVisible({ timeout: 3000 })
+    } finally {
+      await launched.app.close()
+    }
+  })
 })

@@ -215,11 +215,34 @@ export function deserializeContextualHintState(raw: string): ContextualHintPersi
   }
 }
 
-const TABLE_LINE_RE = /^\|.*\|$/gm
 const WIKILINK_RE = /\[\[[^[\]\n]+\]\]/
+const TABLE_LINE_THRESHOLD = 4
 
-function countMarkdownTableLines(markdown: string): number {
-  return markdown.match(TABLE_LINE_RE)?.length ?? 0
+export function countMarkdownTableLines(
+  markdown: string,
+  maxLines = TABLE_LINE_THRESHOLD
+): number {
+  if (!markdown || maxLines <= 0) return 0
+  let count = 0
+  let lineStart = 0
+  const len = markdown.length
+  while (lineStart < len) {
+    const nl = markdown.indexOf('\n', lineStart)
+    const lineEnd = nl === -1 ? len : nl
+    const effectiveEnd =
+      lineEnd > lineStart && markdown.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd
+    if (
+      effectiveEnd - lineStart >= 2 &&
+      markdown.charCodeAt(lineStart) === 124 &&
+      markdown.charCodeAt(effectiveEnd - 1) === 124
+    ) {
+      count += 1
+      if (count >= maxLines) return count
+    }
+    if (nl === -1) break
+    lineStart = nl + 1
+  }
+  return count
 }
 
 /**

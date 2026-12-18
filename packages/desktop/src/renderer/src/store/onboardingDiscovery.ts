@@ -68,12 +68,17 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
   async function ensureIntentDiscoveryLoaded(): Promise<IntentDiscoveryMod> {
     if (intentMod) return intentMod
     if (!intentModPromise) {
-      intentModPromise = import('@shared/onboardingDiscovery/intentDiscoveryIndex').then((mod) => {
-        intentMod = mod
-        intentDiscoveryLoaded.value = true
-        cheatsheetColumns.value = mod.SHORTCUT_CHEATSHEET_COLUMNS
-        return mod
-      })
+      intentModPromise = import('@shared/onboardingDiscovery/intentDiscoveryIndex')
+        .then((mod) => {
+          cheatsheetColumns.value = mod.SHORTCUT_CHEATSHEET_COLUMNS
+          intentMod = mod
+          intentDiscoveryLoaded.value = true
+          return mod
+        })
+        .catch((err) => {
+          intentModPromise = null
+          throw err
+        })
     }
     return intentModPromise
   }

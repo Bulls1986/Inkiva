@@ -762,6 +762,8 @@ watch(zoom, (zoomValue) => bus.emit('mt::window-zoom', zoomValue))
 
 // BL-132c: lightweight, debounced passive checks for the 5 golden contextual hints.
 let markdownHintTimer: ReturnType<typeof setTimeout> | null = null
+let baselineTabId: string | null = currentFile.value?.id ?? null
+let baselineMarkdown = markdown.value
 const clearMarkdownHintTimer = (): void => {
   if (markdownHintTimer) {
     clearTimeout(markdownHintTimer)
@@ -779,17 +781,31 @@ watch(
 )
 watch(
   () => [currentFile.value?.id ?? null, markdown.value] as const,
-  ([tabId, text], [prevTabId, prevText]) => {
+  ([tabId, text]) => {
     clearMarkdownHintTimer()
-    if (!onboardingStore.canTriggerMarkdownHints()) return
-    const pendingHint = detectEditedMarkdownHint(prevTabId, tabId, prevText ?? '', text)
-    if (!pendingHint) return
+    if (tabId !== baselineTabId) {
+      baselineTabId = tabId
+      baselineMarkdown = text
+      return
+    }
+    if (!tabId || !onboardingStore.canTriggerMarkdownHints()) {
+      baselineMarkdown = text
+      return
+    }
     const targetTabId = tabId
     markdownHintTimer = setTimeout(() => {
       markdownHintTimer = null
-      if (!onboardingStore.canTriggerMarkdownHints()) return
-      if ((currentFile.value?.id ?? null) !== targetTabId) return
-      onboardingStore.triggerHint(pendingHint)
+      const latestTabId = currentFile.value?.id ?? null
+      const latestText = markdown.value
+      if (!onboardingStore.canTriggerMarkdownHints() || latestTabId !== targetTabId) return
+      const pendingHint = detectEditedMarkdownHint(
+        baselineTabId,
+        latestTabId,
+        baselineMarkdown,
+        latestText
+      )
+      baselineMarkdown = latestText
+      if (pendingHint) onboardingStore.triggerHint(pendingHint)
     }, 900)
   }
 )

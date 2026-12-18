@@ -179,6 +179,47 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(appVue).toContain('detectEditedMarkdownHint')
   })
 
+  it('BL-132c debounced baseline guard: keeps O(1) watch & detects in-tab edit only inside 900ms setTimeout', () => {
+    const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
+    expect(appVue).toContain('baselineTabId')
+    expect(appVue).toContain('baselineMarkdown')
+    const watchStart = appVue.indexOf('() => [currentFile.value?.id ?? null, markdown.value]')
+    expect(watchStart).toBeGreaterThan(-1)
+    const watchEnd = appVue.indexOf('() => projectTree.value', watchStart)
+    const watchBlock = appVue.slice(watchStart, watchEnd)
+    const timeoutIdx = watchBlock.indexOf('setTimeout(')
+    const detectIdx = watchBlock.indexOf('detectEditedMarkdownHint(')
+    expect(timeoutIdx).toBeGreaterThan(-1)
+    expect(detectIdx).toBeGreaterThan(timeoutIdx)
+    expect(watchBlock.slice(timeoutIdx)).toContain('baselineMarkdown =')
+  })
+
+  it('BL-132d retry guard: clears cached intentModPromise when initial dynamic import fails so next attempt succeeds', async() => {
+    vi.resetModules()
+    vi.doMock('@shared/onboardingDiscovery/intentDiscoveryIndex', () => ({
+      get SHORTCUT_CHEATSHEET_COLUMNS() {
+        throw new Error('chunk load failed')
+      }
+    }))
+    try {
+      const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
+      setActivePinia(createPinia())
+      const onboarding = useOnboardingDiscoveryStore() as ReturnType<typeof useOnboardingDiscoveryStore> & {
+        intentDiscoveryLoaded: boolean
+      }
+      await expect(onboarding.ensureIntentDiscoveryLoaded()).rejects.toThrow('chunk load failed')
+      expect(onboarding.intentDiscoveryLoaded).toBe(false)
+
+      vi.doUnmock('@shared/onboardingDiscovery/intentDiscoveryIndex')
+      await onboarding.ensureIntentDiscoveryLoaded()
+      expect(onboarding.intentDiscoveryLoaded).toBe(true)
+      expect(onboarding.cheatsheetColumns).toHaveLength(5)
+    } finally {
+      vi.doUnmock('@shared/onboardingDiscovery/intentDiscoveryIndex')
+      vi.resetModules()
+    }
+  })
+
   it('BL-132e: evaluates silent non-blocking What\'s New nudge, strips leading v & persists markSeen', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore()
