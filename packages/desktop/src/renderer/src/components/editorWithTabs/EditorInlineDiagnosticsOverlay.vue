@@ -105,8 +105,11 @@ import { useI18n } from 'vue-i18n'
 import type { LanguagetoolDiagnostic } from '@shared/types/languagetool'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 import {
+  buildPrefixMaxEndLines,
   collectMountedBlockElements,
-  resolveBlockRange
+  collectVisibleBlockLineWindow,
+  resolveBlockRange,
+  sliceSortedLineRange
 } from '@/services/git/gitGutterLayout'
 
 interface UnderlineGeometry {
@@ -145,6 +148,18 @@ let resizeObserver: ResizeObserver | null = null
 let mutationObserver: MutationObserver | null = null
 
 const blockIndexModel = computed(() => indexTopLevelMarkdownBlocks(props.markdown))
+const sortedDiagnostics = computed(() => {
+  const list = props.diagnostics
+  for (let i = 1; i < list.length; i += 1) {
+    if (list[i]!.startLine < list[i - 1]!.startLine) {
+      return [...list].sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine)
+    }
+  }
+  return list
+})
+const prefixMaxDiagnosticEndLines = computed(() =>
+  buildPrefixMaxEndLines(sortedDiagnostics.value, (d) => d.endLine)
+)
 
 const activeMarker = computed<UnderlineGeometry | null>(() => {
   if (!props.selectedId) return null
@@ -220,17 +235,34 @@ function measureDiagnostics (): void {
   const blockElements = collectMountedBlockElements(muContainer)
   const visibleTop = scrollRect.top - 24
   const visibleBottom = scrollRect.bottom + 24
+  const blocks = blockIndexModel.value.blocks
+  const visibleWindow = collectVisibleBlockLineWindow(blockElements, blocks, visibleTop, visibleBottom)
+  if (!visibleWindow) {
+    visibleMarkers.value = []
+    return
+  }
+
+  const orderedDiagnostics = sortedDiagnostics.value
+  const { startIdx, endIdx } = sliceSortedLineRange(
+    orderedDiagnostics,
+    visibleWindow.minLine,
+    visibleWindow.maxLine,
+    (d) => d.startLine,
+    (d) => d.endLine,
+    prefixMaxDiagnosticEndLines.value
+  )
 
   const nextMarkers: UnderlineGeometry[] = []
-  for (const diag of props.diagnostics) {
-    const blockSpan = resolveBlockRange(blockIndexModel.value.blocks, diag.startLine, diag.endLine)
+  for (let i = startIdx; i < endIdx; i += 1) {
+    const diag = orderedDiagnostics[i]!
+    if (diag.endLine < visibleWindow.minLine) continue
+    const blockSpan = resolveBlockRange(blocks, diag.startLine, diag.endLine)
     if (!blockSpan) continue
 
     for (let idx = blockSpan.firstBlockIdx; idx <= blockSpan.lastBlockIdx; idx += 1) {
+      if (!visibleWindow.visibleBlockRects.has(idx)) continue
       const blockEl = blockElements.get(idx)
       if (!blockEl) continue
-      const blockRect = blockEl.getBoundingClientRect()
-      if (blockRect.bottom < visibleTop || blockRect.top > visibleBottom) continue
 
       const clientRects = findTextRangeInBlock(blockEl, diag.matchedText)
       for (let rIdx = 0; rIdx < clientRects.length; rIdx += 1) {

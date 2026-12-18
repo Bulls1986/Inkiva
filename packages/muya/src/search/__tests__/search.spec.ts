@@ -182,3 +182,28 @@ describe('search.replace() — replace all across multiple blocks', () => {
         expect(search.matches.length).toBe(0);
     });
 });
+
+describe('search.find() — incremental block updates', () => {
+    it('updates only previous and next active match blocks instead of re-rendering every match', () => {
+        const blocks = Array.from({ length: 20 }, (_, i) => `needle line ${i}`).join('\n\n');
+        const muya = bootMuya(`${blocks}\n`);
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('needle');
+        expect(search.matches.length).toBe(20);
+
+        const updateSpies = search.matches.map(match => vi.spyOn(match.block, 'update'));
+
+        search.find('next');
+
+        expect(search.index).toBe(1);
+        expect(updateSpies[0]).toHaveBeenCalledTimes(1);
+        expect(updateSpies[1]).toHaveBeenCalledTimes(1);
+        for (let i = 2; i < updateSpies.length; i += 1)
+            expect(updateSpies[i]).not.toHaveBeenCalled();
+
+        expect(highlightCount(muya)).toBe(1);
+        expect(selectionCount(muya)).toBe(19);
+    });
+});

@@ -33,16 +33,21 @@ export function countSectionWords(text: string): WordMetrics {
 
 interface InternalSection extends OutlineChapterNode {
   subtreeEndLine: number
-  parent: InternalSection | null
+  ownCjkCount: number
 }
 
-function scanRawSections(markdown: string): {
+function scanRawSections(
+  markdown: string,
+  options: { computeTreeAndWords?: boolean } = {}
+): {
   flat: InternalSection[]
+  roots: OutlineChapterNode[]
   totalWords: number
   eol: '\n' | '\r\n'
   bom: string
   lines: string[]
 } {
+  const computeTreeAndWords = options.computeTreeAndWords !== false
   const bom = markdown.startsWith('\uFEFF') ? '\uFEFF' : ''
   const eol: '\n' | '\r\n' = markdown.includes('\r\n') ? '\r\n' : '\n'
   const raw = bom ? markdown.slice(1) : markdown
@@ -82,45 +87,84 @@ function scanRawSections(markdown: string): {
         endLine: lines.length,
         subtreeEndLine: lines.length,
         ownWordCount: 0,
+        ownCjkCount: 0,
         wordCount: 0,
         cjkCount: 0,
         readingMinutes: 0,
-        children: [],
-        parent: null
+        children: []
       })
     }
   }
 
-  for (let idx = 0; idx < flat.length; idx += 1) {
-    const curr = flat[idx]
-    if (!curr) continue
-    const nextHeading = flat[idx + 1]
-    curr.endLine = nextHeading ? nextHeading.startLine - 1 : lines.length
+  const roots: OutlineChapterNode[] = []
+  const stack: InternalSection[] = []
 
-    let subtreeEnd = lines.length
-    for (let j = idx + 1; j < flat.length; j += 1) {
-      const candidate = flat[j]
-      if (candidate && candidate.level <= curr.level) {
-        subtreeEnd = candidate.startLine - 1
-        break
-      }
+  const finalizeTop = (endLineLimit: number): void => {
+    const popped = stack.pop()!
+    popped.subtreeEndLine = endLineLimit
+    popped.endLine = endLineLimit
+    popped.readingMinutes =
+      popped.wordCount > 0 ? Math.max(1, Math.ceil(popped.wordCount / 250)) : 0
+    const parent = stack[stack.length - 1]
+    if (parent) {
+      parent.wordCount += popped.wordCount
+      parent.cjkCount += popped.cjkCount
     }
-    curr.subtreeEndLine = subtreeEnd
-
-    const ownSlice = lines.slice(curr.startLine - 1, curr.endLine).join('\n')
-    const ownMetrics = countSectionWords(ownSlice)
-    const subSlice = lines.slice(curr.startLine - 1, curr.subtreeEndLine).join('\n')
-    const subMetrics = countSectionWords(subSlice)
-    curr.ownWordCount = ownMetrics.wordCount
-    curr.wordCount = subMetrics.wordCount
-    curr.cjkCount = subMetrics.cjkCount
-    curr.readingMinutes = subMetrics.readingMinutes
   }
 
-  const bodyMetrics = countSectionWords(lines.slice(startIdx).join('\n'))
+  for (let idx = 0; idx < flat.length; idx += 1) {
+    const curr = flat[idx]!
+    const nextHeading = flat[idx + 1]
+    const ownEndLine = nextHeading ? nextHeading.startLine - 1 : lines.length
+
+    if (computeTreeAndWords) {
+      const ownSlice = lines.slice(curr.startLine - 1, ownEndLine).join('\n')
+      const ownMetrics = countSectionWords(ownSlice)
+      curr.ownWordCount = ownMetrics.wordCount
+      curr.ownCjkCount = ownMetrics.cjkCount
+      curr.wordCount = ownMetrics.wordCount
+      curr.cjkCount = ownMetrics.cjkCount
+    }
+
+    while (stack.length > 0 && stack[stack.length - 1]!.level >= curr.level) {
+      finalizeTop(curr.startLine - 1)
+    }
+
+    const parent = stack[stack.length - 1]
+    if (parent) {
+      parent.children.push(curr)
+    } else {
+      roots.push(curr)
+    }
+    stack.push(curr)
+  }
+
+  while (stack.length > 0) {
+    finalizeTop(lines.length)
+  }
+
+  let totalWords = 0
+  if (computeTreeAndWords) {
+    if (flat.length === 0) {
+      totalWords = countSectionWords(lines.slice(startIdx).join('\n')).wordCount
+    } else {
+      const preambleEnd = flat[0]!.startLine - 1
+      const preambleWords =
+        preambleEnd > startIdx
+          ? countSectionWords(lines.slice(startIdx, preambleEnd).join('\n')).wordCount
+          : 0
+      let rootsWords = 0
+      for (const r of roots) {
+        rootsWords += r.wordCount
+      }
+      totalWords = preambleWords + rootsWords
+    }
+  }
+
   return {
     flat,
-    totalWords: bodyMetrics.wordCount,
+    roots,
+    totalWords,
     eol,
     bom,
     lines
@@ -128,45 +172,11 @@ function scanRawSections(markdown: string): {
 }
 
 export function parseOutlineChapters(markdown: string): OutlineParseResult {
-  const { flat, totalWords } = scanRawSections(markdown ?? '')
-  const roots: OutlineChapterNode[] = []
-  const stack: InternalSection[] = []
-
-  const publicNodes = flat.map((sec) => {
-    const node: OutlineChapterNode = {
-      id: sec.id,
-      level: sec.level,
-      title: sec.title,
-      startLine: sec.startLine,
-      endLine: sec.subtreeEndLine,
-      ownWordCount: sec.ownWordCount,
-      wordCount: sec.wordCount,
-      cjkCount: sec.cjkCount,
-      readingMinutes: sec.readingMinutes,
-      children: []
-    }
-    return { sec, node }
-  })
-
-  for (const item of publicNodes) {
-    while (stack.length > 0 && (stack[stack.length - 1]?.level ?? 0) >= item.sec.level) {
-      stack.pop()
-    }
-    const parentSec = stack[stack.length - 1]
-    if (parentSec) {
-      const parentPublic = publicNodes.find((p) => p.sec.id === parentSec.id)
-      if (parentPublic) {
-        parentPublic.node.children.push(item.node)
-      }
-    } else {
-      roots.push(item.node)
-    }
-    stack.push(item.sec)
-  }
+  const { flat, roots, totalWords } = scanRawSections(markdown ?? '')
 
   return {
     chapters: roots,
-    flatChapters: publicNodes.map((p) => p.node),
+    flatChapters: flat,
     totalWords,
     totalReadingMinutes: totalWords > 0 ? Math.max(1, Math.ceil(totalWords / 250)) : 0
   }
@@ -209,7 +219,7 @@ export function mutateChapterOutline(
     return { ok: false, reason: 'encrypted-blocked', markdown }
   }
 
-  const { flat, eol, bom, lines } = scanRawSections(markdown ?? '')
+  const { flat, eol, bom, lines } = scanRawSections(markdown ?? '', { computeTreeAndWords: false })
   const sourceSec = flat.find((s) => s.id === request.chapterId)
   if (!sourceSec) {
     return { ok: false, reason: 'not-found', markdown }

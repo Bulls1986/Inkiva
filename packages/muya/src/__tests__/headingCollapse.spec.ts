@@ -437,4 +437,114 @@ describe('v0.7.0 heading collapse', () => {
         expect(currentScrollTop).toBe(500);
         expect(targetHeading.getBoundingClientRect().top).toBe(200);
     });
+
+    it('uses O(log R) binary search for _isVirtualIndexHidden and reverse scan for lastVisibleContentInDescendant', () => {
+        const bulk = Array.from({ length: 120 }, (_, index) => `body paragraph ${index}`).join('\n\n');
+        const doc = `# Top\n\n${bulk}\n\n## Tail\n\nTail hidden body.\n`;
+        const muya = bootMuya(doc);
+        const scrollPage = muya.editor.scrollPage as ScrollPage;
+        const internal = scrollPage as unknown as {
+            _hiddenVirtualRanges: Array<{ start: number; end: number }>;
+            _isVirtualIndexHidden: (index: number) => boolean;
+            _syncHeadingCollapseDom: () => void;
+        };
+
+        // 1. Verify lastVisibleContentInDescendant resolves from the tail without scanning every visible block.
+        clickToggle(muya, 'Tail');
+        const children = Array.from(scrollPage.children.iterator()) as Parent[];
+        const contentSpies = children.slice(0, 100).map(block => vi.spyOn(block, 'lastContentInDescendant'));
+
+        const lastVisible = scrollPage.lastVisibleContentInDescendant();
+        expect(lastVisible?.text).toContain('Tail');
+        for (const spy of contentSpies)
+            expect(spy).not.toHaveBeenCalled();
+
+        // 2. Verify _isVirtualIndexHidden performs O(log R) range lookups rather than linear scan.
+        const savedRanges = internal._hiddenVirtualRanges;
+        let rangeReads = 0;
+        const syntheticRanges = Array.from({ length: 1000 }, (_, i) => ({
+            start: i * 4 + 1,
+            end: i * 4 + 3,
+        }));
+        internal._hiddenVirtualRanges = new Proxy(syntheticRanges, {
+            get(target, prop, receiver) {
+                if (typeof prop === 'string' && /^\d+$/.test(prop))
+                    rangeReads += 1;
+                return Reflect.get(target, prop, receiver);
+            },
+        });
+        try {
+            expect(internal._isVirtualIndexHidden(999 * 4 + 2)).toBe(true);
+            expect(rangeReads).toBeLessThanOrEqual(25);
+        }
+        finally {
+            internal._hiddenVirtualRanges = savedRanges;
+        }
+
+        // 3. Verify _syncHeadingCollapseDom uses a two-pointer sweep instead of calling _isVirtualIndexHidden per block.
+        const hiddenCheckSpy = vi.spyOn(internal, '_isVirtualIndexHidden');
+        internal._syncHeadingCollapseDom();
+        expect(hiddenCheckSpy).not.toHaveBeenCalled();
+    });
+
+    it('computes exact nested heading section ranges with monotonic stack', () => {
+        const doc = [
+            '# H1a',
+            '',
+            '## H2a',
+            '',
+            '### H3a',
+            '',
+            'H3a body.',
+            '',
+            '## H2b',
+            '',
+            '# H1b',
+            '',
+            'H1b body.',
+        ].join('\n');
+        const muya = bootMuya(doc);
+        const scrollPage = muya.editor.scrollPage as unknown as {
+            _headingSections: Array<{ index: number; end: number; level: number; hasContent: boolean }>;
+        };
+
+        // Blocks: 0:#H1a, 1:##H2a, 2:###H3a, 3:H3a body, 4:##H2b, 5:#H1b, 6:H1b body
+        expect(scrollPage._headingSections.map(({ index, end, level, hasContent }) => ({
+            index,
+            end,
+            level,
+            hasContent,
+        }))).toEqual([
+            {
+                index: 0,
+                end: 5,
+                level: 1,
+                hasContent: true,
+            },
+            {
+                index: 1,
+                end: 4,
+                level: 2,
+                hasContent: true,
+            },
+            {
+                index: 2,
+                end: 4,
+                level: 3,
+                hasContent: true,
+            },
+            {
+                index: 4,
+                end: 5,
+                level: 2,
+                hasContent: false,
+            },
+            {
+                index: 5,
+                end: 7,
+                level: 1,
+                hasContent: true,
+            },
+        ]);
+    });
 });

@@ -22,6 +22,7 @@ export interface HeadingStateLike {
   key: string
   level: number
   collapsed?: boolean
+  collapsible?: boolean
 }
 
 export interface CurrentHeading {
@@ -100,7 +101,19 @@ export const resolveCollapseRestore = (
   current: readonly CurrentHeading[]
 ): CollapseRestoreResult => {
   const recordedCounts = countByMatchKey(recorded)
-  const currentCounts = countByMatchKey(current)
+  const currentCounts = new Map<string, number>()
+  const currentByMatchKey = new Map<string, CurrentHeading>()
+  for (const heading of current) {
+    if (!heading.text) continue
+    const key = matchKey(heading)
+    const nextCount = (currentCounts.get(key) ?? 0) + 1
+    currentCounts.set(key, nextCount)
+    if (nextCount === 1) {
+      currentByMatchKey.set(key, heading)
+    } else {
+      currentByMatchKey.delete(key)
+    }
+  }
 
   const collapsedKeys: string[] = []
   const staleKeys: string[] = []
@@ -121,9 +134,50 @@ export const resolveCollapseRestore = (
     }
 
     if (!heading.collapsed) continue
-    const target = current.find((candidate) => matchKey(candidate) === key)
+    const target = currentByMatchKey.get(key)
     if (target) collapsedKeys.push(target.key)
   }
 
   return { collapsedKeys, staleKeys, canPrune }
+}
+
+export const mergeRestoredCollapseStates = (
+  currentRecords: readonly Pick<CurrentHeading, 'key' | 'level'>[],
+  currentState: readonly HeadingStateLike[],
+  collapsedKeys: readonly string[],
+  userTouched: ReadonlySet<string>
+): Array<{ key: string; level: number; collapsed: boolean; collapsible: boolean }> => {
+  const collapsed = new Set(collapsedKeys)
+  const stateByKey = new Map<string, HeadingStateLike>()
+  for (const entry of currentState) {
+    stateByKey.set(entry.key, entry)
+  }
+  return currentRecords.map((item) => {
+    const existing = stateByKey.get(item.key)
+    return {
+      key: item.key,
+      level: item.level,
+      collapsed: userTouched.has(item.key)
+        ? existing?.collapsed === true
+        : collapsed.has(item.key),
+      collapsible: existing?.collapsible ?? true
+    }
+  })
+}
+
+export const collectTouchedCollapseKeys = (
+  previousState: readonly Pick<HeadingStateLike, 'key' | 'collapsed'>[],
+  nextState: readonly Pick<HeadingStateLike, 'key' | 'collapsed'>[],
+  touched: Set<string>
+): void => {
+  const previousByKey = new Map<string, Pick<HeadingStateLike, 'key' | 'collapsed'>>()
+  for (const item of previousState) {
+    previousByKey.set(item.key, item)
+  }
+  for (const entry of nextState) {
+    const before = previousByKey.get(entry.key)
+    if (before && before.collapsed !== entry.collapsed) {
+      touched.add(entry.key)
+    }
+  }
 }

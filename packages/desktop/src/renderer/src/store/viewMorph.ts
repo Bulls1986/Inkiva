@@ -23,8 +23,9 @@ import type {
 } from '@shared/types/workspaceExt'
 import {
   buildWorkspaceKanbanColumns,
+  buildWorkspaceRelationIndex,
   buildWorkspaceTableRows,
-  extractWorkspaceRelations,
+  extractWorkspaceRelationsFromIndex,
   filterWorkspaceIndexEntries
 } from '@shared/workspaceIndex/queryAndViews'
 import { buildGanttTimeline } from '@shared/workspaceExt/ganttTimeline'
@@ -207,9 +208,11 @@ export const useViewMorphStore = defineStore('viewMorph', () => {
     return Boolean(tab?.isReadOnly)
   }
 
+  const relationIndex = computed(() => buildWorkspaceRelationIndex(entries.value))
+
   const relationContext = computed<WorkspaceRelationContext | null>(() => {
     if (!activeRelativePath.value || entries.value.length === 0) return null
-    return extractWorkspaceRelations(entries.value, activeRelativePath.value)
+    return extractWorkspaceRelationsFromIndex(relationIndex.value, activeRelativePath.value)
   })
 
   const currentQueryIsStarred = computed<boolean>(() => {

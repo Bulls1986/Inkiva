@@ -1810,4 +1810,67 @@ describe('stage C1 virtualization production contract', () => {
             clientY: 10_000,
         }))).not.toThrow();
     });
+
+    it('skips full virtual offset rebuild and reindexing during intra-block typing', async () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 200;
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+            virtualizeLargeDocuments: true,
+        });
+        editors.push(muya);
+
+        muya.init();
+        await muya.whenRenderComplete();
+        const scrollPage = muya.editor.scrollPage!;
+        const internals = scrollPage as unknown as {
+            _virtualStates: Array<{ text?: string }>;
+            _reindexVirtualBlocks: () => void;
+            _rebuildVirtualOffsets: (...args: unknown[]) => void;
+        };
+
+        const first = scrollPage.firstContentInDescendant()!;
+        first.setCursor(first.text.length, first.text.length, true);
+
+        const reindexSpy = vi.spyOn(internals, '_reindexVirtualBlocks');
+        const rebuildSpy = vi.spyOn(internals, '_rebuildVirtualOffsets');
+
+        first.text = `${first.text} typed`;
+        muya.editor.flush();
+
+        expect(reindexSpy).not.toHaveBeenCalled();
+        expect(rebuildSpy).not.toHaveBeenCalled();
+        expect(internals._virtualStates[0]?.text).toContain('typed');
+    });
+
+    it('resolves ScrollPage offset and find in O(1) without iterating children linked list', async () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const totalBlocks = PROGRESSIVE_RENDER_THRESHOLD + 120;
+        const muya = new Muya(host, {
+            markdown: paragraphs(totalBlocks),
+            virtualizeLargeDocuments: true,
+        });
+        editors.push(muya);
+
+        muya.init();
+        await muya.whenRenderComplete();
+        const scrollPage = muya.editor.scrollPage!;
+        const targetIndex = totalBlocks - 10;
+        const targetBlock = scrollPage.find(targetIndex) as Parent;
+        expect(targetBlock).toBeTruthy();
+
+        const iterSpy = vi.spyOn(scrollPage.children, 'iterator');
+        const listOffsetSpy = vi.spyOn(scrollPage.children, 'offset');
+        const listFindSpy = vi.spyOn(scrollPage.children, 'find');
+
+        expect(scrollPage.offset(targetBlock)).toBe(targetIndex);
+        expect(scrollPage.find(targetIndex)).toBe(targetBlock);
+        expect(targetBlock.firstContentInDescendant()?.path).toEqual([targetIndex, 'text']);
+        expect(scrollPage.queryBlock([targetIndex, 'text'])).toBe(targetBlock.firstContentInDescendant());
+        expect(iterSpy).not.toHaveBeenCalled();
+        expect(listOffsetSpy).not.toHaveBeenCalled();
+        expect(listFindSpy).not.toHaveBeenCalled();
+    });
 });

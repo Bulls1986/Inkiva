@@ -8,33 +8,148 @@ export interface GutterMarkerGeometry {
   heightPx: number
 }
 
+export interface VisibleBlockLineWindow {
+  minLine: number
+  maxLine: number
+  visibleBlockRects: Map<number, DOMRect>
+}
+
 export function resolveBlockRange(
   blocks: readonly TopLevelBlockRange[],
   startLine: number,
   endLine: number
 ): { firstBlockIdx: number; lastBlockIdx: number } | null {
   if (blocks.length === 0) return null
-  let firstIdx = -1
-  let lastIdx = -1
 
-  for (let i = 0; i < blocks.length; i += 1) {
-    const block = blocks[i]!
-    if (firstIdx === -1 && block.endLine >= startLine) {
-      firstIdx = i
-    }
-    if (block.startLine <= endLine) {
-      lastIdx = i
+  let lo = 0
+  let hi = blocks.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (blocks[mid]!.endLine < startLine) {
+      lo = mid + 1
+    } else {
+      hi = mid
     }
   }
-
-  if (firstIdx === -1) {
-    firstIdx = blocks.length - 1
-    lastIdx = blocks.length - 1
-  } else if (lastIdx < firstIdx) {
-    lastIdx = firstIdx
+  if (lo >= blocks.length) {
+    const last = blocks.length - 1
+    return { firstBlockIdx: last, lastBlockIdx: last }
   }
+  const firstIdx = lo
+
+  lo = firstIdx
+  hi = blocks.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (blocks[mid]!.startLine <= endLine) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  const lastIdx = Math.max(firstIdx, lo - 1)
 
   return { firstBlockIdx: firstIdx, lastBlockIdx: lastIdx }
+}
+
+/**
+ * Precomputes prefix maxima of `endLine` for a startLine-sorted annotation array
+ * so binary search remains exact in O(log K) even when spanning/nested items cause
+ * individual `endLine` values to be non-monotonic.
+ */
+export function buildPrefixMaxEndLines<T>(
+  items: readonly T[],
+  getEndLine: (item: T) => number
+): number[] {
+  const prefixMax = new Array<number>(items.length)
+  let runningMax = Number.NEGATIVE_INFINITY
+  for (let i = 0; i < items.length; i += 1) {
+    const endLine = getEndLine(items[i]!)
+    if (endLine > runningMax) {
+      runningMax = endLine
+    }
+    prefixMax[i] = runningMax
+  }
+  return prefixMax
+}
+
+/**
+ * Slices a line-sorted annotation array to the half-open index range [startIdx, endIdx)
+ * overlapping [minLine, maxLine] in O(log K) time.
+ * When `prefixMaxEndLines` is supplied (via `buildPrefixMaxEndLines`), handles non-monotonic
+ * `endLine` values from multi-line or nested annotations without dropping spanning items;
+ * callers should skip any intermediate items in [startIdx, endIdx) with `endLine < minLine`.
+ */
+export function sliceSortedLineRange<T>(
+  items: readonly T[],
+  minLine: number,
+  maxLine: number,
+  getStartLine: (item: T) => number,
+  getEndLine: (item: T) => number,
+  prefixMaxEndLines?: readonly number[]
+): { startIdx: number; endIdx: number } {
+  if (items.length === 0 || maxLine < minLine) {
+    return { startIdx: 0, endIdx: 0 }
+  }
+
+  let lo = 0
+  let hi = items.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (getStartLine(items[mid]!) <= maxLine) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  const endIdx = lo
+
+  const hasPrefixMax = prefixMaxEndLines !== undefined && prefixMaxEndLines.length === items.length
+  lo = 0
+  hi = endIdx
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    const upperBound = hasPrefixMax ? prefixMaxEndLines[mid]! : getEndLine(items[mid]!)
+    if (upperBound < minLine) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  return { startIdx: lo, endIdx }
+}
+
+/**
+ * Collects mounted blocks currently overlapping [visibleTop, visibleBottom] in one DOM pass
+ * and computes the inclusive source-line window [minLine, maxLine] they cover.
+ */
+export function collectVisibleBlockLineWindow(
+  blockElements: ReadonlyMap<number, HTMLElement>,
+  blocks: readonly TopLevelBlockRange[],
+  visibleTop: number,
+  visibleBottom: number
+): VisibleBlockLineWindow | null {
+  if (blockElements.size === 0 || blocks.length === 0) return null
+  const visibleBlockRects = new Map<number, DOMRect>()
+  let minLine = Number.POSITIVE_INFINITY
+  let maxLine = Number.NEGATIVE_INFINITY
+
+  for (const [blockIdx, blockEl] of blockElements) {
+    const rect = blockEl.getBoundingClientRect()
+    if (rect.bottom < visibleTop || rect.top > visibleBottom) continue
+    visibleBlockRects.set(blockIdx, rect)
+    const block = blocks[blockIdx]
+    if (block) {
+      if (block.startLine < minLine) minLine = block.startLine
+      if (block.endLine > maxLine) maxLine = block.endLine
+    }
+  }
+
+  if (visibleBlockRects.size === 0 || !Number.isFinite(minLine)) {
+    return null
+  }
+
+  return { minLine, maxLine, visibleBlockRects }
 }
 
 /**
@@ -77,11 +192,36 @@ export function computeVisibleGutterMarkers(options: {
   scrollRect: Pick<DOMRect, 'top' | 'bottom'>
 }): GutterMarkerGeometry[] {
   const { hunks, blocks, rectByBlockIndex, wrapperRect, scrollRect } = options
+  if (hunks.length === 0 || blocks.length === 0 || rectByBlockIndex.size === 0) {
+    return []
+  }
+
+  let minLine = Number.POSITIVE_INFINITY
+  let maxLine = Number.NEGATIVE_INFINITY
+  for (const blockIdx of rectByBlockIndex.keys()) {
+    const block = blocks[blockIdx]
+    if (!block) continue
+    if (block.startLine < minLine) minLine = block.startLine
+    if (block.endLine > maxLine) maxLine = block.endLine
+  }
+  if (!Number.isFinite(minLine)) {
+    return []
+  }
+
+  const { startIdx, endIdx } = sliceSortedLineRange(
+    hunks,
+    minLine,
+    maxLine,
+    (h) => (h.type === 'del' ? h.anchorLine : h.newStartLine),
+    (h) => (h.type === 'del' ? h.anchorLine : h.newEndLine)
+  )
+
   const nextMarkers: GutterMarkerGeometry[] = []
   const minTop = scrollRect.top - wrapperRect.top
   const maxBottom = scrollRect.bottom - wrapperRect.top
 
-  for (const hunk of hunks) {
+  for (let hIdx = startIdx; hIdx < endIdx; hIdx += 1) {
+    const hunk = hunks[hIdx]!
     const targetStart = hunk.type === 'del' ? hunk.anchorLine : hunk.newStartLine
     const targetEnd = hunk.type === 'del' ? hunk.anchorLine : hunk.newEndLine
     const blockSpan = resolveBlockRange(blocks, targetStart, targetEnd)

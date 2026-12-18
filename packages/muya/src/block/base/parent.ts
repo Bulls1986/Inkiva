@@ -165,7 +165,7 @@ class Parent extends TreeNode {
      * Return the length of children.
      */
     length() {
-        return this.reduce((acc: number) => acc + 1, 0);
+        return this.children.length;
     }
 
     offset(node: TreeNode) {
@@ -201,6 +201,8 @@ class Parent extends TreeNode {
         });
 
         this.children.append(...(args as Parent[]));
+        if (args.length > 0)
+            this.childStructureDidMutate();
 
         // push operations
         if (source === 'user') {

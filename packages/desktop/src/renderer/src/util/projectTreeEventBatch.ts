@@ -9,6 +9,8 @@ type ClearTimer = (timer: TimerHandle) => void
 export interface ProjectTreeEventBatcherOptions<T> {
   process: (event: T) => void
   onError?: (error: unknown, event: T) => void
+  onBeforeFlush?: () => void
+  onAfterFlush?: () => void
   debounceMs?: number
   maxEventsPerFlush?: number
   sliceBudgetMs?: number
@@ -25,6 +27,8 @@ export interface ProjectTreeEventBatcherOptions<T> {
 export class ProjectTreeEventBatcher<T> {
   private readonly process: (event: T) => void
   private readonly onError: (error: unknown, event: T) => void
+  private readonly onBeforeFlush?: () => void
+  private readonly onAfterFlush?: () => void
   private readonly debounceMs: number
   private readonly maxEventsPerFlush: number
   private readonly sliceBudgetMs: number
@@ -39,6 +43,8 @@ export class ProjectTreeEventBatcher<T> {
   constructor(options: ProjectTreeEventBatcherOptions<T>) {
     this.process = options.process
     this.onError = options.onError ?? (() => {})
+    this.onBeforeFlush = options.onBeforeFlush
+    this.onAfterFlush = options.onAfterFlush
     this.debounceMs = Math.max(0, options.debounceMs ?? PROJECT_TREE_EVENT_DEBOUNCE_MS)
     this.maxEventsPerFlush = Math.max(
       1,
@@ -73,28 +79,33 @@ export class ProjectTreeEventBatcher<T> {
 
     const startedAt = this.readNow()
     let processed = 0
-    while (this.pendingHead < this.pending.length) {
-      const event = this.pending[this.pendingHead]
-      this.pendingHead += 1
-      if (event === undefined) continue
+    this.onBeforeFlush?.()
+    try {
+      while (this.pendingHead < this.pending.length) {
+        const event = this.pending[this.pendingHead]
+        this.pendingHead += 1
+        if (event === undefined) continue
 
-      try {
-        this.process(event)
-      } catch (error) {
         try {
-          this.onError(error, event)
-        } catch {
-          // Diagnostics must never affect filesystem event delivery.
+          this.process(event)
+        } catch (error) {
+          try {
+            this.onError(error, event)
+          } catch {
+            // Diagnostics must never affect filesystem event delivery.
+          }
+        }
+        processed += 1
+
+        if (
+          processed >= this.maxEventsPerFlush ||
+          (startedAt !== undefined && this.elapsedSince(startedAt) >= this.sliceBudgetMs)
+        ) {
+          break
         }
       }
-      processed += 1
-
-      if (
-        processed >= this.maxEventsPerFlush ||
-        (startedAt !== undefined && this.elapsedSince(startedAt) >= this.sliceBudgetMs)
-      ) {
-        break
-      }
+    } finally {
+      this.onAfterFlush?.()
     }
 
     this.compactQueue()
