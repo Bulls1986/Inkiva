@@ -19,8 +19,7 @@
         :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
       >
         <recovery-center />
-        <sandbox-sticky-bar v-if="init && onboardingStore.sandboxActive" />
-        <multi-chapter-read-bar v-else-if="hasCurrentFile && init && outlineMultiReadOpen" />
+        <multi-chapter-read-bar v-if="hasCurrentFile && init && outlineMultiReadOpen" />
         <inline-review-bar v-else-if="hasCurrentFile && init && inlineReviewBarOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
@@ -29,7 +28,7 @@
           making the tabs look like a second, full-width application toolbar.
         -->
         <div
-          v-if="hasCurrentFile && init && !onboardingStore.sandboxActive"
+          v-if="hasCurrentFile && init"
           v-show="showTabBar"
           class="document-tabs-row"
           data-testid="document-tabs-row"
@@ -40,15 +39,14 @@
           v-if="!init"
           class="editor-placeholder"
         />
-        <sandbox-playground-pane v-if="init && onboardingStore.sandboxActive" />
-        <view-morph-sticky-bar v-if="init && !onboardingStore.sandboxActive && viewMorphStore.isMainCanvasMode && projectTree" />
+        <view-morph-sticky-bar v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
         <recent
           v-if="!hasCurrentFile && init"
-          v-show="!onboardingStore.sandboxActive && (!viewMorphStore.isMainCanvasMode || !projectTree)"
+          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
         />
         <editor-with-tabs
           v-if="hasCurrentFile && init"
-          v-show="!onboardingStore.sandboxActive && (!viewMorphStore.isMainCanvasMode || !projectTree)"
+          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
@@ -56,9 +54,8 @@
           :text-direction="textDirection"
           :platform="platform"
         />
-        <view-morph-canvas v-if="init && !onboardingStore.sandboxActive && viewMorphStore.isMainCanvasMode && projectTree" />
-        <relation-vein-bar v-if="hasCurrentFile && init && !onboardingStore.sandboxActive && projectTree && !viewMorphStore.isMainCanvasMode" />
-        <review-annotation-overlay v-if="hasCurrentFile && init && !onboardingStore.sandboxActive && !viewMorphStore.isMainCanvasMode" />
+        <view-morph-canvas v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
+        <review-annotation-overlay v-if="hasCurrentFile && init && !viewMorphStore.isMainCanvasMode" />
       </div>
 
       <review-annotation-panel v-if="init && reviewPanelOpen" />
@@ -127,7 +124,6 @@
       @close="closeContextBundleDrawer"
     />
     <batch-refactor-dialog v-if="viewMorphStore.batchRefactorOpen" />
-    <portable-bundle-dialog v-if="viewMorphStore.portableBundleOpen" />
     <workspace-switcher-dialog v-if="viewMorphStore.workspaceSwitcherOpen" />
     <slideshow-overlay
       v-if="slideshowVisible && editorStore.currentFile"
@@ -146,16 +142,9 @@
     <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
     <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
-    <outline-intelligence-drawer v-if="init && outlineIntelligenceOpen" />
     <outline-corkboard-modal v-if="init && outlineCorkboardOpen" />
-    <delivery-hub-modal v-if="init && outlineDeliveryOpen" />
     <prompt-runner-drawer v-if="init && liveLinksPromptOpen" />
     <pdf-split-pane-drawer v-if="init && liveLinksPdfSplitOpen" />
-    <live-link-card-overlay v-if="hasCurrentFile && init && (liveLinksHasTargets || liveLinksHasPromptVars || liveLinksPanelOpen)" />
-    <live-whiteboard-modal v-if="init && liveLinksWhiteboardOpen" />
-    <contextual-hint-capsule v-if="init && onboardingStore.activeHint" />
-    <shortcut-cheatsheet-modal v-if="init && onboardingStore.cheatsheetOpen" />
-    <whats-new-modal v-if="init && onboardingStore.whatsNewOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -208,7 +197,6 @@ import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
 import { useViewMorphStore } from '@/store/viewMorph'
-import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -216,8 +204,6 @@ import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplate
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
-import { detectEditedMarkdownHint } from '@shared/onboardingDiscovery/contextualHintEngine'
-import type { ContextualHintId, SandboxStageId } from '@shared/types/onboardingDiscovery'
 import DocumentExportOverlay from '@/components/documentExport/DocumentExportOverlay.vue'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
@@ -229,26 +215,15 @@ const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publis
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
 const MultiChapterReadBar = defineAsyncComponent(() => import('@/components/outlineStudio/MultiChapterReadBar.vue'))
-const OutlineIntelligenceDrawer = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineIntelligenceDrawer.vue'))
 const OutlineCorkboardModal = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineCorkboardModal.vue'))
-const DeliveryHubModal = defineAsyncComponent(() => import('@/components/outlineStudio/DeliveryHubModal.vue'))
-const LiveLinkCardOverlay = defineAsyncComponent(() => import('@/components/liveLinks/LiveLinkCardOverlay.vue'))
 const PromptRunnerDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PromptRunnerDrawer.vue'))
 const PdfSplitPaneDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PdfSplitPaneDrawer.vue'))
-const LiveWhiteboardModal = defineAsyncComponent(() => import('@/components/liveLinks/LiveWhiteboardModal.vue'))
-const SandboxStickyBar = defineAsyncComponent(() => import('@/components/onboarding/SandboxStickyBar.vue'))
-const SandboxPlaygroundPane = defineAsyncComponent(() => import('@/components/onboarding/SandboxPlaygroundPane.vue'))
-const ContextualHintCapsule = defineAsyncComponent(() => import('@/components/onboarding/ContextualHintCapsule.vue'))
-const ShortcutCheatsheetModal = defineAsyncComponent(() => import('@/components/onboarding/ShortcutCheatsheetModal.vue'))
-const WhatsNewModal = defineAsyncComponent(() => import('@/components/onboarding/WhatsNewModal.vue'))
 const InlineReviewBar = defineAsyncComponent(
   () => import('@/components/inlineReview/InlineReviewBar.vue')
 )
 const ViewMorphStickyBar = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphStickyBar.vue'))
 const ViewMorphCanvas = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphCanvas.vue'))
-const RelationVeinBar = defineAsyncComponent(() => import('@/components/viewMorph/RelationVeinBar.vue'))
 const BatchRefactorDialog = defineAsyncComponent(() => import('@/components/viewMorph/BatchRefactorDialog.vue'))
-const PortableBundleDialog = defineAsyncComponent(() => import('@/components/viewMorph/PortableBundleDialog.vue'))
 const WorkspaceSwitcherDialog = defineAsyncComponent(() => import('@/components/viewMorph/WorkspaceSwitcherDialog.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
@@ -519,42 +494,23 @@ const ensureOutlineStudioStore = (): Promise<OutlineStudioStore> => {
   return outlineStudioStorePromise
 }
 const outlineMultiReadOpen = computed(() => outlineStudioStoreRef.value?.multiReadOpen ?? false)
-const outlineIntelligenceOpen = computed(() => outlineStudioStoreRef.value?.intelligenceDrawerOpen ?? false)
 const outlineCorkboardOpen = computed(() => outlineStudioStoreRef.value?.corkboardOpen ?? false)
-const outlineDeliveryOpen = computed(() => outlineStudioStoreRef.value?.deliveryModalOpen ?? false)
 const handleToggleOutlineCorkboard = (): void => {
   ensureOutlineStudioStore().then((store) => store.toggleCorkboard()).catch(() => undefined)
-}
-const handleToggleOutlineIntelligence = (): void => {
-  ensureOutlineStudioStore().then((store) => store.toggleIntelligenceDrawer()).catch(() => undefined)
 }
 const handleToggleMultiRead = (): void => {
   ensureOutlineStudioStore().then((store) => store.toggleMultiRead()).catch(() => undefined)
 }
-const handleOpenDeliveryHub = (): void => {
-  ensureOutlineStudioStore().then((store) => store.openDeliveryHub('article')).catch(() => undefined)
-}
 const liveLinksStore = useLiveLinksStore()
-const liveLinksHasTargets = computed(() => liveLinksStore.hasEngine2Targets)
-const liveLinksHasPromptVars = computed(() => liveLinksStore.hasPromptVariables)
-const liveLinksPanelOpen = computed(() => liveLinksStore.livePanelOpen)
 const liveLinksPromptOpen = computed(() => liveLinksStore.promptRunnerOpen)
 const liveLinksPdfSplitOpen = computed(() => liveLinksStore.pdfSplitOpen)
-const liveLinksWhiteboardOpen = computed(() => liveLinksStore.whiteboardModalOpen)
-const handleToggleLiveLinksPanel = (): void => {
-  liveLinksStore.toggleLivePanel()
-}
 const handleTogglePromptRunner = (): void => {
   liveLinksStore.togglePromptRunner()
-}
-const handleOpenLiveWhiteboard = (): void => {
-  liveLinksStore.openWhiteboard()
 }
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
 }
 const inlineReviewStore = useInlineReviewStore()
-const onboardingStore = useOnboardingDiscoveryStore()
 const inlineReviewBarOpen = computed(() => inlineReviewStore.reviewBarOpen)
 const handleToggleInlineReview = (): void => {
   if (inlineReviewStore.reviewBarOpen) {
@@ -760,86 +716,6 @@ watch(customCss, (value, oldValue) => {
 })
 watch(zoom, (zoomValue) => bus.emit('mt::window-zoom', zoomValue))
 
-// BL-132c: lightweight, debounced passive checks for the 5 golden contextual hints.
-let markdownHintTimer: ReturnType<typeof setTimeout> | null = null
-let baselineTabId: string | null = currentFile.value?.id ?? null
-let baselineMarkdown = markdown.value
-const clearMarkdownHintTimer = (): void => {
-  if (markdownHintTimer) {
-    clearTimeout(markdownHintTimer)
-    markdownHintTimer = null
-  }
-}
-
-watch(
-  () => inlineReviewStore.reviewBarOpen,
-  (open) => {
-    if (open && !onboardingStore.suppressAiHotReloadHint) {
-      onboardingStore.triggerHint('hint-ai-hot-reload')
-    }
-  }
-)
-watch(
-  () => [currentFile.value?.id ?? null, markdown.value] as const,
-  ([tabId, text]) => {
-    clearMarkdownHintTimer()
-    if (tabId !== baselineTabId) {
-      baselineTabId = tabId
-      baselineMarkdown = text
-      return
-    }
-    if (!tabId || !onboardingStore.canTriggerMarkdownHints()) {
-      baselineMarkdown = text
-      return
-    }
-    const targetTabId = tabId
-    markdownHintTimer = setTimeout(() => {
-      markdownHintTimer = null
-      const latestTabId = currentFile.value?.id ?? null
-      const latestText = markdown.value
-      if (!onboardingStore.canTriggerMarkdownHints() || latestTabId !== targetTabId) return
-      const pendingHint = detectEditedMarkdownHint(
-        baselineTabId,
-        latestTabId,
-        baselineMarkdown,
-        latestText
-      )
-      baselineMarkdown = latestText
-      if (pendingHint) onboardingStore.triggerHint(pendingHint)
-    }, 900)
-  }
-)
-watch(
-  () => projectTree.value,
-  (tree) => {
-    if (!tree || !onboardingStore.canTriggerHint('hint-workspace-views')) return
-    let mdCount = 0
-    const walk = (node: { isFile?: boolean; name?: string; files?: unknown[]; folders?: unknown[] }): void => {
-      if (mdCount > 5) return
-      if (node.isFile && typeof node.name === 'string' && /\.md$/i.test(node.name)) mdCount += 1
-      if (Array.isArray(node.files)) node.files.forEach((f) => walk(f as typeof node))
-      if (Array.isArray(node.folders)) node.folders.forEach((d) => walk(d as typeof node))
-    }
-    walk(tree as unknown as { isFile?: boolean; name?: string; files?: unknown[]; folders?: unknown[] })
-    if (mdCount > 5) onboardingStore.triggerHint('hint-workspace-views')
-  }
-)
-
-const handleOnboardingStartSandbox = (payload?: { stageId?: SandboxStageId }): void => {
-  onboardingStore.startSandbox(undefined, payload?.stageId)
-}
-const handleOnboardingOpenCheatsheet = (): void => {
-  onboardingStore.openCheatsheet()
-}
-const handleOnboardingOpenWhatsNew = (): void => {
-  onboardingStore.openWhatsNew()
-}
-const handleOnboardingTriggerHint = (hintId: ContextualHintId): void => {
-  onboardingStore.triggerHint(hintId)
-}
-const handleOnboardingScreenshotCaptured = (): void => {
-  onboardingStore.triggerHint('hint-image-redact-ocr')
-}
 const hasVisibleModalOverlay = (): boolean =>
   Array.from(document.querySelectorAll('.el-overlay')).some((overlay) => {
     const style = window.getComputedStyle(overlay)
@@ -852,21 +728,19 @@ const handleOnboardingKeydown = (e: KeyboardEvent): void => {
   if (!mod || e.altKey) return
   if (e.key === '?' || (e.shiftKey && e.key === '/')) {
     e.preventDefault()
-    onboardingStore.cheatsheetOpen ? onboardingStore.closeCheatsheet() : onboardingStore.openCheatsheet()
+    window.electron?.ipcRenderer?.send('mt::open-setting-window', 'keybindings')
     return
   }
   if (!e.shiftKey && e.key.toLowerCase() === 'k') {
     const activeEl = document.activeElement as HTMLElement | null
     if (
-      onboardingStore.cheatsheetOpen ||
-      onboardingStore.whatsNewOpen ||
       activeEl?.closest('.el-dialog, .el-overlay-dialog, [role="dialog"], [aria-modal="true"]') ||
       hasVisibleModalOverlay()
     ) {
       return
     }
     const inEditor = Boolean(activeEl?.closest('.editor-component, .cm-editor'))
-    if (!hasCurrentFile.value || onboardingStore.sandboxActive || viewMorphStore.isMainCanvasMode || !inEditor) {
+    if (!hasCurrentFile.value || viewMorphStore.isMainCanvasMode || !inEditor) {
       e.preventDefault()
       bus.emit('show-command-palette')
     }
@@ -1117,19 +991,10 @@ onMounted(async () => {
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
   bus.on('outline-studio:toggle-corkboard', handleToggleOutlineCorkboard)
-  bus.on('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
   bus.on('outline-studio:toggle-multi-read', handleToggleMultiRead)
-  bus.on('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
-  bus.on('live-links:toggle-panel', handleToggleLiveLinksPanel)
   bus.on('live-links:toggle-prompt-runner', handleTogglePromptRunner)
-  bus.on('live-links:open-whiteboard', handleOpenLiveWhiteboard)
   bus.on('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
   bus.on('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
-  bus.on('onboarding:start-sandbox', handleOnboardingStartSandbox)
-  bus.on('onboarding:open-cheatsheet', handleOnboardingOpenCheatsheet)
-  bus.on('onboarding:open-whats-new', handleOnboardingOpenWhatsNew)
-  bus.on('onboarding:trigger-hint', handleOnboardingTriggerHint)
-  bus.on('screenshot-captured', handleOnboardingScreenshotCaptured)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -1167,20 +1032,10 @@ onBeforeUnmount(() => {
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
   bus.off('outline-studio:toggle-corkboard', handleToggleOutlineCorkboard)
-  bus.off('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
   bus.off('outline-studio:toggle-multi-read', handleToggleMultiRead)
-  bus.off('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
-  bus.off('live-links:toggle-panel', handleToggleLiveLinksPanel)
   bus.off('live-links:toggle-prompt-runner', handleTogglePromptRunner)
-  bus.off('live-links:open-whiteboard', handleOpenLiveWhiteboard)
   bus.off('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
   bus.off('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
-  bus.off('onboarding:start-sandbox', handleOnboardingStartSandbox)
-  bus.off('onboarding:open-cheatsheet', handleOnboardingOpenCheatsheet)
-  bus.off('onboarding:open-whats-new', handleOnboardingOpenWhatsNew)
-  bus.off('onboarding:trigger-hint', handleOnboardingTriggerHint)
-  bus.off('screenshot-captured', handleOnboardingScreenshotCaptured)
-  clearMarkdownHintTimer()
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)

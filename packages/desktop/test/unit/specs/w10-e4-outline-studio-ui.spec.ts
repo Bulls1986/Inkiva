@@ -287,12 +287,10 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
     expect(studioStore.compiledPrintCss).toContain('margin: 30mm')
   })
 
-  it('keeps new Outline Studio Vue files free of raw CJK and hardcoded #hex colors, and syncs all 10 locales', () => {
+  it('unmounts DeliveryHubModal & OutlineIntelligenceDrawer from app.vue and keeps remaining Outline Studio Vue files clean', () => {
     const vueFiles = [
       'src/renderer/src/components/outlineStudio/MultiChapterReadBar.vue',
-      'src/renderer/src/components/outlineStudio/OutlineCorkboardModal.vue',
-      'src/renderer/src/components/outlineStudio/OutlineIntelligenceDrawer.vue',
-      'src/renderer/src/components/outlineStudio/DeliveryHubModal.vue'
+      'src/renderer/src/components/outlineStudio/OutlineCorkboardModal.vue'
     ]
     for (const rel of vueFiles) {
       const content = readFileSync(resolve(desktopRoot, rel), 'utf8')
@@ -300,6 +298,14 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
       expect(withoutVarFallback).not.toMatch(/[\u4e00-\u9fff]/)
       expect(withoutVarFallback).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     }
+
+    const appVue = readFileSync(resolve(desktopRoot, 'src/renderer/src/pages/app.vue'), 'utf8')
+    expect(appVue).not.toContain('DeliveryHubModal')
+    expect(appVue).not.toContain('delivery-hub-modal')
+    expect(appVue).not.toContain('outline-studio:open-delivery-hub')
+    expect(appVue).not.toContain('OutlineIntelligenceDrawer')
+    expect(appVue).not.toContain('outline-intelligence-drawer')
+    expect(appVue).not.toContain('outline-studio:toggle-intelligence')
 
     const locales = ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'tr']
     for (const code of locales) {
@@ -312,9 +318,7 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
         }
         outlineStudio?: Record<string, unknown>
       }
-      expect(json.commands?.file?.deliveryHub).toBeTruthy()
       expect(json.commands?.view?.outlineCorkboard).toBeTruthy()
-      expect(json.commands?.view?.outlineIntelligence).toBeTruthy()
       expect(json.commands?.view?.multiChapterRead).toBeTruthy()
       expect(json.outlineStudio).toBeTruthy()
     }

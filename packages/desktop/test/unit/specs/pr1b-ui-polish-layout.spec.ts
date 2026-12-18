@@ -263,12 +263,18 @@ describe('PR 1B UI Polish & Layout Subtraction Contracts', () => {
     expect(pluginsVue).toContain('v-if="codeRunPluginEnabled"')
   })
 
-  it('fixes PDF export dialog: single paper control, 20mm standard default margins, sole Export PDF primary CTA, and scroll padding', () => {
+  it('fixes PDF export dialog: single paper control with More/A6/B5, 20mm standard default margins, sole Export PDF primary CTA, race-free auto-preview, and scroll padding', () => {
     const exportVue = readSrc('components/exportSettings/index.vue')
     const panelVue = readSrc('components/exportSettings/PdfPreviewPanel.vue')
+    const exportOptionsTs = readSrc('components/exportSettings/exportOptions.ts')
 
     expect(exportVue).toContain('data-testid="pdf-paper-preset-more"')
     expect(exportVue).toContain('v-if="showMorePaperSelect"')
+    expect(exportVue).toContain('morePageSizeList')
+    expect(exportVue).toMatch(/更多…|More…/)
+    expect(exportOptionsTs).toContain('getMorePageSizeList')
+    expect(exportOptionsTs).toContain("'A6'")
+    expect(exportOptionsTs).toContain("'B5'")
 
     expect(exportVue).toMatch(/const pageMarginTop = ref\(20\)/)
     expect(exportVue).toMatch(/const pageMarginRight = ref\(20\)/)
@@ -277,10 +283,13 @@ describe('PR 1B UI Polish & Layout Subtraction Contracts', () => {
 
     expect(panelVue).toContain('pdf-preview-generate')
     expect(panelVue).toContain('pdf-preview-regenerate')
+    expect(panelVue).toContain('preview-skeleton-page')
     expect(exportVue).not.toContain('data-testid="pdf-preview-generate"')
     expect(exportVue).toContain('class="button-primary"')
     expect(exportVue).toContain('isPreparingPreview')
-    expect(exportVue).not.toContain('autoPreviewTimer')
+    expect(exportVue).toContain('autoPreviewTimer')
+    expect(exportVue).toContain('previewRequestSeq')
+    expect(exportVue).toContain('cancelPendingPdfPreviewRequests')
 
     expect(exportVue).toMatch(/\.print-settings-dialog--pdf\s+\.dialog-settings\s+\.el-tabs__content[\s\S]*padding:\s*0\s+12px\s+24px\s+0/)
   })

@@ -245,8 +245,6 @@
           {{ t('preflight.allPassedDesc') }}
         </p>
       </div>
-
-      <PreflightSecurityHubSection />
     </div>
   </aside>
 </template>
@@ -260,7 +258,6 @@ import type { StyleLintCategory } from '@shared/types/styleLinter'
 import { usePreflightStore } from '@/store/preflight'
 import { useStyleLinterStore } from '@/store/styleLinter'
 import { useEditorStore } from '@/store/editor'
-import PreflightSecurityHubSection from './PreflightSecurityHubSection.vue'
 
 const { t } = useI18n()
 const preflightStore = usePreflightStore()

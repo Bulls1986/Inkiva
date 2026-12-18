@@ -249,13 +249,6 @@
         </h6>
       </template>
       <template #children>
-        <bool
-          :description="t('onboarding.prefs.contextualHintsToggle')"
-          :notes="t('onboarding.prefs.contextualHintsNotes')"
-          :bool="contextualHintsEnabled"
-          data-testid="pref-contextual-hints-toggle"
-          :on-change="(value) => onboardingStore.setContextualHintsEnabled(Boolean(value))"
-        />
         <div class="onboarding-pref-reset-row">
           <el-button
             size="small"
@@ -298,7 +291,6 @@ const { t } = useI18n()
 const minimatchDocUrl = 'https://github.com/isaacs/minimatch'
 const preferenceStore = usePreferencesStore()
 const onboardingStore = useOnboardingDiscoveryStore()
-const { contextualHintsEnabled } = storeToRefs(onboardingStore)
 
 const {
   autoSave,

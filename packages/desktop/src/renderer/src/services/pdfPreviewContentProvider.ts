@@ -7,14 +7,22 @@
  * state observable instead of silent.
  */
 
-export type PdfPreviewContentProvider = (options: Record<string, unknown>) => Promise<void>
+export type PdfPreviewContentProvider = (
+  options: Record<string, unknown>,
+  isStale?: () => boolean
+) => Promise<void>
 
 let provider: PdfPreviewContentProvider | null = null
+let activeRequestSeq = 0
 
 export const setPdfPreviewContentProvider = (
   next: PdfPreviewContentProvider | null
 ): void => {
   provider = next
+}
+
+export const cancelPendingPdfPreviewRequests = (): void => {
+  activeRequestSeq += 1
 }
 
 export class PdfPreviewNotReadyError extends Error {
@@ -29,5 +37,6 @@ export const requestPdfPreviewFromEditor = async(
 ): Promise<void> => {
   const current = provider
   if (!current) throw new PdfPreviewNotReadyError()
-  await current(options)
+  const requestSeq = (activeRequestSeq += 1)
+  await current(options, () => requestSeq !== activeRequestSeq)
 }

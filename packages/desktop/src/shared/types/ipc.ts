@@ -1146,7 +1146,7 @@ export interface IpcSendChannels {
   [PERFORMANCE_EVENT_CHANNEL]: [payload: PerformanceEvent | PerformanceEvent[]]
   [PERFORMANCE_FRAME_SAMPLE_CHANNEL]: [payload: PerformanceFrameSampleBatch]
   'app-create-editor-window': [config?: unknown]
-  'app-create-settings-window': []
+  'app-create-settings-window': [category?: string]
   'app-open-directory-by-id': [windowId: number, dirPath: string]
   'app-open-file-by-id': [windowId: number, filePath: string, options?: unknown]
   'app-open-files-by-id': [windowId: number, filePaths: string[], options?: unknown]

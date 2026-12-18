@@ -487,7 +487,10 @@ test.describe('P5 page numbers in the saved PDF', () => {
       await generate(page)
 
       await expect(layoutWarning(page)).toBeVisible({ timeout: 10000 })
-      expect(await readStatus(page)).toBe('failed')
+      // Opening the dialog schedules an initial auto-preview; if it finished before the user
+      // turned on page numbers with a 5 mm margin, that prior preview is retained as 'stale',
+      // otherwise the blocked first generation settles to 'failed'. Saving is blocked in both.
+      expect(['failed', 'stale']).toContain(await readStatus(page))
       await expect(saveButton(page)).toBeDisabled()
       expect(fs.existsSync(out)).toBe(false)
     } finally {

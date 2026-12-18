@@ -27,6 +27,8 @@ const STANDARD_PAGE_MM: Record<string, { width: number, height: number }> = {
   A3: { width: 297, height: 420 },
   A4: { width: 210, height: 297 },
   A5: { width: 148, height: 210 },
+  A6: { width: 105, height: 148 },
+  B5: { width: 176, height: 250 },
   Letter: { width: 215.9, height: 279.4 },
   Legal: { width: 215.9, height: 355.6 },
   Tabloid: { width: 279.4, height: 431.8 }
