@@ -9,7 +9,10 @@ import {
   selectFastOffscreenImage,
   type FastOffscreenImageState
 } from './fast-media'
-import { FAST_GATE_REQUIRED_METRICS } from './fast-policy'
+import {
+  FAST_GATE_REQUIRED_METRICS,
+  getRequiredFastSampleCount
+} from './fast-policy'
 import {
   createFastPerformanceGateReport,
   evaluateFastPerformanceGate,
@@ -70,7 +73,9 @@ const report = (overrides: Record<string, number[]> = {}) => ({
       metric,
       {
         unit: metricUnit(metric),
-        samples: overrides[metric] ?? Array.from({ length: 20 }, () => passingValue(metric))
+        samples:
+          overrides[metric] ??
+          Array.from({ length: getRequiredFastSampleCount(metric) }, () => passingValue(metric))
       }
     ])
   )
@@ -87,7 +92,7 @@ const rawReport = () => ({
       startedAtEpochMs: 0,
       timeOriginEpochMs: 0,
       events: FAST_GATE_REQUIRED_METRICS.flatMap((metric) =>
-        Array.from({ length: 20 }, (_, index) => ({
+        Array.from({ length: getRequiredFastSampleCount(metric) }, (_, index) => ({
           name: 'metric_sample',
           metadata: {
             metric,
@@ -288,4 +293,86 @@ test('fast media probe fails closed after an offscreen load starts or decodes', 
 
   assert.deepEqual(evaluateFastOffscreenImage(started), { request: 1, decode: 0 })
   assert.deepEqual(evaluateFastOffscreenImage(decoded), { request: 1, decode: 1 })
+})
+
+test('tabs.8 fast gates require 60 samples while keeping hard latency thresholds unchanged', () => {
+  const thresholds = JSON.parse(
+    readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8')
+  ) as {
+    levels: Record<
+      string,
+      {
+        gates: Array<{
+          id: string
+          metric: string
+          statistic: string
+          operator: string
+          limit: number
+          minSamples?: number
+        }>
+      }
+    >
+  }
+  const expectedTabsGates = [
+    { id: 'fast-tabs-8-warm-switch-p95', metric: 'tabs.8.warmSwitch', statistic: 'p95', operator: 'lt', limit: 120 },
+    { id: 'fast-tabs-8-cold-switch-p95', metric: 'tabs.8.coldSwitch', statistic: 'p95', operator: 'lt', limit: 110 },
+    { id: 'fast-tabs-8-switch-p95', metric: 'tabs.8.switch', statistic: 'p95', operator: 'lt', limit: 110 },
+    { id: 'fast-tabs-8-switch-p99', metric: 'tabs.8.switch', statistic: 'p99', operator: 'lt', limit: 120 },
+    { id: 'fast-tabs-8-freeze-count', metric: 'tabs.8.freeze', statistic: 'max', operator: 'eq', limit: 0 }
+  ]
+
+  for (const level of ['P0', 'P1', 'P2', 'P3']) {
+    const gates = thresholds.levels[level]?.gates ?? []
+    for (const expected of expectedTabsGates) {
+      const actual = gates.find((gate) => gate.id === expected.id)
+      assert.ok(actual, `${level} is missing gate ${expected.id}`)
+      assert.equal(actual.metric, expected.metric)
+      assert.equal(actual.statistic, expected.statistic)
+      assert.equal(actual.operator, expected.operator)
+      assert.equal(actual.limit, expected.limit)
+      assert.equal(actual.minSamples, 60, `${level}.${expected.id} must enforce minSamples=60`)
+    }
+  }
+})
+
+test('fast runner rejects 20-sample tabs.8 series and tolerates a single tail spike at 60 samples', () => {
+  const tabSamples = (value: number) =>
+    Array.from({ length: getRequiredFastSampleCount('tabs.8.switch') }, () => value)
+
+  const baseOverrides = {
+    'tabs.8.warmSwitch': tabSamples(50),
+    'tabs.8.coldSwitch': tabSamples(50),
+    'tabs.8.switch': tabSamples(50),
+    'tabs.8.freeze': tabSamples(0)
+  }
+
+  const underSampled = evaluateFastPerformanceGate(
+    report({
+      ...baseOverrides,
+      'tabs.8.switch': Array.from({ length: 20 }, () => 50),
+      'tabs.8.coldSwitch': Array.from({ length: 20 }, () => 50)
+    })
+  )
+  assert.equal(underSampled.passed, false)
+  assert.equal(
+    underSampled.failures.some(
+      (failure) => failure.code === 'insufficient-samples' && failure.metric === 'tabs.8.switch'
+    ),
+    true
+  )
+  assert.equal(
+    underSampled.failures.some(
+      (failure) => failure.code === 'insufficient-samples' && failure.metric === 'tabs.8.coldSwitch'
+    ),
+    true
+  )
+
+  const singleSpikeAt60 = evaluateFastPerformanceGate(
+    report({
+      ...baseOverrides,
+      'tabs.8.switch': Array.from({ length: 59 }, () => 50).concat(150),
+      'tabs.8.coldSwitch': Array.from({ length: 59 }, () => 50).concat(150)
+    })
+  )
+  assert.equal(singleSpikeAt60.passed, true)
 })
