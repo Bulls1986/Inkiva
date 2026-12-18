@@ -101,6 +101,12 @@ export interface IUserPreferences {
   languagetoolEndpoint?: string
   languagetoolLanguage?: string
   languagetoolIgnoredRules?: string[]
+  styleLinterPluginEnabled?: boolean
+  styleLinterIgnoredItems?: string[]
+  blogPublishPluginEnabled?: boolean
+  blogPublishPlatform?: 'ghost' | 'devto' | 'hashnode' | 'github-gist'
+  blogPublishEndpoint?: string
+  blogPublishHashnodePubId?: string
   codeRunPluginEnabled?: boolean
   codeRunTimeoutSeconds?: number
   codeRunMaxOutputKb?: number

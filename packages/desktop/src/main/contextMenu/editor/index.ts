@@ -4,6 +4,7 @@ import {
   getCOPY,
   getPASTE,
   getCopyAsSubmenu,
+  getCopyForPlatformSubmenu,
   getTextTransformSubmenu,
   getPasteAsPlainText,
   SEPARATOR,
@@ -50,6 +51,7 @@ const getContextItems = (): MenuItemConstructorOptions[] => [
   getCUT(),
   getCOPY(),
   getCopyAsSubmenu(),
+  getCopyForPlatformSubmenu(),
   getTextTransformSubmenu(),
   SEPARATOR,
   getPASTE(),
@@ -106,16 +108,22 @@ export const showEditorContextMenu = (
     const contextItems = getContextItems()
     const copyAsItem = contextItems[5]
     const copyAsSubmenu = Array.isArray(copyAsItem?.submenu) ? copyAsItem.submenu : []
-    const transformItem = contextItems[6]
+    const copyForPlatformItem = contextItems[6]
+    const copyForPlatformSubmenu = Array.isArray(copyForPlatformItem?.submenu)
+      ? copyForPlatformItem.submenu
+      : []
+    const transformItem = contextItems[7]
     const transformSubmenu = Array.isArray(transformItem?.submenu) ? transformItem.submenu : []
     const copyItems = [
       contextItems[3],
       contextItems[4],
       copyAsItem,
       ...copyAsSubmenu,
+      copyForPlatformItem,
+      ...copyForPlatformSubmenu,
       transformItem,
       ...transformSubmenu
-    ] // CUT, COPY, COPY_AS + TRANSFORM_TEXT submenus + items
+    ] // CUT, COPY, COPY_AS + COPY_FOR_PLATFORM + TRANSFORM_TEXT submenus + items
     copyItems.forEach((item) => {
       if (item) item.enabled = canCopy
     })

@@ -136,6 +136,14 @@ import {
   type TypstPdfExportRequest
 } from '@shared/types/typstExport'
 import {
+  PUBLISH_COPY_CHANNELS,
+  toPlainBlogDraftPushRequest,
+  toPlainRichClipboardRequest,
+  type BlogDraftPushRequest,
+  type BlogPublishPlatform,
+  type RichClipboardWriteRequest
+} from '@shared/types/publishCopy'
+import {
   LIGHTBOX_REDACT_CHANNELS,
   toPlainLightboxRedactClearTabRequest,
   toPlainLightboxRedactOverwriteRequest,
@@ -452,6 +460,8 @@ const shellAPI = {
 
 const clipboardAPI = {
   writeText: (text: string) => send('mt::clipboard::write-text', text),
+  writeRich: (request: RichClipboardWriteRequest) =>
+    invoke(PUBLISH_COPY_CHANNELS.writeRichClipboard, toPlainRichClipboardRequest(request)),
   readText: () => invoke('mt::clipboard::read-text'),
   guessFilePath: () => invoke('mt::clipboard::guess-file-path')
 }
@@ -975,6 +985,17 @@ const typstExportAPI = {
     invoke(TYPST_EXPORT_CHANNELS.exportPdf, toPlainTypstPdfExportRequest(request))
 }
 
+const blogPublishAPI = {
+  saveToken: (platform: BlogPublishPlatform, token: string) =>
+    invoke(PUBLISH_COPY_CHANNELS.saveDraftToken, { platform, token }),
+  clearToken: (platform: BlogPublishPlatform) =>
+    invoke(PUBLISH_COPY_CHANNELS.clearDraftToken, { platform }),
+  getTokenStatus: (platform: BlogPublishPlatform) =>
+    invoke(PUBLISH_COPY_CHANNELS.getDraftTokenStatus, { platform }),
+  pushDraft: (request: BlogDraftPushRequest) =>
+    invoke(PUBLISH_COPY_CHANNELS.pushDraft, toPlainBlogDraftPushRequest(request))
+}
+
 const lightboxRedactAPI = {
   overwrite: (request: LightboxRedactOverwriteRequest) =>
     invoke(LIGHTBOX_REDACT_CHANNELS.overwrite, toPlainLightboxRedactOverwriteRequest(request)),
@@ -1158,6 +1179,7 @@ exposeBridgeEntries(
     ['inlineReview', inlineReviewAPI],
     ['markdownEmbed', markdownEmbedAPI],
     ['typstExport', typstExportAPI],
+    ['blogPublish', blogPublishAPI],
     ['lightboxRedact', lightboxRedactAPI],
     ['codeRun', codeRunAPI],
     ['liveLinks', liveLinksAPI],

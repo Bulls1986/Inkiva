@@ -72,6 +72,7 @@ import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGua
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
 import { setWebClipperContext } from '../webClipper/webClipperService'
 import { setLanguageToolContext } from '../ipc/languagetool'
+import { setPublishCopyContext } from '../ipc/publishCopy'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -1282,6 +1283,12 @@ class App {
         Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
       getPluginEnabled: () =>
         Boolean(this._accessor.preferences.getItem<boolean>('languagetoolPluginEnabled'))
+    })
+    setPublishCopyContext({
+      getBlockRemoteImages: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blockRemoteImages')),
+      getBlogPluginEnabled: () =>
+        Boolean(this._accessor.preferences.getItem<boolean>('blogPublishPluginEnabled'))
     })
     setCodeRunContext({
       getPluginEnabled: () =>

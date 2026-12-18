@@ -64,15 +64,66 @@
       </div>
     </header>
 
+    <div
+      class="pf-style-bar"
+      data-testid="preflight-style-bar"
+    >
+      <div class="pf-style-row">
+        <div class="pf-style-meta">
+          <span class="pf-style-label">{{ t('styleLinter.title') }}</span>
+          <span class="pf-offline-pill">{{ t('styleLinter.offlineBadge') }}</span>
+        </div>
+        <button
+          type="button"
+          class="pf-toggle-btn"
+          :class="{ 'is-enabled': styleEnabled }"
+          data-testid="preflight-style-toggle-btn"
+          :aria-pressed="styleEnabled"
+          @click="handleToggleStyleLinter"
+        >
+          {{ styleEnabled ? t('styleLinter.disableBtn') : t('styleLinter.enableBtn') }}
+        </button>
+      </div>
+
+      <div
+        v-if="styleEnabled"
+        class="pf-style-filters"
+        role="tablist"
+        :aria-label="t('styleLinter.title')"
+      >
+        <button
+          v-for="tab in styleCategoryTabs"
+          :key="tab.value"
+          type="button"
+          role="tab"
+          class="pf-filter-chip"
+          :class="{ 'is-active': styleFilterCategory === tab.value }"
+          :aria-selected="styleFilterCategory === tab.value"
+          @click="styleLinterStore.setFilterCategory(tab.value)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <div
+        v-if="isReadOnly"
+        class="pf-readonly-hint"
+        data-testid="preflight-readonly-hint"
+      >
+        {{ t('preflight.readOnlyHint') }}
+      </div>
+    </div>
+
     <div class="pf-list">
       <template v-if="errorCount > 0">
         <div class="pf-group-title">
-          {{ t('preflight.group.errors') }}
+          <span>{{ t('preflight.group.errors') }}</span>
+          <span class="pf-badge-err tabular-nums">{{ errorCount }}</span>
         </div>
         <div
           v-for="issue in report.errors"
           :key="issue.id"
-          class="pf-item"
+          class="pf-item is-error"
           data-testid="preflight-issue-item"
           role="button"
           tabindex="0"
@@ -92,6 +143,25 @@
           <div class="pf-item-desc">
             {{ issueDescription(issue) }}
           </div>
+          <div
+            v-if="issue.maskedPreview"
+            class="pf-item-preview tabular-nums"
+          >
+            {{ issue.maskedPreview }}
+          </div>
+          <div
+            v-if="(issue.ruleId === 'sensitive-secret' || issue.ruleId === 'sensitive-pii') && !isReadOnly"
+            class="pf-item-actions"
+          >
+            <button
+              type="button"
+              class="pf-danger-btn"
+              data-testid="preflight-redact-btn"
+              @click.stop="handleRedactOne(issue)"
+            >
+              {{ t('preflight.redactOne') }}
+            </button>
+          </div>
         </div>
       </template>
 
@@ -100,7 +170,8 @@
           class="pf-group-title"
           :class="{ 'has-gap': errorCount > 0 }"
         >
-          {{ t('preflight.group.warnings') }}
+          <span>{{ t('preflight.group.warnings') }}</span>
+          <span class="pf-badge-warn tabular-nums">{{ warningCount }}</span>
         </div>
         <div
           v-for="issue in report.warnings"
@@ -115,7 +186,8 @@
           <div class="pf-item-top">
             <span class="pf-item-title">
               <span
-                class="pf-sev-dot is-warning"
+                class="pf-sev-dot"
+                :class="styleDotClass(issue)"
                 aria-hidden="true"
               />
               <span>{{ issueTitle(issue) }}</span>
@@ -126,16 +198,32 @@
             {{ issueDescription(issue) }}
           </div>
           <div
-            v-if="issue.fixable && !isReadOnly"
+            v-if="isStyleIssue(issue) && issue.suggestion"
+            class="pf-item-suggestion"
+          >
+            {{ issue.suggestion }}
+          </div>
+          <div
+            v-if="(issue.fixable && !isReadOnly) || (isStyleIssue(issue) && issue.ignoreKey)"
             class="pf-item-actions"
           >
             <button
+              v-if="issue.fixable && !isReadOnly"
               type="button"
               class="pf-fix-btn"
               data-testid="preflight-quick-fix-btn"
               @click.stop="handleQuickFix(issue)"
             >
               ✦ {{ quickFixLabel(issue) }}
+            </button>
+            <button
+              v-if="isStyleIssue(issue) && issue.ignoreKey"
+              type="button"
+              class="pf-ignore-btn"
+              data-testid="preflight-style-ignore-btn"
+              @click.stop="handleIgnoreStyle(issue)"
+            >
+              {{ t('styleLinter.ignoreItem') }}
             </button>
           </div>
         </div>
@@ -168,16 +256,42 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import type { PreflightIssue } from '@shared/types/preflight'
+import type { StyleLintCategory } from '@shared/types/styleLinter'
 import { usePreflightStore } from '@/store/preflight'
+import { useStyleLinterStore } from '@/store/styleLinter'
 import { useEditorStore } from '@/store/editor'
 import PreflightSecurityHubSection from './PreflightSecurityHubSection.vue'
 
 const { t } = useI18n()
 const preflightStore = usePreflightStore()
+const styleLinterStore = useStyleLinterStore()
 const editorStore = useEditorStore()
 
 const { checking, report, allPassed, errorCount, warningCount, fixableCount } = storeToRefs(preflightStore)
+const {
+  enabled: styleEnabled,
+  filterCategory: styleFilterCategory,
+  stats: styleStats
+} = storeToRefs(styleLinterStore)
 const isReadOnly = computed(() => Boolean(editorStore.currentFile?.isReadOnly))
+
+const styleCategoryTabs = computed<Array<{ value: 'all' | StyleLintCategory; label: string }>>(() => [
+  { value: 'all', label: `${t('styleLinter.all')} (${styleStats.value.total})` },
+  { value: 'long-sentence', label: `${t('styleLinter.categories.longSentence')} (${styleStats.value.longSentence})` },
+  { value: 'repetition', label: `${t('styleLinter.categories.repetition')} (${styleStats.value.repetition})` },
+  { value: 'ai-ism', label: `${t('styleLinter.categories.aiIsm')} (${styleStats.value.aiIsm})` }
+])
+
+const isStyleIssue = (issue: PreflightIssue): boolean =>
+  issue.ruleId === 'style-long-sentence' ||
+  issue.ruleId === 'style-repetition' ||
+  issue.ruleId === 'style-ai-ism'
+
+const styleDotClass = (issue: PreflightIssue): string => {
+  if (issue.ruleId === 'style-long-sentence') return 'is-info'
+  if (issue.ruleId === 'style-ai-ism') return 'is-important'
+  return 'is-warning'
+}
 
 const issueTitle = (issue: PreflightIssue): string => {
   switch (issue.ruleId) {
@@ -204,14 +318,22 @@ const issueTitle = (issue: PreflightIssue): string => {
       return t('preflight.rules.mixedListMarkersTitle')
     case 'trailing-whitespace':
       return t('preflight.rules.trailingWhitespaceTitle')
+    case 'style-long-sentence':
+      return t('styleLinter.categories.longSentence')
+    case 'style-repetition':
+      return t('styleLinter.categories.repetition')
+    case 'style-ai-ism':
+      return t('styleLinter.categories.aiIsm')
     case 'unlocalized-remote-image':
-      return issue.message || issue.target || 'Unlocalized Remote Image'
+      return t('preflight.rules.unlocalizedRemoteImageTitle')
     case 'sensitive-secret':
+      return t('preflight.rules.sensitiveSecretTitle')
     case 'sensitive-pii':
-      return issue.message || 'Sensitive Content Detected'
+      return t('preflight.rules.sensitivePiiTitle')
     case 'glossary-term':
+      return t('preflight.rules.glossaryTermTitle')
     case 'glossary-cjk-spacing':
-      return issue.message || issue.target || 'Glossary Consistency'
+      return t('preflight.rules.glossaryCjkTitle')
   }
 }
 
@@ -242,6 +364,10 @@ const issueDescription = (issue: PreflightIssue): string => {
       })
     case 'trailing-whitespace':
       return t('preflight.rules.trailingWhitespaceDesc')
+    case 'style-long-sentence':
+    case 'style-repetition':
+    case 'style-ai-ism':
+      return issue.message || issue.suggestion || ''
     case 'unlocalized-remote-image':
     case 'sensitive-secret':
     case 'sensitive-pii':
@@ -265,11 +391,26 @@ const handleRefresh = (): void => {
 }
 
 const handleQuickFix = (issue: PreflightIssue): void => {
+  if (isReadOnly.value) return
   preflightStore.applyQuickFix(issue).catch(() => undefined)
 }
 
 const handleFixAll = (): void => {
+  if (isReadOnly.value) return
   preflightStore.applyAllQuickFixes().catch(() => undefined)
+}
+
+const handleRedactOne = (issue: PreflightIssue): void => {
+  if (isReadOnly.value) return
+  preflightStore.applySensitiveRedactionAction([issue.id]).catch(() => undefined)
+}
+
+const handleToggleStyleLinter = (): void => {
+  styleLinterStore.toggleEnabled().catch(() => undefined)
+}
+
+const handleIgnoreStyle = (issue: PreflightIssue): void => {
+  preflightStore.ignoreStyleIssue(issue).catch(() => undefined)
 }
 
 const handleKeydown = (event: KeyboardEvent): void => {
@@ -400,9 +541,107 @@ onBeforeUnmount(() => {
 
 .pf-icon-btn:focus-visible,
 .pf-item:focus-visible,
-.pf-fix-btn:focus-visible {
+.pf-fix-btn:focus-visible,
+.pf-ignore-btn:focus-visible,
+.pf-toggle-btn:focus-visible,
+.pf-danger-btn:focus-visible,
+.pf-filter-chip:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+.pf-style-bar {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pf-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pf-style-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pf-style-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pf-offline-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+.pf-toggle-btn {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pf-toggle-btn.is-enabled {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-focus);
+  color: var(--color-accent-text);
+}
+
+.pf-style-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pf-filter-chip {
+  appearance: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.pf-filter-chip.is-active {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-focus);
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+.pf-readonly-hint {
+  font-size: 11px;
+  color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
 }
 
 .pf-list {
@@ -415,10 +654,12 @@ onBeforeUnmount(() => {
 }
 
 .pf-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-tertiary);
-  text-transform: uppercase;
   padding: 2px 4px;
 }
 
@@ -435,6 +676,10 @@ onBeforeUnmount(() => {
   transition:
     background-color var(--motion-fast) ease,
     border-color var(--motion-fast) ease;
+}
+
+.pf-item.is-error {
+  border-left: 3px solid var(--color-danger);
 }
 
 .pf-item:hover {
@@ -474,6 +719,14 @@ onBeforeUnmount(() => {
   background: var(--color-warning);
 }
 
+.pf-sev-dot.is-info {
+  background: var(--color-info);
+}
+
+.pf-sev-dot.is-important {
+  background: var(--color-important);
+}
+
 .pf-item-line {
   font-family: var(--font-family-mono, monospace);
   font-size: 11px;
@@ -489,10 +742,25 @@ onBeforeUnmount(() => {
   word-break: break-word;
 }
 
+.pf-item-suggestion {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.pf-item-preview {
+  margin-top: 4px;
+  font-family: var(--font-family-mono, monospace);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 .pf-item-actions {
   margin-top: 7px;
   display: flex;
   justify-content: flex-end;
+  gap: 6px;
 }
 
 .pf-fix-btn {
@@ -512,6 +780,38 @@ onBeforeUnmount(() => {
 
 .pf-fix-btn:hover {
   background: var(--surface-selected);
+}
+
+.pf-danger-btn {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger);
+  color: var(--capsule-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pf-ignore-btn {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pf-ignore-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .pf-all-pass {

@@ -284,6 +284,226 @@
 
     <section
       class="plugin-card"
+      data-testid="style-linter-plugin-card"
+    >
+      <div class="plugin-row">
+        <div class="plugin-meta">
+          <div class="plugin-title-row">
+            <span class="plugin-title">{{ t('styleLinter.settings.title') }}</span>
+            <span
+              class="style-linter-offline-pill"
+              data-testid="style-linter-settings-offline-badge"
+            >
+              {{ t('styleLinter.offlineBadge') }}
+            </span>
+          </div>
+          <div class="plugin-subtitle">
+            {{ t('styleLinter.settings.subtitle') }}
+          </div>
+        </div>
+        <el-switch
+          :model-value="styleLinterPluginEnabled"
+          data-testid="style-linter-plugin-toggle"
+          @change="onToggleStyleLinterEnabled"
+        />
+      </div>
+
+      <div
+        v-if="styleIgnoredList.length > 0"
+        class="lt-ignored-rules style-linter-ignored"
+      >
+        <div class="lt-ignored-header">
+          <span>{{ t('styleLinter.settings.ignoredTitle') }} ({{ styleIgnoredList.length }})</span>
+          <button
+            type="button"
+            class="lt-link-btn"
+            :disabled="!styleLinterPluginEnabled"
+            @click="handleClearStyleIgnored"
+          >
+            {{ t('styleLinter.settings.clearIgnored') }}
+          </button>
+        </div>
+        <div class="lt-ignored-chips">
+          <span
+            v-for="key in styleIgnoredList"
+            :key="key"
+            class="lt-ignored-chip"
+          >
+            <span>{{ key }}</span>
+            <button
+              type="button"
+              class="lt-ignored-remove"
+              :disabled="!styleLinterPluginEnabled"
+              :aria-label="t('styleLinter.settings.restoreItem')"
+              @click="handleRestoreStyleIgnored(key)"
+            >
+              ×
+            </button>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="plugin-card"
+      data-testid="blog-publish-plugin-card"
+    >
+      <div class="plugin-row">
+        <div class="plugin-meta">
+          <div class="plugin-title">
+            {{ t('preferences.plugins.blogPublish.enableTitle') }}
+          </div>
+          <div class="plugin-subtitle">
+            {{ t('preferences.plugins.blogPublish.enableSubtitle') }}
+          </div>
+        </div>
+        <el-switch
+          :model-value="blogPublishPluginEnabled"
+          data-testid="blog-publish-plugin-toggle"
+          @change="onToggleBlogPublishEnabled"
+        />
+      </div>
+
+      <div
+        class="plugin-fields"
+        :class="{ 'is-disabled': !blogPublishPluginEnabled }"
+        :aria-disabled="!blogPublishPluginEnabled"
+        data-testid="blog-publish-plugin-fields"
+      >
+        <div
+          v-if="blockRemoteImages"
+          class="lt-offline-warning"
+          role="alert"
+          data-testid="blog-publish-offline-warning"
+        >
+          {{ t('preferences.plugins.blogPublish.offlineBlockedWarning') }}
+        </div>
+
+        <div class="form-field">
+          <label for="blog-publish-platform-select">
+            {{ t('preferences.plugins.blogPublish.platformLabel') }}
+          </label>
+          <select
+            id="blog-publish-platform-select"
+            :value="activeBlogPlatform"
+            class="lt-select-input"
+            :disabled="!blogPublishPluginEnabled"
+            data-testid="blog-publish-platform-select"
+            @change="onChangeBlogPlatform"
+          >
+            <option value="devto">Dev.to / Forem</option>
+            <option value="ghost">Ghost Admin API</option>
+            <option value="hashnode">Hashnode</option>
+            <option value="github-gist">GitHub Gist (Secret Draft)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="blog-publish-endpoint-input">
+            {{ t('preferences.plugins.blogPublish.endpointLabel') }}
+          </label>
+          <input
+            id="blog-publish-endpoint-input"
+            v-model="blogEndpointDraft"
+            type="url"
+            class="lt-text-input"
+            :disabled="!blogPublishPluginEnabled"
+            :placeholder="BLOG_PUBLISH_DEFAULT_ENDPOINTS[activeBlogPlatform]"
+            data-testid="blog-publish-endpoint-input"
+            @blur="commitBlogEndpoint"
+            @keydown.enter="commitBlogEndpoint"
+          >
+        </div>
+
+        <div
+          v-if="activeBlogPlatform === 'hashnode'"
+          class="form-field"
+        >
+          <label for="blog-publish-pubid-input">
+            {{ t('preferences.plugins.blogPublish.hashnodePubIdLabel') }}
+          </label>
+          <input
+            id="blog-publish-pubid-input"
+            v-model="blogPubIdDraft"
+            type="text"
+            class="lt-text-input"
+            :disabled="!blogPublishPluginEnabled"
+            data-testid="blog-publish-pubid-input"
+            @blur="commitBlogPubId"
+            @keydown.enter="commitBlogPubId"
+          >
+        </div>
+
+        <div class="form-field">
+          <div class="field-label-row">
+            <label for="blog-publish-token-input">
+              {{ t('preferences.plugins.blogPublish.tokenLabel') }}
+            </label>
+            <span
+              class="library-count-pill"
+              :class="{ 'is-error': !blogTokenStatus.encryptedWithSafeStorage }"
+              data-testid="blog-publish-token-status"
+            >
+              {{ blogTokenStatusText }}
+            </span>
+          </div>
+          <div class="input-row">
+            <input
+              id="blog-publish-token-input"
+              v-model="blogTokenDraft"
+              :type="showBlogToken ? 'text' : 'password'"
+              class="lt-text-input"
+              :disabled="!blogPublishPluginEnabled"
+              :placeholder="t('preferences.plugins.blogPublish.tokenPlaceholder')"
+              autocomplete="off"
+              data-testid="blog-publish-token-input"
+            >
+            <button
+              type="button"
+              class="lt-test-btn"
+              :disabled="!blogPublishPluginEnabled"
+              data-testid="blog-publish-token-reveal-btn"
+              @click="showBlogToken = !showBlogToken"
+            >
+              {{ showBlogToken ? t('preferences.plugins.blogPublish.hideToken') : t('preferences.plugins.blogPublish.showToken') }}
+            </button>
+            <button
+              type="button"
+              class="lt-test-btn"
+              :disabled="!blogPublishPluginEnabled || !blogTokenDraft.trim()"
+              data-testid="blog-publish-token-save-btn"
+              @click="saveBlogToken"
+            >
+              {{ t('preferences.plugins.blogPublish.saveToken') }}
+            </button>
+            <button
+              v-if="blogTokenStatus.configured"
+              type="button"
+              class="lt-test-btn"
+              :disabled="!blogPublishPluginEnabled"
+              data-testid="blog-publish-token-clear-btn"
+              @click="clearBlogToken"
+            >
+              {{ t('preferences.plugins.blogPublish.clearToken') }}
+            </button>
+          </div>
+          <div class="export-linkage-hint" data-testid="blog-publish-safestorage-hint">
+            {{ t('preferences.plugins.blogPublish.safeStorageNote') }}
+          </div>
+          <div
+            v-if="blogTokenMessage"
+            class="lt-connection-status"
+            :class="blogTokenMessageOk ? 'is-ok' : 'is-error'"
+            data-testid="blog-publish-token-message"
+          >
+            {{ blogTokenMessage }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="plugin-card"
       data-testid="code-run-plugin-card"
     >
       <div class="plugin-row">
@@ -376,6 +596,11 @@ import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { LANGUAGETOOL_DEFAULT_ENDPOINT } from '@shared/types/languagetool'
+import {
+  BLOG_PUBLISH_DEFAULT_ENDPOINTS,
+  type BlogPublishPlatform,
+  type BlogTokenStatus
+} from '@shared/types/publishCopy'
 import { useCitationStore } from '@/store/citation'
 import { useCodeRunStore } from '@/store/codeRun'
 import { usePreferencesStore } from '@/store/preferences'
@@ -399,7 +624,13 @@ const {
   languagetoolEndpoint,
   languagetoolLanguage,
   languagetoolIgnoredRules,
+  styleLinterPluginEnabled,
+  styleLinterIgnoredItems,
   blockRemoteImages,
+  blogPublishPluginEnabled: rawBlogPublishPluginEnabled,
+  blogPublishPlatform,
+  blogPublishEndpoint,
+  blogPublishHashnodePubId,
   codeRunPluginEnabled,
   codeRunTimeoutSeconds,
   codeRunMaxOutputKb
@@ -622,6 +853,163 @@ function handleClearIgnoredRules (): void {
     .catch(() => {})
 }
 
+const styleIgnoredList = computed(() =>
+  Array.isArray(styleLinterIgnoredItems.value) ? styleLinterIgnoredItems.value : []
+)
+
+function onToggleStyleLinterEnabled (value: string | number | boolean): void {
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'styleLinterPluginEnabled',
+      value: Boolean(value)
+    })
+    .catch(() => undefined)
+}
+
+function handleRestoreStyleIgnored (itemKey: string): void {
+  const next = styleIgnoredList.value.filter((k) => k !== itemKey)
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'styleLinterIgnoredItems',
+      value: next
+    })
+    .catch(() => undefined)
+}
+
+function handleClearStyleIgnored (): void {
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'styleLinterIgnoredItems',
+      value: []
+    })
+    .catch(() => undefined)
+}
+
+const blogPublishPluginEnabled = computed(() => Boolean(rawBlogPublishPluginEnabled?.value))
+const activeBlogPlatform = computed<BlogPublishPlatform>(
+  () => (blogPublishPlatform?.value as BlogPublishPlatform | undefined) || 'devto'
+)
+const blogEndpointDraft = ref(
+  blogPublishEndpoint?.value || BLOG_PUBLISH_DEFAULT_ENDPOINTS[activeBlogPlatform.value]
+)
+const blogPubIdDraft = ref(blogPublishHashnodePubId?.value || '')
+const blogTokenDraft = ref('')
+const showBlogToken = ref(false)
+const blogTokenMessage = ref('')
+const blogTokenMessageOk = ref(true)
+const blogTokenStatus = ref<BlogTokenStatus>({
+  configured: false,
+  encryptedWithSafeStorage: true,
+  storageBackend: ''
+})
+
+async function refreshBlogTokenStatus (): Promise<void> {
+  if (!window.blogPublish?.getTokenStatus) return
+  try {
+    blogTokenStatus.value = await window.blogPublish.getTokenStatus(activeBlogPlatform.value)
+  } catch {
+    // Keep last known status
+  }
+}
+
+watch(
+  activeBlogPlatform,
+  (platform) => {
+    const stored = (blogPublishEndpoint?.value || '').trim()
+    blogEndpointDraft.value = stored || BLOG_PUBLISH_DEFAULT_ENDPOINTS[platform]
+    blogTokenMessage.value = ''
+    refreshBlogTokenStatus().catch(() => undefined)
+  },
+  { immediate: true }
+)
+
+watch(
+  () => blogPublishEndpoint?.value,
+  (val) => {
+    if (typeof val === 'string' && val.trim()) {
+      blogEndpointDraft.value = val.trim()
+    }
+  }
+)
+
+watch(
+  () => blogPublishHashnodePubId?.value,
+  (val) => {
+    blogPubIdDraft.value = val || ''
+  }
+)
+
+const blogTokenStatusText = computed(() => {
+  if (!blogTokenStatus.value.encryptedWithSafeStorage) {
+    return t('preferences.plugins.blogPublish.safeStorageUnavailable')
+  }
+  if (blogTokenStatus.value.configured) {
+    return t('preferences.plugins.blogPublish.tokenEncryptedReady', {
+      hint: blogTokenStatus.value.maskedHint ?? '••••'
+    })
+  }
+  return t('preferences.plugins.blogPublish.tokenNotConfigured')
+})
+
+function onToggleBlogPublishEnabled (value: string | number | boolean): void {
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({
+      type: 'blogPublishPluginEnabled',
+      value: Boolean(value)
+    })
+    .catch(() => undefined)
+}
+
+function onChangeBlogPlatform (event: Event): void {
+  const nextPlatform = ((event.target as HTMLSelectElement).value || 'devto') as BlogPublishPlatform
+  const nextDefault = BLOG_PUBLISH_DEFAULT_ENDPOINTS[nextPlatform]
+  blogEndpointDraft.value = nextDefault
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({ type: 'blogPublishPlatform', value: nextPlatform })
+    .catch(() => undefined)
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({ type: 'blogPublishEndpoint', value: nextDefault })
+    .catch(() => undefined)
+}
+
+function commitBlogEndpoint (): void {
+  const normalized = blogEndpointDraft.value.trim() || BLOG_PUBLISH_DEFAULT_ENDPOINTS[activeBlogPlatform.value]
+  blogEndpointDraft.value = normalized
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({ type: 'blogPublishEndpoint', value: normalized })
+    .catch(() => undefined)
+}
+
+function commitBlogPubId (): void {
+  const normalized = blogPubIdDraft.value.trim()
+  blogPubIdDraft.value = normalized
+  preferenceStore
+    .SET_SINGLE_PREFERENCE({ type: 'blogPublishHashnodePubId', value: normalized })
+    .catch(() => undefined)
+}
+
+async function saveBlogToken (): Promise<void> {
+  if (!window.blogPublish?.saveToken || !blogTokenDraft.value.trim()) return
+  const res = await window.blogPublish.saveToken(activeBlogPlatform.value, blogTokenDraft.value.trim())
+  blogTokenDraft.value = ''
+  showBlogToken.value = false
+  if (res.ok) {
+    blogTokenMessageOk.value = true
+    blogTokenMessage.value = t('preferences.plugins.blogPublish.tokenSaved')
+  } else {
+    blogTokenMessageOk.value = false
+    blogTokenMessage.value = res.error || t('preferences.plugins.blogPublish.tokenSaveFailed')
+  }
+  await refreshBlogTokenStatus()
+}
+
+async function clearBlogToken (): Promise<void> {
+  if (!window.blogPublish?.clearToken) return
+  await window.blogPublish.clearToken(activeBlogPlatform.value)
+  blogTokenMessageOk.value = true
+  blogTokenMessage.value = t('preferences.plugins.blogPublish.tokenCleared')
+  await refreshBlogTokenStatus()
+}
 const codeRunTimeoutDraft = ref(clampCodeRunTimeoutSeconds(codeRunTimeoutSeconds.value))
 const codeRunMaxOutputDraft = ref(clampCodeRunMaxOutputKb(codeRunMaxOutputKb.value))
 
@@ -986,6 +1374,26 @@ function commitCodeRunMaxOutput (): void {
   cursor: pointer;
   padding: 0 2px;
   font-size: 13px;
+}
+
+.plugin-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.style-linter-offline-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.style-linter-ignored {
+  margin-top: 12px;
 }
 
 .code-run-safety-card {

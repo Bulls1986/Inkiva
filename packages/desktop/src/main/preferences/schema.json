@@ -594,6 +594,45 @@
     },
     "default": []
   },
+  "styleLinterPluginEnabled": {
+    "description": "Plugins--Enable 100% offline style and AI-ism linter plugin.",
+    "type": "boolean",
+    "default": false
+  },
+  "styleLinterIgnoredItems": {
+    "description": "Plugins--Ignored offline style linter rules and phrase keys.--internal",
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "default": []
+  },
+  "blogPublishPluginEnabled": {
+    "description": "Plugins--Enable the optional @inkiva/kernel blog draft publishing plugin.",
+    "type": "boolean",
+    "default": false
+  },
+  "blogPublishPlatform": {
+    "description": "Plugins--Target platform for optional blog draft publishing.",
+    "type": "string",
+    "enum": [
+      "ghost",
+      "devto",
+      "hashnode",
+      "github-gist"
+    ],
+    "default": "devto"
+  },
+  "blogPublishEndpoint": {
+    "description": "Plugins--HTTPS API endpoint for optional blog draft publishing.",
+    "type": "string",
+    "default": "https://dev.to/api/articles"
+  },
+  "blogPublishHashnodePubId": {
+    "description": "Plugins--Optional Hashnode Publication ID for draft publishing.",
+    "type": "string",
+    "default": ""
+  },
   "codeRunPluginEnabled": {
     "description": "Plugins--Enable optional executable code blocks plugin (manual Run only).",
     "type": "boolean",

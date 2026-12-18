@@ -43,6 +43,7 @@ import { registerLanguageToolHandlers } from './languagetool'
 import { registerEmbedHandlers } from './embed'
 import { registerTypstExportHandlers } from './typstExport'
 import { registerEncryptionHandlers } from './encryption'
+import { registerPublishCopyHandlers } from './publishCopy'
 import { registerLightboxRedactHandlers } from './lightboxRedact'
 import { registerCodeRunHandlers } from './codeRun'
 import { registerLiveLinksHandlers } from './liveLinks'
@@ -98,6 +99,7 @@ export const registerSandboxIpcHandlers = (): void => {
   registerEmbedHandlers()
   registerTypstExportHandlers()
   registerEncryptionHandlers()
+  registerPublishCopyHandlers()
   registerLightboxRedactHandlers()
   registerCodeRunHandlers()
   registerLiveLinksHandlers()
