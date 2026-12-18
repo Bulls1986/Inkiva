@@ -173,6 +173,58 @@ describe('Package B: Desktop hotpath complexity & regression suite', () => {
     )
     expect(diagVue).toContain('sliceSortedLineRange')
     expect(styleVue).toContain('sliceSortedLineRange')
+    expect(diagVue).toContain('buildPrefixMaxEndLines')
+    expect(styleVue).toContain('buildPrefixMaxEndLines')
+    expect(diagVue).toContain('diag.endLine < visibleWindow.minLine')
+    expect(styleVue).toContain('issueEndLine < visibleWindow.minLine')
+  })
+
+  it('P0-3: sliceSortedLineRange with buildPrefixMaxEndLines preserves long spanning/nested items across non-monotonic endLines', () => {
+    const layoutMod = gitGutterLayout as unknown as {
+      buildPrefixMaxEndLines?: <T>(
+        items: readonly T[],
+        getEndLine: (item: T) => number
+      ) => number[]
+      sliceSortedLineRange: <T>(
+        items: readonly T[],
+        minLine: number,
+        maxLine: number,
+        getStartLine: (item: T) => number,
+        getEndLine: (item: T) => number,
+        prefixMaxEndLines?: readonly number[]
+      ) => { startIdx: number; endIdx: number }
+    }
+
+    expect(typeof layoutMod.buildPrefixMaxEndLines).toBe('function')
+
+    const items = [
+      { id: 'before-short', startLine: 1, endLine: 2 },
+      { id: 'long-span', startLine: 3, endLine: 200 },
+      { id: 'short-1', startLine: 10, endLine: 12 },
+      { id: 'short-2', startLine: 20, endLine: 22 },
+      { id: 'in-window', startLine: 55, endLine: 60 },
+      { id: 'after-window', startLine: 90, endLine: 95 }
+    ]
+
+    const prefixMaxEndLines = layoutMod.buildPrefixMaxEndLines!(items, (item) => item.endLine)
+    expect(prefixMaxEndLines).toEqual([2, 200, 200, 200, 200, 200])
+
+    const { startIdx, endIdx } = layoutMod.sliceSortedLineRange(
+      items,
+      50,
+      80,
+      (item) => item.startLine,
+      (item) => item.endLine,
+      prefixMaxEndLines
+    )
+    expect(startIdx).toBe(1)
+    expect(endIdx).toBe(5)
+
+    const overlapping = items
+      .slice(startIdx, endIdx)
+      .filter((item) => item.endLine >= 50)
+      .map((item) => item.id)
+    expect(overlapping).toEqual(['long-span', 'in-window'])
   })
 
   it('P1-2: collapse state restore and diff lookup run in O(H) via Map instead of O(H^2) .find()', () => {

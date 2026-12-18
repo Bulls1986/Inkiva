@@ -105,6 +105,7 @@ import { useI18n } from 'vue-i18n'
 import type { LanguagetoolDiagnostic } from '@shared/types/languagetool'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 import {
+  buildPrefixMaxEndLines,
   collectMountedBlockElements,
   collectVisibleBlockLineWindow,
   resolveBlockRange,
@@ -156,6 +157,9 @@ const sortedDiagnostics = computed(() => {
   }
   return list
 })
+const prefixMaxDiagnosticEndLines = computed(() =>
+  buildPrefixMaxEndLines(sortedDiagnostics.value, (d) => d.endLine)
+)
 
 const activeMarker = computed<UnderlineGeometry | null>(() => {
   if (!props.selectedId) return null
@@ -244,12 +248,14 @@ function measureDiagnostics (): void {
     visibleWindow.minLine,
     visibleWindow.maxLine,
     (d) => d.startLine,
-    (d) => d.endLine
+    (d) => d.endLine,
+    prefixMaxDiagnosticEndLines.value
   )
 
   const nextMarkers: UnderlineGeometry[] = []
   for (let i = startIdx; i < endIdx; i += 1) {
     const diag = orderedDiagnostics[i]!
+    if (diag.endLine < visibleWindow.minLine) continue
     const blockSpan = resolveBlockRange(blocks, diag.startLine, diag.endLine)
     if (!blockSpan) continue
 

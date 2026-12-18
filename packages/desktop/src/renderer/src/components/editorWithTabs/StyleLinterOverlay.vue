@@ -89,6 +89,7 @@ import { useI18n } from 'vue-i18n'
 import type { PreflightIssue } from '@shared/types/preflight'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 import {
+  buildPrefixMaxEndLines,
   collectMountedBlockElements,
   collectVisibleBlockLineWindow,
   resolveBlockRange,
@@ -141,6 +142,9 @@ const sortedIssues = computed(() => {
   }
   return list
 })
+const prefixMaxIssueEndLines = computed(() =>
+  buildPrefixMaxEndLines(sortedIssues.value, (issue) => issue.endLine ?? issue.line)
+)
 
 const activeMarker = computed<UnderlineGeometry | null>(() => {
   if (!props.selectedId) return null
@@ -235,18 +239,21 @@ function measureIssues (): void {
     visibleWindow.minLine,
     visibleWindow.maxLine,
     (issue) => issue.startLine ?? issue.line,
-    (issue) => issue.endLine ?? issue.line
+    (issue) => issue.endLine ?? issue.line,
+    prefixMaxIssueEndLines.value
   )
 
   const nextMarkers: UnderlineGeometry[] = []
   for (let i = startIdx; i < endIdx; i += 1) {
     const issue = orderedIssues[i]!
+    const issueEndLine = issue.endLine ?? issue.line
+    if (issueEndLine < visibleWindow.minLine) continue
     const needle = issue.matchedText || issue.target || ''
     if (!needle) continue
     const blockSpan = resolveBlockRange(
       blocks,
       issue.startLine ?? issue.line,
-      issue.endLine ?? issue.line
+      issueEndLine
     )
     if (!blockSpan) continue
 

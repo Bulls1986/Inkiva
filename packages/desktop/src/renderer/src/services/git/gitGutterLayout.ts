@@ -53,15 +53,40 @@ export function resolveBlockRange(
 }
 
 /**
+ * Precomputes prefix maxima of `endLine` for a startLine-sorted annotation array
+ * so binary search remains exact in O(log K) even when spanning/nested items cause
+ * individual `endLine` values to be non-monotonic.
+ */
+export function buildPrefixMaxEndLines<T>(
+  items: readonly T[],
+  getEndLine: (item: T) => number
+): number[] {
+  const prefixMax = new Array<number>(items.length)
+  let runningMax = Number.NEGATIVE_INFINITY
+  for (let i = 0; i < items.length; i += 1) {
+    const endLine = getEndLine(items[i]!)
+    if (endLine > runningMax) {
+      runningMax = endLine
+    }
+    prefixMax[i] = runningMax
+  }
+  return prefixMax
+}
+
+/**
  * Slices a line-sorted annotation array to the half-open index range [startIdx, endIdx)
  * overlapping [minLine, maxLine] in O(log K) time.
+ * When `prefixMaxEndLines` is supplied (via `buildPrefixMaxEndLines`), handles non-monotonic
+ * `endLine` values from multi-line or nested annotations without dropping spanning items;
+ * callers should skip any intermediate items in [startIdx, endIdx) with `endLine < minLine`.
  */
 export function sliceSortedLineRange<T>(
   items: readonly T[],
   minLine: number,
   maxLine: number,
   getStartLine: (item: T) => number,
-  getEndLine: (item: T) => number
+  getEndLine: (item: T) => number,
+  prefixMaxEndLines?: readonly number[]
 ): { startIdx: number; endIdx: number } {
   if (items.length === 0 || maxLine < minLine) {
     return { startIdx: 0, endIdx: 0 }
@@ -79,11 +104,13 @@ export function sliceSortedLineRange<T>(
   }
   const endIdx = lo
 
+  const hasPrefixMax = prefixMaxEndLines !== undefined && prefixMaxEndLines.length === items.length
   lo = 0
   hi = endIdx
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
-    if (getEndLine(items[mid]!) < minLine) {
+    const upperBound = hasPrefixMax ? prefixMaxEndLines[mid]! : getEndLine(items[mid]!)
+    if (upperBound < minLine) {
       lo = mid + 1
     } else {
       hi = mid
