@@ -52,7 +52,9 @@ const REQUIRED_EL_BRIDGE_VARS = [
   '--el-disabled-border-color',
   '--el-mask-color',
   '--el-dialog-bg-color',
-  '--el-dialog-title-font-size'
+  '--el-dialog-title-font-size',
+  '--el-switch-off-color',
+  '--el-switch-on-color'
 ] as const
 
 const REQUIRED_MISSING_VARS = [
@@ -121,6 +123,8 @@ describe('PR 1A: Design Token integrity, Element Plus three-theme bridge, emColo
       for (const v of REQUIRED_EL_BRIDGE_VARS) {
         expect(block, `${themeName} missing ${v}`).toContain(`${v}:`)
       }
+      expect(block, `${themeName} switch off color`).toContain('--el-switch-off-color: var(--switch-off-bg);')
+      expect(block, `${themeName} switch on color`).toContain('--el-switch-on-color: var(--color-accent-solid);')
     }
 
     for (const v of REQUIRED_MISSING_VARS) {
@@ -287,5 +291,14 @@ describe('PR 1A: Design Token integrity, Element Plus three-theme bridge, emColo
     expect(zhCn.export.book.bookTitleLabel).not.toContain('Book Title')
     expect(zhCn.export.book.authorLabel).not.toContain('Author')
     expect(zhCn.export.book.toc).not.toContain('TOC')
+  })
+
+  it('removes internal E1~E5 engine badge from ContextualHintCapsule.vue and unused .ch-engine style', () => {
+    const capsuleVue = readRenderer('components/onboarding/ContextualHintCapsule.vue')
+    const onboardingCss = readRenderer('components/onboarding/onboarding.css')
+
+    expect(capsuleVue).not.toContain('E{{ activeHint.engine }}')
+    expect(capsuleVue).not.toContain('ch-engine')
+    expect(onboardingCss).not.toContain('.ch-engine')
   })
 })

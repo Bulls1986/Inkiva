@@ -15,13 +15,6 @@
   box-shadow: var(--elevation-floating);
   font-size: 12px;
 }
-.ch-engine {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--color-accent-soft);
-  color: var(--color-info-text);
-  font-weight: var(--font-weight-emphasis);
-}
 .ch-text,
 .sb-stage-title {
   white-space: nowrap;

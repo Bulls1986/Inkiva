@@ -242,6 +242,8 @@
   --el-mask-color: var(--overlay-backdrop);
   --el-dialog-bg-color: var(--surface-elevated);
   --el-dialog-title-font-size: var(--font-size-section);
+  --el-switch-off-color: var(--switch-off-bg);
+  --el-switch-on-color: var(--color-accent-solid);
 }
 
 :root[data-inkiva-appearance='dark'] {
@@ -388,6 +390,8 @@
   --el-mask-color: var(--overlay-backdrop);
   --el-dialog-bg-color: var(--surface-elevated);
   --el-dialog-title-font-size: var(--font-size-section);
+  --el-switch-off-color: var(--switch-off-bg);
+  --el-switch-on-color: var(--color-accent-solid);
 }
 
 :root[data-inkiva-appearance='paper'] {
@@ -521,6 +525,8 @@
   --el-mask-color: var(--overlay-backdrop);
   --el-dialog-bg-color: var(--surface-elevated);
   --el-dialog-title-font-size: var(--font-size-section);
+  --el-switch-off-color: var(--switch-off-bg);
+  --el-switch-on-color: var(--color-accent-solid);
 }
 
 @media (prefers-reduced-motion: reduce) {
