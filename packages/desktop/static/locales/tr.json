@@ -1054,7 +1054,8 @@
       "devToggleDeveloperTools": "Geliştirici Araçlarını Aç/Kapat",
       "widenEditorColumn": "Yazma sütununu genişlet",
       "narrowEditorColumn": "Yazma sütununu daralt",
-      "toggleFullComfortWidth": "Tam genişlik / rahat genişlik arasında geçiş"
+      "toggleFullComfortWidth": "Tam genişlik / rahat genişlik arasında geçiş",
+      "inlineReview": "Toggle Inline Review Bar"
     },
     "tabs": {
       "cycleForward": "İleri Geç",
@@ -1804,6 +1805,71 @@
       "saving": "Kaydediliyor...",
       "revertBackup": "Yedeği Geri Yükle",
       "readOnlyDisabled": "Salt okunur"
+    }
+  },
+  "inlineReview": {
+    "title": "Inline Change Review",
+    "baselineLabel": "Compare baseline",
+    "baselines": {
+      "preAi": "Before AI Rewrite",
+      "gitHead": "Git HEAD",
+      "historySnapshot": "Saved Snapshot",
+      "externalFile": "External File"
+    },
+    "lockAlertPill": "Locked ({count})",
+    "conflictPill": "Conflicts ({count})",
+    "semanticToggle": "Semantic Diff",
+    "followEdit": "Follow Edit",
+    "hunksBtn": "Hunks ({count})",
+    "verifyResolved": "Verify & Clear ({count})",
+    "commentsBtn": "Comments",
+    "close": "Close Review Bar",
+    "readOnlyGuard": "Read-Only (BL-058)",
+    "storageModeLabel": "Storage",
+    "hunksEmpty": "No pending hunks against the active baseline.",
+    "accept": "Accept",
+    "reject": "Reject",
+    "mergeEmpty": "No unresolved 3-way merge conflicts.",
+    "locksClean": "All locked regions are intact.",
+    "locksWarning": "Locked regions were modified externally.",
+    "restoreLocks": "Restore Locked Regions",
+    "timeTravelEmpty": "No section history snapshots available.",
+    "timeTravelStep": "Snapshot {current} / {total}",
+    "restoreSection": "Restore Section",
+    "tabs": {
+      "summary": "Summary",
+      "hunks": "Hunks",
+      "merge": "3-Way Merge",
+      "locks": "Locked Guard",
+      "timeTravel": "History",
+      "signoff": "Seal & Bundle"
+    },
+    "summary": {
+      "hunkCount": "Hunks: {count}",
+      "movedSections": "Moved Sections: {count}",
+      "renamedHeadings": "Renamed: {count}",
+      "tableCells": "Table Cells: {count}",
+      "suppressedNoise": "Suppressed Noise Lines: {count}",
+      "noHeadings": "No headings touched in this diff."
+    },
+    "merge": {
+      "keepMine": "Keep Mine",
+      "acceptTheirs": "Accept External",
+      "keepBoth": "Keep Both"
+    },
+    "signoff": {
+      "valid": "Signed Valid",
+      "drifted": "Drifted",
+      "unsigned": "Unsigned",
+      "blocked": "Encrypted Blocked",
+      "encryptedBlocked": "Encrypted documents (BL-075) cannot issue plaintext seals or export review bundles.",
+      "reviewerPlaceholder": "Reviewer name",
+      "notePlaceholder": "Optional signoff note",
+      "sealBtn": "Clear & Issue Seal",
+      "copyReceipt": "Copy Receipt"
+    },
+    "bundle": {
+      "exportBtn": "Export .inkiva-review.json"
     }
   }
 }

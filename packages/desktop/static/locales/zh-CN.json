@@ -1530,7 +1530,8 @@
       "textDirection": "文本方向",
       "widenEditorColumn": "加宽写作列宽",
       "narrowEditorColumn": "收窄写作列宽",
-      "toggleFullComfortWidth": "切换全宽 / 舒适宽"
+      "toggleFullComfortWidth": "切换全宽 / 舒适宽",
+      "inlineReview": "打开/关闭内联变更审阅条"
     },
     "tabs": {
       "cycleForward": "向前循环",
@@ -2657,5 +2658,70 @@
     "copyText": "复制文本",
     "copied": "已复制",
     "insertMarkdown": "插入为 Markdown"
+  },
+  "inlineReview": {
+    "title": "内联变更审阅",
+    "baselineLabel": "对比基准",
+    "baselines": {
+      "preAi": "AI 改写前",
+      "gitHead": "Git 分支基线",
+      "historySnapshot": "历史快照",
+      "externalFile": "外部版本"
+    },
+    "lockAlertPill": "锁定越界 ({count})",
+    "conflictPill": "三方冲突 ({count})",
+    "semanticToggle": "语义去噪",
+    "followEdit": "Follow Edit",
+    "hunksBtn": "变更块 ({count})",
+    "verifyResolved": "一键核销 ({count})",
+    "commentsBtn": "审阅批注",
+    "close": "退出审阅 (Esc)",
+    "readOnlyGuard": "只读保护 (BL-058)",
+    "storageModeLabel": "存储模式",
+    "hunksEmpty": "当前基准下暂无待处理变更块。",
+    "accept": "接受",
+    "reject": "拒绝",
+    "mergeEmpty": "当前无未解决的三方合并冲突。",
+    "locksClean": "所有锁定区块均保持完整。",
+    "locksWarning": "检测到锁定区块被外部改动。",
+    "restoreLocks": "一键还原锁定段",
+    "timeTravelEmpty": "当前段落暂无历史版本快照。",
+    "timeTravelStep": "快照 {current} / {total}",
+    "restoreSection": "仅还原此段",
+    "tabs": {
+      "summary": "变更摘要",
+      "hunks": "逐块审阅",
+      "merge": "三方合并",
+      "locks": "锁定护栏",
+      "timeTravel": "时间穿梭",
+      "signoff": "签收与审阅包"
+    },
+    "summary": {
+      "hunkCount": "变更块 {count}",
+      "movedSections": "整节搬移 {count}",
+      "renamedHeadings": "标题重命名 {count}",
+      "tableCells": "表格单元格 {count}",
+      "suppressedNoise": "折叠噪声 {count} 行",
+      "noHeadings": "本次变更未涉及标题章节。"
+    },
+    "merge": {
+      "keepMine": "保留我的",
+      "acceptTheirs": "采纳外部",
+      "keepBoth": "保留双方"
+    },
+    "signoff": {
+      "valid": "✓ 已签收校验通过",
+      "drifted": "⚠ 已漂移",
+      "unsigned": "未签收",
+      "blocked": "加密文档已拦截",
+      "encryptedBlocked": "BL-075 加密文档禁止签发明文审阅章或导出离线审阅包。",
+      "reviewerPlaceholder": "签收人",
+      "notePlaceholder": "备注（可选）",
+      "sealBtn": "全清零并签发审阅章",
+      "copyReceipt": "复制审计回执"
+    },
+    "bundle": {
+      "exportBtn": "导出 .inkiva-review.json"
+    }
   }
 }

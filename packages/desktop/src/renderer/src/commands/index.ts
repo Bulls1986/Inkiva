@@ -900,6 +900,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'view.inline-review',
+    execute: async() => {
+      bus.emit('inline-review:toggle')
+    }
+  },
+  {
     id: 'view.slideshow-start',
     execute: async() => {
       bus.emit('view:slideshow-start', { fromCursor: false })
