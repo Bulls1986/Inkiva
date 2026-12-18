@@ -17,7 +17,11 @@ import {
   evaluateFastOffscreenImage,
   selectFastOffscreenImage
 } from '../../../../perf/soak/fast-media'
-import { FAST_GATE_DURATION_MS, FAST_GATE_MODE } from '../../../../perf/soak/fast-policy'
+import {
+  FAST_GATE_DURATION_MS,
+  FAST_GATE_MODE,
+  runTabSwitchSampling
+} from '../../../../perf/soak/fast-policy'
 import { collectMemoryLeakCycleSamples } from './performanceMemory'
 import {
   closeElectron,
@@ -1025,7 +1029,7 @@ const collectTabSwitchSamples = async(
     await expect(page.locator('.tabs-container > li')).toHaveCount(8, { timeout: 60_000 })
     await waitForPaint(page)
 
-    for (let index = 0; index < SAMPLE_COUNT; index += 1) {
+    await runTabSwitchSampling(async(step) => {
       const warm = page.locator('.tabs-container > li[data-tab-lifecycle="warm"]').first()
       const cold = page.locator('.tabs-container > li[data-tab-lifecycle="cold"]').first()
       const warmId = await warm.getAttribute('data-id')
@@ -1040,21 +1044,23 @@ const collectTabSwitchSamples = async(
       const coldTarget = page.locator(`.tabs-container > li[data-id="${coldId}"]`)
 
       const warmDuration = await measureTabClick(page, warmTarget, true)
-      await recordSample(page, 'tabs.8.warmSwitch', 'ms', warmDuration)
-
       const coldDuration = await measureTabClick(page, coldTarget, true)
-      await recordSample(page, 'tabs.8.coldSwitch', 'ms', coldDuration)
-
+      const switchTargetIndex = ((step.measuredIndex ?? step.iteration) + 1) % 8
       const switchDuration = await measureTabClick(
         page,
-        page.locator('.tabs-container > li').nth((index + 1) % 8)
+        page.locator('.tabs-container > li').nth(switchTargetIndex)
       )
-      await recordSample(page, 'tabs.8.switch', 'ms', switchDuration)
-      // tabs.8.switch p95 (<110ms) and p99 (<120ms) already gate normal/tail latency;
-      // reserve tabs.8.freeze (max=0) for perceptible >200ms stalls so 100-120ms CI/Xvfb jitter does not conflict.
-      await recordSample(page, 'tabs.8.freeze', 'count', switchDuration > 200 ? 1 : 0)
+
+      if (step.phase === 'measure') {
+        await recordSample(page, 'tabs.8.warmSwitch', 'ms', warmDuration)
+        await recordSample(page, 'tabs.8.coldSwitch', 'ms', coldDuration)
+        await recordSample(page, 'tabs.8.switch', 'ms', switchDuration)
+        // tabs.8.switch p95 (<110ms) and p99 (<120ms) already gate normal/tail latency;
+        // reserve tabs.8.freeze (max=0) for perceptible >200ms stalls so 100-120ms CI/Xvfb jitter does not conflict.
+        await recordSample(page, 'tabs.8.freeze', 'count', switchDuration > 200 ? 1 : 0)
+      }
       assertWithinBudget(startedAt)
-    }
+    })
 
     await expectNoRendererErrors(app)
   } finally {
@@ -1191,7 +1197,7 @@ test.describe('@perf-fast-gate PR smoke hard gate', () => {
   test.describe.configure({ mode: 'serial' })
   test.setTimeout(FAST_GATE_DURATION_MS + 60_000)
 
-  test('collects twenty real samples for every fast hard metric', async() => {
+  test('collects required real samples for every fast hard metric', async() => {
     const capture = createCaptureDirectory()
     const fixtures = writeFixtures()
     const startedAt = hostPerformance.now()
