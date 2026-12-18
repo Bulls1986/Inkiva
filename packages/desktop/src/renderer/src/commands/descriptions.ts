@@ -38,6 +38,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.export-file-textpack': 'commands.file.exportFileTextPack',
   'file.export-file-book': 'commands.file.exportFileBook',
   'file.preflight-check': 'commands.file.preflightCheck',
+  'file.delivery-hub': 'commands.file.deliveryHub',
   'file.export-file-again': 'commands.file.exportFileAgain',
 
   // File management
@@ -212,6 +213,9 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.toggle-split-editor': 'commands.view.splitEditor',
   'view.toggle-toc': 'commands.view.toggleToc',
   'view.pin-outline-right': 'commands.view.pinOutlineRight',
+  'view.outline-corkboard': 'commands.view.outlineCorkboard',
+  'view.outline-intelligence': 'commands.view.outlineIntelligence',
+  'view.multi-chapter-read': 'commands.view.multiChapterRead',
   'view.toggle-section-fold': 'commands.view.toggleSectionFold',
   'view.fold-all': 'commands.view.foldAll',
   'view.unfold-all': 'commands.view.unfoldAll',

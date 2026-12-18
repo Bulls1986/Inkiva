@@ -1419,7 +1419,8 @@
       "importTextBundle": "文件: 导入 TextBundle / TextPack...",
       "exportFileTextBundle": "导出为 TextBundle (.textbundle)",
       "exportFileTextPack": "导出为 TextPack (.textpack)",
-      "exportFileTypstPdf": "导出为 PDF (Typst)"
+      "exportFileTypstPdf": "导出为 PDF (Typst)",
+      "deliveryHub": "文件：打开交付中心…"
     },
     "edit": {
       "undo": "撤销",
@@ -1530,7 +1531,10 @@
       "textDirection": "文本方向",
       "widenEditorColumn": "加宽写作列宽",
       "narrowEditorColumn": "收窄写作列宽",
-      "toggleFullComfortWidth": "切换全宽 / 舒适宽"
+      "toggleFullComfortWidth": "切换全宽 / 舒适宽",
+      "outlineCorkboard": "视图：大纲卡片工作台（Corkboard）",
+      "outlineIntelligence": "视图：大纲智能与扩展洞察",
+      "multiChapterRead": "视图：多章连读工作台"
     },
     "tabs": {
       "cycleForward": "向前循环",
@@ -2561,6 +2565,97 @@
       "maxOutputLabel": "输出上限（KB）",
       "detected": "就绪",
       "notFound": "未安装"
+    }
+  },
+  "outlineStudio": {
+    "common": {
+      "close": "关闭",
+      "copied": "已复制",
+      "expand": "展开",
+      "collapse": "收起"
+    },
+    "guards": {
+      "readOnlyDisabled": "只读文档（BL-058）：大纲拖拽重排与写回已禁用。",
+      "encryptedBlocked": "单篇加密文档（BL-075）：已拦截离线朗读、导出与结构修改。",
+      "encryptedChapterSkipped": "加密章节已在连读汇编预览中自动跳过。",
+      "offlineBadge": "严格离线模式（BL-057）· 零外部请求"
+    },
+    "corkboard": {
+      "title": "大纲卡片工作台（Corkboard）",
+      "summary": "{chapters} 节 · {words} 字 · 预计阅读 {minutes} 分钟",
+      "wordCount": "{words} 字 · 约 {minutes} 分钟",
+      "heatmapToggle": "字数热力条",
+      "copySummary": "复制大纲摘要",
+      "focus": "聚焦本节",
+      "unfocus": "取消聚焦"
+    },
+    "multiRead": {
+      "barLabel": "多章连读工作台顶栏",
+      "title": "多章连读 ({count} 篇)",
+      "stats": "共 {words} 字 · 约 {minutes} 分钟",
+      "compileManuscript": "只读汇编书稿",
+      "deliverBook": "书稿交付…"
+    },
+    "intelligence": {
+      "title": "大纲智能与扩展洞察"
+    },
+    "audience": {
+      "label": "多受众条件视图 (BL-108)",
+      "all": "受众：完整版",
+      "internal": "受众：内部版",
+      "external": "受众：对外精简版",
+      "hiddenCount": "当前受众下已隐藏 {count} 段条件内容。"
+    },
+    "diagnostics": {
+      "title": "文档结构诊断",
+      "clean": "未发现大纲断级、空节或孤立脚注。"
+    },
+    "backlinks": {
+      "title": "反向链接与轻量引用图谱"
+    },
+    "tts": {
+      "title": "系统原生离线朗读 (BL-125)",
+      "speak": "开始朗读",
+      "stop": "停止"
+    },
+    "focus": {
+      "title": "心流写作舱与热力统计 (BL-126)",
+      "start": "开始心流",
+      "pause": "暂停",
+      "streak": "连续 {days} 天"
+    },
+    "bilingual": {
+      "title": "双语对照与文档站兼容",
+      "selectTarget": "选择对照译文标签页…",
+      "progress": "已对齐 {aligned} 段 · {pct}%"
+    },
+    "docSite": {
+      "directivesCount": "{framework}：识别 {count} 处安全指令"
+    },
+    "delivery": {
+      "openBtn": "交付…",
+      "title": "统一交付中心（Delivery Hub）",
+      "untitled": "未命名文稿",
+      "interactiveSiteTitle": "单文件交互式文档站 (BL-098)",
+      "siteOutline": "可折叠侧边大纲",
+      "siteSearch": "纯前端离线全文搜索",
+      "siteTheme": "内置 Light / Dark 主题切换",
+      "typographyTitle": "出版排版微调工坊 (BL-109)",
+      "copyCss": "复制 @media print CSS",
+      "fontLabel": "字体搭配",
+      "fontSerif": "学术衬线 (Georgia)",
+      "fontSans": "现代无衬线 (System UI)",
+      "marginLabel": "页边距",
+      "sizeLabel": "正文字号 ({pt} pt)",
+      "showCover": "启用封面标题眉",
+      "liveCssPreview": "实时排版与 @media print 预览",
+      "readyHint": "零外链 CDN · 就地安全交付",
+      "startExport": "开始交付",
+      "tabs": {
+        "article": "文章",
+        "book": "书稿",
+        "slides": "演讲"
+      }
     }
   }
 }

@@ -19,6 +19,7 @@
         :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
       >
         <recovery-center />
+        <multi-chapter-read-bar v-if="hasCurrentFile && init && outlineMultiReadOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
           band. Keeping the tab strip inside the editor column preserves the
@@ -131,6 +132,9 @@
     <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
     <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
+    <outline-intelligence-drawer v-if="init && outlineIntelligenceOpen" />
+    <outline-corkboard-modal v-if="init && outlineCorkboardOpen" />
+    <delivery-hub-modal v-if="init && outlineDeliveryOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -177,6 +181,7 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
+import { useOutlineStudioStore } from '@/store/outlineStudio'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
 import { rendererPerformance } from '@/services/performance/runtime'
@@ -196,6 +201,10 @@ const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstE
 const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const MultiChapterReadBar = defineAsyncComponent(() => import('@/components/outlineStudio/MultiChapterReadBar.vue'))
+const OutlineIntelligenceDrawer = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineIntelligenceDrawer.vue'))
+const OutlineCorkboardModal = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineCorkboardModal.vue'))
+const DeliveryHubModal = defineAsyncComponent(() => import('@/components/outlineStudio/DeliveryHubModal.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
@@ -433,6 +442,23 @@ const linkRefactorStore = useLinkRefactorStore()
 const publishCopyStore = usePublishCopyStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
+const outlineStudioStore = useOutlineStudioStore()
+const outlineMultiReadOpen = computed(() => outlineStudioStore.multiReadOpen)
+const outlineIntelligenceOpen = computed(() => outlineStudioStore.intelligenceDrawerOpen)
+const outlineCorkboardOpen = computed(() => outlineStudioStore.corkboardOpen)
+const outlineDeliveryOpen = computed(() => outlineStudioStore.deliveryModalOpen)
+const handleToggleOutlineCorkboard = (): void => {
+  outlineStudioStore.toggleCorkboard()
+}
+const handleToggleOutlineIntelligence = (): void => {
+  outlineStudioStore.toggleIntelligenceDrawer()
+}
+const handleToggleMultiRead = (): void => {
+  outlineStudioStore.toggleMultiRead()
+}
+const handleOpenDeliveryHub = (): void => {
+  outlineStudioStore.openDeliveryHub('article')
+}
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
 }
@@ -868,6 +894,10 @@ onMounted(async () => {
   bus.on('open-preflight', handleOpenPreflight)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.on('outline-studio:toggle-corkboard', handleToggleOutlineCorkboard)
+  bus.on('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
+  bus.on('outline-studio:toggle-multi-read', handleToggleMultiRead)
+  bus.on('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -890,6 +920,7 @@ onBeforeUnmount(() => {
   updaterStore.dispose()
   agentsLintStore.dispose()
   publishCopyStore.disposeKernelPlugin()
+  outlineStudioStore.disposeKernelServices()
   documentIntelligenceStore.STOP()
   gitStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
@@ -900,6 +931,10 @@ onBeforeUnmount(() => {
   bus.off('open-preflight', handleOpenPreflight)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.off('outline-studio:toggle-corkboard', handleToggleOutlineCorkboard)
+  bus.off('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
+  bus.off('outline-studio:toggle-multi-read', handleToggleMultiRead)
+  bus.off('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)

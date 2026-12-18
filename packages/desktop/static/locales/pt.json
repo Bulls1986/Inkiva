@@ -964,7 +964,8 @@
       "importTextBundle": "Arquivo: Importar TextBundle / TextPack...",
       "exportFileTextBundle": "Exportar como TextBundle (.textbundle)",
       "exportFileTextPack": "Exportar como TextPack (.textpack)",
-      "exportFileTypstPdf": "Exportar como PDF (Typst)"
+      "exportFileTypstPdf": "Exportar como PDF (Typst)",
+      "deliveryHub": "Arquivo: Abrir central de entrega…"
     },
     "edit": {
       "undo": "Desfazer",
@@ -1054,7 +1055,10 @@
       "devToggleDeveloperTools": "Alternar ferramentas de desenvolvedor",
       "widenEditorColumn": "Ampliar a coluna de escrita",
       "narrowEditorColumn": "Reduzir a coluna de escrita",
-      "toggleFullComfortWidth": "Alternar largura total / confortável"
+      "toggleFullComfortWidth": "Alternar largura total / confortável",
+      "outlineCorkboard": "Visualizar: Quadro de estrutura",
+      "outlineIntelligence": "Visualizar: Inteligência da estrutura",
+      "multiChapterRead": "Visualizar: Leitura contínua multicapítulo"
     },
     "tabs": {
       "cycleForward": "Ciclar para Frente",
@@ -1707,6 +1711,97 @@
       "maxOutputLabel": "Tamanho máximo da saída (KB)",
       "detected": "Pronto",
       "notFound": "Não encontrado"
+    }
+  },
+  "outlineStudio": {
+    "common": {
+      "close": "Close",
+      "copied": "Copied",
+      "expand": "Expand",
+      "collapse": "Collapse"
+    },
+    "guards": {
+      "readOnlyDisabled": "Read-only document (BL-058): outline reordering and writes are disabled.",
+      "encryptedBlocked": "Encrypted document (BL-075): speech synthesis, exports, and mutations are blocked.",
+      "encryptedChapterSkipped": "Encrypted chapter omitted in read-only compilation preview.",
+      "offlineBadge": "Offline Mode (BL-057) · Zero External Assets"
+    },
+    "corkboard": {
+      "title": "Outline Corkboard Studio",
+      "summary": "{chapters} sections · {words} words · ~{minutes} min read",
+      "wordCount": "{words} words · ~{minutes} min",
+      "heatmapToggle": "Word Heatmap",
+      "copySummary": "Copy Outline",
+      "focus": "Focus",
+      "unfocus": "Unfocus"
+    },
+    "multiRead": {
+      "barLabel": "Multi-Chapter Continuous Reading Bar",
+      "title": "Multi-Chapter Reading ({count})",
+      "stats": "{words} words · ~{minutes} min",
+      "compileManuscript": "Compile Manuscript",
+      "deliverBook": "Deliver Book…"
+    },
+    "intelligence": {
+      "title": "Outline Studio & Intelligence"
+    },
+    "audience": {
+      "label": "Audience Profile (BL-108)",
+      "all": "All (Full Version)",
+      "internal": "Internal Edition",
+      "external": "External Clean Edition",
+      "hiddenCount": "{count} conditional section(s) hidden in this profile."
+    },
+    "diagnostics": {
+      "title": "Structure Diagnostics",
+      "clean": "Zero structural issues detected."
+    },
+    "backlinks": {
+      "title": "Backlinks & Citation Graph"
+    },
+    "tts": {
+      "title": "Offline Native Speech (BL-125)",
+      "speak": "Read Aloud",
+      "stop": "Stop"
+    },
+    "focus": {
+      "title": "Focus Cockpit & Heatmap (BL-126)",
+      "start": "Start Focus",
+      "pause": "Pause",
+      "streak": "{days}d streak"
+    },
+    "bilingual": {
+      "title": "Bilingual Sync & Docs Site",
+      "selectTarget": "Select paired translation tab…",
+      "progress": "{aligned} aligned · {pct}%"
+    },
+    "docSite": {
+      "directivesCount": "{framework}: {count} safe directive(s)"
+    },
+    "delivery": {
+      "openBtn": "Delivery…",
+      "title": "Delivery Hub",
+      "untitled": "Untitled Manuscript",
+      "interactiveSiteTitle": "Single-File Interactive Doc-Site (BL-098)",
+      "siteOutline": "Collapsible Sidebar Outline",
+      "siteSearch": "Offline Client Full-Text Search",
+      "siteTheme": "Built-in Light / Dark Switcher",
+      "typographyTitle": "Print Typography Studio (BL-109)",
+      "copyCss": "Copy @media print CSS",
+      "fontLabel": "Font Pairing",
+      "fontSerif": "Academic Serif (Georgia)",
+      "fontSans": "Modern Sans (System UI)",
+      "marginLabel": "Page Margin",
+      "sizeLabel": "Body Size ({pt} pt)",
+      "showCover": "Include Cover Header",
+      "liveCssPreview": "Live @media print Preview",
+      "readyHint": "Zero CDN · Local Preflight Verified",
+      "startExport": "Start Delivery",
+      "tabs": {
+        "article": "Article",
+        "book": "Book",
+        "slides": "Slides"
+      }
     }
   }
 }

@@ -964,7 +964,8 @@
       "importTextBundle": "파일: TextBundle / TextPack 가져오기...",
       "exportFileTextBundle": "TextBundle (.textbundle)(으)로 내보내기",
       "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기",
-      "exportFileTypstPdf": "PDF (Typst)로 내보내기"
+      "exportFileTypstPdf": "PDF (Typst)로 내보내기",
+      "deliveryHub": "파일: 딜리버리 허브 열기…"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1054,7 +1055,10 @@
       "devToggleDeveloperTools": "개발자 도구 전환",
       "widenEditorColumn": "집필 열 너비 넓히기",
       "narrowEditorColumn": "집필 열 너비 좁히기",
-      "toggleFullComfortWidth": "전체 너비 / 쾌적 너비 전환"
+      "toggleFullComfortWidth": "전체 너비 / 쾌적 너비 전환",
+      "outlineCorkboard": "보기: 개요 코르크보드",
+      "outlineIntelligence": "보기: 개요 인텔리전스",
+      "multiChapterRead": "보기: 여러 장 연속 읽기"
     },
     "tabs": {
       "cycleForward": "앞으로 순환",
@@ -1707,6 +1711,97 @@
       "maxOutputLabel": "최대 출력 크기(KB)",
       "detected": "준비됨",
       "notFound": "없음"
+    }
+  },
+  "outlineStudio": {
+    "common": {
+      "close": "Close",
+      "copied": "Copied",
+      "expand": "Expand",
+      "collapse": "Collapse"
+    },
+    "guards": {
+      "readOnlyDisabled": "Read-only document (BL-058): outline reordering and writes are disabled.",
+      "encryptedBlocked": "Encrypted document (BL-075): speech synthesis, exports, and mutations are blocked.",
+      "encryptedChapterSkipped": "Encrypted chapter omitted in read-only compilation preview.",
+      "offlineBadge": "Offline Mode (BL-057) · Zero External Assets"
+    },
+    "corkboard": {
+      "title": "Outline Corkboard Studio",
+      "summary": "{chapters} sections · {words} words · ~{minutes} min read",
+      "wordCount": "{words} words · ~{minutes} min",
+      "heatmapToggle": "Word Heatmap",
+      "copySummary": "Copy Outline",
+      "focus": "Focus",
+      "unfocus": "Unfocus"
+    },
+    "multiRead": {
+      "barLabel": "Multi-Chapter Continuous Reading Bar",
+      "title": "Multi-Chapter Reading ({count})",
+      "stats": "{words} words · ~{minutes} min",
+      "compileManuscript": "Compile Manuscript",
+      "deliverBook": "Deliver Book…"
+    },
+    "intelligence": {
+      "title": "Outline Studio & Intelligence"
+    },
+    "audience": {
+      "label": "Audience Profile (BL-108)",
+      "all": "All (Full Version)",
+      "internal": "Internal Edition",
+      "external": "External Clean Edition",
+      "hiddenCount": "{count} conditional section(s) hidden in this profile."
+    },
+    "diagnostics": {
+      "title": "Structure Diagnostics",
+      "clean": "Zero structural issues detected."
+    },
+    "backlinks": {
+      "title": "Backlinks & Citation Graph"
+    },
+    "tts": {
+      "title": "Offline Native Speech (BL-125)",
+      "speak": "Read Aloud",
+      "stop": "Stop"
+    },
+    "focus": {
+      "title": "Focus Cockpit & Heatmap (BL-126)",
+      "start": "Start Focus",
+      "pause": "Pause",
+      "streak": "{days}d streak"
+    },
+    "bilingual": {
+      "title": "Bilingual Sync & Docs Site",
+      "selectTarget": "Select paired translation tab…",
+      "progress": "{aligned} aligned · {pct}%"
+    },
+    "docSite": {
+      "directivesCount": "{framework}: {count} safe directive(s)"
+    },
+    "delivery": {
+      "openBtn": "Delivery…",
+      "title": "Delivery Hub",
+      "untitled": "Untitled Manuscript",
+      "interactiveSiteTitle": "Single-File Interactive Doc-Site (BL-098)",
+      "siteOutline": "Collapsible Sidebar Outline",
+      "siteSearch": "Offline Client Full-Text Search",
+      "siteTheme": "Built-in Light / Dark Switcher",
+      "typographyTitle": "Print Typography Studio (BL-109)",
+      "copyCss": "Copy @media print CSS",
+      "fontLabel": "Font Pairing",
+      "fontSerif": "Academic Serif (Georgia)",
+      "fontSans": "Modern Sans (System UI)",
+      "marginLabel": "Page Margin",
+      "sizeLabel": "Body Size ({pt} pt)",
+      "showCover": "Include Cover Header",
+      "liveCssPreview": "Live @media print Preview",
+      "readyHint": "Zero CDN · Local Preflight Verified",
+      "startExport": "Start Delivery",
+      "tabs": {
+        "article": "Article",
+        "book": "Book",
+        "slides": "Slides"
+      }
     }
   }
 }

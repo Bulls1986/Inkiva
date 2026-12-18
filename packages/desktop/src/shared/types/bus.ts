@@ -326,4 +326,8 @@ export type BusEvents = {
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
   'word-goal:open': undefined
+  'outline-studio:toggle-corkboard': undefined
+  'outline-studio:toggle-intelligence': undefined
+  'outline-studio:toggle-multi-read': undefined
+  'outline-studio:open-delivery-hub': undefined
 }

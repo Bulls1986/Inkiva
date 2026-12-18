@@ -150,6 +150,26 @@
         >
           −
         </button>
+        <button
+          type="button"
+          class="toc-toolbar-button toc-toolbar-icon-button"
+          data-testid="toc-corkboard-btn"
+          :title="t('outlineStudio.corkboard.title')"
+          :aria-label="t('outlineStudio.corkboard.title')"
+          @click="bus.emit('outline-studio:toggle-corkboard')"
+        >
+          ▤
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button toc-toolbar-icon-button"
+          data-testid="toc-intelligence-btn"
+          :title="t('outlineStudio.intelligence.title')"
+          :aria-label="t('outlineStudio.intelligence.title')"
+          @click="bus.emit('outline-studio:toggle-intelligence')"
+        >
+          ✦
+        </button>
       </div>
     </div>
     <el-tree
@@ -182,6 +202,17 @@
           @contextmenu.prevent="openNodeContextMenu($event, data)"
         >
           {{ formatTocLabel(data.label) }}
+        </span>
+        <span
+          v-if="outlineHeatmapEnabled"
+          class="toc-heat-track"
+          data-testid="toc-heat-track"
+          aria-hidden="true"
+        >
+          <span
+            class="toc-heat-fill"
+            :style="{ width: `${tocHeatWidth(data.label)}%` }"
+          />
         </span>
         <button
           v-if="isSectionCollapsed(data.key)"
@@ -290,6 +321,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
+import { useOutlineStudioStore } from '@/store/outlineStudio'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import { filterTocTree, getExpandableTocKeys } from '@/util/tocOutline'
 import {
@@ -322,6 +354,14 @@ const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
+const outlineStudioStore = useOutlineStudioStore()
+const outlineHeatmapEnabled = computed(() => outlineStudioStore.heatmapEnabled)
+const tocHeatWidth = (label: unknown): number => {
+  const title = typeof label === 'string' ? label.trim() : ''
+  const hit = outlineStudioStore.outlineParse.flatChapters.find((c) => c.title === title)
+  if (!hit) return 12
+  return outlineStudioStore.chapterHeatmapPercentById[hit.id] ?? 12
+}
 
 const { dualLayout } = storeToRefs(layoutStore)
 const canPinRight = computed(() => dualLayout.value.canPinRight)
@@ -1346,5 +1386,20 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   font-style: italic;
   min-height: 20px;
+}
+.toc-heat-track {
+  width: 28px;
+  height: 4px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background: var(--surface-hover);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.toc-heat-fill {
+  height: 100%;
+  background: var(--color-accent);
 }
 </style>
