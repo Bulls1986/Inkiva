@@ -73,12 +73,18 @@ describe('PR 2B: 12-component cleanup, ShortcutCheatsheet -> keybindings, and PD
       dialog: { showMessageBox: vi.fn() },
       ipcMain: { emit: emitMock }
     }))
+    vi.doMock('@/pages/app.vue', () => ({ default: {} }))
 
     try {
       const helpActions = await import('../../../src/main/menu/actions/help')
       helpActions.openShortcutCheatsheet(null)
       expect(emitMock).toHaveBeenCalledWith('app-create-settings-window', 'keybindings')
+
+      const { default: routes } = await import('@/router')
+      const rootRoute = routes('settings/keybindings').find((r) => r.path === '/')
+      expect(rootRoute?.redirect).toBe('/preference/keybindings')
     } finally {
+      vi.doUnmock('@/pages/app.vue')
       vi.doUnmock('electron')
       vi.resetModules()
     }
@@ -156,6 +162,9 @@ describe('PR 2B: 12-component cleanup, ShortcutCheatsheet -> keybindings, and PD
     expect(exportVue).toContain('autoPreviewTimer')
     expect(exportVue).toContain('previewRequestSeq')
     expect(exportVue).toContain('scheduleAutoPreview')
+    expect(exportVue).toContain('effectivePreviewStatus')
+    expect(exportVue).toContain('activePreviewReason')
+    expect(exportVue).toContain(':data-status="effectivePreviewStatus"')
     expect(exportVue).toContain(':preparing="isPreparingPreview"')
     expect(exportVue).toMatch(/更多…|More…/)
     expect(panelVue).toContain('preparing?: boolean')

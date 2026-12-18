@@ -27,8 +27,10 @@ test.describe('BL-132 Batch 2 Subtraction: unmounted onboarding overlays & short
       await expect(page.locator('[data-testid="shortcut-cheatsheet-modal"]')).toHaveCount(0)
 
       await expect
-        .poll(() => app.windows().length, { timeout: 10000 })
-        .toBeGreaterThanOrEqual(2)
+        .poll(() => app.windows().some((w) => w.url().includes('#/preference')), {
+          timeout: 10000
+        })
+        .toBe(true)
       const settingsPage = app.windows().find((w) => w.url().includes('#/preference'))
       expect(settingsPage).toBeDefined()
       await expect

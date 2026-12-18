@@ -951,10 +951,10 @@
             <strong
               class="footer-status-title"
               :class="{
-                'is-error': previewState.status === 'failed' || previewState.saveFailed,
-                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && effectiveMissingCount > 0)
+                'is-error': effectivePreviewStatus === 'failed' || previewState.saveFailed,
+                'is-warning': effectivePreviewStatus === 'stale' || (effectivePreviewStatus === 'ready' && effectiveMissingCount > 0)
               }"
-              :data-status="previewState.status"
+              :data-status="effectivePreviewStatus"
               :data-events="previewState.events.join(',')"
               :data-resources="previewState.resources.length"
               :data-missing-count="effectiveMissingCount"
@@ -1210,6 +1210,7 @@ const dialogTitleRef = ref<HTMLElement | null>(null)
 const settingsColumnRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
 const isPreparingPreview = ref(false)
+const activePreviewReason = ref<'manual' | 'auto' | null>(null)
 
 const pageWidthInputId = 'export-pdf-page-width'
 const pageHeightInputId = 'export-pdf-page-height'
@@ -1695,19 +1696,32 @@ const handleJumpToSettings = () => {
   activeTab?.focus({ preventScroll: true })
 }
 
+const effectivePreviewStatus = computed(() =>
+  isPreparingPreview.value && previewState.status !== 'saving'
+    ? 'generating'
+    : previewState.status
+)
 const isBusy = computed(
   () => isPreparingPreview.value || previewState.status === 'generating' || previewState.status === 'saving'
 )
 const canSave = computed(
-  () => previewState.status === 'ready' && !hasInvalidMargin.value && !previewState.layoutProblem
+  () =>
+    !isPreparingPreview.value &&
+    previewState.status === 'ready' &&
+    !hasInvalidMargin.value &&
+    !previewState.layoutProblem
 )
-const canGenerate = computed(() => !isBusy.value)
+const canGenerate = computed(
+  () =>
+    previewState.status !== 'saving' &&
+    !(isBusy.value && activePreviewReason.value === 'manual')
+)
 
 const footerStatusTitle = computed(() => {
-  if (previewState.saveFailed && previewState.status === 'ready') {
+  if (previewState.saveFailed && effectivePreviewStatus.value === 'ready') {
     return t('exportSettings.preview.saveFailedTitle')
   }
-  switch (previewState.status) {
+  switch (effectivePreviewStatus.value) {
     case 'generating':
       return t('exportSettings.preview.generatingTitle')
     case 'ready':
@@ -1824,20 +1838,21 @@ const handleRemoteWarningContinue = () => {
 }
 
 const footerStatusDetail = computed(() => {
-  if (previewState.saveFailed && previewState.status === 'ready') {
+  if (previewState.saveFailed && effectivePreviewStatus.value === 'ready') {
     return t('exportSettings.preview.saveFailedDetail')
   }
+  if (effectivePreviewStatus.value === 'generating') {
+    return t('exportSettings.preview.generating')
+  }
   if (
-    (previewState.status === 'ready' || previewState.status === 'saved') &&
+    (effectivePreviewStatus.value === 'ready' || effectivePreviewStatus.value === 'saved') &&
     effectiveMissingCount.value > 0
   ) {
     return t('exportSettings.preview.missingResources', {
       count: effectiveMissingCount.value
     })
   }
-  switch (previewState.status) {
-    case 'generating':
-      return t('exportSettings.preview.generating')
+  switch (effectivePreviewStatus.value) {
     case 'ready':
       return t('exportSettings.preview.ready')
     case 'stale':
@@ -1969,12 +1984,13 @@ const triggerPreviewRequest = (reason: 'manual' | 'auto') => {
     }
     return
   }
-  if (reason === 'manual' && isBusy.value) return
-  if (reason === 'auto' && previewState.status === 'saving') return
+  if (previewState.status === 'saving') return
+  if (reason === 'manual' && isBusy.value && activePreviewReason.value === 'manual') return
 
   const seq = (previewRequestSeq += 1)
-  if (reason === 'auto' && previewState.status === 'generating') {
-    pdfPreviewSession.invalidate('settings')
+  activePreviewReason.value = reason
+  if (isPreparingPreview.value || previewState.status === 'generating') {
+    cancelPendingPdfPreviewRequests()
   }
   isPreparingPreview.value = true
   requestPdfPreviewFromEditor(collectOptions())
@@ -1986,6 +2002,7 @@ const triggerPreviewRequest = (reason: 'manual' | 'auto') => {
     .finally(() => {
       if (seq === previewRequestSeq) {
         isPreparingPreview.value = false
+        activePreviewReason.value = null
       }
     })
 }
@@ -2007,8 +2024,12 @@ watch(previewSettingsVersion, (next) => {
   const versions = previewState.versions
   const changed =
     (versions && versions.settingsVersion !== next) ||
-    (!versions && previewState.status === 'generating')
+    (!versions && (isPreparingPreview.value || previewState.status === 'generating'))
   if (changed) {
+    previewRequestSeq += 1
+    cancelPendingPdfPreviewRequests()
+    isPreparingPreview.value = false
+    activePreviewReason.value = null
     pdfPreviewSession.invalidate('settings')
   }
   if (showExportSettingsDialog.value && isPdf.value && previewState.status !== 'saving') {
@@ -2030,6 +2051,7 @@ watch(showExportSettingsDialog, (visible) => {
     previewRequestSeq += 1
     cancelPendingPdfPreviewRequests()
     isPreparingPreview.value = false
+    activePreviewReason.value = null
     if (longPngEstimateTimer) {
       clearTimeout(longPngEstimateTimer)
       longPngEstimateTimer = null
@@ -2193,6 +2215,7 @@ const handleCancelPreview = () => {
   previewRequestSeq += 1
   cancelPendingPdfPreviewRequests()
   isPreparingPreview.value = false
+  activePreviewReason.value = null
   hiddenForNativeSave.value = false
   pdfPreviewSession.close()
   showExportSettingsDialog.value = false
