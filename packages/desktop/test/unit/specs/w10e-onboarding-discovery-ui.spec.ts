@@ -172,7 +172,7 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(onboarding.intentDiscoveryLoaded).toBe(true)
 
     const paletteVue = readDesktopFile('src/renderer/src/components/commandPalette/index.vue')
-    expect(paletteVue).toContain('!onboardingStore.intentDiscoveryLoaded')
+    expect(paletteVue).not.toContain('onboardingStore')
     expect(paletteVue).not.toContain('intentEntries.length === 0')
 
     const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
@@ -222,13 +222,9 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(setPrefSpy).toHaveBeenCalledWith({ type: 'whatsNewLastSeenVersion', value: '0.14.0' })
     expect(onboarding.evaluateUpgradeWhatsNew('0.14.0', true).shouldShowNudge).toBe(false)
 
-    // Guard against double-v prefix (`vv0.14.0`) in remaining What's New helpers
-    for (const file of [
-      'src/renderer/src/components/recent/index.vue',
-      'src/renderer/src/components/onboarding/WhatsNewModal.vue'
-    ]) {
-      expect(readDesktopFile(file)).toContain("replace(/^v/i, '')")
-    }
+    // Guard against double-v prefix (`vv0.14.0`) in remaining What's New helper
+    expect(readDesktopFile('src/renderer/src/components/onboarding/WhatsNewModal.vue')).toContain("replace(/^v/i, '')")
+    expect(readDesktopFile('src/renderer/src/components/recent/index.vue')).not.toContain('welcome-whats-new-capsule')
   })
 
   it('unmounts BL-132 onboarding modals, sandbox, contextual hint capsule & statusbar capsule, and routes CmdOrCtrl+Shift+/ to keybindings settings', () => {
