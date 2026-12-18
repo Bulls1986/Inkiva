@@ -122,4 +122,4 @@ When a **folder/workspace** is open (single-file mode keeps these bars hidden), 
 - **Relation Pulse Bar & Tags/Tasks**: Inspect incoming/outgoing links and folder-wide `#tags` / `- [ ]` tasks in place.
 - **Relative Link Refactoring**: Moving or renaming files inside the workspace offers explicit batch link repair so relative `.md` and `.assets` references stay valid.
 
-> **Guided Onboarding (`BL-132`, upcoming):** Core sandbox and capability-index infrastructure is in place; the Welcome/Command Palette onboarding UI is scheduled for an upcoming update once PR #461 lands.
+> **Guided Onboarding & Discovery (`BL-132`):** Use the collapsible workflow starter cards or **Help → 60s Interactive Sandbox...** (`virtual://sandbox/*`, zero disk writes) to explore Inkiva safely. Press `Command+Shift+P` / `Ctrl+Shift+P` (or `Command+K` / `Ctrl+K` outside an active editor text selection) for bilingual natural-intent search across all 78 capabilities, and press `Command+?` / `Ctrl+?` for the 5-engine shortcut cheatsheet. Contextual micro-hints are rate-limited (`<=2`/session, `>=3 min` cooldown) and can be toggled or reset under **Preferences → General**.

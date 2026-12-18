@@ -131,6 +131,8 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 - **Snippets & text transforms (`BL-080`)**: Define custom snippets (`customSnippets`) and run selection text transforms.
 - **LaTeX autocomplete & web clipper**: Use keyword autocomplete and quick symbols for math (`BL-070`), and clip URLs to clean Markdown via the SSRF-safe web clipper (`BL-069`).
 
-## [RESERVED] Guided discovery, 60-second sandbox & command palette (`BL-132`)
+## Guided discovery, 60-second sandbox & command palette (`BL-132`)
 
-> Core sandbox, hint-limiter, and 78-capability index infrastructure (`Track A`) is merged; the Welcome/Command Palette onboarding UI (`Track B`, PR #461) is pending final merge.
+- **60s Interactive Sandbox (`Help → 60s Interactive Sandbox...`)**: A 5-stage interactive playground running in memory under `virtual://sandbox/*` with zero disk writes, reset/exit controls, and strict `32px` top sticky bar mutual exclusion with other workspace bars.
+- **Rate-limited contextual micro-hints**: Non-blocking 6s hint capsules pause on hover/focus, respect `<=2` hints per session and `>=3 min` cooldown locks, and can be toggled or reset in **Preferences → General** (`contextualHintsEnabled`).
+- **Bilingual natural-intent command palette & 5-engine cheatsheet**: Search all 78 capabilities in English or Chinese with 5-engine filter pills (`Cmd/Ctrl+Shift+P`, or `Cmd/Ctrl+K` outside active editor text selection), or open the 5-column shortcut cheatsheet via `Cmd/Ctrl+?`.

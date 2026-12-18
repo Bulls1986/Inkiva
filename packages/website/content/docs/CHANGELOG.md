@@ -27,9 +27,18 @@ Published 2026-12-18.
   - Added opt-in LanguageTool grammar & style checking plugin (`BL-066`, PR #428, off by default via `languagetoolPluginEnabled: false`, connects only to a user-configured local or external `/v2/check` endpoint and respects offline mode).
   - Added macOS (`x64` / `arm64`) file-level `app.asar` delta updater foundation and release metadata (`BL-133`, PR #460). Starting from **`v0.15.0 → v0.15.1+`**, routine patch downloads shrink to `~5–15 MB` when upgrading from `v0.15.0` or later (`v0.14.0 → v0.15.0` still downloads the full package; Windows and Linux are not covered by this delta path).
 
+- **Progressive Discovery & Onboarding (`BL-132`, PR #454, #461)**:
+  - **132a Welcome Starter Cards**: Collapsible 4-scenario starter cards (`welcomeScenarioCollapsed` persisted) and a **▶ 60s Interactive Sandbox** CTA on the empty-state welcome surface.
+  - **132b 60s Interactive Sandbox (`Help → 60s Interactive Sandbox...`)**: Pure in-memory 5-stage interactive playground using `virtual://sandbox/*` with zero disk writes, reset/exit controls, and strict `32px` top sticky bar mutual exclusion with `InlineReviewBar`, `MultiChapterReadBar`, and `ViewMorphStickyBar`.
+  - **132c Rate-Limited Contextual Micro-Hints**: Non-blocking 6s hint capsule (`ContextualHintCapsule`) with hover/focus pause, `<=2` hints per session and `>=3 min` cooldown, dismiss persistence, debounced in-tab baseline snapshot detection, and **Preferences → General** toggle + reset (`contextualHintsEnabled`).
+  - **132d Bilingual Natural-Intent Command Palette & 5-Engine Shortcut Cheatsheet**: Bilingual natural-intent search across all 78 capabilities with 5-engine filter pills in the command palette (`Cmd/Ctrl+Shift+P`, or `Cmd/Ctrl+K` outside active editor text selection) and a 5-column shortcut cheatsheet modal (`Cmd/Ctrl+?`).
+  - **132e Non-Blocking Upgrade What's New**: Gentle **What's New** capsule on the welcome surface and bottom status bar opening the 5-engine highlight modal (`Help` menu entry included).
+- **Large-Document & Workspace Hot-Path Performance (`#463`, `#464`)**:
+  - **Muya Core (`#463`)**: Eliminated `O(N)`/`O(N²)` hot paths in `ScrollPage.setRenderedState()` (intra-block keystroke fast path), `LinkedList` (`WeakMap` owner lookup, `O(N)` `map`, `O(1)` `Parent.length()`), `Search.find()` incremental `_matchesByBlock` updates, and `O(N + H)` monotonic-stack heading collapse with `O(log R)` hidden-range binary search and tail-reverse `lastVisibleContentInDescendant()`.
+  - **Desktop Workspace & Engines (`#464`)**: Replaced quadratic scans with `O(log B)` binary search (`resolveBlockRange`), `prefixMaxEndLines` viewport slicing for inline diagnostics/style linter overlays, `Map`-based `O(H)` collapse restore, `O(H + L)` monotonic-stack Outline chapter tree, `WeakMap`-indexed `O(log F)` file tree insertion & cold-start batching, `WeakMap` inverted relation index for Engine 3, `O(log P)` bilingual sync line mapping, and combined regexes for glossary guard.
+
 **Scope & Honesty Notes**
 
-- **Onboarding & Discovery (`BL-132`)**: Core sandbox, hint limiter, and 78-capability index (`Track A`, PR #454) are merged; the Welcome/Command Palette UI (`Track B`, PR #461) is pending final merge and is not yet active in this build.
 - **Excluded / Not Included**: Offline AI assistant (`PR #427`, unmerged), Windows SignPath/WinGet/Scoop (`BL-030`, paused), macOS Apple signing/notarization (`BL-015`, deferred), Linux official packages, cloud sync/accounts, PKM Vault/databases, and full Git client workflows.
 
 ---
@@ -59,9 +68,18 @@ Published 2026-12-18.
   - 新增可选 LanguageTool 语法与文风检查插件（`BL-066`，PR #428，默认关闭 `languagetoolPluginEnabled: false`，仅连接用户配置的本机或外部 `/v2/check` 端点并受离线模式约束）。
   - 新增 macOS（`x64` / `arm64`）文件级 `app.asar` 差量真增量更新底座与发布元数据（`BL-133`，PR #460）。自 **`v0.15.0 → v0.15.1+`** 起，常规小版本下载体积降至 `~5–15 MB`（`v0.14.0 → v0.15.0` 仍需完整包升级；Windows 与 Linux 不适用）。
 
+- **渐进式功能发现与新手指引（`BL-132`，PR #454、#461）**：
+  - **132a 欢迎页场景起手式**：欢迎页新增可折叠 4 大场景起手式卡片（持久化 `welcomeScenarioCollapsed`）与 **▶ 60 秒交互式沙盒**入口。
+  - **132b 60 秒纯内存交互式沙盒（Help → 60s Interactive Sandbox...）**：基于 `virtual://sandbox/*` 的 5 阶段交互体验，零写盘、支持重置与退出，并与审阅条/多章连读条/视图变形条严格互斥共享 `32px` 顶部粘性条位。
+  - **132c 防轰炸情境微提示**：6 秒非阻塞提示胶囊（悬停/聚焦暂停计时），受单会话最多 `2` 条与 `>= 3` 分钟冷却锁约束，支持忽略持久化、标签内防抖基线比对及 **Preferences → General** 开关与重置（`contextualHintsEnabled`）。
+  - **132d 中英自然意图命令面板与 5 大引擎速查卡**：命令面板（`Cmd/Ctrl+Shift+P`，或在未聚焦编辑选区时按 `Cmd/Ctrl+K`）支持 78 项能力的中英自然意图检索与 5 大引擎筛选胶囊；新增 5 列快捷键速查卡弹窗（`Cmd/Ctrl+?`）。
+  - **132e 升级静默 What's New 微胶囊**：在欢迎页与左下角状态栏呈现非阻塞 **What's New** 胶囊，点击或通过 `Help` 菜单打开 5 大引擎亮点弹窗。
+- **大文档与工作区热点算法性能优化（`#463`、`#464`）**：
+  - **Muya 内核（`#463`）**：消除 `ScrollPage.setRenderedState()` 块内键入 `O(N)` 重建、`LinkedList`（`WeakMap` 归属判定、`O(N)` `map`、`O(1)` `Parent.length()`）、`Search.find()` 增量 `_matchesByBlock` 更新，以及 `O(N + H)` 单调栈标题折叠与 `O(log R)` 隐藏区间二分定位。
+  - **Desktop 工作区与引擎（`#464`）**：将热点线性/平方级扫描升级为 `O(log B)` 块区间二分定位（`resolveBlockRange`）、基于 `prefixMaxEndLines` 的行内诊断/文风浮层视口切片、`Map` 驱动的 `O(H)` 折叠恢复、`O(H + L)` 单调栈大纲章节树、`WeakMap` 索引的 `O(log F)` 文件树插入与冷启动批处理、引擎 3 反向关联倒排索引、`O(log P)` 双语同步行映射及合并正则术语守卫。
+
 **口径与边界说明**
 
-- **新手引导与能力发现（`BL-132`）**：沙盒、提示限频与 78 项能力索引底座（`Track A`，PR #454）已合入；欢迎页/命令面板 UI 入口（`Track B`，PR #461）尚在收口中，本版本暂未启用。
 - **未纳入项**：离线 AI 写作助手（PR `#427`，未合入）、Windows SignPath/WinGet/Scoop（`BL-030`，已暂停）、macOS Apple 签名公证（`BL-015`，已延后）、Linux 官方包、云同步/账号体系、PKM Vault/数据库与完整 Git 客户端。
 
 ---
