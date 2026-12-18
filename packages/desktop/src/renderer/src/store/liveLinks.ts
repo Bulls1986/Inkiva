@@ -293,12 +293,38 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
   const promptVariables = computed(() => documentInventory.value.promptVariables)
   const hasPromptVariables = computed(() => promptVariables.value.length > 0)
 
+  const hasFormulaInlineTable = (tbl: { rows: string[][] }): boolean =>
+    tbl.rows.some((row) => row.some((cell) => cell.trim().startsWith('=')))
+
+  const hasInteractiveOrEnhancedFence = (fence: {
+    language: string
+    meta: {
+      highlightedLines: number[]
+      diffMode: boolean
+      title?: string
+      showLineNumbers: boolean
+    }
+  }): boolean => {
+    if (
+      fence.meta.highlightedLines.length > 0 ||
+      fence.meta.diffMode ||
+      Boolean(fence.meta.title) ||
+      fence.meta.showLineNumbers ||
+      fence.language === 'http'
+    ) {
+      return true
+    }
+    return customCliRules.value.some(
+      (rule) => rule.language.trim().toLowerCase() === fence.language
+    )
+  }
+
   const hasEngine2Targets = computed(() => {
     const inv = documentInventory.value
     return (
       inv.csvLinks.length > 0 ||
-      inv.inlineTables.length > 0 ||
-      inv.codeFences.length > 0 ||
+      inv.inlineTables.some(hasFormulaInlineTable) ||
+      inv.codeFences.some(hasInteractiveOrEnhancedFence) ||
       inv.sourceLinks.length > 0 ||
       inv.metricLinks.length > 0 ||
       inv.mediaLinks.length > 0 ||

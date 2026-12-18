@@ -96,6 +96,42 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
     expect(liveStore.hasEngine2Targets).toBe(false)
   })
 
+  it('keeps floating Engine 2 triggers hidden (0px resting) for plain diagrams, plain code fences, and plain tables', () => {
+    const plainDiagramAndTableDoc = [
+      '# Diagram visual baseline',
+      '',
+      'The diagram block should use the same quiet editor surface as the rest of the document.',
+      '',
+      '| Surface | State | Token |',
+      '| --- | --- | --- |',
+      '| Editor | elevated | `--surface-editor` |',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  A[Write] --> B{Review}',
+      '```',
+      '',
+      '```ts',
+      'const appearance = "paper"',
+      '```'
+    ].join('\n')
+
+    setCurrentDocument(plainDiagramAndTableDoc)
+    const liveStore = useLiveLinksStore()
+    expect(liveStore.documentInventory.inlineTables).toHaveLength(1)
+    expect(liveStore.documentInventory.codeFences).toHaveLength(2)
+    expect(liveStore.hasEngine2Targets).toBe(false)
+
+    setCurrentDocument('| A | B |\n| --- | --- |\n| 1 | =A1*2 |\n')
+    expect(liveStore.hasEngine2Targets).toBe(true)
+
+    setCurrentDocument('```ts title="app.ts"\nconst x = 1\n```\n')
+    expect(liveStore.hasEngine2Targets).toBe(true)
+
+    setCurrentDocument('```http\nGET https://api.example.com/health\n```\n')
+    expect(liveStore.hasEngine2Targets).toBe(true)
+  })
+
   it('handles BL-085 CSV/table formulas (BL-116) & lightweight SVG charts plus BL-087 source & BL-104 metrics', async() => {
     const md = [
       '# Report',
