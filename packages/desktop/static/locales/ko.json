@@ -250,7 +250,11 @@
       "expandAll": "모두 펼치기",
       "collapseAll": "모두 접기",
       "noMatches": "일치하는 제목이 없습니다",
-      "empty": "문서에 제목이 없습니다"
+      "empty": "문서에 제목이 없습니다",
+      "expandAllWithShortcut": "모두 펼치기 ({shortcut})",
+      "collapseAllWithShortcut": "모두 접기 ({shortcut})",
+      "collapsedDescendantsPill": "하위 제목 {count}개와 본문 접힘 — 클릭하여 펼치기",
+      "collapsedBodyPill": "본문 접힘 — 클릭하여 펼치기"
     },
     "icons": {
       "files": "파일",

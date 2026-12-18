@@ -250,7 +250,11 @@
       "expandAll": "Alle ausklappen",
       "collapseAll": "Alle einklappen",
       "noMatches": "Keine Überschrift entspricht der Suche.",
-      "empty": "Keine Überschriften in diesem Dokument"
+      "empty": "Keine Überschriften in diesem Dokument",
+      "expandAllWithShortcut": "Alle ausklappen ({shortcut})",
+      "collapseAllWithShortcut": "Alle einklappen ({shortcut})",
+      "collapsedDescendantsPill": "{count} Unterüberschriften und Text eingeklappt — zum Ausklappen klicken",
+      "collapsedBodyPill": "Abschnittstext eingeklappt — zum Ausklappen klicken"
     },
     "icons": {
       "files": "Dateien",

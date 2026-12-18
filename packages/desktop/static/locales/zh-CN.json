@@ -393,7 +393,11 @@
       "unfoldSectionInEditor": "展开正文此章节 ({shortcut})",
       "noMatches": "没有匹配的标题",
       "empty": "文档中没有标题",
-      "emptyHeading": "（空标题）"
+      "emptyHeading": "（空标题）",
+      "expandAllWithShortcut": "全部展开 ({shortcut})",
+      "collapseAllWithShortcut": "全部折叠 ({shortcut})",
+      "collapsedDescendantsPill": "已收起 {count} 个下级标题与正文，点击展开",
+      "collapsedBodyPill": "正文已折叠，点击展开"
     },
     "documentIntelligence": {
       "title": "文档信息",

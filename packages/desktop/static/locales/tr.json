@@ -250,7 +250,11 @@
       "expandAll": "Tümünü genişlet",
       "collapseAll": "Tümünü daralt",
       "noMatches": "Aramanızla eşleşen başlık yok.",
-      "empty": "Bu belgede başlık yok"
+      "empty": "Bu belgede başlık yok",
+      "expandAllWithShortcut": "Tümünü genişlet ({shortcut})",
+      "collapseAllWithShortcut": "Tümünü daralt ({shortcut})",
+      "collapsedDescendantsPill": "{count} alt başlık ve gövde daraltıldı — genişletmek için tıklayın",
+      "collapsedBodyPill": "Bölüm gövdesi daraltıldı — genişletmek için tıklayın"
     },
     "icons": {
       "files": "Dosyalar",

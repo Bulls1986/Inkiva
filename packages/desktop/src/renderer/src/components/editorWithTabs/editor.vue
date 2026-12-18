@@ -6197,6 +6197,7 @@ const setMarkdownToEditor = (payload: unknown) => {
     if (id) {
       const savedCollapse = headingCollapseByDocument.get(id)
       if (savedCollapse) {
+        editorStore.SET_HEADING_COLLAPSE_STATE(savedCollapse)
         runWhenEditorRenderComplete(id, () => {
           editor.value?.setHeadingCollapseState(savedCollapse)
         })
@@ -6307,18 +6308,31 @@ const handleFileChange = (payload: unknown) => {
   const isSourceModeHandoff = isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null
   if (isSourceModeHandoff && sourceEdited === false) {
     // User toggled out of source mode without editing: keep the existing Muya
-    // tree, undo history, and save/dirty state intact; only sync collapse & caret.
+    // tree, undo history, and save/dirty state intact; only sync caret & collapse.
+    // Restore collapse AFTER setCursorByOffset because setCursorByOffset runs
+    // internal sentinel setContent passes that would drop keys for headings
+    // carrying the source caret.
     preSourceModeSelection = null
     const collapseToRestore = preSourceModeHeadingCollapse
     preSourceModeHeadingCollapse = null
     if (collapseToRestore) {
-      runWhenEditorRenderComplete(id, () => {
-        editor.value?.setHeadingCollapseState(collapseToRestore)
-      })
+      editorStore.SET_HEADING_COLLAPSE_STATE(collapseToRestore)
     }
     if (id) {
-      runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
-        instance.setCursorByOffset(muyaIndexCursor)
+      const interactionRevision = getExplicitEditorInteractionRevision()
+      runWhenEditorRenderComplete(id, (instance) => {
+        if (getExplicitEditorInteractionRevision() === interactionRevision) {
+          if (instance.setCursorByOffset(muyaIndexCursor)) {
+            editorStore.UPDATE_TOC(instance.getTOC(), true)
+          }
+        }
+        if (collapseToRestore) {
+          instance.setHeadingCollapseState(collapseToRestore)
+        }
+      })
+    } else if (collapseToRestore) {
+      runWhenEditorRenderComplete(id, (instance) => {
+        instance.setHeadingCollapseState(collapseToRestore)
       })
     }
   } else if (typeof newMarkdown === 'string') {
@@ -6376,19 +6390,18 @@ const handleFileChange = (payload: unknown) => {
       refreshEditorTocWhenReady(id)
       const collapseToRestore = preSourceModeHeadingCollapse
       preSourceModeHeadingCollapse = null
-      if (collapseToRestore) {
-        // replaceContent can finish its progressive rebuild after this
-        // synchronous branch returns. Apply on the render-complete boundary so
-        // the state is attached to the final block objects.
-        runWhenEditorRenderComplete(id, () => {
-          editor.value?.setHeadingCollapseState(collapseToRestore)
-        })
-      }
-      // `replaceContent` can restart progressive/virtual rendering. Restore the
-      // source-mode caret at the render-complete boundary so a later render pass
-      // cannot overwrite the native DOM Selection on a slower CI machine.
-      runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
-        instance.setCursorByOffset(muyaIndexCursor)
+      const interactionRevision = getExplicitEditorInteractionRevision()
+      // Run setCursorByOffset before restoring collapse state so internal
+      // sentinel setContent rebuilds cannot erase collapsed heading keys.
+      runWhenEditorRenderComplete(id, (instance) => {
+        if (getExplicitEditorInteractionRevision() === interactionRevision) {
+          if (instance.setCursorByOffset(muyaIndexCursor)) {
+            editorStore.UPDATE_TOC(instance.getTOC(), true)
+          }
+        }
+        if (collapseToRestore) {
+          instance.setHeadingCollapseState(collapseToRestore)
+        }
       })
     } else if (isBatchReplace) {
       // Cross-file batch replace already updated store markdown, durability,
@@ -6507,6 +6520,7 @@ const handleFileChange = (payload: unknown) => {
     if (id && !isSourceModeHandoff) {
       const savedCollapse = headingCollapseByDocument.get(id)
       if (savedCollapse) {
+        editorStore.SET_HEADING_COLLAPSE_STATE(savedCollapse)
         runWhenEditorRenderComplete(id, () => {
           editor.value?.setHeadingCollapseState(savedCollapse)
         })

@@ -7,13 +7,16 @@
         'side-bar-toc-overflow': !wordWrapInToc,
         'side-bar-toc-wordwrap': wordWrapInToc,
         'side-bar-toc--pinned-right': pinnedRight,
-        'is-reordering': dragState.isDragging
+        'is-reordering': dragState.isDragging,
+        'toc-pointer-focus': isPointerFocus
       }
     ]"
     :data-outline-host="pinnedRight ? 'right' : 'left'"
+    @pointerdown.capture="handleOutlinePointerDown"
     @mousedown="handleOutlineMouseDown"
     @click.capture="handleOutlineClickCapture"
     @keydown.capture="handleOutlineKeydown"
+    @focusout="handleOutlineFocusOut"
   >
     <div
       v-if="pinnedRight"
@@ -83,10 +86,12 @@
         <button
           type="button"
           class="toc-toolbar-button toc-toolbar-icon-button"
-          data-testid="toc-fold-all-sections"
-          :title="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
-          :aria-label="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
-          @click="foldAllSectionsInEditor"
+          data-testid="toc-expand-all"
+          :class="{ 'is-disabled': toolbarFoldState.allExpanded }"
+          :aria-disabled="toolbarFoldState.allExpanded ? 'true' : undefined"
+          :title="expandAllTooltip"
+          :aria-label="expandAllTooltip"
+          @click="expandAll"
         >
           <svg
             viewBox="0 0 16 16"
@@ -94,22 +99,24 @@
             height="14"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.4"
+            stroke-width="1.45"
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M4 5l4 3 4-3" />
-            <path d="M4 11l4-3 4 3" />
+            <path d="M4.5 6.5L8 3.5l3.5 3" />
+            <path d="M4.5 9.5L8 12.5l3.5-3" />
           </svg>
         </button>
         <button
           type="button"
           class="toc-toolbar-button toc-toolbar-icon-button"
-          data-testid="toc-unfold-all-sections"
-          :title="t('sideBar.toc.unfoldAllSections', { shortcut: unfoldAllShortcut })"
-          :aria-label="t('sideBar.toc.unfoldAllSections', { shortcut: unfoldAllShortcut })"
-          @click="unfoldAllSectionsInEditor"
+          data-testid="toc-collapse-all"
+          :class="{ 'is-disabled': toolbarFoldState.allCollapsed }"
+          :aria-disabled="toolbarFoldState.allCollapsed ? 'true' : undefined"
+          :title="collapseAllTooltip"
+          :aria-label="collapseAllTooltip"
+          @click="collapseAll"
         >
           <svg
             viewBox="0 0 16 16"
@@ -117,38 +124,14 @@
             height="14"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.4"
+            stroke-width="1.45"
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M4 7l4-3 4 3" />
-            <path d="M4 9l4 3 4-3" />
+            <path d="M4.5 4.2L8 7.2l3.5-3" />
+            <path d="M4.5 11.8L8 8.8l3.5 3" />
           </svg>
-        </button>
-        <span
-          class="toc-toolbar-divider"
-          aria-hidden="true"
-        />
-        <button
-          type="button"
-          class="toc-toolbar-button"
-          data-testid="toc-expand-all"
-          :title="t('sideBar.toc.expandAll')"
-          :aria-label="t('sideBar.toc.expandAll')"
-          @click="expandAll"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button"
-          data-testid="toc-collapse-all"
-          :title="t('sideBar.toc.collapseAll')"
-          :aria-label="t('sideBar.toc.collapseAll')"
-          @click="collapseAll"
-        >
-          −
         </button>
       </div>
     </div>
@@ -160,13 +143,55 @@
       :default-expanded-keys="expandedKeys"
       :props="defaultProps"
       :expand-on-click-node="false"
-      :indent="10"
-      :icon="ArrowRight"
+      :indent="12"
       @node-click="handleClick"
-      @node-expand="onExpand"
-      @node-collapse="onCollapse"
     >
       <template #default="{ data }">
+        <span
+          v-if="data.slug === activeTocSlug"
+          class="toc-active-indicator"
+          aria-hidden="true"
+        />
+        <button
+          v-if="isNodeCollapsible(data)"
+          type="button"
+          class="toc-toggle-slot"
+          :class="{
+            'is-collapsed': isVisualCollapsed(data),
+            'is-leaf-foldable': data.children.length === 0
+          }"
+          data-testid="toc-node-toggle"
+          :title="nodeToggleTooltip(data)"
+          :aria-label="nodeToggleTooltip(data)"
+          :aria-expanded="!isVisualCollapsed(data)"
+          @mousedown.prevent.stop
+          @click.stop="toggleNodeCollapse(data)"
+        >
+          <span
+            class="toc-toggle-chevron"
+            aria-hidden="true"
+          >
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M4.5 2.5L8 6l-3.5 3.5" />
+            </svg>
+          </span>
+        </button>
+        <span
+          v-else
+          class="toc-toggle-placeholder"
+          aria-hidden="true"
+        >
+          <span class="toc-empty-dot" />
+        </span>
         <span
           class="el-tree-node__label"
           :class="[
@@ -195,52 +220,17 @@
           />
         </span>
         <button
-          v-if="isSectionCollapsed(data.key)"
+          v-if="isVisualCollapsed(data)"
           type="button"
-          class="toc-node-folded-badge"
-          data-testid="toc-node-folded-badge"
-          :title="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
-          :aria-label="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+          class="toc-folded-pill"
+          :class="{ 'is-body-only': getDescendantCount(data.key) === 0 }"
+          data-testid="toc-node-folded-pill"
+          :title="nodePillTooltip(data)"
+          :aria-label="nodePillTooltip(data)"
           @mousedown.prevent.stop
-          @click.stop="setSectionCollapsed(data.slug, false)"
+          @click.stop="setNodeCollapsed(data, false)"
         >
-          <svg
-            viewBox="0 0 16 16"
-            width="12"
-            height="12"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M6 4l4 4-4 4" />
-          </svg>
-        </button>
-        <button
-          v-else-if="isSectionCollapsible(data.key)"
-          type="button"
-          class="toc-node-fold-btn"
-          data-testid="toc-node-fold-btn"
-          :title="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
-          :aria-label="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
-          @mousedown.prevent.stop
-          @click.stop="setSectionCollapsed(data.slug, true)"
-        >
-          <svg
-            viewBox="0 0 16 16"
-            width="12"
-            height="12"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 6l4 4 4-4" />
-          </svg>
+          {{ formatTocFoldedPill(getDescendantCount(data.key)) }}
         </button>
       </template>
     </el-tree>
@@ -252,12 +242,16 @@
       :active-toc-slug="activeTocSlug"
       :word-wrap="wordWrapInToc"
       :heading-collapse-by-slug="headingCollapseBySlug"
+      :descendant-counts="descendantCountByKey"
+      :source-code="Boolean(sourceCode)"
+      :search-active="isSearchActive"
       :reorder-disabled="isReorderDisabled"
       :is-reordering="dragState.isDragging"
       :drag-source-key="dragState.sourceKey"
       :drop-target-key="dragState.dropStatus === 'noop' ? null : dragState.targetKey"
       :drop-position="dragState.dropStatus === 'valid' ? dragState.position : null"
       :drop-invalid="dragState.dropStatus === 'invalid'"
+      :pointer-focus="isPointerFocus"
       :empty-heading-label="t('sideBar.toc.emptyHeading')"
       @node-click="handleClick"
       @node-expand="onExpand"
@@ -303,7 +297,16 @@ import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
 import { outlineHeatmapSignal } from '@/store/outlineStudioSignals'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
-import { filterTocTree, getExpandableTocKeys } from '@/util/tocOutline'
+import {
+  buildTocDescendantCounts,
+  buildTocNodeMap,
+  computeTocToolbarFoldState,
+  computeUnifiedExpandedKeys,
+  filterTocTree,
+  formatTocFoldedPill,
+  getExpandableTocKeys,
+  isTocNodeCollapsible
+} from '@/util/tocOutline'
 import {
   computeEdgeAutoScrollVelocity,
   computeKeyboardMoveTarget,
@@ -320,7 +323,6 @@ import TocVirtualized from './tocVirtualized.vue'
 import bus from '../../bus'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight } from '@element-plus/icons-vue'
 
 const props = withDefaults(
   defineProps<{
@@ -379,6 +381,7 @@ const { toc, activeTocSlug, currentFile, headingCollapseBySlug } = storeToRefs(e
 const { wordWrapInToc, sourceCode } = storeToRefs(preferencesStore)
 
 const rootRef = ref<HTMLElement | null>(null)
+const isPointerFocus = ref(false)
 const virtualTreeRef = ref<{
   revealAndFocusSlug: (slug: unknown, shouldFocus?: boolean) => boolean
   getScrollContainer: () => HTMLElement | null
@@ -401,20 +404,9 @@ const unfoldAllShortcut = isMac ? '⌘⌥⇧]' : 'Ctrl+Alt+Shift+]'
 const isSectionCollapsed = (key: unknown): boolean =>
   typeof key === 'string' && Boolean(headingCollapseBySlug.value[key]?.collapsed)
 
-const isSectionCollapsible = (key: unknown): boolean =>
-  typeof key === 'string' && Boolean(headingCollapseBySlug.value[key]?.collapsible)
-
 const setSectionCollapsed = (slug: unknown, collapsed: boolean): void => {
   if (typeof slug !== 'string' || !slug) return
   bus.emit('view:set-heading-collapsed', { slug, collapsed })
-}
-
-const foldAllSectionsInEditor = (): void => {
-  bus.emit('view:fold-all')
-}
-
-const unfoldAllSectionsInEditor = (): void => {
-  bus.emit('view:unfold-all')
 }
 
 const contextMenuState = ref<{ slug: string; collapsed: boolean; x: number; y: number } | null>(null)
@@ -423,12 +415,16 @@ const closeContextMenu = (): void => {
   contextMenuState.value = null
 }
 
-const openNodeContextMenu = (event: MouseEvent, data: { key?: unknown; slug?: unknown }): void => {
+const openNodeContextMenu = (
+  event: MouseEvent,
+  data: { key?: unknown; slug?: unknown; children?: readonly unknown[] }
+): void => {
   if (
+    sourceCode.value ||
     typeof data.key !== 'string' ||
     typeof data.slug !== 'string' ||
     !data.slug ||
-    !isSectionCollapsible(data.key)
+    !isNodeCollapsible(data)
   ) {
     closeContextMenu()
     return
@@ -480,10 +476,13 @@ const treeRef = ref<TocTree | null>(null)
 // Stable per-node key so el-tree preserves the user's expand/collapse state
 // across content edits (#3028) and tab switches (#3791). See deriveKeyedToc.
 const keyedToc = computed<KeyedTocNode[]>(() => deriveKeyedToc(toc.value))
+const isSearchActive = computed(() => searchQuery.value.trim().length > 0)
 const filteredToc = computed<KeyedTocNode[]>(() => filterTocTree(keyedToc.value, searchQuery.value))
+const descendantCountByKey = computed(() => buildTocDescendantCounts(keyedToc.value))
+const nodeByKey = computed(() => buildTocNodeMap(keyedToc.value))
 
-// Track which headings the user collapsed, by stable key (#3028). Headings are
-// expanded by default; a collapse is remembered here.
+// Source-mode fallback only: track outline-only collapsed keys when Muya body
+// collapse is inactive. In WYSIWYG mode, headingCollapseBySlug is the sole truth.
 const collapsedKeys = ref<Set<string>>(new Set())
 
 const persistCollapsedKeys = (keys: Set<string>): void => {
@@ -511,33 +510,98 @@ const onExpand = (data: { key?: string }): void => {
   persistCollapsedKeys(next)
 }
 
-// The set el-tree should have expanded: every node that is neither collapsed
-// nor inside a collapsed ancestor. On each content edit el-tree rebuilds and
-// re-applies these keys, so binding the *correct* set makes it paint the right
-// state directly — instead of expanding everything and then collapsing, which
-// flickered.
-const expandedKeys = computed<string[]>(() => {
-  if (searchQuery.value.trim()) return getExpandableTocKeys(filteredToc.value)
+const getDescendantCount = (key: unknown): number =>
+  typeof key === 'string' ? (descendantCountByKey.value.get(key) ?? 0) : 0
 
-  const keys: string[] = []
-  const walk = (nodes: KeyedTocNode[], hiddenByAncestor: boolean): void => {
-    for (const node of nodes) {
-      const collapsed = hiddenByAncestor || collapsedKeys.value.has(node.key)
-      if (!collapsed) keys.push(node.key)
-      walk(node.children, collapsed)
-    }
+const isNodeCollapsible = (data: { key?: unknown; children?: readonly unknown[] }): boolean => {
+  if (typeof data.key !== 'string') return false
+  return isTocNodeCollapsible(
+    { key: data.key, children: Array.isArray(data.children) ? data.children : [] },
+    { sourceCode: Boolean(sourceCode.value), headingCollapseBySlug: headingCollapseBySlug.value }
+  )
+}
+
+const isNodeCollapsed = (key: unknown): boolean => {
+  if (typeof key !== 'string') return false
+  return sourceCode.value ? collapsedKeys.value.has(key) : isSectionCollapsed(key)
+}
+
+const isVisualCollapsed = (data: { key?: unknown }): boolean =>
+  !isSearchActive.value && isNodeCollapsed(data.key)
+
+const setNodeCollapsed = (
+  data: { key?: unknown; slug?: unknown },
+  collapsed: boolean
+): void => {
+  if (sourceCode.value) {
+    if (typeof data.key !== 'string' || !data.key) return
+    const next = new Set(collapsedKeys.value)
+    if (collapsed) next.add(data.key)
+    else next.delete(data.key)
+    persistCollapsedKeys(next)
+    return
   }
-  walk(filteredToc.value, false)
-  return keys
-})
+  setSectionCollapsed(data.slug, collapsed)
+}
+
+const toggleNodeCollapse = (data: { key?: unknown; slug?: unknown }): void => {
+  setNodeCollapsed(data, !isVisualCollapsed(data))
+}
+
+const toolbarFoldState = computed(() =>
+  computeTocToolbarFoldState(keyedToc.value, {
+    sourceCode: Boolean(sourceCode.value),
+    headingCollapseBySlug: headingCollapseBySlug.value,
+    sourceCollapsedKeys: collapsedKeys.value
+  })
+)
+
+const expandAllTooltip = computed(() =>
+  sourceCode.value
+    ? t('sideBar.toc.expandAll')
+    : t('sideBar.toc.expandAllWithShortcut', { shortcut: unfoldAllShortcut })
+)
+
+const collapseAllTooltip = computed(() =>
+  sourceCode.value
+    ? t('sideBar.toc.collapseAll')
+    : t('sideBar.toc.collapseAllWithShortcut', { shortcut: foldAllShortcut })
+)
+
+const nodeToggleTooltip = (data: { key?: unknown }): string => {
+  const collapsed = isVisualCollapsed(data)
+  if (sourceCode.value) {
+    return collapsed ? t('sideBar.toc.expandAll') : t('sideBar.toc.collapseAll')
+  }
+  return collapsed
+    ? t('sideBar.toc.unfoldSectionInEditor', { shortcut: toggleFoldShortcut })
+    : t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })
+}
+
+const nodePillTooltip = (data: { key?: unknown }): string => {
+  const count = getDescendantCount(data.key)
+  if (count > 0) {
+    return t('sideBar.toc.collapsedDescendantsPill', { count })
+  }
+  return t('sideBar.toc.collapsedBodyPill')
+}
+
+const expandedKeys = computed<string[]>(() =>
+  computeUnifiedExpandedKeys(filteredToc.value, {
+    searchQuery: searchQuery.value,
+    sourceCode: Boolean(sourceCode.value),
+    headingCollapseBySlug: headingCollapseBySlug.value,
+    sourceCollapsedKeys: collapsedKeys.value
+  })
+)
 
 const shouldVirtualize = computed(() =>
   countTocRows(filteredToc.value, new Set(expandedKeys.value)) > 300
 )
 
 watch(
-  expandedKeys,
-  async (keys) => {
+  [filteredToc, expandedKeys],
+  async ([, keys]) => {
     await nextTick()
     const tree = treeRef.value
     if (!tree?.getNode) return
@@ -552,18 +616,25 @@ watch(
     await nextTick()
     syncElTreeRowClasses()
   },
-  { flush: 'post' }
+  { flush: 'post', immediate: true }
 )
 
 const expandAll = (): void => {
-  persistCollapsedKeys(new Set())
+  if (toolbarFoldState.value.allExpanded) return
+  if (sourceCode.value) {
+    persistCollapsedKeys(new Set())
+    return
+  }
+  bus.emit('view:unfold-all')
 }
 
 const collapseAll = (): void => {
-  const topLevelKeys = new Set(keyedToc.value.map((node) => node.key))
-  persistCollapsedKeys(
-    new Set(getExpandableTocKeys(keyedToc.value).filter((key) => !topLevelKeys.has(key)))
-  )
+  if (toolbarFoldState.value.allCollapsed) return
+  if (sourceCode.value) {
+    persistCollapsedKeys(new Set(getExpandableTocKeys(keyedToc.value)))
+    return
+  }
+  bus.emit('view:fold-all')
 }
 
 const handleClick = (data: { slug?: unknown }): void => {
@@ -877,7 +948,7 @@ const handleOutlineMouseDown = (event: MouseEvent): void => {
   if (!target) return
   if (
     target.closest(
-      '.el-tree-node__expand-icon, .toc-virtual-toggle, .toc-node-folded-badge, .toc-node-fold-btn, .toc-context-menu, button, .toc-toolbar, .toc-pinned-header'
+      '.toc-toggle-slot, .toc-folded-pill, .toc-virtual-toggle, .el-tree-node__expand-icon, .toc-context-menu, button, .toc-toolbar, .toc-pinned-header'
     )
   ) {
     return
@@ -927,15 +998,78 @@ const handleVirtualKeyboardReorder = (payload: {
   )
 }
 
-const handleOutlineKeydown = (event: KeyboardEvent): void => {
-  if (shouldVirtualize.value) return
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+const handleOutlinePointerDown = (): void => {
+  isPointerFocus.value = true
+}
 
+const handleOutlineFocusOut = (event: FocusEvent): void => {
+  const nextTarget = event.relatedTarget as Node | null
+  if (!nextTarget || !rootRef.value?.contains(nextTarget)) {
+    isPointerFocus.value = false
+  }
+}
+
+const isKeyboardFocusTrigger = (event: KeyboardEvent): boolean => {
+  if (event.metaKey || event.ctrlKey) return false
+  return (
+    event.key === 'Tab' ||
+    event.key === 'ArrowUp' ||
+    event.key === 'ArrowDown' ||
+    event.key === 'ArrowLeft' ||
+    event.key === 'ArrowRight' ||
+    event.key === 'Home' ||
+    event.key === 'End' ||
+    event.key === 'Enter' ||
+    event.key === ' '
+  )
+}
+
+const handleOutlineKeydown = (event: KeyboardEvent): void => {
   const target = event.target as HTMLElement | null
+  const isInsideTextInput = Boolean(target?.closest('input, textarea'))
+  if (event.key === 'Tab' || (!isInsideTextInput && isKeyboardFocusTrigger(event))) {
+    isPointerFocus.value = false
+  }
+
+  if (shouldVirtualize.value) return
+
   if (target?.closest('.toc-toolbar, input, textarea')) return
   const activeEl = document.activeElement as HTMLElement | null
   if (!activeEl || !rootRef.value?.contains(activeEl)) return
+
+  if (
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+  ) {
+    const focusedNode = activeEl.closest('.el-tree-node')
+    const currentKey =
+      focusedNode?.getAttribute('data-key') ??
+      focusedNode?.querySelector('[data-toc-key]')?.getAttribute('data-toc-key') ??
+      null
+    const node = currentKey ? nodeByKey.value.get(currentKey) : undefined
+    if (node && isNodeCollapsible(node)) {
+      const collapsed = isVisualCollapsed(node)
+      if (event.key === 'ArrowLeft' && !collapsed) {
+        event.preventDefault()
+        event.stopPropagation()
+        setNodeCollapsed(node, true)
+        return
+      }
+      if (event.key === 'ArrowRight' && collapsed) {
+        event.preventDefault()
+        event.stopPropagation()
+        setNodeCollapsed(node, false)
+        return
+      }
+    }
+    return
+  }
+
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
 
   event.preventDefault()
   event.stopPropagation()
@@ -965,6 +1099,10 @@ const handleOutlineKeydown = (event: KeyboardEvent): void => {
   )
 }
 
+const activeNodeKey = computed(() =>
+  findTocNodeKeyBySlug(filteredToc.value, activeTocSlug.value)
+)
+
 const syncElTreeRowClasses = (): void => {
   if (shouldVirtualize.value) return
   const treeEl = rootRef.value?.querySelector('.el-tree')
@@ -972,9 +1110,12 @@ const syncElTreeRowClasses = (): void => {
   const rows = treeEl.querySelectorAll('.el-tree-node__content')
   const draggable = !isReorderDisabled.value
   const activeDrag = dragState.isDragging
+  const currentActiveKey = activeNodeKey.value
 
   for (const rowEl of rows) {
     const key = resolveRowKeyFromElement(rowEl)
+    rowEl.classList.toggle('is-active', Boolean(key && currentActiveKey && key === currentActiveKey))
+    rowEl.classList.toggle('is-collapsed', Boolean(key && isVisualCollapsed({ key })))
     rowEl.classList.toggle('is-draggable', draggable)
     rowEl.classList.toggle('is-dragging', Boolean(activeDrag && key && key === dragState.sourceKey))
     rowEl.classList.toggle(
@@ -1016,7 +1157,10 @@ watch(
     isReorderDisabled,
     filteredToc,
     expandedKeys,
-    shouldVirtualize
+    shouldVirtualize,
+    activeNodeKey,
+    headingCollapseBySlug,
+    isSearchActive
   ],
   () => {
     syncElTreeRowClasses()
@@ -1115,14 +1259,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 1px;
-}
-
-.side-bar-toc .toc-toolbar-divider {
-  width: 1px;
-  height: 14px;
-  margin: 0 2px;
-  background: var(--border-default);
+  gap: 2px;
 }
 
 .side-bar-toc .toc-toolbar-icon-button {
@@ -1132,22 +1269,39 @@ onBeforeUnmount(() => {
 }
 
 .side-bar-toc .toc-toolbar-button {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   color: var(--icon-secondary);
   background: transparent;
   cursor: pointer;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
-  transition: background-color var(--motion-fast), color var(--motion-fast);
+  transition: background-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
 }
 
-.side-bar-toc .toc-toolbar-button:hover {
+.side-bar-toc .toc-toolbar-button:hover:not([aria-disabled='true']):not(:disabled) {
   background: var(--surface-hover);
   color: var(--icon-primary);
+}
+
+.side-bar-toc .toc-toolbar-button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+.side-bar-toc.toc-pointer-focus .toc-toolbar-button:focus,
+.side-bar-toc.toc-pointer-focus .toc-toolbar-button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.side-bar-toc .toc-toolbar-button[aria-disabled='true'],
+.side-bar-toc .toc-toolbar-button:disabled {
+  opacity: 0.36;
+  cursor: default;
 }
 
 .side-bar-toc .toc-empty {
@@ -1166,6 +1320,108 @@ onBeforeUnmount(() => {
   padding-right: 4px;
 }
 
+.side-bar-toc .el-tree-node__expand-icon {
+  display: none;
+}
+
+.side-bar-toc .toc-active-indicator {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.side-bar-toc .toc-toggle-slot {
+  width: 18px;
+  height: 24px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--icon-secondary);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
+}
+
+.side-bar-toc .el-tree:not(.toc-virtualized-tree) .toc-toggle-slot,
+.side-bar-toc .el-tree:not(.toc-virtualized-tree) .toc-toggle-placeholder {
+  margin-left: 6px;
+}
+
+.side-bar-toc .toc-toggle-slot:hover {
+  background: var(--surface-hover);
+  color: var(--icon-primary);
+}
+
+.side-bar-toc:not(.toc-pointer-focus) .toc-toggle-slot:focus-visible,
+.side-bar-toc:not(.toc-pointer-focus) .toc-folded-pill:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+.side-bar-toc.toc-pointer-focus .toc-toggle-slot:focus,
+.side-bar-toc.toc-pointer-focus .toc-toggle-slot:focus-visible,
+.side-bar-toc.toc-pointer-focus .toc-folded-pill:focus,
+.side-bar-toc.toc-pointer-focus .toc-folded-pill:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.side-bar-toc .toc-toggle-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--motion-normal) cubic-bezier(0.2, 0, 0, 1);
+  transform: rotate(90deg);
+}
+
+.side-bar-toc .toc-toggle-slot.is-collapsed {
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+.side-bar-toc .toc-toggle-slot.is-collapsed .toc-toggle-chevron {
+  transform: rotate(0deg);
+}
+
+.side-bar-toc .toc-toggle-slot.is-leaf-foldable:not(.is-collapsed) {
+  opacity: var(--heading-fold-resting-opacity, 0.36);
+}
+
+.side-bar-toc .el-tree-node__content:hover .toc-toggle-slot.is-leaf-foldable:not(.is-collapsed),
+.side-bar-toc .el-tree-node__content:focus-within .toc-toggle-slot.is-leaf-foldable:not(.is-collapsed),
+.side-bar-toc .toc-toggle-slot.is-leaf-foldable:not(.is-collapsed):hover {
+  opacity: var(--heading-fold-hover-opacity, 0.9);
+}
+
+.side-bar-toc .toc-toggle-placeholder {
+  width: 18px;
+  height: 24px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 2px;
+  pointer-events: none;
+}
+
+.side-bar-toc .toc-empty-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--icon-secondary);
+  opacity: 0.35;
+}
+
 .side-bar-toc .toc-node-label {
   display: block;
   flex: 1;
@@ -1177,42 +1433,35 @@ onBeforeUnmount(() => {
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
-.side-bar-toc .toc-node-folded-badge,
-.side-bar-toc .toc-node-fold-btn {
+.side-bar-toc .toc-folded-pill {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  height: 16px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--toc-folded-badge-bg, var(--color-accent-soft));
+  color: var(--color-accent-text, var(--toc-folded-badge-color, var(--color-accent)));
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  margin-left: auto;
-  margin-right: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
-.side-bar-toc .toc-node-folded-badge {
-  color: var(--toc-folded-badge-color, var(--color-accent));
-  background: var(--toc-folded-badge-bg, var(--color-accent-soft));
+.side-bar-toc .toc-folded-pill:hover {
+  background: var(--color-accent-selected, var(--toc-folded-badge-bg));
 }
 
-.side-bar-toc .toc-node-fold-btn {
-  color: var(--icon-secondary);
-  background: transparent;
-  opacity: 0;
-}
-
-.side-bar-toc .el-tree-node__content:hover .toc-node-fold-btn,
-.side-bar-toc .toc-node-fold-btn:focus-visible {
-  opacity: 1;
-}
-
-.side-bar-toc .toc-node-fold-btn:hover {
-  background: var(--surface-hover);
-  color: var(--icon-primary);
+.side-bar-toc .toc-folded-pill.is-body-only {
+  letter-spacing: 0.5px;
+  font-weight: 700;
 }
 
 .side-bar-toc .toc-context-menu {
@@ -1244,9 +1493,13 @@ onBeforeUnmount(() => {
   background: var(--surface-hover);
 }
 
+.side-bar-toc .el-tree-node__content.is-active {
+  background: var(--color-accent-soft);
+  color: var(--text-primary);
+}
+
 .side-bar-toc .toc-node-label.is-active {
   color: var(--text-primary);
-  background: var(--color-accent-soft);
   font-weight: 600;
 }
 
@@ -1257,7 +1510,7 @@ onBeforeUnmount(() => {
 }
 
 .side-bar-toc .el-tree-node {
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .side-bar-toc .el-tree {
@@ -1266,7 +1519,13 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 
-.side-bar-toc .el-tree-node:focus > .el-tree-node__content {
+.side-bar-toc .el-tree-node:focus,
+.side-bar-toc .el-tree-node:focus-visible {
+  outline: none;
+}
+
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus > .el-tree-node__content:not(.is-active),
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus-visible > .el-tree-node__content:not(.is-active) {
   background-color: var(--surface-hover);
 }
 
@@ -1274,10 +1533,30 @@ onBeforeUnmount(() => {
   background: var(--surface-hover);
 }
 
-.side-bar-toc .el-tree-node:focus-visible > .el-tree-node__content,
-.side-bar-toc .el-tree-node__content:focus-visible {
-  outline: 2px solid var(--color-accent-focus);
-  outline-offset: -2px;
+.side-bar-toc .el-tree-node__content.is-active:hover {
+  background: var(--color-accent-selected, var(--color-accent-soft));
+}
+
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus > .el-tree-node__content,
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus-visible > .el-tree-node__content,
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node__content:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+.side-bar-toc.toc-pointer-focus .el-tree-node__content:focus,
+.side-bar-toc.toc-pointer-focus .el-tree-node__content:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus > .el-tree-node__content,
+  .side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus-visible > .el-tree-node__content,
+  .side-bar-toc:not(.toc-pointer-focus) .el-tree-node__content:focus-visible {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
 }
 
 .side-bar-toc > li {
@@ -1293,14 +1572,26 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
+.side-bar-toc .el-tree-node__content {
+  position: relative;
+  min-height: 28px;
+  margin: 0 6px 1px;
+  padding-right: 8px;
+  border-radius: 5px;
+}
+
+.side-bar-toc:not(.side-bar-toc-wordwrap) .el-tree:not(.toc-virtualized-tree) .el-tree-node__content {
+  height: 28px;
+}
+
+.side-bar-toc .toc-virtualized-tree .el-tree-node__content {
+  margin: 0 6px;
+}
+
 .side-bar-toc-wordwrap .el-tree-node__content {
   white-space: normal;
   height: auto;
-  min-height: 26px;
-}
-
-.side-bar-toc .el-tree-node__content {
-  position: relative;
+  min-height: 28px;
 }
 
 .side-bar-toc .el-tree-node__content.is-draggable {
@@ -1313,10 +1604,9 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 
-.side-bar-toc .el-tree-node__content.is-draggable .el-tree-node__expand-icon,
-.side-bar-toc .el-tree-node__content.is-draggable .toc-virtual-toggle,
-.side-bar-toc .el-tree-node__content.is-draggable .toc-node-folded-badge,
-.side-bar-toc .el-tree-node__content.is-draggable .toc-node-fold-btn {
+.side-bar-toc .el-tree-node__content.is-draggable .toc-toggle-slot,
+.side-bar-toc .el-tree-node__content.is-draggable .toc-folded-pill,
+.side-bar-toc .el-tree-node__content.is-draggable .toc-virtual-toggle {
   cursor: pointer;
 }
 

@@ -250,7 +250,11 @@
       "expandAll": "Expandir todo",
       "collapseAll": "Contraer todo",
       "noMatches": "Ningún título coincide con la búsqueda.",
-      "empty": "No hay títulos en este documento"
+      "empty": "No hay títulos en este documento",
+      "expandAllWithShortcut": "Expandir todo ({shortcut})",
+      "collapseAllWithShortcut": "Contraer todo ({shortcut})",
+      "collapsedDescendantsPill": "{count} subtítulos y cuerpo contraídos — clic para expandir",
+      "collapsedBodyPill": "Cuerpo de sección contraído — clic para expandir"
     },
     "icons": {
       "files": "Archivos",

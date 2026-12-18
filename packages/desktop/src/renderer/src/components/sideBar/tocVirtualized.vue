@@ -3,6 +3,7 @@
     ref="viewport"
     class="el-tree toc-virtualized-tree"
     :class="{ 'is-reordering': isReordering }"
+    :data-pointer-focus="pointerFocus ? 'true' : 'false'"
     role="tree"
     aria-label="Document outline"
     tabindex="0"
@@ -27,7 +28,7 @@
           :data-focused="row.key === keyboardTargetKey"
           role="treeitem"
           :aria-level="row.depth + 1"
-          :aria-expanded="row.hasChildren ? isExpanded(row.key) : undefined"
+          :aria-expanded="canCollapseRow(row) ? !isRowVisualCollapsed(row) : undefined"
           :aria-current="row.slug === activeTocSlug ? 'location' : undefined"
           :aria-label="String(row.label)"
           tabindex="-1"
@@ -35,6 +36,8 @@
           <div
             class="el-tree-node__content"
             :class="{
+              'is-active': row.slug === activeTocSlug,
+              'is-collapsed': isRowVisualCollapsed(row),
               'is-draggable': !reorderDisabled,
               'is-dragging': isReordering && dragSourceKey === row.key,
               'is-drop-before':
@@ -44,28 +47,57 @@
               'is-drop-invalid': isReordering && dropTargetKey === row.key && dropInvalid
             }"
             :data-toc-key="row.key"
-            :style="{ paddingLeft: `${row.depth * 10 + 8}px` }"
+            :style="{ paddingLeft: `${row.depth * 12 + 6}px` }"
             @mousedown.prevent
             @click="handleRowClick(row)"
             @contextmenu.prevent="emit('node-contextmenu', { event: $event, data: row })"
           >
+            <span
+              v-if="row.slug === activeTocSlug"
+              class="toc-active-indicator"
+              aria-hidden="true"
+            />
             <button
-              v-if="row.hasChildren"
+              v-if="canCollapseRow(row)"
               type="button"
               tabindex="-1"
-              class="toc-virtual-toggle"
-              :aria-expanded="isExpanded(row.key)"
-              :aria-label="isExpanded(row.key) ? 'Collapse heading' : 'Expand heading'"
+              class="toc-virtual-toggle toc-toggle-slot"
+              :class="{
+                'is-collapsed': isRowVisualCollapsed(row),
+                'is-leaf-foldable': !row.hasChildren
+              }"
+              data-testid="toc-node-toggle"
+              :title="toggleTooltip(row)"
+              :aria-expanded="!isRowVisualCollapsed(row)"
+              :aria-label="toggleTooltip(row)"
               @mousedown.prevent
               @click.stop="handleToggleClick(row.key)"
             >
-              <el-icon
-                :size="12"
-                :class="{ fold: !isExpanded(row.key) }"
+              <span
+                class="toc-toggle-chevron"
+                aria-hidden="true"
               >
-                <ArrowRight />
-              </el-icon>
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M4.5 2.5L8 6l-3.5 3.5" />
+                </svg>
+              </span>
             </button>
+            <span
+              v-else
+              class="toc-toggle-placeholder"
+              aria-hidden="true"
+            >
+              <span class="toc-empty-dot" />
+            </span>
             <span
               class="el-tree-node__label toc-node-label"
               :class="{
@@ -78,52 +110,18 @@
               {{ formatLabel(row.label) }}
             </span>
             <button
-              v-if="isSectionCollapsed(row.key)"
+              v-if="isRowVisualCollapsed(row)"
               type="button"
-              class="toc-node-folded-badge"
-              data-testid="toc-node-folded-badge"
-              :title="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
-              :aria-label="t('sideBar.toc.foldedInEditor', { shortcut: toggleFoldShortcut })"
+              tabindex="-1"
+              class="toc-folded-pill"
+              :class="{ 'is-body-only': getDescendantCount(row.key) === 0 }"
+              data-testid="toc-node-folded-pill"
+              :title="pillTooltip(row)"
+              :aria-label="pillTooltip(row)"
               @mousedown.prevent.stop
-              @click.stop="emit('set-section-collapsed', { slug: String(row.slug), collapsed: false })"
+              @click.stop="handlePillExpandClick(row.key)"
             >
-              <svg
-                viewBox="0 0 16 16"
-                width="12"
-                height="12"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M6 4l4 4-4 4" />
-              </svg>
-            </button>
-            <button
-              v-else-if="isSectionCollapsible(row.key)"
-              type="button"
-              class="toc-node-fold-btn"
-              data-testid="toc-node-fold-btn"
-              :title="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
-              :aria-label="t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })"
-              @mousedown.prevent.stop
-              @click.stop="emit('set-section-collapsed', { slug: String(row.slug), collapsed: true })"
-            >
-              <svg
-                viewBox="0 0 16 16"
-                width="12"
-                height="12"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 6l4 4 4-4" />
-              </svg>
+              {{ formatTocFoldedPill(getDescendantCount(row.key)) }}
             </button>
           </div>
         </div>
@@ -136,8 +134,8 @@
 import { computed, onMounted, ref, onBeforeUnmount, watch } from 'vue'
 import { calculateVirtualWindow } from '@/util/virtualization'
 import { createTocRowModel, type VirtualTocRow } from '@/util/tocVirtualization'
+import { formatTocFoldedPill } from '@/util/tocOutline'
 import type { KeyedTocNode } from '@/util/tocKeys'
-import { ArrowRight } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -152,22 +150,30 @@ const props = withDefaults(
     activeTocSlug: unknown
     wordWrap: boolean
     headingCollapseBySlug?: Record<string, { collapsed: boolean; collapsible: boolean }>
+    descendantCounts?: ReadonlyMap<string, number>
+    sourceCode?: boolean
+    searchActive?: boolean
     reorderDisabled?: boolean
     isReordering?: boolean
     dragSourceKey?: string | null
     dropTargetKey?: string | null
     dropPosition?: 'before' | 'after' | null
     dropInvalid?: boolean
+    pointerFocus?: boolean
     emptyHeadingLabel?: string
   }>(),
   {
     headingCollapseBySlug: () => ({}),
+    descendantCounts: () => new Map(),
+    sourceCode: false,
+    searchActive: false,
     reorderDisabled: false,
     isReordering: false,
     dragSourceKey: null,
     dropTargetKey: null,
     dropPosition: null,
     dropInvalid: false,
+    pointerFocus: false,
     emptyHeadingLabel: '(Untitled heading)'
   }
 )
@@ -195,6 +201,35 @@ const isSectionCollapsed = (key: unknown): boolean =>
 const isSectionCollapsible = (key: unknown): boolean =>
   typeof key === 'string' && Boolean(props.headingCollapseBySlug[key]?.collapsible)
 
+const canCollapseRow = (row: VirtualTocRow): boolean =>
+  props.sourceCode ? row.hasChildren : (row.hasChildren || isSectionCollapsible(row.key))
+
+const isRowCollapsed = (row: VirtualTocRow): boolean =>
+  props.sourceCode ? !isExpanded(row.key) : isSectionCollapsed(row.key)
+
+const isRowVisualCollapsed = (row: VirtualTocRow): boolean =>
+  !props.searchActive && isRowCollapsed(row)
+
+const getDescendantCount = (key: string): number =>
+  props.descendantCounts.get(key) ?? 0
+
+const toggleTooltip = (row: VirtualTocRow): string => {
+  if (props.sourceCode) {
+    return isRowVisualCollapsed(row) ? t('sideBar.toc.expandAll') : t('sideBar.toc.collapseAll')
+  }
+  return isRowVisualCollapsed(row)
+    ? t('sideBar.toc.unfoldSectionInEditor', { shortcut: toggleFoldShortcut })
+    : t('sideBar.toc.foldSectionInEditor', { shortcut: toggleFoldShortcut })
+}
+
+const pillTooltip = (row: VirtualTocRow): string => {
+  const count = getDescendantCount(row.key)
+  if (count > 0) {
+    return t('sideBar.toc.collapsedDescendantsPill', { count })
+  }
+  return t('sideBar.toc.collapsedBodyPill')
+}
+
 const ROW_HEIGHT = 34
 const DEFAULT_VIEWPORT_HEIGHT = 600
 const viewport = ref<HTMLDivElement | null>(null)
@@ -220,6 +255,13 @@ const visibleRows = computed<VirtualTocRow[]>(() =>
 const keyboardRows = computed(() => {
   const model = rowModel.value
   return model.getRows(0, model.totalRows)
+})
+const keyboardRowByKey = computed(() => {
+  const map = new Map<string, VirtualTocRow>()
+  for (const row of keyboardRows.value) {
+    map.set(row.key, row)
+  }
+  return map
 })
 const focusedKey = ref<string | null>(null)
 const indexOfKey = (key: string): number =>
@@ -264,10 +306,40 @@ const handleRowClick = (row: VirtualTocRow): void => {
   emit('node-click', { slug: row.slug })
 }
 
+const setRowCollapsed = (row: VirtualTocRow, collapsed: boolean): void => {
+  if (props.sourceCode) {
+    if (collapsed && isExpanded(row.key)) {
+      emit('node-collapse', { key: row.key })
+    } else if (!collapsed && !isExpanded(row.key)) {
+      emit('node-expand', { key: row.key })
+    }
+    return
+  }
+  if (typeof row.slug === 'string' && row.slug) {
+    emit('set-section-collapsed', { slug: row.slug, collapsed })
+  }
+}
+
 const handleToggleClick = (key: string): void => {
   focusedKey.value = key
   focusViewport()
-  toggle(key)
+  const row = keyboardRowByKey.value.get(key)
+  if (row) {
+    setRowCollapsed(row, !isRowVisualCollapsed(row))
+  } else {
+    toggle(key)
+  }
+}
+
+const handlePillExpandClick = (key: string): void => {
+  focusedKey.value = key
+  focusViewport()
+  const row = keyboardRowByKey.value.get(key)
+  if (row) {
+    setRowCollapsed(row, false)
+  } else {
+    emit('node-expand', { key })
+  }
 }
 
 const handleKeydown = (event: KeyboardEvent): void => {
@@ -303,8 +375,9 @@ const handleKeydown = (event: KeyboardEvent): void => {
   else if (event.key === 'Home') next = 0
   else if (event.key === 'End') next = rows.length - 1
   else if (event.key === 'ArrowLeft') {
-    if (row.hasChildren && isExpanded(row.key)) toggle(row.key)
-    else {
+    if (canCollapseRow(row) && !isRowVisualCollapsed(row)) {
+      setRowCollapsed(row, true)
+    } else {
       for (let i = index - 1; i >= 0; i--) {
         if (rows[i]!.depth < row.depth) {
           next = i
@@ -313,8 +386,11 @@ const handleKeydown = (event: KeyboardEvent): void => {
       }
     }
   } else if (event.key === 'ArrowRight') {
-    if (row.hasChildren && !isExpanded(row.key)) toggle(row.key)
-    else if (rows[index + 1]?.depth > row.depth) next = index + 1
+    if (canCollapseRow(row) && isRowVisualCollapsed(row)) {
+      setRowCollapsed(row, false)
+    } else if (rows[index + 1]?.depth > row.depth) {
+      next = index + 1
+    }
   } else if (event.key === 'Enter' || event.key === ' ') {
     emit('node-click', { slug: row.slug })
   } else return
@@ -402,18 +478,37 @@ defineExpose({
   min-height: 1px;
 }
 
+.toc-virtualized-tree:focus,
+.toc-virtualized-tree:focus-visible {
+  outline: none;
+}
+
 .toc-virtualized-tree .el-tree-node {
   height: 34px;
   margin-top: 0;
 }
 
-.toc-virtualized-tree:focus-visible .el-tree-node[data-focused="true"] > .el-tree-node__content {
-  outline: 2px solid var(--color-accent-focus);
-  outline-offset: -2px;
+.toc-virtualized-tree:not([data-pointer-focus='true']):focus .el-tree-node[data-focused="true"] > .el-tree-node__content,
+.toc-virtualized-tree:not([data-pointer-focus='true']):focus-visible .el-tree-node[data-focused="true"] > .el-tree-node__content {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+@media (forced-colors: active) {
+  .toc-virtualized-tree:not([data-pointer-focus='true']):focus .el-tree-node[data-focused="true"] > .el-tree-node__content,
+  .toc-virtualized-tree:not([data-pointer-focus='true']):focus-visible .el-tree-node[data-focused="true"] > .el-tree-node__content {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
 }
 
 .toc-virtualized-tree .el-tree-node__content {
+  position: relative;
+  display: flex;
+  align-items: center;
   height: 34px;
+  padding-right: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .toc-virtualized-tree .el-tree-node__content:not(.is-draggable) {
@@ -422,29 +517,6 @@ defineExpose({
 
 .toc-virtualized-tree .el-tree-node__content:hover {
   background: var(--surface-hover);
-}
-
-.toc-virtual-toggle {
-  display: inline-flex;
-  flex: 0 0 20px;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  color: var(--icon-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.toc-virtual-toggle .el-icon {
-  transition: transform var(--motion-normal);
-  transform: rotate(90deg);
-}
-
-.toc-virtual-toggle .el-icon.fold {
-  transform: rotate(0);
 }
 
 .toc-virtualized-tree .toc-node-label {

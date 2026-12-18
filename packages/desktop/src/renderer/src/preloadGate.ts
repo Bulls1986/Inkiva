@@ -9,7 +9,8 @@ export interface PreloadGateWindowLike {
 
 export const PRELOAD_READY_ATTR = 'data-inkiva-preload-ready'
 const DEFAULT_POLL_INTERVAL_MS = 2
-const DEFAULT_TIMEOUT_MS = 5000
+// Allow enough margin for sandboxed preload + sync boot-info under concurrent E2E launches.
+const DEFAULT_TIMEOUT_MS = 15000
 
 const hasPreloadReady = (win: PreloadGateWindowLike, doc: Document | undefined): boolean => {
   if (win.__inkivaPreloadReady === true) {
