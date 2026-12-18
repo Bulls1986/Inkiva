@@ -342,7 +342,7 @@ const { items: recentItems } = storeToRefs(recentStore)
 const { welcomeScenarioCollapsed } = storeToRefs(onboardingStore)
 const selectedRecentPath = ref<string | null>(null)
 const recentListRef = ref<HTMLElement | null>(null)
-const displayVersion = computed(() => mainStore.appVersion || '0.15.0')
+const displayVersion = computed(() => (mainStore.appVersion || '0.15.0').replace(/^v/i, ''))
 const showWhatsNewCapsule = computed(
   () => onboardingStore.evaluateUpgradeWhatsNew(displayVersion.value, false).shouldShowNudge
 )
@@ -772,14 +772,14 @@ const quickOpen = (): void => {
   border: 1px solid var(--border-default);
   border-radius: 999px;
   background: var(--color-accent-soft);
-  color: var(--color-accent-text);
+  color: var(--color-info-text);
   font-size: 12px;
   cursor: pointer;
 }
 
 .welcome-scenario-section {
   width: 100%;
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-subtle);
   text-align: left;
@@ -846,7 +846,7 @@ const quickOpen = (): void => {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);
-  color: var(--color-accent-text);
+  color: var(--color-info-text);
   font-size: 12px;
   font-weight: var(--font-weight-medium);
   cursor: pointer;

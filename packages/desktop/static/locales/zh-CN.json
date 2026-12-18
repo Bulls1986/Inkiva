@@ -3083,6 +3083,8 @@
       "stage3KanbanOn": "已切换为看板",
       "stage3MoveCard": "拖移卡片至 Doing",
       "stage3CardTitle": "沙盒示例任务卡",
+      "stage4Chapter1": "# 第一章 背景",
+      "stage4Chapter2": "## 第二章 方案细节",
       "stage4ReorderBtn": "重排大纲章节顺序",
       "stage5RedactBtn": "运行安全闸并一键脱敏"
     },

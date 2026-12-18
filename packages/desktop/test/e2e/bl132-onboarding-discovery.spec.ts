@@ -116,7 +116,7 @@ test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
       for (const engine of [1, 2, 3, 4, 5]) {
         await expect(page.locator(`[data-testid="cheatsheet-col-e${engine}"]`)).toBeVisible()
       }
-      const cardBox = await cheatsheet.locator('.onboarding-modal-card').boundingBox()
+      const cardBox = await cheatsheet.locator('.om-card').boundingBox()
       expect(cardBox).not.toBeNull()
       expect((cardBox?.width ?? 9999)).toBeLessThanOrEqual(550)
       await page.keyboard.press('Escape')
@@ -188,6 +188,7 @@ test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
       await page.locator('[data-testid="sandbox-exit-btn"]').click()
       await expect(page.locator('[data-testid="sandbox-sticky-bar"]')).toHaveCount(0)
       await expect(page.locator('[data-testid="inline-review-bar"]')).toBeVisible()
+      await expect(page.locator('.editor-component')).toBeVisible()
     } finally {
       await launched.app.close()
     }

@@ -481,7 +481,7 @@ const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
 const mainStore = useMainStore()
 const onboardingStore = useOnboardingDiscoveryStore()
-const displayAppVersion = computed(() => mainStore.appVersion || '0.15.0')
+const displayAppVersion = computed(() => (mainStore.appVersion || '0.15.0').replace(/^v/i, ''))
 const showWhatsNewCapsule = computed(
   () => onboardingStore.evaluateUpgradeWhatsNew(displayAppVersion.value, Boolean(currentFile.value)).shouldShowNudge
 )
@@ -1202,17 +1202,6 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 
-.statusbar-whats-new-capsule {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-default);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
 .statusbar-readonly-pill {
   display: inline-flex;
   align-items: center;
@@ -1407,6 +1396,17 @@ onBeforeUnmount(() => {
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
   border-color: var(--color-accent-focus);
+}
+
+.statusbar-pill.statusbar-whats-new-capsule {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--color-accent-soft);
+  color: var(--color-info-text);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .statusbar-mode-pill:disabled {

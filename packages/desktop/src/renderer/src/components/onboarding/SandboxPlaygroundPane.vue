@@ -1,80 +1,76 @@
 <template>
   <section
     v-if="session && activeStage"
-    class="sandbox-playground"
+    class="sb-pane"
     data-testid="sandbox-playground-pane"
     :aria-label="t('onboarding.sandbox.title')"
   >
     <div
       v-if="session.allCompleted"
-      class="sb-complete-capsule"
+      class="sb-done"
       data-testid="sandbox-complete-capsule"
       role="status"
     >
       <span>{{ t('onboarding.sandbox.completedBanner') }}</span>
       <button
         type="button"
-        class="sb-cta-btn"
+        class="sb-cta"
         data-testid="sandbox-open-folder-btn"
         @click="openFolderFromSandbox"
       >
         {{ t('recent.openFolder') }}
       </button>
     </div>
-
-    <div class="sb-layout">
+    <div class="sb-grid">
       <nav
         class="sb-rail"
         :aria-label="t('onboarding.sandbox.stagesLabel')"
       >
         <button
-          v-for="stage in session.stages"
-          :key="stage.id"
+          v-for="s in session.stages"
+          :key="s.id"
           type="button"
-          class="sb-rail-item"
-          :class="{ 'is-active': stage.id === session.activeStageId, 'is-done': stage.completed }"
-          :data-testid="`sandbox-rail-${stage.id}`"
-          @click="store.selectSandboxStage(stage.id)"
+          class="sb-tab"
+          :class="{ 'is-active': s.id === session.activeStageId, 'is-done': s.completed }"
+          :data-testid="`sandbox-rail-${s.id}`"
+          @click="store.selectSandboxStage(s.id)"
         >
-          <span class="sb-rail-engine">E{{ stage.engine }}</span>
-          <span class="sb-rail-label">{{ stage.title }}</span>
+          <span class="sb-eng">E{{ s.engine }}</span>
+          <span class="sb-lbl">{{ s.title }}</span>
           <span
-            v-if="stage.completed"
-            class="sb-rail-check"
+            v-if="s.completed"
+            class="sb-ok"
             aria-hidden="true"
           >✓</span>
         </button>
       </nav>
-
-      <div class="sb-stage-card">
-        <div class="sb-stage-header">
+      <div class="sb-card">
+        <div class="sb-head">
           <div>
             <h2>{{ activeStage.title }}</h2>
             <p>{{ activeStage.instruction }}</p>
           </div>
-          <code class="sb-virtual-path">{{ activeStage.targetVirtualPath }}</code>
+          <code class="sb-path">{{ activeStage.targetVirtualPath }}</code>
         </div>
-
-        <!-- Stage 1: Engine 1 Inline Review -->
         <div
           v-if="activeStage.id === 'stage-1'"
-          class="sb-demo-box"
+          class="sb-box"
         >
-          <div class="sb-diff-block">
-            <div class="sb-diff-del">
+          <div class="sb-doc">
+            <div class="sb-del">
               - {{ t('onboarding.sandbox.stage1Old') }}
             </div>
-            <div class="sb-diff-add">
+            <div class="sb-add">
               + {{ t('onboarding.sandbox.stage1New') }}
             </div>
-            <div class="sb-lock-span">
+            <div class="sb-lock">
               🔒 {{ t('onboarding.sandbox.stage1Lock') }}
             </div>
           </div>
-          <div class="sb-demo-actions">
+          <div class="sb-row">
             <button
               type="button"
-              class="sb-cta-btn"
+              class="sb-cta"
               data-testid="sandbox-stage1-accept"
               @click="finishStage1('accepted')"
             >
@@ -82,7 +78,7 @@
             </button>
             <button
               type="button"
-              class="sb-sec-btn"
+              class="sb-sec"
               data-testid="sandbox-stage1-reject"
               @click="finishStage1('rejected')"
             >
@@ -90,26 +86,24 @@
             </button>
           </div>
         </div>
-
-        <!-- Stage 2: Engine 2 Live Table Formula & SVG Chart -->
         <div
           v-else-if="activeStage.id === 'stage-2'"
-          class="sb-demo-box"
+          class="sb-box"
         >
-          <div class="sb-table-grid">
-            <label class="sb-field">
+          <div class="sb-row">
+            <label class="sb-fld">
               <span>{{ t('onboarding.sandbox.stage2Q1Label') }}</span>
               <input
                 v-model.number="q1Value"
                 type="number"
                 min="10"
                 max="999"
-                class="sb-num-input"
+                class="sb-num"
                 data-testid="sandbox-stage2-input"
                 @input="handleFormulaChange"
               >
             </label>
-            <div class="sb-sum-box">
+            <div class="sb-sum">
               <span>=SUM(Q1, Q2)</span>
               <strong
                 class="tabular-nums"
@@ -117,49 +111,25 @@
               >{{ q1Value + 180 }}</strong>
             </div>
           </div>
-          <svg
-            width="240"
-            height="64"
-            viewBox="0 0 240 64"
-            class="sb-mini-svg"
+          <div
+            class="sb-bars"
             aria-hidden="true"
           >
-            <rect
-              x="16"
-              :y="60 - Math.min(52, Math.round(q1Value / 6))"
-              width="48"
-              :height="Math.min(52, Math.round(q1Value / 6))"
-              rx="4"
-              fill="var(--color-accent)"
+            <i
+              v-for="(h, i) in [q1Value / 6, 30, (q1Value + 180) / 10]"
+              :key="i"
+              :style="{ height: `${Math.min(54, Math.round(h))}px` }"
             />
-            <rect
-              x="92"
-              y="30"
-              width="48"
-              height="30"
-              rx="4"
-              fill="var(--color-info)"
-            />
-            <rect
-              x="168"
-              :y="60 - Math.min(56, Math.round((q1Value + 180) / 10))"
-              width="48"
-              :height="Math.min(56, Math.round((q1Value + 180) / 10))"
-              rx="4"
-              fill="var(--color-success)"
-            />
-          </svg>
+          </div>
         </div>
-
-        <!-- Stage 3: Engine 3 Filter-to-View Kanban -->
         <div
           v-else-if="activeStage.id === 'stage-3'"
-          class="sb-demo-box"
+          class="sb-box"
         >
-          <div class="sb-demo-actions">
+          <div class="sb-row">
             <button
               type="button"
-              class="sb-sec-btn"
+              class="sb-sec"
               data-testid="sandbox-stage3-morph-kanban"
               @click="kanbanMorphed = true"
             >
@@ -167,49 +137,44 @@
             </button>
             <button
               type="button"
-              class="sb-cta-btn"
+              class="sb-cta"
               data-testid="sandbox-stage3-move-card"
               @click="moveKanbanCard"
             >
               {{ t('onboarding.sandbox.stage3MoveCard') }}
             </button>
           </div>
-          <div class="sb-kanban-cols">
-            <div class="sb-kanban-col">
-              <strong>Todo</strong>
+          <div class="sb-row">
+            <div
+              v-for="col in (['todo', 'doing'] as const)"
+              :key="col"
+              class="sb-col"
+            >
+              <strong>{{ col === 'todo' ? 'Todo' : 'Doing' }}</strong>
               <span
-                v-if="cardColumn === 'todo'"
-                class="sb-kanban-card"
-              >{{ t('onboarding.sandbox.stage3CardTitle') }}</span>
-            </div>
-            <div class="sb-kanban-col">
-              <strong>Doing</strong>
-              <span
-                v-if="cardColumn === 'doing'"
-                class="sb-kanban-card"
+                v-if="cardColumn === col"
+                class="sb-chip"
               >{{ t('onboarding.sandbox.stage3CardTitle') }}</span>
             </div>
           </div>
         </div>
-
-        <!-- Stage 4: Engine 4 Outline Reorder & Delivery Preview -->
         <div
           v-else-if="activeStage.id === 'stage-4'"
-          class="sb-demo-box"
+          class="sb-box"
         >
-          <ul class="sb-outline-list">
+          <ul class="sb-ul">
             <li
-              v-for="heading in outlineItems"
-              :key="heading"
-              class="sb-outline-item"
+              v-for="h in outlineItems"
+              :key="h"
+              class="sb-chip"
             >
-              {{ heading }}
+              {{ h }}
             </li>
           </ul>
-          <div class="sb-demo-actions">
+          <div class="sb-row">
             <button
               type="button"
-              class="sb-cta-btn"
+              class="sb-cta"
               data-testid="sandbox-stage4-reorder"
               @click="reorderOutline"
             >
@@ -217,20 +182,18 @@
             </button>
           </div>
         </div>
-
-        <!-- Stage 5: Engine 5 Preflight Safety Gate Redaction -->
         <div
           v-else
-          class="sb-demo-box"
+          class="sb-box"
         >
           <pre
-            class="sb-virtual-doc"
+            class="sb-doc"
             data-testid="sandbox-stage5-preview"
           >{{ activeFileContent }}</pre>
-          <div class="sb-demo-actions">
+          <div class="sb-row">
             <button
               type="button"
-              class="sb-cta-btn"
+              class="sb-cta"
               data-testid="sandbox-stage5-redact"
               @click="redactMockSecret"
             >
@@ -248,274 +211,57 @@ import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
+import './onboarding.css'
 
 const { t } = useI18n()
 const store = useOnboardingDiscoveryStore()
 const { sandboxSession: session, activeStage } = storeToRefs(store)
-
+const defaultOutline = (): string[] => [t('onboarding.sandbox.stage4Chapter1'), t('onboarding.sandbox.stage4Chapter2')]
 const q1Value = ref(120)
 const kanbanMorphed = ref(false)
 const cardColumn = ref<'todo' | 'doing'>('todo')
-const outlineItems = ref<string[]>(['# Chapter 1 Context', '## Chapter 2 Details'])
+const outlineItems = ref<string[]>(defaultOutline())
+const activeFileContent = computed(() => session.value?.files.find((f) => f.virtualPath === activeStage.value?.targetVirtualPath)?.content ?? '')
 
-const activeFileContent = computed(() => {
-  const path = activeStage.value?.targetVirtualPath
-  return session.value?.files.find((f) => f.virtualPath === path)?.content ?? ''
-})
-
-watch(
-  () => session.value?.completedCount,
-  (count) => {
-    if (count === 0) {
-      q1Value.value = 120
-      kanbanMorphed.value = false
-      cardColumn.value = 'todo'
-      outlineItems.value = ['# Chapter 1 Context', '## Chapter 2 Details']
-    }
+watch(() => [session.value?.completedCount, session.value?.locale] as const, ([count]) => {
+  if (count === 0) {
+    q1Value.value = 120
+    kanbanMorphed.value = false
+    cardColumn.value = 'todo'
+    outlineItems.value = defaultOutline()
   }
-)
+})
 
 function finishStage1 (decision: 'accepted' | 'rejected'): void {
   if (!activeStage.value) return
-  store.updateSandboxFile(
-    activeStage.value.targetVirtualPath,
-    decision === 'accepted'
-      ? '# Proposal\n\nCache TTL updated to 300s.\n<!-- inkiva:lock -->Core security constraint<!-- /inkiva:lock -->\n'
-      : '# Proposal\n\nCache TTL kept at 60s.\n<!-- inkiva:lock -->Core security constraint<!-- /inkiva:lock -->\n'
-  )
+  store.updateSandboxFile(activeStage.value.targetVirtualPath, `# Proposal\nCache TTL: ${decision === 'accepted' ? '300s' : '60s'}\n`)
   store.completeSandboxStage('stage-1')
 }
-
 function handleFormulaChange (): void {
   if (!activeStage.value) return
-  store.updateSandboxFile(
-    activeStage.value.targetVirtualPath,
-    `| Core | ${q1Value.value} | 180 |\n| Total | =SUM(${q1Value.value}, 180) |\n`
-  )
+  store.updateSandboxFile(activeStage.value.targetVirtualPath, `| Core | ${q1Value.value} | 180 |`)
   if (q1Value.value !== 120) store.completeSandboxStage('stage-2')
 }
-
 function moveKanbanCard (): void {
   if (!activeStage.value) return
   kanbanMorphed.value = true
   cardColumn.value = cardColumn.value === 'todo' ? 'doing' : 'todo'
-  store.updateSandboxFile(
-    activeStage.value.targetVirtualPath,
-    `---\nstatus: ${cardColumn.value}\n---\n# Sandbox Kanban Card\n`
-  )
+  store.updateSandboxFile(activeStage.value.targetVirtualPath, `---\nstatus: ${cardColumn.value}\n---`)
   store.completeSandboxStage('stage-3')
 }
-
 function reorderOutline (): void {
   if (!activeStage.value) return
   outlineItems.value = [...outlineItems.value].reverse()
-  store.updateSandboxFile(activeStage.value.targetVirtualPath, outlineItems.value.join('\n\n'))
+  store.updateSandboxFile(activeStage.value.targetVirtualPath, outlineItems.value.join('\n'))
   store.completeSandboxStage('stage-4')
 }
-
 function redactMockSecret (): void {
   if (!activeStage.value) return
-  const next = activeFileContent.value.replace(/sk-sandbox-[a-zA-Z0-9]+/g, 'sk-sandbox-***[REDACTED]')
-  store.updateSandboxFile(activeStage.value.targetVirtualPath, next)
+  store.updateSandboxFile(activeStage.value.targetVirtualPath, activeFileContent.value.replace(/sk-sandbox-[a-zA-Z0-9]+/g, 'sk-sandbox-***[REDACTED]'))
   store.completeSandboxStage('stage-5')
 }
-
 function openFolderFromSandbox (): void {
-  store.exitSandbox()
+  store.exitSandbox({ restoreSuspended: false })
   window.electron.commands.openFolderDialog()
 }
 </script>
-
-<style scoped>
-.sandbox-playground {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 16px 20px;
-  background: var(--surface-editor);
-  color: var(--text-primary);
-}
-.sb-complete-capsule {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-  font-size: 13px;
-}
-.sb-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 16px;
-}
-.sb-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sb-rail-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-chrome);
-  color: var(--text-secondary);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-.sb-rail-item.is-active {
-  border-color: var(--color-accent);
-  color: var(--text-primary);
-  background: var(--color-accent-soft);
-}
-.sb-rail-engine {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-accent-text);
-}
-.sb-rail-label {
-  flex: 1;
-  min-width: 0;
-}
-.sb-rail-check {
-  color: var(--color-success-text);
-  font-weight: 700;
-}
-.sb-stage-card {
-  padding: 16px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-chrome);
-}
-.sb-stage-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.sb-stage-header h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
-}
-.sb-stage-header p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.sb-virtual-path {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-.sb-demo-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sb-diff-block,
-.sb-virtual-doc {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-editor);
-  border: 1px solid var(--border-subtle);
-  font-size: 12px;
-  margin: 0;
-}
-.sb-diff-del {
-  color: var(--color-danger-text);
-}
-.sb-diff-add {
-  color: var(--color-success-text);
-}
-.sb-lock-span {
-  margin-top: 6px;
-  color: var(--text-tertiary);
-}
-.sb-demo-actions,
-.sb-table-grid,
-.sb-kanban-cols {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.sb-kanban-col {
-  flex: 1;
-  padding: 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-editor);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-}
-.sb-kanban-card,
-.sb-outline-item {
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-soft);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-.sb-outline-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sb-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.sb-num-input {
-  width: 88px;
-  padding: 4px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--surface-editor);
-  color: var(--text-primary);
-}
-.sb-sum-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-editor);
-  font-size: 13px;
-}
-.sb-cta-btn {
-  padding: 6px 12px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-solid);
-  color: #ffffff;
-  font-size: 12px;
-  cursor: pointer;
-}
-.sb-sec-btn {
-  padding: 6px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--surface-editor);
-  color: var(--text-primary);
-  font-size: 12px;
-  cursor: pointer;
-}
-@media (max-width: 720px) {
-  .sb-layout {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

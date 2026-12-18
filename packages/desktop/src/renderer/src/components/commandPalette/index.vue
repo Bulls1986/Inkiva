@@ -339,7 +339,8 @@ const secondaryLabel = (item: CommandItem): string | undefined => {
 
 const shortcutTokens = (item: CommandItem): string[] => {
   if (Array.isArray(item.shortcut)) return item.shortcut
-  return item.shortcut ? [item.shortcut] : []
+  if (!item.shortcut) return []
+  return item.shortcut.split('+').map((part) => part.trim()).filter(Boolean)
 }
 
 const commandIndex = (item: CommandItem): number => renderedCommands.value.indexOf(item)
@@ -407,7 +408,10 @@ const handleShow = (command?: unknown): void => {
   bus.emit('editor-blur')
   focusSearchInput()
 
-  Promise.resolve(nextCommand.run?.())
+  Promise.all([
+    Promise.resolve(nextCommand.run?.()),
+    onboardingStore.ensureIntentDiscoveryLoaded().catch(() => undefined)
+  ])
     .then(() => {
       if (requestId !== commandOpenRequestId) return
       const activeCommand = currentCommand.value
@@ -526,6 +530,13 @@ const updateCommands = (): void => {
         onboardingStore.recentCapabilityIds.includes(entry.id)
       )
       : []
+    if ((normalizedQuery || selectedEngineFilter.value !== 'all') && intentEntries.length === 0) {
+      onboardingStore.ensureIntentDiscoveryLoaded().then(() => {
+        if (requestId === searchRequestId && showCommandPalette.value) {
+          updateCommands()
+        }
+      }).catch(() => undefined)
+    }
     const intentItems: CommandItem[] = intentEntries.map((entry) => ({
       id: `intent:${entry.id}`,
       description: isZhLocale.value ? entry.titleZh : entry.titleEn,
@@ -815,9 +826,9 @@ li.command-option:focus-visible {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--color-accent-soft);
-  color: var(--color-accent-text);
+  color: var(--color-info-text);
   font-size: 10px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-emphasis);
   line-height: 16px;
 }
 
@@ -841,7 +852,7 @@ li.command-option:focus-visible {
 .engine-filter-pill.is-active {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
-  color: var(--color-accent-text);
+  color: var(--color-info-text);
 }
 
 li.command-option .title,

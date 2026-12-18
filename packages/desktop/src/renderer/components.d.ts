@@ -82,7 +82,6 @@ declare module 'vue' {
     MultiChapterReadBar: typeof import('./src/components/outlineStudio/MultiChapterReadBar.vue')['default']
     Notifications: typeof import('./src/components/editorWithTabs/notifications.vue')['default']
     OcrCaptureCapsule: typeof import('./src/components/ocr/OcrCaptureCapsule.vue')['default']
-    OnboardingModalShell: typeof import('./src/components/onboarding/OnboardingModalShell.vue')['default']
     OrphanImagesDialog: typeof import('./src/components/orphanImages/OrphanImagesDialog.vue')['default']
     OutlineCorkboardModal: typeof import('./src/components/outlineStudio/OutlineCorkboardModal.vue')['default']
     OutlineIntelligenceDrawer: typeof import('./src/components/outlineStudio/OutlineIntelligenceDrawer.vue')['default']

@@ -41,26 +41,24 @@
           class="editor-placeholder"
         />
         <sandbox-playground-pane v-if="init && onboardingStore.sandboxActive" />
-        <template v-else>
-          <view-morph-sticky-bar v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
-          <recent
-            v-if="!hasCurrentFile && init"
-            v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
-          />
-          <editor-with-tabs
-            v-if="hasCurrentFile && init"
-            v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
-            :markdown="markdown"
-            :cursor="cursor"
-            :muya-index-cursor="muyaIndexCursor"
-            :source-code="sourceCode"
-            :text-direction="textDirection"
-            :platform="platform"
-          />
-          <view-morph-canvas v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
-          <relation-vein-bar v-if="hasCurrentFile && init && projectTree && !viewMorphStore.isMainCanvasMode" />
-          <review-annotation-overlay v-if="hasCurrentFile && init && !viewMorphStore.isMainCanvasMode" />
-        </template>
+        <view-morph-sticky-bar v-if="init && !onboardingStore.sandboxActive && viewMorphStore.isMainCanvasMode && projectTree" />
+        <recent
+          v-if="!hasCurrentFile && init"
+          v-show="!onboardingStore.sandboxActive && (!viewMorphStore.isMainCanvasMode || !projectTree)"
+        />
+        <editor-with-tabs
+          v-if="hasCurrentFile && init"
+          v-show="!onboardingStore.sandboxActive && (!viewMorphStore.isMainCanvasMode || !projectTree)"
+          :markdown="markdown"
+          :cursor="cursor"
+          :muya-index-cursor="muyaIndexCursor"
+          :source-code="sourceCode"
+          :text-direction="textDirection"
+          :platform="platform"
+        />
+        <view-morph-canvas v-if="init && !onboardingStore.sandboxActive && viewMorphStore.isMainCanvasMode && projectTree" />
+        <relation-vein-bar v-if="hasCurrentFile && init && !onboardingStore.sandboxActive && projectTree && !viewMorphStore.isMainCanvasMode" />
+        <review-annotation-overlay v-if="hasCurrentFile && init && !onboardingStore.sandboxActive && !viewMorphStore.isMainCanvasMode" />
       </div>
 
       <review-annotation-panel v-if="init && reviewPanelOpen" />
@@ -155,7 +153,7 @@
     <pdf-split-pane-drawer v-if="init && liveLinksPdfSplitOpen" />
     <live-link-card-overlay v-if="hasCurrentFile && init && (liveLinksHasTargets || liveLinksHasPromptVars || liveLinksPanelOpen)" />
     <live-whiteboard-modal v-if="init && liveLinksWhiteboardOpen" />
-    <contextual-hint-capsule v-if="init" />
+    <contextual-hint-capsule v-if="init && onboardingStore.activeHint" />
     <shortcut-cheatsheet-modal v-if="init && onboardingStore.cheatsheetOpen" />
     <whats-new-modal v-if="init && onboardingStore.whatsNewOpen" />
     <update-card />
@@ -762,28 +760,44 @@ watch(customCss, (value, oldValue) => {
 watch(zoom, (zoomValue) => bus.emit('mt::window-zoom', zoomValue))
 
 // BL-132c: lightweight, debounced passive checks for the 5 golden contextual hints.
+let markdownHintTimer: ReturnType<typeof setTimeout> | null = null
+const clearMarkdownHintTimer = (): void => {
+  if (markdownHintTimer) {
+    clearTimeout(markdownHintTimer)
+    markdownHintTimer = null
+  }
+}
+
 watch(
   () => inlineReviewStore.reviewBarOpen,
   (open) => {
-    if (open) onboardingStore.triggerHint('hint-ai-hot-reload')
+    if (open && !onboardingStore.suppressAiHotReloadHint) {
+      onboardingStore.triggerHint('hint-ai-hot-reload')
+    }
   }
 )
 watch(
   () => markdown.value,
   (text) => {
-    if (!text || onboardingStore.sandboxActive) return
-    const tableLines = text.match(/^\|.*\|$/gm)
-    if (tableLines && tableLines.length >= 4) {
-      onboardingStore.triggerHint('hint-table-formula')
-    } else if (/\[\[[^[\]\n]+\]\]/.test(text)) {
-      onboardingStore.triggerHint('hint-wikilink-migrate')
-    }
+    clearMarkdownHintTimer()
+    if (!text || !onboardingStore.canTriggerMarkdownHints()) return
+    markdownHintTimer = setTimeout(() => {
+      markdownHintTimer = null
+      if (!onboardingStore.canTriggerMarkdownHints()) return
+      const latestText = markdown.value
+      const tableLines = latestText.match(/^\|.*\|$/gm)
+      if (tableLines && tableLines.length >= 4) {
+        onboardingStore.triggerHint('hint-table-formula')
+      } else if (/\[\[[^[\]\n]+\]\]/.test(latestText)) {
+        onboardingStore.triggerHint('hint-wikilink-migrate')
+      }
+    }, 900)
   }
 )
 watch(
   () => projectTree.value,
   (tree) => {
-    if (!tree) return
+    if (!tree || !onboardingStore.canTriggerHint('hint-workspace-views')) return
     let mdCount = 0
     const walk = (node: { isFile?: boolean; name?: string; files?: unknown[]; folders?: unknown[] }): void => {
       if (mdCount > 5) return
@@ -1136,6 +1150,7 @@ onBeforeUnmount(() => {
   bus.off('onboarding:open-whats-new', handleOnboardingOpenWhatsNew)
   bus.off('onboarding:trigger-hint', handleOnboardingTriggerHint)
   bus.off('screenshot-captured', handleOnboardingScreenshotCaptured)
+  clearMarkdownHintTimer()
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)

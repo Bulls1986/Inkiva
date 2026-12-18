@@ -26,7 +26,7 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     vi.useRealTimers()
   })
 
-  it('BL-132a & BL-132b: manages pure in-memory 5-stage sandbox lifecycle and enforces 32px top sticky bar mutual exclusion', async() => {
+  it('BL-132a & BL-132b: manages pure in-memory 5-stage sandbox lifecycle, keeps Muya alive & enforces 32px mutex', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore()
     const inlineReview = useInlineReviewStore()
@@ -44,8 +44,8 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(inlineReview.reviewBarOpen).toBe(true)
     expect(viewMorph.isMainCanvasMode).toBe(true)
 
-    // Starting sandbox suspends competing sticky bars (32px hard mutual exclusion)
-    onboarding.startSandbox('zh-CN', 'stage-1')
+    // Starting sandbox suspends competing sticky bars (32px hard mutual exclusion) & closes active hint
+    await onboarding.startSandbox('zh-CN', 'stage-1')
     expect(onboarding.sandboxActive).toBe(true)
     expect(onboarding.sandboxSession?.zeroDiskWriteVerified).toBe(true)
     expect(onboarding.sandboxSession?.files).toHaveLength(5)
@@ -67,15 +67,23 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(onboarding.sandboxActive).toBe(true)
     expect(onboarding.sandboxSession?.completedCount).toBe(0)
 
-    // Exit restores suspended sticky bars and disposes memory session
+    // Exit restores suspended sticky bars, suppresses false hot-reload hint, and disposes memory session
     onboarding.exitSandbox()
     expect(onboarding.sandboxActive).toBe(false)
     expect(onboarding.sandboxSession).toBeNull()
     expect(inlineReview.reviewBarOpen).toBe(true)
+    expect(onboarding.suppressAiHotReloadHint).toBe(true)
     expect(viewMorph.isMainCanvasMode).toBe(true)
+
+    // Executing external direct capability from active sandbox exits sandbox without restoring conflicting bars
+    await onboarding.startSandbox('zh-CN', 'stage-1')
+    expect(inlineReview.reviewBarOpen).toBe(false)
+    onboarding.executeCapability({ id: 'BL-091', engine: 3, commandId: 'capability:bl-091' })
+    expect(onboarding.sandboxActive).toBe(false)
+    expect(inlineReview.reviewBarOpen).toBe(false)
   })
 
-  it('BL-132c: enforces contextual hint 6s auto-hide with hover pause, <=2/session, 3-min cooldown, dismiss & reset', async() => {
+  it('BL-132c: enforces 6s hint timer with remaining-ms hover resume, O(1) short-circuit, <=2/session & 3-min cooldown', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore()
     const preferences = usePreferencesStore()
@@ -84,24 +92,26 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     const t0 = 1_700_000_000_000
     vi.setSystemTime(t0)
 
+    expect(onboarding.canTriggerMarkdownHints()).toBe(true)
     expect(onboarding.triggerHint('hint-ai-hot-reload', t0)).toBe(true)
     expect(onboarding.activeHint?.id).toBe('hint-ai-hot-reload')
 
-    // Hover pauses 6s dismissal
+    // Advance 4s, then hover pauses with ~2s remaining
+    vi.advanceTimersByTime(4_000)
     onboarding.setHintHoverPaused(true)
     vi.advanceTimersByTime(10_000)
     expect(onboarding.activeHint?.id).toBe('hint-ai-hot-reload')
 
-    // Resuming hover clears after 6s
+    // Resuming hover clears using remaining ~2s (not full 6000ms)
     onboarding.setHintHoverPaused(false)
-    vi.advanceTimersByTime(6_000)
+    vi.advanceTimersByTime(2_100)
     expect(onboarding.activeHint).toBeNull()
 
     // Within 3 minutes: blocked by cooldown
     expect(onboarding.triggerHint('hint-table-formula', t0 + 60_000)).toBe(false)
-    // After 3 minutes: allowed (2nd hint in session)
+    // After 3 minutes: allowed (2nd hint in session) -> session cap reached -> O(1) short-circuit returns false
     expect(onboarding.triggerHint('hint-table-formula', t0 + 185_000)).toBe(true)
-    // 3rd hint in same session: blocked by session cap
+    expect(onboarding.canTriggerMarkdownHints()).toBe(false)
     expect(onboarding.triggerHint('hint-workspace-views', t0 + 400_000)).toBe(false)
 
     // Dismissing permanently blocks and persists, reset clears
@@ -109,13 +119,21 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(onboarding.activeHint).toBeNull()
     await onboarding.setContextualHintsEnabled(false)
     expect(onboarding.contextualHintsEnabled).toBe(false)
+    expect(onboarding.canTriggerMarkdownHints()).toBe(false)
     await onboarding.resetAllOnboardingGuides()
     expect(onboarding.contextualHintsEnabled).toBe(true)
+    expect(onboarding.canTriggerMarkdownHints()).toBe(true)
   })
 
-  it('BL-132d: provides bilingual natural-intent palette helpers hitting Top-3 & tracks recent capability IDs', async() => {
+  it('BL-132d: lazy-loads 78-capability index, hits Top-3 bilingual queries & falls back non-Chinese locales to en', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore()
+    await onboarding.ensureIntentDiscoveryLoaded()
+
+    expect(onboarding.resolveLocale('zh-CN')).toBe('zh-CN')
+    expect(onboarding.resolveLocale('zh-TW')).toBe('zh-CN')
+    expect(onboarding.resolveLocale('en-US')).toBe('en')
+    expect(onboarding.resolveLocale('ja')).toBe('en')
 
     const queries = [
       ['打码', 'BL-110'],
@@ -144,37 +162,56 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(onboarding.recentCapabilityIds[0]).toBe('BL-110')
   })
 
-  it('BL-132e: evaluates silent non-blocking What\'s New nudge and persists markSeen', async() => {
+  it('BL-132e: evaluates silent non-blocking What\'s New nudge, strips leading v & persists markSeen', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore()
     const preferences = usePreferencesStore()
     const setPrefSpy = vi.spyOn(preferences, 'SET_SINGLE_PREFERENCE').mockResolvedValue({ ok: true, applied: {} })
 
-    preferences.SET_USER_PREFERENCE({ whatsNewLastSeenVersion: '0.14.0' })
-    const evalResult = onboarding.evaluateUpgradeWhatsNew('0.15.0', true)
+    preferences.SET_USER_PREFERENCE({ whatsNewLastSeenVersion: '0.13.0' })
+    const evalResult = onboarding.evaluateUpgradeWhatsNew('v0.14.0', true)
     expect(evalResult.shouldShowNudge).toBe(true)
     expect(evalResult.presentation).toBe('gentle-capsule')
     expect(evalResult.interruptModalAllowed).toBe(false)
 
-    await onboarding.acknowledgeWhatsNew('0.15.0')
-    expect(setPrefSpy).toHaveBeenCalledWith({ type: 'whatsNewLastSeenVersion', value: '0.15.0' })
-    expect(onboarding.evaluateUpgradeWhatsNew('0.15.0', true).shouldShowNudge).toBe(false)
+    await onboarding.acknowledgeWhatsNew('0.14.0')
+    expect(setPrefSpy).toHaveBeenCalledWith({ type: 'whatsNewLastSeenVersion', value: '0.14.0' })
+    expect(onboarding.evaluateUpgradeWhatsNew('0.14.0', true).shouldShowNudge).toBe(false)
+
+    // Guard against double-v prefix (`vv0.14.0`) across all What's New UI surfaces
+    for (const file of [
+      'src/renderer/src/components/recent/index.vue',
+      'src/renderer/src/components/statusBar/EditorStatusBar.vue',
+      'src/renderer/src/components/onboarding/WhatsNewModal.vue'
+    ]) {
+      expect(readDesktopFile(file)).toContain("replace(/^v/i, '')")
+    }
   })
 
-  it('wires BL-132a..132e components into app shell, welcome page, command palette, status bar, preferences & menu', () => {
+  it('wires BL-132a..132e components with lazy imports, Muya keep-alive, debounced watch & valid design tokens', () => {
     const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
+    const storeTs = readDesktopFile('src/renderer/src/store/onboardingDiscovery.ts')
     const recentVue = readDesktopFile('src/renderer/src/components/recent/index.vue')
     const paletteVue = readDesktopFile('src/renderer/src/components/commandPalette/index.vue')
     const statusBarVue = readDesktopFile('src/renderer/src/components/statusBar/EditorStatusBar.vue')
     const prefGeneralVue = readDesktopFile('src/renderer/src/prefComponents/general/index.vue')
     const schema = JSON.parse(readDesktopFile('src/main/preferences/schema.json')) as Record<string, unknown>
 
+    // B1 + B2 + B3 architectural guards
     expect(appVue).toContain('sandbox-sticky-bar')
     expect(appVue).toContain('sandbox-playground-pane')
-    expect(appVue).toContain('contextual-hint-capsule')
+    expect(appVue).toContain('contextual-hint-capsule v-if="init && onboardingStore.activeHint"')
     expect(appVue).toContain('shortcut-cheatsheet-modal')
     expect(appVue).toContain('whats-new-modal')
     expect(appVue).toContain('!onboardingStore.sandboxActive')
+    expect(appVue).toContain('clearMarkdownHintTimer')
+    expect(appVue).toContain('canTriggerMarkdownHints')
+
+    // Zero top-level runtime imports of heavy Track A modules in store
+    expect(storeTs).not.toMatch(/^import (?!type ).*from '@shared\/onboardingDiscovery\/sandboxWorkspace'/m)
+    expect(storeTs).not.toMatch(/^import (?!type ).*from '@shared\/onboardingDiscovery\/intentDiscoveryIndex'/m)
+    expect(storeTs).toContain("import('@shared/onboardingDiscovery/sandboxWorkspace')")
+    expect(storeTs).toContain("import('@shared/onboardingDiscovery/intentDiscoveryIndex')")
 
     expect(recentVue).toContain('data-testid="welcome-scenario-section"')
     expect(recentVue).toContain('data-testid="welcome-scenario-card"')
@@ -184,6 +221,7 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(paletteVue).toContain('data-testid="command-palette-engine-badge"')
 
     expect(statusBarVue).toContain('data-testid="statusbar-whats-new-capsule"')
+    expect(statusBarVue).toContain('.statusbar-pill.statusbar-whats-new-capsule')
 
     expect(prefGeneralVue).toContain('data-testid="pref-contextual-hints-toggle"')
     expect(prefGeneralVue).toContain('data-testid="pref-reset-onboarding-btn"')
@@ -193,10 +231,10 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(schema).toHaveProperty('whatsNewLastSeenVersion')
   })
 
-  it('keeps BL-132 Track B UI + store source & Track A discovery bundle strictly under 22 KB gzipped', () => {
+  it('keeps BL-132 Track B UI + store source strictly under budget', () => {
     const trackBFiles = [
       'src/renderer/src/store/onboardingDiscovery.ts',
-      'src/renderer/src/components/onboarding/OnboardingModalShell.vue',
+      'src/renderer/src/components/onboarding/onboarding.css',
       'src/renderer/src/components/onboarding/SandboxStickyBar.vue',
       'src/renderer/src/components/onboarding/SandboxPlaygroundPane.vue',
       'src/renderer/src/components/onboarding/ContextualHintCapsule.vue',
@@ -204,7 +242,6 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
       'src/renderer/src/components/onboarding/WhatsNewModal.vue'
     ]
     const trackBGzBytes = zlib.gzipSync(Buffer.from(trackBFiles.map(readDesktopFile).join('\n'), 'utf8')).byteLength
-    // Track B raw SFC + store source alone must stay under 11 KB gzipped so compiled Track A + Track B bundle remains < 22 KB gzipped
     expect(trackBGzBytes).toBeLessThan(11 * 1024)
   })
 })

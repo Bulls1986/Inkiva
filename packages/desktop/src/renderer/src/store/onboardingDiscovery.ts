@@ -1,17 +1,11 @@
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { defineStore, getActivePinia } from 'pinia'
 import bus from '@/bus'
+import { i18n } from '@/i18n'
 import { useInlineReviewStore } from './inlineReview'
 import { usePreferencesStore } from './preferences'
 import { useViewMorphStore } from './viewMorph'
 import type { WorkspaceViewMode } from '@shared/types/workspaceExt'
-import {
-  completeSandboxStage as completeStageState,
-  createSandboxSession,
-  exitSandboxSession,
-  resetSandboxSession,
-  updateSandboxVirtualFile
-} from '@shared/onboardingDiscovery/sandboxWorkspace'
 import {
   createInitialContextualHintState,
   deserializeContextualHintState,
@@ -21,11 +15,9 @@ import {
   setContextualHintsGlobalEnabled,
   tryTriggerContextualHint
 } from '@shared/onboardingDiscovery/contextualHintEngine'
-import {
-  searchCapabilitiesByIntent,
-  SHORTCUT_CHEATSHEET_COLUMNS
-} from '@shared/onboardingDiscovery/intentDiscoveryIndex'
 import { evaluateWhatsNewState, markWhatsNewSeen } from '@shared/onboardingDiscovery/whatsNewState'
+import type * as SandboxWorkspaceNs from '@shared/onboardingDiscovery/sandboxWorkspace'
+import type * as IntentDiscoveryNs from '@shared/onboardingDiscovery/intentDiscoveryIndex'
 import type {
   CapabilityIntentEntry,
   ContextualHintEntry,
@@ -35,10 +27,15 @@ import type {
   OnboardingLocale,
   SandboxSessionState,
   SandboxStageId,
+  ShortcutCheatsheetColumn,
   WhatsNewEvaluateResult
 } from '@shared/types/onboardingDiscovery'
 
 const HINT_AUTO_DISMISS_MS = 6000
+const CONTEXTUAL_HINT_MAX_PER_SESSION = 2
+
+type SandboxWorkspaceMod = typeof SandboxWorkspaceNs
+type IntentDiscoveryMod = typeof IntentDiscoveryNs
 
 interface SuspendedStickyBars {
   inlineReviewOpen: boolean
@@ -48,6 +45,36 @@ interface SuspendedStickyBars {
 
 export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', () => {
   const preferencesStore = usePreferencesStore()
+
+  // Lazy-loaded Track A modules so appEntry never bundles sandbox templates or 78-item index eagerly.
+  let sandboxMod: SandboxWorkspaceMod | null = null
+  let sandboxModPromise: Promise<SandboxWorkspaceMod> | null = null
+  async function loadSandboxMod(): Promise<SandboxWorkspaceMod> {
+    if (sandboxMod) return sandboxMod
+    if (!sandboxModPromise) {
+      sandboxModPromise = import('@shared/onboardingDiscovery/sandboxWorkspace').then((mod) => {
+        sandboxMod = mod
+        return mod
+      })
+    }
+    return sandboxModPromise
+  }
+
+  let intentMod: IntentDiscoveryMod | null = null
+  let intentModPromise: Promise<IntentDiscoveryMod> | null = null
+  const cheatsheetColumns = ref<readonly ShortcutCheatsheetColumn[]>([])
+
+  async function ensureIntentDiscoveryLoaded(): Promise<IntentDiscoveryMod> {
+    if (intentMod) return intentMod
+    if (!intentModPromise) {
+      intentModPromise = import('@shared/onboardingDiscovery/intentDiscoveryIndex').then((mod) => {
+        intentMod = mod
+        cheatsheetColumns.value = mod.SHORTCUT_CHEATSHEET_COLUMNS
+        return mod
+      })
+    }
+    return intentModPromise
+  }
 
   // ---- BL-132a Welcome Scenario Starters ----
   const welcomeScenarioCollapsed = computed(() => Boolean(preferencesStore.welcomeScenarioCollapsed))
@@ -63,6 +90,7 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
   const sandboxSession = ref<SandboxSessionState | null>(null)
   const sandboxActive = computed(() => Boolean(sandboxSession.value?.active))
   const suspendedBars = ref<SuspendedStickyBars | null>(null)
+  const suppressAiHotReloadHint = ref(false)
 
   const activeStage = computed(() => {
     const session = sandboxSession.value
@@ -96,7 +124,13 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     suspendedBars.value = null
     if (!snapshot) return
     if (snapshot.inlineReviewOpen) {
+      suppressAiHotReloadHint.value = true
       useInlineReviewStore().openReviewBar()
+      nextTick(() => {
+        suppressAiHotReloadHint.value = false
+      }).catch(() => {
+        suppressAiHotReloadHint.value = false
+      })
     }
     if (snapshot.viewMorphMode && snapshot.viewMorphMode !== 'tree') {
       useViewMorphStore().setViewMode(snapshot.viewMorphMode)
@@ -107,12 +141,16 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
   }
 
   function resolveLocale(raw?: OnboardingLocale | string): OnboardingLocale {
-    return raw === 'en' || (!raw && preferencesStore.language === 'en') ? 'en' : 'zh-CN'
+    const activeI18n = String((i18n.global as unknown as { locale?: { value?: string } })?.locale?.value ?? '')
+    const candidate = raw ?? (activeI18n || preferencesStore.language || 'en')
+    return String(candidate).toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
   }
 
-  function startSandbox(locale?: OnboardingLocale, stageId?: SandboxStageId): void {
+  async function startSandbox(locale?: OnboardingLocale, stageId?: SandboxStageId): Promise<void> {
+    closeActiveHint()
     suspendCompetingStickyBars()
-    const session = createSandboxSession(resolveLocale(locale))
+    const mod = await loadSandboxMod()
+    const session = mod.createSandboxSession(resolveLocale(locale))
     if (stageId) session.activeStageId = stageId
     sandboxSession.value = session
   }
@@ -123,26 +161,32 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
   }
 
   function updateSandboxFile(virtualPath: string, nextContent: string): void {
-    if (!sandboxSession.value) return
-    sandboxSession.value = updateSandboxVirtualFile(sandboxSession.value, virtualPath, nextContent)
+    if (!sandboxSession.value || !sandboxMod) return
+    sandboxSession.value = sandboxMod.updateSandboxVirtualFile(sandboxSession.value, virtualPath, nextContent)
   }
 
   function completeSandboxStage(stageId: SandboxStageId): void {
-    if (!sandboxSession.value) return
+    if (!sandboxSession.value || !sandboxMod) return
     const currentActive = sandboxSession.value.activeStageId
-    const next = completeStageState(sandboxSession.value, stageId)
+    const next = sandboxMod.completeSandboxStage(sandboxSession.value, stageId)
     sandboxSession.value = { ...next, activeStageId: currentActive }
   }
 
   function resetSandbox(): void {
-    if (!sandboxSession.value) return
-    sandboxSession.value = resetSandboxSession(sandboxSession.value)
+    if (!sandboxSession.value || !sandboxMod) return
+    sandboxSession.value = sandboxMod.resetSandboxSession(sandboxSession.value)
   }
 
-  function exitSandbox(): void {
+  function exitSandbox(options: { restoreSuspended?: boolean } = {}): void {
     if (sandboxSession.value) {
-      sandboxSession.value = exitSandboxSession(sandboxSession.value)
+      sandboxSession.value = sandboxMod
+        ? sandboxMod.exitSandboxSession(sandboxSession.value)
+        : { ...sandboxSession.value, active: false, files: [], stages: [] }
       sandboxSession.value = null
+    }
+    if (options.restoreSuspended === false) {
+      suspendedBars.value = null
+      return
     }
     restoreCompetingStickyBars()
   }
@@ -180,6 +224,10 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     }
   }
 
+  onScopeDispose(() => {
+    clearHintTimer()
+  })
+
   function scheduleHintDismiss(delayMs: number): void {
     clearHintTimer()
     hintRemainingMs = Math.max(0, delayMs)
@@ -198,8 +246,21 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
       hintRemainingMs = Math.max(200, hintRemainingMs - elapsed)
       clearHintTimer()
     } else {
-      scheduleHintDismiss(HINT_AUTO_DISMISS_MS)
+      scheduleHintDismiss(hintRemainingMs)
     }
+  }
+
+  function canTriggerHint(hintId: ContextualHintId): boolean {
+    if (!hintState.value.globalEnabled) return false
+    if (cheatsheetOpen.value || whatsNewOpen.value || sandboxActive.value) return false
+    if (hintState.value.sessionShownCount >= CONTEXTUAL_HINT_MAX_PER_SESSION) return false
+    if (hintState.value.seenHintIds.includes(hintId)) return false
+    if (hintState.value.dismissedHintIds.includes(hintId)) return false
+    return true
+  }
+
+  function canTriggerMarkdownHints(): boolean {
+    return canTriggerHint('hint-table-formula') || canTriggerHint('hint-wikilink-migrate')
   }
 
   function persistHintState(next: ContextualHintPersistedState): void {
@@ -281,7 +342,7 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     } else if (current.id === 'hint-workspace-views') {
       bus.emit('viewMorph:focus-filter')
     } else {
-      startSandbox(undefined, stageMap[current.id])
+      startSandbox(undefined, stageMap[current.id]).catch(() => undefined)
     }
   }
 
@@ -298,7 +359,8 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     _locale?: OnboardingLocale | string,
     options: { engine?: FusionEngineNumber; limit?: number } = {}
   ): CapabilityIntentEntry[] {
-    return searchCapabilitiesByIntent(query, {
+    if (!intentMod) return []
+    return intentMod.searchCapabilitiesByIntent(query, {
       ...options,
       recentIds: recentCapabilityIds.value
     })
@@ -318,10 +380,15 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
       'BL-076': () => bus.emit('open-style-linter'),
       'BL-117': () => bus.emit('live-links:open-whiteboard'),
       'BL-088': () => bus.emit('live-links:toggle-prompt-runner'),
-      'BL-132': () => startSandbox()
+      'BL-132': () => {
+        startSandbox().catch(() => undefined)
+      }
     }
     const runner = directBusMap[entry.id]
     if (runner) {
+      if (entry.id !== 'BL-132' && sandboxActive.value) {
+        exitSandbox({ restoreSuspended: false })
+      }
       runner()
       return
     }
@@ -332,11 +399,13 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
       4: 'stage-4',
       5: 'stage-5'
     }
-    startSandbox(undefined, engineStages[entry.engine])
+    startSandbox(undefined, engineStages[entry.engine]).catch(() => undefined)
   }
 
   function openCheatsheet(): void {
+    closeActiveHint()
     whatsNewOpen.value = false
+    ensureIntentDiscoveryLoaded().catch(() => undefined)
     cheatsheetOpen.value = true
     bus.emit('editor-blur')
   }
@@ -357,6 +426,7 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
   }
 
   function openWhatsNew(): void {
+    closeActiveHint()
     cheatsheetOpen.value = false
     whatsNewOpen.value = true
     bus.emit('editor-blur')
@@ -377,7 +447,9 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     toggleWelcomeScenariosCollapsed,
     sandboxSession,
     sandboxActive,
+    suppressAiHotReloadHint,
     activeStage,
+    resolveLocale,
     startSandbox,
     selectSandboxStage,
     updateSandboxFile,
@@ -387,6 +459,8 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     contextualHintsEnabled,
     activeHint,
     hintHoverPaused,
+    canTriggerHint,
+    canTriggerMarkdownHints,
     triggerHint,
     setHintHoverPaused,
     closeActiveHint,
@@ -396,9 +470,10 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     resetAllOnboardingGuides,
     recentCapabilityIds,
     recordRecentCapability,
+    ensureIntentDiscoveryLoaded,
     searchIntentCommands,
     executeCapability,
-    cheatsheetColumns: SHORTCUT_CHEATSHEET_COLUMNS,
+    cheatsheetColumns,
     cheatsheetOpen,
     openCheatsheet,
     closeCheatsheet,

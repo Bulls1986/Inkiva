@@ -3083,6 +3083,8 @@
       "stage3KanbanOn": "Kanban Active",
       "stage3MoveCard": "Move Card to Doing",
       "stage3CardTitle": "Sandbox Task Card",
+      "stage4Chapter1": "# Chapter 1 Context",
+      "stage4Chapter2": "## Chapter 2 Details",
       "stage4ReorderBtn": "Reorder Outline Section",
       "stage5RedactBtn": "Run Safety Gate & Redact Key"
     },
