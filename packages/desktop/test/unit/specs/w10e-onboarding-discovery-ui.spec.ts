@@ -162,7 +162,7 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(onboarding.recentCapabilityIds[0]).toBe('BL-110')
   })
 
-  it('BL-132c/d regression guard: prevents commandPalette infinite loop on 0 intent hits & skips hints on initial doc load', async() => {
+  it('BL-132c/d regression guard: prevents commandPalette infinite loop on 0 intent hits & unmounts hint timer from app.vue', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore() as ReturnType<typeof useOnboardingDiscoveryStore> & {
       intentDiscoveryLoaded: boolean
@@ -176,22 +176,8 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(paletteVue).not.toContain('intentEntries.length === 0')
 
     const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
-    expect(appVue).toContain('detectEditedMarkdownHint')
-  })
-
-  it('BL-132c debounced baseline guard: keeps O(1) watch & detects in-tab edit only inside 900ms setTimeout', () => {
-    const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
-    expect(appVue).toContain('baselineTabId')
-    expect(appVue).toContain('baselineMarkdown')
-    const watchStart = appVue.indexOf('() => [currentFile.value?.id ?? null, markdown.value]')
-    expect(watchStart).toBeGreaterThan(-1)
-    const watchEnd = appVue.indexOf('() => projectTree.value', watchStart)
-    const watchBlock = appVue.slice(watchStart, watchEnd)
-    const timeoutIdx = watchBlock.indexOf('setTimeout(')
-    const detectIdx = watchBlock.indexOf('detectEditedMarkdownHint(')
-    expect(timeoutIdx).toBeGreaterThan(-1)
-    expect(detectIdx).toBeGreaterThan(timeoutIdx)
-    expect(watchBlock.slice(timeoutIdx)).toContain('baselineMarkdown =')
+    expect(appVue).not.toContain('detectEditedMarkdownHint')
+    expect(appVue).not.toContain('markdownHintTimer')
   })
 
   it('BL-132d retry guard: clears cached intentModPromise when initial dynamic import fails so next attempt succeeds', async() => {
@@ -236,36 +222,43 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(setPrefSpy).toHaveBeenCalledWith({ type: 'whatsNewLastSeenVersion', value: '0.14.0' })
     expect(onboarding.evaluateUpgradeWhatsNew('0.14.0', true).shouldShowNudge).toBe(false)
 
-    // Guard against double-v prefix (`vv0.14.0`) across all What's New UI surfaces
+    // Guard against double-v prefix (`vv0.14.0`) in remaining What's New helpers
     for (const file of [
       'src/renderer/src/components/recent/index.vue',
-      'src/renderer/src/components/statusBar/EditorStatusBar.vue',
       'src/renderer/src/components/onboarding/WhatsNewModal.vue'
     ]) {
       expect(readDesktopFile(file)).toContain("replace(/^v/i, '')")
     }
   })
 
-  it('wires BL-132a..132e components with lazy imports, Muya keep-alive, debounced watch & valid design tokens', () => {
+  it('unmounts BL-132 onboarding modals, sandbox, contextual hint capsule & statusbar capsule, and routes CmdOrCtrl+Shift+/ to keybindings settings', () => {
     const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
     const storeTs = readDesktopFile('src/renderer/src/store/onboardingDiscovery.ts')
-    const recentVue = readDesktopFile('src/renderer/src/components/recent/index.vue')
-    const paletteVue = readDesktopFile('src/renderer/src/components/commandPalette/index.vue')
     const statusBarVue = readDesktopFile('src/renderer/src/components/statusBar/EditorStatusBar.vue')
     const prefGeneralVue = readDesktopFile('src/renderer/src/prefComponents/general/index.vue')
+    const listenForMainTs = readDesktopFile('src/renderer/src/store/listenForMain.ts')
     const schema = JSON.parse(readDesktopFile('src/main/preferences/schema.json')) as Record<string, unknown>
 
-    // B1 + B2 + B3 architectural guards
-    expect(appVue).toContain('sandbox-sticky-bar')
-    expect(appVue).toContain('sandbox-playground-pane')
-    expect(appVue).toContain('contextual-hint-capsule v-if="init && onboardingStore.activeHint"')
-    expect(appVue).toContain('shortcut-cheatsheet-modal')
-    expect(appVue).toContain('whats-new-modal')
-    expect(appVue).toContain('!onboardingStore.sandboxActive')
-    expect(appVue).toContain('clearMarkdownHintTimer')
-    expect(appVue).toContain('canTriggerMarkdownHints')
+    // Unmounted components & removed timers/listeners in app.vue
+    expect(appVue).not.toContain('sandbox-sticky-bar')
+    expect(appVue).not.toContain('SandboxStickyBar')
+    expect(appVue).not.toContain('sandbox-playground-pane')
+    expect(appVue).not.toContain('SandboxPlaygroundPane')
+    expect(appVue).not.toContain('contextual-hint-capsule')
+    expect(appVue).not.toContain('ContextualHintCapsule')
+    expect(appVue).not.toContain('shortcut-cheatsheet-modal')
+    expect(appVue).not.toContain('ShortcutCheatsheetModal')
+    expect(appVue).not.toContain('whats-new-modal')
+    expect(appVue).not.toContain('WhatsNewModal')
+    expect(appVue).not.toContain('clearMarkdownHintTimer')
+    expect(appVue).not.toContain('canTriggerMarkdownHints')
     expect(appVue).toMatch(/handleOnboardingKeydown[\s\S]*if\s*\(\s*e\.defaultPrevented\s*\)\s*return/)
+    expect(appVue).toMatch(/handleOnboardingKeydown[\s\S]*mt::open-setting-window[\s\S]*keybindings/)
     expect(appVue).toContain('.el-dialog, .el-overlay-dialog, [role="dialog"], [aria-modal="true"]')
+
+    expect(listenForMainTs).not.toContain('mt::open-onboarding-sandbox')
+    expect(listenForMainTs).not.toContain('mt::open-shortcut-cheatsheet')
+    expect(listenForMainTs).not.toContain('mt::open-whats-new')
 
     // Zero top-level runtime imports of heavy Track A modules in store
     expect(storeTs).not.toMatch(/^import (?!type ).*from '@shared\/onboardingDiscovery\/sandboxWorkspace'/m)
@@ -273,18 +266,10 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(storeTs).toContain("import('@shared/onboardingDiscovery/sandboxWorkspace')")
     expect(storeTs).toContain("import('@shared/onboardingDiscovery/intentDiscoveryIndex')")
 
-    expect(recentVue).toContain('data-testid="welcome-scenario-section"')
-    expect(recentVue).toContain('data-testid="welcome-scenario-card"')
-    expect(recentVue).toContain('data-testid="welcome-sandbox-cta"')
+    expect(statusBarVue).not.toContain('data-testid="statusbar-whats-new-capsule"')
+    expect(statusBarVue).not.toContain('.statusbar-pill.statusbar-whats-new-capsule')
 
-    expect(paletteVue).toContain('data-testid="command-palette-engine-filter"')
-    expect(paletteVue).toContain('data-testid="command-palette-engine-badge"')
-
-    expect(statusBarVue).toContain('data-testid="statusbar-whats-new-capsule"')
-    expect(statusBarVue).toContain('.statusbar-pill.statusbar-whats-new-capsule')
-
-    expect(prefGeneralVue).toContain('data-testid="pref-contextual-hints-toggle"')
-    expect(prefGeneralVue).toContain('data-testid="pref-reset-onboarding-btn"')
+    expect(prefGeneralVue).not.toContain('data-testid="pref-contextual-hints-toggle"')
 
     expect(schema).toHaveProperty('welcomeScenarioCollapsed')
     expect(schema).toHaveProperty('contextualHintsState')

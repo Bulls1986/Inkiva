@@ -10,25 +10,11 @@ export default function(
 ): MenuItemConstructorOptions {
   const submenu: MenuItemConstructorOptions[] = [
     {
-      id: 'onboardingSandboxMenuItem',
-      label: t('menu.help.interactiveSandbox'),
-      click(_menuItem, browserWindow) {
-        actions.openOnboardingSandbox(browserWindow as BrowserWindow | undefined)
-      }
-    },
-    {
       id: 'shortcutCheatsheetMenuItem',
       label: t('menu.help.shortcutCheatsheet'),
       accelerator: 'CmdOrCtrl+Shift+/',
       click(_menuItem, browserWindow) {
         actions.openShortcutCheatsheet(browserWindow as BrowserWindow | undefined)
-      }
-    },
-    {
-      id: 'whatsNewMenuItem',
-      label: t('menu.help.whatsNew'),
-      click(_menuItem, browserWindow) {
-        actions.openWhatsNew(browserWindow as BrowserWindow | undefined)
       }
     },
     {

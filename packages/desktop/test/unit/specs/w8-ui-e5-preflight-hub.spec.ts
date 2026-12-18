@@ -348,10 +348,8 @@ describe('v0.15.0 Wave 8 Track B: Engine 5 Preflight Hub, OCR Capsule, Lightbox 
     expect(revertRes?.ok).toBe(true)
   })
 
-  it('mounts isolated Vue components with semantic CSS tokens, zero hardcoded CJK literals, zero doc-core edits, and complete 10-locale keys', () => {
+  it('unmounts PreflightSecurityHubSection & HookConfirmDialog from PreflightDrawer while keeping OCR/Redact components clean', () => {
     const newVueFiles = [
-      'src/renderer/src/components/preflight/PreflightSecurityHubSection.vue',
-      'src/renderer/src/components/preflight/HookConfirmDialog.vue',
       'src/renderer/src/components/ocr/OcrCaptureCapsule.vue',
       'src/renderer/src/components/lightbox/ImageRedactToolbar.vue'
     ]
@@ -379,19 +377,16 @@ describe('v0.15.0 Wave 8 Track B: Engine 5 Preflight Hub, OCR Capsule, Lightbox 
       }
     }
 
-    const hubSrc = readDesktop('src/renderer/src/components/preflight/PreflightSecurityHubSection.vue')
-    const hookSrc = readDesktop('src/renderer/src/components/preflight/HookConfirmDialog.vue')
     const ocrSrc = readDesktop('src/renderer/src/components/ocr/OcrCaptureCapsule.vue')
     const redactSrc = readDesktop('src/renderer/src/components/lightbox/ImageRedactToolbar.vue')
     const drawerSrc = readDesktop('src/renderer/src/components/preflight/PreflightDrawer.vue')
     const lightboxSrc = readDesktop('src/renderer/src/components/lightbox/ImageLightbox.vue')
 
-    expect(drawerSrc).toContain('PreflightSecurityHubSection')
+    expect(drawerSrc).not.toContain('PreflightSecurityHubSection')
+    expect(drawerSrc).not.toContain('HookConfirmDialog')
     expect(lightboxSrc).toContain('ImageRedactToolbar')
-    expect(hubSrc).toContain('HookConfirmDialog')
     expect(ocrSrc).toContain('v-if="visible"')
     expect(ocrSrc).toContain('@mouseenter')
-    expect(hookSrc).toContain('role="dialog"')
     expect(redactSrc).toContain('data-testid="lightbox-redact-save"')
 
     // Verify all referenced i18n keys exist across all 10 locales with matching placeholders

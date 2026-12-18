@@ -1,5 +1,10 @@
-import { t } from '@/i18n'
+import i18n, { t } from '@/i18n'
 import type { PrefSelectOption } from '@/prefComponents/common/types'
+
+const translateOrFallback = (key: string, fallback: string): string => {
+  const teFn = (i18n.global as unknown as { te?: (k: string) => boolean } | undefined)?.te
+  return teFn?.(key) ? t(key) : fallback
+}
 
 export const getPageSizeList = (): PrefSelectOption<string>[] => [
   {
@@ -15,12 +20,48 @@ export const getPageSizeList = (): PrefSelectOption<string>[] => [
     value: 'A5'
   },
   {
+    label: translateOrFallback('exportSettings.options.pageSizes.a6', 'A6 (105mm x 148mm)'),
+    value: 'A6'
+  },
+  {
+    label: translateOrFallback('exportSettings.options.pageSizes.b5', 'B5 (176mm x 250mm)'),
+    value: 'B5'
+  },
+  {
     label: t('exportSettings.options.pageSizes.legal'),
     value: 'Legal'
   },
   {
     label: t('exportSettings.options.pageSizes.letter'),
     value: 'Letter'
+  },
+  {
+    label: t('exportSettings.options.pageSizes.tabloid'),
+    value: 'Tabloid'
+  },
+  {
+    label: t('exportSettings.options.pageSizes.custom'),
+    value: 'custom'
+  }
+]
+
+/** Compact extended page-size options shown under the "More…" paper selector. */
+export const getMorePageSizeList = (): PrefSelectOption<string>[] => [
+  {
+    label: t('exportSettings.options.pageSizes.a3'),
+    value: 'A3'
+  },
+  {
+    label: translateOrFallback('exportSettings.options.pageSizes.a6', 'A6 (105mm x 148mm)'),
+    value: 'A6'
+  },
+  {
+    label: translateOrFallback('exportSettings.options.pageSizes.b5', 'B5 (176mm x 250mm)'),
+    value: 'B5'
+  },
+  {
+    label: t('exportSettings.options.pageSizes.legal'),
+    value: 'Legal'
   },
   {
     label: t('exportSettings.options.pageSizes.tabloid'),

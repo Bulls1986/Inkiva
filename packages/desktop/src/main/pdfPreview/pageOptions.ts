@@ -17,6 +17,10 @@ export interface PdfPageSizeOptions {
 
 const mmToInch = (mm: number): number => mm / MM_PER_INCH
 
+const CUSTOM_STANDARD_PAGE_MM: Record<string, { width: number, height: number }> = {
+  B5: { width: 176, height: 250 }
+}
+
 export const getPdfPageOptions = (
   options?: PdfPageSizeOptions
 ): Record<string, unknown> => {
@@ -30,6 +34,17 @@ export const getPdfPageOptions = (
       pageSize: {
         width: mmToInch(pageSizeWidth),
         height: mmToInch(pageSizeHeight)
+      },
+      landscape: !!isLandscape
+    }
+  }
+
+  const mappedMm = pageSize ? CUSTOM_STANDARD_PAGE_MM[pageSize] : undefined
+  if (mappedMm) {
+    return {
+      pageSize: {
+        width: mmToInch(mappedMm.width),
+        height: mmToInch(mappedMm.height)
       },
       landscape: !!isLandscape
     }

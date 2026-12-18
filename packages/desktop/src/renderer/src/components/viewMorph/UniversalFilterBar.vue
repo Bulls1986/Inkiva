@@ -94,16 +94,6 @@
         <button
           type="button"
           class="morph-action-btn"
-          data-testid="morph-bundle-btn"
-          :title="t('viewMorph.portableBundleShortTitle')"
-          :aria-label="t('viewMorph.portableBundleShortTitle')"
-          @click="viewMorphStore.portableBundleOpen = true"
-        >
-          {{ t('viewMorph.bundleShort') }}
-        </button>
-        <button
-          type="button"
-          class="morph-action-btn"
           data-testid="morph-switcher-btn"
           :title="t('viewMorph.workspaceSwitcherTooltip')"
           :aria-label="t('viewMorph.workspaceSwitcherTooltip')"
