@@ -181,11 +181,15 @@ class TreeNode implements ILinkedNode {
         const { parent } = this;
 
         // Walk previous siblings, skipping empty containers (e.g. a list item
-        // whose only paragraph was removed) that hold no content descendant.
-        // Otherwise such a sibling yields null and the caret gets stuck when
-        // navigating up/left across it (#4644).
+        // whose only paragraph was removed) that hold no content descendant,
+        // and skipping frontmatter when `hideFrontmatter` keeps it hidden.
+        const hideFrontmatter = Boolean(this.muya?.options?.hideFrontmatter);
         let sibling = parent.prev;
         while (sibling) {
+            if (hideFrontmatter && sibling.blockName === 'frontmatter') {
+                sibling = sibling.prev;
+                continue;
+            }
             if (sibling.isParent()) {
                 const content = sibling.lastContentInDescendant();
                 if (content)

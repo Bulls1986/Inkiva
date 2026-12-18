@@ -352,6 +352,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     spellcheckHideMarks: false,
     // Markdown extensions
     frontMatter: true, // Whether to support frontmatter.
+    hideFrontmatter: false,
     superSubScript: true,
     footnote: true,
     // Whether math block is supported.

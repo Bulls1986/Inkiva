@@ -231,10 +231,17 @@ describe('PR 1B UI Polish & Layout Subtraction Contracts', () => {
     expect(statusBar).toMatch(/@media \(max-width:\s*590px\)[\s\S]*\.statusbar-spellcheck-wrap/)
   })
 
-  it('unifies dual YAML Frontmatter into FrontmatterPropertyBar and hides duplicate Muya frontmatter block', () => {
+  it('unifies dual YAML Frontmatter into FrontmatterPropertyBar and hides duplicate Muya frontmatter block with cursor guard', () => {
     const editorWithTabs = readSrc('components/editorWithTabs/index.vue')
     expect(editorWithTabs).toContain("'has-frontmatter-bar': hasFrontmatterBar")
+    expect(editorWithTabs).toContain(':hide-frontmatter="hasFrontmatterBar"')
+    expect(editorWithTabs).toContain('@switch-source="handleFrontmatterSwitchSource"')
     expect(editorWithTabs).toMatch(/\.primary-editor-pane\.has-frontmatter-bar\s+:deep\(pre\.mu-frontmatter\)/)
+
+    const editorVue = readSrc('components/editorWithTabs/editor.vue')
+    expect(editorVue).toContain('hideFrontmatter?: boolean')
+    expect(editorVue).toContain('hideFrontmatter: Boolean(props.hideFrontmatter)')
+    expect(editorVue).toContain('editor.value?.setOptions({ hideFrontmatter')
   })
 
   it('removes duplicate pref-page-search, renders schematic theme cards, fixes \\n placeholder, and cleans plugins page', () => {

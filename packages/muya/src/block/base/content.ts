@@ -829,7 +829,7 @@ class Content extends TreeNode {
             // End must stop at the last *visible* content: the trailing section
             // can be collapsed, and its body cannot hold a cursor.
             const target = event.key === 'Home'
-                ? this.scrollPage?.firstContentInDescendant()
+                ? this.scrollPage?.firstVisibleContentInDescendant()
                 : this.scrollPage?.lastVisibleContentInDescendant();
 
             if (target) {

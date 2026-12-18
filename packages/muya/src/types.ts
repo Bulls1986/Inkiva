@@ -59,6 +59,8 @@ export interface IMuyaOptions {
     codeBlockLineNumbers: boolean;
     listIndentation: number;
     frontMatter: boolean;
+    /** Skip leading frontmatter during initial focus and keyboard cursor navigation (used when rendered outside Muya). */
+    hideFrontmatter?: boolean;
     frontmatterType: string; // '-' | '+' | ';' | '{';
     mermaidTheme: string;
     vegaTheme: string;

@@ -209,6 +209,7 @@
             :cursor="props.cursor"
             :text-direction="props.textDirection"
             :platform="props.platform"
+            :hide-frontmatter="hasFrontmatterBar"
           />
           <div
             v-else

@@ -139,8 +139,10 @@ class TextSelection {
 
     selectAllContent() {
         const { _scrollPage: scrollPage } = this;
-        const aBlock = scrollPage?.firstContentInDescendant();
-        const fBlock = scrollPage?.lastContentInDescendant();
+        const aBlock = scrollPage?.firstVisibleContentInDescendant();
+        const fBlock = this._muya.options.hideFrontmatter
+            ? scrollPage?.lastVisibleContentInDescendant()
+            : scrollPage?.lastContentInDescendant();
 
         if (aBlock == null || fBlock == null)
             return;
@@ -518,7 +520,7 @@ class TextSelection {
         // caret instead of feeding detached nodes to the DOM Range API.
         if (!anchorEndpoint || !focusEndpoint) {
             const fallbackEndpoint = anchorEndpoint ?? focusEndpoint;
-            const fallbackBlock = fallbackEndpoint?.block ?? scrollPage?.firstContentInDescendant();
+            const fallbackBlock = fallbackEndpoint?.block ?? scrollPage?.firstVisibleContentInDescendant();
             const paragraph = fallbackEndpoint?.paragraph ?? fallbackBlock?.domNode;
 
             if (!fallbackBlock || !paragraph || !this._isLiveNode(paragraph)) {
