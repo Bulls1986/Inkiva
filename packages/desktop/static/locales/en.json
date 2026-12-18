@@ -2314,9 +2314,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "Unlocalized Remote Image",
+      "sensitiveSecretTitle": "Suspected Secret or Credential",
+      "sensitivePiiTitle": "Suspected Personal Data",
+      "glossaryTermTitle": "Glossary Term Consistency",
+      "glossaryCjkTitle": "CJK Spacing Rule"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "Ready",
+    "statusTooltip": "Toggle Pre-Publish Preflight Gate",
+    "readOnlyHint": "Read-only file: auto-fix and redaction actions are disabled.",
+    "redactOne": "Redact"
   },
   "saveFailure": {
     "modalTitle": "Unable to Save File",
@@ -2561,6 +2570,28 @@
       "maxOutputLabel": "Max output size (KB)",
       "detected": "Ready",
       "notFound": "Not found"
+    }
+  },
+  "styleLinter": {
+    "title": "Style & AI-ism Linter",
+    "offlineBadge": "100% Offline · Zero Network",
+    "clean": "No style or AI-ism issues found",
+    "enableBtn": "Enable",
+    "disableBtn": "Disable",
+    "all": "All",
+    "ignoreItem": "Ignore",
+    "close": "Close",
+    "categories": {
+      "longSentence": "Long sentence",
+      "repetition": "Repetition",
+      "aiIsm": "AI-ism"
+    },
+    "settings": {
+      "title": "Offline Style & AI-ism Linter",
+      "subtitle": "100% local rules detecting overlong sentences, word repetition, and AI-ism clichés (skips code, math, and frontmatter).",
+      "ignoredTitle": "Ignored rules & phrases",
+      "clearIgnored": "Clear all",
+      "restoreItem": "Restore ignored item"
     }
   }
 }

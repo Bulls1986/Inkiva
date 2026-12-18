@@ -2314,9 +2314,18 @@
       "mixedListMarkersTitle": "无序列表符混用",
       "mixedListMarkersDesc": "建议同级列表统一使用「{expected}」替代混用的「{actual}」。",
       "trailingWhitespaceTitle": "行尾多余尾随空格",
-      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
+      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。",
+      "unlocalizedRemoteImageTitle": "未本地化远端图片",
+      "sensitiveSecretTitle": "疑似敏感密钥或凭证",
+      "sensitivePiiTitle": "疑似个人隐私信息",
+      "glossaryTermTitle": "术语与品牌词一致性",
+      "glossaryCjkTitle": "中英混排空格规范"
     },
-    "fixAll": "一键修复 ({count})"
+    "fixAll": "一键修复 ({count})",
+    "statusReady": "就绪",
+    "statusTooltip": "打开/关闭发布安全闸（Preflight）",
+    "readOnlyHint": "当前为只读模式，已禁用一键修复与敏感脱敏。",
+    "redactOne": "一键脱敏"
   },
   "saveFailure": {
     "modalTitle": "无法保存到原文件",
@@ -2561,6 +2570,28 @@
       "maxOutputLabel": "输出上限（KB）",
       "detected": "就绪",
       "notFound": "未安装"
+    }
+  },
+  "styleLinter": {
+    "title": "文风与 AI 味体检",
+    "offlineBadge": "100% 离线 · 零网络",
+    "clean": "未检出明显长难句或 AI 模板腔",
+    "enableBtn": "启用",
+    "disableBtn": "停用",
+    "all": "全部",
+    "ignoreItem": "忽略此项",
+    "close": "关闭",
+    "categories": {
+      "longSentence": "长难句",
+      "repetition": "重复词",
+      "aiIsm": "AI 模板腔"
+    },
+    "settings": {
+      "title": "离线文风与 AI 味体检",
+      "subtitle": "100% 本地确定性规则检测超长句、重复词与常见 AI 模板腔（自动跳过代码块、公式与 Frontmatter）。",
+      "ignoredTitle": "已忽略项",
+      "clearIgnored": "全部恢复",
+      "restoreItem": "恢复此项"
     }
   }
 }
