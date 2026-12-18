@@ -2,7 +2,7 @@
   <div class="about-dialog">
     <el-dialog
       v-model="showAboutDialog"
-      :show-close="false"
+      :show-close="true"
       :modal="true"
       custom-class="ag-dialog-table"
       width="400px"
@@ -50,7 +50,9 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 
 const name = 'Inkiva'
-const copyright = t('about.copyright', { year: new Date().getFullYear() })
+const currentYear = new Date().getFullYear()
+const copyrightYear = currentYear <= 2026 ? '2026' : `2026-${currentYear}`
+const copyright = t('about.copyright', { year: copyrightYear })
 const copyrightContributors = t('about.copyrightContributors')
 const showAboutDialog = ref(false)
 

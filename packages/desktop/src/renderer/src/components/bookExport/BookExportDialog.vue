@@ -141,7 +141,7 @@
                 :disabled="running"
                 @click="format = 'pdf'"
               >
-                PDF (Built-in)
+                PDF
               </button>
               <button
                 type="button"
@@ -152,7 +152,7 @@
                 :disabled="running"
                 @click="format = 'epub'"
               >
-                EPUB 3 {{ pandocAvailable ? '(Pandoc)' : '(Built-in)' }}
+                EPUB 3
               </button>
             </div>
           </div>
@@ -925,7 +925,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
 }
 
-.book-export-input:focus {
+.book-export-input:focus-visible {
   outline: 2px solid var(--color-accent-focus);
   border-color: var(--border-focus);
 }

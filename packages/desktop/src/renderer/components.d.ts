@@ -69,6 +69,8 @@ declare module 'vue' {
     ImageRedactToolbar: typeof import('./src/components/lightbox/ImageRedactToolbar.vue')['default']
     ImageRenamePromptDialog: typeof import('./src/components/rename/ImageRenamePromptDialog.vue')['default']
     Import: typeof import('./src/components/import/index.vue')['default']
+    InkDrawer: typeof import('./src/components/common/InkDrawer.vue')['default']
+    InkModal: typeof import('./src/components/common/InkModal.vue')['default']
     InlineLinkAutocomplete: typeof import('./src/components/editorWithTabs/InlineLinkAutocomplete.vue')['default']
     InlineReviewBar: typeof import('./src/components/inlineReview/InlineReviewBar.vue')['default']
     LatexCompletionOverlay: typeof import('./src/components/editorWithTabs/LatexCompletionOverlay.vue')['default']

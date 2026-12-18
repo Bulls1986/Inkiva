@@ -1,4 +1,6 @@
 :root {
+  color-scheme: light;
+
   /* Brand */
   --color-accent: #0B63E5;
   --color-accent-hover: #0959D0;
@@ -47,8 +49,15 @@
   --surface-editor: #FFFFFF;
   --surface-chrome: #F7F8FA;
   --surface-hover: #F0F2F5;
+  --surface-subtle: #F4F6F8;
+  --surface-gutter: var(--surface-chrome);
+  --surface-input: var(--surface-editor);
+  --surface-disabled: var(--surface-subtle);
   --surface-selected: rgb(11 99 229 / 10%);
   --surface-elevated: #ffffff;
+  --overlay-backdrop: rgb(15 23 42 / 42%);
+  --backdrop-overlay: var(--overlay-backdrop);
+  --text-on-accent: #FFFFFF;
   --split-dropzone-bg: rgb(11 99 229 / 9%);
   --split-dropzone-border: rgb(11 99 229 / 55%);
 
@@ -107,6 +116,8 @@
   --space-4: 16px;
   --space-6: 24px;
   --space-8: 32px;
+  --space-10: 40px;
+  --editorBottomOverscrollPadding: 45vh;
   --font-ui-sm: 12px;
   --font-ui-md: 13px;
   --font-ui-lg: 14px;
@@ -117,6 +128,10 @@
      platform while the document editor may still honor user font settings. */
   --font-family-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  --font-ui: var(--font-family-ui);
+  --font-family-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --font-mono: var(--font-family-mono);
+  --codeFontFamily: var(--font-family-mono);
   --font-size-metadata: 11px;
   --font-size-shortcut: 12px;
   --font-size-secondary: 13px;
@@ -144,6 +159,8 @@
   --control-height-lg: 36px;
   /* Navigation bands */
   --titleBarHeight: 38px;
+  --title-bar-height: var(--titleBarHeight);
+  --prefSideBarWidth: 220px;
   --workspace-header-height: 38px;
   --sidebar-navigation-height: var(--workspace-header-height);
   --documentTabsHeight: var(--workspace-header-height);
@@ -200,9 +217,35 @@
   --z-update-card: 120;
   --z-modal: 200;
   --status-bar-height: 26px;
+
+  /* Emphasis inherits document body color to stay visually distinct from links */
+  --emColor: inherit;
+
+  /* Element Plus semantic token bridge (Light) */
+  --el-color-primary: var(--color-accent);
+  --el-bg-color: var(--surface-editor);
+  --el-bg-color-page: var(--surface-chrome);
+  --el-bg-color-overlay: var(--surface-elevated);
+  --el-fill-color-blank: var(--surface-editor);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-subtle);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-tertiary);
+  --el-text-color-placeholder: var(--text-tertiary);
+  --el-border-color: var(--border-default);
+  --el-border-color-light: var(--border-subtle);
+  --el-border-color-lighter: var(--border-subtle);
+  --el-disabled-bg-color: var(--surface-subtle);
+  --el-disabled-text-color: var(--text-disabled);
+  --el-disabled-border-color: var(--border-subtle);
+  --el-mask-color: var(--overlay-backdrop);
+  --el-dialog-bg-color: var(--surface-elevated);
+  --el-dialog-title-font-size: var(--font-size-section);
 }
 
 :root[data-inkiva-appearance='dark'] {
+  color-scheme: dark;
   --color-accent: #4C9AFF;
   --color-accent-hover: #66A8FF;
   --color-accent-active: #3B8AE8;
@@ -243,8 +286,14 @@
   --surface-editor: #1B1D21;
   --surface-chrome: #181A1E;
   --surface-hover: #24272D;
+  --surface-subtle: #202328;
+  --surface-gutter: var(--surface-chrome);
+  --surface-input: #1E2025;
+  --surface-disabled: var(--surface-subtle);
   --surface-selected: rgb(45 128 255 / 18%);
   --surface-elevated: #25282e;
+  --overlay-backdrop: rgb(0 0 0 / 62%);
+  --backdrop-overlay: var(--overlay-backdrop);
   --split-dropzone-bg: rgb(76 154 255 / 13%);
   --split-dropzone-border: rgb(76 154 255 / 60%);
 
@@ -315,9 +364,34 @@
   /* Citation chip tokens (BL-063 Dark) */
   --cite-chip-bg: rgb(76 154 255 / 16%);
   --cite-chip-text: #79B8FF;
+
+  --emColor: inherit;
+
+  /* Element Plus semantic token bridge (Dark) */
+  --el-color-primary: var(--color-accent);
+  --el-bg-color: var(--surface-editor);
+  --el-bg-color-page: var(--surface-chrome);
+  --el-bg-color-overlay: var(--surface-elevated);
+  --el-fill-color-blank: var(--surface-editor);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-subtle);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-tertiary);
+  --el-text-color-placeholder: var(--text-tertiary);
+  --el-border-color: var(--border-default);
+  --el-border-color-light: var(--border-subtle);
+  --el-border-color-lighter: var(--border-subtle);
+  --el-disabled-bg-color: var(--surface-subtle);
+  --el-disabled-text-color: var(--text-disabled);
+  --el-disabled-border-color: var(--border-subtle);
+  --el-mask-color: var(--overlay-backdrop);
+  --el-dialog-bg-color: var(--surface-elevated);
+  --el-dialog-title-font-size: var(--font-size-section);
 }
 
 :root[data-inkiva-appearance='paper'] {
+  color-scheme: light;
   --color-accent-text: #084DB5;
   --color-success-text: #136D43;
   --color-success-soft: rgb(31 157 98 / 9%);
@@ -348,8 +422,14 @@
   --surface-editor: #F8F8F6;
   --surface-chrome: #F1F2F0;
   --surface-hover: #E9EBE8;
+  --surface-subtle: #EFEFE9;
+  --surface-gutter: var(--surface-chrome);
+  --surface-input: var(--surface-elevated);
+  --surface-disabled: var(--surface-subtle);
   --surface-selected: rgb(11 99 229 / 9%);
   --surface-elevated: #FBFBF9;
+  --overlay-backdrop: rgb(30 32 36 / 38%);
+  --backdrop-overlay: var(--overlay-backdrop);
   --split-dropzone-bg: rgb(11 99 229 / 8%);
   --split-dropzone-border: rgb(11 99 229 / 50%);
 
@@ -417,6 +497,30 @@
   /* Citation chip tokens (BL-063 Paper) */
   --cite-chip-bg: rgb(11 99 229 / 8%);
   --cite-chip-text: #084DB5;
+
+  --emColor: inherit;
+
+  /* Element Plus semantic token bridge (Paper) */
+  --el-color-primary: var(--color-accent);
+  --el-bg-color: var(--surface-editor);
+  --el-bg-color-page: var(--surface-chrome);
+  --el-bg-color-overlay: var(--surface-elevated);
+  --el-fill-color-blank: var(--surface-editor);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-subtle);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-tertiary);
+  --el-text-color-placeholder: var(--text-tertiary);
+  --el-border-color: var(--border-default);
+  --el-border-color-light: var(--border-subtle);
+  --el-border-color-lighter: var(--border-subtle);
+  --el-disabled-bg-color: var(--surface-subtle);
+  --el-disabled-text-color: var(--text-disabled);
+  --el-disabled-border-color: var(--border-subtle);
+  --el-mask-color: var(--overlay-backdrop);
+  --el-dialog-bg-color: var(--surface-elevated);
+  --el-dialog-title-font-size: var(--font-size-section);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,258 @@
+<template>
+  <Teleport to="body">
+    <Transition name="ink-modal-fade">
+      <div
+        v-if="open"
+        class="ink-modal-backdrop"
+        :style="{ zIndex }"
+        @click.self="handleBackdropClick"
+      >
+        <section
+          ref="dialogRef"
+          class="ink-modal"
+          :class="`ink-modal--${size}`"
+          role="dialog"
+          aria-modal="true"
+          :aria-labelledby="title || $slots.header ? titleId : undefined"
+          :aria-label="!title && !$slots.header ? ariaLabel : undefined"
+          tabindex="-1"
+        >
+          <header
+            v-if="title || subtitle || showClose || $slots.header"
+            class="ink-modal__header"
+          >
+            <div class="ink-modal__titles">
+              <slot name="header">
+                <h2
+                  v-if="title"
+                  :id="titleId"
+                  class="ink-modal__title"
+                >
+                  {{ title }}
+                </h2>
+                <p
+                  v-if="subtitle"
+                  class="ink-modal__subtitle"
+                >
+                  {{ subtitle }}
+                </p>
+              </slot>
+            </div>
+            <button
+              v-if="showClose"
+              type="button"
+              class="ink-modal__close"
+              :aria-label="closeAriaLabel"
+              @click="requestClose"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            </button>
+          </header>
+
+          <div class="ink-modal__body">
+            <slot />
+          </div>
+
+          <footer
+            v-if="$slots.footer"
+            class="ink-modal__footer"
+          >
+            <slot name="footer" />
+          </footer>
+        </section>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, useId } from 'vue'
+import { useFocusTrap } from '@/composables/useFocusTrap'
+
+export interface InkModalProps {
+  open: boolean
+  title?: string
+  subtitle?: string
+  size?: 'sm' | 'md' | 'lg' | 'xl'
+  closeOnBackdrop?: boolean
+  closeOnEsc?: boolean
+  showClose?: boolean
+  zIndex?: number | string
+  ariaLabel?: string
+  closeAriaLabel?: string
+}
+
+const props = withDefaults(defineProps<InkModalProps>(), {
+  title: undefined,
+  subtitle: undefined,
+  size: 'md',
+  closeOnBackdrop: true,
+  closeOnEsc: true,
+  showClose: true,
+  zIndex: 'var(--z-modal, 200)',
+  ariaLabel: 'Dialog',
+  closeAriaLabel: 'Close'
+})
+
+const emit = defineEmits<{
+  'update:open': [open: boolean]
+  close: []
+}>()
+
+const titleId = `ink-modal-title-${useId()}`
+const dialogRef = ref<HTMLElement | null>(null)
+const isOpen = computed(() => props.open)
+
+const requestClose = (): void => {
+  emit('update:open', false)
+  emit('close')
+}
+
+const handleBackdropClick = (): void => {
+  if (props.closeOnBackdrop) {
+    requestClose()
+  }
+}
+
+useFocusTrap(dialogRef, isOpen, {
+  closeOnEsc: () => props.closeOnEsc,
+  restoreFocus: true,
+  onEscape: requestClose
+})
+</script>
+
+<style scoped>
+.ink-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--overlay-backdrop);
+  overscroll-behavior: contain;
+}
+
+.ink-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100vh - 40px);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-floating);
+  overflow: hidden;
+  outline: none;
+}
+
+.ink-modal--sm {
+  max-width: 420px;
+}
+
+.ink-modal--md {
+  max-width: 560px;
+}
+
+.ink-modal--lg {
+  max-width: 720px;
+}
+
+.ink-modal--xl {
+  max-width: 880px;
+}
+
+.ink-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 20px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ink-modal__titles {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ink-modal__title {
+  margin: 0;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-emphasis);
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.ink-modal__subtitle {
+  margin: 4px 0 0;
+  font-size: var(--font-size-shortcut);
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.ink-modal__close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--icon-secondary);
+  cursor: pointer;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.ink-modal__close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.ink-modal__close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ink-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+
+.ink-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ink-modal-fade-enter-active,
+.ink-modal-fade-leave-active {
+  transition: opacity var(--motion-normal);
+}
+
+.ink-modal-fade-enter-from,
+.ink-modal-fade-leave-to {
+  opacity: 0;
+}
+</style>

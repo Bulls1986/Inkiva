@@ -76,7 +76,7 @@
   --hrColor: var(--markdown-border-subtle, var(--border-subtle, #E7E9ED));
   --linkColor: var(--color-accent, #0B63E5);
   --strongColor: var(--markdown-text-primary, var(--text-primary, #1f2329));
-  --emColor: var(--color-accent-hover, #0959D0);
+  --emColor: inherit;
   --listMarkerColor: var(--markdown-text-muted, var(--text-tertiary, #7b8794));
 
   /* Application chrome */
@@ -203,6 +203,12 @@ body {
   border-bottom-color: var(--surface-elevated);
 }
 
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+  accent-color: var(--color-accent);
+}
+
 .el-button:hover,
 .el-button--primary:hover {
   border-color: unset;
@@ -211,17 +217,27 @@ body {
 .el-button--primary:active {
   border-color: unset;
 }
-.el-button:focus,
-.el-button--primary:focus {
+.el-button:focus-visible,
+.el-button--primary:focus-visible {
   border-color: unset;
 }
 
+.el-slider__runway {
+  background: var(--border-default);
+}
+
 .el-slider__button {
+  background: var(--surface-elevated);
   border-color: var(--color-accent);
 }
 
 .el-slider__bar {
   background-color: var(--color-accent);
+}
+
+.el-radio__inner {
+  background: var(--surface-editor);
+  border-color: var(--border-default);
 }
 
 .el-radio__input.is-checked .el-radio__inner {
@@ -244,6 +260,16 @@ body {
   position: relative;
   display: block;
   padding: 8px 6px;
+}
+.el-dialog__title {
+  color: var(--text-primary);
+}
+.el-dialog__headerbtn .el-dialog__close {
+  color: var(--icon-secondary);
+}
+.el-dialog__headerbtn:hover .el-dialog__close,
+.el-dialog__headerbtn:focus-visible .el-dialog__close {
+  color: var(--text-primary);
 }
 
 input.el-input__inner {
@@ -420,14 +446,14 @@ button.button-primary:not(.custom):focus-visible,
 .el-button--primary {
   padding: 7px 14px;
 }
-.el-button:focus {
+.el-button:focus-visible {
   background-color: var(--surface-editor);
 }
-.el-button--primary:focus {
+.el-button--primary:focus-visible {
   background-color: var(--color-accent-solid);
 }
 .el-button.is-disabled,
-.el-button.is-disabled:focus,
+.el-button.is-disabled:focus-visible,
 .el-button.is-disabled:hover {
   color: var(--text-disabled);
   background: var(--surface-chrome);
@@ -435,7 +461,7 @@ button.button-primary:not(.custom):focus-visible,
   box-shadow: none;
 }
 .el-button--primary.is-disabled,
-.el-button--primary.is-disabled:focus,
+.el-button--primary.is-disabled:focus-visible,
 .el-button--primary.is-disabled:hover {
   color: #fff;
   background: var(--color-accent-solid);
@@ -474,9 +500,17 @@ button.button-primary:not(.custom):focus-visible,
 .el-input__wrapper.is-focus,
 .el-input__wrapper.is-focused,
 .el-select__wrapper.is-focused,
-.el-textarea__inner:focus {
+.el-textarea__inner:focus-visible {
   box-shadow: 0 0 0 1px var(--border-focus) inset;
   background: var(--surface-editor);
+}
+
+.el-input.is-disabled .el-input__wrapper,
+.el-select__wrapper.is-disabled,
+.el-textarea.is-disabled .el-textarea__inner {
+  background: var(--surface-subtle);
+  color: var(--text-disabled);
+  box-shadow: 0 0 0 1px var(--border-subtle) inset;
 }
 
 .el-select-dropdown,

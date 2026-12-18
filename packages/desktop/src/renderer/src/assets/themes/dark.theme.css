@@ -74,7 +74,7 @@
   --hrColor: var(--markdown-border-subtle, var(--border-subtle, #2B2F36));
   --linkColor: #5B9CFF;
   --strongColor: var(--markdown-text-primary, #e8ebf0);
-  --emColor: #5B9CFF;
+  --emColor: inherit;
   --listMarkerColor: var(--markdown-text-muted, #7f8996);
 
   /* Application chrome */
