@@ -226,8 +226,11 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     // registered before paint. A stable real search result is a better visual
     // contract than blessing a particular incidental command-list order.
     await search.fill('Open File')
+    await expect(page.locator('#command-palette-option-file-new-tab')).toBeHidden({ timeout: 5000 })
     await expect(
-      page.getByTestId('command-palette-option').filter({ hasText: 'Open File' }).first()
+      page
+        .locator('#command-palette-option-file-open-file[data-testid="command-palette-option"]')
+        .filter({ hasText: /Open File|打开文件/ })
     ).toBeVisible({ timeout: 5000 })
     await capture(page, 'command-palette')
     await closeCommandPalette(page)

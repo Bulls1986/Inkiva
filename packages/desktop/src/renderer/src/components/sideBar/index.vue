@@ -10,8 +10,7 @@
     ref="sideBar"
     class="side-bar"
     :class="{
-      'side-bar--overlay': isOverlayWindow,
-      'side-bar--compact-nav': isCompactNav
+      'side-bar--overlay': isOverlayWindow
     }"
     :style="[!rightColumn ? { 'min-width': '0' } : {}, { width: `${finalSideBarWidth}px` }]"
   >
@@ -21,39 +20,24 @@
         :aria-label="t('sideBar.navigation')"
       >
         <div class="sidebar-primary-navigation">
-          <el-tooltip
+          <button
             v-for="(c, index) of sideBarIcons"
             :key="index"
-            :content="c.name()"
-            :disabled="!isCompactNav"
-            :trigger="['hover', 'focus']"
-            placement="bottom"
-            :show-after="300"
-            :hide-after="0"
+            type="button"
+            class="sidebar-control sidebar-icon-button sidebar-nav-button"
+            :class="{ active: c.id === rightColumn }"
+            :aria-label="c.name()"
+            :aria-pressed="c.id === rightColumn"
+            :title="c.name()"
+            data-testid="sidebar-panel-button"
+            @click="handlePanelClick(c.id)"
           >
-            <button
-              type="button"
-              class="sidebar-control sidebar-icon-button sidebar-nav-button"
-              :class="{ active: c.id === rightColumn }"
-              :aria-label="c.name()"
-              :aria-pressed="c.id === rightColumn"
-              :title="c.name()"
-              :data-testid="
-                c.id === 'document-intelligence'
-                  ? 'sidebar-document-info-button'
-                  : c.id === 'tags-tasks'
-                    ? 'sidebar-tags-tasks-button'
-                    : 'sidebar-panel-button'
-              "
-              @click="handlePanelClick(c.id)"
-            >
-              <component
-                :is="c.icon"
-                aria-hidden="true"
-              />
-              <span>{{ c.shortName ? c.shortName() : c.name() }}</span>
-            </button>
-          </el-tooltip>
+            <component
+              :is="c.icon"
+              aria-hidden="true"
+            />
+            <span>{{ c.shortName ? c.shortName() : c.name() }}</span>
+          </button>
         </div>
       </nav>
       <div
@@ -69,7 +53,6 @@
         <side-bar-search v-show="rightColumn === 'search'" />
         <toc v-if="rightColumn === 'toc' && !dualLayout.showRightOutline" />
         <document-intelligence v-if="rightColumn === 'document-intelligence'" />
-        <tags-tasks-panel v-if="rightColumn === 'tags-tasks'" />
       </div>
       <div class="sidebar-footer">
         <button
@@ -107,7 +90,6 @@ import { useI18n } from 'vue-i18n'
 import { sideBarIcons, sideBarBottomIcons } from './help'
 import Tree from './tree.vue'
 const DocumentIntelligence = defineAsyncComponent(() => import('./documentIntelligence.vue'))
-const TagsTasksPanel = defineAsyncComponent(() => import('./TagsTasksPanel.vue'))
 const SideBarSearch = defineAsyncComponent(() => import('./search.vue'))
 const Toc = defineAsyncComponent(() => import('./toc.vue'))
 import { storeToRefs } from 'pinia'
@@ -118,7 +100,6 @@ const MIN_SIDE_BAR_WIDTH = 220
 const NARROW_WINDOW_BREAKPOINT = 1000
 const NARROW_SIDE_BAR_WIDTH = 240
 const OVERLAY_WINDOW_BREAKPOINT = 590
-const COMPACT_NAV_WIDTH_THRESHOLD = 260
 
 const layoutStore = useLayoutStore()
 const projectStore = useProjectStore()
@@ -165,10 +146,6 @@ const finalSideBarWidth = computed<number>(() => {
   if (rightColumn.value === '') return 0
   return clampSideBarWidthForViewport(sideBarViewWidth.value)
 })
-
-const isCompactNav = computed<boolean>(
-  () => finalSideBarWidth.value > 0 && finalSideBarWidth.value < COMPACT_NAV_WIDTH_THRESHOLD
-)
 
 const closeOverlaySideBar = (): void => {
   if (!showSideBar.value) return
@@ -328,29 +305,6 @@ const handleBottomClick = (name: string): void => {
   box-shadow: 4px 0 24px rgb(0 0 0 / 45%);
 }
 
-.side-bar--compact-nav .sidebar-nav-button {
-  flex: 1 1 0;
-  width: var(--hit-target-md);
-  height: 100%;
-  padding: 0;
-  gap: 0;
-  justify-content: center;
-  align-items: center;
-}
-
-.side-bar--compact-nav .sidebar-nav-button > span {
-  display: none;
-}
-
-.side-bar--compact-nav .sidebar-nav-button.active::after {
-  left: 50%;
-  right: auto;
-  width: 24px;
-  transform: translateX(-50%);
-  height: 2px;
-  border-radius: 1px;
-}
-
 .sidebar-panel {
   display: flex;
   flex: 1;
@@ -420,11 +374,6 @@ const handleBottomClick = (name: string): void => {
   color: currentColor;
   flex: 0 0 auto;
   transition: color var(--motion-fast), transform var(--motion-fast);
-}
-
-.side-bar--compact-nav .sidebar-nav-button > svg {
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
 }
 
 .sidebar-nav-button::after {

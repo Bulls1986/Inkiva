@@ -20,7 +20,7 @@ test.describe('Inkiva keyboard focus and accessibility', () => {
     await showSidebarPanel(app, page, 'files')
 
     const controls = page.locator('.side-bar .sidebar-control')
-    await expect(controls).toHaveCount(6)
+    await expect(controls).toHaveCount(4)
     await expect(controls.first()).toHaveAttribute('aria-label', /.+/)
 
     await controls.first().focus()

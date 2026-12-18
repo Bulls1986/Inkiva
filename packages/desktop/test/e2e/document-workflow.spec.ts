@@ -113,8 +113,7 @@ test.describe('Document workflow', () => {
       await expect(list.locator('[data-testid="recent-document-item"]')).toHaveCount(1)
 
       await list.locator('[data-testid="recent-clear"]').click()
-      await expect(list.locator('[data-testid="recent-document-item"]')).toHaveCount(0)
-      await expect(list.locator('[data-testid="recent-empty"]')).toBeVisible()
+      await expect(list).toBeHidden()
     } finally {
       await launched.app.close()
       fs.rmSync(root, { recursive: true, force: true })

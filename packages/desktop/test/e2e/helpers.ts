@@ -525,18 +525,18 @@ export const clickMenuById = async(app: ElectronApplication, id: string): Promis
   }, id)
 }
 
-export type SidebarPanel = 'files' | 'search' | 'toc'
+export type SidebarPanel = 'files' | 'toc' | 'search'
 
 const sidebarPanelSelectors: Record<SidebarPanel, string> = {
   files: '.side-bar .right-column .tree-view',
-  search: '.side-bar .right-column .side-bar-search',
-  toc: '.side-bar .right-column .side-bar-toc'
+  toc: '.side-bar .right-column .side-bar-toc',
+  search: '.side-bar .right-column .side-bar-search'
 }
 
 const sidebarPanelIndexes: Record<SidebarPanel, number> = {
   files: 0,
-  search: 1,
-  toc: 2
+  toc: 1,
+  search: 2
 }
 
 export const ensureSidebarVisible = async(

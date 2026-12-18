@@ -23,9 +23,10 @@ test('V06-07 / LINK-AC13: locate broken source, cancel without changes, repair o
     await expect.poll(() => page.evaluate(() =>
       window.documentIntelligence.getBrokenMarkdownLinks()
     )).toMatchObject({ complete: true, stale: false })
-    await page.getByTestId('sidebar-document-info-button').click()
+    await sendIpcToRenderer(app, 'mt::open-local-history')
     const panel = page.locator('.document-intelligence')
     await expect(panel).toBeVisible()
+    await panel.getByTestId('document-intelligence-tab-links').click()
     const brokenRow = panel.getByTestId('broken-link-row')
     await expect(brokenRow).toHaveCount(1)
     await expect(brokenRow).toContainText('missing.md')

@@ -298,6 +298,25 @@
       "selectOption": "オプションを選択",
       "searchFileToOpen": "開くファイルを検索",
       "selectLanguage": "言語を選択"
+    },
+    "noRecent": "No recently used commands",
+    "currentOptionSuffix": " (current)",
+    "gotoLineHint": "Type :line to jump to a line (e.g. :42)",
+    "gotoLineResult": "Go to Line {line}",
+    "gotoLineColumnResult": "Go to Line {line}, Column {column}",
+    "filters": {
+      "all": "All Commands",
+      "recent": "Recent"
+    },
+    "categories": {
+      "file": "File",
+      "export": "Export",
+      "edit": "Edit",
+      "paragraph": "Paragraph",
+      "format": "Format",
+      "view": "View",
+      "settings": "Settings",
+      "navigation": "Navigation"
     }
   },
   "exportSettings": {
@@ -418,7 +437,8 @@
     "unpin": "ピン留めを解除",
     "remove": "削除",
     "missingAction": "最近使った項目はそのまま残っています。最近使った項目から削除しますか？",
-    "clear": "クリア"
+    "clear": "クリア",
+    "keybindingsHint": "Keyboard Shortcuts"
   },
   "import": {
     "title": "インポートまたは開く",
@@ -969,7 +989,12 @@
       "exportFileTextBundle": "TextBundle (.textbundle) としてエクスポート",
       "exportFileTextPack": "TextPack (.textpack) としてエクスポート",
       "exportFileTypstPdf": "PDF (Typst) としてエクスポート",
-      "deliveryHub": "ファイル：デリバリーハブを開く…"
+      "quickExportPdf": "Quick Export PDF",
+      "exportFileHtml": "Export as HTML",
+      "exportFileLongPng": "Export as Long PNG",
+      "localHistory": "Local History",
+      "lineEndingCrlf": "Carriage Return and Line Feed (CRLF)",
+      "lineEndingLf": "Line Feed (LF)"
     },
     "edit": {
       "undo": "元に戻す",
@@ -1061,12 +1086,13 @@
       "narrowEditorColumn": "執筆列の幅を狭める",
       "toggleFullComfortWidth": "全幅と快適幅を切り替え",
       "outlineCorkboard": "表示：アウトライン・コルクボード",
-      "outlineIntelligence": "表示：アウトラインインテリジェンス",
       "multiChapterRead": "表示：複数章の連続閲覧",
-      "liveLinks": "表示：ライブリンクワークベンチ",
       "promptRunner": "表示：Prompt 変数ランナー",
-      "whiteboardDraw": "表示：ベクターホワイトボードを開く",
-      "inlineReview": "Toggle Inline Review Bar"
+      "inlineReview": "Toggle Inline Review Bar",
+      "splitEditor": "Split Editor",
+      "styleLinter": "Style & Lint Check",
+      "textDirectionLtr": "Left to Right",
+      "textDirectionRtl": "Right to Left"
     },
     "tabs": {
       "cycleForward": "前方に循環",

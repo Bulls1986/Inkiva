@@ -298,6 +298,25 @@
       "selectOption": "Selecionar opção",
       "searchFileToOpen": "Pesquisar arquivo para abrir",
       "selectLanguage": "Selecionar idioma"
+    },
+    "noRecent": "No recently used commands",
+    "currentOptionSuffix": " (current)",
+    "gotoLineHint": "Type :line to jump to a line (e.g. :42)",
+    "gotoLineResult": "Go to Line {line}",
+    "gotoLineColumnResult": "Go to Line {line}, Column {column}",
+    "filters": {
+      "all": "All Commands",
+      "recent": "Recent"
+    },
+    "categories": {
+      "file": "File",
+      "export": "Export",
+      "edit": "Edit",
+      "paragraph": "Paragraph",
+      "format": "Format",
+      "view": "View",
+      "settings": "Settings",
+      "navigation": "Navigation"
     }
   },
   "exportSettings": {
@@ -418,7 +437,8 @@
     "unpin": "Desafixar",
     "remove": "Remover",
     "missingAction": "Esta entrada recente permanece inalterada. Removê-la dos recentes?",
-    "clear": "Limpar"
+    "clear": "Limpar",
+    "keybindingsHint": "Keyboard Shortcuts"
   },
   "import": {
     "title": "Importar ou Abrir",
@@ -969,7 +989,12 @@
       "exportFileTextBundle": "Exportar como TextBundle (.textbundle)",
       "exportFileTextPack": "Exportar como TextPack (.textpack)",
       "exportFileTypstPdf": "Exportar como PDF (Typst)",
-      "deliveryHub": "Arquivo: Abrir central de entrega…"
+      "quickExportPdf": "Quick Export PDF",
+      "exportFileHtml": "Export as HTML",
+      "exportFileLongPng": "Export as Long PNG",
+      "localHistory": "Local History",
+      "lineEndingCrlf": "Carriage Return and Line Feed (CRLF)",
+      "lineEndingLf": "Line Feed (LF)"
     },
     "edit": {
       "undo": "Desfazer",
@@ -1061,12 +1086,13 @@
       "narrowEditorColumn": "Reduzir a coluna de escrita",
       "toggleFullComfortWidth": "Alternar largura total / confortável",
       "outlineCorkboard": "Visualizar: Quadro de estrutura",
-      "outlineIntelligence": "Visualizar: Inteligência da estrutura",
       "multiChapterRead": "Visualizar: Leitura contínua multicapítulo",
-      "liveLinks": "Visualizar: Bancada de Links Ativos",
       "promptRunner": "Visualizar: Executor de variáveis Prompt",
-      "whiteboardDraw": "Visualizar: Abrir quadro branco vetorial",
-      "inlineReview": "Toggle Inline Review Bar"
+      "inlineReview": "Toggle Inline Review Bar",
+      "splitEditor": "Split Editor",
+      "styleLinter": "Style & Lint Check",
+      "textDirectionLtr": "Left to Right",
+      "textDirectionRtl": "Right to Left"
     },
     "tabs": {
       "cycleForward": "Ciclar para Frente",

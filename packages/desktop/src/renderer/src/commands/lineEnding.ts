@@ -4,9 +4,6 @@ import bus from '../bus'
 import getCommandDescriptionById from './descriptions'
 import { t } from '../i18n'
 
-const crlfDescription = 'Carriage return and line feed (CRLF)'
-const lfDescription = 'Line feed (LF)'
-
 interface LineEndingSubcommand {
   id: string
   description: string
@@ -29,38 +26,47 @@ class LineEndingCommand {
     this.subcommands = [
       {
         id: 'file.line-ending-crlf',
-        description: crlfDescription,
+        description: getCommandDescriptionById('file.line-ending-crlf'),
         value: 'crlf'
       },
       {
         id: 'file.line-ending-lf',
-        description: lfDescription,
+        description: getCommandDescriptionById('file.line-ending-lf'),
         value: 'lf'
       }
     ]
     this.subcommandSelectedIndex = -1
 
-    // Reference to editor state.
     this._editorState = editorState
   }
 
   run = async(): Promise<void> => {
+    this.description = getCommandDescriptionById('file.line-ending')
+    this.placeholder = t('commandPalette.placeholders.selectOption')
+    const crlfLabel = getCommandDescriptionById('file.line-ending-crlf')
+    const lfLabel = getCommandDescriptionById('file.line-ending-lf')
+    const currentSuffix = t('commandPalette.currentOptionSuffix')
+
     const { currentFile } = this._editorState
-    if (!currentFile) return
+    if (!currentFile) {
+      this.subcommandSelectedIndex = -1
+      this.subcommands[0].description = crlfLabel
+      this.subcommands[1].description = lfLabel
+      return
+    }
     const { lineEnding } = currentFile
     if (lineEnding === 'crlf') {
       this.subcommandSelectedIndex = 0
-      this.subcommands[0].description = `${crlfDescription} - current`
-      this.subcommands[1].description = lfDescription
+      this.subcommands[0].description = `${crlfLabel}${currentSuffix}`
+      this.subcommands[1].description = lfLabel
     } else {
       this.subcommandSelectedIndex = 1
-      this.subcommands[0].description = crlfDescription
-      this.subcommands[1].description = `${lfDescription} - current`
+      this.subcommands[0].description = crlfLabel
+      this.subcommands[1].description = `${lfLabel}${currentSuffix}`
     }
   }
 
   execute = async(): Promise<void> => {
-    // Timeout to hide the command palette and then show again to prevent issues.
     await delay(100)
     bus.emit('show-command-palette', this)
   }

@@ -151,9 +151,9 @@ describe('BL-065 Sidebar Tags & Tasks Aggregation Panel & Store', () => {
     const sidebarIndex = readDesktop('src/renderer/src/components/sideBar/index.vue')
     const panelVue = readDesktop('src/renderer/src/components/sideBar/TagsTasksPanel.vue')
 
-    expect(sidebarHelp).toContain("id: 'tags-tasks'")
-    expect(sidebarIndex).toContain("rightColumn === 'tags-tasks'")
-    expect(sidebarIndex).toContain("'sidebar-tags-tasks-button'")
+    expect(sidebarHelp).not.toContain("id: 'tags-tasks'")
+    expect(sidebarIndex).not.toContain("rightColumn === 'tags-tasks'")
+    expect(sidebarIndex).not.toContain("'sidebar-tags-tasks-button'")
     expect(panelVue).not.toMatch(/[\u4e00-\u9fff]/)
     expect(panelVue).toContain('cap-banner')
     expect(panelVue).toContain('type="checkbox"')

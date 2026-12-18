@@ -72,14 +72,14 @@ test.describe('i18n shell — language switch re-translates the Vue shell', () =
         },
         { timeout: 8000, intervals: [300, 500, 800] }
       )
-      .toBe('Search documents, headings or commands…')
+      .toBe('Search commands, files, headings, or :line…')
 
     // 1) Read the English shell label.
     await openPalette(app, page)
     const enPlaceholder = await readPlaceholder(page)
     expect(enPlaceholder).toBeTruthy()
     // The English string from static/locales/en.json.
-    expect(enPlaceholder).toBe('Search documents, headings or commands…')
+    expect(enPlaceholder).toBe('Search commands, files, headings, or :line…')
     // Never the raw i18n key leaking through.
     expect(enPlaceholder).not.toMatch(/commandPalette\./)
     await closePalette(page)
@@ -102,7 +102,7 @@ test.describe('i18n shell — language switch re-translates the Vue shell', () =
         },
         { timeout: 8000, intervals: [300, 500, 800] }
       )
-      .toBe('搜索文档、标题或命令…')
+      .toBe('搜索命令、文件、标题或 :行号…')
 
     // 3) Re-read once more and assert the post-switch invariants.
     await openPalette(app, page)

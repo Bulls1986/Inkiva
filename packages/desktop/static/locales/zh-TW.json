@@ -298,6 +298,25 @@
       "selectOption": "選擇選項",
       "searchFileToOpen": "搜尋要開啟的檔案",
       "selectLanguage": "選擇語言"
+    },
+    "noRecent": "No recently used commands",
+    "currentOptionSuffix": " (current)",
+    "gotoLineHint": "Type :line to jump to a line (e.g. :42)",
+    "gotoLineResult": "Go to Line {line}",
+    "gotoLineColumnResult": "Go to Line {line}, Column {column}",
+    "filters": {
+      "all": "All Commands",
+      "recent": "Recent"
+    },
+    "categories": {
+      "file": "File",
+      "export": "Export",
+      "edit": "Edit",
+      "paragraph": "Paragraph",
+      "format": "Format",
+      "view": "View",
+      "settings": "Settings",
+      "navigation": "Navigation"
     }
   },
   "exportSettings": {
@@ -418,7 +437,8 @@
     "unpin": "取消置頂",
     "remove": "移除",
     "missingAction": "此最近文件記錄仍會保留。要從最近文件中移除嗎？",
-    "clear": "清除"
+    "clear": "清除",
+    "keybindingsHint": "Keyboard Shortcuts"
   },
   "import": {
     "title": "匯入或開啟",
@@ -969,7 +989,12 @@
       "exportFileTextBundle": "匯出為 TextBundle (.textbundle)",
       "exportFileTextPack": "匯出為 TextPack (.textpack)",
       "exportFileTypstPdf": "匯出為 PDF (Typst)",
-      "deliveryHub": "檔案：開啟交付中心…"
+      "quickExportPdf": "Quick Export PDF",
+      "exportFileHtml": "Export as HTML",
+      "exportFileLongPng": "Export as Long PNG",
+      "localHistory": "Local History",
+      "lineEndingCrlf": "Carriage Return and Line Feed (CRLF)",
+      "lineEndingLf": "Line Feed (LF)"
     },
     "edit": {
       "undo": "復原",
@@ -1061,12 +1086,13 @@
       "narrowEditorColumn": "收窄寫作列寬",
       "toggleFullComfortWidth": "切換全寬 / 舒適寬",
       "outlineCorkboard": "檢視：大綱卡片工作台（Corkboard）",
-      "outlineIntelligence": "檢視：大綱智慧與擴充洞察",
       "multiChapterRead": "檢視：多章連讀工作台",
-      "liveLinks": "檢視：活連結協議工作台",
       "promptRunner": "檢視：Prompt 變數執行器",
-      "whiteboardDraw": "檢視：開啟向量白板",
-      "inlineReview": "Toggle Inline Review Bar"
+      "inlineReview": "Toggle Inline Review Bar",
+      "splitEditor": "Split Editor",
+      "styleLinter": "Style & Lint Check",
+      "textDirectionLtr": "Left to Right",
+      "textDirectionRtl": "Right to Left"
     },
     "tabs": {
       "cycleForward": "向前循環",

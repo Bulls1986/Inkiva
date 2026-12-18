@@ -81,7 +81,7 @@ describe('Inkiva UI-13 icon, typography, and density contract', () => {
     const palette = readRenderer('components/commandPalette/index.vue')
 
     expect(sidebar).toContain('min-height: var(--hit-target-md);')
-    expect(sidebar).toContain('width: var(--hit-target-md);')
+    expect(sidebar).toContain('width: var(--icon-size-md);')
     expect(sidebar).toContain('width: var(--icon-size-lg);')
     expect(sidebar).toContain('height: var(--icon-size-lg);')
     expect(sidebar).not.toContain('width: var(--hit-target-sidebar);')

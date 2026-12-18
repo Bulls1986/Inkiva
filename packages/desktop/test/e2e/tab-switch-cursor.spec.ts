@@ -75,6 +75,7 @@ test.describe('Tab switch restores the per-tab caret', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
+    await page.locator('[data-editor-editable-at]').first().waitFor({ state: 'attached', timeout: 10000 })
   })
 
   test.afterAll(async() => {
@@ -130,8 +131,8 @@ test.describe('Tab switch command readiness', () => {
       const target = page.locator('.editor-component span.mu-paragraph-content').first()
       await expect(target).toContainText('beta')
       await target.click()
-      await page.keyboard.press('Home')
-      await page.keyboard.press('Shift+End')
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowRight' : 'Shift+End')
       await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? ''))
         .toBe('beta')
 
@@ -170,6 +171,7 @@ test.describe('Tab switch restores the per-tab undo history', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
+    await page.locator('[data-editor-editable-at]').first().waitFor({ state: 'attached', timeout: 10000 })
   })
 
   test.afterAll(async() => {
@@ -253,6 +255,7 @@ test.describe('Tab switch restores the per-tab scroll position', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
+    await page.locator('[data-editor-editable-at]').first().waitFor({ state: 'attached', timeout: 10000 })
   })
 
   test.afterAll(async() => {

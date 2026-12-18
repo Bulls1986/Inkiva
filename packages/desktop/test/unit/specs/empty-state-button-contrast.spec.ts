@@ -82,7 +82,7 @@ const contrast = (foreground: Rgb, background: Rgb): number => {
 const extractPrimaryPairing = (componentPath: string): void => {
   const css = read(componentPath)
   expect(css).toMatch(/background-color:\s*var\(--color-accent-solid\);/)
-  expect(css).toMatch(/color:\s*#ffffff;/i)
+  expect(css).toMatch(/color:\s*(?:#ffffff|var\(--text-on-accent\));/i)
   expect(css).toMatch(/background-color:\s*var\(--color-accent-solid-hover\);/)
   expect(css).toMatch(/background-color:\s*var\(--color-accent-solid-active\);/)
 }

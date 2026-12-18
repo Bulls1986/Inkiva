@@ -16,8 +16,9 @@ test.describe('Welcome surface', () => {
       await expect(welcome).toBeVisible()
       await expect(launched.page.locator('.editor-with-tabs')).toHaveCount(0)
       await expect(launched.page.locator('.tabs-container > li')).toHaveCount(0)
-      await expect(launched.page.locator('[data-testid="welcome-open-file"]')).toBeVisible()
+      await expect(launched.page.locator('[data-testid="welcome-open-folder"]')).toBeVisible()
       await expect(launched.page.locator('[data-testid="welcome-quick-open"]')).toBeVisible()
+      await expect(launched.page.locator('[data-testid="welcome-open-keybindings"]')).toBeVisible()
 
       await launched.page.locator('[data-testid="welcome-new-file"]').click()
       await expect(launched.page.locator('.editor-with-tabs')).toBeVisible()

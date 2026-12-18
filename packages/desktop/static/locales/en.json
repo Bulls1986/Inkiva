@@ -531,7 +531,7 @@
     }
   },
   "commandPalette": {
-    "placeholder": "Search documents, headings or commands…",
+    "placeholder": "Search commands, files, headings, or :line…",
     "sections": {
       "files": "Files",
       "headings": "Headings",
@@ -545,6 +545,25 @@
       "selectOption": "Select an option",
       "searchFileToOpen": "Search file to open",
       "selectLanguage": "Select a language to switch to"
+    },
+    "noRecent": "No recently used commands",
+    "currentOptionSuffix": " (current)",
+    "gotoLineHint": "Type :line to jump to a line (e.g. :42)",
+    "gotoLineResult": "Go to Line {line}",
+    "gotoLineColumnResult": "Go to Line {line}, Column {column}",
+    "filters": {
+      "all": "All Commands",
+      "recent": "Recent"
+    },
+    "categories": {
+      "file": "File",
+      "export": "Export",
+      "edit": "Edit",
+      "paragraph": "Paragraph",
+      "format": "Format",
+      "view": "View",
+      "settings": "Settings",
+      "navigation": "Navigation"
     }
   },
   "exportSettings": {
@@ -741,13 +760,13 @@
   },
   "recent": {
     "noTabsOpen": "You have no tabs open.",
-    "newFile": "New File",
-    "welcomeTitle": "Start writing in Markdown",
-    "welcomeDescription": "Create a new document or open an existing file.",
+    "newFile": "New Document",
+    "welcomeTitle": "Start Focused Writing",
+    "welcomeDescription": "A clean, focused Markdown writing space.",
     "actions": "Document actions",
     "openFile": "Open file",
-    "openFolder": "Open folder",
-    "quickOpen": "Press {shortcut} to quickly open a file",
+    "openFolder": "Open Folder",
+    "quickOpen": "Press {shortcut} to quick open",
     "documents": "Recent Documents",
     "empty": "No recent documents.",
     "open": "Open",
@@ -755,7 +774,8 @@
     "unpin": "Unpin",
     "remove": "Remove",
     "missingAction": "This Recent entry is unchanged. Remove it from Recent?",
-    "clear": "Clear"
+    "clear": "Clear",
+    "keybindingsHint": "Keyboard Shortcuts"
   },
   "import": {
     "title": "Import or Open",
@@ -1395,7 +1415,7 @@
       "reloadFromDisk": "Reload from Disk",
       "moveFile": "Move File",
       "renameFile": "Rename File",
-      "cleanUnusedImages": "File: Clean Unused Local Images",
+      "cleanUnusedImages": "Clean Unused Local Images",
       "quickOpen": "Quick Open",
       "changeEncoding": "Change Encoding",
       "changeLineEnding": "Change Line Ending",
@@ -1403,7 +1423,7 @@
       "print": "Print",
       "preferences": "Preferences",
       "closeTab": "Close Tab",
-      "reopenClosedTab": "File: Reopen Closed Tab",
+      "reopenClosedTab": "Reopen Closed Tab",
       "closeWindow": "Close Window",
       "quit": "Quit",
       "toggleAutoSave": "Toggle Auto Save",
@@ -1415,18 +1435,23 @@
       "exportFileDocx": "Export as Word (.docx)",
       "exportFileOdt": "Export as OpenDocument (.odt)",
       "exportFilePortableZip": "Export as Portable Archive (.zip)",
-      "exportFileBook": "File: Merge & Export Book (PDF / EPUB)…",
-      "clipWebPage": "File: Clip Web Page to Markdown…",
-      "preflightCheck": "File: Pre-Publish Preflight Check",
-      "encryptDocument": "File: Encrypt Document…",
-      "lockDocument": "File: Lock Encrypted Document Now",
-      "changeDocumentPassword": "File: Change Document Password…",
-      "removeDocumentEncryption": "File: Remove Document Encryption…",
-      "importTextBundle": "File: Import TextBundle / TextPack...",
+      "exportFileBook": "Merge & Export Book (PDF / EPUB)…",
+      "clipWebPage": "Clip Web Page to Markdown…",
+      "preflightCheck": "Pre-Publish Preflight Check",
+      "encryptDocument": "Encrypt Document…",
+      "lockDocument": "Lock Encrypted Document Now",
+      "changeDocumentPassword": "Change Document Password…",
+      "removeDocumentEncryption": "Remove Document Encryption…",
+      "importTextBundle": "Import TextBundle / TextPack…",
       "exportFileTextBundle": "Export as TextBundle (.textbundle)",
       "exportFileTextPack": "Export as TextPack (.textpack)",
       "exportFileTypstPdf": "Export as PDF (Typst)",
-      "deliveryHub": "File: Open Delivery Hub…"
+      "quickExportPdf": "Quick Export PDF",
+      "exportFileHtml": "Export as HTML",
+      "exportFileLongPng": "Export as Long PNG",
+      "localHistory": "Local History",
+      "lineEndingCrlf": "Carriage Return and Line Feed (CRLF)",
+      "lineEndingLf": "Line Feed (LF)"
     },
     "edit": {
       "undo": "Undo",
@@ -1539,13 +1564,13 @@
       "widenEditorColumn": "Widen Writing Column Width",
       "narrowEditorColumn": "Narrow Writing Column Width",
       "toggleFullComfortWidth": "Toggle Full Width / Comfort Width",
-      "outlineCorkboard": "View: Outline Corkboard",
-      "outlineIntelligence": "View: Outline Studio & Intelligence",
-      "multiChapterRead": "View: Multi-Chapter Continuous Reading",
-      "liveLinks": "View: Live Links Workbench",
-      "promptRunner": "View: Prompt Variable Runner",
-      "whiteboardDraw": "View: Open Vector Whiteboard",
-      "inlineReview": "Toggle Inline Review Bar"
+      "outlineCorkboard": "Outline Corkboard",
+      "multiChapterRead": "Multi-Chapter Continuous Reading",
+      "promptRunner": "Prompt Variable Runner",
+      "inlineReview": "Toggle Inline Review Bar",
+      "styleLinter": "Style & Lint Check",
+      "textDirectionLtr": "Left to Right",
+      "textDirectionRtl": "Right to Left"
     },
     "tabs": {
       "cycleForward": "Cycle Forward",

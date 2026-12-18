@@ -5,24 +5,14 @@
     aria-labelledby="welcome-title"
   >
     <div class="welcome-surface">
-      <button
-        v-if="showWhatsNewCapsule"
-        type="button"
-        class="welcome-whats-new-capsule"
-        data-testid="welcome-whats-new-capsule"
-        @click="onboardingStore.openWhatsNew()"
-      >
-        {{ t('onboarding.whatsNew.capsule', { version: displayVersion }) }}
-      </button>
-
       <div
         class="welcome-brand"
         aria-label="Inkiva"
       >
         <svg
           class="welcome-logo"
-          width="56"
-          height="56"
+          width="44"
+          height="44"
           viewBox="0 0 1024 1024"
           role="img"
           aria-labelledby="welcome-logo-title welcome-logo-desc"
@@ -98,7 +88,41 @@
         <p>{{ t('recent.welcomeDescription') }}</p>
       </div>
 
+      <div
+        class="welcome-actions"
+        :aria-label="t('recent.actions')"
+      >
+        <el-button
+          class="welcome-action welcome-action-primary"
+          type="primary"
+          data-testid="welcome-new-file"
+          @click="newFile"
+        >
+          <el-icon
+            :size="15"
+            aria-hidden="true"
+          >
+            <DocumentAdd />
+          </el-icon>
+          <span>{{ t('recent.newFile') }}</span>
+        </el-button>
+        <el-button
+          class="welcome-action welcome-action-secondary"
+          data-testid="welcome-open-folder"
+          @click="openFolder"
+        >
+          <el-icon
+            :size="15"
+            aria-hidden="true"
+          >
+            <FolderOpened />
+          </el-icon>
+          <span>{{ t('recent.openFolder') }}</span>
+        </el-button>
+      </div>
+
       <section
+        v-if="visibleRecentItems.length > 0"
         class="recent-documents-panel"
         data-testid="recent-documents-list"
         :aria-label="t('recent.documents')"
@@ -109,28 +133,19 @@
             type="button"
             class="recent-clear"
             data-testid="recent-clear"
-            :disabled="recentItems.length === 0"
             @click="clearRecent"
           >
             {{ t('recent.clear') }}
           </button>
         </div>
 
-        <p
-          v-if="recentItems.length === 0"
-          class="recent-empty"
-          data-testid="recent-empty"
-        >
-          {{ t('recent.empty') }}
-        </p>
         <ul
-          v-else
           ref="recentListRef"
           class="recent-document-items"
           data-testid="recent-document-items"
         >
           <li
-            v-for="(item, index) of recentItems"
+            v-for="(item, index) of visibleRecentItems"
             :key="item.pathname"
             class="recent-document-item"
             data-testid="recent-document-item"
@@ -153,7 +168,7 @@
               @keydown.up.prevent="moveSelection(index, -1)"
             >
               <el-icon
-                :size="16"
+                :size="15"
                 aria-hidden="true"
               >
                 <FolderOpened v-if="item.kind === 'folder'" />
@@ -161,7 +176,7 @@
               </el-icon>
               <span class="recent-document-copy">
                 <strong>{{ displayName(item.pathname) }}</strong>
-                <small>{{ item.pathname }}</small>
+                <small>{{ displayDirectory(item.pathname) }}</small>
               </span>
             </button>
             <div class="recent-document-actions">
@@ -174,8 +189,8 @@
                 @click.stop="recentStore.TOGGLE_PIN(item.pathname)"
               >
                 <svg
-                  width="14"
-                  height="14"
+                  width="13"
+                  height="13"
                   viewBox="0 0 16 16"
                   fill="none"
                   stroke="currentColor"
@@ -197,7 +212,7 @@
                 @click.stop="removeRecent(item)"
               >
                 <el-icon
-                  :size="14"
+                  :size="13"
                   aria-hidden="true"
                 >
                   <Close />
@@ -208,124 +223,38 @@
         </ul>
       </section>
 
-      <div
-        class="welcome-actions"
-        :aria-label="t('recent.actions')"
-      >
-        <el-button
-          class="welcome-action welcome-action-primary"
-          type="primary"
-          data-testid="welcome-new-file"
-          @click="newFile"
-        >
-          <el-icon
-            :size="16"
-            aria-hidden="true"
-          >
-            <DocumentAdd />
-          </el-icon>
-          <span>{{ t('recent.newFile') }}</span>
-        </el-button>
-        <el-button
-          class="welcome-action welcome-action-secondary"
-          data-testid="welcome-open-file"
-          :aria-keyshortcuts="openFileKey"
-          @click="openFile"
-        >
-          <el-icon
-            :size="16"
-            aria-hidden="true"
-          >
-            <Document />
-          </el-icon>
-          <span>{{ t('recent.openFile') }}</span>
-          <kbd>{{ openFileShortcut }}</kbd>
-        </el-button>
-        <el-button
-          class="welcome-action welcome-action-secondary"
-          data-testid="welcome-open-folder"
-          @click="openFolder"
-        >
-          <el-icon
-            :size="16"
-            aria-hidden="true"
-          >
-            <FolderOpened />
-          </el-icon>
-          <span>{{ t('recent.openFolder') }}</span>
-        </el-button>
-      </div>
-
-      <button
-        class="welcome-quick-open"
-        data-testid="welcome-quick-open"
-        type="button"
-        :aria-keyshortcuts="quickOpenKey"
-        @click="quickOpen"
-      >
-        <span>{{ t('recent.quickOpen', { shortcut: quickOpenShortcut }) }}</span>
-      </button>
-
-      <section
-        class="welcome-scenario-section"
-        data-testid="welcome-scenario-section"
-        :aria-label="t('onboarding.welcome.scenariosTitle')"
-      >
-        <div class="welcome-scenario-header">
-          <span>{{ t('onboarding.welcome.scenariosTitle') }}</span>
-          <button
-            type="button"
-            class="welcome-scenario-toggle"
-            data-testid="welcome-scenario-toggle"
-            @click="onboardingStore.toggleWelcomeScenariosCollapsed()"
-          >
-            {{
-              welcomeScenarioCollapsed
-                ? t('onboarding.welcome.expandScenarios')
-                : t('onboarding.welcome.collapseScenarios')
-            }}
-          </button>
-        </div>
-
-        <div
-          v-if="!welcomeScenarioCollapsed"
-          class="welcome-scenario-grid"
-        >
-          <button
-            v-for="card in scenarioCards"
-            :key="card.id"
-            type="button"
-            class="welcome-scenario-card"
-            data-testid="welcome-scenario-card"
-            :data-scenario="card.id"
-            @click="openScenario(card.stageId)"
-          >
-            <strong>{{ t(card.titleKey) }}</strong>
-            <span>{{ t(card.descKey) }}</span>
-          </button>
-        </div>
-
+      <div class="welcome-footer-hint">
         <button
+          class="welcome-hint-link"
+          data-testid="welcome-quick-open"
           type="button"
-          class="welcome-sandbox-cta"
-          data-testid="welcome-sandbox-cta"
-          @click="onboardingStore.startSandbox(undefined, 'stage-1')"
+          :aria-keyshortcuts="quickOpenKey"
+          @click="quickOpen"
         >
-          {{ t('onboarding.welcome.sandboxCta') }}
+          <span>{{ t('recent.quickOpen', { shortcut: quickOpenShortcut }) }}</span>
         </button>
-      </section>
+        <span
+          class="welcome-hint-sep"
+          aria-hidden="true"
+        >·</span>
+        <button
+          class="welcome-hint-link"
+          data-testid="welcome-open-keybindings"
+          type="button"
+          @click="openKeybindings"
+        >
+          <span>{{ t('recent.keybindingsHint') }}</span>
+        </button>
+      </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { useEditorStore } from '@/store/editor'
-import { useMainStore } from '@/store'
-import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
 import { useRecentDocumentsStore, type RecentDocument } from '@/store/recentDocuments'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
-import type { SandboxStageId } from '@shared/types/onboardingDiscovery'
 import { isOsx } from '@/util'
 import { Close, Document, DocumentAdd, FolderOpened } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
@@ -333,47 +262,22 @@ import notice from '@/services/notification'
 import { showRecentContextMenu } from '../../contextMenu/recent'
 import bus from '../../bus'
 
+const MAX_RECENT_VISIBLE = 5
+
 const editorStore = useEditorStore()
-const mainStore = useMainStore()
-const onboardingStore = useOnboardingDiscoveryStore()
 const recentStore = useRecentDocumentsStore()
 const { t } = useI18n()
 const { items: recentItems } = storeToRefs(recentStore)
-const { welcomeScenarioCollapsed } = storeToRefs(onboardingStore)
 const selectedRecentPath = ref<string | null>(null)
 const recentListRef = ref<HTMLElement | null>(null)
-const displayVersion = computed(() => (mainStore.appVersion || '0.15.0').replace(/^v/i, ''))
-const showWhatsNewCapsule = computed(
-  () => onboardingStore.evaluateUpgradeWhatsNew(displayVersion.value, false).shouldShowNudge
-)
 
-const scenarioCards: ReadonlyArray<{
-  id: string
-  stageId: SandboxStageId
-  titleKey: string
-  descKey: string
-}> = [
-  { id: 'ai-review', stageId: 'stage-1', titleKey: 'onboarding.welcome.cardAiTitle', descKey: 'onboarding.welcome.cardAiDesc' },
-  { id: 'manuscript', stageId: 'stage-4', titleKey: 'onboarding.welcome.cardManuscriptTitle', descKey: 'onboarding.welcome.cardManuscriptDesc' },
-  { id: 'zero-vault', stageId: 'stage-3', titleKey: 'onboarding.welcome.cardZeroVaultTitle', descKey: 'onboarding.welcome.cardZeroVaultDesc' },
-  { id: 'migrate', stageId: 'stage-3', titleKey: 'onboarding.welcome.cardMigrateTitle', descKey: 'onboarding.welcome.cardMigrateDesc' }
-]
+const visibleRecentItems = computed(() => recentItems.value.slice(0, MAX_RECENT_VISIBLE))
 
-const openScenario = (stageId: SandboxStageId): void => {
-  onboardingStore.startSandbox(undefined, stageId)
-}
-
-const openFileShortcut = isOsx ? '⌘O' : 'Ctrl+O'
-const openFileKey = isOsx ? 'Meta+O' : 'Control+O'
-const quickOpenShortcut = isOsx ? '⌘P' : 'Ctrl+P'
+const quickOpenShortcut = isOsx ? 'Cmd+P' : 'Ctrl+P'
 const quickOpenKey = isOsx ? 'Meta+P' : 'Control+P'
 
-const newFile = () => {
+const newFile = (): void => {
   editorStore.NEW_UNTITLED_TAB({})
-}
-
-const openFile = (): void => {
-  window.electron.ipcRenderer.send('mt::cmd-open-file')
 }
 
 const openFolder = (): void => {
@@ -382,6 +286,14 @@ const openFolder = (): void => {
 
 const displayName = (pathname: string): string => {
   return window.path.basename(pathname) || pathname
+}
+
+const displayDirectory = (pathname: string): string => {
+  const dir = window.path.dirname(pathname)
+  if (!dir || dir === pathname) return pathname
+  const segments = dir.split(/[/\\]/).filter(Boolean)
+  if (segments.length <= 2) return dir
+  return `…/${segments.slice(-2).join('/')}`
 }
 
 const selectRecent = (item: RecentDocument): void => {
@@ -458,6 +370,10 @@ const clearRecent = (): void => {
 const quickOpen = (): void => {
   bus.emit('cmd::execute', 'file.quick-open')
 }
+
+const openKeybindings = (): void => {
+  window.electron.commands.openSettings('keybindings')
+}
 </script>
 
 <style scoped>
@@ -469,7 +385,8 @@ const quickOpen = (): void => {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  padding: var(--space-8) var(--space-6);
+  min-height: 0;
+  padding: var(--space-4) var(--space-6);
   overflow-y: auto;
   color: var(--text-primary);
 }
@@ -479,7 +396,7 @@ const quickOpen = (): void => {
   flex-direction: column;
   align-items: center;
   width: 100%;
-  max-width: 560px;
+  max-width: 420px;
   text-align: center;
 }
 
@@ -490,18 +407,18 @@ const quickOpen = (): void => {
   color: var(--text-primary);
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-emphasis);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .welcome-logo {
   display: block;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   flex: none;
 }
 
 .welcome-copy {
-  margin-top: var(--space-6);
+  margin-top: var(--space-4);
 }
 
 .welcome-copy h1 {
@@ -509,22 +426,78 @@ const quickOpen = (): void => {
   color: var(--text-primary);
   font-size: var(--font-size-section);
   font-weight: var(--font-weight-medium);
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .welcome-copy p {
-  margin: var(--space-2) 0 0;
-  color: var(--text-tertiary);
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
   font-size: var(--font-ui-md);
-  line-height: 1.5;
+  line-height: 1.45;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.welcome-action {
+  min-height: var(--hit-target-md);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-4);
+  transition: color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.welcome-action :deep(.el-icon) {
+  margin-right: var(--space-1);
+}
+
+.welcome-action-primary {
+  background-color: var(--color-accent-solid);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+.welcome-action-primary:hover,
+.welcome-action-primary:focus-visible {
+  background-color: var(--color-accent-solid-hover);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+.welcome-action-primary:active {
+  background-color: var(--color-accent-solid-active);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+.welcome-action-primary:focus-visible,
+.welcome-action-secondary:focus-visible,
+.welcome-hint-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.welcome-action-secondary {
+  color: var(--text-primary);
+  background: var(--surface-editor);
+  border: 1px solid var(--border-default);
+}
+
+.welcome-action-secondary:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+  border-color: var(--border-default);
 }
 
 .recent-documents-panel {
   width: 100%;
-  max-width: 560px;
   box-sizing: border-box;
-  margin-top: var(--space-6);
-  padding: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-2);
   text-align: left;
   background: var(--surface-chrome);
   border: 1px solid var(--border-subtle);
@@ -536,13 +509,14 @@ const quickOpen = (): void => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  padding: 0 4px;
 }
 
 .recent-documents-header h2 {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-ui-md);
-  font-weight: var(--font-weight-medium);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-shortcut);
+  font-weight: var(--font-weight-emphasis);
 }
 
 .recent-clear,
@@ -557,11 +531,11 @@ const quickOpen = (): void => {
 }
 
 .recent-clear {
-  padding: 4px 6px;
+  padding: 2px 6px;
   font-size: var(--font-size-shortcut);
 }
 
-.recent-clear:hover:not(:disabled),
+.recent-clear:hover,
 .recent-clear:focus-visible,
 .recent-document-action:hover,
 .recent-document-action:focus-visible {
@@ -569,25 +543,12 @@ const quickOpen = (): void => {
   background: var(--surface-hover);
 }
 
-.recent-clear:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.recent-empty {
-  margin: var(--space-3) 0 var(--space-1);
-  color: var(--text-tertiary);
-  font-size: var(--font-size-shortcut);
-}
-
 .recent-document-items {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 240px;
   margin: var(--space-2) 0 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
 
@@ -599,10 +560,7 @@ const quickOpen = (): void => {
   transition: background-color var(--motion-fast) ease;
 }
 
-.recent-document-item[data-pinned='true'] {
-  background: var(--surface-selected);
-}
-
+.recent-document-item[data-pinned='true'],
 .recent-document-item[data-selected='true'] {
   background: var(--surface-selected);
 }
@@ -619,7 +577,7 @@ const quickOpen = (): void => {
   flex: 1 1 auto;
   min-width: 0;
   gap: var(--space-2);
-  padding: 7px 6px;
+  padding: 5px 6px;
   border: 0;
   color: var(--text-primary);
   background: transparent;
@@ -639,9 +597,11 @@ const quickOpen = (): void => {
 
 .recent-document-copy {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  justify-content: space-between;
+  flex: 1 1 auto;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .recent-document-copy strong,
@@ -652,14 +612,16 @@ const quickOpen = (): void => {
 }
 
 .recent-document-copy strong {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium);
+  flex: 0 1 auto;
 }
 
 .recent-document-copy small {
   color: var(--text-tertiary);
   font-size: var(--font-size-shortcut);
+  flex: 0 1 auto;
 }
 
 .recent-document-actions {
@@ -667,90 +629,45 @@ const quickOpen = (): void => {
   flex: 0 0 auto;
   gap: 2px;
   padding-right: 4px;
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.recent-document-item:hover .recent-document-actions,
+.recent-document-item:focus-within .recent-document-actions,
+.recent-document-item[data-pinned='true'] .recent-document-actions {
+  opacity: 1;
 }
 
 .recent-document-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--hit-target-sm);
-  height: var(--hit-target-sm);
+  width: 24px;
+  height: 24px;
 }
 
-.welcome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-top: var(--space-6);
-}
-
-.welcome-action {
-  min-height: var(--hit-target-lg);
-  border-radius: var(--radius-md);
-  transition: color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast);
-}
-
-.welcome-action :deep(.el-icon) {
-  margin-right: var(--space-1);
-}
-
-.welcome-action kbd {
-  margin-left: var(--space-1);
-  padding: 1px 5px;
-  color: var(--text-tertiary);
-  background: var(--surface-chrome);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: var(--font-size-shortcut);
-  line-height: 16px;
-}
-
-.welcome-action-primary {
-  background-color: var(--color-accent-solid);
-  color: #ffffff;
-  border-color: transparent;
-}
-
-.welcome-action-primary:hover,
-.welcome-action-primary:focus-visible {
-  background-color: var(--color-accent-solid-hover);
-  color: #ffffff;
-  border-color: transparent;
-}
-
-.welcome-action-primary:active {
-  background-color: var(--color-accent-solid-active);
-  color: #ffffff;
-  border-color: transparent;
-}
-
-.welcome-action-primary:focus-visible,
-.welcome-action-secondary:focus-visible,
-.welcome-quick-open:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.welcome-action-secondary {
-  color: var(--text-secondary);
-  background: var(--surface-editor);
-  border: 1px solid var(--border-default);
-}
-
-.welcome-action-secondary:hover {
-  color: var(--text-primary);
-  background: var(--surface-hover);
-  border-color: var(--border-default);
-}
-
-.welcome-quick-open {
+.welcome-footer-hint {
   display: inline-flex;
   align-items: center;
-  min-height: var(--hit-target-md);
-  margin-top: var(--space-3);
-  padding: 4px 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: var(--space-4);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-shortcut);
+}
+
+.welcome-hint-sep {
+  color: var(--text-disabled);
+  user-select: none;
+}
+
+.welcome-hint-link {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
   color: var(--text-tertiary);
   background: transparent;
   border: 1px solid transparent;
@@ -761,101 +678,12 @@ const quickOpen = (): void => {
   transition: color var(--motion-fast), background-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.welcome-quick-open:hover {
+.welcome-hint-link:hover {
   color: var(--text-secondary);
   background: var(--surface-hover);
-}
-
-.welcome-whats-new-capsule {
-  margin-bottom: var(--space-3);
-  padding: 4px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--color-accent-soft);
-  color: var(--color-info-text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.welcome-scenario-section {
-  width: 100%;
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-  text-align: left;
-}
-
-.welcome-scenario-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.welcome-scenario-toggle {
-  border: none;
-  background: transparent;
-  color: var(--color-accent-text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.welcome-scenario-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-
-.welcome-scenario-card {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-chrome);
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--motion-fast), border-color var(--motion-fast);
-}
-
-.welcome-scenario-card:hover {
-  background: var(--surface-hover);
-  border-color: var(--color-accent);
-}
-
-.welcome-scenario-card strong {
-  font-size: 12px;
-}
-
-.welcome-scenario-card span {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.welcome-sandbox-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding: 7px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
-  color: var(--color-info-text);
-  font-size: 12px;
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
 }
 
 @media (max-width: 520px) {
-  .welcome-scenario-grid {
-    grid-template-columns: 1fr;
-  }
   .recent-files-projects {
     padding-inline: var(--space-4);
   }

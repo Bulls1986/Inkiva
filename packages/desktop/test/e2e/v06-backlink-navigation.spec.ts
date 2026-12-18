@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { launchWithMarkdown, expectNoRendererErrors } from './helpers'
+import { launchWithMarkdown, expectNoRendererErrors, sendIpcToRenderer } from './helpers'
 
 test('V06-05: unopened workspace backlinks show in the existing sidebar and open their source', async() => {
   const { app, page, filePath } = await launchWithMarkdown('# Target\n', {
@@ -26,9 +26,10 @@ test('V06-05: unopened workspace backlinks show in the existing sidebar and open
       { label: 'second', column: sourceMarkdown.indexOf('[second]') }
     ])
 
-    await page.getByTestId('sidebar-document-info-button').click()
+    await sendIpcToRenderer(app, 'mt::open-local-history')
     const panel = page.locator('.document-intelligence')
     await expect(panel).toBeVisible()
+    await panel.getByTestId('document-intelligence-tab-links').click()
     await panel.locator('.document-intelligence__header button').click()
 
     const references = panel.locator('.document-intelligence__section').first()

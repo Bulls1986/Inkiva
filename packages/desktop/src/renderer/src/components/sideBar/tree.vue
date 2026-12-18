@@ -1,6 +1,5 @@
 <template>
   <div class="tree-view">
-    <universal-filter-bar v-if="projectTree" />
     <!-- Opened tabs -->
     <div
       v-if="openedFilesInSidebar"
@@ -327,7 +326,6 @@ import Folder from './treeFolder.vue'
 import File from './treeFile.vue'
 import VirtualizedTree from './treeVirtualized.vue'
 import OpenedFile from './treeOpenedTab.vue'
-const UniversalFilterBar = defineAsyncComponent(() => import('../viewMorph/UniversalFilterBar.vue'))
 const TimelineDateList = defineAsyncComponent(() => import('../viewMorph/TimelineDateList.vue'))
 import bus from '../../bus'
 import { showContextMenu } from '../../contextMenu/sideBar'

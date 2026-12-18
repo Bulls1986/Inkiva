@@ -176,9 +176,9 @@ describe('BL-080 preferences, i18n, and context menu integration', () => {
     expect(actionIds).toHaveLength(8)
   })
 
-  it('registers edit.transform-text command palette entry with 8 subcommands', async() => {
-    const { getCommandsWithDescriptions } = await import('@/commands')
-    const cmds = await getCommandsWithDescriptions()
+  it('registers edit.transform-text executable command entry with 8 subcommands', async() => {
+    const { getAllExecutableCommandsWithDescriptions } = await import('@/commands')
+    const cmds = await getAllExecutableCommandsWithDescriptions()
     const transformCmd = cmds.find((c) => c.id === 'edit.transform-text')
 
     expect(transformCmd).toBeDefined()
