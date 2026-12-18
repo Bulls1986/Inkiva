@@ -83,9 +83,12 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
     expect(ellipsisBox!.y).toBeLessThan(headingBox!.y + headingBox!.height)
     expect(ellipsisBox!.x).toBeGreaterThan(headingBox!.x)
 
-    // TOC sidebar shows persistent folded badge on Installation
+    // TOC sidebar shows persistent folded pill (+1 subheading) & hides collapsed child in WYSIWYG sync
     const tocInstallRow = page.locator('.el-tree-node__content').filter({ hasText: 'Installation' }).first()
-    await expect(tocInstallRow.getByTestId('toc-node-folded-badge')).toBeVisible()
+    await expect(tocInstallRow.getByTestId('toc-node-folded-pill')).toHaveText('+1')
+    await expect(
+      page.locator('[data-testid="toc-node-label"]').filter({ hasText: 'Windows' })
+    ).toBeHidden()
 
     // Save E2E verification screenshot if requested
     const screenshotDir = process.env.M8_SCREENSHOT_DIR
@@ -94,28 +97,36 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
       await page.screenshot({ path: path.join(screenshotDir, 'm8-e2e-folded-toc-sync.png') })
     }
 
-    // 3. Click trailing ellipsis pill -> expands section & removes TOC folded badge
+    // 3. Click trailing ellipsis pill -> expands section & restores child in TOC
     await ellipsis.click()
     await expect(installToggle).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByText('Windows notes.', { exact: true })).toBeVisible()
-    await expect(tocInstallRow.getByTestId('toc-node-folded-badge')).toBeHidden()
+    await expect(tocInstallRow.getByTestId('toc-node-folded-pill')).toBeHidden()
+    await expect(
+      page.locator('[data-testid="toc-node-label"]').filter({ hasText: 'Windows' })
+    ).toBeVisible()
 
-    // 4. TOC tree '-' button only collapses outline tree, never folds body sections
-    await page.getByTestId('toc-collapse-all').click()
-    await expect(page.getByText('Windows notes.', { exact: true })).toBeVisible()
-    await page.getByTestId('toc-expand-all').click()
+    // 4. Unified TOC toolbar 'Collapse all' / 'Expand all' syncs with body (including top-level H1) & Option A tooltip
+    const collapseAllBtn = page.getByTestId('toc-collapse-all')
+    const expandAllBtn = page.getByTestId('toc-expand-all')
+    const collapseAllTitle = (await collapseAllBtn.getAttribute('title')) ?? ''
+    expect(collapseAllTitle).toContain(isMac ? '⌘⌥⇧[' : 'Ctrl+Alt+Shift+[')
+    expect(collapseAllTitle).not.toContain('Ctrl+Shift+[')
 
-    // 5. TOC toolbar 'Fold all sections' / 'Unfold all sections' syncs with body & Option A tooltip
-    const foldAllBtn = page.getByTestId('toc-fold-all-sections')
-    const unfoldAllBtn = page.getByTestId('toc-unfold-all-sections')
-    const foldAllTitle = (await foldAllBtn.getAttribute('title')) ?? ''
-    expect(foldAllTitle).toContain(isMac ? '⌘⌥⇧[' : 'Ctrl+Alt+Shift+[')
-    expect(foldAllTitle).not.toContain('Ctrl+Shift+[')
-
-    await foldAllBtn.click()
+    await collapseAllBtn.click()
     await expect(page.getByText('Install the app.', { exact: true })).toBeHidden()
-    await unfoldAllBtn.click()
+    await expect(heading(page, 'Installation')).toBeHidden()
+    await expect(
+      page.locator('[data-testid="toc-node-label"]').filter({ hasText: 'Installation' })
+    ).toBeHidden()
+    const tocGuideRow = page.locator('.el-tree-node__content').filter({ hasText: 'Product guide' }).first()
+    await expect(tocGuideRow.getByTestId('toc-node-folded-pill')).toHaveText('+5')
+    await expect(collapseAllBtn).toHaveAttribute('aria-disabled', 'true')
+
+    await expandAllBtn.click()
     await expect(page.getByText('Install the app.', { exact: true })).toBeVisible()
+    await expect(heading(page, 'Installation')).toBeVisible()
+    await expect(expandAllBtn).toHaveAttribute('aria-disabled', 'true')
 
     // 6. Zero markdown byte mutation
     expect(fs.readFileSync(filePath).equals(originalBytes)).toBe(true)

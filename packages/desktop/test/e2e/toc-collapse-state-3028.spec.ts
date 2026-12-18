@@ -40,7 +40,7 @@ const collapseNode = (page: Page, label: string): Promise<void> =>
     })
     if (!node) throw new Error(`TOC node "${lbl}" not found`)
     const icon = node.querySelector(
-      ':scope > .el-tree-node__content .el-tree-node__expand-icon'
+      ':scope > .el-tree-node__content [data-testid="toc-node-toggle"]'
     ) as HTMLElement | null
     if (!icon) throw new Error(`TOC node "${lbl}" has no expand icon`)
     icon.click()

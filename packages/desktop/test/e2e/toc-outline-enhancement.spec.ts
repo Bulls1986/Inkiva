@@ -89,7 +89,7 @@ test.describe('TOC outline navigation enhancements', () => {
     await page.locator('[data-testid="toc-collapse-all"]').click()
     await expect
       .poll(() => visibleLabels(page), { timeout: 5000 })
-      .toEqual(['Product guide', 'Installation', 'Configuration', 'Troubleshooting'])
+      .toEqual(['Product guide'])
 
     await page.locator('[data-testid="toc-expand-all"]').click()
     await expect.poll(() => visibleLabels(page), { timeout: 5000 }).toHaveLength(6)

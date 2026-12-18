@@ -56,6 +56,136 @@ export function getExpandableTocKeys(nodes: KeyedTocNode[]): string[] {
   return keys
 }
 
+export type HeadingCollapseStateMap = Record<
+  string,
+  { collapsed: boolean; collapsible: boolean }
+>
+
+/**
+ * Count all descendant headings per TOC node in a single O(n) post-order pass.
+ */
+export function buildTocDescendantCounts(
+  nodes: readonly KeyedTocNode[]
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  const visit = (items: readonly KeyedTocNode[]): number => {
+    let total = 0
+    for (const node of items) {
+      const descendants = node.children.length > 0 ? visit(node.children) : 0
+      counts.set(node.key, descendants)
+      total += 1 + descendants
+    }
+    return total
+  }
+  visit(nodes)
+  return counts
+}
+
+/**
+ * Index TOC nodes by stable key in a single O(n) pass for O(1) lookups.
+ */
+export function buildTocNodeMap(
+  nodes: readonly KeyedTocNode[]
+): Map<string, KeyedTocNode> {
+  const map = new Map<string, KeyedTocNode>()
+  const visit = (items: readonly KeyedTocNode[]): void => {
+    for (const node of items) {
+      map.set(node.key, node)
+      if (node.children.length > 0) visit(node.children)
+    }
+  }
+  visit(nodes)
+  return map
+}
+
+export function isTocNodeCollapsible(
+  node: { key: string; children: readonly unknown[] },
+  options: {
+    sourceCode: boolean
+    headingCollapseBySlug: HeadingCollapseStateMap
+  }
+): boolean {
+  if (options.sourceCode) return node.children.length > 0
+  return (
+    node.children.length > 0 ||
+    Boolean(options.headingCollapseBySlug[node.key]?.collapsible)
+  )
+}
+
+export function formatTocFoldedPill(descendantCount: number): string {
+  return descendantCount > 0 ? `+${descendantCount}` : '···'
+}
+
+export function computeUnifiedExpandedKeys(
+  nodes: readonly KeyedTocNode[],
+  options: {
+    searchQuery: string
+    sourceCode: boolean
+    headingCollapseBySlug: HeadingCollapseStateMap
+    sourceCollapsedKeys: ReadonlySet<string>
+  }
+): string[] {
+  if (normalizeQuery(options.searchQuery)) {
+    return getExpandableTocKeys(filterTocTree(nodes as KeyedTocNode[], options.searchQuery))
+  }
+
+  const keys: string[] = []
+  const walk = (items: readonly KeyedTocNode[], hiddenByAncestor: boolean): void => {
+    for (const node of items) {
+      const nodeCollapsed = options.sourceCode
+        ? options.sourceCollapsedKeys.has(node.key)
+        : Boolean(options.headingCollapseBySlug[node.key]?.collapsed)
+      const collapsed = hiddenByAncestor || nodeCollapsed
+      if (!collapsed && node.children.length > 0) {
+        keys.push(node.key)
+      }
+      if (node.children.length > 0) {
+        walk(node.children, collapsed)
+      }
+    }
+  }
+  walk(nodes, false)
+  return keys
+}
+
+export function computeTocToolbarFoldState(
+  nodes: readonly KeyedTocNode[],
+  options: {
+    sourceCode: boolean
+    headingCollapseBySlug: HeadingCollapseStateMap
+    sourceCollapsedKeys: ReadonlySet<string>
+  }
+): { allExpanded: boolean; allCollapsed: boolean } {
+  let hasCollapsible = false
+  let allExpanded = true
+  let allCollapsed = true
+
+  const visit = (items: readonly KeyedTocNode[]): void => {
+    for (const node of items) {
+      if (isTocNodeCollapsible(node, options)) {
+        hasCollapsible = true
+        const collapsed = options.sourceCode
+          ? options.sourceCollapsedKeys.has(node.key)
+          : Boolean(options.headingCollapseBySlug[node.key]?.collapsed)
+        if (collapsed) {
+          allExpanded = false
+        } else {
+          allCollapsed = false
+        }
+      }
+      if (node.children.length > 0) {
+        visit(node.children)
+      }
+    }
+  }
+
+  visit(nodes)
+  if (!hasCollapsible) {
+    return { allExpanded: true, allCollapsed: true }
+  }
+  return { allExpanded, allCollapsed }
+}
+
 /**
  * Return the heading whose cached content position is at or above the active
  * line. Positions are measured only when the outline/DOM changes; scrolling

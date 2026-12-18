@@ -47,19 +47,19 @@ describe('M8 (BL-003c) TOC <-> editor fold sync and design tokens', () => {
     })
   })
 
-  it('wires separate outline (+/-) and body fold/unfold controls, Option A shortcuts, and context menu in toc.vue & tocVirtualized.vue', () => {
+  it('wires unified WYSIWYG expand/collapse controls, Option A shortcuts, single left toggle + folded pill, and context menu in toc.vue & tocVirtualized.vue', () => {
     const tocVue = readDesktop('src/renderer/src/components/sideBar/toc.vue')
     const tocVirtualVue = readDesktop('src/renderer/src/components/sideBar/tocVirtualized.vue')
     const editorVue = readDesktop('src/renderer/src/components/editorWithTabs/editor.vue')
     const enLocale = JSON.parse(readDesktop('static/locales/en.json'))
     const zhLocale = JSON.parse(readDesktop('static/locales/zh-CN.json'))
 
-    // Toolbar split: outline +/- vs body fold/unfold all
+    // Unified toolbar: single expand/collapse all pair (no split +/- or divider)
     expect(tocVue).toContain('data-testid="toc-expand-all"')
     expect(tocVue).toContain('data-testid="toc-collapse-all"')
-    expect(tocVue).toContain('toc-toolbar-divider')
-    expect(tocVue).toContain('data-testid="toc-fold-all-sections"')
-    expect(tocVue).toContain('data-testid="toc-unfold-all-sections"')
+    expect(tocVue).not.toContain('toc-toolbar-divider')
+    expect(tocVue).not.toContain('data-testid="toc-fold-all-sections"')
+    expect(tocVue).not.toContain('data-testid="toc-unfold-all-sections"')
     expect(tocVue).toContain("bus.emit('view:fold-all')")
     expect(tocVue).toContain("bus.emit('view:unfold-all')")
 
@@ -71,10 +71,12 @@ describe('M8 (BL-003c) TOC <-> editor fold sync and design tokens', () => {
     expect(tocVue).not.toContain('Ctrl+Shift+[')
     expect(tocVue).not.toContain('Ctrl+Shift+]')
 
-    // Consistent node badges, fold buttons, and context menu across normal & virtualized TOC (without BL-003b drag reorder)
+    // Consistent single left toggle, folded pill, and context menu across normal & virtualized TOC (without draggable="true")
     for (const src of [tocVue, tocVirtualVue]) {
-      expect(src).toContain('data-testid="toc-node-folded-badge"')
-      expect(src).toContain('data-testid="toc-node-fold-btn"')
+      expect(src).toContain('data-testid="toc-node-toggle"')
+      expect(src).toContain('data-testid="toc-node-folded-pill"')
+      expect(src).not.toContain('data-testid="toc-node-folded-badge"')
+      expect(src).not.toContain('data-testid="toc-node-fold-btn"')
       expect(src).not.toContain('draggable="true"')
     }
     expect(tocVue).toContain('data-testid="toc-node-context-menu"')
@@ -87,9 +89,10 @@ describe('M8 (BL-003c) TOC <-> editor fold sync and design tokens', () => {
 
     // Locales
     for (const key of [
-      'foldAllSections',
-      'unfoldAllSections',
-      'foldedInEditor',
+      'expandAllWithShortcut',
+      'collapseAllWithShortcut',
+      'collapsedDescendantsPill',
+      'collapsedBodyPill',
       'foldSectionInEditor',
       'unfoldSectionInEditor'
     ]) {

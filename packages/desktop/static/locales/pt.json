@@ -250,7 +250,11 @@
       "expandAll": "Expandir tudo",
       "collapseAll": "Recolher tudo",
       "noMatches": "Nenhum título corresponde à pesquisa.",
-      "empty": "Não há títulos neste documento"
+      "empty": "Não há títulos neste documento",
+      "expandAllWithShortcut": "Expandir tudo ({shortcut})",
+      "collapseAllWithShortcut": "Recolher tudo ({shortcut})",
+      "collapsedDescendantsPill": "{count} subtítulos e corpo recolhidos — clique para expandir",
+      "collapsedBodyPill": "Corpo da seção recolhido — clique para expandir"
     },
     "icons": {
       "files": "Arquivos",

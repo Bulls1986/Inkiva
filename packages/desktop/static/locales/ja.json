@@ -250,7 +250,11 @@
       "expandAll": "すべて展開",
       "collapseAll": "すべて折りたたむ",
       "noMatches": "一致する見出しはありません",
-      "empty": "見出しがありません"
+      "empty": "見出しがありません",
+      "expandAllWithShortcut": "すべて展開 ({shortcut})",
+      "collapseAllWithShortcut": "すべて折りたたむ ({shortcut})",
+      "collapsedDescendantsPill": "{count} 件の小見出しと本文を折りたたみ済み — クリックして展開",
+      "collapsedBodyPill": "本文を折りたたみ済み — クリックして展開"
     },
     "icons": {
       "files": "ファイル",

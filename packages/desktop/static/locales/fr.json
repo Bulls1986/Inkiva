@@ -250,7 +250,11 @@
       "expandAll": "Tout développer",
       "collapseAll": "Tout réduire",
       "noMatches": "Aucun titre ne correspond à la recherche.",
-      "empty": "Aucun titre dans ce document"
+      "empty": "Aucun titre dans ce document",
+      "expandAllWithShortcut": "Tout développer ({shortcut})",
+      "collapseAllWithShortcut": "Tout réduire ({shortcut})",
+      "collapsedDescendantsPill": "{count} sous-titres et contenu réduits — cliquer pour développer",
+      "collapsedBodyPill": "Contenu de section réduit — cliquer pour développer"
     },
     "icons": {
       "files": "Fichiers",

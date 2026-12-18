@@ -87,6 +87,15 @@ test('collapses sections, restores child state, and reveals only blocking ancest
     await expect(heading(page, 'Advanced configuration')).toBeHidden()
     await expect(advancedToggle).toHaveAttribute('aria-expanded', 'false')
 
+    // WYSIWYG: Advanced configuration is also hidden in TOC while Configuration is collapsed.
+    await expect(
+      page.locator('[data-testid="toc-node-label"]').filter({ hasText: 'Advanced configuration' })
+    ).toBeHidden()
+
+    // Searching in TOC temporarily reveals the matching ancestor path without expanding Configuration in the editor.
+    await page.getByTestId('toc-search').fill('Advanced configuration')
+    await expect(page.getByText('Configuration notes.', { exact: true })).toBeHidden()
+
     // A TOC jump is an explicit activation: expand Configuration (the ancestor
     // hiding Advanced configuration), but keep Advanced's own section collapsed.
     await page
@@ -94,6 +103,7 @@ test('collapses sections, restores child state, and reveals only blocking ancest
       .filter({ hasText: 'Advanced configuration' })
       .first()
       .click()
+    await page.getByTestId('toc-search').fill('')
     await expect(heading(page, 'Configuration')).toBeVisible()
     await expect(heading(page, 'Advanced configuration')).toBeVisible()
     await expect(page.getByText('Configuration notes.', { exact: true })).toBeVisible()

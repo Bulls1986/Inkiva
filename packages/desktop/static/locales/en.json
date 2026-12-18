@@ -393,7 +393,11 @@
       "unfoldSectionInEditor": "Unfold section in editor ({shortcut})",
       "noMatches": "No headings match your search.",
       "empty": "No headings in this document",
-      "emptyHeading": "(Untitled heading)"
+      "emptyHeading": "(Untitled heading)",
+      "expandAllWithShortcut": "Expand all ({shortcut})",
+      "collapseAllWithShortcut": "Collapse all ({shortcut})",
+      "collapsedDescendantsPill": "Collapsed {count} subheadings and body — click to expand",
+      "collapsedBodyPill": "Section body collapsed — click to expand"
     },
     "documentIntelligence": {
       "title": "Document Info",
