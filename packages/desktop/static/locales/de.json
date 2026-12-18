@@ -1452,9 +1452,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "Nicht lokalisiertes Remote-Bild",
+      "sensitiveSecretTitle": "Verdächtiger Schlüssel oder Zugangsdaten",
+      "sensitivePiiTitle": "Verdächtige personenbezogene Daten",
+      "glossaryTermTitle": "Glossar-Begriffskonsistenz",
+      "glossaryCjkTitle": "CJK-Abstandsregel"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "Bereit",
+    "statusTooltip": "Preflight-Prüfung umschalten",
+    "readOnlyHint": "Schreibgeschützte Datei: Automatische Korrekturen sind deaktiviert.",
+    "redactOne": "Schwärzen"
   },
   "statusBar": {
     "osReadOnlyBadge": "Schreibgeschützt (OS)",
@@ -1710,6 +1719,28 @@
       "maxOutputLabel": "Maximale Ausgabegröße (KB)",
       "detected": "Bereit",
       "notFound": "Nicht gefunden"
+    }
+  },
+  "styleLinter": {
+    "title": "Stil- & KI-Floskel-Prüfung",
+    "offlineBadge": "100% Offline · Kein Netzwerk",
+    "clean": "Keine Stil- oder KI-Floskel-Hinweise gefunden",
+    "enableBtn": "Aktivieren",
+    "disableBtn": "Deaktivieren",
+    "all": "Alle",
+    "ignoreItem": "Ignorieren",
+    "close": "Schließen",
+    "categories": {
+      "longSentence": "Langer Satz",
+      "repetition": "Wiederholung",
+      "aiIsm": "KI-Floskel"
+    },
+    "settings": {
+      "title": "Offline Stil- & KI-Floskel-Prüfung",
+      "subtitle": "100% lokale Regeln für Schachtelsätze, Wortwiederholungen und KI-Floskeln (überspringt Code, Mathe und Frontmatter).",
+      "ignoredTitle": "Ignorierte Regeln & Begriffe",
+      "clearIgnored": "Alle löschen",
+      "restoreItem": "Eintrag wiederherstellen"
     }
   },
   "liveLinks": {

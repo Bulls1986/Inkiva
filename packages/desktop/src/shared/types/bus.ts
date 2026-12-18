@@ -329,4 +329,7 @@ export type BusEvents = {
   'live-links:toggle-panel': undefined
   'live-links:toggle-prompt-runner': undefined
   'live-links:open-whiteboard': undefined
+  'open-style-linter': undefined
+  'style-linter-close-drawer': undefined
+  'preflight-close-drawer': undefined
 }

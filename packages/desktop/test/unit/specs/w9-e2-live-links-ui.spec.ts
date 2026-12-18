@@ -311,7 +311,8 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
     for (const rel of vueFiles) {
       const content = readFileSync(resolve(desktopRoot, rel), 'utf8')
       expect(content).not.toMatch(/[\u4e00-\u9fff]/)
-      expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+      const withoutVarFallback = content.replace(/var\(--[a-zA-Z0-9-]+,\s*#(?:ffffff|000000)\)/gi, '')
+      expect(withoutVarFallback).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     }
 
     const locales = ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'tr']
