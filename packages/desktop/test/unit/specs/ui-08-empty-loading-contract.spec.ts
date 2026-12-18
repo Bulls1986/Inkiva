@@ -17,11 +17,13 @@ describe('Inkiva UI-08 empty and loading state contract', () => {
     expect(recent).toContain('data-testid="welcome-surface"')
     expect(recent).toContain('welcome-title')
     expect(recent).toContain('data-testid="welcome-new-file"')
-    expect(recent).toContain('data-testid="welcome-open-file"')
+    expect(recent).toContain('data-testid="welcome-open-folder"')
     expect(recent).toContain('data-testid="welcome-quick-open"')
-    expect(recent).toContain("'mt::cmd-open-file'")
+    expect(recent).toContain('data-testid="welcome-open-keybindings"')
+    expect(recent).toContain('openFolderDialog()')
     expect(recent).toContain("'cmd::execute'")
     expect(recent).toContain("'file.quick-open'")
+    expect(recent).toContain("openSettings('keybindings')")
 
     for (const token of [
       '--surface-editor',

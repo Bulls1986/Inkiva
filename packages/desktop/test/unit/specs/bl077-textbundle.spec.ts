@@ -347,9 +347,9 @@ describe('BL-077: TextBundle v2 & TextPack open standard import/export', () => {
     expect(exportSub.some((item) => item.id === 'exportTextBundleMenuItem')).toBe(true)
     expect(exportSub.some((item) => item.id === 'exportTextPackMenuItem')).toBe(true)
 
-    const { default: commands, getCommandsWithDescriptions } = await import('@/commands')
-    await getCommandsWithDescriptions()
-    expect(commands.some((c) => c.id === 'file.import-textbundle')).toBe(true)
+    const { default: commands, getAllExecutableCommandsWithDescriptions } = await import('@/commands')
+    const allCommands = await getAllExecutableCommandsWithDescriptions()
+    expect(allCommands.some((c) => c.id === 'file.import-textbundle')).toBe(true)
     const exportCmd = commands.find((c) => c.id === 'file.export-file')
     const subIds = exportCmd?.subcommands?.map((s) => s.id) ?? []
     expect(subIds).toContain('file.export-file-textbundle')

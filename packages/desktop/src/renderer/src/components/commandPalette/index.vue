@@ -43,20 +43,27 @@
         </div>
 
         <div
-          v-if="isRootCommand && !isQuickOpen && !query.trim()"
-          class="engine-filter-bar"
-          data-testid="command-palette-engine-filter"
+          v-if="isRootCommand && !isQuickOpen"
+          class="palette-filter-bar"
+          data-testid="command-palette-filter-bar"
         >
           <button
-            v-for="pill in engineFilterPills"
-            :key="String(pill.value)"
             type="button"
-            class="engine-filter-pill"
-            :class="{ 'is-active': selectedEngineFilter === pill.value }"
-            :data-testid="`command-palette-filter-${pill.value}`"
-            @click="toggleEngineFilter(pill.value)"
+            class="palette-filter-pill"
+            :class="{ 'is-active': selectedFilter === 'all' }"
+            data-testid="command-palette-filter-all"
+            @click="setPaletteFilter('all')"
           >
-            {{ pill.label }}
+            {{ t('commandPalette.filters.all') }}
+          </button>
+          <button
+            type="button"
+            class="palette-filter-pill"
+            :class="{ 'is-active': selectedFilter === 'recent' }"
+            data-testid="command-palette-filter-recent"
+            @click="setPaletteFilter('recent')"
+          >
+            {{ t('commandPalette.filters.recent') }}
           </button>
         </div>
 
@@ -111,13 +118,12 @@
                 <span class="command-copy">
                   <span class="title-row">
                     <span
-                      v-if="item.engine"
-                      class="engine-badge"
-                      data-testid="command-palette-engine-badge"
-                    >E{{ item.engine }}</span>
+                      v-if="categoryLabel(item)"
+                      class="category-badge"
+                    >{{ categoryLabel(item) }}</span>
                     <span
                       class="title"
-                      :title="item.title || item.description || item.id"
+                      :title="displayLabel(item)"
                     >{{ displayLabel(item) }}</span>
                   </span>
                   <span
@@ -165,20 +171,22 @@ import {
 } from 'vue'
 import { useCommandCenterStore } from '@/store/commandCenter'
 import { useEditorStore } from '@/store/editor'
-import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
+import {
+  getCommandCategoryId,
+  getEnglishCommandDescriptionById
+} from '@/commands/descriptions'
+import { matchCommandQuery } from '@/commands/searchMatcher'
 import { Search } from '@element-plus/icons-vue'
 import log from 'electron-log'
 import bus from '../../bus'
 import loading from '../loading/index.vue'
 import { useI18n } from 'vue-i18n'
-import type { FusionEngineNumber } from '@shared/types/onboardingDiscovery'
 
 interface CommandItem {
   id: string
   description?: string
   title?: string
-  kind?: 'file' | 'heading' | 'command' | 'intent'
-  engine?: FusionEngineNumber
+  kind?: 'file' | 'heading' | 'command' | 'goto-line'
   shortcut?: string[] | string | null
   execute?: () => void | Promise<void>
   run?: () => void | Promise<void>
@@ -198,19 +206,41 @@ interface CommandSection {
   items: CommandItem[]
 }
 
+const RECENT_COMMANDS_STORAGE_KEY = 'inkiva.palette.recentCommands'
+const MAX_RECENT_COMMANDS = 10
+
+const loadRecentCommandIds = (): string[] => {
+  try {
+    const raw = localStorage.getItem(RECENT_COMMANDS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+const saveRecentCommandIds = (ids: string[]): void => {
+  try {
+    localStorage.setItem(RECENT_COMMANDS_STORAGE_KEY, JSON.stringify(ids))
+  } catch {
+    // Ignore storage errors in restricted environments.
+  }
+}
+
 const searchInput = ref<HTMLInputElement | null>(null)
 let commandItems: HTMLElement[] = []
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const commandCenterStore = useCommandCenterStore()
 const editorStore = useEditorStore()
-const onboardingStore = useOnboardingDiscoveryStore()
 const currentCommand = ref<CommandItem | null>(null)
 const showCommandPalette = ref(false)
 const commandInitializing = ref(false)
 const placeholderText = ref('')
 const query = ref('')
-const selectedEngineFilter = ref<'all' | 'recent' | FusionEngineNumber>('all')
+const selectedFilter = ref<'all' | 'recent'>('all')
+const recentCommandIds = ref<string[]>(loadRecentCommandIds())
 const selectedCommandIndex = ref(-1)
 const availableCommands = ref<CommandItem[]>([])
 const searcherBusy = ref(false)
@@ -224,25 +254,33 @@ const defaultPlaceholderText = computed(() => t('commandPalette.placeholder'))
 const isBusy = computed(() => commandInitializing.value || searcherBusy.value)
 const loadingText = computed(() =>
   commandInitializing.value ? t('commandPalette.loading') : t('commandPalette.searching'))
-const emptyText = computed(() =>
-  query.value.trim() ? t('commandPalette.noResults') : t('commandPalette.empty'))
+const emptyText = computed(() => {
+  if (selectedFilter.value === 'recent' && !query.value.trim()) {
+    return t('commandPalette.noRecent')
+  }
+  return query.value.trim() ? t('commandPalette.noResults') : t('commandPalette.empty')
+})
 const isQuickOpen = computed(() => currentCommand.value?.id === 'file.quick-open')
 const isRootCommand = computed(() => currentCommand.value?.id === '#')
-const isZhLocale = computed(() => locale.value.startsWith('zh'))
-const engineFilterPills = computed<Array<{ value: 'all' | 'recent' | FusionEngineNumber; label: string }>>(() => [
-  { value: 'all', label: t('onboarding.palette.filterAll') },
-  { value: 'recent', label: t('onboarding.palette.filterRecent') },
-  { value: 1, label: t('onboarding.palette.engine1') },
-  { value: 2, label: t('onboarding.palette.engine2') },
-  { value: 3, label: t('onboarding.palette.engine3') },
-  { value: 4, label: t('onboarding.palette.engine4') },
-  { value: 5, label: t('onboarding.palette.engine5') }
-])
-const toggleEngineFilter = (next: 'all' | 'recent' | FusionEngineNumber): void => {
-  selectedEngineFilter.value = selectedEngineFilter.value === next ? 'all' : next
+
+const recordRecentCommand = (commandId: string): void => {
+  if (!commandId || commandId === 'file.quick-open' || commandId.startsWith('heading:') || commandId.startsWith('goto-line:')) {
+    return
+  }
+  const updated = [commandId, ...recentCommandIds.value.filter((id) => id !== commandId)].slice(
+    0,
+    MAX_RECENT_COMMANDS
+  )
+  recentCommandIds.value = updated
+  saveRecentCommandIds(updated)
+}
+
+const setPaletteFilter = (next: 'all' | 'recent'): void => {
+  selectedFilter.value = next
   updateCommands()
   focusSearchInput()
 }
+
 const resultsLabel = computed(() =>
   isQuickOpen.value
     ? t('commandPalette.sections.files')
@@ -264,6 +302,14 @@ watch(isBusy, (busy) => {
   }
 })
 
+const categoryLabel = (item: CommandItem): string | undefined => {
+  if (!isRootCommand.value) return undefined
+  if (item.kind === 'file') return undefined
+  if (item.kind === 'heading') return t('commandPalette.sections.headings')
+  if (item.kind === 'goto-line') return t('commandPalette.categories.navigation')
+  return t(`commandPalette.categories.${getCommandCategoryId(item.id)}`)
+}
+
 const commandSections = computed<CommandSection[]>(() => {
   const items = availableCommands.value
   if (!items.length) return []
@@ -276,43 +322,31 @@ const commandSections = computed<CommandSection[]>(() => {
     }]
   }
 
-  const fileCommands = items.filter((item) =>
-    item.kind === 'file' || item.id.startsWith('file.'))
-  const headingCommands = items.filter((item) => item.kind === 'heading')
-  const intentCommands = items.filter((item) => item.kind === 'intent')
-  const otherCommands = items.filter((item) =>
-    item.kind !== 'file' && item.kind !== 'heading' && item.kind !== 'intent' && !item.id.startsWith('file.'))
-  const sections: CommandSection[] = []
-  const hasExactCommandFirst = Boolean(
-    query.value.trim() &&
-    [...fileCommands, ...otherCommands].some((item) =>
-      (item.description || item.title || '').toLowerCase() === query.value.trim().toLowerCase()
-    )
+  const gotoItems = items.filter((item) => item.kind === 'goto-line')
+  const fileItems = items.filter((item) => item.kind === 'file')
+  const headingItems = items.filter((item) => item.kind === 'heading')
+  const commandList = items.filter(
+    (item) => item.kind !== 'file' && item.kind !== 'heading' && item.kind !== 'goto-line'
   )
-  if (fileCommands.length) {
-    sections.push({ id: 'files', label: t('commandPalette.sections.files'), items: fileCommands })
+
+  const sections: CommandSection[] = []
+  if (gotoItems.length) {
+    sections.push({ id: 'goto-line', label: t('commandPalette.categories.navigation'), items: gotoItems })
   }
-  if (headingCommands.length) {
+  if (fileItems.length) {
+    sections.push({ id: 'files', label: t('commandPalette.sections.files'), items: fileItems })
+  }
+  if (headingItems.length) {
+    sections.push({ id: 'headings', label: t('commandPalette.sections.headings'), items: headingItems })
+  }
+  if (commandList.length) {
     sections.push({
-      id: 'headings',
-      label: t('commandPalette.sections.headings'),
-      items: headingCommands
+      id: 'commands',
+      label: selectedFilter.value === 'recent'
+        ? t('commandPalette.filters.recent')
+        : t('commandPalette.sections.commands'),
+      items: commandList
     })
-  }
-  if (hasExactCommandFirst) {
-    if (otherCommands.length) {
-      sections.push({ id: 'commands', label: t('commandPalette.sections.commands'), items: otherCommands })
-    }
-    if (intentCommands.length) {
-      sections.push({ id: 'intents', label: t('onboarding.palette.intentsSection'), items: intentCommands })
-    }
-  } else {
-    if (intentCommands.length) {
-      sections.push({ id: 'intents', label: t('onboarding.palette.intentsSection'), items: intentCommands })
-    }
-    if (otherCommands.length) {
-      sections.push({ id: 'commands', label: t('commandPalette.sections.commands'), items: otherCommands })
-    }
   }
   return sections
 })
@@ -333,6 +367,7 @@ const optionId = (item: CommandItem): string => {
 const displayLabel = (item: CommandItem): string => item.description || item.title || item.id
 
 const secondaryLabel = (item: CommandItem): string | undefined => {
+  if (item.kind !== 'file') return undefined
   if (!item.title || item.title === displayLabel(item)) return undefined
   return item.title
 }
@@ -359,6 +394,42 @@ const setAvailableCommands = (commands: CommandItem[], preferredIndex = 0): void
     : -1
 }
 
+const buildGotoLineResults = (queryString: string): CommandItem[] | null => {
+  if (!queryString.startsWith(':')) return null
+  const file = editorStore.currentFile
+  if (!file) return []
+
+  const match = queryString.match(/^:(\d+)(?::(\d+))?$/)
+  if (!match) {
+    return [{
+      id: 'goto-line:prompt',
+      kind: 'goto-line',
+      description: t('commandPalette.gotoLineHint'),
+      execute: () => {}
+    }]
+  }
+
+  const maxLine = Math.max(1, (file.markdown ?? '').split('\n').length)
+  const targetLine = Math.min(maxLine, Math.max(1, Number.parseInt(match[1], 10)))
+  const targetCol = match[2] ? Math.max(1, Number.parseInt(match[2], 10)) : 1
+
+  return [{
+    id: `goto-line:${targetLine}:${targetCol}`,
+    kind: 'goto-line',
+    description: match[2]
+      ? t('commandPalette.gotoLineColumnResult', { line: targetLine, column: targetCol })
+      : t('commandPalette.gotoLineResult', { line: targetLine }),
+    execute: () => {
+      bus.emit('navigate-document-line', {
+        pathname: file.pathname ?? '',
+        documentId: file.id,
+        line: targetLine,
+        column: targetCol
+      })
+    }
+  }]
+}
+
 const headingSearchResults = (queryString: string): CommandItem[] => {
   const normalizedQuery = queryString.toLowerCase()
   if (!normalizedQuery) return []
@@ -370,7 +441,7 @@ const headingSearchResults = (queryString: string): CommandItem[] => {
       item.content.toLowerCase().includes(normalizedQuery))
     .map((item) => ({
       id: `heading:${item.slug}`,
-      title: item.content,
+      description: item.content,
       kind: 'heading' as const,
       execute: () => {
         if (typeof item.slug !== 'string') return
@@ -384,8 +455,20 @@ const focusSearchInput = (): void => {
   nextTick(() => {
     searchInput.value?.focus()
     const selected = commandItems[selectedCommandIndex.value]
-    selected?.scrollIntoView({ block: 'nearest' })
+    selected?.scrollIntoView?.({ block: 'nearest' })
   })
+}
+
+const getVisibleRootCommands = (subcommands: CommandItem[]): CommandItem[] => {
+  const core = subcommands.filter((item) => item.id !== 'file.quick-open')
+  if (selectedFilter.value === 'recent') {
+    const order = new Map<string, number>()
+    recentCommandIds.value.forEach((id, idx) => order.set(id, idx))
+    return core
+      .filter((item) => order.has(item.id))
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+  }
+  return core
 }
 
 const handleShow = (command?: unknown): void => {
@@ -401,25 +484,25 @@ const handleShow = (command?: unknown): void => {
   }
   currentCommand.value = nextCommand
   query.value = ''
-  selectedEngineFilter.value = 'all'
+  selectedFilter.value = 'all'
   placeholderText.value = nextCommand.placeholder || defaultPlaceholderText.value
   setAvailableCommands([])
   showCommandPalette.value = true
   bus.emit('editor-blur')
   focusSearchInput()
 
-  Promise.all([
-    Promise.resolve(nextCommand.run?.()),
-    onboardingStore.ensureIntentDiscoveryLoaded().catch(() => undefined)
-  ])
+  Promise.resolve(nextCommand.run?.())
     .then(() => {
       if (requestId !== commandOpenRequestId) return
       const activeCommand = currentCommand.value
       if (!activeCommand) return
       commandInitializing.value = false
       placeholderText.value = activeCommand.placeholder || defaultPlaceholderText.value
+      const initialItems = activeCommand.id === '#'
+        ? getVisibleRootCommands(activeCommand.subcommands ?? [])
+        : (activeCommand.subcommands ?? [])
       setAvailableCommands(
-        activeCommand.subcommands ?? [],
+        initialItems,
         activeCommand.subcommandSelectedIndex ?? 0
       )
       focusSearchInput()
@@ -428,8 +511,6 @@ const handleShow = (command?: unknown): void => {
       if (requestId !== commandOpenRequestId) return
       commandInitializing.value = false
       const err = error as { message?: string; name?: string } | null | undefined
-      // Quick Open uses an empty error to indicate that there is no valid
-      // workspace to search. Keep that legacy behavior without logging noise.
       if (!err || !err.message) {
         showCommandPalette.value = false
         setAvailableCommands([])
@@ -476,7 +557,7 @@ const handleBeforeInput = (event: KeyboardEvent): void => {
         ? availableCommands.value.length - 1
         : nextIndex >= availableCommands.value.length ? 0 : nextIndex
       const selected = commandItems[selectedCommandIndex.value]
-      selected?.scrollIntoView({ block: 'nearest' })
+      selected?.scrollIntoView?.({ block: 'nearest' })
       break
     }
     default:
@@ -509,62 +590,44 @@ const search = (commandId: string | null = null): void => {
   updateCommands()
 }
 
+const filterCommandList = (list: CommandItem[], queryString: string): CommandItem[] => {
+  if (!queryString) return list
+  return list.filter((item) =>
+    matchCommandQuery(
+      {
+        label: displayLabel(item),
+        englishAlias: getEnglishCommandDescriptionById(item.id),
+        categoryLabel: categoryLabel(item),
+        id: item.id
+      },
+      queryString
+    )
+  )
+}
+
 const updateCommands = (): void => {
   const queryString = query.value.trim()
   const command = currentCommand.value
   if (!command) return
   const requestId = ++searchRequestId
 
+  const gotoResults = buildGotoLineResults(queryString)
+  if (gotoResults !== null) {
+    searcherBusy.value = false
+    setAvailableCommands(gotoResults)
+    return
+  }
+
   if (isRootCommand.value) {
-    const normalizedQuery = queryString.toLowerCase()
     const commands = command.subcommands ?? []
     const quickOpen = commands.find((item) => item.id === 'file.quick-open')
-    const engineFilter = typeof selectedEngineFilter.value === 'number' ? selectedEngineFilter.value : undefined
-    const intentEntries = (normalizedQuery || selectedEngineFilter.value !== 'all')
-      ? onboardingStore.searchIntentCommands(queryString, locale.value, {
-        engine: engineFilter,
-        limit: 12
-      }).filter((entry) =>
-        selectedEngineFilter.value !== 'recent' ||
-        onboardingStore.recentCapabilityIds.length === 0 ||
-        onboardingStore.recentCapabilityIds.includes(entry.id)
-      )
-      : []
-    if ((normalizedQuery || selectedEngineFilter.value !== 'all') && !onboardingStore.intentDiscoveryLoaded) {
-      onboardingStore.ensureIntentDiscoveryLoaded().then(() => {
-        if (requestId === searchRequestId && showCommandPalette.value && onboardingStore.intentDiscoveryLoaded) {
-          updateCommands()
-        }
-      }).catch(() => undefined)
-    }
-    const intentItems: CommandItem[] = intentEntries.map((entry) => ({
-      id: `intent:${entry.id}`,
-      description: isZhLocale.value ? entry.titleZh : entry.titleEn,
-      title: isZhLocale.value ? entry.summaryZh : entry.summaryEn,
-      kind: 'intent',
-      engine: entry.engine,
-      shortcut: entry.shortcut ?? null,
-      execute: () => onboardingStore.executeCapability(entry)
-    }))
-    if (!normalizedQuery && selectedEngineFilter.value !== 'all') {
-      searcherBusy.value = false
-      setAvailableCommands(intentItems)
-      return
-    }
-    const searchableCommands = normalizedQuery
-      ? commands.filter((item) => item.id !== 'file.quick-open')
-      : commands
-    const commandResults = normalizedQuery
-      ? searchableCommands.filter((item) =>
-        [item.description, item.title, item.id]
-          .filter((value): value is string => !!value)
-          .some((value) => value.toLowerCase().includes(normalizedQuery)))
-      : searchableCommands
+    const baseCommands = getVisibleRootCommands(commands)
+    const commandResults = filterCommandList(baseCommands, queryString)
     const headingResults = headingSearchResults(queryString)
 
-    if (!quickOpen?.search) {
+    if (!queryString || !quickOpen?.search) {
       searcherBusy.value = false
-      setAvailableCommands([...headingResults, ...intentItems, ...commandResults])
+      setAvailableCommands([...headingResults, ...commandResults])
       return
     }
 
@@ -578,14 +641,14 @@ const updateCommands = (): void => {
           kind: 'file' as const,
           execute: () => quickOpen.executeSubcommand?.(item.id, item.value)
         }))
-        setAvailableCommands([...fileResults, ...headingResults, ...intentItems, ...commandResults])
+        setAvailableCommands([...fileResults, ...headingResults, ...commandResults])
       })
       .catch((error: unknown) => {
         if (requestId !== searchRequestId) return
         searcherBusy.value = false
         const err = error as { message?: string; name?: string } | null | undefined
         if (!err || !err.message || err.name === 'AbortError') return
-        setAvailableCommands([...headingResults, ...intentItems, ...commandResults])
+        setAvailableCommands([...headingResults, ...commandResults])
         log.error(err)
       })
     return
@@ -610,21 +673,18 @@ const updateCommands = (): void => {
     return
   }
 
-  const normalizedQuery = queryString.toLowerCase()
   const commands = command.subcommands ?? []
-  const result = normalizedQuery
-    ? commands.filter((item) =>
-      [item.description, item.title, item.id]
-        .filter((value): value is string => !!value)
-        .some((value) => value.toLowerCase().includes(normalizedQuery)))
-    : commands
-  setAvailableCommands(result)
+  setAvailableCommands(filterCommandList(commands, queryString))
 }
 
 const executeCommand = (commandId: string): void => {
   const command = availableCommands.value.find((item) => item.id === commandId)
   if (!command) {
     log.error('Command not found: ' + commandId)
+    return
+  }
+  if (commandId === 'goto-line:prompt') {
+    focusSearchInput()
     return
   }
 
@@ -645,6 +705,9 @@ const executeCommand = (commandId: string): void => {
     return
   }
 
+  if (isRootCommand.value) {
+    recordRecentCommand(commandId)
+  }
   pendingCommandExecution = execute ?? null
   showCommandPalette.value = false
 }
@@ -746,6 +809,42 @@ input.search:focus-visible {
   outline: none;
 }
 
+.palette-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.palette-filter-pill {
+  padding: 2px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--surface-chrome);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.palette-filter-pill:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.palette-filter-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.palette-filter-pill.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-medium);
+}
+
 .launcher-status {
   padding: 0 4px;
   margin: 10px 0 2px;
@@ -787,7 +886,7 @@ li.command-option {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 38px;
+  min-height: 36px;
   box-sizing: border-box;
   padding: 5px 10px;
   color: var(--text-secondary);
@@ -817,42 +916,20 @@ li.command-option:focus-visible {
 .title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
-.engine-badge {
+.category-badge {
   flex: 0 0 auto;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--color-accent-soft);
-  color: var(--color-info-text);
-  font-size: 10px;
-  font-weight: var(--font-weight-emphasis);
-  line-height: 16px;
-}
-
-.engine-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.engine-filter-pill {
-  padding: 2px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   background: var(--surface-chrome);
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-size: 11px;
-  cursor: pointer;
-}
-
-.engine-filter-pill.is-active {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  color: var(--color-info-text);
+  font-weight: var(--font-weight-medium);
+  line-height: 16px;
 }
 
 li.command-option .title,

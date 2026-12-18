@@ -298,6 +298,25 @@
       "selectOption": "Bir seçenek seçin",
       "searchFileToOpen": "Açılacak dosyayı arayın",
       "selectLanguage": "Geçilecek dili seçin"
+    },
+    "noRecent": "No recently used commands",
+    "currentOptionSuffix": " (current)",
+    "gotoLineHint": "Type :line to jump to a line (e.g. :42)",
+    "gotoLineResult": "Go to Line {line}",
+    "gotoLineColumnResult": "Go to Line {line}, Column {column}",
+    "filters": {
+      "all": "All Commands",
+      "recent": "Recent"
+    },
+    "categories": {
+      "file": "File",
+      "export": "Export",
+      "edit": "Edit",
+      "paragraph": "Paragraph",
+      "format": "Format",
+      "view": "View",
+      "settings": "Settings",
+      "navigation": "Navigation"
     }
   },
   "exportSettings": {
@@ -418,7 +437,8 @@
     "unpin": "Sabitlemeyi kaldır",
     "remove": "Kaldır",
     "missingAction": "Bu son kullanılan kayıt değişmeden duruyor. Son kullanılanlardan kaldırılsın mı?",
-    "clear": "Temizle"
+    "clear": "Temizle",
+    "keybindingsHint": "Keyboard Shortcuts"
   },
   "import": {
     "title": "İçe Aktar veya Aç",
@@ -969,7 +989,12 @@
       "exportFileTextBundle": "TextBundle (.textbundle) olarak dışa aktar",
       "exportFileTextPack": "TextPack (.textpack) olarak dışa aktar",
       "exportFileTypstPdf": "PDF (Typst) olarak dışa aktar",
-      "deliveryHub": "Dosya: Teslimat Merkezini Aç…"
+      "quickExportPdf": "Quick Export PDF",
+      "exportFileHtml": "Export as HTML",
+      "exportFileLongPng": "Export as Long PNG",
+      "localHistory": "Local History",
+      "lineEndingCrlf": "Carriage Return and Line Feed (CRLF)",
+      "lineEndingLf": "Line Feed (LF)"
     },
     "edit": {
       "undo": "Geri Al",
@@ -1061,12 +1086,13 @@
       "narrowEditorColumn": "Yazma sütununu daralt",
       "toggleFullComfortWidth": "Tam genişlik / rahat genişlik arasında geçiş",
       "outlineCorkboard": "Görünüm: Anahat Mantar Panosu",
-      "outlineIntelligence": "Görünüm: Anahat Zekası",
       "multiChapterRead": "Görünüm: Çok Bölümlü Sürekli Okuma",
-      "liveLinks": "Görünüm: Canlı Bağlantı Çalışma Alanı",
       "promptRunner": "Görünüm: Prompt Değişken Çalıştırıcı",
-      "whiteboardDraw": "Görünüm: Vektör Beyaz Tahtayı Aç",
-      "inlineReview": "Toggle Inline Review Bar"
+      "inlineReview": "Toggle Inline Review Bar",
+      "splitEditor": "Split Editor",
+      "styleLinter": "Style & Lint Check",
+      "textDirectionLtr": "Left to Right",
+      "textDirectionRtl": "Right to Left"
     },
     "tabs": {
       "cycleForward": "İleri Geç",

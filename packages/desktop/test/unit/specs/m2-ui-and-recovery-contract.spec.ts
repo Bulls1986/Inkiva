@@ -6,15 +6,14 @@ const readDesktop = (relativePath: string): string =>
   readFileSync(resolve(process.cwd(), relativePath), 'utf8').replace(/\r\n/g, '\n')
 
 describe('M2 Slice 4 & 5: Sidebar 4 entries, Links/History tabs, Diff Modal, cross-file repair, and unified Recovery Center', () => {
-  it('promotes Links & History to the primary 4-entry sidebar strip without a MoreFilled overflow black box', () => {
+  it('keeps Links & History lazy-mounted for explicit Local History access while converging sidebar top strip to 3 entries without MoreFilled', () => {
     const sidebar = readDesktop('src/renderer/src/components/sideBar/index.vue')
     const toc = readDesktop('src/renderer/src/components/sideBar/toc.vue')
 
     expect(sidebar).not.toContain('MoreFilled')
     expect(sidebar).not.toContain('sidebar-more-button')
-    expect(sidebar).toContain("c.id === 'document-intelligence'")
-    expect(sidebar).toContain("'sidebar-document-info-button'")
-    expect(sidebar).toContain("'sidebar-panel-button'")
+    expect(sidebar).toContain("rightColumn === 'document-intelligence'")
+    expect(sidebar).toContain('data-testid="sidebar-panel-button"')
     expect(sidebar).toContain('v-for="(c, index) of sideBarIcons"')
     expect(toc).not.toContain("t('sideBar.toc.title')")
   })

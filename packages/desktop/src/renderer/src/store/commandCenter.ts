@@ -7,8 +7,10 @@ import { isOsx } from '@/util'
 import { acceleratorToTokens } from '@/util/accelerator'
 
 import staticCommands, {
+  CORE_PALETTE_COMMAND_IDS,
   RootCommand,
   getCommandsWithDescriptions,
+  nonPaletteCommands,
   type CommandDescriptor
 } from '../commands'
 
@@ -16,15 +18,27 @@ type Command = CommandDescriptor
 type Root = { subcommands: Command[] }
 
 const staticCommandIds = new Set(staticCommands.map((command) => command.id))
+const paletteVisibleIds = new Set<string>([...CORE_PALETTE_COMMAND_IDS, 'file.quick-open'])
 const knownRuntimeCommandIds = new Set(['file.quick-open'])
 
-const mergeDescribedCommands = (root: Root, describedCommands: Command[]): void => {
-  // Commands such as Quick Open are registered after the renderer has
-  // mounted. Keep those instances alive while refreshing translated static
-  // descriptions; replacing them would discard their search index and
-  // cancellation state.
+const mergeDescribedCommands = (
+  root: Root,
+  describedCommands: Command[],
+  allCommandsById: Map<string, Command>
+): void => {
+  for (const command of nonPaletteCommands) {
+    allCommandsById.set(command.id, command)
+  }
+  for (const command of describedCommands) {
+    allCommandsById.set(command.id, command)
+  }
+
+  // Keep runtime commands such as Quick Open alive while refreshing translated
+  // static descriptions.
   const runtimeCommands = root.subcommands.filter((command) =>
-    knownRuntimeCommandIds.has(command.id) || !staticCommandIds.has(command.id))
+    paletteVisibleIds.has(command.id) &&
+    (knownRuntimeCommandIds.has(command.id) || !staticCommandIds.has(command.id))
+  )
   const commandsById = new Map<string, Command>()
 
   for (const command of describedCommands) {
@@ -41,8 +55,15 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
   const rootCommand = ref<Root>(
     new RootCommand(staticCommands as unknown as CommandDescriptor[]) as Root
   )
+  const allCommandsById = new Map<string, Command>()
+  for (const command of [...staticCommands, ...nonPaletteCommands]) {
+    allCommandsById.set(command.id, command)
+  }
 
   function REGISTER_COMMAND(command: Command): void {
+    allCommandsById.set(command.id, command)
+    if (!paletteVisibleIds.has(command.id)) return
+
     const existingIndex = rootCommand.value.subcommands.findIndex((item) => item.id === command.id)
     if (existingIndex >= 0) {
       rootCommand.value.subcommands.splice(existingIndex, 1, command)
@@ -65,12 +86,10 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
       const describedCommands = await getCommandsWithDescriptions()
       if (refreshId !== descriptionsRefreshId) return
 
-      mergeDescribedCommands(rootCommand.value, describedCommands)
+      mergeDescribedCommands(rootCommand.value, describedCommands, allCommandsById)
       SORT_COMMANDS()
     }
 
-    // Install every runtime listener before the translated command catalogue is
-    // awaited. Cold startup may emit Quick Open registration during this await.
     bus.on('language-changed', async() => {
       await refreshCommands()
     })
@@ -80,14 +99,19 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
       {
         register: (command) => REGISTER_COMMAND(command as Command),
         sort: SORT_COMMANDS,
-        execute: (commandId) => executeCommand(rootCommand.value, String(commandId))
+        execute: (commandId) => executeCommand(allCommandsById, rootCommand.value, String(commandId))
       }
     )
 
     window.electron.ipcRenderer.on('mt::keybindings-response', (_e, keybindingMap) => {
       const map = keybindingMap as Record<string, string>
-      const { subcommands } = rootCommand.value
-      for (const entry of subcommands) {
+      for (const entry of allCommandsById.values()) {
+        const value = map[entry.id]
+        if (value) {
+          entry.shortcut = normalizeAccelerator(value)
+        }
+      }
+      for (const entry of rootCommand.value.subcommands) {
         const value = map[entry.id]
         if (value) {
           entry.shortcut = normalizeAccelerator(value)
@@ -96,13 +120,10 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
     })
 
     window.electron.ipcRenderer.on('mt::execute-command-by-id', (_e, commandId) => {
-      executeCommand(rootCommand.value, String(commandId))
+      executeCommand(allCommandsById, rootCommand.value, String(commandId))
     })
 
     await refreshCommands()
-    // Request user keybindings only after translated/static commands and any
-    // early runtime registrations have been merged. This replaces the former
-    // bootstrap timeout with an explicit catalogue-readiness boundary.
     window.electron.ipcRenderer.send('mt::request-keybindings')
   }
 
@@ -114,9 +135,12 @@ export const useCommandCenterStore = defineStore('commandCenter', () => {
   }
 })
 
-const executeCommand = (root: Root, commandId: string): void => {
-  const { subcommands } = root
-  const command = subcommands.find((c) => c.id === commandId)
+const executeCommand = (
+  allCommandsById: Map<string, Command>,
+  root: Root,
+  commandId: string
+): void => {
+  const command = allCommandsById.get(commandId) ?? root.subcommands.find((c) => c.id === commandId)
   if (!command) {
     const errorMsg = `Cannot execute command "${commandId}" because it's missing.`
     log.error(errorMsg)

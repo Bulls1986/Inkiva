@@ -1194,7 +1194,7 @@ export interface IpcSendChannels {
   'mt::open-file-by-window-id': [windowId: number, filePath: string, options?: TabOptions]
   'mt::open-folder-by-window-id': [windowId: number, folderPath: string]
   'mt::open-keybindings-config': []
-  'mt::open-setting-window': []
+  'mt::open-setting-window': [category?: string]
   'mt::rename': [
     payload: { id: string; pathname: string; newPathname: string; currentFile?: unknown }
   ]

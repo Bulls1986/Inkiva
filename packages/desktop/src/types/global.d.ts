@@ -278,7 +278,7 @@ declare global {
     pickImportFiles(): Promise<string[]>
     toggleAlwaysOnTop(): void
     setPreference(partial: PreferencePatch): void
-    openSettings(): void
+    openSettings(category?: string): void
     tryQuit(): void
     makeScreenshot(): void
     openFileByWindowId(windowId: number, filePath: string): void

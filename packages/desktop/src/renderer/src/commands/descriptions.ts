@@ -11,7 +11,6 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // # File Operations
   // ============================================
-  // File creation and opening
   'file.new-window': 'commands.file.newWindow',
   'file.new-tab': 'commands.file.newTab',
   'file.new-from-template': 'commands.file.newFromTemplate',
@@ -30,6 +29,10 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'git.compare-with-head': 'git.diff.compareHeadCommand',
   'file.export-file': 'commands.file.exportFile',
   'file.export-file.pdf': 'commands.file.exportFilePdf',
+  'file.export-file-pdf': 'commands.file.exportFilePdf',
+  'file.export-file-html': 'commands.file.exportFileHtml',
+  'file.export-file-long-png': 'commands.file.exportFileLongPng',
+  'file.quick-export-pdf': 'commands.file.quickExportPdf',
   'file.export-file-typst-pdf': 'commands.file.exportFileTypstPdf',
   'file.export-file-docx': 'commands.file.exportFileDocx',
   'file.export-file-odt': 'commands.file.exportFileOdt',
@@ -38,12 +41,13 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.export-file-textpack': 'commands.file.exportFileTextPack',
   'file.export-file-book': 'commands.file.exportFileBook',
   'file.preflight-check': 'commands.file.preflightCheck',
-  'file.delivery-hub': 'commands.file.deliveryHub',
+  'view.style-linter': 'commands.view.styleLinter',
   'file.export-file-again': 'commands.file.exportFileAgain',
 
   // File management
   'file.move-file': 'commands.file.moveFile',
   'file.rename-file': 'commands.file.renameFile',
+  'file.local-history': 'commands.file.localHistory',
   'file.clean-unused-images': 'commands.file.cleanUnusedImages',
   'file.encrypt-document': 'commands.file.encryptDocument',
   'file.lock-document': 'commands.file.lockDocument',
@@ -54,6 +58,9 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // File settings
   'file.change-encoding': 'commands.file.changeEncoding',
   'file.line-ending': 'commands.file.changeLineEnding',
+  'file.change-line-ending': 'commands.file.changeLineEnding',
+  'file.line-ending-crlf': 'commands.file.lineEndingCrlf',
+  'file.line-ending-lf': 'commands.file.lineEndingLf',
   'file.trailing-newline': 'commands.file.trailingNewline',
   'file.preferences': 'commands.file.preferences',
 
@@ -71,12 +78,9 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // # Edit Operations
   // ============================================
-  // Undo and redo
   'edit.undo': 'commands.edit.undo',
   'edit.add-frontmatter': 'commands.edit.addFrontmatter',
   'edit.redo': 'commands.edit.redo',
-
-  // Clipboard operations
   'edit.cut': 'commands.edit.cut',
   'edit.copy': 'commands.edit.copy',
   'edit.paste': 'commands.edit.paste',
@@ -85,12 +89,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'edit.copy-as-markdown': 'commands.edit.copyAsMarkdown',
   'edit.copy-as-html': 'commands.edit.copyAsHtml',
   'edit.paste-as-plaintext': 'commands.edit.pasteAsPlaintext',
-
-  // Select and copy
   'edit.select-all': 'commands.edit.selectAll',
   'edit.duplicate': 'commands.edit.duplicate',
-
-  // Paragraph operations
   'edit.create-paragraph': 'commands.edit.createParagraph',
   'edit.delete-paragraph': 'commands.edit.deleteParagraph',
   'edit.renumber-footnotes': 'commands.edit.renumberFootnotes',
@@ -104,21 +104,16 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'edit.transform-text-smart-quotes': 'editor.textTransform.smartQuotes',
   'edit.transform-text-cjk-fullwidth': 'editor.textTransform.cjkFullwidth',
   'edit.transform-text-cjk-halfwidth': 'editor.textTransform.cjkHalfwidth',
-
-  // Find and replace
   'edit.find': 'commands.edit.find',
   'edit.find-next': 'commands.edit.findNext',
   'edit.find-previous': 'commands.edit.findPrevious',
   'edit.replace': 'commands.edit.replace',
   'edit.find-in-folder': 'commands.edit.findInFolder',
-
-  // Other editing features
   'edit.screenshot': 'commands.edit.screenshot',
 
   // ============================================
   // # Paragraph Formatting
   // ============================================
-  // Heading levels
   'paragraph.heading-1': 'commands.paragraph.heading1',
   'paragraph.heading-2': 'commands.paragraph.heading2',
   'paragraph.heading-3': 'commands.paragraph.heading3',
@@ -127,8 +122,6 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'paragraph.heading-6': 'commands.paragraph.heading6',
   'paragraph.upgrade-heading': 'commands.paragraph.upgradeHeading',
   'paragraph.degrade-heading': 'commands.paragraph.degradeHeading',
-
-  // Block-level elements
   'paragraph.table': 'commands.paragraph.table',
   'paragraph.code-fence': 'commands.paragraph.codeFence',
   'paragraph.quote-block': 'commands.paragraph.quoteBlock',
@@ -140,18 +133,12 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'paragraph.callout-tip': 'commands.paragraph.calloutTip',
   'paragraph.math-block': 'commands.paragraph.mathBlock',
   'paragraph.html-block': 'commands.paragraph.htmlBlock',
-
-  // List types
   'paragraph.order-list': 'commands.paragraph.orderList',
   'paragraph.bullet-list': 'commands.paragraph.bulletList',
   'paragraph.task-list': 'commands.paragraph.taskList',
   'paragraph.loose-list-item': 'commands.paragraph.looseListItem',
-
-  // Paragraph types
   'paragraph.paragraph': 'commands.paragraph.paragraph',
   'paragraph.reset-paragraph': 'commands.paragraph.resetParagraph',
-
-  // Separators and special elements
   'paragraph.horizontal-rule': 'commands.paragraph.horizontalRule',
   'paragraph.horizontal-line': 'commands.paragraph.horizontalLine',
   'paragraph.page-break': 'commands.paragraph.pageBreak',
@@ -161,48 +148,36 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   // ============================================
   // # Text Formatting
   // ============================================
-  // Basic formatting
   'format.strong': 'commands.format.strong',
   'format.emphasis': 'commands.format.emphasis',
   'format.underline': 'commands.format.underline',
   'format.strike': 'commands.format.strike',
-
-  // Advanced formatting
   'format.highlight': 'commands.format.highlight',
   'format.superscript': 'commands.format.superscript',
   'format.subscript': 'commands.format.subscript',
-
-  // Inline elements
   'format.inline-code': 'commands.format.inlineCode',
   'format.inline-math': 'commands.format.inlineMath',
-
-  // Links and media
   'format.hyperlink': 'commands.format.hyperlink',
   'format.image': 'commands.format.image',
-
-  // Format clearing
   'format.clear-format': 'commands.format.clearFormat',
 
   // ============================================
   // # Window Management
   // ============================================
-  // Window controls
   'window.minimize': 'commands.window.minimize',
   'window.close': 'commands.window.close',
   'window.toggle-always-on-top': 'commands.window.toggleAlwaysOnTop',
   'window.toggle-full-screen': 'commands.window.toggleFullScreen',
-
-  // Window zoom
   'window.zoomIn': 'commands.window.zoomIn',
   'window.zoomOut': 'commands.window.zoomOut',
-
-  // Theme settings
   'window.change-theme': 'commands.window.changeTheme',
+  'window.change-theme-light': 'preferences.theme.options.light',
+  'window.change-theme-dark': 'preferences.theme.options.dark',
+  'window.change-theme-paper': 'preferences.theme.options.paper',
 
   // ============================================
   // # View Controls
   // ============================================
-  // UI toggles
   'view.toggle-sidebar': 'commands.view.toggleSidebar',
   'sidebar.toggle-hidden-files': 'commands.sidebar.toggleHiddenFiles',
   'view.toggle-tabbar': 'commands.view.toggleTabbar',
@@ -211,13 +186,10 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.narrow-editor-column': 'commands.view.narrowEditorColumn',
   'view.toggle-full-comfort-width': 'commands.view.toggleFullComfortWidth',
   'view.toggle-split-editor': 'commands.view.splitEditor',
-  'view.live-links': 'commands.view.liveLinks',
   'view.prompt-runner': 'commands.view.promptRunner',
-  'view.whiteboard-draw': 'commands.view.whiteboardDraw',
   'view.toggle-toc': 'commands.view.toggleToc',
   'view.pin-outline-right': 'commands.view.pinOutlineRight',
   'view.outline-corkboard': 'commands.view.outlineCorkboard',
-  'view.outline-intelligence': 'commands.view.outlineIntelligence',
   'view.multi-chapter-read': 'commands.view.multiChapterRead',
   'view.inline-review': 'commands.view.inlineReview',
   'view.toggle-section-fold': 'commands.view.toggleSectionFold',
@@ -232,11 +204,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.morph-gantt': 'viewMorph.commands.morphGantt',
   'view.morph-canvas': 'viewMorph.commands.morphCanvas',
   'view.batch-refactor': 'viewMorph.commands.batchRefactor',
-  'view.export-portable-bundle': 'viewMorph.commands.exportPortableBundle',
   'view.slideshow-start': 'commands.view.slideshowStart',
   'view.slideshow-from-cursor': 'commands.view.slideshowFromCursor',
-
-  // Edit modes
   'view.toggle-source-code-mode': 'commands.view.toggleSourceCodeMode',
   'view.source-code-mode': 'commands.view.sourceCodeMode',
   'view.toggle-typewriter-mode': 'commands.view.toggleTypewriterMode',
@@ -244,30 +213,23 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.toggle-focus-mode': 'commands.view.toggleFocusMode',
   'view.focus-mode': 'commands.view.focusMode',
   'view.toggle-read-only': 'commands.view.toggleReadOnly',
-
-  // View features
   'view.command-palette': 'commands.view.commandPalette',
   'view.actual-size': 'commands.view.actualSize',
   'view.text-direction': 'commands.view.textDirection',
-
-  // Developer tools
+  'view.text-direction-ltr': 'commands.view.textDirectionLtr',
+  'view.text-direction-rtl': 'commands.view.textDirectionRtl',
   'view.dev-reload': 'commands.view.devReload',
   'view.dev-toggle-developer-tools': 'commands.view.devToggleDeveloperTools',
   'view.toggle-dev-tools': 'commands.view.toggleDevTools',
-
-  // Menu items
   'view.reload-images': 'commands.view.reloadImages',
 
   // ============================================
   // # Tab Management
   // ============================================
-  // Tab switching
   'tabs.cycleBackward': 'commands.tabs.cycleBackward',
   'tabs.cycleForward': 'commands.tabs.cycleForward',
   'tabs.switchToLeft': 'commands.tabs.switchToLeft',
   'tabs.switchToRight': 'commands.tabs.switchToRight',
-
-  // Switch tab by index
   'tabs.switchToFirst': 'commands.tabs.switchToFirst',
   'tabs.switchToSecond': 'commands.tabs.switchToSecond',
   'tabs.switchToThird': 'commands.tabs.switchToThird',
@@ -291,7 +253,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'spellchecker.switch-language': 'commands.spellchecker.switchLanguage',
 
   // ============================================
-  // # CLI
+  // # CLI & Core Misc
   // ============================================
   'cli.install': 'commands.cli.install',
   'cli.uninstall': 'commands.cli.uninstall',
@@ -303,9 +265,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'publish.copy-juejin': 'menu.edit.copyAsJuejin',
   'publish.copy-medium': 'menu.edit.copyAsMedium',
   'publish.copy-substack': 'menu.edit.copyAsSubstack',
-  'onboarding.start-sandbox': 'menu.help.interactiveSandbox',
-  'onboarding.shortcut-cheatsheet': 'menu.help.shortcutCheatsheet',
-  'onboarding.whats-new': 'menu.help.whatsNew'
+  'onboarding.shortcut-cheatsheet': 'menu.help.shortcutCheatsheet'
 }
 
 const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {
@@ -322,12 +282,52 @@ export const getEnglishCommandDescriptionById = (id: string): string => {
   return resolveLocaleValue(enLocale as Record<string, unknown>, COMMAND_KEY_MAP[id]) || id
 }
 
+export type CommandCategoryId =
+  | 'file'
+  | 'export'
+  | 'edit'
+  | 'paragraph'
+  | 'format'
+  | 'view'
+  | 'settings'
+
+const EXPORT_COMMAND_IDS = new Set([
+  'file.export-file',
+  'file.export-file-html',
+  'file.export-file-long-png',
+  'file.quick-export-pdf',
+  'file.print'
+])
+
+const EDIT_COMMAND_IDS = new Set([
+  'file.line-ending',
+  'file.change-line-ending'
+])
+
+const SETTINGS_COMMAND_IDS = new Set([
+  'window.change-theme',
+  'window.toggle-full-screen',
+  'tabs.cycleForward',
+  'file.preferences',
+  'docs.markdown-syntax',
+  'file.quit'
+])
+
+export const getCommandCategoryId = (id: string): CommandCategoryId => {
+  if (SETTINGS_COMMAND_IDS.has(id)) return 'settings'
+  if (EXPORT_COMMAND_IDS.has(id)) return 'export'
+  if (EDIT_COMMAND_IDS.has(id) || id.startsWith('edit.')) return 'edit'
+  if (id.startsWith('paragraph.')) return 'paragraph'
+  if (id.startsWith('format.')) return 'format'
+  if (id.startsWith('view.') || id === 'editor.word-goal') return 'view'
+  return 'file'
+}
+
 /**
  * Gets the internationalized description text for the given command ID
  * @param id - Command ID, in formats such as 'file.save', 'edit.copy', etc.
  * @returns Returns the internationalized command description, or the original ID if no description is found
  */
 export default (id: string): string => {
-  // Re-fetch the command description on each call to support dynamic language switching
   return id in COMMAND_KEY_MAP ? t(COMMAND_KEY_MAP[id]) : id
 }

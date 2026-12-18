@@ -185,7 +185,7 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
       bus.emit('onboarding:start-sandbox')
     })
     window.electron.ipcRenderer.on('mt::open-shortcut-cheatsheet', () => {
-      bus.emit('onboarding:open-cheatsheet')
+      window.electron.commands.openSettings('keybindings')
     })
     window.electron.ipcRenderer.on('mt::open-whats-new', () => {
       bus.emit('onboarding:open-whats-new')

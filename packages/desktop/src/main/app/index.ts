@@ -1524,8 +1524,8 @@ class App {
       }
     })
 
-    ipcMain.on('mt::open-setting-window', () => {
-      this._openSettingsWindow()
+    ipcMain.on('mt::open-setting-window', (_e, category?: unknown) => {
+      this._openSettingsWindow(typeof category === 'string' && category ? category : undefined)
     })
 
     ipcMain.on('mt::make-screenshot', (e) => {

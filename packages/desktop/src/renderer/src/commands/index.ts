@@ -1,4 +1,4 @@
-// List of all static commands that are loaded into command center.
+// Curated core static commands exposed in the Command Palette (target: <= 70).
 import bus from '../bus'
 import { delay, isLinux, isOsx } from '@/util'
 import getCommandDescriptionById from './descriptions'
@@ -13,10 +13,6 @@ export { default as QuickOpenCommand } from './quickOpen'
 export { default as SpellcheckerLanguageCommand } from './spellcheckerLanguage'
 export { default as TrailingNewlineCommand } from './trailingNewline'
 
-// Command shapes here are heterogeneous (some have `execute`, some have
-// `subcommands` + `executeSubcommand`, some have `shortcut`, etc.). Mirrors
-// the broad `CommandCallback = (...args: any[]) => any` style used in
-// src/main/commands/index.ts.
 export interface CommandSubcommand {
   id: string
   description?: string
@@ -49,7 +45,6 @@ export class RootCommand {
   async run(): Promise<void> {}
   async unload(): Promise<void> {}
 
-  // Execute the command.
   async execute(): Promise<void> {
     throw new Error('Root command.')
   }
@@ -57,10 +52,10 @@ export class RootCommand {
 
 const focusEditorAndExecute = executeWhenEditorReady
 
+// Core Command Palette commands aligned with §2.4 (+ file.local-history from §2.2).
 const commands: CommandDescriptor[] = [
   // --------------------------------------------------------------------------
-  // File
-
+  // 1. File (16) + Export/Print Supplement (4) + Local History (1)
   {
     id: 'file.new-tab',
     execute: async() => {
@@ -71,12 +66,6 @@ const commands: CommandDescriptor[] = [
     id: 'file.new-from-template',
     execute: async() => {
       bus.emit('file:new-from-template')
-    }
-  },
-  {
-    id: 'edit.add-frontmatter',
-    execute: async() => {
-      bus.emit('edit:add-frontmatter')
     }
   },
   {
@@ -116,10 +105,16 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'file.print',
+    id: 'file.rename-file',
     execute: async() => {
       await delay(50)
-      bus.emit('showExportDialog', 'print')
+      bus.emit('mt::editor-rename-file', null)
+    }
+  },
+  {
+    id: 'file.move-file',
+    execute: async() => {
+      bus.emit('mt::editor-move-file', null)
     }
   },
   {
@@ -135,29 +130,9 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'file.close-window',
-    execute: async() => {
-      window.electron.commands.closeWindow()
-    }
-  },
-
-  {
     id: 'file.toggle-auto-save',
     execute: async() => {
       window.electron.commands.toggleAutoSave()
-    }
-  },
-  {
-    id: 'file.move-file',
-    execute: async() => {
-      bus.emit('mt::editor-move-file', null)
-    }
-  },
-  {
-    id: 'file.rename-file',
-    execute: async() => {
-      await delay(50)
-      bus.emit('mt::editor-rename-file', null)
     }
   },
   {
@@ -167,54 +142,10 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'file.import-textbundle',
-    description: 'Import TextBundle / TextPack...',
-    execute: async() => {
-      await window.textBundle?.pickAndImport?.()
-    }
-  },
-  {
-    id: 'file.clip-web-page',
-    execute: async() => {
-      bus.emit('open-web-clipper')
-    }
-  },
-  {
-    id: 'file.clean-unused-images',
-    execute: async() => {
-      bus.emit('open-orphan-images')
-    }
-  },
-  {
-    id: 'file.encrypt-document',
-    execute: async() => {
-      bus.emit('encryption:open-modal', { mode: 'encrypt' })
-    }
-  },
-  {
-    id: 'file.lock-document',
-    execute: async() => {
-      bus.emit('encryption:lock-now')
-    }
-  },
-  {
-    id: 'file.change-document-password',
-    execute: async() => {
-      bus.emit('encryption:open-modal', { mode: 'change' })
-    }
-  },
-  {
-    id: 'file.remove-document-encryption',
-    execute: async() => {
-      bus.emit('encryption:open-modal', { mode: 'decrypt' })
-    }
-  },
-  {
     id: 'file.export-file',
     subcommands: [
       {
         id: 'file.export-file-html',
-        description: 'Export as HTML',
         execute: async() => {
           await delay(50)
           bus.emit('showExportDialog', 'styledHtml')
@@ -222,7 +153,6 @@ const commands: CommandDescriptor[] = [
       },
       {
         id: 'file.export-file-pdf',
-        description: 'Export as PDF',
         execute: async() => {
           await delay(50)
           bus.emit('showExportDialog', 'pdf')
@@ -230,7 +160,6 @@ const commands: CommandDescriptor[] = [
       },
       {
         id: 'file.export-file-typst-pdf',
-        description: 'Export as PDF (Typst)',
         execute: async() => {
           await delay(50)
           bus.emit('open-typst-export')
@@ -238,7 +167,6 @@ const commands: CommandDescriptor[] = [
       },
       {
         id: 'file.export-file-long-png',
-        description: 'Export as Long PNG',
         execute: async() => {
           await delay(50)
           bus.emit('showExportDialog', 'longPng')
@@ -246,7 +174,6 @@ const commands: CommandDescriptor[] = [
       },
       {
         id: 'file.quick-export-pdf',
-        description: 'Quick Export PDF (Last Settings)',
         execute: async() => {
           await delay(50)
           bus.emit('quick-export-pdf')
@@ -254,63 +181,48 @@ const commands: CommandDescriptor[] = [
       },
       {
         id: 'file.export-file-docx',
-        description: 'Export as Word (.docx)',
         execute: async() => {
           bus.emit('export-document', 'docx')
         }
       },
       {
         id: 'file.export-file-odt',
-        description: 'Export as OpenDocument (.odt)',
         execute: async() => {
           bus.emit('export-document', 'odt')
         }
       },
       {
         id: 'file.export-file-portable-zip',
-        description: 'Export as Portable Archive (.zip)',
         execute: async() => {
           bus.emit('export-document', 'portableZip')
         }
       },
       {
         id: 'file.export-file-textbundle',
-        description: 'Export as TextBundle (.textbundle)',
         execute: async() => {
           bus.emit('export-document', 'textbundle')
         }
       },
       {
         id: 'file.export-file-textpack',
-        description: 'Export as TextPack (.textpack)',
         execute: async() => {
           bus.emit('export-document', 'textpack')
         }
       },
       {
         id: 'file.export-file-book',
-        description: 'Merge & Export Book (PDF / EPUB)…',
         execute: async() => {
           bus.emit('open-book-export')
         }
       },
       {
         id: 'file.preflight-check',
-        description: 'Run Pre-Publish Preflight Check',
         execute: async() => {
           bus.emit('open-preflight')
         }
       },
       {
-        id: 'file.delivery-hub',
-        description: 'Open Delivery Hub',
-        execute: async() => {
-          bus.emit('outline-studio:open-delivery-hub')
-        }
-      },
-      {
         id: 'view.style-linter',
-        description: 'Open Release Preflight Gate & Offline Style Linter',
         execute: async() => {
           bus.emit('open-style-linter')
         }
@@ -323,10 +235,49 @@ const commands: CommandDescriptor[] = [
       }
     ]
   },
+  {
+    id: 'file.quick-export-pdf',
+    execute: async() => {
+      await delay(50)
+      bus.emit('quick-export-pdf')
+    }
+  },
+  {
+    id: 'file.export-file-html',
+    execute: async() => {
+      await delay(50)
+      bus.emit('showExportDialog', 'styledHtml')
+    }
+  },
+  {
+    id: 'file.export-file-long-png',
+    execute: async() => {
+      await delay(50)
+      bus.emit('showExportDialog', 'longPng')
+    }
+  },
+  {
+    id: 'file.print',
+    execute: async() => {
+      await delay(50)
+      bus.emit('showExportDialog', 'print')
+    }
+  },
+  {
+    id: 'file.clean-unused-images',
+    execute: async() => {
+      bus.emit('open-orphan-images')
+    }
+  },
+  {
+    id: 'file.local-history',
+    execute: async() => {
+      bus.emit('open-local-history')
+    }
+  },
 
   // --------------------------------------------------------------------------
-  // Edit
-
+  // 3. Edit & Find (11)
   {
     id: 'edit.undo',
     execute: async() => {
@@ -340,111 +291,12 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'edit.duplicate',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('duplicate', 'duplicate'))
-    }
-  },
-  {
-    id: 'edit.create-paragraph',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('createParagraph', 'createParagraph'))
-    }
-  },
-  {
-    id: 'edit.delete-paragraph',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('deleteParagraph', 'deleteParagraph'))
-    }
-  },
-  {
-    id: 'edit.renumber-footnotes',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('renumberFootnotes', 'renumberFootnotes'))
-    }
-  },
-  {
-    id: 'edit.format-cjk-markdown',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('formatCjkMarkdown', 'formatCjkMarkdown'))
-    }
-  },
-  {
-    id: 'edit.transform-text',
-    subcommands: [
-      {
-        id: 'edit.transform-text-uppercase',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'uppercase'))
-        }
-      },
-      {
-        id: 'edit.transform-text-lowercase',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'lowercase'))
-        }
-      },
-      {
-        id: 'edit.transform-text-title-case',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'title-case'))
-        }
-      },
-      {
-        id: 'edit.transform-text-sentence-case',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'sentence-case'))
-        }
-      },
-      {
-        id: 'edit.transform-text-merge-lines',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'merge-lines'))
-        }
-      },
-      {
-        id: 'edit.transform-text-smart-quotes',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'smart-quotes'))
-        }
-      },
-      {
-        id: 'edit.transform-text-cjk-fullwidth',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'cjk-fullwidth'))
-        }
-      },
-      {
-        id: 'edit.transform-text-cjk-halfwidth',
-        execute: async() => {
-          focusEditorAndExecute(() => bus.emit('editor:transform-text', 'cjk-halfwidth'))
-        }
-      }
-    ]
-  },
-  {
     id: 'edit.find',
     execute: async() => {
       await delay(150)
       bus.emit('find', 'find')
     }
   },
-  // TODO: Find next/previous doesn't work.
-  // {
-  //   id: 'edit.find-next',
-  //   description: 'Edit: Find Next',
-  //   execute: async () => {
-  //     await delay(150)
-  //     bus.emit('findNext', 'findNext')
-  //   }
-  // }, {
-  //   id: 'edit.find-previous',
-  //   description: 'Edit: Find Previous',
-  //   execute: async () => {
-  //     await delay(150)
-  //     bus.emit('findPrev', 'findPrev')
-  //   }
-  // },
   {
     id: 'edit.replace',
     execute: async() => {
@@ -459,10 +311,45 @@ const commands: CommandDescriptor[] = [
       bus.emit('mt::editor-edit-action', 'findInFolder')
     }
   },
+  {
+    id: 'edit.duplicate',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('duplicate', 'duplicate'))
+    }
+  },
+  {
+    id: 'edit.delete-paragraph',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('deleteParagraph', 'deleteParagraph'))
+    }
+  },
+  {
+    id: 'edit.add-frontmatter',
+    execute: async() => {
+      bus.emit('edit:add-frontmatter')
+    }
+  },
+  {
+    id: 'edit.format-cjk-markdown',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('formatCjkMarkdown', 'formatCjkMarkdown'))
+    }
+  },
+  {
+    id: 'edit.renumber-footnotes',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('renumberFootnotes', 'renumberFootnotes'))
+    }
+  },
+  {
+    id: 'file.line-ending',
+    execute: async() => {
+      // Replaced at runtime by LineEndingCommand in store/editor.ts
+    }
+  },
 
   // --------------------------------------------------------------------------
-  // Paragraph
-
+  // 4. Paragraph & Format (17)
   {
     id: 'paragraph.heading-1',
     execute: async() => {
@@ -482,33 +369,9 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'paragraph.heading-4',
+    id: 'paragraph.paragraph',
     execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'heading 4'))
-    }
-  },
-  {
-    id: 'paragraph.heading-5',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'heading 5'))
-    }
-  },
-  {
-    id: 'paragraph.heading-6',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'heading 6'))
-    }
-  },
-  {
-    id: 'paragraph.upgrade-heading',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'upgrade heading'))
-    }
-  },
-  {
-    id: 'paragraph.degrade-heading',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'degrade heading'))
+      focusEditorAndExecute(() => bus.emit('paragraph', 'paragraph'))
     }
   },
   {
@@ -530,51 +393,9 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'paragraph.alert-note',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-note'))
-    }
-  },
-  {
-    id: 'paragraph.alert-tip',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-tip'))
-    }
-  },
-  {
-    id: 'paragraph.alert-important',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-important'))
-    }
-  },
-  {
-    id: 'paragraph.alert-warning',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-warning'))
-    }
-  },
-  {
-    id: 'paragraph.alert-caution',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'alert-caution'))
-    }
-  },
-  {
-    id: 'paragraph.callout-tip',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'callout-tip'))
-    }
-  },
-  {
     id: 'paragraph.math-formula',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('paragraph', 'mathblock'))
-    }
-  },
-  {
-    id: 'paragraph.html-block',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'html'))
     }
   },
   {
@@ -596,47 +417,11 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'paragraph.loose-list-item',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'loose-list-item'))
-    }
-  },
-  {
-    id: 'paragraph.paragraph',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'paragraph'))
-    }
-  },
-  {
-    id: 'paragraph.reset-paragraph',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'reset-to-paragraph'))
-    }
-  },
-  {
     id: 'paragraph.horizontal-line',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('paragraph', 'hr'))
     }
   },
-  {
-    id: 'paragraph.page-break',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'page-break'))
-    }
-  },
-  {
-    id: 'paragraph.front-matter',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'front-matter'))
-    }
-  },
-
-  // --------------------------------------------------------------------------
-  // Format
-
-  // NOTE: Focus editor to restore selection and try to apply the commmand.
-
   {
     id: 'format.strong',
     execute: async() => {
@@ -647,48 +432,6 @@ const commands: CommandDescriptor[] = [
     id: 'format.emphasis',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('format', 'em'))
-    }
-  },
-  {
-    id: 'format.underline',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'u'))
-    }
-  },
-  {
-    id: 'format.highlight',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'mark'))
-    }
-  },
-  {
-    id: 'format.superscript',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'sup'))
-    }
-  },
-  {
-    id: 'format.subscript',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'sub'))
-    }
-  },
-  {
-    id: 'format.inline-code',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'inline_code'))
-    }
-  },
-  {
-    id: 'format.inline-math',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'inline_math'))
-    }
-  },
-  {
-    id: 'format.strike',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('format', 'del'))
     }
   },
   {
@@ -711,127 +454,7 @@ const commands: CommandDescriptor[] = [
   },
 
   // --------------------------------------------------------------------------
-  // Window
-
-  {
-    id: 'window.minimize',
-    execute: async() => {
-      window.electron.windowControl.minimize()
-    }
-  },
-  {
-    id: 'window.toggle-always-on-top',
-    execute: async() => {
-      window.electron.commands.toggleAlwaysOnTop()
-    }
-  },
-  {
-    id: 'window.toggle-full-screen',
-    execute: async() => {
-      window.electron.windowControl.toggleFullScreen()
-    }
-  },
-
-  {
-    id: 'file.zoom',
-    shortcut: [isOsx ? 'Cmd' : 'Ctrl', 'Scroll'],
-    subcommands: [
-      {
-        id: 'file.zoom-0',
-        description: '62.5%',
-        value: 0.625
-      },
-      {
-        id: 'file.zoom-1',
-        description: '75%',
-        value: 0.75
-      },
-      {
-        id: 'file.zoom-2',
-        description: '87.5%',
-        value: 0.875
-      },
-      {
-        id: 'file.zoom-3',
-        description: '100%',
-        value: 1.0
-      },
-      {
-        id: 'file.zoom-4',
-        description: '112.5%',
-        value: 1.125
-      },
-      {
-        id: 'file.zoom-5',
-        description: '125%',
-        value: 1.25
-      },
-      {
-        id: 'file.zoom-6',
-        description: '137.5%',
-        value: 1.375
-      },
-      {
-        id: 'file.zoom-7',
-        description: '150%',
-        value: 1.5
-      },
-      {
-        id: 'file.zoom-8',
-        description: '162.5%',
-        value: 1.625
-      },
-      {
-        id: 'file.zoom-9',
-        description: '175%',
-        value: 1.75
-      },
-      {
-        id: 'file.zoom-10',
-        description: '187.5%',
-        value: 1.875
-      },
-      {
-        id: 'file.zoom-11',
-        description: '200%',
-        value: 2.0
-      }
-    ],
-    executeSubcommand: async(_, value) => {
-      if (typeof value === 'number') bus.emit('mt::window-zoom', value)
-    }
-  },
-
-  // --------------------------------------------------------------------------
-  // Window
-
-  {
-    id: 'window.change-theme',
-    subcommands: [
-      {
-        id: 'window.change-theme-light',
-        description: 'Inkiva Light',
-        value: 'light'
-      },
-      {
-        id: 'window.change-theme-dark',
-        description: 'Inkiva Dark',
-        value: 'dark'
-      },
-      {
-        id: 'window.change-theme-paper',
-        description: 'Inkiva Paper',
-        value: 'paper'
-      }
-    ],
-    executeSubcommand: async(_, theme) => {
-      window.electron.commands.setPreference({ theme })
-    }
-  },
-
-  // --------------------------------------------------------------------------
-  // View
-
+  // 5. View & Navigation (14)
   {
     id: 'view.source-code-mode',
     execute: async() => {
@@ -839,15 +462,21 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'view.typewriter-mode',
+    id: 'view.toggle-split-editor',
     execute: async() => {
-      bus.emit('view:toggle-view-entry', 'typewriter')
+      bus.emit('view:toggle-layout-entry', 'splitEditor')
     }
   },
   {
     id: 'view.focus-mode',
     execute: async() => {
       bus.emit('view:toggle-view-entry', 'focus')
+    }
+  },
+  {
+    id: 'view.typewriter-mode',
+    execute: async() => {
+      bus.emit('view:toggle-view-entry', 'typewriter')
     }
   },
   {
@@ -872,92 +501,6 @@ const commands: CommandDescriptor[] = [
     id: 'view.toggle-statusbar',
     execute: async() => {
       bus.emit('view:toggle-layout-entry', 'showStatusBar')
-    }
-  },
-  // BL-059: writing column width nudging & full/comfort toggle. Deliberately
-  // unassigned by default — users bind their own shortcuts if desired.
-  {
-    id: 'view.widen-editor-column',
-    execute: async() => {
-      bus.emit('editor-width:step', { direction: 1 })
-    }
-  },
-  {
-    id: 'view.narrow-editor-column',
-    execute: async() => {
-      bus.emit('editor-width:step', { direction: -1 })
-    }
-  },
-  {
-    id: 'view.toggle-full-comfort-width',
-    execute: async() => {
-      bus.emit('editor-width:toggle-full')
-    }
-  },
-  {
-    id: 'view.toggle-split-editor',
-    execute: async() => {
-      bus.emit('view:toggle-layout-entry', 'splitEditor')
-    }
-  },
-  {
-    id: 'view.live-links',
-    execute: async() => {
-      bus.emit('live-links:toggle-panel')
-    }
-  },
-  {
-    id: 'view.prompt-runner',
-    execute: async() => {
-      bus.emit('live-links:toggle-prompt-runner')
-    }
-  },
-  {
-    id: 'view.whiteboard-draw',
-    execute: async() => {
-      bus.emit('live-links:open-whiteboard')
-    }
-  },
-  {
-    id: 'view.pin-outline-right',
-    execute: async() => {
-      bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
-    }
-  },
-  {
-    id: 'view.outline-corkboard',
-    execute: async() => {
-      bus.emit('outline-studio:toggle-corkboard')
-    }
-  },
-  {
-    id: 'view.outline-intelligence',
-    execute: async() => {
-      bus.emit('outline-studio:toggle-intelligence')
-    }
-  },
-  {
-    id: 'view.multi-chapter-read',
-    execute: async() => {
-      bus.emit('outline-studio:toggle-multi-read')
-    }
-  },
-  {
-    id: 'view.inline-review',
-    execute: async() => {
-      bus.emit('inline-review:toggle')
-    }
-  },
-  {
-    id: 'view.slideshow-start',
-    execute: async() => {
-      bus.emit('view:slideshow-start', { fromCursor: false })
-    }
-  },
-  {
-    id: 'view.slideshow-from-cursor',
-    execute: async() => {
-      bus.emit('view:slideshow-start', { fromCursor: true })
     }
   },
   {
@@ -997,16 +540,288 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'view.workspace-switcher',
+    id: 'editor.word-goal',
     execute: async() => {
-      bus.emit('viewMorph:open-switcher')
+      bus.emit('word-goal:open')
+    }
+  },
+
+  // --------------------------------------------------------------------------
+  // 6. Theme, Window & Settings (6)
+  {
+    id: 'window.change-theme',
+    subcommands: [
+      { id: 'window.change-theme-light', value: 'light' },
+      { id: 'window.change-theme-dark', value: 'dark' },
+      { id: 'window.change-theme-paper', value: 'paper' }
+    ],
+    executeSubcommand: async(_, theme) => {
+      window.electron.commands.setPreference({ theme })
     }
   },
   {
-    id: 'view.focus-universal-filter',
+    id: 'window.toggle-full-screen',
     execute: async() => {
-      bus.emit('viewMorph:focus-filter')
+      window.electron.windowControl.toggleFullScreen()
     }
+  },
+  {
+    id: 'tabs.cycleForward',
+    execute: async() => {
+      bus.emit('mt::tabs-cycle-right')
+    }
+  },
+  {
+    id: 'file.preferences',
+    execute: async() => {
+      window.electron.commands.openSettings()
+    }
+  },
+  {
+    id: 'docs.markdown-syntax',
+    execute: async() => {
+      window.electron.shell.openExternal(getInkivaDocsUrl('markdown-syntax', getCurrentLanguage()))
+    }
+  },
+  {
+    id: 'file.quit',
+    execute: async() => {
+      window.electron.commands.tryQuit()
+    }
+  }
+]
+
+// Non-palette commands kept executable for menus, shortcuts, and IPC triggers.
+export const nonPaletteCommands: CommandDescriptor[] = [
+  {
+    id: 'file.close-window',
+    execute: async() => {
+      window.electron.commands.closeWindow()
+    }
+  },
+  {
+    id: 'file.import-textbundle',
+    execute: async() => {
+      await window.textBundle?.pickAndImport?.()
+    }
+  },
+  {
+    id: 'file.clip-web-page',
+    execute: async() => {
+      bus.emit('open-web-clipper')
+    }
+  },
+  {
+    id: 'file.encrypt-document',
+    execute: async() => {
+      bus.emit('encryption:open-modal', { mode: 'encrypt' })
+    }
+  },
+  {
+    id: 'file.lock-document',
+    execute: async() => {
+      bus.emit('encryption:lock-now')
+    }
+  },
+  {
+    id: 'file.change-document-password',
+    execute: async() => {
+      bus.emit('encryption:open-modal', { mode: 'change' })
+    }
+  },
+  {
+    id: 'file.remove-document-encryption',
+    execute: async() => {
+      bus.emit('encryption:open-modal', { mode: 'decrypt' })
+    }
+  },
+  {
+    id: 'edit.create-paragraph',
+    execute: async() => {
+      focusEditorAndExecute(() => bus.emit('createParagraph', 'createParagraph'))
+    }
+  },
+  {
+    id: 'edit.transform-text',
+    subcommands: [
+      { id: 'edit.transform-text-uppercase', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'uppercase')) },
+      { id: 'edit.transform-text-lowercase', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'lowercase')) },
+      { id: 'edit.transform-text-title-case', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'title-case')) },
+      { id: 'edit.transform-text-sentence-case', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'sentence-case')) },
+      { id: 'edit.transform-text-merge-lines', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'merge-lines')) },
+      { id: 'edit.transform-text-smart-quotes', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'smart-quotes')) },
+      { id: 'edit.transform-text-cjk-fullwidth', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'cjk-fullwidth')) },
+      { id: 'edit.transform-text-cjk-halfwidth', execute: async() => focusEditorAndExecute(() => bus.emit('editor:transform-text', 'cjk-halfwidth')) }
+    ]
+  },
+  {
+    id: 'paragraph.heading-4',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'heading 4'))
+  },
+  {
+    id: 'paragraph.heading-5',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'heading 5'))
+  },
+  {
+    id: 'paragraph.heading-6',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'heading 6'))
+  },
+  {
+    id: 'paragraph.upgrade-heading',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'upgrade heading'))
+  },
+  {
+    id: 'paragraph.degrade-heading',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'degrade heading'))
+  },
+  {
+    id: 'paragraph.alert-note',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'alert-note'))
+  },
+  {
+    id: 'paragraph.alert-tip',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'alert-tip'))
+  },
+  {
+    id: 'paragraph.alert-important',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'alert-important'))
+  },
+  {
+    id: 'paragraph.alert-warning',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'alert-warning'))
+  },
+  {
+    id: 'paragraph.alert-caution',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'alert-caution'))
+  },
+  {
+    id: 'paragraph.callout-tip',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'callout-tip'))
+  },
+  {
+    id: 'paragraph.html-block',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'html'))
+  },
+  {
+    id: 'paragraph.loose-list-item',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'loose-list-item'))
+  },
+  {
+    id: 'paragraph.reset-paragraph',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'reset-to-paragraph'))
+  },
+  {
+    id: 'paragraph.page-break',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'page-break'))
+  },
+  {
+    id: 'paragraph.front-matter',
+    execute: async() => focusEditorAndExecute(() => bus.emit('paragraph', 'front-matter'))
+  },
+  {
+    id: 'format.underline',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'u'))
+  },
+  {
+    id: 'format.highlight',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'mark'))
+  },
+  {
+    id: 'format.superscript',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'sup'))
+  },
+  {
+    id: 'format.subscript',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'sub'))
+  },
+  {
+    id: 'format.inline-code',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'inline_code'))
+  },
+  {
+    id: 'format.inline-math',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'inline_math'))
+  },
+  {
+    id: 'format.strike',
+    execute: async() => focusEditorAndExecute(() => bus.emit('format', 'del'))
+  },
+  {
+    id: 'window.minimize',
+    execute: async() => window.electron.windowControl.minimize()
+  },
+  {
+    id: 'window.toggle-always-on-top',
+    execute: async() => window.electron.commands.toggleAlwaysOnTop()
+  },
+  {
+    id: 'file.zoom',
+    shortcut: [isOsx ? 'Cmd' : 'Ctrl', 'Scroll'],
+    subcommands: [
+      { id: 'file.zoom-0', description: '62.5%', value: 0.625 },
+      { id: 'file.zoom-1', description: '75%', value: 0.75 },
+      { id: 'file.zoom-2', description: '87.5%', value: 0.875 },
+      { id: 'file.zoom-3', description: '100%', value: 1.0 },
+      { id: 'file.zoom-4', description: '112.5%', value: 1.125 },
+      { id: 'file.zoom-5', description: '125%', value: 1.25 },
+      { id: 'file.zoom-6', description: '137.5%', value: 1.375 },
+      { id: 'file.zoom-7', description: '150%', value: 1.5 },
+      { id: 'file.zoom-8', description: '162.5%', value: 1.625 },
+      { id: 'file.zoom-9', description: '175%', value: 1.75 },
+      { id: 'file.zoom-10', description: '187.5%', value: 1.875 },
+      { id: 'file.zoom-11', description: '200%', value: 2.0 }
+    ],
+    executeSubcommand: async(_, value) => {
+      if (typeof value === 'number') bus.emit('mt::window-zoom', value)
+    }
+  },
+  {
+    id: 'view.widen-editor-column',
+    execute: async() => bus.emit('editor-width:step', { direction: 1 })
+  },
+  {
+    id: 'view.narrow-editor-column',
+    execute: async() => bus.emit('editor-width:step', { direction: -1 })
+  },
+  {
+    id: 'view.toggle-full-comfort-width',
+    execute: async() => bus.emit('editor-width:toggle-full')
+  },
+  {
+    id: 'view.prompt-runner',
+    execute: async() => bus.emit('live-links:toggle-prompt-runner')
+  },
+  {
+    id: 'view.pin-outline-right',
+    execute: async() => bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
+  },
+  {
+    id: 'view.outline-corkboard',
+    execute: async() => bus.emit('outline-studio:toggle-corkboard')
+  },
+  {
+    id: 'view.multi-chapter-read',
+    execute: async() => bus.emit('outline-studio:toggle-multi-read')
+  },
+  {
+    id: 'view.inline-review',
+    execute: async() => bus.emit('inline-review:toggle')
+  },
+  {
+    id: 'view.slideshow-start',
+    execute: async() => bus.emit('view:slideshow-start', { fromCursor: false })
+  },
+  {
+    id: 'view.slideshow-from-cursor',
+    execute: async() => bus.emit('view:slideshow-start', { fromCursor: true })
+  },
+  {
+    id: 'view.workspace-switcher',
+    execute: async() => bus.emit('viewMorph:open-switcher')
+  },
+  {
+    id: 'view.focus-universal-filter',
+    execute: async() => bus.emit('viewMorph:focus-filter')
   },
   {
     id: 'view.morph-table',
@@ -1044,112 +859,37 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'view.export-portable-bundle',
-    execute: async() => {
-      const { useViewMorphStore } = await import('@/store/viewMorph')
-      useViewMorphStore().portableBundleOpen = true
-    }
-  },
-
-  {
     id: 'view.text-direction',
     subcommands: [
-      {
-        id: 'view.text-direction-ltr',
-        description: 'Left to Right',
-        value: 'ltr'
-      },
-      {
-        id: 'view.text-direction-rtl',
-        description: 'Right to Left',
-        value: 'rtl'
-      }
+      { id: 'view.text-direction-ltr', value: 'ltr' },
+      { id: 'view.text-direction-rtl', value: 'rtl' }
     ],
     executeSubcommand: async(_, value) => {
       window.electron.commands.setPreference({ textDirection: value })
     }
   },
-
-  // --------------------------------------------------------------------------
-  // MarkText
-
-  {
-    id: 'file.preferences',
-    execute: async() => {
-      window.electron.commands.openSettings()
-    }
-  },
-  {
-    id: 'file.quit',
-    execute: async() => {
-      window.electron.commands.tryQuit()
-    }
-  },
   {
     id: 'docs.user-guide',
-    execute: async() => {
-      window.electron.shell.openExternal(getInkivaDocsUrl('basics', getCurrentLanguage()))
-    }
-  },
-  {
-    id: 'docs.markdown-syntax',
-    execute: async() => {
-      window.electron.shell.openExternal(getInkivaDocsUrl('markdown-syntax', getCurrentLanguage()))
-    }
-  },
-
-  // --------------------------------------------------------------------------
-  // Misc
-
-  {
-    id: 'tabs.cycleForward',
-    execute: async() => {
-      bus.emit('mt::tabs-cycle-right')
-    }
+    execute: async() => window.electron.shell.openExternal(getInkivaDocsUrl('basics', getCurrentLanguage()))
   },
   {
     id: 'tabs.cycleBackward',
-    execute: async() => {
-      bus.emit('mt::tabs-cycle-left')
-    }
+    execute: async() => bus.emit('mt::tabs-cycle-left')
   },
   {
     id: 'sidebar.toggle-hidden-files',
-    execute: async() => {
-      bus.emit('SIDEBAR::toggle-hidden-files')
-    }
-  },
-  {
-    id: 'editor.word-goal',
-    execute: async() => {
-      bus.emit('word-goal:open')
-    }
-  },
-  {
-    id: 'onboarding.start-sandbox',
-    execute: async() => {
-      bus.emit('onboarding:start-sandbox')
-    }
+    execute: async() => bus.emit('SIDEBAR::toggle-hidden-files')
   },
   {
     id: 'onboarding.shortcut-cheatsheet',
     execute: async() => {
-      bus.emit('onboarding:open-cheatsheet')
-    }
-  },
-  {
-    id: 'onboarding.whats-new',
-    execute: async() => {
-      bus.emit('onboarding:open-whats-new')
+      window.electron.commands.openSettings('keybindings')
     }
   }
 ]
 
-// --------------------------------------------------------------------------
-// etc
-
 if (isOsx) {
-  commands.push({
+  nonPaletteCommands.push({
     id: 'edit.screenshot',
     execute: async() => {
       window.electron.commands.makeScreenshot()
@@ -1158,7 +898,7 @@ if (isOsx) {
 }
 
 if (!isLinux) {
-  commands.push(
+  nonPaletteCommands.push(
     {
       id: 'cli.install',
       execute: async() => {
@@ -1187,35 +927,37 @@ if (!isLinux) {
   )
 }
 
-// Function to get commands with updated descriptions
-export const getCommandsWithDescriptions = async(): Promise<CommandDescriptor[]> => {
-  // Update descriptions for all commands
-  const updateDescriptions = (commandList: Array<CommandDescriptor | CommandSubcommand>): void => {
-    for (const item of commandList) {
-      const { id } = item
-      const subcommands = (item as CommandDescriptor).subcommands
-      // Always update description for commands with ID, regardless of existing description
-      if (id) {
-        item.description = getCommandDescriptionById(id)
-      }
+export const CORE_PALETTE_COMMAND_IDS: ReadonlySet<string> = new Set(
+  commands.map((command) => command.id)
+)
 
-      // Also update other subcommands descriptions
-      if (subcommands && Array.isArray(subcommands)) {
-        updateDescriptions(subcommands)
+const updateCommandDescriptions = (commandList: Array<CommandDescriptor | CommandSubcommand>): void => {
+  for (const item of commandList) {
+    const { id } = item
+    const subcommands = (item as CommandDescriptor).subcommands
+    if (id) {
+      const translated = getCommandDescriptionById(id)
+      if (translated !== id || !item.description) {
+        item.description = translated
       }
     }
+    if (subcommands) {
+      updateCommandDescriptions(subcommands)
+    }
   }
-
-  updateDescriptions(commands)
-  return commands
 }
 
-// Complete all command descriptions for initial load.
-for (const item of commands) {
-  const { id, description } = item
-  if (id && !description) {
-    item.description = getCommandDescriptionById(id)
-  }
+export const getAllExecutableCommandsWithDescriptions = async(): Promise<CommandDescriptor[]> => {
+  updateCommandDescriptions(commands)
+  updateCommandDescriptions(nonPaletteCommands)
+  return [...commands, ...nonPaletteCommands]
+}
+
+// Function to get palette commands with updated descriptions
+export const getCommandsWithDescriptions = async(): Promise<CommandDescriptor[]> => {
+  updateCommandDescriptions(commands)
+  updateCommandDescriptions(nonPaletteCommands)
+  return commands
 }
 
 export default commands

@@ -298,6 +298,25 @@
       "selectOption": "옵션 선택",
       "searchFileToOpen": "열 파일 검색",
       "selectLanguage": "언어 선택"
+    },
+    "noRecent": "No recently used commands",
+    "currentOptionSuffix": " (current)",
+    "gotoLineHint": "Type :line to jump to a line (e.g. :42)",
+    "gotoLineResult": "Go to Line {line}",
+    "gotoLineColumnResult": "Go to Line {line}, Column {column}",
+    "filters": {
+      "all": "All Commands",
+      "recent": "Recent"
+    },
+    "categories": {
+      "file": "File",
+      "export": "Export",
+      "edit": "Edit",
+      "paragraph": "Paragraph",
+      "format": "Format",
+      "view": "View",
+      "settings": "Settings",
+      "navigation": "Navigation"
     }
   },
   "exportSettings": {
@@ -418,7 +437,8 @@
     "unpin": "고정 해제",
     "remove": "제거",
     "missingAction": "최근 항목은 그대로 유지됩니다. 최근 문서에서 제거할까요?",
-    "clear": "지우기"
+    "clear": "지우기",
+    "keybindingsHint": "Keyboard Shortcuts"
   },
   "import": {
     "title": "가져오기 또는 열기",
@@ -969,7 +989,12 @@
       "exportFileTextBundle": "TextBundle (.textbundle)(으)로 내보내기",
       "exportFileTextPack": "TextPack (.textpack)(으)로 내보내기",
       "exportFileTypstPdf": "PDF (Typst)로 내보내기",
-      "deliveryHub": "파일: 딜리버리 허브 열기…"
+      "quickExportPdf": "Quick Export PDF",
+      "exportFileHtml": "Export as HTML",
+      "exportFileLongPng": "Export as Long PNG",
+      "localHistory": "Local History",
+      "lineEndingCrlf": "Carriage Return and Line Feed (CRLF)",
+      "lineEndingLf": "Line Feed (LF)"
     },
     "edit": {
       "undo": "실행 취소",
@@ -1061,12 +1086,13 @@
       "narrowEditorColumn": "집필 열 너비 좁히기",
       "toggleFullComfortWidth": "전체 너비 / 쾌적 너비 전환",
       "outlineCorkboard": "보기: 개요 코르크보드",
-      "outlineIntelligence": "보기: 개요 인텔리전스",
       "multiChapterRead": "보기: 여러 장 연속 읽기",
-      "liveLinks": "보기: 라이브 링크 워크벤치",
       "promptRunner": "보기: Prompt 변수 실행기",
-      "whiteboardDraw": "보기: 벡터 화이트보드 열기",
-      "inlineReview": "Toggle Inline Review Bar"
+      "inlineReview": "Toggle Inline Review Bar",
+      "splitEditor": "Split Editor",
+      "styleLinter": "Style & Lint Check",
+      "textDirectionLtr": "Left to Right",
+      "textDirectionRtl": "Right to Left"
     },
     "tabs": {
       "cycleForward": "앞으로 순환",

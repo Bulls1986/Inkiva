@@ -173,7 +173,7 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
     }
   })
 
-  test('UX-71-02: Overlay sidebar stays above tabs and closes on backdrop or Esc; <260px sidebar uses centered icons with tooltip', async() => {
+  test('UX-71-02: Overlay sidebar stays above tabs and closes on backdrop or Esc; >=220px 3-tab sidebar keeps icon + text visible at 768px', async() => {
     let launched: Awaited<ReturnType<typeof launchWithMarkdown>> | null = null
     try {
       launched = await launchWithMarkdown('# Sidebar Narrow Window\n\nBody text.\n', {
@@ -183,29 +183,20 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
       await waitForMenuReady(app)
       await showSidebarPanel(app, page, 'files')
 
-      // 1) Compact icon nav at 768px (sidebar auto-clamped to 240px < 260px).
+      // 1) At 768px (sidebar clamped to 240px >= 220px), 3-tab sidebar keeps labels visible.
       await app.evaluate(({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows()[0]
         if (!win) throw new Error('No editor BrowserWindow found')
         win.setSize(768, 800)
       })
       await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(768)
-      await expect(page.locator('.side-bar')).toHaveClass(/side-bar--compact-nav/)
+      await expect(page.locator('.side-bar')).not.toHaveClass(/side-bar--compact-nav/)
 
       const labelDisplay = await page
         .locator('.side-bar .sidebar-nav-button > span')
         .first()
         .evaluate((el) => getComputedStyle(el).display)
-      expect(labelDisplay).toBe('none')
-
-      const firstBtn = page.locator('[data-testid="sidebar-panel-button"]').first()
-      await page.locator('.editor-component').click()
-      await firstBtn.hover()
-      await expect(page.locator('.el-popper').filter({ hasText: /文件|Files/ }).first()).toBeVisible({ timeout: 5000 })
-      await page.locator('.editor-component').click()
-      await expect(page.locator('.el-popper').filter({ hasText: /文件|Files/ })).toBeHidden({ timeout: 5000 })
-      await firstBtn.focus()
-      await expect(page.locator('.el-popper').filter({ hasText: /文件|Files/ }).first()).toBeVisible({ timeout: 5000 })
+      expect(labelDisplay).not.toBe('none')
 
       // 2) Overlay mode at 550px stays above document tabs and closes via backdrop click and Escape.
       await app.evaluate(({ BrowserWindow }) => {
