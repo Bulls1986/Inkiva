@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
-import { clickMenuById, launchWithMarkdown, waitForMenuReady } from './helpers'
+import { clickMenuById, launchWithMarkdown, setUserPreferences, waitForMenuReady } from './helpers'
 
 const resizeViewport = async(
   app: ElectronApplication,
@@ -65,6 +65,9 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
     expect(statusBarBox?.height).toBeLessThanOrEqual(26.5)
 
     const pill = page.locator('[data-testid="statusbar-spellcheck-pill"]')
+    await expect(pill).toBeHidden()
+
+    await setUserPreferences(page, { spellcheckerEnabled: true })
     await expect(pill).toBeVisible()
     await expect(pill).toContainText('ABC')
 
@@ -94,10 +97,12 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
     expect(popoverGeom?.right ?? 9999).toBeLessThanOrEqual(popoverGeom?.innerWidth ?? 0)
 
     const masterSwitch = page.locator('[data-testid="spellcheck-popover-toggle"]')
+    await expect(masterSwitch).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('.mu-editor, [spellcheck]').first()).toHaveAttribute('spellcheck', 'true')
+    await masterSwitch.click()
     await expect(masterSwitch).toHaveAttribute('aria-checked', 'false')
     await masterSwitch.click()
     await expect(masterSwitch).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('.mu-editor, [spellcheck]').first()).toHaveAttribute('spellcheck', 'true')
 
     if (process.platform !== 'darwin') {
       await expect(page.locator('[data-testid="spellcheck-popover-windows"]')).toBeVisible()
@@ -225,19 +230,19 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
     await resizeViewport(app, page, 1199, 800)
     await expect(rightOutline).toHaveCount(0)
 
-    // 591px: non-overlay single sidebar, EOL hidden cleanly beside ABC pill
+    // 591px: non-overlay single sidebar, ABC pill visible (when enabled); EOL is inside WordGoalPopover
     await resizeViewport(app, page, 591, 760)
     await expect(rightOutline).toHaveCount(0)
     await expect(sideBar).not.toHaveClass(/side-bar--overlay/)
     await expect(page.locator('[data-testid="statusbar-spellcheck-pill"]')).toBeVisible()
-    await expect(page.locator('[data-testid="statusbar-eol"]')).toBeHidden()
+    await expect(page.locator('[data-testid="statusbar-eol"]')).toHaveCount(0)
 
-    // 590px: v0.7.1 overlay mode, hidden statusbar spellcheck pill, standard EOL preserved
+    // 590px: v0.7.1 overlay mode, hidden statusbar spellcheck pill
     await resizeViewport(app, page, 590, 760)
     await expect(rightOutline).toHaveCount(0)
     await expect(sideBar).toHaveClass(/side-bar--overlay/)
     await expect(page.locator('[data-testid="statusbar-spellcheck-pill"]')).toBeHidden()
-    await expect(page.locator('[data-testid="statusbar-eol"]')).toBeVisible()
+    await expect(page.locator('[data-testid="statusbar-eol"]')).toHaveCount(0)
 
     // Resize back to 1440px: remembered pinOutlineRight automatically restores dual sidebar!
     await resizeViewport(app, page, 1440, 860)

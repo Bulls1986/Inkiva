@@ -206,7 +206,7 @@ class Table extends Parent {
                 const cellRect = cellEl.getBoundingClientRect();
                 const cellLeft = cellRect.left - domRect.left + domNode.scrollLeft;
                 const cellTop = cellRect.top - domRect.top + domNode.scrollTop;
-                sortBtn.style.left = `${cellLeft + cellRect.width - 22}px`;
+                sortBtn.style.left = `${cellLeft + cellRect.width - 24}px`;
                 sortBtn.style.top = `${cellTop + (cellRect.height - 18) / 2}px`;
             },
             { signal },

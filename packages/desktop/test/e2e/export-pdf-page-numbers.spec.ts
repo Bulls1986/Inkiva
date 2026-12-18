@@ -216,7 +216,7 @@ const waitForExportReady = async(page: Page): Promise<void> => {
 const openFromMenu = async(app: ElectronApplication, page: Page): Promise<void> => {
   await waitForExportReady(page)
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-  await page.locator('[data-testid="pdf-preview-generate"]').waitFor({
+  await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({
     state: 'visible',
     timeout: 15000
   })
@@ -596,7 +596,7 @@ test.describe('P5 page numbers in the saved PDF', () => {
       await page.locator('[data-testid="pdf-preview-cancel"]').click()
 
       await sendIpcToRenderer(app, 'mt::export-again')
-      await page.locator('[data-testid="pdf-preview-generate"]').waitFor({
+      await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({
         state: 'visible',
         timeout: 15000
       })

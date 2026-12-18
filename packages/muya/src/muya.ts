@@ -643,6 +643,13 @@ export class Muya {
             this.setReadOnly(Boolean(options.readOnly));
         }
 
+        if ('hideFrontmatter' in options && options.hideFrontmatter) {
+            const currentAnchor = this.editor.selection.getSelection()?.anchor.block
+                ?? this.editor.selection.anchorBlock;
+            if (currentAnchor?.outMostBlock?.blockName === 'frontmatter')
+                this.focus();
+        }
+
         applyAppearance(this.domNode, options);
 
         if (!forceRender)
@@ -1607,19 +1614,36 @@ export class Muya {
         if (anchorBlock == null || !anchorBlock.isContent())
             return;
 
-        if (anchorBlock === focusBlock || focusBlock == null) {
-            const begin = Math.min(anchor.offset, focus.offset);
-            const last = Math.max(anchor.offset, focus.offset);
-            anchorBlock.setCursor(begin, last, true);
+        const resolvedFocusBlock = focusBlock && (!this.options.hideFrontmatter || focusBlock.outMostBlock?.blockName !== 'frontmatter')
+            ? focusBlock
+            : null;
+        let resolvedAnchorBlock = anchorBlock;
+        let resolvedAnchorOffset = anchor.offset;
+        if (this.options.hideFrontmatter && anchorBlock.outMostBlock?.blockName === 'frontmatter') {
+            const visibleStart = scrollPage.firstVisibleContentInDescendant();
+            if (!visibleStart)
+                return;
+            if (anchorBlock === focusBlock || resolvedFocusBlock == null) {
+                visibleStart.setCursor(0, 0, true);
+                return;
+            }
+            resolvedAnchorBlock = visibleStart;
+            resolvedAnchorOffset = 0;
+        }
+
+        if (resolvedAnchorBlock === resolvedFocusBlock || resolvedFocusBlock == null) {
+            const begin = Math.min(resolvedAnchorOffset, focus.offset);
+            const last = Math.max(resolvedAnchorOffset, focus.offset);
+            resolvedAnchorBlock.setCursor(begin, last, true);
             return;
         }
 
-        if (!focusBlock.isContent())
+        if (!resolvedFocusBlock.isContent())
             return;
 
         this.editor.selection.setSelection(
-            { offset: anchor.offset, block: anchorBlock, path: anchorBlock.path },
-            { offset: focus.offset, block: focusBlock, path: focusBlock.path },
+            { offset: resolvedAnchorOffset, block: resolvedAnchorBlock, path: resolvedAnchorBlock.path },
+            { offset: focus.offset, block: resolvedFocusBlock, path: resolvedFocusBlock.path },
         );
     }
 

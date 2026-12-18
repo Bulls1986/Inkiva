@@ -50,11 +50,11 @@ test.describe('PDF preview resource validity', () => {
       )
       await stubSaveDialog(app, out)
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-      await page.locator('[data-testid="pdf-preview-generate"]').waitFor({
+      await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({
         state: 'visible',
         timeout: 10000
       })
-      await page.locator('[data-testid="pdf-preview-generate"]').click()
+      await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().click()
 
       await expect.poll(async() => readStatus(page), { timeout: 60000 }).toMatch(/^(ready|failed)$/)
       expect(await readStatus(page)).toBe('ready')

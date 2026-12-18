@@ -6,7 +6,7 @@
   >
     <div class="statusbar-left">
       <button
-        v-if="currentFile"
+        v-if="currentFile && (isReadOnly || isOsReadOnlyInMemory)"
         type="button"
         class="statusbar-pill statusbar-readonly-pill"
         :class="{
@@ -82,19 +82,19 @@
         </button>
       </div>
       <button
-        v-if="sourceCode || isPlainTextDocument"
+        v-if="isPlainTextDocument"
         type="button"
         class="statusbar-pill statusbar-source-exit"
         data-testid="statusbar-source-exit"
         :disabled="isPlainTextDocument"
-        :title="isPlainTextDocument ? t('statusBar.plainTextTooltip') : t('statusBar.sourceTooltip')"
+        :title="t('statusBar.plainTextTooltip')"
         @click="exitSourceMode"
       >
         <span
           class="statusbar-source-dot"
           aria-hidden="true"
         />
-        <span>{{ isPlainTextDocument ? t('statusBar.plainTextMode') : t('statusBar.sourceModeExit') }}</span>
+        <span>{{ t('statusBar.plainTextMode') }}</span>
       </button>
       <button
         v-if="showGitStatusPill"
@@ -136,20 +136,6 @@
         :title="t('authorship.capsuleTooltip')"
         @click="toggleAuthorshipDrawer"
       >
-        <span class="authorship-mini-bar" aria-hidden="true">
-          <span
-            class="authorship-mini-seg is-human"
-            :style="{ width: `${authorshipSummary.humanPct}%` }"
-          />
-          <span
-            class="authorship-mini-seg is-ai"
-            :style="{ width: `${authorshipSummary.aiPct}%` }"
-          />
-          <span
-            class="authorship-mini-seg is-paste"
-            :style="{ width: `${authorshipSummary.pastePct}%` }"
-          />
-        </span>
         <span class="statusbar-authorship-text">{{ authorshipCapsuleLabel }}</span>
       </button>
 
@@ -182,7 +168,7 @@
       </button>
 
       <button
-        v-if="currentFile"
+        v-if="currentFile && (preflightErrorCount > 0 || preflightWarningCount > 0 || preflightDrawerOpen)"
         type="button"
         class="statusbar-pill statusbar-preflight-pill tabular-nums"
         :class="[preflightHealthClass, { 'is-active': preflightDrawerOpen }]"
@@ -206,11 +192,14 @@
         type="button"
         class="statusbar-item statusbar-word-count tabular-nums"
         data-testid="statusbar-word-count"
+        :aria-expanded="wordGoalPopoverOpen"
+        :aria-haspopup="true"
         :title="wordCountTooltip"
-        @click="cycleCounterMode"
+        @click="toggleWordGoalPopover"
         @contextmenu.prevent="openWordGoalPopover"
       >
-        {{ formattedWordCount }}
+        <span class="word-count-full">{{ formattedWordCount }}</span>
+        <span class="word-count-compact">{{ formattedCompactWordCount }}</span>
       </button>
 
       <button
@@ -250,28 +239,6 @@
         <span class="word-goal-detail">
           ({{ wordGoalProgress.current.toLocaleString() }}/{{ wordGoalProgress.target.toLocaleString() }})
         </span>
-      </button>
-
-      <button
-        v-if="currentFile"
-        type="button"
-        class="statusbar-item statusbar-token-count tabular-nums"
-        data-testid="statusbar-token-count"
-        :title="t('statusBar.tokenTooltip')"
-        @click="copyPathLineRef"
-      >
-        {{ copiedPathRef ? t('statusBar.tokenCopied') : formattedTokenCount }}
-      </button>
-
-      <button
-        v-if="currentFile"
-        type="button"
-        class="statusbar-item statusbar-eol tabular-nums"
-        data-testid="statusbar-eol"
-        :title="t('statusBar.lineEndingLabel', { eol: lineEndingLabel })"
-        @click="toggleLineEnding"
-      >
-        {{ lineEndingLabel }}
       </button>
 
       <div
@@ -318,6 +285,7 @@
       </div>
 
       <div
+        v-if="spellcheckerEnabled || spellPopoverOpen"
         ref="spellWrapRef"
         class="statusbar-spellcheck-wrap"
       >
@@ -427,8 +395,14 @@
     <WordGoalPopover
       v-if="wordGoalPopoverOpen"
       :current-goal="activeWordGoal"
+      :word-count="wordCount ?? null"
+      :token-label="currentFile ? formattedTokenCount : ''"
+      :line-ending="currentFile ? lineEndingLabel : ''"
+      :copied-path-ref="copiedPathRef"
       @save="handleSaveWordGoal"
       @clear="handleClearWordGoal"
+      @copy-token-ref="copyPathLineRef"
+      @toggle-eol="toggleLineEnding"
       @close="wordGoalStore.closePopover()"
     />
   </footer>
@@ -462,8 +436,6 @@ import { getLanguageName } from '@/spellchecker/languageMap'
 import UpdateStatusBar from '@/components/updater/UpdateStatusBar.vue'
 
 const WordGoalPopover = defineAsyncComponent(() => import('./WordGoalPopover.vue'))
-
-type CounterMode = 'summary' | 'word' | 'character' | 'paragraph'
 
 interface DictionaryItem {
   code: string
@@ -586,9 +558,6 @@ const {
   spellcheckerLanguages,
   blockRemoteImages
 } = storeToRefs(preferencesStore)
-
-const counterMode = ref<CounterMode>('summary')
-const COUNTER_MODES: readonly CounterMode[] = ['summary', 'word', 'character', 'paragraph']
 
 const spellWrapRef = ref<HTMLElement | null>(null)
 const spellPopoverOpen = ref(false)
@@ -917,19 +886,22 @@ const lineEndingLabel = computed(() =>
 const formattedWordCount = computed(() => {
   const counts = wordCount.value
   if (!counts) return ''
-  switch (counterMode.value) {
-    case 'word':
-      return `${counts.word} ${t('menu.counter.words')}`
-    case 'character':
-      return `${counts.character} ${t('menu.counter.characters')}`
-    case 'paragraph':
-      return `${counts.paragraph} ${t('menu.counter.paragraphs')}`
-    default:
-      return t('statusBar.wordCountSummary', {
-        words: counts.word,
-        chars: counts.character
-      })
+  if (counts.word === 0) {
+    return `${counts.character} ${t('menu.counter.characters')}`
   }
+  return t('statusBar.wordCountSummary', {
+    words: counts.word,
+    chars: counts.character
+  })
+})
+
+const formattedCompactWordCount = computed(() => {
+  const counts = wordCount.value
+  if (!counts) return ''
+  if (counts.word === 0) {
+    return `${counts.character} ${t('menu.counter.characters')}`
+  }
+  return `${counts.word} ${t('menu.counter.words')}`
 })
 
 const wordCountTooltip = computed(() => {
@@ -937,11 +909,6 @@ const wordCountTooltip = computed(() => {
   if (!counts) return ''
   return `${t('menu.counter.words')}: ${counts.word} · ${t('menu.counter.characters')}: ${counts.character} · ${t('menu.counter.paragraphs')}: ${counts.paragraph}`
 })
-
-const cycleCounterMode = (): void => {
-  const nextIndex = (COUNTER_MODES.indexOf(counterMode.value) + 1) % COUNTER_MODES.length
-  counterMode.value = COUNTER_MODES[nextIndex] ?? 'summary'
-}
 
 const toggleLineEnding = (): void => {
   const nextEnding = currentFile.value?.lineEnding === 'crlf' ? 'lf' : 'crlf'
@@ -1080,7 +1047,12 @@ const {
 } = storeToRefs(authorshipStore)
 
 const showAuthorshipPill = computed(
-  () => Boolean(currentFile.value) && !currentFile.value?.isEncrypted && authorshipSummary.value.totalChars > 0
+  () =>
+    Boolean(currentFile.value) &&
+    !currentFile.value?.isEncrypted &&
+    (authorshipSummary.value.aiPct > 0 ||
+      authorshipSummary.value.pastePct > 0 ||
+      authorshipDrawerOpen.value)
 )
 
 const authorshipCapsuleLabel = computed(() =>
@@ -1703,7 +1675,21 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 590px) {
+.word-count-compact {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .word-count-full {
+    display: none;
+  }
+
+  .word-count-compact {
+    display: inline;
+  }
+}
+
+@media (max-width: 600px) {
   .editor-statusbar {
     padding: 0 8px;
     gap: 4px;
@@ -1714,19 +1700,24 @@ onBeforeUnmount(() => {
     gap: 4px;
   }
 
+  .statusbar-left > *:nth-child(n + 2) {
+    display: none;
+  }
+
   .statusbar-item,
   .statusbar-mode-pill,
   .statusbar-pill {
     padding: 0 5px;
   }
 
-  .statusbar-spellcheck-wrap {
+  .statusbar-mode-focus,
+  .statusbar-mode-typewriter {
     display: none;
   }
 }
 
-@media (min-width: 591px) and (max-width: 760px) {
-  .statusbar-eol {
+@media (max-width: 590px) {
+  .statusbar-spellcheck-wrap {
     display: none;
   }
 }

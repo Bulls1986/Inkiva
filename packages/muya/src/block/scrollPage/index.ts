@@ -2509,6 +2509,29 @@ export class ScrollPage extends Parent implements IDocumentSurface {
     }
 
     /**
+     * First content the user can actually focus / navigate into.
+     *
+     * When `muya.options.hideFrontmatter` is active (Desktop hides `pre.mu-frontmatter`
+     * in favor of `FrontmatterPropertyBar`), skip leading `frontmatter` blocks so
+     * initial focus and `Ctrl/Cmd+Home` land on the first visible body block.
+     */
+    firstVisibleContentInDescendant(): Content | null {
+        const hideFrontmatter = Boolean(this.muya.options.hideFrontmatter);
+        for (const child of this.children.iterator()) {
+            if (!child?.isParent())
+                continue;
+            if (hideFrontmatter && child.blockName === 'frontmatter')
+                continue;
+            const content = child.firstContentInDescendant();
+            if (content)
+                return content;
+        }
+        if (hideFrontmatter)
+            return null;
+        return this.firstContentInDescendant();
+    }
+
+    /**
      * Last content the user can actually reach.
      *
      * A collapsed section hides the blocks after its heading, so the tree-wide
@@ -2522,6 +2545,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         if (this._headingStructureDirty)
             this._refreshHeadingSections();
 
+        const hideFrontmatter = Boolean(this.muya.options.hideFrontmatter);
         let lastVisible: Parent | null = null;
         let index = this.children.length - 1;
         while (index >= 0) {
@@ -2535,6 +2559,8 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             if (!child?.isParent())
                 continue;
             const candidate = child as Parent;
+            if (hideFrontmatter && candidate.blockName === 'frontmatter')
+                continue;
             if (!lastVisible)
                 lastVisible = candidate;
             const content = candidate.lastContentInDescendant();
@@ -2549,8 +2575,11 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                 return content;
         }
 
-        if (!lastVisible)
-            return this.lastContentInDescendant();
+        if (!lastVisible) {
+            return hideFrontmatter
+                ? null
+                : this.lastContentInDescendant();
+        }
         return lastVisible.lastContentInDescendant();
     }
 

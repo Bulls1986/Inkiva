@@ -93,6 +93,8 @@ function swapSiblingBlock(
         : block.next;
     if (!targetSibling)
         return false;
+    if (content.muya.options.hideFrontmatter && targetSibling.blockName === 'frontmatter')
+        return false;
 
     const cursor = content.getCursor();
     const startOffset = cursor ? cursor.start.offset : 0;

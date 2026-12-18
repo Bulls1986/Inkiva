@@ -122,8 +122,8 @@ test('footer reservation: system print (.print-container) overrides printService
 
     const pages = await measurePdf(out, {
       expectFooter: true,
-      leftMarginMm: 15,
-      rightMarginMm: 15
+      leftMarginMm: 20,
+      rightMarginMm: 20
     })
     const gaps = pages.map((p) => p.gap).filter((g): g is number => g !== null)
     const below1pt = pages.filter((p) => p.gap !== null && p.gap < 1).length

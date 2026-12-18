@@ -11,14 +11,32 @@
       >
         {{ stageMetaText }}
       </span>
-      <button
-        type="button"
-        class="preview-jump-link"
-        data-testid="pdf-jump-settings"
-        @click="$emit('jumpToSettings')"
-      >
-        {{ t('exportSettings.viewSettings') }}
-      </button>
+      <div class="preview-stage-actions">
+        <button
+          type="button"
+          class="preview-stage-refresh-btn"
+          :data-testid="hasPreviewButton ? 'pdf-preview-regenerate' : 'pdf-preview-generate'"
+          :data-primary="state.status === 'stale' ? 'true' : 'false'"
+          :disabled="!canGenerate"
+          @click="$emit('generatePreview')"
+        >
+          {{
+            state.status === 'failed'
+              ? t('exportSettings.retryPreview')
+              : hasPreviewButton
+                ? t('exportSettings.refreshPreview')
+                : t('exportSettings.generatePreview')
+          }}
+        </button>
+        <button
+          type="button"
+          class="preview-jump-link"
+          data-testid="pdf-jump-settings"
+          @click="$emit('jumpToSettings')"
+        >
+          {{ t('exportSettings.viewSettings') }}
+        </button>
+      </div>
     </div>
 
     <div
@@ -48,7 +66,18 @@
         v-if="!showCanvas"
         class="preview-placeholder"
       >
-        {{ placeholderText }}
+        <div
+          v-if="state.status === 'generating'"
+          class="preview-skeleton-page"
+          aria-hidden="true"
+        >
+          <span class="preview-skeleton-line is-title" />
+          <span class="preview-skeleton-line" />
+          <span class="preview-skeleton-line is-medium" />
+          <span class="preview-skeleton-line" />
+          <span class="preview-skeleton-line is-short" />
+        </div>
+        <span>{{ placeholderText }}</span>
       </div>
     </div>
 
@@ -159,9 +188,19 @@ import { useI18n } from 'vue-i18n'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
 import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
 
+withDefaults(
+  defineProps<{
+    canGenerate?: boolean
+  }>(),
+  {
+    canGenerate: true
+  }
+)
+
 defineEmits<{
   jumpToSettings: []
   locateEditor: [item: PdfPreviewMissingImageSummary]
+  generatePreview: []
 }>()
 
 const { t } = useI18n()
@@ -171,6 +210,9 @@ const surfaceRef = ref<HTMLDivElement | null>(null)
 const isMissingListExpanded = ref(true)
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
+const hasPreviewButton = computed(
+  () => Boolean(state.previewId) || state.pageCount > 0 || state.status === 'generating'
+)
 const isBusy = computed(() => state.status === 'generating' || state.status === 'saving')
 
 const showCanvas = computed(
@@ -410,6 +452,49 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+.preview-stage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.preview-stage-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-editor);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) ease,
+    border-color var(--motion-fast, 120ms) ease,
+    color var(--motion-fast, 120ms) ease;
+}
+
+.preview-stage-refresh-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+
+.preview-stage-refresh-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.preview-stage-refresh-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .preview-jump-link {
   display: none;
   flex-shrink: 0;
@@ -512,10 +597,62 @@ onBeforeUnmount(() => {
 }
 
 .preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   color: var(--text-tertiary);
   font-size: 13px;
   text-align: center;
   padding: 16px;
+}
+
+.preview-skeleton-page {
+  width: 124px;
+  padding: 14px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-editor);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-skeleton-line {
+  display: block;
+  height: 6px;
+  width: 100%;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  animation: preview-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+.preview-skeleton-line.is-title {
+  width: 62%;
+  height: 8px;
+}
+
+.preview-skeleton-line.is-medium {
+  width: 82%;
+}
+
+.preview-skeleton-line.is-short {
+  width: 54%;
+}
+
+@keyframes preview-skeleton-pulse {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-skeleton-line {
+    animation: none;
+  }
 }
 
 .preview-missing-banner {
@@ -694,7 +831,50 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 760px) {
-  .preview-jump-link {
+  .preview-stage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.preview-stage-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-editor);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) ease,
+    border-color var(--motion-fast, 120ms) ease,
+    color var(--motion-fast, 120ms) ease;
+}
+
+.preview-stage-refresh-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+
+.preview-stage-refresh-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.preview-stage-refresh-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.preview-jump-link {
     display: inline-flex;
     align-items: center;
   }

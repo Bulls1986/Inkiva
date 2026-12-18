@@ -129,13 +129,19 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
           expect(pageText).toContain('Right margin')
         }
 
-        // Footer status exposes role="status" and a single primary action in idle state.
+        // Footer status exposes role="status" and Save PDF is the sole primary CTA.
         await expect(page.locator('.print-settings-dialog [role="status"]')).toBeVisible()
-        await expect(page.locator('.print-settings-dialog [data-testid="pdf-preview-generate"]')).toHaveAttribute(
+        await expect(
+          page
+            .locator(
+              '.print-settings-dialog [data-testid="pdf-preview-generate"], .print-settings-dialog [data-testid="pdf-preview-regenerate"]'
+            )
+            .first()
+        ).toHaveAttribute('data-primary', 'false')
+        await expect(page.locator('.print-settings-dialog [data-testid="pdf-preview-save"]')).toHaveAttribute(
           'data-primary',
           'true'
         )
-        await expect(page.locator('.print-settings-dialog [data-testid="pdf-preview-save"]')).toBeDisabled()
 
         await page.locator('[data-testid="pdf-preview-cancel"]').click()
         await expect(page.locator('.print-settings-dialog .el-dialog')).toBeHidden()

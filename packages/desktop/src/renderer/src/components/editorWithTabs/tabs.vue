@@ -68,66 +68,91 @@
       </ul>
     </div>
     <div
-      v-if="tabs.length > 0"
+      v-if="tabs.length > 0 && splitEditor"
       class="split-controls-capsule"
       data-testid="split-controls-capsule"
     >
-      <template v-if="splitEditor">
-        <button
-          type="button"
-          class="split-capsule-btn"
-          :class="{ 'is-active': splitMode === 'wysiwyg-source' }"
-          data-testid="split-mode-wysiwyg-source"
-          :disabled="isWysiwygSourceDisabled"
-          :aria-pressed="splitMode === 'wysiwyg-source'"
-          @click.stop="setSplitMode('wysiwyg-source')"
-        >
-          {{ t('split.modeWysiwygSource') }}
-        </button>
-        <button
-          type="button"
-          class="split-capsule-btn"
-          :class="{ 'is-active': splitMode === 'dual-document' }"
-          data-testid="split-mode-dual-document"
-          :aria-pressed="splitMode === 'dual-document'"
-          @click.stop="setSplitMode('dual-document')"
-        >
-          {{ t('split.modeDualDocument') }}
-        </button>
-        <button
-          v-if="splitMode === 'wysiwyg-source'"
-          type="button"
-          class="split-capsule-btn"
-          :class="{ 'is-active': splitSyncScroll }"
-          data-testid="split-sync-scroll-toggle"
-          :aria-pressed="splitSyncScroll"
-          :title="t('split.syncScroll')"
-          @click.stop="toggleSyncScroll"
-        >
-          {{ splitSyncScroll ? '🔒' : '🔓' }} {{ t('split.syncScroll') }}
-        </button>
-        <button
-          type="button"
-          class="split-capsule-close"
-          data-testid="split-close-button"
-          :aria-label="t('split.closeSplit')"
-          :title="t('split.closeSplit')"
-          @click.stop="closeSplit"
-        >
-          ×
-        </button>
-      </template>
       <button
-        v-else
         type="button"
         class="split-capsule-btn"
-        data-testid="split-open-button"
-        :title="t('split.openSplit')"
-        @click.stop="openSplit"
+        :class="{ 'is-active': splitMode === 'wysiwyg-source' }"
+        data-testid="split-mode-wysiwyg-source"
+        :disabled="isWysiwygSourceDisabled"
+        :aria-pressed="splitMode === 'wysiwyg-source'"
+        @click.stop="setSplitMode('wysiwyg-source')"
       >
-        {{ t('split.openSplit') }}
+        {{ t('split.modeWysiwygSource') }}
+      </button>
+      <button
+        type="button"
+        class="split-capsule-btn"
+        :class="{ 'is-active': splitMode === 'dual-document' }"
+        data-testid="split-mode-dual-document"
+        :aria-pressed="splitMode === 'dual-document'"
+        @click.stop="setSplitMode('dual-document')"
+      >
+        {{ t('split.modeDualDocument') }}
+      </button>
+      <button
+        v-if="splitMode === 'wysiwyg-source'"
+        type="button"
+        class="split-capsule-btn"
+        :class="{ 'is-active': splitSyncScroll }"
+        data-testid="split-sync-scroll-toggle"
+        :aria-pressed="splitSyncScroll"
+        :title="t('split.syncScroll')"
+        @click.stop="toggleSyncScroll"
+      >
+        <el-icon :size="12">
+          <Lock v-if="splitSyncScroll" />
+          <Unlock v-else />
+        </el-icon>
+        <span>{{ t('split.syncScroll') }}</span>
+      </button>
+      <button
+        type="button"
+        class="split-capsule-close"
+        data-testid="split-close-button"
+        :aria-label="t('split.closeSplit')"
+        :title="t('split.closeSplit')"
+        @click.stop="closeSplit"
+      >
+        ×
       </button>
     </div>
+    <button
+      v-else-if="tabs.length > 0"
+      type="button"
+      class="split-open-icon-btn"
+      data-testid="split-open-button"
+      :title="t('split.openSplit')"
+      :aria-label="t('split.openSplit')"
+      @click.stop="openSplit"
+    >
+      <svg
+        width="15"
+        height="15"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.4"
+        aria-hidden="true"
+      >
+        <rect
+          x="2"
+          y="2.5"
+          width="12"
+          height="11"
+          rx="1.8"
+        />
+        <line
+          x1="8"
+          y1="2.5"
+          x2="8"
+          y2="13.5"
+        />
+      </svg>
+    </button>
     <button
       type="button"
       class="new-file"
@@ -151,7 +176,7 @@ import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
 import { storeToRefs } from 'pinia'
 import autoScroll from 'dom-autoscroller'
 import { setupTabDrag } from './tabDrag'
-import { Plus, Close, Paperclip, Lock } from '@element-plus/icons-vue'
+import { Plus, Close, Paperclip, Lock, Unlock } from '@element-plus/icons-vue'
 import { showContextMenu } from '../../contextMenu/tabs'
 import { useI18n } from 'vue-i18n'
 import bus from '../../bus'
@@ -659,7 +684,8 @@ onBeforeUnmount(() => {
     }
   }
 }
-.editor-tabs > .new-file {
+.editor-tabs > .new-file,
+.editor-tabs > .split-open-icon-btn {
   appearance: none;
   flex: 0 0 var(--documentTabsHeight);
   width: var(--documentTabsHeight);
@@ -669,11 +695,11 @@ onBeforeUnmount(() => {
   background: transparent;
   display: flex;
   align-items: center;
-  justify-content: space-around;
+  justify-content: center;
   cursor: pointer;
   color: var(--icon-secondary);
   font: inherit;
-  /* The reference keeps a quiet but discoverable new-tab affordance visible. */
+  /* The reference keeps a quiet but discoverable affordance visible. */
   opacity: 1;
   &.always-visible {
     opacity: 1;
@@ -685,13 +711,19 @@ onBeforeUnmount(() => {
   }
 }
 
-.editor-tabs > .new-file:hover {
+.editor-tabs > .new-file:hover,
+.editor-tabs > .split-open-icon-btn:hover {
   background: var(--surface-hover);
   color: var(--icon-primary);
   transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
-  & > svg {
-    fill: var(--color-accent);
-  }
+}
+
+.editor-tabs > .new-file:hover > svg {
+  fill: var(--color-accent);
+}
+
+.editor-tabs > .split-open-icon-btn:hover > svg {
+  color: var(--color-accent);
 }
 
 .tab-dragging {
@@ -723,6 +755,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   height: 20px;
   padding: 0 6px;
   border: 0;

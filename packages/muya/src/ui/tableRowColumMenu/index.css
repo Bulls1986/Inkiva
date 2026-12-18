@@ -84,3 +84,15 @@
     outline: none;
     box-shadow: var(--interaction-focus-ring);
 }
+
+.mu-table-bar-tools.is-pointer-open li.item:focus-visible {
+    box-shadow: none;
+}
+
+.mu-table-bar-tools.is-pointer-open li.item.active:not(:hover) {
+    background-color: transparent;
+}
+
+.mu-table-bar-tools.is-pointer-open li.item.is-danger.active:not(:hover) {
+    background-color: transparent;
+}

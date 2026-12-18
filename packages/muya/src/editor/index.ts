@@ -475,15 +475,18 @@ export class Editor {
     }
 
     focus() {
-        const { selection, scrollPage } = this;
+        const { selection, scrollPage, _muya } = this;
         const { anchorBlock, anchorPath, anchor, focus } = selection;
+        const isInHiddenFrontmatter = Boolean(_muya.options.hideFrontmatter)
+            && anchorBlock?.outMostBlock?.blockName === 'frontmatter';
 
         // Restore the user's last caret when it is still in the tree, so a
         // focus() triggered after a blur (e.g. the command palette) keeps
         // block-level commands operating on the block the user was editing
-        // rather than the first block of the document.
+        // rather than the first block of the document (unless hidden frontmatter).
         if (
-            anchorBlock
+            !isInHiddenFrontmatter
+            && anchorBlock
             && anchor
             && focus
             && scrollPage?.queryBlock(anchorPath) === anchorBlock
@@ -493,7 +496,7 @@ export class Editor {
         }
 
         // TODO: the cursor maybe passed by muya options.cursor, and no need to find the first leaf block.
-        const firstLeafBlock = scrollPage?.firstContentInDescendant();
+        const firstLeafBlock = scrollPage?.firstVisibleContentInDescendant();
 
         if (firstLeafBlock == null)
             return;

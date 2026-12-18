@@ -121,7 +121,7 @@ const openPdfExportDialog = async(app: ElectronApplication, page: Page): Promise
     { timeout: 30000 }
   )
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-  await page.locator('[data-testid="pdf-preview-generate"]').waitFor({
+  await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({
     state: 'visible',
     timeout: 10000
   })
@@ -316,7 +316,7 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
     // A repeat export must not write anything on its own; it reopens the
     // dialog so a fresh preview is confirmed first.
     await sendIpcToRenderer(app, 'mt::export-again')
-    await page.locator('[data-testid="pdf-preview-generate"]').waitFor({
+    await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({
       state: 'visible',
       timeout: 10000
     })

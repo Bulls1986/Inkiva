@@ -21,14 +21,34 @@
         @click="!followSystemTheme && commitTheme(themeItem.name)"
         @keydown="handleThemeKeydown($event, themeItem.name)"
       >
-        <div class="theme-preview-label">
-          {{ themeLabel(themeItem.name) }}
+        <div class="theme-schematic" aria-hidden="true">
+          <div class="theme-schematic-title" />
+          <div class="theme-schematic-line" />
+          <div class="theme-schematic-line is-short" />
+          <div class="theme-schematic-quote">
+            <div class="theme-schematic-line is-quote" />
+          </div>
         </div>
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <div
-          class="theme-preview-content"
-          v-html="themeItem.html"
-        />
+        <div class="theme-preview-label">
+          <span>{{ themeLabel(themeItem.name) }}</span>
+          <svg
+            v-if="themeItem.name === theme"
+            class="theme-check-icon"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.5 8.2 6.6 11.3 12.8 4.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
       </div>
     </section>
     <separator />
@@ -60,7 +80,7 @@
         spellcheck="false"
         autocomplete="off"
         :aria-label="t('preferences.theme.customCss')"
-        placeholder=":root {\n  --color-accent: #0B63E5;\n}"
+        :placeholder="customCssPlaceholder"
         :value="customCss"
         @change="
           (event: Event) => commitCustomCss((event.target as HTMLTextAreaElement).value)
@@ -285,9 +305,7 @@ import { usePreferencesStore } from '@/store/preferences'
 import type { PreferencesState } from '@/store/preferences'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import themeMd from './theme.md?raw'
 import { themes as configThemes } from './config'
-import markdownToHtml from '@/util/markdownToHtml'
 import Bool from '../common/bool/index.vue'
 import Separator from '../common/separator/index.vue'
 import PreferenceStatus from '../common/preferenceStatus.vue'
@@ -296,12 +314,8 @@ import type { CssSnippetItem } from '@shared/types/cssSnippets'
 import { sanitizeCssSnippet } from '@shared/css/cssSnippetSanitizer'
 import { syncCssSnippetStyles } from '@/util/theme'
 
-interface ThemePreview {
-  name: string
-  html: string
-}
-
-const themes = ref<ThemePreview[]>([])
+const customCssPlaceholder = ':root {\n  --color-accent: #0B63E5;\n}'
+const themes = configThemes
 const snippets = ref<CssSnippetItem[]>([])
 const showNewSnippetForm = ref(false)
 const newSnippetName = ref('')
@@ -340,17 +354,8 @@ const loadSnippets = async () => {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   loadSnippets()
-  const newThemes: ThemePreview[] = []
-  for (const theme of configThemes) {
-    const html = await markdownToHtml(themeMd.replace(/{theme}/, theme.name))
-    newThemes.push({
-      name: theme.name,
-      html
-    })
-  }
-  themes.value = newThemes
 })
 
 const onSelectChange = (type: keyof PreferencesState, value: unknown) =>
@@ -449,10 +454,13 @@ const handleImportTypora = async () => {
 
 .official-themes .theme {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   width: 100%;
-  height: 110px;
+  height: 112px;
   margin: 0;
-  padding: var(--space-4) 18px var(--space-4) 28px;
+  padding: 12px 14px 10px;
   overflow: hidden;
   cursor: pointer;
   color: var(--text-secondary);
@@ -478,40 +486,25 @@ const handleImportTypora = async () => {
 .official-themes .theme.light {
   color: #59636e;
   background: #fff;
-}
-
-.official-themes .theme.light :is(h1, h2, h3, h4, h5, h6) {
-  color: #1f2329;
-}
-
-.official-themes .theme.light a {
-  color: #0b63e5;
+  --schematic-heading: #1f2329;
+  --schematic-line: #d0d5dd;
+  --schematic-accent: #0b63e5;
 }
 
 .official-themes .theme.dark {
   color: #e8ebf0;
   background: #1b1d21;
-}
-
-.official-themes .theme.dark :is(h1, h2, h3, h4, h5, h6) {
-  color: #e8ebf0;
-}
-
-.official-themes .theme.dark a {
-  color: #5b9cff;
+  --schematic-heading: #e8ebf0;
+  --schematic-line: #3a404c;
+  --schematic-accent: #4c9aff;
 }
 
 .official-themes .theme.paper {
   color: #666a70;
   background: #f8f8f6;
-}
-
-.official-themes .theme.paper :is(h1, h2, h3, h4, h5, h6) {
-  color: #303236;
-}
-
-.official-themes .theme.paper a {
-  color: #0b63e5;
+  --schematic-heading: #303236;
+  --schematic-line: #d3d6d2;
+  --schematic-accent: #0b63e5;
 }
 
 .official-themes .theme.disabled {
@@ -533,58 +526,54 @@ const handleImportTypora = async () => {
   opacity: 0.72;
 }
 
-.official-themes h3 {
-  position: relative;
-  margin: 0;
-  color: currentColor;
-  cursor: pointer;
-  font-size: var(--font-ui-lg);
+.theme-schematic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.theme-schematic-title {
+  width: 56%;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--schematic-heading);
+}
+
+.theme-schematic-line {
+  width: 92%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--schematic-line);
+}
+
+.theme-schematic-line.is-short {
+  width: 72%;
+}
+
+.theme-schematic-quote {
+  margin-top: 2px;
+  padding-left: 7px;
+  border-left: 2.5px solid var(--schematic-accent);
+}
+
+.theme-schematic-line.is-quote {
+  width: 64%;
 }
 
 .theme-preview-label {
-  margin-bottom: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   color: currentColor;
   font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium);
   line-height: 18px;
 }
 
-.theme-preview-content {
-  min-width: 0;
-}
-
-.theme-preview-content h1,
-.theme-preview-content h3 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.official-themes h3::before {
-  position: absolute;
-  top: 50%;
-  left: -14px;
-  display: block;
-  width: 4px;
-  height: 4px;
-  color: currentColor;
-  content: '';
-  background: currentColor;
-  border-radius: 50%;
-  transform: translateY(-50%);
-  opacity: 0.5;
-}
-
-.official-themes p {
-  display: -webkit-box;
-  margin: var(--space-1) 0 0;
-  overflow: hidden;
-  color: currentColor;
-  font-size: var(--font-ui-sm);
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.theme-check-icon {
+  color: var(--schematic-accent);
+  flex-shrink: 0;
 }
 
 .custom-css {

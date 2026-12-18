@@ -138,8 +138,8 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
         { timeout: 30000 }
       )
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-      await page.locator('[data-testid="pdf-preview-generate"]').waitFor({ state: 'visible', timeout: 10000 })
-      await page.locator('[data-testid="pdf-preview-generate"]').click()
+      await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({ state: 'visible', timeout: 10000 })
+      await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().click()
       await expect
         .poll(
           () => page.locator('[data-testid="pdf-preview-status"]').getAttribute('data-status').catch(() => null),
@@ -181,18 +181,16 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
       await waitForEditor(page)
       await waitForMenuReady(app)
 
-      const fm = page.locator('pre.mu-frontmatter')
-      await expect(fm).toBeVisible()
-      await expect(fm).toHaveClass(/mu-frontmatter-collapsed/)
-      await expect(fm.locator('.mu-frontmatter-badge')).toHaveText('YAML')
-      await expect(fm.locator('code.mu-code')).toBeHidden()
+      const fmBar = page.locator('[data-testid="frontmatter-property-bar"]')
+      await expect(fmBar).toBeVisible()
+      await expect(page.locator('pre.mu-frontmatter')).toBeHidden()
+      await expect(page.locator('[data-testid="frontmatter-expanded-body"]')).toBeHidden()
 
-      const toggleBtn = fm.locator('button.mu-frontmatter-toggle')
+      const toggleBtn = fmBar.locator('[data-testid="frontmatter-summary-toggle"]')
       await toggleBtn.click()
-      await expect(fm).not.toHaveClass(/mu-frontmatter-collapsed/)
-      await expect(fm.locator('code.mu-code')).toBeVisible()
+      await expect(page.locator('[data-testid="frontmatter-expanded-body"]')).toBeVisible()
       await toggleBtn.click()
-      await expect(fm).toHaveClass(/mu-frontmatter-collapsed/)
+      await expect(page.locator('[data-testid="frontmatter-expanded-body"]')).toBeHidden()
 
       // Verify zero source file mutation after DOM folding/unfolding
       expect(sha256(fs.readFileSync(filePath, 'utf8'))).toBe(initialSha)

@@ -50,11 +50,12 @@ export class TableRowColumMenu extends BaseFloat {
         const { eventCenter } = this.muya;
         eventCenter.subscribe(
             'muya-table-bar',
-            ({ reference, tableInfo, block }) => {
+            ({ reference, tableInfo, block, trigger }) => {
                 if (reference) {
                     this._tableInfo = tableInfo;
                     this._block = block;
                     this._activeIndex = 0;
+                    this.floatBox?.classList.toggle('is-pointer-open', trigger === 'pointer');
                     this.show(reference);
                     this.render();
                     if (tableInfo.barType === 'cell') {
@@ -62,6 +63,7 @@ export class TableRowColumMenu extends BaseFloat {
                     }
                 }
                 else {
+                    this.floatBox?.classList.remove('is-pointer-open');
                     this.hide();
                 }
             },
@@ -79,6 +81,7 @@ export class TableRowColumMenu extends BaseFloat {
             if (event.key === EVENT_KEYS.ArrowDown || event.key === EVENT_KEYS.Tab) {
                 event.preventDefault();
                 event.stopPropagation();
+                this.floatBox?.classList.remove('is-pointer-open');
                 this._step(event.shiftKey && event.key === EVENT_KEYS.Tab
                     ? -1
                     : 1);
@@ -86,6 +89,7 @@ export class TableRowColumMenu extends BaseFloat {
             else if (event.key === EVENT_KEYS.ArrowUp) {
                 event.preventDefault();
                 event.stopPropagation();
+                this.floatBox?.classList.remove('is-pointer-open');
                 this._step(-1);
             }
             else if (event.key === EVENT_KEYS.Enter || event.key === ' ') {

@@ -331,7 +331,7 @@ export const openExportDialog = async(
   )
   await sendIpcToRenderer(app, 'mt::show-export-dialog', kind)
   if (kind === 'pdf') {
-    await page.locator('[data-testid="pdf-preview-generate"]').waitFor({ state: 'visible', timeout: 15000 })
+    await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({ state: 'visible', timeout: 15000 })
   } else {
     await page.locator('.print-settings-dialog .button-controlls .button-primary').waitFor({ state: 'visible', timeout: 15000 })
   }
@@ -371,6 +371,7 @@ export const configureExportDialog = async(page: Page, scenario: Omit<Scenario, 
       await page.locator('.orientation-segmented .segmented-option', { hasText: /Landscape|横向/i }).click()
     }
     if (scenario.customSize) {
+      await page.locator('[data-testid="pdf-paper-preset-more"]').click()
       await selectDropdownOption(
         page,
         page.locator('.page-size-select .el-select'),
@@ -438,7 +439,7 @@ export const runFooterReservationScenario = async(scenario: Scenario): Promise<v
     await openExportDialog(app, page, 'pdf')
     await configureExportDialog(page, scenario)
 
-    await page.locator('[data-testid="pdf-preview-generate"]').click()
+    await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().click()
     await expect
       .poll(
         () => page.locator('[data-testid="pdf-preview-status"]').getAttribute('data-status'),
@@ -450,8 +451,8 @@ export const runFooterReservationScenario = async(scenario: Scenario): Promise<v
 
     const pages = await measurePdf(out, {
       expectFooter: scenario.expectFooter,
-      leftMarginMm: 15,
-      rightMarginMm: 15
+      leftMarginMm: 20,
+      rightMarginMm: 20
     })
     const gaps = pages.map((p) => p.gap).filter((g): g is number => g !== null)
     const nullPages = pages

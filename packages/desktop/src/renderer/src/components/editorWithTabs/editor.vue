@@ -831,6 +831,7 @@ const props = defineProps<{
   cursor?: unknown
   textDirection: string
   platform?: string
+  hideFrontmatter?: boolean
 }>()
 
 // Get stores
@@ -2934,6 +2935,15 @@ watch(frontmatterType, (value, oldValue) => {
     editor.value.setOptions({ frontmatterType: value })
   }
 })
+
+watch(
+  () => Boolean(props.hideFrontmatter),
+  (hideFrontmatter, prevHideFrontmatter) => {
+    if (hideFrontmatter !== prevHideFrontmatter) {
+      editor.value?.setOptions({ hideFrontmatter })
+    }
+  }
+)
 
 watch(superSubScript, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
@@ -6763,6 +6773,7 @@ onMounted(() => {
     codeBlockLineNumbers: codeBlockLineNumbers.value,
     listIndentation: listIndentation.value,
     frontmatterType: frontmatterType.value,
+    hideFrontmatter: Boolean(props.hideFrontmatter),
     superSubScript: superSubScript.value,
     footnote: footnote.value,
     katexMacros: katexMacros.value,

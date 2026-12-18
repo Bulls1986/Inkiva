@@ -57,8 +57,8 @@ const openAndGenerate = async(app: ElectronApplication, page: Page) => {
     { timeout: 30000 }
   ).toBe(true)
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-  await page.locator('[data-testid="pdf-preview-generate"]').waitFor({ state: 'visible', timeout: 10000 })
-  await page.locator('[data-testid="pdf-preview-generate"]').click()
+  await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({ state: 'visible', timeout: 10000 })
+  await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().click()
   await expect.poll(() => status(page), { timeout: 60000 }).toBe('ready')
 }
 
