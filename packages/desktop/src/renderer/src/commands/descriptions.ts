@@ -212,6 +212,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'view.toggle-split-editor': 'commands.view.splitEditor',
   'view.toggle-toc': 'commands.view.toggleToc',
   'view.pin-outline-right': 'commands.view.pinOutlineRight',
+  'view.inline-review': 'commands.view.inlineReview',
   'view.toggle-section-fold': 'commands.view.toggleSectionFold',
   'view.fold-all': 'commands.view.foldAll',
   'view.unfold-all': 'commands.view.unfoldAll',

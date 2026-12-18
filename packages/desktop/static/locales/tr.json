@@ -1054,7 +1054,8 @@
       "devToggleDeveloperTools": "Geliştirici Araçlarını Aç/Kapat",
       "widenEditorColumn": "Yazma sütununu genişlet",
       "narrowEditorColumn": "Yazma sütununu daralt",
-      "toggleFullComfortWidth": "Tam genişlik / rahat genişlik arasında geçiş"
+      "toggleFullComfortWidth": "Tam genişlik / rahat genişlik arasında geçiş",
+      "inlineReview": "Toggle Inline Review Bar"
     },
     "tabs": {
       "cycleForward": "İleri Geç",
@@ -1460,7 +1461,52 @@
     "statusReady": "Hazır",
     "statusTooltip": "Yayın Öncesi Preflight Denetimini Aç/Kapat",
     "readOnlyHint": "Salt okunur dosya: otomatik düzeltme ve maskeleme devre dışı.",
-    "redactOne": "Maskele"
+    "redactOne": "Maskele",
+    "hub": {
+      "title": "Motor 5 Hijyen ve Güvenlik Merkezi",
+      "rescan": "Yeniden tara",
+      "securityTitle": "Güvenlik ve Terim Koruması",
+      "riskCount": "{count} risk",
+      "riskClean": "Temiz",
+      "redactSensitive": "Hassasları gizle",
+      "unifyGlossary": "Terimleri birleştir",
+      "assetHygiene": "Sahipsiz görseller",
+      "tokenDietTitle": "Token-Diet ve Temiz Kopya",
+      "tokenSaved": "-{tokens} token (-{percent}%)",
+      "copyCleanMarkdown": "Temiz Markdown kopyala",
+      "exportCleanCopy": "Temiz kopya dışa aktar",
+      "exifTitle": "EXIF Temizleme",
+      "exifEligibleCount": "{count} bitmap görsel",
+      "stripExifAction": "EXIF temizle",
+      "rcTitle": "Proje Kuralları (.inkivarc)",
+      "rcLoaded": "Yüklendi",
+      "rcNone": "Yok",
+      "rcError": "Yapılandırma hatası",
+      "rcStats": "{glossary} terim · {patterns} hassas kural",
+      "hookPlaceholder": "Yerel hook komutu (örn. prettier --check .)",
+      "runHookAction": "Hook Çalıştır",
+      "redactedResult": "{count} hassas öğe gizlendi.",
+      "glossaryResult": "{count} terim eşleşmesi birleştirildi.",
+      "noChanges": "Değişiklik gerekmiyor.",
+      "encryptedBlocked": "Şifreli belgede engellendi.",
+      "copiedClean": "Temiz Markdown kopyalandı ({tokens} token tasarrufu).",
+      "exportedClean": "Temiz kopya dışa aktarıldı: {path}",
+      "exifResult": "{stripped} dosyadan EXIF silindi ({bytes} bayt).",
+      "hookSuccess": "Hook {code} çıkış koduyla tamamlandı.",
+      "actionFailed": "İşlem başarısız.",
+      "hookDialog": {
+        "title": "Yerel Hook Çalıştırmayı Onayla",
+        "trustedWarning": "Çalışma alanı güvenilir olsa da yerel CLI çalıştırmak için açık onayınız gerekir.",
+        "untrustedWarning": "Bu çalışma alanı henüz güvenilir değil. Onayladığınızda dizine güvenilir ve komut çalıştırılır.",
+        "workspaceLabel": "Çalışma Alanı Sınırı",
+        "trustedBadge": "Güvenilir",
+        "untrustedBadge": "Güvenilmeyen",
+        "commandLabel": "Komut ve Parmak İzi",
+        "cancel": "İptal",
+        "confirmRun": "Onayla ve Çalıştır",
+        "confirmTrustAndRun": "Güven ve Çalıştır"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "Salt Okunur (İS)",
@@ -1868,6 +1914,92 @@
       "morphCanvas": "View: Morph Workspace to 2D Canvas",
       "batchRefactor": "Workspace: Batch Refactor & Migrate…",
       "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "Çevrimdışı Yerel OCR",
+    "offlineBadge": "%100 Çevrimdışı",
+    "close": "OCR kapsülünü kapat",
+    "copyText": "Metni Kopyala",
+    "copied": "Kopyalandı",
+    "insertMarkdown": "Markdown olarak ekle"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "Mozaik",
+      "rect": "Kutu",
+      "arrow": "Ok",
+      "undo": "Geri al",
+      "clear": "Temizle",
+      "applyAndWriteBack": "Uygula ve Yerel Dosyaya Yaz",
+      "saving": "Kaydediliyor...",
+      "revertBackup": "Yedeği Geri Yükle",
+      "readOnlyDisabled": "Salt okunur"
+    }
+  },
+  "inlineReview": {
+    "title": "Inline Change Review",
+    "baselineLabel": "Compare baseline",
+    "baselines": {
+      "preAi": "Before AI Rewrite",
+      "gitHead": "Git HEAD",
+      "historySnapshot": "Saved Snapshot",
+      "externalFile": "External File"
+    },
+    "lockAlertPill": "Locked ({count})",
+    "conflictPill": "Conflicts ({count})",
+    "semanticToggle": "Semantic Diff",
+    "followEdit": "Follow Edit",
+    "hunksBtn": "Hunks ({count})",
+    "verifyResolved": "Verify & Clear ({count})",
+    "commentsBtn": "Comments",
+    "close": "Close Review Bar",
+    "readOnlyGuard": "Read-Only (BL-058)",
+    "storageModeLabel": "Storage",
+    "hunksEmpty": "No pending hunks against the active baseline.",
+    "accept": "Accept",
+    "reject": "Reject",
+    "mergeEmpty": "No unresolved 3-way merge conflicts.",
+    "locksClean": "All locked regions are intact.",
+    "locksWarning": "Locked regions were modified externally.",
+    "restoreLocks": "Restore Locked Regions",
+    "timeTravelEmpty": "No section history snapshots available.",
+    "timeTravelStep": "Snapshot {current} / {total}",
+    "restoreSection": "Restore Section",
+    "tabs": {
+      "summary": "Summary",
+      "hunks": "Hunks",
+      "merge": "3-Way Merge",
+      "locks": "Locked Guard",
+      "timeTravel": "History",
+      "signoff": "Seal & Bundle"
+    },
+    "summary": {
+      "hunkCount": "Hunks: {count}",
+      "movedSections": "Moved Sections: {count}",
+      "renamedHeadings": "Renamed: {count}",
+      "tableCells": "Table Cells: {count}",
+      "suppressedNoise": "Suppressed Noise Lines: {count}",
+      "noHeadings": "No headings touched in this diff."
+    },
+    "merge": {
+      "keepMine": "Keep Mine",
+      "acceptTheirs": "Accept External",
+      "keepBoth": "Keep Both"
+    },
+    "signoff": {
+      "valid": "Signed Valid",
+      "drifted": "Drifted",
+      "unsigned": "Unsigned",
+      "blocked": "Encrypted Blocked",
+      "encryptedBlocked": "Encrypted documents (BL-075) cannot issue plaintext seals or export review bundles.",
+      "reviewerPlaceholder": "Reviewer name",
+      "notePlaceholder": "Optional signoff note",
+      "sealBtn": "Clear & Issue Seal",
+      "copyReceipt": "Copy Receipt"
+    },
+    "bundle": {
+      "exportBtn": "Export .inkiva-review.json"
     }
   }
 }

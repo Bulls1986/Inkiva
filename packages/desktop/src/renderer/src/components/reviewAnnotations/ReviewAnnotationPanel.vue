@@ -324,7 +324,26 @@
         }}
       </button>
 
+      <button
+        v-if="verifiedCandidateCount > 0 && !isReadOnly"
+        type="button"
+        class="review-copy-prompt-btn"
+        data-testid="review-batch-verify-btn"
+        @click="handleBatchVerify"
+      >
+        ✓ {{ t('inlineReview.verifyResolved', { count: verifiedCandidateCount }) }}
+      </button>
+
       <div class="review-clear-row">
+        <button
+          type="button"
+          class="review-action-link"
+          :disabled="isEncrypted"
+          data-testid="review-export-bundle-btn"
+          @click="handleExportBundle"
+        >
+          {{ t('inlineReview.bundle.exportBtn') }}
+        </button>
         <template v-if="confirmingClear">
           <button
             type="button"
@@ -369,10 +388,14 @@ import {
   type ReviewAnnotationFilter,
   type ReviewAnnotationKind
 } from '@/store/reviewAnnotations'
+import { useInlineReviewStore } from '@/store/inlineReview'
+import { useEditorStore } from '@/store/editor'
 import type { ReviewAnnotation } from '@shared/types/reviewAnnotation'
 
 const { t } = useI18n()
 const store = useReviewAnnotationsStore()
+const inlineStore = useInlineReviewStore()
+const editorStore = useEditorStore()
 const {
   annotations,
   filteredAnnotations,
@@ -390,6 +413,14 @@ const {
   resolvedCount,
   orphanedCount
 } = storeToRefs(store)
+
+const { currentFile } = storeToRefs(editorStore)
+const { lastVerification } = storeToRefs(inlineStore)
+const isReadOnly = computed(() => Boolean(currentFile.value?.isReadOnly))
+const isEncrypted = computed(() => Boolean(currentFile.value?.isEncrypted))
+const verifiedCandidateCount = computed(
+  () => lastVerification.value?.resolvedCandidateIds.length ?? 0
+)
 
 const draftKind = ref<ReviewAnnotationKind>('edit')
 const draftBody = ref('')
@@ -482,6 +513,25 @@ const handleCopyPrompt = async (): Promise<void> => {
   await store.buildAndCopyPrompt()
 }
 
+const handleBatchVerify = async (): Promise<void> => {
+  if (isReadOnly.value) return
+  for (const id of lastVerification.value?.resolvedCandidateIds ?? []) {
+    const found = annotations.value.find((a) => a.id === id)
+    if (found && found.status === 'open') {
+      await store.toggleResolved(id)
+    }
+  }
+}
+
+const handleExportBundle = (): void => {
+  inlineStore.exportReviewBundleJson({
+    documentPath: activePathname.value || 'untitled.md',
+    documentMarkdown: currentFile.value?.markdown ?? '',
+    annotations: annotations.value,
+    isEncrypted: isEncrypted.value
+  })
+}
+
 const confirmClearAll = async (): Promise<void> => {
   await store.clearAll()
   confirmingClear.value = false
@@ -491,9 +541,9 @@ const confirmClearAll = async (): Promise<void> => {
 <style scoped>
 .review-annotation-panel {
   flex: 0 0 auto;
-  width: 300px;
-  min-width: 280px;
-  max-width: 320px;
+  width: 330px;
+  min-width: 300px;
+  max-width: 330px;
   height: 100%;
   box-sizing: border-box;
   background: var(--surface-chrome);

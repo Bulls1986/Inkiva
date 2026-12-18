@@ -19,6 +19,7 @@
         :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
       >
         <recovery-center />
+        <inline-review-bar v-if="hasCurrentFile && init && inlineReviewBarOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
           band. Keeping the tab strip inside the editor column preserves the
@@ -188,6 +189,7 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
+import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
 import { useViewMorphStore } from '@/store/viewMorph'
@@ -208,6 +210,9 @@ const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstE
 const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const InlineReviewBar = defineAsyncComponent(
+  () => import('@/components/inlineReview/InlineReviewBar.vue')
+)
 const ViewMorphStickyBar = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphStickyBar.vue'))
 const ViewMorphCanvas = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphCanvas.vue'))
 const RelationVeinBar = defineAsyncComponent(() => import('@/components/viewMorph/RelationVeinBar.vue'))
@@ -466,6 +471,17 @@ const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
+}
+const inlineReviewStore = useInlineReviewStore()
+const inlineReviewBarOpen = computed(() => inlineReviewStore.reviewBarOpen)
+const handleToggleInlineReview = (): void => {
+  if (inlineReviewStore.reviewBarOpen) {
+    inlineReviewStore.closeReviewBar()
+  } else {
+    inlineReviewStore.openReviewBar({
+      currentMarkdown: editorStore.currentFile?.markdown ?? ''
+    })
+  }
 }
 const handleOpenStyleLinter = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
@@ -900,6 +916,7 @@ onMounted(async () => {
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   bus.on('open-preflight', handleOpenPreflight)
+  bus.on('inline-review:toggle', handleToggleInlineReview)
   bus.on('open-style-linter', handleOpenStyleLinter)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
@@ -935,6 +952,7 @@ onBeforeUnmount(() => {
   bus.off('encryption:open-modal', openEncryptionModal)
   bus.off('encryption:lock-now', handleEncryptionLockNow)
   bus.off('open-preflight', handleOpenPreflight)
+  bus.off('inline-review:toggle', handleToggleInlineReview)
   bus.off('open-style-linter', handleOpenStyleLinter)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)

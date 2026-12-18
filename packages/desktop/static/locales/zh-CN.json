@@ -1530,7 +1530,8 @@
       "textDirection": "文本方向",
       "widenEditorColumn": "加宽写作列宽",
       "narrowEditorColumn": "收窄写作列宽",
-      "toggleFullComfortWidth": "切换全宽 / 舒适宽"
+      "toggleFullComfortWidth": "切换全宽 / 舒适宽",
+      "inlineReview": "打开/关闭内联变更审阅条"
     },
     "tabs": {
       "cycleForward": "向前循环",
@@ -1951,7 +1952,18 @@
     "zoomOut": "缩小",
     "actualSize": "实际大小 (1:1)",
     "fitScreen": "适应屏幕",
-    "close": "关闭"
+    "close": "关闭",
+    "redact": {
+      "mosaic": "马赛克",
+      "rect": "标注框",
+      "arrow": "箭头",
+      "undo": "撤销",
+      "clear": "清空",
+      "applyAndWriteBack": "应用并回写本地图片",
+      "saving": "回写中...",
+      "revertBackup": "撤回原图",
+      "readOnlyDisabled": "只读禁用"
+    }
   },
   "imageExport": {
     "title": "导出为长图 PNG",
@@ -2325,7 +2337,52 @@
     "statusReady": "就绪",
     "statusTooltip": "打开/关闭发布安全闸（Preflight）",
     "readOnlyHint": "当前为只读模式，已禁用一键修复与敏感脱敏。",
-    "redactOne": "一键脱敏"
+    "redactOne": "一键脱敏",
+    "hub": {
+      "title": "引擎 5 洁癖与安全放行闸",
+      "rescan": "重新扫描",
+      "securityTitle": "安全与术语守卫",
+      "riskCount": "{count} 项风险",
+      "riskClean": "无风险",
+      "redactSensitive": "一键脱敏",
+      "unifyGlossary": "统一术语",
+      "assetHygiene": "孤立图片清理",
+      "tokenDietTitle": "瘦身与干净复制",
+      "tokenSaved": "省 {tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "复制干净 Markdown",
+      "exportCleanCopy": "导出干净副本",
+      "exifTitle": "图片 EXIF 隐私擦除",
+      "exifEligibleCount": "{count} 张位图",
+      "stripExifAction": "批量抹除 EXIF",
+      "rcTitle": "项目规则 (.inkivarc)",
+      "rcLoaded": "已加载",
+      "rcNone": "未配置",
+      "rcError": "配置异常",
+      "rcStats": "{glossary} 条术语 · {patterns} 条敏感规则",
+      "hookPlaceholder": "本机 Hook 命令 (如 prettier --check .)",
+      "runHookAction": "运行 Hook",
+      "redactedResult": "已脱敏 {count} 处敏感信息。",
+      "glossaryResult": "已统一 {count} 处术语。",
+      "noChanges": "无需修改。",
+      "encryptedBlocked": "加密文档已拦截此操作。",
+      "copiedClean": "已复制干净 Markdown（节省 {tokens} tokens）。",
+      "exportedClean": "已导出干净副本：{path}",
+      "exifResult": "已清理 {stripped} 张图片 EXIF（共 {bytes} 字节）。",
+      "hookSuccess": "Hook 执行完成，退出码 {code}。",
+      "actionFailed": "操作失败。",
+      "hookDialog": {
+        "title": "确认执行本机 Hook 命令",
+        "trustedWarning": "当前工作区已信任，但本机 CLI 执行仍需你逐次明确确认后才可运行。",
+        "untrustedWarning": "当前工作区尚未授予信任。确认后将信任该目录并立即执行下方本机命令。",
+        "workspaceLabel": "工作区目录边界",
+        "trustedBadge": "已信任",
+        "untrustedBadge": "未信任",
+        "commandLabel": "精确命令与指纹摘要",
+        "cancel": "取消",
+        "confirmRun": "确认运行",
+        "confirmTrustAndRun": "信任工作区并运行"
+      }
+    }
   },
   "saveFailure": {
     "modalTitle": "无法保存到原文件",
@@ -2722,6 +2779,79 @@
       "morphCanvas": "视图：切换工作区为二维画布",
       "batchRefactor": "工作区：批量重构与迁入…",
       "exportPortableBundle": "工作区：导出可移植项目包…"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "系统原生离线 OCR",
+    "offlineBadge": "零网络",
+    "close": "关闭 OCR 胶囊",
+    "copyText": "复制文本",
+    "copied": "已复制",
+    "insertMarkdown": "插入为 Markdown"
+  },
+  "inlineReview": {
+    "title": "内联变更审阅",
+    "baselineLabel": "对比基准",
+    "baselines": {
+      "preAi": "AI 改写前",
+      "gitHead": "Git 分支基线",
+      "historySnapshot": "历史快照",
+      "externalFile": "外部版本"
+    },
+    "lockAlertPill": "锁定越界 ({count})",
+    "conflictPill": "三方冲突 ({count})",
+    "semanticToggle": "语义去噪",
+    "followEdit": "Follow Edit",
+    "hunksBtn": "变更块 ({count})",
+    "verifyResolved": "一键核销 ({count})",
+    "commentsBtn": "审阅批注",
+    "close": "退出审阅 (Esc)",
+    "readOnlyGuard": "只读保护 (BL-058)",
+    "storageModeLabel": "存储模式",
+    "hunksEmpty": "当前基准下暂无待处理变更块。",
+    "accept": "接受",
+    "reject": "拒绝",
+    "mergeEmpty": "当前无未解决的三方合并冲突。",
+    "locksClean": "所有锁定区块均保持完整。",
+    "locksWarning": "检测到锁定区块被外部改动。",
+    "restoreLocks": "一键还原锁定段",
+    "timeTravelEmpty": "当前段落暂无历史版本快照。",
+    "timeTravelStep": "快照 {current} / {total}",
+    "restoreSection": "仅还原此段",
+    "tabs": {
+      "summary": "变更摘要",
+      "hunks": "逐块审阅",
+      "merge": "三方合并",
+      "locks": "锁定护栏",
+      "timeTravel": "时间穿梭",
+      "signoff": "签收与审阅包"
+    },
+    "summary": {
+      "hunkCount": "变更块 {count}",
+      "movedSections": "整节搬移 {count}",
+      "renamedHeadings": "标题重命名 {count}",
+      "tableCells": "表格单元格 {count}",
+      "suppressedNoise": "折叠噪声 {count} 行",
+      "noHeadings": "本次变更未涉及标题章节。"
+    },
+    "merge": {
+      "keepMine": "保留我的",
+      "acceptTheirs": "采纳外部",
+      "keepBoth": "保留双方"
+    },
+    "signoff": {
+      "valid": "✓ 已签收校验通过",
+      "drifted": "⚠ 已漂移",
+      "unsigned": "未签收",
+      "blocked": "加密文档已拦截",
+      "encryptedBlocked": "BL-075 加密文档禁止签发明文审阅章或导出离线审阅包。",
+      "reviewerPlaceholder": "签收人",
+      "notePlaceholder": "备注（可选）",
+      "sealBtn": "全清零并签发审阅章",
+      "copyReceipt": "复制审计回执"
+    },
+    "bundle": {
+      "exportBtn": "导出 .inkiva-review.json"
     }
   }
 }

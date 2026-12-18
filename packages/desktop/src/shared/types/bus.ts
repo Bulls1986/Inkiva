@@ -329,7 +329,9 @@ export type BusEvents = {
   'viewMorph:focus-filter': undefined
   'viewMorph:open-switcher': undefined
   'context-bundle:open-with-paths': { paths: string[] }
+  'preflight-close-drawer': undefined
+  'review-annotations:close-panel': undefined
+  'inline-review:toggle': undefined
   'open-style-linter': undefined
   'style-linter-close-drawer': undefined
-  'preflight-close-drawer': undefined
 }
