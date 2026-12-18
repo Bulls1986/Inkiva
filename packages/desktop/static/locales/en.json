@@ -131,6 +131,9 @@
     },
     "help": {
       "help": "Help",
+      "interactiveSandbox": "60s Interactive Sandbox...",
+      "shortcutCheatsheet": "5-Engine Shortcut Cheatsheet...",
+      "whatsNew": "What's New in This Version...",
       "markdownReference": "Markdown Reference",
       "changelog": "Changelog",
       "reportBug": "Report Bug",
@@ -3041,6 +3044,77 @@
     },
     "bundle": {
       "exportBtn": "Export .inkiva-review.json"
+    }
+  },
+  "onboarding": {
+    "common": {
+      "close": "Close"
+    },
+    "welcome": {
+      "scenariosTitle": "Quick Start by Workflow",
+      "collapseScenarios": "Hide Starters",
+      "expandScenarios": "Show Starters",
+      "cardAiTitle": "AI Co-Review",
+      "cardAiDesc": "Semantic inline Diff & 1-click MCP setup",
+      "cardManuscriptTitle": "Manuscript & Slides",
+      "cardManuscriptDesc": "Split chapters, bilingual sync & Delivery Hub",
+      "cardZeroVaultTitle": "Zero-Vault Data & Boards",
+      "cardZeroVaultDesc": "Formulas, SVG charts & instant Kanban/Canvas",
+      "cardMigrateTitle": "Migrate Obsidian / Typora",
+      "cardMigrateDesc": "Batch [[wikilink]] conversion & CSS import",
+      "sandboxCta": "▶ 60s Interactive Sandbox"
+    },
+    "sandbox": {
+      "title": "60s Interactive Playground",
+      "toolbarLabel": "Sandbox progress bar",
+      "stagesLabel": "5 Fusion Engine stages",
+      "progress": "Sandbox {done}/{total}",
+      "inMemoryBadge": "In-Memory · Zero Disk Write",
+      "reset": "Reset",
+      "exit": "Exit Sandbox",
+      "completedBanner": "All 5 engines explored! Open your own folder anytime.",
+      "stage1Old": "Cache TTL: 60s",
+      "stage1New": "Cache TTL: 300s (AI suggestion)",
+      "stage1Lock": "Protected <!-- inkiva:lock --> span untouched",
+      "stage1Accept": "Accept Hunk",
+      "stage1Reject": "Reject Hunk",
+      "stage2Q1Label": "Core Q1 Value",
+      "stage3SwitchKanban": "Switch to Kanban",
+      "stage3KanbanOn": "Kanban Active",
+      "stage3MoveCard": "Move Card to Doing",
+      "stage3CardTitle": "Sandbox Task Card",
+      "stage4ReorderBtn": "Reorder Outline Section",
+      "stage5RedactBtn": "Run Safety Gate & Redact Key"
+    },
+    "hints": {
+      "neverShow": "Don't show again"
+    },
+    "palette": {
+      "filterAll": "All",
+      "filterRecent": "Recent",
+      "engine1": "E1 Review",
+      "engine2": "E2 Live Blocks",
+      "engine3": "E3 Views",
+      "engine4": "E4 Studio",
+      "engine5": "E5 Hygiene",
+      "intentsSection": "5-Engine Intent Matches"
+    },
+    "cheatsheet": {
+      "title": "5-Engine Capabilities & Shortcut Cheatsheet",
+      "subtitle": "Press Esc or click outside to close anytime.",
+      "tryNow": "Try in Sandbox"
+    },
+    "whatsNew": {
+      "capsule": "v{version} What's New",
+      "title": "What's New in Inkiva v{version}",
+      "subtitle": "5 Fusion Engines ready offline without cluttering your editor.",
+      "tryStage": "Try in Sandbox"
+    },
+    "prefs": {
+      "title": "Progressive Discovery & Onboarding",
+      "contextualHintsToggle": "Show contextual discovery micro-hints",
+      "contextualHintsNotes": "Non-blocking 6s tips at real workflow moments (max 2 per session, >= 3 min apart).",
+      "resetAll": "Reset all onboarding guides"
     }
   }
 }

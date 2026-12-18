@@ -131,6 +131,9 @@
     },
     "help": {
       "help": "帮助",
+      "interactiveSandbox": "60 秒交互式体验沙盒...",
+      "shortcutCheatsheet": "5 大引擎与快捷键速查卡...",
+      "whatsNew": "本版新特性...",
       "markdownReference": "Markdown 参考",
       "changelog": "更新日志",
       "reportBug": "报告错误",
@@ -3041,6 +3044,77 @@
     },
     "bundle": {
       "exportBtn": "导出 .inkiva-review.json"
+    }
+  },
+  "onboarding": {
+    "common": {
+      "close": "关闭"
+    },
+    "welcome": {
+      "scenariosTitle": "场景起手式",
+      "collapseScenarios": "收起起手式",
+      "expandScenarios": "展开起手式",
+      "cardAiTitle": "AI 协同审阅",
+      "cardAiDesc": "热重载语义 Diff 与一键配 MCP",
+      "cardManuscriptTitle": "长文 / 书稿 / 演讲",
+      "cardManuscriptDesc": "大纲拆合、双语对照与交付中心",
+      "cardZeroVaultTitle": "零 Vault 数据与项目",
+      "cardZeroVaultDesc": "表格公式图表与过滤条秒变看板/画布",
+      "cardMigrateTitle": "Obsidian / Typora 零痛迁入",
+      "cardMigrateDesc": "一键 [[wikilink]] 批转与 CSS 导入",
+      "sandboxCta": "▶ 60 秒交互式体验沙盒"
+    },
+    "sandbox": {
+      "title": "60 秒纯内存交互式沙盒",
+      "toolbarLabel": "沙盒进度条",
+      "stagesLabel": "5 大引擎微关卡",
+      "progress": "已完成 {done}/{total}",
+      "inMemoryBadge": "纯内存 · 零写盘",
+      "reset": "重置沙盒",
+      "exit": "退出沙盒",
+      "completedBanner": "已掌握 5 大引擎 · 随时打开你的文件夹开始创作。",
+      "stage1Old": "缓存 TTL：60s",
+      "stage1New": "缓存 TTL：300s（AI 建议改写）",
+      "stage1Lock": "<!-- inkiva:lock --> 锁定区受保护",
+      "stage1Accept": "接受改写",
+      "stage1Reject": "拒绝改写",
+      "stage2Q1Label": "核心版 Q1 数值",
+      "stage3SwitchKanban": "切换为看板视图",
+      "stage3KanbanOn": "已切换为看板",
+      "stage3MoveCard": "拖移卡片至 Doing",
+      "stage3CardTitle": "沙盒示例任务卡",
+      "stage4ReorderBtn": "重排大纲章节顺序",
+      "stage5RedactBtn": "运行安全闸并一键脱敏"
+    },
+    "hints": {
+      "neverShow": "不再提示"
+    },
+    "palette": {
+      "filterAll": "全部",
+      "filterRecent": "最近使用",
+      "engine1": "引擎 1 审阅",
+      "engine2": "引擎 2 活块",
+      "engine3": "引擎 3 视图",
+      "engine4": "引擎 4 书稿",
+      "engine5": "引擎 5 洁癖",
+      "intentsSection": "5 大引擎意图直达"
+    },
+    "cheatsheet": {
+      "title": "5 大引擎高频能力与快捷键速查卡",
+      "subtitle": "按 Esc 或点击空白处随时关闭。",
+      "tryNow": "立即试用"
+    },
+    "whatsNew": {
+      "capsule": "v{version} 新特性",
+      "title": "Inkiva v{version} 新特性亮点",
+      "subtitle": "5 大融合引擎全离线就绪，日常写作零噪声打扰。",
+      "tryStage": "去沙盒试一下"
+    },
+    "prefs": {
+      "title": "渐进式功能发现与新手指引",
+      "contextualHintsToggle": "启用情境微提示",
+      "contextualHintsNotes": "仅在真实操作时刻轻声提示 6s（单会话最多 2 条、间隔 ≥ 3 分钟）。",
+      "resetAll": "重置所有新手指引"
     }
   }
 }

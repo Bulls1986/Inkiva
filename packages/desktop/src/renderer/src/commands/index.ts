@@ -1124,6 +1124,24 @@ const commands: CommandDescriptor[] = [
     execute: async() => {
       bus.emit('word-goal:open')
     }
+  },
+  {
+    id: 'onboarding.start-sandbox',
+    execute: async() => {
+      bus.emit('onboarding:start-sandbox')
+    }
+  },
+  {
+    id: 'onboarding.shortcut-cheatsheet',
+    execute: async() => {
+      bus.emit('onboarding:open-cheatsheet')
+    }
+  },
+  {
+    id: 'onboarding.whats-new',
+    execute: async() => {
+      bus.emit('onboarding:open-whats-new')
+    }
   }
 ]
 

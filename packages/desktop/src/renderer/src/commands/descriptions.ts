@@ -302,7 +302,10 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'publish.copy-zhihu': 'menu.edit.copyAsZhihu',
   'publish.copy-juejin': 'menu.edit.copyAsJuejin',
   'publish.copy-medium': 'menu.edit.copyAsMedium',
-  'publish.copy-substack': 'menu.edit.copyAsSubstack'
+  'publish.copy-substack': 'menu.edit.copyAsSubstack',
+  'onboarding.start-sandbox': 'menu.help.interactiveSandbox',
+  'onboarding.shortcut-cheatsheet': 'menu.help.shortcutCheatsheet',
+  'onboarding.whats-new': 'menu.help.whatsNew'
 }
 
 const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): string => {

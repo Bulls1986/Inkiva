@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import Store, { type Schema } from 'electron-store'
-import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import log from 'electron-log'
 import { isWindows } from '../config'
 import { hasSameKeys } from '../utils'
@@ -88,6 +88,10 @@ class Preference extends TypedEmitter<PreferenceEvents> {
     }
 
     if (!this.hasPreferencesFile) {
+      const currentVersion = (app as { getVersion?: () => string } | undefined)?.getVersion?.()
+      if (typeof currentVersion === 'string' && currentVersion.trim().length > 0) {
+        defaultSettings.whatsNewLastSeenVersion = currentVersion.trim()
+      }
       this.store.set(defaultSettings)
     } else {
       const userSetting = this.getAll() as Record<string, unknown>
@@ -104,6 +108,9 @@ class Preference extends TypedEmitter<PreferenceEvents> {
           normalizedSettings[key] = Object.prototype.hasOwnProperty.call(normalizedUserSetting, key)
             ? normalizedUserSetting[key]
             : defaultSettings[key]
+        }
+        if (!Object.prototype.hasOwnProperty.call(normalizedUserSetting, 'whatsNewLastSeenVersion')) {
+          normalizedSettings.whatsNewLastSeenVersion = '0.0.0'
         }
         // Preserve legacy single-language choice when upgrading a profile without spellcheckerLanguages.
         if (

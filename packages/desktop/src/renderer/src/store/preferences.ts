@@ -142,6 +142,11 @@ export interface PreferencesState {
   codeRunTimeoutSeconds: number
   codeRunMaxOutputKb: number
 
+  // ----- Onboarding & Progressive Discovery (BL-132) -----
+  welcomeScenarioCollapsed: boolean
+  contextualHintsState: string
+  whatsNewLastSeenVersion: string
+
   // ----- Side bar / tab bar / status bar visibility (persisted) -----
   sideBarVisibility: boolean
   pinOutlineRight: boolean
@@ -304,6 +309,10 @@ export const usePreferencesStore = defineStore('preferences', {
     codeRunPluginEnabled: false,
     codeRunTimeoutSeconds: 15,
     codeRunMaxOutputKb: 64,
+
+    welcomeScenarioCollapsed: false,
+    contextualHintsState: '',
+    whatsNewLastSeenVersion: '',
 
     // Default values that are overwritten with the entries below.
     sideBarVisibility: true,

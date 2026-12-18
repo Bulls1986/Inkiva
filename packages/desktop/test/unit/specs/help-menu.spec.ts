@@ -14,8 +14,15 @@ const checkForUpdatesAction = vi.fn()
 const restartToUpdateAction = vi.fn()
 const reopenUpdateCardAction = vi.fn()
 
+const openOnboardingSandboxAction = vi.fn()
+const openShortcutCheatsheetAction = vi.fn()
+const openWhatsNewAction = vi.fn()
+
 vi.mock('main_renderer/menu/actions/help', () => ({
   showAboutDialog: vi.fn(),
+  openOnboardingSandbox: openOnboardingSandboxAction,
+  openShortcutCheatsheet: openShortcutCheatsheetAction,
+  openWhatsNew: openWhatsNewAction,
   checkForUpdates: checkForUpdatesAction,
   restartToUpdate: restartToUpdateAction,
   reopenUpdateCard: reopenUpdateCardAction
@@ -155,5 +162,29 @@ describe('UX-71-06: Help menu deduplication and live Inkiva docs routing', () =>
     expect(macItem?.label).toBe('menu.help.downloadNewVersion:{"version":"1.1.0"}')
     macItem?.click?.(undefined as never, undefined as never, undefined as never)
     expect(reopenUpdateCardAction).toHaveBeenCalledTimes(2)
+  })
+
+  it('wires BL-132 progressive discovery entries in Help menu without consecutive separators', async() => {
+    openOnboardingSandboxAction.mockClear()
+    openShortcutCheatsheetAction.mockClear()
+    openWhatsNewAction.mockClear()
+
+    const submenu = await buildHelpSubmenu()
+    const sandboxItem = submenu.find((item) => item.id === 'onboardingSandboxMenuItem')
+    const cheatsheetItem = submenu.find((item) => item.id === 'shortcutCheatsheetMenuItem')
+    const whatsNewItem = submenu.find((item) => item.id === 'whatsNewMenuItem')
+
+    expect(sandboxItem?.label).toBe('menu.help.interactiveSandbox')
+    expect(cheatsheetItem?.label).toBe('menu.help.shortcutCheatsheet')
+    expect(cheatsheetItem?.accelerator).toBe('CmdOrCtrl+Shift+/')
+    expect(whatsNewItem?.label).toBe('menu.help.whatsNew')
+
+    sandboxItem?.click?.(undefined as never, undefined as never, undefined as never)
+    cheatsheetItem?.click?.(undefined as never, undefined as never, undefined as never)
+    whatsNewItem?.click?.(undefined as never, undefined as never, undefined as never)
+
+    expect(openOnboardingSandboxAction).toHaveBeenCalledTimes(1)
+    expect(openShortcutCheatsheetAction).toHaveBeenCalledTimes(1)
+    expect(openWhatsNewAction).toHaveBeenCalledTimes(1)
   })
 })

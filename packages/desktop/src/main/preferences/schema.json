@@ -651,5 +651,20 @@
     "minimum": 4,
     "maximum": 1024,
     "default": 64
+  },
+  "welcomeScenarioCollapsed": {
+    "description": "General--Collapse scenario starter cards on the welcome surface.--internal",
+    "type": "boolean",
+    "default": false
+  },
+  "contextualHintsState": {
+    "description": "General--Serialized progressive contextual discovery hint limiter state.--internal",
+    "type": "string",
+    "default": ""
+  },
+  "whatsNewLastSeenVersion": {
+    "description": "General--Last acknowledged application version for What's New discovery capsule.--internal",
+    "type": "string",
+    "default": ""
   }
 }

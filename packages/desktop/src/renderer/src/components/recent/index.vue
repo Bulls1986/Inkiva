@@ -5,6 +5,16 @@
     aria-labelledby="welcome-title"
   >
     <div class="welcome-surface">
+      <button
+        v-if="showWhatsNewCapsule"
+        type="button"
+        class="welcome-whats-new-capsule"
+        data-testid="welcome-whats-new-capsule"
+        @click="onboardingStore.openWhatsNew()"
+      >
+        {{ t('onboarding.whatsNew.capsule', { version: displayVersion }) }}
+      </button>
+
       <div
         class="welcome-brand"
         aria-label="Inkiva"
@@ -255,15 +265,67 @@
       >
         <span>{{ t('recent.quickOpen', { shortcut: quickOpenShortcut }) }}</span>
       </button>
+
+      <section
+        class="welcome-scenario-section"
+        data-testid="welcome-scenario-section"
+        :aria-label="t('onboarding.welcome.scenariosTitle')"
+      >
+        <div class="welcome-scenario-header">
+          <span>{{ t('onboarding.welcome.scenariosTitle') }}</span>
+          <button
+            type="button"
+            class="welcome-scenario-toggle"
+            data-testid="welcome-scenario-toggle"
+            @click="onboardingStore.toggleWelcomeScenariosCollapsed()"
+          >
+            {{
+              welcomeScenarioCollapsed
+                ? t('onboarding.welcome.expandScenarios')
+                : t('onboarding.welcome.collapseScenarios')
+            }}
+          </button>
+        </div>
+
+        <div
+          v-if="!welcomeScenarioCollapsed"
+          class="welcome-scenario-grid"
+        >
+          <button
+            v-for="card in scenarioCards"
+            :key="card.id"
+            type="button"
+            class="welcome-scenario-card"
+            data-testid="welcome-scenario-card"
+            :data-scenario="card.id"
+            @click="openScenario(card.stageId)"
+          >
+            <strong>{{ t(card.titleKey) }}</strong>
+            <span>{{ t(card.descKey) }}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="welcome-sandbox-cta"
+          data-testid="welcome-sandbox-cta"
+          @click="onboardingStore.startSandbox(undefined, 'stage-1')"
+        >
+          {{ t('onboarding.welcome.sandboxCta') }}
+        </button>
+      </section>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { useEditorStore } from '@/store/editor'
+import { useMainStore } from '@/store'
+import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
 import { useRecentDocumentsStore, type RecentDocument } from '@/store/recentDocuments'
 import { storeToRefs } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import type { SandboxStageId } from '@shared/types/onboardingDiscovery'
 import { isOsx } from '@/util'
 import { Close, Document, DocumentAdd, FolderOpened } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
@@ -272,11 +334,34 @@ import { showRecentContextMenu } from '../../contextMenu/recent'
 import bus from '../../bus'
 
 const editorStore = useEditorStore()
+const mainStore = useMainStore()
+const onboardingStore = useOnboardingDiscoveryStore()
 const recentStore = useRecentDocumentsStore()
 const { t } = useI18n()
 const { items: recentItems } = storeToRefs(recentStore)
+const { welcomeScenarioCollapsed } = storeToRefs(onboardingStore)
 const selectedRecentPath = ref<string | null>(null)
 const recentListRef = ref<HTMLElement | null>(null)
+const displayVersion = computed(() => mainStore.appVersion || '0.15.0')
+const showWhatsNewCapsule = computed(
+  () => onboardingStore.evaluateUpgradeWhatsNew(displayVersion.value, false).shouldShowNudge
+)
+
+const scenarioCards: ReadonlyArray<{
+  id: string
+  stageId: SandboxStageId
+  titleKey: string
+  descKey: string
+}> = [
+  { id: 'ai-review', stageId: 'stage-1', titleKey: 'onboarding.welcome.cardAiTitle', descKey: 'onboarding.welcome.cardAiDesc' },
+  { id: 'manuscript', stageId: 'stage-4', titleKey: 'onboarding.welcome.cardManuscriptTitle', descKey: 'onboarding.welcome.cardManuscriptDesc' },
+  { id: 'zero-vault', stageId: 'stage-3', titleKey: 'onboarding.welcome.cardZeroVaultTitle', descKey: 'onboarding.welcome.cardZeroVaultDesc' },
+  { id: 'migrate', stageId: 'stage-3', titleKey: 'onboarding.welcome.cardMigrateTitle', descKey: 'onboarding.welcome.cardMigrateDesc' }
+]
+
+const openScenario = (stageId: SandboxStageId): void => {
+  onboardingStore.startSandbox(undefined, stageId)
+}
 
 const openFileShortcut = isOsx ? '⌘O' : 'Ctrl+O'
 const openFileKey = isOsx ? 'Meta+O' : 'Control+O'
@@ -385,6 +470,7 @@ const quickOpen = (): void => {
   justify-content: center;
   min-width: 0;
   padding: var(--space-8) var(--space-6);
+  overflow-y: auto;
   color: var(--text-primary);
 }
 
@@ -680,7 +766,96 @@ const quickOpen = (): void => {
   background: var(--surface-hover);
 }
 
+.welcome-whats-new-capsule {
+  margin-bottom: var(--space-3);
+  padding: 4px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.welcome-scenario-section {
+  width: 100%;
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.welcome-scenario-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.welcome-scenario-toggle {
+  border: none;
+  background: transparent;
+  color: var(--color-accent-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.welcome-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.welcome-scenario-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-chrome);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.welcome-scenario-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--color-accent);
+}
+
+.welcome-scenario-card strong {
+  font-size: 12px;
+}
+
+.welcome-scenario-card span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.welcome-sandbox-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
 @media (max-width: 520px) {
+  .welcome-scenario-grid {
+    grid-template-columns: 1fr;
+  }
   .recent-files-projects {
     padding-inline: var(--space-4);
   }
