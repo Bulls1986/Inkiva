@@ -149,7 +149,21 @@
         :key="`${conflict.taskId}-${i}`"
         class="vm-gantt-conflict-row"
       >
-        ⚠ {{ conflict.message }}
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 2.25 14.25 13.25H1.75L8 2.25Z" />
+          <path d="M8 6.25v3.25M8 11.5h.01" />
+        </svg>
+        {{ conflict.message }}
       </div>
     </div>
   </div>

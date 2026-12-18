@@ -12,7 +12,7 @@
         ><LinkIcon
           :size="14"
           class="link-icon"
-        /></a>.
+        /></a>
       </div>
       <div class="shortcut-style">
         <div class="style-description">
@@ -437,7 +437,7 @@ const dumpKeyboardInformation = (): void => {
 .pref-keybindings .el-table th.el-table__cell.is-leaf:last-child,
 .pref-keybindings .el-table th:last-child,
 .pref-keybindings .el-table td:last-child {
-  border-right: 1px solid var(--border-subtle);
+  border-right: none;
 }
 .pref-keybindings .el-table--border::after,
 .pref-keybindings .el-table--group::after,

@@ -391,9 +391,9 @@ const importExamples = async (): Promise<void> => {
   min-width: 0;
 }
 
-.snippet-search-input:focus,
-.snippet-input:focus,
-.snippet-textarea:focus {
+.snippet-search-input:focus-visible,
+.snippet-input:focus-visible,
+.snippet-textarea:focus-visible {
   outline: none;
   border-color: var(--border-focus);
 }

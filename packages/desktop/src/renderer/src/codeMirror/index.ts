@@ -42,6 +42,7 @@ import {
   rectangularSelection
 } from '@codemirror/view'
 import type { SourceLanguageMode } from '@shared/plainTextFiles'
+import { cmInkivaTheme } from '@/util/cmInkivaTheme'
 import './index.css'
 
 export type { SourceLanguageMode }
@@ -274,6 +275,7 @@ export class Cm6EditorAdapter {
         indentOnInput(),
         highlightActiveLine(),
         highlightActiveLineGutter(),
+        cmInkivaTheme,
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         keymap.of([
           { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },

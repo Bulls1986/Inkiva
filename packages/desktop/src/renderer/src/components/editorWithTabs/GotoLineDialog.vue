@@ -157,7 +157,7 @@ function handleClose (): void {
   outline: none;
 }
 
-.goto-line-dialog__input:focus {
+.goto-line-dialog__input:focus-visible {
   border-color: var(--border-focus, var(--color-accent, #2563eb));
   box-shadow: var(--focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
 }

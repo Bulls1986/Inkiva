@@ -262,7 +262,7 @@ export default {
   font-size: 12px;
   resize: vertical;
 }
-.katex-macros-textarea:focus {
+.katex-macros-textarea:focus-visible {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: var(--focus-ring);

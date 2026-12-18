@@ -550,7 +550,7 @@ onMounted(() => {
   font-size: 11px;
 }
 
-.pf-hub-input:focus {
+.pf-hub-input:focus-visible {
   outline: none;
   border-color: var(--border-focus);
 }

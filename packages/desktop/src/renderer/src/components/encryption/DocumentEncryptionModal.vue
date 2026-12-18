@@ -461,7 +461,7 @@ defineExpose({
   font-size: var(--font-size-secondary);
 }
 
-.enc-input:focus {
+.enc-input:focus-visible {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: var(--focus-ring);

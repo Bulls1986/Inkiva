@@ -136,15 +136,21 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--editorBgColor);
-  color: var(--editorColor);
-  font-family: var(--mu-code-font-family, monospace);
+  background: var(--surface-editor);
+  color: var(--text-primary);
+  font-family: var(--font-family-mono, monospace);
 }
 
 .split-source-code-container :deep(.cm-editor) {
   min-height: 100%;
   background: transparent;
   color: inherit;
+}
+
+.split-source-code-container :deep(.cm-gutters) {
+  background-color: var(--surface-gutter, var(--surface-chrome));
+  border-right: 1px solid var(--border-subtle);
+  color: var(--source-syntax-marker);
 }
 
 .split-source-code-container :deep(.cm-scroller) {

@@ -128,7 +128,20 @@
           role="note"
           data-testid="orphan-images-single-file-warning"
         >
-          <span aria-hidden="true">⚠</span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M8 2.25 14.25 13.25H1.75L8 2.25Z" />
+            <path d="M8 6.25v3.25M8 11.5h.01" />
+          </svg>
           <div>
             <strong>{{ t('editor.orphanImages.singleFileWarningTitle') }}</strong>
             <span>{{ t('editor.orphanImages.singleFileWarningBody') }}</span>
@@ -141,7 +154,20 @@
           role="alert"
           data-testid="orphan-images-unreadable-warning"
         >
-          <span aria-hidden="true">⚠</span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M8 2.25 14.25 13.25H1.75L8 2.25Z" />
+            <path d="M8 6.25v3.25M8 11.5h.01" />
+          </svg>
           <div>
             {{
               t('editor.orphanImages.unreadableFailClosed', {

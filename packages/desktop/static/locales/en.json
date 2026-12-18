@@ -231,7 +231,7 @@
     "externalSyncNotice": "Synced external changes",
     "viewDiff": "View Diff",
     "dismiss": "Dismiss",
-    "remoteImagesBlockedPill": "🛡 {count} blocked · View",
+    "remoteImagesBlockedPill": "{count} blocked · View",
     "remoteImagesBlockedTooltip": "Click to expand the remote image banner",
     "sourceLabel": "Source",
     "focusLabel": "Focus",
@@ -1347,12 +1347,12 @@
         "browse": "Browse...",
         "loading": "Loading library...",
         "entryCount": "{count} entries loaded",
-        "exportLinkageHint": "Pandoc Export Linkage: when exporting DOCX or ODT (BL-014a), Inkiva automatically passes --citeproc, --bibliography, and optional --csl flags. YAML Frontmatter bibliography: overrides the global library."
+        "exportLinkageHint": "Pandoc Export Linkage: when exporting DOCX or ODT, Inkiva automatically passes --citeproc, --bibliography, and optional --csl flags. YAML Frontmatter bibliography: overrides the global library."
       },
       "blogPublish": {
         "enableTitle": "Blog Draft Publisher (Draft Only)",
-        "enableSubtitle": "Optional @inkiva/kernel plugin to push remote drafts to Ghost, Dev.to, Hashnode, or GitHub Gist. Disabled by default with zero background network calls.",
-        "offlineBlockedWarning": "Strict offline mode (BL-057) is enabled; external blog draft pushes are blocked.",
+        "enableSubtitle": "Optional plugin to push remote drafts to Ghost, Dev.to, Hashnode, or GitHub Gist. Disabled by default with zero background network calls.",
+        "offlineBlockedWarning": "Strict offline mode is enabled; external blog draft pushes are blocked.",
         "platformLabel": "Target Platform",
         "endpointLabel": "HTTPS API Endpoint",
         "hashnodePubIdLabel": "Hashnode Publication ID",
@@ -1373,7 +1373,7 @@
     }
   },
   "about": {
-    "copyright": "Copyright © 2026-{year} Bulls1986",
+    "copyright": "Copyright © {year} Bulls1986",
     "copyrightContributors": "Thanks to GitHub contributors"
   },
   "commands": {
@@ -2031,7 +2031,7 @@
     "modeWysiwygSource": "WYSIWYG + Source",
     "modeDualDocument": "Dual Document",
     "syncScroll": "Sync Scroll",
-    "sourceBadge": "Source (CM6)",
+    "sourceBadge": "Source",
     "useAsEditor": "Use as editor",
     "selectSecondaryDocument": "Select secondary document",
     "secondaryPaneAriaLabel": "Secondary document pane",
@@ -2264,13 +2264,13 @@
   "webClipper": {
     "title": "Clip Web Page to Clean Markdown",
     "urlLabel": "Public Web URL (http:// or https:// only)",
-    "urlHint": "Fetches static article content without bundling a headless browser; ssrfGuard automatically blocks file:// and private/loopback addresses.",
+    "urlHint": "Fetches static article content without bundling a headless browser; automatically blocks file:// and private/loopback addresses.",
     "localizeImages": "Download inline images to local assets folder",
     "localizeImagesSub": "Keep off to preserve remote links with zero disk writes",
     "includeFrontmatter": "Include source Frontmatter metadata",
     "includeFrontmatterSub": "Records title, source_url, and clipped_at",
     "fetchingTitle": "Fetching article and cleaning Markdown…",
-    "offlineTitle": "Offline Privacy Mode (BL-057) Active",
+    "offlineTitle": "Offline Privacy Mode Active",
     "offlineGuard": "Offline mode is active. Allow a one-time clip from {host}?",
     "allowOnce": "Allow Once Clip",
     "cancel": "Cancel",
@@ -2353,7 +2353,7 @@
     "readOnlyHint": "Read-only file: auto-fix and redaction actions are disabled.",
     "redactOne": "Redact",
     "hub": {
-      "title": "Engine 5 Hygiene & Safety Hub",
+      "title": "Hygiene & Safety Hub",
       "rescan": "Rescan",
       "securityTitle": "Security & Terminology Gate",
       "riskCount": "{count} risks",
@@ -2594,16 +2594,16 @@
     "emptyDocHint": "Current document is empty.",
     "copySuccess": "✓ Copied formatted rich layout for {platform}. Ready to paste.",
     "copyRichButton": "Copy Rich Layout",
-    "blogDraftTitle": "Optional Blog Draft Plugin (@inkiva/kernel)",
+    "blogDraftTitle": "Optional Blog Draft Plugin",
     "blogDraftReadySummary": "Target: {platform} (Draft Only · Explicit confirmation required)",
     "blogPluginDisabledHint": "Disabled by default (zero background requests). Enable in Preferences → Plugins.",
     "openDraftDialogButton": "Push as Draft...",
     "configurePluginInSettings": "Configure in Plugins...",
-    "deliveryAdapterHint": "Engine 4 DeliveryTargetAdapter · Offline clipboard ready",
+    "deliveryAdapterHint": "Offline clipboard ready",
     "close": "Close",
     "draftConfirmTitle": "Push Blog Draft",
     "draftOnlyBadge": "Draft Only · Will Not Publish Publicly",
-    "offlineModeBlocked": "Strict offline mode (BL-057) is active. Blog draft upload is blocked.",
+    "offlineModeBlocked": "Strict offline mode is active. Blog draft upload is blocked.",
     "targetEndpointLabel": "Target Endpoint",
     "documentTitleLabel": "Document Title",
     "tagsSummaryLabel": "Tags",
@@ -2673,10 +2673,10 @@
       "collapse": "Collapse"
     },
     "guards": {
-      "readOnlyDisabled": "Read-only document (BL-058): outline reordering and writes are disabled.",
-      "encryptedBlocked": "Encrypted document (BL-075): speech synthesis, exports, and mutations are blocked.",
+      "readOnlyDisabled": "Read-only document: outline reordering and writes are disabled.",
+      "encryptedBlocked": "Encrypted document: speech synthesis, exports, and mutations are disabled.",
       "encryptedChapterSkipped": "Encrypted chapter omitted in read-only compilation preview.",
-      "offlineBadge": "Offline Mode (BL-057) · Zero External Assets"
+      "offlineBadge": "Offline Mode · Zero External Assets"
     },
     "corkboard": {
       "title": "Outline Corkboard Studio",
@@ -2698,7 +2698,7 @@
       "title": "Outline Studio & Intelligence"
     },
     "audience": {
-      "label": "Audience Profile (BL-108)",
+      "label": "Audience Profile",
       "all": "All (Full Version)",
       "internal": "Internal Edition",
       "external": "External Clean Edition",
@@ -2712,12 +2712,12 @@
       "title": "Backlinks & Citation Graph"
     },
     "tts": {
-      "title": "Offline Native Speech (BL-125)",
+      "title": "Offline Native Speech",
       "speak": "Read Aloud",
       "stop": "Stop"
     },
     "focus": {
-      "title": "Focus Cockpit & Heatmap (BL-126)",
+      "title": "Focus Cockpit & Heatmap",
       "start": "Start Focus",
       "pause": "Pause",
       "streak": "{days}d streak"
@@ -2734,11 +2734,11 @@
       "openBtn": "Delivery…",
       "title": "Delivery Hub",
       "untitled": "Untitled Manuscript",
-      "interactiveSiteTitle": "Single-File Interactive Doc-Site (BL-098)",
+      "interactiveSiteTitle": "Single-File Interactive Doc-Site",
       "siteOutline": "Collapsible Sidebar Outline",
       "siteSearch": "Offline Client Full-Text Search",
       "siteTheme": "Built-in Light / Dark Switcher",
-      "typographyTitle": "Print Typography Studio (BL-109)",
+      "typographyTitle": "Print Typography Studio",
       "copyCss": "Copy @media print CSS",
       "fontLabel": "Font Pairing",
       "fontSerif": "Academic Serif (Georgia)",
@@ -2764,8 +2764,8 @@
       "refresh": "Refresh"
     },
     "guards": {
-      "encryptedBlocked": "Encrypted document (BL-075): live external reads and mutations are blocked.",
-      "offlineHttpBlocked": "Strict offline privacy mode (BL-057) is active: HTTP requests are blocked."
+      "encryptedBlocked": "Encrypted document: live external reads and mutations are disabled.",
+      "offlineHttpBlocked": "Strict offline privacy mode is active: HTTP requests are blocked."
     },
     "triggers": {
       "promptVars": "Variables ({count})",
@@ -2773,7 +2773,7 @@
       "liveBadge": "Live"
     },
     "workbench": {
-      "title": "Engine 2 · Live Links Workbench"
+      "title": "Live Links Workbench"
     },
     "metrics": {
       "title": "Live Metric Bindings"
@@ -2879,7 +2879,7 @@
     "stickyToolbarLabel": "View Morph Toolbar",
     "scanningLargeWorkspace": "Scanning large workspace index",
     "matchedCount": "{count} docs",
-    "encryptedSkippedHint": "{count} encrypted doc(s) skipped (BL-075)",
+    "encryptedSkippedHint": "{count} encrypted doc(s) skipped",
     "encryptedSkippedBadge": "{count} encrypted skipped",
     "sharedFilterZeroVault": "Shared Universal Filter · Zero Vault",
     "readOnlyTooltip": "Read-only document or workspace: save a copy to edit",
@@ -3002,7 +3002,7 @@
     "verifyResolved": "Verify & Clear ({count})",
     "commentsBtn": "Comments",
     "close": "Close Review Bar",
-    "readOnlyGuard": "Read-Only (BL-058)",
+    "readOnlyGuard": "Read-Only",
     "storageModeLabel": "Storage",
     "hunksEmpty": "No pending hunks against the active baseline.",
     "accept": "Accept",
@@ -3040,7 +3040,7 @@
       "drifted": "Drifted",
       "unsigned": "Unsigned",
       "blocked": "Encrypted Blocked",
-      "encryptedBlocked": "Encrypted documents (BL-075) cannot issue plaintext seals or export review bundles.",
+      "encryptedBlocked": "Encrypted documents cannot issue plaintext seals or export review bundles.",
       "reviewerPlaceholder": "Reviewer name",
       "notePlaceholder": "Optional signoff note",
       "sealBtn": "Clear & Issue Seal",
