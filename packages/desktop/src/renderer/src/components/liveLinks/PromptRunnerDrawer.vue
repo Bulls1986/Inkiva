@@ -367,7 +367,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-.pr-input:focus {
+.pr-input:focus-visible {
   outline: none;
   border-color: var(--border-focus);
 }

@@ -897,12 +897,12 @@
         "browse": "瀏覽…",
         "loading": "正在載入文獻庫…",
         "entryCount": "已載入 {count} 筆條目",
-        "exportLinkageHint": "匯出連動：使用 BL-014a 匯出 DOCX / ODT 時自動傳遞 --citeproc --bibliography --csl；支援 Frontmatter bibliography: 覆寫全域設定。"
+        "exportLinkageHint": "匯出連動：匯出 DOCX / ODT 時自動傳遞 --citeproc --bibliography --csl；支援 Frontmatter bibliography: 覆寫全域設定。"
       },
       "blogPublish": {
         "enableTitle": "部落格草稿發佈外掛（僅推草稿）",
-        "enableSubtitle": "基於 @inkiva/kernel 的可選外掛（預設關閉、零背景連線），僅手動建立草稿至 Ghost、Dev.to、Hashnode 或 GitHub Gist。",
-        "offlineBlockedWarning": "已開啟 BL-057 嚴格離線模式，遠端草稿推送已停用。",
+        "enableSubtitle": "可選外掛（預設關閉、零背景連線），僅手動建立草稿至 Ghost、Dev.to、Hashnode 或 GitHub Gist。",
+        "offlineBlockedWarning": "已開啟嚴格離線模式，遠端草稿推送已停用。",
         "platformLabel": "目標平台",
         "endpointLabel": "HTTPS API 端點",
         "hashnodePubIdLabel": "Hashnode Publication ID",
@@ -923,7 +923,7 @@
     }
   },
   "about": {
-    "copyright": "版權 © 2026-{year} Bulls1986",
+    "copyright": "版權 © {year} Bulls1986",
     "copyrightContributors": "感謝 GitHub 貢獻者們"
   },
   "commands": {
@@ -1332,13 +1332,13 @@
       "moveDown": "下移",
       "removeChapter": "移除",
       "formatLabel": "匯出格式",
-      "bookTitleLabel": "書名（Book Title）",
+      "bookTitleLabel": "書名",
       "bookTitlePlaceholder": "輸入書名",
-      "authorLabel": "作者（Author）",
+      "authorLabel": "作者",
       "authorPlaceholder": "作者姓名（可選）",
       "languageLabel": "語言",
       "coverOption": "產生封面 / 標題頁",
-      "toc": "自動產生合併總目錄（TOC）",
+      "toc": "自動產生合併總目錄",
       "pageBreak": "章節之間插入分頁符",
       "pandocMissingTitle": "未偵測到本機 Pandoc（已就緒內建輕量 EPUB 3 打包）",
       "pandocMissingBody": "Inkiva 為保持安裝包輕量未內建 Pandoc。您可直接匯出使用內建 EPUB 3 容器，或安裝 Pandoc 後重新偵測。",
@@ -1385,13 +1385,13 @@
   "webClipper": {
     "title": "從網頁剪藏為乾淨 Markdown",
     "urlLabel": "公開網頁網址（僅支援 http:// 或 https://）",
-    "urlHint": "僅擷取公開靜態內文，不內嵌無頭瀏覽器；透過 ssrfGuard 自動攔截 file:// 與內網/本機位址。",
+    "urlHint": "僅擷取公開靜態內文，不內嵌無頭瀏覽器；自動攔截本地檔案與內網位址。",
     "localizeImages": "自動轉存內文圖片至本機資產目錄",
     "localizeImagesSub": "關閉時保留原始外鏈，避免冗餘落盤",
     "includeFrontmatter": "寫入來源 Frontmatter 中繼資料",
     "includeFrontmatterSub": "自動記錄 title、source_url 與 clipped_at",
     "fetchingTitle": "正在擷取內文並清理為 Markdown…",
-    "offlineTitle": "離線零外連模式（BL-057）已開啟",
+    "offlineTitle": "離線隱私模式已開啟",
     "offlineGuard": "離線模式已開啟，是否允許向 {host} 發起本次剪藏？",
     "allowOnce": "允許本次剪藏",
     "cancel": "取消",
@@ -1474,7 +1474,7 @@
     "readOnlyHint": "目前為唯讀模式，已停用一鍵修復與敏感脫敏。",
     "redactOne": "一鍵脫敏",
     "hub": {
-      "title": "引擎 5 潔癖與安全閘門",
+      "title": "安全與清理檢查",
       "rescan": "重新掃描",
       "securityTitle": "安全與術語守衛",
       "riskCount": "{count} 項風險",
@@ -1726,16 +1726,16 @@
     "emptyDocHint": "目前文件為空，無法複製。",
     "copySuccess": "✓ 已複製為 {platform} 富文本排版，可直接貼上。",
     "copyRichButton": "一鍵複製富文本",
-    "blogDraftTitle": "可選部落格草稿發佈外掛（@inkiva/kernel）",
+    "blogDraftTitle": "部落格草稿發佈外掛（可選）",
     "blogDraftReadySummary": "已就緒目標：{platform}（僅建立草稿）",
     "blogPluginDisabledHint": "預設關閉（零背景連線）。請前往 設定 → 外掛 啟用。",
     "openDraftDialogButton": "推送為草稿...",
     "configurePluginInSettings": "前往外掛設定...",
-    "deliveryAdapterHint": "已對接引擎 4 統一 DeliveryTargetAdapter 契約",
+    "deliveryAdapterHint": "離線剪貼簿就緒",
     "close": "關閉",
     "draftConfirmTitle": "推送部落格草稿",
     "draftOnlyBadge": "僅建立草稿 · 不會公開上線",
-    "offlineModeBlocked": "已開啟 BL-057 嚴格離線模式，部落格草稿推送已停用。",
+    "offlineModeBlocked": "已開啟嚴格離線模式，部落格草稿推送已停用。",
     "targetEndpointLabel": "目標端點 URL",
     "documentTitleLabel": "文件標題",
     "tagsSummaryLabel": "標籤摘要",
@@ -1805,10 +1805,10 @@
       "collapse": "收合"
     },
     "guards": {
-      "readOnlyDisabled": "唯讀文件（BL-058）：大綱拖曳重排與寫回已停用。",
-      "encryptedBlocked": "單篇加密文件（BL-075）：已攔截離線朗讀、匯出與結構修改。",
+      "readOnlyDisabled": "唯讀文件：已停用大綱拖曳重排與修改。",
+      "encryptedBlocked": "加密文件：已停用朗讀、匯出與結構修改。",
       "encryptedChapterSkipped": "加密章節已在連讀彙編預覽中自動略過。",
-      "offlineBadge": "嚴格離線模式（BL-057）· 零外部請求"
+      "offlineBadge": "嚴格離線模式 · 零外部請求"
     },
     "corkboard": {
       "title": "大綱卡片工作台（Corkboard）",
@@ -1830,7 +1830,7 @@
       "title": "大綱智慧與擴充洞察"
     },
     "audience": {
-      "label": "多受眾條件檢視 (BL-108)",
+      "label": "多受眾檢視",
       "all": "受眾：完整版",
       "internal": "受眾：內部版",
       "external": "受眾：對外精簡版",
@@ -1844,12 +1844,12 @@
       "title": "反向連結與輕量引用圖譜"
     },
     "tts": {
-      "title": "系統原生離線朗讀 (BL-125)",
+      "title": "離線朗讀",
       "speak": "開始朗讀",
       "stop": "停止"
     },
     "focus": {
-      "title": "心流寫作艙與熱力統計 (BL-126)",
+      "title": "寫作統計與熱力圖",
       "start": "開始心流",
       "pause": "暫停",
       "streak": "連續 {days} 天"
@@ -1866,11 +1866,11 @@
       "openBtn": "交付…",
       "title": "統一交付中心（Delivery Hub）",
       "untitled": "未命名文稿",
-      "interactiveSiteTitle": "單一檔案互動式文件站 (BL-098)",
+      "interactiveSiteTitle": "單一檔案互動式文件站",
       "siteOutline": "可收合側邊大綱",
       "siteSearch": "純前端離線全文搜尋",
       "siteTheme": "內建 Light / Dark 主題切換",
-      "typographyTitle": "出版排版微調工坊 (BL-109)",
+      "typographyTitle": "出版排版微調工坊",
       "copyCss": "複製 @media print CSS",
       "fontLabel": "字型搭配",
       "fontSerif": "學術襯線 (Georgia)",
@@ -1896,8 +1896,8 @@
       "refresh": "重新整理"
     },
     "guards": {
-      "encryptedBlocked": "單篇加密文件（BL-075）：已攔截外部活連結讀取與寫回。",
-      "offlineHttpBlocked": "嚴格離線隱私模式（BL-057）已開啟：HTTP 外部請求已攔截。"
+      "encryptedBlocked": "加密文件：已停用動態連結讀取與寫入。",
+      "offlineHttpBlocked": "嚴格離線隱私模式已開啟：已攔截外部網路請求。"
     },
     "triggers": {
       "promptVars": "變數 ({count})",
@@ -1905,7 +1905,7 @@
       "liveBadge": "活連結"
     },
     "workbench": {
-      "title": "引擎 2 · 活連結協議工作台"
+      "title": "動態內容面板"
     },
     "metrics": {
       "title": "本地指標活綁定"
@@ -2011,7 +2011,7 @@
     "stickyToolbarLabel": "View Morph Toolbar",
     "scanningLargeWorkspace": "Scanning large workspace index",
     "matchedCount": "{count} docs",
-    "encryptedSkippedHint": "{count} encrypted doc(s) skipped (BL-075)",
+    "encryptedSkippedHint": "已自動略過 {count} 篇加密文件",
     "encryptedSkippedBadge": "{count} encrypted skipped",
     "sharedFilterZeroVault": "Shared Universal Filter · Zero Vault",
     "readOnlyTooltip": "Read-only document or workspace: save a copy to edit",
@@ -2147,7 +2147,7 @@
     "verifyResolved": "Verify & Clear ({count})",
     "commentsBtn": "Comments",
     "close": "Close Review Bar",
-    "readOnlyGuard": "Read-Only (BL-058)",
+    "readOnlyGuard": "唯讀保護",
     "storageModeLabel": "Storage",
     "hunksEmpty": "No pending hunks against the active baseline.",
     "accept": "Accept",
@@ -2185,7 +2185,7 @@
       "drifted": "Drifted",
       "unsigned": "Unsigned",
       "blocked": "Encrypted Blocked",
-      "encryptedBlocked": "Encrypted documents (BL-075) cannot issue plaintext seals or export review bundles.",
+      "encryptedBlocked": "加密文件不支援簽發未加密審閱章或匯出離線審閱包。",
       "reviewerPlaceholder": "Reviewer name",
       "notePlaceholder": "Optional signoff note",
       "sealBtn": "Clear & Issue Seal",

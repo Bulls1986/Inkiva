@@ -11,7 +11,6 @@
     <template #header>
       <div class="web-clipper-header">
         <span class="web-clipper-title">{{ t('webClipper.title') }}</span>
-        <span class="web-clipper-badge">ssrfGuard · BL-057</span>
       </div>
     </template>
 
@@ -256,11 +255,6 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
 }
 
-.web-clipper-badge {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
 .web-clipper-body {
   display: flex;
   flex-direction: column;
@@ -291,7 +285,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
 }
 
-.web-clipper-url-input:focus {
+.web-clipper-url-input:focus-visible {
   outline: 2px solid var(--color-accent-focus);
   border-color: var(--border-focus);
 }

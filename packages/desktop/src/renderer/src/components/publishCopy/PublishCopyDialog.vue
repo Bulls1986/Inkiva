@@ -126,7 +126,6 @@
 
     <template #footer>
       <div class="pcd-footer">
-        <span class="pcd-footer-hint">{{ t('publishCopy.deliveryAdapterHint') }}</span>
         <div class="pcd-footer-actions">
           <button
             type="button"
@@ -280,14 +279,29 @@ function openPluginSettings (): void {
 }
 
 .pcd-preset-btn.is-active {
-  background: var(--color-accent-soft);
+  background: var(--color-accent-selected);
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent) inset;
   color: var(--color-accent-text);
+  font-weight: 600;
 }
 
 .pcd-preset-btn:disabled {
-  opacity: 0.45;
+  background: var(--surface-disabled, var(--surface-subtle));
+  border-color: var(--border-subtle);
+  color: var(--text-disabled);
+  opacity: 0.72;
   cursor: not-allowed;
+}
+
+.pcd-preset-btn:disabled .pcd-preset-dot {
+  opacity: 0.45;
+}
+
+.pcd-preset-btn:focus-visible,
+.pcd-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .pcd-preset-dot {
@@ -351,13 +365,8 @@ function openPluginSettings (): void {
 .pcd-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-}
-
-.pcd-footer-hint {
-  font-size: 11px;
-  color: var(--text-tertiary);
 }
 
 .pcd-footer-actions {
@@ -393,7 +402,10 @@ function openPluginSettings (): void {
 }
 
 .pcd-btn:disabled {
-  opacity: 0.45;
+  background: var(--surface-disabled, var(--surface-subtle));
+  border-color: var(--border-subtle);
+  color: var(--text-disabled);
+  opacity: 0.72;
   cursor: not-allowed;
 }
 </style>

@@ -10,7 +10,6 @@
     @focusin="store.setHintHoverPaused(true)"
     @focusout="store.setHintHoverPaused(false)"
   >
-    <span class="ch-engine">E{{ activeHint.engine }}</span>
     <span class="ch-text">{{ isZh ? activeHint.titleZh : activeHint.titleEn }}</span>
     <button
       type="button"

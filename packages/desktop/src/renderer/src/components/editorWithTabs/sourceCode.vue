@@ -860,7 +860,7 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style>
+<style scoped>
 .source-code {
   flex: 1;
   height: 100%;
@@ -869,18 +869,18 @@ onBeforeUnmount(() => {
   overflow: auto;
   padding-bottom: var(--editorBottomOverscrollPadding, 45vh);
 }
-.source-code .cm-editor {
+.source-code :deep(.cm-editor) {
   height: auto;
   margin: 50px auto;
   max-width: var(--editorAreaWidth);
   background: transparent;
 }
-.source-code .cm-gutters {
+.source-code :deep(.cm-gutters) {
   border-right: none;
   background-color: transparent;
 }
-.source-code .cm-activeLine,
-.source-code .cm-activeLineGutter {
+.source-code :deep(.cm-activeLine),
+.source-code :deep(.cm-activeLineGutter) {
   background: var(--surface-hover);
 }
 </style>

@@ -1798,7 +1798,7 @@ const testPicgo = async (): Promise<void> => {
   box-sizing: border-box;
 }
 
-.pref-image-uploader .uploader-input:focus {
+.pref-image-uploader .uploader-input:focus-visible {
   outline: none;
   border-color: var(--border-focus);
 }

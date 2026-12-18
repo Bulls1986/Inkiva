@@ -1,59 +1,74 @@
-.source-code .cm-editor {
+.source-code .cm-editor,
+.split-source-code-container .cm-editor {
   background: transparent;
   color: var(--text-primary);
   height: auto;
   outline: none;
 }
 
-.source-code .cm-editor.cm-focused {
+.source-code .cm-editor.cm-focused,
+.split-source-code-container .cm-editor.cm-focused {
   outline: none;
 }
 
-.source-code .cm-scroller {
+.source-code .cm-scroller,
+.split-source-code-container .cm-scroller {
   overflow: visible;
   font-family: inherit;
   line-height: 1.65;
 }
 
 .source-code .cm-cursor,
-.source-code .cm-dropCursor {
+.source-code .cm-dropCursor,
+.split-source-code-container .cm-cursor,
+.split-source-code-container .cm-dropCursor {
   border-left: 1.5px solid var(--text-primary);
 }
 
-.source-code .cm-gutters {
-  background-color: transparent;
-  border-right: none;
+.source-code .cm-gutters,
+.split-source-code-container .cm-gutters {
+  background-color: var(--surface-gutter, var(--surface-chrome));
+  border-right: 1px solid var(--border-subtle);
   color: var(--source-syntax-marker);
 }
 
-.source-code .cm-lineNumbers .cm-gutterElement {
+.source-code .cm-lineNumbers .cm-gutterElement,
+.split-source-code-container .cm-lineNumbers .cm-gutterElement {
   color: var(--source-syntax-marker);
   font-variant-numeric: tabular-nums;
 }
 
-.source-code .cm-activeLine {
+.source-code .cm-activeLine,
+.split-source-code-container .cm-activeLine {
   background: var(--surface-hover);
 }
 
-.source-code .cm-activeLineGutter {
+.source-code .cm-activeLineGutter,
+.split-source-code-container .cm-activeLineGutter {
   background: var(--surface-hover);
 }
 
-/* US09 — keep the Source editing canvas on the platform-native text cursor
+/* Keep the Source editing canvas on the platform-native text cursor
    while leaving gutters and controls free to expose their own cursors. */
 .source-code .cm-content,
-.source-code .cm-line {
+.source-code .cm-line,
+.split-source-code-container .cm-content,
+.split-source-code-container .cm-line {
   cursor: text;
 }
 
 .source-code .cm-selectionBackground,
 .source-code .cm-editor.cm-focused .cm-selectionBackground,
-.source-code .cm-content ::selection {
-  background: var(--selection-color, rgb(45 170 219 / 30%)) !important;
+.source-code .cm-content ::selection,
+.split-source-code-container .cm-selectionBackground,
+.split-source-code-container .cm-editor.cm-focused .cm-selectionBackground,
+.split-source-code-container .cm-content ::selection {
+  background: var(--markdown-selection, rgb(45 170 219 / 30%)) !important;
 }
 
-/* Three-theme low-saturation Markdown syntax tokens (BL-008) */
-.source-code .cm-editor .tok-heading {
+/* Three-theme low-saturation Markdown syntax tokens */
+.source-code .cm-editor .tok-heading,
+.split-source-code-container .cm-editor .tok-heading {
   color: var(--source-syntax-heading);
   font-weight: 600;
 }
