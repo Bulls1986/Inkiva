@@ -72,17 +72,26 @@ test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
   })
 
   test('AC-BL132-02..05: contextual limiter, bilingual intent palette, cheatsheet, What\'s New & 32px slot mutex', async() => {
-    const launched = await launchWithMarkdown('# BL-132 E2E Doc\n\nBody text.\n')
+    const launched = await launchWithMarkdown(
+      '# BL-132 E2E Doc\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n'
+    )
 
     try {
       const { app, page } = launched
       await waitForMenuReady(app)
 
-      // AC-BL132-03: Bilingual natural-intent Top-3 hits in Command Palette
+      // Initial load of a document that already contains a 4-line table must not fire contextual hint
+      await page.waitForTimeout(1100)
+      await expect(page.locator('[data-testid="contextual-hint-capsule"]')).toHaveCount(0)
+
+      // AC-BL132-03: Bilingual natural-intent Top-3 hits in Command Palette + non-matching 0-intent query safety
       await sendIpcToRenderer(app, 'mt::show-command-palette')
       const searchInput = page.locator('input.search').first()
       await expect(searchInput).toBeVisible()
       await expect(page.locator('[data-testid="command-palette-engine-filter"]')).toBeVisible()
+
+      await searchInput.fill('format.strong')
+      await expect(page.locator('#command-palette-option-format-strong')).toBeVisible({ timeout: 5000 })
 
       const intentPairs: ReadonlyArray<[string, RegExp]> = [
         ['打码', /lightbox|打码|马赛克/i],

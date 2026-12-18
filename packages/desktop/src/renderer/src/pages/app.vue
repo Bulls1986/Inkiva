@@ -216,6 +216,7 @@ import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplate
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
+import { detectEditedMarkdownHint } from '@shared/onboardingDiscovery/contextualHintEngine'
 import type { ContextualHintId, SandboxStageId } from '@shared/types/onboardingDiscovery'
 import DocumentExportOverlay from '@/components/documentExport/DocumentExportOverlay.vue'
 
@@ -777,20 +778,18 @@ watch(
   }
 )
 watch(
-  () => markdown.value,
-  (text) => {
+  () => [currentFile.value?.id ?? null, markdown.value] as const,
+  ([tabId, text], [prevTabId, prevText]) => {
     clearMarkdownHintTimer()
-    if (!text || !onboardingStore.canTriggerMarkdownHints()) return
+    if (!onboardingStore.canTriggerMarkdownHints()) return
+    const pendingHint = detectEditedMarkdownHint(prevTabId, tabId, prevText ?? '', text)
+    if (!pendingHint) return
+    const targetTabId = tabId
     markdownHintTimer = setTimeout(() => {
       markdownHintTimer = null
       if (!onboardingStore.canTriggerMarkdownHints()) return
-      const latestText = markdown.value
-      const tableLines = latestText.match(/^\|.*\|$/gm)
-      if (tableLines && tableLines.length >= 4) {
-        onboardingStore.triggerHint('hint-table-formula')
-      } else if (/\[\[[^[\]\n]+\]\]/.test(latestText)) {
-        onboardingStore.triggerHint('hint-wikilink-migrate')
-      }
+      if ((currentFile.value?.id ?? null) !== targetTabId) return
+      onboardingStore.triggerHint(pendingHint)
     }, 900)
   }
 )

@@ -214,3 +214,31 @@ export function deserializeContextualHintState(raw: string): ContextualHintPersi
     return fallback
   }
 }
+
+const TABLE_LINE_RE = /^\|.*\|$/gm
+const WIKILINK_RE = /\[\[[^[\]\n]+\]\]/
+
+function countMarkdownTableLines(markdown: string): number {
+  return markdown.match(TABLE_LINE_RE)?.length ?? 0
+}
+
+/**
+ * Detect whether an in-tab edit newly crossed a contextual hint threshold.
+ * Opening/switching tabs or post-load normalization of an existing document returns null.
+ */
+export function detectEditedMarkdownHint(
+  prevTabId: string | null | undefined,
+  nextTabId: string | null | undefined,
+  prevMarkdown: string,
+  nextMarkdown: string
+): ContextualHintId | null {
+  if (!nextTabId || prevTabId !== nextTabId) return null
+  if (!nextMarkdown || nextMarkdown === prevMarkdown) return null
+  if (countMarkdownTableLines(prevMarkdown) < 4 && countMarkdownTableLines(nextMarkdown) >= 4) {
+    return 'hint-table-formula'
+  }
+  if (!WIKILINK_RE.test(prevMarkdown) && WIKILINK_RE.test(nextMarkdown)) {
+    return 'hint-wikilink-migrate'
+  }
+  return null
+}

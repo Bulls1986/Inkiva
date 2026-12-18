@@ -162,6 +162,23 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(onboarding.recentCapabilityIds[0]).toBe('BL-110')
   })
 
+  it('BL-132c/d regression guard: prevents commandPalette infinite loop on 0 intent hits & skips hints on initial doc load', async() => {
+    const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
+    const onboarding = useOnboardingDiscoveryStore() as ReturnType<typeof useOnboardingDiscoveryStore> & {
+      intentDiscoveryLoaded: boolean
+    }
+    expect(onboarding.intentDiscoveryLoaded).toBe(false)
+    await onboarding.ensureIntentDiscoveryLoaded()
+    expect(onboarding.intentDiscoveryLoaded).toBe(true)
+
+    const paletteVue = readDesktopFile('src/renderer/src/components/commandPalette/index.vue')
+    expect(paletteVue).toContain('!onboardingStore.intentDiscoveryLoaded')
+    expect(paletteVue).not.toContain('intentEntries.length === 0')
+
+    const appVue = readDesktopFile('src/renderer/src/pages/app.vue')
+    expect(appVue).toContain('detectEditedMarkdownHint')
+  })
+
   it('BL-132e: evaluates silent non-blocking What\'s New nudge, strips leading v & persists markSeen', async() => {
     const { useOnboardingDiscoveryStore } = await loadOnboardingStore()
     const onboarding = useOnboardingDiscoveryStore()

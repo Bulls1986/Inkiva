@@ -62,6 +62,7 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
 
   let intentMod: IntentDiscoveryMod | null = null
   let intentModPromise: Promise<IntentDiscoveryMod> | null = null
+  const intentDiscoveryLoaded = ref(false)
   const cheatsheetColumns = ref<readonly ShortcutCheatsheetColumn[]>([])
 
   async function ensureIntentDiscoveryLoaded(): Promise<IntentDiscoveryMod> {
@@ -69,6 +70,7 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     if (!intentModPromise) {
       intentModPromise = import('@shared/onboardingDiscovery/intentDiscoveryIndex').then((mod) => {
         intentMod = mod
+        intentDiscoveryLoaded.value = true
         cheatsheetColumns.value = mod.SHORTCUT_CHEATSHEET_COLUMNS
         return mod
       })
@@ -470,6 +472,7 @@ export const useOnboardingDiscoveryStore = defineStore('onboardingDiscovery', ()
     resetAllOnboardingGuides,
     recentCapabilityIds,
     recordRecentCapability,
+    intentDiscoveryLoaded,
     ensureIntentDiscoveryLoaded,
     searchIntentCommands,
     executeCapability,

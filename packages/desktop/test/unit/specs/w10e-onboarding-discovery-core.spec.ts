@@ -17,6 +17,7 @@ import {
   CONTEXTUAL_HINT_MAX_PER_SESSION,
   createInitialContextualHintState,
   deserializeContextualHintState,
+  detectEditedMarkdownHint,
   dismissContextualHint,
   resetAllContextualHints,
   serializeContextualHintState,
@@ -152,6 +153,29 @@ describe('Wave 10E BL-132 Onboarding & Discovery Core', () => {
     expect(
       tryTriggerContextualHint(resetState, 'hint-wikilink-migrate', { nowMs: t0 + 5_000_000 }).shown
     ).toBe(true)
+
+    // Edit-only transition guard: opening/switching/normalizing existing docs never triggers hints
+    const kitchenSinkTable = [
+      '| Surface | State |',
+      '| --- | --- |',
+      '| Editor | elevated |',
+      '| Sidebar | quiet |'
+    ].join('\n')
+    expect(detectEditedMarkdownHint(null, 'tab-1', '', kitchenSinkTable)).toBeNull()
+    expect(detectEditedMarkdownHint('tab-0', 'tab-1', '', kitchenSinkTable)).toBeNull()
+    expect(detectEditedMarkdownHint('tab-1', 'tab-1', kitchenSinkTable, `${kitchenSinkTable}\n`)).toBeNull()
+    expect(
+      detectEditedMarkdownHint(
+        'tab-1',
+        'tab-1',
+        '| Surface | State |\n| --- | --- |\n| Editor | elevated |',
+        kitchenSinkTable
+      )
+    ).toBe('hint-table-formula')
+    expect(detectEditedMarkdownHint('tab-1', 'tab-1', 'Hello', 'Hello [[Wiki Note]]')).toBe(
+      'hint-wikilink-migrate'
+    )
+    expect(detectEditedMarkdownHint(null, 'tab-1', '', 'See [[Wiki Note]]')).toBeNull()
   })
 
   it('BL-132d: indexes all 78 bilingual natural-intent capabilities & 5-engine cheatsheet strictly under 22 KB gzipped', () => {

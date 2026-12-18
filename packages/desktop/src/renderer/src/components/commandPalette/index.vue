@@ -530,9 +530,9 @@ const updateCommands = (): void => {
         onboardingStore.recentCapabilityIds.includes(entry.id)
       )
       : []
-    if ((normalizedQuery || selectedEngineFilter.value !== 'all') && intentEntries.length === 0) {
+    if ((normalizedQuery || selectedEngineFilter.value !== 'all') && !onboardingStore.intentDiscoveryLoaded) {
       onboardingStore.ensureIntentDiscoveryLoaded().then(() => {
-        if (requestId === searchRequestId && showCommandPalette.value) {
+        if (requestId === searchRequestId && showCommandPalette.value && onboardingStore.intentDiscoveryLoaded) {
           updateCommands()
         }
       }).catch(() => undefined)
