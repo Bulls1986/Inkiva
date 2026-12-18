@@ -2223,6 +2223,12 @@ const flushActiveEditorForTabSwitch = () => {
   flushViewStatePersistence()
   const id = currentFile.value?.id
   editor.value?.flush()
+  if (id && editor.value && !sourceCode.value) {
+    const liveCursor = serializeCursor(editor.value.getSelection())
+    if (liveCursor) {
+      editorStore.PERSIST_CURSOR(id, liveCursor)
+    }
+  }
   if (id) editorRuntime.flushSnapshot(id, 'switch')
 }
 
@@ -6047,7 +6053,7 @@ const createMountedBlockPrewarmer = (generation: number): (() => void) => {
 
 const focusEditorAfterFirstScreen = (): void => {
   const ed = editor.value
-  if (!ed) return
+  if (!ed || sourceCode.value) return
 
   const activeElement = document.activeElement
   const focusIsUnclaimed =
@@ -6058,6 +6064,13 @@ const focusEditorAfterFirstScreen = (): void => {
   // focus to another interactive control (Find, Settings, command palette,
   // etc.), the delayed milestone must not steal it back into the editor.
   if (!focusIsUnclaimed && !editorOwnsFocus) return
+  if (editorOwnsFocus) {
+    const liveCursor = serializeCursor(ed.getSelection())
+    if (liveCursor) {
+      applyCursor(ed, liveCursor)
+      return
+    }
+  }
   ed.focus()
 }
 
@@ -6244,7 +6257,7 @@ const setMarkdownToEditor = (payload: unknown) => {
       }
     }
     // A freshly created/opened tab should be ready to type into.
-    focusFreshEditor()
+    focusFreshEditor(id)
     scheduleEditorMilestones(id)
     runWhenEditorRenderComplete(id, () => markEditorCommandContextReady(id))
     runWhenEditorRenderComplete(id, () => maybeConsumePendingBrokenLinkRepair(id))
@@ -6667,11 +6680,19 @@ const ensureEditorCommandReadiness = ({ resolve }: BusEvents['editor-command-rea
 // visible; then take DOM focus (the engine's `focus()` only sets the selection
 // range — the contenteditable also needs focus or no caret blinks) and place
 // the caret at the document start.
-const focusFreshEditor = () => {
+const focusFreshEditor = (expectedDocumentId?: string) => {
+  const targetDocumentId = expectedDocumentId ?? currentFile.value?.id
   requestAnimationFrame(() => {
     const ed = editor.value
-    if (!ed) return
+    if (!ed || sourceCode.value || (targetDocumentId && currentFile.value?.id !== targetDocumentId)) {
+      return
+    }
     ed.domNode.focus()
+    const liveCursor = serializeCursor(ed.getSelection())
+    if (liveCursor) {
+      applyCursor(ed, liveCursor)
+      return
+    }
     ed.focus()
   })
 }

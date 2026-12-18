@@ -102,4 +102,19 @@ describe('editor tab switch protection', () => {
     expect(source).toContain('pruneKeyedDocumentCollections(perTabBookkeepingCollections(), liveTabIds)')
     expect(source).toContain('pruneKeyedDocumentCollections(perTabBookkeepingCollections(), null)')
   })
+
+  it('persists live caret before tab switch and never lets stale focus callbacks reset caret to 0,0', () => {
+    const source = readEditor()
+
+    expect(source).toMatch(/focusFreshEditor\(id\)/)
+    expect(source).toMatch(
+      /const focusFreshEditor = \(expectedDocumentId\?: string\) =>[\s\S]*?currentFile\.value\?\.id !== targetDocumentId/
+    )
+    expect(source).toMatch(
+      /const focusEditorAfterFirstScreen = \(\): void =>[\s\S]*?serializeCursor\(ed\.getSelection\(\)\)/
+    )
+    expect(source).toMatch(
+      /const flushActiveEditorForTabSwitch = \(\) =>[\s\S]*?editorStore\.PERSIST_CURSOR\(id, liveCursor\)/
+    )
+  })
 })
