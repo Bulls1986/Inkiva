@@ -147,8 +147,9 @@ export class ParagraphFrontButton {
                     ele[BLOCK_DOM_PROPERTY]
                     && (ele[BLOCK_DOM_PROPERTY] as Parent).isOutMostBlock,
             );
-            if (outMostElement) {
-                this.show(outMostElement[BLOCK_DOM_PROPERTY] as Parent);
+            const outMostBlock = outMostElement?.[BLOCK_DOM_PROPERTY] as Parent | undefined;
+            if (outMostBlock && outMostBlock.blockName !== 'task-list') {
+                this.show(outMostBlock);
                 this.render();
             }
             else {
@@ -406,6 +407,10 @@ export class ParagraphFrontButton {
     }
 
     show(block: Parent) {
+        if (block.blockName === 'task-list') {
+            this.hide();
+            return;
+        }
         if (this._block && this._block === block)
             return;
 

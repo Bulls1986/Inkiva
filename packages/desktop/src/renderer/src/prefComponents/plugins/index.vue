@@ -5,7 +5,6 @@
   >
     <div class="plugins-header">
       <h4>{{ t('preferences.plugins.title') }}</h4>
-      <span class="kernel-badge">@inkiva/kernel</span>
     </div>
 
     <section
@@ -29,8 +28,8 @@
       </div>
 
       <div
+        v-if="bibtexPluginEnabled"
         class="plugin-fields"
-        :class="{ 'is-disabled': !bibtexPluginEnabled }"
         data-testid="bibtex-plugin-fields"
       >
         <div class="form-field">
@@ -106,39 +105,41 @@
       </div>
     </section>
 
-    <section class="pref-plugins-section">
-      <div class="pref-plugins-header">
-        <div>
-          <h5>LanguageTool</h5>
-          <p class="pref-plugins-subtitle">
+    <section
+      class="plugin-card"
+      data-testid="languagetool-plugin-card"
+    >
+      <div class="plugin-row">
+        <div class="plugin-meta">
+          <div class="plugin-title">
+            LanguageTool
+          </div>
+          <div class="plugin-subtitle">
             {{ t('plugins.languagetool.subtitle') }}
-          </p>
+          </div>
         </div>
-      </div>
-
-      <compound>
-        <template #head>
-          <bool
-            :description="t('plugins.languagetool.enable')"
-            :bool="languagetoolPluginEnabled"
-            :on-change="handleToggleEnabled"
-          />
-        </template>
-      </compound>
-
-      <div
-        class="lt-privacy-card"
-        data-testid="lt-privacy-notice"
-      >
-        {{ t('plugins.languagetool.privacyNotice') }}
+        <el-switch
+          :model-value="languagetoolPluginEnabled"
+          data-testid="languagetool-plugin-toggle"
+          @change="(val: unknown) => handleToggleEnabled(Boolean(val))"
+        />
       </div>
 
       <div
-        class="lt-config-panel"
-        :class="{ 'is-disabled': !languagetoolPluginEnabled }"
-        :aria-disabled="!languagetoolPluginEnabled"
-        data-testid="lt-config-panel"
+        v-if="languagetoolPluginEnabled"
+        class="plugin-fields"
       >
+        <div
+          class="lt-privacy-card"
+          data-testid="lt-privacy-notice"
+        >
+          {{ t('plugins.languagetool.privacyNotice') }}
+        </div>
+
+        <div
+          class="lt-config-panel"
+          data-testid="lt-config-panel"
+        >
         <div
           v-if="offlineExternalBlocked"
           class="lt-offline-warning"
@@ -279,6 +280,7 @@
             </span>
           </div>
         </div>
+        </div>
       </div>
     </section>
 
@@ -309,7 +311,7 @@
       </div>
 
       <div
-        v-if="styleIgnoredList.length > 0"
+        v-if="styleLinterPluginEnabled && styleIgnoredList.length > 0"
         class="lt-ignored-rules style-linter-ignored"
       >
         <div class="lt-ignored-header">
@@ -365,9 +367,8 @@
       </div>
 
       <div
+        v-if="blogPublishPluginEnabled"
         class="plugin-fields"
-        :class="{ 'is-disabled': !blogPublishPluginEnabled }"
-        :aria-disabled="!blogPublishPluginEnabled"
         data-testid="blog-publish-plugin-fields"
       >
         <div
@@ -523,17 +524,16 @@
       </div>
 
       <div
-        class="lt-offline-warning code-run-safety-card"
-        data-testid="code-run-safety-notice"
-      >
-        {{ t('codeRun.settings.safetyNotice') }}
-      </div>
-
-      <div
+        v-if="codeRunPluginEnabled"
         class="plugin-fields"
-        :class="{ 'is-disabled': !codeRunPluginEnabled }"
         data-testid="code-run-plugin-fields"
       >
+        <div
+          class="lt-offline-warning code-run-safety-card"
+          data-testid="code-run-safety-notice"
+        >
+          {{ t('codeRun.settings.safetyNotice') }}
+        </div>
         <div class="code-run-limits-grid">
           <div class="form-field">
             <label for="code-run-timeout-input">
@@ -608,8 +608,6 @@ import {
   clampCodeRunMaxOutputKb,
   clampCodeRunTimeoutSeconds
 } from '@shared/types/codeRun'
-import Compound from '../common/compound/index.vue'
-import Bool from '../common/bool/index.vue'
 
 const { t } = useI18n()
 const preferenceStore = usePreferencesStore()
@@ -1072,16 +1070,6 @@ function commitCodeRunMaxOutput (): void {
   color: var(--text-primary);
 }
 
-.kernel-badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .plugin-card {
   padding: 16px;
   margin-bottom: 20px;
@@ -1200,6 +1188,7 @@ function commitCodeRunMaxOutput (): void {
 }
 
 .lt-privacy-card {
+  margin-bottom: 12px;
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--color-info-soft);
@@ -1281,10 +1270,11 @@ function commitCodeRunMaxOutput (): void {
   font-size: 13px;
 }
 
-.lt-text-input:focus,
-.lt-select-input:focus {
+.lt-text-input:focus-visible,
+.lt-select-input:focus-visible {
   outline: none;
   border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
 }
 
 .lt-actions-row {

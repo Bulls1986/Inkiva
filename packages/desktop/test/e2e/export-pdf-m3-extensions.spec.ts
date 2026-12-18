@@ -66,7 +66,7 @@ test.describe('M3 remaining export & import extensions (BL-001 + BL-004a + BL-00
       const dialog = page.locator('.print-settings-dialog .el-dialog')
       await expect(dialog).toBeVisible({ timeout: 10000 })
 
-      await page.locator('[data-testid="pdf-preview-generate"]').click()
+      await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().click()
       await expect
         .poll(
           async() => await page.locator('[data-testid="pdf-preview-status"]').getAttribute('data-status'),

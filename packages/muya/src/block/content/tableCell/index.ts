@@ -120,6 +120,7 @@ class TableCellContent extends Format {
             },
             tableInfo: { barType: 'cell' },
             block: this._cell,
+            trigger: 'pointer',
         });
     }
 

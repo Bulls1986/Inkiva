@@ -167,6 +167,7 @@ describe('BL-022: >=1200px dual sidebar (file tree + right pinned outline) & bre
     const appVue = readDesktop('src/renderer/src/pages/app.vue')
     const tocVue = readDesktop('src/renderer/src/components/sideBar/toc.vue')
     const statusBarVue = readDesktop('src/renderer/src/components/statusBar/EditorStatusBar.vue')
+    const wordGoalVue = readDesktop('src/renderer/src/components/statusBar/WordGoalPopover.vue')
     const viewMenu = readDesktop('src/main/menu/templates/view.ts')
     const winKeys = readDesktop('src/main/keyboard/keybindingsWindows.ts')
     const linKeys = readDesktop('src/main/keyboard/keybindingsLinux.ts')
@@ -180,8 +181,8 @@ describe('BL-022: >=1200px dual sidebar (file tree + right pinned outline) & bre
     )
     expect(tocVue).toContain('canPinRight')
     // P1-331-02 & UI-P2-331-02: <=590px hides ABC spellcheck pill (keeping 550px EOL baseline intact), 591..760px hides EOL pill
-    expect(statusBarVue).toMatch(/@media \(max-width:\s*590px\)[\s\S]*\.statusbar-spellcheck-wrap\s*\{[\s\S]*display:\s*none/)
-    expect(statusBarVue).toMatch(/@media \(min-width:\s*591px\) and \(max-width:\s*760px\)[\s\S]*\.statusbar-eol\s*\{[\s\S]*display:\s*none/)
+    expect(statusBarVue).toMatch(/@media \(max-width:\s*600px\)[\s\S]*\.statusbar-spellcheck-wrap\s*\{[\s\S]*display:\s*none/)
+    expect(wordGoalVue).toContain('word-goal-eol-toggle')
     expect(statusBarVue).toMatch(/accent-color:\s*var\(--color-accent-solid\)/)
     expect(viewMenu).toContain("id: 'pinOutlineRightMenuItem'")
     expect(winKeys).toContain("'view.pin-outline-right'")

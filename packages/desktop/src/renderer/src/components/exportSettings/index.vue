@@ -41,6 +41,8 @@
         <pdf-preview-panel
           v-if="isPdf"
           class="dialog-preview"
+          :can-generate="canGenerate"
+          @generate-preview="handleGeneratePreview"
           @jump-to-settings="handleJumpToSettings"
           @locate-editor="handleLocateEditor"
         />
@@ -352,24 +354,37 @@
                         :key="preset"
                         type="button"
                         role="radio"
-                        :aria-checked="pageSize === preset"
+                        :aria-checked="pageSize === preset && !showMorePaperDrawer"
                         class="export-seg-btn"
-                        :class="{ 'is-active': pageSize === preset }"
+                        :class="{ 'is-active': pageSize === preset && !showMorePaperDrawer }"
                         :data-testid="`pdf-paper-preset-${preset.toLowerCase()}`"
-                        @click="onSelectChange('pageSize', preset)"
+                        @click="selectPaperQuickPreset(preset)"
                       >
                         {{ preset }}
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        :aria-checked="showMorePaperSelect"
+                        :aria-label="t('exportSettings.page.pageSize')"
+                        class="export-seg-btn"
+                        :class="{ 'is-active': showMorePaperSelect }"
+                        data-testid="pdf-paper-preset-more"
+                        @click="toggleMorePaperSelect"
+                      >
+                        {{ morePaperButtonLabel }}
                       </button>
                     </div>
                   </div>
                   <cur-select
+                    v-if="showMorePaperSelect"
                     class="page-size-select"
                     :description="t('exportSettings.page.pageSize')"
                     :value="pageSize"
                     :options="pageSizeList"
                     hide-colon
                     hide-status
-                    :on-change="(value: unknown) => onSelectChange('pageSize', value)"
+                    :on-change="handlePaperDropdownChange"
                   />
 
                   <div
@@ -982,34 +997,10 @@
               {{ t('exportSettings.quickExportPdf') }}
             </button>
             <button
-              v-if="!hasPreviewButton"
-              ref="generateButtonRef"
-              type="button"
-              :class="generatePrimary ? 'button-primary' : 'button-plain'"
-              :data-primary="String(generatePrimary)"
-              data-testid="pdf-preview-generate"
-              :disabled="!canGenerate"
-              @click="handleGeneratePreview"
-            >
-              {{ previewState.status === 'failed' ? t('exportSettings.retryPreview') : t('exportSettings.generatePreview') }}
-            </button>
-            <button
-              v-else
-              ref="refreshButtonRef"
-              type="button"
-              :class="generatePrimary ? 'button-primary' : 'button-plain'"
-              :data-primary="String(generatePrimary)"
-              data-testid="pdf-preview-regenerate"
-              :disabled="!canGenerate"
-              @click="handleGeneratePreview"
-            >
-              {{ previewState.status === 'failed' ? t('exportSettings.retryPreview') : t('exportSettings.refreshPreview') }}
-            </button>
-            <button
               ref="saveButtonRef"
               type="button"
-              :class="canSave ? 'button-primary' : 'button-plain'"
-              :data-primary="String(canSave)"
+              class="button-primary"
+              data-primary="true"
               data-testid="pdf-preview-save"
               :disabled="!canSave"
               @click="handleSavePreview"
@@ -1106,6 +1097,7 @@ import {
   resolveMarginPreset,
   applyHeaderFooterPreset,
   resolveHeaderFooterPreset,
+  type PaperSizePresetKey,
   type MarginPresetKey,
   type HeaderFooterPresetKey
 } from './presets'
@@ -1212,9 +1204,8 @@ const scheduleLongPngEstimate = () => {
 
 const dialogTitleRef = ref<HTMLElement | null>(null)
 const settingsColumnRef = ref<HTMLElement | null>(null)
-const generateButtonRef = ref<HTMLButtonElement | null>(null)
-const refreshButtonRef = ref<HTMLButtonElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
+let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null
 
 const pageWidthInputId = 'export-pdf-page-width'
 const pageHeightInputId = 'export-pdf-page-height'
@@ -1253,9 +1244,10 @@ const pageSizeWidth = ref(210)
 const pageSizeHeight = ref(297)
 const isLandscape = ref(false)
 const pageMarginTop = ref(20)
-const pageMarginRight = ref(15)
+const pageMarginRight = ref(20)
 const pageMarginBottom = ref(20)
-const pageMarginLeft = ref(15)
+const pageMarginLeft = ref(20)
+const showMorePaperDrawer = ref(false)
 const avoidPageBreakInside = ref(true)
 const fontSettingsOverwrite = ref(false)
 const fontFamily = ref('Default')
@@ -1295,6 +1287,30 @@ const handleOnlineStatusChange = () => {
 }
 
 const paperQuickPresets = PAPER_SIZE_QUICK_PRESETS
+const isMorePaperSize = computed(
+  () => !paperQuickPresets.includes(pageSize.value as PaperSizePresetKey)
+)
+const showMorePaperSelect = computed(
+  () => showMorePaperDrawer.value || isMorePaperSize.value
+)
+const morePaperButtonLabel = computed(() => {
+  if (!isMorePaperSize.value) return '…'
+  if (pageSize.value === 'custom') return t('exportSettings.options.pageSizes.custom')
+  return pageSize.value
+})
+const selectPaperQuickPreset = (preset: PaperSizePresetKey): void => {
+  showMorePaperDrawer.value = false
+  onSelectChange('pageSize', preset)
+}
+const toggleMorePaperSelect = (): void => {
+  showMorePaperDrawer.value = !showMorePaperDrawer.value
+}
+const handlePaperDropdownChange = (value: unknown): void => {
+  onSelectChange('pageSize', value)
+  if (paperQuickPresets.includes(value as PaperSizePresetKey)) {
+    showMorePaperDrawer.value = false
+  }
+}
 const marginPresetOptions: Array<{ key: MarginPresetKey; labelKey: string }> = [
   { key: 'compact', labelKey: 'exportSettings.page.marginCompact' },
   { key: 'standard', labelKey: 'exportSettings.page.marginStandard' },
@@ -1478,6 +1494,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (autoPreviewTimer) {
+    clearTimeout(autoPreviewTimer)
+    autoPreviewTimer = null
+  }
   bus.off('showExportDialog', showDialog)
   bus.off('quick-export-pdf', handleQuickExportFromMenu)
   bus.off('language-changed', updateTranslations)
@@ -1610,8 +1630,27 @@ const showDialog = (type: unknown) => {
   hasPdfHistory.value = hasSavedPdfExportHistory()
 
   showExportSettingsDialog.value = true
+  showMorePaperDrawer.value = false
+  if (autoPreviewTimer) {
+    clearTimeout(autoPreviewTimer)
+    autoPreviewTimer = null
+  }
   if (exportTypeValue !== 'pdf' || repeatExport.value) {
     pdfPreviewSession.close()
+  } else if (editorStore.currentFile) {
+    const sessionAtOpen = dialogSession
+    autoPreviewTimer = setTimeout(() => {
+      autoPreviewTimer = null
+      if (
+        sessionAtOpen === dialogSession &&
+        showExportSettingsDialog.value &&
+        exportType.value === 'pdf' &&
+        !hasInvalidMargin.value &&
+        previewState.status === 'idle'
+      ) {
+        handleGeneratePreview()
+      }
+    }, 100)
   }
   if (exportTypeValue === 'styledHtml') {
     refreshHtmlAssetInspection().catch(() => {})
@@ -1648,9 +1687,6 @@ const handleJumpToSettings = () => {
   activeTab?.focus({ preventScroll: true })
 }
 
-const hasPreviewButton = computed(
-  () => Boolean(previewState.previewId) || previewState.pageCount > 0 || previewState.status === 'generating'
-)
 const isBusy = computed(
   () => previewState.status === 'generating' || previewState.status === 'saving'
 )
@@ -1658,7 +1694,6 @@ const canSave = computed(
   () => previewState.status === 'ready' && !hasInvalidMargin.value && !previewState.layoutProblem
 )
 const canGenerate = computed(() => !isBusy.value)
-const generatePrimary = computed(() => !canSave.value && canGenerate.value)
 
 const footerStatusTitle = computed(() => {
   if (previewState.saveFailed && previewState.status === 'ready') {
@@ -1923,6 +1958,10 @@ watch([longPngWidth, longPngPadding, longPngTheme], () => {
 
 watch(showExportSettingsDialog, (visible) => {
   if (!visible) {
+    if (autoPreviewTimer) {
+      clearTimeout(autoPreviewTimer)
+      autoPreviewTimer = null
+    }
     if (longPngEstimateTimer) {
       clearTimeout(longPngEstimateTimer)
       longPngEstimateTimer = null
@@ -1943,6 +1982,10 @@ watch(
 )
 
 const handleGeneratePreview = () => {
+  if (autoPreviewTimer) {
+    clearTimeout(autoPreviewTimer)
+    autoPreviewTimer = null
+  }
   if (hasInvalidMargin.value) {
     activeName.value = 'page'
     return
@@ -2007,11 +2050,9 @@ const handleSavePreview = async () => {
         showExportSettingsDialog.value = false
       } else if (showExportSettingsDialog.value) {
         await nextTick()
-        const focusTarget =
-          previewState.status === 'ready'
-            ? saveButtonRef.value
-            : (refreshButtonRef.value ?? generateButtonRef.value)
-        focusTarget?.focus()
+        if (previewState.status === 'ready') {
+          saveButtonRef.value?.focus()
+        }
       }
     }
   }
@@ -2843,6 +2884,8 @@ const loadThemesFromDisk = async () => {
 .print-settings-dialog--pdf .dialog-settings .el-tabs__content {
   flex: 1 1 auto;
   max-height: 100%;
+  box-sizing: border-box;
+  padding: 0 12px 24px 0;
   overflow-x: hidden;
   overflow-y: auto;
 }

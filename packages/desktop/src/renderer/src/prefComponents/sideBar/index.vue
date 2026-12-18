@@ -21,9 +21,9 @@
         </template>
         <template #default="{ item }">
           <div class="name">
-            {{ item.category }}
+            {{ item.preference }}
           </div>
-          <span class="addr">{{ item.preference }}</span>
+          <span class="addr">{{ item.category }}</span>
         </template>
       </el-autocomplete>
     </section>
@@ -111,12 +111,18 @@ const loadAll = (): SearchEntry[] => getTranslatedSearchContent()
 
 const focusSearchTarget = async (item: SearchEntry): Promise<void> => {
   await nextTick()
-  const labels = Array.from(document.querySelectorAll<HTMLElement>('.pref-setting .description'))
+  const labels = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '.pref-setting .description, .pref-setting .plugin-title, .pref-setting label, .pref-setting h4, .pref-setting h5'
+    )
+  )
   const normalizedTarget = item.preference.replace(/[:：]\s*$/, '').trim()
   const description = labels.find((element) =>
     (element.textContent ?? '').replace(/[:：]\s*$/, '').trim().includes(normalizedTarget)
   )
-  const target = description?.closest<HTMLElement>('section') ?? description
+  const target =
+    description?.closest<HTMLElement>('section, .plugin-card, .form-field, .custom-css') ??
+    description
   if (!target) return
 
   target.classList.add('pref-search-target')
@@ -126,7 +132,7 @@ const focusSearchTarget = async (item: SearchEntry): Promise<void> => {
   window.setTimeout(() => {
     target.classList.remove('pref-search-target')
     target.removeAttribute('tabindex')
-  }, 1800)
+  }, 1500)
 }
 
 const handleSelect = (item: SearchEntry | null | undefined): void => {

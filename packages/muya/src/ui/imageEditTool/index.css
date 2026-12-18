@@ -277,5 +277,5 @@
 .mu-image-selector .image-edit-actions button.role-button.primary {
     background: var(--color-accent-solid, var(--theme-color));
     border-color: transparent;
-    color: #ffffff;
+    color: var(--interaction-on-accent, #ffffff);
 }

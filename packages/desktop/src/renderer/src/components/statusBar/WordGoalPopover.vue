@@ -19,6 +19,52 @@
     </header>
 
     <div class="wg-body">
+      <div
+        v-if="wordCount || tokenLabel || lineEnding"
+        class="wg-stats-card"
+        data-testid="word-goal-stats-details"
+      >
+        <div
+          v-if="wordCount"
+          class="wg-stats-grid tabular-nums"
+        >
+          <div class="wg-stat-item">
+            <span class="wg-stat-label">{{ t('menu.counter.words') }}</span>
+            <strong class="wg-stat-value">{{ wordCount.word.toLocaleString() }}</strong>
+          </div>
+          <div class="wg-stat-item">
+            <span class="wg-stat-label">{{ t('menu.counter.characters') }}</span>
+            <strong class="wg-stat-value">{{ wordCount.character.toLocaleString() }}</strong>
+          </div>
+          <div class="wg-stat-item">
+            <span class="wg-stat-label">{{ t('menu.counter.paragraphs') }}</span>
+            <strong class="wg-stat-value">{{ wordCount.paragraph.toLocaleString() }}</strong>
+          </div>
+        </div>
+        <div class="wg-meta-row">
+          <button
+            v-if="tokenLabel"
+            type="button"
+            class="wg-meta-chip tabular-nums"
+            data-testid="word-goal-token-copy"
+            :title="t('statusBar.tokenTooltip')"
+            @click="emit('copyTokenRef')"
+          >
+            {{ copiedPathRef ? t('statusBar.tokenCopied') : tokenLabel }}
+          </button>
+          <button
+            v-if="lineEnding"
+            type="button"
+            class="wg-meta-chip tabular-nums"
+            data-testid="word-goal-eol-toggle"
+            :title="t('statusBar.lineEndingLabel', { eol: lineEnding })"
+            @click="emit('toggleEol')"
+          >
+            {{ lineEnding }}
+          </button>
+        </div>
+      </div>
+
       <div class="wg-input-row">
         <input
           ref="inputRef"
@@ -108,14 +154,28 @@ import { useI18n } from 'vue-i18n'
 import { WORD_GOAL_PRESETS, normalizeWordGoalTarget } from '@shared/wordGoal/wordGoalEngine'
 import type { WordGoalRecord, WordGoalSaveInput, WordGoalUnit } from '@shared/types/wordGoal'
 
-const props = defineProps<{
-  currentGoal: WordGoalRecord | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    currentGoal: WordGoalRecord | null
+    wordCount?: { word: number; character: number; paragraph: number } | null
+    tokenLabel?: string
+    lineEnding?: string
+    copiedPathRef?: boolean
+  }>(),
+  {
+    wordCount: null,
+    tokenLabel: '',
+    lineEnding: '',
+    copiedPathRef: false
+  }
+)
 
 const emit = defineEmits<{
   (e: 'save', payload: WordGoalSaveInput): void
   (e: 'clear'): void
   (e: 'close'): void
+  (e: 'copyTokenRef'): void
+  (e: 'toggleEol'): void
 }>()
 
 const { t } = useI18n()
@@ -209,6 +269,78 @@ const handleClear = (): void => {
   gap: 8px;
 }
 
+.wg-stats-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-chrome);
+  border: 1px solid var(--border-subtle);
+}
+
+.wg-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wg-stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wg-stat-label {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-stat-value {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wg-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.wg-meta-chip {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-editor);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wg-meta-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wg-meta-chip:focus-visible,
+.wg-close:focus-visible,
+.wg-unit-btn:focus-visible,
+.wg-preset-chip:focus-visible,
+.wg-clear-btn:focus-visible,
+.wg-save-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .wg-number-input {
   width: 100%;
   height: 28px;
@@ -222,7 +354,7 @@ const handleClear = (): void => {
   outline: none;
 }
 
-.wg-number-input:focus {
+.wg-number-input:focus-visible {
   border-color: var(--border-focus);
   box-shadow: var(--focus-ring);
 }

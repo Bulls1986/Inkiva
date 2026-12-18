@@ -24,6 +24,7 @@
     >
       <div
         class="primary-editor-pane"
+        :class="{ 'has-frontmatter-bar': hasFrontmatterBar }"
         data-testid="primary-editor-pane"
         :style="primaryPaneStyle"
         :data-tab-lifecycle="currentFile ? tabLifecycle[currentFile.id] ?? 'active' : 'none'"
@@ -975,6 +976,10 @@ const activateSecondary = (): void => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.primary-editor-pane.has-frontmatter-bar :deep(pre.mu-frontmatter) {
+  display: none !important;
 }
 
 .primary-editor-pane > :deep(.editor-wrapper),

@@ -48,10 +48,11 @@ describe('BL-012 Word Goal Store, StatusBar Ring, Popover & i18n/Token Contracts
     expect(statusBarVue).toContain('statusbar-word-goal-ring')
     expect(statusBarVue).toContain('WordGoalPopover')
     expect(statusBarVue).toContain('v-if="wordGoalProgress"')
+    expect(popoverVue).toContain('word-goal-eol-toggle')
+    expect(statusBarVue).toMatch(/@media \(max-width:\s*600px\)[\s\S]*\.word-goal-pct/)
     expect(statusBarVue).toMatch(
-      /@media \(min-width:\s*591px\) and \(max-width:\s*760px\)[\s\S]*\.statusbar-eol\s*\{[\s\S]*display:\s*none/
+      /@media \(max-width:\s*600px\)[\s\S]*\.statusbar-mode-focus[\s\S]*\.statusbar-mode-typewriter[\s\S]*display:\s*none/
     )
-    expect(statusBarVue).toMatch(/@media \(max-width:\s*550px\)[\s\S]*\.word-goal-pct/)
     expect(popoverVue).not.toMatch(/[\u4e00-\u9fff]/)
 
     const en = JSON.parse(readDesktop('static/locales/en.json'))

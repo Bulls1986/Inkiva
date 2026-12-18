@@ -71,10 +71,7 @@ describe('BL-027d preferences and keybindings real-time search', () => {
       'utf8'
     )
 
-    expect(preferenceVue).toContain('data-testid="pref-page-search-input"')
-    expect(preferenceVue).toContain('data-testid="pref-page-search-empty"')
-    expect(preferenceVue).toContain('data-testid="pref-page-search-clear"')
-    expect(preferenceVue).toContain('clearable')
+    expect(preferenceVue).not.toContain('pref-page-search')
     expect(keybindingsVue).toContain('data-testid="keybindings-search-input"')
     expect(keybindingsVue).toContain('data-testid="keybindings-search-empty"')
     expect(keybindingsVue).toContain('data-testid="keybindings-search-clear"')

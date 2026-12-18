@@ -928,15 +928,10 @@ code.mu-code .mu-code-copy:hover {
     display: flex;
 }
 
-.mu-fenced-code.mu-active .mu-code::after {
-    content: 'fenced';
-}
-
 .mu-indented-code.mu-active .mu-code::after {
     content: 'indented';
 }
 
-.mu-fenced-code.mu-active .mu-code::after,
 .mu-indented-code.mu-active .mu-code::after {
     position: absolute;
     right: 0.5em;
@@ -1292,10 +1287,10 @@ li.mu-task-list-item > span.mu-task-list-checkbox:focus-visible {
     width: 18px;
     height: 18px;
     padding: 0;
-    border: 1px solid var(--markdown-border-subtle, var(--table-border-color));
+    border: 1px solid var(--border-default, var(--table-border-color));
     border-radius: 4px;
-    background: var(--editor-bg-color, #ffffff);
-    color: var(--markdown-text-secondary, var(--editor-color-60));
+    background: var(--surface-elevated, var(--editor-bg-color));
+    color: var(--text-primary, var(--editor-color-80));
     font-size: 11px;
     line-height: 1;
     cursor: pointer;
