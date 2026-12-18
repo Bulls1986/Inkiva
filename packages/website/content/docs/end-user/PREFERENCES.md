@@ -136,9 +136,6 @@ The following entries are marked `--internal` in the schema. They have no settin
 | treeShowHiddenFiles | Boolean | `false` | Show hidden files and dot-directories in the sidebar Files tree (decoupled from `searchIncludeHidden`; `.git/` and `node_modules/` remain hard-ignored). |
 | showImageCaption | Boolean | `true` | Render captions below standalone images in the editor. |
 | fallbackImageCaptionToAlt | Boolean | `false` | Fall back to Alt text when a standalone image has no Title. |
-| welcomeScenarioCollapsed | Boolean | `false` | Collapse scenario starter cards on the welcome surface. |
-| contextualHintsState | String | `""` | Serialized state for contextual discovery micro-hints (`globalEnabled`, `seenHintIds`, `dismissedHintIds`). Managed via **Preferences → General**. |
-| whatsNewLastSeenVersion | String | `""` | Last acknowledged version for the non-blocking What's New capsule. |
 
 ### Custom CSS
 

@@ -107,7 +107,7 @@ Evaluating Inkiva's paginated PDF preview, automatic page numbers, or self-conta
 
 ## Pandoc DOCX / ODT, Typst PDF & Portable ZIP (`BL-014`, `BL-073`)
 
-Open **File: Open Delivery Hub…** (`file.delivery-hub`, no default global shortcut) or the **Export** menu:
+Open **File → Export** or use the command palette export entries (`file.export-file-docx`, `file.export-file-odt`, `file.export-file-typst-pdf`, `file.export-file-portable-zip`, `file.export-file-book`):
 
 - **Pandoc DOCX / ODT / EPUB 3 / PPTX**: Reuses your local `pandoc` binary (`INKIVA_PANDOC`). Missing `pandoc` displays an explicit setup notice.
 - **Typst PDF (`BL-073`)**: Preview and export PDFs via local `typst` CLI (`INKIVA_TYPST`), with fallback guidance when the CLI is absent.

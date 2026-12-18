@@ -45,7 +45,7 @@ GFM 表格使用 `|` 与分隔行；代码块使用三个反引号包围，可�
 
 ## 活链接协议与块级扩展（v0.15.0）
 
-通过命令面板入口 `view.live-links`、`view.prompt-runner` 与 `view.whiteboard-draw`（无默认全局快捷键）可使用以下标准与扩展语法：
+可通过命令面板入口 `view.prompt-runner`（无默认全局快捷键）或以下标准与扩展语法使用：
 
 - **定义列表（`BL-096`）**：支持标准 `术语` / `: 定义` 语法。
 - **D2 / PlantUML / Typst（`BL-036`、`BL-073`）**：通过本机 CLI（`INKIVA_D2`、`INKIVA_PLANTUML`、`INKIVA_TYPST`）渲染图表，缺失对应 CLI 时展示降级提示。

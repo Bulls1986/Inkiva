@@ -122,8 +122,8 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 
 ## Outline Studio: split/merge, multi-chapter reading, bilingual sync & flow mode
 
-- **Command palette entries**: `view.outline-corkboard`, `view.outline-intelligence`, `view.multi-chapter-read`, and `file.delivery-hub` (no default global shortcuts).
-- **Outline & manuscript tools**: Split/merge sections, reorder same-level headings via `BL-003b` drag-and-drop or `Alt/Option+Up/Down`, track per-document word goals via the status-bar progress ring (`BL-012`), read multiple chapters continuously, and use flow mode or bilingual sync. Note that the TOC heatmap bar is off by default (`0px` silent).
+- **Command palette entries**: `view.outline-corkboard` and `view.multi-chapter-read` (no default global shortcuts).
+- **Outline & manuscript tools**: Split/merge sections, reorder same-level headings via `BL-003b` drag-and-drop or `Alt/Option+Up/Down`, track per-document word goals via the status-bar progress ring (`BL-012`), read multiple chapters continuously, and use flow mode or bilingual sync. Heading fold/unfold states stay unified between the WYSIWYG editor and the Outline sidebar.
 
 ## Single-document encryption (AES-256-GCM), snippets, LaTeX autocomplete & web clipper
 
@@ -131,8 +131,6 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 - **Snippets & text transforms (`BL-080`)**: Define custom snippets (`customSnippets`) and run selection text transforms.
 - **LaTeX autocomplete & web clipper**: Use keyword autocomplete and quick symbols for math (`BL-070`), and clip URLs to clean Markdown via the SSRF-safe web clipper (`BL-069`).
 
-## Guided discovery, 60-second sandbox & command palette (`BL-132`)
+## Command palette & Keybindings
 
-- **60s Interactive Sandbox (`Help → 60s Interactive Sandbox...`)**: A 5-stage interactive playground running in memory under `virtual://sandbox/*` with zero disk writes, reset/exit controls, and strict `32px` top sticky bar mutual exclusion with other workspace bars.
-- **Rate-limited contextual micro-hints**: Non-blocking 6s hint capsules pause on hover/focus, respect `<=2` hints per session and `>=3 min` cooldown locks, and can be toggled or reset in **Preferences → General** (`contextualHintsEnabled`).
-- **Bilingual natural-intent command palette & 5-engine cheatsheet**: Search all 78 capabilities in English or Chinese with 5-engine filter pills (`Cmd/Ctrl+Shift+P`, or `Cmd/Ctrl+K` outside active editor text selection), or open the 5-column shortcut cheatsheet via `Cmd/Ctrl+?`.
+- **Localized command palette**: Press `Cmd/Ctrl+Shift+P` (or `Cmd/Ctrl+K` outside an active editor text selection) to search commands with **All** / **Recent** filters, and press `Cmd/Ctrl+?` (**Help → Shortcut Cheatsheet**) to jump directly to **Preferences → Keybindings**.
