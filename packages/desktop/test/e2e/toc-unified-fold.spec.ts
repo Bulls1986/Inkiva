@@ -51,7 +51,6 @@ test('WYSIWYG unified fold: single toggle, +N / ··· pills, leaf folding, sear
   const { app, page } = launched
 
   try {
-    await waitForEditor(page)
     await showSidebarPanel(app, page, 'toc')
     await expect
       .poll(() =>
@@ -226,7 +225,6 @@ test('Virtualized long outline (>300 rows) supports unified toggle, +N / ··· 
   const { app, page } = launched
 
   try {
-    await waitForEditor(page)
     await showSidebarPanel(app, page, 'toc')
     const virtualTree = page.locator('.toc-virtualized-tree[role="tree"]')
     await expect(virtualTree).toBeVisible()
