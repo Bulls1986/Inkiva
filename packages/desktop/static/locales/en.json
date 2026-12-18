@@ -1530,7 +1530,10 @@
       "devToggleDeveloperTools": "Toggle Developer Tools",
       "widenEditorColumn": "Widen Writing Column Width",
       "narrowEditorColumn": "Narrow Writing Column Width",
-      "toggleFullComfortWidth": "Toggle Full Width / Comfort Width"
+      "toggleFullComfortWidth": "Toggle Full Width / Comfort Width",
+      "liveLinks": "View: Live Links Workbench",
+      "promptRunner": "View: Prompt Variable Runner",
+      "whiteboardDraw": "View: Open Vector Whiteboard"
     },
     "tabs": {
       "cycleForward": "Cycle Forward",
@@ -2561,6 +2564,97 @@
       "maxOutputLabel": "Max output size (KB)",
       "detected": "Ready",
       "notFound": "Not found"
+    }
+  },
+  "liveLinks": {
+    "common": {
+      "close": "Close",
+      "copied": "Copied",
+      "copy": "Copy",
+      "refresh": "Refresh"
+    },
+    "guards": {
+      "encryptedBlocked": "Encrypted document (BL-075): live external reads and mutations are blocked.",
+      "offlineHttpBlocked": "Strict offline privacy mode (BL-057) is active: HTTP requests are blocked."
+    },
+    "triggers": {
+      "promptVars": "Variables ({count})",
+      "liveCards": "Live Links",
+      "liveBadge": "Live"
+    },
+    "workbench": {
+      "title": "Engine 2 · Live Links Workbench"
+    },
+    "metrics": {
+      "title": "Live Metric Bindings"
+    },
+    "table": {
+      "inlineTitle": "Table (L{line})",
+      "formulaErrors": "{count} formula issue(s)",
+      "summaryToggle": "Summary",
+      "summaryRowLabel": "Summary",
+      "copySvg": "Copy SVG",
+      "modes": {
+        "table": "Table",
+        "bar": "Bar",
+        "line": "Line",
+        "pie": "Pie"
+      }
+    },
+    "source": {
+      "openFile": "Open Source"
+    },
+    "http": {
+      "send": "Send",
+      "insertExample": "Insert Response Block"
+    },
+    "cli": {
+      "run": "Run CLI"
+    },
+    "promptRunner": {
+      "title": "Prompt Variable Runner",
+      "offlineBadge": "100% Offline",
+      "noVariables": "No template variables detected in this document.",
+      "blockRefBadge": "Block Output",
+      "previewLabel": "Live Interpolated Preview",
+      "tokensCount": "~{count} tokens",
+      "tokenDietToggle": "Token-Diet Compact Copy",
+      "tokenDietSaved": "Saved {saved} tokens (-{percent}%)",
+      "sendToTerminal": "Send to Terminal Agent",
+      "cleanCopy": "Clean Copy"
+    },
+    "pdfSplit": {
+      "title": "PDF Split Reference",
+      "linksHeader": "PDF & Media Anchors",
+      "pageShort": "p. {page}",
+      "pageInputLabel": "PDF Page Number",
+      "nativeBadge": "Native Chromium PDF Viewer · Page {page}",
+      "copyPageRef": "Copy Page Link (#page={page})"
+    },
+    "whiteboard": {
+      "title": "Vector Whiteboard (.svg)",
+      "openEditor": "Whiteboard",
+      "sanitizedNotice": "Stripped {count} unsafe SVG vector construct(s).",
+      "addShape": "Add Shape",
+      "undo": "Undo",
+      "redo": "Redo",
+      "gridSnap": "Snap to Grid",
+      "defaultText": "Note",
+      "elementsCount": "{count} element(s)",
+      "copySvg": "Copy Standard SVG",
+      "tools": {
+        "rect": "Rect",
+        "roundedRect": "Rounded",
+        "ellipse": "Ellipse",
+        "arrow": "Arrow",
+        "text": "Text"
+      }
+    },
+    "aiChunks": {
+      "title": "AI Chunk Perspective & llms.txt",
+      "toggle": "AI Chunks",
+      "totalTokens": "{tokens} tokens",
+      "generateLlmsTxt": "Copy llms.txt"
     }
   }
 }

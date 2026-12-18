@@ -1054,7 +1054,10 @@
       "devToggleDeveloperTools": "切換開發者工具",
       "widenEditorColumn": "加寬寫作列寬",
       "narrowEditorColumn": "收窄寫作列寬",
-      "toggleFullComfortWidth": "切換全寬 / 舒適寬"
+      "toggleFullComfortWidth": "切換全寬 / 舒適寬",
+      "liveLinks": "檢視：活連結協議工作台",
+      "promptRunner": "檢視：Prompt 變數執行器",
+      "whiteboardDraw": "檢視：開啟向量白板"
     },
     "tabs": {
       "cycleForward": "向前循環",
@@ -1707,6 +1710,97 @@
       "maxOutputLabel": "輸出上限（KB）",
       "detected": "就緒",
       "notFound": "未找到"
+    }
+  },
+  "liveLinks": {
+    "common": {
+      "close": "關閉",
+      "copied": "已複製",
+      "copy": "複製",
+      "refresh": "重新整理"
+    },
+    "guards": {
+      "encryptedBlocked": "單篇加密文件（BL-075）：已攔截外部活連結讀取與寫回。",
+      "offlineHttpBlocked": "嚴格離線隱私模式（BL-057）已開啟：HTTP 外部請求已攔截。"
+    },
+    "triggers": {
+      "promptVars": "變數 ({count})",
+      "liveCards": "活連結",
+      "liveBadge": "活連結"
+    },
+    "workbench": {
+      "title": "引擎 2 · 活連結協議工作台"
+    },
+    "metrics": {
+      "title": "本地指標活綁定"
+    },
+    "table": {
+      "inlineTitle": "表格 (第 {line} 行)",
+      "formulaErrors": "{count} 個公式異常",
+      "summaryToggle": "彙總列",
+      "summaryRowLabel": "彙總",
+      "copySvg": "複製 SVG",
+      "modes": {
+        "table": "表格",
+        "bar": "長條圖",
+        "line": "折線圖",
+        "pie": "圓餅圖"
+      }
+    },
+    "source": {
+      "openFile": "開啟原始檔"
+    },
+    "http": {
+      "send": "傳送請求",
+      "insertExample": "插入回應範例"
+    },
+    "cli": {
+      "run": "執行 CLI"
+    },
+    "promptRunner": {
+      "title": "Prompt 變數執行器",
+      "offlineBadge": "100% 離線",
+      "noVariables": "目前文件未偵測到範本變數。",
+      "blockRefBadge": "程式碼塊輸出",
+      "previewLabel": "即時插值預覽",
+      "tokensCount": "約 {count} Tokens",
+      "tokenDietToggle": "精簡模式（Token-Diet）",
+      "tokenDietSaved": "已省 {saved} Tokens (-{percent}%)",
+      "sendToTerminal": "送入終端 Agent",
+      "cleanCopy": "純淨複製"
+    },
+    "pdfSplit": {
+      "title": "PDF 分割檢視定位",
+      "linksHeader": "PDF 與媒體錨點",
+      "pageShort": "第 {page} 頁",
+      "pageInputLabel": "PDF 頁碼",
+      "nativeBadge": "原生 Chromium PDF 檢視器 · 第 {page} 頁",
+      "copyPageRef": "複製頁面引用 (#page={page})"
+    },
+    "whiteboard": {
+      "title": "原生向量白板 (.svg)",
+      "openEditor": "手繪白板",
+      "sanitizedNotice": "已淨化 {count} 類不安全 SVG 向量結構。",
+      "addShape": "新增圖元",
+      "undo": "復原",
+      "redo": "重做",
+      "gridSnap": "格線對齊",
+      "defaultText": "註記",
+      "elementsCount": "{count} 個圖元",
+      "copySvg": "複製標準 SVG",
+      "tools": {
+        "rect": "矩形",
+        "roundedRect": "圓角矩形",
+        "ellipse": "橢圓",
+        "arrow": "箭頭",
+        "text": "文字"
+      }
+    },
+    "aiChunks": {
+      "title": "AI 切片透視與 llms.txt",
+      "toggle": "切片透視",
+      "totalTokens": "共 {tokens} Tokens",
+      "generateLlmsTxt": "產生並複製 llms.txt"
     }
   }
 }

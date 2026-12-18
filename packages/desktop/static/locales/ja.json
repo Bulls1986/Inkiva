@@ -1054,7 +1054,10 @@
       "devToggleDeveloperTools": "開発者ツールの切り替え",
       "widenEditorColumn": "執筆列の幅を広げる",
       "narrowEditorColumn": "執筆列の幅を狭める",
-      "toggleFullComfortWidth": "全幅と快適幅を切り替え"
+      "toggleFullComfortWidth": "全幅と快適幅を切り替え",
+      "liveLinks": "表示：ライブリンクワークベンチ",
+      "promptRunner": "表示：Prompt 変数ランナー",
+      "whiteboardDraw": "表示：ベクターホワイトボードを開く"
     },
     "tabs": {
       "cycleForward": "前方に循環",
@@ -1707,6 +1710,97 @@
       "maxOutputLabel": "最大出力サイズ（KB）",
       "detected": "利用可能",
       "notFound": "未検出"
+    }
+  },
+  "liveLinks": {
+    "common": {
+      "close": "Close",
+      "copied": "Copied",
+      "copy": "Copy",
+      "refresh": "Refresh"
+    },
+    "guards": {
+      "encryptedBlocked": "Encrypted document (BL-075): live external reads and mutations are blocked.",
+      "offlineHttpBlocked": "Strict offline privacy mode (BL-057) is active: HTTP requests are blocked."
+    },
+    "triggers": {
+      "promptVars": "Variables ({count})",
+      "liveCards": "Live Links",
+      "liveBadge": "Live"
+    },
+    "workbench": {
+      "title": "Engine 2 · Live Links Workbench"
+    },
+    "metrics": {
+      "title": "Live Metric Bindings"
+    },
+    "table": {
+      "inlineTitle": "Table (L{line})",
+      "formulaErrors": "{count} formula issue(s)",
+      "summaryToggle": "Summary",
+      "summaryRowLabel": "Summary",
+      "copySvg": "Copy SVG",
+      "modes": {
+        "table": "Table",
+        "bar": "Bar",
+        "line": "Line",
+        "pie": "Pie"
+      }
+    },
+    "source": {
+      "openFile": "Open Source"
+    },
+    "http": {
+      "send": "Send",
+      "insertExample": "Insert Response Block"
+    },
+    "cli": {
+      "run": "Run CLI"
+    },
+    "promptRunner": {
+      "title": "Prompt Variable Runner",
+      "offlineBadge": "100% Offline",
+      "noVariables": "No template variables detected in this document.",
+      "blockRefBadge": "Block Output",
+      "previewLabel": "Live Interpolated Preview",
+      "tokensCount": "~{count} tokens",
+      "tokenDietToggle": "Token-Diet Compact Copy",
+      "tokenDietSaved": "Saved {saved} tokens (-{percent}%)",
+      "sendToTerminal": "Send to Terminal Agent",
+      "cleanCopy": "Clean Copy"
+    },
+    "pdfSplit": {
+      "title": "PDF Split Reference",
+      "linksHeader": "PDF & Media Anchors",
+      "pageShort": "p. {page}",
+      "pageInputLabel": "PDF Page Number",
+      "nativeBadge": "Native Chromium PDF Viewer · Page {page}",
+      "copyPageRef": "Copy Page Link (#page={page})"
+    },
+    "whiteboard": {
+      "title": "Vector Whiteboard (.svg)",
+      "openEditor": "Whiteboard",
+      "sanitizedNotice": "Stripped {count} unsafe SVG vector construct(s).",
+      "addShape": "Add Shape",
+      "undo": "Undo",
+      "redo": "Redo",
+      "gridSnap": "Snap to Grid",
+      "defaultText": "Note",
+      "elementsCount": "{count} element(s)",
+      "copySvg": "Copy Standard SVG",
+      "tools": {
+        "rect": "Rect",
+        "roundedRect": "Rounded",
+        "ellipse": "Ellipse",
+        "arrow": "Arrow",
+        "text": "Text"
+      }
+    },
+    "aiChunks": {
+      "title": "AI Chunk Perspective & llms.txt",
+      "toggle": "AI Chunks",
+      "totalTokens": "{tokens} tokens",
+      "generateLlmsTxt": "Copy llms.txt"
     }
   }
 }

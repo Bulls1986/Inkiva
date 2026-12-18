@@ -887,6 +887,24 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'view.live-links',
+    execute: async() => {
+      bus.emit('live-links:toggle-panel')
+    }
+  },
+  {
+    id: 'view.prompt-runner',
+    execute: async() => {
+      bus.emit('live-links:toggle-prompt-runner')
+    }
+  },
+  {
+    id: 'view.whiteboard-draw',
+    execute: async() => {
+      bus.emit('live-links:open-whiteboard')
+    }
+  },
+  {
     id: 'view.pin-outline-right',
     execute: async() => {
       bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
