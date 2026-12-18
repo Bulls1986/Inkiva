@@ -46,7 +46,7 @@ export const pdfPreviewSession = new PdfPreviewSession({
     return openPdfDocument(bytes)
   },
   readResource: async(path) => {
-    const { readResourceHash } = await import('@/components/exportSettings/previewVersions')
+    const { readResourceHash } = await import('@/services/export/previewVersions')
     return readResourceHash(path, (target) => window.fileUtils.readFile(target))
   }
 })

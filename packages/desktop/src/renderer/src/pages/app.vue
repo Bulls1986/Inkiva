@@ -73,11 +73,8 @@
 
     <command-palette />
     <about-dialog />
-    <export-setting-dialog />
     <rename />
     <orphan-images-dialog />
-    <batch-export-dialog />
-    <book-export-dialog />
     <web-clipper-dialog />
     <assets-rename-dialog />
     <link-refactor-dialog v-if="linkRefactorStore.dialogVisible" />
@@ -137,8 +134,12 @@
       @close="templateModalVisible = false"
       @create="handleCreateFromTemplate"
     />
-    <document-export-overlay :controller="documentExportController" />
-    <typst-export-dialog />
+    <export-center-modal
+      v-if="exportCenterMounted"
+      v-model:open="exportCenterOpen"
+      :initial-payload="exportCenterPayload"
+    />
+    <export-background-toast :controller="documentExportController" />
     <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
     <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
@@ -204,13 +205,15 @@ import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplate
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
-import DocumentExportOverlay from '@/components/documentExport/DocumentExportOverlay.vue'
+import ExportBackgroundToast from '@/components/exportCenter/ExportBackgroundToast.vue'
+import { offOpenExportCenter, onOpenExportCenter } from '@/components/exportCenter/exportCenterBus'
+import { mapLegacyTriggerToExportCenter } from '@/components/exportCenter/exportFormatRegistry'
+import type { ExportCenterOpenPayload } from '@/components/exportCenter/types'
+import { showExportSuccessToast, useExportBackgroundToast } from '@/components/exportCenter/useExportBackgroundToast'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
 const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orphanImages/OrphanImagesDialog.vue'))
-const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
-const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
-const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstExport/TypstExportDialog.vue'))
+const ExportCenterModal = defineAsyncComponent(() => import('@/components/exportCenter/ExportCenterModal.vue'))
 const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
@@ -227,9 +230,6 @@ const BatchRefactorDialog = defineAsyncComponent(() => import('@/components/view
 const WorkspaceSwitcherDialog = defineAsyncComponent(() => import('@/components/viewMorph/WorkspaceSwitcherDialog.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
-const ExportSettingDialog = defineAsyncComponent(
-  () => import('@/components/exportSettings/index.vue')
-)
 const Rename = defineAsyncComponent(() => import('@/components/rename/index.vue'))
 const Toc = defineAsyncComponent(() => import('@/components/sideBar/toc.vue'))
 const AssetsRenameDialog = defineAsyncComponent(
@@ -570,8 +570,169 @@ const documentExportController = initDocumentExportController({
   }
 })
 
+const exportCenterMounted = ref(false)
+const exportCenterOpen = ref(false)
+const exportCenterPayload = ref<ExportCenterOpenPayload | null>(null)
+const { toastState: exportBgToastState } = useExportBackgroundToast()
+
+const openExportCenter = (payload: ExportCenterOpenPayload = { format: 'pdf' }): void => {
+  exportCenterMounted.value = true
+  exportCenterPayload.value = { ...payload }
+  exportCenterOpen.value = true
+}
+
+const handleShowExportDialogBus = (payload: unknown): void => {
+  if (!payload) return
+  openExportCenter(mapLegacyTriggerToExportCenter('show-export-dialog', payload))
+}
+
+const handleOpenBatchExportBus = (): void => {
+  openExportCenter(mapLegacyTriggerToExportCenter('open-batch-export'))
+}
+
+const handleOpenBookExportBus = (payload?: { dirPath?: string }): void => {
+  openExportCenter(mapLegacyTriggerToExportCenter('open-book-export', payload))
+}
+
+const handleOpenTypstExportBus = (): void => {
+  openExportCenter(mapLegacyTriggerToExportCenter('open-typst-export'))
+}
+
 const handleExportDocument = (format: DocumentExportFormat): void => {
-  documentExportController.exportDocument(format).catch(() => undefined)
+  openExportCenter(mapLegacyTriggerToExportCenter('export-document', format))
+}
+
+const handleQuickExportPdf = async (): Promise<void> => {
+  const file = editorStore.currentFile
+  if (!file) return
+  const [
+    {
+      canCompleteQuickExportWithoutDialog,
+      hasSavedPdfExportHistory,
+      loadExportSettings,
+      markPdfExportHistorySaved
+    },
+    { requestPdfPreviewFromEditor },
+    { pdfPreviewSession },
+    { computeSettingsVersion },
+    { countRemoteImagesInMarkdown, getHtmlExportMarkdown }
+  ] = await Promise.all([
+    import('@/components/exportSettings/persistence'),
+    import('@/services/pdfPreviewContentProvider'),
+    import('@/services/pdfPreviewRuntime'),
+    import('@/services/export/previewVersions'),
+    import('@/components/exportSettings/htmlInspect')
+  ])
+
+  if (!hasSavedPdfExportHistory()) {
+    openExportCenter({ format: 'pdf' })
+    return
+  }
+
+  const saved = loadExportSettings()
+  const margins = [
+    saved.pageMarginTop,
+    saved.pageMarginRight,
+    saved.pageMarginBottom,
+    saved.pageMarginLeft
+  ]
+  const invalidMargin = margins.some(
+    (m) => m !== undefined && (typeof m !== 'number' || Number.isNaN(m) || m < 0 || m > 100)
+  )
+  if (invalidMargin) {
+    openExportCenter({ format: 'pdf' })
+    return
+  }
+
+  const remoteCount =
+    preferencesStore.blockRemoteImages && !editorStore.temporarilyAllowedRemoteImageTabs[file.id]
+      ? Math.max(
+        editorStore.blockedRemoteImagesByTab[file.id]?.length ?? 0,
+        countRemoteImagesInMarkdown(getHtmlExportMarkdown(file.markdown ?? ''))
+      )
+      : 0
+  if (remoteCount > 0) {
+    openExportCenter({ format: 'pdf' })
+    return
+  }
+
+  const options: Record<string, unknown> = {
+    type: 'pdf',
+    reuseLastPath: false,
+    pageSize: typeof saved.pageSize === 'string' ? saved.pageSize : 'A4',
+    pageSizeWidth: typeof saved.pageSizeWidth === 'number' ? saved.pageSizeWidth : 210,
+    pageSizeHeight: typeof saved.pageSizeHeight === 'number' ? saved.pageSizeHeight : 297,
+    isLandscape: Boolean(saved.isLandscape),
+    pageMarginTop: typeof saved.pageMarginTop === 'number' ? saved.pageMarginTop : 20,
+    pageMarginRight: typeof saved.pageMarginRight === 'number' ? saved.pageMarginRight : 20,
+    pageMarginBottom: typeof saved.pageMarginBottom === 'number' ? saved.pageMarginBottom : 20,
+    pageMarginLeft: typeof saved.pageMarginLeft === 'number' ? saved.pageMarginLeft : 20,
+    avoidPageBreakInside: saved.avoidPageBreakInside !== false,
+    autoNumberingHeadings: Boolean(saved.autoNumberingHeadings),
+    showFrontMatter: Boolean(saved.showFrontMatter),
+    theme: saved.theme && saved.theme !== 'default' ? saved.theme : null,
+    tocTitle: typeof saved.tocTitle === 'string' ? saved.tocTitle : '',
+    tocIncludeTopHeading: saved.tocIncludeTopHeading !== false,
+    remoteImagePolicy: 'respect',
+    blockRemoteImages: editorStore.isRemoteImageBlockingActiveForTab(file.id)
+  }
+
+  try {
+    await requestPdfPreviewFromEditor(options)
+  } catch {
+    openExportCenter({ format: 'pdf' })
+    return
+  }
+
+  const state = pdfPreviewSession.state
+  const missingCount =
+    state.missingImageCount > 0
+      ? state.missingImageCount
+      : state.missingImages.length > 0
+        ? state.missingImages.length
+        : state.missingResources.length
+
+  if (
+    !canCompleteQuickExportWithoutDialog({
+      hasHistory: true,
+      status: state.status,
+      layoutProblem: state.layoutProblem,
+      missingCount
+    })
+  ) {
+    openExportCenter({ format: 'pdf' })
+    return
+  }
+
+  const pathname = (file as unknown as { pathname?: string } | null)?.pathname
+  const defaultPath = pathname
+    ? window.path.join(window.path.dirname(pathname), `${window.path.basename(pathname, '.md')}.pdf`)
+    : 'report.pdf'
+  const versions = state.versions
+  if (!versions) {
+    openExportCenter({ format: 'pdf' })
+    return
+  }
+
+  const outcome = await pdfPreviewSession.save({
+    defaultPath,
+    reuseLastPath: false,
+    readCurrentVersions: () => ({
+      documentVersion: `${file.id}:${documentRevisionSnapshots.currentRevision(file.id)}`,
+      settingsVersion: computeSettingsVersion(options),
+      resourceVersion: versions.resourceVersion
+    })
+  })
+  if (outcome === 'saved') {
+    markPdfExportHistorySaved()
+    if (state.message) {
+      showExportSuccessToast({
+        formatLabel: 'PDF',
+        description: state.message,
+        filePath: state.message
+      })
+    }
+  }
 }
 
 const handleDocumentExportAgain = (): void => {
@@ -812,8 +973,24 @@ onMounted(async () => {
   projectStore.LISTEN_FOR_SIDEBAR_CONTEXT_MENU()
   listenForMainStore.LISTEN_FOR_SHOW_DIALOG()
   notificationStore.listenForNotification()
+  onOpenExportCenter(openExportCenter)
+  bus.on('showExportDialog', handleShowExportDialogBus)
+  bus.on('open-batch-export', handleOpenBatchExportBus)
+  bus.on('open-book-export', handleOpenBookExportBus)
+  bus.on('open-typst-export', handleOpenTypstExportBus)
   bus.on('export-document', handleExportDocument)
+  bus.on('quick-export-pdf', handleQuickExportPdf)
   bus.on('export-again', handleDocumentExportAgain)
+  window.electron?.ipcRenderer?.on('mt::export-success', (_event, payload) => {
+    const filePath = (payload as { filePath?: string } | undefined)?.filePath
+    if (exportBgToastState.value?.kind === 'progress' && filePath) {
+      showExportSuccessToast({
+        formatLabel: exportBgToastState.value.formatLabel,
+        description: filePath,
+        filePath
+      })
+    }
+  })
   bus.on('encryption:open-modal', openEncryptionModal)
   bus.on('encryption:lock-now', handleEncryptionLockNow)
   watch(
@@ -1022,7 +1199,13 @@ onBeforeUnmount(() => {
   documentIntelligenceStore.STOP()
   gitStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
+  offOpenExportCenter(openExportCenter)
+  bus.off('showExportDialog', handleShowExportDialogBus)
+  bus.off('open-batch-export', handleOpenBatchExportBus)
+  bus.off('open-book-export', handleOpenBookExportBus)
+  bus.off('open-typst-export', handleOpenTypstExportBus)
   bus.off('export-document', handleExportDocument)
+  bus.off('quick-export-pdf', handleQuickExportPdf)
   bus.off('export-again', handleDocumentExportAgain)
   bus.off('encryption:open-modal', openEncryptionModal)
   bus.off('encryption:lock-now', handleEncryptionLockNow)

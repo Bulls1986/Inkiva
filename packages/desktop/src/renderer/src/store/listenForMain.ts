@@ -3,6 +3,8 @@ import bus from '../bus'
 import { useLayoutStore } from './layout'
 import type { EditorEditAction, FormatAction, ParagraphAction } from '@shared/types/bus'
 import { executeWhenEditorReady } from '../services/editorCommandReadiness'
+import { emitOpenExportCenter } from '@/components/exportCenter/exportCenterBus'
+import { mapLegacyTriggerToExportCenter } from '@/components/exportCenter/exportFormatRegistry'
 
 const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'undo',
@@ -127,10 +129,10 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
       bus.emit('aboutDialog')
     })
     window.electron.ipcRenderer.on('mt::show-export-dialog', (_e, type) => {
-      bus.emit('showExportDialog', type)
+      emitOpenExportCenter(mapLegacyTriggerToExportCenter('show-export-dialog', type))
     })
     window.electron.ipcRenderer.on('mt::export-document', (_e, format) => {
-      bus.emit('export-document', format)
+      emitOpenExportCenter(mapLegacyTriggerToExportCenter('export-document', format))
     })
     window.electron.ipcRenderer.on('mt::export-again', () => {
       bus.emit('export-again')
@@ -161,16 +163,16 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
       bus.emit('open-orphan-images')
     })
     window.electron.ipcRenderer.on('mt::open-batch-export', () => {
-      bus.emit('open-batch-export')
+      emitOpenExportCenter(mapLegacyTriggerToExportCenter('open-batch-export'))
     })
     window.electron.ipcRenderer.on('mt::open-book-export', () => {
-      bus.emit('open-book-export')
+      emitOpenExportCenter(mapLegacyTriggerToExportCenter('open-book-export'))
     })
     window.electron.ipcRenderer.on('mt::open-preflight', () => {
       bus.emit('open-preflight')
     })
     window.electron.ipcRenderer.on('mt::open-typst-export', () => {
-      bus.emit('open-typst-export')
+      emitOpenExportCenter(mapLegacyTriggerToExportCenter('open-typst-export'))
     })
     window.electron.ipcRenderer.on('mt::open-publish-copy', () => {
       bus.emit('open-publish-copy')

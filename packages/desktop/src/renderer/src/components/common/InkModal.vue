@@ -60,7 +60,10 @@
             </button>
           </header>
 
-          <div class="ink-modal__body">
+          <div
+            class="ink-modal__body"
+            :class="{ 'ink-modal__body--flush': flushBody }"
+          >
             <slot />
           </div>
 
@@ -84,7 +87,8 @@ export interface InkModalProps {
   open: boolean
   title?: string
   subtitle?: string
-  size?: 'sm' | 'md' | 'lg' | 'xl'
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
+  flushBody?: boolean
   closeOnBackdrop?: boolean
   closeOnEsc?: boolean
   showClose?: boolean
@@ -97,6 +101,7 @@ const props = withDefaults(defineProps<InkModalProps>(), {
   title: undefined,
   subtitle: undefined,
   size: 'md',
+  flushBody: false,
   closeOnBackdrop: true,
   closeOnEsc: true,
   showClose: true,
@@ -174,6 +179,22 @@ useFocusTrap(dialogRef, isOpen, {
   max-width: 880px;
 }
 
+.ink-modal--2xl {
+  width: min(1120px, calc(100vw - 32px));
+  max-width: 1120px;
+  height: min(740px, calc(100vh - 40px));
+}
+
+.ink-modal--2xl .ink-modal__header {
+  align-items: center;
+  padding: 12px 20px;
+}
+
+.ink-modal--2xl .ink-modal__footer {
+  justify-content: space-between;
+  padding: 12px 20px;
+}
+
 .ink-modal__header {
   display: flex;
   align-items: flex-start;
@@ -235,6 +256,12 @@ useFocusTrap(dialogRef, isOpen, {
   overflow-y: auto;
   padding: 20px;
   overscroll-behavior: contain;
+}
+
+.ink-modal__body--flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
 }
 
 .ink-modal__footer {
