@@ -383,10 +383,22 @@ export class UpdateManager {
             ? total
             : this._status.totalBytes
 
+        const hasTotalChanged =
+          typeof normalizedTotal === 'number' &&
+          this._status.totalBytes !== undefined &&
+          normalizedTotal !== this._status.totalBytes
+
+        if (hasTotalChanged) {
+          lastObservedBytes = -1
+          lastObservedProgress = 0
+          lastEmittedPercent = 0
+          lastEmittedBytes = -1
+        }
+
         const hasByteGrowth =
           typeof normalizedTransferred === 'number' && normalizedTransferred > lastObservedBytes
         const hasPercentGrowth = normalizedProgress > lastObservedProgress
-        if (hasByteGrowth || hasPercentGrowth) {
+        if (hasByteGrowth || hasPercentGrowth || hasTotalChanged) {
           if (typeof normalizedTransferred === 'number') {
             lastObservedBytes = normalizedTransferred
           }
@@ -405,12 +417,14 @@ export class UpdateManager {
         const now = this._now()
         const elapsed = now - lastEmittedTime
         const hasVisibleStep =
+          hasTotalChanged ||
           Math.floor(normalizedProgress) > Math.floor(lastEmittedPercent) ||
           (typeof normalizedTransferred === 'number' && normalizedTransferred !== lastEmittedBytes)
         const shouldEmit =
-          this._progressEmitIntervalMs === 0
+          hasTotalChanged ||
+          (this._progressEmitIntervalMs === 0
             ? hasVisibleStep || normalizedProgress >= 100
-            : elapsed >= this._progressEmitIntervalMs && (hasVisibleStep || normalizedProgress >= 100)
+            : elapsed >= this._progressEmitIntervalMs && (hasVisibleStep || normalizedProgress >= 100))
 
         if (shouldEmit) {
           lastEmittedPercent = normalizedProgress

@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { crc32 } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
+import {
+  inspectDeltaZipEntries
+} from '../../../src/main/update/MacDeltaUpdater'
 import {
   assertAllowedDownloadUrl,
   DETACHED_APPLY_SCRIPT,
@@ -558,4 +562,687 @@ describe('BL-045 macOS in-app updater core', () => {
       await fs.rm(tmpRoot, { recursive: true, force: true })
     }
   })
+
+  it('applies macOS delta update when base fingerprint matches and skips full zip download', async() => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-hit-'))
+    try {
+      const appDir = path.join(tmpRoot, 'Applications')
+      const targetApp = path.join(appDir, 'Inkiva.app')
+      const contents = path.join(targetApp, 'Contents')
+      await fs.mkdir(path.join(contents, 'MacOS'), { recursive: true })
+      await fs.mkdir(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A'),
+        { recursive: true }
+      )
+      await fs.mkdir(
+        path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced'),
+        { recursive: true }
+      )
+      await fs.mkdir(path.join(contents, 'Resources', 'static', 'locales'), { recursive: true })
+      await fs.mkdir(path.join(contents, '_CodeSignature'), { recursive: true })
+
+      const execBytes = Buffer.from('inkiva-bin')
+      const frameworkBytes = Buffer.from('electron-fw-bin')
+      const cedBytes = Buffer.from('ced-native-bin')
+      await fs.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+      await fs.writeFile(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
+        frameworkBytes
+      )
+      await fs.writeFile(
+        path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced', 'ced.node'),
+        cedBytes
+      )
+      await fs.writeFile(path.join(contents, 'Resources', 'app.asar'), 'old-asar', 'utf8')
+      await fs.writeFile(path.join(contents, 'Resources', 'static', 'locales', 'old.min.json'), '{}', 'utf8')
+      await fs.writeFile(path.join(contents, '_CodeSignature', 'CodeResources'), 'stale-sig', 'utf8')
+      await fs.writeFile(
+        path.join(contents, 'Info.plist'),
+        '<plist><dict><key>CFBundleShortVersionString</key><string>0.14.0</string></dict></plist>',
+        'utf8'
+      )
+
+      const newPlist = Buffer.from(
+        '<plist><dict><key>CFBundleShortVersionString</key><string>0.15.0</string></dict></plist>'
+      )
+      const newAsar = Buffer.from('new-asar-payload-bytes')
+      const newLocale = Buffer.from('{"hello":"world"}')
+      const deltaEntries = [
+        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
+        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar },
+        { name: 'Inkiva.app/Contents/Resources/static/locales/en.min.json', data: newLocale }
+      ]
+      const deltaZip = createStoredZip(deltaEntries)
+      const unpackedManifestDigest = sha256Hex(
+        Buffer.from(`node_modules/ced/ced.node\0${sha256Hex(cedBytes)}\n`, 'utf8')
+      )
+      const manifestJson = JSON.stringify({
+        schemaVersion: 1,
+        version: '0.15.0',
+        arch: 'arm64',
+        electronVersion: '45.6.1',
+        baseFingerprint: {
+          executableSha256: sha256Hex(execBytes),
+          frameworkSha256: sha256Hex(frameworkBytes),
+          unpackedManifestSha256: unpackedManifestDigest
+        },
+        payload: {
+          file: 'inkiva-mac-arm64-0.15.0-delta.zip',
+          sha256: sha256Hex(deltaZip),
+          size: deltaZip.length
+        },
+        replaceDirs: ['Contents/Resources/static'],
+        files: [
+          { path: 'Contents/Info.plist', sha256: sha256Hex(newPlist) },
+          { path: 'Contents/Resources/app.asar', sha256: sha256Hex(newAsar) },
+          { path: 'Contents/Resources/static/locales/en.min.json', sha256: sha256Hex(newLocale) }
+        ]
+      })
+      const checksums = [
+        `${sha256Hex(Buffer.from(manifestJson))}  inkiva-mac-arm64-0.15.0-delta.json`,
+        `${sha256Hex(deltaZip)}  inkiva-mac-arm64-0.15.0-delta.zip`,
+        `${'f'.repeat(64)}  inkiva-mac-arm64-0.15.0.zip`
+      ].join('\n')
+
+      const assets = resolveMacReleaseAssets(
+        [
+          {
+            name: 'inkiva-mac-arm64-0.15.0.zip',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0.zip'
+          },
+          {
+            name: 'inkiva-mac-arm64-0.15.0-delta.json',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0-delta.json'
+          },
+          {
+            name: 'inkiva-mac-arm64-0.15.0-delta.zip',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0-delta.zip'
+          },
+          {
+            name: 'SHA256SUMS.txt',
+            browser_download_url:
+              'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt'
+          }
+        ],
+        'arm64',
+        '0.15.0'
+      )
+
+      const fetchedUrls: string[] = []
+      const codesignCalls: string[][] = []
+      const updater = new MacInAppUpdater({
+        tmpDir: () => tmpRoot,
+        fetchImpl: async(url) => {
+          fetchedUrls.push(url)
+          if (url.endsWith('SHA256SUMS.txt')) {
+            return { ok: true, status: 200, text: async() => checksums }
+          }
+          if (url.endsWith('-delta.json')) {
+            return { ok: true, status: 200, text: async() => manifestJson }
+          }
+          if (url.endsWith('-delta.zip')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: (k) => (k === 'content-length' ? String(deltaZip.length) : null) },
+              body: makeReadableStream([deltaZip])
+            }
+          }
+          throw new Error(`Unexpected full download URL: ${url}`)
+        },
+        execFileImpl: async(file, args) => {
+          if (file === '/usr/bin/codesign') {
+            codesignCalls.push(args)
+            if (args[0] === '-dv') {
+              return { stdout: '', stderr: 'Signature=adhoc\n' }
+            }
+            if (args[0] === '--force') {
+              await fs.mkdir(path.join(args[4], 'Contents', '_CodeSignature'), { recursive: true })
+              await fs.writeFile(
+                path.join(args[4], 'Contents', '_CodeSignature', 'CodeResources'),
+                'fresh-adhoc-sig',
+                'utf8'
+              )
+              return { stdout: '', stderr: '' }
+            }
+            return { stdout: '', stderr: '' }
+          }
+          if (file === 'ditto' && args[0] === '-xk') {
+            for (const entry of deltaEntries) {
+              const outPath = path.join(args[2], entry.name)
+              await fs.mkdir(path.dirname(outPath), { recursive: true })
+              await fs.writeFile(outPath, entry.data)
+            }
+            return { stdout: '', stderr: '' }
+          }
+          if (file === 'cp' && args[0] === '-cR') {
+            await fs.cp(args[1], args[2], { recursive: true })
+            return { stdout: '', stderr: '' }
+          }
+          throw new Error(`Unexpected command: ${file} ${args.join(' ')}`)
+        }
+      })
+
+      const progressTotals: Array<number | undefined> = []
+      const prepared = await updater.prepareUpdate({
+        version: '0.15.0',
+        assets,
+        targetAppPath: targetApp,
+        onProgress: (_pct, info) => progressTotals.push(info?.total)
+      })
+
+      expect(fetchedUrls).not.toContain(assets.zipUrl)
+      expect(progressTotals).toContain(deltaZip.length)
+      expect(
+        await fs.readFile(path.join(prepared.stagedAppPath, 'Contents', 'Resources', 'app.asar'), 'utf8')
+      ).toBe('new-asar-payload-bytes')
+      expect(
+        await fs.readFile(
+          path.join(prepared.stagedAppPath, 'Contents', 'Resources', 'static', 'locales', 'en.min.json'),
+          'utf8'
+        )
+      ).toBe('{"hello":"world"}')
+      await expect(
+        fs.stat(path.join(prepared.stagedAppPath, 'Contents', 'Resources', 'static', 'locales', 'old.min.json'))
+      ).rejects.toThrow()
+      expect(
+        await fs.readFile(path.join(prepared.stagedAppPath, 'Contents', '_CodeSignature', 'CodeResources'), 'utf8')
+      ).toBe('fresh-adhoc-sig')
+      expect(codesignCalls.some((args) => args[0] === '--force' && args[1] === '--deep' && args[2] === '--sign' && args[3] === '-')).toBe(true)
+      expect(codesignCalls.some((args) => args[0] === '--verify' && args[1] === '--deep' && args[2] === '--strict')).toBe(true)
+      // Original targetApp remains untouched until applyAndRelaunch
+      expect(await fs.readFile(path.join(contents, 'Resources', 'app.asar'), 'utf8')).toBe('old-asar')
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('falls back seamlessly to full zip when fingerprint, signing mode, zip path, delta payload, or codesign verify fails', async() => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-fallback-'))
+    try {
+      const appDir = path.join(tmpRoot, 'Applications')
+      const targetApp = path.join(appDir, 'Inkiva.app')
+      const contents = path.join(targetApp, 'Contents')
+      await fs.mkdir(path.join(contents, 'MacOS'), { recursive: true })
+      await fs.mkdir(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A'),
+        { recursive: true }
+      )
+      await fs.mkdir(
+        path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced'),
+        { recursive: true }
+      )
+      await fs.mkdir(path.join(contents, 'Resources', 'static'), { recursive: true })
+
+      const execBytes = Buffer.from('inkiva-bin')
+      const frameworkBytes = Buffer.from('electron-fw-bin')
+      const cedBytes = Buffer.from('ced-native-bin')
+      await fs.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+      await fs.writeFile(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
+        frameworkBytes
+      )
+      await fs.writeFile(
+        path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced', 'ced.node'),
+        cedBytes
+      )
+      await fs.writeFile(path.join(contents, 'Resources', 'app.asar'), 'old-asar', 'utf8')
+      await fs.writeFile(
+        path.join(contents, 'Info.plist'),
+        '<plist><dict><key>CFBundleShortVersionString</key><string>0.14.0</string></dict></plist>',
+        'utf8'
+      )
+
+      const fullZipBytes = Buffer.from('full-zip-archive')
+      const newPlist = Buffer.from(
+        '<plist><dict><key>CFBundleShortVersionString</key><string>0.15.0</string></dict></plist>'
+      )
+      const newAsar = Buffer.from('new-asar')
+      const validDeltaEntries = [
+        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
+        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar }
+      ]
+      const validDeltaZip = createStoredZip(validDeltaEntries)
+      const traversalDeltaZip = createStoredZip([
+        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
+        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar },
+        { name: 'Inkiva.app/Contents/../../../evil.txt', data: Buffer.from('pwn') }
+      ])
+      const symlinkDeltaZip = createStoredZip([
+        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
+        { name: 'Inkiva.app/Contents/Resources/app.asar', data: Buffer.from('/etc/passwd'), isSymlink: true }
+      ])
+
+      const baseFp = {
+        executableSha256: sha256Hex(execBytes),
+        frameworkSha256: sha256Hex(frameworkBytes),
+        unpackedManifestSha256: sha256Hex(
+          Buffer.from(`node_modules/ced/ced.node\0${sha256Hex(cedBytes)}\n`, 'utf8')
+        )
+      }
+
+      const assets = resolveMacReleaseAssets(
+        [
+          {
+            name: 'inkiva-mac-arm64-0.15.0.zip',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0.zip'
+          },
+          {
+            name: 'inkiva-mac-arm64-0.15.0-delta.json',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0-delta.json'
+          },
+          {
+            name: 'inkiva-mac-arm64-0.15.0-delta.zip',
+            browser_download_url:
+              'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0-delta.zip'
+          },
+          {
+            name: 'SHA256SUMS.txt',
+            browser_download_url:
+              'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt'
+          }
+        ],
+        'arm64',
+        '0.15.0'
+      )
+
+      const scenarios: Array<{
+        name: string
+        codesignOutput?: string
+        verifyFails?: boolean
+        manifestOverride?: Record<string, unknown>
+        manifestStatus?: number
+        manifestChecksumCorrupt?: boolean
+        deltaZip?: Buffer
+        deltaStatus?: number
+        deltaChecksumCorrupt?: boolean
+      }> = [
+        {
+          name: 'Developer ID signed app',
+          codesignOutput: 'Authority=Developer ID Application: Bulls1986\n'
+        },
+        {
+          name: 'delta.json HTTP 404',
+          manifestStatus: 404
+        },
+        {
+          name: 'delta.json SHA-256 mismatch',
+          manifestChecksumCorrupt: true
+        },
+        {
+          name: 'Framework version changed',
+          manifestOverride: {
+            baseFingerprint: { ...baseFp, frameworkSha256: '0'.repeat(64) }
+          }
+        },
+        {
+          name: 'app.asar.unpacked addon changed',
+          manifestOverride: {
+            baseFingerprint: { ...baseFp, unpackedManifestSha256: '1'.repeat(64) }
+          }
+        },
+        {
+          name: 'delta.zip HTTP 500',
+          deltaStatus: 500
+        },
+        {
+          name: 'delta.zip SHA-256 mismatch',
+          deltaChecksumCorrupt: true
+        },
+        {
+          name: 'zip-slip traversal in delta.zip',
+          deltaZip: traversalDeltaZip
+        },
+        {
+          name: 'symlink entry in delta.zip',
+          deltaZip: symlinkDeltaZip
+        },
+        {
+          name: 'codesign --verify fails',
+          verifyFails: true
+        }
+      ]
+
+      for (const scenario of scenarios) {
+        const chosenZip = scenario.deltaZip ?? validDeltaZip
+        const manifestObj = {
+          schemaVersion: 1,
+          version: '0.15.0',
+          arch: 'arm64',
+          electronVersion: '45.6.1',
+          baseFingerprint: baseFp,
+          payload: {
+            file: 'inkiva-mac-arm64-0.15.0-delta.zip',
+            sha256: scenario.deltaChecksumCorrupt ? '9'.repeat(64) : sha256Hex(chosenZip),
+            size: chosenZip.length
+          },
+          replaceDirs: ['Contents/Resources/static'],
+          files: [
+            { path: 'Contents/Info.plist', sha256: sha256Hex(newPlist) },
+            { path: 'Contents/Resources/app.asar', sha256: sha256Hex(newAsar) }
+          ],
+          ...(scenario.manifestOverride ?? {})
+        }
+        const manifestStr = JSON.stringify(manifestObj)
+        const checksums = [
+          `${
+            scenario.manifestChecksumCorrupt ? '8'.repeat(64) : sha256Hex(Buffer.from(manifestStr))
+          }  inkiva-mac-arm64-0.15.0-delta.json`,
+          `${
+            scenario.deltaChecksumCorrupt ? '9'.repeat(64) : sha256Hex(chosenZip)
+          }  inkiva-mac-arm64-0.15.0-delta.zip`,
+          `${sha256Hex(fullZipBytes)}  inkiva-mac-arm64-0.15.0.zip`
+        ].join('\n')
+
+        let fullDownloaded = false
+        let deltaDittoCalled = false
+        const updater = new MacInAppUpdater({
+          tmpDir: () => tmpRoot,
+          fetchImpl: async(url) => {
+            if (url.endsWith('SHA256SUMS.txt')) {
+              return { ok: true, status: 200, text: async() => checksums }
+            }
+            if (url.endsWith('-delta.json')) {
+              if (scenario.manifestStatus === 404) {
+                return { ok: false, status: 404, text: async() => 'Not Found' }
+              }
+              return { ok: true, status: 200, text: async() => manifestStr }
+            }
+            if (url.endsWith('-delta.zip')) {
+              if (scenario.deltaStatus === 500) {
+                return { ok: false, status: 500, body: makeReadableStream([]) }
+              }
+              return {
+                ok: true,
+                status: 200,
+                headers: { get: (k) => (k === 'content-length' ? String(chosenZip.length) : null) },
+                body: makeReadableStream([chosenZip])
+              }
+            }
+            fullDownloaded = true
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: (k) => (k === 'content-length' ? String(fullZipBytes.length) : null) },
+              body: makeReadableStream([fullZipBytes])
+            }
+          },
+          execFileImpl: async(file, args) => {
+            if (file === '/usr/bin/codesign') {
+              if (args[0] === '-dv') {
+                return { stdout: '', stderr: scenario.codesignOutput ?? 'Signature=adhoc\n' }
+              }
+              if (args[0] === '--verify' && scenario.verifyFails) {
+                throw new Error('sealed resource missing or invalid')
+              }
+              return { stdout: '', stderr: '' }
+            }
+            if (file === 'cp' && args[0] === '-cR') {
+              await fs.cp(args[1], args[2], { recursive: true })
+              return { stdout: '', stderr: '' }
+            }
+            if (file === 'ditto' && args[0] === '-xk') {
+              if (args[1].endsWith('-delta.zip')) {
+                deltaDittoCalled = true
+                for (const entry of validDeltaEntries) {
+                  const outPath = path.join(args[2], entry.name)
+                  await fs.mkdir(path.dirname(outPath), { recursive: true })
+                  await fs.writeFile(outPath, entry.data)
+                }
+              } else {
+                await createStagedBundle(args[2], '0.15.0')
+              }
+              return { stdout: '', stderr: '' }
+            }
+            throw new Error(`Unexpected command: ${file} ${args.join(' ')}`)
+          }
+        })
+
+        const prepared = await updater.prepareUpdate({
+          version: '0.15.0',
+          assets,
+          targetAppPath: targetApp,
+          onProgress: () => {}
+        })
+        expect(fullDownloaded, scenario.name).toBe(true)
+        expect(prepared.version, scenario.name).toBe('0.15.0')
+        if (scenario.name === 'zip-slip traversal in delta.zip' || scenario.name === 'symlink entry in delta.zip') {
+          expect(deltaDittoCalled, scenario.name).toBe(false)
+        }
+        await updater.cancel()
+      }
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('aborts with ERR_CANCELLED without falling back to full zip when cancelled during delta download', async() => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-delta-cancel-'))
+    try {
+      const appDir = path.join(tmpRoot, 'Applications')
+      const targetApp = path.join(appDir, 'Inkiva.app')
+      const contents = path.join(targetApp, 'Contents')
+      await fs.mkdir(path.join(contents, 'MacOS'), { recursive: true })
+      await fs.mkdir(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A'),
+        { recursive: true }
+      )
+      await fs.mkdir(path.join(contents, 'Resources', 'app.asar.unpacked'), { recursive: true })
+      const execBytes = Buffer.from('inkiva-bin')
+      const frameworkBytes = Buffer.from('electron-fw-bin')
+      await fs.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
+      await fs.writeFile(
+        path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
+        frameworkBytes
+      )
+      await fs.writeFile(path.join(contents, 'Resources', 'app.asar.unpacked', 'a.node'), 'a')
+
+      const unpackedDigest = sha256Hex(Buffer.from(`a.node\0${sha256Hex(Buffer.from('a'))}\n`, 'utf8'))
+      const manifestStr = JSON.stringify({
+        schemaVersion: 1,
+        version: '0.15.0',
+        arch: 'arm64',
+        electronVersion: '45.6.1',
+        baseFingerprint: {
+          executableSha256: sha256Hex(execBytes),
+          frameworkSha256: sha256Hex(frameworkBytes),
+          unpackedManifestSha256: unpackedDigest
+        },
+        payload: {
+          file: 'inkiva-mac-arm64-0.15.0-delta.zip',
+          sha256: 'e'.repeat(64),
+          size: 100
+        },
+        replaceDirs: ['Contents/Resources/static'],
+        files: [
+          { path: 'Contents/Info.plist', sha256: 'a'.repeat(64) },
+          { path: 'Contents/Resources/app.asar', sha256: 'b'.repeat(64) }
+        ]
+      })
+      const checksums = [
+        `${sha256Hex(Buffer.from(manifestStr))}  inkiva-mac-arm64-0.15.0-delta.json`,
+        `${'e'.repeat(64)}  inkiva-mac-arm64-0.15.0-delta.zip`
+      ].join('\n')
+
+      const assets = resolveMacReleaseAssets(
+        [
+          {
+            name: 'inkiva-mac-arm64-0.15.0.zip',
+            browser_download_url: 'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0.zip'
+          },
+          {
+            name: 'inkiva-mac-arm64-0.15.0-delta.json',
+            browser_download_url: 'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0-delta.json'
+          },
+          {
+            name: 'inkiva-mac-arm64-0.15.0-delta.zip',
+            browser_download_url: 'https://objects.githubusercontent.com/inkiva/inkiva-mac-arm64-0.15.0-delta.zip'
+          },
+          {
+            name: 'SHA256SUMS.txt',
+            browser_download_url: 'https://release-assets.githubusercontent.com/inkiva/SHA256SUMS.txt'
+          }
+        ],
+        'arm64',
+        '0.15.0'
+      )
+
+      let fullFetched = false
+      let markDeltaStarted: () => void = () => {}
+      const deltaStarted = new Promise<void>((resolve) => {
+        markDeltaStarted = resolve
+      })
+
+      const updater = new MacInAppUpdater({
+        tmpDir: () => tmpRoot,
+        fetchImpl: async(url, init) => {
+          if (url.endsWith('SHA256SUMS.txt')) {
+            return { ok: true, status: 200, text: async() => checksums }
+          }
+          if (url.endsWith('-delta.json')) {
+            return { ok: true, status: 200, text: async() => manifestStr }
+          }
+          if (url.endsWith('-delta.zip')) {
+            markDeltaStarted()
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => '100' },
+              body: new ReadableStream<Uint8Array>({
+                pull(controller) {
+                  return new Promise((_resolve, reject) => {
+                    controller.enqueue(Buffer.from('part'))
+                    init?.signal?.addEventListener(
+                      'abort',
+                      () => reject(Object.assign(new Error('Aborted'), { code: 'ERR_CANCELLED' })),
+                      { once: true }
+                    )
+                  })
+                }
+              })
+            }
+          }
+          fullFetched = true
+          return { ok: true, status: 200, body: makeReadableStream([]) }
+        },
+        execFileImpl: async() => ({ stdout: '', stderr: 'Signature=adhoc\n' })
+      })
+
+      const pending = updater
+        .prepareUpdate({
+          version: '0.15.0',
+          assets,
+          targetAppPath: targetApp,
+          onProgress: () => {}
+        })
+        .catch((err) => err)
+
+      await deltaStarted
+      await updater.cancel()
+      const err = await pending
+      expect(err).toMatchObject({ code: 'ERR_CANCELLED' })
+      expect(fullFetched).toBe(false)
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true })
+    }
+  })
+
+  if (process.platform === 'darwin') {
+    it('accepts a real ditto-created delta archive in inspectDeltaZipEntries', async() => {
+      const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'inkiva-ditto-zip-'))
+      try {
+        const appRoot = path.join(tmpRoot, 'Inkiva.app')
+        await fs.mkdir(path.join(appRoot, 'Contents', 'Resources', 'static', 'locales'), {
+          recursive: true
+        })
+        await fs.writeFile(path.join(appRoot, 'Contents', 'Info.plist'), '<plist/>', 'utf8')
+        await fs.writeFile(path.join(appRoot, 'Contents', 'Resources', 'app.asar'), 'asar', 'utf8')
+        await fs.writeFile(
+          path.join(appRoot, 'Contents', 'Resources', 'static', 'locales', 'en.min.json'),
+          '{}',
+          'utf8'
+        )
+        const zipPath = path.join(tmpRoot, 'delta.zip')
+        const pack = spawnSync(
+          'ditto',
+          ['-c', '-k', '--norsrc', '--keepParent', appRoot, zipPath],
+          { encoding: 'utf8' }
+        )
+        expect(pack.status).toBe(0)
+        await expect(inspectDeltaZipEntries(zipPath)).resolves.toBeUndefined()
+      } finally {
+        await fs.rm(tmpRoot, { recursive: true, force: true })
+      }
+    })
+  }
 })
+
+function createStoredZip(
+  entries: Array<{ name: string; data?: Buffer; isDir?: boolean; isSymlink?: boolean }>
+): Buffer {
+  const localParts: Buffer[] = []
+  const centralParts: Buffer[] = []
+  let offset = 0
+
+  for (const entry of entries) {
+    const isDir = entry.isDir === true || entry.name.endsWith('/')
+    const nameBuf = Buffer.from(entry.name, 'utf8')
+    const data = isDir ? Buffer.alloc(0) : (entry.data ?? Buffer.alloc(0))
+    const crc = isDir ? 0 : crc32(data)
+    const mode = entry.isSymlink ? 0o120777 : isDir ? 0o040755 : 0o100644
+    const externalAttrs = mode << 16
+
+    const localHeader = Buffer.alloc(30)
+    localHeader.writeUInt32LE(0x04034b50, 0)
+    localHeader.writeUInt16LE(20, 4)
+    localHeader.writeUInt16LE(0x0800, 6)
+    localHeader.writeUInt16LE(0, 8)
+    localHeader.writeUInt16LE(0, 10)
+    localHeader.writeUInt16LE(0, 12)
+    localHeader.writeUInt32LE(crc >>> 0, 14)
+    localHeader.writeUInt32LE(data.length, 18)
+    localHeader.writeUInt32LE(data.length, 22)
+    localHeader.writeUInt16LE(nameBuf.length, 26)
+    localHeader.writeUInt16LE(0, 28)
+    localParts.push(localHeader, nameBuf, data)
+
+    const centralHeader = Buffer.alloc(46)
+    centralHeader.writeUInt32LE(0x02014b50, 0)
+    centralHeader.writeUInt16LE((3 << 8) | 20, 4)
+    centralHeader.writeUInt16LE(20, 6)
+    centralHeader.writeUInt16LE(0x0800, 8)
+    centralHeader.writeUInt16LE(0, 10)
+    centralHeader.writeUInt16LE(0, 12)
+    centralHeader.writeUInt16LE(0, 14)
+    centralHeader.writeUInt32LE(crc >>> 0, 16)
+    centralHeader.writeUInt32LE(data.length, 20)
+    centralHeader.writeUInt32LE(data.length, 24)
+    centralHeader.writeUInt16LE(nameBuf.length, 28)
+    centralHeader.writeUInt16LE(0, 30)
+    centralHeader.writeUInt16LE(0, 32)
+    centralHeader.writeUInt16LE(0, 34)
+    centralHeader.writeUInt16LE(0, 36)
+    centralHeader.writeUInt32LE(externalAttrs >>> 0, 38)
+    centralHeader.writeUInt32LE(offset, 42)
+    centralParts.push(centralHeader, nameBuf)
+
+    offset += localHeader.length + nameBuf.length + data.length
+  }
+
+  const centralDir = Buffer.concat(centralParts)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(0, 4)
+  eocd.writeUInt16LE(0, 6)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(centralDir.length, 12)
+  eocd.writeUInt32LE(offset, 16)
+  eocd.writeUInt16LE(0, 20)
+  return Buffer.concat([...localParts, centralDir, eocd])
+}

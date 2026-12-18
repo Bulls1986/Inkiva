@@ -13,6 +13,7 @@ import {
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 const sha512 = (value: Buffer): string => createHash('sha512').update(value).digest('base64')
+const sha256 = (value: Buffer): string => createHash('sha256').update(value).digest('hex')
 
 test('rebuilds blockmap and refreshes latest.yml after signing so verifyUpdateArtifacts passes', async() => {
   const pkg = JSON.parse(
@@ -76,8 +77,38 @@ test('rebuilds blockmap and refreshes latest.yml after signing so verifyUpdateAr
     // Prepare macOS artifacts so assembleReleaseArtifacts + verifyUpdateArtifacts run end-to-end.
     const macX64Zip = Buffer.from('mac-x64-zip')
     const macArmZip = Buffer.from('mac-arm-zip')
+    const macX64DeltaZip = Buffer.from('mac-x64-delta-zip')
+    const macArmDeltaZip = Buffer.from('mac-arm-delta-zip')
+    const makeDeltaManifest = (arch: 'x64' | 'arm64', payload: Buffer) =>
+      JSON.stringify({
+        schemaVersion: 1,
+        version,
+        arch,
+        electronVersion: '45.6.1',
+        baseFingerprint: {
+          executableSha256: 'a'.repeat(64),
+          frameworkSha256: 'b'.repeat(64),
+          unpackedManifestSha256: 'c'.repeat(64)
+        },
+        payload: {
+          file: `inkiva-mac-${arch}-${version}-delta.zip`,
+          sha256: sha256(payload),
+          size: payload.length
+        },
+        replaceDirs: ['Contents/Resources/static'],
+        files: [
+          { path: 'Contents/Info.plist', sha256: 'd'.repeat(64) },
+          { path: 'Contents/Resources/app.asar', sha256: 'e'.repeat(64) }
+        ]
+      })
+
     await writeFile(path.join(macX64Dir, `inkiva-mac-x64-${version}.dmg`), Buffer.from('mac-x64-dmg'))
     await writeFile(path.join(macX64Dir, `inkiva-mac-x64-${version}.zip`), macX64Zip)
+    await writeFile(path.join(macX64Dir, `inkiva-mac-x64-${version}-delta.zip`), macX64DeltaZip)
+    await writeFile(
+      path.join(macX64Dir, `inkiva-mac-x64-${version}-delta.json`),
+      makeDeltaManifest('x64', macX64DeltaZip)
+    )
     await writeFile(
       path.join(macX64Dir, 'latest-mac.yml'),
       [
@@ -93,6 +124,11 @@ test('rebuilds blockmap and refreshes latest.yml after signing so verifyUpdateAr
     )
     await writeFile(path.join(macArmDir, `inkiva-mac-arm64-${version}.dmg`), Buffer.from('mac-arm-dmg'))
     await writeFile(path.join(macArmDir, `inkiva-mac-arm64-${version}.zip`), macArmZip)
+    await writeFile(path.join(macArmDir, `inkiva-mac-arm64-${version}-delta.zip`), macArmDeltaZip)
+    await writeFile(
+      path.join(macArmDir, `inkiva-mac-arm64-${version}-delta.json`),
+      makeDeltaManifest('arm64', macArmDeltaZip)
+    )
     await writeFile(
       path.join(macArmDir, 'latest-mac.yml'),
       [

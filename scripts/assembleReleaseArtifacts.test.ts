@@ -38,8 +38,12 @@ const makeArtifacts = async(version = '0.14.0'): Promise<{ source: string; outpu
     [`inkiva-win-x64-${version}.zip`, Buffer.from('windows-zip')],
     [`inkiva-mac-x64-${version}.dmg`, Buffer.from('mac-x64-dmg')],
     [`inkiva-mac-x64-${version}.zip`, Buffer.from('mac-x64-zip')],
+    [`inkiva-mac-x64-${version}-delta.zip`, Buffer.from('mac-x64-delta-zip')],
+    [`inkiva-mac-x64-${version}-delta.json`, Buffer.from('mac-x64-delta-json')],
     [`inkiva-mac-arm64-${version}.dmg`, Buffer.from('mac-arm64-dmg')],
     [`inkiva-mac-arm64-${version}.zip`, Buffer.from('mac-arm64-zip')],
+    [`inkiva-mac-arm64-${version}-delta.zip`, Buffer.from('mac-arm64-delta-zip')],
+    [`inkiva-mac-arm64-${version}-delta.json`, Buffer.from('mac-arm64-delta-json')],
     ['latest.yml', Buffer.from(`version: ${version}\n`)],
   ])
   for (const [filename, fileContent] of files) {
@@ -82,8 +86,11 @@ test('assembles uploaded platform artifacts without rebuilding them', async() =>
     const merged = await readFile(path.join(output, 'latest-mac.yml'), 'utf8')
     assert.match(merged, /inkiva-mac-x64-0\.14\.0\.zip/)
     assert.match(merged, /inkiva-mac-arm64-0\.14\.0\.zip/)
+    assert.doesNotMatch(merged, /-delta\./)
     const checksums = await readFile(path.join(output, 'SHA256SUMS.txt'), 'utf8')
     assert.match(checksums, /inkiva-win-x64-0\.14\.0-setup\.exe/)
+    assert.match(checksums, /inkiva-mac-x64-0\.14\.0-delta\.zip/)
+    assert.match(checksums, /inkiva-mac-arm64-0\.14\.0-delta\.json/)
     assert.match(checksums, /latest-mac\.yml/)
   } finally {
     await rm(root, { recursive: true, force: true })

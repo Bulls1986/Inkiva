@@ -12,6 +12,10 @@ const version = '0.14.0'
 const windowsInstaller = `inkiva-win-x64-${version}-setup.exe`
 const macIntelZip = `inkiva-mac-x64-${version}.zip`
 const macArmZip = `inkiva-mac-arm64-${version}.zip`
+const macIntelDeltaZip = `inkiva-mac-x64-${version}-delta.zip`
+const macIntelDeltaManifest = `inkiva-mac-x64-${version}-delta.json`
+const macArmDeltaZip = `inkiva-mac-arm64-${version}-delta.zip`
+const macArmDeltaManifest = `inkiva-mac-arm64-${version}-delta.json`
 
 const releaseArtifacts = [
   windowsInstaller,
@@ -19,9 +23,33 @@ const releaseArtifacts = [
   `inkiva-win-x64-${version}.zip`,
   `inkiva-mac-x64-${version}.dmg`,
   macIntelZip,
+  macIntelDeltaZip,
   `inkiva-mac-arm64-${version}.dmg`,
-  macArmZip
+  macArmZip,
+  macArmDeltaZip
 ]
+
+const deltaManifest = (arch: 'x64' | 'arm64', payloadBytes: Buffer, corruptPayloadSha = false) => ({
+  schemaVersion: 1,
+  version,
+  arch,
+  electronVersion: '45.6.1',
+  baseFingerprint: {
+    executableSha256: 'a'.repeat(64),
+    frameworkSha256: 'b'.repeat(64),
+    unpackedManifestSha256: 'c'.repeat(64)
+  },
+  payload: {
+    file: `inkiva-mac-${arch}-${version}-delta.zip`,
+    sha256: corruptPayloadSha ? '0'.repeat(64) : sha256(payloadBytes),
+    size: payloadBytes.length
+  },
+  replaceDirs: ['Contents/Resources/static'],
+  files: [
+    { path: 'Contents/Info.plist', sha256: 'd'.repeat(64) },
+    { path: 'Contents/Resources/app.asar', sha256: 'e'.repeat(64) }
+  ]
+})
 
 const sha512 = (value: Buffer): string => createHash('sha512').update(value).digest('base64')
 const sha256 = (value: Buffer): string => createHash('sha256').update(value).digest('hex')
@@ -54,8 +82,12 @@ const makeFixture = async(
     includeMacMetadata?: boolean
     includeMacArmEntry?: boolean
     includeLinuxArtifact?: boolean
+    includeMacDelta?: boolean
     corruptMetadata?: 'windows' | 'mac'
     corruptChecksum?: boolean
+    corruptDeltaPayloadSha?: boolean
+    invalidDeltaSchema?: boolean
+    unsafeDeltaPath?: boolean
   } = {}
 ): Promise<{ rootDir: string; artifactsDir: string; packageJsonPath: string }> => {
   const rootDir = await mkdtemp(path.join(tmpdir(), 'inkiva-artifacts-'))
@@ -66,9 +98,33 @@ const makeFixture = async(
   const files = new Map<string, Buffer>()
 
   for (const filename of releaseArtifacts) {
+    if (options.includeMacDelta === false && /-delta\./.test(filename)) continue
     const content = Buffer.from(`fixture:${filename}\n`)
     files.set(filename, content)
     await writeFile(path.join(directory, filename), content)
+  }
+
+  if (options.includeMacDelta !== false) {
+    for (const [arch, deltaZipName, deltaManifestName] of [
+      ['x64', macIntelDeltaZip, macIntelDeltaManifest],
+      ['arm64', macArmDeltaZip, macArmDeltaManifest]
+    ] as const) {
+      const payload = fixtureContent(files, deltaZipName)
+      const manifestObj = deltaManifest(
+        arch,
+        payload,
+        options.corruptDeltaPayloadSha === true && arch === 'arm64'
+      )
+      if (options.invalidDeltaSchema && arch === 'arm64') {
+        ;(manifestObj as { schemaVersion: number }).schemaVersion = 99
+      }
+      if (options.unsafeDeltaPath && arch === 'arm64') {
+        manifestObj.files.push({ path: 'Contents/../../evil', sha256: 'f'.repeat(64) })
+      }
+      const manifestBytes = Buffer.from(JSON.stringify(manifestObj, null, 2))
+      files.set(deltaManifestName, manifestBytes)
+      await writeFile(path.join(directory, deltaManifestName), manifestBytes)
+    }
   }
 
   if (options.includeLinuxArtifact) {
@@ -217,5 +273,35 @@ test('skips stable updater checks for prerelease tag matching desktop package.js
     assert.match(result.stdout, /Skipping stable updater artifact checks for prerelease v0\.14\.0-rc\.2\./)
   } finally {
     await rm(rootDir, { recursive: true, force: true })
+  }
+})
+
+test('requires macOS delta artifacts and rejects tampered delta manifests', async() => {
+  const missing = await makeFixture({ includeMacDelta: false })
+  try {
+    assertRejected(runVerifier(missing.artifactsDir, { packageJsonPath: missing.packageJsonPath }), /delta/i)
+  } finally {
+    await rm(missing.rootDir, { recursive: true, force: true })
+  }
+
+  const badSha = await makeFixture({ corruptDeltaPayloadSha: true })
+  try {
+    assertRejected(runVerifier(badSha.artifactsDir, { packageJsonPath: badSha.packageJsonPath }), /delta.*sha256|payload/i)
+  } finally {
+    await rm(badSha.rootDir, { recursive: true, force: true })
+  }
+
+  const badSchema = await makeFixture({ invalidDeltaSchema: true })
+  try {
+    assertRejected(runVerifier(badSchema.artifactsDir, { packageJsonPath: badSchema.packageJsonPath }), /schemaVersion/i)
+  } finally {
+    await rm(badSchema.rootDir, { recursive: true, force: true })
+  }
+
+  const unsafePath = await makeFixture({ unsafeDeltaPath: true })
+  try {
+    assertRejected(runVerifier(unsafePath.artifactsDir, { packageJsonPath: unsafePath.packageJsonPath }), /unsafe|path/i)
+  } finally {
+    await rm(unsafePath.rootDir, { recursive: true, force: true })
   }
 })

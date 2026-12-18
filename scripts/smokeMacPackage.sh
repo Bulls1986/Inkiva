@@ -3,7 +3,8 @@ set -euo pipefail
 
 artifact_dir="${1:-dist}"
 dmg="$(find "$artifact_dir" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
-zip="$(find "$artifact_dir" -maxdepth 1 -type f -name '*.zip' -print -quit)"
+zip="$(find "$artifact_dir" -maxdepth 1 -type f -name '*.zip' ! -name '*-delta.zip' -print -quit)"
+delta_zip="$(find "$artifact_dir" -maxdepth 1 -type f -name '*-delta.zip' -print -quit)"
 [[ -n "$dmg" ]] || { echo 'macOS package smoke: DMG artifact not found' >&2; exit 1; }
 [[ -n "$zip" ]] || { echo 'macOS package smoke: ZIP artifact not found' >&2; exit 1; }
 
@@ -56,4 +57,7 @@ if [[ "${#ripgrep_dirs[@]}" -ne 1 || "${ripgrep_dirs[0]}" != "$expected_ripgrep"
 fi
 
 unzip -tq "$zip" >/dev/null
+if [[ -n "$delta_zip" ]]; then
+  unzip -tq "$delta_zip" >/dev/null
+fi
 echo "Verified macOS DMG install copy and ZIP from $artifact_dir"

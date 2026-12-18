@@ -620,4 +620,72 @@ describe('UpdateManager', () => {
     })
     expect(provider.downloadUpdate).toHaveBeenCalledTimes(2)
   })
+
+  it('resets stall timer and progress metrics when totalBytes changes during delta-to-full fallback', async() => {
+    vi.useFakeTimers()
+    try {
+      let emitProgress!: (
+        progress: number,
+        info?: { percent: number; transferred?: number; total?: number }
+      ) => void
+      let finishDownload!: () => void
+      const observed: UpdateStatus[] = []
+      const cancelDownload = vi.fn()
+      const provider: UpdateProvider = {
+        autoDownload: false,
+        checkForUpdates: vi.fn().mockResolvedValue({ candidates: [candidate('v1.1.0')] }),
+        downloadUpdate: vi.fn(
+          (onProgress) =>
+            new Promise<void>((resolve) => {
+              emitProgress = onProgress
+              finishDownload = resolve
+            })
+        ),
+        cancelDownload,
+        quitAndInstall: vi.fn()
+      }
+      const manager = new UpdateManager({
+        platform: 'darwin',
+        currentVersion: '1.0.0',
+        provider,
+        store: new MemoryUpdateStore(),
+        downloadStallTimeoutMs: 30_000,
+        progressEmitIntervalMs: 0,
+        onStatusChanged: (status) => observed.push({ ...status })
+      })
+
+      await manager.checkForUpdate('manual')
+      const downloadPromise = manager.downloadUpdate()
+      await Promise.resolve()
+
+      // Delta download reports 50% of 8 MB
+      emitProgress(50, { percent: 50, transferred: 4_000_000, total: 8_000_000 })
+      await vi.advanceTimersByTimeAsync(20_000)
+
+      // Fallback switches to 100 MB full archive starting at 1 MB (1% < prior 50%)
+      emitProgress(1, { percent: 1, transferred: 1_000_000, total: 100_000_000 })
+      expect(manager.status).toMatchObject({
+        state: 'downloading',
+        downloadProgress: 1,
+        downloadedBytes: 1_000_000,
+        totalBytes: 100_000_000
+      })
+
+      // 20s + 15s = 35s from delta event, but only 15s since fallback reset -> must not stall
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(cancelDownload).not.toHaveBeenCalled()
+      expect(manager.status.state).toBe('downloading')
+
+      emitProgress(100, { percent: 100, transferred: 100_000_000, total: 100_000_000 })
+      finishDownload()
+      await expect(downloadPromise).resolves.toMatchObject({
+        state: 'ready',
+        downloadProgress: 100,
+        totalBytes: 100_000_000
+      })
+      expect(observed.some((s) => s.totalBytes === 100_000_000 && s.downloadProgress === 1)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
