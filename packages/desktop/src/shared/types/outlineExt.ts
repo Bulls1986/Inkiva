@@ -28,10 +28,16 @@ export interface BilingualAlignmentEntry {
   ratio: number
 }
 
+export type PairedBilingualAlignmentEntry = BilingualAlignmentEntry & {
+  left: BilingualSegment
+  right: BilingualSegment
+}
+
 export interface BilingualSyncMap {
   leftSegmentCount: number
   rightSegmentCount: number
   alignments: BilingualAlignmentEntry[]
+  paired?: PairedBilingualAlignmentEntry[]
   alignedCount: number
   untranslatedCount: number
   staleCount: number

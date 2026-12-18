@@ -1,7 +1,8 @@
 import type {
   BilingualAlignmentEntry,
   BilingualSegment,
-  BilingualSyncMap
+  BilingualSyncMap,
+  PairedBilingualAlignmentEntry
 } from '@shared/types/outlineExt'
 
 function hashTextPure(text: string): string {
@@ -155,6 +156,7 @@ export function buildBilingualSyncMap(
   )
 
   const alignments: BilingualAlignmentEntry[] = []
+  const paired: PairedBilingualAlignmentEntry[] = []
   let alignedCount = 0
   let untranslatedCount = 0
   let staleCount = 0
@@ -176,13 +178,15 @@ export function buildBilingualSyncMap(
         } else {
           alignedCount++
         }
-        alignments.push({
+        const entry: PairedBilingualAlignmentEntry = {
           pairIndex: alignments.length,
           left,
           right,
           status: isStale ? 'stale-source' : 'aligned',
           ratio: 1
-        })
+        }
+        alignments.push(entry)
+        paired.push(entry)
       } else if (left && !right) {
         untranslatedCount++
         alignments.push({
@@ -213,6 +217,7 @@ export function buildBilingualSyncMap(
     leftSegmentCount: leftSegs.length,
     rightSegmentCount: rightSegs.length,
     alignments,
+    paired,
     alignedCount,
     untranslatedCount,
     staleCount,
@@ -228,62 +233,88 @@ function interpolateMappedLine(fromSeg: BilingualSegment, toSeg: BilingualSegmen
   return Math.round(toSeg.startLine + offset * toSpan)
 }
 
+const fallbackPairedCache = new WeakMap<
+  BilingualAlignmentEntry[],
+  { length: number; paired: PairedBilingualAlignmentEntry[] }
+>()
+
+function getPairedAlignments(syncMap: BilingualSyncMap): readonly PairedBilingualAlignmentEntry[] {
+  if (syncMap.paired) return syncMap.paired
+  const cached = fallbackPairedCache.get(syncMap.alignments)
+  if (cached && cached.length === syncMap.alignments.length) {
+    return cached.paired
+  }
+  const paired = syncMap.alignments.filter(
+    (a): a is PairedBilingualAlignmentEntry => a.left !== null && a.right !== null
+  )
+  fallbackPairedCache.set(syncMap.alignments, { length: syncMap.alignments.length, paired })
+  return paired
+}
+
+function mapLineUsingPaired(
+  paired: readonly PairedBilingualAlignmentEntry[],
+  line: number,
+  getFrom: (entry: PairedBilingualAlignmentEntry) => BilingualSegment,
+  getTo: (entry: PairedBilingualAlignmentEntry) => BilingualSegment
+): number {
+  if (paired.length === 0) return Math.max(1, line)
+
+  // Binary search for largest index where fromSeg.startLine <= line
+  let lo = 0
+  let hi = paired.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (getFrom(paired[mid]!).startLine <= line) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  const idx = lo - 1
+
+  if (idx >= 0) {
+    const cand = paired[idx]!
+    const fromSeg = getFrom(cand)
+    if (line <= fromSeg.endLine) {
+      return interpolateMappedLine(fromSeg, getTo(cand), line)
+    }
+  }
+
+  if (idx < 0) {
+    return getTo(paired[0]!).startLine
+  }
+  if (idx >= paired.length - 1) {
+    return getTo(paired[paired.length - 1]!).startLine
+  }
+
+  const prev = paired[idx]!
+  const next = paired[idx + 1]!
+  const distPrev = line - getFrom(prev).endLine
+  const distNext = getFrom(next).startLine - line
+  const nearest = distPrev <= distNext ? prev : next
+  return getTo(nearest).startLine
+}
+
 /**
  * Map a 1-based source line number in the left editor to the corresponding target line in the right editor.
  */
 export function mapLeftLineToRight(syncMap: BilingualSyncMap, leftLine: number): number {
-  const paired = syncMap.alignments.filter(
-    (a): a is BilingualAlignmentEntry & { left: BilingualSegment; right: BilingualSegment } =>
-      a.left !== null && a.right !== null
+  return mapLineUsingPaired(
+    getPairedAlignments(syncMap),
+    leftLine,
+    (a) => a.left,
+    (a) => a.right
   )
-  if (paired.length === 0) return Math.max(1, leftLine)
-
-  const exact = paired.find((a) => leftLine >= a.left.startLine && leftLine <= a.left.endLine)
-  if (exact) {
-    return interpolateMappedLine(exact.left, exact.right, leftLine)
-  }
-
-  let nearest = paired[0]
-  let bestDist = Infinity
-  for (const candidate of paired) {
-    const dist = Math.min(
-      Math.abs(leftLine - candidate.left.startLine),
-      Math.abs(leftLine - candidate.left.endLine)
-    )
-    if (dist < bestDist) {
-      bestDist = dist
-      nearest = candidate
-    }
-  }
-  return nearest.right.startLine
 }
 
 /**
  * Map a 1-based target line number in the right editor back to the corresponding source line in the left editor.
  */
 export function mapRightLineToLeft(syncMap: BilingualSyncMap, rightLine: number): number {
-  const paired = syncMap.alignments.filter(
-    (a): a is BilingualAlignmentEntry & { left: BilingualSegment; right: BilingualSegment } =>
-      a.left !== null && a.right !== null
+  return mapLineUsingPaired(
+    getPairedAlignments(syncMap),
+    rightLine,
+    (a) => a.right,
+    (a) => a.left
   )
-  if (paired.length === 0) return Math.max(1, rightLine)
-
-  const exact = paired.find((a) => rightLine >= a.right.startLine && rightLine <= a.right.endLine)
-  if (exact) {
-    return interpolateMappedLine(exact.right, exact.left, rightLine)
-  }
-
-  let nearest = paired[0]
-  let bestDist = Infinity
-  for (const candidate of paired) {
-    const dist = Math.min(
-      Math.abs(rightLine - candidate.right.startLine),
-      Math.abs(rightLine - candidate.right.endLine)
-    )
-    if (dist < bestDist) {
-      bestDist = dist
-      nearest = candidate
-    }
-  }
-  return nearest.left.startLine
 }

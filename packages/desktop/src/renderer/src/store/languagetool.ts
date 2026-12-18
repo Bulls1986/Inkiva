@@ -24,6 +24,45 @@ import { usePreferencesStore } from './preferences'
 
 const MAX_SEGMENT_CACHE_ENTRIES = 240
 
+export interface LanguageToolChunkRange {
+  segmentIndex: number
+  start: number
+  end: number
+  cacheKey: string
+}
+
+/**
+ * Maps each LanguageTool response match into its sorted, disjoint chunkRange in O(M log C).
+ */
+export function partitionMatchesIntoChunkRanges(
+  matches: readonly LanguagetoolRawMatch[],
+  chunkRanges: readonly LanguageToolChunkRange[],
+  byChunk: Map<number, LanguagetoolRawMatch[]>
+): void {
+  if (chunkRanges.length === 0 || matches.length === 0) return
+  for (const match of matches) {
+    let lo = 0
+    let hi = chunkRanges.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (chunkRanges[mid]!.start <= match.offset) {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    const idx = lo - 1
+    if (idx < 0) continue
+    const range = chunkRanges[idx]!
+    if (match.offset >= range.start && match.offset + match.length <= range.end) {
+      byChunk.get(range.segmentIndex)?.push({
+        ...match,
+        offset: match.offset - range.start
+      })
+    }
+  }
+}
+
 export const useLanguagetoolStore = defineStore('languagetool', () => {
   const preferencesStore = usePreferencesStore()
   const editorStore = useEditorStore()
@@ -173,12 +212,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
 
     if (uncoveredSegments.length > 0) {
       const joinedChunks: string[] = []
-      const chunkRanges: Array<{
-        segmentIndex: number
-        start: number
-        end: number
-        cacheKey: string
-      }> = []
+      const chunkRanges: LanguageToolChunkRange[] = []
       let offsetCursor = 0
 
       for (let i = 0; i < uncoveredSegments.length; i += 1) {
@@ -238,17 +272,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       for (const range of chunkRanges) {
         byChunk.set(range.segmentIndex, [])
       }
-      for (const match of response.matches) {
-        for (const range of chunkRanges) {
-          if (match.offset >= range.start && match.offset + match.length <= range.end) {
-            byChunk.get(range.segmentIndex)!.push({
-              ...match,
-              offset: match.offset - range.start
-            })
-            break
-          }
-        }
-      }
+      partitionMatchesIntoChunkRanges(response.matches, chunkRanges, byChunk)
       for (const range of chunkRanges) {
         cacheSet(range.cacheKey, byChunk.get(range.segmentIndex) ?? [])
       }

@@ -89,8 +89,11 @@ import { useI18n } from 'vue-i18n'
 import type { PreflightIssue } from '@shared/types/preflight'
 import { indexTopLevelMarkdownBlocks } from '@/util/lineNavigation'
 import {
+  buildPrefixMaxEndLines,
   collectMountedBlockElements,
-  resolveBlockRange
+  collectVisibleBlockLineWindow,
+  resolveBlockRange,
+  sliceSortedLineRange
 } from '@/services/git/gitGutterLayout'
 
 interface UnderlineGeometry {
@@ -128,6 +131,20 @@ let resizeObserver: ResizeObserver | null = null
 let mutationObserver: MutationObserver | null = null
 
 const blockIndexModel = computed(() => indexTopLevelMarkdownBlocks(props.markdown))
+const sortedIssues = computed(() => {
+  const list = props.issues
+  for (let i = 1; i < list.length; i += 1) {
+    const currLine = list[i]!.startLine ?? list[i]!.line
+    const prevLine = list[i - 1]!.startLine ?? list[i - 1]!.line
+    if (currLine < prevLine) {
+      return [...list].sort((a, b) => (a.startLine ?? a.line) - (b.startLine ?? b.line))
+    }
+  }
+  return list
+})
+const prefixMaxIssueEndLines = computed(() =>
+  buildPrefixMaxEndLines(sortedIssues.value, (issue) => issue.endLine ?? issue.line)
+)
 
 const activeMarker = computed<UnderlineGeometry | null>(() => {
   if (!props.selectedId) return null
@@ -209,23 +226,41 @@ function measureIssues (): void {
   const blockElements = collectMountedBlockElements(muContainer)
   const visibleTop = scrollRect.top - 24
   const visibleBottom = scrollRect.bottom + 24
+  const blocks = blockIndexModel.value.blocks
+  const visibleWindow = collectVisibleBlockLineWindow(blockElements, blocks, visibleTop, visibleBottom)
+  if (!visibleWindow) {
+    visibleMarkers.value = []
+    return
+  }
+
+  const orderedIssues = sortedIssues.value
+  const { startIdx, endIdx } = sliceSortedLineRange(
+    orderedIssues,
+    visibleWindow.minLine,
+    visibleWindow.maxLine,
+    (issue) => issue.startLine ?? issue.line,
+    (issue) => issue.endLine ?? issue.line,
+    prefixMaxIssueEndLines.value
+  )
 
   const nextMarkers: UnderlineGeometry[] = []
-  for (const issue of props.issues) {
+  for (let i = startIdx; i < endIdx; i += 1) {
+    const issue = orderedIssues[i]!
+    const issueEndLine = issue.endLine ?? issue.line
+    if (issueEndLine < visibleWindow.minLine) continue
     const needle = issue.matchedText || issue.target || ''
     if (!needle) continue
     const blockSpan = resolveBlockRange(
-      blockIndexModel.value.blocks,
+      blocks,
       issue.startLine ?? issue.line,
-      issue.endLine ?? issue.line
+      issueEndLine
     )
     if (!blockSpan) continue
 
     for (let idx = blockSpan.firstBlockIdx; idx <= blockSpan.lastBlockIdx; idx += 1) {
+      if (!visibleWindow.visibleBlockRects.has(idx)) continue
       const blockEl = blockElements.get(idx)
       if (!blockEl) continue
-      const blockRect = blockEl.getBoundingClientRect()
-      if (blockRect.bottom < visibleTop || blockRect.top > visibleBottom) continue
 
       const clientRects = findTextRangeInBlock(blockEl, needle)
       for (let rIdx = 0; rIdx < clientRects.length; rIdx += 1) {
