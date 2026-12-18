@@ -181,15 +181,6 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     window.electron.ipcRenderer.on('mt::open-web-clipper', () => {
       bus.emit('open-web-clipper')
     })
-    window.electron.ipcRenderer.on('mt::open-onboarding-sandbox', () => {
-      bus.emit('onboarding:start-sandbox')
-    })
-    window.electron.ipcRenderer.on('mt::open-shortcut-cheatsheet', () => {
-      bus.emit('onboarding:open-cheatsheet')
-    })
-    window.electron.ipcRenderer.on('mt::open-whats-new', () => {
-      bus.emit('onboarding:open-whats-new')
-    })
   }
 
   function LISTEN_FOR_PARAGRAPH_INLINE_STYLE(): void {

@@ -5157,7 +5157,10 @@ const handleExport = async (options: unknown) => {
  * isolated print page. The same serialized content and settings produce both
  * the previewed pages and the saved file.
  */
-const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
+const handleExportPreview = async (
+  opts: ExportOptions,
+  isStale: () => boolean = () => false
+): Promise<void> => {
   const { pdfPreviewSession } = await import('@/services/pdfPreviewRuntime')
   const {
     buildKnownDimensionsMap,
@@ -5200,6 +5203,7 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
     headerFooterStyled: headerFooterStyled as boolean | undefined,
     dir: props.textDirection
   })
+  if (isStale()) return
 
   // Record the identity of every local image the HTML embeds, so a later change
   // on disk can invalidate this preview before it is written (P2/P7).
@@ -5207,6 +5211,7 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
     extractLocalImagePaths(html),
     (path) => readResourceHash(path, (target) => window.fileUtils.readFile(target))
   )
+  if (isStale()) return
 
   const refs = extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
     normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
@@ -5242,6 +5247,7 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
     }
   }
 
+  if (isStale()) return
   rememberLastExport(opts)
   const footerTexts = collectFooterTexts(
     footer as HeaderFooterTexts | null,
@@ -5309,9 +5315,12 @@ const handleExportPreview = async (opts: ExportOptions): Promise<void> => {
   })
 }
 
-const handleExportPreviewRequest = async (options: unknown): Promise<void> => {
+const handleExportPreviewRequest = async (
+  options: unknown,
+  isStale?: () => boolean
+): Promise<void> => {
   try {
-    await handleExportPreview(options as ExportOptions)
+    await handleExportPreview(options as ExportOptions, isStale)
   } catch (err) {
     log.error('Failed to build the PDF preview:', err)
     // electron-log is not visible from the E2E harness; keep the reason on the

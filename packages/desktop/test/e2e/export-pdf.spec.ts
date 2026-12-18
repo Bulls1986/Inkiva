@@ -146,13 +146,10 @@ const dumpMainLog = (userDataDir: string): string => {
 }
 
 const generatePreview = async(page: Page, userDataDir: string): Promise<void> => {
-  const generate = page.locator('[data-testid="pdf-preview-generate"]')
-  const refresh = page.locator('[data-testid="pdf-preview-regenerate"]')
-  if (await generate.isVisible()) {
-    await generate.click()
-  } else {
-    await refresh.click()
-  }
+  await page
+    .locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]')
+    .first()
+    .click()
   // Wait for a terminal state. "not generating" is satisfied by the idle state
   // that is still visible in the same tick as the click, which made this helper
   // race the very transition it was waiting for.

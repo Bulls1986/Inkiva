@@ -42,7 +42,7 @@
     <div
       ref="surfaceRef"
       class="preview-surface"
-      :aria-busy="state.status === 'generating'"
+      :aria-busy="isGenerating"
     >
       <div
         v-show="showCanvas"
@@ -61,13 +61,20 @@
             :style="highlightStyle"
           />
         </div>
+        <div
+          v-if="isGenerating"
+          class="preview-updating-pill"
+          data-testid="pdf-preview-updating-pill"
+        >
+          {{ t('exportSettings.preview.generatingTitle') }}
+        </div>
       </div>
       <div
         v-if="!showCanvas"
         class="preview-placeholder"
       >
         <div
-          v-if="state.status === 'generating'"
+          v-if="isGenerating"
           class="preview-skeleton-page"
           aria-hidden="true"
         >
@@ -188,12 +195,14 @@ import { useI18n } from 'vue-i18n'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
 import type { PdfPreviewMissingImageSummary } from '@shared/types/pdfPreview'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     canGenerate?: boolean
+    preparing?: boolean
   }>(),
   {
-    canGenerate: true
+    canGenerate: true,
+    preparing: false
   }
 )
 
@@ -210,10 +219,11 @@ const surfaceRef = ref<HTMLDivElement | null>(null)
 const isMissingListExpanded = ref(true)
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
+const isGenerating = computed(() => props.preparing || state.status === 'generating')
 const hasPreviewButton = computed(
-  () => Boolean(state.previewId) || state.pageCount > 0 || state.status === 'generating'
+  () => Boolean(state.previewId) || state.pageCount > 0
 )
-const isBusy = computed(() => state.status === 'generating' || state.status === 'saving')
+const isBusy = computed(() => isGenerating.value || state.status === 'saving')
 
 const showCanvas = computed(
   () =>
@@ -256,7 +266,7 @@ const pageIndicatorText = computed(() =>
 )
 
 const placeholderText = computed(() => {
-  if (state.status === 'generating') return t('exportSettings.preview.generating')
+  if (isGenerating.value) return t('exportSettings.preview.generating')
   if (state.status === 'failed') return t('exportSettings.preview.pagePlaceholderFailed')
   return t('exportSettings.preview.pagePlaceholderEmpty')
 })
@@ -538,6 +548,19 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+}
+
+.preview-updating-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  pointer-events: none;
 }
 
 .preview-canvas-wrap {

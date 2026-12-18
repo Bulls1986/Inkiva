@@ -494,19 +494,17 @@ describe('Wave 9 Engine 3 UI, Store, Bundle & IPC (BL-090..093, BL-106..107, BL-
     }
   })
 
-  it('enforces §10 lazy mounting, semantic tokens, 10-locale completeness, and zero hardcoded Chinese or hex colors in UI files', () => {
+  it('unmounts RelationVeinBar & PortableBundleDialog and keeps remaining ViewMorph UI files clean', () => {
     const uiFiles = [
       'src/renderer/src/components/viewMorph/UniversalFilterBar.vue',
       'src/renderer/src/components/viewMorph/ViewMorphStickyBar.vue',
       'src/renderer/src/components/viewMorph/TimelineDateList.vue',
-      'src/renderer/src/components/viewMorph/RelationVeinBar.vue',
       'src/renderer/src/components/viewMorph/ViewMorphCanvas.vue',
       'src/renderer/src/components/viewMorph/ViewMorphTable.vue',
       'src/renderer/src/components/viewMorph/ViewMorphKanban.vue',
       'src/renderer/src/components/viewMorph/ViewMorphGantt.vue',
       'src/renderer/src/components/viewMorph/ViewMorphJsonCanvas.vue',
       'src/renderer/src/components/viewMorph/BatchRefactorDialog.vue',
-      'src/renderer/src/components/viewMorph/PortableBundleDialog.vue',
       'src/renderer/src/components/viewMorph/WorkspaceSwitcherDialog.vue'
     ]
 
@@ -519,10 +517,17 @@ describe('Wave 9 Engine 3 UI, Store, Bundle & IPC (BL-090..093, BL-106..107, BL-
     const appVue = readDesktop('src/renderer/src/pages/app.vue')
     expect(appVue).toContain('view-morph-sticky-bar')
     expect(appVue).toContain('view-morph-canvas')
-    expect(appVue).toContain('relation-vein-bar')
+    expect(appVue).not.toContain('relation-vein-bar')
+    expect(appVue).not.toContain('RelationVeinBar')
     expect(appVue).toContain('batch-refactor-dialog')
-    expect(appVue).toContain('portable-bundle-dialog')
+    expect(appVue).not.toContain('portable-bundle-dialog')
+    expect(appVue).not.toContain('PortableBundleDialog')
     expect(appVue).toContain('workspace-switcher-dialog')
+
+    const filterBar = readDesktop('src/renderer/src/components/viewMorph/UniversalFilterBar.vue')
+    const stickyBar = readDesktop('src/renderer/src/components/viewMorph/ViewMorphStickyBar.vue')
+    expect(filterBar).not.toContain('portableBundleOpen')
+    expect(stickyBar).not.toContain('portableBundleOpen')
 
     const sidebarHelp = readDesktop('src/renderer/src/components/sideBar/help.ts')
     expect(sidebarHelp).not.toContain('view-morph')

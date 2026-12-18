@@ -164,7 +164,7 @@ describe('UX-71-06: Help menu deduplication and live Inkiva docs routing', () =>
     expect(reopenUpdateCardAction).toHaveBeenCalledTimes(2)
   })
 
-  it('wires BL-132 progressive discovery entries in Help menu without consecutive separators', async() => {
+  it('removes sandbox and whatsNew entries, keeps changelog, and routes shortcutCheatsheetMenuItem to keybindings preferences', async() => {
     openOnboardingSandboxAction.mockClear()
     openShortcutCheatsheetAction.mockClear()
     openWhatsNewAction.mockClear()
@@ -173,18 +173,15 @@ describe('UX-71-06: Help menu deduplication and live Inkiva docs routing', () =>
     const sandboxItem = submenu.find((item) => item.id === 'onboardingSandboxMenuItem')
     const cheatsheetItem = submenu.find((item) => item.id === 'shortcutCheatsheetMenuItem')
     const whatsNewItem = submenu.find((item) => item.id === 'whatsNewMenuItem')
+    const changelogItem = submenu.find((item) => item.label === 'menu.help.changelog')
 
-    expect(sandboxItem?.label).toBe('menu.help.interactiveSandbox')
+    expect(sandboxItem).toBeUndefined()
+    expect(whatsNewItem).toBeUndefined()
+    expect(changelogItem).toBeDefined()
     expect(cheatsheetItem?.label).toBe('menu.help.shortcutCheatsheet')
     expect(cheatsheetItem?.accelerator).toBe('CmdOrCtrl+Shift+/')
-    expect(whatsNewItem?.label).toBe('menu.help.whatsNew')
 
-    sandboxItem?.click?.(undefined as never, undefined as never, undefined as never)
     cheatsheetItem?.click?.(undefined as never, undefined as never, undefined as never)
-    whatsNewItem?.click?.(undefined as never, undefined as never, undefined as never)
-
-    expect(openOnboardingSandboxAction).toHaveBeenCalledTimes(1)
     expect(openShortcutCheatsheetAction).toHaveBeenCalledTimes(1)
-    expect(openWhatsNewAction).toHaveBeenCalledTimes(1)
   })
 })

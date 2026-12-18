@@ -42,6 +42,7 @@
           v-if="isPdf"
           class="dialog-preview"
           :can-generate="canGenerate"
+          :preparing="isPreparingPreview"
           @generate-preview="handleGeneratePreview"
           @jump-to-settings="handleJumpToSettings"
           @locate-editor="handleLocateEditor"
@@ -381,7 +382,7 @@
                     class="page-size-select"
                     :description="t('exportSettings.page.pageSize')"
                     :value="pageSize"
-                    :options="pageSizeList"
+                    :options="morePageSizeList"
                     hide-colon
                     hide-status
                     :on-change="handlePaperDropdownChange"
@@ -950,10 +951,10 @@
             <strong
               class="footer-status-title"
               :class="{
-                'is-error': previewState.status === 'failed' || previewState.saveFailed,
-                'is-warning': previewState.status === 'stale' || (previewState.status === 'ready' && effectiveMissingCount > 0)
+                'is-error': effectivePreviewStatus === 'failed' || previewState.saveFailed,
+                'is-warning': effectivePreviewStatus === 'stale' || (effectivePreviewStatus === 'ready' && effectiveMissingCount > 0)
               }"
-              :data-status="previewState.status"
+              :data-status="effectivePreviewStatus"
               :data-events="previewState.events.join(',')"
               :data-resources="previewState.resources.length"
               :data-missing-count="effectiveMissingCount"
@@ -1090,7 +1091,7 @@ import CurSelect from '@/prefComponents/common/select/index.vue'
 import FontTextBox from '@/prefComponents/common/fontTextBox/index.vue'
 import Range from '@/prefComponents/common/range/index.vue'
 import TextBox from '@/prefComponents/common/textBox/index.vue'
-import { getPageSizeList, getHeaderFooterTypes, getExportThemeList } from './exportOptions'
+import { getPageSizeList, getMorePageSizeList, getHeaderFooterTypes, getExportThemeList } from './exportOptions'
 import {
   PAPER_SIZE_QUICK_PRESETS,
   MARGIN_PRESETS,
@@ -1105,7 +1106,10 @@ import { useI18n } from 'vue-i18n'
 import PdfPreviewPanel from './PdfPreviewPanel.vue'
 import { pdfPreviewSession } from '@/services/pdfPreviewRuntime'
 import type { PdfPreviewSaveOutcome } from '@/services/pdfPreviewSession'
-import { requestPdfPreviewFromEditor } from '@/services/pdfPreviewContentProvider'
+import {
+  cancelPendingPdfPreviewRequests,
+  requestPdfPreviewFromEditor
+} from '@/services/pdfPreviewContentProvider'
 import { computeSettingsVersion } from './previewVersions'
 import { resolveInitialPageNumbers } from './pageNumberDefault'
 import { useEditorStore } from '@/store/editor'
@@ -1125,7 +1129,7 @@ import {
   getHtmlExportMarkdown
 } from './htmlInspect'
 
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 const exportThemesDocUrl = 'https://marktext.me/docs/export-themes'
@@ -1206,6 +1210,7 @@ const dialogTitleRef = ref<HTMLElement | null>(null)
 const settingsColumnRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
 const isPreparingPreview = ref(false)
+const activePreviewReason = ref<'manual' | 'auto' | null>(null)
 
 const pageWidthInputId = 'export-pdf-page-width'
 const pageHeightInputId = 'export-pdf-page-height'
@@ -1258,6 +1263,7 @@ const showFrontMatter = ref(false)
 const theme = ref('default')
 const themeList = ref(getExportThemeList())
 const pageSizeList = ref(getPageSizeList())
+const morePageSizeList = ref(getMorePageSizeList())
 const headerFooterTypes = ref(getHeaderFooterTypes())
 const headerType = ref(0)
 const headerTextLeft = ref('')
@@ -1294,7 +1300,16 @@ const showMorePaperSelect = computed(
   () => showMorePaperDrawer.value || isMorePaperSize.value
 )
 const morePaperButtonLabel = computed(() => {
-  if (!isMorePaperSize.value) return '…'
+  if (!isMorePaperSize.value) {
+    if (te('exportSettings.options.pageSizes.more')) {
+      return t('exportSettings.options.pageSizes.more')
+    }
+    const loc = String(locale.value || '').toLowerCase()
+    if (loc.startsWith('zh')) return '更多…'
+    if (loc.startsWith('ja')) return 'その他…'
+    if (loc.startsWith('ko')) return '더보기…'
+    return 'More…'
+  }
   if (pageSize.value === 'custom') return t('exportSettings.options.pageSizes.custom')
   return pageSize.value
 })
@@ -1494,6 +1509,13 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearAutoPreviewTimer()
+  previewRequestSeq += 1
+  cancelPendingPdfPreviewRequests()
+  if (longPngEstimateTimer) {
+    clearTimeout(longPngEstimateTimer)
+    longPngEstimateTimer = null
+  }
   bus.off('showExportDialog', showDialog)
   bus.off('quick-export-pdf', handleQuickExportFromMenu)
   bus.off('language-changed', updateTranslations)
@@ -1504,6 +1526,7 @@ onBeforeUnmount(() => {
 const updateTranslations = () => {
   themeList.value = getExportThemeList()
   pageSizeList.value = getPageSizeList()
+  morePageSizeList.value = getMorePageSizeList()
   headerFooterTypes.value = getHeaderFooterTypes()
 }
 
@@ -1657,6 +1680,14 @@ const showDialog = (type: unknown) => {
       dialogTitleRef.value?.focus()
     }
   }).catch(() => {})
+
+  if (exportTypeValue === 'pdf') {
+    previewRequestSeq += 1
+    cancelPendingPdfPreviewRequests()
+    scheduleAutoPreview(120)
+  } else {
+    clearAutoPreviewTimer()
+  }
 }
 
 const handleJumpToSettings = () => {
@@ -1665,19 +1696,32 @@ const handleJumpToSettings = () => {
   activeTab?.focus({ preventScroll: true })
 }
 
+const effectivePreviewStatus = computed(() =>
+  isPreparingPreview.value && previewState.status !== 'saving'
+    ? 'generating'
+    : previewState.status
+)
 const isBusy = computed(
   () => isPreparingPreview.value || previewState.status === 'generating' || previewState.status === 'saving'
 )
 const canSave = computed(
-  () => previewState.status === 'ready' && !hasInvalidMargin.value && !previewState.layoutProblem
+  () =>
+    !isPreparingPreview.value &&
+    previewState.status === 'ready' &&
+    !hasInvalidMargin.value &&
+    !previewState.layoutProblem
 )
-const canGenerate = computed(() => !isBusy.value)
+const canGenerate = computed(
+  () =>
+    previewState.status !== 'saving' &&
+    !(isBusy.value && activePreviewReason.value === 'manual')
+)
 
 const footerStatusTitle = computed(() => {
-  if (previewState.saveFailed && previewState.status === 'ready') {
+  if (previewState.saveFailed && effectivePreviewStatus.value === 'ready') {
     return t('exportSettings.preview.saveFailedTitle')
   }
-  switch (previewState.status) {
+  switch (effectivePreviewStatus.value) {
     case 'generating':
       return t('exportSettings.preview.generatingTitle')
     case 'ready':
@@ -1794,20 +1838,21 @@ const handleRemoteWarningContinue = () => {
 }
 
 const footerStatusDetail = computed(() => {
-  if (previewState.saveFailed && previewState.status === 'ready') {
+  if (previewState.saveFailed && effectivePreviewStatus.value === 'ready') {
     return t('exportSettings.preview.saveFailedDetail')
   }
+  if (effectivePreviewStatus.value === 'generating') {
+    return t('exportSettings.preview.generating')
+  }
   if (
-    (previewState.status === 'ready' || previewState.status === 'saved') &&
+    (effectivePreviewStatus.value === 'ready' || effectivePreviewStatus.value === 'saved') &&
     effectiveMissingCount.value > 0
   ) {
     return t('exportSettings.preview.missingResources', {
       count: effectiveMissingCount.value
     })
   }
-  switch (previewState.status) {
-    case 'generating':
-      return t('exportSettings.preview.generating')
+  switch (effectivePreviewStatus.value) {
     case 'ready':
       return t('exportSettings.preview.ready')
     case 'stale':
@@ -1920,14 +1965,80 @@ const handleClicked = () => {
 
 const previewSettingsVersion = computed(() => computeSettingsVersion(collectOptions()))
 
+let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null
+let previewRequestSeq = 0
+
+const clearAutoPreviewTimer = () => {
+  if (autoPreviewTimer) {
+    clearTimeout(autoPreviewTimer)
+    autoPreviewTimer = null
+  }
+}
+
+const triggerPreviewRequest = (reason: 'manual' | 'auto') => {
+  clearAutoPreviewTimer()
+  if (!showExportSettingsDialog.value || !isPdf.value) return
+  if (hasInvalidMargin.value) {
+    if (reason === 'manual') {
+      activeName.value = 'page'
+    }
+    return
+  }
+  if (previewState.status === 'saving') return
+  if (reason === 'manual' && isBusy.value && activePreviewReason.value === 'manual') return
+
+  const seq = (previewRequestSeq += 1)
+  activePreviewReason.value = reason
+  if (isPreparingPreview.value || previewState.status === 'generating') {
+    cancelPendingPdfPreviewRequests()
+  }
+  isPreparingPreview.value = true
+  requestPdfPreviewFromEditor(collectOptions())
+    .catch((error: unknown) => {
+      if (seq === previewRequestSeq) {
+        console.error('Failed to start the PDF preview:', error)
+      }
+    })
+    .finally(() => {
+      if (seq === previewRequestSeq) {
+        isPreparingPreview.value = false
+        activePreviewReason.value = null
+      }
+    })
+}
+
+const scheduleAutoPreview = (delayMs: number) => {
+  clearAutoPreviewTimer()
+  if (!showExportSettingsDialog.value || !isPdf.value) return
+  if (hasInvalidMargin.value || previewState.status === 'saving') return
+  autoPreviewTimer = setTimeout(() => {
+    autoPreviewTimer = null
+    triggerPreviewRequest('auto')
+  }, delayMs)
+}
+
 // Any option that changes paper, margins, theme, fonts, header/footer or TOC
 // makes the paginated result obsolete: the old pages stay visible for
-// reference, but saving is disabled until the user regenerates (P2).
+// reference, and debounced auto-preview regenerates with race-guard protection.
 watch(previewSettingsVersion, (next) => {
   const versions = previewState.versions
-  if (!versions) return
-  if (versions.settingsVersion === next) return
-  pdfPreviewSession.invalidate('settings')
+  const changed =
+    (versions && versions.settingsVersion !== next) ||
+    (!versions && (isPreparingPreview.value || previewState.status === 'generating'))
+  if (changed) {
+    previewRequestSeq += 1
+    cancelPendingPdfPreviewRequests()
+    isPreparingPreview.value = false
+    activePreviewReason.value = null
+    pdfPreviewSession.invalidate('settings')
+  }
+  if (showExportSettingsDialog.value && isPdf.value && previewState.status !== 'saving') {
+    if (hasInvalidMargin.value) {
+      clearAutoPreviewTimer()
+    } else if (changed || previewState.status === 'stale' || previewState.status === 'idle') {
+      scheduleAutoPreview(650)
+    }
+  }
 })
 
 watch([longPngWidth, longPngPadding, longPngTheme], () => {
@@ -1936,6 +2047,11 @@ watch([longPngWidth, longPngPadding, longPngTheme], () => {
 
 watch(showExportSettingsDialog, (visible) => {
   if (!visible) {
+    clearAutoPreviewTimer()
+    previewRequestSeq += 1
+    cancelPendingPdfPreviewRequests()
+    isPreparingPreview.value = false
+    activePreviewReason.value = null
     if (longPngEstimateTimer) {
       clearTimeout(longPngEstimateTimer)
       longPngEstimateTimer = null
@@ -1956,23 +2072,7 @@ watch(
 )
 
 const handleGeneratePreview = () => {
-  if (isBusy.value) return
-  if (hasInvalidMargin.value) {
-    activeName.value = 'page'
-    return
-  }
-  // The editor registers itself as the preview content provider, so a click can
-  // never be dropped by a bus listener that is not attached yet. P5 no longer
-  // predicts the layout from the margin: the session measures the generated
-  // artifact and marks it unsavable when the pages do not hold up.
-  isPreparingPreview.value = true
-  requestPdfPreviewFromEditor(collectOptions())
-    .catch((error: unknown) => {
-      console.error('Failed to start the PDF preview:', error)
-    })
-    .finally(() => {
-      isPreparingPreview.value = false
-    })
+  triggerPreviewRequest('manual')
 }
 
 const currentDocumentVersion = (): string | null => {
@@ -2111,6 +2211,11 @@ const handleLocateEditor = (item: PdfPreviewMissingImageSummary) => {
 }
 
 const handleCancelPreview = () => {
+  clearAutoPreviewTimer()
+  previewRequestSeq += 1
+  cancelPendingPdfPreviewRequests()
+  isPreparingPreview.value = false
+  activePreviewReason.value = null
   hiddenForNativeSave.value = false
   pdfPreviewSession.close()
   showExportSettingsDialog.value = false

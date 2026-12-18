@@ -1146,7 +1146,7 @@ export interface IpcSendChannels {
   [PERFORMANCE_EVENT_CHANNEL]: [payload: PerformanceEvent | PerformanceEvent[]]
   [PERFORMANCE_FRAME_SAMPLE_CHANNEL]: [payload: PerformanceFrameSampleBatch]
   'app-create-editor-window': [config?: unknown]
-  'app-create-settings-window': []
+  'app-create-settings-window': [category?: string]
   'app-open-directory-by-id': [windowId: number, dirPath: string]
   'app-open-file-by-id': [windowId: number, filePath: string, options?: unknown]
   'app-open-files-by-id': [windowId: number, filePaths: string[], options?: unknown]
@@ -1194,7 +1194,7 @@ export interface IpcSendChannels {
   'mt::open-file-by-window-id': [windowId: number, filePath: string, options?: TabOptions]
   'mt::open-folder-by-window-id': [windowId: number, folderPath: string]
   'mt::open-keybindings-config': []
-  'mt::open-setting-window': []
+  'mt::open-setting-window': [category?: string]
   'mt::rename': [
     payload: { id: string; pathname: string; newPathname: string; currentFile?: unknown }
   ]

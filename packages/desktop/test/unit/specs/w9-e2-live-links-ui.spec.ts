@@ -419,12 +419,10 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
     expect(llms.content).toContain('[Guide](guide.md)')
   })
 
-  it('keeps new Vue components free of raw CJK and hardcoded #hex colors, and syncs all 10 locales', () => {
+  it('unmounts LiveLinkCardOverlay & LiveWhiteboardModal from app.vue while keeping pure parsers and active drawers clean', () => {
     const vueFiles = [
-      'src/renderer/src/components/liveLinks/LiveLinkCardOverlay.vue',
       'src/renderer/src/components/liveLinks/PromptRunnerDrawer.vue',
-      'src/renderer/src/components/liveLinks/PdfSplitPaneDrawer.vue',
-      'src/renderer/src/components/liveLinks/LiveWhiteboardModal.vue'
+      'src/renderer/src/components/liveLinks/PdfSplitPaneDrawer.vue'
     ]
     for (const rel of vueFiles) {
       const content = readFileSync(resolve(desktopRoot, rel), 'utf8')
@@ -432,6 +430,14 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
       const withoutVarFallback = content.replace(/var\(--[a-zA-Z0-9-]+,\s*#(?:ffffff|000000)\)/gi, '')
       expect(withoutVarFallback).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     }
+
+    const appVue = readFileSync(resolve(desktopRoot, 'src/renderer/src/pages/app.vue'), 'utf8')
+    expect(appVue).not.toContain('LiveLinkCardOverlay')
+    expect(appVue).not.toContain('live-link-card-overlay')
+    expect(appVue).not.toContain('live-links:toggle-panel')
+    expect(appVue).not.toContain('LiveWhiteboardModal')
+    expect(appVue).not.toContain('live-whiteboard-modal')
+    expect(appVue).not.toContain('live-links:open-whiteboard')
 
     const locales = ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'tr']
     for (const code of locales) {
@@ -441,9 +447,7 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
         commands?: { view?: Record<string, string> }
         liveLinks?: Record<string, unknown>
       }
-      expect(json.commands?.view?.liveLinks).toBeTruthy()
       expect(json.commands?.view?.promptRunner).toBeTruthy()
-      expect(json.commands?.view?.whiteboardDraw).toBeTruthy()
       expect(json.liveLinks).toBeTruthy()
     }
 

@@ -17,12 +17,25 @@ const Image = () => import('@/prefComponents/image/index.vue')
 const Keybindings = () => import('@/prefComponents/keybindings/index.vue')
 const Plugins = () => import('@/prefComponents/plugins/index.vue')
 
+const SETTINGS_CATEGORIES = new Set([
+  'general',
+  'editor',
+  'markdown',
+  'spelling',
+  'theme',
+  'image',
+  'keybindings',
+  'plugins'
+])
+
 const parseSettingsPage = (type: string | null | undefined): string => {
-  let pageUrl = '/preference'
-  if (type && /\/spelling$/.test(type)) {
-    pageUrl += '/spelling'
+  if (type) {
+    const match = type.match(/\/([a-z]+)$/)
+    if (match && SETTINGS_CATEGORIES.has(match[1])) {
+      return `/preference/${match[1]}`
+    }
   }
-  return pageUrl
+  return '/preference'
 }
 
 const routes = (type: string | null | undefined): RouteRecordRaw[] => [

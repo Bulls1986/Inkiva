@@ -71,14 +71,6 @@
       </button>
       <button
         type="button"
-        class="sticky-btn"
-        data-testid="sticky-bundle-btn"
-        @click="viewMorphStore.portableBundleOpen = true"
-      >
-        {{ t('viewMorph.bundleShort') }}
-      </button>
-      <button
-        type="button"
         class="sticky-btn sticky-btn-primary"
         data-testid="sticky-return-edit-btn"
         @click="viewMorphStore.returnToEditor()"
@@ -139,7 +131,6 @@ const handleKeydown = (event: KeyboardEvent): void => {
   if (
     event.key === 'Escape' &&
     !viewMorphStore.batchRefactorOpen &&
-    !viewMorphStore.portableBundleOpen &&
     !viewMorphStore.workspaceSwitcherOpen
   ) {
     viewMorphStore.returnToEditor()
