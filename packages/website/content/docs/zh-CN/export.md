@@ -84,3 +84,28 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 - **输出文件**：文件名沿用源文件名并做非法字符清洗，重名时自动追加 ` (1)`、` (2)` … 后缀，全部原子写入；完成后可「打开输出目录」直达结果。
 
 查看[导出主题](./export-themes.md)和[英文导出说明](https://www.inkiva.net/docs/export/)，或在 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 与 [Inkiva vs MarkText 对比](/zh-CN/compare/marktext/) 中了解 PDF 分页预览与单文件 HTML 导出的跨编辑器差异。
+
+## Pandoc DOCX / ODT、Typst PDF 与 Portable ZIP（`BL-014`、`BL-073`）
+
+通过命令面板 `file.delivery-hub`（**文件：打开交付中心…**，无默认全局快捷键）或导出菜单可使用：
+
+- **Pandoc DOCX / ODT / EPUB 3 / PPTX**：复用本机 `pandoc`（读取 `INKIVA_PANDOC`），未安装时显示降级提示。
+- **Typst PDF（`BL-073`）**：调用本机 `typst` CLI（读取 `INKIVA_TYPST`）预览并导出 PDF，缺失时提示配置。
+- **Portable ZIP**：零依赖打包 Markdown 正文及相对 `.assets` 资源。
+
+## 多文档并书导出（PDF / EPUB 3）与 TextBundle / TextPack（`BL-064`、`BL-077`）
+
+- **并书导出（`BL-064`）**：按章节顺序将多篇文档合并导出为单一 PDF 或 EPUB 3。
+- **TextBundle v2 / TextPack（`BL-077`）**：支持开放标准 `.textbundle` / `.textpack` 导入导出。
+
+## 交互式单文件文档、演讲 PPTX 与 Print Tweaker（`BL-095`、`BL-098`、`BL-108`–`109`）
+
+- 支持导出交互式单文件文档、演讲向 PPTX（复用 `pandoc`），并通过 Print Tweaker 与 `<!-- audience: ... -->` 条件交付控制输出。
+
+## 发布前体检、敏感脱敏与 Clean-Room 导出（`BL-099`、`BL-101`、`BL-129`）
+
+- 导出前运行 `file.preflight-check` 或 `view.style-linter` 检查断链、文风与敏感信息，自动剥离图片 EXIF/GPS 并生成 Clean-Room 导出包。
+
+## 多平台富文本复制与可选博客草稿插件（`BL-081`）
+
+- 支持离线多平台富文本复制；可选博客发布插件默认关闭（`blogPublishPluginEnabled: false`），启用后**仅推送草稿**。

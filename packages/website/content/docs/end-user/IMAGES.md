@@ -60,3 +60,11 @@ Images use the normal Markdown history and save/reopen flow. The editor does **n
 If an image is visible on one computer but missing on another, inspect its Markdown path, verify the file was included when you copied the document, and prefer a relative `assets/` folder beside your Markdown when sharing files. If you use cloud-uploaded URLs, their availability depends on the chosen external provider.
 
 For Markdown link/backlink behavior, see [Basics](BASICS.md) and [Editing in depth](EDITING.md).
+
+## Edge resize, WebP paste, EXIF stripping, Lightbox redaction & offline OCR (v0.15.0)
+
+- **Drag resize & WebP compression (`BL-061`)**: Drag image edges to resize; optionally compress pasted images to WebP (`imageWebpCompressionEnabled`, `imageWebpCompressionQuality`, `imageWebpCompressionMaxWidth`), localize remote images (SSRF-safe), or convert to Base64.
+- **EXIF/GPS auto-stripping (`BL-129`)**: Strip location and camera EXIF metadata cleanly from local assets.
+- **Lightbox mosaic/arrow redaction (`BL-110`)**: Double-click an image to open `ImageLightbox`, draw mosaic masks or red-box/arrow annotations, and write back atomically. **Disabled in read-only or encrypted documents.**
+- **Native offline OCR capsule (`BL-100`)**: Extract text or fill `alt` descriptions offline via macOS Vision or Windows WinRT. The capsule auto-dismisses after `4000ms` and is **skipped in read-only or encrypted documents**.
+- **Vector whiteboard (`.svg`, `BL-117`) & `.assets` archiving (`BL-086`)**: Save `.svg` whiteboards and PDF/media resources into `.assets` with rename protection.

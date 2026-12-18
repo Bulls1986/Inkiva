@@ -112,3 +112,14 @@ Open **File → Preferences** or the settings control at the bottom of the sideb
 ## Navigation & Split View
 
 Inkiva remembers per-document scroll, fold, and mode state (`BL-046`), supports Back/Forward history (`Alt+Left` / `Alt+Right`), and provides an editable split view (`WYSIWYG + Source` or `Dual Document`) plus `---` Slideshow presentation mode.
+
+## Zero-Vault Workspace Morphing, Switcher & Link Refactoring
+
+When a **folder/workspace** is open (single-file mode keeps these bars hidden), Inkiva adds zero-vault organization without creating a database or proprietary vault:
+
+- **Cross-Workspace Switcher (`view.workspace-switcher`)**: Press `Command+Shift+O` (macOS) or `Ctrl+Shift+O` (Windows/Linux) to jump across recent or pinned folders. Favorites pinning and per-folder collapse state persist across sessions.
+- **Universal Filter Bar & 5-Mode View Morphing**: Filter files by tags, status, date, or keywords, and morph the workspace between **File Tree**, **Table**, **Kanban**, **Timeline / Gantt**, and **`.canvas` 2D Board**—backed directly by standard local `.md` files and optional YAML frontmatter.
+- **Relation Pulse Bar & Tags/Tasks**: Inspect incoming/outgoing links and folder-wide `#tags` / `- [ ]` tasks in place.
+- **Relative Link Refactoring**: Moving or renaming files inside the workspace offers explicit batch link repair so relative `.md` and `.assets` references stay valid.
+
+> **Guided Onboarding & Discovery (`BL-132`):** Use the collapsible workflow starter cards or **Help → 60s Interactive Sandbox...** (`virtual://sandbox/*`, zero disk writes) to explore Inkiva safely. Press `Command+Shift+P` / `Ctrl+Shift+P` (or `Command+K` / `Ctrl+K` outside an active editor text selection) for bilingual natural-intent search across all 78 capabilities, and press `Command+?` / `Ctrl+?` for the 5-engine shortcut cheatsheet. Contextual micro-hints are rate-limited (`<=2`/session, `>=3 min` cooldown) and can be toggled or reset under **Preferences → General**.

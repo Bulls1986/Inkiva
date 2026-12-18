@@ -16,3 +16,14 @@
 用户数据目录见[应用数据位置](./application-data-directory.md)。不要直接复制过时版本的 `preferences.json` 覆盖新版本配置。具体字段名、数据类型和默认值以当前版本的 [英文完整偏好设置表](https://www.inkiva.net/docs/preferences/) 和 `packages/desktop/src/main/preferences/schema.json` 为准。
 
 ![外观设置中的三种主题预览](../assets/inkiva-settings-theme.png)
+
+## v0.14.0 & v0.15.0 新增偏好、插件与 `.inkivarc.json` 项目规则
+
+- **离线隐私与图片压缩**：`blockRemoteImages`（默认 `false`，`BL-057` 远端图片拦截）；`imageWebpCompressionEnabled`（默认 `false`）、`imageWebpCompressionQuality`（`82`）、`imageWebpCompressionMaxWidth`（`1920`）。
+- **可选插件（全部默认关闭）**：
+  - `languagetoolPluginEnabled`（`false`，`BL-066` PR `#428`）：可选本机/外部 LanguageTool `/v2/check` 语法与文风检查（`languagetoolEndpoint` 默认 `http://127.0.0.1:8081/v2/check`，`languagetoolLanguage` 默认 `auto`）。
+  - `codeRunPluginEnabled`（`false`，`BL-072`/`118`）：可选可执行代码块与 `http` 活请求块（需显式点击运行，超时 `15s` / 输出上限 `64 KB`）。
+  - `bibtexPluginEnabled`（`false`，`BL-063`）、`styleLinterPluginEnabled`（`false`，`BL-076`）、`blogPublishPluginEnabled`（`false`，`BL-081` 仅推送草稿）。
+- **项目规则与本地钩子（`BL-130`、`BL-131`）**：在工作区根目录放置 `.inkivarc.json`（上限 `256 KB`）可配置项目术语表、额外脱敏规则与 `Token-Diet`；本地自动化钩子需按目录信任且每次执行弹窗确认（禁用 `shell: true`），只读或加密文档下禁用。
+
+完整偏好键表见[英文偏好设置文档](https://www.inkiva.net/docs/preferences/)。

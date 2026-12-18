@@ -41,3 +41,15 @@ Inkiva 直接在本地编辑标准 CommonMark / GitHub Flavored Markdown 文件�
 ### macOS 提示无法打开或已损坏怎么办？
 
 当前 macOS 发布包未经过 Apple 签名与公证。将 `Inkiva.app` 拖入 `/Applications` 后，在终端执行 `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app`（无权限冲突时也可用 `xattr -cr /Applications/Inkiva.app`）即可放行。完整说明与系统设置补充步骤参阅[安装说明](./installation.md)。
+
+## Inkiva 会生成 Vault 数据库、云同步或内置 AI 写作助手吗？
+
+不会。Inkiva 直接读写普通本地 `.md` 文件与目录，零 Vault、零私有数据库，也不包含云同步、账号体系或内置 AI 写作助手。表格/看板/甘特/`.canvas` 多态视图仅在打开文件夹时挂载，直接同步标准 Markdown 与 YAML Frontmatter。隐私与可选扩展包括远端图片离线拦截（`blockRemoteImages`）及默认关闭的可选 LanguageTool 语法检查插件（仅连接用户自配的本机或外部 `/v2/check` 端点）。
+
+## 支持本地加密单篇文档吗？
+
+支持。单篇文档可使用 AES-256-GCM + Scrypt 本地加密锁（`BL-075`）。锁定态禁止明文写盘，并自动跳过离线 OCR 胶囊、禁用灯箱脱敏回写与本地钩子执行。
+
+## macOS 增量更新从哪个版本生效？
+
+`v0.15.0` 已上线 macOS（`x64`/`arm64`）文件级差量与 `app.asar` 真增量更新底座。自 **`v0.15.0 → v0.15.1+`** 起，常规小版本下载体积降至 `~5–15 MB`（`v0.14.0 → v0.15.0` 仍走完整包升级；Windows/Linux 不适用）。

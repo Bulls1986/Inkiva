@@ -175,3 +175,29 @@ The following entries are marked `--internal` in the schema. They have no settin
 | `katexMacros` | Object | `{}` | Global custom KaTeX LaTeX macro definitions applied across inline math, block math, and HTML/PDF export. |
 
 Toggleable user CSS snippets and safe imported Typora `.css` themes are managed in **Preferences → Theme / Appearance** as standalone snippet files inside the application data directory (synchronized via `mt::css-snippets::*` IPC rather than stored in `preferences.json`).
+
+### v0.14.0 & v0.15.0 Additions (Privacy, Plugins, WebP & Snippets)
+
+| Key | Type | Default | Description |
+| --- | --- | ------- | ----------- |
+| `blockRemoteImages` | Boolean | `false` | Cancel outbound remote http(s) image requests and show placeholders (`BL-057`, with per-tab allow-once). |
+| `customSnippets` | Array | `[]` | Custom editor snippet definitions (`BL-080`). |
+| `imageWebpCompressionEnabled` | Boolean | `false` | Compress pasted local images to WebP (`BL-061`). |
+| `imageWebpCompressionQuality` | Number | `82` | WebP compression quality (`1`–`100`). |
+| `imageWebpCompressionMaxWidth` | Number | `1920` | Maximum pixel width when compressing pasted WebP images. |
+| `bibtexPluginEnabled` | Boolean | `false` | Enable BibTeX / CSL-JSON citation lookup (`BL-063`). |
+| `bibtexLibraryPath` / `bibtexCslPath` | String | `""` | Paths to your `.bib`/`.json` library and `.csl` style file. |
+| `languagetoolPluginEnabled` | Boolean | `false` | Enable optional LanguageTool grammar & style checking (`BL-066`, PR #428). |
+| `languagetoolEndpoint` | String | `"http://127.0.0.1:8081/v2/check"` | Local or external LanguageTool `/v2/check` endpoint URL. |
+| `languagetoolLanguage` | String | `"auto"` | LanguageTool check language code (`auto` or BCP-47). |
+| `languagetoolIgnoredRules` | Array of Strings | `[]` | Ignored LanguageTool rule IDs. |
+| `styleLinterPluginEnabled` | Boolean | `false` | Enable offline style & AI-ism linter (`BL-076`, `view.style-linter`). |
+| `styleLinterIgnoredItems` | Array of Strings | `[]` | Ignored style-linter rule IDs. |
+| `blogPublishPluginEnabled` | Boolean | `false` | Enable optional blog draft plugin (`BL-081`, pushes **drafts only**). |
+| `blogPublishPlatform` / `blogPublishEndpoint` / `blogPublishHashnodePubId` | String | `"devto"` / `"https://dev.to/api/articles"` / `""` | Target blog platform, endpoint, and Hashnode publication ID. |
+| `codeRunPluginEnabled` | Boolean | `false` | Enable opt-in executable code blocks & `http` live request blocks (`BL-072`, `BL-118`, requires explicit click). |
+| `codeRunTimeoutSeconds` / `codeRunMaxOutputKb` | Number | `15` / `64` | Execution timeout (seconds) and stdout/stderr cap (KB). |
+
+### Project rules (`.inkivarc.json`), `Token-Diet` & local hooks (`BL-130`, `BL-131`)
+
+Place a `.inkivarc.json` file (max `256 KB`) at a workspace root to configure project glossary terms, extra sensitive-pattern rules (`file.preflight-check`), and `Token-Diet` (`BL-111`) hygiene defaults. Explicit per-directory local hooks (`BL-131`) require per-directory trust and a per-run confirmation dialog (never `shell: true`), and are disabled in read-only or encrypted documents.

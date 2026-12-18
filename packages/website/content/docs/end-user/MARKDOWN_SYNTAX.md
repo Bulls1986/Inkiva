@@ -923,4 +923,15 @@ Renders to:
 
 In Inkiva v0.13.0, native HTML `<details>/<summary>` collapsible blocks, YAML Frontmatter property bars, `---` slideshow slide separators, and custom global KaTeX macros are also supported directly in WYSIWYG mode.
 
+## Live Links Protocol & Block Extensions (v0.15.0)
+
+Open the Live Links workbench (`view.live-links`), prompt variable runner (`view.prompt-runner`), or vector whiteboard (`view.whiteboard-draw`) from the command palette (no default global shortcuts):
+
+- **Definition lists (`BL-096`)**: Standard `Term` / `: Definition` syntax.
+- **Diagrams & Typst (`BL-036`, `BL-073`)**: `d2`, `plantuml`, and `typst` fenced blocks render via local CLIs (`INKIVA_D2`, `INKIVA_PLANTUML`, `INKIVA_TYPST`), showing a clear fallback notice if a CLI is missing.
+- **Code fence metadata (`BL-089`) & opt-in executable/`http` blocks (`BL-072`, `BL-118`)**: Code fences support line highlighting, diff markers, and `title="..."` metadata. Executable code blocks (`INKIVA_PYTHON`, `INKIVA_BASH`, `INKIVA_SH`, `INKIVA_NODE`) and `http` live request blocks are off by default (`codeRunPluginEnabled: false`), require an explicit click to run, and `http` requests are blocked when `BL-057` offline privacy mode is active. Plain code fences and plain tables deliberately do not mount hover triggers.
+- **Cross-file embeds & live source/metric bindings (`BL-074`, `BL-087`, `BL-104`)**: Embeds and source-line/metric links enforce safe relative paths (`isSafeRelativePath`).
+- **Lightweight table formulas (`BL-116`), `.svg` whiteboard (`BL-117`) & BibTeX citations (`BL-063`)**: Evaluate simple table formulas, draw `.svg` whiteboards, and cite `[@key]` entries from BibTeX / CSL-JSON libraries (exported with Pandoc `--citeproc`).
+- **Standard HTML comment conventions (`BL-103`, `BL-108`)**: `<!-- inkiva:lock -->` marks read-only locked sections in sidecar review, and `<!-- audience: ... -->` filters conditional delivery output.
+
 This markdown cheatsheet was created by [@jonschlinkert](https://twitter.com/jonschlinkert) and modified. The source can be found [here](https://gist.github.com/jonschlinkert/5854601).

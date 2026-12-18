@@ -1,3 +1,89 @@
+## v0.15.0 — Five Fusion Engines, Document Encryption, Typst/Diagram Runners & macOS Delta Updates
+
+Published 2026-12-18.
+
+### English
+
+**Features**
+
+- **Engine 1 — Inline Change Lens & Read-Only Git Review (`BL-060`, `BL-062`, `BL-067`, `BL-082`–`084`, `BL-102`–`103`, `BL-112`–`115`, PR #417, #423, #443, #450, #455)**:
+  - Toggle the non-intrusive inline review bar from the command palette via `view.inline-review` (**Toggle Inline Review Bar**, no default global shortcut). All review metadata and authorship notes use `storageMode: "sidecar"` so `.md` files stay clean.
+  - Added read-only Git Gutter markers, **vs HEAD**, and **Compare with File** diffs (`BL-060`, `BL-067`), zero-pollution authorship tracking (`BL-062`), inline Track Changes & 3-way merge resolution (`BL-082`–`084`), `<!-- inkiva:lock -->` section locks (`BL-103`), AI-rule drift guard (`AGENTS.md` / `CLAUDE.md` / `.cursor/rules`, `BL-114`), and SHA-256 review sign-off bundles (`BL-115`).
+- **Engine 2 — Live Links Protocol, Executable Blocks & Vector Whiteboard (`BL-036`, `BL-063`, `BL-072`–`074`, `BL-085`–`089`, `BL-104`–`105`, `BL-116`–`119`, PR #421, #431, #435, #438, #445, #447, #451, #457)**:
+  - Added command palette entry points `view.live-links`, `view.prompt-runner`, and `view.whiteboard-draw` (no default global shortcuts). Cross-file embeds (`BL-074`) and live source-line/metric bindings (`BL-087`, `BL-104`) enforce `isSafeRelativePath` and deliberately avoid attaching hover triggers to plain code fences or plain tables.
+  - Added BibTeX / CSL-JSON citations (`[@key]` with Pandoc `--citeproc` export, `BL-063`), external `d2` / `plantuml` CLI diagram runners (`BL-036`, using `INKIVA_D2` / `INKIVA_PLANTUML`), code block line highlighting / diff / `title` metadata (`BL-089`), lightweight table formulas (`BL-116`), `.svg` vector whiteboard (`BL-117`), `.assets` unified PDF/media archiving (`BL-086`), and `llms.txt` generation (`BL-119`).
+  - Added opt-in executable code blocks and `http` live request blocks (`BL-072`, `BL-118`, off by default via `codeRunPluginEnabled: false`): execution requires an explicit click, respects `BL-057` offline privacy mode for `http` requests, and resolves `INKIVA_PYTHON`, `INKIVA_BASH`, `INKIVA_SH`, and `INKIVA_NODE`.
+- **Engine 3 — Filter-to-View Zero-Vault Workspace (`BL-065`, `BL-071`, `BL-078`, `BL-090`–`093`, `BL-106`–`107`, `BL-120`–`123`, PR #419, #422, #432, #446, #452, #458)**:
+  - Added the cross-workspace switcher (`view.workspace-switcher`, `Command+Shift+O` on macOS / `Ctrl+Shift+O` on Windows and Linux), favorites pinning & folder collapse memory (`BL-071`), and relative link refactoring on file move/rename (`BL-078`).
+  - Added the universal filter bar, 5-mode workspace view morphing (File Tree, Table, Kanban, Timeline/Gantt, and `.canvas` 2D board), relation pulse bar (`BL-106`), and zero-vault tags/tasks aggregation (`BL-065`). The view-morph bar and relation pulse bar mount **only when a folder/workspace is open** (hidden in single-file mode) with zero vault or database files.
+- **Engine 4 — Outline-as-Manuscript & Multi-Format Delivery (`BL-012`, `BL-014`, `BL-064`, `BL-073`, `BL-077`, `BL-081`, `BL-094`–`098`, `BL-108`–`109`, `BL-124`–`127`, PR #412, #416, #424, #430, #434, #437, #439, #448, #453, #459)**:
+  - Added command palette entry points `file.delivery-hub`, `view.outline-corkboard`, `view.outline-intelligence`, and `view.multi-chapter-read` (no default global shortcuts). The TOC heatmap bar is off by default (`0px` silent), and `BL-003b` outline drag-and-drop remains restricted to same-level heading reordering.
+  - Added per-document word goal progress ring (`BL-012`), Pandoc DOCX / ODT / EPUB 3 / PPTX & zero-dependency Portable ZIP export (`BL-014`, reusing local `pandoc` via `INKIVA_PANDOC`), local Typst CLI PDF preview & export (`BL-073`, via `INKIVA_TYPST`), multi-document book merge (`BL-064`), TextBundle v2 / TextPack import/export (`BL-077`), definition lists (`BL-096`), `<!-- audience: ... -->` conditional delivery (`BL-108`), offline multi-platform rich copy & optional blog draft plugin (`BL-081`, off by default, pushes drafts only).
+- **Engine 5 — In-Flow Hygiene, Redaction & Security (`BL-061`, `BL-068`, `BL-076`, `BL-079`, `BL-099`–`101`, `BL-110`–`111`, `BL-128`–`131`, PR #418, #420, #426, #440, #441, #442, #444, #449, #456)**:
+  - Added preflight & style-linter drawers (`file.preflight-check`, `view.style-linter`) with `.inkivarc.json` project rules (`BL-130`), `Token-Diet` (`BL-111`), and explicit per-directory local hook execution (`BL-131`, requires directory trust and per-run confirmation dialog; `shell: true` is forbidden).
+  - Added Lightbox mosaic/arrow redaction with atomic image writeback (`BL-110`), native offline OS Vision (macOS) / WinRT (Windows) OCR capsule (`4000ms` auto-dismiss, `BL-100`), EXIF/GPS auto-stripping (`BL-129`), image edge drag resize, WebP paste compression & SSRF-safe localize/Base64 (`BL-061`), and PicList + Custom CLI image uploaders (`BL-068`). **Security guard**: OCR, Lightbox redaction writeback, and hook execution are disabled or skipped in read-only or encrypted documents.
+- **Core Guardrails, Optional LanguageTool & macOS Delta Updates (`BL-058`, `BL-059`, `BL-066`, `BL-069`, `BL-070`, `BL-075`, `BL-080`, `BL-133`, PR #413–#415, #425, #428, #429, #433, #436, #460)**:
+  - Added OS read-only cues and save-failure Save As recovery (`BL-058`), canvas edge width drag resize (`BL-059`), SSRF-safe URL web clipper (`BL-069`), LaTeX formula keyword autocomplete (`BL-070`), custom snippets & selection text transforms (`BL-080`), and single-document AES-256-GCM + Scrypt local encryption (`BL-075`, blocks plaintext disk writes while locked).
+  - Added opt-in LanguageTool grammar & style checking plugin (`BL-066`, PR #428, off by default via `languagetoolPluginEnabled: false`, connects only to a user-configured local or external `/v2/check` endpoint and respects offline mode).
+  - Added macOS (`x64` / `arm64`) file-level `app.asar` delta updater foundation and release metadata (`BL-133`, PR #460). Starting from **`v0.15.0 → v0.15.1+`**, routine patch downloads shrink to `~5–15 MB` when upgrading from `v0.15.0` or later (`v0.14.0 → v0.15.0` still downloads the full package; Windows and Linux are not covered by this delta path).
+
+- **Progressive Discovery & Onboarding (`BL-132`, PR #454, #461)**:
+  - **132a Welcome Starter Cards**: Collapsible 4-scenario starter cards (`welcomeScenarioCollapsed` persisted) and a **▶ 60s Interactive Sandbox** CTA on the empty-state welcome surface.
+  - **132b 60s Interactive Sandbox (`Help → 60s Interactive Sandbox...`)**: Pure in-memory 5-stage interactive playground using `virtual://sandbox/*` with zero disk writes, reset/exit controls, and strict `32px` top sticky bar mutual exclusion with `InlineReviewBar`, `MultiChapterReadBar`, and `ViewMorphStickyBar`.
+  - **132c Rate-Limited Contextual Micro-Hints**: Non-blocking 6s hint capsule (`ContextualHintCapsule`) with hover/focus pause, `<=2` hints per session and `>=3 min` cooldown, dismiss persistence, debounced in-tab baseline snapshot detection, and **Preferences → General** toggle + reset (`contextualHintsEnabled`).
+  - **132d Bilingual Natural-Intent Command Palette & 5-Engine Shortcut Cheatsheet**: Bilingual natural-intent search across all 78 capabilities with 5-engine filter pills in the command palette (`Cmd/Ctrl+Shift+P`, or `Cmd/Ctrl+K` outside active editor text selection) and a 5-column shortcut cheatsheet modal (`Cmd/Ctrl+?`).
+  - **132e Non-Blocking Upgrade What's New**: Gentle **What's New** capsule on the welcome surface and bottom status bar opening the 5-engine highlight modal (`Help` menu entry included).
+- **Large-Document & Workspace Hot-Path Performance (`#463`, `#464`)**:
+  - **Muya Core (`#463`)**: Eliminated `O(N)`/`O(N²)` hot paths in `ScrollPage.setRenderedState()` (intra-block keystroke fast path), `LinkedList` (`WeakMap` owner lookup, `O(N)` `map`, `O(1)` `Parent.length()`), `Search.find()` incremental `_matchesByBlock` updates, and `O(N + H)` monotonic-stack heading collapse with `O(log R)` hidden-range binary search and tail-reverse `lastVisibleContentInDescendant()`.
+  - **Desktop Workspace & Engines (`#464`)**: Replaced quadratic scans with `O(log B)` binary search (`resolveBlockRange`), `prefixMaxEndLines` viewport slicing for inline diagnostics/style linter overlays, `Map`-based `O(H)` collapse restore, `O(H + L)` monotonic-stack Outline chapter tree, `WeakMap`-indexed `O(log F)` file tree insertion & cold-start batching, `WeakMap` inverted relation index for Engine 3, `O(log P)` bilingual sync line mapping, and combined regexes for glossary guard.
+
+**Scope & Honesty Notes**
+
+- **Excluded / Not Included**: Offline AI assistant (`PR #427`, unmerged), Windows SignPath/WinGet/Scoop (`BL-030`, paused), macOS Apple signing/notarization (`BL-015`, deferred), Linux official packages, cloud sync/accounts, PKM Vault/databases, and full Git client workflows.
+
+---
+
+### 中文（简体中文）
+
+**功能**
+
+- **引擎 1 — 内联变更审阅与只读 Git 视图（`BL-060`、`BL-062`、`BL-067`、`BL-082`–`084`、`BL-102`–`103`、`BL-112`–`115`，PR #417、#423、#443、#450、#455）**：
+  - 通过命令面板 `view.inline-review`（**打开/关闭内联变更审阅条**，无默认全局快捷键）切换审阅条。所有审阅批注与作者记录均采用 `storageMode: "sidecar"` 旁挂存储，不污染 `.md` 原文。
+  - 新增只读 Git Gutter 边栏提示、**vs HEAD** 与 **Compare with File** 对比（`BL-060`、`BL-067`）、零污染作者归属追踪（`BL-062`）、行内 Track Changes 与三路合并消歧（`BL-082`–`084`）、`<!-- inkiva:lock -->` 段落锁（`BL-103`）、AI 规则漂移守卫（`AGENTS.md` / `CLAUDE.md` / `.cursor/rules`，`BL-114`）及 SHA-256 审阅签收包（`BL-115`）。
+- **引擎 2 — 活链接协议、可执行块与矢量白板（`BL-036`、`BL-063`、`BL-072`–`074`、`BL-085`–`089`、`BL-104`–`105`、`BL-116`–`119`，PR #421、#431、#435、#438、#445、#447、#451、#457）**：
+  - 新增命令面板入口 `view.live-links`、`view.prompt-runner` 与 `view.whiteboard-draw`（无默认全局快捷键）。跨文件嵌入（`BL-074`）与源码行段/指标活绑定（`BL-087`、`BL-104`）强制校验安全相对路径（`isSafeRelativePath`），且刻意不在普通代码围栏和普通表格上挂载悬浮触发器。
+  - 新增 BibTeX / CSL-JSON 引用（`[@key]` 与 Pandoc `--citeproc` 导出，`BL-063`）、外部 `d2` / `plantuml` CLI 图表渲染（`BL-036`，读取 `INKIVA_D2` / `INKIVA_PLANTUML`）、代码块行高亮/Diff/`title` 元数据（`BL-089`）、表格轻量公式（`BL-116`）、`.svg` 矢量白板（`BL-117`）、`.assets` 统一归档 PDF/媒体（`BL-086`）与 `llms.txt` 生成（`BL-119`）。
+  - 新增可选可执行代码块与 `http` 活请求块（`BL-072`、`BL-118`，默认关闭 `codeRunPluginEnabled: false`）：需显式点击运行，`http` 请求受 `BL-057` 离线隐私模式拦截，支持 `INKIVA_PYTHON`、`INKIVA_BASH`、`INKIVA_SH`、`INKIVA_NODE`。
+- **引擎 3 — 万能过滤与零 Vault 多态工作区（`BL-065`、`BL-071`、`BL-078`、`BL-090`–`093`、`BL-106`–`107`、`BL-120`–`123`，PR #419、#422、#432、#446、#452、#458）**：
+  - 新增跨目录极速切换器（`view.workspace-switcher`，macOS 快捷键 `Command+Shift+O`，Windows/Linux 快捷键 `Ctrl+Shift+O`）、收藏置顶与目录折叠记忆（`BL-071`）以及文件移动/重命名时的相对链接批量修复（`BL-078`）。
+  - 新增万能过滤条、5 态工作区视图变形（文件树 / 表格 / 看板 / 时间线甘特 / `.canvas` 二维自由画布）、关系脉络条（`BL-106`）与零 Vault 标签/任务聚合（`BL-065`）。视图变形条与关系脉络条**仅在打开文件夹/工作区时显示**，单文件模式下不挂载，严格保持零 Vault 与零数据库。
+- **引擎 4 — 大纲成稿台与多格式交付（`BL-012`、`BL-014`、`BL-064`、`BL-073`、`BL-077`、`BL-081`、`BL-094`–`098`、`BL-108`–`109`、`BL-124`–`127`，PR #412、#416、#424、#430、#434、#437、#439、#448、#453、#459）**：
+  - 新增命令面板入口 `file.delivery-hub`、`view.outline-corkboard`、`view.outline-intelligence` 与 `view.multi-chapter-read`（无默认全局快捷键）。TOC 热力条默认关闭（静默 `0px`），`BL-003b` 大纲拖拽仍仅支持同级标题重排。
+  - 新增单篇字数目标进度环（`BL-012`）、Pandoc DOCX / ODT / EPUB 3 / PPTX 与零依赖 Portable ZIP 导出（`BL-014`，复用本机 `pandoc` / `INKIVA_PANDOC`）、本机 Typst CLI PDF 预览与导出（`BL-073`，读取 `INKIVA_TYPST`）、多文档并书导出（`BL-064`）、TextBundle v2 / TextPack 导入导出（`BL-077`）、定义列表（`BL-096`）、`<!-- audience: ... -->` 条件交付（`BL-108`）、多平台富文本复制与可选博客草稿插件（`BL-081`，默认关闭且仅推送草稿）。
+- **引擎 5 — 写中体检、脱敏与安全中心（`BL-061`、`BL-068`、`BL-076`、`BL-079`、`BL-099`–`101`、`BL-110`–`111`、`BL-128`–`131`，PR #418、#420、#426、#440、#441、#442、#444、#449、#456）**：
+  - 新增发布前体检与文风检查抽屉（`file.preflight-check`、`view.style-linter`），支持 `.inkivarc.json` 项目规则（`BL-130`）、`Token-Diet`（`BL-111`）及按目录显式信任的本地自动化钩子（`BL-131`，每次执行均弹窗确认且禁用 `shell: true`）。
+  - 新增灯箱马赛克/红框箭头脱敏与原子回写（`BL-110`）、系统原生离线 OCR 胶囊（macOS Vision / Windows WinRT，`4000ms` 自动消失，`BL-100`）、EXIF/GPS 自动剥离（`BL-129`）、图片边缘拖拽缩放、粘贴转 WebP 与 SSRF 安全本地化/Base64（`BL-061`）及 PicList / 自定义 CLI 图床（`BL-068`）。**安全边界**：只读或加密文档下自动跳过 OCR 胶囊，并禁用灯箱脱敏回写与钩子执行。
+- **底座护栏、可选 LanguageTool 与 macOS 真增量更新（`BL-058`、`BL-059`、`BL-066`、`BL-069`、`BL-070`、`BL-075`、`BL-080`、`BL-133`，PR #413–#415、#425、#428、#429、#433、#436、#460）**：
+  - 新增系统只读提示与保存失败另存为恢复流（`BL-058`）、画布边缘拖拽调宽（`BL-059`）、SSRF 安全网页剪藏（`BL-069`）、LaTeX 公式关键词补全（`BL-070`）、自定义代码片段与选区文本变换（`BL-080`），以及单篇 AES-256-GCM + Scrypt 本地加密锁（`BL-075`，锁定态禁止明文写盘）。
+  - 新增可选 LanguageTool 语法与文风检查插件（`BL-066`，PR #428，默认关闭 `languagetoolPluginEnabled: false`，仅连接用户配置的本机或外部 `/v2/check` 端点并受离线模式约束）。
+  - 新增 macOS（`x64` / `arm64`）文件级 `app.asar` 差量真增量更新底座与发布元数据（`BL-133`，PR #460）。自 **`v0.15.0 → v0.15.1+`** 起，常规小版本下载体积降至 `~5–15 MB`（`v0.14.0 → v0.15.0` 仍需完整包升级；Windows 与 Linux 不适用）。
+
+- **渐进式功能发现与新手指引（`BL-132`，PR #454、#461）**：
+  - **132a 欢迎页场景起手式**：欢迎页新增可折叠 4 大场景起手式卡片（持久化 `welcomeScenarioCollapsed`）与 **▶ 60 秒交互式沙盒**入口。
+  - **132b 60 秒纯内存交互式沙盒（Help → 60s Interactive Sandbox...）**：基于 `virtual://sandbox/*` 的 5 阶段交互体验，零写盘、支持重置与退出，并与审阅条/多章连读条/视图变形条严格互斥共享 `32px` 顶部粘性条位。
+  - **132c 防轰炸情境微提示**：6 秒非阻塞提示胶囊（悬停/聚焦暂停计时），受单会话最多 `2` 条与 `>= 3` 分钟冷却锁约束，支持忽略持久化、标签内防抖基线比对及 **Preferences → General** 开关与重置（`contextualHintsEnabled`）。
+  - **132d 中英自然意图命令面板与 5 大引擎速查卡**：命令面板（`Cmd/Ctrl+Shift+P`，或在未聚焦编辑选区时按 `Cmd/Ctrl+K`）支持 78 项能力的中英自然意图检索与 5 大引擎筛选胶囊；新增 5 列快捷键速查卡弹窗（`Cmd/Ctrl+?`）。
+  - **132e 升级静默 What's New 微胶囊**：在欢迎页与左下角状态栏呈现非阻塞 **What's New** 胶囊，点击或通过 `Help` 菜单打开 5 大引擎亮点弹窗。
+- **大文档与工作区热点算法性能优化（`#463`、`#464`）**：
+  - **Muya 内核（`#463`）**：消除 `ScrollPage.setRenderedState()` 块内键入 `O(N)` 重建、`LinkedList`（`WeakMap` 归属判定、`O(N)` `map`、`O(1)` `Parent.length()`）、`Search.find()` 增量 `_matchesByBlock` 更新，以及 `O(N + H)` 单调栈标题折叠与 `O(log R)` 隐藏区间二分定位。
+  - **Desktop 工作区与引擎（`#464`）**：将热点线性/平方级扫描升级为 `O(log B)` 块区间二分定位（`resolveBlockRange`）、基于 `prefixMaxEndLines` 的行内诊断/文风浮层视口切片、`Map` 驱动的 `O(H)` 折叠恢复、`O(H + L)` 单调栈大纲章节树、`WeakMap` 索引的 `O(log F)` 文件树插入与冷启动批处理、引擎 3 反向关联倒排索引、`O(log P)` 双语同步行映射及合并正则术语守卫。
+
+**口径与边界说明**
+
+- **未纳入项**：离线 AI 写作助手（PR `#427`，未合入）、Windows SignPath/WinGet/Scoop（`BL-030`，已暂停）、macOS Apple 签名公证（`BL-015`，已延后）、Linux 官方包、云同步/账号体系、PKM Vault/数据库与完整 Git 客户端。
+
+---
+
 ## v0.14.0 — Workspace Scope, Privacy Mode, Publish-Ready Export & Outline Section Reorder
 
 Published 2026-12-16.

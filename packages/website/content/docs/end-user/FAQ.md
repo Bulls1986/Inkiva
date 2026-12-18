@@ -65,3 +65,15 @@ Report bugs and problems via the [GitHub issue tracker](https://github.com/Bulls
 ### macOS reports Inkiva cannot be opened or is damaged — what should I do?
 
 macOS builds are currently unsigned and not notarized. After dragging `Inkiva.app` into `/Applications`, run `sudo xattr -r -d com.apple.quarantine /Applications/Inkiva.app` in Terminal (or `xattr -cr /Applications/Inkiva.app` if there are no permission conflicts). See the [Installation guide](INSTALLATION.md) for details and System Settings fallback notes.
+
+## Does Inkiva use a vault, cloud sync, or built-in AI?
+
+No. Inkiva operates directly on ordinary local `.md` files and folders with zero vault or background database. Workspace views (Table, Kanban, Gantt, `.canvas`) mount only when a folder is open and write back to standard Markdown and YAML frontmatter. Inkiva has no cloud sync, user accounts, or built-in AI writing assistant. Optional local-first helpers include offline remote-image blocking (`blockRemoteImages`) and an opt-in LanguageTool grammar plugin (`languagetoolPluginEnabled: false` by default, pointing only to a user-configured `/v2/check` endpoint).
+
+## Can I encrypt sensitive Markdown notes locally?
+
+Yes. Use single-document AES-256-GCM + Scrypt local encryption (`BL-075`). While locked, Inkiva blocks plaintext disk writes, skips offline OCR, and disables Lightbox redaction writeback and local hook execution.
+
+## How do macOS delta updates work?
+
+Starting in `v0.15.0`, macOS (`x64` / `arm64`) includes file-level + `app.asar` delta update support. Upgrades from `v0.15.0 → v0.15.1+` download ~5–15 MB patches instead of the full DMG/ZIP (`v0.14.0 → v0.15.0` still uses a full package; Windows and Linux are not covered).

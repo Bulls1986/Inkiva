@@ -8,18 +8,18 @@ export const PUBLISHER_NAME = 'Bulls1986'
 
 export const DEFAULT_TITLE = 'Inkiva · 墨映 — Free Open-Source WYSIWYG Markdown Editor'
 export const DEFAULT_DESCRIPTION =
-  'Free, open-source WYSIWYG Markdown editor for Windows & macOS: editable split view, Typora CSS import, --- slides, CodeMirror 6 & local CLI/MCP. Zero lock-in.'
+  'Free, open-source WYSIWYG Markdown editor for Windows & macOS: editable split view, zero-vault table/kanban/canvas, sidecar Track Changes, Typst/DOCX/PDF & CLI/MCP.'
 export const DOCS_DESCRIPTION =
   'User guides, reference and developer documentation for Inkiva (墨映), the free, open-source WYSIWYG Markdown desktop editor.'
 
 export const TYPO_COMPARISON_TITLE =
   'Typora vs MarkText vs Inkiva (2026): Free Open-Source Editor'
 export const TYPO_COMPARISON_DESCRIPTION =
-  'Compare Typora ($14.99), MarkText (MIT) & Inkiva (free, GPL-3.0): editable split view, Typora CSS theme import, local history Diff, --- slides & CLI/MCP.'
+  'Compare Typora ($14.99), MarkText (MIT) & Inkiva (free, GPL-3.0): editable split, zero-vault Kanban/Canvas, sidecar Track Changes, Typst/PDF & CLI/MCP.'
 export const MARKTEXT_COMPARISON_TITLE =
   'Inkiva vs MarkText (2026): Free Alternative (GPL-3.0 vs MIT)'
 export const MARKTEXT_COMPARISON_DESCRIPTION =
-  'Built on MarkText (v0.24.0+, MIT): see how Inkiva (GPL-3.0) adds editable split, CodeMirror 6, local history Diff, link autocomplete, --- slides & CLI/MCP.'
+  'Built on MarkText (v0.24.0+, MIT): see how Inkiva (GPL-3.0) adds editable split, zero-vault Kanban/Canvas, sidecar review, AES-256-GCM lock & CLI/MCP.'
 
 export const SOCIAL_IMAGE = {
   url: `${SITE_URL}/assets/inkiva-og.png`,
@@ -150,16 +150,16 @@ export function createSiteJsonLd(softwareVersion: string) {
         downloadUrl: `${REPOSITORY_URL}/releases/latest`,
         softwareVersion,
         featureList: [
-          'In-place WYSIWYG Markdown editing with persistent H1-H6 heading folding, <details> blocks, wide table sorting, and CodeMirror 6 source mode with multi-cursor editing',
-          'Editable two-pane split view (synchronized WYSIWYG + CodeMirror 6 mirror or two independent documents) and fast plain-text opening for .json, .yaml, .toml, and .txt files',
-          'CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, YAML frontmatter property bar and local templates, and footnotes',
-          'Zero-vault standard relative Markdown link, image, and #heading autocomplete, backlinks, rename link repair, and unreferenced local image cleanup',
-          'Cursor/scroll history with Alt+Left/Right navigation, Quick Open, folder search, and grouped folder-wide find and replace',
-          'Local history with named checkpoints and diff restore, external reload diff recovery, autosave, and crash recovery',
-          'Full-screen --- slideshow presentation mode, paginated PDF preview/export, long-PNG export, and self-contained single-file Base64 HTML export',
-          'Typora .css theme import, multi-snippet custom CSS management, Light/Dark/Paper appearances, and custom KaTeX macros',
-          'Offline multi-language spellchecking, viewport lazy-rendered KaTeX/Mermaid/PlantUML diagrams with hover zoom and SVG copy, and image lightbox',
-          'Standalone @inkiva/cli, on-demand read-only stdio @inkiva/mcp, AGENTS.md/CLAUDE.md/SKILL.md spec lint, zero-pollution inline review annotations, and Context Bundle packaging for Windows x64 and macOS under GPL-3.0'
+          'In-place WYSIWYG Markdown editing with persistent H1-H6 heading folding, same-level Outline drag-and-drop section reorder, <details> blocks, wide table sorting & formulas, and CodeMirror 6 source mode',
+          'Editable two-pane split view (synchronized WYSIWYG + CodeMirror 6 mirror or two independent documents), multi-chapter reading, and fast plain-text opening for .json, .yaml, .toml, and .txt files',
+          'CommonMark, GitHub Flavored Markdown, 5 GitHub Alerts, collapsible callouts, definition lists, YAML frontmatter property bar and local templates, and footnotes',
+          'Zero-vault workspace with standard relative link/image/#heading autocomplete, backlinks, automatic link repair on rename/move, and folder-only 5-mode view morphing (Tree, Table, Kanban, Gantt, .canvas)',
+          'Sidecar inline Track Changes, 3-way merge, and read-only Git Gutter (view.inline-review) plus single-document AES-256-GCM + Scrypt local encryption and OS read-only Save As recovery',
+          'Local history with named checkpoints and diff restore, external SHA-256 reload diff recovery, autosave, and crash recovery',
+          'Full-screen --- slideshow mode, paginated PDF preview/export with publishing presets, self-contained single-file Base64 HTML export, single-directory batch PDF/HTML export, local Typst PDF, Pandoc DOCX/ODT/EPUB/PPTX, and TextBundle v2',
+          'Typora .css theme import, multi-snippet custom CSS management, Light/Dark/Paper appearances, custom KaTeX macros, and BibTeX/CSL-JSON citations',
+          'Offline multi-language spellchecking, opt-in LanguageTool plugin, lazy-rendered KaTeX/Mermaid/PlantUML/D2/Typst diagrams, .svg whiteboard, and ImageLightbox with mosaic redaction, EXIF stripping & offline OCR',
+          'Standalone @inkiva/cli, scoped stdio @inkiva/mcp (.inkivaignore, --allow/--deny, mcp scope-check), offline remote-image privacy mode, preflight/hook runner, and Context Bundle packaging for Windows x64 and macOS under GPL-3.0'
         ]
       }
     ]

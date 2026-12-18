@@ -100,7 +100,7 @@ await verifyRoute('index.html', {
   title: 'Inkiva · 墨映 — Free Open-Source WYSIWYG Markdown Editor',
   url: absoluteUrl('/'),
   description:
-    'Free, open-source WYSIWYG Markdown editor for Windows & macOS: editable split view, Typora CSS import, --- slides, CodeMirror 6 & local CLI/MCP. Zero lock-in.',
+    'Free, open-source WYSIWYG Markdown editor for Windows & macOS: editable split view, zero-vault table/kanban/canvas, sidecar Track Changes, Typst/DOCX/PDF & CLI/MCP.',
   exactTitle: true
 })
 await verifyRoute('zh-CN/index.html', {

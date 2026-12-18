@@ -7,6 +7,13 @@
 | `INKIVA_ERROR_INTERACTION` | Never show the error dialog to report bugs.                 |
 | `INKIVA_PANDOC`            | Overwrite the pandoc path.                                  |
 | `INKIVA_RIPGREP_PATH`      | Override the bundled ripgrep executable path.               |
+| `INKIVA_D2`                | Override the local `d2` CLI executable path.                |
+| `INKIVA_PLANTUML`          | Override the local `plantuml` CLI executable path.          |
+| `INKIVA_TYPST`             | Override the local `typst` CLI executable path.             |
+| `INKIVA_PYTHON`            | Override the Python executable path for opt-in code blocks. |
+| `INKIVA_BASH`              | Override the Bash executable path for opt-in code blocks.   |
+| `INKIVA_SH`                | Override the `sh` executable path for opt-in code blocks.   |
+| `INKIVA_NODE`              | Override the Node.js executable path for opt-in code blocks.|
 
 ## Development
 

@@ -43,4 +43,15 @@ GFM 表格使用 `|` 与分隔行；代码块使用三个反引号包围，可�
 
 单元格内的 **Shift+Enter** 硬换行可以保存为 HTML `<br>`。Inkiva 也支持原生 `<details>/<summary>` 交互折叠块、YAML Frontmatter 属性栏、`---` 幻灯片分页符、全局自定义 KaTeX Macros 以及 Mermaid/PlantUML 等图表。
 
+## 活链接协议与块级扩展（v0.15.0）
+
+通过命令面板入口 `view.live-links`、`view.prompt-runner` 与 `view.whiteboard-draw`（无默认全局快捷键）可使用以下标准与扩展语法：
+
+- **定义列表（`BL-096`）**：支持标准 `术语` / `: 定义` 语法。
+- **D2 / PlantUML / Typst（`BL-036`、`BL-073`）**：通过本机 CLI（`INKIVA_D2`、`INKIVA_PLANTUML`、`INKIVA_TYPST`）渲染图表，缺失对应 CLI 时展示降级提示。
+- **代码块元数据（`BL-089`）与可选可执行/`http` 块（`BL-072`、`BL-118`）**：支持行高亮、Diff 与 `title="..."` 元数据；可执行块（`INKIVA_PYTHON`、`INKIVA_BASH`、`INKIVA_SH`、`INKIVA_NODE`）与 `http` 活请求块默认关闭（`codeRunPluginEnabled: false`），需显式点击运行，`http` 请求受 `BL-057` 离线模式拦截。普通代码围栏与普通表格刻意不挂载悬浮触发器。
+- **跨文件嵌入与源码行段/指标活绑定（`BL-074`、`BL-087`、`BL-104`）**：强制校验安全相对路径（`isSafeRelativePath`）。
+- **表格轻量公式（`BL-116`）、`.svg` 矢量白板（`BL-117`）与 BibTeX 引用（`BL-063`）**：支持表格轻量计算、`.svg` 白板绘制以及 `[@key]` BibTeX/CSL-JSON 引用（配合 Pandoc `--citeproc` 导出）。
+- **标准注释约定（`BL-103`、`BL-108`）**：支持 `<!-- inkiva:lock -->` 段落锁与 `<!-- audience: ... -->` 条件交付过滤。
+
 完整语法示例和不常用扩展请查阅[英文 Markdown 语法参考](https://www.inkiva.net/docs/markdown-syntax/)。
