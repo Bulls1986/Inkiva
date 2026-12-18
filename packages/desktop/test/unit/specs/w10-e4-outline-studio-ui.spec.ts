@@ -317,4 +317,26 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
       expect(json.outlineStudio).toBeTruthy()
     }
   })
+
+  it('places corkboard & intelligence buttons before toc-collapse-all so V06-09 Tab -> tree remains 1 hop', () => {
+    const tocVue = readFileSync(resolve(desktopRoot, 'src/renderer/src/components/sideBar/toc.vue'), 'utf8')
+    const toolbarMatch = tocVue.match(/<div class="toc-toolbar-actions">([\s\S]*?)<\/div>\s*<\/div>/)
+    expect(toolbarMatch).toBeTruthy()
+    const toolbarHtml = toolbarMatch?.[1] ?? ''
+
+    const corkboardIdx = toolbarHtml.indexOf('data-testid="toc-corkboard-btn"')
+    const intelligenceIdx = toolbarHtml.indexOf('data-testid="toc-intelligence-btn"')
+    const expandIdx = toolbarHtml.indexOf('data-testid="toc-expand-all"')
+    const collapseIdx = toolbarHtml.indexOf('data-testid="toc-collapse-all"')
+
+    expect(corkboardIdx).toBeGreaterThan(-1)
+    expect(intelligenceIdx).toBeGreaterThan(-1)
+    expect(corkboardIdx).toBeLessThan(expandIdx)
+    expect(intelligenceIdx).toBeLessThan(expandIdx)
+    expect(collapseIdx).toBeGreaterThan(expandIdx)
+
+    // No button may follow toc-collapse-all inside .toc-toolbar-actions
+    expect(toolbarHtml.slice(collapseIdx)).not.toContain('<button')
+    expect(toolbarHtml).not.toMatch(/toc-(?:corkboard|intelligence)-btn[^>]*tabindex="-1"/)
+  })
 })

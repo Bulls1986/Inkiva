@@ -83,6 +83,26 @@
         <button
           type="button"
           class="toc-toolbar-button toc-toolbar-icon-button"
+          data-testid="toc-corkboard-btn"
+          :title="t('outlineStudio.corkboard.title')"
+          :aria-label="t('outlineStudio.corkboard.title')"
+          @click="bus.emit('outline-studio:toggle-corkboard')"
+        >
+          ▤
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button toc-toolbar-icon-button"
+          data-testid="toc-intelligence-btn"
+          :title="t('outlineStudio.intelligence.title')"
+          :aria-label="t('outlineStudio.intelligence.title')"
+          @click="bus.emit('outline-studio:toggle-intelligence')"
+        >
+          ✦
+        </button>
+        <button
+          type="button"
+          class="toc-toolbar-button toc-toolbar-icon-button"
           data-testid="toc-fold-all-sections"
           :title="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
           :aria-label="t('sideBar.toc.foldAllSections', { shortcut: foldAllShortcut })"
@@ -149,26 +169,6 @@
           @click="collapseAll"
         >
           −
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button toc-toolbar-icon-button"
-          data-testid="toc-corkboard-btn"
-          :title="t('outlineStudio.corkboard.title')"
-          :aria-label="t('outlineStudio.corkboard.title')"
-          @click="bus.emit('outline-studio:toggle-corkboard')"
-        >
-          ▤
-        </button>
-        <button
-          type="button"
-          class="toc-toolbar-button toc-toolbar-icon-button"
-          data-testid="toc-intelligence-btn"
-          :title="t('outlineStudio.intelligence.title')"
-          :aria-label="t('outlineStudio.intelligence.title')"
-          @click="bus.emit('outline-studio:toggle-intelligence')"
-        >
-          ✦
         </button>
       </div>
     </div>
