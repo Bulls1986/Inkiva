@@ -234,6 +234,7 @@ import type { LightboxRedactAPI } from '@shared/types/lightboxRedact'
 import type { CodeRunAPI } from '@shared/types/codeRun'
 import type { LiveLinksAPI } from '@shared/types/liveLinks'
 import type { WorkspaceIndexAPI } from '@shared/types/workspaceIndex'
+import type { WorkspaceExtAPI } from '@shared/types/workspaceExt'
 import type { NativeOcrAPI } from '@shared/types/nativeOcr'
 import type { PreflightExtAPI } from '@shared/types/preflightExt'
 import type { OutlineStudioAPI } from '@shared/types/outlineStudio'
@@ -772,6 +773,7 @@ declare global {
     codeRun?: CodeRunAPI
     liveLinks?: LiveLinksAPI
     workspaceIndex?: WorkspaceIndexAPI
+    workspaceExt?: WorkspaceExtAPI
     nativeOcr?: NativeOcrAPI
     preflightExt?: PreflightExtAPI
     outlineStudio?: OutlineStudioAPI

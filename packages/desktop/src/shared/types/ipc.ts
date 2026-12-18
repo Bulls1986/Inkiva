@@ -182,6 +182,27 @@ import type {
   WorkspaceIndexSnapshot
 } from './workspaceIndex'
 import type {
+  BatchRefactorExecuteResult,
+  BatchRefactorRequest,
+  BatchRefactorRollbackRequest,
+  BatchRefactorRollbackResult,
+  CreateTodayNoteRequest,
+  CreateTodayNoteResult,
+  ExportMocPageRequest,
+  ExportMocPageResult,
+  ExportPortableBundleRequest,
+  ExportPortableBundleResult,
+  ReadCanvasFileRequest,
+  ReadCanvasFileResult,
+  WORKSPACE_EXT_CHANNELS,
+  WorkspaceBatchFrontmatterUpdateRequest,
+  WorkspaceBatchFrontmatterUpdateResult,
+  WorkspaceMemoryRecordRequest,
+  WorkspaceSwitchRecordSummary,
+  WriteCanvasFileRequest,
+  WriteCanvasFileResult
+} from './workspaceExt'
+import type {
   NATIVE_OCR_CHANNELS,
   NativeOcrCapabilityResult,
   NativeOcrRecognizeRequest,
@@ -988,6 +1009,62 @@ export interface IpcInvokeChannels {
   }
   [WORKSPACE_INDEX_CHANNELS.deleteStarredView]: {
     args: [request: DeleteStarredViewRequest]
+    ret: boolean
+  }
+  [WORKSPACE_EXT_CHANNELS.batchUpdateFrontmatter]: {
+    args: [request: WorkspaceBatchFrontmatterUpdateRequest]
+    ret: WorkspaceBatchFrontmatterUpdateResult
+  }
+  [WORKSPACE_EXT_CHANNELS.exportMocPage]: {
+    args: [request: ExportMocPageRequest]
+    ret: ExportMocPageResult
+  }
+  [WORKSPACE_EXT_CHANNELS.createTodayNote]: {
+    args: [request?: CreateTodayNoteRequest]
+    ret: CreateTodayNoteResult
+  }
+  [WORKSPACE_EXT_CHANNELS.exportPortableBundle]: {
+    args: [request: ExportPortableBundleRequest]
+    ret: ExportPortableBundleResult
+  }
+  [WORKSPACE_EXT_CHANNELS.listCanvasFiles]: {
+    args: []
+    ret: string[]
+  }
+  [WORKSPACE_EXT_CHANNELS.readCanvasFile]: {
+    args: [request: ReadCanvasFileRequest]
+    ret: ReadCanvasFileResult
+  }
+  [WORKSPACE_EXT_CHANNELS.writeCanvasFile]: {
+    args: [request: WriteCanvasFileRequest]
+    ret: WriteCanvasFileResult
+  }
+  [WORKSPACE_EXT_CHANNELS.previewBatchRefactor]: {
+    args: [request: BatchRefactorRequest]
+    ret: BatchRefactorExecuteResult
+  }
+  [WORKSPACE_EXT_CHANNELS.executeBatchRefactor]: {
+    args: [request: BatchRefactorRequest]
+    ret: BatchRefactorExecuteResult
+  }
+  [WORKSPACE_EXT_CHANNELS.rollbackBatchRefactor]: {
+    args: [request: BatchRefactorRollbackRequest]
+    ret: BatchRefactorRollbackResult
+  }
+  [WORKSPACE_EXT_CHANNELS.listRecentWorkspaces]: {
+    args: []
+    ret: WorkspaceSwitchRecordSummary[]
+  }
+  [WORKSPACE_EXT_CHANNELS.recordWorkspaceMemory]: {
+    args: [request: WorkspaceMemoryRecordRequest]
+    ret: WorkspaceSwitchRecordSummary | null
+  }
+  [WORKSPACE_EXT_CHANNELS.loadWorkspaceMemory]: {
+    args: [workspaceRoot?: string | null]
+    ret: WorkspaceSwitchRecordSummary | null
+  }
+  [WORKSPACE_EXT_CHANNELS.removeWorkspaceMemory]: {
+    args: [workspaceRoot?: string | null]
     ret: boolean
   }
   [NATIVE_OCR_CHANNELS.recognizeImage]: {
