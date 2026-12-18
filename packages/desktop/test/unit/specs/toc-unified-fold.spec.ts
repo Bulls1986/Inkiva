@@ -184,4 +184,18 @@ describe('Unified WYSIWYG TOC & editor fold', () => {
       expect(src).toContain('data-testid="toc-node-folded-pill"')
     }
   })
+
+  it('suppresses outer tree/node focus outlines and uses a single restrained keyboard indicator', () => {
+    const tocVue = readDesktop('src/renderer/src/components/sideBar/toc.vue')
+    const tocVirtualVue = readDesktop('src/renderer/src/components/sideBar/tocVirtualized.vue')
+
+    expect(tocVue).toMatch(/\.side-bar-toc\s+\.el-tree-node:focus[\s\S]*outline:\s*none/)
+    expect(tocVue).toMatch(/\.side-bar-toc\s+\.el-tree-node:focus-visible[\s\S]*outline:\s*none/)
+    expect(tocVirtualVue).toMatch(/\.toc-virtualized-tree:focus[\s\S]*outline:\s*none/)
+    expect(tocVirtualVue).toMatch(/\.toc-virtualized-tree:focus-visible[\s\S]*outline:\s*none/)
+
+    // Avoid double 2px accent-focus outlines on tree rows
+    expect(tocVue).not.toMatch(/\.el-tree-node__content:focus-visible[\s\S]*outline:\s*2px\s+solid/)
+    expect(tocVirtualVue).not.toMatch(/\.el-tree-node\[data-focused="true"\]\s*>\s*\.el-tree-node__content[\s\S]*outline:\s*2px\s+solid/)
+  })
 })

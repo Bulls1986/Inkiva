@@ -161,6 +161,55 @@ test('WYSIWYG unified fold: single toggle, +N / ··· pills, leaf folding, sear
     await expect(coreRow.getByTestId('toc-node-folded-pill')).toHaveText('+4')
     await expect(page.getByText('Overview paragraph.', { exact: true })).toBeHidden()
 
+    // Focus hygiene: outer .el-tree-node never draws an outline, and keyboard uses single restrained ring
+    const keyboardFocusStyles = await coreTreeItem.evaluate((el) => {
+      const nodeStyle = window.getComputedStyle(el)
+      const content = el.querySelector(':scope > .el-tree-node__content') as HTMLElement | null
+      const contentStyle = content ? window.getComputedStyle(content) : null
+      return {
+        nodeOutlineStyle: nodeStyle.outlineStyle,
+        contentOutlineStyle: contentStyle?.outlineStyle ?? 'none',
+        contentBoxShadow: contentStyle?.boxShadow ?? 'none'
+      }
+    })
+    expect(keyboardFocusStyles.nodeOutlineStyle).toBe('none')
+    expect(keyboardFocusStyles.contentOutlineStyle).toBe('none')
+    expect(keyboardFocusStyles.contentBoxShadow).not.toBe('none')
+
+    // Mouse clicking toggle / pill / row suppresses all focus rings (zero halo)
+    await coreRow.getByTestId('toc-node-folded-pill').click()
+    await expect(coreRow.getByTestId('toc-node-folded-pill')).toHaveCount(0)
+    await coreRow.getByTestId('toc-node-toggle').click()
+    await expect(coreRow.getByTestId('toc-node-folded-pill')).toHaveText('+4')
+
+    const pointerFocusStyles = await coreTreeItem.evaluate((el) => {
+      const nodeStyle = window.getComputedStyle(el)
+      const content = el.querySelector(':scope > .el-tree-node__content') as HTMLElement | null
+      const contentStyle = content ? window.getComputedStyle(content) : null
+      const toggle = el.querySelector('[data-testid="toc-node-toggle"]') as HTMLElement | null
+      const toggleStyle = toggle ? window.getComputedStyle(toggle) : null
+      const pill = el.querySelector('[data-testid="toc-node-folded-pill"]') as HTMLElement | null
+      const pillStyle = pill ? window.getComputedStyle(pill) : null
+      return {
+        nodeOutlineStyle: nodeStyle.outlineStyle,
+        contentOutlineStyle: contentStyle?.outlineStyle ?? 'none',
+        contentBoxShadow: contentStyle?.boxShadow ?? 'none',
+        toggleOutlineStyle: toggleStyle?.outlineStyle ?? 'none',
+        toggleBoxShadow: toggleStyle?.boxShadow ?? 'none',
+        pillOutlineStyle: pillStyle?.outlineStyle ?? 'none',
+        pillBoxShadow: pillStyle?.boxShadow ?? 'none'
+      }
+    })
+    expect(pointerFocusStyles).toEqual({
+      nodeOutlineStyle: 'none',
+      contentOutlineStyle: 'none',
+      contentBoxShadow: 'none',
+      toggleOutlineStyle: 'none',
+      toggleBoxShadow: 'none',
+      pillOutlineStyle: 'none',
+      pillBoxShadow: 'none'
+    })
+
     await expectNoRendererErrors(app)
   } finally {
     await app.close()
@@ -205,6 +254,22 @@ test('Virtualized long outline (>300 rows) supports unified toggle, +N / ··· 
     // Keyboard ArrowRight expands Subtopic 1, ArrowLeft folds it back
     await subtopic1Row.click()
     await expect(virtualTree).toBeFocused()
+    const virtualPointerStyles = await virtualTree.evaluate((el) => {
+      const treeStyle = window.getComputedStyle(el)
+      const focusedContent = el.querySelector('.el-tree-node[data-focused="true"] > .el-tree-node__content') as HTMLElement | null
+      const contentStyle = focusedContent ? window.getComputedStyle(focusedContent) : null
+      return {
+        treeOutlineStyle: treeStyle.outlineStyle,
+        contentOutlineStyle: contentStyle?.outlineStyle ?? 'none',
+        contentBoxShadow: contentStyle?.boxShadow ?? 'none'
+      }
+    })
+    expect(virtualPointerStyles).toEqual({
+      treeOutlineStyle: 'none',
+      contentOutlineStyle: 'none',
+      contentBoxShadow: 'none'
+    })
+
     await page.keyboard.press('ArrowRight')
     await expect(subtopic1Row.getByTestId('toc-node-folded-pill')).toHaveCount(0)
     await expect(page.getByText('Subtopic 1 body.', { exact: true })).toBeVisible()
@@ -212,6 +277,19 @@ test('Virtualized long outline (>300 rows) supports unified toggle, +N / ··· 
     await page.keyboard.press('ArrowLeft')
     await expect(subtopic1Row.getByTestId('toc-node-folded-pill')).toHaveText('···')
     await expect(page.getByText('Subtopic 1 body.', { exact: true })).toBeHidden()
+    const virtualKeyboardStyles = await virtualTree.evaluate((el) => {
+      const treeStyle = window.getComputedStyle(el)
+      const focusedContent = el.querySelector('.el-tree-node[data-focused="true"] > .el-tree-node__content') as HTMLElement | null
+      const contentStyle = focusedContent ? window.getComputedStyle(focusedContent) : null
+      return {
+        treeOutlineStyle: treeStyle.outlineStyle,
+        contentOutlineStyle: contentStyle?.outlineStyle ?? 'none',
+        contentBoxShadow: contentStyle?.boxShadow ?? 'none'
+      }
+    })
+    expect(virtualKeyboardStyles.treeOutlineStyle).toBe('none')
+    expect(virtualKeyboardStyles.contentOutlineStyle).toBe('none')
+    expect(virtualKeyboardStyles.contentBoxShadow).not.toBe('none')
 
     await expectNoRendererErrors(app)
   } finally {

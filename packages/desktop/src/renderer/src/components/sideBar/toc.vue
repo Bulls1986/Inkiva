@@ -7,13 +7,16 @@
         'side-bar-toc-overflow': !wordWrapInToc,
         'side-bar-toc-wordwrap': wordWrapInToc,
         'side-bar-toc--pinned-right': pinnedRight,
-        'is-reordering': dragState.isDragging
+        'is-reordering': dragState.isDragging,
+        'toc-pointer-focus': isPointerFocus
       }
     ]"
     :data-outline-host="pinnedRight ? 'right' : 'left'"
+    @pointerdown.capture="handleOutlinePointerDown"
     @mousedown="handleOutlineMouseDown"
     @click.capture="handleOutlineClickCapture"
     @keydown.capture="handleOutlineKeydown"
+    @focusout="handleOutlineFocusOut"
   >
     <div
       v-if="pinnedRight"
@@ -248,6 +251,7 @@
       :drop-target-key="dragState.dropStatus === 'noop' ? null : dragState.targetKey"
       :drop-position="dragState.dropStatus === 'valid' ? dragState.position : null"
       :drop-invalid="dragState.dropStatus === 'invalid'"
+      :pointer-focus="isPointerFocus"
       :empty-heading-label="t('sideBar.toc.emptyHeading')"
       @node-click="handleClick"
       @node-expand="onExpand"
@@ -377,6 +381,7 @@ const { toc, activeTocSlug, currentFile, headingCollapseBySlug } = storeToRefs(e
 const { wordWrapInToc, sourceCode } = storeToRefs(preferencesStore)
 
 const rootRef = ref<HTMLElement | null>(null)
+const isPointerFocus = ref(false)
 const virtualTreeRef = ref<{
   revealAndFocusSlug: (slug: unknown, shouldFocus?: boolean) => boolean
   getScrollContainer: () => HTMLElement | null
@@ -993,10 +998,41 @@ const handleVirtualKeyboardReorder = (payload: {
   )
 }
 
+const handleOutlinePointerDown = (): void => {
+  isPointerFocus.value = true
+}
+
+const handleOutlineFocusOut = (event: FocusEvent): void => {
+  const nextTarget = event.relatedTarget as Node | null
+  if (!nextTarget || !rootRef.value?.contains(nextTarget)) {
+    isPointerFocus.value = false
+  }
+}
+
+const isKeyboardFocusTrigger = (event: KeyboardEvent): boolean => {
+  if (event.metaKey || event.ctrlKey) return false
+  return (
+    event.key === 'Tab' ||
+    event.key === 'ArrowUp' ||
+    event.key === 'ArrowDown' ||
+    event.key === 'ArrowLeft' ||
+    event.key === 'ArrowRight' ||
+    event.key === 'Home' ||
+    event.key === 'End' ||
+    event.key === 'Enter' ||
+    event.key === ' '
+  )
+}
+
 const handleOutlineKeydown = (event: KeyboardEvent): void => {
+  const target = event.target as HTMLElement | null
+  const isInsideTextInput = Boolean(target?.closest('input, textarea'))
+  if (event.key === 'Tab' || (!isInsideTextInput && isKeyboardFocusTrigger(event))) {
+    isPointerFocus.value = false
+  }
+
   if (shouldVirtualize.value) return
 
-  const target = event.target as HTMLElement | null
   if (target?.closest('.toc-toolbar, input, textarea')) return
   const activeEl = document.activeElement as HTMLElement | null
   if (!activeEl || !rootRef.value?.contains(activeEl)) return
@@ -1252,8 +1288,14 @@ onBeforeUnmount(() => {
 }
 
 .side-bar-toc .toc-toolbar-button:focus-visible {
-  outline: 2px solid var(--color-accent-focus);
-  outline-offset: -1px;
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+.side-bar-toc.toc-pointer-focus .toc-toolbar-button:focus,
+.side-bar-toc.toc-pointer-focus .toc-toolbar-button:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .side-bar-toc .toc-toolbar-button[aria-disabled='true'],
@@ -1318,6 +1360,20 @@ onBeforeUnmount(() => {
 .side-bar-toc .toc-toggle-slot:hover {
   background: var(--surface-hover);
   color: var(--icon-primary);
+}
+
+.side-bar-toc:not(.toc-pointer-focus) .toc-toggle-slot:focus-visible,
+.side-bar-toc:not(.toc-pointer-focus) .toc-folded-pill:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+.side-bar-toc.toc-pointer-focus .toc-toggle-slot:focus,
+.side-bar-toc.toc-pointer-focus .toc-toggle-slot:focus-visible,
+.side-bar-toc.toc-pointer-focus .toc-folded-pill:focus,
+.side-bar-toc.toc-pointer-focus .toc-folded-pill:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .side-bar-toc .toc-toggle-chevron {
@@ -1463,7 +1519,13 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 
-.side-bar-toc .el-tree-node:focus > .el-tree-node__content {
+.side-bar-toc .el-tree-node:focus,
+.side-bar-toc .el-tree-node:focus-visible {
+  outline: none;
+}
+
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus > .el-tree-node__content:not(.is-active),
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus-visible > .el-tree-node__content:not(.is-active) {
   background-color: var(--surface-hover);
 }
 
@@ -1471,10 +1533,30 @@ onBeforeUnmount(() => {
   background: var(--surface-hover);
 }
 
-.side-bar-toc .el-tree-node:focus-visible > .el-tree-node__content,
-.side-bar-toc .el-tree-node__content:focus-visible {
-  outline: 2px solid var(--color-accent-focus);
-  outline-offset: -2px;
+.side-bar-toc .el-tree-node__content.is-active:hover {
+  background: var(--color-accent-selected, var(--color-accent-soft));
+}
+
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus > .el-tree-node__content,
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus-visible > .el-tree-node__content,
+.side-bar-toc:not(.toc-pointer-focus) .el-tree-node__content:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+.side-bar-toc.toc-pointer-focus .el-tree-node__content:focus,
+.side-bar-toc.toc-pointer-focus .el-tree-node__content:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus > .el-tree-node__content,
+  .side-bar-toc:not(.toc-pointer-focus) .el-tree-node:focus-visible > .el-tree-node__content,
+  .side-bar-toc:not(.toc-pointer-focus) .el-tree-node__content:focus-visible {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
 }
 
 .side-bar-toc > li {

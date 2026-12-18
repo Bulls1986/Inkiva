@@ -3,6 +3,7 @@
     ref="viewport"
     class="el-tree toc-virtualized-tree"
     :class="{ 'is-reordering': isReordering }"
+    :data-pointer-focus="pointerFocus ? 'true' : 'false'"
     role="tree"
     aria-label="Document outline"
     tabindex="0"
@@ -158,6 +159,7 @@ const props = withDefaults(
     dropTargetKey?: string | null
     dropPosition?: 'before' | 'after' | null
     dropInvalid?: boolean
+    pointerFocus?: boolean
     emptyHeadingLabel?: string
   }>(),
   {
@@ -171,6 +173,7 @@ const props = withDefaults(
     dropTargetKey: null,
     dropPosition: null,
     dropInvalid: false,
+    pointerFocus: false,
     emptyHeadingLabel: '(Untitled heading)'
   }
 )
@@ -475,14 +478,28 @@ defineExpose({
   min-height: 1px;
 }
 
+.toc-virtualized-tree:focus,
+.toc-virtualized-tree:focus-visible {
+  outline: none;
+}
+
 .toc-virtualized-tree .el-tree-node {
   height: 34px;
   margin-top: 0;
 }
 
-.toc-virtualized-tree:focus-visible .el-tree-node[data-focused="true"] > .el-tree-node__content {
-  outline: 2px solid var(--color-accent-focus);
-  outline-offset: -2px;
+.toc-virtualized-tree:not([data-pointer-focus='true']):focus .el-tree-node[data-focused="true"] > .el-tree-node__content,
+.toc-virtualized-tree:not([data-pointer-focus='true']):focus-visible .el-tree-node[data-focused="true"] > .el-tree-node__content {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-focus) 55%, transparent);
+}
+
+@media (forced-colors: active) {
+  .toc-virtualized-tree:not([data-pointer-focus='true']):focus .el-tree-node[data-focused="true"] > .el-tree-node__content,
+  .toc-virtualized-tree:not([data-pointer-focus='true']):focus-visible .el-tree-node[data-focused="true"] > .el-tree-node__content {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
 }
 
 .toc-virtualized-tree .el-tree-node__content {
