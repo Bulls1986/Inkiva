@@ -143,6 +143,10 @@
     <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
     <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
+    <prompt-runner-drawer v-if="init && liveLinksPromptOpen" />
+    <pdf-split-pane-drawer v-if="init && liveLinksPdfSplitOpen" />
+    <live-link-card-overlay v-if="hasCurrentFile && init && (liveLinksHasTargets || liveLinksHasPromptVars || liveLinksPanelOpen)" />
+    <live-whiteboard-modal v-if="init && liveLinksWhiteboardOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -189,6 +193,7 @@ import { useReviewAnnotationsStore } from '@/store/reviewAnnotations'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
+import { useLiveLinksStore } from '@/store/liveLinks'
 import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
@@ -210,6 +215,10 @@ const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstE
 const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const LiveLinkCardOverlay = defineAsyncComponent(() => import('@/components/liveLinks/LiveLinkCardOverlay.vue'))
+const PromptRunnerDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PromptRunnerDrawer.vue'))
+const PdfSplitPaneDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PdfSplitPaneDrawer.vue'))
+const LiveWhiteboardModal = defineAsyncComponent(() => import('@/components/liveLinks/LiveWhiteboardModal.vue'))
 const InlineReviewBar = defineAsyncComponent(
   () => import('@/components/inlineReview/InlineReviewBar.vue')
 )
@@ -469,6 +478,22 @@ const publishCopyStore = usePublishCopyStore()
 const viewMorphStore = useViewMorphStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
+const liveLinksStore = useLiveLinksStore()
+const liveLinksHasTargets = computed(() => liveLinksStore.hasEngine2Targets)
+const liveLinksHasPromptVars = computed(() => liveLinksStore.hasPromptVariables)
+const liveLinksPanelOpen = computed(() => liveLinksStore.livePanelOpen)
+const liveLinksPromptOpen = computed(() => liveLinksStore.promptRunnerOpen)
+const liveLinksPdfSplitOpen = computed(() => liveLinksStore.pdfSplitOpen)
+const liveLinksWhiteboardOpen = computed(() => liveLinksStore.whiteboardModalOpen)
+const handleToggleLiveLinksPanel = (): void => {
+  liveLinksStore.toggleLivePanel()
+}
+const handleTogglePromptRunner = (): void => {
+  liveLinksStore.togglePromptRunner()
+}
+const handleOpenLiveWhiteboard = (): void => {
+  liveLinksStore.openWhiteboard()
+}
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
 }
@@ -920,6 +945,9 @@ onMounted(async () => {
   bus.on('open-style-linter', handleOpenStyleLinter)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.on('live-links:toggle-panel', handleToggleLiveLinksPanel)
+  bus.on('live-links:toggle-prompt-runner', handleTogglePromptRunner)
+  bus.on('live-links:open-whiteboard', handleOpenLiveWhiteboard)
   bus.on('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
   bus.on('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   handleAppWindowResize()
@@ -944,6 +972,7 @@ onBeforeUnmount(() => {
   updaterStore.dispose()
   agentsLintStore.dispose()
   publishCopyStore.disposeKernelPlugin()
+  liveLinksStore.disposeKernelService()
   documentIntelligenceStore.STOP()
   gitStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
@@ -956,6 +985,9 @@ onBeforeUnmount(() => {
   bus.off('open-style-linter', handleOpenStyleLinter)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.off('live-links:toggle-panel', handleToggleLiveLinksPanel)
+  bus.off('live-links:toggle-prompt-runner', handleTogglePromptRunner)
+  bus.off('live-links:open-whiteboard', handleOpenLiveWhiteboard)
   bus.off('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
   bus.off('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   disposeDocumentExportProgress?.()

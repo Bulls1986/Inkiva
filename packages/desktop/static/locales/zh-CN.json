@@ -1531,6 +1531,9 @@
       "widenEditorColumn": "加宽写作列宽",
       "narrowEditorColumn": "收窄写作列宽",
       "toggleFullComfortWidth": "切换全宽 / 舒适宽",
+      "liveLinks": "视图：活链接协议工作台",
+      "promptRunner": "视图：Prompt 变量运行器",
+      "whiteboardDraw": "视图：打开矢量白板",
       "inlineReview": "打开/关闭内联变更审阅条"
     },
     "tabs": {
@@ -2649,6 +2652,97 @@
       "ignoredTitle": "已忽略项",
       "clearIgnored": "全部恢复",
       "restoreItem": "恢复此项"
+    }
+  },
+  "liveLinks": {
+    "common": {
+      "close": "关闭",
+      "copied": "已复制",
+      "copy": "复制",
+      "refresh": "刷新"
+    },
+    "guards": {
+      "encryptedBlocked": "单篇加密文档（BL-075）：已拦截外部活链接读取与写回。",
+      "offlineHttpBlocked": "严格离线隐私模式（BL-057）已开启：HTTP 外联请求已拦截。"
+    },
+    "triggers": {
+      "promptVars": "变量 ({count})",
+      "liveCards": "活链接",
+      "liveBadge": "活链接"
+    },
+    "workbench": {
+      "title": "引擎 2 · 活链接协议工作台"
+    },
+    "metrics": {
+      "title": "本地指标活绑定"
+    },
+    "table": {
+      "inlineTitle": "表格 (第 {line} 行)",
+      "formulaErrors": "{count} 个公式异常",
+      "summaryToggle": "汇总行",
+      "summaryRowLabel": "汇总",
+      "copySvg": "复制 SVG",
+      "modes": {
+        "table": "表格",
+        "bar": "柱状",
+        "line": "折线",
+        "pie": "饼图"
+      }
+    },
+    "source": {
+      "openFile": "打开源文件"
+    },
+    "http": {
+      "send": "发送请求",
+      "insertExample": "插入响应示例"
+    },
+    "cli": {
+      "run": "运行 CLI"
+    },
+    "promptRunner": {
+      "title": "Prompt 变量运行器",
+      "offlineBadge": "100% 离线",
+      "noVariables": "当前文档未检测到模板变量。",
+      "blockRefBadge": "代码块输出",
+      "previewLabel": "实时插值预览",
+      "tokensCount": "约 {count} Tokens",
+      "tokenDietToggle": "瘦身模式（Token-Diet）",
+      "tokenDietSaved": "已省 {saved} Tokens (-{percent}%)",
+      "sendToTerminal": "送入终端 Agent",
+      "cleanCopy": "干净复制"
+    },
+    "pdfSplit": {
+      "title": "PDF 分屏定位",
+      "linksHeader": "PDF 与媒体锚点",
+      "pageShort": "第 {page} 页",
+      "pageInputLabel": "PDF 页码",
+      "nativeBadge": "原生 Chromium PDF 阅读器 · 第 {page} 页",
+      "copyPageRef": "复制当前页引用 (#page={page})"
+    },
+    "whiteboard": {
+      "title": "原生矢量白板 (.svg)",
+      "openEditor": "手绘白板",
+      "sanitizedNotice": "已净化 {count} 类不安全 SVG 向量标签/属性。",
+      "addShape": "添加图元",
+      "undo": "撤销",
+      "redo": "重做",
+      "gridSnap": "网格吸附",
+      "defaultText": "标注",
+      "elementsCount": "{count} 个图元",
+      "copySvg": "复制标准 SVG",
+      "tools": {
+        "rect": "矩形",
+        "roundedRect": "圆角矩形",
+        "ellipse": "椭圆",
+        "arrow": "箭头",
+        "text": "文字"
+      }
+    },
+    "aiChunks": {
+      "title": "AI 切片透视与 llms.txt",
+      "toggle": "切片透视",
+      "totalTokens": "共 {tokens} Tokens",
+      "generateLlmsTxt": "生成并复制 llms.txt"
     }
   },
   "viewMorph": {
