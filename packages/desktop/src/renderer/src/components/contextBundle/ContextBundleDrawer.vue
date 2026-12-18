@@ -321,10 +321,12 @@ const props = withDefaults(
   defineProps<{
     visible: boolean
     activeRelativePath?: string | null
+    preselectedPaths?: string[]
     bridge?: CapabilityBridge
   }>(),
   {
     activeRelativePath: null,
+    preselectedPaths: undefined,
     bridge: undefined
   }
 )
@@ -590,7 +592,21 @@ watch(
       }
     }
     if (visible) {
-      loadWorkspaceFiles().catch(() => undefined)
+      if (Array.isArray(props.preselectedPaths) && props.preselectedPaths.length > 0) {
+        for (const key of Object.keys(selectionByPath)) {
+          delete selectionByPath[key]
+        }
+        for (const rel of props.preselectedPaths) {
+          if (typeof rel === 'string' && rel.trim()) {
+            selectionByPath[rel] = 'all'
+          }
+        }
+      }
+      loadWorkspaceFiles().then(() => {
+        if (Array.isArray(props.preselectedPaths) && props.preselectedPaths.length > 0) {
+          scheduleBundleRebuild()
+        }
+      }).catch(() => undefined)
     }
   },
   { immediate: true }

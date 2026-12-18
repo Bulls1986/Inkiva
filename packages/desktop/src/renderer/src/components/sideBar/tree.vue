@@ -1,5 +1,6 @@
 <template>
   <div class="tree-view">
+    <universal-filter-bar v-if="projectTree" />
     <!-- Opened tabs -->
     <div
       v-if="openedFilesInSidebar"
@@ -223,8 +224,9 @@
         id="project-tree-content"
         class="tree-wrapper"
       >
+        <timeline-date-list v-if="viewMode === 'timeline'" />
         <virtualized-tree
-          v-if="isVirtualizedTree"
+          v-else-if="isVirtualizedTree"
           :project-tree="projectTree"
           :collapsed-paths="collapsedPaths"
           :expanded-paths="expandedPaths"
@@ -314,16 +316,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import { useSidebarStateStore } from '@/store/sidebarState'
+import { useViewMorphStore } from '@/store/viewMorph'
 import Folder from './treeFolder.vue'
 import File from './treeFile.vue'
 import VirtualizedTree from './treeVirtualized.vue'
 import OpenedFile from './treeOpenedTab.vue'
+const UniversalFilterBar = defineAsyncComponent(() => import('../viewMorph/UniversalFilterBar.vue'))
+const TimelineDateList = defineAsyncComponent(() => import('../viewMorph/TimelineDateList.vue'))
 import bus from '../../bus'
 import { showContextMenu } from '../../contextMenu/sideBar'
 import { useI18n } from 'vue-i18n'
@@ -362,6 +367,8 @@ const projectStore = useProjectStore()
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 const sidebarStateStore = useSidebarStateStore()
+const viewMorphStore = useViewMorphStore()
+const { viewMode } = storeToRefs(viewMorphStore)
 
 // Computed properties
 const { createCache } = storeToRefs(projectStore)

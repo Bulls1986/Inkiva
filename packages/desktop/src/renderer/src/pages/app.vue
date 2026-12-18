@@ -37,9 +37,14 @@
           v-if="!init"
           class="editor-placeholder"
         />
-        <recent v-if="!hasCurrentFile && init" />
+        <view-morph-sticky-bar v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
+        <recent
+          v-if="!hasCurrentFile && init"
+          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
+        />
         <editor-with-tabs
           v-if="hasCurrentFile && init"
+          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
@@ -47,7 +52,9 @@
           :text-direction="textDirection"
           :platform="platform"
         />
-        <review-annotation-overlay v-if="hasCurrentFile && init" />
+        <view-morph-canvas v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
+        <relation-vein-bar v-if="hasCurrentFile && init && projectTree && !viewMorphStore.isMainCanvasMode" />
+        <review-annotation-overlay v-if="hasCurrentFile && init && !viewMorphStore.isMainCanvasMode" />
       </div>
 
       <review-annotation-panel v-if="init && reviewPanelOpen" />
@@ -112,8 +119,12 @@
       v-if="showContextBundleDrawer"
       :visible="showContextBundleDrawer"
       :active-relative-path="activeContextRelativePath"
-      @close="showContextBundleDrawer = false"
+      :preselected-paths="contextBundlePreselectedPaths"
+      @close="closeContextBundleDrawer"
     />
+    <batch-refactor-dialog v-if="viewMorphStore.batchRefactorOpen" />
+    <portable-bundle-dialog v-if="viewMorphStore.portableBundleOpen" />
+    <workspace-switcher-dialog v-if="viewMorphStore.workspaceSwitcherOpen" />
     <slideshow-overlay
       v-if="slideshowVisible && editorStore.currentFile"
       :markdown="editorStore.currentFile.markdown"
@@ -179,6 +190,7 @@ import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
+import { useViewMorphStore } from '@/store/viewMorph'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -196,6 +208,12 @@ const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstE
 const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const ViewMorphStickyBar = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphStickyBar.vue'))
+const ViewMorphCanvas = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphCanvas.vue'))
+const RelationVeinBar = defineAsyncComponent(() => import('@/components/viewMorph/RelationVeinBar.vue'))
+const BatchRefactorDialog = defineAsyncComponent(() => import('@/components/viewMorph/BatchRefactorDialog.vue'))
+const PortableBundleDialog = defineAsyncComponent(() => import('@/components/viewMorph/PortableBundleDialog.vue'))
+const WorkspaceSwitcherDialog = defineAsyncComponent(() => import('@/components/viewMorph/WorkspaceSwitcherDialog.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
@@ -411,6 +429,18 @@ const handleEncryptionSubmit = async (payload: {
 }
 
 const showContextBundleDrawer = ref(false)
+const contextBundlePreselectedPaths = ref<string[] | undefined>(undefined)
+const closeContextBundleDrawer = (): void => {
+  showContextBundleDrawer.value = false
+  contextBundlePreselectedPaths.value = undefined
+}
+const handleOpenContextBundleWithPaths = (payload: { paths: string[] }): void => {
+  contextBundlePreselectedPaths.value = Array.isArray(payload?.paths) ? payload.paths : undefined
+  showContextBundleDrawer.value = true
+}
+const handleOpenWorkspaceSwitcher = (): void => {
+  viewMorphStore.openWorkspaceSwitcher().catch(() => undefined)
+}
 let disposeDocumentExportProgress: (() => void) | null = null
 
 const { t } = useI18n()
@@ -431,6 +461,7 @@ const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
 const linkRefactorStore = useLinkRefactorStore()
 const publishCopyStore = usePublishCopyStore()
+const viewMorphStore = useViewMorphStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {
@@ -868,6 +899,8 @@ onMounted(async () => {
   bus.on('open-preflight', handleOpenPreflight)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.on('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
+  bus.on('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -900,6 +933,8 @@ onBeforeUnmount(() => {
   bus.off('open-preflight', handleOpenPreflight)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.off('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
+  bus.off('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)

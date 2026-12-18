@@ -181,6 +181,25 @@ import {
   type WorkspaceIndexScanRequest
 } from '@shared/types/workspaceIndex'
 import {
+  toPlainBatchFrontmatterUpdateRequest,
+  toPlainBatchRefactorRequest,
+  toPlainCreateTodayNoteRequest,
+  toPlainExportMocPageRequest,
+  toPlainExportPortableBundleRequest,
+  toPlainWorkspaceMemoryRecordRequest,
+  toPlainWriteCanvasFileRequest,
+  WORKSPACE_EXT_CHANNELS,
+  type BatchRefactorRequest,
+  type BatchRefactorRollbackRequest,
+  type CreateTodayNoteRequest,
+  type ExportMocPageRequest,
+  type ExportPortableBundleRequest,
+  type ReadCanvasFileRequest,
+  type WorkspaceBatchFrontmatterUpdateRequest,
+  type WorkspaceMemoryRecordRequest,
+  type WriteCanvasFileRequest
+} from '@shared/types/workspaceExt'
+import {
   NATIVE_OCR_CHANNELS,
   toPlainNativeOcrRecognizeRequest,
   type NativeOcrRecognizeRequest
@@ -1034,6 +1053,39 @@ const workspaceIndexAPI = {
     invoke(WORKSPACE_INDEX_CHANNELS.deleteStarredView, toPlainDeleteStarredViewRequest(request))
 }
 
+const workspaceExtAPI = {
+  batchUpdateFrontmatter: (request: WorkspaceBatchFrontmatterUpdateRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.batchUpdateFrontmatter, toPlainBatchFrontmatterUpdateRequest(request)),
+  exportMocPage: (request: ExportMocPageRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.exportMocPage, toPlainExportMocPageRequest(request)),
+  createTodayNote: (request?: CreateTodayNoteRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.createTodayNote, toPlainCreateTodayNoteRequest(request)),
+  exportPortableBundle: (request: ExportPortableBundleRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.exportPortableBundle, toPlainExportPortableBundleRequest(request)),
+  listCanvasFiles: () => invoke(WORKSPACE_EXT_CHANNELS.listCanvasFiles),
+  readCanvasFile: (request: ReadCanvasFileRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.readCanvasFile, {
+      relativePath: String(request?.relativePath ?? '')
+    }),
+  writeCanvasFile: (request: WriteCanvasFileRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.writeCanvasFile, toPlainWriteCanvasFileRequest(request)),
+  previewBatchRefactor: (request: BatchRefactorRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.previewBatchRefactor, toPlainBatchRefactorRequest(request)),
+  executeBatchRefactor: (request: BatchRefactorRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.executeBatchRefactor, toPlainBatchRefactorRequest(request)),
+  rollbackBatchRefactor: (request: BatchRefactorRollbackRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.rollbackBatchRefactor, {
+      snapshotId: String(request?.snapshotId ?? '')
+    }),
+  listRecentWorkspaces: () => invoke(WORKSPACE_EXT_CHANNELS.listRecentWorkspaces),
+  recordWorkspaceMemory: (request: WorkspaceMemoryRecordRequest) =>
+    invoke(WORKSPACE_EXT_CHANNELS.recordWorkspaceMemory, toPlainWorkspaceMemoryRecordRequest(request)),
+  loadWorkspaceMemory: (workspaceRoot?: string | null) =>
+    invoke(WORKSPACE_EXT_CHANNELS.loadWorkspaceMemory, workspaceRoot ?? null),
+  removeWorkspaceMemory: (workspaceRoot?: string | null) =>
+    invoke(WORKSPACE_EXT_CHANNELS.removeWorkspaceMemory, workspaceRoot ?? null)
+}
+
 const nativeOcrAPI = {
   recognizeImage: (request: NativeOcrRecognizeRequest) =>
     invoke(NATIVE_OCR_CHANNELS.recognizeImage, toPlainNativeOcrRecognizeRequest(request)),
@@ -1184,6 +1236,7 @@ exposeBridgeEntries(
     ['codeRun', codeRunAPI],
     ['liveLinks', liveLinksAPI],
     ['workspaceIndex', workspaceIndexAPI],
+    ['workspaceExt', workspaceExtAPI],
     ['nativeOcr', nativeOcrAPI],
     ['preflightExt', preflightExtAPI],
     ['outlineStudio', outlineStudioAPI]

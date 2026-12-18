@@ -326,4 +326,7 @@ export type BusEvents = {
   'split-sync-to-wysiwyg': { id: string; markdown: string }
   'git:revert-hunk-markdown': { documentId: string; markdown: string }
   'word-goal:open': undefined
+  'viewMorph:focus-filter': undefined
+  'viewMorph:open-switcher': undefined
+  'context-bundle:open-with-paths': { paths: string[] }
 }
