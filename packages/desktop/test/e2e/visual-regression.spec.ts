@@ -327,6 +327,17 @@ test.describe.serial('UI-14 visual regression baseline', () => {
     })
     await setSourceMarkdown(page, app, DIAGRAM_KITCHEN_SINK)
     await expect(page.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 15000 })
+    // Move the pointer off the editor canvas (previous table tests click in the
+    // center of the viewport, leaving :hover over figure.mu-diagram-block on
+    // shared Xvfb displays) and ensure no focus remains inside the diagram block.
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null
+      if (active?.closest('.mu-diagram-block, .mu-math-block')) {
+        active.blur()
+      }
+    })
+    await expect(page.locator('.mu-diagram-toolbar').first()).toHaveCSS('opacity', '0')
     await capture(page, 'diagram-kitchen-sink')
   })
 

@@ -964,7 +964,8 @@
       "importTextBundle": "檔案: 匯入 TextBundle / TextPack...",
       "exportFileTextBundle": "匯出為 TextBundle (.textbundle)",
       "exportFileTextPack": "匯出為 TextPack (.textpack)",
-      "exportFileTypstPdf": "匯出為 PDF (Typst)"
+      "exportFileTypstPdf": "匯出為 PDF (Typst)",
+      "deliveryHub": "檔案：開啟交付中心…"
     },
     "edit": {
       "undo": "復原",
@@ -1055,6 +1056,9 @@
       "widenEditorColumn": "加寬寫作列寬",
       "narrowEditorColumn": "收窄寫作列寬",
       "toggleFullComfortWidth": "切換全寬 / 舒適寬",
+      "outlineCorkboard": "檢視：大綱卡片工作台（Corkboard）",
+      "outlineIntelligence": "檢視：大綱智慧與擴充洞察",
+      "multiChapterRead": "檢視：多章連讀工作台",
       "liveLinks": "檢視：活連結協議工作台",
       "promptRunner": "檢視：Prompt 變數執行器",
       "whiteboardDraw": "檢視：開啟向量白板",
@@ -1787,6 +1791,97 @@
       "ignoredTitle": "已忽略項目",
       "clearIgnored": "全部恢復",
       "restoreItem": "恢復此項"
+    }
+  },
+  "outlineStudio": {
+    "common": {
+      "close": "關閉",
+      "copied": "已複製",
+      "expand": "展開",
+      "collapse": "收合"
+    },
+    "guards": {
+      "readOnlyDisabled": "唯讀文件（BL-058）：大綱拖曳重排與寫回已停用。",
+      "encryptedBlocked": "單篇加密文件（BL-075）：已攔截離線朗讀、匯出與結構修改。",
+      "encryptedChapterSkipped": "加密章節已在連讀彙編預覽中自動略過。",
+      "offlineBadge": "嚴格離線模式（BL-057）· 零外部請求"
+    },
+    "corkboard": {
+      "title": "大綱卡片工作台（Corkboard）",
+      "summary": "{chapters} 節 · {words} 字 · 預計閱讀 {minutes} 分鐘",
+      "wordCount": "{words} 字 · 約 {minutes} 分鐘",
+      "heatmapToggle": "字數熱力條",
+      "copySummary": "複製大綱摘要",
+      "focus": "聚焦本節",
+      "unfocus": "取消聚焦"
+    },
+    "multiRead": {
+      "barLabel": "多章連讀工作台頂列",
+      "title": "多章連讀 ({count} 篇)",
+      "stats": "共 {words} 字 · 約 {minutes} 分鐘",
+      "compileManuscript": "唯讀彙編書稿",
+      "deliverBook": "書稿交付…"
+    },
+    "intelligence": {
+      "title": "大綱智慧與擴充洞察"
+    },
+    "audience": {
+      "label": "多受眾條件檢視 (BL-108)",
+      "all": "受眾：完整版",
+      "internal": "受眾：內部版",
+      "external": "受眾：對外精簡版",
+      "hiddenCount": "目前受眾下已隱藏 {count} 段條件內容。"
+    },
+    "diagnostics": {
+      "title": "文件結構診斷",
+      "clean": "未發現大綱跳級、空節或孤立註腳。"
+    },
+    "backlinks": {
+      "title": "反向連結與輕量引用圖譜"
+    },
+    "tts": {
+      "title": "系統原生離線朗讀 (BL-125)",
+      "speak": "開始朗讀",
+      "stop": "停止"
+    },
+    "focus": {
+      "title": "心流寫作艙與熱力統計 (BL-126)",
+      "start": "開始心流",
+      "pause": "暫停",
+      "streak": "連續 {days} 天"
+    },
+    "bilingual": {
+      "title": "雙語對照與文件站相容",
+      "selectTarget": "選擇對照譯文分頁…",
+      "progress": "已對齊 {aligned} 段 · {pct}%"
+    },
+    "docSite": {
+      "directivesCount": "{framework}：辨識 {count} 處安全指令"
+    },
+    "delivery": {
+      "openBtn": "交付…",
+      "title": "統一交付中心（Delivery Hub）",
+      "untitled": "未命名文稿",
+      "interactiveSiteTitle": "單一檔案互動式文件站 (BL-098)",
+      "siteOutline": "可收合側邊大綱",
+      "siteSearch": "純前端離線全文搜尋",
+      "siteTheme": "內建 Light / Dark 主題切換",
+      "typographyTitle": "出版排版微調工坊 (BL-109)",
+      "copyCss": "複製 @media print CSS",
+      "fontLabel": "字型搭配",
+      "fontSerif": "學術襯線 (Georgia)",
+      "fontSans": "現代無襯線 (System UI)",
+      "marginLabel": "頁邊距",
+      "sizeLabel": "內文字級 ({pt} pt)",
+      "showCover": "啟用封面標題列",
+      "liveCssPreview": "即時排版與 @media print 預覽",
+      "readyHint": "零外鏈 CDN · 就地安全交付",
+      "startExport": "開始交付",
+      "tabs": {
+        "article": "文章",
+        "book": "書稿",
+        "slides": "演講"
+      }
     }
   },
   "liveLinks": {

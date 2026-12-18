@@ -19,6 +19,7 @@
         :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
       >
         <recovery-center />
+        <multi-chapter-read-bar v-if="hasCurrentFile && init && outlineMultiReadOpen" />
         <inline-review-bar v-if="hasCurrentFile && init && inlineReviewBarOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
@@ -143,6 +144,9 @@
     <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
     <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
+    <outline-intelligence-drawer v-if="init && outlineIntelligenceOpen" />
+    <outline-corkboard-modal v-if="init && outlineCorkboardOpen" />
+    <delivery-hub-modal v-if="init && outlineDeliveryOpen" />
     <prompt-runner-drawer v-if="init && liveLinksPromptOpen" />
     <pdf-split-pane-drawer v-if="init && liveLinksPdfSplitOpen" />
     <live-link-card-overlay v-if="hasCurrentFile && init && (liveLinksHasTargets || liveLinksHasPromptVars || liveLinksPanelOpen)" />
@@ -161,6 +165,7 @@ import {
   onMounted,
   onBeforeUnmount,
   ref,
+  shallowRef,
   defineAsyncComponent
 } from 'vue'
 import { useMainStore } from '@/store'
@@ -215,6 +220,10 @@ const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstE
 const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
 const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
+const MultiChapterReadBar = defineAsyncComponent(() => import('@/components/outlineStudio/MultiChapterReadBar.vue'))
+const OutlineIntelligenceDrawer = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineIntelligenceDrawer.vue'))
+const OutlineCorkboardModal = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineCorkboardModal.vue'))
+const DeliveryHubModal = defineAsyncComponent(() => import('@/components/outlineStudio/DeliveryHubModal.vue'))
 const LiveLinkCardOverlay = defineAsyncComponent(() => import('@/components/liveLinks/LiveLinkCardOverlay.vue'))
 const PromptRunnerDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PromptRunnerDrawer.vue'))
 const PdfSplitPaneDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PdfSplitPaneDrawer.vue'))
@@ -478,6 +487,40 @@ const publishCopyStore = usePublishCopyStore()
 const viewMorphStore = useViewMorphStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
+type OutlineStudioStore = ReturnType<typeof import('@/store/outlineStudio')['useOutlineStudioStore']>
+const outlineStudioStoreRef = shallowRef<OutlineStudioStore | null>(null)
+let outlineStudioStorePromise: Promise<OutlineStudioStore> | null = null
+const ensureOutlineStudioStore = (): Promise<OutlineStudioStore> => {
+  if (outlineStudioStoreRef.value) return Promise.resolve(outlineStudioStoreRef.value)
+  if (!outlineStudioStorePromise) {
+    outlineStudioStorePromise = import('@/store/outlineStudio')
+      .then(({ useOutlineStudioStore }) => {
+        const store = useOutlineStudioStore()
+        outlineStudioStoreRef.value = store
+        return store
+      })
+      .finally(() => {
+        outlineStudioStorePromise = null
+      })
+  }
+  return outlineStudioStorePromise
+}
+const outlineMultiReadOpen = computed(() => outlineStudioStoreRef.value?.multiReadOpen ?? false)
+const outlineIntelligenceOpen = computed(() => outlineStudioStoreRef.value?.intelligenceDrawerOpen ?? false)
+const outlineCorkboardOpen = computed(() => outlineStudioStoreRef.value?.corkboardOpen ?? false)
+const outlineDeliveryOpen = computed(() => outlineStudioStoreRef.value?.deliveryModalOpen ?? false)
+const handleToggleOutlineCorkboard = (): void => {
+  ensureOutlineStudioStore().then((store) => store.toggleCorkboard()).catch(() => undefined)
+}
+const handleToggleOutlineIntelligence = (): void => {
+  ensureOutlineStudioStore().then((store) => store.toggleIntelligenceDrawer()).catch(() => undefined)
+}
+const handleToggleMultiRead = (): void => {
+  ensureOutlineStudioStore().then((store) => store.toggleMultiRead()).catch(() => undefined)
+}
+const handleOpenDeliveryHub = (): void => {
+  ensureOutlineStudioStore().then((store) => store.openDeliveryHub('article')).catch(() => undefined)
+}
 const liveLinksStore = useLiveLinksStore()
 const liveLinksHasTargets = computed(() => liveLinksStore.hasEngine2Targets)
 const liveLinksHasPromptVars = computed(() => liveLinksStore.hasPromptVariables)
@@ -945,6 +988,10 @@ onMounted(async () => {
   bus.on('open-style-linter', handleOpenStyleLinter)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.on('outline-studio:toggle-corkboard', handleToggleOutlineCorkboard)
+  bus.on('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
+  bus.on('outline-studio:toggle-multi-read', handleToggleMultiRead)
+  bus.on('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
   bus.on('live-links:toggle-panel', handleToggleLiveLinksPanel)
   bus.on('live-links:toggle-prompt-runner', handleTogglePromptRunner)
   bus.on('live-links:open-whiteboard', handleOpenLiveWhiteboard)
@@ -972,6 +1019,7 @@ onBeforeUnmount(() => {
   updaterStore.dispose()
   agentsLintStore.dispose()
   publishCopyStore.disposeKernelPlugin()
+  outlineStudioStoreRef.value?.disposeKernelServices()
   liveLinksStore.disposeKernelService()
   documentIntelligenceStore.STOP()
   gitStore.STOP()
@@ -985,6 +1033,10 @@ onBeforeUnmount(() => {
   bus.off('open-style-linter', handleOpenStyleLinter)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
+  bus.off('outline-studio:toggle-corkboard', handleToggleOutlineCorkboard)
+  bus.off('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
+  bus.off('outline-studio:toggle-multi-read', handleToggleMultiRead)
+  bus.off('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
   bus.off('live-links:toggle-panel', handleToggleLiveLinksPanel)
   bus.off('live-links:toggle-prompt-runner', handleTogglePromptRunner)
   bus.off('live-links:open-whiteboard', handleOpenLiveWhiteboard)

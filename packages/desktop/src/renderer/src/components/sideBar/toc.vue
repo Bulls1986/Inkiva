@@ -183,6 +183,17 @@
         >
           {{ formatTocLabel(data.label) }}
         </span>
+        <span
+          v-if="outlineHeatmapEnabled"
+          class="toc-heat-track"
+          data-testid="toc-heat-track"
+          aria-hidden="true"
+        >
+          <span
+            class="toc-heat-fill"
+            :style="{ width: `${tocHeatWidth(data.label)}%` }"
+          />
+        </span>
         <button
           v-if="isSectionCollapsed(data.key)"
           type="button"
@@ -286,10 +297,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useEditorStore } from '@/store/editor'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
+import { outlineHeatmapSignal } from '@/store/outlineStudioSignals'
 import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import { filterTocTree, getExpandableTocKeys } from '@/util/tocOutline'
 import {
@@ -322,6 +334,25 @@ const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
+type OutlineStudioStore = ReturnType<typeof import('@/store/outlineStudio')['useOutlineStudioStore']>
+const outlineHeatmapEnabled = computed(() => outlineHeatmapSignal.value)
+const outlineStudioStoreRef = shallowRef<OutlineStudioStore | null>(null)
+watch(outlineHeatmapEnabled, (enabled) => {
+  if (!enabled || outlineStudioStoreRef.value) return
+  import('@/store/outlineStudio')
+    .then(({ useOutlineStudioStore }) => {
+      outlineStudioStoreRef.value = useOutlineStudioStore()
+    })
+    .catch(() => undefined)
+})
+const tocHeatWidth = (label: unknown): number => {
+  const store = outlineStudioStoreRef.value
+  if (!store) return 12
+  const title = typeof label === 'string' ? label.trim() : ''
+  const hit = store.outlineParse.flatChapters.find((c) => c.title === title)
+  if (!hit) return 12
+  return store.chapterHeatmapPercentById[hit.id] ?? 12
+}
 
 const { dualLayout } = storeToRefs(layoutStore)
 const canPinRight = computed(() => dualLayout.value.canPinRight)
@@ -1346,5 +1377,20 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   font-style: italic;
   min-height: 20px;
+}
+.toc-heat-track {
+  width: 28px;
+  height: 4px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background: var(--surface-hover);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.toc-heat-fill {
+  height: 100%;
+  background: var(--color-accent);
 }
 </style>

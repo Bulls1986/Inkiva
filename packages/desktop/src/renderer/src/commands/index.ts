@@ -302,6 +302,13 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'file.delivery-hub',
+        description: 'Open Delivery Hub',
+        execute: async() => {
+          bus.emit('outline-studio:open-delivery-hub')
+        }
+      },
+      {
         id: 'view.style-linter',
         description: 'Open Release Preflight Gate & Offline Style Linter',
         execute: async() => {
@@ -915,6 +922,24 @@ const commands: CommandDescriptor[] = [
     id: 'view.pin-outline-right',
     execute: async() => {
       bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
+    }
+  },
+  {
+    id: 'view.outline-corkboard',
+    execute: async() => {
+      bus.emit('outline-studio:toggle-corkboard')
+    }
+  },
+  {
+    id: 'view.outline-intelligence',
+    execute: async() => {
+      bus.emit('outline-studio:toggle-intelligence')
+    }
+  },
+  {
+    id: 'view.multi-chapter-read',
+    execute: async() => {
+      bus.emit('outline-studio:toggle-multi-read')
     }
   },
   {
