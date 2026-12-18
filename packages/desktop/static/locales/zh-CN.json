@@ -1534,7 +1534,11 @@
       "toggleFullComfortWidth": "切换全宽 / 舒适宽",
       "outlineCorkboard": "视图：大纲卡片工作台（Corkboard）",
       "outlineIntelligence": "视图：大纲智能与扩展洞察",
-      "multiChapterRead": "视图：多章连读工作台"
+      "multiChapterRead": "视图：多章连读工作台",
+      "liveLinks": "视图：活链接协议工作台",
+      "promptRunner": "视图：Prompt 变量运行器",
+      "whiteboardDraw": "视图：打开矢量白板",
+      "inlineReview": "打开/关闭内联变更审阅条"
     },
     "tabs": {
       "cycleForward": "向前循环",
@@ -1955,7 +1959,18 @@
     "zoomOut": "缩小",
     "actualSize": "实际大小 (1:1)",
     "fitScreen": "适应屏幕",
-    "close": "关闭"
+    "close": "关闭",
+    "redact": {
+      "mosaic": "马赛克",
+      "rect": "标注框",
+      "arrow": "箭头",
+      "undo": "撤销",
+      "clear": "清空",
+      "applyAndWriteBack": "应用并回写本地图片",
+      "saving": "回写中...",
+      "revertBackup": "撤回原图",
+      "readOnlyDisabled": "只读禁用"
+    }
   },
   "imageExport": {
     "title": "导出为长图 PNG",
@@ -2329,7 +2344,52 @@
     "statusReady": "就绪",
     "statusTooltip": "打开/关闭发布安全闸（Preflight）",
     "readOnlyHint": "当前为只读模式，已禁用一键修复与敏感脱敏。",
-    "redactOne": "一键脱敏"
+    "redactOne": "一键脱敏",
+    "hub": {
+      "title": "引擎 5 洁癖与安全放行闸",
+      "rescan": "重新扫描",
+      "securityTitle": "安全与术语守卫",
+      "riskCount": "{count} 项风险",
+      "riskClean": "无风险",
+      "redactSensitive": "一键脱敏",
+      "unifyGlossary": "统一术语",
+      "assetHygiene": "孤立图片清理",
+      "tokenDietTitle": "瘦身与干净复制",
+      "tokenSaved": "省 {tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "复制干净 Markdown",
+      "exportCleanCopy": "导出干净副本",
+      "exifTitle": "图片 EXIF 隐私擦除",
+      "exifEligibleCount": "{count} 张位图",
+      "stripExifAction": "批量抹除 EXIF",
+      "rcTitle": "项目规则 (.inkivarc)",
+      "rcLoaded": "已加载",
+      "rcNone": "未配置",
+      "rcError": "配置异常",
+      "rcStats": "{glossary} 条术语 · {patterns} 条敏感规则",
+      "hookPlaceholder": "本机 Hook 命令 (如 prettier --check .)",
+      "runHookAction": "运行 Hook",
+      "redactedResult": "已脱敏 {count} 处敏感信息。",
+      "glossaryResult": "已统一 {count} 处术语。",
+      "noChanges": "无需修改。",
+      "encryptedBlocked": "加密文档已拦截此操作。",
+      "copiedClean": "已复制干净 Markdown（节省 {tokens} tokens）。",
+      "exportedClean": "已导出干净副本：{path}",
+      "exifResult": "已清理 {stripped} 张图片 EXIF（共 {bytes} 字节）。",
+      "hookSuccess": "Hook 执行完成，退出码 {code}。",
+      "actionFailed": "操作失败。",
+      "hookDialog": {
+        "title": "确认执行本机 Hook 命令",
+        "trustedWarning": "当前工作区已信任，但本机 CLI 执行仍需你逐次明确确认后才可运行。",
+        "untrustedWarning": "当前工作区尚未授予信任。确认后将信任该目录并立即执行下方本机命令。",
+        "workspaceLabel": "工作区目录边界",
+        "trustedBadge": "已信任",
+        "untrustedBadge": "未信任",
+        "commandLabel": "精确命令与指纹摘要",
+        "cancel": "取消",
+        "confirmRun": "确认运行",
+        "confirmTrustAndRun": "信任工作区并运行"
+      }
+    }
   },
   "saveFailure": {
     "modalTitle": "无法保存到原文件",
@@ -2687,6 +2747,300 @@
         "book": "书稿",
         "slides": "演讲"
       }
+    }
+  },
+  "liveLinks": {
+    "common": {
+      "close": "关闭",
+      "copied": "已复制",
+      "copy": "复制",
+      "refresh": "刷新"
+    },
+    "guards": {
+      "encryptedBlocked": "单篇加密文档（BL-075）：已拦截外部活链接读取与写回。",
+      "offlineHttpBlocked": "严格离线隐私模式（BL-057）已开启：HTTP 外联请求已拦截。"
+    },
+    "triggers": {
+      "promptVars": "变量 ({count})",
+      "liveCards": "活链接",
+      "liveBadge": "活链接"
+    },
+    "workbench": {
+      "title": "引擎 2 · 活链接协议工作台"
+    },
+    "metrics": {
+      "title": "本地指标活绑定"
+    },
+    "table": {
+      "inlineTitle": "表格 (第 {line} 行)",
+      "formulaErrors": "{count} 个公式异常",
+      "summaryToggle": "汇总行",
+      "summaryRowLabel": "汇总",
+      "copySvg": "复制 SVG",
+      "modes": {
+        "table": "表格",
+        "bar": "柱状",
+        "line": "折线",
+        "pie": "饼图"
+      }
+    },
+    "source": {
+      "openFile": "打开源文件"
+    },
+    "http": {
+      "send": "发送请求",
+      "insertExample": "插入响应示例"
+    },
+    "cli": {
+      "run": "运行 CLI"
+    },
+    "promptRunner": {
+      "title": "Prompt 变量运行器",
+      "offlineBadge": "100% 离线",
+      "noVariables": "当前文档未检测到模板变量。",
+      "blockRefBadge": "代码块输出",
+      "previewLabel": "实时插值预览",
+      "tokensCount": "约 {count} Tokens",
+      "tokenDietToggle": "瘦身模式（Token-Diet）",
+      "tokenDietSaved": "已省 {saved} Tokens (-{percent}%)",
+      "sendToTerminal": "送入终端 Agent",
+      "cleanCopy": "干净复制"
+    },
+    "pdfSplit": {
+      "title": "PDF 分屏定位",
+      "linksHeader": "PDF 与媒体锚点",
+      "pageShort": "第 {page} 页",
+      "pageInputLabel": "PDF 页码",
+      "nativeBadge": "原生 Chromium PDF 阅读器 · 第 {page} 页",
+      "copyPageRef": "复制当前页引用 (#page={page})"
+    },
+    "whiteboard": {
+      "title": "原生矢量白板 (.svg)",
+      "openEditor": "手绘白板",
+      "sanitizedNotice": "已净化 {count} 类不安全 SVG 向量标签/属性。",
+      "addShape": "添加图元",
+      "undo": "撤销",
+      "redo": "重做",
+      "gridSnap": "网格吸附",
+      "defaultText": "标注",
+      "elementsCount": "{count} 个图元",
+      "copySvg": "复制标准 SVG",
+      "tools": {
+        "rect": "矩形",
+        "roundedRect": "圆角矩形",
+        "ellipse": "椭圆",
+        "arrow": "箭头",
+        "text": "文字"
+      }
+    },
+    "aiChunks": {
+      "title": "AI 切片透视与 llms.txt",
+      "toggle": "切片透视",
+      "totalTokens": "共 {tokens} Tokens",
+      "generateLlmsTxt": "生成并复制 llms.txt"
+    }
+  },
+  "viewMorph": {
+    "filterPlaceholder": "过滤文件、#标签、@todo、status:…",
+    "filterAriaLabel": "万能过滤条",
+    "clearFilter": "清空过滤条件",
+    "pinFilterTitle": "将当前过滤条件钉选为动态视图",
+    "syntaxHintsLabel": "过滤语法联想",
+    "syntax": {
+      "tag": "按标签过滤",
+      "status": "Frontmatter 状态",
+      "todo": "含未完成待办",
+      "code": "含代码块",
+      "images": "含图片",
+      "modified": "近 7 天修改",
+      "heading": "匹配标题内容"
+    },
+    "morphGroupLabel": "视图变形切换",
+    "modes": {
+      "tree": "文件树视图",
+      "table": "表格视图",
+      "kanban": "看板视图",
+      "timeline": "时间线视图",
+      "gantt": "甘特排期视图",
+      "canvas": "二维画布 (.canvas)"
+    },
+    "portableBundleShortTitle": "导出零断链可移植项目包",
+    "bundleShort": "打包",
+    "workspaceSwitcherTooltip": "跨目录极速切换器 (Cmd/Ctrl+Shift+O)",
+    "pinnedSmartViews": "★ 动态视图",
+    "unpinView": "取消钉选动态视图",
+    "stickyToolbarLabel": "视图变形工具条",
+    "scanningLargeWorkspace": "正在扫描大目录索引",
+    "matchedCount": "匹配 {count} 篇",
+    "encryptedSkippedHint": "已自动跳过 {count} 篇加密文档（BL-075）",
+    "encryptedSkippedBadge": "已跳过 {count} 篇加密",
+    "sharedFilterZeroVault": "共享左侧万能过滤结果 · 零 Vault",
+    "readOnlyTooltip": "当前文件或工作区为只读，请另存为副本后再编辑",
+    "createTodayNote": "新建或打开今日笔记",
+    "todayNote": "今日笔记",
+    "batchRefactorTitle": "批量重构与竞品零痛迁入",
+    "refactorShort": "重构迁入",
+    "returnToEditor": "返回编辑",
+    "openGanttShort": "甘特图",
+    "noMatchingDocs": "暂无匹配的文档。",
+    "relationBarLabel": "本文关联脉络条",
+    "relationSummary": "关联脉络 · 入链 {backlinks} · 出链 {outlinks} · 同标签 {shared}",
+    "relationHint": "点击展开",
+    "relationEmpty": "暂未检测到入链、出链或同标签文档。",
+    "backlinks": "入链",
+    "outlinks": "出链",
+    "sharedTags": "同标签",
+    "sendRelationsToContextBundle": "一键送入 AI 上下文打包 ({count})",
+    "batchSelectedCount": "已选 {count} 篇文档（写前自动建本地历史保护点）",
+    "batchEditField": "修改字段…",
+    "batchEditTag": "增删标签…",
+    "generateMoc": "生成 MOC 索引页",
+    "refactorAndMigrate": "重构与迁入…",
+    "fieldKeyPlaceholder": "Frontmatter 字段名（如 status）",
+    "fieldValuePlaceholder": "目标值（如 published）",
+    "apply": "应用",
+    "tagOperationLabel": "标签操作",
+    "addTag": "添加标签",
+    "removeTag": "移除标签",
+    "tagPlaceholder": "标签名（不含 #）",
+    "selectAllRows": "全选所有行",
+    "columns": {
+      "title": "标题",
+      "status": "状态",
+      "tags": "标签",
+      "todos": "待办",
+      "updated": "更新时间"
+    },
+    "batchUpdateSummary": "已更新 {modified} 篇文档，跳过 {skipped} 篇。",
+    "mocGeneratedMessage": "已生成 MOC 索引页 {path}（共 {count} 条链接）。",
+    "groupBy": "分组字段",
+    "emptyColumn": "拖拽卡片到此处",
+    "ganttConflicts": "{count} 项排期冲突",
+    "ganttZoomWeek": "按周",
+    "ganttZoomMonth": "按月",
+    "ganttEmptyHint": "为文档 Frontmatter 添加 start / due 日期后即可渲染甘特排期条。",
+    "canvasSelectLabel": "选择 .canvas 文件",
+    "noCanvasFiles": "暂无 .canvas 文件",
+    "newCanvas": "新建画布",
+    "addTextNode": "文本卡片",
+    "addFileNode": "文档卡片",
+    "addGroupNode": "分组框",
+    "canvasEmptyPrompt": "创建开放标准 .canvas 二维自由画布以排布卡片与连线。",
+    "createBoardCanvas": "创建 board.canvas",
+    "openDoc": "打开文档",
+    "deleteNode": "删除节点",
+    "canvasRegionLabel": "工作区视图变形画布",
+    "batchRefactorSub": "修改磁盘前强制创建目录级原子回滚快照。",
+    "ruleWikilinkToMarkdown": "将 Obsidian [[wikilink]] / ![[embed]] 批量转为标准相对路径",
+    "ruleRenameFrontmatterKey": "全目录批量重命名 Frontmatter 键名",
+    "fromKeyPlaceholder": "原键名",
+    "toKeyPlaceholder": "新键名",
+    "ruleReplaceLinkPrefix": "批量替换相对链接路径前缀",
+    "fromPrefixPlaceholder": "原前缀（如 ./old/）",
+    "toPrefixPlaceholder": "新前缀（如 ./new/）",
+    "previewSummary": "预计改动 {changed} 篇 · 跳过加密 {skippedEnc} 篇 · 跳过只读 {skippedRo} 篇",
+    "refactorAppliedBanner": "已更新 {modified} 篇 · 快照 {id}",
+    "rollbackSnapshot": "一键回滚",
+    "previewChanges": "预览变更",
+    "executeRefactor": "确认执行",
+    "rollbackSuccess": "已无损恢复 {count} 篇文档。",
+    "portableBundleTitle": "零断链可移植项目包导出",
+    "portableBundleScope": "仅打包当前选定/过滤的 {count} 篇文档及其引用的本地附件。",
+    "bundleFormatZip": "标准 ZIP 压缩包 (.zip)",
+    "bundleFormatDir": "纯净可移植文件夹（目录复制）",
+    "bundleReady": "项目包导出完成",
+    "bundleSkippedMeta": "已跳过外链：{remote} · 已跳过加密：{encrypted} · 缺失链接：{missing}",
+    "showInFolder": "在文件夹中显示",
+    "exportBundleAction": "导出项目包…",
+    "workspaceSwitcherTitle": "跨目录极速切换器",
+    "workspaceSwitcherPlaceholder": "搜索近期工作区、标签页或已保存视图…",
+    "browseFolder": "浏览目录…",
+    "noRecentWorkspaces": "暂无近期工作区记录。",
+    "toggleWorkspaceBookmark": "切换工作区书签",
+    "openInNewWindow": "在新窗口打开",
+    "workspaceSwitcherHints": "Enter：当前窗口切换 · Cmd/Ctrl+Enter：新窗口打开 · Esc：关闭",
+    "commands": {
+      "workspaceSwitcher": "视图：打开跨目录极速切换器",
+      "focusFilter": "视图：聚焦万能过滤条",
+      "morphTable": "视图：切换工作区为表格视图",
+      "morphKanban": "视图：切换工作区为看板视图",
+      "morphGantt": "视图：切换工作区为甘特图",
+      "morphCanvas": "视图：切换工作区为二维画布",
+      "batchRefactor": "工作区：批量重构与迁入…",
+      "exportPortableBundle": "工作区：导出可移植项目包…"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "系统原生离线 OCR",
+    "offlineBadge": "零网络",
+    "close": "关闭 OCR 胶囊",
+    "copyText": "复制文本",
+    "copied": "已复制",
+    "insertMarkdown": "插入为 Markdown"
+  },
+  "inlineReview": {
+    "title": "内联变更审阅",
+    "baselineLabel": "对比基准",
+    "baselines": {
+      "preAi": "AI 改写前",
+      "gitHead": "Git 分支基线",
+      "historySnapshot": "历史快照",
+      "externalFile": "外部版本"
+    },
+    "lockAlertPill": "锁定越界 ({count})",
+    "conflictPill": "三方冲突 ({count})",
+    "semanticToggle": "语义去噪",
+    "followEdit": "Follow Edit",
+    "hunksBtn": "变更块 ({count})",
+    "verifyResolved": "一键核销 ({count})",
+    "commentsBtn": "审阅批注",
+    "close": "退出审阅 (Esc)",
+    "readOnlyGuard": "只读保护 (BL-058)",
+    "storageModeLabel": "存储模式",
+    "hunksEmpty": "当前基准下暂无待处理变更块。",
+    "accept": "接受",
+    "reject": "拒绝",
+    "mergeEmpty": "当前无未解决的三方合并冲突。",
+    "locksClean": "所有锁定区块均保持完整。",
+    "locksWarning": "检测到锁定区块被外部改动。",
+    "restoreLocks": "一键还原锁定段",
+    "timeTravelEmpty": "当前段落暂无历史版本快照。",
+    "timeTravelStep": "快照 {current} / {total}",
+    "restoreSection": "仅还原此段",
+    "tabs": {
+      "summary": "变更摘要",
+      "hunks": "逐块审阅",
+      "merge": "三方合并",
+      "locks": "锁定护栏",
+      "timeTravel": "时间穿梭",
+      "signoff": "签收与审阅包"
+    },
+    "summary": {
+      "hunkCount": "变更块 {count}",
+      "movedSections": "整节搬移 {count}",
+      "renamedHeadings": "标题重命名 {count}",
+      "tableCells": "表格单元格 {count}",
+      "suppressedNoise": "折叠噪声 {count} 行",
+      "noHeadings": "本次变更未涉及标题章节。"
+    },
+    "merge": {
+      "keepMine": "保留我的",
+      "acceptTheirs": "采纳外部",
+      "keepBoth": "保留双方"
+    },
+    "signoff": {
+      "valid": "✓ 已签收校验通过",
+      "drifted": "⚠ 已漂移",
+      "unsigned": "未签收",
+      "blocked": "加密文档已拦截",
+      "encryptedBlocked": "BL-075 加密文档禁止签发明文审阅章或导出离线审阅包。",
+      "reviewerPlaceholder": "签收人",
+      "notePlaceholder": "备注（可选）",
+      "sealBtn": "全清零并签发审阅章",
+      "copyReceipt": "复制审计回执"
+    },
+    "bundle": {
+      "exportBtn": "导出 .inkiva-review.json"
     }
   }
 }

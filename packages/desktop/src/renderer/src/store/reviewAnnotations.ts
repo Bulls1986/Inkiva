@@ -304,6 +304,7 @@ export const useReviewAnnotationsStore = defineStore('reviewAnnotations', () => 
   }
 
   function openPanel(): void {
+    bus.emit('preflight-close-drawer')
     panelOpen.value = true
   }
 
@@ -312,14 +313,21 @@ export const useReviewAnnotationsStore = defineStore('reviewAnnotations', () => 
     composerOpen.value = false
   }
 
+  bus.on('review-annotations:close-panel', closePanel)
+
   function togglePanel(): void {
-    panelOpen.value = !panelOpen.value
+    const next = !panelOpen.value
+    if (next) {
+      bus.emit('preflight-close-drawer')
+    }
+    panelOpen.value = next
     if (!panelOpen.value) {
       composerOpen.value = false
     }
   }
 
   function openComposer(anchor?: ReviewAnchorSnapshot): void {
+    bus.emit('preflight-close-drawer')
     panelOpen.value = true
     draftAnchor.value = anchor ?? {
       startLine: 1,

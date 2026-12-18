@@ -330,7 +330,15 @@ export type BusEvents = {
   'outline-studio:toggle-intelligence': undefined
   'outline-studio:toggle-multi-read': undefined
   'outline-studio:open-delivery-hub': undefined
+  'live-links:toggle-panel': undefined
+  'live-links:toggle-prompt-runner': undefined
+  'live-links:open-whiteboard': undefined
+  'viewMorph:focus-filter': undefined
+  'viewMorph:open-switcher': undefined
+  'context-bundle:open-with-paths': { paths: string[] }
+  'preflight-close-drawer': undefined
+  'review-annotations:close-panel': undefined
+  'inline-review:toggle': undefined
   'open-style-linter': undefined
   'style-linter-close-drawer': undefined
-  'preflight-close-drawer': undefined
 }

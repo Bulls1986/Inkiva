@@ -1058,7 +1058,11 @@
       "toggleFullComfortWidth": "Volle Breite / Komfortbreite umschalten",
       "outlineCorkboard": "Ansicht: Gliederungs-Pinnwand",
       "outlineIntelligence": "Ansicht: Gliederungs-Intelligenz",
-      "multiChapterRead": "Ansicht: Mehrkapitel-Lesemodus"
+      "multiChapterRead": "Ansicht: Mehrkapitel-Lesemodus",
+      "liveLinks": "Ansicht: Live-Links-Werkbank",
+      "promptRunner": "Ansicht: Prompt-Variablen-Runner",
+      "whiteboardDraw": "Ansicht: Vektor-Whiteboard öffnen",
+      "inlineReview": "Toggle Inline Review Bar"
     },
     "tabs": {
       "cycleForward": "Vorwärts wechseln",
@@ -1464,7 +1468,52 @@
     "statusReady": "Bereit",
     "statusTooltip": "Preflight-Prüfung umschalten",
     "readOnlyHint": "Schreibgeschützte Datei: Automatische Korrekturen sind deaktiviert.",
-    "redactOne": "Schwärzen"
+    "redactOne": "Schwärzen",
+    "hub": {
+      "title": "Engine 5 Hygiene & Sicherheits-Hub",
+      "rescan": "Neu prüfen",
+      "securityTitle": "Sicherheits- & Glossar-Gate",
+      "riskCount": "{count} Risiken",
+      "riskClean": "Sicher",
+      "redactSensitive": "Sensibles schwärzen",
+      "unifyGlossary": "Begriffe angleichen",
+      "assetHygiene": "Verwaiste Assets",
+      "tokenDietTitle": "Token-Diet & Saubere Kopie",
+      "tokenSaved": "-{tokens} Tokens (-{percent}%)",
+      "copyCleanMarkdown": "Sauberes Markdown kopieren",
+      "exportCleanCopy": "Saubere Kopie exportieren",
+      "exifTitle": "EXIF-Bereinigung",
+      "exifEligibleCount": "{count} Rasterbilder",
+      "stripExifAction": "EXIF entfernen",
+      "rcTitle": "Projektregeln (.inkivarc)",
+      "rcLoaded": "Geladen",
+      "rcNone": "Nicht gefunden",
+      "rcError": "Konfigurationsfehler",
+      "rcStats": "{glossary} Glossarbegriffe · {patterns} Regeln",
+      "hookPlaceholder": "Lokaler Hook-Befehl (z. B. prettier --check .)",
+      "runHookAction": "Hook ausführen",
+      "redactedResult": "{count} sensible Einträge geschwärzt.",
+      "glossaryResult": "{count} Begriffe vereinheitlicht.",
+      "noChanges": "Keine Änderungen erforderlich.",
+      "encryptedBlocked": "Bei verschlüsseltem Dokument blockiert.",
+      "copiedClean": "Sauberes Markdown kopiert ({tokens} Tokens gespart).",
+      "exportedClean": "Saubere Kopie exportiert: {path}",
+      "exifResult": "EXIF aus {stripped} Bildern entfernt ({bytes} Bytes).",
+      "hookSuccess": "Hook mit Exit-Code {code} beendet.",
+      "actionFailed": "Aktion fehlgeschlagen.",
+      "hookDialog": {
+        "title": "Lokalen Hook bestätigen",
+        "trustedWarning": "Der Arbeitsbereich ist vertrauenswürdig, die Ausführung erfordert jedoch Ihre ausdrückliche Bestätigung.",
+        "untrustedWarning": "Dieser Arbeitsbereich ist noch nicht vertrauenswürdig. Bestätigen vertraut dem Ordner und führt den Befehl aus.",
+        "workspaceLabel": "Arbeitsbereich",
+        "trustedBadge": "Vertraut",
+        "untrustedBadge": "Nicht vertraut",
+        "commandLabel": "Befehl & Prüfwert",
+        "cancel": "Abbrechen",
+        "confirmRun": "Bestätigen & ausführen",
+        "confirmTrustAndRun": "Ordner vertrauen & ausführen"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "Schreibgeschützt (OS)",
@@ -1833,6 +1882,313 @@
         "book": "Book",
         "slides": "Slides"
       }
+    }
+  },
+  "liveLinks": {
+    "common": {
+      "close": "Close",
+      "copied": "Copied",
+      "copy": "Copy",
+      "refresh": "Refresh"
+    },
+    "guards": {
+      "encryptedBlocked": "Encrypted document (BL-075): live external reads and mutations are blocked.",
+      "offlineHttpBlocked": "Strict offline privacy mode (BL-057) is active: HTTP requests are blocked."
+    },
+    "triggers": {
+      "promptVars": "Variables ({count})",
+      "liveCards": "Live Links",
+      "liveBadge": "Live"
+    },
+    "workbench": {
+      "title": "Engine 2 · Live Links Workbench"
+    },
+    "metrics": {
+      "title": "Live Metric Bindings"
+    },
+    "table": {
+      "inlineTitle": "Table (L{line})",
+      "formulaErrors": "{count} formula issue(s)",
+      "summaryToggle": "Summary",
+      "summaryRowLabel": "Summary",
+      "copySvg": "Copy SVG",
+      "modes": {
+        "table": "Table",
+        "bar": "Bar",
+        "line": "Line",
+        "pie": "Pie"
+      }
+    },
+    "source": {
+      "openFile": "Open Source"
+    },
+    "http": {
+      "send": "Send",
+      "insertExample": "Insert Response Block"
+    },
+    "cli": {
+      "run": "Run CLI"
+    },
+    "promptRunner": {
+      "title": "Prompt Variable Runner",
+      "offlineBadge": "100% Offline",
+      "noVariables": "No template variables detected in this document.",
+      "blockRefBadge": "Block Output",
+      "previewLabel": "Live Interpolated Preview",
+      "tokensCount": "~{count} tokens",
+      "tokenDietToggle": "Token-Diet Compact Copy",
+      "tokenDietSaved": "Saved {saved} tokens (-{percent}%)",
+      "sendToTerminal": "Send to Terminal Agent",
+      "cleanCopy": "Clean Copy"
+    },
+    "pdfSplit": {
+      "title": "PDF Split Reference",
+      "linksHeader": "PDF & Media Anchors",
+      "pageShort": "p. {page}",
+      "pageInputLabel": "PDF Page Number",
+      "nativeBadge": "Native Chromium PDF Viewer · Page {page}",
+      "copyPageRef": "Copy Page Link (#page={page})"
+    },
+    "whiteboard": {
+      "title": "Vector Whiteboard (.svg)",
+      "openEditor": "Whiteboard",
+      "sanitizedNotice": "Stripped {count} unsafe SVG vector construct(s).",
+      "addShape": "Add Shape",
+      "undo": "Undo",
+      "redo": "Redo",
+      "gridSnap": "Snap to Grid",
+      "defaultText": "Note",
+      "elementsCount": "{count} element(s)",
+      "copySvg": "Copy Standard SVG",
+      "tools": {
+        "rect": "Rect",
+        "roundedRect": "Rounded",
+        "ellipse": "Ellipse",
+        "arrow": "Arrow",
+        "text": "Text"
+      }
+    },
+    "aiChunks": {
+      "title": "AI Chunk Perspective & llms.txt",
+      "toggle": "AI Chunks",
+      "totalTokens": "{tokens} tokens",
+      "generateLlmsTxt": "Copy llms.txt"
+    }
+  },
+  "viewMorph": {
+    "filterPlaceholder": "Filter files, #tag, @todo, status:…",
+    "filterAriaLabel": "Universal Filter Bar",
+    "clearFilter": "Clear filter",
+    "pinFilterTitle": "Pin current filter as Smart View",
+    "syntaxHintsLabel": "Filter syntax suggestions",
+    "syntax": {
+      "tag": "Filter by tag",
+      "status": "Frontmatter status",
+      "todo": "Has open tasks",
+      "code": "Has code blocks",
+      "images": "Has images",
+      "modified": "Modified in last 7 days",
+      "heading": "Heading text match"
+    },
+    "morphGroupLabel": "View Morphing",
+    "modes": {
+      "tree": "Tree View",
+      "table": "Table View",
+      "kanban": "Kanban Board",
+      "timeline": "Timeline View",
+      "gantt": "Gantt Schedule",
+      "canvas": "2D Canvas (.canvas)"
+    },
+    "portableBundleShortTitle": "Export Zero-Broken-Link Project Bundle",
+    "bundleShort": "Bundle",
+    "workspaceSwitcherTooltip": "Switch Workspace (Cmd/Ctrl+Shift+O)",
+    "pinnedSmartViews": "Smart Views",
+    "unpinView": "Unpin smart view",
+    "stickyToolbarLabel": "View Morph Toolbar",
+    "scanningLargeWorkspace": "Scanning large workspace index",
+    "matchedCount": "{count} docs",
+    "encryptedSkippedHint": "{count} encrypted doc(s) skipped (BL-075)",
+    "encryptedSkippedBadge": "{count} encrypted skipped",
+    "sharedFilterZeroVault": "Shared Universal Filter · Zero Vault",
+    "readOnlyTooltip": "Read-only document or workspace: save a copy to edit",
+    "createTodayNote": "Create or open today note",
+    "todayNote": "Today Note",
+    "batchRefactorTitle": "Batch Refactor & Competitor Migration",
+    "refactorShort": "Refactor",
+    "returnToEditor": "Back to Editor",
+    "openGanttShort": "Gantt",
+    "noMatchingDocs": "No matching documents found.",
+    "relationBarLabel": "Document Relations Strip",
+    "relationSummary": "Relations · Backlinks {backlinks} · Outlinks {outlinks} · Shared Tags {shared}",
+    "relationHint": "Click to expand",
+    "relationEmpty": "No backlinks, outlinks, or shared-tag documents found yet.",
+    "backlinks": "Backlinks",
+    "outlinks": "Outlinks",
+    "sharedTags": "Shared Tags",
+    "sendRelationsToContextBundle": "Send to AI Context Bundle ({count})",
+    "batchSelectedCount": "{count} selected (Local History checkpoint created before write)",
+    "batchEditField": "Set Field…",
+    "batchEditTag": "Edit Tags…",
+    "generateMoc": "Generate MOC Index",
+    "refactorAndMigrate": "Refactor & Migrate…",
+    "fieldKeyPlaceholder": "Frontmatter key (e.g. status)",
+    "fieldValuePlaceholder": "Value (e.g. published)",
+    "apply": "Apply",
+    "tagOperationLabel": "Tag operation",
+    "addTag": "Add tag",
+    "removeTag": "Remove tag",
+    "tagPlaceholder": "Tag name (without #)",
+    "selectAllRows": "Select all rows",
+    "columns": {
+      "title": "Title",
+      "status": "Status",
+      "tags": "Tags",
+      "todos": "Tasks",
+      "updated": "Updated"
+    },
+    "batchUpdateSummary": "Updated {modified} file(s), skipped {skipped}.",
+    "mocGeneratedMessage": "Generated MOC index {path} ({count} links).",
+    "groupBy": "Group by",
+    "emptyColumn": "Drop cards here",
+    "ganttConflicts": "{count} schedule conflict(s)",
+    "ganttZoomWeek": "Week",
+    "ganttZoomMonth": "Month",
+    "ganttEmptyHint": "Add start/due frontmatter dates to Markdown notes to render Gantt bars.",
+    "canvasSelectLabel": "Select .canvas file",
+    "noCanvasFiles": "No .canvas files",
+    "newCanvas": "New Canvas",
+    "addTextNode": "Text Card",
+    "addFileNode": "File Card",
+    "addGroupNode": "Group",
+    "canvasEmptyPrompt": "Create an open-standard .canvas board to arrange cards and links freely.",
+    "createBoardCanvas": "Create board.canvas",
+    "openDoc": "Open document",
+    "deleteNode": "Delete node",
+    "canvasRegionLabel": "Workspace Morph Canvas",
+    "batchRefactorSub": "Creates a mandatory atomic rollback snapshot before modifying files.",
+    "ruleWikilinkToMarkdown": "Convert Obsidian [[wikilink]] / ![[embed]] to standard relative links",
+    "ruleRenameFrontmatterKey": "Rename Frontmatter key across workspace",
+    "fromKeyPlaceholder": "From key",
+    "toKeyPlaceholder": "To key",
+    "ruleReplaceLinkPrefix": "Replace relative link path prefix",
+    "fromPrefixPlaceholder": "From prefix (e.g. ./old/)",
+    "toPrefixPlaceholder": "To prefix (e.g. ./new/)",
+    "previewSummary": "{changed} file(s) will change · {skippedEnc} encrypted skipped · {skippedRo} read-only skipped",
+    "refactorAppliedBanner": "Updated {modified} file(s) · Snapshot {id}",
+    "rollbackSnapshot": "Rollback Snapshot",
+    "previewChanges": "Preview Changes",
+    "executeRefactor": "Apply Refactor",
+    "rollbackSuccess": "Restored {count} file(s) cleanly.",
+    "portableBundleTitle": "Zero-Broken-Link Portable Project Bundle",
+    "portableBundleScope": "Packages {count} filtered document(s) with referenced local assets only.",
+    "bundleFormatZip": "Standard ZIP Archive (.zip)",
+    "bundleFormatDir": "Clean Portable Folder (directory copy)",
+    "bundleReady": "Portable bundle ready",
+    "bundleSkippedMeta": "Skipped remote URLs: {remote} · Skipped encrypted: {encrypted} · Missing links: {missing}",
+    "showInFolder": "Show in Folder",
+    "exportBundleAction": "Export Bundle…",
+    "workspaceSwitcherTitle": "Cross-Workspace Switcher",
+    "workspaceSwitcherPlaceholder": "Search recent workspaces, tabs, or saved views…",
+    "browseFolder": "Browse Folder…",
+    "noRecentWorkspaces": "No recent workspaces recorded yet.",
+    "toggleWorkspaceBookmark": "Toggle workspace bookmark",
+    "openInNewWindow": "Open in new window",
+    "workspaceSwitcherHints": "Enter: Switch current window · Cmd/Ctrl+Enter: New window · Esc: Close",
+    "commands": {
+      "workspaceSwitcher": "View: Open Cross-Workspace Switcher",
+      "focusFilter": "View: Focus Universal Filter Bar",
+      "morphTable": "View: Morph Workspace to Table",
+      "morphKanban": "View: Morph Workspace to Kanban",
+      "morphGantt": "View: Morph Workspace to Gantt",
+      "morphCanvas": "View: Morph Workspace to 2D Canvas",
+      "batchRefactor": "Workspace: Batch Refactor & Migrate…",
+      "exportPortableBundle": "Workspace: Export Portable Project Bundle…"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "Lokale Offline-OCR",
+    "offlineBadge": "100% Offline",
+    "close": "OCR schließen",
+    "copyText": "Text kopieren",
+    "copied": "Kopiert",
+    "insertMarkdown": "Als Markdown einfügen"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "Mosaik",
+      "rect": "Rahmen",
+      "arrow": "Pfeil",
+      "undo": "Rückgängig",
+      "clear": "Leeren",
+      "applyAndWriteBack": "Anwenden & zurückschreiben",
+      "saving": "Speichern...",
+      "revertBackup": "Backup wiederherstellen",
+      "readOnlyDisabled": "Schreibgeschützt"
+    }
+  },
+  "inlineReview": {
+    "title": "Inline Change Review",
+    "baselineLabel": "Compare baseline",
+    "baselines": {
+      "preAi": "Before AI Rewrite",
+      "gitHead": "Git HEAD",
+      "historySnapshot": "Saved Snapshot",
+      "externalFile": "External File"
+    },
+    "lockAlertPill": "Locked ({count})",
+    "conflictPill": "Conflicts ({count})",
+    "semanticToggle": "Semantic Diff",
+    "followEdit": "Follow Edit",
+    "hunksBtn": "Hunks ({count})",
+    "verifyResolved": "Verify & Clear ({count})",
+    "commentsBtn": "Comments",
+    "close": "Close Review Bar",
+    "readOnlyGuard": "Read-Only (BL-058)",
+    "storageModeLabel": "Storage",
+    "hunksEmpty": "No pending hunks against the active baseline.",
+    "accept": "Accept",
+    "reject": "Reject",
+    "mergeEmpty": "No unresolved 3-way merge conflicts.",
+    "locksClean": "All locked regions are intact.",
+    "locksWarning": "Locked regions were modified externally.",
+    "restoreLocks": "Restore Locked Regions",
+    "timeTravelEmpty": "No section history snapshots available.",
+    "timeTravelStep": "Snapshot {current} / {total}",
+    "restoreSection": "Restore Section",
+    "tabs": {
+      "summary": "Summary",
+      "hunks": "Hunks",
+      "merge": "3-Way Merge",
+      "locks": "Locked Guard",
+      "timeTravel": "History",
+      "signoff": "Seal & Bundle"
+    },
+    "summary": {
+      "hunkCount": "Hunks: {count}",
+      "movedSections": "Moved Sections: {count}",
+      "renamedHeadings": "Renamed: {count}",
+      "tableCells": "Table Cells: {count}",
+      "suppressedNoise": "Suppressed Noise Lines: {count}",
+      "noHeadings": "No headings touched in this diff."
+    },
+    "merge": {
+      "keepMine": "Keep Mine",
+      "acceptTheirs": "Accept External",
+      "keepBoth": "Keep Both"
+    },
+    "signoff": {
+      "valid": "Signed Valid",
+      "drifted": "Drifted",
+      "unsigned": "Unsigned",
+      "blocked": "Encrypted Blocked",
+      "encryptedBlocked": "Encrypted documents (BL-075) cannot issue plaintext seals or export review bundles.",
+      "reviewerPlaceholder": "Reviewer name",
+      "notePlaceholder": "Optional signoff note",
+      "sealBtn": "Clear & Issue Seal",
+      "copyReceipt": "Copy Receipt"
+    },
+    "bundle": {
+      "exportBtn": "Export .inkiva-review.json"
     }
   }
 }

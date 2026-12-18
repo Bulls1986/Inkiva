@@ -901,6 +901,24 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
+    id: 'view.live-links',
+    execute: async() => {
+      bus.emit('live-links:toggle-panel')
+    }
+  },
+  {
+    id: 'view.prompt-runner',
+    execute: async() => {
+      bus.emit('live-links:toggle-prompt-runner')
+    }
+  },
+  {
+    id: 'view.whiteboard-draw',
+    execute: async() => {
+      bus.emit('live-links:open-whiteboard')
+    }
+  },
+  {
     id: 'view.pin-outline-right',
     execute: async() => {
       bus.emit('view:toggle-layout-entry', 'pinOutlineRight')
@@ -922,6 +940,12 @@ const commands: CommandDescriptor[] = [
     id: 'view.multi-chapter-read',
     execute: async() => {
       bus.emit('outline-studio:toggle-multi-read')
+    }
+  },
+  {
+    id: 'view.inline-review',
+    execute: async() => {
+      bus.emit('inline-review:toggle')
     }
   },
   {
@@ -970,6 +994,60 @@ const commands: CommandDescriptor[] = [
     id: 'view.navigate-forward',
     execute: async() => {
       bus.emit('view:navigate-forward')
+    }
+  },
+  {
+    id: 'view.workspace-switcher',
+    execute: async() => {
+      bus.emit('viewMorph:open-switcher')
+    }
+  },
+  {
+    id: 'view.focus-universal-filter',
+    execute: async() => {
+      bus.emit('viewMorph:focus-filter')
+    }
+  },
+  {
+    id: 'view.morph-table',
+    execute: async() => {
+      const { useViewMorphStore } = await import('@/store/viewMorph')
+      useViewMorphStore().setViewMode('table')
+    }
+  },
+  {
+    id: 'view.morph-kanban',
+    execute: async() => {
+      const { useViewMorphStore } = await import('@/store/viewMorph')
+      useViewMorphStore().setViewMode('kanban')
+    }
+  },
+  {
+    id: 'view.morph-gantt',
+    execute: async() => {
+      const { useViewMorphStore } = await import('@/store/viewMorph')
+      useViewMorphStore().setViewMode('gantt')
+    }
+  },
+  {
+    id: 'view.morph-canvas',
+    execute: async() => {
+      const { useViewMorphStore } = await import('@/store/viewMorph')
+      useViewMorphStore().setViewMode('canvas')
+    }
+  },
+  {
+    id: 'view.batch-refactor',
+    execute: async() => {
+      const { useViewMorphStore } = await import('@/store/viewMorph')
+      useViewMorphStore().batchRefactorOpen = true
+    }
+  },
+  {
+    id: 'view.export-portable-bundle',
+    execute: async() => {
+      const { useViewMorphStore } = await import('@/store/viewMorph')
+      useViewMorphStore().portableBundleOpen = true
     }
   },
 

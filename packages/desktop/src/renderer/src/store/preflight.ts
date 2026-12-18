@@ -157,6 +157,7 @@ export const usePreflightStore = defineStore('preflight', () => {
   }
 
   async function openAndRun(): Promise<void> {
+    bus.emit('review-annotations:close-panel')
     if (styleLinterStore.enabled) {
       styleLinterStore.runCheckNow()
     }

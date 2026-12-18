@@ -20,6 +20,7 @@
       >
         <recovery-center />
         <multi-chapter-read-bar v-if="hasCurrentFile && init && outlineMultiReadOpen" />
+        <inline-review-bar v-if="hasCurrentFile && init && inlineReviewBarOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
           band. Keeping the tab strip inside the editor column preserves the
@@ -38,9 +39,14 @@
           v-if="!init"
           class="editor-placeholder"
         />
-        <recent v-if="!hasCurrentFile && init" />
+        <view-morph-sticky-bar v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
+        <recent
+          v-if="!hasCurrentFile && init"
+          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
+        />
         <editor-with-tabs
           v-if="hasCurrentFile && init"
+          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
@@ -48,7 +54,9 @@
           :text-direction="textDirection"
           :platform="platform"
         />
-        <review-annotation-overlay v-if="hasCurrentFile && init" />
+        <view-morph-canvas v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
+        <relation-vein-bar v-if="hasCurrentFile && init && projectTree && !viewMorphStore.isMainCanvasMode" />
+        <review-annotation-overlay v-if="hasCurrentFile && init && !viewMorphStore.isMainCanvasMode" />
       </div>
 
       <review-annotation-panel v-if="init && reviewPanelOpen" />
@@ -113,8 +121,12 @@
       v-if="showContextBundleDrawer"
       :visible="showContextBundleDrawer"
       :active-relative-path="activeContextRelativePath"
-      @close="showContextBundleDrawer = false"
+      :preselected-paths="contextBundlePreselectedPaths"
+      @close="closeContextBundleDrawer"
     />
+    <batch-refactor-dialog v-if="viewMorphStore.batchRefactorOpen" />
+    <portable-bundle-dialog v-if="viewMorphStore.portableBundleOpen" />
+    <workspace-switcher-dialog v-if="viewMorphStore.workspaceSwitcherOpen" />
     <slideshow-overlay
       v-if="slideshowVisible && editorStore.currentFile"
       :markdown="editorStore.currentFile.markdown"
@@ -135,6 +147,10 @@
     <outline-intelligence-drawer v-if="init && outlineIntelligenceOpen" />
     <outline-corkboard-modal v-if="init && outlineCorkboardOpen" />
     <delivery-hub-modal v-if="init && outlineDeliveryOpen" />
+    <prompt-runner-drawer v-if="init && liveLinksPromptOpen" />
+    <pdf-split-pane-drawer v-if="init && liveLinksPdfSplitOpen" />
+    <live-link-card-overlay v-if="hasCurrentFile && init && (liveLinksHasTargets || liveLinksHasPromptVars || liveLinksPanelOpen)" />
+    <live-whiteboard-modal v-if="init && liveLinksWhiteboardOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -182,8 +198,11 @@ import { useAgentsLintStore } from '@/store/agentsLint'
 import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
 import { useOutlineStudioStore } from '@/store/outlineStudio'
+import { useLiveLinksStore } from '@/store/liveLinks'
+import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
+import { useViewMorphStore } from '@/store/viewMorph'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -205,6 +224,19 @@ const MultiChapterReadBar = defineAsyncComponent(() => import('@/components/outl
 const OutlineIntelligenceDrawer = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineIntelligenceDrawer.vue'))
 const OutlineCorkboardModal = defineAsyncComponent(() => import('@/components/outlineStudio/OutlineCorkboardModal.vue'))
 const DeliveryHubModal = defineAsyncComponent(() => import('@/components/outlineStudio/DeliveryHubModal.vue'))
+const LiveLinkCardOverlay = defineAsyncComponent(() => import('@/components/liveLinks/LiveLinkCardOverlay.vue'))
+const PromptRunnerDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PromptRunnerDrawer.vue'))
+const PdfSplitPaneDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PdfSplitPaneDrawer.vue'))
+const LiveWhiteboardModal = defineAsyncComponent(() => import('@/components/liveLinks/LiveWhiteboardModal.vue'))
+const InlineReviewBar = defineAsyncComponent(
+  () => import('@/components/inlineReview/InlineReviewBar.vue')
+)
+const ViewMorphStickyBar = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphStickyBar.vue'))
+const ViewMorphCanvas = defineAsyncComponent(() => import('@/components/viewMorph/ViewMorphCanvas.vue'))
+const RelationVeinBar = defineAsyncComponent(() => import('@/components/viewMorph/RelationVeinBar.vue'))
+const BatchRefactorDialog = defineAsyncComponent(() => import('@/components/viewMorph/BatchRefactorDialog.vue'))
+const PortableBundleDialog = defineAsyncComponent(() => import('@/components/viewMorph/PortableBundleDialog.vue'))
+const WorkspaceSwitcherDialog = defineAsyncComponent(() => import('@/components/viewMorph/WorkspaceSwitcherDialog.vue'))
 const WebClipperDialog = defineAsyncComponent(() => import('@/components/webClipper/WebClipperDialog.vue'))
 const CommandPalette = defineAsyncComponent(() => import('@/components/commandPalette/index.vue'))
 const ExportSettingDialog = defineAsyncComponent(
@@ -420,6 +452,18 @@ const handleEncryptionSubmit = async (payload: {
 }
 
 const showContextBundleDrawer = ref(false)
+const contextBundlePreselectedPaths = ref<string[] | undefined>(undefined)
+const closeContextBundleDrawer = (): void => {
+  showContextBundleDrawer.value = false
+  contextBundlePreselectedPaths.value = undefined
+}
+const handleOpenContextBundleWithPaths = (payload: { paths: string[] }): void => {
+  contextBundlePreselectedPaths.value = Array.isArray(payload?.paths) ? payload.paths : undefined
+  showContextBundleDrawer.value = true
+}
+const handleOpenWorkspaceSwitcher = (): void => {
+  viewMorphStore.openWorkspaceSwitcher().catch(() => undefined)
+}
 let disposeDocumentExportProgress: (() => void) | null = null
 
 const { t } = useI18n()
@@ -440,6 +484,7 @@ const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
 const linkRefactorStore = useLinkRefactorStore()
 const publishCopyStore = usePublishCopyStore()
+const viewMorphStore = useViewMorphStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const outlineStudioStore = useOutlineStudioStore()
@@ -459,8 +504,35 @@ const handleToggleMultiRead = (): void => {
 const handleOpenDeliveryHub = (): void => {
   outlineStudioStore.openDeliveryHub('article')
 }
+const liveLinksStore = useLiveLinksStore()
+const liveLinksHasTargets = computed(() => liveLinksStore.hasEngine2Targets)
+const liveLinksHasPromptVars = computed(() => liveLinksStore.hasPromptVariables)
+const liveLinksPanelOpen = computed(() => liveLinksStore.livePanelOpen)
+const liveLinksPromptOpen = computed(() => liveLinksStore.promptRunnerOpen)
+const liveLinksPdfSplitOpen = computed(() => liveLinksStore.pdfSplitOpen)
+const liveLinksWhiteboardOpen = computed(() => liveLinksStore.whiteboardModalOpen)
+const handleToggleLiveLinksPanel = (): void => {
+  liveLinksStore.toggleLivePanel()
+}
+const handleTogglePromptRunner = (): void => {
+  liveLinksStore.togglePromptRunner()
+}
+const handleOpenLiveWhiteboard = (): void => {
+  liveLinksStore.openWhiteboard()
+}
 const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
+}
+const inlineReviewStore = useInlineReviewStore()
+const inlineReviewBarOpen = computed(() => inlineReviewStore.reviewBarOpen)
+const handleToggleInlineReview = (): void => {
+  if (inlineReviewStore.reviewBarOpen) {
+    inlineReviewStore.closeReviewBar()
+  } else {
+    inlineReviewStore.openReviewBar({
+      currentMarkdown: editorStore.currentFile?.markdown ?? ''
+    })
+  }
 }
 const handleOpenStyleLinter = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
@@ -895,6 +967,7 @@ onMounted(async () => {
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
   bus.on('open-preflight', handleOpenPreflight)
+  bus.on('inline-review:toggle', handleToggleInlineReview)
   bus.on('open-style-linter', handleOpenStyleLinter)
   bus.on('open-publish-copy', handleOpenPublishCopy)
   bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
@@ -902,6 +975,11 @@ onMounted(async () => {
   bus.on('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
   bus.on('outline-studio:toggle-multi-read', handleToggleMultiRead)
   bus.on('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
+  bus.on('live-links:toggle-panel', handleToggleLiveLinksPanel)
+  bus.on('live-links:toggle-prompt-runner', handleTogglePromptRunner)
+  bus.on('live-links:open-whiteboard', handleOpenLiveWhiteboard)
+  bus.on('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
+  bus.on('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -925,6 +1003,7 @@ onBeforeUnmount(() => {
   agentsLintStore.dispose()
   publishCopyStore.disposeKernelPlugin()
   outlineStudioStore.disposeKernelServices()
+  liveLinksStore.disposeKernelService()
   documentIntelligenceStore.STOP()
   gitStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
@@ -933,6 +1012,7 @@ onBeforeUnmount(() => {
   bus.off('encryption:open-modal', openEncryptionModal)
   bus.off('encryption:lock-now', handleEncryptionLockNow)
   bus.off('open-preflight', handleOpenPreflight)
+  bus.off('inline-review:toggle', handleToggleInlineReview)
   bus.off('open-style-linter', handleOpenStyleLinter)
   bus.off('open-publish-copy', handleOpenPublishCopy)
   bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
@@ -940,6 +1020,11 @@ onBeforeUnmount(() => {
   bus.off('outline-studio:toggle-intelligence', handleToggleOutlineIntelligence)
   bus.off('outline-studio:toggle-multi-read', handleToggleMultiRead)
   bus.off('outline-studio:open-delivery-hub', handleOpenDeliveryHub)
+  bus.off('live-links:toggle-panel', handleToggleLiveLinksPanel)
+  bus.off('live-links:toggle-prompt-runner', handleTogglePromptRunner)
+  bus.off('live-links:open-whiteboard', handleOpenLiveWhiteboard)
+  bus.off('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
+  bus.off('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)
