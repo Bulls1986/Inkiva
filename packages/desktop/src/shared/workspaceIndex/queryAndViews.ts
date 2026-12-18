@@ -243,33 +243,92 @@ export function buildWorkspaceKanbanColumns(
   return Array.from(grouped.entries()).map(([key, items]) => ({ key, items }))
 }
 
-export function extractWorkspaceRelations(
-  entries: readonly WorkspaceIndexEntry[],
+export interface WorkspaceRelationIndex {
+  entriesCount: number
+  byPath: Map<string, WorkspaceIndexEntry>
+  backlinksByTarget: Map<string, WorkspaceRelationItem[]>
+  entriesByTag: Map<string, WorkspaceIndexEntry[]>
+}
+
+const relationIndexCache = new WeakMap<readonly WorkspaceIndexEntry[], WorkspaceRelationIndex>()
+
+/**
+ * Builds inverted relation maps (`backlinksByTarget` and `entriesByTag`) once per snapshot
+ * so backlinks and shared-tag lookups run in O(1) / O(k) instead of scanning all N entries.
+ */
+export function buildWorkspaceRelationIndex(
+  entries: readonly WorkspaceIndexEntry[]
+): WorkspaceRelationIndex {
+  const byPath = new Map<string, WorkspaceIndexEntry>()
+  const backlinksByTarget = new Map<string, WorkspaceRelationItem[]>()
+  const entriesByTag = new Map<string, WorkspaceIndexEntry[]>()
+
+  for (const entry of entries) {
+    byPath.set(entry.relativePath, entry)
+
+    if (entry.outlinks.length > 0) {
+      const seenOutlinks = new Set<string>()
+      const item: WorkspaceRelationItem = { relativePath: entry.relativePath, title: entry.title }
+      for (const outPath of entry.outlinks) {
+        if (seenOutlinks.has(outPath)) continue
+        seenOutlinks.add(outPath)
+        let list = backlinksByTarget.get(outPath)
+        if (!list) {
+          list = []
+          backlinksByTarget.set(outPath, list)
+        }
+        list.push(item)
+      }
+    }
+
+    if (entry.tags.length > 0) {
+      const seenTags = new Set<string>()
+      for (const rawTag of entry.tags) {
+        const lower = rawTag.toLowerCase()
+        if (seenTags.has(lower)) continue
+        seenTags.add(lower)
+        let list = entriesByTag.get(lower)
+        if (!list) {
+          list = []
+          entriesByTag.set(lower, list)
+        }
+        list.push(entry)
+      }
+    }
+  }
+
+  return {
+    entriesCount: entries.length,
+    byPath,
+    backlinksByTarget,
+    entriesByTag
+  }
+}
+
+export function extractWorkspaceRelationsFromIndex(
+  index: WorkspaceRelationIndex,
   targetRelativePath: string
 ): WorkspaceRelationContext {
   const normalizedTarget = targetRelativePath.replace(/\\/g, '/')
-  const byPath = new Map<string, WorkspaceIndexEntry>()
-  for (const entry of entries) {
-    byPath.set(entry.relativePath, entry)
-  }
-
-  const targetEntry = byPath.get(normalizedTarget)
+  const targetEntry = index.byPath.get(normalizedTarget)
   const outlinks: WorkspaceRelationItem[] = []
   const backlinks: WorkspaceRelationItem[] = []
 
   if (targetEntry) {
     for (const outPath of targetEntry.outlinks) {
-      const resolved = byPath.get(outPath)
+      const resolved = index.byPath.get(outPath)
       if (resolved) {
         outlinks.push({ relativePath: resolved.relativePath, title: resolved.title })
       }
     }
   }
 
-  for (const entry of entries) {
-    if (entry.relativePath === normalizedTarget) continue
-    if (entry.outlinks.includes(normalizedTarget)) {
-      backlinks.push({ relativePath: entry.relativePath, title: entry.title })
+  const rawBacklinks = index.backlinksByTarget.get(normalizedTarget)
+  if (rawBacklinks) {
+    for (const b of rawBacklinks) {
+      if (b.relativePath !== normalizedTarget) {
+        backlinks.push(b)
+      }
     }
   }
 
@@ -280,8 +339,17 @@ export function extractWorkspaceRelations(
 
   const sharedTagDocs: WorkspaceSharedTagRelation[] = []
   if (targetTags.size > 0) {
-    for (const entry of entries) {
-      if (entry.relativePath === normalizedTarget) continue
+    const candidates = new Set<WorkspaceIndexEntry>()
+    for (const lowerTag of targetTags.keys()) {
+      const taggedEntries = index.entriesByTag.get(lowerTag)
+      if (!taggedEntries) continue
+      for (const candidate of taggedEntries) {
+        if (candidate.relativePath !== normalizedTarget) {
+          candidates.add(candidate)
+        }
+      }
+    }
+    for (const entry of candidates) {
       const shared = entry.tags.filter((t) => targetTags.has(t.toLowerCase()))
       if (shared.length > 0) {
         sharedTagDocs.push({
@@ -319,4 +387,22 @@ export function extractWorkspaceRelations(
     sharedTagDocs,
     aiContextSummary: summaryLines.join('\n')
   }
+}
+
+export function extractWorkspaceRelations(
+  entries: readonly WorkspaceIndexEntry[],
+  targetRelativePath: string,
+  prebuiltIndex?: WorkspaceRelationIndex
+): WorkspaceRelationContext {
+  let index = prebuiltIndex
+  if (!index) {
+    const cached = relationIndexCache.get(entries)
+    if (cached && cached.entriesCount === entries.length) {
+      index = cached
+    } else {
+      index = buildWorkspaceRelationIndex(entries)
+      relationIndexCache.set(entries, index)
+    }
+  }
+  return extractWorkspaceRelationsFromIndex(index, targetRelativePath)
 }

@@ -554,6 +554,8 @@ import { exportStyledHTML, type HeaderFooterPart } from '@/util/exportHtml'
 import { applyCursor, isIndexCursor } from '@/util/cursor'
 import {
   buildHeadingRecords,
+  collectTouchedCollapseKeys,
+  mergeRestoredCollapseStates,
   resolveCollapseRestore
 } from '@/services/collapseRestore'
 import bus, { type BusEvents } from '@/bus'
@@ -2369,20 +2371,8 @@ const restoreCollapseFromDisk = async (
   // snapshots could not tell that apart from the document's initial state.
   const userTouched = userTouchedKeys(documentId)
   if (collapsedKeys.length > 0 || userTouched.size > 0) {
-    const collapsed = new Set(collapsedKeys)
-    // Restoring is a UI-only transaction: the engine event must not persist it,
-    // otherwise a programmatic change would overwrite the record it came from.
     applyCollapseProgrammatically(
-      currentRecords.map((item) => ({
-        key: item.key,
-        level: item.level,
-        collapsed: userTouched.has(item.key)
-          ? currentState.find((entry: IHeadingCollapseState) => entry.key === item.key)?.collapsed === true
-          : collapsed.has(item.key),
-        collapsible:
-          currentState.find((entry: IHeadingCollapseState) => entry.key === item.key)
-            ?.collapsible ?? true
-      }))
+      mergeRestoredCollapseStates(currentRecords, currentState, collapsedKeys, userTouched)
     )
   }
   // One prune per restore transaction. It is derived from the snapshot this
@@ -7294,10 +7284,7 @@ onMounted(() => {
             if (entry.collapsed) { touched.add(entry.key) }
           }
         }
-        for (const entry of state) {
-          const before = previousState.find((item: IHeadingCollapseState) => item.key === entry.key)
-          if (before && before.collapsed !== entry.collapsed) { touched.add(entry.key) }
-        }
+        collectTouchedCollapseKeys(previousState, state, touched)
         headingCollapseByDocument.set(userId, state)
       }
       const pathname = currentFile.value?.pathname

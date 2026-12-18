@@ -220,6 +220,35 @@ export const restoreLockedRegions = (
 }
 
 /**
+ * Maps changed line numbers onto sorted markdown headings in O(C log H) via binary search.
+ */
+export const resolveTouchedHeadings = (
+  changedCurrentLines: readonly number[],
+  headings: readonly TouchedHeadingSummary[]
+): TouchedHeadingSummary[] => {
+  if (changedCurrentLines.length === 0 || headings.length === 0) return []
+  const touchedMap = new Map<number, TouchedHeadingSummary>()
+  for (const lineNo of changedCurrentLines) {
+    let lo = 0
+    let hi = headings.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (headings[mid]!.line <= lineNo) {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    const idx = lo - 1
+    if (idx >= 0) {
+      const owner = headings[idx]!
+      touchedMap.set(owner.line, owner)
+    }
+  }
+  return Array.from(touchedMap.values()).sort((a, b) => a.line - b.line)
+}
+
+/**
  * BL-103: 100% offline zero-network change summary card statistics
  * (`+N / -M`, touched heading list, task additions/removals, and locked violations).
  */
@@ -245,18 +274,7 @@ export const computeLocalChangeSummary = (
     }
   }
 
-  const touchedMap = new Map<number, TouchedHeadingSummary>()
-  for (const lineNo of changedCurrentLines) {
-    let owner: TouchedHeadingSummary | null = null
-    for (const h of headings) {
-      if (h.line <= lineNo) owner = h
-      else break
-    }
-    if (owner) {
-      touchedMap.set(owner.line, owner)
-    }
-  }
-
+  const touchedHeadings = resolveTouchedHeadings(changedCurrentLines, headings)
   const violations = detectLockedRegionViolations(baseMarkdown, currentMarkdown)
 
   return {
@@ -264,7 +282,7 @@ export const computeLocalChangeSummary = (
     removedLines: diff.removedLines,
     netLines: diff.addedLines - diff.removedLines,
     hunkCount: diff.hunks.length,
-    touchedHeadings: Array.from(touchedMap.values()).sort((a, b) => a.line - b.line),
+    touchedHeadings,
     taskItemsAdded,
     taskItemsRemoved,
     lockedViolationCount: violations.length,

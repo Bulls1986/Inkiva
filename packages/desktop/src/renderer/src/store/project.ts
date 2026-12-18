@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { addFile, unlinkFile, addDirectory, unlinkDirectory, resortTree, updateFileMtime, pruneHiddenNodes } from './treeCtrl'
+import { addFile, unlinkFile, addDirectory, unlinkDirectory, resortTree, updateFileMtime, pruneHiddenNodes, beginTreeBatch, endTreeBatch } from './treeCtrl'
 import { isHiddenTreeItem } from '../components/sideBar/hiddenFiles'
 import { usePreferencesStore } from './preferences'
 import bus from '../bus'
@@ -99,12 +99,26 @@ export const useProjectStore = defineStore('project', () => {
 
   const preferencesStore = usePreferencesStore()
   const projectTreeEventBatcher = new ProjectTreeEventBatcher<PendingEvent>({
+    onBeforeFlush: () => {
+      if (projectTree.value) {
+        beginTreeBatch(projectTree.value)
+      }
+    },
     process: (event) => {
       if (!projectTree.value) {
         pendingTreeEvents.value.push(event)
         return
       }
       _processTreeEvent(event.type, event.change)
+    },
+    onAfterFlush: () => {
+      if (projectTree.value) {
+        endTreeBatch(
+          projectTree.value,
+          String(preferencesStore.fileSortBy),
+          String(preferencesStore.fileSortOrder)
+        )
+      }
     },
     onError: (error) => {
       if (window.electron?.process?.env?.NODE_ENV === 'development') {
