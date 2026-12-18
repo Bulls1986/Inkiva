@@ -35,8 +35,8 @@ test.describe('V06-03 / Ctrl+K workspace Markdown link completion', () => {
       const selectLabel = async(): Promise<void> => {
         const paragraph = page.locator('.mu-paragraph-content').first()
         await paragraph.click()
-        await page.keyboard.press('Home')
-        await page.keyboard.press('Shift+End')
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowRight' : 'Shift+End')
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
         await expect(page.locator('.ag-link-completion-dialog')).toBeVisible()
       }

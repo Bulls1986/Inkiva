@@ -264,6 +264,8 @@ describe('Wave 10E BL-132 Track B UI & Onboarding Discovery', () => {
     expect(appVue).toContain('!onboardingStore.sandboxActive')
     expect(appVue).toContain('clearMarkdownHintTimer')
     expect(appVue).toContain('canTriggerMarkdownHints')
+    expect(appVue).toMatch(/handleOnboardingKeydown[\s\S]*if\s*\(\s*e\.defaultPrevented\s*\)\s*return/)
+    expect(appVue).toContain('.el-dialog, .el-overlay-dialog, [role="dialog"], [aria-modal="true"]')
 
     // Zero top-level runtime imports of heavy Track A modules in store
     expect(storeTs).not.toMatch(/^import (?!type ).*from '@shared\/onboardingDiscovery\/sandboxWorkspace'/m)

@@ -840,7 +840,14 @@ const handleOnboardingTriggerHint = (hintId: ContextualHintId): void => {
 const handleOnboardingScreenshotCaptured = (): void => {
   onboardingStore.triggerHint('hint-image-redact-ocr')
 }
+const hasVisibleModalOverlay = (): boolean =>
+  Array.from(document.querySelectorAll('.el-overlay')).some((overlay) => {
+    const style = window.getComputedStyle(overlay)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
+
 const handleOnboardingKeydown = (e: KeyboardEvent): void => {
+  if (e.defaultPrevented) return
   const mod = e.metaKey || e.ctrlKey
   if (!mod || e.altKey) return
   if (e.key === '?' || (e.shiftKey && e.key === '/')) {
@@ -850,6 +857,14 @@ const handleOnboardingKeydown = (e: KeyboardEvent): void => {
   }
   if (!e.shiftKey && e.key.toLowerCase() === 'k') {
     const activeEl = document.activeElement as HTMLElement | null
+    if (
+      onboardingStore.cheatsheetOpen ||
+      onboardingStore.whatsNewOpen ||
+      activeEl?.closest('.el-dialog, .el-overlay-dialog, [role="dialog"], [aria-modal="true"]') ||
+      hasVisibleModalOverlay()
+    ) {
+      return
+    }
     const inEditor = Boolean(activeEl?.closest('.editor-component, .cm-editor'))
     if (!hasCurrentFile.value || onboardingStore.sandboxActive || viewMorphStore.isMainCanvasMode || !inEditor) {
       e.preventDefault()
