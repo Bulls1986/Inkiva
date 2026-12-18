@@ -69,9 +69,11 @@ export const t = (key: string, ...args: unknown[]): string => {
 // Cache in-flight translation loads so that concurrent setLanguage() calls
 // don't fire duplicate IPCs for the same locale.
 const inflightLoads = new Map<string, Promise<Record<string, unknown> | undefined>>()
+let setLanguageSequence = 0
 
 export const setLanguage = async(locale: string): Promise<void> => {
   if (!locale) return
+  const sequence = ++setLanguageSequence
   const globalI18n = i18n.global
   if (!globalI18n.availableLocales.includes(locale)) {
     let pending = inflightLoads.get(locale)
@@ -89,6 +91,7 @@ export const setLanguage = async(locale: string): Promise<void> => {
       console.log(`🌐 Loaded and set new locale: ${locale}`)
     }
   }
+  if (sequence !== setLanguageSequence) return
   globalI18n.locale.value = locale
 }
 
@@ -103,15 +106,23 @@ export default i18n
 
 // Listen for language changes
 if (window.electron && window.electron.ipcRenderer) {
-  window.electron.ipcRenderer.on('language-changed', (_event, newLocale) => {
-    setLanguage(newLocale)
-    bus.emit('language-changed', newLocale)
+  let latestLocaleRequestId = 0
+
+  const handleLocaleIpc = async(locale: string): Promise<void> => {
+    if (!locale) return
+    const requestId = ++latestLocaleRequestId
+    await setLanguage(locale)
+    if (requestId !== latestLocaleRequestId || getCurrentLanguage() !== locale) return
+    bus.emit('language-changed', locale)
+  }
+
+  window.electron.ipcRenderer.on('language-changed', async(_event, newLocale) => {
+    await handleLocaleIpc(newLocale)
   })
 
   // Request the current language setting at startup
   window.electron.ipcRenderer.send('mt::get-current-language')
-  window.electron.ipcRenderer.on('mt::current-language', (_event, language) => {
-    setLanguage(language)
-    bus.emit('language-changed', language)
+  window.electron.ipcRenderer.on('mt::current-language', async(_event, language) => {
+    await handleLocaleIpc(language)
   })
 }

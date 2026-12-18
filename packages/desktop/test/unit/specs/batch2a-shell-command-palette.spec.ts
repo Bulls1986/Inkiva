@@ -272,7 +272,11 @@ describe('Batch 2 PR 2A: Sidebar 5->3, Minimal Welcome, and Command Palette Shri
     expect(matchCommandQuery({ label: '重排脚注编号', englishAlias: 'Renumber Footnotes', id: 'edit.renumber-footnotes' }, 'cp')).toBe(true)
 
     const { default: bus } = await import('@/bus')
-    const { getCommandCategoryId, getEnglishCommandDescriptionById } = await import('@/commands/descriptions')
+    const {
+      getCommandCategoryId,
+      getCommandTranslationKeyById,
+      getEnglishCommandDescriptionById
+    } = await import('@/commands/descriptions')
     const rootCommandRef = ref({
       id: '#',
       subcommands: [
@@ -295,7 +299,11 @@ describe('Batch 2 PR 2A: Sidebar 5->3, Minimal Welcome, and Command Palette Shri
           UPDATE_ACTIVE_TOC: vi.fn()
         })
       },
-      '@/commands/descriptions': { getCommandCategoryId, getEnglishCommandDescriptionById },
+      '@/commands/descriptions': {
+        getCommandCategoryId,
+        getCommandTranslationKeyById,
+        getEnglishCommandDescriptionById
+      },
       '@/commands/searchMatcher': { matchCommandQuery },
       '@element-plus/icons-vue': { Search: { template: '<span />' } },
       'electron-log': { __esModule: true, default: { error: vi.fn() } },
@@ -361,6 +369,146 @@ describe('Batch 2 PR 2A: Sidebar 5->3, Minimal Welcome, and Command Palette Shri
       )
     } finally {
       bus.off('navigate-document-line', navSpy)
+      app.unmount()
+    }
+  })
+
+  it('awaits async setLanguage("zh-CN") before emitting language-changed on cold start and reactively translates displayLabel', async() => {
+    vi.resetModules()
+
+    const ipcListeners = new Map<string, Array<(...args: unknown[]) => unknown>>()
+    const zhDeferred: { resolve?: (val: Record<string, unknown>) => void } = {}
+    const zhLoadPromise = new Promise<Record<string, unknown>>((resolve) => {
+      zhDeferred.resolve = resolve
+    })
+
+    Object.assign(window, {
+      i18nUtils: {
+        loadTranslations: vi.fn((loc: string) => (loc === 'zh-CN' ? zhLoadPromise : Promise.resolve(enLocale)))
+      },
+      electron: {
+        ipcRenderer: {
+          send: vi.fn(),
+          on: vi.fn((channel: string, cb: (...args: unknown[]) => unknown) => {
+            const list = ipcListeners.get(channel) ?? []
+            list.push(cb)
+            ipcListeners.set(channel, list)
+          })
+        }
+      }
+    })
+
+    const [{ getCurrentLanguage }, { useCommandCenterStore }, { default: bus }] = await Promise.all([
+      import('@/i18n'),
+      import('@/store/commandCenter'),
+      import('@/bus')
+    ])
+
+    const store = useCommandCenterStore()
+    await store.LISTEN_COMMAND_CENTER_BUS()
+
+    const startupListeners = ipcListeners.get('mt::current-language') ?? []
+    expect(startupListeners.length).toBeGreaterThan(0)
+    for (const listener of startupListeners) {
+      listener({}, 'zh-CN')
+    }
+
+    // Resolve async zh-CN translation bundle after startup IPC arrived
+    zhDeferred.resolve?.(zhCN as unknown as Record<string, unknown>)
+    await Promise.resolve()
+    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(getCurrentLanguage()).toBe('zh-CN')
+    const englishOnlyRe = /^[A-Za-z0-9\s.,:;!?'"()/_+\-…&]+$/
+    const saveCmd = store.rootCommand.subcommands.find((c) => c.id === 'file.save')
+    expect(saveCmd?.description).toBe(zhCN.commands.file.save)
+    for (const cmd of store.rootCommand.subcommands) {
+      expect(cmd.description, `cold-start command ${cmd.id} fell back to English: ${cmd.description}`).not.toMatch(englishOnlyRe)
+    }
+
+    // Verify language-changed IPC listener also awaits async setLanguage before emitting bus event
+    const langChangedListeners = ipcListeners.get('language-changed') ?? []
+    expect(langChangedListeners.length).toBeGreaterThan(0)
+    for (const listener of langChangedListeners) {
+      await listener({}, 'en')
+    }
+    expect(getCurrentLanguage()).toBe('en')
+    expect(store.rootCommand.subcommands.find((c) => c.id === 'file.save')?.description).toBe(enLocale.commands.file.save)
+    for (const listener of langChangedListeners) {
+      await listener({}, 'zh-CN')
+    }
+    expect(getCurrentLanguage()).toBe('zh-CN')
+    expect(store.rootCommand.subcommands.find((c) => c.id === 'file.save')?.description).toBe(zhCN.commands.file.save)
+
+    // Also verify reactive fallback in commandPalette displayLabel even if rootCommand carries stale English descriptions
+    const { getCommandCategoryId, getEnglishCommandDescriptionById } = await import('@/commands/descriptions')
+    const descriptionsMod = await import('@/commands/descriptions')
+    const localeRef = ref('en')
+    const reactiveT = (key: string): string => {
+      const dict = localeRef.value.startsWith('zh') ? zhCN : enLocale
+      const raw = key.split('.').reduce<unknown>((acc, seg) => (
+        acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[seg] : undefined
+      ), dict)
+      return typeof raw === 'string' ? raw : key
+    }
+
+    const PaletteComp = compileSfcModule('components/commandPalette/index.vue', {
+      vue: vueRuntime,
+      '@/store/commandCenter': {
+        useCommandCenterStore: () => vueRuntime.reactive({
+          rootCommand: ref({
+            id: '#',
+            subcommands: [
+              { id: 'file.save', description: 'Save', execute: vi.fn() },
+              { id: 'view.source-code-mode', description: 'Source Code Mode', execute: vi.fn() }
+            ]
+          })
+        })
+      },
+      '@/store/editor': {
+        useEditorStore: () => ({ listToc: [], currentFile: null, UPDATE_ACTIVE_TOC: vi.fn() })
+      },
+      '@/commands/descriptions': {
+        getCommandCategoryId,
+        getEnglishCommandDescriptionById,
+        ...(typeof (descriptionsMod as Record<string, unknown>).getCommandTranslationKeyById === 'function'
+          ? { getCommandTranslationKeyById: (descriptionsMod as Record<string, unknown>).getCommandTranslationKeyById }
+          : {})
+      },
+      '@/commands/searchMatcher': { matchCommandQuery: () => true },
+      '@element-plus/icons-vue': { Search: { template: '<span />' } },
+      'electron-log': { __esModule: true, default: { error: vi.fn() } },
+      '../../bus': { __esModule: true, default: bus },
+      '../loading/index.vue': { __esModule: true, default: { template: '<div />' } },
+      'vue-i18n': { useI18n: () => ({ t: reactiveT, locale: localeRef }) }
+    })
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(PaletteComp)
+    app.component('el-dialog', vueRuntime.defineComponent({
+      props: { modelValue: { type: Boolean, default: false } },
+      emits: ['close', 'closed'],
+      setup(props, { slots }) {
+        return () => (props.modelValue ? vueRuntime.h('div', slots.default?.()) : null)
+      }
+    }))
+    app.mount(host)
+
+    try {
+      bus.emit('show-command-palette')
+      await nextTick()
+      await Promise.resolve()
+      await nextTick()
+
+      localeRef.value = 'zh-CN'
+      await nextTick()
+
+      const titles = Array.from(host.querySelectorAll('.command-option .title')).map((el) => el.textContent?.trim())
+      expect(titles).toContain(zhCN.commands.file.save)
+      expect(titles).toContain(zhCN.commands.view.sourceCodeMode)
+    } finally {
       app.unmount()
     }
   })

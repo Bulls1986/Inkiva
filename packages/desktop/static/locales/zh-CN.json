@@ -131,7 +131,7 @@
     },
     "help": {
       "help": "帮助",
-      "interactiveSandbox": "60 秒交互式体验沙盒...",
+      "interactiveSandbox": "交互式功能体验...",
       "shortcutCheatsheet": "5 大引擎与快捷键速查卡...",
       "whatsNew": "本版新特性...",
       "markdownReference": "Markdown 参考",
@@ -2758,7 +2758,7 @@
     },
     "delivery": {
       "openBtn": "交付…",
-      "title": "统一交付中心（Delivery Hub）",
+      "title": "导出与交付",
       "untitled": "未命名文稿",
       "interactiveSiteTitle": "单文件交互式文档站",
       "siteOutline": "可折叠侧边大纲",
@@ -3081,18 +3081,18 @@
       "close": "关闭"
     },
     "welcome": {
-      "scenariosTitle": "场景起手式",
-      "collapseScenarios": "收起起手式",
-      "expandScenarios": "展开起手式",
+      "scenariosTitle": "写作场景引导",
+      "collapseScenarios": "收起场景引导",
+      "expandScenarios": "展开场景引导",
       "cardAiTitle": "AI 协同审阅",
       "cardAiDesc": "热重载语义 Diff 与一键配 MCP",
       "cardManuscriptTitle": "长文 / 书稿 / 演讲",
-      "cardManuscriptDesc": "大纲拆合、双语对照与交付中心",
+      "cardManuscriptDesc": "大纲拆合、双语对照与导出交付",
       "cardZeroVaultTitle": "零 Vault 数据与项目",
       "cardZeroVaultDesc": "表格公式图表与过滤条秒变看板/画布",
       "cardMigrateTitle": "Obsidian / Typora 零痛迁入",
       "cardMigrateDesc": "一键 [[wikilink]] 批转与 CSS 导入",
-      "sandboxCta": "▶ 60 秒交互式体验沙盒"
+      "sandboxCta": "▶ 交互式功能体验"
     },
     "sandbox": {
       "title": "60 秒纯内存交互式沙盒",

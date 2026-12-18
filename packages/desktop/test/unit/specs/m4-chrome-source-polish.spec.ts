@@ -156,7 +156,7 @@ describe('Inkiva v0.8.0 M4 chrome slimming, source syntax highlight, welcome/sta
     expect(recent).toContain('@click="openRecent(item)"')
     expect(recent).not.toContain('@dblclick.stop="openRecent(item)"')
     expect(recent).toContain('<svg')
-    expect(recent).toContain('max-width: 560px')
+    expect(recent).toContain('max-width: 420px')
   })
 
   it('registers first-class heading collapse commands across Muya bridge, menu, command palette, and keybindings', () => {

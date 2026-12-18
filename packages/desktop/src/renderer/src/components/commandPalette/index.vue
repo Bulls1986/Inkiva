@@ -30,7 +30,7 @@
             type="text"
             class="search"
             role="combobox"
-            :placeholder="placeholderText"
+            :placeholder="effectivePlaceholderText"
             :aria-expanded="showCommandPalette"
             aria-controls="command-palette-results"
             :aria-activedescendant="activeOptionId"
@@ -173,6 +173,7 @@ import { useCommandCenterStore } from '@/store/commandCenter'
 import { useEditorStore } from '@/store/editor'
 import {
   getCommandCategoryId,
+  getCommandTranslationKeyById,
   getEnglishCommandDescriptionById
 } from '@/commands/descriptions'
 import { matchCommandQuery } from '@/commands/searchMatcher'
@@ -231,7 +232,7 @@ const saveRecentCommandIds = (ids: string[]): void => {
 const searchInput = ref<HTMLInputElement | null>(null)
 let commandItems: HTMLElement[] = []
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const commandCenterStore = useCommandCenterStore()
 const editorStore = useEditorStore()
 const currentCommand = ref<CommandItem | null>(null)
@@ -251,6 +252,7 @@ let pendingCommandExecution: (() => void | Promise<void>) | null = null
 let loadingMessageTimer: ReturnType<typeof setTimeout> | null = null
 
 const defaultPlaceholderText = computed(() => t('commandPalette.placeholder'))
+const effectivePlaceholderText = computed(() => placeholderText.value || defaultPlaceholderText.value)
 const isBusy = computed(() => commandInitializing.value || searcherBusy.value)
 const loadingText = computed(() =>
   commandInitializing.value ? t('commandPalette.loading') : t('commandPalette.searching'))
@@ -364,7 +366,19 @@ const optionId = (item: CommandItem): string => {
   return 'command-palette-option-' + safeId
 }
 
-const displayLabel = (item: CommandItem): string => item.description || item.title || item.id
+const displayLabel = (item: CommandItem): string => {
+  // Read reactive locale so root command labels update even if static command
+  // descriptions were cached before the async locale bundle finished loading.
+  const hasReactiveLocale = typeof locale.value === 'string'
+  if (hasReactiveLocale && isRootCommand.value && (!item.kind || item.kind === 'command')) {
+    const translationKey = getCommandTranslationKeyById(item.id)
+    if (translationKey) {
+      const translated = t(translationKey)
+      if (translated && translated !== translationKey) return translated
+    }
+  }
+  return item.description || item.title || item.id
+}
 
 const secondaryLabel = (item: CommandItem): string | undefined => {
   if (item.kind !== 'file') return undefined
@@ -485,7 +499,7 @@ const handleShow = (command?: unknown): void => {
   currentCommand.value = nextCommand
   query.value = ''
   selectedFilter.value = 'all'
-  placeholderText.value = nextCommand.placeholder || defaultPlaceholderText.value
+  placeholderText.value = nextCommand.placeholder || ''
   setAvailableCommands([])
   showCommandPalette.value = true
   bus.emit('editor-blur')
@@ -497,7 +511,7 @@ const handleShow = (command?: unknown): void => {
       const activeCommand = currentCommand.value
       if (!activeCommand) return
       commandInitializing.value = false
-      placeholderText.value = activeCommand.placeholder || defaultPlaceholderText.value
+      placeholderText.value = activeCommand.placeholder || ''
       const initialItems = activeCommand.id === '#'
         ? getVisibleRootCommands(activeCommand.subcommands ?? [])
         : (activeCommand.subcommands ?? [])
@@ -721,7 +735,7 @@ const handleLanguageChanged = (): void => {
     .then(() => {
       if (requestId !== commandOpenRequestId || currentCommand.value !== command) return
       commandInitializing.value = false
-      placeholderText.value = command.placeholder || defaultPlaceholderText.value
+      placeholderText.value = command.placeholder || ''
       updateCommands()
     })
     .catch((error: unknown) => {

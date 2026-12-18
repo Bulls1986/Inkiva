@@ -277,6 +277,8 @@ const resolveLocaleValue = (root: Record<string, unknown>, keyPath: string): str
   return typeof current === 'string' ? current : ''
 }
 
+export const getCommandTranslationKeyById = (id: string): string | undefined => COMMAND_KEY_MAP[id]
+
 export const getEnglishCommandDescriptionById = (id: string): string => {
   if (!(id in COMMAND_KEY_MAP)) return id
   return resolveLocaleValue(enLocale as Record<string, unknown>, COMMAND_KEY_MAP[id]) || id
