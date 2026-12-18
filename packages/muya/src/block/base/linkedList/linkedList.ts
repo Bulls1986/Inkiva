@@ -1,12 +1,41 @@
 import type { Nullable } from '../../../types';
 import type { ILinkedNode } from './linkedNode';
 
+const nodeOwners = new WeakMap<ILinkedNode, unknown>();
+
 export class LinkedList<T extends ILinkedNode> {
     head: Nullable<T> = null;
 
     tail: Nullable<T> = null;
 
     length: number = 0;
+
+    private _registerOwner(node: T): void {
+        const owner = nodeOwners.get(node);
+        if (owner === undefined) {
+            nodeOwners.set(node, this);
+        }
+        else if (owner !== this) {
+            if (owner instanceof Set)
+                owner.add(this);
+            else
+                nodeOwners.set(node, new Set([owner, this]));
+        }
+    }
+
+    private _unregisterOwner(node: T): void {
+        const owner = nodeOwners.get(node);
+        if (owner === this) {
+            nodeOwners.delete(node);
+        }
+        else if (owner instanceof Set) {
+            owner.delete(this);
+            if (owner.size === 1)
+                nodeOwners.set(node, owner.values().next().value);
+            else if (owner.size === 0)
+                nodeOwners.delete(node);
+        }
+    }
 
     * iterator(curNode = this.head, length = this.length) {
         let count = 0;
@@ -24,17 +53,14 @@ export class LinkedList<T extends ILinkedNode> {
     }
 
     contains(node: T) {
-        const it = this.iterator();
-        let data = null;
-
-        // eslint-disable-next-line no-cond-assign
-        while ((data = it.next()).done !== true) {
-            const { value } = data;
-            if (value === node)
-                return true;
-        }
-
-        return false;
+        if (!node)
+            return false;
+        const owner = nodeOwners.get(node);
+        if (owner === undefined)
+            return false;
+        if (owner === this)
+            return true;
+        return owner instanceof Set && owner.has(this);
     }
 
     insertBefore(node: T, refNode: T | null = null) {
@@ -59,13 +85,22 @@ export class LinkedList<T extends ILinkedNode> {
             node.prev = null;
             this.head = this.tail = node;
         }
+        this._registerOwner(node);
         this.length += 1;
     }
 
     offset(node: T) {
-        return [
-            ...this.iterator(),
-        ].indexOf(node);
+        if (!this.contains(node))
+            return -1;
+        let curNode = this.head;
+        let index = 0;
+        while (index < this.length && curNode) {
+            if (curNode === node)
+                return index;
+            curNode = curNode.next as T;
+            index += 1;
+        }
+        return -1;
     }
 
     remove(node: T) {
@@ -84,16 +119,39 @@ export class LinkedList<T extends ILinkedNode> {
         if (this.tail === node)
             this.tail = node.prev as T;
 
+        this._unregisterOwner(node);
         this.length -= 1;
+    }
+
+    clear() {
+        let curNode = this.head;
+        let count = 0;
+        while (count < this.length && curNode) {
+            const next = curNode.next as T;
+            this._unregisterOwner(curNode);
+            curNode = next;
+            count += 1;
+        }
+        this.head = null;
+        this.tail = null;
+        this.length = 0;
     }
 
     find(index: number) {
         if (index < 0 || index >= this.length)
             return null;
 
-        return [
-            ...this.iterator(),
-        ][index];
+        if (index <= (this.length >> 1)) {
+            let curNode = this.head;
+            for (let i = 0; i < index && curNode; i += 1)
+                curNode = curNode.next as T;
+            return curNode;
+        }
+
+        let curNode = this.tail;
+        for (let i = this.length - 1; i > index && curNode; i -= 1)
+            curNode = curNode.prev as T;
+        return curNode;
     }
 
     forEach(callback: (cur: T, i: number) => void) {
@@ -117,12 +175,13 @@ export class LinkedList<T extends ILinkedNode> {
     }
 
     map<M>(callback: (cur: T, i: number) => M): M[] {
-        return this.reduce((acc: M[], node: T, i: number) => {
-            return [
-                ...acc,
-                callback(node, i),
-            ];
-        }, []);
+        const nodes = [
+            ...this.iterator(),
+        ];
+        const result: M[] = [];
+        for (let i = 0; i < nodes.length; i += 1)
+            result.push(callback(nodes[i], i));
+        return result;
     }
 
     reduce<M>(callback: (memo: M, cur: T, i: number) => M, memo: M): M {

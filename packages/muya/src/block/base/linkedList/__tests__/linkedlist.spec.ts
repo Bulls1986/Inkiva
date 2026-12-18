@@ -1,7 +1,8 @@
 import type { Nullable } from '../../../../types';
 
 import type { ILinkedNode } from '../linkedNode';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Parent from '../../parent';
 import { LinkedList } from '../linkedList';
 
 interface IMockNode extends ILinkedNode {
@@ -192,6 +193,57 @@ describe('test LinkedList', () => {
 
             expect(anotherLinkedList.length).toBe(5);
             expect(linkedList?.length).toBe(0);
+        });
+    });
+
+    describe('complexity of O(1) remove/contains and O(N) map', () => {
+        it('checks membership and removes tail nodes in O(1) without scanning the list', () => {
+            const list = linkedList!;
+            const nodes: IMockNode[] = [];
+            for (let i = 0; i < 500; i += 1) {
+                const node = createLinkedNode();
+                nodes.push(node);
+                list.append(node);
+            }
+
+            const iterSpy = vi.spyOn(list, 'iterator');
+            expect(list.contains(nodes[499])).toBe(true);
+            expect(list.contains(createLinkedNode())).toBe(false);
+            list.remove(nodes[499]);
+            list.remove(nodes[0]);
+
+            expect(iterSpy).not.toHaveBeenCalled();
+            expect(list.length).toBe(498);
+            expect(list.contains(nodes[499])).toBe(false);
+        });
+
+        it('maps large lists in O(N) without quadratic reduce/spread copies', () => {
+            const list = linkedList!;
+            for (let i = 0; i < 2000; i += 1) {
+                const node = createLinkedNode();
+                node.value = i;
+                list.append(node);
+            }
+
+            const reduceSpy = vi.spyOn(list, 'reduce');
+            const mapped = list.map(node => node.value * 2);
+
+            expect(reduceSpy).not.toHaveBeenCalled();
+            expect(mapped).toHaveLength(2000);
+            expect(mapped[0]).toBe(0);
+            expect(mapped[1999]).toBe(3998);
+        });
+
+        it('computes Parent.length() in O(1) from children.length without reduce/iterator', () => {
+            const fakeParent = {
+                children: new LinkedList<IMockNode>(),
+                reduce: vi.fn(),
+            };
+            fakeParent.children.append(createLinkedNode(), createLinkedNode(), createLinkedNode());
+
+            const len = Parent.prototype.length.call(fakeParent);
+            expect(len).toBe(3);
+            expect(fakeParent.reduce).not.toHaveBeenCalled();
         });
     });
 });

@@ -443,6 +443,9 @@ export class ScrollPage extends Parent implements IDocumentSurface {
     private _virtualStructureRevision = 0;
     private _virtualAppliedStructureRevision = -1;
     private _virtualStructureDirty = false;
+    private _childIndexCacheDirty = true;
+    private _cachedChildrenList: TreeNode[] = [];
+    private _cachedChildIndexes = new Map<TreeNode, number>();
     private _virtualWindowStart = 0;
     private _virtualWindowEnd = 0;
     private _virtualRevealIndex: number | null = null;
@@ -580,8 +583,47 @@ export class ScrollPage extends Parent implements IDocumentSurface {
 
     protected override childStructureDidMutate(): void {
         this._headingStructureDirty = true;
+        this._childIndexCacheDirty = true;
         if (this._virtualizationEnabled)
             this._virtualStructureDirty = true;
+    }
+
+    private _ensureChildIndexCache(): void {
+        if (!this._childIndexCacheDirty)
+            return;
+        const list: TreeNode[] = [];
+        const indexes = new Map<TreeNode, number>();
+        let index = 0;
+        let cur = this.children.head;
+        const len = this.children.length;
+        while (index < len && cur) {
+            list.push(cur);
+            indexes.set(cur, index);
+            index += 1;
+            cur = cur.next;
+        }
+        this._cachedChildrenList = list;
+        this._cachedChildIndexes = indexes;
+        this._childIndexCacheDirty = false;
+    }
+
+    override offset(node: TreeNode): number {
+        if (this._virtualizationEnabled && !this._virtualStructureDirty)
+            return this._virtualBlockIndexes.get(node as Parent) ?? -1;
+        this._ensureChildIndexCache();
+        return this._cachedChildIndexes.get(node) ?? -1;
+    }
+
+    override find(offset: number): Nullable<TreeNode> {
+        if (this._virtualizationEnabled && !this._virtualStructureDirty) {
+            return offset >= 0 && offset < this._virtualBlocks.length
+                ? this._virtualBlocks[offset]
+                : null;
+        }
+        this._ensureChildIndexCache();
+        return offset >= 0 && offset < this._cachedChildrenList.length
+            ? this._cachedChildrenList[offset]
+            : null;
     }
 
     protected override get domInsertionAnchor(): Nullable<Node> {
@@ -685,6 +727,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             fragment.appendChild(block.domNode!);
         });
         this.children.append(...blocks);
+        this._childIndexCacheDirty = true;
 
         if (beforeSpacer && this._progressiveSpacer)
             this.domNode!.insertBefore(fragment, this._progressiveSpacer);
@@ -744,6 +787,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
 
         this._reindexVirtualBlocks();
         this.children.append(...this._virtualBlocks);
+        this._childIndexCacheDirty = true;
 
         const before = document.createElement('div');
         before.className = 'mu-virtual-render-placeholder mu-virtual-render-placeholder-before';
@@ -2259,16 +2303,18 @@ export class ScrollPage extends Parent implements IDocumentSurface {
      * heading to the next heading of the same or a higher level. The heading is
      * always visible; only the blocks after it participate in collapsing.
      */
-    private _refreshHeadingSections(): boolean {
-        const children: Parent[] = [];
-        this.children.forEach((child) => {
-            if (child.isParent())
-                children.push(child as Parent);
-        });
-
-        const headings: { block: Parent; index: number; level: number }[] = [];
-        for (let index = 0; index < children.length; index += 1) {
-            const block = children[index];
+    private _collectHeadingEntries(): {
+        headings: Array<{ block: Parent; index: number; level: number }>;
+        totalBlocks: number;
+    } {
+        const headings: Array<{ block: Parent; index: number; level: number }> = [];
+        let totalBlocks = 0;
+        for (const child of this.children.iterator()) {
+            if (!child.isParent())
+                continue;
+            const index = totalBlocks;
+            totalBlocks += 1;
+            const block = child as Parent;
             if (block.blockName !== 'atx-heading' && block.blockName !== 'setext-heading')
                 continue;
             const level = Number((block as Parent & { meta?: { level?: unknown } }).meta?.level);
@@ -2280,23 +2326,47 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                     : 1,
             });
         }
+        return { headings, totalBlocks };
+    }
 
-        const sections: IHeadingSection[] = headings.map((heading, headingIndex) => {
-            let end = children.length;
-            for (let next = headingIndex + 1; next < headings.length; next += 1) {
-                if (headings[next].level <= heading.level) {
-                    end = headings[next].index;
-                    break;
-                }
+    private _buildHeadingSectionsMonotonic(
+        headings: ReadonlyArray<{ block: Parent; index: number; level: number }>,
+        totalBlocks: number,
+    ): IHeadingSection[] {
+        const sections: IHeadingSection[] = Array.from({ length: headings.length });
+        const stack: number[] = [];
+        for (let i = 0; i < headings.length; i += 1) {
+            const heading = headings[i];
+            while (stack.length > 0 && headings[stack[stack.length - 1]].level >= heading.level) {
+                const poppedIndex = stack.pop()!;
+                const popped = headings[poppedIndex];
+                sections[poppedIndex] = {
+                    block: popped.block,
+                    index: popped.index,
+                    end: heading.index,
+                    level: popped.level,
+                    hasContent: heading.index > popped.index + 1,
+                };
             }
-            return {
-                block: heading.block,
-                index: heading.index,
-                end,
-                level: heading.level,
-                hasContent: end > heading.index + 1,
+            stack.push(i);
+        }
+        while (stack.length > 0) {
+            const poppedIndex = stack.pop()!;
+            const popped = headings[poppedIndex];
+            sections[poppedIndex] = {
+                block: popped.block,
+                index: popped.index,
+                end: totalBlocks,
+                level: popped.level,
+                hasContent: totalBlocks > popped.index + 1,
             };
-        });
+        }
+        return sections;
+    }
+
+    private _refreshHeadingSections(): boolean {
+        const { headings, totalBlocks } = this._collectHeadingEntries();
+        const sections = this._buildHeadingSectionsMonotonic(headings, totalBlocks);
 
         const before = new Set(this._collapsedHeadings);
         const sectionByBlock = new Map(sections.map(section => [section.block, section]));
@@ -2421,17 +2491,19 @@ export class ScrollPage extends Parent implements IDocumentSurface {
     }
 
     private _computeHiddenRanges(): IVirtualRange[] {
-        const ranges = this._headingSections
-            .filter(section => this._collapsedHeadings.has(section.block) && section.hasContent)
-            .map(section => ({ start: section.index + 1, end: section.end }))
-            .sort((left, right) => left.start - right.start);
         const merged: IVirtualRange[] = [];
-        for (const range of ranges) {
+        for (const section of this._headingSections) {
+            if (!this._collapsedHeadings.has(section.block) || !section.hasContent)
+                continue;
+            const start = section.index + 1;
+            const end = section.end;
+            if (end <= start)
+                continue;
             const previous = merged.at(-1);
-            if (previous && range.start <= previous.end)
-                previous.end = Math.max(previous.end, range.end);
-            else if (range.end > range.start)
-                merged.push({ ...range });
+            if (previous && start <= previous.end)
+                previous.end = Math.max(previous.end, end);
+            else
+                merged.push({ start, end });
         }
         return merged;
     }
@@ -2447,22 +2519,24 @@ export class ScrollPage extends Parent implements IDocumentSurface {
      * resolves to that heading.
      */
     lastVisibleContentInDescendant(): Content | null {
-        // The hidden *ranges* only exist on the virtualised path, so they cannot
-        // be the sole source of truth: on a short document a collapsed section
-        // hides its blocks without any range being registered, and the old
-        // early return then handed back a hidden block. Collapse state is model
-        // data (heading sections + collapsed headings), so it is consulted
-        // directly as well.
-        this._refreshHeadingSections();
+        if (this._headingStructureDirty)
+            this._refreshHeadingSections();
 
         let lastVisible: Parent | null = null;
-        let lastReachable: Content | null = null;
-        this.children.forEach((child, index) => {
-            if (this._isVirtualIndexHidden(index))
-                return;
-            if (this._isInsideCollapsedSection(index))
-                return;
+        let index = this.children.length - 1;
+        while (index >= 0) {
+            const hiddenRange = this._findHiddenRangeContaining(index);
+            if (hiddenRange) {
+                index = hiddenRange.start - 1;
+                continue;
+            }
+            const child = this.find(index);
+            index -= 1;
+            if (!child?.isParent())
+                continue;
             const candidate = child as Parent;
+            if (!lastVisible)
+                lastVisible = candidate;
             const content = candidate.lastContentInDescendant();
             // Expanding a section materialises an empty trailing *paragraph* as the
             // editor's end sentinel: it is covered by neither a range nor a collapsed
@@ -2472,36 +2546,35 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             const syntheticEndParagraph = candidate.blockName === 'paragraph'
                 && (content?.text ?? '').trim().length === 0;
             if (content && !syntheticEndParagraph)
-                lastReachable = content;
-            lastVisible = candidate;
-        });
+                return content;
+        }
 
-        if (lastReachable)
-            return lastReachable;
         if (!lastVisible)
             return this.lastContentInDescendant();
-        return (lastVisible as Parent).lastContentInDescendant();
+        return lastVisible.lastContentInDescendant();
     }
 
-    /** Is this top-level index covered by a collapsed section's range? */
-    private _isInsideCollapsedSection(index: number): boolean {
-        for (const section of this._headingSections) {
-            if (index <= section.index || index >= section.end)
-                continue;
-            if (this._collapsedHeadings.has(section.block))
-                return true;
+    private _findHiddenRangeContaining(index: number): IVirtualRange | null {
+        const ranges = this._hiddenVirtualRanges;
+        if (!ranges || ranges.length === 0)
+            return null;
+        let low = 0;
+        let high = ranges.length - 1;
+        while (low <= high) {
+            const mid = (low + high) >> 1;
+            const range = ranges[mid];
+            if (index < range.start)
+                high = mid - 1;
+            else if (index >= range.end)
+                low = mid + 1;
+            else
+                return range;
         }
-        return false;
+        return null;
     }
 
     private _isVirtualIndexHidden(index: number): boolean {
-        for (const range of this._hiddenVirtualRanges ?? []) {
-            if (index < range.start)
-                return false;
-            if (index < range.end)
-                return true;
-        }
-        return false;
+        return this._findHiddenRangeContaining(index) !== null;
     }
 
     private _syncHeadingCollapseDom(): void {
@@ -2511,11 +2584,17 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         // has actually been hidden, the full scan is needed to clear classes on
         // expand.
         if (hasHiddenRanges || this._collapseDomApplied) {
-            this.children.forEach((child, index) => {
+            const ranges = this._hiddenVirtualRanges;
+            let rangeIdx = 0;
+            let index = 0;
+            for (const child of this.children.iterator()) {
                 if (!child.isParent())
-                    return;
+                    continue;
                 const block = child as Parent;
-                const hidden = this._isVirtualIndexHidden(index);
+                while (rangeIdx < ranges.length && index >= ranges[rangeIdx].end)
+                    rangeIdx += 1;
+                const activeRange = ranges[rangeIdx];
+                const hidden = Boolean(activeRange && index >= activeRange.start && index < activeRange.end);
                 const node = block.domNode;
                 if (node) {
                     node.classList.toggle('mu-heading-section-hidden', hidden);
@@ -2527,7 +2606,8 @@ export class ScrollPage extends Parent implements IDocumentSurface {
                         node.classList.toggle('mu-heading-collapsed', this._collapsedHeadings.has(block));
                     }
                 }
-            });
+                index += 1;
+            }
         }
 
         for (const section of this._headingSections)
@@ -2682,7 +2762,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         preferredHeading: Parent | null,
     ): { index: number; viewportOffset: number } {
         if (preferredHeading) {
-            const index = this.children.offset(preferredHeading);
+            const index = this.offset(preferredHeading);
             const node = preferredHeading.domNode;
             if (
                 index >= this._virtualWindowStart
@@ -2843,7 +2923,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const indexOf = (block: Parent | null): number => {
             const outMost = block?.outMostBlock;
             return outMost
-                ? this.children.offset(outMost)
+                ? this.offset(outMost)
                 : -1;
         };
         const hiddenIndex = [
@@ -2984,7 +3064,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const outMost = block?.outMostBlock;
         if (!outMost)
             return false;
-        const currentIndex = this.children.offset(outMost);
+        const currentIndex = this.offset(outMost);
         if (currentIndex < 0)
             return false;
 
@@ -3114,7 +3194,7 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const block = node ? (node as HTMLElement)[BLOCK_DOM_PROPERTY] : null;
         if (!(block instanceof Parent))
             return false;
-        return this.revealBlockTarget(this.children.offset(block));
+        return this.revealBlockTarget(this.offset(block));
     }
 
     isTocItemVisible(slug: string): boolean {
@@ -3448,9 +3528,10 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         const detached: Parent[] = [];
         this.children.forEach(child => detached.push(child as Parent));
 
-        this.children.head = null;
-        this.children.tail = null;
-        this.children.length = 0;
+        this.children.clear();
+        this._childIndexCacheDirty = true;
+        this._cachedChildrenList = [];
+        this._cachedChildIndexes.clear();
 
         detached.forEach((block) => {
             block.parent = null;
@@ -3788,10 +3869,54 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         };
     }
 
+    private _updateActiveVirtualBlockAdvance(state: TState[]): void {
+        const activeOutMost = this.muya.editor.activeContentBlock?.outMostBlock;
+        const activeIndex = activeOutMost
+            ? this._virtualBlockIndexes.get(activeOutMost)
+            : undefined;
+        if (
+            activeIndex === undefined
+            || this._isVirtualIndexHidden(activeIndex)
+            || this._virtualMeasuredHeights.has(activeIndex)
+        ) {
+            return;
+        }
+        const typography: IVirtualTypography = {
+            fontSize: this.muya.options.fontSize,
+            lineHeight: this.muya.options.lineHeight,
+            paragraphSpacing: this.muya.options.paragraphSpacing,
+        };
+        const nextAdvance = estimateVirtualBlockAdvance(
+            state,
+            activeIndex,
+            this._virtualGeometryWidth ?? undefined,
+            typography,
+        );
+        const currentAdvance = this._virtualOffsetAt(activeIndex + 1)
+            - this._virtualOffsetAt(activeIndex);
+        if (Math.abs(nextAdvance - currentAdvance) >= 0.5) {
+            this._virtualOffsetIndex.update(activeIndex, nextAdvance);
+            this._updateVirtualSegmentOffsetForBlock(activeIndex);
+            this._virtualGeometryRevision += 1;
+        }
+    }
+
     /** Keep the render-cache state aligned after an incremental tree update. */
     setRenderedState(state: TState[]): void {
         this._renderedState = state;
         if (this._virtualizationEnabled) {
+            if (!this._virtualStructureDirty && state.length === this._virtualBlocks.length) {
+                this._virtualStates = state;
+                if (this._headingStructureDirty) {
+                    this._refreshHeadingSections();
+                    this._syncHeadingCollapseDom();
+                    this.muya.eventCenter.emit('heading-collapse-change', {
+                        state: this.getHeadingCollapseState(),
+                    });
+                }
+                this._updateActiveVirtualBlockAdvance(state);
+                return;
+            }
             const measuredByBlock = new Map<Parent, number>();
             for (const [index, height] of this._virtualMeasuredHeights) {
                 const block = this._virtualBlocks[index];
