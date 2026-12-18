@@ -2,12 +2,30 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
+import type { ElectronApplication } from 'playwright'
 import {
   launchElectron,
   launchWithMarkdown,
   sendIpcToRenderer,
   waitForMenuReady
 } from './helpers'
+
+const setWindowSize = async(
+  app: ElectronApplication,
+  width: number,
+  height = 800
+): Promise<void> => {
+  await app.evaluate(
+    ({ BrowserWindow }, [windowWidth, windowHeight]) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      if (!win) throw new Error('No BrowserWindow found')
+      win.setSize(windowWidth, windowHeight)
+    },
+    [width, height] as const
+  )
+
+  await expect.poll(() => app.windows()[0]?.evaluate(() => window.innerWidth)).toBe(width)
+}
 
 test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
   test('AC-BL132-01: welcome scenario starters & 5-stage in-memory sandbox write 0 bytes to disk', async() => {
@@ -118,7 +136,7 @@ test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
       await expect(searchInput).toBeHidden()
 
       // AC-BL132-04a: Shortcut cheatsheet 5 columns, narrow viewport fit & Esc instant dismiss
-      await page.setViewportSize({ width: 550, height: 720 })
+      await setWindowSize(app, 550, 720)
       await sendIpcToRenderer(app, 'mt::open-shortcut-cheatsheet')
       const cheatsheet = page.locator('[data-testid="shortcut-cheatsheet-modal"]')
       await expect(cheatsheet).toBeVisible()
@@ -130,7 +148,7 @@ test.describe('BL-132 Progressive Feature Discovery & Onboarding UI', () => {
       expect((cardBox?.width ?? 9999)).toBeLessThanOrEqual(550)
       await page.keyboard.press('Escape')
       await expect(cheatsheet).toHaveCount(0)
-      await page.setViewportSize({ width: 1280, height: 720 })
+      await setWindowSize(app, 1200, 800)
 
       // AC-BL132-04b: Upgrade What's New never blocks open document; gentle capsule only
       await sendIpcToRenderer(app, 'mt::user-preference', { whatsNewLastSeenVersion: '0.13.0' })
