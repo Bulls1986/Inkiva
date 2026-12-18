@@ -1461,7 +1461,52 @@
     "statusReady": "Prêt",
     "statusTooltip": "Afficher/masquer le contrôle Preflight",
     "readOnlyHint": "Fichier en lecture seule : les corrections automatiques sont désactivées.",
-    "redactOne": "Masquer"
+    "redactOne": "Masquer",
+    "hub": {
+      "title": "Centre Hygiène & Sécurité (Moteur 5)",
+      "rescan": "Réanalyser",
+      "securityTitle": "Garde Sécurité & Terminologie",
+      "riskCount": "{count} risques",
+      "riskClean": "Propre",
+      "redactSensitive": "Masquer sensibles",
+      "unifyGlossary": "Unifier termes",
+      "assetHygiene": "Images orphelines",
+      "tokenDietTitle": "Token-Diet & Copie Propre",
+      "tokenSaved": "-{tokens} tokens (-{percent}%)",
+      "copyCleanMarkdown": "Copier Markdown propre",
+      "exportCleanCopy": "Exporter copie propre",
+      "exifTitle": "Nettoyage EXIF",
+      "exifEligibleCount": "{count} images bitmap",
+      "stripExifAction": "Supprimer EXIF",
+      "rcTitle": "Règles projet (.inkivarc)",
+      "rcLoaded": "Chargé",
+      "rcNone": "Absent",
+      "rcError": "Erreur config",
+      "rcStats": "{glossary} termes · {patterns} règles sensibles",
+      "hookPlaceholder": "Commande hook locale (ex. prettier --check .)",
+      "runHookAction": "Exécuter Hook",
+      "redactedResult": "{count} éléments sensibles masqués.",
+      "glossaryResult": "{count} termes unifiés.",
+      "noChanges": "Aucune modification requise.",
+      "encryptedBlocked": "Bloqué sur document chiffré.",
+      "copiedClean": "Markdown propre copié ({tokens} tokens économisés).",
+      "exportedClean": "Copie propre exportée : {path}",
+      "exifResult": "EXIF supprimés sur {stripped} fichiers ({bytes} octets).",
+      "hookSuccess": "Hook terminé avec le code {code}.",
+      "actionFailed": "Échec de l’action.",
+      "hookDialog": {
+        "title": "Confirmer l’exécution du Hook local",
+        "trustedWarning": "L’espace est approuvé, mais l’exécution locale nécessite votre confirmation explicite.",
+        "untrustedWarning": "Cet espace n’est pas encore approuvé. Confirmer approuvera le dossier et lancera la commande.",
+        "workspaceLabel": "Périmètre de travail",
+        "trustedBadge": "Approuvé",
+        "untrustedBadge": "Non approuvé",
+        "commandLabel": "Commande & empreinte",
+        "cancel": "Annuler",
+        "confirmRun": "Confirmer & exécuter",
+        "confirmTrustAndRun": "Approuver & exécuter"
+      }
+    }
   },
   "statusBar": {
     "osReadOnlyBadge": "Lecture seule (OS)",
@@ -1739,6 +1784,27 @@
       "ignoredTitle": "Éléments ignorés",
       "clearIgnored": "Tout effacer",
       "restoreItem": "Restaurer l’élément"
+    }
+  },
+  "ocr": {
+    "capsuleTitle": "OCR natif hors ligne",
+    "offlineBadge": "100% Hors ligne",
+    "close": "Fermer OCR",
+    "copyText": "Copier texte",
+    "copied": "Copié",
+    "insertMarkdown": "Insérer en Markdown"
+  },
+  "lightbox": {
+    "redact": {
+      "mosaic": "Mosaïque",
+      "rect": "Cadre",
+      "arrow": "Flèche",
+      "undo": "Annuler",
+      "clear": "Effacer",
+      "applyAndWriteBack": "Appliquer & enregistrer",
+      "saving": "Enregistrement...",
+      "revertBackup": "Restaurer l’original",
+      "readOnlyDisabled": "Lecture seule"
     }
   },
   "inlineReview": {

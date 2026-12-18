@@ -17,18 +17,36 @@
         class="inkiva-lightbox-stage"
         @click.self="close"
       >
-        <img
-          ref="imageRef"
-          class="inkiva-lightbox-image"
-          :class="{ 'is-zoomed': scale > 1, 'is-dragging': isDragging }"
-          :src="src"
-          :alt="alt"
+        <div
+          class="inkiva-lightbox-media-wrap"
           :style="imageStyle"
-          draggable="false"
-          data-testid="image-lightbox-img"
-          @mousedown="handleImageMouseDown"
           @click.stop
         >
+          <img
+            ref="imageRef"
+            class="inkiva-lightbox-image"
+            :class="{
+              'is-zoomed': scale > 1 && !redactSession.activeTool.value,
+              'is-dragging': isDragging
+            }"
+            :src="displaySrc"
+            :alt="alt"
+            draggable="false"
+            data-testid="image-lightbox-img"
+            @load="syncOverlayCanvas"
+            @mousedown="handleImageMouseDown"
+            @click.stop
+          >
+          <canvas
+            v-if="redactSession.activeTool.value || redactSession.commandCount.value > 0"
+            ref="redactCanvasRef"
+            class="inkiva-lightbox-redact-canvas"
+            :class="{ 'is-drawing': Boolean(redactSession.activeTool.value) }"
+            data-testid="image-lightbox-redact-canvas"
+            @mousedown="handleCanvasMouseDown"
+            @click.stop
+          />
+        </div>
       </div>
 
       <div
@@ -72,6 +90,26 @@
           aria-hidden="true"
         />
 
+        <ImageRedactToolbar
+          :active-tool="redactSession.activeTool.value"
+          :command-count="redactSession.commandCount.value"
+          :can-undo="redactSession.canUndo.value"
+          :can-edit="canRedactCurrentImage"
+          :has-backup="Boolean(redactSession.backupToken.value)"
+          :saving="redactSession.saving.value"
+          :is-read-only="Boolean(isReadOnly)"
+          @select-tool="handleSelectRedactTool"
+          @undo="handleUndoRedact"
+          @clear="handleClearRedact"
+          @save="handleSaveRedact"
+          @revert="handleRevertRedact"
+        />
+
+        <span
+          class="inkiva-lightbox-divider"
+          aria-hidden="true"
+        />
+
         <button
           type="button"
           class="inkiva-lightbox-btn inkiva-lightbox-btn-text"
@@ -99,6 +137,26 @@
           aria-hidden="true"
         />
 
+        <ImageRedactToolbar
+          :active-tool="redactSession.activeTool.value"
+          :command-count="redactSession.commandCount.value"
+          :can-undo="redactSession.canUndo.value"
+          :can-edit="canRedactCurrentImage"
+          :has-backup="Boolean(redactSession.backupToken.value)"
+          :saving="redactSession.saving.value"
+          :is-read-only="Boolean(isReadOnly)"
+          @select-tool="handleSelectRedactTool"
+          @undo="handleUndoRedact"
+          @clear="handleClearRedact"
+          @save="handleSaveRedact"
+          @revert="handleRevertRedact"
+        />
+
+        <span
+          class="inkiva-lightbox-divider"
+          aria-hidden="true"
+        />
+
         <button
           type="button"
           class="inkiva-lightbox-btn"
@@ -117,6 +175,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { Canvas2DLike } from '@shared/lightboxRedact'
+import type { LightboxRedactTool } from '@shared/types/lightboxRedact'
+import ImageRedactToolbar from './ImageRedactToolbar.vue'
+import { createLightboxRedactSession, resolveCanvasMimeFromSrc } from './lightboxRedactCanvas'
 import {
   LIGHTBOX_MAX_ZOOM,
   LIGHTBOX_MIN_ZOOM,
@@ -135,20 +197,46 @@ const props = defineProps<{
   visible: boolean
   src: string
   alt?: string
+  tabId?: string
+  documentPath?: string | null
+  isReadOnly?: boolean
+  isEncryptedDocument?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'redacted'): void
 }>()
 
 const { t } = useI18n()
 
 const overlayRef = ref<HTMLElement | null>(null)
 const imageRef = ref<HTMLImageElement | null>(null)
+const redactCanvasRef = ref<HTMLCanvasElement | null>(null)
 const scale = ref(1)
 const panX = ref(0)
 const panY = ref(0)
 const isDragging = ref(false)
+const cacheBustVersion = ref(0)
+const redactSession = createLightboxRedactSession()
+
+const displaySrc = computed(() => {
+  if (!cacheBustVersion.value || !props.src || /^(https?:|data:|blob:)/i.test(props.src)) {
+    return props.src
+  }
+  const sep = props.src.includes('?') ? '&' : '?'
+  return `${props.src}${sep}_redact=${cacheBustVersion.value}`
+})
+
+const canRedactCurrentImage = computed(() =>
+  redactSession.canEdit({
+    src: props.src,
+    isReadOnly: props.isReadOnly,
+    isEncryptedDocument: props.isEncryptedDocument
+  })
+)
+
+let redactStrokeStart: { x: number; y: number } | null = null
 
 let dragStartX = 0
 let dragStartY = 0
@@ -259,6 +347,7 @@ const stopDragging = () => {
 }
 
 const handleImageMouseDown = (event: MouseEvent) => {
+  if (redactSession.activeTool.value) return
   if (scale.value <= 1 || event.button !== 0) return
   event.preventDefault()
   isDragging.value = true
@@ -268,6 +357,118 @@ const handleImageMouseDown = (event: MouseEvent) => {
   dragOriginPanY = panY.value
   window.addEventListener('mousemove', handleWindowMouseMove)
   window.addEventListener('mouseup', stopDragging)
+}
+
+const syncOverlayCanvas = () => {
+  const img = imageRef.value
+  const canvas = redactCanvasRef.value
+  if (!img || !canvas) return
+  const width = img.naturalWidth || img.clientWidth || 1
+  const height = img.naturalHeight || img.clientHeight || 1
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width
+    canvas.height = height
+  }
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, width, height)
+  if (img.naturalWidth > 0 && redactSession.commandCount.value > 0) {
+    ctx.drawImage(img, 0, 0, width, height)
+    redactSession.renderOnCanvas(ctx as unknown as Canvas2DLike, width, height)
+  }
+}
+
+const toCanvasPoint = (event: MouseEvent): { x: number; y: number } | null => {
+  const canvas = redactCanvasRef.value
+  if (!canvas) return null
+  const rect = canvas.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((event.clientY - rect.top) / rect.height) * canvas.height
+  }
+}
+
+const finishCanvasStroke = (event: MouseEvent) => {
+  window.removeEventListener('mouseup', finishCanvasStroke)
+  const start = redactStrokeStart
+  redactStrokeStart = null
+  if (!start) return
+  const end = toCanvasPoint(event)
+  if (!end) return
+  redactSession.addDragStroke({
+    startX: start.x,
+    startY: start.y,
+    endX: end.x,
+    endY: end.y
+  })
+  syncOverlayCanvas()
+}
+
+const handleCanvasMouseDown = (event: MouseEvent) => {
+  if (!redactSession.activeTool.value || event.button !== 0) return
+  event.preventDefault()
+  redactStrokeStart = toCanvasPoint(event)
+  if (redactStrokeStart) {
+    window.addEventListener('mouseup', finishCanvasStroke)
+  }
+}
+
+const handleSelectRedactTool = async (tool: LightboxRedactTool) => {
+  redactSession.selectTool(tool)
+  await nextTick()
+  syncOverlayCanvas()
+}
+
+const handleUndoRedact = () => {
+  redactSession.undo()
+  syncOverlayCanvas()
+}
+
+const handleClearRedact = () => {
+  redactSession.clear()
+  syncOverlayCanvas()
+}
+
+const handleSaveRedact = async () => {
+  const img = imageRef.value
+  if (!img || !img.naturalWidth || !img.naturalHeight) return
+  const offscreen = document.createElement('canvas')
+  offscreen.width = img.naturalWidth
+  offscreen.height = img.naturalHeight
+  const ctx = offscreen.getContext('2d')
+  if (!ctx) return
+  ctx.drawImage(img, 0, 0, offscreen.width, offscreen.height)
+  redactSession.renderOnCanvas(ctx as unknown as Canvas2DLike, offscreen.width, offscreen.height)
+
+  const mimeType = resolveCanvasMimeFromSrc(props.src)
+  const blob = await new Promise<Blob | null>((resolve) => {
+    offscreen.toBlob((value) => resolve(value), mimeType, 0.94)
+  })
+  if (!blob) return
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const res = await redactSession.saveWriteback({
+    tabId: props.tabId || 'active-tab',
+    documentPath: props.documentPath ?? null,
+    imageSrc: props.src,
+    bytes,
+    isReadOnly: props.isReadOnly,
+    isEncryptedDocument: props.isEncryptedDocument
+  })
+  if (res.ok) {
+    cacheBustVersion.value += 1
+    emit('redacted')
+    syncOverlayCanvas()
+  }
+}
+
+const handleRevertRedact = async () => {
+  const res = await redactSession.revertLastWriteback(props.tabId || 'active-tab')
+  if (res?.ok) {
+    cacheBustVersion.value += 1
+    emit('redacted')
+    syncOverlayCanvas()
+  }
 }
 
 const handleWindowKeydown = (event: KeyboardEvent) => {
@@ -297,12 +498,15 @@ watch(
 watch(
   () => props.src,
   () => {
+    redactSession.resetAll()
+    cacheBustVersion.value = 0
     resetView()
   }
 )
 
 onBeforeUnmount(() => {
   stopDragging()
+  window.removeEventListener('mouseup', finishCanvasStroke)
   window.removeEventListener('keydown', handleWindowKeydown, true)
 })
 </script>
@@ -334,6 +538,28 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.inkiva-lightbox-media-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  transition: transform 80ms ease-out;
+}
+
+.inkiva-lightbox-redact-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.inkiva-lightbox-redact-canvas.is-drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
 .inkiva-lightbox-image {
   max-width: 90vw;
   max-height: 82vh;
@@ -353,6 +579,7 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .inkiva-lightbox-media-wrap,
   .inkiva-lightbox-image {
     transition: none;
   }
@@ -365,6 +592,9 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
   height: 36px;
   padding: 4px 8px;
   gap: 4px;
