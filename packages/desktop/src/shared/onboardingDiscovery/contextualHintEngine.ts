@@ -214,3 +214,54 @@ export function deserializeContextualHintState(raw: string): ContextualHintPersi
     return fallback
   }
 }
+
+const WIKILINK_RE = /\[\[[^[\]\n]+\]\]/
+const TABLE_LINE_THRESHOLD = 4
+
+export function countMarkdownTableLines(
+  markdown: string,
+  maxLines = TABLE_LINE_THRESHOLD
+): number {
+  if (!markdown || maxLines <= 0) return 0
+  let count = 0
+  let lineStart = 0
+  const len = markdown.length
+  while (lineStart < len) {
+    const nl = markdown.indexOf('\n', lineStart)
+    const lineEnd = nl === -1 ? len : nl
+    const effectiveEnd =
+      lineEnd > lineStart && markdown.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd
+    if (
+      effectiveEnd - lineStart >= 2 &&
+      markdown.charCodeAt(lineStart) === 124 &&
+      markdown.charCodeAt(effectiveEnd - 1) === 124
+    ) {
+      count += 1
+      if (count >= maxLines) return count
+    }
+    if (nl === -1) break
+    lineStart = nl + 1
+  }
+  return count
+}
+
+/**
+ * Detect whether an in-tab edit newly crossed a contextual hint threshold.
+ * Opening/switching tabs or post-load normalization of an existing document returns null.
+ */
+export function detectEditedMarkdownHint(
+  prevTabId: string | null | undefined,
+  nextTabId: string | null | undefined,
+  prevMarkdown: string,
+  nextMarkdown: string
+): ContextualHintId | null {
+  if (!nextTabId || prevTabId !== nextTabId) return null
+  if (!nextMarkdown || nextMarkdown === prevMarkdown) return null
+  if (countMarkdownTableLines(prevMarkdown) < 4 && countMarkdownTableLines(nextMarkdown) >= 4) {
+    return 'hint-table-formula'
+  }
+  if (!WIKILINK_RE.test(prevMarkdown) && WIKILINK_RE.test(nextMarkdown)) {
+    return 'hint-wikilink-migrate'
+  }
+  return null
+}

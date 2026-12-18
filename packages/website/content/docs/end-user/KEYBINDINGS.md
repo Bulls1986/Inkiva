@@ -41,8 +41,9 @@ The preset changes the most frequently used commands while leaving the rest of t
 | Toggle sidebar | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> |
 | Toggle Outline | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> | <kbd>Command</kbd>+<kbd>Control</kbd>+<kbd>1</kbd> |
 | Quick Open | <kbd>Ctrl</kbd>+<kbd>P</kbd> | <kbd>Command</kbd>+<kbd>P</kbd> |
+| 5-Engine Shortcut Cheatsheet | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> (`Ctrl+?`) | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> (`Cmd+?`) |
 
-The command palette shortcut remains <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on Windows and <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on macOS. The titlebar launcher is also clickable.
+The command palette (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on Windows, <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on macOS, or <kbd>CmdOrCtrl</kbd>+<kbd>K</kbd> outside active editor text selection) also supports bilingual natural-intent search across all 78 capabilities with 5-engine filter pills. The titlebar launcher is not permanently shown.
 
 ## Available modifiers
 

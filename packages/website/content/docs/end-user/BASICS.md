@@ -2,7 +2,7 @@
 
 ## Getting started
 
-Inkiva is a document-first Markdown editor. It opens ordinary CommonMark/GFM files and folders, and its preview editor keeps most Markdown punctuation out of the way while you write. When the application starts without a restored session, the welcome surface offers **Recent Documents**, **New File**, and **Open file**.
+Inkiva is a document-first Markdown editor. It opens ordinary CommonMark/GFM files and folders, and its preview editor keeps most Markdown punctuation out of the way while you write. When the application starts without a restored session, the welcome surface offers **Recent Documents**, **New File**, **Open file**, collapsible **Quick Start by Workflow** cards, and the **60s Interactive Sandbox** (**Help → 60s Interactive Sandbox...**). The sandbox runs strictly in memory with zero disk writes and zero resting chrome (`0px`) once you open or edit real documents. After an upgrade, a gentle non-blocking **What's New** capsule appears on the welcome surface or bottom-left status bar without interrupting active documents.
 
 ![Real Windows Inkiva v0.8.0 welcome surface with the recent-folder and file-opening controls](../assets/inkiva-default.png)
 

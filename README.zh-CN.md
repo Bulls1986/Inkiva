@@ -29,7 +29,7 @@ Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用
 
 - 实时所见即所得 Markdown 编辑，支持标题持久化折叠、快捷键与大纲双向同步、`Alt/Option+Up/Down` 行块移动、大纲拖拽与键盘重排章节、正文实时标题编号（`H2–H6` 不污染源码）、可配文末过滚与 Git 友好保真读写。
 - 支持 CommonMark、GitHub Flavored Markdown、5 类标准 GitHub Alerts、可折叠 Callouts、YAML Frontmatter 折叠、独立图片图注（`<figure>/<figcaption>`）与脚注。
-- 支持最近文档、Quick Open、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
+- 支持最近文档、Quick Open、可折叠欢迎页场景起手式、零写盘 **60 秒纯内存交互式沙盒**（Help 菜单可随时重开）、防轰炸情境微提示、中英自然意图命令面板、`Cmd/Ctrl+?` 5 大引擎速查卡、升级静默 **What's New** 微胶囊、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
 - 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择与 `.assets` 目录改名保护。
 - 支持外部变更 SHA-256 热重载、单标签只读锁、脏页三动作冲突/外删保稿、本地历史命名检查点与外部变更 Diff 审阅及一键回滚、自动保存、崩溃恢复保护及应用内更新提示。
 - 支持真双栏可编辑分屏（**所见+源码**双向同步与**双文档**并行）、CodeMirror 6 源码模式多光标/智能缩进、`.json`/`.yaml`/`.toml`/`.txt` 纯文本直通快开与 `---` 幻灯片演示模式。

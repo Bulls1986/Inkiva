@@ -15,8 +15,10 @@ import {
 import {
   CONTEXTUAL_HINT_COOLDOWN_MS,
   CONTEXTUAL_HINT_MAX_PER_SESSION,
+  countMarkdownTableLines,
   createInitialContextualHintState,
   deserializeContextualHintState,
+  detectEditedMarkdownHint,
   dismissContextualHint,
   resetAllContextualHints,
   serializeContextualHintState,
@@ -152,6 +154,40 @@ describe('Wave 10E BL-132 Onboarding & Discovery Core', () => {
     expect(
       tryTriggerContextualHint(resetState, 'hint-wikilink-migrate', { nowMs: t0 + 5_000_000 }).shown
     ).toBe(true)
+
+    // Edit-only transition guard: opening/switching/normalizing existing docs never triggers hints
+    const kitchenSinkTable = [
+      '| Surface | State |',
+      '| --- | --- |',
+      '| Editor | elevated |',
+      '| Sidebar | quiet |'
+    ].join('\n')
+    expect(detectEditedMarkdownHint(null, 'tab-1', '', kitchenSinkTable)).toBeNull()
+    expect(detectEditedMarkdownHint('tab-0', 'tab-1', '', kitchenSinkTable)).toBeNull()
+    expect(detectEditedMarkdownHint('tab-1', 'tab-1', kitchenSinkTable, `${kitchenSinkTable}\n`)).toBeNull()
+    expect(
+      detectEditedMarkdownHint(
+        'tab-1',
+        'tab-1',
+        '| Surface | State |\n| --- | --- |\n| Editor | elevated |',
+        kitchenSinkTable
+      )
+    ).toBe('hint-table-formula')
+    expect(detectEditedMarkdownHint('tab-1', 'tab-1', 'Hello', 'Hello [[Wiki Note]]')).toBe(
+      'hint-wikilink-migrate'
+    )
+    expect(detectEditedMarkdownHint(null, 'tab-1', '', 'See [[Wiki Note]]')).toBeNull()
+  })
+
+  it('BL-132c: countMarkdownTableLines exits early at 4 lines without allocating full match arrays', () => {
+    const threeLineTable = ['| A | B |', '| --- | --- |', '| 1 | 2 |'].join('\n')
+    expect(countMarkdownTableLines(threeLineTable)).toBe(3)
+
+    const twelveLineTable = Array.from({ length: 12 }, (_, idx) => `| r${idx} | v${idx} |`).join('\n')
+    expect(countMarkdownTableLines(twelveLineTable)).toBe(4)
+
+    const crlfTable = ['| A | B |', '| --- | --- |', '| 1 | 2 |', '| 3 | 4 |'].join('\r\n')
+    expect(countMarkdownTableLines(crlfTable)).toBe(4)
   })
 
   it('BL-132d: indexes all 78 bilingual natural-intent capabilities & 5-engine cheatsheet strictly under 22 KB gzipped', () => {

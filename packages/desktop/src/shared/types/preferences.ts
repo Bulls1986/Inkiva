@@ -110,6 +110,9 @@ export interface IUserPreferences {
   codeRunPluginEnabled?: boolean
   codeRunTimeoutSeconds?: number
   codeRunMaxOutputKb?: number
+  welcomeScenarioCollapsed?: boolean
+  contextualHintsState?: string
+  whatsNewLastSeenVersion?: string
   [key: string]: unknown
 }
 

@@ -114,6 +114,15 @@
       >
         {{ transformFeedbackText }}
       </span>
+      <button
+        v-if="showWhatsNewCapsule"
+        type="button"
+        class="statusbar-pill statusbar-whats-new-capsule"
+        data-testid="statusbar-whats-new-capsule"
+        @click="onboardingStore.openWhatsNew()"
+      >
+        {{ t('onboarding.whatsNew.capsule', { version: displayAppVersion }) }}
+      </button>
     </div>
 
     <div class="statusbar-right">
@@ -443,6 +452,8 @@ import { useProjectStore } from '@/store/project'
 import { useAgentsLintStore } from '@/store/agentsLint'
 import { usePreflightStore } from '@/store/preflight'
 import { useWordGoalStore } from '@/store/wordGoal'
+import { useMainStore } from '@/store'
+import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
 import { computeWordGoalProgress } from '@shared/wordGoal/wordGoalEngine'
 import type { WordGoalSaveInput } from '@shared/types/wordGoal'
 import { isOsx as checkIsOsx } from '@/util'
@@ -468,6 +479,12 @@ const gitStore = useGitStore()
 const authorshipStore = useAuthorshipStore()
 const preferencesStore = usePreferencesStore()
 const projectStore = useProjectStore()
+const mainStore = useMainStore()
+const onboardingStore = useOnboardingDiscoveryStore()
+const displayAppVersion = computed(() => (mainStore.appVersion || '0.15.0').replace(/^v/i, ''))
+const showWhatsNewCapsule = computed(
+  () => onboardingStore.evaluateUpgradeWhatsNew(displayAppVersion.value, Boolean(currentFile.value)).shouldShowNudge
+)
 const agentsLintStore = useAgentsLintStore()
 const preflightStore = usePreflightStore()
 const wordGoalStore = useWordGoalStore()
@@ -1379,6 +1396,17 @@ onBeforeUnmount(() => {
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
   border-color: var(--color-accent-focus);
+}
+
+.statusbar-pill.statusbar-whats-new-capsule {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: var(--color-accent-soft);
+  color: var(--color-info-text);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .statusbar-mode-pill:disabled {

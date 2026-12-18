@@ -8,6 +8,24 @@ export const showAboutDialog = (win: BrowserWindow | null | undefined): void => 
   }
 }
 
+export const openOnboardingSandbox = (win: BrowserWindow | null | undefined): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::open-onboarding-sandbox')
+  }
+}
+
+export const openShortcutCheatsheet = (win: BrowserWindow | null | undefined): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::open-shortcut-cheatsheet')
+  }
+}
+
+export const openWhatsNew = (win: BrowserWindow | null | undefined): void => {
+  if (win && win.webContents) {
+    win.webContents.send('mt::open-whats-new')
+  }
+}
+
 export const checkForUpdates = (): void => {
   ipcMain.emit('app-check-for-updates')
 }

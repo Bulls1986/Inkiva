@@ -118,5 +118,8 @@
   "blogPublishHashnodePubId": "",
   "codeRunPluginEnabled": false,
   "codeRunTimeoutSeconds": 15,
-  "codeRunMaxOutputKb": 64
+  "codeRunMaxOutputKb": 64,
+  "welcomeScenarioCollapsed": false,
+  "contextualHintsState": "",
+  "whatsNewLastSeenVersion": ""
 }

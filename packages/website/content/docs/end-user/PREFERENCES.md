@@ -32,7 +32,7 @@ The shipped default file is `packages/desktop/static/preference.json`. If a sett
 | shortcutStyle          | String  | `typora`      | Shortcut preset: `typora` or `marktext`. See [Key bindings](KEYBINDINGS.md).                                     |
 | treePathExcludePatterns | Array of Strings | `[]` | Glob patterns excluded from the Files tree.                                                                  |
 
-On Windows and macOS, **Preferences → General** also includes a **Command Line Interface (`inkiva`)** card with live PATH status detection and one-click Install / Uninstall buttons (see [Command Line Interface](CLI.md)).
+On Windows and macOS, **Preferences → General** also includes a **Command Line Interface (`inkiva`)** card with live PATH status detection and one-click Install / Uninstall buttons (see [Command Line Interface](CLI.md)), as well as the **Progressive Discovery & Onboarding** section to toggle **Show contextual discovery micro-hints** (non-blocking 6s tips, max 2 per session, `>= 3 min` apart) or **Reset all onboarding guides**.
 
 ## Editor
 
@@ -136,6 +136,9 @@ The following entries are marked `--internal` in the schema. They have no settin
 | treeShowHiddenFiles | Boolean | `false` | Show hidden files and dot-directories in the sidebar Files tree (decoupled from `searchIncludeHidden`; `.git/` and `node_modules/` remain hard-ignored). |
 | showImageCaption | Boolean | `true` | Render captions below standalone images in the editor. |
 | fallbackImageCaptionToAlt | Boolean | `false` | Fall back to Alt text when a standalone image has no Title. |
+| welcomeScenarioCollapsed | Boolean | `false` | Collapse scenario starter cards on the welcome surface. |
+| contextualHintsState | String | `""` | Serialized state for contextual discovery micro-hints (`globalEnabled`, `seenHintIds`, `dismissedHintIds`). Managed via **Preferences → General**. |
+| whatsNewLastSeenVersion | String | `""` | Last acknowledged version for the non-blocking What's New capsule. |
 
 ### Custom CSS
 

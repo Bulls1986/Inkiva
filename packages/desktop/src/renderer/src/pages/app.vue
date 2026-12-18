@@ -19,8 +19,9 @@
         :style="{ '--markdown-content-side-padding': `${dualLayout.editorSidePadding}px` }"
       >
         <recovery-center />
-        <multi-chapter-read-bar v-if="hasCurrentFile && init && outlineMultiReadOpen" />
-        <inline-review-bar v-if="hasCurrentFile && init && inlineReviewBarOpen" />
+        <sandbox-sticky-bar v-if="init && onboardingStore.sandboxActive" />
+        <multi-chapter-read-bar v-else-if="hasCurrentFile && init && outlineMultiReadOpen" />
+        <inline-review-bar v-else-if="hasCurrentFile && init && inlineReviewBarOpen" />
         <!--
           The sidebar navigation and document tabs share this workspace header
           band. Keeping the tab strip inside the editor column preserves the
@@ -28,7 +29,7 @@
           making the tabs look like a second, full-width application toolbar.
         -->
         <div
-          v-if="hasCurrentFile && init"
+          v-if="hasCurrentFile && init && !onboardingStore.sandboxActive"
           v-show="showTabBar"
           class="document-tabs-row"
           data-testid="document-tabs-row"
@@ -39,14 +40,15 @@
           v-if="!init"
           class="editor-placeholder"
         />
-        <view-morph-sticky-bar v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
+        <sandbox-playground-pane v-if="init && onboardingStore.sandboxActive" />
+        <view-morph-sticky-bar v-if="init && !onboardingStore.sandboxActive && viewMorphStore.isMainCanvasMode && projectTree" />
         <recent
           v-if="!hasCurrentFile && init"
-          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
+          v-show="!onboardingStore.sandboxActive && (!viewMorphStore.isMainCanvasMode || !projectTree)"
         />
         <editor-with-tabs
           v-if="hasCurrentFile && init"
-          v-show="!viewMorphStore.isMainCanvasMode || !projectTree"
+          v-show="!onboardingStore.sandboxActive && (!viewMorphStore.isMainCanvasMode || !projectTree)"
           :markdown="markdown"
           :cursor="cursor"
           :muya-index-cursor="muyaIndexCursor"
@@ -54,9 +56,9 @@
           :text-direction="textDirection"
           :platform="platform"
         />
-        <view-morph-canvas v-if="init && viewMorphStore.isMainCanvasMode && projectTree" />
-        <relation-vein-bar v-if="hasCurrentFile && init && projectTree && !viewMorphStore.isMainCanvasMode" />
-        <review-annotation-overlay v-if="hasCurrentFile && init && !viewMorphStore.isMainCanvasMode" />
+        <view-morph-canvas v-if="init && !onboardingStore.sandboxActive && viewMorphStore.isMainCanvasMode && projectTree" />
+        <relation-vein-bar v-if="hasCurrentFile && init && !onboardingStore.sandboxActive && projectTree && !viewMorphStore.isMainCanvasMode" />
+        <review-annotation-overlay v-if="hasCurrentFile && init && !onboardingStore.sandboxActive && !viewMorphStore.isMainCanvasMode" />
       </div>
 
       <review-annotation-panel v-if="init && reviewPanelOpen" />
@@ -151,6 +153,9 @@
     <pdf-split-pane-drawer v-if="init && liveLinksPdfSplitOpen" />
     <live-link-card-overlay v-if="hasCurrentFile && init && (liveLinksHasTargets || liveLinksHasPromptVars || liveLinksPanelOpen)" />
     <live-whiteboard-modal v-if="init && liveLinksWhiteboardOpen" />
+    <contextual-hint-capsule v-if="init && onboardingStore.activeHint" />
+    <shortcut-cheatsheet-modal v-if="init && onboardingStore.cheatsheetOpen" />
+    <whats-new-modal v-if="init && onboardingStore.whatsNewOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
     <update-status-bar v-else />
@@ -203,6 +208,7 @@ import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
 import { usePublishCopyStore } from '@/store/publishCopy'
 import { useViewMorphStore } from '@/store/viewMorph'
+import { useOnboardingDiscoveryStore } from '@/store/onboardingDiscovery'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -210,6 +216,8 @@ import { createFrontmatterTemplatesPlugin } from '@/services/frontmatterTemplate
 import { documentRevisionSnapshots } from '@/services/documentRevisionSnapshot'
 import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
+import { detectEditedMarkdownHint } from '@shared/onboardingDiscovery/contextualHintEngine'
+import type { ContextualHintId, SandboxStageId } from '@shared/types/onboardingDiscovery'
 import DocumentExportOverlay from '@/components/documentExport/DocumentExportOverlay.vue'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/about/index.vue'))
@@ -228,6 +236,11 @@ const LiveLinkCardOverlay = defineAsyncComponent(() => import('@/components/live
 const PromptRunnerDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PromptRunnerDrawer.vue'))
 const PdfSplitPaneDrawer = defineAsyncComponent(() => import('@/components/liveLinks/PdfSplitPaneDrawer.vue'))
 const LiveWhiteboardModal = defineAsyncComponent(() => import('@/components/liveLinks/LiveWhiteboardModal.vue'))
+const SandboxStickyBar = defineAsyncComponent(() => import('@/components/onboarding/SandboxStickyBar.vue'))
+const SandboxPlaygroundPane = defineAsyncComponent(() => import('@/components/onboarding/SandboxPlaygroundPane.vue'))
+const ContextualHintCapsule = defineAsyncComponent(() => import('@/components/onboarding/ContextualHintCapsule.vue'))
+const ShortcutCheatsheetModal = defineAsyncComponent(() => import('@/components/onboarding/ShortcutCheatsheetModal.vue'))
+const WhatsNewModal = defineAsyncComponent(() => import('@/components/onboarding/WhatsNewModal.vue'))
 const InlineReviewBar = defineAsyncComponent(
   () => import('@/components/inlineReview/InlineReviewBar.vue')
 )
@@ -541,6 +554,7 @@ const handleOpenPreflight = (): void => {
   preflightStore.openAndRun().catch(() => undefined)
 }
 const inlineReviewStore = useInlineReviewStore()
+const onboardingStore = useOnboardingDiscoveryStore()
 const inlineReviewBarOpen = computed(() => inlineReviewStore.reviewBarOpen)
 const handleToggleInlineReview = (): void => {
   if (inlineReviewStore.reviewBarOpen) {
@@ -745,6 +759,119 @@ watch(customCss, (value, oldValue) => {
   if (value !== oldValue) addCustomStyle({ customCss: value })
 })
 watch(zoom, (zoomValue) => bus.emit('mt::window-zoom', zoomValue))
+
+// BL-132c: lightweight, debounced passive checks for the 5 golden contextual hints.
+let markdownHintTimer: ReturnType<typeof setTimeout> | null = null
+let baselineTabId: string | null = currentFile.value?.id ?? null
+let baselineMarkdown = markdown.value
+const clearMarkdownHintTimer = (): void => {
+  if (markdownHintTimer) {
+    clearTimeout(markdownHintTimer)
+    markdownHintTimer = null
+  }
+}
+
+watch(
+  () => inlineReviewStore.reviewBarOpen,
+  (open) => {
+    if (open && !onboardingStore.suppressAiHotReloadHint) {
+      onboardingStore.triggerHint('hint-ai-hot-reload')
+    }
+  }
+)
+watch(
+  () => [currentFile.value?.id ?? null, markdown.value] as const,
+  ([tabId, text]) => {
+    clearMarkdownHintTimer()
+    if (tabId !== baselineTabId) {
+      baselineTabId = tabId
+      baselineMarkdown = text
+      return
+    }
+    if (!tabId || !onboardingStore.canTriggerMarkdownHints()) {
+      baselineMarkdown = text
+      return
+    }
+    const targetTabId = tabId
+    markdownHintTimer = setTimeout(() => {
+      markdownHintTimer = null
+      const latestTabId = currentFile.value?.id ?? null
+      const latestText = markdown.value
+      if (!onboardingStore.canTriggerMarkdownHints() || latestTabId !== targetTabId) return
+      const pendingHint = detectEditedMarkdownHint(
+        baselineTabId,
+        latestTabId,
+        baselineMarkdown,
+        latestText
+      )
+      baselineMarkdown = latestText
+      if (pendingHint) onboardingStore.triggerHint(pendingHint)
+    }, 900)
+  }
+)
+watch(
+  () => projectTree.value,
+  (tree) => {
+    if (!tree || !onboardingStore.canTriggerHint('hint-workspace-views')) return
+    let mdCount = 0
+    const walk = (node: { isFile?: boolean; name?: string; files?: unknown[]; folders?: unknown[] }): void => {
+      if (mdCount > 5) return
+      if (node.isFile && typeof node.name === 'string' && /\.md$/i.test(node.name)) mdCount += 1
+      if (Array.isArray(node.files)) node.files.forEach((f) => walk(f as typeof node))
+      if (Array.isArray(node.folders)) node.folders.forEach((d) => walk(d as typeof node))
+    }
+    walk(tree as unknown as { isFile?: boolean; name?: string; files?: unknown[]; folders?: unknown[] })
+    if (mdCount > 5) onboardingStore.triggerHint('hint-workspace-views')
+  }
+)
+
+const handleOnboardingStartSandbox = (payload?: { stageId?: SandboxStageId }): void => {
+  onboardingStore.startSandbox(undefined, payload?.stageId)
+}
+const handleOnboardingOpenCheatsheet = (): void => {
+  onboardingStore.openCheatsheet()
+}
+const handleOnboardingOpenWhatsNew = (): void => {
+  onboardingStore.openWhatsNew()
+}
+const handleOnboardingTriggerHint = (hintId: ContextualHintId): void => {
+  onboardingStore.triggerHint(hintId)
+}
+const handleOnboardingScreenshotCaptured = (): void => {
+  onboardingStore.triggerHint('hint-image-redact-ocr')
+}
+const hasVisibleModalOverlay = (): boolean =>
+  Array.from(document.querySelectorAll('.el-overlay')).some((overlay) => {
+    const style = window.getComputedStyle(overlay)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
+
+const handleOnboardingKeydown = (e: KeyboardEvent): void => {
+  if (e.defaultPrevented) return
+  const mod = e.metaKey || e.ctrlKey
+  if (!mod || e.altKey) return
+  if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+    e.preventDefault()
+    onboardingStore.cheatsheetOpen ? onboardingStore.closeCheatsheet() : onboardingStore.openCheatsheet()
+    return
+  }
+  if (!e.shiftKey && e.key.toLowerCase() === 'k') {
+    const activeEl = document.activeElement as HTMLElement | null
+    if (
+      onboardingStore.cheatsheetOpen ||
+      onboardingStore.whatsNewOpen ||
+      activeEl?.closest('.el-dialog, .el-overlay-dialog, [role="dialog"], [aria-modal="true"]') ||
+      hasVisibleModalOverlay()
+    ) {
+      return
+    }
+    const inEditor = Boolean(activeEl?.closest('.editor-component, .cm-editor'))
+    if (!hasCurrentFile.value || onboardingStore.sandboxActive || viewMorphStore.isMainCanvasMode || !inEditor) {
+      e.preventDefault()
+      bus.emit('show-command-palette')
+    }
+  }
+}
 
 const handleDragOver = (e: DragEvent): void => {
   if (!e.dataTransfer || !e.dataTransfer.types.length) return
@@ -983,6 +1110,7 @@ onMounted(async () => {
   )
   window.addEventListener('dragover', handleDragOver, false)
   window.addEventListener('resize', handleAppWindowResize, false)
+  window.addEventListener('keydown', handleOnboardingKeydown, false)
   bus.on('open-preflight', handleOpenPreflight)
   bus.on('inline-review:toggle', handleToggleInlineReview)
   bus.on('open-style-linter', handleOpenStyleLinter)
@@ -997,6 +1125,11 @@ onMounted(async () => {
   bus.on('live-links:open-whiteboard', handleOpenLiveWhiteboard)
   bus.on('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
   bus.on('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
+  bus.on('onboarding:start-sandbox', handleOnboardingStartSandbox)
+  bus.on('onboarding:open-cheatsheet', handleOnboardingOpenCheatsheet)
+  bus.on('onboarding:open-whats-new', handleOnboardingOpenWhatsNew)
+  bus.on('onboarding:trigger-hint', handleOnboardingTriggerHint)
+  bus.on('screenshot-captured', handleOnboardingScreenshotCaptured)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -1042,10 +1175,17 @@ onBeforeUnmount(() => {
   bus.off('live-links:open-whiteboard', handleOpenLiveWhiteboard)
   bus.off('context-bundle:open-with-paths', handleOpenContextBundleWithPaths)
   bus.off('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
+  bus.off('onboarding:start-sandbox', handleOnboardingStartSandbox)
+  bus.off('onboarding:open-cheatsheet', handleOnboardingOpenCheatsheet)
+  bus.off('onboarding:open-whats-new', handleOnboardingOpenWhatsNew)
+  bus.off('onboarding:trigger-hint', handleOnboardingTriggerHint)
+  bus.off('screenshot-captured', handleOnboardingScreenshotCaptured)
+  clearMarkdownHintTimer()
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)
   window.removeEventListener('resize', handleAppWindowResize, false)
+  window.removeEventListener('keydown', handleOnboardingKeydown, false)
   if (timer.value) {
     clearTimeout(timer.value)
     timer.value = null

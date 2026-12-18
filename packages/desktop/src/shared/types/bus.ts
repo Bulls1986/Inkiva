@@ -5,6 +5,7 @@ import type { ImageExportEstimate } from './imageExport'
 import type { DocumentExportFormat } from './documentExport'
 import type { RichTextCopyPlatform } from './publishCopy'
 import type { TextTransformKind } from './snippets'
+import type { ContextualHintId, SandboxStageId } from './onboardingDiscovery'
 
 export type ExportDialogType = 'print' | ExportType
 
@@ -341,4 +342,8 @@ export type BusEvents = {
   'inline-review:toggle': undefined
   'open-style-linter': undefined
   'style-linter-close-drawer': undefined
+  'onboarding:start-sandbox': { stageId?: SandboxStageId } | undefined
+  'onboarding:open-cheatsheet': undefined
+  'onboarding:open-whats-new': undefined
+  'onboarding:trigger-hint': ContextualHintId
 }

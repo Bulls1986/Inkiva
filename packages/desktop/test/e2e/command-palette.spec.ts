@@ -6,8 +6,8 @@ const selectFirstEditorBlock = async(page: Page): Promise<string> => {
   const target = page.locator('.editor-component span.mu-paragraph-content').first()
   await expect(target).toBeVisible({ timeout: 5000 })
   await target.click()
-  await page.keyboard.press('Home')
-  await page.keyboard.press('Shift+End')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowRight' : 'Shift+End')
   return await page.evaluate(() => window.getSelection()?.toString() ?? '')
 }
 
