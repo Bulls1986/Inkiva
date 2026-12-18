@@ -18,7 +18,7 @@
           :aria-labelledby="title || $slots.header ? titleId : undefined"
           :aria-label="!title && !$slots.header ? ariaLabel : undefined"
           tabindex="-1"
-          @keydown.esc.stop="props.closeOnEsc && requestClose()"
+          @keydown.esc.stop="!modal && props.closeOnEsc && requestClose()"
         >
           <header
             v-if="title || showClose || $slots.header || $slots['header-actions']"

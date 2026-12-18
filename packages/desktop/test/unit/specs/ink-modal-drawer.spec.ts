@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
-import { createApp } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref, type Component } from 'vue'
+import * as vueRuntime from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+import ts from 'typescript'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const rendererRoot = resolve(here, '../../../src/renderer/src')
@@ -145,5 +147,96 @@ describe('PR 1A: InkModal, InkDrawer & useFocusTrap', () => {
     expect(drawerSrc).toContain('header-actions')
     expect(drawerSrc).toContain(':focus-visible')
     expect(drawerSrc).not.toMatch(/:focus(?![-\w])/)
+  })
+
+  it('emits update:open and close exactly once on Escape in both modal and non-modal modes, and respects closeOnEsc=false', async() => {
+    const focusTrapMod = await import('@/composables/useFocusTrap')
+    const { descriptor } = parse(readRenderer('components/common/InkDrawer.vue'))
+    const compiled = compileScript(descriptor, {
+      id: 'ink-drawer-esc-test',
+      inlineTemplate: true
+    })
+    const js = ts.transpileModule(compiled.content, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+    }).outputText
+    const mod = { exports: {} as { default?: Component } }
+    const localRequire = (id: string): unknown => {
+      if (id === 'vue') return vueRuntime
+      if (id === '@/composables/useFocusTrap') return focusTrapMod
+      throw new Error(`Unexpected import in InkDrawer.vue: ${id}`)
+    }
+    // eslint-disable-next-line no-new-func
+    const run = new Function('require', 'exports', 'module', js) as (
+      req: (id: string) => unknown,
+      exp: object,
+      m: object
+    ) => void
+    run(localRequire, mod.exports, mod)
+    const InkDrawer = mod.exports.default
+    if (!InkDrawer) throw new Error('Failed to compile InkDrawer.vue')
+
+    const mountDrawer = async(modal: boolean, closeOnEsc: boolean) => {
+      const mountHost = document.createElement('div')
+      document.body.appendChild(mountHost)
+      const onUpdateOpen = vi.fn()
+      const onClose = vi.fn()
+      const open = ref(true)
+
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(
+              InkDrawer,
+              {
+                open: open.value,
+                modal,
+                closeOnEsc,
+                title: 'Test Drawer',
+                'onUpdate:open': onUpdateOpen,
+                onClose
+              },
+              {
+                default: () => h('button', { id: `drawer-btn-${modal}-${closeOnEsc}` }, 'Action')
+              }
+            )
+        }
+      })
+
+      const app = createApp(Host)
+      app.mount(mountHost)
+      cleanups.push(() => app.unmount())
+      await nextTick()
+      await nextTick()
+
+      const drawerEl = document.body.querySelector('aside.ink-drawer') as HTMLElement | null
+      if (!drawerEl) throw new Error('Expected InkDrawer aside element to mount in body')
+
+      return { drawerEl, onUpdateOpen, onClose }
+    }
+
+    const modalCase = await mountDrawer(true, true)
+    modalCase.drawerEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(modalCase.onUpdateOpen).toHaveBeenCalledTimes(1)
+    expect(modalCase.onUpdateOpen).toHaveBeenCalledWith(false)
+    expect(modalCase.onClose).toHaveBeenCalledTimes(1)
+
+    document.body.innerHTML = ''
+    const nonModalCase = await mountDrawer(false, true)
+    nonModalCase.drawerEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(nonModalCase.onUpdateOpen).toHaveBeenCalledTimes(1)
+    expect(nonModalCase.onUpdateOpen).toHaveBeenCalledWith(false)
+    expect(nonModalCase.onClose).toHaveBeenCalledTimes(1)
+
+    document.body.innerHTML = ''
+    const disabledEscModal = await mountDrawer(true, false)
+    disabledEscModal.drawerEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(disabledEscModal.onUpdateOpen).not.toHaveBeenCalled()
+    expect(disabledEscModal.onClose).not.toHaveBeenCalled()
+
+    document.body.innerHTML = ''
+    const disabledEscNonModal = await mountDrawer(false, false)
+    disabledEscNonModal.drawerEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(disabledEscNonModal.onUpdateOpen).not.toHaveBeenCalled()
+    expect(disabledEscNonModal.onClose).not.toHaveBeenCalled()
   })
 })
