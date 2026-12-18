@@ -15,6 +15,7 @@ import { useEditorStore } from './editor'
 import { useRecentDocumentsStore } from './recentDocuments'
 import { useSidebarStateStore } from './sidebarState'
 import { useLinkRefactorStore } from './linkRefactor'
+import { useViewMorphStore } from './viewMorph'
 import { debouncedSendBufferedState } from './bufferedState'
 import { ProjectTreeEventBatcher } from '../util/projectTreeEventBatch'
 import { isInlineFileData } from '../util/projectTreeEvents'
@@ -141,6 +142,7 @@ export const useProjectStore = defineStore('project', () => {
     projectTree.value = tree
     useRecentDocumentsStore().RECORD_FOLDER(tree.pathname)
     useSidebarStateStore().hydrateWorkspace(tree.pathname).catch(() => undefined)
+    useViewMorphStore().hydrateForWorkspace(tree.pathname).catch(() => undefined)
 
     const layout = {
       // Keep the current panel when a project is opened. On first launch the
@@ -180,6 +182,7 @@ export const useProjectStore = defineStore('project', () => {
       projectTree.value = null
       pendingTreeEvents.value = []
       useSidebarStateStore().hydrateWorkspace(null).catch(() => undefined)
+      useViewMorphStore().hydrateForWorkspace(null).catch(() => undefined)
     }
   }
 
