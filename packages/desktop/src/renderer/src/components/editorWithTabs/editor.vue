@@ -43,6 +43,17 @@
       @apply-replacement="handleLanguageToolReplacement"
       @ignore-rule="handleLanguageToolIgnoreRule"
     />
+    <!-- BL-076: lazy read-only offline style & AI-ism overlay; unmounted when disabled or clean. -->
+    <style-linter-overlay
+      v-if="styleLinterOverlayVisible"
+      :wrapper-el="editorWrapperRef"
+      :scroll-container-el="editorRef"
+      :markdown="currentFile?.markdown ?? ''"
+      :issues="styleLinterIssues"
+      :selected-id="styleLinterSelectedId"
+      @select-issue="styleLinterStore.selectIssue"
+      @ignore-item="handleStyleLinterIgnoreItem"
+    />
     <!-- BL-074: lazy read-only cross-file embed cards; unmounted when document has no embeds. -->
     <editor-embed-overlay
       v-if="embedOverlayVisible"
@@ -602,6 +613,7 @@ import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
 import { useAuthorshipStore } from '@/store/authorship'
 import { useLanguagetoolStore } from '@/store/languagetool'
+import { useStyleLinterStore } from '@/store/styleLinter'
 import { useEmbedStore } from '@/store/embed'
 import { useCodeRunStore } from '@/store/codeRun'
 import { insertCodeExecutionOutputBlock } from '@shared/plugins/codeRun'
@@ -639,6 +651,9 @@ const EditorAuthorshipOverlay = defineAsyncComponent(() => import('./EditorAutho
 const AuthorshipReviewDrawer = defineAsyncComponent(() => import('./AuthorshipReviewDrawer.vue'))
 const EditorInlineDiagnosticsOverlay = defineAsyncComponent(
   () => import('./EditorInlineDiagnosticsOverlay.vue')
+)
+const StyleLinterOverlay = defineAsyncComponent(
+  () => import('./StyleLinterOverlay.vue')
 )
 const EditorEmbedOverlay = defineAsyncComponent(
   () => import('./EditorEmbedOverlay.vue')
@@ -861,6 +876,23 @@ const handleLanguageToolReplacement = (payload: {
 
 const handleLanguageToolIgnoreRule = (ruleId: string): void => {
   languagetoolStore.ignoreRule(ruleId).catch(() => {})
+}
+
+const styleLinterStore = useStyleLinterStore()
+const {
+  enabled: styleLinterEnabled,
+  issues: styleLinterIssues,
+  selectedIssueId: styleLinterSelectedId
+} = storeToRefs(styleLinterStore)
+const styleLinterOverlayVisible = computed(
+  () =>
+    !sourceCode.value &&
+    styleLinterEnabled.value &&
+    styleLinterIssues.value.length > 0
+)
+
+const handleStyleLinterIgnoreItem = (ignoreKey: string): void => {
+  styleLinterStore.ignoreItem(ignoreKey).catch(() => {})
 }
 
 const embedStore = useEmbedStore()

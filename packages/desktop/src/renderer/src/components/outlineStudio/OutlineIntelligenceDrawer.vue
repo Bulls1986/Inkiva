@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
 .oi-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--surface-editor);
+  color: var(--capsule-text, #ffffff);
 }
 
 .oi-graph-host :deep(svg) {

@@ -309,6 +309,13 @@ const commands: CommandDescriptor[] = [
         }
       },
       {
+        id: 'view.style-linter',
+        description: 'Open Release Preflight Gate & Offline Style Linter',
+        execute: async() => {
+          bus.emit('open-style-linter')
+        }
+      },
+      {
         id: 'file.export-file-again',
         execute: async() => {
           bus.emit('export-again')

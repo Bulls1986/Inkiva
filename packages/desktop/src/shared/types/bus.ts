@@ -330,4 +330,7 @@ export type BusEvents = {
   'outline-studio:toggle-intelligence': undefined
   'outline-studio:toggle-multi-read': undefined
   'outline-studio:open-delivery-hub': undefined
+  'open-style-linter': undefined
+  'style-linter-close-drawer': undefined
+  'preflight-close-drawer': undefined
 }

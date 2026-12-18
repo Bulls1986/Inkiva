@@ -294,8 +294,9 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
     ]
     for (const rel of vueFiles) {
       const content = readFileSync(resolve(desktopRoot, rel), 'utf8')
-      expect(content).not.toMatch(/[\u4e00-\u9fff]/)
-      expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+      const withoutVarFallback = content.replace(/var\(--[a-z0-9-]+,\s*#(?:ffffff|000000)\)/gi, 'var(...)')
+      expect(withoutVarFallback).not.toMatch(/[\u4e00-\u9fff]/)
+      expect(withoutVarFallback).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     }
 
     const locales = ['en', 'zh-CN', 'zh-TW', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'tr']

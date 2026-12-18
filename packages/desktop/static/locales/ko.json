@@ -1453,9 +1453,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "로컬화되지 않은 원격 이미지",
+      "sensitiveSecretTitle": "민감한 키 또는 자격 증명 의심",
+      "sensitivePiiTitle": "개인정보 의심",
+      "glossaryTermTitle": "용어집 일관성 검사",
+      "glossaryCjkTitle": "CJK 띄어쓰기 규칙"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "준비됨",
+    "statusTooltip": "게시 전 사전 점검(Preflight) 전환",
+    "readOnlyHint": "읽기 전용 파일에서는 자동 수정 및 마스킹이 비활성화됩니다.",
+    "redactOne": "마스킹"
   },
   "statusBar": {
     "osReadOnlyBadge": "읽기 전용 (OS)",
@@ -1711,6 +1720,28 @@
       "maxOutputLabel": "최대 출력 크기(KB)",
       "detected": "준비됨",
       "notFound": "없음"
+    }
+  },
+  "styleLinter": {
+    "title": "문체 및 AI 투 검사",
+    "offlineBadge": "100% 오프라인 · 네트워크 0",
+    "clean": "문체 또는 AI 상투적 표현 문제가 없습니다",
+    "enableBtn": "활성화",
+    "disableBtn": "비활성화",
+    "all": "전체",
+    "ignoreItem": "무시",
+    "close": "닫기",
+    "categories": {
+      "longSentence": "긴 문장",
+      "repetition": "반복어",
+      "aiIsm": "AI 투 표현"
+    },
+    "settings": {
+      "title": "오프라인 문체 및 AI 투 검사",
+      "subtitle": "100% 로컬 규칙으로 긴 문장, 단어 반복 및 AI 상투어를 탐지합니다(코드, 수식, Frontmatter 제외).",
+      "ignoredTitle": "무시된 항목",
+      "clearIgnored": "모두 지우기",
+      "restoreItem": "무시 항목 복원"
     }
   },
   "outlineStudio": {

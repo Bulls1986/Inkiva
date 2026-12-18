@@ -1453,9 +1453,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "Imagen remota sin localizar",
+      "sensitiveSecretTitle": "Posible secreto o credencial",
+      "sensitivePiiTitle": "Posibles datos personales",
+      "glossaryTermTitle": "Coherencia de términos del glosario",
+      "glossaryCjkTitle": "Regla de espaciado CJK"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "Listo",
+    "statusTooltip": "Alternar puerta de publicación Preflight",
+    "readOnlyHint": "Archivo de solo lectura: las correcciones automáticas están desactivadas.",
+    "redactOne": "Ocultar"
   },
   "statusBar": {
     "osReadOnlyBadge": "Solo lectura (SO)",
@@ -1711,6 +1720,28 @@
       "maxOutputLabel": "Tamaño máximo de salida (KB)",
       "detected": "Listo",
       "notFound": "No encontrado"
+    }
+  },
+  "styleLinter": {
+    "title": "Inspector de estilo e IA",
+    "offlineBadge": "100% sin conexión · Cero red",
+    "clean": "No se encontraron problemas de estilo o clichés de IA",
+    "enableBtn": "Activar",
+    "disableBtn": "Desactivar",
+    "all": "Todo",
+    "ignoreItem": "Ignorar",
+    "close": "Cerrar",
+    "categories": {
+      "longSentence": "Frase larga",
+      "repetition": "Repetición",
+      "aiIsm": "Cliché de IA"
+    },
+    "settings": {
+      "title": "Inspector de estilo e IA sin conexión",
+      "subtitle": "Reglas 100% locales para frases largas, repeticiones y clichés de IA (omite código, fórmulas y frontmatter).",
+      "ignoredTitle": "Elementos ignorados",
+      "clearIgnored": "Limpiar todo",
+      "restoreItem": "Restaurar elemento"
     }
   },
   "outlineStudio": {

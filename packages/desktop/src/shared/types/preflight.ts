@@ -3,6 +3,8 @@ export const PREFLIGHT_CHANNELS = {
   loadGlossary: 'preflight:load-glossary'
 } as const
 
+import type { StyleLintCategory } from './styleLinter'
+
 export const PREFLIGHT_BASE64_THRESHOLD_BYTES = 512 * 1024
 export const PREFLIGHT_PIPELINE_MAX_TIMEOUT_MS = 1000
 
@@ -19,6 +21,9 @@ export type PreflightRuleId =
   | 'excessive-blank-lines'
   | 'mixed-list-markers'
   | 'trailing-whitespace'
+  | 'style-long-sentence'
+  | 'style-repetition'
+  | 'style-ai-ism'
   | 'unlocalized-remote-image'
   | 'sensitive-secret'
   | 'sensitive-pii'
@@ -61,9 +66,16 @@ export interface PreflightIssue {
   fixable: boolean
   fixMeta?: PreflightHeadingFixMeta
   listFixMeta?: PreflightListMarkerFixMeta
-  category?: PreflightIssueCategory
+  category?: PreflightIssueCategory | StyleLintCategory
   source?: string
+  startLine?: number
+  endLine?: number
+  startColumn?: number
+  endColumn?: number
+  matchedText?: string
+  ignoreKey?: string
   message?: string
+  suggestion?: string
   maskedPreview?: string
   replacement?: string
   range?: PreflightTextRange

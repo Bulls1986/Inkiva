@@ -152,7 +152,7 @@ const handleCompile = async (): Promise<void> => {
 .mr-btn.is-primary {
   background: var(--color-accent-solid);
   border-color: var(--color-accent-solid);
-  color: var(--surface-editor);
+  color: var(--capsule-text, #ffffff);
 }
 
 .mr-btn:disabled {

@@ -1453,9 +1453,18 @@
       "mixedListMarkersTitle": "Mixed list markers",
       "mixedListMarkersDesc": "Use \"{expected}\" consistently instead of \"{actual}\" at this list level.",
       "trailingWhitespaceTitle": "Trailing whitespace",
-      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end."
+      "trailingWhitespaceDesc": "Remove extra trailing spaces or tabs at line end.",
+      "unlocalizedRemoteImageTitle": "Yerelleştirilmemiş Uzak Görsel",
+      "sensitiveSecretTitle": "Şüpheli Gizli Anahtar veya Kimlik Bilgisi",
+      "sensitivePiiTitle": "Şüpheli Kişisel Veri",
+      "glossaryTermTitle": "Sözlük Terim Tutarlılığı",
+      "glossaryCjkTitle": "CJK Boşluk Kuralı"
     },
-    "fixAll": "Fix All ({count})"
+    "fixAll": "Fix All ({count})",
+    "statusReady": "Hazır",
+    "statusTooltip": "Yayın Öncesi Preflight Denetimini Aç/Kapat",
+    "readOnlyHint": "Salt okunur dosya: otomatik düzeltme ve maskeleme devre dışı.",
+    "redactOne": "Maskele"
   },
   "statusBar": {
     "osReadOnlyBadge": "Salt Okunur (İS)",
@@ -1711,6 +1720,28 @@
       "maxOutputLabel": "Maksimum çıktı boyutu (KB)",
       "detected": "Hazır",
       "notFound": "Bulunamadı"
+    }
+  },
+  "styleLinter": {
+    "title": "Üslup ve YZ İfade Denetleyicisi",
+    "offlineBadge": "%100 Çevrimdışı · Ağ Yok",
+    "clean": "Üslup veya YZ kalıp ifadesi bulunamadı",
+    "enableBtn": "Etkinleştir",
+    "disableBtn": "Devre dışı bırak",
+    "all": "Tümü",
+    "ignoreItem": "Yoksay",
+    "close": "Kapat",
+    "categories": {
+      "longSentence": "Uzun cümle",
+      "repetition": "Tekrar",
+      "aiIsm": "YZ kalıbı"
+    },
+    "settings": {
+      "title": "Çevrimdışı Üslup ve YZ İfade Denetleyicisi",
+      "subtitle": "Uzun cümleleri, kelime tekrarlarını ve YZ kalıplarını %100 yerel kurallarla algılar (kod, matematik ve frontmatter atlanır).",
+      "ignoredTitle": "Yoksayılan öğeler",
+      "clearIgnored": "Tümünü temizle",
+      "restoreItem": "Öğeyi geri yükle"
     }
   },
   "outlineStudio": {
