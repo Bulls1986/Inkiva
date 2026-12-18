@@ -50,7 +50,8 @@
       "importTextBundle": "TextBundle / TextPack...",
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
-      "exportTypstPdf": "PDF (Typst)..."
+      "exportTypstPdf": "PDF (Typst)...",
+      "publishCopyHub": "多平台富文本复制 / 推送草稿..."
     },
     "edit": {
       "edit": "编辑",
@@ -80,7 +81,13 @@
       "screenshot": "截图",
       "lineEnding": "行结束符",
       "lineEndingCrlf": "CRLF (Windows)",
-      "lineEndingLf": "LF (Unix/macOS)"
+      "lineEndingLf": "LF (Unix/macOS)",
+      "copyForPlatform": "复制为平台排版",
+      "copyAsWechat": "复制为微信公众号排版",
+      "copyAsZhihu": "复制为知乎排版",
+      "copyAsJuejin": "复制为掘金排版",
+      "copyAsMedium": "复制为 Medium 排版",
+      "copyAsSubstack": "复制为 Substack 排版"
     },
     "paragraph": {
       "title": "段落",
@@ -1335,6 +1342,27 @@
         "loading": "正在加载文献库…",
         "entryCount": "已解析 {count} 条文献",
         "exportLinkageHint": "导出联动：使用 BL-014a 导出 DOCX / ODT 时自动透传 --citeproc --bibliography --csl 生成参考文献表；支持文档 Frontmatter bibliography: 局部覆盖全局配置。"
+      },
+      "blogPublish": {
+        "enableTitle": "博客草稿发布插件（仅推草稿）",
+        "enableSubtitle": "基于 @inkiva/kernel 的可选插件（默认关闭、零后台请求）。支持显式推送草稿至 Ghost、Dev.to、Hashnode 或 GitHub Gist，绝不直接公开发布。",
+        "offlineBlockedWarning": "已开启 BL-057 严格离线模式，已禁用远端博客草稿推送。",
+        "platformLabel": "目标平台",
+        "endpointLabel": "HTTPS 接口端点",
+        "hashnodePubIdLabel": "Hashnode Publication ID",
+        "tokenLabel": "本机 API Token",
+        "tokenPlaceholder": "粘贴 API Token（加密存储，绝不写明文）",
+        "showToken": "显示",
+        "hideToken": "隐藏",
+        "saveToken": "加密保存",
+        "clearToken": "清除",
+        "safeStorageNote": "经系统 safeStorage 加密存储于应用私有目录，绝不写入用户文档目录或仓库。",
+        "safeStorageUnavailable": "系统安全存储不可用（已拒写明文）",
+        "tokenEncryptedReady": "已加密存储 ({hint})",
+        "tokenNotConfigured": "未配置 Token",
+        "tokenSaved": "Token 已通过系统 safeStorage 加密保存。",
+        "tokenSaveFailed": "Token 安全保存失败。",
+        "tokenCleared": "已清除已存 Token。"
       }
     }
   },
@@ -2287,9 +2315,18 @@
       "mixedListMarkersTitle": "无序列表符混用",
       "mixedListMarkersDesc": "建议同级列表统一使用「{expected}」替代混用的「{actual}」。",
       "trailingWhitespaceTitle": "行尾多余尾随空格",
-      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。"
+      "trailingWhitespaceDesc": "清理行末多余的空格或制表符。",
+      "unlocalizedRemoteImageTitle": "未本地化远端图片",
+      "sensitiveSecretTitle": "疑似敏感密钥或凭证",
+      "sensitivePiiTitle": "疑似个人隐私信息",
+      "glossaryTermTitle": "术语与品牌词一致性",
+      "glossaryCjkTitle": "中英混排空格规范"
     },
-    "fixAll": "一键修复 ({count})"
+    "fixAll": "一键修复 ({count})",
+    "statusReady": "就绪",
+    "statusTooltip": "打开/关闭发布安全闸（Preflight）",
+    "readOnlyHint": "当前为只读模式，已禁用一键修复与敏感脱敏。",
+    "redactOne": "一键脱敏"
   },
   "saveFailure": {
     "modalTitle": "无法保存到原文件",
@@ -2471,6 +2508,42 @@
     "importFailureTitle": "TextBundle 导入失败",
     "importFailureMessage": "无法导入所选的 TextBundle / TextPack。"
   },
+  "publishCopy": {
+    "dialogTitle": "多平台富文本排版复制与草稿交付",
+    "offlineZeroNetworkBadge": "100% 离线 · 零网络",
+    "richCopySubtitle": "纯本地生成带内联 CSS 的干净富文本并写入系统剪贴板，贴入编辑器即保持排版保真。",
+    "platformLabel": "选择富文本目标平台预设",
+    "platforms": {
+      "wechat": "微信公众号 (WeChat)",
+      "zhihu": "知乎 (Zhihu)",
+      "juejin": "掘金 (Juejin)",
+      "medium": "Medium",
+      "substack": "Substack"
+    },
+    "encryptedLockedHint": "当前加密文档尚未解锁，请先输入口令解锁后再复制富文本。",
+    "emptyDocHint": "当前文档为空，无法复制。",
+    "copySuccess": "✓ 已复制为 {platform} 富文本排版，可直接粘贴。",
+    "copyRichButton": "一键复制富文本",
+    "blogDraftTitle": "可选博客草稿发布插件（@inkiva/kernel）",
+    "blogDraftReadySummary": "已就绪目标：{platform}（仅创建草稿 · 推送前二次确认）",
+    "blogPluginDisabledHint": "默认关闭（零后台外联）。如需使用请前往 设置 → 插件 启用。",
+    "openDraftDialogButton": "推送为草稿...",
+    "configurePluginInSettings": "前往插件设置...",
+    "deliveryAdapterHint": "已接入引擎 4 统一 DeliveryTargetAdapter 契约",
+    "close": "关闭",
+    "draftConfirmTitle": "推送博客草稿",
+    "draftOnlyBadge": "仅创建草稿 · 不会公开上线",
+    "offlineModeBlocked": "已开启 BL-057 严格离线模式，博客草稿推送已自动拦截禁用。",
+    "targetEndpointLabel": "目标端点 URL",
+    "documentTitleLabel": "文档标题",
+    "tagsSummaryLabel": "标签摘要",
+    "noTags": "无标签",
+    "draftPushSuccess": "✓ 已创建远端草稿（未公开发布）。",
+    "openDraftLink": "打开草稿",
+    "cancel": "取消",
+    "pushingDraft": "正在推送草稿...",
+    "confirmDraft": "确认推送草稿"
+  },
   "codeRun": {
     "run": "运行",
     "stop": "中止",
@@ -2498,6 +2571,28 @@
       "maxOutputLabel": "输出上限（KB）",
       "detected": "就绪",
       "notFound": "未安装"
+    }
+  },
+  "styleLinter": {
+    "title": "文风与 AI 味体检",
+    "offlineBadge": "100% 离线 · 零网络",
+    "clean": "未检出明显长难句或 AI 模板腔",
+    "enableBtn": "启用",
+    "disableBtn": "停用",
+    "all": "全部",
+    "ignoreItem": "忽略此项",
+    "close": "关闭",
+    "categories": {
+      "longSentence": "长难句",
+      "repetition": "重复词",
+      "aiIsm": "AI 模板腔"
+    },
+    "settings": {
+      "title": "离线文风与 AI 味体检",
+      "subtitle": "100% 本地确定性规则检测超长句、重复词与常见 AI 模板腔（自动跳过代码块、公式与 Frontmatter）。",
+      "ignoredTitle": "已忽略项",
+      "clearIgnored": "全部恢复",
+      "restoreItem": "恢复此项"
     }
   },
   "inlineReview": {

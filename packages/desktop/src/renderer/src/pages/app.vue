@@ -129,6 +129,8 @@
     />
     <document-export-overlay :controller="documentExportController" />
     <typst-export-dialog />
+    <publish-copy-dialog v-if="publishCopyStore.dialogVisible" />
+    <blog-draft-confirm-dialog v-if="publishCopyStore.draftDialogVisible" />
     <preflight-drawer v-if="preflightDrawerOpen" />
     <update-card />
     <editor-status-bar v-if="hasCurrentFile && init && showStatusBar" />
@@ -178,6 +180,7 @@ import { useUpdaterStore } from '@/store/updater'
 import { usePreflightStore } from '@/store/preflight'
 import { useInlineReviewStore } from '@/store/inlineReview'
 import { useLinkRefactorStore } from '@/store/linkRefactor'
+import { usePublishCopyStore } from '@/store/publishCopy'
 import { rendererPerformance } from '@/services/performance/runtime'
 import { Context } from '@inkiva/kernel'
 import { createSlideshowPlugin } from '@/services/slideshow/slideshowPlugin'
@@ -192,6 +195,8 @@ const OrphanImagesDialog = defineAsyncComponent(() => import('@/components/orpha
 const BatchExportDialog = defineAsyncComponent(() => import('@/components/batchExport/BatchExportDialog.vue'))
 const BookExportDialog = defineAsyncComponent(() => import('@/components/bookExport/BookExportDialog.vue'))
 const TypstExportDialog = defineAsyncComponent(() => import('@/components/typstExport/TypstExportDialog.vue'))
+const PublishCopyDialog = defineAsyncComponent(() => import('@/components/publishCopy/PublishCopyDialog.vue'))
+const BlogDraftConfirmDialog = defineAsyncComponent(() => import('@/components/publishCopy/BlogDraftConfirmDialog.vue'))
 const PreflightDrawer = defineAsyncComponent(() => import('@/components/preflight/PreflightDrawer.vue'))
 const InlineReviewBar = defineAsyncComponent(
   () => import('@/components/inlineReview/InlineReviewBar.vue')
@@ -430,6 +435,7 @@ const reviewPanelOpen = computed(() => reviewAnnotationsStore.panelOpen)
 const agentsLintStore = useAgentsLintStore()
 const agentsLintPanelOpen = computed(() => agentsLintStore.panelOpen)
 const linkRefactorStore = useLinkRefactorStore()
+const publishCopyStore = usePublishCopyStore()
 const preflightStore = usePreflightStore()
 const preflightDrawerOpen = computed(() => preflightStore.drawerOpen)
 const handleOpenPreflight = (): void => {
@@ -445,6 +451,27 @@ const handleToggleInlineReview = (): void => {
       currentMarkdown: editorStore.currentFile?.markdown ?? ''
     })
   }
+}
+const handleOpenStyleLinter = (): void => {
+  preflightStore.openAndRun().catch(() => undefined)
+}
+const handleOpenPublishCopy = (payload?: { openDraftConfirm?: boolean }): void => {
+  if (payload?.openDraftConfirm) {
+    publishCopyStore.openDraftConfirmDialog()
+    return
+  }
+  publishCopyStore.openDialog()
+}
+const handleCopyAsPlatformRich = (platform: import('@shared/types/publishCopy').RichTextCopyPlatform): void => {
+  publishCopyStore.copyRichTextForPlatform(platform).then((result) => {
+    notice.notify({
+      title: t('publishCopy.dialogTitle'),
+      message: result.ok
+        ? t('publishCopy.copySuccess', { platform: t(`publishCopy.platforms.${platform}`) })
+        : (result.error ?? t('publishCopy.emptyDocHint')),
+      type: result.ok ? 'primary' : 'warning'
+    })
+  }).catch(() => undefined)
 }
 
 const documentExportController = initDocumentExportController({
@@ -798,6 +825,29 @@ onMounted(async () => {
       agentsLintStore.togglePanel()
     }
   })
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'publish.open-hub',
+    description: t('publishCopy.dialogTitle'),
+    execute: async () => {
+      publishCopyStore.openDialog()
+    }
+  })
+  commandCenterStore.REGISTER_COMMAND({
+    id: 'publish.open-draft-dialog',
+    description: t('publishCopy.draftConfirmTitle'),
+    execute: async () => {
+      publishCopyStore.openDraftConfirmDialog()
+    }
+  })
+  for (const platform of ['wechat', 'zhihu', 'juejin', 'medium', 'substack'] as const) {
+    commandCenterStore.REGISTER_COMMAND({
+      id: `publish.copy-${platform}`,
+      description: t(`menu.edit.copyAs${platform.charAt(0).toUpperCase()}${platform.slice(1)}`),
+      execute: async () => {
+        handleCopyAsPlatformRich(platform)
+      }
+    })
+  }
   frontmatterKernelCtx = new Context()
   frontmatterKernelCtx.plugin(
     createFrontmatterTemplatesPlugin({
@@ -836,6 +886,9 @@ onMounted(async () => {
   window.addEventListener('resize', handleAppWindowResize, false)
   bus.on('open-preflight', handleOpenPreflight)
   bus.on('inline-review:toggle', handleToggleInlineReview)
+  bus.on('open-style-linter', handleOpenStyleLinter)
+  bus.on('open-publish-copy', handleOpenPublishCopy)
+  bus.on('copy-as-platform-rich', handleCopyAsPlatformRich)
   handleAppWindowResize()
 
   nextTick(() => {
@@ -857,6 +910,7 @@ onBeforeUnmount(() => {
   frontmatterKernelCtx = null
   updaterStore.dispose()
   agentsLintStore.dispose()
+  publishCopyStore.disposeKernelPlugin()
   documentIntelligenceStore.STOP()
   gitStore.STOP()
   bus.off('file-changed', handleReviewFileChanged)
@@ -866,6 +920,9 @@ onBeforeUnmount(() => {
   bus.off('encryption:lock-now', handleEncryptionLockNow)
   bus.off('open-preflight', handleOpenPreflight)
   bus.off('inline-review:toggle', handleToggleInlineReview)
+  bus.off('open-style-linter', handleOpenStyleLinter)
+  bus.off('open-publish-copy', handleOpenPublishCopy)
+  bus.off('copy-as-platform-rich', handleCopyAsPlatformRich)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
   window.removeEventListener('dragover', handleDragOver, false)

@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
   PREFLIGHT_PIPELINE_MAX_TIMEOUT_MS,
@@ -18,7 +18,7 @@ import {
   extractLocalTargetPaths,
   toPlainPreflightTargetRequest
 } from '@shared/preflight/preflightEngine'
-import { applySensitiveRedaction } from '@shared/preflight/sensitiveScanner'
+import { applySensitiveRedaction, scanSensitiveContent } from '@shared/preflight/sensitiveScanner'
 import { applyGlossaryReplacements } from '@shared/preflight/glossaryGuard'
 import { optimizeMarkdownTokenDiet } from '@shared/preflight/tokenDiet'
 import {
@@ -26,12 +26,14 @@ import {
   createGlossaryChecker,
   createRemoteImageChecker,
   createSensitiveScanChecker,
+  createStyleLinterSlotChecker,
   PreflightPipeline,
   type PreflightChecker
 } from '@shared/preflight/preflightPipeline'
 import bus from '@/bus'
 import { useEditorStore } from './editor'
 import { useProjectStore } from './project'
+import { useStyleLinterStore } from './styleLinter'
 
 const EMPTY_REPORT: PreflightReport = {
   errors: [],
@@ -78,6 +80,13 @@ export const usePreflightStore = defineStore('preflight', () => {
   let unifiedSerial = 0
   const editorStore = useEditorStore()
   const projectStore = useProjectStore()
+  const styleLinterStore = useStyleLinterStore()
+
+  pipeline.register(
+    createStyleLinterSlotChecker(() =>
+      styleLinterStore.enabled ? styleLinterStore.runCheckNow() : []
+    )
+  )
 
   const allPassed = computed(
     () => report.value.errors.length === 0 && report.value.warnings.length === 0
@@ -123,7 +132,25 @@ export const usePreflightStore = defineStore('preflight', () => {
       return report.value
     }
 
-    const nextReport = analyzeMarkdownPreflight(markdown, { localTargetExists })
+    const baseReport = analyzeMarkdownPreflight(markdown, { localTargetExists })
+    const sensitiveIssues = scanSensitiveContent(markdown)
+    const styleIssues = styleLinterStore.enabled ? styleLinterStore.filteredIssues : []
+    const combinedErrors = [
+      ...sensitiveIssues.filter((item) => item.severity === 'error'),
+      ...baseReport.errors
+    ]
+    const combinedWarnings = [
+      ...sensitiveIssues.filter((item) => item.severity === 'warning'),
+      ...baseReport.warnings,
+      ...styleIssues
+    ]
+    const nextReport: PreflightReport = {
+      errors: combinedErrors,
+      warnings: combinedWarnings,
+      issues: [...combinedErrors, ...combinedWarnings],
+      localTargets: baseReport.localTargets,
+      checkedAt: baseReport.checkedAt
+    }
     report.value = nextReport
     checking.value = false
     return nextReport
@@ -131,9 +158,29 @@ export const usePreflightStore = defineStore('preflight', () => {
 
   async function openAndRun(): Promise<void> {
     bus.emit('review-annotations:close-panel')
+    if (styleLinterStore.enabled) {
+      styleLinterStore.runCheckNow()
+    }
     drawerOpen.value = true
     await runCheck()
   }
+
+  async function ignoreStyleIssue(issue: PreflightIssue): Promise<void> {
+    if (!issue.ignoreKey) return
+    await styleLinterStore.ignoreItem(issue.ignoreKey)
+    if (drawerOpen.value) {
+      await runCheck()
+    }
+  }
+
+  watch(
+    () => [styleLinterStore.enabled, styleLinterStore.ignoredItems.length, styleLinterStore.filterCategory] as const,
+    () => {
+      if (drawerOpen.value) {
+        runCheck().catch(() => undefined)
+      }
+    }
+  )
 
   function closeDrawer(): void {
     drawerOpen.value = false
@@ -382,6 +429,7 @@ export const usePreflightStore = defineStore('preflight', () => {
     unregisterChecker,
     applySensitiveRedactionAction,
     applyGlossaryFixesAction,
+    ignoreStyleIssue,
     runTokenDiet,
     openAndRun,
     closeDrawer,

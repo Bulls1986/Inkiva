@@ -2,6 +2,7 @@
 
 import { type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import type { TextTransformKind } from '../../../shared/types/snippets'
+import type { RichTextCopyPlatform } from '../../../shared/types/publishCopy'
 import { t } from '../../i18n'
 
 // Use function form to avoid calling the translation function during module load
@@ -63,6 +64,20 @@ export const getCopyAsMarkdown = (): MenuItemConstructorOptions => ({
   }
 })
 
+const makePlatformCopyItem = (
+  platform: RichTextCopyPlatform,
+  id: string,
+  labelKey: string
+): MenuItemConstructorOptions => ({
+  label: t(labelKey),
+  id,
+  click(_menuItem, targetWindow) {
+    if (targetWindow) {
+      ;(targetWindow as BrowserWindow).webContents.send('mt::copy-as-platform-rich', platform)
+    }
+  }
+})
+
 export const getCopyAsSubmenu = (): MenuItemConstructorOptions => ({
   label: t('contextMenu.copyAs'),
   id: 'copyAsMenuItem',
@@ -71,6 +86,18 @@ export const getCopyAsSubmenu = (): MenuItemConstructorOptions => ({
     getCopyAsMarkdown(),
     getCopyAsRich(),
     getCopyAsHtml()
+  ]
+})
+
+export const getCopyForPlatformSubmenu = (): MenuItemConstructorOptions => ({
+  label: t('menu.edit.copyForPlatform'),
+  id: 'cmCopyForPlatformMenuItem',
+  submenu: [
+    makePlatformCopyItem('wechat', 'cmCopyAsWechatMenuItem', 'menu.edit.copyAsWechat'),
+    makePlatformCopyItem('zhihu', 'cmCopyAsZhihuMenuItem', 'menu.edit.copyAsZhihu'),
+    makePlatformCopyItem('juejin', 'cmCopyAsJuejinMenuItem', 'menu.edit.copyAsJuejin'),
+    makePlatformCopyItem('medium', 'cmCopyAsMediumMenuItem', 'menu.edit.copyAsMedium'),
+    makePlatformCopyItem('substack', 'cmCopyAsSubstackMenuItem', 'menu.edit.copyAsSubstack')
   ]
 })
 

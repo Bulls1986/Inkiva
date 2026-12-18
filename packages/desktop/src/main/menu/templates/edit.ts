@@ -3,6 +3,7 @@ import * as actions from '../actions/edit'
 import { isOsx } from '../../config'
 import { COMMANDS } from '../../commands'
 import { t } from '../../i18n'
+import type { RichTextCopyPlatform } from '../../../shared/types/publishCopy'
 import type Keybindings from '../../keyboard/shortcutHandler'
 
 export default function(keybindings: Keybindings): MenuItemConstructorOptions {
@@ -78,6 +79,25 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
             }
           }
         ]
+      },
+      {
+        label: t('menu.edit.copyForPlatform'),
+        id: 'copyForPlatformMenuItem',
+        submenu: (
+          [
+            ['wechat', 'copyAsWechatMenuItem', 'menu.edit.copyAsWechat'],
+            ['zhihu', 'copyAsZhihuMenuItem', 'menu.edit.copyAsZhihu'],
+            ['juejin', 'copyAsJuejinMenuItem', 'menu.edit.copyAsJuejin'],
+            ['medium', 'copyAsMediumMenuItem', 'menu.edit.copyAsMedium'],
+            ['substack', 'copyAsSubstackMenuItem', 'menu.edit.copyAsSubstack']
+          ] as Array<[RichTextCopyPlatform, string, string]>
+        ).map(([platform, id, labelKey]) => ({
+          label: t(labelKey),
+          id,
+          click(_menuItem: unknown, browserWindow: unknown) {
+            actions.editorCopyAsPlatformRich(browserWindow as BrowserWindow | undefined, platform)
+          }
+        }))
       },
       {
         type: 'separator'

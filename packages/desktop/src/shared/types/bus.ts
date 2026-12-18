@@ -3,6 +3,7 @@ import type { BrokenMarkdownLinkFinding } from './documentIntelligence'
 
 import type { ImageExportEstimate } from './imageExport'
 import type { DocumentExportFormat } from './documentExport'
+import type { RichTextCopyPlatform } from './publishCopy'
 import type { TextTransformKind } from './snippets'
 
 export type ExportDialogType = 'print' | ExportType
@@ -235,6 +236,8 @@ export type BusEvents = {
   'open-book-export': { dirPath?: string } | undefined
   'open-preflight': undefined
   'open-typst-export': undefined
+  'open-publish-copy': { openDraftConfirm?: boolean } | undefined
+  'copy-as-platform-rich': RichTextCopyPlatform
   'preflight-apply-markdown': { documentId: string; markdown: string }
   'open-web-clipper': undefined
   paragraph: ParagraphAction
@@ -326,4 +329,6 @@ export type BusEvents = {
   'preflight-close-drawer': undefined
   'review-annotations:close-panel': undefined
   'inline-review:toggle': undefined
+  'open-style-linter': undefined
+  'style-linter-close-drawer': undefined
 }
