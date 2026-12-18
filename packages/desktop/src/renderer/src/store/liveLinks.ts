@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import bus from '@/bus'
 import { isEncryptedDocumentContent } from '@shared/encryption/documentEncryptionFormat'
@@ -174,6 +174,11 @@ const resolveAbsoluteLocalUrl = (sourceFilePath: string | null, relPosixPath: st
   return normalizedUri
 }
 
+const INVENTORY_SCAN_DEBOUNCE_MS = 350
+const LARGE_DOC_SCAN_THRESHOLD_CHARS = 20_000
+const LARGE_DOC_SCAN_DEBOUNCE_MS = 750
+const LARGE_DOC_IDLE_TIMEOUT_MS = 1500
+
 const EMPTY_INVENTORY: ParsedEngine2DocumentInventory = {
   csvLinks: [],
   inlineTables: [],
@@ -183,6 +188,23 @@ const EMPTY_INVENTORY: ParsedEngine2DocumentInventory = {
   mediaLinks: [],
   whiteboardLinks: [],
   promptVariables: []
+}
+
+const hasPotentialEngine2Syntax = (md: string): boolean =>
+  Boolean(
+    md &&
+    (md.includes('[') ||
+      md.includes('```') ||
+      md.includes('~~~') ||
+      md.includes('|') ||
+      md.includes('{{'))
+  )
+
+const computeInventoryForMarkdown = (md: string): ParsedEngine2DocumentInventory => {
+  if (!hasPotentialEngine2Syntax(md)) {
+    return EMPTY_INVENTORY
+  }
+  return scanEngine2DocumentInventory(md)
 }
 
 export const useLiveLinksStore = defineStore('liveLinks', () => {
@@ -236,10 +258,29 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
   const aiChunkBudget = ref<512 | 1024 | 2048>(512)
   const lastLlmsTxt = ref<LlmsTxtGenerateResult | null>(null)
 
-  // Lazy @inkiva/kernel registry mounting
+  // Lazy @inkiva/kernel registry mounting & debounced inventory schedule
   let kernelCtx: Context | null = null
   let kernelHandle: ForkHandle | null = null
   let disposeCodeOutputListener: (() => void) | null = null
+  let inventoryDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  let inventoryIdleHandle: number | null = null
+  let inventoryScanVersion = 0
+  let lastScannedMarkdown: string | null = null
+
+  function clearInventorySchedule(): void {
+    if (inventoryDebounceTimer !== null) {
+      clearTimeout(inventoryDebounceTimer)
+      inventoryDebounceTimer = null
+    }
+    if (
+      inventoryIdleHandle !== null &&
+      typeof window !== 'undefined' &&
+      typeof window.cancelIdleCallback === 'function'
+    ) {
+      window.cancelIdleCallback(inventoryIdleHandle)
+    }
+    inventoryIdleHandle = null
+  }
 
   function ensureKernelService(): LiveLinksService | null {
     if (!kernelCtx) {
@@ -257,6 +298,8 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
   }
 
   function disposeKernelService(): void {
+    clearInventorySchedule()
+    inventoryScanVersion += 1
     if (disposeCodeOutputListener) {
       disposeCodeOutputListener()
       disposeCodeOutputListener = null
@@ -266,6 +309,10 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
       kernelHandle = null
     }
   }
+
+  onScopeDispose(() => {
+    disposeKernelService()
+  })
 
   const currentFile = computed(() => editorStore.currentFile)
   const currentDocId = computed(() => String(currentFile.value?.id ?? ''))
@@ -281,14 +328,96 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
   )
   const isOfflineMode = computed(() => Boolean(preferencesStore.blockRemoteImages))
 
-  const documentInventory = computed<ParsedEngine2DocumentInventory>(() => {
-    const md = currentMarkdown.value
-    if (!md) return EMPTY_INVENTORY
-    if (!md.includes('[') && !md.includes('```') && !md.includes('~~~') && !md.includes('|') && !md.includes('{{')) {
-      return EMPTY_INVENTORY
+  const documentInventoryState = shallowRef<ParsedEngine2DocumentInventory>(EMPTY_INVENTORY)
+  const documentInventory = computed<ParsedEngine2DocumentInventory>(() => documentInventoryState.value)
+
+  function resetInventoryToEmpty(): void {
+    lastScannedMarkdown = null
+    if (documentInventoryState.value !== EMPTY_INVENTORY) {
+      documentInventoryState.value = EMPTY_INVENTORY
     }
-    return scanEngine2DocumentInventory(md)
-  })
+  }
+
+  function refreshDocumentInventory(): ParsedEngine2DocumentInventory {
+    clearInventorySchedule()
+    inventoryScanVersion += 1
+    const md = currentMarkdown.value
+    if (md === lastScannedMarkdown) {
+      return documentInventoryState.value
+    }
+    const next = computeInventoryForMarkdown(md)
+    lastScannedMarkdown = md
+    documentInventoryState.value = next
+    return next
+  }
+
+  function scheduleDocumentInventoryScan(md: string): void {
+    clearInventorySchedule()
+    const scheduledVersion = ++inventoryScanVersion
+    const isLargeDoc = md.length >= LARGE_DOC_SCAN_THRESHOLD_CHARS
+    const delayMs = isLargeDoc ? LARGE_DOC_SCAN_DEBOUNCE_MS : INVENTORY_SCAN_DEBOUNCE_MS
+
+    inventoryDebounceTimer = setTimeout(() => {
+      inventoryDebounceTimer = null
+      const runScan = (): void => {
+        inventoryIdleHandle = null
+        if (scheduledVersion !== inventoryScanVersion) return
+        const latestMd = currentMarkdown.value
+        if (latestMd === lastScannedMarkdown) return
+        const next = computeInventoryForMarkdown(latestMd)
+        lastScannedMarkdown = latestMd
+        documentInventoryState.value = next
+      }
+
+      if (
+        isLargeDoc &&
+        typeof window !== 'undefined' &&
+        typeof window.requestIdleCallback === 'function'
+      ) {
+        inventoryIdleHandle = window.requestIdleCallback(runScan, {
+          timeout: LARGE_DOC_IDLE_TIMEOUT_MS
+        })
+        return
+      }
+      runScan()
+    }, delayMs)
+  }
+
+  watch(
+    [currentDocId, currentMarkdown],
+    ([nextDocId, nextMd], prev) => {
+      const prevDocId = prev?.[0]
+      const docChanged = prev !== undefined && nextDocId !== prevDocId
+      if (!hasPotentialEngine2Syntax(nextMd)) {
+        clearInventorySchedule()
+        inventoryScanVersion += 1
+        lastScannedMarkdown = nextMd
+        if (documentInventoryState.value !== EMPTY_INVENTORY) {
+          documentInventoryState.value = EMPTY_INVENTORY
+        }
+        return
+      }
+      if ((livePanelOpen.value || promptRunnerOpen.value) && (docChanged || prev === undefined)) {
+        refreshDocumentInventory()
+        return
+      }
+      if (docChanged) {
+        resetInventoryToEmpty()
+      }
+      scheduleDocumentInventoryScan(nextMd)
+    },
+    { immediate: true }
+  )
+
+  watch(
+    [livePanelOpen, promptRunnerOpen],
+    ([panelOpen, runnerOpen]) => {
+      if (panelOpen || runnerOpen) {
+        refreshDocumentInventory()
+      }
+    },
+    { flush: 'sync' }
+  )
 
   const promptVariables = computed(() => documentInventory.value.promptVariables)
   const hasPromptVariables = computed(() => promptVariables.value.length > 0)
@@ -399,6 +528,7 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
     preflightStore.closeDrawer()
     reviewAnnotationsStore.closePanel()
     pdfSplitOpen.value = false
+    refreshDocumentInventory()
     promptRunnerOpen.value = true
   }
 
@@ -416,6 +546,7 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
 
   function openLivePanel(): void {
     ensureKernelService()
+    refreshDocumentInventory()
     livePanelOpen.value = true
   }
 
@@ -1034,6 +1165,7 @@ export const useLiveLinksStore = defineStore('liveLinks', () => {
     aiChunksResult,
     ensureKernelService,
     disposeKernelService,
+    refreshDocumentInventory,
     openPromptRunner,
     closePromptRunner,
     togglePromptRunner,

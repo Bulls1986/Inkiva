@@ -77,6 +77,7 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     codeExecutionOutputs.clearAll()
     vi.restoreAllMocks()
   })
@@ -84,6 +85,7 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
   it('defaults all Engine 2 UI chrome closed (0px resting) and scans inventory cleanly without wiki syntax', () => {
     setCurrentDocument('Just plain prose without any live links.\n![[ignored-wiki-embed]]\n')
     const liveStore = useLiveLinksStore()
+    liveStore.refreshDocumentInventory()
 
     expect(liveStore.livePanelOpen).toBe(false)
     expect(liveStore.promptRunnerOpen).toBe(false)
@@ -118,18 +120,96 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
 
     setCurrentDocument(plainDiagramAndTableDoc)
     const liveStore = useLiveLinksStore()
+    liveStore.refreshDocumentInventory()
     expect(liveStore.documentInventory.inlineTables).toHaveLength(1)
     expect(liveStore.documentInventory.codeFences).toHaveLength(2)
     expect(liveStore.hasEngine2Targets).toBe(false)
 
     setCurrentDocument('| A | B |\n| --- | --- |\n| 1 | =A1*2 |\n')
+    liveStore.refreshDocumentInventory()
     expect(liveStore.hasEngine2Targets).toBe(true)
 
     setCurrentDocument('```ts title="app.ts"\nconst x = 1\n```\n')
+    liveStore.refreshDocumentInventory()
     expect(liveStore.hasEngine2Targets).toBe(true)
 
     setCurrentDocument('```http\nGET https://api.example.com/health\n```\n')
+    liveStore.refreshDocumentInventory()
     expect(liveStore.hasEngine2Targets).toBe(true)
+  })
+
+  it('debounces inventory scanning off editing/tab-switch hot paths, refreshes synchronously on open/refresh, and cleans timers on dispose', async() => {
+    vi.useFakeTimers()
+    setCurrentDocument('Initial plain document without triggers', { id: 'tab-plain' })
+    const liveStore = useLiveLinksStore()
+    const editorStore = useEditorStore()
+
+    expect(liveStore.hasEngine2Targets).toBe(false)
+    expect(liveStore.hasPromptVariables).toBe(false)
+
+    // Typing formula table markdown must not synchronously scan on the input hot path
+    editorStore.currentFile!.markdown = '| A | B |\n| --- | --- |\n| 1 | =A1*2 |\n'
+    await nextTick()
+    expect(liveStore.documentInventory.inlineTables).toHaveLength(0)
+    expect(liveStore.hasEngine2Targets).toBe(false)
+
+    vi.advanceTimersByTime(200)
+    expect(liveStore.hasEngine2Targets).toBe(false)
+
+    // Rapid consecutive edit resets debounce window
+    editorStore.currentFile!.markdown = '| A | B |\n| --- | --- |\n| 2 | =A1*3 |\n'
+    await nextTick()
+    vi.advanceTimersByTime(200)
+    expect(liveStore.hasEngine2Targets).toBe(false)
+
+    vi.advanceTimersByTime(200)
+    expect(liveStore.hasEngine2Targets).toBe(true)
+    expect(liveStore.documentInventory.inlineTables).toHaveLength(1)
+
+    // Tab switching resets stale triggers immediately without blocking on a sync scan,
+    // and large documents (>= 20k chars) use a longer debounce window
+    const largeDoc = `${'x'.repeat(25_000)}\n\`\`\`ts title="big.ts"\nconst a = 1\n\`\`\`\n`
+    setCurrentDocument(largeDoc, { id: 'tab-large' })
+    await nextTick()
+    expect(liveStore.hasEngine2Targets).toBe(false)
+    expect(liveStore.documentInventory.codeFences).toHaveLength(0)
+
+    vi.advanceTimersByTime(400)
+    expect(liveStore.hasEngine2Targets).toBe(false)
+
+    vi.advanceTimersByTime(400)
+    expect(liveStore.hasEngine2Targets).toBe(true)
+    expect(liveStore.documentInventory.codeFences).toHaveLength(1)
+
+    // Opening Prompt Runner or Live Panel or calling refreshDocumentInventory scans synchronously
+    setCurrentDocument('Prompt for {{team:Engineering}}', { id: 'tab-prompt' })
+    await nextTick()
+    expect(liveStore.hasPromptVariables).toBe(false)
+    liveStore.openPromptRunner()
+    expect(liveStore.hasPromptVariables).toBe(true)
+    expect(liveStore.promptRenderResult.renderedText).toContain('Engineering')
+    liveStore.closePromptRunner()
+
+    setCurrentDocument('```http\nGET https://api.example.com/v1\n```\n', { id: 'tab-http' })
+    await nextTick()
+    expect(liveStore.hasEngine2Targets).toBe(false)
+    liveStore.openLivePanel()
+    expect(liveStore.hasEngine2Targets).toBe(true)
+    liveStore.closeLivePanel()
+
+    setCurrentDocument('| X | Y |\n| --- | --- |\n| 10 | =A1+5 |\n', { id: 'tab-refresh' })
+    await nextTick()
+    expect(liveStore.hasEngine2Targets).toBe(false)
+    liveStore.refreshDocumentInventory()
+    expect(liveStore.hasEngine2Targets).toBe(true)
+
+    // disposeKernelService cancels pending debounced scans so timers never leak
+    setCurrentDocument('| X | Y |\n| --- | --- |\n| 20 | =A1+9 |\n', { id: 'tab-dispose' })
+    await nextTick()
+    expect(liveStore.hasEngine2Targets).toBe(false)
+    liveStore.disposeKernelService()
+    vi.advanceTimersByTime(2000)
+    expect(liveStore.hasEngine2Targets).toBe(false)
   })
 
   it('handles BL-085 CSV/table formulas (BL-116) & lightweight SVG charts plus BL-087 source & BL-104 metrics', async() => {
@@ -154,6 +234,7 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
     ].join('\n')
     setCurrentDocument(md)
     const liveStore = useLiveLinksStore()
+    liveStore.refreshDocumentInventory()
 
     expect(liveStore.hasEngine2Targets).toBe(true)
     const evaluated = liveStore.evaluateInlineTable(
@@ -217,6 +298,7 @@ describe('Wave 9 Engine 2 Live Links UI & Store (BL-085..089 / 104..105 / 116..1
     })
 
     const liveStore = useLiveLinksStore()
+    liveStore.refreshDocumentInventory()
     const preflightStore = usePreflightStore()
     const reviewStore = useReviewAnnotationsStore()
 
