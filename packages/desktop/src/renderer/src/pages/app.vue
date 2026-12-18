@@ -453,6 +453,18 @@ const handleOpenWorkspaceSwitcher = (): void => {
   viewMorphStore.openWorkspaceSwitcher().catch(() => undefined)
 }
 let disposeDocumentExportProgress: (() => void) | null = null
+let disposeExportSuccessListener: (() => void) | null = null
+
+const handleExportSuccess = (_event: unknown, payload: unknown): void => {
+  const filePath = (payload as { filePath?: string } | undefined)?.filePath
+  if (exportBgToastState.value?.kind === 'progress' && filePath) {
+    showExportSuccessToast({
+      formatLabel: exportBgToastState.value.formatLabel,
+      description: filePath,
+      filePath
+    })
+  }
+}
 
 const { t } = useI18n()
 const mainStore = useMainStore()
@@ -725,6 +737,7 @@ const handleQuickExportPdf = async (): Promise<void> => {
   })
   if (outcome === 'saved') {
     markPdfExportHistorySaved()
+    bus.emit('pdf-export-saved', { fileId: file.id, options })
     if (state.message) {
       showExportSuccessToast({
         formatLabel: 'PDF',
@@ -981,16 +994,8 @@ onMounted(async () => {
   bus.on('export-document', handleExportDocument)
   bus.on('quick-export-pdf', handleQuickExportPdf)
   bus.on('export-again', handleDocumentExportAgain)
-  window.electron?.ipcRenderer?.on('mt::export-success', (_event, payload) => {
-    const filePath = (payload as { filePath?: string } | undefined)?.filePath
-    if (exportBgToastState.value?.kind === 'progress' && filePath) {
-      showExportSuccessToast({
-        formatLabel: exportBgToastState.value.formatLabel,
-        description: filePath,
-        filePath
-      })
-    }
-  })
+  disposeExportSuccessListener =
+    window.electron?.ipcRenderer?.on('mt::export-success', handleExportSuccess) ?? null
   bus.on('encryption:open-modal', openEncryptionModal)
   bus.on('encryption:lock-now', handleEncryptionLockNow)
   watch(
@@ -1221,6 +1226,8 @@ onBeforeUnmount(() => {
   bus.off('viewMorph:open-switcher', handleOpenWorkspaceSwitcher)
   disposeDocumentExportProgress?.()
   disposeDocumentExportProgress = null
+  disposeExportSuccessListener?.()
+  disposeExportSuccessListener = null
   window.removeEventListener('dragover', handleDragOver, false)
   window.removeEventListener('resize', handleAppWindowResize, false)
   window.removeEventListener('keydown', handleOnboardingKeydown, false)

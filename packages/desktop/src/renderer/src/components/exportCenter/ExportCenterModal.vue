@@ -1,6 +1,7 @@
 <template>
   <InkModal
-    :open="open && !hiddenForNativeSave"
+    :open="open"
+    :hidden="hiddenForNativeSave"
     size="2xl"
     :flush-body="true"
     :close-on-backdrop="canClose"
@@ -11,10 +12,13 @@
     @update:open="handleModalOpenUpdate"
     @close="handleRequestClose"
   >
-    <template #header>
+    <template #header="{ titleId }">
       <div class="ec-header-titles">
         <div class="ec-header-title-row">
-          <h2 class="ec-header-title">
+          <h2
+            :id="titleId"
+            class="ec-header-title"
+          >
             {{ t('exportCenter.title') }}
           </h2>
           <span
@@ -279,22 +283,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import { useEditorStore } from '@/store/editor'
 import { getExportFormatAdapter, getExportFormatGroups } from './exportFormatRegistry'
 import type { ExportCenterFooterContext, ExportCenterFormatId, ExportCenterOpenPayload } from './types'
 import PdfExportPane from './panes/PdfExportPane.vue'
-import HtmlExportPane from './panes/HtmlExportPane.vue'
-import LongPngExportPane from './panes/LongPngExportPane.vue'
-import BatchExportPane from './panes/BatchExportPane.vue'
-import BookExportPane from './panes/BookExportPane.vue'
-import PandocExportPane from './panes/PandocExportPane.vue'
-import TypstExportPane from './panes/TypstExportPane.vue'
-import ArchiveExportPane from './panes/ArchiveExportPane.vue'
-import PrintExportPane from './panes/PrintExportPane.vue'
 import './exportCenter.css'
+
+const HtmlExportPane = defineAsyncComponent(() => import('./panes/HtmlExportPane.vue'))
+const LongPngExportPane = defineAsyncComponent(() => import('./panes/LongPngExportPane.vue'))
+const BatchExportPane = defineAsyncComponent(() => import('./panes/BatchExportPane.vue'))
+const BookExportPane = defineAsyncComponent(() => import('./panes/BookExportPane.vue'))
+const PandocExportPane = defineAsyncComponent(() => import('./panes/PandocExportPane.vue'))
+const TypstExportPane = defineAsyncComponent(() => import('./panes/TypstExportPane.vue'))
+const ArchiveExportPane = defineAsyncComponent(() => import('./panes/ArchiveExportPane.vue'))
+const PrintExportPane = defineAsyncComponent(() => import('./panes/PrintExportPane.vue'))
 
 const props = defineProps<{
   open: boolean
@@ -387,9 +392,22 @@ const selectFormat = (next: ExportCenterFormatId): void => {
     pdfPaneRef.value?.onTabDeactivated?.()
   }
   if (next === 'pdf') {
-    pdfPaneRef.value?.onTabActivated?.()
+    nextTick(() => {
+      if (props.open && activeFormat.value === 'pdf') {
+        pdfPaneRef.value?.onTabActivated?.()
+      }
+    }).catch(() => {})
   }
 }
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (!isOpen) {
+      pdfPaneRef.value?.onModalClosed?.()
+    }
+  }
+)
 
 watch(
   () => [props.open, props.initialPayload] as const,
@@ -409,10 +427,14 @@ watch(
       pdfPaneRef.value?.onTabDeactivated?.()
     }
     if (targetFormat === 'pdf') {
-      pdfPaneRef.value?.prepareOnModalOpen?.()
+      nextTick(() => {
+        if (props.open && activeFormat.value === 'pdf') {
+          pdfPaneRef.value?.prepareOnModalOpen?.()
+        }
+      }).catch(() => {})
     }
   },
-  { immediate: true }
+  { immediate: true, flush: 'post' }
 )
 
 const closeWithoutCancel = (): void => {
@@ -489,6 +511,7 @@ const handleExecutePrimary = (): void => {
 .ec-nav {
   width: 216px;
   flex: 0 0 216px;
+  box-sizing: border-box;
   background: var(--surface-chrome);
   border-right: 1px solid var(--border-subtle);
   padding: 12px 10px;
@@ -644,9 +667,46 @@ const handleExecutePrimary = (): void => {
 }
 
 @media (max-width: 680px) {
+  .ec-shell-body {
+    flex-direction: column;
+  }
+
   .ec-nav {
-    width: 168px;
-    flex: 0 0 168px;
+    width: 100%;
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .ec-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .ec-nav-group-title {
+    display: none;
+  }
+
+  .ec-nav-list {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .ec-nav-item {
+    width: auto;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+
+  .ec-nav-desc {
+    display: none;
   }
 }
 </style>

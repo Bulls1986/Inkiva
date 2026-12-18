@@ -67,7 +67,7 @@
         class="ec-cli-ready-bar"
         data-testid="ec-pandoc-ready-bar"
       >
-        <span>✓ {{ t('exportCenter.pandoc.readyText', { version: version || 'CLI' }) }}</span>
+        <span>✓ {{ t('exportCenter.pandoc.readyText', { version: version || '' }) }}</span>
         <span style="font-size: 11.5px; opacity: 0.85;">{{ t('exportCenter.common.readyNoExtraConfig') }}</span>
       </div>
 
@@ -107,25 +107,6 @@
             </button>
           </div>
         </div>
-
-        <div class="ec-switch-row">
-          <div>
-            <div class="ec-switch-title">
-              {{ t('exportCenter.pandoc.embedAssetsTitle') }}
-            </div>
-            <div class="ec-switch-sub">
-              {{ t('exportCenter.pandoc.embedAssetsSub') }}
-            </div>
-          </div>
-          <button
-            type="button"
-            class="ec-switch"
-            :class="{ 'is-on': embedMedia }"
-            role="switch"
-            :aria-checked="embedMedia"
-            @click="embedMedia = !embedMedia"
-          />
-        </div>
       </div>
     </div>
   </div>
@@ -153,7 +134,6 @@ const checking = ref(false)
 const available = ref(false)
 const version = ref<string | null>(null)
 const copiedCmd = ref(false)
-const embedMedia = ref(true)
 
 watch(
   () => props.initialSubFormat,

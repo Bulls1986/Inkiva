@@ -1,6 +1,13 @@
 <template>
   <div class="ec-pdf-pane">
-    <div class="ec-pdf-preview-col">
+    <div
+      class="ec-pdf-preview-col"
+      data-testid="pdf-preview-status"
+      :data-status="autoPreview.effectivePreviewStatus.value"
+      :data-events="previewState.events.join(',')"
+      :data-resources="previewState.resources.length"
+      :data-missing-count="effectiveMissingCount"
+    >
       <PdfPreviewPanel
         class="ec-pdf-preview-inner"
         :can-generate="autoPreview.canGenerate.value"
@@ -10,6 +17,14 @@
         @jump-to-settings="handleJumpToSettings"
         @locate-editor="handleLocateEditor"
       />
+      <p
+        v-if="previewState.error"
+        class="ec-pdf-error-bar"
+        data-testid="pdf-preview-error"
+        role="alert"
+      >
+        {{ previewState.error }}
+      </p>
       <p
         v-if="previewState.layoutProblem"
         class="ec-pdf-warn-bar"
@@ -113,6 +128,7 @@
         <select
           v-if="showMorePaperSelect"
           class="ec-select"
+          data-testid="pdf-paper-more-select"
           :value="pageSize"
           :aria-label="t('exportSettings.page.pageSize')"
           @change="handlePaperDropdownChange(($event.target as HTMLSelectElement).value)"
@@ -323,6 +339,7 @@
           :class="{ 'is-on': showPageNumber }"
           role="switch"
           :aria-checked="showPageNumber"
+          data-testid="pdf-show-page-numbers-toggle"
           @click="showPageNumber = !showPageNumber"
         />
       </div>
@@ -376,9 +393,136 @@
         />
       </div>
 
-      <details class="ec-advanced-details">
+      <details
+        class="ec-advanced-details"
+        data-testid="ec-pdf-advanced-details"
+      >
         <summary>{{ t('exportCenter.pdf.advancedOptions') }}</summary>
         <div class="ec-advanced-body">
+          <div class="ec-field">
+            <label
+              class="ec-field-label"
+              for="ec-pdf-footer-type"
+            >
+              {{ t('exportSettings.headerFooter.footerType') }}
+            </label>
+            <select
+              id="ec-pdf-footer-type"
+              v-model.number="footerType"
+              class="ec-select"
+              data-testid="ec-pdf-footer-type"
+            >
+              <option
+                v-for="opt in headerFooterTypeList"
+                :key="opt.value"
+                :value="opt.value"
+              >
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+          <div
+            v-if="footerType === 2"
+            class="ec-field"
+          >
+            <label
+              class="ec-field-label"
+              for="ec-pdf-footer-left"
+            >
+              {{ t('exportSettings.headerFooter.leftFooterText') }}
+            </label>
+            <input
+              id="ec-pdf-footer-left"
+              v-model="footerTextLeft"
+              type="text"
+              class="ec-input"
+              data-testid="ec-pdf-footer-left"
+            >
+          </div>
+          <div
+            v-if="footerType !== 0"
+            class="ec-field"
+          >
+            <label
+              class="ec-field-label"
+              for="ec-pdf-footer-center"
+            >
+              {{ t('exportSettings.headerFooter.mainFooterText') }}
+            </label>
+            <input
+              id="ec-pdf-footer-center"
+              v-model="footerTextCenter"
+              type="text"
+              class="ec-input"
+              data-testid="ec-pdf-footer-center"
+            >
+          </div>
+          <div
+            v-if="footerType === 2"
+            class="ec-field"
+          >
+            <label
+              class="ec-field-label"
+              for="ec-pdf-footer-right"
+            >
+              {{ t('exportSettings.headerFooter.rightFooterText') }}
+            </label>
+            <input
+              id="ec-pdf-footer-right"
+              v-model="footerTextRight"
+              type="text"
+              class="ec-input"
+              data-testid="ec-pdf-footer-right"
+            >
+          </div>
+          <div class="ec-switch-row">
+            <div class="ec-switch-title">
+              {{ t('exportSettings.headerFooter.customizeStyle') }}
+            </div>
+            <button
+              type="button"
+              class="ec-switch"
+              :class="{ 'is-on': headerFooterCustomize }"
+              role="switch"
+              :aria-checked="headerFooterCustomize"
+              data-testid="ec-pdf-hf-customize-toggle"
+              @click="headerFooterCustomize = !headerFooterCustomize"
+            />
+          </div>
+          <template v-if="headerFooterCustomize">
+            <div class="ec-switch-row">
+              <div class="ec-switch-title">
+                {{ t('exportSettings.headerFooter.allowStyled') }}
+              </div>
+              <button
+                type="button"
+                class="ec-switch"
+                :class="{ 'is-on': headerFooterStyled }"
+                role="switch"
+                :aria-checked="headerFooterStyled"
+                data-testid="ec-pdf-hf-styled-toggle"
+                @click="headerFooterStyled = !headerFooterStyled"
+              />
+            </div>
+            <div class="ec-field">
+              <label
+                class="ec-field-label"
+                for="ec-pdf-hf-font-size"
+              >
+                {{ t('exportSettings.headerFooter.fontSize') }}
+              </label>
+              <input
+                id="ec-pdf-hf-font-size"
+                v-model.number="headerFooterFontSize"
+                type="number"
+                min="8"
+                max="20"
+                class="ec-input ec-tabular"
+                data-testid="ec-pdf-hf-font-size"
+              >
+            </div>
+          </template>
+          <div class="ec-divider" />
           <div class="ec-field">
             <label
               class="ec-field-label"
@@ -468,7 +612,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, t
 import { useI18n } from 'vue-i18n'
 import bus from '@/bus'
 import PdfPreviewPanel from '@/components/exportSettings/PdfPreviewPanel.vue'
-import { getExportThemeList, getMorePageSizeList } from '@/components/exportSettings/exportOptions'
+import { getExportThemeList, getHeaderFooterTypes, getMorePageSizeList } from '@/components/exportSettings/exportOptions'
 import {
   hasSavedPdfExportHistory,
   loadExportSettings,
@@ -539,6 +683,7 @@ const autoNumberingHeadings = ref(false)
 const showFrontMatter = ref(false)
 const theme = ref('default')
 const themeList = ref(getExportThemeList())
+const headerFooterTypeList = ref(getHeaderFooterTypes())
 const morePageSizeList = ref(getMorePageSizeList())
 const themesLoaded = ref(false)
 const headerType = ref(0)
@@ -972,9 +1117,10 @@ const executePrimary = async (): Promise<void> => {
     ? window.path.join(window.path.dirname(pathname), `${window.path.basename(pathname, '.md')}.pdf`)
     : 'report.pdf'
 
+  const savedOptions = collectOptions()
   const readCurrentVersions = () => ({
     documentVersion: currentDocumentVersion(),
-    settingsVersion: computeSettingsVersion(collectOptions()),
+    settingsVersion: computeSettingsVersion(savedOptions),
     resourceVersion: versions.resourceVersion
   })
   const sessionAtSave = dialogSession
@@ -995,6 +1141,7 @@ const executePrimary = async (): Promise<void> => {
     if (sessionAtSave === dialogSession && outcome === 'saved') {
       markPdfExportHistorySaved()
       hasPdfHistory.value = true
+      bus.emit('pdf-export-saved', { fileId: file?.id, options: savedOptions })
       if (previewState.message) {
         showExportSuccessToast({
           formatLabel: 'PDF',
@@ -1121,6 +1268,15 @@ defineExpose({
   font-size: 12px;
 }
 
+.ec-pdf-error-bar {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  font-size: 12px;
+}
+
 .ec-remote-warn-banner {
   display: flex;
   align-items: center;
@@ -1149,6 +1305,7 @@ defineExpose({
 .ec-pdf-settings-col {
   width: 316px;
   flex: 0 0 316px;
+  box-sizing: border-box;
   min-height: 0;
   overflow-y: auto;
   padding: 16px 18px;

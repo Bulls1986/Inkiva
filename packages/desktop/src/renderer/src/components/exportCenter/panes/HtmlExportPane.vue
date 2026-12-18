@@ -71,7 +71,11 @@
           />
         </div>
 
-        <template v-if="selfContainedHtml && htmlInspectResult">
+        <div
+          v-if="selfContainedHtml && htmlInspectResult"
+          class="ec-size-meter-wrap"
+          data-testid="html-export-size-meter"
+        >
           <div class="ec-divider" />
           <div class="ec-size-head">
             <span>
@@ -106,6 +110,7 @@
             v-if="htmlInspectResult.anomalies.length > 0"
             class="ec-anomaly-box"
             data-testid="html-export-anomalies"
+            open
           >
             <summary>
               {{ t('exportSettings.htmlSelfContained.anomaliesSummary', { count: htmlInspectResult.anomalies.length }) }}
@@ -121,7 +126,7 @@
               </div>
             </div>
           </details>
-        </template>
+        </div>
         <div
           v-else-if="!selfContainedHtml"
           class="ec-switch-sub"
@@ -317,6 +322,12 @@ defineExpose({
 </script>
 
 <style scoped>
+.ec-size-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .ec-size-head {
   display: flex;
   align-items: center;

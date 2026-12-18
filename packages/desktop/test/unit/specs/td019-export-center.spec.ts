@@ -19,6 +19,7 @@ import bus from '@/bus'
 import { useListenForMainStore } from '@/store/listenForMain'
 import type * as RegistryMod from '@/components/exportCenter/exportFormatRegistry'
 import type * as AutoPreviewMod from '@/components/exportCenter/usePdfAutoPreview'
+import * as FormatRegistryRuntime from '@/components/exportCenter/exportFormatRegistry'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = resolve(here, '../../..')
@@ -322,5 +323,255 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     expect(appSrc).not.toContain('<book-export-dialog')
     expect(appSrc).not.toContain('<typst-export-dialog')
     expect(appSrc).not.toContain('<document-export-overlay')
+  })
+
+  it('syncs PdfExportPane props before calling prepareOnModalOpen on initial pdf open and onTabActivated when switching back from a non-PDF tab', async() => {
+    const events: Array<{ event: string; modalOpen: boolean; active: boolean }> = []
+
+    const PdfPaneStub = defineComponent({
+      name: 'PdfExportPane',
+      props: {
+        modalOpen: { type: Boolean, default: false },
+        active: { type: Boolean, default: false },
+        hiddenForNativeSave: { type: Boolean, default: false },
+        repeatExport: { type: Boolean, default: false },
+        initialPageNumbers: { type: Boolean, default: false }
+      },
+      setup(props, { expose }) {
+        expose({
+          footerContext: {
+            statusText: 'ready',
+            isWarning: false,
+            primaryLabel: 'Save PDF',
+            primaryDisabled: false,
+            primaryBusy: false
+          },
+          executePrimary: vi.fn(),
+          prepareOnModalOpen: () => {
+            events.push({
+              event: 'prepareOnModalOpen',
+              modalOpen: props.modalOpen,
+              active: props.active
+            })
+          },
+          onTabActivated: () => {
+            events.push({
+              event: 'onTabActivated',
+              modalOpen: props.modalOpen,
+              active: props.active
+            })
+          },
+          onTabDeactivated: () => {
+            events.push({
+              event: 'onTabDeactivated',
+              modalOpen: props.modalOpen,
+              active: props.active
+            })
+          },
+          onModalClosed: vi.fn(),
+          onCancelAndClose: vi.fn()
+        })
+        return () => h('div', { 'data-testid': 'pdf-pane-stub' })
+      }
+    })
+
+    const SimplePaneStub = (name: string) =>
+      defineComponent({
+        name,
+        props: {
+          active: { type: Boolean, default: false },
+          initialSubFormat: { type: String, default: undefined },
+          dirPath: { type: String, default: undefined }
+        },
+        setup(_props, { expose }) {
+          expose({
+            footerContext: {
+              statusText: 'ok',
+              isWarning: false,
+              primaryLabel: 'Export',
+              primaryDisabled: false,
+              primaryBusy: false
+            },
+            executePrimary: vi.fn()
+          })
+          return () => h('div', { 'data-testid': `stub-${name}` })
+        }
+      })
+
+    const InkModal = compileInkModal()
+    const relPath = 'components/exportCenter/ExportCenterModal.vue'
+    const src = readRenderer(relPath)
+    const { descriptor } = parse(src)
+    const compiled = compileScript(descriptor, { id: relPath })
+    const scriptJs = ts.transpileModule(compiled.content, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+    }).outputText
+    const tpl = descriptor.template
+      ? compileTemplate({
+        source: descriptor.template.content,
+        filename: relPath,
+        id: relPath,
+        compilerOptions: { bindingMetadata: compiled.bindings }
+      }).code
+      : ''
+    const tplJs = tpl
+      ? ts.transpileModule(tpl, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
+      }).outputText
+      : ''
+
+    const fakeRequire = (specifier: string): unknown => {
+      if (specifier === 'vue') return vueRuntime
+      if (specifier === 'vue-i18n') return { useI18n: () => ({ t: (k: string) => k }) }
+      if (specifier === '@/components/common/InkModal.vue') return InkModal
+      if (specifier === '@/store/editor') return { useEditorStore: () => ({ currentFile: { filename: 'demo.md' } }) }
+      if (specifier === './exportFormatRegistry') return FormatRegistryRuntime
+      if (specifier === './panes/PdfExportPane.vue') return PdfPaneStub
+      if (specifier === './panes/HtmlExportPane.vue') return SimplePaneStub('HtmlExportPane')
+      if (specifier === './panes/LongPngExportPane.vue') return SimplePaneStub('LongPngExportPane')
+      if (specifier === './panes/BatchExportPane.vue') return SimplePaneStub('BatchExportPane')
+      if (specifier === './panes/BookExportPane.vue') return SimplePaneStub('BookExportPane')
+      if (specifier === './panes/PandocExportPane.vue') return SimplePaneStub('PandocExportPane')
+      if (specifier === './panes/TypstExportPane.vue') return SimplePaneStub('TypstExportPane')
+      if (specifier === './panes/ArchiveExportPane.vue') return SimplePaneStub('ArchiveExportPane')
+      if (specifier === './panes/PrintExportPane.vue') return SimplePaneStub('PrintExportPane')
+      if (specifier === './exportCenter.css') return {}
+      throw new Error(`Unmocked SFC import "${specifier}" in ${relPath}`)
+    }
+
+    // eslint-disable-next-line no-new-func
+    const factory = new Function(
+      'require',
+      'exports',
+      'module',
+      `${scriptJs}
+      ${tplJs ? `(function() { const tplExports = {}; (function(exports){ ${tplJs} })(tplExports); module.exports.default.render = tplExports.render; })();` : ''}
+      return module.exports`
+    ) as (req: (id: string) => unknown, exports: object, module: object) => { default: Component }
+    const m = { exports: {} as Record<string, unknown> }
+    const ExportCenterModal = factory(fakeRequire, m.exports, m).default
+
+    const open = ref(true)
+    const initialPayload = ref<{ format?: 'pdf' | 'html' } | null>({ format: 'pdf' })
+    const mountHost = document.createElement('div')
+    document.body.appendChild(mountHost)
+    const Host = defineComponent({
+      render() {
+        return h(ExportCenterModal, {
+          open: open.value,
+          initialPayload: initialPayload.value,
+          'onUpdate:open': (v: boolean) => {
+            open.value = v
+          }
+        })
+      }
+    })
+    const app = createApp(Host)
+    app.mount(mountHost)
+    cleanups.push(() => app.unmount())
+
+    await nextTick()
+    await nextTick()
+
+    expect(events).toContainEqual({
+      event: 'prepareOnModalOpen',
+      modalOpen: true,
+      active: true
+    })
+
+    events.length = 0
+    const htmlNav = document.body.querySelector('[data-testid="ec-nav-html"]') as HTMLButtonElement | null
+    const pdfNav = document.body.querySelector('[data-testid="ec-nav-pdf"]') as HTMLButtonElement | null
+    expect(htmlNav).toBeTruthy()
+    expect(pdfNav).toBeTruthy()
+
+    htmlNav!.click()
+    await nextTick()
+    expect(events).toEqual([
+      {
+        event: 'onTabDeactivated',
+        modalOpen: true,
+        active: true
+      }
+    ])
+
+    events.length = 0
+    pdfNav!.click()
+    await nextTick()
+    await nextTick()
+    expect(events).toEqual([
+      {
+        event: 'onTabActivated',
+        modalOpen: true,
+        active: true
+      }
+    ])
+
+    // Verify aria-labelledby points to a real header title element and data-testid passes through to <section class="ink-modal">
+    const modalEl = document.body.querySelector('[data-testid="export-center-modal"]') as HTMLElement | null
+    expect(modalEl).toBeTruthy()
+    const labelledBy = modalEl?.getAttribute('aria-labelledby')
+    expect(labelledBy).toBeTruthy()
+    const titleEl = labelledBy ? document.getElementById(labelledBy) : null
+    expect(titleEl?.textContent?.trim()).toBe('exportCenter.title')
+
+    // Verify open: true -> false -> true transition re-runs prepareOnModalOpen with synced props
+    events.length = 0
+    open.value = false
+    await nextTick()
+    await nextTick()
+    open.value = true
+    await nextTick()
+    await nextTick()
+    await nextTick()
+    expect(events).toContainEqual({
+      event: 'prepareOnModalOpen',
+      modalOpen: true,
+      active: true
+    })
+  })
+
+  it('cleans up mt::export-success in app.vue, enforces border-box & segment truncation, and applies P2 cleanups', () => {
+    const appSrc = readRenderer('pages/app.vue')
+    expect(appSrc).toContain('handleExportSuccess')
+    expect(appSrc).toContain('disposeExportSuccessListener')
+
+    const inkModalSrc = readRenderer('components/common/InkModal.vue')
+    expect(inkModalSrc).toContain('v-bind="$attrs"')
+    expect(inkModalSrc).toContain(':title-id="titleId"')
+    expect(inkModalSrc).toContain('box-sizing: border-box')
+
+    const ecModalSrc = readRenderer('components/exportCenter/ExportCenterModal.vue')
+    expect(ecModalSrc).toContain('defineAsyncComponent')
+    expect(ecModalSrc).toContain('box-sizing: border-box')
+
+    const pdfPaneSrc = readRenderer('components/exportCenter/panes/PdfExportPane.vue')
+    expect(pdfPaneSrc).toContain('box-sizing: border-box')
+
+    const cssSrc = readRenderer('components/exportCenter/exportCenter.css')
+    expect(cssSrc).toContain('min-width: 0;')
+    expect(cssSrc).toContain('text-overflow: ellipsis;')
+    expect(cssSrc).toContain('color-mix(in srgb, var(--color-warning)')
+    expect(cssSrc).toContain('color-mix(in srgb, var(--color-success)')
+
+    const pandocSrc = readRenderer('components/exportCenter/panes/PandocExportPane.vue')
+    expect(pandocSrc).not.toContain('embedMedia')
+    expect(pandocSrc).not.toContain("'CLI'")
+  })
+
+  it('records last saved PDF export options only after save completes, not during auto-preview', () => {
+    const editorSrc = readRenderer('components/editorWithTabs/editor.vue')
+    const pdfPaneSrc = readRenderer('components/exportCenter/panes/PdfExportPane.vue')
+    const appSrc = readRenderer('pages/app.vue')
+
+    expect(pdfPaneSrc).toContain("bus.emit('pdf-export-saved'")
+    expect(appSrc).toContain("bus.emit('pdf-export-saved'")
+    expect(editorSrc).toContain("registerBusHandler('pdf-export-saved'")
+    // handleExportPreview must not overwrite lastExportRequest before save
+    const previewBody = editorSrc.slice(
+      editorSrc.indexOf('const handleExportPreview = async'),
+      editorSrc.indexOf('const handleExportPreviewRequest')
+    )
+    expect(previewBody).not.toContain('rememberLastExport')
   })
 })

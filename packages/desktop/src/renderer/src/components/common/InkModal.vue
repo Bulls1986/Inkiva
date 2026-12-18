@@ -4,11 +4,13 @@
       <div
         v-if="open"
         class="ink-modal-backdrop"
+        :class="{ 'is-native-save-hidden': hidden }"
         :style="{ zIndex }"
         @click.self="handleBackdropClick"
       >
         <section
           ref="dialogRef"
+          v-bind="$attrs"
           class="ink-modal"
           :class="`ink-modal--${size}`"
           role="dialog"
@@ -22,7 +24,10 @@
             class="ink-modal__header"
           >
             <div class="ink-modal__titles">
-              <slot name="header">
+              <slot
+                name="header"
+                :title-id="titleId"
+              >
                 <h2
                   v-if="title"
                   :id="titleId"
@@ -42,6 +47,7 @@
               v-if="showClose"
               type="button"
               class="ink-modal__close"
+              data-testid="ink-modal-close"
               :aria-label="closeAriaLabel"
               @click="requestClose"
             >
@@ -83,8 +89,13 @@
 import { computed, ref, useId } from 'vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 
+defineOptions({
+  inheritAttrs: false
+})
+
 export interface InkModalProps {
   open: boolean
+  hidden?: boolean
   title?: string
   subtitle?: string
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
@@ -98,6 +109,7 @@ export interface InkModalProps {
 }
 
 const props = withDefaults(defineProps<InkModalProps>(), {
+  hidden: false,
   title: undefined,
   subtitle: undefined,
   size: 'md',
@@ -117,7 +129,7 @@ const emit = defineEmits<{
 
 const titleId = `ink-modal-title-${useId()}`
 const dialogRef = ref<HTMLElement | null>(null)
-const isOpen = computed(() => props.open)
+const isOpen = computed(() => props.open && !props.hidden)
 
 const requestClose = (): void => {
   emit('update:open', false)
@@ -149,11 +161,16 @@ useFocusTrap(dialogRef, isOpen, {
   overscroll-behavior: contain;
 }
 
+.ink-modal-backdrop.is-native-save-hidden {
+  display: none;
+}
+
 .ink-modal {
   display: flex;
   flex-direction: column;
   width: 100%;
   max-height: calc(100vh - 40px);
+  box-sizing: border-box;
   background: var(--surface-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);

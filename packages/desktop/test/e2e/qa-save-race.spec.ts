@@ -85,7 +85,7 @@ test.describe('PDF save race', () => {
       const before = await getMarkdownContent(page, app)
       await openAndGenerate(app, page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
 
       // Change the document through the editor's own source/model path, then read
@@ -115,17 +115,16 @@ test.describe('PDF save race', () => {
       await waitForMenuReady(app)
       await openAndGenerate(app, page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
 
       // UI-05 hides the export dialog while the native save dialog is open, so
       // the UI settings path is positively sealed during the gate. Verify the
       // UI unreachability contract, then exercise the real settings-invalidation
       // guard (`pdfPreviewSession.invalidate('settings')`) while the gate holds.
-      await expect(page.locator('.print-settings-dialog')).toHaveClass(/is-native-save-hidden/)
-      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeHidden()
-      await expect(page.getByRole('tab', { name: /页面|Page/i })).toBeHidden()
-      await expect(page.locator('.el-tab-pane input[type="number"]').first()).toBeHidden()
+      await expect(page.locator('.ink-modal-backdrop')).toHaveClass(/is-native-save-hidden/)
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
+      await expect(page.locator('#ec-margin-bottom')).toBeHidden()
 
       await page.evaluate(() => {
         ;(globalThis as unknown as {
@@ -155,7 +154,7 @@ test.describe('PDF save race', () => {
       await waitForMenuReady(app)
       await openAndGenerate(app, page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
       const alt = Buffer.from(PNG_1PX)
       alt[alt.length - 8] ^= 0xff
@@ -179,7 +178,7 @@ test.describe('PDF save race', () => {
       await waitForMenuReady(app)
       await openAndGenerate(app, page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
       await app.evaluate(async({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows().find((w) => w.isVisible()) ?? BrowserWindow.getAllWindows()[0]
@@ -214,11 +213,11 @@ test.describe('PDF save race', () => {
         w.electron?.ipcRenderer?.on('mt::export-success', () => { w.__qa_success__ += 1 })
       })
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
       await release(app)
       await expect.poll(() => fs.existsSync(out), { timeout: 30000 }).toBe(true)
-      await page.locator('[data-testid="pdf-preview-save"]').click({ timeout: 3000 }).catch(() => undefined)
+      await page.locator('[data-testid="export-center-primary"]').click({ timeout: 3000 }).catch(() => undefined)
       await page.waitForTimeout(2000)
       const successes = await page.evaluate(() => (window as unknown as { __qa_success__: number }).__qa_success__)
       const bytes = fs.statSync(out).size
@@ -238,7 +237,7 @@ test.describe('PDF save race', () => {
       await waitForMenuReady(app)
       await openAndGenerate(app, page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
       await setSourceMarkdown(page, app, '# b6\n\n' + MARK + '\n')
       await release(app)
@@ -248,7 +247,7 @@ test.describe('PDF save race', () => {
 
       await regenerate(page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click({ timeout: 15000 })
+      await page.locator('[data-testid="export-center-primary"]').click({ timeout: 15000 })
       await waitOpen(app)
       await release(app)
       await expect.poll(() => fs.existsSync(out), { timeout: 30000 }).toBe(true)
@@ -267,7 +266,7 @@ test.describe('PDF save race', () => {
       await waitForMenuReady(app)
       await openAndGenerate(app, page)
       await gate(app, out)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
       await release(app)
       await expect.poll(() => fs.existsSync(out), { timeout: 30000 }).toBe(true)
@@ -287,7 +286,7 @@ test.describe('PDF save race', () => {
       await waitForMenuReady(app)
       await openAndGenerate(app, page)
       await gate(app, null)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await waitOpen(app)
       await release(app)
       await page.waitForTimeout(2000)

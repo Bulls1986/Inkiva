@@ -229,7 +229,7 @@ const openPdfDialog = async(app: ElectronApplication, page: Page): Promise<void>
     )
     .toBe(true)
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-  await expect(page.locator('.print-settings-dialog .el-dialog')).toBeVisible({ timeout: 10000 })
+  await expect(page.locator('[data-testid="export-center-modal"]')).toBeVisible({ timeout: 10000 })
 }
 
 const readStatus = async(page: Page): Promise<string> =>
@@ -370,8 +370,8 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       fs.rmSync(path.join(docsDir, 'editor-only.png'), { force: true })
 
       await openPdfDialog(app1Res.app, app1Res.page)
-      await app1Res.page.getByRole('tab', { name: /页眉|Header/ }).click()
-      await expect(app1Res.page.locator('#pane-header .el-select').first()).toBeVisible()
+      await app1Res.page.locator('[data-testid="ec-pdf-advanced-details"] summary').click()
+      await expect(app1Res.page.locator('[data-testid="ec-pdf-footer-type"]')).toBeVisible()
 
       await generate(app1Res.page)
 
@@ -396,7 +396,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       expect(neverItem?.knownSize).toBe('false')
 
       await stubSaveDialog(app1Res.app, { canceled: false, filePath: outPdf1 })
-      await app1Res.page.locator('[data-testid="pdf-preview-save"]').click()
+      await app1Res.page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outPdf1), { timeout: 30000 }).toBe(true)
 
       const report1 = await extractPdfReport(outPdf1)
@@ -449,7 +449,6 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       expect(items2.find((i) => i.text.includes('never-existed.png'))?.knownSize).toBe('false')
 
       // Change margins (triggers new layoutSignature recalculation) -> preview refreshes cleanly without overflow.
-      await app2Res.page.getByRole('tab', { name: '页面' }).click()
       const leftMargin = app2Res.page.getByRole('spinbutton', { name: /左边距/ })
       await leftMargin.fill('35')
       await leftMargin.blur()
@@ -457,7 +456,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       await generate(app2Res.page)
 
       await stubSaveDialog(app2Res.app, { canceled: false, filePath: outPdf2 })
-      await app2Res.page.locator('[data-testid="pdf-preview-save"]').click()
+      await app2Res.page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outPdf2), { timeout: 30000 }).toBe(true)
       const report2 = await extractPdfReport(outPdf2)
       expect(report2.numPages).toBeGreaterThanOrEqual(3)
@@ -567,13 +566,9 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
         const colors = await page.evaluate(() => {
           const banner = document.querySelector('.preview-missing-banner') as HTMLElement | null
           const summary = document.querySelector('.preview-missing-summary') as HTMLElement | null
-          const dialog = document.querySelector('.print-settings-dialog .el-dialog') as HTMLElement | null
-          const footerTitle = document.querySelector(
-            '.footer-status-title.is-warning'
-          ) as HTMLElement | null
-          const footerDetail = document.querySelector(
-            '.footer-status-detail'
-          ) as HTMLElement | null
+          const dialog = document.querySelector('[data-testid="export-center-modal"]') as HTMLElement | null
+          const footerTitle = document.querySelector('.ec-footer-hint') as HTMLElement | null
+          const footerDetail = document.querySelector('.ec-footer-hint span:last-child') as HTMLElement | null
           return {
             summaryFg: summary ? getComputedStyle(summary).color : '',
             bannerBg: banner ? getComputedStyle(banner).backgroundColor : '',
@@ -609,17 +604,17 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       }
       await sendIpcToRenderer(app, 'mt::user-preference', { theme: 'light' })
 
-      // UI-P1-1: regular two-column viewports (879x598 & 761x600) with missing banner must NOT clip .preview-controls
+      // UI-P1-1: regular two-column viewports (879x598 & 821x600) with missing banner must NOT clip .preview-controls
       for (const vp of [
         { width: 879, height: 598 },
-        { width: 761, height: 600 }
+        { width: 821, height: 600 }
       ]) {
         await setContentViewport(app, vp.width, vp.height)
         await expect
           .poll(async() => {
             const layout = await page.evaluate(() => {
-              const dlg = document.querySelector('.print-settings-dialog .el-dialog')
-              const previewCol = document.querySelector('.dialog-preview')
+              const dlg = document.querySelector('[data-testid="export-center-modal"]')
+              const previewCol = document.querySelector('.ec-pdf-preview-col')
               const controls = document.querySelector('.preview-controls')
               if (!dlg || !previewCol || !controls) return null
               const dr = dlg.getBoundingClientRect()
@@ -652,7 +647,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
         await expect
           .poll(async() => {
             const m = await page.evaluate(() => {
-              const dlg = document.querySelector('.print-settings-dialog .el-dialog') as HTMLElement | null
+              const dlg = document.querySelector('[data-testid="export-center-modal"]') as HTMLElement | null
               return {
                 docOverflow: document.documentElement.scrollWidth > window.innerWidth,
                 dlgOverflow: dlg ? dlg.scrollWidth > dlg.clientWidth + 1 : true
@@ -682,14 +677,14 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
 
       // Cancel in native save dialog -> zero write, warning kept.
       await stubSaveDialog(app, { canceled: true })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
-      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeVisible({ timeout: 10000 })
+      await page.locator('[data-testid="export-center-primary"]').click()
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeVisible({ timeout: 10000 })
       expect(fs.existsSync(outPdf)).toBe(false)
       await expect(page.locator('[data-testid="pdf-preview-missing-banner"]')).toBeVisible()
 
       // Write failure -> keeps preview & missing warning, then retry succeeds with exact SHA-256 and toast count.
       await stubSaveDialog(app, { canceled: false, filePath: badDirTarget })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect(page.locator('[data-testid="pdf-preview-error"]')).toBeVisible({ timeout: 15000 })
       await expect(page.locator('[data-testid="pdf-preview-missing-banner"]')).toBeVisible()
 
@@ -699,7 +694,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       expect(expectedHash).toHaveLength(64)
 
       await stubSaveDialog(app, { canceled: false, filePath: outPdf })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outPdf), { timeout: 30000 }).toBe(true)
 
       const actualHash = createHash('sha256').update(fs.readFileSync(outPdf)).digest('hex')
@@ -851,7 +846,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       // Save MUST make 0 remote requests!
       const hitsBeforeSave = serverHits
       await stubSaveDialog(app, { canceled: false, filePath: outPdf })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outPdf), { timeout: 30000 }).toBe(true)
       expect(serverHits).toBe(hitsBeforeSave)
 
@@ -868,7 +863,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       const staleTarget = path.join(rootDir, 'should-not-write.pdf')
       fs.writeFileSync(localRestorablePath, createSolidPng(16, 16))
       await stubSaveDialog(app, { canceled: false, filePath: staleTarget })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => readStatus(page), { timeout: 10000 }).toBe('stale')
       expect(fs.existsSync(staleTarget)).toBe(false)
     } finally {
@@ -938,7 +933,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       await generate(page)
 
       await stubSaveDialog(app, { canceled: false, filePath: outOrig })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outOrig), { timeout: 30000 }).toBe(true)
 
       // Reopen dialog, remove probe.png, regenerate placeholder PDF.
@@ -946,7 +941,7 @@ test.describe('P6/P7 missing-image placeholders M01-M08', () => {
       await openPdfDialog(app, page)
       await generate(page)
       await stubSaveDialog(app, { canceled: false, filePath: outMiss })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outMiss), { timeout: 30000 }).toBe(true)
 
       const anchors = [

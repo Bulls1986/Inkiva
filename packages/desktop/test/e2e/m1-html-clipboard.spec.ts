@@ -207,7 +207,7 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
       expect(anomalyText).toContain('missing-asset.png')
       expect(anomalyText).toContain('https://cdn.example.com/remote-hero.png')
 
-      const confirmBtn = page.getByTestId('export-html-confirm')
+      const confirmBtn = page.getByTestId('export-center-primary')
       await expect(confirmBtn).toBeEnabled()
       await confirmBtn.click()
 
@@ -293,8 +293,8 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
       )
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'styledHtml')
       await expect(page.getByTestId('html-export-size-warning')).toBeVisible({ timeout: 15000 })
-      await expect(page.getByTestId('export-html-confirm')).toBeEnabled()
-      await page.getByTestId('export-html-cancel').click()
+      await expect(page.getByTestId('export-center-primary')).toBeEnabled()
+      await page.getByTestId('export-center-cancel').click()
 
       await expectNoRendererErrors(app)
     } finally {

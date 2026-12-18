@@ -84,7 +84,7 @@ test.describe('PDF save dialog race', () => {
       await stubSaveDialog(app, out, 3000)
       await openDialogAndReady(app, page)
       await generate(page)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
 
       await page.waitForTimeout(800)
       const before = fs.statSync(imagePath)
@@ -128,7 +128,7 @@ test.describe('PDF save dialog race', () => {
 
       fs.rmSync(imagePath)
 
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(async() => readStatus(page), { timeout: 10000 }).toBe('stale')
       expect(fs.existsSync(out)).toBe(false)
       expect(await printPageCount(app), 'no hidden print window may leak').toBe(hiddenBefore)

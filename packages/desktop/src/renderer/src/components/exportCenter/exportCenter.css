@@ -156,8 +156,9 @@
 
 .ec-seg-btn {
   flex: 1;
+  min-width: 0;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -167,6 +168,8 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
@@ -310,7 +313,7 @@
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--color-warning-soft);
-  border: 1px solid rgb(183 121 31 / 25%);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 25%, transparent);
   color: var(--color-warning-text);
   font-size: 12px;
   line-height: 1.5;
@@ -318,7 +321,7 @@
 
 .ec-cli-guide-card {
   border-radius: var(--radius-lg);
-  border: 1px solid rgb(183 121 31 / 30%);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent);
   background: var(--color-warning-soft);
   padding: 16px 18px;
   display: flex;
@@ -336,7 +339,7 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-md);
-  background: rgb(183 121 31 / 16%);
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
   color: var(--color-warning-text);
   display: inline-flex;
   align-items: center;
@@ -386,7 +389,7 @@
   padding: 10px 14px;
   border-radius: var(--radius-md);
   background: var(--color-success-soft);
-  border: 1px solid rgb(31 157 98 / 24%);
+  border: 1px solid color-mix(in srgb, var(--color-success) 24%, transparent);
   color: var(--color-success-text);
   font-size: 12.5px;
 }

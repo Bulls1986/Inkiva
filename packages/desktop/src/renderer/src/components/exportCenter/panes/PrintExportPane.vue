@@ -39,6 +39,25 @@
         />
       </div>
 
+      <div
+        v-if="printHeaderFooter"
+        class="ec-field"
+      >
+        <label
+          class="ec-field-label"
+          for="ec-print-footer-text"
+        >
+          {{ t('exportSettings.headerFooter.mainFooterText') }}
+        </label>
+        <input
+          id="ec-print-footer-text"
+          v-model="footerCenterText"
+          type="text"
+          class="ec-input"
+          data-testid="ec-print-footer-text"
+        >
+      </div>
+
       <div class="ec-switch-row">
         <div>
           <div class="ec-switch-title">
@@ -74,6 +93,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const printHeaderFooter = ref(true)
+const footerCenterText = ref('{{page}} / {{pages}}')
 const avoidPageBreakInside = ref(true)
 const savedPageSize = ref('A4')
 const savedLandscape = ref(false)
@@ -84,6 +104,9 @@ onMounted(() => {
   if (typeof saved.isLandscape === 'boolean') savedLandscape.value = saved.isLandscape
   if (typeof saved.avoidPageBreakInside === 'boolean') {
     avoidPageBreakInside.value = saved.avoidPageBreakInside
+  }
+  if (typeof saved.footerTextCenter === 'string' && saved.footerTextCenter.length > 0) {
+    footerCenterText.value = saved.footerTextCenter
   }
 })
 
@@ -99,6 +122,7 @@ const executePrimary = (): void => {
   emit('close-modal')
   bus.emit('export', {
     ...saved,
+    theme: saved.theme === 'default' ? null : saved.theme,
     type: 'print',
     avoidPageBreakInside: avoidPageBreakInside.value,
     ...(printHeaderFooter.value
@@ -106,7 +130,7 @@ const executePrimary = (): void => {
           footer: {
             type: 1,
             left: '',
-            center: '{{page}} / {{pages}}',
+            center: footerCenterText.value || '{{page}} / {{pages}}',
             right: ''
           }
         }
