@@ -146,6 +146,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build macOS delta artifacts
+        if: matrix.platform == 'macos'
+        run: pnpm tsx scripts/buildMacDeltaArtifact.ts dist ${{ matrix.arch }}
+
       - name: Check Windows signing configuration
         id: sign_config
         if: matrix.platform == 'windows'
@@ -274,6 +278,7 @@ jobs:
             dist/*.zip
             dist/*.dmg
             dist/*.blockmap
+            dist/*-delta.json
             dist/latest*.yml
 
   package-smoke:

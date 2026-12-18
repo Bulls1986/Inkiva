@@ -134,6 +134,10 @@ jobs:
         if: needs.detect-mode.outputs.full_package == 'true' && matrix.platform == 'macos'
         run: pnpm --filter inkiva package:mac:${{ matrix.arch }}
 
+      - name: Build macOS delta artifacts
+        if: needs.detect-mode.outputs.full_package == 'true' && matrix.platform == 'macos'
+        run: pnpm tsx scripts/buildMacDeltaArtifact.ts dist ${{ matrix.arch }}
+
       - name: build-win
         if: needs.detect-mode.outputs.full_package == 'true' && matrix.platform == 'windows'
         run: pnpm --filter inkiva package:win:${{ matrix.arch }}
@@ -149,6 +153,7 @@ jobs:
             dist/*.zip
             dist/*.dmg
             dist/*.blockmap
+            dist/*-delta.json
             dist/latest*.yml
           if-no-files-found: error
 

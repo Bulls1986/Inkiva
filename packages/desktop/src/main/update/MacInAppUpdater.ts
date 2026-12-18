@@ -1,10 +1,17 @@
 import { execFile as execFileCb, spawn as spawnCb } from 'node:child_process'
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { createWriteStream, promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import log from 'electron-log'
 import type { UpdateProgressInfo } from '../../shared/types/update'
+import {
+  tryPrepareMacDeltaUpdate,
+  verifySha256Hex,
+  type MacDeltaArch
+} from './MacDeltaUpdater'
+import { isUpdateCancellationError } from './release'
 
 const execFileAsync = promisify(execFileCb)
 
@@ -54,6 +61,11 @@ export interface ResolvedMacReleaseAssets {
   zipUrl: string
   checksumsName: string
   checksumsUrl: string
+  arch?: MacDeltaArch
+  deltaManifestName?: string
+  deltaManifestUrl?: string
+  deltaZipName?: string
+  deltaZipUrl?: string
 }
 
 export interface PreparedMacUpdate {
@@ -131,11 +143,41 @@ export const resolveMacReleaseAssets = (
   assertAllowedDownloadUrl(zipAsset.browser_download_url)
   assertAllowedDownloadUrl(checksumsAsset.browser_download_url)
 
+  const expectedDeltaManifestName = `inkiva-mac-${normalizedArch}-${version}-delta.json`
+  const expectedDeltaZipName = `inkiva-mac-${normalizedArch}-${version}-delta.zip`
+  const deltaManifestAsset = assets.find((asset) => asset.name === expectedDeltaManifestName)
+  const deltaZipAsset = assets.find((asset) => asset.name === expectedDeltaZipName)
+
+  let deltaFields: Pick<
+    ResolvedMacReleaseAssets,
+    'deltaManifestName' | 'deltaManifestUrl' | 'deltaZipName' | 'deltaZipUrl'
+  > = {}
+  if (deltaManifestAsset?.browser_download_url && deltaZipAsset?.browser_download_url) {
+    try {
+      assertAllowedDownloadUrl(deltaManifestAsset.browser_download_url)
+      assertAllowedDownloadUrl(deltaZipAsset.browser_download_url)
+      deltaFields = {
+        deltaManifestName: expectedDeltaManifestName,
+        deltaManifestUrl: deltaManifestAsset.browser_download_url,
+        deltaZipName: expectedDeltaZipName,
+        deltaZipUrl: deltaZipAsset.browser_download_url
+      }
+    } catch (error) {
+      log.warn(
+        `Ignoring macOS delta assets with disallowed URL; falling back to full archive: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
+    }
+  }
+
   return {
     zipName: expectedZipName,
     zipUrl: zipAsset.browser_download_url,
     checksumsName: 'SHA256SUMS.txt',
-    checksumsUrl: checksumsAsset.browser_download_url
+    checksumsUrl: checksumsAsset.browser_download_url,
+    arch: normalizedArch,
+    ...deltaFields
   }
 }
 
@@ -150,13 +192,6 @@ export const parseSha256Sums = (content: string, targetFilename: string): string
     }
   }
   return null
-}
-
-const verifySha256Hex = (actualHex: string, expectedHex: string): boolean => {
-  const actualBuf = Buffer.from(actualHex.toLowerCase(), 'utf8')
-  const expectedBuf = Buffer.from(expectedHex.toLowerCase(), 'utf8')
-  if (actualBuf.length !== expectedBuf.length || actualBuf.length !== 64) return false
-  return timingSafeEqual(actualBuf, expectedBuf)
 }
 
 const extractShortVersionFromPlistXml = (xml: string): string | null => {
@@ -228,32 +263,90 @@ export class MacInAppUpdater {
     )
     const zipPath = path.posix.join(workDir, assets.zipName)
 
-    this._abortController = new AbortController()
+    const abortController = new AbortController()
+    this._abortController = abortController
     this._activeWorkDir = workDir
     this._activeStagingDir = stagingDir
 
     try {
+      const hasDeltaAssets = Boolean(
+        assets.deltaManifestName &&
+          assets.deltaManifestUrl &&
+          assets.deltaZipName &&
+          assets.deltaZipUrl
+      )
+
+      if (
+        hasDeltaAssets &&
+        assets.deltaManifestName &&
+        assets.deltaManifestUrl &&
+        assets.deltaZipName &&
+        assets.deltaZipUrl
+      ) {
+        try {
+          const deltaResult = await tryPrepareMacDeltaUpdate({
+            version,
+            arch: assets.arch ?? (process.arch === 'arm64' ? 'arm64' : 'x64'),
+            targetAppPath,
+            workDir,
+            stagingDir,
+            deltaManifestName: assets.deltaManifestName,
+            deltaManifestUrl: assets.deltaManifestUrl,
+            deltaZipName: assets.deltaZipName,
+            deltaZipUrl: assets.deltaZipUrl,
+            checksumsUrl: assets.checksumsUrl,
+            signal: abortController.signal,
+            onProgress,
+            fetchImpl: this._fetch,
+            execFileImpl: this._execFile,
+            assertAllowedDownloadUrl,
+            parseSha256Sums,
+            downloadAndHash: (url, destPath, sig, cb) => this.downloadAndHash(url, destPath, sig, cb),
+            verifyStagedAppBundle: (dir, ver) => this.verifyStagedAppBundle(dir, ver)
+          })
+
+          await fs.rm(workDir, { recursive: true, force: true })
+          this._activeWorkDir = null
+          this._prepared = deltaResult.prepared
+          return deltaResult.prepared
+        } catch (deltaError) {
+          if (abortController.signal.aborted || isUpdateCancellationError(deltaError)) {
+            throw deltaError
+          }
+          log.warn(
+            `macOS delta update fell back to full archive: ${
+              deltaError instanceof Error ? deltaError.message : String(deltaError)
+            }`
+          )
+          await fs.rm(workDir, { recursive: true, force: true }).catch(() => {})
+          await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {})
+        }
+      }
+
       await fs.mkdir(workDir, { recursive: true, mode: 0o700 })
       const actualSha256 = await this.downloadAndHash(
         assets.zipUrl,
         zipPath,
-        this._abortController.signal,
+        abortController.signal,
         onProgress
       )
 
-      const checksumsResponse = await this._fetch(assets.checksumsUrl, {
-        signal: this._abortController.signal
-      })
-      if (checksumsResponse.url) {
-        assertAllowedDownloadUrl(checksumsResponse.url)
+      let checksumsText: string
+      {
+        const checksumsResponse = await this._fetch(assets.checksumsUrl, {
+          signal: abortController.signal
+        })
+        if (checksumsResponse.url) {
+          assertAllowedDownloadUrl(checksumsResponse.url)
+        }
+        if (!checksumsResponse.ok) {
+          throw new Error(`Failed to fetch SHA256SUMS.txt: HTTP ${checksumsResponse.status}`)
+        }
+        if (typeof checksumsResponse.text !== 'function') {
+          throw new Error('Invalid SHA256SUMS.txt response')
+        }
+        checksumsText = await checksumsResponse.text()
       }
-      if (!checksumsResponse.ok) {
-        throw new Error(`Failed to fetch SHA256SUMS.txt: HTTP ${checksumsResponse.status}`)
-      }
-      if (typeof checksumsResponse.text !== 'function') {
-        throw new Error('Invalid SHA256SUMS.txt response')
-      }
-      const checksumsText = await checksumsResponse.text()
       const expectedSha256 = parseSha256Sums(checksumsText, assets.zipName)
 
       if (!expectedSha256 || !verifySha256Hex(actualSha256, expectedSha256)) {

@@ -171,8 +171,12 @@ const requiredFiles = [
   `inkiva-win-x64-${version}.zip`,
   `inkiva-mac-x64-${version}.dmg`,
   `inkiva-mac-x64-${version}.zip`,
+  `inkiva-mac-x64-${version}-delta.zip`,
+  `inkiva-mac-x64-${version}-delta.json`,
   `inkiva-mac-arm64-${version}.dmg`,
   `inkiva-mac-arm64-${version}.zip`,
+  `inkiva-mac-arm64-${version}-delta.zip`,
+  `inkiva-mac-arm64-${version}-delta.json`,
   'latest.yml',
   'latest-mac.yml',
   'SHA256SUMS.txt'
@@ -209,6 +213,146 @@ verifyMetadata({
   ]),
   requiredFiles: new Set([`inkiva-mac-x64-${version}.zip`, `inkiva-mac-arm64-${version}.zip`])
 })
+
+const HEX64_REGEXP = /^[a-f0-9]{64}$/i
+
+const isSafeDeltaRelativePath = (relPath: string): boolean => {
+  if (!relPath || relPath.startsWith('/') || relPath.includes('\\') || relPath.includes('\0')) {
+    return false
+  }
+  const segments = relPath.split('/')
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return false
+  }
+  return (
+    relPath === 'Contents/Info.plist' ||
+    relPath === 'Contents/Resources/app.asar' ||
+    relPath.startsWith('Contents/Resources/static/') ||
+    relPath.startsWith('Contents/Resources/icons/')
+  )
+}
+
+const verifyMacDeltaManifest = ({
+  dist,
+  arch,
+  expectedVersion
+}: {
+  dist: string
+  arch: 'x64' | 'arm64'
+  expectedVersion: string
+}): void => {
+  const filename = `inkiva-mac-${arch}-${expectedVersion}-delta.json`
+  const manifestPath = path.join(dist, filename)
+  const manifest = readJson<{
+    schemaVersion?: unknown
+    version?: unknown
+    arch?: unknown
+    electronVersion?: unknown
+    baseFingerprint?: {
+      executableSha256?: unknown
+      frameworkSha256?: unknown
+      unpackedManifestSha256?: unknown
+    }
+    payload?: {
+      file?: unknown
+      sha256?: unknown
+      size?: unknown
+    }
+    replaceDirs?: unknown
+    files?: Array<{ path?: unknown; sha256?: unknown }>
+  }>(manifestPath)
+
+  if (manifest.schemaVersion !== 1) {
+    fail(`${filename} has unsupported schemaVersion: ${String(manifest.schemaVersion)}`)
+  }
+  if (manifest.version !== expectedVersion) {
+    fail(`${filename} version mismatch: expected ${expectedVersion}, got ${String(manifest.version)}`)
+  }
+  if (manifest.arch !== arch) {
+    fail(`${filename} arch mismatch: expected ${arch}, got ${String(manifest.arch)}`)
+  }
+  if (typeof manifest.electronVersion !== 'string' || !manifest.electronVersion.trim()) {
+    fail(`${filename} is missing electronVersion`)
+  }
+
+  const fp = manifest.baseFingerprint
+  if (
+    !fp ||
+    typeof fp.executableSha256 !== 'string' ||
+    !HEX64_REGEXP.test(fp.executableSha256) ||
+    typeof fp.frameworkSha256 !== 'string' ||
+    !HEX64_REGEXP.test(fp.frameworkSha256) ||
+    typeof fp.unpackedManifestSha256 !== 'string' ||
+    !HEX64_REGEXP.test(fp.unpackedManifestSha256)
+  ) {
+    fail(`${filename} has invalid baseFingerprint digests`)
+  }
+
+  const expectedDeltaZip = `inkiva-mac-${arch}-${expectedVersion}-delta.zip`
+  const payload = manifest.payload
+  if (
+    !payload ||
+    payload.file !== expectedDeltaZip ||
+    typeof payload.sha256 !== 'string' ||
+    !HEX64_REGEXP.test(payload.sha256) ||
+    typeof payload.size !== 'number' ||
+    !Number.isInteger(payload.size) ||
+    payload.size <= 0
+  ) {
+    fail(`${filename} has invalid payload metadata`)
+  }
+
+  const deltaZipPath = path.join(dist, expectedDeltaZip)
+  if (!fs.existsSync(deltaZipPath)) {
+    fail(`${filename} references missing delta archive: ${expectedDeltaZip}`)
+  }
+  if (payload.size !== fs.statSync(deltaZipPath).size) {
+    fail(`${filename} payload size mismatch for ${expectedDeltaZip}`)
+  }
+  if (payload.sha256.toLowerCase() !== hash(deltaZipPath, 'sha256', 'hex').toLowerCase()) {
+    fail(`${filename} payload sha256 mismatch for ${expectedDeltaZip}`)
+  }
+
+  if (
+    !Array.isArray(manifest.replaceDirs) ||
+    manifest.replaceDirs.length === 0 ||
+    manifest.replaceDirs.some(
+      (dir) => dir !== 'Contents/Resources/static' && dir !== 'Contents/Resources/icons'
+    )
+  ) {
+    fail(`${filename} has invalid replaceDirs`)
+  }
+
+  if (!Array.isArray(manifest.files) || manifest.files.length === 0) {
+    fail(`${filename} has no file entries`)
+  }
+  const seenPaths = new Set<string>()
+  for (const entry of manifest.files) {
+    if (
+      !entry ||
+      typeof entry.path !== 'string' ||
+      !isSafeDeltaRelativePath(entry.path) ||
+      typeof entry.sha256 !== 'string' ||
+      !HEX64_REGEXP.test(entry.sha256)
+    ) {
+      fail(`${filename} contains unsafe or malformed file entry path: ${String(entry?.path)}`)
+    }
+    if (seenPaths.has(entry.path)) {
+      fail(`${filename} contains duplicate file entry: ${entry.path}`)
+    }
+    seenPaths.add(entry.path)
+  }
+
+  for (const requiredEntry of ['Contents/Info.plist', 'Contents/Resources/app.asar']) {
+    if (!seenPaths.has(requiredEntry)) {
+      fail(`${filename} is missing required file entry: ${requiredEntry}`)
+    }
+  }
+}
+
+for (const arch of ['x64', 'arm64'] as const) {
+  verifyMacDeltaManifest({ dist, arch, expectedVersion: version })
+}
 
 const checksums = fs.readFileSync(path.join(dist, 'SHA256SUMS.txt'), 'utf8')
 const checksumEntries = new Map<string, string>()
