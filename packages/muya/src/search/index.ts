@@ -20,6 +20,7 @@ export class Search {
     public matches: IMatch[] = [];
     public index: number = -1;
     private _searchGeneration = 0;
+    private _matchesByBlock = new Map<Content, IMatch[]>();
 
     get value() {
         return this._value;
@@ -39,66 +40,109 @@ export class Search {
         this._scrollPage?.setVirtualRevealPath(null);
         this.matches = [];
         this.index = -1;
+        this._matchesByBlock.clear();
+    }
+
+    private _appendMatchesToBlockIndex(matches: readonly IMatch[]) {
+        for (let i = 0; i < matches.length; i += 1) {
+            const match = matches[i];
+            const existing = this._matchesByBlock.get(match.block);
+            if (existing)
+                existing.push(match);
+            else
+                this._matchesByBlock.set(match.block, [match]);
+        }
+    }
+
+    private _expandHtmlPreviewForMatch(block: Content) {
+        let ancestor = block.parent;
+        while (ancestor) {
+            if (ancestor.blockName === 'html-block') {
+                const preview = ancestor.attachments?.head;
+                if (preview?.blockName === 'html-preview')
+                    (preview as HTMLPreview).expandDetailsForMatch();
+                break;
+            }
+            ancestor = ancestor.parent;
+        }
+    }
+
+    private _applyBlockHighlights(
+        block: Content,
+        blockMatches: readonly IMatch[],
+        activeMatch: IMatch | undefined,
+        isClear = false,
+    ) {
+        let isActive = false;
+        const highlights: IHighlight[] = [];
+        if (!isClear) {
+            for (let i = 0; i < blockMatches.length; i += 1) {
+                const match = blockMatches[i];
+                const active = match === activeMatch;
+                if (active)
+                    isActive = true;
+                highlights.push({ start: match.start, end: match.end, active });
+            }
+        }
+
+        const activating = isActive && !isClear;
+        if (activating)
+            this._scrollPage?.setVirtualRevealPath(block.path);
+
+        // Virtualized documents keep the complete logical Content tree but
+        // may intentionally leave offscreen blocks without DOM. Preserve
+        // their logical match ranges and only render highlights once the
+        // block is materialized. The active Find target is special: mount
+        // it first so focus/caret/highlight continue to use native DOM
+        // Selection semantics.
+        if (!block.domNode && activating)
+            this._scrollPage?.ensureVirtualSelectionRange(block.path, block.path);
+        if (block.domNode) {
+            block.update(undefined, isClear
+                ? []
+                : highlights);
+        }
+
+        if (block.parent?.active && !isActive)
+            block.blurHandler();
+
+        if (activating) {
+            this._expandHtmlPreviewForMatch(block);
+            block.focusHandler();
+        }
+    }
+
+    private _updateAffectedMatchBlocks(
+        prevMatch: IMatch | undefined,
+        nextMatch: IMatch | undefined,
+    ) {
+        if (prevMatch?.block && prevMatch.block !== nextMatch?.block) {
+            const prevMatches = this._matchesByBlock.get(prevMatch.block) ?? [prevMatch];
+            this._applyBlockHighlights(prevMatch.block, prevMatches, nextMatch, false);
+        }
+        if (nextMatch?.block) {
+            const nextMatches = this._matchesByBlock.get(nextMatch.block) ?? [nextMatch];
+            this._applyBlockHighlights(nextMatch.block, nextMatches, nextMatch, false);
+        }
     }
 
     private _updateMatchHighlights(matches: readonly IMatch[], isClear = false) {
         const activeMatch = this.matches[this.index];
         const len = matches.length;
-        const matchesMap = new Map<Content, IHighlight[]>();
+        const matchesMap = new Map<Content, IMatch[]>();
 
         for (let i = 0; i < len; i++) {
             const match = matches[i];
-            const { block, start, end } = match;
-            const active = match === activeMatch;
-            const highlight: IHighlight = { start, end, active };
-            const highlights = matchesMap.get(block);
-
-            if (matchesMap.has(block) && Array.isArray(highlights)) {
-                highlights.push(highlight);
-                matchesMap.set(block, highlights);
-            }
-            else {
-                matchesMap.set(block, [highlight]);
-            }
+            const { block } = match;
+            const grouped = matchesMap.get(block);
+            if (grouped)
+                grouped.push(match);
+            else
+                matchesMap.set(block, [match]);
         }
 
-        for (const [block, highlights] of matchesMap.entries()) {
-            const isActive = highlights.some(h => h.active);
-
-            if (isActive && !isClear)
-                this._scrollPage?.setVirtualRevealPath(block.path);
-
-            // Virtualized documents keep the complete logical Content tree but
-            // may intentionally leave offscreen blocks without DOM. Preserve
-            // their logical match ranges and only render highlights once the
-            // block is materialized. The active Find target is special: mount
-            // it first so focus/caret/highlight continue to use native DOM
-            // Selection semantics.
-            if (!block.domNode && isActive && !isClear)
-                this._scrollPage?.ensureVirtualSelectionRange(block.path, block.path);
-            if (block.domNode) {
-                block.update(undefined, isClear
-                    ? []
-                    : highlights);
-            }
-
-            if (block.parent?.active && !isActive)
-                block.blurHandler();
-
-            if (isActive && !isClear) {
-                let ancestor = block.parent;
-                while (ancestor) {
-                    if (ancestor.blockName === 'html-block') {
-                        const preview = ancestor.attachments?.head;
-                        if (preview?.blockName === 'html-preview')
-                            (preview as HTMLPreview).expandDetailsForMatch();
-                        break;
-                    }
-                    ancestor = ancestor.parent;
-                }
-                block.focusHandler();
-            }
-        }
+        for (const [block, blockMatches] of matchesMap.entries())
+            this._applyBlockHighlights(block, blockMatches, activeMatch, isClear);
     }
 
     private _updateMatches(isClear = false) {
@@ -173,7 +217,8 @@ export class Search {
      */
     find(action: 'previous' | 'next'): this {
         const { matches } = this;
-        let { index } = this;
+        const prevIndex = this.index;
+        let index = prevIndex;
         const len = matches.length;
 
         if (!len)
@@ -190,9 +235,7 @@ export class Search {
             index = 0;
 
         this.index = index;
-
-        this._updateMatches(true);
-        this._updateMatches();
+        this._updateAffectedMatchBlocks(matches[prevIndex], matches[index]);
 
         return this;
     }
@@ -219,6 +262,7 @@ export class Search {
 
         // Empty last search.
         this._updateMatches(true);
+        this._matchesByBlock.clear();
 
         // Highlight current search.
         if (matcher) {
@@ -253,6 +297,7 @@ export class Search {
         }
 
         Object.assign(this, { _value: value, matches, index });
+        this._appendMatchesToBlockIndex(matches);
 
         this._updateMatches();
 
@@ -289,6 +334,7 @@ export class Search {
         const previousActiveMatch = this.matches[this.index];
 
         this._updateMatches(true);
+        this._matchesByBlock.clear();
         this._value = value;
         this.matches = [];
         this.index = -1;
@@ -375,6 +421,7 @@ export class Search {
 
                 if (sliceMatches.length > 0) {
                     this.matches.push(...sliceMatches);
+                    this._appendMatchesToBlockIndex(sliceMatches);
                     if (this.index < 0)
                         this.index = 0;
                     this._updateMatchHighlights(sliceMatches);
@@ -398,9 +445,10 @@ export class Search {
                     this.index = highlightIndex;
 
                 if (highlightIndex !== -1 && previousIndex !== this.index) {
-                    const changedMatches = [this.matches[previousIndex], this.matches[this.index]]
-                        .filter((match): match is IMatch => Boolean(match));
-                    this._updateMatchHighlights(changedMatches);
+                    this._updateAffectedMatchBlocks(
+                        this.matches[previousIndex],
+                        this.matches[this.index],
+                    );
                 }
 
                 if (selectHighlight) {
