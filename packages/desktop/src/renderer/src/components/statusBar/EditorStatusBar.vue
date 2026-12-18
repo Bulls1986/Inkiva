@@ -1711,7 +1711,12 @@ onBeforeUnmount(() => {
   }
 
   .statusbar-mode-focus,
-  .statusbar-mode-typewriter,
+  .statusbar-mode-typewriter {
+    display: none;
+  }
+}
+
+@media (max-width: 590px) {
   .statusbar-spellcheck-wrap {
     display: none;
   }

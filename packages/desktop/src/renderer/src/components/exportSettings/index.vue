@@ -1205,7 +1205,7 @@ const scheduleLongPngEstimate = () => {
 const dialogTitleRef = ref<HTMLElement | null>(null)
 const settingsColumnRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
-let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null
+const isPreparingPreview = ref(false)
 
 const pageWidthInputId = 'export-pdf-page-width'
 const pageHeightInputId = 'export-pdf-page-height'
@@ -1494,10 +1494,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (autoPreviewTimer) {
-    clearTimeout(autoPreviewTimer)
-    autoPreviewTimer = null
-  }
   bus.off('showExportDialog', showDialog)
   bus.off('quick-export-pdf', handleQuickExportFromMenu)
   bus.off('language-changed', updateTranslations)
@@ -1631,26 +1627,8 @@ const showDialog = (type: unknown) => {
 
   showExportSettingsDialog.value = true
   showMorePaperDrawer.value = false
-  if (autoPreviewTimer) {
-    clearTimeout(autoPreviewTimer)
-    autoPreviewTimer = null
-  }
   if (exportTypeValue !== 'pdf' || repeatExport.value) {
     pdfPreviewSession.close()
-  } else if (editorStore.currentFile) {
-    const sessionAtOpen = dialogSession
-    autoPreviewTimer = setTimeout(() => {
-      autoPreviewTimer = null
-      if (
-        sessionAtOpen === dialogSession &&
-        showExportSettingsDialog.value &&
-        exportType.value === 'pdf' &&
-        !hasInvalidMargin.value &&
-        previewState.status === 'idle'
-      ) {
-        handleGeneratePreview()
-      }
-    }, 100)
   }
   if (exportTypeValue === 'styledHtml') {
     refreshHtmlAssetInspection().catch(() => {})
@@ -1688,7 +1666,7 @@ const handleJumpToSettings = () => {
 }
 
 const isBusy = computed(
-  () => previewState.status === 'generating' || previewState.status === 'saving'
+  () => isPreparingPreview.value || previewState.status === 'generating' || previewState.status === 'saving'
 )
 const canSave = computed(
   () => previewState.status === 'ready' && !hasInvalidMargin.value && !previewState.layoutProblem
@@ -1958,10 +1936,6 @@ watch([longPngWidth, longPngPadding, longPngTheme], () => {
 
 watch(showExportSettingsDialog, (visible) => {
   if (!visible) {
-    if (autoPreviewTimer) {
-      clearTimeout(autoPreviewTimer)
-      autoPreviewTimer = null
-    }
     if (longPngEstimateTimer) {
       clearTimeout(longPngEstimateTimer)
       longPngEstimateTimer = null
@@ -1982,10 +1956,7 @@ watch(
 )
 
 const handleGeneratePreview = () => {
-  if (autoPreviewTimer) {
-    clearTimeout(autoPreviewTimer)
-    autoPreviewTimer = null
-  }
+  if (isBusy.value) return
   if (hasInvalidMargin.value) {
     activeName.value = 'page'
     return
@@ -1994,9 +1965,14 @@ const handleGeneratePreview = () => {
   // never be dropped by a bus listener that is not attached yet. P5 no longer
   // predicts the layout from the margin: the session measures the generated
   // artifact and marks it unsavable when the pages do not hold up.
-  requestPdfPreviewFromEditor(collectOptions()).catch((error: unknown) => {
-    console.error('Failed to start the PDF preview:', error)
-  })
+  isPreparingPreview.value = true
+  requestPdfPreviewFromEditor(collectOptions())
+    .catch((error: unknown) => {
+      console.error('Failed to start the PDF preview:', error)
+    })
+    .finally(() => {
+      isPreparingPreview.value = false
+    })
 }
 
 const currentDocumentVersion = (): string | null => {

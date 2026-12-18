@@ -228,6 +228,7 @@ describe('PR 1B UI Polish & Layout Subtraction Contracts', () => {
     const statusBar = readSrc('components/statusBar/EditorStatusBar.vue')
     expect(statusBar).toMatch(/@media \(max-width:\s*600px\)[\s\S]*\.statusbar-mode-focus/)
     expect(statusBar).toMatch(/@media \(max-width:\s*600px\)[\s\S]*\.statusbar-mode-typewriter/)
+    expect(statusBar).toMatch(/@media \(max-width:\s*590px\)[\s\S]*\.statusbar-spellcheck-wrap/)
   })
 
   it('unifies dual YAML Frontmatter into FrontmatterPropertyBar and hides duplicate Muya frontmatter block', () => {
@@ -271,6 +272,8 @@ describe('PR 1B UI Polish & Layout Subtraction Contracts', () => {
     expect(panelVue).toContain('pdf-preview-regenerate')
     expect(exportVue).not.toContain('data-testid="pdf-preview-generate"')
     expect(exportVue).toContain('class="button-primary"')
+    expect(exportVue).toContain('isPreparingPreview')
+    expect(exportVue).not.toContain('autoPreviewTimer')
 
     expect(exportVue).toMatch(/\.print-settings-dialog--pdf\s+\.dialog-settings\s+\.el-tabs__content[\s\S]*padding:\s*0\s+12px\s+24px\s+0/)
   })
