@@ -58,3 +58,9 @@ inkiva-cli mcp scope-check [--root <dir>] [--allow <glob,...>] [--deny <glob,...
 - **`scope-check`**: previews the effective rules and per-file counts (allowed / denied, with sample paths and matched rules) without starting the server; `--json` emits a machine-readable report.
 
 Scope enforcement applies at the file-access layer (`resolveSafeDocPath` and directory walks), so every tool call is bounded by the same rules.
+
+## `llms.txt` generation, `.inkivarc.json` & explicit local hooks (v0.15.0)
+
+- **`llms.txt` generation (`BL-119`)**: From **View: Live Links Workbench** (`view.live-links`) → **AI Chunk Perspective & llms.txt**, generate and copy an `llms.txt` summary for your current document or workspace.
+- **`.inkivarc.json` project rules (`BL-130`)**: Define workspace-level glossary terms, custom sensitive patterns, and preflight rules in `.inkivarc.json` (max `256 KB`).
+- **Explicit per-directory local hooks (`BL-131`)**: Run trusted local scripts from `file.preflight-check` with per-directory trust, per-run confirmation dialogs, no `shell: true`, and automatic disablement in read-only or encrypted documents.

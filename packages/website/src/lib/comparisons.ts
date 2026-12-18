@@ -5,11 +5,11 @@ export type EditorKey = 'inkiva' | 'typora' | 'marktext'
 /**
  * Single verified baseline date shared across English and Chinese compare pages.
  */
-export const VERIFIED_AT_ISO = '2026-12-13'
+export const VERIFIED_AT_ISO = '2026-12-18'
 
 export const VERIFIED_AT_DISPLAY: Record<ComparisonLocale, string> = {
-  en: 'December 13, 2026',
-  'zh-CN': '2026 年 12 月 13 日'
+  en: 'December 18, 2026',
+  'zh-CN': '2026 年 12 月 18 日'
 }
 
 /**
@@ -150,8 +150,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '5. Local History & Recovery',
       inkiva: {
-        lead: 'Built-in history & Diff',
-        sub: 'Named checkpoints, external SHA-256 hot-reload & read-only lock, external-sync Diff review/one-click rollback, crash recovery'
+        lead: 'Built-in history, Diff & AES-256-GCM',
+        sub: 'Named checkpoints, external SHA-256 hot-reload & OS read-only Save As recovery, sidecar inline Track Changes / 3-way merge / read-only Git Gutter, single-doc AES-256-GCM lock, crash recovery'
       },
       typora: {
         lead: 'No built-in local history',
@@ -165,8 +165,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '5. 本地历史与恢复',
       inkiva: {
-        lead: '内置历史快照与 Diff',
-        sub: '命名检查点、外部变更 SHA-256 热重载与只读锁、外部变更 Diff 审阅与一键回滚、崩溃保护'
+        lead: '内置历史 Diff 与 AES-256-GCM 锁',
+        sub: '命名检查点、外部变更 SHA-256 热重载与系统只读另存为恢复、旁挂行内 Track Changes / 三路合并 / 只读 Git Gutter、单篇 AES-256-GCM 加密锁与崩溃保护'
       },
       typora: {
         lead: 'Win/Linux 无内置本地历史',
@@ -183,8 +183,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '6. Relative Links & Assets',
       inkiva: {
-        lead: 'Link Autocomplete + Backlinks',
-        sub: 'Zero-vault standard link/image/#heading completion, explicit link repair, ImageLightbox zoom & orphan cleanup'
+        lead: 'Zero-vault Links + 5-Mode Views',
+        sub: 'Standard relative link/image/#heading completion, rename/move link repair, folder-only Table/Kanban/Gantt/.canvas morphing, ImageLightbox mosaic redaction, offline OCR & EXIF strip'
       },
       typora: { lead: 'No auto link repair', sub: 'Renaming files does not rewrite relative links (#2490)' },
       marktext: {
@@ -195,8 +195,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '6. 相对链接与本地图片',
       inkiva: {
-        lead: '链接补全 + 反链 + 孤儿图清理',
-        sub: '零 Vault 相对路径/标题补全、改名断链修复、图片灯箱缩放与未引用图移入回收站'
+        lead: '零 Vault 链接 + 五态视图 + 脱敏',
+        sub: '相对路径/标题补全、改名自动修链、文件夹态表格/看板/甘特/画布变形、灯箱马赛克脱敏、离线 OCR 与 EXIF 剥离'
       },
       typora: { lead: '不支持改名自动修链', sub: '移动或重命名不自动修补相对链接（#2490）' },
       marktext: {
@@ -210,8 +210,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '7. PDF & HTML Delivery',
       inkiva: {
-        lead: 'Paginated PDF, HTML, PNG & Slides',
-        sub: 'LaTeX-free PDF preview, auto page numbers, Base64 HTML, long PNG export & --- Slideshow mode'
+        lead: 'PDF Presets, Typst, DOCX & Batch',
+        sub: 'LaTeX-free PDF preview & publishing presets, folder batch PDF/HTML, local Typst PDF, Pandoc DOCX/ODT/EPUB/PPTX, TextBundle v2, preflight redaction & --- Slides'
       },
       typora: {
         lead: 'PDF header/footer, no preview',
@@ -225,8 +225,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '7. PDF 与 HTML 交付',
       inkiva: {
-        lead: '分页 PDF、HTML、长 PNG 与幻灯片',
-        sub: '免 LaTeX 分页预览、自动页码、Base64 单文件 HTML、长图 PNG 导出与 --- 幻灯片演示'
+        lead: 'PDF 预设、Typst、DOCX 与批量导出',
+        sub: '免 LaTeX 分页预览与出版预设、同目录批量导出、本机 Typst PDF、Pandoc DOCX/ODT/EPUB/PPTX、TextBundle v2、发布前脱敏与 --- 幻灯片'
       },
       typora: {
         lead: '支持页眉页脚但无分页预览',
@@ -243,8 +243,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '8. Modern GFM & Diagrams',
       inkiva: {
-        lead: '5 Alerts + Diagrams + Tables',
-        sub: 'Lazy KaTeX/Mermaid/PlantUML with custom macros & hover SVG copy/zoom, <details> toggle, Frontmatter bar, table sort & code copy/fold'
+        lead: 'Alerts + Live Links + Whiteboard',
+        sub: 'Lazy KaTeX/Mermaid/PlantUML/D2/Typst, BibTeX [@key], .svg whiteboard, table formulas, <details> toggle, Frontmatter bar, and safe cross-file embeds'
       },
       typora: {
         lead: '5 GitHub Alerts + Diagrams',
@@ -258,8 +258,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '8. 现代 GFM 与图表',
       inkiva: {
-        lead: 'Alerts + 图表懒渲染 + 表格排序',
-        sub: 'KaTeX 自定义宏与图表悬停复制/缩放、<details> 折叠、Frontmatter 属性栏、宽表排序与代码复制/折叠'
+        lead: 'Alerts + 活链接 + 矢量白板',
+        sub: 'KaTeX/Mermaid/PlantUML/D2/Typst 懒渲染、BibTeX [@key]、.svg 白板、表格公式、<details> 折叠与安全跨文件嵌入'
       },
       typora: {
         lead: '支持 5 种 GitHub Alerts',
@@ -276,8 +276,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     en: {
       label: '9. Multi-File & Bilingual Writing',
       inkiva: {
-        lead: 'CM6 + CLI/MCP + Multi-lang Spell',
-        sub: 'CM6 multi-cursor & .json/.yaml/.toml/.txt fast-open, CSS snippets/Typora theme import, @inkiva/cli & stdio MCP, Spec Lint & folder replace'
+        lead: 'CM6 + Scoped CLI/MCP + Privacy',
+        sub: 'CM6 multi-cursor & plain-text fast-open, scoped @inkiva/mcp (.inkivaignore/--allow/--deny), offline remote-image block, opt-in LanguageTool & folder replace'
       },
       typora: {
         lead: 'No folder-wide replace',
@@ -288,8 +288,8 @@ export const COMPARISON_DIMENSIONS: readonly ComparisonDimension[] = [
     'zh-CN': {
       label: '9. 跨文件替换与双语拼写',
       inkiva: {
-        lead: 'CM6 + CLI/MCP + 多语拼写',
-        sub: 'CM6 多光标与纯文本快开、CSS 片段/Typora 主题导入、@inkiva/cli 与 stdio MCP、规范体检及目录批量替换'
+        lead: 'CM6 + 作用域 CLI/MCP + 隐私拦截',
+        sub: 'CM6 多光标与纯文本快开、作用域可控 @inkiva/mcp（.inkivaignore/--allow/--deny）、远端图离线拦截、可选 LanguageTool 与目录批量替换'
       },
       typora: {
         lead: '不支持目录级批量替换',
@@ -451,13 +451,13 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
   en: {
     kicker: 'MARKDOWN EDITOR COMPARISON',
     h1: 'Typora vs MarkText vs Inkiva (2026)',
-    lead: 'Comparing Typora ($14.99), MarkText (MIT), and Inkiva (GPL-3.0): Windows multi-tabs, local history, section folding, paginated PDF preview, and single-file HTML export.',
+    lead: 'Comparing Typora ($14.99), MarkText (MIT), and Inkiva (GPL-3.0): editable split view, zero-vault table/kanban/canvas, sidecar Track Changes, Typst/DOCX/PDF preview, and scoped CLI/MCP.',
     tldrHeading: 'TL;DR — 3-Second Decision Guide',
     tldrCards: [
       {
         editor: 'inkiva',
         heading: 'Choose Inkiva',
-        body: 'Free GPL-3.0 for Windows & macOS: native tabs (reopen closed tabs, drag-to-split), external SHA-256 hot-reload & read-only lock, external-sync Diff review/one-click rollback, persistent heading folding, standalone image captions, paginated PDF preview, and self-contained HTML export.'
+        body: 'Free GPL-3.0 for Windows & macOS: native tabs & editable split, sidecar Track Changes & AES-256-GCM lock, folder-only Table/Kanban/Gantt/Canvas views, persistent heading folding, paginated PDF presets, Typst/DOCX/batch export, and scoped CLI/MCP.'
       },
       {
         editor: 'typora',
@@ -502,13 +502,13 @@ export const TYPORA_COMPARISON_COPY: ComparisonPageContent = {
   'zh-CN': {
     kicker: 'MARKDOWN 编辑器事实对比',
     h1: 'Typora、MarkText 与 Inkiva（2026）深度对比',
-    lead: '横向对比 Typora（14.99 美元）、MarkText（MIT）与 Inkiva（GPL-3.0）：Windows 原生多标签、本地历史、长文正文折叠、分页 PDF 预览与单文件 HTML 导出。',
+    lead: '横向对比 Typora（14.99 美元）、MarkText（MIT）与 Inkiva（GPL-3.0）：可编辑双栏分屏、零 Vault 表格/看板/画布、旁挂审阅与加密锁、Typst/DOCX/PDF 预设及作用域 CLI/MCP。',
     tldrHeading: 'TL;DR · 3 秒选型速答',
     tldrCards: [
       {
         editor: 'inkiva',
         heading: '选 Inkiva（墨映）',
-        body: '免费开源（GPL-3.0）；适合 Windows / macOS 长文写作，具备跨会话正文折叠、外部变更 SHA-256 热重载与只读锁、外部变更 Diff 审阅与一键回滚、免 LaTeX 分页 PDF 预览与单文件 HTML 导出。'
+        body: '免费开源（GPL-3.0）；支持 Windows / macOS，具备真双栏分屏、旁挂行内 Track Changes 与 AES-256-GCM 加密锁、文件夹态表格/看板/甘特/画布、跨会话正文折叠、PDF 出版预设、Typst/DOCX/批量导出及作用域可控 CLI/MCP。'
       },
       {
         editor: 'typora',
@@ -557,7 +557,7 @@ export const MARKTEXT_COMPARISON_COPY: ComparisonPageContent = {
   en: {
     kicker: 'UPSTREAM & DERIVATIVE COMPARISON',
     h1: 'Inkiva vs MarkText (2026): License, Platforms & Workflow',
-    lead: 'Built on the MarkText upstream codebase (actively maintained at v0.24.0+). Compare GPL-3.0 vs MIT, Windows/macOS depth, local history Diff, paginated PDF preview, and single-file HTML export.',
+    lead: 'Built on the MarkText upstream codebase (actively maintained at v0.24.0+). Compare GPL-3.0 vs MIT, Windows/macOS depth, zero-vault Kanban/Canvas, sidecar Track Changes, Typst/DOCX/PDF presets, and scoped CLI/MCP.',
     upstreamBanner:
       'Upstream Credit: MarkText is an active MIT-licensed open-source editor (v0.24.0+) offering Linux packages, multi-folder roots, and Reading Mode. Choose MarkText if those capabilities match your setup.',
     tldrHeading: 'TL;DR — MarkText vs Inkiva at a Glance',
@@ -565,7 +565,7 @@ export const MARKTEXT_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: 'Choose Inkiva',
-        body: 'You run Windows or macOS, prefer single-folder safety, and want persistent heading folding, external SHA-256 hot-reload with read-only lock, external-sync Diff review/one-click rollback, paginated PDF preview, and folder-wide find/replace.'
+        body: 'You run Windows or macOS, prefer zero-vault safety, and want persistent heading folding, sidecar Track Changes & AES-256-GCM lock, folder Table/Kanban/Gantt/Canvas views, PDF presets & Typst/DOCX/batch export, and scoped CLI/MCP.'
       },
       {
         editor: 'marktext',
@@ -601,7 +601,7 @@ export const MARKTEXT_COMPARISON_COPY: ComparisonPageContent = {
   'zh-CN': {
     kicker: '上游与衍生版本专项对比',
     h1: 'Inkiva vs MarkText（2026）：协议、平台与工作流差异',
-    lead: '致谢活跃维护中的 MarkText 上游（v0.24.0+），深入对比 GPL-3.0 vs MIT、Windows/macOS 聚焦，以及本地历史 Diff、分页 PDF 预览与单文件 HTML 等工作流差异。',
+    lead: '致谢活跃维护中的 MarkText 上游（v0.24.0+），深入对比 GPL-3.0 vs MIT、Windows/macOS 聚焦、零 Vault 看板/画布、旁挂审阅与加密锁、Typst/DOCX/PDF 预设及作用域 CLI/MCP 差异。',
     upstreamBanner:
       '致谢上游 MarkText：MarkText 是在 MIT 协议下保持活跃维护的优秀开源项目（已发布 v0.24.0+），原生支持 Linux、多文件夹根与 Reading Mode。如你需要这些特性，欢迎直接使用上游 MarkText。',
     tldrHeading: 'TL;DR · 3 秒选择 MarkText 或 Inkiva',
@@ -609,7 +609,7 @@ export const MARKTEXT_COMPARISON_COPY: ComparisonPageContent = {
       {
         editor: 'inkiva',
         heading: '选 Inkiva（墨映）',
-        body: '专注 Windows 与 macOS：需要跨会话正文折叠、外部变更 SHA-256 热重载与只读锁、外部变更 Diff 审阅与一键回滚、免 LaTeX 分页 PDF 预览、单文件 Base64 HTML、孤儿图清理与目录级替换。'
+        body: '专注 Windows 与 macOS：需要跨会话正文折叠、旁挂行内 Track Changes 与 AES-256-GCM 加密锁、文件夹态表格/看板/甘特/画布、PDF 出版预设与 Typst/DOCX/批量导出，以及作用域可控的 CLI/MCP。'
       },
       {
         editor: 'marktext',

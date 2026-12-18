@@ -45,6 +45,11 @@ This directory contains durable product contracts and resumable implementation r
 - [V06-14 — Integrated correctness and platform acceptance](../correctness/V06-14-INTEGRATED-ACCEPTANCE.md) — traceable cross-feature correctness matrix, regression evidence, latest-head platform/installer/updater CI and explicit manual/performance qualification boundaries.
 - [V06-15 — Release readiness and publication audit](../engineering/V0.6-RELEASE-READINESS-AUDIT.md) — explicit risk acceptance, verified v0.6.0 tag/release publication, 14-asset inventory, checksum evidence and remaining qualification gaps.
 
+## v0.8.0–v0.15.0 release records & contracts
+
+- [Release Changelog (v0.8.0–v0.15.0)](../../packages/website/content/docs/CHANGELOG.md) — complete bilingual release history covering v0.8.0–v0.14.0 milestones and v0.15.0 Five Fusion Engines, AES-256-GCM document encryption, Typst/D2/PlantUML runners, and macOS `app.asar` delta updates.
+- [Desktop Editor Interaction Contract — v0.14.0 & v0.15.0 boundaries](DESKTOP_EDITOR_INTERACTION_CONTRACT.md#2026-12-18--v0140--v0150-interaction-boundaries) — normative interaction and security boundaries for Engines 1–5, `BL-058`, `BL-059`, `BL-003b`, and `BL-075`.
+
 ## Loading rule
 
 Open the interaction contract when work changes user-observable desktop editing behavior. Open individual US records only when implementing, auditing, or resuming that story.

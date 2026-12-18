@@ -112,3 +112,14 @@ Open **File → Preferences** or the settings control at the bottom of the sideb
 ## Navigation & Split View
 
 Inkiva remembers per-document scroll, fold, and mode state (`BL-046`), supports Back/Forward history (`Alt+Left` / `Alt+Right`), and provides an editable split view (`WYSIWYG + Source` or `Dual Document`) plus `---` Slideshow presentation mode.
+
+## Zero-Vault Workspace Morphing, Switcher & Link Refactoring
+
+When a **folder/workspace** is open (single-file mode keeps these bars hidden), Inkiva adds zero-vault organization without creating a database or proprietary vault:
+
+- **Cross-Workspace Switcher (`view.workspace-switcher`)**: Press `Command+Shift+O` (macOS) or `Ctrl+Shift+O` (Windows/Linux) to jump across recent or pinned folders. Favorites pinning and per-folder collapse state persist across sessions.
+- **Universal Filter Bar & 5-Mode View Morphing**: Filter files by tags, status, date, or keywords, and morph the workspace between **File Tree**, **Table**, **Kanban**, **Timeline / Gantt**, and **`.canvas` 2D Board**—backed directly by standard local `.md` files and optional YAML frontmatter.
+- **Relation Pulse Bar & Tags/Tasks**: Inspect incoming/outgoing links and folder-wide `#tags` / `- [ ]` tasks in place.
+- **Relative Link Refactoring**: Moving or renaming files inside the workspace offers explicit batch link repair so relative `.md` and `.assets` references stay valid.
+
+> **Guided Onboarding (`BL-132`, upcoming):** Core sandbox and capability-index infrastructure is in place; the Welcome/Command Palette onboarding UI is scheduled for an upcoming update once PR #461 lands.

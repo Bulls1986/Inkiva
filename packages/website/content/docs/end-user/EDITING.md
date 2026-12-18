@@ -108,3 +108,29 @@ Inkiva can guess a file's encoding when it opens. UTF-8 is the packaged default;
 - **Zero-vault link autocomplete, Frontmatter & templates**: Type `[text](`, `![](`, or `[text](#` for standard relative file/image/heading completion; edit simple YAML Frontmatter in a lossless property bar or create documents from local templates.
 - **Diagrams, tables, code blocks & `<details>`**: Hover Mermaid/KaTeX blocks for copy SVG/source, `ImageLightbox` zoom, and source edit; copy/fold code blocks; sort wide GFM tables; toggle `<details>/<summary>` interactively.
 - **Slideshow & Agent Spec Lint**: Present `---`-delimited documents in Slideshow mode (`G` jump, `F` fullscreen, `Esc` exit), and run built-in diagnostics on `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, and `.cursorrules`.
+
+## Canvas edge width drag & read-only protection (v0.15.0)
+
+- **Canvas edge width drag (`BL-059`)**: Drag the left or right edge of the editor canvas to resize `editorLineWidth` smoothly without stealing caret focus or modifying `.md` content.
+- **OS read-only cues & Save As recovery (`BL-058`)**: Files marked read-only by the OS show non-blocking read-only cues; if a save fails due to permissions or external locks, Inkiva offers an explicit **Save As** recovery path so buffer edits are never lost.
+
+## Inline Change Lens: Track Changes, 3-way merge & review bundles
+
+- **Command palette entry**: Run `view.inline-review` (**Toggle Inline Review Bar**; no default global shortcut).
+- **Sidecar storage (`storageMode: "sidecar"`)**: Authorship tracking (`BL-062`), inline Track Changes, 3-way merge conflict resolution (`BL-082`–`084`), and `<!-- inkiva:lock -->` section locks (`BL-103`) keep `.md` source files clean.
+- **Read-only Git & sign-off**: Includes read-only Git Gutter markers, **vs HEAD**, AI-rule drift checks (`AGENTS.md` / `CLAUDE.md` / `.cursor/rules`), and SHA-256 review sign-off bundles (`BL-115`).
+
+## Outline Studio: split/merge, multi-chapter reading, bilingual sync & flow mode
+
+- **Command palette entries**: `view.outline-corkboard`, `view.outline-intelligence`, `view.multi-chapter-read`, and `file.delivery-hub` (no default global shortcuts).
+- **Outline & manuscript tools**: Split/merge sections, reorder same-level headings via `BL-003b` drag-and-drop or `Alt/Option+Up/Down`, track per-document word goals via the status-bar progress ring (`BL-012`), read multiple chapters continuously, and use flow mode or bilingual sync. Note that the TOC heatmap bar is off by default (`0px` silent).
+
+## Single-document encryption (AES-256-GCM), snippets, LaTeX autocomplete & web clipper
+
+- **Local document lock (`BL-075`)**: Encrypt individual documents with AES-256-GCM + Scrypt. While locked, Inkiva blocks plaintext disk writes, skips offline OCR, and disables Lightbox redaction writeback and local hook execution.
+- **Snippets & text transforms (`BL-080`)**: Define custom snippets (`customSnippets`) and run selection text transforms.
+- **LaTeX autocomplete & web clipper**: Use keyword autocomplete and quick symbols for math (`BL-070`), and clip URLs to clean Markdown via the SSRF-safe web clipper (`BL-069`).
+
+## [RESERVED] Guided discovery, 60-second sandbox & command palette (`BL-132`)
+
+> Core sandbox, hint-limiter, and 78-capability index infrastructure (`Track A`) is merged; the Welcome/Command Palette onboarding UI (`Track B`, PR #461) is pending final merge.

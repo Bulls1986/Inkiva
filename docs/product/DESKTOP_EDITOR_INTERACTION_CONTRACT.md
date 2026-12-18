@@ -599,3 +599,17 @@ Do not silently redefine an interaction in implementation.
 The initial contract was created after v0.5.0 review exposed four interaction gaps: Recent Documents did not open on double-click, top search advertised a conflicting `Ctrl+K`, title-bar search collided with adjacent content at narrow widths, and table editing exposed `<br>` while lacking structural context-menu actions.
 
 The resulting decision is to treat these as one class of problem: Inkiva previously lacked one durable desktop-editor interaction contract. This document establishes that baseline before fixing the individual defects.
+
+### 2026-12-18 — v0.14.0 & v0.15.0 interaction boundaries
+
+The following interaction boundaries are normative for `v0.14.0` and `v0.15.0`:
+
+1. **OS read-only & save-failure recovery (`BL-058`)**: OS-level read-only files show non-blocking read-only cues and block direct writeback; save failures offer an explicit **Save As** recovery path without losing editor buffer state.
+2. **Canvas edge width drag (`BL-059`)**: Dragging the editor canvas edge resizes `editorLineWidth` smoothly without stealing caret focus or mutating the `.md` file.
+3. **Outline section reorder (`BL-003b`)**: Same-level heading drag-and-drop and `Alt/Option+Up/Down` move the full heading section with a 5 px drag threshold and atomic undo; disabled in read-only mode, Source Code Mode, and active outline filter.
+4. **Engine 1 — Inline Change Lens (`view.inline-review`)**: Command-palette entry (`view.inline-review`, no default global shortcut). Review state uses `storageMode: "sidecar"` so `.md` files remain unpolluted; Git awareness is strictly read-only.
+5. **Engine 2 — Live Links & Executable Blocks (`view.live-links`, `view.prompt-runner`, `view.whiteboard-draw`)**: Command-palette entries only (no default global shortcuts). Cross-file embeds and source links enforce `isSafeRelativePath`; plain code fences and plain tables deliberately do not mount hover triggers. Executable/HTTP blocks are opt-in (`codeRunPluginEnabled: false` by default), require explicit click execution, and respect `BL-057` offline blocking for HTTP requests.
+6. **Engine 3 — Zero-Vault Workspace Morphing (`view.workspace-switcher`)**: Cross-workspace switcher uses `Command+Shift+O` (macOS) / `Ctrl+Shift+O` (Windows/Linux). The view-morph bar and relation pulse bar mount **only when a folder/workspace is open** (hidden in single-file mode) with zero Vault/database files.
+7. **Engine 4 — Outline Studio & Delivery (`file.delivery-hub`, `view.outline-corkboard`, `view.outline-intelligence`, `view.multi-chapter-read`)**: Command-palette entries only (no default global shortcuts). TOC heatmap bar is off by default (`0px` silent); blog draft plugins are off by default and push drafts only.
+8. **Engine 5 — In-Flow Hygiene & Security (`file.preflight-check`, `view.style-linter`)**: OCR capsule auto-dismisses after `4000ms` (macOS Vision / Windows WinRT only) and is skipped in read-only or encrypted documents. Lightbox redaction writeback and local hook execution are disabled in read-only or encrypted documents; hooks require per-directory trust and per-run confirmation (no `shell: true`).
+9. **Single-document encryption (`BL-075`)**: AES-256-GCM + Scrypt; locked documents block plaintext disk writes.

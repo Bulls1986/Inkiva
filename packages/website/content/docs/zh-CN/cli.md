@@ -56,3 +56,9 @@ inkiva-cli mcp scope-check [--root <dir>] [--allow <glob,...>] [--deny <glob,...
 作用域约束落在文件访问层（`resolveSafeDocPath` 与目录遍历），所有工具调用均受同一规则约束。
 
 更多参数及平台限制见[英文命令行说明](https://www.inkiva.net/docs/cli/)。
+
+## `llms.txt` 生成、`.inkivarc.json` 与显式本地钩子（v0.15.0）
+
+- **`llms.txt` 生成（`BL-119`）**：通过命令面板 `view.live-links`（**视图：活链接协议工作台**）中的 **AI Chunk Perspective & llms.txt** 一键生成并复制 `llms.txt`。
+- **`.inkivarc.json` 项目规则（`BL-130`）**：在工作区根目录声明术语表、敏感正则与体检规则（单文件上限 `256 KB`）。
+- **按目录显式信任的本地钩子（`BL-131`）**：在 `file.preflight-check` 中执行本地脚本，必须按目录授权且每次弹窗确认（禁用 `shell: true`），只读或加密文档下自动禁用。

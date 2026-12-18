@@ -104,3 +104,28 @@ There are two paths for the setting: a new export from **File → Export → PDF
 ## Compare PDF & HTML export across editors
 
 Evaluating Inkiva's paginated PDF preview, automatic page numbers, or self-contained single-file Base64 HTML export alongside other editors? See the [Typora vs MarkText vs Inkiva comparison](/compare/typora/) and [Inkiva vs MarkText comparison](/compare/marktext/).
+
+## Pandoc DOCX / ODT, Typst PDF & Portable ZIP (`BL-014`, `BL-073`)
+
+Open **File: Open Delivery Hub…** (`file.delivery-hub`, no default global shortcut) or the **Export** menu:
+
+- **Pandoc DOCX / ODT / EPUB 3 / PPTX**: Reuses your local `pandoc` binary (`INKIVA_PANDOC`). Missing `pandoc` displays an explicit setup notice.
+- **Typst PDF (`BL-073`)**: Preview and export PDFs via local `typst` CLI (`INKIVA_TYPST`), with fallback guidance when the CLI is absent.
+- **Portable ZIP**: Zero-dependency archive bundling the Markdown document and its relative `.assets` resources.
+
+## Multi-document book merge (PDF / EPUB 3) & TextBundle / TextPack (`BL-064`, `BL-077`)
+
+- **Book Merge (`BL-064`)**: Combine multiple chapters in order into a single PDF or EPUB 3 book.
+- **TextBundle v2 / TextPack (`BL-077`)**: Import and export open-standard `.textbundle` / `.textpack` packages.
+
+## Interactive single-file docs, speaker PPTX & Print Tweaker (`BL-095`, `BL-098`, `BL-108`–`109`)
+
+- Export interactive single-file HTML docs, speaker-ready PPTX decks (via `pandoc`), and fine-tune page breaks/headers with Print Tweaker or `<!-- audience: ... -->` conditional filters.
+
+## Pre-publish preflight, secret redaction & Clean-Room export (`BL-099`, `BL-101`, `BL-129`)
+
+- Run `file.preflight-check` or `view.style-linter` before publishing to catch broken links, style/AI-ism patterns, or sensitive strings, strip EXIF/GPS metadata, and export Clean-Room bundles.
+
+## Multi-platform rich copy & optional blog draft plugins (`BL-081`)
+
+- Copy clean rich text for external publishing platforms, or enable the opt-in blog draft plugin (`blogPublishPluginEnabled: false` by default; pushes **drafts only**).

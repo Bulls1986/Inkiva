@@ -26,4 +26,13 @@ Unedited inline syntax (such as reference-style links or `_` vs. `*` emphasis de
 - [Basics](BASICS.md) — opening folders, Quick Open, and sidebar navigation
 - [Editing in depth](EDITING.md) — Source Code Mode, section folding, and tables
 - [FAQ](FAQ.md) — full Q&A on Git round-trip fidelity and file ownership
+## Inline Change Lens & Read-Only Git Review (`view.inline-review`)
+
+Inkiva provides read-only Git awareness and zero-pollution inline review without turning the editor into a full Git client:
+
+- **Command palette entry**: Run `view.inline-review` (**Toggle Inline Review Bar**; no default global shortcut) to open or close the inline review bar.
+- **Read-only Git Gutter & diffs**: Inspect added/modified/deleted line markers in the gutter, compare the current file **vs HEAD**, or run **Compare with File** (`BL-060`, `BL-067`).
+- **Sidecar Track Changes & 3-way merge (`storageMode: "sidecar"`)**: Authorship tracking, inline review comments, and 3-way conflict resolution are stored in sidecar metadata—your `.md` source files stay clean (`BL-062`, `BL-082`–`084`).
+- **AI-Rule Drift Guard & SHA-256 Sign-off Bundles**: Check `AGENTS.md`, `CLAUDE.md`, and `.cursor/rules` against repository drift (`BL-114`) and export a SHA-256 verified review sign-off bundle (`BL-115`).
+
 - [Typora vs MarkText vs Inkiva](/compare/typora/) and [Inkiva vs MarkText](/compare/marktext/)

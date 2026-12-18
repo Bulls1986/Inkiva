@@ -26,4 +26,13 @@ Inkiva 追求 Git 友好的 Markdown 保真，并如实列出首次保存时的�
 - [基础操作](./basics.md)
 - [编辑详解](./editing.md)
 - [常见问题](./faq.md)
+## 内联变更审阅与只读 Git 视图（`view.inline-review`）
+
+Inkiva 在不引入复杂完整 Git 客户端的前提下，提供只读 Git 感知与零污染行内审阅：
+
+- **命令面板入口**：运行 `view.inline-review`（**打开/关闭内联变更审阅条**，无默认全局快捷键）切换审阅条。
+- **只读 Git Gutter 与对比**：在编辑器边栏查看增/改/删行标记，执行 **vs HEAD** 或 **Compare with File** 对比（`BL-060`、`BL-067`）。
+- **旁挂式 Track Changes 与三路合并（`storageMode: "sidecar"`）**：作者归属、审阅批注与三路合并状态全部旁挂存储，绝不污染 `.md` 原文（`BL-062`、`BL-082`–`084`）。
+- **AI 规则漂移守卫与 SHA-256 审阅签收包**：校验 `AGENTS.md`、`CLAUDE.md` 与 `.cursor/rules` 的漂移情况（`BL-114`），并可导出带 SHA-256 摘要的审阅签收包（`BL-115`）。
+
 - [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 与 [Inkiva vs MarkText 对比](/zh-CN/compare/marktext/)
