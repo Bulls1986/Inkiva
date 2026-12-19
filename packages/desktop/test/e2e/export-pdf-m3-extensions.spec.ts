@@ -21,7 +21,7 @@ test.describe('M3 remaining export & import extensions (BL-001 + BL-004a + BL-00
       await expect(dialog).toBeVisible({ timeout: 10000 })
 
       const navItems = await page.locator('[data-testid^="ec-nav-"]').all()
-      expect(navItems.length).toBe(9)
+      expect(navItems.length).toBe(6)
       await expect(page.locator('[data-testid="pdf-avoid-split-toggle"]')).toBeVisible()
 
       await page.locator('[data-testid="export-center-cancel"]').click()

@@ -13,8 +13,8 @@
     @close="handleRequestClose"
   >
     <template #header="{ titleId }">
-      <div class="ec-header-titles">
-        <div class="ec-header-title-row">
+      <div class="ec-header-row">
+        <div class="ec-header-left">
           <h2
             :id="titleId"
             class="ec-header-title"
@@ -22,16 +22,44 @@
             {{ t('exportCenter.title') }}
           </h2>
           <span
-            v-if="currentDocName"
+            v-if="docPillText"
             class="ec-doc-pill"
             data-testid="export-center-doc-badge"
           >
-            {{ currentDocName }}
+            {{ docPillText }}
           </span>
         </div>
-        <p class="ec-header-subtitle">
-          {{ t('exportCenter.subtitle') }}
-        </p>
+
+        <div class="ec-scope-wrap">
+          <span class="ec-scope-label">
+            {{ t('exportCenter.scopes.label') }}
+          </span>
+          <div
+            class="ec-scope-seg"
+            role="tablist"
+            :aria-label="t('exportCenter.scopes.label')"
+            data-testid="ec-scope-seg"
+          >
+            <button
+              v-for="scopeItem in EXPORT_SCOPES"
+              :key="scopeItem"
+              type="button"
+              role="tab"
+              class="ec-scope-btn"
+              :class="{
+                'is-active': activeScope === scopeItem,
+                'is-disabled': !isScopeAllowed(activeFormat, scopeItem)
+              }"
+              :aria-selected="activeScope === scopeItem"
+              :aria-disabled="!isScopeAllowed(activeFormat, scopeItem)"
+              :data-tooltip="getScopeTooltip(scopeItem)"
+              :data-testid="`ec-scope-${scopeItem}`"
+              @click="selectScope(scopeItem)"
+            >
+              {{ t(`exportCenter.scopes.${scopeItem}`) }}
+            </button>
+          </div>
+        </div>
       </div>
     </template>
 
@@ -40,204 +68,208 @@
         class="ec-nav"
         :aria-label="t('exportCenter.navAriaLabel')"
       >
-        <div
-          v-for="group in formatGroups"
-          :key="group.id"
-          class="ec-nav-group"
+        <template
+          v-for="(item, idx) in formatAdapters"
+          :key="item.id"
         >
-          <div class="ec-nav-group-title">
-            {{ t(group.labelKey) }}
-          </div>
-          <div class="ec-nav-list">
-            <button
-              v-for="item in group.items"
-              :key="item.id"
-              type="button"
-              class="ec-nav-item"
-              :class="{ 'is-active': activeFormat === item.id }"
-              :aria-current="activeFormat === item.id ? 'page' : undefined"
-              :data-testid="`ec-nav-${item.id}`"
-              @click="selectFormat(item.id)"
+          <div
+            v-if="idx === 3"
+            class="ec-nav-divider"
+            role="separator"
+          />
+          <button
+            type="button"
+            class="ec-nav-item"
+            :class="{ 'is-active': activeFormat === item.id }"
+            :aria-current="activeFormat === item.id ? 'page' : undefined"
+            :data-testid="`ec-nav-${item.id}`"
+            @click="selectFormat(item.id)"
+          >
+            <span
+              class="ec-nav-icon"
+              aria-hidden="true"
             >
-              <span
-                class="ec-nav-icon"
-                aria-hidden="true"
+              <svg
+                v-if="item.id === 'pdf'"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
               >
-                <svg
-                  v-if="item.id === 'pdf'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <path d="M3.5 2h6l3 3v9a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" />
-                  <path d="M9.5 2v3h3" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'html'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <circle cx="8" cy="8" r="6" />
-                  <path d="M2.5 8h11M8 2a9 9 0 0 1 0 12M8 2a9 9 0 0 0 0 12" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'png'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
-                  <circle cx="5.5" cy="6" r="1.1" />
-                  <path d="M2.5 11.5l3-3 2.5 2.5 2.5-3 3 3.5" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'batch'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <path d="M2 4a1.5 1.5 0 0 1 1.5-1.5h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 5.5v6.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4z" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'book'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <path d="M3 2.5h4.5a2 2 0 0 1 2 2v9a1.5 1.5 0 0 0-1.5-1.5H3v-9.5z" />
-                  <path d="M13 2.5H8.5a2 2 0 0 0-2 2v9a1.5 1.5 0 0 1 1.5-1.5H13v-9.5z" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'pandoc'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <path d="M3 2.5h10v11H3z" />
-                  <path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'typst'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <path d="M3.5 3.5h9M8 3.5v9M6 12.5h4" />
-                </svg>
-                <svg
-                  v-else-if="item.id === 'archive'"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <rect x="2" y="3" width="12" height="3" rx="0.8" />
-                  <path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 9h3" />
-                </svg>
-                <svg
-                  v-else
-                  width="15"
-                  height="15"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                >
-                  <path d="M4.5 6V2.5h7V6M4.5 11H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.5" />
-                  <rect x="4.5" y="9" width="7" height="4.5" rx="0.5" />
-                </svg>
-              </span>
-              <span class="ec-nav-text">
-                <span class="ec-nav-name">{{ t(item.nameKey) }}</span>
-                <span class="ec-nav-desc">{{ t(item.descKey) }}</span>
-              </span>
-            </button>
-          </div>
-        </div>
+                <path d="M3.5 2h6l3 3v9a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" />
+                <path d="M9.5 2v3h3" />
+              </svg>
+              <svg
+                v-else-if="item.id === 'html'"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              >
+                <circle cx="8" cy="8" r="6" />
+                <path d="M2.5 8h11M8 2a9 9 0 0 1 0 12M8 2a9 9 0 0 0 0 12" />
+              </svg>
+              <svg
+                v-else-if="item.id === 'png'"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              >
+                <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+                <circle cx="5.5" cy="6" r="1.1" />
+                <path d="M2.5 11.5l3-3 2.5 2.5 2.5-3 3 3.5" />
+              </svg>
+              <svg
+                v-else-if="item.id === 'epub'"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              >
+                <path d="M3 2.5h4.5a2 2 0 0 1 2 2v9a1.5 1.5 0 0 0-1.5-1.5H3v-9.5z" />
+                <path d="M13 2.5H8.5a2 2 0 0 0-2 2v9a1.5 1.5 0 0 1 1.5-1.5H13v-9.5z" />
+              </svg>
+              <svg
+                v-else-if="item.id === 'pandoc'"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              >
+                <path d="M3 2.5h10v11H3z" />
+                <path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" />
+              </svg>
+              <svg
+                v-else
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              >
+                <rect x="2" y="3" width="12" height="3" rx="0.8" />
+                <path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 9h3" />
+              </svg>
+            </span>
+            <span class="ec-nav-text">
+              <span class="ec-nav-name">{{ t(item.nameKey) }}</span>
+              <span class="ec-nav-ext">{{ item.extLabel }}</span>
+            </span>
+          </button>
+        </template>
       </nav>
 
       <div class="ec-stage">
+        <div
+          v-if="activeFormat === 'pdf' && activeScope === 'current'"
+          class="ec-engine-bar"
+          data-testid="ec-pdf-engine-bar"
+        >
+          <div
+            class="ec-engine-seg"
+            role="tablist"
+            :aria-label="t('exportCenter.engines.ariaLabel')"
+          >
+            <button
+              type="button"
+              role="tab"
+              class="ec-engine-btn"
+              :class="{ 'is-active': activePdfEngine === 'standard' }"
+              :aria-selected="activePdfEngine === 'standard'"
+              data-testid="ec-pdf-engine-standard"
+              @click="selectPdfEngine('standard')"
+            >
+              {{ t('exportCenter.engines.standard') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="ec-engine-btn"
+              :class="{ 'is-active': activePdfEngine === 'typst' }"
+              :aria-selected="activePdfEngine === 'typst'"
+              data-testid="ec-pdf-engine-typst"
+              @click="selectPdfEngine('typst')"
+            >
+              {{ t('exportCenter.engines.typst') }}
+              <span class="ec-tag">{{ t('exportCenter.engines.academicTag') }}</span>
+            </button>
+          </div>
+          <span class="ec-inline-note">
+            {{
+              activePdfEngine === 'standard'
+                ? t('exportCenter.engines.standardHint')
+                : t('exportCenter.engines.typstHint')
+            }}
+          </span>
+        </div>
+
         <PdfExportPane
-          v-show="activeFormat === 'pdf'"
+          v-show="isPdfStandardShown"
           ref="pdfPaneRef"
           :modal-open="open"
-          :active="open && activeFormat === 'pdf'"
+          :active="isPdfStandardActive"
           :hidden-for-native-save="hiddenForNativeSave"
           :repeat-export="repeatExport"
           :initial-page-numbers="initialPageNumbers"
           @update:hidden-for-native-save="hiddenForNativeSave = $event"
           @close-modal="closeWithoutCancel"
         />
+        <TypstExportPane
+          v-if="activeFormat === 'pdf' && activeScope === 'current' && activePdfEngine === 'typst'"
+          ref="typstPaneRef"
+          :active="open && activeFormat === 'pdf' && activeScope === 'current' && activePdfEngine === 'typst'"
+          @close-modal="closeWithoutCancel"
+        />
         <HtmlExportPane
-          v-if="activeFormat === 'html'"
+          v-if="activeFormat === 'html' && activeScope === 'current'"
           ref="htmlPaneRef"
-          :active="open && activeFormat === 'html'"
+          :active="open && activeFormat === 'html' && activeScope === 'current'"
           @close-modal="closeWithoutCancel"
         />
         <LongPngExportPane
-          v-if="activeFormat === 'png'"
+          v-if="activeFormat === 'png' && activeScope === 'current'"
           ref="pngPaneRef"
-          :active="open && activeFormat === 'png'"
+          :active="open && activeFormat === 'png' && activeScope === 'current'"
           @close-modal="closeWithoutCancel"
         />
         <BatchExportPane
-          v-show="activeFormat === 'batch'"
+          v-show="activeScope === 'batch'"
           ref="batchPaneRef"
-          :active="open && activeFormat === 'batch'"
+          :active="open && activeScope === 'batch'"
+          :target-format="batchTargetFormat"
         />
         <BookExportPane
-          v-show="activeFormat === 'book'"
+          v-show="activeScope === 'book'"
           ref="bookPaneRef"
-          :active="open && activeFormat === 'book'"
+          :active="open && activeScope === 'book'"
+          :target-format="bookTargetFormat"
           :dir-path="bookDirPath"
+          :preselect-current-doc="preselectCurrentDoc"
         />
         <PandocExportPane
-          v-if="activeFormat === 'pandoc'"
+          v-if="activeFormat === 'pandoc' && activeScope === 'current'"
           ref="pandocPaneRef"
-          :active="open && activeFormat === 'pandoc'"
+          :active="open && activeFormat === 'pandoc' && activeScope === 'current'"
           :initial-sub-format="activeSubFormat"
-          @close-modal="closeWithoutCancel"
-        />
-        <TypstExportPane
-          v-if="activeFormat === 'typst'"
-          ref="typstPaneRef"
-          :active="open && activeFormat === 'typst'"
           @close-modal="closeWithoutCancel"
         />
         <ArchiveExportPane
-          v-if="activeFormat === 'archive'"
+          v-if="activeFormat === 'archive' && activeScope === 'current'"
           ref="archivePaneRef"
-          :active="open && activeFormat === 'archive'"
+          :active="open && activeFormat === 'archive' && activeScope === 'current'"
           :initial-sub-format="activeSubFormat"
-          @close-modal="closeWithoutCancel"
-        />
-        <PrintExportPane
-          v-if="activeFormat === 'print'"
-          ref="printPaneRef"
           @close-modal="closeWithoutCancel"
         />
       </div>
@@ -247,6 +279,7 @@
       <div class="ec-footer-row">
         <div
           class="ec-footer-hint"
+          :class="footerHintClasses"
           role="status"
           aria-live="polite"
         >
@@ -287,8 +320,23 @@ import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InkModal from '@/components/common/InkModal.vue'
 import { useEditorStore } from '@/store/editor'
-import { getExportFormatAdapter, getExportFormatGroups } from './exportFormatRegistry'
-import type { ExportCenterFooterContext, ExportCenterFormatId, ExportCenterOpenPayload } from './types'
+import { useProjectStore } from '@/store/project'
+import { EXPORT_FORMAT_ADAPTERS, getExportFormatAdapter } from './exportFormatRegistry'
+import {
+  EXPORT_SCOPES,
+  getDisabledReasonKey,
+  isScopeAllowed,
+  resolveFormatTransition,
+  resolveInitialPayload,
+  resolveScopeTransition
+} from './exportMatrix'
+import type {
+  ExportCenterFooterContext,
+  ExportCenterOpenPayload,
+  ExportScope,
+  ExportTargetFormat,
+  PdfEngine
+} from './types'
 import PdfExportPane from './panes/PdfExportPane.vue'
 import './exportCenter.css'
 
@@ -299,7 +347,6 @@ const BookExportPane = defineAsyncComponent(() => import('./panes/BookExportPane
 const PandocExportPane = defineAsyncComponent(() => import('./panes/PandocExportPane.vue'))
 const TypstExportPane = defineAsyncComponent(() => import('./panes/TypstExportPane.vue'))
 const ArchiveExportPane = defineAsyncComponent(() => import('./panes/ArchiveExportPane.vue'))
-const PrintExportPane = defineAsyncComponent(() => import('./panes/PrintExportPane.vue'))
 
 const props = defineProps<{
   open: boolean
@@ -312,14 +359,19 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const editorStore = useEditorStore()
-const formatGroups = getExportFormatGroups()
+const projectStore = useProjectStore()
+const formatAdapters = EXPORT_FORMAT_ADAPTERS
 
-const activeFormat = ref<ExportCenterFormatId>('pdf')
+const activeFormat = ref<ExportTargetFormat>('pdf')
+const activeScope = ref<ExportScope>('current')
+const activePdfEngine = ref<PdfEngine>('standard')
 const activeSubFormat = ref<string | undefined>(undefined)
 const repeatExport = ref(false)
 const initialPageNumbers = ref(false)
 const bookDirPath = ref<string | undefined>(undefined)
+const preselectCurrentDoc = ref(false)
 const hiddenForNativeSave = ref(false)
+const autoNotice = ref<{ kind: 'notice' | 'warn'; text: string } | null>(null)
 
 interface PaneHandle {
   footerContext?: ExportCenterFooterContext
@@ -341,30 +393,56 @@ const bookPaneRef = ref<PaneHandle | null>(null)
 const pandocPaneRef = ref<PaneHandle | null>(null)
 const typstPaneRef = ref<PaneHandle | null>(null)
 const archivePaneRef = ref<PaneHandle | null>(null)
-const printPaneRef = ref<PaneHandle | null>(null)
+
+const isPdfStandardShown = computed(
+  () =>
+    activeFormat.value === 'pdf' &&
+    activeScope.value === 'current' &&
+    activePdfEngine.value === 'standard'
+)
+const isPdfStandardActive = computed(() => props.open && isPdfStandardShown.value)
+
+const batchTargetFormat = computed<'pdf' | 'styledHtml'>(() =>
+  activeFormat.value === 'html' ? 'styledHtml' : 'pdf'
+)
+const bookTargetFormat = computed<'pdf' | 'epub'>(() =>
+  activeFormat.value === 'epub' ? 'epub' : 'pdf'
+)
 
 const currentDocName = computed(() => editorStore.currentFile?.filename || '')
+const currentFolderName = computed(() => projectStore.projectTree?.name || '')
+
+const docPillText = computed(() => {
+  if (activeScope.value === 'current') return currentDocName.value
+  if (activeScope.value === 'batch') {
+    return currentFolderName.value
+      ? t('exportCenter.docPill.batch', { name: currentFolderName.value })
+      : t('exportCenter.scopes.batch')
+  }
+  return currentFolderName.value
+    ? t('exportCenter.docPill.book', { name: currentFolderName.value })
+    : t('exportCenter.scopes.book')
+})
+
+const getScopeTooltip = (scope: ExportScope): string | undefined => {
+  const reasonKey = getDisabledReasonKey(activeFormat.value, scope)
+  return reasonKey ? t(reasonKey) : undefined
+}
 
 const activePaneHandle = computed<PaneHandle | null>(() => {
+  if (activeScope.value === 'batch') return batchPaneRef.value
+  if (activeScope.value === 'book') return bookPaneRef.value
   switch (activeFormat.value) {
     case 'pdf':
-      return pdfPaneRef.value
+      return activePdfEngine.value === 'typst' ? typstPaneRef.value : pdfPaneRef.value
     case 'html':
       return htmlPaneRef.value
     case 'png':
       return pngPaneRef.value
-    case 'batch':
-      return batchPaneRef.value
-    case 'book':
-      return bookPaneRef.value
     case 'pandoc':
       return pandocPaneRef.value
-    case 'typst':
-      return typstPaneRef.value
     case 'archive':
       return archivePaneRef.value
-    case 'print':
-      return printPaneRef.value
     default:
       return null
   }
@@ -373,31 +451,100 @@ const activePaneHandle = computed<PaneHandle | null>(() => {
 const footerContext = computed<ExportCenterFooterContext>(() => {
   const adapter = getExportFormatAdapter(activeFormat.value)
   const paneCtx = activePaneHandle.value?.footerContext
-  return {
+  const base: ExportCenterFooterContext = {
     statusText: paneCtx?.statusText ?? t('exportCenter.defaultFooterHint'),
     isWarning: paneCtx?.isWarning ?? false,
+    isNotice: paneCtx?.isNotice ?? false,
     primaryLabel: paneCtx?.primaryLabel ?? t(adapter.primaryActionKey),
     primaryDisabled: paneCtx?.primaryDisabled ?? false,
     primaryBusy: paneCtx?.primaryBusy ?? false
   }
+  if (autoNotice.value) {
+    return {
+      ...base,
+      statusText: autoNotice.value.text,
+      isNotice: autoNotice.value.kind === 'notice',
+      isWarning: autoNotice.value.kind === 'warn'
+    }
+  }
+  return base
 })
+
+const footerHintClasses = computed(() => ({
+  'is-notice': Boolean(footerContext.value.isNotice),
+  'is-warn': Boolean(footerContext.value.isWarning)
+}))
 
 const canClose = computed(() => !hiddenForNativeSave.value && !footerContext.value.primaryBusy)
 
-const selectFormat = (next: ExportCenterFormatId): void => {
-  if (next === activeFormat.value) return
-  const prev = activeFormat.value
-  activeFormat.value = next
-  if (prev === 'pdf') {
+const syncPdfLifecycleAfterTransition = (wasPdfStandard: boolean, nowPdfStandard: boolean): void => {
+  if (wasPdfStandard && !nowPdfStandard) {
     pdfPaneRef.value?.onTabDeactivated?.()
   }
-  if (next === 'pdf') {
+  if (!wasPdfStandard && nowPdfStandard) {
     nextTick(() => {
-      if (props.open && activeFormat.value === 'pdf') {
+      if (isPdfStandardActive.value) {
         pdfPaneRef.value?.onTabActivated?.()
       }
     }).catch(() => {})
   }
+}
+
+const selectFormat = (nextFormat: ExportTargetFormat): void => {
+  const wasPdfStandard = isPdfStandardShown.value
+  const transition = resolveFormatTransition(nextFormat, activeScope.value)
+  if (
+    nextFormat === activeFormat.value &&
+    transition.scope === activeScope.value &&
+    !transition.autoFallback
+  ) {
+    return
+  }
+
+  activeFormat.value = transition.format
+  activeScope.value = transition.scope
+  preselectCurrentDoc.value = transition.preselectCurrentDoc
+
+  if (transition.noticeKind && transition.noticeKey) {
+    const scopeLabel = t(`exportCenter.scopes.${transition.scope}`)
+    const reasonText = transition.reasonKey ? t(transition.reasonKey) : ''
+    autoNotice.value = {
+      kind: transition.noticeKind,
+      text: t(transition.noticeKey, { scope: scopeLabel, reason: reasonText })
+    }
+  } else {
+    autoNotice.value = null
+  }
+
+  syncPdfLifecycleAfterTransition(wasPdfStandard, isPdfStandardShown.value)
+}
+
+const selectScope = (nextScope: ExportScope): void => {
+  const check = resolveScopeTransition(activeFormat.value, nextScope)
+  if (!check.allowed || !check.scope) {
+    autoNotice.value = {
+      kind: 'warn',
+      text: check.reasonKey ? t(check.reasonKey) : t('exportCenter.defaultFooterHint')
+    }
+    return
+  }
+  if (check.scope === activeScope.value) {
+    autoNotice.value = null
+    return
+  }
+
+  const wasPdfStandard = isPdfStandardShown.value
+  activeScope.value = check.scope
+  autoNotice.value = null
+  syncPdfLifecycleAfterTransition(wasPdfStandard, isPdfStandardShown.value)
+}
+
+const selectPdfEngine = (nextEngine: PdfEngine): void => {
+  if (nextEngine === activePdfEngine.value) return
+  const wasPdfStandard = isPdfStandardShown.value
+  activePdfEngine.value = nextEngine
+  autoNotice.value = null
+  syncPdfLifecycleAfterTransition(wasPdfStandard, isPdfStandardShown.value)
 }
 
 watch(
@@ -416,19 +563,25 @@ watch(
       pdfPaneRef.value?.onModalClosed?.()
       return
     }
-    const targetFormat = payload?.format ?? 'pdf'
+    const wasPdfStandard = isPdfStandardShown.value
+    const normalized = resolveInitialPayload(payload)
     activeSubFormat.value = payload?.subFormat
     repeatExport.value = Boolean(payload?.reuseLastPath)
     initialPageNumbers.value = Boolean(payload?.pageNumbers)
     bookDirPath.value = payload?.dirPath
-    const prev = activeFormat.value
-    activeFormat.value = targetFormat
-    if (prev === 'pdf' && targetFormat !== 'pdf') {
+    activeFormat.value = normalized.format
+    activeScope.value = normalized.scope
+    activePdfEngine.value = normalized.pdfEngine
+    preselectCurrentDoc.value = normalized.preselectCurrentDoc
+    autoNotice.value = null
+
+    const nowPdfStandard = isPdfStandardShown.value
+    if (wasPdfStandard && !nowPdfStandard) {
       pdfPaneRef.value?.onTabDeactivated?.()
     }
-    if (targetFormat === 'pdf') {
+    if (nowPdfStandard) {
       nextTick(() => {
-        if (props.open && activeFormat.value === 'pdf') {
+        if (isPdfStandardActive.value) {
           pdfPaneRef.value?.prepareOnModalOpen?.()
         }
       }).catch(() => {})
@@ -459,15 +612,20 @@ const handleExecutePrimary = (): void => {
 </script>
 
 <style scoped>
-.ec-header-titles {
+.ec-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
   min-width: 0;
-  flex: 1;
 }
 
-.ec-header-title-row {
+.ec-header-left {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .ec-header-title {
@@ -476,27 +634,22 @@ const handleExecutePrimary = (): void => {
   font-weight: 600;
   line-height: 1.35;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .ec-doc-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 99px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
-  max-width: 320px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ec-header-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-secondary);
 }
 
 .ec-shell-body {
@@ -509,8 +662,8 @@ const handleExecutePrimary = (): void => {
 }
 
 .ec-nav {
-  width: 216px;
-  flex: 0 0 216px;
+  width: 204px;
+  flex: 0 0 204px;
   box-sizing: border-box;
   background: var(--surface-chrome);
   border-right: 1px solid var(--border-subtle);
@@ -518,29 +671,22 @@ const handleExecutePrimary = (): void => {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 3px;
 }
 
-.ec-nav-group-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-  padding: 0 10px 6px;
-  letter-spacing: 0.03em;
-}
-
-.ec-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.ec-nav-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 8px 8px;
+  flex-shrink: 0;
 }
 
 .ec-nav-item {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 9px 10px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -571,21 +717,21 @@ const handleExecutePrimary = (): void => {
   content: '';
   position: absolute;
   left: 0;
-  top: 7px;
-  bottom: 7px;
+  top: 8px;
+  bottom: 8px;
   width: 2.5px;
   border-radius: 2px;
   background: var(--color-accent);
 }
 
 .ec-nav-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 .ec-nav-text {
@@ -600,19 +746,20 @@ const handleExecutePrimary = (): void => {
   line-height: 1.25;
 }
 
-.ec-nav-desc {
+.ec-nav-ext {
   display: block;
   font-size: 11px;
   color: var(--text-tertiary);
-  margin-top: 1px;
+  margin-top: 2px;
+  font-family: var(--font-family-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ec-nav-item.is-active .ec-nav-desc {
+.ec-nav-item.is-active .ec-nav-ext {
   color: var(--color-accent-text);
-  opacity: 0.78;
+  opacity: 0.76;
 }
 
 .ec-stage {
@@ -622,6 +769,7 @@ const handleExecutePrimary = (): void => {
   display: flex;
   flex-direction: column;
   background: var(--surface-elevated);
+  overflow: hidden;
 }
 
 .ec-footer-row {
@@ -655,6 +803,11 @@ const handleExecutePrimary = (): void => {
   background: var(--color-success);
 }
 
+.ec-footer-hint.is-notice .ec-status-dot {
+  background: var(--color-info);
+}
+
+.ec-footer-hint.is-warn .ec-status-dot,
 .ec-status-dot.is-stale {
   background: var(--color-warning);
 }
@@ -666,7 +819,12 @@ const handleExecutePrimary = (): void => {
   flex-shrink: 0;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
+  .ec-header-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .ec-shell-body {
     flex-direction: column;
   }
@@ -680,23 +838,13 @@ const handleExecutePrimary = (): void => {
     border-right: 0;
     border-bottom: 1px solid var(--border-subtle);
     padding: 8px 10px;
-    gap: 8px;
-  }
-
-  .ec-nav-group {
-    display: flex;
-    align-items: center;
     gap: 4px;
-    flex: 0 0 auto;
   }
 
-  .ec-nav-group-title {
-    display: none;
-  }
-
-  .ec-nav-list {
-    flex-direction: row;
-    gap: 4px;
+  .ec-nav-divider {
+    width: 1px;
+    height: auto;
+    margin: 4px 6px;
   }
 
   .ec-nav-item {
@@ -705,7 +853,7 @@ const handleExecutePrimary = (): void => {
     white-space: nowrap;
   }
 
-  .ec-nav-desc {
+  .ec-nav-ext {
     display: none;
   }
 }

@@ -2,9 +2,12 @@
   <div class="ec-pane-scroll">
     <div class="ec-pane-head">
       <div>
-        <h3>{{ t('export.book.title') }}</h3>
-        <p>{{ t('exportCenter.book.subtitle') }}</p>
+        <h3>{{ format === 'epub' ? t('exportCenter.book.titleEpub') : t('exportCenter.book.titlePdf') }}</h3>
+        <p>{{ format === 'epub' ? t('exportCenter.book.subtitleEpub') : t('exportCenter.book.subtitlePdf') }}</p>
       </div>
+      <span class="ec-pill ec-pill--info ec-tabular">
+        {{ t('export.book.summary', { chapters: selectedCount, words: totalSelectedWords.toLocaleString() }) }}
+      </span>
     </div>
 
     <div class="ec-two-col">
@@ -93,6 +96,13 @@
               :title="ch.path"
             >
               {{ ch.filename }}
+              <span
+                v-if="currentDocPathname && ch.path === currentDocPathname"
+                class="ec-tag"
+                style="margin-left: 6px;"
+              >
+                {{ t('exportCenter.book.currentDocTag') }}
+              </span>
             </span>
             <span class="ec-row-meta ec-tabular">
               {{ ch.wordCount.toLocaleString() }}
@@ -132,36 +142,11 @@
       </div>
 
       <div class="ec-stack">
-        <div class="ec-field">
-          <span class="ec-field-label">{{ t('export.book.formatLabel') }}</span>
-          <div
-            class="ec-segmented"
-            role="radiogroup"
-            :aria-label="t('export.book.formatLabel')"
-          >
-            <button
-              type="button"
-              role="radio"
-              class="ec-seg-btn"
-              :class="{ 'is-active': format === 'pdf' }"
-              :aria-checked="format === 'pdf'"
-              :disabled="running"
-              @click="format = 'pdf'"
-            >
-              PDF
-            </button>
-            <button
-              type="button"
-              role="radio"
-              class="ec-seg-btn"
-              :class="{ 'is-active': format === 'epub' }"
-              :aria-checked="format === 'epub'"
-              :disabled="running"
-              @click="format = 'epub'"
-            >
-              EPUB 3
-            </button>
-          </div>
+        <div
+          v-if="chapters.length === 0 && hasUnsavedCurrentDoc"
+          class="ec-warn-banner"
+        >
+          {{ t('exportCenter.book.unsavedDocHint') }}
         </div>
 
         <div class="ec-field">
@@ -362,10 +347,19 @@ const BOOK_EXPORT_CSS = `
 .book-toc-level-4 { padding-left: 48px; }
 `
 
-const props = defineProps<{
-  active: boolean
-  dirPath?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    active: boolean
+    targetFormat?: BookExportFormat
+    dirPath?: string
+    preselectCurrentDoc?: boolean
+  }>(),
+  {
+    targetFormat: 'epub',
+    dirPath: undefined,
+    preselectCurrentDoc: false
+  }
+)
 
 const { t, locale } = useI18n()
 const projectStore = useProjectStore()
@@ -374,7 +368,11 @@ const preferencesStore = usePreferencesStore()
 
 const scanning = ref(false)
 const running = ref(false)
-const format = ref<BookExportFormat>('pdf')
+const format = computed<BookExportFormat>(() => props.targetFormat ?? 'epub')
+const currentDocPathname = computed(() => editorStore.currentFile?.pathname ?? '')
+const hasUnsavedCurrentDoc = computed(
+  () => Boolean(editorStore.currentFile && !editorStore.currentFile.pathname)
+)
 const sourceDir = ref('')
 const chapters = ref<ChapterItem[]>([])
 const bookTitle = ref('')
@@ -431,11 +429,54 @@ const checkPandoc = async (): Promise<void> => {
   }
 }
 
-watch(format, (next) => {
-  if (next === 'epub' && !pandocChecked.value) {
-    checkPandoc().catch(() => {})
+watch(
+  () => [props.active, format.value] as const,
+  ([isActive, next]) => {
+    if (isActive && next === 'epub' && !pandocChecked.value) {
+      checkPandoc().catch(() => {})
+    }
+  },
+  { immediate: true }
+)
+
+const countDocumentWords = (markdown: string): number => {
+  const trimmed = markdown.trim()
+  if (!trimmed) return 0
+  const cjkCount = (trimmed.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const latinWords = trimmed
+    .replace(/[\u4e00-\u9fff]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length
+  return cjkCount + latinWords
+}
+
+const ensureCurrentDocChapter = (): void => {
+  const file = editorStore.currentFile
+  if (!file?.pathname) return
+  const existing = chapters.value.find((c) => c.path === file.pathname)
+  if (existing) {
+    if (props.preselectCurrentDoc) {
+      existing.checked = true
+    }
+    return
   }
-})
+  if (chapters.value.length === 0 || props.preselectCurrentDoc) {
+    const filename = file.filename || window.path.basename(file.pathname)
+    const entry: ChapterItem = {
+      path: file.pathname,
+      filename,
+      sizeBytes: file.markdown?.length ?? 0,
+      wordCount: countDocumentWords(file.markdown ?? ''),
+      mtimeMs: Date.now(),
+      checked: true
+    }
+    chapters.value = [entry, ...chapters.value]
+    if (!bookTitle.value.trim()) {
+      bookTitle.value = filename.replace(/\.[^.]+$/, '') || 'Untitled Book'
+    }
+  }
+}
 
 const scanDirectory = async (dirPath: string): Promise<void> => {
   if (!dirPath || !window.bookExport?.scan) return
@@ -449,13 +490,14 @@ const scanDirectory = async (dirPath: string): Promise<void> => {
     if (!bookTitle.value.trim()) {
       bookTitle.value = window.path.basename(scanned.dirPath) || 'Untitled Book'
     }
+    ensureCurrentDocChapter()
   } finally {
     scanning.value = false
   }
 }
 
 watch(
-  () => [props.active, props.dirPath] as const,
+  () => [props.active, props.dirPath, props.preselectCurrentDoc] as const,
   ([isActive, target]) => {
     if (!isActive) return
     const dir = target || projectStore.projectTree?.pathname || ''
@@ -465,8 +507,12 @@ watch(
       if (dir) {
         bookTitle.value = window.path.basename(dir) || 'Untitled Book'
         scanDirectory(dir).catch(() => {})
+      } else {
+        ensureCurrentDocChapter()
       }
+      return
     }
+    ensureCurrentDocChapter()
   },
   { immediate: true }
 )

@@ -3216,6 +3216,11 @@
         "name": "打印",
         "desc": "调用系统打印",
         "action": "打开系统打印…"
+      },
+      "epub": {
+        "name": "电子书 EPUB",
+        "desc": "标准 EPUB 3 电子书",
+        "action": "合并导出 EPUB…"
       }
     },
     "common": {
@@ -3247,13 +3252,25 @@
       "subtitle": "一次性将文件夹中的多篇 Markdown 文档统一导出为 PDF 或单文件 HTML",
       "docsUnit": "篇文档",
       "footerCount": "已选 {selected} / {total} 篇 Markdown 文档",
-      "actionCount": "批量导出 {count} 篇文档…"
+      "actionCount": "批量导出 {count} 篇文档…",
+      "titlePdf": "批量导出为 PDF",
+      "titleHtml": "批量导出为 HTML",
+      "subtitlePdf": "目标格式由左侧单一控制，此处仅配置源目录、勾选文件与输出路径",
+      "subtitleHtml": "目标格式由左侧单一控制，批量生成独立可离线打开的 HTML 网页",
+      "actionPdfCount": "批量导出 {count} 篇 PDF…",
+      "actionHtmlCount": "批量导出 {count} 篇 HTML…"
     },
     "book": {
       "subtitle": "按自定义章节顺序合并多篇文档，生成带封面与目录的完整电子书",
       "pdfLabel": "PDF 电子书",
       "actionPdf": "合成 PDF 电子书…",
-      "actionEpub": "合成 EPUB 3 电子书…"
+      "actionEpub": "合成 EPUB 3 电子书…",
+      "titlePdf": "合并成书 · PDF",
+      "titleEpub": "合并成书 · EPUB",
+      "subtitlePdf": "拖拽调整章节顺序，生成带封面与目录的单本 PDF 电子书",
+      "subtitleEpub": "拖拽调整章节顺序，生成标准 EPUB 3 电子书（单篇亦可成书）",
+      "currentDocTag": "当前文档",
+      "unsavedDocHint": "请先保存当前文档，即可自动加入章节列表并生成电子书。"
     },
     "pandoc": {
       "subtitle": "将当前 Markdown 无损转换为办公软件可编辑的 Word 或 OpenDocument 格式",
@@ -3312,6 +3329,36 @@
       "runningInBackground": "您可以继续编辑文档",
       "gotIt": "知道了",
       "showInFolder": "在文件夹中显示"
+    },
+    "scopes": {
+      "label": "导出范围",
+      "current": "当前文档",
+      "batch": "批量导出",
+      "book": "合并成书"
+    },
+    "docPill": {
+      "batch": "文件夹 · {name}",
+      "book": "合书工程 · {name}"
+    },
+    "engines": {
+      "ariaLabel": "PDF 排版引擎",
+      "standard": "标准排版（实时预览）",
+      "typst": "Typst 出版级",
+      "academicTag": "学术",
+      "standardHint": "内置 Chromium 排版 · 所见即所得",
+      "typstHint": "本地 Typst 引擎 · 精密公式与出版级排版"
+    },
+    "disabledReasons": {
+      "htmlBook": "仅 PDF / EPUB 支持合并成书",
+      "pngOnlyCurrent": "长图 PNG 仅支持当前文档导出",
+      "epubOnlyBook": "电子书 EPUB 固定采用合并成书模式（单篇亦可成书）",
+      "epubNoBatch": "电子书 EPUB 不支持散篇批量导出，请使用合并成书",
+      "pandocOnlyCurrent": "Word / ODT 仅支持当前文档导出",
+      "archiveOnlyCurrent": "归档打包仅支持当前文档导出"
+    },
+    "autoFallback": {
+      "epubBook": "已自动定位至「合并成书」并预选当前文档（单篇亦可直接生成 EPUB 电子书）",
+      "switched": "已自动切换回「{scope}」（{reason}）"
     }
   }
 }

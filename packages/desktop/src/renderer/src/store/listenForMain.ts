@@ -4,7 +4,12 @@ import { useLayoutStore } from './layout'
 import type { EditorEditAction, FormatAction, ParagraphAction } from '@shared/types/bus'
 import { executeWhenEditorReady } from '../services/editorCommandReadiness'
 import { emitOpenExportCenter } from '@/components/exportCenter/exportCenterBus'
-import { mapLegacyTriggerToExportCenter } from '@/components/exportCenter/exportFormatRegistry'
+import {
+  buildNativePrintExportOptions,
+  isNativePrintTrigger,
+  mapLegacyTriggerToExportCenter
+} from '@/components/exportCenter/exportFormatRegistry'
+import { loadExportSettings } from '@/components/exportSettings/persistence'
 
 const EDITOR_EDIT_ACTIONS = new Set<EditorEditAction>([
   'undo',
@@ -129,6 +134,10 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
       bus.emit('aboutDialog')
     })
     window.electron.ipcRenderer.on('mt::show-export-dialog', (_e, type) => {
+      if (isNativePrintTrigger('show-export-dialog', type)) {
+        bus.emit('export', buildNativePrintExportOptions(loadExportSettings()))
+        return
+      }
       emitOpenExportCenter(mapLegacyTriggerToExportCenter('show-export-dialog', type))
     })
     window.electron.ipcRenderer.on('mt::export-document', (_e, format) => {

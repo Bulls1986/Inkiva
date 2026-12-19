@@ -332,8 +332,6 @@ export const openExportDialog = async(
   await sendIpcToRenderer(app, 'mt::show-export-dialog', kind)
   if (kind === 'pdf') {
     await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({ state: 'visible', timeout: 15000 })
-  } else {
-    await page.locator('[data-testid="ec-print-footer-text"]').waitFor({ state: 'visible', timeout: 15000 })
   }
 }
 

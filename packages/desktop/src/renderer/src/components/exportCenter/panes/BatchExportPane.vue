@@ -2,9 +2,12 @@
   <div class="ec-pane-scroll">
     <div class="ec-pane-head">
       <div>
-        <h3>{{ t('batchExport.title') }}</h3>
-        <p>{{ t('exportCenter.batch.subtitle') }}</p>
+        <h3>{{ format === 'styledHtml' ? t('exportCenter.batch.titleHtml') : t('exportCenter.batch.titlePdf') }}</h3>
+        <p>{{ format === 'styledHtml' ? t('exportCenter.batch.subtitleHtml') : t('exportCenter.batch.subtitlePdf') }}</p>
       </div>
+      <span class="ec-pill ec-pill--info ec-tabular">
+        {{ t('exportCenter.batch.footerCount', { selected: selectedPaths.length, total: files.length }) }}
+      </span>
     </div>
 
     <div class="ec-stack ec-stack--wide">
@@ -39,41 +42,6 @@
               {{ t('batchExport.browse') }}
             </button>
           </div>
-        </div>
-      </div>
-
-      <div
-        class="ec-field"
-        style="max-width: 360px;"
-      >
-        <span class="ec-field-label">{{ t('batchExport.format') }}</span>
-        <div
-          class="ec-segmented"
-          role="radiogroup"
-          :aria-label="t('batchExport.format')"
-        >
-          <button
-            type="button"
-            role="radio"
-            class="ec-seg-btn"
-            :class="{ 'is-active': format === 'pdf' }"
-            :aria-checked="format === 'pdf'"
-            :disabled="running"
-            @click="format = 'pdf'"
-          >
-            PDF (.pdf)
-          </button>
-          <button
-            type="button"
-            role="radio"
-            class="ec-seg-btn"
-            :class="{ 'is-active': format === 'styledHtml' }"
-            :aria-checked="format === 'styledHtml'"
-            :disabled="running"
-            @click="format = 'styledHtml'"
-          >
-            {{ t('batchExport.selfContainedHtml') }} (.html)
-          </button>
         </div>
       </div>
 
@@ -242,9 +210,15 @@ import { getCssForOptions, type PdfCssOptions } from '@/util/pdf'
 import type { ExportCenterFooterContext } from '../types'
 import { showExportProgressToast, showExportSuccessToast } from '../useExportBackgroundToast'
 
-const props = defineProps<{
-  active: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    active: boolean
+    targetFormat?: BatchExportFormat
+  }>(),
+  {
+    targetFormat: 'pdf'
+  }
+)
 
 const { t } = useI18n()
 const projectStore = useProjectStore()
@@ -255,7 +229,7 @@ const scanning = ref(false)
 const running = ref(false)
 const sourceDir = ref('')
 const outputDir = ref('')
-const format = ref<BatchExportFormat>('pdf')
+const format = computed<BatchExportFormat>(() => props.targetFormat ?? 'pdf')
 const files = ref<BatchExportFileEntry[]>([])
 const selectedPaths = ref<string[]>([])
 const progress = ref<BatchExportProgress | null>(null)
@@ -446,7 +420,10 @@ const footerContext = computed<ExportCenterFooterContext>(() => ({
     total: files.value.length
   }),
   isWarning: files.value.length > 0 && selectedPaths.value.length === 0,
-  primaryLabel: t('exportCenter.batch.actionCount', { count: selectedPaths.value.length }),
+  primaryLabel:
+    format.value === 'styledHtml'
+      ? t('exportCenter.batch.actionHtmlCount', { count: selectedPaths.value.length })
+      : t('exportCenter.batch.actionPdfCount', { count: selectedPaths.value.length }),
   primaryDisabled: running.value || selectedPaths.value.length === 0 || !outputDir.value,
   primaryBusy: running.value
 }))
