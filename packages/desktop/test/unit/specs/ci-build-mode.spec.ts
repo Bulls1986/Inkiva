@@ -11,6 +11,7 @@ describe('PR Build detect-mode policy', () => {
       'packages/desktop/electron-builder-extra.json',
       'packages/desktop/build/entitlements.mac.plist',
       'packages/desktop/patches/native-keymap+3.4.0.patch',
+      'packages/desktop/patches/foo.test.ts.patch',
       'scripts/smokeMacPackage.sh',
       'scripts/smokeWindowsPackage.ps1',
       'scripts/assembleReleaseArtifacts.ts',
@@ -29,6 +30,11 @@ describe('PR Build detect-mode policy', () => {
       'packages/desktop/src/renderer/src/pages/app.vue',
       'packages/desktop/test/e2e/launch.spec.ts',
       'packages/desktop/test/unit/specs/exportHtml.spec.ts',
+      'scripts/assembleReleaseArtifacts.test.ts',
+      'scripts/verifyUpdateArtifacts.test.ts',
+      'scripts/smokeMacPackage.spec.mjs',
+      'scripts/buildModePolicy.test.cjs',
+      'scripts/packagingManifests.test.jsx',
       '.github/workflows/e2e.yml',
       'scripts/minify-locales.ts',
       'docs/engineering/README.md'
@@ -72,6 +78,22 @@ describe('PR Build detect-mode policy', () => {
         changedFiles: [
           'packages/desktop/src/renderer/src/components/sideBar/search.vue',
           'packages/desktop/test/unit/specs/exportHtml.spec.ts'
+        ]
+      })
+    ).toEqual({
+      fullPackage: false,
+      reason: 'compile-only-pr'
+    })
+  })
+
+  it('does not trigger full_package for test-only changes in scripts', () => {
+    expect(
+      decideBuildMode({
+        eventName: 'pull_request',
+        labels: [],
+        changedFiles: [
+          'scripts/assembleReleaseArtifacts.test.ts',
+          'scripts/verifyUpdateArtifacts.test.ts'
         ]
       })
     ).toEqual({

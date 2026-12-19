@@ -14,6 +14,8 @@ const SENSITIVE_PACKAGING_PATTERNS = [
   /^\.github\/workflows\/release\.yml$/
 ]
 
+const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/
+
 /**
  * Return true when `filePath` touches packaging, native rebuild, or release scripts/configs.
  * @param {string} filePath
@@ -22,6 +24,7 @@ const SENSITIVE_PACKAGING_PATTERNS = [
 export const isSensitivePackagingPath = (filePath) => {
   if (typeof filePath !== 'string' || filePath.length === 0) return false
   const normalized = filePath.replace(/\\/g, '/').replace(/^\/+/, '')
+  if (TEST_FILE_PATTERN.test(normalized)) return false
   return SENSITIVE_PACKAGING_PATTERNS.some((pattern) => pattern.test(normalized))
 }
 
