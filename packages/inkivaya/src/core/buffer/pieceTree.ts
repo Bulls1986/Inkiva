@@ -780,7 +780,16 @@ export class PieceBTree {
     if (start >= end) return new Uint8Array(0)
 
     const deleted = this.readSlice(start, end)
-    this._root = this.deleteRec(this._root, start, end)
+    const res = this.deleteRec(this._root, start, end)
+    this._root = res.node
+    if (res.right !== null) {
+      const newRoot = createInternal(this._owner)
+      newRoot.children[0] = res.node
+      newRoot.children[1] = res.right
+      newRoot.count = 2
+      recomputeInternalTotals(newRoot)
+      this._root = newRoot
+    }
 
     while (!this._root.isLeaf && (this._root as PieceInternal).count === 1) {
       this._root = (this._root as PieceInternal).children[0]
@@ -795,9 +804,13 @@ export class PieceBTree {
     return deleted
   }
 
-  private deleteRec(rawNode: PieceTreeNode, delStart: number, delEnd: number): PieceTreeNode {
+  private deleteRec(
+    rawNode: PieceTreeNode,
+    delStart: number,
+    delEnd: number
+  ): { node: PieceTreeNode; right: PieceTreeNode | null } {
     if (delStart <= 0 && delEnd >= rawNode.byteTotal) {
-      return createLeaf(this._owner)
+      return { node: createLeaf(this._owner), right: null }
     }
 
     if (rawNode.isLeaf) {
@@ -841,9 +854,7 @@ export class PieceBTree {
           leaf.lineCounts[i] -= statScratch[1]
           i++
         } else {
-          // Middle cut: keep left in i, insert right at i+1 (wait: handle full leaf overflow!)
-          const pUtf16 = leaf.utf16Lens[i]
-          const pLines = leaf.lineCounts[i]
+          // Middle cut: propagate any full-leaf split up to parent to preserve B-Tree equal height
           measureUtf8Range(pBuf, pStart, pStart + cutStart, statScratch)
           const leftUtf16 = statScratch[0]
           const leftLines = statScratch[1]
@@ -867,23 +878,13 @@ export class PieceBTree {
             rightUtf16,
             rightLines
           )
-          // Avoid losing rightLeaf on rare full-leaf middle cut by promoting immediately
-          if (rightLeaf !== null) {
-            const parent = createInternal(this._owner)
-            parent.children[0] = leaf
-            parent.children[1] = rightLeaf
-            parent.count = 2
-            recomputeInternalTotals(parent)
-            return parent
-          }
-          void pUtf16
-          void pLines
-          break
+          // A middle cut strictly encloses [delStart, delEnd), so no later sibling overlaps
+          return { node: leaf, right: rightLeaf }
         }
         cursor = pieceEnd
       }
       recomputeLeafTotals(leaf)
-      return leaf
+      return { node: leaf, right: null }
     }
 
     const internal = this.ensureMutable(rawNode) as PieceInternal
@@ -902,20 +903,26 @@ export class PieceBTree {
         cursor = childEnd
         continue
       }
-      const nextChild = this.deleteRec(internal.children[i], delStart - cursor, delEnd - cursor)
-      if (nextChild.byteTotal === 0) {
+      const res = this.deleteRec(internal.children[i], delStart - cursor, delEnd - cursor)
+      if (res.node.byteTotal === 0 && res.right === null) {
         removeChildFromInternal(internal, i)
       } else {
-        internal.children[i] = nextChild
-        internal.byteSums[i] = nextChild.byteTotal
-        internal.utf16Sums[i] = nextChild.utf16Total
-        internal.lineSums[i] = nextChild.lineTotal
+        internal.children[i] = res.node
+        internal.byteSums[i] = res.node.byteTotal
+        internal.utf16Sums[i] = res.node.utf16Total
+        internal.lineSums[i] = res.node.lineTotal
+        if (res.right !== null) {
+          recomputeInternalTotals(internal)
+          const splitParent = insertChildAtInternal(internal, i + 1, res.right)
+          // Propagate split up; middle cut already consumed the entire [delStart, delEnd) range
+          return { node: internal, right: splitParent }
+        }
         i++
       }
       cursor = childEnd
     }
     recomputeInternalTotals(internal)
-    return internal
+    return { node: internal, right: null }
   }
 
   replaceBytes(byteOffset: number, deleteLength: number, insert: Uint8Array): Uint8Array {

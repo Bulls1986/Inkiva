@@ -9,6 +9,9 @@
     ".": "./src/index.ts",
     "./headless": "./src/headless.ts"
   },
+  "scripts": {
+    "test": "vitest run"
+  },
   "dependencies": {},
   "devDependencies": {}
 }

@@ -132,6 +132,94 @@ describe('PieceBTree (32-way dual UTF-8 / UTF-16 index & O(1) snapshot)', () => 
     )
     snap.release()
   })
+
+  it('preserves B-Tree equal-height invariant on full-leaf (32-piece) middle delete and random fuzz', () => {
+    const collectLeafDepths = (node: unknown, depth = 0, out: number[] = []): number[] => {
+      const n = node as { isLeaf: boolean; count: number; children?: unknown[] }
+      if (n.isLeaf) {
+        out.push(depth)
+        return out
+      }
+      for (let i = 0; i < n.count; i++) {
+        collectLeafDepths(n.children?.[i], depth + 1, out)
+      }
+      return out
+    }
+
+    const findFullLeafMiddleCut = (node: unknown, baseOffset = 0): number | null => {
+      const n = node as {
+        isLeaf: boolean
+        count: number
+        children?: unknown[]
+        byteSums?: Uint32Array
+        lengths?: Uint32Array
+      }
+      if (n.isLeaf) {
+        if (n.count === 32 && n.lengths) {
+          let off = baseOffset
+          for (let i = 0; i < n.count; i++) {
+            const len = n.lengths[i]
+            if (len >= 3) return off + Math.floor(len / 2)
+            off += len
+          }
+        }
+        return null
+      }
+      let off = baseOffset
+      for (let i = 0; i < n.count; i++) {
+        const hit = findFullLeafMiddleCut(n.children?.[i], off)
+        if (hit !== null) return hit
+        off += n.byteSums?.[i] ?? 0
+      }
+      return null
+    }
+
+    // Build a multi-leaf ASCII tree and grow a leaf to exactly 32 pieces with a splittable >=3-byte piece
+    const base = 'abcdef'.repeat(400)
+    const tree = PieceBTree.fromText(base)
+    const ins = new TextEncoder().encode('Z')
+    let hitOffset: number | null = null
+    // Prepend at offset 0 so piece count parity reaches exactly 32 (not skipping 31 -> 33)
+    tree.insertBytes(0, ins)
+    for (let k = 0; k < 200; k++) {
+      // Spread non-adjacent insertions across the start so a leaf hits count === 32
+      tree.insertBytes(4 + k * 7, ins)
+      if (!tree.root.isLeaf) {
+        hitOffset = findFullLeafMiddleCut(tree.root)
+        if (hitOffset !== null) break
+      }
+    }
+
+    expect(hitOffset).not.toBeNull()
+    const beforeStr = tree.toText()
+    const mid = hitOffset as number
+    tree.deleteBytes(mid, 1)
+    expect(tree.toText()).toBe(beforeStr.slice(0, mid) + beforeStr.slice(mid + 1))
+
+    // Every leaf MUST share the exact same depth
+    const depthsAfterFullSplit = collectLeafDepths(tree.root)
+    expect(new Set(depthsAfterFullSplit).size).toBe(1)
+
+    // Fuzz 600 additional mixed insert/delete ops and assert equal height throughout
+    let seed = 0x51a7beef
+    const rand = (): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed
+    }
+    const pieceA = new TextEncoder().encode('XYZ')
+    for (let i = 0; i < 600; i++) {
+      if (i % 2 === 0) {
+        tree.insertBytes(rand() % (tree.byteLength + 1), pieceA)
+      } else if (tree.byteLength > 4) {
+        const s = rand() % (tree.byteLength - 2)
+        tree.deleteBytes(s, 1)
+      }
+      if (i % 50 === 0) {
+        expect(new Set(collectLeafDepths(tree.root)).size).toBe(1)
+      }
+    }
+    expect(new Set(collectLeafDepths(tree.root)).size).toBe(1)
+  })
 })
 
 function collectSnapshotBytes(snap: ReturnType<typeof captureSnapshot>): Uint8Array {
