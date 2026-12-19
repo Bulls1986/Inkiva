@@ -62,7 +62,7 @@ test.describe('PDF preview resource validity', () => {
       // The user edits/replaces the image while the preview is open.
       fs.writeFileSync(imagePath, Buffer.concat([PNG_1PX, Buffer.from('changed content')]))
 
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
 
       const status = await expect
         .poll(async() => readStatus(page), { timeout: 10000 })
@@ -71,8 +71,8 @@ test.describe('PDF preview resource validity', () => {
         .catch(async() => {
           const diagnostics = await page.evaluate(() => {
             const panel = document.querySelector('[data-testid="pdf-preview-status"]')
-            const dialog = document.querySelector('.print-settings-dialog')
-            const el = panel?.closest('.el-dialog') as HTMLElement | null
+            const dialog = document.querySelector('[data-testid="export-center-modal"]')
+            const el = panel?.closest('.ink-modal') as HTMLElement | null
             return {
               status: panel?.getAttribute('data-status'),
               events: panel?.getAttribute('data-events'),

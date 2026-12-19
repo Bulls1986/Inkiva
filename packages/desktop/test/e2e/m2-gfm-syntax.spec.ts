@@ -116,9 +116,9 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
       // Export styled HTML (preserves + open / - closed <details>)
       await stubSaveDialog(app, htmlOut)
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'styledHtml')
-      const dialog = page.locator('.print-settings-dialog .el-dialog')
+      const dialog = page.locator('[data-testid="export-center-modal"]')
       await expect(dialog).toBeVisible({ timeout: 10000 })
-      await page.locator('.print-settings-dialog button.button-primary').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(htmlOut), { timeout: 30000 }).toBe(true)
 
       const html = fs.readFileSync(htmlOut, 'utf8')
@@ -146,7 +146,7 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
           { timeout: 60000 }
         )
         .toBe('ready')
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(pdfOut) && fs.statSync(pdfOut).size > 0, { timeout: 30000 }).toBe(true)
 
       const pdfBytes = fs.readFileSync(pdfOut)

@@ -141,10 +141,10 @@ test.describe('v0.7.1 PR-1 UX acceptance checks', () => {
         .toBe(true)
 
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-      const dialog = page.locator('.print-settings-dialog .el-dialog')
+      const dialog = page.locator('[data-testid="export-center-modal"]')
       await expect(dialog).toBeVisible({ timeout: 10000 })
 
-      const closeBtn = page.getByTestId('export-settings-close')
+      const closeBtn = page.getByTestId('ink-modal-close')
       await expect(closeBtn).toBeVisible()
       await closeBtn.focus()
       await expect(closeBtn).toBeFocused()

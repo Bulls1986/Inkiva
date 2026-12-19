@@ -222,56 +222,54 @@ const openFromMenu = async(app: ElectronApplication, page: Page): Promise<void> 
   })
 }
 
+const ensureAdvancedDetailsOpen = async(page: Page): Promise<void> => {
+  const details = page.locator('[data-testid="ec-pdf-advanced-details"]')
+  const isOpen = await details.evaluate((el) => el.hasAttribute('open')).catch(() => false)
+  if (!isOpen) {
+    await details.locator('summary').click()
+  }
+}
+
 const openHeaderFooterTab = async(page: Page): Promise<void> => {
-  await page.getByRole('tab', { name: /Header . Footer|页眉和页脚/ }).click()
+  await ensureAdvancedDetailsOpen(page)
 }
 
 const setFooterType = async(page: Page, index: 0 | 1 | 2): Promise<void> => {
-  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
-  await page.locator('.pref-select-item', { hasText: /Footer type|页脚类型/ })
-    .locator('.el-select')
-    .click()
-  const dropdown = page.locator('.el-select-dropdown:visible').last()
-  await dropdown.waitFor({ state: 'visible', timeout: 10000 })
-  await dropdown.locator('.el-select-dropdown__item').nth(index).click()
-  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
+  await ensureAdvancedDetailsOpen(page)
+  await page.locator('[data-testid="ec-pdf-footer-type"]').selectOption(String(index))
 }
 
 const setSingleCellFooter = async(page: Page, text: string): Promise<void> => {
-  await openHeaderFooterTab(page)
   await setFooterType(page, 1)
-  const input = page.locator('.pref-text-box-item', { hasText: /Main footer text|主页脚文本/ })
-    .locator('input')
+  const input = page.locator('[data-testid="ec-pdf-footer-center"]')
   await input.fill(text)
   await input.blur()
 }
 
-/** Drive the header/footer font size slider to its maximum (20 px). */
+/** Drive the header/footer font size input to its maximum (20 px). */
 const setMaxFooterFont = async(page: Page): Promise<void> => {
-  await page.locator('.pref-switch-item', { hasText: /Customize style|自定义样式/ })
-    .locator('.el-switch')
-    .click()
-  // Pointer clicks on the track are ignored by this slider; the knob responds to
-  // the keyboard, so focus it and jump to the maximum.
-  await page.locator('.el-slider__button').first().click({ force: true })
-  await page.keyboard.press('End')
-  await page.waitForTimeout(200)
-  const label = await page.locator('.pref-range-item', { hasText: /Font size|字体大小/ }).innerText()
-  expect(label.replace(/\s+/g, ' ')).toContain('20')
+  await ensureAdvancedDetailsOpen(page)
+  const customizeToggle = page.locator('[data-testid="ec-pdf-hf-customize-toggle"]')
+  const checked = await customizeToggle.getAttribute('aria-checked')
+  if (checked !== 'true') {
+    await customizeToggle.click()
+  }
+  const input = page.locator('[data-testid="ec-pdf-hf-font-size"]')
+  await input.fill('20')
+  await input.blur()
 }
 
 const setBottomMargin = async(page: Page, millimetres: number): Promise<void> => {
-  await page.getByRole('tab', { name: /Page|页面/ }).click()
-  const bottomMargin = page.locator('.margin-field', { hasText: /Bottom margin|下边距/i }).locator('input')
+  const bottomMargin = page.locator('#ec-margin-bottom')
   await bottomMargin.fill(String(millimetres))
   await bottomMargin.blur()
 }
 
 const pageNumberSwitch = (page: Page) =>
-  page.locator('.pref-switch-item', { hasText: /Show page numbers|显示页码/ }).locator('.el-switch')
+  page.locator('[data-testid="pdf-show-page-numbers-toggle"]')
 
 const layoutWarning = (page: Page) => page.locator('[data-testid="pdf-preview-layout-warning"]')
-const saveButton = (page: Page) => page.locator('[data-testid="pdf-preview-save"]')
+const saveButton = (page: Page) => page.locator('[data-testid="export-center-primary"]')
 
 const generate = async(page: Page): Promise<number> => {
   const started = Date.now()
@@ -329,7 +327,7 @@ test.describe('P5 page numbers in the saved PDF', () => {
       await stubSaveDialog(app, out)
       await openFromMenu(app, page)
       await setSingleCellFooter(page, FOOTER_TEXT)
-      await expect(pageNumberSwitch(page)).not.toHaveClass(/is-checked/)
+      await expect(pageNumberSwitch(page)).not.toHaveClass(/is-on/)
       await generate(page)
       await saveAndWait(page, out)
 
@@ -562,7 +560,6 @@ test.describe('P5 page numbers in the saved PDF', () => {
       await waitForMenuReady(app)
       await stubSaveDialog(app, out)
       await openFromMenu(app, page)
-      await page.getByRole('tab', { name: /Page|页面/ }).click()
       await page.getByRole('radio', { name: /Landscape|横向/i }).click()
       await setSingleCellFooter(page, FOOTER_TEXT)
       await pageNumberSwitch(page).click()
@@ -595,8 +592,8 @@ test.describe('P5 page numbers in the saved PDF', () => {
 
       await openFromMenu(app, page)
       await openHeaderFooterTab(page)
-      await expect(pageNumberSwitch(page)).not.toHaveClass(/is-checked/)
-      await page.locator('[data-testid="pdf-preview-cancel"]').click()
+      await expect(pageNumberSwitch(page)).not.toHaveClass(/is-on/)
+      await page.locator('[data-testid="export-center-cancel"]').click()
 
       await sendIpcToRenderer(app, 'mt::export-again')
       await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({
@@ -604,7 +601,7 @@ test.describe('P5 page numbers in the saved PDF', () => {
         timeout: 15000
       })
       await openHeaderFooterTab(page)
-      await expect(pageNumberSwitch(page)).toHaveClass(/is-checked/)
+      await expect(pageNumberSwitch(page)).toHaveClass(/is-on/)
       await expect(saveButton(page)).toBeDisabled()
 
       await generate(page)
@@ -668,13 +665,13 @@ test.describe('P5 page numbers in the saved PDF', () => {
 
       await openHeaderFooterTab(page)
       await setFooterType(page, 2)
-      const leftInput = page.locator('.pref-text-box-item', { hasText: /Left footer text|左页脚文本/ }).locator('input')
+      const leftInput = page.locator('[data-testid="ec-pdf-footer-left"]')
       await leftInput.fill('P5-DUAL-LEFT')
       await leftInput.blur()
-      const centerInput = page.locator('.pref-text-box-item', { hasText: /Main footer text|主页脚文本/ }).locator('input')
+      const centerInput = page.locator('[data-testid="ec-pdf-footer-center"]')
       await centerInput.fill('P5-DUAL-CENTER')
       await centerInput.blur()
-      const rightInput = page.locator('.pref-text-box-item', { hasText: /Right footer text|右页脚文本/ }).locator('input')
+      const rightInput = page.locator('[data-testid="ec-pdf-footer-right"]')
       await rightInput.fill('P5-DUAL-RIGHT')
       await rightInput.blur()
       await pageNumberSwitch(page).click()
@@ -707,9 +704,9 @@ test.describe('P5 page numbers in the saved PDF', () => {
       await openFromMenu(app, page)
       await openHeaderFooterTab(page)
       await setFooterType(page, 2)
-      await page.locator('.pref-text-box-item', { hasText: /Left footer text|左页脚文本/ }).locator('input').fill('P5-DUAL-LEFT')
-      await page.locator('.pref-text-box-item', { hasText: /Main footer text|主页脚文本/ }).locator('input').fill('P5-DUAL-CENTER')
-      await page.locator('.pref-text-box-item', { hasText: /Right footer text|右页脚文本/ }).locator('input').fill('P5-DUAL-RIGHT')
+      await page.locator('[data-testid="ec-pdf-footer-left"]').fill('P5-DUAL-LEFT')
+      await page.locator('[data-testid="ec-pdf-footer-center"]').fill('P5-DUAL-CENTER')
+      await page.locator('[data-testid="ec-pdf-footer-right"]').fill('P5-DUAL-RIGHT')
       await setBottomMargin(page, 5)
       await openHeaderFooterTab(page)
       await pageNumberSwitch(page).click()
@@ -762,14 +759,14 @@ test.describe('P5 page numbers in the saved PDF', () => {
       )
 
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'print')
-      await page.locator('.print-settings-dialog .button-controlls .button-primary').waitFor({
+      await page.locator('[data-testid="ec-print-footer-text"]').waitFor({
         state: 'visible',
         timeout: 15000
       })
-      await setSingleCellFooter(page, 'P5-SYS-PRINT-FOOTER')
-      await expect(pageNumberSwitch(page)).toHaveCount(0)
+      await page.locator('[data-testid="ec-print-footer-text"]').fill('P5-SYS-PRINT-FOOTER')
+      await expect(pageNumberSwitch(page)).toBeHidden()
 
-      await page.locator('.print-settings-dialog .button-controlls .button-primary').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect
         .poll(() => fs.existsSync(out) || fs.existsSync(errFile), { timeout: 90000 })
         .toBe(true)

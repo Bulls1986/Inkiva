@@ -4,11 +4,13 @@
       <div
         v-if="open"
         class="ink-modal-backdrop"
+        :class="{ 'is-native-save-hidden': hidden }"
         :style="{ zIndex }"
         @click.self="handleBackdropClick"
       >
         <section
           ref="dialogRef"
+          v-bind="$attrs"
           class="ink-modal"
           :class="`ink-modal--${size}`"
           role="dialog"
@@ -22,7 +24,10 @@
             class="ink-modal__header"
           >
             <div class="ink-modal__titles">
-              <slot name="header">
+              <slot
+                name="header"
+                :title-id="titleId"
+              >
                 <h2
                   v-if="title"
                   :id="titleId"
@@ -42,6 +47,7 @@
               v-if="showClose"
               type="button"
               class="ink-modal__close"
+              data-testid="ink-modal-close"
               :aria-label="closeAriaLabel"
               @click="requestClose"
             >
@@ -60,7 +66,10 @@
             </button>
           </header>
 
-          <div class="ink-modal__body">
+          <div
+            class="ink-modal__body"
+            :class="{ 'ink-modal__body--flush': flushBody }"
+          >
             <slot />
           </div>
 
@@ -80,11 +89,17 @@
 import { computed, ref, useId } from 'vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 
+defineOptions({
+  inheritAttrs: false
+})
+
 export interface InkModalProps {
   open: boolean
+  hidden?: boolean
   title?: string
   subtitle?: string
-  size?: 'sm' | 'md' | 'lg' | 'xl'
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
+  flushBody?: boolean
   closeOnBackdrop?: boolean
   closeOnEsc?: boolean
   showClose?: boolean
@@ -94,9 +109,11 @@ export interface InkModalProps {
 }
 
 const props = withDefaults(defineProps<InkModalProps>(), {
+  hidden: false,
   title: undefined,
   subtitle: undefined,
   size: 'md',
+  flushBody: false,
   closeOnBackdrop: true,
   closeOnEsc: true,
   showClose: true,
@@ -112,7 +129,7 @@ const emit = defineEmits<{
 
 const titleId = `ink-modal-title-${useId()}`
 const dialogRef = ref<HTMLElement | null>(null)
-const isOpen = computed(() => props.open)
+const isOpen = computed(() => props.open && !props.hidden)
 
 const requestClose = (): void => {
   emit('update:open', false)
@@ -144,11 +161,16 @@ useFocusTrap(dialogRef, isOpen, {
   overscroll-behavior: contain;
 }
 
+.ink-modal-backdrop.is-native-save-hidden {
+  display: none;
+}
+
 .ink-modal {
   display: flex;
   flex-direction: column;
   width: 100%;
   max-height: calc(100vh - 40px);
+  box-sizing: border-box;
   background: var(--surface-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
@@ -172,6 +194,22 @@ useFocusTrap(dialogRef, isOpen, {
 
 .ink-modal--xl {
   max-width: 880px;
+}
+
+.ink-modal--2xl {
+  width: min(1120px, calc(100vw - 32px));
+  max-width: 1120px;
+  height: min(740px, calc(100vh - 40px));
+}
+
+.ink-modal--2xl .ink-modal__header {
+  align-items: center;
+  padding: 12px 20px;
+}
+
+.ink-modal--2xl .ink-modal__footer {
+  justify-content: space-between;
+  padding: 12px 20px;
 }
 
 .ink-modal__header {
@@ -235,6 +273,12 @@ useFocusTrap(dialogRef, isOpen, {
   overflow-y: auto;
   padding: 20px;
   overscroll-behavior: contain;
+}
+
+.ink-modal__body--flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
 }
 
 .ink-modal__footer {

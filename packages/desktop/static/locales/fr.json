@@ -43,7 +43,9 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "Copier en texte enrichi / Brouillon..."
+      "publishCopyHub": "Copier en texte enrichi / Brouillon...",
+      "exportCenter": "Exporter…",
+      "importDocument": "Importer un document…"
     },
     "edit": {
       "edit": "Édition",
@@ -141,7 +143,8 @@
       "toggleTableOfContents": "Basculer la table des matières",
       "reloadImages": "Recharger les images",
       "showDeveloperTools": "Afficher les outils de développement",
-      "reloadWindow": "Recharger la fenêtre"
+      "reloadWindow": "Recharger la fenêtre",
+      "splitEditor": "Éditeur scindé"
     },
     "format": {
       "format": "Format",
@@ -160,8 +163,14 @@
     },
     "theme": {
       "theme": "Thème (&T)",
-      "dark": "Sombre",
+      "light": "Inkiva Light",
+      "dark": "Inkiva Dark",
+      "paper": "Inkiva Paper",
       "followThemDisabled": "Sélection du thème désactivée lorsque le thème du système est suivi"
+    },
+    "dock": {
+      "open": "Ouvrir…",
+      "clearRecent": "Effacer les récents"
     }
   },
   "titlebar": {
@@ -1116,6 +1125,9 @@
     },
     "spellchecker": {
       "switchLanguage": "Changer de langue"
+    },
+    "publish": {
+      "openHub": "Publier un brouillon / Copie multi-plateforme"
     }
   },
   "common": {

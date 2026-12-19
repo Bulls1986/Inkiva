@@ -61,8 +61,9 @@ describe('PR 2B: 12-component cleanup, ShortcutCheatsheet -> keybindings, and PD
       }
     }
 
-    // Preserve exportPortableZipMenuItem in file.ts and changelog in help.ts
-    expect(readDesktop('src/main/menu/templates/file.ts')).toContain('exportPortableZipMenuItem')
+    // Converge File -> Export to exportCenterMenuItem in file.ts and preserve changelog in help.ts
+    expect(readDesktop('src/main/menu/templates/file.ts')).toContain('exportCenterMenuItem')
+    expect(readDesktop('src/main/menu/templates/file.ts')).not.toContain('exportPortableZipMenuItem')
     expect(readDesktop('src/main/menu/templates/help.ts')).toContain('menu.help.changelog')
   })
 

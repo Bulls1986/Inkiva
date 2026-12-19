@@ -333,92 +333,72 @@ export const openExportDialog = async(
   if (kind === 'pdf') {
     await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().waitFor({ state: 'visible', timeout: 15000 })
   } else {
-    await page.locator('.print-settings-dialog .button-controlls .button-primary').waitFor({ state: 'visible', timeout: 15000 })
+    await page.locator('[data-testid="ec-print-footer-text"]').waitFor({ state: 'visible', timeout: 15000 })
   }
 }
 
-const selectDropdownOption = async(
-  page: Page,
-  triggerLocator: ReturnType<Page['locator']>,
-  optionFilter: { text?: RegExp, index?: number }
-): Promise<void> => {
-  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
-  await triggerLocator.click()
-  const dropdown = page.locator('.el-select-dropdown:visible').last()
-  await dropdown.waitFor({ state: 'visible', timeout: 10000 })
-  if (optionFilter.text) {
-    await dropdown.locator('.el-select-dropdown__item', { hasText: optionFilter.text }).click()
-  } else if (optionFilter.index !== undefined) {
-    await dropdown.locator('.el-select-dropdown__item').nth(optionFilter.index).click()
+const ensurePdfAdvancedOpen = async(page: Page): Promise<void> => {
+  const details = page.locator('[data-testid="ec-pdf-advanced-details"]')
+  const isOpen = await details.evaluate((el) => el.hasAttribute('open')).catch(() => false)
+  if (!isOpen) {
+    await details.locator('summary').click()
   }
-  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
 }
 
 export const configureExportDialog = async(page: Page, scenario: Omit<Scenario, 'markdown'>) => {
   if (scenario.theme && scenario.theme !== 'default') {
-    await page.getByRole('tab', { name: /Theme|主题/i }).click()
-    const optionPattern = scenario.theme === 'academic' ? /Academic|学术/i : /Liber/i
-    await selectDropdownOption(
-      page,
-      page.locator('.pref-select-item', { hasText: /Theme|主题/ }).locator('.el-select'),
-      { text: optionPattern }
-    )
+    await page.locator('[data-testid="ec-pdf-theme-select"]').selectOption(scenario.theme)
   }
 
-  if (scenario.landscape || scenario.customSize || scenario.marginBottomMm !== undefined) {
-    await page.getByRole('tab', { name: /Page|页面/i }).click()
-    if (scenario.landscape) {
-      await page.locator('.orientation-segmented .segmented-option', { hasText: /Landscape|横向/i }).click()
-    }
-    if (scenario.customSize) {
-      await page.locator('[data-testid="pdf-paper-preset-more"]').click()
-      await selectDropdownOption(
-        page,
-        page.locator('.page-size-select .el-select'),
-        { text: /Custom|自定义/i }
-      )
-      await page.locator('#export-pdf-page-width').fill('180')
-      await page.locator('#export-pdf-page-height').fill('240')
-      await page.locator('#export-pdf-page-height').blur()
-    }
-    if (scenario.marginBottomMm !== undefined) {
-      const bottomInput = page.locator('#export-pdf-margin-bottom')
-      await bottomInput.fill(String(scenario.marginBottomMm))
-      await bottomInput.blur()
-    }
+  if (scenario.landscape) {
+    await page.getByRole('radio', { name: /Landscape|横向/i }).click()
+  }
+  if (scenario.customSize) {
+    await page.locator('[data-testid="pdf-paper-preset-more"]').click()
+    await page.locator('[data-testid="pdf-paper-more-select"]').selectOption('custom')
+    await page.locator('#ec-pdf-width').fill('180')
+    await page.locator('#ec-pdf-height').fill('240')
+    await page.locator('#ec-pdf-height').blur()
+  }
+  if (scenario.marginBottomMm !== undefined) {
+    const bottomInput = page.locator('#ec-margin-bottom')
+    await bottomInput.fill(String(scenario.marginBottomMm))
+    await bottomInput.blur()
   }
 
-  await page.getByRole('tab', { name: /Header . Footer|页眉和页脚/i }).click()
+  await ensurePdfAdvancedOpen(page)
+  await page.locator('[data-testid="ec-pdf-footer-type"]').selectOption(String(scenario.footerType))
   if (scenario.footerType !== 0) {
-    await selectDropdownOption(
-      page,
-      page.locator('.pref-select-item', { hasText: /Footer type|页脚类型/ }).locator('.el-select'),
-      { index: scenario.footerType }
-    )
     if (scenario.footerType === 2) {
-      const leftInput = page.locator('.pref-text-box-item', { hasText: /Left footer text|左页脚文本/ }).locator('input')
+      const leftInput = page.locator('[data-testid="ec-pdf-footer-left"]')
       await leftInput.fill(scenario.left ?? '')
       await leftInput.blur()
     }
-    const centerInput = page.locator('.pref-text-box-item', { hasText: /Main footer text|主页脚文本/ }).locator('input')
+    const centerInput = page.locator('[data-testid="ec-pdf-footer-center"]')
     await centerInput.fill(scenario.mainText)
     await centerInput.blur()
     if (scenario.footerType === 2) {
-      const rightInput = page.locator('.pref-text-box-item', { hasText: /Right footer text|右页脚文本/ }).locator('input')
+      const rightInput = page.locator('[data-testid="ec-pdf-footer-right"]')
       await rightInput.fill(scenario.right ?? '')
       await rightInput.blur()
     }
   }
 
   if (scenario.fontPx || scenario.headerFooterStyled !== undefined) {
-    await page.locator('.pref-switch-item', { hasText: /Customize style|自定义样式/ }).locator('.el-switch').click()
+    const customizeToggle = page.locator('[data-testid="ec-pdf-hf-customize-toggle"]')
+    if ((await customizeToggle.getAttribute('aria-checked')) !== 'true') {
+      await customizeToggle.click()
+    }
     if (scenario.headerFooterStyled === false) {
-      await page.locator('.pref-switch-item', { hasText: /Allow styled text|允许样式文本/ }).locator('.el-switch').click()
+      const styledToggle = page.locator('[data-testid="ec-pdf-hf-styled-toggle"]')
+      if ((await styledToggle.getAttribute('aria-checked')) === 'true') {
+        await styledToggle.click()
+      }
     }
     if (scenario.fontPx === 20) {
-      await page.locator('.pref-range-item', { hasText: /Font size|字体大小/ }).locator('.el-slider__button').click({ force: true })
-      await page.keyboard.press('End')
-      await page.waitForTimeout(150)
+      const fontInput = page.locator('[data-testid="ec-pdf-hf-font-size"]')
+      await fontInput.fill('20')
+      await fontInput.blur()
     }
   }
 }
@@ -446,7 +426,7 @@ export const runFooterReservationScenario = async(scenario: Scenario): Promise<v
         { timeout: 240000 }
       )
       .toBe('ready')
-    await page.locator('[data-testid="pdf-preview-save"]').click()
+    await page.locator('[data-testid="export-center-primary"]').click()
     await expect.poll(() => fs.existsSync(out), { timeout: 90000 }).toBe(true)
 
     const pages = await measurePdf(out, {

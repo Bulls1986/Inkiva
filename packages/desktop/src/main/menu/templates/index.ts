@@ -13,7 +13,7 @@ import type Keybindings from '../../keyboard/shortcutHandler'
 import type Preference from '../../preferences'
 import type { UpdateStatus } from '../../update/types'
 
-export { default as dockMenu } from './dock'
+export { createDockMenu, buildDockMenuTemplate } from './dock'
 
 /**
  * Create the setting window menu.

@@ -43,7 +43,9 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "서식 복사 / 초안 게시..."
+      "publishCopyHub": "서식 복사 / 초안 게시...",
+      "exportCenter": "내보내기…",
+      "importDocument": "문서 가져오기…"
     },
     "edit": {
       "edit": "편집",
@@ -141,7 +143,8 @@
       "toggleTableOfContents": "목차 토글",
       "reloadImages": "이미지 새로고침",
       "showDeveloperTools": "개발자 도구 보기",
-      "reloadWindow": "창 새로고침"
+      "reloadWindow": "창 새로고침",
+      "splitEditor": "분할 편집기"
     },
     "format": {
       "format": "서식",
@@ -160,8 +163,14 @@
     },
     "theme": {
       "theme": "&테마",
-      "dark": "어둡게",
+      "light": "Inkiva Light",
+      "dark": "Inkiva Dark",
+      "paper": "Inkiva Paper",
       "followThemDisabled": "시스템 테마를 따를 때는 테마 선택이 비활성화됩니다"
+    },
+    "dock": {
+      "open": "열기…",
+      "clearRecent": "최근 항목 지우기"
     }
   },
   "titlebar": {
@@ -1116,6 +1125,9 @@
     },
     "spellchecker": {
       "switchLanguage": "언어 전환"
+    },
+    "publish": {
+      "openHub": "블로그 초안 게시 / 멀티 플랫폼 복사"
     }
   },
   "common": {

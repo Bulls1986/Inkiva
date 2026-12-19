@@ -190,7 +190,7 @@ describe('BL-014 export UI & IPC contracts', () => {
     expect(zipRes.missingImages).toEqual(['missing.png'])
   })
 
-  it('adds DOCX, ODT, and Portable Archive entries to File -> Export menu and Command Palette', async() => {
+  it('converges File -> Export to ExportCenter while keeping DOCX, ODT, and Portable Archive in Command Palette', async() => {
     const { default: buildFileMenu } = await import('main_renderer/menu/templates/file')
     const keybindings = { getAccelerator: () => null }
     const userPreference = { getAll: () => ({ autoSave: false }) }
@@ -199,9 +199,10 @@ describe('BL-014 export UI & IPC contracts', () => {
     const exportEntry = fileSub.find((item) => Array.isArray(item.submenu) && item.submenu.some((sub) => sub.id === 'exportAgainMenuItem'))
     expect(exportEntry).toBeTruthy()
     const exportSub = (exportEntry!.submenu as MenuItemConstructorOptions[]) ?? []
-    expect(exportSub.some((item) => item.id === 'exportDocxMenuItem')).toBe(true)
-    expect(exportSub.some((item) => item.id === 'exportOdtMenuItem')).toBe(true)
-    expect(exportSub.some((item) => item.id === 'exportPortableZipMenuItem')).toBe(true)
+    expect(exportSub.some((item) => item.id === 'exportCenterMenuItem')).toBe(true)
+    expect(exportSub.some((item) => item.id === 'exportDocxMenuItem')).toBe(false)
+    expect(exportSub.some((item) => item.id === 'exportOdtMenuItem')).toBe(false)
+    expect(exportSub.some((item) => item.id === 'exportPortableZipMenuItem')).toBe(false)
 
     const { default: commands, getCommandsWithDescriptions } = await import('@/commands')
     await getCommandsWithDescriptions()

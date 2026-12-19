@@ -76,20 +76,14 @@ test.describe('PDF acceptance evidence', () => {
       await stubSaveDialog(app, out)
       await openDialogAndReady(app, page)
 
-      // 180 x 240 mm custom paper, portrait. Page options live on the "Page"
-      // tab of the export dialog.
-      await page.getByRole('tab', { name: /Page|页面/ }).click()
       await page.locator('[data-testid="pdf-paper-preset-more"]').click()
-      const pageSize = page.locator('.page-size-select .el-select')
-      await pageSize.click()
-      await page.getByRole('option', { name: /Custom|自定义/ }).click()
-      const numbers = page.locator('.row .el-input-number input')
-      await numbers.nth(0).fill('180')
-      await numbers.nth(1).fill('240')
-      await numbers.nth(0).blur()
+      await page.locator('[data-testid="pdf-paper-more-select"]').selectOption('custom')
+      await page.locator('#ec-pdf-width').fill('180')
+      await page.locator('#ec-pdf-height').fill('240')
+      await page.locator('#ec-pdf-height').blur()
 
       await generate(page)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(out), { timeout: 30000 }).toBe(true)
 
       // MediaBox is in PDF points (1/72 inch).
@@ -130,7 +124,7 @@ test.describe('PDF acceptance evidence', () => {
       expect(after.size).toBe(before.size)
       expect(Math.round(after.mtimeMs)).toBe(Math.round(before.mtimeMs))
 
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(async() => readStatus(page), { timeout: 10000 }).toBe('stale')
       expect(fs.existsSync(out)).toBe(false)
     } finally {
@@ -155,7 +149,7 @@ test.describe('PDF acceptance evidence', () => {
       // The image could not be read at generation time; now it exists.
       fs.writeFileSync(imagePath, PNG_1PX)
 
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(async() => readStatus(page), { timeout: 10000 }).toBe('stale')
       expect(fs.existsSync(out)).toBe(false)
     } finally {
@@ -178,7 +172,7 @@ test.describe('PDF acceptance evidence', () => {
       await openDialogAndReady(app, page)
       await generate(page)
 
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect
         .poll(async() => page.locator('[data-testid="pdf-preview-error"]').textContent().catch(() => ''), {
           timeout: 20000
@@ -188,7 +182,7 @@ test.describe('PDF acceptance evidence', () => {
       expect(await readStatus(page)).toBe('ready')
 
       await stubSaveDialog(app, realTarget)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(realTarget), { timeout: 30000 }).toBe(true)
       expect(fs.readFileSync(realTarget).subarray(0, 5).toString('latin1')).toBe('%PDF-')
     } finally {
@@ -225,7 +219,7 @@ test.describe('PDF acceptance evidence', () => {
           .__inkiva_pdf_preview_hash__
         return value ?? ''
       })
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(out), { timeout: 30000 }).toBe(true)
       expect(createHash('sha256').update(fs.readFileSync(out)).digest('hex')).toBe(previewHash)
     } finally {

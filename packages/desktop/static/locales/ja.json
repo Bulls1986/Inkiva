@@ -43,7 +43,9 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "リッチテキストコピー / 下書き投稿..."
+      "publishCopyHub": "リッチテキストコピー / 下書き投稿...",
+      "exportCenter": "書き出し…",
+      "importDocument": "ドキュメントを読み込む…"
     },
     "edit": {
       "edit": "編集",
@@ -141,7 +143,8 @@
       "toggleTableOfContents": "目次の切り替え",
       "reloadImages": "画像を再読み込み",
       "showDeveloperTools": "開発者ツールを表示",
-      "reloadWindow": "ウィンドウを再読み込み"
+      "reloadWindow": "ウィンドウを再読み込み",
+      "splitEditor": "分割エディター"
     },
     "format": {
       "format": "フォーマット",
@@ -160,8 +163,14 @@
     },
     "theme": {
       "theme": "テーマ (&T)",
-      "dark": "ダーク",
+      "light": "Inkiva Light",
+      "dark": "Inkiva Dark",
+      "paper": "Inkiva Paper",
       "followThemDisabled": "システムテーマに従う場合、テーマ選択は無効です"
+    },
+    "dock": {
+      "open": "開く…",
+      "clearRecent": "最近の項目を消去"
     }
   },
   "titlebar": {
@@ -1116,6 +1125,9 @@
     },
     "spellchecker": {
       "switchLanguage": "言語を切り替え"
+    },
+    "publish": {
+      "openHub": "ブログ下書きを配信 / マルチプラットフォームコピー"
     }
   },
   "common": {

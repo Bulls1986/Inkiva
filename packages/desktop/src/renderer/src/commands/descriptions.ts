@@ -258,7 +258,7 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'cli.install': 'commands.cli.install',
   'cli.uninstall': 'commands.cli.uninstall',
   'editor.word-goal': 'wordGoal.title',
-  'publish.open-hub': 'publishCopy.dialogTitle',
+  'publish.open-hub': 'commands.publish.openHub',
   'publish.open-draft-dialog': 'publishCopy.draftConfirmTitle',
   'publish.copy-wechat': 'menu.edit.copyAsWechat',
   'publish.copy-zhihu': 'menu.edit.copyAsZhihu',

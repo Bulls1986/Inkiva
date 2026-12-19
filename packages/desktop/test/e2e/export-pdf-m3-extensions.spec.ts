@@ -17,15 +17,14 @@ test.describe('M3 remaining export & import extensions (BL-001 + BL-004a + BL-00
         .toBe(true)
 
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-      const dialog = page.locator('.print-settings-dialog .el-dialog')
+      const dialog = page.locator('[data-testid="export-center-modal"]')
       await expect(dialog).toBeVisible({ timeout: 10000 })
 
-      const tabs = await page.locator('.print-settings-dialog [role="tab"]').all()
-      expect(tabs.length).toBe(5)
+      const navItems = await page.locator('[data-testid^="ec-nav-"]').all()
+      expect(navItems.length).toBe(9)
       await expect(page.locator('[data-testid="pdf-avoid-split-toggle"]')).toBeVisible()
-      await expect(page.locator('[data-testid="pdf-preview-quick-export"]')).toBeHidden()
 
-      await page.locator('[data-testid="pdf-preview-cancel"]').click()
+      await page.locator('[data-testid="export-center-cancel"]').click()
       await expect(dialog).toBeHidden()
 
       await page.evaluate(() => {
@@ -33,9 +32,8 @@ test.describe('M3 remaining export & import extensions (BL-001 + BL-004a + BL-00
       })
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
       await expect(dialog).toBeVisible({ timeout: 10000 })
-      await expect(page.locator('[data-testid="pdf-preview-quick-export"]')).toBeVisible()
 
-      await page.locator('[data-testid="pdf-preview-cancel"]').click()
+      await page.locator('[data-testid="export-center-cancel"]').click()
       await expect(dialog).toBeHidden()
     } finally {
       await app.close()
@@ -63,7 +61,7 @@ test.describe('M3 remaining export & import extensions (BL-001 + BL-004a + BL-00
         .toBe(true)
 
       await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-      const dialog = page.locator('.print-settings-dialog .el-dialog')
+      const dialog = page.locator('[data-testid="export-center-modal"]')
       await expect(dialog).toBeVisible({ timeout: 10000 })
 
       await page.locator('[data-testid="pdf-preview-generate"], [data-testid="pdf-preview-regenerate"]').first().click()

@@ -185,6 +185,7 @@ export type BusEvents = {
   export: object
   'export-document': DocumentExportFormat
   'export-again': undefined
+  'pdf-export-saved': { fileId?: string; options: Record<string, unknown> }
   'quick-export-pdf': undefined
   'locate-export-image-in-editor': {
     index: number

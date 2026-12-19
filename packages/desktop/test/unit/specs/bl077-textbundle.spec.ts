@@ -338,14 +338,17 @@ describe('BL-077: TextBundle v2 & TextPack open standard import/export', () => {
     const fileMenu = buildFileMenu(keybindings as never, userPreference as never, [])
     const fileSub = (fileMenu.submenu as MenuItemConstructorOptions[]) ?? []
 
-    expect(fileSub.some((item) => item.id === 'importTextBundleMenuItem')).toBe(true)
+    const importEntry = fileSub.find((item) => item.id === 'importMenuItem')
+    const importSub = (importEntry?.submenu as MenuItemConstructorOptions[]) ?? []
+    expect(importSub.some((item) => item.id === 'importTextBundleMenuItem')).toBe(true)
 
     const exportEntry = fileSub.find(
       (item) => Array.isArray(item.submenu) && item.submenu.some((sub) => sub.id === 'exportAgainMenuItem')
     )
     const exportSub = (exportEntry?.submenu as MenuItemConstructorOptions[]) ?? []
-    expect(exportSub.some((item) => item.id === 'exportTextBundleMenuItem')).toBe(true)
-    expect(exportSub.some((item) => item.id === 'exportTextPackMenuItem')).toBe(true)
+    expect(exportSub.some((item) => item.id === 'exportCenterMenuItem')).toBe(true)
+    expect(exportSub.some((item) => item.id === 'exportTextBundleMenuItem')).toBe(false)
+    expect(exportSub.some((item) => item.id === 'exportTextPackMenuItem')).toBe(false)
 
     const { default: commands, getAllExecutableCommandsWithDescriptions } = await import('@/commands')
     const allCommands = await getAllExecutableCommandsWithDescriptions()
