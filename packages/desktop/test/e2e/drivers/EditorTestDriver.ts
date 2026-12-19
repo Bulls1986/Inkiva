@@ -8,7 +8,7 @@
  * All queries bind strictly to the minimal semantic `data-*` attribute contract.
  */
 
-export type InkivaKernelKind = 'muya' | 'inkivaya';
+export type InkivaKernelKind = 'muya' | 'inkivaya'
 
 export type SemanticBlockKind =
   | 'paragraph'
@@ -18,7 +18,7 @@ export type SemanticBlockKind =
   | 'list-item'
   | 'table'
   | 'thematic-break'
-  | 'math-block';
+  | 'math-block'
 
 export const SEMANTIC_SELECTORS = {
   editorRoot: '[data-inkiva-editor-root="true"]',
@@ -33,7 +33,7 @@ export const SEMANTIC_SELECTORS = {
   virtualWindow: '[data-virtual-window]',
   composingRoot: '[data-inkiva-editor-root="true"][data-composing="true"]',
   idleRoot: '[data-inkiva-editor-root="true"][data-composing="false"]',
-} as const;
+} as const
 
 export interface VirtualWindowState {
   readonly mounted: number;
@@ -42,19 +42,19 @@ export interface VirtualWindowState {
 }
 
 export function parseVirtualWindowAttr(attrValue: string | null | undefined): VirtualWindowState | null {
-  if (!attrValue) return null;
-  const match = /^mounted=(\d+),total=(\d+)$/.exec(attrValue.trim());
-  if (!match) return null;
-  const mounted = Number.parseInt(match[1], 10);
-  const total = Number.parseInt(match[2], 10);
+  if (!attrValue) return null
+  const match = /^mounted=(\d+),total=(\d+)$/.exec(attrValue.trim())
+  if (!match) return null
+  const mounted = Number.parseInt(match[1], 10)
+  const total = Number.parseInt(match[2], 10)
   if (!Number.isFinite(mounted) || !Number.isFinite(total) || total < 0 || mounted < 0) {
-    return null;
+    return null
   }
   return {
     mounted,
     total,
     mountedRatio: total === 0 ? 0 : mounted / total,
-  };
+  }
 }
 
 /**
@@ -62,8 +62,8 @@ export function parseVirtualWindowAttr(attrValue: string | null | undefined): Vi
  * inside semantic driver & newly migrated E2E specs.
  */
 export function findPrivateMuSelectors(sourceCode: string): string[] {
-  const re = /\.mu-[a-zA-Z0-9_-]+/g;
-  return sourceCode.match(re) ?? [];
+  const re = /\.mu-[a-zA-Z0-9_-]+/g
+  return sourceCode.match(re) ?? []
 }
 
 /**
@@ -117,24 +117,24 @@ export function validateSemanticContractProbe(probe: SemanticContractProbe): {
   ok: boolean;
   errors: string[];
 } {
-  const errors: string[] = [];
+  const errors: string[] = []
   if (!probe.hasEditorRoot) {
-    errors.push('Missing [data-inkiva-editor-root="true"]');
+    errors.push('Missing [data-inkiva-editor-root="true"]')
   }
   if (probe.kernel !== 'muya' && probe.kernel !== 'inkivaya') {
-    errors.push(`Invalid data-inkiva-kernel: ${String(probe.kernel)}`);
+    errors.push(`Invalid data-inkiva-kernel: ${String(probe.kernel)}`)
   }
   if (probe.blockCount > 0 && probe.blocksWithKind !== probe.blockCount) {
-    errors.push(`data-block-kind coverage incomplete: ${probe.blocksWithKind}/${probe.blockCount}`);
+    errors.push(`data-block-kind coverage incomplete: ${probe.blocksWithKind}/${probe.blockCount}`)
   }
   if (probe.blockCount > 0 && probe.blocksWithIndex !== probe.blockCount) {
-    errors.push(`data-block-index coverage incomplete: ${probe.blocksWithIndex}/${probe.blockCount}`);
+    errors.push(`data-block-index coverage incomplete: ${probe.blocksWithIndex}/${probe.blockCount}`)
   }
   if (!parseVirtualWindowAttr(probe.virtualWindowAttr)) {
-    errors.push(`Invalid or missing data-virtual-window: ${String(probe.virtualWindowAttr)}`);
+    errors.push(`Invalid or missing data-virtual-window: ${String(probe.virtualWindowAttr)}`)
   }
   if (probe.composingAttr !== 'true' && probe.composingAttr !== 'false') {
-    errors.push(`Invalid data-composing: ${String(probe.composingAttr)}`);
+    errors.push(`Invalid data-composing: ${String(probe.composingAttr)}`)
   }
-  return { ok: errors.length === 0, errors };
+  return { ok: errors.length === 0, errors }
 }
