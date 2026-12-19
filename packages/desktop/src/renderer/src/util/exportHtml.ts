@@ -9,7 +9,7 @@
 // / print. This helper reproduces that desktop-specific behaviour on top of the
 // engine output so the export result stays equivalent to the legacy engine.
 
-import type { Muya } from '@muyajs/core'
+import { getHeadlessMarkdownRenderer } from './headlessMarkdownRenderer'
 import { resolveLocalImageSrc } from './resolveImageSrc'
 import { resolveLocalLinkHref } from './resolveLinkHref'
 import { rewriteAuthorImageSources } from '@shared/pdf/authorImageHtml'
@@ -78,24 +78,23 @@ const rewriteAnchorHrefs = (html: string, baseDir?: string): string =>
  * without table wrappers so `@page` margin boxes and `.mu-page-break` rules work cleanly.
  */
 export const exportStyledHTML = async(
-  muya: Muya | undefined,
+  muya: unknown,
   markdown: string,
   options: ExportStyledHtmlOptions = {}
 ): Promise<string> => {
-  // Keep export-only rendering code behind a desktop-local async boundary.
-  // Rollup can tree-shake the @muyajs/core barrel per chunk, while TypeScript
-  // continues to consume the package's normal public declarations.
-  const { loadMarkdownToHtml } = await import('./exportRenderer')
-  const MarkdownToHtml = await loadMarkdownToHtml()
+  // Route rendering through the engine-agnostic headless export port so M1 can
+  // swap in `@inkiva/inkivaya/headless` without changing export callers.
+  const renderer = getHeadlessMarkdownRenderer()
   const { title = '', toc = '', extraCss = '', dir, printOptimization, baseDir } = options
 
   // Render the engine's full HTML document. We re-extract its <article> body so
   // we can rewrite relative assets and inject the TOC, then re-emit the document shell.
-  const fullDoc = await new MarkdownToHtml(markdown, muya).generate({
+  const fullDoc = await renderer.renderStandaloneDocument(markdown, {
     title,
-    extraCSS: extraCss,
+    extraCss,
     dir,
-    forceOpenCallouts: Boolean(printOptimization)
+    forceOpenCallouts: Boolean(printOptimization),
+    engineContext: muya
   })
 
   const articleMatch = /<article class="markdown-body">([\s\S]*)<\/article>/.exec(fullDoc)

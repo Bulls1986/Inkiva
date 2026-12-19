@@ -91,6 +91,12 @@ const setupEnvironment = (
   const safeMode = !!args['--safe']
   const userDataPath = args['--user-data-dir'] as string | undefined // or undefined (= default user data path)
   const disableSpellcheck = !!args['--disable-spellcheck']
+  const cliKernel = typeof args['--kernel'] === 'string'
+    ? args['--kernel'].trim().toLowerCase()
+    : undefined
+  if (cliKernel === 'muya' || cliKernel === 'inkivaya') {
+    process.env.INKIVA_KERNEL = cliKernel
+  }
 
   const appEnvironment = new AppEnvironment({
     debug,
