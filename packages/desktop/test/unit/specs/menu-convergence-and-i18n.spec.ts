@@ -10,6 +10,8 @@ import zhCNLocale from '../../../static/locales/zh-CN.json'
 
 const desktopRoot = resolve(__dirname, '../../..')
 
+vi.mock('ced', () => ({ default: vi.fn(() => 'UTF-8') }))
+
 let activeLang = 'zh-CN'
 const setMockLanguage = (lang: string): void => {
   activeLang = lang
@@ -35,8 +37,10 @@ describe('PR #471 Menu Convergence, Debug Menu Gating & zh-CN Localization', () 
     process.env = { ...originalEnv }
     vi.restoreAllMocks()
     vi.doUnmock('electron')
+    vi.doUnmock('electron-log')
     vi.doUnmock('main_renderer/i18n')
     vi.doUnmock('main_renderer/config')
+    vi.doUnmock('main_renderer/utils/internalIpc')
     vi.doUnmock('main_renderer/menu/actions/file')
     vi.doUnmock('main_renderer/menu/actions/theme')
     vi.doUnmock('main_renderer/menu/actions/view')
@@ -321,6 +325,8 @@ describe('PR #471 Menu Convergence, Debug Menu Gating & zh-CN Localization', () 
       }
     }))
 
+    const cedMod = await import('ced')
+    expect(vi.isMockFunction(cedMod.default)).toBe(true)
     const { default: AppMenu } = await import('main_renderer/menu')
     const prefs = { getItem: () => 'en', getAll: () => ({}) }
     const keybindings = { getAccelerator: () => null, registerEditorKeyHandlers: vi.fn() }
