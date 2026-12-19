@@ -17,7 +17,7 @@ import {
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { defineStore } from 'pinia'
 import { ElMessageBox } from 'element-plus'
-import { h } from 'vue'
+import { h, markRaw } from 'vue'
 import { usePreferencesStore } from './preferences'
 import { useProjectStore } from './project'
 import { useDocumentIntelligenceStore } from './documentIntelligence'
@@ -356,8 +356,8 @@ export const useEditorStore = defineStore('editor', {
     pinnedTabIds: [],
     closedTabs: [],
     retainedRecoveryTabs: [],
-    listToc: [], // Used for equal check and for searching for the correct github-slug to jump to
-    toc: [],
+    listToc: markRaw([]), // Used for equal check and for searching for the correct github-slug to jump to
+    toc: markRaw([]),
     activeTocSlug: null,
     headingCollapseBySlug: {},
     batchReplaceProtectedTabIds: {},
@@ -603,8 +603,8 @@ export const useEditorStore = defineStore('editor', {
         }, [])
         s.closedTabs = []
         s.retainedRecoveryTabs = []
-        s.listToc = []
-        s.toc = []
+        s.listToc = markRaw([])
+        s.toc = markRaw([])
         s.activeTocSlug = currentFile?.viewportAnchorSlug ?? null
       })
 
@@ -1206,8 +1206,8 @@ export const useEditorStore = defineStore('editor', {
       tab.isSaved = true
 
       if (this.currentFile?.id === tab.id) {
-        this.listToc = []
-        this.toc = []
+        this.listToc = markRaw([])
+        this.toc = markRaw([])
         this.activeTocSlug = null
         bus.emit('file-changed', {
           id: tab.id,
@@ -2580,8 +2580,8 @@ export const useEditorStore = defineStore('editor', {
       }
 
       if (this.tabs.length === 0) {
-        this.listToc = []
-        this.toc = []
+        this.listToc = markRaw([])
+        this.toc = markRaw([])
         this.activeTocSlug = null
       }
 
@@ -2785,8 +2785,8 @@ export const useEditorStore = defineStore('editor', {
       }
 
       if (this.tabs.length === 0) {
-        this.listToc = []
-        this.toc = []
+        this.listToc = markRaw([])
+        this.toc = markRaw([])
         this.activeTocSlug = null
       }
       this.SYNC_TAB_LIFECYCLE()
@@ -3166,8 +3166,8 @@ export const useEditorStore = defineStore('editor', {
       const nextToc = toc ?? []
       if (!force && isSameTocSnapshot(nextToc, this.listToc)) return false
 
-      this.listToc = nextToc
-      this.toc = listToTree<TocItem>(nextToc)
+      this.listToc = markRaw(nextToc)
+      this.toc = markRaw(listToTree<TocItem>(nextToc))
       const slugIndex = getTocSlugIndex(this, this.listToc)
       if (this.activeTocSlug && !slugIndex.has(this.activeTocSlug)) {
         this.activeTocSlug = null

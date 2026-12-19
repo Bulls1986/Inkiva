@@ -117,4 +117,17 @@ describe('editor tab switch protection', () => {
       /const flushActiveEditorForTabSwitch = \(\) =>[\s\S]*?editorStore\.PERSIST_CURSOR\(id, liveCursor\)/
     )
   })
+
+  it('persists collapse only when pathname changes on the same tab id and guards setCursorByOffset rebuilds', () => {
+    const source = readEditor()
+
+    expect(source).toMatch(
+      /watch\(\s*\(\)\s*=>\s*\[currentFile\.value\?\.id,\s*currentFile\.value\?\.pathname\][\s\S]*?if\s*\(!id\s*\|\|\s*id\s*!==\s*prevId\s*\|\|\s*!pathname\s*\|\|\s*pathname\s*===\s*prevPathname\)\s*\{\s*return\s*\}/
+    )
+
+    const setCursorCalls = source.match(/instance\.setCursorByOffset\(/g) ?? []
+    const guardedCalls = source.match(/withDocumentContentSwitch\(\(\)\s*=>\s*instance\.setCursorByOffset\(/g) ?? []
+    expect(setCursorCalls.length).toBeGreaterThan(0)
+    expect(guardedCalls).toHaveLength(setCursorCalls.length)
+  })
 })

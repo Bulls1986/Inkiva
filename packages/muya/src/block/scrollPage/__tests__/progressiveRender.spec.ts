@@ -252,6 +252,31 @@ describe('scrollPage progressive rendering', () => {
         expect(dispose).not.toHaveBeenCalled();
     });
 
+    it('bounds pending detached block batches across rapid document switches', () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const muya = new Muya(host, { markdown: 'doc-1\n' });
+        mountedEditors.push(muya);
+
+        muya.init();
+        const block1 = muya.editor.scrollPage!.firstChild as Parent;
+        const dispose1 = vi.spyOn(block1, 'dispose');
+
+        muya.setContent('doc-2\n');
+        const block2 = muya.editor.scrollPage!.firstChild as Parent;
+        const dispose2 = vi.spyOn(block2, 'dispose');
+        expect(dispose1).not.toHaveBeenCalled();
+
+        muya.setContent('doc-3\n');
+        expect(dispose1).toHaveBeenCalledTimes(1);
+        expect(dispose2).not.toHaveBeenCalled();
+        expect(muya.editor.scrollPage!.getVirtualizationSnapshot().pendingDetachedBlocks).toBe(1);
+
+        muya.setContent('doc-4\n');
+        expect(dispose2).toHaveBeenCalledTimes(1);
+        expect(muya.editor.scrollPage!.getVirtualizationSnapshot().pendingDetachedBlocks).toBe(1);
+    });
+
     it('mounts only the initial block window before completing in the background', async () => {
         const host = document.createElement('div');
         document.body.appendChild(host);

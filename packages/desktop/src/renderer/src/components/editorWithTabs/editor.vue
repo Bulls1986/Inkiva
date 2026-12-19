@@ -2276,11 +2276,10 @@ const persistCollapse = (pathname: string, state: IHeadingCollapseState[]): void
 // first save gives it a path (or a rename/move changes it), attach that state to
 // the file now, while the collapse is still known.
 watch(
-  () => currentFile.value?.pathname,
-  (pathname: string | undefined, previous: string | undefined) => {
-    if (!pathname || pathname === previous) { return }
-    const id = currentFile.value?.id
-    const state = id ? headingCollapseByDocument.get(id) : undefined
+  () => [currentFile.value?.id, currentFile.value?.pathname] as const,
+  ([id, pathname], [prevId, prevPathname]) => {
+    if (!id || id !== prevId || !pathname || pathname === prevPathname) { return }
+    const state = headingCollapseByDocument.get(id)
     if (state && state.length > 0) { persistCollapse(pathname, state) }
   }
 )
@@ -6250,7 +6249,7 @@ const setMarkdownToEditor = (payload: unknown) => {
       if (savedCollapse) {
         editorStore.SET_HEADING_COLLAPSE_STATE(savedCollapse)
         runWhenEditorRenderComplete(id, () => {
-          editor.value?.setHeadingCollapseState(savedCollapse)
+          applyCollapseProgrammatically(savedCollapse)
         })
       }
       const pathname = currentFile.value?.pathname
@@ -6373,17 +6372,17 @@ const handleFileChange = (payload: unknown) => {
       const interactionRevision = getExplicitEditorInteractionRevision()
       runWhenEditorRenderComplete(id, (instance) => {
         if (getExplicitEditorInteractionRevision() === interactionRevision) {
-          if (instance.setCursorByOffset(muyaIndexCursor)) {
+          if (withDocumentContentSwitch(() => instance.setCursorByOffset(muyaIndexCursor))) {
             editorStore.UPDATE_TOC(instance.getTOC(), true)
           }
         }
         if (collapseToRestore) {
-          instance.setHeadingCollapseState(collapseToRestore)
+          applyCollapseProgrammatically(collapseToRestore)
         }
       })
     } else if (collapseToRestore) {
-      runWhenEditorRenderComplete(id, (instance) => {
-        instance.setHeadingCollapseState(collapseToRestore)
+      runWhenEditorRenderComplete(id, () => {
+        applyCollapseProgrammatically(collapseToRestore)
       })
     }
   } else if (typeof newMarkdown === 'string') {
@@ -6446,12 +6445,12 @@ const handleFileChange = (payload: unknown) => {
       // sentinel setContent rebuilds cannot erase collapsed heading keys.
       runWhenEditorRenderComplete(id, (instance) => {
         if (getExplicitEditorInteractionRevision() === interactionRevision) {
-          if (instance.setCursorByOffset(muyaIndexCursor)) {
+          if (withDocumentContentSwitch(() => instance.setCursorByOffset(muyaIndexCursor))) {
             editorStore.UPDATE_TOC(instance.getTOC(), true)
           }
         }
         if (collapseToRestore) {
-          instance.setHeadingCollapseState(collapseToRestore)
+          applyCollapseProgrammatically(collapseToRestore)
         }
       })
     } else if (isBatchReplace) {
@@ -6549,7 +6548,7 @@ const handleFileChange = (payload: unknown) => {
             // (e.g. first interaction after load): fall back to a caret-only
             // remap. The engine runs its own synchronous setContent dance
             // internally, so restore the history after.
-            instance.setCursorByOffset(muyaIndexCursor)
+            withDocumentContentSwitch(() => instance.setCursorByOffset(muyaIndexCursor))
           }
         })
       }
@@ -6573,7 +6572,7 @@ const handleFileChange = (payload: unknown) => {
       if (savedCollapse) {
         editorStore.SET_HEADING_COLLAPSE_STATE(savedCollapse)
         runWhenEditorRenderComplete(id, () => {
-          editor.value?.setHeadingCollapseState(savedCollapse)
+          applyCollapseProgrammatically(savedCollapse)
         })
       } else {
         const pathname = currentFile.value?.pathname

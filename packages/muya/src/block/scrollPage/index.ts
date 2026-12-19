@@ -62,6 +62,9 @@ export const PROGRESSIVE_RENDER_THRESHOLD = 200;
 export const PROGRESSIVE_RENDER_INITIAL_BLOCKS = 32;
 const PROGRESSIVE_RENDER_CHUNK_BUDGET_MS = 8;
 const DETACHED_BLOCK_DISPOSAL_BUDGET_MS = 4;
+// Keep at most one detached tree queued for idle disposal so rapid document
+// switches dispose older detached blocks before they survive into Old Space.
+const MAX_PENDING_DETACHED_BATCHES = 1;
 export const INITIAL_PROGRESSIVE_RENDER_START_DELAY_MS = 100;
 // The progressive tail is idle-scheduled below, so a fixed tab-switch delay
 // only leaves useful work pending long enough to collide with the next action.
@@ -3585,10 +3588,34 @@ export class ScrollPage extends Parent implements IDocumentSurface {
         return detached;
     }
 
+    private _trimDetachedBlockBatches(maxRemaining: number): void {
+        const targetLength = Math.max(0, maxRemaining);
+        while (this._detachedBlockBatches.length - this._detachedBatchIndex > targetLength) {
+            const batch = this._detachedBlockBatches[this._detachedBatchIndex];
+            if (batch) {
+                for (let index = this._detachedBlockIndex; index < batch.length; index += 1)
+                    batch[index]?.dispose();
+                this._detachedBlockBatches[this._detachedBatchIndex] = [];
+            }
+            this._detachedBatchIndex += 1;
+            this._detachedBlockIndex = 0;
+        }
+        if (this._detachedBatchIndex >= this._detachedBlockBatches.length) {
+            this._detachedBlockBatches = [];
+            this._detachedBatchIndex = 0;
+            this._detachedBlockIndex = 0;
+        }
+        else if (this._detachedBatchIndex > 0) {
+            this._detachedBlockBatches.splice(0, this._detachedBatchIndex);
+            this._detachedBatchIndex = 0;
+        }
+    }
+
     private _queueDetachedBlocks(blocks: Parent[]): void {
         if (blocks.length === 0)
             return;
 
+        this._trimDetachedBlockBatches(MAX_PENDING_DETACHED_BATCHES - 1);
         this._detachedBlockBatches.push(blocks);
         this._publishVirtualizationDiagnostics();
         this._scheduleDetachedDisposal();
@@ -3739,8 +3766,16 @@ export class ScrollPage extends Parent implements IDocumentSurface {
             && performance.now() - startedAt < budgetMs
         ) {
             const batch = this._detachedBlockBatches[this._detachedBatchIndex];
-            batch[this._detachedBlockIndex++]?.dispose();
+            const block = batch[this._detachedBlockIndex];
+            if (block) {
+                block.dispose();
+                // Release already-disposed refs so partial drains do not keep
+                // detached trees alive until the entire queue empties.
+                (batch as Array<Parent | undefined>)[this._detachedBlockIndex] = undefined;
+            }
+            this._detachedBlockIndex += 1;
             if (this._detachedBlockIndex >= batch.length) {
+                this._detachedBlockBatches[this._detachedBatchIndex] = [];
                 this._detachedBatchIndex += 1;
                 this._detachedBlockIndex = 0;
             }

@@ -245,5 +245,36 @@ describe('test LinkedList', () => {
             expect(len).toBe(3);
             expect(fakeParent.reduce).not.toHaveBeenCalled();
         });
+
+        it('tracks owners via a private symbol on the node and clears it on remove and clear', () => {
+            const listA = linkedList!;
+            const listB = new LinkedList<IMockNode>();
+            const listC = new LinkedList<IMockNode>();
+            const shared = createLinkedNode();
+            const cleared = createLinkedNode();
+
+            listA.append(shared);
+            expect(Object.getOwnPropertySymbols(shared)).toHaveLength(1);
+            expect(listA.contains(shared)).toBe(true);
+
+            listB.append(shared);
+            expect(listA.contains(shared)).toBe(true);
+            expect(listB.contains(shared)).toBe(true);
+
+            listA.remove(shared);
+            expect(listA.contains(shared)).toBe(false);
+            expect(listB.contains(shared)).toBe(true);
+            expect(Object.getOwnPropertySymbols(shared)).toHaveLength(1);
+
+            listB.remove(shared);
+            expect(listB.contains(shared)).toBe(false);
+            expect(Object.getOwnPropertySymbols(shared)).toHaveLength(0);
+
+            listC.append(cleared);
+            expect(Object.getOwnPropertySymbols(cleared)).toHaveLength(1);
+            listC.clear();
+            expect(listC.contains(cleared)).toBe(false);
+            expect(Object.getOwnPropertySymbols(cleared)).toHaveLength(0);
+        });
     });
 });
