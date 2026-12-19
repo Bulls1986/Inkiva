@@ -24,13 +24,15 @@
       "moveTo": "Move To",
       "rename": "Rename",
       "export": "Export",
+      "exportCenter": "Export…",
       "exportHtml": "Export as HTML",
       "exportPdf": "Export as PDF",
       "exportLongPng": "Export as Long PNG",
-      "quickExportPdf": "Quick Export PDF (Last Settings)",
+      "quickExportPdf": "Quick Export PDF",
       "batchExport": "Batch Export Folder (PDF / HTML)...",
       "exportAgain": "Export Again",
       "import": "Import",
+      "importDocument": "Import Document…",
       "print": "Print",
       "closeTab": "Close Tab",
       "reopenClosedTab": "Reopen Closed Tab",
@@ -42,12 +44,12 @@
       "exportPortableZip": "Portable Archive (.zip)...",
       "bookExport": "Merge & Export Book (PDF / EPUB)…",
       "clipWebPage": "Clip Web Page…",
-      "preflightCheck": "Pre-Publish Preflight Check…",
+      "preflightCheck": "Pre-Publish Check…",
       "encryptDocument": "Encrypt Document…",
       "lockDocument": "Lock Now",
       "changePassword": "Change Document Password…",
       "removeEncryption": "Remove Encryption…",
-      "importTextBundle": "TextBundle / TextPack...",
+      "importTextBundle": "TextBundle / TextPack…",
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
@@ -132,7 +134,7 @@
     "help": {
       "help": "Help",
       "interactiveSandbox": "60s Interactive Sandbox...",
-      "shortcutCheatsheet": "5-Engine Shortcut Cheatsheet...",
+      "shortcutCheatsheet": "Keyboard Shortcuts…",
       "whatsNew": "What's New in This Version...",
       "markdownReference": "Markdown Reference",
       "changelog": "Changelog",
@@ -146,7 +148,7 @@
       "restartToUpdate": "Restart and Update to v{version}…",
       "downloadNewVersion": "Download New Version v{version}…",
       "about": "About",
-      "installCliCommand": "Install 'inkiva' Command in PATH...",
+      "installCliCommand": "Install \"inkiva\" Command Line Tool…",
       "cliRestrictionTitle": "Cannot install CLI from current location",
       "cliDmgMountedDetail": "Inkiva is running from a mounted DMG (/Volumes). Drag Inkiva.app to /Applications first, then reopen it.",
       "cliTranslocationDetail": "Inkiva is running under Gatekeeper App Translocation. Move Inkiva.app to /Applications first, then reopen it.",
@@ -211,8 +213,14 @@
     },
     "theme": {
       "theme": "Theme",
-      "dark": "Dark",
+      "light": "Inkiva Light",
+      "dark": "Inkiva Dark",
+      "paper": "Inkiva Paper",
       "followThemDisabled": "Theme selection disabled when following system theme"
+    },
+    "dock": {
+      "open": "Open…",
+      "clearRecent": "Clear Recent"
     }
   },
   "statusBar": {
@@ -1437,7 +1445,7 @@
       "exportFilePortableZip": "Export as Portable Archive (.zip)",
       "exportFileBook": "Merge & Export Book (PDF / EPUB)…",
       "clipWebPage": "Clip Web Page to Markdown…",
-      "preflightCheck": "Pre-Publish Preflight Check",
+      "preflightCheck": "Pre-Publish Check",
       "encryptDocument": "Encrypt Document…",
       "lockDocument": "Lock Encrypted Document Now",
       "changeDocumentPassword": "Change Document Password…",
@@ -1598,6 +1606,9 @@
     "cli": {
       "install": "Install 'inkiva' Command in PATH",
       "uninstall": "Uninstall 'inkiva' Command from PATH"
+    },
+    "publish": {
+      "openHub": "Publish Blog Draft / Multi-Platform Copy"
     }
   },
   "common": {
@@ -3159,15 +3170,51 @@
       "proArchive": "Typesetting & Archive"
     },
     "formats": {
-      "pdf": { "name": "PDF Document", "desc": "Live layout preview", "action": "Export PDF…" },
-      "html": { "name": "Single-File HTML", "desc": "Offline web & size check", "action": "Export HTML…" },
-      "png": { "name": "Long PNG Image", "desc": "Shareable image & size", "action": "Export Long PNG…" },
-      "batch": { "name": "Batch Export", "desc": "Folder multi-file output", "action": "Start Batch Export…" },
-      "book": { "name": "Book Merge", "desc": "PDF / EPUB eBook", "action": "Build eBook…" },
-      "pandoc": { "name": "Word / ODT", "desc": "Convert via Pandoc", "action": "Export Word / ODT…" },
-      "typst": { "name": "Academic PDF", "desc": "Typeset via Typst", "action": "Export Academic PDF…" },
-      "archive": { "name": "Archive Package", "desc": "ZIP / TextBundle", "action": "Export Archive…" },
-      "print": { "name": "Print", "desc": "System print dialog", "action": "Open System Print…" }
+      "pdf": {
+        "name": "PDF Document",
+        "desc": "Live layout preview",
+        "action": "Export PDF…"
+      },
+      "html": {
+        "name": "Single-File HTML",
+        "desc": "Offline web & size check",
+        "action": "Export HTML…"
+      },
+      "png": {
+        "name": "Long PNG Image",
+        "desc": "Shareable image & size",
+        "action": "Export Long PNG…"
+      },
+      "batch": {
+        "name": "Batch Export",
+        "desc": "Folder multi-file output",
+        "action": "Start Batch Export…"
+      },
+      "book": {
+        "name": "Book Merge",
+        "desc": "PDF / EPUB eBook",
+        "action": "Build eBook…"
+      },
+      "pandoc": {
+        "name": "Word / ODT",
+        "desc": "Convert via Pandoc",
+        "action": "Export Word / ODT…"
+      },
+      "typst": {
+        "name": "Academic PDF",
+        "desc": "Typeset via Typst",
+        "action": "Export Academic PDF…"
+      },
+      "archive": {
+        "name": "Archive Package",
+        "desc": "ZIP / TextBundle",
+        "action": "Export Archive…"
+      },
+      "print": {
+        "name": "Print",
+        "desc": "System print dialog",
+        "action": "Open System Print…"
+      }
     },
     "common": {
       "copyCommand": "Copy Command",

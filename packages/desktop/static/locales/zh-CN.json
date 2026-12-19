@@ -24,34 +24,36 @@
       "moveTo": "移动到",
       "rename": "重命名",
       "export": "导出",
+      "exportCenter": "导出…",
       "exportHtml": "导出为 HTML",
       "exportPdf": "导出为 PDF",
       "exportLongPng": "导出为长图 PNG",
-      "quickExportPdf": "沿用上次设置快速导出 PDF",
+      "quickExportPdf": "快速导出 PDF",
       "batchExport": "同目录批量导出 (PDF / HTML)…",
       "exportAgain": "再次导出",
       "import": "导入",
+      "importDocument": "导入文档…",
       "print": "打印",
       "closeTab": "关闭标签页",
       "reopenClosedTab": "重新打开关闭的标签页",
       "closeWindow": "关闭窗口",
       "quit": "退出",
       "preferences": "偏好设置",
-      "exportDocx": "Word (.docx)...",
-      "exportOdt": "OpenDocument (.odt)...",
-      "exportPortableZip": "便携压缩包 (.zip)...",
+      "exportDocx": "Word (.docx)…",
+      "exportOdt": "OpenDocument (.odt)…",
+      "exportPortableZip": "便携压缩包 (.zip)…",
       "bookExport": "合并导出为单本（PDF / EPUB）…",
       "clipWebPage": "网页剪藏为 Markdown…",
-      "preflightCheck": "发布前体检（Preflight）…",
+      "preflightCheck": "发布前检查…",
       "encryptDocument": "加密锁定此文档…",
       "lockDocument": "立即锁定",
       "changePassword": "修改文档密码…",
       "removeEncryption": "解除加密…",
-      "importTextBundle": "TextBundle / TextPack...",
-      "exportTextBundle": "TextBundle (.textbundle)...",
-      "exportTextPack": "TextPack (.textpack)...",
-      "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "多平台富文本复制 / 推送草稿..."
+      "importTextBundle": "打包文档（TextBundle / TextPack）…",
+      "exportTextBundle": "TextBundle (.textbundle)…",
+      "exportTextPack": "TextPack (.textpack)…",
+      "exportTypstPdf": "PDF (Typst)…",
+      "publishCopyHub": "多平台富文本复制 / 推送草稿…"
     },
     "edit": {
       "edit": "编辑",
@@ -104,12 +106,12 @@
       "codeFences": "代码围栏",
       "quoteBlock": "引用块",
       "alertCallout": "提示块 / 折叠块",
-      "alertNote": "提示块：Note",
-      "alertTip": "提示块：Tip",
-      "alertImportant": "提示块：Important",
-      "alertWarning": "提示块：Warning",
-      "alertCaution": "提示块：Caution",
-      "calloutTip": "可折叠 Callout",
+      "alertNote": "说明（Note）",
+      "alertTip": "技巧（Tip）",
+      "alertImportant": "重要（Important）",
+      "alertWarning": "警告（Warning）",
+      "alertCaution": "注意（Caution）",
+      "calloutTip": "可折叠提示块",
       "mathBlock": "数学块",
       "htmlBlock": "HTML 块",
       "orderedList": "有序列表",
@@ -131,9 +133,9 @@
     },
     "help": {
       "help": "帮助",
-      "interactiveSandbox": "交互式功能体验...",
-      "shortcutCheatsheet": "5 大引擎与快捷键速查卡...",
-      "whatsNew": "本版新特性...",
+      "interactiveSandbox": "交互式功能体验…",
+      "shortcutCheatsheet": "快捷键…",
+      "whatsNew": "本版新特性…",
       "markdownReference": "Markdown 参考",
       "changelog": "更新日志",
       "reportBug": "报告错误",
@@ -146,7 +148,7 @@
       "restartToUpdate": "重启并更新到 v{version}…",
       "downloadNewVersion": "下载新版本 v{version}…",
       "about": "关于",
-      "installCliCommand": "安装 \"inkiva\" 命令到 PATH...",
+      "installCliCommand": "安装命令行工具（inkiva）…",
       "cliRestrictionTitle": "无法从当前位置安装命令行工具",
       "cliDmgMountedDetail": "Inkiva 正在挂载的 DMG 磁盘映像中运行。请先将 Inkiva.app 拖入「应用程序」(/Applications) 文件夹后再重新打开。",
       "cliTranslocationDetail": "Inkiva 正在系统 Gatekeeper 隔离路径下运行。请先将 Inkiva.app 拖入「应用程序」(/Applications) 文件夹后再重新打开。",
@@ -181,6 +183,7 @@
       "unfoldAll": "全部展开",
       "navigateBack": "后退到上一位置",
       "navigateForward": "前进到下一位置",
+      "splitEditor": "分屏编辑",
       "commandPalette": "命令面板",
       "sourceCodeMode": "源码模式",
       "typewriterMode": "打字机模式",
@@ -210,8 +213,14 @@
     },
     "theme": {
       "theme": "主题",
+      "light": "浅色",
       "dark": "深色",
+      "paper": "纸感",
       "followThemDisabled": "跟随系统主题时无法选择主题"
+    },
+    "dock": {
+      "open": "打开…",
+      "clearRecent": "清除最近使用"
     }
   },
   "statusBar": {
@@ -1599,6 +1608,9 @@
     "cli": {
       "install": "安装 'inkiva' 命令到 PATH",
       "uninstall": "从 PATH 卸载 'inkiva' 命令"
+    },
+    "publish": {
+      "openHub": "推送博客草稿 / 多平台发布"
     }
   },
   "common": {
@@ -3160,15 +3172,51 @@
       "proArchive": "专业排版与归档"
     },
     "formats": {
-      "pdf": { "name": "PDF 文档", "desc": "实时排版预览", "action": "导出 PDF…" },
-      "html": { "name": "单文件 HTML", "desc": "离线网页与体积探测", "action": "导出 HTML…" },
-      "png": { "name": "长图 PNG", "desc": "分享长图与尺寸估算", "action": "导出长图 PNG…" },
-      "batch": { "name": "批量导出", "desc": "文件夹多篇输出", "action": "开始批量导出…" },
-      "book": { "name": "多文档合书", "desc": "PDF / EPUB 电子书", "action": "合成电子书…" },
-      "pandoc": { "name": "Word / ODT", "desc": "通过 Pandoc 转换", "action": "导出 Word / ODT…" },
-      "typst": { "name": "学术排版 PDF", "desc": "通过 Typst 引擎", "action": "导出学术 PDF…" },
-      "archive": { "name": "归档包", "desc": "ZIP / TextBundle", "action": "导出归档包…" },
-      "print": { "name": "打印", "desc": "调用系统打印", "action": "打开系统打印…" }
+      "pdf": {
+        "name": "PDF 文档",
+        "desc": "实时排版预览",
+        "action": "导出 PDF…"
+      },
+      "html": {
+        "name": "单文件 HTML",
+        "desc": "离线网页与体积探测",
+        "action": "导出 HTML…"
+      },
+      "png": {
+        "name": "长图 PNG",
+        "desc": "分享长图与尺寸估算",
+        "action": "导出长图 PNG…"
+      },
+      "batch": {
+        "name": "批量导出",
+        "desc": "文件夹多篇输出",
+        "action": "开始批量导出…"
+      },
+      "book": {
+        "name": "多文档合书",
+        "desc": "PDF / EPUB 电子书",
+        "action": "合成电子书…"
+      },
+      "pandoc": {
+        "name": "Word / ODT",
+        "desc": "通过 Pandoc 转换",
+        "action": "导出 Word / ODT…"
+      },
+      "typst": {
+        "name": "学术排版 PDF",
+        "desc": "通过 Typst 引擎",
+        "action": "导出学术 PDF…"
+      },
+      "archive": {
+        "name": "归档包",
+        "desc": "ZIP / TextBundle",
+        "action": "导出归档包…"
+      },
+      "print": {
+        "name": "打印",
+        "desc": "调用系统打印",
+        "action": "打开系统打印…"
+      }
     },
     "common": {
       "copyCommand": "复制命令",

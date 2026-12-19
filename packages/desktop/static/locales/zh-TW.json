@@ -43,7 +43,9 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "多平台富文本複製 / 推送草稿..."
+      "publishCopyHub": "多平台富文本複製 / 推送草稿...",
+      "exportCenter": "匯出…",
+      "importDocument": "匯入文件…"
     },
     "edit": {
       "edit": "編輯",
@@ -141,7 +143,8 @@
       "toggleTableOfContents": "切換目錄",
       "reloadImages": "重新載入圖片",
       "showDeveloperTools": "顯示開發者工具",
-      "reloadWindow": "重新載入視窗"
+      "reloadWindow": "重新載入視窗",
+      "splitEditor": "分割編輯"
     },
     "format": {
       "format": "格式",
@@ -160,8 +163,14 @@
     },
     "theme": {
       "theme": "主題(&T)",
+      "light": "淺色",
       "dark": "深色",
+      "paper": "紙感",
       "followThemDisabled": "跟隨系統主題時無法選擇主題"
+    },
+    "dock": {
+      "open": "開啟…",
+      "clearRecent": "清除最近使用"
     }
   },
   "titlebar": {
@@ -1116,6 +1125,9 @@
     },
     "spellchecker": {
       "switchLanguage": "切換語言"
+    },
+    "publish": {
+      "openHub": "推送部落格草稿 / 多平台發佈"
     }
   },
   "common": {

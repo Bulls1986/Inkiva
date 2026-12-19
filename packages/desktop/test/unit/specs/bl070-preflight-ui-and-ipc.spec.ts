@@ -95,7 +95,7 @@ describe('BL-070 Preflight Store, Drawer UI, IPC & 10-Language Contracts', () =>
     expect(drawerVue).toContain('preflight-drawer')
     expect(drawerVue).not.toMatch(/[\u4e00-\u9fff]/)
     expect(appVue).toContain('<preflight-drawer v-if=')
-    expect(fileTemplate).toContain('preflightCheckMenuItem')
+    expect(fileTemplate).not.toContain('preflightCheckMenuItem')
     expect(commandsIndex).toContain('file.preflight-check')
 
     const en = JSON.parse(readDesktop('static/locales/en.json'))

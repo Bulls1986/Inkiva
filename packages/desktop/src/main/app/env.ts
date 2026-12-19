@@ -1,5 +1,12 @@
+import { app } from 'electron'
 import AppPaths, { ensureAppDirectoriesSync } from './paths'
 import { patchEnvPath } from './envPath'
+
+const hasExplicitDebugFlag = (value: string | undefined): boolean => {
+  if (!value) return false
+  const normalized = value.trim().toLowerCase()
+  return !['', '0', 'false', 'no', 'off'].includes(normalized)
+}
 
 let envId = 0
 
@@ -68,12 +75,18 @@ export class AppEnvironment {
  *
  * @param args The parsed application arguments (an `arg.Result`-shaped object).
  */
-const setupEnvironment = (args: Record<string, unknown>): AppEnvironment => {
+const setupEnvironment = (
+  args: Record<string, unknown>,
+  options: { isPackaged?: boolean } = {}
+): AppEnvironment => {
   patchEnvPath()
 
-  const isDevMode = process.env.NODE_ENV !== 'production'
+  const isPackaged = options.isPackaged ?? Boolean(app?.isPackaged)
+  const isDevMode = !isPackaged && process.env.NODE_ENV !== 'production'
   const debug =
-    !!args['--debug'] || !!process.env.INKIVA_DEBUG || process.env.NODE_ENV !== 'production'
+    !!args['--debug'] ||
+    hasExplicitDebugFlag(process.env.INKIVA_DEBUG) ||
+    !isPackaged
   const verbose = (args['--verbose'] as number | undefined) || 0
   const safeMode = !!args['--safe']
   const userDataPath = args['--user-data-dir'] as string | undefined // or undefined (= default user data path)

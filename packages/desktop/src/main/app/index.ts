@@ -32,7 +32,7 @@ import { normalizeMarkdownPath } from '../filesystem/markdown'
 import { registerKeyboardListeners } from '../keyboard'
 import { normalizeShortcutStyle } from '../keyboard/shortcutStyles'
 import { selectTheme } from '../menu/actions/theme'
-import { dockMenu } from '../menu/templates'
+import { createDockMenu } from '../menu/templates'
 import registerSpellcheckerListeners from '../spellchecker'
 import { closeImagePathWatchers } from '../utils/imagePathAutoComplement'
 import { disposeGitReadOnlyService } from '../ipc/git'
@@ -496,7 +496,7 @@ class App {
     }
 
     if (isOsx) {
-      app.dock?.setMenu(dockMenu)
+      app.dock?.setMenu(createDockMenu())
     } else if (isWindows) {
       app.setJumpList([
         {

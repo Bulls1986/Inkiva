@@ -1109,7 +1109,7 @@ onMounted(async () => {
   })
   commandCenterStore.REGISTER_COMMAND({
     id: 'publish.open-hub',
-    description: t('publishCopy.dialogTitle'),
+    description: t('commands.publish.openHub'),
     execute: async () => {
       publishCopyStore.openDialog()
     }

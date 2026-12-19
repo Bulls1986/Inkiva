@@ -403,8 +403,9 @@ describe('BL-073 Typst CLI integration, transpiler & PDF export', () => {
     const { default: buildFileMenu } = await import('main_renderer/menu/templates/file')
     const fileMenu = buildFileMenu({ getAccelerator: () => null } as never, { getAll: () => ({ autoSave: false }) } as never, [])
     const fileSub = (fileMenu.submenu as MenuItemConstructorOptions[]) ?? []
-    const exportEntry = fileSub.find((item) => Array.isArray(item.submenu) && item.submenu.some((sub) => sub.id === 'exportTypstPdfMenuItem'))
+    const exportEntry = fileSub.find((item) => Array.isArray(item.submenu) && item.submenu.some((sub) => sub.id === 'exportCenterMenuItem'))
     expect(exportEntry).toBeTruthy()
+    expect((exportEntry!.submenu as MenuItemConstructorOptions[]).some((sub) => sub.id === 'exportTypstPdfMenuItem')).toBe(false)
 
     const { default: commands, getCommandsWithDescriptions } = await import('@/commands')
     await getCommandsWithDescriptions()
