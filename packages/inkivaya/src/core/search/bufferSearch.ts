@@ -1,0 +1,401 @@
+import { type ImmutableDocumentSnapshot, type PieceTreeNode } from '../buffer/pieceTree'
+import { measureUtf8Range, sharedTextEncoder } from '../buffer/utf8'
+
+export interface BufferSearchOptions {
+  readonly query: string
+  readonly caseSensitive?: boolean
+  readonly wholeWord?: boolean
+  readonly maxHits?: number
+  readonly priorityByteRange?: readonly [start: number, end: number]
+}
+
+export interface SearchHit {
+  readonly byteStart: number
+  readonly byteEnd: number
+  readonly utf16Start: number
+  readonly utf16End: number
+  readonly blockIndex: number
+}
+
+export interface BufferSearchScanner {
+  step(budgetMs: number): { hits: SearchHit[]; done: boolean; totalMatched: number }
+  cancel(): void
+}
+
+export interface BufferSearchEngine {
+  searchImmediate(snapshot: ImmutableDocumentSnapshot, opts: BufferSearchOptions): SearchHit[]
+  createScanner(snapshot: ImmutableDocumentSnapshot, opts: BufferSearchOptions): BufferSearchScanner
+}
+
+function toAsciiLower(b: number): number {
+  return b >= 0x41 && b <= 0x5a ? b + 32 : b
+}
+
+function isWordByte(b: number): boolean {
+  return (
+    (b >= 0x30 && b <= 0x39) ||
+    (b >= 0x41 && b <= 0x5a) ||
+    (b >= 0x61 && b <= 0x7a) ||
+    b === 0x5f
+  )
+}
+
+function collectChunksInOrder(
+  node: PieceTreeNode,
+  origBuf: Uint8Array,
+  addBuf: Uint8Array,
+  out: Array<{ buf: Uint8Array; start: number; end: number; docStart: number }>,
+  docStartRef: { val: number }
+): void {
+  if (node.isLeaf) {
+    const leaf = node as unknown as {
+      count: number
+      bufferIds: Uint8Array
+      starts: Uint32Array
+      lengths: Uint32Array
+    }
+    for (let i = 0; i < leaf.count; i++) {
+      const len = leaf.lengths[i]
+      if (len === 0) continue
+      const buf = leaf.bufferIds[i] === 0 ? origBuf : addBuf
+      const start = leaf.starts[i]
+      out.push({ buf, start, end: start + len, docStart: docStartRef.val })
+      docStartRef.val += len
+    }
+    return
+  }
+  const internal = node as unknown as { count: number; children: PieceTreeNode[] }
+  for (let i = 0; i < internal.count; i++) {
+    collectChunksInOrder(internal.children[i], origBuf, addBuf, out, docStartRef)
+  }
+}
+
+interface SearchState {
+  readonly chunks: Array<{ buf: Uint8Array; start: number; end: number; docStart: number }>
+  readonly pattern: Uint8Array
+  readonly patternUtf16: number
+  readonly caseSensitive: boolean
+  readonly wholeWord: boolean
+  readonly maxHits: number
+  readonly skipTable: Uint16Array
+  chunkIdx: number
+  cursorInChunk: number
+  overlap: Uint8Array
+  overlapLen: number
+  overlapDocStart: number
+  runningUtf16: number
+  runningLine: number
+  totalMatched: number
+  done: boolean
+  cancelled: boolean
+}
+
+function buildSkipTable(pattern: Uint8Array, caseSensitive: boolean): Uint16Array {
+  const len = pattern.byteLength
+  const table = new Uint16Array(256)
+  table.fill(len)
+  for (let i = 0; i < len - 1; i++) {
+    const b = caseSensitive ? pattern[i] : toAsciiLower(pattern[i])
+    table[b] = len - 1 - i
+  }
+  return table
+}
+
+function createSearchState(
+  snapshot: ImmutableDocumentSnapshot,
+  opts: BufferSearchOptions
+): SearchState {
+  const caseSensitive = opts.caseSensitive ?? true
+  const rawPattern = sharedTextEncoder.encode(opts.query)
+  const pattern = caseSensitive
+    ? rawPattern
+    : rawPattern.map((b) => toAsciiLower(b))
+  const chunks: Array<{ buf: Uint8Array; start: number; end: number; docStart: number }> = []
+  collectChunksInOrder(snapshot.rootRef, snapshot.originalBuf, snapshot.addBuf, chunks, { val: 0 })
+
+  const patLen = pattern.byteLength
+  const mScratch = new Uint32Array(2)
+  const patternUtf16 = measureUtf8Range(pattern, 0, patLen, mScratch)[0]
+
+  return {
+    chunks,
+    pattern,
+    patternUtf16,
+    caseSensitive,
+    wholeWord: opts.wholeWord ?? false,
+    maxHits: opts.maxHits ?? Infinity,
+    skipTable: patLen > 0 ? buildSkipTable(pattern, caseSensitive) : new Uint16Array(256),
+    chunkIdx: 0,
+    cursorInChunk: 0,
+    overlap: new Uint8Array(Math.max(0, patLen - 1)),
+    overlapLen: 0,
+    overlapDocStart: 0,
+    runningUtf16: 0,
+    runningLine: 0,
+    totalMatched: 0,
+    done: patLen === 0 || chunks.length === 0 || (opts.maxHits ?? Infinity) <= 0,
+    cancelled: false
+  }
+}
+
+function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
+  const hits: SearchHit[] = []
+  if (state.done || state.cancelled) return hits
+
+  const pat = state.pattern
+  const patLen = pat.byteLength
+  const firstByte = pat[0]
+  const lastByte = pat[patLen - 1]
+  const skip = state.skipTable
+  const cs = state.caseSensitive
+  const mScratch = new Uint32Array(2)
+
+  while (state.chunkIdx < state.chunks.length) {
+    const chunk = state.chunks[state.chunkIdx]
+    const buf = chunk.buf
+    const cStart = chunk.start
+    const cEnd = chunk.end
+    const cLen = cEnd - cStart
+
+    // 1. Check matches spanning the previous overlap tail + start of this chunk
+    if (state.cursorInChunk === 0 && state.overlapLen > 0) {
+      const ovLen = state.overlapLen
+      const needFromChunk = patLen - 1
+      const bridgeLen = ovLen + Math.min(cLen, needFromChunk)
+      if (bridgeLen >= patLen) {
+        const bridge = new Uint8Array(bridgeLen)
+        bridge.set(state.overlap.subarray(0, ovLen), 0)
+        bridge.set(buf.subarray(cStart, cStart + Math.min(cLen, needFromChunk)), ovLen)
+        for (let b = 0; b + patLen <= bridgeLen && b < ovLen; b++) {
+          let matched = true
+          for (let j = 0; j < patLen; j++) {
+            const val = cs ? bridge[b + j] : toAsciiLower(bridge[b + j])
+            if (val !== pat[j]) {
+              matched = false
+              break
+            }
+          }
+          if (matched) {
+            const byteStart = state.overlapDocStart + b
+            const byteEnd = byteStart + patLen
+            // Back-adjust utf16/line from chunk start using overlap slice
+            const tailUtf16 = measureUtf8Range(state.overlap, b, ovLen, mScratch)
+            const utf16Start = state.runningUtf16 - tailUtf16[0]
+            const blockIndex = state.runningLine - tailUtf16[1]
+            hits.push({
+              byteStart,
+              byteEnd,
+              utf16Start,
+              utf16End: utf16Start + state.patternUtf16,
+              blockIndex
+            })
+            state.totalMatched++
+            if (state.totalMatched >= state.maxHits) {
+              state.done = true
+              return hits
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Fast inner scan inside the contiguous chunk slice
+    let pos = state.cursorInChunk
+    let utf16 = state.runningUtf16
+    let line = state.runningLine
+    let countedPos = pos
+
+    const advanceCountersTo = (targetRel: number): void => {
+      if (targetRel <= countedPos) return
+      const absStart = cStart + countedPos
+      const absEnd = cStart + targetRel
+      let i = absStart
+      while (i < absEnd) {
+        const byte = buf[i]
+        if (byte < 0x80) {
+          utf16++
+          if (byte === 0x0a) line++
+          i++
+        } else if (byte < 0xe0) {
+          utf16++
+          i += 2
+        } else if (byte < 0xf0) {
+          utf16++
+          i += 3
+        } else {
+          utf16 += 2
+          i += 4
+        }
+      }
+      countedPos = targetRel
+    }
+
+    if (cs) {
+      // V8 native SIMD Uint8Array.indexOf fast path for case-sensitive exact UTF-8 match
+      while (pos + patLen <= cLen) {
+        const foundAbs = buf.indexOf(firstByte, cStart + pos)
+        if (foundAbs === -1 || foundAbs - cStart + patLen > cLen) break
+        const rel = foundAbs - cStart
+        let matched = true
+        for (let j = 1; j < patLen; j++) {
+          if (buf[foundAbs + j] !== pat[j]) {
+            matched = false
+            break
+          }
+        }
+        if (matched) {
+          const okWord =
+            !state.wholeWord ||
+            ((foundAbs === cStart || !isWordByte(buf[foundAbs - 1])) &&
+              (foundAbs + patLen === cEnd || !isWordByte(buf[foundAbs + patLen])))
+          if (okWord) {
+            advanceCountersTo(rel)
+            const byteStart = chunk.docStart + rel
+            hits.push({
+              byteStart,
+              byteEnd: byteStart + patLen,
+              utf16Start: utf16,
+              utf16End: utf16 + state.patternUtf16,
+              blockIndex: line
+            })
+            state.totalMatched++
+            if (state.totalMatched >= state.maxHits) {
+              state.cursorInChunk = rel + patLen
+              state.runningUtf16 = utf16
+              state.runningLine = line
+              advanceCountersTo(Math.min(cLen, rel + patLen))
+              state.runningUtf16 = utf16
+              state.runningLine = line
+              state.done = true
+              return hits
+            }
+          }
+          pos = rel + patLen
+        } else {
+          pos = rel + 1
+        }
+        if (deadline !== Infinity && performance.now() >= deadline) {
+          advanceCountersTo(pos)
+          state.cursorInChunk = pos
+          state.runningUtf16 = utf16
+          state.runningLine = line
+          return hits
+        }
+      }
+    } else {
+      // Boyer-Moore-Horspool ASCII case-insensitive fast loop
+      while (pos + patLen <= cLen) {
+        const abs = cStart + pos
+        if (toAsciiLower(buf[abs + patLen - 1]) === lastByte) {
+          let matched = true
+          for (let j = 0; j < patLen - 1; j++) {
+            if (toAsciiLower(buf[abs + j]) !== pat[j]) {
+              matched = false
+              break
+            }
+          }
+          if (matched) {
+            const okWord =
+              !state.wholeWord ||
+              ((abs === cStart || !isWordByte(buf[abs - 1])) &&
+                (abs + patLen === cEnd || !isWordByte(buf[abs + patLen])))
+            if (okWord) {
+              advanceCountersTo(pos)
+              const byteStart = chunk.docStart + pos
+              hits.push({
+                byteStart,
+                byteEnd: byteStart + patLen,
+                utf16Start: utf16,
+                utf16End: utf16 + state.patternUtf16,
+                blockIndex: line
+              })
+              state.totalMatched++
+              if (state.totalMatched >= state.maxHits) {
+                advanceCountersTo(Math.min(cLen, pos + patLen))
+                state.cursorInChunk = pos + patLen
+                state.runningUtf16 = utf16
+                state.runningLine = line
+                state.done = true
+                return hits
+              }
+            }
+            pos += patLen
+            continue
+          }
+        }
+        pos += skip[toAsciiLower(buf[abs + patLen - 1])]
+        if (deadline !== Infinity && (pos & 0x3fff) === 0 && performance.now() >= deadline) {
+          advanceCountersTo(pos)
+          state.cursorInChunk = pos
+          state.runningUtf16 = utf16
+          state.runningLine = line
+          return hits
+        }
+      }
+    }
+
+    // Advance counters to end of chunk and save tail overlap for cross-chunk matches
+    advanceCountersTo(cLen)
+    const keepLen = Math.min(patLen - 1, cLen)
+    if (keepLen > 0) {
+      if (keepLen < patLen - 1 && state.overlapLen > 0) {
+        const combined = new Uint8Array(Math.min(patLen - 1, state.overlapLen + keepLen))
+        const fromOld = combined.byteLength - keepLen
+        combined.set(state.overlap.subarray(state.overlapLen - fromOld, state.overlapLen), 0)
+        combined.set(buf.subarray(cEnd - keepLen, cEnd), fromOld)
+        state.overlap.set(combined, 0)
+        state.overlapLen = combined.byteLength
+        state.overlapDocStart = chunk.docStart + cLen - state.overlapLen
+      } else {
+        state.overlap.set(buf.subarray(cEnd - keepLen, cEnd), 0)
+        state.overlapLen = keepLen
+        state.overlapDocStart = chunk.docStart + cLen - keepLen
+      }
+    }
+
+    state.chunkIdx++
+    state.cursorInChunk = 0
+    state.runningUtf16 = utf16
+    state.runningLine = line
+  }
+
+  state.done = true
+  return hits
+}
+
+export class ContiguousBufferSearch implements BufferSearchEngine {
+  searchImmediate(snapshot: ImmutableDocumentSnapshot, opts: BufferSearchOptions): SearchHit[] {
+    const state = createSearchState(snapshot, opts)
+    const hits = stepSearchState(state, Infinity)
+    if (opts.priorityByteRange && hits.length > 1) {
+      const [pStart, pEnd] = opts.priorityByteRange
+      hits.sort((a, b) => {
+        const aIn = a.byteStart >= pStart && a.byteStart <= pEnd ? 0 : 1
+        const bIn = b.byteStart >= pStart && b.byteStart <= pEnd ? 0 : 1
+        return aIn !== bIn ? aIn - bIn : a.byteStart - b.byteStart
+      })
+    }
+    return hits
+  }
+
+  createScanner(
+    snapshot: ImmutableDocumentSnapshot,
+    opts: BufferSearchOptions
+  ): BufferSearchScanner {
+    const state = createSearchState(snapshot, opts)
+    return {
+      step(budgetMs: number) {
+        const hits = stepSearchState(state, performance.now() + budgetMs)
+        return {
+          hits,
+          done: state.done || state.cancelled,
+          totalMatched: state.totalMatched
+        }
+      },
+      cancel() {
+        state.cancelled = true
+        state.done = true
+      }
+    }
+  }
+}

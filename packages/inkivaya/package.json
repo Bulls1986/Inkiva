@@ -1,0 +1,17 @@
+{
+  "name": "@inkiva/inkivaya",
+  "version": "0.1.0",
+  "description": "Zero-dependency high-performance Markdown engine core for Inkiva (PieceTree, BlockIndexTree, FlatTokens, Fenwick, BufferSearch, Transaction, Snapshot, ViewportDomPool, PatchRenderer)",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./headless": "./src/headless.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
