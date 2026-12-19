@@ -1,10 +1,29 @@
 # Export a document
 
-Inkiva can export the current Markdown document as a PDF or HTML file, or send it to the system print dialog. Open **File → Export** and choose the output format.
+Inkiva brings all document exports into a single **Export Center** (**File → Export → Export…**). You can also run **File → Export → Quick Export PDF** or **Export Again** directly without opening the modal, or choose **File → Print** to open the native system print dialog directly using your saved export preferences.
+
+The **File → Export** submenu is intentionally streamlined to 3 items (**Export…**, **Quick Export PDF**, and **Export Again**), while **File → Import** is converged into a matching 3-item submenu (**Import Document…**, **TextBundle / TextPack…**, and **Clip Web Page…**).
+
+## Unified Export Center (6×3 matrix)
+
+The Export Center uses a **6 formats × 3 scopes** orthogonal matrix so you can combine format and scope from one place:
+
+| Format | Supported scopes | Notes |
+| --- | --- | --- |
+| **PDF Document** (`.pdf`) | Current Doc, Batch Export, Merge Book | Under **Current Doc**, switch inline between **Standard (Live Preview)** and **Typst Typeset** (`INKIVA_TYPST`). |
+| **Web HTML** (`.html`) | Current Doc, Batch Export | Self-contained offline single-file HTML by default with live size estimation. |
+| **Long PNG Image** (`.png`) | Current Doc | Shareable vertical long image with size check. |
+| **EPUB eBook** (`.epub`) | Merge Book (auto-preselects active doc) | Single-document EPUB works without opening a folder by automatically preselecting the current document; converts via local `pandoc` (`INKIVA_PANDOC`). |
+| **Word / ODT** (`.docx · .odt`) | Current Doc | Converts via local `pandoc` (`INKIVA_PANDOC`) with inline setup guidance when missing. |
+| **Archive Package** (`.zip · TextBundle`) | Current Doc | Zero-dependency Portable ZIP, `.textbundle`, or `.textpack` archive. |
+
+- **Deadlock-free scope transitions**: Selecting a format whose current scope is unavailable automatically falls back to a supported scope with a brief footer notice; unsupported scope buttons display `aria-disabled` with a tooltip explaining why.
+- **Background execution & race protection**: Exports continue in a lightweight background toast after closing the modal. Switching away from **PDF × Current Doc × Standard** immediately cancels in-flight preview requests and debounce timers, and switching back reuses cached previews when settings have not changed.
+- **Native print bypass**: **File → Print** opens the system print dialog directly with your saved export settings without popping up the Export Center.
 
 ![Windows v0.8.0 PDF Export Options dialog showing the live page preview alongside the five settings tabs (Page, Style, Theme, Header & Footer, Table of Contents), keep-together toggle, and Quick Export PDF action](../assets/inkiva-export.png)
 
-The dialog opens directly on the **Page** tab across five settings tabs (**Page**, **Style**, **Theme**, **Header & Footer**, and **Table of Contents**) alongside a live paginated PDF preview pane. You can keep code blocks and short tables together across page breaks, insert header/footer variable chips, inspect and locate any missing images reported before export, or use **Quick Export PDF** to reuse your last verified layout settings before committing the output file through the save dialog.
+Inside **PDF Document → Current Doc → Standard (Live Preview)**, the pane opens directly on the **Page** tab across five settings tabs (**Page**, **Style**, **Theme**, **Header & Footer**, and **Table of Contents**) alongside a live paginated PDF preview pane. You can keep code blocks and short tables together across page breaks, insert header/footer variable chips, inspect and locate any missing images reported before export, or use **Quick Export PDF** to reuse your last verified layout settings before committing the output file through the save dialog.
 
 ## Paginated PDF preview and saving
 
@@ -56,7 +75,7 @@ Use **Paragraph → Insert Page Break** or type `/pagebreak` in an empty paragra
 
 ## Document import and Pandoc
 
-Choose **File → Import** to bring external documents into Inkiva. Built-in importers handle HTML, plain text, and TextBundle files natively; additional formats such as `.docx`, `.epub`, `.tex`, and `.rst` use Pandoc when installed. If Pandoc is not found on your system, the import dialog displays Pandoc setup guidance without modifying existing files.
+Choose **File → Import → Import Document…** (or **TextBundle / TextPack…** / **Clip Web Page…**) to bring external documents into Inkiva. Built-in importers handle HTML, plain text, and TextBundle files natively; additional formats such as `.docx`, `.epub`, `.tex`, and `.rst` use Pandoc when installed. If Pandoc is not found on your system, the import dialog displays Pandoc setup guidance without modifying existing files.
 
 ## Missing images in PDF export
 
@@ -92,7 +111,7 @@ There are two paths for the setting: a new export from **File → Export → PDF
 
 ## Batch export a folder
 
-**File → Batch Export Folder (PDF / HTML)…** exports every Markdown file in a folder in one run:
+In the Export Center, select **PDF Document** or **Web HTML** and switch Scope to **Batch Export** (also reachable via the command palette) to export every Markdown file in a folder in one run:
 
 - **Source folder**: pre-filled with the folder you currently have open; **Choose Folder...** picks another one. The scan is top-level only (not recursive) and covers `.md` / `.markdown` files, listed by name.
 - **Selection**: keep the listed files or adjust the export scope with **Select All** / **Invert**.
@@ -107,16 +126,16 @@ Evaluating Inkiva's paginated PDF preview, automatic page numbers, or self-conta
 
 ## Pandoc DOCX / ODT, Typst PDF & Portable ZIP (`BL-014`, `BL-073`)
 
-Open **File → Export** or use the command palette export entries (`file.export-file-docx`, `file.export-file-odt`, `file.export-file-typst-pdf`, `file.export-file-portable-zip`, `file.export-file-book`):
+In the Export Center (**File → Export → Export…**) or via the command palette (`file.export-file-docx`, `file.export-file-odt`, `file.export-file-typst-pdf`, `file.export-file-portable-zip`, `file.export-file-book`):
 
-- **Pandoc DOCX / ODT / EPUB 3 / PPTX**: Reuses your local `pandoc` binary (`INKIVA_PANDOC`). Missing `pandoc` displays an explicit setup notice.
-- **Typst PDF (`BL-073`)**: Preview and export PDFs via local `typst` CLI (`INKIVA_TYPST`), with fallback guidance when the CLI is absent.
-- **Portable ZIP**: Zero-dependency archive bundling the Markdown document and its relative `.assets` resources.
+- **Word / ODT (Pandoc)**: Reuses your local `pandoc` binary (`INKIVA_PANDOC`). Missing `pandoc` displays inline setup guidance directly inside the pane (no nested dialogs).
+- **Typst PDF (`BL-073`)**: Select **PDF Document → Current Doc → Typst Typeset** to preview and export PDFs via local `typst` CLI (`INKIVA_TYPST`), with inline setup guidance when the CLI is absent.
+- **Archive Package (Portable ZIP / TextBundle / TextPack)**: Zero-dependency archive bundling the Markdown document and its relative `.assets` resources, or open-standard `.textbundle` / `.textpack` packages.
 
-## Multi-document book merge (PDF / EPUB 3) & TextBundle / TextPack (`BL-064`, `BL-077`)
+## Book Merge (PDF / EPUB 3) & Single-Doc EPUB (`BL-064`, `BL-077`)
 
-- **Book Merge (`BL-064`)**: Combine multiple chapters in order into a single PDF or EPUB 3 book.
-- **TextBundle v2 / TextPack (`BL-077`)**: Import and export open-standard `.textbundle` / `.textpack` packages.
+- **EPUB eBook & Book Merge (`BL-064`)**: Combine multiple chapters in order into a single PDF or EPUB 3 book via **Scope: Merge Book**. When no folder is open, choosing **EPUB eBook** automatically injects and preselects the active document so single-document EPUB export works in one step.
+- **TextBundle v2 / TextPack (`BL-077`)**: Export via **Archive Package** and import via **File → Import → TextBundle / TextPack…**.
 
 ## Interactive single-file docs, speaker PPTX & Print Tweaker (`BL-095`, `BL-098`, `BL-108`–`109`)
 

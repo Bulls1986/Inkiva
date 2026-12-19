@@ -88,13 +88,14 @@ test('fails clearly when GitHub has no published release', () => {
   )
 })
 
-test('deploy gate requires stable release >= REQUIRED_STABLE_RELEASE (0.15.0)', () => {
-  assert.equal(REQUIRED_STABLE_RELEASE, '0.15.0')
+test('deploy gate requires stable release >= REQUIRED_STABLE_RELEASE (0.15.1)', () => {
+  assert.equal(REQUIRED_STABLE_RELEASE, '0.15.1')
   assert.equal(isDeployReleaseReady('v0.12.0'), false)
   assert.equal(isDeployReleaseReady('v0.13.0-beta.1'), false)
   assert.equal(isDeployReleaseReady('v0.13.0'), false)
   assert.equal(isDeployReleaseReady('v0.13.1'), false)
   assert.equal(isDeployReleaseReady('v0.14.0'), false)
-  assert.equal(isDeployReleaseReady('v0.15.0'), true)
+  assert.equal(isDeployReleaseReady('v0.15.0'), false)
+  assert.equal(isDeployReleaseReady('v0.15.1'), true)
   assert.equal(isDeployReleaseReady('v1.0.0'), true)
 })
