@@ -3,6 +3,8 @@
     ref="editorHostRef"
     class="split-secondary-muya-host"
     data-testid="split-secondary-muya-pane"
+    data-inkiva-editor-root="true"
+    :data-inkiva-kernel="activeKernel"
     :dir="textDirection"
   />
 </template>
@@ -10,6 +12,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Muya, en, zhCN } from '@muyajs/core'
+import type { EditorHostPort } from '@/editor/EditorHostPort'
+import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
+import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import type { IFileState } from '@shared/types/files'
@@ -23,13 +28,19 @@ const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 
 const editorHostRef = ref<HTMLDivElement | null>(null)
+const activeKernel = resolveActiveKernel()
+const editorHostPort = shallowRef<EditorHostPort | null>(null)
 const muyaInstance = shallowRef<Muya | null>(null)
 let applyingExternal = false
 
 const mountEditor = (): void => {
   const host = editorHostRef.value
   if (!host) return
-  if (muyaInstance.value) {
+  if (editorHostPort.value) {
+    editorHostPort.value.destroy()
+    editorHostPort.value = null
+    muyaInstance.value = null
+  } else if (muyaInstance.value) {
     muyaInstance.value.destroy()
     muyaInstance.value = null
   }
@@ -68,6 +79,7 @@ const mountEditor = (): void => {
     })
   })
   muyaInstance.value = instance
+  editorHostPort.value = MuyaHostAdapter.adoptMountedInstance(instance, host)
 }
 
 onMounted(() => {

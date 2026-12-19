@@ -1,4 +1,4 @@
-import { loadMarkdownToHtml } from '@muyajs/core'
+import { getHeadlessMarkdownRenderer } from './headlessMarkdownRenderer'
 
 export interface MarkdownToHtmlRenderOptions {
   forceOpenCallouts?: boolean
@@ -9,10 +9,11 @@ const markdownToHtml = async(
   markdown: string,
   options: MarkdownToHtmlRenderOptions = {}
 ): Promise<string> => {
-  // `MarkdownToHtml#renderHtml` already wraps the output in
-  // `<article class="markdown-body">…</article>`, so we return it as-is.
-  const MarkdownToHtml = await loadMarkdownToHtml()
-  return new MarkdownToHtml(markdown).renderHtml(options)
+  // `renderFragment` wraps the output in `<article class="markdown-body">…</article>`.
+  return getHeadlessMarkdownRenderer().renderFragment(markdown, {
+    forceOpenCallouts: options.forceOpenCallouts,
+    fallbackImageCaptionToAlt: options.fallbackImageCaptionToAlt
+  })
 }
 
 export default markdownToHtml

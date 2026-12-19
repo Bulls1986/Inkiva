@@ -124,7 +124,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { loadMarkdownToHtml } from '@muyajs/core'
+import { getHeadlessMarkdownRenderer } from '@/util/headlessMarkdownRenderer'
 import { usePreferencesStore } from '@/store/preferences'
 import {
   clampSlideIndex,
@@ -190,8 +190,7 @@ const renderCurrentSlide = async (): Promise<void> => {
     slideHtml.value = ''
     return
   }
-  const MarkdownToHtml = await loadMarkdownToHtml()
-  const rendered = await new MarkdownToHtml(slide.markdown).renderHtml({
+  const rendered = await getHeadlessMarkdownRenderer().renderFragment(slide.markdown, {
     fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
   })
   if (generation !== renderGeneration) return

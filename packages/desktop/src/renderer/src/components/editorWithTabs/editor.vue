@@ -8,6 +8,8 @@
     <div
       ref="editorRef"
       class="editor-component"
+      data-inkiva-editor-root="true"
+      :data-inkiva-kernel="activeKernel"
       @dblclick="handleEditorDblClick"
     />
     <!-- BL-060: read-only Git Gutter overlay; unmounted (v-if) when no active hunks. -->
@@ -580,6 +582,9 @@ const loadAuthorImageDimensions = () => {
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
 import { DocumentEditorRuntime } from '@/services/documentEditorRuntime'
+import type { EditorHostPort } from '@/editor/EditorHostPort'
+import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
+import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -1063,6 +1068,9 @@ const resolveEditorFont = (family: string): string =>
   family ? `${family}, ${defaultFontFamily}` : defaultFontFamily
 const resolveCodeFont = (family: string): string => `${family}, ${DEFAULT_CODE_FONT_FAMILY}`
 const selectionChange = ref<unknown>(null)
+const kernelDiagnostics = getKernelDiagnostics()
+const activeKernel = resolveActiveKernel(kernelDiagnostics.activeKernel)
+const editorHostPort = shallowRef<EditorHostPort | null>(null)
 const editor = ref<MuyaInstance>(null)
 // The outline keeps every heading for navigation, but the active-heading
 // highlight must ignore headings hidden by a collapsed ancestor. Otherwise a
@@ -2067,7 +2075,11 @@ function disposeEditorInstances (): void {
     imageViewer = null
   }
 
-  if (editor.value) {
+  if (editorHostPort.value) {
+    editorHostPort.value.destroy()
+    editorHostPort.value = null
+    editor.value = null
+  } else if (editor.value) {
     editor.value.destroy()
     editor.value = null
   }
@@ -4710,7 +4722,7 @@ type PendingScrollRestore = {
 // the saved position briefly while the layout settles.
 let pendingScrollRestore: PendingScrollRestore | null = null
 const documentGeometry = createDocumentGeometryProjection({
-  getSurface: () => editor.value?.editor?.scrollPage,
+  getSurface: () => editorHostPort.value?.surface ?? editor.value?.editor?.scrollPage,
   hasPendingScrollRestore: () => pendingScrollRestore !== null
 })
 
@@ -6926,6 +6938,19 @@ onMounted(() => {
   // The engine stores live DOM nodes and block-tree references and patches the
   // DOM via snabbdom; proxying them silently breaks identity checks so the
   // document tree never renders.
+  if (activeKernel === 'inkivaya') {
+    const host = markRaw(createEditorHost('inkivaya'))
+    host.mount(ele, String(options.markdown ?? ''), {
+      readOnly: Boolean(options.readOnly),
+      spellcheckEnabled: Boolean(options.spellcheckEnabled),
+      autoPairBracket: Boolean(options.autoPairBracket),
+      autoPairMarkdownSyntax: Boolean(options.autoPairMarkdownSyntax),
+      autoPairQuote: Boolean(options.autoPairQuote)
+    })
+    editorHostPort.value = host
+    return
+  }
+
   const muya = markRaw(measureEditorActivationPhase('muya-constructor', () => new Muya(ele, options)))
   // The new engine requires an explicit init() after construction (it builds
   // the document tree and instantiates the registered UI plugins).
@@ -6954,6 +6979,7 @@ onMounted(() => {
     documentId: performanceDocumentId
   })
   editor.value = muya
+  editorHostPort.value = markRaw(MuyaHostAdapter.adoptMountedInstance(muya, ele))
   muya.eventCenter.on('remote-image-blocked', (payload: unknown) => {
     const tabId = currentFile.value?.id
     if (!tabId || !payload || typeof payload !== 'object') return
