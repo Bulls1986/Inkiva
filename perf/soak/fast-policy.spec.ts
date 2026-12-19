@@ -7,8 +7,12 @@ import {
   FAST_GATE_MODE,
   FAST_GATE_DURATION_MS,
   FAST_GATE_WORKFLOW_TIMEOUT_MINUTES,
+  FAST_TAB_SWITCH_SAMPLE_COUNT,
+  FAST_TAB_SWITCH_WARMUP_COUNT,
+  createTabSwitchSamplingPlan,
   resolveFastGateDurationMs,
-  resolveFastGateMode
+  resolveFastGateMode,
+  runTabSwitchSampling
 } from './fast-policy'
 
 test('fast performance policy exposes exactly the bounded PR smoke mode', () => {
@@ -125,4 +129,64 @@ test('legacy reference performance gate is not an automatic PR gate', () => {
 
   assert.doesNotMatch(workflow, /^\x20{2}pull_request:/m)
   assert.match(workflow, /^\x20{2}workflow_dispatch:/m)
+})
+
+test('tab switch sampling plan enforces 50-60 measured samples and warmup separation', async() => {
+  assert.ok(
+    FAST_TAB_SWITCH_SAMPLE_COUNT >= 50 && FAST_TAB_SWITCH_SAMPLE_COUNT <= 60,
+    `expected 50-60 samples, got ${FAST_TAB_SWITCH_SAMPLE_COUNT}`
+  )
+  assert.ok(
+    FAST_TAB_SWITCH_WARMUP_COUNT >= 3,
+    `expected at least 3 warmup rounds, got ${FAST_TAB_SWITCH_WARMUP_COUNT}`
+  )
+
+  const plan = createTabSwitchSamplingPlan()
+  assert.deepEqual(plan, {
+    warmupCount: FAST_TAB_SWITCH_WARMUP_COUNT,
+    sampleCount: FAST_TAB_SWITCH_SAMPLE_COUNT,
+    totalIterations: FAST_TAB_SWITCH_WARMUP_COUNT + FAST_TAB_SWITCH_SAMPLE_COUNT
+  })
+  assert.throws(() => createTabSwitchSamplingPlan({ warmupCount: -1 }), /warmup/)
+  assert.throws(() => createTabSwitchSamplingPlan({ sampleCount: 19 }), /sample/)
+
+  const phases: string[] = []
+  const recordedIndices: number[] = []
+  await runTabSwitchSampling(async(step) => {
+    phases.push(step.phase)
+    if (step.phase === 'measure') {
+      assert.equal(typeof step.measuredIndex, 'number')
+      recordedIndices.push(step.measuredIndex as number)
+    } else {
+      assert.equal(step.measuredIndex, undefined)
+    }
+  })
+  assert.equal(
+    phases.filter((phase) => phase === 'warmup').length,
+    FAST_TAB_SWITCH_WARMUP_COUNT
+  )
+  assert.equal(
+    phases.filter((phase) => phase === 'measure').length,
+    FAST_TAB_SWITCH_SAMPLE_COUNT
+  )
+  assert.deepEqual(
+    phases,
+    [
+      ...Array.from({ length: FAST_TAB_SWITCH_WARMUP_COUNT }, () => 'warmup'),
+      ...Array.from({ length: FAST_TAB_SWITCH_SAMPLE_COUNT }, () => 'measure')
+    ]
+  )
+  assert.deepEqual(
+    recordedIndices,
+    Array.from({ length: FAST_TAB_SWITCH_SAMPLE_COUNT }, (_, index) => index)
+  )
+})
+
+test('fast-gate desktop collector uses runTabSwitchSampling and only records measured phases', () => {
+  const spec = readFileSync(
+    new URL('../../packages/desktop/test/e2e/performance-fast-gate.spec.ts', import.meta.url),
+    'utf8'
+  )
+  assert.match(spec, /runTabSwitchSampling/)
+  assert.match(spec, /step\.phase === 'measure'/)
 })

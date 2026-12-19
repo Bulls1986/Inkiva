@@ -106,7 +106,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-cold-switch-p95",
@@ -114,7 +115,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p95",
@@ -122,7 +124,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p99",
@@ -130,7 +133,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-freeze-count",
@@ -138,7 +142,8 @@
           "unit": "count",
           "statistic": "max",
           "operator": "eq",
-          "limit": 0
+          "limit": 0,
+          "minSamples": 60
         },
         {
           "id": "fast-memory-heap-growth-50-max",
@@ -302,7 +307,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-cold-switch-p95",
@@ -310,7 +316,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p95",
@@ -318,7 +325,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p99",
@@ -326,7 +334,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-freeze-count",
@@ -334,7 +343,8 @@
           "unit": "count",
           "statistic": "max",
           "operator": "eq",
-          "limit": 0
+          "limit": 0,
+          "minSamples": 60
         },
         {
           "id": "fast-memory-heap-growth-50-max",
@@ -498,7 +508,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-cold-switch-p95",
@@ -506,7 +517,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p95",
@@ -514,7 +526,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p99",
@@ -522,7 +535,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-freeze-count",
@@ -530,7 +544,8 @@
           "unit": "count",
           "statistic": "max",
           "operator": "eq",
-          "limit": 0
+          "limit": 0,
+          "minSamples": 60
         },
         {
           "id": "fast-memory-heap-growth-50-max",
@@ -694,7 +709,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-cold-switch-p95",
@@ -702,7 +718,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p95",
@@ -710,7 +727,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110
+          "limit": 110,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-switch-p99",
@@ -718,7 +736,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 120
+          "limit": 120,
+          "minSamples": 60
         },
         {
           "id": "fast-tabs-8-freeze-count",
@@ -726,7 +745,8 @@
           "unit": "count",
           "statistic": "max",
           "operator": "eq",
-          "limit": 0
+          "limit": 0,
+          "minSamples": 60
         },
         {
           "id": "fast-memory-heap-growth-50-max",

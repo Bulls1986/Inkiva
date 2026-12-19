@@ -14,7 +14,7 @@ Windows 10/11 x64，以及 macOS 11 或更新版本（Intel、Apple Silicon）�
 
 ## 如何创建、打开和修复本地文档链接？
 
-打开文件夹后，使用 `Ctrl+K`（Windows）或 `Command+K`（macOS）插入链接。点击链接时需要修饰键才能跟随，普通点击是编辑操作。在侧栏 **Links（文档信息）** 中查看 Backlinks 或断链；先 **Locate** 后 **Repair**，取消修复时不改写源文件。
+打开文件夹后，使用 `Ctrl+K`（Windows）或 `Command+K`（macOS）插入链接。点击链接时需要修饰键才能跟随，普通点击是编辑操作。触发断链修复时可先 **Locate** 后 **Repair**，取消修复时不改写源文件。
 
 ## 图片显示不出来怎么办？
 
@@ -52,4 +52,4 @@ Inkiva 直接在本地编辑标准 CommonMark / GitHub Flavored Markdown 文件�
 
 ## macOS 增量更新从哪个版本生效？
 
-`v0.15.0` 已上线 macOS（`x64`/`arm64`）文件级差量与 `app.asar` 真增量更新底座。自 **`v0.15.0 → v0.15.1+`** 起，常规小版本下载体积降至 `~5–15 MB`（`v0.14.0 → v0.15.0` 仍走完整包升级；Windows/Linux 不适用）。
+`v0.15.0` 已上线 macOS（`x64`/`arm64`）文件级差量与 `app.asar` 真增量更新底座。从 `v0.15.0` 升级到后续版本时，常规小版本下载体积降至 `~5–15 MB`（`v0.14.0 → v0.15.0` 仍走完整包升级；Windows/Linux 不适用）。

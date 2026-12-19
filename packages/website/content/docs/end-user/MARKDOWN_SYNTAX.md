@@ -925,7 +925,7 @@ In Inkiva v0.13.0, native HTML `<details>/<summary>` collapsible blocks, YAML Fr
 
 ## Live Links Protocol & Block Extensions (v0.15.0)
 
-Open the Live Links workbench (`view.live-links`), prompt variable runner (`view.prompt-runner`), or vector whiteboard (`view.whiteboard-draw`) from the command palette (no default global shortcuts):
+Open the prompt variable runner (`view.prompt-runner`) from the command palette (no default global shortcut), or use the following standard and extended Markdown block syntax:
 
 - **Definition lists (`BL-096`)**: Standard `Term` / `: Definition` syntax.
 - **Diagrams & Typst (`BL-036`, `BL-073`)**: `d2`, `plantuml`, and `typst` fenced blocks render via local CLIs (`INKIVA_D2`, `INKIVA_PLANTUML`, `INKIVA_TYPST`), showing a clear fallback notice if a CLI is missing.

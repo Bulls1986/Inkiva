@@ -27,19 +27,19 @@ Inkiva（墨映）是一款桌面 Markdown 编辑器，专注于平静、流畅�
 
 Inkiva 适合希望兼具 Markdown 可移植性与可视化编辑即时性的用户：
 
-- 实时所见即所得 Markdown 编辑，支持标题持久化折叠、快捷键与大纲双向同步、`Alt/Option+Up/Down` 行块移动、大纲同级拖拽与键盘重排章节、画布边缘拖拽调宽、正文实时标题编号（`H2–H6` 不污染源码）、可配文末过滚与 Git 友好保真读写。
+- 实时所见即所得 Markdown 编辑，支持标题持久化折叠、正文与大纲折叠统一同步、`Alt/Option+Up/Down` 行块移动、大纲同级拖拽与键盘重排章节、画布边缘拖拽调宽、正文实时标题编号（`H2–H6` 不污染源码）、可配文末过滚与 Git 友好保真读写。
 - 支持 CommonMark、GitHub Flavored Markdown、5 类标准 GitHub Alerts、可折叠 Callouts、定义列表、YAML Frontmatter 折叠、独立图片图注（`<figure>/<figcaption>`）与脚注。
-- 支持最近文档、Quick Open、跨目录极速切换（`Command/Ctrl+Shift+O`）、可折叠欢迎页场景起手式、零写盘 **60 秒纯内存交互式沙盒**（Help 菜单可随时重开）、防轰炸情境微提示、中英自然意图命令面板、`Cmd/Ctrl+?` 5 大引擎速查卡、升级静默 **What's New** 微胶囊、零 Vault 多态工作区（文件树/表格/看板/时间线甘特/`.canvas` 二维画布）、关系脉络条、收藏置顶、侧栏隐藏文件开关、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换与链接自动修复、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
+- 支持最近文档、Quick Open、跨目录极速切换（`Command/Ctrl+Shift+O`）、极简欢迎页、全汉化精简命令面板（`全部` / `最近使用` 筛选）、`Cmd/Ctrl+?` 直达 **偏好设置 → 快捷键**、零 Vault 多态工作区（文件树/表格/看板/时间线甘特/`.canvas` 二维画布）、收藏置顶、侧栏隐藏文件开关、三栏侧边栏（**文件** / **搜索** / **大纲**）、多标签页（恢复误关标签、打开策略与拖拽分屏）、宽屏右侧固定大纲、页内查找替换、目录级批量替换与链接自动修复、设置与快捷键实时搜索、CLI `file.md:line[:col]` 直达跳转及 Windows/macOS 一键安装 `inkiva` PATH 入口。
 - 支持标准相对 Markdown 链接、反向链接、显式重命名/移动修复选择、`.assets` 目录改名与 PDF/媒体统一归档保护，以及安全相对路径跨文件嵌入与源码行段/指标活绑定。
-- 支持外部变更 SHA-256 热重载、系统只读提示与保存失败另存为恢复、单标签只读锁、脏页三动作冲突/外删保稿、单篇 AES-256-GCM + Scrypt 本地加密锁、本地历史命名检查点与外部变更 Diff 审阅、旁挂式行内 Track Changes / 三路合并 / 只读 Git Gutter（`view.inline-review`）、自动保存、崩溃恢复保护及应用内更新（含 `v0.15.0 → v0.15.1+` 起 macOS `app.asar` 真增量更新）。
+- 支持外部变更 SHA-256 热重载、系统只读提示与保存失败另存为恢复、单标签只读锁、脏页三动作冲突/外删保稿、单篇 AES-256-GCM + Scrypt 本地加密锁、本地历史命名检查点与外部变更 Diff 审阅、旁挂式行内 Track Changes / 三路合并 / 只读 Git Gutter（`view.inline-review`）、自动保存、崩溃恢复保护及应用内更新（从 `v0.15.0` 升级到后续版本时支持 macOS `app.asar` 真增量更新）。
 - 支持真双栏可编辑分屏（**所见+源码**双向同步与**双文档**并行）、CodeMirror 6 源码模式多光标/智能缩进、`.json`/`.yaml`/`.toml`/`.txt` 纯文本直通快开、`---` 幻灯片演示模式以及多章连读与大纲卡片工作台。
 - 本地优先的 AI 与工程工作流助手（零内置聊天框膨胀）：支持 AI 粘贴无损清洗、CLI `--wait` / `stdin` / `--from-clipboard`、独立 `@inkiva/cli` 与 `stdio` `@inkiva/mcp`（`.inkivaignore`、`--allow`/`--deny`、`mcp scope-check`、`inkiva-cli mcp install`）、`AGENTS.md`/`CLAUDE.md`/`.cursor/rules` 规范漂移守卫、旁挂审阅签收包、`Token-Diet` 与状态栏离线 Token 估算、`llms.txt` 生成、`.inkivarc.json` 项目规则以及按目录显式信任的本地自动化钩子。
 - 支持零 Vault 标准相对 Markdown 链接自动补全、无损 YAML Frontmatter 属性栏与本地模板、`<details>/<summary>` 交互折叠、宽表滚动提示/列排序与轻量公式、代码块行高亮/复制/折叠与可选可执行/HTTP 活块、图片与图表灯箱缩放及马赛克/红框脱敏、`.svg` 矢量白板、CSS 片段与 Typora `.css` 主题导入、自定义片段/选区文本变换，以及文档视图状态前进/后退导航。
 - 支持 Windows 离线多语种并行拼写检查、macOS 原生系统拼写检查、可选本机/外部 LanguageTool 语法检查插件（默认关闭）、KaTeX 数学公式（含关键词补全、全局自定义 Macros 与 LRU 缓存）、BibTeX / CSL-JSON 引用（`[@key]`），以及离屏懒渲染的 Mermaid/PlantUML/D2/Typst 图表。
 - 支持专注模式、打字机模式和带语法高亮的源码模式。
-- 提供 Light / Dark / Paper 主题、语法高亮和可配置快捷键。
+- 提供 Light / Dark / Paper 三主题（统一设计 Token 与 CodeMirror 6 深色主题）、语法高亮和可配置快捷键。
 - 支持图片粘贴命名模板与可选 WebP 压缩、EXIF/GPS 自动剥离、系统原生离线 OCR 提字胶囊（macOS Vision / Windows WinRT）、PicList 与自定义 CLI 图床、Excel/CSV/HTML 表格粘贴，以及安全移入回收站的孤儿图片清理。
-- 支持自包含单文件 HTML 导出、无主题干净富文本复制、带发布预设（A4/Letter/A5、边距、页眉页脚）与 Print Tweaker 的分页 PDF、本机 Typst PDF、Pandoc DOCX/ODT/EPUB 3/PPTX、Portable ZIP、TextBundle v2 / TextPack、多文档并书导出、同目录批量导出、发布前体检与脱敏（`file.preflight-check`），以及可选博客草稿插件。
+- 支持自包含单文件 HTML 导出、无主题干净富文本复制、带实时自动预览的分页 PDF（A4/Letter/A5 及 `更多…` A3/A6/B5/Legal/Tabloid/自定义）与 Print Tweaker、本机 Typst PDF、Pandoc DOCX/ODT/EPUB 3/PPTX、Portable ZIP、TextBundle v2 / TextPack、多文档并书导出、同目录批量导出、发布前体检与脱敏（`file.preflight-check`），以及可选博客草稿插件。
 - 提供 Windows x64、macOS Intel 和 macOS Apple Silicon 原生桌面安装包。
 
 [阅读 Inkiva 简体中文使用手册](https://www.inkiva.net/docs/zh-CN/introduction/)（安装、编辑、链接、图片、恢复、设置等）

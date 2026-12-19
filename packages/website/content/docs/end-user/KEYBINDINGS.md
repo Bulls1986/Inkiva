@@ -42,9 +42,9 @@ The preset changes the most frequently used commands while leaving the rest of t
 | Toggle Outline | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> | <kbd>Command</kbd>+<kbd>Control</kbd>+<kbd>1</kbd> |
 | Cross-workspace switcher (`view.workspace-switcher`) | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
 | Quick Open | <kbd>Ctrl</kbd>+<kbd>P</kbd> | <kbd>Command</kbd>+<kbd>P</kbd> |
-| 5-Engine Shortcut Cheatsheet | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> (`Ctrl+?`) | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> (`Cmd+?`) |
+| Open Keybindings Preferences | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> (`Ctrl+?`) | <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> (`Cmd+?`) |
 
-The command palette (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on Windows, <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on macOS, or <kbd>CmdOrCtrl</kbd>+<kbd>K</kbd> outside active editor text selection) also supports bilingual natural-intent search across all 78 capabilities with 5-engine filter pills. The titlebar launcher is not permanently shown. Engine workbenches (`view.inline-review`, `view.live-links`, `view.prompt-runner`, `view.whiteboard-draw`, `file.delivery-hub`, `view.outline-corkboard`, `view.outline-intelligence`, `view.multi-chapter-read`, `file.preflight-check`, `view.style-linter`) are launched from the command palette and have no default global shortcut.
+The command palette (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on Windows, <kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> on macOS, or <kbd>CmdOrCtrl</kbd>+<kbd>K</kbd> outside active editor text selection) provides localized search with **All** / **Recent** filters. The titlebar launcher is not permanently shown. Advanced workbenches (`view.inline-review`, `view.prompt-runner`, `view.outline-corkboard`, `view.multi-chapter-read`, `file.preflight-check`, `view.style-linter`) are launched from the command palette and have no default global shortcut.
 
 ## Available modifiers
 
