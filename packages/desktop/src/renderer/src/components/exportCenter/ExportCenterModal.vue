@@ -797,7 +797,6 @@ const handleExecutePrimary = (): void => {
   box-sizing: border-box;
   padding: 4px 8px;
   border-radius: var(--radius-md);
-  transition: background-color 240ms ease, color 240ms ease;
 }
 
 .ec-footer-hint span:last-child {
