@@ -319,8 +319,7 @@
       "pinned": "已置顶",
       "rename": "重命名",
       "copyPath": "复制路径",
-      "showInFolder": "在文件夹中显示",
-      "toggleHiddenFiles": "切换显示隐藏文件与目录"
+      "showInFolder": "在文件夹中显示"
     },
     "transformText": "文本转换"
   },
@@ -1115,7 +1114,6 @@
         "globalFolder": "全局图片文件夹",
         "open": "打开",
         "showInFolder": "在文件夹中显示",
-        "toggleHiddenFiles": "切换显示隐藏文件与目录",
         "preferRelative": "首选相对目录",
         "relativeCopyLocation": "图片相对复制到",
         "copyRelativeToFile": "相对于文件",
@@ -1146,7 +1144,7 @@
       },
       "uploader": {
         "title": "图片上传器",
-        "currentUploader": "当前上传器",
+        "currentUploader": "当前上传器：{name}",
         "picgoNotInstalled": "PicGo 未安装",
         "picgoInstalled": "PicGo 已安装",
         "picgoDetectionFailed": "PicGo 检测失败",
@@ -1331,7 +1329,7 @@
       "online": "在线",
       "saveError": "保存快捷键时出错",
       "shortcutInUse": "快捷键正在使用",
-      "shortcutInUseMessage": "此快捷键已分配给另一个命令",
+      "shortcutInUseMessage": "此快捷键已分配给 {accelerator}",
       "table": {
         "description": "描述",
         "edit": "编辑",
@@ -1629,7 +1627,7 @@
     "discardCannotRecover": "这会删除 Inkiva 中保留的恢复稿，之后无法再恢复这些更改。",
     "unsavedProtectionDetail": "“保存”会写入 Markdown 文件；“保留以供恢复”仅在 Inkiva 确认恢复稿已落盘后关闭；“丢弃更改”会永久放弃这些内容。",
     "file": "文件",
-    "fileExists": "文件已存在",
+    "fileExists": "文件已存在：{filename}",
     "files": "文件",
     "importWarning": "导入警告",
     "installPandoc": "安装 Pandoc",
@@ -1646,12 +1644,12 @@
   "error": {
     "configSchemaViolation": "配置架构违规",
     "copyError": "复制错误",
-    "initializationFailed": "初始化失败",
+    "initializationFailed": "初始化失败：{hint}",
     "otherInstanceDetected": "检测到 Inkiva 的另一个实例正在运行",
     "report": "报告",
     "startupError": "启动错误",
     "terminatedDueToError": "由于错误而终止",
-    "unexpectedErrorWithMessage": "意外错误消息",
+    "unexpectedErrorWithMessage": "意外错误：{message}",
     "unexpectedMainProcess": "意外的主进程错误",
     "unexpectedRendererProcess": "意外的渲染进程错误"
   },
@@ -1704,7 +1702,7 @@
     "editor": {
       "anchorLinkCopied": "锚点链接已复制",
       "tabNotFound": "未找到标签页",
-      "tocItemNotFound": "未找到目录项",
+      "tocItemNotFound": "未找到目录项：{key}",
       "errorLoadingTabTitle": "加载标签页出错",
       "errorLoadingTabMessage": "加载文件变更时发生错误，因为找不到该标签页。",
       "mixedLineEndingsNormalized": "“{name}” 含有混合换行符，已自动规范化为 {lineEnding}。",
@@ -1840,19 +1838,19 @@
     },
     "export": {
       "error": "导出错误",
-      "errorExporting": "导出文件时出错",
-      "failed": "导出失败"
+      "errorExporting": "导出 {type} 文件时出错",
+      "failed": "{type} 导出失败"
     },
     "print": {
-      "error": "打印错误",
+      "error": "打印“{title}”时出错",
       "failed": "打印失败"
     },
     "spellcheck": {
       "title": "拼写检查",
       "disabledError": "拼写检查已禁用错误",
-      "errorSwitchingLanguage": "切换拼写检查语言时出错",
-      "languageMissing": "拼写检查语言缺失",
-      "switchError": "拼写检查切换错误"
+      "errorSwitchingLanguage": "切换拼写检查语言 {languageCode} 时出错",
+      "languageMissing": "拼写检查语言缺失：{languageCode}",
+      "switchError": "切换拼写检查语言 {languageCode} 失败：{error}"
     },
     "orphanImages": {
       "title": "清理未引用本地图片",
