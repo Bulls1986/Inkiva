@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
 
@@ -101,5 +101,75 @@ describe('renderer i18n malformed-message resilience (issue #4046)', () => {
     composer.locale.value = 'xx'
 
     expect(composer.t('greeting', { name: 'World' })).toBe('Hello World')
+  })
+})
+
+const flattenLocale = (
+  obj: Record<string, unknown>,
+  prefix = '',
+  out = new Map<string, unknown>()
+): Map<string, unknown> => {
+  for (const [key, value] of Object.entries(obj)) {
+    const fullKey = prefix ? `${prefix}.${key}` : key
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      flattenLocale(value as Record<string, unknown>, fullKey, out)
+    } else {
+      out.set(fullKey, value)
+    }
+  }
+  return out
+}
+
+const extractPlaceholders = (value: string): string[] =>
+  Array.from(value.matchAll(/\{([a-zA-Z0-9_]+)\}/g), (m) => m[1]).sort()
+
+describe('locale key and placeholder alignment', () => {
+  const localesDir = resolve(process.cwd(), 'static/locales')
+  const readLocaleJson = (file: string): Record<string, unknown> =>
+    JSON.parse(readFileSync(resolve(localesDir, file), 'utf8')) as Record<string, unknown>
+
+  it('keeps en.json and zh-CN.json leaf keys, non-empty values, and placeholders aligned', () => {
+    const enMap = flattenLocale(readLocaleJson('en.json'))
+    const zhMap = flattenLocale(readLocaleJson('zh-CN.json'))
+
+    const missingInZh = [...enMap.keys()].filter((key) => !zhMap.has(key))
+    const missingInEn = [...zhMap.keys()].filter((key) => !enMap.has(key))
+    expect(missingInZh, 'keys missing in zh-CN.json').toEqual([])
+    expect(missingInEn, 'extra keys in zh-CN.json missing from en.json').toEqual([])
+
+    const emptyValues: string[] = []
+    const placeholderMismatches: Array<{ key: string; en: string[]; zh: string[] }> = []
+
+    for (const [key, enVal] of enMap.entries()) {
+      const zhVal = zhMap.get(key)
+      if (typeof enVal !== 'string' || enVal.trim().length === 0) emptyValues.push(`en:${key}`)
+      if (typeof zhVal !== 'string' || zhVal.trim().length === 0) emptyValues.push(`zh-CN:${key}`)
+      if (typeof enVal === 'string' && typeof zhVal === 'string') {
+        const enPh = extractPlaceholders(enVal)
+        const zhPh = extractPlaceholders(zhVal)
+        if (enPh.join(',') !== zhPh.join(',')) {
+          placeholderMismatches.push({ key, en: enPh, zh: zhPh })
+        }
+      }
+    }
+
+    expect(emptyValues, 'empty or non-string locale values').toEqual([])
+    expect(placeholderMismatches, 'placeholder mismatches between en.json and zh-CN.json').toEqual([])
+  })
+
+  it('ships welcome copy with {shortcut} placeholder for every supported locale', () => {
+    const localeFiles = readdirSync(localesDir).filter(
+      (entry) => entry.endsWith('.json') && !entry.endsWith('.min.json')
+    )
+    expect(localeFiles.length).toBeGreaterThanOrEqual(10)
+
+    for (const file of localeFiles) {
+      const locale = readLocaleJson(file) as { recent?: Record<string, string> }
+      expect(locale.recent?.welcomeTitle, file).toBeTruthy()
+      expect(locale.recent?.welcomeDescription, file).toBeTruthy()
+      expect(locale.recent?.openFile, file).toBeTruthy()
+      expect(locale.recent?.quickOpen, file).toContain('{shortcut}')
+      expect(locale.recent?.missingAction, file).toBeTruthy()
+    }
   })
 })
