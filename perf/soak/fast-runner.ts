@@ -25,6 +25,7 @@ import {
   resolveFastGateMode,
   type FastGateEnvironment
 } from './fast-policy.js'
+import { validateFastGateShardSources } from './fast-shards.js'
 
 const currentDirectory = dirname(fileURLToPath(import.meta.url))
 const thresholdsPath = resolve(currentDirectory, 'thresholds-fast.json')
@@ -138,19 +139,32 @@ const readTraceInput = (inputPath: string): unknown => {
   return stat.isDirectory() ? readTraceDirectory(resolvedPath) : readJson(resolvedPath)
 }
 
-const createFastMetadata = (environment: FastGateEnvironment): PerformanceGateReportMetadata => {
+const createFastMetadata = (
+  environment: FastGateEnvironment,
+  input?: unknown,
+  requireShards = false
+): PerformanceGateReportMetadata => {
   resolveFastGateMode(environment)
+  const provenance = readBenchmarkProvenance({
+    repoRoot: resolve(currentDirectory, '../..'),
+    runMode: FAST_GATE_MODE,
+    warmState: 'mixed',
+    environment,
+    fixtureHashes: getFastFixtureHashes()
+  })
+  const rawShardSources = isRecord(input) ? input.shardSources : undefined
+  if (requireShards || rawShardSources !== undefined) {
+    const shards = validateFastGateShardSources(
+      rawShardSources,
+      requireShards ? provenance.sourceCommit : undefined
+    )
+    provenance.shards = shards
+  }
   return {
     productVersion,
     suite: 'inkiva-desktop-fast-pr-smoke',
     level: 'P0',
-    provenance: readBenchmarkProvenance({
-      repoRoot: resolve(currentDirectory, '../..'),
-      runMode: FAST_GATE_MODE,
-      warmState: 'mixed',
-      environment,
-      fixtureHashes: getFastFixtureHashes()
-    }),
+    provenance,
     environment: {
       os: process.platform,
       cpu: process.arch,
@@ -170,12 +184,19 @@ interface CliOptions {
   thresholdsPath?: string
   outputPath: string
   reportOutputPath: string
+  requireShards: boolean
 }
 
 const parseArgs = (args: string[]): CliOptions => {
-  const options: Partial<CliOptions> = {}
+  const options: Partial<CliOptions> & { requireShards: boolean } = {
+    requireShards: false
+  }
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]
+    if (argument === '--require-shards') {
+      options.requireShards = true
+      continue
+    }
     const value = args[index + 1]
     if (argument === '--input' && value) options.inputPath = value
     else if (argument === '--thresholds' && value) options.thresholdsPath = value
@@ -186,7 +207,7 @@ const parseArgs = (args: string[]): CliOptions => {
   }
   if (!options.inputPath || !options.outputPath || !options.reportOutputPath) {
     throw new Error(
-      'usage: fast-runner.ts --input <trace-directory> --thresholds <thresholds-fast.json> --output <evaluation.json> --report-output <report.json>'
+      'usage: fast-runner.ts --input <trace-directory> --thresholds <thresholds-fast.json> --output <evaluation.json> --report-output <report.json> [--require-shards]'
     )
   }
   return options as CliOptions
@@ -201,7 +222,10 @@ export const runFastPerformanceGateCli = (
     throw new Error('only thresholds-fast.json may be used by the fast performance gate')
   }
   const input = readTraceInput(options.inputPath)
-  const report = createFastPerformanceGateReport(input, createFastMetadata(environment))
+  const report = createFastPerformanceGateReport(
+    input,
+    createFastMetadata(environment, input, options.requireShards)
+  )
   writePerformanceGateReport(options.reportOutputPath, report)
   const result = evaluateFastPerformanceGate(report)
   mkdirSync(dirname(options.outputPath), { recursive: true })

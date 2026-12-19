@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Locator, Page } from 'playwright'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,7 +13,10 @@ import {
   type EditorMilestoneDurations,
   type EditorMilestoneTimestamps
 } from '../../../../perf/gate/editorMilestones'
-import { mergePerformanceTraceReports } from '../../../../perf/gate/trace-input'
+import {
+  mergePerformanceTraceReports,
+  type RawPerformanceShardMetadata
+} from '../../../../perf/gate/trace-input'
 import {
   evaluateFastOffscreenImage,
   selectFastOffscreenImage
@@ -22,6 +26,10 @@ import {
   FAST_GATE_MODE,
   runTabSwitchSampling
 } from '../../../../perf/soak/fast-policy'
+import {
+  parseFastGateShard,
+  type FastGateShard
+} from '../../../../perf/soak/fast-shards'
 import { collectMemoryLeakCycleSamples } from './performanceMemory'
 import {
   closeElectron,
@@ -110,6 +118,45 @@ const readCaptureReports = (directory: string): unknown[] =>
       : []
   })
 
+const readFastGateSourceCommit = (): string => {
+  const configured =
+    process.env.INKIVA_PERF_SOURCE_COMMIT?.trim() ||
+    process.env.GITHUB_HEAD_SHA?.trim() ||
+    process.env.GITHUB_SHA?.trim()
+  if (configured) return configured
+  return execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: path.resolve(__dirname, '../../../..'),
+    encoding: 'utf8',
+    timeout: 5_000,
+    windowsHide: true
+  }).trim()
+}
+
+const readFastGateElectronVersion = (): string => {
+  const configured = process.env.INKIVA_PERF_ELECTRON_VERSION?.trim()
+  if (configured) return configured
+  const candidates = [
+    path.resolve(__dirname, '../../node_modules/electron/package.json'),
+    path.resolve(__dirname, '../../../../node_modules/electron/package.json')
+  ]
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue
+    const value = JSON.parse(fs.readFileSync(candidate, 'utf8')) as { version?: unknown }
+    if (typeof value.version === 'string' && value.version.trim() !== '') {
+      return value.version.trim()
+    }
+  }
+  throw new Error('installed Electron package version is unavailable')
+}
+
+const buildFastGateShardMetadata = (shard: FastGateShard): RawPerformanceShardMetadata => ({
+  shard,
+  sourceCommit: readFastGateSourceCommit(),
+  electronVersion: readFastGateElectronVersion(),
+  graphicsBackend: process.env.INKIVA_PERF_GRAPHICS_BACKEND?.trim() || 'default',
+  runner: process.env.INKIVA_PERF_RUNNER_ARCH?.trim() || `${process.platform}/${process.arch}`
+})
+
 const appendCapture = (directory: string): void => {
   const reports = readCaptureReports(directory)
   if (reports.length === 0) {
@@ -121,7 +168,11 @@ const appendCapture = (directory: string): void => {
     reports.unshift(JSON.parse(fs.readFileSync(rawPath, 'utf8')) as unknown)
   }
   const merged = mergePerformanceTraceReports(reports)
-  fs.writeFileSync(rawPath, JSON.stringify(merged, null, 2) + '\n', 'utf8')
+  const activeShard = parseFastGateShard(process.env.INKIVA_PERF_FAST_GATE_SHARD)
+  const payload = activeShard === null
+    ? merged
+    : { ...merged, shardMetadata: buildFastGateShardMetadata(activeShard) }
+  fs.writeFileSync(rawPath, JSON.stringify(payload, null, 2) + '\n', 'utf8')
 }
 
 const captureEnvironment = (directory: string): Record<string, string> => ({
@@ -1201,12 +1252,15 @@ test.describe('@perf-fast-gate PR smoke hard gate', () => {
     const capture = createCaptureDirectory()
     const fixtures = writeFixtures()
     const startedAt = hostPerformance.now()
+    const configuredShard = parseFastGateShard(process.env.INKIVA_PERF_FAST_GATE_SHARD)
+    const shouldRunShard = (shard: FastGateShard): boolean =>
+      configuredShard === null || configuredShard === shard
     try {
       clearCaptureFiles(capture.directory)
-      await collectDocumentSamples(fixtures, capture, startedAt)
-      await collectTabSwitchSamples(fixtures, capture, startedAt)
-      await collectDiagramSamples(fixtures, capture, startedAt)
-      await collectMemorySamples(fixtures, capture, startedAt)
+      if (shouldRunShard('document')) await collectDocumentSamples(fixtures, capture, startedAt)
+      if (shouldRunShard('tabs')) await collectTabSwitchSamples(fixtures, capture, startedAt)
+      if (shouldRunShard('diagram')) await collectDiagramSamples(fixtures, capture, startedAt)
+      if (shouldRunShard('memory')) await collectMemorySamples(fixtures, capture, startedAt)
       expect(fs.existsSync(path.join(capture.directory, 'fast.raw.json'))).toBe(true)
     } finally {
       capture.cleanup()

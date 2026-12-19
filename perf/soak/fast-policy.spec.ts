@@ -190,3 +190,48 @@ test('fast-gate desktop collector uses runTabSwitchSampling and only records mea
   assert.match(spec, /runTabSwitchSampling/)
   assert.match(spec, /step\.phase === 'measure'/)
 })
+
+test('workflow runs single build, 4 parallel intact shard collectors, and fail-closed evaluate', () => {
+  const workflow = readFileSync(
+    new URL('../../.github/workflows/performance-fast-gate.yml', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(workflow, /^ {2}build:$/m)
+  assert.match(workflow, /^ {2}collect:$/m)
+  assert.match(workflow, /^ {2}evaluate:$/m)
+  assert.match(workflow, /needs:\s*build/)
+  assert.match(workflow, /needs:\s*\[build,\s*collect\]/)
+  assert.match(workflow, /fail-fast:\s*false/)
+  assert.match(workflow, /shard:\s*\[document,\s*tabs,\s*diagram,\s*memory\]/)
+  assert.match(workflow, /INKIVA_PERF_FAST_GATE_SHARD:\s*\$\{\{\s*matrix\.shard\s*\}\}/)
+  assert.match(workflow, /desktop-fast-gate-build/)
+  assert.match(workflow, /packages\/desktop\/out\//)
+  assert.match(workflow, /scripts\/mergeFastGateShards\.ts/)
+  assert.match(workflow, /--require-shards/)
+  assert.match(workflow, /INKIVA_PERF_GRAPHICS_BACKEND:\s*['"]swiftshader['"]/)
+  assert.match(workflow, /INKIVA_PERF_SOURCE_COMMIT:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/)
+  assert.match(workflow, /desktop-performance-fast-shard-\$\{\{\s*matrix\.shard\s*\}\}/)
+
+  const evaluateStart = workflow.indexOf('  evaluate:')
+  assert.ok(evaluateStart >= 0, 'evaluate job must exist')
+  const evaluateSection = workflow.slice(evaluateStart)
+  assert.match(evaluateSection, /if:\s*always\(\)/)
+  assert.match(evaluateSection, /if-no-files-found:\s*error/)
+  assert.match(evaluateSection, /perf-results\/shards\//)
+
+  const spec = readFileSync(
+    new URL('../../packages/desktop/test/e2e/performance-fast-gate.spec.ts', import.meta.url),
+    'utf8'
+  )
+  assert.match(spec, /INKIVA_PERF_FAST_GATE_SHARD/)
+  assert.match(spec, /parseFastGateShard/)
+  assert.match(spec, /collectDiagramSamples/)
+})
+
+test('thresholds-fast.json preserves minimumSamples=20 hard gate contract', () => {
+  const thresholds = JSON.parse(
+    readFileSync(new URL('./thresholds-fast.json', import.meta.url), 'utf8')
+  ) as { minimumSamples: number }
+  assert.equal(thresholds.minimumSamples, 20)
+})

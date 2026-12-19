@@ -60,6 +60,15 @@ export interface PerformanceGateEnvironment {
   runner: string
 }
 
+export interface PerformanceGateShardSource {
+  shard: string
+  sourceCommit: string
+  electronVersion: string
+  graphicsBackend: string
+  runner: string
+  traceIds: string[]
+}
+
 export interface PerformanceGateProvenance {
   commit: string
   sourceCommit?: string
@@ -72,6 +81,7 @@ export interface PerformanceGateProvenance {
   warmState: string
   runId: string
   fixtureHashes?: Record<string, string>
+  shards?: PerformanceGateShardSource[]
 }
 
 export interface PerformanceGateReport {
@@ -246,6 +256,36 @@ export function validateReferenceEnvironment(
   }
 }
 
+function validateShardSources(value: unknown): asserts value is PerformanceGateShardSource[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('report.provenance.shards must be a non-empty array')
+  }
+  for (const [index, entry] of value.entries()) {
+    const label = 'report.provenance.shards[' + index + ']'
+    const shard = asRecord(entry, label)
+    assertKnownKeys(
+      shard,
+      ['shard', 'sourceCommit', 'electronVersion', 'graphicsBackend', 'runner', 'traceIds'],
+      label
+    )
+    for (const key of [
+      'shard',
+      'sourceCommit',
+      'electronVersion',
+      'graphicsBackend',
+      'runner'
+    ] as const) {
+      assertNonEmptyString(shard[key], label + '.' + key)
+    }
+    if (!Array.isArray(shard.traceIds) || shard.traceIds.length === 0) {
+      throw new Error(label + '.traceIds must be a non-empty array')
+    }
+    for (const [traceIndex, traceId] of shard.traceIds.entries()) {
+      assertNonEmptyString(traceId, label + '.traceIds[' + traceIndex + ']')
+    }
+  }
+}
+
 function validateProvenance(value: unknown): asserts value is PerformanceGateProvenance {
   const provenance = asRecord(value, 'report.provenance')
   assertKnownKeys(
@@ -262,6 +302,7 @@ function validateProvenance(value: unknown): asserts value is PerformanceGatePro
       'warmState',
       'runId',
       'fixtureHashes',
+      'shards',
     ],
     'report.provenance'
   )
@@ -293,6 +334,9 @@ function validateProvenance(value: unknown): asserts value is PerformanceGatePro
         throw new Error('report.provenance.fixtureHashes.' + fixtureId + ' must be a SHA-256 hex digest')
       }
     }
+  }
+  if (provenance.shards !== undefined) {
+    validateShardSources(provenance.shards)
   }
 }
 
