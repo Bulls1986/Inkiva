@@ -26,6 +26,8 @@
     "paths": {
       "@/*": ["./src/renderer/src/*"],
       "@inkiva/doc-core": ["../doc-core/src/index.ts"],
+      "@inkiva/inkivaya/headless": ["../inkivaya/src/headless.ts"],
+      "@inkiva/inkivaya": ["../inkivaya/src/index.ts"],
       "@inkiva/kernel": ["../kernel/src/index.ts"],
       "common/*": ["./src/common/*"],
       "@shared/*": ["./src/shared/*"],

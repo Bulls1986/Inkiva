@@ -174,64 +174,102 @@ describe('MuyaHostAdapter implements EditorHostPort and IDocumentSurface', () =>
   })
 })
 
-describe('InkivayaHostAdapter stub reserves cold-tab and DOM-pool hooks', () => {
-  it('supports IDocumentSurface, DOM pool releaseAll on detach, honest cold handle byte count, and UTF-8 snapshot chunks', () => {
-    const container = makeFakeContainer()
-    const domPool: ViewportDomPoolHook = {
-      releaseAll: vi.fn(),
-      stats: vi.fn(() => ({ active: 0, pooled: 25, createdTotal: 25, reusedTotal: 25 }))
+describe('InkivayaHostAdapter delegates to real InkivayaEditor (M0-Wire-1)', () => {
+  it('mounts real InkivayaEditor with ResizeObserver, passive scroll listener, milestones, and <2MB cold tab handle', () => {
+    const container = document.createElement('div')
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 420 })
+    const addListenerSpy = vi.spyOn(container, 'addEventListener')
+    const removeListenerSpy = vi.spyOn(container, 'removeEventListener')
+
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    const OriginalResizeObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class MockResizeObserver {
+      observe = observe
+      unobserve = vi.fn()
+      disconnect = disconnect
+    } as unknown as typeof ResizeObserver
+
+    try {
+      const domPool: ViewportDomPoolHook = {
+        releaseAll: vi.fn(),
+        stats: vi.fn(() => ({ active: 0, pooled: 0, createdTotal: 0, reusedTotal: 0 }))
+      }
+      const adapter = new InkivayaHostAdapter({ domPool })
+      const milestones: Array<{ openStartAt: number; firstScreenAt: number; editableAt: number; operationId?: string }> = []
+      adapter.on('milestones', (ev) => milestones.push(ev))
+
+      adapter.mount(container, '# Inkivaya\n\nBody\n' + 'Paragraph line.\n'.repeat(80), {
+        readOnly: false,
+        operationId: 'op-wire-1'
+      })
+
+      expect(container.getAttribute(EDITOR_ROOT_ATTR)).toBe('true')
+      expect(container.getAttribute(EDITOR_KERNEL_ATTR)).toBe('inkivaya')
+      expect(container.getAttribute('data-composing')).toBe('false')
+      expect(container.getAttribute('data-virtual-window')).toMatch(/^mounted=\d+,total=\d+$/)
+      expect(observe).toHaveBeenCalledWith(container)
+
+      const scrollCall = addListenerSpy.mock.calls.find(([event]) => event === 'scroll')
+      expect(scrollCall).toBeTruthy()
+      expect(scrollCall?.[2]).toMatchObject({ passive: true })
+
+      expect(milestones).toHaveLength(1)
+      expect(milestones[0].operationId).toBe('op-wire-1')
+      expect(milestones[0].firstScreenAt).toBeGreaterThanOrEqual(milestones[0].openStartAt)
+      expect(milestones[0].editableAt).toBeGreaterThanOrEqual(milestones[0].firstScreenAt)
+
+      expect(adapter.surface.isWindowed()).toBe(true)
+      expect(adapter.surface.revealBlock(0, { viewportOffset: 8 })).toBe(true)
+      expect(adapter.surface.getBlockOffset(0)).toBe(0)
+      adapter.surface.prepareForNavigation()
+
+      const handle = adapter.detachTab('tab-a')
+      expect(domPool.releaseAll).toHaveBeenCalledTimes(1)
+      expect(handle.kernel).toBe('inkivaya')
+      expect(handle.estimatedBytes).toBeLessThan(2 * 1024 * 1024)
+      expect('markdown' in handle).toBe(false)
+
+      adapter.attachTab('tab-b', '# Second\n')
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Second\n')
+      adapter.attachTab('tab-a', handle)
+      const snap = adapter.captureSnapshot()
+      const decoded = Buffer.concat([...snap.toUtf8Chunks()].map((c) => Buffer.from(c))).toString('utf8')
+      expect(decoded.startsWith('# Inkivaya\n\nBody\n')).toBe(true)
+      snap.release()
+
+      const toc = adapter.getTOC()
+      expect(toc[0]).toMatchObject({ content: 'Inkivaya', lvl: 1, blockIndex: 0 })
+      const search = adapter.search('Body')
+      expect(search.total).toBe(1)
+      expect(search.jumpTo(0)).toBe(true)
+      search.clear()
+
+      adapter.destroy()
+      expect(disconnect).toHaveBeenCalledTimes(1)
+      expect(removeListenerSpy.mock.calls.some(([event]) => event === 'scroll')).toBe(true)
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver
     }
-    const adapter = new InkivayaHostAdapter({ domPool })
-
-    adapter.mount(container, '# Inkivaya\n\nBody', { readOnly: false })
-    expect(container.getAttribute(EDITOR_ROOT_ATTR)).toBe('true')
-    expect(container.getAttribute(EDITOR_KERNEL_ATTR)).toBe('inkivaya')
-    expect(container.getAttribute('data-composing')).toBe('false')
-    expect(adapter.surface.isWindowed()).toBe(true)
-    expect(adapter.surface.revealBlock(0, { viewportOffset: 8 })).toBe(true)
-    expect(adapter.surface.getBlockOffset(0)).toBe(0)
-    adapter.surface.prepareForNavigation()
-
-    const handle = adapter.detachTab('tab-a')
-    expect(domPool.releaseAll).toHaveBeenCalledTimes(1)
-    expect(handle.kernel).toBe('inkivaya')
-    expect(handle.estimatedBytes).toBe(Buffer.byteLength('# Inkivaya\n\nBody', 'utf8'))
-
-    adapter.attachTab('tab-b', '# Second\n')
-    expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Second\n')
-    adapter.attachTab('tab-a', handle)
-    const snap = adapter.captureSnapshot()
-    const decoded = Buffer.concat([...snap.toUtf8Chunks()].map((c) => Buffer.from(c))).toString('utf8')
-    expect(decoded).toBe('# Inkivaya\n\nBody')
-    snap.release()
-
-    const toc = adapter.getTOC()
-    expect(toc[0]).toMatchObject({ content: 'Inkivaya', lvl: 1, blockIndex: 0 })
-    const search = adapter.search('Body')
-    expect(search.total).toBe(1)
-    expect(search.jumpTo(0)).toBe(true)
-    search.clear()
-
-    adapter.destroy()
   })
 
-  it('reports true raw UTF-8 byte count for cold tabs exceeding 2 MB without capping (B2-1)', () => {
-    const container = makeFakeContainer()
+  it('keeps cold tab snapshot under 2 MB even for a 2 MB+ document without duplicating full text in adapter', () => {
+    const container = document.createElement('div')
     const adapter = new InkivayaHostAdapter()
     const oversizedMarkdown = 'a'.repeat(2 * 1024 * 1024 + 1024)
-    const expectedBytes = Buffer.byteLength(oversizedMarkdown, 'utf8')
 
     adapter.mount(container, oversizedMarkdown, { readOnly: false })
     const handle = adapter.detachTab('tab-oversized')
 
-    expect(handle.estimatedBytes).toBe(expectedBytes)
+    expect(handle.estimatedBytes).toBeLessThan(2 * 1024 * 1024)
+    expect('markdown' in handle).toBe(false)
     handle.dispose()
     adapter.destroy()
   })
 })
 
 describe('editor host wiring contract', () => {
-  it('wires EditorHostPort and active kernel attribute in editor.vue', () => {
+  it('wires EditorHostPort and active kernel attribute in editor.vue and orders headless alias first in vite config', () => {
     const editorVue = fs.readFileSync(
       path.join(desktopSrc, 'renderer/src/components/editorWithTabs/editor.vue'),
       'utf8'
@@ -239,5 +277,15 @@ describe('editor host wiring contract', () => {
     expect(editorVue).toContain('resolveActiveKernel')
     expect(editorVue).toContain('EditorHostPort')
     expect(editorVue).toContain('data-inkiva-kernel')
+
+    const viteConfig = fs.readFileSync(
+      path.join(repositoryRoot, 'packages/desktop/electron.vite.config.ts'),
+      'utf8'
+    )
+    const rendererSection = viteConfig.slice(viteConfig.indexOf('renderer: {'))
+    const headlessIdx = rendererSection.indexOf("'@inkiva/inkivaya/headless'")
+    const rootIdx = rendererSection.indexOf("'@inkiva/inkivaya':")
+    expect(headlessIdx).toBeGreaterThan(-1)
+    expect(rootIdx).toBeGreaterThan(headlessIdx)
   })
 })

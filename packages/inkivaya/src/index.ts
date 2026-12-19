@@ -70,9 +70,16 @@ export {
 } from './view/imeBridge'
 export {
   InkivayaEditor,
+  IdleTailScheduler,
+  DEFAULT_TAIL_SLICE_BUDGET_MS,
+  DEFAULT_TAIL_SLICE_MAX_BYTES,
   type IDocumentSurface,
   type TocEntry,
   type ColdTabHandle,
+  type ContentChangeEvent,
+  type SelectionChangeEvent,
+  type TailSchedulerDriver,
+  type InkivayaEditorOptions,
   type EditorViewOptions,
   type SearchHandle,
   type CapturedSnapshotHandle
