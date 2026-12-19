@@ -1,0 +1,1811 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "e27649d9",
+  "summary": {
+    "desktopUnique": 78,
+    "desktopOccurrences": 700,
+    "desktopFiles": 74,
+    "muyaUnique": 83,
+    "muyaOccurrences": 273,
+    "muyaFiles": 47,
+    "unionUnique": 115
+  },
+  "semanticMappingPlan": {
+    ".mu-container": "[data-inkiva-editor-root=\"true\"]",
+    ".mu-editor": "[data-inkiva-editor-root=\"true\"]",
+    ".mu-paragraph": "[data-block-kind=\"paragraph\"]",
+    ".mu-paragraph-content": "[data-block-kind=\"paragraph\"] [data-block-content]",
+    ".mu-atx-heading": "[data-block-kind=\"heading\"]",
+    ".mu-atxheading-content": "[data-block-kind=\"heading\"] [data-block-content]",
+    ".mu-code-block": "[data-block-kind=\"code\"]",
+    ".mu-codeblock-content": "[data-block-kind=\"code\"] code",
+    ".mu-block-quote": "[data-block-kind=\"blockquote\"]",
+    ".mu-task-list-item": "[data-block-kind=\"list-item\"]",
+    ".mu-table-inner": "[data-block-kind=\"table\"]",
+    ".mu-math-block": "[data-block-kind=\"math-block\"]",
+    ".mu-thematic-break": "[data-block-kind=\"thematic-break\"]",
+    ".mu-virtual-segment": "[data-virtual-window]",
+    ".mu-highlight": "[data-search-match=\"current\"]",
+    ".mu-selection": "[data-search-match=\"any\"]"
+  },
+  "desktop": {
+    "root": "packages/desktop/test/e2e",
+    "filesWithMuSelectors": 74,
+    "totalOccurrences": 700,
+    "uniqueSelectorCount": 78,
+    "topSelectors": [
+      {
+        "selector": ".mu-container",
+        "count": 168
+      },
+      {
+        "selector": ".mu-paragraph-content",
+        "count": 102
+      },
+      {
+        "selector": ".mu-virtual-segment",
+        "count": 40
+      },
+      {
+        "selector": ".mu-virtual-render-placeholder",
+        "count": 36
+      },
+      {
+        "selector": ".mu-paragraph",
+        "count": 28
+      },
+      {
+        "selector": ".mu-code-block",
+        "count": 23
+      },
+      {
+        "selector": ".mu-table-inner",
+        "count": 23
+      },
+      {
+        "selector": ".mu-highlight",
+        "count": 20
+      },
+      {
+        "selector": ".mu-table-cell-content",
+        "count": 17
+      },
+      {
+        "selector": ".mu-codeblock-content",
+        "count": 15
+      },
+      {
+        "selector": ".mu-diagram-preview",
+        "count": 15
+      },
+      {
+        "selector": ".mu-link",
+        "count": 14
+      },
+      {
+        "selector": ".mu-editor",
+        "count": 13
+      },
+      {
+        "selector": ".mu-image-container",
+        "count": 11
+      },
+      {
+        "selector": ".mu-inline-image",
+        "count": 9
+      },
+      {
+        "selector": ".mu-html-block",
+        "count": 8
+      },
+      {
+        "selector": ".mu-focus-mode",
+        "count": 8
+      },
+      {
+        "selector": ".mu-diagram-block",
+        "count": 7
+      },
+      {
+        "selector": ".mu-math-block",
+        "count": 7
+      },
+      {
+        "selector": ".mu-image-selector",
+        "count": 7
+      },
+      {
+        "selector": ".mu-code",
+        "count": 6
+      },
+      {
+        "selector": ".mu-float-wrapper",
+        "count": 6
+      },
+      {
+        "selector": ".mu-selection",
+        "count": 6
+      },
+      {
+        "selector": ".mu-table-bar-tools",
+        "count": 6
+      },
+      {
+        "selector": ".mu-image-success",
+        "count": 5
+      },
+      {
+        "selector": ".mu-table-cell",
+        "count": 5
+      },
+      {
+        "selector": ".mu-atxheading-content",
+        "count": 5
+      },
+      {
+        "selector": ".mu-active",
+        "count": 4
+      },
+      {
+        "selector": ".mu-inline-footnote-identifier",
+        "count": 4
+      },
+      {
+        "selector": ".mu-table-column-tools-container",
+        "count": 4
+      },
+      {
+        "selector": ".mu-code-wrap",
+        "count": 3
+      },
+      {
+        "selector": ".mu-bullet-list",
+        "count": 3
+      },
+      {
+        "selector": ".mu-frontmatter",
+        "count": 3
+      },
+      {
+        "selector": ".mu-math-render",
+        "count": 3
+      },
+      {
+        "selector": ".mu-block-quote",
+        "count": 3
+      },
+      {
+        "selector": ".mu-hide",
+        "count": 3
+      },
+      {
+        "selector": ".mu-output-remove",
+        "count": 3
+      },
+      {
+        "selector": ".mu-cell-transform",
+        "count": 3
+      },
+      {
+        "selector": ".mu-list-picker",
+        "count": 2
+      },
+      {
+        "selector": ".mu-fenced-code",
+        "count": 2
+      },
+      {
+        "selector": ".mu-copy-header-link",
+        "count": 2
+      },
+      {
+        "selector": ".mu-link-tools-container",
+        "count": 2
+      },
+      {
+        "selector": ".mu-progressive-render-placeholder",
+        "count": 2
+      },
+      {
+        "selector": ".mu-front-matter",
+        "count": 2
+      },
+      {
+        "selector": ".mu-image-caption",
+        "count": 2
+      },
+      {
+        "selector": ".mu-alert",
+        "count": 2
+      },
+      {
+        "selector": ".mu-callout-toggle",
+        "count": 2
+      },
+      {
+        "selector": ".mu-html-tag",
+        "count": 2
+      },
+      {
+        "selector": ".mu-table-drag-bar",
+        "count": 2
+      },
+      {
+        "selector": ".mu-drag-cell",
+        "count": 2
+      },
+      {
+        "selector": ".mu-task-list-checkbox",
+        "count": 2
+      },
+      {
+        "selector": ".mu-task-list-item",
+        "count": 2
+      },
+      {
+        "selector": ".mu-container-block",
+        "count": 1
+      },
+      {
+        "selector": ".mu-inline-rule",
+        "count": 1
+      },
+      {
+        "selector": ".mu-language-input",
+        "count": 1
+      },
+      {
+        "selector": ".mu-atx-heading",
+        "count": 1
+      },
+      {
+        "selector": ".mu-icon-inner",
+        "count": 1
+      },
+      {
+        "selector": ".mu-quick-insert",
+        "count": 1
+      },
+      {
+        "selector": ".mu-diagram-container",
+        "count": 1
+      },
+      {
+        "selector": ".mu-heading-collapse-btn",
+        "count": 1
+      },
+      {
+        "selector": ".mu-heading-collapse-toggle",
+        "count": 1
+      },
+      {
+        "selector": ".mu-heading-collapse-toggle-hidden",
+        "count": 1
+      },
+      {
+        "selector": ".mu-standalone-image",
+        "count": 1
+      },
+      {
+        "selector": ".mu-alert-",
+        "count": 1
+      },
+      {
+        "selector": ".mu-callout",
+        "count": 1
+      },
+      {
+        "selector": ".mu-footnote-tool-container",
+        "count": 1
+      },
+      {
+        "selector": ".mu-footnote-tool",
+        "count": 1
+      },
+      {
+        "selector": ".mu-footnote",
+        "count": 1
+      },
+      {
+        "selector": ".mu-footnote-backlink",
+        "count": 1
+      },
+      {
+        "selector": ".mu-math-error",
+        "count": 1
+      },
+      {
+        "selector": ".mu-order-list",
+        "count": 1
+      },
+      {
+        "selector": ".mu-task-list",
+        "count": 1
+      },
+      {
+        "selector": ".mu-thematic-break-content",
+        "count": 1
+      },
+      {
+        "selector": ".mu-table",
+        "count": 1
+      },
+      {
+        "selector": ".mu-table-cell-selected",
+        "count": 1
+      },
+      {
+        "selector": ".mu-table-picker",
+        "count": 1
+      },
+      {
+        "selector": ".mu-diagram-error-retry",
+        "count": 1
+      },
+      {
+        "selector": ".mu-diagram-toolbar",
+        "count": 1
+      }
+    ],
+    "files": {
+      "packages/desktop/test/e2e/all-blocks-roundtrip.spec.ts": {
+        "total": 3,
+        "unique": 3,
+        "selectors": {
+          ".mu-container-block": 1,
+          ".mu-code-block": 1,
+          ".mu-link": 1
+        }
+      },
+      "packages/desktop/test/e2e/anchor-link-scroll.spec.ts": {
+        "total": 6,
+        "unique": 4,
+        "selectors": {
+          ".mu-link": 3,
+          ".mu-inline-rule": 1,
+          ".mu-editor": 1,
+          ".mu-container": 1
+        }
+      },
+      "packages/desktop/test/e2e/code-block-typing.spec.ts": {
+        "total": 8,
+        "unique": 5,
+        "selectors": {
+          ".mu-list-picker": 2,
+          ".mu-code-block": 2,
+          ".mu-fenced-code": 2,
+          ".mu-language-input": 1,
+          ".mu-codeblock-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/code-block-wrap.spec.ts": {
+        "total": 17,
+        "unique": 3,
+        "selectors": {
+          ".mu-code-block": 8,
+          ".mu-code": 6,
+          ".mu-code-wrap": 3
+        }
+      },
+      "packages/desktop/test/e2e/collapse-core.spec.ts": {
+        "total": 29,
+        "unique": 2,
+        "selectors": {
+          ".mu-container": 23,
+          ".mu-virtual-segment": 6
+        }
+      },
+      "packages/desktop/test/e2e/collapse-persistence-multiwindow.spec.ts": {
+        "total": 18,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 18
+        }
+      },
+      "packages/desktop/test/e2e/command-palette.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/copy-anchor-link.spec.ts": {
+        "total": 5,
+        "unique": 4,
+        "selectors": {
+          ".mu-copy-header-link": 2,
+          ".mu-atx-heading": 1,
+          ".mu-container": 1,
+          ".mu-icon-inner": 1
+        }
+      },
+      "packages/desktop/test/e2e/copy-paste.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 2
+        }
+      },
+      "packages/desktop/test/e2e/crash-range-offset.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-paragraph-content": 3,
+          ".mu-active": 1
+        }
+      },
+      "packages/desktop/test/e2e/crash-update-paragraph.spec.ts": {
+        "total": 3,
+        "unique": 3,
+        "selectors": {
+          ".mu-quick-insert": 1,
+          ".mu-float-wrapper": 1,
+          ".mu-paragraph-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/cross-file-link-navigation.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-link": 2,
+          ".mu-container": 1
+        }
+      },
+      "packages/desktop/test/e2e/diagram-scroll-range.spec.ts": {
+        "total": 4,
+        "unique": 3,
+        "selectors": {
+          ".mu-diagram-block": 2,
+          ".mu-diagram-preview": 1,
+          ".mu-diagram-container": 1
+        }
+      },
+      "packages/desktop/test/e2e/editor-bottom-overscroll.spec.ts": {
+        "total": 19,
+        "unique": 4,
+        "selectors": {
+          ".mu-container": 6,
+          ".mu-virtual-segment": 6,
+          ".mu-virtual-render-placeholder": 6,
+          ".mu-heading-collapse-btn": 1
+        }
+      },
+      "packages/desktop/test/e2e/editor-regressions.spec.ts": {
+        "total": 8,
+        "unique": 3,
+        "selectors": {
+          ".mu-paragraph-content": 4,
+          ".mu-link": 2,
+          ".mu-link-tools-container": 2
+        }
+      },
+      "packages/desktop/test/e2e/editor-scroll-restore.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-diagram-preview": 2,
+          ".mu-diagram-block": 1
+        }
+      },
+      "packages/desktop/test/e2e/editor-switch-performance.spec.ts": {
+        "total": 9,
+        "unique": 4,
+        "selectors": {
+          ".mu-container": 4,
+          ".mu-progressive-render-placeholder": 2,
+          ".mu-paragraph": 2,
+          ".mu-paragraph-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/find-replace.spec.ts": {
+        "total": 15,
+        "unique": 2,
+        "selectors": {
+          ".mu-highlight": 11,
+          ".mu-selection": 4
+        }
+      },
+      "packages/desktop/test/e2e/fixture-render.spec.ts": {
+        "total": 7,
+        "unique": 4,
+        "selectors": {
+          ".mu-link": 3,
+          ".mu-front-matter": 2,
+          ".mu-code-block": 1,
+          ".mu-math-block": 1
+        }
+      },
+      "packages/desktop/test/e2e/git-fidelity.spec.ts": {
+        "total": 6,
+        "unique": 4,
+        "selectors": {
+          ".mu-paragraph": 2,
+          ".mu-paragraph-content": 2,
+          ".mu-heading-collapse-toggle": 1,
+          ".mu-heading-collapse-toggle-hidden": 1
+        }
+      },
+      "packages/desktop/test/e2e/heading-collapse.spec.ts": {
+        "total": 3,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 3
+        }
+      },
+      "packages/desktop/test/e2e/helpers.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-paragraph-content": 2,
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/desktop/test/e2e/html-block-input.spec.ts": {
+        "total": 8,
+        "unique": 3,
+        "selectors": {
+          ".mu-html-block": 4,
+          ".mu-paragraph": 3,
+          ".mu-codeblock-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/image-edit-tool.spec.ts": {
+        "total": 12,
+        "unique": 4,
+        "selectors": {
+          ".mu-image-selector": 7,
+          ".mu-float-wrapper": 2,
+          ".mu-image-caption": 2,
+          ".mu-standalone-image": 1
+        }
+      },
+      "packages/desktop/test/e2e/image-relative-path.spec.ts": {
+        "total": 6,
+        "unique": 3,
+        "selectors": {
+          ".mu-image-success": 3,
+          ".mu-image-container": 2,
+          ".mu-inline-image": 1
+        }
+      },
+      "packages/desktop/test/e2e/image-viewer.spec.ts": {
+        "total": 9,
+        "unique": 4,
+        "selectors": {
+          ".mu-inline-image": 4,
+          ".mu-image-container": 3,
+          ".mu-image-success": 1,
+          ".mu-paragraph-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/link-completion.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 2
+        }
+      },
+      "packages/desktop/test/e2e/list-indent.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 2
+        }
+      },
+      "packages/desktop/test/e2e/loose-list-toggle.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-paragraph-content": 2,
+          ".mu-bullet-list": 1
+        }
+      },
+      "packages/desktop/test/e2e/m1-html-clipboard.spec.ts": {
+        "total": 7,
+        "unique": 3,
+        "selectors": {
+          ".mu-paragraph-content": 5,
+          ".mu-math-block": 1,
+          ".mu-diagram-preview": 1
+        }
+      },
+      "packages/desktop/test/e2e/m2-gfm-syntax.spec.ts": {
+        "total": 20,
+        "unique": 12,
+        "selectors": {
+          ".mu-inline-footnote-identifier": 4,
+          ".mu-container": 3,
+          ".mu-alert": 2,
+          ".mu-callout-toggle": 2,
+          ".mu-frontmatter": 2,
+          ".mu-alert-": 1,
+          ".mu-callout": 1,
+          ".mu-float-wrapper": 1,
+          ".mu-footnote-tool-container": 1,
+          ".mu-footnote-tool": 1,
+          ".mu-footnote": 1,
+          ".mu-footnote-backlink": 1
+        }
+      },
+      "packages/desktop/test/e2e/m4b-batch-replace-ui.spec.ts": {
+        "total": 6,
+        "unique": 3,
+        "selectors": {
+          ".mu-container": 2,
+          ".mu-paragraph": 2,
+          ".mu-editor": 2
+        }
+      },
+      "packages/desktop/test/e2e/m5b-image-naming-assets.spec.ts": {
+        "total": 2,
+        "unique": 2,
+        "selectors": {
+          ".mu-inline-image": 1,
+          ".mu-image-success": 1
+        }
+      },
+      "packages/desktop/test/e2e/m6a-spellcheck-dual-sidebar.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-container": 2,
+          ".mu-editor": 1
+        }
+      },
+      "packages/desktop/test/e2e/m6b-table-paste.spec.ts": {
+        "total": 19,
+        "unique": 5,
+        "selectors": {
+          ".mu-table-inner": 9,
+          ".mu-paragraph-content": 4,
+          ".mu-math-render": 3,
+          ".mu-table-cell-content": 2,
+          ".mu-math-error": 1
+        }
+      },
+      "packages/desktop/test/e2e/m8-fold-discoverability.spec.ts": {
+        "total": 3,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 3
+        }
+      },
+      "packages/desktop/test/e2e/outline-drag-reorder.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 2
+        }
+      },
+      "packages/desktop/test/e2e/paragraph-blocks.spec.ts": {
+        "total": 8,
+        "unique": 4,
+        "selectors": {
+          ".mu-table-cell": 3,
+          ".mu-math-block": 2,
+          ".mu-html-block": 2,
+          ".mu-code-block": 1
+        }
+      },
+      "packages/desktop/test/e2e/parity-cursor-lang.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 2
+        }
+      },
+      "packages/desktop/test/e2e/parity-pg1-menu-state.spec.ts": {
+        "total": 33,
+        "unique": 14,
+        "selectors": {
+          ".mu-codeblock-content": 8,
+          ".mu-paragraph-content": 7,
+          ".mu-code-block": 3,
+          ".mu-atxheading-content": 2,
+          ".mu-bullet-list": 2,
+          ".mu-math-block": 2,
+          ".mu-html-block": 2,
+          ".mu-order-list": 1,
+          ".mu-task-list": 1,
+          ".mu-block-quote": 1,
+          ".mu-table-cell-content": 1,
+          ".mu-thematic-break-content": 1,
+          ".mu-frontmatter": 1,
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/desktop/test/e2e/parity-source-undo-saved.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/perf-04-large-document.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/performance-fast-gate.spec.ts": {
+        "total": 5,
+        "unique": 3,
+        "selectors": {
+          ".mu-diagram-preview": 3,
+          ".mu-diagram-block": 1,
+          ".mu-inline-image": 1
+        }
+      },
+      "packages/desktop/test/e2e/performance-large-gate.spec.ts": {
+        "total": 8,
+        "unique": 4,
+        "selectors": {
+          ".mu-diagram-preview": 4,
+          ".mu-inline-image": 2,
+          ".mu-container": 1,
+          ".mu-diagram-block": 1
+        }
+      },
+      "packages/desktop/test/e2e/performanceMemory.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 1
+        }
+      },
+      "packages/desktop/test/e2e/preferences-functional-gate.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-editor": 1
+        }
+      },
+      "packages/desktop/test/e2e/quick-insert-accelerators.spec.ts": {
+        "total": 5,
+        "unique": 3,
+        "selectors": {
+          ".mu-code-block": 2,
+          ".mu-block-quote": 2,
+          ".mu-codeblock-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/search-prefill-from-selection.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/desktop/test/e2e/sidebar-responsive-parity.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-container": 2,
+          ".mu-diagram-preview": 2
+        }
+      },
+      "packages/desktop/test/e2e/source-mode-readiness.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 1
+        }
+      },
+      "packages/desktop/test/e2e/source-mode.spec.ts": {
+        "total": 2,
+        "unique": 2,
+        "selectors": {
+          ".mu-code-block": 1,
+          ".mu-codeblock-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/tab-switch-cursor.spec.ts": {
+        "total": 6,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 6
+        }
+      },
+      "packages/desktop/test/e2e/table-editing-us12.spec.ts": {
+        "total": 15,
+        "unique": 6,
+        "selectors": {
+          ".mu-table-cell-content": 4,
+          ".mu-table-bar-tools": 4,
+          ".mu-table-inner": 3,
+          ".mu-float-wrapper": 2,
+          ".mu-editor": 1,
+          ".mu-table": 1
+        }
+      },
+      "packages/desktop/test/e2e/table-hard-break-roundtrip.spec.ts": {
+        "total": 14,
+        "unique": 4,
+        "selectors": {
+          ".mu-table-cell-content": 6,
+          ".mu-hide": 3,
+          ".mu-output-remove": 3,
+          ".mu-html-tag": 2
+        }
+      },
+      "packages/desktop/test/e2e/table-interaction-p1.spec.ts": {
+        "total": 26,
+        "unique": 10,
+        "selectors": {
+          ".mu-table-inner": 9,
+          ".mu-table-column-tools-container": 4,
+          ".mu-cell-transform": 3,
+          ".mu-table-cell-content": 2,
+          ".mu-table-drag-bar": 2,
+          ".mu-drag-cell": 2,
+          ".mu-table-cell-selected": 1,
+          ".mu-table-bar-tools": 1,
+          ".mu-table-picker": 1,
+          ".mu-table-cell": 1
+        }
+      },
+      "packages/desktop/test/e2e/task-list-autocheck.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-task-list-checkbox": 1
+        }
+      },
+      "packages/desktop/test/e2e/toc-outline.spec.ts": {
+        "total": 32,
+        "unique": 3,
+        "selectors": {
+          ".mu-container": 28,
+          ".mu-atxheading-content": 3,
+          ".mu-editor": 1
+        }
+      },
+      "packages/desktop/test/e2e/toc-virtualized-navigation.spec.ts": {
+        "total": 3,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 3
+        }
+      },
+      "packages/desktop/test/e2e/typora-markdown-auto-pair.spec.ts": {
+        "total": 9,
+        "unique": 4,
+        "selectors": {
+          ".mu-paragraph-content": 6,
+          ".mu-codeblock-content": 1,
+          ".mu-link": 1,
+          ".mu-table-cell-content": 1
+        }
+      },
+      "packages/desktop/test/e2e/us09-editor-feel.spec.ts": {
+        "total": 3,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 3
+        }
+      },
+      "packages/desktop/test/e2e/us11-structured-block-keyboard.spec.ts": {
+        "total": 4,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph-content": 4
+        }
+      },
+      "packages/desktop/test/e2e/us15-focus-contrast.spec.ts": {
+        "total": 15,
+        "unique": 7,
+        "selectors": {
+          ".mu-container": 3,
+          ".mu-paragraph": 3,
+          ".mu-editor": 2,
+          ".mu-focus-mode": 2,
+          ".mu-selection": 2,
+          ".mu-paragraph-content": 2,
+          ".mu-highlight": 1
+        }
+      },
+      "packages/desktop/test/e2e/us15-view-mode-restore.spec.ts": {
+        "total": 6,
+        "unique": 2,
+        "selectors": {
+          ".mu-editor": 3,
+          ".mu-focus-mode": 3
+        }
+      },
+      "packages/desktop/test/e2e/v06-links-and-outline.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-link": 2
+        }
+      },
+      "packages/desktop/test/e2e/v071-pr2-ux.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-task-list-item": 2,
+          ".mu-task-list-checkbox": 1
+        }
+      },
+      "packages/desktop/test/e2e/view-modes.spec.ts": {
+        "total": 26,
+        "unique": 5,
+        "selectors": {
+          ".mu-paragraph": 9,
+          ".mu-container": 6,
+          ".mu-paragraph-content": 5,
+          ".mu-active": 3,
+          ".mu-focus-mode": 3
+        }
+      },
+      "packages/desktop/test/e2e/virtualization-async-geometry.spec.ts": {
+        "total": 82,
+        "unique": 4,
+        "selectors": {
+          ".mu-container": 26,
+          ".mu-virtual-segment": 26,
+          ".mu-virtual-render-placeholder": 26,
+          ".mu-paragraph-content": 4
+        }
+      },
+      "packages/desktop/test/e2e/virtualization-core.spec.ts": {
+        "total": 26,
+        "unique": 5,
+        "selectors": {
+          ".mu-paragraph-content": 16,
+          ".mu-container": 6,
+          ".mu-highlight": 2,
+          ".mu-paragraph": 1,
+          ".mu-virtual-render-placeholder": 1
+        }
+      },
+      "packages/desktop/test/e2e/virtualization-editing-operations.spec.ts": {
+        "total": 22,
+        "unique": 6,
+        "selectors": {
+          ".mu-paragraph-content": 9,
+          ".mu-code-block": 4,
+          ".mu-container": 3,
+          ".mu-highlight": 3,
+          ".mu-codeblock-content": 2,
+          ".mu-table-cell": 1
+        }
+      },
+      "packages/desktop/test/e2e/virtualization-navigation-and-media.spec.ts": {
+        "total": 33,
+        "unique": 8,
+        "selectors": {
+          ".mu-container": 17,
+          ".mu-image-container": 6,
+          ".mu-virtual-render-placeholder": 3,
+          ".mu-virtual-segment": 2,
+          ".mu-highlight": 2,
+          ".mu-paragraph-content": 1,
+          ".mu-diagram-error-retry": 1,
+          ".mu-diagram-preview": 1
+        }
+      },
+      "packages/desktop/test/e2e/virtualization-shortcuts.spec.ts": {
+        "total": 5,
+        "unique": 3,
+        "selectors": {
+          ".mu-paragraph-content": 3,
+          ".mu-container": 1,
+          ".mu-highlight": 1
+        }
+      },
+      "packages/desktop/test/e2e/visual-regression.spec.ts": {
+        "total": 9,
+        "unique": 7,
+        "selectors": {
+          ".mu-table-inner": 2,
+          ".mu-diagram-block": 2,
+          ".mu-table-cell-content": 1,
+          ".mu-table-bar-tools": 1,
+          ".mu-diagram-preview": 1,
+          ".mu-math-block": 1,
+          ".mu-diagram-toolbar": 1
+        }
+      },
+      "packages/desktop/test/e2e/visual-shell-reference.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-container": 1
+        }
+      },
+      "packages/desktop/test/e2e/writing-area-settings.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-paragraph": 3,
+          ".mu-editor": 1
+        }
+      }
+    }
+  },
+  "muya": {
+    "root": "packages/muya/e2e",
+    "filesWithMuSelectors": 47,
+    "totalOccurrences": 273,
+    "uniqueSelectorCount": 83,
+    "topSelectors": [
+      {
+        "selector": ".mu-raw-html",
+        "count": 13
+      },
+      {
+        "selector": ".mu-float-wrapper",
+        "count": 13
+      },
+      {
+        "selector": ".mu-diagram-preview",
+        "count": 12
+      },
+      {
+        "selector": ".mu-math",
+        "count": 10
+      },
+      {
+        "selector": ".mu-hide",
+        "count": 10
+      },
+      {
+        "selector": ".mu-inline-rule",
+        "count": 9
+      },
+      {
+        "selector": ".mu-math-render",
+        "count": 9
+      },
+      {
+        "selector": ".mu-table-cell-content",
+        "count": 9
+      },
+      {
+        "selector": ".mu-remove",
+        "count": 9
+      },
+      {
+        "selector": ".mu-html-preview",
+        "count": 7
+      },
+      {
+        "selector": ".mu-diagram-fallback",
+        "count": 7
+      },
+      {
+        "selector": ".mu-link",
+        "count": 6
+      },
+      {
+        "selector": ".mu-paragraph",
+        "count": 6
+      },
+      {
+        "selector": ".mu-reference-link",
+        "count": 6
+      },
+      {
+        "selector": ".mu-table-cell-selected",
+        "count": 6
+      },
+      {
+        "selector": ".mu-table-cell",
+        "count": 6
+      },
+      {
+        "selector": ".mu-table",
+        "count": 6
+      },
+      {
+        "selector": ".mu-code",
+        "count": 5
+      },
+      {
+        "selector": ".mu-transformer",
+        "count": 5
+      },
+      {
+        "selector": ".mu-editor",
+        "count": 5
+      },
+      {
+        "selector": ".mu-code-block",
+        "count": 5
+      },
+      {
+        "selector": ".mu-quick-insert",
+        "count": 5
+      },
+      {
+        "selector": ".mu-codeblock-content",
+        "count": 4
+      },
+      {
+        "selector": ".mu-gray",
+        "count": 4
+      },
+      {
+        "selector": ".mu-frontmatter",
+        "count": 3
+      },
+      {
+        "selector": ".mu-page-break",
+        "count": 3
+      },
+      {
+        "selector": ".mu-active",
+        "count": 3
+      },
+      {
+        "selector": ".mu-diagram-error",
+        "count": 3
+      },
+      {
+        "selector": ".mu-html-escape-marker",
+        "count": 3
+      },
+      {
+        "selector": ".mu-soft-line-break",
+        "count": 3
+      },
+      {
+        "selector": ".mu-fence-code",
+        "count": 3
+      },
+      {
+        "selector": ".mu-language-input",
+        "count": 3
+      },
+      {
+        "selector": ".mu-html-block",
+        "count": 3
+      },
+      {
+        "selector": ".mu-math-text",
+        "count": 3
+      },
+      {
+        "selector": ".mu-line-numbers-rows",
+        "count": 3
+      },
+      {
+        "selector": ".mu-container",
+        "count": 3
+      },
+      {
+        "selector": ".mu-ruby",
+        "count": 2
+      },
+      {
+        "selector": ".mu-diagram-block",
+        "count": 2
+      },
+      {
+        "selector": ".mu-table-column-tools",
+        "count": 2
+      },
+      {
+        "selector": ".mu-table-bar-tools",
+        "count": 2
+      },
+      {
+        "selector": ".mu-highlight",
+        "count": 2
+      },
+      {
+        "selector": ".mu-focus-mode",
+        "count": 2
+      },
+      {
+        "selector": ".mu-atx-heading",
+        "count": 2
+      },
+      {
+        "selector": ".mu-disable-html-render",
+        "count": 2
+      },
+      {
+        "selector": ".mu-inline-image",
+        "count": 2
+      },
+      {
+        "selector": ".mu-inline-footnote-identifier",
+        "count": 2
+      },
+      {
+        "selector": ".mu-front-button-wrapper",
+        "count": 2
+      },
+      {
+        "selector": ".mu-list-picker",
+        "count": 2
+      },
+      {
+        "selector": ".mu-table-inner",
+        "count": 2
+      },
+      {
+        "selector": ".mu-ruby-text",
+        "count": 1
+      },
+      {
+        "selector": ".mu-ruby-render",
+        "count": 1
+      },
+      {
+        "selector": ".mu-math-error",
+        "count": 1
+      },
+      {
+        "selector": ".mu-image-success",
+        "count": 1
+      },
+      {
+        "selector": ".mu-float-container",
+        "count": 1
+      },
+      {
+        "selector": ".mu-content",
+        "count": 1
+      },
+      {
+        "selector": ".mu-paragraph-content",
+        "count": 1
+      },
+      {
+        "selector": ".mu-search-highlight",
+        "count": 1
+      },
+      {
+        "selector": ".mu-setext-heading",
+        "count": 1
+      },
+      {
+        "selector": ".mu-block-quote",
+        "count": 1
+      },
+      {
+        "selector": ".mu-bullet-list",
+        "count": 1
+      },
+      {
+        "selector": ".mu-order-list",
+        "count": 1
+      },
+      {
+        "selector": ".mu-task-list",
+        "count": 1
+      },
+      {
+        "selector": ".mu-task-list-item",
+        "count": 1
+      },
+      {
+        "selector": ".mu-thematic-break",
+        "count": 1
+      },
+      {
+        "selector": ".mu-math-block",
+        "count": 1
+      },
+      {
+        "selector": ".mu-diagram-container",
+        "count": 1
+      },
+      {
+        "selector": ".mu-empty-image",
+        "count": 1
+      },
+      {
+        "selector": ".mu-image-marked-text",
+        "count": 1
+      },
+      {
+        "selector": ".mu-format-picker",
+        "count": 1
+      },
+      {
+        "selector": ".mu-front-button",
+        "count": 1
+      },
+      {
+        "selector": ".mu-front-menu",
+        "count": 1
+      },
+      {
+        "selector": ".mu-emoji-picker",
+        "count": 1
+      },
+      {
+        "selector": ".mu-link-tools",
+        "count": 1
+      },
+      {
+        "selector": ".mu-image-toolbar",
+        "count": 1
+      },
+      {
+        "selector": ".mu-image-selector",
+        "count": 1
+      },
+      {
+        "selector": ".mu-table-drag-bar",
+        "count": 1
+      },
+      {
+        "selector": ".mu-table-picker",
+        "count": 1
+      },
+      {
+        "selector": ".mu-footnote-tool",
+        "count": 1
+      },
+      {
+        "selector": ".mu-preview-tools",
+        "count": 1
+      },
+      {
+        "selector": ".mu-selection",
+        "count": 1
+      },
+      {
+        "selector": ".mu-table-picker-cell",
+        "count": 1
+      },
+      {
+        "selector": ".mu-no-text-link",
+        "count": 1
+      },
+      {
+        "selector": ".mu-image-container",
+        "count": 1
+      }
+    ],
+    "files": {
+      "packages/muya/e2e/tests/a11y/host-scan.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-link": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/codeblock-scroll-3191.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-code": 2
+        }
+      },
+      "packages/muya/e2e/tests/blocks/footnote-scenarios.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/frontmatter.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-frontmatter": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/html-block-link-3836.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-html-preview": 3,
+          ".mu-raw-html": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/html-inline.spec.ts": {
+        "total": 9,
+        "unique": 5,
+        "selectors": {
+          ".mu-raw-html": 4,
+          ".mu-ruby": 2,
+          ".mu-inline-rule": 1,
+          ".mu-ruby-text": 1,
+          ".mu-ruby-render": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/inline-math-align.spec.ts": {
+        "total": 13,
+        "unique": 3,
+        "selectors": {
+          ".mu-math": 7,
+          ".mu-math-render": 5,
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/inline-math-overflow-4339.spec.ts": {
+        "total": 2,
+        "unique": 2,
+        "selectors": {
+          ".mu-math": 1,
+          ".mu-math-render": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/math-error-nowrap-4100.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-math-error": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/page-break.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-page-break": 2,
+          ".mu-active": 1
+        }
+      },
+      "packages/muya/e2e/tests/blocks/reference-link-image.spec.ts": {
+        "total": 4,
+        "unique": 1,
+        "selectors": {
+          ".mu-reference-link": 4
+        }
+      },
+      "packages/muya/e2e/tests/diagrams/flowchart.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-diagram-fallback": 2,
+          ".mu-diagram-preview": 1
+        }
+      },
+      "packages/muya/e2e/tests/diagrams/mermaid.spec.ts": {
+        "total": 4,
+        "unique": 3,
+        "selectors": {
+          ".mu-diagram-preview": 2,
+          ".mu-diagram-error": 1,
+          ".mu-diagram-fallback": 1
+        }
+      },
+      "packages/muya/e2e/tests/diagrams/sequence-overflow-3560.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-diagram-block": 1
+        }
+      },
+      "packages/muya/e2e/tests/diagrams/sequence.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-diagram-fallback": 2
+        }
+      },
+      "packages/muya/e2e/tests/diagrams/vega-lite.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-diagram-fallback": 2
+        }
+      },
+      "packages/muya/e2e/tests/drag/image-resize.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-transformer": 2,
+          ".mu-image-success": 1
+        }
+      },
+      "packages/muya/e2e/tests/drag/table-column-toolbar.spec.ts": {
+        "total": 3,
+        "unique": 3,
+        "selectors": {
+          ".mu-table-column-tools": 1,
+          ".mu-float-wrapper": 1,
+          ".mu-table-cell-content": 1
+        }
+      },
+      "packages/muya/e2e/tests/drag/table-drag-bar.spec.ts": {
+        "total": 4,
+        "unique": 1,
+        "selectors": {
+          ".mu-float-wrapper": 4
+        }
+      },
+      "packages/muya/e2e/tests/drag/table-row-column-menu.spec.ts": {
+        "total": 7,
+        "unique": 5,
+        "selectors": {
+          ".mu-float-wrapper": 2,
+          ".mu-table-cell-selected": 2,
+          ".mu-table-bar-tools": 1,
+          ".mu-float-container": 1,
+          ".mu-table-cell-content": 1
+        }
+      },
+      "packages/muya/e2e/tests/editing/cross-block-enter.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/muya/e2e/tests/editing/nbsp-editing.spec.ts": {
+        "total": 3,
+        "unique": 1,
+        "selectors": {
+          ".mu-html-escape-marker": 3
+        }
+      },
+      "packages/muya/e2e/tests/editing/nbsp-nowrap.spec.ts": {
+        "total": 4,
+        "unique": 4,
+        "selectors": {
+          ".mu-hide": 1,
+          ".mu-content": 1,
+          ".mu-paragraph-content": 1,
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/muya/e2e/tests/editing/search-replace.spec.ts": {
+        "total": 2,
+        "unique": 2,
+        "selectors": {
+          ".mu-highlight": 1,
+          ".mu-search-highlight": 1
+        }
+      },
+      "packages/muya/e2e/tests/editing/table-cell-selection.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-table-cell-selected": 3,
+          ".mu-table-cell-content": 1
+        }
+      },
+      "packages/muya/e2e/tests/editing/table-rect-clipboard.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-table-cell-selected": 1
+        }
+      },
+      "packages/muya/e2e/tests/helpers/selectors.ts": {
+        "total": 69,
+        "unique": 58,
+        "selectors": {
+          ".mu-raw-html": 3,
+          ".mu-transformer": 3,
+          ".mu-editor": 2,
+          ".mu-soft-line-break": 2,
+          ".mu-math-text": 2,
+          ".mu-math": 2,
+          ".mu-inline-image": 2,
+          ".mu-reference-link": 2,
+          ".mu-frontmatter": 2,
+          ".mu-focus-mode": 1,
+          ".mu-paragraph": 1,
+          ".mu-atx-heading": 1,
+          ".mu-setext-heading": 1,
+          ".mu-block-quote": 1,
+          ".mu-bullet-list": 1,
+          ".mu-order-list": 1,
+          ".mu-task-list": 1,
+          ".mu-task-list-item": 1,
+          ".mu-thematic-break": 1,
+          ".mu-page-break": 1,
+          ".mu-code-block": 1,
+          ".mu-fence-code": 1,
+          ".mu-codeblock-content": 1,
+          ".mu-language-input": 1,
+          ".mu-table-cell": 1,
+          ".mu-html-block": 1,
+          ".mu-html-preview": 1,
+          ".mu-disable-html-render": 1,
+          ".mu-math-block": 1,
+          ".mu-math-render": 1,
+          ".mu-diagram-block": 1,
+          ".mu-diagram-container": 1,
+          ".mu-diagram-preview": 1,
+          ".mu-diagram-error": 1,
+          ".mu-empty-image": 1,
+          ".mu-inline-footnote-identifier": 1,
+          ".mu-link": 1,
+          ".mu-image-marked-text": 1,
+          ".mu-float-wrapper": 1,
+          ".mu-format-picker": 1,
+          ".mu-quick-insert": 1,
+          ".mu-front-button-wrapper": 1,
+          ".mu-front-button": 1,
+          ".mu-front-menu": 1,
+          ".mu-emoji-picker": 1,
+          ".mu-link-tools": 1,
+          ".mu-image-toolbar": 1,
+          ".mu-image-selector": 1,
+          ".mu-list-picker": 1,
+          ".mu-table-column-tools": 1,
+          ".mu-table-bar-tools": 1,
+          ".mu-table-drag-bar": 1,
+          ".mu-table-picker": 1,
+          ".mu-footnote-tool": 1,
+          ".mu-preview-tools": 1,
+          ".mu-highlight": 1,
+          ".mu-selection": 1,
+          ".mu-table-picker-cell": 1
+        }
+      },
+      "packages/muya/e2e/tests/inline/format-toolbar.spec.ts": {
+        "total": 17,
+        "unique": 4,
+        "selectors": {
+          ".mu-remove": 6,
+          ".mu-hide": 6,
+          ".mu-inline-rule": 3,
+          ".mu-gray": 2
+        }
+      },
+      "packages/muya/e2e/tests/inline/link-punctuation-wrap.spec.ts": {
+        "total": 2,
+        "unique": 2,
+        "selectors": {
+          ".mu-hide": 1,
+          ".mu-remove": 1
+        }
+      },
+      "packages/muya/e2e/tests/inline/link-tools.spec.ts": {
+        "total": 2,
+        "unique": 1,
+        "selectors": {
+          ".mu-link": 2
+        }
+      },
+      "packages/muya/e2e/tests/inline/marker-arrow-hold.spec.ts": {
+        "total": 6,
+        "unique": 3,
+        "selectors": {
+          ".mu-gray": 2,
+          ".mu-hide": 2,
+          ".mu-remove": 2
+        }
+      },
+      "packages/muya/e2e/tests/options/autopair.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-paragraph": 1
+        }
+      },
+      "packages/muya/e2e/tests/options/code-font.spec.ts": {
+        "total": 12,
+        "unique": 4,
+        "selectors": {
+          ".mu-code-block": 4,
+          ".mu-code": 3,
+          ".mu-line-numbers-rows": 3,
+          ".mu-codeblock-content": 2
+        }
+      },
+      "packages/muya/e2e/tests/options/disable-html.spec.ts": {
+        "total": 8,
+        "unique": 4,
+        "selectors": {
+          ".mu-raw-html": 5,
+          ".mu-html-block": 1,
+          ".mu-disable-html-render": 1,
+          ".mu-inline-rule": 1
+        }
+      },
+      "packages/muya/e2e/tests/options/focus-mode.spec.ts": {
+        "total": 7,
+        "unique": 4,
+        "selectors": {
+          ".mu-container": 3,
+          ".mu-active": 2,
+          ".mu-editor": 1,
+          ".mu-focus-mode": 1
+        }
+      },
+      "packages/muya/e2e/tests/options/spellcheck.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-editor": 1
+        }
+      },
+      "packages/muya/e2e/tests/security/sanitize.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-html-preview": 3,
+          ".mu-html-block": 1
+        }
+      },
+      "packages/muya/e2e/tests/stability/virtualization-production.spec.ts": {
+        "total": 9,
+        "unique": 2,
+        "selectors": {
+          ".mu-diagram-preview": 8,
+          ".mu-diagram-error": 1
+        }
+      },
+      "packages/muya/e2e/tests/typing/code-block.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-fence-code": 1
+        }
+      },
+      "packages/muya/e2e/tests/typing/math-and-diagrams.spec.ts": {
+        "total": 3,
+        "unique": 2,
+        "selectors": {
+          ".mu-math-render": 2,
+          ".mu-math-text": 1
+        }
+      },
+      "packages/muya/e2e/tests/typing/paragraph-and-headings.spec.ts": {
+        "total": 2,
+        "unique": 2,
+        "selectors": {
+          ".mu-atx-heading": 1,
+          ".mu-soft-line-break": 1
+        }
+      },
+      "packages/muya/e2e/tests/typing/table.spec.ts": {
+        "total": 28,
+        "unique": 8,
+        "selectors": {
+          ".mu-table": 6,
+          ".mu-table-cell-content": 6,
+          ".mu-table-cell": 5,
+          ".mu-inline-rule": 4,
+          ".mu-table-inner": 2,
+          ".mu-float-wrapper": 2,
+          ".mu-link": 2,
+          ".mu-no-text-link": 1
+        }
+      },
+      "packages/muya/e2e/tests/ui/code-block-language-selector.spec.ts": {
+        "total": 4,
+        "unique": 3,
+        "selectors": {
+          ".mu-language-input": 2,
+          ".mu-list-picker": 1,
+          ".mu-editor": 1
+        }
+      },
+      "packages/muya/e2e/tests/ui/footnote.spec.ts": {
+        "total": 1,
+        "unique": 1,
+        "selectors": {
+          ".mu-inline-footnote-identifier": 1
+        }
+      },
+      "packages/muya/e2e/tests/ui/image-tools.spec.ts": {
+        "total": 4,
+        "unique": 2,
+        "selectors": {
+          ".mu-float-wrapper": 3,
+          ".mu-image-container": 1
+        }
+      },
+      "packages/muya/e2e/tests/ui/paragraph-front.spec.ts": {
+        "total": 3,
+        "unique": 3,
+        "selectors": {
+          ".mu-front-button-wrapper": 1,
+          ".mu-codeblock-content": 1,
+          ".mu-fence-code": 1
+        }
+      },
+      "packages/muya/e2e/tests/ui/slash-menu.spec.ts": {
+        "total": 4,
+        "unique": 1,
+        "selectors": {
+          ".mu-quick-insert": 4
+        }
+      }
+    }
+  }
+}

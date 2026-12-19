@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  INKIVAYA_M0_GATES,
+  buildMuyaBaseline01RawSeries,
+  countUnchangedParagraphByteDrift,
+  evaluateInkivayaM0Gates,
+} from './inkivaya-m0-gates.ts';
+
+describe('Inkivaya M0 10x-100x performance gate suite', () => {
+  it('fails closed on Muya BASELINE-01 (proving Red before Green)', () => {
+    const report = evaluateInkivayaM0Gates(buildMuyaBaseline01RawSeries(), 'muya-baseline-01');
+    assert.equal(report.overall, 'FAIL');
+    assert.ok(report.failed >= 10, `expected >=10 failing gates on Muya baseline, got ${report.failed}`);
+
+    const byId = new Map(report.gates.map((g) => [g.id, g]));
+    assert.equal(byId.get('G1-typing-p50')?.status, 'FAIL');
+    assert.equal(byId.get('G1-typing-p95')?.status, 'FAIL');
+    assert.equal(byId.get('G1-typing-p99')?.status, 'FAIL');
+    assert.equal(byId.get('G1-typing-over32ms')?.status, 'FAIL');
+    assert.equal(byId.get('G2a-editable-p95')?.status, 'FAIL');
+    assert.equal(byId.get('G2b-mixed-8tab-p95')?.status, 'FAIL');
+    assert.equal(byId.get('G3-save-main-p95')?.status, 'FAIL');
+    assert.equal(byId.get('G3b-search-p95')?.status, 'FAIL');
+    assert.equal(byId.get('G4-scroll-min-fps')?.status, 'FAIL');
+    assert.equal(byId.get('G5-heap-delta-500k-mb')?.status, 'FAIL');
+  });
+
+  it('passes when Inkivaya meets all G1-G7 hard gates and reports speedup multipliers', () => {
+    const rep = (val: number, n = 20) => Array.from({ length: n }, () => val);
+    const report = evaluateInkivayaM0Gates(
+      {
+        series: {
+          'G1-typing-p50': rep(0.3),
+          'G1-typing-p95': rep(1.1),
+          'G1-typing-p99': rep(1.9),
+          'G1-typing-over32ms': rep(1.2),
+          'G2a-editable-p95': rep(14),
+          'G2a-editable-max': rep(24),
+          'G2b-mixed-8tab-p95': rep(12),
+          'G3-save-main-p95': rep(0.8),
+          'G3-save-git-drift': [0],
+          'G7-search-p95': rep(5.5), // verify alias G7 -> G3b works
+          'G4-scroll-min-fps': rep(59.8),
+          'G4-scroll-blank-frames': [0],
+          'G4-scroll-outline-drift': [0],
+          'G5-heap-delta-500k-mb': [14.2],
+          'G5-cold-tab-mb': [1.4],
+          'G6-ime-dropped-chars': [0],
+          'G6-ime-caret-drift': [0],
+        },
+      },
+      'inkivaya',
+    );
+    assert.equal(report.overall, 'PASS');
+    assert.equal(report.passed, INKIVAYA_M0_GATES.length);
+    assert.equal(report.failed, 0);
+    assert.equal(report.unverified, 0);
+
+    const byId = new Map(report.gates.map((g) => [g.id, g]));
+    assert.ok((byId.get('G1-typing-p50')?.speedupX ?? 0) >= 100);
+    assert.ok((byId.get('G2b-mixed-8tab-p95')?.speedupX ?? 0) >= 100);
+    assert.ok((byId.get('G3-save-main-p95')?.speedupX ?? 0) >= 100);
+    assert.ok((byId.get('G3b-search-p95')?.speedupX ?? 0) >= 45);
+  });
+
+  it('fails closed on missing metrics or insufficient samples', () => {
+    const report = evaluateInkivayaM0Gates(
+      { series: { 'G1-typing-p50': [0.2, 0.3] } },
+      'inkivaya-partial',
+    );
+    assert.equal(report.overall, 'FAIL');
+    assert.ok(report.unverified === INKIVAYA_M0_GATES.length);
+  });
+
+  it('detects byte drift on untouched paragraphs while ignoring edited indices', () => {
+    const orig = ['第一段 **加粗**', '第二段 *斜体*', '第三段 `code`'];
+    const cleanSave = ['第一段 **加粗**', '第二段 *已修改*', '第三段 `code`'];
+    const driftedSave = ['第一段 __加粗__', '第二段 *已修改*', '第三段 `code`'];
+
+    assert.equal(countUnchangedParagraphByteDrift(orig, cleanSave, new Set([1])), 0);
+    assert.equal(countUnchangedParagraphByteDrift(orig, driftedSave, new Set([1])), 1);
+  });
+});
