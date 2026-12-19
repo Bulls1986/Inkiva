@@ -12,6 +12,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'perf/soak/**'
       - 'perf/gate/**'
+      - 'scripts/mergeFastGateShards.ts'
       - '.github/workflows/performance-fast-gate.yml'
 
 concurrency:
@@ -22,10 +23,41 @@ permissions:
   contents: read
 
 jobs:
-  desktop-fast:
-    name: Desktop PR fast hard gate
+  build:
+    name: Build desktop app for fast gate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.3.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Validate fast performance contracts
+        run: pnpm test:perf:fast
+
+      - name: Minify locales
+        run: pnpm tsx scripts/minify-locales.ts
+
+      - name: Build app
+        run: pnpm build
+
+      - name: Upload built desktop app
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-fast-gate-build
+          path: packages/desktop/out/
+          if-no-files-found: error
+          retention-days: 1
+
+  collect:
+    name: Collect fast gate shard (${{ matrix.shard }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [document, tabs, diagram, memory]
     steps:
       - uses: actions/checkout@v4.3.1
 
@@ -58,9 +90,6 @@ jobs:
             packages/desktop/node_modules/ced/build
           key: native-keymap-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'packages/desktop/patches/**', 'scripts/postinstall.ts') }}
 
-      - name: Validate fast performance contracts
-        run: pnpm test:perf:fast
-
       - name: Run postinstall
         run: pnpm tsx scripts/postinstall.ts
         env:
@@ -69,8 +98,11 @@ jobs:
           USE_ELECTRON_CLANG: '0'
           INKIVA_SKIP_REBUILD_IF_CACHED: '1'
 
-      - name: Build app
-        run: pnpm build
+      - name: Download built desktop app
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: desktop-fast-gate-build
+          path: packages/desktop/out
 
       - name: Run desktop fast performance gate
         id: fast-gate
@@ -78,13 +110,47 @@ jobs:
         env:
           INKIVA_PERF_MODE: 'pr-smoke'
           INKIVA_RUN_PERF_FAST_GATE: 'true'
+          INKIVA_PERF_FAST_GATE_SHARD: ${{ matrix.shard }}
           INKIVA_PERF_CAPTURE: 'true'
           INKIVA_PERF_OFFLINE: 'true'
           INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke'
           INKIVA_PERF_SAMPLE_INTERVAL_MS: '250'
           INKIVA_PERF_MAX_RENDERER_EVENTS: '50000'
           INKIVA_PERF_GRAPHICS_BACKEND: 'swiftshader'
+          INKIVA_PERF_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha }}
           INKIVA_PERF_REPORT_DIR: ${{ github.workspace }}/packages/desktop/test-results/perf-results/fast
+
+      - name: Upload fast gate shard artifact
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-performance-fast-shard-${{ matrix.shard }}
+          path: packages/desktop/test-results/perf-results/fast/
+          if-no-files-found: error
+          retention-days: 14
+
+  evaluate:
+    name: Desktop PR fast hard gate
+    needs: [build, collect]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.3.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Download fast gate shard artifacts
+        uses: actions/download-artifact@v4.3.0
+        with:
+          pattern: desktop-performance-fast-shard-*
+          path: perf-results/shards
+
+      - name: Merge fast gate shard reports
+        run: >-
+          pnpm exec tsx scripts/mergeFastGateShards.ts
+          --input-root perf-results/shards
+          --output packages/desktop/test-results/perf-results/fast/fast.raw.json
 
       - name: Evaluate fast hard thresholds
         if: always()
@@ -94,9 +160,11 @@ jobs:
           --thresholds perf/soak/thresholds-fast.json
           --output perf-results/fast-evaluation.json
           --report-output perf-results/fast-report.json
+          --require-shards
         env:
           INKIVA_PERF_MODE: 'pr-smoke'
           INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke'
+          INKIVA_PERF_GRAPHICS_BACKEND: 'swiftshader'
           INKIVA_PERF_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha }}
 
       - name: Upload fast performance reports
@@ -107,6 +175,7 @@ jobs:
           path: |
             perf-results/fast-evaluation.json
             perf-results/fast-report.json
+            perf-results/shards/
             packages/desktop/test-results/perf-results/fast/
           if-no-files-found: error
           retention-days: 14

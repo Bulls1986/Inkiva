@@ -59,3 +59,75 @@ test('rejects malformed category reports instead of producing a partial gate inp
     /events must be an array/
   )
 })
+
+test('rejects duplicate traceIds and incomplete or mismatched shards when fail-closed options are enabled', () => {
+  const withMeta = (
+    shard: string,
+    traceId: string,
+    overrides: Partial<{
+      sourceCommit: string
+      electronVersion: string
+      graphicsBackend: string
+      runner: string
+    }> = {}
+  ) => ({
+    schemaVersion: 1,
+    generatedAtEpochMs: 1,
+    shardMetadata: {
+      shard,
+      sourceCommit: overrides.sourceCommit ?? 'abc123',
+      electronVersion: overrides.electronVersion ?? '45.6.1',
+      graphicsBackend: overrides.graphicsBackend ?? 'swiftshader',
+      runner: overrides.runner ?? 'linux/x64'
+    },
+    traces: [{ ...trace([]), traceId }]
+  })
+
+  assert.throws(
+    () =>
+      mergePerformanceTraceReports(
+        [withMeta('document', 'dup-trace'), withMeta('tabs', 'dup-trace')],
+        { rejectDuplicateTraceIds: true }
+      ),
+    /duplicate traceId.*dup-trace/i
+  )
+
+  assert.throws(
+    () =>
+      mergePerformanceTraceReports(
+        [withMeta('document', 't1'), withMeta('tabs', 't2')],
+        {
+          requiredShards: ['document', 'tabs', 'diagram', 'memory'],
+          rejectDuplicateTraceIds: true,
+          expectedGraphicsBackend: 'swiftshader'
+        }
+      ),
+    /missing required shard.*diagram.*memory/i
+  )
+
+  assert.throws(
+    () =>
+      mergePerformanceTraceReports(
+        [withMeta('document', 't1'), withMeta('tabs', 't2', { graphicsBackend: 'opengl' })],
+        {
+          requiredShards: ['document', 'tabs'],
+          rejectDuplicateTraceIds: true,
+          expectedGraphicsBackend: 'swiftshader'
+        }
+      ),
+    /swiftshader/i
+  )
+
+  assert.throws(
+    () =>
+      mergePerformanceTraceReports(
+        [withMeta('document', 't1'), withMeta('tabs', 't2', { sourceCommit: 'def456' })],
+        {
+          requiredShards: ['document', 'tabs'],
+          rejectDuplicateTraceIds: true,
+          requireConsistentMetadata: true
+        }
+      ),
+    /sourceCommit/i
+  )
+})

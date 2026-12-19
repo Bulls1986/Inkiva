@@ -33,7 +33,7 @@
     "test:e2e:virtualization": "pnpm --filter inkiva test:e2e:virtualization",
     "test:e2e:perf": "pnpm --filter inkiva test:e2e:perf",
     "test:e2e:perf:fast": "pnpm --filter inkiva test:e2e:perf:fast",
-    "test:perf:fast": "node --import tsx --test perf/soak/fast-policy.spec.ts perf/soak/fast-runner.spec.ts",
+    "test:perf:fast": "node --import tsx --test perf/soak/fast-policy.spec.ts perf/soak/fast-runner.spec.ts perf/soak/fast-shards.spec.ts",
     "test:release": "node --import tsx --test scripts/desktopRuntimeExternals.test.ts scripts/assembleReleaseArtifacts.test.ts scripts/verifyUpdateArtifacts.test.ts scripts/refreshWindowsUpdateMetadata.test.ts scripts/packagingManifests.test.ts",
     "test:doc-core": "node --import tsx --test packages/doc-core/test/*.test.ts",
     "test:kernel": "node --import tsx --test packages/kernel/test/*.test.ts",
