@@ -7,6 +7,7 @@ import {
 import DiagramBlock from '../diagram';
 import MathBlock from '../math';
 import MathPreview from '../math/mathPreview';
+import { serializeSvgToDataUrl } from '../shared/blockToolbar';
 
 describe('bl-040 diagram/math lazy render, LRU cache, and floating toolbar', () => {
     afterEach(() => {
@@ -215,5 +216,45 @@ describe('bl-040 diagram/math lazy render, LRU cache, and floating toolbar', () 
         expect(contentStub.setCursor).toHaveBeenCalledWith(0, 0);
 
         mathBlock.dispose();
+    });
+
+    it('serializes Mermaid sequenceDiagram SVG with explicit numeric width/height from viewBox and strips percentage width', () => {
+        const container = document.createElement('div');
+        container.innerHTML = '<svg id="muya-mermaid-1" width="100%" style="max-width: 1412px; width: 100%;" viewBox="-50 -10 1412 1039"><g></g></svg>';
+        const svg = container.querySelector('svg') as SVGElement;
+
+        const dataUrl = serializeSvgToDataUrl(svg);
+        const rawSvg = decodeURIComponent(dataUrl.replace('data:image/svg+xml;charset=utf-8,', ''));
+
+        expect(rawSvg).toContain('xmlns="http://www.w3.org/2000/svg"');
+        expect(rawSvg).not.toContain('width="100%"');
+        expect(rawSvg).toContain('width="1412"');
+        expect(rawSvg).toContain('height="1039"');
+    });
+
+    it('falls back to getBoundingClientRect() when SVG lacks viewBox and has percentage dimensions', () => {
+        const container = document.createElement('div');
+        container.innerHTML = '<svg width="100%" height="100%" style="width: 100%; height: 100%;"><rect width="10" height="10"/></svg>';
+        const svg = container.querySelector('svg') as SVGElement;
+        vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+            width: 640,
+            height: 320,
+            top: 0,
+            left: 0,
+            right: 640,
+            bottom: 320,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+        });
+
+        const dataUrl = serializeSvgToDataUrl(svg);
+        const rawSvg = decodeURIComponent(dataUrl.replace('data:image/svg+xml;charset=utf-8,', ''));
+
+        expect(rawSvg).not.toContain('width="100%"');
+        expect(rawSvg).not.toContain('height="100%"');
+        expect(rawSvg).toContain('width="640"');
+        expect(rawSvg).toContain('height="320"');
+        expect(rawSvg).toContain('viewBox="0 0 640 320"');
     });
 });

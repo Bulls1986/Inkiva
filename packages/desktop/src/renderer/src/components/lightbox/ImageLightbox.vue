@@ -19,6 +19,7 @@
       >
         <div
           class="inkiva-lightbox-media-wrap"
+          :class="{ 'is-diagram': isSvgDiagram }"
           :style="imageStyle"
           @click.stop
         >
@@ -26,6 +27,7 @@
             ref="imageRef"
             class="inkiva-lightbox-image"
             :class="{
+              'is-diagram': isSvgDiagram,
               'is-zoomed': scale > 1 && !redactSession.activeTool.value,
               'is-dragging': isDragging
             }"
@@ -38,7 +40,7 @@
             @click.stop
           >
           <canvas
-            v-if="redactSession.activeTool.value || redactSession.commandCount.value > 0"
+            v-if="showRedactToolbar && (redactSession.activeTool.value || redactSession.commandCount.value > 0)"
             ref="redactCanvasRef"
             class="inkiva-lightbox-redact-canvas"
             :class="{ 'is-drawing': Boolean(redactSession.activeTool.value) }"
@@ -90,26 +92,6 @@
           aria-hidden="true"
         />
 
-        <ImageRedactToolbar
-          :active-tool="redactSession.activeTool.value"
-          :command-count="redactSession.commandCount.value"
-          :can-undo="redactSession.canUndo.value"
-          :can-edit="canRedactCurrentImage"
-          :has-backup="Boolean(redactSession.backupToken.value)"
-          :saving="redactSession.saving.value"
-          :is-read-only="Boolean(isReadOnly)"
-          @select-tool="handleSelectRedactTool"
-          @undo="handleUndoRedact"
-          @clear="handleClearRedact"
-          @save="handleSaveRedact"
-          @revert="handleRevertRedact"
-        />
-
-        <span
-          class="inkiva-lightbox-divider"
-          aria-hidden="true"
-        />
-
         <button
           type="button"
           class="inkiva-lightbox-btn inkiva-lightbox-btn-text"
@@ -132,25 +114,27 @@
           {{ t('lightbox.fitScreen') }}
         </button>
 
-        <span
-          class="inkiva-lightbox-divider"
-          aria-hidden="true"
-        />
+        <template v-if="showRedactToolbar">
+          <span
+            class="inkiva-lightbox-divider"
+            aria-hidden="true"
+          />
 
-        <ImageRedactToolbar
-          :active-tool="redactSession.activeTool.value"
-          :command-count="redactSession.commandCount.value"
-          :can-undo="redactSession.canUndo.value"
-          :can-edit="canRedactCurrentImage"
-          :has-backup="Boolean(redactSession.backupToken.value)"
-          :saving="redactSession.saving.value"
-          :is-read-only="Boolean(isReadOnly)"
-          @select-tool="handleSelectRedactTool"
-          @undo="handleUndoRedact"
-          @clear="handleClearRedact"
-          @save="handleSaveRedact"
-          @revert="handleRevertRedact"
-        />
+          <ImageRedactToolbar
+            :active-tool="redactSession.activeTool.value"
+            :command-count="redactSession.commandCount.value"
+            :can-undo="redactSession.canUndo.value"
+            :can-edit="canRedactCurrentImage"
+            :has-backup="Boolean(redactSession.backupToken.value)"
+            :saving="redactSession.saving.value"
+            :is-read-only="Boolean(isReadOnly)"
+            @select-tool="handleSelectRedactTool"
+            @undo="handleUndoRedact"
+            @clear="handleClearRedact"
+            @save="handleSaveRedact"
+            @revert="handleRevertRedact"
+          />
+        </template>
 
         <span
           class="inkiva-lightbox-divider"
@@ -178,7 +162,12 @@ import { useI18n } from 'vue-i18n'
 import type { Canvas2DLike } from '@shared/lightboxRedact'
 import type { LightboxRedactTool } from '@shared/types/lightboxRedact'
 import ImageRedactToolbar from './ImageRedactToolbar.vue'
-import { createLightboxRedactSession, resolveCanvasMimeFromSrc } from './lightboxRedactCanvas'
+import {
+  createLightboxRedactSession,
+  isLocalEditableBitmapSrc,
+  resolveCanvasMimeFromSrc,
+  stripQueryAndFileProtocol
+} from './lightboxRedactCanvas'
 import {
   LIGHTBOX_MAX_ZOOM,
   LIGHTBOX_MIN_ZOOM,
@@ -227,6 +216,18 @@ const displaySrc = computed(() => {
   const sep = props.src.includes('?') ? '&' : '?'
   return `${props.src}${sep}_redact=${cacheBustVersion.value}`
 })
+
+const isSvgDiagram = computed(() => {
+  const raw = (props.src ?? '').trim()
+  if (!raw) return false
+  if (/^data:image\/svg\+xml/i.test(raw)) return true
+  const cleanPath = stripQueryAndFileProtocol(raw)
+  return /\.svg$/i.test(cleanPath)
+})
+
+const showRedactToolbar = computed(
+  () => !isSvgDiagram.value && isLocalEditableBitmapSrc(props.src)
+)
 
 const canRedactCurrentImage = computed(() =>
   redactSession.canEdit({
@@ -525,6 +526,7 @@ onBeforeUnmount(() => {
 }
 
 :global([data-theme='dark']) .inkiva-lightbox-overlay,
+:global(:root[data-inkiva-appearance='dark']) .inkiva-lightbox-overlay,
 :global(.dark) .inkiva-lightbox-overlay {
   background: rgb(0 0 0 / 84%);
 }
@@ -535,6 +537,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 100%;
   height: 100%;
+  padding: 24px 24px 76px;
+  box-sizing: border-box;
   overflow: hidden;
 }
 
@@ -545,6 +549,14 @@ onBeforeUnmount(() => {
   justify-content: center;
   transform-origin: center center;
   transition: transform 80ms ease-out;
+}
+
+.inkiva-lightbox-media-wrap.is-diagram {
+  background: var(--surface-editor, #ffffff);
+  border: 1px solid var(--border-default, #dadde3);
+  padding: 24px;
+  border-radius: 12px;
+  box-shadow: 0 20px 48px rgb(0 0 0 / 32%);
 }
 
 .inkiva-lightbox-redact-canvas {
@@ -567,6 +579,15 @@ onBeforeUnmount(() => {
   user-select: none;
   transform-origin: center center;
   transition: transform 80ms ease-out;
+}
+
+.inkiva-lightbox-image.is-diagram {
+  display: block;
+  max-width: calc(90vw - 48px);
+  max-height: calc(82vh - 76px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
 }
 
 .inkiva-lightbox-image.is-zoomed {
@@ -592,6 +613,7 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap;
   max-width: calc(100vw - 24px);
   overflow-x: auto;
   scrollbar-width: none;
@@ -602,6 +624,8 @@ onBeforeUnmount(() => {
   background: rgb(27 29 33 / 90%);
   border: 1px solid rgb(255 255 255 / 14%);
   color: #e8ebf0;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 32%);
   user-select: none;
 }
 
@@ -609,6 +633,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   min-width: 28px;
   height: 28px;
   padding: 0 6px;
@@ -642,6 +667,7 @@ onBeforeUnmount(() => {
 }
 
 .inkiva-lightbox-percent {
+  flex-shrink: 0;
   min-width: 44px;
   text-align: center;
   font-size: 12px;
@@ -649,6 +675,7 @@ onBeforeUnmount(() => {
 }
 
 .inkiva-lightbox-divider {
+  flex-shrink: 0;
   width: 1px;
   height: 16px;
   background: rgb(255 255 255 / 18%);
