@@ -12,7 +12,7 @@ hdiutil verify "$dmg"
 mount_dir="$(mktemp -d)"
 install_dir="$(mktemp -d)"
 cleanup() {
-  hdiutil detach "$mount_dir" >/dev/null 2>&1 || true
+  hdiutil detach "$mount_dir" >/dev/null 2>&1 || hdiutil detach -force "$mount_dir" >/dev/null 2>&1 || true
   rm -rf "$mount_dir" "$install_dir"
 }
 trap cleanup EXIT

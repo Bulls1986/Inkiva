@@ -62,7 +62,7 @@ describe('official platform and release contract', () => {
     const buildWorkflow = readRepoFile('.github/workflows/build.yml')
     const assemblyScript = readRepoFile('scripts/assembleReleaseArtifacts.ts')
 
-    for (const workflow of [buildWorkflow, releaseWorkflow]) {
+    for (const workflow of [releaseWorkflow]) {
       expect(workflow).toMatch(/name: Package smoke/)
       expect(workflow).toMatch(/Download packaged artifact/)
       expect(workflow).toMatch(/smokeWindowsPackage\.ps1 dist/)
@@ -70,6 +70,27 @@ describe('official platform and release contract', () => {
       expect(workflow).toMatch(/Build application/)
       expect(workflow).toMatch(/package:(?:win|mac):\$\{\{ matrix\.arch \}\}/)
     }
+
+    // build.yml runs package smoke inline after packaging and before uploading artifacts
+    expect(buildWorkflow).toMatch(/Build application/)
+    expect(buildWorkflow).toMatch(/package:(?:win|mac):\$\{\{ matrix\.arch \}\}/)
+    expect(buildWorkflow).toMatch(/smokeWindowsPackage\.ps1 dist/)
+    expect(buildWorkflow).toMatch(/smokeMacPackage\.sh dist/)
+    expect(buildWorkflow).not.toMatch(/^\s{2}package-smoke:\s*$/m)
+    expect(buildWorkflow).toMatch(/needs: \[detect-mode, run-on-pr-head\]/)
+    expect(buildWorkflow).not.toMatch(/needs: \[detect-mode, package-smoke\]/)
+
+    const macBuildIndex = buildWorkflow.indexOf('name: Build macOS delta artifacts')
+    const winBuildIndex = buildWorkflow.indexOf('name: build-win')
+    const winSmokeIndex = buildWorkflow.indexOf('smokeWindowsPackage.ps1 dist')
+    const macSmokeIndex = buildWorkflow.indexOf('smokeMacPackage.sh dist')
+    const uploadIndex = buildWorkflow.indexOf('name: Upload artifact')
+    expect(macBuildIndex).toBeGreaterThan(-1)
+    expect(winBuildIndex).toBeGreaterThan(-1)
+    expect(winSmokeIndex).toBeGreaterThan(winBuildIndex)
+    expect(macSmokeIndex).toBeGreaterThan(macBuildIndex)
+    expect(uploadIndex).toBeGreaterThan(winSmokeIndex)
+    expect(uploadIndex).toBeGreaterThan(macSmokeIndex)
 
     expect(releaseWorkflow).toMatch(/path: artifact-downloads/)
     expect(releaseWorkflow).toMatch(/assembleReleaseArtifacts\.ts artifact-downloads dist/)
@@ -82,6 +103,13 @@ describe('official platform and release contract', () => {
     expect(assemblyScript).toMatch(/inkiva-mac-x64-\$\{version\}\.zip/)
     expect(assemblyScript).toMatch(/inkiva-mac-arm64-\$\{version\}\.zip/)
     expect(assemblyScript).toMatch(/SHA256SUMS\.txt/)
+  })
+
+  it('uses normal compression and force-detach fallback in macOS smoke cleanup', () => {
+    const builder = readRepoFile('packages/desktop/electron-builder.yml')
+    const smokeMacScript = readRepoFile('scripts/smokeMacPackage.sh')
+    expect(builder).toMatch(/^compression: normal\s*$/m)
+    expect(smokeMacScript).toMatch(/hdiutil detach -force "\$mount_dir"/)
   })
 
   it('retains the Ubuntu host for the desktop E2E workflow', () => {
