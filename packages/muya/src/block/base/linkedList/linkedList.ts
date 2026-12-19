@@ -1,7 +1,11 @@
 import type { Nullable } from '../../../types';
 import type { ILinkedNode } from './linkedNode';
 
-const nodeOwners = new WeakMap<ILinkedNode, unknown>();
+const LINKED_LIST_OWNER = Symbol('linkedListOwner');
+
+type OwnedLinkedNode<T extends ILinkedNode> = T & {
+    [LINKED_LIST_OWNER]?: LinkedList<T> | Set<LinkedList<T>>;
+};
 
 export class LinkedList<T extends ILinkedNode> {
     head: Nullable<T> = null;
@@ -11,29 +15,31 @@ export class LinkedList<T extends ILinkedNode> {
     length: number = 0;
 
     private _registerOwner(node: T): void {
-        const owner = nodeOwners.get(node);
+        const owned = node as OwnedLinkedNode<T>;
+        const owner = owned[LINKED_LIST_OWNER];
         if (owner === undefined) {
-            nodeOwners.set(node, this);
+            owned[LINKED_LIST_OWNER] = this;
         }
         else if (owner !== this) {
             if (owner instanceof Set)
                 owner.add(this);
             else
-                nodeOwners.set(node, new Set([owner, this]));
+                owned[LINKED_LIST_OWNER] = new Set([owner, this]);
         }
     }
 
     private _unregisterOwner(node: T): void {
-        const owner = nodeOwners.get(node);
+        const owned = node as OwnedLinkedNode<T>;
+        const owner = owned[LINKED_LIST_OWNER];
         if (owner === this) {
-            nodeOwners.delete(node);
+            delete owned[LINKED_LIST_OWNER];
         }
         else if (owner instanceof Set) {
             owner.delete(this);
             if (owner.size === 1)
-                nodeOwners.set(node, owner.values().next().value);
+                owned[LINKED_LIST_OWNER] = owner.values().next().value;
             else if (owner.size === 0)
-                nodeOwners.delete(node);
+                delete owned[LINKED_LIST_OWNER];
         }
     }
 
@@ -55,7 +61,7 @@ export class LinkedList<T extends ILinkedNode> {
     contains(node: T) {
         if (!node)
             return false;
-        const owner = nodeOwners.get(node);
+        const owner = (node as OwnedLinkedNode<T>)[LINKED_LIST_OWNER];
         if (owner === undefined)
             return false;
         if (owner === this)

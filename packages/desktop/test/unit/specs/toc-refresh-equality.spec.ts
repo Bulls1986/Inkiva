@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, isReactive, nextTick, watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.hoisted(() => {
@@ -52,5 +53,40 @@ describe('TOC refresh equality guard', () => {
     expect(store.listToc).toEqual([
       { slug: 'uid-1', githubSlug: 'new', content: 'New', lvl: 1 }
     ])
+  })
+
+  it('stores listToc and toc as non-reactive raw arrays while top-level replacement notifies computed and watch', async() => {
+    const store = useEditorStore()
+    expect(isReactive(store.listToc)).toBe(false)
+    expect(isReactive(store.toc)).toBe(false)
+
+    const listLength = computed(() => store.listToc.length)
+    const treeLength = computed(() => store.toc.length)
+    const watched = vi.fn()
+    const stop = watch(() => store.listToc, watched)
+
+    const headings = [
+      { slug: 'uid-1', githubSlug: 'intro', content: 'Intro', lvl: 1 },
+      { slug: 'uid-2', githubSlug: 'details', content: 'Details', lvl: 2 }
+    ]
+    store.UPDATE_TOC(headings)
+    await nextTick()
+
+    expect(isReactive(store.listToc)).toBe(false)
+    expect(isReactive(store.toc)).toBe(false)
+    expect(isReactive(store.listToc[0])).toBe(false)
+    expect(isReactive(store.toc[0])).toBe(false)
+    expect(listLength.value).toBe(2)
+    expect(treeLength.value).toBe(1)
+    expect(watched).toHaveBeenCalledTimes(1)
+
+    store.UPDATE_TOC([])
+    await nextTick()
+    expect(isReactive(store.listToc)).toBe(false)
+    expect(isReactive(store.toc)).toBe(false)
+    expect(listLength.value).toBe(0)
+    expect(treeLength.value).toBe(0)
+    expect(watched).toHaveBeenCalledTimes(2)
+    stop()
   })
 })
