@@ -7,17 +7,17 @@ This matrix maps the high-risk virtualization and Render Surface scenarios to de
 | Domain | Scenario IDs / regression | Automated spec |
 | --- | --- | --- |
 | Core virtual model | Ctrl/Cmd+A, full-document Delete/Undo, cross-window selection, Home/End, Find distant target, Tab restore, Source round-trip, resize geometry | `virtualization-core.spec.ts` |
-| Selection / history | SEL-012, COMBO-001, HIST-001/003/004, COMBO-002; browser-native pointer selection then click-away, cross-window logical selection, edit->scroll->native Undo, repeated Undo/Redo after window changes | `virtualization-selection-history.spec.ts` + `virtualization-core.spec.ts` |
-| Outline / scroll | OUT-003/005/006/007/015/020; distant outline jumps, scrolling updates active heading, repeated top/middle/bottom sync | `virtualization-outline-scroll.spec.ts` |
-| Mermaid / height changes | SCR-012/013, DIA-006/008/009, SOURCE-INVALID-003; multiple diagram regions never roll back, invalid intermediate Mermaid is isolated and recoverable | `virtualization-diagram-recovery.spec.ts` |
+| Selection / history | SEL-012, COMBO-001, HIST-001/003/004, COMBO-002; browser-native pointer selection then click-away, cross-window logical selection, edit->scroll->native Undo, repeated Undo/Redo after window changes | `virtualization-editing-operations.spec.ts` + `virtualization-core.spec.ts` |
+| Outline / scroll | OUT-003/005/006/007/015/020; distant outline jumps, scrolling updates active heading, repeated top/middle/bottom sync | `virtualization-navigation-and-media.spec.ts` |
+| Mermaid / height changes | SCR-012/013, DIA-006/008/009, SOURCE-INVALID-003; multiple diagram regions never roll back, invalid intermediate Mermaid is isolated and recoverable | `virtualization-navigation-and-media.spec.ts` |
 | Async geometry invalidation | GEO-ASYNC-001; Mermaid blocks intentionally placed at virtual segment tails, repeated async height changes keep viewport materialized and Outline aligned | `virtualization-async-geometry.spec.ts` |
-| Source / Focus / CJK | SOURCE-LIFE-006, SOURCE-SYNC-013, CN-FIND-006, CN-OUT-003, FOCUS-008/034, CN-FOCUS-001; full logical source, distant Chinese Find/Outline, Focus editing + Undo | `virtualization-source-view-cjk.spec.ts` |
+| Source / Focus / CJK | SOURCE-LIFE-006, SOURCE-SYNC-013, CN-FIND-006, CN-OUT-003, FOCUS-008/034, CN-FOCUS-001; full logical source, distant Chinese Find/Outline, Focus editing + Undo | `virtualization-navigation-and-media.spec.ts` |
 | Daily editing / save | EDIT-004/005/008/010/011, PASTE-004/005/008, SAVE-001/004; Enter split, Backspace/Delete merge, large multi-paragraph paste, latest-revision save with an unmounted document tail | `virtualization-editing-operations.spec.ts` |
-| Complex blocks | TABL-004/012, CODE-003/004/006; distant virtualized table edit/Undo and fenced-code edit → scroll-away → remount → Undo | `virtualization-complex-blocks.spec.ts` |
+| Complex blocks | TABL-004/012, CODE-003/004/006; distant virtualized table edit/Undo and fenced-code edit → scroll-away → remount → Undo | `virtualization-editing-operations.spec.ts` |
 | Shortcut profiles | physical/native Save, Select All/Delete/Undo, Find, Source, Focus, Sidebar and Zoom using the current command registry; runtime switch to MarkText profile and its actual Source binding | `virtualization-shortcuts.spec.ts` + `keybinding-style.spec.ts` |
-| Local images | IMG-VIRT-009, IMG-CN-002, IMG-SRC-001/007; offscreen local image stays unmounted, remount/lazy-load, Chinese/space path, ASCII control, Source round-trip | `virtualization-local-image.spec.ts` |
+| Local images | IMG-VIRT-009, IMG-CN-002, IMG-SRC-001/007; offscreen local image stays unmounted, remount/lazy-load, Chinese/space path, ASCII control, Source round-trip | `virtualization-navigation-and-media.spec.ts` |
 | Existing diagram scroll range | hidden Mermaid source must not enlarge the document scroll range | `diagram-scroll-range.spec.ts` |
-| Existing TOC content | heading rename/addition and tree hierarchy refresh | `toc-panel-content.spec.ts` |
+| Existing TOC content | heading rename/addition and tree hierarchy refresh | `toc-outline.spec.ts` |
 
 Run the targeted gate with `pnpm test:e2e:virtualization`. Each virtualization domain is a separate spec file so Playwright can schedule independent files across workers. Mutable Markdown fixtures and Electron user-data directories are created per launch/test; the local-image suite creates a private temp directory per test.
 
