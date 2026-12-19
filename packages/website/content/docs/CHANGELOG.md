@@ -1,3 +1,67 @@
+## v0.15.1 — Export Center v2, Menu Convergence, Diagram Lightbox Fix & Tab-Switch GC Performance
+
+Published 2026-12-19.
+
+### English
+
+**Features**
+
+- **Unified Export Center & Menu Convergence (`PR #471`, `c47a48e8`)**:
+  - Converged all export entry points into a single lazy-loaded `<ExportCenterModal>` with a background export toast and cross-tab PDF auto-preview race protection (`previewRequestSeq` invalidation and cancellation when switching away, cached re-display on return).
+  - Converged **File → Export** from 15 items down to 3 (**Export…**, **Quick Export PDF**, and **Export Again**) and **File → Import** into a 3-item submenu (**Import Document…**, **TextBundle / TextPack…**, and **Clip Web Page…**); kept `file.preflight-check` and `publish.open-hub` accessible from the command palette.
+  - Completed `zh-CN` localization fixes (including `View → Split Editor`, **Theme** menu labels **Light** / **Dark** / **Paper**, dynamic i18n macOS **Dock** menu, macOS **Open Recent** / **Clear Menu** labels, **Paragraph** alert labels, and **Help** menu wording) and hid developer tools / reload window menus in packaged builds unless `--debug` or `INKIVA_DEBUG=1` is set.
+- **Export Center v2: 6×3 Matrix, Native Print Bypass & Single-Doc EPUB (`PR #476`, `d8fa0d47`)**:
+  - Reorganized the unified Export Center around a 6-format × 3-scope orthogonal matrix (**PDF Document**, **Web HTML**, **Long PNG Image**, **EPUB eBook**, **Word / ODT**, **Archive Package** × **Current Doc**, **Batch Export**, **Merge Book**), with an inline **Standard (Live Preview)** / **Typst Typeset** engine switch under **PDF × Current Doc**.
+  - Added deadlock-free scope auto-fallback with non-intrusive footer pills (`aria-disabled` + tooltip on unavailable combinations), removed duplicate format selectors inside Batch/Book panes, and enabled single-document EPUB export by automatically injecting and preselecting the active document when no folder is open.
+  - Bypassed the Export Center modal for **File → Print**, routing straight to the native system print dialog with saved export options, while keeping **Quick Export PDF** and **Export Again** direct.
+
+**Fixes**
+
+- **Mermaid & 7-Diagram Lightbox Zoom, 3-Theme Backdrop & Duplicate Redact Toolbar (`PR #475`, `0109c5a3`, Fixes #474)**:
+  - Fixed `0×0` zoom collapse for Mermaid and all 7 diagram types by resolving explicit numeric SVG `width`/`height` (preferring `viewBox`, then rendered bounds, then numeric attributes), stripping percentage dimensions, and backfilling missing `viewBox` in `serializeSvgToDataUrl`.
+  - Added `.is-diagram` Light / Dark / Paper themed backdrop padding, safe bottom stage clearance, and dark-mode contrast rules inside `ImageLightbox.vue`.
+  - Removed the duplicate `<ImageRedactToolbar>`, scoped redaction controls and canvas solely to local editable bitmaps (hidden in diagram mode), and isolated dark-pill button styles in `<style scoped>`.
+
+**Performance**
+
+- **Multi-Tab Switch `MajorGC` Pause Reduction (`PR #477`, `25960ef5`)**:
+  - Stored `listToc` and `toc` as `markRaw` arrays in the editor store to eliminate per-switch deep Vue `Proxy` graphs and `WeakMap` ephemeron retention while preserving reactive top-level updates.
+  - Replaced `LinkedList`'s global `WeakMap` owner table with a private `Symbol` property cleared on `remove()` / `clear()`.
+  - Bounded `_detachedBlockBatches` (`MAX_PENDING_DETACHED_BATCHES = 1`) during rapid tab switches (preserving `cloneBlocks = true` for `meta` isolation safety) and guarded collapse persistence/restoration during tab switches and `setCursorByOffset` rebuilds.
+  - Local same-methodology Electron profiling (`60` rounds / `180` switches) cut `warm` p99 `73.2 → 38.4 ms` (−47.5%), `cold` p99 `81.7 → 36.4 ms` (−55.4%), max renderer `MajorGC` pause `61.29 → 18.03 ms` (−70.6%), and `>= 70 ms` spikes `2 → 0`.
+
+---
+
+### 中文（简体中文）
+
+**功能**
+
+- **唯一导出中心收敛与顶层菜单精简（`PR #471`，`c47a48e8`）**：
+  - 将多处导出弹窗收敛为单一按需懒加载的 `<ExportCenterModal>` 与独立后台导出 Toast，并补齐跨 Tab PDF 预览防竞态（切走立即取消在途请求与防抖定时器并递增序号，切回未变更时复用缓存）。
+  - **文件 → 导出** 由 15 项收敛为 3 项（**导出…**、**快速导出 PDF**、**再次导出**）；**文件 → 导入** 对称收敛为 3 项子菜单（**导入文档…**、**打包文档（TextBundle / TextPack）…**、**网页剪藏为 Markdown…**）；`file.preflight-check` 与 `publish.open-hub` 保留在命令面板中。
+  - 修复多项中文漏译（补齐 `分屏编辑`、主题菜单 **浅色 / 深色 / 纸感**、macOS **Dock** 菜单动态多语言重建、macOS **打开最近 / 清除菜单**、段落提示块与帮助菜单文案），并在正式打包版默认隐藏开发者工具与重新加载窗口菜单（仅开发态或显式 `--debug` / `INKIVA_DEBUG=1` 显示）。
+- **导出中心 v2：6×3 二维模型、原生打印旁路与单篇 EPUB（`PR #476`，`d8fa0d47`）**：
+  - 将导出中心重构为 **6 种目标格式 × 3 态导出范围** 二维正交模型（**PDF 文档**、**网页 HTML**、**长图 PNG**、**电子书 EPUB**、**Word / ODT**、**归档打包** × **当前文档**、**批量导出**、**合并成书**），在 **PDF × 当前文档** 下内置 **标准排版（实时预览） / Typst 出版级** 引擎切换条。
+  - 支持不可用范围置灰提示（`aria-disabled` + tooltip）与无死锁自动回切；移除批量与合书子面板内重复的格式选择器；支持在未打开文件夹时自动注入并预选当前文档实现**单篇 EPUB 导出**。
+  - 拦截 **文件 → 打印** 直通系统原生打印对话框（复用已保存导出参数，不弹导出中心），**快速导出 PDF** 与 **再次导出** 继续保持直通无弹窗。
+
+**修复**
+
+- **Mermaid 与全部 7 种图表放大灯箱坍缩、三主题底板与重复批注栏修复（`PR #475`，`0109c5a3`，Fixes #474）**：
+  - 修复 `serializeSvgToDataUrl` 中百分比宽高导致的 `0×0` 坍缩问题，覆盖 Mermaid 与全部 7 种图表：按 `viewBox` → 实际渲染尺寸 → 数值属性优先级写入显式宽高，剥离百分比样式并补齐缺失 `viewBox`。
+  - 在 `ImageLightbox.vue` 中新增 `.is-diagram` 识别与 Light / Dark / Paper 三主题底板、底部安全留白及暗色模式对比度规则。
+  - 移除重复的 `<ImageRedactToolbar>`，将脱敏批注工具条与画布严格限定于本地可编辑位图（图表模式隐藏），并隔离深色胶囊按钮样式。
+
+**性能**
+
+- **多 Tab 切换 `MajorGC` 周期性长任务优化（`PR #477`，`25960ef5`）**：
+  - `editor` store 中 `listToc` 与 `toc` 统一改用 `markRaw` 原始数组，消除每次切 Tab 产生的深响应式 `Proxy` 与全局 `WeakMap` ephemeron，同时保留顶层引用替换的响应性。
+  - `LinkedList` 移除全局 `WeakMap` 节点归属表，改用模块私有 `Symbol` 属性并在 `remove()` / `clear()` 时彻底清理。
+  - 为 `_detachedBlockBatches` 增加有界队列（`MAX_PENDING_DETACHED_BATCHES = 1`，保留 `cloneBlocks = true` 确保 `meta` 隔离安全），并补齐切 Tab 与 `setCursorByOffset` 重建期间的标题折叠防误写保护。
+  - 本地同口径 Electron Profiling（`60` 轮 / `180` 次切换）显示：`warm` p99 `73.2 → 38.4 ms`（−47.5%），`cold` p99 `81.7 → 36.4 ms`（−55.4%），渲染进程 `MajorGC` 最大停顿 `61.29 → 18.03 ms`（−70.6%），`>= 70 ms` 毛刺 `2 → 0`。
+
+---
+
 ## v0.15.0 — Five Fusion Engines, Document Encryption, Typst/Diagram Runners & macOS Delta Updates
 
 Published 2026-12-18.

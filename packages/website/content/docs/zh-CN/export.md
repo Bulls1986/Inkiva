@@ -1,6 +1,25 @@
 # 导出文档
 
-Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以使用系统打印功能。通过 **File → Export** 选择格式；这不会将原始 Markdown 文件变成其他专有格式。
+Inkiva 将全部文档导出统一收敛到**导出中心**（**文件 → 导出 → 导出…**）；同时保留 **文件 → 导出 → 快速导出 PDF** 与 **再次导出** 直通快捷入口（无需弹窗）。**文件 → 打印** 直接调用系统原生打印对话框（复用已保存导出参数，不弹导出中心）。
+
+**文件 → 导出** 菜单已精简为 3 项（**导出…**、**快速导出 PDF**、**再次导出**）；**文件 → 导入** 对称收敛为 3 项子菜单（**导入文档…**、**打包文档（TextBundle / TextPack）…**、**网页剪藏为 Markdown…**）。
+
+## 统一导出中心（6×3 二维模型）
+
+导出中心采用 **6 种目标格式 × 3 态导出范围** 的二维正交模型：
+
+| 目标格式 | 支持的导出范围 | 说明 |
+| --- | --- | --- |
+| **PDF 文档**（`.pdf`） | 当前文档 / 批量导出 / 合并成书 | 在 **当前文档** 范围内可内联切换 **标准排版（实时预览）** 与 **Typst 出版级**（`INKIVA_TYPST`）引擎。 |
+| **网页 HTML**（`.html`） | 当前文档 / 批量导出 | 默认生成自包含离线单文件 HTML，提供实时体积预估。 |
+| **长图 PNG**（`.png`） | 当前文档 | 生成便于分享的长图并显示尺寸预估。 |
+| **电子书 EPUB**（`.epub`） | 合并成书（自动预选当前文档） | 未打开文件夹时自动注入并预选当前文档，支持**单篇 EPUB 导出**；依托本机 `pandoc`（`INKIVA_PANDOC`）转换。 |
+| **Word / ODT**（`.docx · .odt`） | 当前文档 | 依托本机 `pandoc`（`INKIVA_PANDOC`），未安装时在面板内直接给出安装与检测引导。 |
+| **归档打包**（`.zip · TextBundle`） | 当前文档 | 支持零依赖 Portable ZIP、`.textbundle` 与 `.textpack` 归档包。 |
+
+- **防死锁自动回切**：切换到不支持当前范围的格式时自动回切至合法范围并在底部轻提示说明；不可用的范围按钮呈 `aria-disabled` 置灰并附带 tooltip 原因提示。
+- **后台执行与跨 Tab 防竞态**：关闭窗口后导出任务在轻量后台 Toast 中继续运行；从 **PDF 文档 × 当前文档 × 标准排版** 切走时立即取消在途预览请求与防抖定时器，切回且设置未变时直接复显缓存。
+- **原生打印旁路**：**文件 → 打印** 直接唤起系统原生打印对话框，不经过导出中心弹窗。
 
 ## PDF 与打印选项
 
@@ -42,7 +61,7 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 
 ## 文档导入与 Pandoc 引导
 
-通过 **File → Import** 可将外部文档导入为 Markdown：HTML、纯文本与 TextBundle 由内置转换器原生处理；如需导入 `.docx`、`.epub`、`.tex`、`.rst` 等格式则依托本机 Pandoc，未检测到 Pandoc 时导入面板会展示安装与配置引导，且不改写源文件。
+通过 **文件 → 导入 → 导入文档…**（或 **打包文档（TextBundle / TextPack）…** / **网页剪藏为 Markdown…**）可将外部文档导入为 Markdown：HTML、纯文本与 TextBundle 由内置转换器原生处理；如需导入 `.docx`、`.epub`、`.tex`、`.rst` 等格式则依托本机 Pandoc，未检测到 Pandoc 时导入面板会展示安装与配置引导，且不改写源文件。
 
 ## 自包含单文件 HTML 导出
 
@@ -74,7 +93,7 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 
 ## 同目录批量导出
 
-通过 **File → 同目录批量导出 (PDF / HTML)…** 可一次导出文件夹内的全部 Markdown 文件：
+在导出中心选择 **PDF 文档** 或 **网页 HTML**，并将顶部导出范围切换为 **批量导出**，即可一次导出文件夹内的全部 Markdown 文件：
 
 - **源目录**：默认填充当前打开的文件夹，可用「选择文件夹…」更换；扫描仅顶层（不递归），覆盖 `.md` / `.markdown` 文件并按名称排序。
 - **选择**：在文件列表中用「全选」/「反选」调整导出范围。
@@ -85,18 +104,18 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 
 查看[导出主题](./export-themes.md)和[英文导出说明](https://www.inkiva.net/docs/export/)，或在 [Typora、MarkText 与 Inkiva 对比](/zh-CN/compare/typora/) 与 [Inkiva vs MarkText 对比](/zh-CN/compare/marktext/) 中了解 PDF 分页预览与单文件 HTML 导出的跨编辑器差异。
 
-## Pandoc DOCX / ODT、Typst PDF 与 Portable ZIP（`BL-014`、`BL-073`）
+## Word / ODT、Typst 出版级 PDF 与归档打包（`BL-014`、`BL-073`）
 
-通过 **File → Export** 导出菜单或命令面板（`file.export-file-docx`、`file.export-file-odt`、`file.export-file-typst-pdf`、`file.export-file-portable-zip`、`file.export-file-book`）可使用：
+在导出中心（**文件 → 导出 → 导出…**）或命令面板（`file.export-file-docx`、`file.export-file-odt`、`file.export-file-typst-pdf`、`file.export-file-portable-zip`、`file.export-file-book`）中可使用：
 
-- **Pandoc DOCX / ODT / EPUB 3 / PPTX**：复用本机 `pandoc`（读取 `INKIVA_PANDOC`），未安装时显示降级提示。
-- **Typst PDF（`BL-073`）**：调用本机 `typst` CLI（读取 `INKIVA_TYPST`）预览并导出 PDF，缺失时提示配置。
-- **Portable ZIP**：零依赖打包 Markdown 正文及相对 `.assets` 资源。
+- **Word / ODT（Pandoc）**：复用本机 `pandoc`（读取 `INKIVA_PANDOC`），未安装时在面板内直接展示安装引导（无弹窗套弹窗）。
+- **Typst 出版级 PDF（`BL-073`）**：选择 **PDF 文档 → 当前文档 → Typst 出版级**，调用本机 `typst` CLI（读取 `INKIVA_TYPST`）预览并导出 PDF，缺失时在面板内提示配置。
+- **归档打包（Portable ZIP / TextBundle / TextPack）**：零依赖打包 Markdown 正文及相对 `.assets` 资源，或导出开放标准 `.textbundle` / `.textpack` 包。
 
-## 多文档并书导出（PDF / EPUB 3）与 TextBundle / TextPack（`BL-064`、`BL-077`）
+## 合并成书（PDF / EPUB 3）与单篇 EPUB（`BL-064`、`BL-077`）
 
-- **并书导出（`BL-064`）**：按章节顺序将多篇文档合并导出为单一 PDF 或 EPUB 3。
-- **TextBundle v2 / TextPack（`BL-077`）**：支持开放标准 `.textbundle` / `.textpack` 导入导出。
+- **电子书 EPUB 与合并成书（`BL-064`）**：在顶部切换至 **合并成书**，按章节顺序合并导出为单一 PDF 或 EPUB 3。未打开文件夹时，选择 **电子书 EPUB** 会自动注入并预选当前文档，直接支持**单篇 EPUB 导出**。
+- **TextBundle v2 / TextPack（`BL-077`）**：导出位于 **归档打包**，导入位于 **文件 → 导入 → 打包文档（TextBundle / TextPack）…**。
 
 ## 交互式单文件文档、演讲 PPTX 与 Print Tweaker（`BL-095`、`BL-098`、`BL-108`–`109`）
 
