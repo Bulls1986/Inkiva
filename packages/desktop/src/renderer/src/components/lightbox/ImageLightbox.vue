@@ -19,7 +19,10 @@
       >
         <div
           class="inkiva-lightbox-media-wrap"
-          :class="{ 'is-diagram': isSvgDiagram }"
+          :class="{
+            'is-diagram': isSvgDiagram,
+            'is-diagram-light-backdrop': isLightBackdropDiagram
+          }"
           :style="imageStyle"
           @click.stop
         >
@@ -186,6 +189,8 @@ const props = defineProps<{
   visible: boolean
   src: string
   alt?: string
+  isDiagram?: boolean
+  diagramType?: string
   tabId?: string
   documentPath?: string | null
   isReadOnly?: boolean
@@ -217,12 +222,29 @@ const displaySrc = computed(() => {
   return `${props.src}${sep}_redact=${cacheBustVersion.value}`
 })
 
+const ADAPTIVE_DARK_DIAGRAM_TYPES = new Set(['mermaid', 'vega-lite'])
+
+const isPlantumlSvgUrl = (raw: string): boolean => {
+  const cleanPath = stripQueryAndFileProtocol(raw)
+  return /\/plantuml\/svg(?:\/|$)/i.test(cleanPath)
+}
+
 const isSvgDiagram = computed(() => {
+  if (props.isDiagram) return true
   const raw = (props.src ?? '').trim()
   if (!raw) return false
   if (/^data:image\/svg\+xml/i.test(raw)) return true
   const cleanPath = stripQueryAndFileProtocol(raw)
-  return /\.svg$/i.test(cleanPath)
+  if (/\.svg$/i.test(cleanPath)) return true
+  return isPlantumlSvgUrl(raw)
+})
+
+const isLightBackdropDiagram = computed(() => {
+  if (!isSvgDiagram.value) return false
+  const normalizedType = (props.diagramType ?? '').trim().toLowerCase()
+  if (ADAPTIVE_DARK_DIAGRAM_TYPES.has(normalizedType)) return false
+  if (normalizedType) return true
+  return isPlantumlSvgUrl((props.src ?? '').trim())
 })
 
 const showRedactToolbar = computed(
@@ -557,6 +579,13 @@ onBeforeUnmount(() => {
   padding: 24px;
   border-radius: 12px;
   box-shadow: 0 20px 48px rgb(0 0 0 / 32%);
+}
+
+:global([data-theme='dark']) .inkiva-lightbox-media-wrap.is-diagram-light-backdrop,
+:global(:root[data-inkiva-appearance='dark']) .inkiva-lightbox-media-wrap.is-diagram-light-backdrop,
+:global(.dark) .inkiva-lightbox-media-wrap.is-diagram-light-backdrop {
+  background: #ffffff;
+  border-color: #dadde3;
 }
 
 .inkiva-lightbox-redact-canvas {

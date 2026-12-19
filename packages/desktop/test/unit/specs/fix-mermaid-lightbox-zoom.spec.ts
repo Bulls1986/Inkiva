@@ -265,4 +265,81 @@ describe('Mermaid lightbox zoom, single redact toolbar, and scoped styles', () =
     expect(redactSrc).toContain('color: #93c5fd')
     expect(redactSrc).toContain('color: #fbbf24')
   })
+
+  it('enables diagram backdrop and light fallback for explicit isDiagram prop and remote PlantUML /svg/ URLs', async() => {
+    const plantumlUrl = 'https://www.plantuml.com/plantuml/svg/SoWkIImgAStDuNBAJrBGjLDmpCbCJbMmKiX8pSd9vt98pKi1IW80'
+    const plantumlMounted = await mountImageLightbox({
+      visible: true,
+      src: plantumlUrl,
+      alt: 'PlantUML diagram'
+    })
+    cleanups.push(plantumlMounted.cleanup)
+
+    const plantumlOverlay = document.body.querySelector('[data-testid="image-lightbox-overlay"]')
+    const plantumlWrap = plantumlOverlay?.querySelector('.inkiva-lightbox-media-wrap')
+    expect(plantumlWrap?.classList.contains('is-diagram')).toBe(true)
+    expect(plantumlWrap?.classList.contains('is-diagram-light-backdrop')).toBe(true)
+    expect(plantumlOverlay?.querySelectorAll('[data-testid="lightbox-redact-toolbar"]')).toHaveLength(0)
+
+    plantumlMounted.cleanup()
+
+    const customMounted = await mountImageLightbox({
+      visible: true,
+      src: 'https://diagram.example.com/render/abc123',
+      alt: 'custom diagram',
+      isDiagram: true,
+      diagramType: 'd2'
+    })
+    cleanups.push(customMounted.cleanup)
+
+    const customOverlay = document.body.querySelector('[data-testid="image-lightbox-overlay"]')
+    const customWrap = customOverlay?.querySelector('.inkiva-lightbox-media-wrap')
+    expect(customWrap?.classList.contains('is-diagram')).toBe(true)
+    expect(customWrap?.classList.contains('is-diagram-light-backdrop')).toBe(true)
+    expect(customOverlay?.querySelectorAll('[data-testid="lightbox-redact-toolbar"]')).toHaveLength(0)
+  })
+
+  it('uses adaptive theme backdrop for mermaid/vega-lite and light backdrop for non-adaptive diagram types in dark mode', async() => {
+    const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200"><text>hi</text></svg>'
+    )}`
+
+    for (const adaptiveType of ['mermaid', 'vega-lite']) {
+      const mounted = await mountImageLightbox({
+        visible: true,
+        src: svgDataUrl,
+        alt: `${adaptiveType} diagram`,
+        isDiagram: true,
+        diagramType: adaptiveType
+      })
+      const wrap = document.body.querySelector('.inkiva-lightbox-media-wrap')
+      expect(wrap?.classList.contains('is-diagram')).toBe(true)
+      expect(wrap?.classList.contains('is-diagram-light-backdrop')).toBe(false)
+      mounted.cleanup()
+    }
+
+    for (const nonAdaptiveType of ['plantuml', 'd2', 'typst', 'flowchart', 'sequence']) {
+      const mounted = await mountImageLightbox({
+        visible: true,
+        src: svgDataUrl,
+        alt: `${nonAdaptiveType} diagram`,
+        isDiagram: true,
+        diagramType: nonAdaptiveType
+      })
+      const wrap = document.body.querySelector('.inkiva-lightbox-media-wrap')
+      expect(wrap?.classList.contains('is-diagram')).toBe(true)
+      expect(wrap?.classList.contains('is-diagram-light-backdrop')).toBe(true)
+      mounted.cleanup()
+    }
+
+    const lightboxSrc = readSrc('components/lightbox/ImageLightbox.vue')
+    expect(lightboxSrc).toContain('.inkiva-lightbox-media-wrap.is-diagram-light-backdrop')
+    expect(lightboxSrc).toContain('background: #ffffff')
+
+    const editorSrc = readSrc('components/editorWithTabs/editor.vue')
+    expect(editorSrc).toContain(':is-diagram="lightboxIsDiagram"')
+    expect(editorSrc).toContain(':diagram-type="lightboxDiagramType"')
+    expect(editorSrc).toContain("openImageLightbox(payload.src, payload.alt ?? '', true, payload.diagramType ?? '')")
+    expect(editorSrc).toContain("openImageLightbox(src, img.getAttribute('alt') ?? '', false, '')")
+  })
 })

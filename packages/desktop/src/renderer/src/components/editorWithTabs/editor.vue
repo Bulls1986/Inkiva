@@ -267,6 +267,8 @@
       :visible="lightboxVisible"
       :src="lightboxSrc"
       :alt="lightboxAlt"
+      :is-diagram="lightboxIsDiagram"
+      :diagram-type="lightboxDiagramType"
       :tab-id="currentFile?.id ?? ''"
       :document-path="currentFile?.pathname ?? null"
       :is-read-only="Boolean(currentFile?.isReadOnly)"
@@ -1841,6 +1843,8 @@ const imageViewerVisible = ref<boolean | null>(null)
 const lightboxVisible = ref(false)
 const lightboxSrc = ref('')
 const lightboxAlt = ref('')
+const lightboxIsDiagram = ref(false)
+const lightboxDiagramType = ref('')
 
 const ocrCapsule = createOcrCapsuleController()
 
@@ -1864,14 +1868,18 @@ const handleInsertOcrMarkdown = () => {
   ocrCapsule.dismiss()
 }
 
-const openImageLightbox = (src: string, alt = '') => {
+const openImageLightbox = (src: string, alt = '', isDiagram = false, diagramType = '') => {
   lightboxSrc.value = src
   lightboxAlt.value = alt
+  lightboxIsDiagram.value = isDiagram
+  lightboxDiagramType.value = diagramType
   lightboxVisible.value = true
 }
 
 const closeImageLightbox = () => {
   lightboxVisible.value = false
+  lightboxIsDiagram.value = false
+  lightboxDiagramType.value = ''
   nextTick(() => {
     editor.value?.focus()
   })
@@ -1885,7 +1893,7 @@ const handleEditorDblClick = (event: MouseEvent) => {
   if (!src) return
   event.preventDefault()
   event.stopPropagation()
-  openImageLightbox(src, img.getAttribute('alt') ?? '')
+  openImageLightbox(src, img.getAttribute('alt') ?? '', false, '')
 }
 const tableChecker = reactive({
   rows: 4,
@@ -7231,9 +7239,9 @@ onMounted(() => {
     editorStore.NOTIFY_READ_ONLY_BLOCKED()
   })
 
-  editor.value.on('muya-diagram-zoom', (payload: { src?: string; alt?: string }) => {
+  editor.value.on('muya-diagram-zoom', (payload: { src?: string; alt?: string; diagramType?: string }) => {
     if (payload?.src) {
-      openImageLightbox(payload.src, payload.alt ?? '')
+      openImageLightbox(payload.src, payload.alt ?? '', true, payload.diagramType ?? '')
     }
   })
 

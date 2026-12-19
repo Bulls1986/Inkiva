@@ -257,4 +257,66 @@ describe('bl-040 diagram/math lazy render, LRU cache, and floating toolbar', () 
         expect(rawSvg).toContain('height="320"');
         expect(rawSvg).toContain('viewBox="0 0 640 320"');
     });
+
+    it('converts physical CSS length units (pt, cm, mm, in) to px when SVG lacks viewBox and rect', () => {
+        const typstContainer = document.createElement('div');
+        typstContainer.innerHTML = '<svg width="595pt" height="10cm"><rect width="10" height="10"/></svg>';
+        const typstSvg = typstContainer.querySelector('svg') as SVGElement;
+
+        const typstRaw = decodeURIComponent(
+            serializeSvgToDataUrl(typstSvg).replace('data:image/svg+xml;charset=utf-8,', ''),
+        );
+        expect(typstRaw).toContain('width="793.33"');
+        expect(typstRaw).toContain('height="377.95"');
+        expect(typstRaw).toContain('viewBox="0 0 793.33 377.95"');
+
+        const d2Container = document.createElement('div');
+        d2Container.innerHTML = '<svg width="2in" height="25.4mm"><rect width="10" height="10"/></svg>';
+        const d2Svg = d2Container.querySelector('svg') as SVGElement;
+
+        const d2Raw = decodeURIComponent(
+            serializeSvgToDataUrl(d2Svg).replace('data:image/svg+xml;charset=utf-8,', ''),
+        );
+        expect(d2Raw).toContain('width="192"');
+        expect(d2Raw).toContain('height="96"');
+        expect(d2Raw).toContain('viewBox="0 0 192 96"');
+    });
+
+    it('includes diagramType in muya-diagram-zoom payload for both inline SVG and remote PlantUML img', () => {
+        const emit = vi.fn();
+        const mockMuya = {
+            destroyed: false,
+            options: { readOnly: false },
+            i18n: {
+                t: (k: string) => k,
+            },
+            eventCenter: { emit },
+        } as unknown as ConstructorParameters<typeof DiagramBlock>[0];
+
+        const plantumlBlock = new DiagramBlock(mockMuya, {
+            name: 'diagram',
+            text: '@startuml\nA -> B\n@enduml',
+            meta: { type: 'plantuml', lang: 'plantuml' },
+        });
+        const previewDiv = document.createElement('div');
+        previewDiv.className = 'mu-diagram-preview';
+        const img = document.createElement('img');
+        img.src = 'https://www.plantuml.com/plantuml/svg/SoWkIImgAStDuNBAJrBGjLDmpCbCJbMmKiX8pSd9vt98pKi1IW80';
+        img.alt = 'PlantUML diagram';
+        previewDiv.appendChild(img);
+        plantumlBlock.domNode!.appendChild(previewDiv);
+
+        const zoomBtn = plantumlBlock.domNode!.querySelector('[data-action="zoom"]') as HTMLButtonElement;
+        zoomBtn.click();
+
+        expect(emit).toHaveBeenCalledWith(
+            'muya-diagram-zoom',
+            expect.objectContaining({
+                src: img.src,
+                diagramType: 'plantuml',
+            }),
+        );
+
+        plantumlBlock.dispose();
+    });
 });

@@ -3,6 +3,7 @@ import type Parent from '../../base/parent';
 export interface IBlockZoomPayload {
     src: string;
     alt: string;
+    diagramType?: string;
 }
 
 export interface IAttachBlockToolbarOptions {
@@ -51,16 +52,31 @@ function parsePositiveSvgViewBox(viewBox: string | null): { width: number; heigh
     return { width, height };
 }
 
+const SVG_LENGTH_UNIT_TO_PX: Record<string, number> = {
+    px: 1,
+    pt: 96 / 72,
+    in: 96,
+    cm: 96 / 2.54,
+    mm: 96 / 25.4,
+};
+
 function parseExplicitSvgLength(raw: string | null): number | null {
     if (!raw)
         return null;
     const trimmed = raw.trim();
     if (!trimmed || trimmed.endsWith('%'))
         return null;
-    const parsed = Number.parseFloat(trimmed);
+    const match = trimmed.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|pt|in|cm|mm)?$/i);
+    if (!match)
+        return null;
+    const parsed = Number.parseFloat(match[1]);
     if (!Number.isFinite(parsed) || parsed <= 0)
         return null;
-    return parsed;
+    const unit = (match[2] ?? 'px').toLowerCase();
+    const factor = SVG_LENGTH_UNIT_TO_PX[unit];
+    if (!factor)
+        return null;
+    return roundSvgDimension(parsed * factor);
 }
 
 function roundSvgDimension(value: number): number {
