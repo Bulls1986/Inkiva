@@ -1,0 +1,497 @@
+import { BlockKind } from '../index/blockTree'
+
+export interface PasteInput {
+  readonly plainText: string
+  readonly html?: string
+  readonly lineEnding: '\n' | '\r\n'
+  readonly targetBlockKind: BlockKind
+}
+
+export interface PasteResult {
+  readonly markdown: string
+  readonly sourceKind: 'plain' | 'html-converted' | 'code-verbatim'
+  readonly strippedUnsafeNodes: number
+}
+
+export interface PastePreprocessor {
+  process(input: PasteInput): PasteResult
+}
+
+const UNSAFE_CONTAINER_TAGS = new Set([
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'noscript',
+  'template',
+  'applet',
+  'meta',
+  'link'
+])
+
+function normalizeLineEndings(text: string, lineEnding: '\n' | '\r\n'): string {
+  const lf = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+  return lineEnding === '\r\n' ? lf.replaceAll('\n', '\r\n') : lf
+}
+
+function decodeBasicEntities(s: string): string {
+  let out = ''
+  let i = 0
+  const n = s.length
+  while (i < n) {
+    if (s.charCodeAt(i) === 0x26) {
+      const semi = s.indexOf(';', i + 1)
+      if (semi > i + 1 && semi - i <= 10) {
+        const ent = s.slice(i + 1, semi)
+        if (ent === 'amp') {
+          out += '&'
+          i = semi + 1
+          continue
+        }
+        if (ent === 'lt') {
+          out += '<'
+          i = semi + 1
+          continue
+        }
+        if (ent === 'gt') {
+          out += '>'
+          i = semi + 1
+          continue
+        }
+        if (ent === 'quot') {
+          out += '"'
+          i = semi + 1
+          continue
+        }
+        if (ent === 'apos' || ent === '#39') {
+          out += "'"
+          i = semi + 1
+          continue
+        }
+        if (ent === 'nbsp') {
+          out += ' '
+          i = semi + 1
+          continue
+        }
+        if (ent.startsWith('#x') || ent.startsWith('#X')) {
+          const cp = parseInt(ent.slice(2), 16)
+          if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+            out += String.fromCodePoint(cp)
+            i = semi + 1
+            continue
+          }
+        } else if (ent.startsWith('#')) {
+          const cp = parseInt(ent.slice(1), 10)
+          if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+            out += String.fromCodePoint(cp)
+            i = semi + 1
+            continue
+          }
+        }
+      }
+    }
+    out += s[i]
+    i++
+  }
+  return out
+}
+
+function isSafeUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim().toLowerCase()
+  if (!trimmed) return false
+  if (
+    trimmed.startsWith('javascript:') ||
+    trimmed.startsWith('vbscript:') ||
+    trimmed.startsWith('data:text/html')
+  ) {
+    return false
+  }
+  return true
+}
+
+function parseAttributes(attrText: string): { attrs: Map<string, string>; stripped: number } {
+  const attrs = new Map<string, string>()
+  let stripped = 0
+  let i = 0
+  const n = attrText.length
+  while (i < n) {
+    while (i < n && attrText.charCodeAt(i) <= 0x20) i++
+    if (i >= n) break
+    const nameStart = i
+    while (i < n) {
+      const c = attrText.charCodeAt(i)
+      if (c <= 0x20 || c === 0x3d || c === 0x2f) break
+      i++
+    }
+    const name = attrText.slice(nameStart, i).toLowerCase()
+    while (i < n && attrText.charCodeAt(i) <= 0x20) i++
+    let value = ''
+    if (i < n && attrText.charCodeAt(i) === 0x3d) {
+      i++
+      while (i < n && attrText.charCodeAt(i) <= 0x20) i++
+      if (i < n && (attrText.charCodeAt(i) === 0x22 || attrText.charCodeAt(i) === 0x27)) {
+        const q = attrText.charCodeAt(i++)
+        const vStart = i
+        while (i < n && attrText.charCodeAt(i) !== q) i++
+        value = attrText.slice(vStart, i)
+        if (i < n) i++
+      } else {
+        const vStart = i
+        while (i < n && attrText.charCodeAt(i) > 0x20) i++
+        value = attrText.slice(vStart, i)
+      }
+    }
+    if (!name) continue
+    if (name.startsWith('on')) {
+      stripped++
+      continue
+    }
+    if (name === 'style') {
+      continue
+    }
+    if ((name === 'href' || name === 'src') && !isSafeUrl(value)) {
+      stripped++
+      continue
+    }
+    attrs.set(name, decodeBasicEntities(value))
+  }
+  return { attrs, stripped }
+}
+
+/**
+ * Single-pass linear HTML tokenizer & safe Markdown converter (zero backtracking regexes, zero DOM).
+ */
+function convertHtmlToMarkdown(html: string): { markdown: string; strippedUnsafeNodes: number } {
+  let out = ''
+  let strippedUnsafeNodes = 0
+  let i = 0
+  const n = html.length
+
+  let skipTag: string | null = null
+  let inPre = false
+  let inCode = false
+  const linkHrefStack: Array<string | null> = []
+  let listDepth = 0
+  const orderedStack: boolean[] = []
+  const orderedCountStack: number[] = []
+  let blockquoteDepth = 0
+  let inTableRow = false
+  let tableHeaderRow = false
+  let tableCells: string[] = []
+  let tableRows: string[][] = []
+
+  const ensureNewline = (): void => {
+    if (out.length > 0 && !out.endsWith('\n')) out += '\n'
+  }
+
+  const ensureBlankLine = (): void => {
+    if (out.length === 0) return
+    if (out.endsWith('\n\n')) return
+    if (out.endsWith('\n')) out += '\n'
+    else out += '\n\n'
+  }
+
+  const flushTable = (): void => {
+    if (tableRows.length === 0) return
+    const header = tableRows[0]
+    ensureBlankLine()
+    out += '| ' + header.join(' | ') + ' |\n'
+    out += '| ' + header.map(() => '---').join(' | ') + ' |\n'
+    for (let r = 1; r < tableRows.length; r++) {
+      out += '| ' + tableRows[r].join(' | ') + ' |\n'
+    }
+    out += '\n'
+    tableRows = []
+    void tableHeaderRow
+  }
+
+  const appendText = (chunk: string): void => {
+    if (!chunk) return
+    if (inTableRow && tableCells.length > 0) {
+      tableCells[tableCells.length - 1] += chunk
+      return
+    }
+    out += chunk
+  }
+
+  while (i < n) {
+    if (html.charCodeAt(i) !== 0x3c) {
+      const nextLt = html.indexOf('<', i)
+      const end = nextLt === -1 ? n : nextLt
+      if (!skipTag) {
+        const raw = html.slice(i, end)
+        const decoded = decodeBasicEntities(raw)
+        appendText(inPre ? decoded : decoded.replaceAll('\r\n', ' ').replaceAll('\n', ' '))
+      }
+      i = end
+      continue
+    }
+
+    // HTML comment <!-- ... -->
+    if (html.startsWith('<!--', i)) {
+      const endC = html.indexOf('-->', i + 4)
+      i = endC === -1 ? n : endC + 3
+      continue
+    }
+
+    const closeGt = html.indexOf('>', i + 1)
+    if (closeGt === -1) {
+      if (!skipTag) appendText(decodeBasicEntities(html.slice(i)))
+      break
+    }
+
+    const inner = html.slice(i + 1, closeGt).trim()
+    i = closeGt + 1
+    if (!inner) continue
+
+    const isClosing = inner.startsWith('/')
+    const body = isClosing ? inner.slice(1).trim() : inner
+    const selfClosing = body.endsWith('/')
+    const cleanBody = selfClosing ? body.slice(0, -1).trim() : body
+
+    let tagEnd = 0
+    while (tagEnd < cleanBody.length && cleanBody.charCodeAt(tagEnd) > 0x20) tagEnd++
+    const tag = cleanBody.slice(0, tagEnd).toLowerCase()
+    const attrStr = cleanBody.slice(tagEnd)
+
+    if (skipTag) {
+      if (isClosing && tag === skipTag) {
+        skipTag = null
+      }
+      continue
+    }
+
+    if (!isClosing && UNSAFE_CONTAINER_TAGS.has(tag)) {
+      strippedUnsafeNodes++
+      if (!selfClosing && tag !== 'meta' && tag !== 'link' && tag !== 'embed') {
+        skipTag = tag
+      }
+      continue
+    }
+
+    const { attrs, stripped } = isClosing ? { attrs: new Map<string, string>(), stripped: 0 } : parseAttributes(attrStr)
+    strippedUnsafeNodes += stripped
+
+    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') {
+      const level = parseInt(tag[1], 10)
+      if (!isClosing) {
+        ensureBlankLine()
+        out += '#'.repeat(level) + ' '
+      } else {
+        ensureNewline()
+        out += '\n'
+      }
+      continue
+    }
+
+    if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'article') {
+      if (!isClosing) {
+        if (listDepth === 0 && blockquoteDepth === 0 && out.length > 0) {
+          ensureBlankLine()
+        }
+      } else {
+        ensureNewline()
+        if (listDepth === 0 && blockquoteDepth === 0) out += '\n'
+      }
+      continue
+    }
+
+    if (tag === 'br') {
+      appendText('\n')
+      continue
+    }
+
+    if (tag === 'hr') {
+      ensureBlankLine()
+      out += '---\n\n'
+      continue
+    }
+
+    if (tag === 'strong' || tag === 'b') {
+      appendText('**')
+      continue
+    }
+
+    if (tag === 'em' || tag === 'i') {
+      appendText('*')
+      continue
+    }
+
+    if (tag === 'del' || tag === 's' || tag === 'strike') {
+      appendText('~~')
+      continue
+    }
+
+    if (tag === 'pre') {
+      if (!isClosing) {
+        ensureBlankLine()
+        out += '```\n'
+        inPre = true
+      } else {
+        ensureNewline()
+        out += '```\n\n'
+        inPre = false
+      }
+      continue
+    }
+
+    if (tag === 'code') {
+      if (inPre) continue
+      if (!isClosing) {
+        appendText('`')
+        inCode = true
+      } else {
+        appendText('`')
+        inCode = false
+      }
+      continue
+    }
+
+    if (tag === 'a') {
+      if (!isClosing) {
+        const href = attrs.get('href') ?? null
+        linkHrefStack.push(href)
+        if (href) appendText('[')
+      } else {
+        const href = linkHrefStack.pop() ?? null
+        if (href) appendText(`](${href})`)
+      }
+      continue
+    }
+
+    if (tag === 'img' && !isClosing) {
+      const src = attrs.get('src')
+      if (src) {
+        const alt = attrs.get('alt') ?? ''
+        appendText(`![${alt}](${src})`)
+      }
+      continue
+    }
+
+    if (tag === 'blockquote') {
+      if (!isClosing) {
+        blockquoteDepth++
+        ensureBlankLine()
+        out += '> '.repeat(blockquoteDepth)
+      } else {
+        blockquoteDepth = Math.max(0, blockquoteDepth - 1)
+        ensureNewline()
+        if (blockquoteDepth === 0) out += '\n'
+      }
+      continue
+    }
+
+    if (tag === 'ul' || tag === 'ol') {
+      if (!isClosing) {
+        if (listDepth === 0) ensureBlankLine()
+        listDepth++
+        orderedStack.push(tag === 'ol')
+        orderedCountStack.push(1)
+      } else {
+        listDepth = Math.max(0, listDepth - 1)
+        orderedStack.pop()
+        orderedCountStack.pop()
+        if (listDepth === 0) {
+          ensureNewline()
+          out += '\n'
+        }
+      }
+      continue
+    }
+
+    if (tag === 'li') {
+      if (!isClosing) {
+        ensureNewline()
+        const indent = '  '.repeat(Math.max(0, listDepth - 1))
+        const isOrd = orderedStack[orderedStack.length - 1] ?? false
+        if (isOrd) {
+          const idx = orderedCountStack[orderedCountStack.length - 1] ?? 1
+          orderedCountStack[orderedCountStack.length - 1] = idx + 1
+          out += `${indent}${idx}. `
+        } else {
+          out += `${indent}- `
+        }
+      } else {
+        ensureNewline()
+      }
+      continue
+    }
+
+    if (tag === 'table') {
+      if (isClosing) {
+        flushTable()
+      }
+      continue
+    }
+
+    if (tag === 'tr') {
+      if (!isClosing) {
+        inTableRow = true
+        tableCells = []
+      } else {
+        if (tableCells.length > 0) {
+          tableRows.push(tableCells.map((c) => c.trim()))
+        }
+        inTableRow = false
+        tableHeaderRow = false
+        tableCells = []
+      }
+      continue
+    }
+
+    if (tag === 'th' || tag === 'td') {
+      if (!isClosing) {
+        if (tag === 'th') tableHeaderRow = true
+        tableCells.push('')
+      }
+      continue
+    }
+
+    // Preserve safe void line breaks inside code blocks
+    void inCode
+  }
+
+  flushTable()
+  const cleaned = out.replaceAll('\n\n\n', '\n\n').trim()
+  return { markdown: cleaned, strippedUnsafeNodes }
+}
+
+function hasMeaningfulHtmlMarkup(html: string): boolean {
+  const trimmed = html.trim()
+  if (!trimmed || !trimmed.includes('<')) return false
+  return true
+}
+
+export function createPastePreprocessor(): PastePreprocessor {
+  return {
+    process(input: PasteInput): PasteResult {
+      // Rule 1: verbatim plain text inside Code or MathBlock
+      if (input.targetBlockKind === BlockKind.Code || input.targetBlockKind === BlockKind.MathBlock) {
+        return {
+          markdown: normalizeLineEndings(input.plainText, input.lineEnding),
+          sourceKind: 'code-verbatim',
+          strippedUnsafeNodes: 0
+        }
+      }
+
+      // Rule 2: sanitize & convert HTML payload when present
+      if (input.html && hasMeaningfulHtmlMarkup(input.html)) {
+        const converted = convertHtmlToMarkdown(input.html)
+        const text = converted.markdown || input.plainText
+        return {
+          markdown: normalizeLineEndings(text, input.lineEnding),
+          sourceKind: 'html-converted',
+          strippedUnsafeNodes: converted.strippedUnsafeNodes
+        }
+      }
+
+      // Rule 3: normalized plain text
+      return {
+        markdown: normalizeLineEndings(input.plainText, input.lineEnding),
+        sourceKind: 'plain',
+        strippedUnsafeNodes: 0
+      }
+    }
+  }
+}
