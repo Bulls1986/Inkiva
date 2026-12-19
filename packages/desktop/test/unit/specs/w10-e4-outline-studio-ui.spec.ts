@@ -275,7 +275,8 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
     studioStore.configureFocusCockpit('pomodoro', 'rain', 0.4)
     expect(studioStore.startFocusSession(1000).state).toBe('running')
     expect(studioStore.pauseFocusSession(5000).elapsedMs).toBe(4000)
-    expect(studioStore.refreshHeatmapLocally({ '2026-12-18': 600 }).todayWords).toBe(600)
+    const todayKey = new Date().toISOString().slice(0, 10)
+    expect(studioStore.refreshHeatmapLocally({ [todayKey]: 600 }).todayWords).toBe(600)
 
     // BL-109 + BL-098 Delivery Hub CSS compilation & BL-057 offline awareness
     prefStore.blockRemoteImages = true
