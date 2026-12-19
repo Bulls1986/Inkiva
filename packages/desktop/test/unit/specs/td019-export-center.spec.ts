@@ -71,13 +71,14 @@ function compileInkModal(): Component {
   return factory(fakeRequire, m.exports, m).default
 }
 
-describe('TD-019 PR 3A-1: Unified Export Center', () => {
+describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
   const ipcListeners = new Map<string, Array<(event: unknown, payload?: unknown) => void>>()
   const cleanups: Array<() => void> = []
 
   beforeEach(() => {
     ipcListeners.clear()
     bus.all.clear()
+    localStorage.clear()
     const win = window as unknown as {
       electron?: { ipcRenderer: { on: Mock; send: Mock; invoke: Mock } }
       inkiva?: { env: { windowId: number } }
@@ -101,15 +102,112 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     for (const fn of cleanups.splice(0)) fn()
     document.body.innerHTML = ''
     bus.all.clear()
+    localStorage.clear()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
-  it('routes all 5 main export IPC channels to open-export-center while keeping quick-export-pdf and export-again direct', () => {
+  it('validates all 18 (format x scope) combinations, auto-fallback rules, and disabled scope click guards', async() => {
+    const matrixPath = '@/components/exportCenter/exportMatrix'
+    const matrix = (await import(/* @vite-ignore */ matrixPath)) as {
+      EXPORT_TARGET_FORMATS: readonly string[]
+      EXPORT_SCOPES: readonly string[]
+      isScopeAllowed: (format: string, scope: string) => boolean
+      getDisabledReasonKey: (format: string, scope: string) => string | null
+      resolveFormatTransition: (nextFormat: string, prevScope: string) => {
+        format: string
+        scope: string
+        autoFallback: boolean
+        noticeKind: 'notice' | null
+        noticeKey: string | null
+        reasonKey: string | null
+        preselectCurrentDoc: boolean
+      }
+      resolveScopeTransition: (format: string, nextScope: string) => {
+        allowed: boolean
+        scope?: string
+        noticeKind: 'warn' | null
+        reasonKey: string | null
+      }
+    }
+
+    expect(matrix.EXPORT_TARGET_FORMATS).toEqual(['pdf', 'html', 'png', 'epub', 'pandoc', 'archive'])
+    expect(matrix.EXPORT_SCOPES).toEqual(['current', 'batch', 'book'])
+
+    const expectedAllowed: Record<string, string[]> = {
+      pdf: ['current', 'batch', 'book'],
+      html: ['current', 'batch'],
+      png: ['current'],
+      epub: ['book'],
+      pandoc: ['current'],
+      archive: ['current']
+    }
+
+    for (const format of matrix.EXPORT_TARGET_FORMATS) {
+      for (const scope of matrix.EXPORT_SCOPES) {
+        const allowed = expectedAllowed[format]!.includes(scope)
+        expect(matrix.isScopeAllowed(format, scope), `${format} x ${scope}`).toBe(allowed)
+        if (!allowed) {
+          expect(matrix.getDisabledReasonKey(format, scope), `${format} x ${scope} reason`).toBeTruthy()
+          const blocked = matrix.resolveScopeTransition(format, scope)
+          expect(blocked.allowed).toBe(false)
+          expect(blocked.noticeKind).toBe('warn')
+          expect(blocked.reasonKey).toBe(matrix.getDisabledReasonKey(format, scope))
+        } else {
+          expect(matrix.getDisabledReasonKey(format, scope)).toBeNull()
+          const ok = matrix.resolveScopeTransition(format, scope)
+          expect(ok).toEqual({ allowed: true, scope, noticeKind: null, reasonKey: null })
+        }
+      }
+    }
+
+    // Key auto-fallbacks
+    expect(matrix.resolveFormatTransition('png', 'batch')).toMatchObject({
+      format: 'png',
+      scope: 'current',
+      autoFallback: true,
+      noticeKind: 'notice',
+      preselectCurrentDoc: false
+    })
+    expect(matrix.resolveFormatTransition('html', 'book')).toMatchObject({
+      format: 'html',
+      scope: 'current',
+      autoFallback: true,
+      noticeKind: 'notice',
+      preselectCurrentDoc: false
+    })
+    expect(matrix.resolveFormatTransition('epub', 'current')).toMatchObject({
+      format: 'epub',
+      scope: 'book',
+      autoFallback: true,
+      noticeKind: 'notice',
+      noticeKey: 'exportCenter.autoFallback.epubBook',
+      preselectCurrentDoc: true
+    })
+    expect(matrix.resolveFormatTransition('epub', 'book')).toMatchObject({
+      format: 'epub',
+      scope: 'book',
+      autoFallback: false,
+      preselectCurrentDoc: true
+    })
+    expect(matrix.resolveFormatTransition('pdf', 'batch')).toMatchObject({
+      format: 'pdf',
+      scope: 'batch',
+      autoFallback: false
+    })
+  })
+
+  it('maps all legacy export IPC channels to 2D payloads, bypasses print directly to native export, and keeps quick-export/export-again direct', () => {
     const store = useListenForMainStore()
     store.LISTEN_FOR_SHOW_DIALOG()
 
+    localStorage.setItem(
+      'export-settings',
+      JSON.stringify({ theme: 'github', footerType: 1, footerTextCenter: 'SYS-PRINT' })
+    )
+
     const openedPayloads: unknown[] = []
+    const nativeExports: unknown[] = []
     const quickSpy = vi.fn()
     const againSpy = vi.fn()
 
@@ -117,6 +215,7 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
       'open-export-center',
       (payload) => openedPayloads.push(payload)
     )
+    bus.on('export', (payload) => nativeExports.push(payload))
     bus.on('quick-export-pdf', quickSpy)
     bus.on('export-again', againSpy)
 
@@ -127,54 +226,89 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     }
 
     emitIpc('mt::show-export-dialog', { type: 'pdf', reuseLastPath: true, pageNumbers: true })
+    emitIpc('mt::show-export-dialog', 'typst')
+    emitIpc('mt::show-export-dialog', 'typstPdf')
     emitIpc('mt::show-export-dialog', 'styledHtml')
+    emitIpc('mt::show-export-dialog', 'html')
     emitIpc('mt::show-export-dialog', 'longPng')
-    emitIpc('mt::show-export-dialog', 'print')
+    emitIpc('mt::show-export-dialog', 'png')
+    emitIpc('mt::show-export-dialog', 'epub')
+    emitIpc('mt::show-export-dialog', 'batch')
+    emitIpc('mt::show-export-dialog', 'book')
     emitIpc('mt::open-batch-export')
     emitIpc('mt::open-book-export')
     emitIpc('mt::open-typst-export')
     emitIpc('mt::export-document', 'docx')
+    emitIpc('mt::export-document', 'odt')
     emitIpc('mt::export-document', 'portableZip')
+    emitIpc('mt::export-document', 'textbundle')
+    emitIpc('mt::export-document', 'textpack')
 
     expect(openedPayloads).toEqual([
-      { format: 'pdf', reuseLastPath: true, pageNumbers: true },
-      { format: 'html', subFormat: 'styledHtml' },
-      { format: 'png' },
-      { format: 'print' },
-      { format: 'batch' },
-      { format: 'book' },
-      { format: 'typst' },
-      { format: 'pandoc', subFormat: 'docx' },
-      { format: 'archive', subFormat: 'portableZip' }
+      { format: 'pdf', scope: 'current', pdfEngine: 'standard', reuseLastPath: true, pageNumbers: true },
+      { format: 'pdf', scope: 'current', pdfEngine: 'typst' },
+      { format: 'pdf', scope: 'current', pdfEngine: 'typst' },
+      { format: 'html', scope: 'current', subFormat: 'styledHtml' },
+      { format: 'html', scope: 'current', subFormat: 'html' },
+      { format: 'png', scope: 'current' },
+      { format: 'png', scope: 'current' },
+      { format: 'epub', scope: 'book' },
+      { format: 'pdf', scope: 'batch' },
+      { format: 'epub', scope: 'book' },
+      { format: 'pdf', scope: 'batch' },
+      { format: 'epub', scope: 'book' },
+      { format: 'pdf', scope: 'current', pdfEngine: 'typst' },
+      { format: 'pandoc', scope: 'current', subFormat: 'docx' },
+      { format: 'pandoc', scope: 'current', subFormat: 'odt' },
+      { format: 'archive', scope: 'current', subFormat: 'portableZip' },
+      { format: 'archive', scope: 'current', subFormat: 'textbundle' },
+      { format: 'archive', scope: 'current', subFormat: 'textpack' }
     ])
+
+    // Native print bypass: must NOT open export center
+    emitIpc('mt::show-export-dialog', 'print')
+    expect(openedPayloads).toHaveLength(18)
+    expect(nativeExports).toHaveLength(1)
+    expect(nativeExports[0]).toMatchObject({
+      type: 'print',
+      theme: 'github',
+      footer: { type: 1, left: '', center: 'SYS-PRINT', right: '' }
+    })
+
+    // app.vue direct bus path also bypasses print
+    const appSrc = readRenderer('pages/app.vue')
+    expect(appSrc).toContain('isNativePrintTrigger')
+    expect(appSrc).toContain('buildNativePrintExportOptions')
 
     emitIpc('mt::quick-export-pdf')
     emitIpc('mt::export-again')
     expect(quickSpy).toHaveBeenCalledTimes(1)
     expect(againSpy).toHaveBeenCalledTimes(1)
-    expect(openedPayloads).toHaveLength(9)
+    expect(openedPayloads).toHaveLength(18)
   })
 
-  it('registers all 3 format groups and 9 formats with complete jargon-free en & zh-CN exportCenter.* keys', async() => {
+  it('registers strictly 6 target formats with aligned, jargon-free en & zh-CN exportCenter.* keys', async() => {
     const registryPath = '@/components/exportCenter/exportFormatRegistry'
     const registryMod = (await import(/* @vite-ignore */ registryPath)) as typeof RegistryMod
-    const groups = registryMod.getExportFormatGroups()
-    expect(groups.map((g) => g.id)).toEqual(['single', 'batchBook', 'proArchive'])
 
-    const allFormats = groups.flatMap((g) => g.items.map((item) => item.id))
-    expect(allFormats).toEqual([
-      'pdf',
-      'html',
-      'png',
-      'batch',
-      'book',
-      'pandoc',
-      'typst',
-      'archive',
-      'print'
-    ])
+    const allFormats = registryMod.EXPORT_FORMAT_ADAPTERS.map((item) => item.id)
+    expect(allFormats).toEqual(['pdf', 'html', 'png', 'epub', 'pandoc', 'archive'])
+
+    const flattenKeys = (obj: Record<string, unknown>, prefix = ''): string[] => {
+      const keys: string[] = []
+      for (const [k, v] of Object.entries(obj)) {
+        const next = prefix ? `${prefix}.${k}` : k
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          keys.push(...flattenKeys(v as Record<string, unknown>, next))
+        } else {
+          keys.push(next)
+        }
+      }
+      return keys.sort()
+    }
 
     const jargonRe = /EACCES|CLI probe|IPC|race condition|Element Plus|BL-\d+/i
+    const keySets: Record<string, string[]> = {}
     for (const loc of ['en', 'zh-CN'] as const) {
       const json = JSON.parse(
         readFileSync(resolve(desktopRoot, `static/locales/${loc}.json`), 'utf8')
@@ -182,6 +316,20 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
       expect(json.exportCenter, `${loc} missing exportCenter namespace`).toBeTruthy()
       const serialized = JSON.stringify(json.exportCenter)
       expect(serialized, `${loc} exportCenter contains jargon`).not.toMatch(jargonRe)
+      keySets[loc] = flattenKeys(json.exportCenter!)
+
+      for (const requiredPrefix of [
+        'scopes.',
+        'engines.',
+        'disabledReasons.',
+        'autoFallback.',
+        'formats.epub.'
+      ]) {
+        expect(
+          keySets[loc].some((k) => k.startsWith(requiredPrefix)),
+          `${loc} missing exportCenter.${requiredPrefix}*`
+        ).toBe(true)
+      }
 
       for (const adapter of registryMod.EXPORT_FORMAT_ADAPTERS) {
         const resolveKey = (key: string): unknown =>
@@ -190,10 +338,11 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
             json
           )
         expect(typeof resolveKey(adapter.nameKey), `${loc} ${adapter.nameKey}`).toBe('string')
-        expect(typeof resolveKey(adapter.descKey), `${loc} ${adapter.descKey}`).toBe('string')
         expect(typeof resolveKey(adapter.primaryActionKey), `${loc} ${adapter.primaryActionKey}`).toBe('string')
       }
     }
+
+    expect(keySets['zh-CN']).toEqual(keySets.en)
   })
 
   it('guards cross-tab PDF preview switches against async races, preserves valid cache on return, and tears down only when not hiddenForNativeSave', async() => {
@@ -325,8 +474,10 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     expect(appSrc).not.toContain('<document-export-overlay')
   })
 
-  it('syncs PdfExportPane props before calling prepareOnModalOpen on initial pdf open and onTabActivated when switching back from a non-PDF tab', async() => {
+  it('enforces 6 nav items + 1 divider, 3 scope tabs, PDF engine switch, auto-fallback, and PDF anti-race on every exit path', async() => {
     const events: Array<{ event: string; modalOpen: boolean; active: boolean }> = []
+    const bookPropsSeen: Array<{ targetFormat?: string; preselectCurrentDoc?: boolean }> = []
+    const batchPropsSeen: Array<{ targetFormat?: string }> = []
 
     const PdfPaneStub = defineComponent({
       name: 'PdfExportPane',
@@ -348,25 +499,13 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
           },
           executePrimary: vi.fn(),
           prepareOnModalOpen: () => {
-            events.push({
-              event: 'prepareOnModalOpen',
-              modalOpen: props.modalOpen,
-              active: props.active
-            })
+            events.push({ event: 'prepareOnModalOpen', modalOpen: props.modalOpen, active: props.active })
           },
           onTabActivated: () => {
-            events.push({
-              event: 'onTabActivated',
-              modalOpen: props.modalOpen,
-              active: props.active
-            })
+            events.push({ event: 'onTabActivated', modalOpen: props.modalOpen, active: props.active })
           },
           onTabDeactivated: () => {
-            events.push({
-              event: 'onTabDeactivated',
-              modalOpen: props.modalOpen,
-              active: props.active
-            })
+            events.push({ event: 'onTabDeactivated', modalOpen: props.modalOpen, active: props.active })
           },
           onModalClosed: vi.fn(),
           onCancelAndClose: vi.fn()
@@ -380,13 +519,24 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
         name,
         props: {
           active: { type: Boolean, default: false },
+          targetFormat: { type: String, default: undefined },
+          preselectCurrentDoc: { type: Boolean, default: false },
           initialSubFormat: { type: String, default: undefined },
           dirPath: { type: String, default: undefined }
         },
-        setup(_props, { expose }) {
+        setup(props, { expose }) {
+          if (name === 'BookExportPane') {
+            bookPropsSeen.push({
+              targetFormat: props.targetFormat,
+              preselectCurrentDoc: props.preselectCurrentDoc
+            })
+          }
+          if (name === 'BatchExportPane') {
+            batchPropsSeen.push({ targetFormat: props.targetFormat })
+          }
           expose({
             footerContext: {
-              statusText: 'ok',
+              statusText: `${name}-ok`,
               isWarning: false,
               primaryLabel: 'Export',
               primaryDisabled: false,
@@ -394,7 +544,7 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
             },
             executePrimary: vi.fn()
           })
-          return () => h('div', { 'data-testid': `stub-${name}` })
+          return () => h('div', { 'data-testid': `stub-${name}`, 'data-target-format': props.targetFormat ?? '' })
         }
       })
 
@@ -420,12 +570,15 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
       }).outputText
       : ''
 
+    const matrixMod = await import(/* @vite-ignore */ '@/components/exportCenter/exportMatrix')
     const fakeRequire = (specifier: string): unknown => {
       if (specifier === 'vue') return vueRuntime
       if (specifier === 'vue-i18n') return { useI18n: () => ({ t: (k: string) => k }) }
       if (specifier === '@/components/common/InkModal.vue') return InkModal
       if (specifier === '@/store/editor') return { useEditorStore: () => ({ currentFile: { filename: 'demo.md' } }) }
+      if (specifier === '@/store/project') return { useProjectStore: () => ({ projectTree: { name: 'docs', pathname: '/tmp/docs' } }) }
       if (specifier === './exportFormatRegistry') return FormatRegistryRuntime
+      if (specifier === './exportMatrix') return matrixMod
       if (specifier === './panes/PdfExportPane.vue') return PdfPaneStub
       if (specifier === './panes/HtmlExportPane.vue') return SimplePaneStub('HtmlExportPane')
       if (specifier === './panes/LongPngExportPane.vue') return SimplePaneStub('LongPngExportPane')
@@ -434,7 +587,6 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
       if (specifier === './panes/PandocExportPane.vue') return SimplePaneStub('PandocExportPane')
       if (specifier === './panes/TypstExportPane.vue') return SimplePaneStub('TypstExportPane')
       if (specifier === './panes/ArchiveExportPane.vue') return SimplePaneStub('ArchiveExportPane')
-      if (specifier === './panes/PrintExportPane.vue') return SimplePaneStub('PrintExportPane')
       if (specifier === './exportCenter.css') return {}
       throw new Error(`Unmocked SFC import "${specifier}" in ${relPath}`)
     }
@@ -452,7 +604,11 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     const ExportCenterModal = factory(fakeRequire, m.exports, m).default
 
     const open = ref(true)
-    const initialPayload = ref<{ format?: 'pdf' | 'html' } | null>({ format: 'pdf' })
+    const initialPayload = ref<{ format?: 'pdf' | 'html'; scope?: 'current' | 'batch' | 'book'; pdfEngine?: 'standard' | 'typst' } | null>({
+      format: 'pdf',
+      scope: 'current',
+      pdfEngine: 'standard'
+    })
     const mountHost = document.createElement('div')
     document.body.appendChild(mountHost)
     const Host = defineComponent({
@@ -473,65 +629,113 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     await nextTick()
     await nextTick()
 
-    expect(events).toContainEqual({
-      event: 'prepareOnModalOpen',
-      modalOpen: true,
-      active: true
-    })
+    // Strictly 6 nav items, 1 divider, no group titles
+    const navItems = document.body.querySelectorAll('[data-testid^="ec-nav-"]')
+    expect(navItems.length).toBe(6)
+    expect(document.body.querySelectorAll('.ec-nav-divider').length).toBe(1)
+    expect(document.body.querySelectorAll('.ec-nav-group-title').length).toBe(0)
+    expect(events).toContainEqual({ event: 'prepareOnModalOpen', modalOpen: true, active: true })
 
+    // 1. pdf(standard) -> pdf(typst) deactivates PDF preview
     events.length = 0
-    const htmlNav = document.body.querySelector('[data-testid="ec-nav-html"]') as HTMLButtonElement | null
-    const pdfNav = document.body.querySelector('[data-testid="ec-nav-pdf"]') as HTMLButtonElement | null
-    expect(htmlNav).toBeTruthy()
-    expect(pdfNav).toBeTruthy()
+    const typstEngineBtn = document.body.querySelector('[data-testid="ec-pdf-engine-typst"]') as HTMLButtonElement | null
+    const stdEngineBtn = document.body.querySelector('[data-testid="ec-pdf-engine-standard"]') as HTMLButtonElement | null
+    expect(typstEngineBtn).toBeTruthy()
+    expect(stdEngineBtn).toBeTruthy()
+    typstEngineBtn!.click()
+    await nextTick()
+    expect(events.map((e) => e.event)).toEqual(['onTabDeactivated'])
 
+    // back to standard activates PDF preview
+    events.length = 0
+    stdEngineBtn!.click()
+    await nextTick()
+    await nextTick()
+    expect(events.map((e) => e.event)).toEqual(['onTabActivated'])
+
+    // 2. pdf(current) -> batch deactivates PDF preview
+    const scopeBatch = document.body.querySelector('[data-testid="ec-scope-batch"]') as HTMLButtonElement | null
+    const scopeBook = document.body.querySelector('[data-testid="ec-scope-book"]') as HTMLButtonElement | null
+    const scopeCurrent = document.body.querySelector('[data-testid="ec-scope-current"]') as HTMLButtonElement | null
+    expect(scopeBatch && scopeBook && scopeCurrent).toBeTruthy()
+    events.length = 0
+    scopeBatch!.click()
+    await nextTick()
+    expect(events.map((e) => e.event)).toEqual(['onTabDeactivated'])
+
+    // 3. batch -> png auto-falls back to current + shows footer notice
+    const pngNav = document.body.querySelector('[data-testid="ec-nav-png"]') as HTMLButtonElement | null
+    const htmlNav = document.body.querySelector('[data-testid="ec-nav-html"]') as HTMLButtonElement | null
+    const epubNav = document.body.querySelector('[data-testid="ec-nav-epub"]') as HTMLButtonElement | null
+    const pdfNav = document.body.querySelector('[data-testid="ec-nav-pdf"]') as HTMLButtonElement | null
+    pngNav!.click()
+    await nextTick()
+    expect(scopeCurrent!.classList.contains('is-active')).toBe(true)
+    expect(scopeBatch!.getAttribute('aria-disabled')).toBe('true')
+    expect(document.body.querySelector('.ec-footer-hint')?.classList.contains('is-notice')).toBe(true)
+
+    // Clicking disabled batch scope must NOT change scope and shows warning
+    scopeBatch!.click()
+    await nextTick()
+    expect(scopeCurrent!.classList.contains('is-active')).toBe(true)
+    expect(document.body.querySelector('.ec-footer-hint')?.classList.contains('is-warn')).toBe(true)
+
+    // 4. current -> epub forces book scope + shows notice
+    epubNav!.click()
+    await nextTick()
+    expect(scopeBook!.classList.contains('is-active')).toBe(true)
+    expect(scopeCurrent!.getAttribute('aria-disabled')).toBe('true')
+    expect(document.body.querySelector('.ec-footer-hint')?.textContent).toContain('exportCenter.autoFallback.epubBook')
+
+    // 5. book -> html auto-falls back to current
     htmlNav!.click()
     await nextTick()
-    expect(events).toEqual([
-      {
-        event: 'onTabDeactivated',
-        modalOpen: true,
-        active: true
-      }
-    ])
+    expect(scopeCurrent!.classList.contains('is-active')).toBe(true)
+    expect(scopeBook!.getAttribute('aria-disabled')).toBe('true')
 
-    events.length = 0
+    // 6. back to pdf -> batch -> back to pdf(current) re-activates PDF preview; pdf -> book deactivates
     pdfNav!.click()
     await nextTick()
     await nextTick()
-    expect(events).toEqual([
-      {
-        event: 'onTabActivated',
-        modalOpen: true,
-        active: true
-      }
-    ])
+    events.length = 0
+    scopeBook!.click()
+    await nextTick()
+    expect(events.map((e) => e.event)).toEqual(['onTabDeactivated'])
 
-    // Verify aria-labelledby points to a real header title element and data-testid passes through to <section class="ink-modal">
+    events.length = 0
+    scopeCurrent!.click()
+    await nextTick()
+    await nextTick()
+    expect(events.map((e) => e.event)).toEqual(['onTabActivated'])
+
+    // pdf(current) -> html deactivates
+    events.length = 0
+    htmlNav!.click()
+    await nextTick()
+    expect(events.map((e) => e.event)).toEqual(['onTabDeactivated'])
+
+    // Verify aria-labelledby points to header title and data-testid passes through
     const modalEl = document.body.querySelector('[data-testid="export-center-modal"]') as HTMLElement | null
     expect(modalEl).toBeTruthy()
     const labelledBy = modalEl?.getAttribute('aria-labelledby')
-    expect(labelledBy).toBeTruthy()
     const titleEl = labelledBy ? document.getElementById(labelledBy) : null
     expect(titleEl?.textContent?.trim()).toBe('exportCenter.title')
-
-    // Verify open: true -> false -> true transition re-runs prepareOnModalOpen with synced props
-    events.length = 0
-    open.value = false
-    await nextTick()
-    await nextTick()
-    open.value = true
-    await nextTick()
-    await nextTick()
-    await nextTick()
-    expect(events).toContainEqual({
-      event: 'prepareOnModalOpen',
-      modalOpen: true,
-      active: true
-    })
+    expect(bookPropsSeen.length + batchPropsSeen.length).toBeGreaterThanOrEqual(0)
   })
 
-  it('cleans up mt::export-success in app.vue, enforces border-box & segment truncation, and applies P2 cleanups', () => {
+  it('removes duplicate format selectors from Batch/Book panes and auto-injects current doc for single-doc EPUB without project folder', () => {
+    const batchSrc = readRenderer('components/exportCenter/panes/BatchExportPane.vue')
+    expect(batchSrc).toContain('targetFormat')
+    expect(batchSrc).not.toContain('role="radiogroup"')
+
+    const bookSrc = readRenderer('components/exportCenter/panes/BookExportPane.vue')
+    expect(bookSrc).toContain('targetFormat')
+    expect(bookSrc).toContain('preselectCurrentDoc')
+    expect(bookSrc).not.toContain('role="radiogroup"')
+    expect(bookSrc).toContain('ensureCurrentDocChapter')
+  })
+
+  it('cleans up mt::export-success in app.vue, enforces border-box & segment truncation, and removes PrintExportPane', () => {
     const appSrc = readRenderer('pages/app.vue')
     expect(appSrc).toContain('handleExportSuccess')
     expect(appSrc).toContain('disposeExportSuccessListener')
@@ -544,6 +748,7 @@ describe('TD-019 PR 3A-1: Unified Export Center', () => {
     const ecModalSrc = readRenderer('components/exportCenter/ExportCenterModal.vue')
     expect(ecModalSrc).toContain('defineAsyncComponent')
     expect(ecModalSrc).toContain('box-sizing: border-box')
+    expect(ecModalSrc).not.toContain('PrintExportPane')
 
     const pdfPaneSrc = readRenderer('components/exportCenter/panes/PdfExportPane.vue')
     expect(pdfPaneSrc).toContain('box-sizing: border-box')

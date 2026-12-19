@@ -3176,7 +3176,7 @@
         "action": "Export PDF…"
       },
       "html": {
-        "name": "Single-File HTML",
+        "name": "Web HTML",
         "desc": "Offline web & size check",
         "action": "Export HTML…"
       },
@@ -3214,6 +3214,11 @@
         "name": "Print",
         "desc": "System print dialog",
         "action": "Open System Print…"
+      },
+      "epub": {
+        "name": "EPUB eBook",
+        "desc": "Standard EPUB 3 book",
+        "action": "Build EPUB eBook…"
       }
     },
     "common": {
@@ -3245,13 +3250,25 @@
       "subtitle": "Export multiple Markdown documents from a folder to PDF or single-file HTML in one run",
       "docsUnit": "documents",
       "footerCount": "{selected} of {total} Markdown documents selected",
-      "actionCount": "Batch Export {count} Files…"
+      "actionCount": "Batch Export {count} Files…",
+      "titlePdf": "Batch Export as PDF",
+      "titleHtml": "Batch Export as HTML",
+      "subtitlePdf": "Format is set on the left — choose folder, files, and output directory here",
+      "subtitleHtml": "Format is set on the left — batch generate standalone offline HTML files",
+      "actionPdfCount": "Batch Export {count} PDF…",
+      "actionHtmlCount": "Batch Export {count} HTML…"
     },
     "book": {
       "subtitle": "Merge multiple documents in custom chapter order into a complete eBook with cover and table of contents",
       "pdfLabel": "PDF eBook",
       "actionPdf": "Build PDF eBook…",
-      "actionEpub": "Build EPUB 3 eBook…"
+      "actionEpub": "Build EPUB 3 eBook…",
+      "titlePdf": "Merge Book · PDF",
+      "titleEpub": "Merge Book · EPUB",
+      "subtitlePdf": "Reorder chapters and generate a single PDF book with cover and table of contents",
+      "subtitleEpub": "Reorder chapters and generate a standard EPUB 3 eBook (single doc supported)",
+      "currentDocTag": "Current",
+      "unsavedDocHint": "Save the current document first to include it automatically as a chapter."
     },
     "pandoc": {
       "subtitle": "Convert Markdown into editable Word or OpenDocument files while preserving headings and tables",
@@ -3310,6 +3327,36 @@
       "runningInBackground": "Running in background — you can continue editing",
       "gotIt": "Got it",
       "showInFolder": "Show in Folder"
+    },
+    "scopes": {
+      "label": "Scope",
+      "current": "Current Doc",
+      "batch": "Batch Export",
+      "book": "Merge Book"
+    },
+    "docPill": {
+      "batch": "Folder · {name}",
+      "book": "Book · {name}"
+    },
+    "engines": {
+      "ariaLabel": "PDF typesetting engine",
+      "standard": "Standard (Live Preview)",
+      "typst": "Typst Typeset",
+      "academicTag": "Academic",
+      "standardHint": "Built-in standard layout · WYSIWYG",
+      "typstHint": "Local Typst engine · Precision formulas and publication layout"
+    },
+    "disabledReasons": {
+      "htmlBook": "Only PDF and EPUB support merging into a book",
+      "pngOnlyCurrent": "Long PNG only supports exporting the current document",
+      "epubOnlyBook": "EPUB uses book merge mode (a single document works too)",
+      "epubNoBatch": "EPUB does not support batch scatter export — use Merge Book",
+      "pandocOnlyCurrent": "Word / ODT only supports exporting the current document",
+      "archiveOnlyCurrent": "Archive Package only supports exporting the current document"
+    },
+    "autoFallback": {
+      "epubBook": "Switched to Merge Book and preselected the current document (single doc works too)",
+      "switched": "Switched back to {scope} ({reason})"
     }
   }
 }

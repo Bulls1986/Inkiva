@@ -1,18 +1,21 @@
-export type ExportCenterFormatId =
+export type ExportTargetFormat =
   | 'pdf'
   | 'html'
   | 'png'
-  | 'batch'
-  | 'book'
+  | 'epub'
   | 'pandoc'
-  | 'typst'
   | 'archive'
-  | 'print'
 
-export type ExportCenterGroupId = 'single' | 'batchBook' | 'proArchive'
+export type ExportScope = 'current' | 'batch' | 'book'
+
+export type PdfEngine = 'standard' | 'typst'
+
+export type ExportCenterFormatId = ExportTargetFormat
 
 export interface ExportCenterOpenPayload {
-  format?: ExportCenterFormatId
+  format?: ExportTargetFormat
+  scope?: ExportScope
+  pdfEngine?: PdfEngine
   subFormat?: string
   reuseLastPath?: boolean
   pageNumbers?: boolean
@@ -20,22 +23,17 @@ export interface ExportCenterOpenPayload {
 }
 
 export interface ExportFormatAdapter {
-  id: ExportCenterFormatId
-  group: ExportCenterGroupId
+  id: ExportTargetFormat
+  section: 'primary' | 'secondary'
   nameKey: string
-  descKey: string
+  extLabel: string
   primaryActionKey: string
-}
-
-export interface ExportFormatGroup {
-  id: ExportCenterGroupId
-  labelKey: string
-  items: readonly ExportFormatAdapter[]
 }
 
 export interface ExportCenterFooterContext {
   statusText: string
   isWarning?: boolean
+  isNotice?: boolean
   primaryLabel?: string
   primaryDisabled?: boolean
   primaryBusy?: boolean

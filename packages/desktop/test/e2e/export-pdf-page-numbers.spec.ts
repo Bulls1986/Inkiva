@@ -758,15 +758,14 @@ test.describe('P5 page numbers in the saved PDF', () => {
         { pdfPath: out, errorPath: errFile }
       )
 
-      await sendIpcToRenderer(app, 'mt::show-export-dialog', 'print')
-      await page.locator('[data-testid="ec-print-footer-text"]').waitFor({
-        state: 'visible',
-        timeout: 15000
+      await page.evaluate(() => {
+        localStorage.setItem(
+          'export-settings',
+          JSON.stringify({ footerType: 1, footerTextCenter: 'P5-SYS-PRINT-FOOTER' })
+        )
       })
-      await page.locator('[data-testid="ec-print-footer-text"]').fill('P5-SYS-PRINT-FOOTER')
-      await expect(pageNumberSwitch(page)).toBeHidden()
-
-      await page.locator('[data-testid="export-center-primary"]').click()
+      await sendIpcToRenderer(app, 'mt::show-export-dialog', 'print')
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
       await expect
         .poll(() => fs.existsSync(out) || fs.existsSync(errFile), { timeout: 90000 })
         .toBe(true)

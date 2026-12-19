@@ -207,7 +207,12 @@ import { initDocumentExportController } from '@/services/documentExport'
 import type { DocumentExportFormat } from '@shared/types/documentExport'
 import ExportBackgroundToast from '@/components/exportCenter/ExportBackgroundToast.vue'
 import { offOpenExportCenter, onOpenExportCenter } from '@/components/exportCenter/exportCenterBus'
-import { mapLegacyTriggerToExportCenter } from '@/components/exportCenter/exportFormatRegistry'
+import {
+  buildNativePrintExportOptions,
+  isNativePrintTrigger,
+  mapLegacyTriggerToExportCenter
+} from '@/components/exportCenter/exportFormatRegistry'
+import { loadExportSettings } from '@/components/exportSettings/persistence'
 import type { ExportCenterOpenPayload } from '@/components/exportCenter/types'
 import { showExportSuccessToast, useExportBackgroundToast } from '@/components/exportCenter/useExportBackgroundToast'
 
@@ -595,6 +600,10 @@ const openExportCenter = (payload: ExportCenterOpenPayload = { format: 'pdf' }):
 
 const handleShowExportDialogBus = (payload: unknown): void => {
   if (!payload) return
+  if (isNativePrintTrigger('show-export-dialog', payload)) {
+    bus.emit('export', buildNativePrintExportOptions(loadExportSettings()))
+    return
+  }
   openExportCenter(mapLegacyTriggerToExportCenter('show-export-dialog', payload))
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { launchWithMarkdown, waitForMenuReady } from './helpers'
+import { launchWithMarkdown, sendIpcToRenderer, waitForMenuReady } from './helpers'
 import {
   LONG_REPORT,
   MEDIUM_REPORT,
@@ -102,11 +102,10 @@ test('footer reservation: system print (.print-container) overrides printService
       theme: 'academic',
       expectFooter: true
     })
-    await page.locator('[data-testid="ec-nav-print"]').click()
-    await page.locator('[data-testid="ec-print-footer-text"]').waitFor({ state: 'visible', timeout: 10000 })
-    await page.locator('[data-testid="ec-print-footer-text"]').fill('打印页脚 SYS-PRINT-FOOTER')
-
-    await page.locator('[data-testid="export-center-primary"]').click()
+    await page.locator('[data-testid="export-center-cancel"]').click()
+    await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
+    await sendIpcToRenderer(app, 'mt::show-export-dialog', 'print')
+    await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
     await expect
       .poll(
         () =>
