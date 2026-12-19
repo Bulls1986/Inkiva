@@ -43,7 +43,9 @@
       "exportTextBundle": "TextBundle (.textbundle)...",
       "exportTextPack": "TextPack (.textpack)...",
       "exportTypstPdf": "PDF (Typst)...",
-      "publishCopyHub": "Zengin Metin Kopyala / Taslak Gönder..."
+      "publishCopyHub": "Zengin Metin Kopyala / Taslak Gönder...",
+      "exportCenter": "Dışa Aktar…",
+      "importDocument": "Belgeyi İçe Aktar…"
     },
     "edit": {
       "edit": "Düzen",
@@ -141,7 +143,8 @@
       "toggleTableOfContents": "İçindekileri Aç/Kapat",
       "reloadImages": "Görselleri Yeniden Yükle",
       "showDeveloperTools": "Geliştirici Araçlarını Göster",
-      "reloadWindow": "Pencereyi Yeniden Yükle"
+      "reloadWindow": "Pencereyi Yeniden Yükle",
+      "splitEditor": "Bölünmüş Düzenleyici"
     },
     "format": {
       "format": "Biçim",
@@ -160,8 +163,14 @@
     },
     "theme": {
       "theme": "&Tema",
-      "dark": "Koyu",
+      "light": "Inkiva Light",
+      "dark": "Inkiva Dark",
+      "paper": "Inkiva Paper",
       "followThemDisabled": "Sistem temasını takip ederken tema seçimi devre dışı"
+    },
+    "dock": {
+      "open": "Aç…",
+      "clearRecent": "Son Kullanılanları Temizle"
     }
   },
   "titlebar": {
@@ -1116,6 +1125,9 @@
     },
     "spellchecker": {
       "switchLanguage": "Dili Değiştir"
+    },
+    "publish": {
+      "openHub": "Blog Taslağını Gönder / Çoklu Platform Kopyası"
     }
   },
   "common": {

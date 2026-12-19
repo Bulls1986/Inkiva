@@ -4999,18 +4999,30 @@ interface LastExportRequest {
 
 let lastExportRequest: LastExportRequest | null = null
 
-const rememberLastExport = (options: ExportOptions) => {
+const rememberLastExport = (options: ExportOptions, fileIdOverride?: string) => {
+  const targetFileId = fileIdOverride ?? currentFile.value?.id
   if (
     !options.reuseLastPath &&
     (options.type === 'pdf' || options.type === 'styledHtml') &&
-    currentFile.value?.id
+    targetFileId
   ) {
-    getDocumentExportController()?.clearLastExport(currentFile.value.id)
+    getDocumentExportController()?.clearLastExport(targetFileId)
     lastExportRequest = {
-      fileId: currentFile.value.id,
+      fileId: targetFileId,
       options: { ...options }
     }
   }
+}
+
+const handlePdfExportSaved = ({
+  fileId,
+  options
+}: {
+  fileId?: string
+  options: Record<string, unknown>
+}) => {
+  if (fileId && fileId !== currentFile.value?.id) return
+  rememberLastExport({ ...(options as ExportOptions), reuseLastPath: false }, fileId)
 }
 
 const getCurrentRevisionMarkdownSnapshot = (): string => {
@@ -5262,7 +5274,6 @@ const handleExportPreview = async (
   }
 
   if (isStale()) return
-  rememberLastExport(opts)
   const footerTexts = collectFooterTexts(
     footer as HeaderFooterTexts | null,
     headerFooterContext
@@ -7075,6 +7086,7 @@ onMounted(() => {
   registerBusHandler('selectAll', handleSelectAll)
   registerBusHandler('export', handleExport)
   registerBusHandler('export-again', handleExportAgain)
+  registerBusHandler('pdf-export-saved', handlePdfExportSaved)
   registerBusHandler('long-png-estimate-request', handleLongPngEstimateRequest)
   registerBusHandler('print-service-clearup', handlePrintServiceClearup)
   registerBusHandler('paragraph', handleEditParagraph)

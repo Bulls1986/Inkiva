@@ -18,8 +18,8 @@ type Command = CommandDescriptor
 type Root = { subcommands: Command[] }
 
 const staticCommandIds = new Set(staticCommands.map((command) => command.id))
-const paletteVisibleIds = new Set<string>([...CORE_PALETTE_COMMAND_IDS, 'file.quick-open'])
-const knownRuntimeCommandIds = new Set(['file.quick-open'])
+const paletteVisibleIds = new Set<string>([...CORE_PALETTE_COMMAND_IDS, 'file.quick-open', 'publish.open-hub'])
+const knownRuntimeCommandIds = new Set(['file.quick-open', 'publish.open-hub'])
 
 const mergeDescribedCommands = (
   root: Root,

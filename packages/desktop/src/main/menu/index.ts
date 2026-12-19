@@ -9,7 +9,7 @@ import { updateFormatMenu } from '../menu/actions/format'
 import { updateSelectionMenus, type SelectionState } from '../menu/actions/paragraph'
 import { onInternalChannel } from '../utils/internalIpc'
 import { viewLayoutChanged } from '../menu/actions/view'
-import configureMenu, { configSettingMenu } from '../menu/templates'
+import configureMenu, { configSettingMenu, createDockMenu } from '../menu/templates'
 import { setLanguage } from '../i18n.js'
 import type Preference from '../preferences'
 import type Keybindings from '../keyboard/shortcutHandler'
@@ -623,6 +623,9 @@ class AppMenu {
         // Update main process language and rebuild menu
         setLanguage(prefs.language)
         this.updateAppMenu()
+        if (isOsx) {
+          app.dock?.setMenu(createDockMenu())
+        }
       }
     })
   }

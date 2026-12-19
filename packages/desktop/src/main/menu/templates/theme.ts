@@ -4,9 +4,9 @@ import { t } from '../../i18n'
 import type Preference from '../../preferences'
 
 const THEMES: ReadonlyArray<readonly [string, string]> = [
-  ['Inkiva Light', 'light'],
-  ['Inkiva Dark', 'dark'],
-  ['Inkiva Paper', 'paper']
+  ['menu.theme.light', 'light'],
+  ['menu.theme.dark', 'dark'],
+  ['menu.theme.paper', 'paper']
 ]
 
 export default function(userPreference: Preference): MenuItemConstructorOptions {
@@ -15,7 +15,7 @@ export default function(userPreference: Preference): MenuItemConstructorOptions 
   const isThemeSelectionEnabled = !followSystemTheme
 
   const themeRadio = ([labelKey, id]: readonly [string, string]): MenuItemConstructorOptions => ({
-    label: labelKey,
+    label: t(labelKey),
     type: 'radio',
     id,
     enabled: isThemeSelectionEnabled,

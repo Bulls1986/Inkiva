@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatUtcDateKey } from '@shared/outlineStudio/heatmapAndGoals'
 import bus from '@/bus'
 import { useDocumentIntelligenceStore } from '@/store/documentIntelligence'
 import { useEditorStore } from '@/store/editor'
@@ -47,6 +48,9 @@ const setCurrentDocument = (
 describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..109 / 124..127)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const fixedNowMs = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(fixedNowMs)
+    const todayUtcKey = formatUtcDateKey(fixedNowMs)
     const win = window as unknown as {
       outlineStudio?: {
         compileManuscript: ReturnType<typeof vi.fn>
@@ -73,7 +77,7 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
         missingPaths: [],
         mergedMarkdown: '# Merged\n'
       })),
-      recordWritingDelta: vi.fn(async() => ({ '2026-12-18': 150 })),
+      recordWritingDelta: vi.fn(async() => ({ [todayUtcKey]: 150 })),
       getHeatmap: vi.fn(async() => ({
         weeks: [],
         totalWords: 150,
@@ -275,8 +279,8 @@ describe('Wave 10 Engine 4 Outline Studio & Intelligence UI (BL-094..098 / 108..
     studioStore.configureFocusCockpit('pomodoro', 'rain', 0.4)
     expect(studioStore.startFocusSession(1000).state).toBe('running')
     expect(studioStore.pauseFocusSession(5000).elapsedMs).toBe(4000)
-    const todayKey = new Date().toISOString().slice(0, 10)
-    expect(studioStore.refreshHeatmapLocally({ [todayKey]: 600 }).todayWords).toBe(600)
+    const todayUtcKey = formatUtcDateKey(Date.now())
+    expect(studioStore.refreshHeatmapLocally({ [todayUtcKey]: 600 }).todayWords).toBe(600)
 
     // BL-109 + BL-098 Delivery Hub CSS compilation & BL-057 offline awareness
     prefStore.blockRemoteImages = true

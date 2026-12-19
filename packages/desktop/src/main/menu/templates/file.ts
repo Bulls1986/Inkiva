@@ -92,6 +92,8 @@ export default function(
     submenu.push(recentlyUsedMenu)
   } else {
     submenu.push({
+      id: 'openRecentMenuItem',
+      label: t('menu.file.openRecent'),
       // Electron accepts these MenuItem roles. The types stub camelCase
       // ('recentDocuments' / 'clearRecentDocuments') in recent versions; the JS
       // original used lowercase. Cast to satisfy strict role typing while
@@ -99,6 +101,8 @@ export default function(
       role: 'recentdocuments' as unknown as MenuItemConstructorOptions['role'],
       submenu: [
         {
+          id: 'clearRecentlyUsedMenuItem',
+          label: t('menu.file.clearRecentlyUsed'),
           role: 'clearrecentdocuments' as unknown as MenuItemConstructorOptions['role']
         }
       ]
@@ -214,128 +218,52 @@ export default function(
       type: 'separator'
     },
     {
+      id: 'importMenuItem',
       label: t('menu.file.import'),
-      click(_menuItem, browserWindow) {
-        actions.importFile((browserWindow as BrowserWindow | undefined) ?? null)
-      }
-    },
-    {
-      id: 'importTextBundleMenuItem',
-      label: t('menu.file.importTextBundle'),
-      click(_menuItem, browserWindow) {
-        void actions.importTextBundle((browserWindow as BrowserWindow | undefined) ?? null)
-      }
-    },
-    {
-      id: 'clipWebPageMenuItem',
-      label: t('menu.file.clipWebPage'),
-      click(_menuItem, browserWindow) {
-        actions.openWebClipper(browserWindow as BrowserWindow | undefined)
-      }
-    },
-    {
-      label: t('menu.file.export'),
       submenu: [
         {
-          label: t('menu.file.exportHtml'),
+          id: 'importDocumentMenuItem',
+          label: t('menu.file.importDocument'),
           click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'styledHtml')
+            actions.importFile((browserWindow as BrowserWindow | undefined) ?? null)
           }
         },
         {
-          label: t('menu.file.exportPdf'),
+          id: 'importTextBundleMenuItem',
+          label: t('menu.file.importTextBundle'),
+          click(_menuItem, browserWindow) {
+            void actions.importTextBundle((browserWindow as BrowserWindow | undefined) ?? null)
+          }
+        },
+        {
+          id: 'clipWebPageMenuItem',
+          label: t('menu.file.clipWebPage'),
+          click(_menuItem, browserWindow) {
+            actions.openWebClipper(browserWindow as BrowserWindow | undefined)
+          }
+        }
+      ]
+    },
+    {
+      id: 'exportMenuItem',
+      label: t('menu.file.export'),
+      submenu: [
+        {
+          id: 'exportCenterMenuItem',
+          label: t('menu.file.exportCenter'),
           accelerator: keybindings.getAccelerator('file.export-file.pdf') ?? undefined,
           click(_menuItem, browserWindow) {
             actions.exportFile(browserWindow as BrowserWindow | undefined, 'pdf')
           }
         },
         {
-          id: 'exportTypstPdfMenuItem',
-          label: t('menu.file.exportTypstPdf'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'typstPdf')
-          }
-        },
-        {
-          label: t('menu.file.exportLongPng'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'longPng')
-          }
+          type: 'separator'
         },
         {
           id: 'quickExportPdfMenuItem',
           label: t('menu.file.quickExportPdf'),
           click(_menuItem, browserWindow) {
             actions.quickExportPdf(browserWindow as BrowserWindow | undefined)
-          }
-        },
-        {
-          id: 'batchExportMenuItem',
-          label: t('menu.file.batchExport'),
-          click(_menuItem, browserWindow) {
-            actions.openBatchExport(browserWindow as BrowserWindow | undefined)
-          }
-        },
-        {
-          id: 'bookExportMenuItem',
-          label: t('menu.file.bookExport'),
-          click(_menuItem, browserWindow) {
-            actions.openBookExport(browserWindow as BrowserWindow | undefined)
-          }
-        },
-        {
-          type: 'separator'
-        },
-        {
-          id: 'exportDocxMenuItem',
-          label: t('menu.file.exportDocx'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'docx')
-          }
-        },
-        {
-          id: 'exportOdtMenuItem',
-          label: t('menu.file.exportOdt'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'odt')
-          }
-        },
-        {
-          id: 'exportPortableZipMenuItem',
-          label: t('menu.file.exportPortableZip'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'portableZip')
-          }
-        },
-        {
-          id: 'exportTextBundleMenuItem',
-          label: t('menu.file.exportTextBundle'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'textbundle')
-          }
-        },
-        {
-          id: 'exportTextPackMenuItem',
-          label: t('menu.file.exportTextPack'),
-          click(_menuItem, browserWindow) {
-            actions.exportFile(browserWindow as BrowserWindow | undefined, 'textpack')
-          }
-        },
-        {
-          type: 'separator'
-        },
-        {
-          id: 'preflightCheckMenuItem',
-          label: t('menu.file.preflightCheck'),
-          click(_menuItem, browserWindow) {
-            actions.openPreflightCheck(browserWindow as BrowserWindow | undefined)
-          }
-        },
-        {
-          id: 'publishCopyMenuItem',
-          label: t('menu.file.publishCopyHub'),
-          click(_menuItem, browserWindow) {
-            actions.openPublishCopy(browserWindow as BrowserWindow | undefined)
           }
         },
         {

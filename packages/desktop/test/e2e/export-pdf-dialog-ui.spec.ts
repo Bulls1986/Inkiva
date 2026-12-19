@@ -44,7 +44,7 @@ const openPdfDialog = async(app: ElectronApplication, page: Page): Promise<void>
     )
     .toBe(true)
   await sendIpcToRenderer(app, 'mt::show-export-dialog', 'pdf')
-  const dialog = page.locator('.print-settings-dialog .el-dialog')
+  const dialog = page.locator('[data-testid="export-center-modal"]')
   await expect(dialog).toBeVisible({ timeout: 10000 })
 }
 
@@ -72,29 +72,28 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         await switchLanguage(app, locale)
         await openPdfDialog(app, page)
 
-        const pageTab = page.getByRole('tab', { name: locale === 'zh-CN' ? '页面' : 'Page' })
-        await pageTab.click()
+        // Verify zero "立即生效" / "Applies immediately" and zero double colons in PDF settings (including advanced options).
+        const advDetails = page.locator('[data-testid="ec-pdf-advanced-details"]')
+        await advDetails.locator('summary').click()
+        const settingsCol = page.locator('.ec-pdf-settings-col')
+        const settingsText = await settingsCol.innerText()
+        expect(settingsText).not.toMatch(/立即生效|Applies immediately/i)
+        expect(settingsText).not.toMatch(/：:|::/)
 
-        // Verify zero "立即生效" / "Applies immediately" and zero double colons across ALL 5 tabs (Info tab removed in BL-009).
-        const tabRoles = await page.locator('.print-settings-dialog [role="tab"]').all()
-        expect(tabRoles.length).toBe(5)
-        for (const tab of tabRoles) {
-          await tab.click()
-          const text = await page.locator('.print-settings-dialog .dialog-settings').innerText()
-          expect(text).not.toMatch(/立即生效|Applies immediately/i)
-          expect(text).not.toMatch(/：:|::/)
-        }
-
-        // Return to Page tab with keyboard ArrowRight/ArrowLeft check on tablist.
-        await tabRoles[0].focus()
-        await page.keyboard.press('ArrowRight')
-        await expect(tabRoles[1]).toBeFocused()
-        await page.keyboard.press('ArrowLeft')
-        await expect(tabRoles[0]).toBeFocused()
-        await pageTab.click()
+        // Verify Margin presets segmented group and settings column have zero horizontal overflow in both locales.
+        const overflowMetrics = await page.evaluate(() => {
+          const col = document.querySelector('.ec-pdf-settings-col') as HTMLElement | null
+          const marginGroup = document.querySelector('[data-testid="pdf-margin-preset-group"]') as HTMLElement | null
+          return {
+            colOverflow: col ? col.scrollWidth > col.clientWidth + 1 : true,
+            marginGroupOverflow: marginGroup ? marginGroup.scrollWidth > marginGroup.clientWidth + 1 : true
+          }
+        })
+        expect(overflowMetrics.colOverflow).toBe(false)
+        expect(overflowMetrics.marginGroupOverflow).toBe(false)
 
         // Four separate margin inputs with accessible names + mm labels visible simultaneously at 879x598.
-        const dialogBox = await page.locator('.print-settings-dialog .el-dialog').boundingBox()
+        const dialogBox = await page.locator('[data-testid="export-center-modal"]').boundingBox()
         expect(dialogBox).toBeTruthy()
         expect(dialogBox!.width).toBeLessThanOrEqual(879 - 32)
         expect(dialogBox!.height).toBeLessThanOrEqual(598 - 24)
@@ -108,7 +107,7 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         }
 
         // Check orientation two-option control (no trailing colon).
-        const pageText = await page.locator('.print-settings-dialog .dialog-settings').innerText()
+        const pageText = await settingsCol.innerText()
         if (locale === 'zh-CN') {
           expect(pageText).toContain('纸张尺寸')
           expect(pageText).toContain('方向')
@@ -130,21 +129,18 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         }
 
         // Footer status exposes role="status" and Save PDF is the sole primary CTA.
-        await expect(page.locator('.print-settings-dialog [role="status"]')).toBeVisible()
+        await expect(page.locator('[data-testid="export-center-modal"] [role="status"]')).toBeVisible()
         await expect(
           page
             .locator(
-              '.print-settings-dialog [data-testid="pdf-preview-generate"], .print-settings-dialog [data-testid="pdf-preview-regenerate"]'
+              '[data-testid="export-center-modal"] [data-testid="pdf-preview-generate"], [data-testid="export-center-modal"] [data-testid="pdf-preview-regenerate"]'
             )
             .first()
         ).toHaveAttribute('data-primary', 'false')
-        await expect(page.locator('.print-settings-dialog [data-testid="pdf-preview-save"]')).toHaveAttribute(
-          'data-primary',
-          'true'
-        )
+        await expect(page.locator('[data-testid="export-center-primary"]')).toHaveClass(/ec-btn--primary/)
 
-        await page.locator('[data-testid="pdf-preview-cancel"]').click()
-        await expect(page.locator('.print-settings-dialog .el-dialog')).toBeHidden()
+        await page.locator('[data-testid="export-center-cancel"]').click()
+        await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
       }
     } finally {
       await app.close()
@@ -168,7 +164,6 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
       }, outPdf)
 
       await openPdfDialog(app, page)
-      await page.getByRole('tab', { name: '页面' }).click()
 
       // UI-02: boundary invalid margin feedback (e.g., 150 > 100) then valid 11/22/33/44.
       const top = page.getByRole('spinbutton', { name: /上边距/ })
@@ -208,14 +203,14 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
       await expect(page.locator('.preview-page-indicator')).toContainText('2 /')
 
       // Primary action in ready state is Save PDF; Refresh preview is secondary.
-      await expect(page.locator('[data-testid="pdf-preview-save"]')).toHaveAttribute('data-primary', 'true')
+      await expect(page.locator('[data-testid="export-center-primary"]')).toBeEnabled()
       await expect(page.locator('[data-testid="pdf-preview-regenerate"]')).toHaveAttribute('data-primary', 'false')
 
       // Editing a setting moves preview to stale, disables Save PDF, promotes Refresh preview to primary.
       await bottom.fill('25')
       await bottom.blur()
       await expect.poll(() => readStatus(page)).toBe('stale')
-      await expect(page.locator('[data-testid="pdf-preview-save"]')).toBeDisabled()
+      await expect(page.locator('[data-testid="export-center-primary"]')).toBeDisabled()
       await expect(page.locator('[data-testid="pdf-preview-regenerate"]')).toHaveAttribute('data-primary', 'true')
       await expect(page.locator('[data-testid="pdf-preview-stage-meta"]')).toContainText('上次预览')
 
@@ -233,7 +228,7 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         () => (window as { __inkiva_pdf_preview_hash__?: string }).__inkiva_pdf_preview_hash__ ?? ''
       )
       expect(previewHash).toHaveLength(64)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(outPdf), { timeout: 30000 }).toBe(true)
       const savedHash = createHash('sha256').update(fs.readFileSync(outPdf)).digest('hex')
       expect(savedHash).toBe(previewHash)
@@ -252,12 +247,12 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
       await openPdfDialog(app, page)
       await generate(page)
 
-      // >760px boundary: 761x600 => preview left, settings right.
-      await setContentViewport(app, 761, 600)
+      // >820px boundary: 880x600 => preview left, settings right.
+      await setContentViewport(app, 880, 600)
       await expect
         .poll(async() => {
-          const p = await page.locator('.dialog-preview').boundingBox()
-          const s = await page.locator('.dialog-settings').boundingBox()
+          const p = await page.locator('.ec-pdf-preview-col').boundingBox()
+          const s = await page.locator('.ec-pdf-settings-col').boundingBox()
           return p && s ? p.x < s.x : false
         })
         .toBe(true)
@@ -273,8 +268,8 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         await setContentViewport(app, vp.width, vp.height)
         await expect
           .poll(async() => {
-            const p = await page.locator('.dialog-preview').boundingBox()
-            const s = await page.locator('.dialog-settings').boundingBox()
+            const p = await page.locator('.ec-pdf-preview-col').boundingBox()
+            const s = await page.locator('.ec-pdf-settings-col').boundingBox()
             return p && s ? p.y < s.y : false
           })
           .toBe(true)
@@ -283,9 +278,9 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
 
         // No horizontal overflow and footer action bar stays visible inside viewport.
         const metrics = await page.evaluate(() => {
-          const dlg = document.querySelector('.print-settings-dialog .el-dialog') as HTMLElement | null
-          const footer = document.querySelector('.print-settings-dialog .button-controlls') as HTMLElement | null
-          const cancelBtn = document.querySelector('[data-testid="pdf-preview-cancel"]') as HTMLElement | null
+          const dlg = document.querySelector('[data-testid="export-center-modal"]') as HTMLElement | null
+          const footer = document.querySelector('.ec-footer-row') as HTMLElement | null
+          const cancelBtn = document.querySelector('[data-testid="export-center-cancel"]') as HTMLElement | null
           const prevBtn = document.querySelector('[data-testid="pdf-preview-previous"]') as HTMLElement | null
           const dlgRect = dlg?.getBoundingClientRect()
           const footerRect = footer?.getBoundingClientRect()
@@ -328,7 +323,6 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
       await switchLanguage(app, 'zh-CN')
       await setContentViewport(app, 960, 680)
       await openPdfDialog(app, page)
-      await page.getByRole('tab', { name: '页面' }).click()
       const bottom = page.getByRole('spinbutton', { name: /下边距/ })
       await bottom.fill('22')
       await bottom.blur()
@@ -348,7 +342,7 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         }
       })
 
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect
         .poll(() =>
           app.evaluate(() => !!(globalThis as unknown as { __ui05Gate?: { release?: () => void } }).__ui05Gate?.release)
@@ -356,13 +350,13 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
         .toBe(true)
 
       // Export dialog MUST be hidden while native save dialog is open.
-      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeHidden()
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
 
       // Release cancel -> dialog restores with page 2, margin 22, and ready status.
       await app.evaluate(() => {
         ;(globalThis as { __ui05Gate?: { release?: () => void } }).__ui05Gate?.release?.()
       })
-      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeVisible()
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeVisible()
       await expect(page.locator('.preview-page-indicator')).toContainText('2 /')
       await expect(bottom).toHaveValue('22')
       expect(await readStatus(page)).toBe('ready')
@@ -374,8 +368,8 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
           filePath: target
         })
       }, badTarget)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
-      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeVisible({ timeout: 15000 })
+      await page.locator('[data-testid="export-center-primary"]').click()
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeVisible({ timeout: 15000 })
       await expect(page.locator('[data-testid="pdf-preview-error"]')).toBeVisible()
       await expect(page.locator('.preview-page-indicator')).toContainText('2 /')
 
@@ -386,9 +380,9 @@ test.describe('PDF Export Dialog UI (UI-01 ~ UI-07)', () => {
           filePath: target
         })
       }, goodTarget)
-      await page.locator('[data-testid="pdf-preview-save"]').click()
+      await page.locator('[data-testid="export-center-primary"]').click()
       await expect.poll(() => fs.existsSync(goodTarget), { timeout: 30000 }).toBe(true)
-      await expect(page.locator('.print-settings-dialog .el-dialog')).toBeHidden()
+      await expect(page.locator('[data-testid="export-center-modal"]')).toBeHidden()
     } finally {
       await app.close()
       fs.rmSync(dir, { recursive: true, force: true })

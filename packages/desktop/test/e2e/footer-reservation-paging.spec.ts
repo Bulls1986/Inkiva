@@ -93,7 +93,7 @@ test('footer reservation: system print (.print-container) overrides printService
       }
     })
 
-    await openExportDialog(app, page, 'print')
+    await openExportDialog(app, page, 'pdf')
     await configureExportDialog(page, {
       name: 'system-print',
       footerType: 1,
@@ -102,8 +102,11 @@ test('footer reservation: system print (.print-container) overrides printService
       theme: 'academic',
       expectFooter: true
     })
+    await page.locator('[data-testid="ec-nav-print"]').click()
+    await page.locator('[data-testid="ec-print-footer-text"]').waitFor({ state: 'visible', timeout: 10000 })
+    await page.locator('[data-testid="ec-print-footer-text"]').fill('打印页脚 SYS-PRINT-FOOTER')
 
-    await page.locator('.print-settings-dialog .button-controlls .button-primary').click()
+    await page.locator('[data-testid="export-center-primary"]').click()
     await expect
       .poll(
         () =>

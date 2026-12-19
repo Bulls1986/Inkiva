@@ -49,7 +49,7 @@ describe('Inkiva UI-07 application theme scope contract', () => {
   })
 
   it('removes retired appearance labels from every locale', () => {
-    const expectedKeys = ['theme', 'dark', 'followThemDisabled']
+    const expectedKeys = ['theme', 'light', 'dark', 'paper', 'followThemDisabled']
 
     for (const file of readdirSync(localeDir).filter((entry) => entry.endsWith('.json'))) {
       const locale = JSON.parse(readFileSync(resolve(localeDir, file), 'utf8')) as {

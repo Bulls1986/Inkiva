@@ -256,15 +256,26 @@ test.describe.serial('UI-14 visual regression baseline', () => {
       await dialogLaunch.page.bringToFront()
       await setWindowSize(dialogLaunch.app, 1280)
       await waitForMenuReady(dialogLaunch.app)
-      const dialogRoot = dialogLaunch.page.locator('.print-settings-dialog')
-      const dialog = dialogRoot.locator('.el-dialog')
-      // The export-settings view is loaded on demand. The first IPC warms the
-      // async component; once its bus listener is mounted, send the real open
-      // request again so the visual assertion cannot race component loading.
-      await sendIpcToRenderer(dialogLaunch.app, 'mt::show-export-dialog', 'pdf')
-      await dialogRoot.waitFor({ state: 'attached', timeout: 10000 })
+      await dialogLaunch.page.waitForFunction(
+        () =>
+          (globalThis as unknown as { __inkiva_pdf_preview_ready__?: boolean })
+            .__inkiva_pdf_preview_ready__ === true,
+        undefined,
+        { timeout: 30000 }
+      )
+      const dialog = dialogLaunch.page.locator('[data-testid="export-center-modal"]')
       await sendIpcToRenderer(dialogLaunch.app, 'mt::show-export-dialog', 'pdf')
       await expect(dialog).toBeVisible({ timeout: 10000 })
+      await expect
+        .poll(
+          () =>
+            dialogLaunch.page
+              .locator('[data-testid="pdf-preview-status"]')
+              .getAttribute('data-status')
+              .catch(() => null),
+          { timeout: 30000 }
+        )
+        .toBe('ready')
       await capture(dialogLaunch.page, 'dialog')
       await dialogLaunch.page.keyboard.press('Escape')
       await expect(dialog).toBeHidden({ timeout: 5000 })

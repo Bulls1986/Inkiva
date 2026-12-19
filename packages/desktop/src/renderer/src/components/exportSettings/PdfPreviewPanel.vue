@@ -199,10 +199,12 @@ const props = withDefaults(
   defineProps<{
     canGenerate?: boolean
     preparing?: boolean
+    teardownOnUnmount?: boolean
   }>(),
   {
     canGenerate: true,
-    preparing: false
+    preparing: false,
+    teardownOnUnmount: true
   }
 )
 
@@ -432,7 +434,9 @@ onBeforeUnmount(() => {
   if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
   resizeObserver?.disconnect()
   resizeObserver = null
-  pdfPreviewSession.teardown()
+  if (props.teardownOnUnmount) {
+    pdfPreviewSession.teardown()
+  }
 })
 </script>
 

@@ -246,7 +246,7 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
     const previewHash = await getPreviewHash(page)
     expect(previewHash).toHaveLength(64)
 
-    await page.locator('[data-testid="pdf-preview-save"]').click()
+    await page.locator('[data-testid="export-center-primary"]').click()
     const data = await pollForPdfFile(out)
 
     expect(data.subarray(0, 5).toString('latin1')).toBe('%PDF-')
@@ -268,9 +268,9 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
 
   test('cannot save before a preview exists', async() => {
     await openPdfExportDialog(app, page)
-    const save = page.locator('[data-testid="pdf-preview-save"]')
+    const save = page.locator('[data-testid="export-center-primary"]')
     await expect(save).toBeDisabled()
-    await page.locator('[data-testid="pdf-preview-cancel"]').click()
+    await page.locator('[data-testid="export-center-cancel"]').click()
   })
 
   test('canceling the save dialog keeps the preview and writes nothing', async() => {
@@ -287,7 +287,7 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
       })
     })
 
-    await page.locator('[data-testid="pdf-preview-save"]').click()
+    await page.locator('[data-testid="export-center-primary"]').click()
     await expect
       .poll(async() => page.locator('[data-testid="pdf-preview-status"]').getAttribute('data-status'), {
         timeout: 10000
@@ -295,7 +295,7 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
       .toBe('ready')
 
     expect(fs.existsSync(out)).toBe(false)
-    await page.locator('[data-testid="pdf-preview-cancel"]').click()
+    await page.locator('[data-testid="export-center-cancel"]').click()
   })
 
   test('Export Again reopens the preview flow instead of writing directly', async() => {
@@ -306,7 +306,7 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
 
     await openPdfExportDialog(app, page)
     await generatePreview(page, userDataDir)
-    await page.locator('[data-testid="pdf-preview-save"]').click()
+    await page.locator('[data-testid="export-center-primary"]').click()
     await pollForPdfFile(out)
     fs.rmSync(out, { force: true })
 
@@ -318,6 +318,6 @@ test.describe('PDF preview and same-artifact save (P1-P3, P7)', () => {
       timeout: 10000
     })
     expect(fs.existsSync(out)).toBe(false)
-    await page.locator('[data-testid="pdf-preview-cancel"]').click()
+    await page.locator('[data-testid="export-center-cancel"]').click()
   })
 })
