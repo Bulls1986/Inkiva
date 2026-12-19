@@ -139,6 +139,7 @@ describe('MuyaHostAdapter implements EditorHostPort and IDocumentSurface', () =>
     adapter.mount(container, '# Hello\n', { readOnly: false })
     expect(container.getAttribute(EDITOR_ROOT_ATTR)).toBe('true')
     expect(container.getAttribute(EDITOR_KERNEL_ATTR)).toBe('muya')
+    expect(container.getAttribute('data-composing')).toBe('false')
 
     expect(adapter.surface.revealBlock(2, { viewportOffset: 8 })).toBe(true)
     expect(adapter.surface.getBlockOffset(2)).toBe(128)
@@ -174,7 +175,7 @@ describe('MuyaHostAdapter implements EditorHostPort and IDocumentSurface', () =>
 })
 
 describe('InkivayaHostAdapter stub reserves cold-tab and DOM-pool hooks', () => {
-  it('supports IDocumentSurface, DOM pool releaseAll on detach, < 2MB cold handle, and UTF-8 snapshot chunks', () => {
+  it('supports IDocumentSurface, DOM pool releaseAll on detach, honest cold handle byte count, and UTF-8 snapshot chunks', () => {
     const container = makeFakeContainer()
     const domPool: ViewportDomPoolHook = {
       releaseAll: vi.fn(),
@@ -185,6 +186,7 @@ describe('InkivayaHostAdapter stub reserves cold-tab and DOM-pool hooks', () => 
     adapter.mount(container, '# Inkivaya\n\nBody', { readOnly: false })
     expect(container.getAttribute(EDITOR_ROOT_ATTR)).toBe('true')
     expect(container.getAttribute(EDITOR_KERNEL_ATTR)).toBe('inkivaya')
+    expect(container.getAttribute('data-composing')).toBe('false')
     expect(adapter.surface.isWindowed()).toBe(true)
     expect(adapter.surface.revealBlock(0, { viewportOffset: 8 })).toBe(true)
     expect(adapter.surface.getBlockOffset(0)).toBe(0)
@@ -193,7 +195,7 @@ describe('InkivayaHostAdapter stub reserves cold-tab and DOM-pool hooks', () => 
     const handle = adapter.detachTab('tab-a')
     expect(domPool.releaseAll).toHaveBeenCalledTimes(1)
     expect(handle.kernel).toBe('inkivaya')
-    expect(handle.estimatedBytes).toBeLessThan(2 * 1024 * 1024)
+    expect(handle.estimatedBytes).toBe(Buffer.byteLength('# Inkivaya\n\nBody', 'utf8'))
 
     adapter.attachTab('tab-b', '# Second\n')
     expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Second\n')
@@ -210,6 +212,20 @@ describe('InkivayaHostAdapter stub reserves cold-tab and DOM-pool hooks', () => 
     expect(search.jumpTo(0)).toBe(true)
     search.clear()
 
+    adapter.destroy()
+  })
+
+  it('reports true raw UTF-8 byte count for cold tabs exceeding 2 MB without capping (B2-1)', () => {
+    const container = makeFakeContainer()
+    const adapter = new InkivayaHostAdapter()
+    const oversizedMarkdown = 'a'.repeat(2 * 1024 * 1024 + 1024)
+    const expectedBytes = Buffer.byteLength(oversizedMarkdown, 'utf8')
+
+    adapter.mount(container, oversizedMarkdown, { readOnly: false })
+    const handle = adapter.detachTab('tab-oversized')
+
+    expect(handle.estimatedBytes).toBe(expectedBytes)
+    handle.dispose()
     adapter.destroy()
   })
 })

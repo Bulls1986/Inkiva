@@ -10,6 +10,7 @@
       class="editor-component"
       data-inkiva-editor-root="true"
       :data-inkiva-kernel="activeKernel"
+      data-composing="false"
       @dblclick="handleEditorDblClick"
     />
     <!-- BL-060: read-only Git Gutter overlay; unmounted (v-if) when no active hunks. -->

@@ -24,6 +24,16 @@ describe('Inkivaya M0 Stream 2 host-port and export decoupling contract', () => 
     expect(editorVue).toContain('resolveActiveKernel')
     expect(editorVue).toContain('EditorHostPort')
     expect(editorVue).toContain('data-inkiva-kernel')
+    expect(editorVue).toContain('data-composing="false"')
+  })
+
+  it('wires dual-kernel switch and data-composing="false" into SplitSecondaryEditorPane.vue (B2-2)', () => {
+    const splitPane = fs.readFileSync(
+      path.join(rendererSrc, 'components/editorWithTabs/SplitSecondaryEditorPane.vue'),
+      'utf8'
+    )
+    expect(splitPane).toContain("createEditorHost('inkivaya')")
+    expect(splitPane).toContain('data-composing="false"')
   })
 
   it('removes direct @muyajs/core imports from exportHtml.ts, markdownToHtml.ts, and SlideshowOverlay.vue', () => {

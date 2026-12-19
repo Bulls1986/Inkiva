@@ -10,7 +10,7 @@ import type {
   IDocumentSurface,
   ViewportDomPoolHook
 } from './EditorHostPort'
-import { EDITOR_KERNEL_ATTR, EDITOR_ROOT_ATTR } from './EditorHostPort'
+import { EDITOR_COMPOSING_ATTR, EDITOR_KERNEL_ATTR, EDITOR_ROOT_ATTR } from './EditorHostPort'
 
 export interface InkivayaHostAdapterOptions {
   domPool?: ViewportDomPoolHook
@@ -25,7 +25,6 @@ interface InkivayaColdTabState extends ColdTabHandle {
   readonly markdown: string
 }
 
-const COLD_TAB_BUDGET_BYTES = 2 * 1024 * 1024
 const HEADING_REG = /^(#{1,6})\s+(.+?)\s*$/
 const utf8Encoder = new TextEncoder()
 
@@ -92,6 +91,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (options.domPool) this.domPool = options.domPool
     container.setAttribute(EDITOR_ROOT_ATTR, 'true')
     container.setAttribute(EDITOR_KERNEL_ATTR, this.kernel)
+    container.setAttribute(EDITOR_COMPOSING_ATTR, 'false')
 
     if (this.engineFactory) {
       this.delegated = this.engineFactory()
@@ -132,10 +132,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return this.delegated.detachTab(tabId)
     }
     const snapshot = this.markdown
-    const rawBytes = utf8Encoder.encode(snapshot).byteLength
-    // Stub keeps a lightweight handle whose reported footprint respects the M0
-    // cold-tab metadata budget check until PieceTree CoW roots land from Stream 1.
-    const estimatedBytes = Math.min(rawBytes, COLD_TAB_BUDGET_BYTES - 1)
+    const estimatedBytes = utf8Encoder.encode(snapshot).byteLength
     let disposed = false
     const handle: InkivayaColdTabState = {
       tabId,

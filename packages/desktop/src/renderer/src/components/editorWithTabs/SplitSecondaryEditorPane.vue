@@ -5,6 +5,7 @@
     data-testid="split-secondary-muya-pane"
     data-inkiva-editor-root="true"
     :data-inkiva-kernel="activeKernel"
+    data-composing="false"
     :dir="textDirection"
   />
 </template>
@@ -14,7 +15,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Muya, en, zhCN } from '@muyajs/core'
 import type { EditorHostPort } from '@/editor/EditorHostPort'
 import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
-import { resolveActiveKernel } from '@/editor/kernelSwitch'
+import { createEditorHost, resolveActiveKernel } from '@/editor/kernelSwitch'
 import { useEditorStore } from '@/store/editor'
 import { usePreferencesStore } from '@/store/preferences'
 import type { IFileState } from '@shared/types/files'
@@ -43,6 +44,29 @@ const mountEditor = (): void => {
   } else if (muyaInstance.value) {
     muyaInstance.value.destroy()
     muyaInstance.value = null
+  }
+  if (activeKernel === 'inkivaya') {
+    const port = createEditorHost('inkivaya')
+    port.mount(host, props.file.markdown, {
+      readOnly: Boolean(props.file.isReadOnly),
+      spellcheckEnabled: false,
+      autoPairBracket: preferencesStore.autoPairBracket,
+      autoPairMarkdownSyntax: preferencesStore.autoPairMarkdownSyntax,
+      autoPairQuote: preferencesStore.autoPairQuote,
+      showImageCaption: preferencesStore.showImageCaption,
+      fallbackImageCaptionToAlt: preferencesStore.fallbackImageCaptionToAlt
+    })
+    port.on('content-change', () => {
+      if (applyingExternal || props.file.isReadOnly) return
+      const nextMarkdown = port.captureSnapshot().toMarkdownString()
+      editorStore.LISTEN_FOR_CONTENT_CHANGE({
+        id: props.file.id,
+        markdown: nextMarkdown,
+        preserveTrailingNewlines: true
+      })
+    })
+    editorHostPort.value = port
+    return
   }
   const instance = new Muya(host, {
     markdown: props.file.markdown,
@@ -97,11 +121,22 @@ watch(
   () => props.file.markdown,
   (nextMarkdown) => {
     const instance = muyaInstance.value
-    if (!instance) return
-    if (instance.getMarkdown() === nextMarkdown) return
+    if (instance) {
+      if (instance.getMarkdown() === nextMarkdown) return
+      applyingExternal = true
+      try {
+        instance.setContent(nextMarkdown)
+      } finally {
+        applyingExternal = false
+      }
+      return
+    }
+    const port = editorHostPort.value
+    if (!port) return
+    if (port.captureSnapshot().toMarkdownString() === nextMarkdown) return
     applyingExternal = true
     try {
-      instance.setContent(nextMarkdown)
+      port.setContent(nextMarkdown)
     } finally {
       applyingExternal = false
     }
@@ -111,7 +146,11 @@ watch(
 watch(
   () => Boolean(props.file.isReadOnly),
   (nextReadOnly) => {
-    muyaInstance.value?.setReadOnly(nextReadOnly)
+    if (muyaInstance.value) {
+      muyaInstance.value.setReadOnly(nextReadOnly)
+    } else {
+      editorHostPort.value?.setOptions({ readOnly: nextReadOnly })
+    }
   }
 )
 
@@ -134,8 +173,14 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  muyaInstance.value?.destroy()
-  muyaInstance.value = null
+  if (editorHostPort.value) {
+    editorHostPort.value.destroy()
+    editorHostPort.value = null
+    muyaInstance.value = null
+  } else {
+    muyaInstance.value?.destroy()
+    muyaInstance.value = null
+  }
 })
 </script>
 

@@ -9,7 +9,7 @@ import type {
   EditorTocItem,
   IDocumentSurface
 } from './EditorHostPort'
-import { EDITOR_KERNEL_ATTR, EDITOR_ROOT_ATTR } from './EditorHostPort'
+import { EDITOR_COMPOSING_ATTR, EDITOR_KERNEL_ATTR, EDITOR_ROOT_ATTR } from './EditorHostPort'
 
 export interface MuyaLikeInstance {
   editor?: {
@@ -289,6 +289,7 @@ export class MuyaHostAdapter implements EditorHostPort {
     if (!container) return
     container.setAttribute(EDITOR_ROOT_ATTR, 'true')
     container.setAttribute(EDITOR_KERNEL_ATTR, this.kernel)
+    container.setAttribute(EDITOR_COMPOSING_ATTR, 'false')
   }
 
   private attachBridgeListeners(): void {

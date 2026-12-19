@@ -2,6 +2,7 @@ export type InkivaKernelKind = 'muya' | 'inkivaya'
 
 export const EDITOR_ROOT_ATTR = 'data-inkiva-editor-root'
 export const EDITOR_KERNEL_ATTR = 'data-inkiva-kernel'
+export const EDITOR_COMPOSING_ATTR = 'data-composing'
 
 export interface IDocumentSurface {
   revealBlock: (index: number, options?: { viewportOffset?: number }) => boolean
