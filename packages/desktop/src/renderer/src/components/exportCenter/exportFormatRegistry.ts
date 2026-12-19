@@ -145,6 +145,8 @@ const mapTypeStringToPayload = (
     case 'longPng':
     case 'png':
       return { format: 'png', scope: 'current' }
+    case 'epub':
+      return { format: 'epub', scope: 'book' }
     case 'docx':
     case 'odt':
       return { format: 'pandoc', scope: 'current', subFormat: rawType }

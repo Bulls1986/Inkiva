@@ -56,7 +56,7 @@
               :data-testid="`ec-scope-${scopeItem}`"
               @click="selectScope(scopeItem)"
             >
-              {{ t(`exportCenter.scopes.${scopeItem}`) }}
+              <span class="ec-scope-btn-label">{{ t(`exportCenter.scopes.${scopeItem}`) }}</span>
             </button>
           </div>
         </div>
@@ -191,7 +191,7 @@
               data-testid="ec-pdf-engine-standard"
               @click="selectPdfEngine('standard')"
             >
-              {{ t('exportCenter.engines.standard') }}
+              <span class="ec-engine-btn-label">{{ t('exportCenter.engines.standard') }}</span>
             </button>
             <button
               type="button"
@@ -202,7 +202,7 @@
               data-testid="ec-pdf-engine-typst"
               @click="selectPdfEngine('typst')"
             >
-              {{ t('exportCenter.engines.typst') }}
+              <span class="ec-engine-btn-label">{{ t('exportCenter.engines.typst') }}</span>
               <span class="ec-tag">{{ t('exportCenter.engines.academicTag') }}</span>
             </button>
           </div>
@@ -626,6 +626,7 @@ const handleExecutePrimary = (): void => {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .ec-header-title {
@@ -635,6 +636,7 @@ const handleExecutePrimary = (): void => {
   line-height: 1.35;
   color: var(--text-primary);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ec-doc-pill {
@@ -646,6 +648,8 @@ const handleExecutePrimary = (): void => {
   font-weight: 500;
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
+  min-width: 0;
+  flex: 0 1 auto;
   max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -774,6 +778,8 @@ const handleExecutePrimary = (): void => {
 
 .ec-footer-row {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -787,6 +793,11 @@ const handleExecutePrimary = (): void => {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  transition: background-color 240ms ease, color 240ms ease;
 }
 
 .ec-footer-hint span:last-child {
@@ -803,8 +814,18 @@ const handleExecutePrimary = (): void => {
   background: var(--color-success);
 }
 
+.ec-footer-hint.is-notice {
+  background: var(--color-info-soft);
+  color: var(--color-info-text);
+}
+
 .ec-footer-hint.is-notice .ec-status-dot {
   background: var(--color-info);
+}
+
+.ec-footer-hint.is-warn {
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
 }
 
 .ec-footer-hint.is-warn .ec-status-dot,
@@ -831,6 +852,8 @@ const handleExecutePrimary = (): void => {
 
   .ec-nav {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     flex: 0 0 auto;
     flex-direction: row;
     overflow-x: auto;
@@ -848,6 +871,7 @@ const handleExecutePrimary = (): void => {
   }
 
   .ec-nav-item {
+    flex: 0 0 auto;
     width: auto;
     padding: 6px 10px;
     white-space: nowrap;

@@ -232,6 +232,7 @@ describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
     emitIpc('mt::show-export-dialog', 'html')
     emitIpc('mt::show-export-dialog', 'longPng')
     emitIpc('mt::show-export-dialog', 'png')
+    emitIpc('mt::show-export-dialog', 'epub')
     emitIpc('mt::show-export-dialog', 'batch')
     emitIpc('mt::show-export-dialog', 'book')
     emitIpc('mt::open-batch-export')
@@ -251,6 +252,7 @@ describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
       { format: 'html', scope: 'current', subFormat: 'html' },
       { format: 'png', scope: 'current' },
       { format: 'png', scope: 'current' },
+      { format: 'epub', scope: 'book' },
       { format: 'pdf', scope: 'batch' },
       { format: 'epub', scope: 'book' },
       { format: 'pdf', scope: 'batch' },
@@ -265,7 +267,7 @@ describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
 
     // Native print bypass: must NOT open export center
     emitIpc('mt::show-export-dialog', 'print')
-    expect(openedPayloads).toHaveLength(17)
+    expect(openedPayloads).toHaveLength(18)
     expect(nativeExports).toHaveLength(1)
     expect(nativeExports[0]).toMatchObject({
       type: 'print',
@@ -282,7 +284,7 @@ describe('TD-019 Export Center v2: 6x3 Orthogonal Model', () => {
     emitIpc('mt::export-again')
     expect(quickSpy).toHaveBeenCalledTimes(1)
     expect(againSpy).toHaveBeenCalledTimes(1)
-    expect(openedPayloads).toHaveLength(17)
+    expect(openedPayloads).toHaveLength(18)
   })
 
   it('registers strictly 6 target formats with aligned, jargon-free en & zh-CN exportCenter.* keys', async() => {

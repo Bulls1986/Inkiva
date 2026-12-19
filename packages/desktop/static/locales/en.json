@@ -3176,7 +3176,7 @@
         "action": "Export PDF…"
       },
       "html": {
-        "name": "Single-File HTML",
+        "name": "Web HTML",
         "desc": "Offline web & size check",
         "action": "Export HTML…"
       },
@@ -3343,7 +3343,7 @@
       "standard": "Standard (Live Preview)",
       "typst": "Typst Typeset",
       "academicTag": "Academic",
-      "standardHint": "Built-in Chromium layout · What you see is what you get",
+      "standardHint": "Built-in standard layout · WYSIWYG",
       "typstHint": "Local Typst engine · Precision formulas and publication layout"
     },
     "disabledReasons": {

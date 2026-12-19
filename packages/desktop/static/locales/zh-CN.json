@@ -3178,7 +3178,7 @@
         "action": "导出 PDF…"
       },
       "html": {
-        "name": "单文件 HTML",
+        "name": "网页 HTML",
         "desc": "离线网页与体积探测",
         "action": "导出 HTML…"
       },
@@ -3208,7 +3208,7 @@
         "action": "导出学术 PDF…"
       },
       "archive": {
-        "name": "归档包",
+        "name": "归档打包",
         "desc": "ZIP / TextBundle",
         "action": "导出归档包…"
       },
@@ -3345,7 +3345,7 @@
       "standard": "标准排版（实时预览）",
       "typst": "Typst 出版级",
       "academicTag": "学术",
-      "standardHint": "内置 Chromium 排版 · 所见即所得",
+      "standardHint": "内置标准排版 · 所见即所得",
       "typstHint": "本地 Typst 引擎 · 精密公式与出版级排版"
     },
     "disabledReasons": {
