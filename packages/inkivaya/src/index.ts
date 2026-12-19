@@ -60,3 +60,20 @@ export {
   patchBlockTokens,
   type PatchMetrics
 } from './view/patchRenderer'
+export { OffsetMap, type DomPosition } from './view/offsetMap'
+export {
+  ImeBridge,
+  type ImeMode,
+  type ImeCommitEvent,
+  type ImeBridgeCallbacks,
+  type ImeBridgeOptions
+} from './view/imeBridge'
+export {
+  InkivayaEditor,
+  type IDocumentSurface,
+  type TocEntry,
+  type ColdTabHandle,
+  type EditorViewOptions,
+  type SearchHandle,
+  type CapturedSnapshotHandle
+} from './view/editorView'

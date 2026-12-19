@@ -387,11 +387,17 @@ export class PieceBTree {
   private _lastAppendByteOffset = -1
   private _lastAppendAddEnd = -1
 
+  // Chunk large original buffers into 64 KB aligned slices so piece splits stay bounded O(1)
   private constructor(originalBuf: Uint8Array) {
     this._originalBuf = originalBuf
     this._addBuf = new Uint8Array(INITIAL_ADD_CAPACITY)
-    const leaf = createLeaf(this._owner)
-    if (originalBuf.byteLength > 0) {
+    const INITIAL_CHUNK_BYTES = 64 * 1024
+    if (originalBuf.byteLength === 0) {
+      this._root = createLeaf(this._owner)
+      return
+    }
+    if (originalBuf.byteLength <= INITIAL_CHUNK_BYTES) {
+      const leaf = createLeaf(this._owner)
       measureUtf8Range(originalBuf, 0, originalBuf.byteLength, statScratch)
       leaf.bufferIds[0] = BUF_ORIGINAL
       leaf.starts[0] = 0
@@ -402,8 +408,63 @@ export class PieceBTree {
       leaf.byteTotal = originalBuf.byteLength
       leaf.utf16Total = statScratch[0]
       leaf.lineTotal = statScratch[1]
+      this._root = leaf
+      return
     }
-    this._root = leaf
+
+    // Build initial balanced 32-way leaves on UTF-8 code-point boundaries (~64 KB per piece)
+    const leaves: PieceLeaf[] = []
+    let currentLeaf = createLeaf(this._owner)
+    let pos = 0
+    const totalLen = originalBuf.byteLength
+    while (pos < totalLen) {
+      let end = Math.min(totalLen, pos + INITIAL_CHUNK_BYTES)
+      // Do not split inside a multi-byte UTF-8 sequence (continuation bytes are 0x80..0xBF)
+      while (end < totalLen && (originalBuf[end] & 0xc0) === 0x80) end++
+      const len = end - pos
+      measureUtf8Range(originalBuf, pos, end, statScratch)
+      if (currentLeaf.count === BRANCHING) {
+        leaves.push(currentLeaf)
+        currentLeaf = createLeaf(this._owner)
+      }
+      const k = currentLeaf.count
+      currentLeaf.bufferIds[k] = BUF_ORIGINAL
+      currentLeaf.starts[k] = pos
+      currentLeaf.lengths[k] = len
+      currentLeaf.utf16Lens[k] = statScratch[0]
+      currentLeaf.lineCounts[k] = statScratch[1]
+      currentLeaf.count = k + 1
+      currentLeaf.byteTotal += len
+      currentLeaf.utf16Total += statScratch[0]
+      currentLeaf.lineTotal += statScratch[1]
+      pos = end
+    }
+    leaves.push(currentLeaf)
+
+    let level: PieceTreeNode[] = leaves
+    while (level.length > 1) {
+      const parents: PieceTreeNode[] = []
+      let parent = createInternal(this._owner)
+      for (let i = 0; i < level.length; i++) {
+        if (parent.count === BRANCHING) {
+          parents.push(parent)
+          parent = createInternal(this._owner)
+        }
+        const child = level[i]
+        const k = parent.count
+        parent.children[k] = child
+        parent.byteSums[k] = child.byteTotal
+        parent.utf16Sums[k] = child.utf16Total
+        parent.lineSums[k] = child.lineTotal
+        parent.count = k + 1
+        parent.byteTotal += child.byteTotal
+        parent.utf16Total += child.utf16Total
+        parent.lineTotal += child.lineTotal
+      }
+      parents.push(parent)
+      level = parents
+    }
+    this._root = level[0]
   }
 
   static fromBytes(bytes: Uint8Array): PieceBTree {
@@ -618,13 +679,26 @@ export class PieceBTree {
           const pUtf16 = leaf.utf16Lens[i]
           const pLines = leaf.lineCounts[i]
 
-          measureUtf8Range(pBuf, pStart, pStart + localOffset, statScratch)
-          const leftUtf16 = statScratch[0]
-          const leftLines = statScratch[1]
           const rightStart = pStart + localOffset
           const rightLen = pLen - localOffset
-          const rightUtf16 = pUtf16 - leftUtf16
-          const rightLines = pLines - leftLines
+          let leftUtf16: number
+          let leftLines: number
+          let rightUtf16: number
+          let rightLines: number
+          // Measure only the shorter half and derive the other via subtraction
+          if (localOffset <= rightLen) {
+            measureUtf8Range(pBuf, pStart, pStart + localOffset, statScratch)
+            leftUtf16 = statScratch[0]
+            leftLines = statScratch[1]
+            rightUtf16 = pUtf16 - leftUtf16
+            rightLines = pLines - leftLines
+          } else {
+            measureUtf8Range(pBuf, rightStart, rightStart + rightLen, statScratch)
+            rightUtf16 = statScratch[0]
+            rightLines = statScratch[1]
+            leftUtf16 = pUtf16 - rightUtf16
+            leftLines = pLines - rightLines
+          }
 
           leaf.lengths[i] = localOffset
           leaf.utf16Lens[i] = leftUtf16
