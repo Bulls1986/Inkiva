@@ -105,10 +105,12 @@ describe('official platform and release contract', () => {
     expect(assemblyScript).toMatch(/SHA256SUMS\.txt/)
   })
 
-  it('uses normal compression and force-detach fallback in macOS smoke cleanup', () => {
+  it('uses normal compression, ULFO DMG format, and force-detach fallback in macOS smoke cleanup', () => {
     const builder = readRepoFile('packages/desktop/electron-builder.yml')
     const smokeMacScript = readRepoFile('scripts/smokeMacPackage.sh')
+    const dmgSection = builder.match(/^dmg:\r?\n((?:[ \t]+.*\r?\n?|\r?\n)*)/m)?.[1] ?? ''
     expect(builder).toMatch(/^compression: normal\s*$/m)
+    expect(dmgSection).toMatch(/^ {2}format: ULFO\s*$/m)
     expect(smokeMacScript).toMatch(/hdiutil detach -force "\$mount_dir"/)
   })
 

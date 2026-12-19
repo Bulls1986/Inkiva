@@ -224,6 +224,7 @@ mac:
     - zip
 dmg:
   artifactName: 'inkiva-mac-${arch}-${version}.${ext}'
+  format: ULFO
   contents:
     - x: 410
       y: 240
