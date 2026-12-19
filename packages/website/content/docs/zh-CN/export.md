@@ -87,7 +87,7 @@ Inkiva 可以将当前 Markdown 文档导出为 **PDF** 或 **HTML**，也可以
 
 ## Pandoc DOCX / ODT、Typst PDF 与 Portable ZIP（`BL-014`、`BL-073`）
 
-通过命令面板 `file.delivery-hub`（**文件：打开交付中心…**，无默认全局快捷键）或导出菜单可使用：
+通过 **File → Export** 导出菜单或命令面板（`file.export-file-docx`、`file.export-file-odt`、`file.export-file-typst-pdf`、`file.export-file-portable-zip`、`file.export-file-book`）可使用：
 
 - **Pandoc DOCX / ODT / EPUB 3 / PPTX**：复用本机 `pandoc`（读取 `INKIVA_PANDOC`），未安装时显示降级提示。
 - **Typst PDF（`BL-073`）**：调用本机 `typst` CLI（读取 `INKIVA_TYPST`）预览并导出 PDF，缺失时提示配置。

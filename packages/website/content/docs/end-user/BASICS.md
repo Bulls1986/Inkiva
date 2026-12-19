@@ -2,7 +2,7 @@
 
 ## Getting started
 
-Inkiva is a document-first Markdown editor. It opens ordinary CommonMark/GFM files and folders, and its preview editor keeps most Markdown punctuation out of the way while you write. When the application starts without a restored session, the welcome surface offers **Recent Documents**, **New File**, **Open file**, collapsible **Quick Start by Workflow** cards, and the **60s Interactive Sandbox** (**Help → 60s Interactive Sandbox...**). The sandbox runs strictly in memory with zero disk writes and zero resting chrome (`0px`) once you open or edit real documents. After an upgrade, a gentle non-blocking **What's New** capsule appears on the welcome surface or bottom-left status bar without interrupting active documents.
+Inkiva is a document-first Markdown editor. It opens ordinary CommonMark/GFM files and folders, and its preview editor keeps most Markdown punctuation out of the way while you write. When the application starts without a restored session, the minimal welcome surface offers **Recent Documents**, **New File**, and **Open File** / **Open Folder**.
 
 ![Real Windows Inkiva v0.8.0 welcome surface with the recent-folder and file-opening controls](../assets/inkiva-default.png)
 
@@ -12,12 +12,13 @@ Use **Search** in the sidebar to search the opened folder, or **Quick Open** (<k
 
 ### Sidebar
 
-The optional sidebar is organized around the current document and folder:
+The optional sidebar is organized into 3 panels around the current document and folder:
 
 - **Files** shows the opened folder tree and its **Opened Files** subsection. Use the sidebar header toggle (`treeShowHiddenFiles`, off by default) to show or hide dotfiles and dot-directories without affecting `searchIncludeHidden`; `.git/` and `node_modules/` are always ignored in the tree and watcher.
 - **Search** searches the opened folder with filters for the search mode, and expands cross-file batch replace with live regex validation, selection checkboxes, inline diff preview, and protection snapshots.
-- **Outline** shows headings from the selected document.
-- **Links** (Document Info) provides **Links** (**Backlinks** and **Broken Markdown Links**) and **History** (**Named Checkpoints** and **Local History**). On the Windows v0.8.0 UI, the fourth sidebar tab opens the Document Info panel directly.
+- **Outline** shows headings from the selected document, synchronized with WYSIWYG editor heading collapse.
+
+Use `file.local-history` in the command palette to open **Local History** (**Named Checkpoints** and diff restore).
 
 Use the sidebar controls or **View → Toggle Sidebar**. The default Typora shortcut is <kbd>CmdOrCtrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>; custom keybinding styles can change it. The `openedFilesInSidebar` preference controls the Opened Files subsection.
 
@@ -119,7 +120,6 @@ When a **folder/workspace** is open (single-file mode keeps these bars hidden), 
 
 - **Cross-Workspace Switcher (`view.workspace-switcher`)**: Press `Command+Shift+O` (macOS) or `Ctrl+Shift+O` (Windows/Linux) to jump across recent or pinned folders. Favorites pinning and per-folder collapse state persist across sessions.
 - **Universal Filter Bar & 5-Mode View Morphing**: Filter files by tags, status, date, or keywords, and morph the workspace between **File Tree**, **Table**, **Kanban**, **Timeline / Gantt**, and **`.canvas` 2D Board**—backed directly by standard local `.md` files and optional YAML frontmatter.
-- **Relation Pulse Bar & Tags/Tasks**: Inspect incoming/outgoing links and folder-wide `#tags` / `- [ ]` tasks in place.
 - **Relative Link Refactoring**: Moving or renaming files inside the workspace offers explicit batch link repair so relative `.md` and `.assets` references stay valid.
 
-> **Guided Onboarding & Discovery (`BL-132`):** Use the collapsible workflow starter cards or **Help → 60s Interactive Sandbox...** (`virtual://sandbox/*`, zero disk writes) to explore Inkiva safely. Press `Command+Shift+P` / `Ctrl+Shift+P` (or `Command+K` / `Ctrl+K` outside an active editor text selection) for bilingual natural-intent search across all 78 capabilities, and press `Command+?` / `Ctrl+?` for the 5-engine shortcut cheatsheet. Contextual micro-hints are rate-limited (`<=2`/session, `>=3 min` cooldown) and can be toggled or reset under **Preferences → General**.
+> **Command Palette & Keybindings:** Press `Command+Shift+P` / `Ctrl+Shift+P` (or `Command+K` / `Ctrl+K` outside an active editor text selection) to open the localized command palette with **All** / **Recent** filters, and press `Command+?` / `Ctrl+?` (**Help → Shortcut Cheatsheet**) to jump directly to **Preferences → Keybindings**.
