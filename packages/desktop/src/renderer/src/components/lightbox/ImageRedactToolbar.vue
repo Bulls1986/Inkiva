@@ -126,26 +126,73 @@ const { t } = useI18n()
 .lightbox-redact-tools {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.inkiva-lightbox-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #e8ebf0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.inkiva-lightbox-btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 14%);
+  color: #ffffff;
+}
+
+.inkiva-lightbox-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(96 165 250 / 80%);
+}
+
+.inkiva-lightbox-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .inkiva-lightbox-btn.is-active {
-  background: var(--color-accent-solid);
-  color: var(--capsule-text);
+  background: var(--color-accent-solid, #2563eb);
+  color: #ffffff;
 }
 
 .inkiva-lightbox-btn.is-save:not(:disabled) {
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
+  background: rgb(59 130 246 / 24%);
+  color: #93c5fd;
+}
+
+.inkiva-lightbox-btn.is-save:hover:not(:disabled) {
+  background: rgb(59 130 246 / 36%);
+  color: #dbeafe;
 }
 
 .lightbox-redact-readonly {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 22px;
   margin-left: 4px;
-  padding: 2px 6px;
+  padding: 0 8px;
   border-radius: 999px;
-  background: var(--color-warning-soft);
-  color: var(--color-warning-text);
+  background: rgb(245 158 11 / 18%);
+  border: 1px solid rgb(245 158 11 / 35%);
+  color: #fbbf24;
   font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
 }
 </style>

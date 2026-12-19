@@ -103,6 +103,7 @@ class DiagramBlock extends Parent {
                     return {
                         src: serializeSvgToDataUrl(svg),
                         alt: `${this.meta.type} diagram`,
+                        diagramType: this.meta.type,
                     };
                 }
                 const img = this.domNode?.querySelector<HTMLImageElement>('.mu-diagram-preview img');
@@ -110,6 +111,7 @@ class DiagramBlock extends Parent {
                     return {
                         src: img.src,
                         alt: img.alt || `${this.meta.type} diagram`,
+                        diagramType: this.meta.type,
                     };
                 }
                 return null;
