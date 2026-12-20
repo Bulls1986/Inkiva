@@ -46,7 +46,45 @@ describe('M3-Stream B-3a: _resolveLiveTabTarget symlink normalization', () => {
     }
 
     const hit = resolveLiveTabTargetFromWindows(windowManager, canonicalReal)
-    expect(hit).toEqual({ windowId: 7, webContents: wc })
+    expect(hit).toEqual({ windowId: 7, webContents: wc, tabPath: linkFile })
+  })
+
+  it('backfills matched tabPath on the direct findEditorWindowWithPath fast path', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'inkiva-symlink-fast-'))
+    tempDirs.push(root)
+
+    const realDir = path.join(root, 'real')
+    const linkDir = path.join(root, 'link')
+    const realFile = path.join(realDir, 'doc.md')
+    const linkFile = path.join(linkDir, 'doc.md')
+
+    mkdirSync(realDir, { recursive: true })
+    writeFileSync(realFile, '# Fast\n', 'utf8')
+    symlinkSync(realDir, linkDir)
+
+    const canonicalReal = realpathSync.native(realFile)
+    const wc = {
+      id: 51,
+      isDestroyed: () => false,
+      send: () => {},
+      once: () => {},
+      removeListener: () => {}
+    }
+    const fakeEditorWindow = {
+      id: 11,
+      browserWindow: { isDestroyed: () => false, webContents: wc },
+      _openedFiles: [linkFile]
+    }
+    const windowManager = {
+      findEditorWindowWithPath: () => fakeEditorWindow,
+      getWindowsByType: () => [{ id: 11, win: fakeEditorWindow }]
+    }
+
+    expect(resolveLiveTabTargetFromWindows(windowManager, canonicalReal)).toEqual({
+      windowId: 11,
+      webContents: wc,
+      tabPath: linkFile
+    })
   })
 
   it('falls back to original path when realpath fails for missing files', () => {
@@ -70,7 +108,8 @@ describe('M3-Stream B-3a: _resolveLiveTabTarget symlink normalization', () => {
 
     expect(resolveLiveTabTargetFromWindows(windowManager, missing)).toEqual({
       windowId: 3,
-      webContents: wc
+      webContents: wc,
+      tabPath: missing
     })
   })
 })

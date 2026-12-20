@@ -592,7 +592,7 @@ const loadAuthorImageDimensions = () => {
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
 import { DocumentEditorRuntime } from '@/services/documentEditorRuntime'
-import type { EditorHostPort } from '@/editor/EditorHostPort'
+import type { ColdTabHandle, EditorHostPort } from '@/editor/EditorHostPort'
 import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
 import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
@@ -967,17 +967,6 @@ const embedOverlayVisible = computed(
   () => !sourceCode.value && hasEmbedBlocks.value
 )
 
-watch(
-  () => [currentFile.value?.id, currentFile.value?.pathname, currentFile.value?.markdown] as const,
-  ([, pathname, markdown]) => {
-    embedStore.scheduleResolveForCurrentDocument({
-      sourcePath: pathname ?? null,
-      markdown: markdown ?? ''
-    })
-  },
-  { immediate: true }
-)
-
 const codeRunStore = useCodeRunStore()
 const {
   enabled: codeRunEnabled,
@@ -1078,6 +1067,17 @@ const {
 
 // Editor store refs
 const { currentFile, tabs, listToc } = storeToRefs(editorStore)
+
+watch(
+  () => [currentFile.value?.id, currentFile.value?.pathname, currentFile.value?.markdown] as const,
+  ([, pathname, markdown]) => {
+    embedStore.scheduleResolveForCurrentDocument({
+      sourcePath: pathname ?? null,
+      markdown: markdown ?? ''
+    })
+  },
+  { immediate: true }
+)
 const typewriterFollow = createTypewriterFollowController(typewriter.value)
 let cancelActiveTypewriterScroll: (() => void) | null = null
 const stopTypewriterScrollAnimation = (): void => {
@@ -2157,6 +2157,31 @@ const handleAbortAiStream = (streamId: string): void => {
 }
 let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
+let activeInkivayaTabId: string | null = null
+const inkivayaColdTabs = new Map<string, ColdTabHandle>()
+const disposeAllInkivayaColdTabs = (): void => {
+  for (const handle of inkivayaColdTabs.values()) {
+    handle.dispose()
+  }
+  inkivayaColdTabs.clear()
+  activeInkivayaTabId = null
+}
+const applyInkivayaTypographyVars = (el: HTMLElement | null): void => {
+  if (!el) return
+  el.style.setProperty('--mu-font-size', `${fontSize.value}px`)
+  el.style.setProperty('--mu-line-height', String(lineHeight.value))
+  el.style.setProperty('--mu-paragraph-spacing', `${paragraphSpacing.value}em`)
+}
+watch(tabs, (nextTabs) => {
+  if (inkivayaColdTabs.size === 0) return
+  const aliveIds = new Set(nextTabs.map((tab) => tab.id))
+  for (const [tabId, handle] of inkivayaColdTabs.entries()) {
+    if (!aliveIds.has(tabId)) {
+      inkivayaColdTabs.delete(tabId)
+      handle.dispose()
+    }
+  }
+})
 function disposeEditorInstances (): void {
   liveTabBridgeMountSeq += 1
   if (inkivayaCompositionEndEl && inkivayaCompositionEndHandler) {
@@ -2184,6 +2209,7 @@ function disposeEditorInstances (): void {
     inkivayaHostSync.dispose()
     inkivayaHostSync = null
   }
+  disposeAllInkivayaColdTabs()
   if (activeEditorHost.value) {
     activeEditorHost.value = null
   }
@@ -2988,23 +3014,32 @@ watch(sourceCode, (isSource) => {
 })
 
 watch(fontSize, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
+  if (value === oldValue) return
+  if (editor.value) {
     editor.value.setOptions({ fontSize: value })
+  } else if (editorHostPort.value) {
+    editorRef.value?.style.setProperty('--mu-font-size', `${value}px`)
   }
 })
 
 watch(lineHeight, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
+  if (value === oldValue) return
+  if (editor.value) {
     editor.value.setOptions({ lineHeight: value })
+  } else if (editorHostPort.value) {
+    editorRef.value?.style.setProperty('--mu-line-height', String(value))
   }
 })
 
 watch(paragraphSpacing, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
+  if (value === oldValue) return
+  if (editor.value) {
     // Appearance-only update: Muya writes one CSS custom property and avoids
     // reparsing or rebuilding the document, which keeps preference changes
     // cheap even for large notes.
     editor.value.setOptions({ paragraphSpacing: value })
+  } else if (editorHostPort.value) {
+    editorRef.value?.style.setProperty('--mu-paragraph-spacing', `${value}em`)
   }
 })
 
@@ -6488,6 +6523,37 @@ const handleFileChange = (payload: unknown) => {
     const host = editorHostPort.value
     if (!host) return
     const isHostSourceModeHandoff = isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null
+    const switchingTab = Boolean(id && id !== activeInkivayaTabId)
+    if (switchingTab && id) {
+      inkivayaHostSync?.flush()
+      if (activeInkivayaTabId) {
+        const prevHandle = inkivayaColdTabs.get(activeInkivayaTabId)
+        prevHandle?.dispose()
+        inkivayaColdTabs.set(activeInkivayaTabId, host.detachTab(activeInkivayaTabId))
+      }
+      const savedHandle = inkivayaColdTabs.get(id)
+      const usedSavedHandle = Boolean(
+        savedHandle &&
+        !isReload &&
+        !isBatchReplace &&
+        !(isHostSourceModeHandoff && sourceEdited !== false)
+      )
+      if (usedSavedHandle && savedHandle) {
+        inkivayaColdTabs.delete(id)
+        host.attachTab(id, savedHandle)
+      } else {
+        if (savedHandle) {
+          inkivayaColdTabs.delete(id)
+          savedHandle.dispose()
+        }
+        host.attachTab(id, typeof newMarkdown === 'string' ? newMarkdown : '')
+      }
+      activeInkivayaTabId = id
+      editorStore.UPDATE_TOC(getHostToc(host, null), true)
+      syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
+      focusFreshEditor(id)
+      return
+    }
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
       runHostSetContent(host, null, newMarkdown)
       if (id) {
@@ -6879,8 +6945,12 @@ const ensureEditorCommandReadiness = ({ resolve }: BusEvents['editor-command-rea
 const focusFreshEditor = (expectedDocumentId?: string) => {
   const targetDocumentId = expectedDocumentId ?? currentFile.value?.id
   requestAnimationFrame(() => {
+    if (sourceCode.value || (targetDocumentId && currentFile.value?.id !== targetDocumentId)) {
+      return
+    }
     const ed = editor.value
-    if (!ed || sourceCode.value || (targetDocumentId && currentFile.value?.id !== targetDocumentId)) {
+    if (!ed) {
+      editorHostPort.value?.focus()
       return
     }
     ed.domNode.focus()
@@ -7116,6 +7186,10 @@ onMounted(() => {
     })
     editorHostPort.value = host
     activeEditorHost.value = host
+    activeInkivayaTabId = currentFile.value?.id ?? null
+    applyInkivayaTypographyVars(ele)
+    setEditorWidth(editorLineWidth.value)
+    updateEdgeWidthGeometry()
     inkivayaHostSync?.dispose()
     inkivayaHostSync = bindInkivayaHostToStore({
       host,
@@ -7185,6 +7259,9 @@ onMounted(() => {
     registerBusHandler('file-changed', handleFileChange)
     registerBusHandler('editor-focus', focusEditor)
     registerBusHandler('editor-blur', blurEditor)
+    registerBusHandler('flush-active-editor', () => { inkivayaHostSync?.flush() })
+    registerBusHandler('flush-active-editor-for-save', () => { inkivayaHostSync?.flush() })
+    registerBusHandler('flush-active-editor-for-tab-switch', () => { inkivayaHostSync?.flush() })
     if (isRendererBenchModeEnabled()) {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })
@@ -7198,6 +7275,7 @@ onMounted(() => {
         globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
       ).__inkiva_pdf_preview_ready__ = true
     }
+    focusFreshEditor(currentFile.value?.id)
     return
   }
 
@@ -8000,6 +8078,22 @@ onBeforeUnmount(() => {
   color: var(--markdown-text-primary);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] {
+  padding-top: var(--editorContentTopPadding, 40px);
+  padding-bottom: var(--editorBottomOverscrollPadding, 45vh);
+  padding-inline: max(50px, calc((100% - var(--editor-area-width, var(--editorAreaWidth, 100%))) / 2));
+  font-size: var(--mu-font-size, 18px);
+  line-height: var(--mu-line-height, 1.7);
+  color: var(--markdown-text-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] [data-block-kind='paragraph'],
+.editor-component[data-inkiva-kernel='inkivaya'] [data-block-kind='heading'] {
+  margin-block: var(--mu-paragraph-spacing, 0.75em);
 }
 
 .editor-component .mu-container > h1:first-child,

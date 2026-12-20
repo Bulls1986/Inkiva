@@ -71,6 +71,17 @@ export interface UseAiReviewStateOptions {
 
 const ZERO_DIGEST: `sha256:${string}` = `sha256:${'0'.repeat(64)}`
 
+function isPassiveListOutOfScopeError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return (
+    message.includes('PATH_OUT_OF_SCOPE') ||
+    message.includes('Path is outside allowed workspaces') ||
+    message.includes('No active workspace configured') ||
+    message.includes('No readable workspace directory configured') ||
+    message.includes('BRIDGE_OFFLINE')
+  )
+}
+
 export function formatProposalAnchor(record: ProposalRecord): string {
   const { op } = record
   if (op.kind === 'replace_section' || op.kind === 'insert_after_heading') {
@@ -176,7 +187,7 @@ export function useAiReviewState(options: UseAiReviewStateOptions) {
           }
         }
       } catch (err) {
-        if (!disposed && seq === refreshSeq) {
+        if (!disposed && seq === refreshSeq && !isPassiveListOutOfScopeError(err)) {
           errorMessage.value = err instanceof Error ? err.message : String(err)
         }
       }

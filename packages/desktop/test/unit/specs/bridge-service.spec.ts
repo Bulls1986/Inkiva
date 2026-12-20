@@ -513,6 +513,44 @@ describe('M3-Stream A-2: 0600 BridgeService (zero TCP/HTTP)', () => {
     await expect(scope.resolveInScope('huge.md')).rejects.toMatchObject({ code: 'PATH_OUT_OF_SCOPE' })
   })
 
+  it('B-3f: BridgeWorkspaceScope resolves symlinked workspace parent (macOS /var -> /private/var) with clean relativePath while rejecting escapes', async() => {
+    const container = await makeTempDir('inkiva-bridge-b3f-root-')
+    const realWs = path.join(container, 'real-ws')
+    const linkWs = path.join(container, 'link-ws')
+    const otherWs = path.join(container, 'other-ws')
+    const outsideDir = await makeTempDir('inkiva-bridge-b3f-outside-')
+
+    await mkdir(path.join(realWs, 'docs'), { recursive: true })
+    await mkdir(otherWs, { recursive: true })
+    const docPath = path.join(realWs, 'docs', 'note.md')
+    await writeFile(docPath, '# Symlink\n', 'utf8')
+    const otherDoc = path.join(otherWs, 'secret.md')
+    await writeFile(otherDoc, '# Other\n', 'utf8')
+    const outsideDoc = path.join(outsideDir, 'escape.md')
+    await writeFile(outsideDoc, '# Escape\n', 'utf8')
+
+    await symlink(realWs, linkWs)
+    await symlink(outsideDoc, path.join(realWs, 'docs', 'escape-link.md'))
+    await symlink(otherDoc, path.join(realWs, 'docs', 'cross-ws-link.md'))
+
+    const scope = new BridgeWorkspaceScope(() => [realWs, otherWs])
+
+    // Access via symlinked workspace root (models /var/... when workspace is /private/var/...)
+    const resolved = await scope.resolveInScope(path.join(linkWs, 'docs', 'note.md'))
+    expect(resolved.relativePath).toBe('docs/note.md')
+    expect(resolved.fileReal).toBe(await (await import('node:fs/promises')).realpath(docPath))
+
+    // Symlink escaping outside all workspaces must stay rejected
+    await expect(
+      scope.resolveInScope(path.join(linkWs, 'docs', 'escape-link.md'))
+    ).rejects.toMatchObject({ code: 'PATH_OUT_OF_SCOPE' })
+
+    // Cross-workspace symlink from realWs into otherWs must stay rejected
+    await expect(
+      scope.resolveInScope(path.join(realWs, 'docs', 'cross-ws-link.md'))
+    ).rejects.toMatchObject({ code: 'PATH_OUT_OF_SCOPE' })
+  })
+
   it('B-3: resolve_proposal rejects cross-document proposalId with PROPOSAL_NOT_FOUND', async() => {
     const workspace = await makeTempDir('inkiva-bridge-b3-ws-')
     await writeFile(path.join(workspace, 'note.md'), '# Note\n\nBody.\n', 'utf8')

@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { EditorHostPort, EditorTocItem } from '@/editor/EditorHostPort'
+import { InkivayaHostAdapter } from '@/editor/InkivayaHostAdapter'
 import {
   applyHostMarkdown,
   createHostSearchState,
@@ -132,5 +135,41 @@ describe('M3-Stream B-2: editorHostActions (Inkivaya fallback without regressing
     const cleared = runHostSearch(host, '', {}, state)
     expect(cleared).toEqual({ index: -1, matches: [], value: '' })
     expect(clear).toHaveBeenCalled()
+  })
+
+  it('B-3f: InkivayaHostAdapter.focus() focuses container and seeds a collapsed caret inside it', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    try {
+      adapter.mount(container, 'Hello tab.\n', { readOnly: false })
+      window.getSelection()?.removeAllRanges()
+      adapter.focus()
+
+      const sel = window.getSelection()
+      expect(document.activeElement).toBe(container)
+      expect(sel?.rangeCount ?? 0).toBeGreaterThan(0)
+      expect(sel?.isCollapsed).toBe(true)
+      expect(sel?.anchorNode ? container.contains(sel.anchorNode) : false).toBe(true)
+    } finally {
+      adapter.destroy()
+      container.remove()
+    }
+  })
+
+  it('B-3f: editor.vue initializes currentFile before any immediate watcher references it (no TDZ)', () => {
+    const editorVuePath = resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const src = readFileSync(editorVuePath, 'utf8')
+    const scriptStart = src.indexOf('<script setup')
+    const scriptEnd = src.indexOf('</script>', scriptStart)
+    const script = src.slice(scriptStart, scriptEnd)
+
+    const declIdx = script.indexOf('const { currentFile, tabs, listToc } = storeToRefs(editorStore)')
+    const embedWatchIdx = script.indexOf('embedStore.scheduleResolveForCurrentDocument')
+    expect(declIdx).toBeGreaterThan(-1)
+    expect(embedWatchIdx).toBeGreaterThan(declIdx)
   })
 })

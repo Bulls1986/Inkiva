@@ -64,34 +64,47 @@ export class BridgeWorkspaceScope {
       throw new BridgeScopeError('No active workspace configured')
     }
 
-    const rootsReal: string[] = []
+    const rootPairs: Array<{ lexicalRoot: string; rootReal: string }> = []
     for (const ws of workspaces) {
       try {
-        rootsReal.push(await realpath(ws))
+        rootPairs.push({
+          lexicalRoot: path.resolve(ws),
+          rootReal: await realpath(ws)
+        })
       } catch {
         // Skip nonexistent workspace entry
       }
     }
 
-    if (rootsReal.length === 0) {
+    if (rootPairs.length === 0) {
       throw new BridgeScopeError('No readable workspace directory configured')
     }
 
     const candidates = path.isAbsolute(requestedPath)
       ? [path.resolve(requestedPath)]
-      : rootsReal.map((root) => path.resolve(root, requestedPath))
+      : rootPairs.map(({ rootReal }) => path.resolve(rootReal, requestedPath))
 
     for (const candidate of candidates) {
-      // First ensure lexical containment against at least one workspace
-      const lexicalRoot = rootsReal.find((root) => isInsideRoot(root, candidate))
-      if (!lexicalRoot) continue
+      const lexicalMatch = rootPairs.find(
+        (pair) => isInsideRoot(pair.lexicalRoot, candidate) || isInsideRoot(pair.rootReal, candidate)
+      )
 
       const fileReal = await resolveRealWithMissingLeaf(candidate)
-      if (!isInsideRoot(lexicalRoot, fileReal)) {
-        throw new BridgeScopeError(`Symlink escapes workspace root: ${requestedPath}`)
+      let rootReal: string | undefined
+      if (lexicalMatch) {
+        if (!isInsideRoot(lexicalMatch.rootReal, fileReal)) {
+          throw new BridgeScopeError(`Symlink escapes workspace root: ${requestedPath}`)
+        }
+        rootReal = lexicalMatch.rootReal
+      } else {
+        // Handles symlinked parent directories (e.g. macOS /var -> /private/var)
+        // when workspace root is already canonicalized or vice versa.
+        // Containment is strictly enforced on the resolved real path.
+        rootReal = rootPairs.find((pair) => isInsideRoot(pair.rootReal, fileReal))?.rootReal
+        if (!rootReal) continue
       }
 
-      const rel = path.relative(lexicalRoot, fileReal).split(path.sep).join('/')
+      const rel = path.relative(rootReal, fileReal).split(path.sep).join('/')
       if (rel.split('/').some((seg) => RESTRICTED_DIR_SEGMENTS.has(seg))) {
         throw new BridgeScopeError(`Access to restricted directory is forbidden: ${requestedPath}`)
       }
@@ -115,9 +128,9 @@ export class BridgeWorkspaceScope {
       }
 
       return {
-        workspaceRootReal: lexicalRoot,
+        workspaceRootReal: rootReal,
         fileReal,
-        relativePath: path.relative(lexicalRoot, candidate).split(path.sep).join('/')
+        relativePath: rel
       }
     }
 
