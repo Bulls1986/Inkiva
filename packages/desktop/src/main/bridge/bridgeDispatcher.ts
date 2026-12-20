@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import {
   AI_BRIDGE_PROTOCOL_VERSION,
   AI_STREAM_IDLE_GC_MS,
@@ -23,7 +23,7 @@ import {
   type StructuredWriteEnvelope,
   type StructuredWriteResult
 } from '@inkiva/inkivaya/headless'
-import { atomicWriteFile0600 } from './bridgeLock'
+import { atomicWriteFileWithMode } from './bridgeLock'
 import type { PerFileMutex } from './fileMutex'
 import type { StagingProposalStore } from './proposalStore'
 import { BridgeScopeError, type BridgeWorkspaceScope } from './workspaceScope'
@@ -131,9 +131,11 @@ export function createDualStateDispatcher(
 
     if (result.status === 'applied') {
       const nextText = tree.toText()
-      await atomicWriteFile0600(fileReal, nextText)
+      const fileMode = (await stat(fileReal)).mode & 0o777
+      await atomicWriteFileWithMode(fileReal, nextText, fileMode)
       return {
         ...result,
+        docRevision: 0,
         docFingerprint: computeDocFingerprint(nextText)
       }
     }
@@ -160,6 +162,13 @@ export function createDualStateDispatcher(
     const record = proposals.get(proposalId)
     if (!record) {
       return makeRejectedResult(envelope, 'PROPOSAL_NOT_FOUND', `Proposal not found: ${proposalId}`)
+    }
+    if (record.docPath !== relativePath) {
+      return makeRejectedResult(
+        envelope,
+        'PROPOSAL_NOT_FOUND',
+        `Proposal ${proposalId} does not belong to document: ${relativePath}`
+      )
     }
     if (!proposals.canResolve(record, envelope.actor, decision)) {
       return makeRejectedResult(

@@ -2,6 +2,11 @@ import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 
 const RESTRICTED_DIR_SEGMENTS = new Set(['.git', 'node_modules'])
+const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdown', '.mkd'])
+export const MAX_DOC_BYTES = 10 * 1024 * 1024
+
+export const isMarkdownFile = (filePath: string): boolean =>
+  MARKDOWN_EXTS.has(path.extname(filePath).toLowerCase())
 
 export class BridgeScopeError extends Error {
   readonly code = 'PATH_OUT_OF_SCOPE' as const
@@ -91,10 +96,17 @@ export class BridgeWorkspaceScope {
         throw new BridgeScopeError(`Access to restricted directory is forbidden: ${requestedPath}`)
       }
 
+      if (!isMarkdownFile(fileReal)) {
+        throw new BridgeScopeError(`Only Markdown files are allowed in bridge scope: ${requestedPath}`)
+      }
+
       try {
         const info = await stat(fileReal)
         if (!info.isFile()) {
           throw new BridgeScopeError(`Target is not a regular file: ${requestedPath}`)
+        }
+        if (info.size > MAX_DOC_BYTES) {
+          throw new BridgeScopeError(`Document exceeds 10 MB limit (${info.size} bytes): ${requestedPath}`)
         }
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {

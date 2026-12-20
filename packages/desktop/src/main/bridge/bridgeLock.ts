@@ -108,7 +108,12 @@ export async function assertNotSymlinkIfExists(targetPath: string): Promise<bool
   }
 }
 
-export async function atomicWriteFile0600(targetPath: string, content: string): Promise<void> {
+export async function atomicWriteFileWithMode(
+  targetPath: string,
+  content: string,
+  mode: number
+): Promise<void> {
+  const fileMode = mode & 0o777
   await assertNotSymlinkIfExists(targetPath)
   const dir = path.dirname(targetPath)
   const tmpPath = path.join(
@@ -117,17 +122,17 @@ export async function atomicWriteFile0600(targetPath: string, content: string): 
   )
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
-    handle = await open(tmpPath, 'wx', 0o600)
+    handle = await open(tmpPath, 'wx', fileMode)
     await handle.writeFile(content, 'utf8')
     await handle.sync()
     await handle.close()
     handle = null
     if (process.platform !== 'win32') {
-      await chmod(tmpPath, 0o600)
+      await chmod(tmpPath, fileMode)
     }
     await rename(tmpPath, targetPath)
     if (process.platform !== 'win32') {
-      await chmod(targetPath, 0o600)
+      await chmod(targetPath, fileMode)
     }
   } catch (err) {
     if (handle) {
@@ -144,6 +149,10 @@ export async function atomicWriteFile0600(targetPath: string, content: string): 
     }
     throw err
   }
+}
+
+export async function atomicWriteFile0600(targetPath: string, content: string): Promise<void> {
+  return atomicWriteFileWithMode(targetPath, content, 0o600)
 }
 
 export function isProcessAlive(pid: number): boolean {
@@ -165,6 +174,24 @@ async function unlinkIfNotSymlink(filePath: string): Promise<void> {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw err
     }
+  }
+}
+
+export async function assertBridgeLockCanAcquire(
+  userDataPath: string,
+  pid = process.pid
+): Promise<void> {
+  const lockPath = path.join(userDataPath, BRIDGE_LOCK_FILENAME)
+  const exists = await assertNotSymlinkIfExists(lockPath)
+  if (!exists) return
+  let existing: Partial<BridgeLockFile> | null
+  try {
+    existing = JSON.parse(await readFile(lockPath, 'utf8')) as Partial<BridgeLockFile>
+  } catch {
+    existing = null
+  }
+  if (existing && typeof existing.pid === 'number' && existing.pid !== pid && isProcessAlive(existing.pid)) {
+    throw new Error(`Bridge lock is held by live process pid=${existing.pid}`)
   }
 }
 

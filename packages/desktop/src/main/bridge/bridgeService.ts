@@ -7,6 +7,7 @@ import {
   AI_BRIDGE_MAX_FRAME_BYTES,
   AI_BRIDGE_PROTOCOL_VERSION,
   BRIDGE_SERVICE_NAME,
+  sha256Digest,
   type BridgeLockFile,
   type BridgeServiceConfig,
   type ReadSectionInput,
@@ -14,15 +15,46 @@ import {
   type StreamChunkParams,
   type StreamFinishParams,
   type StreamStartParams,
-  type StructuredWriteEnvelope
+  type StructuredWriteEnvelope,
+  type StructuredWriteResult
 } from '@inkiva/inkivaya/headless'
 import {
   BRIDGE_LOCK_FILENAME,
   acquireBridgeLock,
+  assertBridgeLockCanAcquire,
   ensureSecureDir0700,
   releaseBridgeLock,
   resolveBridgeEndpoint
 } from './bridgeLock'
+
+const EMPTY_DOC_DIGEST = sha256Digest('')
+
+function isAllowedExternalActor(actor: unknown): boolean {
+  return Boolean(
+    actor &&
+    typeof actor === 'object' &&
+    (actor as { kind?: unknown }).kind === 'mcp-client'
+  )
+}
+
+function makeForbiddenActorEnvelopeResult(
+  envelope: Record<string, unknown> | undefined,
+  message: string
+): StructuredWriteResult {
+  return {
+    requestId: typeof envelope?.requestId === 'string' ? envelope.requestId : '',
+    status: 'rejected',
+    docPath: typeof envelope?.docPath === 'string' ? envelope.docPath : '',
+    docRevision: 0,
+    docFingerprint: typeof envelope?.baseDocFingerprint === 'string' && envelope.baseDocFingerprint.startsWith('sha256:')
+      ? envelope.baseDocFingerprint as `sha256:${string}`
+      : EMPTY_DOC_DIGEST,
+    error: {
+      code: 'FORBIDDEN_ACTOR',
+      message
+    }
+  }
+}
 
 const DEFAULT_AUTH_TIMEOUT_MS = 2_000
 const DEFAULT_RPC_TIMEOUT_MS = 15_000
@@ -129,42 +161,71 @@ export class BridgeService extends Service<BridgeServiceConfig> {
   private async doStart(): Promise<void> {
     this._stopping = false
     const resolved = resolveBridgeEndpoint(this.config.userDataPath, process.pid)
-    this._endpoint = resolved.endpoint
-    this._transport = resolved.transport
+    let socketBound = false
 
-    if (resolved.transport === 'unix' && resolved.socketDir) {
-      await ensureSecureDir0700(resolved.socketDir)
-      try {
-        const st = await lstat(resolved.endpoint)
-        if (!st.isDirectory()) {
-          await unlink(resolved.endpoint)
+    try {
+      // Check lock availability before touching any existing socket or listening
+      await assertBridgeLockCanAcquire(this.config.userDataPath, process.pid)
+
+      this._endpoint = resolved.endpoint
+      this._transport = resolved.transport
+
+      if (resolved.transport === 'unix' && resolved.socketDir) {
+        await ensureSecureDir0700(resolved.socketDir)
+        try {
+          const st = await lstat(resolved.endpoint)
+          if (!st.isDirectory()) {
+            await unlink(resolved.endpoint)
+          }
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
         }
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
       }
-    }
 
-    const server = net.createServer((socket) => this.handleConnection(socket))
-    this._server = server
+      const server = net.createServer((socket) => this.handleConnection(socket))
+      this._server = server
 
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(resolved.endpoint, () => {
-        server.off('error', reject)
-        resolve()
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(resolved.endpoint, () => {
+          socketBound = true
+          server.off('error', reject)
+          resolve()
+        })
       })
-    })
 
-    if (resolved.transport === 'unix') {
-      await chmod(resolved.endpoint, 0o600)
+      if (resolved.transport === 'unix') {
+        await chmod(resolved.endpoint, 0o600)
+      }
+
+      this._lock = await acquireBridgeLock(this.config.userDataPath, {
+        endpoint: resolved.endpoint,
+        transport: resolved.transport,
+        workspaces: this.config.getWorkspaces(),
+        pid: process.pid
+      })
+    } catch (err) {
+      if (this._server) {
+        const server = this._server
+        this._server = null
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve())
+        })
+      }
+      if (socketBound && resolved.transport === 'unix') {
+        try {
+          const st = await lstat(resolved.endpoint)
+          if (!st.isSymbolicLink() && !st.isDirectory()) {
+            await unlink(resolved.endpoint)
+          }
+        } catch {
+          // ignore rollback cleanup failure
+        }
+      }
+      this._endpoint = null
+      this._startPromise = null
+      throw err
     }
-
-    this._lock = await acquireBridgeLock(this.config.userDataPath, {
-      endpoint: resolved.endpoint,
-      transport: resolved.transport,
-      workspaces: this.config.getWorkspaces(),
-      pid: process.pid
-    })
   }
 
   private async doStop(): Promise<void> {
@@ -352,6 +413,12 @@ export class BridgeService extends Service<BridgeServiceConfig> {
         )
 
       case 'bridge/executeWrite':
+        if (!isAllowedExternalActor(params.actor)) {
+          return makeForbiddenActorEnvelopeResult(
+            params,
+            'External bridge socket only allows actor.kind === "mcp-client"; human-ui is restricted to in-process IPC'
+          )
+        }
         return withTimeout(
           dispatcher.executeWrite(params as unknown as StructuredWriteEnvelope),
           DEFAULT_IME_RPC_TIMEOUT_MS,
@@ -368,6 +435,9 @@ export class BridgeService extends Service<BridgeServiceConfig> {
         )
 
       case 'bridge/stream_start':
+        if (!isAllowedExternalActor(params.actor)) {
+          throw new Error('FORBIDDEN_ACTOR: External bridge socket only allows actor.kind === "mcp-client"')
+        }
         if (!dispatcher.streamStart) throw new Error('Stream transport not supported')
         return withTimeout(
           dispatcher.streamStart(params as unknown as StreamStartParams),
@@ -383,13 +453,24 @@ export class BridgeService extends Service<BridgeServiceConfig> {
           method
         )
 
-      case 'bridge/stream_finish':
+      case 'bridge/stream_finish': {
+        const envelope =
+          params.envelope && typeof params.envelope === 'object'
+            ? (params.envelope as Record<string, unknown>)
+            : undefined
+        if (!envelope || !isAllowedExternalActor(envelope.actor)) {
+          return makeForbiddenActorEnvelopeResult(
+            envelope,
+            'External bridge socket only allows actor.kind === "mcp-client"; human-ui is restricted to in-process IPC'
+          )
+        }
         if (!dispatcher.streamFinish) throw new Error('Stream transport not supported')
         return withTimeout(
           dispatcher.streamFinish(params as unknown as StreamFinishParams),
           DEFAULT_IME_RPC_TIMEOUT_MS,
           method
         )
+      }
 
       case 'bridge/stream_abort':
         if (!dispatcher.streamAbort) throw new Error('Stream transport not supported')

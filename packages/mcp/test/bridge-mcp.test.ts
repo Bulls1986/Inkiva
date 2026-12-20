@@ -302,3 +302,79 @@ test('MCP online end-to-end integration with 0600 BridgeService (5 write tools +
     await rm(workspace, { recursive: true, force: true })
   }
 })
+
+test('B-2: MCP online bridge mode enforces .inkivaignore, --deny, and Markdown-only guard across read/write/proposal tools', async() => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), 'inkiva-mcp-b2-ud-'))
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'inkiva-mcp-b2-ws-'))
+  await writeFile(path.join(workspace, '.env'), 'API_KEY=secret\n', 'utf8')
+  await writeFile(path.join(workspace, 'private.md'), '# Private\n\nSecret note.\n', 'utf8')
+  await writeFile(path.join(workspace, 'ignored.md'), '# Ignored\n\nHidden note.\n', 'utf8')
+  await writeFile(path.join(workspace, '.inkivaignore'), 'ignored.md\n', 'utf8')
+
+  const ctx = new Context()
+  const service = new BridgeService(ctx, {
+    userDataPath: userData,
+    getWorkspaces: () => [workspace],
+    dispatcher: createDualStateDispatcher({
+      workspaceScope: new BridgeWorkspaceScope(() => [workspace]),
+      fileMutex: new PerFileMutex(),
+      proposals: new StagingProposalStore()
+    })
+  })
+  await service.start()
+
+  const bridgeClient = createBridgeClient({ lockFilePath: service.lockPath })
+  const handle = createMcpRequestHandler(workspace, {
+    bridgeClient,
+    deny: ['private.md'],
+    clientId: 'mcp-b2'
+  })
+
+  const callTool = async(id: number, name: string, args: Record<string, unknown>) => {
+    const res = await handle({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })
+    const payload = res?.result as { content: Array<{ text: string }>; isError: boolean }
+    return { isError: payload.isError, text: payload.content[0].text }
+  }
+
+  try {
+    for (const blockedPath of ['.env', 'private.md', 'ignored.md']) {
+      const o = await callTool(1, 'get_outline', { path: blockedPath })
+      assert.equal(o.isError, true, `get_outline should reject ${blockedPath}`)
+
+      const r = await callTool(2, 'read_section', { path: blockedPath, heading: 'Private' })
+      assert.equal(r.isError, true, `read_section should reject ${blockedPath}`)
+
+      const w = await callTool(3, 'insert_after_heading', {
+        docPath: blockedPath,
+        baseDocRevision: 0,
+        baseDocFingerprint: 'sha256:0000',
+        headingPath: ['Private'],
+        headingFingerprint: 'sha256:0000',
+        position: 'end',
+        markdown: 'blocked write'
+      })
+      assert.equal(w.isError, true, `insert_after_heading should reject ${blockedPath}`)
+
+      const lp = await callTool(4, 'list_proposals', { path: blockedPath })
+      assert.equal(lp.isError, true, `list_proposals should reject ${blockedPath}`)
+
+      const rp = await callTool(5, 'resolve_proposal', {
+        docPath: blockedPath,
+        proposalId: 'prop_fake',
+        decision: 'withdraw'
+      })
+      assert.equal(rp.isError, true, `resolve_proposal should reject ${blockedPath}`)
+    }
+  } finally {
+    bridgeClient.close()
+    await service.stop()
+    ctx.dispose()
+    await rm(userData, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

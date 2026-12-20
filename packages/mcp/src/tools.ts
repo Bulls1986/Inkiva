@@ -10,7 +10,7 @@ import {
   type StructuredWriteResult
 } from '@inkiva/inkivaya/headless'
 import { BridgeOfflineError, type BridgeClient } from './bridgeClient'
-import { listSafeMarkdownFiles, readSafeDocText } from './security'
+import { listSafeMarkdownFiles, readSafeDocText, resolveSafeDocPath } from './security'
 import type { WorkspaceScope, WorkspaceScopeOptions } from './scope'
 
 export interface McpToolDefinition {
@@ -334,14 +334,15 @@ export const executeMcpTool = async(
 
     case 'get_outline': {
       const docPath = String(args.path ?? '')
+      const { relativePath } = await resolveSafeDocPath(rootDir, docPath, scope)
       if (bridgeClient) {
         try {
-          return await bridgeClient.getOutline({ path: docPath })
+          return await bridgeClient.getOutline({ path: relativePath })
         } catch (err) {
           if (!(err instanceof BridgeOfflineError)) throw err
         }
       }
-      const { relativePath, content } = await readSafeDocText(rootDir, docPath, scope)
+      const { content } = await readSafeDocText(rootDir, relativePath, scope)
       return getOutlineFromMarkdown({
         path: relativePath,
         markdown: content,
@@ -365,10 +366,11 @@ export const executeMcpTool = async(
       const blockOffset = typeof args.blockOffset === 'number' ? args.blockOffset : undefined
       const maxBlocks = typeof args.maxBlocks === 'number' ? args.maxBlocks : undefined
 
+      const { relativePath } = await resolveSafeDocPath(rootDir, docPath, scope)
       if (bridgeClient) {
         try {
           return await bridgeClient.readSection({
-            path: docPath,
+            path: relativePath,
             heading,
             headingPath,
             includeSubsections,
@@ -380,7 +382,7 @@ export const executeMcpTool = async(
           if (!(err instanceof BridgeOfflineError)) throw err
         }
       }
-      const { relativePath, content } = await readSafeDocText(rootDir, docPath, scope)
+      const { content } = await readSafeDocText(rootDir, relativePath, scope)
       return readSectionFromMarkdown({
         path: relativePath,
         markdown: content,
@@ -467,8 +469,9 @@ export const executeMcpTool = async(
       if (!bridgeClient) {
         throw new McpToolResultError(makeOfflineResult(docPath, reqId))
       }
+      const { relativePath } = await resolveSafeDocPath(rootDir, docPath, scope)
       const op = buildWriteOp(name, args)
-      const envelope = makeEnvelope({ ...args, requestId: reqId }, op, clientId)
+      const envelope = makeEnvelope({ ...args, docPath: relativePath, requestId: reqId }, op, clientId)
       try {
         const res = await bridgeClient.executeWrite(envelope)
         if (isStructuredErrorResult(res)) {
@@ -477,7 +480,7 @@ export const executeMcpTool = async(
         return res
       } catch (err) {
         if (err instanceof BridgeOfflineError) {
-          throw new McpToolResultError(makeOfflineResult(docPath, reqId))
+          throw new McpToolResultError(makeOfflineResult(relativePath, reqId))
         }
         throw err
       }
@@ -488,11 +491,12 @@ export const executeMcpTool = async(
       if (!bridgeClient) {
         throw new McpToolResultError(makeOfflineResult(docPath ?? '', `mcp_list_${Date.now()}`))
       }
+      const safePath = docPath ? (await resolveSafeDocPath(rootDir, docPath, scope)).relativePath : undefined
       try {
-        return await bridgeClient.listProposals({ ...(docPath ? { path: docPath } : {}) })
+        return await bridgeClient.listProposals({ ...(safePath ? { path: safePath } : {}) })
       } catch (err) {
         if (err instanceof BridgeOfflineError) {
-          throw new McpToolResultError(makeOfflineResult(docPath ?? '', `mcp_list_${Date.now()}`))
+          throw new McpToolResultError(makeOfflineResult(safePath ?? '', `mcp_list_${Date.now()}`))
         }
         throw err
       }
@@ -512,8 +516,9 @@ export const executeMcpTool = async(
       if (!bridgeClient) {
         throw new McpToolResultError(makeOfflineResult(docPath, reqId))
       }
+      const { relativePath } = await resolveSafeDocPath(rootDir, docPath, scope)
       const envelope = makeEnvelope(
-        { ...args, requestId: reqId },
+        { ...args, docPath: relativePath, requestId: reqId },
         { kind: 'resolve_proposal', proposalId, decision },
         clientId
       )
@@ -525,7 +530,7 @@ export const executeMcpTool = async(
         return res
       } catch (err) {
         if (err instanceof BridgeOfflineError) {
-          throw new McpToolResultError(makeOfflineResult(docPath, reqId))
+          throw new McpToolResultError(makeOfflineResult(relativePath, reqId))
         }
         throw err
       }
