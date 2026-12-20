@@ -1,6 +1,10 @@
 import { createInkivayaExportRenderer } from '@inkiva/export-renderer'
 import type { InkivaKernelKind } from '@/editor/EditorHostPort'
 import { resolveActiveKernel } from '@/editor/kernelSwitch'
+import {
+  injectInkivayaAlertStyles,
+  renderEnhancedInkivayaFragment
+} from './inkivayaExportEnhance'
 
 export interface HeadlessRenderOptions {
   title?: string
@@ -36,24 +40,40 @@ const readEnvExportRenderer = (): string | undefined => {
 
 const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
   const renderer = createInkivayaExportRenderer()
+  const renderPlain = (md: string, opts: HeadlessRenderOptions = {}): Promise<string> =>
+    renderer.renderFragment(md, {
+      forceOpenCallouts: opts.forceOpenCallouts,
+      fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+    })
   return {
     renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
-      return renderer.renderFragment(markdown, {
-        forceOpenCallouts: opts.forceOpenCallouts,
-        fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
-      })
+      return renderEnhancedInkivayaFragment(
+        markdown,
+        (chunk) => renderPlain(chunk, opts),
+        { forceOpenCallouts: opts.forceOpenCallouts }
+      )
     },
-    renderStandaloneDocument(
+    async renderStandaloneDocument(
       markdown: string,
       opts: HeadlessRenderOptions = {}
     ): Promise<string> {
-      return renderer.renderStandaloneDocument(markdown, {
+      const enhancedFragment = await renderEnhancedInkivayaFragment(
+        markdown,
+        (chunk) => renderPlain(chunk, opts),
+        { forceOpenCallouts: opts.forceOpenCallouts }
+      )
+      const fullDoc = await renderer.renderStandaloneDocument('', {
         title: opts.title,
         extraCss: opts.extraCss,
         dir: opts.dir,
         forceOpenCallouts: opts.forceOpenCallouts,
         fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
       })
+      const withBody = fullDoc.replace(
+        /<article class="markdown-body">[\s\S]*<\/article>/,
+        () => `<article class="markdown-body">${enhancedFragment}</article>`
+      )
+      return injectInkivayaAlertStyles(withBody)
     }
   }
 }

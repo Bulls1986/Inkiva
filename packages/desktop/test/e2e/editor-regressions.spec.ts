@@ -301,7 +301,8 @@ test.describe('editor regression: Issue #4356', () => {
       page = launched.page
       await clearRendererErrors(app)
 
-      const link = page.locator('span.mu-link').first()
+      const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+      const link = page.locator(isInkivaya ? 'a.mu-link' : 'span.mu-link').first()
       await link.waitFor({ state: 'visible', timeout: 10000 })
       await link.hover()
 

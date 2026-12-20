@@ -351,6 +351,41 @@ export function runHostParagraphAction(
   }
 }
 
+export function runHostRenumberFootnotes(
+  host: EditorHostPort | null | undefined,
+  legacy: { renumberNumericFootnotes?: () => unknown } | null | undefined
+): boolean {
+  if (legacy?.renumberNumericFootnotes) {
+    legacy.renumberNumericFootnotes()
+    return true
+  }
+  if (host?.renumberNumericFootnotes) {
+    return host.renumberNumericFootnotes()
+  }
+  return false
+}
+
+export function getHostMarkdownSnapshot(
+  host: EditorHostPort | null | undefined,
+  legacy: unknown,
+  readLegacySnapshot: () => string,
+  flushHost?: () => void
+): string {
+  if (legacy) {
+    return readLegacySnapshot()
+  }
+  if (host) {
+    flushHost?.()
+    const snapshot = host.captureSnapshot()
+    try {
+      return snapshot.toMarkdownString()
+    } finally {
+      snapshot.release()
+    }
+  }
+  return ''
+}
+
 export function runHostSelectAll(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined

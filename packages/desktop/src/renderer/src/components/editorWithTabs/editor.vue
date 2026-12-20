@@ -606,6 +606,7 @@ import {
   applyHostMarkdown,
   buildInkivayaSelectionChange,
   createHostSearchState,
+  getHostMarkdownSnapshot,
   getHostToc,
   isHostCommandReadyForFocus,
   runHostFind,
@@ -613,6 +614,7 @@ import {
   runHostEditParagraph,
   runHostInlineFormat,
   runHostParagraphAction,
+  runHostRenumberFootnotes,
   runHostCopyPaste,
   runHostRedo,
   runHostReplace,
@@ -622,6 +624,10 @@ import {
   runHostUndo,
   type HostSearchOpt
 } from '@/editor/editorHostActions'
+import {
+  attachInkivayaFloatTools,
+  type InkivayaFloatToolsHandle
+} from '@/editor/inkivayaFloatTools'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2166,6 +2172,7 @@ const handleAbortAiStream = (streamId: string): void => {
 }
 let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
+let inkivayaFloatTools: InkivayaFloatToolsHandle | null = null
 let disposeInkivayaSelectionListener: (() => void) | null = null
 let activeInkivayaTabId: string | null = null
 const inkivayaColdTabs = new Map<string, ColdTabHandle>()
@@ -2228,6 +2235,10 @@ function disposeEditorInstances (): void {
   if (inkivayaHostSync) {
     inkivayaHostSync.dispose()
     inkivayaHostSync = null
+  }
+  if (inkivayaFloatTools) {
+    inkivayaFloatTools.dispose()
+    inkivayaFloatTools = null
   }
   if (disposeInkivayaSelectionListener) {
     disposeInkivayaSelectionListener()
@@ -4772,9 +4783,7 @@ const handleRenumberFootnotes = () => {
     return
   }
 
-  if (editor.value) {
-    editor.value.renumberNumericFootnotes()
-  }
+  runHostRenumberFootnotes(editorHostPort.value, editor.value)
 }
 
 const TRANSFORM_LABEL_KEYS: Record<TextTransformKind, string> = {
@@ -5278,14 +5287,23 @@ const handlePdfExportSaved = ({
 }
 
 const getCurrentRevisionMarkdownSnapshot = (): string => {
-  const id = currentFile.value?.id
-  editor.value.flush()
-  if (id) editorRuntime.flushSnapshot(id, 'persistence')
-  const revision = id ? editorRuntime.currentRevision(id) : 0
-  return id
-    ? (editorRuntime.readMarkdown(id, revision) ??
-        serializeEditorMarkdownForRevision(id, revision, editor.value))
-    : serializeEditorMarkdown(editor.value)
+  return getHostMarkdownSnapshot(
+    editorHostPort.value,
+    editor.value,
+    () => {
+      const id = currentFile.value?.id
+      editor.value.flush()
+      if (id) editorRuntime.flushSnapshot(id, 'persistence')
+      const revision = id ? editorRuntime.currentRevision(id) : 0
+      return id
+        ? (editorRuntime.readMarkdown(id, revision) ??
+            serializeEditorMarkdownForRevision(id, revision, editor.value))
+        : serializeEditorMarkdown(editor.value)
+    },
+    () => {
+      inkivayaHostSync?.flush()
+    }
+  )
 }
 
 if (window.electron?.process?.env?.PERF_TESTING === 'true') {
@@ -7406,6 +7424,12 @@ onMounted(() => {
     }
     registerBusHandler('undo', handleUndo)
     registerBusHandler('redo', handleRedo)
+    registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
+    registerBusHandler('export', handleExport)
+    registerBusHandler('export-again', handleExportAgain)
+    registerBusHandler('pdf-export-saved', handlePdfExportSaved)
+    registerBusHandler('long-png-estimate-request', handleLongPngEstimateRequest)
+    registerBusHandler('print-service-clearup', handlePrintServiceClearup)
     registerBusHandler('selectAll', handleSelectAll)
     registerBusHandler('copyAsPlainText', handleCopyPaste)
     registerBusHandler('copyAsRich', handleCopyPaste)
@@ -7431,6 +7455,13 @@ onMounted(() => {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })
     }
+    inkivayaFloatTools?.dispose()
+    inkivayaFloatTools = attachInkivayaFloatTools({
+      container: ele,
+      host,
+      isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      onJumpClick: jumpClick
+    })
     setPdfPreviewContentProvider(handleExportPreviewRequest)
     import('@/components/exportSettings/htmlInspect').then(
       ({ setHtmlExportMarkdownProvider }) => setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)

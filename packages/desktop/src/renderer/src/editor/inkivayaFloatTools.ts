@@ -1,0 +1,410 @@
+import type { EditorHostPort } from './EditorHostPort'
+
+export interface InkivayaFloatToolsOptions {
+  readonly container: HTMLElement
+  readonly host: EditorHostPort
+  readonly isReadOnly: () => boolean
+  readonly onJumpClick?: (linkInfo: { href: string | null }) => void
+}
+
+export interface InkivayaFloatToolsHandle {
+  readonly dispose: () => void
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const FOOTNOTE_PREVIEW_MAX_LEN = 240
+const SAFE_SCHEME_RE = /^(?:https?:|mailto:|tel:|file:)/i
+
+const createSvgIcon = (pathD: string, size = 14): SVGSVGElement => {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('width', String(size))
+  svg.setAttribute('height', String(size))
+  svg.setAttribute('aria-hidden', 'true')
+  svg.style.display = 'block'
+  svg.style.fill = 'currentColor'
+  const path = document.createElementNS(SVG_NS, 'path')
+  path.setAttribute('d', pathD)
+  svg.appendChild(path)
+  return svg
+}
+
+const isSafeHref = (rawHref: string | null): boolean => {
+  if (!rawHref) return false
+  const trimmed = rawHref.trim()
+  if (!trimmed) return false
+  if (trimmed.startsWith('#')) return true
+  if (SAFE_SCHEME_RE.test(trimmed)) return true
+  // Reject any explicit unknown/dangerous scheme such as javascript:, data:, vbscript:.
+  if (/^[a-z][a-z\d+.-]*:/i.test(trimmed)) return false
+  return true
+}
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const lookupFootnoteDefinition = (
+  host: EditorHostPort,
+  identifier: string
+): { found: boolean; text: string; line: number | null } => {
+  const snap = host.captureSnapshot()
+  let markdown: string
+  try {
+    markdown = snap.toMarkdownString()
+  } finally {
+    snap.release()
+  }
+  const lines = markdown.split(/\r?\n/)
+  const defRe = new RegExp(`^[ \\t]{0,3}\\[\\^${escapeRegExp(identifier)}\\]:[ \\t]*(.*)$`)
+  for (let i = 0; i < lines.length; i++) {
+    const match = defRe.exec(lines[i])
+    if (match) {
+      const collected: string[] = [match[1].trim()]
+      for (let j = i + 1; j < lines.length; j++) {
+        const next = lines[j]
+        if (/^(?: {2,}|\t)/.test(next)) {
+          collected.push(next.trim())
+        } else {
+          break
+        }
+      }
+      const joined = collected.filter(Boolean).join(' ')
+      const preview =
+        joined.length > FOOTNOTE_PREVIEW_MAX_LEN
+          ? `${joined.slice(0, FOOTNOTE_PREVIEW_MAX_LEN)}…`
+          : joined
+      return {
+        found: true,
+        text: preview || 'Input the footnote definition...',
+        line: i + 1
+      }
+    }
+  }
+  return {
+    found: false,
+    text: `Can't find footnote with syntax [^${identifier}]:`,
+    line: null
+  }
+}
+
+const positionPopover = (popover: HTMLElement, anchor: HTMLElement): void => {
+  const rect = anchor.getBoundingClientRect()
+  const vw = window.innerWidth || 1280
+  const vh = window.innerHeight || 720
+  const top = Math.min(Math.max(8, rect.bottom + 4), Math.max(8, vh - 80))
+  const left = Math.min(Math.max(8, rect.left), Math.max(8, vw - 220))
+  popover.style.top = `${Math.round(top)}px`
+  popover.style.left = `${Math.round(left)}px`
+}
+
+const applyFloatWrapperStyle = (el: HTMLDivElement): void => {
+  el.style.position = 'fixed'
+  el.style.zIndex = '10000'
+  el.style.opacity = '1'
+  el.style.pointerEvents = 'auto'
+  el.style.background = 'var(--float-bg-color, var(--surface-elevated, #ffffff))'
+  el.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.25))'
+  el.style.borderRadius = '6px'
+  el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.14)'
+  el.style.overflow = 'visible'
+}
+
+export function attachInkivayaFloatTools(
+  options: InkivayaFloatToolsOptions
+): InkivayaFloatToolsHandle {
+  const { container, host, isReadOnly, onJumpClick } = options
+  const doc = container.ownerDocument
+  let disposed = false
+
+  let footnoteWrapper: HTMLDivElement | null = null
+  let footnoteHideTimer: ReturnType<typeof setTimeout> | null = null
+  let linkWrapper: HTMLDivElement | null = null
+  let linkHideTimer: ReturnType<typeof setTimeout> | null = null
+  let activeLinkInfo: { href: string | null; label: string } | null = null
+
+  const clearTimer = (kind: 'footnote' | 'link'): void => {
+    if (kind === 'footnote' && footnoteHideTimer !== null) {
+      clearTimeout(footnoteHideTimer)
+      footnoteHideTimer = null
+    }
+    if (kind === 'link' && linkHideTimer !== null) {
+      clearTimeout(linkHideTimer)
+      linkHideTimer = null
+    }
+  }
+
+  const hideFootnote = (): void => {
+    clearTimer('footnote')
+    footnoteWrapper?.remove()
+    footnoteWrapper = null
+  }
+
+  const hideLink = (): void => {
+    clearTimer('link')
+    linkWrapper?.remove()
+    linkWrapper = null
+    activeLinkInfo = null
+  }
+
+  const scheduleHide = (kind: 'footnote' | 'link', delayMs = 600): void => {
+    clearTimer(kind)
+    const timer = setTimeout(() => {
+      if (kind === 'footnote') hideFootnote()
+      else hideLink()
+    }, delayMs)
+    if (kind === 'footnote') footnoteHideTimer = timer
+    else linkHideTimer = timer
+  }
+
+  const jumpToFootnoteDefinition = (identifier: string, fallbackText: string): void => {
+    const defs = container.querySelectorAll('figure.mu-footnote')
+    for (let i = 0; i < defs.length; i++) {
+      const def = defs[i] as HTMLElement
+      const idAttr = def.getAttribute('data-footnote-id') ?? def.getAttribute('id') ?? ''
+      if (
+        idAttr === identifier ||
+        idAttr === `fn-${identifier}` ||
+        (fallbackText && def.textContent?.includes(fallbackText.slice(0, 40)))
+      ) {
+        def.scrollIntoView?.({ block: 'center' })
+        return
+      }
+    }
+  }
+
+  const showFootnoteCard = (anchor: HTMLElement, identifier: string): void => {
+    if (disposed || !identifier) return
+    clearTimer('footnote')
+    const info = lookupFootnoteDefinition(host, identifier)
+
+    if (!footnoteWrapper) {
+      const wrapper = doc.createElement('div')
+      wrapper.className = 'mu-float-wrapper mu-footnote-tool-container'
+      applyFloatWrapperStyle(wrapper)
+      wrapper.addEventListener('mouseenter', () => clearTimer('footnote'))
+      wrapper.addEventListener('mouseover', () => clearTimer('footnote'))
+      wrapper.addEventListener('mouseleave', () => scheduleHide('footnote', 400))
+      doc.body.appendChild(wrapper)
+      footnoteWrapper = wrapper
+    }
+
+    footnoteWrapper.replaceChildren()
+    const tool = doc.createElement('div')
+    tool.className = 'mu-footnote-tool'
+    const inner = doc.createElement('div')
+    inner.style.display = 'flex'
+    inner.style.flexDirection = 'column'
+    inner.style.gap = '6px'
+    inner.style.padding = '10px 12px'
+    inner.style.width = 'min(340px, calc(100vw - 24px))'
+    inner.style.fontSize = '12px'
+    inner.style.color = 'var(--editor-color, inherit)'
+
+    const head = doc.createElement('div')
+    head.className = 'mu-footnote-tool-head'
+    const title = doc.createElement('span')
+    title.className = 'mu-footnote-tool-title'
+    title.textContent = info.line !== null
+      ? `Footnote [^${identifier}] · Line ${info.line}`
+      : `Footnote [^${identifier}]`
+    head.appendChild(title)
+
+    const textEl = doc.createElement('div')
+    textEl.className = 'text'
+    textEl.textContent = info.text
+
+    const foot = doc.createElement('div')
+    foot.className = 'mu-footnote-tool-foot'
+    const btn = doc.createElement('a')
+    btn.className = 'btn'
+    btn.setAttribute('role', 'button')
+    btn.setAttribute('tabindex', '0')
+    btn.textContent = info.found ? 'Go to' : 'Close'
+    btn.style.cursor = 'pointer'
+    btn.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (info.found) {
+        jumpToFootnoteDefinition(identifier, info.text)
+      }
+      hideFootnote()
+    })
+    foot.appendChild(btn)
+
+    inner.append(head, textEl, foot)
+    tool.appendChild(inner)
+    footnoteWrapper.appendChild(tool)
+    positionPopover(footnoteWrapper, anchor)
+  }
+
+  const createLinkToolButton = (
+    itemClass: 'jump' | 'copy' | 'unlink',
+    titleText: string,
+    iconPath: string,
+    onClick: () => void
+  ): HTMLLIElement => {
+    const li = doc.createElement('li')
+    li.className = `item ${itemClass}`
+    li.setAttribute('role', 'button')
+    li.setAttribute('aria-label', titleText)
+    li.setAttribute('title', titleText)
+    li.style.display = 'flex'
+    li.style.alignItems = 'center'
+    li.style.justifyContent = 'center'
+    li.style.width = '28px'
+    li.style.height = '28px'
+    li.style.cursor = 'pointer'
+    li.style.listStyle = 'none'
+    const iconWrapper = doc.createElement('div')
+    iconWrapper.className = 'icon-wrapper'
+    iconWrapper.appendChild(createSvgIcon(iconPath))
+    li.appendChild(iconWrapper)
+    li.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      onClick()
+    })
+    return li
+  }
+
+  const showLinkPopover = (anchor: HTMLAnchorElement): void => {
+    if (disposed) return
+    clearTimer('link')
+    const rawHref = anchor.getAttribute('href')
+    const safe = isSafeHref(rawHref) ? rawHref : null
+    const label = anchor.textContent ?? ''
+    activeLinkInfo = { href: safe, label }
+
+    if (!linkWrapper) {
+      const wrapper = doc.createElement('div')
+      wrapper.className = 'mu-float-wrapper mu-link-tools-container'
+      applyFloatWrapperStyle(wrapper)
+      wrapper.addEventListener('mouseenter', () => clearTimer('link'))
+      wrapper.addEventListener('mouseover', () => clearTimer('link'))
+      wrapper.addEventListener('mouseleave', () => scheduleHide('link', 400))
+      doc.body.appendChild(wrapper)
+      linkWrapper = wrapper
+    }
+
+    linkWrapper.replaceChildren()
+    const tool = doc.createElement('div')
+    tool.className = 'mu-link-tools'
+    const list = doc.createElement('ul')
+    list.style.display = 'flex'
+    list.style.alignItems = 'center'
+    list.style.gap = '4px'
+    list.style.margin = '0'
+    list.style.padding = '3px 6px'
+
+    if (safe) {
+      list.appendChild(
+        createLinkToolButton(
+          'jump',
+          'Open link',
+          'M3.75 2h3.5a.75.75 0 0 1 0 1.5h-3.5a.25.25 0 0 0-.25.25v8.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-3.5a.75.75 0 0 1 1.5 0v3.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5C2 2.784 2.784 2 3.75 2Zm6.854-1h4.146a.25.25 0 0 1 .25.25v4.146a.25.25 0 0 1-.427.177L13.03 4.03 9.28 7.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.75-3.75-1.543-1.543A.25.25 0 0 1 10.604 1Z',
+          () => {
+            const href = activeLinkInfo?.href ?? null
+            if (href && isSafeHref(href)) {
+              onJumpClick?.({ href })
+            }
+            hideLink()
+          }
+        )
+      )
+      list.appendChild(
+        createLinkToolButton(
+          'copy',
+          'Copy link',
+          'M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25ZM5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z',
+          () => {
+            if (activeLinkInfo?.href) {
+              navigator.clipboard?.writeText?.(activeLinkInfo.href)?.catch?.(() => {})
+            }
+            hideLink()
+          }
+        )
+      )
+    }
+
+    if (!isReadOnly()) {
+      list.appendChild(
+        createLinkToolButton(
+          'unlink',
+          'Remove link',
+          'M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2 2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0 0-4.95-4.95l-1.25 1.25Zm-4.69 9.64a2 2 0 0 1 0-2.83l2.5-2.5a2 2 0 0 1 2.83 0 .75.75 0 0 0 1.06-1.06 3.5 3.5 0 0 0-4.95 0l-2.5 2.5a3.5 3.5 0 0 0 4.95 4.95l1.25-1.25a.75.75 0 0 0-1.06-1.06l-1.25 1.25a2 2 0 0 1-2.83 0Z',
+          () => {
+            const info = activeLinkInfo
+            if (info && rawHref !== null) {
+              host.unlinkAtText?.(info.label, rawHref)
+            }
+            hideLink()
+          }
+        )
+      )
+    }
+
+    if (list.children.length === 0) {
+      hideLink()
+      return
+    }
+    tool.appendChild(list)
+    linkWrapper.appendChild(tool)
+    positionPopover(linkWrapper, anchor)
+  }
+
+  const onTargetInteract = (event: Event): void => {
+    const target = event.target as HTMLElement | null
+    if (!target || typeof target.closest !== 'function') return
+    const fnRef = target.closest('sup.mu-inline-footnote-identifier') as HTMLElement | null
+    if (fnRef && container.contains(fnRef)) {
+      const id = fnRef.getAttribute('data-footnote-id') ?? fnRef.textContent?.trim() ?? ''
+      if (id) showFootnoteCard(fnRef, id)
+      return
+    }
+    const linkEl = target.closest('a.mu-link') as HTMLAnchorElement | null
+    if (linkEl && container.contains(linkEl)) {
+      showLinkPopover(linkEl)
+    }
+  }
+
+  const onMouseOut = (event: Event): void => {
+    const target = event.target as HTMLElement | null
+    if (!target || typeof target.closest !== 'function') return
+    if (target.closest('sup.mu-inline-footnote-identifier')) {
+      scheduleHide('footnote', 600)
+    } else if (target.closest('a.mu-link')) {
+      scheduleHide('link', 500)
+    }
+  }
+
+  const onScroll = (): void => {
+    hideFootnote()
+    hideLink()
+  }
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      hideFootnote()
+      hideLink()
+    }
+  }
+
+  container.addEventListener('mouseover', onTargetInteract)
+  container.addEventListener('focusin', onTargetInteract)
+  container.addEventListener('mouseout', onMouseOut)
+  container.addEventListener('scroll', onScroll, { passive: true })
+  doc.addEventListener('keydown', onKeyDown)
+
+  return {
+    dispose: () => {
+      if (disposed) return
+      disposed = true
+      container.removeEventListener('mouseover', onTargetInteract)
+      container.removeEventListener('focusin', onTargetInteract)
+      container.removeEventListener('mouseout', onMouseOut)
+      container.removeEventListener('scroll', onScroll)
+      doc.removeEventListener('keydown', onKeyDown)
+      hideFootnote()
+      hideLink()
+    }
+  }
+}

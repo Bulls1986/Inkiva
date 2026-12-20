@@ -157,16 +157,18 @@ function transformBlockLines(lines: readonly string[], type: string): string | n
   }
 }
 
-function findTopLevelBlockElementsForRange(
-  container: HTMLElement,
-  startBlock: number,
-  endBlock: number
-): Element[] {
-  const result: Element[] = []
+function collectMountedTopLevelBlocks(container: HTMLElement): {
+  blocks: Array<{ el: Element; start: number; end: number }>
+  minBlock: number
+  maxBlock: number
+} {
+  const blocks: Array<{ el: Element; start: number; end: number }> = []
   const children = container.children
-  if (!children) return result
-  const minIdx = Math.min(startBlock, endBlock)
-  const maxIdx = Math.max(startBlock, endBlock)
+  if (!children || children.length === 0) {
+    return { blocks, minBlock: 0, maxBlock: -1 }
+  }
+  let minBlock = Number.POSITIVE_INFINITY
+  let maxBlock = Number.NEGATIVE_INFINITY
   for (let i = 0; i < children.length; i++) {
     const child = children[i]
     const startAttr = child.getAttribute('data-block-index')
@@ -176,11 +178,157 @@ function findTopLevelBlockElementsForRange(
     const endAttr = child.getAttribute('data-fenced-end') ?? child.getAttribute('data-list-group-end')
     const childEnd = endAttr !== null ? Number(endAttr) : childStart
     const safeEnd = Number.isInteger(childEnd) ? childEnd : childStart
-    if (childStart <= maxIdx && safeEnd >= minIdx) {
-      result.push(child)
+    blocks.push({ el: child, start: childStart, end: safeEnd })
+    if (childStart < minBlock) minBlock = childStart
+    if (safeEnd > maxBlock) maxBlock = safeEnd
+  }
+  return { blocks, minBlock, maxBlock }
+}
+
+function findTopLevelBlockElementsForRange(
+  container: HTMLElement,
+  startBlock: number,
+  endBlock: number
+): Element[] {
+  const minIdx = Math.min(startBlock, endBlock)
+  const maxIdx = Math.max(startBlock, endBlock)
+  const { blocks } = collectMountedTopLevelBlocks(container)
+  const result: Element[] = []
+  for (const item of blocks) {
+    if (item.start <= maxIdx && item.end >= minIdx) {
+      result.push(item.el)
     }
   }
   return result
+}
+
+function findFrontmatterEndLine(lines: readonly string[]): number {
+  if (lines.length < 3 || lines[0].trim() !== '---') return -1
+  for (let i = 1; i < lines.length; i++) {
+    const trimmed = lines[i].trim()
+    if (trimmed === '---' || trimmed === '...') return i
+  }
+  return -1
+}
+
+function mapNonCodeSpans(line: string, transform: (chunk: string) => string): string {
+  let out = ''
+  let i = 0
+  let plainStart = 0
+  while (i < line.length) {
+    if (line[i] === '`') {
+      let tickLen = 1
+      while (i + tickLen < line.length && line[i + tickLen] === '`') tickLen += 1
+      const closer = line.indexOf('`'.repeat(tickLen), i + tickLen)
+      if (closer !== -1) {
+        out += transform(line.slice(plainStart, i))
+        out += line.slice(i, closer + tickLen)
+        i = closer + tickLen
+        plainStart = i
+        continue
+      }
+      i += tickLen
+      continue
+    }
+    i += 1
+  }
+  out += transform(line.slice(plainStart))
+  return out
+}
+
+const NUMERIC_FOOTNOTE_REF_RE = /\[\^(\d+)\](?!:)/g
+const NUMERIC_FOOTNOTE_DEF_RE = /^([ \t]{0,3}\[\^)(\d+)(\]:)/
+
+function renumberNumericFootnotesInMarkdown(markdown: string): string | null {
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
+  const lines = markdown.split(/\r?\n/)
+  const fmEnd = findFrontmatterEndLine(lines)
+
+  const idMap = new Map<string, string>()
+  let nextNum = 1
+  const mapId = (rawId: string): string => {
+    const existing = idMap.get(rawId)
+    if (existing) return existing
+    const assigned = String(nextNum++)
+    idMap.set(rawId, assigned)
+    return assigned
+  }
+
+  let activeFenceChar: '`' | '~' | null = null
+  let activeFenceLen = 0
+  const lineModes: Array<'skip' | 'def' | 'prose'> = new Array(lines.length)
+
+  for (let i = 0; i < lines.length; i++) {
+    if (fmEnd !== -1 && i <= fmEnd) {
+      lineModes[i] = 'skip'
+      continue
+    }
+    const line = lines[i]
+    if (!activeFenceChar) {
+      const openMatch = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line)
+      if (openMatch) {
+        const fence = openMatch[1]
+        activeFenceChar = fence[0] === '~' ? '~' : '`'
+        activeFenceLen = fence.length
+        lineModes[i] = 'skip'
+        continue
+      }
+      const defMatch = NUMERIC_FOOTNOTE_DEF_RE.exec(line)
+      if (defMatch) {
+        lineModes[i] = 'def'
+        continue
+      }
+      lineModes[i] = 'prose'
+      mapNonCodeSpans(line, (chunk) => {
+        NUMERIC_FOOTNOTE_REF_RE.lastIndex = 0
+        let m: RegExpExecArray | null
+        while ((m = NUMERIC_FOOTNOTE_REF_RE.exec(chunk)) !== null) {
+          mapId(m[1])
+        }
+        return chunk
+      })
+    } else {
+      lineModes[i] = 'skip'
+      const trimmed = line.trim()
+      if (
+        trimmed.length >= activeFenceLen &&
+        [...trimmed].every((ch) => ch === activeFenceChar)
+      ) {
+        activeFenceChar = null
+        activeFenceLen = 0
+      }
+    }
+  }
+
+  // Assign numbers to orphan numeric definitions after referenced ones.
+  for (let i = 0; i < lines.length; i++) {
+    if (lineModes[i] === 'def') {
+      const defMatch = NUMERIC_FOOTNOTE_DEF_RE.exec(lines[i])
+      if (defMatch) mapId(defMatch[2])
+    }
+  }
+
+  let changed = false
+  const outLines = lines.map((line, i) => {
+    const mode = lineModes[i]
+    if (mode === 'skip') return line
+    if (mode === 'def') {
+      return line.replace(NUMERIC_FOOTNOTE_DEF_RE, (full, pre: string, id: string, post: string) => {
+        const nextId = idMap.get(id) ?? id
+        if (nextId !== id) changed = true
+        return `${pre}${nextId}${post}`
+      })
+    }
+    return mapNonCodeSpans(line, (chunk) =>
+      chunk.replace(NUMERIC_FOOTNOTE_REF_RE, (_full, id: string) => {
+        const nextId = idMap.get(id) ?? id
+        if (nextId !== id) changed = true
+        return `[^${nextId}]`
+      })
+    )
+  })
+
+  return changed ? outLines.join(eol) : null
 }
 
 function isWrappedWithMarker(text: string, marker: string): boolean {
@@ -843,16 +991,19 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private getBlockLineSlice(
     editor: InkivayaEditor,
     startBlock: number,
-    endBlock: number
+    endBlock: number,
+    includeMarkdown = false
   ): { editStart: number; editEnd: number; lines: string[]; markdown: string } | null {
     const mapper = editor.getSelectionMapper()
     if (!mapper) return null
-    const snap = editor.captureSnapshot()
-    let markdown: string
-    try {
-      markdown = snap.toMarkdownString()
-    } finally {
-      snap.release()
+    let markdown = ''
+    if (includeMarkdown) {
+      const snap = editor.captureSnapshot()
+      try {
+        markdown = snap.toMarkdownString()
+      } finally {
+        snap.release()
+      }
     }
     const minBlock = Math.max(0, Math.min(startBlock, endBlock))
     const maxBlock = Math.max(minBlock, Math.max(startBlock, endBlock))
@@ -984,7 +1135,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return false
     }
     const [startBlock, endBlock] = this.resolveSelectionBlockRange(editor)
-    const slice = this.getBlockLineSlice(editor, startBlock, endBlock)
+    const slice = this.getBlockLineSlice(editor, startBlock, endBlock, true)
     if (!slice) return false
     let editStart = slice.editStart
     let editEnd = slice.editEnd
@@ -994,6 +1145,53 @@ export class InkivayaHostAdapter implements EditorHostPort {
       editStart -= 1
     }
     return this.applyIsolatedGlobalReplacement(editor, editStart, editEnd, '', editStart)
+  }
+
+  unlinkAtText(label: string, href: string): boolean {
+    if (this.delegated?.unlinkAtText) return this.delegated.unlinkAtText(label, href)
+    const editor = this.editor
+    if (!editor || !label) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const needle = `[${label}](${href})`
+    const idx = markdown.indexOf(needle)
+    if (idx === -1) return false
+    return this.applyIsolatedGlobalReplacement(
+      editor,
+      idx,
+      idx + needle.length,
+      label,
+      idx + label.length
+    )
+  }
+
+  renumberNumericFootnotes(): boolean {
+    if (this.delegated?.renumberNumericFootnotes) return this.delegated.renumberNumericFootnotes()
+    const editor = this.editor
+    if (!editor) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const nextMarkdown = renumberNumericFootnotesInMarkdown(markdown)
+    if (nextMarkdown === null) return false
+    return this.applyIsolatedGlobalReplacement(editor, 0, markdown.length, nextMarkdown, 0)
   }
 
   syncSearchMatchBlocks(matches: ReadonlyArray<{ start: number; end: number }>): void {
@@ -1006,16 +1204,24 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const mapper = this.editor?.getSelectionMapper()
     if (!container || !mapper || matches.length === 0) return
 
+    const { blocks: mountedBlocks, minBlock, maxBlock } = collectMountedTopLevelBlocks(container)
+    if (mountedBlocks.length === 0) return
+
     const seen = new Set<Element>()
     for (const match of matches) {
       const startBlock = mapper.globalToDocPosition(match.start).blockIndex
+      if (startBlock > maxBlock) continue
       const endPos = match.end > match.start ? match.end - 1 : match.start
       const endBlock = mapper.globalToDocPosition(endPos).blockIndex
-      for (const el of findTopLevelBlockElementsForRange(container, startBlock, endBlock)) {
-        if (seen.has(el)) continue
-        seen.add(el)
-        el.setAttribute('data-inkiva-search-match', 'true')
-        this.searchMatchEls.push(el)
+      if (endBlock < minBlock) continue
+      const clippedStart = Math.max(startBlock, minBlock)
+      const clippedEnd = Math.min(endBlock, maxBlock)
+      for (const item of mountedBlocks) {
+        if (item.start <= clippedEnd && item.end >= clippedStart && !seen.has(item.el)) {
+          seen.add(item.el)
+          item.el.setAttribute('data-inkiva-search-match', 'true')
+          this.searchMatchEls.push(item.el)
+        }
       }
     }
   }
