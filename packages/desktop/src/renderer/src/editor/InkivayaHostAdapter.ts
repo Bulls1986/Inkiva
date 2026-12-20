@@ -433,7 +433,59 @@ import {
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const COLLAPSE_TOGGLE_CLASS = 'inkivaya-heading-collapse-toggle'
 const COLLAPSE_TOGGLE_TEST_ID = 'heading-collapse-toggle'
+const COLLAPSE_ELLIPSIS_CLASS = 'inkivaya-heading-collapse-ellipsis'
+const COLLAPSE_ELLIPSIS_TEST_ID = 'heading-collapse-ellipsis'
+const COPY_HEADER_LINK_CLASS = 'mu-copy-header-link'
 const COLLAPSED_HIDDEN_ATTR = 'data-inkiva-collapsed-hidden'
+
+const createCopyLinkSvg = (doc: Document): SVGSVGElement => {
+  const svg = doc.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('width', '14')
+  svg.setAttribute('height', '14')
+  svg.setAttribute('fill', 'currentColor')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.style.display = 'block'
+  const path = doc.createElementNS(SVG_NS, 'path')
+  path.setAttribute(
+    'd',
+    'M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2 2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0 0-4.95-4.95l-1.25 1.25Zm-4.69 9.64a2 2 0 0 1 0-2.83l2.5-2.5a2 2 0 0 1 2.83 0 .75.75 0 0 0 1.06-1.06 3.5 3.5 0 0 0-4.95 0l-2.5 2.5a3.5 3.5 0 0 0 4.95 4.95l1.25-1.25a.75.75 0 0 0-1.06-1.06l-1.25 1.25a2 2 0 0 1-2.83 0Z'
+  )
+  svg.appendChild(path)
+  return svg
+}
+
+export interface InkivayaSelectionLinkContext {
+  readonly startGlobal: number
+  readonly endGlobal: number
+  readonly label: string
+  readonly existingHref: string | null
+  readonly markdown: string
+}
+
+export interface InkivayaMenuAffiliationEntry {
+  readonly type: string
+  readonly functionType?: string
+  readonly listType?: 'bullet' | 'task'
+  readonly isLooseListItem?: boolean
+}
+
+export interface InkivayaAdapterMenuSelectionChange {
+  readonly start: {
+    readonly key: string
+    readonly offset: number
+    readonly type: 'span'
+    readonly block: { readonly functionType: string }
+  }
+  readonly end: {
+    readonly key: string
+    readonly offset: number
+    readonly type: 'span'
+    readonly block: { readonly functionType: string }
+  }
+  readonly affiliation: InkivayaMenuAffiliationEntry[]
+  readonly hasFrontMatter: boolean
+}
 
 export interface InkivayaHeadingCollapseEntry {
   readonly key: string
@@ -507,6 +559,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private lastOutlineSignature = ''
   private lastKnownBlockCount = 0
   private lastActiveBlockWasHeading = false
+  private copyAnchorHandler: ((slug: string) => void) | null = null
   private lastNonCollapsedSelection: {
     docVersion: number
     startGlobal: number
@@ -951,6 +1004,252 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
   }
 
+  setCopyAnchorHandler(handler: ((slug: string) => void) | null): void {
+    this.copyAnchorHandler = handler
+  }
+
+  getMenuSelectionState(): InkivayaAdapterMenuSelectionChange | null {
+    const editor = this.editor
+    const container = this.container
+    if (!editor || !container) return null
+    const range = editor.getSelectionBlockRange()
+    const blockIndex = range?.[0] ?? null
+    if (blockIndex === null || blockIndex < 0) return null
+
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const lines = markdown.split(/\r?\n/)
+    const hasFrontMatter =
+      lines.length >= 3 &&
+      lines[0].trim() === '---' &&
+      lines.slice(1).some((l) => l.trim() === '---')
+
+    let blockEl = container.querySelector(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}="${blockIndex}"]`)
+    if (!blockEl) {
+      for (const candidate of Array.from(container.querySelectorAll('[data-fenced-end]'))) {
+        const start = Number(candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE))
+        const end = Number(candidate.getAttribute('data-fenced-end'))
+        if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
+          blockEl = candidate
+          break
+        }
+      }
+    }
+    if (!blockEl) {
+      for (const candidate of Array.from(container.querySelectorAll('[data-table-group-end]'))) {
+        const start = Number(candidate.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE))
+        const end = Number(candidate.getAttribute('data-table-group-end'))
+        if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
+          blockEl = candidate
+          break
+        }
+      }
+    }
+
+    const kind = blockEl?.getAttribute('data-block-kind') ?? ''
+    const tag = blockEl?.tagName?.toLowerCase() ?? ''
+    const cls = blockEl?.getAttribute('class') ?? ''
+    const clsTokens = new Set(cls.split(/\s+/).filter(Boolean))
+
+    let functionType = 'paragraphContent'
+    const affiliation: InkivayaMenuAffiliationEntry[] = []
+
+    const isFrontMatterEl =
+      clsTokens.has('mu-frontmatter') || Boolean(blockEl?.closest?.('.mu-frontmatter'))
+    const isMathEl =
+      kind === 'math' ||
+      kind === 'math-block' ||
+      clsTokens.has('mu-math-block') ||
+      Boolean(blockEl?.closest?.('.mu-math-block, [data-block-kind="math-block"]'))
+    const isHtmlEl =
+      kind === 'html-block' || clsTokens.has('mu-html-block') || Boolean(blockEl?.closest?.('.mu-html-block'))
+    const isCodeEl =
+      kind === 'code' || clsTokens.has('mu-code-block') || Boolean(blockEl?.closest?.('.mu-code-block'))
+    const isTableEl =
+      kind === 'table' ||
+      tag === 'table' ||
+      tag === 'tr' ||
+      Boolean(blockEl?.closest?.('table.mu-table, .mu-table'))
+
+    if (isFrontMatterEl) {
+      functionType = 'codeContent'
+      affiliation.push({ type: 'pre', functionType: 'frontmatter' })
+    } else if (isMathEl) {
+      functionType = 'codeContent'
+      affiliation.push({ type: 'pre', functionType: 'multiplemath' })
+    } else if (isHtmlEl) {
+      functionType = 'codeContent'
+      affiliation.push({ type: 'pre', functionType: 'html' })
+    } else if (isCodeEl) {
+      functionType = 'codeContent'
+      affiliation.push({ type: 'pre', functionType: 'code' })
+    } else if (isTableEl) {
+      functionType = 'cellContent'
+      affiliation.push({ type: 'figure', functionType: 'table' })
+    } else if (/^h[1-6]$/.test(tag) || kind === 'heading') {
+      const lvl = Number(blockEl?.getAttribute('data-heading-level') ?? (tag.slice(1) || '1'))
+      const safeLvl = Number.isInteger(lvl) && lvl >= 1 && lvl <= 6 ? lvl : 1
+      affiliation.push({ type: `h${safeLvl}` })
+    } else if (kind === 'hr' || kind === 'thematic-break' || tag === 'hr' || clsTokens.has('mu-thematic-break')) {
+      affiliation.push({ type: 'hr' })
+    } else if (kind === 'blockquote' || tag === 'blockquote' || Boolean(blockEl?.closest?.('blockquote'))) {
+      affiliation.push({ type: 'blockquote' })
+    } else if (
+      clsTokens.has('mu-task-list-item') ||
+      kind === 'list-item' ||
+      tag === 'li' ||
+      tag === 'ul' ||
+      tag === 'ol' ||
+      Boolean(blockEl?.closest?.('li, ul, ol, .mu-task-list-item'))
+    ) {
+      const listEl =
+        tag === 'ul' || tag === 'ol'
+          ? blockEl
+          : (blockEl?.closest?.('ul, ol') ?? null)
+      const listTag = listEl?.tagName?.toLowerCase() ?? ''
+      const listCls = listEl?.getAttribute('class') ?? ''
+      const isTask =
+        listCls.includes('mu-task-list') ||
+        Boolean(blockEl?.matches?.('.mu-task-list-item, [data-task-list="true"]')) ||
+        Boolean(listEl?.querySelector?.('input[type="checkbox"]'))
+      const isOrdered = listTag === 'ol' || listCls.includes('mu-order-list')
+      const lineText = lines[blockIndex] ?? ''
+      const isLooseListItem =
+        listCls.includes('mu-loose-list') ||
+        Boolean(listEl?.getAttribute?.('data-loose') === 'true') ||
+        (blockIndex + 2 < lines.length &&
+          lines[blockIndex + 1].trim() === '' &&
+          /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[blockIndex + 2])) ||
+        (blockIndex >= 2 &&
+          lines[blockIndex - 1].trim() === '' &&
+          /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[blockIndex - 2]))
+      if (isOrdered) {
+        affiliation.push({ type: 'ol', isLooseListItem })
+      } else if (isTask || /^\s*[-*+]\s+\[[ xX]\]\s+/.test(lineText)) {
+        affiliation.push({ type: 'ul', listType: 'task', isLooseListItem })
+      } else {
+        affiliation.push({ type: 'ul', listType: 'bullet', isLooseListItem })
+      }
+    } else {
+      // Fallback check against raw markdown line when the active block element
+      // is virtualized or wrapped in a shared block element (e.g. frontmatter/math/html/hr).
+      const line = lines[blockIndex] ?? ''
+      if (hasFrontMatter) {
+        const fmEnd = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
+        if (fmEnd > 0 && blockIndex <= fmEnd) {
+          functionType = 'codeContent'
+          affiliation.push({ type: 'pre', functionType: 'frontmatter' })
+        }
+      }
+      if (affiliation.length === 0) {
+        if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+          affiliation.push({ type: 'hr' })
+        } else {
+          affiliation.push({ type: 'p' })
+        }
+      }
+    }
+
+    const key = `inkivaya-block-${blockIndex}`
+    return {
+      start: { key, offset: 0, type: 'span', block: { functionType } },
+      end: { key, offset: 0, type: 'span', block: { functionType } },
+      affiliation,
+      hasFrontMatter
+    }
+  }
+
+  getSelectionLinkContext(): InkivayaSelectionLinkContext | null {
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!editor || !mapper) return null
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+
+    const liveSel = editor.getSelection()
+    let startGlobal: number | null = null
+    let endGlobal: number | null = null
+    if (liveSel && !liveSel.isCollapsed) {
+      const a = mapper.docPositionToGlobal(liveSel.anchor)
+      const b = mapper.docPositionToGlobal(liveSel.focus)
+      startGlobal = Math.min(a, b)
+      endGlobal = Math.max(a, b)
+    } else if (
+      this.lastNonCollapsedSelection &&
+      this.lastNonCollapsedSelection.docVersion === editor.getDocVersion() &&
+      this.lastNonCollapsedSelection.endGlobal > this.lastNonCollapsedSelection.startGlobal
+    ) {
+      startGlobal = this.lastNonCollapsedSelection.startGlobal
+      endGlobal = this.lastNonCollapsedSelection.endGlobal
+    } else if (liveSel) {
+      const pos = mapper.docPositionToGlobal(liveSel.focus)
+      // Check if collapsed caret sits inside an existing [label](href) link.
+      const linkRe = /\[([^\]]+)\]\(([^)]+)\)/g
+      let match: RegExpExecArray | null
+      while ((match = linkRe.exec(markdown)) !== null) {
+        const mStart = match.index
+        const mEnd = mStart + match[0].length
+        if (pos >= mStart && pos <= mEnd) {
+          return {
+            startGlobal: mStart,
+            endGlobal: mEnd,
+            label: match[1],
+            existingHref: match[2],
+            markdown
+          }
+        }
+      }
+      return null
+    }
+
+    if (startGlobal === null || endGlobal === null || endGlobal <= startGlobal) {
+      return null
+    }
+    const clampedStart = Math.max(0, Math.min(startGlobal, markdown.length))
+    const clampedEnd = Math.max(clampedStart, Math.min(endGlobal, markdown.length))
+    const selected = markdown.slice(clampedStart, clampedEnd)
+    if (!selected) return null
+    return {
+      startGlobal: clampedStart,
+      endGlobal: clampedEnd,
+      label: selected,
+      existingHref: null,
+      markdown
+    }
+  }
+
+  applyLinkCompletion(
+    startGlobal: number,
+    endGlobal: number,
+    label: string,
+    destination: string
+  ): boolean {
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!editor || !mapper || this.options.readOnly) return false
+    editor.setSelection({
+      anchor: mapper.globalToDocPosition(startGlobal),
+      focus: mapper.globalToDocPosition(endGlobal),
+      isCollapsed: false,
+      affinity: 'trailing'
+    })
+    const replacement = `[${label}](${destination})`
+    editor.insertTextAtSelection(replacement, { isolate: true })
+    this.lastNonCollapsedSelection = null
+    this.focus()
+    return true
+  }
+
   onHeadingCollapseChange(
     listener: (state: InkivayaHeadingCollapseEntry[]) => void
   ): () => void {
@@ -1244,6 +1543,85 @@ export class InkivayaHostAdapter implements EditorHostPort {
             ) as HTMLButtonElement | null)
             : null
 
+        const existingCopyBtn =
+          typeof headingEl.querySelector === 'function'
+            ? (headingEl.querySelector(
+              `:scope > i.${COPY_HEADER_LINK_CLASS}`
+            ) as HTMLElement | null)
+            : null
+        const existingEllipsis =
+          typeof headingEl.querySelector === 'function'
+            ? (headingEl.querySelector(
+              `:scope > span.${COLLAPSE_ELLIPSIS_CLASS}`
+            ) as HTMLElement | null)
+            : null
+
+        if (
+          slug &&
+          doc &&
+          typeof doc.createElement === 'function' &&
+          headingEl.style &&
+          typeof headingEl.appendChild === 'function'
+        ) {
+          let copyBtn = existingCopyBtn
+          if (!copyBtn) {
+            copyBtn = doc.createElement('i')
+            copyBtn.className = COPY_HEADER_LINK_CLASS
+            copyBtn.setAttribute('role', 'button')
+            copyBtn.setAttribute('tabindex', '0')
+            copyBtn.setAttribute('aria-label', 'Copy link to heading')
+            copyBtn.setAttribute('contenteditable', 'false')
+            copyBtn.style.display = 'inline-flex'
+            copyBtn.style.alignItems = 'center'
+            copyBtn.style.justifyContent = 'center'
+            copyBtn.style.marginLeft = '6px'
+            copyBtn.style.verticalAlign = 'middle'
+            copyBtn.style.cursor = 'pointer'
+            copyBtn.style.color = 'var(--text-secondary, #59636e)'
+            copyBtn.style.opacity = '0.35'
+            if (typeof doc.createElementNS === 'function') {
+              copyBtn.appendChild(createCopyLinkSvg(doc))
+            }
+            const triggerCopy = (event: Event): void => {
+              event.preventDefault()
+              event.stopPropagation()
+              const targetSlug = copyBtn?.getAttribute('data-heading-slug')
+              if (!targetSlug) return
+              this.copyAnchorHandler?.(targetSlug)
+            }
+            copyBtn.addEventListener('pointerdown', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            })
+            copyBtn.addEventListener('mousedown', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            })
+            copyBtn.addEventListener('click', triggerCopy)
+            copyBtn.addEventListener('keydown', (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                triggerCopy(event)
+              }
+            })
+            copyBtn.addEventListener('mouseenter', () => {
+              if (copyBtn) copyBtn.style.opacity = '1'
+            })
+            copyBtn.addEventListener('mouseleave', () => {
+              if (copyBtn) copyBtn.style.opacity = '0.35'
+            })
+            copyBtn.addEventListener('focus', () => {
+              if (copyBtn) copyBtn.style.opacity = '1'
+            })
+            copyBtn.addEventListener('blur', () => {
+              if (copyBtn) copyBtn.style.opacity = '0.35'
+            })
+            headingEl.appendChild(copyBtn)
+          }
+          copyBtn.setAttribute('data-heading-slug', slug)
+        } else {
+          existingCopyBtn?.remove?.()
+        }
+
         if (
           !slug ||
           !collapsible ||
@@ -1253,9 +1631,13 @@ export class InkivayaHostAdapter implements EditorHostPort {
           typeof headingEl.appendChild !== 'function'
         ) {
           existingBtn?.remove?.()
+          existingEllipsis?.remove?.()
           continue
         }
 
+        const isMacPlatform =
+          typeof process !== 'undefined' ? process.platform === 'darwin' : /Mac/i.test(navigator.platform)
+        const collapseShortcutHint = isMacPlatform ? '⌘⌥[' : 'Ctrl+['
         const collapsed = this.collapsedHeadingSlugs.has(slug)
         if (headingEl.style.position === '') {
           headingEl.style.position = 'relative'
@@ -1285,7 +1667,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
           button.style.justifyContent = 'center'
           button.style.cursor = 'pointer'
           button.style.userSelect = 'none'
-          button.style.opacity = collapsed ? '0.9' : '0.45'
+          button.style.opacity = collapsed ? '1' : '0.35'
           button.addEventListener('pointerdown', (event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -1301,7 +1683,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
           button.addEventListener('mouseleave', () => {
             button.style.background = 'transparent'
             const nowCollapsed = button.getAttribute('aria-expanded') === 'false'
-            button.style.opacity = nowCollapsed ? '0.9' : '0.45'
+            button.style.opacity = nowCollapsed ? '1' : '0.35'
           })
           button.addEventListener('focus', () => {
             button.style.outline = '1px solid var(--color-accent-focus, #4c7ef3)'
@@ -1310,7 +1692,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
           button.addEventListener('blur', () => {
             button.style.outline = ''
             const nowCollapsed = button.getAttribute('aria-expanded') === 'false'
-            button.style.opacity = nowCollapsed ? '0.9' : '0.45'
+            button.style.opacity = nowCollapsed ? '1' : '0.35'
           })
           button.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -1340,12 +1722,64 @@ export class InkivayaHostAdapter implements EditorHostPort {
         btn.setAttribute('data-heading-slug', slug)
         btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
         btn.setAttribute('aria-label', collapsed ? 'Expand section' : 'Collapse section')
-        btn.style.opacity = collapsed ? '0.9' : '0.45'
+        btn.setAttribute(
+          'title',
+          collapsed
+            ? `展开章节 (${collapseShortcutHint})`
+            : `折叠章节 (${collapseShortcutHint})`
+        )
+        btn.style.opacity = collapsed ? '1' : '0.35'
         const prevSvg = btn.firstChild as SVGSVGElement | null
         if (!prevSvg || prevSvg.tagName?.toLowerCase() !== 'svg') {
           btn.replaceChildren(createCollapseChevronSvg(doc, collapsed))
         } else {
           prevSvg.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(90deg)'
+        }
+
+        if (collapsed) {
+          let ellipsis = existingEllipsis
+          if (!ellipsis) {
+            ellipsis = doc.createElement('span')
+            ellipsis.className = COLLAPSE_ELLIPSIS_CLASS
+            ellipsis.setAttribute('data-testid', COLLAPSE_ELLIPSIS_TEST_ID)
+            ellipsis.setAttribute('role', 'button')
+            ellipsis.setAttribute('tabindex', '0')
+            ellipsis.setAttribute('aria-label', 'Expand collapsed section')
+            ellipsis.setAttribute('contenteditable', 'false')
+            ellipsis.textContent = '…'
+            ellipsis.style.display = 'inline-flex'
+            ellipsis.style.alignItems = 'center'
+            ellipsis.style.marginLeft = '6px'
+            ellipsis.style.padding = '0 6px'
+            ellipsis.style.fontSize = '12px'
+            ellipsis.style.lineHeight = '1.2'
+            ellipsis.style.borderRadius = 'var(--radius-sm, 4px)'
+            ellipsis.style.background = 'var(--surface-hover, rgba(128,128,128,0.14))'
+            ellipsis.style.color = 'var(--text-secondary, #59636e)'
+            ellipsis.style.cursor = 'pointer'
+            ellipsis.style.verticalAlign = 'middle'
+            const expand = (event: Event): void => {
+              event.preventDefault()
+              event.stopPropagation()
+              const targetSlug = ellipsis?.getAttribute('data-heading-slug')
+              if (!targetSlug) return
+              this.setHeadingCollapsed(targetSlug, false)
+            }
+            ellipsis.addEventListener('pointerdown', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            })
+            ellipsis.addEventListener('click', expand)
+            ellipsis.addEventListener('keydown', (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                expand(event)
+              }
+            })
+            headingEl.appendChild(ellipsis)
+          }
+          ellipsis.setAttribute('data-heading-slug', slug)
+        } else {
+          existingEllipsis?.remove?.()
         }
       }
 
@@ -1395,6 +1829,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (container) {
       for (const btn of Array.from(container.querySelectorAll(`button.${COLLAPSE_TOGGLE_CLASS}`))) {
         btn.remove()
+      }
+      for (const copyBtn of Array.from(container.querySelectorAll(`i.${COPY_HEADER_LINK_CLASS}`))) {
+        copyBtn.remove()
+      }
+      for (const pill of Array.from(container.querySelectorAll(`span.${COLLAPSE_ELLIPSIS_CLASS}`))) {
+        pill.remove()
       }
       for (const node of Array.from(container.querySelectorAll(`[${COLLAPSED_HIDDEN_ATTR}="true"]`))) {
         const el = node as HTMLElement
@@ -1953,7 +2393,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
       const focusEl = focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement
       // Table cell clicks are routed explicitly through editorView.focusTableCell;
       // avoid mapping a cell selection against the outer <table> data-block-index.
-      if (anchorEl?.closest('.mu-table-cell-content, .mu-table-cell') || focusEl?.closest('.mu-table-cell-content, .mu-table-cell')) {
+      if (
+        anchorEl?.closest('.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content') ||
+        focusEl?.closest('.mu-table-cell-content, .mu-table-cell, .mu-codeblock-content')
+      ) {
         return
       }
       const anchorBlockEl = anchorEl?.closest('[data-block-index]')

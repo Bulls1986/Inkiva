@@ -33,8 +33,15 @@ import { launchWithMarkdown, expectNoRendererErrors } from './helpers'
 // async preload `invoke` for read-text.
 // ---------------------------------------------------------------------------
 
-const HEADING = '.mu-container > h2'
-const COPY_LINK = `${HEADING} > i.mu-copy-header-link`
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  await page.evaluate(
+    () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  )
+
+const HEADING_MUYA = '.mu-container > h2'
+const HEADING_INKIVAYA = '.editor-component > h2'
+const COPY_LINK_MUYA = `${HEADING_MUYA} > i.mu-copy-header-link`
+const COPY_LINK_INKIVAYA = `${HEADING_INKIVAYA} > i.mu-copy-header-link`
 
 const DOC = '## My Section\n\nA paragraph under the heading.\n'
 const EXPECTED_ANCHOR = '#my-section'
@@ -52,13 +59,19 @@ const writeClipboard = (app: ElectronApplication, text: string): Promise<void> =
 test.describe('Heading hover-to-copy anchor affordance (item 241)', () => {
   let app: ElectronApplication
   let page: Page
+  let headingSel = HEADING_MUYA
+  let copyLinkSel = COPY_LINK_MUYA
+  let inkivaya = false
 
   test.beforeAll(async() => {
     const launched = await launchWithMarkdown(DOC, { suppressErrorDialog: true })
     app = launched.app
     page = launched.page
+    inkivaya = await isInkivayaKernel(page)
+    headingSel = inkivaya ? HEADING_INKIVAYA : HEADING_MUYA
+    copyLinkSel = inkivaya ? COPY_LINK_INKIVAYA : COPY_LINK_MUYA
     // The heading + its copy affordance render once the document parses.
-    await page.waitForSelector(COPY_LINK, { state: 'attached', timeout: 15000 })
+    await page.waitForSelector(copyLinkSel, { state: 'attached', timeout: 15000 })
   })
 
   test.afterAll(async() => {
@@ -66,16 +79,16 @@ test.describe('Heading hover-to-copy anchor affordance (item 241)', () => {
   })
 
   test('the heading renders an accessible copy-anchor affordance', async() => {
-    const info = await page.evaluate((selector) => {
+    const info = await page.evaluate(({ selector, isInk }) => {
       const el = document.querySelector(selector) as HTMLElement | null
       if (!el) return null
       return {
         role: el.getAttribute('role'),
         tabindex: el.getAttribute('tabindex'),
         ariaLabel: el.getAttribute('aria-label'),
-        hasIcon: !!el.querySelector('img.mu-icon-inner')
+        hasIcon: isInk ? !!el.querySelector('img.mu-icon-inner, svg') : !!el.querySelector('img.mu-icon-inner')
       }
-    }, COPY_LINK)
+    }, { selector: copyLinkSel, isInk: inkivaya })
 
     expect(info).not.toBeNull()
     // role/tabindex make it an operable, focusable button (mirrors the engine
@@ -94,8 +107,8 @@ test.describe('Heading hover-to-copy anchor affordance (item 241)', () => {
 
     // Hover the heading first to mirror the real reveal-on-hover affordance,
     // then click the now-visible copy icon.
-    await page.hover(HEADING)
-    await page.click(COPY_LINK)
+    await page.hover(headingSel)
+    await page.click(copyLinkSel)
 
     // The write flows renderer -> IPC -> main clipboard, so poll the main-side
     // clipboard until the anchor lands.
@@ -108,8 +121,8 @@ test.describe('Heading hover-to-copy anchor affordance (item 241)', () => {
     await writeClipboard(app, '')
     await expect.poll(() => readClipboard(app)).toBe('')
 
-    await page.hover(HEADING)
-    await page.click(COPY_LINK)
+    await page.hover(headingSel)
+    await page.click(copyLinkSel)
 
     // Electron's clipboard is process-global, so another E2E worker can write
     // an unrelated non-empty value while this test is waiting. Poll for the
@@ -128,7 +141,7 @@ test.describe('Heading hover-to-copy anchor affordance (item 241)', () => {
 
     // Focus the focusable button and press Enter — the engine's keydown handler
     // activates it the same way a click does (Enter / Space).
-    await page.focus(COPY_LINK)
+    await page.focus(copyLinkSel)
     await page.keyboard.press('Enter')
 
     await expect.poll(() => readClipboard(app), { timeout: 8000 }).toBe(EXPECTED_ANCHOR)

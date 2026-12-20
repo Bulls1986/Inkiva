@@ -80,6 +80,7 @@ interface MenuCase {
   name: string
   markdown: string
   selector: string
+  inkivayaSelector: string
   expected: string[]
   // 0.19.1 parity: code-fence-like blocks (math/html/front matter) and tables
   // check their item but keep the whole Paragraph submenu disabled. Only the
@@ -87,33 +88,40 @@ interface MenuCase {
   disabled?: boolean
 }
 
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  await page.evaluate(
+    () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  )
+
 // Each block type and the Paragraph-menu item(s) that must light up for it.
 // `expected` lists every item that should be checked — and, by exclusion,
 // asserts no residual checks leak from a previously visited block.
 const cases: MenuCase[] = [
-  { name: 'h1 heading', markdown: '# A heading\n', selector: 'h1 .mu-atxheading-content', expected: ['heading1MenuItem'] },
-  { name: 'paragraph', markdown: 'hello world\n', selector: '.mu-paragraph-content', expected: ['paragraphMenuItem'] },
-  { name: 'bullet list', markdown: '- item\n', selector: '.mu-bullet-list .mu-paragraph-content', expected: ['bulletListMenuItem'] },
-  { name: 'ordered list', markdown: '1. item\n', selector: '.mu-order-list .mu-paragraph-content', expected: ['orderListMenuItem'] },
-  { name: 'task list', markdown: '- [ ] task\n', selector: '.mu-task-list .mu-paragraph-content', expected: ['taskListMenuItem'] },
-  { name: 'loose list', markdown: '- one\n\n- two\n', selector: '.mu-bullet-list .mu-paragraph-content', expected: ['bulletListMenuItem', 'looseListItemMenuItem'] },
-  { name: 'quote block', markdown: '> quote\n', selector: '.mu-block-quote .mu-paragraph-content', expected: ['quoteBlockMenuItem'] },
-  { name: 'code block', markdown: '```js\nconst a = 1\n```\n', selector: '.mu-code-block .mu-codeblock-content', expected: ['codeFencesMenuItem'] },
-  { name: 'math block', markdown: '$$\na = b\n$$\n', selector: '.mu-math-block .mu-codeblock-content', expected: ['mathBlockMenuItem'], disabled: true },
-  { name: 'html block', markdown: '<div>hi</div>\n', selector: '.mu-html-block .mu-codeblock-content', expected: ['htmlBlockMenuItem'], disabled: true },
-  { name: 'table cell', markdown: '| a | b |\n| - | - |\n| 1 | 2 |\n', selector: '.mu-table-cell-content', expected: ['tableMenuItem'], disabled: true },
-  { name: 'horizontal rule', markdown: 'before\n\n---\n\nafter\n', selector: '.mu-thematic-break-content', expected: ['horizontalLineMenuItem'] },
-  { name: 'front matter', markdown: '---\ntitle: x\n---\n\nbody\n', selector: '.mu-frontmatter .mu-codeblock-content', expected: ['frontMatterMenuItem'], disabled: true }
+  { name: 'h1 heading', markdown: '# A heading\n', selector: 'h1 .mu-atxheading-content', inkivayaSelector: '.editor-component > h1', expected: ['heading1MenuItem'] },
+  { name: 'paragraph', markdown: 'hello world\n', selector: '.mu-paragraph-content', inkivayaSelector: '.editor-component > p', expected: ['paragraphMenuItem'] },
+  { name: 'bullet list', markdown: '- item\n', selector: '.mu-bullet-list .mu-paragraph-content', inkivayaSelector: '.editor-component ul.mu-bullet-list li', expected: ['bulletListMenuItem'] },
+  { name: 'ordered list', markdown: '1. item\n', selector: '.mu-order-list .mu-paragraph-content', inkivayaSelector: '.editor-component ol.mu-order-list li', expected: ['orderListMenuItem'] },
+  { name: 'task list', markdown: '- [ ] task\n', selector: '.mu-task-list .mu-paragraph-content', inkivayaSelector: '.editor-component .mu-task-list-item, .editor-component .mu-task-list li', expected: ['taskListMenuItem'] },
+  { name: 'loose list', markdown: '- one\n\n- two\n', selector: '.mu-bullet-list .mu-paragraph-content', inkivayaSelector: '.editor-component ul.mu-bullet-list li', expected: ['bulletListMenuItem', 'looseListItemMenuItem'] },
+  { name: 'quote block', markdown: '> quote\n', selector: '.mu-block-quote .mu-paragraph-content', inkivayaSelector: '.editor-component blockquote p, .editor-component blockquote', expected: ['quoteBlockMenuItem'] },
+  { name: 'code block', markdown: '```js\nconst a = 1\n```\n', selector: '.mu-code-block .mu-codeblock-content', inkivayaSelector: '.editor-component .mu-code-block .mu-codeblock-content', expected: ['codeFencesMenuItem'] },
+  { name: 'math block', markdown: '$$\na = b\n$$\n', selector: '.mu-math-block .mu-codeblock-content', inkivayaSelector: '.editor-component [data-block-kind="math-block"], .editor-component [data-block-kind="math"], .editor-component .mu-math-block', expected: ['mathBlockMenuItem'], disabled: true },
+  { name: 'html block', markdown: '<div>hi</div>\n', selector: '.mu-html-block .mu-codeblock-content', inkivayaSelector: '.editor-component [data-block-kind="html-block"], .editor-component .mu-html-block', expected: ['htmlBlockMenuItem'], disabled: true },
+  { name: 'table cell', markdown: '| a | b |\n| - | - |\n| 1 | 2 |\n', selector: '.mu-table-cell-content', inkivayaSelector: '.editor-component td.mu-table-cell', expected: ['tableMenuItem'], disabled: true },
+  { name: 'horizontal rule', markdown: 'before\n\n---\n\nafter\n', selector: '.mu-thematic-break-content', inkivayaSelector: '.editor-component hr, .editor-component [data-block-kind="hr"], .editor-component [data-block-kind="thematic-break"]', expected: ['horizontalLineMenuItem'] },
+  { name: 'front matter', markdown: '---\ntitle: x\n---\n\nbody\n', selector: '.mu-frontmatter .mu-codeblock-content', inkivayaSelector: '.editor-component .mu-frontmatter, .editor-component [data-block-kind="frontmatter"], .editor-component [data-block-index="1"]', expected: ['frontMatterMenuItem'], disabled: true }
 ]
 
 test.describe('Parity PG1 — Paragraph menu reflects the current block', () => {
   let app: ElectronApplication
   let page: Page
+  let inkivaya = false
 
   test.beforeAll(async() => {
     const launched = await launchWithMarkdown('seed\n')
     app = launched.app
     page = launched.page
+    inkivaya = await isInkivayaKernel(page)
     await waitForMenuReady(app)
   })
 
@@ -124,8 +132,9 @@ test.describe('Parity PG1 — Paragraph menu reflects the current block', () => 
   for (const block of cases) {
     test(`PG1: caret in ${block.name} checks ${block.expected.join(' + ')}`, async() => {
       await setSourceMarkdown(page, app, block.markdown)
-      await expect(page.locator(block.selector).first()).toBeAttached()
-      await placeCaretIn(page, block.selector)
+      const sel = inkivaya ? block.inkivayaSelector : block.selector
+      await expect(page.locator(sel).first()).toBeAttached()
+      await placeCaretIn(page, sel)
 
       const states = await waitForMenuState(app, block.expected)
       // Exactly the matching item(s) are checked — no residual checks.
@@ -152,11 +161,13 @@ test.describe('Parity PG1 — Paragraph menu reflects the current block', () => 
 test.describe('Parity PG1 — Paragraph menu updates when switching blocks', () => {
   let app: ElectronApplication
   let page: Page
+  let inkivaya = false
 
   test.beforeAll(async() => {
     const launched = await launchWithMarkdown('seed\n')
     app = launched.app
     page = launched.page
+    inkivaya = await isInkivayaKernel(page)
     await waitForMenuReady(app)
     await setSourceMarkdown(
       page,
@@ -169,18 +180,18 @@ test.describe('Parity PG1 — Paragraph menu updates when switching blocks', () 
     if (app) await app.close()
   })
 
-  const sequence: Array<{ name: string; selector: string; expected: string }> = [
-    { name: 'paragraph', selector: '.mu-paragraph .mu-paragraph-content', expected: 'paragraphMenuItem' },
-    { name: 'code', selector: '.mu-code-block .mu-codeblock-content', expected: 'codeFencesMenuItem' },
-    { name: 'math', selector: '.mu-math-block .mu-codeblock-content', expected: 'mathBlockMenuItem' },
-    { name: 'html', selector: '.mu-html-block .mu-codeblock-content', expected: 'htmlBlockMenuItem' },
-    { name: 'heading', selector: 'h1 .mu-atxheading-content', expected: 'heading1MenuItem' },
-    { name: 'code (again)', selector: '.mu-code-block .mu-codeblock-content', expected: 'codeFencesMenuItem' }
+  const sequence: Array<{ name: string; selector: string; inkivayaSelector: string; expected: string }> = [
+    { name: 'paragraph', selector: '.mu-paragraph .mu-paragraph-content', inkivayaSelector: '.editor-component > p', expected: 'paragraphMenuItem' },
+    { name: 'code', selector: '.mu-code-block .mu-codeblock-content', inkivayaSelector: '.editor-component .mu-code-block .mu-codeblock-content', expected: 'codeFencesMenuItem' },
+    { name: 'math', selector: '.mu-math-block .mu-codeblock-content', inkivayaSelector: '.editor-component [data-block-kind="math-block"], .editor-component [data-block-kind="math"], .editor-component .mu-math-block', expected: 'mathBlockMenuItem' },
+    { name: 'html', selector: '.mu-html-block .mu-codeblock-content', inkivayaSelector: '.editor-component [data-block-kind="html-block"], .editor-component .mu-html-block', expected: 'htmlBlockMenuItem' },
+    { name: 'heading', selector: 'h1 .mu-atxheading-content', inkivayaSelector: '.editor-component > h1', expected: 'heading1MenuItem' },
+    { name: 'code (again)', selector: '.mu-code-block .mu-codeblock-content', inkivayaSelector: '.editor-component .mu-code-block .mu-codeblock-content', expected: 'codeFencesMenuItem' }
   ]
 
   test('PG1: clicking from block to block re-derives the checked item', async() => {
     for (const step of sequence) {
-      await placeCaretIn(page, step.selector)
+      await placeCaretIn(page, inkivaya ? step.inkivayaSelector : step.selector)
       const states = await waitForMenuState(app, [step.expected])
       expect(checkedIds(states), `after clicking ${step.name}`).toEqual([step.expected])
     }

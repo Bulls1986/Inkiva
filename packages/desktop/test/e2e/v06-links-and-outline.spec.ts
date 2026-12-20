@@ -51,7 +51,8 @@ test.describe('V06: backlink navigation', () => {
       await expect(references.nth(1)).toContainText('second')
       await references.nth(1).click()
 
-      await expect(page.locator('span.mu-link')).toHaveCount(2)
+      const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+      await expect(page.locator(isInkivaya ? 'a.mu-link' : 'span.mu-link')).toHaveCount(2)
       await expectNoRendererErrors(app)
     } finally {
       await app.close()
@@ -86,7 +87,8 @@ test.describe('V06: broken link repair', () => {
       await expect(brokenRow).toHaveCount(1)
       await expect(brokenRow).toContainText('missing.md')
       await brokenRow.getByTestId('broken-link-locate').click()
-      await expect(page.locator('span.mu-link')).toHaveCount(2)
+      const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+      await expect(page.locator(isInkivaya ? 'a.mu-link' : 'span.mu-link')).toHaveCount(2)
       await brokenRow.getByTestId('broken-link-repair').click()
       await expect(page.locator('.ag-link-completion-dialog')).toBeVisible()
       const input = page.locator('.ag-link-completion-input')

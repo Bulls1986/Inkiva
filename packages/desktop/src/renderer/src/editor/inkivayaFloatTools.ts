@@ -269,8 +269,9 @@ export function attachInkivayaFloatTools(
   const showLinkPopover = (anchor: HTMLAnchorElement): void => {
     if (disposed) return
     clearTimer('link')
-    const rawHref = anchor.getAttribute('href')
-    const safe = isSafeHref(rawHref) ? rawHref : null
+    const rawHrefAttr = anchor.getAttribute('href')
+    const rawHref = rawHrefAttr ?? anchor.getAttribute('data-raw-href')
+    const safe = isSafeHref(rawHrefAttr) ? rawHrefAttr : null
     const label = anchor.textContent ?? ''
     activeLinkInfo = { href: safe, label }
 
@@ -388,9 +389,26 @@ export function attachInkivayaFloatTools(
     }
   }
 
+  const onLinkClick = (event: MouseEvent): void => {
+    const target = event.target as HTMLElement | null
+    if (!target || typeof target.closest !== 'function') return
+    const linkEl = target.closest('a.mu-link') as HTMLAnchorElement | null
+    if (!linkEl || !container.contains(linkEl)) return
+    // Always suppress native Electron/Chromium navigation on WYSIWYG links.
+    event.preventDefault()
+    if (event.metaKey || event.ctrlKey) {
+      const href = linkEl.getAttribute('href')
+      if (href && isSafeHref(href)) {
+        event.stopPropagation()
+        onJumpClick?.({ href })
+      }
+    }
+  }
+
   container.addEventListener('mouseover', onTargetInteract)
   container.addEventListener('focusin', onTargetInteract)
   container.addEventListener('mouseout', onMouseOut)
+  container.addEventListener('click', onLinkClick)
   container.addEventListener('scroll', onScroll, { passive: true })
   doc.addEventListener('keydown', onKeyDown)
 
@@ -401,6 +419,7 @@ export function attachInkivayaFloatTools(
       container.removeEventListener('mouseover', onTargetInteract)
       container.removeEventListener('focusin', onTargetInteract)
       container.removeEventListener('mouseout', onMouseOut)
+      container.removeEventListener('click', onLinkClick)
       container.removeEventListener('scroll', onScroll)
       doc.removeEventListener('keydown', onKeyDown)
       hideFootnote()

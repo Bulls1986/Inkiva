@@ -12,7 +12,8 @@ test('LINK-AC05/06: modifier click reaches a virtualized heading in another docu
   const filler = Array.from({ length: 280 }, (_, i) => 'Filler paragraph ' + i).join('\n\n')
   fs.writeFileSync(targetPath, '# Target\n\n' + filler + '\n\n## Deep Destination\n\nReached.\n')
   try {
-    const link = page.locator('span.mu-link').first()
+    const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+    const link = page.locator(isInkivaya ? 'a.mu-link' : 'span.mu-link').first()
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('href', './linked-target.md#deep-destination')
     await link.click()
@@ -20,14 +21,18 @@ test('LINK-AC05/06: modifier click reaches a virtualized heading in another docu
     expect(await page.getByText('Deep Destination').count()).toBe(0)
 
     await link.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })
-    await expect.poll(() => page.evaluate(() => {
-      const root = document.querySelector<HTMLElement>('.mu-container[data-virtualization-enabled="true"]')
+    await expect.poll(() => page.evaluate((isInk) => {
+      const root = document.querySelector<HTMLElement>(
+        isInk
+          ? '.editor-component[data-virtualization-enabled="true"]'
+          : '.mu-container[data-virtualization-enabled="true"]'
+      )
       const heading = Array.from(document.querySelectorAll('h2')).some(
         (item) => item.textContent?.includes('Deep Destination')
       )
       const offset = document.querySelector<HTMLElement>('.editor-component')?.scrollTop ?? 0
       return !!root && heading && offset > 100
-    }), { timeout: 20000 }).toBe(true)
+    }, isInkivaya), { timeout: 20000 }).toBe(true)
     await expectNoRendererErrors(app)
   } finally {
     await app.close()
@@ -41,7 +46,8 @@ test('LINK-AC06: missing linked target reports failure without replacing the cur
     { suppressErrorDialog: true }
   )
   try {
-    await page.locator('span.mu-link').first().click({
+    const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+    await page.locator(isInkivaya ? 'a.mu-link' : 'span.mu-link').first().click({
       modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control']
     })
     await expect(page.getByText('Cannot open linked document')).toBeVisible()

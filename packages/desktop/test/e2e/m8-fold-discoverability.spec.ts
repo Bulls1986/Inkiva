@@ -31,13 +31,18 @@ const DOCUMENT = [
   '## Empty trailing'
 ].join('\n')
 
-const heading = (page: Page, text: string) =>
-  page.locator('.mu-container > h1, .mu-container > h2, .mu-container > h3')
+const heading = (page: Page, text: string, isInkivaya = false) =>
+  page
+    .locator(
+      isInkivaya
+        ? '.editor-component > h1, .editor-component > h2, .editor-component > h3'
+        : '.mu-container > h1, .mu-container > h2, .mu-container > h3'
+    )
     .filter({ hasText: text })
     .first()
 
-const toggle = (page: Page, text: string) =>
-  heading(page, text).getByTestId('heading-collapse-toggle')
+const toggle = (page: Page, text: string, isInkivaya = false) =>
+  heading(page, text, isInkivaya).getByTestId('heading-collapse-toggle')
 
 test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TOC bidirectional sync', async() => {
   test.setTimeout(120_000)
@@ -47,6 +52,9 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
 
   try {
     await waitForEditor(page)
+    const isInkivaya = await page.evaluate(
+      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    )
     await showSidebarPanel(app, page, 'toc')
     await expect
       .poll(() =>
@@ -55,13 +63,13 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
       .toBeGreaterThan(0)
 
     // 1. Resting opacity is visible (> 0.25, ~0.32), NOT 0; empty heading has hidden toggle
-    const installToggle = toggle(page, 'Installation')
+    const installToggle = toggle(page, 'Installation', isInkivaya)
     const restingOpacity = await installToggle.evaluate((el) =>
       Number.parseFloat(getComputedStyle(el).opacity)
     )
     expect(restingOpacity).toBeGreaterThanOrEqual(0.25)
     expect(restingOpacity).toBeLessThanOrEqual(0.45)
-    await expect(toggle(page, 'Empty trailing')).toBeHidden()
+    await expect(toggle(page, 'Empty trailing', isInkivaya)).toBeHidden()
 
     // Tooltip contains Option A shortcut (never deprecated Ctrl+Shift+[)
     const toggleTitle = (await installToggle.getAttribute('title')) ?? ''
@@ -73,9 +81,9 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
     await expect(installToggle).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('Windows notes.', { exact: true })).toBeHidden()
 
-    const ellipsis = heading(page, 'Installation').getByTestId('heading-collapse-ellipsis')
+    const ellipsis = heading(page, 'Installation', isInkivaya).getByTestId('heading-collapse-ellipsis')
     await expect(ellipsis).toBeVisible()
-    const headingBox = await heading(page, 'Installation').boundingBox()
+    const headingBox = await heading(page, 'Installation', isInkivaya).boundingBox()
     const ellipsisBox = await ellipsis.boundingBox()
     expect(headingBox).not.toBeNull()
     expect(ellipsisBox).not.toBeNull()
@@ -115,7 +123,7 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
 
     await collapseAllBtn.click()
     await expect(page.getByText('Install the app.', { exact: true })).toBeHidden()
-    await expect(heading(page, 'Installation')).toBeHidden()
+    await expect(heading(page, 'Installation', isInkivaya)).toBeHidden()
     await expect(
       page.locator('[data-testid="toc-node-label"]').filter({ hasText: 'Installation' })
     ).toBeHidden()
@@ -125,7 +133,7 @@ test('M8 discoverability: 3-tier toggle, touch hit target, ellipsis pill, and TO
 
     await expandAllBtn.click()
     await expect(page.getByText('Install the app.', { exact: true })).toBeVisible()
-    await expect(heading(page, 'Installation')).toBeVisible()
+    await expect(heading(page, 'Installation', isInkivaya)).toBeVisible()
     await expect(expandAllBtn).toHaveAttribute('aria-disabled', 'true')
 
     // 6. Zero markdown byte mutation
