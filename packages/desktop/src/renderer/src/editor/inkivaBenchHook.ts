@@ -1,3 +1,4 @@
+import { slugifyHeading, type ActiveOutlineHeading } from '@inkiva/inkivaya'
 import type {
   InkivaBenchHook,
   InkivaBenchIpcBridge
@@ -158,10 +159,97 @@ function waitAnimationFrame(win: BenchWindowLike): Promise<number> {
   })
 }
 
+function hasOutlineDrift(
+  expected: ActiveOutlineHeading | null,
+  observed: ActiveOutlineHeading | null
+): boolean {
+  if (!expected && !observed) return false
+  if (!expected || !observed) return true
+  return observed.slug !== expected.slug || observed.blockIndex !== expected.blockIndex
+}
+
+function readObservedHeadingFromDom(
+  container: HTMLElement,
+  expected: ActiveOutlineHeading | null,
+  host: EditorHostPort,
+  scrollTop: number
+): ActiveOutlineHeading | null | undefined {
+  const attrSlug = container.getAttribute?.('data-active-toc-slug')
+  if (typeof attrSlug === 'string' && attrSlug.trim().length > 0) {
+    const matched = host.getTOC().find((entry) => entry.slug === attrSlug)
+    return {
+      blockIndex: matched ? matched.blockIndex : -1,
+      slug: attrSlug,
+      lvl: matched ? matched.lvl : 0,
+      offsetY: matched ? (host.surface.getBlockOffset(matched.blockIndex) ?? -1) : -1
+    }
+  }
+
+  if (!expected) return undefined
+
+  const indexedNodes = container.querySelectorAll?.('[data-block-index]')
+  if (!indexedNodes || indexedNodes.length === 0) return undefined
+
+  let minIdx = Infinity
+  let maxIdx = -Infinity
+  let expectedEl: HTMLElement | null = null
+  let laterVisibleHeading: ActiveOutlineHeading | null = null
+
+  for (let i = 0; i < indexedNodes.length; i++) {
+    const el = indexedNodes[i] as HTMLElement
+    const rawIdx = el.getAttribute?.('data-block-index')
+    const idx = rawIdx != null ? Number(rawIdx) : Number.NaN
+    if (!Number.isInteger(idx)) continue
+    if (idx < minIdx) minIdx = idx
+    if (idx > maxIdx) maxIdx = idx
+    if (idx === expected.blockIndex) expectedEl = el
+
+    if (idx > expected.blockIndex && el.getAttribute?.('data-block-kind') === 'heading') {
+      const offsetY = host.surface.getBlockOffset(idx)
+      if (offsetY !== null && offsetY <= scrollTop + 1) {
+        const rawText = (el.textContent ?? '').replace(/^#+\s*/, '')
+        laterVisibleHeading = {
+          blockIndex: idx,
+          slug: slugifyHeading(rawText),
+          lvl: Number(el.getAttribute?.('data-heading-level') ?? 1) || 1,
+          offsetY
+        }
+      }
+    }
+  }
+
+  if (laterVisibleHeading) {
+    return laterVisibleHeading
+  }
+
+  if (minIdx === Infinity || expected.blockIndex < minIdx || expected.blockIndex > maxIdx) {
+    // Active heading is outside the virtual overscan window (e.g. long body section)
+    return undefined
+  }
+
+  if (!expectedEl || expectedEl.getAttribute?.('data-block-kind') !== 'heading') {
+    return { blockIndex: -1, slug: '__missing-heading__', lvl: 0, offsetY: -1 }
+  }
+
+  const domText = (expectedEl.textContent ?? '').replace(/^\s*#+\s*/, '')
+  return {
+    blockIndex: expected.blockIndex,
+    slug: slugifyHeading(domText),
+    lvl: Number(expectedEl.getAttribute?.('data-heading-level') ?? expected.lvl) || expected.lvl,
+    offsetY: host.surface.getBlockOffset(expected.blockIndex) ?? expected.offsetY
+  }
+}
+
 export interface AttachInkivaBenchHookOptions {
   win?: BenchWindowLike
   host: EditorHostPort
   container: HTMLElement
+  /**
+   * Optional truth reader returning the outline panel's currently active heading
+   * for a given `scrollTop`. When provided, each frame in `scrollSweepAndMeasure`
+   * compares it against `getActiveHeadingAtY(scrollTop)`.
+   */
+  getObservedActiveHeading?: (scrollTop: number) => ActiveOutlineHeading | null
 }
 
 /**
@@ -378,7 +466,9 @@ export const attachInkivaBenchHook = (
       const step = maxScroll > 0 ? maxScroll / (count + warmupFrames) : 120
       const fpsSamples: number[] = []
       let blankFrameCount = 0
+      let outlineDriftCount = 0
       const inkEditor = isInkivayaHost(host) ? host.getInkivayaEditor() : null
+      const getObservedActiveHeading = options.getObservedActiveHeading
 
       // Run 2 warmup scroll frames before timing so cold-start layer promotion
       // and initial layout reads do not pollute steady-state minFps.
@@ -407,6 +497,20 @@ export const attachInkivaBenchHook = (
         if ((container.childElementCount ?? container.childNodes.length) === 0) {
           blankFrameCount += 1
         }
+        const expectedHeading = inkEditor
+          ? inkEditor.getActiveHeadingAtY(nextTop)
+          : null
+        if (getObservedActiveHeading) {
+          const observedHeading = getObservedActiveHeading(nextTop)
+          if (hasOutlineDrift(expectedHeading, observedHeading)) {
+            outlineDriftCount += 1
+          }
+        } else {
+          const observedHeading = readObservedHeadingFromDom(container, expectedHeading, host, nextTop)
+          if (observedHeading !== undefined && hasOutlineDrift(expectedHeading, observedHeading)) {
+            outlineDriftCount += 1
+          }
+        }
       }
 
       const minFps = fpsSamples.length > 0 ? Math.min(...fpsSamples) : 0
@@ -414,7 +518,7 @@ export const attachInkivaBenchHook = (
         fpsSamples,
         minFps,
         blankFrameCount,
-        outlineDriftCount: 0
+        outlineDriftCount
       }
     },
 

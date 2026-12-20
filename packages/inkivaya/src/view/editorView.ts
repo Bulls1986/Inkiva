@@ -2,6 +2,10 @@ import { PieceBTree } from '../core/buffer/pieceTree'
 import { sharedTextDecoder, sharedTextEncoder } from '../core/buffer/utf8'
 import { TransactionHistory } from '../core/history/transaction'
 import { BlockKind, type BlockIndexTree } from '../core/index/blockTree'
+import {
+  OutlineIndex,
+  type ActiveOutlineHeading
+} from '../core/index/outlineIndex'
 import { DEFAULT_INITIAL_SCAN_BYTES, LazyBlockScanner } from '../core/parser/blockScanner'
 import {
   FlatTokenSlabPool,
@@ -288,6 +292,7 @@ interface InternalTabState {
   tabId: string
   tree: PieceBTree
   scanner: LazyBlockScanner
+  outlineIndex: OutlineIndex
   history: TransactionHistory
   scrollTop: number
   disposed: boolean
@@ -409,22 +414,6 @@ function toPoolableKind(kind: BlockKind): PoolableBlockKind {
   }
 }
 
-function slugifyHeading(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^\p{L}\p{N}-]/gu, '')
-}
-
-function stripHeadingPrefix(raw: string): string {
-  let i = 0
-  while (i < raw.length && raw[i] === ' ') i++
-  while (i < raw.length && raw[i] === '#') i++
-  while (i < raw.length && (raw[i] === ' ' || raw[i] === '\t')) i++
-  return raw.slice(i).replace(/\r?\n$/, '')
-}
-
 function createColdHandle(state: InternalTabState): ColdTabHandle {
   const idxSnap = state.scanner.index.snapshot(
     state.tree.version,
@@ -476,6 +465,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _lastVirtualWindowAttr: string | null = null
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
+  private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
   private _deferredReflowPending = false
   private readonly _extensions: ExtensionRegistry
 
@@ -581,6 +571,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!this.patchMountedBlock(blockIndex)) {
       this.renderViewport()
     }
+    this.notifyOutlineAfterSingleBlock(tab, blockIndex)
     this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
     return {
       id: blk.id,
@@ -600,6 +591,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._selectionListeners.add(listener)
     return () => {
       this._selectionListeners.delete(listener)
+    }
+  }
+
+  onOutlineChange(listener: (entries: readonly TocEntry[]) => void): () => void {
+    this._outlineListeners.add(listener)
+    return () => {
+      this._outlineListeners.delete(listener)
     }
   }
 
@@ -1056,6 +1054,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       tabId,
       tree,
       scanner,
+      outlineIndex: new OutlineIndex(),
       history: new TransactionHistory({ defaultCoalesceWindowMs: DEFAULT_UNDO_COALESCE_MS }),
       scrollTop: 0,
       disposed: false,
@@ -1128,6 +1127,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     this._activeTab = nextState
     this.renderViewport()
+    if (this._outlineListeners.size > 0) {
+      this.notifyOutlineAfterRescan(nextState)
+    }
     if (nextState.selection) {
       this.syncEditContextFromSelection(nextState, nextState.selection)
     }
@@ -1206,7 +1208,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const trailingNl = rawSlice.endsWith('\r\n') ? '\r\n' : rawSlice.endsWith('\n') ? '\n' : ''
     const nextBytes = sharedTextEncoder.encode(newText + trailingNl)
     const oldByteLen = blk.byteEnd - blk.byteStart
-    const oldUtf16Len = blk.utf16End - blk.utf16Start
 
     this.invalidateActiveTokenCache(tab)
     tab.history.apply(tab.tree, {
@@ -1214,11 +1215,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       deleteLength: oldByteLen,
       insertBytes: nextBytes
     })
-    idx.applyEditDelta(blockIndex, nextBytes.byteLength - oldByteLen, (newText + trailingNl).length - oldUtf16Len)
-    tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
-
-    if (!this.patchMountedBlock(blockIndex)) {
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, {
+      byteOffset: blk.byteStart,
+      oldLength: oldByteLen,
+      newLength: nextBytes.byteLength
+    })
+    if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const updatedBlk = tab.scanner.index.getBlock(blockIndex)
+      tab.blockVersions.set(updatedBlk.id, (tab.blockVersions.get(updatedBlk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(blockIndex)) {
+        this.renderViewport()
+      }
+      this.notifyOutlineAfterSingleBlock(tab, blockIndex)
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab)
     }
     this.syncHighlightLayer()
     this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
@@ -1275,10 +1288,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
+      this.notifyOutlineAfterSingleBlock(tab, scanStats.startBlock)
     } else {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab)
     }
     this.syncHighlightLayer()
     if (tab.selection) {
@@ -1308,10 +1323,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
+      this.notifyOutlineAfterSingleBlock(tab, scanStats.startBlock)
     } else {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
+      this.notifyOutlineAfterRescan(tab)
     }
     this.syncHighlightLayer()
     if (tab.selection) {
@@ -1374,24 +1391,52 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   getTOC(): TocEntry[] {
+    return this.getOutlineSnapshot()
+  }
+
+  getOutlineSnapshot(): TocEntry[] {
     const tab = this._activeTab
     if (!tab) return []
     const idx = this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
-    const entries: TocEntry[] = []
-    for (let i = 0; i < idx.count; i++) {
-      const blk = idx.getBlock(i)
-      if (blk.kind === BlockKind.Heading) {
-        const raw = sharedTextDecoder.decode(tab.tree.readSlice(blk.byteStart, blk.byteEnd))
-        const content = stripHeadingPrefix(raw)
-        entries.push({
-          content,
-          lvl: blk.level,
-          slug: slugifyHeading(content),
-          blockIndex: i
-        })
+    tab.outlineIndex.ensureSynced(idx, tab.tree, tab.tree.version)
+    return tab.outlineIndex.getSnapshot()
+  }
+
+  getActiveHeadingAtY(y: number): ActiveOutlineHeading | null {
+    const tab = this._activeTab
+    if (!tab) return null
+    const idx = this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
+    tab.outlineIndex.ensureSynced(idx, tab.tree, tab.tree.version)
+    return tab.outlineIndex.findActiveHeadingAtY(idx, y)
+  }
+
+  private notifyOutlineAfterSingleBlock(tab: InternalTabState, blockIndex: number): void {
+    const changed = tab.outlineIndex.patchSingleBlock(
+      tab.scanner.index,
+      tab.tree,
+      blockIndex,
+      tab.tree.version
+    )
+    if (changed && this._outlineListeners.size > 0) {
+      this.emitOutlineChange(tab)
+    }
+  }
+
+  private notifyOutlineAfterRescan(tab: InternalTabState): void {
+    tab.outlineIndex.invalidate()
+    if (this._outlineListeners.size > 0) {
+      const idx = tab.scanner.index
+      if (tab.outlineIndex.rebuild(idx, tab.tree, tab.tree.version)) {
+        this.emitOutlineChange(tab)
       }
     }
-    return entries
+  }
+
+  private emitOutlineChange(tab: InternalTabState): void {
+    const snapshot = tab.outlineIndex.getSnapshot()
+    for (const listener of this._outlineListeners) {
+      listener(snapshot)
+    }
   }
 
   scrollTo(scrollTop: number): void {
@@ -2353,6 +2398,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._activeSearchHits = []
     this._contentListeners.clear()
     this._selectionListeners.clear()
+    this._outlineListeners.clear()
     this._container = null
     this._factory = null
     this._pool = null

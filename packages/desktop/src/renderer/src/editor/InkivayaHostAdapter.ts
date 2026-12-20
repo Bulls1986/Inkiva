@@ -1,4 +1,8 @@
-import type { ColdTabHandle as InkivayaColdTabHandle, InkivayaEditor } from '@inkiva/inkivaya'
+import type {
+  ActiveOutlineHeading,
+  ColdTabHandle as InkivayaColdTabHandle,
+  InkivayaEditor
+} from '@inkiva/inkivaya'
 import type {
   ColdTabHandle,
   EditorHostEvents,
@@ -283,7 +287,21 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   getTOC(): EditorTocItem[] {
     if (this.delegated) return this.delegated.getTOC()
-    return this.editor?.getTOC() ?? []
+    return this.getOutlineSnapshot()
+  }
+
+  getOutlineSnapshot(): EditorTocItem[] {
+    if (this.delegated) return this.delegated.getTOC()
+    return this.editor?.getOutlineSnapshot() ?? []
+  }
+
+  getActiveHeadingAtY(scrollTop: number): ActiveOutlineHeading | null {
+    return this.editor?.getActiveHeadingAtY(scrollTop) ?? null
+  }
+
+  onOutlineChange(listener: (entries: readonly EditorTocItem[]) => void): () => void {
+    if (!this.editor) return () => {}
+    return this.editor.onOutlineChange(listener)
   }
 
   setOptions(partial: Partial<EditorHostOptions>): void {

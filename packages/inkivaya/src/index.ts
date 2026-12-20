@@ -27,6 +27,13 @@ export {
   type BlockIndexSnapshot
 } from './core/index/blockTree'
 export {
+  OutlineIndex,
+  slugifyHeading,
+  stripHeadingPrefix,
+  type ActiveOutlineHeading,
+  type OutlineHeadingEntry
+} from './core/index/outlineIndex'
+export {
   LazyBlockScanner,
   DEFAULT_INITIAL_SCAN_BYTES,
   type ScanProgress,
