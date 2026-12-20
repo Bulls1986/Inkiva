@@ -58,3 +58,36 @@ test('packages/inkivaya remains zero-dependency, GPL-3.0, zero-innerHTML, and DO
     }
   }
 })
+
+test('packages/export-renderer stays headless, GPL-3.0, zero-innerHTML, and decoupled from @muyajs/core/vue/electron', () => {
+  const pkg = readJson('packages/export-renderer/package.json')
+  assert.equal(pkg.name, '@inkiva/export-renderer')
+  assert.equal(pkg.license, 'GPL-3.0')
+  assert.equal(pkg.private, true)
+  const deps = pkg.dependencies ?? {}
+  assert.deepEqual(Object.keys(deps), ['@inkiva/inkivaya'])
+  assert.equal(deps['@inkiva/inkivaya'], 'workspace:*')
+  assert.deepEqual(pkg.devDependencies ?? {}, {})
+
+  const srcDir = join(rootDir, 'packages/export-renderer/src')
+  const allFiles = collectTsFiles(srcDir)
+  assert.ok(allFiles.length > 0, 'packages/export-renderer/src must contain TypeScript sources')
+
+  const forbidden = [
+    /@muyajs\/core/,
+    /\bvue\b/i,
+    /\belectron\b/i,
+    /\bmarked\b/i,
+    /\bsnabbdom\b/i,
+    /\binnerHTML\b/,
+    /\bwindow\./,
+    /\bdocument\./,
+    /\bHTMLElement\b/
+  ]
+  for (const file of allFiles) {
+    const content = readFileSync(file, 'utf8')
+    for (const pattern of forbidden) {
+      assert.doesNotMatch(content, pattern, `Forbidden pattern ${pattern} found in ${file}`)
+    }
+  }
+})

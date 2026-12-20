@@ -150,6 +150,9 @@ importers:
       '@inkiva/doc-core':
         specifier: workspace:*
         version: link:../doc-core
+      '@inkiva/export-renderer':
+        specifier: workspace:*
+        version: link:../export-renderer
       '@inkiva/inkivaya':
         specifier: workspace:*
         version: link:../inkivaya
@@ -344,6 +347,12 @@ importers:
         version: 8.0.0
 
   packages/doc-core: {}
+
+  packages/export-renderer:
+    dependencies:
+      '@inkiva/inkivaya':
+        specifier: workspace:*
+        version: link:../inkivaya
 
   packages/inkivaya: {}
 

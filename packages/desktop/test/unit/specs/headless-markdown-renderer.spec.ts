@@ -39,9 +39,65 @@ const rendererSrc = path.join(repositoryRoot, 'packages/desktop/src/renderer/src
 afterEach(() => {
   resetHeadlessMarkdownRendererRegistry()
   delete process.env.INKIVA_KERNEL
+  delete process.env.INKIVA_EXPORT_RENDERER
 })
 
 describe('headless markdown export decoupling (MarkdownExportRendererPort)', () => {
+  it('defaults to @inkiva/export-renderer when INKIVA_KERNEL=inkivaya without any mock or Muya instance', async() => {
+    process.env.INKIVA_KERNEL = 'inkivaya'
+
+    const toc = getHtmlToc([
+      { lvl: 1, content: 'Getting Started' },
+      { lvl: 2, content: 'API' },
+      { lvl: 2, content: 'API' }
+    ], {})
+    const md = [
+      '# Getting Started',
+      '',
+      '[TOC]',
+      '',
+      '## API',
+      '',
+      '## **API**',
+      '',
+      '<!-- pagebreak -->',
+      '',
+      '![pic](./pic.png)',
+      '',
+      '[doc](./doc.pdf)',
+      '',
+      '<script>alert(1)</script>'
+    ].join('\n')
+
+    const html = await exportStyledHTML(undefined, md, {
+      title: 'Inkivaya Export',
+      dir: 'rtl',
+      toc,
+      printOptimization: true
+    })
+
+    expect(html).toContain('<html lang="en" dir="rtl">')
+    expect(html).toContain('<title>Inkivaya Export</title>')
+    expect(html).toContain('toc-container')
+    expect(html).toContain('id="api"')
+    expect(html).toContain('id="api-1"')
+    expect(html).toContain('href="#api-1"')
+    expect(html).toContain('class="mu-page-break"')
+    expect(html).toContain('data-page-break="true"')
+    expect(html).toContain('data-inkiva-page-break="true"')
+    expect(html).toContain('src="file:///docs/pic.png"')
+    expect(html).toContain('href="file:///docs/doc.pdf"')
+    expect(html).not.toContain('<script>')
+  })
+
+  it('supports opting into @inkiva/export-renderer via INKIVA_EXPORT_RENDERER=inkivaya even on muya kernel', async() => {
+    process.env.INKIVA_EXPORT_RENDERER = 'inkivaya'
+    const fragment = await getHeadlessMarkdownRenderer('muya').renderFragment('# Slide\n\n> [!TIP]\n> Fast!')
+    expect(fragment).toContain('<article class="markdown-body">')
+    expect(fragment).toContain('id="slide"')
+    expect(fragment).toContain('markdown-alert-tip')
+  })
+
   it('routes standalone export through registered inkivaya headless renderer without a Muya instance', async() => {
     const customRenderer: MarkdownExportRendererPort = {
       renderFragment: vi.fn(async(md: string) => `<article class="markdown-body"><p>${md}</p></article>`),
