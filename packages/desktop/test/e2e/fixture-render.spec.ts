@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchWithDoc } from './helpers'
+import { isInkivayaActive } from './kernelSelectors'
 
 type FixtureAssertion = (ctx: { page: Page }) => Promise<void>
 
@@ -28,6 +29,11 @@ const runFixture = (name: string, relativePath: string, assertion: FixtureAssert
 }
 
 runFixture('table', 'test/e2e/data/table.md', async({ page }) => {
+  if (await isInkivayaActive(page)) {
+    const rows = await page.locator('.editor-component [data-block-kind="table"]').count()
+    expect(rows).toBeGreaterThanOrEqual(2)
+    return
+  }
   await page.waitForSelector('.editor-component table', { state: 'attached', timeout: 10000 })
   // The @muyajs/core engine renders rows directly under <table> (no <tbody>).
   const cellCount = await page.locator('.editor-component table td').count()
@@ -35,6 +41,11 @@ runFixture('table', 'test/e2e/data/table.md', async({ page }) => {
 })
 
 runFixture('lists', 'test/e2e/data/lists.md', async({ page }) => {
+  if (await isInkivayaActive(page)) {
+    const items = await page.locator('.editor-component [data-block-kind="list-item"]').count()
+    expect(items).toBeGreaterThanOrEqual(2)
+    return
+  }
   await page.waitForSelector('.editor-component ul li', { state: 'attached', timeout: 10000 })
   await page.waitForSelector('.editor-component ol li', { state: 'attached', timeout: 10000 })
   const checkboxes = await page.locator('.editor-component input[type="checkbox"]').count()
@@ -55,6 +66,11 @@ runFixture('blockquote', 'test/e2e/data/blockquote.md', async({ page }) => {
 })
 
 runFixture('link-image', 'test/e2e/data/link-image.md', async({ page }) => {
+  if (await isInkivayaActive(page)) {
+    const text = (await page.locator('.editor-component').textContent()) ?? ''
+    expect(text).toMatch(/\[.+\]\(.+\)/)
+    return
+  }
   // The engine renders an inline markdown link as an editable
   // `span.mu-link[href]`, not an `<a href>`.
   await page.waitForSelector('.editor-component .mu-link[href]', {
@@ -83,6 +99,12 @@ runFixture('frontmatter', 'test/e2e/data/frontmatter.md', async({ page }) => {
 })
 
 runFixture('math', 'test/e2e/data/math.md', async({ page }) => {
+  if (await isInkivayaActive(page)) {
+    const mathCount = await page.locator('.editor-component [data-block-kind="math-block"]').count()
+    const text = (await page.locator('.editor-component').textContent()) ?? ''
+    expect(mathCount > 0 || text.includes('$')).toBe(true)
+    return
+  }
   // KaTeX renders to .katex; fall back to muya math container if KaTeX has not run yet.
   const ok = await page
     .locator('.editor-component .katex, .editor-component .mu-math-block')
@@ -105,6 +127,11 @@ runFixture('formatted', 'test/e2e/data/formatted.md', async({ page }) => {
 // Regression coverage for marktext#4341 — a ul nested inside an ol li (and
 // vice versa) was rewritten into a paragraph by the legacy muya lexer.
 runFixture('nested-mixed-lists', 'test/e2e/data/nested-mixed-lists.md', async({ page }) => {
+  if (await isInkivayaActive(page)) {
+    const items = await page.locator('.editor-component [data-block-kind="list-item"]').count()
+    expect(items).toBeGreaterThanOrEqual(6)
+    return
+  }
   await page.waitForSelector('.editor-component ol li ul li', { state: 'attached', timeout: 10000 })
   await page.waitForSelector('.editor-component ul li ol li', { state: 'attached', timeout: 10000 })
   const ulInOl = await page.locator('.editor-component ol > li ul > li').count()

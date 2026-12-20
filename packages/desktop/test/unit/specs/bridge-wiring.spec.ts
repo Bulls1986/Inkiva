@@ -513,4 +513,169 @@ describe('M3-Stream A-3: N-2 approved delete replay, LiveTabIpcRouter, and MainB
       await expect(lstat(lock.endpoint)).rejects.toThrow()
     }
   })
+
+  it('A-4: mirrors Live Tab staged proposals (executeWrite + streamFinish) into main StagingProposalStore and syncs accept/reject/stale status', async() => {
+    const workspace = await makeTempDir('inkiva-a4-mirror-')
+    const liveDoc = path.join(workspace, 'live.md')
+    await writeFile(liveDoc, '# Live\n\nOriginal text.\n', 'utf8')
+    const liveDocReal = await (await import('node:fs/promises')).realpath(liveDoc)
+
+    const wc = createMockWebContents(77)
+    const router = new LiveTabIpcRouter({
+      resolveTarget: (fileReal) => (fileReal === liveDocReal ? { windowId: 1, webContents: wc } : undefined),
+      readTimeoutMs: 200,
+      writeTimeoutMs: 200
+    })
+
+    const proposals = new StagingProposalStore()
+    const dispatcher = createDualStateDispatcher({
+      workspaceScope: new BridgeWorkspaceScope(() => [workspace]),
+      fileMutex: new PerFileMutex(),
+      proposals,
+      liveTabRouter: router
+    })
+
+    const baseFp = 'sha256:0000000000000000000000000000000000000000000000000000000000000001' as const
+
+    // 1. Live Tab executeWrite returns status='staged' with its own proposalId
+    const writePromise = dispatcher.executeWrite({
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: 'a4-write-1',
+      docPath: 'live.md',
+      actor: { kind: 'mcp-client', id: 'mcp-1' },
+      mode: 'apply',
+      baseDocRevision: 3,
+      baseDocFingerprint: baseFp,
+      op: {
+        kind: 'insert_after_heading',
+        headingPath: ['Live'],
+        headingFingerprint: baseFp,
+        position: 'end',
+        markdown: 'Live staged insert.'
+      }
+    })
+    await vi.waitFor(() => expect(wc.sent).toHaveLength(1))
+    const writeReq = wc.sent[0].payload as LiveTabIpcRequestPayload
+    router.handleResponse(77, {
+      requestId: writeReq.requestId,
+      ok: true,
+      result: {
+        requestId: 'a4-write-1',
+        status: 'staged',
+        docPath: 'live.md',
+        docRevision: 3,
+        docFingerprint: baseFp,
+        proposalId: 'prop_live_001',
+        degradedFromApply: true,
+        degradedReason: 'CURSOR_NEIGHBORHOOD'
+      }
+    })
+    const writeRes = await writePromise
+    expect(writeRes.status).toBe('staged')
+    expect(writeRes.proposalId).toBe('prop_live_001')
+
+    // Mirrored record MUST be visible via listProposals and preserve exact proposalId + metadata
+    const listed1 = await dispatcher.listProposals({ path: 'live.md' })
+    expect(listed1).toHaveLength(1)
+    expect(listed1[0].proposalId).toBe('prop_live_001')
+    expect(listed1[0].status).toBe('pending')
+    expect(listed1[0].degradedFromApply).toBe(true)
+    expect(listed1[0].degradedReason).toBe('CURSOR_NEIGHBORHOOD')
+    expect(listed1[0].actor).toEqual({ kind: 'mcp-client', id: 'mcp-1' })
+
+    // 2. Live Tab streamFinish returning staged also mirrors into main StagingProposalStore
+    const sStartPromise = dispatcher.streamStart?.({
+      streamSessionId: 'stream-a4-1',
+      docPath: 'live.md',
+      anchor: null,
+      actor: { kind: 'mcp-client', id: 'mcp-1' }
+    })
+    await vi.waitFor(() => expect(wc.sent).toHaveLength(2))
+    const sStartReq = wc.sent[1].payload as LiveTabIpcRequestPayload
+    router.handleResponse(77, { requestId: sStartReq.requestId, ok: true, result: undefined })
+    await sStartPromise
+
+    const sFinishPromise = dispatcher.streamFinish?.({
+      streamSessionId: 'stream-a4-1',
+      mode: 'stage',
+      envelope: {
+        protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+        requestId: 'a4-stream-1',
+        docPath: 'live.md',
+        actor: { kind: 'mcp-client', id: 'mcp-1' },
+        mode: 'stage',
+        baseDocRevision: 3,
+        baseDocFingerprint: baseFp,
+        op: {
+          kind: 'insert_blocks',
+          anchor: null,
+          position: 'after',
+          markdown: 'Streamed staged.'
+        }
+      }
+    })
+    await vi.waitFor(() => expect(wc.sent).toHaveLength(3))
+    const sFinishReq = wc.sent[2].payload as LiveTabIpcRequestPayload
+    router.handleResponse(77, {
+      requestId: sFinishReq.requestId,
+      ok: true,
+      result: {
+        requestId: 'a4-stream-1',
+        status: 'staged',
+        docPath: 'live.md',
+        docRevision: 3,
+        docFingerprint: baseFp,
+        proposalId: 'prop_stream_002'
+      }
+    })
+    const sFinishRes = await sFinishPromise
+    expect(sFinishRes?.proposalId).toBe('prop_stream_002')
+    expect(proposals.get('prop_stream_002')?.streamSessionId).toBe('stream-a4-1')
+    expect(await dispatcher.listProposals({ path: 'live.md' })).toHaveLength(2)
+
+    // 3. human-ui resolve_proposal(accept) syncs status to 'accepted'
+    const acceptPromise = dispatcher.executeWrite({
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: 'a4-accept-1',
+      docPath: 'live.md',
+      actor: { kind: 'human-ui', id: 'desktop-ui' },
+      mode: 'apply',
+      baseDocRevision: 3,
+      baseDocFingerprint: baseFp,
+      op: { kind: 'resolve_proposal', proposalId: 'prop_live_001', decision: 'accept' }
+    })
+    await vi.waitFor(() => expect(wc.sent).toHaveLength(4))
+    const accReq = wc.sent[3].payload as LiveTabIpcRequestPayload
+    router.handleResponse(77, {
+      requestId: accReq.requestId,
+      ok: true,
+      result: {
+        requestId: accReq.requestId,
+        status: 'applied',
+        docPath: 'live.md',
+        docRevision: 4,
+        docFingerprint: baseFp
+      }
+    })
+    const accRes = await acceptPromise
+    expect(accRes.status).toBe('applied')
+    expect(proposals.get('prop_live_001')?.status).toBe('accepted')
+
+    // 4. human-ui resolve_proposal(reject) syncs status to 'rejected' (and file untouched)
+    const rejRes = await dispatcher.executeWrite({
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: 'a4-reject-2',
+      docPath: 'live.md',
+      actor: { kind: 'human-ui', id: 'desktop-ui' },
+      mode: 'apply',
+      baseDocRevision: 4,
+      baseDocFingerprint: baseFp,
+      op: { kind: 'resolve_proposal', proposalId: 'prop_stream_002', decision: 'reject' }
+    })
+    expect(rejRes.status).toBe('rejected')
+    expect(proposals.get('prop_stream_002')?.status).toBe('rejected')
+    expect(await readFile(liveDoc, 'utf8')).toBe('# Live\n\nOriginal text.\n')
+
+    router.dispose()
+  })
 })
