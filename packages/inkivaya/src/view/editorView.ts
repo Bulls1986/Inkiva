@@ -43,6 +43,19 @@ import {
   type VirtualHighlightDriver,
   type VirtualHighlightLayer
 } from './highlightLayer'
+import { ExtensionRegistry } from '../plugins/extensionRegistry'
+import {
+  type BlockExtensionHook,
+  type CommandContext,
+  type EditorCommandSpec,
+  type ExtensionDisposer,
+  type ExtensionRegistryStats,
+  type HighlightDecorationProvider,
+  type InkivayaExtensionHost,
+  type KeymapBindingSpec,
+  type NodeViewInstance,
+  type NodeViewProvider
+} from '../plugins/types'
 import {
   ImeBridge,
   type DomEventTargetLike,
@@ -297,6 +310,9 @@ interface MountedSlotEntry {
   version: number
   scanEpoch: number
   text: string
+  nodeView?: NodeViewInstance
+  nodeViewProviderId?: string
+  nodeViewContainer?: DomElementLike
 }
 
 const DEFAULT_VIEWPORT_HEIGHT = 720
@@ -433,7 +449,7 @@ function createColdHandle(state: InternalTabState): ColdTabHandle {
  * cancelable `IdleTailScheduler`, edge-diff sliding window rendering,
  * Fenwick O(log N) viewport windowing, and pooled cold/hot tab switching.
  */
-export class InkivayaEditor {
+export class InkivayaEditor implements InkivayaExtensionHost {
   readonly kernel = 'inkivaya' as const
   readonly surface: IDocumentSurface
 
@@ -461,9 +477,27 @@ export class InkivayaEditor {
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
   private _deferredReflowPending = false
+  private readonly _extensions: ExtensionRegistry
 
   constructor(options?: InkivayaEditorOptions) {
     this._tailScheduler = new IdleTailScheduler(options?.tailScheduler)
+    this._extensions = new ExtensionRegistry({
+      onNodeViewAdded: (provider) => {
+        this.reconcileNodeViewsForKinds(provider.blockKinds)
+      },
+      onNodeViewRemoved: (provider) => {
+        this.unmountNodeViewsByProvider(provider.id)
+      },
+      onHighlightChanged: (removedName) => {
+        if (removedName) {
+          this._highlightLayer.clearPluginHighlight(removedName)
+        }
+        this.syncHighlightLayer()
+      },
+      onBlockExtensionAdded: () => {
+        this.redecorateMountedBlocks()
+      }
+    })
     this.surface = {
       revealBlock: (index, opts) => this.revealBlock(index, opts),
       getBlockOffset: (index) => this.getBlockOffset(index),
@@ -730,6 +764,86 @@ export class InkivayaEditor {
     return this._highlightLayer
   }
 
+  registerCommand(spec: EditorCommandSpec): ExtensionDisposer {
+    return this._extensions.registerCommand(spec)
+  }
+
+  registerKeymap(spec: KeymapBindingSpec): ExtensionDisposer {
+    return this._extensions.registerKeymap(spec)
+  }
+
+  registerNodeView(provider: NodeViewProvider): ExtensionDisposer {
+    return this._extensions.registerNodeView(provider)
+  }
+
+  registerHighlightProvider(provider: HighlightDecorationProvider): ExtensionDisposer {
+    return this._extensions.registerHighlightProvider(provider)
+  }
+
+  registerBlockExtension(hook: BlockExtensionHook): ExtensionDisposer {
+    return this._extensions.registerBlockExtension(hook)
+  }
+
+  executeCommand(commandId: string, args?: unknown): boolean {
+    return this._extensions.executeCommand(commandId, this.createCommandContext(), args)
+  }
+
+  dispatchCommand(commandId: string, args?: unknown): boolean {
+    return this.executeCommand(commandId, args)
+  }
+
+  getExtensionStats(): ExtensionRegistryStats {
+    return this._extensions.stats()
+  }
+
+  private createCommandContext(): CommandContext {
+    const tab = this._activeTab
+    return {
+      docVersion: tab?.tree.version ?? 0,
+      selection: tab?.selection ?? null,
+      replaceBlockText: (blockIndex, nextText) => this.replaceBlockText(blockIndex, nextText),
+      applyBytePatch: (patch) => this.applyBytePatchFromCommand(patch),
+      revealBlock: (index, opts) => this.revealBlock(index, opts)
+    }
+  }
+
+  private applyBytePatchFromCommand(patch: {
+    byteOffset: number
+    deleteLength: number
+    insertText: string
+    isolate?: boolean
+  }): void {
+    const tab = this._activeTab
+    if (!tab) return
+    const byteOffset = Math.max(0, Math.min(patch.byteOffset, tab.tree.byteLength))
+    const deleteLength = Math.max(0, Math.min(patch.deleteLength, tab.tree.byteLength - byteOffset))
+    const insertBytes = sharedTextEncoder.encode(patch.insertText)
+    const isStructural =
+      bytesContainNewline(insertBytes) ||
+      rangeContainsNewline(tab.tree, byteOffset, byteOffset + deleteLength)
+
+    const txRes = tab.history.apply(
+      tab.tree,
+      { byteOffset, deleteLength, insertBytes },
+      { isolate: patch.isolate ?? true }
+    )
+    this.invalidateActiveTokenCache(tab)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
+    if (!isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    this.syncHighlightLayer()
+    this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
+  }
+
   getSelection(): DocSelectionRange | null {
     return this._activeTab?.selection ?? null
   }
@@ -901,8 +1015,20 @@ export class InkivayaEditor {
         this._imeBridge.handleCompositionCancel()
         return true
       }
-      // Strictly isolate active IME composition from Undo/Redo/SelectAll shortcuts
+      // Strictly isolate active IME composition from plugin keymaps and Undo/Redo/SelectAll shortcuts
       return false
+    }
+
+    const tab = this._activeTab
+    const focusedBlockKind =
+      tab && tab.selection && tab.selection.focus.blockIndex < tab.scanner.index.count
+        ? tab.scanner.index.getBlock(tab.selection.focus.blockIndex).kind
+        : null
+    const matchedCommands = this._extensions.resolveKeymaps(ev, focusedBlockKind)
+    for (let i = 0; i < matchedCommands.length; i++) {
+      if (this.executeCommand(matchedCommands[i])) {
+        return true
+      }
     }
 
     const mod = Boolean(ev.metaKey || ev.ctrlKey)
@@ -1094,6 +1220,7 @@ export class InkivayaEditor {
     if (!this.patchMountedBlock(blockIndex)) {
       this.renderViewport()
     }
+    this.syncHighlightLayer()
     this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
   }
 
@@ -1114,6 +1241,17 @@ export class InkivayaEditor {
 
     this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex)
     const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    if (entry.nodeView) {
+      const updated = entry.nodeView.update({ blockIndex, rawText: nextText })
+      if (!updated) {
+        this.unmountEntryNodeView(entry)
+        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
+      }
+      entry.text = nextText
+      entry.version = tab.blockVersions.get(blk.id) ?? 0
+      entry.scanEpoch = tab.scanEpoch
+      return true
+    }
     patchPlainTextInPlace(entry.slot, entry.text, nextText, factory)
     entry.text = nextText
     entry.version = tab.blockVersions.get(blk.id) ?? 0
@@ -1785,6 +1923,37 @@ export class InkivayaEditor {
     } else {
       this._highlightLayer.clear('inkivaya-ime-preedit')
     }
+
+    const pluginProviders = this._extensions.getActiveHighlightProviders()
+    if (
+      pluginProviders.length > 0 ||
+      this._highlightLayer.getActivePluginHighlightNames().length > 0
+    ) {
+      let firstBlock = Infinity
+      let lastBlock = -1
+      for (const blockIndex of this._mountedByIndex.keys()) {
+        if (blockIndex < firstBlock) firstBlock = blockIndex
+        if (blockIndex > lastBlock) lastBlock = blockIndex
+      }
+      if (lastBlock >= firstBlock) {
+        this._highlightLayer.syncPluginDecorations(
+          pluginProviders,
+          firstBlock,
+          lastBlock,
+          this._mountedViewsCache,
+          (blockIndex) => {
+            const mounted = this._mountedByIndex.get(blockIndex)
+            if (mounted) return mounted.text
+            const idx = tab.scanner.index
+            if (blockIndex < 0 || blockIndex >= idx.count) return ''
+            const blk = idx.getBlock(blockIndex)
+            return this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+          }
+        )
+      } else {
+        this._highlightLayer.syncPluginDecorations([], 0, -1, this._mountedViewsCache, () => '')
+      }
+    }
   }
 
   private ensureFullIndexForNavigation(scanner: LazyBlockScanner, tree: PieceBTree): BlockIndexTree {
@@ -1849,6 +2018,158 @@ export class InkivayaEditor {
     } else {
       slot.rootEl.removeAttribute('data-heading-level')
     }
+    if (this._extensions.blockExtensionCount > 0) {
+      this._extensions.decorateBlockElement(slot.rootEl, blockIndex, kind)
+    }
+  }
+
+  private getLockedComposingIndex(): number {
+    const tab = this._activeTab
+    return this._imeBridge?.isComposing && tab?.selection ? tab.selection.focus.blockIndex : -1
+  }
+
+  private clearElementChildren(el: DomElementLike): void {
+    while (el.firstChild) {
+      el.removeChild(el.firstChild)
+    }
+  }
+
+  private unmountEntryNodeView(entry: MountedSlotEntry): void {
+    const nv = entry.nodeView
+    const nvContainer = entry.nodeViewContainer
+    if (!nv) return
+    entry.nodeView = undefined
+    entry.nodeViewProviderId = undefined
+    entry.nodeViewContainer = undefined
+    try {
+      nv.unmount()
+    } finally {
+      if (nvContainer) {
+        this.clearElementChildren(nvContainer)
+      }
+      this.clearElementChildren(entry.slot.rootEl)
+      entry.slot.textNodes.length = 0
+    }
+  }
+
+  private commitBlockTextById(blockId: number, hintIndex: number, nextText: string): void {
+    const tab = this._activeTab
+    if (!tab) return
+    const idx = tab.scanner.index
+    if (hintIndex >= 0 && hintIndex < idx.count && idx.getBlock(hintIndex).id === blockId) {
+      this.replaceBlockText(hintIndex, nextText)
+      return
+    }
+    for (let i = 0; i < idx.count; i++) {
+      if (idx.getBlock(i).id === blockId) {
+        this.replaceBlockText(i, nextText)
+        return
+      }
+    }
+  }
+
+  private tryMountNodeView(
+    factory: DomFactoryLike,
+    blockIndex: number,
+    blockId: number,
+    blockKind: BlockKind,
+    rawText: string
+  ): { providerId: string; instance: NodeViewInstance; container: DomElementLike } | null {
+    const providers = this._extensions.getNodeViewProviders(blockKind)
+    if (providers.length === 0) return null
+    for (let i = 0; i < providers.length; i++) {
+      const provider = providers[i]
+      const nvContainer = factory.createElement('div')
+      nvContainer.setAttribute('data-node-view-provider', provider.id)
+      const instance = provider.mount({
+        blockIndex,
+        blockId,
+        blockKind,
+        rawText,
+        container: nvContainer,
+        factory,
+        dispatchCommand: (commandId, args) => this.executeCommand(commandId, args),
+        commitBlockText: (nextText) => this.commitBlockTextById(blockId, blockIndex, nextText)
+      })
+      if (instance) {
+        return { providerId: provider.id, instance, container: nvContainer }
+      }
+    }
+    return null
+  }
+
+  private populateSlotContent(
+    entry: MountedSlotEntry,
+    factory: DomFactoryLike,
+    blockIndex: number,
+    blockId: number,
+    blockKind: BlockKind,
+    text: string
+  ): void {
+    const mounted = this.tryMountNodeView(factory, blockIndex, blockId, blockKind, text)
+    if (mounted) {
+      this.clearElementChildren(entry.slot.rootEl)
+      entry.slot.textNodes.length = 0
+      entry.slot.rootEl.appendChild(mounted.container)
+      entry.nodeView = mounted.instance
+      entry.nodeViewProviderId = mounted.providerId
+      entry.nodeViewContainer = mounted.container
+      return
+    }
+    patchPlainTextInPlace(entry.slot, entry.slot.rootEl.textContent ?? '', text, factory)
+  }
+
+  private reconcileNodeViewsForKinds(kinds: readonly BlockKind[]): void {
+    const tab = this._activeTab
+    const factory = this._factory
+    if (!tab || !factory || this._mountedByIndex.size === 0) return
+    const kindSet = new Set(kinds)
+    const locked = this.getLockedComposingIndex()
+    const idx = tab.scanner.index
+
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (blockIndex === locked || blockIndex < 0 || blockIndex >= idx.count) continue
+      const blk = idx.getBlock(blockIndex)
+      if (!kindSet.has(blk.kind)) continue
+      const providers = this._extensions.getNodeViewProviders(blk.kind)
+      const topProviderId = providers[0]?.id
+      if (entry.nodeView && entry.nodeViewProviderId === topProviderId) continue
+      const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+      if (entry.nodeView) {
+        this.unmountEntryNodeView(entry)
+      }
+      this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
+      entry.text = nextText
+    }
+  }
+
+  private unmountNodeViewsByProvider(providerId: string): void {
+    const tab = this._activeTab
+    const factory = this._factory
+    if (this._mountedByIndex.size === 0) return
+    const idx = tab?.scanner.index
+
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (entry.nodeViewProviderId !== providerId) continue
+      this.unmountEntryNodeView(entry)
+      if (tab && factory && idx && blockIndex >= 0 && blockIndex < idx.count) {
+        const blk = idx.getBlock(blockIndex)
+        const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
+        entry.text = nextText
+      }
+    }
+  }
+
+  private redecorateMountedBlocks(): void {
+    const tab = this._activeTab
+    if (!tab || this._mountedByIndex.size === 0) return
+    const idx = tab.scanner.index
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (blockIndex < 0 || blockIndex >= idx.count) continue
+      const blk = idx.getBlock(blockIndex)
+      this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex)
+    }
   }
 
   private updateVirtualWindowAttr(): void {
@@ -1862,8 +2183,9 @@ export class InkivayaEditor {
   }
 
   private clearMountedSlots(): void {
-    if (this._container) {
-      for (const entry of this._mountedByIndex.values()) {
+    for (const entry of this._mountedByIndex.values()) {
+      this.unmountEntryNodeView(entry)
+      if (this._container) {
         this._container.removeChild(entry.slot.rootEl)
       }
     }
@@ -1882,14 +2204,15 @@ export class InkivayaEditor {
     const slot = pool.acquire(kind, blk.id, blockIndex)
     this.applyBlockAttributes(slot, blk.kind, blk.level, blk.id, blockIndex)
     const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
-    patchPlainTextInPlace(slot, slot.rootEl.textContent ?? '', text, factory)
-    return {
+    const entry: MountedSlotEntry = {
       slot,
       blockId: blk.id,
       version: tab.blockVersions.get(blk.id) ?? 0,
       scanEpoch: tab.scanEpoch,
       text
     }
+    this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, text)
+    return entry
   }
 
   /**
@@ -1918,13 +2241,13 @@ export class InkivayaEditor {
 
     const first = Math.max(0, idx.findBlockAtY(tab.scrollTop) - this._overscan)
     const last = Math.min(total - 1, idx.findBlockAtY(tab.scrollTop + this._viewportHeight) + this._overscan)
-    const lockedComposingIndex =
-      this._imeBridge?.isComposing && tab.selection ? tab.selection.focus.blockIndex : -1
+    const lockedComposingIndex = this.getLockedComposingIndex()
 
     // 1. Evict out-of-window slots (NEVER evict the active composing block during IME)
     for (const [mountedIdx, entry] of this._mountedByIndex) {
       if (mountedIdx === lockedComposingIndex) continue
       if (mountedIdx < first || mountedIdx > last) {
+        this.unmountEntryNodeView(entry)
         container.removeChild(entry.slot.rootEl)
         pool.release(entry.slot)
         this._mountedByIndex.delete(mountedIdx)
@@ -1956,7 +2279,17 @@ export class InkivayaEditor {
         if (existing.slot.kind === expectedKind) {
           this.applyBlockAttributes(existing.slot, blk.kind, blk.level, blk.id, i)
           const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
-          if (existing.text !== nextText) {
+          if (existing.nodeView) {
+            const sameIdentity = existing.blockId === blk.id
+            const kept = sameIdentity
+              ? existing.nodeView.update({ blockIndex: i, rawText: nextText })
+              : false
+            if (!kept) {
+              this.unmountEntryNodeView(existing)
+              this.populateSlotContent(existing, factory, i, blk.id, blk.kind, nextText)
+            }
+            existing.text = nextText
+          } else if (existing.text !== nextText) {
             patchPlainTextInPlace(existing.slot, existing.text, nextText, factory)
             existing.text = nextText
           }
@@ -1966,6 +2299,7 @@ export class InkivayaEditor {
           continue
         }
         // Kind changed at this index (e.g. after undo/redo full rescan): swap slot in place
+        this.unmountEntryNodeView(existing)
         const replacement = this.acquireAndPopulateSlot(tab, pool, factory, i)
         container.insertBefore(replacement.slot.rootEl, existing.slot.rootEl)
         container.removeChild(existing.slot.rootEl)
@@ -2009,10 +2343,11 @@ export class InkivayaEditor {
     if (this._imeBridge?.isComposing) {
       this._imeBridge.handleCompositionCancel()
     }
+    this.clearMountedSlots()
     this._highlightLayer.clearAll()
+    this._extensions.clear()
     this.detachContainerBindings()
     this._imeBridge?.destroy()
-    this.clearMountedSlots()
     this._mountedViewsCache.clear()
     this._activeTab = null
     this._activeSearchHits = []

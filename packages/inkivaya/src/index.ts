@@ -142,6 +142,8 @@ export {
   createVirtualHighlightLayer,
   createDefaultHighlightDriver,
   ALL_HIGHLIGHT_NAMES,
+  PLUGIN_HIGHLIGHT_PREFIX,
+  assertPluginHighlightName,
   type InkivayaHighlightName,
   type StaticRangeInitLike,
   type StaticRangeLike,
@@ -152,6 +154,27 @@ export {
   type SearchHitBlockSpan,
   type VirtualHighlightLayer
 } from './view/highlightLayer'
+export {
+  ExtensionRegistry,
+  normalizeKeyBinding,
+  normalizeKeyEvent,
+  type ExtensionRegistryEvents,
+  type KeyEventLike
+} from './plugins/extensionRegistry'
+export {
+  type ExtensionDisposer,
+  type CommandContext,
+  type EditorCommandSpec,
+  type KeymapBindingSpec,
+  type NodeViewMountContext,
+  type NodeViewInstance,
+  type NodeViewProvider,
+  type HighlightDecorationRange,
+  type HighlightDecorationProvider,
+  type BlockExtensionHook,
+  type InkivayaExtensionHost,
+  type ExtensionRegistryStats
+} from './plugins/types'
 export {
   InkivayaEditor,
   IdleTailScheduler,
