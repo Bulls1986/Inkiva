@@ -305,6 +305,7 @@ interface InternalTabState {
   disposed: boolean
   scanEpoch: number
   blockVersions: Map<number, number>
+  calloutFoldOverrides: Map<number, boolean>
   selection: DocSelectionRange | null
   preedit: PreeditState | null
   activeComposition: ActiveEditContextComposition | null
@@ -436,15 +437,37 @@ function sanitizeSafeHref(raw: string): string | null {
   return null
 }
 
+function isValidFootnoteId(raw: string): boolean {
+  if (!raw || raw.length > 64) return false
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i)
+    if (
+      c <= 0x20 ||
+      c === 0x7f ||
+      c === 0x5b ||
+      c === 0x5d ||
+      c === 0x3c ||
+      c === 0x3e ||
+      c === 0x22 ||
+      c === 0x27 ||
+      c === 0x5c
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 function appendTextWithSafeLinks(
   target: DomElementLike,
   slot: DomBlockSlot,
   text: string,
   factory: DomFactoryLike
 ): boolean {
-  if (text.indexOf('](') === -1) return false
-  let pos = 0
-  let renderedLink = false
+  if (text.indexOf('](') === -1 && text.indexOf('[^') === -1) return false
+  let emitFrom = 0
+  let scanPos = 0
+  let rendered = false
   const appendPlain = (slice: string): void => {
     if (!slice) return
     const tn = slot.textNodes.pop()
@@ -455,12 +478,38 @@ function appendTextWithSafeLinks(
       target.appendChild(factory.createTextNode(slice))
     }
   }
-  while (pos < text.length) {
-    const openB = text.indexOf('[', pos)
+  while (scanPos < text.length) {
+    const openB = text.indexOf('[', scanPos)
     if (openB === -1) break
     if (openB > 0 && text.charCodeAt(openB - 1) === 0x5c) {
-      appendPlain(text.slice(pos, openB + 1))
-      pos = openB + 1
+      scanPos = openB + 1
+      continue
+    }
+    // Inline footnote reference: [^id]
+    if (openB + 2 < text.length && text.charCodeAt(openB + 1) === 0x5e) {
+      const closeB = text.indexOf(']', openB + 2)
+      if (closeB !== -1) {
+        const fnId = text.slice(openB + 2, closeB)
+        if (isValidFootnoteId(fnId)) {
+          appendPlain(text.slice(emitFrom, openB))
+          const sup = factory.createElement('sup')
+          sup.setAttribute('id', `noteref-${fnId}`)
+          sup.setAttribute('class', 'mu-inline-footnote-identifier')
+          sup.setAttribute('data-footnote-id', fnId)
+          sup.appendChild(factory.createTextNode(fnId))
+          target.appendChild(sup)
+          rendered = true
+          emitFrom = closeB + 1
+          scanPos = closeB + 1
+          continue
+        }
+      }
+      scanPos = openB + 1
+      continue
+    }
+    // Skip image syntax ![alt](url) so it does not render as !<a class="mu-link">
+    if (openB > 0 && text.charCodeAt(openB - 1) === 0x21) {
+      scanPos = openB + 1
       continue
     }
     const closeB = text.indexOf('](', openB + 1)
@@ -471,21 +520,21 @@ function appendTextWithSafeLinks(
     const rawHref = text.slice(closeB + 2, closeP)
     const safeHref = label.length > 0 && label.indexOf('[') === -1 ? sanitizeSafeHref(rawHref) : null
     if (!safeHref) {
-      appendPlain(text.slice(pos, closeP + 1))
-      pos = closeP + 1
+      scanPos = closeB + 2
       continue
     }
-    appendPlain(text.slice(pos, openB))
+    appendPlain(text.slice(emitFrom, openB))
     const a = factory.createElement('a')
     a.setAttribute('class', 'mu-link')
     a.setAttribute('href', safeHref)
     a.appendChild(factory.createTextNode(label))
     target.appendChild(a)
-    renderedLink = true
-    pos = closeP + 1
+    rendered = true
+    emitFrom = closeP + 1
+    scanPos = closeP + 1
   }
-  if (!renderedLink) return false
-  appendPlain(text.slice(pos))
+  if (!rendered) return false
+  appendPlain(text.slice(emitFrom))
   return true
 }
 
@@ -567,6 +616,198 @@ function isTaskCheckboxElement(el: Partial<DomElementLike>): boolean {
 const MAX_FENCED_GROUP_LINES = 256
 const MAX_LIST_GROUP_LINES = 256
 const MAX_TABLE_GROUP_LINES = 256
+const MAX_HTML_GROUP_LINES = 256
+const MAX_CALLOUT_GROUP_LINES = 256
+
+type CalloutKindSlug = 'note' | 'tip' | 'important' | 'warning' | 'caution'
+
+const CALLOUT_KIND_SET = new Set<CalloutKindSlug>(['note', 'tip', 'important', 'warning', 'caution'])
+
+const CALLOUT_DEFAULT_TITLES: Readonly<Record<CalloutKindSlug, string>> = {
+  note: 'Note',
+  tip: 'Tip',
+  important: 'Important',
+  warning: 'Warning',
+  caution: 'Caution'
+}
+
+interface ParsedCalloutHeader {
+  readonly kind: CalloutKindSlug
+  readonly title: string
+  readonly foldable: boolean
+  readonly defaultCollapsed: boolean
+}
+
+interface CalloutGroupSpan {
+  readonly startIndex: number
+  readonly endIndex: number
+  readonly header: ParsedCalloutHeader
+  readonly headerBlockId: number
+  readonly bodyLines: Array<{ blockIndex: number; blockId: number; content: string }>
+}
+
+interface HtmlGroupSpan {
+  readonly startIndex: number
+  readonly endIndex: number
+  readonly blockId: number
+  readonly rawText: string
+}
+
+interface ParsedFootnoteDef {
+  readonly id: string
+  readonly body: string
+}
+
+function parseCalloutHeaderLine(text: string): ParsedCalloutHeader | null {
+  let i = 0
+  while (i < text.length && (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09)) i++
+  if (i >= text.length || text.charCodeAt(i) !== 0x3e) return null
+  i++
+  while (i < text.length && (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09)) i++
+  if (i + 3 >= text.length || text.charCodeAt(i) !== 0x5b || text.charCodeAt(i + 1) !== 0x21) return null
+  const close = text.indexOf(']', i + 2)
+  if (close === -1 || close - (i + 2) > 12) return null
+  const slug = text.slice(i + 2, close).toLowerCase() as CalloutKindSlug
+  if (!CALLOUT_KIND_SET.has(slug)) return null
+  let next = close + 1
+  let foldable = false
+  let defaultCollapsed = false
+  if (next < text.length) {
+    const marker = text.charCodeAt(next)
+    if (marker === 0x2b || marker === 0x2d) {
+      foldable = true
+      defaultCollapsed = marker === 0x2d
+      next++
+    }
+  }
+  const rest = text.slice(next).trim()
+  return {
+    kind: slug,
+    title: rest || CALLOUT_DEFAULT_TITLES[slug],
+    foldable,
+    defaultCollapsed
+  }
+}
+
+function parseFootnoteDefLine(text: string): ParsedFootnoteDef | null {
+  let i = 0
+  while (i < text.length && (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09)) i++
+  if (i + 4 >= text.length || text.charCodeAt(i) !== 0x5b || text.charCodeAt(i + 1) !== 0x5e) return null
+  const close = text.indexOf(']', i + 2)
+  if (close === -1 || close + 1 >= text.length || text.charCodeAt(close + 1) !== 0x3a) return null
+  const id = text.slice(i + 2, close)
+  if (!isValidFootnoteId(id)) return null
+  let bodyStart = close + 2
+  while (bodyStart < text.length && (text.charCodeAt(bodyStart) === 0x20 || text.charCodeAt(bodyStart) === 0x09)) {
+    bodyStart++
+  }
+  return { id, body: text.slice(bodyStart) }
+}
+
+function findFirstFootnoteRefInText(text: string, targetIdLower: string): number {
+  let i = 0
+  while (i < text.length) {
+    const c = text.charCodeAt(i)
+    if (c === 0x5c && i + 1 < text.length) {
+      i += 2
+      continue
+    }
+    if (c === 0x60) {
+      let run = 0
+      while (i + run < text.length && text.charCodeAt(i + run) === 0x60) run++
+      let k = i + run
+      let foundClose = false
+      while (k < text.length) {
+        if (text.charCodeAt(k) === 0x60) {
+          let closeRun = 0
+          while (k + closeRun < text.length && text.charCodeAt(k + closeRun) === 0x60) closeRun++
+          if (closeRun === run) {
+            i = k + closeRun
+            foundClose = true
+            break
+          }
+          k += closeRun
+          continue
+        }
+        k++
+      }
+      if (!foundClose) i += run
+      continue
+    }
+    if (c === 0x5b && i + 2 < text.length && text.charCodeAt(i + 1) === 0x5e) {
+      const close = text.indexOf(']', i + 2)
+      if (close !== -1) {
+        const fnId = text.slice(i + 2, close)
+        if (isValidFootnoteId(fnId) && fnId.toLowerCase() === targetIdLower) {
+          return i
+        }
+        i = close + 1
+        continue
+      }
+    }
+    i++
+  }
+  return -1
+}
+
+function createAlertIconSvg(kind: CalloutKindSlug, factory: DomFactoryLike): DomElementLike {
+  const SVG_NS = 'http://www.w3.org/2000/svg'
+  const make = (tag: string): DomElementLike =>
+    factory.createElementNS ? factory.createElementNS(SVG_NS, tag) : factory.createElement(tag)
+  const svg = make('svg')
+  svg.setAttribute('class', 'markdown-alert-icon')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('width', '16')
+  svg.setAttribute('height', '16')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '1.6')
+  svg.setAttribute('aria-hidden', 'true')
+
+  const appendPath = (d: string, extra?: ReadonlyArray<readonly [string, string]>): void => {
+    const p = make('path')
+    p.setAttribute('d', d)
+    if (extra) {
+      for (const [k, v] of extra) p.setAttribute(k, v)
+    }
+    svg.appendChild(p)
+  }
+
+  switch (kind) {
+    case 'note': {
+      const circle = make('circle')
+      circle.setAttribute('cx', '8')
+      circle.setAttribute('cy', '8')
+      circle.setAttribute('r', '6')
+      svg.appendChild(circle)
+      appendPath('M8 7.2v3.6M8 5.2h.01', [['stroke-linecap', 'round']])
+      break
+    }
+    case 'tip':
+      appendPath(
+        'M6 12.5h4M6.5 14h3M8 2a4 4 0 0 0-2.2 7.3c.5.4.7.9.7 1.4v.3h3v-.3c0-.5.2-1 .7-1.4A4 4 0 0 0 8 2Z',
+        [['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]
+      )
+      break
+    case 'important':
+      appendPath('M2.5 3.5h11v7.5H6l-3.5 2.5v-10Z', [['stroke-linejoin', 'round']])
+      appendPath('M8 5.8v2.6M8 9.8h.01', [['stroke-linecap', 'round']])
+      break
+    case 'warning':
+      appendPath('M8 2.2 14.2 13H1.8L8 2.2Z', [['stroke-linejoin', 'round']])
+      appendPath('M8 6.2v3.3M8 11.4h.01', [['stroke-linecap', 'round']])
+      break
+    case 'caution': {
+      const poly = make('polygon')
+      poly.setAttribute('points', '5.3,2 10.7,2 14,5.3 14,10.7 10.7,14 5.3,14 2,10.7 2,5.3')
+      poly.setAttribute('stroke-linejoin', 'round')
+      svg.appendChild(poly)
+      appendPath('M8 5.5v3.2M8 10.7h.01', [['stroke-linecap', 'round']])
+      break
+    }
+  }
+  return svg
+}
 
 interface TableGroupSpan {
   readonly startIndex: number
@@ -718,6 +959,23 @@ function clearStructuredBlockAttributes(el: DomElementLike): void {
   if (el.getAttribute('data-list-group-end') !== null) {
     el.removeAttribute('data-list-group-end')
   }
+  if (el.getAttribute('data-html-group-end') !== null) {
+    el.removeAttribute('data-html-group-end')
+  }
+  if (el.getAttribute('data-callout-group-end') !== null) {
+    el.removeAttribute('data-callout-group-end')
+  }
+  if (el.getAttribute('data-callout-fold') !== null) {
+    el.removeAttribute('data-callout-fold')
+  }
+  if (el.getAttribute('data-footnote-id') !== null) {
+    el.removeAttribute('data-footnote-id')
+  }
+  updateClassToken(el, 'mu-html-block', false)
+  updateClassToken(el, 'mu-footnote', false)
+  updateClassToken(el, 'mu-alert', false)
+  updateClassToken(el, 'mu-callout', false)
+  updateClassToken(el, 'mu-callout-collapsed', false)
 }
 
 const AUTO_PAIR_BRACKETS: Readonly<Record<string, string>> = {
@@ -1046,6 +1304,12 @@ function toPoolableKind(kind: BlockKind): PoolableBlockKind {
       return 'thematic-break'
     case BlockKind.MathBlock:
       return 'math-block'
+    case BlockKind.HtmlBlock:
+      return 'html-block'
+    case BlockKind.FootnoteDef:
+      return 'footnote'
+    case BlockKind.Callout:
+      return 'blockquote'
     default:
       return 'paragraph'
   }
@@ -2006,11 +2270,25 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       | undefined
     let isCheckboxClick = false
     let isCodeBodyClick = false
+    let calloutToggleEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
+    let footnoteBacklinkId: string | null = null
     let codeBodyEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
     let matchedBlockIndex: number | null = null
     while (target && target !== container) {
       if (!isCheckboxClick && isTaskCheckboxElement(target)) {
         isCheckboxClick = true
+      }
+      if (!calloutToggleEl && typeof target.getAttribute === 'function') {
+        const cls = target.getAttribute('class') ?? ''
+        if (cls.split(/\s+/).includes('mu-callout-toggle')) {
+          calloutToggleEl = target
+        }
+      }
+      if (!footnoteBacklinkId && typeof target.getAttribute === 'function') {
+        const fnBack = target.getAttribute('data-footnote-backlink')
+        if (fnBack) {
+          footnoteBacklinkId = fnBack
+        }
       }
       if (!isCodeBodyClick && typeof target.getAttribute === 'function') {
         const cls = target.getAttribute('class') ?? ''
@@ -2033,6 +2311,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
       target = (target.parentElement as (Partial<DomElementLike> & { parentElement?: unknown }) | null) ?? null
+    }
+
+    if (calloutToggleEl && matchedBlockIndex !== null) {
+      this.toggleCalloutFold(matchedBlockIndex, calloutToggleEl as DomElementLike)
+      return
+    }
+
+    if (footnoteBacklinkId) {
+      this.jumpToFootnoteReference(footnoteBacklinkId)
+      return
     }
 
     if (isCheckboxClick && matchedBlockIndex !== null) {
@@ -2441,6 +2729,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       disposed: false,
       scanEpoch: 0,
       blockVersions: new Map(),
+      calloutFoldOverrides: new Map(),
       selection: makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 }, 'trailing'),
       preedit: null,
       activeComposition: null,
@@ -3219,6 +3508,275 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     entry.text = nextText
   }
 
+  private toggleCalloutFold(blockIndex: number, toggleBtn: DomElementLike): void {
+    const tab = this._activeTab
+    if (!tab) return
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return
+    const blk = idx.getBlock(blockIndex)
+    if (blk.kind !== BlockKind.Callout) return
+    const header = parseCalloutHeaderLine(this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd))
+    if (!header || !header.foldable) return
+    const prevCollapsed = tab.calloutFoldOverrides.get(blk.id) ?? header.defaultCollapsed
+    const nextCollapsed = !prevCollapsed
+    tab.calloutFoldOverrides.set(blk.id, nextCollapsed)
+    const entry = this._mountedByIndex.get(blockIndex)
+    if (entry?.groupEl) {
+      updateClassToken(entry.groupEl, 'mu-callout-collapsed', nextCollapsed)
+      for (let i = 0; i < entry.groupEl.childNodes.length; i++) {
+        const ch = entry.groupEl.childNodes[i]
+        if ('replaceData' in ch) continue
+        if (ch.getAttribute('class')?.split(/\s+/).includes('mu-alert-header')) continue
+        const styled = ch as DomElementLike & { style?: { display?: string } }
+        if (styled.style) {
+          styled.style.display = nextCollapsed ? 'none' : ''
+        }
+      }
+    }
+    toggleBtn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true')
+  }
+
+  private jumpToFootnoteReference(footnoteId: string): void {
+    const tab = this._activeTab
+    if (!tab || !footnoteId) return
+    const idx = this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
+    const targetLower = footnoteId.toLowerCase()
+    for (let i = 0; i < idx.count; i++) {
+      const b = idx.getBlock(i)
+      if (
+        b.kind === BlockKind.Code ||
+        b.kind === BlockKind.MathBlock ||
+        b.kind === BlockKind.Frontmatter ||
+        b.kind === BlockKind.HtmlBlock ||
+        b.kind === BlockKind.FootnoteDef ||
+        b.kind === BlockKind.Blank ||
+        b.kind === BlockKind.ThematicBreak
+      ) {
+        continue
+      }
+      const lineText = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)
+      if (lineText.indexOf('[^') === -1) continue
+      const hitOffset = findFirstFootnoteRefInText(lineText, targetLower)
+      if (hitOffset >= 0) {
+        this.revealBlock(i, { viewportOffset: 120 })
+        this.setSelection(makeCollapsedSelection({ blockIndex: i, utf16Offset: hitOffset }, 'trailing'))
+        return
+      }
+    }
+  }
+
+  private resolveHtmlGroupSpan(tab: InternalTabState, startIndex: number): HtmlGroupSpan | null {
+    const idx = tab.scanner.index
+    const total = idx.count
+    if (startIndex < 0 || startIndex >= total) return null
+    const first = idx.getBlock(startIndex)
+    if (first.kind !== BlockKind.HtmlBlock) return null
+    if (startIndex > 0 && idx.getBlock(startIndex - 1).kind === BlockKind.HtmlBlock) return null
+    const lines: string[] = [this.readBlockDisplayText(tab, first.byteStart, first.byteEnd)]
+    let endIndex = startIndex
+    const limit = Math.min(total - 1, startIndex + MAX_HTML_GROUP_LINES - 1)
+    for (let j = startIndex + 1; j <= limit; j++) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.HtmlBlock) break
+      lines.push(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
+      endIndex = j
+    }
+    return {
+      startIndex,
+      endIndex,
+      blockId: first.id,
+      rawText: lines.join('\n')
+    }
+  }
+
+  private findOwningHtmlGroupStart(tab: InternalTabState, blockIndex: number): number {
+    const idx = tab.scanner.index
+    if (blockIndex <= 0 || blockIndex >= idx.count) return -1
+    if (idx.getBlock(blockIndex).kind !== BlockKind.HtmlBlock) return -1
+    const floor = Math.max(0, blockIndex - MAX_HTML_GROUP_LINES + 1)
+    let start = blockIndex
+    for (let j = blockIndex - 1; j >= floor; j--) {
+      if (idx.getBlock(j).kind !== BlockKind.HtmlBlock) break
+      start = j
+    }
+    return start < blockIndex ? start : -1
+  }
+
+  private buildHtmlGroupElement(
+    slot: DomBlockSlot,
+    span: HtmlGroupSpan,
+    factory: DomFactoryLike
+  ): DomElementLike {
+    const figure = factory.createElement('figure')
+    figure.setAttribute('class', 'mu-html-block')
+    figure.setAttribute('data-block-id', String(span.blockId))
+    figure.setAttribute('data-block-index', String(span.startIndex))
+    figure.setAttribute('data-block-kind', 'html-block')
+    figure.setAttribute('data-html-group-end', String(span.endIndex))
+    const preview = factory.createElement('div')
+    preview.setAttribute('class', 'mu-html-preview')
+    const pre = factory.createElement('pre')
+    const code = factory.createElement('code')
+    // Strictly pure DOM text node: no raw HTML parsing or script execution
+    code.appendChild(factory.createTextNode(span.rawText))
+    pre.appendChild(code)
+    preview.appendChild(pre)
+    figure.appendChild(preview)
+    void slot
+    return figure
+  }
+
+  private resolveCalloutGroupSpan(tab: InternalTabState, startIndex: number): CalloutGroupSpan | null {
+    const idx = tab.scanner.index
+    const total = idx.count
+    if (startIndex < 0 || startIndex >= total) return null
+    const first = idx.getBlock(startIndex)
+    if (first.kind !== BlockKind.Callout) return null
+    const header = parseCalloutHeaderLine(this.readBlockDisplayText(tab, first.byteStart, first.byteEnd))
+    if (!header) return null
+    const bodyLines: CalloutGroupSpan['bodyLines'] = []
+    let endIndex = startIndex
+    const limit = Math.min(total - 1, startIndex + MAX_CALLOUT_GROUP_LINES - 1)
+    for (let j = startIndex + 1; j <= limit; j++) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.BlockQuote) break
+      const rawLine = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)
+      const quoted = parseBlockQuoteLine(rawLine)
+      bodyLines.push({
+        blockIndex: j,
+        blockId: b.id,
+        content: quoted ? quoted.content : rawLine
+      })
+      endIndex = j
+    }
+    return {
+      startIndex,
+      endIndex,
+      header,
+      headerBlockId: first.id,
+      bodyLines
+    }
+  }
+
+  private findOwningCalloutGroupStart(tab: InternalTabState, blockIndex: number): number {
+    const idx = tab.scanner.index
+    if (blockIndex <= 0 || blockIndex >= idx.count) return -1
+    if (idx.getBlock(blockIndex).kind !== BlockKind.BlockQuote) return -1
+    const floor = Math.max(0, blockIndex - MAX_CALLOUT_GROUP_LINES + 1)
+    for (let j = blockIndex - 1; j >= floor; j--) {
+      const k = idx.getBlock(j).kind
+      if (k === BlockKind.Callout) return j
+      if (k !== BlockKind.BlockQuote) return -1
+    }
+    return -1
+  }
+
+  private buildCalloutGroupElement(
+    tab: InternalTabState,
+    slot: DomBlockSlot,
+    span: CalloutGroupSpan,
+    factory: DomFactoryLike
+  ): DomElementLike {
+    const bq = factory.createElement('blockquote')
+    const classes = ['mu-alert', `mu-alert-${span.header.kind}`]
+    const collapsed = span.header.foldable
+      ? (tab.calloutFoldOverrides.get(span.headerBlockId) ?? span.header.defaultCollapsed)
+      : false
+    if (span.header.foldable) {
+      classes.push('mu-callout')
+      if (collapsed) classes.push('mu-callout-collapsed')
+      // Keep source fold attribute intact so selectors matching [data-callout-fold="collapsed"] stay valid across toggles
+      bq.setAttribute('data-callout-fold', span.header.defaultCollapsed ? 'collapsed' : 'expanded')
+    }
+    bq.setAttribute('class', classes.join(' '))
+    bq.setAttribute('data-block-id', String(span.headerBlockId))
+    bq.setAttribute('data-block-index', String(span.startIndex))
+    bq.setAttribute('data-block-kind', 'blockquote')
+    bq.setAttribute('data-callout-group-end', String(span.endIndex))
+
+    const headerEl = factory.createElement('div')
+    headerEl.setAttribute('class', 'mu-alert-header')
+    headerEl.setAttribute('contenteditable', 'false')
+
+    const titleWrap = factory.createElement('span')
+    titleWrap.setAttribute('class', 'mu-alert-title')
+    const iconWrap = factory.createElement('span')
+    iconWrap.setAttribute('class', 'mu-alert-icon')
+    iconWrap.appendChild(createAlertIconSvg(span.header.kind, factory))
+    titleWrap.appendChild(iconWrap)
+    const titleText = factory.createElement('span')
+    titleText.setAttribute('class', 'mu-alert-title-text')
+    titleText.appendChild(factory.createTextNode(span.header.title))
+    titleWrap.appendChild(titleText)
+    headerEl.appendChild(titleWrap)
+
+    if (span.header.foldable) {
+      const toggleBtn = factory.createElement('button')
+      toggleBtn.setAttribute('type', 'button')
+      toggleBtn.setAttribute('class', 'mu-callout-toggle')
+      toggleBtn.setAttribute('aria-label', 'Toggle callout')
+      toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+      toggleBtn.appendChild(factory.createTextNode('▾'))
+      headerEl.appendChild(toggleBtn)
+    }
+    bq.appendChild(headerEl)
+
+    for (let i = 0; i < span.bodyLines.length; i++) {
+      const line = span.bodyLines[i]
+      const p = factory.createElement('p')
+      p.setAttribute('class', 'mu-paragraph')
+      p.setAttribute('data-block-id', String(line.blockId))
+      p.setAttribute('data-block-index', String(line.blockIndex))
+      p.setAttribute('data-block-kind', 'blockquote')
+      if (collapsed) {
+        const styled = p as DomElementLike & { style?: { display?: string } }
+        if (styled.style) {
+          styled.style.display = 'none'
+        }
+      }
+      const contentSpan = factory.createElement('span')
+      contentSpan.setAttribute('class', 'mu-paragraph-content')
+      this.appendInlineOrPlainText(contentSpan, slot, line.content, factory)
+      p.appendChild(contentSpan)
+      bq.appendChild(p)
+    }
+    return bq
+  }
+
+  private renderFootnoteDefContent(
+    slot: DomBlockSlot,
+    parsed: ParsedFootnoteDef,
+    factory: DomFactoryLike
+  ): void {
+    const root = slot.rootEl
+    clearCodeDomChildren(root)
+    clearStructuredBlockAttributes(root)
+    slot.textNodes.length = 0
+    updateClassToken(root, 'mu-footnote', true)
+    root.setAttribute('data-footnote-id', parsed.id)
+
+    const inputEl = factory.createElement('span')
+    inputEl.setAttribute('class', 'mu-footnote-input')
+    inputEl.appendChild(factory.createTextNode(parsed.id))
+    root.appendChild(inputEl)
+
+    const p = factory.createElement('p')
+    p.setAttribute('class', 'mu-paragraph')
+    const contentSpan = factory.createElement('span')
+    contentSpan.setAttribute('class', 'mu-paragraph-content')
+    this.appendInlineOrPlainText(contentSpan, slot, parsed.body, factory)
+    p.appendChild(contentSpan)
+    root.appendChild(p)
+
+    const backlink = factory.createElement('i')
+    backlink.setAttribute('class', 'mu-footnote-backlink')
+    backlink.setAttribute('data-footnote-backlink', parsed.id)
+    backlink.setAttribute('role', 'button')
+    backlink.setAttribute('aria-label', 'Jump to footnote reference')
+    backlink.appendChild(factory.createTextNode('↩︎'))
+    root.appendChild(backlink)
+  }
+
   private renderBlockQuoteContent(
     slot: DomBlockSlot,
     quoted: ParsedQuoteLine,
@@ -3316,9 +3874,69 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
       }
+      if (blk.kind === BlockKind.HtmlBlock) {
+        const startIdx = this.findOwningHtmlGroupStart(tab, blockIndex)
+        if (startIdx >= 0) {
+          const startEntry = this._mountedByIndex.get(startIdx)
+          if (startEntry && startEntry.groupEl && this._container) {
+            const span = this.resolveHtmlGroupSpan(tab, startIdx)
+            if (span) {
+              const nextGroup = this.buildHtmlGroupElement(startEntry.slot, span, factory)
+              this._container.insertBefore(nextGroup, startEntry.groupEl)
+              this._container.removeChild(startEntry.groupEl)
+              startEntry.groupEl = nextGroup
+              return true
+            }
+          }
+        }
+      }
+      if (blk.kind === BlockKind.BlockQuote) {
+        const startIdx = this.findOwningCalloutGroupStart(tab, blockIndex)
+        if (startIdx >= 0) {
+          const startEntry = this._mountedByIndex.get(startIdx)
+          if (startEntry && startEntry.groupEl && this._container) {
+            const span = this.resolveCalloutGroupSpan(tab, startIdx)
+            if (span) {
+              const nextGroup = this.buildCalloutGroupElement(tab, startEntry.slot, span, factory)
+              this._container.insertBefore(nextGroup, startEntry.groupEl)
+              this._container.removeChild(startEntry.groupEl)
+              startEntry.groupEl = nextGroup
+              return true
+            }
+          }
+        }
+      }
       return false
     }
     if (entry.blockId !== blk.id) return false
+
+    if (entry.groupEl && this._container && blk.kind === BlockKind.HtmlBlock) {
+      const span = this.resolveHtmlGroupSpan(tab, blockIndex)
+      if (span) {
+        const nextGroup = this.buildHtmlGroupElement(entry.slot, span, factory)
+        this._container.insertBefore(nextGroup, entry.groupEl)
+        this._container.removeChild(entry.groupEl)
+        entry.groupEl = nextGroup
+        entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
+    }
+
+    if (entry.groupEl && this._container && blk.kind === BlockKind.Callout) {
+      const span = this.resolveCalloutGroupSpan(tab, blockIndex)
+      if (span) {
+        const nextGroup = this.buildCalloutGroupElement(tab, entry.slot, span, factory)
+        this._container.insertBefore(nextGroup, entry.groupEl)
+        this._container.removeChild(entry.groupEl)
+        entry.groupEl = nextGroup
+        entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
+    }
 
     if (entry.groupEl && this._container && blk.kind === BlockKind.Table) {
       const span = this.resolveTableGroupSpan(tab, blockIndex)
@@ -4677,6 +5295,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return
       }
     }
+    if (blockKind === BlockKind.FootnoteDef) {
+      const parsedFn = parseFootnoteDefLine(nextText)
+      if (parsedFn) {
+        this.renderFootnoteDefContent(slot, parsedFn, factory)
+        return
+      }
+    }
     if (
       slot.rootEl.getAttribute('data-fenced-end') !== null ||
       slot.rootEl.getAttribute('data-code-lang') !== null
@@ -4684,7 +5309,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       clearFencedCodeAttributes(slot.rootEl)
       clearCodeDomChildren(slot.rootEl)
     }
-    if (slot.rootEl.getAttribute('data-quote-depth') !== null) {
+    if (
+      slot.rootEl.getAttribute('data-quote-depth') !== null ||
+      slot.rootEl.getAttribute('data-footnote-id') !== null ||
+      slot.rootEl.getAttribute('data-html-group-end') !== null ||
+      slot.rootEl.getAttribute('data-callout-group-end') !== null
+    ) {
       clearStructuredBlockAttributes(slot.rootEl)
       clearCodeDomChildren(slot.rootEl)
     }
@@ -4702,7 +5332,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     if (!hasSemanticTag) {
-      if (nextText.indexOf('](') !== -1) {
+      if (nextText.indexOf('](') !== -1 || nextText.indexOf('[^') !== -1) {
         const root = slot.rootEl
         while (root.firstChild) {
           const child = root.firstChild
@@ -4960,6 +5590,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return entry
       }
     }
+    if (blk.kind === BlockKind.HtmlBlock && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
+      const span = this.resolveHtmlGroupSpan(tab, blockIndex)
+      if (span) {
+        entry.groupEl = this.buildHtmlGroupElement(slot, span, factory)
+        return entry
+      }
+    }
+    if (blk.kind === BlockKind.Callout && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
+      const span = this.resolveCalloutGroupSpan(tab, blockIndex)
+      if (span) {
+        entry.groupEl = this.buildCalloutGroupElement(tab, slot, span, factory)
+        return entry
+      }
+    }
     if (blk.kind === BlockKind.Heading && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
       const headingLevel = Math.min(6, Math.max(1, Math.trunc(blk.level) || 1))
       if (headingLevel > 1) {
@@ -5015,6 +5659,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (tableStart >= 0) {
         first = tableStart
       }
+    } else if (idx.getBlock(first).kind === BlockKind.HtmlBlock) {
+      const htmlStart = this.findOwningHtmlGroupStart(tab, first)
+      if (htmlStart >= 0) {
+        first = htmlStart
+      }
+    } else if (idx.getBlock(first).kind === BlockKind.BlockQuote) {
+      const calloutStart = this.findOwningCalloutGroupStart(tab, first)
+      if (calloutStart >= 0) {
+        first = calloutStart
+      }
     }
     let suppressedCodeLines: Set<number> | null = null
     for (let i = first; i <= last; i++) {
@@ -5050,6 +5704,28 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._extensions.getNodeViewProviders(b.kind).length === 0
       ) {
         const span = this.resolveTableGroupSpan(tab, i)
+        if (span && span.endIndex > i) {
+          if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
+          for (let j = i + 1; j <= span.endIndex; j++) {
+            suppressedCodeLines.add(j)
+          }
+        }
+      } else if (
+        b.kind === BlockKind.HtmlBlock &&
+        this._extensions.getNodeViewProviders(b.kind).length === 0
+      ) {
+        const span = this.resolveHtmlGroupSpan(tab, i)
+        if (span && span.endIndex > i) {
+          if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
+          for (let j = i + 1; j <= span.endIndex; j++) {
+            suppressedCodeLines.add(j)
+          }
+        }
+      } else if (
+        b.kind === BlockKind.Callout &&
+        this._extensions.getNodeViewProviders(b.kind).length === 0
+      ) {
+        const span = this.resolveCalloutGroupSpan(tab, i)
         if (span && span.endIndex > i) {
           if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
           for (let j = i + 1; j <= span.endIndex; j++) {
@@ -5155,6 +5831,50 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
             }
+          } else if (blk.kind === BlockKind.HtmlBlock) {
+            const span = this.resolveHtmlGroupSpan(tab, i)
+            if (span) {
+              const nextGroup = this.buildHtmlGroupElement(existing.slot, span, factory)
+              const prevDom = existing.groupEl ?? existing.slot.rootEl
+              container.insertBefore(nextGroup, prevDom)
+              container.removeChild(prevDom)
+              existing.groupEl = nextGroup
+              existing.text = nextText
+            } else {
+              if (existing.groupEl) {
+                container.insertBefore(existing.slot.rootEl, existing.groupEl)
+                container.removeChild(existing.groupEl)
+                existing.groupEl = undefined
+              }
+              this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+              existing.text = nextText
+            }
+          } else if (blk.kind === BlockKind.Callout) {
+            const span = this.resolveCalloutGroupSpan(tab, i)
+            if (span) {
+              const nextGroup = this.buildCalloutGroupElement(tab, existing.slot, span, factory)
+              const prevDom = existing.groupEl ?? existing.slot.rootEl
+              container.insertBefore(nextGroup, prevDom)
+              container.removeChild(prevDom)
+              existing.groupEl = nextGroup
+              existing.text = nextText
+            } else {
+              if (existing.groupEl) {
+                container.insertBefore(existing.slot.rootEl, existing.groupEl)
+                container.removeChild(existing.groupEl)
+                existing.groupEl = undefined
+              }
+              this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+              existing.text = nextText
+            }
+          } else if (blk.kind === BlockKind.BlockQuote) {
+            if (existing.groupEl) {
+              container.insertBefore(existing.slot.rootEl, existing.groupEl)
+              container.removeChild(existing.groupEl)
+              existing.groupEl = undefined
+            }
+            this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+            existing.text = nextText
           } else if (blk.kind === BlockKind.Code) {
             const span = this.resolveFencedCodeSpan(tab, i)
             if (span) {
