@@ -95,9 +95,6 @@ importers:
 
   packages/desktop:
     dependencies:
-      '@inkiva/inkivaya':
-        specifier: workspace:*
-        version: link:../inkivaya
       '@vscode/ripgrep':
         specifier: ^1.18.0
         version: 1.18.0
@@ -153,6 +150,9 @@ importers:
       '@inkiva/doc-core':
         specifier: workspace:*
         version: link:../doc-core
+      '@inkiva/inkivaya':
+        specifier: workspace:*
+        version: link:../inkivaya
       '@inkiva/kernel':
         specifier: workspace:*
         version: link:../kernel

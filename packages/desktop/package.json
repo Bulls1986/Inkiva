@@ -52,7 +52,6 @@
     "test:e2e:gate:large": "cross-env INKIVA_RUN_PERF_LARGE_GATE=true playwright test test/e2e/performance-large-gate.spec.ts --config=test/e2e/playwright.config.ts --grep @perf-gate-large"
   },
   "dependencies": {
-    "@inkiva/inkivaya": "workspace:*",
     "@vscode/ripgrep": "^1.18.0",
     "ced": "^2.0.0",
     "font-list": "^2.1.0",
@@ -73,6 +72,7 @@
     "@element-plus/icons-vue": "^2.3.2",
     "@hfelix/electron-localshortcut": "^4.0.1",
     "@inkiva/doc-core": "workspace:*",
+    "@inkiva/inkivaya": "workspace:*",
     "@inkiva/kernel": "workspace:*",
     "@intlify/core-base": "^11.4.25",
     "@marktext/file-icons": "^1.1.0",
