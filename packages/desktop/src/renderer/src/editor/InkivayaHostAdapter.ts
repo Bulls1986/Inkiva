@@ -543,6 +543,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private options: EditorHostOptions = {}
   private resizeObserver: ResizeObserver | null = null
   private scrollHandler: (() => void) | null = null
+  private boundaryNavHandler: ((event: KeyboardEvent) => void) | null = null
   private selectionChangeDoc: Document | null = null
   private selectionChangeHandler: (() => void) | null = null
   private syncingSelection = false
@@ -550,6 +551,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private searchMatchEls: Element[] = []
   private headingSlugState: HeadingSlugState = createHeadingSlugState()
   private collapsedHeadingSlugs = new Set<string>()
+  private preCollapseScrollTopBySlug = new Map<string, number>()
   private headingCollapseListeners = new Set<(state: InkivayaHeadingCollapseEntry[]) => void>()
   private outlineListeners = new Set<(entries: readonly EditorTocItem[]) => void>()
   private headingMutationObserver: MutationObserver | null = null
@@ -560,6 +562,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private lastKnownBlockCount = 0
   private lastActiveBlockWasHeading = false
   private copyAnchorHandler: ((slug: string) => void) | null = null
+  private emptyHint = '输入 / 插入段落'
   private lastNonCollapsedSelection: {
     docVersion: number
     startGlobal: number
@@ -711,6 +714,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.attachViewportObservers(container, editor)
     this.attachSelectionChangeSync(doc, container, editor)
     this.attachHeadingMutationObserver(container)
+    this.attachBoundaryNavHandler(doc, container, editor)
     this.syncHeadingDomAndCollapse()
 
     const operationId =
@@ -735,6 +739,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     this.headingSlugState = createHeadingSlugState()
     this.collapsedHeadingSlugs.clear()
+    this.preCollapseScrollTopBySlug.clear()
     this.lastCollapseSignature = ''
     this.lastOutlineSignature = ''
     this.lastKnownBlockCount = 0
@@ -799,6 +804,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     this.headingSlugState = createHeadingSlugState()
     this.collapsedHeadingSlugs.clear()
+    this.preCollapseScrollTopBySlug.clear()
     this.lastCollapseSignature = ''
     this.editor?.setContent(markdown)
     this.syncHeadingDomAndCollapse()
@@ -1275,10 +1281,32 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const changed = collapsed
       ? !this.collapsedHeadingSlugs.has(slug)
       : this.collapsedHeadingSlugs.has(slug)
+    const savedScrollTop =
+      !collapsed && changed ? this.preCollapseScrollTopBySlug.get(slug) : undefined
+    if (collapsed && changed && this.container) {
+      this.preCollapseScrollTopBySlug.set(slug, this.container.scrollTop)
+    } else if (!collapsed) {
+      this.preCollapseScrollTopBySlug.delete(slug)
+    }
     if (collapsed) this.collapsedHeadingSlugs.add(slug)
     else this.collapsedHeadingSlugs.delete(slug)
     if (changed) {
       this.syncHeadingDomAndCollapse(true)
+      if (savedScrollTop !== undefined && this.container) {
+        const targetContainer = this.container
+        const restore = (): void => {
+          if (this.container !== targetContainer) return
+          const maxScroll = Math.max(0, targetContainer.scrollHeight - targetContainer.clientHeight)
+          const next = Math.min(maxScroll, Math.max(0, savedScrollTop))
+          if (Math.abs(targetContainer.scrollTop - next) > 1) {
+            targetContainer.scrollTop = next
+          }
+        }
+        restore()
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(restore)
+        }
+      }
     }
   }
 
@@ -1309,6 +1337,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   expandAllHeadings(): void {
     if (this.collapsedHeadingSlugs.size === 0) return
     this.collapsedHeadingSlugs.clear()
+    this.preCollapseScrollTopBySlug.clear()
     this.syncHeadingDomAndCollapse(true)
   }
 
@@ -1426,12 +1455,217 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return stabilized
   }
 
+  setLocale(locale: string): void {
+    const normalized = (locale || '').trim().toLowerCase()
+    this.emptyHint = normalized.startsWith('zh') ? '输入 / 插入段落' : 'Type / to insert...'
+    this.syncEmptyHints()
+  }
+
+  getCursorOffset(): {
+    anchor: { line: number; ch: number }
+    focus: { line: number; ch: number }
+  } | null {
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!editor || !mapper) return null
+    let anchorGlobal: number | null = null
+    let focusGlobal: number | null = null
+    const doc = this.selectionChangeDoc ?? this.container?.ownerDocument ?? null
+    const domSel = doc?.getSelection?.()
+    if (
+      this.container &&
+      domSel &&
+      domSel.rangeCount > 0 &&
+      domSel.focusNode &&
+      this.container.contains(domSel.focusNode)
+    ) {
+      const resolveNode = (n: Node, off: number): number | null => {
+        const el = n.nodeType === 1 ? (n as Element) : n.parentElement
+        const blockEl = el?.closest?.('[data-block-index]')
+        if (!blockEl) return null
+        const idx = Number(blockEl.getAttribute('data-block-index'))
+        const rel = resolveDomOffsetInBlock(blockEl, n, off)
+        if (!Number.isInteger(idx) || rel === null) return null
+        return Math.max(0, mapper.docPositionToGlobal({ blockIndex: idx, utf16Offset: rel }))
+      }
+      focusGlobal = resolveNode(domSel.focusNode, domSel.focusOffset)
+      anchorGlobal =
+        domSel.anchorNode && this.container.contains(domSel.anchorNode)
+          ? resolveNode(domSel.anchorNode, domSel.anchorOffset)
+          : focusGlobal
+    }
+    if (focusGlobal === null) {
+      const sel = editor.getSelection()
+      if (!sel) return null
+      focusGlobal = Math.max(0, mapper.docPositionToGlobal(sel.focus))
+      anchorGlobal = Math.max(0, mapper.docPositionToGlobal(sel.anchor))
+    }
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const toLineCh = (globalOff: number): { line: number; ch: number } => {
+      const clamped = Math.min(globalOff, markdown.length)
+      let line = 0
+      let lineStart = 0
+      for (let i = 0; i < clamped; i++) {
+        if (markdown.charCodeAt(i) === 0x0a) {
+          line += 1
+          lineStart = i + 1
+        }
+      }
+      return { line, ch: clamped - lineStart }
+    }
+    return {
+      anchor: toLineCh(anchorGlobal ?? focusGlobal),
+      focus: toLineCh(focusGlobal)
+    }
+  }
+
+  moveHeadingSection(
+    sourceBlockIndex: number,
+    targetBlockIndex: number,
+    position: 'before' | 'after'
+  ): { moved: boolean; nextHeadingIndex: number } {
+    const editor = this.editor
+    if (!editor || this.options.readOnly) {
+      return { moved: false, nextHeadingIndex: sourceBlockIndex }
+    }
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
+    const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+    const headings: Array<{ line: number; level: number }> = []
+    let fenceChar: '`' | '~' | null = null
+    let fenceLen = 0
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (!fenceChar) {
+        const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+        if (fenceMatch) {
+          fenceChar = fenceMatch[1][0] === '~' ? '~' : '`'
+          fenceLen = fenceMatch[1].length
+          continue
+        }
+        const hMatch = /^ {0,3}(#{1,6})(?:[ \t]+.*|[ \t]*)$/.exec(line)
+        if (hMatch) {
+          headings.push({ line: i, level: hMatch[1].length })
+        }
+      } else {
+        const closeMatch = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
+        if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+          fenceChar = null
+          fenceLen = 0
+        }
+      }
+    }
+    const srcIdx = headings.findIndex((h) => h.line === sourceBlockIndex)
+    const tgtIdx = headings.findIndex((h) => h.line === targetBlockIndex)
+    if (srcIdx === -1 || tgtIdx === -1 || srcIdx === tgtIdx) {
+      return { moved: false, nextHeadingIndex: sourceBlockIndex }
+    }
+    const srcStart = headings[srcIdx].line
+    const srcLevel = headings[srcIdx].level
+    let srcEnd = lines.length
+    for (let i = srcIdx + 1; i < headings.length; i++) {
+      if (headings[i].level <= srcLevel) {
+        srcEnd = headings[i].line
+        break
+      }
+    }
+    const tgtStart = headings[tgtIdx].line
+    const tgtLevel = headings[tgtIdx].level
+    if (tgtStart >= srcStart && tgtStart < srcEnd) {
+      return { moved: false, nextHeadingIndex: sourceBlockIndex }
+    }
+    let tgtEnd = lines.length
+    for (let i = tgtIdx + 1; i < headings.length; i++) {
+      if (headings[i].level <= tgtLevel) {
+        tgtEnd = headings[i].line
+        break
+      }
+    }
+    // Trim trailing blank lines from moved slice and keep a clean blank separator between sections.
+    const movedSlice = lines.slice(srcStart, srcEnd)
+    while (movedSlice.length > 0 && movedSlice[movedSlice.length - 1].trim() === '') {
+      movedSlice.pop()
+    }
+    const remaining = [...lines.slice(0, srcStart), ...lines.slice(srcEnd)]
+    while (remaining.length > 0 && remaining[remaining.length - 1].trim() === '') {
+      remaining.pop()
+    }
+    const rawInsertAt = position === 'before' ? tgtStart : tgtEnd
+    const adjustedInsertAt = rawInsertAt > srcStart ? rawInsertAt - (srcEnd - srcStart) : rawInsertAt
+    const clampedInsert = Math.max(0, Math.min(remaining.length, adjustedInsertAt))
+    const prefix = remaining.slice(0, clampedInsert)
+    const suffix = remaining.slice(clampedInsert)
+    while (prefix.length > 0 && prefix[prefix.length - 1].trim() === '') {
+      prefix.pop()
+    }
+    while (suffix.length > 0 && suffix[0].trim() === '') {
+      suffix.shift()
+    }
+    const nextLines: string[] = []
+    if (prefix.length > 0) {
+      nextLines.push(...prefix, '')
+    }
+    const nextHeadingIndex = nextLines.length
+    nextLines.push(...movedSlice)
+    if (suffix.length > 0) {
+      nextLines.push('', ...suffix)
+    }
+    this.replaceContent(nextLines.join(eol))
+    this.syncHeadingDomAndCollapse(false, true)
+    return { moved: true, nextHeadingIndex }
+  }
+
+  private syncEmptyHints(): void {
+    const container = this.container
+    if (!container) return
+    const paragraphs = container.querySelectorAll('p.mu-paragraph, [data-block-kind="paragraph"]')
+    for (let i = 0; i < paragraphs.length; i++) {
+      const p = paragraphs[i] as HTMLElement
+      const isEmpty = (p.textContent ?? '').length === 0
+      if (isEmpty && paragraphs.length === 1) {
+        p.setAttribute?.('empty-hint', this.emptyHint)
+      } else if (p.getAttribute?.('empty-hint') != null) {
+        p.removeAttribute?.('empty-hint')
+      }
+    }
+  }
+
   private computeCollapsibleHeadingMap(
     entries: readonly EditorTocItem[]
   ): Map<string, boolean> {
     const result = new Map<string, boolean>()
     if (entries.length === 0) return result
     const totalBlocks = this.getTotalBlockCountForCollapse(entries)
+    let lines: string[] | null
+    const snap = this.editor?.captureSnapshot()
+    try {
+      lines = snap ? snap.toMarkdownString().replace(/\r\n/g, '\n').split('\n') : null
+    } finally {
+      snap?.release()
+    }
+    const hasExactLineMap = Boolean(lines && lines.length === totalBlocks)
+    const mountedByIdx = new Map<number, HTMLElement>()
+    if (!hasExactLineMap && this.container) {
+      const blocks = this.container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
+      for (const node of Array.from(blocks)) {
+        const el = node as HTMLElement
+        const raw = el.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+        const parsed = raw === null ? Number.NaN : Number(raw)
+        if (Number.isInteger(parsed)) mountedByIdx.set(parsed, el)
+      }
+    }
     for (let i = 0; i < entries.length; i += 1) {
       const current = entries[i]
       let nextStop = totalBlocks
@@ -1441,7 +1675,35 @@ export class InkivayaHostAdapter implements EditorHostPort {
           break
         }
       }
-      result.set(current.slug, nextStop > current.blockIndex + 1)
+      if (nextStop <= current.blockIndex + 1) {
+        result.set(current.slug, false)
+        continue
+      }
+      if (hasExactLineMap && lines) {
+        let hasContent = false
+        for (let idx = current.blockIndex + 1; idx < nextStop; idx++) {
+          if ((lines[idx] ?? '').trim().length > 0) {
+            hasContent = true
+            break
+          }
+        }
+        result.set(current.slug, hasContent)
+      } else {
+        let hasContent = false
+        for (let idx = current.blockIndex + 1; idx < nextStop; idx++) {
+          const el = mountedByIdx.get(idx)
+          if (!el) {
+            // Unmounted block in a virtualized document may hold content.
+            hasContent = true
+            break
+          }
+          if ((el.textContent ?? '').trim().length > 0 || el.getAttribute('data-block-kind') !== 'blank') {
+            hasContent = true
+            break
+          }
+        }
+        result.set(current.slug, hasContent)
+      }
     }
     return result
   }
@@ -1486,25 +1748,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
         }
       }
       syncInkivayaTocHeadingAnchors(container, entries)
+      this.syncEmptyHints()
       const collapsibleMap = this.computeCollapsibleHeadingMap(entries)
 
       // Determine hidden block index intervals from collapsed headings.
       const totalBlocks = this.getTotalBlockCountForCollapse(entries)
-      const hiddenRanges: Array<{ start: number; end: number }> = []
-      for (let i = 0; i < entries.length; i += 1) {
-        const entry = entries[i]
-        if (!this.collapsedHeadingSlugs.has(entry.slug)) continue
-        let end = totalBlocks
-        for (let j = i + 1; j < entries.length; j += 1) {
-          if (entries[j].lvl <= entry.lvl) {
-            end = entries[j].blockIndex
-            break
-          }
-        }
-        if (end > entry.blockIndex + 1) {
-          hiddenRanges.push({ start: entry.blockIndex + 1, end })
-        }
-      }
+      const hiddenRanges = this.computeHiddenRanges(entries, totalBlocks)
 
       const isIndexHidden = (idx: number): boolean =>
         hiddenRanges.some((range) => idx >= range.start && idx < range.end)
@@ -1847,6 +2096,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.outlineListeners.clear()
     this.headingSlugState = createHeadingSlugState()
     this.collapsedHeadingSlugs.clear()
+    this.preCollapseScrollTopBySlug.clear()
     this.lastCollapseSignature = ''
     this.lastOutlineSignature = ''
     this.lastKnownBlockCount = 0
@@ -2454,7 +2704,219 @@ export class InkivayaHostAdapter implements EditorHostPort {
     doc.addEventListener('selectionchange', onSelectionChange)
   }
 
+  private computeHiddenRanges(
+    entries: readonly EditorTocItem[],
+    totalBlocks: number
+  ): Array<{ start: number; end: number }> {
+    const hiddenRanges: Array<{ start: number; end: number }> = []
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i]
+      if (!this.collapsedHeadingSlugs.has(entry.slug)) continue
+      let end = totalBlocks
+      for (let j = i + 1; j < entries.length; j += 1) {
+        if (entries[j].lvl <= entry.lvl) {
+          end = entries[j].blockIndex
+          break
+        }
+      }
+      if (end > entry.blockIndex + 1) {
+        hiddenRanges.push({ start: entry.blockIndex + 1, end })
+      }
+    }
+    return hiddenRanges
+  }
+
+  private attachBoundaryNavHandler(
+    doc: Document,
+    container: HTMLElement,
+    editor: InkivayaEditor
+  ): void {
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) return
+      if (event.key !== 'End' && event.key !== 'Home') return
+      const target = event.target as HTMLElement | null
+      if (target && typeof target.closest === 'function') {
+        if (target.closest('button, input, textarea, [role="button"]')) return
+      }
+      if (this.editor !== editor || this.container !== container) return
+
+      event.preventDefault()
+      event.stopPropagation()
+
+      const entries = this.getOutlineSnapshot()
+      const totalBlocks = this.getTotalBlockCountForCollapse(entries)
+      const hiddenRanges = this.computeHiddenRanges(entries, totalBlocks)
+      const isHiddenIdx = (idx: number): boolean =>
+        hiddenRanges.some((range) => idx >= range.start && idx < range.end)
+
+      const snap = editor.captureSnapshot()
+      let lines: string[]
+      try {
+        lines = snap.toMarkdownString().replace(/\r\n/g, '\n').split('\n')
+      } finally {
+        snap.release()
+      }
+
+      const isToEnd = event.key === 'End'
+      let targetIdx = 0
+      if (isToEnd) {
+        let found = -1
+        const upper = Math.max(totalBlocks - 1, lines.length - 1)
+        for (let i = upper; i >= 0; i -= 1) {
+          if (isHiddenIdx(i)) continue
+          const line = lines[i]
+          if (line === undefined || line.trim().length > 0) {
+            found = i
+            break
+          }
+        }
+        targetIdx = found >= 0 ? found : 0
+        const vp = container.clientHeight || DEFAULT_VIEWPORT_HEIGHT
+        editor.surface.revealBlock(targetIdx, { viewportOffset: Math.max(0, vp - 80) })
+      } else {
+        for (let i = 0; i < totalBlocks; i += 1) {
+          if (!isHiddenIdx(i)) {
+            targetIdx = i
+            break
+          }
+        }
+        editor.surface.revealBlock(targetIdx, { viewportOffset: 0 })
+        if (container.scrollTop !== 0) {
+          container.scrollTop = 0
+        }
+      }
+      this.syncHeadingDomAndCollapse()
+
+      const blockEls = Array.from(
+        container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
+      ).filter((el): el is HTMLElement => {
+        if (el.parentElement !== container) return false
+        const htmlEl = el as HTMLElement
+        if (htmlEl.hidden || htmlEl.getAttribute(COLLAPSED_HIDDEN_ATTR) === 'true') return false
+        const idxAttr = htmlEl.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+        const idx = idxAttr === null ? Number.NaN : Number(idxAttr)
+        if (Number.isInteger(idx) && isHiddenIdx(idx)) return false
+        return true
+      })
+
+      let landingEl: HTMLElement | undefined
+      if (isToEnd) {
+        for (let i = blockEls.length - 1; i >= 0; i -= 1) {
+          const el = blockEls[i]
+          if (el.getAttribute('data-block-kind') === 'blank') continue
+          landingEl = el
+          break
+        }
+        if (landingEl && typeof landingEl.scrollIntoView === 'function') {
+          landingEl.scrollIntoView({ block: 'nearest' })
+        }
+      } else {
+        landingEl = blockEls[0]
+      }
+      if (!landingEl) return
+
+      const sel = doc.getSelection?.()
+      if (!sel || typeof doc.createRange !== 'function') return
+
+      const range = doc.createRange()
+      const isHeading = /^H[1-6]$/.test(landingEl.tagName)
+      const isChrome = (node: Node): boolean => {
+        if (node.nodeType !== 1) return false
+        const el = node as Element
+        return (
+          el.tagName === 'BUTTON' ||
+          el.tagName === 'I' ||
+          el.getAttribute('data-testid') === COLLAPSE_ELLIPSIS_TEST_ID ||
+          el.getAttribute('contenteditable') === 'false'
+        )
+      }
+
+      const findTextNodes = (root: Node, out: Text[]): void => {
+        for (let i = 0; i < root.childNodes.length; i += 1) {
+          const child = root.childNodes[i]
+          if (isChrome(child)) continue
+          if (child.nodeType === 3) {
+            out.push(child as Text)
+          } else if (child.childNodes.length > 0) {
+            findTextNodes(child, out)
+          }
+        }
+      }
+
+      const textNodes: Text[] = []
+      findTextNodes(landingEl, textNodes)
+
+      if (isToEnd) {
+        const listItems = landingEl.tagName === 'UL' || landingEl.tagName === 'OL'
+          ? landingEl.querySelectorAll('li')
+          : null
+        const lastLi = listItems && listItems.length > 0
+          ? (listItems[listItems.length - 1] as HTMLElement)
+          : null
+        if (lastLi) {
+          const liTextNodes: Text[] = []
+          findTextNodes(lastLi, liTextNodes)
+          const nonEmptyLiText = liTextNodes.filter((t) => t.length > 0)
+          if (nonEmptyLiText.length > 0) {
+            const t = nonEmptyLiText[nonEmptyLiText.length - 1]
+            range.setStart(t, t.length)
+            range.collapse(true)
+          } else {
+            const innerEditable = (
+              lastLi.querySelector('p') ?? lastLi
+            ) as HTMLElement
+            range.setStart(innerEditable, 0)
+            range.collapse(true)
+          }
+        } else if (textNodes.length > 0) {
+          const lastText = textNodes[textNodes.length - 1]
+          range.setStart(lastText, lastText.length)
+          range.collapse(true)
+        } else if (isHeading) {
+          range.setStart(landingEl, 0)
+          range.collapse(true)
+        } else {
+          const codeEl = landingEl.tagName === 'PRE'
+            ? (landingEl.querySelector('code') as HTMLElement | null)
+            : null
+          const hostEl = codeEl ?? landingEl
+          range.selectNodeContents(hostEl)
+          range.collapse(false)
+        }
+      } else if (textNodes.length > 0) {
+        range.setStart(textNodes[0], 0)
+        range.collapse(true)
+      } else {
+        range.setStart(landingEl, 0)
+        range.collapse(true)
+      }
+
+      this.syncingSelection = true
+      try {
+        sel.removeAllRanges()
+        sel.addRange(range)
+      } finally {
+        this.syncingSelection = false
+      }
+      if (isToEnd && (!sel.focusNode || !landingEl.contains(sel.focusNode))) {
+        this.syncingSelection = true
+        try {
+          sel.removeAllRanges()
+          sel.addRange(range)
+        } finally {
+          this.syncingSelection = false
+        }
+      }
+    }
+    this.boundaryNavHandler = onKeydown
+    container.addEventListener('keydown', onKeydown, true)
+  }
+
   private teardownEngine(): void {
+    if (this.boundaryNavHandler && this.container) {
+      this.container.removeEventListener('keydown', this.boundaryNavHandler, true)
+    }
+    this.boundaryNavHandler = null
     if (
       this.selectionChangeDoc &&
       this.selectionChangeHandler &&
@@ -2465,6 +2927,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.selectionChangeDoc = null
     this.selectionChangeHandler = null
     this.lastNonCollapsedSelection = null
+    this.preCollapseScrollTopBySlug.clear()
     this.clearFocusModeBlocks()
     this.clearSearchMatchBlocks()
     this.clearHeadingDomAndCollapse()

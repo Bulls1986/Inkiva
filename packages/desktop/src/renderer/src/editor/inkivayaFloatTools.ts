@@ -120,6 +120,102 @@ export function attachInkivayaFloatTools(
   let linkWrapper: HTMLDivElement | null = null
   let linkHideTimer: ReturnType<typeof setTimeout> | null = null
   let activeLinkInfo: { href: string | null; label: string } | null = null
+  let quickInsertWrapper: HTMLDivElement | null = null
+  let quickInsertBlock: HTMLElement | null = null
+
+  const hideQuickInsert = (): void => {
+    quickInsertWrapper?.remove()
+    quickInsertWrapper = null
+    quickInsertBlock = null
+  }
+
+  const QUICK_INSERT_ITEMS: Array<{ label: string; title: string; prefix: string }> = [
+    { label: 'atx-heading 1', title: 'Header 1', prefix: '# ' },
+    { label: 'atx-heading 2', title: 'Header 2', prefix: '## ' },
+    { label: 'atx-heading 3', title: 'Header 3', prefix: '### ' },
+    { label: 'atx-heading 4', title: 'Header 4', prefix: '#### ' },
+    { label: 'paragraph', title: 'Paragraph', prefix: '' },
+    { label: 'bullet-list', title: 'Bullet List', prefix: '- ' },
+    { label: 'order-list', title: 'Ordered List', prefix: '1. ' },
+    { label: 'task-list', title: 'Task List', prefix: '- [ ] ' },
+    { label: 'block-quote', title: 'Quote', prefix: '> ' },
+    { label: 'pre', title: 'Code Block', prefix: '```\n\n```' },
+    { label: 'hr', title: 'Horizontal Line', prefix: '---' }
+  ]
+
+  const applyQuickInsert = (prefix: string): void => {
+    const targetBlock = quickInsertBlock
+    hideQuickInsert()
+    if (isReadOnly()) return
+    const snap = host.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const rawIdx = targetBlock?.getAttribute('data-block-index')
+    const blockIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : -1
+    const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+    const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
+    let replaced = false
+    if (blockIdx >= 0 && blockIdx < lines.length && lines[blockIdx].trim() === '/') {
+      lines[blockIdx] = prefix
+      replaced = true
+    } else {
+      const slashIdx = lines.findIndex((line) => line.trim() === '/')
+      if (slashIdx >= 0) {
+        lines[slashIdx] = prefix
+        replaced = true
+      }
+    }
+    if (replaced) {
+      host.replaceContent(lines.join(eol))
+    }
+  }
+
+  const showQuickInsert = (anchor: HTMLElement): void => {
+    if (disposed || isReadOnly()) return
+    hideQuickInsert()
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper'
+    applyFloatWrapperStyle(wrapper)
+    wrapper.style.minWidth = '180px'
+    wrapper.style.padding = '4px'
+
+    const menu = doc.createElement('div')
+    menu.className = 'mu-quick-insert'
+    menu.setAttribute('role', 'listbox')
+
+    for (const item of QUICK_INSERT_ITEMS) {
+      const btn = doc.createElement('button')
+      btn.type = 'button'
+      btn.setAttribute('role', 'option')
+      btn.setAttribute('data-label', item.label)
+      btn.textContent = item.title
+      btn.style.display = 'block'
+      btn.style.width = '100%'
+      btn.style.textAlign = 'left'
+      btn.style.padding = '6px 10px'
+      btn.style.border = 'none'
+      btn.style.background = 'transparent'
+      btn.style.borderRadius = '4px'
+      btn.style.cursor = 'pointer'
+      btn.style.color = 'var(--el-text-color-primary, inherit)'
+      btn.addEventListener('mousedown', (ev) => ev.preventDefault())
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        applyQuickInsert(item.prefix)
+      })
+      menu.appendChild(btn)
+    }
+
+    wrapper.appendChild(menu)
+    doc.body.appendChild(wrapper)
+    positionPopover(wrapper, anchor)
+    quickInsertWrapper = wrapper
+    quickInsertBlock = anchor
+  }
 
   const clearTimer = (kind: 'footnote' | 'link'): void => {
     if (kind === 'footnote' && footnoteHideTimer !== null) {
@@ -380,12 +476,37 @@ export function attachInkivayaFloatTools(
   const onScroll = (): void => {
     hideFootnote()
     hideLink()
+    hideQuickInsert()
   }
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
       hideFootnote()
       hideLink()
+      hideQuickInsert()
+    }
+  }
+
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (disposed || isReadOnly()) return
+    if (event.key === 'Escape') {
+      hideQuickInsert()
+      return
+    }
+    const sel = doc.getSelection?.()
+    const anchorNode = sel?.anchorNode ?? null
+    const el = anchorNode
+      ? ((anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement) as HTMLElement | null)
+      : null
+    const block = el?.closest?.('p.mu-paragraph, [data-block-kind="paragraph"]') as HTMLElement | null
+    if (!block || !container.contains(block)) {
+      hideQuickInsert()
+      return
+    }
+    if ((block.textContent ?? '') === '/') {
+      showQuickInsert(block)
+    } else if (quickInsertWrapper) {
+      hideQuickInsert()
     }
   }
 
@@ -409,6 +530,7 @@ export function attachInkivayaFloatTools(
   container.addEventListener('focusin', onTargetInteract)
   container.addEventListener('mouseout', onMouseOut)
   container.addEventListener('click', onLinkClick)
+  container.addEventListener('keyup', onKeyUp)
   container.addEventListener('scroll', onScroll, { passive: true })
   doc.addEventListener('keydown', onKeyDown)
 
@@ -420,10 +542,12 @@ export function attachInkivayaFloatTools(
       container.removeEventListener('focusin', onTargetInteract)
       container.removeEventListener('mouseout', onMouseOut)
       container.removeEventListener('click', onLinkClick)
+      container.removeEventListener('keyup', onKeyUp)
       container.removeEventListener('scroll', onScroll)
       doc.removeEventListener('keydown', onKeyDown)
       hideFootnote()
       hideLink()
+      hideQuickInsert()
     }
   }
 }

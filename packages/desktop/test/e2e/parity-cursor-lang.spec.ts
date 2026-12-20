@@ -38,7 +38,12 @@ const placeCaretInParagraph = (
       const root = document.querySelector('.editor-component') as HTMLElement | null
       if (!root) return false
       root.focus()
-      const spans = Array.from(root.querySelectorAll('span.mu-paragraph-content'))
+      const isInkivaya = root.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      const spans = isInkivaya
+        ? Array.from(root.querySelectorAll('p.mu-paragraph, [data-block-kind="paragraph"]')).filter(
+          (el) => (el.textContent ?? '').trim().length > 0
+        )
+        : Array.from(root.querySelectorAll('span.mu-paragraph-content'))
       const target = spans[paragraphIndex] as HTMLElement | undefined
       if (!target) return false
       // The engine wraps content text in nested inline spans, so walk the
@@ -118,7 +123,9 @@ test.describe('Parity G8 — language switch refreshes inline hints', () => {
 
     const hintFor = (): Promise<string | null> =>
       page.evaluate(() => {
-        const p = document.querySelector('.editor-component span.mu-paragraph-content')
+        const p = document.querySelector(
+          '.editor-component span.mu-paragraph-content, .editor-component[data-inkiva-kernel="inkivaya"] p.mu-paragraph, .editor-component[data-inkiva-kernel="inkivaya"] [data-block-kind="paragraph"]'
+        )
         return p ? p.getAttribute('empty-hint') : null
       })
 

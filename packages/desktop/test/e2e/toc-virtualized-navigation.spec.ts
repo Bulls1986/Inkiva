@@ -341,7 +341,11 @@ test.describe('TOC: virtualized navigation stability', () => {
       const destination = toc.getByText('Basis for each cause group and proposed scope', { exact: true })
       await expect(earlier).toBeVisible()
       await expect(destination).toBeVisible()
-      await expect(page.locator('.mu-container[data-virtualization-enabled="true"]')).toHaveCount(1)
+      await expect(
+        page.locator(
+          '.mu-container[data-virtualization-enabled="true"], .editor-component[data-inkiva-kernel="inkivaya"][data-virtualization-enabled="true"]'
+        )
+      ).toHaveCount(1)
       await earlier.click()
       await destination.click()
 
@@ -367,8 +371,11 @@ test.describe('TOC: virtualized navigation stability', () => {
 
       const headingInViewport = await page.evaluate(() => {
         const editor = document.querySelector('.editor-component') as HTMLElement
-        const heading = Array.from(document.querySelectorAll('.mu-container h3'))
-          .find(node => node.textContent?.includes('Basis for each cause group and proposed scope'))
+        const heading = Array.from(
+          document.querySelectorAll(
+            '.mu-container h3, .editor-component[data-inkiva-kernel="inkivaya"] h3'
+          )
+        ).find(node => node.textContent?.includes('Basis for each cause group and proposed scope'))
         if (!heading) return false
         const { top, bottom } = editor.getBoundingClientRect()
         const rect = heading.getBoundingClientRect()
@@ -377,8 +384,11 @@ test.describe('TOC: virtualized navigation stability', () => {
       expect(headingInViewport).toBe(true)
       const headingTopOffset = await page.evaluate(() => {
         const editor = document.querySelector('.editor-component') as HTMLElement
-        const heading = Array.from(document.querySelectorAll('.mu-container h3'))
-          .find(node => node.textContent?.includes('Basis for each cause group and proposed scope'))
+        const heading = Array.from(
+          document.querySelectorAll(
+            '.mu-container h3, .editor-component[data-inkiva-kernel="inkivaya"] h3'
+          )
+        ).find(node => node.textContent?.includes('Basis for each cause group and proposed scope'))
         if (!heading) return Number.POSITIVE_INFINITY
         return heading.getBoundingClientRect().top - editor.getBoundingClientRect().top
       })

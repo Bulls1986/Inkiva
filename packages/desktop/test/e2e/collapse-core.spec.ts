@@ -29,7 +29,7 @@ test.describe('collapse: End key on short documents', () => {
     '## Section 0006', '', 'Body of section 0006.', ''].join('\n')
   const NO_TRAILING_BLANK = ['# Long document', '', '## Section 0001', '', 'Body of section 0001.', '', '## Section 0002', '', 'Body of section 0002.'].join('\n')
   const SINGLE_ROOT = ['# Single root', '', '## Only Section', '', 'Body one.', '', 'Body two.', ''].join('\n')
-  const HEADING_SEL = '.mu-container > h2, .mu-container > h3, .mu-container > .mu-virtual-segment > h2, .mu-container > .mu-virtual-segment > h3'
+  const HEADING_SEL = '.mu-container > h2, .mu-container > h3, .mu-container > .mu-virtual-segment > h2, .mu-container > .mu-virtual-segment > h3, .editor-component[data-inkiva-kernel="inkivaya"] > h2, .editor-component[data-inkiva-kernel="inkivaya"] > h3'
 
   const heading = (page: Page, text: string) => page.locator(HEADING_SEL).filter({ hasText: text }).first()
   const toggleOf = (page: Page, text: string) => heading(page, text).getByTestId('heading-collapse-toggle')
@@ -46,7 +46,12 @@ test.describe('collapse: End key on short documents', () => {
     })
 
   const pressEndFromTop = async(page: Page) => {
-    await page.locator('.mu-container').click({ position: { x: 5, y: 5 } })
+    const muyaContainer = page.locator('.mu-container')
+    if ((await muyaContainer.count()) > 0) {
+      await muyaContainer.click({ position: { x: 5, y: 5 } })
+    } else {
+      await page.locator('.editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]').first().click({ position: { x: 20, y: 8 } })
+    }
     await page.keyboard.press('Control+End')
     await page.waitForTimeout(900)
   }
@@ -113,7 +118,10 @@ test.describe('collapse: End key on short documents', () => {
         const { app, page } = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
         try {
           await waitForEditor(page)
-          const rootToggle = page.locator('.mu-container > h1').first().getByTestId('heading-collapse-toggle')
+          const rootToggle = page
+            .locator('.mu-container > h1, .editor-component[data-inkiva-kernel="inkivaya"] > h1')
+            .first()
+            .getByTestId('heading-collapse-toggle')
           await rootToggle.click()
           await expect.poll(async() => (await rootToggle.getAttribute('aria-expanded')) === 'false').toBe(true)
           await pressEndFromTop(page)
@@ -223,7 +231,9 @@ test.describe('collapse: End key with structures', () => {
     const selection = window.getSelection()
     const node = selection?.focusNode as HTMLElement | null
     const element = (node?.nodeType === 3 ? node.parentElement : node) as HTMLElement | null
-    const blocks = Array.from(document.querySelectorAll('.mu-container > *'))
+    const blocks = Array.from(
+      document.querySelectorAll('.mu-container > *, .editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]')
+    )
     const last = blocks[blocks.length - 1] as HTMLElement | undefined
     const owned = element ? (blocks.find((block) => block.contains(element)) as HTMLElement | undefined) : undefined
     return {
@@ -252,7 +262,12 @@ test.describe('collapse: End key with structures', () => {
       const { app, page } = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
       try {
         await waitForEditor(page)
-        await page.locator('.mu-container').click({ position: { x: 5, y: 5 } })
+        const target = page.locator('.mu-container')
+        if ((await target.count()) > 0) {
+          await target.click({ position: { x: 5, y: 5 } })
+        } else {
+          await page.locator('.editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]').first().click({ position: { x: 20, y: 8 } })
+        }
         await page.keyboard.press('Control+End')
         await page.waitForTimeout(900)
         const info = await caretInfo(page)
@@ -272,7 +287,12 @@ test.describe('collapse: End key with structures', () => {
       const { app, page } = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
       try {
         await waitForEditor(page)
-        await page.locator('.mu-container').click({ position: { x: 5, y: 5 } })
+        const target = page.locator('.mu-container')
+        if ((await target.count()) > 0) {
+          await target.click({ position: { x: 5, y: 5 } })
+        } else {
+          await page.locator('.editor-component[data-inkiva-kernel="inkivaya"] > [data-block-index]').first().click({ position: { x: 20, y: 8 } })
+        }
         await page.keyboard.press('Control+End')
         await page.waitForTimeout(900)
         const info = await caretInfo(page)
@@ -312,13 +332,16 @@ test.describe('collapse: position stability', () => {
   }
 
   const headingLocator = (page: Page, text: string) =>
-    page.locator('.mu-container > h2, .mu-container > .mu-virtual-segment > h2')
+    page.locator(
+      '.mu-container > h2, .mu-container > .mu-virtual-segment > h2, .editor-component[data-inkiva-kernel="inkivaya"] > h2'
+    )
       .filter({ hasText: text })
       .first()
 
   const getScrollTop = async(page: Page): Promise<number> =>
     await page.evaluate(() => {
-      const container = document.querySelector('.mu-container')?.parentElement as HTMLElement | null
+      const container = (document.querySelector('.mu-container')?.parentElement ??
+        document.querySelector('.editor-component[data-inkiva-kernel="inkivaya"]')) as HTMLElement | null
       return container?.scrollTop ?? 0
     })
 
@@ -335,15 +358,38 @@ test.describe('collapse: position stability', () => {
         const target = headingLocator(page, 'Target Bottom')
         // Scroll so Target Bottom is in the upper-middle of the viewport while
         // collapsing its 20 paragraphs shrinks scrollHeight enough to clamp scrollTop.
-        await page.evaluate(() => {
-          const container = document.querySelector('.mu-container')?.parentElement as HTMLElement | null
-          const h2 = Array.from(document.querySelectorAll('.mu-container > h2'))
-            .find(el => el.textContent?.includes('Target Bottom')) as HTMLElement | null
-          if (!container || !h2) return
-          const targetOffset = h2.getBoundingClientRect().top - container.getBoundingClientRect().top
-          container.scrollTop = Math.max(0, container.scrollTop + targetOffset - 120)
-        })
-        await page.waitForTimeout(300)
+        const hasMuya = (await page.locator('.mu-container').count()) > 0
+        if (hasMuya) {
+          await page.evaluate(() => {
+            const container = document.querySelector('.mu-container')?.parentElement as HTMLElement | null
+            const h2 = Array.from(document.querySelectorAll('.mu-container > h2'))
+              .find(el => el.textContent?.includes('Target Bottom')) as HTMLElement | null
+            if (!container || !h2) return
+            const targetOffset = h2.getBoundingClientRect().top - container.getBoundingClientRect().top
+            container.scrollTop = Math.max(0, container.scrollTop + targetOffset - 120)
+          })
+          await page.waitForTimeout(300)
+        } else {
+          for (const ratio of [0, 0.25, 0.45, 0.65, 0.85, 1]) {
+            await page.evaluate((r) => {
+              const container = document.querySelector('.editor-component[data-inkiva-kernel="inkivaya"]') as HTMLElement | null
+              if (!container) return
+              container.scrollTop = Math.floor(container.scrollHeight * r)
+            }, ratio)
+            await page.waitForTimeout(100)
+            if ((await target.count()) > 0) break
+          }
+          await page.evaluate(() => {
+            const container = document.querySelector('.editor-component[data-inkiva-kernel="inkivaya"]') as HTMLElement | null
+            const h2 = Array.from(
+              document.querySelectorAll('.editor-component[data-inkiva-kernel="inkivaya"] > h2')
+            ).find(el => el.textContent?.includes('Target Bottom')) as HTMLElement | null
+            if (!container || !h2) return
+            const targetOffset = h2.getBoundingClientRect().top - container.getBoundingClientRect().top
+            container.scrollTop = Math.max(0, container.scrollTop + targetOffset - 120)
+          })
+          await page.waitForTimeout(300)
+        }
 
         await expect(target).toBeVisible()
         const beforeBox = await target.boundingBox()
@@ -370,7 +416,11 @@ test.describe('collapse: position stability', () => {
         expect(Math.abs(afterEllipsisScrollTop - beforeScrollTop)).toBeLessThanOrEqual(2)
 
         // 2. Collapse & expand via keyboard (Enter on focused toggle) while caret is inside section body.
-        await page.locator('.mu-container p').filter({ hasText: 'Target bottom paragraph 2.' }).first().click()
+        await page
+          .locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p')
+          .filter({ hasText: 'Target bottom paragraph 2.' })
+          .first()
+          .click()
         await toggle.focus()
         await page.keyboard.press('Enter')
         await expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -483,7 +533,8 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     const selection = window.getSelection()
     const anchor = selection?.anchorNode ?? null
     const node = anchor?.nodeType === 3 ? anchor.parentElement : (anchor as HTMLElement | null)
-    const container = document.querySelector('.mu-container')?.parentElement as HTMLElement | null
+    const container = (document.querySelector('.mu-container')?.parentElement ??
+      document.querySelector('.editor-component[data-inkiva-kernel="inkivaya"]')) as HTMLElement | null
     const headingNode = node?.closest('h1, h2, h3, h4, h5, h6') as HTMLElement | null
     const box = headingNode?.getBoundingClientRect() ?? null
     const view = container?.getBoundingClientRect() ?? null
@@ -495,7 +546,9 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
   })
 
   const heading = (page: Page, text: string) =>
-    page.locator('.mu-container > h2, .mu-container > .mu-virtual-segment > h2').filter({ hasText: text }).first()
+    page.locator(
+      '.mu-container > h2, .mu-container > .mu-virtual-segment > h2, .editor-component[data-inkiva-kernel="inkivaya"] > h2'
+    ).filter({ hasText: text }).first()
 
   test.describe.configure({ timeout: 240_000 })
 
@@ -509,12 +562,12 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     // session 1: baseline - an expanded document ends at the real document end
     const first = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
     await waitForEditor(first.page)
-    await first.page.locator('.mu-container p').first().click()
+    await first.page.locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p:not(:empty)').first().click()
     await first.page.keyboard.press('Control+End')
     await first.page.waitForTimeout(1800)
     await expect(heading(first.page, LAST)).toBeVisible({ timeout: 15000 })
     // the real document end must be on screen, not just a mounted block
-    await expect(first.page.locator('.mu-container p, .mu-virtual-segment p').filter({ hasText: 'Child body 0240.' }).first())
+    await expect(first.page.locator('.mu-container p, .mu-virtual-segment p, .editor-component[data-inkiva-kernel="inkivaya"] p').filter({ hasText: 'Child body 0240.' }).first())
       .toBeVisible({ timeout: 15_000 })
 
     const toggle = heading(first.page, LAST).getByTestId('heading-collapse-toggle')
@@ -526,7 +579,7 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     // session 2: restored collapsed tail - Ctrl+End must still get there
     const second = await launchElectron([file], { userDataDir, suppressErrorDialog: true })
     await waitForEditor(second.page)
-    await second.page.locator('.mu-container p').first().click()
+    await second.page.locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p:not(:empty)').first().click()
     await second.page.keyboard.press('Control+End')
     await second.page.waitForTimeout(1800)
 
@@ -541,10 +594,10 @@ test.describe('collapse: End key on 240-heading document (D13)', () => {
     // expanding it must keep Ctrl+End working for the now longer document
     await restoredHeading.getByTestId('heading-collapse-toggle').click()
     await expect(restoredHeading.getByTestId('heading-collapse-toggle')).toHaveAttribute('aria-expanded', 'true')
-    await second.page.locator('.mu-container p').first().click()
+    await second.page.locator('.mu-container p, .editor-component[data-inkiva-kernel="inkivaya"] p:not(:empty)').first().click()
     await second.page.keyboard.press('Control+End')
     await second.page.waitForTimeout(1800)
-    await expect(second.page.locator('.mu-container p, .mu-virtual-segment p').filter({ hasText: 'Child body 0240.' }).first())
+    await expect(second.page.locator('.mu-container p, .mu-virtual-segment p, .editor-component[data-inkiva-kernel="inkivaya"] p').filter({ hasText: 'Child body 0240.' }).first())
       .toBeVisible({ timeout: 15_000 })
     await second.app.close()
   })
