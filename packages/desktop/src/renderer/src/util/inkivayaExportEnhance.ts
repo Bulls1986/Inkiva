@@ -205,3 +205,301 @@ export function injectInkivayaAlertStyles(fullDocumentHtml: string): string {
   }
   return fullDocumentHtml
 }
+
+const unescapeHtmlEntities = (raw: string): string =>
+  raw
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+
+const PLANTUML_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
+const DEFAULT_PLANTUML_SERVER = 'https://www.plantuml.com/plantuml'
+
+const encodePlantUml6bit = (bytes: Uint8Array): string => {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b1 = bytes[i] ?? 0
+    const b2 = bytes[i + 1] ?? 0
+    const b3 = bytes[i + 2] ?? 0
+    const c1 = b1 >> 2
+    const c2 = ((b1 & 0x3) << 4) | (b2 >> 4)
+    const c3 = ((b2 & 0xf) << 2) | (b3 >> 6)
+    const c4 = b3 & 0x3f
+    out +=
+      PLANTUML_ALPHABET[c1 & 0x3f] +
+      PLANTUML_ALPHABET[c2 & 0x3f] +
+      PLANTUML_ALPHABET[c3 & 0x3f] +
+      PLANTUML_ALPHABET[c4 & 0x3f]
+  }
+  return out
+}
+
+export async function encodePlantUmlSource(source: string): Promise<string> {
+  if (typeof CompressionStream === 'undefined') {
+    throw new Error('CompressionStream is unavailable')
+  }
+  const input = new TextEncoder().encode(source)
+  const stream = new CompressionStream('deflate-raw')
+  const writer = stream.writable.getWriter()
+  const writePromise = writer.write(input).then(() => writer.close())
+  const compressed = new Uint8Array(await new Response(stream.readable).arrayBuffer())
+  await writePromise
+  return encodePlantUml6bit(compressed)
+}
+
+let mermaidInitDone = false
+let mermaidRenderSeq = 0
+
+function cleanupMermaidTempNodes(id: string): void {
+  if (typeof document === 'undefined') return
+  for (const nodeId of [id, `d${id}`, `i${id}`]) {
+    document.getElementById(nodeId)?.remove()
+  }
+}
+
+async function defaultRenderMermaid(code: string): Promise<string | null> {
+  if (typeof document === 'undefined') return null
+  const id = `inkiva-export-mermaid-${++mermaidRenderSeq}`
+  try {
+    const mod = await import('mermaid')
+    const mermaid = mod.default ?? mod
+    if (!mermaidInitDone) {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        layout: 'dagre',
+        theme: 'default'
+      } as Parameters<typeof mermaid.initialize>[0])
+      mermaidInitDone = true
+    }
+    const rendered = await mermaid.render(id, code)
+    return rendered?.svg ?? null
+  } catch {
+    return null
+  } finally {
+    cleanupMermaidTempNodes(id)
+  }
+}
+
+const MATH_BLOCK_RE =
+  /<(div|span) class="(mu-math-block|mu-math-inline)" data-math-display="(true|false)"><code>([\s\S]*?)<\/code><\/\1>/g
+const DIAGRAM_FIGURE_RE =
+  /<figure class="mu-diagram-block" data-diagram-lang="(mermaid|plantuml)"><pre class="mu-diagram-source"><code class="language-\1">([\s\S]*?)<\/code><\/pre><\/figure>/g
+
+export interface EnhanceExportHtmlOptions {
+  renderMermaid?: (code: string) => Promise<string | null>
+  plantUmlServer?: string
+}
+
+export async function enhanceInkivayaExportHtml(
+  html: string,
+  options: EnhanceExportHtmlOptions = {}
+): Promise<string> {
+  let out = html
+
+  if (out.includes('mu-math-block') || out.includes('mu-math-inline')) {
+    try {
+      const katexMod = await import('katex')
+      const katex = katexMod.default ?? katexMod
+      out = out.replace(
+        MATH_BLOCK_RE,
+        (full, tag: string, cls: string, displayFlag: string, encodedTex: string) => {
+          const displayMode = displayFlag === 'true'
+          const tex = unescapeHtmlEntities(encodedTex)
+          try {
+            const rendered = katex.renderToString(tex, {
+              displayMode,
+              throwOnError: false,
+              strict: false,
+              trust: false
+            })
+            return `<${tag} class="${cls}" data-math-display="${displayFlag}">${rendered}</${tag}>`
+          } catch {
+            return full
+          }
+        }
+      )
+    } catch {
+      // Keep escaped TeX fallback if KaTeX is unavailable.
+    }
+  }
+
+  if (out.includes('data-diagram-lang="mermaid"') || out.includes('data-diagram-lang="plantuml"')) {
+    const matches = [...out.matchAll(DIAGRAM_FIGURE_RE)]
+    if (matches.length > 0) {
+      const renderMermaid = options.renderMermaid ?? defaultRenderMermaid
+      const serverBase = (options.plantUmlServer ?? DEFAULT_PLANTUML_SERVER).replace(/\/+$/, '')
+      const replacements = new Map<string, string>()
+
+      for (const m of matches) {
+        const full = m[0]
+        if (replacements.has(full)) continue
+        const lang = m[1]
+        const source = unescapeHtmlEntities(m[2])
+        if (lang === 'plantuml') {
+          try {
+            const encoded = await encodePlantUmlSource(source)
+            const src = `${serverBase}/svg/${encoded}`
+            replacements.set(
+              full,
+              `<figure class="mu-diagram-block" data-diagram-lang="plantuml"><img src="${escapeHtml(src)}" alt="PlantUML diagram" /></figure>`
+            )
+          } catch {
+            // Keep escaped source block fallback.
+          }
+        } else if (lang === 'mermaid') {
+          const svg = await renderMermaid(source)
+          if (svg && svg.includes('<svg')) {
+            replacements.set(
+              full,
+              `<div class="mermaid">${svg}</div>`
+            )
+          }
+        }
+      }
+
+      if (replacements.size > 0) {
+        out = out.replace(DIAGRAM_FIGURE_RE, (full) => replacements.get(full) ?? full)
+      }
+    }
+  }
+
+  return out
+}
+
+const FONT_FACE_BLOCK_RE = /@font-face\s*\{[^}]*\}/g
+const FAMILY_RE = /font-family\s*:\s*([^;}]+)/
+const WEIGHT_RE = /font-weight\s*:\s*([^;}]+)/
+const STYLE_RE = /font-style\s*:\s*([^;}]+)/
+const SRC_RE = /src\s*:[^;}]*/
+const QUOTE_RE = /^["']|["']$/g
+
+const normalizeFontWeight = (raw: string): string => {
+  const w = raw.trim().toLowerCase()
+  if (w === '400') return 'normal'
+  if (w === '700') return 'bold'
+  return w
+}
+
+export function embedKatexFontFaces(css: string, faces: Readonly<Record<string, string>>): string {
+  return css.replace(FONT_FACE_BLOCK_RE, (block) => {
+    const family = block.match(FAMILY_RE)?.[1]?.trim().replace(QUOTE_RE, '') ?? ''
+    if (!family) return block
+    const weight = normalizeFontWeight(block.match(WEIGHT_RE)?.[1] ?? 'normal')
+    const style = (block.match(STYLE_RE)?.[1] ?? 'normal').trim().toLowerCase()
+    const dataUri = faces[`${family}|${weight}|${style}`]
+    if (!dataUri) return block
+    return block.replace(SRC_RE, `src: url(${dataUri}) format("woff2")`)
+  })
+}
+
+let cachedEmbeddedKatexCss: string | null = null
+
+async function loadEmbeddedKatexCss(): Promise<string> {
+  if (cachedEmbeddedKatexCss !== null) return cachedEmbeddedKatexCss
+  const [
+    cssMod,
+    amsRegular,
+    caligraphicBold,
+    caligraphicRegular,
+    frakturBold,
+    frakturRegular,
+    mainBold,
+    mainBoldItalic,
+    mainItalic,
+    mainRegular,
+    mathBoldItalic,
+    mathItalic,
+    sansSerifBold,
+    sansSerifItalic,
+    sansSerifRegular,
+    scriptRegular,
+    size1Regular,
+    size2Regular,
+    size3Regular,
+    size4Regular,
+    typewriterRegular
+  ] = await Promise.all([
+    import('katex/dist/katex.min.css?raw'),
+    import('katex/dist/fonts/KaTeX_AMS-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Caligraphic-Bold.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Caligraphic-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Fraktur-Bold.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Fraktur-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Main-Bold.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Main-BoldItalic.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Main-Italic.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Main-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Math-BoldItalic.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Math-Italic.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_SansSerif-Bold.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_SansSerif-Italic.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_SansSerif-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Script-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Size1-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Size2-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Size3-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Size4-Regular.woff2?inline'),
+    import('katex/dist/fonts/KaTeX_Typewriter-Regular.woff2?inline')
+  ])
+
+  const faces: Record<string, string> = {
+    'KaTeX_AMS|normal|normal': amsRegular.default,
+    'KaTeX_Caligraphic|bold|normal': caligraphicBold.default,
+    'KaTeX_Caligraphic|normal|normal': caligraphicRegular.default,
+    'KaTeX_Fraktur|bold|normal': frakturBold.default,
+    'KaTeX_Fraktur|normal|normal': frakturRegular.default,
+    'KaTeX_Main|bold|normal': mainBold.default,
+    'KaTeX_Main|bold|italic': mainBoldItalic.default,
+    'KaTeX_Main|normal|italic': mainItalic.default,
+    'KaTeX_Main|normal|normal': mainRegular.default,
+    'KaTeX_Math|bold|italic': mathBoldItalic.default,
+    'KaTeX_Math|normal|italic': mathItalic.default,
+    'KaTeX_SansSerif|bold|normal': sansSerifBold.default,
+    'KaTeX_SansSerif|normal|italic': sansSerifItalic.default,
+    'KaTeX_SansSerif|normal|normal': sansSerifRegular.default,
+    'KaTeX_Script|normal|normal': scriptRegular.default,
+    'KaTeX_Size1|normal|normal': size1Regular.default,
+    'KaTeX_Size2|normal|normal': size2Regular.default,
+    'KaTeX_Size3|normal|normal': size3Regular.default,
+    'KaTeX_Size4|normal|normal': size4Regular.default,
+    'KaTeX_Typewriter|normal|normal': typewriterRegular.default
+  }
+
+  cachedEmbeddedKatexCss = embedKatexFontFaces(cssMod.default, faces)
+  return cachedEmbeddedKatexCss
+}
+
+export async function injectInkivayaKatexStyles(fullDocumentHtml: string): Promise<string> {
+  if (
+    !fullDocumentHtml.includes('class="katex"') ||
+    fullDocumentHtml.includes('data-inkiva-katex="true"')
+  ) {
+    return fullDocumentHtml
+  }
+  const katexCss = await loadEmbeddedKatexCss()
+  const styleTag = `<style data-inkiva-katex="true">${katexCss}</style>`
+  if (fullDocumentHtml.includes('</head>')) {
+    return fullDocumentHtml.replace('</head>', () => `${styleTag}\n</head>`)
+  }
+  return fullDocumentHtml
+}
+
+let cachedGithubMarkdownCss: string | null = null
+
+export async function injectGithubMarkdownExportStyles(fullDocumentHtml: string): Promise<string> {
+  if (fullDocumentHtml.includes('data-inkiva-gfm-css="true"')) {
+    return fullDocumentHtml
+  }
+  if (cachedGithubMarkdownCss === null) {
+    const mod = await import('github-markdown-css/github-markdown-light.css?raw')
+    cachedGithubMarkdownCss = mod.default
+  }
+  const styleTag = `<style data-inkiva-gfm-css="true">${cachedGithubMarkdownCss}</style>`
+  if (fullDocumentHtml.includes('</head>')) {
+    return fullDocumentHtml.replace('</head>', () => `${styleTag}\n</head>`)
+  }
+  return fullDocumentHtml
+}

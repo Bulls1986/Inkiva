@@ -586,6 +586,55 @@ function markdownToPlainText(markdown: string): string {
   return out.join('\n')
 }
 
+function dispatchPlainTextPaste(plainText: string): boolean {
+  if (!plainText || typeof document === 'undefined') {
+    return false
+  }
+  const target =
+    document.querySelector('[data-inkiva-editor-root]') ??
+    document.querySelector('.editor-component') ??
+    document.activeElement
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  if (typeof DataTransfer !== 'undefined' && typeof ClipboardEvent !== 'undefined') {
+    const dt = new DataTransfer()
+    dt.setData('text/plain', plainText)
+    target.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true
+      })
+    )
+    return true
+  }
+  const ev = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(ev, 'clipboardData', {
+    value: {
+      getData: (type: string) => (type === 'text/plain' ? plainText : '')
+    }
+  })
+  target.dispatchEvent(ev)
+  return true
+}
+
+function readPlainTextFromClipboard(): Promise<string> {
+  const g = globalThis as {
+    window?: { electron?: { clipboard?: { readText?: () => Promise<string> } } }
+    navigator?: { clipboard?: { readText?: () => Promise<string> } }
+  }
+  const electronRead = g.window?.electron?.clipboard?.readText
+  if (typeof electronRead === 'function') {
+    return electronRead().then((text) => (typeof text === 'string' ? text : ''))
+  }
+  const navRead = g.navigator?.clipboard?.readText
+  if (typeof navRead === 'function') {
+    return navRead().then((text) => (typeof text === 'string' ? text : ''))
+  }
+  return Promise.resolve('')
+}
+
 export function runHostCopyPaste(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined,
@@ -596,8 +645,14 @@ export function runHostCopyPaste(
     legacy[method]()
     return true
   }
-  if (!host || method === 'pasteAsPlainText') {
+  if (!host) {
     return false
+  }
+  if (method === 'pasteAsPlainText') {
+    void readPlainTextFromClipboard().then((plainText) => {
+      dispatchPlainTextPaste(plainText)
+    }).catch(() => {})
+    return true
   }
   const selected = host.getSelectedText?.() ?? ''
   const markdown = selected.length > 0 ? selected : readHostMarkdown(host)

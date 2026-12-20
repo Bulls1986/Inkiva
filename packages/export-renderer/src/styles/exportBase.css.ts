@@ -24,9 +24,11 @@ html, body {
   line-height: 1.6;
 }
 .markdown-body {
-  max-width: 820px;
+  max-width: 980px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: 45px;
+  font-size: 16px;
+  line-height: 1.5;
   word-wrap: break-word;
 }
 .markdown-body h1, .markdown-body h2, .markdown-body h3,
@@ -41,6 +43,10 @@ html, body {
 .markdown-body p, .markdown-body ul, .markdown-body ol,
 .markdown-body blockquote, .markdown-body pre, .markdown-body table {
   margin: 0 0 1em;
+}
+.markdown-body p,
+.markdown-body li:not(:has(> p)) {
+  white-space: pre-wrap;
 }
 .markdown-body a { color: var(--inkiva-export-accent); text-decoration: none; }
 .markdown-body a:hover { text-decoration: underline; }
@@ -103,6 +109,6 @@ html, body {
 }
 @media print {
   body { background: #ffffff; }
-  .markdown-body { max-width: none; padding: 0; }
+  .markdown-body { max-width: none; padding: 45px; }
 }
 `.trim()
