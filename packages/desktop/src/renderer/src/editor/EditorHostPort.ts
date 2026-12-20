@@ -78,6 +78,7 @@ export interface EditorSnapshotHandle {
 export interface EditorSearchOptions {
   caseSensitive?: boolean
   wholeWord?: boolean
+  regexp?: boolean
 }
 
 export interface EditorSearchHandle {

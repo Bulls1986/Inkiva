@@ -604,6 +604,7 @@ import type { AiStreamSlotManager } from '@/editor/ai/aiStreamSlot'
 import type { LiveTabBridgeConsumerHandle, LiveTabBridgeTransport } from '@/editor/ai/liveTabBridgeConsumer'
 import {
   applyHostMarkdown,
+  buildInkivayaSelectionChange,
   createHostSearchState,
   getHostToc,
   runHostFind,
@@ -3015,6 +3016,8 @@ watch(sourceCode, (isSource) => {
   nextTick(() => {
     if (selectionChange.value) {
       pushSelectionMenuState(selectionChange.value as MuyaChange)
+    } else if (!editor.value && editorHostPort.value && syncInkivayaSelectionMenuState()) {
+      // Synced active Inkivaya cursor context (e.g. code block disables Format items).
     } else {
       window.electron.ipcRenderer.send('mt::set-editor-format-menus-enabled', windowId, true)
     }
@@ -3802,17 +3805,19 @@ watch(hideScrollbar, (value, oldValue) => {
 watch(spellcheckerEnabled, (value, oldValue) => {
   if (value !== oldValue) {
     // Set Muya's spellcheck container attribute.
-    editor.value.setOptions({ spellcheckEnabled: value })
+    editor.value?.setOptions({ spellcheckEnabled: value })
 
     // Disable native spell checker
-    if (value) {
-      spellchecker.activateSpellchecker(
-        spellcheckerLanguages.value.length > 0
-          ? spellcheckerLanguages.value
-          : spellcheckerLanguage.value
-      )
-    } else {
-      spellchecker.deactivateSpellchecker()
+    if (spellchecker) {
+      if (value) {
+        spellchecker.activateSpellchecker(
+          spellcheckerLanguages.value.length > 0
+            ? spellcheckerLanguages.value
+            : spellcheckerLanguage.value
+        )
+      } else {
+        spellchecker.deactivateSpellchecker()
+      }
     }
   }
 })
@@ -3821,12 +3826,13 @@ watch(spellcheckerNoUnderline, (value, oldValue) => {
   if (value !== oldValue) {
     // Hide only the spelling squiggle; the native checker (and its right-click
     // suggestions) stays controlled by `spellcheckerEnabled`.
-    editor.value.setOptions({ spellcheckHideMarks: value })
+    editor.value?.setOptions({ spellcheckHideMarks: value })
   }
 })
 
 watch(spellcheckerLanguage, (value, oldValue) => {
   if (value !== oldValue) {
+    if (!spellchecker) return
     spellchecker.lang = value
   }
 })
@@ -3834,7 +3840,7 @@ watch(spellcheckerLanguage, (value, oldValue) => {
 watch(
   spellcheckerLanguages,
   (langs) => {
-    if (!Array.isArray(langs) || langs.length === 0) return
+    if (!spellchecker || !Array.isArray(langs) || langs.length === 0) return
     const plainLangs = Array.from(langs, (item) => String(item))
     spellchecker.languages = plainLangs
     if (spellchecker.isEnabled) {
@@ -5629,6 +5635,16 @@ const handlePrintServiceClearup = () => {
 // every muya selection-change, and again right after a paragraph action: a no-op
 // action (e.g. "Paragraph" inside a list/quote) fires no selection-change, so the
 // clicked checkbox menu item's auto-toggled OS checkmark would otherwise linger.
+const syncInkivayaSelectionMenuState = (): boolean => {
+  const host = editorHostPort.value
+  const container = editorRef.value
+  const next = buildInkivayaSelectionChange(host, container)
+  if (!next) return false
+  editorStore.SELECTION_CHANGE(next)
+  editorStore.SELECTION_FORMATS([])
+  return true
+}
+
 const pushSelectionMenuState = (changes: MuyaChange) => {
   editorStore.SELECTION_CHANGE({
     ...adaptSelectionChange(changes),
@@ -7205,7 +7221,9 @@ onMounted(() => {
     updateEdgeWidthGeometry()
     disposeInkivayaSelectionListener?.()
     disposeInkivayaSelectionListener = host.on('selection-change', (payload) => {
-      if (sourceCode.value || payload.utf16Start === payload.utf16End) return
+      if (sourceCode.value) return
+      syncInkivayaSelectionMenuState()
+      if (payload.utf16Start === payload.utf16End) return
       const selected = host.getSelectedText?.() ?? ''
       if (selected) {
         editorStore.SEARCH({ matches: [], index: -1, value: selected })
@@ -7274,6 +7292,7 @@ onMounted(() => {
     registerBusHandler('undo', handleUndo)
     registerBusHandler('redo', handleRedo)
     registerBusHandler('selectAll', handleSelectAll)
+    registerBusHandler('paragraph', handleEditParagraph)
     registerBusHandler('format', handleInlineFormat)
     registerBusHandler('searchValue', handleSearch)
     registerBusHandler('replaceValue', handReplace)
