@@ -585,7 +585,12 @@ export const waitForEditor = async(page: Page, timeout = 15000): Promise<void> =
     await page.waitForFunction(
       () => {
         const el = document.querySelector('.editor-component')
-        return el && el.children.length > 0
+        if (!el) return false
+        if (el.children.length > 0) return true
+        return (
+          el.getAttribute('data-inkiva-kernel') === 'inkivaya' &&
+          el.hasAttribute('data-virtual-window')
+        )
       },
       null,
       { timeout }

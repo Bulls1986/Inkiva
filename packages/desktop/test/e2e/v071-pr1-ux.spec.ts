@@ -98,7 +98,7 @@ test.describe('v0.7.1 PR-1 UX acceptance checks', () => {
       expect(dialogText).toContain('Recovery Center')
 
       const pathNode = dialog.locator('.recovery-preview-title p')
-      await expect(pathNode).toHaveAttribute('title', longPath)
+      await expect(pathNode).toHaveAttribute('title', fs.realpathSync(longPath))
       const pathStyle = await pathNode.evaluate((el) => {
         const s = getComputedStyle(el)
         return {
