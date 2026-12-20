@@ -463,6 +463,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _mountedViewsCache = new Map<number, MountedBlockView>()
   private _activeSearchHits: SearchHit[] = []
   private _lastVirtualWindowAttr: string | null = null
+  private _hasActiveHighlights = false
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
   private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
@@ -1171,6 +1172,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this._imeBridge.handleCompositionCancel()
     }
     this._highlightLayer.clearAll()
+    this._hasActiveHighlights = false
     this._activeSearchHits = []
     const state = this._activeTab
     this.clearMountedSlots()
@@ -1378,6 +1380,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (tab) tab.activeSearchHitIndex = -1
       this._highlightLayer.clear('inkivaya-search-match')
       this._highlightLayer.clear('inkivaya-search-active')
+      this._hasActiveHighlights = Boolean(
+        tab &&
+        ((tab.selection && !tab.selection.isCollapsed) || (tab.preedit && tab.preedit.text.length > 0))
+      )
       return {
         total: 0,
         jumpTo: () => false,
@@ -1471,7 +1477,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   scrollTo(scrollTop: number): void {
     const tab = this._activeTab
     if (!tab) return
-    tab.scrollTop = Math.max(0, scrollTop)
+    const nextScrollTop = Math.max(0, scrollTop)
+    if (nextScrollTop === tab.scrollTop) return
+    tab.scrollTop = nextScrollTop
     this.renderViewport()
   }
 
@@ -1942,6 +1950,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const tab = this._activeTab
     if (!tab || !this._highlightLayer.supported) return
 
+    const hasSelection = Boolean(tab.selection && !tab.selection.isCollapsed)
+    const hasSearch = this._activeSearchHits.length > 0
+    const hasPreedit = Boolean(tab.preedit && tab.preedit.text.length > 0)
+    const pluginProviders = this._extensions.getActiveHighlightProviders()
+    const hasPluginHighlights =
+      pluginProviders.length > 0 ||
+      this._highlightLayer.getActivePluginHighlightNames().length > 0
+    if (!hasSelection && !hasSearch && !hasPreedit && !hasPluginHighlights) {
+      if (this._hasActiveHighlights) {
+        this._highlightLayer.clearAll()
+        this._hasActiveHighlights = false
+      }
+      return
+    }
+    this._hasActiveHighlights = true
+
     this._mountedViewsCache.clear()
     for (const [blockIndex, entry] of this._mountedByIndex) {
       const first = entry.slot.rootEl.firstChild
@@ -1985,6 +2009,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     } else {
       this._highlightLayer.clear('inkivaya-search-match')
       this._highlightLayer.clear('inkivaya-search-active')
+      this._hasActiveHighlights = Boolean(
+        hasSelection || hasPreedit || hasPluginHighlights
+      )
     }
 
     if (tab.preedit && tab.preedit.text.length > 0) {
@@ -1998,11 +2025,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this._highlightLayer.clear('inkivaya-ime-preedit')
     }
 
-    const pluginProviders = this._extensions.getActiveHighlightProviders()
-    if (
-      pluginProviders.length > 0 ||
-      this._highlightLayer.getActivePluginHighlightNames().length > 0
-    ) {
+    if (hasPluginHighlights) {
       let firstBlock = Infinity
       let lastBlock = -1
       for (const blockIndex of this._mountedByIndex.keys()) {
@@ -2190,7 +2213,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       entry.nodeViewContainer = mounted.container
       return
     }
-    patchPlainTextInPlace(entry.slot, entry.slot.rootEl.textContent ?? '', text, factory)
+    const first = entry.slot.rootEl.firstChild
+    const prevText =
+      first && 'replaceData' in first && entry.slot.rootEl.childNodes.length === 1
+        ? (first as DomTextLike).data
+        : (entry.slot.rootEl.textContent ?? '')
+    patchPlainTextInPlace(entry.slot, prevText, text, factory)
   }
 
   private reconcileNodeViewsForKinds(kinds: readonly BlockKind[]): void {
@@ -2275,8 +2303,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   ): MountedSlotEntry {
     const blk = tab.scanner.index.getBlock(blockIndex)
     const kind = toPoolableKind(blk.kind)
+    // pool.acquire already sets data-block-id, data-block-index, and data-block-kind
     const slot = pool.acquire(kind, blk.id, blockIndex)
-    this.applyBlockAttributes(slot, blk.kind, blk.level, blk.id, blockIndex)
+    if (blk.kind === BlockKind.Heading) {
+      slot.rootEl.setAttribute('data-heading-level', String(blk.level))
+    } else if (slot.rootEl.getAttribute('data-heading-level') !== null) {
+      slot.rootEl.removeAttribute('data-heading-level')
+    }
     const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
     const entry: MountedSlotEntry = {
       slot,
@@ -2318,6 +2351,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const lockedComposingIndex = this.getLockedComposingIndex()
 
     // 1. Evict out-of-window slots (NEVER evict the active composing block during IME)
+    let domChanged = false
     for (const [mountedIdx, entry] of this._mountedByIndex) {
       if (mountedIdx === lockedComposingIndex) continue
       if (mountedIdx < first || mountedIdx > last) {
@@ -2325,6 +2359,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         container.removeChild(entry.slot.rootEl)
         pool.release(entry.slot)
         this._mountedByIndex.delete(mountedIdx)
+        domChanged = true
       }
     }
 
@@ -2370,6 +2405,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           existing.blockId = blk.id
           existing.version = expectedVersion
           existing.scanEpoch = tab.scanEpoch
+          domChanged = true
           continue
         }
         // Kind changed at this index (e.g. after undo/redo full rescan): swap slot in place
@@ -2379,6 +2415,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         container.removeChild(existing.slot.rootEl)
         pool.release(existing.slot)
         this._mountedByIndex.set(i, replacement)
+        domChanged = true
         continue
       }
 
@@ -2406,10 +2443,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
       this._mountedByIndex.set(i, entry)
+      domChanged = true
     }
 
-    this.updateVirtualWindowAttr()
-    this.syncHighlightLayer()
+    if (domChanged) {
+      this.updateVirtualWindowAttr()
+      this.syncHighlightLayer()
+    }
   }
 
   destroy(): void {

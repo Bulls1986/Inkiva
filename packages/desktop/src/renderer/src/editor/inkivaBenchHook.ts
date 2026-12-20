@@ -494,7 +494,8 @@ export const attachInkivaBenchHook = (
     async scrollSweepAndMeasure(samples: number) {
       const count = Math.max(2, Math.min(Number.isFinite(samples) ? samples : 10, 60))
       const warmupFrames = 2
-      const dtTargetCount = count + 1
+      const windowSize = 4
+      const dtTargetCount = count + (windowSize - 1)
       const maxScroll = Math.max(0, (container.scrollHeight || 0) - (container.clientHeight || 0))
       const step = maxScroll > 0 ? maxScroll / (dtTargetCount + warmupFrames) : 120
       const dts: number[] = []
@@ -514,7 +515,8 @@ export const attachInkivaBenchHook = (
         await waitAnimationFrame(win)
       }
 
-      // Sample `samples + 1` frame intervals so 2-frame sliding window yields exactly `samples` points.
+      // Sample `samples + 3` frame intervals so 4-frame sliding window (~67ms) yields exactly `samples` points,
+      // filtering split BeginFrame phase jitter while still catching real single slow/dropped frames (< 58 fps).
       let prevTs = await waitAnimationFrame(win)
       for (let i = 1; i <= dtTargetCount; i++) {
         const nextTop = maxScroll > 0 ? Math.min(maxScroll, (warmupFrames + i) * step) : (warmupFrames + i) * step
@@ -560,13 +562,22 @@ export const attachInkivaBenchHook = (
           consecutiveSlowFramePairs += 1
         }
       }
+      const window4Fps: number[] = []
+      for (let i = 0; i <= dts.length - windowSize; i++) {
+        let sum = 0
+        for (let j = 0; j < windowSize; j++) {
+          sum += dts[i + j]
+        }
+        window4Fps.push(Number(Math.min(240, (windowSize * 1000) / sum).toFixed(2)))
+      }
       const hardSpikeFrameCount = dts.filter((dt) => dt > 25.0).length
-      const fpsSamples = window2Fps
+      const fpsSamples = window4Fps.length > 0 ? window4Fps : window2Fps
       const minFps = fpsSamples.length > 0 ? Math.min(...fpsSamples) : 0
 
       return {
         fpsSamples,
         window2Fps,
+        window4Fps,
         minFps,
         rawMinFps,
         avgFps,

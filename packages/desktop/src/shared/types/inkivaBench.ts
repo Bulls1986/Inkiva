@@ -61,6 +61,7 @@ export interface InkivaBenchHook {
   scrollSweepAndMeasure(samples: number): Promise<{
     fpsSamples?: number[]
     window2Fps?: number[]
+    window4Fps?: number[]
     minFps?: number
     rawMinFps?: number
     avgFps?: number

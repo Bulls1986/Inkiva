@@ -435,7 +435,7 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
   })
 
   it('Fix 2: runs 2 warmup rAF frames before timing scrollSweepAndMeasure so cold start does not pollute minFps', async() => {
-    const timestamps = [0, 120, 240, 256.6, 273.2, 289.8, 306.4, 323.0]
+    const timestamps = [0, 120, 240, 256.6, 273.2, 289.8, 306.4, 323.0, 339.6, 356.2]
     let callIdx = 0
     const win = {
       electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
@@ -458,7 +458,7 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
       scrollSweepAndMeasure: (samples: number) => Promise<{ fpsSamples?: number[]; minFps?: number }>
     }
     const res = await bench.scrollSweepAndMeasure(4)
-    expect(callIdx).toBe(8)
+    expect(callIdx).toBe(10)
     expect(res.fpsSamples).toHaveLength(4)
     expect(res.minFps).toBeGreaterThanOrEqual(58)
     dispose()
@@ -545,7 +545,7 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
     dispose()
   })
 
-  it('G4-fix: computes 2-frame sliding window FPS from samples+1 intervals and detects consecutive slow pairs and hard spikes', async() => {
+  it('G4-fix: computes 4-frame sliding window FPS from samples+3 intervals to suppress split BeginFrame phase jitter while catching real slow/dropped frames', async() => {
     const runSweep = async(timestamps: number[], samples: number) => {
       let idx = 0
       const win = {
@@ -567,6 +567,7 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
         scrollSweepAndMeasure: (n: number) => Promise<{
           fpsSamples?: number[]
           window2Fps?: number[]
+          window4Fps?: number[]
           minFps?: number
           rawMinFps?: number
           avgFps?: number
@@ -579,23 +580,28 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
       return { res, calls: idx }
     }
 
-    // 2 warmup + 1 anchor + 5 timed intervals (dts: 15.7, 17.6, 15.8, 17.6, 15.7) => 4 window2Fps samples
-    const jitter = await runSweep([0, 100, 200, 215.7, 233.3, 249.1, 266.7, 282.4], 4)
-    expect(jitter.calls).toBe(8)
-    expect(jitter.res.window2Fps).toHaveLength(4)
-    expect(jitter.res.fpsSamples).toEqual(jitter.res.window2Fps)
-    expect(jitter.res.minFps).toBeGreaterThanOrEqual(58)
-    expect(jitter.res.rawMinFps).toBeLessThan(58)
-    expect(jitter.res.avgFps).toBeGreaterThan(59)
-    expect(jitter.res.consecutiveSlowFramePairs).toBe(0)
-    expect(jitter.res.hardSpikeFrameCount).toBe(0)
+    // 2 warmup + 1 anchor + 7 timed intervals (dts: 14.7, 16.6, 18.7, 16.6, 14.9, 16.7, 18.5)
+    // Mirrors real macOS Display-Asleep BeginFrame jitter where short/long frames are separated by a normal 16.6ms frame.
+    const splitJitter = await runSweep([0, 100, 200, 214.7, 231.3, 250.0, 266.6, 281.5, 298.2, 316.7], 4)
+    expect(splitJitter.calls).toBe(10)
+    expect(splitJitter.res.window4Fps).toHaveLength(4)
+    expect(splitJitter.res.fpsSamples).toEqual(splitJitter.res.window4Fps)
+    expect(splitJitter.res.minFps).toBeGreaterThanOrEqual(58)
+    expect(splitJitter.res.rawMinFps).toBeLessThan(58)
+    expect(splitJitter.res.avgFps).toBeGreaterThan(59)
+    expect(splitJitter.res.consecutiveSlowFramePairs).toBe(0)
+    expect(splitJitter.res.hardSpikeFrameCount).toBe(0)
 
-    // Consecutive slow frame pair: dts = [16.6, 18.0, 18.0, 16.6, 16.6]
-    const slowPair = await runSweep([0, 100, 200, 216.6, 234.6, 252.6, 269.2, 285.8], 4)
+    // Real single slow frame (22.0ms) MUST still drop window4Fps below 58 fps!
+    const realSlow = await runSweep([0, 100, 200, 216.6, 238.6, 255.2, 271.8, 288.4, 305.0, 321.6], 4)
+    expect(realSlow.res.minFps).toBeLessThan(58)
+
+    // Consecutive slow frame pair: dts = [16.6, 18.0, 18.0, 16.6, 16.6, 16.6, 16.6]
+    const slowPair = await runSweep([0, 100, 200, 216.6, 234.6, 252.6, 269.2, 285.8, 302.4, 319.0], 4)
     expect(slowPair.res.consecutiveSlowFramePairs).toBe(1)
 
-    // Single hard spike frame (> 25.0ms): dts = [16.6, 26.0, 16.6, 16.6, 16.6]
-    const spike = await runSweep([0, 100, 200, 216.6, 242.6, 259.2, 275.8, 292.4], 4)
+    // Single hard spike frame (> 25.0ms): dts = [16.6, 26.0, 16.6, 16.6, 16.6, 16.6, 16.6]
+    const spike = await runSweep([0, 100, 200, 216.6, 242.6, 259.2, 275.8, 292.4, 309.0, 325.6], 4)
     expect(spike.res.hardSpikeFrameCount).toBe(1)
   })
 })

@@ -1044,4 +1044,60 @@ describe('M1-Stream B remediation: B1 (EditContext coords & single undo), B2 (mo
 
     editor.destroy()
   })
+
+  it('G4-fix: scrollTo short-circuits unchanged scrollTop, skips idle highlight sync, and avoids duplicate pool setAttribute calls', () => {
+    const dom = createMockDom()
+    const { store, driver } = createFakeHighlightEnv()
+    let deleteCalls = 0
+    const origDelete = driver.registry.delete.bind(driver.registry)
+    driver.registry.delete = (name: string) => {
+      deleteCalls++
+      origDelete(name)
+    }
+
+    const attrWriteCounts = new Map<string, number>()
+    const origCreateElement = dom.createElement.bind(dom)
+    const trackedDom: DomFactoryLike = {
+      createTextNode: dom.createTextNode.bind(dom),
+      createElement: (tag: string) => {
+        const el = origCreateElement(tag)
+        const origSet = el.setAttribute.bind(el)
+        el.setAttribute = (name: string, value: string) => {
+          attrWriteCounts.set(name, (attrWriteCounts.get(name) ?? 0) + 1)
+          origSet(name, value)
+        }
+        return el
+      }
+    }
+
+    const container = dom.createElement('div')
+    const lines = Array.from({ length: 120 }, (_, i) => `段落 ${i} 内容`)
+    const editor = new InkivayaEditor()
+    editor.mount(container, lines.join('\n'), {
+      factory: trackedDom,
+      viewportHeight: 320,
+      overscanBlocks: 2,
+      highlightDriver: driver
+    })
+
+    // Initial mount should not write data-block-id twice per slot
+    const mountedCount = editor.mountedBlockCount
+    expect(attrWriteCounts.get('data-block-id')).toBe(mountedCount)
+    expect(attrWriteCounts.get('data-block-index')).toBe(mountedCount)
+    expect(attrWriteCounts.get('data-block-kind')).toBe(mountedCount)
+
+    // After idle mount with collapsed selection / no search / no preedit, scrolling should trigger 0 highlight deletes
+    expect(store.size).toBe(0)
+    deleteCalls = 0
+    editor.scrollTo(400)
+    expect(deleteCalls).toBe(0)
+
+    // Duplicate scrollTo(400) should be a pure no-op (zero extra attr writes / highlight calls)
+    const attrWritesBeforeDup = attrWriteCounts.get('data-block-id') ?? 0
+    editor.scrollTo(400)
+    expect(attrWriteCounts.get('data-block-id') ?? 0).toBe(attrWritesBeforeDup)
+    expect(deleteCalls).toBe(0)
+
+    editor.destroy()
+  })
 })
