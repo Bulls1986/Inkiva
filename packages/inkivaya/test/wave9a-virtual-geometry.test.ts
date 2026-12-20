@@ -406,4 +406,34 @@ describe('M4-Wave 9A virtual geometry & ResizeObserver reflow', () => {
     expect(endAfter).toBe(endBefore)
     editor.destroy()
   })
+
+  it('keeps Fenwick estimates and outline lookups intact and skips internal ResizeObservers when getBoundingClientRect returns all zeros (jsdom)', () => {
+    const createZeroRectEl = (tag: string): FakeElement => {
+      const el = new FakeElement(tag, () => 0)
+      el.clientHeight = 0
+      el.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 })
+      return el
+    }
+    const zeroFactory: DomFactoryLike = {
+      createElement: (tag: string) => createZeroRectEl(tag),
+      createTextNode: (data: string) => new FakeText(data)
+    }
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeResizeObserver
+
+    const container = createZeroRectEl('div')
+    container.setAttribute('data-inkiva-root', 'true')
+    const md = Array.from({ length: 40 }, (_, i) => `# Heading ${i}\n\nParagraph ${i} body text.`).join('\n\n')
+    const editor = new InkivayaEditor()
+    editor.mount(container, md, { factory: zeroFactory, viewportHeight: 600, overscanBlocks: 4 })
+
+    const outline = editor.getOutlineSnapshot()
+    expect(outline.length).toBe(40)
+    expect(editor.getActiveHeadingAtY(0)?.blockIndex).toBe(outline[0].blockIndex)
+    const h5Offset = editor.surface.getBlockOffset(outline[5].blockIndex) ?? 0
+    expect(h5Offset).toBeGreaterThan(0)
+    expect(editor.getActiveHeadingAtY(h5Offset)?.slug).toBe(outline[5].slug)
+    expect(FakeResizeObserver.instances.length).toBe(0)
+
+    editor.destroy()
+  })
 })

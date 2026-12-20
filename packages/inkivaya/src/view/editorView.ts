@@ -5894,9 +5894,19 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._resizeSettleUntil = 0
   }
 
+  private hasContainerLayoutGeometry(container: DomElementLike): boolean {
+    const el = container as DomElementLike & {
+      getBoundingClientRect?: () => { width: number; height: number }
+    }
+    if (typeof el.getBoundingClientRect !== 'function') return false
+    const rect = el.getBoundingClientRect()
+    return rect.width > 0 || rect.height > 0
+  }
+
   private attachResizeObservers(container: DomElementLike): void {
     const ResizeObserverCtor = (globalThis as { ResizeObserver?: ResizeObserverCtorLike }).ResizeObserver
     if (typeof ResizeObserverCtor !== 'function') return
+    if (!this.hasContainerLayoutGeometry(container)) return
 
     this._containerResizeObserver?.disconnect()
     this._blockResizeObserver?.disconnect()
@@ -6098,12 +6108,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       blockIndex: number
       endIndex: number
       kind: BlockKind
-      rect: { top: number; height: number }
+      rect: { top: number; height: number; width: number }
     }> = []
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
-        getBoundingClientRect?: () => { top: number; height: number }
+        getBoundingClientRect?: () => { top: number; height: number; width: number }
       }
       if (typeof el.getBoundingClientRect !== 'function') {
         return { changed: false, deltaAbove: 0 }
@@ -6131,6 +6141,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       sorted.push({ blockIndex, endIndex, kind: blk.kind, rect: el.getBoundingClientRect() })
     }
     if (sorted.length === 0) return { changed: false, deltaAbove: 0 }
+    // Skip height writes in non-layout environments (e.g. jsdom where every rect is 0x0)
+    // so Fenwick estimates and outline heading lookups stay intact.
+    let hasRealLayout = false
+    for (let i = 0; i < sorted.length; i++) {
+      const item = sorted[i]
+      if (item.kind !== BlockKind.Blank && (item.rect.height > 0 || item.rect.width > 0)) {
+        hasRealLayout = true
+        break
+      }
+    }
+    if (!hasRealLayout) return { changed: false, deltaAbove: 0 }
     sorted.sort((a, b) => a.blockIndex - b.blockIndex)
 
     this._measuringHeights = true
@@ -6744,7 +6765,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private clearMountedSlots(): void {
-    this._blockResizeObserver?.disconnect()
+    if (this._blockResizeObserver) {
+      for (const el of this._observedBlockEls.values()) {
+        this._blockResizeObserver.unobserve(el)
+      }
+    }
     this._observedBlockEls.clear()
     this.clearResizeAnchorGuard()
     for (const entry of this._mountedByIndex.values()) {
@@ -7195,6 +7220,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     if (domChanged) {
+      if (!this._containerResizeObserver && this.hasContainerLayoutGeometry(container)) {
+        this.attachResizeObservers(container)
+      }
       const measured = this.syncMountedBlockHeights(tab)
       if (measured.changed) {
         this.refreshVirtualSpacersFromIndex(tab)
