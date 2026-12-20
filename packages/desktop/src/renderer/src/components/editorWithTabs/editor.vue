@@ -607,6 +607,7 @@ import {
   buildInkivayaSelectionChange,
   createHostSearchState,
   getHostToc,
+  isHostCommandReadyForFocus,
   runHostFind,
   runHostInlineFormat,
   runHostRedo,
@@ -3016,8 +3017,11 @@ watch(sourceCode, (isSource) => {
   nextTick(() => {
     if (selectionChange.value) {
       pushSelectionMenuState(selectionChange.value as MuyaChange)
-    } else if (!editor.value && editorHostPort.value && syncInkivayaSelectionMenuState()) {
-      // Synced active Inkivaya cursor context (e.g. code block disables Format items).
+    } else if (!editor.value && editorHostPort.value) {
+      if (!syncInkivayaSelectionMenuState()) {
+        window.electron.ipcRenderer.send('mt::set-editor-format-menus-enabled', windowId, true)
+      }
+      markEditorCommandContextReady(currentFile.value?.id)
     } else {
       window.electron.ipcRenderer.send('mt::set-editor-format-menus-enabled', windowId, true)
     }
@@ -6579,6 +6583,7 @@ const handleFileChange = (payload: unknown) => {
       activeInkivayaTabId = id
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
+      markEditorCommandContextReady(id)
       focusFreshEditor(id)
       return
     }
@@ -6905,7 +6910,30 @@ const focusEditor = () => {
 
 const resolveEditorCommandReadiness = (request: PendingEditorCommandReadiness): void => {
   const ed = editor.value
+  const host = editorHostPort.value
   const currentDocumentId = currentFile.value?.id
+  if (!ed && host) {
+    if (
+      !currentDocumentId ||
+      request.documentId !== currentDocumentId ||
+      sourceCode.value ||
+      editorCompositionActive
+    ) {
+      request.resolve(false)
+      return
+    }
+    const container = getScrollContainer()
+    if (
+      editorCommandReadyDocumentId !== currentDocumentId ||
+      container?.style.visibility === 'hidden'
+    ) {
+      pendingEditorCommandReadiness.add(request)
+      return
+    }
+    pendingEditorCommandReadiness.delete(request)
+    request.resolve(isHostCommandReadyForFocus(host, container))
+    return
+  }
   if (
     !ed ||
     !currentDocumentId ||
@@ -7300,6 +7328,7 @@ onMounted(() => {
     registerBusHandler('file-changed', handleFileChange)
     registerBusHandler('editor-focus', focusEditor)
     registerBusHandler('editor-blur', blurEditor)
+    registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)
     registerBusHandler('flush-active-editor', () => { inkivayaHostSync?.flush() })
     registerBusHandler('flush-active-editor-for-save', () => { inkivayaHostSync?.flush() })
     registerBusHandler('flush-active-editor-for-tab-switch', () => { inkivayaHostSync?.flush() })
@@ -7316,6 +7345,7 @@ onMounted(() => {
         globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
       ).__inkiva_pdf_preview_ready__ = true
     }
+    markEditorCommandContextReady(currentFile.value?.id)
     focusFreshEditor(currentFile.value?.id)
     return
   }

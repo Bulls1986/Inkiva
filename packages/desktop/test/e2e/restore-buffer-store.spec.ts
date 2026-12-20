@@ -71,7 +71,9 @@ test('restores multiple recovery files into one deduplicated editor window', asy
     const restoredPaths = await launched.page
       .locator('.tabs-container > li')
       .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('title')))
-    expect(new Set(restoredPaths)).toEqual(new Set([firstPath, secondPath]))
+    expect(new Set(restoredPaths)).toEqual(
+      new Set([fs.realpathSync(firstPath), fs.realpathSync(secondPath)])
+    )
 
     await expect
       .poll(

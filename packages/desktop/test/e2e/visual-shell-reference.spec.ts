@@ -70,7 +70,9 @@ test.describe('reference application shell', () => {
 
   test('keeps the writing surface free of persistent search and code-editor status frames', async() => {
     await expect(page.locator('[data-testid="command-launcher"]')).toHaveCount(0)
-    await expect(page.locator('.editor-component .mu-container')).toBeVisible()
+    await expect(
+      page.locator('.editor-component .mu-container, .editor-component[data-inkiva-kernel="inkivaya"]')
+    ).toBeVisible()
     expect(await page.locator('.status-bar, [data-testid="status-bar"]').count()).toBe(0)
   })
 })

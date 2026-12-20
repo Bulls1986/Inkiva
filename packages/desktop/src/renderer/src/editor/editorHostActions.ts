@@ -344,6 +344,19 @@ export function buildInkivayaSelectionChange(
   }
 }
 
+export function isHostCommandReadyForFocus(
+  host: EditorHostPort | null | undefined,
+  container: HTMLElement | null | undefined
+): boolean {
+  if (!host) return false
+  if (container && container.style?.visibility === 'hidden') return false
+  if (!host.hasFocus()) {
+    container?.focus?.()
+    host.focus()
+  }
+  return host.hasFocus()
+}
+
 export function applyHostMarkdown(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined,
