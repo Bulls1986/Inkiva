@@ -1,6 +1,10 @@
 import { type SearchHit } from '../core/search/bufferSearch'
 import { type DocPosition, type DocSelectionRange } from '../core/selection/selectionMapper'
+import { assertPluginHighlightName, PLUGIN_HIGHLIGHT_PREFIX } from '../plugins/extensionRegistry'
+import { type HighlightDecorationProvider } from '../plugins/types'
 import { type DomElementLike, type DomTextLike } from './domPool'
+
+export { PLUGIN_HIGHLIGHT_PREFIX, assertPluginHighlightName }
 
 export type InkivayaHighlightName =
   | 'inkivaya-selection'
@@ -73,6 +77,15 @@ export interface VirtualHighlightLayer {
     endUtf16: number,
     mountedBlocks: ReadonlyMap<number, MountedBlockView>
   ): number
+  syncPluginDecorations(
+    providers: readonly HighlightDecorationProvider[],
+    firstBlock: number,
+    lastBlock: number,
+    mountedBlocks: ReadonlyMap<number, MountedBlockView>,
+    readBlockText: (blockIndex: number) => string
+  ): number
+  clearPluginHighlight(name: string): void
+  getActivePluginHighlightNames(): readonly string[]
   clear(name?: InkivayaHighlightName): void
   clearAll(): void
 }
@@ -193,9 +206,13 @@ export function createVirtualHighlightLayer(
   driver: VirtualHighlightDriver | null | undefined = createDefaultHighlightDriver()
 ): VirtualHighlightLayer {
   const activeDriver = driver ?? null
+  const activePluginNames = new Set<string>()
 
   const clear = (name?: InkivayaHighlightName): void => {
-    if (!activeDriver) return
+    if (!activeDriver) {
+      if (!name) activePluginNames.clear()
+      return
+    }
     if (name) {
       activeDriver.registry.delete(name)
       return
@@ -203,6 +220,17 @@ export function createVirtualHighlightLayer(
     for (let i = 0; i < ALL_HIGHLIGHT_NAMES.length; i++) {
       activeDriver.registry.delete(ALL_HIGHLIGHT_NAMES[i])
     }
+    for (const pluginName of activePluginNames) {
+      activeDriver.registry.delete(pluginName)
+    }
+    activePluginNames.clear()
+  }
+
+  const clearPluginHighlight = (name: string): void => {
+    assertPluginHighlightName(name)
+    activePluginNames.delete(name)
+    if (!activeDriver) return
+    activeDriver.registry.delete(name)
   }
 
   return {
@@ -286,6 +314,61 @@ export function createVirtualHighlightLayer(
       }
       activeDriver.registry.set('inkivaya-ime-preedit', activeDriver.createHighlight([sr]))
       return 1
+    },
+
+    syncPluginDecorations(providers, firstBlock, lastBlock, mountedBlocks, readBlockText): number {
+      const nextNames = new Set<string>()
+      for (let i = 0; i < providers.length; i++) {
+        assertPluginHighlightName(providers[i].highlightName)
+        nextNames.add(providers[i].highlightName)
+      }
+
+      // Delete any plugin slot whose provider was removed
+      for (const prevName of Array.from(activePluginNames)) {
+        if (!nextNames.has(prevName)) {
+          activeDriver?.registry.delete(prevName)
+          activePluginNames.delete(prevName)
+        }
+      }
+
+      if (!activeDriver) return 0
+      if (mountedBlocks.size === 0 || providers.length === 0) {
+        for (const prevName of activePluginNames) {
+          activeDriver.registry.delete(prevName)
+        }
+        activePluginNames.clear()
+        return 0
+      }
+
+      let totalProjected = 0
+      for (let i = 0; i < providers.length; i++) {
+        const provider = providers[i]
+        const name = provider.highlightName
+        const collected = provider.collectForWindow(firstBlock, lastBlock, readBlockText)
+        const ranges: StaticRangeLike[] = []
+        for (let j = 0; j < collected.length; j++) {
+          const item = collected[j]
+          const view = mountedBlocks.get(item.blockIndex)
+          if (!view) continue
+          const sr = resolveStaticRange(activeDriver, view, item.utf16Start, item.utf16End)
+          if (sr) ranges.push(sr)
+        }
+        if (ranges.length === 0) {
+          activeDriver.registry.delete(name)
+          activePluginNames.delete(name)
+        } else {
+          activeDriver.registry.set(name, activeDriver.createHighlight(ranges))
+          activePluginNames.add(name)
+          totalProjected += ranges.length
+        }
+      }
+      return totalProjected
+    },
+
+    clearPluginHighlight,
+
+    getActivePluginHighlightNames(): readonly string[] {
+      return Array.from(activePluginNames)
     },
 
     clear,
