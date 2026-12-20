@@ -16,6 +16,12 @@ import {
   waitForEditor,
   waitForMenuReady
 } from './helpers'
+import { getSearchHighlightCounts, isInkivayaActive } from './kernelSelectors'
+import {
+  MOUNTED_VIRTUAL_BLOCKS_SELECTOR,
+  VIRTUAL_PARAGRAPH_SELECTOR,
+  readVirtualSnapshot
+} from './virtualizationSelectors'
 
 // Merged from virtualization-outline-scroll.spec.ts
 test.describe('virtualization: outline and scroll', () => {
@@ -43,16 +49,11 @@ test.describe('virtualization: outline and scroll', () => {
       .then((value) => value?.trim() ?? '')
 
   const expectedHeadingAtViewport = (page: Page): Promise<string> =>
-    page.evaluate(() => {
+    page.evaluate((selector) => {
       const editor = document.querySelector<HTMLElement>('.editor-component')
       if (!editor) return ''
       const viewport = editor.getBoundingClientRect()
-      const blocks = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-          '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-        )
-      )
+      const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
         .map((node) => ({ node, rect: node.getBoundingClientRect() }))
         .sort((left, right) => left.rect.top - right.rect.top)
 
@@ -69,11 +70,11 @@ test.describe('virtualization: outline and scroll', () => {
       const fillerMatch = /^section (\d+) filler/.exec(text)
       if (fillerMatch) return `Virtual Heading ${fillerMatch[1]}`
 
-      if (/^H[1-6]$/.test(candidate.tagName)) {
+      if (/^H[1-6]$/.test(candidate.tagName) || candidate.getAttribute('data-block-kind') === 'heading') {
         return text.replace(/^[#\s]+/, '').trim()
       }
       return ''
-    })
+    }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
 
   const scrollToRatio = async(page: Page, ratio: number): Promise<void> => {
     await page.locator('.editor-component').evaluate((node, targetRatio) => {
@@ -136,7 +137,7 @@ test.describe('virtualization: outline and scroll', () => {
         await label.click()
 
         const target = page
-          .locator('.mu-container h1, .mu-container h2, .mu-container h3, .mu-container h4, .mu-container h5, .mu-container h6')
+          .locator('.mu-container h1, .mu-container h2, .mu-container h3, .mu-container h4, .mu-container h5, .mu-container h6, [data-block-kind="heading"]')
           .filter({ hasText: text })
           .first()
         await expect(target).toBeVisible({ timeout: 8000 })
@@ -195,21 +196,14 @@ test.describe('virtualization: source view and CJK', () => {
     return parts.join('\n\n') + '\n'
   }
 
-  const readVirtualization = (page: Page): Promise<{
+  const readVirtualization = async(page: Page): Promise<{
     enabled: boolean
     totalBlocks: number
     mountedBlocks: number
-  }> =>
-    page.evaluate(() => {
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
-      return {
-        enabled: !!root,
-        totalBlocks: Number(root?.dataset.virtualTotalBlocks ?? 0),
-        mountedBlocks: Number(root?.dataset.virtualMountedBlocks ?? 0)
-      }
-    })
+  }> => {
+    const s = await readVirtualSnapshot(page)
+    return { enabled: s.enabled, totalBlocks: s.totalBlocks, mountedBlocks: s.mountedBlocks }
+  }
 
   const sourceValue = (page: Page): Promise<string> =>
     page.evaluate(() => {
@@ -286,7 +280,10 @@ test.describe('virtualization: source view and CJK', () => {
       await expect(input).toBeVisible()
       await input.fill(DISTANT_CJK_NEEDLE)
       await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 8000 })
-      await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+      await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 8000 }).toBeGreaterThan(0)
+      if (!(await isInkivayaActive(page))) {
+        await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+      }
       await page.keyboard.press('Escape')
 
       await showSidebarPanel(app, page, 'toc')
@@ -305,7 +302,7 @@ test.describe('virtualization: source view and CJK', () => {
 
       await expect(
         page
-          .locator('.mu-container h1, .mu-container h2, .mu-container h3')
+          .locator('.mu-container h1, .mu-container h2, .mu-container h3, [data-block-kind="heading"]')
           .filter({ hasText: targetText })
           .first()
       ).toBeVisible({ timeout: 8000 })
@@ -317,12 +314,12 @@ test.describe('virtualization: source view and CJK', () => {
       const headingText = '中文标题 25'
       await page.locator('.side-bar-toc').getByText(headingText, { exact: true }).click()
       const heading = page
-        .locator('.mu-container h1, .mu-container h2, .mu-container h3')
+        .locator('.mu-container h1, .mu-container h2, .mu-container h3, [data-block-kind="heading"]')
         .filter({ hasText: headingText })
         .first()
       await expect(heading).toBeVisible({ timeout: 8000 })
       const paragraph = page
-        .locator('.mu-paragraph-content')
+        .locator(VIRTUAL_PARAGRAPH_SELECTOR)
         .filter({ hasText: /^第25节第0段/ })
         .first()
       await expect(paragraph).toBeVisible({ timeout: 8000 })
@@ -459,7 +456,7 @@ test.describe('virtualization: diagram recovery', () => {
         previousSettled = settled
 
         await expect
-          .poll(() => page.locator('.mu-container > :not(.mu-virtual-render-placeholder)').count())
+          .poll(() => page.locator(MOUNTED_VIRTUAL_BLOCKS_SELECTOR).count())
           .toBeGreaterThan(0)
       }
 
@@ -556,7 +553,10 @@ test.describe('virtualization: local images', () => {
     await expect(input).toBeVisible()
     await input.fill('IMAGE_NAV_TARGET')
     await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 8000 })
-    await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 8000 }).toBeGreaterThan(0)
+    if (!(await isInkivayaActive(page))) {
+      await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    }
     await page.keyboard.press('Escape')
   }
 
@@ -649,19 +649,10 @@ test.describe('virtualization: local images', () => {
       expect(markdown).toContain('图片后段落 259')
       await exitSourceMode(page, app)
 
-      const virtualization = await page.evaluate(() => {
-        const root = document.querySelector<HTMLElement>(
-          '.mu-container[data-virtualization-enabled="true"]'
-        )
-        return {
-          enabled: !!root,
-          total: Number(root?.dataset.virtualTotalBlocks ?? 0),
-          mounted: Number(root?.dataset.virtualMountedBlocks ?? 0)
-        }
-      })
+      const virtualization = await readVirtualSnapshot(page)
       expect(virtualization.enabled).toBe(true)
-      expect(virtualization.mounted).toBeGreaterThan(0)
-      expect(virtualization.mounted).toBeLessThan(virtualization.total / 2)
+      expect(virtualization.mountedBlocks).toBeGreaterThan(0)
+      expect(virtualization.mountedBlocks).toBeLessThan(virtualization.totalBlocks / 2)
       await expectNoRendererErrors(app)
     })
   })

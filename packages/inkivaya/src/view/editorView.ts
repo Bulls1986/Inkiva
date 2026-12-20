@@ -1422,6 +1422,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _mountedViewsCache = new Map<number, MountedBlockView>()
   private _activeSearchHits: SearchHit[] = []
   private _lastVirtualWindowAttr: string | null = null
+  private _lastVirtualDetailAttr: string | null = null
   private _topSpacer: (DomElementLike & { style: { height: string; flexShrink?: string } }) | null = null
   private _bottomSpacer: (DomElementLike & { style: { height: string; flexShrink?: string } }) | null = null
   private _topSpacerHeight = -1
@@ -1662,6 +1663,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._container = container
     this._factory = options?.factory ?? null
     this._lastVirtualWindowAttr = null
+    this._lastVirtualDetailAttr = null
     this._viewportHeight = options?.viewportHeight ?? DEFAULT_VIEWPORT_HEIGHT
     this._overscan = options?.overscanBlocks ?? DEFAULT_OVERSCAN
 
@@ -1814,6 +1816,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         },
         { passive: true }
       )
+
+      bindContainer('cut', (raw) => {
+        const selected = this.cutSelection()
+        if (!selected) return
+        const ev = raw as DomClipboardEventLike & {
+          clipboardData?: { setData?: (type: string, value: string) => void }
+        }
+        ev?.clipboardData?.setData?.('text/plain', selected)
+        ev?.preventDefault?.()
+      })
 
       bindContainer('paste', (raw) => {
         const ev = raw as DomClipboardEventLike
@@ -2222,6 +2234,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.syncHighlightLayer()
   }
 
+  cutSelection(): string {
+    const tab = this._activeTab
+    if (!tab || this._readOnly) return ''
+    const sel = tab.selection
+    if (!sel || sel.isCollapsed) return ''
+    const selected = this.getSelectedText()
+    if (!selected) return ''
+    const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+    const startPos = forward ? sel.anchor : sel.focus
+    const endPos = forward ? sel.focus : sel.anchor
+    const startGlobal = tab.selectionMapper.docPositionToGlobal(startPos)
+    const endGlobal = tab.selectionMapper.docPositionToGlobal(endPos)
+    if (endGlobal <= startGlobal) return ''
+    this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, '', { isolate: true })
+    return selected
+  }
+
   getSelectedText(): string {
     const tab = this._activeTab
     const sel = tab?.selection
@@ -2564,6 +2593,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       isCollapsed: compareDocPositions(anchor, target) === 0,
       affinity
     })
+  }
+
+  private moveCaretToDocumentEdge(
+    tab: InternalTabState,
+    edge: 'start' | 'end',
+    extend: boolean
+  ): void {
+    const idx = tab.scanner.index
+    if (idx.count === 0) return
+    let targetBlock = 0
+    let targetOffset = 0
+    if (edge === 'end') {
+      targetBlock = idx.count - 1
+      while (targetBlock > 0 && idx.getBlock(targetBlock).kind === BlockKind.Blank) {
+        targetBlock--
+      }
+      const blk = idx.getBlock(targetBlock)
+      targetOffset = Math.max(0, blk.utf16End - blk.utf16Start)
+      tab.scrollTop = Math.max(0, idx.totalHeight - this._viewportHeight)
+    } else {
+      tab.scrollTop = 0
+    }
+    this.renderViewport()
+    if (this._container && 'scrollTop' in this._container) {
+      const scrollEl = this._container as DomElementLike & { scrollTop?: number }
+      scrollEl.scrollTop = tab.scrollTop
+    }
+    this.applyCaretTarget(
+      tab,
+      { blockIndex: targetBlock, utf16Offset: targetOffset },
+      edge === 'start' ? 'leading' : 'trailing',
+      extend
+    )
   }
 
   private moveCaretToLineEdge(
@@ -2933,6 +2995,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     if (!mod || ev.altKey) return false
 
+    if (tab && (ev.key === 'Home' || ev.key === 'End')) {
+      this.moveCaretToDocumentEdge(tab, ev.key === 'Home' ? 'start' : 'end', Boolean(ev.shiftKey))
+      return true
+    }
+
     if (tab && ev.metaKey && !ev.ctrlKey) {
       if (ev.key === 'ArrowLeft') {
         this.moveCaretToLineEdge(tab, 'start', Boolean(ev.shiftKey))
@@ -2953,6 +3020,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (ev.key === 'a' || ev.key === 'A') {
       this.selectAll()
       return true
+    }
+    if (ev.key === 'x' || ev.key === 'X') {
+      const selected = this.cutSelection()
+      if (selected) {
+        const nav = (globalThis as { navigator?: { clipboard?: { writeText?: (t: string) => Promise<void> } } }).navigator
+        void nav?.clipboard?.writeText?.(selected)?.catch(() => {})
+        return true
+      }
+      return false
     }
     return false
   }
@@ -6113,22 +6189,53 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
-  private updateVirtualWindowAttr(): void {
+  private clearVirtualWindowDetailAttrs(container: DomElementLike): void {
+    container.removeAttribute?.('data-virtualization-enabled')
+    container.removeAttribute?.('data-virtual-total-blocks')
+    container.removeAttribute?.('data-virtual-mounted-blocks')
+    container.removeAttribute?.('data-virtual-materialized-blocks')
+    container.removeAttribute?.('data-virtual-window-start')
+    container.removeAttribute?.('data-virtual-window-end')
+  }
+
+  private updateVirtualWindowAttr(windowStart?: number, windowEnd?: number): void {
     const tab = this._activeTab
     const container = this._container
     if (!tab || !container) return
     const total = tab.scanner.index.count
     const mounted = this._mountedByIndex.size
     const next = `mounted=${mounted},total=${total}`
-    if (next === this._lastVirtualWindowAttr) return
-    this._lastVirtualWindowAttr = next
-    container.setAttribute('data-virtual-window', next)
+    if (next !== this._lastVirtualWindowAttr) {
+      this._lastVirtualWindowAttr = next
+      container.setAttribute('data-virtual-window', next)
+    }
+
     if (total > 200) {
-      container.setAttribute('data-virtualization-enabled', 'true')
-      container.setAttribute('data-virtual-total-blocks', String(total))
-    } else {
-      container.removeAttribute?.('data-virtualization-enabled')
-      container.removeAttribute?.('data-virtual-total-blocks')
+      let winStart = windowStart ?? -1
+      let winEnd = windowEnd ?? -1
+      if ((winStart < 0 || winEnd < 0) && mounted > 0) {
+        let minIdx = Infinity
+        let maxIdx = -1
+        for (const idx of this._mountedByIndex.keys()) {
+          if (idx < minIdx) minIdx = idx
+          if (idx > maxIdx) maxIdx = idx
+        }
+        winStart = minIdx
+        winEnd = maxIdx
+      }
+      const detail = `${total}:${mounted}:${winStart}:${winEnd}`
+      if (detail !== this._lastVirtualDetailAttr) {
+        this._lastVirtualDetailAttr = detail
+        container.setAttribute('data-virtualization-enabled', 'true')
+        container.setAttribute('data-virtual-total-blocks', String(total))
+        container.setAttribute('data-virtual-mounted-blocks', String(mounted))
+        container.setAttribute('data-virtual-materialized-blocks', String(mounted))
+        container.setAttribute('data-virtual-window-start', String(Math.max(0, winStart)))
+        container.setAttribute('data-virtual-window-end', String(Math.max(0, winEnd)))
+      }
+    } else if (this._lastVirtualDetailAttr !== null) {
+      this._lastVirtualDetailAttr = null
+      this.clearVirtualWindowDetailAttrs(container)
     }
   }
 
@@ -6320,6 +6427,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (this._lastVirtualWindowAttr !== 'mounted=0,total=0') {
         this._lastVirtualWindowAttr = 'mounted=0,total=0'
         container.setAttribute('data-virtual-window', 'mounted=0,total=0')
+      }
+      if (this._lastVirtualDetailAttr !== null) {
+        this._lastVirtualDetailAttr = null
+        this.clearVirtualWindowDetailAttrs(container)
       }
       return
     }
@@ -6631,7 +6742,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     if (domChanged) {
-      this.updateVirtualWindowAttr()
+      this.updateVirtualWindowAttr(first, last)
       this.syncHighlightLayer()
     }
   }
@@ -6657,5 +6768,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._pool = null
     this._imeBridge = null
     this._lastVirtualWindowAttr = null
+    this._lastVirtualDetailAttr = null
   }
 }
