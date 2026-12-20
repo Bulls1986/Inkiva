@@ -34,7 +34,7 @@ export function parseDiagramFence(rawText: string): ParsedDiagramFence | null {
 }
 
 const UNSAFE_SVG_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed'])
-const UNSAFE_URL_RE = /^\s*(javascript|vbscript|data\s*:\s*text\/html):/i
+const UNSAFE_URL_RE = /^\s*(?:javascript:|vbscript:|data\s*:\s*text\/html)/i
 
 /**
  * Parses an SVG string with `DOMParser` (`image/svg+xml`) and strips active

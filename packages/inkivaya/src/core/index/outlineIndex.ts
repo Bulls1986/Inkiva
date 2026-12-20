@@ -183,7 +183,7 @@ export class OutlineIndex {
     blockIndex: number,
     docVersion: number
   ): boolean {
-    if (!this._synced) {
+    if (!this._synced || this._blockCount !== index.count) {
       return this.rebuild(index, tree, docVersion)
     }
     if (blockIndex < 0 || blockIndex >= index.count) {

@@ -326,16 +326,9 @@ const focusRow = (index: number): void => {
   revealOutlineRow(index)
 }
 
-const revealEditorBlock = (row: VirtualTocRow): void => {
-  if (props.editorHost && typeof row.blockIndex === 'number' && Number.isInteger(row.blockIndex)) {
-    props.editorHost.surface.revealBlock(row.blockIndex, { viewportOffset: 24 })
-  }
-}
-
 const handleRowClick = (row: VirtualTocRow): void => {
   focusedKey.value = row.key
   focusViewport()
-  revealEditorBlock(row)
   emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })
 }
 
@@ -425,7 +418,6 @@ const handleKeydown = (event: KeyboardEvent): void => {
       next = index + 1
     }
   } else if (event.key === 'Enter' || event.key === ' ') {
-    revealEditorBlock(row)
     emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })
   } else return
 

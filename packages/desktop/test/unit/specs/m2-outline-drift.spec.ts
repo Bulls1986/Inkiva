@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import fs from 'node:fs'
 import path from 'node:path'
+import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import {
   BlockKind,
   InkivayaEditor,
+  LazyBlockScanner,
   OutlineIndex,
+  PieceBTree,
   type ActiveOutlineHeading,
   type DomElementLike,
   type DomFactoryLike
@@ -142,6 +145,44 @@ describe('M2-Stream B: OutlineIndex O(log H) lookup & InkivayaEditor outline API
     expect(listener).toHaveBeenCalledTimes(1)
     host.destroy()
   })
+
+  it('B-3: patchSingleBlock falls back to rebuild when block count changes so trailing heading indices never drift', () => {
+    const initial = '# First\n\nBody line\n\n# Second'
+    const tree = PieceBTree.fromText(initial)
+    const scanner = new LazyBlockScanner()
+    scanner.scanInitialSync(tree, initial.length * 4)
+
+    const outline = new OutlineIndex()
+    outline.rebuild(scanner.index, tree, tree.version)
+    const before = outline.getSnapshot()
+    expect(before.map((h) => h.slug)).toEqual(['first', 'second'])
+    const oldSecondIdx = before[1].blockIndex
+    const oldCount = scanner.index.count
+
+    // Replace single paragraph block "Body line" with 3 lines (adds blocks -> shifts # Second)
+    const bodyIdx = before[0].blockIndex + 2
+    const bodyBlk = scanner.index.getBlock(bodyIdx)
+    const replacement = 'Line A\n\n# Inserted\n\nLine B'
+    const encoder = new TextEncoder()
+    const insBytes = encoder.encode(replacement)
+    const oldByteLen = bodyBlk.byteEnd - bodyBlk.byteStart
+    tree.replaceBytes(bodyBlk.byteStart, oldByteLen, insBytes)
+    scanner.rescanAfterEdit(tree, {
+      byteOffset: bodyBlk.byteStart,
+      oldLength: oldByteLen,
+      newLength: insBytes.byteLength
+    })
+    expect(scanner.index.count).toBeGreaterThan(oldCount)
+
+    // Calling patchSingleBlock on the edited index MUST detect count mismatch and rebuild
+    const changed = outline.patchSingleBlock(scanner.index, tree, bodyIdx, tree.version)
+    expect(changed).toBe(true)
+
+    const after = outline.getSnapshot()
+    expect(after.map((h) => h.slug)).toEqual(['first', 'inserted', 'second'])
+    expect(after[2].blockIndex).toBeGreaterThan(oldSecondIdx)
+    expect(scanner.index.getBlock(after[2].blockIndex).kind).toBe(BlockKind.Heading)
+  })
 })
 
 describe('M2-Stream B: real outlineDriftCount sampling (positive + fail-closed counterexamples)', () => {
@@ -267,18 +308,56 @@ describe('M2-Stream B: real outlineDriftCount sampling (positive + fail-closed c
 describe('M2-Stream B: tocVirtualized.vue & toc.vue EditorHostPort wiring contract', () => {
   const sidebarDir = path.resolve(__dirname, '../../../src/renderer/src/components/sideBar')
 
-  it('tocVirtualized.vue accepts editorHost prop and links getTOC / revealBlock bidirectionally', () => {
+  it('B-4: tocVirtualized.vue forwards blockIndex without calling revealBlock directly', () => {
     const src = fs.readFileSync(path.join(sidebarDir, 'tocVirtualized.vue'), 'utf8')
     expect(src).toContain('EditorHostPort')
     expect(src).toContain('editorHost')
     expect(src).toContain('getTOC')
-    expect(src).toContain('revealBlock')
+    expect(src).toContain("emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })")
+    expect(src).not.toContain('revealBlock(')
   })
 
-  it('toc.vue forwards editorHost to toc-virtualized and calls revealBlock on heading click', () => {
+  it('B-4: toc.vue calls revealBlock strictly once after suppressNextClick drag guard', () => {
     const src = fs.readFileSync(path.join(sidebarDir, 'toc.vue'), 'utf8')
     expect(src).toContain('EditorHostPort')
     expect(src).toContain(':editor-host="editorHost"')
-    expect(src).toContain('revealBlock')
+    const revealMatches = src.match(/revealBlock\(/g) ?? []
+    expect(revealMatches).toHaveLength(1)
+
+    const guardPos = src.indexOf('if (suppressNextClick)')
+    const revealPos = src.indexOf('props.editorHost.surface.revealBlock(')
+    expect(guardPos).toBeGreaterThan(-1)
+    expect(revealPos).toBeGreaterThan(guardPos)
+    const emitPos = src.indexOf("bus.emit('scroll-to-header'")
+    expect(emitPos).toBeGreaterThan(revealPos)
+
+    // Behavioral check on the exact handleClick body via isolated node:vm context
+    const fnMatch = /const handleClick = \(data: \{[^)]*\}\): void => \{([\s\S]*?)\n\}/.exec(src)
+    expect(fnMatch).not.toBeNull()
+    const body = fnMatch?.[1] ?? ''
+    const revealSpy = vi.fn()
+    const updateActiveSpy = vi.fn()
+    const busEmitSpy = vi.fn()
+    const vmState = {
+      data: { slug: 'intro', blockIndex: 4 },
+      props: { editorHost: { surface: { revealBlock: revealSpy } } },
+      editorStore: { UPDATE_ACTIVE_TOC: updateActiveSpy },
+      bus: { emit: busEmitSpy },
+      suppressNextClick: true
+    }
+    const invokeClick = () => vm.runInNewContext(`(() => {${body}})()`, vmState)
+
+    // 1. Suppressed drag-release click -> 0 revealBlock calls
+    invokeClick()
+    expect(revealSpy).toHaveBeenCalledTimes(0)
+    expect(busEmitSpy).toHaveBeenCalledTimes(0)
+    expect(vmState.suppressNextClick).toBe(false)
+
+    // 2. Normal click -> strictly 1 revealBlock call
+    invokeClick()
+    expect(revealSpy).toHaveBeenCalledTimes(1)
+    expect(revealSpy).toHaveBeenCalledWith(4, { viewportOffset: 24 })
+    expect(updateActiveSpy).toHaveBeenCalledWith('intro')
+    expect(busEmitSpy).toHaveBeenCalledWith('scroll-to-header', 'intro')
   })
 })

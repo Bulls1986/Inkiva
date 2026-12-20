@@ -177,6 +177,7 @@ export function createTableNodeViewPlugin(): TableNodeViewPluginHandle {
     const maxRow = totalRowCount(state.model) - 1
     const maxCol = state.model.headers.length - 1
     if (maxRow < 0 || maxCol < 0) return false
+    activeState = state
     state.activeRow = Math.max(0, Math.min(row, maxRow))
     state.activeCol = Math.max(0, Math.min(col, maxCol))
     updateActiveCellAttrs(state)
@@ -185,6 +186,30 @@ export function createTableNodeViewPlugin(): TableNodeViewPluginHandle {
       `[data-row="${state.activeRow}"][data-col="${state.activeCol}"] [data-table-cell-input="true"]`
     )
     targetInput?.focus?.()
+    return true
+  }
+
+  const moveCellRelative = (
+    state: ActiveTableState,
+    rowIdx: number,
+    colIdx: number,
+    delta: 1 | -1
+  ): boolean => {
+    const cols = state.model.headers.length
+    const rows = totalRowCount(state.model)
+    if (cols <= 0 || rows <= 0) return false
+    if (delta < 0) {
+      if (colIdx > 0) return focusCellInternal(state, rowIdx, colIdx - 1)
+      if (rowIdx > 0) return focusCellInternal(state, rowIdx - 1, cols - 1)
+      return false
+    }
+    if (colIdx + 1 < cols) return focusCellInternal(state, rowIdx, colIdx + 1)
+    if (rowIdx + 1 < rows) return focusCellInternal(state, rowIdx + 1, 0)
+    // Tab on the final cell appends a new empty body row per spec §5.1
+    state.model.rows.push(Array.from({ length: cols }, () => ''))
+    renderGrid(state)
+    focusCellInternal(state, rows, 0)
+    commitModel(state)
     return true
   }
 
@@ -238,6 +263,7 @@ export function createTableNodeViewPlugin(): TableNodeViewPluginHandle {
           focusCellInternal(state, rowIdx, colIdx)
         }),
         addDomListener(input, 'focus', () => {
+          activeState = state
           state.activeRow = rowIdx
           state.activeCol = colIdx
           updateActiveCellAttrs(state)
@@ -254,27 +280,10 @@ export function createTableNodeViewPlugin(): TableNodeViewPluginHandle {
         }),
         addDomListener(cell, 'keydown', (ev) => {
           const kev = ev as KeyboardEvent
-          const cols = state.model.headers.length
           const rows = totalRowCount(state.model)
           if (kev.key === 'Tab') {
             kev.preventDefault?.()
-            if (kev.shiftKey) {
-              if (colIdx > 0) {
-                focusCellInternal(state, rowIdx, colIdx - 1)
-              } else if (rowIdx > 0) {
-                focusCellInternal(state, rowIdx - 1, cols - 1)
-              }
-            } else if (colIdx + 1 < cols) {
-              focusCellInternal(state, rowIdx, colIdx + 1)
-            } else if (rowIdx + 1 < rows) {
-              focusCellInternal(state, rowIdx + 1, 0)
-            } else {
-              // Tab on the final cell appends a new empty body row per spec §5.1
-              state.model.rows.push(Array.from({ length: cols }, () => ''))
-              renderGrid(state)
-              focusCellInternal(state, rows, 0)
-              commitModel(state)
-            }
+            moveCellRelative(state, rowIdx, colIdx, kev.shiftKey ? -1 : 1)
           } else if (kev.key === 'ArrowDown' && rowIdx + 1 < rows) {
             kev.preventDefault?.()
             focusCellInternal(state, rowIdx + 1, colIdx)
@@ -392,6 +401,24 @@ export function createTableNodeViewPlugin(): TableNodeViewPluginHandle {
     { id: 'inkiva.table.insertColLeft', execute: (_ctx, args) => actions.insertColLeft(typeof args === 'number' ? args : undefined) },
     { id: 'inkiva.table.insertColRight', execute: (_ctx, args) => actions.insertColRight(typeof args === 'number' ? args : undefined) },
     { id: 'inkiva.table.deleteCol', execute: (_ctx, args) => actions.deleteCol(typeof args === 'number' ? args : undefined) },
+    {
+      id: 'inkiva.table.nextCell',
+      execute: () => {
+        if (!activeState) return false
+        const r = activeState.activeRow >= 0 ? activeState.activeRow : 0
+        const c = activeState.activeCol >= 0 ? activeState.activeCol : 0
+        return moveCellRelative(activeState, r, c, 1)
+      }
+    },
+    {
+      id: 'inkiva.table.prevCell',
+      execute: () => {
+        if (!activeState) return false
+        const r = activeState.activeRow >= 0 ? activeState.activeRow : 0
+        const c = activeState.activeCol >= 0 ? activeState.activeCol : 0
+        return moveCellRelative(activeState, r, c, -1)
+      }
+    },
     {
       id: 'inkiva.table.setAlign',
       execute: (_ctx, args) => {

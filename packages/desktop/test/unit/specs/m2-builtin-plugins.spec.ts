@@ -160,6 +160,72 @@ describe('M2-Stream B: tableNodeViewPlugin (20x10 editing, Tab nav, row/col ops,
     expect(plugin.stats.totalUnmounts).toBe(plugin.stats.totalMounts)
     editor.destroy()
   })
+
+  it('B-1: registers inkiva.table.nextCell / prevCell commands and switches activeState across dual mounted tables', () => {
+    const plugin = createTableNodeViewPlugin()
+    const nextCmd = plugin.commands.find((c) => c.id === 'inkiva.table.nextCell')
+    const prevCmd = plugin.commands.find((c) => c.id === 'inkiva.table.prevCell')
+    expect(nextCmd).toBeDefined()
+    expect(prevCmd).toBeDefined()
+
+    const dummyCtx = {
+      docVersion: 1,
+      selection: null,
+      replaceBlockText: vi.fn(),
+      applyBytePatch: vi.fn(),
+      revealBlock: vi.fn(() => true)
+    }
+
+    const containerA = document.createElement('div')
+    const containerB = document.createElement('div')
+    const commitA = vi.fn()
+    const commitB = vi.fn()
+
+    const instA = plugin.provider.mount(
+      makeMountCtx({
+        blockKind: BlockKind.Table,
+        blockId: 10,
+        blockIndex: 1,
+        rawText: makeTableMarkdown(2, 2),
+        container: containerA as unknown as DomElementLike,
+        commitBlockText: commitA
+      })
+    )
+    const instB = plugin.provider.mount(
+      makeMountCtx({
+        blockKind: BlockKind.Table,
+        blockId: 20,
+        blockIndex: 3,
+        rawText: makeTableMarkdown(2, 2),
+        container: containerB as unknown as DomElementLike,
+        commitBlockText: commitB
+      })
+    )
+    expect(instA).not.toBeNull()
+    expect(instB).not.toBeNull()
+
+    // Focus table A cell (1,0) via input focus -> must switch activeState back to A
+    const inputA = containerA.querySelector('[data-row="1"][data-col="0"] [data-table-cell-input="true"]') as HTMLInputElement
+    inputA.dispatchEvent(new FocusEvent('focus', { bubbles: false }))
+
+    // Execute nextCell / prevCell commands on table A
+    expect(nextCmd!.execute(dummyCtx)).toBe(true)
+    expect(containerA.querySelector('[data-row="1"][data-col="1"]')?.getAttribute('data-cell-active')).toBe('true')
+    expect(containerB.querySelector('[data-cell-active="true"]')).toBeNull()
+
+    expect(prevCmd!.execute(dummyCtx)).toBe(true)
+    expect(containerA.querySelector('[data-row="1"][data-col="0"]')?.getAttribute('data-cell-active')).toBe('true')
+
+    // Unmounting table B must NOT clear activeState belonging to focused table A
+    instB!.unmount()
+    expect(plugin.actions.insertRowBelow(1)).toBe(true)
+    expect(commitA).toHaveBeenCalledTimes(1)
+    expect(commitB).not.toHaveBeenCalled()
+    expect(containerA.querySelectorAll('tbody tr').length).toBe(3)
+
+    instA!.unmount()
+    expect(plugin.stats.activeMounts).toBe(0)
+  })
 })
 
 describe('M2-Stream B: taskListPlugin (atomic toggle + 1-step undo)', () => {
@@ -289,7 +355,7 @@ describe('M2-Stream B: mathNodeViewPlugin & diagramNodeViewPlugin (lazy render +
         }
       },
       renderDiagram: async(_lang, _code) =>
-        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><script>alert(1)</script><rect width="100" height="40" onclick="evil()"/><a href="javascript:alert(2)"><text>OK</text></a></svg>'
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="40"><script>alert(1)</script><rect width="100" height="40" onclick="evil()"/><a href="javascript:alert(2)"><text>JS</text></a><a id="data-raw" href="data:text/html,&lt;script&gt;alert(3)&lt;/script&gt;"><text>DR</text></a><a id="data-b64" xlink:href="data:text/html;base64,PHNjcmlwdD5hbGVydCg0KTwvc2NyaXB0Pg=="><text>DB</text></a></svg>'
     })
 
     // Non-diagram code block falls back to null
@@ -332,6 +398,8 @@ describe('M2-Stream B: mathNodeViewPlugin & diagramNodeViewPlugin (lazy render +
     expect(svg!.querySelector('script')).toBeNull()
     expect(svg!.querySelector('rect')?.getAttribute('onclick')).toBeNull()
     expect(svg!.querySelector('a')?.getAttribute('href')).toBeNull()
+    expect(svg!.querySelector('#data-raw')?.getAttribute('href')).toBeNull()
+    expect(svg!.querySelector('#data-b64')?.getAttribute('xlink:href')).toBeNull()
 
     // Unmount releases slot 100%
     instance!.unmount()
