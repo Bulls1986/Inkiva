@@ -28,7 +28,13 @@ import { launchWithMarkdown, expectNoRendererErrors } from './helpers'
 // proves the index-based resolution works end-to-end in a real window.
 // ---------------------------------------------------------------------------
 
-const LINK_WRAPPER = 'span.mu-link'
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  await page.evaluate(
+    () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  )
+
+const LINK_WRAPPER_MUYA = 'span.mu-link'
+const LINK_WRAPPER_INKIVAYA = 'a.mu-link'
 
 // Keep the target beyond the large-document virtualization threshold so this
 // E2E exercises logical block navigation when the destination is initially
@@ -58,8 +64,8 @@ const scrollTop = (page: Page): Promise<number> =>
 // engine's domNode click listener runs the full format-click pipeline. Both
 // modifier flags are set so the same event satisfies the macOS (metaKey) and
 // non-macOS (ctrlKey) branches of editor.vue's `ctrlOrMeta` check.
-const modifierClickLink = async(page: Page): Promise<boolean> => {
-  const link = page.locator(LINK_WRAPPER)
+const modifierClickLink = async(page: Page, selector: string): Promise<boolean> => {
+  const link = page.locator(selector)
   if ((await link.count()) === 0) return false
   await link.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })
   return true
@@ -68,14 +74,18 @@ const modifierClickLink = async(page: Page): Promise<boolean> => {
 test.describe('In-document anchor link click scrolls the editor (item 236)', () => {
   let app: ElectronApplication
   let page: Page
+  let linkWrapper = LINK_WRAPPER_MUYA
+  let inkivaya = false
 
   test.beforeAll(async() => {
     const launched = await launchWithMarkdown(DOC, { suppressErrorDialog: true })
     app = launched.app
     page = launched.page
-    // The markdown link renders to its preview `span.mu-link` wrapper once the
+    inkivaya = await isInkivayaKernel(page)
+    linkWrapper = inkivaya ? LINK_WRAPPER_INKIVAYA : LINK_WRAPPER_MUYA
+    // The markdown link renders to its preview link wrapper once the
     // document is parsed; wait for it before interacting.
-    await page.waitForSelector(LINK_WRAPPER, { state: 'attached', timeout: 15000 })
+    await page.waitForSelector(linkWrapper, { state: 'attached', timeout: 15000 })
   })
 
   test.afterAll(async() => {
@@ -83,10 +93,12 @@ test.describe('In-document anchor link click scrolls the editor (item 236)', () 
   })
 
   test('the rendered link resolves its href while the distant target stays virtualized', async() => {
-    const wiring = await page.evaluate((selector) => {
+    const wiring = await page.evaluate(({ selector, isInk }) => {
       const link = document.querySelector(selector) as HTMLElement | null
       const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
+        isInk
+          ? '.editor-component[data-virtualization-enabled="true"]'
+          : '.mu-container[data-virtualization-enabled="true"]'
       )
       return {
         hrefAttr: link ? link.getAttribute('href') : null,
@@ -97,7 +109,7 @@ test.describe('In-document anchor link click scrolls the editor (item 236)', () 
           (heading) => heading.textContent?.includes('My Section')
         )
       }
-    }, LINK_WRAPPER)
+    }, { selector: linkWrapper, isInk: inkivaya })
 
     expect(wiring.hrefAttr).toBe('#my-section')
     expect(wiring.raw).toBe('[go](#my-section)')
@@ -114,7 +126,7 @@ test.describe('In-document anchor link click scrolls the editor (item 236)', () 
     })
     await expect.poll(() => scrollTop(page)).toBe(0)
 
-    const clicked = await modifierClickLink(page)
+    const clicked = await modifierClickLink(page, linkWrapper)
     expect(clicked).toBe(true)
 
     // animatedScrollTo runs over ~300ms; poll until the container has scrolled a
@@ -148,7 +160,7 @@ test.describe('In-document anchor link click scrolls the editor (item 236)', () 
 
     // A plain click only places the caret (linkMouseEvents.ts gates the
     // format-click emission on the modifier), so no scroll-to-header fires.
-    const link = page.locator(LINK_WRAPPER)
+    const link = page.locator(linkWrapper)
     await link.click()
     expect(await link.count()).toBe(1)
 

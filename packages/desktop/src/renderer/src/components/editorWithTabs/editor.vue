@@ -1670,9 +1670,16 @@ interface LinkSelectionSnapshot {
   pathname: string | null
   root: string | null
   markdown: string
-  editor: MuyaInstance
+  editor: MuyaInstance | null
   anchor: { offset: number; block: unknown; path: Array<string | number> }
   focus: { offset: number; block: unknown; path: Array<string | number> }
+  inkivaya?: {
+    host: EditorHostPort
+    startGlobal: number
+    endGlobal: number
+    label: string
+    apply: (startGlobal: number, endGlobal: number, label: string, destination: string) => boolean
+  }
 }
 let linkSnapshot: LinkSelectionSnapshot | null = null
 let linkSearchTimer: ReturnType<typeof setTimeout> | null = null
@@ -1706,11 +1713,66 @@ const refreshLinkSuggestions = async (): Promise<void> => {
   linkCompletionFocusedIndex.value = 0
 }
 
+const openInkivayaLinkCompletion = (
+  host: EditorHostPort,
+  ctx: { startGlobal: number; endGlobal: number; label: string; existingHref: string | null; markdown: string }
+): boolean => {
+  const tab = currentFile.value
+  const pathname = tab?.pathname ?? null
+  const root = projectTree.value?.pathname ?? null
+  const apply = (host as {
+    applyLinkCompletion?: (s: number, e: number, l: string, d: string) => boolean
+  }).applyLinkCompletion?.bind(host)
+  if (sourceCode.value || !tab?.id || !apply) return false
+  cancelLinkCompletion()
+  linkSnapshot = {
+    tabId: tab.id,
+    pathname,
+    root,
+    markdown: ctx.markdown,
+    editor: null,
+    anchor: { offset: ctx.startGlobal, block: null, path: [] },
+    focus: { offset: ctx.endGlobal, block: null, path: [] },
+    inkivaya: {
+      host,
+      startGlobal: ctx.startGlobal,
+      endGlobal: ctx.endGlobal,
+      label: ctx.label,
+      apply
+    }
+  }
+  const inWorkspace = Boolean(pathname && root &&
+    window.fileUtils.isChildOfDirectory(root, pathname))
+  linkCompletionWorkspaceAvailable.value = inWorkspace
+  if (inWorkspace && pathname) linkSession.open(pathname, tab.id)
+  linkCompletionQuery.value = ctx.existingHref ?? ''
+  linkCompletionError.value = false
+  linkSuggestionsVisible.value = true
+  linkCompletionVisible.value = true
+  if (inWorkspace) refreshLinkSuggestions()
+  nextTick(() => linkCompletionInput.value?.focus())
+  return true
+}
+
 const openLinkCompletion = (): boolean => {
   const tab = currentFile.value
   const pathname = tab?.pathname ?? null
   const root = projectTree.value?.pathname ?? null
   const muya = editor.value
+  if (!muya && editorHostPort.value) {
+    const getCtx = (editorHostPort.value as {
+      getSelectionLinkContext?: () => {
+        startGlobal: number
+        endGlobal: number
+        label: string
+        existingHref: string | null
+        markdown: string
+      } | null
+    }).getSelectionLinkContext
+    const ctx = getCtx?.call(editorHostPort.value) ?? null
+    if (!ctx) return false
+    return openInkivayaLinkCompletion(editorHostPort.value, ctx)
+  }
   if (sourceCode.value || !tab?.id || !muya) return false
   const selection = muya.getSelection()
   if (!selection?.anchor?.block || !selection?.focus?.block ||
@@ -1808,6 +1870,11 @@ const confirmLinkCompletion = async (): Promise<void> => {
   const snapshot = linkSnapshot
   if (!snapshot || linkSession.isComposing || linkCompletionSubmitting.value ||
     !linkCompletionQuery.value.trim()) return
+  if (linkSearchTimer !== null) {
+    clearTimeout(linkSearchTimer)
+    linkSearchTimer = null
+    linkCompletionLoading.value = false
+  }
   if (linkCompletionLoading.value) return
   const destination = linkCompletionQuery.value.trim()
   if (!snapshot.pathname && !/^(?:https?:\/\/|mailto:|#)/i.test(destination)) {
@@ -1815,13 +1882,25 @@ const confirmLinkCompletion = async (): Promise<void> => {
     linkCompletionNeedsSave.value = true
     return
   }
+  const readSnapshotMarkdown = (): string => {
+    if (snapshot.editor) return serializeEditorMarkdown(snapshot.editor)
+    const snap = snapshot.inkivaya?.host.captureSnapshot()
+    if (!snap) return ''
+    try {
+      return snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+  }
   const isCurrent = () =>
     linkSnapshot === snapshot && linkCompletionVisible.value &&
     currentFile.value?.id === snapshot.tabId &&
     (currentFile.value?.pathname ?? null) === snapshot.pathname &&
     (projectTree.value?.pathname ?? null) === snapshot.root &&
-    editor.value === snapshot.editor &&
-    serializeEditorMarkdown(snapshot.editor) === snapshot.markdown
+    (snapshot.inkivaya
+      ? editorHostPort.value === snapshot.inkivaya.host
+      : editor.value === snapshot.editor) &&
+    readSnapshotMarkdown() === snapshot.markdown
   if (!isCurrent()) return
   linkCompletionSubmitting.value = true
   try {
@@ -1832,11 +1911,21 @@ const confirmLinkCompletion = async (): Promise<void> => {
       return
     }
     if (!isCurrent()) return
-    const { anchor, focus } = snapshot
-    snapshot.editor.editor.selection.setSelection(anchor, focus)
-    snapshot.editor.format('link', destination)
-    cancelLinkCompletion()
-    snapshot.editor.focus()
+    if (snapshot.inkivaya) {
+      snapshot.inkivaya.apply(
+        snapshot.inkivaya.startGlobal,
+        snapshot.inkivaya.endGlobal,
+        snapshot.inkivaya.label,
+        destination
+      )
+      cancelLinkCompletion()
+    } else if (snapshot.editor) {
+      const { anchor, focus } = snapshot
+      snapshot.editor.editor.selection.setSelection(anchor, focus)
+      snapshot.editor.format('link', destination)
+      cancelLinkCompletion()
+      snapshot.editor.focus()
+    }
   } finally {
     linkCompletionSubmitting.value = false
   }
@@ -1848,6 +1937,35 @@ const handleBrokenLinkRepair = ({
 }: BusEvents['document-intelligence-repair-link']): void => {
   const muya = editor.value
   const tab = currentFile.value
+  if (!muya && editorHostPort.value) {
+    if (!tab?.pathname || sourceCode.value || editorCompositionActive ||
+      !window.fileUtils.isSamePathSync(tab.pathname, finding.sourcePath) ||
+      finding.status !== 'missing-file' || !projectTree.value?.pathname) {
+      resolve(false)
+      return
+    }
+    const snap = editorHostPort.value.captureSnapshot()
+    let md: string
+    try {
+      md = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const exact = md.slice(finding.start, finding.end)
+    const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(exact)
+    if (!linkMatch || linkMatch[2] !== finding.destination) {
+      resolve(false)
+      return
+    }
+    resolve(openInkivayaLinkCompletion(editorHostPort.value, {
+      startGlobal: finding.start,
+      endGlobal: finding.end,
+      label: linkMatch[1],
+      existingHref: linkMatch[2],
+      markdown: md
+    }))
+    return
+  }
   if (!muya || !tab?.pathname || sourceCode.value || editorCompositionActive ||
     !window.fileUtils.isSamePathSync(tab.pathname, finding.sourcePath) ||
     finding.status !== 'missing-file' || !projectTree.value?.pathname) {
@@ -5220,10 +5338,11 @@ const scrollToHeader = (slug: unknown) => {
       getInkivayaCollapseHost()?.revealHeadingTarget?.(slug)
     }
   }
-  const tocItem = editorStore.listToc.find((item) => item.slug === slug)
+  const tocItem = editorStore.listToc.find((item) => item.slug === slug || item.githubSlug === slug)
+  const targetSlug = tocItem?.slug ?? slug
   if (!editor.value && editorHostPort.value) {
     const applyExactSnap = (): void => {
-      const target = resolveTocHeadingElement(container, editorStore.listToc, slug)
+      const target = resolveTocHeadingElement(container, editorStore.listToc, targetSlug)
       if (!target) return
       const cRect = container.getBoundingClientRect()
       const tRect = target.getBoundingClientRect()
@@ -5237,8 +5356,8 @@ const scrollToHeader = (slug: unknown) => {
     const snapScrollToHeading = (target: Element | null): boolean => {
       if (!target) return false
       applyExactSnap()
-      if (typeof slug === 'string') {
-        editorStore.UPDATE_ACTIVE_TOC(slug)
+      if (typeof targetSlug === 'string') {
+        editorStore.UPDATE_ACTIVE_TOC(targetSlug)
       }
       requestAnimationFrame(() => {
         applyExactSnap()
@@ -5248,7 +5367,7 @@ const scrollToHeader = (slug: unknown) => {
       })
       return true
     }
-    const mounted = resolveTocHeadingElement(container, editorStore.listToc, slug)
+    const mounted = resolveTocHeadingElement(container, editorStore.listToc, targetSlug)
     if (mounted) {
       snapScrollToHeading(mounted)
       return
@@ -5258,7 +5377,7 @@ const scrollToHeader = (slug: unknown) => {
       editorHostPort.value.surface.revealBlock(tocItem.blockIndex, { viewportOffset: 8 })
     ) {
       nextTick(() => {
-        snapScrollToHeading(resolveTocHeadingElement(container, editorStore.listToc, slug))
+        snapScrollToHeading(resolveTocHeadingElement(container, editorStore.listToc, targetSlug))
       })
       return
     }
@@ -5782,7 +5901,10 @@ const handlePrintServiceClearup = () => {
 const syncInkivayaSelectionMenuState = (): boolean => {
   const host = editorHostPort.value
   const container = editorRef.value
-  const next = buildInkivayaSelectionChange(host, container)
+  const richNext = (host as {
+    getMenuSelectionState?: () => ReturnType<typeof buildInkivayaSelectionChange>
+  } | null)?.getMenuSelectionState?.() ?? null
+  const next = richNext ?? buildInkivayaSelectionChange(host, container)
   if (!next) return false
   editorStore.SELECTION_CHANGE(next)
   editorStore.SELECTION_FORMATS([])
@@ -6315,6 +6437,35 @@ const navigateDocumentFragment = ({
 }): void => {
   const serial = ++linkNavigationSerial
   if (currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
+  if (!editor.value && editorHostPort.value) {
+    const attempt = (retriesLeft: number): void => {
+      if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) {
+        return
+      }
+      refreshEditorToc(false)
+      const heading = editorStore.listToc.find((item) => item.githubSlug === fragment || item.slug === fragment)
+      if (heading) {
+        editorStore.FORMAT_LINK_CLICK({ data: { href: `#${heading.githubSlug ?? fragment}` }, dirname: window.DIRNAME })
+        return
+      }
+      const customAnchor = document.getElementById(fragment)
+      if (customAnchor && editorRef.value?.contains(customAnchor)) {
+        editorStore.FORMAT_LINK_CLICK({ data: { href: `#${fragment}` }, dirname: window.DIRNAME })
+        return
+      }
+      if (retriesLeft > 0) {
+        setTimeout(() => attempt(retriesLeft - 1), 60)
+        return
+      }
+      notice.notify({
+        title: 'Link destination not found',
+        type: 'warning',
+        message: `The document opened, but #${fragment} was not found. No content was changed.`
+      })
+    }
+    requestAnimationFrame(() => attempt(8))
+    return
+  }
   runWhenEditorRenderCompleteUnlessUserMoved(documentId, (instance) => {
     if (serial !== linkNavigationSerial || currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
     editorStore.UPDATE_TOC(instance.getTOC())
@@ -6748,6 +6899,27 @@ const handleFileChange = (payload: unknown) => {
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
       markEditorCommandContextReady(id)
       focusFreshEditor(id)
+      const pendingAnchor = viewportAnchorSlug || currentFile.value?.viewportAnchorSlug
+      if (pendingAnchor) {
+        const applyPendingAnchor = (): boolean => {
+          refreshEditorToc(false)
+          const matched = editorStore.listToc.find(
+            (item) => item.slug === pendingAnchor || item.githubSlug === pendingAnchor
+          )
+          if (matched) {
+            scrollToHeader(matched.slug)
+            return true
+          }
+          return false
+        }
+        requestAnimationFrame(() => {
+          if (!applyPendingAnchor()) {
+            setTimeout(() => {
+              applyPendingAnchor()
+            }, 80)
+          }
+        })
+      }
       return
     }
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
@@ -7431,6 +7603,11 @@ onMounted(() => {
       codeBlockLineNumbers: Boolean(options.codeBlockLineNumbers),
       operationId: performanceOperationId
     })
+    ;(host as { setCopyAnchorHandler?: (fn: (slug: string) => void) => void }).setCopyAnchorHandler?.(
+      (key: string) => {
+        editorStore.copyGithubSlug(key)
+      }
+    )
     editorHostPort.value = host
     activeEditorHost.value = host
     activeInkivayaTabId = currentFile.value?.id ?? null
@@ -7594,7 +7771,30 @@ onMounted(() => {
     registerBusHandler('view:fold-all', handleFoldAllSections)
     registerBusHandler('view:unfold-all', handleUnfoldAllSections)
     registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
+    registerBusHandler('document-intelligence-repair-link', handleBrokenLinkRepair)
+    registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
     registerBusHandler('editor-focus', focusEditor)
+    const onInkivayaLinkShortcut = (ev: KeyboardEvent): void => {
+      if (
+        !sourceCode.value &&
+        !editor.value &&
+        (ev.metaKey || ev.ctrlKey) &&
+        !ev.altKey &&
+        !ev.shiftKey &&
+        ev.key.toLowerCase() === 'k'
+      ) {
+        if (openLinkCompletion()) {
+          ev.preventDefault()
+          ev.stopPropagation()
+        }
+      }
+    }
+    ele.addEventListener('keydown', onInkivayaLinkShortcut)
+    const prevDisposeSel = disposeInkivayaSelectionListener
+    disposeInkivayaSelectionListener = () => {
+      ele.removeEventListener('keydown', onInkivayaLinkShortcut)
+      prevDisposeSel?.()
+    }
     registerBusHandler('editor-blur', blurEditor)
     registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)
     registerBusHandler('flush-active-editor', () => { inkivayaHostSync?.flush() })
@@ -7633,6 +7833,19 @@ onMounted(() => {
     }
     markEditorCommandContextReady(currentFile.value?.id)
     focusFreshEditor(currentFile.value?.id)
+    if (currentFile.value?.viewportAnchorSlug) {
+      const documentId = currentFile.value.id
+      const anchorSlug = currentFile.value.viewportAnchorSlug
+      runWhenEditorRenderCompleteUnlessUserMoved(documentId, () => {
+        refreshEditorToc(false)
+        if (editorStore.listToc.some((item) => item.slug === anchorSlug)) {
+          scrollToHeader(anchorSlug)
+        } else {
+          editorStore.UPDATE_ACTIVE_TOC(null)
+          scrollToCords(currentFile.value?.scrollTop ?? 0)
+        }
+      })
+    }
     scheduleEditorMilestones(performanceDocumentId, true)
     return
   }

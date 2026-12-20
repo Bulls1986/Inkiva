@@ -430,6 +430,24 @@ function hasInlineFormatTrigger(text: string): boolean {
   return false
 }
 
+const DANGEROUS_SCHEME_RE = /^(?:javascript|data|vbscript|blob):/i
+
+function isUnsupportedCustomProtocolHref(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  let compact = ''
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i)
+    if (code > 0x20 && code !== 0x7f) compact += trimmed[i]
+  }
+  if (!compact || DANGEROUS_SCHEME_RE.test(compact)) return null
+  const colonIdx = compact.indexOf(':')
+  if (colonIdx <= 0) return null
+  const scheme = compact.slice(0, colonIdx)
+  if (!/^[a-z][a-z\d+.-]*$/i.test(scheme)) return null
+  return trimmed
+}
+
 function sanitizeSafeHref(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
@@ -539,14 +557,23 @@ function appendTextWithSafeLinks(
     const label = text.slice(openB + 1, closeB)
     const rawHref = text.slice(closeB + 2, closeP)
     const safeHref = label.length > 0 && label.indexOf('[') === -1 ? sanitizeSafeHref(rawHref) : null
-    if (!safeHref) {
+    const customProtocolHref =
+      !safeHref && label.length > 0 && label.indexOf('[') === -1
+        ? isUnsupportedCustomProtocolHref(rawHref)
+        : null
+    if (!safeHref && !customProtocolHref) {
       scanPos = closeB + 2
       continue
     }
     appendPlain(text.slice(emitFrom, openB))
     const a = factory.createElement('a')
     a.setAttribute('class', 'mu-link')
-    a.setAttribute('href', safeHref)
+    if (safeHref) {
+      a.setAttribute('href', safeHref)
+    } else if (customProtocolHref) {
+      a.setAttribute('data-raw-href', customProtocolHref)
+    }
+    a.setAttribute('data-raw', `[${label}](${rawHref})`)
     a.setAttribute('data-logical-start', String(openB + 1))
     a.setAttribute('data-logical-end', String(closeB))
     a.appendChild(factory.createTextNode(label))
@@ -1120,7 +1147,11 @@ function resolveDomPointToDocPosition(
     }
     if (typeof cur.getAttribute === 'function') {
       const cls = (cur.getAttribute('class') ?? '').split(/\s+/)
-      if (cls.includes('mu-table-cell-content') || cls.includes('mu-table-cell')) {
+      if (
+        cls.includes('mu-table-cell-content') ||
+        cls.includes('mu-table-cell') ||
+        cls.includes('mu-codeblock-content')
+      ) {
         return null
       }
       if (!linkEl && cur.getAttribute('data-logical-start') !== null) {
@@ -2444,7 +2475,35 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
         this.setSelection(makeCollapsedSelection({ blockIndex: targetBlockIndex, utf16Offset: targetOffset }, 'trailing'))
-        container.focus?.()
+        // Prevent container.focus() in EditContext mode from leaving a stale
+        // DOM selection at block 0 (<h1>) that would fire selectionchange and
+        // clobber tab.selection back to the top of the document.
+        const prevSyncing = this._syncingDomSelection
+        this._syncingDomSelection = true
+        try {
+          if (
+            codeBodyEl &&
+            typeof g.getSelection === 'function' &&
+            typeof document !== 'undefined' &&
+            typeof document.createRange === 'function'
+          ) {
+            const codeSel = g.getSelection() as (Selection | null)
+            if (codeSel) {
+              const r = document.createRange()
+              r.selectNodeContents(codeBodyEl as unknown as Node)
+              r.collapse(false)
+              codeSel.removeAllRanges()
+              codeSel.addRange(r)
+            }
+          }
+          container.focus?.()
+        } catch {
+          container.focus?.()
+        } finally {
+          queueMicrotask(() => {
+            this._syncingDomSelection = prevSyncing
+          })
+        }
         return
       }
     }
@@ -6058,10 +6117,19 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const tab = this._activeTab
     const container = this._container
     if (!tab || !container) return
-    const next = `mounted=${this._mountedByIndex.size},total=${tab.scanner.index.count}`
+    const total = tab.scanner.index.count
+    const mounted = this._mountedByIndex.size
+    const next = `mounted=${mounted},total=${total}`
     if (next === this._lastVirtualWindowAttr) return
     this._lastVirtualWindowAttr = next
     container.setAttribute('data-virtual-window', next)
+    if (total > 200) {
+      container.setAttribute('data-virtualization-enabled', 'true')
+      container.setAttribute('data-virtual-total-blocks', String(total))
+    } else {
+      container.removeAttribute?.('data-virtualization-enabled')
+      container.removeAttribute?.('data-virtual-total-blocks')
+    }
   }
 
   private ensureVirtualSpacers(container: DomElementLike, factory: DomFactoryLike): void {
@@ -6409,10 +6477,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               this.populateSlotContent(existing, factory, i, blk.id, blk.kind, blk.flags, nextText)
             }
             existing.text = nextText
-          } else if (
-            blk.kind === BlockKind.ListItem &&
-            (blk.flags & BlockFlag.TaskList) === 0
-          ) {
+          } else if (blk.kind === BlockKind.ListItem) {
             const span = this.resolveListGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildListGroupElement(existing.slot, span, factory)

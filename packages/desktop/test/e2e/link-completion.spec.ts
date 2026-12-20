@@ -32,8 +32,10 @@ test.describe('V06-03 / Ctrl+K workspace Markdown link completion', () => {
         expect.objectContaining({ relativePath: './docs/README.md' })
       ]))
 
+      const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+      const paragraphSel = isInkivaya ? '.editor-component p' : '.mu-paragraph-content'
       const selectLabel = async(): Promise<void> => {
-        const paragraph = page.locator('.mu-paragraph-content').first()
+        const paragraph = page.locator(paragraphSel).first()
         await paragraph.click()
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowRight' : 'Shift+End')
@@ -54,7 +56,7 @@ test.describe('V06-03 / Ctrl+K workspace Markdown link completion', () => {
       // The modal intentionally blocks Source-mode menu actions. Assert the
       // active WYSIWYG content stays unchanged *while it is open*, then
       // verify the canonical Markdown bytes after cancellation below.
-      await expect(page.locator('.mu-paragraph-content').first()).toHaveText('Guide')
+      await expect(page.locator(paragraphSel).first()).toHaveText('Guide')
       await destinationInput.evaluate((node) =>
         node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })))
       await page.locator('.ag-link-completion-input').press('Escape')
