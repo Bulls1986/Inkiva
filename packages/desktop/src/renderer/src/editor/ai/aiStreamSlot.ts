@@ -417,6 +417,32 @@ export class AiStreamSlotManager {
     return this.slots.size
   }
 
+  getActiveStreams(docId?: string): Array<{
+    readonly streamId: string
+    readonly docId: string
+    readonly previewText: string
+    readonly byteLength: number
+  }> {
+    const out: Array<{
+      readonly streamId: string
+      readonly docId: string
+      readonly previewText: string
+      readonly byteLength: number
+    }> = []
+    for (const slot of this.slots.values()) {
+      if (slot.closed) continue
+      if (docId !== undefined && slot.docId !== docId) continue
+      const full = assembleChunks(slot.chunks)
+      out.push({
+        streamId: slot.streamId,
+        docId: slot.docId,
+        previewText: full.length > 480 ? `${full.slice(0, 480)}\n…` : full,
+        byteLength: slot.totalBytes
+      })
+    }
+    return out
+  }
+
   getActiveHighlightCount(docId?: string): number {
     return this.trackingHighlight ? this.trackingHighlight.getCount(docId) : this.getActiveCount(docId)
   }

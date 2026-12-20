@@ -512,6 +512,15 @@
         </div>
       </template>
     </component>
+    <AiReviewOverlay
+      v-if="activeKernel === 'inkivaya' && aiReviewDocPath"
+      :human-bridge="aiReviewHumanBridge"
+      :doc-path="aiReviewDocPath"
+      :current-doc-fingerprint="aiReviewDocFingerprint"
+      :active-streams="aiReviewActiveStreams"
+      :refresh-token="aiReviewRefreshToken"
+      :on-abort-stream="handleAbortAiStream"
+    />
   </div>
 </template>
 
@@ -589,6 +598,11 @@ import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/e
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
 import { activeEditorHost } from '@/editor/activeEditorHost'
 import { bindInkivayaHostToStore, type InkivayaHostSyncHandle } from '@/editor/inkivayaHostSync'
+import { computeDocFingerprint, type Sha256Digest, type StagedProposalSummary, type StructuredWriteResult } from '@inkiva/inkivaya'
+import AiReviewOverlay from '@/components/aiReview/AiReviewOverlay.vue'
+import type { ActiveStreamSummary, AiReviewHumanBridge } from '@/components/aiReview/useAiReviewState'
+import { AiStreamSlotManager } from '@/editor/ai/aiStreamSlot'
+import { createLiveTabBridgeConsumer, type LiveTabBridgeConsumerHandle, type LiveTabBridgeTransport } from '@/editor/ai/liveTabBridgeConsumer'
 import {
   applyHostMarkdown,
   getHostToc,
@@ -2080,9 +2094,60 @@ watch(
   { flush: 'sync' }
 )
 const tocRefreshScheduler = createTocRefreshScheduler()
+type WindowWithAiBridge = typeof window & {
+  aiBridge?: LiveTabBridgeTransport & {
+    listProposals(path?: string): Promise<readonly StagedProposalSummary[]>
+    resolveProposal(payload: {
+      requestId: string
+      docPath: string
+      proposalId: string
+      decision: 'accept' | 'reject' | 'withdraw'
+      baseDocRevision: number
+      baseDocFingerprint: string
+    }): Promise<StructuredWriteResult>
+  }
+}
+const windowAiBridge = typeof window !== 'undefined' ? (window as WindowWithAiBridge).aiBridge : undefined
+const aiReviewDocPath = computed(() => currentFile.value?.pathname ?? '')
+const aiReviewDocFingerprint = ref<Sha256Digest | undefined>(undefined)
+const aiReviewActiveStreams = shallowRef<readonly ActiveStreamSummary[]>([])
+const aiReviewRefreshToken = ref(0)
+const aiReviewHumanBridge: AiReviewHumanBridge | undefined = windowAiBridge
+  ? {
+      listProposals: (docPath) => windowAiBridge.listProposals(docPath),
+      resolveProposal: (payload) => windowAiBridge.resolveProposal(payload)
+    }
+  : undefined
+let aiStreamSlotManager: AiStreamSlotManager | null = null
+let liveTabBridgeConsumer: LiveTabBridgeConsumerHandle | null = null
+const syncAiReviewFingerprint = (): void => {
+  const host = editorHostPort.value
+  if (!host) {
+    aiReviewDocFingerprint.value = undefined
+    return
+  }
+  const snap = host.captureSnapshot()
+  try {
+    aiReviewDocFingerprint.value = computeDocFingerprint(snap.toMarkdownString())
+  } finally {
+    snap.release()
+  }
+}
+const handleAbortAiStream = (streamId: string): void => {
+  aiStreamSlotManager?.abort(streamId, 'user_abort')
+}
 let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
 function disposeEditorInstances (): void {
+  if (liveTabBridgeConsumer) {
+    liveTabBridgeConsumer.dispose()
+    liveTabBridgeConsumer = null
+  }
+  if (aiStreamSlotManager) {
+    aiStreamSlotManager.dispose()
+    aiStreamSlotManager = null
+  }
+  aiReviewActiveStreams.value = []
   if (inkivayaHostSync) {
     inkivayaHostSync.dispose()
     inkivayaHostSync = null
@@ -6977,6 +7042,7 @@ onMounted(() => {
       getCurrentFileId: () => currentFile.value?.id,
       onContentChange: (payload) => {
         editorStore.LISTEN_FOR_CONTENT_CHANGE(payload)
+        syncAiReviewFingerprint()
       },
       onUpdateToc: (toc, force) => {
         editorStore.UPDATE_TOC(toc, force)
@@ -6984,6 +7050,27 @@ onMounted(() => {
       computeWordCount: (markdown) =>
         muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
     })
+    syncAiReviewFingerprint()
+    liveTabBridgeConsumer?.dispose()
+    aiStreamSlotManager?.dispose()
+    aiStreamSlotManager = new AiStreamSlotManager({
+      overlayRoot: ele,
+      onStateChange: () => {
+        aiReviewActiveStreams.value = aiStreamSlotManager?.getActiveStreams() ?? []
+      }
+    })
+    if (windowAiBridge) {
+      liveTabBridgeConsumer = createLiveTabBridgeConsumer({
+        transport: windowAiBridge,
+        getActiveDocPath: () => currentFile.value?.pathname ?? null,
+        getHost: () => editorHostPort.value,
+        slotManager: aiStreamSlotManager,
+        isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+        onStagedProposal: () => {
+          aiReviewRefreshToken.value += 1
+        }
+      })
+    }
     if (isRendererBenchModeEnabled()) {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })

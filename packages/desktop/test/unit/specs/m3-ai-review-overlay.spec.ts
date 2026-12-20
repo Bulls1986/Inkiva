@@ -238,4 +238,140 @@ describe('M3-Stream B-2: aiReview overlay & state composable', () => {
       mountEl.remove()
     }
   })
+
+  it('refreshes proposals and uses updated fingerprint when docPath changes reactively across tabs (N-1)', async() => {
+    const AiReviewOverlay = compileAiReviewOverlay()
+    const store = new StagingStore({ userDataDir: '/u', fs: createMemoryFs() })
+    const docA = '/workspace/a.md'
+    const docB = '/workspace/b.md'
+    const fpA = sha256Digest('doc-a')
+    const fpB = sha256Digest('doc-b')
+
+    await store.createProposal({
+      docPath: docA,
+      requestId: 'req-a',
+      baseDocRevision: 1,
+      baseDocFingerprint: fpA,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: {
+        kind: 'patch_block',
+        anchor: { headingPath: ['A'], blockIndexHint: 0, blockFingerprint: fpA },
+        markdown: 'proposal-for-tab-a'
+      }
+    })
+    await store.createProposal({
+      docPath: docB,
+      requestId: 'req-b',
+      baseDocRevision: 2,
+      baseDocFingerprint: fpB,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: {
+        kind: 'patch_block',
+        anchor: { headingPath: ['B'], blockIndexHint: 0, blockFingerprint: fpB },
+        markdown: 'proposal-for-tab-b'
+      }
+    })
+
+    const docPathRef = ref(docA)
+    const fpRef = ref(fpA)
+    const mountEl = document.createElement('div')
+    document.body.appendChild(mountEl)
+    const app = createApp(vueRuntime.defineComponent({
+      setup() {
+        return () => vueRuntime.h(AiReviewOverlay, {
+          store,
+          docPath: docPathRef.value,
+          currentDocFingerprint: fpRef.value
+        })
+      }
+    }))
+
+    try {
+      app.mount(mountEl)
+      await flushAsync()
+      await flushAsync()
+      expect(mountEl.textContent).toContain('proposal-for-tab-a')
+      expect(mountEl.textContent).not.toContain('proposal-for-tab-b')
+
+      // Switch tab to docB
+      docPathRef.value = docB
+      fpRef.value = fpB
+      await flushAsync()
+      await flushAsync()
+      expect(mountEl.textContent).toContain('proposal-for-tab-b')
+      expect(mountEl.textContent).not.toContain('proposal-for-tab-a')
+
+      // Accept on docB succeeds using reactive fpB (not stale fpA)
+      const acceptBtn = mountEl.querySelector('[data-testid="ai-review-accept"]') as HTMLButtonElement | null
+      expect(acceptBtn).not.toBeNull()
+      acceptBtn?.click()
+      await flushAsync()
+      await flushAsync()
+      expect(mountEl.querySelector('[data-testid="ai-review-stale-alert"]')).toBeNull()
+      expect(mountEl.querySelector('[data-testid="ai-review-proposal-card"]')).toBeNull()
+
+      app.unmount()
+    } finally {
+      mountEl.remove()
+    }
+  })
+
+  it('supports humanBridge IPC mode without sending renderer actor and shows PROPOSAL_STALE alert', async() => {
+    const scope = effectScope()
+    const docPathRef = ref(DOC_PATH)
+    const fpRef = ref(FP_V1)
+    const listProposals = vi.fn(async(docPath: string) => [
+      {
+        proposalId: 'prop_ipc_1',
+        requestId: 'req_ipc_1',
+        docPath,
+        actor: { kind: 'mcp-client' as const, id: 'ext-agent' },
+        status: 'pending' as const,
+        baseDocRevision: 4,
+        degradedFromApply: true,
+        degradedReason: 'DELETE_GUARD' as const,
+        createdAt: '2026-12-20T00:00:00.000Z',
+        updatedAt: '2026-12-20T00:00:00.000Z',
+        opKind: 'delete_block' as const
+      }
+    ])
+    let sentPayload: Record<string, unknown> | undefined
+    const resolveProposal = vi.fn(async(payload: unknown) => {
+      sentPayload = payload as Record<string, unknown>
+      return {
+        requestId: 'req',
+        status: 'rejected' as const,
+        docPath: DOC_PATH,
+        docRevision: 4,
+        docFingerprint: FP_V1,
+        error: { code: 'PROPOSAL_STALE' as const, message: 'doc changed' }
+      }
+    })
+
+    const state = scope.run(() =>
+      useAiReviewState({
+        docPath: docPathRef,
+        currentDocFingerprint: fpRef,
+        humanBridge: { listProposals, resolveProposal }
+      })
+    )
+    expect(state).toBeDefined()
+    if (!state) return
+
+    await state.refresh()
+    expect(listProposals).toHaveBeenCalledWith(DOC_PATH)
+    expect(state.visibleProposals.value).toHaveLength(1)
+
+    const accepted = await state.accept('prop_ipc_1')
+    expect(accepted).toBe(false)
+    expect(resolveProposal).toHaveBeenCalledTimes(1)
+    expect(sentPayload?.proposalId).toBe('prop_ipc_1')
+    expect(sentPayload?.decision).toBe('accept')
+    expect(sentPayload?.baseDocRevision).toBe(4)
+    expect(sentPayload?.baseDocFingerprint).toBe(FP_V1)
+    expect(sentPayload ? 'actor' in sentPayload : true).toBe(false)
+    expect(state.staleAlert.value).toContain('prop_ipc_1')
+
+    scope.stop()
+  })
 })

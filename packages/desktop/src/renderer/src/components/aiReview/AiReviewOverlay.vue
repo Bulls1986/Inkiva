@@ -1,44 +1,58 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, toRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, toRef, watch } from 'vue'
 import type { ProposalRecord } from '@inkiva/inkivaya'
 import type { StagingStore } from '@/editor/ai/stagingStore'
 import {
-  formatProposalAnchor,
-  formatProposalPreview,
   useAiReviewState,
-  type ActiveStreamSummary
+  type ActiveStreamSummary,
+  type AiReviewHumanBridge
 } from './useAiReviewState'
 
 const props = withDefaults(
   defineProps<{
-    store: StagingStore
+    store?: StagingStore
+    humanBridge?: AiReviewHumanBridge
     docPath: string
     activeStreams?: readonly ActiveStreamSummary[]
     onAbortStream?: (streamId: string) => void
     verifyFingerprint?: (record: ProposalRecord) => boolean | Promise<boolean>
     currentDocFingerprint?: `sha256:${string}`
     onAccepted?: (record: ProposalRecord) => void
+    refreshToken?: number
   }>(),
   {
+    store: undefined,
+    humanBridge: undefined,
     activeStreams: () => [],
     onAbortStream: undefined,
     verifyFingerprint: undefined,
     currentDocFingerprint: undefined,
-    onAccepted: undefined
+    onAccepted: undefined,
+    refreshToken: 0
   }
 )
 
 const activeStreamsRef = toRef(props, 'activeStreams')
+const docPathRef = toRef(props, 'docPath')
+const currentDocFingerprintRef = toRef(props, 'currentDocFingerprint')
 
 const review = useAiReviewState({
   store: props.store,
-  docPath: props.docPath,
+  humanBridge: props.humanBridge,
+  docPath: docPathRef,
   activeStreams: activeStreamsRef,
   onAbortStream: (streamId) => props.onAbortStream?.(streamId),
   verifyFingerprint: props.verifyFingerprint,
-  currentDocFingerprint: props.currentDocFingerprint,
+  currentDocFingerprint: currentDocFingerprintRef,
   onAccepted: props.onAccepted
 })
+
+watch(
+  () => props.refreshToken,
+  () => {
+    review.refresh()
+  }
+)
 
 const shouldRender = computed(
   () =>
@@ -131,14 +145,14 @@ onBeforeUnmount(() => {
         >
           {{ proposal.degradedReason }}
         </span>
-        <span class="ai-review-meta">{{ proposal.op.kind }}</span>
+        <span class="ai-review-meta">{{ proposal.opKind }}</span>
       </div>
 
       <div class="ai-review-anchor">
-        {{ formatProposalAnchor(proposal) }}
+        {{ proposal.anchorLabel }}
       </div>
 
-      <pre class="ai-review-preview">{{ formatProposalPreview(proposal) }}</pre>
+      <pre class="ai-review-preview">{{ proposal.previewText }}</pre>
 
       <div class="ai-review-actions">
         <button
