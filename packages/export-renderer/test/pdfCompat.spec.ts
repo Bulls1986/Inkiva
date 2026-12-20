@@ -50,4 +50,10 @@ describe('@inkiva/export-renderer — PDF & asset-rewrite compatibility', () => 
     expect(out).toContain('<em>italic</em>')
     expect(out).toContain('<strong>bold</strong>')
   })
+
+  it('preserves soft line breaks in exported paragraphs via white-space: pre-wrap (#3676 parity)', async() => {
+    const out = await renderStandaloneHtml('Line one\nLine two')
+    expect(out).toMatch(/\.markdown-body p,\s*\.markdown-body li:not\(:has\(> p\)\)\s*\{\s*white-space:\s*pre-wrap;\s*\}/)
+    expect(out).toContain('<p>Line one\nLine two</p>')
+  })
 })

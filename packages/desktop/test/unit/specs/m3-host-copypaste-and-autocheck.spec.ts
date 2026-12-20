@@ -181,4 +181,40 @@ describe('M3-Stream B-3p: handleCopyPaste, autoCheck passthrough & batch-replace
     assertNoUnsafeDomOrWrapper(capturedRich.html)
     expect(capturedRich.plain).toBe(xssSample)
   })
+
+  it('dispatches plain-text-only paste event on Inkivaya host for pasteAsPlainText', async() => {
+    const root = document.createElement('div')
+    root.setAttribute('data-inkiva-editor-root', 'true')
+    document.body.appendChild(root)
+
+    let capturedPlain = ''
+    let capturedHtml = 'unset'
+    const onPaste = (ev: Event) => {
+      const ce = ev as ClipboardEvent
+      capturedPlain = ce.clipboardData?.getData('text/plain') ?? ''
+      capturedHtml = ce.clipboardData?.getData('text/html') ?? ''
+    }
+    root.addEventListener('paste', onPaste)
+
+    const payload = '**NOT_BOLD** <span>LITERAL_PLAIN</span>'
+    const prevElectron = (window as unknown as { electron?: unknown }).electron
+    ;(window as unknown as { electron?: unknown }).electron = {
+      clipboard: {
+        readText: vi.fn().mockResolvedValue(payload)
+      }
+    }
+
+    try {
+      const handled = runHostCopyPaste(createFakeHost('start', ''), null, 'pasteAsPlainText')
+      expect(handled).toBe(true)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(capturedPlain).toBe(payload)
+      expect(capturedHtml).toBe('')
+    } finally {
+      root.removeEventListener('paste', onPaste)
+      root.remove()
+      ;(window as unknown as { electron?: unknown }).electron = prevElectron
+    }
+  })
 })

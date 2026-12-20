@@ -384,13 +384,15 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
 
       // AC-M1-04: External dirty Word / Google Docs HTML paste sanitization + single-step Ctrl+Z undo
       const baselineDoc = 'Start paragraph.\n'
+      const paragraphSel = '.editor-component span.mu-paragraph-content, .editor-component [data-block-kind="paragraph"]'
       await setSourceMarkdown(page, app, baselineDoc)
-      await page.locator('.editor-component span.mu-paragraph-content').first().click()
-      await page.evaluate(() => {
+      await page.locator(paragraphSel).first().click()
+      await page.evaluate((sel) => {
         const root = document.querySelector('.editor-component')
-        const target = root?.querySelector('span.mu-paragraph-content') as HTMLElement | null
+        const target = document.querySelector(sel) as HTMLElement | null
         if (!(root instanceof HTMLElement) || !target) throw new Error('missing paragraph')
-        root.focus()
+        const focusHost = (root.querySelector('[data-inkiva-editor-root]') as HTMLElement | null) ?? root
+        focusHost.focus()
         const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT)
         let last: Node | null = null
         let n: Node | null
@@ -403,22 +405,22 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
           range.selectNodeContents(target)
           range.collapse(false)
         }
-        const sel = window.getSelection()
-        sel?.removeAllRanges()
-        sel?.addRange(range)
+        const selObj = window.getSelection()
+        selObj?.removeAllRanges()
+        selObj?.addRange(range)
         document.dispatchEvent(new Event('selectionchange'))
-        root.dispatchEvent(
+        focusHost.dispatchEvent(
           new KeyboardEvent('keyup', {
             key: 'ArrowRight',
             bubbles: true,
             cancelable: true
           })
         )
-      })
+      }, paragraphSel)
       await page.waitForTimeout(150)
 
-      await page.evaluate(() => {
-        const target = document.querySelector('.editor-component .mu-paragraph-content')
+      await page.evaluate((sel) => {
+        const target = document.querySelector(sel)
         if (!target) throw new Error('missing paragraph target')
         const dt = new DataTransfer()
         dt.setData(
@@ -429,7 +431,7 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
         target.dispatchEvent(
           new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
         )
-      })
+      }, paragraphSel)
 
       await expect
         .poll(() => page.locator('.editor-component').innerText(), { timeout: 5000 })
@@ -445,7 +447,7 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
         .toBe(baselineDoc)
 
       // Escape hatch: Ctrl/Cmd+Shift+V (or pasteAsPlainText) inserts literal text without Markdown/HTML parsing
-      await page.locator('.editor-component span.mu-paragraph-content').first().click()
+      await page.locator(paragraphSel).first().click()
       await page.waitForTimeout(100)
       const literalPlainPayload = '**NOT_BOLD** <span>LITERAL_PLAIN</span>'
       await app.evaluate(async({ clipboard }, value) => {

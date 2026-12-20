@@ -2,7 +2,10 @@ import { createInkivayaExportRenderer } from '@inkiva/export-renderer'
 import type { InkivaKernelKind } from '@/editor/EditorHostPort'
 import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import {
+  enhanceInkivayaExportHtml,
+  injectGithubMarkdownExportStyles,
   injectInkivayaAlertStyles,
+  injectInkivayaKatexStyles,
   renderEnhancedInkivayaFragment
 } from './inkivayaExportEnhance'
 
@@ -58,22 +61,24 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
   const renderPlainInner = async(md: string, opts: HeadlessRenderOptions = {}): Promise<string> =>
     stripOuterMarkdownBodyArticle(await renderPlain(md, opts))
   return {
-    renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
-      return renderEnhancedInkivayaFragment(
+    async renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
+      const enhanced = await renderEnhancedInkivayaFragment(
         markdown,
         (chunk) => renderPlain(chunk, opts),
         { forceOpenCallouts: opts.forceOpenCallouts }
       )
+      return await enhanceInkivayaExportHtml(enhanced)
     },
     async renderStandaloneDocument(
       markdown: string,
       opts: HeadlessRenderOptions = {}
     ): Promise<string> {
-      const enhancedInner = await renderEnhancedInkivayaFragment(
+      const rawInner = await renderEnhancedInkivayaFragment(
         markdown,
         (chunk) => renderPlainInner(chunk, opts),
         { forceOpenCallouts: opts.forceOpenCallouts }
       )
+      const enhancedInner = await enhanceInkivayaExportHtml(rawInner)
       const fullDoc = await renderer.renderStandaloneDocument('', {
         title: opts.title,
         extraCss: opts.extraCss,
@@ -85,7 +90,8 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
         /<article class="markdown-body">[\s\S]*<\/article>/,
         () => `<article class="markdown-body">${enhancedInner}</article>`
       )
-      return injectInkivayaAlertStyles(withBody)
+      const withGfm = await injectGithubMarkdownExportStyles(injectInkivayaAlertStyles(withBody))
+      return await injectInkivayaKatexStyles(withGfm)
     }
   }
 }
