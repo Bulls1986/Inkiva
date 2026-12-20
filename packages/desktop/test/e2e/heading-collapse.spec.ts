@@ -36,8 +36,11 @@ const DOCUMENT = [
   ''
 ].join('\n')
 
+const HEADING_SELECTOR =
+  '.mu-container > h1, .mu-container > h2, .mu-container > h3, .editor-component h1[data-block-kind="heading"], .editor-component h2[data-block-kind="heading"], .editor-component h3[data-block-kind="heading"]'
+
 const heading = (page: Page, text: string) =>
-  page.locator('.mu-container > h1, .mu-container > h2, .mu-container > h3')
+  page.locator(HEADING_SELECTOR)
     .filter({ hasText: text })
     .first()
 

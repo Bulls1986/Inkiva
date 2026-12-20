@@ -2011,8 +2011,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (!startEntry || !endEntry) return
 
-    const startBound = findDomBoundaryInElement(startEntry.slot.rootEl, startOffset)
-    const endBound = findDomBoundaryInElement(endEntry.slot.rootEl, endOffset)
+    const startRoot = startEntry.groupEl ?? startEntry.slot.rootEl
+    const endRoot = endEntry.groupEl ?? endEntry.slot.rootEl
+    const startBound = findDomBoundaryInElement(startRoot, startOffset)
+    const endBound = findDomBoundaryInElement(endRoot, endOffset)
     this._syncingDomSelection = true
     try {
       const domRange = doc.createRange()

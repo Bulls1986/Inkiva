@@ -2134,12 +2134,26 @@ export const useEditorStore = defineStore('editor', {
       let skippedStaleCount = 0
       let updatedCurrentFile = false
 
+      const stripDarwinPrivatePrefix = (p: string): string =>
+        p.replace(/^\/private(?=\/(?:var|tmp|etc)(?:\/|$))/, '')
+      const isSameBatchReplacePath = (a: string, b: string): boolean => {
+        if (window.fileUtils.isSamePathSync(a, b)) return true
+        if (window.electron?.process?.platform === 'darwin' && a && b) {
+          const normA = stripDarwinPrivatePrefix(a)
+          const normB = stripDarwinPrivatePrefix(b)
+          if (normA !== a || normB !== b) {
+            return window.fileUtils.isSamePathSync(normA, normB)
+          }
+        }
+        return false
+      }
+
       for (const update of updates) {
         const tab = this.tabs.find((candidate) => candidate.id === update.tabId)
         if (
           !tab ||
           tab.isReadOnly ||
-          !window.fileUtils.isSamePathSync(tab.pathname, update.pathname) ||
+          !isSameBatchReplacePath(tab.pathname, update.pathname) ||
           tab.markdown !== update.expectedMarkdown
         ) {
           skippedStaleCount += 1

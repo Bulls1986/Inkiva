@@ -2181,6 +2181,23 @@ let inkivayaFloatTools: InkivayaFloatToolsHandle | null = null
 let inkivayaTableTools: InkivayaTableToolsHandle | null = null
 let disposeInkivayaSelectionListener: (() => void) | null = null
 let activeInkivayaTabId: string | null = null
+let disposeInkivayaCollapseListener: (() => void) | null = null
+
+interface InkivayaCollapseHostLike {
+  getHeadingCollapseState?: () => IHeadingCollapseState[]
+  setHeadingCollapsed?: (slug: string, collapsed: boolean) => void
+  setHeadingCollapseState?: (state: ReadonlyArray<{ key: string; collapsed: boolean }>) => void
+  collapseAllHeadings?: () => void
+  expandAllHeadings?: () => void
+  toggleCurrentHeadingCollapse?: () => void
+  revealHeadingTarget?: (slug: string) => boolean
+  onHeadingCollapseChange?: (listener: (state: IHeadingCollapseState[]) => void) => () => void
+}
+
+const getInkivayaCollapseHost = (): InkivayaCollapseHostLike | null => {
+  if (editor.value || !editorHostPort.value) return null
+  return editorHostPort.value as unknown as InkivayaCollapseHostLike
+}
 const inkivayaColdTabs = new Map<string, ColdTabHandle>()
 const disposeAllInkivayaColdTabs = (): void => {
   for (const handle of inkivayaColdTabs.values()) {
@@ -2238,6 +2255,10 @@ function disposeEditorInstances (): void {
   computeDocFingerprintFn = null
   aiReviewDocFingerprint.value = undefined
   aiReviewActiveStreams.value = []
+  if (disposeInkivayaCollapseListener) {
+    disposeInkivayaCollapseListener()
+    disposeInkivayaCollapseListener = null
+  }
   if (inkivayaHostSync) {
     inkivayaHostSync.dispose()
     inkivayaHostSync = null
@@ -3995,6 +4016,8 @@ watch(
       editorCommandReadyDocumentId = null
       if (!editor.value && editorHostPort.value) {
         inkivayaHostSync?.flush()
+        preSourceModeHeadingCollapse =
+          getInkivayaCollapseHost()?.getHeadingCollapseState?.() ?? null
       }
       if (editor.value) {
         // Flush the WYSIWYG operation batch and its deferred snapshot before
@@ -5193,8 +5216,53 @@ const scrollToHeader = (slug: unknown) => {
   // hiding the target heading. The target's own collapsed state stays intact.
   if (typeof slug === 'string') {
     editor.value?.revealHeadingTarget(slug)
+    if (!editor.value) {
+      getInkivayaCollapseHost()?.revealHeadingTarget?.(slug)
+    }
   }
   const tocItem = editorStore.listToc.find((item) => item.slug === slug)
+  if (!editor.value && editorHostPort.value) {
+    const applyExactSnap = (): void => {
+      const target = resolveTocHeadingElement(container, editorStore.listToc, slug)
+      if (!target) return
+      const cRect = container.getBoundingClientRect()
+      const tRect = target.getBoundingClientRect()
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
+      const desired = container.scrollTop + (tRect.top - cRect.top) - 8
+      const clamped = Math.min(maxScroll, Math.max(0, desired))
+      if (Math.abs(container.scrollTop - clamped) > 4) {
+        container.scrollTop = clamped
+      }
+    }
+    const snapScrollToHeading = (target: Element | null): boolean => {
+      if (!target) return false
+      applyExactSnap()
+      if (typeof slug === 'string') {
+        editorStore.UPDATE_ACTIVE_TOC(slug)
+      }
+      requestAnimationFrame(() => {
+        applyExactSnap()
+        requestAnimationFrame(() => {
+          applyExactSnap()
+        })
+      })
+      return true
+    }
+    const mounted = resolveTocHeadingElement(container, editorStore.listToc, slug)
+    if (mounted) {
+      snapScrollToHeading(mounted)
+      return
+    }
+    if (
+      typeof tocItem?.blockIndex === 'number' &&
+      editorHostPort.value.surface.revealBlock(tocItem.blockIndex, { viewportOffset: 8 })
+    ) {
+      nextTick(() => {
+        snapScrollToHeading(resolveTocHeadingElement(container, editorStore.listToc, slug))
+      })
+      return
+    }
+  }
   if (
     typeof tocItem?.blockIndex === 'number' &&
     documentGeometry.revealBlock(tocItem.blockIndex, { viewportOffset: 8 })
@@ -5785,28 +5853,44 @@ const handleToggleSectionFold = () => {
   if (sourceCode.value) {
     return
   }
-  editor.value?.toggleCurrentHeadingCollapse()
+  if (editor.value) {
+    editor.value.toggleCurrentHeadingCollapse()
+  } else {
+    getInkivayaCollapseHost()?.toggleCurrentHeadingCollapse?.()
+  }
 }
 
 const handleFoldAllSections = () => {
   if (sourceCode.value) {
     return
   }
-  editor.value?.collapseAllHeadings()
+  if (editor.value) {
+    editor.value.collapseAllHeadings()
+  } else {
+    getInkivayaCollapseHost()?.collapseAllHeadings?.()
+  }
 }
 
 const handleUnfoldAllSections = () => {
   if (sourceCode.value) {
     return
   }
-  editor.value?.expandAllHeadings()
+  if (editor.value) {
+    editor.value.expandAllHeadings()
+  } else {
+    getInkivayaCollapseHost()?.expandAllHeadings?.()
+  }
 }
 
 const handleSetHeadingCollapsed = ({ slug, collapsed }: { slug: string; collapsed: boolean }) => {
   if (sourceCode.value || !slug) {
     return
   }
-  editor.value?.setHeadingCollapsed(slug, collapsed)
+  if (editor.value) {
+    editor.value.setHeadingCollapsed(slug, collapsed)
+  } else {
+    getInkivayaCollapseHost()?.setHeadingCollapsed?.(slug, collapsed)
+  }
 }
 
 const handleReorderHeadingSection = ({
@@ -6624,10 +6708,17 @@ const handleFileChange = (payload: unknown) => {
     if (switchingTab && id) {
       inkivayaHostSync?.flush()
       if (activeInkivayaTabId) {
+        const prevCollapse = getInkivayaCollapseHost()?.getHeadingCollapseState?.() ?? []
+        headingCollapseByDocument.set(activeInkivayaTabId, prevCollapse)
         const prevHandle = inkivayaColdTabs.get(activeInkivayaTabId)
         prevHandle?.dispose()
         inkivayaColdTabs.set(activeInkivayaTabId, host.detachTab(activeInkivayaTabId))
       }
+      // Capture target tab's saved collapse state and switch activeInkivayaTabId
+      // BEFORE attachTab so collapse events emitted during attach cannot erase
+      // either the outgoing or incoming tab's saved state.
+      const savedCollapse = (headingCollapseByDocument.get(id) ?? []).slice()
+      activeInkivayaTabId = id
       const savedHandle = inkivayaColdTabs.get(id)
       const usedSavedHandle = Boolean(
         savedHandle &&
@@ -6647,8 +6738,13 @@ const handleFileChange = (payload: unknown) => {
         resetSyntheticHistory(id, nextMd)
         host.attachTab(id, nextMd)
       }
-      activeInkivayaTabId = id
+      const collapseHost = getInkivayaCollapseHost()
+      collapseHost?.setHeadingCollapseState?.(savedCollapse)
+      editorStore.SET_HEADING_COLLAPSE_STATE(
+        collapseHost?.getHeadingCollapseState?.() ?? []
+      )
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
+      tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
       markEditorCommandContextReady(id)
       focusFreshEditor(id)
@@ -6670,14 +6766,27 @@ const handleFileChange = (payload: unknown) => {
           revision,
           markdown: newMarkdown,
           history: makeSyntheticHistory(id, newMarkdown, revision),
-          preserveTrailingNewlines: true
+          preserveTrailingNewlines: true,
+          ...(isBatchReplace && batchReplaceMode === 'dirty-draft' ? { skipAutoSave: true } : {})
         })
       }
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
+      tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(newMarkdown)
     }
-    if (isHostSourceModeHandoff && isIndexCursor(muyaIndexCursor)) {
-      host.setCursorByOffset?.(muyaIndexCursor)
+    if (isHostSourceModeHandoff) {
+      const collapseToRestore = preSourceModeHeadingCollapse
+      preSourceModeHeadingCollapse = null
+      if (collapseToRestore) {
+        const collapseHost = getInkivayaCollapseHost()
+        collapseHost?.setHeadingCollapseState?.(collapseToRestore)
+        editorStore.SET_HEADING_COLLAPSE_STATE(
+          collapseHost?.getHeadingCollapseState?.() ?? collapseToRestore
+        )
+      }
+      if (isIndexCursor(muyaIndexCursor)) {
+        host.setCursorByOffset?.(muyaIndexCursor)
+      }
     }
     return
   }
@@ -7358,6 +7467,7 @@ onMounted(() => {
       },
       onUpdateToc: (toc, force) => {
         editorStore.UPDATE_TOC(toc, force)
+        tocScrollSync?.update(visibleTocItems())
       },
       computeWordCount: (markdown) =>
         muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value }),
@@ -7454,7 +7564,36 @@ onMounted(() => {
     registerBusHandler('searchValue', handleSearch)
     registerBusHandler('replaceValue', handReplace)
     registerBusHandler('find-action', handleFindAction)
+    disposeInkivayaCollapseListener?.()
+    const collapseHost = getInkivayaCollapseHost()
+    disposeInkivayaCollapseListener = collapseHost?.onHeadingCollapseChange?.((state) => {
+      if (activeInkivayaTabId) {
+        headingCollapseByDocument.set(activeInkivayaTabId, state)
+      }
+      editorStore.SET_HEADING_COLLAPSE_STATE(state)
+      tocScrollSync?.update(visibleTocItems())
+    }) ?? null
+    editorStore.SET_HEADING_COLLAPSE_STATE(collapseHost?.getHeadingCollapseState?.() ?? [])
+    tocScrollSync?.destroy()
+    tocScrollSync = createTocScrollSync(
+      ele,
+      (slug) => {
+        editorStore.UPDATE_ACTIVE_TOC(slug)
+      },
+      40
+    )
+    tocScrollSync.update(visibleTocItems())
+    tocScrollSync.attach()
     registerBusHandler('file-changed', handleFileChange)
+    registerBusHandler('batch-replace-rebaseline-tab', ({ id, markdown }) => {
+      if (!id || typeof markdown !== 'string') return
+      resetSyntheticHistory(id, markdown)
+    })
+    registerBusHandler('scroll-to-header', scrollToHeader)
+    registerBusHandler('view:toggle-section-fold', handleToggleSectionFold)
+    registerBusHandler('view:fold-all', handleFoldAllSections)
+    registerBusHandler('view:unfold-all', handleUnfoldAllSections)
+    registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
     registerBusHandler('editor-focus', focusEditor)
     registerBusHandler('editor-blur', blurEditor)
     registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)

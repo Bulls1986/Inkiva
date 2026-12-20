@@ -51,7 +51,12 @@ describe('M3-Stream B-3k: Inkivaya editor-command-readiness wiring', () => {
     expect(resolveBlock).toContain('isHostCommandReadyForFocus')
 
     const tabSwitchStart = src.indexOf('if (switchingTab && id) {')
-    const tabSwitchEnd = src.indexOf('activeInkivayaTabId = id', tabSwitchStart) + 400
+    expect(tabSwitchStart).toBeGreaterThan(-1)
+    const tabSwitchEnd = src.indexOf(
+      'if (!(isHostSourceModeHandoff && sourceEdited === false)',
+      tabSwitchStart
+    )
+    expect(tabSwitchEnd).toBeGreaterThan(tabSwitchStart)
     const tabSwitchBlock = src.slice(tabSwitchStart, tabSwitchEnd)
     expect(tabSwitchBlock).toContain('markEditorCommandContextReady(id)')
   })
