@@ -87,7 +87,9 @@ test.describe('M5b: Paste image naming rules & .assets rename linkage guard', ()
 
       expect(saved.first.fileName).toBe('shot-1.png')
       expect(saved.second.fileName).toBe('shot-1-2.png')
-      expect(path.dirname(path.resolve(saved.first.filePath))).toBe(path.resolve(assetsDir))
+      expect(fs.realpathSync(path.dirname(path.resolve(saved.first.filePath)))).toBe(
+        fs.realpathSync(path.resolve(assetsDir))
+      )
       expect(fs.existsSync(saved.first.filePath)).toBe(true)
       expect(fs.existsSync(saved.second.filePath)).toBe(true)
     } finally {

@@ -1,0 +1,777 @@
+import type { EditorHostPort } from './EditorHostPort'
+
+export interface BlockedRemoteImageItem {
+  readonly src: string
+  readonly alt?: string
+  readonly host: string
+}
+
+export interface InkivayaImageToolsOptions {
+  readonly container: HTMLElement
+  readonly host: EditorHostPort
+  readonly isReadOnly: () => boolean
+  readonly getDirname: () => string
+  readonly isRemoteImageBlocked: (src: string) => boolean
+  readonly onRemoteImageBlocked?: (item: BlockedRemoteImageItem) => void
+  readonly showImageCaption?: () => boolean
+  readonly fallbackImageCaptionToAlt?: () => boolean
+  readonly onPreviewImage?: (url: string) => void
+}
+
+export interface OpenImageEditToolOptions {
+  readonly isNew?: boolean
+  readonly src?: string
+  readonly alt?: string
+  readonly title?: string
+  readonly focusField?: 'src' | 'title' | 'alt'
+  readonly anchorEl?: HTMLElement | null
+  readonly rawMatch?: string
+  readonly blockEl?: HTMLElement | null
+}
+
+export interface InkivayaImageToolsHandle {
+  readonly openImageEditTool: (options?: OpenImageEditToolOptions) => boolean
+  readonly closeImageEditTool: () => void
+  readonly refresh: () => void
+  readonly dispose: () => void
+}
+
+export type InlineImageSegment =
+  | { readonly kind: 'text'; readonly text: string }
+  | {
+    readonly kind: 'image'
+    readonly raw: string
+    readonly alt: string
+    readonly src: string
+    readonly title: string
+  }
+
+export interface ParsedHtmlImg {
+  readonly src: string
+  readonly alt: string
+  readonly title: string
+}
+
+const IMAGE_SYNTAX_RE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/g
+const HTML_IMG_SINGLE_RE = /^<img\b([^>]*?)\/?\s*>$/i
+const HTML_ATTR_RE = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
+const UNSAFE_SCHEME_RE = /^(?:javascript|vbscript):/i
+const DATA_IMAGE_RE = /^data:image\//i
+const HTTP_SCHEME_RE = /^https?:\/\//i
+const FILE_SCHEME_RE = /^file:\/\//i
+const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/
+const INLINE_IMG_TAG_RE = /<img\b[^>]*?\/?\s*>/gi
+
+const STYLE_ELEMENT_ID = 'inkivaya-image-tools-style'
+
+const ensureImageToolStyles = (doc: Document): void => {
+  if (doc.getElementById(STYLE_ELEMENT_ID)) return
+  const head = doc.head ?? doc.documentElement
+  if (!head) return
+  const style = doc.createElement('style')
+  style.id = STYLE_ELEMENT_ID
+  style.textContent = [
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image {',
+    '  display: inline-block;',
+    '  position: relative;',
+    '  vertical-align: middle;',
+    '  max-width: 100%;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-standalone-image {',
+    '  display: block;',
+    '  text-align: center;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-container {',
+    '  display: inline-block;',
+    '  max-width: 100%;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-container img {',
+    '  max-width: 100%;',
+    '  height: auto;',
+    '  vertical-align: middle;',
+    '  cursor: pointer;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image.mu-image-selected .mu-image-container img {',
+    '  outline: 2px solid var(--theme-color, #409eff);',
+    '  outline-offset: 2px;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-inline-image .mu-image-caption {',
+    '  display: block;',
+    '  margin-top: 8px;',
+    '  font-size: 13px;',
+    '  line-height: 1.5;',
+    '  color: var(--figure-caption-text, #59636e);',
+    '  cursor: pointer;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-remote-image-placeholder {',
+    '  display: inline-flex;',
+    '  align-items: center;',
+    '  gap: 6px;',
+    '  padding: 6px 10px;',
+    '  border: 1px dashed var(--float-border-color, rgba(128, 128, 128, 0.45));',
+    '  border-radius: 6px;',
+    '  font-size: 0.85em;',
+    '  color: var(--text-secondary, #59636e);',
+    '  background: var(--float-bg-color, rgba(128, 128, 128, 0.08));',
+    '  user-select: none;',
+    '}'
+  ].join('\n')
+  head.appendChild(style)
+}
+
+const normalizePosixPath = (input: string): string => {
+  const isAbs = input.startsWith('/')
+  const parts = input.split('/')
+  const stack: string[] = []
+  for (const part of parts) {
+    if (!part || part === '.') continue
+    if (part === '..') {
+      if (stack.length > 0 && stack[stack.length - 1] !== '..') {
+        stack.pop()
+      } else if (!isAbs) {
+        stack.push('..')
+      }
+    } else {
+      stack.push(part)
+    }
+  }
+  return `${isAbs ? '/' : ''}${stack.join('/')}`
+}
+
+export function resolveInkivayaImageSrc(rawSrc: string, dirname: string): string | null {
+  const trimmed = rawSrc.trim()
+  if (!trimmed) return null
+  if (UNSAFE_SCHEME_RE.test(trimmed)) return null
+  if (DATA_IMAGE_RE.test(trimmed)) return trimmed
+  if (HTTP_SCHEME_RE.test(trimmed)) return trimmed
+  if (FILE_SCHEME_RE.test(trimmed)) {
+    // Guard against malformed double file://file:// prefixes
+    return trimmed.replace(/^(?:file:\/\/)+/i, 'file://')
+  }
+  if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed) && !WINDOWS_ABS_RE.test(trimmed)) {
+    return null
+  }
+  const normalizedRaw = trimmed.replace(/\\/g, '/')
+  if (normalizedRaw.startsWith('/') || WINDOWS_ABS_RE.test(trimmed)) {
+    const absPath = normalizedRaw.startsWith('/')
+      ? normalizePosixPath(normalizedRaw)
+      : `/${normalizePosixPath(normalizedRaw)}`
+    return `file://${absPath}`
+  }
+  const normalizedDir = dirname.replace(/\\/g, '/').replace(/\/+$/, '')
+  if (!normalizedDir) return normalizedRaw
+  const combined = normalizePosixPath(`${normalizedDir}/${normalizedRaw}`)
+  const prefixed = combined.startsWith('/') ? combined : `/${combined}`
+  return `file://${prefixed}`
+}
+
+const extractHost = (src: string): string => {
+  try {
+    return new URL(src).host || src
+  } catch {
+    return src
+  }
+}
+
+export function parseInlineImageSegments(text: string): InlineImageSegment[] {
+  const segments: InlineImageSegment[] = []
+  IMAGE_SYNTAX_RE.lastIndex = 0
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = IMAGE_SYNTAX_RE.exec(text)) !== null) {
+    if (match.index > cursor) {
+      segments.push({ kind: 'text', text: text.slice(cursor, match.index) })
+    }
+    const raw = match[0]
+    const alt = match[1] ?? ''
+    const src = (match[2] ?? match[3] ?? '').trim()
+    const title = (match[4] ?? match[5] ?? '').trim()
+    segments.push({ kind: 'image', raw, alt, src, title })
+    cursor = match.index + raw.length
+  }
+  if (cursor < text.length) {
+    segments.push({ kind: 'text', text: text.slice(cursor) })
+  }
+  return segments
+}
+
+export function parseHtmlImgTag(rawHtml: string): ParsedHtmlImg | null {
+  const trimmed = rawHtml.trim()
+  const m = HTML_IMG_SINGLE_RE.exec(trimmed)
+  if (!m) return null
+  const attrText = m[1] ?? ''
+  let src = ''
+  let alt = ''
+  let title = ''
+  HTML_ATTR_RE.lastIndex = 0
+  let am: RegExpExecArray | null
+  while ((am = HTML_ATTR_RE.exec(attrText)) !== null) {
+    const key = am[1].toLowerCase()
+    const val = am[2] ?? am[3] ?? am[4] ?? ''
+    if (key === 'src') src = val.trim()
+    else if (key === 'alt') alt = val
+    else if (key === 'title') title = val
+  }
+  if (!src) return null
+  return { src, alt, title }
+}
+
+const escapeMarkdownImageField = (val: string): string => val.replace(/["\r\n]/g, '')
+
+const formatImageMarkdown = (alt: string, src: string, title: string): string => {
+  const safeAlt = alt.replace(/[\r\n\]]/g, '')
+  const safeSrc = src.trim()
+  const safeTitle = escapeMarkdownImageField(title.trim())
+  return safeTitle ? `![${safeAlt}](${safeSrc} "${safeTitle}")` : `![${safeAlt}](${safeSrc})`
+}
+
+const readHostMarkdown = (host: EditorHostPort): string => {
+  const snap = host.captureSnapshot()
+  try {
+    return snap.toMarkdownString()
+  } finally {
+    snap.release()
+  }
+}
+
+const hasImageSyntax = (text: string): boolean =>
+  text.includes('![') || INLINE_IMG_TAG_RE.test(text)
+
+const resetInlineImgRegex = (): void => {
+  INLINE_IMG_TAG_RE.lastIndex = 0
+}
+
+export function attachInkivayaImageTools(
+  options: InkivayaImageToolsOptions
+): InkivayaImageToolsHandle {
+  const {
+    container,
+    host,
+    isReadOnly,
+    getDirname,
+    isRemoteImageBlocked,
+    onRemoteImageBlocked,
+    showImageCaption = () => true,
+    fallbackImageCaptionToAlt = () => false,
+    onPreviewImage
+  } = options
+
+  const doc = container.ownerDocument ?? document
+  ensureImageToolStyles(doc)
+
+  let disposed = false
+  let isDecorating = false
+  let selectedImageEl: HTMLElement | null = null
+  let selectedImageUrl: string | null = null
+  let floatWrapper: HTMLDivElement | null = null
+  let activeEditContext: {
+    rawMatch: string | null
+    blockEl: HTMLElement | null
+    originalSrc: string
+    originalAlt: string
+    originalTitle: string
+  } | null = null
+
+  const rawByBlock = new WeakMap<HTMLElement, string>()
+  const decoratedBlocks = new Set<HTMLElement>()
+  const htmlRawByFigure = new WeakMap<HTMLElement, string>()
+  const decoratedFigures = new Set<HTMLElement>()
+
+  const clearSelection = (): void => {
+    if (selectedImageEl) {
+      selectedImageEl.classList.remove('mu-image-selected')
+    }
+    selectedImageEl = null
+    selectedImageUrl = null
+  }
+
+  const closeImageEditTool = (): void => {
+    if (floatWrapper) {
+      floatWrapper.style.opacity = '0'
+      floatWrapper.remove()
+      floatWrapper = null
+    }
+    activeEditContext = null
+  }
+
+  const commitImageEdit = (nextSrc: string, nextAlt: string, nextTitle: string): void => {
+    if (isReadOnly()) {
+      closeImageEditTool()
+      return
+    }
+    const ctx = activeEditContext
+    if (!ctx) {
+      closeImageEditTool()
+      return
+    }
+    const replacement = formatImageMarkdown(nextAlt, nextSrc, nextTitle)
+    const markdown = readHostMarkdown(host)
+    if (ctx.rawMatch && markdown.includes(ctx.rawMatch)) {
+      const updated = markdown.replace(ctx.rawMatch, () => replacement)
+      if (updated !== markdown) {
+        host.replaceContent(updated)
+      }
+    } else if (markdown.includes('![]()')) {
+      host.replaceContent(markdown.replace('![]()', () => replacement))
+    }
+    closeImageEditTool()
+  }
+
+  const positionFloat = (wrapper: HTMLDivElement, anchor: HTMLElement | null): void => {
+    const vw = doc.defaultView?.innerWidth || 1280
+    const vh = doc.defaultView?.innerHeight || 720
+    const rect = anchor?.getBoundingClientRect?.() ?? container.getBoundingClientRect?.()
+    const top = rect ? Math.min(Math.max(12, rect.bottom + 8), Math.max(12, vh - 160)) : 80
+    const left = rect ? Math.min(Math.max(12, rect.left), Math.max(12, vw - 360)) : 80
+    wrapper.style.top = `${Math.round(top)}px`
+    wrapper.style.left = `${Math.round(left)}px`
+  }
+
+  const openImageEditTool = (openOpts: OpenImageEditToolOptions = {}): boolean => {
+    if (disposed || isReadOnly()) return false
+    closeImageEditTool()
+
+    let initialSrc = openOpts.src ?? ''
+    let initialAlt = openOpts.alt ?? ''
+    let initialTitle = openOpts.title ?? ''
+    let rawMatch = openOpts.rawMatch ?? null
+
+    if (openOpts.isNew) {
+      initialSrc = ''
+      initialAlt = ''
+      initialTitle = ''
+      rawMatch = '![]()'
+      const current = readHostMarkdown(host)
+      const trimmed = current.replace(/\r?\n$/, '')
+      const next = trimmed ? `${trimmed}\n![]()\n` : '![]()\n'
+      host.replaceContent(next)
+    }
+
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper'
+    wrapper.style.position = 'fixed'
+    wrapper.style.zIndex = '10000'
+    wrapper.style.opacity = '1'
+    wrapper.style.pointerEvents = 'auto'
+    wrapper.style.background = 'var(--float-bg-color, var(--surface-elevated, #ffffff))'
+    wrapper.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.25))'
+    wrapper.style.borderRadius = '8px'
+    wrapper.style.padding = '10px 12px'
+    wrapper.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.16)'
+    wrapper.style.minWidth = '300px'
+
+    const selector = doc.createElement('div')
+    selector.className = 'mu-image-selector'
+    const fields = doc.createElement('div')
+    fields.className = 'input-container'
+    fields.style.display = 'flex'
+    fields.style.flexDirection = 'column'
+    fields.style.gap = '6px'
+
+    const makeInput = (className: string, placeholder: string, value: string): HTMLInputElement => {
+      const input = doc.createElement('input')
+      input.type = 'text'
+      input.className = className
+      input.placeholder = placeholder
+      input.value = value
+      input.style.padding = '6px 8px'
+      input.style.borderRadius = '4px'
+      input.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.35))'
+      input.style.background = 'var(--el-bg-color, #fff)'
+      input.style.color = 'var(--el-text-color-primary, inherit)'
+      return input
+    }
+
+    const srcInput = makeInput('src', 'Image URL or path', initialSrc)
+    const altInput = makeInput('alt', 'Alt text', initialAlt)
+    const titleInput = makeInput('title', 'Title / caption', initialTitle)
+
+    const onInputKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        event.stopPropagation()
+        commitImageEdit(srcInput.value, altInput.value, titleInput.value)
+      } else if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeImageEditTool()
+      }
+    }
+    srcInput.addEventListener('keydown', onInputKeyDown)
+    altInput.addEventListener('keydown', onInputKeyDown)
+    titleInput.addEventListener('keydown', onInputKeyDown)
+
+    const actions = doc.createElement('div')
+    actions.className = 'image-edit-actions'
+    actions.style.display = 'flex'
+    actions.style.justifyContent = 'flex-end'
+    actions.style.gap = '6px'
+    actions.style.marginTop = '8px'
+
+    const cancelBtn = doc.createElement('button')
+    cancelBtn.type = 'button'
+    cancelBtn.className = 'role-button'
+    cancelBtn.textContent = 'Cancel'
+    cancelBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      closeImageEditTool()
+    })
+
+    const confirmBtn = doc.createElement('button')
+    confirmBtn.type = 'button'
+    confirmBtn.className = 'role-button primary'
+    confirmBtn.textContent = 'OK'
+    confirmBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      commitImageEdit(srcInput.value, altInput.value, titleInput.value)
+    })
+
+    actions.append(cancelBtn, confirmBtn)
+    fields.append(srcInput, altInput, titleInput)
+    selector.append(fields, actions)
+    wrapper.appendChild(selector)
+    wrapper.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+    })
+
+    activeEditContext = {
+      rawMatch,
+      blockEl: openOpts.blockEl ?? null,
+      originalSrc: initialSrc,
+      originalAlt: initialAlt,
+      originalTitle: initialTitle
+    }
+    floatWrapper = wrapper
+    positionFloat(wrapper, openOpts.anchorEl ?? null)
+    doc.body.appendChild(wrapper)
+
+    const targetInput =
+      openOpts.focusField === 'title'
+        ? titleInput
+        : openOpts.focusField === 'alt'
+          ? altInput
+          : srcInput
+    targetInput.focus()
+    return true
+  }
+
+  const createPlaceholderNode = (src: string, alt: string): HTMLSpanElement => {
+    const hostLabel = extractHost(src)
+    const el = doc.createElement('span')
+    el.className = 'mu-remote-image-placeholder'
+    el.setAttribute('data-testid', 'remote-image-placeholder')
+    el.setAttribute('data-remote-src', src)
+    el.setAttribute('contenteditable', 'false')
+    el.setAttribute('role', 'img')
+    el.setAttribute('aria-label', alt || `Blocked remote image from ${hostLabel}`)
+    el.textContent = `Remote image blocked (${hostLabel})`
+    onRemoteImageBlocked?.({
+      src,
+      ...(alt ? { alt } : {}),
+      host: hostLabel
+    })
+    return el
+  }
+
+  const createImageNode = (
+    rawSrc: string,
+    alt: string,
+    title: string,
+    rawMatch: string,
+    blockEl: HTMLElement,
+    standalone: boolean
+  ): HTMLElement => {
+    const resolved = resolveInkivayaImageSrc(rawSrc, getDirname())
+    if (resolved && HTTP_SCHEME_RE.test(resolved) && isRemoteImageBlocked(resolved)) {
+      return createPlaceholderNode(resolved, alt)
+    }
+
+    const wrapper = doc.createElement('span')
+    wrapper.className = standalone ? 'mu-inline-image mu-standalone-image' : 'mu-inline-image'
+    wrapper.setAttribute('data-inkivaya-image', 'true')
+    wrapper.setAttribute('data-raw-src', rawSrc)
+    wrapper.setAttribute('contenteditable', 'false')
+
+    const inner = doc.createElement('span')
+    inner.className = 'mu-image-container'
+
+    if (resolved) {
+      const img = doc.createElement('img')
+      img.setAttribute('src', resolved)
+      img.setAttribute('alt', alt)
+      if (title) img.setAttribute('title', title)
+      img.draggable = false
+
+      const markSuccess = (): void => {
+        wrapper.classList.remove('mu-image-loading', 'mu-image-fail')
+        wrapper.classList.add('mu-image-success')
+      }
+      const markFail = (): void => {
+        wrapper.classList.remove('mu-image-loading', 'mu-image-success')
+        wrapper.classList.add('mu-image-fail')
+      }
+
+      wrapper.classList.add('mu-image-loading')
+      img.addEventListener('load', markSuccess)
+      img.addEventListener('error', markFail)
+      if (DATA_IMAGE_RE.test(resolved) || (img.complete && img.naturalWidth > 0)) {
+        markSuccess()
+      }
+
+      img.addEventListener('click', (event: MouseEvent) => {
+        event.stopPropagation()
+        const isOsx = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
+        const ctrlOrMeta = (isOsx && event.metaKey) || (!isOsx && event.ctrlKey)
+        if (ctrlOrMeta && onPreviewImage) {
+          event.preventDefault()
+          onPreviewImage(resolved)
+          return
+        }
+        clearSelection()
+        selectedImageEl = wrapper
+        selectedImageUrl = resolved
+        wrapper.classList.add('mu-image-selected')
+      })
+
+      inner.appendChild(img)
+    }
+
+    wrapper.appendChild(inner)
+
+    if (standalone && showImageCaption()) {
+      const captionText = title || (fallbackImageCaptionToAlt() ? alt : '')
+      if (captionText) {
+        const caption = doc.createElement('span')
+        caption.className = 'mu-image-caption'
+        caption.setAttribute('contenteditable', 'false')
+        caption.textContent = captionText
+        caption.addEventListener('click', (event: MouseEvent) => {
+          event.stopPropagation()
+          openImageEditTool({
+            src: rawSrc,
+            alt,
+            title,
+            rawMatch,
+            blockEl,
+            anchorEl: caption,
+            focusField: 'title'
+          })
+        })
+        wrapper.appendChild(caption)
+      }
+    }
+
+    return wrapper
+  }
+
+  const decorateParagraph = (el: HTMLElement, force = false): void => {
+    // Only read raw text from DOM if we haven't decorated this exact element yet,
+    // or if Inkivaya replaced our decorated nodes with fresh text.
+    const alreadyHasOurNodes = Boolean(
+      el.querySelector('[data-inkivaya-image="true"], [data-testid="remote-image-placeholder"]')
+    )
+    if (alreadyHasOurNodes && !force) {
+      return
+    }
+    let rawText: string | undefined
+    if (alreadyHasOurNodes && rawByBlock.has(el)) {
+      rawText = rawByBlock.get(el)
+    } else {
+      rawText = el.textContent ?? ''
+      resetInlineImgRegex()
+      if (!hasImageSyntax(rawText)) {
+        rawByBlock.delete(el)
+        decoratedBlocks.delete(el)
+        return
+      }
+      rawByBlock.set(el, rawText)
+    }
+    if (!rawText) return
+
+    // Build segments mixing markdown images and inline HTML <img> tags
+    const mdSegments = parseInlineImageSegments(rawText)
+    const nodes: Node[] = []
+    let imageCount = 0
+    let nonWhitespaceText = false
+
+    for (const seg of mdSegments) {
+      if (seg.kind === 'image') {
+        imageCount += 1
+        nodes.push(doc.createTextNode('')) // placeholder replaced below once standalone is known
+        void seg
+      } else if (seg.text) {
+        resetInlineImgRegex()
+        let last = 0
+        let hm: RegExpExecArray | null
+        while ((hm = INLINE_IMG_TAG_RE.exec(seg.text)) !== null) {
+          if (hm.index > last) {
+            const chunk = seg.text.slice(last, hm.index)
+            if (chunk.trim()) nonWhitespaceText = true
+          }
+          const parsed = parseHtmlImgTag(hm[0])
+          if (parsed) imageCount += 1
+          last = hm.index + hm[0].length
+        }
+        if (last < seg.text.length && seg.text.slice(last).trim()) {
+          nonWhitespaceText = true
+        }
+      }
+    }
+    void nodes
+    if (imageCount === 0) return
+
+    const standalone = imageCount === 1 && !nonWhitespaceText
+    const frag = doc.createDocumentFragment()
+    for (const seg of mdSegments) {
+      if (seg.kind === 'image') {
+        frag.appendChild(createImageNode(seg.src, seg.alt, seg.title, seg.raw, el, standalone))
+      } else if (seg.text) {
+        resetInlineImgRegex()
+        let last = 0
+        let hm: RegExpExecArray | null
+        while ((hm = INLINE_IMG_TAG_RE.exec(seg.text)) !== null) {
+          if (hm.index > last) {
+            frag.appendChild(doc.createTextNode(seg.text.slice(last, hm.index)))
+          }
+          const parsed = parseHtmlImgTag(hm[0])
+          if (parsed) {
+            frag.appendChild(
+              createImageNode(parsed.src, parsed.alt, parsed.title, hm[0], el, standalone)
+            )
+          } else {
+            frag.appendChild(doc.createTextNode(hm[0]))
+          }
+          last = hm.index + hm[0].length
+        }
+        if (last < seg.text.length) {
+          frag.appendChild(doc.createTextNode(seg.text.slice(last)))
+        }
+      }
+    }
+
+    while (el.firstChild) el.removeChild(el.firstChild)
+    el.appendChild(frag)
+    decoratedBlocks.add(el)
+  }
+
+  const decorateHtmlFigure = (figure: HTMLElement, force = false): void => {
+    const alreadyDecorated = Boolean(
+      figure.querySelector('[data-inkivaya-image="true"], [data-testid="remote-image-placeholder"]')
+    )
+    if (alreadyDecorated && !force) {
+      return
+    }
+    let rawHtml: string | undefined
+    if (alreadyDecorated && htmlRawByFigure.has(figure)) {
+      rawHtml = htmlRawByFigure.get(figure)
+    } else {
+      const codeEl = figure.querySelector('.mu-html-preview code')
+      rawHtml = (codeEl?.textContent ?? figure.textContent ?? '').trim()
+      if (!parseHtmlImgTag(rawHtml)) {
+        htmlRawByFigure.delete(figure)
+        decoratedFigures.delete(figure)
+        return
+      }
+      htmlRawByFigure.set(figure, rawHtml)
+    }
+    if (!rawHtml) return
+    const parsed = parseHtmlImgTag(rawHtml)
+    if (!parsed) return
+
+    const preview = figure.querySelector('.mu-html-preview') as HTMLElement | null
+    const target = preview ?? figure
+    while (target.firstChild) target.removeChild(target.firstChild)
+    target.appendChild(createImageNode(parsed.src, parsed.alt, parsed.title, rawHtml, figure, true))
+    decoratedFigures.add(figure)
+  }
+
+  let observer: MutationObserver | null = null
+
+  const scanAndDecorate = (force = false): void => {
+    if (disposed || isDecorating) return
+    isDecorating = true
+    try {
+      const paragraphs = container.querySelectorAll('p.mu-paragraph, [data-block-kind="paragraph"]')
+      for (let i = 0; i < paragraphs.length; i++) {
+        decorateParagraph(paragraphs[i] as HTMLElement, force)
+      }
+      const figures = container.querySelectorAll('figure.mu-html-block')
+      for (let i = 0; i < figures.length; i++) {
+        decorateHtmlFigure(figures[i] as HTMLElement, force)
+      }
+    } finally {
+      observer?.takeRecords()
+      isDecorating = false
+    }
+  }
+
+  const refresh = (): void => {
+    if (disposed) return
+    clearSelection()
+    scanAndDecorate(true)
+  }
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (disposed) return
+    if (event.key === 'Escape' && floatWrapper) {
+      closeImageEditTool()
+      return
+    }
+    if (event.key === ' ' && selectedImageUrl && onPreviewImage) {
+      const active = doc.activeElement as HTMLElement | null
+      const tag = active?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      event.preventDefault()
+      event.stopPropagation()
+      onPreviewImage(selectedImageUrl)
+    }
+  }
+
+  const onDocClick = (event: MouseEvent): void => {
+    if (disposed) return
+    const target = event.target as HTMLElement | null
+    if (floatWrapper && target && !floatWrapper.contains(target)) {
+      closeImageEditTool()
+    }
+    if (
+      selectedImageEl &&
+      (!target || !selectedImageEl.contains(target))
+    ) {
+      clearSelection()
+    }
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(() => {
+      if (!isDecorating && !disposed) {
+        scanAndDecorate(false)
+      }
+    })
+    observer.observe(container, { childList: true, subtree: true, characterData: true })
+  }
+
+  container.addEventListener('keydown', onKeyDown, true)
+  doc.addEventListener?.('keydown', onKeyDown, true)
+  doc.addEventListener?.('click', onDocClick)
+
+  scanAndDecorate(false)
+
+  return {
+    openImageEditTool,
+    closeImageEditTool,
+    refresh,
+    dispose: () => {
+      if (disposed) return
+      disposed = true
+      observer?.disconnect()
+      observer = null
+      container.removeEventListener('keydown', onKeyDown, true)
+      doc.removeEventListener?.('keydown', onKeyDown, true)
+      doc.removeEventListener?.('click', onDocClick)
+      closeImageEditTool()
+      clearSelection()
+      decoratedBlocks.clear()
+      decoratedFigures.clear()
+    }
+  }
+}

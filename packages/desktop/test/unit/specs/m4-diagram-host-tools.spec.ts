@@ -1,0 +1,120 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  attachInkivayaDiagramTools,
+  buildPlantUmlUrl,
+  encodePlantUmlSyncFallback,
+  parseSanitizedSvgElement,
+  type InkivayaDiagramToolsHandle
+} from '@/editor/inkivayaDiagramTools'
+
+const makeFencedCodeBlock = (lang: string, body: string, idx = 0): HTMLElement => {
+  const pre = document.createElement('pre')
+  pre.className = 'mu-code-block mu-fenced-code'
+  pre.setAttribute('data-block-index', String(idx))
+  pre.setAttribute('data-code-lang', lang)
+  const langSpan = document.createElement('span')
+  langSpan.className = 'mu-language-input'
+  langSpan.textContent = lang
+  const code = document.createElement('code')
+  code.className = 'mu-code'
+  const bodySpan = document.createElement('span')
+  bodySpan.className = 'mu-codeblock-content'
+  bodySpan.setAttribute('data-code-body', 'true')
+  bodySpan.textContent = body
+  code.appendChild(bodySpan)
+  pre.append(langSpan, code)
+  return pre
+}
+
+describe('M4-Wave 5B: inkivayaDiagramTools', () => {
+  let handle: InkivayaDiagramToolsHandle | null = null
+
+  afterEach(() => {
+    handle?.dispose()
+    handle = null
+    document.body.innerHTML = ''
+  })
+
+  it('sanitizes Mermaid SVG via DOMParser and strips script/event handlers', () => {
+    const dirty =
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>evil()</script><rect width="10" height="10" onclick="x()"/><a href="javascript:alert(2)">bad</a></svg>'
+    const el = parseSanitizedSvgElement(dirty, document)
+    expect(el).not.toBeNull()
+    expect(el?.tagName.toLowerCase()).toBe('svg')
+    expect(el?.hasAttribute('onload')).toBe(false)
+    expect(el?.querySelector('script')).toBeNull()
+    expect(el?.querySelector('rect')?.hasAttribute('onclick')).toBe(false)
+    expect(el?.querySelector('a')?.hasAttribute('href')).toBe(false)
+  })
+
+  it('builds PlantUML SVG URLs without ~1 prefix and honours custom server URLs', () => {
+    const encoded = encodePlantUmlSyncFallback('@startuml\nA -> B\n@enduml')
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect(encoded.startsWith('~1')).toBe(false)
+    expect(buildPlantUmlUrl('https://www.plantuml.com/plantuml/', encoded)).toBe(
+      `https://www.plantuml.com/plantuml/svg/${encoded}`
+    )
+    expect(buildPlantUmlUrl('http://localhost:9999/plantuml', encoded)).toBe(
+      `http://localhost:9999/plantuml/svg/${encoded}`
+    )
+  })
+
+  it('renders Mermaid preview SVG inside .mu-diagram-block.mu-diagram-preview-only with collapsed .mu-diagram-container', async() => {
+    const container = document.createElement('div')
+    container.appendChild(makeFencedCodeBlock('mermaid', 'graph TD\nA --> B'))
+    document.body.appendChild(container)
+    const onSettled = vi.fn()
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() =>
+        '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80"/></svg>',
+      onDiagramSettled: onSettled
+    })
+
+    const block = container.querySelector('.mu-diagram-block')
+    expect(block).not.toBeNull()
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    expect(block?.classList.contains('mu-diagram-preview-only')).toBe(true)
+    const hiddenSource = block?.querySelector('.mu-diagram-container') as HTMLElement | null
+    expect(hiddenSource).not.toBeNull()
+    expect(hiddenSource?.style.overflow).toBe('hidden')
+    expect(hiddenSource?.style.height).toBe('0px')
+    expect(onSettled).toHaveBeenCalled()
+  })
+
+  it('renders PlantUML img and refreshes URL when plantumlServer preference changes', async() => {
+    let server = 'https://www.plantuml.com/plantuml'
+    const container = document.createElement('div')
+    container.appendChild(makeFencedCodeBlock('plantuml', '@startuml\nA -> B\n@enduml'))
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => server,
+      getMermaidTheme: () => 'default'
+    })
+
+    await vi.waitFor(() => {
+      const img = container.querySelector('img[src*="plantuml.com/plantuml"]')
+      expect(img).not.toBeNull()
+      expect(img?.getAttribute('src')).toMatch(
+        /^https:\/\/www\.plantuml\.com\/plantuml\/svg\/[A-Za-z0-9_-]+$/
+      )
+    })
+
+    server = 'http://localhost:9999/plantuml'
+    handle.refresh()
+    await vi.waitFor(() => {
+      const img = container.querySelector('img[src*="http://localhost:9999/plantuml"]')
+      expect(img).not.toBeNull()
+      expect(img?.getAttribute('src')).toMatch(
+        /^http:\/\/localhost:9999\/plantuml\/svg\/[A-Za-z0-9_-]+$/
+      )
+    })
+  })
+})
