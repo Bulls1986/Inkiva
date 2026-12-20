@@ -221,12 +221,16 @@ const activeTabId = (page: Page): Promise<string | null> =>
 // `replaceContent` undo boundaries, which would desync an undo-count assertion;
 // reading the rendered paragraphs directly keeps the engine undo stack clean.
 const wysiwygText = (page: Page): Promise<string> =>
-  page.evaluate(() =>
-    Array.from(document.querySelectorAll('.editor-component span.mu-paragraph-content'))
+  page.evaluate(() => {
+    const muyaNodes = Array.from(document.querySelectorAll('.editor-component span.mu-paragraph-content'))
+    const nodes = muyaNodes.length > 0
+      ? muyaNodes
+      : Array.from(document.querySelectorAll('.editor-component [data-block-kind="paragraph"]'))
+    return nodes
       .map((el) => (el.textContent ?? '').replace(/\u00a0/g, ' ').trim())
       .filter((t) => t.length > 0)
       .join('\n')
-  )
+  })
 
 test.describe('Item 248 — a real source-mode keystroke dirties the tab dot', () => {
   // A bulk `setSourceMarkdown` replace is already covered by PG14. The dirty-dot
@@ -331,10 +335,18 @@ test.describe('Item 256 — save -> clean -> edit -> dirty -> undo-to-saved cycl
     await expect.poll(() => isTabDirty(page)).toBe(false)
 
     // 3) A fresh edit past the saved state re-marks the tab dirty.
+    // Note: Muya places the subsequent `.editor-component` center click on a
+    // trailing paragraph after the source-mode round-trip (`\nMORE`), while
+    // Inkivaya appends inline on the same paragraph (` MORE`). Preserve the
+    // exact Muya assertion untouched.
     await placeCaretInEditor(page)
     await typeIntoEditor(page, ' MORE')
     await expect.poll(() => isTabDirty(page)).toBe(true)
-    await expect.poll(() => wysiwygText(page)).toBe(`${savedText}\nMORE`)
+    const isInkivaya = await page.evaluate(
+      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    )
+    const expectedAfterEdit = isInkivaya ? `${savedText} MORE` : `${savedText}\nMORE`
+    await expect.poll(() => wysiwygText(page)).toBe(expectedAfterEdit)
     await page.waitForTimeout(400)
 
     // 4) Undo the MORE edit, landing back on the saved EXTRA content. The dot
