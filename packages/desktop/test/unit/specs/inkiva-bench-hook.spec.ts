@@ -604,4 +604,69 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
     const spike = await runSweep([0, 100, 200, 216.6, 242.6, 259.2, 275.8, 292.4, 309.0, 325.6], 4)
     expect(spike.res.hardSpikeFrameCount).toBe(1)
   })
+
+  it('G6-fix: validates TR table-row cells strictly against Markdown pipe-delimited model text', async() => {
+    const doc = document
+    const container = doc.createElement('div')
+    const table = doc.createElement('table')
+    const tbody = doc.createElement('tbody')
+    const tr = doc.createElement('tr')
+    tr.setAttribute('data-block-index', '0')
+    tr.setAttribute('data-block-id', 'row-0')
+    const td0 = doc.createElement('td')
+    td0.textContent = 'Col A'
+    const td1 = doc.createElement('td')
+    td1.textContent = 'x|y'
+    const td2 = doc.createElement('td')
+    td2.textContent = '中文测试'
+    tr.append(td0, td1, td2)
+    tbody.appendChild(tr)
+    table.appendChild(tbody)
+    container.appendChild(table)
+    doc.body.appendChild(container)
+
+    let modelRowText = '| Col A | x\\|y | 中文测试 |'
+    const fakeEditor = {
+      focusBlock: () => ({ focused: true, blockId: 'row-0', actualOffset: 0 }),
+      getBlockText: () => ({ id: 'row-0', text: modelRowText }),
+      getSelection: () => ({ focus: { utf16Offset: 4 } })
+    }
+    const fakeHost = {
+      kernel: 'inkivaya',
+      getInkivayaEditor: () => fakeEditor,
+      surface: { revealBlock: () => true, getBlockOffset: () => 0, isWindowed: () => false, prepareForNavigation: () => {} },
+      getTOC: () => []
+    } as unknown as InkivayaHostAdapter
+
+    const win = {
+      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+      __inkivaBenchIpc: { readFixture: vi.fn(async() => '') },
+      getSelection: () => null,
+      document: doc
+    } as unknown as Window & Record<string, unknown>
+
+    const dispose = attachInkivaBenchHook({ win, host: fakeHost, container })
+    const bench = win.__INKIVA_BENCH__ as {
+      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean }>
+      getActiveBlockSnapshot: () => Promise<{ modelDomTextSynced?: boolean; domText?: string; text: string } | null>
+    }
+    expect((await bench.focusBlock(0, 0)).focused).toBe(true)
+
+    // Exact per-cell match (with escaped pipe \| in markdown) MUST sync === true
+    const matched = await bench.getActiveBlockSnapshot()
+    expect(matched?.domText).not.toBe(matched?.text)
+    expect(matched?.modelDomTextSynced).toBe(true)
+
+    // Single dropped character in any cell MUST sync === false
+    td2.textContent = '中文测'
+    expect((await bench.getActiveBlockSnapshot())?.modelDomTextSynced).toBe(false)
+
+    // Restoring text but mismatching cell count MUST sync === false
+    td2.textContent = '中文测试'
+    modelRowText = '| Col A | x\\|y | 中文测试 | extra |'
+    expect((await bench.getActiveBlockSnapshot())?.modelDomTextSynced).toBe(false)
+
+    dispose()
+    container.remove()
+  })
 })

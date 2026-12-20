@@ -1051,18 +1051,38 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const blockIndex = range?.[0] ?? null
     if (blockIndex === null || blockIndex < 0) return null
 
-    const snap = editor.captureSnapshot()
-    let markdown: string
-    try {
-      markdown = snap.toMarkdownString()
-    } finally {
-      snap.release()
+    const hasGetBlockText = typeof editor.getBlockText === 'function'
+    let fallbackLines: string[] | null = null
+    if (!hasGetBlockText) {
+      const snap = editor.captureSnapshot()
+      try {
+        fallbackLines = snap.toMarkdownString().split(/\r?\n/)
+      } finally {
+        snap.release()
+      }
     }
-    const lines = markdown.split(/\r?\n/)
-    const hasFrontMatter =
-      lines.length >= 3 &&
-      lines[0].trim() === '---' &&
-      lines.slice(1).some((l) => l.trim() === '---')
+    const readLine = (idx: number): string | undefined => {
+      if (idx < 0) return undefined
+      if (hasGetBlockText) return editor.getBlockText(idx)?.text
+      return fallbackLines?.[idx]
+    }
+    let fmEnd = -1
+    const firstLine = readLine(0)
+    if (firstLine !== undefined && firstLine.trim() === '---') {
+      const MAX_FRONTMATTER_SCAN_LINES = 200
+      for (let i = 1; i <= MAX_FRONTMATTER_SCAN_LINES; i += 1) {
+        const line = readLine(i)
+        if (line === undefined) break
+        if (line.trim() === '---') {
+          fmEnd = i
+          break
+        }
+      }
+      if (fmEnd < 0 && fallbackLines) {
+        fmEnd = fallbackLines.findIndex((l, i) => i > 0 && l.trim() === '---')
+      }
+    }
+    const hasFrontMatter = fmEnd >= 2
 
     let blockEl = container.querySelector(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}="${blockIndex}"]`)
     if (!blockEl) {
@@ -1153,16 +1173,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
         Boolean(blockEl?.matches?.('.mu-task-list-item, [data-task-list="true"]')) ||
         Boolean(listEl?.querySelector?.('input[type="checkbox"]'))
       const isOrdered = listTag === 'ol' || listCls.includes('mu-order-list')
-      const lineText = lines[blockIndex] ?? ''
+      const lineText = readLine(blockIndex) ?? ''
+      const next1 = readLine(blockIndex + 1)
+      const next2 = readLine(blockIndex + 2)
+      const prev1 = readLine(blockIndex - 1)
+      const prev2 = readLine(blockIndex - 2)
       const isLooseListItem =
         listCls.includes('mu-loose-list') ||
         Boolean(listEl?.getAttribute?.('data-loose') === 'true') ||
-        (blockIndex + 2 < lines.length &&
-          lines[blockIndex + 1].trim() === '' &&
-          /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[blockIndex + 2])) ||
-        (blockIndex >= 2 &&
-          lines[blockIndex - 1].trim() === '' &&
-          /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[blockIndex - 2]))
+        (next1 !== undefined &&
+          next2 !== undefined &&
+          next1.trim() === '' &&
+          /^\s*(?:[-*+]|\d+[.)])\s+/.test(next2)) ||
+        (prev1 !== undefined &&
+          prev2 !== undefined &&
+          prev1.trim() === '' &&
+          /^\s*(?:[-*+]|\d+[.)])\s+/.test(prev2))
       if (isOrdered) {
         affiliation.push({ type: 'ol', isLooseListItem })
       } else if (isTask || /^\s*[-*+]\s+\[[ xX]\]\s+/.test(lineText)) {
@@ -1173,13 +1199,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
     } else {
       // Fallback check against raw markdown line when the active block element
       // is virtualized or wrapped in a shared block element (e.g. frontmatter/math/html/hr).
-      const line = lines[blockIndex] ?? ''
-      if (hasFrontMatter) {
-        const fmEnd = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
-        if (fmEnd > 0 && blockIndex <= fmEnd) {
-          functionType = 'codeContent'
-          affiliation.push({ type: 'pre', functionType: 'frontmatter' })
-        }
+      const line = readLine(blockIndex) ?? ''
+      if (hasFrontMatter && fmEnd > 0 && blockIndex <= fmEnd) {
+        functionType = 'codeContent'
+        affiliation.push({ type: 'pre', functionType: 'frontmatter' })
       }
       if (affiliation.length === 0) {
         if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {

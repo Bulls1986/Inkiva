@@ -97,4 +97,35 @@ describe('M4-Wave 10B: Inkivaya host G1/G2a hotpath and perf E2E alignment', () 
       '.editor-component[data-inkiva-kernel="inkivaya"][data-virtualization-enabled="true"]'
     )
   })
+
+  it('does not call captureSnapshot() inside getMenuSelectionState() during typing selection updates', () => {
+    const adapter = new InkivayaHostAdapter()
+    const container = document.createElement('div')
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    document.body.appendChild(container)
+
+    adapter.mount(container, '---\ntitle: Demo\n---\n\n# Heading\n\nBody paragraph text.\n\n- item 1\n\n- item 2', {})
+    const editor = adapter.getInkivayaEditor()
+    expect(editor).not.toBeNull()
+    if (!editor) return
+
+    const captureSpy = vi.spyOn(editor, 'captureSnapshot')
+    // Focus frontmatter line, body paragraph, and loose list item
+    editor.focusBlock(1, 0)
+    const fmState = adapter.getMenuSelectionState()
+    expect(fmState?.hasFrontMatter).toBe(true)
+    expect(fmState?.affiliation[0]).toEqual({ type: 'pre', functionType: 'frontmatter' })
+
+    editor.focusBlock(6, 2)
+    const paraState = adapter.getMenuSelectionState()
+    expect(paraState?.hasFrontMatter).toBe(true)
+    expect(paraState?.affiliation[0]).toEqual({ type: 'p' })
+
+    editor.focusBlock(8, 2)
+    const listState = adapter.getMenuSelectionState()
+    expect(listState?.affiliation[0]).toMatchObject({ type: 'ul', listType: 'bullet', isLooseListItem: true })
+
+    expect(captureSpy).toHaveBeenCalledTimes(0)
+    adapter.destroy()
+  })
 })
