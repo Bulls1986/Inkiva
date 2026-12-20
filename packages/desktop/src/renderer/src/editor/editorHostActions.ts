@@ -151,15 +151,14 @@ export function runHostSearch(
   state.matches = matches
   state.index = matches.length > 0 ? 0 : -1
 
-  if (!state.opt.isRegexp) {
-    const handle = host.search(value, {
-      caseSensitive: Boolean(state.opt.isCaseSensitive),
-      wholeWord: Boolean(state.opt.isWholeWord)
-    })
-    state.handle = handle
-    if (matches.length > 0) {
-      handle.jumpTo(0)
-    }
+  const handle = host.search(value, {
+    caseSensitive: Boolean(state.opt.isCaseSensitive),
+    wholeWord: Boolean(state.opt.isWholeWord),
+    regexp: Boolean(state.opt.isRegexp)
+  })
+  state.handle = handle
+  if (matches.length > 0) {
+    handle.jumpTo(0)
   }
 
   return toResult(state)
@@ -290,6 +289,59 @@ export function getHostToc(
       githubSlug: typeof githubSlug === 'string' ? githubSlug : item.slug
     }
   })
+}
+
+export interface InkivayaMenuSelectionChange {
+  start: {
+    key: string
+    offset: number
+    type: string
+    block: { text?: string; functionType: string }
+  }
+  end: {
+    key: string
+    offset: number
+    type: string
+    block: { functionType: string }
+  }
+  affiliation: Array<{ type: string; functionType?: string }>
+  hasFrontMatter: boolean
+}
+
+export function buildInkivayaSelectionChange(
+  host: EditorHostPort | null | undefined,
+  container: HTMLElement | null | undefined
+): InkivayaMenuSelectionChange | null {
+  if (!host || !container) return null
+  const range = host.getSelectionBlockRange?.() ?? null
+  const blockIndex = range?.[0] ?? null
+  if (blockIndex === null || blockIndex < 0) return null
+
+  const blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`)
+  const blockKind = blockEl?.getAttribute('data-block-kind') ?? ''
+  const isCodeBlock =
+    blockKind === 'code' ||
+    Boolean(blockEl?.matches?.('pre.mu-code-block')) ||
+    Boolean(blockEl?.closest?.('pre.mu-code-block, [data-block-kind="code"]'))
+
+  const functionType = isCodeBlock ? 'codeContent' : 'paragraphContent'
+  const key = `inkivaya-block-${blockIndex}`
+  return {
+    start: {
+      key,
+      offset: 0,
+      type: 'span',
+      block: { functionType }
+    },
+    end: {
+      key,
+      offset: 0,
+      type: 'span',
+      block: { functionType }
+    },
+    affiliation: isCodeBlock ? [{ type: 'pre', functionType: 'code' }] : [],
+    hasFrontMatter: false
+  }
 }
 
 export function applyHostMarkdown(
