@@ -67,6 +67,7 @@ export interface ImeBridgeCallbacks {
   onPreedit?(text: string, selectionStart: number, selectionEnd: number): void
   onPreeditFormat?(formats: readonly TextFormatLike[]): void
   onCommit(event: ImeCommitEvent): void
+  onEditContextCompositionEnd?(): void
   onCancel?(): void
   onDeferredReflow?(): void
   getSelectionBounds?(): BoundsRectLike | null
@@ -103,6 +104,7 @@ export class ImeBridge {
   private _reflowFrozen = false
   private _pendingReflow = false
   private _anchorUtf16 = 0
+  private _baseGlobalUtf16 = 0
   private _preeditText = ''
 
   private _editContext: EditContextLike | null = null
@@ -138,6 +140,10 @@ export class ImeBridge {
 
   get editContext(): EditContextLike | null {
     return this._editContext
+  }
+
+  get baseGlobalUtf16(): number {
+    return this._baseGlobalUtf16
   }
 
   handleCompositionStart(anchorUtf16?: number): void {
@@ -222,12 +228,13 @@ export class ImeBridge {
     if (deleteLength === 0 && text.length === 0) {
       return null
     }
+    const base = this._baseGlobalUtf16
     const nextCaret = selectionEnd ?? start + text.length
     const event: ImeCommitEvent = {
-      anchorUtf16: start,
+      anchorUtf16: base + start,
       deleteLength,
       text,
-      nextCaretUtf16: nextCaret
+      nextCaretUtf16: base + nextCaret
     }
     this._callbacks.onCommit(event)
     return event
@@ -238,7 +245,12 @@ export class ImeBridge {
    */
   attachEditContext(
     editContext: EditContextLike,
-    initialWindow?: { text: string; selectionStart: number; selectionEnd: number }
+    initialWindow?: {
+      text: string
+      selectionStart: number
+      selectionEnd: number
+      baseGlobalUtf16?: number
+    }
   ): void {
     this.detachEditContext()
     this._editContext = editContext
@@ -246,7 +258,8 @@ export class ImeBridge {
       this.syncEditContextWindow(
         initialWindow.text,
         initialWindow.selectionStart,
-        initialWindow.selectionEnd
+        initialWindow.selectionEnd,
+        initialWindow.baseGlobalUtf16
       )
     }
 
@@ -267,6 +280,7 @@ export class ImeBridge {
         this._rootEl.setAttribute('data-composing', 'false')
       }
       this._callbacks.onPreedit?.('', 0, 0)
+      this._callbacks.onEditContextCompositionEnd?.()
       if (this._pendingReflow) {
         this._pendingReflow = false
         this._callbacks.onDeferredReflow?.()
@@ -297,10 +311,20 @@ export class ImeBridge {
 
   /**
    * Synchronizes only the active block text window into `EditContext`.
+   * Tracks `baseGlobalUtf16` so block-local EditContext offsets translate cleanly to global UTF-16.
+   * Never mutates `EditContext` while Chromium IME composition is active.
    */
-  syncEditContextWindow(text: string, selectionStart: number, selectionEnd: number): void {
+  syncEditContextWindow(
+    text: string,
+    selectionStart: number,
+    selectionEnd: number,
+    baseGlobalUtf16?: number
+  ): void {
     const ec = this._editContext
-    if (!ec) return
+    if (!ec || this._composing) return
+    if (baseGlobalUtf16 !== undefined) {
+      this._baseGlobalUtf16 = Math.max(0, baseGlobalUtf16)
+    }
     if (ec.text !== text) {
       ec.updateText(0, ec.text.length, text)
     }
@@ -337,6 +361,7 @@ export class ImeBridge {
     }
     this._editContextListeners = []
     this._editContext = null
+    this._baseGlobalUtf16 = 0
   }
 
   /**
