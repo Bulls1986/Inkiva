@@ -9,6 +9,10 @@ const EDITOR_VUE_PATH = resolve(
   __dirname,
   '../../../src/renderer/src/components/editorWithTabs/editor.vue'
 )
+const EDITOR_HOST_ACTIONS_PATH = resolve(
+  __dirname,
+  '../../../src/renderer/src/editor/editorHostActions.ts'
+)
 
 function createFakeHost(markdown: string, selectedText: string) {
   return {
@@ -115,5 +119,40 @@ describe('M3-Stream B-3p: handleCopyPaste, autoCheck passthrough & batch-replace
     const fcBlock = src.slice(fcStart, fcEnd)
     expect(fcBlock).toContain('isBatchReplace')
     expect(fcBlock).toContain('applyHostMarkdown(host, null, newMarkdown)')
+  })
+
+  it('uses @inkiva/export-renderer emitMarkdownArticleHtml without @inkiva/inkivaya renderCommonMarkToHtml and strips outer article wrapper', () => {
+    const actionsSrc = readFileSync(EDITOR_HOST_ACTIONS_PATH, 'utf8')
+    expect(actionsSrc).not.toContain('renderCommonMarkToHtml')
+    expect(actionsSrc).not.toMatch(/from\s+['"]@inkiva\/inkivaya['"]/)
+    expect(actionsSrc).toMatch(/import\s*\{[^}]*\bemitMarkdownArticleHtml\b[^}]*\}\s*from\s*['"]@inkiva\/export-renderer['"]/)
+
+    const assertNoUnsafeDomOrWrapper = (html: string) => {
+      expect(html).toContain('<strong>bold</strong>')
+      expect(html).not.toContain('<article')
+      expect(html).not.toContain('</article>')
+      expect(html).not.toContain('<script')
+      expect(html).not.toContain('<img')
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      expect(doc.querySelector('script, img, iframe, object, embed')).toBeNull()
+      expect(doc.querySelector('[onerror]')).toBeNull()
+    }
+
+    const capturedHtml: Record<string, string> = {}
+    const xssSample = '**bold** <img src=x onerror=alert(1)>\n\n<script>alert(1)</script>'
+    runHostCopyPaste(createFakeHost(xssSample, xssSample), null, 'copyAsHtml', (payload) => {
+      capturedHtml.plain = payload.plainText
+      capturedHtml.html = payload.html
+    })
+    assertNoUnsafeDomOrWrapper(capturedHtml.plain)
+    expect(capturedHtml.html).toBe('')
+
+    const capturedRich: Record<string, string> = {}
+    runHostCopyPaste(createFakeHost(xssSample, xssSample), null, 'copyAsRich', (payload) => {
+      capturedRich.plain = payload.plainText
+      capturedRich.html = payload.html
+    })
+    assertNoUnsafeDomOrWrapper(capturedRich.html)
+    expect(capturedRich.plain).toBe(xssSample)
   })
 })

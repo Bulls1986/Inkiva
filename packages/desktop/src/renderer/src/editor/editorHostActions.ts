@@ -1,4 +1,4 @@
-import { renderCommonMarkToHtml } from '@inkiva/inkivaya'
+import { emitMarkdownArticleHtml } from '@inkiva/export-renderer'
 import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
 import type { EditorHostPort, EditorSearchHandle, EditorTocItem } from './EditorHostPort'
 
@@ -394,6 +394,18 @@ function defaultWriteClipboardFlavors(payload: HostClipboardPayload): void {
   }
 }
 
+const ARTICLE_OPEN_TAG = '<article class="markdown-body">'
+const ARTICLE_CLOSE_TAG = '</article>'
+
+function renderSanitizedCopyHtml(markdown: string): string {
+  const articleHtml = emitMarkdownArticleHtml(markdown)
+  const innerHtml =
+    articleHtml.startsWith(ARTICLE_OPEN_TAG) && articleHtml.endsWith(ARTICLE_CLOSE_TAG)
+      ? articleHtml.slice(ARTICLE_OPEN_TAG.length, articleHtml.length - ARTICLE_CLOSE_TAG.length)
+      : articleHtml
+  return sanitize(innerHtml, EXPORT_DOMPURIFY_CONFIG)
+}
+
 export function runHostCopyPaste(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined,
@@ -415,7 +427,7 @@ export function runHostCopyPaste(
     return true
   }
 
-  const sanitizedHtml = sanitize(renderCommonMarkToHtml(markdown), EXPORT_DOMPURIFY_CONFIG)
+  const sanitizedHtml = renderSanitizedCopyHtml(markdown)
   if (method === 'copyAsHtml') {
     writeClipboard({ plainText: sanitizedHtml, html: '' })
     return true
