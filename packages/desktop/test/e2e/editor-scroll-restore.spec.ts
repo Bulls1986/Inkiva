@@ -103,10 +103,24 @@ test.describe('Editor scroll restoration', () => {
         .poll(async() => (await readScrollMetrics(page))?.scrollTop ?? -1, { timeout: 5000 })
         .toBeGreaterThan(captured - 2)
 
-      await expect(diagram).toBeAttached({ timeout: 15000 })
-      await diagram.scrollIntoViewIfNeeded()
+      // Re-query the diagram block after switching tabs because a virtualized
+      // kernel may remount/replace block DOM nodes on tab reactivation.
+      const restoredDiagram = page.locator('.mu-diagram-block').first()
+      const isInkivayaAfterSwitch = await page.evaluate(
+        () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      )
+      if (isInkivayaAfterSwitch && (await restoredDiagram.count()) === 0) {
+        await page.evaluate(() => {
+          const container = document.querySelector('.editor-component') as HTMLElement | null
+          if (!container) return
+          container.scrollTop = Math.min(container.scrollHeight, 1200)
+          container.dispatchEvent(new Event('scroll'))
+        })
+      }
+      await expect(restoredDiagram).toBeAttached({ timeout: 15000 })
+      await restoredDiagram.scrollIntoViewIfNeeded()
       await expect(page.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 15000 })
-      await expect(diagram).toHaveClass(/mu-diagram-preview-only/)
+      await expect(restoredDiagram).toHaveClass(/mu-diagram-preview-only/)
 
       const restored = await readScrollMetrics(page)
       expect(restored).not.toBeNull()

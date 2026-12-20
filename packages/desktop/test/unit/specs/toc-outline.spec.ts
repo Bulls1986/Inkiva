@@ -571,4 +571,33 @@ describe('TOC outline utilities', () => {
     sync.destroy()
     container.remove()
   })
+
+  it('activates the last heading when scrolled to bottom with virtual offset provider active', () => {
+    const container = document.createElement('div')
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.append(container)
+    Object.defineProperty(container, 'clientHeight', { value: 700, configurable: true })
+    Object.defineProperty(container, 'scrollHeight', { value: 1200, configurable: true })
+    container.scrollTop = 500
+
+    const offsets = new Map([[0, 0], [10, 320], [20, 640]])
+    const onActiveChange = vi.fn()
+    const sync = createTocScrollSync(
+      container,
+      onActiveChange,
+      40,
+      (blockIndex) => offsets.get(blockIndex) ?? null
+    )
+    sync.update([
+      { slug: 'uid-first', blockIndex: 0 },
+      { slug: 'uid-second', blockIndex: 10 },
+      { slug: 'uid-last', blockIndex: 20 }
+    ])
+    sync.attach()
+    sync.refresh()
+
+    expect(onActiveChange).toHaveBeenLastCalledWith('uid-last')
+    sync.destroy()
+    container.remove()
+  })
 })

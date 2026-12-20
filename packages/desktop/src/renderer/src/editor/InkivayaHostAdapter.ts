@@ -731,6 +731,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (options.readOnly !== undefined) {
       editor.setReadOnly(Boolean(options.readOnly))
     }
+    if (options.spellcheckEnabled !== undefined) {
+      container.setAttribute('spellcheck', options.spellcheckEnabled ? 'true' : 'false')
+    }
 
     const settledAt = nowMs()
     this.lastKnownBlockCount = this.readBlockCount()
@@ -2676,6 +2679,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
     this.options = { ...this.options, ...partial }
+    if (partial.spellcheckEnabled !== undefined && this.container) {
+      this.container.setAttribute('spellcheck', partial.spellcheckEnabled ? 'true' : 'false')
+    }
     if (this.editor) {
       if (partial.readOnly !== undefined) {
         this.editor.setReadOnly(Boolean(partial.readOnly))

@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  attachInkivayaCodeHighlight,
+  type InkivayaCodeHighlightHandle
+} from '@/editor/inkivayaCodeHighlight'
+
+const makeCodeBlock = (lang: string, body: string, idx = 0): HTMLElement => {
+  const pre = document.createElement('pre')
+  pre.className = 'mu-code-block mu-fenced-code'
+  pre.setAttribute('data-block-index', String(idx))
+  pre.setAttribute('data-code-lang', lang)
+  const langSpan = document.createElement('span')
+  langSpan.className = 'mu-language-input'
+  langSpan.textContent = lang
+  const code = document.createElement('code')
+  code.className = 'mu-code'
+  const bodySpan = document.createElement('span')
+  bodySpan.className = 'mu-codeblock-content'
+  bodySpan.setAttribute('data-code-body', 'true')
+  bodySpan.textContent = body
+  code.appendChild(bodySpan)
+  pre.append(langSpan, code)
+  return pre
+}
+
+describe('M4-Wave 12B: inkivayaCodeHighlight', () => {
+  let handle: InkivayaCodeHighlightHandle | null = null
+
+  afterEach(() => {
+    handle?.dispose()
+    handle = null
+    document.body.innerHTML = ''
+    document.getElementById('inkivaya-code-highlight-style')?.remove()
+  })
+
+  it('renders Prism span.token.keyword overlay without mutating Inkivaya contentSpan text nodes', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const block = makeCodeBlock('js', 'const answer = 42')
+    container.appendChild(block)
+    document.body.appendChild(container)
+
+    const bodySpan = block.querySelector('[data-code-body="true"]')
+    expect(bodySpan).not.toBeNull()
+    const originalTextNode = bodySpan?.firstChild
+    expect(originalTextNode).not.toBeNull()
+
+    handle = attachInkivayaCodeHighlight({ container })
+
+    const keyword = block.querySelector('span.token.keyword')
+    expect(keyword).not.toBeNull()
+    expect(keyword?.textContent).toBe('const')
+    // Must not mutate the editable content span's text node
+    expect(bodySpan?.firstChild).toBe(originalTextNode)
+    expect(bodySpan?.textContent).toBe('const answer = 42')
+    // Overlay must be aria-hidden and cleaned up on dispose
+    const overlay = block.querySelector('.mu-code-highlight-overlay')
+    expect(overlay?.getAttribute('aria-hidden')).toBe('true')
+    handle.dispose()
+    handle = null
+    expect(block.querySelector('.mu-code-highlight-overlay')).toBeNull()
+  })
+
+  it('skips diagram languages (mermaid, plantuml) and empty code blocks', () => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const mermaid = makeCodeBlock('mermaid', 'graph TD\nA-->B', 0)
+    const plantuml = makeCodeBlock('plantuml', '@startuml\nA->B\n@enduml', 1)
+    const empty = makeCodeBlock('js', '', 2)
+    container.append(mermaid, plantuml, empty)
+    document.body.appendChild(container)
+
+    handle = attachInkivayaCodeHighlight({ container })
+
+    expect(mermaid.querySelector('.mu-code-highlight-overlay')).toBeNull()
+    expect(plantuml.querySelector('.mu-code-highlight-overlay')).toBeNull()
+    expect(empty.querySelector('.mu-code-highlight-overlay')).toBeNull()
+  })
+
+  it('registers theme-aware light keyword token styles without overriding body.dark', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    handle = attachInkivayaCodeHighlight({ container })
+
+    const style = document.getElementById('inkivaya-code-highlight-style')
+    expect(style?.textContent).toContain('body:not(.dark)')
+    expect(style?.textContent).toContain('.token.keyword')
+    expect(style?.textContent).toContain('var(--color-accent)')
+  })
+})

@@ -147,7 +147,7 @@ test.describe('editor switch rebuild performance', () => {
     try {
       await resetEditorMetrics(page)
       await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'new document\n')
-      await expect(page.locator('.mu-paragraph-content').last()).toContainText('new document')
+      await expect(page.locator('.mu-paragraph-content, [data-block-kind="paragraph"]').last()).toContainText('new document')
 
       const metrics = await readEditorMetrics(page)
       expect(metrics.setContentCalls).toBe(1)
@@ -186,7 +186,7 @@ test.describe('editor switch rebuild performance', () => {
   })
 
   test('switching back to an edited tab reuses its blocks snapshot', async() => {
-    const { app, page } = await launchWithMarkdown('# Base\n')
+    const { app, page } = await launchWithMarkdown('# Base\n', { env: { INKIVA_KERNEL: 'muya' } })
 
     try {
       await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'tab B\n')
@@ -243,7 +243,7 @@ test.describe('editor switch rebuild performance', () => {
   })
 
   test('serializes a saved revision only once across deferred enrichment', async() => {
-    const { app, page } = await launchWithMarkdown('# Base\n')
+    const { app, page } = await launchWithMarkdown('# Base\n', { env: { INKIVA_KERNEL: 'muya' } })
 
     try {
       await placeCaretInEditor(page)
@@ -269,7 +269,7 @@ test.describe('editor switch rebuild performance', () => {
   })
 
   test('shares one revision snapshot across autosave, tab switch, save, export and close', async() => {
-    const { app, page } = await launchWithMarkdown('# Base\n')
+    const { app, page } = await launchWithMarkdown('# Base\n', { env: { INKIVA_KERNEL: 'muya' } })
 
     try {
       // Pre-warm the second tab before the measured workflow so its own initial
@@ -343,10 +343,10 @@ test.describe('editor switch rebuild performance', () => {
         .toBe(0)
 
       await page.evaluate(() => {
-        const container = document.querySelector('.editor-component .mu-container')
+        const container = document.querySelector('.editor-component .mu-container, .editor-component[data-inkiva-kernel="inkivaya"]')
         ;(
           window as typeof window & { __inkiva_warm_first_block__?: Element }
-        ).__inkiva_warm_first_block__ = container?.querySelector('.mu-paragraph') ?? undefined
+        ).__inkiva_warm_first_block__ = container?.querySelector('.mu-paragraph, [data-block-kind="paragraph"]') ?? undefined
       })
 
       await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
@@ -356,8 +356,8 @@ test.describe('editor switch rebuild performance', () => {
       await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('B paragraph 0')
 
       const virtualized = await page.evaluate(() => {
-        const container = document.querySelector('.editor-component .mu-container')
-        const firstBlock = container?.querySelector('.mu-paragraph')
+        const container = document.querySelector('.editor-component .mu-container, .editor-component[data-inkiva-kernel="inkivaya"]')
+        const firstBlock = container?.querySelector('.mu-paragraph, [data-block-kind="paragraph"]')
         const previous = (
           window as typeof window & {
             __inkiva_warm_first_block__?: Element
@@ -384,7 +384,7 @@ test.describe('editor switch rebuild performance', () => {
 
   test('captures 50K warm activation critical-path phase costs without retaining virtual DOM', async() => {
     const markdown = createMarkdownFixture('50k').markdown
-    const { app, page } = await launchWithMarkdown(markdown)
+    const { app, page } = await launchWithMarkdown(markdown, { env: { INKIVA_KERNEL: 'muya' } })
 
     try {
       await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, markdown.replace('Section 0', 'Section B'))
@@ -423,9 +423,10 @@ test.describe('editor switch rebuild performance', () => {
           '--disable-renderer-backgrounding',
           '--disable-backgrounding-occluded-windows',
           ...(process.env.INKIVA_PERF_GRAPHICS_BACKEND === 'opengl' ? ['--use-angle=gl'] : [])
-        ]
+        ],
+        env: { INKIVA_KERNEL: 'muya' }
       }
-      : {})
+      : { env: { INKIVA_KERNEL: 'muya' } })
 
     try {
       await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Section 0')
@@ -440,7 +441,7 @@ test.describe('editor switch rebuild performance', () => {
 
       const metrics = await readEditorMetrics(page)
       const virtualization = await page.evaluate(() => {
-        const container = document.querySelector<HTMLElement>('.editor-component .mu-container')
+        const container = document.querySelector<HTMLElement>('.editor-component .mu-container, .editor-component[data-inkiva-kernel="inkivaya"]')
         return {
           totalBlocks: Number(container?.dataset.virtualTotalBlocks ?? 0),
           mountedBlocks: Number(container?.dataset.virtualMountedBlocks ?? 0)
@@ -536,7 +537,7 @@ test.describe('editor switch rebuild performance', () => {
           expect(metrics.setContentSources).toEqual(['markdown'])
           expect(durations).toHaveLength(1)
           const totalBlocks = await page.evaluate(() => {
-            const container = document.querySelector<HTMLElement>('.editor-component .mu-container')
+            const container = document.querySelector<HTMLElement>('.editor-component .mu-container, .editor-component[data-inkiva-kernel="inkivaya"]')
             return Number(container?.dataset.virtualTotalBlocks ?? 0)
           })
           results.push({ chars, totalBlocks, durationMs: durations[0] })

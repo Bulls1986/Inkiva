@@ -187,9 +187,22 @@ test.describe('M1 (BL-016a / BL-016b) Self-Contained HTML & Clean Clipboard', ()
       await installExportSuccessProbe(page)
       await stubSaveDialog(app, exportPath)
 
-      // Give Mermaid / KaTeX a moment to render in editor if needed before opening export dialog
+      // Give Mermaid / KaTeX a moment to render in editor if needed before opening export dialog.
+      // On the virtualized Inkivaya kernel, scroll down once so the fenced Mermaid block
+      // below the 4 image blocks enters the mounted window.
       await expect
-        .poll(() => page.locator('.mu-math-block .katex, .mu-diagram-preview svg').count(), {
+        .poll(async() => {
+          const count = await page.locator('.mu-math-block .katex, .mu-diagram-preview svg').count()
+          if (count > 0) return count
+          await page.evaluate(() => {
+            const ed = document.querySelector('.editor-component') as HTMLElement | null
+            if (ed && ed.getAttribute('data-inkiva-kernel') === 'inkivaya') {
+              ed.scrollTop = ed.scrollHeight
+              ed.dispatchEvent(new Event('scroll'))
+            }
+          })
+          return await page.locator('.mu-math-block .katex, .mu-diagram-preview svg').count()
+        }, {
           timeout: 15000
         })
         .toBeGreaterThanOrEqual(1)

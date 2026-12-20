@@ -23,6 +23,13 @@ vi.mock('@muyajs/core', () => ({
   }
 }))
 
+vi.mock('@/util/headlessMarkdownRenderer', () => ({
+  getHeadlessMarkdownRenderer: () => ({
+    renderFragment: async() => FULL_DOC,
+    renderStandaloneDocument: async() => FULL_DOC
+  })
+}))
+
 vi.mock('@/util/resolveImageSrc', () => ({ resolveLocalImageSrc: (s: string) => s }))
 vi.mock('@/util/resolveLinkHref', () => ({ resolveLocalLinkHref: (s: string) => s }))
 

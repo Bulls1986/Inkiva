@@ -59,7 +59,7 @@ const responsiveLayoutMetrics = async(page: Page): Promise<ResponsiveLayoutMetri
         editor && editorBox
           ? { ...editorBox, clientWidth: editor.clientWidth, scrollWidth: editor.scrollWidth }
           : null,
-      heading: getBox('.mu-container > h1'),
+      heading: getBox('.mu-container > h1, .editor-component[data-inkiva-kernel="inkivaya"] > h1'),
       diagram: getBox('.mu-diagram-preview svg')
     }
   })
@@ -199,7 +199,9 @@ test.describe('Responsive editor content layout', () => {
     preferredSidebarWidth = await sidebarWidth(page)
 
     await focusEditor(page)
-    await expect(page.locator('.mu-container > h1')).toBeVisible()
+    await expect(
+      page.locator('.mu-container > h1, .editor-component[data-inkiva-kernel="inkivaya"] > h1')
+    ).toBeVisible()
     await expect(page.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 15000 })
   })
 

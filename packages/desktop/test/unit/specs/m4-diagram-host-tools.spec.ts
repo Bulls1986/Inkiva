@@ -84,6 +84,10 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
     expect(hiddenSource).not.toBeNull()
     expect(hiddenSource?.style.overflow).toBe('hidden')
     expect(hiddenSource?.style.height).toBe('0px')
+    const preview = block?.querySelector('.mu-diagram-preview') as HTMLElement | null
+    const startedAt = Number(preview?.getAttribute('data-diagram-first-render-start'))
+    expect(Number.isFinite(startedAt)).toBe(true)
+    expect(startedAt).toBeGreaterThan(0)
     expect(onSettled).toHaveBeenCalled()
   })
 

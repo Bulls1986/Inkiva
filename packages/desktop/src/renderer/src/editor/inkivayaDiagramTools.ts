@@ -349,6 +349,20 @@ export function attachInkivayaDiagramTools(
     }
     renderedSignatureByBlock.set(blockEl, sig)
     const runGen = generation
+    isMutating = true
+    try {
+      const previewForStamp = ensurePreviewContainer(blockEl, doc)
+      if (!previewForStamp.getAttribute('data-diagram-first-render-start')) {
+        const startTs =
+          typeof performance !== 'undefined' && typeof performance.now === 'function'
+            ? performance.now()
+            : Date.now()
+        previewForStamp.setAttribute('data-diagram-first-render-start', String(startTs))
+      }
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
 
     if (lang === 'mermaid') {
       void Promise.resolve(renderMermaid(code, theme))

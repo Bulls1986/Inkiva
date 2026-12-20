@@ -434,7 +434,12 @@ export function createTocScrollSync(
     // This stays layout-free and uses O(log headings) offset lookups.
     let nextSlug: string | null
     if (surfaceOffsetsActive) {
-      nextSlug = findActiveVirtualSlug()
+      if (isScrolledToBottom() && toc.length > 0) {
+        const lastSlug = toc[toc.length - 1]?.slug
+        nextSlug = typeof lastSlug === 'string' && lastSlug.length > 0 ? lastSlug : null
+      } else {
+        nextSlug = findActiveVirtualSlug()
+      }
     } else if (isScrolledToBottom() && positions.length > 0) {
       // With 48vh (or 64px disabled) bottom overscroll, short trailing sections
       // may never cross the top activationOffset before hitting maxScrollTop.
