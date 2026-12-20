@@ -9,11 +9,71 @@ export interface ImeCommitEvent {
   readonly nextCaretUtf16: number
 }
 
+export interface BoundsRectLike {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface TextFormatLike {
+  readonly rangeStart: number
+  readonly rangeEnd: number
+  readonly underlineStyle?: string
+  readonly underlineThickness?: string
+}
+
+export interface TextUpdateEventLike {
+  readonly updateRangeStart: number
+  readonly updateRangeEnd: number
+  readonly text: string
+  readonly selectionStart?: number
+  readonly selectionEnd?: number
+}
+
+export interface TextFormatUpdateEventLike {
+  getTextFormats(): readonly TextFormatLike[]
+}
+
+export interface CharacterBoundsUpdateEventLike {
+  readonly rangeStart: number
+  readonly rangeEnd: number
+}
+
+export interface DomEventTargetLike {
+  addEventListener(type: string, listener: (event: unknown) => void): void
+  removeEventListener(type: string, listener: (event: unknown) => void): void
+}
+
+export interface ImeDomInputEventLike {
+  readonly data?: string | null
+  readonly inputType?: string
+  readonly key?: string
+  preventDefault?(): void
+}
+
+export interface EditContextLike extends DomEventTargetLike {
+  text: string
+  selectionStart: number
+  selectionEnd: number
+  updateText(rangeStart: number, rangeEnd: number, text: string): void
+  updateSelection(selectionStart: number, selectionEnd: number): void
+  updateControlBounds?(bounds: BoundsRectLike): void
+  updateSelectionBounds?(bounds: BoundsRectLike): void
+}
+
 export interface ImeBridgeCallbacks {
   getCaretUtf16(): number
   onPreedit?(text: string, selectionStart: number, selectionEnd: number): void
+  onPreeditFormat?(formats: readonly TextFormatLike[]): void
   onCommit(event: ImeCommitEvent): void
+  onEditContextCompositionEnd?(): void
+  onCancel?(): void
   onDeferredReflow?(): void
+  getSelectionBounds?(): BoundsRectLike | null
+  getControlBounds?(): BoundsRectLike | null
+  onBeforeInput?(inputType: string, data: string | null): boolean | void
+  onStructuralKey?(key: string): boolean | void
 }
 
 export interface ImeBridgeOptions {
@@ -30,10 +90,10 @@ function detectImeMode(rootEl?: DomElementLike): ImeMode {
 
 /**
  * Dual-path IME input bridge:
- * - Primary path: Chromium `EditContext` (`textupdate` atomic ranges)
+ * - Primary path: Chromium `EditContext` (`textupdate`, `textformatupdate`, `characterboundsupdate`)
  * - Fallback path: `contenteditable="plaintext-only"` with two-phase composition freeze lock
  *
- * During composition (`compositionstart` -> `compositionend`), block-level structural
+ * During composition (`compositionstart` -> `compositionend` / cancel), block-level structural
  * reflow is frozen to prevent swallowing characters, ghost text, or caret drift.
  */
 export class ImeBridge {
@@ -44,7 +104,14 @@ export class ImeBridge {
   private _reflowFrozen = false
   private _pendingReflow = false
   private _anchorUtf16 = 0
+  private _baseGlobalUtf16 = 0
   private _preeditText = ''
+
+  private _editContext: EditContextLike | null = null
+  private _editContextListeners: Array<[string, (ev: unknown) => void]> = []
+
+  private _domTarget: DomEventTargetLike | null = null
+  private _domListeners: Array<[string, (ev: unknown) => void]> = []
 
   constructor(callbacks: ImeBridgeCallbacks, options?: ImeBridgeOptions) {
     this._callbacks = callbacks
@@ -71,6 +138,14 @@ export class ImeBridge {
     return this._preeditText
   }
 
+  get editContext(): EditContextLike | null {
+    return this._editContext
+  }
+
+  get baseGlobalUtf16(): number {
+    return this._baseGlobalUtf16
+  }
+
   handleCompositionStart(anchorUtf16?: number): void {
     this._composing = true
     this._reflowFrozen = true
@@ -90,6 +165,22 @@ export class ImeBridge {
     this._callbacks.onPreedit?.(preedit, selStart, selEnd)
   }
 
+  handleCompositionCancel(): void {
+    if (!this._composing && this._preeditText.length === 0) return
+    this._preeditText = ''
+    this._composing = false
+    this._reflowFrozen = false
+    if (this._rootEl) {
+      this._rootEl.setAttribute('data-composing', 'false')
+    }
+    this._callbacks.onPreedit?.('', 0, 0)
+    this._callbacks.onCancel?.()
+    if (this._pendingReflow) {
+      this._pendingReflow = false
+      this._callbacks.onDeferredReflow?.()
+    }
+  }
+
   handleCompositionEnd(finalText: string): ImeCommitEvent {
     const anchor = this._composing ? this._anchorUtf16 : this._callbacks.getCaretUtf16()
     const nextCaret = anchor + finalText.length
@@ -100,6 +191,7 @@ export class ImeBridge {
       nextCaretUtf16: nextCaret
     }
 
+    const hadPreedit = this._preeditText.length > 0
     this._preeditText = ''
     this._composing = false
     this._reflowFrozen = false
@@ -107,7 +199,15 @@ export class ImeBridge {
       this._rootEl.setAttribute('data-composing', 'false')
     }
 
-    this._callbacks.onCommit(event)
+    if (finalText.length > 0) {
+      if (hadPreedit) {
+        this._callbacks.onPreedit?.('', 0, 0)
+      }
+      this._callbacks.onCommit(event)
+    } else {
+      this._callbacks.onPreedit?.('', 0, 0)
+      this._callbacks.onCancel?.()
+    }
 
     if (this._pendingReflow) {
       this._pendingReflow = false
@@ -125,20 +225,235 @@ export class ImeBridge {
     const start = Math.max(0, updateRangeStart)
     const end = Math.max(start, updateRangeEnd)
     const deleteLength = end - start
+    if (deleteLength === 0 && text.length === 0) {
+      return null
+    }
+    const base = this._baseGlobalUtf16
     const nextCaret = selectionEnd ?? start + text.length
     const event: ImeCommitEvent = {
-      anchorUtf16: start,
+      anchorUtf16: base + start,
       deleteLength,
       text,
-      nextCaretUtf16: nextCaret
+      nextCaretUtf16: base + nextCaret
     }
     this._callbacks.onCommit(event)
     return event
   }
 
   /**
+   * Attaches a Chromium `EditContext` instance (active-block text window only; never 1M full doc).
+   */
+  attachEditContext(
+    editContext: EditContextLike,
+    initialWindow?: {
+      text: string
+      selectionStart: number
+      selectionEnd: number
+      baseGlobalUtf16?: number
+    }
+  ): void {
+    this.detachEditContext()
+    this._editContext = editContext
+    if (initialWindow) {
+      this.syncEditContextWindow(
+        initialWindow.text,
+        initialWindow.selectionStart,
+        initialWindow.selectionEnd,
+        initialWindow.baseGlobalUtf16
+      )
+    }
+
+    const bind = (type: string, handler: (ev: unknown) => void): void => {
+      editContext.addEventListener(type, handler)
+      this._editContextListeners.push([type, handler])
+    }
+
+    bind('compositionstart', () => {
+      this.handleCompositionStart()
+    })
+
+    bind('compositionend', () => {
+      this._preeditText = ''
+      this._composing = false
+      this._reflowFrozen = false
+      if (this._rootEl) {
+        this._rootEl.setAttribute('data-composing', 'false')
+      }
+      this._callbacks.onPreedit?.('', 0, 0)
+      this._callbacks.onEditContextCompositionEnd?.()
+      if (this._pendingReflow) {
+        this._pendingReflow = false
+        this._callbacks.onDeferredReflow?.()
+      }
+    })
+
+    bind('textupdate', (raw) => {
+      const ev = raw as TextUpdateEventLike
+      this.handleEditContextTextUpdate(
+        ev.updateRangeStart ?? 0,
+        ev.updateRangeEnd ?? 0,
+        ev.text ?? '',
+        ev.selectionEnd
+      )
+    })
+
+    bind('textformatupdate', (raw) => {
+      const ev = raw as TextFormatUpdateEventLike
+      if (ev && typeof ev.getTextFormats === 'function') {
+        this._callbacks.onPreeditFormat?.(ev.getTextFormats())
+      }
+    })
+
+    bind('characterboundsupdate', () => {
+      this.updateEditContextBounds()
+    })
+  }
+
+  /**
+   * Synchronizes only the active block text window into `EditContext`.
+   * Tracks `baseGlobalUtf16` so block-local EditContext offsets translate cleanly to global UTF-16.
+   * Never mutates `EditContext` while Chromium IME composition is active.
+   */
+  syncEditContextWindow(
+    text: string,
+    selectionStart: number,
+    selectionEnd: number,
+    baseGlobalUtf16?: number
+  ): void {
+    const ec = this._editContext
+    if (!ec || this._composing) return
+    if (baseGlobalUtf16 !== undefined) {
+      this._baseGlobalUtf16 = Math.max(0, baseGlobalUtf16)
+    }
+    if (ec.text !== text) {
+      ec.updateText(0, ec.text.length, text)
+    }
+    const clampedStart = Math.max(0, Math.min(selectionStart, text.length))
+    const clampedEnd = Math.max(clampedStart, Math.min(selectionEnd, text.length))
+    if (ec.selectionStart !== clampedStart || ec.selectionEnd !== clampedEnd) {
+      ec.updateSelection(clampedStart, clampedEnd)
+    }
+  }
+
+  updateEditContextBounds(
+    selectionBounds?: BoundsRectLike | null,
+    controlBounds?: BoundsRectLike | null
+  ): void {
+    const ec = this._editContext
+    if (!ec) return
+    const sel = selectionBounds ?? this._callbacks.getSelectionBounds?.() ?? null
+    if (sel && typeof ec.updateSelectionBounds === 'function') {
+      ec.updateSelectionBounds(sel)
+    }
+    const ctrl = controlBounds ?? this._callbacks.getControlBounds?.() ?? null
+    if (ctrl && typeof ec.updateControlBounds === 'function') {
+      ec.updateControlBounds(ctrl)
+    }
+  }
+
+  detachEditContext(): void {
+    const ec = this._editContext
+    if (ec) {
+      for (let i = 0; i < this._editContextListeners.length; i++) {
+        const [type, handler] = this._editContextListeners[i]
+        ec.removeEventListener(type, handler)
+      }
+    }
+    this._editContextListeners = []
+    this._editContext = null
+    this._baseGlobalUtf16 = 0
+  }
+
+  /**
+   * Attaches `plaintext-only` DOM composition and input listeners to `target`.
+   * Suppresses duplicate `beforeinput`/`input` composition events during active IME.
+   */
+  attachDomEvents(target: DomEventTargetLike): void {
+    this.detachDomEvents()
+    this._domTarget = target
+    if (this._rootEl && this._mode === 'plaintext-only') {
+      this._rootEl.setAttribute('contenteditable', 'plaintext-only')
+    }
+
+    const bind = (type: string, handler: (ev: unknown) => void): void => {
+      target.addEventListener(type, handler)
+      this._domListeners.push([type, handler])
+    }
+
+    bind('compositionstart', () => {
+      this.handleCompositionStart()
+    })
+
+    bind('compositionupdate', (raw) => {
+      const ev = raw as ImeDomInputEventLike
+      const data = ev?.data ?? ''
+      this.handleCompositionUpdate(data, 0, data.length)
+    })
+
+    bind('compositionend', (raw) => {
+      const ev = raw as ImeDomInputEventLike
+      this.handleCompositionEnd(ev?.data ?? '')
+    })
+
+    bind('beforeinput', (raw) => {
+      const ev = raw as ImeDomInputEventLike
+      const inputType = ev?.inputType ?? ''
+      // Strictly suppress composition sub-events so browsers cannot double-commit or leave ghost text
+      if (
+        this._composing ||
+        inputType === 'insertCompositionText' ||
+        inputType === 'deleteCompositionText'
+      ) {
+        return
+      }
+      const handled = this._callbacks.onBeforeInput?.(inputType, ev?.data ?? null)
+      if (handled && typeof ev?.preventDefault === 'function') {
+        ev.preventDefault()
+      }
+    })
+
+    bind('input', (raw) => {
+      const ev = raw as ImeDomInputEventLike
+      const inputType = ev?.inputType ?? ''
+      if (
+        this._composing ||
+        inputType === 'insertCompositionText' ||
+        inputType === 'deleteCompositionText' ||
+        inputType === 'insertFromComposition'
+      ) {
+        // Composition updates/commits are handled via composition* events; ignore duplicate input events
+      }
+    })
+
+    bind('keydown', (raw) => {
+      const ev = raw as ImeDomInputEventLike
+      if (this._composing && ev?.key === 'Escape') {
+        ev.preventDefault?.()
+        this.handleCompositionCancel()
+        return
+      }
+      if (!this._composing && ev?.key) {
+        const handled = this._callbacks.onStructuralKey?.(ev.key)
+        if (handled) ev.preventDefault?.()
+      }
+    })
+  }
+
+  detachDomEvents(): void {
+    const target = this._domTarget
+    if (target) {
+      for (let i = 0; i < this._domListeners.length; i++) {
+        const [type, handler] = this._domListeners[i]
+        target.removeEventListener(type, handler)
+      }
+    }
+    this._domListeners = []
+    this._domTarget = null
+  }
+
+  /**
    * Returns `true` if structural reflow may run immediately; `false` if frozen
-   * during active IME composition (queued to fire once on `compositionend`).
+   * during active IME composition (queued to fire once on `compositionend` / cancel).
    */
   requestStructuralReflow(): boolean {
     if (this._reflowFrozen) {
@@ -147,5 +462,10 @@ export class ImeBridge {
     }
     this._callbacks.onDeferredReflow?.()
     return true
+  }
+
+  destroy(): void {
+    this.detachEditContext()
+    this.detachDomEvents()
   }
 }

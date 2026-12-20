@@ -3,17 +3,52 @@ import { sharedTextDecoder, sharedTextEncoder } from '../core/buffer/utf8'
 import { TransactionHistory } from '../core/history/transaction'
 import { BlockKind, type BlockIndexTree } from '../core/index/blockTree'
 import { DEFAULT_INITIAL_SCAN_BYTES, LazyBlockScanner } from '../core/parser/blockScanner'
+import {
+  FlatTokenSlabPool,
+  TOKEN_STRIDE,
+  TokenFlag,
+  TokenKind,
+  type FlatTokenBuffer,
+  unpackTokenFlags,
+  unpackTokenKind,
+  updateActiveRevealFlags
+} from '../core/parser/flatTokens'
+import { scanInlineTokens } from '../core/parser/inlineScanner'
+import { createPastePreprocessor, type PasteResult } from '../core/paste/pastePreprocessor'
 import { ContiguousBufferSearch, type SearchHit } from '../core/search/bufferSearch'
+import {
+  createSelectionMapper,
+  isHighSurrogate,
+  isLowSurrogate,
+  snapToCharBoundary,
+  type DocPosition,
+  type DocSelectionRange,
+  type MountedSegment,
+  type SelectionMapper
+} from '../core/selection/selectionMapper'
 import { captureSnapshot } from '../core/snapshot/handoff'
 import {
   createViewportDomPool,
   type DomBlockSlot,
   type DomElementLike,
   type DomFactoryLike,
+  type DomTextLike,
   type PoolableBlockKind,
   type ViewportDomPool
 } from './domPool'
-import { ImeBridge } from './imeBridge'
+import {
+  createVirtualHighlightLayer,
+  type MountedBlockView,
+  type SearchHitBlockSpan,
+  type VirtualHighlightDriver,
+  type VirtualHighlightLayer
+} from './highlightLayer'
+import {
+  ImeBridge,
+  type DomEventTargetLike,
+  type EditContextLike,
+  type ImeMode
+} from './imeBridge'
 import { patchPlainTextInPlace } from './patchRenderer'
 
 export interface IDocumentSurface {
@@ -63,6 +98,26 @@ export interface EditorViewOptions {
   readonly overscanBlocks?: number
   readonly factory?: DomFactoryLike
   readonly imeMode?: 'edit-context' | 'plaintext-only'
+  readonly highlightDriver?: VirtualHighlightDriver | null
+}
+
+export interface EditorKeyDownEventLike {
+  readonly key: string
+  readonly metaKey?: boolean
+  readonly ctrlKey?: boolean
+  readonly shiftKey?: boolean
+  readonly altKey?: boolean
+}
+
+export interface EditorPasteInput {
+  readonly plainText: string
+  readonly html?: string
+}
+
+export interface EditorTextEditOptions {
+  readonly timestampMs?: number
+  readonly isolate?: boolean
+  readonly coalesceWindowMs?: number
 }
 
 export interface SearchHandle {
@@ -172,6 +227,50 @@ export class IdleTailScheduler {
   }
 }
 
+interface PreeditState {
+  blockIndex: number
+  startUtf16: number
+  endUtf16: number
+  text: string
+}
+
+interface ActiveEditContextComposition {
+  startByte: number
+  originalBytes: Uint8Array
+  currentInsertedBytes: Uint8Array
+  selectionBefore: DocSelectionRange
+  isStructural: boolean
+}
+
+interface DomClipboardEventLike {
+  readonly clipboardData?: { getData(format: string): string } | null
+  preventDefault?(): void
+}
+
+function isDomEventTarget(el: unknown): el is DomEventTargetLike {
+  return (
+    typeof el === 'object' &&
+    el !== null &&
+    typeof (el as Partial<DomEventTargetLike>).addEventListener === 'function' &&
+    typeof (el as Partial<DomEventTargetLike>).removeEventListener === 'function'
+  )
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  for (let i = 0; i < a.byteLength; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function bytesContainNewline(buf: Uint8Array): boolean {
+  for (let i = 0; i < buf.byteLength; i++) {
+    if (buf[i] === 0x0a || buf[i] === 0x0d) return true
+  }
+  return false
+}
+
 interface InternalTabState {
   tabId: string
   tree: PieceBTree
@@ -181,6 +280,15 @@ interface InternalTabState {
   disposed: boolean
   scanEpoch: number
   blockVersions: Map<number, number>
+  selection: DocSelectionRange | null
+  preedit: PreeditState | null
+  activeComposition: ActiveEditContextComposition | null
+  activeSearchHitIndex: number
+  selectionMapper: SelectionMapper<unknown>
+  tokenPool: FlatTokenSlabPool
+  activeTokenBlockIndex: number
+  activeTokenText: string
+  activeTokenSegments: MountedSegment<unknown>[] | null
 }
 
 interface MountedSlotEntry {
@@ -193,6 +301,76 @@ interface MountedSlotEntry {
 
 const DEFAULT_VIEWPORT_HEIGHT = 720
 const DEFAULT_OVERSCAN = 4
+const DEFAULT_UNDO_COALESCE_MS = 600
+
+function compareDocPositions(a: DocPosition, b: DocPosition): number {
+  if (a.blockIndex !== b.blockIndex) return a.blockIndex - b.blockIndex
+  return a.utf16Offset - b.utf16Offset
+}
+
+function makeCollapsedSelection(pos: DocPosition, affinity: 'leading' | 'trailing' = 'trailing'): DocSelectionRange {
+  return { anchor: pos, focus: pos, isCollapsed: true, affinity }
+}
+
+function detectDocumentLineEnding(tree: PieceBTree): '\n' | '\r\n' {
+  if (tree.byteLength === 0) return '\n'
+  let found: '\n' | '\r\n' = '\n'
+  let prevByte = 0
+  tree.forEachChunk(0, Math.min(tree.byteLength, 8192), (buf, s, e) => {
+    for (let i = s; i < e; i++) {
+      const b = buf[i]
+      if (b === 0x0a) {
+        found = prevByte === 0x0d ? '\r\n' : '\n'
+        return false
+      }
+      prevByte = b
+    }
+    return true
+  })
+  return found
+}
+
+function buildSegmentsFromTokens(
+  text: string,
+  tokens: FlatTokenBuffer,
+  prevSegments?: MountedSegment<unknown>[] | null
+): MountedSegment<unknown>[] {
+  const segs: MountedSegment<unknown>[] = []
+  for (let i = 0; i < tokens.count; i++) {
+    const off = i * TOKEN_STRIDE
+    const meta = tokens.data[off]
+    const kind = unpackTokenKind(meta)
+    const flags = unpackTokenFlags(meta)
+    const s = tokens.data[off + 1]
+    const e = tokens.data[off + 2]
+    const hidden = (flags & TokenFlag.HiddenSyntax) !== 0 && (flags & TokenFlag.ActiveReveal) === 0
+    const prevNode = prevSegments && i < prevSegments.length ? prevSegments[i].node : undefined
+    segs.push({
+      kind: kind === TokenKind.HardBreak ? 'br' : 'text',
+      text: kind === TokenKind.HardBreak ? '' : text.slice(s, e),
+      logicalStart: s,
+      logicalEnd: e,
+      hidden,
+      ...(prevNode !== undefined ? { node: prevNode } : {})
+    })
+  }
+  return segs
+}
+
+function rangeContainsNewline(tree: PieceBTree, byteStart: number, byteEnd: number): boolean {
+  if (byteEnd <= byteStart) return false
+  let hasNl = false
+  tree.forEachChunk(byteStart, byteEnd, (buf, s, e) => {
+    for (let i = s; i < e; i++) {
+      if (buf[i] === 0x0a || buf[i] === 0x0d) {
+        hasNl = true
+        return false
+      }
+    }
+    return true
+  })
+  return hasNl
+}
 
 function toPoolableKind(kind: BlockKind): PoolableBlockKind {
   switch (kind) {
@@ -263,6 +441,12 @@ export class InkivayaEditor {
   private _factory: DomFactoryLike | null = null
   private _pool: ViewportDomPool | null = null
   private _imeBridge: ImeBridge | null = null
+  private _containerListeners: Array<[string, (ev: unknown) => void]> = []
+  private _listenerTarget: DomEventTargetLike | null = null
+  private _ownedEditContext: EditContextLike | null = null
+  private _editContextContainer: (DomElementLike & { editContext?: EditContextLike | null }) | null = null
+  private _highlightLayer: VirtualHighlightLayer = createVirtualHighlightLayer(null)
+  private _pastePreprocessor = createPastePreprocessor()
   private _searchEngine = new ContiguousBufferSearch()
   private readonly _tailScheduler: IdleTailScheduler
 
@@ -271,9 +455,11 @@ export class InkivayaEditor {
   private _activeTab: InternalTabState | null = null
   private _coldRegistry = new WeakMap<ColdTabHandle, InternalTabState>()
   private _mountedByIndex = new Map<number, MountedSlotEntry>()
+  private _mountedViewsCache = new Map<number, MountedBlockView>()
   private _activeSearchHits: SearchHit[] = []
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
+  private _deferredReflowPending = false
 
   constructor(options?: InkivayaEditorOptions) {
     this._tailScheduler = new IdleTailScheduler(options?.tailScheduler)
@@ -402,27 +588,335 @@ export class InkivayaEditor {
       this._pool = createViewportDomPool(this._factory)
     }
 
+    this._highlightLayer = createVirtualHighlightLayer(
+      options && 'highlightDriver' in options ? options.highlightDriver : undefined
+    )
+
+    this.detachContainerBindings()
+    this._imeBridge?.destroy()
+
+    const hasGlobalEditContext =
+      typeof (globalThis as { EditContext?: unknown }).EditContext === 'function'
+    const supportsContainerEditContext = 'editContext' in container
+    const requestedMode = options?.imeMode
+    const canUseEditContext =
+      (requestedMode === 'edit-context' ||
+        (requestedMode === undefined && supportsContainerEditContext)) &&
+      hasGlobalEditContext &&
+      supportsContainerEditContext
+    const resolvedMode: ImeMode = canUseEditContext ? 'edit-context' : 'plaintext-only'
+
     this._imeBridge = new ImeBridge(
       {
-        getCaretUtf16: () => 0,
+        getCaretUtf16: () => {
+          const tab = this._activeTab
+          if (!tab) return 0
+          const focus = tab.selection?.focus ?? { blockIndex: 0, utf16Offset: 0 }
+          return tab.selectionMapper.docPositionToGlobal(focus)
+        },
+        onPreedit: (text, selStart, selEnd) => {
+          const tab = this._activeTab
+          if (!tab) return
+          if (!text) {
+            tab.preedit = null
+            this._highlightLayer.clear('inkivaya-ime-preedit')
+            return
+          }
+          const focus = tab.selection?.focus ?? { blockIndex: 0, utf16Offset: 0 }
+          const startUtf16 = focus.utf16Offset
+          const len = Math.max(text.length, Math.max(selStart, selEnd))
+          tab.preedit = {
+            blockIndex: focus.blockIndex,
+            startUtf16,
+            endUtf16: startUtf16 + len,
+            text
+          }
+          this.syncHighlightLayer()
+        },
+        onCancel: () => {
+          const tab = this._activeTab
+          if (!tab) return
+          tab.preedit = null
+          this._highlightLayer.clear('inkivaya-ime-preedit')
+          this.rollbackEditContextComposition(tab)
+        },
         onCommit: (ev) => {
           const tab = this._activeTab
           if (!tab) return
-          const byteOffset = tab.tree.utf16ToByte(ev.anchorUtf16)
-          const delByteEnd = tab.tree.utf16ToByte(ev.anchorUtf16 + ev.deleteLength)
-          const insertBytes = sharedTextEncoder.encode(ev.text)
-          tab.history.apply(tab.tree, {
-            byteOffset,
-            deleteLength: delByteEnd - byteOffset,
-            insertBytes
+          if (this._imeBridge?.isComposing) {
+            this.applyComposingPreviewEdit(
+              tab,
+              ev.anchorUtf16,
+              ev.deleteLength,
+              ev.text,
+              ev.nextCaretUtf16
+            )
+            return
+          }
+          tab.preedit = null
+          this._highlightLayer.clear('inkivaya-ime-preedit')
+          this.applyGlobalTextEdit(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
+            isolate: true,
+            nextCaretGlobalUtf16: ev.nextCaretUtf16
           })
-          this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
+        },
+        onEditContextCompositionEnd: () => {
+          const tab = this._activeTab
+          if (!tab) return
+          tab.preedit = null
+          this._highlightLayer.clear('inkivaya-ime-preedit')
+          this.flushEditContextComposition(tab)
+        },
+        onBeforeInput: (inputType, data) => this.handleBeforeInput(inputType, data),
+        onDeferredReflow: () => {
+          if (this._deferredReflowPending) {
+            this._deferredReflowPending = false
+            this.renderViewport()
+          }
         }
       },
-      { mode: options?.imeMode, rootEl: container }
+      { mode: resolvedMode, rootEl: container }
     )
 
     this.attachTab('default', initialMarkdown)
+
+    if (isDomEventTarget(container)) {
+      this._listenerTarget = container
+      const bindContainer = (type: string, handler: (ev: unknown) => void): void => {
+        container.addEventListener(type, handler)
+        this._containerListeners.push([type, handler])
+      }
+
+      bindContainer('keydown', (raw) => {
+        const ev = raw as EditorKeyDownEventLike & { preventDefault?(): void }
+        if (!ev || typeof ev.key !== 'string') return
+        if (this.handleKeyDown(ev)) {
+          ev.preventDefault?.()
+        }
+      })
+
+      bindContainer('paste', (raw) => {
+        const ev = raw as DomClipboardEventLike
+        const data = ev?.clipboardData
+        if (!data || typeof data.getData !== 'function') return
+        const plainText = data.getData('text/plain') ?? ''
+        const html = data.getData('text/html') ?? ''
+        if (!plainText && !html) return
+        ev.preventDefault?.()
+        this.paste({ plainText, ...(html ? { html } : {}) })
+      })
+
+      if (canUseEditContext) {
+        const EditContextCtor = (globalThis as unknown as { EditContext: new () => EditContextLike })
+          .EditContext
+        const ec = new EditContextCtor()
+        const ecContainer = container as DomElementLike & { editContext?: EditContextLike | null }
+        ecContainer.editContext = ec
+        this._ownedEditContext = ec
+        this._editContextContainer = ecContainer
+        this._imeBridge.attachEditContext(ec)
+        if (this._activeTab?.selection) {
+          this.syncEditContextFromSelection(this._activeTab, this._activeTab.selection)
+        }
+      } else {
+        this._imeBridge.attachDomEvents(container)
+      }
+    }
+  }
+
+  getHighlightLayer(): VirtualHighlightLayer {
+    return this._highlightLayer
+  }
+
+  getSelection(): DocSelectionRange | null {
+    return this._activeTab?.selection ?? null
+  }
+
+  getSelectionMapper(): SelectionMapper<unknown> | null {
+    return this._activeTab?.selectionMapper ?? null
+  }
+
+  setSelection(range: DocSelectionRange | null): void {
+    const tab = this._activeTab
+    if (!tab) return
+    tab.selection = range
+    if (range) {
+      const s = Math.min(range.anchor.utf16Offset, range.focus.utf16Offset)
+      const e = range.anchor.blockIndex === range.focus.blockIndex
+        ? Math.max(range.anchor.utf16Offset, range.focus.utf16Offset)
+        : s
+      this.updateActiveRevealForSelection(range.focus.blockIndex, s, e)
+      this.emitSelectionChange(tab, range)
+      this.syncEditContextFromSelection(tab, range)
+    }
+    this.syncHighlightLayer()
+  }
+
+  selectAll(): DocSelectionRange {
+    const tab = this._activeTab
+    const empty = makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 }, 'trailing')
+    if (!tab || tab.scanner.index.count === 0) {
+      return empty
+    }
+    const idx = tab.scanner.index
+    const lastBlock = idx.count - 1
+    const lastBlk = idx.getBlock(lastBlock)
+    const lastLen = Math.max(0, lastBlk.utf16End - lastBlk.utf16Start)
+    const range: DocSelectionRange = {
+      anchor: { blockIndex: 0, utf16Offset: 0 },
+      focus: { blockIndex: lastBlock, utf16Offset: lastLen },
+      isCollapsed: lastBlock === 0 && lastLen === 0,
+      affinity: 'trailing'
+    }
+    tab.selection = range
+    this.emitSelectionChange(tab, range)
+    this.syncHighlightLayer()
+    return range
+  }
+
+  getSelectedText(): string {
+    const tab = this._activeTab
+    const sel = tab?.selection
+    if (!tab || !sel || sel.isCollapsed) return ''
+    const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+    const startPos = forward ? sel.anchor : sel.focus
+    const endPos = forward ? sel.focus : sel.anchor
+    const startGlobal = tab.selectionMapper.docPositionToGlobal(startPos)
+    const endGlobal = tab.selectionMapper.docPositionToGlobal(endPos)
+    if (endGlobal <= startGlobal) return ''
+    const startByte = tab.tree.utf16ToByte(startGlobal)
+    const endByte = tab.tree.utf16ToByte(endGlobal)
+    return sharedTextDecoder.decode(tab.tree.readSlice(startByte, endByte))
+  }
+
+  getActiveRevealTokens(blockIndex: number): FlatTokenBuffer | null {
+    const tab = this._activeTab
+    if (!tab || tab.activeTokenBlockIndex !== blockIndex) return null
+    const blk = blockIndex >= 0 && blockIndex < tab.scanner.index.count
+      ? tab.scanner.index.getBlock(blockIndex)
+      : null
+    if (!blk) return null
+    return tab.tokenPool.get(blk.id) ?? null
+  }
+
+  /**
+   * Flips `TokenFlag.ActiveReveal` flags for syntax marks overlapping `[selStart, selEnd]`
+   * while preserving logical `DocPosition` and re-anchoring `OffsetMap`/segments with zero drift.
+   */
+  updateActiveRevealForSelection(blockIndex: number, selStart: number, selEnd: number): boolean {
+    const tab = this._activeTab
+    if (!tab) return false
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return false
+    const blk = idx.getBlock(blockIndex)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+
+    let tokens = tab.tokenPool.get(blk.id)
+    const needsRescan =
+      !tokens || tab.activeTokenBlockIndex !== blockIndex || tab.activeTokenText !== text
+    if (needsRescan) {
+      if (tab.activeTokenBlockIndex !== blockIndex && tab.activeTokenBlockIndex >= 0 && tab.activeTokenBlockIndex < idx.count) {
+        const prevBlk = idx.getBlock(tab.activeTokenBlockIndex)
+        tab.tokenPool.release(prevBlk.id)
+      }
+      tokens = tab.tokenPool.acquire(blk.id)
+      scanInlineTokens(text, tokens)
+      tab.activeTokenBlockIndex = blockIndex
+      tab.activeTokenText = text
+      tab.activeTokenSegments = null
+    }
+    if (!tokens) return false
+
+    const changed = updateActiveRevealFlags(tokens, selStart, selEnd)
+    if (changed || !tab.activeTokenSegments) {
+      tab.activeTokenSegments = buildSegmentsFromTokens(text, tokens, tab.activeTokenSegments)
+      const mounted = this._mountedByIndex.get(blockIndex)
+      if (mounted) {
+        let hasReveal = false
+        for (let i = 0; i < tokens.count; i++) {
+          const flags = unpackTokenFlags(tokens.data[i * TOKEN_STRIDE])
+          if ((flags & TokenFlag.ActiveReveal) !== 0) {
+            hasReveal = true
+            break
+          }
+        }
+        mounted.slot.rootEl.setAttribute('data-syntax-revealed', hasReveal ? 'true' : 'false')
+      }
+    }
+    return changed
+  }
+
+  insertTextAtSelection(text: string, options?: EditorTextEditOptions): void {
+    const tab = this._activeTab
+    if (!tab) return
+    const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
+    const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+    const startPos = forward ? sel.anchor : sel.focus
+    const endPos = forward ? sel.focus : sel.anchor
+    const startGlobal = tab.selectionMapper.docPositionToGlobal(startPos)
+    const endGlobal = tab.selectionMapper.docPositionToGlobal(endPos)
+    this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, text, {
+      timestampMs: options?.timestampMs,
+      isolate: options?.isolate,
+      coalesceWindowMs: options?.coalesceWindowMs
+    })
+  }
+
+  paste(input: EditorPasteInput): PasteResult | null {
+    const tab = this._activeTab
+    if (!tab) return null
+    if (this._imeBridge?.isComposing) {
+      this._imeBridge.handleCompositionCancel()
+    }
+    const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
+    const idx = tab.scanner.index
+    const focusBlock = idx.count > 0 ? Math.max(0, Math.min(sel.focus.blockIndex, idx.count - 1)) : 0
+    const targetBlockKind = idx.count > 0 ? idx.getBlock(focusBlock).kind : BlockKind.Paragraph
+    const lineEnding = detectDocumentLineEnding(tab.tree)
+
+    const result = this._pastePreprocessor.process({
+      plainText: input.plainText,
+      html: input.html,
+      lineEnding,
+      targetBlockKind
+    })
+
+    const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+    const startPos = forward ? sel.anchor : sel.focus
+    const endPos = forward ? sel.focus : sel.anchor
+    const startGlobal = tab.selectionMapper.docPositionToGlobal(startPos)
+    const endGlobal = tab.selectionMapper.docPositionToGlobal(endPos)
+
+    this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, result.markdown, {
+      isolate: true
+    })
+    return result
+  }
+
+  handleKeyDown(ev: EditorKeyDownEventLike): boolean {
+    if (this._imeBridge?.isComposing) {
+      if (ev.key === 'Escape') {
+        this._imeBridge.handleCompositionCancel()
+        return true
+      }
+      // Strictly isolate active IME composition from Undo/Redo/SelectAll shortcuts
+      return false
+    }
+
+    const mod = Boolean(ev.metaKey || ev.ctrlKey)
+    if (!mod || ev.altKey) return false
+
+    if (ev.key === 'z' || ev.key === 'Z') {
+      return ev.shiftKey ? this.redo() : this.undo()
+    }
+    if (ev.key === 'y' || ev.key === 'Y') {
+      return this.redo()
+    }
+    if (ev.key === 'a' || ev.key === 'A') {
+      this.selectAll()
+      return true
+    }
+    return false
   }
 
   private createTabState(tabId: string, markdown: string): InternalTabState {
@@ -430,16 +924,51 @@ export class InkivayaEditor {
     const scanner = new LazyBlockScanner()
     // Sync phase strictly scans only the initial 48 KB for fast G2a first-screen / Editable.
     scanner.scanInitialSync(tree, DEFAULT_INITIAL_SCAN_BYTES)
-    return {
+    const state: InternalTabState = {
       tabId,
       tree,
       scanner,
-      history: new TransactionHistory(),
+      history: new TransactionHistory({ defaultCoalesceWindowMs: DEFAULT_UNDO_COALESCE_MS }),
       scrollTop: 0,
       disposed: false,
       scanEpoch: 0,
-      blockVersions: new Map()
+      blockVersions: new Map(),
+      selection: makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 }, 'trailing'),
+      preedit: null,
+      activeComposition: null,
+      activeSearchHitIndex: -1,
+      selectionMapper: null as unknown as SelectionMapper<unknown>,
+      tokenPool: new FlatTokenSlabPool(64),
+      activeTokenBlockIndex: -1,
+      activeTokenText: '',
+      activeTokenSegments: null
     }
+    state.selectionMapper = createSelectionMapper(scanner.index, {
+      getBlockText: (blockIndex) => {
+        if (blockIndex < 0 || blockIndex >= state.scanner.index.count) return ''
+        const blk = state.scanner.index.getBlock(blockIndex)
+        return this.readBlockDisplayText(state, blk.byteStart, blk.byteEnd)
+      },
+      getMountedSegments: (blockIndex) => {
+        if (state.activeTokenBlockIndex === blockIndex && state.activeTokenSegments) {
+          return state.activeTokenSegments
+        }
+        const mounted = this._mountedByIndex.get(blockIndex)
+        if (!mounted) return null
+        const node = mounted.slot.rootEl.firstChild ?? mounted.slot.rootEl
+        return [
+          {
+            kind: 'text',
+            text: mounted.text,
+            logicalStart: 0,
+            logicalEnd: mounted.text.length,
+            hidden: false,
+            node
+          }
+        ]
+      }
+    })
+    return state
   }
 
   private startTailScanIfNeeded(state: InternalTabState): void {
@@ -471,11 +1000,19 @@ export class InkivayaEditor {
 
     this._activeTab = nextState
     this.renderViewport()
+    if (nextState.selection) {
+      this.syncEditContextFromSelection(nextState, nextState.selection)
+    }
     this.startTailScanIfNeeded(nextState)
   }
 
   detachTab(tabId: string): ColdTabHandle {
     this._tailScheduler.cancel()
+    if (this._imeBridge?.isComposing) {
+      this._imeBridge.handleCompositionCancel()
+    }
+    this._highlightLayer.clearAll()
+    this._activeSearchHits = []
     const state = this._activeTab
     this.clearMountedSlots()
     this._activeTab = null
@@ -487,6 +1024,8 @@ export class InkivayaEditor {
       return handle
     }
     state.tabId = tabId
+    state.preedit = null
+    state.activeSearchHitIndex = -1
     const handle = createColdHandle(state)
     this._coldRegistry.set(handle, state)
     return handle
@@ -541,6 +1080,7 @@ export class InkivayaEditor {
     const oldByteLen = blk.byteEnd - blk.byteStart
     const oldUtf16Len = blk.utf16End - blk.utf16Start
 
+    this.invalidateActiveTokenCache(tab)
     tab.history.apply(tab.tree, {
       byteOffset: blk.byteStart,
       deleteLength: oldByteLen,
@@ -581,23 +1121,67 @@ export class InkivayaEditor {
 
   undo(): boolean {
     const tab = this._activeTab
-    if (!tab) return false
+    if (!tab || this._imeBridge?.isComposing) return false
     const res = tab.history.undo(tab.tree)
     if (!res) return false
-    this.rescanAfterHistoryChange(tab)
-    this.renderViewport()
-    this.emitContentChange(tab.tree.version)
+    this.invalidateActiveTokenCache(tab)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, res.affectedRange)
+    if (res.selectionAfter) {
+      tab.selection = res.selectionAfter
+    }
+    if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    this.syncHighlightLayer()
+    if (tab.selection) {
+      this.emitSelectionChange(tab, tab.selection)
+      this.syncEditContextFromSelection(tab, tab.selection)
+    }
+    this.emitContentChange(tab.tree.version, [
+      res.affectedRange.byteOffset,
+      res.affectedRange.byteOffset + res.affectedRange.newLength
+    ])
     return true
   }
 
   redo(): boolean {
     const tab = this._activeTab
-    if (!tab) return false
+    if (!tab || this._imeBridge?.isComposing) return false
     const res = tab.history.redo(tab.tree)
     if (!res) return false
-    this.rescanAfterHistoryChange(tab)
-    this.renderViewport()
-    this.emitContentChange(tab.tree.version)
+    this.invalidateActiveTokenCache(tab)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, res.affectedRange)
+    if (res.selectionAfter) {
+      tab.selection = res.selectionAfter
+    }
+    if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    this.syncHighlightLayer()
+    if (tab.selection) {
+      this.emitSelectionChange(tab, tab.selection)
+      this.syncEditContextFromSelection(tab, tab.selection)
+    }
+    this.emitContentChange(tab.tree.version, [
+      res.affectedRange.byteOffset,
+      res.affectedRange.byteOffset + res.affectedRange.newLength
+    ])
     return true
   }
 
@@ -605,7 +1189,17 @@ export class InkivayaEditor {
     const tab = this._activeTab
     if (!tab || query.length === 0) {
       this._activeSearchHits = []
-      return { total: 0, jumpTo: () => false, clear: () => {} }
+      if (tab) tab.activeSearchHitIndex = -1
+      this._highlightLayer.clear('inkivaya-search-match')
+      this._highlightLayer.clear('inkivaya-search-active')
+      return {
+        total: 0,
+        jumpTo: () => false,
+        clear: () => {
+          this._highlightLayer.clear('inkivaya-search-match')
+          this._highlightLayer.clear('inkivaya-search-active')
+        }
+      }
     }
     const snap = captureSnapshot(tab.tree)
     const hits = this._searchEngine.searchImmediate(snap, {
@@ -615,18 +1209,26 @@ export class InkivayaEditor {
     })
     snap.release()
     this._activeSearchHits = hits
+    tab.activeSearchHitIndex = hits.length > 0 ? 0 : -1
+    this.syncHighlightLayer()
 
     return {
       total: hits.length,
       jumpTo: (index: number) => {
         if (index < 0 || index >= this._activeSearchHits.length) return false
         const hit = this._activeSearchHits[index]
+        tab.activeSearchHitIndex = index
         this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
         const blkIdx = tab.scanner.index.findBlockAtByte(hit.byteStart)
-        return this.revealBlock(blkIdx, { viewportOffset: 24 })
+        const ok = this.revealBlock(blkIdx, { viewportOffset: 24 })
+        this.syncHighlightLayer()
+        return ok
       },
       clear: () => {
         this._activeSearchHits = []
+        tab.activeSearchHitIndex = -1
+        this._highlightLayer.clear('inkivaya-search-match')
+        this._highlightLayer.clear('inkivaya-search-active')
       }
     }
   }
@@ -672,13 +1274,515 @@ export class InkivayaEditor {
     }
   }
 
-  private rescanAfterHistoryChange(tab: InternalTabState): void {
-    this._tailScheduler.cancel()
-    const nextScanner = new LazyBlockScanner()
-    nextScanner.scanInitialSync(tab.tree, tab.tree.byteLength || DEFAULT_INITIAL_SCAN_BYTES)
-    tab.scanner = nextScanner
-    tab.scanEpoch += 1
-    tab.blockVersions.clear()
+  private emitSelectionChange(tab: InternalTabState, range: DocSelectionRange): void {
+    if (this._selectionListeners.size === 0) return
+    const forward = compareDocPositions(range.anchor, range.focus) <= 0
+    const s = forward ? range.anchor : range.focus
+    const e = forward ? range.focus : range.anchor
+    const payload: SelectionChangeEvent = {
+      utf16Start: tab.selectionMapper.docPositionToGlobal(s),
+      utf16End: tab.selectionMapper.docPositionToGlobal(e),
+      line: range.focus.blockIndex,
+      column: range.focus.utf16Offset
+    }
+    for (const listener of this._selectionListeners) {
+      listener(payload)
+    }
+  }
+
+  private detachContainerBindings(): void {
+    if (this._listenerTarget) {
+      for (let i = 0; i < this._containerListeners.length; i++) {
+        const [type, handler] = this._containerListeners[i]
+        this._listenerTarget.removeEventListener(type, handler)
+      }
+    }
+    this._containerListeners = []
+    this._listenerTarget = null
+    if (this._editContextContainer && this._ownedEditContext) {
+      if (this._editContextContainer.editContext === this._ownedEditContext) {
+        this._editContextContainer.editContext = null
+      }
+    }
+    this._ownedEditContext = null
+    this._editContextContainer = null
+  }
+
+  private invalidateActiveTokenCache(tab: InternalTabState): void {
+    if (tab.activeTokenBlockIndex >= 0 && tab.activeTokenBlockIndex < tab.scanner.index.count) {
+      const prevBlk = tab.scanner.index.getBlock(tab.activeTokenBlockIndex)
+      tab.tokenPool.release(prevBlk.id)
+    }
+    tab.activeTokenBlockIndex = -1
+    tab.activeTokenText = ''
+    tab.activeTokenSegments = null
+  }
+
+  private handleBeforeInput(inputType: string, data: string | null): boolean {
+    switch (inputType) {
+      case 'insertText':
+        if (typeof data === 'string' && data.length > 0) {
+          this.insertTextAtSelection(data)
+          return true
+        }
+        return false
+      case 'insertParagraph':
+      case 'insertLineBreak':
+        this.insertTextAtSelection('\n', { isolate: true })
+        return true
+      case 'deleteContentBackward':
+        this.deleteAtSelection('backward')
+        return true
+      case 'deleteContentForward':
+        this.deleteAtSelection('forward')
+        return true
+      case 'historyUndo':
+        return this.undo()
+      case 'historyRedo':
+        return this.redo()
+      default:
+        return false
+    }
+  }
+
+  private deleteAtSelection(direction: 'backward' | 'forward'): void {
+    const tab = this._activeTab
+    if (!tab) return
+    const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
+    if (!sel.isCollapsed) {
+      const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+      const startGlobal = tab.selectionMapper.docPositionToGlobal(forward ? sel.anchor : sel.focus)
+      const endGlobal = tab.selectionMapper.docPositionToGlobal(forward ? sel.focus : sel.anchor)
+      if (endGlobal > startGlobal) {
+        this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, '', {
+          nextCaretGlobalUtf16: startGlobal
+        })
+      }
+      return
+    }
+    const caretGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
+    const docLen = tab.tree.utf16Length
+    if (direction === 'backward') {
+      if (caretGlobal <= 0) return
+      let delStart = caretGlobal - 1
+      const byteEnd = tab.tree.utf16ToByte(caretGlobal)
+      const sampleStart = tab.tree.utf16ToByte(Math.max(0, caretGlobal - 2))
+      const sample = sharedTextDecoder.decode(tab.tree.readSlice(sampleStart, byteEnd))
+      if (sample.length >= 2) {
+        const last = sample.charCodeAt(sample.length - 1)
+        const prev = sample.charCodeAt(sample.length - 2)
+        if ((isLowSurrogate(last) && isHighSurrogate(prev)) || (last === 0x0a && prev === 0x0d)) {
+          delStart = caretGlobal - 2
+        }
+      }
+      this.applyGlobalTextEdit(tab, delStart, caretGlobal - delStart, '', {
+        nextCaretGlobalUtf16: delStart
+      })
+    } else {
+      if (caretGlobal >= docLen) return
+      let delEnd = caretGlobal + 1
+      const byteStart = tab.tree.utf16ToByte(caretGlobal)
+      const sampleEnd = tab.tree.utf16ToByte(Math.min(docLen, caretGlobal + 2))
+      const sample = sharedTextDecoder.decode(tab.tree.readSlice(byteStart, sampleEnd))
+      if (sample.length >= 2) {
+        const first = sample.charCodeAt(0)
+        const next = sample.charCodeAt(1)
+        if ((isHighSurrogate(first) && isLowSurrogate(next)) || (first === 0x0d && next === 0x0a)) {
+          delEnd = caretGlobal + 2
+        }
+      }
+      this.applyGlobalTextEdit(tab, caretGlobal, delEnd - caretGlobal, '', {
+        nextCaretGlobalUtf16: caretGlobal
+      })
+    }
+  }
+
+  private syncEditContextFromSelection(tab: InternalTabState, range: DocSelectionRange): void {
+    // Never push updateText/updateSelection back into EditContext while composing
+    if (!this._imeBridge?.editContext || this._imeBridge.isComposing) return
+    const idx = tab.scanner.index
+    if (idx.count === 0) return
+    const blkIdx = Math.max(0, Math.min(range.focus.blockIndex, idx.count - 1))
+    const blk = idx.getBlock(blkIdx)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    const selStart = range.anchor.blockIndex === blkIdx ? range.anchor.utf16Offset : 0
+    const selEnd = range.focus.utf16Offset
+    this._imeBridge.syncEditContextWindow(
+      text,
+      Math.min(selStart, selEnd),
+      Math.max(selStart, selEnd),
+      blk.utf16Start
+    )
+  }
+
+  /**
+   * Applies an in-flight `EditContext` `textupdate` directly to the live tree for
+   * zero-lag preedit rendering WITHOUT pushing undo steps or calling `ec.updateText`.
+   * On `compositionend`, `flushEditContextComposition` commits a single atomic transaction.
+   */
+  private applyComposingPreviewEdit(
+    tab: InternalTabState,
+    anchorUtf16: number,
+    deleteUtf16Length: number,
+    text: string,
+    nextCaretGlobalUtf16?: number
+  ): void {
+    const byteOffset = tab.tree.utf16ToByte(anchorUtf16)
+    const delByteEnd = tab.tree.utf16ToByte(anchorUtf16 + deleteUtf16Length)
+    const insertBytes = sharedTextEncoder.encode(text)
+
+    if (tab.activeComposition) {
+      const prevStart = tab.activeComposition.startByte
+      const prevEnd = prevStart + tab.activeComposition.currentInsertedBytes.byteLength
+      // If a synthetic event jumps outside the active span, flush the prior span first
+      if (byteOffset > prevEnd || delByteEnd < prevStart) {
+        this.flushEditContextComposition(tab)
+      }
+    }
+
+    const oldLength = delByteEnd - byteOffset
+    const isStructural =
+      bytesContainNewline(insertBytes) || rangeContainsNewline(tab.tree, byteOffset, delByteEnd)
+
+    if (!tab.activeComposition) {
+      const originalBytes = tab.tree.readSlice(byteOffset, delByteEnd)
+      const selectionBefore =
+        tab.selection ?? makeCollapsedSelection(tab.selectionMapper.globalToDocPosition(anchorUtf16))
+      tab.activeComposition = {
+        startByte: byteOffset,
+        originalBytes,
+        currentInsertedBytes: insertBytes,
+        selectionBefore,
+        isStructural
+      }
+    } else {
+      const comp = tab.activeComposition
+      const prevStart = comp.startByte
+      const prevEnd = prevStart + comp.currentInsertedBytes.byteLength
+
+      const prefixOrig = byteOffset < prevStart ? tab.tree.readSlice(byteOffset, prevStart) : new Uint8Array(0)
+      const suffixOrig = delByteEnd > prevEnd ? tab.tree.readSlice(prevEnd, delByteEnd) : new Uint8Array(0)
+      if (prefixOrig.byteLength > 0 || suffixOrig.byteLength > 0) {
+        const mergedOrig = new Uint8Array(
+          prefixOrig.byteLength + comp.originalBytes.byteLength + suffixOrig.byteLength
+        )
+        mergedOrig.set(prefixOrig, 0)
+        mergedOrig.set(comp.originalBytes, prefixOrig.byteLength)
+        mergedOrig.set(suffixOrig, prefixOrig.byteLength + comp.originalBytes.byteLength)
+        comp.originalBytes = mergedOrig
+        comp.startByte = Math.min(prevStart, byteOffset)
+      }
+
+      const prefixKept =
+        byteOffset > prevStart
+          ? comp.currentInsertedBytes.subarray(0, byteOffset - prevStart)
+          : new Uint8Array(0)
+      const suffixKept =
+        delByteEnd < prevEnd
+          ? comp.currentInsertedBytes.subarray(delByteEnd - prevStart)
+          : new Uint8Array(0)
+      const mergedInserted = new Uint8Array(
+        prefixKept.byteLength + insertBytes.byteLength + suffixKept.byteLength
+      )
+      mergedInserted.set(prefixKept, 0)
+      mergedInserted.set(insertBytes, prefixKept.byteLength)
+      mergedInserted.set(suffixKept, prefixKept.byteLength + insertBytes.byteLength)
+      comp.currentInsertedBytes = mergedInserted
+      comp.isStructural = comp.isStructural || isStructural
+    }
+
+    this.invalidateActiveTokenCache(tab)
+    tab.tree.replaceBytes(byteOffset, oldLength, insertBytes)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, {
+      byteOffset,
+      oldLength,
+      newLength: insertBytes.byteLength
+    })
+    if (!tab.activeComposition.isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+
+    const startPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
+    const nextGlobal = nextCaretGlobalUtf16 ?? anchorUtf16 + text.length
+    const nextPos = tab.selectionMapper.globalToDocPosition(nextGlobal)
+    tab.selection = makeCollapsedSelection(nextPos, 'trailing')
+    tab.preedit = text.length > 0
+      ? {
+        blockIndex: startPos.blockIndex,
+        startUtf16: startPos.utf16Offset,
+        endUtf16: startPos.utf16Offset + text.length,
+        text
+      }
+      : null
+    this.syncHighlightLayer()
+  }
+
+  private rollbackEditContextComposition(tab: InternalTabState): void {
+    const comp = tab.activeComposition
+    if (!comp) return
+    tab.activeComposition = null
+    this.invalidateActiveTokenCache(tab)
+    const oldLength = comp.currentInsertedBytes.byteLength
+    tab.tree.replaceBytes(comp.startByte, oldLength, comp.originalBytes)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, {
+      byteOffset: comp.startByte,
+      oldLength,
+      newLength: comp.originalBytes.byteLength
+    })
+    if (!comp.isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    tab.selection = comp.selectionBefore
+    this.syncHighlightLayer()
+    this.emitSelectionChange(tab, comp.selectionBefore)
+    this.syncEditContextFromSelection(tab, comp.selectionBefore)
+  }
+
+  private flushEditContextComposition(tab: InternalTabState): void {
+    const comp = tab.activeComposition
+    if (!comp) return
+    tab.activeComposition = null
+    this.invalidateActiveTokenCache(tab)
+
+    const previewLen = comp.currentInsertedBytes.byteLength
+    const origLen = comp.originalBytes.byteLength
+    const selectionAfter = tab.selection ?? comp.selectionBefore
+
+    // Roll back preview bytes so TransactionHistory captures one clean atomic diff
+    tab.tree.replaceBytes(comp.startByte, previewLen, comp.originalBytes)
+
+    if (bytesEqual(comp.originalBytes, comp.currentInsertedBytes)) {
+      const scanStats = tab.scanner.rescanAfterEdit(tab.tree, {
+        byteOffset: comp.startByte,
+        oldLength: previewLen,
+        newLength: origLen
+      })
+      if (!comp.isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+        const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+        tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+        if (!this.patchMountedBlock(scanStats.startBlock)) {
+          this.renderViewport()
+        }
+      } else {
+        tab.scanEpoch += 1
+        tab.blockVersions.clear()
+        this.renderViewport()
+      }
+      tab.selection = comp.selectionBefore
+      this.syncHighlightLayer()
+      this.emitSelectionChange(tab, comp.selectionBefore)
+      this.syncEditContextFromSelection(tab, comp.selectionBefore)
+      return
+    }
+
+    const txRes = tab.history.apply(
+      tab.tree,
+      {
+        byteOffset: comp.startByte,
+        deleteLength: origLen,
+        insertBytes: comp.currentInsertedBytes
+      },
+      {
+        isolate: true,
+        selectionBefore: comp.selectionBefore,
+        selectionAfter
+      }
+    )
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
+    if (!comp.isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    tab.selection = selectionAfter
+    this.syncHighlightLayer()
+    this.emitSelectionChange(tab, selectionAfter)
+    this.syncEditContextFromSelection(tab, selectionAfter)
+    this.emitContentChange(tab.tree.version, [
+      comp.startByte,
+      comp.startByte + comp.currentInsertedBytes.byteLength
+    ])
+  }
+
+  private applyGlobalTextEdit(
+    tab: InternalTabState,
+    anchorUtf16: number,
+    deleteUtf16Length: number,
+    text: string,
+    opts: {
+      timestampMs?: number
+      isolate?: boolean
+      coalesceWindowMs?: number
+      nextCaretGlobalUtf16?: number
+    }
+  ): void {
+    const byteOffset = tab.tree.utf16ToByte(anchorUtf16)
+    const delByteEnd = tab.tree.utf16ToByte(anchorUtf16 + deleteUtf16Length)
+    const deleteBytesLen = delByteEnd - byteOffset
+    const insertBytes = sharedTextEncoder.encode(text)
+    const isStructural =
+      text.includes('\n') ||
+      text.includes('\r') ||
+      rangeContainsNewline(tab.tree, byteOffset, delByteEnd)
+
+    const selectionBefore = tab.selection ?? makeCollapsedSelection(
+      tab.selectionMapper.globalToDocPosition(anchorUtf16)
+    )
+    const startPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
+    let estimatedSelectionAfter: DocSelectionRange
+    if (opts.nextCaretGlobalUtf16 === undefined || opts.nextCaretGlobalUtf16 === anchorUtf16 + text.length) {
+      let nlCount = 0
+      let lastNlIdx = -1
+      for (let i = 0; i < text.length; i++) {
+        if (text.charCodeAt(i) === 0x0a) {
+          nlCount++
+          lastNlIdx = i
+        }
+      }
+      const afterPos: DocPosition = nlCount === 0
+        ? { blockIndex: startPos.blockIndex, utf16Offset: startPos.utf16Offset + text.length }
+        : { blockIndex: startPos.blockIndex + nlCount, utf16Offset: text.length - lastNlIdx - 1 }
+      estimatedSelectionAfter = makeCollapsedSelection(afterPos, 'trailing')
+    } else {
+      estimatedSelectionAfter = makeCollapsedSelection(
+        tab.selectionMapper.globalToDocPosition(opts.nextCaretGlobalUtf16),
+        'trailing'
+      )
+    }
+
+    const txRes = tab.history.apply(
+      tab.tree,
+      {
+        byteOffset,
+        deleteLength: deleteBytesLen,
+        insertBytes
+      },
+      {
+        timestampMs: opts.timestampMs,
+        isolate: opts.isolate ?? isStructural,
+        coalesceWindowMs: opts.coalesceWindowMs,
+        selectionBefore,
+        selectionAfter: estimatedSelectionAfter
+      }
+    )
+
+    this.invalidateActiveTokenCache(tab)
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
+    if (!isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
+      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(scanStats.startBlock)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+
+    const nextGlobal = opts.nextCaretGlobalUtf16 ?? anchorUtf16 + text.length
+    const nextPos = tab.selectionMapper.globalToDocPosition(nextGlobal)
+    let blkText = ''
+    if (nextPos.blockIndex < tab.scanner.index.count) {
+      const b = tab.scanner.index.getBlock(nextPos.blockIndex)
+      blkText = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)
+    }
+    const safeOffset = blkText.length > 0
+      ? snapToCharBoundary(blkText, Math.min(nextPos.utf16Offset, blkText.length), 'trailing')
+      : nextPos.utf16Offset
+    const selectionAfter = makeCollapsedSelection(
+      { blockIndex: nextPos.blockIndex, utf16Offset: safeOffset },
+      'trailing'
+    )
+    tab.selection = selectionAfter
+
+    this.syncHighlightLayer()
+    this.emitSelectionChange(tab, selectionAfter)
+    this.syncEditContextFromSelection(tab, selectionAfter)
+    this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
+  }
+
+  private syncHighlightLayer(): void {
+    const tab = this._activeTab
+    if (!tab || !this._highlightLayer.supported) return
+
+    this._mountedViewsCache.clear()
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      const first = entry.slot.rootEl.firstChild
+      const textNode = first && 'replaceData' in first ? (first as DomTextLike) : null
+      this._mountedViewsCache.set(blockIndex, {
+        blockIndex,
+        rootEl: entry.slot.rootEl,
+        textNode,
+        getText: () => entry.text
+      })
+    }
+
+    this._highlightLayer.syncSelection(tab.selection, this._mountedViewsCache)
+
+    if (this._activeSearchHits.length > 0) {
+      const idx = tab.scanner.index
+      const resolveSpan = (hit: SearchHit): SearchHitBlockSpan | null => {
+        if (idx.count === 0) return null
+        let blkIdx = hit.blockIndex
+        if (blkIdx < 0 || blkIdx >= idx.count) {
+          blkIdx = idx.findBlockAtByte(hit.byteStart)
+        } else {
+          const candidate = idx.getBlock(blkIdx)
+          if (hit.byteStart < candidate.byteStart || hit.byteStart >= candidate.byteEnd) {
+            blkIdx = idx.findBlockAtByte(hit.byteStart)
+          }
+        }
+        const blk = idx.getBlock(blkIdx)
+        return {
+          blockIndex: blkIdx,
+          utf16Start: Math.max(0, hit.utf16Start - blk.utf16Start),
+          utf16End: Math.max(0, hit.utf16End - blk.utf16Start)
+        }
+      }
+      this._highlightLayer.syncSearchHits(
+        this._activeSearchHits,
+        tab.activeSearchHitIndex,
+        this._mountedViewsCache,
+        resolveSpan
+      )
+    } else {
+      this._highlightLayer.clear('inkivaya-search-match')
+      this._highlightLayer.clear('inkivaya-search-active')
+    }
+
+    if (tab.preedit && tab.preedit.text.length > 0) {
+      this._highlightLayer.syncImePreedit(
+        tab.preedit.blockIndex,
+        tab.preedit.startUtf16,
+        tab.preedit.endUtf16,
+        this._mountedViewsCache
+      )
+    } else {
+      this._highlightLayer.clear('inkivaya-ime-preedit')
+    }
   }
 
   private ensureFullIndexForNavigation(scanner: LazyBlockScanner, tree: PieceBTree): BlockIndexTree {
@@ -809,9 +1913,12 @@ export class InkivayaEditor {
 
     const first = Math.max(0, idx.findBlockAtY(tab.scrollTop) - this._overscan)
     const last = Math.min(total - 1, idx.findBlockAtY(tab.scrollTop + this._viewportHeight) + this._overscan)
+    const lockedComposingIndex =
+      this._imeBridge?.isComposing && tab.selection ? tab.selection.focus.blockIndex : -1
 
-    // 1. Evict out-of-window slots
+    // 1. Evict out-of-window slots (NEVER evict the active composing block during IME)
     for (const [mountedIdx, entry] of this._mountedByIndex) {
+      if (mountedIdx === lockedComposingIndex) continue
       if (mountedIdx < first || mountedIdx > last) {
         container.removeChild(entry.slot.rootEl)
         pool.release(entry.slot)
@@ -889,11 +1996,19 @@ export class InkivayaEditor {
     }
 
     this.updateVirtualWindowAttr()
+    this.syncHighlightLayer()
   }
 
   destroy(): void {
     this._tailScheduler.cancel()
+    if (this._imeBridge?.isComposing) {
+      this._imeBridge.handleCompositionCancel()
+    }
+    this._highlightLayer.clearAll()
+    this.detachContainerBindings()
+    this._imeBridge?.destroy()
     this.clearMountedSlots()
+    this._mountedViewsCache.clear()
     this._activeTab = null
     this._activeSearchHits = []
     this._contentListeners.clear()

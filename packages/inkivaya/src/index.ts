@@ -127,9 +127,31 @@ export {
   ImeBridge,
   type ImeMode,
   type ImeCommitEvent,
+  type BoundsRectLike,
+  type TextFormatLike,
+  type TextUpdateEventLike,
+  type TextFormatUpdateEventLike,
+  type CharacterBoundsUpdateEventLike,
+  type DomEventTargetLike,
+  type ImeDomInputEventLike,
+  type EditContextLike,
   type ImeBridgeCallbacks,
   type ImeBridgeOptions
 } from './view/imeBridge'
+export {
+  createVirtualHighlightLayer,
+  createDefaultHighlightDriver,
+  ALL_HIGHLIGHT_NAMES,
+  type InkivayaHighlightName,
+  type StaticRangeInitLike,
+  type StaticRangeLike,
+  type HighlightLike,
+  type HighlightRegistryLike,
+  type VirtualHighlightDriver,
+  type MountedBlockView,
+  type SearchHitBlockSpan,
+  type VirtualHighlightLayer
+} from './view/highlightLayer'
 export {
   InkivayaEditor,
   IdleTailScheduler,
@@ -143,6 +165,9 @@ export {
   type TailSchedulerDriver,
   type InkivayaEditorOptions,
   type EditorViewOptions,
+  type EditorKeyDownEventLike,
+  type EditorPasteInput,
+  type EditorTextEditOptions,
   type SearchHandle,
   type CapturedSnapshotHandle
 } from './view/editorView'
