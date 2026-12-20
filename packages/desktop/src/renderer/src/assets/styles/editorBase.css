@@ -1,0 +1,233 @@
+/* Desktop-owned bundled Open Sans fonts & minimal editor base CSS.
+ * Migrated out of the legacy engine stylesheet so desktop keeps typography,
+ * selection, search highlight, and drag-drop indicator styling independently.
+ */
+
+:root {
+  --theme-color: var(--color-accent, rgb(33 181 111 / 100%));
+  --highlight-color: var(--markdown-selection, rgb(33 181 111 / 40%));
+  --selection-color: var(--markdown-selection, rgb(45 170 219 / 30%));
+  --editor-color: var(--markdown-text-primary, var(--text-primary, #1f2329));
+  --editor-color-80: var(--text-primary, #1f2329);
+  --editor-color-50: var(--markdown-text-secondary, var(--text-secondary, #59636e));
+  --editor-color-30: var(--markdown-text-muted, var(--text-tertiary, #7b8794));
+  --editor-color-10: var(--markdown-border-subtle, var(--border-subtle, #e7e9ed));
+  --editor-color-04: var(--markdown-surface-code, var(--surface-chrome, #f7f8fa));
+  --editor-bg-color: var(--surface-editor, #fff);
+
+  /* Width of the centered editing column. */
+  --editor-area-width: var(--markdown-content-width, 780px);
+  --delete-color: var(--color-danger, #d64545);
+  --icon-color: var(--icon-secondary, #7b8794);
+  --code-block-bg-color: var(--markdown-surface-code, var(--surface-chrome, #f7f8fa));
+  --table-border-color: var(--markdown-border-subtle, var(--border-subtle, #e7e9ed));
+  --input-bg-color: var(--surface-editor, #fff);
+  --button-font-color: var(--text-secondary, var(--editor-color));
+  --button-bg-color: var(--surface-editor, #fff);
+  --button-border: 1px solid var(--border-default, #dadde3);
+  --button-bg-color-hover: var(--surface-hover, #f0f2f5);
+  --button-border-hover: var(--button-border);
+  --button-bg-color-active: var(--surface-selected, rgb(11 99 229 / 10%));
+  --button-border-active: var(--button-border);
+  --button-border-focus: 1px solid var(--border-focus, #0b63e5);
+  --float-bg-color: var(--surface-elevated, #fff);
+  --float-hover-color: var(--surface-hover, #f0f2f5);
+  --float-border-color: var(--border-subtle, #e7e9ed);
+  --float-shadow: var(--elevation-floating, 0 8px 28px rgb(15 23 42 / 14%));
+
+  /* Shared editor interaction surfaces bound to design tokens. */
+  --interaction-surface: var(--surface-elevated, var(--float-bg-color, #fff));
+  --interaction-surface-hover: var(--surface-hover, var(--float-hover-color, #f0f2f5));
+  --interaction-surface-selected: var(--surface-selected, rgb(11 99 229 / 10%));
+  --interaction-border: var(--border-subtle, var(--float-border-color, #e7e9ed));
+  --interaction-radius: var(--radius-md, 6px);
+  --interaction-shadow: var(--elevation-floating, var(--float-shadow, 0 8px 28px rgb(15 23 42 / 14%)));
+  --interaction-focus-ring: var(--focus-ring, 0 0 0 2px rgb(11 99 229 / 22%));
+  --interaction-selection: var(--color-accent-soft, var(--markdown-selection, rgb(11 99 229 / 8%)));
+  --interaction-danger: var(--color-danger, var(--delete-color, #d64545));
+  --interaction-danger-text: var(--color-danger-text, var(--color-danger, #b91c1c));
+  --interaction-danger-soft: var(--color-danger-soft, rgb(214 69 69 / 10%));
+  --interaction-icon-size: var(--icon-size-md, 16px);
+  --interaction-hit-size: var(--hit-target-sm, 28px);
+  --interaction-on-accent: var(--text-on-accent, #fff);
+  --search-match-background: var(--color-accent-soft, var(--interaction-selection));
+  --search-current-match-background: var(--color-accent-focus, var(--highlight-color, rgb(11 99 229 / 22%)));
+
+  /* Markdown semantic tokens. */
+  --link-color: var(--color-accent, #0b63e5);
+  --h1-color: var(--markdown-text-primary, var(--editor-color-80));
+  --h2-color: var(--markdown-text-primary, var(--editor-color-80));
+  --h3-color: var(--markdown-text-primary, var(--editor-color-80));
+  --h4-color: var(--markdown-text-primary, var(--editor-color-80));
+  --h5-color: var(--markdown-text-secondary, var(--editor-color-50));
+  --h6-color: var(--markdown-text-secondary, var(--editor-color-50));
+  --blockquote-text-color: var(--markdown-text-secondary, var(--editor-color-50));
+  --blockquote-border-color: var(--markdown-accent-muted, var(--editor-color-30));
+  --strong-color: var(--markdown-text-primary, var(--editor-color-80));
+  --em-color: var(--color-accent-hover, #0959d0);
+  --list-marker-color: var(--markdown-text-muted, var(--editor-color-30));
+  --hr-color: var(--markdown-border-subtle, var(--editor-color-10));
+  --important-color: var(--color-important, #6b46c1);
+  --important-text-color: var(--color-important-text, #5b35b2);
+  --important-soft-color: var(--color-important-soft, rgb(107 70 193 / 8%));
+}
+
+/* Open Sans (weights 300, 400, 600, 700, normal & italic; latin + latin-ext) */
+@font-face {
+  font-weight: 300;
+  font-family: 'Open Sans';
+  font-style: normal;
+  src:
+    local('Open Sans Light'),
+    local('OpenSans-Light'),
+    url('../fonts/open-sans-v27-latin-ext_latin-300.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 300;
+  font-family: 'Open Sans';
+  font-style: italic;
+  src:
+    local('Open Sans Light Italic'),
+    local('OpenSans-LightItalic'),
+    url('../fonts/open-sans-v27-latin-ext_latin-300italic.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 400;
+  font-family: 'Open Sans';
+  font-style: normal;
+  src:
+    local('Open Sans Regular'),
+    local('OpenSans-Regular'),
+    url('../fonts/open-sans-v27-latin-ext_latin-regular.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 400;
+  font-family: 'Open Sans';
+  font-style: italic;
+  src:
+    local('Open Sans Italic'),
+    local('OpenSans-Italic'),
+    url('../fonts/open-sans-v27-latin-ext_latin-italic.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 600;
+  font-family: 'Open Sans';
+  font-style: normal;
+  src:
+    local('Open Sans SemiBold'),
+    local('OpenSans-SemiBold'),
+    url('../fonts/open-sans-v27-latin-ext_latin-600.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 600;
+  font-family: 'Open Sans';
+  font-style: italic;
+  src:
+    local('Open Sans SemiBold Italic'),
+    local('OpenSans-SemiBoldItalic'),
+    url('../fonts/open-sans-v27-latin-ext_latin-600italic.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 700;
+  font-family: 'Open Sans';
+  font-style: normal;
+  src:
+    local('Open Sans Bold'),
+    local('OpenSans-Bold'),
+    url('../fonts/open-sans-v27-latin-ext_latin-700.woff') format('woff');
+}
+
+@font-face {
+  font-weight: 700;
+  font-family: 'Open Sans';
+  font-style: italic;
+  src:
+    local('Open Sans Bold Italic'),
+    local('OpenSans-BoldItalic'),
+    url('../fonts/open-sans-v27-latin-ext_latin-700italic.woff') format('woff');
+}
+
+@keyframes loading {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes highlight {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.2);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+html,
+body {
+  font-size: 16px;
+  font-family: var(
+    --font-family-ui,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    'Noto Sans CJK SC',
+    sans-serif
+  );
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mu-highlight {
+  display: inline-block;
+  height: 1.3em;
+  padding: 0 2px;
+  color: var(--editor-color-80);
+  line-height: 1.3em;
+  background: var(--search-current-match-background);
+  border-radius: var(--radius-sm, 4px);
+  animation-name: highlight;
+  animation-duration: 0.25s;
+}
+
+*:not(.mu-hide)::selection {
+  padding: 0 0.2em;
+  color: var(--editor-color);
+  background: var(--selection-color);
+  border-radius: 2px;
+}
+
+.mu-selection {
+  padding: 0 0.2em;
+  color: var(--editor-color);
+  background: var(--search-match-background);
+  border-radius: var(--radius-sm, 4px);
+}
+
+.mu-hide::selection {
+  color: transparent;
+  background: none;
+}
+
+#mu-dragover-ghost {
+  position: absolute;
+  height: 3px;
+  background: var(--highlight-color);
+}

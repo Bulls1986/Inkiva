@@ -801,10 +801,9 @@ import {
 import type { LatexCommandEntry } from '@shared/math/latexCommands'
 import type { MarkdownLinkCandidate } from '@shared/types/documentIntelligence'
 
-// Importing the engine entrypoint auto-injects its editor CSS (the muya.ts
-// module imports its stylesheets at load time). Inkiva owns the application
-// appearance layer; the engine remains responsible for editor primitives.
-import '@muyajs/core'
+// Desktop owns bundled Open Sans fonts and base editor styles in
+// `src/renderer/src/assets/styles/editorBase.css`; the fallback engine named
+// imports above remain until legacy retirement is approved.
 import { Close as CloseIcon } from '@element-plus/icons-vue'
 
 // Element Plus dialog-suite components are resolved at runtime through
