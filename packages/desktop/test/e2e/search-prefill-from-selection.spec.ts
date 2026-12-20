@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchWithMarkdown, sendIpcToRenderer, focusEditor } from './helpers'
+import { KERNEL_SELECTORS } from './kernelSelectors'
 
 // Regression: selecting a word and opening the find bar (Cmd+F) must prefill
 // the find input with the selection and run the search. The migration to
@@ -25,8 +26,8 @@ test.describe('Find bar prefill from selection', () => {
   })
 
   test('double-click word prefills the find input and counts matches', async() => {
-    const point = await page.evaluate(() => {
-      const paras = Array.from(document.querySelectorAll('.mu-paragraph'))
+    const point = await page.evaluate((selector) => {
+      const paras = Array.from(document.querySelectorAll(selector))
       for (const para of paras) {
         const walker = document.createTreeWalker(para, NodeFilter.SHOW_TEXT)
         while (walker.nextNode()) {
@@ -42,7 +43,7 @@ test.describe('Find bar prefill from selection', () => {
         }
       }
       return null
-    })
+    }, KERNEL_SELECTORS.paragraph)
     if (!point) throw new Error('could not locate the word "fox" in the editor')
 
     await page.mouse.dblclick(point.x, point.y)

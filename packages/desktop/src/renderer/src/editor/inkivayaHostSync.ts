@@ -1,3 +1,4 @@
+import type { IFileHistoryLike } from '../components/editorWithTabs/syntheticHistory'
 import type { ListItem } from '../util/listToTree'
 import type { EditorHostPort, EditorTocItem } from './EditorHostPort'
 
@@ -22,6 +23,7 @@ export interface InkivayaContentChangeEvent {
   readonly id: string
   readonly markdown: string
   readonly wordCount: WordCountSummary
+  readonly history?: IFileHistoryLike
   readonly toc?: StoreTocItem[]
   readonly preserveTrailingNewlines: true
 }
@@ -32,6 +34,7 @@ export interface BindInkivayaHostOptions {
   readonly onContentChange: (payload: InkivayaContentChangeEvent) => void
   readonly onUpdateToc: (toc: StoreTocItem[], force: boolean) => void
   readonly computeWordCount: (markdown: string) => WordCountSummary
+  readonly buildHistory?: (id: string, markdown: string) => IFileHistoryLike
   readonly debounceMs?: number
 }
 
@@ -65,6 +68,7 @@ export function bindInkivayaHostToStore(options: BindInkivayaHostOptions): Inkiv
     onContentChange,
     onUpdateToc,
     computeWordCount,
+    buildHistory,
     debounceMs = DEFAULT_CONTENT_CHANGE_DEBOUNCE_MS
   } = options
 
@@ -100,20 +104,15 @@ export function bindInkivayaHostToStore(options: BindInkivayaHostOptions): Inkiv
       snapshot.release()
     }
     const wordCount = computeWordCount(markdown)
-    const payload: InkivayaContentChangeEvent = hasOutlineStream
-      ? {
-        id,
-        markdown,
-        wordCount,
-        preserveTrailingNewlines: true
-      }
-      : {
-        id,
-        markdown,
-        wordCount,
-        toc: toStoreTocItems(host.getTOC()),
-        preserveTrailingNewlines: true
-      }
+    const history = buildHistory ? buildHistory(id, markdown) : undefined
+    const payload: InkivayaContentChangeEvent = {
+      id,
+      markdown,
+      wordCount,
+      ...(history ? { history } : {}),
+      ...(hasOutlineStream ? {} : { toc: toStoreTocItems(host.getTOC()) }),
+      preserveTrailingNewlines: true
+    }
     onContentChange(payload)
   }
 

@@ -13,6 +13,7 @@ import {
   getMessageBoxCalls,
   sendIpcToRenderer
 } from './helpers'
+import { isInkivayaActive, KERNEL_SELECTORS } from './kernelSelectors'
 
 const CORPUS_DIR = path.resolve(
   __dirname,
@@ -231,20 +232,29 @@ test.describe('BL-018 Stage A Fidelity Gates (real Electron)', () => {
       expect(await isDirty(page)).toBe(false)
 
       // Edit only the first paragraph line and save
-      const placed = await page.evaluate(() => {
-        const paras = Array.from(document.querySelectorAll('.editor-component p.mu-paragraph span.mu-paragraph-content'))
-        const target = paras.find((el) => (el.textContent ?? '').includes('First paragraph line.')) as HTMLElement | undefined
-        if (!target) return false
-        const range = document.createRange()
-        range.selectNodeContents(target)
-        range.collapse(false)
-        const sel = window.getSelection()
-        sel?.removeAllRanges()
-        sel?.addRange(range)
-        document.dispatchEvent(new Event('selectionchange'))
-        return true
-      })
-      expect(placed).toBe(true)
+      if (await isInkivayaActive(page)) {
+        const targetPara = page
+          .locator(`.editor-component :is(${KERNEL_SELECTORS.paragraphText})`)
+          .filter({ hasText: 'First paragraph line.' })
+          .first()
+        await targetPara.click()
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
+      } else {
+        const placed = await page.evaluate(() => {
+          const paras = Array.from(document.querySelectorAll('.editor-component p.mu-paragraph span.mu-paragraph-content'))
+          const target = paras.find((el) => (el.textContent ?? '').includes('First paragraph line.')) as HTMLElement | undefined
+          if (!target) return false
+          const range = document.createRange()
+          range.selectNodeContents(target)
+          range.collapse(false)
+          const sel = window.getSelection()
+          sel?.removeAllRanges()
+          sel?.addRange(range)
+          document.dispatchEvent(new Event('selectionchange'))
+          return true
+        })
+        expect(placed).toBe(true)
+      }
       await page.keyboard.type(' Updated.', { delay: 0 })
       await expect.poll(() => isDirty(page), { timeout: 5000 }).toBe(true)
       await saveAndWaitClean(app, page)

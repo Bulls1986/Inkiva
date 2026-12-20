@@ -2175,6 +2175,7 @@ const applyInkivayaTypographyVars = (el: HTMLElement | null): void => {
   el.style.setProperty('--mu-font-size', `${fontSize.value}px`)
   el.style.setProperty('--mu-line-height', String(lineHeight.value))
   el.style.setProperty('--mu-paragraph-spacing', `${paragraphSpacing.value}em`)
+  el.style.fontFamily = resolveEditorFont(editorFontFamily.value)
 }
 watch(tabs, (nextTabs) => {
   if (inkivayaColdTabs.size === 0) return
@@ -3059,8 +3060,11 @@ watch(paragraphSpacing, (value, oldValue) => {
 })
 
 watch(editorFontFamily, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
+  if (value === oldValue) return
+  if (editor.value) {
     editor.value.setOptions({ editorFontFamily: resolveEditorFont(value) })
+  } else if (editorHostPort.value && editorRef.value) {
+    editorRef.value.style.fontFamily = resolveEditorFont(value)
   }
 })
 
@@ -6578,7 +6582,9 @@ const handleFileChange = (payload: unknown) => {
           inkivayaColdTabs.delete(id)
           savedHandle.dispose()
         }
-        host.attachTab(id, typeof newMarkdown === 'string' ? newMarkdown : '')
+        const nextMd = typeof newMarkdown === 'string' ? newMarkdown : ''
+        resetSyntheticHistory(id, nextMd)
+        host.attachTab(id, nextMd)
       }
       activeInkivayaTabId = id
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
@@ -6590,10 +6596,15 @@ const handleFileChange = (payload: unknown) => {
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
       runHostSetContent(host, null, newMarkdown)
       if (id) {
+        if (isReload || isBatchReplace) {
+          resetSyntheticHistory(id, newMarkdown)
+        }
+        const revision = editorRuntime.currentRevision(id)
         editorStore.LISTEN_FOR_CONTENT_CHANGE({
           id,
-          revision: editorRuntime.currentRevision(id),
+          revision,
           markdown: newMarkdown,
+          history: makeSyntheticHistory(id, newMarkdown, revision),
           preserveTrailingNewlines: true
         })
       }
@@ -7257,6 +7268,9 @@ onMounted(() => {
         editorStore.SEARCH({ matches: [], index: -1, value: selected })
       }
     })
+    if (activeInkivayaTabId) {
+      resetSyntheticHistory(activeInkivayaTabId, String(options.markdown ?? ''))
+    }
     inkivayaHostSync?.dispose()
     inkivayaHostSync = bindInkivayaHostToStore({
       host,
@@ -7269,7 +7283,9 @@ onMounted(() => {
         editorStore.UPDATE_TOC(toc, force)
       },
       computeWordCount: (markdown) =>
-        muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
+        muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value }),
+      buildHistory: (id, markdown) =>
+        makeSyntheticHistory(id, markdown, editorRuntime.currentRevision(id))
     })
     const mountSeq = ++liveTabBridgeMountSeq
     liveTabBridgeConsumer?.dispose()
@@ -7347,6 +7363,7 @@ onMounted(() => {
     }
     markEditorCommandContextReady(currentFile.value?.id)
     focusFreshEditor(currentFile.value?.id)
+    scheduleEditorMilestones(performanceDocumentId, true)
     return
   }
 
