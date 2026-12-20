@@ -1,13 +1,11 @@
-// Desktop-side styled-HTML export wrapper for the @muyajs/core engine.
+// Desktop-side styled-HTML export wrapper for the headless Markdown renderer.
 //
-// The new engine (`@muyajs/core`) exposes `MarkdownToHtml(md, muya).generate()`
-// which produces a full standalone HTML document (markdown rendered, diagrams
-// rasterised, github-markdown-css + katex + prism linked, plus the engine
-// export stylesheet). It has NO equivalent of the legacy muyajs
-// `exportStyledHTML`, which additionally injected a table-of-contents at the
-// `[TOC]` marker and wrapped the article in a header/footer page table for PDF
-// / print. This helper reproduces that desktop-specific behaviour on top of the
-// engine output so the export result stays equivalent to the legacy engine.
+// The headless export port exposes `renderStandaloneDocument(md, opts)` which
+// produces a full standalone HTML document (markdown rendered, diagrams
+// rasterised, github-markdown-css + katex + prism linked, plus the export
+// stylesheet). This helper reproduces the desktop-specific behaviour on top of
+// that output: injecting a table-of-contents at the `[TOC]` marker and
+// rewriting relative local image/link URLs to absolute `file://` URLs.
 
 import { getHeadlessMarkdownRenderer } from './headlessMarkdownRenderer'
 import { resolveLocalImageSrc } from './resolveImageSrc'
@@ -72,13 +70,13 @@ const rewriteAnchorHrefs = (html: string, baseDir?: string): string =>
   })
 
 /**
- * Build a styled, standalone HTML document equivalent to legacy muyajs
- * `exportStyledHTML`. Renders markdown through the new engine and injects the TOC
- * at the `[TOC]` marker, emitting a clean `<article class="markdown-body">`
+ * Build a styled, standalone HTML document. Renders markdown through the
+ * headless export port, rewrites relative assets/links, and injects the TOC at
+ * the `[TOC]` marker, emitting a clean `<article class="markdown-body">`
  * without table wrappers so `@page` margin boxes and `.mu-page-break` rules work cleanly.
  */
 export const exportStyledHTML = async(
-  muya: unknown,
+  engineContext: unknown,
   markdown: string,
   options: ExportStyledHtmlOptions = {}
 ): Promise<string> => {
@@ -94,7 +92,7 @@ export const exportStyledHTML = async(
     extraCss,
     dir,
     forceOpenCallouts: Boolean(printOptimization),
-    engineContext: muya
+    engineContext
   })
 
   const articleMatch = /<article class="markdown-body">([\s\S]*)<\/article>/.exec(fullDoc)
