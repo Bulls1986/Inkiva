@@ -63,7 +63,20 @@ test('MCP request handler supports initialize, tools/list, and all 5 read-only t
     const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools
     assert.deepEqual(
       tools.map((t) => t.name),
-      ['list_docs', 'get_outline', 'read_section', 'search_docs', 'build_context_bundle']
+      [
+        'list_docs',
+        'get_outline',
+        'read_section',
+        'search_docs',
+        'build_context_bundle',
+        'replace_section',
+        'insert_after_heading',
+        'patch_block',
+        'insert_blocks',
+        'delete_block',
+        'list_proposals',
+        'resolve_proposal'
+      ]
     )
 
     const callTool = async(id: number, name: string, args: Record<string, unknown>) => {

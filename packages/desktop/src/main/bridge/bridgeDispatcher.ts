@@ -1,0 +1,351 @@
+import { readFile, stat } from 'node:fs/promises'
+import {
+  AI_BRIDGE_PROTOCOL_VERSION,
+  AI_STREAM_IDLE_GC_MS,
+  AI_STREAM_MAX_CONCURRENT_PER_DOC,
+  IdempotencyCache,
+  PieceBTree,
+  TransactionHistory,
+  computeDocFingerprint,
+  executeStructuredWrite,
+  getOutlineFromMarkdown,
+  readSectionFromMarkdown,
+  sha256Digest,
+  type BridgeRequestDispatcher,
+  type GetOutlineResponse,
+  type ReadSectionInput,
+  type ReadSectionResponse,
+  type StagedProposalSummary,
+  type StreamAbortParams,
+  type StreamChunkParams,
+  type StreamFinishParams,
+  type StreamStartParams,
+  type StructuredWriteEnvelope,
+  type StructuredWriteResult
+} from '@inkiva/inkivaya/headless'
+import { atomicWriteFileWithMode } from './bridgeLock'
+import type { PerFileMutex } from './fileMutex'
+import type { StagingProposalStore } from './proposalStore'
+import { BridgeScopeError, type BridgeWorkspaceScope } from './workspaceScope'
+
+export interface LiveTabRouter {
+  hasLiveTab(fileReal: string): boolean
+  getOutline(fileReal: string, relativePath: string): Promise<GetOutlineResponse>
+  readSection(fileReal: string, input: ReadSectionInput): Promise<ReadSectionResponse>
+  executeWrite(fileReal: string, envelope: StructuredWriteEnvelope): Promise<StructuredWriteResult>
+  streamStart?(fileReal: string, params: StreamStartParams): Promise<void>
+  streamChunk?(fileReal: string, params: StreamChunkParams): Promise<void>
+  streamFinish?(fileReal: string, params: StreamFinishParams): Promise<StructuredWriteResult>
+  streamAbort?(fileReal: string, params: StreamAbortParams): Promise<void>
+}
+
+export interface DualStateDispatcherOptions {
+  readonly workspaceScope: BridgeWorkspaceScope
+  readonly fileMutex: PerFileMutex
+  readonly proposals: StagingProposalStore
+  readonly liveTabRouter?: LiveTabRouter
+  readonly idempotencyCache?: IdempotencyCache
+  readonly streamIdleGcMs?: number
+}
+
+interface StreamSessionState {
+  readonly params: StreamStartParams
+  readonly fileReal: string
+  lastSeq: number
+  text: string
+  timer: ReturnType<typeof setTimeout>
+}
+
+const EMPTY_DIGEST = sha256Digest('')
+
+function makeRejectedResult(
+  envelope: StructuredWriteEnvelope,
+  code: NonNullable<StructuredWriteResult['error']>['code'],
+  message: string,
+  docRevision = 0,
+  docFingerprint = EMPTY_DIGEST
+): StructuredWriteResult {
+  return {
+    requestId: envelope.requestId,
+    status: 'rejected',
+    docPath: envelope.docPath,
+    docRevision,
+    docFingerprint,
+    error: { code, message }
+  }
+}
+
+export function createDualStateDispatcher(
+  options: DualStateDispatcherOptions
+): BridgeRequestDispatcher {
+  const { workspaceScope, fileMutex, proposals, liveTabRouter } = options
+  const idempotencyCache = options.idempotencyCache ?? new IdempotencyCache()
+  const streamIdleGcMs = options.streamIdleGcMs ?? AI_STREAM_IDLE_GC_MS
+  const streams = new Map<string, StreamSessionState>()
+
+  const dropStream = (sessionId: string): StreamSessionState | undefined => {
+    const existing = streams.get(sessionId)
+    if (!existing) return undefined
+    clearTimeout(existing.timer)
+    streams.delete(sessionId)
+    return existing
+  }
+
+  const refreshStreamTimer = (session: StreamSessionState): void => {
+    clearTimeout(session.timer)
+    session.timer = setTimeout(() => {
+      const removed = dropStream(session.params.streamSessionId)
+      if (removed && liveTabRouter?.streamAbort) {
+        void liveTabRouter.streamAbort(removed.fileReal, {
+          streamSessionId: removed.params.streamSessionId,
+          reason: 'idle_timeout'
+        })
+      }
+    }, streamIdleGcMs)
+    session.timer.unref?.()
+  }
+
+  const executeColdWrite = async(
+    fileReal: string,
+    relativePath: string,
+    envelope: StructuredWriteEnvelope
+  ): Promise<StructuredWriteResult> => {
+    const original = await readFile(fileReal, 'utf8')
+    const tree = PieceBTree.fromText(original)
+    const history = new TransactionHistory()
+    const normalizedEnvelope: StructuredWriteEnvelope = {
+      ...envelope,
+      docPath: relativePath
+    }
+
+    const result = executeStructuredWrite(normalizedEnvelope, {
+      tree,
+      history,
+      docRevision: 0,
+      idempotencyCache,
+      onStage: (meta) => {
+        const record = proposals.stage(meta)
+        return { proposalId: record.proposalId }
+      }
+    })
+
+    if (result.status === 'applied') {
+      const nextText = tree.toText()
+      const fileMode = (await stat(fileReal)).mode & 0o777
+      await atomicWriteFileWithMode(fileReal, nextText, fileMode)
+      return {
+        ...result,
+        docRevision: 0,
+        docFingerprint: computeDocFingerprint(nextText)
+      }
+    }
+
+    return result
+  }
+
+  const executeResolveProposal = async(
+    fileReal: string,
+    relativePath: string,
+    envelope: StructuredWriteEnvelope
+  ): Promise<StructuredWriteResult> => {
+    if (envelope.op.kind !== 'resolve_proposal') {
+      return makeRejectedResult(envelope, 'INVALID_ENVELOPE', 'Expected resolve_proposal operation')
+    }
+    const { proposalId, decision } = envelope.op
+    if (decision === 'accept' && envelope.actor.kind !== 'human-ui') {
+      return makeRejectedResult(
+        envelope,
+        'FORBIDDEN_ACTOR',
+        'resolve_proposal(accept) requires actor.kind === "human-ui"'
+      )
+    }
+    const record = proposals.get(proposalId)
+    if (!record) {
+      return makeRejectedResult(envelope, 'PROPOSAL_NOT_FOUND', `Proposal not found: ${proposalId}`)
+    }
+    if (record.docPath !== relativePath) {
+      return makeRejectedResult(
+        envelope,
+        'PROPOSAL_NOT_FOUND',
+        `Proposal ${proposalId} does not belong to document: ${relativePath}`
+      )
+    }
+    if (!proposals.canResolve(record, envelope.actor, decision)) {
+      return makeRejectedResult(
+        envelope,
+        'FORBIDDEN_ACTOR',
+        `Actor "${envelope.actor.kind}:${envelope.actor.id}" cannot ${decision} proposal ${proposalId}`
+      )
+    }
+    if (record.status !== 'pending') {
+      return makeRejectedResult(
+        envelope,
+        'PROPOSAL_STALE',
+        `Proposal ${proposalId} is already ${record.status}`
+      )
+    }
+
+    if (decision === 'reject' || decision === 'withdraw') {
+      const nextStatus = decision === 'reject' ? 'rejected' : 'withdrawn'
+      proposals.updateStatus(proposalId, nextStatus)
+      const currentMd = await readFile(fileReal, 'utf8').catch(() => '')
+      return {
+        requestId: envelope.requestId,
+        status: 'rejected',
+        docPath: relativePath,
+        docRevision: 0,
+        docFingerprint: computeDocFingerprint(currentMd),
+        proposalId
+      }
+    }
+
+    // human-ui accept: replay the staged write envelope against live or cold disk
+    const replayEnvelope: StructuredWriteEnvelope = {
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: `${envelope.requestId}:accept:${proposalId}`,
+      docPath: relativePath,
+      actor: envelope.actor,
+      mode: 'apply',
+      baseDocRevision: record.baseDocRevision,
+      baseDocFingerprint: record.baseDocFingerprint,
+      op: record.op
+    }
+    const applyResult = liveTabRouter?.hasLiveTab(fileReal)
+      ? await liveTabRouter.executeWrite(fileReal, replayEnvelope)
+      : await executeColdWrite(fileReal, relativePath, replayEnvelope)
+
+    proposals.updateStatus(proposalId, applyResult.status === 'applied' ? 'accepted' : 'stale')
+    return {
+      ...applyResult,
+      requestId: envelope.requestId,
+      proposalId
+    }
+  }
+
+  return {
+    async getOutline(input: { readonly path: string }): Promise<GetOutlineResponse> {
+      const resolved = await workspaceScope.resolveInScope(input.path)
+      if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
+        return liveTabRouter.getOutline(resolved.fileReal, resolved.relativePath)
+      }
+      const markdown = await readFile(resolved.fileReal, 'utf8')
+      return getOutlineFromMarkdown({
+        path: resolved.relativePath,
+        markdown,
+        source: 'disk-cold',
+        docRevision: 0
+      })
+    },
+
+    async readSection(input: ReadSectionInput): Promise<ReadSectionResponse> {
+      const resolved = await workspaceScope.resolveInScope(input.path)
+      if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
+        return liveTabRouter.readSection(resolved.fileReal, { ...input, path: resolved.relativePath })
+      }
+      const markdown = await readFile(resolved.fileReal, 'utf8')
+      return readSectionFromMarkdown({
+        ...input,
+        path: resolved.relativePath,
+        markdown,
+        source: 'disk-cold',
+        docRevision: 0
+      })
+    },
+
+    async executeWrite(envelope: StructuredWriteEnvelope): Promise<StructuredWriteResult> {
+      let resolved: { fileReal: string; relativePath: string }
+      try {
+        resolved = await workspaceScope.resolveInScope(envelope.docPath)
+      } catch (err) {
+        if (err instanceof BridgeScopeError) {
+          return makeRejectedResult(envelope, 'PATH_OUT_OF_SCOPE', err.message)
+        }
+        throw err
+      }
+
+      return fileMutex.run(resolved.fileReal, async() => {
+        if (envelope.op.kind === 'resolve_proposal') {
+          return executeResolveProposal(resolved.fileReal, resolved.relativePath, envelope)
+        }
+
+        if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
+          return liveTabRouter.executeWrite(resolved.fileReal, {
+            ...envelope,
+            docPath: resolved.relativePath
+          })
+        }
+
+        return executeColdWrite(resolved.fileReal, resolved.relativePath, envelope)
+      })
+    },
+
+    async listProposals(input: { readonly path?: string }): Promise<readonly StagedProposalSummary[]> {
+      if (!input.path) {
+        return proposals.list()
+      }
+      const resolved = await workspaceScope.resolveInScope(input.path)
+      return proposals.list(resolved.relativePath)
+    },
+
+    async streamStart(params: StreamStartParams): Promise<void> {
+      const resolved = await workspaceScope.resolveInScope(params.docPath)
+      let activeForDoc = 0
+      for (const s of streams.values()) {
+        if (s.fileReal === resolved.fileReal) activeForDoc++
+      }
+      if (activeForDoc >= AI_STREAM_MAX_CONCURRENT_PER_DOC) {
+        throw new Error(`QUEUE_FULL: Max concurrent streams (${AI_STREAM_MAX_CONCURRENT_PER_DOC}) reached for ${resolved.relativePath}`)
+      }
+      const timer = setTimeout(() => {
+        dropStream(params.streamSessionId)
+      }, streamIdleGcMs)
+      timer.unref?.()
+      const session: StreamSessionState = {
+        params: { ...params, docPath: resolved.relativePath },
+        fileReal: resolved.fileReal,
+        lastSeq: -1,
+        text: '',
+        timer
+      }
+      streams.set(params.streamSessionId, session)
+      if (liveTabRouter?.streamStart && liveTabRouter.hasLiveTab(resolved.fileReal)) {
+        await liveTabRouter.streamStart(resolved.fileReal, session.params)
+      }
+    },
+
+    async streamChunk(params: StreamChunkParams): Promise<void> {
+      const session = streams.get(params.streamSessionId)
+      if (!session) {
+        throw new Error(`Unknown stream session: ${params.streamSessionId}`)
+      }
+      if (params.seq <= session.lastSeq) {
+        return
+      }
+      session.lastSeq = params.seq
+      session.text += params.deltaText
+      refreshStreamTimer(session)
+      if (liveTabRouter?.streamChunk && liveTabRouter.hasLiveTab(session.fileReal)) {
+        await liveTabRouter.streamChunk(session.fileReal, params)
+      }
+    },
+
+    async streamFinish(params: StreamFinishParams): Promise<StructuredWriteResult> {
+      const session = dropStream(params.streamSessionId)
+      if (session && liveTabRouter?.streamFinish && liveTabRouter.hasLiveTab(session.fileReal)) {
+        return liveTabRouter.streamFinish(session.fileReal, params)
+      }
+      return this.executeWrite({
+        ...params.envelope,
+        mode: params.mode,
+        streamSessionId: params.streamSessionId
+      })
+    },
+
+    async streamAbort(params: StreamAbortParams): Promise<void> {
+      const session = dropStream(params.streamSessionId)
+      if (session && liveTabRouter?.streamAbort && liveTabRouter.hasLiveTab(session.fileReal)) {
+        await liveTabRouter.streamAbort(session.fileReal, params)
+      }
+    }
+  }
+}
