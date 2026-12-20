@@ -1,23 +1,27 @@
 import { expect, test } from '@playwright/test'
 import { launchWithMarkdown, setUserPreferences } from './helpers'
+import { KERNEL_SELECTORS } from './kernelSelectors'
 
 test.describe('writing-area personalization', () => {
   test('paragraph spacing changes through a root CSS variable without replacing blocks', async() => {
     const { app, page } = await launchWithMarkdown('First paragraph.\n\nSecond paragraph.\n')
 
     try {
-      const result = await page.evaluate(() => {
-        const root = document.querySelector('.mu-editor') as HTMLElement | null
-        const paragraph = root?.querySelector('.mu-paragraph') ?? null
-        if (!root || !paragraph) return null
+      const result = await page.evaluate(
+        ({ containerSel, paragraphSel }) => {
+          const root = document.querySelector(containerSel) as HTMLElement | null
+          const paragraph = root?.querySelector(paragraphSel) ?? null
+          if (!root || !paragraph) return null
 
-        root.style.setProperty('--mu-paragraph-spacing', '1.2em')
-        return {
-          paragraphText: paragraph.textContent,
-          sameParagraph: paragraph === root.querySelector('.mu-paragraph'),
-          spacing: getComputedStyle(paragraph).marginBlockStart
-        }
-      })
+          root.style.setProperty('--mu-paragraph-spacing', '1.2em')
+          return {
+            paragraphText: paragraph.textContent,
+            sameParagraph: paragraph === root.querySelector(paragraphSel),
+            spacing: getComputedStyle(paragraph).marginBlockStart
+          }
+        },
+        { containerSel: KERNEL_SELECTORS.container, paragraphSel: KERNEL_SELECTORS.paragraph }
+      )
 
       expect(result).not.toBeNull()
       expect(result?.paragraphText).toContain('First paragraph.')
@@ -35,7 +39,7 @@ test.describe('writing-area personalization', () => {
     const { app, page } = await launchWithMarkdown('# Width\n\nKeep this paragraph stable.\n')
 
     try {
-      const paragraph = page.locator('.mu-paragraph').first()
+      const paragraph = page.locator(KERNEL_SELECTORS.paragraph).first()
       await paragraph.evaluate((element) => {
         element.setAttribute('data-width-test-marker', 'true')
       })
