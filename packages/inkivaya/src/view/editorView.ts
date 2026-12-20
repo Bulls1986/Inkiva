@@ -805,7 +805,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           tab.preedit = null
           this._highlightLayer.clear('inkivaya-ime-preedit')
           this.applyGlobalTextEdit(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
-            isolate: true,
+            ...(ev.isCompositionCommit ? { isolate: true } : {}),
             nextCaretGlobalUtf16: ev.nextCaretUtf16
           })
         },
