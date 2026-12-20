@@ -158,4 +158,6 @@ export interface EditorHostPort {
   createParagraph?(): boolean
   deleteParagraph?(): boolean
   syncSearchMatchBlocks?(matches: ReadonlyArray<{ start: number; end: number }>): void
+  unlinkAtText?(label: string, href: string): boolean
+  renumberNumericFootnotes?(): boolean
 }

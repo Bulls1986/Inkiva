@@ -283,7 +283,9 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
         .poll(() => page.locator('sup#noteref-1.mu-inline-footnote-identifier').count())
         .toBeGreaterThan(0)
       await expect(page.locator('sup#noteref-rfc-2119.mu-inline-footnote-identifier')).toBeVisible()
-      await expect(page.locator('.mu-container')).toContainText('Keep [^9] inside code')
+      const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+      const rootSel = isInkivaya ? '[data-inkiva-kernel="inkivaya"]' : '.mu-container'
+      await expect(page.locator(rootSel)).toContainText('Keep [^9] inside code')
 
       // Single-step Undo restores original [^9] & [^2]
       await clickMenuById(app, 'editUndoMenuItem').catch(async() => {
