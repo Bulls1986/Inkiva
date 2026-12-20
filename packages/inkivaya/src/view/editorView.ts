@@ -6067,12 +6067,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private getContainerPaddingTop(): number {
     const container = this._container
     if (!container) return 0
+    if (typeof Element !== 'undefined' && !(container instanceof Element)) return 0
     const g = globalThis as {
       getComputedStyle?: (el: unknown) => { paddingTop?: string }
     }
     if (typeof g.getComputedStyle !== 'function') return 0
-    const parsed = Number.parseFloat(g.getComputedStyle(container).paddingTop ?? '0')
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+    try {
+      const parsed = Number.parseFloat(g.getComputedStyle(container).paddingTop ?? '0')
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+    } catch {
+      return 0
+    }
   }
 
   private getBlockOffset(index: number): number | null {

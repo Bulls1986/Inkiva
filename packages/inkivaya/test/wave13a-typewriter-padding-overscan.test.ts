@@ -89,6 +89,7 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
   const savedGetComputedStyle = g.getComputedStyle
   const savedDocument = g.document
   const savedGetSelection = g.getSelection
+  const savedElement = g.Element
 
   afterEach(() => {
     if (savedGetComputedStyle === undefined) delete g.getComputedStyle
@@ -97,6 +98,8 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
     else g.document = savedDocument
     if (savedGetSelection === undefined) delete g.getSelection
     else g.getSelection = savedGetSelection
+    if (savedElement === undefined) delete g.Element
+    else g.Element = savedElement
   })
 
   it('subtracts computed paddingTop when computing the visible block window so blocks just above viewport stay mounted', () => {
@@ -224,5 +227,50 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
     expect(currentFocusNode).not.toBeNull()
 
     editor.destroy()
+  })
+
+  it('returns 0 paddingTop safely when container is not a DOM Element or getComputedStyle throws TypeError', () => {
+    const { factory, createContainer } = createDomEnv()
+    const container = createContainer()
+    g.getComputedStyle = () => {
+      throw new TypeError("The provided value is not of type 'Element'.")
+    }
+
+    const lines = Array.from({ length: 40 }, (_, i) => `Paragraph line ${i}`)
+    const editor = new InkivayaEditor()
+    expect(() => {
+      editor.mount(container, lines.join('\n\n'), {
+        factory,
+        viewportHeight: 500,
+        overscanBlocks: 2
+      })
+    }).not.toThrow()
+
+    const targetIdx = 20
+    const offsetY = editor.surface.getBlockOffset(targetIdx) ?? 0
+    expect(editor.surface.revealBlock(targetIdx, { viewportOffset: 100 })).toBe(true)
+    expect(editor.scrollTop).toBe(Math.max(0, offsetY - 100))
+
+    editor.destroy()
+
+    // Also guard non-Element containers before calling getComputedStyle when Element is defined.
+    class FakeElement {}
+    let computedStyleCalls = 0
+    g.Element = FakeElement
+    g.getComputedStyle = () => {
+      computedStyleCalls += 1
+      return { paddingTop: '240px' }
+    }
+    const editor2 = new InkivayaEditor()
+    editor2.mount(container, lines.join('\n\n'), {
+      factory,
+      viewportHeight: 500,
+      overscanBlocks: 2
+    })
+    expect(editor2.surface.revealBlock(targetIdx, { viewportOffset: 100 })).toBe(true)
+    expect(editor2.scrollTop).toBe(Math.max(0, offsetY - 100))
+    expect(computedStyleCalls).toBe(0)
+
+    editor2.destroy()
   })
 })
