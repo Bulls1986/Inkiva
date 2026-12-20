@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   PieceBTree,
   BlockIndexTree,
@@ -119,6 +119,63 @@ describe('M1-Stream A: Extended BlockKind / BlockFlag & incremental rescan', () 
     expect(tree.readSlice(target.byteEnd + insertBytes.byteLength, tree.byteLength)).toEqual(afterSliceBeforeEdit)
   })
 
+  it('keeps O(1) lazy gap and avoids _entryStates reallocation on consecutive 1-to-1 same-block edits', () => {
+    const lines: string[] = []
+    for (let i = 0; i < 2000; i++) {
+      lines.push(`第 ${i} 行稳定段落内容，用于验证 1-to-1 热路径延迟偏移。`)
+    }
+    const doc = lines.join('\n') + '\n'
+    const tree = PieceBTree.fromText(doc)
+    const scanner = new LazyBlockScanner()
+    scanner.scanInitialSync(tree, tree.byteLength + 1024)
+    expect(scanner.index.count).toBeGreaterThanOrEqual(2000)
+
+    const targetIdx = 1000
+    const initialBlock = scanner.index.getBlock(targetIdx)
+    const initialTail = scanner.index.getBlock(1999)
+    const flushSpy = vi.spyOn(scanner.index, 'flushGap')
+    const statesRefBefore = (scanner as unknown as { _entryStates: Uint32Array })._entryStates
+
+    let cursorByte = initialBlock.byteStart
+    const chBytes = new TextEncoder().encode('字')
+    const edits = 50
+    for (let e = 0; e < edits; e++) {
+      tree.replaceBytes(cursorByte, 0, chBytes)
+      const stats = scanner.rescanAfterEdit(tree, {
+        byteOffset: cursorByte,
+        deleteLength: 0,
+        insertBytes: chBytes
+      })
+      expect(stats.rescannedBlocks).toBe(1)
+      expect(stats.convergedEarly).toBe(true)
+      cursorByte += chBytes.byteLength
+    }
+
+    // Must never flush tail gap or reallocate _entryStates during consecutive 1-to-1 same-block edits
+    expect(flushSpy).not.toHaveBeenCalled()
+    expect((scanner as unknown as { _entryStates: Uint32Array })._entryStates).toBe(statesRefBefore)
+
+    // Effective tail offsets remain exact through the lazy gap
+    const tailAfter = scanner.index.getBlock(1999)
+    expect(tailAfter.byteStart).toBe(initialTail.byteStart + edits * chBytes.byteLength)
+    expect(tailAfter.utf16Start).toBe(initialTail.utf16Start + edits)
+
+    // Switching to another block flushes once and preserves exact offsets
+    const otherBlock = scanner.index.getBlock(100)
+    tree.replaceBytes(otherBlock.byteStart, 0, chBytes)
+    const otherStats = scanner.rescanAfterEdit(tree, {
+      byteOffset: otherBlock.byteStart,
+      deleteLength: 0,
+      insertBytes: chBytes
+    })
+    expect(otherStats.rescannedBlocks).toBe(1)
+    expect(otherStats.convergedEarly).toBe(true)
+    expect(flushSpy).toHaveBeenCalledTimes(1)
+    const tailFinal = scanner.index.getBlock(1999)
+    expect(tailFinal.byteStart).toBe(initialTail.byteStart + (edits + 1) * chBytes.byteLength)
+    expect(tailFinal.utf16Start).toBe(initialTail.utf16Start + edits + 1)
+  })
+
   it('collects LinkRefRegistry and FootnoteRegistry lazily without mutating source bytes', () => {
     const doc = [
       '请参考 [文档][doc] 与脚注[^a]。',
@@ -141,7 +198,7 @@ describe('M1-Stream A: Extended BlockKind / BlockFlag & incremental rescan', () 
 
 describe('M1-Stream A: Extended FlatTokens, BlockAuxTable, SlabPool, ActiveReveal', () => {
   it('supports extended inline token kinds, aux spans, slab reuse, and code line lexical highlighting', () => {
-    const text = '访问 <https://inkiva.net> 与 ~sub~ ^sup^ [^1] <kbd>Cmd</kbd> 行尾硬换行  \n下一行'
+    const text = '访问 <https://inkiva.net> 与 [Inkiva](https://inkiva.net "Docs") 以及 ~sub~ ^sup^ [^1] <kbd>Cmd</kbd> 行尾硬换行  \n下一行'
     const pool = new FlatTokenSlabPool(4)
     const buf = pool.acquire(1)
     const aux = createBlockAuxTable(8)
@@ -157,7 +214,10 @@ describe('M1-Stream A: Extended FlatTokens, BlockAuxTable, SlabPool, ActiveRevea
     expect(kinds).toContain(TokenKind.FootnoteRef)
     expect(kinds).toContain(TokenKind.HtmlInline)
     expect(kinds).toContain(TokenKind.HardBreak)
-    expect(aux.count).toBeGreaterThanOrEqual(0)
+    expect(kinds).toContain(TokenKind.Link)
+    expect(aux.count).toBe(1)
+    expect(text.slice(aux.spans[0], aux.spans[1])).toBe('https://inkiva.net')
+    expect(text.slice(aux.spans[2], aux.spans[3])).toBe('Docs')
 
     const bufAgain = pool.acquire(1)
     expect(bufAgain).toBe(buf)
@@ -171,6 +231,40 @@ describe('M1-Stream A: Extended FlatTokens, BlockAuxTable, SlabPool, ActiveRevea
     }
     expect(codeKinds).toContain(TokenKind.HighlightToken)
     expect(codeBuf.count).toBeGreaterThanOrEqual(4)
+  })
+
+  it('scans 4,000-char pathological unclosed *, _, `, ~~, and [ inputs linearly in < 2ms', () => {
+    const cases: Array<{ name: string; text: string }> = [
+      { name: 'unclosed ****', text: '**** '.repeat(800).slice(0, 4000) },
+      { name: 'unclosed ____', text: '____ '.repeat(800).slice(0, 4000) },
+      { name: 'unclosed ~~~', text: '~~~ '.repeat(1000).slice(0, 4000) },
+      {
+        name: 'unclosed distinct backtick runs',
+        text: (() => {
+          let s = ''
+          let k = 1
+          while (s.length + k + 1 <= 4000) {
+            s += '`'.repeat(k) + ' '
+            k++
+          }
+          return s.padEnd(4000, 'a')
+        })()
+      },
+      { name: 'unclosed [ with failed link dest', text: '[a'.repeat(1000) + '](' + 'x'.repeat(1998) }
+    ]
+
+    const buf = createFlatTokenBuffer(512)
+    // Warm up JIT once on a short string
+    scanInlineTokens('**warm** `up` [l](https://x.test)', buf)
+
+    for (const c of cases) {
+      expect(c.text.length).toBe(4000)
+      const t0 = performance.now()
+      scanInlineTokens(c.text, buf)
+      const dt = performance.now() - t0
+      expect(dt, `${c.name} took ${dt.toFixed(2)}ms`).toBeLessThan(2)
+      expect(buf.count).toBeGreaterThan(0)
+    }
   })
 
   it('flips TokenFlag.ActiveReveal in-place when cursor enters/leaves inline syntax scope', () => {

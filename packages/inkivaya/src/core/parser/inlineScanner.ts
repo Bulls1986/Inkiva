@@ -260,6 +260,104 @@ function scanInlineSlice(
   let i = start
   let textRunStart = start
 
+  // Monotonic per-slice sentinel caches guarantee strictly O(L) worst-case scanning
+  // on pathological unclosed *, _, ~~, `, $, and [ inputs without changing token semantics.
+  let closeStar1 = -2
+  let closeStar2 = -2
+  let closeUnderscore1 = -2
+  let closeUnderscore2 = -2
+  let closeTilde2 = -2
+  let cachedDollar = -2
+  let cachedCloseBracket = -2
+  let cachedCloseRef = -2
+  let lastFailedDestCloseBracket = -1
+  let backtickIndex: Map<number, number[]> | null = null
+  let backtickCursor: Map<number, number> | null = null
+  let missingBacktickMask = 0
+
+  const findNextCachedRun = (ch: number, runLen: number, from: number): number => {
+    if (ch === 0x2a) {
+      if (runLen === 2) {
+        if (closeStar2 === -1) return -1
+        if (closeStar2 === -2 || closeStar2 < from) {
+          closeStar2 = findClosingRun(text, 0x2a, 2, from, end)
+        }
+        return closeStar2
+      }
+      if (closeStar1 === -1) return -1
+      if (closeStar1 === -2 || closeStar1 < from) {
+        closeStar1 = findClosingRun(text, 0x2a, 1, from, end)
+      }
+      return closeStar1
+    }
+    if (ch === 0x5f) {
+      if (runLen === 2) {
+        if (closeUnderscore2 === -1) return -1
+        if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
+          closeUnderscore2 = findClosingRun(text, 0x5f, 2, from, end)
+        }
+        return closeUnderscore2
+      }
+      if (closeUnderscore1 === -1) return -1
+      if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
+        closeUnderscore1 = findClosingRun(text, 0x5f, 1, from, end)
+      }
+      return closeUnderscore1
+    }
+    if (closeTilde2 === -1) return -1
+    if (closeTilde2 === -2 || closeTilde2 < from) {
+      closeTilde2 = findClosingRun(text, 0x7e, 2, from, end)
+    }
+    return closeTilde2
+  }
+
+  const findNextBacktickRun = (runLen: number, from: number): number => {
+    if (backtickIndex !== null && backtickCursor !== null) {
+      const positions = backtickIndex.get(runLen)
+      if (!positions) return -1
+      let idx = backtickCursor.get(runLen) ?? 0
+      while (idx < positions.length && positions[idx] < from) idx++
+      backtickCursor.set(runLen, idx)
+      return idx < positions.length ? positions[idx] : -1
+    }
+    if (runLen < 32 && (missingBacktickMask & (1 << runLen)) !== 0) return -1
+
+    // Fast bounded probe for typical short code spans (avoids Map alloc on common inputs)
+    const probeEnd = Math.min(end, from + 64)
+    const quick = findClosingBacktickRun(text, runLen, from, probeEnd)
+    if (quick !== -1 && (quick + runLen >= end || text.charCodeAt(quick + runLen) !== 0x60)) {
+      return quick
+    }
+    if (probeEnd >= end) {
+      if (runLen < 32) missingBacktickMask |= 1 << runLen
+      return -1
+    }
+
+    // Build exact-run-length index once in O(end - from) on first long miss
+    const index = new Map<number, number[]>()
+    const cursor = new Map<number, number>()
+    let k = from
+    while (k < end) {
+      if (text.charCodeAt(k) === 0x60) {
+        let len = 1
+        while (k + len < end && text.charCodeAt(k + len) === 0x60) len++
+        let arr = index.get(len)
+        if (!arr) {
+          arr = []
+          index.set(len, arr)
+        }
+        arr.push(k)
+        k += len
+        continue
+      }
+      k++
+    }
+    backtickIndex = index
+    backtickCursor = cursor
+    const positions = index.get(runLen)
+    return positions && positions.length > 0 ? positions[0] : -1
+  }
+
   const flushText = (runEnd: number): void => {
     if (runEnd > textRunStart) {
       pushFlatToken(out, TokenKind.Text, TokenFlag.None, 0, textRunStart - baseOffset, runEnd - baseOffset, 0)
@@ -313,7 +411,7 @@ function scanInlineSlice(
     if (ch === 0x60) {
       let run = 1
       while (i + run < end && text.charCodeAt(i + run) === 0x60) run++
-      const close = findClosingBacktickRun(text, run, i + run, end)
+      const close = findNextBacktickRun(run, i + run)
       if (close !== -1) {
         flushText(i)
         pushFlatToken(
@@ -350,7 +448,7 @@ function scanInlineSlice(
       let run = 1
       while (i + run < end && text.charCodeAt(i + run) === ch) run++
       if (run >= 2) {
-        const close = findClosingRun(text, ch, 2, i + 2, end)
+        const close = findNextCachedRun(ch, 2, i + 2)
         if (close !== -1 && close > i + 2) {
           flushText(i)
           pushFlatToken(
@@ -377,7 +475,7 @@ function scanInlineSlice(
           continue
         }
       }
-      const close = findClosingRun(text, ch, 1, i + 1, end)
+      const close = findNextCachedRun(ch, 1, i + 1)
       if (close !== -1 && close > i + 1) {
         flushText(i)
         pushFlatToken(
@@ -410,7 +508,7 @@ function scanInlineSlice(
     // Strikethrough (~~...~~) or Subscript (~...~)
     if (ch === 0x7e) {
       if (i + 1 < end && text.charCodeAt(i + 1) === 0x7e) {
-        const close = findClosingRun(text, 0x7e, 2, i + 2, end)
+        const close = findNextCachedRun(0x7e, 2, i + 2)
         if (close !== -1 && close > i + 2) {
           flushText(i)
           pushFlatToken(
@@ -522,7 +620,10 @@ function scanInlineSlice(
 
     // Inline math: $...$
     if (ch === 0x24 && i + 1 < end && text.charCodeAt(i + 1) !== 0x20) {
-      const close = findNextByte(text, 0x24, i + 1, end)
+      if (cachedDollar !== -1 && (cachedDollar === -2 || cachedDollar < i + 1)) {
+        cachedDollar = findNextByte(text, 0x24, i + 1, end)
+      }
+      const close = cachedDollar
       if (close !== -1 && close > i + 1 && text.charCodeAt(close - 1) !== 0x20) {
         flushText(i)
         pushFlatToken(
@@ -579,11 +680,19 @@ function scanInlineSlice(
         }
       }
 
-      const closeBracket = findNextByte(text, 0x5d, openBracket + 1, end)
+      if (cachedCloseBracket !== -1 && (cachedCloseBracket === -2 || cachedCloseBracket < openBracket + 1)) {
+        cachedCloseBracket = findNextByte(text, 0x5d, openBracket + 1, end)
+      }
+      const closeBracket = cachedCloseBracket
       if (closeBracket !== -1) {
         if (closeBracket + 1 < end && text.charCodeAt(closeBracket + 1) === 0x28) {
-          const dest = parseLinkDestBounds(text, closeBracket + 2, end)
-          if (dest) {
+          const dest =
+            closeBracket === lastFailedDestCloseBracket
+              ? null
+              : parseLinkDestBounds(text, closeBracket + 2, end)
+          if (!dest) {
+            lastFailedDestCloseBracket = closeBracket
+          } else {
             const auxIdx = aux
               ? pushBlockAuxSpan(aux, dest.urlStart, dest.urlEnd, dest.titleStart, dest.titleEnd)
               : 0
@@ -626,7 +735,10 @@ function scanInlineSlice(
           let refEnd = closeBracket + 1
           let refLabel = text.slice(openBracket + 1, closeBracket)
           if (closeBracket + 1 < end && text.charCodeAt(closeBracket + 1) === 0x5b) {
-            const closeRef = findNextByte(text, 0x5d, closeBracket + 2, end)
+            if (cachedCloseRef !== -1 && (cachedCloseRef === -2 || cachedCloseRef < closeBracket + 2)) {
+              cachedCloseRef = findNextByte(text, 0x5d, closeBracket + 2, end)
+            }
+            const closeRef = cachedCloseRef
             if (closeRef !== -1) {
               if (closeRef > closeBracket + 2) {
                 refLabel = text.slice(closeBracket + 2, closeRef)

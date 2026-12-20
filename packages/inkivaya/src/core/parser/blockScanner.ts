@@ -789,7 +789,6 @@ export class LazyBlockScanner {
    * and stops as soon as the parser state converges with an untouched block boundary.
    */
   rescanAfterEdit(tree: PieceBTree, patch: RescanEditPatch): RescanStats {
-    this._index.flushGap()
     const docLen = tree.byteLength
     const oldLen = patch.deleteLength ?? patch.oldLength ?? 0
     const newLen = patch.insertBytes ? patch.insertBytes.byteLength : (patch.newLength ?? 0)
@@ -983,16 +982,21 @@ export class LazyBlockScanner {
     this._index.replaceRange(startIdx, deleteCount, replacements, tailByteDelta, tailUtf16Delta)
     const nextStateCount = this._stateCount - deleteCount + newEntryStates.length
     if (convergedEarly) {
-      const nextArr = new Uint32Array(Math.max(this._entryStates.length, nextStateCount))
-      nextArr.set(this._entryStates.subarray(0, startIdx), 0)
-      for (let i = 0; i < newEntryStates.length; i++) {
-        nextArr[startIdx + i] = newEntryStates[i]
+      if (deleteCount === newEntryStates.length) {
+        for (let i = 0; i < newEntryStates.length; i++) {
+          this._entryStates[startIdx + i] = newEntryStates[i]
+        }
+      } else {
+        this.ensureStateCapacity(nextStateCount)
+        const tailFrom = startIdx + deleteCount
+        const tailDest = startIdx + newEntryStates.length
+        if (tailFrom < this._stateCount) {
+          this._entryStates.copyWithin(tailDest, tailFrom, this._stateCount)
+        }
+        for (let i = 0; i < newEntryStates.length; i++) {
+          this._entryStates[startIdx + i] = newEntryStates[i]
+        }
       }
-      const tailFrom = startIdx + deleteCount
-      if (tailFrom < this._stateCount) {
-        nextArr.set(this._entryStates.subarray(tailFrom, this._stateCount), startIdx + newEntryStates.length)
-      }
-      this._entryStates = nextArr
       this._stateCount = nextStateCount
       this._cursorByte += byteDelta
       this._cursorUtf16 += tailUtf16Delta

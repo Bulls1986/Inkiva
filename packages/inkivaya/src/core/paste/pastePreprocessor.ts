@@ -98,12 +98,19 @@ function decodeBasicEntities(s: string): string {
 }
 
 function isSafeUrl(rawUrl: string): boolean {
-  const trimmed = rawUrl.trim().toLowerCase()
-  if (!trimmed) return false
+  const decoded = decodeBasicEntities(rawUrl)
+  let normalized = ''
+  for (let i = 0; i < decoded.length; i++) {
+    const c = decoded.charCodeAt(i)
+    if (c <= 0x20 || c === 0x7f) continue
+    normalized += decoded[i]
+  }
+  if (!normalized) return false
+  const lower = normalized.toLowerCase()
   if (
-    trimmed.startsWith('javascript:') ||
-    trimmed.startsWith('vbscript:') ||
-    trimmed.startsWith('data:text/html')
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('data:text/html')
   ) {
     return false
   }

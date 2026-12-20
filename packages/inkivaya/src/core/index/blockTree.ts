@@ -316,13 +316,46 @@ export class BlockIndexTree {
     tailByteDelta: number,
     tailUtf16Delta: number
   ): void {
-    this.flushGap()
     const delEnd = Math.min(this._count, startIndex + deleteCount)
     const removed = delEnd - startIndex
     const added = replacements.length
+    if (added === 0 && removed === 0 && tailByteDelta === 0 && tailUtf16Delta === 0) {
+      return
+    }
     const nextCount = this._count - removed + added
 
-    // Fast path: 1-to-1 or N-to-N replacement without shifting array slots
+    // Fast path: 1-to-1 replacement keeps O(1) lazy gap delta for consecutive edits in the same block
+    if (added === 1 && removed === 1) {
+      if (this._gapFrom !== delEnd) {
+        if (this._gapByteDelta !== 0 || this._gapUtf16Delta !== 0) {
+          this.flushGap()
+        }
+        this._gapFrom = delEnd
+      }
+      const r = replacements[0]
+      this._kinds[startIndex] = r.kind
+      this._levels[startIndex] = r.level
+      this._flags[startIndex] = r.rawFlags
+      this._byteStarts[startIndex] = r.byteStart
+      this._byteEnds[startIndex] = r.byteEnd
+      this._utf16Starts[startIndex] = r.utf16Start
+      this._utf16Ends[startIndex] = r.utf16End
+      this._versions[startIndex]++
+      this._fenwick.pointSet(startIndex, r.height)
+      if (tailByteDelta !== 0 || tailUtf16Delta !== 0) {
+        if (delEnd >= this._count) {
+          this._scannedBytes += tailByteDelta
+        } else {
+          this._gapByteDelta += tailByteDelta
+          this._gapUtf16Delta += tailUtf16Delta
+        }
+      }
+      return
+    }
+
+    this.flushGap()
+
+    // Fast path: N-to-N replacement without shifting array slots
     if (added === removed) {
       for (let i = 0; i < added; i++) {
         const idx = startIndex + i

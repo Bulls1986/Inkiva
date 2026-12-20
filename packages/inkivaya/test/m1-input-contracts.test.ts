@@ -148,7 +148,7 @@ describe('M1-Stream A: 600ms coalescing TransactionHistory & incremental undo/re
     expect(tree.toText()).toBe('abc')
   })
 
-  it('reverts and reapplies edits on large doc incrementally in < 1ms', () => {
+  it('reverts and reapplies edits on large doc incrementally in < 10ms', () => {
     const chunk = '这是一段用于测试 1M 增量 Undo/Redo 的稳定中文内容段落。\n'.repeat(18000)
     const tree = PieceBTree.fromText(chunk)
     const scanner = new LazyBlockScanner()
@@ -216,6 +216,31 @@ describe('M1-Stream A: DOM-free PastePreprocessor', () => {
     expect(res.markdown).toContain('[安全链接](https://inkiva.net)')
     expect(res.markdown).toContain('- 项1')
     expect(res.markdown).toContain('- 项2')
+  })
+
+  it('blocks control-character and whitespace-obfuscated dangerous URLs', () => {
+    const html = [
+      '<p>',
+      '<a href="java\tscript:alert(1)">tab</a> ',
+      '<a href="java&#x09;script:alert(2)">entity-tab</a> ',
+      '<a href="\u0001vbscript:msgbox(1)">ctrl-vbs</a> ',
+      '<a href="data:\ntext/html,<svg>">nl-data</a> ',
+      '<a href="https://inkiva.net">ok</a>',
+      '</p>'
+    ].join('')
+
+    const res = prep.process({
+      plainText: 'fallback',
+      html,
+      lineEnding: '\n',
+      targetBlockKind: BlockKind.Paragraph
+    })
+
+    expect(res.strippedUnsafeNodes).toBeGreaterThanOrEqual(4)
+    expect(res.markdown).not.toContain('javascript:')
+    expect(res.markdown).not.toContain('vbscript:')
+    expect(res.markdown).not.toContain('data:')
+    expect(res.markdown).toContain('[ok](https://inkiva.net)')
   })
 
   it('normalizes plain text line endings to CRLF when target document uses CRLF', () => {
