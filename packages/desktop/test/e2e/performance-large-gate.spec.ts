@@ -400,7 +400,7 @@ const collectFrameDurations = async(page: Page): Promise<number[]> =>
 const readVirtualizationDiagnostics = async(page: Page): Promise<VirtualizationDiagnostics> =>
   await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>(
-      '.mu-container[data-virtualization-enabled="true"]'
+      '.mu-container[data-virtualization-enabled="true"], .editor-component[data-inkiva-kernel="inkivaya"][data-virtualization-enabled="true"]'
     )
     if (!root) throw new Error('virtualized editor diagnostics are unavailable')
 

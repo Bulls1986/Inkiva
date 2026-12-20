@@ -159,6 +159,49 @@ function waitAnimationFrame(win: BenchWindowLike): Promise<number> {
   })
 }
 
+function splitMarkdownTableCells(rowText: string): string[] {
+  let trimmed = rowText.trim()
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1)
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) trimmed = trimmed.slice(0, -1)
+  const cells: string[] = []
+  let current = ''
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    if (ch === '\\' && i + 1 < trimmed.length && trimmed[i + 1] === '|') {
+      current += '|'
+      i += 1
+      continue
+    }
+    if (ch === '|') {
+      cells.push(current.trim())
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+function isModelDomTextSynced(
+  el: HTMLElement | null,
+  domText: string | undefined,
+  modelText: string
+): boolean {
+  if (domText === undefined) return false
+  if (el?.tagName?.toUpperCase() === 'TR') {
+    const cellNodes = el.querySelectorAll?.('td, th')
+    if (!cellNodes || cellNodes.length === 0) return false
+    const modelCells = splitMarkdownTableCells(modelText)
+    if (cellNodes.length !== modelCells.length) return false
+    for (let i = 0; i < cellNodes.length; i += 1) {
+      if ((cellNodes[i]?.textContent ?? '').trim() !== modelCells[i]) return false
+    }
+    return true
+  }
+  return domText === modelText
+}
+
 function hasOutlineDrift(
   expected: ActiveOutlineHeading | null,
   observed: ActiveOutlineHeading | null
@@ -422,7 +465,7 @@ export const attachInkivaBenchHook = (
           composing,
           domText,
           domCaretUtf16Offset,
-          modelDomTextSynced: domText !== undefined && domText === info.text,
+          modelDomTextSynced: isModelDomTextSynced(el, domText, info.text),
           activeElementIsEditorRoot: Boolean(doc && doc.activeElement === container)
         }
       }

@@ -561,6 +561,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private lastOutlineSignature = ''
   private lastKnownBlockCount = 0
   private lastActiveBlockWasHeading = false
+  private cachedCollapsibleMap: Map<string, boolean> | null = null
+  private cachedHiddenRanges: Array<{ start: number; end: number }> = []
+  private cachedCollapseSlugsKey = ''
+  private hadCollapsedHiddenDom = false
+  private collapsibleDirty = true
   private copyAnchorHandler: ((slug: string) => void) | null = null
   private emptyHint = '输入 / 插入段落'
   private lastNonCollapsedSelection: {
@@ -640,10 +645,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
     this.engineDisposers.push(
       editor.onContentChange((payload) => {
-        const blockCount =
-          (editor.getSelectionMapper() as { blockCount?: number } | null)?.blockCount ?? 0
-        const blockCountChanged = blockCount !== this.lastKnownBlockCount
-        this.lastKnownBlockCount = blockCount
+        const blockCount = this.readBlockCount()
+        const blockCountKnown = blockCount > 0
+        const blockCountChanged = blockCountKnown && blockCount !== this.lastKnownBlockCount
+        if (blockCountKnown) {
+          this.lastKnownBlockCount = blockCount
+        }
         const range = editor.getSelectionBlockRange()
         const activeIdx = range?.[0] ?? -1
         const activeEl =
@@ -656,13 +663,28 @@ export class InkivayaHostAdapter implements EditorHostPort {
         const shouldRefreshOutline =
           blockCountChanged || activeIsHeading || this.lastActiveBlockWasHeading
         this.lastActiveBlockWasHeading = activeIsHeading
+        const activeTextNonEmpty = Boolean(
+          activeEl && (activeEl.textContent ?? '').trim().length > 0
+        )
+        const mayAffectEmptyHint = blockCountKnown
+          ? blockCount <= 2
+          : (this.cachedCollapsibleMap?.size === 0 && activeIdx <= 1)
         if (shouldRefreshOutline) {
+          this.collapsibleDirty = true
           queueMicrotask(() => {
             if (this.editor === editor) {
               this.syncHeadingDomAndCollapse(false, true)
             }
           })
-        } else {
+        } else if (
+          this.cachedCollapsibleMap === null ||
+          this.collapsedHeadingSlugs.size > 0 ||
+          !activeTextNonEmpty ||
+          mayAffectEmptyHint
+        ) {
+          if (!activeTextNonEmpty || mayAffectEmptyHint) {
+            this.collapsibleDirty = true
+          }
           this.syncHeadingDomAndCollapse(false, false)
         }
         this.emit('content-change', payload)
@@ -711,6 +733,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
 
     const settledAt = nowMs()
+    this.lastKnownBlockCount = this.readBlockCount()
     this.attachViewportObservers(container, editor)
     this.attachSelectionChangeSync(doc, container, editor)
     this.attachHeadingMutationObserver(container)
@@ -744,7 +767,13 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.lastOutlineSignature = ''
     this.lastKnownBlockCount = 0
     this.lastActiveBlockWasHeading = false
+    this.cachedCollapsibleMap = null
+    this.cachedHiddenRanges = []
+    this.cachedCollapseSlugsKey = ''
+    this.hadCollapsedHiddenDom = false
+    this.collapsibleDirty = true
     this.editor.attachTab(tabId, source as string | InkivayaColdTabHandle)
+    this.lastKnownBlockCount = this.readBlockCount()
     this.syncHeadingDomAndCollapse(false, true)
     if (options?.operationId) {
       const settledAt = nowMs()
@@ -1022,18 +1051,38 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const blockIndex = range?.[0] ?? null
     if (blockIndex === null || blockIndex < 0) return null
 
-    const snap = editor.captureSnapshot()
-    let markdown: string
-    try {
-      markdown = snap.toMarkdownString()
-    } finally {
-      snap.release()
+    const hasGetBlockText = typeof editor.getBlockText === 'function'
+    let fallbackLines: string[] | null = null
+    if (!hasGetBlockText) {
+      const snap = editor.captureSnapshot()
+      try {
+        fallbackLines = snap.toMarkdownString().split(/\r?\n/)
+      } finally {
+        snap.release()
+      }
     }
-    const lines = markdown.split(/\r?\n/)
-    const hasFrontMatter =
-      lines.length >= 3 &&
-      lines[0].trim() === '---' &&
-      lines.slice(1).some((l) => l.trim() === '---')
+    const readLine = (idx: number): string | undefined => {
+      if (idx < 0) return undefined
+      if (hasGetBlockText) return editor.getBlockText(idx)?.text
+      return fallbackLines?.[idx]
+    }
+    let fmEnd = -1
+    const firstLine = readLine(0)
+    if (firstLine !== undefined && firstLine.trim() === '---') {
+      const MAX_FRONTMATTER_SCAN_LINES = 200
+      for (let i = 1; i <= MAX_FRONTMATTER_SCAN_LINES; i += 1) {
+        const line = readLine(i)
+        if (line === undefined) break
+        if (line.trim() === '---') {
+          fmEnd = i
+          break
+        }
+      }
+      if (fmEnd < 0 && fallbackLines) {
+        fmEnd = fallbackLines.findIndex((l, i) => i > 0 && l.trim() === '---')
+      }
+    }
+    const hasFrontMatter = fmEnd >= 2
 
     let blockEl = container.querySelector(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}="${blockIndex}"]`)
     if (!blockEl) {
@@ -1124,16 +1173,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
         Boolean(blockEl?.matches?.('.mu-task-list-item, [data-task-list="true"]')) ||
         Boolean(listEl?.querySelector?.('input[type="checkbox"]'))
       const isOrdered = listTag === 'ol' || listCls.includes('mu-order-list')
-      const lineText = lines[blockIndex] ?? ''
+      const lineText = readLine(blockIndex) ?? ''
+      const next1 = readLine(blockIndex + 1)
+      const next2 = readLine(blockIndex + 2)
+      const prev1 = readLine(blockIndex - 1)
+      const prev2 = readLine(blockIndex - 2)
       const isLooseListItem =
         listCls.includes('mu-loose-list') ||
         Boolean(listEl?.getAttribute?.('data-loose') === 'true') ||
-        (blockIndex + 2 < lines.length &&
-          lines[blockIndex + 1].trim() === '' &&
-          /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[blockIndex + 2])) ||
-        (blockIndex >= 2 &&
-          lines[blockIndex - 1].trim() === '' &&
-          /^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[blockIndex - 2]))
+        (next1 !== undefined &&
+          next2 !== undefined &&
+          next1.trim() === '' &&
+          /^\s*(?:[-*+]|\d+[.)])\s+/.test(next2)) ||
+        (prev1 !== undefined &&
+          prev2 !== undefined &&
+          prev1.trim() === '' &&
+          /^\s*(?:[-*+]|\d+[.)])\s+/.test(prev2))
       if (isOrdered) {
         affiliation.push({ type: 'ol', isLooseListItem })
       } else if (isTask || /^\s*[-*+]\s+\[[ xX]\]\s+/.test(lineText)) {
@@ -1144,13 +1199,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
     } else {
       // Fallback check against raw markdown line when the active block element
       // is virtualized or wrapped in a shared block element (e.g. frontmatter/math/html/hr).
-      const line = lines[blockIndex] ?? ''
-      if (hasFrontMatter) {
-        const fmEnd = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
-        if (fmEnd > 0 && blockIndex <= fmEnd) {
-          functionType = 'codeContent'
-          affiliation.push({ type: 'pre', functionType: 'frontmatter' })
-        }
+      const line = readLine(blockIndex) ?? ''
+      if (hasFrontMatter && fmEnd > 0 && blockIndex <= fmEnd) {
+        functionType = 'codeContent'
+        affiliation.push({ type: 'pre', functionType: 'frontmatter' })
       }
       if (affiliation.length === 0) {
         if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
@@ -1648,12 +1700,14 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const result = new Map<string, boolean>()
     if (entries.length === 0) return result
     const totalBlocks = this.getTotalBlockCountForCollapse(entries)
-    let lines: string[] | null
-    const snap = this.editor?.captureSnapshot()
-    try {
-      lines = snap ? snap.toMarkdownString().replace(/\r\n/g, '\n').split('\n') : null
-    } finally {
-      snap?.release()
+    let lines: string[] | null = null
+    if (!this.editor?.surface.isWindowed()) {
+      const snap = this.editor?.captureSnapshot()
+      try {
+        lines = snap ? snap.toMarkdownString().replace(/\r\n/g, '\n').split('\n') : null
+      } finally {
+        snap?.release()
+      }
     }
     const hasExactLineMap = Boolean(lines && lines.length === totalBlocks)
     const mountedByIdx = new Map<number, HTMLElement>()
@@ -1708,8 +1762,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return result
   }
 
+  private readBlockCount(): number {
+    const raw = this.container?.getAttribute('data-virtual-total-blocks')
+    if (raw) {
+      const parsed = Number(raw)
+      if (Number.isInteger(parsed) && parsed > 0) return parsed
+    }
+    const mapperCount = (this.editor?.getSelectionMapper() as { blockCount?: number } | null)?.blockCount
+    return typeof mapperCount === 'number' && mapperCount > 0 ? mapperCount : 0
+  }
+
   private getTotalBlockCountForCollapse(entries: readonly EditorTocItem[]): number {
     let maxIdx = entries.reduce((max, item) => Math.max(max, item.blockIndex), -1)
+    const knownCount = this.readBlockCount()
+    if (knownCount > 0) {
+      return Math.max(maxIdx + 1, knownCount)
+    }
     if (this.container) {
       const blocks = this.container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
       for (const el of Array.from(blocks)) {
@@ -1719,10 +1787,6 @@ export class InkivayaHostAdapter implements EditorHostPort {
           maxIdx = parsed
         }
       }
-    }
-    const mapperCount = (this.editor?.getSelectionMapper() as { blockCount?: number } | null)?.blockCount
-    if (typeof mapperCount === 'number' && mapperCount - 1 > maxIdx) {
-      maxIdx = mapperCount - 1
     }
     return maxIdx + 1
   }
@@ -1736,12 +1800,14 @@ export class InkivayaHostAdapter implements EditorHostPort {
         emitOutline || this.lastOutlineSignature === ''
           ? this.getOutlineSnapshot()
           : this.headingSlugState.prevEntries
+      let outlineChanged = false
       if (emitOutline || this.lastOutlineSignature === '') {
         const outlineSig = entries
           .map((e) => `${e.blockIndex}:${e.lvl}:${e.slug}:${e.content}`)
           .join('\n')
         if (outlineSig !== this.lastOutlineSignature) {
           this.lastOutlineSignature = outlineSig
+          outlineChanged = true
           for (const listener of this.outlineListeners) {
             listener(entries)
           }
@@ -1749,31 +1815,62 @@ export class InkivayaHostAdapter implements EditorHostPort {
       }
       syncInkivayaTocHeadingAnchors(container, entries)
       this.syncEmptyHints()
-      const collapsibleMap = this.computeCollapsibleHeadingMap(entries)
+      const collapseSlugsKey =
+        this.collapsedHeadingSlugs.size === 0
+          ? ''
+          : Array.from(this.collapsedHeadingSlugs).sort().join('\0')
+      const needsRecomputeCollapsible =
+        this.cachedCollapsibleMap === null ||
+        this.collapsibleDirty ||
+        outlineChanged
+      const collapseSlugsChanged = collapseSlugsKey !== this.cachedCollapseSlugsKey
+
+      let collapsibleMap: Map<string, boolean>
+      if (needsRecomputeCollapsible || !this.cachedCollapsibleMap) {
+        collapsibleMap = this.computeCollapsibleHeadingMap(entries)
+        this.cachedCollapsibleMap = collapsibleMap
+        this.collapsibleDirty = false
+      } else {
+        collapsibleMap = this.cachedCollapsibleMap
+      }
 
       // Determine hidden block index intervals from collapsed headings.
-      const totalBlocks = this.getTotalBlockCountForCollapse(entries)
-      const hiddenRanges = this.computeHiddenRanges(entries, totalBlocks)
+      let hiddenRanges = this.cachedHiddenRanges
+      if (needsRecomputeCollapsible || collapseSlugsChanged) {
+        if (this.collapsedHeadingSlugs.size === 0) {
+          hiddenRanges = []
+        } else {
+          const totalBlocks = this.getTotalBlockCountForCollapse(entries)
+          hiddenRanges = this.computeHiddenRanges(entries, totalBlocks)
+        }
+        this.cachedHiddenRanges = hiddenRanges
+        this.cachedCollapseSlugsKey = collapseSlugsKey
+      }
 
       const isIndexHidden = (idx: number): boolean =>
         hiddenRanges.some((range) => idx >= range.start && idx < range.end)
 
-      const blocks = container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
-      for (const node of Array.from(blocks)) {
-        const el = node as HTMLElement
-        const raw = el.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
-        const idx = raw === null ? Number.NaN : Number(raw)
-        if (!Number.isInteger(idx)) continue
-        const hidden = isIndexHidden(idx)
-        if (hidden) {
-          el.hidden = true
-          el.setAttribute(COLLAPSED_HIDDEN_ATTR, 'true')
-          if (el.style) el.style.display = 'none'
-        } else if (el.getAttribute(COLLAPSED_HIDDEN_ATTR) === 'true') {
-          el.hidden = false
-          el.removeAttribute(COLLAPSED_HIDDEN_ATTR)
-          if (el.style) el.style.display = ''
+      if (hiddenRanges.length > 0 || this.hadCollapsedHiddenDom) {
+        const blocks = container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
+        let anyHidden = false
+        for (const node of Array.from(blocks)) {
+          const el = node as HTMLElement
+          const raw = el.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+          const idx = raw === null ? Number.NaN : Number(raw)
+          if (!Number.isInteger(idx)) continue
+          const hidden = isIndexHidden(idx)
+          if (hidden) {
+            anyHidden = true
+            el.hidden = true
+            el.setAttribute(COLLAPSED_HIDDEN_ATTR, 'true')
+            if (el.style) el.style.display = 'none'
+          } else if (el.getAttribute(COLLAPSED_HIDDEN_ATTR) === 'true') {
+            el.hidden = false
+            el.removeAttribute(COLLAPSED_HIDDEN_ATTR)
+            if (el.style) el.style.display = ''
+          }
         }
+        this.hadCollapsedHiddenDom = anyHidden || hiddenRanges.length > 0
       }
 
       const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
@@ -2032,17 +2129,19 @@ export class InkivayaHostAdapter implements EditorHostPort {
         }
       }
 
-      const stateSnapshot = entries.map((entry) => ({
-        key: entry.slug,
-        level: entry.lvl,
-        collapsed: this.collapsedHeadingSlugs.has(entry.slug),
-        collapsible: Boolean(collapsibleMap.get(entry.slug))
-      }))
-      const signature = JSON.stringify(stateSnapshot)
-      if (emitListeners || signature !== this.lastCollapseSignature) {
-        this.lastCollapseSignature = signature
-        for (const listener of this.headingCollapseListeners) {
-          listener(stateSnapshot)
+      if (emitListeners || needsRecomputeCollapsible || collapseSlugsChanged) {
+        const stateSnapshot = entries.map((entry) => ({
+          key: entry.slug,
+          level: entry.lvl,
+          collapsed: this.collapsedHeadingSlugs.has(entry.slug),
+          collapsible: Boolean(collapsibleMap.get(entry.slug))
+        }))
+        const signature = JSON.stringify(stateSnapshot)
+        if (emitListeners || signature !== this.lastCollapseSignature) {
+          this.lastCollapseSignature = signature
+          for (const listener of this.headingCollapseListeners) {
+            listener(stateSnapshot)
+          }
         }
       }
     } finally {
@@ -2101,6 +2200,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.lastOutlineSignature = ''
     this.lastKnownBlockCount = 0
     this.lastActiveBlockWasHeading = false
+    this.cachedCollapsibleMap = null
+    this.cachedHiddenRanges = []
+    this.cachedCollapseSlugsKey = ''
+    this.hadCollapsedHiddenDom = false
+    this.collapsibleDirty = true
   }
 
   setCursorByOffset(cursor: { anchor: { line: number; ch: number }; focus: { line: number; ch: number } }): boolean {
