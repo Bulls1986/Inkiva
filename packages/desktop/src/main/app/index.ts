@@ -67,6 +67,7 @@ import {
 } from '../session/safeRestoreStartup'
 import { getNativeThemeSource, isDarkApplicationTheme } from './nativeTheme'
 import { StartupPhaseCoordinator } from './startup'
+import { resolveLiveTabTargetFromWindows, type LiveTabLookupManagerLike } from './liveTabTarget'
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
@@ -1616,11 +1617,11 @@ class App {
   }
 
   private _resolveLiveTabTarget(fileReal: string) {
-    const editor = this._windowManager.findEditorWindowWithPath(fileReal)
-    if (!editor || editor.id == null) return undefined
-    const win = editor.browserWindow
-    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return undefined
-    return { windowId: editor.id, webContents: win.webContents }
+    return resolveLiveTabTargetFromWindows(
+      this._windowManager as unknown as LiveTabLookupManagerLike,
+      fileReal,
+      WindowType.EDITOR
+    )
   }
 
   private _isTrustedEditorSender(senderWebContentsId: number): boolean {

@@ -1124,6 +1124,47 @@ const outlineStudioAPI = {
   ttsCapability: () => invoke(OUTLINE_STUDIO_CHANNELS.ttsCapability)
 }
 
+const AI_BRIDGE_CHANNELS = {
+  request: 'mt::ai-bridge-request',
+  response: 'mt::ai-bridge-response',
+  humanListProposals: 'mt::ai-bridge-human-list-proposals',
+  humanResolveProposal: 'mt::ai-bridge-human-resolve-proposal'
+} as const
+
+const aiBridgeAPI = {
+  onRequest: (listener: (payload: unknown) => void): (() => void) => {
+    const subscription = (_event: IpcRendererEvent, payload: unknown): void => {
+      listener(payload)
+    }
+    ipcRenderer.on(AI_BRIDGE_CHANNELS.request, subscription)
+    return () => {
+      ipcRenderer.removeListener(AI_BRIDGE_CHANNELS.request, subscription)
+    }
+  },
+  sendResponse: (payload: unknown): void => {
+    ipcRenderer.send(AI_BRIDGE_CHANNELS.response, payload)
+  },
+  listProposals: (path?: string): Promise<unknown> =>
+    ipcRenderer.invoke(AI_BRIDGE_CHANNELS.humanListProposals, path ? { path } : {}),
+  resolveProposal: (payload: {
+    requestId: string
+    docPath: string
+    proposalId: string
+    decision: 'accept' | 'reject' | 'withdraw'
+    baseDocRevision: number
+    baseDocFingerprint: string
+  }): Promise<unknown> =>
+    // Never forward any renderer-supplied actor field; main process constructs human-ui actor.
+    ipcRenderer.invoke(AI_BRIDGE_CHANNELS.humanResolveProposal, {
+      requestId: String(payload.requestId),
+      docPath: String(payload.docPath),
+      proposalId: String(payload.proposalId),
+      decision: payload.decision,
+      baseDocRevision: Number(payload.baseDocRevision),
+      baseDocFingerprint: String(payload.baseDocFingerprint)
+    })
+}
+
 const subscribeRendererEvent = <K extends keyof IpcMainEventChannels>(
   channel: K,
   listener: (...args: IpcMainEventChannels[K]) => void
@@ -1240,7 +1281,8 @@ exposeBridgeEntries(
     ['workspaceExt', workspaceExtAPI],
     ['nativeOcr', nativeOcrAPI],
     ['preflightExt', preflightExtAPI],
-    ['outlineStudio', outlineStudioAPI]
+    ['outlineStudio', outlineStudioAPI],
+    ['aiBridge', aiBridgeAPI]
   ],
   preloadErrors,
   reportPreloadError
