@@ -8,6 +8,11 @@ import {
   launchWithMarkdown,
   sendIpcToRenderer
 } from './helpers'
+import { getSearchHighlightCounts, isInkivayaActive } from './kernelSelectors'
+import {
+  VIRTUAL_PARAGRAPH_SELECTOR,
+  readVirtualSnapshot
+} from './virtualizationSelectors'
 
 // Merged from virtualization-editing-operations.spec.ts
 test.describe('virtualization: daily editing operations', () => {
@@ -32,27 +37,14 @@ test.describe('virtualization: daily editing operations', () => {
       return pinia?._s?.get('editor')?.currentFile?.markdown ?? ''
     })
 
-  const virtualTotalBlocks = (page: Page): Promise<number> =>
-    page.evaluate(() => {
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
-      return Number(root?.dataset.virtualTotalBlocks ?? 0)
-    })
+  const virtualTotalBlocks = async(page: Page): Promise<number> =>
+    (await readVirtualSnapshot(page)).totalBlocks
 
   const expectBoundedVirtualization = async(page: Page): Promise<void> => {
     await expect.poll(() => virtualTotalBlocks(page), { timeout: 8000 }).toBeGreaterThan(300)
-    const snapshot = await page.evaluate(() => {
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
-      return {
-        total: Number(root?.dataset.virtualTotalBlocks ?? 0),
-        mounted: Number(root?.dataset.virtualMountedBlocks ?? 0)
-      }
-    })
-    expect(snapshot.mounted).toBeGreaterThan(0)
-    expect(snapshot.mounted).toBeLessThan(snapshot.total / 2)
+    const snapshot = await readVirtualSnapshot(page)
+    expect(snapshot.mountedBlocks).toBeGreaterThan(0)
+    expect(snapshot.mountedBlocks).toBeLessThan(snapshot.totalBlocks / 2)
   }
 
   const revealParagraph = async(
@@ -66,10 +58,13 @@ test.describe('virtualization: daily editing operations', () => {
     await expect(input).toBeVisible()
     await input.fill(text)
     await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 8000 })
-    await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 8000 }).toBeGreaterThan(0)
+    if (!(await isInkivayaActive(page))) {
+      await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    }
     await page.keyboard.press('Escape')
 
-    const paragraph = page.locator('.mu-paragraph-content').filter({ hasText: text }).first()
+    const paragraph = page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: text }).first()
     await expect(paragraph).toBeVisible({ timeout: 8000 })
     return paragraph
   }
@@ -98,13 +93,17 @@ test.describe('virtualization: daily editing operations', () => {
 
     test('EDIT-004/EDIT-005: Enter splits a distant virtualized paragraph and accepts immediate typing', async() => {
       const paragraph = await revealParagraph(app, page, 180)
+      const inkivaya = await isInkivayaActive(page)
+      const beforeTotal = await virtualTotalBlocks(page)
       await paragraph.click()
       await page.keyboard.press('End')
       await page.keyboard.press('Enter')
       // Enter is a structural mutation. Wait for that observable model boundary
       // before sending the next real key events; this avoids unrealistically
       // queueing the entire follow-up string in the same Chromium event turn.
-      await expect.poll(() => virtualTotalBlocks(page), { timeout: 8000 }).toBe(BLOCK_COUNT + 1)
+      await expect
+        .poll(() => virtualTotalBlocks(page), { timeout: 8000 })
+        .toBe(inkivaya ? beforeTotal + 1 : BLOCK_COUNT + 1)
       await page.keyboard.type('new paragraph after virtual split', { delay: 10 })
 
       await expect.poll(() => readStoreMarkdown(page), { timeout: 8000 }).toContain(
@@ -115,29 +114,37 @@ test.describe('virtualization: daily editing operations', () => {
     })
 
     test('EDIT-008/EDIT-010/EDIT-011: Backspace and Delete merge adjacent blocks without corrupting virtual block count', async() => {
+      const inkivaya = await isInkivayaActive(page)
+      const beforeTotal = await virtualTotalBlocks(page)
       const second = page
-        .locator('.mu-paragraph-content')
+        .locator(VIRTUAL_PARAGRAPH_SELECTOR)
         .filter({ hasText: /^paragraph 1 virtualization-editing-operation$/ })
         .first()
       await second.click()
       await page.keyboard.press('Home')
       await page.keyboard.press('Backspace')
-      await expect.poll(() => virtualTotalBlocks(page), { timeout: 8000 }).toBe(BLOCK_COUNT - 1)
+      await expect
+        .poll(() => virtualTotalBlocks(page), { timeout: 8000 })
+        .toBe(inkivaya ? beforeTotal - 1 : BLOCK_COUNT - 1)
       let markdown = await readStoreMarkdown(page)
       expect(markdown).toContain('paragraph 0 virtualization-editing-operation')
       expect(markdown).toContain('paragraph 1 virtualization-editing-operation')
 
       await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
-      await expect.poll(() => virtualTotalBlocks(page), { timeout: 8000 }).toBe(BLOCK_COUNT)
+      await expect
+        .poll(() => virtualTotalBlocks(page), { timeout: 8000 })
+        .toBe(inkivaya ? beforeTotal : BLOCK_COUNT)
 
       const first = page
-        .locator('.mu-paragraph-content')
+        .locator(VIRTUAL_PARAGRAPH_SELECTOR)
         .filter({ hasText: /^paragraph 0 virtualization-editing-operation$/ })
         .first()
       await first.click()
       await page.keyboard.press('End')
       await page.keyboard.press('Delete')
-      await expect.poll(() => virtualTotalBlocks(page), { timeout: 8000 }).toBe(BLOCK_COUNT - 1)
+      await expect
+        .poll(() => virtualTotalBlocks(page), { timeout: 8000 })
+        .toBe(inkivaya ? beforeTotal - 1 : BLOCK_COUNT - 1)
       markdown = await readStoreMarkdown(page)
       expect(markdown).toContain('paragraph 0 virtualization-editing-operation')
       expect(markdown).toContain('paragraph 1 virtualization-editing-operation')
@@ -177,7 +184,7 @@ test.describe('virtualization: daily editing operations', () => {
 
     test('SAVE-001/SAVE-004: save persists the latest revision and the still-unmounted document tail', async() => {
       const first = page
-        .locator('.mu-paragraph-content')
+        .locator(VIRTUAL_PARAGRAPH_SELECTOR)
         .filter({ hasText: /^paragraph 0 virtualization-editing-operation$/ })
         .first()
       await first.click()
@@ -237,25 +244,19 @@ test.describe('virtualization: complex blocks', () => {
     await expect(input).toBeVisible({ timeout: 5000 })
     await input.fill(needle)
     await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 8000 })
-    await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 8000 }).toBeGreaterThan(0)
+    if (!(await isInkivayaActive(page))) {
+      await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    }
     await page.keyboard.press('Escape')
   }
 
   const expectBoundedVirtualization = async(page: Page): Promise<void> => {
-    const snapshot = await page.evaluate(() => {
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
-      return {
-        enabled: !!root,
-        total: Number(root?.dataset.virtualTotalBlocks ?? 0),
-        mounted: Number(root?.dataset.virtualMountedBlocks ?? 0)
-      }
-    })
+    const snapshot = await readVirtualSnapshot(page)
     expect(snapshot.enabled).toBe(true)
-    expect(snapshot.total).toBeGreaterThan(500)
-    expect(snapshot.mounted).toBeGreaterThan(0)
-    expect(snapshot.mounted).toBeLessThan(snapshot.total / 2)
+    expect(snapshot.totalBlocks).toBeGreaterThan(500)
+    expect(snapshot.mountedBlocks).toBeGreaterThan(0)
+    expect(snapshot.mountedBlocks).toBeLessThan(snapshot.totalBlocks / 2)
   }
 
   test.describe('@virtualization-core virtualization complex block editing', () => {
@@ -314,7 +315,7 @@ test.describe('virtualization: complex blocks', () => {
       const homeModifier = process.platform === 'darwin' ? 'Meta' : 'Control'
       await page.keyboard.press(`${homeModifier}+Home`)
       const topParagraph = page
-        .locator('.mu-paragraph-content')
+        .locator(VIRTUAL_PARAGRAPH_SELECTOR)
         .filter({ hasText: /^before table paragraph 0$/ })
         .first()
       await expect(topParagraph).toBeVisible({ timeout: 8000 })
@@ -417,7 +418,7 @@ test.describe('virtualization: selection and history', () => {
     })
 
     test('SEL-012/COMBO-001: mouse drag selection then click elsewhere never throws a renderer/Range error', async() => {
-      const paragraphs = page.locator('.mu-paragraph-content')
+      const paragraphs = page.locator(VIRTUAL_PARAGRAPH_SELECTOR)
       await expect(paragraphs.first()).toBeVisible()
       await expect.poll(() => paragraphs.count()).toBeGreaterThanOrEqual(8)
 
@@ -463,12 +464,15 @@ test.describe('virtualization: selection and history', () => {
       await expect(findInput).toBeVisible()
       await findInput.fill(`paragraph ${editIndex} daily-edit-regression`)
       await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 8000 })
-      const target = page.locator('.mu-highlight').first()
-      await expect(target).toBeVisible({ timeout: 8000 })
+      await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 8000 }).toBeGreaterThan(0)
+      if (!(await isInkivayaActive(page))) {
+        const target = page.locator('.mu-highlight').first()
+        await expect(target).toBeVisible({ timeout: 8000 })
+      }
       await page.keyboard.press('Escape')
 
       const paragraph = page
-        .locator('.mu-paragraph-content')
+        .locator(VIRTUAL_PARAGRAPH_SELECTOR)
         .filter({ hasText: new RegExp(`^paragraph ${editIndex} daily-edit-regression$`) })
         .first()
       await expect(paragraph).toBeVisible()
@@ -491,7 +495,7 @@ test.describe('virtualization: selection and history', () => {
         .poll(
           () =>
             page
-              .locator('.mu-paragraph-content')
+              .locator(VIRTUAL_PARAGRAPH_SELECTOR)
               .filter({ hasText: /^paragraph 419 daily-edit-regression$/ })
               .count(),
           { timeout: 8000 }
@@ -514,9 +518,9 @@ test.describe('virtualization: selection and history', () => {
     })
 
     test('HIST-003/HIST-004: repeated edits remain undoable and redoable after virtual-window changes', async() => {
-      const paragraphs = page.locator('.mu-paragraph-content')
-      const first = paragraphs.nth(0)
-      const second = paragraphs.nth(1)
+      const paragraphs = page.locator(VIRTUAL_PARAGRAPH_SELECTOR)
+      const first = paragraphs.filter({ hasText: /^paragraph 0 daily-edit-regression$/ }).first()
+      const second = paragraphs.filter({ hasText: /^paragraph 1 daily-edit-regression$/ }).first()
 
       await first.click()
       await page.keyboard.press('End')

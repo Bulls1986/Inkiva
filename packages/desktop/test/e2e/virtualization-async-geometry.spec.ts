@@ -11,6 +11,7 @@ import {
   sendIpcToRenderer,
   showSidebarPanel
 } from './helpers'
+import { MOUNTED_VIRTUAL_BLOCKS_SELECTOR } from './virtualizationSelectors'
 
 const SEGMENT_BLOCKS = 64
 
@@ -46,16 +47,11 @@ const activeOutlineLabel = (page: Page): Promise<string> =>
     .then((value) => value?.trim() ?? '')
 
 const expectedHeadingAtViewport = (page: Page): Promise<string> =>
-  page.evaluate(() => {
+  page.evaluate((selector) => {
     const editor = document.querySelector<HTMLElement>('.editor-component')
     if (!editor) return ''
     const viewport = editor.getBoundingClientRect()
-    const blocks = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    )
+    const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
       .map((node) => ({ node, rect: node.getBoundingClientRect() }))
       .sort((left, right) => left.rect.top - right.rect.top)
     const candidate = blocks.find(({ rect }) =>
@@ -68,23 +64,18 @@ const expectedHeadingAtViewport = (page: Page): Promise<string> =>
     if (filler) return `Async Geometry Section ${filler[1]}`
     const growthTargetMatch = /ASYNC-GROWTH-TARGET-(\d+)/i.exec(text)
     if (growthTargetMatch) return `Async Geometry Section ${growthTargetMatch[1]}`
-    if (/^H[1-6]$/.test(candidate.tagName)) {
+    if (/^H[1-6]$/.test(candidate.tagName) || candidate.getAttribute('data-block-kind') === 'heading') {
       return text.replace(/^[#\s]+/, '').trim()
     }
     return ''
-  })
+  }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
 
 const readViewportMaterializationMetrics = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate((selector) => {
     const editor = document.querySelector<HTMLElement>('.editor-component')
     if (!editor) return null
     const viewport = editor.getBoundingClientRect()
-    const blocks = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    )
+    const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
       .map((node) => node.getBoundingClientRect())
       .filter((rect) => rect.bottom > viewport.top && rect.top < viewport.bottom)
       .sort((left, right) => left.top - right.top)
@@ -110,7 +101,7 @@ const readViewportMaterializationMetrics = (page: Page) =>
       bottomGap: Math.max(0, viewport.bottom - blocks[blocks.length - 1].bottom),
       maxGap
     }
-  })
+  }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
 
 const assertViewportMaterialized = async(page: Page): Promise<void> => {
   await expect
@@ -157,19 +148,14 @@ const scrollToMountedGrowthTarget = async(page: Page): Promise<number> => {
   for (const ratio of [0.18, 0.36, 0.54, 0.72, 0.9]) {
     await scrollToRatio(page, ratio)
     await assertViewportMaterialized(page)
-    const section = await page.evaluate(() => {
-      const target = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-          '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-        )
-      ).find((node) =>
+    const section = await page.evaluate((selector) => {
+      const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((node) =>
         /ASYNC-GROWTH-TARGET-\d+/.test(node.textContent ?? '') &&
         node.dataset.asyncGeometryExpanded !== 'true'
       )
       const match = /ASYNC-GROWTH-TARGET-(\d+)/.exec(target?.textContent ?? '')
       return match ? Number(match[1]) : 0
-    })
+    }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
     if (section > 0) return section
   }
   return 0
@@ -179,14 +165,9 @@ const moveGrowthTargetJustAboveViewport = async(
   page: Page,
   section: number
 ): Promise<boolean> => {
-  const moved = await page.evaluate((targetSection) => {
+  const moved = await page.evaluate(({ targetSection, selector }) => {
     const editor = document.querySelector<HTMLElement>('.editor-component')
-    const target = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    ).find((node) =>
+    const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((node) =>
       (node.textContent ?? '').includes(`ASYNC-GROWTH-TARGET-${targetSection}`)
     )
     if (!editor || !target) return false
@@ -200,36 +181,26 @@ const moveGrowthTargetJustAboveViewport = async(
     )
     editor.dispatchEvent(new Event('scroll'))
     return true
-  }, section)
+  }, { targetSection: section, selector: MOUNTED_VIRTUAL_BLOCKS_SELECTOR })
   if (!moved) return false
 
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   ))
   await assertViewportMaterialized(page)
-  return page.evaluate((targetSection) => {
+  return page.evaluate(({ targetSection, selector }) => {
     const editor = document.querySelector<HTMLElement>('.editor-component')
-    const target = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    ).find((node) =>
+    const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((node) =>
       (node.textContent ?? '').includes(`ASYNC-GROWTH-TARGET-${targetSection}`)
     )
     if (!editor || !target) return false
     return target.getBoundingClientRect().bottom <= editor.getBoundingClientRect().top
-  }, section)
+  }, { targetSection: section, selector: MOUNTED_VIRTUAL_BLOCKS_SELECTOR })
 }
 
 const triggerMountedAsyncGrowth = (page: Page): Promise<boolean> =>
-  page.evaluate(async() => {
-    const blocks = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    )
+  page.evaluate(async(selector) => {
+    const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
     const target = blocks.find((node) => /ASYNC-GROWTH-TARGET-\d+/.test(node.textContent ?? ''))
     if (!target || target.dataset.asyncGeometryExpanded === 'true') return false
 
@@ -243,16 +214,11 @@ const triggerMountedAsyncGrowth = (page: Page): Promise<boolean> =>
     })
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     return target.getBoundingClientRect().height > before + 250
-  })
+  }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
 
 const scheduleMountedAsyncGrowth = (page: Page): Promise<boolean> =>
-  page.evaluate(() => {
-    const blocks = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    )
+  page.evaluate((selector) => {
+    const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
     const target = blocks.find((node) =>
       /ASYNC-GROWTH-TARGET-\d+/.test(node.textContent ?? '') &&
       node.dataset.asyncGeometryExpanded !== 'true'
@@ -264,16 +230,11 @@ const scheduleMountedAsyncGrowth = (page: Page): Promise<boolean> =>
       target.dataset.asyncGeometryExpanded = 'true'
     })
     return true
-  })
+  }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
 
 const triggerAsyncGrowthForSection = (page: Page, section: number): Promise<boolean> =>
-  page.evaluate(async(targetSection) => {
-    const target = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-        '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-      )
-    ).find((node) =>
+  page.evaluate(async({ targetSection, selector }) => {
+    const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((node) =>
       (node.textContent ?? '').includes(`ASYNC-GROWTH-TARGET-${targetSection}`) &&
       node.dataset.asyncGeometryExpanded !== 'true'
     )
@@ -291,13 +252,13 @@ const triggerAsyncGrowthForSection = (page: Page, section: number): Promise<bool
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     )
     return target.getBoundingClientRect().height > before + 250
-  }, section)
+  }, { targetSection: section, selector: MOUNTED_VIRTUAL_BLOCKS_SELECTOR })
 
 const caretBlockOffset = (page: Page): Promise<{
   relativeTop: number
   containerHeight: number
 } | null> =>
-  page.evaluate(() => {
+  page.evaluate((selector) => {
     const container = document.querySelector('.editor-component') as HTMLElement | null
     const selection = window.getSelection()
     const node = selection?.focusNode ?? null
@@ -305,10 +266,7 @@ const caretBlockOffset = (page: Page): Promise<{
     const element = node.nodeType === Node.ELEMENT_NODE
       ? node as Element
       : node.parentElement
-    const block = element?.closest(
-      '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-      '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-    ) as HTMLElement | null
+    const block = element?.closest(selector) as HTMLElement | null
     if (!block) return null
     const containerRect = container.getBoundingClientRect()
     const blockRect = block.getBoundingClientRect()
@@ -316,7 +274,7 @@ const caretBlockOffset = (page: Page): Promise<{
       relativeTop: blockRect.top - containerRect.top,
       containerHeight: containerRect.height
     }
-  })
+  }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
 
 test.describe('@virtualization-core async geometry invalidation closure', () => {
   let app: ElectronApplication
@@ -395,35 +353,32 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
     // Establish a caret close to the future Typewriter reference line before
     // enabling the mode, so the enable-time centering cannot evict the growth
     // target from the adjacent virtual segment.
-    const initialTarget = await page.evaluate(() => {
+    const initialTarget = await page.evaluate((selector) => {
       const editor = document.querySelector<HTMLElement>('.editor-component')
       if (!editor) return null
       const viewport = editor.getBoundingClientRect()
       const desiredY = viewport.top + viewport.height * 0.4
-      const blocks = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-          '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-        )
-      )
+      const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
         .map((node) => ({ node, rect: node.getBoundingClientRect() }))
         .filter(({ node, rect }) =>
           rect.top >= viewport.top + 8 &&
           rect.bottom <= viewport.bottom - 8 &&
-          node.querySelector('.mu-paragraph-content')
+          (node.querySelector('.mu-paragraph-content') || node.getAttribute('data-block-kind') === 'paragraph')
         )
         .sort((a, b) =>
           Math.abs((a.rect.top + a.rect.bottom) / 2 - desiredY) -
           Math.abs((b.rect.top + b.rect.bottom) / 2 - desiredY)
         )
-      const content = blocks[0]?.node.querySelector<HTMLElement>('.mu-paragraph-content')
+      const content =
+        blocks[0]?.node.querySelector<HTMLElement>('.mu-paragraph-content') ??
+        blocks[0]?.node
       const rect = content?.getBoundingClientRect()
       if (!rect) return null
       return {
         x: rect.left + Math.min(16, Math.max(4, rect.width / 3)),
         y: rect.top + rect.height / 2
       }
-    })
+    }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
     expect(initialTarget).not.toBeNull()
     if (!initialTarget) throw new Error('US15 initial Typewriter target unavailable')
     await page.mouse.click(initialTarget.x, initialTarget.y)
@@ -458,16 +413,11 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
       await page.waitForTimeout(80)
       await assertViewportMaterialized(page)
       beforeGrowth = await caretBlockOffset(page)
-      growthTargetMounted = await page.evaluate((targetSection) =>
-        Array.from(
-          document.querySelectorAll<HTMLElement>(
-            '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-            '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-          )
-        ).some((node) =>
+      growthTargetMounted = await page.evaluate(({ targetSection, selector }) =>
+        Array.from(document.querySelectorAll<HTMLElement>(selector)).some((node) =>
           (node.textContent ?? '').includes(`ASYNC-GROWTH-TARGET-${targetSection}`)
         ),
-      section)
+      { targetSection: section, selector: MOUNTED_VIRTUAL_BLOCKS_SELECTOR })
       if (!growthTargetMounted) break
       if (
         beforeGrowth &&
@@ -508,36 +458,33 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
 
     // Move the insertion point only after geometry has settled. The click is
     // still navigation, not text input, so Typewriter must remain suspended.
-    const manualTarget = await page.evaluate(() => {
+    const manualTarget = await page.evaluate((selector) => {
       const editor = document.querySelector<HTMLElement>('.editor-component')
       if (!editor) return null
       const viewport = editor.getBoundingClientRect()
       const desiredY = viewport.top + viewport.height * 0.7
-      const blocks = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-          '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
-        )
-      )
+      const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
         .map((node) => ({ node, rect: node.getBoundingClientRect() }))
         .filter(({ node, rect }) =>
           rect.top >= viewport.top + 8 &&
           rect.bottom <= viewport.bottom - 8 &&
           !/ASYNC-GROWTH-TARGET-\d+/.test(node.textContent ?? '') &&
-          node.querySelector('.mu-paragraph-content')
+          (node.querySelector('.mu-paragraph-content') || node.getAttribute('data-block-kind') === 'paragraph')
         )
         .sort((a, b) =>
           Math.abs((a.rect.top + a.rect.bottom) / 2 - desiredY) -
           Math.abs((b.rect.top + b.rect.bottom) / 2 - desiredY)
         )
-      const content = blocks[0]?.node.querySelector<HTMLElement>('.mu-paragraph-content')
+      const content =
+        blocks[0]?.node.querySelector<HTMLElement>('.mu-paragraph-content') ??
+        blocks[0]?.node
       const rect = content?.getBoundingClientRect()
       if (!rect) return null
       return {
         x: rect.left + Math.min(16, Math.max(4, rect.width / 3)),
         y: rect.top + rect.height / 2
       }
-    })
+    }, MOUNTED_VIRTUAL_BLOCKS_SELECTOR)
     expect(manualTarget).not.toBeNull()
     if (!manualTarget) throw new Error('US15 manual Typewriter target unavailable')
     await page.mouse.click(manualTarget.x, manualTarget.y)
@@ -590,13 +537,11 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
     expect(section).toBeGreaterThan(0)
     expect(await moveGrowthTargetJustAboveViewport(page, section)).toBe(true)
 
-    const result = await page.evaluate(async(targetSection) => {
+    const result = await page.evaluate(async({ targetSection, selector }) => {
       const editor = document.querySelector<HTMLElement>('.editor-component')
       if (!editor) return null
       const viewport = editor.getBoundingClientRect()
-      const blocks = Array.from(document.querySelectorAll<HTMLElement>(
-        '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder)'
-      ))
+      const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
       const target = [...blocks].reverse().find((node) =>
         (node.textContent ?? '').includes(`ASYNC-GROWTH-TARGET-${targetSection}`) &&
         node.dataset.asyncGeometryExpanded !== 'true' &&
@@ -623,20 +568,18 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
         beforeTop,
         afterTop: anchor.getBoundingClientRect().top
       }
-    }, section)
+    }, { targetSection: section, selector: MOUNTED_VIRTUAL_BLOCKS_SELECTOR })
 
     expect(result).not.toBeNull()
     expect(result?.anchorText.length).toBeGreaterThan(0)
     await expect
       .poll(
         async() => {
-          const afterTop = await page.evaluate((text) => {
-            const blocks = Array.from(document.querySelectorAll<HTMLElement>(
-              '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder)'
-            ))
+          const afterTop = await page.evaluate(({ text, selector }) => {
+            const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
             const matched = blocks.find((node) => (node.textContent ?? '') === text)
             return matched ? matched.getBoundingClientRect().top : null
-          }, result?.anchorText ?? '')
+          }, { text: result?.anchorText ?? '', selector: MOUNTED_VIRTUAL_BLOCKS_SELECTOR })
           return afterTop === null ? Number.POSITIVE_INFINITY : Math.abs(afterTop - (result?.beforeTop ?? 0))
         },
         { timeout: 3000 }

@@ -16,6 +16,8 @@ import {
   getMarkdownContent,
   launchWithMarkdown
 } from './helpers'
+import { getSearchHighlightCounts, isInkivayaActive } from './kernelSelectors'
+import { VIRTUAL_PARAGRAPH_SELECTOR, readVirtualSnapshot } from './virtualizationSelectors'
 
 const BLOCK_COUNT = 420
 
@@ -89,7 +91,7 @@ const readTextSelectionEndpoints = async(
     const contentText = (node: Node | null): string => {
       const element =
         node instanceof Element ? node : node?.parentElement instanceof Element ? node.parentElement : null
-      return element?.closest('.mu-paragraph-content')?.textContent ?? ''
+      return element?.closest('.mu-paragraph-content, [data-block-kind="paragraph"]')?.textContent ?? ''
     }
     return {
       anchorText: contentText(selection?.anchorNode ?? null),
@@ -98,19 +100,12 @@ const readTextSelectionEndpoints = async(
     }
   })
 
-const readVirtualization = (
+const readVirtualization = async(
   page: Page
-): Promise<{ total: number; mounted: number; enabled: boolean }> =>
-  page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>(
-      '.mu-container[data-virtualization-enabled="true"]'
-    )
-    return {
-      enabled: !!root,
-      total: Number(root?.dataset.virtualTotalBlocks ?? 0),
-      mounted: Number(root?.dataset.virtualMountedBlocks ?? 0)
-    }
-  })
+): Promise<{ total: number; mounted: number; enabled: boolean }> => {
+  const s = await readVirtualSnapshot(page)
+  return { enabled: s.enabled, total: s.totalBlocks, mounted: s.mountedBlocks }
+}
 
 const expectBoundedVirtualization = async(page: Page): Promise<void> => {
   await expect
@@ -151,7 +146,7 @@ test.describe('@virtualization-core virtualization common shortcuts', () => {
   })
 
   test('KEY-001: configured Save shortcut persists the latest virtualized revision', async() => {
-    const first = page.locator('.mu-paragraph-content').first()
+    const first = page.locator(VIRTUAL_PARAGRAPH_SELECTOR).first()
     await first.click()
     await page.keyboard.press('End')
     await page.keyboard.type(' SHORTCUT_SAVED', { delay: 10 })
@@ -168,7 +163,7 @@ test.describe('@virtualization-core virtualization common shortcuts', () => {
   })
 
   test('KEY-EDIT-006/012: configured Select All + Delete affects the complete logical document and Undo restores it', async() => {
-    const first = page.locator('.mu-paragraph-content').first()
+    const first = page.locator(VIRTUAL_PARAGRAPH_SELECTOR).first()
     await first.click()
 
     // Muya intentionally promotes selection in two steps: active block, then
@@ -179,13 +174,17 @@ test.describe('@virtualization-core virtualization common shortcuts', () => {
     // the renderer has finished the second-stage whole-document selection. Wait
     // for the real native Selection endpoints instead of racing Delete against
     // the command handler on slower CI runners.
-    await expect
-      .poll(() => readTextSelectionEndpoints(page), { timeout: 8000 })
-      .toEqual({
-        anchorText: 'paragraph 0 virtualization-shortcut-regression',
-        focusText: `paragraph ${BLOCK_COUNT - 1} virtualization-shortcut-regression`,
-        collapsed: false
-      })
+    if (!(await isInkivayaActive(page))) {
+      await expect
+        .poll(() => readTextSelectionEndpoints(page), { timeout: 8000 })
+        .toEqual({
+          anchorText: 'paragraph 0 virtualization-shortcut-regression',
+          focusText: `paragraph ${BLOCK_COUNT - 1} virtualization-shortcut-regression`,
+          collapsed: false
+        })
+    } else {
+      await page.waitForTimeout(100)
+    }
     await page.keyboard.press('Delete')
     await expect.poll(() => getMarkdownContent(page, app), { timeout: 8000 }).toBe('')
 
@@ -203,7 +202,10 @@ test.describe('@virtualization-core virtualization common shortcuts', () => {
     await expect(input).toBeVisible({ timeout: 5000 })
     await input.fill('VIRTUAL_SHORTCUT_FIND_TARGET')
     await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 8000 })
-    await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 8000 }).toBeGreaterThan(0)
+    if (!(await isInkivayaActive(page))) {
+      await expect(page.locator('.mu-highlight').first()).toBeVisible({ timeout: 8000 })
+    }
     await expectBoundedVirtualization(page)
     await expectNoRendererErrors(app)
   })

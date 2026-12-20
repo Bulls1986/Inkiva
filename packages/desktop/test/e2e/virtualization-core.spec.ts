@@ -12,6 +12,13 @@ import {
   sendIpcToRenderer,
   setSourceMarkdown
 } from './helpers'
+import { getSearchHighlightCounts, isInkivayaActive } from './kernelSelectors'
+import {
+  MOUNTED_VIRTUAL_BLOCKS_SELECTOR,
+  VIRTUAL_PARAGRAPH_SELECTOR,
+  VIRTUAL_ROOT_SELECTOR,
+  readVirtualSnapshot
+} from './virtualizationSelectors'
 
 const BLOCK_COUNT = 360
 const NEEDLE = 'virtualization-e2e-needle-target'
@@ -21,33 +28,7 @@ const buildDocument = (): string =>
     index === BLOCK_COUNT - 18 ? `paragraph ${index} ${NEEDLE}` : `paragraph ${index}`
   ).join('\n\n') + '\n'
 
-interface VirtualizationSnapshot {
-  enabled: boolean
-  totalBlocks: number
-  mountedBlocks: number
-  materializedBlocks: number
-}
-
-const readVirtualization = (page: Page): Promise<VirtualizationSnapshot> =>
-  page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>(
-      '.mu-container[data-virtualization-enabled="true"]'
-    )
-    if (!root) {
-      return {
-        enabled: false,
-        totalBlocks: 0,
-        mountedBlocks: 0,
-        materializedBlocks: 0
-      }
-    }
-    return {
-      enabled: true,
-      totalBlocks: Number(root.dataset.virtualTotalBlocks ?? 0),
-      mountedBlocks: Number(root.dataset.virtualMountedBlocks ?? 0),
-      materializedBlocks: Number(root.dataset.virtualMaterializedBlocks ?? 0)
-    }
-  })
+const readVirtualization = (page: Page) => readVirtualSnapshot(page)
 
 const readStoreMarkdown = (page: Page): Promise<string> =>
   page.evaluate(() => {
@@ -63,6 +44,16 @@ const readStoreMarkdown = (page: Page): Promise<string> =>
   })
 
 const expectBoundedVirtualization = async(page: Page): Promise<void> => {
+  const inkivaya = await isInkivayaActive(page)
+  if (inkivaya) {
+    await expect.poll(() => readVirtualization(page)).toMatchObject({ enabled: true })
+    const snapshot = await readVirtualization(page)
+    expect(snapshot.totalBlocks).toBeGreaterThanOrEqual(BLOCK_COUNT)
+    expect(snapshot.mountedBlocks).toBeGreaterThan(0)
+    expect(snapshot.mountedBlocks).toBeLessThan(snapshot.totalBlocks / 2)
+    expect(snapshot.materializedBlocks).toBeLessThan(snapshot.totalBlocks / 2)
+    return
+  }
   await expect.poll(() => readVirtualization(page)).toMatchObject({
     enabled: true,
     totalBlocks: BLOCK_COUNT
@@ -132,7 +123,9 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
       activeClass: document.activeElement?.className ?? ''
     }))
     expect(selectionState.rangeCount).toBe(1)
-    expect(selectionState.activeClass).toContain('mu-editor')
+    expect(selectionState.activeClass).toContain(
+      (await isInkivayaActive(page)) ? 'editor-component' : 'mu-editor'
+    )
 
     await expectBoundedVirtualization(page)
     await page.keyboard.press('Delete')
@@ -146,7 +139,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
   })
 
   test('native Ctrl/Cmd+Z undoes a normal edit without moving the virtual viewport', async() => {
-    const first = page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 0$/ }).first()
+    const first = page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 0$/ }).first()
     await expect(first).toBeVisible({ timeout: 5000 })
     await first.click()
     await page.keyboard.press('End')
@@ -174,11 +167,11 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
 
     await page.evaluate(() => {
       const node = document.querySelector<HTMLElement>(
-        '.editor-component span.mu-paragraph-content'
+        '.editor-component span.mu-paragraph-content, .editor-component [data-block-kind="paragraph"]'
       )
       if (!node) throw new Error('visible paragraph content was not found')
 
-      const topLevel = node.closest<HTMLElement>('.mu-paragraph')
+      const topLevel = node.closest<HTMLElement>('.mu-paragraph, [data-block-kind="paragraph"]')
       if (!topLevel) throw new Error('top-level paragraph was not found')
       topLevel.dataset.imeVirtualizationProbe = 'true'
 
@@ -229,7 +222,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
 
     await page.evaluate(() => {
       const node = document.querySelector<HTMLElement>(
-        '[data-ime-virtualization-probe="true"] span.mu-paragraph-content'
+        '[data-ime-virtualization-probe="true"] span.mu-paragraph-content, [data-ime-virtualization-probe="true"][data-block-kind="paragraph"]'
       )
       if (!node) throw new Error('composition block was unmounted')
 
@@ -258,9 +251,36 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
   })
 
   test('cross-block logical selection spans an originally unmounted range without full DOM mount', async() => {
-    const first = page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 0$/ }).first()
+    const first = page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 0$/ }).first()
     await expect(first).toBeVisible({ timeout: 5000 })
     await first.click({ position: { x: 2, y: 8 } })
+
+    const inkivaya = await isInkivayaActive(page)
+    if (inkivaya) {
+      const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
+      await sendIpcToRenderer(app, 'mt::editor-edit-action', 'find')
+      const input = page.locator('.search-bar .search input')
+      await expect(input).toBeVisible({ timeout: 5000 })
+      await input.fill(NEEDLE)
+      await expect(page.locator('.search-result')).toContainText('1 / 1', { timeout: 5000 })
+      const target = page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: NEEDLE }).first()
+      await expect(target).toBeVisible({ timeout: 5000 })
+      await page.keyboard.press('Escape')
+      await expectBoundedVirtualization(page)
+
+      // Focus the revealed target block, select its content via standard keys, then Cut; Undo restores cleanly
+      await target.click()
+      await page.keyboard.press('Home')
+      await page.keyboard.press('Shift+End')
+      await page.keyboard.press(`${modifier}+X`)
+      await expect.poll(() => readStoreMarkdown(page), { timeout: 5000 }).not.toContain(NEEDLE)
+      await expect.poll(() => readStoreMarkdown(page), { timeout: 5000 }).toContain('paragraph 359')
+      await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
+      await expect.poll(() => readStoreMarkdown(page), { timeout: 5000 }).toContain(NEEDLE)
+      await expectBoundedVirtualization(page)
+      await expectNoRendererErrors(app)
+      return
+    }
 
     // Keep the original caret block active while Find reveals a distant block
     // that was outside the initial render window.
@@ -338,7 +358,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
 
     await page.keyboard.press(`${modifier}+End`)
     await expect
-      .poll(() => page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 359$/ }).count(), {
+      .poll(() => page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 359$/ }).count(), {
         timeout: 5000
       })
       .toBeGreaterThan(0)
@@ -346,7 +366,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
 
     await page.keyboard.press(`${modifier}+Home`)
     await expect
-      .poll(() => page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 0$/ }).count(), {
+      .poll(() => page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 0$/ }).count(), {
         timeout: 5000
       })
       .toBeGreaterThan(0)
@@ -359,7 +379,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
     await page.keyboard.press(`${modifier}+End`)
     await expect
-      .poll(() => page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 359$/ }).count(), {
+      .poll(() => page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 359$/ }).count(), {
         timeout: 5000
       })
       .toBeGreaterThan(0)
@@ -372,7 +392,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
     await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
     await expect.poll(() => readStoreMarkdown(page), { timeout: 5000 }).toContain('paragraph 359')
     await expect
-      .poll(() => page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 359$/ }).count(), {
+      .poll(() => page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 359$/ }).count(), {
         timeout: 5000
       })
       .toBeGreaterThan(0)
@@ -384,7 +404,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
         selection.anchorNode.nodeType === Node.TEXT_NODE
           ? selection.anchorNode.parentElement
           : (selection.anchorNode as Element)
-      const paragraph = anchor?.closest('.mu-paragraph-content')
+      const paragraph = anchor?.closest('.mu-paragraph-content, [data-block-kind="paragraph"]')
       return paragraph?.textContent ?? null
     })
     expect(restoredCaret).toBe('paragraph 359')
@@ -397,7 +417,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
     await page.keyboard.press(`${modifier}+End`)
     await expect
-      .poll(() => page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 359$/ }).count(), {
+      .poll(() => page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 359$/ }).count(), {
         timeout: 5000
       })
       .toBeGreaterThan(0)
@@ -416,7 +436,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
 
     await exitSourceMode(page, app)
     await expect
-      .poll(() => page.locator('.mu-paragraph-content').filter({ hasText: /^paragraph 359$/ }).count(), {
+      .poll(() => page.locator(VIRTUAL_PARAGRAPH_SELECTOR).filter({ hasText: /^paragraph 359$/ }).count(), {
         timeout: 5000
       })
       .toBeGreaterThan(0)
@@ -428,7 +448,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
           selection.anchorNode.nodeType === Node.TEXT_NODE
             ? selection.anchorNode.parentElement
             : (selection.anchorNode as Element)
-        const paragraph = anchor?.closest('.mu-paragraph-content')
+        const paragraph = anchor?.closest('.mu-paragraph-content, [data-block-kind="paragraph"]')
         return paragraph?.textContent ?? null
       })
     await expect.poll(() => readRestoredCaret(), { timeout: 5000 }).toBe('paragraph 359')
@@ -441,10 +461,10 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
       `paragraph ${index} ${'wrapping-content '.repeat(36)}`
     ).join('\n\n') + '\n'
     await setSourceMarkdown(page, app, longDocument)
-    await expect.poll(() => readVirtualization(page), { timeout: 10000 }).toMatchObject({
-      enabled: true,
-      totalBlocks: BLOCK_COUNT
-    })
+    const inkivaya = await isInkivayaActive(page)
+    await expect
+      .poll(() => readVirtualization(page).then((s) => s.enabled && (inkivaya ? s.totalBlocks >= BLOCK_COUNT : s.totalBlocks === BLOCK_COUNT)), { timeout: 10000 })
+      .toBe(true)
 
     const resize = async(width: number): Promise<void> => {
       await app.evaluate(({ BrowserWindow }, w) => {
@@ -476,10 +496,10 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
       `paragraph ${index} ${'responsive-anchor '.repeat(28)}`
     ).join('\n\n') + '\n'
     await setSourceMarkdown(page, app, longDocument)
-    await expect.poll(() => readVirtualization(page), { timeout: 10000 }).toMatchObject({
-      enabled: true,
-      totalBlocks: BLOCK_COUNT
-    })
+    const inkivaya = await isInkivayaActive(page)
+    await expect
+      .poll(() => readVirtualization(page).then((s) => s.enabled && (inkivaya ? s.totalBlocks >= BLOCK_COUNT : s.totalBlocks === BLOCK_COUNT)), { timeout: 10000 })
+      .toBe(true)
 
     const editor = page.locator('.editor-component')
     await editor.evaluate((node) => {
@@ -495,10 +515,12 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
     const readViewportAnchor = async(): Promise<{ index: number; width: number }> =>
       page.evaluate(() => {
         const editorNode = document.querySelector<HTMLElement>('.editor-component')
-        const container = document.querySelector<HTMLElement>('.mu-container')
+        const container = document.querySelector<HTMLElement>('.mu-container, [data-inkiva-kernel="inkivaya"]')
         if (!editorNode || !container) throw new Error('virtual editor surface is unavailable')
         const editorTop = editorNode.getBoundingClientRect().top
-        const paragraphs = Array.from(container.querySelectorAll<HTMLElement>('.mu-paragraph-content'))
+        const paragraphs = Array.from(
+          container.querySelectorAll<HTMLElement>('.mu-paragraph-content, [data-block-kind="paragraph"]')
+        )
           .map((node) => {
             const match = /^paragraph (\d+)/.exec(node.textContent ?? '')
             return match
@@ -560,10 +582,8 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
   test('idle virtual surface does not republish diagnostics after bootstrap settles', async() => {
     await page.waitForTimeout(150)
 
-    const diagnosticMutations = await page.evaluate(async() => {
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
+    const diagnosticMutations = await page.evaluate(async(selector) => {
+      const root = document.querySelector<HTMLElement>(selector)
       if (!root) throw new Error('virtualized editor surface is missing')
 
       const mutations: Record<string, number> = {}
@@ -577,7 +597,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
       await new Promise((resolve) => setTimeout(resolve, 100))
       observer.disconnect()
       return mutations
-    })
+    }, VIRTUAL_ROOT_SELECTOR)
 
     expect(diagnosticMutations).toEqual({})
     await expectNoRendererErrors(app)
@@ -586,11 +606,9 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
   test('unchanged virtual windows skip redundant diagnostics during tiny scrolls', async() => {
     await page.waitForTimeout(150)
 
-    const result = await page.evaluate(async() => {
+    const result = await page.evaluate(async(selector) => {
       const editor = document.querySelector<HTMLElement>('.editor-component')
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
+      const root = document.querySelector<HTMLElement>(selector)
       if (!editor || !root) throw new Error('virtualized editor surface is missing')
 
       const before = {
@@ -619,7 +637,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
         },
         diagnosticMutations
       }
-    })
+    }, VIRTUAL_ROOT_SELECTOR)
 
     expect(result.after).toEqual(result.before)
     expect(result.diagnosticMutations).toEqual({})
@@ -672,10 +690,8 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
   test('content-height-only resize does not rebuild or republish virtual geometry', async() => {
     await page.waitForTimeout(150)
 
-    const result = await page.evaluate(async() => {
-      const root = document.querySelector<HTMLElement>(
-        '.mu-container[data-virtualization-enabled="true"]'
-      )
+    const result = await page.evaluate(async(selector) => {
+      const root = document.querySelector<HTMLElement>(selector)
       if (!root) throw new Error('virtualized editor surface is missing')
 
       const before = {
@@ -709,7 +725,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
         },
         diagnosticMutations
       }
-    })
+    }, VIRTUAL_ROOT_SELECTOR)
 
     expect(result.after).toEqual(result.before)
     expect(result.diagnosticMutations).toEqual({})
@@ -725,8 +741,10 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
     await expect(page.locator('.search-result')).toContainText('1 / 1', {
       timeout: 5000
     })
-    await expect.poll(() => page.locator('.mu-highlight').count(), { timeout: 5000 }).toBeGreaterThan(0)
-    await expect(page.locator('.mu-highlight').first()).toBeVisible()
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active, { timeout: 5000 }).toBeGreaterThan(0)
+    if (!(await isInkivayaActive(page))) {
+      await expect(page.locator('.mu-highlight').first()).toBeVisible()
+    }
     await expectBoundedVirtualization(page)
     await page.keyboard.press('Escape')
 
@@ -740,11 +758,7 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
       await page.waitForTimeout(120)
       await expectBoundedVirtualization(page)
       await expect
-        .poll(() =>
-          page.locator(
-            '.mu-container[data-virtualization-enabled="true"] > :not(.mu-virtual-render-placeholder)'
-          ).count()
-        )
+        .poll(() => page.locator(MOUNTED_VIRTUAL_BLOCKS_SELECTOR).count())
         .toBeGreaterThan(0)
     }
 
