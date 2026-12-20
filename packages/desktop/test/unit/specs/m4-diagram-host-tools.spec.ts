@@ -189,4 +189,34 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
     await Promise.resolve()
     expect(renderMermaid).toHaveBeenCalledTimes(callsBeforeDispose)
   })
+
+  it('defers initial diagram scan until editorEditableAt is set so firstScreenSyncRender stays 0', async() => {
+    const container = document.createElement('div')
+    container.dataset.editorOpenStartAt = '100'
+    container.appendChild(makeFencedCodeBlock('mermaid', 'graph TD\nA --> B'))
+    document.body.appendChild(container)
+    const renderMermaid = vi.fn(async() =>
+      '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40"/></svg>'
+    )
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid
+    })
+
+    // Must NOT stamp data-diagram-first-render-start or call renderMermaid synchronously before editableAt
+    expect(container.querySelector('.mu-diagram-preview[data-diagram-first-render-start]')).toBeNull()
+    expect(renderMermaid).not.toHaveBeenCalled()
+
+    container.dataset.editorEditableAt = '150'
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    const startedAt = Number(
+      container.querySelector('.mu-diagram-preview')?.getAttribute('data-diagram-first-render-start')
+    )
+    expect(startedAt).toBeGreaterThan(0)
+  })
 })

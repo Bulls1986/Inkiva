@@ -89,4 +89,26 @@ describe('M4-Wave 12B: inkivayaCodeHighlight', () => {
     expect(style?.textContent).toContain('.token.keyword')
     expect(style?.textContent).toContain('var(--color-accent)')
   })
+
+  it('defers MutationObserver highlighting while scrolling and highlights once scroll goes idle', async() => {
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.appendChild(container)
+
+    handle = attachInkivayaCodeHighlight({ container })
+
+    // Simulate active scroll followed by a newly mounted code block
+    container.dispatchEvent(new Event('scroll'))
+    const lateBlock = makeCodeBlock('js', 'const late = 1', 5)
+    container.appendChild(lateBlock)
+
+    // Immediately after mutation during scroll, no synchronous overlay work yet
+    await Promise.resolve()
+    expect(lateBlock.querySelector('.mu-code-highlight-overlay')).toBeNull()
+
+    // Once idle timer expires, overlay is painted cleanly
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(lateBlock.querySelector('span.token.keyword')?.textContent).toBe('const')
+  })
 })

@@ -223,10 +223,43 @@ export function attachInkivayaCodeHighlight(
     }
   }
 
+  const SCROLL_IDLE_MS = 120
+  let scrollTimer: ReturnType<typeof setTimeout> | null = null
+  let isScrolling = false
+
+  const clearScrollTimer = (): void => {
+    if (scrollTimer !== null) {
+      clearTimeout(scrollTimer)
+      scrollTimer = null
+    }
+  }
+
+  const scheduleScan = (delayMs = 0): void => {
+    if (disposed) return
+    if (scrollTimer !== null) {
+      clearTimeout(scrollTimer)
+    }
+    scrollTimer = setTimeout(() => {
+      scrollTimer = null
+      isScrolling = false
+      if (!disposed && !isMutating) {
+        scan()
+      }
+    }, delayMs)
+  }
+
+  const onScroll = (): void => {
+    if (disposed) return
+    isScrolling = true
+    scheduleScan(SCROLL_IDLE_MS)
+  }
+
+  container.addEventListener('scroll', onScroll, { passive: true })
+
   if (typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(() => {
       if (!disposed && !isMutating) {
-        scan()
+        scheduleScan(isScrolling ? SCROLL_IDLE_MS : 16)
       }
     })
     observer.observe(container, { childList: true, subtree: true, characterData: true })
@@ -237,11 +270,15 @@ export function attachInkivayaCodeHighlight(
   return {
     refresh: () => {
       if (disposed) return
+      clearScrollTimer()
+      isScrolling = false
       scan()
     },
     dispose: () => {
       if (disposed) return
       disposed = true
+      clearScrollTimer()
+      container.removeEventListener('scroll', onScroll)
       observer?.disconnect()
       observer = null
       const blocks = container.querySelectorAll('.mu-fenced-code[data-code-highlighted="true"]')

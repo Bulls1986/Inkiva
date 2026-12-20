@@ -936,7 +936,7 @@ export function attachInkivayaTableTools(
     if (minR === maxR && minC === maxC) return
     const trs = rectSel.ctx.tableEl.querySelectorAll('tr')
     for (let r = minR; r <= maxR && r < trs.length; r++) {
-      const tds = trs[r].querySelectorAll('td')
+      const tds = trs[r].querySelectorAll('th, td')
       for (let c = minC; c <= maxC && c < tds.length; c++) {
         tds[c].classList.add('mu-table-cell-selected')
       }

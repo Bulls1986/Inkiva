@@ -8141,6 +8141,12 @@ onMounted(() => {
     inkivayaCodeHighlight = attachInkivayaCodeHighlight({
       container: ele
     })
+    // Ensure multi-language native spellchecker is initialized on Inkivaya too.
+    spellchecker?.deactivateSpellchecker?.()
+    spellchecker = new SpellChecker(
+      spellcheckerEnabled.value,
+      spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
+    )
     disposeInkivayaScrollListener?.()
     const onInkivayaScroll = () => {
       if (pendingInkivayaScrollRestore) return

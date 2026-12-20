@@ -428,6 +428,16 @@ export function attachInkivayaDiagramTools(
   }
 
   let observer: MutationObserver | null = null
+  let deferredTimer: ReturnType<typeof setTimeout> | null = null
+  let deferredAttempts = 0
+  const MAX_EDITABLE_WAIT_ATTEMPTS = 40
+
+  const clearDeferredTimer = (): void => {
+    if (deferredTimer !== null) {
+      clearTimeout(deferredTimer)
+      deferredTimer = null
+    }
+  }
 
   const scan = (force = false): void => {
     if (disposed || isMutating) return
@@ -437,22 +447,51 @@ export function attachInkivayaDiagramTools(
     }
   }
 
+  const isWaitingForEditableMilestone = (): boolean =>
+    Boolean(container.dataset?.editorOpenStartAt && !container.dataset?.editorEditableAt)
+
+  const scheduleDeferredScan = (force = false): void => {
+    if (disposed) return
+    clearDeferredTimer()
+    const delayMs = isWaitingForEditableMilestone() ? 16 : 0
+    deferredTimer = setTimeout(() => {
+      deferredTimer = null
+      if (disposed) return
+      if (isWaitingForEditableMilestone() && deferredAttempts < MAX_EDITABLE_WAIT_ATTEMPTS) {
+        deferredAttempts += 1
+        scheduleDeferredScan(force)
+        return
+      }
+      deferredAttempts = 0
+      scan(force)
+    }, delayMs)
+  }
+
   const refresh = (): void => {
     if (disposed) return
+    clearDeferredTimer()
     generation += 1
+    if (isWaitingForEditableMilestone()) {
+      scheduleDeferredScan(true)
+      return
+    }
     scan(true)
   }
 
   if (typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(() => {
       if (!isMutating && !disposed) {
-        scan(false)
+        scheduleDeferredScan(false)
       }
     })
     observer.observe(container, { childList: true, subtree: true, characterData: true })
   }
 
-  scan(false)
+  if (isWaitingForEditableMilestone()) {
+    scheduleDeferredScan(false)
+  } else {
+    scan(false)
+  }
 
   return {
     refresh,
@@ -460,6 +499,7 @@ export function attachInkivayaDiagramTools(
       if (disposed) return
       disposed = true
       generation += 1
+      clearDeferredTimer()
       observer?.disconnect()
       observer = null
     }
