@@ -6,6 +6,7 @@ import {
   launchWithMarkdown,
   sendIpcToRenderer
 } from './helpers'
+import { isInkivayaActive } from './kernelSelectors'
 
 const effectiveOpacity = async(locator: ReturnType<Page['locator']>): Promise<number> =>
   locator.evaluate((node) => {
@@ -45,14 +46,33 @@ test.describe('US15 Focus contrast contract', () => {
   })
 
   test('AC-63: inactive search matches keep normal contrast while unrelated blocks stay dimmed', async() => {
+    const inkivaya = await isInkivayaActive(page)
     await clickMenuById(app, 'focusModeMenuItem')
     await expect(page.locator('.editor-wrapper')).toHaveClass(/(^|\s)focus(\s|$)/)
-    await expect(page.locator('.mu-editor.mu-focus-mode')).toBeVisible()
+    await expect(
+      page.locator(inkivaya ? '.editor-component.mu-focus-mode' : '.mu-editor.mu-focus-mode')
+    ).toBeVisible()
 
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'find')
     const input = page.locator('.search-bar .search input')
     await expect(input).toBeVisible()
     await input.fill('needle')
+
+    if (inkivaya) {
+      const matchBlocks = page.locator('.editor-component [data-inkiva-search-match="true"]')
+      await expect(matchBlocks).toHaveCount(2)
+      const inactiveMatchBlock = matchBlocks.filter({ hasText: /needle second search result/ }).first()
+      await expect(inactiveMatchBlock).not.toHaveClass(/\bmu-active\b/)
+      const unrelatedBlock = page.locator('.editor-component > [data-block-kind="paragraph"]').filter({
+        hasText: /^middle paragraph$/
+      }).first()
+      await expect(unrelatedBlock).not.toHaveClass(/\bmu-active\b/)
+      await page.waitForTimeout(250)
+      expect(await effectiveOpacity(inactiveMatchBlock)).toBeGreaterThanOrEqual(0.99)
+      await expect(unrelatedBlock).toHaveCSS('opacity', '0.25')
+      await expectNoRendererErrors(app)
+      return
+    }
 
     await expect(page.locator('.mu-highlight')).toHaveCount(1)
     await expect(page.locator('.mu-selection')).toHaveCount(1)
@@ -75,17 +95,23 @@ test.describe('US15 Focus contrast contract', () => {
   })
 
   test('AC-63: a native cross-block selection remains at normal contrast in Focus mode', async() => {
+    const inkivaya = await isInkivayaActive(page)
     await clickMenuById(app, 'focusModeMenuItem')
-    await expect(page.locator('.mu-editor.mu-focus-mode')).toBeVisible()
+    await expect(
+      page.locator(inkivaya ? '.editor-component.mu-focus-mode' : '.mu-editor.mu-focus-mode')
+    ).toBeVisible()
 
-    const startBlock = page.locator('.mu-container > p.mu-paragraph').filter({
+    const blockSel = inkivaya
+      ? '.editor-component > [data-block-kind="paragraph"]'
+      : '.mu-container > p.mu-paragraph'
+    const startBlock = page.locator(blockSel).filter({
       hasText: /^needle first search result$/
     }).first()
-    const endBlock = page.locator('.mu-container > p.mu-paragraph').filter({
+    const endBlock = page.locator(blockSel).filter({
       hasText: /^middle paragraph$/
     }).first()
-    const start = startBlock.locator('.mu-paragraph-content').first()
-    const end = endBlock.locator('.mu-paragraph-content').first()
+    const start = inkivaya ? startBlock : startBlock.locator('.mu-paragraph-content').first()
+    const end = inkivaya ? endBlock : endBlock.locator('.mu-paragraph-content').first()
     const startBox = await start.boundingBox()
     const endBox = await end.boundingBox()
     if (!startBox || !endBox) throw new Error('US15 selection endpoints are not visible')

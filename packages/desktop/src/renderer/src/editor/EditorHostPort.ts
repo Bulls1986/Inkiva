@@ -152,4 +152,10 @@ export interface EditorHostPort {
   setCursorByOffset?(cursor: IndexCursor): boolean
   getSelectedText?(): string
   formatInline?(type: string): boolean
+  updateParagraph?(type: string): boolean
+  createTable?(spec: { rows: number; columns: number }): boolean
+  duplicateParagraph?(): boolean
+  createParagraph?(): boolean
+  deleteParagraph?(): boolean
+  syncSearchMatchBlocks?(matches: ReadonlyArray<{ start: number; end: number }>): void
 }

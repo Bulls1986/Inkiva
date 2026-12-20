@@ -41,6 +41,148 @@ const INLINE_FORMAT_MARKERS: Readonly<Record<string, string>> = {
   del: '~~'
 }
 
+const HEADING_PREFIX_RE = /^(#{1,6})\s+/
+const TASK_PREFIX_RE = /^[-*+]\s+\[[ xX]\]\s+/
+const BULLET_PREFIX_RE = /^[-*+]\s+/
+const ORDERED_PREFIX_RE = /^\d+[.)]\s+/
+const BLOCKQUOTE_PREFIX_RE = /^>\s?/
+
+const ALERT_LABELS: Readonly<Record<string, string>> = {
+  'alert-note': 'NOTE',
+  'alert-tip': 'TIP',
+  'alert-important': 'IMPORTANT',
+  'alert-warning': 'WARNING',
+  'alert-caution': 'CAUTION',
+  'callout-tip': 'TIP'
+}
+
+function stripBlockPrefix(line: string): string {
+  let out = line
+  while (BLOCKQUOTE_PREFIX_RE.test(out)) {
+    out = out.replace(BLOCKQUOTE_PREFIX_RE, '')
+  }
+  if (HEADING_PREFIX_RE.test(out)) return out.replace(HEADING_PREFIX_RE, '')
+  if (TASK_PREFIX_RE.test(out)) return out.replace(TASK_PREFIX_RE, '')
+  if (BULLET_PREFIX_RE.test(out)) return out.replace(BULLET_PREFIX_RE, '')
+  if (ORDERED_PREFIX_RE.test(out)) return out.replace(ORDERED_PREFIX_RE, '')
+  return out
+}
+
+function buildGfmTableMarkdown(rows: number, columns: number): string {
+  const safeRows = Math.max(2, Math.trunc(rows || 4))
+  const safeCols = Math.max(1, Math.trunc(columns || 3))
+  const emptyRow = `|${Array.from({ length: safeCols }, () => '   ').join('|')}|`
+  const delimiterRow = `|${Array.from({ length: safeCols }, () => ' --- ').join('|')}|`
+  const lines = [emptyRow, delimiterRow]
+  for (let r = 1; r < safeRows; r++) {
+    lines.push(emptyRow)
+  }
+  return lines.join('\n')
+}
+
+function transformBlockLines(lines: readonly string[], type: string): string | null {
+  if (lines.length === 0) return null
+  const headingMatch = /^heading ([1-6])$/.exec(type)
+  if (headingMatch) {
+    const level = Number(headingMatch[1])
+    const prefix = `${'#'.repeat(level)} `
+    return lines
+      .map((line) => {
+        const current = HEADING_PREFIX_RE.exec(line)
+        if (current && current[1].length === level) {
+          return line.slice(current[0].length)
+        }
+        return `${prefix}${stripBlockPrefix(line)}`
+      })
+      .join('\n')
+  }
+
+  if (type === 'upgrade heading') {
+    return lines
+      .map((line) => {
+        const current = HEADING_PREFIX_RE.exec(line)
+        if (!current) return `# ${stripBlockPrefix(line)}`
+        const nextLevel = Math.min(6, current[1].length + 1)
+        return `${'#'.repeat(nextLevel)} ${line.slice(current[0].length)}`
+      })
+      .join('\n')
+  }
+
+  if (type === 'degrade heading') {
+    return lines
+      .map((line) => {
+        const current = HEADING_PREFIX_RE.exec(line)
+        if (!current) return line
+        const nextLevel = current[1].length - 1
+        return nextLevel <= 0
+          ? line.slice(current[0].length)
+          : `${'#'.repeat(nextLevel)} ${line.slice(current[0].length)}`
+      })
+      .join('\n')
+  }
+
+  const alertLabel = ALERT_LABELS[type]
+  if (alertLabel) {
+    const body = lines.map((line) => `> ${stripBlockPrefix(line)}`).join('\n')
+    return `> [!${alertLabel}]\n${body}`
+  }
+
+  switch (type) {
+    case 'paragraph':
+      return lines.map(stripBlockPrefix).join('\n')
+    case 'ul-bullet':
+      return lines.map((line) => `- ${stripBlockPrefix(line)}`).join('\n')
+    case 'ol-order':
+      return lines.map((line, i) => `${i + 1}. ${stripBlockPrefix(line)}`).join('\n')
+    case 'ul-task':
+      return lines.map((line) => `- [ ] ${stripBlockPrefix(line)}`).join('\n')
+    case 'blockquote':
+      return lines.map((line) => `> ${stripBlockPrefix(line)}`).join('\n')
+    case 'pre':
+      return `\`\`\`\n${lines.map(stripBlockPrefix).join('\n')}\n\`\`\``
+    case 'mathblock':
+      return `$$\n${lines.map(stripBlockPrefix).join('\n')}\n$$`
+    case 'html': {
+      const joined = lines.map(stripBlockPrefix).join('\n')
+      return joined.trimStart().startsWith('<') ? joined : `<div>${joined}</div>`
+    }
+    case 'hr':
+      return '---'
+    case 'page-break':
+      return '<div class="mu-page-break"></div>'
+    case 'front-matter':
+      return `---\n${lines.join('\n')}\n---`
+    default:
+      return null
+  }
+}
+
+function findTopLevelBlockElementsForRange(
+  container: HTMLElement,
+  startBlock: number,
+  endBlock: number
+): Element[] {
+  const result: Element[] = []
+  const children = container.children
+  if (!children) return result
+  const minIdx = Math.min(startBlock, endBlock)
+  const maxIdx = Math.max(startBlock, endBlock)
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]
+    const startAttr = child.getAttribute('data-block-index')
+    if (startAttr === null) continue
+    const childStart = Number(startAttr)
+    if (!Number.isInteger(childStart)) continue
+    const endAttr = child.getAttribute('data-fenced-end') ?? child.getAttribute('data-list-group-end')
+    const childEnd = endAttr !== null ? Number(endAttr) : childStart
+    const safeEnd = Number.isInteger(childEnd) ? childEnd : childStart
+    if (childStart <= maxIdx && safeEnd >= minIdx) {
+      result.push(child)
+    }
+  }
+  return result
+}
+
 function isWrappedWithMarker(text: string, marker: string): boolean {
   if (text.length < marker.length * 2) return false
   if (!text.startsWith(marker) || !text.endsWith(marker)) return false
@@ -130,6 +272,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private selectionChangeDoc: Document | null = null
   private selectionChangeHandler: (() => void) | null = null
   private syncingSelection = false
+  private activeFocusEls: Element[] = []
+  private searchMatchEls: Element[] = []
   private lastNonCollapsedSelection: {
     docVersion: number
     startGlobal: number
@@ -216,6 +360,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
             endGlobal: Math.max(payload.utf16Start, payload.utf16End)
           }
         }
+        this.syncFocusModeBlocks(editor.getSelectionBlockRange(), payload.utf16Start !== payload.utf16End)
         this.emit('selection-change', payload)
       })
     )
@@ -602,6 +747,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
           endGlobal: end
         }
       }
+      this.syncFocusModeBlocks([anchor.blockIndex, focus.blockIndex], !isCollapsed)
     } finally {
       this.syncingSelection = false
     }
@@ -688,6 +834,222 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return true
   }
 
+  private resolveSelectionBlockRange(editor: InkivayaEditor): readonly [number, number] {
+    const live = editor.getSelectionBlockRange()
+    if (live) return live
+    return [0, 0]
+  }
+
+  private getBlockLineSlice(
+    editor: InkivayaEditor,
+    startBlock: number,
+    endBlock: number
+  ): { editStart: number; editEnd: number; lines: string[]; markdown: string } | null {
+    const mapper = editor.getSelectionMapper()
+    if (!mapper) return null
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const minBlock = Math.max(0, Math.min(startBlock, endBlock))
+    const maxBlock = Math.max(minBlock, Math.max(startBlock, endBlock))
+    const lastText = editor.getBlockText(maxBlock)?.text ?? ''
+    const editStart = mapper.docPositionToGlobal({ blockIndex: minBlock, utf16Offset: 0 })
+    const editEnd = mapper.docPositionToGlobal({ blockIndex: maxBlock, utf16Offset: lastText.length })
+    const lines: string[] = []
+    for (let i = minBlock; i <= maxBlock; i++) {
+      const info = editor.getBlockText(i)
+      if (!info) break
+      lines.push(info.text)
+    }
+    if (lines.length === 0) return null
+    return { editStart, editEnd, lines, markdown }
+  }
+
+  private applyIsolatedGlobalReplacement(
+    editor: InkivayaEditor,
+    editStart: number,
+    editEnd: number,
+    replacement: string,
+    caretGlobal?: number
+  ): boolean {
+    const mapper = editor.getSelectionMapper()
+    if (!mapper) return false
+    editor.setSelection({
+      anchor: mapper.globalToDocPosition(editStart),
+      focus: mapper.globalToDocPosition(editEnd),
+      isCollapsed: editStart === editEnd,
+      affinity: 'trailing'
+    })
+    editor.insertTextAtSelection(replacement, { isolate: true })
+    if (caretGlobal !== undefined) {
+      this.selectRange(caretGlobal, caretGlobal)
+    } else {
+      this.syncFocusModeBlocks(editor.getSelectionBlockRange(), false)
+    }
+    return true
+  }
+
+  updateParagraph(type: string): boolean {
+    if (this.delegated?.updateParagraph) return this.delegated.updateParagraph(type)
+    const editor = this.editor
+    if (!editor) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const [startBlock, endBlock] = this.resolveSelectionBlockRange(editor)
+    const slice = this.getBlockLineSlice(editor, startBlock, endBlock)
+    if (!slice) return false
+    const nextText = transformBlockLines(slice.lines, type)
+    if (nextText === null) return false
+    const nextCaret = slice.editStart + nextText.length
+    return this.applyIsolatedGlobalReplacement(editor, slice.editStart, slice.editEnd, nextText, nextCaret)
+  }
+
+  createTable(spec: { rows: number; columns: number }): boolean {
+    if (this.delegated?.createTable) return this.delegated.createTable(spec)
+    const editor = this.editor
+    if (!editor) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const [startBlock] = this.resolveSelectionBlockRange(editor)
+    const slice = this.getBlockLineSlice(editor, startBlock, startBlock)
+    if (!slice) return false
+    const tableMd = buildGfmTableMarkdown(spec.rows, spec.columns)
+    // Place caret inside the first table cell (`| ` -> offset 2).
+    const firstCellOffset = slice.editStart + 2
+    return this.applyIsolatedGlobalReplacement(
+      editor,
+      slice.editStart,
+      slice.editEnd,
+      tableMd,
+      firstCellOffset
+    )
+  }
+
+  duplicateParagraph(): boolean {
+    if (this.delegated?.duplicateParagraph) return this.delegated.duplicateParagraph()
+    const editor = this.editor
+    if (!editor) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const [startBlock, endBlock] = this.resolveSelectionBlockRange(editor)
+    const slice = this.getBlockLineSlice(editor, startBlock, endBlock)
+    if (!slice) return false
+    const joined = slice.lines.join('\n')
+    const replacement = `${joined}\n${joined}`
+    return this.applyIsolatedGlobalReplacement(
+      editor,
+      slice.editStart,
+      slice.editEnd,
+      replacement,
+      slice.editStart + replacement.length
+    )
+  }
+
+  createParagraph(): boolean {
+    if (this.delegated?.createParagraph) return this.delegated.createParagraph()
+    const editor = this.editor
+    if (!editor) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const [, endBlock] = this.resolveSelectionBlockRange(editor)
+    const slice = this.getBlockLineSlice(editor, endBlock, endBlock)
+    if (!slice) return false
+    return this.applyIsolatedGlobalReplacement(
+      editor,
+      slice.editEnd,
+      slice.editEnd,
+      '\n',
+      slice.editEnd + 1
+    )
+  }
+
+  deleteParagraph(): boolean {
+    if (this.delegated?.deleteParagraph) return this.delegated.deleteParagraph()
+    const editor = this.editor
+    if (!editor) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+    const [startBlock, endBlock] = this.resolveSelectionBlockRange(editor)
+    const slice = this.getBlockLineSlice(editor, startBlock, endBlock)
+    if (!slice) return false
+    let editStart = slice.editStart
+    let editEnd = slice.editEnd
+    if (editEnd < slice.markdown.length && slice.markdown[editEnd] === '\n') {
+      editEnd += 1
+    } else if (editStart > 0 && slice.markdown[editStart - 1] === '\n') {
+      editStart -= 1
+    }
+    return this.applyIsolatedGlobalReplacement(editor, editStart, editEnd, '', editStart)
+  }
+
+  syncSearchMatchBlocks(matches: ReadonlyArray<{ start: number; end: number }>): void {
+    if (this.delegated?.syncSearchMatchBlocks) {
+      this.delegated.syncSearchMatchBlocks(matches)
+      return
+    }
+    this.clearSearchMatchBlocks()
+    const container = this.container
+    const mapper = this.editor?.getSelectionMapper()
+    if (!container || !mapper || matches.length === 0) return
+
+    const seen = new Set<Element>()
+    for (const match of matches) {
+      const startBlock = mapper.globalToDocPosition(match.start).blockIndex
+      const endPos = match.end > match.start ? match.end - 1 : match.start
+      const endBlock = mapper.globalToDocPosition(endPos).blockIndex
+      for (const el of findTopLevelBlockElementsForRange(container, startBlock, endBlock)) {
+        if (seen.has(el)) continue
+        seen.add(el)
+        el.setAttribute('data-inkiva-search-match', 'true')
+        this.searchMatchEls.push(el)
+      }
+    }
+  }
+
+  private clearFocusModeBlocks(): void {
+    for (const el of this.activeFocusEls) {
+      el.classList.remove('mu-active', 'mu-focus-selection')
+    }
+    this.activeFocusEls.length = 0
+  }
+
+  private clearSearchMatchBlocks(): void {
+    for (const el of this.searchMatchEls) {
+      el.removeAttribute('data-inkiva-search-match')
+    }
+    this.searchMatchEls.length = 0
+  }
+
+  private syncFocusModeBlocks(
+    range: readonly [number, number] | null,
+    isRangeSelection: boolean
+  ): void {
+    this.clearFocusModeBlocks()
+    const container = this.container
+    if (!container || !range) return
+    const [startBlock, endBlock] = range
+    const els = findTopLevelBlockElementsForRange(container, startBlock, endBlock)
+    const cls = isRangeSelection ? 'mu-focus-selection' : 'mu-active'
+    for (const el of els) {
+      el.classList.add(cls)
+      this.activeFocusEls.push(el)
+    }
+  }
+
   isImeBusy(): boolean {
     if (this.delegated?.isImeBusy) return this.delegated.isImeBusy()
     return this.editor?.isImeBusy() ?? false
@@ -768,9 +1130,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
   ): void {
     if (typeof doc.addEventListener !== 'function') return
     const onSelectionChange = (): void => {
-      if (this.syncingSelection || !this.editor || this.editor !== editor) return
+      if (this.syncingSelection || !this.editor || this.editor !== editor || editor.isImeBusy()) return
       const sel = doc.getSelection?.()
-      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return
+      if (!sel || sel.rangeCount === 0) return
       const anchorNode = sel.anchorNode
       const focusNode = sel.focusNode
       if (!anchorNode || !focusNode) return
@@ -789,18 +1151,18 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
       const mapper = editor.getSelectionMapper()
       if (!mapper) return
+      const isCollapsed = anchorIdx === focusIdx && anchorOffset === focusOffset
       const nextRange = {
         anchor: { blockIndex: anchorIdx, utf16Offset: anchorOffset },
         focus: { blockIndex: focusIdx, utf16Offset: focusOffset },
-        isCollapsed: anchorIdx === focusIdx && anchorOffset === focusOffset,
+        isCollapsed,
         affinity: 'trailing' as const
       }
-      if (nextRange.isCollapsed) return
 
       const prev = editor.getSelection()
       if (
         prev &&
-        !prev.isCollapsed &&
+        prev.isCollapsed === nextRange.isCollapsed &&
         prev.anchor.blockIndex === nextRange.anchor.blockIndex &&
         prev.anchor.utf16Offset === nextRange.anchor.utf16Offset &&
         prev.focus.blockIndex === nextRange.focus.blockIndex &&
@@ -812,12 +1174,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.syncingSelection = true
       try {
         editor.setSelection(nextRange)
-        const a = mapper.docPositionToGlobal(nextRange.anchor)
-        const b = mapper.docPositionToGlobal(nextRange.focus)
-        this.lastNonCollapsedSelection = {
-          docVersion: editor.getDocVersion(),
-          startGlobal: Math.min(a, b),
-          endGlobal: Math.max(a, b)
+        this.syncFocusModeBlocks([anchorIdx, focusIdx], !isCollapsed)
+        if (!isCollapsed) {
+          const a = mapper.docPositionToGlobal(nextRange.anchor)
+          const b = mapper.docPositionToGlobal(nextRange.focus)
+          this.lastNonCollapsedSelection = {
+            docVersion: editor.getDocVersion(),
+            startGlobal: Math.min(a, b),
+            endGlobal: Math.max(a, b)
+          }
         }
       } finally {
         this.syncingSelection = false
@@ -839,6 +1204,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.selectionChangeDoc = null
     this.selectionChangeHandler = null
     this.lastNonCollapsedSelection = null
+    this.clearFocusModeBlocks()
+    this.clearSearchMatchBlocks()
     if (this.resizeObserver) {
       this.resizeObserver.disconnect()
       this.resizeObserver = null

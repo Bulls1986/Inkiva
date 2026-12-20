@@ -609,7 +609,10 @@ import {
   getHostToc,
   isHostCommandReadyForFocus,
   runHostFind,
+  runHostCreateTable,
+  runHostEditParagraph,
   runHostInlineFormat,
+  runHostParagraphAction,
   runHostCopyPaste,
   runHostRedo,
   runHostReplace,
@@ -2134,6 +2137,8 @@ let computeDocFingerprintFn: ((markdown: string) => Sha256Digest) | null = null
 let liveTabBridgeMountSeq = 0
 let inkivayaCompositionEndEl: HTMLElement | null = null
 let inkivayaCompositionEndHandler: (() => void) | null = null
+let inkivayaEditContextEl: EventTarget | null = null
+let inkivayaTextUpdateHandler: (() => void) | null = null
 const inkivayaSearchState = createHostSearchState()
 const syncAiReviewFingerprint = (markdown?: string): void => {
   const host = editorHostPort.value
@@ -2192,7 +2197,16 @@ function disposeEditorInstances (): void {
   liveTabBridgeMountSeq += 1
   if (inkivayaCompositionEndEl && inkivayaCompositionEndHandler) {
     inkivayaCompositionEndEl.removeEventListener('compositionend', inkivayaCompositionEndHandler, true)
+    inkivayaCompositionEndEl.removeEventListener('beforeinput', handleTypewriterBeforeInput, true)
+    for (const eventName of editorInteractionEvents) {
+      inkivayaCompositionEndEl.removeEventListener(eventName, markExplicitEditorInteraction, true)
+    }
   }
+  if (inkivayaEditContextEl && inkivayaTextUpdateHandler) {
+    inkivayaEditContextEl.removeEventListener('textupdate', inkivayaTextUpdateHandler)
+  }
+  inkivayaEditContextEl = null
+  inkivayaTextUpdateHandler = null
   inkivayaCompositionEndEl = null
   inkivayaCompositionEndHandler = null
   inkivayaSearchState.handle?.clear()
@@ -4877,9 +4891,9 @@ const handleSearch = (payload: unknown) => {
   const requestGeneration = ++searchRequestGeneration
   if (!editor.value && editorHostPort.value) {
     const searchOpt = opt as HostSearchOpt | undefined
-    editorStore.SEARCH(
-      runHostSearch(editorHostPort.value, value, searchOpt, inkivayaSearchState)
-    )
+    const result = runHostSearch(editorHostPort.value, value, searchOpt, inkivayaSearchState)
+    editorHostPort.value.syncSearchMatchBlocks?.(result.matches)
+    editorStore.SEARCH(result)
     if (!value && searchOpt?.selectHighlight) {
       editorHostPort.value.focus()
     }
@@ -4908,9 +4922,9 @@ const handReplace = (payload: unknown) => {
   searchRequestGeneration += 1
   const { value, opt } = payload as { value: string; opt: unknown }
   if (!editor.value && editorHostPort.value) {
-    editorStore.SEARCH(
-      runHostReplace(editorHostPort.value, value, opt as HostSearchOpt | undefined, inkivayaSearchState)
-    )
+    const result = runHostReplace(editorHostPort.value, value, opt as HostSearchOpt | undefined, inkivayaSearchState)
+    editorHostPort.value.syncSearchMatchBlocks?.(result.matches)
+    editorStore.SEARCH(result)
     return
   }
   if (!editor.value) return
@@ -4926,7 +4940,8 @@ const handleUploadedImage = (url: unknown, deletionUrl?: unknown) => {
 // `.editor-component` class from the original mount point and `overflow:auto`).
 // The legacy engine exposed the same element as `muya.container`.
 const getScrollContainer = (): HTMLElement | null =>
-  (editor.value?.domNode as HTMLElement | undefined) ?? null
+  (editor.value?.domNode as HTMLElement | undefined) ??
+  (editorHostPort.value ? editorRef.value : null)
 
 type PendingScrollRestore = {
   container: HTMLElement
@@ -5705,13 +5720,15 @@ const handleEditParagraph = (type: unknown) => {
       rowInput.value?.focus?.()
     })
   } else if (editor.value) {
-    editor.value.updateParagraph(type)
+    runHostEditParagraph(editorHostPort.value, editor.value, type)
     // Re-sync the menu so a no-op action (e.g. "Paragraph" inside a list/quote)
     // does not leave the clicked checkbox item checked. A real conversion fires
     // its own selection-change, which resyncs again.
     if (selectionChange.value) {
       pushSelectionMenuState(selectionChange.value as MuyaChange)
     }
+  } else if (runHostEditParagraph(editorHostPort.value, null, type)) {
+    syncInkivayaSelectionMenuState()
   }
 }
 
@@ -5720,19 +5737,10 @@ const handleParagraph = (type: unknown) => {
   if (sourceCode.value) {
     return
   }
-  if (editor.value) {
-    switch (type) {
-      case 'duplicate': {
-        return editor.value.duplicate()
-      }
-      case 'createParagraph': {
-        return editor.value.insertParagraph('after', '', true)
-      }
-      case 'deleteParagraph': {
-        return editor.value.deleteParagraph()
-      }
-      default:
-        console.error(`unknow paragraph edit type: ${type}`)
+  if (editor.value || editorHostPort.value) {
+    const handled = runHostParagraphAction(editorHostPort.value, editor.value, type)
+    if (!handled && type !== 'duplicate' && type !== 'createParagraph' && type !== 'deleteParagraph') {
+      console.error(`unknow paragraph edit type: ${type}`)
     }
   }
 }
@@ -5815,7 +5823,7 @@ const handleReorderHeadingSection = ({
 
 const handleDialogTableConfirm = () => {
   dialogTableVisible.value = false
-  editor.value && editor.value.createTable(tableChecker)
+  runHostCreateTable(editorHostPort.value, editor.value, tableChecker)
 }
 
 interface FileLoadedPayload {
@@ -7296,6 +7304,12 @@ onMounted(() => {
     disposeInkivayaSelectionListener?.()
     disposeInkivayaSelectionListener = host.on('selection-change', (payload) => {
       if (sourceCode.value) return
+      if (typewriterFollow.shouldFollow() && !editorCompositionActive) {
+        const y = getCursorY()
+        if (y != null) {
+          scrollCaretToTypewriterReference(y, 100)
+        }
+      }
       syncInkivayaSelectionMenuState()
       if (payload.utf16Start === payload.utf16End) return
       const selected = host.getSelectedText?.() ?? ''
@@ -7362,12 +7376,34 @@ onMounted(() => {
       })
     if (inkivayaCompositionEndEl && inkivayaCompositionEndHandler) {
       inkivayaCompositionEndEl.removeEventListener('compositionend', inkivayaCompositionEndHandler, true)
+      inkivayaCompositionEndEl.removeEventListener('beforeinput', handleTypewriterBeforeInput, true)
+      for (const eventName of editorInteractionEvents) {
+        inkivayaCompositionEndEl.removeEventListener(eventName, markExplicitEditorInteraction, true)
+      }
     }
     inkivayaCompositionEndEl = ele
     inkivayaCompositionEndHandler = () => {
       liveTabBridgeConsumer?.flushImeQueue()
     }
     ele.addEventListener('compositionend', inkivayaCompositionEndHandler, true)
+    ele.addEventListener('beforeinput', handleTypewriterBeforeInput, true)
+    for (const eventName of editorInteractionEvents) {
+      ele.addEventListener(eventName, markExplicitEditorInteraction, true)
+    }
+    if (inkivayaEditContextEl && inkivayaTextUpdateHandler) {
+      inkivayaEditContextEl.removeEventListener('textupdate', inkivayaTextUpdateHandler)
+    }
+    const maybeEditContext = (ele as HTMLElement & { editContext?: EventTarget | null }).editContext
+    if (maybeEditContext && typeof maybeEditContext.addEventListener === 'function') {
+      inkivayaEditContextEl = maybeEditContext
+      inkivayaTextUpdateHandler = () => {
+        if (typewriter.value && !editorCompositionActive) {
+          typewriterFollow.resumeFromInput()
+          scrollTypewriterToCursor(100)
+        }
+      }
+      maybeEditContext.addEventListener('textupdate', inkivayaTextUpdateHandler)
+    }
     registerBusHandler('undo', handleUndo)
     registerBusHandler('redo', handleRedo)
     registerBusHandler('selectAll', handleSelectAll)
@@ -7377,6 +7413,9 @@ onMounted(() => {
     registerBusHandler('copyAsHtml', handleCopyPaste)
     registerBusHandler('pasteAsPlainText', handleCopyPaste)
     registerBusHandler('paragraph', handleEditParagraph)
+    registerBusHandler('duplicate', handleParagraph)
+    registerBusHandler('createParagraph', handleParagraph)
+    registerBusHandler('deleteParagraph', handleParagraph)
     registerBusHandler('format', handleInlineFormat)
     registerBusHandler('searchValue', handleSearch)
     registerBusHandler('replaceValue', handReplace)
@@ -8222,6 +8261,17 @@ onBeforeUnmount(() => {
 .editor-component[data-inkiva-kernel='inkivaya'] [data-block-kind='paragraph'],
 .editor-component[data-inkiva-kernel='inkivaya'] [data-block-kind='heading'] {
   margin-block: var(--mu-paragraph-spacing, 0.75em);
+}
+
+.editor-component.mu-focus-mode[data-inkiva-kernel='inkivaya'] > [data-block-index] {
+  opacity: 0.25;
+  transition: opacity 200ms ease;
+}
+
+.editor-component.mu-focus-mode[data-inkiva-kernel='inkivaya'] > .mu-active,
+.editor-component.mu-focus-mode[data-inkiva-kernel='inkivaya'] > .mu-focus-selection,
+.editor-component.mu-focus-mode[data-inkiva-kernel='inkivaya'] > [data-inkiva-search-match='true'] {
+  opacity: 1;
 }
 
 .editor-component .mu-container > h1:first-child,

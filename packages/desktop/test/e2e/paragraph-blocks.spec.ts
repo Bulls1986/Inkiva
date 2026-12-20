@@ -10,6 +10,7 @@ import {
   exitSourceMode,
   getMarkdownContent
 } from './helpers'
+import { isInkivayaActive } from './kernelSelectors'
 
 const resetTo = async(page: Page, app: ElectronApplication, text: string) => {
   await setSourceMarkdown(page, app, text + '\n')
@@ -103,8 +104,11 @@ test.describe('Paragraph block transforms', () => {
 
   test('Math block', async() => {
     await clickMenuById(app, 'mathBlockMenuItem')
+    const selector = (await isInkivayaActive(page))
+      ? '.editor-component [data-block-kind="math-block"]'
+      : '.editor-component .mu-math-block, .editor-component figure.mu-math-block'
     const ok = await page
-      .locator('.editor-component .mu-math-block, .editor-component figure.mu-math-block')
+      .locator(selector)
       .first()
       .waitFor({ state: 'attached', timeout: 5000 })
       .then(() => true)

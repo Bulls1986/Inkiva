@@ -6,6 +6,7 @@ import {
   enterSourceMode,
   exitSourceMode
 } from './helpers'
+import { isInkivayaActive } from './kernelSelectors'
 
 // Read the live `checked`/`enabled` state of a view-mode menu item straight
 // from the active application menu — the same Menu instance that
@@ -200,29 +201,33 @@ test.describe('View modes — focus mode dims non-active blocks (item 250)', () 
     await clickMenuById(app, 'focusModeMenuItem')
     await expect(page.locator('.editor-component')).toHaveClass(/(^|\s)mu-focus-mode(\s|$)/)
 
+    const inkivaya = await isInkivayaActive(page)
+    const blockSelector = inkivaya
+      ? '.mu-focus-mode > [data-block-kind="paragraph"]'
+      : '.mu-focus-mode .mu-container > p.mu-paragraph'
+    const caretSelector = inkivaya
+      ? '[data-block-kind="paragraph"]:nth-of-type(1)'
+      : '.mu-container > p.mu-paragraph:nth-of-type(1) .mu-paragraph-content'
+
     // Put the caret in the FIRST paragraph; its top-level block must carry
     // `.mu-active`, the others must not.
-    await placeCaretIn(page, '.mu-container > p.mu-paragraph:nth-of-type(1) .mu-paragraph-content')
+    await placeCaretIn(page, caretSelector)
 
     // The selection-change -> mu-active flip is async; poll for it.
     await expect
       .poll(
         () =>
-          page.evaluate(() => {
-            const blocks = Array.from(
-              document.querySelectorAll('.mu-focus-mode .mu-container > p.mu-paragraph')
-            )
+          page.evaluate((sel) => {
+            const blocks = Array.from(document.querySelectorAll(sel))
             return blocks.length >= 2 && blocks[0].classList.contains('mu-active')
-          }),
+          }, blockSelector),
         { timeout: 4000 }
       )
       .toBe(true)
 
     const readOpacities = (): Promise<{ active: number; inactive: number } | null> =>
-      page.evaluate(() => {
-        const blocks = Array.from(
-          document.querySelectorAll('.mu-focus-mode .mu-container > p.mu-paragraph')
-        ) as HTMLElement[]
+      page.evaluate((sel) => {
+        const blocks = Array.from(document.querySelectorAll(sel)) as HTMLElement[]
         const active = blocks.find((b) => b.classList.contains('mu-active'))
         const inactive = blocks.find((b) => !b.classList.contains('mu-active'))
         if (!active || !inactive) return null
@@ -230,7 +235,7 @@ test.describe('View modes — focus mode dims non-active blocks (item 250)', () 
           active: parseFloat(window.getComputedStyle(active).opacity),
           inactive: parseFloat(window.getComputedStyle(inactive).opacity)
         }
-      })
+      }, blockSelector)
 
     // The dimming has a 0.2s opacity transition; poll until it settles at the
     // 0.25 target rather than catching the animation mid-flight.
@@ -298,7 +303,8 @@ test.describe('View modes — typewriter scrolling (item 173)', () => {
       if (sel && sel.rangeCount) {
         const node = sel.getRangeAt(0).startContainer
         const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement
-        block = el?.closest('p.mu-paragraph') ?? null
+        const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        block = el?.closest(isInkivaya ? '[data-block-kind="paragraph"]' : 'p.mu-paragraph') ?? null
       }
       if (!block) return null
       const cRect = container.getBoundingClientRect()
@@ -358,11 +364,16 @@ test.describe('View modes — typewriter scrolling (item 173)', () => {
           page.evaluate(() => {
             const container = document.querySelector('.editor-component') as HTMLElement | null
             if (!container) return false
+            const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
             const containerRect = container.getBoundingClientRect()
-            return Array.from(document.querySelectorAll<HTMLElement>('p.mu-paragraph')).some(
+            const paraSel = isInkivaya ? '[data-block-kind="paragraph"]' : 'p.mu-paragraph'
+            return Array.from(document.querySelectorAll<HTMLElement>(paraSel)).some(
               (target) => {
-                const content = target.querySelector<HTMLElement>('.mu-paragraph-content')
+                const content = isInkivaya
+                  ? target
+                  : target.querySelector<HTMLElement>('.mu-paragraph-content')
                 if (!content) return false
+                if (isInkivaya && (target.textContent ?? '').trim().length === 0) return false
                 const targetRect = target.getBoundingClientRect()
                 const relativeTop = targetRect.top - containerRect.top
                 const reference = containerRect.height * 0.4
@@ -381,18 +392,24 @@ test.describe('View modes — typewriter scrolling (item 173)', () => {
     const clickTarget = await page.evaluate(() => {
       const container = document.querySelector('.editor-component') as HTMLElement | null
       if (!container) throw new Error('US15 target paragraph unavailable')
+      const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
       const containerRect = container.getBoundingClientRect()
-      const candidates = Array.from(document.querySelectorAll<HTMLElement>('p.mu-paragraph'))
+      const paraSel = isInkivaya ? '[data-block-kind="paragraph"]' : 'p.mu-paragraph'
+      const candidates = Array.from(document.querySelectorAll<HTMLElement>(paraSel))
         .map((target) => ({
           target,
-          content: target.querySelector<HTMLElement>('.mu-paragraph-content'),
+          content: isInkivaya
+            ? target
+            : target.querySelector<HTMLElement>('.mu-paragraph-content'),
           rect: target.getBoundingClientRect()
         }))
-        .filter(({ content, rect }) => {
+        .filter(({ target, content, rect }) => {
           const relativeTop = rect.top - containerRect.top
           const reference = containerRect.height * 0.4
           return (
             !!content &&
+            (!isInkivaya || (target.textContent ?? '').trim().length > 0) &&
+            rect.height > 4 &&
             relativeTop > 80 &&
             relativeTop < containerRect.height - 120 &&
             Math.abs(relativeTop - reference) > 160
@@ -434,8 +451,10 @@ test.describe('View modes — typewriter scrolling (item 173)', () => {
           const selection = window.getSelection()
           const node = selection?.focusNode ?? null
           if (!node) return ''
+          const container = document.querySelector('.editor-component') as HTMLElement | null
+          const isInkivaya = container?.getAttribute('data-inkiva-kernel') === 'inkivaya'
           const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
-          return element?.closest('p.mu-paragraph')?.textContent ?? ''
+          return element?.closest(isInkivaya ? '[data-block-kind="paragraph"]' : 'p.mu-paragraph')?.textContent ?? ''
         })
       )
       .toBe(clickTarget.text)

@@ -11,6 +11,11 @@ export interface LegacyEditorActionsLike {
   replaceContent?: (markdown: string) => void
   setContent?: (markdown: string) => void
   format?: (type: unknown) => void
+  updateParagraph?: (type: unknown) => void
+  createTable?: (spec: { rows: number; columns: number }) => void
+  duplicate?: () => void
+  insertParagraph?: (location: 'before' | 'after', text?: string, outMost?: boolean) => void
+  deleteParagraph?: () => void
   copyAsPlainText?: () => void
   copyAsRich?: () => void
   copyAsMarkdown?: () => void
@@ -272,6 +277,78 @@ export function runHostInlineFormat(
     return host.formatInline(type)
   }
   return false
+}
+
+export function runHostEditParagraph(
+  host: EditorHostPort | null | undefined,
+  legacy: LegacyEditorActionsLike | null | undefined,
+  type: unknown
+): boolean {
+  if (legacy?.updateParagraph) {
+    legacy.updateParagraph(type)
+    return true
+  }
+  if (host?.updateParagraph && typeof type === 'string') {
+    return host.updateParagraph(type)
+  }
+  return false
+}
+
+export function runHostCreateTable(
+  host: EditorHostPort | null | undefined,
+  legacy: LegacyEditorActionsLike | null | undefined,
+  spec: { rows: number; columns: number }
+): boolean {
+  if (legacy?.createTable) {
+    legacy.createTable(spec)
+    return true
+  }
+  if (host?.createTable) {
+    return host.createTable(spec)
+  }
+  return false
+}
+
+export function runHostParagraphAction(
+  host: EditorHostPort | null | undefined,
+  legacy: LegacyEditorActionsLike | null | undefined,
+  type: unknown
+): boolean {
+  if (legacy) {
+    switch (type) {
+      case 'duplicate':
+        if (legacy.duplicate) {
+          legacy.duplicate()
+          return true
+        }
+        break
+      case 'createParagraph':
+        if (legacy.insertParagraph) {
+          legacy.insertParagraph('after', '', true)
+          return true
+        }
+        break
+      case 'deleteParagraph':
+        if (legacy.deleteParagraph) {
+          legacy.deleteParagraph()
+          return true
+        }
+        break
+      default:
+        return false
+    }
+  }
+  if (!host) return false
+  switch (type) {
+    case 'duplicate':
+      return host.duplicateParagraph?.() ?? false
+    case 'createParagraph':
+      return host.createParagraph?.() ?? false
+    case 'deleteParagraph':
+      return host.deleteParagraph?.() ?? false
+    default:
+      return false
+  }
 }
 
 export function runHostSelectAll(
