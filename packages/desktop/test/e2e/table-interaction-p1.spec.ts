@@ -157,7 +157,13 @@ const invokeContext = async(page: Page, row: number, column: number, label: stri
   const menu = await openContextMenu(page, row, column)
   const index = CONTEXT_INDEX[label]
   if (index === undefined) throw new Error(`Unknown table context action: ${label}`)
-  await menu.locator('[role="menuitem"]').nth(index).click()
+  // The table's floating bottom drag bar can overlap the context menu when
+  // opened from the top row of a compact 2x2 table; wait for the menuitem to
+  // receive keyboard focus and activate it via Enter (same selectItem path).
+  const item = menu.locator('[role="menuitem"]').nth(index)
+  await item.focus()
+  await expect(item).toBeFocused()
+  await item.press('Enter')
 }
 
 const openProperties = async(
@@ -180,6 +186,7 @@ const openProperties = async(
 }
 
 const chooseSize = async(page: Page, rows: number, columns: number): Promise<void> => {
+  const selectAllKey = process.platform === 'darwin' ? 'Meta+A' : 'Control+A'
   const toolbar = page.locator('.mu-table-column-tools-container [role="toolbar"]')
   await toolbar.locator('li.item.size').focus()
   await toolbar.locator('li.item.size').press('Enter')
@@ -188,11 +195,13 @@ const chooseSize = async(page: Page, rows: number, columns: number): Promise<voi
   const rowInput = picker.locator('input.row-input')
   const columnInput = picker.locator('input.column-input')
   await rowInput.focus()
-  await rowInput.press('Control+A')
+  await rowInput.press(selectAllKey)
   await rowInput.type(String(rows))
+  await expect(rowInput).toHaveValue(String(rows))
   await columnInput.focus()
-  await columnInput.press('Control+A')
+  await columnInput.press(selectAllKey)
   await columnInput.type(String(columns))
+  await expect(columnInput).toHaveValue(String(columns))
   await columnInput.press('Enter')
 }
 
@@ -479,7 +488,7 @@ test.describe.serial('P1 table interaction simplification — Electron acceptanc
     ] as const) {
       await setSourceMarkdown(page, app, TABLE_2X2)
       await dragSelect(page, start[0], start[1], end[0], end[1])
-      await page.keyboard.press('Control+x')
+      await page.keyboard.press('ControlOrMeta+x')
       await expect.poll(() => tableDimensions(page)).toEqual({ rows: 2, columns: 2 })
       await undo(app)
       await expect.poll(() => tableMatrix(page)).toEqual([['a', 'b'], ['c', 'd']])

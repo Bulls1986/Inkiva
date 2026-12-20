@@ -748,6 +748,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       })
 
+      bindContainer('click', (raw) => {
+        this.handleContainerClick(raw)
+      })
+
       bindContainer('paste', (raw) => {
         const ev = raw as DomClipboardEventLike
         const data = ev?.clipboardData
@@ -1056,6 +1060,124 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return result
   }
 
+  private handleContainerClick(raw: unknown): void {
+    const tab = this._activeTab
+    const container = this._container
+    if (!tab || !container || this._imeBridge?.isComposing) return
+
+    const g = globalThis as {
+      getSelection?: () => { isCollapsed?: boolean; anchorNode?: unknown; anchorOffset?: number; toString(): string } | null
+    }
+    const domSel = typeof g.getSelection === 'function' ? g.getSelection() : null
+    if (domSel && domSel.isCollapsed === false && domSel.toString().length > 0) {
+      return
+    }
+
+    const idx = tab.scanner.index
+    if (idx.count === 0) {
+      container.focus?.()
+      return
+    }
+
+    let target = (raw as { target?: unknown } | null)?.target as
+      | (Partial<DomElementLike> & { parentElement?: unknown })
+      | null
+      | undefined
+    let matchedBlockIndex: number | null = null
+    while (target && target !== container) {
+      if (typeof target.getAttribute === 'function') {
+        const attr = target.getAttribute('data-block-index')
+        if (attr !== null) {
+          const parsed = Number.parseInt(attr, 10)
+          if (Number.isFinite(parsed)) {
+            matchedBlockIndex = Math.max(0, Math.min(parsed, idx.count - 1))
+            break
+          }
+        }
+      }
+      target = (target.parentElement as (Partial<DomElementLike> & { parentElement?: unknown }) | null) ?? null
+    }
+
+    let blockIndex: number
+    if (matchedBlockIndex !== null) {
+      blockIndex = matchedBlockIndex
+    } else if (tab.scanner.progress.complete) {
+      blockIndex = idx.count - 1
+    } else {
+      let lastMounted = 0
+      for (const mountedIdx of this._mountedByIndex.keys()) {
+        if (mountedIdx > lastMounted) lastMounted = mountedIdx
+      }
+      blockIndex = Math.min(lastMounted, idx.count - 1)
+    }
+
+    const blk = idx.getBlock(blockIndex)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    let utf16Offset = text.length
+    if (
+      matchedBlockIndex !== null &&
+      domSel &&
+      domSel.isCollapsed === true &&
+      typeof domSel.anchorOffset === 'number' &&
+      domSel.anchorNode &&
+      typeof (domSel.anchorNode as { data?: unknown }).data === 'string'
+    ) {
+      const nodeData = (domSel.anchorNode as { data: string }).data
+      const mounted = this._mountedByIndex.get(blockIndex)
+      if (mounted && mounted.slot.rootEl.firstChild === domSel.anchorNode) {
+        utf16Offset = snapToCharBoundary(
+          text,
+          Math.max(0, Math.min(domSel.anchorOffset, Math.min(nodeData.length, text.length))),
+          'trailing'
+        )
+      }
+    }
+
+    this.setSelection(makeCollapsedSelection({ blockIndex, utf16Offset }, 'trailing'))
+    container.focus?.()
+  }
+
+  private moveCaretHorizontal(tab: InternalTabState, direction: 'left' | 'right'): void {
+    const idx = tab.scanner.index
+    if (idx.count === 0) return
+    const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
+    if (!sel.isCollapsed) {
+      const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+      const edge = direction === 'left'
+        ? (forward ? sel.anchor : sel.focus)
+        : (forward ? sel.focus : sel.anchor)
+      this.setSelection(makeCollapsedSelection(edge, 'trailing'))
+      return
+    }
+    const blkIdx = Math.max(0, Math.min(sel.focus.blockIndex, idx.count - 1))
+    const blk = idx.getBlock(blkIdx)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    const off = Math.max(0, Math.min(sel.focus.utf16Offset, text.length))
+    if (direction === 'left') {
+      if (off > 0) {
+        let next = off - 1
+        if (next > 0 && isLowSurrogate(text.charCodeAt(next)) && isHighSurrogate(text.charCodeAt(next - 1))) {
+          next -= 1
+        }
+        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: next }, 'leading'))
+      } else if (blkIdx > 0) {
+        const prevBlk = idx.getBlock(blkIdx - 1)
+        const prevText = this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
+        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx - 1, utf16Offset: prevText.length }, 'trailing'))
+      }
+    } else {
+      if (off < text.length) {
+        let next = off + 1
+        if (next < text.length && isHighSurrogate(text.charCodeAt(off)) && isLowSurrogate(text.charCodeAt(next))) {
+          next += 1
+        }
+        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: next }, 'trailing'))
+      } else if (blkIdx + 1 < idx.count) {
+        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx + 1, utf16Offset: 0 }, 'leading'))
+      }
+    }
+  }
+
   handleKeyDown(ev: EditorKeyDownEventLike): boolean {
     if (this._imeBridge?.isComposing) {
       if (ev.key === 'Escape') {
@@ -1079,6 +1201,43 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     const mod = Boolean(ev.metaKey || ev.ctrlKey)
+    if (!mod && !ev.altKey && !ev.shiftKey && tab) {
+      if (ev.key === 'Backspace') {
+        this.deleteAtSelection('backward')
+        return true
+      }
+      if (ev.key === 'Delete') {
+        this.deleteAtSelection('forward')
+        return true
+      }
+      if (ev.key === 'Enter') {
+        this.insertTextAtSelection('\n', { isolate: true })
+        return true
+      }
+      if (ev.key === 'ArrowLeft') {
+        this.moveCaretHorizontal(tab, 'left')
+        return true
+      }
+      if (ev.key === 'ArrowRight') {
+        this.moveCaretHorizontal(tab, 'right')
+        return true
+      }
+      if (ev.key === 'Home') {
+        const blkIdx = Math.max(0, Math.min(tab.selection?.focus.blockIndex ?? 0, Math.max(0, tab.scanner.index.count - 1)))
+        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: 0 }, 'leading'))
+        return true
+      }
+      if (ev.key === 'End') {
+        const idx = tab.scanner.index
+        if (idx.count === 0) return true
+        const blkIdx = Math.max(0, Math.min(tab.selection?.focus.blockIndex ?? 0, idx.count - 1))
+        const blk = idx.getBlock(blkIdx)
+        const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: text.length }, 'trailing'))
+        return true
+      }
+    }
+
     if (!mod || ev.altKey) return false
 
     if (ev.key === 'z' || ev.key === 'Z') {
@@ -1945,18 +2104,35 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     const nextGlobal = opts.nextCaretGlobalUtf16 ?? anchorUtf16 + text.length
     const nextPos = tab.selectionMapper.globalToDocPosition(nextGlobal)
-    let blkText = ''
+    let selectionAfter: DocSelectionRange
     if (nextPos.blockIndex < tab.scanner.index.count) {
       const b = tab.scanner.index.getBlock(nextPos.blockIndex)
-      blkText = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)
+      const blkLen = b.utf16End - b.utf16Start
+      const blkText = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)
+      // Preserve caret after a freshly inserted trailing newline at EOF so
+      // typing immediately after Enter lands on the new line instead of before `\n`.
+      const atTrailingNewline =
+        text.includes('\n') &&
+        nextGlobal >= b.utf16Start + blkText.length &&
+        nextGlobal <= b.utf16Start + blkLen &&
+        blkLen > blkText.length
+      if (atTrailingNewline) {
+        selectionAfter = makeCollapsedSelection(
+          { blockIndex: nextPos.blockIndex, utf16Offset: nextGlobal - b.utf16Start },
+          'trailing'
+        )
+      } else {
+        const safeOffset = blkText.length > 0
+          ? snapToCharBoundary(blkText, Math.min(nextPos.utf16Offset, blkText.length), 'trailing')
+          : nextPos.utf16Offset
+        selectionAfter = makeCollapsedSelection(
+          { blockIndex: nextPos.blockIndex, utf16Offset: safeOffset },
+          'trailing'
+        )
+      }
+    } else {
+      selectionAfter = makeCollapsedSelection(nextPos, 'trailing')
     }
-    const safeOffset = blkText.length > 0
-      ? snapToCharBoundary(blkText, Math.min(nextPos.utf16Offset, blkText.length), 'trailing')
-      : nextPos.utf16Offset
-    const selectionAfter = makeCollapsedSelection(
-      { blockIndex: nextPos.blockIndex, utf16Offset: safeOffset },
-      'trailing'
-    )
     tab.selection = selectionAfter
 
     this._lastUserInputAt = opts.timestampMs ?? Date.now()
