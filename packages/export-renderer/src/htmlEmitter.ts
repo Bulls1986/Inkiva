@@ -185,7 +185,7 @@ const renderInline = (text: string, options: HtmlEmitOptions): string => {
     if (kind === TokenKind.SyntaxMark) {
       continue
     }
-    if (kind === TokenKind.Text) {
+    if (kind === TokenKind.Text || kind === TokenKind.Autolink) {
       parts.push(renderSafeTextWithAutolinks(slice))
     } else if (kind === TokenKind.Code) {
       parts.push(`<code>${escapeHtml(slice)}</code>`)

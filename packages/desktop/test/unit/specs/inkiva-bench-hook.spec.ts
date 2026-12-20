@@ -366,4 +366,101 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
     dispose()
     expect(win.__INKIVA_BENCH__).toBeUndefined()
   })
+
+  it('Fix 1: adopts muya.domNode over detached origin element and focuses .mu-container contenteditable blocks without data-block-index', async() => {
+    const detachedOrigin = createFakeContainer()
+    const realDomNode = createFakeContainer()
+    const muContainer = realDomNode.ownerDocument.createElement('div')
+    muContainer.setAttribute('class', 'mu-container')
+    const pEl = realDomNode.ownerDocument.createElement('p')
+    const editableSpan = realDomNode.ownerDocument.createElement('span')
+    editableSpan.setAttribute('class', 'mu-content')
+    editableSpan.setAttribute('contenteditable', 'true')
+    editableSpan.appendChild(realDomNode.ownerDocument.createTextNode('Muya 真实块文本'))
+    pEl.appendChild(editableSpan)
+    muContainer.appendChild(pEl)
+    realDomNode.appendChild(muContainer)
+
+    // Simulate real querySelector/querySelectorAll matching `.mu-container [contenteditable="true"]`
+    const realQueryAll = (selector: string): unknown[] => {
+      if (selector.includes('.mu-container [contenteditable="true"]')) {
+        return [editableSpan]
+      }
+      if (selector.includes('[data-block-id]')) {
+        return [pEl]
+      }
+      return []
+    }
+    ;(realDomNode as unknown as { querySelector: (s: string) => unknown }).querySelector = () => null
+    ;(realDomNode as unknown as { querySelectorAll: (s: string) => unknown[] }).querySelectorAll = realQueryAll
+
+    const mockMuya = {
+      domNode: realDomNode,
+      editor: { scrollPage: { revealBlock: () => true, getBlockOffset: () => 0, isWindowed: () => false, prepareForNavigation: () => {} } },
+      getMarkdown: () => 'Muya 真实块文本',
+      setContent: () => {},
+      search: () => ({ index: 0, matches: [] }),
+      find: () => ({ index: 0, matches: [] }),
+      destroy: () => {}
+    }
+
+    const host = MuyaHostAdapter.adoptMountedInstance(mockMuya, detachedOrigin)
+    expect(realDomNode.getAttribute('data-inkiva-editor-root')).toBe('true')
+    expect(realDomNode.getAttribute('data-inkiva-kernel')).toBe('muya')
+    expect(detachedOrigin.getAttribute('data-inkiva-editor-root')).toBeNull()
+
+    const win = {
+      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+      __inkivaBenchIpc: { readFixture: vi.fn(async() => '') },
+      requestAnimationFrame: (cb: (ts: number) => void) => {
+        cb(performance.now() + 16)
+        return 1
+      },
+      getSelection: () => null
+    } as unknown as Window & Record<string, unknown>
+
+    const dispose = attachInkivaBenchHook({ win, host, container: detachedOrigin })
+    const bench = win.__INKIVA_BENCH__ as {
+      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean; blockId?: string; actualOffset?: number }>
+      scrollSweepAndMeasure: (samples: number) => Promise<{ blankFrameCount?: number; fpsSamples?: number[] }>
+    }
+
+    const focusRes = await bench.focusBlock(0, 2)
+    expect(focusRes.focused).toBe(true)
+    expect(editableSpan.focus).toHaveBeenCalled()
+
+    const scrollRes = await bench.scrollSweepAndMeasure(4)
+    expect(scrollRes.blankFrameCount).toBe(0)
+    dispose()
+  })
+
+  it('Fix 2: runs 2 warmup rAF frames before timing scrollSweepAndMeasure so cold start does not pollute minFps', async() => {
+    const timestamps = [0, 120, 240, 256.6, 273.2, 289.8, 306.4]
+    let callIdx = 0
+    const win = {
+      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+      __inkivaBenchIpc: { readFixture: vi.fn(async() => '') },
+      requestAnimationFrame: (cb: (ts: number) => void) => {
+        const ts = timestamps[Math.min(callIdx, timestamps.length - 1)]
+        callIdx += 1
+        cb(ts)
+        return callIdx
+      },
+      getSelection: () => null
+    } as unknown as Window & Record<string, unknown>
+
+    const container = createFakeContainer()
+    const host = new InkivayaHostAdapter()
+    host.mount(container, '# 标题\n\n段落一\n\n段落二', {})
+
+    const dispose = attachInkivaBenchHook({ win, host, container })
+    const bench = win.__INKIVA_BENCH__ as {
+      scrollSweepAndMeasure: (samples: number) => Promise<{ fpsSamples?: number[]; minFps?: number }>
+    }
+    const res = await bench.scrollSweepAndMeasure(4)
+    expect(callIdx).toBe(7)
+    expect(res.fpsSamples).toHaveLength(4)
+    expect(res.minFps).toBeGreaterThanOrEqual(58)
+    dispose()
+  })
 })

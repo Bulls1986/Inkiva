@@ -457,6 +457,7 @@ export class InkivayaEditor {
   private _mountedByIndex = new Map<number, MountedSlotEntry>()
   private _mountedViewsCache = new Map<number, MountedBlockView>()
   private _activeSearchHits: SearchHit[] = []
+  private _lastVirtualWindowAttr: string | null = null
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
   private _deferredReflowPending = false
@@ -578,6 +579,7 @@ export class InkivayaEditor {
   mount(container: DomElementLike, initialMarkdown: string, options?: EditorViewOptions): void {
     this._container = container
     this._factory = options?.factory ?? null
+    this._lastVirtualWindowAttr = null
     this._viewportHeight = options?.viewportHeight ?? DEFAULT_VIEWPORT_HEIGHT
     this._overscan = options?.overscanBlocks ?? DEFAULT_OVERSCAN
 
@@ -1853,10 +1855,10 @@ export class InkivayaEditor {
     const tab = this._activeTab
     const container = this._container
     if (!tab || !container) return
-    container.setAttribute(
-      'data-virtual-window',
-      `mounted=${this._mountedByIndex.size},total=${tab.scanner.index.count}`
-    )
+    const next = `mounted=${this._mountedByIndex.size},total=${tab.scanner.index.count}`
+    if (next === this._lastVirtualWindowAttr) return
+    this._lastVirtualWindowAttr = next
+    container.setAttribute('data-virtual-window', next)
   }
 
   private clearMountedSlots(): void {
@@ -1907,7 +1909,10 @@ export class InkivayaEditor {
     const total = idx.count
     if (total === 0) {
       this.clearMountedSlots()
-      container.setAttribute('data-virtual-window', 'mounted=0,total=0')
+      if (this._lastVirtualWindowAttr !== 'mounted=0,total=0') {
+        this._lastVirtualWindowAttr = 'mounted=0,total=0'
+        container.setAttribute('data-virtual-window', 'mounted=0,total=0')
+      }
       return
     }
 
@@ -2017,5 +2022,6 @@ export class InkivayaEditor {
     this._factory = null
     this._pool = null
     this._imeBridge = null
+    this._lastVirtualWindowAttr = null
   }
 }
