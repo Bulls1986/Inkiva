@@ -1494,6 +1494,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _lastObservedContentWidth = 0
   private _lastViewportAnchorIndex = -1
   private _measuringHeights = false
+  private _deferColdOpenGeometry = false
+  private _pendingGeometryRaf: unknown = null
   private _resizeAnchor: { blockIndex: number; offsetPx: number } | null = null
   private _resizeSettleUntil = 0
   private _autoCheck = false
@@ -1941,7 +1943,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           const tab = this._activeTab
           if (tab && !this._imeBridge?.isComposing) {
             const target = (raw as { target?: unknown } | null)?.target
-            if (target && typeof target === 'object') {
+            // Only sync from document.getSelection() when a synthetic DOM composition
+            // event is dispatched directly onto a rendered child block; never let a
+            // stale DOM selection hijack EditContext compositions targeting container.
+            if (target && typeof target === 'object' && target !== container) {
               const g = globalThis as {
                 getSelection?: () => { anchorNode?: unknown; anchorOffset?: number; isCollapsed?: boolean } | null
               }
@@ -3263,7 +3268,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     this._activeTab = nextState
-    this.renderViewport()
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => unknown }
+    const shouldDeferGeometry =
+      typeof source === 'string' &&
+      this._container !== null &&
+      typeof g.requestAnimationFrame === 'function' &&
+      this.hasContainerLayoutGeometry(this._container)
+    if (shouldDeferGeometry) {
+      this._deferColdOpenGeometry = true
+      this.renderViewport()
+      this._deferColdOpenGeometry = false
+      this.scheduleDeferredGeometryFlush(nextState)
+    } else {
+      this.renderViewport()
+    }
     if (this._container && 'scrollTop' in this._container) {
       const scrollEl = this._container as DomElementLike & { scrollTop?: number }
       if (typeof scrollEl.scrollTop === 'number') {
@@ -4697,6 +4715,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (startIdx >= 0) {
           const startEntry = this._mountedByIndex.get(startIdx)
           if (startEntry && startEntry.groupEl && this._container) {
+            const rowText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+            if (this.patchTableRowInPlace(startEntry.groupEl, blockIndex, rowText, factory)) {
+              return true
+            }
             const span = this.resolveTableGroupSpan(tab, startIdx)
             if (span) {
               const nextGroup = this.buildTableGroupElement(startEntry.slot, span, factory)
@@ -4773,13 +4795,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     if (entry.groupEl && this._container && blk.kind === BlockKind.Table) {
+      const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+      if (this.patchTableRowInPlace(entry.groupEl, blockIndex, nextText, factory)) {
+        entry.text = nextText
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
       const span = this.resolveTableGroupSpan(tab, blockIndex)
       if (span) {
         const nextGroup = this.buildTableGroupElement(entry.slot, span, factory)
         this._container.insertBefore(nextGroup, entry.groupEl)
         this._container.removeChild(entry.groupEl)
         entry.groupEl = nextGroup
-        entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        entry.text = nextText
         entry.version = tab.blockVersions.get(blk.id) ?? 0
         entry.scanEpoch = tab.scanEpoch
         return true
@@ -5082,7 +5111,78 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  private patchTableRowInPlace(
+    tableEl: DomElementLike,
+    blockIndex: number,
+    rowText: string,
+    factory: DomFactoryLike
+  ): boolean {
+    const targetAttr = String(blockIndex)
+    const rows = tableEl.childNodes
+    let tr: DomElementLike | null = null
+    for (let i = 0; i < rows.length; i++) {
+      const node = rows[i]
+      if (!('replaceData' in node) && node.getAttribute('data-block-index') === targetAttr) {
+        tr = node
+        break
+      }
+    }
+    if (!tr) return false
+    const cells = parseTableCells(rowText)
+    const tds = tr.childNodes
+    if (cells.length !== tds.length) return false
+    for (let c = 0; c < cells.length; c++) {
+      if (cells[c].includes('<br') || cells[c].includes('<BR')) return false
+    }
+    for (let c = 0; c < cells.length; c++) {
+      const td = tds[c]
+      if ('replaceData' in td) return false
+      const span = td.firstChild
+      if (!span || 'replaceData' in span) return false
+      const nextVal = cells[c]
+      const tn = span.firstChild
+      if (tn && 'replaceData' in tn && span.childNodes.length === 1) {
+        if (tn.data !== nextVal) {
+          tn.replaceData(0, tn.length, nextVal)
+        }
+      } else if (span.textContent !== nextVal) {
+        while (span.firstChild) span.removeChild(span.firstChild)
+        span.appendChild(factory.createTextNode(nextVal))
+      }
+    }
+    return true
+  }
+
+  private cancelPendingGeometryFlush(): void {
+    if (this._pendingGeometryRaf === null) return
+    const g = globalThis as { cancelAnimationFrame?: (h: unknown) => void }
+    g.cancelAnimationFrame?.(this._pendingGeometryRaf)
+    this._pendingGeometryRaf = null
+  }
+
+  private scheduleDeferredGeometryFlush(tab: InternalTabState): void {
+    this.cancelPendingGeometryFlush()
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => unknown }
+    if (typeof g.requestAnimationFrame !== 'function') return
+    this._pendingGeometryRaf = g.requestAnimationFrame(() => {
+      this._pendingGeometryRaf = null
+      if (this._activeTab !== tab || !this._container) return
+      if (!this._containerResizeObserver && this.hasContainerLayoutGeometry(this._container)) {
+        this.attachResizeObservers(this._container)
+      }
+      const measured = this.syncMountedBlockHeights(tab)
+      if (measured.changed) {
+        this.refreshVirtualSpacersFromIndex(tab)
+      }
+      if (measured.anchorIndex >= 0) {
+        this._lastViewportAnchorIndex = measured.anchorIndex
+      }
+      this.syncObservedBlockElements()
+    })
+  }
+
   private detachContainerBindings(): void {
+    this.cancelPendingGeometryFlush()
     this._containerResizeObserver?.disconnect()
     this._containerResizeObserver = null
     this._blockResizeObserver?.disconnect()
@@ -6161,24 +6261,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private syncMountedBlockHeights(
     tab: InternalTabState,
     anchorIndex = -1
-  ): { changed: boolean; deltaAbove: number } {
+  ): { changed: boolean; deltaAbove: number; anchorIndex: number } {
     if (this._measuringHeights || this._mountedByIndex.size === 0) {
-      return { changed: false, deltaAbove: 0 }
+      return { changed: false, deltaAbove: 0, anchorIndex: -1 }
     }
     const idx = tab.scanner.index
     const sorted: Array<{
       blockIndex: number
       endIndex: number
       kind: BlockKind
-      rect: { top: number; height: number; width: number }
+      rect: { top: number; height: number; width: number; bottom: number }
     }> = []
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
-        getBoundingClientRect?: () => { top: number; height: number; width: number }
+        getBoundingClientRect?: () => { top: number; height: number; width: number; bottom: number }
       }
       if (typeof el.getBoundingClientRect !== 'function') {
-        return { changed: false, deltaAbove: 0 }
+        return { changed: false, deltaAbove: 0, anchorIndex: -1 }
       }
       const blk = idx.getBlock(blockIndex)
       let endIndex = blockIndex
@@ -6202,7 +6302,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
       sorted.push({ blockIndex, endIndex, kind: blk.kind, rect: el.getBoundingClientRect() })
     }
-    if (sorted.length === 0) return { changed: false, deltaAbove: 0 }
+    if (sorted.length === 0) return { changed: false, deltaAbove: 0, anchorIndex: -1 }
     // Skip height writes in non-layout environments (e.g. jsdom where every rect is 0x0)
     // so Fenwick estimates and outline heading lookups stay intact.
     let hasRealLayout = false
@@ -6213,8 +6313,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         break
       }
     }
-    if (!hasRealLayout) return { changed: false, deltaAbove: 0 }
+    if (!hasRealLayout) return { changed: false, deltaAbove: 0, anchorIndex: -1 }
     sorted.sort((a, b) => a.blockIndex - b.blockIndex)
+
+    const containerEl = this._container as (DomElementLike & {
+      getBoundingClientRect?: () => { top: number }
+    }) | null
+    const viewportTop =
+      containerEl && typeof containerEl.getBoundingClientRect === 'function'
+        ? containerEl.getBoundingClientRect().top
+        : 0
+    let computedAnchor = -1
+    let bestAnchorDist = Infinity
 
     this._measuringHeights = true
     let changed = false
@@ -6222,6 +6332,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     try {
       for (let i = 0; i < sorted.length; i++) {
         const cur = sorted[i]
+        if (cur.kind !== BlockKind.Blank && cur.rect.bottom > viewportTop && (cur.rect.height > 0 || cur.rect.bottom > cur.rect.top)) {
+          const dist = cur.rect.top >= viewportTop ? cur.rect.top - viewportTop : (viewportTop - cur.rect.top) + 10000
+          if (dist < bestAnchorDist) {
+            bestAnchorDist = dist
+            computedAnchor = cur.blockIndex
+          }
+        }
         let measured = Math.max(0, Math.round(cur.rect.height))
         if (cur.kind === BlockKind.Blank && cur.rect.height <= 0.5) {
           measured = 0
@@ -6257,7 +6374,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     } finally {
       this._measuringHeights = false
     }
-    return { changed, deltaAbove }
+    return { changed, deltaAbove, anchorIndex: computedAnchor }
   }
 
   private syncMountedTableHeights(tab: InternalTabState): boolean {
@@ -7282,20 +7399,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     if (domChanged) {
-      if (!this._containerResizeObserver && this.hasContainerLayoutGeometry(container)) {
-        this.attachResizeObservers(container)
+      if (!this._deferColdOpenGeometry) {
+        if (!this._containerResizeObserver && this.hasContainerLayoutGeometry(container)) {
+          this.attachResizeObservers(container)
+        }
+        const measured = this.syncMountedBlockHeights(tab)
+        if (measured.changed) {
+          this.refreshVirtualSpacersFromIndex(tab)
+        }
+        if (measured.anchorIndex >= 0) {
+          this._lastViewportAnchorIndex = measured.anchorIndex
+        }
+        this.syncObservedBlockElements()
       }
-      const measured = this.syncMountedBlockHeights(tab)
-      if (measured.changed) {
-        this.refreshVirtualSpacersFromIndex(tab)
-      }
-      this.syncObservedBlockElements()
       this.updateVirtualWindowAttr(first, last)
       this.syncHighlightLayer()
-    }
-    const nextAnchor = this.captureViewportAnchor(tab, container)
-    if (nextAnchor) {
-      this._lastViewportAnchorIndex = nextAnchor.blockIndex
     }
   }
 

@@ -1054,13 +1054,18 @@ export class LazyBlockScanner {
       linkRef: null as { label: string; url: string; title: string } | null
     }
 
-    const flushLine = (contentEndByte: number, totalEndByte: number): void => {
+    const flushLine = (
+      contentEndByte: number,
+      totalEndByte: number,
+      srcBuf: Uint8Array = lineBuf,
+      srcLen: number = lineLen
+    ): void => {
       this.pushEntryState(packState(this._state))
 
-      let trimmedEnd = lineLen
-      if (trimmedEnd > 0 && lineBuf[trimmedEnd - 1] === 0x0d) trimmedEnd--
+      let trimmedEnd = srcLen
+      if (trimmedEnd > 0 && srcBuf[trimmedEnd - 1] === 0x0d) trimmedEnd--
 
-      classifyLine(lineBuf, trimmedEnd, this._state, info)
+      classifyLine(srcBuf, trimmedEnd, this._state, info)
 
       if (info.promotePrevSetextLevel > 0 && this._index.count > 0) {
         const prevIdx = this._index.count - 1
@@ -1074,7 +1079,7 @@ export class LazyBlockScanner {
       }
 
       const lineByteLen = totalEndByte - lineStartByte
-      const lineUtf16 = measureUtf8Range(lineBuf, 0, lineLen, measureScratch)[0]
+      const lineUtf16 = measureUtf8Range(srcBuf, 0, srcLen, measureScratch)[0]
       const hasLf = totalEndByte > contentEndByte ? 1 : 0
       const blockUtf16End = lineStartUtf16 + lineUtf16 + hasLf
       const blockIdx = this._index.appendBlock(
@@ -1113,25 +1118,47 @@ export class LazyBlockScanner {
     let stoppedEarly = false
 
     tree.forEachChunk(startByte, docLen, (buf, s, e) => {
-      for (let i = s; i < e; i++) {
-        const b = buf[i]
-        docCursor++
-        if (b === 0x0a) {
-          flushLine(docCursor - 1, docCursor)
-          if (
-            docCursor >= targetEnd ||
-            (deadline !== Infinity && (docCursor & 0xfff) === 0 && performance.now() >= deadline)
-          ) {
-            stoppedEarly = true
-            return false
-          }
-        } else {
-          if (lineLen >= lineBuf.length) {
-            const next = new Uint8Array(lineBuf.length * 2)
-            next.set(lineBuf)
+      let i = s
+      while (i < e) {
+        const nl = buf.indexOf(0x0a, i)
+        if (nl === -1 || nl >= e) {
+          const tailLen = e - i
+          if (lineLen + tailLen > lineBuf.length) {
+            let nextCap = lineBuf.length * 2
+            while (nextCap < lineLen + tailLen) nextCap *= 2
+            const next = new Uint8Array(nextCap)
+            next.set(lineBuf.subarray(0, lineLen))
             lineBuf = next
           }
-          lineBuf[lineLen++] = b
+          lineBuf.set(buf.subarray(i, e), lineLen)
+          lineLen += tailLen
+          docCursor += tailLen
+          break
+        }
+        const segLen = nl - i
+        if (lineLen === 0) {
+          docCursor += segLen + 1
+          flushLine(docCursor - 1, docCursor, buf.subarray(i, nl), segLen)
+        } else {
+          if (lineLen + segLen > lineBuf.length) {
+            let nextCap = lineBuf.length * 2
+            while (nextCap < lineLen + segLen) nextCap *= 2
+            const next = new Uint8Array(nextCap)
+            next.set(lineBuf.subarray(0, lineLen))
+            lineBuf = next
+          }
+          lineBuf.set(buf.subarray(i, nl), lineLen)
+          lineLen += segLen
+          docCursor += segLen + 1
+          flushLine(docCursor - 1, docCursor)
+        }
+        i = nl + 1
+        if (
+          docCursor >= targetEnd ||
+          (deadline !== Infinity && (docCursor & 0xfff) === 0 && performance.now() >= deadline)
+        ) {
+          stoppedEarly = true
+          return false
         }
       }
       return true
