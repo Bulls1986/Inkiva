@@ -135,7 +135,8 @@ import { computed, onMounted, ref, onBeforeUnmount, watch } from 'vue'
 import { calculateVirtualWindow } from '@/util/virtualization'
 import { createTocRowModel, type VirtualTocRow } from '@/util/tocVirtualization'
 import { formatTocFoldedPill } from '@/util/tocOutline'
-import type { KeyedTocNode } from '@/util/tocKeys'
+import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
+import type { EditorHostPort } from '@/editor/EditorHostPort'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -161,6 +162,7 @@ const props = withDefaults(
     dropInvalid?: boolean
     pointerFocus?: boolean
     emptyHeadingLabel?: string
+    editorHost?: EditorHostPort | null
   }>(),
   {
     headingCollapseBySlug: () => ({}),
@@ -174,12 +176,13 @@ const props = withDefaults(
     dropPosition: null,
     dropInvalid: false,
     pointerFocus: false,
-    emptyHeadingLabel: '(Untitled heading)'
+    emptyHeadingLabel: '(Untitled heading)',
+    editorHost: null
   }
 )
 
 const emit = defineEmits<{
-  (event: 'node-click', data: { slug: unknown }): void
+  (event: 'node-click', data: { slug: unknown; blockIndex?: number }): void
   (event: 'node-expand', data: { key: string }): void
   (event: 'node-collapse', data: { key: string }): void
   (event: 'set-section-collapsed', data: { slug: string; collapsed: boolean }): void
@@ -237,7 +240,30 @@ const scrollTop = ref(0)
 const viewportHeight = ref(DEFAULT_VIEWPORT_HEIGHT)
 
 const expanded = computed(() => new Set(props.expandedKeys))
-const rowModel = computed(() => createTocRowModel(props.nodes, expanded.value))
+const hostNodes = ref<KeyedTocNode[]>([])
+const syncFromEditorHost = (): KeyedTocNode[] => {
+  if (!props.editorHost) {
+    hostNodes.value = []
+    return []
+  }
+  const tocItems = props.editorHost.getTOC()
+  const keyed = deriveKeyedToc(
+    tocItems.map((item) => ({
+      label: item.content,
+      slug: item.slug,
+      githubSlug: item.slug,
+      lvl: item.lvl,
+      blockIndex: item.blockIndex,
+      children: []
+    }))
+  )
+  hostNodes.value = keyed
+  return keyed
+}
+const effectiveNodes = computed<readonly KeyedTocNode[]>(() =>
+  props.nodes.length > 0 ? props.nodes : hostNodes.value
+)
+const rowModel = computed(() => createTocRowModel(effectiveNodes.value, expanded.value))
 const windowState = computed(() =>
   calculateVirtualWindow(
     rowModel.value.totalRows,
@@ -303,7 +329,7 @@ const focusRow = (index: number): void => {
 const handleRowClick = (row: VirtualTocRow): void => {
   focusedKey.value = row.key
   focusViewport()
-  emit('node-click', { slug: row.slug })
+  emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })
 }
 
 const setRowCollapsed = (row: VirtualTocRow, collapsed: boolean): void => {
@@ -392,7 +418,7 @@ const handleKeydown = (event: KeyboardEvent): void => {
       next = index + 1
     }
   } else if (event.key === 'Enter' || event.key === ' ') {
-    emit('node-click', { slug: row.slug })
+    emit('node-click', { slug: row.slug, blockIndex: row.blockIndex })
   } else return
 
   event.preventDefault()
@@ -453,6 +479,7 @@ const revealAndFocusSlug = (slug: unknown, shouldFocus = true): boolean => {
 
 defineExpose({
   revealAndFocusSlug,
+  syncFromEditorHost,
   getScrollContainer: () => viewport.value
 })
 </script>

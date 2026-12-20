@@ -253,6 +253,7 @@
       :drop-invalid="dragState.dropStatus === 'invalid'"
       :pointer-focus="isPointerFocus"
       :empty-heading-label="t('sideBar.toc.emptyHeading')"
+      :editor-host="editorHost"
       @node-click="handleClick"
       @node-expand="onExpand"
       @node-collapse="onCollapse"
@@ -319,6 +320,7 @@ import {
   type TocDropPosition
 } from '@/util/tocReorder'
 import { countTocRows } from '@/util/tocVirtualization'
+import type { EditorHostPort } from '@/editor/EditorHostPort'
 import TocVirtualized from './tocVirtualized.vue'
 import bus from '../../bus'
 import { storeToRefs } from 'pinia'
@@ -327,8 +329,9 @@ import { useI18n } from 'vue-i18n'
 const props = withDefaults(
   defineProps<{
     pinnedRight?: boolean
+    editorHost?: EditorHostPort | null
   }>(),
-  { pinnedRight: false }
+  { pinnedRight: false, editorHost: null }
 )
 
 const { t } = useI18n()
@@ -336,6 +339,48 @@ const { t } = useI18n()
 const editorStore = useEditorStore()
 const layoutStore = useLayoutStore()
 const preferencesStore = usePreferencesStore()
+
+const toStoreTocItems = (items: readonly ReturnType<EditorHostPort['getTOC']>[number][]) =>
+  items.map((item) => ({
+    content: item.content,
+    lvl: item.lvl,
+    slug: item.slug,
+    githubSlug: item.slug,
+    blockIndex: item.blockIndex
+  }))
+
+let disposeHostOutline: (() => void) | null = null
+const syncTocFromEditorHost = (host: EditorHostPort | null): void => {
+  if (disposeHostOutline) {
+    disposeHostOutline()
+    disposeHostOutline = null
+  }
+  if (!host) return
+  editorStore.UPDATE_TOC(toStoreTocItems(host.getTOC()), true)
+  const maybeObservable = host as EditorHostPort & {
+    onOutlineChange?: (listener: (entries: readonly ReturnType<EditorHostPort['getTOC']>[number][]) => void) => () => void
+  }
+  if (typeof maybeObservable.onOutlineChange === 'function') {
+    disposeHostOutline = maybeObservable.onOutlineChange((entries) => {
+      editorStore.UPDATE_TOC(toStoreTocItems(entries), false)
+    })
+  }
+}
+
+watch(
+  () => props.editorHost,
+  (host) => {
+    syncTocFromEditorHost(host)
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  if (disposeHostOutline) {
+    disposeHostOutline()
+    disposeHostOutline = null
+  }
+})
 type OutlineStudioStore = ReturnType<typeof import('@/store/outlineStudio')['useOutlineStudioStore']>
 const outlineHeatmapEnabled = computed(() => outlineHeatmapSignal.value)
 const outlineStudioStoreRef = shallowRef<OutlineStudioStore | null>(null)
@@ -637,10 +682,18 @@ const collapseAll = (): void => {
   bus.emit('view:fold-all')
 }
 
-const handleClick = (data: { slug?: unknown }): void => {
+const handleClick = (data: { slug?: unknown; blockIndex?: unknown }): void => {
   if (suppressNextClick) {
     suppressNextClick = false
     return
+  }
+  if (
+    props.editorHost &&
+    typeof data.blockIndex === 'number' &&
+    Number.isInteger(data.blockIndex) &&
+    data.blockIndex >= 0
+  ) {
+    props.editorHost.surface.revealBlock(data.blockIndex, { viewportOffset: 24 })
   }
   // editor.vue builds a CSS selector with `#${slug}` — bail out if the
   // node has no slug (e.g. unsluggable headings) to avoid emitting
