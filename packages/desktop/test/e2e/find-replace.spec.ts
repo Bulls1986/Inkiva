@@ -9,6 +9,7 @@ import {
   exitSourceMode,
   expectNoRendererErrors
 } from './helpers'
+import { getSearchHighlightCounts } from './kernelSelectors'
 
 test.describe('Find bar', () => {
   let app: ElectronApplication
@@ -113,8 +114,8 @@ const closeAndReset = async(page: Page): Promise<void> => {
     await page.keyboard.press('Escape')
     await expect(bar).toBeHidden({ timeout: 5000 })
   }
-  await expect.poll(() => page.locator('.mu-highlight').count()).toBe(0)
-  await expect.poll(() => page.locator('.mu-selection').count()).toBe(0)
+  await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(0)
+  await expect.poll(async() => (await getSearchHighlightCounts(page)).match).toBe(0)
 }
 
 // Seed the document content for a test and mark the tab clean (records the
@@ -170,8 +171,8 @@ test.describe('Find bar — realtime counter and highlights (item 180)', () => {
     // Absorb the 150ms debounce before reading the counter.
     await expect.poll(() => counterText(page)).toContain('1 / 3')
 
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
-    await expect.poll(() => page.locator('.mu-selection').count()).toBe(2)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).match).toBe(2)
   })
 })
 
@@ -194,11 +195,11 @@ test.describe('Find bar — find next / previous navigation (items 152, 181)', (
     await openFind(app, page)
     await page.locator(FIND_INPUT).fill('apple')
     await expect.poll(() => counterText(page)).toContain('1 / 3')
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
 
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'findNext')
     await expect.poll(() => counterText(page)).toContain('2 / 3')
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
 
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'findNext')
     await expect.poll(() => counterText(page)).toContain('3 / 3')
@@ -206,7 +207,7 @@ test.describe('Find bar — find next / previous navigation (items 152, 181)', (
     // Wrap around: 3/3 -> 1/3.
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'findNext')
     await expect.poll(() => counterText(page)).toContain('1 / 3')
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
   })
 
   test('findPrev from 1/3 wraps backward to 3/3 then steps back to 2/3', async() => {
@@ -215,7 +216,7 @@ test.describe('Find bar — find next / previous navigation (items 152, 181)', (
 
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'findPrev')
     await expect.poll(() => counterText(page)).toContain('3 / 3')
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
 
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'findPrev')
     await expect.poll(() => counterText(page)).toContain('2 / 3')
@@ -297,21 +298,21 @@ test.describe('Find bar — option toggles re-run the search (items 185, 186, 18
     await page.locator(FIND_INPUT).fill('(')
     await expect(errorMsg).toBeVisible({ timeout: 5000 })
     await expect(errorMsg).toContainText(/Invalid regular expression|无效的正则表达式/)
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(0)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(0)
 
     // (2) Empty-match pattern: "a*" matches the empty string -> dedicated error,
     // still no search.
     await page.locator(FIND_INPUT).fill('a*')
     await expect(errorMsg).toBeVisible({ timeout: 5000 })
     await expect(errorMsg).toContainText(/Regular expression matches empty string|匹配到了空字符串/)
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(0)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(0)
 
     // (3) Valid pattern: matches "apple" and "apricot"; the error clears and the
     // search runs (one active highlight + one inactive selection).
     await page.locator(FIND_INPUT).fill('ap(ple|ricot)')
     await expect.poll(() => counterText(page)).toContain('/ 2')
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
-    await expect.poll(() => page.locator('.mu-selection').count()).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).match).toBe(1)
     await expect(errorMsg).toHaveCount(0)
 
     // Reset regex toggle + bar for any later tests in this app.
@@ -467,14 +468,14 @@ test.describe('Find bar — Escape clears highlights and restores the cursor (it
     await openFind(app, page)
     await page.locator(FIND_INPUT).fill('needleAlpha')
     await expect.poll(() => counterText(page)).toContain('1 / 1')
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(1)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
 
     await page.keyboard.press('Escape')
     await expect(page.locator(SEARCH_BAR)).toBeHidden({ timeout: 5000 })
 
     // (a) Highlights and selections are fully torn down.
-    await expect.poll(() => page.locator('.mu-highlight').count()).toBe(0)
-    await expect.poll(() => page.locator('.mu-selection').count()).toBe(0)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(0)
+    await expect.poll(async() => (await getSearchHighlightCounts(page)).match).toBe(0)
 
     // (b) The editor cursor is restored onto the last active match: the engine's
     // selectHighlight path calls block.setCursor(start, end), leaving the DOM

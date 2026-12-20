@@ -41,10 +41,13 @@ test.describe('TD-013 editorBottomOverscroll bounds (64px default / 45vh enabled
         if (!container) return null
         container.scrollTop = container.scrollHeight
         container.dispatchEvent(new Event('scroll'))
+        const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
         const blocks = Array.from(
           container.querySelectorAll<HTMLElement>(
-            '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-              '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
+            isInkivaya
+              ? '[data-block-id]'
+              : '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
+                '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
           )
         )
         const last = blocks[blocks.length - 1]
@@ -91,10 +94,13 @@ test.describe('TD-013 editorBottomOverscroll bounds (64px default / 45vh enabled
         if (!container) return false
         container.scrollTop = container.scrollHeight
         container.dispatchEvent(new Event('scroll'))
+        const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
         const visibleBlocks = Array.from(
           container.querySelectorAll<HTMLElement>(
-            '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-              '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
+            isInkivaya
+              ? '[data-block-id]'
+              : '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
+                '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
           )
         ).filter((node) => {
           const rect = node.getBoundingClientRect()
@@ -125,10 +131,13 @@ test.describe('TD-013 editorBottomOverscroll bounds (64px default / 45vh enabled
         if (!container) return false
         container.scrollTop = container.scrollHeight
         container.dispatchEvent(new Event('scroll'))
+        const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
         const visibleBlocks = Array.from(
           container.querySelectorAll<HTMLElement>(
-            '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
-              '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
+            isInkivaya
+              ? '[data-block-id]'
+              : '.mu-container > .mu-virtual-segment > :not(.mu-virtual-render-placeholder), ' +
+                '.mu-container > :not(.mu-virtual-segment):not(.mu-virtual-render-placeholder)'
           )
         ).filter((node) => node.getBoundingClientRect().height > 0)
         const last = visibleBlocks[visibleBlocks.length - 1]

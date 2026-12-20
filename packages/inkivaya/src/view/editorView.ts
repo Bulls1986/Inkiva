@@ -1229,11 +1229,51 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     container.focus?.()
   }
 
-  private moveCaretHorizontal(tab: InternalTabState, direction: 'left' | 'right'): void {
+  private applyCaretTarget(
+    tab: InternalTabState,
+    target: DocPosition,
+    affinity: 'leading' | 'trailing',
+    extend: boolean
+  ): void {
+    if (!extend) {
+      this.setSelection(makeCollapsedSelection(target, affinity))
+      return
+    }
+    const anchor = tab.selection?.anchor ?? target
+    this.setSelection({
+      anchor,
+      focus: target,
+      isCollapsed: compareDocPositions(anchor, target) === 0,
+      affinity
+    })
+  }
+
+  private moveCaretToLineEdge(
+    tab: InternalTabState,
+    edge: 'start' | 'end',
+    extend: boolean
+  ): void {
+    const idx = tab.scanner.index
+    if (idx.count === 0) return
+    const blkIdx = Math.max(0, Math.min(tab.selection?.focus.blockIndex ?? 0, idx.count - 1))
+    if (edge === 'start') {
+      this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: 0 }, 'leading', extend)
+      return
+    }
+    const blk = idx.getBlock(blkIdx)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: text.length }, 'trailing', extend)
+  }
+
+  private moveCaretHorizontal(
+    tab: InternalTabState,
+    direction: 'left' | 'right',
+    extend = false
+  ): void {
     const idx = tab.scanner.index
     if (idx.count === 0) return
     const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
-    if (!sel.isCollapsed) {
+    if (!extend && !sel.isCollapsed) {
       const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
       const edge = direction === 'left'
         ? (forward ? sel.anchor : sel.focus)
@@ -1251,11 +1291,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (next > 0 && isLowSurrogate(text.charCodeAt(next)) && isHighSurrogate(text.charCodeAt(next - 1))) {
           next -= 1
         }
-        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: next }, 'leading'))
+        this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: next }, 'leading', extend)
       } else if (blkIdx > 0) {
         const prevBlk = idx.getBlock(blkIdx - 1)
         const prevText = this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
-        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx - 1, utf16Offset: prevText.length }, 'trailing'))
+        this.applyCaretTarget(tab, { blockIndex: blkIdx - 1, utf16Offset: prevText.length }, 'trailing', extend)
       }
     } else {
       if (off < text.length) {
@@ -1263,9 +1303,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (next < text.length && isHighSurrogate(text.charCodeAt(off)) && isLowSurrogate(text.charCodeAt(next))) {
           next += 1
         }
-        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: next }, 'trailing'))
+        this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: next }, 'trailing', extend)
       } else if (blkIdx + 1 < idx.count) {
-        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx + 1, utf16Offset: 0 }, 'leading'))
+        this.applyCaretTarget(tab, { blockIndex: blkIdx + 1, utf16Offset: 0 }, 'leading', extend)
       }
     }
   }
@@ -1306,31 +1346,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this.insertTextAtSelection('\n', { isolate: true })
         return true
       }
+    }
+
+    if (!mod && !ev.altKey && tab) {
       if (ev.key === 'ArrowLeft') {
-        this.moveCaretHorizontal(tab, 'left')
+        this.moveCaretHorizontal(tab, 'left', Boolean(ev.shiftKey))
         return true
       }
       if (ev.key === 'ArrowRight') {
-        this.moveCaretHorizontal(tab, 'right')
+        this.moveCaretHorizontal(tab, 'right', Boolean(ev.shiftKey))
         return true
       }
       if (ev.key === 'Home') {
-        const blkIdx = Math.max(0, Math.min(tab.selection?.focus.blockIndex ?? 0, Math.max(0, tab.scanner.index.count - 1)))
-        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: 0 }, 'leading'))
+        this.moveCaretToLineEdge(tab, 'start', Boolean(ev.shiftKey))
         return true
       }
       if (ev.key === 'End') {
-        const idx = tab.scanner.index
-        if (idx.count === 0) return true
-        const blkIdx = Math.max(0, Math.min(tab.selection?.focus.blockIndex ?? 0, idx.count - 1))
-        const blk = idx.getBlock(blkIdx)
-        const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
-        this.setSelection(makeCollapsedSelection({ blockIndex: blkIdx, utf16Offset: text.length }, 'trailing'))
+        this.moveCaretToLineEdge(tab, 'end', Boolean(ev.shiftKey))
         return true
       }
     }
 
     if (!mod || ev.altKey) return false
+
+    if (tab && ev.metaKey && !ev.ctrlKey) {
+      if (ev.key === 'ArrowLeft') {
+        this.moveCaretToLineEdge(tab, 'start', Boolean(ev.shiftKey))
+        return true
+      }
+      if (ev.key === 'ArrowRight') {
+        this.moveCaretToLineEdge(tab, 'end', Boolean(ev.shiftKey))
+        return true
+      }
+    }
 
     if (ev.key === 'z' || ev.key === 'Z') {
       return ev.shiftKey ? this.redo() : this.undo()
