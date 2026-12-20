@@ -554,6 +554,15 @@ test.describe('source mode readiness: P1', () => {
             () =>
               launched.page.evaluate((blockIndex) => {
                 const editor = document.querySelector<HTMLElement>('.editor-component')
+                if (editor?.getAttribute('data-inkiva-kernel') === 'inkivaya') {
+                  const win = editor.getAttribute('data-virtual-window') ?? ''
+                  const target = editor.querySelector<HTMLElement>(
+                    `[data-block-index="${blockIndex}"]`
+                  )
+                  return editor.scrollTop > 0 &&
+                    win.includes('mounted=') &&
+                    target?.isConnected === true
+                }
                 const surface = document.querySelector<HTMLElement>('.mu-container[data-virtualization-enabled="true"]')
                 if (!editor || !surface) return false
                 const windowStart = Number(surface.dataset.virtualWindowStart ?? -1)

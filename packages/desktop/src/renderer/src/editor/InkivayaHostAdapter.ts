@@ -145,7 +145,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
   readonly surface: IDocumentSurface = {
     revealBlock: (index, options) => {
       if (this.delegated) return this.delegated.surface.revealBlock(index, options)
-      return this.editor?.surface.revealBlock(index, options) ?? false
+      const revealed = this.editor?.surface.revealBlock(index, options) ?? false
+      if (revealed && this.container && this.editor) {
+        this.container.scrollTop = this.editor.scrollTop
+      }
+      return revealed
     },
     getBlockOffset: (index) => {
       if (this.delegated) return this.delegated.surface.getBlockOffset(index)
@@ -222,6 +226,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
       imeMode
     })
     const initialEngineOpts: Partial<EditorHostOptions> = {}
+    if (options.autoPairBracket !== undefined) {
+      initialEngineOpts.autoPairBracket = Boolean(options.autoPairBracket)
+    }
+    if (options.autoPairQuote !== undefined) {
+      initialEngineOpts.autoPairQuote = Boolean(options.autoPairQuote)
+    }
+    if (options.autoPairMarkdownSyntax !== undefined) {
+      initialEngineOpts.autoPairMarkdownSyntax = Boolean(options.autoPairMarkdownSyntax)
+    }
     if (options.autoCheck !== undefined) initialEngineOpts.autoCheck = Boolean(options.autoCheck)
     if (options.wrapCodeBlocks !== undefined) initialEngineOpts.wrapCodeBlocks = Boolean(options.wrapCodeBlocks)
     if (options.codeBlockLineNumbers !== undefined) {
