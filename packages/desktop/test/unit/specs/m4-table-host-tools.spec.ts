@@ -551,4 +551,44 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
       handle.dispose()
     }
   })
+
+  it('tracks rectangular drag-select via document mousemove coordinate fallback and blocks competing dragstart', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', 'b'], ['c', 'd']]
+    const { container } = buildTableDom(rows)
+    const tableEl = container.querySelector('table.mu-table') as HTMLElement
+    const tds = [...tableEl.querySelectorAll('td')] as HTMLElement[]
+    const rects = [
+      { left: 0, right: 100, top: 0, bottom: 40 },
+      { left: 100, right: 200, top: 0, bottom: 40 },
+      { left: 0, right: 100, top: 40, bottom: 80 },
+      { left: 100, right: 200, top: 40, bottom: 80 }
+    ]
+    tds.forEach((td, i) => {
+      const r = rects[i]
+      td.getBoundingClientRect = () => ({ ...r, x: r.left, y: r.top, width: 100, height: 40, toJSON: () => ({}) } as DOMRect)
+    })
+
+    const { host } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine(rows),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      tds[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 50, clientY: 20 }))
+      const dragEvent = new Event('dragstart', { bubbles: true, cancelable: true })
+      document.dispatchEvent(dragEvent)
+      expect(dragEvent.defaultPrevented).toBe(true)
+      // Dispatch mousemove on document (outside container cell target) using coordinates inside (1,1)
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 150, clientY: 60 }))
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: 150, clientY: 60 }))
+      expect(container.querySelectorAll('.mu-table-cell-selected').length).toBe(4)
+    } finally {
+      handle.dispose()
+    }
+  })
 })

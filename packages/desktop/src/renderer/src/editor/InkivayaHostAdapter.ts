@@ -543,6 +543,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private options: EditorHostOptions = {}
   private resizeObserver: ResizeObserver | null = null
   private scrollHandler: (() => void) | null = null
+  private boundaryNavDoc: Document | null = null
   private boundaryNavHandler: ((event: KeyboardEvent) => void) | null = null
   private selectionChangeDoc: Document | null = null
   private selectionChangeHandler: (() => void) | null = null
@@ -2845,13 +2846,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
       if (event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) return
       if (event.key !== 'End' && event.key !== 'Home') return
       const target = event.target as HTMLElement | null
-      if (target && typeof target.closest === 'function') {
+      if (!target || !container.contains(target)) return
+      if (typeof target.closest === 'function') {
         if (target.closest('button, input, textarea, [role="button"]')) return
       }
       if (this.editor !== editor || this.container !== container) return
 
       event.preventDefault()
       event.stopPropagation()
+      event.stopImmediatePropagation()
 
       const entries = this.getOutlineSnapshot()
       const totalBlocks = this.getTotalBlockCountForCollapse(entries)
@@ -3001,8 +3004,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
         range.collapse(true)
       }
 
+      const landingIdxAttr = landingEl.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+      const landingIdx = landingIdxAttr === null ? Number.NaN : Number(landingIdxAttr)
+      const landingOffset = isToEnd
+        ? (resolveDomOffsetInBlock(landingEl, range.startContainer, range.startOffset) ?? 0)
+        : 0
+
       this.syncingSelection = true
       try {
+        if (Number.isInteger(landingIdx) && landingIdx >= 0) {
+          editor.setSelection({
+            anchor: { blockIndex: landingIdx, utf16Offset: landingOffset },
+            focus: { blockIndex: landingIdx, utf16Offset: landingOffset },
+            isCollapsed: true,
+            affinity: 'trailing'
+          })
+        }
         sel.removeAllRanges()
         sel.addRange(range)
       } finally {
@@ -3018,14 +3035,18 @@ export class InkivayaHostAdapter implements EditorHostPort {
         }
       }
     }
+    // Register in document capture phase so Control+End/Home always runs
+    // before container AT_TARGET listeners registered by editor.mount().
+    this.boundaryNavDoc = doc
     this.boundaryNavHandler = onKeydown
-    container.addEventListener('keydown', onKeydown, true)
+    doc.addEventListener('keydown', onKeydown, true)
   }
 
   private teardownEngine(): void {
-    if (this.boundaryNavHandler && this.container) {
-      this.container.removeEventListener('keydown', this.boundaryNavHandler, true)
+    if (this.boundaryNavHandler && this.boundaryNavDoc) {
+      this.boundaryNavDoc.removeEventListener('keydown', this.boundaryNavHandler, true)
     }
+    this.boundaryNavDoc = null
     this.boundaryNavHandler = null
     if (
       this.selectionChangeDoc &&

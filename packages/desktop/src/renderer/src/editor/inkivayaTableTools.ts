@@ -1421,6 +1421,38 @@ export function attachInkivayaTableTools(
     }
   }
 
+  const resolveLiveTableEl = (ctx: TableCellContext): HTMLElement | null => {
+    if (ctx.tableEl.isConnected) return ctx.tableEl
+    const allTables = container.querySelectorAll('table.mu-table')
+    return (allTables[ctx.tableIndex] as HTMLElement | undefined) ?? null
+  }
+
+  const resolveTableCellAtPoint = (
+    tableEl: HTMLElement,
+    clientX: number,
+    clientY: number
+  ): { row: number; col: number } | null => {
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null
+    const trs = tableEl.querySelectorAll('tr')
+    for (let r = 0; r < trs.length; r++) {
+      const cells = trs[r].querySelectorAll('th, td')
+      for (let c = 0; c < cells.length; c++) {
+        const rect = cells[c].getBoundingClientRect()
+        if (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top &&
+          clientY <= rect.bottom
+        ) {
+          return { row: r, col: c }
+        }
+      }
+    }
+    return null
+  }
+
   const onTableMouseDown = (ev: MouseEvent): void => {
     if (ev.button !== 0 || isReadOnly()) return
     const ctx = resolveTableCellContext(container, ev.target)
@@ -1442,11 +1474,34 @@ export function attachInkivayaTableTools(
 
   const onTableMouseMoveSelect = (ev: MouseEvent): void => {
     if (!rectDragging || !rectSel) return
+    const liveTable = resolveLiveTableEl(rectSel.ctx)
+    if (!liveTable) return
     const ctx = resolveTableCellContext(container, ev.target)
-    if (!ctx || ctx.tableEl !== rectSel.ctx.tableEl) return
-    rectSel.endRow = ctx.row
-    rectSel.endCol = ctx.col
+    if (ctx && (ctx.tableEl === liveTable || ctx.tableIndex === rectSel.ctx.tableIndex)) {
+      rectSel.endRow = ctx.row
+      rectSel.endCol = ctx.col
+    } else {
+      const hit = resolveTableCellAtPoint(liveTable, ev.clientX, ev.clientY)
+      if (!hit) return
+      rectSel.endRow = hit.row
+      rectSel.endCol = hit.col
+    }
+    if (rectSel.ctx.tableEl !== liveTable) {
+      rectSel.ctx = { ...rectSel.ctx, tableEl: liveTable }
+    }
+    if (rectSel.startRow !== rectSel.endRow || rectSel.startCol !== rectSel.endCol) {
+      const sel = doc.getSelection?.()
+      if (sel && !sel.isCollapsed && sel.anchorNode && liveTable.contains(sel.anchorNode)) {
+        sel.removeAllRanges?.()
+      }
+    }
     paintRectSelection()
+  }
+
+  const onDragStartGuard = (ev: Event): void => {
+    if (rectDragging) {
+      ev.preventDefault()
+    }
   }
 
   const onContainerKeyDownCapture = (ev: KeyboardEvent): void => {
@@ -1560,8 +1615,9 @@ export function attachInkivayaTableTools(
   container.addEventListener('paste', onPasteCapture, true)
   container.addEventListener('keydown', onContainerKeyDownCapture, true)
   container.addEventListener('mousedown', onTableMouseDown)
-  container.addEventListener('mousemove', onTableMouseMoveSelect)
   container.addEventListener('scroll', onScroll, { passive: true })
+  doc.addEventListener('mousemove', onTableMouseMoveSelect)
+  doc.addEventListener('dragstart', onDragStartGuard, true)
   doc.addEventListener('mousemove', onTablePointerMove)
   doc.addEventListener('mouseup', onDocMouseUp)
   doc.addEventListener('pointerdown', onDocOutsidePressExt, true)
@@ -1588,8 +1644,9 @@ export function attachInkivayaTableTools(
       container.removeEventListener('paste', onPasteCapture, true)
       container.removeEventListener('keydown', onContainerKeyDownCapture, true)
       container.removeEventListener('mousedown', onTableMouseDown)
-      container.removeEventListener('mousemove', onTableMouseMoveSelect)
       container.removeEventListener('scroll', onScroll)
+      doc.removeEventListener('mousemove', onTableMouseMoveSelect)
+      doc.removeEventListener('dragstart', onDragStartGuard, true)
       doc.removeEventListener('mousemove', onTablePointerMove)
       doc.removeEventListener('mouseup', onDocMouseUp)
       doc.removeEventListener('pointerdown', onDocOutsidePressExt, true)

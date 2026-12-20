@@ -428,14 +428,45 @@ export function attachInkivayaDiagramTools(
   }
 
   let observer: MutationObserver | null = null
+  let milestoneObserver: MutationObserver | null = null
   let deferredTimer: ReturnType<typeof setTimeout> | null = null
-  let deferredAttempts = 0
-  const MAX_EDITABLE_WAIT_ATTEMPTS = 40
+  let safetyTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingForce = false
+  const EDITABLE_WAIT_SAFETY_MS = 10_000
 
-  const clearDeferredTimer = (): void => {
+  const clearDeferredTimers = (): void => {
     if (deferredTimer !== null) {
       clearTimeout(deferredTimer)
       deferredTimer = null
+    }
+    if (safetyTimer !== null) {
+      clearTimeout(safetyTimer)
+      safetyTimer = null
+    }
+  }
+
+  const ensurePlaceholders = (): void => {
+    if (disposed || isMutating) return
+    const blocks = container.querySelectorAll('.mu-fenced-code[data-code-lang]')
+    let mutated = false
+    for (let i = 0; i < blocks.length; i++) {
+      const blockEl = blocks[i] as HTMLElement
+      const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+      if (lang !== 'mermaid' && lang !== 'plantuml') continue
+      if (!readDiagramBody(blockEl)) continue
+      const needsClass = !blockEl.classList.contains('mu-diagram-block')
+      const needsPreview = !blockEl.querySelector(':scope > .mu-diagram-preview')
+      if (!needsClass && !needsPreview) continue
+      if (!mutated) {
+        isMutating = true
+        mutated = true
+      }
+      if (needsClass) blockEl.classList.add('mu-diagram-block')
+      if (needsPreview) ensurePreviewContainer(blockEl, doc)
+    }
+    if (mutated) {
+      observer?.takeRecords()
+      isMutating = false
     }
   }
 
@@ -450,45 +481,72 @@ export function attachInkivayaDiagramTools(
   const isWaitingForEditableMilestone = (): boolean =>
     Boolean(container.dataset?.editorOpenStartAt && !container.dataset?.editorEditableAt)
 
-  const scheduleDeferredScan = (force = false): void => {
+  const scheduleAsyncScan = (force = false): void => {
     if (disposed) return
-    clearDeferredTimer()
-    const delayMs = isWaitingForEditableMilestone() ? 16 : 0
+    pendingForce = pendingForce || force
+    if (isWaitingForEditableMilestone()) {
+      ensurePlaceholders()
+      if (safetyTimer === null) {
+        safetyTimer = setTimeout(() => {
+          safetyTimer = null
+          if (disposed) return
+          const f = pendingForce
+          pendingForce = false
+          scan(f)
+        }, EDITABLE_WAIT_SAFETY_MS)
+      }
+      return
+    }
+    clearDeferredTimers()
     deferredTimer = setTimeout(() => {
       deferredTimer = null
-      if (disposed) return
-      if (isWaitingForEditableMilestone() && deferredAttempts < MAX_EDITABLE_WAIT_ATTEMPTS) {
-        deferredAttempts += 1
-        scheduleDeferredScan(force)
-        return
-      }
-      deferredAttempts = 0
-      scan(force)
-    }, delayMs)
+      if (disposed || isWaitingForEditableMilestone()) return
+      const f = pendingForce
+      pendingForce = false
+      scan(f)
+    }, 0)
   }
 
   const refresh = (): void => {
     if (disposed) return
-    clearDeferredTimer()
+    clearDeferredTimers()
     generation += 1
     if (isWaitingForEditableMilestone()) {
-      scheduleDeferredScan(true)
+      ensurePlaceholders()
+      scheduleAsyncScan(true)
       return
     }
+    pendingForce = false
     scan(true)
   }
 
   if (typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(() => {
       if (!isMutating && !disposed) {
-        scheduleDeferredScan(false)
+        ensurePlaceholders()
+        scheduleAsyncScan(false)
       }
     })
     observer.observe(container, { childList: true, subtree: true, characterData: true })
+
+    milestoneObserver = new MutationObserver(() => {
+      if (!disposed && !isWaitingForEditableMilestone()) {
+        if (safetyTimer !== null) {
+          clearTimeout(safetyTimer)
+          safetyTimer = null
+        }
+        scheduleAsyncScan(false)
+      }
+    })
+    milestoneObserver.observe(container, {
+      attributes: true,
+      attributeFilter: ['data-editor-editable-at']
+    })
   }
 
   if (isWaitingForEditableMilestone()) {
-    scheduleDeferredScan(false)
+    ensurePlaceholders()
+    scheduleAsyncScan(false)
   } else {
     scan(false)
   }
@@ -499,9 +557,11 @@ export function attachInkivayaDiagramTools(
       if (disposed) return
       disposed = true
       generation += 1
-      clearDeferredTimer()
+      clearDeferredTimers()
       observer?.disconnect()
       observer = null
+      milestoneObserver?.disconnect()
+      milestoneObserver = null
     }
   }
 }
