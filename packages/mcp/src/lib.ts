@@ -21,7 +21,14 @@ export {
   type WorkspaceScope,
   type WorkspaceScopeOptions
 } from './scope'
-export { executeMcpTool, MCP_TOOLS, type McpToolDefinition } from './tools'
+export {
+  BridgeOfflineError,
+  createBridgeClient,
+  resolveDefaultBridgeLockPath,
+  type BridgeClient,
+  type BridgeClientOptions
+} from './bridgeClient'
+export { executeMcpTool, McpToolResultError, MCP_TOOLS, type ExecuteMcpToolOptions, type McpToolDefinition } from './tools'
 export {
   createMcpRequestHandler,
   runStdioServer,

@@ -1,4 +1,5 @@
-import { executeMcpTool, MCP_TOOLS } from './tools'
+import { createBridgeClient, type BridgeClient } from './bridgeClient'
+import { executeMcpTool, McpToolResultError, MCP_TOOLS } from './tools'
 import { loadWorkspaceScope, type WorkspaceScope, type WorkspaceScopeOptions } from './scope'
 
 export interface JsonRpcRequest {
@@ -23,6 +24,10 @@ export interface McpServerOptions {
   allow?: string | string[]
   deny?: string | string[]
   scope?: WorkspaceScope
+  bridgeClient?: BridgeClient
+  lockFilePath?: string
+  userDataPath?: string
+  clientId?: string
   stdin?: NodeJS.ReadableStream
   stdout?: NodeJS.WritableStream
   stderr?: NodeJS.WritableStream
@@ -32,12 +37,22 @@ export interface McpHandlerOptions {
   allow?: string | string[]
   deny?: string | string[]
   scope?: WorkspaceScope
+  bridgeClient?: BridgeClient
+  lockFilePath?: string
+  userDataPath?: string
+  clientId?: string
 }
 
 export const createMcpRequestHandler = (
   rootDir: string,
   handlerOptions?: McpHandlerOptions
 ) => {
+  const bridgeClient =
+    handlerOptions?.bridgeClient ??
+    createBridgeClient({
+      lockFilePath: handlerOptions?.lockFilePath,
+      userDataPath: handlerOptions?.userDataPath
+    })
   let cachedScope: Promise<WorkspaceScope> | null = null
   const getScope = (): Promise<WorkspaceScope> => {
     if (handlerOptions?.scope) return Promise.resolve(handlerOptions.scope)
@@ -97,7 +112,11 @@ export const createMcpRequestHandler = (
               : {}
           try {
             const scope = await getScope()
-            const output = await executeMcpTool(rootDir, toolName, toolArgs, scope)
+            const output = await executeMcpTool(rootDir, toolName, toolArgs, {
+              scope,
+              bridgeClient,
+              clientId: handlerOptions?.clientId
+            })
             return {
               jsonrpc: '2.0',
               id,
@@ -107,6 +126,16 @@ export const createMcpRequestHandler = (
               }
             }
           } catch (err) {
+            if (err instanceof McpToolResultError) {
+              return {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  content: [{ type: 'text', text: JSON.stringify(err.payload, null, 2) }],
+                  isError: true
+                }
+              }
+            }
             const message = err instanceof Error ? err.message : String(err)
             return {
               jsonrpc: '2.0',
@@ -150,7 +179,11 @@ export const runStdioServer = (options: McpServerOptions): Promise<void> => {
   const handleRequest = createMcpRequestHandler(options.rootDir, {
     allow: options.allow,
     deny: options.deny,
-    scope: options.scope
+    scope: options.scope,
+    bridgeClient: options.bridgeClient,
+    lockFilePath: options.lockFilePath,
+    userDataPath: options.userDataPath,
+    clientId: options.clientId
   })
 
   let buffer = Buffer.alloc(0)

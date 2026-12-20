@@ -363,6 +363,9 @@ importers:
       '@inkiva/doc-core':
         specifier: workspace:*
         version: link:../doc-core
+      '@inkiva/inkivaya':
+        specifier: workspace:*
+        version: link:../inkivaya
 
   packages/muya:
     dependencies:
