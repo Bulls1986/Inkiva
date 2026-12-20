@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { EditorHostPort, EditorTocItem } from '@/editor/EditorHostPort'
+import {
+  applyHostMarkdown,
+  getHostToc,
+  runHostRedo,
+  runHostSelectAll,
+  runHostUndo
+} from '@/editor/editorHostActions'
+
+function createFakeHost(kernel: 'muya' | 'inkivaya', toc: EditorTocItem[] = []) {
+  return {
+    kernel,
+    undo: vi.fn(),
+    redo: vi.fn(),
+    hasFocus: vi.fn(() => true),
+    selectAll: vi.fn(),
+    getTOC: vi.fn(() => toc),
+    replaceContent: vi.fn(),
+    setContent: vi.fn()
+  } as unknown as EditorHostPort
+}
+
+describe('M3-Stream B-2: editorHostActions (Inkivaya fallback without regressing Muya)', () => {
+  it('routes undo, redo, selectAll, getTOC, and replaceContent to Inkivaya host when legacy editor is null', () => {
+    const toc: EditorTocItem[] = [{ content: 'Intro', lvl: 1, slug: 'intro', blockIndex: 0 }]
+    const host = createFakeHost('inkivaya', toc)
+
+    expect(runHostUndo(host, null)).toBe(true)
+    expect(runHostRedo(host, null)).toBe(true)
+    expect(runHostSelectAll(host, null)).toBe(true)
+    expect(getHostToc(host, null)).toEqual([{ ...toc[0], githubSlug: 'intro' }])
+    expect(applyHostMarkdown(host, null, '# Updated')).toBe(true)
+
+    expect(host.undo).toHaveBeenCalledTimes(1)
+    expect(host.redo).toHaveBeenCalledTimes(1)
+    expect(host.selectAll).toHaveBeenCalledTimes(1)
+    expect(host.getTOC).toHaveBeenCalledTimes(1)
+    expect(host.replaceContent).toHaveBeenCalledWith('# Updated')
+  })
+
+  it('prefers legacy Muya instance when mounted (zero Muya behavior change)', () => {
+    const host = createFakeHost('muya', [{ content: 'Wrong', lvl: 1, slug: 'wrong', blockIndex: 0 }])
+    const legacy = {
+      undo: vi.fn(),
+      redo: vi.fn(),
+      hasFocus: vi.fn(() => true),
+      selectAll: vi.fn(),
+      getTOC: vi.fn(() => [{ content: 'Muya', lvl: 1, slug: 'muya', blockIndex: 0 }]),
+      replaceContent: vi.fn(),
+      setContent: vi.fn()
+    }
+
+    expect(runHostUndo(host, legacy)).toBe(true)
+    expect(runHostRedo(host, legacy)).toBe(true)
+    expect(runHostSelectAll(host, legacy)).toBe(true)
+    expect(getHostToc(host, legacy)).toEqual([{ content: 'Muya', lvl: 1, slug: 'muya', githubSlug: 'muya', blockIndex: 0 }])
+    expect(applyHostMarkdown(host, legacy, '# Muya')).toBe(true)
+
+    expect(legacy.undo).toHaveBeenCalledTimes(1)
+    expect(legacy.redo).toHaveBeenCalledTimes(1)
+    expect(legacy.selectAll).toHaveBeenCalledTimes(1)
+    expect(legacy.replaceContent).toHaveBeenCalledWith('# Muya')
+    expect(host.undo).not.toHaveBeenCalled()
+    expect(host.replaceContent).not.toHaveBeenCalled()
+  })
+
+  it('returns false / empty cleanly when neither host nor legacy editor is mounted', () => {
+    expect(runHostUndo(null, null)).toBe(false)
+    expect(runHostRedo(null, null)).toBe(false)
+    expect(runHostSelectAll(null, null)).toBe(false)
+    expect(getHostToc(null, null)).toEqual([])
+    expect(applyHostMarkdown(null, null, '# Ignored')).toBe(false)
+  })
+})

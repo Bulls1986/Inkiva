@@ -3,7 +3,12 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Sha256Digest } from '@inkiva/inkivaya'
+import {
+  computePayloadHash,
+  sha256Digest as sharedSha256Digest,
+  sha256Hex as sharedSha256Hex,
+  type Sha256Digest
+} from '@inkiva/inkivaya'
 import {
   createNodeStagingFsAdapter,
   resolveStagingPath,
@@ -42,8 +47,8 @@ function createMemoryFsAdapter() {
   return { files, adapter }
 }
 
-const FP_V1: Sha256Digest = sha256Digest('v1')
-const FP_OLD: Sha256Digest = sha256Digest('old')
+const FP_V1: Sha256Digest = sharedSha256Digest('v1')
+const FP_OLD: Sha256Digest = sharedSha256Digest('old')
 
 const sampleOp = (markdown: string): ProposalOp => ({
   kind: 'patch_block',
@@ -55,15 +60,41 @@ const sampleOp = (markdown: string): ProposalOp => ({
   markdown
 })
 
-describe('M3-Stream B: StagingStore (v1.1-freeze-final shared types, 0600 sidecar, RBAC, CAS, idempotency)', () => {
-  it('computes FIPS 180-4 SHA-256 and deterministic sidecar path userData/staging/<docHash>.json', () => {
+describe('M3-Stream B: StagingStore (shared @inkiva/inkivaya SHA-256, 0600 sidecar, RBAC, CAS, idempotency)', () => {
+  it('reuses @inkiva/inkivaya sha256Hex, sha256Digest, and computePayloadHash bit-for-bit', async() => {
+    expect(sha256Hex).toBe(sharedSha256Hex)
+    expect(sha256Digest).toBe(sharedSha256Digest)
     expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+
     const docPath = '/workspace/notes/secret.md'
-    const expectedHash = sha256Hex(docPath)
+    const expectedHash = sharedSha256Hex(docPath)
     expect(resolveStagingPath('/app/userData', docPath)).toBe(
       `/app/userData/staging/${expectedHash}.json`
     )
     expect(() => resolveStagingPath('/app/userData', 'relative/note.md')).toThrow()
+
+    const mem = createMemoryFsAdapter()
+    const store = new StagingStore({ userDataDir: '/u', fs: mem.adapter })
+    const op = sampleOp('hello world')
+    const created = await store.createProposal({
+      docPath,
+      requestId: 'req-hash-match',
+      baseDocRevision: 7,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op
+    })
+    expect(created.ok).toBe(true)
+    if (!created.ok) return
+
+    const expectedPayloadHash = computePayloadHash({
+      docPath,
+      mode: 'stage',
+      baseDocRevision: 7,
+      baseDocFingerprint: FP_V1,
+      op
+    })
+    expect(created.proposal.payloadHash).toBe(expectedPayloadHash)
   })
 
   it.skipIf(process.platform === 'win32')(

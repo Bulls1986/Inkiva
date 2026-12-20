@@ -589,6 +589,13 @@ import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/e
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
 import { activeEditorHost } from '@/editor/activeEditorHost'
 import { bindInkivayaHostToStore, type InkivayaHostSyncHandle } from '@/editor/inkivayaHostSync'
+import {
+  applyHostMarkdown,
+  getHostToc,
+  runHostRedo,
+  runHostSelectAll,
+  runHostUndo
+} from '@/editor/editorHostActions'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -4553,9 +4560,7 @@ const handleUndo = () => {
     return
   }
 
-  if (editor.value) {
-    editor.value.undo()
-  }
+  runHostUndo(editorHostPort.value, editor.value)
 }
 
 const handleRedo = () => {
@@ -4563,9 +4568,7 @@ const handleRedo = () => {
     return
   }
 
-  if (editor.value) {
-    editor.value.redo()
-  }
+  runHostRedo(editorHostPort.value, editor.value)
 }
 
 const handleRenumberFootnotes = () => {
@@ -4628,9 +4631,7 @@ const handleSelectAll = () => {
     return
   }
 
-  if (editor.value && editor.value.hasFocus()) {
-    editor.value.selectAll()
-  } else {
+  if (!runHostSelectAll(editorHostPort.value, editor.value)) {
     const activeElement = document.activeElement as HTMLElement | null
     const nodeName = activeElement?.nodeName
     if (nodeName === 'INPUT' || nodeName === 'TEXTAREA') {
@@ -5095,7 +5096,7 @@ const handleExport = async (options: unknown) => {
     ...(opts as unknown as PdfCssOptions),
     headerFooterContext
   })
-  const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
+  const htmlToc = getHtmlToc(getHostToc(editorHostPort.value, editor.value), opts as unknown as HtmlTocOptions)
   const header = resolveHeaderFooterPart(
     (opts.header ?? null) as HeaderFooterPart | null,
     headerFooterContext
@@ -5240,7 +5241,7 @@ const handleExportPreview = async (
     ...(opts as unknown as PdfCssOptions),
     headerFooterContext
   })
-  const htmlToc = getHtmlToc(editor.value.getTOC(), opts as unknown as HtmlTocOptions)
+  const htmlToc = getHtmlToc(getHostToc(editorHostPort.value, editor.value), opts as unknown as HtmlTocOptions)
   const header = resolveHeaderFooterPart(
     (opts.header ?? null) as HeaderFooterPart | null,
     headerFooterContext
@@ -5637,8 +5638,8 @@ const recordTocMetric = (metric: TocMetric): void => {
 }
 
 const refreshEditorToc = (force = true): void => {
-  if (!editor.value) return
-  editorStore.UPDATE_TOC(editor.value.getTOC(), force)
+  if (!editor.value && !editorHostPort.value) return
+  editorStore.UPDATE_TOC(getHostToc(editorHostPort.value, editor.value), force)
   maybeRestoreCollapseFromDisk()
 }
 
@@ -6987,6 +6988,15 @@ onMounted(() => {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })
     }
+    setPdfPreviewContentProvider(handleExportPreviewRequest)
+    import('@/components/exportSettings/htmlInspect').then(
+      ({ setHtmlExportMarkdownProvider }) => setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)
+    ).catch(() => {})
+    if (window.electron?.process?.env?.PERF_TESTING === 'true') {
+      ;(
+        globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
+      ).__inkiva_pdf_preview_ready__ = true
+    }
     return
   }
 
@@ -7221,14 +7231,9 @@ onMounted(() => {
     })
   })
   registerBusHandler('git:revert-hunk-markdown', ({ documentId, markdown }) => {
-    const instance = editor.value
-    if (!instance || !currentFile.value || currentFile.value.id !== documentId) return
+    if (!currentFile.value || currentFile.value.id !== documentId) return
     if (currentFile.value.isReadOnly) return
-    if (typeof instance.replaceContent === 'function') {
-      instance.replaceContent(markdown)
-    } else {
-      instance.setContent(markdown)
-    }
+    applyHostMarkdown(editorHostPort.value, editor.value, markdown)
   })
   registerBusHandler('preflight-apply-markdown', ({ documentId, markdown }) => {
     if (!currentFile.value || currentFile.value.id !== documentId) return
@@ -7242,13 +7247,7 @@ onMounted(() => {
       })
       return
     }
-    const instance = editor.value
-    if (!instance) return
-    if (typeof instance.replaceContent === 'function') {
-      instance.replaceContent(markdown)
-    } else {
-      instance.setContent(markdown)
-    }
+    applyHostMarkdown(editorHostPort.value, editor.value, markdown)
   })
 
   const commandCenterStore = useCommandCenterStore()
