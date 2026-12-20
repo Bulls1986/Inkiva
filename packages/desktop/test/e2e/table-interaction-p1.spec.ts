@@ -48,12 +48,30 @@ const TABLE_3X3 = [
   ''
 ].join('\n')
 
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  await page.evaluate(
+    () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  )
+
+const tableRootSel = async(page: Page): Promise<string> =>
+  (await isInkivayaKernel(page)) ? 'table.mu-table' : '.mu-table-inner'
+
+const tableRowSel = async(page: Page): Promise<string> =>
+  (await isInkivayaKernel(page)) ? 'table.mu-table tr' : '.mu-table-inner tr'
+
 const cell = (page: Page, row: number, column: number): Locator =>
-  page.locator('.mu-table-inner tr').nth(row).locator('.mu-table-cell-content').nth(column)
+  page.locator('table.mu-table tr, .mu-table-inner tr').nth(row).locator('.mu-table-cell-content').nth(column)
+
+const cellTarget = async(page: Page, row: number, column: number): Promise<Locator> =>
+  (await isInkivayaKernel(page))
+    ? page.locator('table.mu-table tr').nth(row).locator('td.mu-table-cell').nth(column)
+    : cell(page, row, column)
 
 const tableDimensions = async(page: Page): Promise<{ rows: number; columns: number }> =>
   await page.evaluate(() => {
-    const rows = [...document.querySelectorAll('.mu-table-inner tr')]
+    const isInkivaya =
+      document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    const rows = [...document.querySelectorAll(isInkivaya ? 'table.mu-table tr' : '.mu-table-inner tr')]
     return {
       rows: rows.length,
       columns: rows[0]?.querySelectorAll('td').length ?? 0
@@ -61,18 +79,46 @@ const tableDimensions = async(page: Page): Promise<{ rows: number; columns: numb
   })
 
 const tableMatrix = async(page: Page): Promise<string[][]> =>
-  await page.evaluate(() =>
-    [...document.querySelectorAll('.mu-table-inner tr')].map(row =>
+  await page.evaluate(() => {
+    const isInkivaya =
+      document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    const readCellText = (node: Element): string => {
+      let out = ''
+      const walk = (curr: Node): void => {
+        if (curr.nodeType === Node.TEXT_NODE) {
+          out += curr.textContent ?? ''
+          return
+        }
+        if (!(curr instanceof HTMLElement)) return
+        if (curr.tagName === 'BR') {
+          out += '<br>'
+          return
+        }
+        if (curr.classList.contains('mu-hide') && curr.classList.contains('mu-output-remove')) {
+          return
+        }
+        for (const child of curr.childNodes) walk(child)
+      }
+      walk(node)
+      return out
+    }
+    return [...document.querySelectorAll(isInkivaya ? 'table.mu-table tr' : '.mu-table-inner tr')].map(row =>
       [...row.querySelectorAll('.mu-table-cell-content')].map(node => {
+        if (isInkivaya) return readCellText(node)
         const block = (node as unknown as Record<string, unknown>).__MUYA_BLOCK__ as
           | { text?: string }
           | undefined
         return block?.text ?? ''
       })
     )
-  )
+  })
 
 const setCellCaret = async(page: Page, row: number, column: number, atEnd = true): Promise<void> => {
+  if (await isInkivayaKernel(page)) {
+    await (await cellTarget(page, row, column)).click()
+    await page.keyboard.press(atEnd ? 'End' : 'Home')
+    return
+  }
   const ok = await cell(page, row, column).evaluate((node, end) => {
     const block = (node as unknown as Record<string, unknown>).__MUYA_BLOCK__ as
       | { text?: string; setCursor?: (start: number, end: number, force?: boolean) => void }
@@ -87,18 +133,88 @@ const setCellCaret = async(page: Page, row: number, column: number, atEnd = true
 
 const activeCell = async(page: Page): Promise<{ row: number; column: number; collapsed: boolean } | null> =>
   await page.evaluate(() => {
+    const isInkivaya =
+      document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
     const selection = document.getSelection()
     const node = selection?.anchorNode ?? null
     const element = node instanceof Element ? node : node?.parentElement ?? null
     const td = element?.closest('td')
     const tr = td?.parentElement
     const tbody = tr?.parentElement
-    if (!(td instanceof HTMLTableCellElement) || !(tr instanceof HTMLTableRowElement) || !tbody) return null
-    return {
-      row: [...tbody.children].indexOf(tr),
-      column: td.cellIndex,
-      collapsed: selection?.isCollapsed ?? false
+    if (td instanceof HTMLTableCellElement && tr instanceof HTMLTableRowElement && tbody) {
+      return {
+        row: [...tbody.children].indexOf(tr),
+        column: td.cellIndex,
+        collapsed: selection?.isCollapsed ?? false
+      }
     }
+    if (!isInkivaya) return null
+    const table = document.querySelector('.editor-component table.mu-table')
+    const activeRowAttr = table?.getAttribute('data-active-table-row')
+    const activeColAttr = table?.getAttribute('data-active-table-col')
+    const ec = (document.querySelector('.editor-component') as unknown as {
+      editContext?: { text: string; selectionStart: number; selectionEnd: number }
+    } | null)?.editContext
+    if (activeRowAttr !== null && activeRowAttr !== undefined && activeColAttr !== null && activeColAttr !== undefined) {
+      return {
+        row: Number.parseInt(activeRowAttr, 10),
+        column: Number.parseInt(activeColAttr, 10),
+        collapsed: ec ? ec.selectionStart === ec.selectionEnd : true
+      }
+    }
+    if (!ec) return null
+    const rows = [...document.querySelectorAll('.editor-component table.mu-table tr')]
+    const readCell = (el: Element): string => {
+      let out = ''
+      const walk = (curr: Node): void => {
+        if (curr.nodeType === Node.TEXT_NODE) {
+          out += curr.textContent ?? ''
+          return
+        }
+        if (!(curr instanceof HTMLElement)) return
+        if (curr.tagName === 'BR') {
+          out += '<br>'
+          return
+        }
+        if (curr.classList.contains('mu-hide') && curr.classList.contains('mu-output-remove')) return
+        for (const child of curr.childNodes) walk(child)
+      }
+      walk(el)
+      return out
+    }
+    const line = ec.text
+    const offset = ec.selectionEnd
+    let col = 0
+    if (line.startsWith('|')) {
+      let pos = 1
+      let idx = 0
+      while (pos <= line.length) {
+        const nextPipe = line.indexOf('|', pos)
+        if (nextPipe === -1) break
+        if (offset <= nextPipe) {
+          col = idx
+          break
+        }
+        pos = nextPipe + 1
+        idx += 1
+        col = idx
+      }
+    }
+    const matchingRows = rows
+      .map((r, rIdx) => {
+        const cells = [...r.querySelectorAll('.mu-table-cell-content')].map(readCell)
+        const expected = `| ${cells.join(' | ')} |`
+        return expected === line ? rIdx : -1
+      })
+      .filter(i => i >= 0)
+    if (matchingRows.length === 1) {
+      return {
+        row: matchingRows[0],
+        column: col,
+        collapsed: ec.selectionStart === ec.selectionEnd
+      }
+    }
+    return null
   })
 
 const dragSelect = async(
@@ -108,8 +224,8 @@ const dragSelect = async(
   endRow: number,
   endColumn: number
 ): Promise<void> => {
-  const start = await cell(page, startRow, startColumn).boundingBox()
-  const end = await cell(page, endRow, endColumn).boundingBox()
+  const start = await (await cellTarget(page, startRow, startColumn)).boundingBox()
+  const end = await (await cellTarget(page, endRow, endColumn)).boundingBox()
   if (!start || !end) throw new Error('Unable to resolve table-cell geometry')
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
   await page.mouse.down()
@@ -137,7 +253,7 @@ const confirmPasteOverwrite = async(dialog: Locator): Promise<void> => {
 }
 
 const openContextMenu = async(page: Page, row: number, column: number): Promise<Locator> => {
-  await cell(page, row, column).click({ button: 'right' })
+  await (await cellTarget(page, row, column)).click({ button: 'right' })
   const menu = page.locator('.mu-table-bar-tools [role="menu"]')
   await expect(menu).toBeVisible()
   return menu
@@ -172,7 +288,7 @@ const openProperties = async(
   column: number,
   expectedSize?: string
 ): Promise<Locator> => {
-  const box = await cell(page, row, column).boundingBox()
+  const box = await (await cellTarget(page, row, column)).boundingBox()
   if (!box) throw new Error('Unable to resolve table-cell geometry for property toolbar')
   await page.mouse.move(box.x + box.width / 2, Math.max(1, box.y - 8))
   const toolbar = page.locator('.mu-table-column-tools-container [role="toolbar"]')
@@ -211,7 +327,7 @@ const revealDragHandle = async(
   row: number,
   column: number
 ): Promise<{ handle: Locator; pressX: number; pressY: number }> => {
-  const td = page.locator('.mu-table-inner tr').nth(row).locator('td.mu-table-cell').nth(column)
+  const td = page.locator(await tableRowSel(page)).nth(row).locator('td.mu-table-cell').nth(column)
   const box = await td.boundingBox()
   if (!box) throw new Error('Unable to resolve table-cell geometry for drag handle')
 
@@ -263,18 +379,19 @@ const dragVisibleHandleToCell = async(
   targetRow: number,
   targetColumn: number
 ): Promise<void> => {
-  const targetBox = await cell(page, targetRow, targetColumn).boundingBox()
+  const targetBox = await (await cellTarget(page, targetRow, targetColumn)).boundingBox()
   if (!targetBox) throw new Error('Unable to resolve drag geometry')
   const { pressX: x, pressY: y } = probe
   const targetX = targetBox.x + targetBox.width / 2
   const targetY = targetBox.y + targetBox.height / 2
   await page.mouse.down()
 
+  const rootSel = await tableRootSel(page)
   // `_startDrag()` arms the document-level drag listeners and marks the
   // non-drag cells with `mu-cell-transform` before any >5px movement occurs.
   // Wait for that observable product state while the pointer remains still;
   // do not guess that a fixed 300ms timer has fired under CI load.
-  await expect.poll(() => page.locator('.mu-table-inner .mu-cell-transform').count()).toBeGreaterThan(0)
+  await expect.poll(() => page.locator(`${rootSel} .mu-cell-transform`).count()).toBeGreaterThan(0)
 
   // Now cross the real 5px threshold and wait for the dragged row/column to
   // enter its public drag state.
@@ -282,7 +399,7 @@ const dragVisibleHandleToCell = async(
     type === 'bottom' ? x + 6 : x,
     type === 'right' ? y + 6 : y
   )
-  await expect.poll(() => page.locator('.mu-table-inner .mu-drag-cell').count()).toBeGreaterThan(0)
+  await expect.poll(() => page.locator(`${rootSel} .mu-drag-cell`).count()).toBeGreaterThan(0)
 
   await page.mouse.move(targetX, targetY, { steps: 8 })
   await page.mouse.up()
@@ -292,13 +409,14 @@ const dragVisibleHandleBelowThreshold = async(
   page: Page,
   probe: { handle: Locator; pressX: number; pressY: number }
 ): Promise<void> => {
+  const rootSel = await tableRootSel(page)
   const { pressX: x, pressY: y } = probe
   await page.mouse.down()
-  await expect.poll(() => page.locator('.mu-table-inner .mu-cell-transform').count()).toBeGreaterThan(0)
+  await expect.poll(() => page.locator(`${rootSel} .mu-cell-transform`).count()).toBeGreaterThan(0)
   await page.mouse.move(x, y + 2)
   await page.mouse.up()
-  await expect.poll(() => page.locator('.mu-table-inner .mu-cell-transform').count()).toBe(0)
-  await expect(page.locator('.mu-table-inner .mu-drag-cell')).toHaveCount(0)
+  await expect.poll(() => page.locator(`${rootSel} .mu-cell-transform`).count()).toBe(0)
+  await expect(page.locator(`${rootSel} .mu-drag-cell`)).toHaveCount(0)
 }
 
 const undo = async(app: ElectronApplication): Promise<void> =>

@@ -332,4 +332,223 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
     expect(editorVue).toContain('inkivayaTableTools?.dispose()')
     expect(editorVue).toContain('confirmTableOverwrite: requestTablePasteOverwrite')
   })
+
+  it('auto-creates GFM table from quoted multi-line TSV and strict CSV into an empty paragraph while ignoring comma prose', async() => {
+    const attach = await loadAttach()
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    const p = document.createElement('p')
+    p.setAttribute('data-block-index', '0')
+    p.setAttribute('data-block-kind', 'paragraph')
+    container.appendChild(p)
+    document.body.appendChild(container)
+
+    const { host, replaceContent } = createMockHost('')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine([]),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      // Comma prose must NOT trigger table creation
+      const proseEv = dispatchTsvPaste(p, 'Hello, world.')
+      expect(proseEv.defaultPrevented).toBe(false)
+      expect(replaceContent).not.toHaveBeenCalled()
+
+      // Quoted multi-line Excel TSV with $|$
+      const tsv = '"Line1\nLine2"\t$x|y$\tNotes\r\nAlpha\ta|b\tOK\r\n'
+      const tsvEv = dispatchTsvPaste(p, tsv)
+      expect(tsvEv.defaultPrevented).toBe(true)
+      await vi.waitFor(() => expect(replaceContent).toHaveBeenCalledTimes(1))
+      const tsvMd = replaceContent.mock.calls[0][0] as string
+      expect(tsvMd).toContain('Line1<br>Line2')
+      expect(tsvMd).toContain('$x\\|y$')
+      expect(tsvMd).toContain('a\\|b')
+
+      // Strict CSV with quoted $|$
+      replaceContent.mockClear()
+      const csv = 'Metric,Expr,Status\nProb,"$P(A|B)$",Pass\nNorm,"$||v||$",Pass'
+      const csvEv = dispatchTsvPaste(p, csv)
+      expect(csvEv.defaultPrevented).toBe(true)
+      await vi.waitFor(() => expect(replaceContent).toHaveBeenCalledTimes(1))
+      const csvMd = replaceContent.mock.calls[0][0] as string
+      expect(csvMd).toContain('| Metric | Expr | Status |')
+      expect(csvMd).toContain('$P(A\\|B)$')
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('expands an existing table from standalone HTML <table> paste with multi-<p> cells', async() => {
+    const attach = await loadAttach()
+    const { container, firstCell } = buildTableDom([['A', 'B'], ['r1c1', '']])
+    const targetCell = container.querySelectorAll('.mu-table-cell-content')[3] as HTMLElement
+    const { host, replaceContent } = createMockHost('| A | B |\n| --- | --- |\n| r1c1 |  |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine([['A', 'B'], ['r1c1', '']]),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      const ev = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'clipboardData', {
+        value: {
+          getData: (type: string) =>
+            type === 'text/html'
+              ? '<table><tr><td><p>P1</p><p>P2</p></td><td>$x|y$</td></tr><tr><td>c|d</td><td>Done</td></tr></table>'
+              : ''
+        }
+      })
+      targetCell.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(true)
+      await vi.waitFor(() => expect(replaceContent).toHaveBeenCalledTimes(1))
+      const md = replaceContent.mock.calls[0][0] as string
+      expect(md).toContain('| A | B |  |')
+      expect(md).toContain('| r1c1 | P1<br>P2 | $x\\|y$ |')
+      expect(md).toContain('|  | c\\|d | Done |')
+      void firstCell
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('supports Alt+Enter properties toolbar, resize confirmation, and 4 alignment states', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']]
+    const { container, firstCell } = buildTableDom(rows)
+    const engine = createMockEngine(rows)
+    const { host, replaceContent } = createMockHost(
+      '| a | b | c |\n| --- | :---: | ---: |\n| d | e | f |\n| g | h | i |\n'
+    )
+    let allowResize = false
+    const confirmTableResize = vi.fn(async() => allowResize)
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => engine,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true),
+      confirmTableResize
+    } as never)
+
+    try {
+      firstCell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true, cancelable: true }))
+      const toolbar = document.querySelector('.mu-table-column-tools-container [role="toolbar"]') as HTMLElement
+      expect(toolbar).toBeTruthy()
+      expect(toolbar.querySelector('li.item.size')?.textContent).toContain('3 × 3')
+
+      // Alignment left
+      const leftBtn = toolbar.querySelector('li.item.left') as HTMLElement
+      leftBtn.click()
+      expect(engine.setTableColumnAlignment).toHaveBeenCalledWith(0, 0, 'left')
+
+      // Resize shrink canceled
+      const sizeBtn = toolbar.querySelector('li.item.size') as HTMLElement
+      sizeBtn.click()
+      const picker = document.querySelector('.mu-table-picker') as HTMLElement
+      expect(picker).toBeTruthy()
+      const rowInput = picker.querySelector('input.row-input') as HTMLInputElement
+      const colInput = picker.querySelector('input.column-input') as HTMLInputElement
+      rowInput.value = '2'
+      colInput.value = '2'
+      colInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      await vi.waitFor(() => expect(confirmTableResize).toHaveBeenCalledTimes(1))
+      await Promise.resolve()
+      expect(replaceContent).not.toHaveBeenCalled()
+
+      // Resize shrink confirmed
+      allowResize = true
+      sizeBtn.click()
+      rowInput.value = '2'
+      colInput.value = '2'
+      colInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      await vi.waitFor(() => expect(replaceContent).toHaveBeenCalledTimes(1))
+      expect((replaceContent.mock.calls[0][0] as string).trim().split('\n')).toHaveLength(3)
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('supports rectangular drag-select Delete/Cut and scalar/ragged paste without deleting table structure', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', 'b'], ['c', 'd']]
+    const { container } = buildTableDom(rows)
+    const cells = [...container.querySelectorAll('.mu-table-cell-content')] as HTMLElement[]
+    const { host, replaceContent } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine(rows),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      // Simulate drag selection across (0,0) -> (1,1)
+      cells[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+      cells[3].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1 }))
+      cells[3].dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+      expect(container.querySelectorAll('.mu-table-cell-selected').length).toBe(4)
+
+      // Delete clears text, keeps 2x2 structure
+      container.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))
+      expect(replaceContent).toHaveBeenCalledTimes(1)
+      expect(replaceContent.mock.calls[0][0]).toContain('|  |  |\n| --- | --- |\n|  |  |')
+
+      // Scalar paste fills all 4 selected cells
+      replaceContent.mockClear()
+      cells[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+      cells[3].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1 }))
+      cells[3].dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+      dispatchTsvPaste(cells[0], 'x')
+      await vi.waitFor(() => expect(replaceContent).toHaveBeenCalledTimes(1))
+      expect(replaceContent.mock.calls[0][0]).toContain('| x | x |\n| --- | --- |\n| x | x |')
+
+      // Ragged paste fills all 4 selected cells with literal <br>-joined payload
+      replaceContent.mockClear()
+      cells[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+      cells[3].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1 }))
+      cells[3].dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+      dispatchTsvPaste(cells[0], 'left\tright\nragged')
+      await vi.waitFor(() => expect(replaceContent).toHaveBeenCalledTimes(1))
+      expect(replaceContent.mock.calls[0][0]).toContain('left\tright<br>ragged')
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('reveals the properties toolbar when hovering inside table top padding above the first cell', async() => {
+    const attach = await loadAttach()
+    const { container } = buildTableDom([['a', 'b'], ['c', 'd']])
+    const tableEl = container.querySelector('table.mu-table') as HTMLElement
+    const firstTd = tableEl.querySelector('td') as HTMLElement
+    tableEl.getBoundingClientRect = () =>
+      ({ x: 338, y: 129.5, top: 129.5, left: 338, right: 1142, bottom: 261.28, width: 804, height: 131.78, toJSON: () => ({}) } as DOMRect)
+    firstTd.getBoundingClientRect = () =>
+      ({ x: 354, y: 140.5, top: 140.5, left: 354, right: 420, bottom: 173, width: 66, height: 32.5, toJSON: () => ({}) } as DOMRect)
+
+    const { host } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine([['a', 'b'], ['c', 'd']]),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 360, clientY: 132.5, bubbles: true }))
+      const wrapper = document.body.querySelector('.mu-table-column-tools-container') as HTMLElement | null
+      expect(wrapper).toBeTruthy()
+      expect(Number.parseFloat(wrapper!.style.opacity || '0')).toBeGreaterThan(0)
+    } finally {
+      handle.dispose()
+    }
+  })
 })
