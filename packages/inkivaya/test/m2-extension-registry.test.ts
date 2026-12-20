@@ -619,4 +619,50 @@ describe('M2-Stream A: Inkivaya ExtensionRegistry, NodeView Lifecycle & Highligh
 
     editor.destroy()
   })
+
+  it('B-1: decorates newly acquired slots when BlockExtension is registered before mount or scroll', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    const lines = Array.from({ length: 40 }, (_, i) => `Paragraph ${i}`).join('\n\n')
+
+    const disposeExt = editor.registerBlockExtension({
+      id: 'ext-scroll-guard',
+      decorateBlockElement(el, blockIndex, kind) {
+        el.setAttribute('data-ext-idx', String(blockIndex))
+        el.setAttribute('data-ext-kind', String(kind))
+      }
+    })
+
+    editor.mount(container, lines, {
+      factory: dom,
+      viewportHeight: 160,
+      overscanBlocks: 1
+    })
+
+    const initialFirst = container.firstChild as DomElementLike
+    expect(initialFirst.getAttribute('data-ext-idx')).toBe('0')
+    expect(initialFirst.getAttribute('data-ext-kind')).toBe(String(BlockKind.Paragraph))
+
+    // Scroll far down so new blocks enter the viewport via acquireAndPopulateSlot()
+    editor.scrollTo(800)
+    const nodes = container.childNodes
+    expect(nodes.length).toBeGreaterThan(0)
+    let seenParagraph = false
+    for (let i = 0; i < nodes.length; i++) {
+      const child = nodes[i] as DomElementLike
+      const idx = child.getAttribute('data-block-index')
+      expect(idx).not.toBe('0')
+      expect(child.getAttribute('data-ext-idx')).toBe(idx)
+      const expectedKind = Number(idx) % 2 === 0 ? BlockKind.Paragraph : BlockKind.Blank
+      expect(child.getAttribute('data-ext-kind')).toBe(String(expectedKind))
+      if (expectedKind === BlockKind.Paragraph) {
+        seenParagraph = true
+      }
+    }
+    expect(seenParagraph).toBe(true)
+
+    disposeExt()
+    editor.destroy()
+  })
 })

@@ -304,19 +304,36 @@ export const attachInkivaBenchHook = (
     },
 
     async focusBlock(blockIndex: number, utf16Offset = 0) {
+      const inkEditor = isInkivayaHost(host) ? host.getInkivayaEditor() : null
+      if (inkEditor) {
+        const res = inkEditor.focusBlock(blockIndex, utf16Offset)
+        if (!res.focused || res.blockId === undefined || res.actualOffset === undefined) {
+          return { focused: false }
+        }
+        const el = findBlockElement(container, blockIndex)
+        const blockId = String(res.blockId)
+        activeBlockEl = el
+        activeCaret = {
+          blockIndex,
+          blockId,
+          caretUtf16Offset: res.actualOffset
+        }
+        return {
+          focused: true,
+          blockId,
+          actualOffset: res.actualOffset
+        }
+      }
+
       host.surface.revealBlock(blockIndex, { viewportOffset: 24 })
       const el = findBlockElement(container, blockIndex)
       if (!el) {
         return { focused: false }
       }
 
-      const inkEditor = isInkivayaHost(host) ? host.getInkivayaEditor() : null
-      const blockInfo = inkEditor?.getBlockText(blockIndex) ?? null
-      const textLen = blockInfo ? blockInfo.text.length : (el.textContent ?? '').length
+      const textLen = (el.textContent ?? '').length
       const clampedOffset = Math.max(0, Math.min(utf16Offset, textLen))
-      const blockId = blockInfo
-        ? String(blockInfo.id)
-        : (el.getAttribute?.('data-block-id') ?? String(blockIndex))
+      const blockId = el.getAttribute?.('data-block-id') ?? String(blockIndex)
 
       if (typeof el.focus === 'function') {
         el.focus()
@@ -354,6 +371,12 @@ export const attachInkivaBenchHook = (
         if (!result) {
           throw new Error(`Failed to insert text into block ${activeCaret.blockIndex}`)
         }
+        inkEditor.setSelection({
+          anchor: { blockIndex: activeCaret.blockIndex, utf16Offset: result.caretUtf16Offset },
+          focus: { blockIndex: activeCaret.blockIndex, utf16Offset: result.caretUtf16Offset },
+          isCollapsed: true,
+          affinity: 'trailing'
+        })
         activeCaret = {
           blockIndex: activeCaret.blockIndex,
           blockId: String(result.id),
@@ -386,12 +409,21 @@ export const attachInkivaBenchHook = (
       if (inkEditor) {
         const info = inkEditor.getBlockText(activeCaret.blockIndex)
         if (!info) return null
-        const domOffset = activeBlockEl ? readDomCaretOffsetWithin(activeBlockEl, win) : null
+        const sel = inkEditor.getSelection()
+        const modelCaretUtf16Offset = sel?.focus.utf16Offset ?? activeCaret.caretUtf16Offset
+        const el = findBlockElement(container, activeCaret.blockIndex) ?? activeBlockEl
+        const domText = el ? (el.textContent ?? '') : undefined
+        const domCaretUtf16Offset = el ? readDomCaretOffsetWithin(el, win) : null
+        const doc = container.ownerDocument ?? win.document
         return {
           blockId: String(info.id),
           text: info.text,
-          caretUtf16Offset: domOffset ?? activeCaret.caretUtf16Offset,
-          composing
+          caretUtf16Offset: modelCaretUtf16Offset,
+          composing,
+          domText,
+          domCaretUtf16Offset,
+          modelDomTextSynced: domText !== undefined && domText === info.text,
+          activeElementIsEditorRoot: Boolean(doc && doc.activeElement === container)
         }
       }
 
@@ -462,9 +494,11 @@ export const attachInkivaBenchHook = (
     async scrollSweepAndMeasure(samples: number) {
       const count = Math.max(2, Math.min(Number.isFinite(samples) ? samples : 10, 60))
       const warmupFrames = 2
+      const windowSize = 4
+      const dtTargetCount = count + (windowSize - 1)
       const maxScroll = Math.max(0, (container.scrollHeight || 0) - (container.clientHeight || 0))
-      const step = maxScroll > 0 ? maxScroll / (count + warmupFrames) : 120
-      const fpsSamples: number[] = []
+      const step = maxScroll > 0 ? maxScroll / (dtTargetCount + warmupFrames) : 120
+      const dts: number[] = []
       let blankFrameCount = 0
       let outlineDriftCount = 0
       const inkEditor = isInkivayaHost(host) ? host.getInkivayaEditor() : null
@@ -481,8 +515,10 @@ export const attachInkivaBenchHook = (
         await waitAnimationFrame(win)
       }
 
+      // Sample `samples + 3` frame intervals so 4-frame sliding window (~67ms) yields exactly `samples` points,
+      // filtering split BeginFrame phase jitter while still catching real single slow/dropped frames (< 58 fps).
       let prevTs = await waitAnimationFrame(win)
-      for (let i = 1; i <= count; i++) {
+      for (let i = 1; i <= dtTargetCount; i++) {
         const nextTop = maxScroll > 0 ? Math.min(maxScroll, (warmupFrames + i) * step) : (warmupFrames + i) * step
         container.scrollTop = nextTop
         if (inkEditor) {
@@ -491,8 +527,8 @@ export const attachInkivaBenchHook = (
         const ts = await waitAnimationFrame(win)
         const dt = ts - prevTs
         prevTs = ts
-        if (dt > 0) {
-          fpsSamples.push(Number(Math.min(240, 1000 / dt).toFixed(2)))
+        if (Number.isFinite(dt) && dt > 0) {
+          dts.push(dt)
         }
         if ((container.childElementCount ?? container.childNodes.length) === 0) {
           blankFrameCount += 1
@@ -513,10 +549,41 @@ export const attachInkivaBenchHook = (
         }
       }
 
+      const rawFpsSamples = dts.map((dt) => Number(Math.min(240, 1000 / dt).toFixed(2)))
+      const rawMinFps = rawFpsSamples.length > 0 ? Math.min(...rawFpsSamples) : 0
+      const totalDt = dts.reduce((acc, v) => acc + v, 0)
+      const avgFps = totalDt > 0 ? Number(Math.min(240, (dts.length * 1000) / totalDt).toFixed(2)) : 0
+
+      const window2Fps: number[] = []
+      let consecutiveSlowFramePairs = 0
+      for (let i = 0; i < dts.length - 1; i++) {
+        window2Fps.push(Number(Math.min(240, 2000 / (dts[i] + dts[i + 1])).toFixed(2)))
+        if (dts[i] > 17.5 && dts[i + 1] > 17.5) {
+          consecutiveSlowFramePairs += 1
+        }
+      }
+      const window4Fps: number[] = []
+      for (let i = 0; i <= dts.length - windowSize; i++) {
+        let sum = 0
+        for (let j = 0; j < windowSize; j++) {
+          sum += dts[i + j]
+        }
+        window4Fps.push(Number(Math.min(240, (windowSize * 1000) / sum).toFixed(2)))
+      }
+      const hardSpikeFrameCount = dts.filter((dt) => dt > 25.0).length
+      const fpsSamples = window4Fps.length > 0 ? window4Fps : window2Fps
       const minFps = fpsSamples.length > 0 ? Math.min(...fpsSamples) : 0
+
       return {
         fpsSamples,
+        window2Fps,
+        window4Fps,
         minFps,
+        rawMinFps,
+        avgFps,
+        rawFpsSamples,
+        consecutiveSlowFramePairs,
+        hardSpikeFrameCount,
         blankFrameCount,
         outlineDriftCount
       }

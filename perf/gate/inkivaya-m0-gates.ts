@@ -234,6 +234,24 @@ export const INKIVAYA_M0_GATES: readonly GateThresholdRule[] = [
     limit: 0,
     minimumSamples: 1,
   },
+  {
+    id: 'G4-scroll-consecutive-slow-pairs',
+    title: 'G4 滚动连续慢帧对计数 (dt[i]>17.5 && dt[i+1]>17.5)',
+    unit: 'count',
+    stat: 'sum',
+    operator: 'eq',
+    limit: 0,
+    minimumSamples: 1,
+  },
+  {
+    id: 'G4-scroll-hard-spikes',
+    title: 'G4 滚动单帧硬尖峰计数 (dt>25ms)',
+    unit: 'count',
+    stat: 'sum',
+    operator: 'eq',
+    limit: 0,
+    minimumSamples: 1,
+  },
   // G5: Memory residency (stricter brief limit <= 18 MB; contract <= 20 MB, cold tab < 2 MB)
   {
     id: 'G5-heap-delta-500k-mb',
@@ -516,6 +534,8 @@ export function buildMuyaBaseline01RawSeries(): RawMetricSamples {
       'G4-scroll-min-fps': rep(MUYA_BASELINE_01.g4_scroll_500k_min_fps),
       'G4-scroll-blank-frames': [0],
       'G4-scroll-outline-drift': [0],
+      'G4-scroll-consecutive-slow-pairs': [0],
+      'G4-scroll-hard-spikes': [0],
       'G5-heap-delta-500k-mb': [24],
       'G5-cold-tab-mb': [8],
       'G6-ime-dropped-chars': [0],

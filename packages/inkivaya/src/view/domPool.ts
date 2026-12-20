@@ -28,6 +28,7 @@ export interface DomElementLike {
     child: DomTextLike | DomElementLike | null
   ): T
   removeChild<T extends DomTextLike | DomElementLike>(child: T): T
+  focus?(): void
 }
 
 export interface DomFactoryLike {

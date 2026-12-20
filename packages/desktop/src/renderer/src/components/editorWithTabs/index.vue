@@ -289,6 +289,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { rendererPerformance } from '@/services/performance/runtime'
@@ -424,7 +425,10 @@ const splitPaneRef = ref<{
 const windowWidth = ref<number>(typeof window !== 'undefined' ? window.innerWidth : 1280)
 const isDraggingSplitter = ref(false)
 
-const isExtremeDocument = computed(() => shouldUseDegradedLargeDocumentMode(props.markdown))
+const activeKernel = resolveActiveKernel()
+const isExtremeDocument = computed(() =>
+  shouldUseDegradedLargeDocumentMode(props.markdown, activeKernel)
+)
 const hasFrontmatterBar = computed(
   () =>
     !props.sourceCode &&
