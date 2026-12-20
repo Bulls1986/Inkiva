@@ -2111,9 +2111,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     slot.rootEl.setAttribute('data-block-index', String(blockIndex))
     slot.rootEl.setAttribute('data-block-kind', toPoolableKind(kind))
     if (kind === BlockKind.Heading) {
-      slot.rootEl.setAttribute('data-heading-level', String(level))
+      const headingLevel = Math.min(6, Math.max(1, Math.trunc(level) || 1))
+      slot.rootEl.setAttribute('data-heading-level', String(headingLevel))
+      slot.rootEl.setAttribute('aria-level', String(headingLevel))
     } else {
       slot.rootEl.removeAttribute('data-heading-level')
+      slot.rootEl.removeAttribute('aria-level')
     }
     if (this._extensions.blockExtensionCount > 0) {
       this._extensions.decorateBlockElement(slot.rootEl, blockIndex, kind)

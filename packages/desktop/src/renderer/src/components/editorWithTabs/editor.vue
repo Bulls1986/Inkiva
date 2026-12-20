@@ -587,6 +587,8 @@ import type { EditorHostPort } from '@/editor/EditorHostPort'
 import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
 import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
+import { activeEditorHost } from '@/editor/activeEditorHost'
+import { bindInkivayaHostToStore } from '@/editor/inkivayaHostSync'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2072,7 +2074,15 @@ watch(
 )
 const tocRefreshScheduler = createTocRefreshScheduler()
 let disposeInkivaBenchHook: (() => void) | null = null
+let disposeInkivayaHostSync: (() => void) | null = null
 function disposeEditorInstances (): void {
+  if (disposeInkivayaHostSync) {
+    disposeInkivayaHostSync()
+    disposeInkivayaHostSync = null
+  }
+  if (activeEditorHost.value) {
+    activeEditorHost.value = null
+  }
   if (disposeInkivaBenchHook) {
     disposeInkivaBenchHook()
     disposeInkivaBenchHook = null
@@ -6956,6 +6966,20 @@ onMounted(() => {
       operationId: performanceOperationId
     })
     editorHostPort.value = host
+    activeEditorHost.value = host
+    disposeInkivayaHostSync?.()
+    disposeInkivayaHostSync = bindInkivayaHostToStore({
+      host,
+      getCurrentFileId: () => currentFile.value?.id,
+      onContentChange: (payload) => {
+        editorStore.LISTEN_FOR_CONTENT_CHANGE(payload)
+      },
+      onUpdateToc: (toc, force) => {
+        editorStore.UPDATE_TOC(toc, force)
+      },
+      computeWordCount: (markdown) =>
+        muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
+    })
     if (isRendererBenchModeEnabled()) {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })
