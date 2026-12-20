@@ -108,6 +108,10 @@ const waitForPaint = async(page: Page): Promise<void> => {
 
 const readEditorText = (page: Page): Promise<string> =>
   page.evaluate(() => {
+    const cm6 = document.querySelector('.editor-component .cm-editor') as
+      | (Element & { cm6Adapter?: { getValue(): string } })
+      | null
+    if (cm6?.cm6Adapter) return cm6.cm6Adapter.getValue()
     const codeMirror = document.querySelector('.editor-component .CodeMirror') as
       | (Element & { CodeMirror?: { getValue(): string } })
       | null
@@ -154,31 +158,60 @@ const runFixture = async(fixture: LargeDocumentFixture): Promise<FixtureMetric> 
     const { page } = launched
     await waitForEditor(page, 120000)
     const degraded = await page.locator('[data-editor-mode="bounded-source"]').count() > 0
+    const isInkivaya =
+      await page.locator('.editor-component[data-inkiva-kernel="inkivaya"]').count() > 0
     if (fixture.kind === 'large') {
-      expect(degraded).toBe(true)
-      await expect
-        .poll(
-          () =>
-            page.evaluate(() => {
-              const element = document.querySelector('.degraded-editor-component')
-              if (!element) return false
-              const values = [
-                element.getAttribute('data-editor-open-start-at'),
-                element.getAttribute('data-editor-first-screen-at'),
-                element.getAttribute('data-editor-interactive-at'),
-                element.getAttribute('data-editor-editable-at')
-              ].map(Number)
-              return values.every(Number.isFinite) && values[1]! >= values[0]! && values[3]! > values[1]!
-            }),
-          { timeout: 30000 }
-        )
-        .toBe(true)
-      await page.waitForSelector('.editor-component .CodeMirror', {
-        state: 'attached',
-        timeout: 30000
-      })
-      const renderedLines = await page.locator('.editor-component .CodeMirror-code > div').count()
-      expect(renderedLines).toBeLessThanOrEqual(100)
+      if (isInkivaya) {
+        expect(degraded).toBe(false)
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const root = document.querySelector<HTMLElement>(
+                  '.editor-component[data-inkiva-kernel="inkivaya"]'
+                )
+                if (!root) return false
+                const total = Number(root.dataset.virtualTotalBlocks)
+                const mounted = Number(root.dataset.virtualMountedBlocks)
+                return (
+                  root.dataset.virtualizationEnabled === 'true' &&
+                  Number.isFinite(total) &&
+                  Number.isFinite(mounted) &&
+                  mounted > 0 &&
+                  mounted < total
+                )
+              }),
+            { timeout: 30000 }
+          )
+          .toBe(true)
+      } else {
+        expect(degraded).toBe(true)
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const element = document.querySelector('.degraded-editor-component')
+                if (!element) return false
+                const values = [
+                  element.getAttribute('data-editor-open-start-at'),
+                  element.getAttribute('data-editor-first-screen-at'),
+                  element.getAttribute('data-editor-interactive-at'),
+                  element.getAttribute('data-editor-editable-at')
+                ].map(Number)
+                return values.every(Number.isFinite) && values[1]! >= values[0]! && values[3]! > values[1]!
+              }),
+            { timeout: 30000 }
+          )
+          .toBe(true)
+        await page.waitForSelector('.editor-component .cm-editor, .editor-component .CodeMirror', {
+          state: 'attached',
+          timeout: 30000
+        })
+        const renderedLines = await page
+          .locator('.editor-component .cm-content > .cm-line, .editor-component .CodeMirror-code > div')
+          .count()
+        expect(renderedLines).toBeLessThanOrEqual(100)
+      }
     } else {
       expect(degraded).toBe(false)
     }
@@ -214,7 +247,9 @@ const runFixture = async(fixture: LargeDocumentFixture): Promise<FixtureMetric> 
     operations.push(
       await measureOperation(page, 'paste', async() => {
         const pasted = await page.evaluate((value) => {
-          const target = document.querySelector('.editor-component span.mu-paragraph-content')
+          const target =
+            document.querySelector('.editor-component span.mu-paragraph-content') ??
+            document.querySelector('.editor-component [data-block-kind="paragraph"]')
           if (target) {
             const dataTransfer = new DataTransfer()
             dataTransfer.setData('text/plain', value)
@@ -225,6 +260,13 @@ const runFixture = async(fixture: LargeDocumentFixture): Promise<FixtureMetric> 
                 cancelable: true
               })
             )
+            return true
+          }
+          const cm6 = document.querySelector('.editor-component .cm-editor') as
+            | (Element & { cm6Adapter?: { replaceSelection(value: string): void } })
+            | null
+          if (cm6?.cm6Adapter) {
+            cm6.cm6Adapter.replaceSelection(value)
             return true
           }
           const codeMirror = document.querySelector('.editor-component .CodeMirror') as
@@ -246,6 +288,10 @@ const runFixture = async(fixture: LargeDocumentFixture): Promise<FixtureMetric> 
         const degraded = await page.locator('[data-editor-mode="bounded-source"]').count() > 0
         if (degraded) {
           const found = await page.evaluate(() => {
+            const cm6 = document.querySelector('.editor-component .cm-editor') as
+              | (Element & { cm6Adapter?: { getValue(): string } })
+              | null
+            if (cm6?.cm6Adapter) return cm6.cm6Adapter.getValue().includes('Paragraph')
             const codeMirror = document.querySelector('.editor-component .CodeMirror') as
               | (Element & {
                 CodeMirror?: {
