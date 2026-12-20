@@ -1,14 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  AI_BRIDGE_MAX_PAYLOAD_BYTES,
+  AI_BRIDGE_PROTOCOL_VERSION,
   AI_STREAM_HIGHLIGHT_NAMESPACE,
   AI_STREAM_IDLE_GC_MS,
-  AI_STREAM_MAX_BUFFER_BYTES,
-  AI_STREAM_MAX_CONCURRENT_SLOTS,
+  AI_STREAM_MAX_CONCURRENT_PER_DOC,
+  type BlockAnchor
+} from '@inkiva/inkivaya'
+import {
   AiStreamSlotError,
   AiStreamSlotManager,
   type StreamHighlightAdapter,
   type StreamOverlayHandle
 } from '@/editor/ai/aiStreamSlot'
+
+const SAMPLE_DIGEST = `sha256:${'a'.repeat(64)}` as const
+const SAMPLE_ANCHOR: BlockAnchor = {
+  headingPath: ['Intro'],
+  blockIndexHint: 2,
+  blockFingerprint: SAMPLE_DIGEST
+}
 
 function createFakeClock() {
   let current = 1000
@@ -104,8 +115,8 @@ function createOverlayAndHighlightHarness() {
   return { overlays, highlights, mountOverlay, highlightAdapter }
 }
 
-describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, zero residue)', () => {
-  it('coalesces multiple chunks within one frame into a single rAF overlay commit without touching editor buffer', () => {
+describe('M3-Stream B: AiStreamSlot (v1.1-freeze-final shared types, rAF coalescing, 256 KiB cap)', () => {
+  it('coalesces multiple chunks within one frame into a single rAF overlay commit and converges to StructuredWriteEnvelope', () => {
     const clock = createFakeClock()
     const raf = createFakeRaf()
     const harness = createOverlayAndHighlightHarness()
@@ -121,18 +132,22 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
 
     const id = manager.start({
       docId: 'doc-1',
-      anchor: { blockIndex: 2, utf16Start: 0, utf16End: 10 },
+      docPath: '/repo/doc.md',
+      anchor: SAMPLE_ANCHOR,
+      blockSpan: { blockIndex: 2, utf16Start: 0, utf16End: 10 },
       requestId: 'req-1',
-      baseFingerprint: 'fp-1'
+      baseDocRevision: 3,
+      baseDocFingerprint: SAMPLE_DIGEST,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      mode: 'stage'
     })
 
     expect(harness.highlights.get(AI_STREAM_HIGHLIGHT_NAMESPACE)?.has(`doc-1:${id}`)).toBe(true)
 
-    manager.chunk(id, { seq: 1, text: 'Hello' })
-    manager.chunk(id, { seq: 2, text: ' ' })
-    manager.chunk(id, { seq: 3, text: 'World' })
+    manager.chunk(id, { seq: 1, deltaText: 'Hello' })
+    manager.chunk(id, { seq: 2, deltaText: ' ' })
+    manager.chunk(id, { seq: 3, deltaText: 'World' })
 
-    // Only one rAF scheduled despite 3 chunks
     expect(raf.raf).toHaveBeenCalledTimes(1)
     expect(harness.overlays.get(id)?.texts).toEqual([])
 
@@ -142,9 +157,17 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
     const finished = manager.finish(id)
     expect(finished.text).toBe('Hello World')
     expect(finished.chunkCount).toBe(3)
-    expect(finished.envelope.requestId).toBe('req-1')
-    expect(finished.envelope.baseFingerprint).toBe('fp-1')
-    expect(finished.envelope.payload.text).toBe('Hello World')
+    expect(finished.envelope).toEqual({
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: 'req-1',
+      docPath: '/repo/doc.md',
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      mode: 'stage',
+      baseDocRevision: 3,
+      baseDocFingerprint: SAMPLE_DIGEST,
+      op: { kind: 'patch_block', anchor: SAMPLE_ANCHOR, markdown: 'Hello World' },
+      streamSessionId: id
+    })
     expect(harness.overlays.get(id)?.unmounted).toBe(true)
     expect(harness.highlights.size).toBe(0)
     expect(manager.getActiveCount('doc-1')).toBe(0)
@@ -164,18 +187,15 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
       clearTimer: clock.clearTimer
     })
 
-    const id = manager.start({
-      docId: 'doc-seq',
-      anchor: { blockIndex: 0, utf16Start: 0, utf16End: 0 }
-    })
+    const id = manager.start({ docId: 'doc-seq', anchor: null })
 
-    manager.chunk(id, { seq: 2, text: 'B' })
-    manager.chunk(id, { seq: 1, text: 'A' })
-    manager.chunk(id, { seq: 3, text: 'C' })
+    manager.chunk(id, { seq: 2, deltaText: 'B' })
+    manager.chunk(id, { seq: 1, deltaText: 'A' })
+    manager.chunk(id, { seq: 3, deltaText: 'C' })
 
-    expect(() => manager.chunk(id, { seq: 2, text: 'DUP' })).toThrowError(AiStreamSlotError)
+    expect(() => manager.chunk(id, { seq: 2, deltaText: 'DUP' })).toThrowError(AiStreamSlotError)
     try {
-      manager.chunk(id, { seq: 2, text: 'DUP' })
+      manager.chunk(id, { seq: 2, deltaText: 'DUP' })
     } catch (err) {
       expect((err as AiStreamSlotError).code).toBe('INVALID_SEQUENCE')
     }
@@ -199,25 +219,22 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
       clearTimer: clock.clearTimer
     })
 
-    expect(AI_STREAM_MAX_BUFFER_BYTES).toBe(256 * 1024)
-    const id = manager.start({
-      docId: 'doc-cap',
-      anchor: { blockIndex: 0, utf16Start: 0, utf16End: 0 }
-    })
+    expect(AI_BRIDGE_MAX_PAYLOAD_BYTES).toBe(256 * 1024)
+    const id = manager.start({ docId: 'doc-cap', anchor: null })
 
-    const fill = 'a'.repeat(AI_STREAM_MAX_BUFFER_BYTES)
-    manager.chunk(id, { seq: 1, text: fill })
+    const fill = 'a'.repeat(AI_BRIDGE_MAX_PAYLOAD_BYTES)
+    manager.chunk(id, { seq: 1, deltaText: fill })
 
     let caught: AiStreamSlotError | null = null
     try {
-      manager.chunk(id, { seq: 2, text: 'x' })
+      manager.chunk(id, { seq: 2, deltaText: 'x' })
     } catch (err) {
       caught = err as AiStreamSlotError
     }
     expect(caught?.code).toBe('BUFFER_LIMIT_EXCEEDED')
 
     const finished = manager.finish(id)
-    expect(finished.byteLength).toBe(AI_STREAM_MAX_BUFFER_BYTES)
+    expect(finished.byteLength).toBe(AI_BRIDGE_MAX_PAYLOAD_BYTES)
   })
 
   it('enforces max 2 concurrent slots per document and allows independent docs', () => {
@@ -234,20 +251,19 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
       clearTimer: clock.clearTimer
     })
 
-    expect(AI_STREAM_MAX_CONCURRENT_SLOTS).toBe(2)
-    const s1 = manager.start({ docId: 'doc-a', anchor: { blockIndex: 0, utf16Start: 0, utf16End: 1 } })
-    const s2 = manager.start({ docId: 'doc-a', anchor: { blockIndex: 1, utf16Start: 0, utf16End: 1 } })
+    expect(AI_STREAM_MAX_CONCURRENT_PER_DOC).toBe(2)
+    const s1 = manager.start({ docId: 'doc-a', blockSpan: { blockIndex: 0, utf16Start: 0, utf16End: 1 } })
+    const s2 = manager.start({ docId: 'doc-a', blockSpan: { blockIndex: 1, utf16Start: 0, utf16End: 1 } })
 
     let caught: AiStreamSlotError | null = null
     try {
-      manager.start({ docId: 'doc-a', anchor: { blockIndex: 2, utf16Start: 0, utf16End: 1 } })
+      manager.start({ docId: 'doc-a', blockSpan: { blockIndex: 2, utf16Start: 0, utf16End: 1 } })
     } catch (err) {
       caught = err as AiStreamSlotError
     }
     expect(caught?.code).toBe('SLOT_LIMIT_EXCEEDED')
 
-    // Another document still gets its own slots
-    const other = manager.start({ docId: 'doc-b', anchor: { blockIndex: 0, utf16Start: 0, utf16End: 1 } })
+    const other = manager.start({ docId: 'doc-b', blockSpan: { blockIndex: 0, utf16Start: 0, utf16End: 1 } })
     expect(manager.getActiveCount('doc-a')).toBe(2)
     expect(manager.getActiveCount('doc-b')).toBe(1)
 
@@ -270,11 +286,8 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
       clearTimer: clock.clearTimer
     })
 
-    const id = manager.start({
-      docId: 'doc-abort',
-      anchor: { blockIndex: 3, utf16Start: 0, utf16End: 5 }
-    })
-    manager.chunk(id, { seq: 1, text: 'partial draft' })
+    const id = manager.start({ docId: 'doc-abort', blockSpan: { blockIndex: 3, utf16Start: 0, utf16End: 5 } })
+    manager.chunk(id, { seq: 1, deltaText: 'partial draft' })
     expect(raf.pendingCount()).toBe(1)
 
     manager.abort(id)
@@ -305,20 +318,15 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
     })
 
     expect(AI_STREAM_IDLE_GC_MS).toBe(30_000)
-    const id = manager.start({
-      docId: 'doc-gc',
-      anchor: { blockIndex: 0, utf16Start: 0, utf16End: 0 }
-    })
+    const id = manager.start({ docId: 'doc-gc', anchor: null })
 
     clock.advance(20_000)
     expect(manager.getActiveCount('doc-gc')).toBe(1)
 
-    // Activity resets the idle timer
-    manager.chunk(id, { seq: 1, text: 'keepalive' })
+    manager.chunk(id, { seq: 1, deltaText: 'keepalive' })
     clock.advance(20_000)
     expect(manager.getActiveCount('doc-gc')).toBe(1)
 
-    // Reaching 30_000ms after last activity collects the slot
     clock.advance(10_000)
     expect(manager.getActiveCount('doc-gc')).toBe(0)
     expect(harness.overlays.get(id)?.unmounted).toBe(true)
@@ -341,16 +349,12 @@ describe('M3-Stream B: AiStreamSlot (rAF coalescing, 256 KiB cap, slot limit, ze
         setTimer: clock.setTimer,
         clearTimer: clock.clearTimer
       })
-      const id = manager.start({
-        docId: 'doc-dom',
-        anchor: { blockIndex: 0, utf16Start: 0, utf16End: 2 }
-      })
-      manager.chunk(id, { seq: 1, text: '<b>safe text</b>' })
+      const id = manager.start({ docId: 'doc-dom', blockSpan: { blockIndex: 0, utf16Start: 0, utf16End: 2 } })
+      manager.chunk(id, { seq: 1, deltaText: '<b>safe text</b>' })
       raf.flush(16)
 
       const slotEl = root.querySelector(`[data-ai-stream-slot="${id}"]`)
       expect(slotEl).not.toBeNull()
-      // Must render as plain textContent, never raw HTML
       expect(slotEl?.textContent).toBe('<b>safe text</b>')
       expect(slotEl?.querySelector('b')).toBeNull()
 

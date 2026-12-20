@@ -468,6 +468,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
   private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
   private _deferredReflowPending = false
+  private _lastUserInputAt = 0
   private readonly _extensions: ExtensionRegistry
 
   constructor(options?: InkivayaEditorOptions) {
@@ -515,6 +516,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   get imeBridge(): ImeBridge | null {
     return this._imeBridge
+  }
+
+  isImeBusy(): boolean {
+    return Boolean(this._imeBridge?.isComposing || this._imeBridge?.isReflowFrozen)
+  }
+
+  getSelectionBlockRange(): readonly [startBlock: number, endBlock: number] | null {
+    const sel = this._activeTab?.selection
+    if (!sel) return null
+    const a = sel.anchor.blockIndex
+    const b = sel.focus.blockIndex
+    return a <= b ? [a, b] : [b, a]
+  }
+
+  getLastUserInputAt(): number {
+    return this._lastUserInputAt
   }
 
   getDocVersion(): number {
@@ -572,6 +589,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!this.patchMountedBlock(blockIndex)) {
       this.renderViewport()
     }
+    this._lastUserInputAt = Date.now()
     this.notifyOutlineAfterSingleBlock(tab, blockIndex)
     this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
     return {
@@ -843,6 +861,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.renderViewport()
     }
     this.syncHighlightLayer()
+    this._lastUserInputAt = Date.now()
     this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
   }
 
@@ -1940,6 +1959,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     )
     tab.selection = selectionAfter
 
+    this._lastUserInputAt = opts.timestampMs ?? Date.now()
     this.syncHighlightLayer()
     this.emitSelectionChange(tab, selectionAfter)
     this.syncEditContextFromSelection(tab, selectionAfter)
@@ -2309,9 +2329,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     // pool.acquire already sets data-block-id, data-block-index, and data-block-kind
     const slot = pool.acquire(kind, blk.id, blockIndex)
     if (blk.kind === BlockKind.Heading) {
-      slot.rootEl.setAttribute('data-heading-level', String(blk.level))
+      const headingLevel = Math.min(6, Math.max(1, Math.trunc(blk.level) || 1))
+      slot.rootEl.setAttribute('data-heading-level', String(headingLevel))
+      slot.rootEl.setAttribute('aria-level', String(headingLevel))
     } else if (slot.rootEl.getAttribute('data-heading-level') !== null) {
       slot.rootEl.removeAttribute('data-heading-level')
+      slot.rootEl.removeAttribute('aria-level')
     }
     if (this._extensions.blockExtensionCount > 0) {
       this._extensions.decorateBlockElement(slot.rootEl, blockIndex, blk.kind)

@@ -1,11 +1,14 @@
-import {
-  STAGING_FILE_MODE,
-  type AiBridgeErrorCode,
-  type ProposalActor,
-  type ProposalRecord,
-  type ProposalResolutionAction,
-  type StructuredWriteEnvelope
-} from './types'
+import type {
+  BridgeActor,
+  DegradedReason,
+  ProposalRecord,
+  Sha256Digest,
+  StagedProposalSummary,
+  StructuredWriteOp,
+  WriteErrorCode
+} from '@inkiva/inkivaya'
+
+export const STAGING_FILE_MODE = 0o600
 
 const textEncoder = new TextEncoder()
 
@@ -101,6 +104,10 @@ export function sha256Hex(input: string): string {
     .join('')
 }
 
+export function sha256Digest(input: string): Sha256Digest {
+  return `sha256:${sha256Hex(input)}`
+}
+
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value)
@@ -127,14 +134,30 @@ function stripTrailingSlashes(value: string): string {
  */
 export function resolveStagingPath(userDataDir: string, canonicalAbsPath: string): string {
   if (!userDataDir || !userDataDir.trim()) {
-    throw new Error('INVALID_DOC_PATH: userDataDir must be a non-empty path.')
+    throw new Error('PATH_OUT_OF_SCOPE: userDataDir must be a non-empty path.')
   }
   if (!canonicalAbsPath || !canonicalAbsPath.trim() || !isAbsolutePath(canonicalAbsPath)) {
-    throw new Error(`INVALID_DOC_PATH: canonicalAbsPath must be absolute, got "${canonicalAbsPath}".`)
+    throw new Error(`PATH_OUT_OF_SCOPE: canonicalAbsPath must be absolute, got "${canonicalAbsPath}".`)
   }
   const docHash = sha256Hex(canonicalAbsPath)
   const sep = userDataDir.includes('\\') && !userDataDir.includes('/') ? '\\' : '/'
   return `${stripTrailingSlashes(userDataDir)}${sep}staging${sep}${docHash}.json`
+}
+
+export function toStagedProposalSummary(record: ProposalRecord): StagedProposalSummary {
+  return {
+    proposalId: record.proposalId,
+    requestId: record.requestId,
+    docPath: record.docPath,
+    actor: record.actor,
+    status: record.status,
+    baseDocRevision: record.baseDocRevision,
+    degradedFromApply: record.degradedFromApply,
+    degradedReason: record.degradedReason,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    opKind: record.op.kind
+  }
 }
 
 export interface StagingFsAdapter {
@@ -224,42 +247,49 @@ interface StagingSidecarFile {
   readonly proposals: ProposalRecord[]
 }
 
+export type ProposalOp = Exclude<StructuredWriteOp, { kind: 'resolve_proposal' }>
+export type ProposalDecision = 'accept' | 'reject' | 'withdraw'
+
 export interface CreateProposalInput {
   readonly docPath: string
   readonly requestId: string
-  readonly baseFingerprint: string
-  readonly createdBy: ProposalActor
-  readonly envelope: StructuredWriteEnvelope
+  readonly baseDocRevision: number
+  readonly baseDocFingerprint: Sha256Digest
+  readonly actor: BridgeActor
+  readonly op: ProposalOp
+  readonly degradedFromApply?: boolean
+  readonly degradedReason?: DegradedReason
+  readonly rebased?: boolean
+  readonly streamSessionId?: string
   readonly proposalId?: string
 }
 
 export type CreateProposalResult =
   | { readonly ok: true; readonly idempotentReplay: boolean; readonly proposal: ProposalRecord }
-  | { readonly ok: false; readonly code: AiBridgeErrorCode; readonly message: string }
+  | { readonly ok: false; readonly code: WriteErrorCode; readonly message: string }
 
 export interface ResolveProposalOptions {
   readonly verifyFingerprint?: (record: ProposalRecord) => boolean | Promise<boolean>
-  readonly currentFingerprint?: string
-  readonly reason?: string
+  readonly currentDocFingerprint?: Sha256Digest
 }
 
 export type ResolveProposalResult =
   | { readonly ok: true; readonly proposal: ProposalRecord }
   | {
     readonly ok: false
-    readonly code: AiBridgeErrorCode
+    readonly code: WriteErrorCode
     readonly message: string
     readonly proposal?: ProposalRecord
   }
 
 export type GetProposalResult =
   | { readonly ok: true; readonly proposal: ProposalRecord }
-  | { readonly ok: false; readonly code: AiBridgeErrorCode; readonly message: string }
+  | { readonly ok: false; readonly code: WriteErrorCode; readonly message: string }
 
 export interface StagingStoreOptions {
   readonly userDataDir: string
   readonly fs: StagingFsAdapter
-  readonly hashFn?: (input: string) => string
+  readonly hashHexFn?: (input: string) => string
   readonly now?: () => string
   readonly fileMode?: number
 }
@@ -272,17 +302,12 @@ function parentDirOf(filePath: string): string {
 /**
  * Protocol P0-1 zero-`.md`-pollution sidecar store (`userData/staging/<docHash>.json`).
  *
- * Enforces:
- * - `0600` atomic `temp + fsync + rename` persistence via injectable filesystem adapter.
- * - Full `ProposalRecord` state machine (`pending | accepted | rejected | withdrawn | stale`).
- * - Hard RBAC: only `human-ui` may `accept`; external `mcp-client` is scoped to its own `actor.id`.
- * - Secondary CAS / stale guard on `accept` (never silently overwrites modified content).
- * - `(docPath, requestId)` two-layer idempotency with `payloadHash` conflict detection.
+ * Uses `@inkiva/inkivaya` frozen `v1.1-freeze-final` types directly.
  */
 export class StagingStore {
   private readonly userDataDir: string
   private readonly fs: StagingFsAdapter
-  private readonly hashFn: (input: string) => string
+  private readonly hashHexFn: (input: string) => string
   private readonly now: () => string
   private readonly fileMode: number
   private readonly docQueues = new Map<string, Promise<unknown>>()
@@ -291,7 +316,7 @@ export class StagingStore {
   constructor(options: StagingStoreOptions) {
     this.userDataDir = options.userDataDir
     this.fs = options.fs
-    this.hashFn = options.hashFn ?? sha256Hex
+    this.hashHexFn = options.hashHexFn ?? sha256Hex
     this.now = options.now ?? (() => new Date().toISOString())
     this.fileMode = options.fileMode ?? STAGING_FILE_MODE
   }
@@ -300,14 +325,20 @@ export class StagingStore {
     if (!input.docPath || !isAbsolutePath(input.docPath)) {
       return {
         ok: false,
-        code: 'INVALID_DOC_PATH',
+        code: 'PATH_OUT_OF_SCOPE',
         message: `docPath must be an absolute path, got "${input.docPath}".`
       }
     }
-    const docHash = this.hashFn(input.docPath)
+    const docHash = this.hashHexFn(input.docPath)
     return this.runExclusive(docHash, async() => {
       const sidecar = await this.loadSidecar(input.docPath, docHash)
-      const payloadHash = this.hashFn(canonicalJson(input.envelope))
+      const payloadHash: Sha256Digest = `sha256:${this.hashHexFn(
+        canonicalJson({
+          baseDocRevision: input.baseDocRevision,
+          baseDocFingerprint: input.baseDocFingerprint,
+          op: input.op
+        })
+      )}`
 
       const existing = sidecar.proposals.find((p) => p.requestId === input.requestId)
       if (existing) {
@@ -324,23 +355,26 @@ export class StagingStore {
       const timestamp = this.now()
       const proposal: ProposalRecord = {
         proposalId: input.proposalId ?? `prop-${docHash.slice(0, 8)}-${Date.now()}-${++this.proposalSeq}`,
-        docPath: input.docPath,
-        docHash,
         requestId: input.requestId,
         payloadHash,
-        createdBy: input.createdBy,
+        docPath: input.docPath,
+        actor: input.actor,
         status: 'pending',
-        baseFingerprint: input.baseFingerprint,
-        envelope: input.envelope,
+        baseDocRevision: input.baseDocRevision,
+        baseDocFingerprint: input.baseDocFingerprint,
+        op: input.op,
+        rebased: input.rebased,
+        degradedFromApply: Boolean(input.degradedFromApply),
+        degradedReason: input.degradedReason,
+        streamSessionId: input.streamSessionId,
         createdAt: timestamp,
         updatedAt: timestamp
       }
 
-      const next: StagingSidecarFile = {
+      await this.saveSidecar(input.docPath, {
         ...sidecar,
         proposals: [...sidecar.proposals, proposal]
-      }
-      await this.saveSidecar(input.docPath, next)
+      })
       return { ok: true, idempotentReplay: false, proposal }
     })
   }
@@ -348,9 +382,9 @@ export class StagingStore {
   async getProposal(
     docPath: string,
     proposalId: string,
-    actor: ProposalActor
+    actor: BridgeActor
   ): Promise<GetProposalResult> {
-    const docHash = this.hashFn(docPath)
+    const docHash = this.hashHexFn(docPath)
     const sidecar = await this.loadSidecar(docPath, docHash)
     const record = sidecar.proposals.find((p) => p.proposalId === proposalId)
     if (!record) {
@@ -360,21 +394,21 @@ export class StagingStore {
         message: `Proposal "${proposalId}" not found for "${docPath}".`
       }
     }
-    if (actor.kind === 'mcp-client' && record.createdBy.id !== actor.id) {
+    if (actor.kind === 'mcp-client' && record.actor.id !== actor.id) {
       return {
         ok: false,
         code: 'FORBIDDEN_ACTOR',
-        message: `External actor "${actor.id}" cannot access proposal owned by "${record.createdBy.id}".`
+        message: `External actor "${actor.id}" cannot access proposal owned by "${record.actor.id}".`
       }
     }
     return { ok: true, proposal: record }
   }
 
-  async listProposals(docPath: string, actor: ProposalActor): Promise<readonly ProposalRecord[]> {
-    const docHash = this.hashFn(docPath)
+  async listProposals(docPath: string, actor: BridgeActor): Promise<readonly ProposalRecord[]> {
+    const docHash = this.hashHexFn(docPath)
     const sidecar = await this.loadSidecar(docPath, docHash)
     if (actor.kind === 'mcp-client') {
-      return sidecar.proposals.filter((p) => p.createdBy.id === actor.id)
+      return sidecar.proposals.filter((p) => p.actor.id === actor.id)
     }
     return sidecar.proposals
   }
@@ -382,8 +416,8 @@ export class StagingStore {
   async resolveProposal(
     docPath: string,
     proposalId: string,
-    action: ProposalResolutionAction,
-    actor: ProposalActor,
+    action: ProposalDecision,
+    actor: BridgeActor,
     options: ResolveProposalOptions = {}
   ): Promise<ResolveProposalResult> {
     // Hard RBAC redline before reading or mutating any proposal state.
@@ -395,7 +429,7 @@ export class StagingStore {
       }
     }
 
-    const docHash = this.hashFn(docPath)
+    const docHash = this.hashHexFn(docPath)
     return this.runExclusive(docHash, async() => {
       const sidecar = await this.loadSidecar(docPath, docHash)
       const index = sidecar.proposals.findIndex((p) => p.proposalId === proposalId)
@@ -408,18 +442,18 @@ export class StagingStore {
       }
 
       const record = sidecar.proposals[index]
-      if (actor.kind === 'mcp-client' && record.createdBy.id !== actor.id) {
+      if (actor.kind === 'mcp-client' && record.actor.id !== actor.id) {
         return {
           ok: false,
           code: 'FORBIDDEN_ACTOR',
-          message: `External actor "${actor.id}" cannot ${action} proposal owned by "${record.createdBy.id}".`
+          message: `External actor "${actor.id}" cannot ${action} proposal owned by "${record.actor.id}".`
         }
       }
 
       if (record.status !== 'pending') {
         return {
           ok: false,
-          code: 'PROPOSAL_INVALID_STATE',
+          code: 'INVALID_ENVELOPE',
           message: `Cannot ${action} proposal "${proposalId}" in status "${record.status}".`,
           proposal: record
         }
@@ -430,18 +464,15 @@ export class StagingStore {
         let casValid = false
         if (options.verifyFingerprint) {
           casValid = Boolean(await options.verifyFingerprint(record))
-        } else if (options.currentFingerprint !== undefined) {
-          casValid = options.currentFingerprint === record.baseFingerprint
+        } else if (options.currentDocFingerprint !== undefined) {
+          casValid = options.currentDocFingerprint === record.baseDocFingerprint
         }
 
         if (!casValid) {
           const staleRecord: ProposalRecord = {
             ...record,
             status: 'stale',
-            updatedAt: timestamp,
-            resolvedAt: timestamp,
-            resolvedBy: actor,
-            reason: options.reason ?? 'fingerprint-mismatch'
+            updatedAt: timestamp
           }
           const updated = sidecar.proposals.slice()
           updated[index] = staleRecord
@@ -460,10 +491,7 @@ export class StagingStore {
       const nextRecord: ProposalRecord = {
         ...record,
         status: nextStatus,
-        updatedAt: timestamp,
-        resolvedAt: timestamp,
-        resolvedBy: actor,
-        reason: options.reason
+        updatedAt: timestamp
       }
       const updated = sidecar.proposals.slice()
       updated[index] = nextRecord

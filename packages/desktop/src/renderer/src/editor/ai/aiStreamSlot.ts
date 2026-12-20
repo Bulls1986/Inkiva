@@ -1,27 +1,40 @@
 import {
+  AI_BRIDGE_MAX_PAYLOAD_BYTES,
+  AI_BRIDGE_PROTOCOL_VERSION,
   AI_STREAM_HIGHLIGHT_NAMESPACE,
   AI_STREAM_IDLE_GC_MS,
-  AI_STREAM_MAX_BUFFER_BYTES,
-  AI_STREAM_MAX_CONCURRENT_SLOTS,
-  type AiBridgeErrorCode,
-  type AiStreamAnchor,
-  type ProposalActor,
-  type StructuredWriteEnvelope
-} from './types'
+  AI_STREAM_MAX_CONCURRENT_PER_DOC,
+  type BlockAnchor,
+  type BridgeActor,
+  type HighlightDecorationRange,
+  type Sha256Digest,
+  type StructuredWriteEnvelope,
+  type StructuredWriteOp
+} from '@inkiva/inkivaya'
 
 export {
+  AI_BRIDGE_MAX_PAYLOAD_BYTES,
+  AI_BRIDGE_PROTOCOL_VERSION,
   AI_STREAM_HIGHLIGHT_NAMESPACE,
   AI_STREAM_IDLE_GC_MS,
-  AI_STREAM_MAX_BUFFER_BYTES,
-  AI_STREAM_MAX_CONCURRENT_SLOTS
+  AI_STREAM_MAX_CONCURRENT_PER_DOC
 }
 
+export type AiStreamSlotErrorCode =
+  | 'BUFFER_LIMIT_EXCEEDED'
+  | 'SLOT_LIMIT_EXCEEDED'
+  | 'SLOT_NOT_FOUND'
+  | 'SLOT_CLOSED'
+  | 'INVALID_SEQUENCE'
+
 const textEncoder = new TextEncoder()
+const ZERO_DIGEST: Sha256Digest = `sha256:${'0'.repeat(64)}`
+const DEFAULT_ACTOR: BridgeActor = { kind: 'plugin', id: 'ai-stream-slot' }
 
 export class AiStreamSlotError extends Error {
-  readonly code: AiBridgeErrorCode
+  readonly code: AiStreamSlotErrorCode
 
-  constructor(code: AiBridgeErrorCode, message: string) {
+  constructor(code: AiStreamSlotErrorCode, message: string) {
     super(message)
     this.name = 'AiStreamSlotError'
     this.code = code
@@ -38,7 +51,7 @@ export interface StreamHighlightAdapter {
     namespace: typeof AI_STREAM_HIGHLIGHT_NAMESPACE,
     docId: string,
     streamId: string,
-    anchor: AiStreamAnchor
+    blockSpan: HighlightDecorationRange
   ): void
   clear(
     namespace: typeof AI_STREAM_HIGHLIGHT_NAMESPACE,
@@ -49,16 +62,20 @@ export interface StreamHighlightAdapter {
 
 export interface AiStreamStartParams {
   readonly docId: string
+  readonly docPath?: string
   readonly streamId?: string
-  readonly anchor: AiStreamAnchor
+  readonly anchor?: BlockAnchor | null
+  readonly blockSpan?: HighlightDecorationRange
   readonly requestId?: string
-  readonly baseFingerprint?: string
-  readonly actor?: ProposalActor
+  readonly baseDocRevision?: number
+  readonly baseDocFingerprint?: Sha256Digest
+  readonly actor?: BridgeActor
+  readonly mode?: 'apply' | 'stage'
 }
 
 export interface AiStreamChunkParams {
   readonly seq: number
-  readonly text: string
+  readonly deltaText: string
 }
 
 export interface AiStreamFinishResult {
@@ -75,7 +92,7 @@ export interface AiStreamSlotManagerOptions {
   readonly mountOverlay?: (
     docId: string,
     streamId: string,
-    anchor: AiStreamAnchor
+    blockSpan: HighlightDecorationRange
   ) => StreamOverlayHandle
   readonly highlightAdapter?: StreamHighlightAdapter
   readonly raf?: (cb: (ts: number) => void) => number
@@ -88,14 +105,20 @@ export interface AiStreamSlotManagerOptions {
   readonly idleTimeoutMs?: number
   readonly onIdleGc?: (streamId: string, docId: string) => void
   readonly onAbort?: (streamId: string, docId: string, reason?: string) => void
+  readonly onStateChange?: () => void
 }
 
 interface InternalSlotState {
   readonly streamId: string
   readonly docId: string
-  readonly anchor: AiStreamAnchor
+  readonly docPath: string
+  readonly anchor: BlockAnchor | null
+  readonly blockSpan: HighlightDecorationRange
+  readonly actor: BridgeActor
+  readonly mode: 'apply' | 'stage'
   readonly requestId: string
-  readonly baseFingerprint: string
+  readonly baseDocRevision: number
+  readonly baseDocFingerprint: Sha256Digest
   readonly chunks: Map<number, string>
   totalBytes: number
   dirty: boolean
@@ -114,7 +137,7 @@ function createDefaultDomOverlay(
   overlayRoot: HTMLElement | null | undefined,
   docId: string,
   streamId: string,
-  anchor: AiStreamAnchor
+  blockSpan: HighlightDecorationRange
 ): StreamOverlayHandle {
   if (!overlayRoot || typeof overlayRoot.ownerDocument?.createElement !== 'function') {
     return createNoopOverlay()
@@ -122,7 +145,7 @@ function createDefaultDomOverlay(
   const el = overlayRoot.ownerDocument.createElement('div')
   el.setAttribute('data-ai-stream-slot', streamId)
   el.setAttribute('data-ai-stream-doc', docId)
-  el.setAttribute('data-ai-stream-block', String(anchor.blockIndex))
+  el.setAttribute('data-ai-stream-block', String(blockSpan.blockIndex))
   el.setAttribute('data-ai-highlight-namespace', AI_STREAM_HIGHLIGHT_NAMESPACE)
   el.setAttribute('aria-live', 'polite')
   overlayRoot.appendChild(el)
@@ -188,12 +211,20 @@ function assembleChunks(chunks: Map<number, string>): string {
   return parts.join('')
 }
 
+function deriveBlockSpan(params: AiStreamStartParams): HighlightDecorationRange {
+  if (params.blockSpan) return params.blockSpan
+  return {
+    blockIndex: params.anchor?.blockIndexHint ?? 0,
+    utf16Start: 0,
+    utf16End: 0
+  }
+}
+
 /**
  * Isolated per-document `rAF` streaming slot manager (protocol 3.4).
  *
- * Strictly forbids per-token writes to `PieceBTree` / `BlockIndexTree` / `TransactionHistory`.
- * Chunks coalesce into at most one `requestAnimationFrame` update per frame onto an isolated
- * overlay DOM element, marked via the `plugin:ai-bridge:stream` highlight namespace.
+ * Uses `@inkiva/inkivaya` frozen `v1.1-freeze-final` types directly.
+ * Never writes per-token to `PieceBTree` / `BlockIndexTree` / `TransactionHistory`.
  */
 export class AiStreamSlotManager {
   private readonly slots = new Map<string, InternalSlotState>()
@@ -204,7 +235,7 @@ export class AiStreamSlotManager {
   private readonly mountOverlay: (
     docId: string,
     streamId: string,
-    anchor: AiStreamAnchor
+    blockSpan: HighlightDecorationRange
   ) => StreamOverlayHandle
 
   private readonly highlightAdapter: StreamHighlightAdapter
@@ -216,16 +247,18 @@ export class AiStreamSlotManager {
   private readonly clearTimer: (handle: unknown) => void
   private readonly onIdleGc?: (streamId: string, docId: string) => void
   private readonly onAbort?: (streamId: string, docId: string, reason?: string) => void
+  private readonly onStateChange?: () => void
+
   private nextId = 1
 
   constructor(options: AiStreamSlotManagerOptions = {}) {
-    this.maxConcurrentSlots = options.maxConcurrentSlots ?? AI_STREAM_MAX_CONCURRENT_SLOTS
-    this.maxBufferBytes = options.maxBufferBytes ?? AI_STREAM_MAX_BUFFER_BYTES
+    this.maxConcurrentSlots = options.maxConcurrentSlots ?? AI_STREAM_MAX_CONCURRENT_PER_DOC
+    this.maxBufferBytes = options.maxBufferBytes ?? AI_BRIDGE_MAX_PAYLOAD_BYTES
     this.idleTimeoutMs = options.idleTimeoutMs ?? AI_STREAM_IDLE_GC_MS
     this.mountOverlay =
       options.mountOverlay ??
-      ((docId, streamId, anchor) =>
-        createDefaultDomOverlay(options.overlayRoot, docId, streamId, anchor))
+      ((docId, streamId, blockSpan) =>
+        createDefaultDomOverlay(options.overlayRoot, docId, streamId, blockSpan))
     if (options.highlightAdapter) {
       this.highlightAdapter = options.highlightAdapter
       this.trackingHighlight = null
@@ -257,10 +290,11 @@ export class AiStreamSlotManager {
       options.clearTimer ?? ((handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>))
     this.onIdleGc = options.onIdleGc
     this.onAbort = options.onAbort
+    this.onStateChange = options.onStateChange
   }
 
   start(params: AiStreamStartParams): string {
-    const { docId, anchor } = params
+    const { docId } = params
     const existingSet = this.docSlots.get(docId)
     if (existingSet && existingSet.size >= this.maxConcurrentSlots) {
       throw new AiStreamSlotError(
@@ -277,13 +311,19 @@ export class AiStreamSlotManager {
       )
     }
 
-    const overlay = this.mountOverlay(docId, streamId, anchor)
+    const blockSpan = deriveBlockSpan(params)
+    const overlay = this.mountOverlay(docId, streamId, blockSpan)
     const slot: InternalSlotState = {
       streamId,
       docId,
-      anchor,
+      docPath: params.docPath ?? docId,
+      anchor: params.anchor ?? null,
+      blockSpan,
+      actor: params.actor ?? DEFAULT_ACTOR,
+      mode: params.mode ?? 'stage',
       requestId: params.requestId ?? streamId,
-      baseFingerprint: params.baseFingerprint ?? '',
+      baseDocRevision: params.baseDocRevision ?? 0,
+      baseDocFingerprint: params.baseDocFingerprint ?? ZERO_DIGEST,
       chunks: new Map(),
       totalBytes: 0,
       dirty: false,
@@ -301,14 +341,15 @@ export class AiStreamSlotManager {
       this.docSlots.set(docId, new Set([streamId]))
     }
 
-    this.highlightAdapter.set(AI_STREAM_HIGHLIGHT_NAMESPACE, docId, streamId, anchor)
+    this.highlightAdapter.set(AI_STREAM_HIGHLIGHT_NAMESPACE, docId, streamId, blockSpan)
     this.armIdleTimer(slot)
+    this.onStateChange?.()
     return streamId
   }
 
   chunk(streamId: string, params: AiStreamChunkParams): void {
     const slot = this.getActiveSlot(streamId)
-    const { seq, text } = params
+    const { seq, deltaText } = params
 
     if (!Number.isInteger(seq) || seq < 0 || slot.chunks.has(seq)) {
       throw new AiStreamSlotError(
@@ -317,7 +358,7 @@ export class AiStreamSlotManager {
       )
     }
 
-    const chunkBytes = textEncoder.encode(text).byteLength
+    const chunkBytes = textEncoder.encode(deltaText).byteLength
     if (slot.totalBytes + chunkBytes > this.maxBufferBytes) {
       throw new AiStreamSlotError(
         'BUFFER_LIMIT_EXCEEDED',
@@ -325,7 +366,7 @@ export class AiStreamSlotManager {
       )
     }
 
-    slot.chunks.set(seq, text)
+    slot.chunks.set(seq, deltaText)
     slot.totalBytes += chunkBytes
     slot.lastActivityAt = this.now()
     slot.dirty = true
@@ -338,14 +379,19 @@ export class AiStreamSlotManager {
     const text = assembleChunks(slot.chunks)
     const byteLength = slot.totalBytes
     const chunkCount = slot.chunks.size
+    const op: StructuredWriteOp = slot.anchor
+      ? { kind: 'patch_block', anchor: slot.anchor, markdown: text }
+      : { kind: 'insert_blocks', anchor: null, position: 'after', markdown: text }
     const envelope: StructuredWriteEnvelope = {
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
       requestId: slot.requestId,
-      baseFingerprint: slot.baseFingerprint,
-      anchor: slot.anchor,
-      payload: {
-        kind: 'replace-range',
-        text
-      }
+      docPath: slot.docPath,
+      actor: slot.actor,
+      mode: slot.mode,
+      baseDocRevision: slot.baseDocRevision,
+      baseDocFingerprint: slot.baseDocFingerprint,
+      op,
+      streamSessionId: slot.streamId
     }
 
     this.teardownSlot(slot)
@@ -373,6 +419,18 @@ export class AiStreamSlotManager {
 
   getActiveHighlightCount(docId?: string): number {
     return this.trackingHighlight ? this.trackingHighlight.getCount(docId) : this.getActiveCount(docId)
+  }
+
+  getActiveAnchorRanges(firstBlock: number, lastBlock: number): HighlightDecorationRange[] {
+    const result: HighlightDecorationRange[] = []
+    for (const slot of this.slots.values()) {
+      if (slot.closed) continue
+      const span = slot.blockSpan
+      if (span.blockIndex >= firstBlock && span.blockIndex <= lastBlock) {
+        result.push(span)
+      }
+    }
+    return result
   }
 
   dispose(): void {
@@ -436,5 +494,6 @@ export class AiStreamSlotManager {
       set.delete(slot.streamId)
       if (set.size === 0) this.docSlots.delete(slot.docId)
     }
+    this.onStateChange?.()
   }
 }

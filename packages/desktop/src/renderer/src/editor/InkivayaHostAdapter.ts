@@ -304,6 +304,21 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return this.editor.onOutlineChange(listener)
   }
 
+  isImeBusy(): boolean {
+    if (this.delegated?.isImeBusy) return this.delegated.isImeBusy()
+    return this.editor?.isImeBusy() ?? false
+  }
+
+  getSelectionBlockRange(): readonly [startBlock: number, endBlock: number] | null {
+    if (this.delegated?.getSelectionBlockRange) return this.delegated.getSelectionBlockRange()
+    return this.editor?.getSelectionBlockRange() ?? null
+  }
+
+  getLastUserInputAt(): number {
+    if (this.delegated?.getLastUserInputAt) return this.delegated.getLastUserInputAt()
+    return this.editor?.getLastUserInputAt() ?? 0
+  }
+
   setOptions(partial: Partial<EditorHostOptions>): void {
     if (this.delegated) {
       this.delegated.setOptions(partial)

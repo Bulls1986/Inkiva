@@ -3,11 +3,15 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Sha256Digest } from '@inkiva/inkivaya'
 import {
   createNodeStagingFsAdapter,
   resolveStagingPath,
+  sha256Digest,
   sha256Hex,
   StagingStore,
+  toStagedProposalSummary,
+  type ProposalOp,
   type StagingFsAdapter
 } from '@/editor/ai/stagingStore'
 
@@ -38,14 +42,20 @@ function createMemoryFsAdapter() {
   return { files, adapter }
 }
 
-const sampleEnvelope = (text: string, requestId = 'req-1', baseFingerprint = 'fp-v1') => ({
-  requestId,
-  baseFingerprint,
-  anchor: { blockIndex: 1, utf16Start: 0, utf16End: 5 },
-  payload: { kind: 'replace-range' as const, text }
+const FP_V1: Sha256Digest = sha256Digest('v1')
+const FP_OLD: Sha256Digest = sha256Digest('old')
+
+const sampleOp = (markdown: string): ProposalOp => ({
+  kind: 'patch_block',
+  anchor: {
+    headingPath: ['Intro'],
+    blockIndexHint: 1,
+    blockFingerprint: FP_V1
+  },
+  markdown
 })
 
-describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS, idempotency)', () => {
+describe('M3-Stream B: StagingStore (v1.1-freeze-final shared types, 0600 sidecar, RBAC, CAS, idempotency)', () => {
   it('computes FIPS 180-4 SHA-256 and deterministic sidecar path userData/staging/<docHash>.json', () => {
     expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
     const docPath = '/workspace/notes/secret.md'
@@ -72,9 +82,10 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       const created = await store.createProposal({
         docPath: mdPath,
         requestId: 'req-0600',
-        baseFingerprint: 'fp-1',
-        createdBy: { kind: 'mcp-client', id: 'claude-code' },
-        envelope: sampleEnvelope('Proposed paragraph', 'req-0600', 'fp-1')
+        baseDocRevision: 1,
+        baseDocFingerprint: FP_V1,
+        actor: { kind: 'mcp-client', id: 'claude-code' },
+        op: sampleOp('Proposed paragraph')
       })
 
       expect(created.ok).toBe(true)
@@ -83,15 +94,9 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       const sidecarPath = resolveStagingPath(userDataDir, mdPath)
       expect(existsSync(sidecarPath)).toBe(true)
       expect(statSync(sidecarPath).mode & 0o777).toBe(0o600)
-
-      // No temp files left behind in staging directory
-      const stagingEntries = readdirSync(path.dirname(sidecarPath))
-      expect(stagingEntries).toEqual([path.basename(sidecarPath)])
-
-      // Original .md file is completely untouched (zero .md pollution)
+      expect(readdirSync(path.dirname(sidecarPath))).toEqual([path.basename(sidecarPath)])
       expect(readFileSync(mdPath, 'utf-8')).toBe('# Original\n')
 
-      // Reload from disk with a fresh store instance
       const reloaded = new StagingStore({
         userDataDir,
         fs: createNodeStagingFsAdapter(fs, path)
@@ -104,7 +109,9 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       expect(fetched.ok).toBe(true)
       if (fetched.ok) {
         expect(fetched.proposal.status).toBe('pending')
-        expect(fetched.proposal.envelope.payload.text).toBe('Proposed paragraph')
+        expect(fetched.proposal.payloadHash.startsWith('sha256:')).toBe(true)
+        const summary = toStagedProposalSummary(fetched.proposal)
+        expect(summary.opKind).toBe('patch_block')
       }
     }
   )
@@ -117,15 +124,15 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
     const created = await store.createProposal({
       docPath,
       requestId: 'req-rbac-1',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-alpha' },
-      envelope: sampleEnvelope('alpha draft', 'req-rbac-1', 'fp-1')
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-alpha' },
+      op: sampleOp('alpha draft')
     })
     expect(created.ok).toBe(true)
     if (!created.ok) return
     const { proposalId } = created.proposal
 
-    // Same mcp-client attempting accept MUST fail with FORBIDDEN_ACTOR
     const acceptByCreator = await store.resolveProposal(
       docPath,
       proposalId,
@@ -135,31 +142,19 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
     )
     expect(acceptByCreator).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
 
-    // Different mcp-client attempting get/reject/withdraw MUST fail with FORBIDDEN_ACTOR
-    const getByOther = await store.getProposal(docPath, proposalId, { kind: 'mcp-client', id: 'agent-beta' })
-    expect(getByOther).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
+    expect(
+      await store.getProposal(docPath, proposalId, { kind: 'mcp-client', id: 'agent-beta' })
+    ).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
+    expect(
+      await store.resolveProposal(docPath, proposalId, 'reject', { kind: 'mcp-client', id: 'agent-beta' })
+    ).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
+    expect(
+      await store.resolveProposal(docPath, proposalId, 'withdraw', { kind: 'mcp-client', id: 'agent-beta' })
+    ).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
 
-    const rejectByOther = await store.resolveProposal(
-      docPath,
-      proposalId,
-      'reject',
-      { kind: 'mcp-client', id: 'agent-beta' }
-    )
-    expect(rejectByOther).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
-
-    const withdrawByOther = await store.resolveProposal(
-      docPath,
-      proposalId,
-      'withdraw',
-      { kind: 'mcp-client', id: 'agent-beta' }
-    )
-    expect(withdrawByOther).toMatchObject({ ok: false, code: 'FORBIDDEN_ACTOR' })
-
-    // listProposals isolates external mcp-client to its own actor.id
     expect(await store.listProposals(docPath, { kind: 'mcp-client', id: 'agent-beta' })).toEqual([])
     expect(await store.listProposals(docPath, { kind: 'mcp-client', id: 'agent-alpha' })).toHaveLength(1)
 
-    // Creator CAN withdraw its own pending proposal
     const withdrawByCreator = await store.resolveProposal(
       docPath,
       proposalId,
@@ -180,9 +175,10 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
     const created = await store.createProposal({
       docPath,
       requestId: 'req-cas',
-      baseFingerprint: 'fp-old',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('new text', 'req-cas', 'fp-old')
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_OLD,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('new text')
     })
     expect(created.ok).toBe(true)
     if (!created.ok) return
@@ -194,14 +190,12 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       { kind: 'human-ui', id: 'user-1' },
       { verifyFingerprint: () => false }
     )
-
     expect(res.ok).toBe(false)
     if (!res.ok) {
       expect(res.code).toBe('PROPOSAL_STALE')
       expect(res.proposal?.status).toBe('stale')
     }
 
-    // Subsequent transition from terminal stale state is rejected
     const retry = await store.resolveProposal(
       docPath,
       created.proposal.proposalId,
@@ -209,7 +203,7 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       { kind: 'human-ui', id: 'user-1' },
       { verifyFingerprint: () => true }
     )
-    expect(retry).toMatchObject({ ok: false, code: 'PROPOSAL_INVALID_STATE' })
+    expect(retry).toMatchObject({ ok: false, code: 'INVALID_ENVELOPE' })
   })
 
   it('accepts pending proposal when human-ui matches CAS fingerprint and supports reject', async() => {
@@ -220,16 +214,18 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
     const p1 = await store.createProposal({
       docPath,
       requestId: 'req-ok-1',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('accept me', 'req-ok-1', 'fp-1')
+      baseDocRevision: 2,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('accept me')
     })
     const p2 = await store.createProposal({
       docPath,
       requestId: 'req-ok-2',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('reject me', 'req-ok-2', 'fp-1')
+      baseDocRevision: 2,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('reject me')
     })
     expect(p1.ok && p2.ok).toBe(true)
     if (!p1.ok || !p2.ok) return
@@ -239,7 +235,7 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       p1.proposal.proposalId,
       'accept',
       { kind: 'human-ui', id: 'user-1' },
-      { verifyFingerprint: (rec) => rec.baseFingerprint === 'fp-1' }
+      { currentDocFingerprint: FP_V1 }
     )
     expect(accepted.ok).toBe(true)
     if (accepted.ok) expect(accepted.proposal.status).toBe('accepted')
@@ -248,14 +244,10 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       docPath,
       p2.proposal.proposalId,
       'reject',
-      { kind: 'human-ui', id: 'user-1' },
-      { reason: 'not needed' }
+      { kind: 'human-ui', id: 'user-1' }
     )
     expect(rejected.ok).toBe(true)
-    if (rejected.ok) {
-      expect(rejected.proposal.status).toBe('rejected')
-      expect(rejected.proposal.reason).toBe('not needed')
-    }
+    if (rejected.ok) expect(rejected.proposal.status).toBe('rejected')
   })
 
   it('enforces (docPath, requestId) two-layer idempotency and detects payloadHash conflict', async() => {
@@ -265,21 +257,22 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
     const first = await store.createProposal({
       docPath: '/repo/idem.md',
       requestId: 'req-idem-1',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('same text', 'req-idem-1', 'fp-1')
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('same text')
     })
     expect(first.ok).toBe(true)
     if (!first.ok) return
     expect(first.idempotentReplay).toBe(false)
 
-    // Same (docPath, requestId) + same payloadHash -> idempotent replay
     const replay = await store.createProposal({
       docPath: '/repo/idem.md',
       requestId: 'req-idem-1',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('same text', 'req-idem-1', 'fp-1')
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('same text')
     })
     expect(replay.ok).toBe(true)
     if (replay.ok) {
@@ -287,23 +280,23 @@ describe('M3-Stream B: StagingStore (0600 sidecar, zero .md pollution, RBAC, CAS
       expect(replay.proposal.proposalId).toBe(first.proposal.proposalId)
     }
 
-    // Same (docPath, requestId) + different payloadHash -> IDEMPOTENCY_CONFLICT
     const conflict = await store.createProposal({
       docPath: '/repo/idem.md',
       requestId: 'req-idem-1',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('tampered text', 'req-idem-1', 'fp-1')
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('tampered text')
     })
     expect(conflict).toMatchObject({ ok: false, code: 'IDEMPOTENCY_CONFLICT' })
 
-    // Different docPath with same requestId is independent
     const otherDoc = await store.createProposal({
       docPath: '/repo/other.md',
       requestId: 'req-idem-1',
-      baseFingerprint: 'fp-1',
-      createdBy: { kind: 'mcp-client', id: 'agent-1' },
-      envelope: sampleEnvelope('tampered text', 'req-idem-1', 'fp-1')
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('tampered text')
     })
     expect(otherDoc.ok).toBe(true)
     if (otherDoc.ok) expect(otherDoc.idempotentReplay).toBe(false)
