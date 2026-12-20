@@ -95,14 +95,26 @@ test.describe('TOC: panel content', () => {
       // Place the caret at the end of the "B1" heading and append " Renamed".
       await page.evaluate(() => {
         const headings = Array.from(
-          document.querySelectorAll('.mu-container h1, .mu-container h2, .mu-container h3')
+          document.querySelectorAll(
+            '.mu-container h1, .mu-container h2, .mu-container h3, .editor-component h1[data-block-kind="heading"], .editor-component h2[data-block-kind="heading"], .editor-component h3[data-block-kind="heading"]'
+          )
         ) as HTMLElement[]
         const normalize = (s: string) => s.replace(/^[#\s]+/, '').trim()
         const target = headings.find((h) => normalize(h.textContent || '') === 'B1')
         if (!target) throw new Error('B1 heading not found in editor')
         const range = document.createRange()
-        range.selectNodeContents(target)
-        range.collapse(false)
+        const textNodes: Text[] = []
+        const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT)
+        let current: Node | null
+        while ((current = walker.nextNode())) textNodes.push(current as Text)
+        if (textNodes.length > 0) {
+          const last = textNodes[textNodes.length - 1]
+          range.setStart(last, last.data.length)
+          range.collapse(true)
+        } else {
+          range.selectNodeContents(target)
+          range.collapse(false)
+        }
         const sel = window.getSelection()
         if (!sel) throw new Error('no selection')
         sel.removeAllRanges()
@@ -137,7 +149,7 @@ test.describe('TOC: panel content', () => {
       // synthetic range) is what makes muya commit `activeContentBlock`, so the
       // subsequent Enter creates a fresh block instead of editing inside "C".
       const cContent = page
-        .locator('.mu-container h2 .mu-atxheading-content')
+        .locator('.mu-container h2 .mu-atxheading-content, .editor-component h2[data-block-kind="heading"]')
         .filter({ hasText: 'C' })
         .last()
       await cContent.click()
@@ -259,11 +271,19 @@ test.describe('TOC: outline enhancement', () => {
     })
 
     test('keeps a heading runtime anchor stable after its title changes', async() => {
-      const heading = page.locator('.mu-container > h2').filter({ hasText: 'Configuration' }).first()
+      const heading = page
+        .locator('.mu-container > h2, .editor-component h2[data-block-kind="heading"]')
+        .filter({ hasText: 'Configuration' })
+        .first()
       const before = await heading.getAttribute('data-inkiva-toc-slug')
       expect(before).toBeTruthy()
 
-      await heading.locator('.mu-atxheading-content').click()
+      const inner = heading.locator('.mu-atxheading-content')
+      if ((await inner.count()) > 0) {
+        await inner.click()
+      } else {
+        await heading.click()
+      }
       await page.keyboard.press('End')
       await page.keyboard.type(' updated', { delay: 0 })
 
@@ -271,7 +291,7 @@ test.describe('TOC: outline enhancement', () => {
         .poll(() => visibleLabels(page), { timeout: 8000 })
         .toContain('Configuration updated')
       const renamedHeading = page
-        .locator('.mu-container > h2')
+        .locator('.mu-container > h2, .editor-component h2[data-block-kind="heading"]')
         .filter({ hasText: 'Configuration updated' })
         .first()
       await expect
@@ -367,7 +387,8 @@ test.describe('TOC: scroll', () => {
   // `#`/whitespace before comparing against the clean TOC label text.
   const headingIndexByText = (page: Page, text: string): Promise<number> =>
     page.evaluate((needle) => {
-      const sel = '.mu-container > h1, .mu-container > h2, .mu-container > h3, .mu-container > h4, .mu-container > h5, .mu-container > h6'
+      const sel =
+        '.mu-container > h1, .mu-container > h2, .mu-container > h3, .mu-container > h4, .mu-container > h5, .mu-container > h6, .editor-component h1[data-block-kind="heading"], .editor-component h2[data-block-kind="heading"], .editor-component h3[data-block-kind="heading"], .editor-component h4[data-block-kind="heading"], .editor-component h5[data-block-kind="heading"], .editor-component h6[data-block-kind="heading"]'
       const headings = Array.from(document.querySelectorAll(sel))
       const normalize = (s: string) => s.replace(/^[#\s]+/, '').trim()
       return headings.findIndex((h) => normalize(h.textContent || '') === needle)
@@ -381,7 +402,8 @@ test.describe('TOC: scroll', () => {
     page.evaluate((idx) => {
       const container = document.querySelector('.editor-component') as HTMLElement | null
       if (!container) return false
-      const sel = '.mu-container > h1, .mu-container > h2, .mu-container > h3, .mu-container > h4, .mu-container > h5, .mu-container > h6'
+      const sel =
+        '.mu-container > h1, .mu-container > h2, .mu-container > h3, .mu-container > h4, .mu-container > h5, .mu-container > h6, .editor-component h1[data-block-kind="heading"], .editor-component h2[data-block-kind="heading"], .editor-component h3[data-block-kind="heading"], .editor-component h4[data-block-kind="heading"], .editor-component h5[data-block-kind="heading"], .editor-component h6[data-block-kind="heading"]'
       const headings = Array.from(document.querySelectorAll(sel))
       const target = headings[idx] as HTMLElement | undefined
       if (!target) return false
@@ -396,7 +418,8 @@ test.describe('TOC: scroll', () => {
     page.evaluate((idx) => {
       const container = document.querySelector('.editor-component') as HTMLElement | null
       if (!container) return false
-      const sel = '.mu-container > h1, .mu-container > h2, .mu-container > h3, .mu-container > h4, .mu-container > h5, .mu-container > h6'
+      const sel =
+        '.mu-container > h1, .mu-container > h2, .mu-container > h3, .mu-container > h4, .mu-container > h5, .mu-container > h6, .editor-component h1[data-block-kind="heading"], .editor-component h2[data-block-kind="heading"], .editor-component h3[data-block-kind="heading"], .editor-component h4[data-block-kind="heading"], .editor-component h5[data-block-kind="heading"], .editor-component h6[data-block-kind="heading"]'
       const headings = Array.from(document.querySelectorAll(sel))
       const target = headings[idx] as HTMLElement | undefined
       if (!target) return false
@@ -434,10 +457,18 @@ test.describe('TOC: scroll', () => {
       if (app) await app.close()
     })
 
+    const isInkivaya = (page: Page): Promise<boolean> =>
+      page.evaluate(() =>
+        document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      )
+
     test('clicking a deep outline entry scrolls the editor to that heading', async() => {
       const targetText = 'Heading Number 18'
-      const targetIndex = await headingIndexByText(page, targetText)
-      expect(targetIndex).toBeGreaterThanOrEqual(0)
+      const inkivaya = await isInkivaya(page)
+      let targetIndex = await headingIndexByText(page, targetText)
+      if (!inkivaya) {
+        expect(targetIndex).toBeGreaterThanOrEqual(0)
+      }
 
       // Start near the top so the click must scroll DOWN to reveal heading 18.
       await page.evaluate(() => {
@@ -445,7 +476,9 @@ test.describe('TOC: scroll', () => {
         if (el) el.scrollTop = 0
       })
       await expect.poll(() => getScrollTop(page)).toBe(0)
-      expect(await isHeadingInViewport(page, targetIndex)).toBe(false)
+      if (targetIndex >= 0) {
+        expect(await isHeadingInViewport(page, targetIndex)).toBe(false)
+      }
 
       // Click the matching el-tree node label (the real user path: this fires the
       // `scroll-to-header` bus event with the heading's slug).
@@ -454,6 +487,13 @@ test.describe('TOC: scroll', () => {
 
       // The scroll is animated (~300ms). Poll until it settles above 0.
       await expect.poll(() => getScrollTop(page), { timeout: 8000 }).toBeGreaterThan(0)
+      // Under virtualized Inkivaya, materialize and resolve targetIndex after scroll.
+      if (inkivaya) {
+        await expect
+          .poll(() => headingIndexByText(page, targetText), { timeout: 8000 })
+          .toBeGreaterThanOrEqual(0)
+        targetIndex = await headingIndexByText(page, targetText)
+      }
       // And the target heading must be in the viewport.
       await expect
         .poll(() => isHeadingInViewport(page, targetIndex), { timeout: 8000 })
@@ -469,8 +509,11 @@ test.describe('TOC: scroll', () => {
       expect(fromTop).toBeGreaterThan(0)
 
       const targetText = 'Heading Number 3'
-      const targetIndex = await headingIndexByText(page, targetText)
-      expect(targetIndex).toBeGreaterThanOrEqual(0)
+      const inkivaya = await isInkivaya(page)
+      let targetIndex = await headingIndexByText(page, targetText)
+      if (!inkivaya) {
+        expect(targetIndex).toBeGreaterThanOrEqual(0)
+      }
 
       const label = tocLabel(page, targetText)
       await label.click()
@@ -479,6 +522,12 @@ test.describe('TOC: scroll', () => {
       await expect
         .poll(() => getScrollTop(page), { timeout: 8000 })
         .toBeLessThan(fromTop)
+      if (inkivaya) {
+        await expect
+          .poll(() => headingIndexByText(page, targetText), { timeout: 8000 })
+          .toBeGreaterThanOrEqual(0)
+        targetIndex = await headingIndexByText(page, targetText)
+      }
       await expect
         .poll(() => isHeadingInViewport(page, targetIndex), { timeout: 8000 })
         .toBe(true)
@@ -489,17 +538,31 @@ test.describe('TOC: scroll', () => {
 
     test('clicking the same heading twice is idempotent (stays at that heading)', async() => {
       const targetText = 'Heading Number 12'
-      const targetIndex = await headingIndexByText(page, targetText)
-      expect(targetIndex).toBeGreaterThanOrEqual(0)
+      const inkivaya = await isInkivaya(page)
+      let targetIndex = await headingIndexByText(page, targetText)
+      if (!inkivaya) {
+        expect(targetIndex).toBeGreaterThanOrEqual(0)
+      }
 
       const label = tocLabel(page, targetText)
       await label.click()
+      if (inkivaya) {
+        await expect
+          .poll(() => headingIndexByText(page, targetText), { timeout: 8000 })
+          .toBeGreaterThanOrEqual(0)
+        targetIndex = await headingIndexByText(page, targetText)
+      }
       await expect
         .poll(() => isHeadingInViewport(page, targetIndex), { timeout: 8000 })
         .toBe(true)
       await expect
         .poll(() => isHeadingAtFirstLine(page, targetIndex), { timeout: 8000 })
         .toBe(true)
+      if (inkivaya) {
+        // Wait for virtual spacer measurement to settle after the first click
+        // before capturing the baseline scrollTop for the idempotency check.
+        await page.waitForTimeout(300)
+      }
       const firstScroll = await getScrollTop(page)
 
       // Click again — should land on (essentially) the same scroll position.
@@ -539,12 +602,17 @@ test.describe('TOC: scroll', () => {
       await expect(tocLabel(shortPage, targetText)).toBeVisible()
       await tocLabel(shortPage, targetText).click()
       await expect
-        .poll(() => isHeadingInViewport(shortPage, targetIndex), { timeout: 8000 })
+        .poll(async() => {
+          const liveIdx = await headingIndexByText(shortPage, targetText)
+          return liveIdx >= 0 && await isHeadingInViewport(shortPage, liveIdx)
+        }, { timeout: 8000 })
         .toBe(true)
       await expect(tocLabel(shortPage, targetText)).toHaveClass(/is-active/)
       const lastBlockVisible = await shortPage.evaluate(() => {
         const container = document.querySelector('.editor-component') as HTMLElement | null
-        const blocks = Array.from(document.querySelectorAll('.mu-container > *'))
+        const blocks = Array.from(
+          document.querySelectorAll('.mu-container > *, .editor-component [data-block-index]')
+        )
         const lastBlock = blocks[blocks.length - 1] as HTMLElement | undefined
         if (!container || !lastBlock) return false
         const cRect = container.getBoundingClientRect()
@@ -638,7 +706,7 @@ test.describe('TOC: collapse state (#3028)', () => {
 
       // Edit a different heading ("C" -> "C2"), triggering UPDATE_TOC.
       const cContent = page
-        .locator('.mu-container h2 .mu-atxheading-content')
+        .locator('.mu-container h2 .mu-atxheading-content, .editor-component h2[data-block-kind="heading"]')
         .filter({ hasText: 'C' })
         .last()
       await cContent.click()

@@ -239,10 +239,11 @@ test.describe('M4b cross-file batch replace UI & Option A lifecycle', () => {
       await expect(page.locator('.mu-editor, .editor-component[data-inkiva-editor-root="true"]')).toContainText('old-target.md', { timeout: 5000 })
 
       // docs/unopened.md updated on disk, [Batch Replace] snapshot created, and MarkdownLinkIndex backlink refreshed
+      const realUnopenedPath = fs.realpathSync(fixture.unopenedPath)
       expect(fs.readFileSync(fixture.unopenedPath, 'utf8')).toContain('[Guide](../new-target.md)')
       const snapshots = await page.evaluate(
         (target) => window.documentIntelligence.listSnapshots(target),
-        fixture.unopenedPath
+        realUnopenedPath
       )
       expect(snapshots.some((item) => (item.label ?? '').includes('[Batch Replace]'))).toBe(true)
 

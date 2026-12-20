@@ -408,6 +408,57 @@ function resolveDomOffsetInBlock(blockEl: Element, targetNode: Node, targetOffse
 const nowMs = (): number =>
   typeof performance !== 'undefined' ? performance.now() : Date.now()
 
+import {
+  INKIVAYA_BLOCK_INDEX_ATTRIBUTE,
+  resolveHeadingBlockIndex,
+  syncInkivayaTocHeadingAnchors,
+  TOP_LEVEL_HEADINGS_SELECTOR
+} from '@/util/tocNavigation'
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const COLLAPSE_TOGGLE_CLASS = 'inkivaya-heading-collapse-toggle'
+const COLLAPSE_TOGGLE_TEST_ID = 'heading-collapse-toggle'
+const COLLAPSED_HIDDEN_ATTR = 'data-inkiva-collapsed-hidden'
+
+export interface InkivayaHeadingCollapseEntry {
+  readonly key: string
+  readonly level: number
+  readonly collapsed: boolean
+  readonly collapsible: boolean
+}
+
+interface HeadingSlugState {
+  byBlockId: Map<string, string>
+  byIndexLevel: Map<string, string>
+  prevEntries: EditorTocItem[]
+}
+
+const createHeadingSlugState = (): HeadingSlugState => ({
+  byBlockId: new Map(),
+  byIndexLevel: new Map(),
+  prevEntries: []
+})
+
+const createCollapseChevronSvg = (doc: Document, collapsed: boolean): SVGSVGElement => {
+  const svg = doc.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 12 12')
+  svg.setAttribute('width', '10')
+  svg.setAttribute('height', '10')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '1.6')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.style.display = 'block'
+  svg.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(90deg)'
+  svg.style.transition = 'transform 120ms ease'
+  const path = doc.createElementNS(SVG_NS, 'path')
+  path.setAttribute('d', 'M4.5 2.5L8 6l-3.5 3.5')
+  svg.appendChild(path)
+  return svg
+}
+
 /**
  * Host adapter wiring `EditorHostPort` directly to `@inkiva/inkivaya`.
  *
@@ -430,6 +481,17 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private syncingSelection = false
   private activeFocusEls: Element[] = []
   private searchMatchEls: Element[] = []
+  private headingSlugState: HeadingSlugState = createHeadingSlugState()
+  private collapsedHeadingSlugs = new Set<string>()
+  private headingCollapseListeners = new Set<(state: InkivayaHeadingCollapseEntry[]) => void>()
+  private outlineListeners = new Set<(entries: readonly EditorTocItem[]) => void>()
+  private headingMutationObserver: MutationObserver | null = null
+  private headingSyncQueued = false
+  private isSyncingHeadingDom = false
+  private lastCollapseSignature = ''
+  private lastOutlineSignature = ''
+  private lastKnownBlockCount = 0
+  private lastActiveBlockWasHeading = false
   private lastNonCollapsedSelection: {
     docVersion: number
     startGlobal: number
@@ -448,6 +510,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       const revealed = this.editor?.surface.revealBlock(index, options) ?? false
       if (revealed && this.container && this.editor) {
         this.container.scrollTop = this.editor.scrollTop
+        this.syncHeadingDomAndCollapse()
       }
       return revealed
     },
@@ -506,7 +569,35 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
     this.engineDisposers.push(
       editor.onContentChange((payload) => {
+        const blockCount =
+          (editor.getSelectionMapper() as { blockCount?: number } | null)?.blockCount ?? 0
+        const blockCountChanged = blockCount !== this.lastKnownBlockCount
+        this.lastKnownBlockCount = blockCount
+        const range = editor.getSelectionBlockRange()
+        const activeIdx = range?.[0] ?? -1
+        const activeEl =
+          activeIdx >= 0 && this.container
+            ? this.container.querySelector(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}="${activeIdx}"]`)
+            : null
+        const activeIsHeading =
+          activeEl?.getAttribute('data-block-kind') === 'heading' ||
+          Boolean(activeEl?.textContent && /^\s{0,3}#{1,6}(?:\s|$)/.test(activeEl.textContent))
+        const shouldRefreshOutline =
+          blockCountChanged || activeIsHeading || this.lastActiveBlockWasHeading
+        this.lastActiveBlockWasHeading = activeIsHeading
+        if (shouldRefreshOutline) {
+          queueMicrotask(() => {
+            if (this.editor === editor) {
+              this.syncHeadingDomAndCollapse(false, true)
+            }
+          })
+        } else {
+          this.syncHeadingDomAndCollapse(false, false)
+        }
         this.emit('content-change', payload)
+      }),
+      editor.onOutlineChange(() => {
+        this.syncHeadingDomAndCollapse(false, true)
       }),
       editor.onSelectionChange((payload) => {
         if (payload.utf16Start !== payload.utf16End) {
@@ -551,6 +642,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
     const settledAt = nowMs()
     this.attachViewportObservers(container, editor)
     this.attachSelectionChangeSync(doc, container, editor)
+    this.attachHeadingMutationObserver(container)
+    this.syncHeadingDomAndCollapse()
 
     const operationId =
       typeof options.operationId === 'string' ? options.operationId : undefined
@@ -572,7 +665,14 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (typeof source !== 'string' && source.kernel !== 'inkivaya') {
       throw new Error(`Cannot attach ${source.kernel} cold tab handle to inkivaya kernel`)
     }
+    this.headingSlugState = createHeadingSlugState()
+    this.collapsedHeadingSlugs.clear()
+    this.lastCollapseSignature = ''
+    this.lastOutlineSignature = ''
+    this.lastKnownBlockCount = 0
+    this.lastActiveBlockWasHeading = false
     this.editor.attachTab(tabId, source as string | InkivayaColdTabHandle)
+    this.syncHeadingDomAndCollapse(false, true)
     if (options?.operationId) {
       const settledAt = nowMs()
       this.emit('milestones', {
@@ -629,7 +729,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.emit('readonly-blocked', undefined)
       return
     }
+    this.headingSlugState = createHeadingSlugState()
+    this.collapsedHeadingSlugs.clear()
+    this.lastCollapseSignature = ''
     this.editor?.setContent(markdown)
+    this.syncHeadingDomAndCollapse()
   }
 
   replaceContent(markdown: string, options?: ReplaceContentOptions): void {
@@ -816,7 +920,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   getOutlineSnapshot(): EditorTocItem[] {
     if (this.delegated) return this.delegated.getTOC()
-    return this.editor?.getOutlineSnapshot() ?? []
+    const raw = this.editor?.getOutlineSnapshot() ?? []
+    return this.stabilizeOutlineEntries(raw)
   }
 
   getActiveHeadingAtY(scrollTop: number): ActiveOutlineHeading | null {
@@ -825,7 +930,472 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   onOutlineChange(listener: (entries: readonly EditorTocItem[]) => void): () => void {
     if (!this.editor) return () => {}
-    return this.editor.onOutlineChange(listener)
+    this.outlineListeners.add(listener)
+    return () => {
+      this.outlineListeners.delete(listener)
+    }
+  }
+
+  onHeadingCollapseChange(
+    listener: (state: InkivayaHeadingCollapseEntry[]) => void
+  ): () => void {
+    this.headingCollapseListeners.add(listener)
+    return () => {
+      this.headingCollapseListeners.delete(listener)
+    }
+  }
+
+  getHeadingCollapseState(): InkivayaHeadingCollapseEntry[] {
+    const entries = this.getOutlineSnapshot()
+    const collapsibleMap = this.computeCollapsibleHeadingMap(entries)
+    return entries.map((entry) => ({
+      key: entry.slug,
+      level: entry.lvl,
+      collapsed: this.collapsedHeadingSlugs.has(entry.slug),
+      collapsible: Boolean(collapsibleMap.get(entry.slug))
+    }))
+  }
+
+  setHeadingCollapsed(slug: string, collapsed: boolean): void {
+    if (!slug) return
+    const changed = collapsed
+      ? !this.collapsedHeadingSlugs.has(slug)
+      : this.collapsedHeadingSlugs.has(slug)
+    if (collapsed) this.collapsedHeadingSlugs.add(slug)
+    else this.collapsedHeadingSlugs.delete(slug)
+    if (changed) {
+      this.syncHeadingDomAndCollapse(true)
+    }
+  }
+
+  setHeadingCollapseState(
+    state: ReadonlyArray<{ key: string; collapsed: boolean }>
+  ): void {
+    this.collapsedHeadingSlugs.clear()
+    for (const entry of state) {
+      if (entry.key && entry.collapsed) {
+        this.collapsedHeadingSlugs.add(entry.key)
+      }
+    }
+    this.syncHeadingDomAndCollapse(true)
+  }
+
+  collapseAllHeadings(): void {
+    const entries = this.getOutlineSnapshot()
+    const collapsibleMap = this.computeCollapsibleHeadingMap(entries)
+    this.collapsedHeadingSlugs.clear()
+    for (const entry of entries) {
+      if (collapsibleMap.get(entry.slug)) {
+        this.collapsedHeadingSlugs.add(entry.slug)
+      }
+    }
+    this.syncHeadingDomAndCollapse(true)
+  }
+
+  expandAllHeadings(): void {
+    if (this.collapsedHeadingSlugs.size === 0) return
+    this.collapsedHeadingSlugs.clear()
+    this.syncHeadingDomAndCollapse(true)
+  }
+
+  toggleCurrentHeadingCollapse(): void {
+    const range = this.editor?.getSelectionBlockRange() ?? null
+    const cursorBlock = range?.[0] ?? null
+    if (cursorBlock === null) return
+    const entries = this.getOutlineSnapshot()
+    let target: EditorTocItem | null = null
+    for (const entry of entries) {
+      if (entry.blockIndex <= cursorBlock) target = entry
+      else break
+    }
+    if (!target) return
+    this.setHeadingCollapsed(target.slug, !this.collapsedHeadingSlugs.has(target.slug))
+  }
+
+  revealHeadingTarget(slug: string): boolean {
+    if (!slug) return false
+    const entries = this.getOutlineSnapshot()
+    const targetIdx = entries.findIndex((entry) => entry.slug === slug)
+    if (targetIdx < 0) return false
+    const targetLevel = entries[targetIdx].lvl
+    let maxLevel = targetLevel
+    let changed = false
+    for (let i = targetIdx - 1; i >= 0; i -= 1) {
+      const candidate = entries[i]
+      if (candidate.lvl < maxLevel) {
+        maxLevel = candidate.lvl
+        if (this.collapsedHeadingSlugs.delete(candidate.slug)) {
+          changed = true
+        }
+        if (maxLevel <= 1) break
+      }
+    }
+    if (changed) {
+      this.syncHeadingDomAndCollapse(true)
+    }
+    return changed
+  }
+
+  private stabilizeOutlineEntries(raw: readonly EditorTocItem[]): EditorTocItem[] {
+    const state = this.headingSlugState
+    const blockIdByIndex = new Map<number, string>()
+    if (this.container) {
+      const headings = this.container.querySelectorAll(TOP_LEVEL_HEADINGS_SELECTOR)
+      for (const el of Array.from(headings)) {
+        const idx = resolveHeadingBlockIndex(el)
+        const blockId = el.getAttribute('data-block-id')
+        if (idx !== null && blockId) {
+          blockIdByIndex.set(idx, blockId)
+        }
+      }
+    }
+
+    const used = new Set<string>()
+    const nextByBlockId = new Map<string, string>()
+    const nextByIndexLevel = new Map<string, string>()
+    const stabilized: EditorTocItem[] = []
+
+    const claimUnique = (preferred: string): string => {
+      const base = preferred || 'heading'
+      if (!used.has(base)) {
+        used.add(base)
+        return base
+      }
+      let n = 2
+      while (used.has(`${base}-${n}`)) n += 1
+      const unique = `${base}-${n}`
+      used.add(unique)
+      return unique
+    }
+
+    for (const item of raw) {
+      const blockId = blockIdByIndex.get(item.blockIndex)
+      const indexLevelKey = `${item.blockIndex}:${item.lvl}`
+      let assigned: string | undefined
+      if (blockId && state.byBlockId.has(blockId)) {
+        const prev = state.byBlockId.get(blockId)!
+        if (!used.has(prev)) {
+          assigned = prev
+          used.add(prev)
+        }
+      }
+      if (!assigned && state.byIndexLevel.has(indexLevelKey)) {
+        const prev = state.byIndexLevel.get(indexLevelKey)!
+        if (!used.has(prev)) {
+          assigned = prev
+          used.add(prev)
+        }
+      }
+      if (!assigned) {
+        assigned = claimUnique(item.slug)
+      }
+      if (blockId) nextByBlockId.set(blockId, assigned)
+      nextByIndexLevel.set(indexLevelKey, assigned)
+      stabilized.push({
+        content: item.content,
+        lvl: item.lvl,
+        slug: assigned,
+        blockIndex: item.blockIndex
+      })
+    }
+
+    state.byBlockId = nextByBlockId
+    state.byIndexLevel = nextByIndexLevel
+    state.prevEntries = stabilized
+
+    // Drop collapsed slugs for headings that no longer exist in the document.
+    for (const existingSlug of Array.from(this.collapsedHeadingSlugs)) {
+      if (!used.has(existingSlug)) {
+        this.collapsedHeadingSlugs.delete(existingSlug)
+      }
+    }
+    return stabilized
+  }
+
+  private computeCollapsibleHeadingMap(
+    entries: readonly EditorTocItem[]
+  ): Map<string, boolean> {
+    const result = new Map<string, boolean>()
+    if (entries.length === 0) return result
+    const totalBlocks = this.getTotalBlockCountForCollapse(entries)
+    for (let i = 0; i < entries.length; i += 1) {
+      const current = entries[i]
+      let nextStop = totalBlocks
+      for (let j = i + 1; j < entries.length; j += 1) {
+        if (entries[j].lvl <= current.lvl) {
+          nextStop = entries[j].blockIndex
+          break
+        }
+      }
+      result.set(current.slug, nextStop > current.blockIndex + 1)
+    }
+    return result
+  }
+
+  private getTotalBlockCountForCollapse(entries: readonly EditorTocItem[]): number {
+    let maxIdx = entries.reduce((max, item) => Math.max(max, item.blockIndex), -1)
+    if (this.container) {
+      const blocks = this.container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
+      for (const el of Array.from(blocks)) {
+        const raw = el.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+        const parsed = raw === null ? Number.NaN : Number(raw)
+        if (Number.isInteger(parsed) && parsed > maxIdx) {
+          maxIdx = parsed
+        }
+      }
+    }
+    const mapperCount = (this.editor?.getSelectionMapper() as { blockCount?: number } | null)?.blockCount
+    if (typeof mapperCount === 'number' && mapperCount - 1 > maxIdx) {
+      maxIdx = mapperCount - 1
+    }
+    return maxIdx + 1
+  }
+
+  private syncHeadingDomAndCollapse(emitListeners = false, emitOutline = false): void {
+    const container = this.container
+    if (!container || this.isSyncingHeadingDom || !this.editor) return
+    this.isSyncingHeadingDom = true
+    try {
+      const entries =
+        emitOutline || this.lastOutlineSignature === ''
+          ? this.getOutlineSnapshot()
+          : this.headingSlugState.prevEntries
+      if (emitOutline || this.lastOutlineSignature === '') {
+        const outlineSig = entries
+          .map((e) => `${e.blockIndex}:${e.lvl}:${e.slug}:${e.content}`)
+          .join('\n')
+        if (outlineSig !== this.lastOutlineSignature) {
+          this.lastOutlineSignature = outlineSig
+          for (const listener of this.outlineListeners) {
+            listener(entries)
+          }
+        }
+      }
+      syncInkivayaTocHeadingAnchors(container, entries)
+      const collapsibleMap = this.computeCollapsibleHeadingMap(entries)
+
+      // Determine hidden block index intervals from collapsed headings.
+      const totalBlocks = this.getTotalBlockCountForCollapse(entries)
+      const hiddenRanges: Array<{ start: number; end: number }> = []
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i]
+        if (!this.collapsedHeadingSlugs.has(entry.slug)) continue
+        let end = totalBlocks
+        for (let j = i + 1; j < entries.length; j += 1) {
+          if (entries[j].lvl <= entry.lvl) {
+            end = entries[j].blockIndex
+            break
+          }
+        }
+        if (end > entry.blockIndex + 1) {
+          hiddenRanges.push({ start: entry.blockIndex + 1, end })
+        }
+      }
+
+      const isIndexHidden = (idx: number): boolean =>
+        hiddenRanges.some((range) => idx >= range.start && idx < range.end)
+
+      const blocks = container.querySelectorAll(`[${INKIVAYA_BLOCK_INDEX_ATTRIBUTE}]`)
+      for (const node of Array.from(blocks)) {
+        const el = node as HTMLElement
+        const raw = el.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+        const idx = raw === null ? Number.NaN : Number(raw)
+        if (!Number.isInteger(idx)) continue
+        const hidden = isIndexHidden(idx)
+        if (hidden) {
+          el.hidden = true
+          el.setAttribute(COLLAPSED_HIDDEN_ATTR, 'true')
+          if (el.style) el.style.display = 'none'
+        } else if (el.getAttribute(COLLAPSED_HIDDEN_ATTR) === 'true') {
+          el.hidden = false
+          el.removeAttribute(COLLAPSED_HIDDEN_ATTR)
+          if (el.style) el.style.display = ''
+        }
+      }
+
+      const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
+      const headings = container.querySelectorAll(TOP_LEVEL_HEADINGS_SELECTOR)
+      const slugByIndex = new Map(entries.map((entry) => [entry.blockIndex, entry.slug]))
+
+      for (const node of Array.from(headings)) {
+        const headingEl = node as HTMLElement
+        const idx = resolveHeadingBlockIndex(headingEl)
+        const slug = idx !== null ? slugByIndex.get(idx) : undefined
+        const collapsible = slug ? Boolean(collapsibleMap.get(slug)) : false
+        const existingBtn =
+          typeof headingEl.querySelector === 'function'
+            ? (headingEl.querySelector(
+              `:scope > button.${COLLAPSE_TOGGLE_CLASS}`
+            ) as HTMLButtonElement | null)
+            : null
+
+        if (
+          !slug ||
+          !collapsible ||
+          !doc ||
+          typeof doc.createElement !== 'function' ||
+          !headingEl.style ||
+          typeof headingEl.appendChild !== 'function'
+        ) {
+          existingBtn?.remove?.()
+          continue
+        }
+
+        const collapsed = this.collapsedHeadingSlugs.has(slug)
+        if (headingEl.style.position === '') {
+          headingEl.style.position = 'relative'
+        }
+
+        let btn = existingBtn
+        if (!btn) {
+          const button = doc.createElement('button')
+          btn = button
+          button.type = 'button'
+          button.className = COLLAPSE_TOGGLE_CLASS
+          button.setAttribute('data-testid', COLLAPSE_TOGGLE_TEST_ID)
+          button.setAttribute('contenteditable', 'false')
+          button.style.position = 'absolute'
+          button.style.left = '-20px'
+          button.style.top = '50%'
+          button.style.transform = 'translateY(-50%)'
+          button.style.width = '18px'
+          button.style.height = '18px'
+          button.style.padding = '0'
+          button.style.border = 'none'
+          button.style.borderRadius = 'var(--radius-sm, 4px)'
+          button.style.background = 'transparent'
+          button.style.color = 'var(--text-secondary, #59636e)'
+          button.style.display = 'inline-flex'
+          button.style.alignItems = 'center'
+          button.style.justifyContent = 'center'
+          button.style.cursor = 'pointer'
+          button.style.userSelect = 'none'
+          button.style.opacity = collapsed ? '0.9' : '0.45'
+          button.addEventListener('pointerdown', (event) => {
+            event.preventDefault()
+            event.stopPropagation()
+          })
+          button.addEventListener('mousedown', (event) => {
+            event.preventDefault()
+            event.stopPropagation()
+          })
+          button.addEventListener('mouseenter', () => {
+            button.style.background = 'var(--surface-hover, rgba(128,128,128,0.12))'
+            button.style.opacity = '1'
+          })
+          button.addEventListener('mouseleave', () => {
+            button.style.background = 'transparent'
+            const nowCollapsed = button.getAttribute('aria-expanded') === 'false'
+            button.style.opacity = nowCollapsed ? '0.9' : '0.45'
+          })
+          button.addEventListener('focus', () => {
+            button.style.outline = '1px solid var(--color-accent-focus, #4c7ef3)'
+            button.style.opacity = '1'
+          })
+          button.addEventListener('blur', () => {
+            button.style.outline = ''
+            const nowCollapsed = button.getAttribute('aria-expanded') === 'false'
+            button.style.opacity = nowCollapsed ? '0.9' : '0.45'
+          })
+          button.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              event.stopPropagation()
+              const targetSlug = button.getAttribute('data-heading-slug')
+              if (!targetSlug) return
+              this.setHeadingCollapsed(
+                targetSlug,
+                !this.collapsedHeadingSlugs.has(targetSlug)
+              )
+            }
+          })
+          button.addEventListener('click', (event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            const targetSlug = button.getAttribute('data-heading-slug')
+            if (!targetSlug) return
+            this.setHeadingCollapsed(
+              targetSlug,
+              !this.collapsedHeadingSlugs.has(targetSlug)
+            )
+          })
+          headingEl.appendChild(button)
+        }
+
+        btn.setAttribute('data-heading-slug', slug)
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+        btn.setAttribute('aria-label', collapsed ? 'Expand section' : 'Collapse section')
+        btn.style.opacity = collapsed ? '0.9' : '0.45'
+        const prevSvg = btn.firstChild as SVGSVGElement | null
+        if (!prevSvg || prevSvg.tagName?.toLowerCase() !== 'svg') {
+          btn.replaceChildren(createCollapseChevronSvg(doc, collapsed))
+        } else {
+          prevSvg.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(90deg)'
+        }
+      }
+
+      const stateSnapshot = entries.map((entry) => ({
+        key: entry.slug,
+        level: entry.lvl,
+        collapsed: this.collapsedHeadingSlugs.has(entry.slug),
+        collapsible: Boolean(collapsibleMap.get(entry.slug))
+      }))
+      const signature = JSON.stringify(stateSnapshot)
+      if (emitListeners || signature !== this.lastCollapseSignature) {
+        this.lastCollapseSignature = signature
+        for (const listener of this.headingCollapseListeners) {
+          listener(stateSnapshot)
+        }
+      }
+    } finally {
+      this.isSyncingHeadingDom = false
+    }
+  }
+
+  private attachHeadingMutationObserver(container: HTMLElement): void {
+    if (
+      typeof MutationObserver === 'undefined' ||
+      (typeof Node !== 'undefined' && !(container instanceof Node))
+    ) {
+      return
+    }
+    this.headingMutationObserver?.disconnect()
+    const observer = new MutationObserver(() => {
+      if (this.isSyncingHeadingDom || this.headingSyncQueued || !this.editor) return
+      this.headingSyncQueued = true
+      queueMicrotask(() => {
+        this.headingSyncQueued = false
+        this.syncHeadingDomAndCollapse()
+      })
+    })
+    observer.observe(container, { childList: true, subtree: true })
+    this.headingMutationObserver = observer
+  }
+
+  private clearHeadingDomAndCollapse(): void {
+    this.headingMutationObserver?.disconnect()
+    this.headingMutationObserver = null
+    this.headingSyncQueued = false
+    const container = this.container
+    if (container) {
+      for (const btn of Array.from(container.querySelectorAll(`button.${COLLAPSE_TOGGLE_CLASS}`))) {
+        btn.remove()
+      }
+      for (const node of Array.from(container.querySelectorAll(`[${COLLAPSED_HIDDEN_ATTR}="true"]`))) {
+        const el = node as HTMLElement
+        el.hidden = false
+        el.removeAttribute(COLLAPSED_HIDDEN_ATTR)
+        if (el.style) el.style.display = ''
+      }
+    }
+    this.headingCollapseListeners.clear()
+    this.outlineListeners.clear()
+    this.headingSlugState = createHeadingSlugState()
+    this.collapsedHeadingSlugs.clear()
+    this.lastCollapseSignature = ''
+    this.lastOutlineSignature = ''
+    this.lastKnownBlockCount = 0
+    this.lastActiveBlockWasHeading = false
   }
 
   setCursorByOffset(cursor: { anchor: { line: number; ch: number }; focus: { line: number; ch: number } }): boolean {
@@ -1331,6 +1901,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private attachViewportObservers(container: HTMLElement, editor: InkivayaEditor): void {
     const onScroll = (): void => {
       editor.scrollTo(container.scrollTop)
+      this.syncHeadingDomAndCollapse()
     }
     this.scrollHandler = onScroll
     container.addEventListener('scroll', onScroll, { passive: true })
@@ -1431,6 +2002,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.lastNonCollapsedSelection = null
     this.clearFocusModeBlocks()
     this.clearSearchMatchBlocks()
+    this.clearHeadingDomAndCollapse()
     if (this.resizeObserver) {
       this.resizeObserver.disconnect()
       this.resizeObserver = null
