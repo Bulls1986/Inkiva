@@ -140,7 +140,7 @@ test.describe('M4b cross-file batch replace UI & Option A lifecycle', () => {
       await openFileInEditor(page, fixture.dirtyPath)
       await waitForEditor(page)
 
-      const paragraph = page.locator('.mu-container p.mu-paragraph').last()
+      const paragraph = page.locator('.mu-container p.mu-paragraph, .editor-component [data-block-kind="paragraph"]').last()
       await paragraph.click()
       await page.keyboard.press('End')
       await page.keyboard.type(' with unsaved edit')
@@ -228,15 +228,15 @@ test.describe('M4b cross-file batch replace UI & Option A lifecycle', () => {
       })
       const postReplaceDirtyTab = await readTabState(page, fixture.dirtyPath)
       expect(postReplaceDirtyTab?.markdown).toContain('Draft new-target.md paragraph. with unsaved edit')
-      await expect(page.locator('.mu-editor')).toContainText('new-target.md')
+      await expect(page.locator('.mu-editor, .editor-component[data-inkiva-editor-root="true"]')).toContainText('new-target.md')
 
       // Ctrl+Z single-step undo reverts batch replace cleanly back to pre-replace dirty draft
       await expectNoRendererErrors(app)
-      await page.locator('.mu-container p.mu-paragraph').last().click()
+      await page.locator('.mu-container p.mu-paragraph, .editor-component [data-block-kind="paragraph"]').last().click()
       await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
       await page.waitForTimeout(300)
       await expectNoRendererErrors(app)
-      await expect(page.locator('.mu-editor')).toContainText('old-target.md', { timeout: 5000 })
+      await expect(page.locator('.mu-editor, .editor-component[data-inkiva-editor-root="true"]')).toContainText('old-target.md', { timeout: 5000 })
 
       // docs/unopened.md updated on disk, [Batch Replace] snapshot created, and MarkdownLinkIndex backlink refreshed
       expect(fs.readFileSync(fixture.unopenedPath, 'utf8')).toContain('[Guide](../new-target.md)')

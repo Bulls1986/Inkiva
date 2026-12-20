@@ -1,3 +1,5 @@
+import { emitMarkdownArticleHtml } from '@inkiva/export-renderer'
+import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
 import type { EditorHostPort, EditorSearchHandle, EditorTocItem } from './EditorHostPort'
 
 export interface LegacyEditorActionsLike {
@@ -9,6 +11,22 @@ export interface LegacyEditorActionsLike {
   replaceContent?: (markdown: string) => void
   setContent?: (markdown: string) => void
   format?: (type: unknown) => void
+  copyAsPlainText?: () => void
+  copyAsRich?: () => void
+  copyAsMarkdown?: () => void
+  copyAsHtml?: () => void
+  pasteAsPlainText?: () => void
+}
+
+export type HostCopyMode =
+  | 'copyAsPlainText'
+  | 'copyAsRich'
+  | 'copyAsMarkdown'
+  | 'copyAsHtml'
+
+export interface HostClipboardPayload {
+  plainText: string
+  html: string
 }
 
 export interface HostSearchOpt {
@@ -355,6 +373,69 @@ export function isHostCommandReadyForFocus(
     host.focus()
   }
   return host.hasFocus()
+}
+
+function defaultWriteClipboardFlavors(payload: HostClipboardPayload): void {
+  if (typeof document === 'undefined') return
+  const onCopy = (event: ClipboardEvent): void => {
+    const data = event.clipboardData
+    if (!data) return
+    event.preventDefault()
+    data.setData('text/plain', payload.plainText)
+    data.setData('text/html', payload.html)
+  }
+  document.addEventListener('copy', onCopy, { once: true })
+  try {
+    if (typeof document.execCommand === 'function') {
+      document.execCommand('copy')
+    }
+  } finally {
+    document.removeEventListener('copy', onCopy)
+  }
+}
+
+const ARTICLE_OPEN_TAG = '<article class="markdown-body">'
+const ARTICLE_CLOSE_TAG = '</article>'
+
+function renderSanitizedCopyHtml(markdown: string): string {
+  const articleHtml = emitMarkdownArticleHtml(markdown)
+  const innerHtml =
+    articleHtml.startsWith(ARTICLE_OPEN_TAG) && articleHtml.endsWith(ARTICLE_CLOSE_TAG)
+      ? articleHtml.slice(ARTICLE_OPEN_TAG.length, articleHtml.length - ARTICLE_CLOSE_TAG.length)
+      : articleHtml
+  return sanitize(innerHtml, EXPORT_DOMPURIFY_CONFIG)
+}
+
+export function runHostCopyPaste(
+  host: EditorHostPort | null | undefined,
+  legacy: LegacyEditorActionsLike | null | undefined,
+  method: HostCopyMode | 'pasteAsPlainText',
+  writeClipboard: (payload: HostClipboardPayload) => void = defaultWriteClipboardFlavors
+): boolean {
+  if (legacy && typeof legacy[method] === 'function') {
+    legacy[method]()
+    return true
+  }
+  if (!host || method === 'pasteAsPlainText') {
+    return false
+  }
+  const selected = host.getSelectedText?.() ?? ''
+  const markdown = selected.length > 0 ? selected : readHostMarkdown(host)
+
+  if (method === 'copyAsMarkdown' || method === 'copyAsPlainText') {
+    writeClipboard({ plainText: markdown, html: '' })
+    return true
+  }
+
+  const sanitizedHtml = renderSanitizedCopyHtml(markdown)
+  if (method === 'copyAsHtml') {
+    writeClipboard({ plainText: sanitizedHtml, html: '' })
+    return true
+  }
+
+  // copyAsRich: rendered sanitized HTML in text/html, markdown source in text/plain.
+  writeClipboard({ plainText: markdown, html: sanitizedHtml })
+  return true
 }
 
 export function applyHostMarkdown(
