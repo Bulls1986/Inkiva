@@ -122,6 +122,7 @@ export default defineConfig({
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
         '@inkiva/doc-core': resolve(__dirname, '../doc-core/src/index.ts'),
+        '@inkiva/export-renderer': resolve(__dirname, '../export-renderer/src/index.ts'),
         '@inkiva/inkivaya/headless': resolve(__dirname, '../inkivaya/src/headless.ts'),
         '@inkiva/inkivaya': resolve(__dirname, '../inkivaya/src/index.ts'),
         '@inkiva/kernel': resolve(__dirname, '../kernel/src/index.ts'),
@@ -143,6 +144,7 @@ export default defineConfig({
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
         '@inkiva/doc-core': resolve(__dirname, '../doc-core/src/index.ts'),
+        '@inkiva/export-renderer': resolve(__dirname, '../export-renderer/src/index.ts'),
         '@inkiva/inkivaya/headless': resolve(__dirname, '../inkivaya/src/headless.ts'),
         '@inkiva/inkivaya': resolve(__dirname, '../inkivaya/src/index.ts'),
         '@inkiva/kernel': resolve(__dirname, '../kernel/src/index.ts'),
@@ -172,6 +174,7 @@ export default defineConfig({
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
         '@inkiva/doc-core': resolve(__dirname, '../doc-core/src/index.ts'),
+        '@inkiva/export-renderer': resolve(__dirname, '../export-renderer/src/index.ts'),
         '@inkiva/inkivaya/headless': resolve(__dirname, '../inkivaya/src/headless.ts'),
         '@inkiva/inkivaya': resolve(__dirname, '../inkivaya/src/index.ts'),
         '@inkiva/kernel': resolve(__dirname, '../kernel/src/index.ts'),

@@ -18,6 +18,7 @@ const muyaPkg = require(path.join(repoRoot, 'packages/muya/package.json'))
 const docCorePkg = require(path.join(repoRoot, 'packages/doc-core/package.json'))
 const kernelPkg = require(path.join(repoRoot, 'packages/kernel/package.json'))
 const inkivayaPkg = require(path.join(repoRoot, 'packages/inkivaya/package.json'))
+const exportRendererPkg = require(path.join(repoRoot, 'packages/export-renderer/package.json'))
 
 const devToolNames = new Set([
   '@electron/rebuild',
@@ -66,7 +67,7 @@ const devToolExclusions = [...devToolNames]
   .map(resolveInstalledPkgId)
   .filter(Boolean)
 
-const workspaceExclusions = [desktopPkg, muyaPkg, docCorePkg, kernelPkg, inkivayaPkg]
+const workspaceExclusions = [desktopPkg, muyaPkg, docCorePkg, kernelPkg, inkivayaPkg, exportRendererPkg]
   .map(({ name, version }) => `${name}@${version}`)
   .concat('@marktext/file-icons')
   .concat(devToolExclusions)

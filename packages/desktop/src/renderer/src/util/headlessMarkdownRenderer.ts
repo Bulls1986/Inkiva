@@ -1,3 +1,4 @@
+import { createInkivayaExportRenderer } from '@inkiva/export-renderer'
 import type { InkivaKernelKind } from '@/editor/EditorHostPort'
 import { resolveActiveKernel } from '@/editor/kernelSwitch'
 
@@ -12,9 +13,9 @@ export interface HeadlessRenderOptions {
 }
 
 /**
- * Engine-agnostic headless export renderer contract (M0-ARCH-CONTRACT §2.3).
- * Decouples HTML/PDF/slideshow export from `@muyajs/core` so M1 can plug in
- * `@inkiva/inkivaya/headless` (`@inkiva/export-renderer`) cleanly.
+ * Engine-agnostic headless export renderer contract (M1-ARCH-CONTRACT §4.2).
+ * Decouples HTML/PDF/slideshow export from `@muyajs/core` so `@inkiva/export-renderer`
+ * runs natively across Inkivaya and opt-in dual-kernel exports.
  */
 export interface HeadlessMarkdownRenderer {
   renderFragment(markdown: string, opts?: HeadlessRenderOptions): Promise<string>
@@ -24,6 +25,38 @@ export interface HeadlessMarkdownRenderer {
 export type MarkdownExportRendererPort = HeadlessMarkdownRenderer
 
 type RendererFactory = () => HeadlessMarkdownRenderer
+
+const readEnvExportRenderer = (): string | undefined => {
+  const g = globalThis as unknown as {
+    window?: { electron?: { process?: { env?: Record<string, string | undefined> } } }
+    process?: { env?: Record<string, string | undefined> }
+  }
+  return g.window?.electron?.process?.env?.INKIVA_EXPORT_RENDERER ?? g.process?.env?.INKIVA_EXPORT_RENDERER
+}
+
+const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
+  const renderer = createInkivayaExportRenderer()
+  return {
+    renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
+      return renderer.renderFragment(markdown, {
+        forceOpenCallouts: opts.forceOpenCallouts,
+        fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+      })
+    },
+    renderStandaloneDocument(
+      markdown: string,
+      opts: HeadlessRenderOptions = {}
+    ): Promise<string> {
+      return renderer.renderStandaloneDocument(markdown, {
+        title: opts.title,
+        extraCss: opts.extraCss,
+        dir: opts.dir,
+        forceOpenCallouts: opts.forceOpenCallouts,
+        fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
+      })
+    }
+  }
+}
 
 const createMuyaHeadlessRenderer = (): HeadlessMarkdownRenderer => ({
   async renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
@@ -49,6 +82,7 @@ const createMuyaHeadlessRenderer = (): HeadlessMarkdownRenderer => ({
   }
 })
 
+const defaultInkivayaRenderer = createInkivayaHeadlessRendererAdapter()
 const defaultMuyaRenderer = createMuyaHeadlessRenderer()
 const rendererRegistry = new Map<InkivaKernelKind, RendererFactory>()
 
@@ -69,7 +103,10 @@ export const getHeadlessMarkdownRenderer = (
   const active = kernel ?? resolveActiveKernel()
   const registered = rendererRegistry.get(active)
   if (registered) return registered()
-  // M0 keeps Muya's lazy MarkdownToHtml adapter as the safe default until
-  // `@inkiva/inkivaya/headless` lands from Stream 1 (#210).
+
+  const forcedExportRenderer = readEnvExportRenderer()?.trim().toLowerCase()
+  if (active === 'inkivaya' || forcedExportRenderer === 'inkivaya') {
+    return defaultInkivayaRenderer
+  }
   return defaultMuyaRenderer
 }
