@@ -390,6 +390,25 @@ describe('InkivayaHostAdapter delegates to real InkivayaEditor (M0-Wire-1)', () 
       container.remove()
     }
   })
+
+  it('B-3h: mounts and destroys cleanly when ownerDocument omits addEventListener/removeEventListener', () => {
+    const baseEl = document.createElement('div')
+    const lightDoc = {
+      createElement: (tag: string) => document.createElement(tag),
+      createTextNode: (text: string) => document.createTextNode(text),
+      createDocumentFragment: () => document.createDocumentFragment(),
+      getSelection: () => null
+    } as unknown as Document
+    Object.defineProperty(baseEl, 'ownerDocument', {
+      configurable: true,
+      value: lightDoc
+    })
+
+    const adapter = new InkivayaHostAdapter()
+    expect(() => adapter.mount(baseEl, '# Light Doc\n', { readOnly: false })).not.toThrow()
+    expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Light Doc\n')
+    expect(() => adapter.destroy()).not.toThrow()
+  })
 })
 
 describe('editor host wiring contract', () => {

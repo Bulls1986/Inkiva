@@ -705,6 +705,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     container: HTMLElement,
     editor: InkivayaEditor
   ): void {
+    if (typeof doc.addEventListener !== 'function') return
     const onSelectionChange = (): void => {
       if (this.syncingSelection || !this.editor || this.editor !== editor) return
       const sel = doc.getSelection?.()
@@ -767,7 +768,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
   }
 
   private teardownEngine(): void {
-    if (this.selectionChangeDoc && this.selectionChangeHandler) {
+    if (
+      this.selectionChangeDoc &&
+      this.selectionChangeHandler &&
+      typeof this.selectionChangeDoc.removeEventListener === 'function'
+    ) {
       this.selectionChangeDoc.removeEventListener('selectionchange', this.selectionChangeHandler)
     }
     this.selectionChangeDoc = null
