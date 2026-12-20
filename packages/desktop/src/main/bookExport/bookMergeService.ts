@@ -90,8 +90,8 @@ export const escapeHtmlText = (raw: string): string =>
     .replace(/'/g, '&#39;')
 
 /**
- * Matches `@muyajs/core` `generateGithubSlug` so merged TOC links align 1:1
- * with Muya's `_injectHeadingIds` anchors.
+ * Matches `@inkiva/export-renderer` `generateGithubSlug` so merged TOC links
+ * align 1:1 with exported heading anchors.
  */
 export const generateGithubSlug = (text: string): string =>
   text

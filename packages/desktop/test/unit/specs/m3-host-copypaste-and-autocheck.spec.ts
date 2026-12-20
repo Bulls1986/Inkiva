@@ -56,12 +56,38 @@ describe('M3-Stream B-3p: handleCopyPaste, autoCheck passthrough & batch-replace
     expect(htmlSel['text/html']).toBe('')
 
     const richSel = dispatch('copyAsRich', '**bold** word')
+    expect(richSel['text/html']).toContain('background-color:#ffffff')
+    expect(richSel['text/html']).toContain('color:#1f2328')
     expect(richSel['text/html']).toContain('<strong>bold</strong>')
+    expect(richSel['text/html']).not.toMatch(/\bmu-[\w-]+/)
+    expect(richSel['text/html']).not.toMatch(/--bg-[\w-]+|var\(--/)
     expect(richSel['text/plain']).toBe('**bold** word')
 
     const plainSel = dispatch('copyAsPlainText', '**bold** word')
-    expect(plainSel['text/plain']).toBe('**bold** word')
+    expect(plainSel['text/plain']).toBe('bold word')
     expect(plainSel['text/html']).toBe('')
+
+    const richMdDoc = '# Rich Title\n\nThis is **bold**, *italic*, ~~strike~~, and `code` with [link](https://example.com).\n\n> Quoted line\n\n- [x] Done task\n\n```ts\nconst x = 1 * 2\n```\n'
+    const plainDocCaptured: Record<string, string> = {}
+    expect(
+      runHostCopyPaste(createFakeHost(richMdDoc, ''), null, 'copyAsPlainText', (payload) => {
+        plainDocCaptured['text/plain'] = payload.plainText
+        plainDocCaptured['text/html'] = payload.html
+      })
+    ).toBe(true)
+    expect(plainDocCaptured['text/html']).toBe('')
+    expect(plainDocCaptured['text/plain']).toContain('Rich Title')
+    expect(plainDocCaptured['text/plain']).not.toContain('# Rich Title')
+    expect(plainDocCaptured['text/plain']).not.toContain('**bold**')
+    expect(plainDocCaptured['text/plain']).not.toContain('*italic*')
+    expect(plainDocCaptured['text/plain']).not.toContain('~~strike~~')
+    expect(plainDocCaptured['text/plain']).not.toContain('`code`')
+    expect(plainDocCaptured['text/plain']).not.toContain('https://example.com')
+    expect(plainDocCaptured['text/plain']).toContain('Quoted line')
+    expect(plainDocCaptured['text/plain']).not.toContain('> Quoted line')
+    expect(plainDocCaptured['text/plain']).toContain('Done task')
+    expect(plainDocCaptured['text/plain']).toContain('const x = 1 * 2')
+    expect(plainDocCaptured['text/plain']).not.toContain('```')
 
     // Without selection: falls back to full document snapshot
     const mdFull = dispatch('copyAsMarkdown', '')

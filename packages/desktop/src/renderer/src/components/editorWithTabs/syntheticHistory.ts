@@ -1,6 +1,6 @@
 // Synthetic save-tracking history for the WYSIWYG engine.
 //
-// The `@muyajs/core` engine's undo/redo history (`getHistory()`) has a
+// The WYSIWYG engine's undo/redo history (`getHistory()`) has a
 // different shape than the desktop store's `tab.history` (which drives the
 // save/dirty indicator). The renderer therefore feeds the store a SYNTHETIC,
 // desktop-shaped history whose single stack entry carries an `id` the store

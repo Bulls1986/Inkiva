@@ -40,6 +40,52 @@ const ALERT_HEADER_RE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i
 const DETAILS_OPEN_RE = /^ {0,3}<details(?:\s+open)?\s*>\s*(?:<summary>([\s\S]*?)<\/summary>)?[ \t]*$/i
 const DETAILS_CLOSE_RE = /^ {0,3}<\/details>[ \t]*$/i
 const RAW_DANGEROUS_BLOCK_OPEN_RE = /^ {0,3}<(script|style|iframe|object|embed)\b/i
+const RAW_STANDALONE_IMG_RE = /^ {0,3}<img\b([^>]*?)\/?\s*>[ \t]*$/i
+const HTML_ATTR_RE = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
+const SAFE_IMG_DIM_RE = /^\d{1,5}(?:px|%)?$/i
+const SAFE_IMG_LOADING_RE = /^(?:lazy|eager)$/i
+const SAFE_IMG_DECODING_RE = /^(?:sync|async|auto)$/i
+
+const ALLOWED_RAW_IMG_ATTRS = new Set([
+  'src',
+  'alt',
+  'title',
+  'width',
+  'height',
+  'loading',
+  'decoding'
+])
+
+const renderSafeRawImgTag = (rawAttrText: string): string | null => {
+  const attrs = new Map<string, string>()
+  HTML_ATTR_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = HTML_ATTR_RE.exec(rawAttrText)) !== null) {
+    const key = match[1].toLowerCase()
+    if (!ALLOWED_RAW_IMG_ATTRS.has(key)) {
+      return null
+    }
+    const val = match[2] ?? match[3] ?? match[4] ?? ''
+    if (!attrs.has(key)) attrs.set(key, val)
+  }
+  const rawSrc = attrs.get('src') ?? ''
+  const safeSrc = sanitizeUrl(rawSrc, 'image')
+  if (!safeSrc) return null
+  const parts = [`src="${escapeAttr(safeSrc)}"`]
+  const alt = attrs.get('alt')
+  if (alt !== undefined) parts.push(`alt="${escapeAttr(alt)}"`)
+  const title = attrs.get('title')
+  if (title !== undefined) parts.push(`title="${escapeAttr(title)}"`)
+  const width = attrs.get('width')?.trim()
+  if (width && SAFE_IMG_DIM_RE.test(width)) parts.push(`width="${escapeAttr(width)}"`)
+  const height = attrs.get('height')?.trim()
+  if (height && SAFE_IMG_DIM_RE.test(height)) parts.push(`height="${escapeAttr(height)}"`)
+  const loading = attrs.get('loading')?.trim().toLowerCase()
+  if (loading && SAFE_IMG_LOADING_RE.test(loading)) parts.push(`loading="${loading}"`)
+  const decoding = attrs.get('decoding')?.trim().toLowerCase()
+  if (decoding && SAFE_IMG_DECODING_RE.test(decoding)) parts.push(`decoding="${decoding}"`)
+  return `<img ${parts.join(' ')} />`
+}
 const TABLE_DELIM_RE = /^\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$/
 
 const findClosedFrontmatterEnd = (lines: readonly string[]): number => {
@@ -169,6 +215,11 @@ const renderMathValue = (
   return `<${tag} class="${cls}" data-math-display="${displayMode ? 'true' : 'false'}"><code>${escapeHtml(tex)}</code></${tag}>`
 }
 
+const isAsciiAlnum = (code: number): boolean =>
+  (code >= 0x30 && code <= 0x39) ||
+  (code >= 0x41 && code <= 0x5a) ||
+  (code >= 0x61 && code <= 0x7a)
+
 const renderInline = (text: string, options: HtmlEmitOptions): string => {
   if (!text) return ''
   const buf = createFlatTokenBuffer(Math.max(32, Math.ceil(text.length / 4)))
@@ -189,10 +240,31 @@ const renderInline = (text: string, options: HtmlEmitOptions): string => {
       parts.push(renderSafeTextWithAutolinks(slice))
     } else if (kind === TokenKind.Code) {
       parts.push(`<code>${escapeHtml(slice)}</code>`)
-    } else if (kind === TokenKind.Strong) {
-      parts.push(`<strong>${renderInline(slice, options)}</strong>`)
-    } else if (kind === TokenKind.Em) {
-      parts.push(`<em>${renderInline(slice, options)}</em>`)
+    } else if (kind === TokenKind.Strong || kind === TokenKind.Em) {
+      const openOff = t > 0 ? (t - 1) * TOKEN_STRIDE : -1
+      const closeOff = t + 1 < buf.count ? (t + 1) * TOKEN_STRIDE : -1
+      const openKind = openOff >= 0 ? ((buf.data[openOff] & 0xff) as TokenKind) : -1
+      const closeKind = closeOff >= 0 ? ((buf.data[closeOff] & 0xff) as TokenKind) : -1
+      if (openKind === TokenKind.SyntaxMark && closeKind === TokenKind.SyntaxMark) {
+        const openStart = buf.data[openOff + 1]
+        const openEnd = buf.data[openOff + 2]
+        const closeStart = buf.data[closeOff + 1]
+        const closeEnd = buf.data[closeOff + 2]
+        const openMark = text.slice(openStart, openEnd)
+        const closeMark = text.slice(closeStart, closeEnd)
+        // Guard against intraword underscore emphasis (CommonMark §6.2) until
+        // `@inkiva/inkivaya` inlineScanner enforces it directly.
+        if (openMark.startsWith('_')) {
+          const prevChar = openStart > 0 ? text.charCodeAt(openStart - 1) : 0
+          const nextChar = closeEnd < text.length ? text.charCodeAt(closeEnd) : 0
+          if (isAsciiAlnum(prevChar) || isAsciiAlnum(nextChar)) {
+            parts.push(`${escapeHtml(openMark)}${renderInline(slice, options)}${escapeHtml(closeMark)}`)
+            continue
+          }
+        }
+      }
+      const tag = kind === TokenKind.Strong ? 'strong' : 'em'
+      parts.push(`<${tag}>${renderInline(slice, options)}</${tag}>`)
     } else if (kind === TokenKind.Strike) {
       parts.push(`<del>${renderInline(slice, options)}</del>`)
     } else if (kind === TokenKind.Math) {
@@ -507,6 +579,17 @@ const emitBlocks = (
       }
       out.push(renderListGroup(listItems, options))
       continue
+    }
+
+    // Standalone raw HTML <img> tag (strict attribute allowlist; unsafe attrs stay escaped)
+    const rawImgMatch = RAW_STANDALONE_IMG_RE.exec(line)
+    if (rawImgMatch) {
+      const safeImg = renderSafeRawImgTag(rawImgMatch[1])
+      if (safeImg) {
+        out.push(`<p>${safeImg}</p>`)
+        i++
+        continue
+      }
     }
 
     // Paragraph (consume contiguous plain lines until blank or block boundary)

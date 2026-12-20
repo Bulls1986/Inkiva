@@ -1,4 +1,4 @@
-import { emitMarkdownArticleHtml } from '@inkiva/export-renderer'
+import { emitMarkdownArticleHtml, stripInlineMarkdown } from '@inkiva/export-renderer'
 import { EXPORT_DOMPURIFY_CONFIG, sanitize } from '@/util/dompurify'
 import type { EditorHostPort, EditorSearchHandle, EditorTocItem } from './EditorHostPort'
 
@@ -528,6 +528,64 @@ function renderSanitizedCopyHtml(markdown: string): string {
   return sanitize(innerHtml, EXPORT_DOMPURIFY_CONFIG)
 }
 
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/
+const HR_RE = /^ {0,3}(?:[-*_][ \t]*){3,}$/
+const TABLE_DELIM_LINE_RE = /^\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$/
+
+function markdownToPlainText(markdown: string): string {
+  const lines = markdown.replace(/\r\n|\r/g, '\n').split('\n')
+  const out: string[] = []
+  let fenceChar = ''
+  let fenceLen = 0
+
+  for (const rawLine of lines) {
+    if (fenceChar) {
+      const closeRe = new RegExp(`^ {0,3}\\${fenceChar}{${fenceLen},}[ \\t]*$`)
+      if (closeRe.test(rawLine)) {
+        fenceChar = ''
+        fenceLen = 0
+        continue
+      }
+      out.push(rawLine)
+      continue
+    }
+
+    const fenceMatch = FENCE_OPEN_RE.exec(rawLine)
+    if (fenceMatch) {
+      fenceChar = fenceMatch[1][0]
+      fenceLen = fenceMatch[1].length
+      continue
+    }
+
+    const trimmed = rawLine.trim()
+    if (!trimmed) {
+      out.push('')
+      continue
+    }
+    if (HR_RE.test(rawLine) || TABLE_DELIM_LINE_RE.test(trimmed)) {
+      continue
+    }
+
+    let line = rawLine.replace(/^ {0,3}(?:>[ \t]?)+/, '')
+    line = line.replace(/^ {0,3}#{1,6}[ \t]+/, '').replace(/[ \t]+#+[ \t]*$/, '')
+    line = line.replace(/^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '$1')
+
+    if (line.trim().startsWith('|') && line.trim().endsWith('|')) {
+      const cells = line
+        .trim()
+        .slice(1, -1)
+        .split('|')
+        .map((c) => stripInlineMarkdown(c))
+      out.push(cells.join('\t'))
+      continue
+    }
+
+    out.push(stripInlineMarkdown(line))
+  }
+
+  return out.join('\n')
+}
+
 export function runHostCopyPaste(
   host: EditorHostPort | null | undefined,
   legacy: LegacyEditorActionsLike | null | undefined,
@@ -544,8 +602,13 @@ export function runHostCopyPaste(
   const selected = host.getSelectedText?.() ?? ''
   const markdown = selected.length > 0 ? selected : readHostMarkdown(host)
 
-  if (method === 'copyAsMarkdown' || method === 'copyAsPlainText') {
+  if (method === 'copyAsMarkdown') {
     writeClipboard({ plainText: markdown, html: '' })
+    return true
+  }
+
+  if (method === 'copyAsPlainText') {
+    writeClipboard({ plainText: markdownToPlainText(markdown), html: '' })
     return true
   }
 
@@ -555,8 +618,9 @@ export function runHostCopyPaste(
     return true
   }
 
-  // copyAsRich: rendered sanitized HTML in text/html, markdown source in text/plain.
-  writeClipboard({ plainText: markdown, html: sanitizedHtml })
+  // copyAsRich: theme-free light container with sanitized HTML in text/html, markdown source in text/plain.
+  const lightHtml = `<div style="background-color:#ffffff;color:#1f2328;">\n${sanitizedHtml}\n</div>`
+  writeClipboard({ plainText: markdown, html: lightHtml })
   return true
 }
 

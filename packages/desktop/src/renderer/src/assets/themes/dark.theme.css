@@ -104,7 +104,7 @@
   --notificationErrorColor: #ffffff;
   --notificationErrorBg: var(--color-danger, #d64545);
 
-  /* @muyajs/core editor variables */
+  /* Editor core CSS variables */
   --theme-color: var(--themeColor);
   --highlight-color: var(--highlightColor);
   --selection-color: var(--selectionColor);

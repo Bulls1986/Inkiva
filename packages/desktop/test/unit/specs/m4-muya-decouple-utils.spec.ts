@@ -18,7 +18,12 @@ const DECOUPLED_FILES = [
   'packages/desktop/src/renderer/src/store/publishCopy.ts',
   'packages/desktop/src/renderer/src/store/listenForMain.ts',
   'packages/desktop/src/renderer/src/store/help.ts',
-  'packages/desktop/src/renderer/src/components/editorWithTabs/sourceCode.vue'
+  'packages/desktop/src/renderer/src/components/editorWithTabs/sourceCode.vue',
+  'packages/desktop/src/main/bookExport/bookMergeService.ts',
+  'packages/desktop/src/renderer/src/assets/themes/dark.theme.css',
+  'packages/desktop/src/renderer/src/components/editorWithTabs/syntheticHistory.ts',
+  'packages/desktop/src/renderer/src/util/theme.ts',
+  'packages/desktop/src/renderer/src/util/tocNavigation.ts'
 ] as const
 
 describe('M4-Wave 2A: zero-dependency markdownUtils & @muyajs/core decoupling', () => {
