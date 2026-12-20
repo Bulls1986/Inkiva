@@ -1393,6 +1393,60 @@ function createColdHandle(state: InternalTabState): ColdTabHandle {
  * cancelable `IdleTailScheduler`, edge-diff sliding window rendering,
  * Fenwick O(log N) viewport windowing, and pooled cold/hot tab switching.
  */
+interface ResizeObserverEntryLike {
+  target: unknown
+  contentRect?: { width: number; height: number }
+}
+
+interface ResizeObserverLike {
+  observe(target: unknown, options?: { box?: 'content-box' | 'border-box' }): void
+  unobserve(target: unknown): void
+  disconnect(): void
+}
+
+type ResizeObserverCtorLike = new (callback: (entries: readonly ResizeObserverEntryLike[]) => void) => ResizeObserverLike
+
+const RESIZE_SETTLE_WINDOW_MS = 500
+const REF_PARAGRAPH_LINE_HEIGHT_PX = 30.6
+const REF_PARAGRAPH_MARGIN_PX = 13.5
+const REF_AVG_CHAR_WIDTH_PX = 8.5
+
+function estimateBlockHeightForWidth(
+  kind: BlockKind,
+  level: number,
+  byteLen: number,
+  contentWidth: number
+): number {
+  switch (kind) {
+    case BlockKind.Blank:
+      return 0
+    case BlockKind.Heading: {
+      const charsPerLine = Math.max(12, contentWidth / (REF_AVG_CHAR_WIDTH_PX * (level === 1 ? 1.5 : 1.15)))
+      const lines = Math.max(1, Math.ceil(byteLen / charsPerLine))
+      const lineH = level === 1 ? 42 : level === 2 ? 36 : 30
+      return Math.round(lines * lineH + REF_PARAGRAPH_MARGIN_PX)
+    }
+    case BlockKind.ThematicBreak:
+      return 24
+    case BlockKind.Code:
+    case BlockKind.MathBlock:
+    case BlockKind.Frontmatter:
+      return 22
+    case BlockKind.Table:
+      return 34
+    case BlockKind.Callout: {
+      const charsPerLine = Math.max(18, contentWidth / REF_AVG_CHAR_WIDTH_PX)
+      const lines = Math.max(1, Math.ceil(byteLen / charsPerLine))
+      return Math.round(lines * REF_PARAGRAPH_LINE_HEIGHT_PX + 16)
+    }
+    default: {
+      const charsPerLine = Math.max(18, contentWidth / REF_AVG_CHAR_WIDTH_PX)
+      const lines = Math.max(1, Math.ceil(byteLen / charsPerLine))
+      return Math.round(lines * REF_PARAGRAPH_LINE_HEIGHT_PX + REF_PARAGRAPH_MARGIN_PX)
+    }
+  }
+}
+
 export class InkivayaEditor implements InkivayaExtensionHost {
   readonly kernel = 'inkivaya' as const
   readonly surface: IDocumentSurface
@@ -1434,6 +1488,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
   private _deferredReflowPending = false
   private _lastUserInputAt = 0
+  private _containerResizeObserver: ResizeObserverLike | null = null
+  private _blockResizeObserver: ResizeObserverLike | null = null
+  private _observedBlockEls = new Map<number, DomElementLike>()
+  private _lastObservedContentWidth = 0
+  private _lastViewportAnchorIndex = -1
+  private _measuringHeights = false
+  private _resizeAnchor: { blockIndex: number; offsetPx: number } | null = null
+  private _resizeSettleUntil = 0
   private _autoCheck = false
   private _wrapCodeBlocks = false
   private _codeBlockLineNumbers = false
@@ -1654,8 +1716,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   setViewportHeight(height: number): void {
     if (!Number.isFinite(height) || height <= 0) return
-    if (height === this._viewportHeight) return
-    this._viewportHeight = height
+    const el = this._container as (DomElementLike & {
+      clientHeight?: number
+      parentElement?: { clientHeight?: number } | null
+    }) | null
+    const parentH =
+      el?.parentElement && typeof el.parentElement.clientHeight === 'number' && el.parentElement.clientHeight > 0
+        ? el.parentElement.clientHeight
+        : 0
+    const selfH = el && typeof el.clientHeight === 'number' && el.clientHeight > 0 ? el.clientHeight : 0
+    const effectiveHeight = parentH > 0 && selfH > 0 ? Math.min(selfH, parentH) : height
+    if (effectiveHeight === this._viewportHeight) return
+    this._viewportHeight = effectiveHeight
     this.renderViewport()
   }
 
@@ -1795,12 +1867,25 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
 
       bindContainer('keydown', (raw) => {
+        this.clearResizeAnchorGuard()
         const ev = raw as EditorKeyDownEventLike & { preventDefault?(): void }
         if (!ev || typeof ev.key !== 'string') return
         if (this.handleKeyDown(ev)) {
           ev.preventDefault?.()
         }
       })
+
+      bindContainer('wheel', () => {
+        this.clearResizeAnchorGuard()
+      }, { passive: true })
+
+      bindContainer('pointerdown', () => {
+        this.clearResizeAnchorGuard()
+      }, { passive: true })
+
+      bindContainer('touchstart', () => {
+        this.clearResizeAnchorGuard()
+      }, { passive: true })
 
       bindContainer('click', (raw) => {
         this.handleContainerClick(raw)
@@ -1884,6 +1969,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this._selectionChangeTarget = gDoc
       this._selectionChangeHandler = onSelectionChange
     }
+    this.attachResizeObservers(container)
   }
 
   getHighlightLayer(): VirtualHighlightLayer {
@@ -4923,6 +5009,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       scrollHeight?: number
       clientHeight?: number
     }) | null
+    if (this._resizeAnchor && Date.now() < this._resizeSettleUntil) {
+      if (scrollEl && typeof scrollEl.scrollTop === 'number' && Math.abs(scrollEl.scrollTop - tab.scrollTop) > 1) {
+        scrollEl.scrollTop = tab.scrollTop
+      }
+      return
+    }
+    this._resizeAnchor = null
+    this._resizeSettleUntil = 0
     const prevSh = typeof scrollEl?.scrollHeight === 'number' ? scrollEl.scrollHeight : 0
     const ch = typeof scrollEl?.clientHeight === 'number' ? scrollEl.clientHeight : 0
     const wasAtBottom =
@@ -4973,6 +5067,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private detachContainerBindings(): void {
+    this._containerResizeObserver?.disconnect()
+    this._containerResizeObserver = null
+    this._blockResizeObserver?.disconnect()
+    this._blockResizeObserver = null
+    this._observedBlockEls.clear()
+    this._lastObservedContentWidth = 0
+    this._lastViewportAnchorIndex = -1
+    this.clearResizeAnchorGuard()
     if (this._selectionChangeTarget && this._selectionChangeHandler) {
       this._selectionChangeTarget.removeEventListener('selectionchange', this._selectionChangeHandler)
     }
@@ -5787,30 +5889,296 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return idx.getBlockOffsetY(index)
   }
 
-  private syncMountedTableHeights(tab: InternalTabState): boolean {
+  private clearResizeAnchorGuard(): void {
+    this._resizeAnchor = null
+    this._resizeSettleUntil = 0
+  }
+
+  private attachResizeObservers(container: DomElementLike): void {
+    const ResizeObserverCtor = (globalThis as { ResizeObserver?: ResizeObserverCtorLike }).ResizeObserver
+    if (typeof ResizeObserverCtor !== 'function') return
+
+    this._containerResizeObserver?.disconnect()
+    this._blockResizeObserver?.disconnect()
+    this._observedBlockEls.clear()
+    this._lastObservedContentWidth = 0
+
+    const containerObserver = new ResizeObserverCtor((entries) => {
+      const entry = entries[0]
+      if (!entry || !this._activeTab || this._container !== container) return
+      const nextWidth = entry.contentRect?.width ?? 0
+      if (!Number.isFinite(nextWidth) || nextWidth <= 0) return
+      if (this._lastObservedContentWidth <= 0) {
+        this._lastObservedContentWidth = nextWidth
+        const tab = this._activeTab
+        if (tab && tab.scanner.index.count > 0 && !this._measuringHeights) {
+          this.reestimateHeightsForWidth(tab, nextWidth)
+          this.syncMountedBlockHeights(tab)
+          this.renderViewport()
+        }
+        return
+      }
+      if (Math.abs(nextWidth - this._lastObservedContentWidth) > 1) {
+        this.handleContainerWidthChange(nextWidth)
+      }
+    })
+    containerObserver.observe(container)
+    this._containerResizeObserver = containerObserver
+
+    const blockObserver = new ResizeObserverCtor((entries) => {
+      this.handleBlockResizeEntries(entries)
+    })
+    this._blockResizeObserver = blockObserver
+    this.syncObservedBlockElements()
+  }
+
+  private syncObservedBlockElements(): void {
+    const observer = this._blockResizeObserver
+    if (!observer) return
+    for (const [blockIndex, prevEl] of this._observedBlockEls) {
+      const entry = this._mountedByIndex.get(blockIndex)
+      const nextEl = entry ? (entry.groupEl ?? entry.slot.rootEl) : null
+      if (!nextEl || nextEl !== prevEl) {
+        observer.unobserve(prevEl)
+        this._observedBlockEls.delete(blockIndex)
+      }
+    }
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      const el = entry.groupEl ?? entry.slot.rootEl
+      if (this._observedBlockEls.get(blockIndex) !== el) {
+        observer.observe(el, { box: 'border-box' })
+        this._observedBlockEls.set(blockIndex, el)
+      }
+    }
+  }
+
+  private captureViewportAnchor(
+    tab: InternalTabState,
+    container: DomElementLike
+  ): { blockIndex: number; offsetPx: number } | null {
+    const styledContainer = container as DomElementLike & {
+      getBoundingClientRect?: () => { top: number; height: number }
+    }
+    if (typeof styledContainer.getBoundingClientRect !== 'function') return null
+    const containerRect = styledContainer.getBoundingClientRect()
+    const viewportTop = containerRect.top
     const idx = tab.scanner.index
-    let changed = false
+    let bestIndex = -1
+    let bestDist = Infinity
+    let bestOffset = 0
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
       const blk = idx.getBlock(blockIndex)
-      if (blk.kind !== BlockKind.Table) continue
+      if (blk.kind === BlockKind.Blank) continue
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
-        getBoundingClientRect?: () => { height: number }
+        getBoundingClientRect?: () => { top: number; bottom: number; height: number }
       }
       if (typeof el.getBoundingClientRect !== 'function') continue
-      const measured = Math.round(el.getBoundingClientRect().height)
-      if (measured <= 0) continue
-      const span = this.resolveTableGroupSpan(tab, blockIndex)
-      const endIndex = span ? span.endIndex : blockIndex
-      const current = idx.getBlockOffsetY(endIndex + 1) - idx.getBlockOffsetY(blockIndex)
-      if (Math.abs(measured - current) <= 2) continue
-      idx.setBlockHeight(blockIndex, measured)
-      for (let j = blockIndex + 1; j <= endIndex; j++) {
-        idx.setBlockHeight(j, 0)
+      const rect = el.getBoundingClientRect()
+      if (rect.height <= 0 && rect.bottom <= rect.top) continue
+      if (rect.bottom <= viewportTop) continue
+      const dist = rect.top >= viewportTop ? rect.top - viewportTop : (viewportTop - rect.top) + 10000
+      if (dist < bestDist) {
+        bestDist = dist
+        bestIndex = blockIndex
+        bestOffset = rect.top - viewportTop
       }
-      changed = true
     }
-    return changed
+    return bestIndex >= 0 ? { blockIndex: bestIndex, offsetPx: bestOffset } : null
+  }
+
+  private reestimateHeightsForWidth(tab: InternalTabState, contentWidth: number): void {
+    const idx = tab.scanner.index
+    const total = idx.count
+    for (let i = 0; i < total; i++) {
+      if (this._mountedByIndex.has(i)) continue
+      const blk = idx.getBlock(i)
+      const byteLen = Math.max(0, blk.byteEnd - blk.byteStart)
+      const estimated = estimateBlockHeightForWidth(blk.kind, blk.level, byteLen, contentWidth)
+      idx.setBlockHeight(i, estimated)
+    }
+  }
+
+  private handleContainerWidthChange(nextWidth: number): void {
+    const tab = this._activeTab
+    const container = this._container
+    if (!tab || !container || this._measuringHeights) return
+    const idx = tab.scanner.index
+    if (idx.count === 0) {
+      this._lastObservedContentWidth = nextWidth
+      return
+    }
+    const anchor =
+      this._resizeAnchor && Date.now() < this._resizeSettleUntil
+        ? this._resizeAnchor
+        : this.captureViewportAnchor(tab, container)
+    if (anchor) {
+      this._resizeAnchor = anchor
+      this._resizeSettleUntil = Date.now() + RESIZE_SETTLE_WINDOW_MS
+    }
+    this._lastObservedContentWidth = nextWidth
+    this.reestimateHeightsForWidth(tab, nextWidth)
+    this.syncMountedBlockHeights(tab)
+    if (anchor && anchor.blockIndex >= 0 && anchor.blockIndex < idx.count) {
+      const nextScrollTop = Math.max(0, Math.round(idx.getBlockOffsetY(anchor.blockIndex) - anchor.offsetPx))
+      tab.scrollTop = nextScrollTop
+      this.renderViewport()
+      const scrollEl = container as DomElementLike & { scrollTop?: number }
+      if (typeof scrollEl.scrollTop === 'number') {
+        scrollEl.scrollTop = tab.scrollTop
+      }
+    } else {
+      this.renderViewport()
+    }
+  }
+
+  private handleBlockResizeEntries(entries: readonly ResizeObserverEntryLike[]): void {
+    if (this._measuringHeights || entries.length === 0) return
+    const tab = this._activeTab
+    const container = this._container
+    if (!tab || !container) return
+    let touchesMountedBlock = false
+    for (let i = 0; i < entries.length; i++) {
+      const target = entries[i].target
+      for (const el of this._observedBlockEls.values()) {
+        if (el === target) {
+          touchesMountedBlock = true
+          break
+        }
+      }
+      if (touchesMountedBlock) break
+    }
+    if (!touchesMountedBlock) return
+
+    let anchorIndex = this._lastViewportAnchorIndex
+    if (anchorIndex < 0 || !this._mountedByIndex.has(anchorIndex)) {
+      const anchor = this.captureViewportAnchor(tab, container)
+      anchorIndex = anchor?.blockIndex ?? -1
+    }
+    const result = this.syncMountedBlockHeights(tab, anchorIndex)
+    if (!result.changed) return
+    const scrollEl = container as DomElementLike & { scrollTop?: number }
+    if (result.deltaAbove !== 0 && anchorIndex >= 0) {
+      const nextScrollTop = Math.max(0, Math.round(tab.scrollTop + result.deltaAbove))
+      tab.scrollTop = nextScrollTop
+      if (typeof scrollEl.scrollTop === 'number') {
+        scrollEl.scrollTop = nextScrollTop
+      }
+    }
+    this.refreshVirtualSpacersFromIndex(tab)
+    const nextAnchor = this.captureViewportAnchor(tab, container)
+    if (nextAnchor) this._lastViewportAnchorIndex = nextAnchor.blockIndex
+  }
+
+  private refreshVirtualSpacersFromIndex(tab: InternalTabState): void {
+    if (this._mountedByIndex.size === 0) return
+    const idx = tab.scanner.index
+    const total = idx.count
+    let first = Infinity
+    let last = -1
+    for (const blockIndex of this._mountedByIndex.keys()) {
+      if (blockIndex < first) first = blockIndex
+      if (blockIndex > last) last = blockIndex
+    }
+    if (!Number.isFinite(first) || last < 0) return
+    const topSpacerPx = first > 0 ? idx.getBlockOffsetY(first) : 0
+    const bottomSpacerPx = last + 1 < total ? idx.totalHeight - idx.getBlockOffsetY(last + 1) : 0
+    this.updateVirtualSpacers(topSpacerPx, bottomSpacerPx)
+  }
+
+  private syncMountedBlockHeights(
+    tab: InternalTabState,
+    anchorIndex = -1
+  ): { changed: boolean; deltaAbove: number } {
+    if (this._measuringHeights || this._mountedByIndex.size === 0) {
+      return { changed: false, deltaAbove: 0 }
+    }
+    const idx = tab.scanner.index
+    const sorted: Array<{
+      blockIndex: number
+      endIndex: number
+      kind: BlockKind
+      rect: { top: number; height: number }
+    }> = []
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (blockIndex < 0 || blockIndex >= idx.count) continue
+      const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
+        getBoundingClientRect?: () => { top: number; height: number }
+      }
+      if (typeof el.getBoundingClientRect !== 'function') {
+        return { changed: false, deltaAbove: 0 }
+      }
+      const blk = idx.getBlock(blockIndex)
+      let endIndex = blockIndex
+      if (entry.groupEl) {
+        if (blk.kind === BlockKind.Table) {
+          endIndex = this.resolveTableGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+        } else if (blk.kind === BlockKind.ListItem) {
+          endIndex = this.resolveListGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+        } else if (blk.kind === BlockKind.HtmlBlock) {
+          endIndex = this.resolveHtmlGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+        } else if (blk.kind === BlockKind.Callout) {
+          endIndex = this.resolveCalloutGroupSpan(tab, blockIndex)?.endIndex ?? blockIndex
+        }
+      } else if (
+        blk.kind === BlockKind.Code &&
+        blk.level >= 3 &&
+        (blk.flags & BlockFlag.IndentedCode) === 0 &&
+        (blk.flags & BlockFlag.ClosedFence) === 0
+      ) {
+        endIndex = this.resolveFencedCodeSpan(tab, blockIndex)?.spanEnd ?? blockIndex
+      }
+      sorted.push({ blockIndex, endIndex, kind: blk.kind, rect: el.getBoundingClientRect() })
+    }
+    if (sorted.length === 0) return { changed: false, deltaAbove: 0 }
+    sorted.sort((a, b) => a.blockIndex - b.blockIndex)
+
+    this._measuringHeights = true
+    let changed = false
+    let deltaAbove = 0
+    try {
+      for (let i = 0; i < sorted.length; i++) {
+        const cur = sorted[i]
+        let measured = Math.max(0, Math.round(cur.rect.height))
+        if (cur.kind === BlockKind.Blank && cur.rect.height <= 0.5) {
+          measured = 0
+        } else {
+          // Use visual stride to the next contiguous visible mounted block so
+          // CSS margin collapse across 0px Blank paragraphs is accounted for exactly.
+          let expectedNext = cur.endIndex + 1
+          for (let j = i + 1; j < sorted.length; j++) {
+            const nxt = sorted[j]
+            if (nxt.blockIndex !== expectedNext) break
+            if (nxt.kind === BlockKind.Blank && nxt.rect.height <= 0.5) {
+              expectedNext = nxt.endIndex + 1
+              continue
+            }
+            const stride = Math.round(nxt.rect.top - cur.rect.top)
+            if (stride >= 0) {
+              measured = stride
+            }
+            break
+          }
+        }
+        const current = idx.getBlockOffsetY(cur.endIndex + 1) - idx.getBlockOffsetY(cur.blockIndex)
+        if (Math.abs(measured - current) <= 1) continue
+        if (anchorIndex >= 0 && cur.endIndex < anchorIndex) {
+          deltaAbove += measured - current
+        }
+        idx.setBlockHeight(cur.blockIndex, measured)
+        for (let k = cur.blockIndex + 1; k <= cur.endIndex; k++) {
+          idx.setBlockHeight(k, 0)
+        }
+        changed = true
+      }
+    } finally {
+      this._measuringHeights = false
+    }
+    return { changed, deltaAbove }
+  }
+
+  private syncMountedTableHeights(tab: InternalTabState): boolean {
+    return this.syncMountedBlockHeights(tab).changed
   }
 
   private revealBlock(index: number, options?: { viewportOffset?: number }): boolean {
@@ -5859,6 +6227,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     } else {
       slot.rootEl.removeAttribute('data-heading-level')
       slot.rootEl.removeAttribute('aria-level')
+    }
+    const styledSlot = slot.rootEl as DomElementLike & { style?: { display?: string } }
+    if (styledSlot.style) {
+      if (kind === BlockKind.Blank) {
+        styledSlot.style.display = 'none'
+      } else if (styledSlot.style.display === 'none') {
+        styledSlot.style.display = ''
+      }
     }
     const isTaskItem = kind === BlockKind.ListItem && (flags & BlockFlag.TaskList) !== 0
     if (isTaskItem) {
@@ -6368,6 +6744,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private clearMountedSlots(): void {
+    this._blockResizeObserver?.disconnect()
+    this._observedBlockEls.clear()
+    this.clearResizeAnchorGuard()
     for (const entry of this._mountedByIndex.values()) {
       this.unmountEntryNodeView(entry)
       if (this._container) {
@@ -6390,6 +6769,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const kind = toPoolableKind(blk.kind)
     // pool.acquire already sets data-block-id, data-block-index, and data-block-kind
     const slot = pool.acquire(kind, blk.id, blockIndex)
+    const styledSlot = slot.rootEl as DomElementLike & { style?: { display?: string } }
+    if (styledSlot.style) {
+      if (blk.kind === BlockKind.Blank) {
+        styledSlot.style.display = 'none'
+      } else if (styledSlot.style.display === 'none') {
+        styledSlot.style.display = ''
+      }
+    }
     if (blk.kind === BlockKind.Heading) {
       const headingLevel = Math.min(6, Math.max(1, Math.trunc(blk.level) || 1))
       slot.rootEl.setAttribute('data-heading-level', String(headingLevel))
@@ -6808,8 +7195,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     if (domChanged) {
+      const measured = this.syncMountedBlockHeights(tab)
+      if (measured.changed) {
+        this.refreshVirtualSpacersFromIndex(tab)
+      }
+      this.syncObservedBlockElements()
       this.updateVirtualWindowAttr(first, last)
       this.syncHighlightLayer()
+    }
+    const nextAnchor = this.captureViewportAnchor(tab, container)
+    if (nextAnchor) {
+      this._lastViewportAnchorIndex = nextAnchor.blockIndex
     }
   }
 

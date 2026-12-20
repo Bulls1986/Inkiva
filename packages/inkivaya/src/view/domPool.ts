@@ -121,12 +121,14 @@ export function createViewportDomPool(factory: DomFactoryLike): ViewportDomPool 
     release(slot: DomBlockSlot): void {
       if (!activeSet.delete(slot)) return
       slot.boundBlockId = -1
+      slot.rootEl.removeAttribute('style')
       getBucket(slot.kind).push(slot)
     },
 
     releaseAll(): void {
       for (const slot of activeSet) {
         slot.boundBlockId = -1
+        slot.rootEl.removeAttribute('style')
         getBucket(slot.kind).push(slot)
       }
       activeSet.clear()
