@@ -229,4 +229,88 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
     handle = null
     expect(document.querySelector('.mu-image-selector')).toBeNull()
   })
+
+  it('reports decoded image evidence on load (stripping ?mucache=), ignores zero dimensions, and preserves HTML width/height', () => {
+    const decoded: Array<{
+      sourceUrl: string
+      rawSrc: string
+      naturalWidth: number
+      naturalHeight: number
+      alt?: string
+      width?: string
+      height?: string
+    }> = []
+    const container = document.createElement('div')
+    const pMd = document.createElement('p')
+    pMd.className = 'mu-paragraph'
+    pMd.setAttribute('data-block-index', '0')
+    pMd.textContent = '![编辑器解码后即删除](editor-only.png)'
+
+    const pZero = document.createElement('p')
+    pZero.className = 'mu-paragraph'
+    pZero.setAttribute('data-block-index', '1')
+    pZero.textContent = '![破图](broken.png)'
+
+    const htmlFig = document.createElement('figure')
+    htmlFig.className = 'mu-html-block'
+    htmlFig.setAttribute('data-block-index', '2')
+    const preview = document.createElement('div')
+    preview.className = 'mu-html-preview'
+    const pre = document.createElement('pre')
+    const code = document.createElement('code')
+    code.textContent = '<img src="html-bilateral.png?mucache=99" alt="双边声明图表" width="240" height="120">'
+    pre.appendChild(code)
+    preview.appendChild(pre)
+    htmlFig.appendChild(preview)
+
+    container.append(pMd, pZero, htmlFig)
+    document.body.appendChild(container)
+
+    const { host } = createStubHost()
+    handle = attachInkivayaImageTools({
+      container,
+      host,
+      isReadOnly: () => false,
+      getDirname: () => '/tmp/pdf-doc',
+      isRemoteImageBlocked: () => false,
+      onImageDecoded: (evidence) => decoded.push(evidence)
+    })
+
+    const mdImg = container.querySelector('img[src*="editor-only.png"]') as HTMLImageElement
+    const zeroImg = container.querySelector('img[src*="broken.png"]') as HTMLImageElement
+    const htmlImg = container.querySelector('img[src*="html-bilateral.png"]') as HTMLImageElement
+
+    Object.defineProperty(mdImg, 'naturalWidth', { value: 420, configurable: true })
+    Object.defineProperty(mdImg, 'naturalHeight', { value: 240, configurable: true })
+    mdImg.dispatchEvent(new Event('load'))
+    // Duplicate load event must not emit twice
+    mdImg.dispatchEvent(new Event('load'))
+
+    Object.defineProperty(zeroImg, 'naturalWidth', { value: 0, configurable: true })
+    Object.defineProperty(zeroImg, 'naturalHeight', { value: 0, configurable: true })
+    zeroImg.dispatchEvent(new Event('load'))
+
+    Object.defineProperty(htmlImg, 'naturalWidth', { value: 600, configurable: true })
+    Object.defineProperty(htmlImg, 'naturalHeight', { value: 300, configurable: true })
+    htmlImg.dispatchEvent(new Event('load'))
+
+    expect(decoded).toEqual([
+      {
+        sourceUrl: 'file:///tmp/pdf-doc/editor-only.png',
+        rawSrc: 'editor-only.png',
+        naturalWidth: 420,
+        naturalHeight: 240,
+        alt: '编辑器解码后即删除'
+      },
+      {
+        sourceUrl: 'file:///tmp/pdf-doc/html-bilateral.png',
+        rawSrc: 'html-bilateral.png?mucache=99',
+        naturalWidth: 600,
+        naturalHeight: 300,
+        alt: '双边声明图表',
+        width: '240',
+        height: '120'
+      }
+    ])
+  })
 })
