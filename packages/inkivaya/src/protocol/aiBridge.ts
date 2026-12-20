@@ -110,6 +110,7 @@ export interface AnchoredOutlineSection {
   readonly headingPath: readonly string[]
   readonly blockIndex: number
   readonly blockFingerprint: Sha256Digest
+  readonly headingFingerprint: Sha256Digest
   readonly sectionBlockRange: readonly [startBlock: number, endBlockExclusive: number]
 }
 
@@ -152,6 +153,7 @@ export interface ReadSectionResponse {
     readonly headingPath: readonly string[]
     readonly blockIndex: number
     readonly blockFingerprint: Sha256Digest
+    readonly headingFingerprint: Sha256Digest
     readonly startLine: number
     readonly endLine: number
     readonly content: string

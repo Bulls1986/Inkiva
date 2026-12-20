@@ -726,5 +726,400 @@ describe('M3-Stream A-1: pure TS protocol execution base (v1.1-freeze-final)', (
       expect(sOutline.count).toBe(1)
       expect(sOutline.getSnapshot()[0].content).toBe('NewTitle')
     })
+
+    it('B-1: completes get_outline/read_section -> headingFingerprint -> replace_section/insert_after_heading loop for ATX and Setext headings', () => {
+      const md = [
+        'Setext Head',
+        '===',
+        'Setext body',
+        '',
+        '## ATX Head',
+        'ATX body',
+        ''
+      ].join('\n')
+      const tree = PieceBTree.fromText(md)
+      const history = new TransactionHistory()
+
+      const outline = headless.getOutlineFromDocument({
+        path: 'docs/loop.md',
+        source: 'live-editor',
+        docRevision: tree.version,
+        tree
+      })
+      const setextSec = outline.sections[0]
+      const atxSec = outline.sections[1]
+
+      // headingFingerprint uses hdg:v1:<lvl> (incl. Setext underline) while blockFingerprint keeps blk:v1:heading
+      expect(setextSec.headingFingerprint).toBe(
+        headless.computeHeadingFingerprint(1, 'Setext Head\n===\n')
+      )
+      expect(setextSec.blockFingerprint).toBe(
+        headless.computeBlockFingerprint(BlockKind.Heading, 'Setext Head\n')
+      )
+      expect(setextSec.headingFingerprint).not.toBe(setextSec.blockFingerprint)
+
+      const readSetext = headless.readSectionFromDocument({
+        path: 'docs/loop.md',
+        headingPath: setextSec.headingPath,
+        source: 'live-editor',
+        docRevision: tree.version,
+        tree
+      })
+      expect(readSetext.section.headingFingerprint).toBe(setextSec.headingFingerprint)
+
+      const resSetext = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b1-setext-replace',
+          docPath: 'docs/loop.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: outline.docFingerprint,
+          op: {
+            kind: 'replace_section',
+            headingPath: setextSec.headingPath,
+            headingFingerprint: readSetext.section.headingFingerprint,
+            markdown: 'Updated Setext\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(resSetext.status).toBe('applied')
+      expect(tree.toText()).toBe('Setext Head\n===\nUpdated Setext\n## ATX Head\nATX body\n')
+
+      const outline2 = headless.getOutlineFromDocument({
+        path: 'docs/loop.md',
+        source: 'live-editor',
+        docRevision: tree.version,
+        tree
+      })
+      const atxSec2 = outline2.sections[1]
+      expect(atxSec2.headingFingerprint).toBe(atxSec.headingFingerprint)
+
+      const resAtx = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b1-atx-insert',
+          docPath: 'docs/loop.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: outline2.docFingerprint,
+          op: {
+            kind: 'insert_after_heading',
+            headingPath: atxSec2.headingPath,
+            headingFingerprint: atxSec2.headingFingerprint,
+            position: 'start',
+            markdown: 'Inserted ATX\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(resAtx.status).toBe('applied')
+      expect(tree.toText()).toBe('Setext Head\n===\nUpdated Setext\n## ATX Head\nInserted ATX\nATX body\n')
+    })
+
+    it('B-2: scopes resolveBlockAnchor strictly to anchor.headingPath (and preamble when empty) to prevent cross-section edits', () => {
+      const md = [
+        'Preamble dup',
+        '# Sec A',
+        'Shared line',
+        '# Sec B',
+        'Shared line',
+        ''
+      ].join('\n')
+      const tree = PieceBTree.fromText(md)
+      const history = new TransactionHistory()
+      const sharedFp = headless.computeBlockFingerprint(BlockKind.Paragraph, 'Shared line\n')
+      const preambleFp = headless.computeBlockFingerprint(BlockKind.Paragraph, 'Preamble dup\n')
+
+      // Targets Sec B uniquely even though Sec A has identical block text (and no prev/next hints)
+      const resB = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b2-sec-b',
+          docPath: 'docs/scope.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: headless.computeDocFingerprint(md),
+          op: {
+            kind: 'patch_block',
+            anchor: { headingPath: ['Sec B'], blockFingerprint: sharedFp },
+            markdown: 'Sec B updated\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(resB.status).toBe('applied')
+      expect(tree.toText()).toBe('Preamble dup\n# Sec A\nShared line\n# Sec B\nSec B updated\n')
+
+      // If Sec B no longer has 'Shared line', MUST NOT cross into Sec A even with stale blockIndexHint
+      const resMiss = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b2-no-cross',
+          docPath: 'docs/scope.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: headless.computeDocFingerprint(tree.toText()),
+          op: {
+            kind: 'patch_block',
+            anchor: { headingPath: ['Sec B'], blockIndexHint: 2, blockFingerprint: sharedFp },
+            markdown: 'WRONG SECTION\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(resMiss.status).toBe('rejected')
+      expect(resMiss.error?.code).toBe('CAS_ANCHOR_MISMATCH')
+      expect(tree.toText()).toContain('# Sec A\nShared line\n')
+
+      // Empty headingPath matches preamble only, never body blocks under headings
+      const resPreambleMiss = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b2-preamble-miss',
+          docPath: 'docs/scope.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: headless.computeDocFingerprint(tree.toText()),
+          op: {
+            kind: 'patch_block',
+            anchor: { headingPath: [], blockFingerprint: sharedFp },
+            markdown: 'SHOULD FAIL\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(resPreambleMiss.status).toBe('rejected')
+      expect(resPreambleMiss.error?.code).toBe('CAS_ANCHOR_MISMATCH')
+
+      const resPreambleHit = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b2-preamble-hit',
+          docPath: 'docs/scope.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: headless.computeDocFingerprint(tree.toText()),
+          op: {
+            kind: 'patch_block',
+            anchor: { headingPath: [], blockFingerprint: preambleFp },
+            markdown: 'Preamble updated\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(resPreambleHit.status).toBe('applied')
+      expect(tree.toText()).toBe('Preamble updated\n# Sec A\nShared line\n# Sec B\nSec B updated\n')
+    })
+
+    it('B-3: does not cache queued_for_ime in IdempotencyCache and drains to apply or IME_CAS_DRIFT stage', async() => {
+      // Case 1: IME suspend -> enqueue -> commit + deferredReflow -> drain actually writes to PieceBTree
+      const md = '# H\nTarget\n'
+      const tree = PieceBTree.fromText(md)
+      const history = new TransactionHistory()
+      const cache = new headless.IdempotencyCache()
+      const queue = new headless.ImePendingQueue<StructuredWriteEnvelope>()
+
+      queue.onCompositionStart()
+      queue.onReflowFreeze()
+
+      const env: StructuredWriteEnvelope = {
+        protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+        requestId: 'req-b3-drain-apply',
+        docPath: 'docs/ime.md',
+        actor: { kind: 'mcp-client', id: 'mcp:1' },
+        mode: 'apply',
+        baseDocRevision: 0,
+        baseDocFingerprint: headless.computeDocFingerprint(md),
+        op: {
+          kind: 'patch_block',
+          anchor: {
+            headingPath: ['H'],
+            blockFingerprint: headless.computeBlockFingerprint(BlockKind.Paragraph, 'Target\n')
+          },
+          markdown: 'Applied after IME\n'
+        }
+      }
+
+      const queuedRes = headless.executeStructuredWrite(env, {
+        tree,
+        history,
+        docRevision: tree.version,
+        idempotencyCache: cache,
+        imeQueue: queue
+      })
+      expect(queuedRes.status).toBe('queued_for_ime')
+      expect(cache.size).toBe(0)
+      expect(tree.toText()).toBe(md)
+
+      queue.onCommit()
+      queue.onDeferredReflow()
+      const drainResults = queue.drain((item) =>
+        headless.executeStructuredWrite(item, {
+          tree,
+          history,
+          docRevision: tree.version,
+          idempotencyCache: cache,
+          imeQueue: queue,
+          fromImeDrain: true
+        })
+      )
+      expect(drainResults).toHaveLength(1)
+      expect(drainResults[0].status).toBe('applied')
+      expect(tree.toText()).toBe('# H\nApplied after IME\n')
+      expect(cache.size).toBe(1)
+
+      // Replay after terminal applied state returns cached applied result idempotently
+      const replay = headless.executeStructuredWrite(env, {
+        tree,
+        history,
+        docRevision: tree.version,
+        idempotencyCache: cache,
+        imeQueue: queue
+      })
+      expect(replay.status).toBe('applied')
+
+      // Case 2: User edit changes doc during IME -> drain degrades apply to stage(IME_CAS_DRIFT)
+      const md2 = '# H\nAlpha\nBeta\n'
+      const tree2 = PieceBTree.fromText(md2)
+      const history2 = new TransactionHistory()
+      const cache2 = new headless.IdempotencyCache()
+      const queue2 = new headless.ImePendingQueue<StructuredWriteEnvelope>()
+
+      queue2.onCompositionStart()
+      queue2.onReflowFreeze()
+
+      const env2: StructuredWriteEnvelope = {
+        protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+        requestId: 'req-b3-drain-drift',
+        docPath: 'docs/ime2.md',
+        actor: { kind: 'mcp-client', id: 'mcp:1' },
+        mode: 'apply',
+        baseDocRevision: tree2.version,
+        baseDocFingerprint: headless.computeDocFingerprint(md2),
+        op: {
+          kind: 'patch_block',
+          anchor: {
+            headingPath: ['H'],
+            blockFingerprint: headless.computeBlockFingerprint(BlockKind.Paragraph, 'Beta\n')
+          },
+          markdown: 'Beta AI\n'
+        }
+      }
+
+      expect(
+        headless.executeStructuredWrite(env2, {
+          tree: tree2,
+          history: history2,
+          docRevision: tree2.version,
+          idempotencyCache: cache2,
+          imeQueue: queue2
+        }).status
+      ).toBe('queued_for_ime')
+
+      // Simulate user typing into Alpha during IME composition
+      history2.apply(
+        tree2,
+        { byteOffset: 4, deleteLength: 5, insertBytes: encoder.encode('Alpha!') },
+        { origin: 'user' }
+      )
+      queue2.onCommit()
+      queue2.onDeferredReflow()
+
+      const driftResults = queue2.drain((item) =>
+        headless.executeStructuredWrite(item, {
+          tree: tree2,
+          history: history2,
+          docRevision: tree2.version,
+          idempotencyCache: cache2,
+          imeQueue: queue2,
+          fromImeDrain: true,
+          onStage: () => ({ proposalId: 'prop-ime-drift' })
+        })
+      )
+      expect(driftResults).toHaveLength(1)
+      expect(driftResults[0]).toMatchObject({
+        status: 'staged',
+        rebased: true,
+        degradedFromApply: true,
+        degradedReason: 'IME_CAS_DRIFT',
+        proposalId: 'prop-ime-drift'
+      })
+      expect(tree2.toText()).toBe('# H\nAlpha!\nBeta\n')
+    })
+
+    it('B-4: prepends EOL on replace_section(preserveHeading: true) for trailing empty section without trailing newline', () => {
+      const md = '# Title'
+      const tree = PieceBTree.fromText(md)
+      const history = new TransactionHistory()
+      const outline = headless.getOutlineFromDocument({
+        path: 'docs/tail.md',
+        source: 'live-editor',
+        docRevision: tree.version,
+        tree
+      })
+
+      const res = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-b4-tail',
+          docPath: 'docs/tail.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: tree.version,
+          baseDocFingerprint: outline.docFingerprint,
+          op: {
+            kind: 'replace_section',
+            headingPath: ['Title'],
+            headingFingerprint: headless.computeHeadingFingerprint(1, '# Title'),
+            preserveHeading: true,
+            markdown: 'Body\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(res.status).toBe('applied')
+      expect(tree.toText()).toBe('# Title\nBody\n')
+    })
+
+    it('N-1: prioritizes CAS_DOC_MISMATCH over ANCHOR_AMBIGUOUS in apply mode when doc revision/fingerprint changed', () => {
+      const md = '# H\ndup\ndup\n'
+      const tree = PieceBTree.fromText(md)
+      const history = new TransactionHistory()
+      const baseFp = headless.computeDocFingerprint(md)
+
+      history.apply(tree, { byteOffset: 0, deleteLength: 0, insertBytes: encoder.encode(' ') })
+      history.undo(tree) // rev drifts to 2 while dup remains ambiguous
+
+      const res = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-n1-cas-priority',
+          docPath: 'docs/n1.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: 0,
+          baseDocFingerprint: baseFp,
+          op: {
+            kind: 'patch_block',
+            anchor: {
+              headingPath: ['H'],
+              blockFingerprint: headless.computeBlockFingerprint(BlockKind.Paragraph, 'dup\n')
+            },
+            markdown: 'fixed\n'
+          }
+        },
+        { tree, history, docRevision: tree.version }
+      )
+      expect(res.status).toBe('rejected')
+      expect(res.error?.code).toBe('CAS_DOC_MISMATCH')
+    })
   })
 })

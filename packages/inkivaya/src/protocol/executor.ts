@@ -329,9 +329,29 @@ export type AnchorResolution =
 export function resolveBlockAnchor(
   index: BlockIndexTree,
   tree: PieceBTree,
-  anchor: BlockAnchor
+  anchor: BlockAnchor,
+  docVersion = tree.version
 ): AnchorResolution {
   const count = index.count
+  const sections = buildAnchoredSections(index, tree, docVersion)
+  let scanStart = 0
+  let scanEnd = count
+
+  if (anchor.headingPath.length > 0) {
+    const resolved = resolveHeadingSection(sections, { headingPath: anchor.headingPath })
+    if (!resolved.ok) {
+      return {
+        ok: false,
+        code: resolved.reason === 'AMBIGUOUS' ? 'ANCHOR_AMBIGUOUS' : 'CAS_ANCHOR_MISMATCH',
+        message: `Anchor headingPath ${resolved.reason.toLowerCase()}: ${anchor.headingPath.join(' > ')}`
+      }
+    }
+    ;[scanStart, scanEnd] = resolved.section.sectionBlockRange
+  } else if (sections.length > 0) {
+    // Empty headingPath scopes matching strictly to the preamble before the first heading
+    scanEnd = sections[0].blockIndex
+  }
+
   const matchesNeighbor = (bi: number): boolean => {
     if (anchor.prevBlockFingerprint !== undefined) {
       if (bi === 0) return false
@@ -348,11 +368,11 @@ export function resolveBlockAnchor(
     return true
   }
 
-  // Fast path via blockIndexHint when uniquely verified
+  // Fast path via blockIndexHint when inside the scoped range and uniquely verified
   if (
     anchor.blockIndexHint !== undefined &&
-    anchor.blockIndexHint >= 0 &&
-    anchor.blockIndexHint < count
+    anchor.blockIndexHint >= scanStart &&
+    anchor.blockIndexHint < scanEnd
   ) {
     const hi = anchor.blockIndexHint
     const blk = index.getBlock(hi)
@@ -363,7 +383,7 @@ export function resolveBlockAnchor(
   }
 
   const hits: number[] = []
-  for (let i = 0; i < count; i++) {
+  for (let i = scanStart; i < scanEnd; i++) {
     const blk = index.getBlock(i)
     const fp = computeBlockFingerprint(blk.kind, readBlockText(index, tree, i))
     if (fp === anchor.blockFingerprint && matchesNeighbor(i)) {
@@ -449,7 +469,9 @@ export function compileWriteOpToPatches(
         ? index.getBlock(endBlock).byteStart
         : tree.byteLength
 
-      const insertText = endBlock < blockCount ? ensureTrailingEol(formatted, eol) : formatted
+      const prefix = preserveHeading && startBlock >= blockCount && rawDoc.length > 0 && !/\r?\n$/.test(rawDoc) ? eol : ''
+      const bodyText = endBlock < blockCount ? ensureTrailingEol(formatted, eol) : formatted
+      const insertText = formatted.length > 0 ? prefix + bodyText : bodyText
       return {
         ok: true,
         patches: [{ byteOffset: byteStart, deleteLength: Math.max(0, byteEnd - byteStart), insertBytes: sharedTextEncoder.encode(insertText) }],
@@ -514,7 +536,7 @@ export function compileWriteOpToPatches(
       message: 'Missing required block anchor'
     }
   }
-  const anchorRes = resolveBlockAnchor(index, tree, op.anchor)
+  const anchorRes = resolveBlockAnchor(index, tree, op.anchor, docVersion)
   if (!anchorRes.ok) {
     return anchorRes
   }
@@ -574,6 +596,7 @@ export interface ExecuteStructuredWriteContext {
   readonly isActiveTyping?: boolean
   readonly idempotencyCache?: IdempotencyCache
   readonly imeQueue?: ImePendingQueue<StructuredWriteEnvelope>
+  readonly fromImeDrain?: boolean
   readonly timestampMs?: number
   readonly onStage?: (meta: {
     readonly envelope: StructuredWriteEnvelope
@@ -678,16 +701,21 @@ export function executeStructuredWrite(
   })
 
   if (!cas.ok) {
+    if (
+      ctx.fromImeDrain &&
+      envelope.mode === 'apply' &&
+      cas.code === 'CAS_DOC_MISMATCH' &&
+      compiled.ok
+    ) {
+      return stage(true, true, 'IME_CAS_DRIFT')
+    }
+    if (cas.code === 'CAS_DOC_MISMATCH') {
+      return finalize(reject(cas.code, cas.message, 'REFETCH_OUTLINE'))
+    }
     if (!compiled.ok && compiled.code === 'ANCHOR_AMBIGUOUS') {
       return finalize(reject(compiled.code, compiled.message, 'REFETCH_OUTLINE'))
     }
-    return finalize(
-      reject(
-        cas.code,
-        cas.message,
-        cas.code === 'CAS_DOC_MISMATCH' ? 'REFETCH_OUTLINE' : undefined
-      )
-    )
+    return finalize(reject(cas.code, cas.message))
   }
 
   if (!compiled.ok) {
@@ -715,13 +743,14 @@ export function executeStructuredWrite(
     if (enq.status === 'degrade_stage') {
       return stage(false, true, enq.degradedReason)
     }
-    return finalize({
+    // queued_for_ime is non-terminal: never record in IdempotencyCache before drain settles
+    return {
       requestId: envelope.requestId,
       status: 'queued_for_ime',
       docPath: envelope.docPath,
       docRevision: ctx.docRevision,
       docFingerprint: liveFp
-    })
+    }
   }
 
   const undoGroupId = envelope.undoGroup?.groupId ?? `ai:${envelope.requestId}`

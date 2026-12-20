@@ -23,7 +23,8 @@ import {
 import {
   blockKindToName,
   computeBlockFingerprint,
-  computeDocFingerprint
+  computeDocFingerprint,
+  computeHeadingFingerprint
 } from './sha256'
 
 export interface HeadingRawSpan {
@@ -185,6 +186,8 @@ export function buildAnchoredSections(
     const startBlock = entry.blockIndex
     const startBlk = index.getBlock(startBlock)
     const headRaw = sharedTextDecoder.decode(tree.readSlice(startBlk.byteStart, startBlk.byteEnd))
+    const headingSpan = getHeadingRawSpan(index, tree, startBlock)
+    const headingRaw = sharedTextDecoder.decode(tree.readSlice(headingSpan.byteStart, headingSpan.byteEnd))
     const sectionEndByte = endBlockExclusive < blockCount
       ? index.getBlock(endBlockExclusive).byteStart
       : totalBytes
@@ -218,6 +221,7 @@ export function buildAnchoredSections(
       headingPath,
       blockIndex: startBlock,
       blockFingerprint: computeBlockFingerprint(BlockKind.Heading, headRaw),
+      headingFingerprint: computeHeadingFingerprint(level, headingRaw),
       sectionBlockRange: [startBlock, endBlockExclusive]
     })
   }
@@ -383,6 +387,7 @@ export function readSectionFromDocument(
       headingPath: section.headingPath,
       blockIndex: section.blockIndex,
       blockFingerprint: section.blockFingerprint,
+      headingFingerprint: section.headingFingerprint,
       startLine: section.startLine,
       endLine,
       content,
