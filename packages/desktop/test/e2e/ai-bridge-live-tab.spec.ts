@@ -431,8 +431,9 @@ test.describe('AI Bridge Live Tab E2E smoke (Inkivaya)', () => {
       expect(JSON.stringify(beforeAcceptHuman)).toContain('+HUMAN')
       expect(JSON.stringify(beforeAcceptAi)).not.toContain('AI updated line.')
 
-      // Wait for active-typing guard (1500ms) to clear, then accept via controlled human-ui IPC.
-      await page.waitForTimeout(1_650)
+      // M4 Task #8: Trusted human-ui explicit Accept MUST succeed immediately without waiting
+      // for the 1500ms active-typing window to expire, while external AI apply stayed guarded above.
+      const acceptStartMs = Date.now()
       const accepted = await page.evaluate(
         async(payload: {
           requestId: string
@@ -460,6 +461,7 @@ test.describe('AI Bridge Live Tab E2E smoke (Inkivaya)', () => {
         }
       )
       expect(accepted.status).toBe('applied')
+      expect(acceptStartMs - tAfterType).toBeLessThan(1_500)
 
       const readBoth = async(): Promise<{ human: string; ai: string }> => {
         const [h, a] = await Promise.all([

@@ -1,5 +1,6 @@
 import { type PieceBTree } from '../buffer/pieceTree'
 import { type DocSelectionRange } from '../selection/selectionMapper'
+import { StepMap } from './stepMap'
 
 export interface BytePatch {
   readonly byteOffset: number
@@ -14,6 +15,13 @@ export interface AffectedByteRange {
 }
 
 export type TransactionOrigin = 'user' | 'ai-bridge' | 'plugin'
+
+export interface UndoMetadata {
+  readonly origin: TransactionOrigin
+  readonly undoGroupId?: string
+  readonly undoLabel?: string
+  readonly isolated: boolean
+}
 
 export interface TransactionRecordOptions {
   /** Default 600ms; consecutive adjacent inserts/deletes inside the window coalesce into 1 Undo step */
@@ -32,6 +40,7 @@ export interface TransactionRecordOptions {
 export interface TransactionResult {
   readonly forward: readonly BytePatch[]
   readonly inverse: readonly BytePatch[]
+  readonly stepMap: StepMap
   readonly versionBefore: number
   readonly versionAfter: number
   readonly affectedRange: AffectedByteRange
@@ -117,6 +126,17 @@ export class TransactionHistory {
 
   get redoCount(): number {
     return this.redoStack.length
+  }
+
+  peekLastUndoMetadata(): UndoMetadata | null {
+    if (this.undoStack.length === 0) return null
+    const top = this.undoStack[this.undoStack.length - 1]
+    return {
+      origin: top.origin,
+      ...(top.undoGroupId !== undefined ? { undoGroupId: top.undoGroupId } : {}),
+      ...(top.undoLabel !== undefined ? { undoLabel: top.undoLabel } : {}),
+      isolated: top.isolated
+    }
   }
 
   apply(
@@ -255,6 +275,7 @@ export class TransactionHistory {
     return {
       forward: list,
       inverse,
+      stepMap: StepMap.fromPatches(list),
       versionBefore,
       versionAfter,
       affectedRange,
@@ -281,6 +302,7 @@ export class TransactionHistory {
     return {
       forward: entry.inverse,
       inverse: entry.forward,
+      stepMap: StepMap.fromPatches(entry.inverse),
       versionBefore,
       versionAfter: tree.version,
       affectedRange: computeAffectedRange(entry.inverse),
@@ -310,6 +332,7 @@ export class TransactionHistory {
     return {
       forward: entry.forward,
       inverse: entry.inverse,
+      stepMap: StepMap.fromPatches(entry.forward),
       versionBefore,
       versionAfter: tree.version,
       affectedRange: computeAffectedRange(entry.forward),

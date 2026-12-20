@@ -7,12 +7,21 @@ export { captureSnapshot } from './core/snapshot/handoff'
 export {
   TransactionHistory,
   type TransactionOrigin,
+  type UndoMetadata,
   type BytePatch,
   type AffectedByteRange,
   type TransactionRecordOptions,
   type TransactionResult,
   type TransactionHistoryOptions
 } from './core/history/transaction'
+export {
+  StepMap,
+  StepMapping,
+  type StepMapRange,
+  type StepMapResult,
+  type MappedSpan,
+  type StepMapPatchLike
+} from './core/history/stepMap'
 export { FenwickTree, type FenwickHeightSnapshot } from './core/layout/fenwick'
 export {
   BlockIndexTree,

@@ -47,6 +47,7 @@ function createFakeHost(initialMarkdown: string, overrides?: {
   let markdown = initialMarkdown
   let version = 3
   const replaceCalls: string[] = []
+  const replaceMetaCalls: Array<{ markdown: string; options?: unknown }> = []
   const state = {
     imeBusy: overrides?.imeBusy ?? false,
     selectionBlockRange: overrides?.selectionBlockRange ?? null,
@@ -77,8 +78,9 @@ function createFakeHost(initialMarkdown: string, overrides?: {
       markdown = next
       version++
     },
-    replaceContent: (next: string) => {
+    replaceContent: (next: string, options?: unknown) => {
       replaceCalls.push(next)
+      replaceMetaCalls.push({ markdown: next, options })
       markdown = next
       version++
     },
@@ -101,6 +103,7 @@ function createFakeHost(initialMarkdown: string, overrides?: {
     host,
     state,
     replaceCalls,
+    replaceMetaCalls,
     getMarkdown: () => markdown,
     getVersion: () => version
   }
@@ -459,6 +462,68 @@ describe('M3-Stream B-3a: LiveTabBridgeConsumer (mt::ai-bridge-request -> respon
     expect(drained[0].degradedReason).toBe('IME_CAS_DRIFT')
     expect(drained[0].proposalId).toBeTruthy()
     expect(staged).toContain(drained[0].proposalId ?? '')
+
+    consumer.dispose()
+  })
+
+  it('M4 Task #7 & #8: forwards ai-bridge undo metadata on replaceContent and exempts human-ui Accept from ACTIVE_TYPING_WINDOW', async() => {
+    const t = createFakeTransport()
+    const nowMs = 10_000
+    const h = createFakeHost(INITIAL_MD, { lastUserInputAt: 9_800, selectionBlockRange: null })
+    const consumer = createLiveTabBridgeConsumer({
+      transport: t.transport,
+      getActiveDocPath: () => DOC_PATH,
+      getHost: () => h.host,
+      slotManager: new AiStreamSlotManager(),
+      now: () => nowMs
+    })
+
+    const fp = computeDocFingerprint(INITIAL_MD)
+    const p1Fp = computeBlockFingerprint('paragraph', 'Paragraph one.')
+    const makeEnv = (requestId: string, actor: StructuredWriteEnvelope['actor']): StructuredWriteEnvelope => ({
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId,
+      docPath: 'notes.md',
+      actor,
+      mode: 'apply',
+      baseDocRevision: h.getVersion(),
+      baseDocFingerprint: fp,
+      undoGroup: { groupId: `grp:${requestId}`, label: 'AI Test Edit' },
+      op: {
+        kind: 'patch_block',
+        anchor: { headingPath: ['Intro'], blockIndexHint: 1, blockFingerprint: p1Fp },
+        markdown: 'Paragraph one accepted.'
+      }
+    })
+
+    // External mcp-client MUST still be degraded inside the 1500ms active typing window
+    t.emit({
+      requestId: 'req-ext-typing',
+      method: 'executeWrite',
+      fileReal: DOC_PATH,
+      params: makeEnv('w-ext-typing', { kind: 'mcp-client', id: 'agent-1' })
+    })
+    await flushAsync()
+    expect((t.responses.at(-1)?.result as { status: string; degradedReason?: string }).status).toBe('staged')
+    expect((t.responses.at(-1)?.result as { degradedReason?: string }).degradedReason).toBe('ACTIVE_TYPING_WINDOW')
+    expect(h.replaceCalls).toHaveLength(0)
+
+    // Trusted human-ui explicit Accept MUST bypass ACTIVE_TYPING_WINDOW and pass undo metadata
+    t.emit({
+      requestId: 'req-human-accept',
+      method: 'executeWrite',
+      fileReal: DOC_PATH,
+      params: makeEnv('w-human-accept', { kind: 'human-ui', id: 'desktop-ui:1' })
+    })
+    await flushAsync()
+    expect((t.responses.at(-1)?.result as { status: string }).status).toBe('applied')
+    expect(h.replaceMetaCalls).toHaveLength(1)
+    expect(h.replaceMetaCalls[0]?.options).toEqual({
+      isolate: true,
+      origin: 'ai-bridge',
+      undoGroupId: 'grp:w-human-accept',
+      undoLabel: 'AI Test Edit'
+    })
 
     consumer.dispose()
   })

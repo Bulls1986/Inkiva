@@ -4,6 +4,7 @@ import {
   AI_BRIDGE_MAX_PAYLOAD_BYTES,
   AI_STREAM_HIGHLIGHT_NAMESPACE,
   InkivayaEditor,
+  StepMap,
   type DomElementLike,
   type DomFactoryLike,
   type DomTextLike
@@ -179,5 +180,37 @@ describe('M3-Stream B-1: aiBridgePlugin & InkivayaHostAdapter AI query APIs', ()
     expect(adapter.getLastUserInputAt()).toBeGreaterThanOrEqual(before)
 
     adapter.destroy()
+  })
+
+  it('M4 Task #6: remaps staged highlight block indices on non-overlapping StepMap edits and drops overlapped ones', () => {
+    const dom = createSimpleDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, '# Title\n\nP1\n\nP2\n\nP3\n', { factory: dom, viewportHeight: 600 })
+
+    const rootCtx = new Context()
+    const service = new InkivayaPluginService(rootCtx, { host: editor })
+    let bridge: ReturnType<typeof installAiBridgePlugin> | null = null
+    const fork = rootCtx.plugin((callerCtx: Context) => {
+      bridge = installAiBridgePlugin(callerCtx, service)
+    })
+
+    expect(bridge).not.toBeNull()
+    if (!bridge) return
+    const activeBridge: ReturnType<typeof installAiBridgePlugin> = bridge
+    activeBridge.setStagedRanges('prop-a', [{ blockIndex: 4, utf16Start: 0, utf16End: 2 }])
+    activeBridge.setStagedRanges('prop-b', [{ blockIndex: 1, utf16Start: 0, utf16End: 2 }])
+
+    // Insert 2 blocks at block index 0 -> prop-a shifts 4 -> 6, prop-b shifts 1 -> 3
+    activeBridge.remapStagedRanges(StepMap.fromRange(0, 0, 2))
+    expect(activeBridge.getStagedRangeCount()).toBe(2)
+
+    // Delete block 3 (prop-b) -> prop-b dropped, prop-a shifts 6 -> 5
+    const dropped = activeBridge.remapStagedRanges(StepMap.fromRange(3, 1, 0))
+    expect(dropped).toEqual(['prop-b'])
+    expect(activeBridge.getStagedRangeCount()).toBe(1)
+
+    fork.dispose()
+    editor.destroy()
   })
 })

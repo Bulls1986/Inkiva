@@ -409,6 +409,43 @@ describe('InkivayaHostAdapter delegates to real InkivayaEditor (M0-Wire-1)', () 
     expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Light Doc\n')
     expect(() => adapter.destroy()).not.toThrow()
   })
+
+  it('M4 Task #7: forwards undo metadata in replaceContent() and syncs editor.setReadOnly() on mount/setOptions', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+
+    try {
+      adapter.mount(container, '# Heading\n\nOriginal\n', { readOnly: true })
+      const editor = adapter.getInkivayaEditor()
+      expect(editor).not.toBeNull()
+      if (!editor) return
+      expect(editor.isReadOnly()).toBe(true)
+
+      adapter.setOptions({ readOnly: false })
+      expect(editor.isReadOnly()).toBe(false)
+
+      adapter.replaceContent('# Heading\n\nAI Updated\n', {
+        isolate: true,
+        origin: 'ai-bridge',
+        undoGroupId: 'ai:test-1',
+        undoLabel: 'AI: patch_block'
+      })
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Heading\n\nAI Updated\n')
+      expect(editor.getLastUndoMetadata()).toEqual({
+        origin: 'ai-bridge',
+        undoGroupId: 'ai:test-1',
+        undoLabel: 'AI: patch_block',
+        isolated: true
+      })
+
+      adapter.setOptions({ readOnly: true })
+      expect(editor.isReadOnly()).toBe(true)
+    } finally {
+      adapter.destroy()
+      container.remove()
+    }
+  })
 })
 
 describe('editor host wiring contract', () => {
