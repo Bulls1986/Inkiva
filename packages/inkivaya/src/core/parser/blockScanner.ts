@@ -252,7 +252,8 @@ function detectHtmlBlockStart(buf: Uint8Array, pos: number, end: number): number
   if (!isClosing && HTML_TYPE1_SET.has(tag) && boundaryOk) return 1
   if (HTML_TYPE6_SET.has(tag) && boundaryOk) return 6
 
-  // Type 7: complete single-line open/close tag
+  // Type 7: complete single-line open/close tag (except lone <img> which lowers as a paragraph)
+  if (!isClosing && tag === 'img' && boundaryOk) return 0
   if (afterName < end) {
     let k = end - 1
     while (k > nameStart && (buf[k] === 0x20 || buf[k] === 0x09)) k--

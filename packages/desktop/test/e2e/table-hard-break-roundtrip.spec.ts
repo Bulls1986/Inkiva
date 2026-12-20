@@ -18,7 +18,18 @@ const TABLE = [
   ''
 ].join('\n')
 
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  page.evaluate(
+    () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  )
+
 const placeCaretAtEndOfFirstTableCell = async(page: Page): Promise<void> => {
+  if (await isInkivayaKernel(page)) {
+    const cell = page.locator('.editor-component .mu-table-cell-content').first()
+    await cell.click()
+    await page.keyboard.press('End')
+    return
+  }
   const committed = await page.evaluate(() => {
     const target = document.querySelector('.editor-component .mu-table-cell-content')
     if (!(target instanceof HTMLElement)) return false
@@ -43,10 +54,50 @@ const readFirstTableCellText = async(page: Page): Promise<string> =>
     const block = (target as unknown as Record<string, unknown>).__MUYA_BLOCK__ as
       | { text?: string }
       | undefined
-    return typeof block?.text === 'string' ? block.text : ''
+    if (typeof block?.text === 'string') return block.text
+
+    let out = ''
+    const walk = (node: Node): void => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        out += node.textContent ?? ''
+        return
+      }
+      if (node instanceof HTMLElement) {
+        if (node.classList.contains('mu-hide') && node.classList.contains('mu-output-remove')) {
+          return
+        }
+        if (node.tagName === 'BR') {
+          out += '<br>'
+          return
+        }
+        for (const child of node.childNodes) walk(child)
+      }
+    }
+    walk(target)
+    return out
   })
 
 const expectFirstTableCellCaret = async(page: Page, logicalOffset: number): Promise<void> => {
+  if (await isInkivayaKernel(page)) {
+    // Inkivaya owns logical caret inside the EditContext window for the active
+    // table row (`| <cell> |`); verify EditContext selection sits inside the
+    // first cell (after leading `| `).
+    const state = await page.evaluate(() => {
+      const ec = (document.querySelector('.editor-component') as unknown as {
+        editContext?: { text: string; selectionStart: number; selectionEnd: number }
+      } | null)?.editContext
+      if (!ec) return null
+      return {
+        text: ec.text,
+        start: ec.selectionStart,
+        end: ec.selectionEnd
+      }
+    })
+    expect(state).not.toBeNull()
+    expect(state!.start).toBe(state!.end)
+    expect(state!.start).toBe(2 + logicalOffset)
+    return
+  }
   const state = await page.evaluate(() => {
     const target = document.querySelector('.editor-component .mu-table-cell-content')
     if (!(target instanceof HTMLElement)) return null

@@ -7619,7 +7619,8 @@ onMounted(() => {
         ((host as { getInkivayaEditor?: () => unknown }).getInkivayaEditor?.() ??
           null) as InkivayaTableEngine | null,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
-      confirmTableOverwrite: requestTablePasteOverwrite
+      confirmTableOverwrite: requestTablePasteOverwrite,
+      confirmTableResize: requestTableResizeConfirm
     })
     setPdfPreviewContentProvider(handleExportPreviewRequest)
     import('@/components/exportSettings/htmlInspect').then(

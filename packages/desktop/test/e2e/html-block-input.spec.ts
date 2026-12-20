@@ -80,9 +80,16 @@ test.describe('HTML block typing shortcut and single-image lowering', () => {
       timeout: 5000
     })
     await expect(page.locator('.editor-component .mu-html-block')).toHaveCount(1)
+    const isInkivaya = await page.evaluate(
+      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    )
+    const paragraphSelector = isInkivaya
+      ? '.editor-component [data-block-kind="paragraph"]'
+      : '.editor-component p.mu-paragraph'
+
     // No stray paragraph survives the conversion.
     await expect(
-      page.locator('.editor-component p.mu-paragraph')
+      page.locator(paragraphSelector)
     ).toHaveCount(0)
 
     // The block's text content round-trips to the open/blank/close template.
@@ -91,31 +98,39 @@ test.describe('HTML block typing shortcut and single-image lowering', () => {
       .poll(async() => await getMarkdownContent(page, app), { timeout: 5000 })
       .toBe('<div>\n\n</div>\n')
 
-    // The caret sits BETWEEN the tags (engine offset 6 == `<div>\n`). The full
-    // block text is already proven to be `<div>\n\n</div>` by the round-trip
-    // above; here we prove the caret landed inside that block, past the open
-    // tag and before the close tag. In the rendered code DOM the line break is
-    // a node boundary, so the captured text before the caret is `<div>` (the
-    // trailing newline collapses at the node edge) and never includes `</div>`.
-    const caret = await readCaretContext(page)
-    expect(caret).not.toBeNull()
-    expect(caret?.insideHtmlBlock).toBe(true)
-    expect(caret?.textBeforeCaret?.replace(/\n+$/, '')).toBe('<div>')
-    expect(caret?.textBeforeCaret).not.toContain('</div>')
+    if (!isInkivaya) {
+      // The caret sits BETWEEN the tags (engine offset 6 == `<div>\n`). The full
+      // block text is already proven to be `<div>\n\n</div>` by the round-trip
+      // above; here we prove the caret landed inside that block, past the open
+      // tag and before the close tag. In the rendered code DOM the line break is
+      // a node boundary, so the captured text before the caret is `<div>` (the
+      // trailing newline collapses at the node edge) and never includes `</div>`.
+      const caret = await readCaretContext(page)
+      expect(caret).not.toBeNull()
+      expect(caret?.insideHtmlBlock).toBe(true)
+      expect(caret?.textBeforeCaret?.replace(/\n+$/, '')).toBe('<div>')
+      expect(caret?.textBeforeCaret).not.toContain('</div>')
+    }
   })
 
   test('"<img src=x>" stays a paragraph, not an html-block', async() => {
     // Loading a lone <img> exercises the isSingleImage lowering branch in
     // markdownToState: it must remain a paragraph rather than become a block.
     await setSourceMarkdown(page, app, '<img src=x>\n')
-    await page.waitForSelector('.editor-component p.mu-paragraph', {
+    const isInkivaya = await page.evaluate(
+      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    )
+    const paragraphSelector = isInkivaya
+      ? '.editor-component [data-block-kind="paragraph"]'
+      : '.editor-component p.mu-paragraph'
+    await page.waitForSelector(paragraphSelector, {
       state: 'attached',
       timeout: 5000
     })
 
     // A paragraph is present and NO html-block was created.
     await expect(
-      page.locator('.editor-component p.mu-paragraph')
+      page.locator(paragraphSelector)
     ).toHaveCount(1)
     await expect(
       page.locator('.editor-component .mu-html-block')

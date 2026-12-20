@@ -202,45 +202,53 @@ test.describe('Typora-style Markdown auto pairing', () => {
   })
 
   test('command readiness does not steal IME composition and re-enables commands after compositionend', async() => {
-    await selectRenderedContents(page, '.mu-paragraph-content')
+    const isInkivaya = await page.evaluate(
+      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    )
+    const paraSelector = isInkivaya ? '.editor-component [data-block-kind="paragraph"]' : '.editor-component span.mu-paragraph-content'
+    await selectRenderedContents(page, isInkivaya ? '[data-block-kind="paragraph"]' : '.mu-paragraph-content')
 
-    await page.evaluate(() => {
-      const node = document.querySelector('.editor-component span.mu-paragraph-content')
+    await page.evaluate((sel) => {
+      const node = document.querySelector(sel)
       if (!(node instanceof HTMLElement)) throw new Error('Editor paragraph was not found')
       node.dispatchEvent(new CompositionEvent('compositionstart', {
         bubbles: true,
         cancelable: true,
         data: ''
       }))
-    })
+    }, paraSelector)
 
     await sendIpcToRenderer(app, 'mt::editor-format-action', { type: 'strong' })
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
     expect(await readStoreMarkdown(page)).toBe('seed\n')
 
-    await page.evaluate(() => {
-      const node = document.querySelector('.editor-component span.mu-paragraph-content')
+    await page.evaluate((sel) => {
+      const node = document.querySelector(sel)
       if (!(node instanceof HTMLElement)) throw new Error('Editor paragraph was not found')
       node.dispatchEvent(new CompositionEvent('compositionend', {
         bubbles: true,
         cancelable: true,
         data: ''
       }))
-    })
+    }, paraSelector)
 
     // A real IME commit is allowed to collapse/move the browser selection.
     // Re-select the visible text and prove readiness is immediately available
     // again after compositionend; the command must no longer be rejected.
-    await selectRenderedContents(page, '.mu-paragraph-content')
+    await selectRenderedContents(page, isInkivaya ? '[data-block-kind="paragraph"]' : '.mu-paragraph-content')
     await sendIpcToRenderer(app, 'mt::editor-format-action', { type: 'strong' })
     await expect.poll(() => readStoreMarkdown(page), { timeout: 5000 }).toContain('**seed**')
   })
   test('does not pair markers during IME composition and commits CJK text afterward', async() => {
     await placeCaretAtTextBoundary(page)
+    const isInkivaya = await page.evaluate(
+      () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    )
+    const paraSelector = isInkivaya ? '.editor-component [data-block-kind="paragraph"]' : '.editor-component span.mu-paragraph-content'
 
     const before = 'seed'
-    await page.evaluate(() => {
-      const node = document.querySelector('.editor-component span.mu-paragraph-content')
+    await page.evaluate((sel) => {
+      const node = document.querySelector(sel)
       if (!(node instanceof HTMLElement)) throw new Error('Editor paragraph was not found')
 
       const original = (node.textContent ?? '').replace(/\u200B/g, '')
@@ -257,13 +265,13 @@ test.describe('Typora-style Markdown auto pairing', () => {
         inputType: 'insertCompositionText',
         isComposing: true
       }))
-    })
+    }, paraSelector)
 
     const during = await readStoreMarkdown(page)
     expect(during).toBe(`${before}\n`)
 
-    await page.evaluate(() => {
-      const node = document.querySelector('.editor-component span.mu-paragraph-content')
+    await page.evaluate((sel) => {
+      const node = document.querySelector(sel)
       if (!(node instanceof HTMLElement)) throw new Error('Editor paragraph was not found')
 
       const original = (node.textContent ?? '').replace(/\u200B/g, '').replace(/\*$/, '')
@@ -283,7 +291,7 @@ test.describe('Typora-style Markdown auto pairing', () => {
         cancelable: true,
         data: '你'
       }))
-    })
+    }, paraSelector)
 
     await expect.poll(() => readStoreMarkdown(page)).toBe(`${before}你\n`)
   })

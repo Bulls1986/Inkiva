@@ -143,6 +143,7 @@ export interface EditorViewOptions {
 
 export interface EditorKeyDownEventLike {
   readonly key: string
+  readonly code?: string
   readonly metaKey?: boolean
   readonly ctrlKey?: boolean
   readonly shiftKey?: boolean
@@ -546,6 +547,8 @@ function appendTextWithSafeLinks(
     const a = factory.createElement('a')
     a.setAttribute('class', 'mu-link')
     a.setAttribute('href', safeHref)
+    a.setAttribute('data-logical-start', String(openB + 1))
+    a.setAttribute('data-logical-end', String(closeB))
     a.appendChild(factory.createTextNode(label))
     target.appendChild(a)
     rendered = true
@@ -954,6 +957,7 @@ function clearStructuredBlockAttributes(el: DomElementLike): void {
     el.removeAttribute('data-footnote-id')
   }
   updateClassToken(el, 'mu-html-block', false)
+  updateClassToken(el, 'mu-block-quote', false)
   updateClassToken(el, 'mu-footnote', false)
   updateClassToken(el, 'mu-alert', false)
   updateClassToken(el, 'mu-callout', false)
@@ -1107,16 +1111,26 @@ function resolveDomPointToDocPosition(
   let cur: (Partial<DomElementLike> & { parentElement?: unknown; parentNode?: unknown }) | null =
     node as Partial<DomElementLike> & { parentElement?: unknown; parentNode?: unknown }
   let blockEl: DomElementLike | null = null
+  let linkEl: DomElementLike | null = null
   let insideContainer = false
   while (cur) {
     if (cur === container) {
       insideContainer = true
       break
     }
-    if (!blockEl && typeof cur.getAttribute === 'function') {
-      const attr = cur.getAttribute('data-block-index')
-      if (attr !== null) {
-        blockEl = cur as DomElementLike
+    if (typeof cur.getAttribute === 'function') {
+      const cls = (cur.getAttribute('class') ?? '').split(/\s+/)
+      if (cls.includes('mu-table-cell-content') || cls.includes('mu-table-cell')) {
+        return null
+      }
+      if (!linkEl && cur.getAttribute('data-logical-start') !== null) {
+        linkEl = cur as DomElementLike
+      }
+      if (!blockEl) {
+        const attr = cur.getAttribute('data-block-index')
+        if (attr !== null) {
+          blockEl = cur as DomElementLike
+        }
       }
     }
     cur = (cur.parentElement ?? cur.parentNode ?? null) as
@@ -1129,6 +1143,7 @@ function resolveDomPointToDocPosition(
   const blockIndex = Number.parseInt(idxAttr, 10)
   if (!Number.isInteger(blockIndex) || blockIndex < 0) return null
 
+  const walkRoot = linkEl ?? blockEl
   let utf16Offset = 0
   let found = false
   const walk = (el: DomElementLike): void => {
@@ -1163,8 +1178,14 @@ function resolveDomPointToDocPosition(
       }
     }
   }
-  walk(blockEl)
+  walk(walkRoot)
   if (!found) return null
+  if (linkEl) {
+    const linkStart = Number.parseInt(linkEl.getAttribute('data-logical-start') ?? '', 10)
+    if (Number.isInteger(linkStart) && linkStart >= 0) {
+      return { blockIndex, utf16Offset: linkStart + utf16Offset }
+    }
+  }
   const contentOffsetAttr = blockEl.getAttribute('data-content-offset')
   if (contentOffsetAttr !== null) {
     const baseOff = Number.parseInt(contentOffsetAttr, 10)
@@ -1192,6 +1213,26 @@ function findDomBoundaryInElement(
         }
         remaining -= child.length
       } else {
+        const lsAttr = child.getAttribute?.('data-logical-start')
+        const leAttr = child.getAttribute?.('data-logical-end')
+        if (lsAttr != null && leAttr != null) {
+          const ls = Number.parseInt(lsAttr, 10)
+          const le = Number.parseInt(leAttr, 10)
+          const firstChild = child.firstChild
+          if (
+            Number.isInteger(ls) &&
+            Number.isInteger(le) &&
+            utf16Offset >= ls &&
+            utf16Offset <= le &&
+            firstChild &&
+            'replaceData' in firstChild
+          ) {
+            return {
+              node: firstChild,
+              offset: Math.max(0, Math.min(utf16Offset - ls, firstChild.length))
+            }
+          }
+        }
         const hit = walk(child)
         if (hit) return hit
       }
@@ -1344,6 +1385,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _viewportHeight = DEFAULT_VIEWPORT_HEIGHT
   private _overscan = DEFAULT_OVERSCAN
   private _activeTab: InternalTabState | null = null
+  private _lastActiveTableEl: DomElementLike | null = null
   private _coldRegistry = new WeakMap<ColdTabHandle, InternalTabState>()
   private _mountedByIndex = new Map<number, MountedSlotEntry>()
   private _mountedViewsCache = new Map<number, MountedBlockView>()
@@ -1765,6 +1807,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._ownedEditContext = ec
         this._editContextContainer = ecContainer
         this._imeBridge.attachEditContext(ec)
+        // Also observe synthetic DOM composition events dispatched directly onto
+        // rendered child blocks so non-EditContext IME harnesses remain safe.
+        bindContainer('compositionstart', () => {
+          if (this._imeBridge && !this._imeBridge.isComposing) {
+            this._imeBridge.handleCompositionStart()
+          }
+        })
+        bindContainer('compositionend', (raw) => {
+          const tab = this._activeTab
+          if (!tab || !this._imeBridge) return
+          const ev = raw as { data?: string }
+          const data = typeof ev?.data === 'string' ? ev.data : ''
+          if (!this._imeBridge.isComposing && data.length === 0) return
+          if (!tab.activeComposition && data.length > 0) {
+            this._imeBridge.handleCompositionEnd(data)
+          }
+        })
         if (this._activeTab?.selection) {
           this.syncEditContextFromSelection(this._activeTab, this._activeTab.selection)
         }
@@ -1988,6 +2047,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const forward = compareDocPositions(range.anchor, range.focus) <= 0
     const startPos = forward ? range.anchor : range.focus
     const endPos = forward ? range.focus : range.anchor
+
+    const idx = tab.scanner.index
+    if (
+      startPos.blockIndex < idx.count &&
+      idx.getBlock(startPos.blockIndex).kind === BlockKind.Table
+    ) {
+      return
+    }
 
     let startEntry = this._mountedByIndex.get(startPos.blockIndex)
     let startOffset = startPos.utf16Offset
@@ -2448,12 +2515,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const idx = tab.scanner.index
     if (idx.count === 0) return
     const blkIdx = Math.max(0, Math.min(tab.selection?.focus.blockIndex ?? 0, idx.count - 1))
+    const blk = idx.getBlock(blkIdx)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    if (blk.kind === BlockKind.Table) {
+      const ranges = parseTableCellRanges(text)
+      if (ranges.length > 0) {
+        const curOff = tab.selection?.focus.utf16Offset ?? 0
+        const colIdx = locateTableCellAtOffset(text, curOff)
+        const cellRange = ranges[Math.max(0, Math.min(colIdx, ranges.length - 1))]
+        const targetOff = edge === 'start' ? cellRange.innerStart : cellRange.innerEnd
+        this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: targetOff }, edge === 'start' ? 'leading' : 'trailing', extend)
+        return
+      }
+    }
     if (edge === 'start') {
       this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: 0 }, 'leading', extend)
       return
     }
-    const blk = idx.getBlock(blkIdx)
-    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
     this.applyCaretTarget(tab, { blockIndex: blkIdx, utf16Offset: text.length }, 'trailing', extend)
   }
 
@@ -2671,6 +2749,25 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           if (blk.kind === BlockKind.Table) {
             return this.handleTableEnter(tab, blkIdx)
           }
+          if (blk.kind === BlockKind.Paragraph || blk.kind === BlockKind.HtmlBlock) {
+            const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+            const trimmed = lineText.trim()
+            const openTagMatch = /^<([a-zA-Z][\w-]*)(\s[^<>]*)?>$/.exec(trimmed)
+            if (
+              openTagMatch &&
+              sel.focus.utf16Offset >= lineText.length &&
+              !/^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i.test(openTagMatch[1])
+            ) {
+              const tagName = openTagMatch[1]
+              const expand = `\n\n</${tagName}>`
+              const startGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
+              this.applyGlobalTextEdit(tab, startGlobal, 0, expand, {
+                isolate: true,
+                nextCaretGlobalUtf16: startGlobal + 1
+              })
+              return true
+            }
+          }
           if (blk.kind === BlockKind.ListItem) {
             const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
             const parsed = parseListItemLine(lineText)
@@ -2735,6 +2832,43 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (ev.key === 'End') {
         this.moveCaretToLineEdge(tab, 'end', Boolean(ev.shiftKey))
         return true
+      }
+    }
+
+    if (mod && ev.altKey && !ev.shiftKey && tab && !this._readOnly) {
+      const sel = tab.selection
+      const idx = tab.scanner.index
+      let isEmptyParagraph = false
+      let editStart = 0
+      let editLen = 0
+      if (idx.count === 0) {
+        isEmptyParagraph = true
+      } else if (sel && sel.isCollapsed && sel.focus.blockIndex < idx.count) {
+        const blk = idx.getBlock(sel.focus.blockIndex)
+        const blkText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        if ((blk.kind === BlockKind.Paragraph || blk.kind === BlockKind.Blank) && blkText.trim().length === 0) {
+          isEmptyParagraph = true
+          editStart = blk.utf16Start
+          editLen = blkText.length
+        }
+      }
+      if (isEmptyParagraph) {
+        const code = ev.code ?? ''
+        const lowerKey = ev.key.toLowerCase()
+        if (code === 'KeyC' || lowerKey === 'c' || lowerKey === 'ç') {
+          this.applyGlobalTextEdit(tab, editStart, editLen, '```\n\n```', {
+            isolate: true,
+            nextCaretGlobalUtf16: editStart + 4
+          })
+          return true
+        }
+        if (code === 'KeyQ' || lowerKey === 'q' || lowerKey === 'œ') {
+          this.applyGlobalTextEdit(tab, editStart, editLen, '> ', {
+            isolate: true,
+            nextCaretGlobalUtf16: editStart + 2
+          })
+          return true
+        }
       }
     }
 
@@ -3770,6 +3904,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     table.setAttribute('data-block-index', String(span.startIndex))
     table.setAttribute('data-block-kind', 'table')
     table.setAttribute('data-table-group-end', String(span.endIndex))
+    if (this._activeTab) {
+      const activeCell = this.getActiveTableCell(this._activeTab, span)
+      if (activeCell) {
+        table.setAttribute('data-active-table-row', String(activeCell.row))
+        table.setAttribute('data-active-table-col', String(activeCell.col))
+        this._lastActiveTableEl = table
+      }
+    }
     for (let r = 0; r < span.rows.length; r++) {
       const row = span.rows[r]
       const tr = factory.createElement('tr')
@@ -3792,7 +3934,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (cellText.includes('<br') || cellText.includes('<BR')) {
           const parts = cellText.split(/<br\s*\/?>/i)
           for (let p = 0; p < parts.length; p++) {
-            if (p > 0) contentSpan.appendChild(factory.createElement('br'))
+            if (p > 0) {
+              const marker = factory.createElement('span')
+              marker.setAttribute('class', 'mu-hide mu-html-tag mu-output-remove')
+              marker.setAttribute('data-syntax', '<br>')
+              marker.setAttribute('aria-hidden', 'true')
+              marker.setAttribute('style', 'display:inline-block;width:0;height:0;overflow:hidden')
+              contentSpan.appendChild(marker)
+              contentSpan.appendChild(factory.createElement('br'))
+            }
             if (parts[p].length > 0) {
               this.appendInlineOrPlainText(contentSpan, slot, parts[p], factory)
             }
@@ -3945,14 +4095,33 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const first = idx.getBlock(startIndex)
     if (first.kind !== BlockKind.HtmlBlock) return null
     if (startIndex > 0 && idx.getBlock(startIndex - 1).kind === BlockKind.HtmlBlock) return null
-    const lines: string[] = [this.readBlockDisplayText(tab, first.byteStart, first.byteEnd)]
+    if (this.findOwningHtmlGroupStart(tab, startIndex) >= 0) return null
+    const firstLine = this.readBlockDisplayText(tab, first.byteStart, first.byteEnd)
+    const lines: string[] = [firstLine]
     let endIndex = startIndex
     const limit = Math.min(total - 1, startIndex + MAX_HTML_GROUP_LINES - 1)
+    const openMatch = /^<([a-zA-Z][\w-]*)(\s[^<>]*)?>$/.exec(firstLine.trim())
+    const expectedClose = openMatch ? `</${openMatch[1].toLowerCase()}>` : null
     for (let j = startIndex + 1; j <= limit; j++) {
       const b = idx.getBlock(j)
-      if (b.kind !== BlockKind.HtmlBlock) break
-      lines.push(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
-      endIndex = j
+      if (b.kind === BlockKind.HtmlBlock) {
+        lines.push(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
+        endIndex = j
+        continue
+      }
+      if (expectedClose && b.kind === BlockKind.Blank && j + 1 <= limit) {
+        const after = idx.getBlock(j + 1)
+        if (after.kind === BlockKind.HtmlBlock) {
+          const afterLine = this.readBlockDisplayText(tab, after.byteStart, after.byteEnd)
+          if (afterLine.trim().toLowerCase() === expectedClose) {
+            lines.push(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
+            lines.push(afterLine)
+            endIndex = j + 1
+            break
+          }
+        }
+      }
+      break
     }
     return {
       startIndex,
@@ -3965,14 +4134,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private findOwningHtmlGroupStart(tab: InternalTabState, blockIndex: number): number {
     const idx = tab.scanner.index
     if (blockIndex <= 0 || blockIndex >= idx.count) return -1
-    if (idx.getBlock(blockIndex).kind !== BlockKind.HtmlBlock) return -1
+    const curBlk = idx.getBlock(blockIndex)
+    if (curBlk.kind === BlockKind.Blank && blockIndex >= 1 && blockIndex + 1 < idx.count) {
+      const prev = idx.getBlock(blockIndex - 1)
+      const next = idx.getBlock(blockIndex + 1)
+      if (prev.kind === BlockKind.HtmlBlock && next.kind === BlockKind.HtmlBlock) {
+        const openMatch = /^<([a-zA-Z][\w-]*)(\s[^<>]*)?>$/.exec(
+          this.readBlockDisplayText(tab, prev.byteStart, prev.byteEnd).trim()
+        )
+        const closeText = this.readBlockDisplayText(tab, next.byteStart, next.byteEnd).trim().toLowerCase()
+        if (openMatch && closeText === `</${openMatch[1].toLowerCase()}>`) {
+          return blockIndex - 1
+        }
+      }
+      return -1
+    }
+    if (curBlk.kind !== BlockKind.HtmlBlock) return -1
     const floor = Math.max(0, blockIndex - MAX_HTML_GROUP_LINES + 1)
     let start = blockIndex
     for (let j = blockIndex - 1; j >= floor; j--) {
       if (idx.getBlock(j).kind !== BlockKind.HtmlBlock) break
       start = j
     }
-    return start < blockIndex ? start : -1
+    if (start < blockIndex) return start
+    if (blockIndex >= 2 && idx.getBlock(blockIndex - 1).kind === BlockKind.Blank && idx.getBlock(blockIndex - 2).kind === BlockKind.HtmlBlock) {
+      const openMatch = /^<([a-zA-Z][\w-]*)(\s[^<>]*)?>$/.exec(
+        this.readBlockDisplayText(tab, idx.getBlock(blockIndex - 2).byteStart, idx.getBlock(blockIndex - 2).byteEnd).trim()
+      )
+      const curText = this.readBlockDisplayText(tab, curBlk.byteStart, curBlk.byteEnd).trim().toLowerCase()
+      if (openMatch && curText === `</${openMatch[1].toLowerCase()}>`) {
+        return blockIndex - 2
+      }
+    }
+    return -1
   }
 
   private buildHtmlGroupElement(
@@ -4159,6 +4353,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     clearCodeDomChildren(root)
     clearStructuredBlockAttributes(root)
     slot.textNodes.length = 0
+    updateClassToken(root, 'mu-block-quote', true)
     root.setAttribute('data-quote-depth', String(quoted.depth))
     let target = root
     for (let d = 1; d < quoted.depth; d++) {
@@ -4869,7 +5064,44 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  private syncActiveTableCellDomAttrs(tab: InternalTabState, range: DocSelectionRange): void {
+    const clearPrev = (keep: DomElementLike | null): void => {
+      const prev = this._lastActiveTableEl
+      if (prev && prev !== keep) {
+        prev.removeAttribute?.('data-active-table-row')
+        prev.removeAttribute?.('data-active-table-col')
+        this._lastActiveTableEl = null
+      }
+    }
+    const blkIdx = range.focus.blockIndex
+    if (blkIdx < 0 || blkIdx >= tab.scanner.index.count) {
+      clearPrev(null)
+      return
+    }
+    const span = this.resolveTableSpanContaining(tab, blkIdx)
+    if (!span) {
+      clearPrev(null)
+      return
+    }
+    const active = this.getActiveTableCell(tab, span)
+    if (!active) {
+      clearPrev(null)
+      return
+    }
+    const entry = this._mountedByIndex.get(span.startIndex)
+    const tableEl = entry?.groupEl ?? null
+    if (!tableEl) {
+      clearPrev(null)
+      return
+    }
+    clearPrev(tableEl)
+    tableEl.setAttribute('data-active-table-row', String(active.row))
+    tableEl.setAttribute('data-active-table-col', String(active.col))
+    this._lastActiveTableEl = tableEl
+  }
+
   private syncEditContextFromSelection(tab: InternalTabState, range: DocSelectionRange): void {
+    this.syncActiveTableCellDomAttrs(tab, range)
     // Never push updateText/updateSelection back into EditContext while composing
     if (!this._imeBridge?.editContext || this._imeBridge.isComposing) return
     const idx = tab.scanner.index

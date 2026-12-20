@@ -395,6 +395,21 @@ function findDomPositionInContainer(
 function resolveDomOffsetInBlock(blockEl: Element, targetNode: Node, targetOffset: number): number | null {
   const doc = blockEl.ownerDocument
   if (!doc || !blockEl.contains(targetNode)) return null
+  const targetEl = targetNode.nodeType === 1 ? (targetNode as Element) : targetNode.parentElement
+  const linkEl = targetEl?.closest?.('a.mu-link[data-logical-start]') ?? null
+  if (linkEl && blockEl.contains(linkEl)) {
+    const logicalStart = Number.parseInt(linkEl.getAttribute('data-logical-start') ?? '', 10)
+    if (Number.isFinite(logicalStart)) {
+      try {
+        const range = doc.createRange()
+        range.setStart(linkEl, 0)
+        range.setEnd(targetNode, targetOffset)
+        return logicalStart + range.toString().length
+      } catch {
+        return null
+      }
+    }
+  }
   try {
     const range = doc.createRange()
     range.setStart(blockEl, 0)
@@ -1934,8 +1949,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
       if (!anchorNode || !focusNode) return
       if (!container.contains(anchorNode) || !container.contains(focusNode)) return
 
-      const anchorBlockEl = (anchorNode.nodeType === 1 ? (anchorNode as Element) : anchorNode.parentElement)?.closest('[data-block-index]')
-      const focusBlockEl = (focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement)?.closest('[data-block-index]')
+      const anchorEl = anchorNode.nodeType === 1 ? (anchorNode as Element) : anchorNode.parentElement
+      const focusEl = focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement
+      // Table cell clicks are routed explicitly through editorView.focusTableCell;
+      // avoid mapping a cell selection against the outer <table> data-block-index.
+      if (anchorEl?.closest('.mu-table-cell-content, .mu-table-cell') || focusEl?.closest('.mu-table-cell-content, .mu-table-cell')) {
+        return
+      }
+      const anchorBlockEl = anchorEl?.closest('[data-block-index]')
+      const focusBlockEl = focusEl?.closest('[data-block-index]')
       if (!anchorBlockEl || !focusBlockEl) return
       const anchorIdx = Number(anchorBlockEl.getAttribute('data-block-index'))
       const focusIdx = Number(focusBlockEl.getAttribute('data-block-index'))

@@ -34,12 +34,23 @@ export interface TablePasteOverwriteRequest {
   readonly nonEmptyCount: number
 }
 
+export interface TableResizeConfirmRequest {
+  readonly fromRows: number
+  readonly fromColumns: number
+  readonly toRows: number
+  readonly toColumns: number
+  readonly rowsRemoved: number
+  readonly columnsRemoved: number
+  readonly nonEmptyCount: number
+}
+
 export interface InkivayaTableToolsOptions {
   readonly container: HTMLElement
   readonly host: EditorHostPort
   readonly getEngine: () => InkivayaTableEngine | null
   readonly isReadOnly: () => boolean
   readonly confirmTableOverwrite: (request: TablePasteOverwriteRequest) => Promise<boolean>
+  readonly confirmTableResize?: (request: TableResizeConfirmRequest) => Promise<boolean>
 }
 
 export interface InkivayaTableToolsHandle {
@@ -235,14 +246,142 @@ const findGfmTableLineRange = (
   return null
 }
 
+const parseDelimitedMatrix = (rawText: string, delimiter: string): string[][] | null => {
+  if (!rawText) return null
+  const text = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let inQuotes = false
+  let atFieldStart = true
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < text.length && text[i + 1] === '"') {
+          cell += '"'
+          i += 1
+        } else {
+          inQuotes = false
+        }
+      } else {
+        cell += ch
+      }
+      continue
+    }
+    if (ch === '"' && atFieldStart) {
+      inQuotes = true
+      atFieldStart = false
+      continue
+    }
+    if (ch === delimiter) {
+      row.push(cell.replace(/\n/g, '<br>'))
+      cell = ''
+      atFieldStart = true
+      continue
+    }
+    if (ch === '\n') {
+      row.push(cell.replace(/\n/g, '<br>'))
+      rows.push(row)
+      row = []
+      cell = ''
+      atFieldStart = true
+      continue
+    }
+    cell += ch
+    atFieldStart = false
+  }
+  if (inQuotes) return null
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell.replace(/\n/g, '<br>'))
+    rows.push(row)
+  }
+  while (rows.length > 0 && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') {
+    rows.pop()
+  }
+  return rows.length > 0 ? rows : null
+}
+
 const parseTsvMatrix = (rawText: string): string[][] | null => {
   if (!rawText || !rawText.includes('\t')) return null
-  const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-  const rawLines = normalized.split('\n')
-  if (rawLines.length > 1 && rawLines[rawLines.length - 1] === '') {
-    rawLines.pop()
+  const rows = parseDelimitedMatrix(rawText, '\t')
+  if (!rows || rows.length === 0) return null
+  const maxCols = Math.max(...rows.map((r) => r.length))
+  if (maxCols <= 0) return null
+  return rows.map((row) => {
+    const padded = [...row]
+    while (padded.length < maxCols) padded.push('')
+    return padded
+  })
+}
+
+const parseStrictCsvMatrix = (rawText: string): string[][] | null => {
+  if (!rawText || rawText.includes('\t') || !rawText.includes(',')) return null
+  const rows = parseDelimitedMatrix(rawText, ',')
+  if (!rows || rows.length < 2) return null
+  const colCount = rows[0].length
+  if (colCount < 2) return null
+  for (let r = 1; r < rows.length; r++) {
+    if (rows[r].length !== colCount) return null
   }
-  const rows = rawLines.map((line) => line.split('\t'))
+  return rows
+}
+
+const extractCellTextFromHtmlElement = (cellEl: Element): string => {
+  const blockTags = new Set(['P', 'DIV', 'LI'])
+  const parts: string[] = []
+  let current = ''
+  const flush = (): void => {
+    const trimmed = current.replace(/\r?\n/g, ' ').trim()
+    if (trimmed.length > 0) parts.push(trimmed)
+    current = ''
+  }
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      current += node.textContent ?? ''
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const el = node as Element
+    const tag = el.tagName.toUpperCase()
+    if (tag === 'SCRIPT' || tag === 'STYLE') return
+    if (tag === 'BR') {
+      flush()
+      if (parts.length === 0) parts.push('')
+      return
+    }
+    const isBlock = blockTags.has(tag)
+    if (isBlock && current.trim().length > 0) flush()
+    for (let i = 0; i < el.childNodes.length; i++) {
+      walk(el.childNodes[i])
+    }
+    if (isBlock) flush()
+  }
+  for (let i = 0; i < cellEl.childNodes.length; i++) {
+    walk(cellEl.childNodes[i])
+  }
+  flush()
+  return parts.join('<br>')
+}
+
+const parseHtmlTableMatrix = (html: string): string[][] | null => {
+  if (!html || !/<table[\s>]/i.test(html) || typeof DOMParser === 'undefined') return null
+  const parsed = new DOMParser().parseFromString(html, 'text/html')
+  const tableEl = parsed.querySelector('table')
+  if (!tableEl) return null
+  const trs = tableEl.querySelectorAll('tr')
+  if (trs.length === 0) return null
+  const rows: string[][] = []
+  for (let r = 0; r < trs.length; r++) {
+    const cells = trs[r].querySelectorAll('th, td')
+    if (cells.length === 0) continue
+    const row: string[] = []
+    for (let c = 0; c < cells.length; c++) {
+      row.push(extractCellTextFromHtmlElement(cells[c]))
+    }
+    rows.push(row)
+  }
   if (rows.length === 0) return null
   const maxCols = Math.max(...rows.map((r) => r.length))
   if (maxCols <= 0) return null
@@ -251,6 +390,32 @@ const parseTsvMatrix = (rawText: string): string[][] | null => {
     while (padded.length < maxCols) padded.push('')
     return padded
   })
+}
+
+const INLINE_MATH_RE = /\$([^$\n]+)\$/g
+
+type KatexRenderFn = (
+  tex: string,
+  el: HTMLElement,
+  opts: { throwOnError: boolean; displayMode: boolean }
+) => void
+
+let cachedKatexRender: KatexRenderFn | null = null
+let katexLoadPromise: Promise<KatexRenderFn | null> | null = null
+
+const loadKatexRender = (): Promise<KatexRenderFn | null> => {
+  if (cachedKatexRender) return Promise.resolve(cachedKatexRender)
+  if (!katexLoadPromise) {
+    katexLoadPromise = import('katex')
+      .then((mod) => {
+        const candidate = mod as { default?: { render?: KatexRenderFn }; render?: KatexRenderFn }
+        const fn = candidate.default?.render ?? candidate.render ?? null
+        cachedKatexRender = typeof fn === 'function' ? fn : null
+        return cachedKatexRender
+      })
+      .catch(() => null)
+  }
+  return katexLoadPromise
 }
 
 const resolveTableCellContext = (
@@ -316,7 +481,7 @@ const restoreCollapsedCaretInCell = (doc: Document, cellEl: HTMLElement): void =
 export function attachInkivayaTableTools(
   options: InkivayaTableToolsOptions
 ): InkivayaTableToolsHandle {
-  const { container, host, getEngine, isReadOnly, confirmTableOverwrite } = options
+  const { container, host, getEngine, isReadOnly, confirmTableOverwrite, confirmTableResize } = options
   const doc = container.ownerDocument
   let disposed = false
 
@@ -624,25 +789,789 @@ export function attachInkivayaTableTools(
     host.replaceContent(nextMarkdown)
   }
 
+  const isTargetEmptyParagraph = (): boolean => {
+    const snap = host.captureSnapshot()
+    try {
+      return snap.toMarkdownString().trim().length === 0
+    } finally {
+      snap.release()
+    }
+  }
+
+  let mathRenderQueued = false
+  const renderTableCellMath = (): void => {
+    if (disposed) return
+    const cells = container.querySelectorAll('.mu-table-cell-content')
+    if (cells.length === 0) return
+    let hasMath = false
+    for (let i = 0; i < cells.length; i++) {
+      if ((cells[i].textContent ?? '').includes('$')) {
+        hasMath = true
+        break
+      }
+    }
+    if (!hasMath) return
+    void loadKatexRender().then((renderFn) => {
+      if (!renderFn || disposed) return
+      const liveCells = container.querySelectorAll('.mu-table-cell-content')
+      for (let i = 0; i < liveCells.length; i++) {
+        const cellEl = liveCells[i]
+        if (cellEl.querySelector('.mu-math-render')) continue
+        const walker = doc.createTreeWalker(cellEl, NodeFilter.SHOW_TEXT)
+        const textNodes: Text[] = []
+        let n: Node | null
+        while ((n = walker.nextNode())) {
+          if ((n.textContent ?? '').includes('$')) {
+            textNodes.push(n as Text)
+          }
+        }
+        for (const tn of textNodes) {
+          const raw = tn.data
+          INLINE_MATH_RE.lastIndex = 0
+          let match: RegExpExecArray | null
+          let lastIdx = 0
+          const frag = doc.createDocumentFragment()
+          let replaced = false
+          while ((match = INLINE_MATH_RE.exec(raw)) !== null) {
+            if (match.index > lastIdx) {
+              frag.appendChild(doc.createTextNode(raw.slice(lastIdx, match.index)))
+            }
+            const tex = match[1].replace(/\\\|/g, '|')
+            const mathSpan = doc.createElement('span')
+            mathSpan.className = 'mu-math-render'
+            mathSpan.setAttribute('data-math-raw', match[0])
+            renderFn(tex, mathSpan, { throwOnError: false, displayMode: false })
+            frag.appendChild(mathSpan)
+            lastIdx = match.index + match[0].length
+            replaced = true
+          }
+          if (replaced) {
+            if (lastIdx < raw.length) {
+              frag.appendChild(doc.createTextNode(raw.slice(lastIdx)))
+            }
+            tn.parentNode?.replaceChild(frag, tn)
+          }
+        }
+      }
+    })
+  }
+
+  const scheduleMathRender = (): void => {
+    if (mathRenderQueued || disposed) return
+    mathRenderQueued = true
+    queueMicrotask(() => {
+      mathRenderQueued = false
+      renderTableCellMath()
+    })
+  }
+
+  const replaceTableMatrix = (
+    ctx: Pick<TableCellContext, 'tableIndex'>,
+    nextRows: readonly (readonly string[])[],
+    nextAligns: readonly TableColumnAlign[]
+  ): boolean => {
+    const snap = host.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const range = findGfmTableLineRange(markdown, ctx.tableIndex)
+    if (!range) return false
+    const formatted = formatGfmTable(nextRows, nextAligns)
+    const nextMarkdown =
+      markdown.slice(0, range.startOffset) +
+      formatted +
+      markdown.slice(range.endOffset)
+    host.replaceContent(nextMarkdown)
+    return true
+  }
+
+  const readTableData = (
+    ctx: Pick<TableCellContext, 'blockIndex' | 'tableEl'>
+  ): { rows: string[][]; aligns: TableColumnAlign[] } => {
+    const engine = getEngine()
+    const info = engine?.getTableInfo(ctx.blockIndex)
+    const rows = info
+      ? info.cells.map((row) => [...row])
+      : readMatrixFromTableDom(ctx.tableEl)
+    const colCount = Math.max(1, info?.cols ?? rows[0]?.length ?? 1)
+    const aligns: TableColumnAlign[] = info
+      ? [...info.alignments]
+      : new Array(colCount).fill(null)
+    while (aligns.length < colCount) aligns.push(null)
+    return { rows, aligns }
+  }
+
+  // --- Rectangular cell selection state ---
+  let rectSel: {
+    ctx: TableCellContext
+    startRow: number
+    startCol: number
+    endRow: number
+    endCol: number
+  } | null = null
+  let rectDragging = false
+
+  const clearRectSelection = (): void => {
+    const prev = container.querySelectorAll('.mu-table-cell-selected')
+    for (let i = 0; i < prev.length; i++) {
+      prev[i].classList.remove('mu-table-cell-selected')
+    }
+    rectSel = null
+    rectDragging = false
+  }
+
+  const paintRectSelection = (): void => {
+    const prev = container.querySelectorAll('.mu-table-cell-selected')
+    for (let i = 0; i < prev.length; i++) {
+      prev[i].classList.remove('mu-table-cell-selected')
+    }
+    if (!rectSel) return
+    const minR = Math.min(rectSel.startRow, rectSel.endRow)
+    const maxR = Math.max(rectSel.startRow, rectSel.endRow)
+    const minC = Math.min(rectSel.startCol, rectSel.endCol)
+    const maxC = Math.max(rectSel.startCol, rectSel.endCol)
+    if (minR === maxR && minC === maxC) return
+    const trs = rectSel.ctx.tableEl.querySelectorAll('tr')
+    for (let r = minR; r <= maxR && r < trs.length; r++) {
+      const tds = trs[r].querySelectorAll('td')
+      for (let c = minC; c <= maxC && c < tds.length; c++) {
+        tds[c].classList.add('mu-table-cell-selected')
+      }
+    }
+  }
+
+  const clearSelectedRectCells = (copyToClipboard: boolean): boolean => {
+    if (!rectSel || isReadOnly()) return false
+    const minR = Math.min(rectSel.startRow, rectSel.endRow)
+    const maxR = Math.max(rectSel.startRow, rectSel.endRow)
+    const minC = Math.min(rectSel.startCol, rectSel.endCol)
+    const maxC = Math.max(rectSel.startCol, rectSel.endCol)
+    if (minR === maxR && minC === maxC) return false
+    const { rows, aligns } = readTableData(rectSel.ctx)
+    if (copyToClipboard) {
+      const tsvLines: string[] = []
+      for (let r = minR; r <= maxR; r++) {
+        const line: string[] = []
+        for (let c = minC; c <= maxC; c++) {
+          line.push(rows[r]?.[c] ?? '')
+        }
+        tsvLines.push(line.join('\t'))
+      }
+      navigator.clipboard?.writeText?.(tsvLines.join('\n'))?.catch?.(() => {})
+    }
+    for (let r = minR; r <= maxR && r < rows.length; r++) {
+      for (let c = minC; c <= maxC && c < (rows[r]?.length ?? 0); c++) {
+        rows[r][c] = ''
+      }
+    }
+    const targetCtx = rectSel.ctx
+    clearRectSelection()
+    return replaceTableMatrix(targetCtx, rows, aligns)
+  }
+
+  // --- Properties toolbar & size picker (.mu-table-column-tools-container) ---
+  let propWrapper: HTMLDivElement | null = null
+  let propToolbarEl: HTMLUListElement | null = null
+  let propSizeLabel: HTMLSpanElement | null = null
+  let propPickerEl: HTMLDivElement | null = null
+  let propRowInput: HTMLInputElement | null = null
+  let propColInput: HTMLInputElement | null = null
+  let propCtx: TableCellContext | null = null
+  let propOpen = false
+
+  const hidePropsToolbar = (): void => {
+    propOpen = false
+    if (propPickerEl) propPickerEl.style.display = 'none'
+    if (propWrapper) {
+      propWrapper.style.opacity = '0'
+      propWrapper.style.top = OFFSCREEN_POS
+      propWrapper.style.left = OFFSCREEN_POS
+      propWrapper.style.pointerEvents = 'none'
+    }
+  }
+
+  const applyTableResize = async(targetRows: number, targetCols: number): Promise<void> => {
+    const ctx = propCtx
+    if (!ctx || isReadOnly()) return
+    if (!Number.isInteger(targetRows) || !Number.isInteger(targetCols) || targetRows < 1 || targetCols < 1) {
+      return
+    }
+    const { rows, aligns } = readTableData(ctx)
+    const fromRows = rows.length
+    const fromColumns = Math.max(1, aligns.length, ...rows.map((r) => r.length))
+    if (targetRows === fromRows && targetCols === fromColumns) {
+      hidePropsToolbar()
+      return
+    }
+    const rowsRemoved = Math.max(0, fromRows - targetRows)
+    const columnsRemoved = Math.max(0, fromColumns - targetCols)
+    let nonEmptyCount = 0
+    if (rowsRemoved > 0 || columnsRemoved > 0) {
+      for (let r = 0; r < fromRows; r++) {
+        for (let c = 0; c < fromColumns; c++) {
+          if (r >= targetRows || c >= targetCols) {
+            if ((rows[r]?.[c] ?? '').trim().length > 0) nonEmptyCount += 1
+          }
+        }
+      }
+      if (confirmTableResize) {
+        hidePropsToolbar()
+        const ok = await confirmTableResize({
+          fromRows,
+          fromColumns,
+          toRows: targetRows,
+          toColumns: targetCols,
+          rowsRemoved,
+          columnsRemoved,
+          nonEmptyCount
+        })
+        if (!ok || disposed || isReadOnly()) return
+      }
+    }
+    const nextRows: string[][] = []
+    for (let r = 0; r < targetRows; r++) {
+      const nextRow: string[] = []
+      for (let c = 0; c < targetCols; c++) {
+        nextRow.push(rows[r]?.[c] ?? '')
+      }
+      nextRows.push(nextRow)
+    }
+    const nextAligns: TableColumnAlign[] = []
+    for (let c = 0; c < targetCols; c++) {
+      nextAligns.push(aligns[c] ?? null)
+    }
+    hidePropsToolbar()
+    replaceTableMatrix(ctx, nextRows, nextAligns)
+  }
+
+  const ensurePropsDom = (): void => {
+    if (propWrapper && propToolbarEl) return
+    const wrapper = doc.createElement('div')
+    wrapper.className = 'mu-float-wrapper mu-table-column-tools-container'
+    wrapper.style.position = 'fixed'
+    wrapper.style.zIndex = '10000'
+    wrapper.style.opacity = '0'
+    wrapper.style.top = OFFSCREEN_POS
+    wrapper.style.left = OFFSCREEN_POS
+    wrapper.style.pointerEvents = 'none'
+    wrapper.style.width = 'max-content'
+    wrapper.style.background = 'var(--surface-elevated)'
+    wrapper.style.border = '1px solid var(--border-default)'
+    wrapper.style.borderRadius = 'var(--radius-md)'
+    wrapper.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.12)'
+    wrapper.style.overflow = 'visible'
+
+    const list = doc.createElement('ul')
+    list.setAttribute('role', 'toolbar')
+    list.setAttribute('aria-label', 'Table properties')
+    list.style.display = 'flex'
+    list.style.alignItems = 'center'
+    list.style.gap = '4px'
+    list.style.listStyle = 'none'
+    list.style.margin = '0'
+    list.style.padding = '4px 6px'
+
+    const makeToolbarItem = (cls: string, labelText: string, onActivate: () => void): HTMLLIElement => {
+      const li = doc.createElement('li')
+      li.className = `item ${cls}`
+      li.setAttribute('role', 'button')
+      li.tabIndex = 0
+      li.style.display = 'inline-flex'
+      li.style.alignItems = 'center'
+      li.style.padding = '4px 8px'
+      li.style.borderRadius = 'var(--radius-sm)'
+      li.style.fontSize = '12px'
+      li.style.color = 'var(--text-primary)'
+      li.style.cursor = 'pointer'
+      li.style.whiteSpace = 'nowrap'
+      const span = doc.createElement('span')
+      span.textContent = labelText
+      li.appendChild(span)
+      if (cls === 'size') propSizeLabel = span
+      li.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        onActivate()
+      })
+      li.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault()
+          ev.stopPropagation()
+          onActivate()
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault()
+          hidePropsToolbar()
+        }
+      })
+      return li
+    }
+
+    const openPicker = (): void => {
+      if (!propPickerEl || !propCtx || !propRowInput || !propColInput) return
+      const { rows, aligns } = readTableData(propCtx)
+      const colCount = Math.max(1, aligns.length, ...rows.map((r) => r.length))
+      propRowInput.value = String(rows.length)
+      propColInput.value = String(colCount)
+      propPickerEl.style.display = 'flex'
+      propRowInput.focus()
+    }
+
+    const alignAction = (align: TableColumnAlign): void => {
+      const ctx = propCtx
+      const engine = getEngine()
+      if (!ctx || !engine || isReadOnly()) return
+      engine.setTableColumnAlignment(ctx.blockIndex, ctx.col, align)
+      hidePropsToolbar()
+    }
+
+    list.append(
+      makeToolbarItem('size', '2 × 2', openPicker),
+      makeToolbarItem('left', 'Left', () => alignAction('left')),
+      makeToolbarItem('center', 'Center', () => alignAction('center')),
+      makeToolbarItem('right', 'Right', () => alignAction('right')),
+      makeToolbarItem('none', 'Default', () => alignAction(null))
+    )
+
+    const picker = doc.createElement('div')
+    picker.className = 'mu-table-picker'
+    picker.style.display = 'none'
+    picker.style.alignItems = 'center'
+    picker.style.gap = '6px'
+    picker.style.padding = '6px 8px'
+    picker.style.borderTop = '1px solid var(--border-subtle)'
+    picker.style.background = 'var(--surface-elevated)'
+
+    const rowInput = doc.createElement('input')
+    rowInput.className = 'row-input'
+    rowInput.type = 'text'
+    rowInput.setAttribute('aria-label', 'Rows')
+    rowInput.style.width = '44px'
+    rowInput.style.color = 'var(--text-primary)'
+    rowInput.style.border = '1px solid var(--border-default)'
+    rowInput.style.borderRadius = 'var(--radius-sm)'
+    rowInput.style.padding = '2px 4px'
+
+    const sep = doc.createElement('span')
+    sep.textContent = '×'
+    sep.style.color = 'var(--text-secondary)'
+
+    const colInput = doc.createElement('input')
+    colInput.className = 'column-input'
+    colInput.type = 'text'
+    colInput.setAttribute('aria-label', 'Columns')
+    colInput.style.width = '44px'
+    colInput.style.color = 'var(--text-primary)'
+    colInput.style.border = '1px solid var(--border-default)'
+    colInput.style.borderRadius = 'var(--radius-sm)'
+    colInput.style.padding = '2px 4px'
+
+    const submitPicker = (): void => {
+      const r = Number.parseInt(rowInput.value, 10)
+      const c = Number.parseInt(colInput.value, 10)
+      void applyTableResize(r, c)
+    }
+    const onPickerKey = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        submitPicker()
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault()
+        hidePropsToolbar()
+      }
+    }
+    rowInput.addEventListener('keydown', onPickerKey)
+    colInput.addEventListener('keydown', onPickerKey)
+    picker.append(rowInput, sep, colInput)
+
+    wrapper.append(list, picker)
+    doc.body.appendChild(wrapper)
+    propWrapper = wrapper
+    propToolbarEl = list
+    propPickerEl = picker
+    propRowInput = rowInput
+    propColInput = colInput
+  }
+
+  const openPropsToolbar = (ctx: TableCellContext, focusFirst: boolean): void => {
+    if (disposed || isReadOnly()) return
+    ensurePropsDom()
+    if (!propWrapper || !propToolbarEl) return
+    propCtx = ctx
+    propOpen = true
+    const { rows, aligns } = readTableData(ctx)
+    const cols = Math.max(1, aligns.length, ...rows.map((r) => r.length))
+    if (propSizeLabel) {
+      propSizeLabel.textContent = `${rows.length} × ${cols}`
+    }
+    const rect = ctx.tableEl.getBoundingClientRect?.()
+    const left = Math.max(8, Math.round(rect?.left ?? 40))
+    const top = Math.max(8, Math.round((rect?.top ?? 80) - 40))
+    propWrapper.style.left = `${left}px`
+    propWrapper.style.top = `${top}px`
+    propWrapper.style.opacity = '1'
+    propWrapper.style.pointerEvents = 'auto'
+    if (focusFirst) {
+      ;(propToolbarEl.querySelector('li.item') as HTMLElement | null)?.focus()
+    }
+  }
+
+  // --- Border drag handles (.mu-table-drag-bar[data-drag="right|bottom"]) ---
+  let rightDragBar: HTMLDivElement | null = null
+  let bottomDragBar: HTMLDivElement | null = null
+  let dragHoverCtx: TableCellContext | null = null
+  let activeDrag: {
+    type: 'right' | 'bottom'
+    ctx: TableCellContext
+    startX: number
+    startY: number
+    crossedThreshold: boolean
+  } | null = null
+
+  const clearDragClasses = (): void => {
+    const marked = container.querySelectorAll('.mu-cell-transform, .mu-drag-cell')
+    for (let i = 0; i < marked.length; i++) {
+      marked[i].classList.remove('mu-cell-transform', 'mu-drag-cell')
+    }
+  }
+
+  const hideDragBars = (): void => {
+    if (activeDrag) return
+    if (rightDragBar) rightDragBar.style.display = 'none'
+    if (bottomDragBar) bottomDragBar.style.display = 'none'
+  }
+
+  const createDragBar = (type: 'right' | 'bottom'): HTMLDivElement => {
+    const bar = doc.createElement('div')
+    bar.className = 'mu-table-drag-bar'
+    bar.setAttribute('data-drag', type)
+    bar.style.position = 'fixed'
+    bar.style.zIndex = '9999'
+    bar.style.display = 'none'
+    bar.style.background = 'var(--color-accent)'
+    bar.style.borderRadius = 'var(--radius-sm)'
+    bar.style.cursor = type === 'right' ? 'grab' : 'grab'
+    bar.addEventListener('mousedown', (ev) => {
+      if (!dragHoverCtx || isReadOnly()) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      activeDrag = {
+        type,
+        ctx: dragHoverCtx,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        crossedThreshold: false
+      }
+      const trs = dragHoverCtx.tableEl.querySelectorAll('tr')
+      for (let r = 0; r < trs.length; r++) {
+        const tds = trs[r].querySelectorAll('td')
+        for (let c = 0; c < tds.length; c++) {
+          const isTarget = type === 'right' ? r === dragHoverCtx.row : c === dragHoverCtx.col
+          if (!isTarget) tds[c].classList.add('mu-cell-transform')
+        }
+      }
+    })
+    doc.body.appendChild(bar)
+    return bar
+  }
+
+  const onTablePointerMove = (ev: MouseEvent): void => {
+    if (disposed || isReadOnly()) return
+    if (activeDrag) {
+      const dist = Math.hypot(ev.clientX - activeDrag.startX, ev.clientY - activeDrag.startY)
+      if (!activeDrag.crossedThreshold && dist > 5) {
+        activeDrag.crossedThreshold = true
+        const trs = activeDrag.ctx.tableEl.querySelectorAll('tr')
+        for (let r = 0; r < trs.length; r++) {
+          const tds = trs[r].querySelectorAll('td')
+          for (let c = 0; c < tds.length; c++) {
+            const isTarget = activeDrag.type === 'right' ? r === activeDrag.ctx.row : c === activeDrag.ctx.col
+            if (isTarget) tds[c].classList.add('mu-drag-cell')
+          }
+        }
+      }
+      return
+    }
+    const tables = container.querySelectorAll('table.mu-table')
+    for (let t = 0; t < tables.length; t++) {
+      const tableEl = tables[t] as HTMLElement
+      const tRect = tableEl.getBoundingClientRect()
+      const firstTd = tableEl.querySelector('td')
+      const firstTdRect = firstTd ? firstTd.getBoundingClientRect() : null
+      const hoverBottom = Math.max(tRect.top + 2, firstTdRect ? firstTdRect.top : tRect.top + 2)
+      // Hover above table or in table top padding above first cell -> properties toolbar
+      if (
+        ev.clientX >= tRect.left &&
+        ev.clientX <= tRect.right &&
+        ev.clientY >= tRect.top - 22 &&
+        ev.clientY <= hoverBottom
+      ) {
+        const ctx = firstTd ? resolveTableCellContext(container, firstTd) : null
+        if (ctx) openPropsToolbar(ctx, false)
+        return
+      }
+      // Hover right edge of a row -> right drag handle
+      const trs = tableEl.querySelectorAll('tr')
+      for (let r = 0; r < trs.length; r++) {
+        const tds = trs[r].querySelectorAll('td')
+        const lastTd = tds[tds.length - 1]
+        if (!lastTd) continue
+        const rRect = lastTd.getBoundingClientRect()
+        if (
+          ev.clientX >= rRect.right + 1 &&
+          ev.clientX <= rRect.right + 20 &&
+          ev.clientY >= rRect.top &&
+          ev.clientY <= rRect.bottom
+        ) {
+          const ctx = resolveTableCellContext(container, lastTd)
+          if (ctx) {
+            dragHoverCtx = ctx
+            if (!rightDragBar) rightDragBar = createDragBar('right')
+            rightDragBar.style.display = 'block'
+            rightDragBar.style.left = `${Math.round(rRect.right + 4)}px`
+            rightDragBar.style.top = `${Math.round(rRect.top + 2)}px`
+            rightDragBar.style.width = '10px'
+            rightDragBar.style.height = `${Math.max(12, Math.round(rRect.height - 4))}px`
+            if (bottomDragBar) bottomDragBar.style.display = 'none'
+            return
+          }
+        }
+      }
+      // Hover bottom edge of last row -> bottom drag handle
+      const lastRow = trs[trs.length - 1]
+      if (lastRow) {
+        const tds = lastRow.querySelectorAll('td')
+        for (let c = 0; c < tds.length; c++) {
+          const bRect = tds[c].getBoundingClientRect()
+          if (
+            ev.clientX >= bRect.left &&
+            ev.clientX <= bRect.right &&
+            ev.clientY >= bRect.bottom + 1 &&
+            ev.clientY <= bRect.bottom + 20
+          ) {
+            const ctx = resolveTableCellContext(container, tds[c])
+            if (ctx) {
+              dragHoverCtx = ctx
+              if (!bottomDragBar) bottomDragBar = createDragBar('bottom')
+              bottomDragBar.style.display = 'block'
+              bottomDragBar.style.left = `${Math.round(bRect.left + 2)}px`
+              bottomDragBar.style.top = `${Math.round(bRect.bottom + 4)}px`
+              bottomDragBar.style.width = `${Math.max(12, Math.round(bRect.width - 4))}px`
+              bottomDragBar.style.height = '10px'
+              if (rightDragBar) rightDragBar.style.display = 'none'
+              return
+            }
+          }
+        }
+      }
+    }
+    hideDragBars()
+  }
+
+  const onDocMouseUp = (ev: MouseEvent): void => {
+    if (rectDragging) {
+      rectDragging = false
+    }
+    if (!activeDrag) return
+    const drag = activeDrag
+    activeDrag = null
+    clearDragClasses()
+    hideDragBars()
+    if (!drag.crossedThreshold || isReadOnly()) return
+
+    const { rows, aligns } = readTableData(drag.ctx)
+    const trs = drag.ctx.tableEl.querySelectorAll('tr')
+    if (drag.type === 'right') {
+      let targetRow = -1
+      for (let r = 0; r < trs.length; r++) {
+        const rect = trs[r].getBoundingClientRect()
+        if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+          targetRow = r
+          break
+        }
+      }
+      if (targetRow >= 0 && targetRow !== drag.ctx.row && targetRow < rows.length) {
+        const [moved] = rows.splice(drag.ctx.row, 1)
+        rows.splice(targetRow, 0, moved)
+        replaceTableMatrix(drag.ctx, rows, aligns)
+      }
+    } else {
+      const refRow = trs[trs.length - 1]
+      const tds = refRow?.querySelectorAll('td') ?? []
+      let targetCol = -1
+      for (let c = 0; c < tds.length; c++) {
+        const rect = tds[c].getBoundingClientRect()
+        if (ev.clientX >= rect.left && ev.clientX <= rect.right) {
+          targetCol = c
+          break
+        }
+      }
+      if (targetCol >= 0 && targetCol !== drag.ctx.col && targetCol < aligns.length) {
+        const [movedAlign] = aligns.splice(drag.ctx.col, 1)
+        aligns.splice(targetCol, 0, movedAlign)
+        for (let r = 0; r < rows.length; r++) {
+          const [movedCell] = rows[r].splice(drag.ctx.col, 1)
+          rows[r].splice(targetCol, 0, movedCell)
+        }
+        replaceTableMatrix(drag.ctx, rows, aligns)
+      }
+    }
+  }
+
+  const onTableMouseDown = (ev: MouseEvent): void => {
+    if (ev.button !== 0 || isReadOnly()) return
+    const ctx = resolveTableCellContext(container, ev.target)
+    if (!ctx) {
+      clearRectSelection()
+      return
+    }
+    activeCtx = ctx
+    rectSel = {
+      ctx,
+      startRow: ctx.row,
+      startCol: ctx.col,
+      endRow: ctx.row,
+      endCol: ctx.col
+    }
+    rectDragging = true
+    paintRectSelection()
+  }
+
+  const onTableMouseMoveSelect = (ev: MouseEvent): void => {
+    if (!rectDragging || !rectSel) return
+    const ctx = resolveTableCellContext(container, ev.target)
+    if (!ctx || ctx.tableEl !== rectSel.ctx.tableEl) return
+    rectSel.endRow = ctx.row
+    rectSel.endCol = ctx.col
+    paintRectSelection()
+  }
+
+  const onContainerKeyDownCapture = (ev: KeyboardEvent): void => {
+    if (disposed || isReadOnly()) return
+    if (ev.altKey && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.key === 'Enter') {
+      const ctx = resolveTableCellContext(container, ev.target) ?? activeCtx
+      if (ctx) {
+        ev.preventDefault()
+        ev.stopPropagation()
+        openPropsToolbar(ctx, true)
+        return
+      }
+    }
+    if (rectSel && (ev.key === 'Delete' || ev.key === 'Backspace')) {
+      if (clearSelectedRectCells(false)) {
+        ev.preventDefault()
+        ev.stopPropagation()
+        return
+      }
+    }
+    if (rectSel && (ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'x') {
+      if (clearSelectedRectCells(true)) {
+        ev.preventDefault()
+        ev.stopPropagation()
+      }
+    }
+  }
+
   const onPasteCapture = (event: Event): void => {
     if (disposed || isReadOnly()) return
     const clipEvent = event as ClipboardEvent
     const text = clipEvent.clipboardData?.getData?.('text/plain') ?? ''
-    const matrix = parseTsvMatrix(text)
-    if (!matrix) return
-    const ctx = resolveTableCellContext(container, event.target)
-    if (!ctx) return
+    const html = clipEvent.clipboardData?.getData?.('text/html') ?? ''
+    const activeRect = rectSel
+    const isMultiRect = Boolean(
+      activeRect &&
+      (activeRect.startRow !== activeRect.endRow || activeRect.startCol !== activeRect.endCol)
+    )
+    const ctx =
+      resolveTableCellContext(container, event.target) ??
+      (isMultiRect && activeRect ? activeRect.ctx : null)
+
+    if (ctx) {
+      const htmlMatrix = parseHtmlTableMatrix(html)
+      const tsvMatrix = parseTsvMatrix(text)
+      if (isMultiRect && activeRect) {
+        const minR = Math.min(activeRect.startRow, activeRect.endRow)
+        const maxR = Math.max(activeRect.startRow, activeRect.endRow)
+        const minC = Math.min(activeRect.startCol, activeRect.endCol)
+        const maxC = Math.max(activeRect.startCol, activeRect.endCol)
+        let fillScalar: string | null = null
+        let pasteMatrix: string[][] | null = htmlMatrix
+        if (!pasteMatrix && tsvMatrix) {
+          const rawRows = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
+          while (rawRows.length > 0 && rawRows[rawRows.length - 1] === '') rawRows.pop()
+          const rawCols = rawRows.map((line) => line.split('\t').length)
+          const uniform = rawCols.length > 0 && rawCols.every((c) => c === rawCols[0])
+          if (uniform) {
+            pasteMatrix = tsvMatrix
+          } else {
+            fillScalar = rawRows.join('<br>')
+          }
+        } else if (!pasteMatrix && text.length > 0) {
+          fillScalar = text.replace(/\r\n/g, '\n').replace(/\n/g, '<br>')
+        }
+        if (fillScalar !== null) {
+          const rectRows = maxR - minR + 1
+          const rectCols = maxC - minC + 1
+          pasteMatrix = Array.from({ length: rectRows }, () =>
+            Array.from({ length: rectCols }, () => fillScalar as string)
+          )
+        }
+        if (pasteMatrix) {
+          event.preventDefault()
+          event.stopPropagation()
+          const startCtx: TableCellContext = { ...ctx, row: minR, col: minC }
+          clearRectSelection()
+          void applyTsvPaste(startCtx, pasteMatrix).then(() => scheduleMathRender())
+          return
+        }
+      }
+      const matrix = htmlMatrix ?? tsvMatrix
+      if (!matrix) return
+      event.preventDefault()
+      event.stopPropagation()
+      void applyTsvPaste(ctx, matrix).then(() => scheduleMathRender())
+      return
+    }
+
+    const matrix =
+      parseHtmlTableMatrix(html) ??
+      parseTsvMatrix(text) ??
+      parseStrictCsvMatrix(text)
+    if (!matrix || !isTargetEmptyParagraph()) return
     event.preventDefault()
     event.stopPropagation()
-    void applyTsvPaste(ctx, matrix)
+    const formatted = formatGfmTable(matrix, [])
+    host.replaceContent(`${formatted}\n`)
+    scheduleMathRender()
+  }
+
+  const onDocOutsidePressExt = (ev: Event): void => {
+    const target = ev.target as Node | null
+    if (propOpen && propWrapper && !(target && propWrapper.contains(target))) {
+      hidePropsToolbar()
+    }
+    onDocOutsidePress(ev)
   }
 
   container.addEventListener('contextmenu', onContextMenu)
   container.addEventListener('paste', onPasteCapture, true)
+  container.addEventListener('keydown', onContainerKeyDownCapture, true)
+  container.addEventListener('mousedown', onTableMouseDown)
+  container.addEventListener('mousemove', onTableMouseMoveSelect)
   container.addEventListener('scroll', onScroll, { passive: true })
-  doc.addEventListener('pointerdown', onDocOutsidePress, true)
-  doc.addEventListener('mousedown', onDocOutsidePress, true)
+  doc.addEventListener('mousemove', onTablePointerMove)
+  doc.addEventListener('mouseup', onDocMouseUp)
+  doc.addEventListener('pointerdown', onDocOutsidePressExt, true)
+  doc.addEventListener('mousedown', onDocOutsidePressExt, true)
   doc.addEventListener('keydown', onDocKeyDown)
+  const disposeContentListener =
+    typeof host.on === 'function'
+      ? host.on('content-change', () => scheduleMathRender())
+      : null
+  scheduleMathRender()
 
   return {
     setColumnAlignment: (blockIndex: number, col: number, align: TableColumnAlign): boolean => {
@@ -654,18 +1583,41 @@ export function attachInkivayaTableTools(
     dispose: () => {
       if (disposed) return
       disposed = true
+      disposeContentListener?.()
       container.removeEventListener('contextmenu', onContextMenu)
       container.removeEventListener('paste', onPasteCapture, true)
+      container.removeEventListener('keydown', onContainerKeyDownCapture, true)
+      container.removeEventListener('mousedown', onTableMouseDown)
+      container.removeEventListener('mousemove', onTableMouseMoveSelect)
       container.removeEventListener('scroll', onScroll)
-      doc.removeEventListener('pointerdown', onDocOutsidePress, true)
-      doc.removeEventListener('mousedown', onDocOutsidePress, true)
+      doc.removeEventListener('mousemove', onTablePointerMove)
+      doc.removeEventListener('mouseup', onDocMouseUp)
+      doc.removeEventListener('pointerdown', onDocOutsidePressExt, true)
+      doc.removeEventListener('mousedown', onDocOutsidePressExt, true)
       doc.removeEventListener('keydown', onDocKeyDown)
+      clearDragClasses()
+      clearRectSelection()
       floatWrapper?.remove()
+      propWrapper?.remove()
+      rightDragBar?.remove()
+      bottomDragBar?.remove()
       floatWrapper = null
+      propWrapper = null
+      propToolbarEl = null
+      propSizeLabel = null
+      propPickerEl = null
+      propRowInput = null
+      propColInput = null
+      rightDragBar = null
+      bottomDragBar = null
       menuEl = null
       menuItems = []
       activeCtx = null
+      propCtx = null
+      dragHoverCtx = null
+      activeDrag = null
       isOpen = false
+      propOpen = false
     }
   }
 }
