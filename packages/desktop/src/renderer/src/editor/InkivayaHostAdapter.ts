@@ -1928,7 +1928,6 @@ export class InkivayaHostAdapter implements EditorHostPort {
             copyBtn.style.verticalAlign = 'middle'
             copyBtn.style.cursor = 'pointer'
             copyBtn.style.color = 'var(--text-secondary, #59636e)'
-            copyBtn.style.opacity = '0.35'
             if (typeof doc.createElementNS === 'function') {
               copyBtn.appendChild(createCopyLinkSvg(doc))
             }
@@ -1952,18 +1951,6 @@ export class InkivayaHostAdapter implements EditorHostPort {
               if (event.key === 'Enter' || event.key === ' ') {
                 triggerCopy(event)
               }
-            })
-            copyBtn.addEventListener('mouseenter', () => {
-              if (copyBtn) copyBtn.style.opacity = '1'
-            })
-            copyBtn.addEventListener('mouseleave', () => {
-              if (copyBtn) copyBtn.style.opacity = '0.35'
-            })
-            copyBtn.addEventListener('focus', () => {
-              if (copyBtn) copyBtn.style.opacity = '1'
-            })
-            copyBtn.addEventListener('blur', () => {
-              if (copyBtn) copyBtn.style.opacity = '0.35'
             })
             headingEl.appendChild(copyBtn)
           }

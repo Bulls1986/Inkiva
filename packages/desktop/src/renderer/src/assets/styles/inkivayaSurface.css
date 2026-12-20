@@ -1,0 +1,204 @@
+/* Desktop-owned WYSIWYG surface styles for the Inkivaya editor kernel.
+ * Scoped strictly to `.editor-component[data-inkiva-kernel='inkivaya']` and
+ * driven exclusively by registered design tokens so Light, Dark, and Paper
+ * appearances stay harmonious without affecting the legacy fallback kernel.
+ */
+
+/* [P0 #1 & #3] Hide Markdown syntax markers at rest; reveal muted on active block. */
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-syntax-marker {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  font-size: 0;
+  color: transparent;
+  vertical-align: baseline;
+  user-select: none;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] .mu-active .mu-syntax-marker {
+  display: inline;
+  width: auto;
+  overflow: visible;
+  font-size: inherit;
+  color: var(--editor-color-30);
+  user-select: text;
+}
+
+/* [P1 #6] Heading hierarchy, left baseline, and outer left gutter anchor. */
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  margin: 1.25em 0 0.5em;
+  font-weight: var(--markdown-heading-weight, 600);
+  letter-spacing: var(--markdown-heading-letter-spacing, -0.025em);
+  line-height: 1.3;
+  color: var(--markdown-text-primary, var(--editor-color-80));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] > h1:first-child {
+  margin-top: 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] h1 {
+  font-size: 2em;
+  color: var(--h1-color, var(--markdown-text-primary));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] h2 {
+  font-size: 1.5em;
+  color: var(--h2-color, var(--markdown-text-primary));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] h3 {
+  font-size: 1.35em;
+  color: var(--h3-color, var(--markdown-text-primary));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] h4 {
+  font-size: 1.2em;
+  color: var(--h4-color, var(--markdown-text-primary));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] h5 {
+  font-size: 1.05em;
+  color: var(--h5-color, var(--markdown-text-secondary));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] h6 {
+  font-size: 1em;
+  color: var(--h6-color, var(--markdown-text-secondary));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6) + p {
+  margin-top: 0;
+}
+
+/* [P1 #5] Heading copy-anchor stays quiet at rest, revealed on hover / focus-within. */
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6) > i.mu-copy-header-link {
+  opacity: 0;
+  color: var(--text-secondary);
+  transition:
+    opacity var(--motion-fast, 120ms) ease,
+    color var(--motion-fast, 120ms) ease;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6):hover > i.mu-copy-header-link,
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6):focus-within > i.mu-copy-header-link,
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6) > i.mu-copy-header-link:focus-visible {
+  opacity: 0.72;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] :is(h1, h2, h3, h4, h5, h6) > i.mu-copy-header-link:hover {
+  opacity: 1;
+  color: var(--color-accent);
+}
+
+/* [P1 #6] List indentation & clean task checkbox spacing. */
+.editor-component[data-inkiva-kernel='inkivaya'] :is(ul, ol) {
+  padding-inline-start: 28px;
+  margin-block: 0.5em;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] li > :is(ul, ol) {
+  margin-block: 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] :is(ul, ol) > li::marker {
+  color: var(--list-marker-color, var(--editor-color-30));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] li.mu-task-list-item {
+  list-style: none;
+}
+
+/* [P0 #4] Blockquote container (excludes callouts which own their own chrome). */
+.editor-component[data-inkiva-kernel='inkivaya'] blockquote:not(.mu-callout) {
+  position: relative;
+  margin: 1em 0;
+  padding: 10px 16px;
+  color: var(--blockquote-text-color, var(--markdown-text-secondary));
+  font-style: italic;
+  line-height: 1.6;
+  background: var(--markdown-quote-surface, var(--markdown-accent-soft));
+  border-left: 3px solid var(--blockquote-border-color, var(--markdown-accent-muted));
+  border-radius: 0 var(--radius-md, 6px) var(--radius-md, 6px) 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] blockquote:not(.mu-callout) > :first-child {
+  margin-top: 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] blockquote:not(.mu-callout) > :last-child {
+  margin-bottom: 0;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] blockquote:not(.mu-callout) blockquote:not(.mu-callout) {
+  margin-block: 0.5em;
+}
+
+/* [P0 #3] Inline code pill (never affects fenced `pre > code` blocks). */
+.editor-component[data-inkiva-kernel='inkivaya'] :not(pre) > code {
+  margin: 0;
+  padding: 0.12em 0.38em;
+  font-size: 0.875em;
+  font-family: var(--font-family-mono);
+  color: var(--markdown-text-primary, var(--editor-color));
+  background-color: var(--markdown-surface-code, var(--code-block-bg-color));
+  border-radius: var(--radius-sm, 4px);
+}
+
+/* Fenced code block surface (keeps preview-only diagram blocks unboxed). */
+.editor-component[data-inkiva-kernel='inkivaya'] pre.mu-code-block:not(.mu-diagram-preview-only) {
+  margin-block: 1em;
+  padding: 14px 16px;
+  font-family: var(--font-family-mono);
+  font-size: 0.9em;
+  line-height: 1.55;
+  background: var(--code-block-bg-color, var(--markdown-surface-code));
+  border-radius: var(--radius-md, 6px);
+  overflow-x: auto;
+}
+
+/* [P0 #2] Full-width grid table & header hierarchy.
+ * Inkivaya renders rows directly as `tr > td` (without `thead/th`) and sets
+ * inline `display: block` on `<table>`, so override display and style both
+ * `thead th` and `tr:first-child td`.
+ */
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table {
+  display: table !important;
+  width: 100%;
+  margin-block: 1em;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 0.95em;
+  line-height: 1.5;
+  color: var(--markdown-text-primary, var(--editor-color));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table th,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table td {
+  padding: 8px 12px;
+  border: 1px solid var(--table-border-color, var(--markdown-border-subtle));
+  vertical-align: top;
+  text-align: left;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table [data-align='center'] {
+  text-align: center;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table [data-align='right'] {
+  text-align: right;
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table thead th,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table tr:first-child td,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table tr:first-child th {
+  background-color: var(--markdown-surface-code, var(--editor-color-04));
+  font-weight: 600;
+  color: var(--markdown-text-primary, var(--editor-color));
+}
+
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table td.mu-table-cell-selected,
+.editor-component[data-inkiva-kernel='inkivaya'] table.mu-table th.mu-table-cell-selected {
+  background-color: var(--interaction-selection);
+}
