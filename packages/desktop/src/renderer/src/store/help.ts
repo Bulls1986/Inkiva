@@ -1,6 +1,6 @@
 import type { IFileState } from '@shared/types/files'
 import { getUniqueId, deepClone } from '../util'
-import { wordCount as muyaWordCount } from '@muyajs/core'
+import { wordCount as muyaWordCount } from '../util/markdownUtils'
 import { usePreferencesStore } from './preferences'
 
 const shouldExcludeFrontmatterWordCount = (): boolean => {
