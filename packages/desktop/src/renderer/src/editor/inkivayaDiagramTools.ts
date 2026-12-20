@@ -1,0 +1,357 @@
+export interface InkivayaDiagramToolsOptions {
+  readonly container: HTMLElement
+  readonly getPlantumlServer: () => string
+  readonly getMermaidTheme: () => 'default' | 'dark'
+  readonly renderMermaid?: (code: string, theme: 'default' | 'dark') => Promise<string>
+  readonly onDiagramSettled?: () => void
+}
+
+export interface InkivayaDiagramToolsHandle {
+  readonly refresh: () => void
+  readonly dispose: () => void
+}
+
+const DEFAULT_PLANTUML_SERVER = 'https://www.plantuml.com/plantuml'
+const PLANTUML_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_'
+const UNSAFE_SVG_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed'])
+const UNSAFE_URL_RE = /^\s*(?:javascript:|vbscript:|data\s*:\s*text\/html)/i
+const STYLE_ELEMENT_ID = 'inkivaya-diagram-tools-style'
+
+const ensureDiagramStyles = (doc: Document): void => {
+  if (doc.getElementById(STYLE_ELEMENT_ID)) return
+  const head = doc.head ?? doc.documentElement
+  if (!head) return
+  const style = doc.createElement('style')
+  style.id = STYLE_ELEMENT_ID
+  style.textContent = [
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only > .mu-code,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only > .mu-language-input,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block.mu-diagram-preview-only > .mu-line-numbers-rows {',
+    '  display: none !important;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview {',
+    '  display: flex;',
+    '  justify-content: center;',
+    '  overflow-x: auto;',
+    '  padding: 8px 0;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview svg,',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview img {',
+    '  max-width: 100%;',
+    '  height: auto;',
+    '}'
+  ].join('\n')
+  head.appendChild(style)
+}
+
+const encodePlantUml6Bit = (b: number): string => PLANTUML_ALPHABET[b & 0x3f] ?? '0'
+
+const appendPlantUml3Bytes = (b1: number, b2: number, b3: number): string => {
+  const c1 = b1 >> 2
+  const c2 = ((b1 & 0x3) << 4) | (b2 >> 4)
+  const c3 = ((b2 & 0xf) << 2) | (b3 >> 6)
+  const c4 = b3 & 0x3f
+  return (
+    encodePlantUml6Bit(c1) +
+    encodePlantUml6Bit(c2) +
+    encodePlantUml6Bit(c3) +
+    encodePlantUml6Bit(c4)
+  )
+}
+
+const encodePlantUmlBytes = (bytes: Uint8Array): string => {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b1 = bytes[i]
+    const b2 = i + 1 < bytes.length ? bytes[i + 1] : 0
+    const b3 = i + 2 < bytes.length ? bytes[i + 2] : 0
+    out += appendPlantUml3Bytes(b1, b2, b3)
+  }
+  return out
+}
+
+/**
+ * Wraps UTF-8 bytes as RFC 1951 uncompressed deflate stored blocks so PlantUML
+ * URL encoding works identically even when `CompressionStream` is absent.
+ */
+const deflateStoredBlocks = (input: Uint8Array): Uint8Array => {
+  const MAX_BLOCK = 65535
+  const blockCount = Math.max(1, Math.ceil(input.length / MAX_BLOCK))
+  const out = new Uint8Array(input.length + blockCount * 5)
+  let inPos = 0
+  let outPos = 0
+  for (let i = 0; i < blockCount; i++) {
+    const len = Math.min(MAX_BLOCK, input.length - inPos)
+    const isFinal = i === blockCount - 1 ? 1 : 0
+    out[outPos++] = isFinal
+    out[outPos++] = len & 0xff
+    out[outPos++] = (len >> 8) & 0xff
+    const nlen = (~len) & 0xffff
+    out[outPos++] = nlen & 0xff
+    out[outPos++] = (nlen >> 8) & 0xff
+    out.set(input.subarray(inPos, inPos + len), outPos)
+    inPos += len
+    outPos += len
+  }
+  return out
+}
+
+export function encodePlantUmlSyncFallback(source: string): string {
+  const bytes = new TextEncoder().encode(source)
+  return encodePlantUmlBytes(deflateStoredBlocks(bytes))
+}
+
+export async function encodePlantUmlAsync(source: string): Promise<string> {
+  if (typeof CompressionStream === 'function') {
+    try {
+      const input = new TextEncoder().encode(source)
+      const cs = new CompressionStream('deflate-raw')
+      const writer = cs.writable.getWriter()
+      const writePromise = writer.write(input).then(() => writer.close())
+      const reader = cs.readable.getReader()
+      const chunks: Uint8Array[] = []
+      let total = 0
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          chunks.push(value)
+          total += value.byteLength
+        }
+      }
+      await writePromise
+      const combined = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) {
+        combined.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      if (combined.byteLength > 0) {
+        return encodePlantUmlBytes(combined)
+      }
+    } catch {
+      // Fall through to deterministic stored-block deflate encoder
+    }
+  }
+  return encodePlantUmlSyncFallback(source)
+}
+
+export function buildPlantUmlUrl(serverUrl: string, encoded: string): string {
+  const base = (serverUrl || DEFAULT_PLANTUML_SERVER).trim().replace(/\/+$/, '') || DEFAULT_PLANTUML_SERVER
+  return `${base}/svg/${encoded}`
+}
+
+/**
+ * Parses an SVG string with `DOMParser` (`image/svg+xml`) and strips active
+ * script elements, inline event handlers, and unsafe URI attributes before
+ * importing the sanitized node tree into `doc`.
+ */
+export function parseSanitizedSvgElement(svgMarkup: string, doc: Document): Element | null {
+  if (typeof DOMParser === 'undefined') return null
+  const parser = new DOMParser()
+  const parsed = parser.parseFromString(svgMarkup, 'image/svg+xml')
+  const root = parsed.documentElement
+  if (!root || root.tagName.toLowerCase() !== 'svg') return null
+
+  const sanitize = (el: Element): void => {
+    const attrs = Array.from(el.attributes)
+    for (const attr of attrs) {
+      const name = attr.name.toLowerCase()
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name)
+      } else if ((name === 'href' || name === 'xlink:href') && UNSAFE_URL_RE.test(attr.value)) {
+        el.removeAttribute(attr.name)
+      }
+    }
+    const children = Array.from(el.children)
+    for (const child of children) {
+      if (UNSAFE_SVG_TAGS.has(child.tagName.toLowerCase())) {
+        child.remove()
+      } else {
+        sanitize(child)
+      }
+    }
+  }
+
+  sanitize(root)
+  return doc.importNode(root, true)
+}
+
+let mermaidSeq = 0
+
+const defaultRenderMermaid = async(code: string, theme: 'default' | 'dark'): Promise<string> => {
+  const mod = await import('mermaid')
+  const mermaid = (
+    mod as {
+      default?: {
+        initialize?: (cfg: Record<string, unknown>) => void
+        render: (id: string, src: string) => Promise<{ svg: string }>
+      }
+    }
+  ).default
+  if (!mermaid || typeof mermaid.render !== 'function') return ''
+  mermaid.initialize?.({ startOnLoad: false, securityLevel: 'strict', theme })
+  mermaidSeq += 1
+  const res = await mermaid.render(`iv-host-diagram-${mermaidSeq}`, code)
+  return res?.svg ?? ''
+}
+
+const ensureHiddenSourceContainer = (blockEl: HTMLElement, doc: Document): HTMLDivElement => {
+  let hidden = blockEl.querySelector(':scope > .mu-diagram-container') as HTMLDivElement | null
+  if (!hidden) {
+    hidden = doc.createElement('div')
+    hidden.className = 'mu-diagram-container'
+    hidden.setAttribute('aria-hidden', 'true')
+    blockEl.appendChild(hidden)
+  }
+  hidden.style.overflow = 'hidden'
+  hidden.style.height = '0px'
+  hidden.style.margin = '0'
+  hidden.style.padding = '0'
+  hidden.style.border = '0'
+  hidden.style.pointerEvents = 'none'
+  return hidden
+}
+
+const ensurePreviewContainer = (blockEl: HTMLElement, doc: Document): HTMLDivElement => {
+  let preview = blockEl.querySelector(':scope > .mu-diagram-preview') as HTMLDivElement | null
+  if (!preview) {
+    preview = doc.createElement('div')
+    preview.className = 'mu-diagram-preview'
+    preview.setAttribute('contenteditable', 'false')
+    blockEl.appendChild(preview)
+  }
+  return preview
+}
+
+export function attachInkivayaDiagramTools(
+  options: InkivayaDiagramToolsOptions
+): InkivayaDiagramToolsHandle {
+  const {
+    container,
+    getPlantumlServer,
+    getMermaidTheme,
+    renderMermaid = defaultRenderMermaid,
+    onDiagramSettled
+  } = options
+
+  const doc = container.ownerDocument ?? document
+  ensureDiagramStyles(doc)
+
+  let disposed = false
+  let isMutating = false
+  let generation = 0
+  const renderedSignatureByBlock = new WeakMap<HTMLElement, string>()
+
+  const readDiagramBody = (blockEl: HTMLElement): string => {
+    const bodyEl = blockEl.querySelector('[data-code-body="true"], .mu-codeblock-content, .mu-code')
+    return (bodyEl?.textContent ?? '').replace(/\r\n/g, '\n').trim()
+  }
+
+  const renderBlock = (blockEl: HTMLElement, force = false): void => {
+    const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+    if (lang !== 'mermaid' && lang !== 'plantuml') return
+    const code = readDiagramBody(blockEl)
+    if (!code) return
+
+    blockEl.classList.add('mu-diagram-block')
+    const theme = getMermaidTheme()
+    const server = getPlantumlServer()
+    const sig = lang === 'mermaid' ? `mermaid:${theme}:${code}` : `plantuml:${server}:${code}`
+
+    if (!force && renderedSignatureByBlock.get(blockEl) === sig && blockEl.querySelector('.mu-diagram-preview')) {
+      return
+    }
+    renderedSignatureByBlock.set(blockEl, sig)
+    const runGen = generation
+
+    if (lang === 'mermaid') {
+      void Promise.resolve(renderMermaid(code, theme))
+        .then((svgMarkup) => {
+          if (disposed || runGen !== generation || !blockEl.isConnected) return
+          if (renderedSignatureByBlock.get(blockEl) !== sig) return
+          const safeSvg = parseSanitizedSvgElement(svgMarkup, doc)
+          if (!safeSvg) return
+          isMutating = true
+          try {
+            ensureHiddenSourceContainer(blockEl, doc)
+            const preview = ensurePreviewContainer(blockEl, doc)
+            while (preview.firstChild) preview.removeChild(preview.firstChild)
+            preview.appendChild(safeSvg)
+            blockEl.classList.add('mu-diagram-preview-only')
+          } finally {
+            observer?.takeRecords()
+            isMutating = false
+          }
+          onDiagramSettled?.()
+        })
+        .catch(() => {
+          // Keep source visible when Mermaid fails to parse/render
+        })
+      return
+    }
+
+    // PlantUML: render immediately using deterministic sync URL or upgraded async deflate
+    const setPlantumlImg = (encoded: string): void => {
+      if (disposed || runGen !== generation || !blockEl.isConnected) return
+      if (renderedSignatureByBlock.get(blockEl) !== sig) return
+      const url = buildPlantUmlUrl(server, encoded)
+      isMutating = true
+      try {
+        ensureHiddenSourceContainer(blockEl, doc)
+        const preview = ensurePreviewContainer(blockEl, doc)
+        while (preview.firstChild) preview.removeChild(preview.firstChild)
+        const img = doc.createElement('img')
+        img.setAttribute('src', url)
+        img.setAttribute('alt', 'PlantUML diagram')
+        img.draggable = false
+        preview.appendChild(img)
+        blockEl.classList.add('mu-diagram-preview-only')
+      } finally {
+        observer?.takeRecords()
+        isMutating = false
+      }
+      onDiagramSettled?.()
+    }
+
+    void encodePlantUmlAsync(code).then(setPlantumlImg)
+  }
+
+  let observer: MutationObserver | null = null
+
+  const scan = (force = false): void => {
+    if (disposed || isMutating) return
+    const blocks = container.querySelectorAll('.mu-fenced-code[data-code-lang]')
+    for (let i = 0; i < blocks.length; i++) {
+      renderBlock(blocks[i] as HTMLElement, force)
+    }
+  }
+
+  const refresh = (): void => {
+    if (disposed) return
+    generation += 1
+    scan(true)
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    observer = new MutationObserver(() => {
+      if (!isMutating && !disposed) {
+        scan(false)
+      }
+    })
+    observer.observe(container, { childList: true, subtree: true, characterData: true })
+  }
+
+  scan(false)
+
+  return {
+    refresh,
+    dispose: () => {
+      if (disposed) return
+      disposed = true
+      generation += 1
+      observer?.disconnect()
+      observer = null
+    }
+  }
+}

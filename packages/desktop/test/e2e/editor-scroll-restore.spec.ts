@@ -53,6 +53,19 @@ test.describe('Editor scroll restoration', () => {
     try {
       await waitForMenuReady(app)
       const diagram = page.locator('.mu-diagram-block').first()
+      // On the virtualized Inkivaya kernel, the Mermaid block after 24 intro
+      // paragraphs starts just below the initial viewport window.
+      const isInkivaya = await page.evaluate(
+        () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      )
+      if (isInkivaya && (await diagram.count()) === 0) {
+        await page.evaluate(() => {
+          const container = document.querySelector('.editor-component') as HTMLElement | null
+          if (!container) return
+          container.scrollTop = Math.min(container.scrollHeight, 1200)
+          container.dispatchEvent(new Event('scroll'))
+        })
+      }
       await expect(diagram).toBeAttached({ timeout: 15000 })
       await diagram.scrollIntoViewIfNeeded()
       await expect(page.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 15000 })

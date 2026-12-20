@@ -633,6 +633,14 @@ import {
   type InkivayaTableEngine,
   type InkivayaTableToolsHandle
 } from '@/editor/inkivayaTableTools'
+import {
+  attachInkivayaImageTools,
+  type InkivayaImageToolsHandle
+} from '@/editor/inkivayaImageTools'
+import {
+  attachInkivayaDiagramTools,
+  type InkivayaDiagramToolsHandle
+} from '@/editor/inkivayaDiagramTools'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2297,6 +2305,11 @@ let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
 let inkivayaFloatTools: InkivayaFloatToolsHandle | null = null
 let inkivayaTableTools: InkivayaTableToolsHandle | null = null
+let inkivayaImageTools: InkivayaImageToolsHandle | null = null
+let inkivayaDiagramTools: InkivayaDiagramToolsHandle | null = null
+const inkivayaTabScrollTop = new Map<string, number>()
+let pendingInkivayaScrollRestore: { id: string; target: number; cancel: () => void } | null = null
+let disposeInkivayaScrollListener: (() => void) | null = null
 let disposeInkivayaSelectionListener: (() => void) | null = null
 let activeInkivayaTabId: string | null = null
 let disposeInkivayaCollapseListener: (() => void) | null = null
@@ -2388,6 +2401,22 @@ function disposeEditorInstances (): void {
   if (inkivayaTableTools) {
     inkivayaTableTools.dispose()
     inkivayaTableTools = null
+  }
+  if (inkivayaImageTools) {
+    inkivayaImageTools.dispose()
+    inkivayaImageTools = null
+  }
+  if (inkivayaDiagramTools) {
+    inkivayaDiagramTools.dispose()
+    inkivayaDiagramTools = null
+  }
+  if (disposeInkivayaScrollListener) {
+    disposeInkivayaScrollListener()
+    disposeInkivayaScrollListener = null
+  }
+  if (pendingInkivayaScrollRestore) {
+    pendingInkivayaScrollRestore.cancel()
+    pendingInkivayaScrollRestore = null
   }
   if (disposeInkivayaSelectionListener) {
     disposeInkivayaSelectionListener()
@@ -3295,8 +3324,12 @@ watch(sequenceTheme, (value, oldValue) => {
 watch(
   () => preferencesStore.plantumlServer,
   (value, oldValue) => {
-    if (value !== oldValue && editor.value) {
-      applyRerenderingOptions({ plantumlServer: value })
+    if (value !== oldValue) {
+      if (editor.value) {
+        applyRerenderingOptions({ plantumlServer: value })
+      } else {
+        inkivayaDiagramTools?.refresh()
+      }
     }
   }
 )
@@ -3948,8 +3981,12 @@ watch(
     if (tabId && (!blockedPref || tabAllowed)) {
       editorStore.clearBlockedRemoteImages(tabId)
     }
-    if (editor.value && (blockedPref !== prevBlockedPref || tabAllowed !== prevTabAllowed)) {
-      editor.value.invalidateImageCache()
+    if (blockedPref !== prevBlockedPref || tabAllowed !== prevTabAllowed) {
+      if (editor.value) {
+        editor.value.invalidateImageCache()
+      } else {
+        inkivayaImageTools?.refresh()
+      }
     }
   },
   { immediate: true }
@@ -5154,6 +5191,7 @@ const checkPendingScrollRestore = (): void => {
   // this dormant state costs no polling and avoids guessing a settle timeout.
   if (maxScrollTop >= pending.target) {
     clearPendingScrollRestore()
+    editorLayoutReconciler?.reset()
   }
 }
 
@@ -5968,6 +6006,9 @@ const handleInlineFormat = (type: unknown) => {
     return
   }
   if (type === 'link' && openLinkCompletion()) return
+  if (type === 'image' && !editor.value && editorHostPort.value) {
+    if (inkivayaImageTools?.openImageEditTool({ isNew: true })) return
+  }
   runHostInlineFormat(editorHostPort.value, editor.value, type)
 }
 
@@ -6858,7 +6899,17 @@ const handleFileChange = (payload: unknown) => {
     const switchingTab = Boolean(id && id !== activeInkivayaTabId)
     if (switchingTab && id) {
       inkivayaHostSync?.flush()
+      const inkivayaContainer = getScrollContainer()
+      if (pendingInkivayaScrollRestore) {
+        pendingInkivayaScrollRestore.cancel()
+        pendingInkivayaScrollRestore = null
+      }
       if (activeInkivayaTabId) {
+        if (inkivayaContainer) {
+          const savedTop = inkivayaContainer.scrollTop
+          inkivayaTabScrollTop.set(activeInkivayaTabId, savedTop)
+          editorStore.updateScrollPosition(activeInkivayaTabId, savedTop)
+        }
         const prevCollapse = getInkivayaCollapseHost()?.getHeadingCollapseState?.() ?? []
         headingCollapseByDocument.set(activeInkivayaTabId, prevCollapse)
         const prevHandle = inkivayaColdTabs.get(activeInkivayaTabId)
@@ -6897,9 +6948,56 @@ const handleFileChange = (payload: unknown) => {
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
+      inkivayaImageTools?.refresh()
+      inkivayaDiagramTools?.refresh()
       markEditorCommandContextReady(id)
-      focusFreshEditor(id)
-      const pendingAnchor = viewportAnchorSlug || currentFile.value?.viewportAnchorSlug
+      const targetScroll = usedSavedHandle
+        ? (inkivayaTabScrollTop.get(id) ?? (typeof scrollTop === 'number' ? scrollTop : 0))
+        : (typeof scrollTop === 'number' ? scrollTop : 0)
+      const preferSavedScroll = usedSavedHandle && targetScroll > 0
+      if (inkivayaContainer && (preferSavedScroll || !viewportAnchorSlug)) {
+        if (targetScroll > 0) {
+          let cancelled = false
+          let rafId = 0
+          let frames = 0
+          const cancel = () => {
+            if (cancelled) return
+            cancelled = true
+            if (rafId) cancelAnimationFrame(rafId)
+            inkivayaContainer.removeEventListener('wheel', cancel)
+            inkivayaContainer.removeEventListener('pointerdown', cancel)
+            inkivayaContainer.removeEventListener('touchstart', cancel)
+            inkivayaContainer.removeEventListener('keydown', cancel)
+            if (pendingInkivayaScrollRestore?.cancel === cancel) {
+              pendingInkivayaScrollRestore = null
+            }
+          }
+          const tryApply = () => {
+            if (cancelled) return
+            inkivayaContainer.scrollTop = targetScroll
+            frames += 1
+            if (inkivayaContainer.scrollTop >= targetScroll - 2 || frames >= 60) {
+              if (inkivayaContainer.scrollTop >= targetScroll - 2) {
+                cancel()
+              }
+              return
+            }
+            rafId = requestAnimationFrame(tryApply)
+          }
+          pendingInkivayaScrollRestore = { id, target: targetScroll, cancel }
+          inkivayaContainer.addEventListener('wheel', cancel, { passive: true })
+          inkivayaContainer.addEventListener('pointerdown', cancel, { passive: true })
+          inkivayaContainer.addEventListener('touchstart', cancel, { passive: true })
+          inkivayaContainer.addEventListener('keydown', cancel, { passive: true })
+          tryApply()
+        } else {
+          inkivayaContainer.scrollTop = 0
+        }
+      }
+      if (targetScroll <= 0) {
+        focusFreshEditor(id)
+      }
+      const pendingAnchor = preferSavedScroll ? undefined : (viewportAnchorSlug || currentFile.value?.viewportAnchorSlug)
       if (pendingAnchor) {
         const applyPendingAnchor = (): boolean => {
           refreshEditorToc(false)
@@ -6945,6 +7043,8 @@ const handleFileChange = (payload: unknown) => {
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(newMarkdown)
+      inkivayaImageTools?.refresh()
+      inkivayaDiagramTools?.refresh()
     }
     if (isHostSourceModeHandoff) {
       const collapseToRestore = preSourceModeHeadingCollapse
@@ -7822,6 +7922,60 @@ onMounted(() => {
       confirmTableOverwrite: requestTablePasteOverwrite,
       confirmTableResize: requestTableResizeConfirm
     })
+    const openInkivayaImagePreview = (url: string) => {
+      if (imageViewer) {
+        imageViewer.destroy()
+      }
+      if (imageViewerRef.value) {
+        imageViewer = new SimpleImageViewer(imageViewerRef.value, { url })
+        setImageViewerVisible(true)
+      }
+    }
+    inkivayaImageTools?.dispose()
+    inkivayaImageTools = attachInkivayaImageTools({
+      container: ele,
+      host,
+      isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      getDirname: () => window.DIRNAME || '',
+      isRemoteImageBlocked: (imgSrc: string) =>
+        editorStore.isRemoteImageBlockedForTab(currentFile.value?.id, imgSrc),
+      onRemoteImageBlocked: (item) => {
+        const tabId = currentFile.value?.id
+        if (!tabId) return
+        editorStore.recordBlockedRemoteImage(tabId, item)
+      },
+      showImageCaption: () => Boolean(showImageCaption.value),
+      fallbackImageCaptionToAlt: () => Boolean(fallbackImageCaptionToAlt.value),
+      onPreviewImage: openInkivayaImagePreview
+    })
+    inkivayaDiagramTools?.dispose()
+    inkivayaDiagramTools = attachInkivayaDiagramTools({
+      container: ele,
+      getPlantumlServer: () => preferencesStore.plantumlServer || 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => (getApplicationAppearance(theme.value) === 'dark' ? 'dark' : 'default'),
+      onDiagramSettled: () => {
+        const pending = pendingInkivayaScrollRestore
+        if (pending && currentFile.value?.id === pending.id) {
+          ele.scrollTop = pending.target
+          if (ele.scrollTop >= pending.target - 2) {
+            pending.cancel()
+          }
+        }
+      }
+    })
+    disposeInkivayaScrollListener?.()
+    const onInkivayaScroll = () => {
+      if (pendingInkivayaScrollRestore) return
+      const tabId = currentFile.value?.id
+      if (!tabId) return
+      inkivayaTabScrollTop.set(tabId, ele.scrollTop)
+      scheduleScrollPositionPersistence(tabId, ele.scrollTop)
+    }
+    document.addEventListener('keyup', keyup)
+    ele.addEventListener('scroll', onInkivayaScroll, { passive: true })
+    disposeInkivayaScrollListener = () => {
+      ele.removeEventListener('scroll', onInkivayaScroll)
+    }
     setPdfPreviewContentProvider(handleExportPreviewRequest)
     import('@/components/exportSettings/htmlInspect').then(
       ({ setHtmlExportMarkdownProvider }) => setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)

@@ -56,12 +56,44 @@ test.describe('Mermaid diagram scroll range', () => {
       await expect(page.locator('.mu-diagram-block').first()).toHaveClass(/mu-diagram-preview-only/)
       await page.waitForTimeout(300)
 
+      // On the virtualized Inkivaya kernel, scroll down once so trailing blocks
+      // below a tall SVG preview are materialized and the bottom spacer settles.
+      const isInkivaya = await page.evaluate(
+        () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      )
+      if (isInkivaya) {
+        await page.evaluate(() => {
+          const container = document.querySelector('.editor-component') as HTMLElement | null
+          if (!container) return
+          container.scrollTop = container.scrollHeight
+          container.dispatchEvent(new Event('scroll'))
+        })
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const spacer = document.querySelector(
+                  '.editor-component [data-inkiva-spacer="bottom"]'
+                ) as HTMLElement | null
+                return spacer ? Number.parseFloat(spacer.style.height) || 0 : 0
+              }),
+            { timeout: 5000 }
+          )
+          .toBe(0)
+        await page.waitForTimeout(100)
+      }
+
       const metrics = await page.evaluate(() => {
         const container = document.querySelector('.editor-component') as HTMLElement | null
-        const root = container?.firstElementChild as HTMLElement | null
+        const isIv = container?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        const root = isIv ? container : (container?.firstElementChild as HTMLElement | null)
         const diagram = root?.querySelector('.mu-diagram-block') as HTMLElement | null
         const source = diagram?.querySelector('.mu-diagram-container') as HTMLElement | null
-        const lastBlock = root?.lastElementChild as HTMLElement | null
+        let lastBlock = root?.lastElementChild as HTMLElement | null
+        if (isIv && root) {
+          const blockNodes = root.querySelectorAll('[data-block-index]')
+          lastBlock = (blockNodes[blockNodes.length - 1] as HTMLElement | undefined) ?? lastBlock
+        }
         if (!container || !root || !source || !lastBlock) return null
 
         const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
