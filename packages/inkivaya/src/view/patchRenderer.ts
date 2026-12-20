@@ -50,6 +50,10 @@ function replaceTextDiff(textNode: DomTextLike, prev: string, next: string): boo
   return true
 }
 
+function isPoolableSpan(el: DomElementLike): boolean {
+  return el.tagName.toUpperCase() === 'SPAN'
+}
+
 /**
  * Single text node in-place patch fast path (no HTML string assignment).
  */
@@ -78,7 +82,7 @@ export function patchPlainTextInPlace(
     slot.rootEl.removeChild(child)
     if (isTextNode(child)) {
       slot.textNodes.push(child)
-    } else {
+    } else if (isPoolableSpan(child)) {
       slot.spanPool.push(child)
       released++
     }
@@ -196,7 +200,7 @@ export function patchBlockTokens(
       const child = root.firstChild
       root.removeChild(child)
       if (isTextNode(child)) slot.textNodes.push(child)
-      else {
+      else if (isPoolableSpan(child)) {
         slot.spanPool.push(child)
         spanReleased++
       }
@@ -309,7 +313,7 @@ export function patchBlockTokens(
     root.removeChild(oldChild)
     if (isTextNode(oldChild)) {
       slot.textNodes.push(oldChild)
-    } else {
+    } else if (isPoolableSpan(oldChild)) {
       slot.spanPool.push(oldChild)
       spanReleased++
     }
