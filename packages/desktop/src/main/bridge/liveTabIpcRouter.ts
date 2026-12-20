@@ -31,6 +31,7 @@ export interface LiveTabWebContentsLike {
 export interface LiveTabTarget {
   readonly windowId: number
   readonly webContents: LiveTabWebContentsLike
+  readonly tabPath?: string
 }
 
 export type LiveTabIpcMethod =
@@ -46,6 +47,7 @@ export interface LiveTabIpcRequestPayload {
   readonly requestId: string
   readonly method: LiveTabIpcMethod
   readonly fileReal: string
+  readonly tabPath?: string
   readonly params: unknown
   readonly options?: LiveTabWriteOptions
 }
@@ -251,6 +253,9 @@ export class LiveTabIpcRouter implements LiveTabRouter {
       requestId,
       method,
       fileReal,
+      ...(typeof target.tabPath === 'string' && target.tabPath.length > 0
+        ? { tabPath: target.tabPath }
+        : {}),
       params,
       ...(options ? { options } : {})
     }

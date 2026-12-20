@@ -2,9 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EditorHostPort, EditorTocItem } from '@/editor/EditorHostPort'
 import {
   applyHostMarkdown,
+  createHostSearchState,
   getHostToc,
+  runHostFind,
   runHostRedo,
+  runHostReplace,
+  runHostSearch,
   runHostSelectAll,
+  runHostSetContent,
   runHostUndo
 } from '@/editor/editorHostActions'
 
@@ -71,5 +76,61 @@ describe('M3-Stream B-2: editorHostActions (Inkivaya fallback without regressing
     expect(runHostSelectAll(null, null)).toBe(false)
     expect(getHostToc(null, null)).toEqual([])
     expect(applyHostMarkdown(null, null, '# Ignored')).toBe(false)
+  })
+
+  it('B-3d: routes setContent, search, find next/prev wrap, and single/all replace via EditorHostPort', () => {
+    let md = 'apple banana apple cherry\n'
+    const jumpTo = vi.fn(() => true)
+    const clear = vi.fn()
+    const host = {
+      kernel: 'inkivaya',
+      captureSnapshot: () => ({
+        docVersion: 1,
+        * toUtf8Chunks() {},
+        toMarkdownString: () => md,
+        release: () => {}
+      }),
+      setContent: vi.fn((next: string) => { md = next }),
+      replaceContent: vi.fn((next: string) => { md = next }),
+      search: vi.fn((query: string) => ({
+        total: query === 'apple' ? 2 : 0,
+        jumpTo,
+        clear
+      }))
+    } as unknown as EditorHostPort
+
+    expect(runHostSetContent(host, null, 'apple banana apple cherry\n')).toBe(true)
+    expect(host.setContent).toHaveBeenCalledWith('apple banana apple cherry\n')
+
+    const state = createHostSearchState()
+    const found = runHostSearch(host, 'apple', { isCaseSensitive: false }, state)
+    expect(found.index).toBe(0)
+    expect(found.matches).toHaveLength(2)
+    expect(jumpTo).toHaveBeenCalledWith(0)
+
+    const next = runHostFind(state, 'next')
+    expect(next.index).toBe(1)
+    expect(jumpTo).toHaveBeenCalledWith(1)
+
+    const wrapped = runHostFind(state, 'next')
+    expect(wrapped.index).toBe(0)
+
+    const prev = runHostFind(state, 'previous')
+    expect(prev.index).toBe(1)
+
+    const replacedOne = runHostReplace(host, 'pear', { isSingle: true }, state)
+    expect(md).toBe('apple banana pear cherry\n')
+    expect(replacedOne.matches).toHaveLength(1)
+
+    runHostSearch(host, 'a', {}, state)
+    runHostReplace(host, 'A', { isSingle: false }, state)
+    expect(md).toBe('Apple bAnAnA peAr cherry\n')
+
+    const invalid = runHostSearch(host, '[unclosed', { isRegexp: true }, state)
+    expect(invalid).toEqual({ index: -1, matches: [], value: '[unclosed' })
+
+    const cleared = runHostSearch(host, '', {}, state)
+    expect(cleared).toEqual({ index: -1, matches: [], value: '' })
+    expect(clear).toHaveBeenCalled()
   })
 })
