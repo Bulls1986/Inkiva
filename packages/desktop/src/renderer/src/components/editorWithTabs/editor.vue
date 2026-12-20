@@ -7701,6 +7701,46 @@ onMounted(() => {
     Muya.use(TableRowColumMenu)
   }
 
+  const handleEditorImageDecoded = (evidence: IImageDecodedEvidence): void => {
+    if (documentContentSwitching) return
+    loadAuthorImageDimensions().then(
+      ({ computeSnapshotHash, extractAuthorImageReferencesFromMarkdown, matchDecodedEvidenceToRef, normalizeSourceIdentityUrl }) => {
+        const file = currentFile.value
+        const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
+        const normalizedUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
+        const markdown = editor.value
+          ? getCurrentRevisionMarkdownSnapshot()
+          : (file?.markdown ?? '')
+        const refs = markdown
+          ? extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
+            normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
+          )
+          : []
+        const snapshotHash = markdown ? computeSnapshotHash(markdown) : null
+        const matched = matchDecodedEvidenceToRef(evidence, refs)
+        if (!matched) return
+        window.pdfPreview?.recordImageDimension?.({
+          documentPath: pathname,
+          ephemeralDocId: file?.id,
+          snapshotHash,
+          origin: 'editor',
+          occurrenceKey: matched.occurrenceKey,
+          syntaxKind: matched.syntaxKind,
+          rawSrc: matched.rawSrc,
+          sourceIdentity: matched.sourceIdentity || normalizedUrl,
+          ...(matched.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
+          declaredWidth: matched.declaredWidth ?? evidence.width ?? null,
+          declaredHeight: matched.declaredHeight ?? evidence.height ?? null,
+          blockContainerKind: matched.blockContainerKind,
+          prevContext: matched.prevContext,
+          nextContext: matched.nextContext,
+          naturalWidth: evidence.naturalWidth,
+          naturalHeight: evidence.naturalHeight
+        })
+      }
+    ).catch(() => {})
+  }
+
   const options: Record<string, unknown> = {
     focusMode: focus.value,
     markdown: props.markdown,
@@ -7772,43 +7812,7 @@ onMounted(() => {
     imageAction: muyaImageAction,
     getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file),
     onImageDecoded: (evidence: IImageDecodedEvidence) => {
-      if (documentContentSwitching) return
-      loadAuthorImageDimensions().then(
-        ({ computeSnapshotHash, extractAuthorImageReferencesFromMarkdown, matchDecodedEvidenceToRef, normalizeSourceIdentityUrl }) => {
-          const file = currentFile.value
-          const pathname = (file as unknown as { pathname?: string } | null)?.pathname ?? null
-          const normalizedUrl = normalizeSourceIdentityUrl(evidence.sourceUrl)
-          const markdown = editor.value
-            ? getCurrentRevisionMarkdownSnapshot()
-            : (file?.markdown ?? '')
-          const refs = markdown
-            ? extractAuthorImageReferencesFromMarkdown(markdown, (raw) =>
-              normalizeSourceIdentityUrl(resolveLocalImageSrc(raw))
-            )
-            : []
-          const snapshotHash = markdown ? computeSnapshotHash(markdown) : null
-          const matched = matchDecodedEvidenceToRef(evidence, refs)
-          if (!matched) return
-          window.pdfPreview?.recordImageDimension?.({
-            documentPath: pathname,
-            ephemeralDocId: file?.id,
-            snapshotHash,
-            origin: 'editor',
-            occurrenceKey: matched.occurrenceKey,
-            syntaxKind: matched.syntaxKind,
-            rawSrc: matched.rawSrc,
-            sourceIdentity: matched.sourceIdentity || normalizedUrl,
-            ...(matched.refLabel !== undefined ? { refLabel: matched.refLabel } : {}),
-            declaredWidth: matched.declaredWidth ?? evidence.width ?? null,
-            declaredHeight: matched.declaredHeight ?? evidence.height ?? null,
-            blockContainerKind: matched.blockContainerKind,
-            prevContext: matched.prevContext,
-            nextContext: matched.nextContext,
-            naturalWidth: evidence.naturalWidth,
-            naturalHeight: evidence.naturalHeight
-          })
-        }
-      ).catch(() => {})
+      handleEditorImageDecoded(evidence)
     }
   }
 
@@ -8085,7 +8089,8 @@ onMounted(() => {
       },
       showImageCaption: () => Boolean(showImageCaption.value),
       fallbackImageCaptionToAlt: () => Boolean(fallbackImageCaptionToAlt.value),
-      onPreviewImage: openInkivayaImagePreview
+      onPreviewImage: openInkivayaImagePreview,
+      onImageDecoded: handleEditorImageDecoded
     })
     inkivayaDiagramTools?.dispose()
     inkivayaDiagramTools = attachInkivayaDiagramTools({

@@ -6,6 +6,16 @@ export interface BlockedRemoteImageItem {
   readonly host: string
 }
 
+export interface InkivayaImageDecodedEvidence {
+  readonly sourceUrl: string
+  readonly rawSrc: string
+  readonly naturalWidth: number
+  readonly naturalHeight: number
+  readonly alt?: string
+  readonly width?: string
+  readonly height?: string
+}
+
 export interface InkivayaImageToolsOptions {
   readonly container: HTMLElement
   readonly host: EditorHostPort
@@ -16,6 +26,7 @@ export interface InkivayaImageToolsOptions {
   readonly showImageCaption?: () => boolean
   readonly fallbackImageCaptionToAlt?: () => boolean
   readonly onPreviewImage?: (url: string) => void
+  readonly onImageDecoded?: (evidence: InkivayaImageDecodedEvidence) => void
 }
 
 export interface OpenImageEditToolOptions {
@@ -50,6 +61,8 @@ export interface ParsedHtmlImg {
   readonly src: string
   readonly alt: string
   readonly title: string
+  readonly width?: string
+  readonly height?: string
 }
 
 const IMAGE_SYNTAX_RE = /!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/g
@@ -203,6 +216,8 @@ export function parseHtmlImgTag(rawHtml: string): ParsedHtmlImg | null {
   let src = ''
   let alt = ''
   let title = ''
+  let width: string | undefined
+  let height: string | undefined
   HTML_ATTR_RE.lastIndex = 0
   let am: RegExpExecArray | null
   while ((am = HTML_ATTR_RE.exec(attrText)) !== null) {
@@ -211,9 +226,17 @@ export function parseHtmlImgTag(rawHtml: string): ParsedHtmlImg | null {
     if (key === 'src') src = val.trim()
     else if (key === 'alt') alt = val
     else if (key === 'title') title = val
+    else if (key === 'width' && val.trim()) width = val.trim()
+    else if (key === 'height' && val.trim()) height = val.trim()
   }
   if (!src) return null
-  return { src, alt, title }
+  return {
+    src,
+    alt,
+    title,
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {})
+  }
 }
 
 const escapeMarkdownImageField = (val: string): string => val.replace(/["\r\n]/g, '')
@@ -253,8 +276,21 @@ export function attachInkivayaImageTools(
     onRemoteImageBlocked,
     showImageCaption = () => true,
     fallbackImageCaptionToAlt = () => false,
-    onPreviewImage
+    onPreviewImage,
+    onImageDecoded
   } = options
+
+  const stripMucacheQuery = (url: string): string => {
+    const qIdx = url.indexOf('?')
+    if (qIdx === -1) return url
+    const hashIdx = url.indexOf('#', qIdx)
+    const query = hashIdx === -1 ? url.slice(qIdx + 1) : url.slice(qIdx + 1, hashIdx)
+    const hash = hashIdx === -1 ? '' : url.slice(hashIdx)
+    const kept = query
+      .split('&')
+      .filter((part) => part.length > 0 && !part.startsWith('mucache='))
+    return `${url.slice(0, qIdx)}${kept.length > 0 ? `?${kept.join('&')}` : ''}${hash}`
+  }
 
   const doc = container.ownerDocument ?? document
   ensureImageToolStyles(doc)
@@ -479,7 +515,9 @@ export function attachInkivayaImageTools(
     title: string,
     rawMatch: string,
     blockEl: HTMLElement,
-    standalone: boolean
+    standalone: boolean,
+    declaredWidth?: string,
+    declaredHeight?: string
   ): HTMLElement => {
     const resolved = resolveInkivayaImageSrc(rawSrc, getDirname())
     if (resolved && HTTP_SCHEME_RE.test(resolved) && isRemoteImageBlocked(resolved)) {
@@ -502,9 +540,27 @@ export function attachInkivayaImageTools(
       if (title) img.setAttribute('title', title)
       img.draggable = false
 
+      let reportedDecoded = false
       const markSuccess = (): void => {
         wrapper.classList.remove('mu-image-loading', 'mu-image-fail')
         wrapper.classList.add('mu-image-success')
+        if (
+          !reportedDecoded &&
+          onImageDecoded &&
+          img.naturalWidth > 0 &&
+          img.naturalHeight > 0
+        ) {
+          reportedDecoded = true
+          onImageDecoded({
+            sourceUrl: stripMucacheQuery(resolved),
+            rawSrc,
+            naturalWidth: img.naturalWidth,
+            naturalHeight: img.naturalHeight,
+            ...(alt ? { alt } : {}),
+            ...(declaredWidth !== undefined ? { width: declaredWidth } : {}),
+            ...(declaredHeight !== undefined ? { height: declaredHeight } : {})
+          })
+        }
       }
       const markFail = (): void => {
         wrapper.classList.remove('mu-image-loading', 'mu-image-success')
@@ -636,7 +692,16 @@ export function attachInkivayaImageTools(
           const parsed = parseHtmlImgTag(hm[0])
           if (parsed) {
             frag.appendChild(
-              createImageNode(parsed.src, parsed.alt, parsed.title, hm[0], el, standalone)
+              createImageNode(
+                parsed.src,
+                parsed.alt,
+                parsed.title,
+                hm[0],
+                el,
+                standalone,
+                parsed.width,
+                parsed.height
+              )
             )
           } else {
             frag.appendChild(doc.createTextNode(hm[0]))
@@ -681,7 +746,18 @@ export function attachInkivayaImageTools(
     const preview = figure.querySelector('.mu-html-preview') as HTMLElement | null
     const target = preview ?? figure
     while (target.firstChild) target.removeChild(target.firstChild)
-    target.appendChild(createImageNode(parsed.src, parsed.alt, parsed.title, rawHtml, figure, true))
+    target.appendChild(
+      createImageNode(
+        parsed.src,
+        parsed.alt,
+        parsed.title,
+        rawHtml,
+        figure,
+        true,
+        parsed.width,
+        parsed.height
+      )
+    )
     decoratedFigures.add(figure)
   }
 
