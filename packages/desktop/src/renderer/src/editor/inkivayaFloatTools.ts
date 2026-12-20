@@ -101,7 +101,7 @@ const applyFloatWrapperStyle = (el: HTMLDivElement): void => {
   el.style.zIndex = '10000'
   el.style.opacity = '1'
   el.style.pointerEvents = 'auto'
-  el.style.background = 'var(--float-bg-color, var(--surface-panel, #ffffff))'
+  el.style.background = 'var(--float-bg-color, var(--surface-elevated, #ffffff))'
   el.style.border = '1px solid var(--float-border-color, rgba(128, 128, 128, 0.25))'
   el.style.borderRadius = '6px'
   el.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.14)'

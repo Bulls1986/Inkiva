@@ -184,6 +184,12 @@ describe('M3-Stream B-3z: host export pipeline, float tools & optimizations', ()
       forceOpenCallouts: true
     })
     expect(printHtml).toMatch(/<details[^>]*data-callout-fold="collapsed"[^>]*open/)
+
+    const dollarDoc = await renderer.renderStandaloneDocument('Literal tokens: $$100 and $` stay intact.', {
+      title: 'Dollar Pattern Test'
+    })
+    expect(dollarDoc).toContain('Literal tokens: $$100 and $` stay intact.')
+    expect(dollarDoc.match(/<!doctype html>/gi)?.length).toBe(1)
   })
 
   it('attaches Inkivaya footnote & link float tools cleanly and tears down DOM and listeners on dispose', async() => {

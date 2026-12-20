@@ -71,7 +71,7 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
       })
       const withBody = fullDoc.replace(
         /<article class="markdown-body">[\s\S]*<\/article>/,
-        `<article class="markdown-body">${enhancedFragment}</article>`
+        () => `<article class="markdown-body">${enhancedFragment}</article>`
       )
       return injectInkivayaAlertStyles(withBody)
     }
