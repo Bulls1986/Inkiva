@@ -147,18 +147,39 @@ describe('M4-Wave 2A: zero-dependency markdownUtils & @muyajs/core decoupling', 
     expect(md).toContain('const n = 1;')
   })
 
-  it('exposes a @inkiva/export-renderer-backed MarkdownToHtml class from exportRenderer.ts', async() => {
+  it('exposes a @inkiva/export-renderer-backed MarkdownToHtml class from exportRenderer.ts with Alert/Callout parity', async() => {
     const MarkdownToHtml = await loadMarkdownToHtml()
-    const instance = new MarkdownToHtml('# Decoupled\n\n> [!TIP]\n> Works\n\n<script>bad()</script>')
-    const fragment = await instance.renderHtml({ forceOpenCallouts: true })
+    const md = [
+      '# Decoupled',
+      '',
+      '> [!TIP]+ Open tip',
+      '> Works',
+      '',
+      '> [!IMPORTANT]',
+      '> Critical note',
+      '',
+      '> [!WARNING]- Collapsed warning',
+      '> Details',
+      '',
+      '<script>bad()</script>'
+    ].join('\n')
+    const instance = new MarkdownToHtml(md)
+    const fragment = await instance.renderHtml({ forceOpenCallouts: false })
     expect(fragment).toContain('<article class="markdown-body">')
     expect(fragment).toContain('id="decoupled"')
+    expect(fragment).toContain('data-callout-fold="open" open')
+    expect(fragment).toContain('data-callout-fold="collapsed"')
+    expect(fragment).not.toContain('data-callout-fold="collapsed" open')
+    expect(fragment).toContain('<svg class="markdown-alert-icon"')
     expect(fragment).not.toContain('<script>')
 
     const full = await instance.generate({ title: 'Doc Title', dir: 'rtl' })
     expect(full).toContain('<!doctype html>')
     expect(full).toContain('<title>Doc Title</title>')
     expect(full).toContain('dir="rtl"')
+    expect(full).toContain('--color-important')
+    expect(full).toContain('break-inside: avoid')
+    expect(full).toContain('<svg class="markdown-alert-icon"')
     expect(full).not.toContain('<script>')
   })
 })

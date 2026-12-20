@@ -15,7 +15,7 @@ const FULL_DOC =
   '</g></svg></figure>' +
   '</article></body></html>'
 
-vi.mock('@/util/exportRenderer', () => ({
+vi.mock('@muyajs/core', () => ({
   loadMarkdownToHtml: async() => class {
     async generate(): Promise<string> {
       return FULL_DOC
