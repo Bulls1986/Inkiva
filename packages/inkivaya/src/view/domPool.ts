@@ -7,6 +7,8 @@ export type PoolableBlockKind =
   | 'table'
   | 'thematic-break'
   | 'math-block'
+  | 'html-block'
+  | 'footnote'
 
 export interface DomTextLike {
   data: string
@@ -33,6 +35,7 @@ export interface DomElementLike {
 
 export interface DomFactoryLike {
   createElement(tag: string): DomElementLike
+  createElementNS?(namespaceURI: string, tagName: string): DomElementLike
   createTextNode(text: string): DomTextLike
 }
 
@@ -67,6 +70,9 @@ function tagForKind(kind: PoolableBlockKind): string {
       return 'hr'
     case 'math-block':
       return 'div'
+    case 'html-block':
+    case 'footnote':
+      return 'figure'
     default:
       return 'p'
   }

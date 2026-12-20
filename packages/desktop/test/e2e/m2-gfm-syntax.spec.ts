@@ -65,8 +65,11 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
       await waitForEditor(page)
       await waitForMenuReady(app)
 
+      const isInkivaya = (await page.locator('[data-inkiva-kernel="inkivaya"]').count()) > 0
+      const rootSel = isInkivaya ? '[data-inkiva-kernel="inkivaya"]' : '.mu-container'
+
       for (const kind of ['note', 'tip', 'important', 'warning', 'caution']) {
-        const alertLoc = page.locator(`.mu-container blockquote.mu-alert.mu-alert-${kind}`).first()
+        const alertLoc = page.locator(`${rootSel} blockquote.mu-alert.mu-alert-${kind}`).first()
         await expect(alertLoc).toBeVisible()
         await expect(alertLoc.locator('svg.markdown-alert-icon')).toBeVisible()
       }
@@ -103,7 +106,7 @@ test.describe('M2 GFM Alerts, Callouts, Frontmatter Folding & Footnotes', () => 
 
       // Collapsible Callouts toggle in DOM without dirtying the tab
       const collapsedCallout = page.locator(
-        '.mu-container blockquote.mu-alert.mu-callout[data-callout-fold="collapsed"]'
+        `${rootSel} blockquote.mu-alert.mu-callout[data-callout-fold="collapsed"]`
       )
       await expect(collapsedCallout).toHaveClass(/mu-callout-collapsed/)
       await expect(collapsedCallout.getByText('Default collapsed body.')).toBeHidden()
