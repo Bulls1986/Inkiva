@@ -6064,6 +6064,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return tab.scanner.index.count > this._mountedByIndex.size
   }
 
+  private getContainerPaddingTop(): number {
+    const container = this._container
+    if (!container) return 0
+    const g = globalThis as {
+      getComputedStyle?: (el: unknown) => { paddingTop?: string }
+    }
+    if (typeof g.getComputedStyle !== 'function') return 0
+    const parsed = Number.parseFloat(g.getComputedStyle(container).paddingTop ?? '0')
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  }
+
   private getBlockOffset(index: number): number | null {
     const tab = this._activeTab
     if (!tab) return null
@@ -6213,7 +6224,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.reestimateHeightsForWidth(tab, nextWidth)
     this.syncMountedBlockHeights(tab)
     if (anchor && anchor.blockIndex >= 0 && anchor.blockIndex < idx.count) {
-      const nextScrollTop = Math.max(0, Math.round(idx.getBlockOffsetY(anchor.blockIndex) - anchor.offsetPx))
+      const padTop = this.getContainerPaddingTop()
+      const nextScrollTop = Math.max(0, Math.round(padTop + idx.getBlockOffsetY(anchor.blockIndex) - anchor.offsetPx))
       tab.scrollTop = nextScrollTop
       this.renderViewport()
       const scrollEl = container as DomElementLike & { scrollTop?: number }
@@ -6408,11 +6420,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const idx = this.ensureFullIndexForNavigation(tab.scanner, tab.tree)
     if (index < 0 || index >= idx.count) return false
     const offset = options?.viewportOffset ?? 0
-    tab.scrollTop = Math.max(0, idx.getBlockOffsetY(index) - offset)
+    const padTop = this.getContainerPaddingTop()
+    tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
     this.renderViewport()
     for (let pass = 0; pass < 2; pass++) {
       if (!this.syncMountedTableHeights(tab)) break
-      tab.scrollTop = Math.max(0, idx.getBlockOffsetY(index) - offset)
+      tab.scrollTop = Math.max(0, padTop + idx.getBlockOffsetY(index) - offset)
       this.renderViewport()
     }
     if (this._container && 'scrollTop' in this._container) {
@@ -7113,8 +7126,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
 
-    let first = Math.max(0, idx.findBlockAtY(tab.scrollTop) - this._overscan)
-    const last = Math.min(total - 1, idx.findBlockAtY(tab.scrollTop + this._viewportHeight) + this._overscan)
+    const padTop = this.getContainerPaddingTop()
+    const viewTopY = Math.max(0, tab.scrollTop - padTop)
+    const viewBottomY = Math.max(0, tab.scrollTop + this._viewportHeight - padTop)
+    let first = Math.max(0, idx.findBlockAtY(viewTopY) - this._overscan)
+    const last = Math.min(total - 1, idx.findBlockAtY(viewBottomY) + this._overscan)
     if (idx.getBlock(first).kind === BlockKind.Code) {
       const openIdx = this.findOwningFencedCodeOpen(tab, first)
       if (openIdx >= 0) {
@@ -7212,6 +7228,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.ensureVirtualSpacers(container, factory)
     // Resize virtual spacers BEFORE evicting old slots so scrollHeight never collapses
     // transiently and forces Chromium to clamp scrollTop below the target position.
+    const selFocusIdx = tab.selection?.focus.blockIndex ?? -1
+    const hadSelectedBlock = selFocusIdx >= 0 && this._mountedByIndex.has(selFocusIdx)
     const topSpacerPx = first > 0 ? idx.getBlockOffsetY(first) : 0
     const bottomSpacerPx = last + 1 < total ? idx.totalHeight - idx.getBlockOffsetY(last + 1) : 0
     this.updateVirtualSpacers(topSpacerPx, bottomSpacerPx)
@@ -7435,6 +7453,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
       this.updateVirtualWindowAttr(first, last)
       this.syncHighlightLayer()
+      if (
+        !hadSelectedBlock &&
+        selFocusIdx >= 0 &&
+        this._mountedByIndex.has(selFocusIdx) &&
+        tab.selection &&
+        !this._imeBridge?.isComposing
+      ) {
+        const activeEl = (globalThis as { document?: { activeElement?: unknown } }).document?.activeElement
+        if (activeEl === container) {
+          this.syncDomSelection(tab, tab.selection)
+        }
+      }
     }
   }
 
