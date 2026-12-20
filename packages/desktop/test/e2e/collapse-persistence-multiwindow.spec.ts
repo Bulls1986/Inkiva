@@ -29,7 +29,9 @@ test.describe('collapse: persistence across restart (F5/F6)', () => {
   ].join('\n')
 
   const heading = (page: Page, text: string) =>
-    page.locator('.mu-container > h1, .mu-container > h2, .mu-container > h3')
+    page.locator(
+      '.mu-container > h1, .mu-container > h2, .mu-container > h3, .editor-component[data-inkiva-kernel="inkivaya"] > h1, .editor-component[data-inkiva-kernel="inkivaya"] > h2, .editor-component[data-inkiva-kernel="inkivaya"] > h3'
+    )
       .filter({ hasText: text })
       .first()
 
@@ -231,7 +233,9 @@ test.describe('collapse: acceptance D4/D5/D6', () => {
   ].join('\n')
 
   const heading = (page: Page, text: string) =>
-    page.locator('.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible')
+    page.locator(
+      '.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h1:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h2:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h3:visible'
+    )
       .filter({ hasText: text })
       .first()
 
@@ -267,7 +271,10 @@ test.describe('collapse: acceptance D4/D5/D6', () => {
         await expect.poll(() => heading(page, 'Installation').isVisible(), { timeout: 30_000 }).toBe(true)
         await page.waitForTimeout(1_500)
 
-        const visible = await page.locator('.mu-container > h2:visible').filter({ hasText: 'Installation' }).count()
+        const visible = await page
+          .locator('.mu-container > h2:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h2:visible')
+          .filter({ hasText: 'Installation' })
+          .count()
         expect(visible, 'exactly one visible Installation heading').toBe(1)
         expect(
           await isCollapsed(page, 'Installation'),
@@ -386,7 +393,9 @@ test.describe('collapse: regressions (PR #291)', () => {
   ].join('\n')
 
   const heading = (page: Page, text: string) =>
-    page.locator('.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible')
+    page.locator(
+      '.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h1:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h2:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h3:visible'
+    )
       .filter({ hasText: text })
       .first()
 
@@ -523,7 +532,9 @@ test.describe('collapse: regressions (PR #291)', () => {
       try {
         await waitForEditor(second.page)
         const notes = second.page
-          .locator('.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible')
+          .locator(
+            '.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h1:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h2:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h3:visible'
+          )
           .filter({ hasText: 'Notes' })
         await expect.poll(() => notes.count(), { timeout: 20_000 }).toBe(2)
         await second.page.waitForTimeout(2_000)
@@ -562,7 +573,9 @@ test.describe('collapse: multiwindow and untitled save', () => {
   ].join('\n')
 
   const heading = (page: Page, text: string) =>
-    page.locator('.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible')
+    page.locator(
+      '.mu-container > h1:visible, .mu-container > h2:visible, .mu-container > h3:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h1:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h2:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h3:visible'
+    )
       .filter({ hasText: text })
       .first()
 
@@ -689,7 +702,9 @@ test.describe('collapse: D7 exit flush', () => {
   ].join('\n')
 
   const heading = (page: Page, text: string) =>
-    page.locator('.mu-container > h1:visible, .mu-container > h2:visible').filter({ hasText: text }).first()
+    page.locator(
+      '.mu-container > h1:visible, .mu-container > h2:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h1:visible, .editor-component[data-inkiva-kernel="inkivaya"] > h2:visible'
+    ).filter({ hasText: text }).first()
   const toggle = (page: Page, text: string) => heading(page, text).getByTestId('heading-collapse-toggle')
   const isCollapsed = async(page: Page, text: string) =>
     (await toggle(page, text).getAttribute('aria-expanded', { timeout: 10_000 })) === 'false'

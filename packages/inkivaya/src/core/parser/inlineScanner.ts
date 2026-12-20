@@ -87,6 +87,66 @@ function isIdentChar(ch: number): boolean {
   return isAsciiAlnum(ch) || ch === 0x5f || ch === 0x24
 }
 
+function isEmphasisWhitespace(ch: number): boolean {
+  return ch === 0 || ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d || ch === 0x0c || ch === 0xa0
+}
+
+function isAsciiPunctuation(ch: number): boolean {
+  return (
+    (ch >= 0x21 && ch <= 0x2f) ||
+    (ch >= 0x3a && ch <= 0x40) ||
+    (ch >= 0x5b && ch <= 0x60) ||
+    (ch >= 0x7b && ch <= 0x7e)
+  )
+}
+
+/**
+ * CommonMark §6.2 left/right-flanking delimiter rules for `_` runs.
+ * Intraword underscores (e.g. `foo_bar_baz`, `a_b_`, `_a_b`) return false.
+ */
+function canOpenUnderscore(text: string, pos: number, runLen: number, start: number, end: number): boolean {
+  const before = pos > start ? text.charCodeAt(pos - 1) : 0
+  const after = pos + runLen < end ? text.charCodeAt(pos + runLen) : 0
+  const beforeWs = isEmphasisWhitespace(before)
+  const afterWs = isEmphasisWhitespace(after)
+  const beforePunct = !beforeWs && isAsciiPunctuation(before)
+  const afterPunct = !afterWs && isAsciiPunctuation(after)
+  const leftFlanking = !afterWs && (!afterPunct || beforeWs || beforePunct)
+  const rightFlanking = !beforeWs && (!beforePunct || afterWs || afterPunct)
+  return leftFlanking && (!rightFlanking || beforePunct)
+}
+
+function canCloseUnderscore(text: string, pos: number, runLen: number, start: number, end: number): boolean {
+  const before = pos > start ? text.charCodeAt(pos - 1) : 0
+  const after = pos + runLen < end ? text.charCodeAt(pos + runLen) : 0
+  const beforeWs = isEmphasisWhitespace(before)
+  const afterWs = isEmphasisWhitespace(after)
+  const beforePunct = !beforeWs && isAsciiPunctuation(before)
+  const afterPunct = !afterWs && isAsciiPunctuation(after)
+  const leftFlanking = !afterWs && (!afterPunct || beforeWs || beforePunct)
+  const rightFlanking = !beforeWs && (!beforePunct || afterWs || afterPunct)
+  return rightFlanking && (!leftFlanking || afterPunct)
+}
+
+function findClosingUnderscoreRun(
+  text: string,
+  runLen: number,
+  from: number,
+  start: number,
+  end: number
+): number {
+  let pos = from
+  while (pos < end) {
+    const candidate = findClosingRun(text, 0x5f, runLen, pos, end)
+    if (candidate === -1) return -1
+    if (canCloseUnderscore(text, candidate, runLen, start, end)) {
+      return candidate
+    }
+    pos = candidate + runLen
+  }
+  return -1
+}
+
 /**
  * Finds the closing `)` for a CommonMark inline link destination allowing balanced parens.
  */
@@ -311,6 +371,21 @@ function scanInlineSlice(
     return closeTilde2
   }
 
+  const findNextCachedUnderscoreRun = (runLen: number, from: number): number => {
+    if (runLen === 2) {
+      if (closeUnderscore2 === -1) return -1
+      if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
+        closeUnderscore2 = findClosingUnderscoreRun(text, 2, from, start, end)
+      }
+      return closeUnderscore2
+    }
+    if (closeUnderscore1 === -1) return -1
+    if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
+      closeUnderscore1 = findClosingUnderscoreRun(text, 1, from, start, end)
+    }
+    return closeUnderscore1
+  }
+
   const findNextBacktickRun = (runLen: number, from: number): number => {
     if (backtickIndex !== null && backtickCursor !== null) {
       const positions = backtickIndex.get(runLen)
@@ -447,8 +522,11 @@ function scanInlineSlice(
     if (ch === 0x2a || ch === 0x5f) {
       let run = 1
       while (i + run < end && text.charCodeAt(i + run) === ch) run++
-      if (run >= 2) {
-        const close = findNextCachedRun(ch, 2, i + 2)
+      const isUnderscore = ch === 0x5f
+      if (run >= 2 && (!isUnderscore || canOpenUnderscore(text, i, 2, start, end))) {
+        const close = isUnderscore
+          ? findNextCachedUnderscoreRun(2, i + 2)
+          : findNextCachedRun(ch, 2, i + 2)
         if (close !== -1 && close > i + 2) {
           flushText(i)
           pushFlatToken(
@@ -475,31 +553,35 @@ function scanInlineSlice(
           continue
         }
       }
-      const close = findNextCachedRun(ch, 1, i + 1)
-      if (close !== -1 && close > i + 1) {
-        flushText(i)
-        pushFlatToken(
-          out,
-          TokenKind.SyntaxMark,
-          TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
-          1,
-          i - baseOffset,
-          i + 1 - baseOffset,
-          0
-        )
-        pushFlatToken(out, TokenKind.Em, TokenFlag.None, 1, i + 1 - baseOffset, close - baseOffset, 0)
-        pushFlatToken(
-          out,
-          TokenKind.SyntaxMark,
-          TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
-          1,
-          close - baseOffset,
-          close + 1 - baseOffset,
-          0
-        )
-        i = close + 1
-        textRunStart = i
-        continue
+      if (!isUnderscore || canOpenUnderscore(text, i, 1, start, end)) {
+        const close = isUnderscore
+          ? findNextCachedUnderscoreRun(1, i + 1)
+          : findNextCachedRun(ch, 1, i + 1)
+        if (close !== -1 && close > i + 1) {
+          flushText(i)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+            1,
+            i - baseOffset,
+            i + 1 - baseOffset,
+            0
+          )
+          pushFlatToken(out, TokenKind.Em, TokenFlag.None, 1, i + 1 - baseOffset, close - baseOffset, 0)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+            1,
+            close - baseOffset,
+            close + 1 - baseOffset,
+            0
+          )
+          i = close + 1
+          textRunStart = i
+          continue
+        }
       }
       i += run
       continue

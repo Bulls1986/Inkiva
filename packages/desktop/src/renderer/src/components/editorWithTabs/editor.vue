@@ -2641,10 +2641,52 @@ const headingCollapseByDocument = new Map<string, IHeadingCollapseState[]>()
 // and quit immediately, and the store write must already have happened. The
 // store serializes writes, and collapse changes are infrequent user actions.
 const outlineTexts = (): string[] =>
-  (editor.value?.getTOC() ?? []).map((item: { content: string }) => item.content)
+  getHostToc(editorHostPort.value, editor.value).map((item: { content: string }) => item.content)
 
 const persistCollapse = (pathname: string, state: IHeadingCollapseState[]): void => {
   window.collapseState?.save(pathname, buildHeadingRecords(state, outlineTexts())).catch(() => {})
+}
+
+let suppressCollapseChange = false
+const handleHeadingCollapseStateChange = (state: IHeadingCollapseState[]): void => {
+  if (documentContentSwitching || suppressCollapseChange) { return }
+  editorLayoutReconciler?.reset(false)
+  editorStore.SET_HEADING_COLLAPSE_STATE(state)
+  if (insideProgrammaticCollapse) {
+    if (currentFile.value?.id) {
+      headingCollapseByDocument.set(currentFile.value.id, state)
+    }
+    return
+  }
+  collapseUserRevision += 1
+  const userId = currentFile.value?.id
+  if (userId) {
+    const previousState = headingCollapseByDocument.get(userId) ?? []
+    const touched = userTouchedKeys(userId)
+    if (previousState.length === 0) {
+      for (const entry of state) {
+        if (entry.collapsed) { touched.add(entry.key) }
+      }
+    }
+    collectTouchedCollapseKeys(previousState, state, touched)
+    headingCollapseByDocument.set(userId, state)
+  }
+  const pathname = currentFile.value?.pathname
+  if (pathname) {
+    if (collapseRestorePending || (userId && !collapseRestoreSettled.has(userId))) {
+      collapsePersistPending = true
+      const touchedRecords = buildHeadingRecords(state, outlineTexts()).filter((record) =>
+        userId ? userTouchedKeys(userId).has(record.key) : false
+      )
+      if (touchedRecords.length > 0) {
+        window.collapseState?.stage(pathname, touchedRecords).catch(() => {})
+      }
+    } else {
+      persistCollapse(pathname, state)
+    }
+  }
+  tocScrollSync?.update(visibleTocItems())
+  tocScrollSync?.refresh()
 }
 
 // An untitled document keeps its collapse state in the session only. When the
@@ -2671,13 +2713,19 @@ let collapseUserRevision = 0
 let insideProgrammaticCollapse = false
 
 const currentCollapseSnapshot = (): IHeadingCollapseState[] =>
-  editor.value?.getHeadingCollapseState() ?? []
+  editor.value?.getHeadingCollapseState() ??
+  getInkivayaCollapseHost()?.getHeadingCollapseState?.() ??
+  []
 
 const applyCollapseProgrammatically = (state: IHeadingCollapseState[]): void => {
   const previous = insideProgrammaticCollapse
   insideProgrammaticCollapse = true
   try {
-    editor.value?.setHeadingCollapseState(state)
+    if (editor.value) {
+      editor.value.setHeadingCollapseState(state)
+    } else {
+      getInkivayaCollapseHost()?.setHeadingCollapseState?.(state)
+    }
     editorStore.SET_HEADING_COLLAPSE_STATE(currentCollapseSnapshot())
   } finally {
     insideProgrammaticCollapse = previous
@@ -2746,7 +2794,7 @@ const restoreCollapseFromDisk = async (
     return
   }
   if (!record || record.headings.length === 0) { return }
-  const currentState = editor.value?.getHeadingCollapseState() ?? []
+  const currentState = currentCollapseSnapshot()
   if (currentState.length === 0) { return }
   const engineTexts = outlineTexts()
   const currentRecords = buildHeadingRecords(currentState, engineTexts)
@@ -4171,6 +4219,11 @@ watch(
       editorCommandReadyDocumentId = null
       if (!editor.value && editorHostPort.value) {
         inkivayaHostSync?.flush()
+        if (currentFile.value) {
+          currentFile.value.muyaIndexCursor =
+            (editorHostPort.value as { getCursorOffset?: () => { anchor: { line: number; ch: number }; focus: { line: number; ch: number } } | null })
+              .getCursorOffset?.() ?? null
+        }
         preSourceModeHeadingCollapse =
           getInkivayaCollapseHost()?.getHeadingCollapseState?.() ?? null
       }
@@ -5354,7 +5407,9 @@ const scrollToHighlight = () => {
  * against the top-level headings only.
  * @param slug The TOC entry's slug from the `scroll-to-header` bus event.
  */
+let scrollToHeaderSerial = 0
 const scrollToHeader = (slug: unknown) => {
+  const myScrollSerial = ++scrollToHeaderSerial
   suspendTypewriterFollow()
   const container = getScrollContainer()
   if (!container) return
@@ -5379,31 +5434,81 @@ const scrollToHeader = (slug: unknown) => {
   const tocItem = editorStore.listToc.find((item) => item.slug === slug || item.githubSlug === slug)
   const targetSlug = tocItem?.slug ?? slug
   if (!editor.value && editorHostPort.value) {
-    const applyExactSnap = (): void => {
+    const applyExactSnap = (): boolean => {
       const target = resolveTocHeadingElement(container, editorStore.listToc, targetSlug)
-      if (!target) return
+      if (!target) return false
       const cRect = container.getBoundingClientRect()
       const tRect = target.getBoundingClientRect()
       const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
       const desired = container.scrollTop + (tRect.top - cRect.top) - 8
       const clamped = Math.min(maxScroll, Math.max(0, desired))
-      if (Math.abs(container.scrollTop - clamped) > 4) {
+      if (Math.abs(container.scrollTop - clamped) > 2) {
         container.scrollTop = clamped
       }
+      return true
+    }
+    let seekStep = Math.max(240, Math.round(container.clientHeight * 0.7))
+    let lastSeekDir: -1 | 0 | 1 = 0
+    const seekUnmountedHeading = (): boolean => {
+      if (typeof tocItem?.blockIndex !== 'number') return false
+      const mountedBlocks = Array.from(container.querySelectorAll('[data-block-index]'))
+      let minIdx = Number.POSITIVE_INFINITY
+      let maxIdx = Number.NEGATIVE_INFINITY
+      for (const el of mountedBlocks) {
+        const parsed = Number(el.getAttribute('data-block-index'))
+        if (Number.isInteger(parsed)) {
+          if (parsed < minIdx) minIdx = parsed
+          if (parsed > maxIdx) maxIdx = parsed
+        }
+      }
+      if (!Number.isFinite(minIdx) || !Number.isFinite(maxIdx)) {
+        return false
+      }
+      let dir: -1 | 1
+      if (tocItem.blockIndex < minIdx) dir = -1
+      else if (tocItem.blockIndex > maxIdx) dir = 1
+      else return false
+      if (lastSeekDir !== 0 && dir !== lastSeekDir) {
+        seekStep = Math.max(48, Math.round(seekStep / 2))
+      }
+      lastSeekDir = dir
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
+      const nextTop =
+        dir < 0
+          ? Math.max(0, container.scrollTop - seekStep)
+          : Math.min(maxScroll, container.scrollTop + seekStep)
+      if (nextTop === container.scrollTop) return false
+      container.scrollTop = nextTop
+      return true
     }
     const snapScrollToHeading = (target: Element | null): boolean => {
-      if (!target) return false
-      applyExactSnap()
+      if (target) {
+        applyExactSnap()
+      }
       if (typeof targetSlug === 'string') {
         editorStore.UPDATE_ACTIVE_TOC(targetSlug)
       }
-      requestAnimationFrame(() => {
-        applyExactSnap()
-        requestAnimationFrame(() => {
-          applyExactSnap()
-        })
-      })
-      return true
+      let retries = 0
+      const settle = () => {
+        if (myScrollSerial !== scrollToHeaderSerial) return
+        const snapped = applyExactSnap()
+        if (snapped) {
+          if (typeof targetSlug === 'string') {
+            editorStore.UPDATE_ACTIVE_TOC(targetSlug)
+          }
+        } else {
+          seekUnmountedHeading()
+          if (applyExactSnap() && typeof targetSlug === 'string') {
+            editorStore.UPDATE_ACTIVE_TOC(targetSlug)
+          }
+        }
+        retries += 1
+        if (retries < (snapped ? 6 : 36)) {
+          requestAnimationFrame(settle)
+        }
+      }
+      requestAnimationFrame(settle)
+      return Boolean(target)
     }
     const mounted = resolveTocHeadingElement(container, editorStore.listToc, targetSlug)
     if (mounted) {
@@ -6066,7 +6171,21 @@ const handleReorderHeadingSection = ({
   position: 'before' | 'after'
 }) => {
   const instance = editor.value
-  if (!instance || sourceCode.value || currentFile.value?.isReadOnly) {
+  if (sourceCode.value || currentFile.value?.isReadOnly) {
+    return
+  }
+  if (!instance) {
+    const host = editorHostPort.value as (typeof editorHostPort.value & {
+      moveHeadingSection?: (s: number, t: number, pos: 'before' | 'after') => { moved: boolean; nextHeadingIndex: number }
+    }) | null
+    const moved = host?.moveHeadingSection?.(sourceBlockIndex, targetBlockIndex, position)
+    if (!moved?.moved) return
+    const toc = getHostToc(host!, null)
+    editorStore.UPDATE_TOC(toc, true)
+    const movedItem = editorStore.listToc.find((item) => item.blockIndex === moved.nextHeadingIndex)
+    if (typeof movedItem?.slug === 'string') {
+      editorStore.UPDATE_ACTIVE_TOC(movedItem.slug)
+    }
     return
   }
   const result = instance.moveHeadingSection(sourceBlockIndex, targetBlockIndex, position)
@@ -6164,13 +6283,13 @@ const maybeRestoreCollapseFromDisk = (): void => {
     settleCollapseRestore(id)
     return
   }
-  if ((editor.value?.getTOC().length ?? 0) === 0) { return }
+  if (getHostToc(editorHostPort.value, editor.value).length === 0) { return }
 
   // Starting point for a document without a session record is fully expanded, but
   // a heading the user already toggled keeps its value: this clear must not undo
   // their intent. It is programmatic, so nothing here is persisted.
   const touched = userTouchedKeys(id)
-  const snapshot = editor.value?.getHeadingCollapseState() ?? []
+  const snapshot = currentCollapseSnapshot()
   applyCollapseProgrammatically(
     touched.size === 0
       ? []
@@ -6895,7 +7014,12 @@ const handleFileChange = (payload: unknown) => {
   if (!editor.value) {
     const host = editorHostPort.value
     if (!host) return
-    const isHostSourceModeHandoff = isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null
+    const isHostSourceModeHandoff =
+      (isIndexCursor(muyaIndexCursor) || preSourceModeHeadingCollapse !== null) &&
+      !newCursor &&
+      payloadHistory == null &&
+      !isReload &&
+      !isBatchReplace
     const switchingTab = Boolean(id && id !== activeInkivayaTabId)
     if (switchingTab && id) {
       inkivayaHostSync?.flush()
@@ -6928,24 +7052,34 @@ const handleFileChange = (payload: unknown) => {
         !isBatchReplace &&
         !(isHostSourceModeHandoff && sourceEdited !== false)
       )
-      if (usedSavedHandle && savedHandle) {
-        inkivayaColdTabs.delete(id)
-        host.attachTab(id, savedHandle)
-      } else {
-        if (savedHandle) {
+      const prevSuppressCollapse = suppressCollapseChange
+      suppressCollapseChange = true
+      try {
+        if (usedSavedHandle && savedHandle) {
           inkivayaColdTabs.delete(id)
-          savedHandle.dispose()
+          host.attachTab(id, savedHandle)
+        } else {
+          if (savedHandle) {
+            inkivayaColdTabs.delete(id)
+            savedHandle.dispose()
+          }
+          const nextMd = typeof newMarkdown === 'string' ? newMarkdown : ''
+          resetSyntheticHistory(id, nextMd)
+          host.attachTab(id, nextMd)
         }
-        const nextMd = typeof newMarkdown === 'string' ? newMarkdown : ''
-        resetSyntheticHistory(id, nextMd)
-        host.attachTab(id, nextMd)
+      } finally {
+        suppressCollapseChange = prevSuppressCollapse
       }
-      const collapseHost = getInkivayaCollapseHost()
-      collapseHost?.setHeadingCollapseState?.(savedCollapse)
-      editorStore.SET_HEADING_COLLAPSE_STATE(
-        collapseHost?.getHeadingCollapseState?.() ?? []
-      )
+      beginCollapseActivation()
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
+      const hadSessionCollapse = headingCollapseByDocument.has(id)
+      if (hadSessionCollapse) {
+        applyCollapseProgrammatically(savedCollapse)
+        settleCollapseRestore(id)
+      } else {
+        applyCollapseProgrammatically([])
+        maybeRestoreCollapseFromDisk()
+      }
       tocScrollSync?.update(visibleTocItems())
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
       inkivayaImageTools?.refresh()
@@ -6997,7 +7131,9 @@ const handleFileChange = (payload: unknown) => {
       if (targetScroll <= 0) {
         focusFreshEditor(id)
       }
-      const pendingAnchor = preferSavedScroll ? undefined : (viewportAnchorSlug || currentFile.value?.viewportAnchorSlug)
+      const pendingAnchor = usedSavedHandle
+        ? undefined
+        : (viewportAnchorSlug || currentFile.value?.viewportAnchorSlug)
       if (pendingAnchor) {
         const applyPendingAnchor = (): boolean => {
           refreshEditorToc(false)
@@ -7502,8 +7638,8 @@ const handleScreenShot = (filePath?: unknown) => {
 }
 
 const handleLanguageChanged = (newLocale?: unknown) => {
+  const locale = typeof newLocale === 'string' ? newLocale : language.value
   if (editor.value) {
-    const locale = typeof newLocale === 'string' ? newLocale : language.value
     const muyaLocale = getMuyaLocale(locale)
     const currentLocaleName = (editor.value as { i18n?: { lang?: string } }).i18n?.lang
     if (currentLocaleName === muyaLocale.name) {
@@ -7511,6 +7647,8 @@ const handleLanguageChanged = (newLocale?: unknown) => {
     }
     editor.value.locale(muyaLocale)
     refreshEditorToc()
+  } else {
+    ;(editorHostPort.value as { setLocale?: (loc: string) => void } | null)?.setLocale?.(locale)
   }
 }
 
@@ -7708,6 +7846,7 @@ onMounted(() => {
         editorStore.copyGithubSlug(key)
       }
     )
+    ;(host as { setLocale?: (loc: string) => void }).setLocale?.(language.value)
     editorHostPort.value = host
     activeEditorHost.value = host
     activeInkivayaTabId = currentFile.value?.id ?? null
@@ -7844,13 +7983,11 @@ onMounted(() => {
     disposeInkivayaCollapseListener?.()
     const collapseHost = getInkivayaCollapseHost()
     disposeInkivayaCollapseListener = collapseHost?.onHeadingCollapseChange?.((state) => {
-      if (activeInkivayaTabId) {
-        headingCollapseByDocument.set(activeInkivayaTabId, state)
-      }
-      editorStore.SET_HEADING_COLLAPSE_STATE(state)
-      tocScrollSync?.update(visibleTocItems())
+      handleHeadingCollapseStateChange(state)
     }) ?? null
+    beginCollapseActivation()
     editorStore.SET_HEADING_COLLAPSE_STATE(collapseHost?.getHeadingCollapseState?.() ?? [])
+    maybeRestoreCollapseFromDisk()
     tocScrollSync?.destroy()
     tocScrollSync = createTocScrollSync(
       ele,
@@ -7871,6 +8008,8 @@ onMounted(() => {
     registerBusHandler('view:fold-all', handleFoldAllSections)
     registerBusHandler('view:unfold-all', handleUnfoldAllSections)
     registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
+    registerBusHandler('language-changed', handleLanguageChanged)
+    registerBusHandler('toc:reorder-section', handleReorderHeadingSection)
     registerBusHandler('document-intelligence-repair-link', handleBrokenLinkRepair)
     registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
     registerBusHandler('editor-focus', focusEditor)
@@ -8399,61 +8538,7 @@ onMounted(() => {
   editor.value.on(
     'heading-collapse-change',
     ({ state }: { state: IHeadingCollapseState[] }) => {
-      // Programmatic changes (restore, clear, tree replacement) update the UI and
-      // never write: a restore that persisted itself would overwrite the record it
-      // was read from.
-      // A tree replacement emits this while the old tree is still in place and the
-      // store already points at the NEW document. Caching here would file the
-      // previous document's collapse state under the new one, which is exactly how
-      // B inherited A (and how it got persisted on the next click).
-      if (documentContentSwitching) { return }
-      // ScrollPage._applyHeadingCollapse already anchored the viewport for this
-      // toggle; resync the layout reconciler so hidden/expanded blocks do not
-      // trigger a secondary scroll jump or bottom-pinning override on the next rAF.
-      editorLayoutReconciler?.reset(false)
-      editorStore.SET_HEADING_COLLAPSE_STATE(state)
-      if (insideProgrammaticCollapse) {
-        if (currentFile.value?.id) {
-          headingCollapseByDocument.set(currentFile.value.id, state)
-        }
-        return
-      }
-      // A real user action: newer intent invalidates any restore still in flight.
-      collapseUserRevision += 1
-      const userId = currentFile.value?.id
-      if (userId) {
-        const previousState = headingCollapseByDocument.get(userId) ?? []
-        const touched = userTouchedKeys(userId)
-        if (previousState.length === 0) {
-          // Nothing cached yet, so a baseline diff is impossible. A collapse the
-          // user just made is still theirs; expanding an already expanded heading
-          // changes nothing and needs no record.
-          for (const entry of state) {
-            if (entry.collapsed) { touched.add(entry.key) }
-          }
-        }
-        collectTouchedCollapseKeys(previousState, state, touched)
-        headingCollapseByDocument.set(userId, state)
-      }
-      const pathname = currentFile.value?.pathname
-      if (pathname) {
-        if (collapseRestorePending || (userId && !collapseRestoreSettled.has(userId))) {
-          collapsePersistPending = true
-          // Quitting inside this window cannot wait for the read, and writing the
-          // whole snapshot would erase the headings the record still holds. Hand
-          // main only what the user just changed; it merges that on quit.
-          const touchedRecords = buildHeadingRecords(state, outlineTexts()).filter((record) =>
-            userId ? userTouchedKeys(userId).has(record.key) : false
-          )
-          if (touchedRecords.length > 0) {
-            window.collapseState?.stage(pathname, touchedRecords).catch(() => {})
-          }
-        } else {
-          persistCollapse(pathname, state)
-        }
-      }
-      tocScrollSync?.update(visibleTocItems())
-      tocScrollSync?.refresh()
+      handleHeadingCollapseStateChange(state)
     }
   )
 

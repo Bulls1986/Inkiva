@@ -2087,30 +2087,59 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
 
-    let startEntry = this._mountedByIndex.get(startPos.blockIndex)
+    const resolveGroupedBlockEl = (targetBlockIndex: number): DomElementLike | null => {
+      for (const [mountedIdx, entry] of this._mountedByIndex) {
+        const root = entry.groupEl ?? entry.slot.rootEl
+        if (mountedIdx > targetBlockIndex) continue
+        const groupEndAttr = root.getAttribute?.('data-list-group-end')
+        const groupEnd = groupEndAttr !== null && groupEndAttr !== undefined ? Number(groupEndAttr) : NaN
+        if (!Number.isInteger(groupEnd) || targetBlockIndex > groupEnd) continue
+        const q = (root as DomElementLike & { querySelector?: (sel: string) => DomElementLike | null }).querySelector
+        if (typeof q === 'function') {
+          const matched = q.call(root, `[data-block-index="${targetBlockIndex}"]`)
+          if (matched) return matched
+        }
+      }
+      return null
+    }
+
+    let startRoot: DomElementLike | null
     let startOffset = startPos.utf16Offset
-    if (!startEntry && this._mountedByIndex.size > 0) {
+    const directStart = this._mountedByIndex.get(startPos.blockIndex)
+    if (directStart) {
+      startRoot = directStart.groupEl ?? directStart.slot.rootEl
+    } else {
+      startRoot = resolveGroupedBlockEl(startPos.blockIndex)
+    }
+    if (!startRoot && this._mountedByIndex.size > 0) {
       let minIdx = Infinity
       for (const idx of this._mountedByIndex.keys()) {
         if (idx < minIdx) minIdx = idx
       }
-      startEntry = this._mountedByIndex.get(minIdx)
+      const fallback = this._mountedByIndex.get(minIdx)
+      startRoot = fallback ? (fallback.groupEl ?? fallback.slot.rootEl) : null
       startOffset = 0
     }
-    let endEntry = this._mountedByIndex.get(endPos.blockIndex)
+
+    let endRoot: DomElementLike | null
     let endOffset = endPos.utf16Offset
-    if (!endEntry && this._mountedByIndex.size > 0) {
+    const directEnd = this._mountedByIndex.get(endPos.blockIndex)
+    if (directEnd) {
+      endRoot = directEnd.groupEl ?? directEnd.slot.rootEl
+    } else {
+      endRoot = resolveGroupedBlockEl(endPos.blockIndex)
+    }
+    if (!endRoot && this._mountedByIndex.size > 0) {
       let maxIdx = -1
       for (const idx of this._mountedByIndex.keys()) {
         if (idx > maxIdx) maxIdx = idx
       }
-      endEntry = this._mountedByIndex.get(maxIdx)
-      endOffset = endEntry?.text.length ?? 0
+      const fallback = this._mountedByIndex.get(maxIdx)
+      endRoot = fallback ? (fallback.groupEl ?? fallback.slot.rootEl) : null
+      endOffset = fallback?.text.length ?? 0
     }
-    if (!startEntry || !endEntry) return
+    if (!startRoot || !endRoot) return
 
-    const startRoot = startEntry.groupEl ?? startEntry.slot.rootEl
-    const endRoot = endEntry.groupEl ?? endEntry.slot.rootEl
     const startBound = findDomBoundaryInElement(startRoot, startOffset)
     const endBound = findDomBoundaryInElement(endRoot, endOffset)
     this._syncingDomSelection = true
@@ -5682,6 +5711,32 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return idx.getBlockOffsetY(index)
   }
 
+  private syncMountedTableHeights(tab: InternalTabState): boolean {
+    const idx = tab.scanner.index
+    let changed = false
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (blockIndex < 0 || blockIndex >= idx.count) continue
+      const blk = idx.getBlock(blockIndex)
+      if (blk.kind !== BlockKind.Table) continue
+      const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
+        getBoundingClientRect?: () => { height: number }
+      }
+      if (typeof el.getBoundingClientRect !== 'function') continue
+      const measured = Math.round(el.getBoundingClientRect().height)
+      if (measured <= 0) continue
+      const span = this.resolveTableGroupSpan(tab, blockIndex)
+      const endIndex = span ? span.endIndex : blockIndex
+      const current = idx.getBlockOffsetY(endIndex + 1) - idx.getBlockOffsetY(blockIndex)
+      if (Math.abs(measured - current) <= 2) continue
+      idx.setBlockHeight(blockIndex, measured)
+      for (let j = blockIndex + 1; j <= endIndex; j++) {
+        idx.setBlockHeight(j, 0)
+      }
+      changed = true
+    }
+    return changed
+  }
+
   private revealBlock(index: number, options?: { viewportOffset?: number }): boolean {
     const tab = this._activeTab
     if (!tab) return false
@@ -5690,6 +5745,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const offset = options?.viewportOffset ?? 0
     tab.scrollTop = Math.max(0, idx.getBlockOffsetY(index) - offset)
     this.renderViewport()
+    for (let pass = 0; pass < 2; pass++) {
+      if (!this.syncMountedTableHeights(tab)) break
+      tab.scrollTop = Math.max(0, idx.getBlockOffsetY(index) - offset)
+      this.renderViewport()
+    }
+    if (this._container && 'scrollTop' in this._container) {
+      const scrollEl = this._container as DomElementLike & { scrollTop?: number }
+      if (typeof scrollEl.scrollTop === 'number' && Math.abs(scrollEl.scrollTop - tab.scrollTop) > 1) {
+        scrollEl.scrollTop = tab.scrollTop
+      }
+    }
     return true
   }
 

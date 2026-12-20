@@ -25,9 +25,15 @@ const getTocLabels = (page: Page): Promise<string[]> =>
 
 const getEditorHeadingTexts = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
-    Array.from(document.querySelectorAll('.mu-container h1, .mu-container h2')).map(
-      (el) => (el.textContent || '').replace(/^#+\s*/, '').trim()
-    )
+    Array.from(
+      document.querySelectorAll(
+        '.mu-container h1, .mu-container h2, .editor-component[data-inkiva-kernel="inkivaya"] h1, .editor-component[data-inkiva-kernel="inkivaya"] h2'
+      )
+    ).map((el) => {
+      const clone = el.cloneNode(true) as HTMLElement
+      clone.querySelectorAll('button, [aria-hidden="true"]').forEach((btn) => btn.remove())
+      return (clone.textContent || '').replace(/^#+\s*/, '').trim()
+    })
   )
 
 test.describe('BL-003b Outline drag-and-drop section reorder', () => {
