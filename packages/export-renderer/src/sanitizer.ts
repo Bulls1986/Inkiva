@@ -43,7 +43,7 @@ export function decodeHtmlEntitiesForCheck(raw: string): string {
 }
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]+/g // eslint-disable-line no-control-regex
-const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|bmp|avif);base64,[a-z0-9+/=\s]+$/i
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|bmp|avif);base64,[a-z0-9+/=_\s-]+$/i
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i
 
 export type SanitizedUrlKind = 'link' | 'image'

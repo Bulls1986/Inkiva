@@ -1,7 +1,7 @@
 // Maps a sidebar TOC entry (its slug) onto the matching heading element in the
 // live editor DOM, so the caller can scroll it into view.
 //
-// `@muyajs/core` slugs are stable per-block ids that are NOT stamped onto the
+// Engine TOC slugs are stable per-block ids that are NOT stamped onto the
 // heading DOM, so a `#slug` selector never matches. `getTOC` instead enumerates
 // the headings in document order, so we resolve the slug to its index in that
 // list and pick the heading at the same index in the DOM.

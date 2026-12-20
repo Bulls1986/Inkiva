@@ -132,7 +132,7 @@ export const setEditorWidth = (value: string): void => {
   if (value && /^[0-9]+(?:ch|px|%)$/.test(value)) {
     // Add 100px for the container's horizontal padding. Set both the legacy
     // camelCase var (source mode) and the kebab-case var the active
-    // @muyajs/core engine reads for `.mu-container` max-width (issue #4828).
+    // WYSIWYG engine reads for `.mu-container` max-width (issue #4828).
     const width = `calc(100px + ${value})`
     result = `:root { --editorAreaWidth: ${width}; --editor-area-width: ${width}; }`
   }
