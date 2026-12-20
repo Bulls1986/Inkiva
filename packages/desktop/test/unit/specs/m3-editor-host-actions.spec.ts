@@ -8,6 +8,7 @@ import {
   createHostSearchState,
   getHostToc,
   runHostFind,
+  runHostInlineFormat,
   runHostRedo,
   runHostReplace,
   runHostSearch,
@@ -171,5 +172,67 @@ describe('M3-Stream B-2: editorHostActions (Inkivaya fallback without regressing
     const embedWatchIdx = script.indexOf('embedStore.scheduleResolveForCurrentDocument')
     expect(declIdx).toBeGreaterThan(-1)
     expect(embedWatchIdx).toBeGreaterThan(declIdx)
+  })
+
+  it('B-3h: runHostInlineFormat prefers legacy Muya and delegates to host.formatInline on Inkivaya', () => {
+    const host = {
+      kernel: 'inkivaya',
+      formatInline: vi.fn(() => true)
+    } as unknown as EditorHostPort
+    const legacy = { format: vi.fn() }
+
+    expect(runHostInlineFormat(host, legacy, 'strong')).toBe(true)
+    expect(legacy.format).toHaveBeenCalledWith('strong')
+    expect(host.formatInline).not.toHaveBeenCalled()
+
+    expect(runHostInlineFormat(host, null, 'strong')).toBe(true)
+    expect(host.formatInline).toHaveBeenCalledWith('strong')
+
+    expect(runHostInlineFormat(null, null, 'strong')).toBe(false)
+  })
+
+  it('B-3h: runHostSearch restores active match selection on empty Escape close with selectHighlight', () => {
+    const selectRange = vi.fn(() => true)
+    const clear = vi.fn()
+    const host = {
+      kernel: 'inkivaya',
+      captureSnapshot: () => ({
+        docVersion: 1,
+        * toUtf8Chunks() {},
+        toMarkdownString: () => 'The quick needleAlpha brown fox.\n',
+        release: () => {}
+      }),
+      search: vi.fn(() => ({ total: 1, jumpTo: vi.fn(() => true), clear })),
+      selectRange
+    } as unknown as EditorHostPort
+
+    const state = createHostSearchState()
+    const found = runHostSearch(host, 'needleAlpha', {}, state)
+    expect(found.index).toBe(0)
+    expect(found.matches).toHaveLength(1)
+
+    const closed = runHostSearch(host, '', { selectHighlight: true }, state)
+    expect(closed).toEqual({ index: -1, matches: [], value: '' })
+    expect(clear).toHaveBeenCalled()
+    expect(selectRange).toHaveBeenCalledWith(10, 21)
+  })
+
+  it('B-3h: editor.vue wires format handler, selection prefill, and Inkivaya mu-focus-mode toggle', () => {
+    const editorVuePath = resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const src = readFileSync(editorVuePath, 'utf8')
+    const inkivayaMountStart = src.indexOf("if (activeKernel === 'inkivaya') {")
+    const inkivayaMountEnd = src.indexOf('const muya = markRaw', inkivayaMountStart)
+    expect(inkivayaMountStart).toBeGreaterThan(-1)
+    expect(inkivayaMountEnd).toBeGreaterThan(inkivayaMountStart)
+
+    const inkivayaBlock = src.slice(inkivayaMountStart, inkivayaMountEnd)
+    expect(inkivayaBlock).toContain("registerBusHandler('format', handleInlineFormat)")
+    expect(inkivayaBlock).toContain("host.on('selection-change'")
+    expect(inkivayaBlock).toContain("classList.toggle('mu-focus-mode'")
+    expect(src).toContain('runHostInlineFormat(editorHostPort.value, editor.value, type)')
+    expect(src).toContain("editorRef.value.classList.toggle('mu-focus-mode', value)")
   })
 })
