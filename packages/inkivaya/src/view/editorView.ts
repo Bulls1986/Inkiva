@@ -1852,7 +1852,23 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._imeBridge.attachEditContext(ec)
         // Also observe synthetic DOM composition events dispatched directly onto
         // rendered child blocks so non-EditContext IME harnesses remain safe.
-        bindContainer('compositionstart', () => {
+        bindContainer('compositionstart', (raw) => {
+          const tab = this._activeTab
+          if (tab && !this._imeBridge?.isComposing) {
+            const target = (raw as { target?: unknown } | null)?.target
+            if (target && typeof target === 'object') {
+              const g = globalThis as {
+                getSelection?: () => { anchorNode?: unknown; anchorOffset?: number; isCollapsed?: boolean } | null
+              }
+              const domSel = typeof g.getSelection === 'function' ? g.getSelection() : null
+              if (domSel?.anchorNode) {
+                const mapped = resolveDomPointToDocPosition(container, domSel.anchorNode, domSel.anchorOffset ?? 0)
+                if (mapped) {
+                  tab.selection = makeCollapsedSelection(mapped, 'trailing')
+                }
+              }
+            }
+          }
           if (this._imeBridge && !this._imeBridge.isComposing) {
             this._imeBridge.handleCompositionStart()
           }
@@ -5650,9 +5666,36 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this._hasActiveHighlights = true
 
-    this._mountedViewsCache.clear()
-    for (const [blockIndex, entry] of this._mountedByIndex) {
-      const rootEl = entry.slot.rootEl
+    const collectGroupIndexedNodes = (node: DomElementLike, out: Array<{ blockIndex: number; el: DomElementLike }>): void => {
+      const children = node.childNodes
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i]
+        if ('replaceData' in child) continue
+        const rawIdx = child.getAttribute('data-block-index')
+        if (rawIdx !== null && /^\d+$/.test(rawIdx)) {
+          out.push({ blockIndex: Number(rawIdx), el: child })
+        }
+        collectGroupIndexedNodes(child, out)
+      }
+    }
+
+    const collectAlignedTextSegments = (el: DomElementLike, logicalText: string): MountedSegment<unknown>[] => {
+      const rawSegments = collectTextSegmentsFromElement(el)
+      if (rawSegments.length === 0 || el.tagName !== 'TR') return rawSegments
+      const aligned: MountedSegment<unknown>[] = []
+      let cursor = 0
+      for (const seg of rawSegments) {
+        if (!seg.text) continue
+        const pos = logicalText.indexOf(seg.text, cursor)
+        const logicalStart = pos >= 0 ? pos : seg.logicalStart
+        const logicalEnd = logicalStart + seg.text.length
+        aligned.push({ ...seg, logicalStart, logicalEnd })
+        if (pos >= 0) cursor = logicalEnd
+      }
+      return aligned.length > 0 ? aligned : rawSegments
+    }
+
+    const registerView = (blockIndex: number, rootEl: DomElementLike, getText: () => string): void => {
       const first = rootEl.firstChild
       const isSingleTextNode = Boolean(first && 'replaceData' in first && rootEl.childNodes.length === 1)
       if (isSingleTextNode) {
@@ -5660,13 +5703,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           blockIndex,
           rootEl,
           textNode: first as DomTextLike,
-          getText: () => entry.text
+          getText
         })
       } else {
         let cachedSegments: MountedSegment<unknown>[] | null = null
         const getSegments = (): MountedSegment<unknown>[] => {
           if (!cachedSegments) {
-            cachedSegments = collectTextSegmentsFromElement(rootEl)
+            cachedSegments = collectAlignedTextSegments(rootEl, getText())
           }
           return cachedSegments
         }
@@ -5674,11 +5717,30 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           blockIndex,
           rootEl,
           textNode: first && 'replaceData' in first ? (first as DomTextLike) : null,
-          getText: () => entry.text,
+          getText,
           logicalToDom: (utf16Offset, affinity) =>
             mapLogicalOffsetInSegments(getSegments(), utf16Offset, affinity)
         })
       }
+    }
+
+    this._mountedViewsCache.clear()
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (entry.groupEl) {
+        const grouped: Array<{ blockIndex: number; el: DomElementLike }> = []
+        collectGroupIndexedNodes(entry.groupEl, grouped)
+        if (grouped.length > 0) {
+          const idx = tab.scanner.index
+          for (const g of grouped) {
+            if (g.blockIndex < 0 || g.blockIndex >= idx.count) continue
+            const blk = idx.getBlock(g.blockIndex)
+            const rowText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+            registerView(g.blockIndex, g.el, () => rowText)
+          }
+          continue
+        }
+      }
+      registerView(blockIndex, entry.slot.rootEl, () => entry.text)
     }
 
     this._highlightLayer.syncSelection(tab.selection, this._mountedViewsCache)

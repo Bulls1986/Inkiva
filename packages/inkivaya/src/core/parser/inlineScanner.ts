@@ -31,6 +31,47 @@ function findNextByte(text: string, ch: number, from: number, end: number): numb
   return -1
 }
 
+function buildBracketMatchMap(text: string, from: number, end: number): Map<number, number> {
+  const map = new Map<number, number>()
+  const stack: number[] = []
+  for (let i = from; i < end; i++) {
+    const code = text.charCodeAt(i)
+    if (code === 0x5c) {
+      i++
+      continue
+    }
+    if (code === 0x5b) {
+      stack.push(i)
+    } else if (code === 0x5d) {
+      const open = stack.pop()
+      if (open !== undefined) map.set(open, i)
+    }
+  }
+  return map
+}
+
+function findMatchingCloseBracketFast(
+  text: string,
+  openIdx: number,
+  end: number,
+  getMap: () => Map<number, number>
+): number {
+  for (let i = openIdx + 1; i < end; i++) {
+    const code = text.charCodeAt(i)
+    if (code === 0x5c) {
+      i++
+      continue
+    }
+    if (code === 0x5b) {
+      return getMap().get(openIdx) ?? -1
+    }
+    if (code === 0x5d) {
+      return i
+    }
+  }
+  return -1
+}
+
 function findClosingRun(text: string, ch: number, runLen: number, from: number, end: number): number {
   let i = from
   while (i + runLen <= end) {
@@ -328,7 +369,8 @@ function scanInlineSlice(
   let closeUnderscore2 = -2
   let closeTilde2 = -2
   let cachedDollar = -2
-  let cachedCloseBracket = -2
+  let lastCloseBracketInRange: number | null = null
+  let bracketMatchMap: Map<number, number> | null = null
   let cachedCloseRef = -2
   let lastFailedDestCloseBracket = -1
   let backtickIndex: Map<number, number[]> | null = null
@@ -762,10 +804,25 @@ function scanInlineSlice(
         }
       }
 
-      if (cachedCloseBracket !== -1 && (cachedCloseBracket === -2 || cachedCloseBracket < openBracket + 1)) {
-        cachedCloseBracket = findNextByte(text, 0x5d, openBracket + 1, end)
+      if (lastCloseBracketInRange === null) {
+        lastCloseBracketInRange = -1
+        for (let k = end - 1; k >= openBracket + 1; k--) {
+          if (text.charCodeAt(k) === 0x5d) {
+            lastCloseBracketInRange = k
+            break
+          }
+        }
       }
-      const closeBracket = cachedCloseBracket
+      const searchEnd = lastCloseBracketInRange + 1
+      const closeBracket =
+        openBracket + 1 <= lastCloseBracketInRange
+          ? findMatchingCloseBracketFast(text, openBracket, searchEnd, () => {
+            if (!bracketMatchMap) {
+              bracketMatchMap = buildBracketMatchMap(text, openBracket, searchEnd)
+            }
+            return bracketMatchMap
+          })
+          : -1
       if (closeBracket !== -1) {
         if (closeBracket + 1 < end && text.charCodeAt(closeBracket + 1) === 0x28) {
           const dest =
