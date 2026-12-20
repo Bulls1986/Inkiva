@@ -112,6 +112,9 @@ export interface InkivayaEditorOptions {
   readonly autoCheck?: boolean
   readonly wrapCodeBlocks?: boolean
   readonly codeBlockLineNumbers?: boolean
+  readonly autoPairBracket?: boolean
+  readonly autoPairQuote?: boolean
+  readonly autoPairMarkdownSyntax?: boolean
 }
 
 export interface EditorViewOptions {
@@ -482,6 +485,59 @@ function isTaskCheckboxElement(el: Partial<DomElementLike>): boolean {
 
 const MAX_FENCED_GROUP_LINES = 256
 
+const AUTO_PAIR_BRACKETS: Readonly<Record<string, string>> = {
+  '(': ')',
+  '[': ']',
+  '{': '}'
+}
+const AUTO_PAIR_BRACKET_CLOSERS = new Set([')', ']', '}'])
+const AUTO_PAIR_QUOTES: Readonly<Record<string, string>> = {
+  '"': '"',
+  "'": "'"
+}
+const AUTO_PAIR_MARKDOWN: Readonly<Record<string, string>> = {
+  '*': '*',
+  _: '_',
+  '~': '~',
+  $: '$'
+}
+
+function isEscapedAt(text: string, offset: number): boolean {
+  let backslashes = 0
+  for (let i = offset - 1; i >= 0 && text.charCodeAt(i) === 0x5c; i--) {
+    backslashes++
+  }
+  return (backslashes & 1) === 1
+}
+
+function findListItemIndentInfo(lineText: string): { removeLen: number; markerStart: number } | null {
+  let i = 0
+  while (i < lineText.length && (lineText.charCodeAt(i) === 0x20 || lineText.charCodeAt(i) === 0x09)) {
+    i++
+  }
+  if (i === 0 || i >= lineText.length) return null
+  const ch = lineText.charCodeAt(i)
+  let isListMarker = false
+  if ((ch === 0x2d || ch === 0x2a || ch === 0x2b) && i + 1 < lineText.length) {
+    const next = lineText.charCodeAt(i + 1)
+    isListMarker = next === 0x20 || next === 0x09
+  } else if (ch >= 0x30 && ch <= 0x39) {
+    let k = i
+    while (k < lineText.length && lineText.charCodeAt(k) >= 0x30 && lineText.charCodeAt(k) <= 0x39) k++
+    if (
+      k < lineText.length &&
+      (lineText.charCodeAt(k) === 0x2e || lineText.charCodeAt(k) === 0x29) &&
+      k + 1 < lineText.length &&
+      (lineText.charCodeAt(k + 1) === 0x20 || lineText.charCodeAt(k + 1) === 0x09)
+    ) {
+      isListMarker = true
+    }
+  }
+  if (!isListMarker) return null
+  const removeLen = lineText.charCodeAt(0) === 0x09 ? 1 : Math.min(2, i)
+  return { removeLen, markerStart: i }
+}
+
 interface ParsedFencedOpening {
   readonly indent: string
   readonly fenceChar: string
@@ -819,12 +875,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _autoCheck = false
   private _wrapCodeBlocks = false
   private _codeBlockLineNumbers = false
+  private _autoPairBracket = true
+  private _autoPairQuote = true
+  private _autoPairMarkdownSyntax = true
   private readonly _extensions: ExtensionRegistry
 
   constructor(options?: InkivayaEditorOptions) {
     this._autoCheck = Boolean(options?.autoCheck)
     this._wrapCodeBlocks = Boolean(options?.wrapCodeBlocks)
     this._codeBlockLineNumbers = Boolean(options?.codeBlockLineNumbers)
+    if (typeof options?.autoPairBracket === 'boolean') {
+      this._autoPairBracket = options.autoPairBracket
+    }
+    if (typeof options?.autoPairQuote === 'boolean') {
+      this._autoPairQuote = options.autoPairQuote
+    }
+    if (typeof options?.autoPairMarkdownSyntax === 'boolean') {
+      this._autoPairMarkdownSyntax = options.autoPairMarkdownSyntax
+    }
     this._tailScheduler = new IdleTailScheduler(options?.tailScheduler)
     this._extensions = new ExtensionRegistry({
       onNodeViewAdded: (provider) => {
@@ -977,9 +1045,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     autoCheck?: boolean
     wrapCodeBlocks?: boolean
     codeBlockLineNumbers?: boolean
+    autoPairBracket?: boolean
+    autoPairQuote?: boolean
+    autoPairMarkdownSyntax?: boolean
   }): void {
     if (typeof options.autoCheck === 'boolean') {
       this._autoCheck = options.autoCheck
+    }
+    if (typeof options.autoPairBracket === 'boolean') {
+      this._autoPairBracket = options.autoPairBracket
+    }
+    if (typeof options.autoPairQuote === 'boolean') {
+      this._autoPairQuote = options.autoPairQuote
+    }
+    if (typeof options.autoPairMarkdownSyntax === 'boolean') {
+      this._autoPairMarkdownSyntax = options.autoPairMarkdownSyntax
     }
     if (typeof options.wrapCodeBlocks === 'boolean') {
       this._wrapCodeBlocks = options.wrapCodeBlocks
@@ -1012,6 +1092,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     container.setAttribute('data-inkiva-editor-root', 'true')
     container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    if ('style' in container) {
+      const styled = container as DomElementLike & { style?: { cursor?: string } }
+      if (styled.style && !styled.style.cursor) {
+        styled.style.cursor = 'text'
+      }
+    }
     updateClassToken(container, 'mu-code-wrap', this._wrapCodeBlocks)
 
     if (this._factory) {
@@ -1085,6 +1171,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
           tab.preedit = null
           this._highlightLayer.clear('inkivaya-ime-preedit')
+          if (!ev.isCompositionCommit && ev.text.length === 1) {
+            this.applyUserTypedText(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
+              nextCaretGlobalUtf16: ev.nextCaretUtf16
+            })
+            return
+          }
           this.applyGlobalTextEdit(tab, ev.anchorUtf16, ev.deleteLength, ev.text, {
             ...(ev.isCompositionCommit ? { isolate: true } : {}),
             nextCaretGlobalUtf16: ev.nextCaretUtf16
@@ -1671,10 +1763,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       | null
       | undefined
     let isCheckboxClick = false
+    let isCodeBodyClick = false
+    let codeBodyEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
     let matchedBlockIndex: number | null = null
     while (target && target !== container) {
       if (!isCheckboxClick && isTaskCheckboxElement(target)) {
         isCheckboxClick = true
+      }
+      if (!isCodeBodyClick && typeof target.getAttribute === 'function') {
+        const cls = target.getAttribute('class') ?? ''
+        if (
+          target.getAttribute('data-code-body') === 'true' ||
+          cls.split(/\s+/).includes('mu-codeblock-content')
+        ) {
+          isCodeBodyClick = true
+          codeBodyEl = target
+        }
       }
       if (typeof target.getAttribute === 'function') {
         const attr = target.getAttribute('data-block-index')
@@ -1692,6 +1796,38 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (isCheckboxClick && matchedBlockIndex !== null) {
       this.toggleTaskCheckbox(matchedBlockIndex)
       return
+    }
+
+    if (isCodeBodyClick && matchedBlockIndex !== null) {
+      const span = this.resolveFencedCodeSpan(tab, matchedBlockIndex)
+      if (span && span.bodyStart <= span.bodyEnd) {
+        let targetBlockIndex = span.bodyEnd
+        const endBlk = idx.getBlock(span.bodyEnd)
+        let targetOffset = this.readBlockDisplayText(tab, endBlk.byteStart, endBlk.byteEnd).length
+        if (
+          domSel &&
+          domSel.isCollapsed === true &&
+          typeof domSel.anchorOffset === 'number' &&
+          domSel.anchorNode &&
+          codeBodyEl &&
+          (codeBodyEl.firstChild === domSel.anchorNode || codeBodyEl === domSel.anchorNode)
+        ) {
+          let remaining = Math.max(0, domSel.anchorOffset)
+          for (let j = span.bodyStart; j <= span.bodyEnd; j++) {
+            const b = idx.getBlock(j)
+            const len = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd).length
+            if (remaining <= len || j === span.bodyEnd) {
+              targetBlockIndex = j
+              targetOffset = Math.min(remaining, len)
+              break
+            }
+            remaining -= len + 1
+          }
+        }
+        this.setSelection(makeCollapsedSelection({ blockIndex: targetBlockIndex, utf16Offset: targetOffset }, 'trailing'))
+        container.focus?.()
+        return
+      }
     }
 
     let blockIndex: number
@@ -1837,6 +1973,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
 
     const mod = Boolean(ev.metaKey || ev.ctrlKey)
+    if (!mod && !ev.altKey && tab && ev.key === 'Tab') {
+      const sel = tab.selection
+      if (sel && sel.focus.blockIndex < tab.scanner.index.count) {
+        const blkIdx = sel.focus.blockIndex
+        const blk = tab.scanner.index.getBlock(blkIdx)
+        if (blk.kind === BlockKind.BlockQuote) {
+          const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+          let indentEnd = 0
+          while (indentEnd < lineText.length && lineText.charCodeAt(indentEnd) === 0x20) indentEnd++
+          if (lineText.charCodeAt(indentEnd) === 0x3e) {
+            const caretOffset = sel.focus.utf16Offset
+            if (!ev.shiftKey) {
+              const nextCaret = caretOffset >= indentEnd ? caretOffset + 2 : caretOffset
+              this.applyGlobalTextEdit(tab, blk.utf16Start + indentEnd, 0, '> ', {
+                isolate: true,
+                nextCaretGlobalUtf16: blk.utf16Start + nextCaret
+              })
+              return true
+            }
+            const removeLen = lineText.charCodeAt(indentEnd + 1) === 0x20 ? 2 : 1
+            const nextCaret = caretOffset > indentEnd
+              ? Math.max(indentEnd, caretOffset - removeLen)
+              : caretOffset
+            this.applyGlobalTextEdit(tab, blk.utf16Start + indentEnd, removeLen, '', {
+              isolate: true,
+              nextCaretGlobalUtf16: blk.utf16Start + nextCaret
+            })
+            return true
+          }
+        }
+      }
+    }
+
     if (!mod && !ev.altKey && !ev.shiftKey && tab) {
       if (ev.key === 'Backspace') {
         this.deleteAtSelection('backward')
@@ -2810,11 +2979,112 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     tab.activeTokenSegments = null
   }
 
+  private getPairCloserForOpener(ch: string): string | null {
+    if (this._autoPairBracket && ch in AUTO_PAIR_BRACKETS) return AUTO_PAIR_BRACKETS[ch]
+    if (this._autoPairQuote && ch in AUTO_PAIR_QUOTES) return AUTO_PAIR_QUOTES[ch]
+    if (this._autoPairMarkdownSyntax && ch in AUTO_PAIR_MARKDOWN) return AUTO_PAIR_MARKDOWN[ch]
+    return null
+  }
+
+  private isPairCloserEnabled(ch: string): boolean {
+    if (this._autoPairBracket && AUTO_PAIR_BRACKET_CLOSERS.has(ch)) return true
+    if (this._autoPairQuote && ch in AUTO_PAIR_QUOTES) return true
+    if (this._autoPairMarkdownSyntax && ch in AUTO_PAIR_MARKDOWN) return true
+    return false
+  }
+
+  private shouldSkipAutoPair(tab: InternalTabState, blockIndex: number): boolean {
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return false
+    return idx.getBlock(blockIndex).kind === BlockKind.Code
+  }
+
+  private applyUserTypedText(
+    tab: InternalTabState,
+    anchorUtf16: number,
+    deleteUtf16Length: number,
+    text: string,
+    opts: {
+      timestampMs?: number
+      isolate?: boolean
+      coalesceWindowMs?: number
+      nextCaretGlobalUtf16?: number
+    }
+  ): void {
+    if (text.length === 1 && !this._imeBridge?.isComposing) {
+      const ch = text
+      const anchorPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
+      if (!this.shouldSkipAutoPair(tab, anchorPos.blockIndex)) {
+        const idx = tab.scanner.index
+        const blk = anchorPos.blockIndex < idx.count ? idx.getBlock(anchorPos.blockIndex) : null
+        const blkText = blk ? this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd) : ''
+        const localOffset = blk ? Math.max(0, Math.min(anchorUtf16 - blk.utf16Start, blkText.length)) : 0
+        const closer = this.getPairCloserForOpener(ch)
+
+        // 1. Wrap non-collapsed selection with paired delimiters and keep inner text selected
+        if (deleteUtf16Length > 0 && closer !== null && !isEscapedAt(blkText, localOffset)) {
+          const delStartByte = tab.tree.utf16ToByte(anchorUtf16)
+          const delEndByte = tab.tree.utf16ToByte(anchorUtf16 + deleteUtf16Length)
+          const selected = sharedTextDecoder.decode(tab.tree.readSlice(delStartByte, delEndByte))
+          if (selected.length > 0 && !selected.includes('\n')) {
+            const innerStart = anchorPos.utf16Offset + 1
+            const innerEnd = innerStart + selected.length
+            this.applyGlobalTextEdit(tab, anchorUtf16, deleteUtf16Length, `${ch}${selected}${closer}`, {
+              isolate: true,
+              nextSelectionRange: {
+                anchor: { blockIndex: anchorPos.blockIndex, utf16Offset: innerStart },
+                focus: { blockIndex: anchorPos.blockIndex, utf16Offset: innerEnd },
+                isCollapsed: false,
+                affinity: 'trailing'
+              }
+            })
+            return
+          }
+        }
+
+        // 2. Absorb manually typed closer when caret sits directly before the identical closer
+        if (
+          deleteUtf16Length === 0 &&
+          this.isPairCloserEnabled(ch) &&
+          blk !== null &&
+          localOffset < blkText.length &&
+          blkText[localOffset] === ch &&
+          !isEscapedAt(blkText, localOffset)
+        ) {
+          this.setSelection(
+            makeCollapsedSelection({ blockIndex: anchorPos.blockIndex, utf16Offset: localOffset + 1 }, 'trailing')
+          )
+          return
+        }
+
+        // 3. Auto-pair opener with caret placed inside the pair
+        if (deleteUtf16Length === 0 && closer !== null && !isEscapedAt(blkText, localOffset)) {
+          this.applyGlobalTextEdit(tab, anchorUtf16, 0, `${ch}${closer}`, {
+            isolate: true,
+            nextCaretGlobalUtf16: anchorUtf16 + 1
+          })
+          return
+        }
+      }
+    }
+
+    this.applyGlobalTextEdit(tab, anchorUtf16, deleteUtf16Length, text, opts)
+  }
+
   private handleBeforeInput(inputType: string, data: string | null): boolean {
     switch (inputType) {
       case 'insertText':
         if (typeof data === 'string' && data.length > 0) {
-          this.insertTextAtSelection(data)
+          const tab = this._activeTab
+          if (tab && data.length === 1) {
+            const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
+            const forward = compareDocPositions(sel.anchor, sel.focus) <= 0
+            const startGlobal = tab.selectionMapper.docPositionToGlobal(forward ? sel.anchor : sel.focus)
+            const endGlobal = tab.selectionMapper.docPositionToGlobal(forward ? sel.focus : sel.anchor)
+            this.applyUserTypedText(tab, startGlobal, endGlobal - startGlobal, data, {})
+          } else {
+            this.insertTextAtSelection(data)
+          }
           return true
         }
         return false
@@ -2855,7 +3125,44 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const caretGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
     const docLen = tab.tree.utf16Length
     if (direction === 'backward') {
+      const idx = tab.scanner.index
+      if (sel.focus.blockIndex < idx.count) {
+        const blk = idx.getBlock(sel.focus.blockIndex)
+        if (blk.kind === BlockKind.ListItem) {
+          const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+          const indentInfo = findListItemIndentInfo(lineText)
+          if (indentInfo && sel.focus.utf16Offset <= indentInfo.markerStart) {
+            const nextOffset = Math.max(0, sel.focus.utf16Offset - indentInfo.removeLen)
+            this.applyGlobalTextEdit(tab, blk.utf16Start, indentInfo.removeLen, '', {
+              isolate: true,
+              nextCaretGlobalUtf16: blk.utf16Start + nextOffset
+            })
+            return
+          }
+        }
+      }
       if (caretGlobal <= 0) return
+      if (
+        caretGlobal < docLen &&
+        !this.shouldSkipAutoPair(tab, sel.focus.blockIndex) &&
+        sel.focus.blockIndex < tab.scanner.index.count
+      ) {
+        const blk = tab.scanner.index.getBlock(sel.focus.blockIndex)
+        const blkText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        const localOffset = caretGlobal - blk.utf16Start
+        if (
+          localOffset > 0 &&
+          localOffset < blkText.length &&
+          this.getPairCloserForOpener(blkText[localOffset - 1]) === blkText[localOffset] &&
+          !isEscapedAt(blkText, localOffset - 1)
+        ) {
+          this.applyGlobalTextEdit(tab, caretGlobal - 1, 2, '', {
+            isolate: true,
+            nextCaretGlobalUtf16: caretGlobal - 1
+          })
+          return
+        }
+      }
       let delStart = caretGlobal - 1
       const byteEnd = tab.tree.utf16ToByte(caretGlobal)
       const sampleStart = tab.tree.utf16ToByte(Math.max(0, caretGlobal - 2))
@@ -3128,6 +3435,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       isolate?: boolean
       coalesceWindowMs?: number
       nextCaretGlobalUtf16?: number
+      nextSelectionRange?: DocSelectionRange
     }
   ): void {
     const byteOffset = tab.tree.utf16ToByte(anchorUtf16)
@@ -3144,7 +3452,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     )
     const startPos = tab.selectionMapper.globalToDocPosition(anchorUtf16)
     let estimatedSelectionAfter: DocSelectionRange
-    if (opts.nextCaretGlobalUtf16 === undefined || opts.nextCaretGlobalUtf16 === anchorUtf16 + text.length) {
+    if (opts.nextSelectionRange) {
+      estimatedSelectionAfter = opts.nextSelectionRange
+    } else if (opts.nextCaretGlobalUtf16 === undefined || opts.nextCaretGlobalUtf16 === anchorUtf16 + text.length) {
       let nlCount = 0
       let lastNlIdx = -1
       for (let i = 0; i < text.length; i++) {
@@ -3197,7 +3507,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const nextGlobal = opts.nextCaretGlobalUtf16 ?? anchorUtf16 + text.length
     const nextPos = tab.selectionMapper.globalToDocPosition(nextGlobal)
     let selectionAfter: DocSelectionRange
-    if (nextPos.blockIndex < tab.scanner.index.count) {
+    if (opts.nextSelectionRange) {
+      selectionAfter = opts.nextSelectionRange
+    } else if (nextPos.blockIndex < tab.scanner.index.count) {
       const b = tab.scanner.index.getBlock(nextPos.blockIndex)
       const blkLen = b.utf16End - b.utf16Start
       const blkText = this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)

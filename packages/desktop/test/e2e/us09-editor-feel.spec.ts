@@ -7,8 +7,10 @@ import {
   expectNoRendererErrors,
   sendIpcToRenderer
 } from './helpers'
+import { isInkivayaActive } from './kernelSelectors'
 
-const PARAGRAPH = '.editor-component span.mu-paragraph-content'
+const MUYA_PARAGRAPH = '.editor-component span.mu-paragraph-content'
+const INKIVAYA_PARAGRAPH = '.editor-component [data-block-kind="paragraph"]:not(:empty)'
 
 type Point = { x: number; y: number }
 
@@ -54,13 +56,16 @@ const selectionSnapshot = async(page: Page): Promise<{
   inFirstParagraph: boolean
 }> =>
   await page.evaluate(() => {
+    const root = document.querySelector('.editor-component')
+    const isInkivaya = root?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    const selector = isInkivaya ? '[data-block-kind="paragraph"]' : 'span.mu-paragraph-content'
     const selection = window.getSelection()
     const anchor =
       selection?.anchorNode?.nodeType === Node.TEXT_NODE
         ? selection.anchorNode.parentElement
         : (selection?.anchorNode as Element | null)
-    const paragraph = anchor?.closest('span.mu-paragraph-content') ?? null
-    const first = document.querySelector('span.mu-paragraph-content')
+    const paragraph = anchor?.closest(selector) ?? null
+    const first = document.querySelector(selector)
     return {
       text: selection?.toString() ?? '',
       collapsed: selection?.isCollapsed ?? true,
@@ -72,6 +77,7 @@ test.describe('US09 real editor feel', () => {
   let app: ElectronApplication
   let page: Page
   let filePath: string
+  let paragraphSelector = MUYA_PARAGRAPH
 
   test.beforeAll(async() => {
     const launched = await launchWithMarkdown(
@@ -81,7 +87,8 @@ test.describe('US09 real editor feel', () => {
     app = launched.app
     page = launched.page
     filePath = launched.filePath
-    await page.waitForSelector(PARAGRAPH, { state: 'visible', timeout: 15000 })
+    paragraphSelector = (await isInkivayaActive(page)) ? INKIVAYA_PARAGRAPH : MUYA_PARAGRAPH
+    await page.waitForSelector(paragraphSelector, { state: 'visible', timeout: 15000 })
   })
 
   test.afterAll(async() => {
@@ -96,13 +103,13 @@ test.describe('US09 real editor feel', () => {
     await findInput.focus()
     await expect(findInput).toBeFocused()
 
-    const paragraph = page.locator(PARAGRAPH).first()
+    const paragraph = page.locator(paragraphSelector).first()
     await paragraph.hover()
     expect(await paragraph.evaluate((el) => getComputedStyle(el).cursor)).toBe('text')
     await expect(findInput).toBeFocused()
 
     await page.keyboard.press('Escape')
-    const point = await textPoint(page, PARAGRAPH, 9, 'end')
+    const point = await textPoint(page, paragraphSelector, 9, 'end')
     await page.mouse.click(point.x, point.y)
 
     await expect.poll(() => selectionSnapshot(page)).toMatchObject({
@@ -118,10 +125,10 @@ test.describe('US09 real editor feel', () => {
   })
 
   test('double-click selects a word and drag selection stays in the active document', async() => {
-    const paragraphText = await page.locator(PARAGRAPH).first().innerText()
+    const paragraphText = await page.locator(paragraphSelector).first().innerText()
     const gammaOffset = paragraphText.indexOf('gamma')
     expect(gammaOffset).toBeGreaterThanOrEqual(0)
-    const gamma = await textPoint(page, PARAGRAPH, gammaOffset + 2)
+    const gamma = await textPoint(page, paragraphSelector, gammaOffset + 2)
     await page.mouse.dblclick(gamma.x, gamma.y)
 
     await expect.poll(() => selectionSnapshot(page)).toMatchObject({
@@ -130,11 +137,11 @@ test.describe('US09 real editor feel', () => {
     })
     expect((await selectionSnapshot(page)).text.trim()).toBe('gamma')
 
-    const currentText = await page.locator(PARAGRAPH).first().innerText()
+    const currentText = await page.locator(paragraphSelector).first().innerText()
     const betaOffset = currentText.indexOf('beta')
     const deltaOffset = currentText.indexOf('delta')
-    const start = await textPoint(page, PARAGRAPH, betaOffset, 'start')
-    const end = await textPoint(page, PARAGRAPH, deltaOffset + 'delta'.length - 1, 'end')
+    const start = await textPoint(page, paragraphSelector, betaOffset, 'start')
+    const end = await textPoint(page, paragraphSelector, deltaOffset + 'delta'.length - 1, 'end')
     await page.mouse.move(start.x, start.y)
     await page.mouse.down()
     await page.mouse.move(end.x, end.y, { steps: 8 })
@@ -147,16 +154,16 @@ test.describe('US09 real editor feel', () => {
     expect(dragged.text).toContain('gamma')
     expect(dragged.text).toContain('delta')
 
-    expect(await page.locator(PARAGRAPH).nth(1).innerText()).toBe('second paragraph stays untouched')
+    expect(await page.locator(paragraphSelector).nth(1).innerText()).toBe('second paragraph stays untouched')
     await expectNoRendererErrors(app)
   })
 
   test('Shift-click extends the current selection instead of replacing document state', async() => {
-    const text = await page.locator(PARAGRAPH).first().innerText()
+    const text = await page.locator(paragraphSelector).first().innerText()
     const betaOffset = text.indexOf('beta')
     const epsilonOffset = text.indexOf('epsilon')
-    const anchor = await textPoint(page, PARAGRAPH, betaOffset, 'start')
-    const extent = await textPoint(page, PARAGRAPH, epsilonOffset + 'epsilon'.length - 1, 'end')
+    const anchor = await textPoint(page, paragraphSelector, betaOffset, 'start')
+    const extent = await textPoint(page, paragraphSelector, epsilonOffset + 'epsilon'.length - 1, 'end')
 
     await page.mouse.click(anchor.x, anchor.y)
     await page.keyboard.down('Shift')
@@ -171,7 +178,7 @@ test.describe('US09 real editor feel', () => {
     expect(extended.inFirstParagraph).toBe(true)
     expect(extended.text).toContain('beta')
     expect(extended.text).toContain('epsilon')
-    expect(await page.locator(PARAGRAPH).nth(1).innerText()).toBe('second paragraph stays untouched')
+    expect(await page.locator(paragraphSelector).nth(1).innerText()).toBe('second paragraph stays untouched')
     await expectNoRendererErrors(app)
   })
 })
