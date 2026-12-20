@@ -3164,6 +3164,61 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return hEl
   }
 
+  private syncHeadingSlotElement(
+    entry: MountedSlotEntry,
+    blockId: number,
+    level: number,
+    blockIndex: number,
+    nextText: string,
+    container: DomElementLike,
+    factory: DomFactoryLike
+  ): void {
+    const headingLevel = Math.min(6, Math.max(1, Math.trunc(level) || 1))
+    if (headingLevel > 1) {
+      const nextTag = `H${headingLevel}`
+      const curGroup = entry.groupEl
+      if (curGroup && curGroup.tagName === nextTag) {
+        curGroup.setAttribute('data-block-id', String(blockId))
+        curGroup.setAttribute('data-block-index', String(blockIndex))
+        curGroup.setAttribute('data-block-kind', 'heading')
+        curGroup.setAttribute('data-heading-level', String(headingLevel))
+        curGroup.setAttribute('aria-level', String(headingLevel))
+        while (curGroup.firstChild) {
+          const child = curGroup.firstChild
+          curGroup.removeChild(child)
+          if ('replaceData' in child) entry.slot.textNodes.push(child)
+        }
+        this.appendInlineOrPlainText(curGroup, entry.slot, nextText, factory)
+      } else {
+        const nextGroup = this.buildHeadingElement(
+          entry.slot,
+          headingLevel,
+          blockId,
+          blockIndex,
+          nextText,
+          factory
+        )
+        const prevDom = curGroup ?? entry.slot.rootEl
+        container.insertBefore(nextGroup, prevDom)
+        container.removeChild(prevDom)
+        entry.groupEl = nextGroup
+      }
+      entry.text = nextText
+      return
+    }
+    if (entry.groupEl) {
+      container.insertBefore(entry.slot.rootEl, entry.groupEl)
+      container.removeChild(entry.groupEl)
+      entry.groupEl = undefined
+      this.clearElementChildren(entry.slot.rootEl)
+      entry.slot.textNodes.length = 0
+      this.renderBlockTextContent(entry.slot, BlockKind.Heading, BlockFlag.None, '', nextText, factory)
+    } else {
+      this.renderBlockTextContent(entry.slot, BlockKind.Heading, BlockFlag.None, entry.text, nextText, factory)
+    }
+    entry.text = nextText
+  }
+
   private renderBlockQuoteContent(
     slot: DomBlockSlot,
     quoted: ParsedQuoteLine,
@@ -3302,6 +3357,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, nextText)
       }
       entry.text = nextText
+      entry.version = tab.blockVersions.get(blk.id) ?? 0
+      entry.scanEpoch = tab.scanEpoch
+      return true
+    }
+    if (
+      blk.kind === BlockKind.Heading &&
+      this._container &&
+      this._extensions.getNodeViewProviders(blk.kind).length === 0
+    ) {
+      this.syncHeadingSlotElement(entry, blk.id, blk.level, blockIndex, nextText, this._container, factory)
       entry.version = tab.blockVersions.get(blk.id) ?? 0
       entry.scanEpoch = tab.scanEpoch
       return true
@@ -5102,6 +5167,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
             }
+          } else if (
+            blk.kind === BlockKind.Heading &&
+            this._extensions.getNodeViewProviders(blk.kind).length === 0
+          ) {
+            this.syncHeadingSlotElement(existing, blk.id, blk.level, i, nextText, container, factory)
           } else if (existing.text !== nextText || existing.slot.rootEl.getAttribute('data-quote-depth') !== null) {
             this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
             existing.text = nextText

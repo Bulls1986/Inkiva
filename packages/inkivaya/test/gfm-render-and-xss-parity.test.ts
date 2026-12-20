@@ -224,4 +224,119 @@ describe('B-3v: Semantic H1-H6 tags, GFM tables, safe inline links (XSS), and li
 
     editor.destroy()
   })
+
+  it('updates h2-h6 in place on typing/replaceBlockText and switches tags across h1 <-> h2 <-> h3', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, '## H2\n', { factory: dom, viewportHeight: 600 })
+
+    // 1. In-place typing inside h2
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 5 },
+      focus: { blockIndex: 0, utf16Offset: 5 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+    editor.insertTextAtSelection(' typed')
+    let h2s = findAll(container, (el) => el.tagName === 'H2')
+    expect(h2s).toHaveLength(1)
+    expect(h2s[0].textContent).toBe('## H2 typed')
+    expect(h2s[0].getAttribute('data-heading-level')).toBe('2')
+    expect(h2s[0].getAttribute('aria-level')).toBe('2')
+
+    // 2. replaceBlockText in-place edit on h2
+    editor.replaceBlockText(0, '## H2 edited')
+    h2s = findAll(container, (el) => el.tagName === 'H2')
+    expect(h2s).toHaveLength(1)
+    expect(h2s[0].textContent).toBe('## H2 edited')
+
+    // 3. ## -> ###
+    editor.replaceBlockText(0, '### H3')
+    expect(findAll(container, (el) => el.tagName === 'H2')).toHaveLength(0)
+    let h3s = findAll(container, (el) => el.tagName === 'H3')
+    expect(h3s).toHaveLength(1)
+    expect(h3s[0].textContent).toBe('### H3')
+    expect(h3s[0].getAttribute('data-heading-level')).toBe('3')
+    expect(h3s[0].getAttribute('aria-level')).toBe('3')
+
+    // 4. ### -> # (groupEl -> slot.rootEl)
+    editor.replaceBlockText(0, '# H1')
+    expect(findAll(container, (el) => el.tagName === 'H3')).toHaveLength(0)
+    let h1s = findAll(container, (el) => el.tagName === 'H1')
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toBe('# H1')
+    expect(h1s[0].getAttribute('data-heading-level')).toBe('1')
+    expect(h1s[0].getAttribute('aria-level')).toBe('1')
+
+    // 5. # -> ## (slot.rootEl -> groupEl), edit in place, then back to # (must not show stale '# H1')
+    editor.replaceBlockText(0, '## H2 again')
+    expect(findAll(container, (el) => el.tagName === 'H1')).toHaveLength(0)
+    h2s = findAll(container, (el) => el.tagName === 'H2')
+    expect(h2s).toHaveLength(1)
+    expect(h2s[0].textContent).toBe('## H2 again')
+    expect(h2s[0].getAttribute('data-heading-level')).toBe('2')
+    expect(h2s[0].getAttribute('aria-level')).toBe('2')
+
+    editor.replaceBlockText(0, '## H2 again edited')
+    editor.replaceBlockText(0, '# H1 fresh')
+    expect(findAll(container, (el) => el.tagName === 'H2')).toHaveLength(0)
+    h1s = findAll(container, (el) => el.tagName === 'H1')
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toBe('# H1 fresh')
+    expect(h1s[0].getAttribute('data-heading-level')).toBe('1')
+
+    // 6. Undo restores h2 cleanly
+    expect(editor.undo()).toBe(true)
+    expect(findAll(container, (el) => el.tagName === 'H1')).toHaveLength(0)
+    h2s = findAll(container, (el) => el.tagName === 'H2')
+    expect(h2s).toHaveLength(1)
+    expect(h2s[0].textContent).toBe('## H2 again edited')
+
+    // 7. Undo back to ###
+    expect(editor.undo()).toBe(true)
+    expect(editor.undo()).toBe(true)
+    expect(editor.undo()).toBe(true)
+    h3s = findAll(container, (el) => el.tagName === 'H3')
+    expect(h3s).toHaveLength(1)
+    expect(h3s[0].textContent).toBe('### H3')
+
+    editor.destroy()
+  })
+
+  it('syncs heading groupEl on renderViewport same-kind rescan path (h2 edit, h2 <-> h3, h2 <-> h1)', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, '## H2\n\nbody\n', { factory: dom, viewportHeight: 600 })
+
+    // Multi-line edit forces scanEpoch++ -> renderViewport() same-kind update on index 0
+    editor.replaceBlockText(0, '## H2 rescanned\n\nextra')
+    const h2s = findAll(container, (el) => el.tagName === 'H2')
+    expect(h2s).toHaveLength(1)
+    expect(h2s[0].textContent).toBe('## H2 rescanned')
+
+    editor.replaceBlockText(0, '### H3 rescanned\n\nextra2')
+    expect(findAll(container, (el) => el.tagName === 'H2')).toHaveLength(0)
+    const h3s = findAll(container, (el) => el.tagName === 'H3')
+    expect(h3s).toHaveLength(1)
+    expect(h3s[0].textContent).toBe('### H3 rescanned')
+    expect(h3s[0].getAttribute('data-heading-level')).toBe('3')
+
+    editor.replaceBlockText(0, '# H1 rescanned\n\nextra3')
+    expect(findAll(container, (el) => el.tagName === 'H3')).toHaveLength(0)
+    const h1s = findAll(container, (el) => el.tagName === 'H1')
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toBe('# H1 rescanned')
+    expect(h1s[0].getAttribute('data-heading-level')).toBe('1')
+
+    editor.replaceBlockText(0, '#### H4 rescanned\n\nextra4')
+    expect(findAll(container, (el) => el.tagName === 'H1')).toHaveLength(0)
+    const h4s = findAll(container, (el) => el.tagName === 'H4')
+    expect(h4s).toHaveLength(1)
+    expect(h4s[0].textContent).toBe('#### H4 rescanned')
+    expect(h4s[0].getAttribute('data-heading-level')).toBe('4')
+
+    editor.destroy()
+  })
 })
