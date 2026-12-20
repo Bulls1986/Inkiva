@@ -533,4 +533,90 @@ describe('M2-Stream A: Inkivaya ExtensionRegistry, NodeView Lifecycle & Highligh
     ).toThrow(/plugin:/)
     editor.destroy()
   })
+
+  it('B1: calls NodeView.update() only once when it returns false and rebuilds immediately (no renderViewport re-entry)', () => {
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, '## Heading One\nParagraph body', {
+      factory: dom,
+      viewportHeight: 400,
+      overscanBlocks: 2
+    })
+
+    let mountCount = 0
+    let unmountCount = 0
+    let firstInstanceUpdateCalls = 0
+
+    const provider: NodeViewProvider = {
+      id: 'stateful-nv',
+      blockKinds: [BlockKind.Heading],
+      mount(ctx) {
+        const instanceId = ++mountCount
+        const el = ctx.factory.createElement('span')
+        el.textContent = ctx.rawText
+        ctx.container.appendChild(el)
+        return {
+          update() {
+            if (instanceId === 1) {
+              firstInstanceUpdateCalls++
+              // Return false only on the first call; a re-entrant second call would mask the rebuild bug
+              return firstInstanceUpdateCalls > 1
+            }
+            return true
+          },
+          unmount() {
+            unmountCount++
+          }
+        }
+      }
+    }
+
+    editor.registerNodeView(provider)
+    expect(mountCount).toBe(1)
+    expect(unmountCount).toBe(0)
+
+    editor.replaceBlockText(0, '## Heading Two')
+    expect(firstInstanceUpdateCalls).toBe(1)
+    expect(unmountCount).toBe(1)
+    expect(mountCount).toBe(2)
+
+    editor.destroy()
+    expect(unmountCount).toBe(mountCount)
+  })
+
+  it('refreshes plugin highlight decorations immediately after replaceBlockText()', () => {
+    const { store, driver } = createFakeHighlightEnv()
+    const dom = createMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, 'plain text here', {
+      factory: dom,
+      viewportHeight: 400,
+      overscanBlocks: 2,
+      highlightDriver: driver
+    })
+
+    editor.registerHighlightProvider({
+      highlightName: 'plugin:live:todo',
+      collectForWindow: (first, last, readBlockText) => {
+        const ranges: Array<{ blockIndex: number; utf16Start: number; utf16End: number }> = []
+        for (let i = first; i <= last; i++) {
+          const text = readBlockText(i)
+          const idx = text.indexOf('TODO')
+          if (idx >= 0) {
+            ranges.push({ blockIndex: i, utf16Start: idx, utf16End: idx + 4 })
+          }
+        }
+        return ranges
+      }
+    })
+
+    expect(store.has('plugin:live:todo')).toBe(false)
+    editor.replaceBlockText(0, 'TODO refresh highlight')
+    expect(store.get('plugin:live:todo')).toHaveLength(1)
+    expect(store.get('plugin:live:todo')?.[0]).toMatchObject({ startOffset: 0, endOffset: 4 })
+
+    editor.destroy()
+  })
 })

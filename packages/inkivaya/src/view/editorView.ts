@@ -1220,6 +1220,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!this.patchMountedBlock(blockIndex)) {
       this.renderViewport()
     }
+    this.syncHighlightLayer()
     this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
   }
 
@@ -1243,7 +1244,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (entry.nodeView) {
       const updated = entry.nodeView.update({ blockIndex, rawText: nextText })
       if (!updated) {
-        return false
+        this.unmountEntryNodeView(entry)
+        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
       }
       entry.text = nextText
       entry.version = tab.blockVersions.get(blk.id) ?? 0

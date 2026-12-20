@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { Context } from '@inkiva/kernel'
 import {
   BlockKind,
@@ -317,17 +319,24 @@ describe('InkivayaPluginService (@inkiva/kernel Cordis-like lifecycle)', () => {
       fork.dispose()
     }
 
-    // Warm up JIT
+    // Warm up JIT and deterministically trigger Full GC even when Vitest runs without --expose-gc
     for (let i = 0; i < 5; i++) runRound(i)
-    const gc = (globalThis as { gc?: () => void }).gc
-    gc?.()
+    const gcFn = (globalThis as { gc?: () => void }).gc
+    const forceGc =
+      typeof gcFn === 'function'
+        ? gcFn
+        : (() => {
+          setFlagsFromString('--expose_gc')
+          return runInNewContext('gc') as () => void
+        })()
+    forceGc()
     const heapBefore = process.memoryUsage().heapUsed
 
     for (let i = 0; i < 50; i++) {
       runRound(i + 100)
     }
 
-    gc?.()
+    forceGc()
     const heapAfter = process.memoryUsage().heapUsed
     const heapDelta = heapAfter - heapBefore
 
