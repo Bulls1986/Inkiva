@@ -432,6 +432,71 @@ describe('M3-Stream A-1: pure TS protocol execution base (v1.1-freeze-final)', (
       expect(resDel.degradedFromApply).toBe(true)
       expect(resDel.degradedReason).toBe('DELETE_GUARD')
       expect(resDel.proposalId).toBe('prop-1')
+
+      // N-2: allowApprovedDelete only bypasses DELETE_GUARD for human-ui
+      const resDelMcpForced = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-del-mcp-forced',
+          docPath: 'docs/crlf.md',
+          actor: { kind: 'mcp-client', id: 'mcp:1' },
+          mode: 'apply',
+          baseDocRevision: crlfTree.version,
+          baseDocFingerprint: crlfOutline2.docFingerprint,
+          op: { kind: 'delete_block', anchor: { headingPath: ['H'], blockFingerprint: betaFp } }
+        },
+        {
+          tree: crlfTree,
+          history: crlfHistory,
+          docRevision: crlfTree.version,
+          allowApprovedDelete: true,
+          onStage: () => ({ proposalId: 'prop-mcp-guard' })
+        }
+      )
+      expect(resDelMcpForced.status).toBe('staged')
+      expect(resDelMcpForced.degradedReason).toBe('DELETE_GUARD')
+
+      const resDelHumanUnapproved = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-del-human-unapproved',
+          docPath: 'docs/crlf.md',
+          actor: { kind: 'human-ui', id: 'desktop-ui' },
+          mode: 'apply',
+          baseDocRevision: crlfTree.version,
+          baseDocFingerprint: crlfOutline2.docFingerprint,
+          op: { kind: 'delete_block', anchor: { headingPath: ['H'], blockFingerprint: betaFp } }
+        },
+        {
+          tree: crlfTree,
+          history: crlfHistory,
+          docRevision: crlfTree.version,
+          onStage: () => ({ proposalId: 'prop-human-guard' })
+        }
+      )
+      expect(resDelHumanUnapproved.status).toBe('staged')
+      expect(resDelHumanUnapproved.degradedReason).toBe('DELETE_GUARD')
+
+      const resDelHumanApproved = headless.executeStructuredWrite(
+        {
+          protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+          requestId: 'req-del-human-approved',
+          docPath: 'docs/crlf.md',
+          actor: { kind: 'human-ui', id: 'desktop-ui' },
+          mode: 'apply',
+          baseDocRevision: crlfTree.version,
+          baseDocFingerprint: crlfOutline2.docFingerprint,
+          op: { kind: 'delete_block', anchor: { headingPath: ['H'], blockFingerprint: betaFp } }
+        },
+        {
+          tree: crlfTree,
+          history: crlfHistory,
+          docRevision: crlfTree.version,
+          allowApprovedDelete: true
+        }
+      )
+      expect(resDelHumanApproved.status).toBe('applied')
+      expect(crlfTree.toText()).not.toContain('Beta')
     })
 
     it('implements P0-2 two-layer CAS truth table (including edit+undo back to same content) and idempotency LRU', () => {

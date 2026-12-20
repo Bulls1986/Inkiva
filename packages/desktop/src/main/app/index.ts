@@ -73,6 +73,7 @@ import { setImageLocalizeContext } from '../ipc/imageLocalize'
 import { setWebClipperContext } from '../webClipper/webClipperService'
 import { setLanguageToolContext } from '../ipc/languagetool'
 import { setPublishCopyContext } from '../ipc/publishCopy'
+import { MainBridgeRuntime } from '../bridge'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -123,6 +124,7 @@ class App {
   private _safeRestoreAttemptSessionId: string | null
   private _waitSessionManager: MainWaitSessionManager
   private _remoteImageGuard: RemoteImageGuard | null = null
+  private _bridgeRuntime: MainBridgeRuntime
 
   /**
    * @param accessor The application accessor for application instances.
@@ -151,6 +153,15 @@ class App {
     )
     this._safeRestoreAttemptSessionId = null
     this._waitSessionManager = new MainWaitSessionManager()
+    this._bridgeRuntime = new MainBridgeRuntime({
+      userDataPath: this._accessor.paths.userDataPath,
+      getWorkspaces: () => this._getActiveBridgeWorkspaces(),
+      resolveLiveTabTarget: (fileReal) => this._resolveLiveTabTarget(fileReal),
+      isTrustedEditorSender: (wcId) => this._isTrustedEditorSender(wcId),
+      onError: (err, source) => {
+        log.error(`[ai.bridge] ${source}:`, err)
+      }
+    })
     this._windowManager.on('tabClosed', (_windowId, pathname) => {
       const key = canonicalPathKey(pathname)
       if (key) {
@@ -222,6 +233,7 @@ class App {
 
     app.on('before-quit', () => {
       disposeGitReadOnlyService()
+      void this._bridgeRuntime.dispose()
       void sharedLightboxRedactService.clearAllBackups()
       this._waitSessionManager.completeAll('app-quit', 0)
     })
@@ -652,6 +664,10 @@ class App {
     // shell and can still fall back to a timer when the event never arrives.
     // Theme changes continue to be handled by the listener registered above.
     void createWindow()
+
+    void this._bridgeRuntime.start().catch((error: unknown) => {
+      log.error('Failed to start ai.bridge local IPC service:', error)
+    })
 
     // this.shortcutCapture = new ShortcutCapture()
     // if (process.env.NODE_ENV === 'development') {
@@ -1575,6 +1591,52 @@ class App {
     ipcMain.handle('mt::fs-trash-item', async(_event, fullPath: string) => {
       return shell.trashItem(fullPath)
     })
+
+    this._bridgeRuntime.registerIpc(ipcMain)
+  }
+
+  get isBridgeActive(): boolean {
+    return this._bridgeRuntime.isStarted
+  }
+
+  disposeBridge(): Promise<void> {
+    return this._bridgeRuntime.dispose()
+  }
+
+  private _getActiveBridgeWorkspaces(): string[] {
+    const seen = new Set<string>()
+    for (const { win } of this._windowManager.getWindowsByType(WindowType.EDITOR)) {
+      const editor = win as EditorWindow
+      const root = editor.openedRootDirectory
+      if (root && !seen.has(root)) {
+        seen.add(root)
+      }
+    }
+    return [...seen]
+  }
+
+  private _resolveLiveTabTarget(fileReal: string) {
+    const editor = this._windowManager.findEditorWindowWithPath(fileReal)
+    if (!editor || editor.id == null) return undefined
+    const win = editor.browserWindow
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return undefined
+    return { windowId: editor.id, webContents: win.webContents }
+  }
+
+  private _isTrustedEditorSender(senderWebContentsId: number): boolean {
+    for (const { win } of this._windowManager.getWindowsByType(WindowType.EDITOR)) {
+      const editor = win as EditorWindow
+      const browserWindow = editor.browserWindow
+      if (
+        browserWindow &&
+        !browserWindow.isDestroyed() &&
+        !browserWindow.webContents.isDestroyed() &&
+        browserWindow.webContents.id === senderWebContentsId
+      ) {
+        return true
+      }
+    }
+    return false
   }
 }
 

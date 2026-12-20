@@ -597,6 +597,7 @@ export interface ExecuteStructuredWriteContext {
   readonly idempotencyCache?: IdempotencyCache
   readonly imeQueue?: ImePendingQueue<StructuredWriteEnvelope>
   readonly fromImeDrain?: boolean
+  readonly allowApprovedDelete?: boolean
   readonly timestampMs?: number
   readonly onStage?: (meta: {
     readonly envelope: StructuredWriteEnvelope
@@ -726,7 +727,10 @@ export function executeStructuredWrite(
     return stage(cas.rebased, false)
   }
 
-  if (envelope.op.kind === 'delete_block') {
+  if (
+    envelope.op.kind === 'delete_block' &&
+    !(ctx.allowApprovedDelete === true && envelope.actor.kind === 'human-ui')
+  ) {
     return stage(false, true, 'DELETE_GUARD')
   }
 

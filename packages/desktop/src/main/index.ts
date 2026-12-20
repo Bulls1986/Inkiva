@@ -208,14 +208,16 @@ const bootstrap = async(): Promise<void> => {
   const SHUTDOWN_FLUSH_BUDGET_MS = DEFAULT_QUIT_BUDGET_MS
   let shutdownFlushInProgress = false
   let staticShutdownFlushed = false
+  let bridgeShutdownFlushed = false
   app.on('before-quit', (event) => {
     const shouldFlushPerformance =
       !staticShutdownFlushed && mainPerformance.enabled && !!captureConfig.reportDirectory
     const shouldFlushDimensions = !staticShutdownFlushed && hasPdfImageDimensionStore()
+    const shouldDisposeBridge = !bridgeShutdownFlushed && appController.isBridgeActive
     const shouldDrainCriticalTasks = Boolean(accessor.shutdownCoordinator?.hasActiveCriticalTasks())
     if (
       shutdownFlushInProgress ||
-      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks)
+      (!shouldFlushPerformance && !shouldFlushDimensions && !shouldDrainCriticalTasks && !shouldDisposeBridge)
     ) {
       return
     }
@@ -226,6 +228,14 @@ const bootstrap = async(): Promise<void> => {
     if (shouldDrainCriticalTasks && accessor.shutdownCoordinator) {
       const coordinator = accessor.shutdownCoordinator
       tasks.push(() => coordinator.drainActiveCriticalTasks(SHUTDOWN_FLUSH_BUDGET_MS))
+    }
+    if (shouldDisposeBridge) {
+      bridgeShutdownFlushed = true
+      tasks.push(() =>
+        appController.disposeBridge().catch((error: unknown) => {
+          log.error('Unable to dispose ai.bridge cleanly:', error)
+        })
+      )
     }
     if (shouldFlushDimensions) {
       tasks.push(() => flushImageDimensionsOnQuit(SHUTDOWN_FLUSH_BUDGET_MS))
