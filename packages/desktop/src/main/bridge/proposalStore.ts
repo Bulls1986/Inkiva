@@ -12,6 +12,7 @@ export class StagingProposalStore {
   private readonly _records = new Map<string, ProposalRecord>()
 
   stage(input: {
+    readonly proposalId?: string
     readonly envelope: StructuredWriteEnvelope
     readonly payloadHash: Sha256Digest
     readonly rebased: boolean
@@ -21,15 +22,16 @@ export class StagingProposalStore {
     if (input.envelope.op.kind === 'resolve_proposal') {
       throw new Error('Cannot stage a resolve_proposal operation')
     }
+    const proposalId = input.proposalId?.trim() || `prop_${crypto.randomBytes(8).toString('hex')}`
+    const existing = this._records.get(proposalId)
     const now = new Date().toISOString()
-    const proposalId = `prop_${crypto.randomBytes(8).toString('hex')}`
     const record: ProposalRecord = {
       proposalId,
       requestId: input.envelope.requestId,
       payloadHash: input.payloadHash,
       docPath: input.envelope.docPath,
       actor: input.envelope.actor,
-      status: 'pending',
+      status: existing?.status ?? 'pending',
       baseDocRevision: input.envelope.baseDocRevision,
       baseDocFingerprint: input.envelope.baseDocFingerprint,
       op: input.envelope.op,
@@ -37,7 +39,7 @@ export class StagingProposalStore {
       degradedFromApply: input.degradedFromApply,
       ...(input.degradedReason ? { degradedReason: input.degradedReason } : {}),
       ...(input.envelope.streamSessionId ? { streamSessionId: input.envelope.streamSessionId } : {}),
-      createdAt: now,
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now
     }
     this._records.set(proposalId, record)

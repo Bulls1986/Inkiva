@@ -7,6 +7,7 @@ import {
   PieceBTree,
   TransactionHistory,
   computeDocFingerprint,
+  computePayloadHash,
   executeStructuredWrite,
   getOutlineFromMarkdown,
   readSectionFromMarkdown,
@@ -111,6 +112,38 @@ export function createDualStateDispatcher(
       }
     }, streamIdleGcMs)
     session.timer.unref?.()
+  }
+
+  const mirrorLiveStagedResult = (
+    envelope: StructuredWriteEnvelope,
+    relativePath: string,
+    result: StructuredWriteResult
+  ): void => {
+    if (
+      result.status !== 'staged' ||
+      !result.proposalId ||
+      envelope.op.kind === 'resolve_proposal'
+    ) {
+      return
+    }
+    const payloadHash = computePayloadHash({
+      docPath: relativePath,
+      mode: envelope.mode,
+      baseDocRevision: envelope.baseDocRevision,
+      baseDocFingerprint: envelope.baseDocFingerprint,
+      op: envelope.op
+    })
+    proposals.stage({
+      proposalId: result.proposalId,
+      envelope: {
+        ...envelope,
+        docPath: relativePath
+      },
+      payloadHash,
+      rebased: Boolean(result.rebased),
+      degradedFromApply: Boolean(result.degradedFromApply),
+      degradedReason: result.degradedReason
+    })
   }
 
   const executeColdWrite = async(
@@ -285,10 +318,13 @@ export function createDualStateDispatcher(
         }
 
         if (liveTabRouter?.hasLiveTab(resolved.fileReal)) {
-          return liveTabRouter.executeWrite(resolved.fileReal, {
+          const normalizedEnvelope: StructuredWriteEnvelope = {
             ...envelope,
             docPath: resolved.relativePath
-          })
+          }
+          const liveResult = await liveTabRouter.executeWrite(resolved.fileReal, normalizedEnvelope)
+          mirrorLiveStagedResult(normalizedEnvelope, resolved.relativePath, liveResult)
+          return liveResult
         }
 
         return executeColdWrite(resolved.fileReal, resolved.relativePath, envelope)
@@ -348,7 +384,17 @@ export function createDualStateDispatcher(
     async streamFinish(params: StreamFinishParams): Promise<StructuredWriteResult> {
       const session = dropStream(params.streamSessionId)
       if (session && liveTabRouter?.streamFinish && liveTabRouter.hasLiveTab(session.fileReal)) {
-        return liveTabRouter.streamFinish(session.fileReal, params)
+        const liveResult = await liveTabRouter.streamFinish(session.fileReal, params)
+        mirrorLiveStagedResult(
+          {
+            ...params.envelope,
+            mode: params.mode,
+            streamSessionId: params.streamSessionId
+          },
+          session.params.docPath,
+          liveResult
+        )
+        return liveResult
       }
       return this.executeWrite({
         ...params.envelope,

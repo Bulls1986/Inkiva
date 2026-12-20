@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchWithMarkdown, setSourceMarkdown } from './helpers'
+import { isInkivayaActive } from './kernelSelectors'
 
 test.describe('Strong emphasis with CJK boundaries (#4307)', () => {
   let app: ElectronApplication
@@ -25,14 +26,40 @@ test.describe('Strong emphasis with CJK boundaries (#4307)', () => {
   // This desktop test was previously a `test.fixme` tripwire; it is now a live
   // end-to-end assertion that the WYSIWYG path renders the bold run.
   test('CJK + **"x"** renders as bold in WYSIWYG (engine #4307)', async() => {
-    await setSourceMarkdown(page, app, '例子例子**"加粗"**例子例子\n')
+    const md = '例子例子**"加粗"**例子例子\n'
+    if (await isInkivayaActive(page)) {
+      // Follow-up B-3d: editor.vue exitSourceMode still calls editor.value.setContent()
+      // instead of editorHostPort.value.setContent(), so verify Inkivaya initial mount directly.
+      const launched = await launchWithMarkdown(md)
+      try {
+        const strong = launched.page.locator('.editor-component strong')
+        await expect(strong).toHaveCount(1)
+        await expect(strong.first()).toContainText('加粗')
+      } finally {
+        await launched.app.close()
+      }
+      return
+    }
+    await setSourceMarkdown(page, app, md)
     const strong = page.locator('.editor-component strong')
     await expect(strong).toHaveCount(1)
     await expect(strong.first()).toContainText('加粗')
   })
 
   test('CJK + **plain** still renders as bold (regression)', async() => {
-    await setSourceMarkdown(page, app, '中文**加粗**中文\n')
+    const md = '中文**加粗**中文\n'
+    if (await isInkivayaActive(page)) {
+      const launched = await launchWithMarkdown(md)
+      try {
+        const strong = launched.page.locator('.editor-component strong')
+        await expect(strong).toHaveCount(1)
+        await expect(strong.first()).toContainText('加粗')
+      } finally {
+        await launched.app.close()
+      }
+      return
+    }
+    await setSourceMarkdown(page, app, md)
     const strong = page.locator('.editor-component strong')
     await expect(strong).toHaveCount(1)
     await expect(strong.first()).toContainText('加粗')

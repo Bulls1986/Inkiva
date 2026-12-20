@@ -8,6 +8,7 @@ import {
 } from '../core/index/outlineIndex'
 import { DEFAULT_INITIAL_SCAN_BYTES, LazyBlockScanner } from '../core/parser/blockScanner'
 import {
+  createFlatTokenBuffer,
   FlatTokenSlabPool,
   TOKEN_STRIDE,
   TokenFlag,
@@ -393,6 +394,44 @@ function rangeContainsNewline(tree: PieceBTree, byteStart: number, byteEnd: numb
   return hasNl
 }
 
+function hasInlineFormatTrigger(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    if (c === 0x2a || c === 0x5f || c === 0x60 || c === 0x7e) return true
+  }
+  return false
+}
+
+function tagForInlineToken(kind: TokenKind): string | null {
+  switch (kind) {
+    case TokenKind.Strong:
+      return 'strong'
+    case TokenKind.Em:
+      return 'em'
+    case TokenKind.Code:
+      return 'code'
+    case TokenKind.Strike:
+      return 'del'
+    case TokenKind.Sub:
+      return 'sub'
+    case TokenKind.Sup:
+      return 'sup'
+    default:
+      return null
+  }
+}
+
+function isProseBlockForInline(kind: BlockKind): boolean {
+  return (
+    kind === BlockKind.Paragraph ||
+    kind === BlockKind.Heading ||
+    kind === BlockKind.BlockQuote ||
+    kind === BlockKind.ListItem ||
+    kind === BlockKind.Callout ||
+    kind === BlockKind.FootnoteDef
+  )
+}
+
 function toPoolableKind(kind: BlockKind): PoolableBlockKind {
   switch (kind) {
     case BlockKind.Heading:
@@ -464,6 +503,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _activeSearchHits: SearchHit[] = []
   private _lastVirtualWindowAttr: string | null = null
   private _hasActiveHighlights = false
+  private _inlineRenderBuf: FlatTokenBuffer = createFlatTokenBuffer(32)
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
   private _selectionListeners = new Set<(payload: SelectionChangeEvent) => void>()
   private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
@@ -1474,7 +1514,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       entry.scanEpoch = tab.scanEpoch
       return true
     }
-    patchPlainTextInPlace(entry.slot, entry.text, nextText, factory)
+    this.renderBlockTextContent(entry.slot, blk.kind, entry.text, nextText, factory)
     entry.text = nextText
     entry.version = tab.blockVersions.get(blk.id) ?? 0
     entry.scanEpoch = tab.scanEpoch
@@ -2417,7 +2457,67 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       first && 'replaceData' in first && entry.slot.rootEl.childNodes.length === 1
         ? (first as DomTextLike).data
         : (entry.slot.rootEl.textContent ?? '')
-    patchPlainTextInPlace(entry.slot, prevText, text, factory)
+    this.renderBlockTextContent(entry.slot, blockKind, prevText, text, factory)
+  }
+
+  private renderBlockTextContent(
+    slot: DomBlockSlot,
+    blockKind: BlockKind,
+    prevText: string,
+    nextText: string,
+    factory: DomFactoryLike
+  ): void {
+    if (!isProseBlockForInline(blockKind) || !hasInlineFormatTrigger(nextText)) {
+      patchPlainTextInPlace(slot, prevText, nextText, factory)
+      return
+    }
+    const buf = this._inlineRenderBuf
+    scanInlineTokens(nextText, buf)
+    let hasSemanticTag = false
+    for (let i = 0; i < buf.count; i++) {
+      if (tagForInlineToken(unpackTokenKind(buf.data[i * TOKEN_STRIDE])) !== null) {
+        hasSemanticTag = true
+        break
+      }
+    }
+    if (!hasSemanticTag) {
+      patchPlainTextInPlace(slot, prevText, nextText, factory)
+      return
+    }
+    const root = slot.rootEl
+    while (root.firstChild) {
+      const child = root.firstChild
+      root.removeChild(child)
+      if ('replaceData' in child) {
+        slot.textNodes.push(child)
+      }
+    }
+    for (let i = 0; i < buf.count; i++) {
+      const off = i * TOKEN_STRIDE
+      const kind = unpackTokenKind(buf.data[off])
+      const slice = nextText.slice(buf.data[off + 1], buf.data[off + 2])
+      if (!slice) continue
+      const tag = tagForInlineToken(kind)
+      if (!tag) {
+        const tn = slot.textNodes.pop()
+        if (tn) {
+          tn.replaceData(0, tn.length, slice)
+          root.appendChild(tn)
+        } else {
+          root.appendChild(factory.createTextNode(slice))
+        }
+      } else {
+        const el = factory.createElement(tag)
+        const tn = slot.textNodes.pop()
+        if (tn) {
+          tn.replaceData(0, tn.length, slice)
+          el.appendChild(tn)
+        } else {
+          el.appendChild(factory.createTextNode(slice))
+        }
+        root.appendChild(el)
+      }
+    }
   }
 
   private reconcileNodeViewsForKinds(kinds: readonly BlockKind[]): void {
@@ -2604,7 +2704,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             }
             existing.text = nextText
           } else if (existing.text !== nextText) {
-            patchPlainTextInPlace(existing.slot, existing.text, nextText, factory)
+            this.renderBlockTextContent(existing.slot, blk.kind, existing.text, nextText, factory)
             existing.text = nextText
           }
           existing.blockId = blk.id
