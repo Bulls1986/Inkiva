@@ -3693,20 +3693,32 @@ watch(wrapCodeBlocks, (value, oldValue) => {
 })
 
 watch(autoPairBracket, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ autoPairBracket: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      editor.value.setOptions({ autoPairBracket: value })
+    } else {
+      editorHostPort.value?.setOptions({ autoPairBracket: value })
+    }
   }
 })
 
 watch(autoPairMarkdownSyntax, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ autoPairMarkdownSyntax: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      editor.value.setOptions({ autoPairMarkdownSyntax: value })
+    } else {
+      editorHostPort.value?.setOptions({ autoPairMarkdownSyntax: value })
+    }
   }
 })
 
 watch(autoPairQuote, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ autoPairQuote: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      editor.value.setOptions({ autoPairQuote: value })
+    } else {
+      editorHostPort.value?.setOptions({ autoPairQuote: value })
+    }
   }
 })
 
@@ -6607,15 +6619,15 @@ const handleFileChange = (payload: unknown) => {
       return
     }
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
-      if (isBatchReplace || isHostSourceModeHandoff) {
+      if (id && (isReload || (isBatchReplace && batchReplaceMode === 'sync-saved'))) {
+        resetSyntheticHistory(id, newMarkdown)
+      }
+      if (isBatchReplace || isHostSourceModeHandoff || isReload) {
         applyHostMarkdown(host, null, newMarkdown)
       } else {
         runHostSetContent(host, null, newMarkdown)
       }
       if (id) {
-        if (isReload || (isBatchReplace && batchReplaceMode === 'sync-saved')) {
-          resetSyntheticHistory(id, newMarkdown)
-        }
         const revision = editorRuntime.currentRevision(id)
         editorStore.LISTEN_FOR_CONTENT_CHANGE({
           id,

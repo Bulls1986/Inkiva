@@ -120,8 +120,14 @@ test.describe('External disk reload — stale WYSIWYG scroll range is removed', 
 
       const metrics = await page.evaluate(() => {
         const container = document.querySelector('.editor-component') as HTMLElement | null
-        const root = container?.firstElementChild as HTMLElement | null
-        const lastBlock = root?.lastElementChild as HTMLElement | null
+        const isInkivaya = container?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        const root = isInkivaya ? container : (container?.firstElementChild as HTMLElement | null)
+        const inkivayaBlocks = isInkivaya && root
+          ? Array.from(root.querySelectorAll<HTMLElement>('[data-block-index]'))
+          : []
+        const lastBlock = isInkivaya
+          ? (inkivayaBlocks[inkivayaBlocks.length - 1] ?? null)
+          : (root?.lastElementChild as HTMLElement | null)
         if (!container || !root || !lastBlock) return null
 
         const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)

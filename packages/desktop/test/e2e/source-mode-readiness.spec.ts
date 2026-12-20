@@ -456,6 +456,8 @@ test.describe('source mode readiness: P1', () => {
         // isolation. Undo on TAB_3 may undo its own edit or be a no-op, but it
         // must never reveal content/history from another document.
         await sendIpcToRenderer(launched.app, 'mt::switch-tab-by-index', 3)
+        await expect.poll(() => sourceValue(launched.page), { timeout: 5000 })
+          .toContain('MARKER_3')
         await sendIpcToRenderer(launched.app, 'mt::editor-edit-action', 'undo')
         const afterUndo = await sourceValue(launched.page)
         expect(afterUndo).toContain('# TAB_3')
@@ -464,7 +466,8 @@ test.describe('source mode readiness: P1', () => {
         }
 
         await sendIpcToRenderer(launched.app, 'mt::switch-tab-by-index', 7)
-        expect(await sourceValue(launched.page)).toContain('MARKER_7')
+        await expect.poll(() => sourceValue(launched.page), { timeout: 5000 })
+          .toContain('MARKER_7')
         await expectNoRendererErrors(launched.app)
       } finally {
         await launched.app.close()
@@ -554,6 +557,15 @@ test.describe('source mode readiness: P1', () => {
             () =>
               launched.page.evaluate((blockIndex) => {
                 const editor = document.querySelector<HTMLElement>('.editor-component')
+                if (editor?.getAttribute('data-inkiva-kernel') === 'inkivaya') {
+                  const win = editor.getAttribute('data-virtual-window') ?? ''
+                  const target = editor.querySelector<HTMLElement>(
+                    `[data-block-index="${blockIndex}"]`
+                  )
+                  return editor.scrollTop > 0 &&
+                    win.includes('mounted=') &&
+                    target?.isConnected === true
+                }
                 const surface = document.querySelector<HTMLElement>('.mu-container[data-virtualization-enabled="true"]')
                 if (!editor || !surface) return false
                 const windowStart = Number(surface.dataset.virtualWindowStart ?? -1)

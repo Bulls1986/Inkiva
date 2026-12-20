@@ -335,7 +335,17 @@ export function buildInkivayaSelectionChange(
   const blockIndex = range?.[0] ?? null
   if (blockIndex === null || blockIndex < 0) return null
 
-  const blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`)
+  let blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`)
+  if (!blockEl) {
+    for (const candidate of Array.from(container.querySelectorAll('[data-fenced-end]'))) {
+      const start = Number(candidate.getAttribute('data-block-index'))
+      const end = Number(candidate.getAttribute('data-fenced-end'))
+      if (Number.isInteger(start) && Number.isInteger(end) && blockIndex >= start && blockIndex <= end) {
+        blockEl = candidate
+        break
+      }
+    }
+  }
   const blockKind = blockEl?.getAttribute('data-block-kind') ?? ''
   const isCodeBlock =
     blockKind === 'code' ||
