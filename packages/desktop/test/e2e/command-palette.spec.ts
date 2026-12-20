@@ -1,13 +1,31 @@
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { getMarkdownContent, launchWithMarkdown, sendIpcToRenderer } from './helpers'
+import { isInkivayaActive, KERNEL_SELECTORS } from './kernelSelectors'
 
 const selectFirstEditorBlock = async(page: Page): Promise<string> => {
-  const target = page.locator('.editor-component span.mu-paragraph-content').first()
+  const target = page.locator(KERNEL_SELECTORS.editorRoot).locator(KERNEL_SELECTORS.paragraphText).first()
   await expect(target).toBeVisible({ timeout: 5000 })
   await target.click()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowRight' : 'Shift+End')
+  if (await isInkivayaActive(page)) {
+    return await page.evaluate(() => {
+      const sel = window.getSelection()?.toString() ?? ''
+      if (sel) return sel
+      const highlights = (globalThis as { CSS?: { highlights?: Map<string, Iterable<AbstractRange>> } }).CSS?.highlights
+      const active = highlights?.get('inkivaya-selection')
+      if (!active) return ''
+      let text = ''
+      for (const sr of active) {
+        const range = document.createRange()
+        range.setStart(sr.startContainer, sr.startOffset)
+        range.setEnd(sr.endContainer, sr.endOffset)
+        text += range.toString()
+      }
+      return text
+    })
+  }
   return await page.evaluate(() => window.getSelection()?.toString() ?? '')
 }
 

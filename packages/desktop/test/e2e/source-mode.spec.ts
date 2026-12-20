@@ -179,7 +179,7 @@ test.describe('source mode: menu disabled (#3531)', () => {
 
     test('a cursor in a code block keeps Format items disabled after a source-mode round-trip', async() => {
       // Put the caret inside the fenced code block; its context disables the Format menu.
-      await page.locator('.editor-component pre.mu-code-block .mu-codeblock-content').first().click()
+      await page.locator('.editor-component pre.mu-code-block .mu-codeblock-content, .editor-component [data-block-kind="code"]').first().click()
       await expect.poll(() => readEnabled(app).then((s) => s.strong)).toBe(false)
 
       await enterSourceMode(page, app)
