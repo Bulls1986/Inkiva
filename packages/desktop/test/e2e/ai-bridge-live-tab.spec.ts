@@ -320,4 +320,205 @@ test.describe('AI Bridge Live Tab E2E smoke (Inkivaya)', () => {
       await rm(userDataDir, { recursive: true, force: true })
     }
   })
+
+  test('Redline 4: keeps human typing and immediate AI write in separate UndoGroups', async() => {
+    const workspaceDir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-undo-ws-'))
+    const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-undo-ud-'))
+    const docPath = path.join(workspaceDir, 'undo-isolation.md')
+    const initialMarkdown = [
+      '# Human Section',
+      '',
+      'Initial human line.',
+      '',
+      '# AI Section',
+      '',
+      'Initial AI line.',
+      ''
+    ].join('\n')
+    await writeFile(docPath, initialMarkdown, 'utf8')
+
+    let client: LocalBridgeTestClient | null = null
+    let app: Awaited<ReturnType<typeof launchElectron>>['app'] | null = null
+
+    try {
+      const launched = await launchElectron([workspaceDir], {
+        userDataDir,
+        suppressErrorDialog: true
+      })
+      app = launched.app
+      const { page } = launched
+
+      await waitForWorkspaceReady(page)
+      await showSidebarPanel(app, page, 'files')
+      const fileEntry = page.locator('.side-bar .tree-view').getByRole('button', { name: /undo-isolation\.md/ }).first()
+      await expect(fileEntry).toBeVisible({ timeout: 10_000 })
+      await fileEntry.click()
+      await waitForEditor(page, 20_000)
+      expect(await isInkivayaActive(page)).toBe(true)
+
+      const lockPath = path.join(userDataDir, 'bridge.lock.json')
+      const lock = await waitForLockFile(lockPath)
+      client = new LocalBridgeTestClient(lock.endpoint)
+      await client.waitConnected()
+      const auth = await client.call<{ ok: boolean }>('bridge/auth', { token: lock.token })
+      expect(auth.ok).toBe(true)
+
+      let outline: OutlineResponse | null = null
+      await expect
+        .poll(
+          async() => {
+            try {
+              const res = await client!.call<OutlineResponse>('bridge/getOutline', { path: docPath })
+              outline = res
+              return res.source
+            } catch {
+              return 'pending'
+            }
+          },
+          { timeout: 10_000, intervals: [150, 250, 500] }
+        )
+        .toBe('live-editor')
+
+      expect((outline as unknown as OutlineResponse).sections.length).toBeGreaterThanOrEqual(2)
+
+      // 1. Human types in the first section body paragraph.
+      const humanPara = page.locator('.editor-component [data-block-index="2"]').first()
+      await humanPara.click()
+      await page.keyboard.press('End')
+      const tBeforeType = Date.now()
+      await page.keyboard.type(' +HUMAN')
+      const tAfterType = Date.now()
+
+      const afterHumanOutline = await client.call<OutlineResponse>('bridge/getOutline', { path: docPath })
+      const aiSection = afterHumanOutline.sections.find((s) => s.headingPath.includes('AI Section'))
+      expect(aiSection).toBeDefined()
+
+      // 2. WITHOUT waiting for the 600ms coalescing window, immediately send an AI apply write.
+      const immediateWrite = await client.call<WriteResult>('bridge/executeWrite', {
+        protocolVersion: lock.protocolVersion,
+        requestId: 'redline4-immediate-apply',
+        docPath,
+        actor: { kind: 'mcp-client', id: 'redline4-e2e' },
+        mode: 'apply',
+        baseDocRevision: afterHumanOutline.docRevision,
+        baseDocFingerprint: afterHumanOutline.docFingerprint,
+        op: {
+          kind: 'replace_section',
+          headingPath: aiSection!.headingPath,
+          headingFingerprint: aiSection!.headingFingerprint,
+          markdown: 'AI updated line.'
+        }
+      })
+      const elapsedAfterHumanMs = Date.now() - tAfterType
+      expect(elapsedAfterHumanMs).toBeLessThan(600)
+      expect(tAfterType - tBeforeType).toBeGreaterThanOrEqual(0)
+
+      // Inside the 1500ms active-typing window, Bridge degrades mode:'apply' to staged.
+      expect(immediateWrite.status).toBe('staged')
+      expect(immediateWrite.degradedReason).toBe('ACTIVE_TYPING_WINDOW')
+      expect(immediateWrite.proposalId).toBeTruthy()
+      const proposalId = immediateWrite.proposalId as string
+
+      // Verify human edit is intact and AI text has NOT silently landed yet.
+      const beforeAcceptHuman = await client.call<ReadSectionResponse>('bridge/readSection', {
+        path: docPath,
+        headingPath: ['Human Section']
+      })
+      const beforeAcceptAi = await client.call<ReadSectionResponse>('bridge/readSection', {
+        path: docPath,
+        headingPath: ['AI Section']
+      })
+      expect(JSON.stringify(beforeAcceptHuman)).toContain('+HUMAN')
+      expect(JSON.stringify(beforeAcceptAi)).not.toContain('AI updated line.')
+
+      // Wait for active-typing guard (1500ms) to clear, then accept via controlled human-ui IPC.
+      await page.waitForTimeout(1_650)
+      const accepted = await page.evaluate(
+        async(payload: {
+          requestId: string
+          docPath: string
+          proposalId: string
+          decision: 'accept'
+          baseDocRevision: number
+          baseDocFingerprint: string
+        }) => {
+          const bridge = (
+            window as unknown as {
+              aiBridge?: { resolveProposal: (p: typeof payload) => Promise<WriteResult> }
+            }
+          ).aiBridge
+          if (!bridge) throw new Error('window.aiBridge is unavailable')
+          return bridge.resolveProposal(payload)
+        },
+        {
+          requestId: 'redline4-accept',
+          docPath,
+          proposalId,
+          decision: 'accept' as const,
+          baseDocRevision: afterHumanOutline.docRevision,
+          baseDocFingerprint: afterHumanOutline.docFingerprint
+        }
+      )
+      expect(accepted.status).toBe('applied')
+
+      const readBoth = async(): Promise<{ human: string; ai: string }> => {
+        const [h, a] = await Promise.all([
+          client!.call<ReadSectionResponse>('bridge/readSection', {
+            path: docPath,
+            headingPath: ['Human Section']
+          }),
+          client!.call<ReadSectionResponse>('bridge/readSection', {
+            path: docPath,
+            headingPath: ['AI Section']
+          })
+        ])
+        return { human: JSON.stringify(h), ai: JSON.stringify(a) }
+      }
+
+      const sendEditAction = async(action: 'undo' | 'redo'): Promise<void> => {
+        await app!.evaluate(({ BrowserWindow }, act) => {
+          BrowserWindow.getAllWindows()[0]?.webContents.send('mt::editor-edit-action', act)
+        }, action)
+        await page.waitForTimeout(120)
+      }
+
+      const appliedState = await readBoth()
+      expect(appliedState.human).toContain('+HUMAN')
+      expect(appliedState.ai).toContain('AI updated line.')
+
+      // 3. First Undo reverts ONLY AI edit and strictly preserves human input.
+      await sendEditAction('undo')
+      const afterUndo1 = await readBoth()
+      expect(afterUndo1.ai).not.toContain('AI updated line.')
+      expect(afterUndo1.ai).toContain('Initial AI line.')
+      expect(afterUndo1.human).toContain('+HUMAN')
+
+      // 4. Redo restores ONLY AI edit.
+      await sendEditAction('redo')
+      const afterRedo = await readBoth()
+      expect(afterRedo.ai).toContain('AI updated line.')
+      expect(afterRedo.human).toContain('+HUMAN')
+
+      // 5. Undo AI again, then second Undo reverts human input.
+      await sendEditAction('undo')
+      const afterUndoAiAgain = await readBoth()
+      expect(afterUndoAiAgain.ai).not.toContain('AI updated line.')
+      expect(afterUndoAiAgain.human).toContain('+HUMAN')
+
+      await sendEditAction('undo')
+      const afterUndo2 = await readBoth()
+      expect(afterUndo2.human).not.toContain('+HUMAN')
+      expect(afterUndo2.human).toContain('Initial human line.')
+
+      // Disk file remains untouched prior to explicit save.
+      expect(await readFile(docPath, 'utf8')).toBe(initialMarkdown)
+    } finally {
+      client?.close()
+      if (app) {
+        await app.close()
+      }
+      await rm(workspaceDir, { recursive: true, force: true })
+      await rm(userDataDir, { recursive: true, force: true })
+    }
+  })
 })
