@@ -1,13 +1,15 @@
 import {
+  type BlockAuxTable,
+  CodeHighlightCategory,
   type FlatTokenBuffer,
   TOKEN_STRIDE,
   TokenFlag,
   TokenKind,
+  pushBlockAuxSpan,
   pushFlatToken,
-  unpackTokenDepth,
-  unpackTokenFlags,
   unpackTokenKind
 } from './flatTokens'
+import { type LinkRefRegistry } from './registries'
 
 export interface IncrementalScanRange {
   readonly dirtyStart: number
@@ -15,6 +17,11 @@ export interface IncrementalScanRange {
   readonly reparsedStart: number
   readonly reparsedEnd: number
   readonly fullFallback: boolean
+}
+
+export interface InlineScanOptions {
+  readonly aux?: BlockAuxTable
+  readonly linkRefs?: LinkRefRegistry
 }
 
 function findNextByte(text: string, ch: number, from: number, end: number): number {
@@ -41,7 +48,6 @@ function findClosingRun(text: string, ch: number, runLen: number, from: number, 
         }
       }
       if (ok) {
-        // Avoid matching *** as ** or vice versa if exact run length differs at boundary
         if (i + runLen === end || text.charCodeAt(i + runLen) !== ch) {
           return i
         }
@@ -54,14 +60,191 @@ function findClosingRun(text: string, ch: number, runLen: number, from: number, 
   return -1
 }
 
+function findClosingBacktickRun(text: string, runLen: number, from: number, end: number): number {
+  let i = from
+  while (i < end) {
+    if (text.charCodeAt(i) === 0x60) {
+      let len = 1
+      while (i + len < end && text.charCodeAt(i + len) === 0x60) len++
+      if (len === runLen) return i
+      i += len
+      continue
+    }
+    i++
+  }
+  return -1
+}
+
+function isAsciiAlpha(ch: number): boolean {
+  return (ch >= 0x41 && ch <= 0x5a) || (ch >= 0x61 && ch <= 0x7a)
+}
+
+function isAsciiAlnum(ch: number): boolean {
+  return isAsciiAlpha(ch) || (ch >= 0x30 && ch <= 0x39)
+}
+
+function isIdentChar(ch: number): boolean {
+  return isAsciiAlnum(ch) || ch === 0x5f || ch === 0x24
+}
+
+/**
+ * Finds the closing `)` for a CommonMark inline link destination allowing balanced parens.
+ */
+function parseLinkDestBounds(
+  text: string,
+  from: number,
+  end: number
+): { urlStart: number; urlEnd: number; titleStart: number; titleEnd: number; closeParen: number } | null {
+  let k = from
+  while (k < end && (text.charCodeAt(k) === 0x20 || text.charCodeAt(k) === 0x09 || text.charCodeAt(k) === 0x0a)) k++
+  if (k >= end) return null
+
+  let urlStart = k
+  let urlEnd: number
+  if (text.charCodeAt(k) === 0x3c) {
+    urlStart = k + 1
+    let c = urlStart
+    while (c < end && text.charCodeAt(c) !== 0x3e && text.charCodeAt(c) !== 0x0a) {
+      if (text.charCodeAt(c) === 0x5c && c + 1 < end) c++
+      c++
+    }
+    if (c >= end || text.charCodeAt(c) !== 0x3e) return null
+    urlEnd = c
+    k = c + 1
+  } else {
+    let depth = 0
+    while (k < end) {
+      const c = text.charCodeAt(k)
+      if (c === 0x5c && k + 1 < end) {
+        k += 2
+        continue
+      }
+      if (c === 0x28) {
+        depth++
+        k++
+        continue
+      }
+      if (c === 0x29) {
+        if (depth === 0) break
+        depth--
+        k++
+        continue
+      }
+      if (c === 0x20 || c === 0x09 || c === 0x0a) break
+      k++
+    }
+    urlEnd = k
+  }
+
+  let titleStart = 0
+  let titleEnd = 0
+  while (k < end && (text.charCodeAt(k) === 0x20 || text.charCodeAt(k) === 0x09 || text.charCodeAt(k) === 0x0a)) k++
+  if (k < end && (text.charCodeAt(k) === 0x22 || text.charCodeAt(k) === 0x27 || text.charCodeAt(k) === 0x28)) {
+    const q = text.charCodeAt(k)
+    const closeQ = q === 0x28 ? 0x29 : q
+    titleStart = k + 1
+    let t = titleStart
+    while (t < end && text.charCodeAt(t) !== closeQ) {
+      if (text.charCodeAt(t) === 0x5c && t + 1 < end) t++
+      t++
+    }
+    if (t >= end || text.charCodeAt(t) !== closeQ) return null
+    titleEnd = t
+    k = t + 1
+    while (k < end && (text.charCodeAt(k) === 0x20 || text.charCodeAt(k) === 0x09 || text.charCodeAt(k) === 0x0a)) k++
+  }
+
+  if (k >= end || text.charCodeAt(k) !== 0x29) return null
+  return { urlStart, urlEnd, titleStart, titleEnd, closeParen: k }
+}
+
+/**
+ * Matches `<scheme:...>` / `<email>` autolinks or `<br>` / `<br/>` / simple inline HTML tags.
+ */
+function tryParseAngleConstruct(
+  text: string,
+  pos: number,
+  end: number
+): { kind: TokenKind; endPos: number } | null {
+  // Check `<br>` / `<br/>` / `<br />`
+  if (pos + 3 < end) {
+    const c1 = text.charCodeAt(pos + 1) | 0x20
+    const c2 = text.charCodeAt(pos + 2) | 0x20
+    if (c1 === 0x62 && c2 === 0x72) {
+      let k = pos + 3
+      while (k < end && text.charCodeAt(k) === 0x20) k++
+      if (k < end && text.charCodeAt(k) === 0x2f) k++
+      if (k < end && text.charCodeAt(k) === 0x3e) {
+        return { kind: TokenKind.HardBreak, endPos: k + 1 }
+      }
+    }
+  }
+
+  const close = findNextByte(text, 0x3e, pos + 1, Math.min(end, pos + 256))
+  if (close === -1 || close === pos + 1) return null
+
+  const innerStart = pos + 1
+  const innerLen = close - innerStart
+  const first = text.charCodeAt(innerStart)
+
+  // Autolink URL: scheme://... or scheme:...
+  if (isAsciiAlpha(first)) {
+    let colon = -1
+    let hasAt = false
+    let hasWs = false
+    for (let k = innerStart; k < close; k++) {
+      const c = text.charCodeAt(k)
+      if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x3c) {
+        hasWs = true
+        break
+      }
+      if (c === 0x3a && colon === -1) colon = k
+      if (c === 0x40) hasAt = true
+    }
+    if (!hasWs && colon > innerStart + 1 && colon - innerStart <= 32) {
+      let validScheme = true
+      for (let k = innerStart + 1; k < colon; k++) {
+        const c = text.charCodeAt(k)
+        if (!isAsciiAlnum(c) && c !== 0x2b && c !== 0x2e && c !== 0x2d) {
+          validScheme = false
+          break
+        }
+      }
+      if (validScheme) {
+        return { kind: TokenKind.Autolink, endPos: close + 1 }
+      }
+    }
+    if (!hasWs && hasAt && innerLen >= 5) {
+      return { kind: TokenKind.Autolink, endPos: close + 1 }
+    }
+  }
+
+  // Inline HTML open/close tag (e.g. `<kbd>`, `</kbd>`, `<mark>`)
+  const isCloseTag = first === 0x2f
+  const tagStart = isCloseTag ? innerStart + 1 : innerStart
+  if (tagStart < close && isAsciiAlpha(text.charCodeAt(tagStart))) {
+    let k = tagStart + 1
+    while (k < close && (isAsciiAlnum(text.charCodeAt(k)) || text.charCodeAt(k) === 0x2d)) k++
+    if (k === close || text.charCodeAt(k) === 0x20 || text.charCodeAt(k) === 0x2f) {
+      return { kind: TokenKind.HtmlInline, endPos: close + 1 }
+    }
+  }
+
+  return null
+}
+
 /**
  * Single-pass deterministic O(N) linear inline scanner.
  * Strictly zero regexes — immune to catastrophic backtracking on 4,000-char CJK paragraphs.
  * Writes stride-4 Uint32 tuples directly into `out`.
  */
-export function scanInlineTokens(text: string, out: FlatTokenBuffer): FlatTokenBuffer {
+export function scanInlineTokens(
+  text: string,
+  out: FlatTokenBuffer,
+  options?: InlineScanOptions
+): FlatTokenBuffer {
   out.count = 0
-  scanInlineSlice(text, 0, text.length, out, 0)
+  scanInlineSlice(text, 0, text.length, out, 0, options?.aux, options?.linkRefs)
   return out
 }
 
@@ -70,10 +253,110 @@ function scanInlineSlice(
   start: number,
   end: number,
   out: FlatTokenBuffer,
-  baseOffset: number
+  baseOffset: number,
+  aux?: BlockAuxTable,
+  linkRefs?: LinkRefRegistry
 ): void {
   let i = start
   let textRunStart = start
+
+  // Monotonic per-slice sentinel caches guarantee strictly O(L) worst-case scanning
+  // on pathological unclosed *, _, ~~, `, $, and [ inputs without changing token semantics.
+  let closeStar1 = -2
+  let closeStar2 = -2
+  let closeUnderscore1 = -2
+  let closeUnderscore2 = -2
+  let closeTilde2 = -2
+  let cachedDollar = -2
+  let cachedCloseBracket = -2
+  let cachedCloseRef = -2
+  let lastFailedDestCloseBracket = -1
+  let backtickIndex: Map<number, number[]> | null = null
+  let backtickCursor: Map<number, number> | null = null
+  let missingBacktickMask = 0
+
+  const findNextCachedRun = (ch: number, runLen: number, from: number): number => {
+    if (ch === 0x2a) {
+      if (runLen === 2) {
+        if (closeStar2 === -1) return -1
+        if (closeStar2 === -2 || closeStar2 < from) {
+          closeStar2 = findClosingRun(text, 0x2a, 2, from, end)
+        }
+        return closeStar2
+      }
+      if (closeStar1 === -1) return -1
+      if (closeStar1 === -2 || closeStar1 < from) {
+        closeStar1 = findClosingRun(text, 0x2a, 1, from, end)
+      }
+      return closeStar1
+    }
+    if (ch === 0x5f) {
+      if (runLen === 2) {
+        if (closeUnderscore2 === -1) return -1
+        if (closeUnderscore2 === -2 || closeUnderscore2 < from) {
+          closeUnderscore2 = findClosingRun(text, 0x5f, 2, from, end)
+        }
+        return closeUnderscore2
+      }
+      if (closeUnderscore1 === -1) return -1
+      if (closeUnderscore1 === -2 || closeUnderscore1 < from) {
+        closeUnderscore1 = findClosingRun(text, 0x5f, 1, from, end)
+      }
+      return closeUnderscore1
+    }
+    if (closeTilde2 === -1) return -1
+    if (closeTilde2 === -2 || closeTilde2 < from) {
+      closeTilde2 = findClosingRun(text, 0x7e, 2, from, end)
+    }
+    return closeTilde2
+  }
+
+  const findNextBacktickRun = (runLen: number, from: number): number => {
+    if (backtickIndex !== null && backtickCursor !== null) {
+      const positions = backtickIndex.get(runLen)
+      if (!positions) return -1
+      let idx = backtickCursor.get(runLen) ?? 0
+      while (idx < positions.length && positions[idx] < from) idx++
+      backtickCursor.set(runLen, idx)
+      return idx < positions.length ? positions[idx] : -1
+    }
+    if (runLen < 32 && (missingBacktickMask & (1 << runLen)) !== 0) return -1
+
+    // Fast bounded probe for typical short code spans (avoids Map alloc on common inputs)
+    const probeEnd = Math.min(end, from + 64)
+    const quick = findClosingBacktickRun(text, runLen, from, probeEnd)
+    if (quick !== -1 && (quick + runLen >= end || text.charCodeAt(quick + runLen) !== 0x60)) {
+      return quick
+    }
+    if (probeEnd >= end) {
+      if (runLen < 32) missingBacktickMask |= 1 << runLen
+      return -1
+    }
+
+    // Build exact-run-length index once in O(end - from) on first long miss
+    const index = new Map<number, number[]>()
+    const cursor = new Map<number, number>()
+    let k = from
+    while (k < end) {
+      if (text.charCodeAt(k) === 0x60) {
+        let len = 1
+        while (k + len < end && text.charCodeAt(k + len) === 0x60) len++
+        let arr = index.get(len)
+        if (!arr) {
+          arr = []
+          index.set(len, arr)
+        }
+        arr.push(k)
+        k += len
+        continue
+      }
+      k++
+    }
+    backtickIndex = index
+    backtickCursor = cursor
+    const positions = index.get(runLen)
+    return positions && positions.length > 0 ? positions[0] : -1
+  }
 
   const flushText = (runEnd: number): void => {
     if (runEnd > textRunStart) {
@@ -84,24 +367,74 @@ function scanInlineSlice(
   while (i < end) {
     const ch = text.charCodeAt(i)
 
-    // Backslash escape
+    // Backslash escape or hard line break (`\` + `\n`)
     if (ch === 0x5c && i + 1 < end) {
+      if (text.charCodeAt(i + 1) === 0x0a) {
+        flushText(i)
+        pushFlatToken(out, TokenKind.HardBreak, TokenFlag.None, 0, i - baseOffset, i + 2 - baseOffset, 0)
+        i += 2
+        textRunStart = i
+        continue
+      }
       i += 2
       continue
     }
 
-    // Inline code span: `...` or ``...``
+    // Two or more trailing spaces before `\n` -> HardBreak
+    if (ch === 0x20 && i + 2 < end && text.charCodeAt(i + 1) === 0x20) {
+      let sp = i + 2
+      while (sp < end && text.charCodeAt(sp) === 0x20) sp++
+      if (sp < end && text.charCodeAt(sp) === 0x0a) {
+        flushText(i)
+        pushFlatToken(out, TokenKind.HardBreak, TokenFlag.None, 0, i - baseOffset, sp + 1 - baseOffset, 0)
+        i = sp + 1
+        textRunStart = i
+        continue
+      }
+    }
+
+    // Angle-bracket constructs: <br>, <https://...>, <email>, inline HTML tags
+    if (ch === 0x3c) {
+      const parsed = tryParseAngleConstruct(text, i, end)
+      if (parsed) {
+        flushText(i)
+        pushFlatToken(out, parsed.kind, TokenFlag.None, 0, i - baseOffset, parsed.endPos - baseOffset, 0)
+        i = parsed.endPos
+        textRunStart = i
+        continue
+      }
+      i++
+      continue
+    }
+
+    // Inline code span: `...` or ``...`` (exact N-backtick match)
     if (ch === 0x60) {
       let run = 1
       while (i + run < end && text.charCodeAt(i + run) === 0x60) run++
-      const close = findClosingRun(text, 0x60, run, i + run, end)
+      const close = findNextBacktickRun(run, i + run)
       if (close !== -1) {
         flushText(i)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, i - baseOffset, i + run - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+          0,
+          i - baseOffset,
+          i + run - baseOffset,
+          0
+        )
         if (close > i + run) {
           pushFlatToken(out, TokenKind.Code, TokenFlag.None, 0, i + run - baseOffset, close - baseOffset, 0)
         }
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, close - baseOffset, close + run - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+          0,
+          close - baseOffset,
+          close + run - baseOffset,
+          0
+        )
         i = close + run
         textRunStart = i
         continue
@@ -115,23 +448,55 @@ function scanInlineSlice(
       let run = 1
       while (i + run < end && text.charCodeAt(i + run) === ch) run++
       if (run >= 2) {
-        const close = findClosingRun(text, ch, 2, i + 2, end)
+        const close = findNextCachedRun(ch, 2, i + 2)
         if (close !== -1 && close > i + 2) {
           flushText(i)
-          pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, i - baseOffset, i + 2 - baseOffset, 0)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+            1,
+            i - baseOffset,
+            i + 2 - baseOffset,
+            0
+          )
           pushFlatToken(out, TokenKind.Strong, TokenFlag.None, 1, i + 2 - baseOffset, close - baseOffset, 0)
-          pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, close - baseOffset, close + 2 - baseOffset, 0)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+            1,
+            close - baseOffset,
+            close + 2 - baseOffset,
+            0
+          )
           i = close + 2
           textRunStart = i
           continue
         }
       }
-      const close = findClosingRun(text, ch, 1, i + 1, end)
+      const close = findNextCachedRun(ch, 1, i + 1)
       if (close !== -1 && close > i + 1) {
         flushText(i)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, i - baseOffset, i + 1 - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+          1,
+          i - baseOffset,
+          i + 1 - baseOffset,
+          0
+        )
         pushFlatToken(out, TokenKind.Em, TokenFlag.None, 1, i + 1 - baseOffset, close - baseOffset, 0)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, close - baseOffset, close + 1 - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+          1,
+          close - baseOffset,
+          close + 1 - baseOffset,
+          0
+        )
         i = close + 1
         textRunStart = i
         continue
@@ -140,30 +505,111 @@ function scanInlineSlice(
       continue
     }
 
-    // Strikethrough: ~~...~~
-    if (ch === 0x7e && i + 1 < end && text.charCodeAt(i + 1) === 0x7e) {
-      const close = findClosingRun(text, 0x7e, 2, i + 2, end)
-      if (close !== -1 && close > i + 2) {
-        flushText(i)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, i - baseOffset, i + 2 - baseOffset, 0)
-        pushFlatToken(out, TokenKind.Strike, TokenFlag.None, 1, i + 2 - baseOffset, close - baseOffset, 0)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, close - baseOffset, close + 2 - baseOffset, 0)
-        i = close + 2
-        textRunStart = i
+    // Strikethrough (~~...~~) or Subscript (~...~)
+    if (ch === 0x7e) {
+      if (i + 1 < end && text.charCodeAt(i + 1) === 0x7e) {
+        const close = findNextCachedRun(0x7e, 2, i + 2)
+        if (close !== -1 && close > i + 2) {
+          flushText(i)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+            1,
+            i - baseOffset,
+            i + 2 - baseOffset,
+            0
+          )
+          pushFlatToken(out, TokenKind.Strike, TokenFlag.None, 1, i + 2 - baseOffset, close - baseOffset, 0)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+            1,
+            close - baseOffset,
+            close + 2 - baseOffset,
+            0
+          )
+          i = close + 2
+          textRunStart = i
+          continue
+        }
+        i += 2
         continue
       }
-      i += 2
+      // Single-tilde subscript: ~sub~ (no spaces inside)
+      if (i + 1 < end && text.charCodeAt(i + 1) !== 0x20 && text.charCodeAt(i + 1) !== 0x7e) {
+        let close = -1
+        for (let k = i + 1; k < Math.min(end, i + 64); k++) {
+          const c = text.charCodeAt(k)
+          if (c === 0x20 || c === 0x0a) break
+          if (c === 0x7e) {
+            close = k
+            break
+          }
+        }
+        if (close > i + 1) {
+          flushText(i)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+            0,
+            i - baseOffset,
+            i + 1 - baseOffset,
+            0
+          )
+          pushFlatToken(out, TokenKind.Sub, TokenFlag.None, 0, i + 1 - baseOffset, close - baseOffset, 0)
+          pushFlatToken(
+            out,
+            TokenKind.SyntaxMark,
+            TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+            0,
+            close - baseOffset,
+            close + 1 - baseOffset,
+            0
+          )
+          i = close + 1
+          textRunStart = i
+          continue
+        }
+      }
+      i++
       continue
     }
 
-    // Inline math: $...$
-    if (ch === 0x24 && i + 1 < end && text.charCodeAt(i + 1) !== 0x20) {
-      const close = findNextByte(text, 0x24, i + 1, end)
-      if (close !== -1 && close > i + 1 && text.charCodeAt(close - 1) !== 0x20) {
+    // Superscript: ^sup^
+    if (ch === 0x5e && i + 1 < end && text.charCodeAt(i + 1) !== 0x20 && text.charCodeAt(i + 1) !== 0x5e) {
+      let close = -1
+      for (let k = i + 1; k < Math.min(end, i + 64); k++) {
+        const c = text.charCodeAt(k)
+        if (c === 0x20 || c === 0x0a) break
+        if (c === 0x5e) {
+          close = k
+          break
+        }
+      }
+      if (close > i + 1) {
         flushText(i)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, i - baseOffset, i + 1 - baseOffset, 0)
-        pushFlatToken(out, TokenKind.Math, TokenFlag.None, 0, i + 1 - baseOffset, close - baseOffset, 0)
-        pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, close - baseOffset, close + 1 - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+          0,
+          i - baseOffset,
+          i + 1 - baseOffset,
+          0
+        )
+        pushFlatToken(out, TokenKind.Sup, TokenFlag.None, 0, i + 1 - baseOffset, close - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+          0,
+          close - baseOffset,
+          close + 1 - baseOffset,
+          0
+        )
         i = close + 1
         textRunStart = i
         continue
@@ -172,31 +618,169 @@ function scanInlineSlice(
       continue
     }
 
-    // Image (![alt](url)) or Link ([text](url))
+    // Inline math: $...$
+    if (ch === 0x24 && i + 1 < end && text.charCodeAt(i + 1) !== 0x20) {
+      if (cachedDollar !== -1 && (cachedDollar === -2 || cachedDollar < i + 1)) {
+        cachedDollar = findNextByte(text, 0x24, i + 1, end)
+      }
+      const close = cachedDollar
+      if (close !== -1 && close > i + 1 && text.charCodeAt(close - 1) !== 0x20) {
+        flushText(i)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+          0,
+          i - baseOffset,
+          i + 1 - baseOffset,
+          0
+        )
+        pushFlatToken(out, TokenKind.Math, TokenFlag.None, 0, i + 1 - baseOffset, close - baseOffset, 0)
+        pushFlatToken(
+          out,
+          TokenKind.SyntaxMark,
+          TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+          0,
+          close - baseOffset,
+          close + 1 - baseOffset,
+          0
+        )
+        i = close + 1
+        textRunStart = i
+        continue
+      }
+      i++
+      continue
+    }
+
+    // FootnoteRef ([^id]), Image (![alt](url)), Link ([text](url) or reference link)
     if (ch === 0x5b || (ch === 0x21 && i + 1 < end && text.charCodeAt(i + 1) === 0x5b)) {
       const isImage = ch === 0x21
       const openBracket = isImage ? i + 1 : i
-      const closeBracket = findNextByte(text, 0x5d, openBracket + 1, end)
-      if (closeBracket !== -1 && closeBracket + 1 < end && text.charCodeAt(closeBracket + 1) === 0x28) {
-        const closeParen = findNextByte(text, 0x29, closeBracket + 2, end)
-        if (closeParen !== -1) {
-          flushText(i)
-          pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, i - baseOffset, openBracket + 1 - baseOffset, 0)
-          if (closeBracket > openBracket + 1) {
+
+      // FootnoteRef: [^id]
+      if (!isImage && openBracket + 2 < end && text.charCodeAt(openBracket + 1) === 0x5e) {
+        const closeFn = findNextByte(text, 0x5d, openBracket + 2, Math.min(end, openBracket + 64))
+        if (closeFn > openBracket + 2) {
+          let validId = true
+          for (let k = openBracket + 2; k < closeFn; k++) {
+            const c = text.charCodeAt(k)
+            if (c === 0x20 || c === 0x09 || c === 0x0a) {
+              validId = false
+              break
+            }
+          }
+          if (validId) {
+            flushText(i)
+            pushFlatToken(out, TokenKind.FootnoteRef, TokenFlag.None, 0, i - baseOffset, closeFn + 1 - baseOffset, 0)
+            i = closeFn + 1
+            textRunStart = i
+            continue
+          }
+        }
+      }
+
+      if (cachedCloseBracket !== -1 && (cachedCloseBracket === -2 || cachedCloseBracket < openBracket + 1)) {
+        cachedCloseBracket = findNextByte(text, 0x5d, openBracket + 1, end)
+      }
+      const closeBracket = cachedCloseBracket
+      if (closeBracket !== -1) {
+        if (closeBracket + 1 < end && text.charCodeAt(closeBracket + 1) === 0x28) {
+          const dest =
+            closeBracket === lastFailedDestCloseBracket
+              ? null
+              : parseLinkDestBounds(text, closeBracket + 2, end)
+          if (!dest) {
+            lastFailedDestCloseBracket = closeBracket
+          } else {
+            const auxIdx = aux
+              ? pushBlockAuxSpan(aux, dest.urlStart, dest.urlEnd, dest.titleStart, dest.titleEnd)
+              : 0
+            flushText(i)
             pushFlatToken(
               out,
-              isImage ? TokenKind.Image : TokenKind.Link,
-              TokenFlag.None,
+              TokenKind.SyntaxMark,
+              TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
               0,
+              i - baseOffset,
               openBracket + 1 - baseOffset,
-              closeBracket - baseOffset,
               0
             )
+            if (closeBracket > openBracket + 1) {
+              pushFlatToken(
+                out,
+                isImage ? TokenKind.Image : TokenKind.Link,
+                TokenFlag.None,
+                0,
+                openBracket + 1 - baseOffset,
+                closeBracket - baseOffset,
+                auxIdx
+              )
+            }
+            pushFlatToken(
+              out,
+              TokenKind.SyntaxMark,
+              TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+              0,
+              closeBracket - baseOffset,
+              dest.closeParen + 1 - baseOffset,
+              auxIdx
+            )
+            i = dest.closeParen + 1
+            textRunStart = i
+            continue
           }
-          pushFlatToken(out, TokenKind.SyntaxMark, TokenFlag.HiddenSyntax, 0, closeBracket - baseOffset, closeParen + 1 - baseOffset, 0)
-          i = closeParen + 1
-          textRunStart = i
-          continue
+        } else if (linkRefs && linkRefs.size > 0) {
+          // Reference link: [text][ref] / [text][] / [text]
+          let refEnd = closeBracket + 1
+          let refLabel = text.slice(openBracket + 1, closeBracket)
+          if (closeBracket + 1 < end && text.charCodeAt(closeBracket + 1) === 0x5b) {
+            if (cachedCloseRef !== -1 && (cachedCloseRef === -2 || cachedCloseRef < closeBracket + 2)) {
+              cachedCloseRef = findNextByte(text, 0x5d, closeBracket + 2, end)
+            }
+            const closeRef = cachedCloseRef
+            if (closeRef !== -1) {
+              if (closeRef > closeBracket + 2) {
+                refLabel = text.slice(closeBracket + 2, closeRef)
+              }
+              refEnd = closeRef + 1
+            }
+          }
+          if (linkRefs.has(refLabel)) {
+            flushText(i)
+            pushFlatToken(
+              out,
+              TokenKind.SyntaxMark,
+              TokenFlag.HiddenSyntax | TokenFlag.OpenMark,
+              0,
+              i - baseOffset,
+              openBracket + 1 - baseOffset,
+              0
+            )
+            if (closeBracket > openBracket + 1) {
+              pushFlatToken(
+                out,
+                isImage ? TokenKind.Image : TokenKind.Link,
+                TokenFlag.None,
+                0,
+                openBracket + 1 - baseOffset,
+                closeBracket - baseOffset,
+                0
+              )
+            }
+            pushFlatToken(
+              out,
+              TokenKind.SyntaxMark,
+              TokenFlag.HiddenSyntax | TokenFlag.CloseMark,
+              0,
+              closeBracket - baseOffset,
+              refEnd - baseOffset,
+              0
+            )
+            i = refEnd
+            textRunStart = i
+            continue
+          }
         }
       }
       i++
@@ -209,18 +793,107 @@ function scanInlineSlice(
   flushText(end)
 }
 
+const CODE_KEYWORDS = new Set([
+  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'do',
+  'switch', 'case', 'break', 'continue', 'import', 'export', 'from', 'default',
+  'class', 'interface', 'type', 'enum', 'extends', 'implements', 'new', 'async',
+  'await', 'try', 'catch', 'finally', 'throw', 'true', 'false', 'null', 'undefined',
+  'def', 'fn', 'pub', 'struct', 'impl', 'match', 'in', 'of', 'typeof', 'void'
+])
+
+/**
+ * Lightweight single-line O(N) lexical code highlighter (keyword / string / comment / number).
+ * Writes `TokenKind.HighlightToken` with `auxIndex` = `CodeHighlightCategory`.
+ */
+export function scanCodeLineTokens(line: string, _lang: string, out: FlatTokenBuffer): FlatTokenBuffer {
+  out.count = 0
+  const n = line.length
+  let i = 0
+  while (i < n) {
+    const ch = line.charCodeAt(i)
+    // Line comment `//` or `#` (Python/Shell)
+    if (
+      (ch === 0x2f && i + 1 < n && line.charCodeAt(i + 1) === 0x2f) ||
+      (ch === 0x23 && (i === 0 || line.charCodeAt(i - 1) === 0x20))
+    ) {
+      pushFlatToken(out, TokenKind.HighlightToken, TokenFlag.None, 0, i, n, CodeHighlightCategory.Comment)
+      return out
+    }
+    // String literal
+    if (ch === 0x22 || ch === 0x27 || ch === 0x60) {
+      let j = i + 1
+      while (j < n) {
+        if (line.charCodeAt(j) === 0x5c && j + 1 < n) {
+          j += 2
+          continue
+        }
+        if (line.charCodeAt(j) === ch) {
+          j++
+          break
+        }
+        j++
+      }
+      pushFlatToken(out, TokenKind.HighlightToken, TokenFlag.None, 0, i, j, CodeHighlightCategory.String)
+      i = j
+      continue
+    }
+    // Number literal
+    if (ch >= 0x30 && ch <= 0x39) {
+      let j = i + 1
+      while (j < n && (isAsciiAlnum(line.charCodeAt(j)) || line.charCodeAt(j) === 0x2e || line.charCodeAt(j) === 0x5f)) {
+        j++
+      }
+      pushFlatToken(out, TokenKind.HighlightToken, TokenFlag.None, 0, i, j, CodeHighlightCategory.Number)
+      i = j
+      continue
+    }
+    // Identifier / keyword
+    if (isAsciiAlpha(ch) || ch === 0x5f || ch === 0x24) {
+      let j = i + 1
+      while (j < n && isIdentChar(line.charCodeAt(j))) j++
+      const word = line.slice(i, j)
+      if (CODE_KEYWORDS.has(word)) {
+        pushFlatToken(out, TokenKind.HighlightToken, TokenFlag.None, 0, i, j, CodeHighlightCategory.Keyword)
+      } else {
+        pushFlatToken(out, TokenKind.Text, TokenFlag.None, 0, i, j, CodeHighlightCategory.Plain)
+      }
+      i = j
+      continue
+    }
+    const start = i
+    i++
+    while (
+      i < n &&
+      line.charCodeAt(i) !== 0x2f &&
+      line.charCodeAt(i) !== 0x23 &&
+      line.charCodeAt(i) !== 0x22 &&
+      line.charCodeAt(i) !== 0x27 &&
+      line.charCodeAt(i) !== 0x60 &&
+      !(line.charCodeAt(i) >= 0x30 && line.charCodeAt(i) <= 0x39) &&
+      !isAsciiAlpha(line.charCodeAt(i))
+    ) {
+      i++
+    }
+    pushFlatToken(out, TokenKind.Text, TokenFlag.None, 0, start, i, CodeHighlightCategory.Plain)
+  }
+  return out
+}
+
 function isDelimiterChar(code: number): boolean {
   return (
     code === 0x2a || // *
     code === 0x5f || // _
     code === 0x60 || // `
     code === 0x7e || // ~
+    code === 0x5e || // ^
     code === 0x5b || // [
     code === 0x5d || // ]
     code === 0x28 || // (
     code === 0x29 || // )
     code === 0x24 || // $
     code === 0x21 || // !
+    code === 0x3c || // <
+    code === 0x3e || // >
     code === 0x5c    // \
   )
 }
@@ -240,9 +913,9 @@ export function rescanInlineRegion(
   editStart: number,
   editOldEnd: number,
   editNewEnd: number,
-  out: FlatTokenBuffer
+  out: FlatTokenBuffer,
+  options?: InlineScanOptions
 ): IncrementalScanRange {
-  // Check whether any edited character is a delimiter; if so, fall back to linear full scan
   let touchesDelimiter = false
   for (let i = editStart; i < editOldEnd; i++) {
     if (isDelimiterChar(prevText.charCodeAt(i))) {
@@ -260,7 +933,7 @@ export function rescanInlineRegion(
   }
 
   if (touchesDelimiter || out.count === 0) {
-    scanInlineTokens(nextText, out)
+    scanInlineTokens(nextText, out, options)
     return {
       dirtyStart: editStart,
       dirtyEnd: editNewEnd,
@@ -271,7 +944,6 @@ export function rescanInlineRegion(
   }
 
   const delta = editNewEnd - editOldEnd
-  // Find the token covering [editStart, editOldEnd]
   let firstTok = -1
   let lastTok = -1
   for (let t = 0; t < out.count; t++) {
@@ -285,7 +957,7 @@ export function rescanInlineRegion(
   }
 
   if (firstTok === -1 || lastTok === -1) {
-    scanInlineTokens(nextText, out)
+    scanInlineTokens(nextText, out, options)
     return {
       dirtyStart: editStart,
       dirtyEnd: editNewEnd,
@@ -319,13 +991,11 @@ export function rescanInlineRegion(
     }
   }
 
-  // Rescan only the narrow token window [windowStart, windowEnd]
   const windowStart = out.data[firstTok * TOKEN_STRIDE + 1]
   const windowEnd = out.data[lastTok * TOKEN_STRIDE + 2] + delta
   localScratch.count = 0
-  scanInlineSlice(nextText, windowStart, windowEnd, localScratch, 0)
+  scanInlineSlice(nextText, windowStart, windowEnd, localScratch, 0, options?.aux, options?.linkRefs)
 
-  // Rebuild only if count changed, preserving exact flags/depth
   const removedCount = lastTok - firstTok + 1
   const addedCount = localScratch.count
   const newCount = out.count - removedCount + addedCount
@@ -351,18 +1021,15 @@ export function rescanInlineRegion(
       grown.set(out.data.subarray(0, out.count * TOKEN_STRIDE))
       out.data = grown
     }
-    // Shift tail
     const tailStart = (lastTok + 1) * TOKEN_STRIDE
     const tailEnd = out.count * TOKEN_STRIDE
     const tailDest = (firstTok + addedCount) * TOKEN_STRIDE
     out.data.copyWithin(tailDest, tailStart, tailEnd)
-    // Apply offset shift to moved tail
     for (let t = firstTok + addedCount; t < newCount; t++) {
       const to = t * TOKEN_STRIDE
       out.data[to + 1] += delta
       out.data[to + 2] += delta
     }
-    // Write rescanned window
     for (let t = 0; t < addedCount; t++) {
       const dst = (firstTok + t) * TOKEN_STRIDE
       const src = t * TOKEN_STRIDE
@@ -374,8 +1041,6 @@ export function rescanInlineRegion(
     out.count = newCount
   }
 
-  void unpackTokenFlags
-  void unpackTokenDepth
   return {
     dirtyStart: editStart,
     dirtyEnd: editNewEnd,
