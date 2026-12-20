@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SyntheticHistory } from '@/components/editorWithTabs/syntheticHistory'
 import type { EditorHostEvents, EditorHostPort, EditorTocItem } from '@/editor/EditorHostPort'
 import {
   bindInkivayaHostToStore,
@@ -235,5 +238,83 @@ describe('M3-Stream B Phase 2: bindInkivayaHostToStore', () => {
     })
 
     handle.dispose()
+  })
+
+  it('emits synthetic history so undoing back to baseline restores id 0 while divergent edits get new ids', () => {
+    const tracker = new SyntheticHistory('alpha\n')
+    const fake = createFakeHost('alpha\n', [])
+    const onContentChange = vi.fn()
+
+    const handle = bindInkivayaHostToStore({
+      host: fake.host,
+      getCurrentFileId: () => 'tab-dirty',
+      onContentChange,
+      onUpdateToc: vi.fn(),
+      computeWordCount: (md) => ({ word: 1, character: md.length, paragraph: 1, all: md.length }),
+      buildHistory: (_id, markdown) => tracker.build(markdown)
+    })
+
+    // 1. User edit -> monotonic id 1 (dirty vs lastSavedHistoryId=0)
+    fake.emitContentChange('alpha MARKERA\n')
+    handle.flush()
+    expect(onContentChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'tab-dirty',
+        markdown: 'alpha MARKERA\n',
+        history: expect.objectContaining({
+          index: 0,
+          lastEditIndex: 0,
+          lastInitIndex: -1,
+          stack: [expect.objectContaining({ id: 1 })]
+        })
+      })
+    )
+
+    // 2. Undo back to saved baseline (even with different trailing newlines) -> id 0 (clean)
+    fake.emitContentChange('alpha')
+    handle.flush()
+    expect(onContentChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'tab-dirty',
+        markdown: 'alpha',
+        history: expect.objectContaining({
+          lastEditIndex: 0,
+          stack: [expect.objectContaining({ id: 0 })]
+        })
+      })
+    )
+
+    // 3. Divergent re-edit -> brand new monotonic id 2 (never reuses id 1)
+    fake.emitContentChange('alpha MARKERB\n')
+    handle.flush()
+    expect(onContentChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'tab-dirty',
+        markdown: 'alpha MARKERB\n',
+        history: expect.objectContaining({
+          lastEditIndex: 0,
+          stack: [expect.objectContaining({ id: 2 })]
+        })
+      })
+    )
+
+    handle.dispose()
+  })
+
+  it('wires SyntheticHistory baseline, buildHistory and scheduleEditorMilestones in Inkivaya branch of editor.vue', () => {
+    const editorVuePath = resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs/editor.vue'
+    )
+    const source = readFileSync(editorVuePath, 'utf8')
+    const start = source.indexOf("if (activeKernel === 'inkivaya') {")
+    const end = source.indexOf('const muya = markRaw(', start)
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+    const branch = source.slice(start, end)
+    expect(branch).toContain('resetSyntheticHistory(activeInkivayaTabId,')
+    expect(branch).toContain('buildHistory:')
+    expect(branch).toContain('scheduleEditorMilestones(performanceDocumentId, true)')
+    expect(source).toContain('el.style.fontFamily = resolveEditorFont(editorFontFamily.value)')
   })
 })

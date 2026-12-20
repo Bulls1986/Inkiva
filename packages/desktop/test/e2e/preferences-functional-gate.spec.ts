@@ -54,7 +54,10 @@ const readPreferences = async(
   }, keys)
 
 const editorFontFamily = async(page: Page): Promise<string> =>
-  await page.locator('.mu-editor').evaluate((element) => getComputedStyle(element).fontFamily)
+  await page
+    .locator('.mu-editor, .editor-component[data-inkiva-kernel="inkivaya"]')
+    .first()
+    .evaluate((element) => getComputedStyle(element).fontFamily)
 
 test.describe('settings functional gate', () => {
   test('editor font picker applies, remains interactive, reopens correctly and survives restart', async() => {
