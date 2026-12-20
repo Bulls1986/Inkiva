@@ -8,6 +8,7 @@ import {
   type EditorHostPort
 } from './EditorHostPort'
 import type { InkivayaHostAdapter } from './InkivayaHostAdapter'
+import type { MuyaHostAdapter } from './MuyaHostAdapter'
 
 interface BenchWindowLike {
   __INKIVA_BENCH__?: InkivaBenchHook
@@ -56,6 +57,14 @@ export const isRendererBenchModeEnabled = (
 
 const isInkivayaHost = (host: EditorHostPort): host is InkivayaHostAdapter =>
   host.kernel === 'inkivaya' && typeof (host as Partial<InkivayaHostAdapter>).getInkivayaEditor === 'function'
+
+const resolveHostContainer = (host: EditorHostPort, fallback: HTMLElement): HTMLElement => {
+  if (!isInkivayaHost(host)) {
+    const rawDomNode = (host as Partial<MuyaHostAdapter>).rawInstance?.domNode
+    if (rawDomNode) return rawDomNode
+  }
+  return fallback
+}
 
 function setDomRangeInElement(
   el: HTMLElement,
@@ -124,6 +133,12 @@ function readDomCaretOffsetWithin(el: HTMLElement, win: BenchWindowLike): number
 function findBlockElement(container: HTMLElement, blockIndex: number): HTMLElement | null {
   const byIndex = container.querySelector?.(`[data-block-index="${blockIndex}"]`) as HTMLElement | null
   if (byIndex) return byIndex
+  const muyaEditable = container.querySelectorAll?.(
+    '.mu-container [contenteditable="true"], .mu-content[contenteditable="true"]'
+  )
+  if (muyaEditable && muyaEditable.length > 0) {
+    return (muyaEditable[blockIndex] as HTMLElement | undefined) ?? (muyaEditable[0] as HTMLElement | undefined) ?? null
+  }
   const candidates = container.querySelectorAll?.(
     '[data-block-id], p, h1, h2, h3, h4, h5, h6, li, blockquote, pre'
   )
@@ -161,7 +176,8 @@ export const attachInkivaBenchHook = (
     return () => {}
   }
 
-  const { host, container } = options
+  const { host } = options
+  const container = resolveHostContainer(host, options.container)
   const baselineHeapMb = readHeapMb()
   const coldHandles = new Map<number, ColdTabHandle>()
   const tabMarkdownCache = new Map<number, string>()
@@ -357,15 +373,27 @@ export const attachInkivaBenchHook = (
 
     async scrollSweepAndMeasure(samples: number) {
       const count = Math.max(2, Math.min(Number.isFinite(samples) ? samples : 10, 60))
+      const warmupFrames = 2
       const maxScroll = Math.max(0, (container.scrollHeight || 0) - (container.clientHeight || 0))
-      const step = maxScroll > 0 ? maxScroll / count : 120
+      const step = maxScroll > 0 ? maxScroll / (count + warmupFrames) : 120
       const fpsSamples: number[] = []
       let blankFrameCount = 0
       const inkEditor = isInkivayaHost(host) ? host.getInkivayaEditor() : null
 
+      // Run 2 warmup scroll frames before timing so cold-start layer promotion
+      // and initial layout reads do not pollute steady-state minFps.
+      for (let w = 1; w <= warmupFrames; w++) {
+        const warmupTop = maxScroll > 0 ? Math.min(maxScroll, w * step) : w * step
+        container.scrollTop = warmupTop
+        if (inkEditor) {
+          inkEditor.scrollTo(warmupTop)
+        }
+        await waitAnimationFrame(win)
+      }
+
       let prevTs = await waitAnimationFrame(win)
       for (let i = 1; i <= count; i++) {
-        const nextTop = maxScroll > 0 ? Math.min(maxScroll, i * step) : i * step
+        const nextTop = maxScroll > 0 ? Math.min(maxScroll, (warmupFrames + i) * step) : (warmupFrames + i) * step
         container.scrollTop = nextTop
         if (inkEditor) {
           inkEditor.scrollTo(nextTop)

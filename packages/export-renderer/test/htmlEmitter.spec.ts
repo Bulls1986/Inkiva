@@ -172,4 +172,13 @@ describe('@inkiva/export-renderer — htmlEmitter (GFM, headings, math, diagrams
     expect(html).not.toContain('data:image/svg+xml')
     expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="')
   })
+
+  it('escapes dangerous autolink schemes instead of emitting anchors', async() => {
+    const html = await renderMarkdownFragment('<javascript:alert(7)> and <data:text/html,xss> and <mailto:ok@example.com>')
+    expect(html).not.toContain('href="javascript:')
+    expect(html).not.toContain('href="data:')
+    expect(html).toContain('&lt;javascript:alert(7)&gt;')
+    expect(html).toContain('&lt;data:text/html,xss&gt;')
+    expect(html).toContain('<a href="mailto:ok@example.com">mailto:ok@example.com</a>')
+  })
 })

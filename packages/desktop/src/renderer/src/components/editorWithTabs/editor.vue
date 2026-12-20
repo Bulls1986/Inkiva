@@ -6991,11 +6991,12 @@ onMounted(() => {
     documentId: performanceDocumentId
   })
   editor.value = muya
-  const muyaHost = markRaw(MuyaHostAdapter.adoptMountedInstance(muya, ele))
+  const muyaContainer = muya.domNode ?? ele
+  const muyaHost = markRaw(MuyaHostAdapter.adoptMountedInstance(muya, muyaContainer))
   editorHostPort.value = muyaHost
   if (isRendererBenchModeEnabled()) {
     disposeInkivaBenchHook?.()
-    disposeInkivaBenchHook = attachInkivaBenchHook({ host: muyaHost, container: ele })
+    disposeInkivaBenchHook = attachInkivaBenchHook({ host: muyaHost, container: muyaContainer })
   }
   muya.eventCenter.on('remote-image-blocked', (payload: unknown) => {
     const tabId = currentFile.value?.id

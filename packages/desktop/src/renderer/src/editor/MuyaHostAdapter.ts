@@ -12,6 +12,7 @@ import type {
 import { EDITOR_COMPOSING_ATTR, EDITOR_KERNEL_ATTR, EDITOR_ROOT_ATTR } from './EditorHostPort'
 
 export interface MuyaLikeInstance {
+  domNode?: HTMLElement | null
   editor?: {
     scrollPage?: Partial<IDocumentSurface> | null | void
   } | null
@@ -107,9 +108,10 @@ export class MuyaHostAdapter implements EditorHostPort {
     container: HTMLElement | null
   ): MuyaHostAdapter {
     const adapter = new MuyaHostAdapter()
+    const resolvedContainer = instance.domNode ?? container
     adapter.instance = instance
-    adapter.container = container
-    adapter.stampRootAttributes(container)
+    adapter.container = resolvedContainer
+    adapter.stampRootAttributes(resolvedContainer)
     return adapter
   }
 

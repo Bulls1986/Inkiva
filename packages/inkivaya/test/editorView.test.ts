@@ -340,4 +340,38 @@ describe('InkivayaEditor (IDocumentSurface contracts, semantic attrs, cold/hot t
 
     editor.destroy()
   })
+
+  it('Fix 2: deduplicates data-virtual-window setAttribute when mounted and total counts are unchanged', () => {
+    const dom = createEditorMockDom()
+    const baseContainer = dom.createElement('div')
+    let virtualWindowWrites = 0
+    const container: DomElementLike = {
+      get tagName() { return baseContainer.tagName },
+      get textContent() { return baseContainer.textContent },
+      set textContent(v) { baseContainer.textContent = v },
+      get firstChild() { return baseContainer.firstChild },
+      get childNodes() { return baseContainer.childNodes },
+      setAttribute: (k, v) => {
+        if (k === 'data-virtual-window') virtualWindowWrites += 1
+        baseContainer.setAttribute(k, v)
+      },
+      getAttribute: (k) => baseContainer.getAttribute(k),
+      removeAttribute: (k) => baseContainer.removeAttribute(k),
+      appendChild: (c) => baseContainer.appendChild(c),
+      insertBefore: (n, ref) => baseContainer.insertBefore(n, ref),
+      removeChild: (c) => baseContainer.removeChild(c)
+    }
+
+    const lines = Array.from({ length: 100 }, (_, i) => `Paragraph ${i} content.`)
+    const editor = new InkivayaEditor()
+    editor.mount(container, lines.join('\n'), { factory: dom, viewportHeight: 360, overscanBlocks: 2 })
+    expect(virtualWindowWrites).toBe(1)
+
+    // Same scroll position -> same mounted/total string -> zero extra setAttribute calls
+    editor.scrollTo(0)
+    editor.scrollTo(0)
+    expect(virtualWindowWrites).toBe(1)
+
+    editor.destroy()
+  })
 })
