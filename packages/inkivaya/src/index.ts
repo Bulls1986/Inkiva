@@ -201,3 +201,4 @@ export {
   type SearchHandle,
   type CapturedSnapshotHandle
 } from './view/editorView'
+export * from './protocol/aiBridge'

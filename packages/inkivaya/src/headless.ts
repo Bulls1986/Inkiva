@@ -102,7 +102,15 @@ export {
 } from './core/paste/pastePreprocessor'
 export { FenwickTree, type FenwickHeightSnapshot } from './core/layout/fenwick'
 export {
+  OutlineIndex,
+  slugifyHeading,
+  stripHeadingPrefix,
+  type ActiveOutlineHeading,
+  type OutlineHeadingEntry
+} from './core/index/outlineIndex'
+export {
   ContiguousBufferSearch,
   type BufferSearchOptions,
   type SearchHit
 } from './core/search/bufferSearch'
+export * from './protocol/aiBridge'
