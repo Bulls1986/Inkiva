@@ -304,6 +304,92 @@ describe('InkivayaHostAdapter delegates to real InkivayaEditor (M0-Wire-1)', () 
       externalInput.remove()
     }
   })
+
+  it('B-3h: replaceContent() preserves Undo/Redo stack across multi-block replacement and respects readOnly', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+    const readOnlyBlocked = vi.fn()
+    adapter.on('readonly-blocked', readOnlyBlocked)
+
+    try {
+      const initial = '# alpha heading\n\nalpha paragraph\n\n- alpha item\n'
+      const replaced = '# omega heading\n\nomega paragraph\n\n- omega item\n'
+      adapter.mount(container, initial, { readOnly: false })
+
+      adapter.replaceContent(replaced)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe(replaced)
+
+      adapter.undo()
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe(initial)
+
+      adapter.redo()
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe(replaced)
+
+      adapter.setOptions({ readOnly: true })
+      adapter.replaceContent('# blocked\n')
+      expect(readOnlyBlocked).toHaveBeenCalledTimes(1)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe(replaced)
+    } finally {
+      adapter.destroy()
+      container.remove()
+    }
+  })
+
+  it('B-3h: formatInline() toggles strong/em/inline_code/del via undoable transactions and selectRange() syncs DOM selection', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const adapter = new InkivayaHostAdapter()
+
+    try {
+      adapter.mount(container, 'Hello Palette world.\n', { readOnly: false })
+      const editor = adapter.getInkivayaEditor()
+      expect(editor).not.toBeNull()
+      if (!editor) return
+
+      // Select "Palette" [6, 13]
+      expect(adapter.selectRange?.(6, 13)).toBe(true)
+      expect(window.getSelection()?.toString()).toBe('Palette')
+
+      // focus() must preserve an existing non-collapsed selection inside container
+      adapter.focus()
+      expect(window.getSelection()?.toString()).toBe('Palette')
+
+      // Toggle strong wrap -> unwrap
+      expect(adapter.formatInline?.('strong')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello **Palette** world.\n')
+      adapter.undo()
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello Palette world.\n')
+
+      // Wrap strong again, then unwrap while selecting inner word only
+      adapter.selectRange?.(6, 13)
+      expect(adapter.formatInline?.('strong')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello **Palette** world.\n')
+      adapter.selectRange?.(8, 15)
+      expect(adapter.formatInline?.('strong')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello Palette world.\n')
+
+      // Em, inline_code, del
+      adapter.selectRange?.(6, 13)
+      expect(adapter.formatInline?.('em')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello *Palette* world.\n')
+      adapter.selectRange?.(7, 14)
+      expect(adapter.formatInline?.('em')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello Palette world.\n')
+
+      adapter.selectRange?.(6, 13)
+      expect(adapter.formatInline?.('inline_code')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello `Palette` world.\n')
+      adapter.undo()
+
+      adapter.selectRange?.(6, 13)
+      expect(adapter.formatInline?.('del')).toBe(true)
+      expect(adapter.captureSnapshot().toMarkdownString()).toBe('Hello ~~Palette~~ world.\n')
+    } finally {
+      adapter.destroy()
+      container.remove()
+    }
+  })
 })
 
 describe('editor host wiring contract', () => {

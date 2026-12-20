@@ -89,7 +89,16 @@ export class BridgeWorkspaceScope {
         (pair) => isInsideRoot(pair.lexicalRoot, candidate) || isInsideRoot(pair.rootReal, candidate)
       )
 
-      const fileReal = await resolveRealWithMissingLeaf(candidate)
+      let fileReal: string
+      try {
+        fileReal = await resolveRealWithMissingLeaf(candidate)
+      } catch (err) {
+        if (!lexicalMatch) {
+          // Outside any workspace lexical root: normalize EACCES/ELOOP/etc. to PATH_OUT_OF_SCOPE
+          continue
+        }
+        throw err
+      }
       let rootReal: string | undefined
       if (lexicalMatch) {
         if (!isInsideRoot(lexicalMatch.rootReal, fileReal)) {

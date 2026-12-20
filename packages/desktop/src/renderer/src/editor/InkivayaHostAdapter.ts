@@ -34,6 +34,79 @@ export interface InkivayaHostAdapterOptions {
 
 const DEFAULT_VIEWPORT_HEIGHT = 720
 
+const INLINE_FORMAT_MARKERS: Readonly<Record<string, string>> = {
+  strong: '**',
+  em: '*',
+  inline_code: '`',
+  del: '~~'
+}
+
+function isWrappedWithMarker(text: string, marker: string): boolean {
+  if (text.length < marker.length * 2) return false
+  if (!text.startsWith(marker) || !text.endsWith(marker)) return false
+  if (marker === '*') {
+    let lead = 0
+    while (lead < text.length && text[lead] === '*') lead += 1
+    let trail = 0
+    while (trail < text.length && text[text.length - 1 - trail] === '*') trail += 1
+    return lead % 2 === 1 && trail % 2 === 1
+  }
+  return true
+}
+
+function hasSurroundingMarker(before: string, after: string, marker: string): boolean {
+  if (!before.endsWith(marker) || !after.startsWith(marker)) return false
+  if (marker === '*') {
+    let lead = 0
+    while (lead < before.length && before[before.length - 1 - lead] === '*') lead += 1
+    let trail = 0
+    while (trail < after.length && after[trail] === '*') trail += 1
+    return lead % 2 === 1 && trail % 2 === 1
+  }
+  return true
+}
+
+function findDomPositionInContainer(
+  container: HTMLElement,
+  blockIndex: number,
+  utf16Offset: number
+): { node: Node; offset: number } | null {
+  const doc = container.ownerDocument
+  const blockEl = container.querySelector(`[data-block-index="${blockIndex}"]`)
+  if (!doc || !blockEl) return null
+  const walker = doc.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT)
+  let remaining = Math.max(0, utf16Offset)
+  let lastText: Text | null = null
+  let current = walker.nextNode()
+  while (current) {
+    const textNode = current as Text
+    lastText = textNode
+    const len = textNode.data.length
+    if (remaining <= len) {
+      return { node: textNode, offset: remaining }
+    }
+    remaining -= len
+    current = walker.nextNode()
+  }
+  if (lastText) {
+    return { node: lastText, offset: lastText.data.length }
+  }
+  return { node: blockEl, offset: 0 }
+}
+
+function resolveDomOffsetInBlock(blockEl: Element, targetNode: Node, targetOffset: number): number | null {
+  const doc = blockEl.ownerDocument
+  if (!doc || !blockEl.contains(targetNode)) return null
+  try {
+    const range = doc.createRange()
+    range.setStart(blockEl, 0)
+    range.setEnd(targetNode, targetOffset)
+    return range.toString().length
+  } catch {
+    return null
+  }
+}
+
 const nowMs = (): number =>
   typeof performance !== 'undefined' ? performance.now() : Date.now()
 
@@ -54,6 +127,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private options: EditorHostOptions = {}
   private resizeObserver: ResizeObserver | null = null
   private scrollHandler: (() => void) | null = null
+  private selectionChangeDoc: Document | null = null
+  private selectionChangeHandler: (() => void) | null = null
+  private syncingSelection = false
+  private lastNonCollapsedSelection: {
+    docVersion: number
+    startGlobal: number
+    endGlobal: number
+  } | null = null
+
   private readonly engineDisposers: Array<() => void> = []
   private readonly listeners = new Map<
     keyof EditorHostEvents,
@@ -123,6 +205,13 @@ export class InkivayaHostAdapter implements EditorHostPort {
         this.emit('content-change', payload)
       }),
       editor.onSelectionChange((payload) => {
+        if (payload.utf16Start !== payload.utf16End) {
+          this.lastNonCollapsedSelection = {
+            docVersion: editor.getDocVersion(),
+            startGlobal: Math.min(payload.utf16Start, payload.utf16End),
+            endGlobal: Math.max(payload.utf16Start, payload.utf16End)
+          }
+        }
         this.emit('selection-change', payload)
       })
     )
@@ -135,6 +224,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
     const settledAt = nowMs()
     this.attachViewportObservers(container, editor)
+    this.attachSelectionChangeSync(doc, container, editor)
 
     const operationId =
       typeof options.operationId === 'string' ? options.operationId : undefined
@@ -221,7 +311,25 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.delegated.replaceContent(markdown)
       return
     }
-    this.setContent(markdown)
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return
+    }
+    const editor = this.editor
+    if (!editor) return
+    editor.surface.prepareForNavigation()
+    const snap = editor.captureSnapshot()
+    let current: string
+    try {
+      current = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    if (current === markdown) return
+    // Replace via an isolated transaction on InkivayaEditor's history stack so
+    // undo/redo cleanly restores the prior document state (instead of attachTab).
+    editor.selectAll()
+    editor.insertTextAtSelection(markdown, { isolate: true })
   }
 
   undo(): void {
@@ -248,7 +356,42 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.focused = true
     const container = this.container
     if (!container) return
+    const doc = container.ownerDocument
+    const selection = doc?.getSelection?.()
+    let savedRange: Range | null = null
+    if (
+      selection &&
+      selection.rangeCount > 0 &&
+      !selection.isCollapsed &&
+      selection.anchorNode &&
+      container.contains(selection.anchorNode)
+    ) {
+      try {
+        savedRange = selection.getRangeAt(0).cloneRange()
+      } catch {
+        savedRange = null
+      }
+    }
     container.focus?.()
+    if (savedRange && selection) {
+      const stillMatches =
+        selection.rangeCount > 0 &&
+        !selection.isCollapsed &&
+        selection.anchorNode &&
+        container.contains(selection.anchorNode)
+      if (!stillMatches) {
+        this.syncingSelection = true
+        try {
+          selection.removeAllRanges()
+          selection.addRange(savedRange)
+        } catch {
+          // Ignore environments without complete Range selection support
+        } finally {
+          this.syncingSelection = false
+        }
+      }
+      return
+    }
     this.ensureCollapsedCaret(container)
   }
 
@@ -258,7 +401,6 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (!doc || !selection) return
     if (
       selection.rangeCount > 0 &&
-      selection.isCollapsed &&
       selection.anchorNode &&
       container.contains(selection.anchorNode)
     ) {
@@ -355,6 +497,143 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return this.editor.onOutlineChange(listener)
   }
 
+  getSelectedText(): string {
+    if (this.delegated?.getSelectedText) return this.delegated.getSelectedText()
+    return this.editor?.getSelectedText() ?? ''
+  }
+
+  selectRange(utf16Start: number, utf16End: number): boolean {
+    if (this.delegated?.selectRange) return this.delegated.selectRange(utf16Start, utf16End)
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!editor || !mapper) return false
+    editor.surface.prepareForNavigation()
+    const start = Math.max(0, Math.min(utf16Start, utf16End))
+    const end = Math.max(start, Math.max(utf16Start, utf16End))
+    const anchor = mapper.globalToDocPosition(start)
+    const focus = mapper.globalToDocPosition(end)
+    const isCollapsed = anchor.blockIndex === focus.blockIndex && anchor.utf16Offset === focus.utf16Offset
+    editor.surface.revealBlock(anchor.blockIndex, { viewportOffset: 24 })
+
+    this.syncingSelection = true
+    try {
+      editor.setSelection({
+        anchor,
+        focus,
+        isCollapsed,
+        affinity: 'trailing'
+      })
+      const container = this.container
+      const doc = container?.ownerDocument
+      const selection = doc?.getSelection?.()
+      if (container && doc && selection) {
+        const startPos = findDomPositionInContainer(container, anchor.blockIndex, anchor.utf16Offset)
+        const endPos = findDomPositionInContainer(container, focus.blockIndex, focus.utf16Offset)
+        if (startPos && endPos) {
+          try {
+            const range = doc.createRange()
+            range.setStart(startPos.node, startPos.offset)
+            range.setEnd(endPos.node, endPos.offset)
+            selection.removeAllRanges()
+            selection.addRange(range)
+          } catch {
+            // Ignore environments without complete Range selection support
+          }
+        }
+      }
+      if (!isCollapsed) {
+        this.lastNonCollapsedSelection = {
+          docVersion: editor.getDocVersion(),
+          startGlobal: start,
+          endGlobal: end
+        }
+      }
+    } finally {
+      this.syncingSelection = false
+    }
+    return true
+  }
+
+  formatInline(type: string): boolean {
+    if (this.delegated?.formatInline) return this.delegated.formatInline(type)
+    const marker = INLINE_FORMAT_MARKERS[type]
+    const editor = this.editor
+    const mapper = editor?.getSelectionMapper()
+    if (!marker || !editor || !mapper) return false
+    if (this.options.readOnly) {
+      this.emit('readonly-blocked', undefined)
+      return false
+    }
+
+    let startGlobal: number | null = null
+    let endGlobal: number | null = null
+    const liveSel = editor.getSelection()
+    if (liveSel && !liveSel.isCollapsed) {
+      const a = mapper.docPositionToGlobal(liveSel.anchor)
+      const b = mapper.docPositionToGlobal(liveSel.focus)
+      startGlobal = Math.min(a, b)
+      endGlobal = Math.max(a, b)
+    } else if (
+      this.lastNonCollapsedSelection &&
+      this.lastNonCollapsedSelection.docVersion === editor.getDocVersion() &&
+      this.lastNonCollapsedSelection.endGlobal > this.lastNonCollapsedSelection.startGlobal
+    ) {
+      startGlobal = this.lastNonCollapsedSelection.startGlobal
+      endGlobal = this.lastNonCollapsedSelection.endGlobal
+    }
+
+    if (startGlobal === null || endGlobal === null || endGlobal <= startGlobal) {
+      return false
+    }
+
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const clampedStart = Math.max(0, Math.min(startGlobal, markdown.length))
+    const clampedEnd = Math.max(clampedStart, Math.min(endGlobal, markdown.length))
+    if (clampedEnd <= clampedStart) return false
+
+    const selected = markdown.slice(clampedStart, clampedEnd)
+    const before = markdown.slice(0, clampedStart)
+    const after = markdown.slice(clampedEnd)
+
+    let editStart = clampedStart
+    let editEnd = clampedEnd
+    let replacement = `${marker}${selected}${marker}`
+    let nextSelStart = clampedStart + marker.length
+    let nextSelEnd = clampedEnd + marker.length
+
+    if (isWrappedWithMarker(selected, marker)) {
+      replacement = selected.slice(marker.length, selected.length - marker.length)
+      nextSelStart = clampedStart
+      nextSelEnd = clampedStart + replacement.length
+    } else if (hasSurroundingMarker(before, after, marker)) {
+      editStart = clampedStart - marker.length
+      editEnd = clampedEnd + marker.length
+      replacement = selected
+      nextSelStart = editStart
+      nextSelEnd = editStart + selected.length
+    }
+
+    editor.setSelection({
+      anchor: mapper.globalToDocPosition(editStart),
+      focus: mapper.globalToDocPosition(editEnd),
+      isCollapsed: false,
+      affinity: 'trailing'
+    })
+    editor.insertTextAtSelection(replacement, { isolate: true })
+    if (nextSelEnd > nextSelStart) {
+      this.selectRange(nextSelStart, nextSelEnd)
+    } else {
+      this.lastNonCollapsedSelection = null
+    }
+    return true
+  }
+
   isImeBusy(): boolean {
     if (this.delegated?.isImeBusy) return this.delegated.isImeBusy()
     return this.editor?.isImeBusy() ?? false
@@ -421,7 +700,79 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
   }
 
+  private attachSelectionChangeSync(
+    doc: Document,
+    container: HTMLElement,
+    editor: InkivayaEditor
+  ): void {
+    const onSelectionChange = (): void => {
+      if (this.syncingSelection || !this.editor || this.editor !== editor) return
+      const sel = doc.getSelection?.()
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return
+      const anchorNode = sel.anchorNode
+      const focusNode = sel.focusNode
+      if (!anchorNode || !focusNode) return
+      if (!container.contains(anchorNode) || !container.contains(focusNode)) return
+
+      const anchorBlockEl = (anchorNode.nodeType === 1 ? (anchorNode as Element) : anchorNode.parentElement)?.closest('[data-block-index]')
+      const focusBlockEl = (focusNode.nodeType === 1 ? (focusNode as Element) : focusNode.parentElement)?.closest('[data-block-index]')
+      if (!anchorBlockEl || !focusBlockEl) return
+      const anchorIdx = Number(anchorBlockEl.getAttribute('data-block-index'))
+      const focusIdx = Number(focusBlockEl.getAttribute('data-block-index'))
+      if (!Number.isInteger(anchorIdx) || !Number.isInteger(focusIdx)) return
+
+      const anchorOffset = resolveDomOffsetInBlock(anchorBlockEl, anchorNode, sel.anchorOffset)
+      const focusOffset = resolveDomOffsetInBlock(focusBlockEl, focusNode, sel.focusOffset)
+      if (anchorOffset === null || focusOffset === null) return
+
+      const mapper = editor.getSelectionMapper()
+      if (!mapper) return
+      const nextRange = {
+        anchor: { blockIndex: anchorIdx, utf16Offset: anchorOffset },
+        focus: { blockIndex: focusIdx, utf16Offset: focusOffset },
+        isCollapsed: anchorIdx === focusIdx && anchorOffset === focusOffset,
+        affinity: 'trailing' as const
+      }
+      if (nextRange.isCollapsed) return
+
+      const prev = editor.getSelection()
+      if (
+        prev &&
+        !prev.isCollapsed &&
+        prev.anchor.blockIndex === nextRange.anchor.blockIndex &&
+        prev.anchor.utf16Offset === nextRange.anchor.utf16Offset &&
+        prev.focus.blockIndex === nextRange.focus.blockIndex &&
+        prev.focus.utf16Offset === nextRange.focus.utf16Offset
+      ) {
+        return
+      }
+
+      this.syncingSelection = true
+      try {
+        editor.setSelection(nextRange)
+        const a = mapper.docPositionToGlobal(nextRange.anchor)
+        const b = mapper.docPositionToGlobal(nextRange.focus)
+        this.lastNonCollapsedSelection = {
+          docVersion: editor.getDocVersion(),
+          startGlobal: Math.min(a, b),
+          endGlobal: Math.max(a, b)
+        }
+      } finally {
+        this.syncingSelection = false
+      }
+    }
+    this.selectionChangeDoc = doc
+    this.selectionChangeHandler = onSelectionChange
+    doc.addEventListener('selectionchange', onSelectionChange)
+  }
+
   private teardownEngine(): void {
+    if (this.selectionChangeDoc && this.selectionChangeHandler) {
+      this.selectionChangeDoc.removeEventListener('selectionchange', this.selectionChangeHandler)
+    }
+    this.selectionChangeDoc = null
+    this.selectionChangeHandler = null
+    this.lastNonCollapsedSelection = null
     if (this.resizeObserver) {
       this.resizeObserver.disconnect()
       this.resizeObserver = null

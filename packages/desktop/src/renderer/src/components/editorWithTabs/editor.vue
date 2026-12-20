@@ -607,6 +607,7 @@ import {
   createHostSearchState,
   getHostToc,
   runHostFind,
+  runHostInlineFormat,
   runHostRedo,
   runHostReplace,
   runHostSearch,
@@ -2157,6 +2158,7 @@ const handleAbortAiStream = (streamId: string): void => {
 }
 let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
+let disposeInkivayaSelectionListener: (() => void) | null = null
 let activeInkivayaTabId: string | null = null
 const inkivayaColdTabs = new Map<string, ColdTabHandle>()
 const disposeAllInkivayaColdTabs = (): void => {
@@ -2208,6 +2210,10 @@ function disposeEditorInstances (): void {
   if (inkivayaHostSync) {
     inkivayaHostSync.dispose()
     inkivayaHostSync = null
+  }
+  if (disposeInkivayaSelectionListener) {
+    disposeInkivayaSelectionListener()
+    disposeInkivayaSelectionListener = null
   }
   disposeAllInkivayaColdTabs()
   if (activeEditorHost.value) {
@@ -2990,6 +2996,8 @@ watch(focus, (value) => {
   debouncedSendBufferedState()
   if (editor.value) {
     editor.value.setFocusMode(value)
+  } else if (editorHostPort.value && editorRef.value) {
+    editorRef.value.classList.toggle('mu-focus-mode', value)
   }
 })
 
@@ -4829,9 +4837,13 @@ const handleSearch = (payload: unknown) => {
   const { value, opt } = payload as { value: string; opt: unknown }
   const requestGeneration = ++searchRequestGeneration
   if (!editor.value && editorHostPort.value) {
+    const searchOpt = opt as HostSearchOpt | undefined
     editorStore.SEARCH(
-      runHostSearch(editorHostPort.value, value, opt as HostSearchOpt | undefined, inkivayaSearchState)
+      runHostSearch(editorHostPort.value, value, searchOpt, inkivayaSearchState)
     )
+    if (!value && searchOpt?.selectHighlight) {
+      editorHostPort.value.focus()
+    }
     return
   }
   if (!editor.value) return
@@ -5681,7 +5693,7 @@ const handleInlineFormat = (type: unknown) => {
     return
   }
   if (type === 'link' && openLinkCompletion()) return
-  editor.value && editor.value.format(type)
+  runHostInlineFormat(editorHostPort.value, editor.value, type)
 }
 
 const handleToggleSectionFold = () => {
@@ -7187,9 +7199,18 @@ onMounted(() => {
     editorHostPort.value = host
     activeEditorHost.value = host
     activeInkivayaTabId = currentFile.value?.id ?? null
+    ele.classList.toggle('mu-focus-mode', Boolean(focus.value))
     applyInkivayaTypographyVars(ele)
     setEditorWidth(editorLineWidth.value)
     updateEdgeWidthGeometry()
+    disposeInkivayaSelectionListener?.()
+    disposeInkivayaSelectionListener = host.on('selection-change', (payload) => {
+      if (sourceCode.value || payload.utf16Start === payload.utf16End) return
+      const selected = host.getSelectedText?.() ?? ''
+      if (selected) {
+        editorStore.SEARCH({ matches: [], index: -1, value: selected })
+      }
+    })
     inkivayaHostSync?.dispose()
     inkivayaHostSync = bindInkivayaHostToStore({
       host,
@@ -7253,6 +7274,7 @@ onMounted(() => {
     registerBusHandler('undo', handleUndo)
     registerBusHandler('redo', handleRedo)
     registerBusHandler('selectAll', handleSelectAll)
+    registerBusHandler('format', handleInlineFormat)
     registerBusHandler('searchValue', handleSearch)
     registerBusHandler('replaceValue', handReplace)
     registerBusHandler('find-action', handleFindAction)

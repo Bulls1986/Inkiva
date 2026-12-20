@@ -551,6 +551,18 @@ describe('M3-Stream A-2: 0600 BridgeService (zero TCP/HTTP)', () => {
     ).rejects.toMatchObject({ code: 'PATH_OUT_OF_SCOPE' })
   })
 
+  it('B-3h: BridgeWorkspaceScope converts non-ENOENT errors (e.g. ELOOP) outside workspace into PATH_OUT_OF_SCOPE', async() => {
+    const workspace = await makeTempDir('inkiva-bridge-b3h-ws-')
+    const outsideDir = await makeTempDir('inkiva-bridge-b3h-out-')
+    const loopPath = path.join(outsideDir, 'loop.md')
+    await symlink(loopPath, loopPath)
+
+    const scope = new BridgeWorkspaceScope(() => [workspace])
+    await expect(scope.resolveInScope(loopPath)).rejects.toMatchObject({
+      code: 'PATH_OUT_OF_SCOPE'
+    })
+  })
+
   it('B-3: resolve_proposal rejects cross-document proposalId with PROPOSAL_NOT_FOUND', async() => {
     const workspace = await makeTempDir('inkiva-bridge-b3-ws-')
     await writeFile(path.join(workspace, 'note.md'), '# Note\n\nBody.\n', 'utf8')

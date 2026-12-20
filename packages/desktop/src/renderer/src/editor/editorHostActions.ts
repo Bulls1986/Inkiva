@@ -8,6 +8,7 @@ export interface LegacyEditorActionsLike {
   getTOC?: () => EditorTocItem[]
   replaceContent?: (markdown: string) => void
   setContent?: (markdown: string) => void
+  format?: (type: unknown) => void
 }
 
 export interface HostSearchOpt {
@@ -120,6 +121,12 @@ export function runHostSearch(
   opt: HostSearchOpt | undefined,
   state: HostSearchState
 ): HostSearchResult {
+  const shouldSelectHighlight = Boolean(!value && opt?.selectHighlight)
+  const restoreMatch =
+    shouldSelectHighlight && state.index >= 0 && state.index < state.matches.length
+      ? state.matches[state.index]
+      : null
+
   state.handle?.clear()
   state.handle = null
   state.value = value
@@ -128,6 +135,9 @@ export function runHostSearch(
   state.matches = []
 
   if (!value) {
+    if (restoreMatch) {
+      host.selectRange?.(restoreMatch.start, restoreMatch.end)
+    }
     return toResult(state)
   }
 
@@ -228,6 +238,21 @@ export function runHostRedo(
   if (host) {
     host.redo()
     return true
+  }
+  return false
+}
+
+export function runHostInlineFormat(
+  host: EditorHostPort | null | undefined,
+  legacy: LegacyEditorActionsLike | null | undefined,
+  type: unknown
+): boolean {
+  if (legacy?.format) {
+    legacy.format(type)
+    return true
+  }
+  if (host?.formatInline && typeof type === 'string') {
+    return host.formatInline(type)
   }
   return false
 }
