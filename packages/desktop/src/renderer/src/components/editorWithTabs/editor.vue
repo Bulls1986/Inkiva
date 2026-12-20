@@ -3683,8 +3683,12 @@ watch(editorAutoNumberingHeadings, (value, oldValue) => {
 })
 
 watch(wrapCodeBlocks, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ wrapCodeBlocks: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      editor.value.setOptions({ wrapCodeBlocks: value })
+    } else {
+      editorHostPort.value?.setOptions({ wrapCodeBlocks: value })
+    }
   }
 })
 
@@ -3788,8 +3792,12 @@ watch(codeFontSize, (value, oldValue) => {
 })
 
 watch(codeBlockLineNumbers, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    applyRerenderingOptions({ codeBlockLineNumbers: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      applyRerenderingOptions({ codeBlockLineNumbers: value })
+    } else {
+      editorHostPort.value?.setOptions({ codeBlockLineNumbers: value })
+    }
   }
 })
 
@@ -6599,7 +6607,7 @@ const handleFileChange = (payload: unknown) => {
       return
     }
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
-      if (isBatchReplace) {
+      if (isBatchReplace || isHostSourceModeHandoff) {
         applyHostMarkdown(host, null, newMarkdown)
       } else {
         runHostSetContent(host, null, newMarkdown)
@@ -6619,6 +6627,9 @@ const handleFileChange = (payload: unknown) => {
       }
       editorStore.UPDATE_TOC(getHostToc(host, null), true)
       syncAiReviewFingerprint(newMarkdown)
+    }
+    if (isHostSourceModeHandoff && isIndexCursor(muyaIndexCursor)) {
+      host.setCursorByOffset?.(muyaIndexCursor)
     }
     return
   }
@@ -7259,6 +7270,8 @@ onMounted(() => {
       autoPairMarkdownSyntax: Boolean(options.autoPairMarkdownSyntax),
       autoPairQuote: Boolean(options.autoPairQuote),
       autoCheck: Boolean(options.autoCheck),
+      wrapCodeBlocks: Boolean(options.wrapCodeBlocks),
+      codeBlockLineNumbers: Boolean(options.codeBlockLineNumbers),
       operationId: performanceOperationId
     })
     editorHostPort.value = host

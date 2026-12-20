@@ -1,3 +1,5 @@
+import type { IndexCursor } from '../util/cursor'
+
 export type InkivaKernelKind = 'muya' | 'inkivaya'
 
 export const EDITOR_ROOT_ATTR = 'data-inkiva-editor-root'
@@ -57,6 +59,9 @@ export interface EditorHostOptions {
   editorFontFamily?: string
   codeFontFamily?: string
   codeFontSize?: number
+  wrapCodeBlocks?: boolean
+  codeBlockLineNumbers?: boolean
+  autoCheck?: boolean
   domPool?: ViewportDomPoolHook
   [key: string]: unknown
 }
@@ -144,6 +149,7 @@ export interface EditorHostPort {
   getSelectionBlockRange?(): readonly [startBlock: number, endBlock: number] | null
   getLastUserInputAt?(): number
   selectRange?(utf16Start: number, utf16End: number): boolean
+  setCursorByOffset?(cursor: IndexCursor): boolean
   getSelectedText?(): string
   formatInline?(type: string): boolean
 }

@@ -221,10 +221,14 @@ export class InkivayaHostAdapter implements EditorHostPort {
       viewportHeight,
       imeMode
     })
-    if (options.autoCheck !== undefined) {
-      (editor as unknown as { setOptions?: (partial: Partial<EditorHostOptions>) => void }).setOptions?.({
-        autoCheck: Boolean(options.autoCheck)
-      })
+    const initialEngineOpts: Partial<EditorHostOptions> = {}
+    if (options.autoCheck !== undefined) initialEngineOpts.autoCheck = Boolean(options.autoCheck)
+    if (options.wrapCodeBlocks !== undefined) initialEngineOpts.wrapCodeBlocks = Boolean(options.wrapCodeBlocks)
+    if (options.codeBlockLineNumbers !== undefined) {
+      initialEngineOpts.codeBlockLineNumbers = Boolean(options.codeBlockLineNumbers)
+    }
+    if (Object.keys(initialEngineOpts).length > 0) {
+      editor.setOptions(initialEngineOpts)
     }
 
     const settledAt = nowMs()
@@ -500,6 +504,38 @@ export class InkivayaHostAdapter implements EditorHostPort {
   onOutlineChange(listener: (entries: readonly EditorTocItem[]) => void): () => void {
     if (!this.editor) return () => {}
     return this.editor.onOutlineChange(listener)
+  }
+
+  setCursorByOffset(cursor: { anchor: { line: number; ch: number }; focus: { line: number; ch: number } }): boolean {
+    if (this.delegated?.setCursorByOffset) return this.delegated.setCursorByOffset(cursor)
+    const editor = this.editor
+    if (!editor || !cursor?.anchor || !cursor?.focus) return false
+    const snap = editor.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snap.toMarkdownString()
+    } finally {
+      snap.release()
+    }
+    const lineChToOffset = (pos: { line: number; ch: number }): number => {
+      const targetLine = Math.max(0, Math.trunc(pos.line))
+      const targetCh = Math.max(0, Math.trunc(pos.ch))
+      let line = 0
+      let offset = 0
+      while (line < targetLine && offset < markdown.length) {
+        const lf = markdown.indexOf('\n', offset)
+        if (lf === -1) {
+          offset = markdown.length
+          break
+        }
+        offset = lf + 1
+        line += 1
+      }
+      const nextLf = markdown.indexOf('\n', offset)
+      const lineEnd = nextLf === -1 ? markdown.length : (nextLf > offset && markdown[nextLf - 1] === '\r' ? nextLf - 1 : nextLf)
+      return Math.min(lineEnd, offset + targetCh)
+    }
+    return this.selectRange(lineChToOffset(cursor.anchor), lineChToOffset(cursor.focus))
   }
 
   getSelectedText(): string {
