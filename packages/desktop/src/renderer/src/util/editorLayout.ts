@@ -48,6 +48,12 @@ const resolveContentRoot = (container: HTMLElement): HTMLElement | null => {
   for (const child of Array.from(container.children)) {
     if (child instanceof HTMLElement && child.classList.contains('mu-container')) return child
   }
+  if (
+    container.getAttribute('data-inkiva-editor-root') === 'true' ||
+    container.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  ) {
+    return container
+  }
   return null
 }
 
@@ -99,7 +105,7 @@ export function createEditorLayoutReconciler(
   const observeMutationTargets = (disconnect = true): void => {
     if (disconnect) mutationObserver?.disconnect()
     mutationObserver?.observe(container, { childList: true })
-    if (root) mutationObserver?.observe(root, { childList: true })
+    if (root && root !== container) mutationObserver?.observe(root, { childList: true })
   }
 
   const schedule = (): void => {
@@ -120,7 +126,10 @@ export function createEditorLayoutReconciler(
     }
 
     const nextOrder = root
-      ? Array.from(root.children).filter(isHTMLElement)
+      ? Array.from(root.children).filter(
+        (child): child is HTMLElement =>
+          isHTMLElement(child) && (root !== container || child.hasAttribute('data-block-index'))
+      )
       : []
     const nextSet = new Set(nextOrder)
     const orderChanged =

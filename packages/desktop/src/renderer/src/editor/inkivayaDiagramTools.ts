@@ -39,6 +39,40 @@ const ensureDiagramStyles = (doc: Document): void => {
     '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-preview img {',
     '  max-width: 100%;',
     '  height: auto;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error {',
+    '  width: 100%;',
+    '  box-sizing: border-box;',
+    '  padding: var(--space-2) var(--space-3);',
+    '  border: 1px solid var(--border-default);',
+    '  border-radius: var(--radius-md);',
+    '  background: var(--color-danger-soft);',
+    '  color: var(--color-danger-text);',
+    '  font-size: var(--font-size-secondary);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error-detail {',
+    '  margin-top: var(--space-1);',
+    '  font-family: var(--font-family-mono);',
+    '  color: var(--text-secondary);',
+    '  white-space: pre-wrap;',
+    '  word-break: break-word;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error-retry {',
+    '  margin-top: var(--space-2);',
+    '  padding: var(--space-1) var(--space-2);',
+    '  border: 1px solid var(--border-default);',
+    '  border-radius: var(--radius-sm);',
+    '  background: var(--surface-editor);',
+    '  color: var(--text-primary);',
+    '  font-size: var(--font-size-secondary);',
+    '  cursor: pointer;',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error-retry:hover {',
+    '  background: var(--surface-hover);',
+    '}',
+    '.editor-component[data-inkiva-kernel="inkivaya"] .mu-diagram-block .mu-diagram-error-retry:focus-visible {',
+    '  outline: 2px solid var(--border-focus);',
+    '  outline-offset: 2px;',
     '}'
   ].join('\n')
   head.appendChild(style)
@@ -192,8 +226,16 @@ const defaultRenderMermaid = async(code: string, theme: 'default' | 'dark'): Pro
   if (!mermaid || typeof mermaid.render !== 'function') return ''
   mermaid.initialize?.({ startOnLoad: false, securityLevel: 'strict', theme })
   mermaidSeq += 1
-  const res = await mermaid.render(`iv-host-diagram-${mermaidSeq}`, code)
-  return res?.svg ?? ''
+  const id = `iv-host-diagram-${mermaidSeq}`
+  try {
+    const res = await mermaid.render(id, code)
+    return res?.svg ?? ''
+  } catch (err) {
+    if (typeof document !== 'undefined') {
+      document.getElementById(`d${id}`)?.remove()
+    }
+    throw err
+  }
 }
 
 const ensureHiddenSourceContainer = (blockEl: HTMLElement, doc: Document): HTMLDivElement => {
@@ -248,7 +290,45 @@ export function attachInkivayaDiagramTools(
     return (bodyEl?.textContent ?? '').replace(/\r\n/g, '\n').trim()
   }
 
+  const renderErrorState = (blockEl: HTMLElement, reason: string): void => {
+    isMutating = true
+    try {
+      const preview = ensurePreviewContainer(blockEl, doc)
+      while (preview.firstChild) preview.removeChild(preview.firstChild)
+      const card = doc.createElement('div')
+      card.className = 'mu-diagram-error'
+      card.setAttribute('role', 'alert')
+
+      const title = doc.createElement('div')
+      title.textContent = 'Diagram failed to render'
+
+      const detail = doc.createElement('div')
+      detail.className = 'mu-diagram-error-detail'
+      detail.textContent = reason.slice(0, 400)
+
+      const retryBtn = doc.createElement('button')
+      retryBtn.type = 'button'
+      retryBtn.className = 'mu-diagram-error-retry'
+      retryBtn.textContent = 'Retry'
+      retryBtn.addEventListener('click', (ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+        if (disposed || !blockEl.isConnected) return
+        renderBlock(blockEl, true)
+      })
+
+      card.append(title, detail, retryBtn)
+      preview.appendChild(card)
+      blockEl.classList.remove('mu-diagram-preview-only')
+      blockEl.classList.add('mu-diagram-error-state')
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
+  }
+
   const renderBlock = (blockEl: HTMLElement, force = false): void => {
+    if (disposed) return
     const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
     if (lang !== 'mermaid' && lang !== 'plantuml') return
     const code = readDiagramBody(blockEl)
@@ -259,7 +339,12 @@ export function attachInkivayaDiagramTools(
     const server = getPlantumlServer()
     const sig = lang === 'mermaid' ? `mermaid:${theme}:${code}` : `plantuml:${server}:${code}`
 
-    if (!force && renderedSignatureByBlock.get(blockEl) === sig && blockEl.querySelector('.mu-diagram-preview')) {
+    if (
+      !force &&
+      renderedSignatureByBlock.get(blockEl) === sig &&
+      (blockEl.querySelector('.mu-diagram-preview svg, .mu-diagram-preview img') ||
+        blockEl.querySelector('.mu-diagram-error'))
+    ) {
       return
     }
     renderedSignatureByBlock.set(blockEl, sig)
@@ -271,13 +356,18 @@ export function attachInkivayaDiagramTools(
           if (disposed || runGen !== generation || !blockEl.isConnected) return
           if (renderedSignatureByBlock.get(blockEl) !== sig) return
           const safeSvg = parseSanitizedSvgElement(svgMarkup, doc)
-          if (!safeSvg) return
+          if (!safeSvg) {
+            renderErrorState(blockEl, 'Invalid or empty SVG output')
+            onDiagramSettled?.()
+            return
+          }
           isMutating = true
           try {
             ensureHiddenSourceContainer(blockEl, doc)
             const preview = ensurePreviewContainer(blockEl, doc)
             while (preview.firstChild) preview.removeChild(preview.firstChild)
             preview.appendChild(safeSvg)
+            blockEl.classList.remove('mu-diagram-error-state')
             blockEl.classList.add('mu-diagram-preview-only')
           } finally {
             observer?.takeRecords()
@@ -285,8 +375,13 @@ export function attachInkivayaDiagramTools(
           }
           onDiagramSettled?.()
         })
-        .catch(() => {
-          // Keep source visible when Mermaid fails to parse/render
+        .catch((err: unknown) => {
+          if (disposed || runGen !== generation || !blockEl.isConnected) return
+          if (renderedSignatureByBlock.get(blockEl) !== sig) return
+          const message =
+            err instanceof Error ? err.message : String(err ?? 'Invalid Mermaid diagram syntax')
+          renderErrorState(blockEl, message || 'Invalid Mermaid diagram syntax')
+          onDiagramSettled?.()
         })
       return
     }
@@ -306,6 +401,7 @@ export function attachInkivayaDiagramTools(
         img.setAttribute('alt', 'PlantUML diagram')
         img.draggable = false
         preview.appendChild(img)
+        blockEl.classList.remove('mu-diagram-error-state')
         blockEl.classList.add('mu-diagram-preview-only')
       } finally {
         observer?.takeRecords()

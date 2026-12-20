@@ -7998,10 +7998,19 @@ onMounted(() => {
       (slug) => {
         editorStore.UPDATE_ACTIVE_TOC(slug)
       },
-      40
+      40,
+      documentGeometry.getBlockOffset
     )
     tocScrollSync.update(visibleTocItems())
     tocScrollSync.attach()
+    editorLayoutReconciler?.destroy()
+    editorLayoutReconciler = createEditorLayoutReconciler(ele, {
+      getScrollOwner: documentGeometry.getScrollOwner,
+      onChange: (changes) => {
+        schedulePendingScrollRestoreCheck()
+        tocScrollSync?.reconcile(changes)
+      }
+    })
     registerBusHandler('file-changed', handleFileChange)
     registerBusHandler('batch-replace-rebaseline-tab', ({ id, markdown }) => {
       if (!id || typeof markdown !== 'string') return
