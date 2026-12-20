@@ -190,6 +190,12 @@ describe('M3-Stream B-3z: host export pipeline, float tools & optimizations', ()
     })
     expect(dollarDoc).toContain('Literal tokens: $$100 and $` stay intact.')
     expect(dollarDoc.match(/<!doctype html>/gi)?.length).toBe(1)
+
+    // No double-wrapped <article class="markdown-body"> in standalone exports
+    expect(screenHtml.match(/<article class="markdown-body">/g)?.length).toBe(1)
+    expect(screenHtml.match(/<\/article>/g)?.length).toBe(1)
+    expect(dollarDoc.match(/<article class="markdown-body">/g)?.length).toBe(1)
+    expect(dollarDoc.match(/<\/article>/g)?.length).toBe(1)
   })
 
   it('attaches Inkivaya footnote & link float tools cleanly and tears down DOM and listeners on dispose', async() => {
