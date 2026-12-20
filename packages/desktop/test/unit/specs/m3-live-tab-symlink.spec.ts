@@ -1,69 +1,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('electron', () => {
-  const noop = () => {}
-  const eventEmitter = {
-    on: noop,
-    once: noop,
-    off: noop,
-    removeListener: noop,
-    emit: noop,
-    handle: noop,
-    removeHandler: noop
-  }
-  return {
-    app: {
-      ...eventEmitter,
-      isPackaged: false,
-      getPath: () => tmpdir(),
-      getVersion: () => '0.0.0',
-      getName: () => 'Inkiva',
-      getLocale: () => 'en-US',
-      requestSingleInstanceLock: () => true,
-      dock: { setMenu: noop }
-    },
-    BrowserWindow: Object.assign(
-      class MockBrowserWindow {},
-      {
-        getAllWindows: () => [],
-        fromWebContents: () => null
-      }
-    ),
-    clipboard: { readText: () => '', writeText: noop, readImage: () => ({ isEmpty: () => true }) },
-    dialog: { showMessageBox: async() => ({ response: 0 }), showOpenDialog: async() => ({ canceled: true, filePaths: [] }) },
-    nativeTheme: { ...eventEmitter, shouldUseDarkColors: false, themeSource: 'system' },
-    session: { defaultSession: { webRequest: { onBeforeRequest: noop, onHeadersReceived: noop } } },
-    shell: { openExternal: async() => {}, trashItem: async() => {} },
-    ipcMain: { ...eventEmitter },
-    webContents: { getAllWebContents: () => [], fromId: () => null },
-    Menu: Object.assign(
-      class MockMenu {},
-      { buildFromTemplate: () => ({}), setApplicationMenu: noop, getApplicationMenu: () => null }
-    ),
-    MenuItem: class MockMenuItem {},
-    screen: { ...eventEmitter, getPrimaryDisplay: () => ({ workAreaSize: { width: 1280, height: 800 } }) },
-    protocol: { registerSchemesAsPrivileged: noop, handle: noop },
-    globalShortcut: { register: () => true, unregister: noop, unregisterAll: noop },
-    powerMonitor: { ...eventEmitter },
-    safeStorage: { isEncryptionAvailable: () => false }
-  }
-})
-
-vi.mock('electron-log', () => ({
-  default: {
-    info: () => {},
-    warn: () => {},
-    error: () => {},
-    debug: () => {},
-    verbose: () => {},
-    transports: { file: { level: 'info' }, console: { level: 'info' } }
-  }
-}))
-
-import { resolveLiveTabTargetFromWindows } from '../../../src/main/app/index'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resolveLiveTabTargetFromWindows } from '../../../src/main/app/liveTabTarget'
 
 const tempDirs: string[] = []
 

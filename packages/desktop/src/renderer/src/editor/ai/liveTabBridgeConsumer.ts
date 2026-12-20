@@ -25,6 +25,8 @@ import type { EditorHostPort } from '../EditorHostPort'
 import { AiStreamSlotError, type AiStreamSlotManager } from './aiStreamSlot'
 import type { StagingStore } from './stagingStore'
 
+export const computeLiveTabDocFingerprint = computeDocFingerprint
+
 export const AI_BRIDGE_ACTIVE_TYPING_WINDOW_MS = 1_500
 
 export type LiveTabBridgeMethod =
