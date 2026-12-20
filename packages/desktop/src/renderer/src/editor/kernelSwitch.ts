@@ -37,13 +37,13 @@ const normalizeKernelValue = (
   raw: string | undefined
 ): { kernel: InkivaKernelKind; fallbackUsed: boolean } => {
   if (raw === undefined || raw.trim() === '') {
-    return { kernel: 'muya', fallbackUsed: false }
+    return { kernel: 'inkivaya', fallbackUsed: false }
   }
   const normalized = raw.trim().toLowerCase()
   if (normalized === 'muya' || normalized === 'inkivaya') {
     return { kernel: normalized, fallbackUsed: false }
   }
-  return { kernel: 'muya', fallbackUsed: true }
+  return { kernel: 'inkivaya', fallbackUsed: true }
 }
 
 export const resolveActiveKernel = (override?: string): InkivaKernelKind => {

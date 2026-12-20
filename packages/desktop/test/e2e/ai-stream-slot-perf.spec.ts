@@ -152,7 +152,7 @@ function summarize(samples: readonly number[]): {
 }
 
 test.describe('AI Stream Slot real-Electron frame benchmark (Redline 6)', () => {
-  test.skip(process.env.INKIVA_KERNEL !== 'inkivaya', 'Requires INKIVA_KERNEL=inkivaya')
+  test.skip(process.env.INKIVA_KERNEL === 'muya', 'Not applicable on legacy INKIVA_KERNEL=muya fallback')
 
   test('streams >=300 chunks at >=100 chunks/s for >=3s with zero mid-stream writes and clean finish/abort teardown', async() => {
     test.setTimeout(60_000)

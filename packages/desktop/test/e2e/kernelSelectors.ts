@@ -3,7 +3,7 @@ import type { Locator, Page } from 'playwright'
 export type E2EKernelKind = 'muya' | 'inkivaya'
 
 export const getEnvKernel = (): E2EKernelKind =>
-  process.env.INKIVA_KERNEL === 'inkivaya' ? 'inkivaya' : 'muya'
+  process.env.INKIVA_KERNEL === 'muya' ? 'muya' : 'inkivaya'
 
 export const KERNEL_SELECTORS = {
   editorRoot: '.editor-component',
