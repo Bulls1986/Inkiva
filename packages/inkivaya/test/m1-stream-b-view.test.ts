@@ -995,11 +995,28 @@ describe('M1-Stream B remediation: B1 (EditContext coords & single undo), B2 (mo
       ec.emit('textupdate', { updateRangeStart: 8, updateRangeEnd: 13, text: '中文输入验收', selectionEnd: 14 })
       ec.emit('compositionend', {})
 
-      const modelText = editor.getBlockText(3)?.text
-      const mountedChild = container.childNodes[3] as DomElementLike
+      const modelText = editor.getBlockText(3)?.text ?? ''
+      const findByBlockIndex = (root: DomElementLike, idx: string): DomElementLike | null => {
+        for (let i = 0; i < root.childNodes.length; i++) {
+          const child = root.childNodes[i]
+          if ('replaceData' in child) continue
+          if (child.getAttribute('data-block-index') === idx && child.tagName === 'TR') {
+            return child
+          }
+          const nested = findByBlockIndex(child, idx)
+          if (nested) return nested
+        }
+        return null
+      }
+      const mountedTable = container.childNodes[1] as DomElementLike
+      const mountedRow = findByBlockIndex(container, '3')
       expect(modelText).toContain('中文输入验收')
-      expect(mountedChild.textContent).toBe(modelText)
-      expect(mountedChild.getAttribute('contenteditable')).toBeNull()
+      expect(mountedTable.tagName).toBe('TABLE')
+      expect(mountedTable.getAttribute('contenteditable')).toBeNull()
+      expect(mountedRow).not.toBeNull()
+      expect(mountedRow?.textContent).toContain('中文输入验收')
+      expect(mountedRow?.textContent).toContain('T8-R5')
+      expect(mountedRow?.getAttribute('contenteditable')).toBeNull()
 
       editor.destroy()
     } finally {
