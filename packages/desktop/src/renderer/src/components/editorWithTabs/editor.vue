@@ -4560,9 +4560,7 @@ const handleUndo = () => {
     return
   }
 
-  if (runHostUndo(editorHostPort.value, editor.value)) {
-    return
-  }
+  runHostUndo(editorHostPort.value, editor.value)
 }
 
 const handleRedo = () => {
@@ -4570,9 +4568,7 @@ const handleRedo = () => {
     return
   }
 
-  if (runHostRedo(editorHostPort.value, editor.value)) {
-    return
-  }
+  runHostRedo(editorHostPort.value, editor.value)
 }
 
 const handleRenumberFootnotes = () => {
@@ -4635,9 +4631,7 @@ const handleSelectAll = () => {
     return
   }
 
-  if (runHostSelectAll(editorHostPort.value, editor.value)) {
-    return
-  } else {
+  if (!runHostSelectAll(editorHostPort.value, editor.value)) {
     const activeElement = document.activeElement as HTMLElement | null
     const nodeName = activeElement?.nodeName
     if (nodeName === 'INPUT' || nodeName === 'TEXTAREA') {
