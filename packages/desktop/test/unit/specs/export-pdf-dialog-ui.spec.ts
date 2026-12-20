@@ -256,8 +256,15 @@ describe('UI-04 / UI-05: PdfPreviewSession state transitions for cancel, save fa
     expect(dialogSrc).toMatch(/\$\{id\}:\$\{documentRevisionSnapshots\.currentRevision\(id\)\}/)
     expect(dialogSrc).toContain("pdfPreviewSession.invalidate('document')")
     expect(dialogSrc).toContain('editorStore.currentFile?.id')
-    // Arch-P1-2: onImageDecoded guards documentContentSwitching & !matched
-    expect(editorSrc).toMatch(/onImageDecoded[\s\S]*documentContentSwitching/)
+    // Arch-P1-2: handleEditorImageDecoded guards documentContentSwitching & !matched,
+    // and both Muya and Inkivaya wire onImageDecoded to handleEditorImageDecoded.
+    expect(editorSrc).toMatch(
+      /const\s+handleEditorImageDecoded\s*=\s*\([^)]*\)[^{]*\{\s*if\s*\(\s*documentContentSwitching\s*\)\s*return/
+    )
+    expect(editorSrc).toMatch(
+      /onImageDecoded:\s*\([^)]*\)\s*=>\s*\{\s*handleEditorImageDecoded\(/
+    )
+    expect(editorSrc).toMatch(/onImageDecoded:\s*handleEditorImageDecoded\b/)
     expect(editorSrc).toMatch(/if\s*\(!matched\)\s*return/)
 
     // UI-P1-1: preserve 300px min-height in idle preview (#295 baseline) while lifting it when missing banner shows

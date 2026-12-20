@@ -54,9 +54,12 @@ const expectedHeadingAtViewport = (page: Page): Promise<string> =>
     const blocks = Array.from(document.querySelectorAll<HTMLElement>(selector))
       .map((node) => ({ node, rect: node.getBoundingClientRect() }))
       .sort((left, right) => left.rect.top - right.rect.top)
-    const candidate = blocks.find(({ rect }) =>
-      rect.bottom > viewport.top + 8 && rect.top < viewport.bottom
-    )?.node ?? [...blocks].reverse().find(({ rect }) => rect.bottom <= viewport.top + 8)?.node
+    const hasContent = (node: HTMLElement): boolean => (node.textContent ?? '').trim().length > 0
+    const candidate = blocks.find(({ node, rect }) =>
+      rect.bottom > viewport.top + 8 && rect.top < viewport.bottom && hasContent(node)
+    )?.node ?? [...blocks].reverse().find(({ node, rect }) =>
+      rect.bottom <= viewport.top + 8 && hasContent(node)
+    )?.node
     if (!candidate) return ''
 
     const text = candidate.textContent ?? ''
@@ -298,7 +301,7 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
 
   test('GEO-ASYNC-001: async growth across segment boundaries preserves viewport coverage and outline geometry', async() => {
     let asyncGrowthObserved = false
-    for (const ratio of [0.36, 0.5, 0.64, 0.78]) {
+    for (const ratio of [0.18, 0.36, 0.5, 0.64, 0.78]) {
       await scrollToRatio(page, ratio)
       await assertViewportMaterialized(page)
       await assertOutlineMatchesViewport(page)
@@ -598,9 +601,13 @@ test.describe('@virtualization-core async geometry invalidation closure', () => 
     await expect(page.locator('.editor-component')).toContainText('Geometry race tab B', { timeout: 10000 })
     await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
 
-    await expect(page.locator('.editor-component')).toContainText('Async geometry invalidation regression', {
+    await expect(page.locator('.editor-component')).not.toContainText('Geometry race tab B', {
       timeout: 10000
     })
+    await expect(page.locator('.editor-component')).toContainText(
+      /Async geometry invalidation regression|async section \d+ filler|ASYNC-GROWTH-TARGET-\d+/,
+      { timeout: 10000 }
+    )
     await assertViewportMaterialized(page)
     await assertOutlineMatchesViewport(page)
     await expectNoRendererErrors(app)

@@ -117,4 +117,72 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
       )
     })
   })
+
+  it('renders .mu-diagram-error with clickable .mu-diagram-error-retry on Mermaid failure and recovers on retry', async() => {
+    let shouldFail = true
+    const renderMermaid = vi.fn(async() => {
+      if (shouldFail) throw new Error('Syntax error in Mermaid graph')
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/></svg>'
+    })
+    const onSettled = vi.fn()
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    container.appendChild(makeFencedCodeBlock('mermaid', 'graph TD\nA -->'))
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid,
+      onDiagramSettled: onSettled
+    })
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mu-diagram-error-retry')).not.toBeNull()
+    })
+    const block = container.querySelector('.mu-diagram-block')!
+    expect(block.classList.contains('mu-diagram-error-state')).toBe(true)
+    expect(block.classList.contains('mu-diagram-preview-only')).toBe(false)
+    expect(container.querySelector('.mu-diagram-error-detail')?.textContent).toContain('Syntax error in Mermaid graph')
+
+    shouldFail = false
+    const retryBtn = container.querySelector('.mu-diagram-error-retry') as HTMLButtonElement
+    retryBtn.click()
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+    expect(renderMermaid).toHaveBeenCalledTimes(2)
+    expect(block.classList.contains('mu-diagram-error-state')).toBe(false)
+    expect(block.classList.contains('mu-diagram-preview-only')).toBe(true)
+    expect(container.querySelector('.mu-diagram-error')).toBeNull()
+    expect(onSettled).toHaveBeenCalled()
+  })
+
+  it('renders .mu-diagram-error-retry when Mermaid returns invalid/empty SVG and ignores retry after dispose', async() => {
+    const renderMermaid = vi.fn(async() => '<div>not an svg</div>')
+    const container = document.createElement('div')
+    container.appendChild(makeFencedCodeBlock('mermaid', 'graph TD\nA --> B'))
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid
+    })
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mu-diagram-error-retry')).not.toBeNull()
+    })
+    const retryBtn = container.querySelector('.mu-diagram-error-retry') as HTMLButtonElement
+    const callsBeforeDispose = renderMermaid.mock.calls.length
+    handle.dispose()
+    handle = null
+    retryBtn.click()
+    await Promise.resolve()
+    expect(renderMermaid).toHaveBeenCalledTimes(callsBeforeDispose)
+  })
 })
