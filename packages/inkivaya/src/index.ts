@@ -205,6 +205,12 @@ export {
   type SearchHandle,
   type CapturedSnapshotHandle
 } from './view/editorView'
+export {
+  type TableColumnAlign,
+  type TableCellPosition,
+  type TableCellRange,
+  type TableInfo
+} from './view/tableOps'
 export * from './protocol/aiBridge'
 export * from './protocol/sha256'
 export * from './protocol/outline'

@@ -62,6 +62,17 @@ import {
   type NodeViewProvider
 } from '../plugins/types'
 import {
+  formatTableLines,
+  locateTableCellAtOffset,
+  normalizeRowCells,
+  parseTableCellRanges,
+  parseTableCells,
+  parseTableDelimiterAlignments,
+  type TableCellPosition,
+  type TableColumnAlign,
+  type TableInfo
+} from './tableOps'
+import {
   ImeBridge,
   type DomEventTargetLike,
   type EditContextLike,
@@ -115,6 +126,7 @@ export interface InkivayaEditorOptions {
   readonly autoPairBracket?: boolean
   readonly autoPairQuote?: boolean
   readonly autoPairMarkdownSyntax?: boolean
+  readonly readOnly?: boolean
 }
 
 export interface EditorViewOptions {
@@ -812,45 +824,8 @@ function createAlertIconSvg(kind: CalloutKindSlug, factory: DomFactoryLike): Dom
 interface TableGroupSpan {
   readonly startIndex: number
   readonly endIndex: number
-  readonly alignments: Array<'left' | 'center' | 'right' | null>
+  readonly alignments: Array<TableColumnAlign>
   readonly rows: Array<{ blockIndex: number; blockId: number; cells: string[]; isHeader: boolean }>
-}
-
-function parseTableCells(line: string): string[] {
-  let s = line.trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1)
-  const cells: string[] = []
-  let cur = ''
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '\\' && i + 1 < s.length && s[i + 1] === '|') {
-      cur += '|'
-      i++
-      continue
-    }
-    if (s[i] === '|') {
-      cells.push(cur.trim())
-      cur = ''
-      continue
-    }
-    cur += s[i]
-  }
-  cells.push(cur.trim())
-  return cells
-}
-
-function parseTableDelimiterAlignments(line: string): Array<'left' | 'center' | 'right' | null> | null {
-  const cells = parseTableCells(line)
-  if (cells.length === 0) return null
-  const alignments: Array<'left' | 'center' | 'right' | null> = []
-  for (let i = 0; i < cells.length; i++) {
-    const c = cells[i]
-    if (!/^:?-{1,}:?$/.test(c)) return null
-    const left = c.startsWith(':')
-    const right = c.endsWith(':')
-    alignments.push(left && right ? 'center' : left ? 'left' : right ? 'right' : null)
-  }
-  return alignments
 }
 
 interface ParsedListItem {
@@ -1384,12 +1359,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _autoPairBracket = true
   private _autoPairQuote = true
   private _autoPairMarkdownSyntax = true
+  private _readOnly = false
   private readonly _extensions: ExtensionRegistry
 
   constructor(options?: InkivayaEditorOptions) {
     this._autoCheck = Boolean(options?.autoCheck)
     this._wrapCodeBlocks = Boolean(options?.wrapCodeBlocks)
     this._codeBlockLineNumbers = Boolean(options?.codeBlockLineNumbers)
+    this._readOnly = Boolean(options?.readOnly)
     if (typeof options?.autoPairBracket === 'boolean') {
       this._autoPairBracket = options.autoPairBracket
     }
@@ -1547,6 +1524,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  isReadOnly(): boolean {
+    return this._readOnly
+  }
+
+  setReadOnly(readOnly: boolean): void {
+    this._readOnly = readOnly
+  }
+
   setOptions(options: {
     autoCheck?: boolean
     wrapCodeBlocks?: boolean
@@ -1554,7 +1539,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     autoPairBracket?: boolean
     autoPairQuote?: boolean
     autoPairMarkdownSyntax?: boolean
+    readOnly?: boolean
   }): void {
+    if (typeof options.readOnly === 'boolean') {
+      this._readOnly = options.readOnly
+    }
     if (typeof options.autoCheck === 'boolean') {
       this._autoCheck = options.autoCheck
     }
@@ -2273,6 +2262,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     let calloutToggleEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
     let footnoteBacklinkId: string | null = null
     let codeBodyEl: (Partial<DomElementLike> & { parentElement?: unknown }) | null = null
+    let tableCellPos: TableCellPosition | null = null
     let matchedBlockIndex: number | null = null
     while (target && target !== container) {
       if (!isCheckboxClick && isTaskCheckboxElement(target)) {
@@ -2298,6 +2288,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         ) {
           isCodeBodyClick = true
           codeBodyEl = target
+        }
+      }
+      if (!tableCellPos && typeof target.getAttribute === 'function') {
+        const rowAttr = target.getAttribute('data-table-row')
+        const colAttr = target.getAttribute('data-table-col')
+        if (rowAttr !== null && colAttr !== null) {
+          const r = Number.parseInt(rowAttr, 10)
+          const c = Number.parseInt(colAttr, 10)
+          if (Number.isFinite(r) && Number.isFinite(c) && r >= 0 && c >= 0) {
+            tableCellPos = { row: r, col: c }
+          }
         }
       }
       if (typeof target.getAttribute === 'function') {
@@ -2326,6 +2327,15 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (isCheckboxClick && matchedBlockIndex !== null) {
       this.toggleTaskCheckbox(matchedBlockIndex)
       return
+    }
+
+    if (tableCellPos && matchedBlockIndex !== null) {
+      const span = this.resolveTableSpanContaining(tab, matchedBlockIndex)
+      if (span) {
+        this.focusTableCell(span.startIndex, tableCellPos.row, tableCellPos.col, true)
+        container.focus?.()
+        return
+      }
     }
 
     if (isCodeBodyClick && matchedBlockIndex !== null) {
@@ -2508,6 +2518,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (sel && sel.focus.blockIndex < tab.scanner.index.count) {
         const blkIdx = sel.focus.blockIndex
         const blk = tab.scanner.index.getBlock(blkIdx)
+        if (blk.kind === BlockKind.Table) {
+          return this.handleTableTab(tab, blkIdx, Boolean(ev.shiftKey))
+        }
         if (blk.kind === BlockKind.BlockQuote) {
           const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
           let indentEnd = 0
@@ -2607,6 +2620,28 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
 
+    if (!mod && !ev.altKey && ev.shiftKey && ev.key === 'Enter' && tab) {
+      const sel = tab.selection
+      if (sel && sel.focus.blockIndex < tab.scanner.index.count) {
+        const blkIdx = sel.focus.blockIndex
+        if (tab.scanner.index.getBlock(blkIdx).kind === BlockKind.Table) {
+          if (this._readOnly) return false
+          const span = this.resolveTableSpanContaining(tab, blkIdx)
+          if (span && blkIdx !== span.startIndex + 1) {
+            const startGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
+            const endGlobal = tab.selectionMapper.docPositionToGlobal(sel.anchor)
+            const from = Math.min(startGlobal, endGlobal)
+            const to = Math.max(startGlobal, endGlobal)
+            this.applyGlobalTextEdit(tab, from, to - from, '<br>', {
+              isolate: true,
+              nextCaretGlobalUtf16: from + 4
+            })
+            return true
+          }
+        }
+      }
+    }
+
     if (!mod && !ev.altKey && !ev.shiftKey && tab) {
       if (ev.key === 'Backspace') {
         this.deleteAtSelection('backward')
@@ -2621,6 +2656,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (sel && sel.isCollapsed && sel.focus.blockIndex < tab.scanner.index.count) {
           const blkIdx = sel.focus.blockIndex
           const blk = tab.scanner.index.getBlock(blkIdx)
+          if (blk.kind === BlockKind.Table) {
+            return this.handleTableEnter(tab, blkIdx)
+          }
           if (blk.kind === BlockKind.ListItem) {
             const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
             const parsed = parseListItemLine(lineText)
@@ -3404,6 +3442,310 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return start < blockIndex ? start : -1
   }
 
+  private resolveTableSpanContaining(tab: InternalTabState, blockIndex: number): TableGroupSpan | null {
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return null
+    if (idx.getBlock(blockIndex).kind !== BlockKind.Table) return null
+    const owning = this.findOwningTableGroupStart(tab, blockIndex)
+    return this.resolveTableGroupSpan(tab, owning >= 0 ? owning : blockIndex)
+  }
+
+  private getActiveTableCell(tab: InternalTabState, span: TableGroupSpan): TableCellPosition | null {
+    const sel = tab.selection
+    if (!sel) return null
+    const blkIdx = sel.focus.blockIndex
+    if (blkIdx < span.startIndex || blkIdx > span.endIndex || blkIdx === span.startIndex + 1) {
+      return null
+    }
+    const row = blkIdx === span.startIndex ? 0 : blkIdx - span.startIndex - 1
+    const blk = tab.scanner.index.getBlock(blkIdx)
+    const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    const col = locateTableCellAtOffset(lineText, sel.focus.utf16Offset)
+    return { row, col }
+  }
+
+  private getTableColCount(span: TableGroupSpan): number {
+    let maxCols = Math.max(1, span.alignments.length)
+    for (let r = 0; r < span.rows.length; r++) {
+      if (span.rows[r].cells.length > maxCols) maxCols = span.rows[r].cells.length
+    }
+    return maxCols
+  }
+
+  private replaceTableSpan(
+    tab: InternalTabState,
+    span: TableGroupSpan,
+    rows: readonly (readonly string[])[],
+    alignments: readonly TableColumnAlign[],
+    focusCell?: TableCellPosition
+  ): boolean {
+    const idx = tab.scanner.index
+    const firstBlk = idx.getBlock(span.startIndex)
+    const lastBlk = idx.getBlock(span.endIndex)
+    const lastText = this.readBlockDisplayText(tab, lastBlk.byteStart, lastBlk.byteEnd)
+    const startGlobal = firstBlk.utf16Start
+    const endGlobal = lastBlk.utf16Start + lastText.length
+    const nextText = formatTableLines(rows, alignments)
+    let nextCaretGlobal = startGlobal
+    if (focusCell) {
+      const clampedRow = Math.max(0, Math.min(focusCell.row, rows.length - 1))
+      const lineIdx = clampedRow === 0 ? 0 : clampedRow + 1
+      const lines = nextText.split('\n')
+      let lineStart = startGlobal
+      for (let i = 0; i < lineIdx && i < lines.length; i++) {
+        lineStart += lines[i].length + 1
+      }
+      const line = lines[lineIdx] ?? ''
+      const ranges = parseTableCellRanges(line)
+      const clampedCol = Math.max(0, Math.min(focusCell.col, Math.max(0, ranges.length - 1)))
+      nextCaretGlobal = lineStart + (ranges[clampedCol]?.innerEnd ?? 0)
+    }
+    this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, nextText, {
+      isolate: true,
+      nextCaretGlobalUtf16: nextCaretGlobal
+    })
+    return true
+  }
+
+  private handleTableTab(tab: InternalTabState, blockIndex: number, shift: boolean): boolean {
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const active = this.getActiveTableCell(tab, span)
+    if (!active) return false
+    const colCount = this.getTableColCount(span)
+    const rowCount = span.rows.length
+    if (shift) {
+      if (active.col > 0) {
+        return this.focusTableCell(span.startIndex, active.row, active.col - 1, true)
+      }
+      if (active.row > 0) {
+        return this.focusTableCell(span.startIndex, active.row - 1, colCount - 1, true)
+      }
+      return true
+    }
+    if (active.col + 1 < colCount) {
+      return this.focusTableCell(span.startIndex, active.row, active.col + 1, true)
+    }
+    if (active.row + 1 < rowCount) {
+      return this.focusTableCell(span.startIndex, active.row + 1, 0, true)
+    }
+    // Final cell Tab: atomically append a new row and focus column 0
+    if (this._readOnly) return false
+    const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
+    nextRows.push(new Array<string>(colCount).fill(''))
+    return this.replaceTableSpan(tab, span, nextRows, span.alignments, { row: rowCount, col: 0 })
+  }
+
+  private handleTableEnter(tab: InternalTabState, blockIndex: number): boolean {
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const active = this.getActiveTableCell(tab, span)
+    if (!active) return false
+    const colCount = this.getTableColCount(span)
+    const rowCount = span.rows.length
+    if (active.row + 1 < rowCount) {
+      return this.focusTableCell(span.startIndex, active.row + 1, active.col, true)
+    }
+    if (this._readOnly) return false
+    const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
+    nextRows.push(new Array<string>(colCount).fill(''))
+    return this.replaceTableSpan(tab, span, nextRows, span.alignments, { row: rowCount, col: active.col })
+  }
+
+  getTableInfo(blockIndex: number): TableInfo | null {
+    const tab = this._activeTab
+    if (!tab) return null
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return null
+    const cols = this.getTableColCount(span)
+    const alignments: TableColumnAlign[] = new Array(cols)
+    for (let c = 0; c < cols; c++) {
+      alignments[c] = span.alignments[c] ?? null
+    }
+    return {
+      startIndex: span.startIndex,
+      endIndex: span.endIndex,
+      rows: span.rows.length,
+      cols,
+      alignments,
+      cells: span.rows.map((r) => normalizeRowCells(r.cells, cols)),
+      activeCell: this.getActiveTableCell(tab, span)
+    }
+  }
+
+  focusTableCell(blockIndex: number, row: number, col: number, atEnd = true): boolean {
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    if (row < 0 || row >= span.rows.length) return false
+    const rowEntry = span.rows[row]
+    const blk = tab.scanner.index.getBlock(rowEntry.blockIndex)
+    const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    const ranges = parseTableCellRanges(lineText)
+    if (ranges.length === 0) return false
+    const clampedCol = Math.max(0, Math.min(col, ranges.length - 1))
+    const range = ranges[clampedCol]
+    const offset = atEnd ? range.innerEnd : range.innerStart
+    this.setSelection(makeCollapsedSelection({ blockIndex: rowEntry.blockIndex, utf16Offset: offset }, 'trailing'))
+    return true
+  }
+
+  setTableCellText(blockIndex: number, row: number, col: number, text: string): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const colCount = this.getTableColCount(span)
+    if (row < 0 || row >= span.rows.length || col < 0 || col >= colCount) return false
+    const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
+    nextRows[row][col] = text
+    return this.replaceTableSpan(tab, span, nextRows, span.alignments, { row, col })
+  }
+
+  insertTableRow(blockIndex: number, position: 'above' | 'below', targetRow?: number): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const colCount = this.getTableColCount(span)
+    const active = this.getActiveTableCell(tab, span)
+    const rawRow = targetRow ?? active?.row ?? span.rows.length - 1
+    const clampedRow = Math.max(0, Math.min(rawRow, span.rows.length - 1))
+    const insertIdx = position === 'above' ? clampedRow : clampedRow + 1
+    const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
+    nextRows.splice(insertIdx, 0, new Array<string>(colCount).fill(''))
+    return this.replaceTableSpan(tab, span, nextRows, span.alignments, { row: insertIdx, col: active?.col ?? 0 })
+  }
+
+  deleteTableRow(blockIndex: number, targetRow?: number): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span || span.rows.length <= 1) return false
+    const colCount = this.getTableColCount(span)
+    const active = this.getActiveTableCell(tab, span)
+    const rawRow = targetRow ?? active?.row ?? span.rows.length - 1
+    if (rawRow < 0 || rawRow >= span.rows.length) return false
+    const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
+    nextRows.splice(rawRow, 1)
+    const nextFocusRow = Math.max(0, Math.min(rawRow, nextRows.length - 1))
+    return this.replaceTableSpan(tab, span, nextRows, span.alignments, { row: nextFocusRow, col: active?.col ?? 0 })
+  }
+
+  insertTableColumn(blockIndex: number, position: 'left' | 'right', targetCol?: number): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const colCount = this.getTableColCount(span)
+    const active = this.getActiveTableCell(tab, span)
+    const rawCol = targetCol ?? active?.col ?? colCount - 1
+    const clampedCol = Math.max(0, Math.min(rawCol, colCount - 1))
+    const insertIdx = position === 'left' ? clampedCol : clampedCol + 1
+    const nextRows = span.rows.map((r) => {
+      const norm = normalizeRowCells(r.cells, colCount)
+      norm.splice(insertIdx, 0, '')
+      return norm
+    })
+    const nextAligns: TableColumnAlign[] = new Array(colCount)
+    for (let c = 0; c < colCount; c++) nextAligns[c] = span.alignments[c] ?? null
+    nextAligns.splice(insertIdx, 0, null)
+    return this.replaceTableSpan(tab, span, nextRows, nextAligns, { row: active?.row ?? 0, col: insertIdx })
+  }
+
+  deleteTableColumn(blockIndex: number, targetCol?: number): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const colCount = this.getTableColCount(span)
+    if (colCount <= 1) return false
+    const active = this.getActiveTableCell(tab, span)
+    const rawCol = targetCol ?? active?.col ?? colCount - 1
+    if (rawCol < 0 || rawCol >= colCount) return false
+    const nextRows = span.rows.map((r) => {
+      const norm = normalizeRowCells(r.cells, colCount)
+      norm.splice(rawCol, 1)
+      return norm
+    })
+    const nextAligns: TableColumnAlign[] = new Array(colCount)
+    for (let c = 0; c < colCount; c++) nextAligns[c] = span.alignments[c] ?? null
+    nextAligns.splice(rawCol, 1)
+    const nextFocusCol = Math.max(0, Math.min(rawCol, colCount - 2))
+    return this.replaceTableSpan(tab, span, nextRows, nextAligns, { row: active?.row ?? 0, col: nextFocusCol })
+  }
+
+  setTableColumnAlignment(blockIndex: number, col: number, align: TableColumnAlign): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const colCount = this.getTableColCount(span)
+    if (col < 0 || col >= colCount) return false
+    const nextRows = span.rows.map((r) => normalizeRowCells(r.cells, colCount))
+    const nextAligns: TableColumnAlign[] = new Array(colCount)
+    for (let c = 0; c < colCount; c++) nextAligns[c] = span.alignments[c] ?? null
+    nextAligns[col] = align
+    const active = this.getActiveTableCell(tab, span)
+    return this.replaceTableSpan(tab, span, nextRows, nextAligns, active ?? { row: 0, col })
+  }
+
+  resizeTable(blockIndex: number, targetRows: number, targetCols: number): boolean {
+    if (this._readOnly) return false
+    if (!Number.isInteger(targetRows) || !Number.isInteger(targetCols) || targetRows < 1 || targetCols < 1) {
+      return false
+    }
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const nextRows: string[][] = []
+    for (let r = 0; r < targetRows; r++) {
+      nextRows.push(r < span.rows.length ? normalizeRowCells(span.rows[r].cells, targetCols) : new Array<string>(targetCols).fill(''))
+    }
+    const nextAligns: TableColumnAlign[] = new Array(targetCols)
+    for (let c = 0; c < targetCols; c++) {
+      nextAligns[c] = span.alignments[c] ?? null
+    }
+    const active = this.getActiveTableCell(tab, span)
+    const focusCell = active
+      ? { row: Math.min(active.row, targetRows - 1), col: Math.min(active.col, targetCols - 1) }
+      : { row: 0, col: 0 }
+    return this.replaceTableSpan(tab, span, nextRows, nextAligns, focusCell)
+  }
+
+  deleteTable(blockIndex: number): boolean {
+    if (this._readOnly) return false
+    const tab = this._activeTab
+    if (!tab) return false
+    const span = this.resolveTableSpanContaining(tab, blockIndex)
+    if (!span) return false
+    const idx = tab.scanner.index
+    const firstBlk = idx.getBlock(span.startIndex)
+    const lastBlk = idx.getBlock(span.endIndex)
+    const lastText = this.readBlockDisplayText(tab, lastBlk.byteStart, lastBlk.byteEnd)
+    let startGlobal = firstBlk.utf16Start
+    let endGlobal = lastBlk.utf16Start + lastText.length
+    const totalUtf16 = tab.tree.utf16Length
+    if (endGlobal < totalUtf16) {
+      endGlobal += 1
+    } else if (startGlobal > 0) {
+      startGlobal -= 1
+    }
+    this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, '', {
+      isolate: true,
+      nextCaretGlobalUtf16: Math.max(0, startGlobal)
+    })
+    return true
+  }
+
   private buildTableGroupElement(
     slot: DomBlockSlot,
     span: TableGroupSpan,
@@ -3411,6 +3753,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   ): DomElementLike {
     const table = factory.createElement('table')
     table.setAttribute('class', 'mu-table')
+    table.setAttribute('style', 'display:block;max-width:100%;overflow-x:auto')
     table.setAttribute('data-block-id', String(span.rows[0].blockId))
     table.setAttribute('data-block-index', String(span.startIndex))
     table.setAttribute('data-block-kind', 'table')
@@ -3425,9 +3768,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       for (let c = 0; c < colCount; c++) {
         const td = factory.createElement('td')
         td.setAttribute('class', 'mu-table-cell')
+        td.setAttribute('data-table-row', String(r))
+        td.setAttribute('data-table-col', String(c))
         const align = span.alignments[c] ?? null
         if (align) td.setAttribute('data-align', align)
-        this.appendInlineOrPlainText(td, slot, row.cells[c] ?? '', factory)
+        const contentSpan = factory.createElement('span')
+        contentSpan.setAttribute('class', 'mu-table-cell-content')
+        contentSpan.setAttribute('data-table-row', String(r))
+        contentSpan.setAttribute('data-table-col', String(c))
+        const cellText = row.cells[c] ?? ''
+        if (cellText.includes('<br') || cellText.includes('<BR')) {
+          const parts = cellText.split(/<br\s*\/?>/i)
+          for (let p = 0; p < parts.length; p++) {
+            if (p > 0) contentSpan.appendChild(factory.createElement('br'))
+            if (parts[p].length > 0) {
+              this.appendInlineOrPlainText(contentSpan, slot, parts[p], factory)
+            }
+          }
+        } else {
+          this.appendInlineOrPlainText(contentSpan, slot, cellText, factory)
+        }
+        td.appendChild(contentSpan)
         tr.appendChild(td)
       }
       table.appendChild(tr)
