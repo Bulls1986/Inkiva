@@ -1,7 +1,7 @@
 import { PieceBTree } from '../core/buffer/pieceTree'
 import { sharedTextDecoder, sharedTextEncoder } from '../core/buffer/utf8'
 import { TransactionHistory } from '../core/history/transaction'
-import { BlockKind, type BlockIndexTree } from '../core/index/blockTree'
+import { BlockFlag, BlockKind, type BlockIndexTree } from '../core/index/blockTree'
 import {
   OutlineIndex,
   type ActiveOutlineHeading
@@ -109,6 +109,7 @@ export interface TailSchedulerDriver {
 
 export interface InkivayaEditorOptions {
   readonly tailScheduler?: TailSchedulerDriver
+  readonly autoCheck?: boolean
 }
 
 export interface EditorViewOptions {
@@ -421,6 +422,181 @@ function tagForInlineToken(kind: TokenKind): string | null {
   }
 }
 
+interface ParsedTaskMarker {
+  readonly checkCharIndex: number
+  readonly labelStart: number
+  readonly checked: boolean
+  readonly indent: number
+}
+
+function parseTaskListMarker(text: string): ParsedTaskMarker | null {
+  let i = 0
+  let indent = 0
+  while (i < text.length) {
+    const ch = text.charCodeAt(i)
+    if (ch === 0x20) {
+      indent += 1
+      i += 1
+    } else if (ch === 0x09) {
+      indent += 4 - (indent % 4)
+      i += 1
+    } else {
+      break
+    }
+  }
+  if (i + 5 > text.length) return null
+  const bullet = text.charCodeAt(i)
+  if (bullet !== 0x2d && bullet !== 0x2a && bullet !== 0x2b) return null
+  i += 1
+  if (i >= text.length || (text.charCodeAt(i) !== 0x20 && text.charCodeAt(i) !== 0x09)) return null
+  while (i < text.length && (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09)) i += 1
+  if (i + 2 >= text.length) return null
+  if (text.charCodeAt(i) !== 0x5b || text.charCodeAt(i + 2) !== 0x5d) return null
+  const stateCh = text.charCodeAt(i + 1)
+  if (stateCh !== 0x20 && stateCh !== 0x78 && stateCh !== 0x58) return null
+  let labelStart = i + 3
+  if (
+    labelStart < text.length &&
+    (text.charCodeAt(labelStart) === 0x20 || text.charCodeAt(labelStart) === 0x09)
+  ) {
+    labelStart += 1
+  }
+  return {
+    checkCharIndex: i + 1,
+    labelStart,
+    checked: stateCh === 0x78 || stateCh === 0x58,
+    indent
+  }
+}
+
+function isTaskCheckboxElement(el: Partial<DomElementLike>): boolean {
+  if (el.getAttribute?.('data-task-checkbox') === 'true') return true
+  return (
+    typeof el.tagName === 'string' &&
+    el.tagName.toUpperCase() === 'INPUT' &&
+    el.getAttribute?.('type') === 'checkbox'
+  )
+}
+
+function updateClassToken(el: DomElementLike, token: string, present: boolean): void {
+  const raw = el.getAttribute('class') ?? ''
+  const parts = raw ? raw.split(/\s+/).filter(Boolean) : []
+  const idx = parts.indexOf(token)
+  if (present) {
+    if (idx !== -1) return
+    parts.push(token)
+    el.setAttribute('class', parts.join(' '))
+    return
+  }
+  if (idx === -1) return
+  parts.splice(idx, 1)
+  if (parts.length === 0) el.removeAttribute('class')
+  else el.setAttribute('class', parts.join(' '))
+}
+
+function resolveDomPointToDocPosition(
+  container: DomElementLike,
+  node: unknown,
+  offset: number
+): DocPosition | null {
+  if (!node || typeof node !== 'object') return null
+  // Walk up to find enclosing mounted [data-block-index] and confirm containment in container
+  let cur: (Partial<DomElementLike> & { parentElement?: unknown; parentNode?: unknown }) | null =
+    node as Partial<DomElementLike> & { parentElement?: unknown; parentNode?: unknown }
+  let blockEl: DomElementLike | null = null
+  let insideContainer = false
+  while (cur) {
+    if (cur === container) {
+      insideContainer = true
+      break
+    }
+    if (!blockEl && typeof cur.getAttribute === 'function') {
+      const attr = cur.getAttribute('data-block-index')
+      if (attr !== null) {
+        blockEl = cur as DomElementLike
+      }
+    }
+    cur = (cur.parentElement ?? cur.parentNode ?? null) as
+      | (Partial<DomElementLike> & { parentElement?: unknown; parentNode?: unknown })
+      | null
+  }
+  if (!insideContainer || !blockEl) return null
+  const idxAttr = blockEl.getAttribute('data-block-index')
+  if (idxAttr === null) return null
+  const blockIndex = Number.parseInt(idxAttr, 10)
+  if (!Number.isInteger(blockIndex) || blockIndex < 0) return null
+
+  let utf16Offset = 0
+  let found = false
+  const walk = (el: DomElementLike): void => {
+    if (found) return
+    if (el === node) {
+      const count = Math.max(0, Math.min(offset, el.childNodes.length))
+      for (let i = 0; i < count; i++) {
+        const ch = el.childNodes[i]
+        if ('replaceData' in ch) utf16Offset += ch.length
+        else utf16Offset += ch.textContent?.length ?? 0
+      }
+      found = true
+      return
+    }
+    const children = el.childNodes
+    for (let i = 0; i < children.length; i++) {
+      if (found) return
+      const child = children[i]
+      if (child === node) {
+        if ('replaceData' in child) {
+          utf16Offset += Math.max(0, Math.min(offset, child.length))
+          found = true
+        } else {
+          walk(child)
+        }
+        return
+      }
+      if ('replaceData' in child) {
+        utf16Offset += child.length
+      } else {
+        walk(child)
+      }
+    }
+  }
+  walk(blockEl)
+  if (!found) return null
+  return { blockIndex, utf16Offset }
+}
+
+function findDomBoundaryInElement(
+  rootEl: DomElementLike,
+  utf16Offset: number
+): { node: DomTextLike | DomElementLike; offset: number } {
+  let remaining = Math.max(0, utf16Offset)
+  let lastText: DomTextLike | null = null
+  const walk = (node: DomElementLike): { node: DomTextLike; offset: number } | null => {
+    const children = node.childNodes
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]
+      if ('replaceData' in child) {
+        lastText = child
+        if (remaining <= child.length) {
+          return { node: child, offset: remaining }
+        }
+        remaining -= child.length
+      } else {
+        const hit = walk(child)
+        if (hit) return hit
+      }
+    }
+    return null
+  }
+  const found = walk(rootEl)
+  if (found) return found
+  if (lastText) {
+    const t: DomTextLike = lastText
+    return { node: t, offset: t.length }
+  }
+  return { node: rootEl, offset: 0 }
+}
+
 function isProseBlockForInline(kind: BlockKind): boolean {
   return (
     kind === BlockKind.Paragraph ||
@@ -539,6 +715,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _imeBridge: ImeBridge | null = null
   private _containerListeners: Array<[string, (ev: unknown) => void, AddEventListenerOptions?]> = []
   private _listenerTarget: DomEventTargetLike | null = null
+  private _selectionChangeTarget: DomEventTargetLike | null = null
+  private _selectionChangeHandler: ((ev: unknown) => void) | null = null
+  private _syncingDomSelection = false
   private _ownedEditContext: EditContextLike | null = null
   private _editContextContainer: (DomElementLike & { editContext?: EditContextLike | null }) | null = null
   private _highlightLayer: VirtualHighlightLayer = createVirtualHighlightLayer(null)
@@ -565,9 +744,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _outlineListeners = new Set<(entries: readonly TocEntry[]) => void>()
   private _deferredReflowPending = false
   private _lastUserInputAt = 0
+  private _autoCheck = false
   private readonly _extensions: ExtensionRegistry
 
   constructor(options?: InkivayaEditorOptions) {
+    this._autoCheck = Boolean(options?.autoCheck)
     this._tailScheduler = new IdleTailScheduler(options?.tailScheduler)
     this._extensions = new ExtensionRegistry({
       onNodeViewAdded: (provider) => {
@@ -713,6 +894,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._outlineListeners.add(listener)
     return () => {
       this._outlineListeners.delete(listener)
+    }
+  }
+
+  setOptions(options: { autoCheck?: boolean }): void {
+    if (typeof options.autoCheck === 'boolean') {
+      this._autoCheck = options.autoCheck
     }
   }
 
@@ -897,6 +1084,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._imeBridge.attachDomEvents(container)
       }
     }
+
+    const gDoc = (globalThis as { document?: unknown }).document
+    if (isDomEventTarget(gDoc)) {
+      const onSelectionChange = (): void => {
+        this.handleDomSelectionChange()
+      }
+      gDoc.addEventListener('selectionchange', onSelectionChange)
+      this._selectionChangeTarget = gDoc
+      this._selectionChangeHandler = onSelectionChange
+    }
   }
 
   getHighlightLayer(): VirtualHighlightLayer {
@@ -1030,6 +1227,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       this.updateActiveRevealForSelection(range.focus.blockIndex, s, e)
       this.emitSelectionChange(tab, range)
       this.syncEditContextFromSelection(tab, range)
+      if (!this._imeBridge?.isComposing) {
+        this.syncDomSelection(tab, range)
+      }
     }
     this.syncHighlightLayer()
   }
@@ -1052,8 +1252,174 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     tab.selection = range
     this.emitSelectionChange(tab, range)
+    this.syncDomSelection(tab, range)
     this.syncHighlightLayer()
     return range
+  }
+
+  private syncDomSelection(tab: InternalTabState, range: DocSelectionRange | null): void {
+    const g = globalThis as {
+      document?: {
+        createRange?: () => {
+          setStart(node: unknown, offset: number): void
+          setEnd(node: unknown, offset: number): void
+          collapse(toStart?: boolean): void
+        }
+        getSelection?: () => {
+          removeAllRanges(): void
+          addRange(r: unknown): void
+        } | null
+      }
+      getSelection?: () => {
+        removeAllRanges(): void
+        addRange(r: unknown): void
+      } | null
+    }
+    const doc = g.document
+    const domSel =
+      typeof g.getSelection === 'function'
+        ? g.getSelection()
+        : typeof doc?.getSelection === 'function'
+          ? doc.getSelection()
+          : null
+    if (!doc || typeof doc.createRange !== 'function' || !domSel) return
+    if (
+      typeof domSel.removeAllRanges !== 'function' ||
+      typeof domSel.addRange !== 'function'
+    ) {
+      return
+    }
+    if (!range) {
+      try {
+        domSel.removeAllRanges()
+      } catch {
+        // Ignore incomplete DOM Selection implementations
+      }
+      return
+    }
+    const forward = compareDocPositions(range.anchor, range.focus) <= 0
+    const startPos = forward ? range.anchor : range.focus
+    const endPos = forward ? range.focus : range.anchor
+
+    let startEntry = this._mountedByIndex.get(startPos.blockIndex)
+    let startOffset = startPos.utf16Offset
+    if (!startEntry && this._mountedByIndex.size > 0) {
+      let minIdx = Infinity
+      for (const idx of this._mountedByIndex.keys()) {
+        if (idx < minIdx) minIdx = idx
+      }
+      startEntry = this._mountedByIndex.get(minIdx)
+      startOffset = 0
+    }
+    let endEntry = this._mountedByIndex.get(endPos.blockIndex)
+    let endOffset = endPos.utf16Offset
+    if (!endEntry && this._mountedByIndex.size > 0) {
+      let maxIdx = -1
+      for (const idx of this._mountedByIndex.keys()) {
+        if (idx > maxIdx) maxIdx = idx
+      }
+      endEntry = this._mountedByIndex.get(maxIdx)
+      endOffset = endEntry?.text.length ?? 0
+    }
+    if (!startEntry || !endEntry) return
+
+    const startBound = findDomBoundaryInElement(startEntry.slot.rootEl, startOffset)
+    const endBound = findDomBoundaryInElement(endEntry.slot.rootEl, endOffset)
+    this._syncingDomSelection = true
+    try {
+      const domRange = doc.createRange()
+      domRange.setStart(startBound.node, startBound.offset)
+      if (range.isCollapsed) {
+        domRange.collapse(true)
+      } else {
+        domRange.setEnd(endBound.node, endBound.offset)
+      }
+      domSel.removeAllRanges()
+      domSel.addRange(domRange)
+    } catch {
+      // Ignore incomplete Range/Selection implementations
+    } finally {
+      this._syncingDomSelection = false
+    }
+  }
+
+  private handleDomSelectionChange(): void {
+    if (this._syncingDomSelection || this._imeBridge?.isComposing) return
+    const tab = this._activeTab
+    const container = this._container
+    if (!tab || !container) return
+    const g = globalThis as {
+      document?: {
+        getSelection?: () => {
+          rangeCount?: number
+          anchorNode?: unknown
+          anchorOffset?: number
+          focusNode?: unknown
+          focusOffset?: number
+        } | null
+      }
+      getSelection?: () => {
+        rangeCount?: number
+        anchorNode?: unknown
+        anchorOffset?: number
+        focusNode?: unknown
+        focusOffset?: number
+      } | null
+    }
+    const domSel =
+      typeof g.getSelection === 'function'
+        ? g.getSelection()
+        : typeof g.document?.getSelection === 'function'
+          ? g.document.getSelection()
+          : null
+    if (!domSel || (domSel.rangeCount ?? 0) === 0 || !domSel.anchorNode || !domSel.focusNode) {
+      return
+    }
+    const anchor = resolveDomPointToDocPosition(
+      container,
+      domSel.anchorNode,
+      domSel.anchorOffset ?? 0
+    )
+    const focus = resolveDomPointToDocPosition(
+      container,
+      domSel.focusNode,
+      domSel.focusOffset ?? 0
+    )
+    if (!anchor || !focus) return
+    const idx = tab.scanner.index
+    if (anchor.blockIndex >= idx.count || focus.blockIndex >= idx.count) return
+    const anchorBlk = idx.getBlock(anchor.blockIndex)
+    const focusBlk = idx.getBlock(focus.blockIndex)
+    const clampedAnchor: DocPosition = {
+      blockIndex: anchor.blockIndex,
+      utf16Offset: Math.max(0, Math.min(anchor.utf16Offset, anchorBlk.utf16End - anchorBlk.utf16Start))
+    }
+    const clampedFocus: DocPosition = {
+      blockIndex: focus.blockIndex,
+      utf16Offset: Math.max(0, Math.min(focus.utf16Offset, focusBlk.utf16End - focusBlk.utf16Start))
+    }
+    const prev = tab.selection
+    if (
+      prev &&
+      prev.anchor.blockIndex === clampedAnchor.blockIndex &&
+      prev.anchor.utf16Offset === clampedAnchor.utf16Offset &&
+      prev.focus.blockIndex === clampedFocus.blockIndex &&
+      prev.focus.utf16Offset === clampedFocus.utf16Offset
+    ) {
+      return
+    }
+    const nextRange: DocSelectionRange = {
+      anchor: clampedAnchor,
+      focus: clampedFocus,
+      isCollapsed:
+        clampedAnchor.blockIndex === clampedFocus.blockIndex &&
+        clampedAnchor.utf16Offset === clampedFocus.utf16Offset,
+      affinity: 'trailing'
+    }
+    tab.selection = nextRange
+    this.emitSelectionChange(tab, nextRange)
+    this.syncEditContextFromSelection(tab, nextRange)
+    this.syncHighlightLayer()
   }
 
   getSelectedText(): string {
@@ -1198,8 +1564,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       | (Partial<DomElementLike> & { parentElement?: unknown })
       | null
       | undefined
+    let isCheckboxClick = false
     let matchedBlockIndex: number | null = null
     while (target && target !== container) {
+      if (!isCheckboxClick && isTaskCheckboxElement(target)) {
+        isCheckboxClick = true
+      }
       if (typeof target.getAttribute === 'function') {
         const attr = target.getAttribute('data-block-index')
         if (attr !== null) {
@@ -1211,6 +1581,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
       }
       target = (target.parentElement as (Partial<DomElementLike> & { parentElement?: unknown }) | null) ?? null
+    }
+
+    if (isCheckboxClick && matchedBlockIndex !== null) {
+      this.toggleTaskCheckbox(matchedBlockIndex)
+      return
     }
 
     let blockIndex: number
@@ -1515,11 +1890,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     this._activeTab = nextState
     this.renderViewport()
+    if (this._container && 'scrollTop' in this._container) {
+      const scrollEl = this._container as DomElementLike & { scrollTop?: number }
+      if (typeof scrollEl.scrollTop === 'number') {
+        scrollEl.scrollTop = nextState.scrollTop
+      }
+    }
     if (this._outlineListeners.size > 0) {
       this.notifyOutlineAfterRescan(nextState)
     }
     if (nextState.selection) {
       this.syncEditContextFromSelection(nextState, nextState.selection)
+      if (typeof source !== 'string') {
+        this.syncDomSelection(nextState, nextState.selection)
+      }
     }
     this.startTailScanIfNeeded(nextState)
   }
@@ -1626,6 +2010,132 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
   }
 
+  toggleTaskCheckbox(blockIndex: number, explicitChecked?: boolean): boolean {
+    const tab = this._activeTab
+    if (!tab) return false
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return false
+    const targetBlk = idx.getBlock(blockIndex)
+    if (targetBlk.kind !== BlockKind.ListItem || (targetBlk.flags & BlockFlag.TaskList) === 0) {
+      return false
+    }
+    const targetText = this.readBlockDisplayText(tab, targetBlk.byteStart, targetBlk.byteEnd)
+    const targetMarker = parseTaskListMarker(targetText)
+    if (!targetMarker) return false
+    const nextChecked = explicitChecked ?? !targetMarker.checked
+
+    const pending = new Map<number, { byteOffset: number; checked: boolean }>()
+    const recordToggle = (bi: number, text: string, marker: ParsedTaskMarker, checked: boolean): void => {
+      const b = idx.getBlock(bi)
+      const prefixBytes = sharedTextEncoder.encode(text.slice(0, marker.checkCharIndex)).byteLength
+      pending.set(bi, { byteOffset: b.byteStart + prefixBytes, checked })
+    }
+
+    if (targetMarker.checked !== nextChecked) {
+      recordToggle(blockIndex, targetText, targetMarker, nextChecked)
+    }
+
+    if (this._autoCheck) {
+      // 1. Cascade to descendant task items (skipping blank lines)
+      for (let i = blockIndex + 1; i < idx.count; i++) {
+        const blk = idx.getBlock(i)
+        if (blk.kind === BlockKind.Blank) continue
+        if (blk.kind !== BlockKind.ListItem) break
+        if (blk.indent <= targetMarker.indent) break
+        if ((blk.flags & BlockFlag.TaskList) === 0) continue
+        const txt = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        const m = parseTaskListMarker(txt)
+        if (m && m.checked !== nextChecked) {
+          recordToggle(i, txt, m, nextChecked)
+        }
+      }
+
+      // 2. Re-derive ancestor task items bottom-up
+      let childIndent = targetMarker.indent
+      for (let i = blockIndex - 1; i >= 0; i--) {
+        const blk = idx.getBlock(i)
+        if (blk.kind === BlockKind.Blank) continue
+        if (blk.kind !== BlockKind.ListItem) break
+        if (blk.indent >= childIndent) continue
+        if ((blk.flags & BlockFlag.TaskList) === 0) {
+          childIndent = blk.indent
+          continue
+        }
+        const ancTxt = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        const ancMarker = parseTaskListMarker(ancTxt)
+        if (!ancMarker) {
+          childIndent = blk.indent
+          continue
+        }
+        let hasDescendant = false
+        let allChecked = true
+        for (let j = i + 1; j < idx.count; j++) {
+          const dBlk = idx.getBlock(j)
+          if (dBlk.kind === BlockKind.Blank) continue
+          if (dBlk.kind !== BlockKind.ListItem) break
+          if (dBlk.indent <= ancMarker.indent) break
+          if ((dBlk.flags & BlockFlag.TaskList) === 0) continue
+          hasDescendant = true
+          const override = pending.get(j)
+          const checkedState = override
+            ? override.checked
+            : (dBlk.flags & BlockFlag.TaskChecked) !== 0
+          if (!checkedState) {
+            allChecked = false
+            break
+          }
+        }
+        if (hasDescendant) {
+          if (ancMarker.checked !== allChecked) {
+            recordToggle(i, ancTxt, ancMarker, allChecked)
+          } else {
+            pending.delete(i)
+          }
+        }
+        childIndent = ancMarker.indent
+      }
+    }
+
+    if (pending.size === 0) return false
+    const checkByte = sharedTextEncoder.encode('x')
+    const uncheckByte = sharedTextEncoder.encode(' ')
+    const patches = Array.from(pending.values()).map((entry) => ({
+      byteOffset: entry.byteOffset,
+      deleteLength: 1,
+      insertBytes: entry.checked ? checkByte : uncheckByte
+    }))
+
+    const savedScrollTop = tab.scrollTop
+    this.invalidateActiveTokenCache(tab)
+    const txRes = tab.history.apply(tab.tree, patches, { isolate: true })
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
+    if (patches.length === 1 && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const updatedBlk = tab.scanner.index.getBlock(blockIndex)
+      tab.blockVersions.set(updatedBlk.id, (tab.blockVersions.get(updatedBlk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(blockIndex)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    tab.scrollTop = savedScrollTop
+    if (this._container && 'scrollTop' in this._container) {
+      const scrollEl = this._container as DomElementLike & { scrollTop?: number }
+      if (typeof scrollEl.scrollTop === 'number' && scrollEl.scrollTop !== savedScrollTop) {
+        scrollEl.scrollTop = savedScrollTop
+      }
+    }
+    this._lastUserInputAt = Date.now()
+    this.syncHighlightLayer()
+    this.emitContentChange(tab.tree.version, [
+      txRes.affectedRange.byteOffset,
+      txRes.affectedRange.byteOffset + txRes.affectedRange.newLength
+    ])
+    return true
+  }
+
   /**
    * Single-block in-place edit fast path. Never tears down or rebuilds the viewport.
    */
@@ -1641,20 +2151,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const blk = idx.getBlock(blockIndex)
     if (entry.blockId !== blk.id) return false
 
-    this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex)
+    this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex, blk.flags, blk.indent)
     const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
     if (entry.nodeView) {
       const updated = entry.nodeView.update({ blockIndex, rawText: nextText })
       if (!updated) {
         this.unmountEntryNodeView(entry)
-        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
+        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, nextText)
       }
       entry.text = nextText
       entry.version = tab.blockVersions.get(blk.id) ?? 0
       entry.scanEpoch = tab.scanEpoch
       return true
     }
-    this.renderBlockTextContent(entry.slot, blk.kind, entry.text, nextText, factory)
+    this.renderBlockTextContent(entry.slot, blk.kind, blk.flags, entry.text, nextText, factory)
     entry.text = nextText
     entry.version = tab.blockVersions.get(blk.id) ?? 0
     entry.scanEpoch = tab.scanEpoch
@@ -1896,6 +2406,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   }
 
   private detachContainerBindings(): void {
+    if (this._selectionChangeTarget && this._selectionChangeHandler) {
+      this._selectionChangeTarget.removeEventListener('selectionchange', this._selectionChangeHandler)
+    }
+    this._selectionChangeTarget = null
+    this._selectionChangeHandler = null
     if (this._listenerTarget) {
       for (let i = 0; i < this._containerListeners.length; i++) {
         const [type, handler, options] = this._containerListeners[i]
@@ -2528,7 +3043,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     kind: BlockKind,
     level: number,
     blockId: number,
-    blockIndex: number
+    blockIndex: number,
+    flags: BlockFlag = BlockFlag.None,
+    indent = 0
   ): void {
     slot.boundBlockId = blockId
     slot.rootEl.setAttribute('data-block-id', String(blockId))
@@ -2541,6 +3058,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     } else {
       slot.rootEl.removeAttribute('data-heading-level')
       slot.rootEl.removeAttribute('aria-level')
+    }
+    const isTaskItem = kind === BlockKind.ListItem && (flags & BlockFlag.TaskList) !== 0
+    if (isTaskItem) {
+      updateClassToken(slot.rootEl, 'mu-task-list-item', true)
+      slot.rootEl.setAttribute('data-task-checked', (flags & BlockFlag.TaskChecked) !== 0 ? 'true' : 'false')
+      slot.rootEl.setAttribute('data-task-indent', String(indent))
+    } else if (slot.rootEl.getAttribute('data-task-checked') !== null) {
+      updateClassToken(slot.rootEl, 'mu-task-list-item', false)
+      slot.rootEl.removeAttribute('data-task-checked')
+      slot.rootEl.removeAttribute('data-task-indent')
     }
     if (this._extensions.blockExtensionCount > 0) {
       this._extensions.decorateBlockElement(slot.rootEl, blockIndex, kind)
@@ -2628,6 +3155,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     blockIndex: number,
     blockId: number,
     blockKind: BlockKind,
+    blockFlags: BlockFlag,
     text: string
   ): void {
     const mounted = this.tryMountNodeView(factory, blockIndex, blockId, blockKind, text)
@@ -2645,16 +3173,129 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       first && 'replaceData' in first && entry.slot.rootEl.childNodes.length === 1
         ? (first as DomTextLike).data
         : (entry.slot.rootEl.textContent ?? '')
-    this.renderBlockTextContent(entry.slot, blockKind, prevText, text, factory)
+    this.renderBlockTextContent(entry.slot, blockKind, blockFlags, prevText, text, factory)
+  }
+
+  private renderTaskListItemContent(
+    slot: DomBlockSlot,
+    marker: ParsedTaskMarker,
+    text: string,
+    factory: DomFactoryLike
+  ): void {
+    const root = slot.rootEl
+    let checkbox: DomElementLike | null = null
+    if (root.firstChild && 'tagName' in root.firstChild && isTaskCheckboxElement(root.firstChild)) {
+      checkbox = root.firstChild
+    }
+    while (root.firstChild) {
+      const child = root.firstChild
+      root.removeChild(child)
+      if ('replaceData' in child) {
+        slot.textNodes.push(child)
+      }
+    }
+    if (!checkbox) {
+      checkbox = factory.createElement('input')
+      checkbox.setAttribute('type', 'checkbox')
+      checkbox.setAttribute('data-task-checkbox', 'true')
+    }
+    checkbox.setAttribute(
+      'class',
+      marker.checked ? 'mu-task-list-checkbox mu-checkbox-checked' : 'mu-task-list-checkbox'
+    )
+    if (marker.checked) {
+      checkbox.setAttribute('checked', '')
+    } else {
+      checkbox.removeAttribute('checked')
+    }
+    ;(checkbox as DomElementLike & { checked?: boolean }).checked = marker.checked
+    root.appendChild(checkbox)
+
+    const label = text.slice(marker.labelStart)
+    const labelSpan = factory.createElement('span')
+    labelSpan.setAttribute('class', 'mu-task-list-text')
+    this.appendInlineOrPlainText(labelSpan, slot, label, factory)
+    root.appendChild(labelSpan)
+  }
+
+  private appendInlineOrPlainText(
+    target: DomElementLike,
+    slot: DomBlockSlot,
+    text: string,
+    factory: DomFactoryLike
+  ): void {
+    if (!hasInlineFormatTrigger(text)) {
+      const tn = slot.textNodes.pop()
+      if (tn) {
+        tn.replaceData(0, tn.length, text)
+        target.appendChild(tn)
+      } else {
+        target.appendChild(factory.createTextNode(text))
+      }
+      return
+    }
+    const buf = this._inlineRenderBuf
+    scanInlineTokens(text, buf)
+    let hasSemanticTag = false
+    for (let i = 0; i < buf.count; i++) {
+      if (tagForInlineToken(unpackTokenKind(buf.data[i * TOKEN_STRIDE])) !== null) {
+        hasSemanticTag = true
+        break
+      }
+    }
+    if (!hasSemanticTag) {
+      const tn = slot.textNodes.pop()
+      if (tn) {
+        tn.replaceData(0, tn.length, text)
+        target.appendChild(tn)
+      } else {
+        target.appendChild(factory.createTextNode(text))
+      }
+      return
+    }
+    for (let i = 0; i < buf.count; i++) {
+      const off = i * TOKEN_STRIDE
+      const kind = unpackTokenKind(buf.data[off])
+      const slice = text.slice(buf.data[off + 1], buf.data[off + 2])
+      if (!slice) continue
+      const tag = tagForInlineToken(kind)
+      if (!tag) {
+        const tn = slot.textNodes.pop()
+        if (tn) {
+          tn.replaceData(0, tn.length, slice)
+          target.appendChild(tn)
+        } else {
+          target.appendChild(factory.createTextNode(slice))
+        }
+      } else {
+        const el = factory.createElement(tag)
+        const tn = slot.textNodes.pop()
+        if (tn) {
+          tn.replaceData(0, tn.length, slice)
+          el.appendChild(tn)
+        } else {
+          el.appendChild(factory.createTextNode(slice))
+        }
+        target.appendChild(el)
+      }
+    }
   }
 
   private renderBlockTextContent(
     slot: DomBlockSlot,
     blockKind: BlockKind,
+    blockFlags: BlockFlag,
     prevText: string,
     nextText: string,
     factory: DomFactoryLike
   ): void {
+    if (blockKind === BlockKind.ListItem && (blockFlags & BlockFlag.TaskList) !== 0) {
+      const marker = parseTaskListMarker(nextText)
+      if (marker) {
+        this.renderTaskListItemContent(slot, marker, nextText, factory)
+        return
+      }
+    }
     if (!isProseBlockForInline(blockKind) || !hasInlineFormatTrigger(nextText)) {
       patchPlainTextInPlace(slot, prevText, nextText, factory)
       return
@@ -2727,7 +3368,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (entry.nodeView) {
         this.unmountEntryNodeView(entry)
       }
-      this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
+      this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, nextText)
       entry.text = nextText
     }
   }
@@ -2744,7 +3385,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (tab && factory && idx && blockIndex >= 0 && blockIndex < idx.count) {
         const blk = idx.getBlock(blockIndex)
         const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
-        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, nextText)
+        this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, nextText)
         entry.text = nextText
       }
     }
@@ -2757,7 +3398,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
       const blk = idx.getBlock(blockIndex)
-      this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex)
+      this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex, blk.flags, blk.indent)
     }
   }
 
@@ -2863,6 +3504,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       slot.rootEl.removeAttribute('data-heading-level')
       slot.rootEl.removeAttribute('aria-level')
     }
+    const isTaskItem = blk.kind === BlockKind.ListItem && (blk.flags & BlockFlag.TaskList) !== 0
+    if (isTaskItem) {
+      updateClassToken(slot.rootEl, 'mu-task-list-item', true)
+      slot.rootEl.setAttribute('data-task-checked', (blk.flags & BlockFlag.TaskChecked) !== 0 ? 'true' : 'false')
+      slot.rootEl.setAttribute('data-task-indent', String(blk.indent))
+    } else if (slot.rootEl.getAttribute('data-task-checked') !== null) {
+      updateClassToken(slot.rootEl, 'mu-task-list-item', false)
+      slot.rootEl.removeAttribute('data-task-checked')
+      slot.rootEl.removeAttribute('data-task-indent')
+    }
     if (this._extensions.blockExtensionCount > 0) {
       this._extensions.decorateBlockElement(slot.rootEl, blockIndex, blk.kind)
     }
@@ -2874,7 +3525,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       scanEpoch: tab.scanEpoch,
       text
     }
-    this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, text)
+    this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, text)
     return entry
   }
 
@@ -2948,7 +3599,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           continue
         }
         if (existing.slot.kind === expectedKind) {
-          this.applyBlockAttributes(existing.slot, blk.kind, blk.level, blk.id, i)
+          this.applyBlockAttributes(existing.slot, blk.kind, blk.level, blk.id, i, blk.flags, blk.indent)
           const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
           if (existing.nodeView) {
             const sameIdentity = existing.blockId === blk.id
@@ -2957,11 +3608,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               : false
             if (!kept) {
               this.unmountEntryNodeView(existing)
-              this.populateSlotContent(existing, factory, i, blk.id, blk.kind, nextText)
+              this.populateSlotContent(existing, factory, i, blk.id, blk.kind, blk.flags, nextText)
             }
             existing.text = nextText
           } else if (existing.text !== nextText) {
-            this.renderBlockTextContent(existing.slot, blk.kind, existing.text, nextText, factory)
+            this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
             existing.text = nextText
           }
           existing.blockId = blk.id

@@ -15,7 +15,11 @@ const COPY_DOC = 'A paragraph with **bold** text.\n'
 const commitEditorSelection = async(page: Page, collapse: boolean): Promise<void> => {
   const committed = await page.evaluate((shouldCollapse) => {
     const root = document.querySelector('.editor-component')
-    const target = root?.querySelector('span.mu-paragraph-content')
+    const targetSelector =
+      root?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        ? '[data-block-kind="paragraph"]'
+        : 'span.mu-paragraph-content'
+    const target = root?.querySelector(targetSelector)
     if (!(root instanceof HTMLElement) || !(target instanceof HTMLElement)) return false
 
     root.focus()
@@ -127,7 +131,12 @@ const dispatchPaste = async(
   payload: { html?: string, text: string }
 ): Promise<void> => {
   await page.evaluate((value) => {
-    const target = document.querySelector('.editor-component span.mu-paragraph-content')
+    const root = document.querySelector('.editor-component')
+    const targetSelector =
+      root?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        ? '[data-block-kind="paragraph"]'
+        : 'span.mu-paragraph-content'
+    const target = root?.querySelector(targetSelector)
     if (!target) throw new Error('editor content target not found')
 
     // placeEditorCaret() already committed a text-node boundary to Muya's
