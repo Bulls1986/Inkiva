@@ -374,4 +374,31 @@ describe('M3-Stream B-2: aiReview overlay & state composable', () => {
 
     scope.stop()
   })
+
+  it('B-3f: suppresses passive out-of-scope errors from listProposals so no blocking ai-review-error overlay renders', async() => {
+    const scope = effectScope()
+    const listProposals = vi.fn(async() => {
+      throw new Error('PATH_OUT_OF_SCOPE: Path is outside allowed workspaces: /tmp/demo.md')
+    })
+    const resolveProposal = vi.fn()
+    const state = scope.run(() =>
+      useAiReviewState({
+        docPath: '/tmp/demo.md',
+        humanBridge: { listProposals, resolveProposal }
+      })
+    )
+    expect(state).toBeDefined()
+    if (!state) return
+
+    await state.refresh()
+    expect(state.visibleProposals.value).toHaveLength(0)
+    expect(state.errorMessage.value).toBeNull()
+
+    // Non-scope unexpected failures must still surface
+    listProposals.mockRejectedValueOnce(new Error('INTERNAL_FAILURE: boom'))
+    await state.refresh()
+    expect(state.errorMessage.value).toContain('INTERNAL_FAILURE')
+
+    scope.stop()
+  })
 })

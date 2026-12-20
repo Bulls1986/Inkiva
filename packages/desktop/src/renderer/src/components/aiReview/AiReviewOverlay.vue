@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
   right: 20px;
   bottom: 40px;
   z-index: 40;
-  width: 340px;
+  width: min(340px, calc(100vw - 40px));
   max-height: 60vh;
   overflow-y: auto;
   display: flex;

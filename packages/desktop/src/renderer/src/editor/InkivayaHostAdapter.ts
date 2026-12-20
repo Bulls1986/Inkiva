@@ -246,7 +246,34 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
     this.focused = true
-    this.container?.focus?.()
+    const container = this.container
+    if (!container) return
+    container.focus?.()
+    this.ensureCollapsedCaret(container)
+  }
+
+  private ensureCollapsedCaret(container: HTMLElement): void {
+    const doc = container.ownerDocument
+    const selection = doc?.getSelection?.()
+    if (!doc || !selection) return
+    if (
+      selection.rangeCount > 0 &&
+      selection.isCollapsed &&
+      selection.anchorNode &&
+      container.contains(selection.anchorNode)
+    ) {
+      return
+    }
+    try {
+      const range = doc.createRange()
+      const target = container.querySelector('[data-block-index]') ?? container
+      range.setStart(target, 0)
+      range.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(range)
+    } catch {
+      // Ignore environments without complete Range selection support
+    }
   }
 
   blur(): void {
