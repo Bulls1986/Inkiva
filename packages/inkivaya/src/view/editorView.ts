@@ -1,6 +1,10 @@
 import { PieceBTree } from '../core/buffer/pieceTree'
 import { sharedTextDecoder, sharedTextEncoder } from '../core/buffer/utf8'
-import { TransactionHistory } from '../core/history/transaction'
+import {
+  TransactionHistory,
+  type TransactionOrigin,
+  type UndoMetadata
+} from '../core/history/transaction'
 import { BlockFlag, BlockKind, type BlockIndexTree } from '../core/index/blockTree'
 import {
   OutlineIndex,
@@ -154,6 +158,9 @@ export interface EditorTextEditOptions {
   readonly timestampMs?: number
   readonly isolate?: boolean
   readonly coalesceWindowMs?: number
+  readonly origin?: TransactionOrigin
+  readonly undoGroupId?: string
+  readonly undoLabel?: string
 }
 
 export interface SearchHandle {
@@ -2199,7 +2206,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.applyGlobalTextEdit(tab, startGlobal, endGlobal - startGlobal, text, {
       timestampMs: options?.timestampMs,
       isolate: options?.isolate,
-      coalesceWindowMs: options?.coalesceWindowMs
+      coalesceWindowMs: options?.coalesceWindowMs,
+      origin: options?.origin,
+      undoGroupId: options?.undoGroupId,
+      undoLabel: options?.undoLabel
     })
   }
 
@@ -5086,6 +5096,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     ])
   }
 
+  getLastUndoMetadata(): UndoMetadata | null {
+    return this._activeTab?.history.peekLastUndoMetadata() ?? null
+  }
+
   private applyGlobalTextEdit(
     tab: InternalTabState,
     anchorUtf16: number,
@@ -5095,6 +5109,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       timestampMs?: number
       isolate?: boolean
       coalesceWindowMs?: number
+      origin?: TransactionOrigin
+      undoGroupId?: string
+      undoLabel?: string
       nextCaretGlobalUtf16?: number
       nextSelectionRange?: DocSelectionRange
     }
@@ -5146,6 +5163,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         timestampMs: opts.timestampMs,
         isolate: opts.isolate ?? isStructural,
         coalesceWindowMs: opts.coalesceWindowMs,
+        origin: opts.origin,
+        undoGroupId: opts.undoGroupId,
+        undoLabel: opts.undoLabel,
         selectionBefore,
         selectionAfter: estimatedSelectionAfter
       }
@@ -5200,7 +5220,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     tab.selection = selectionAfter
 
-    this._lastUserInputAt = opts.timestampMs ?? Date.now()
+    if ((opts.origin ?? 'user') === 'user') {
+      this._lastUserInputAt = opts.timestampMs ?? Date.now()
+    }
     this.syncHighlightLayer()
     this.emitSelectionChange(tab, selectionAfter)
     if (!this._imeBridge?.isComposing) {

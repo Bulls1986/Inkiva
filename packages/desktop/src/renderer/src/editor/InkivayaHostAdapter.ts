@@ -1,8 +1,16 @@
 import type {
   ActiveOutlineHeading,
   ColdTabHandle as InkivayaColdTabHandle,
-  InkivayaEditor
+  InkivayaEditor,
+  TransactionOrigin
 } from '@inkiva/inkivaya'
+
+export interface ReplaceContentOptions {
+  readonly isolate?: boolean
+  readonly origin?: TransactionOrigin
+  readonly undoGroupId?: string
+  readonly undoLabel?: string
+}
 import type {
   ColdTabHandle,
   EditorHostEvents,
@@ -536,6 +544,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (Object.keys(initialEngineOpts).length > 0) {
       editor.setOptions(initialEngineOpts)
     }
+    if (options.readOnly !== undefined) {
+      editor.setReadOnly(Boolean(options.readOnly))
+    }
 
     const settledAt = nowMs()
     this.attachViewportObservers(container, editor)
@@ -621,7 +632,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.editor?.setContent(markdown)
   }
 
-  replaceContent(markdown: string): void {
+  replaceContent(markdown: string, options?: ReplaceContentOptions): void {
     if (this.delegated) {
       this.delegated.replaceContent(markdown)
       return
@@ -644,7 +655,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
     // Replace via an isolated transaction on InkivayaEditor's history stack so
     // undo/redo cleanly restores the prior document state (instead of attachTab).
     editor.selectAll()
-    editor.insertTextAtSelection(markdown, { isolate: true })
+    editor.insertTextAtSelection(markdown, {
+      isolate: options?.isolate ?? true,
+      ...(options?.origin !== undefined ? { origin: options.origin } : {}),
+      ...(options?.undoGroupId !== undefined ? { undoGroupId: options.undoGroupId } : {}),
+      ...(options?.undoLabel !== undefined ? { undoLabel: options.undoLabel } : {})
+    })
   }
 
   undo(): void {
@@ -1282,6 +1298,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     this.options = { ...this.options, ...partial }
     if (this.editor) {
+      if (partial.readOnly !== undefined) {
+        this.editor.setReadOnly(Boolean(partial.readOnly))
+      }
       (this.editor as unknown as { setOptions?: (opts: Partial<EditorHostOptions>) => void }).setOptions?.(partial)
     }
   }

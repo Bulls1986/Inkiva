@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   computePayloadHash,
+  StepMap,
   sha256Digest as sharedSha256Digest,
   sha256Hex as sharedSha256Hex,
   type Sha256Digest
@@ -331,5 +332,95 @@ describe('M3-Stream B: StagingStore (shared @inkiva/inkivaya SHA-256, 0600 sidec
     })
     expect(otherDoc.ok).toBe(true)
     if (otherDoc.ok) expect(otherDoc.idempotentReplay).toBe(false)
+  })
+
+  it('M4 Task #6: remaps pending proposals on non-overlapping StepMap edits and fails closed to stale on overlap or fingerprint drift', async() => {
+    const mem = createMemoryFsAdapter()
+    const store = new StagingStore({ userDataDir: '/u', fs: mem.adapter })
+    const docPath = '/repo/stepmap.md'
+
+    const created = await store.createProposal({
+      docPath,
+      requestId: 'req-sm-1',
+      baseDocRevision: 1,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: {
+        kind: 'patch_block',
+        anchor: {
+          headingPath: ['Target'],
+          blockIndexHint: 4,
+          blockFingerprint: FP_V1
+        },
+        markdown: 'updated target'
+      },
+      anchorSpan: { start: 30, end: 50, lineStart: 4, lineEnd: 5 }
+    })
+    expect(created.ok).toBe(true)
+    if (!created.ok) return
+
+    // Non-overlapping edit before proposal shifts byte & line offsets and keeps it pending (rebased: true)
+    const remap1 = await store.remapPendingProposals(docPath, StepMap.fromRange(0, 0, 12), {
+      lineStepMap: StepMap.fromRange(0, 0, 2),
+      currentDocRevision: 2,
+      verifyTargetFingerprint: () => true
+    })
+    expect(remap1.rebasedIds).toEqual([created.proposal.proposalId])
+    expect(remap1.staleIds).toEqual([])
+
+    const afterRebase = await store.getProposal(docPath, created.proposal.proposalId, {
+      kind: 'human-ui',
+      id: 'user-1'
+    })
+    expect(afterRebase.ok).toBe(true)
+    if (afterRebase.ok) {
+      expect(afterRebase.proposal.status).toBe('pending')
+      expect(afterRebase.proposal.rebased).toBe(true)
+      expect(afterRebase.proposal.op.kind).toBe('patch_block')
+      if (afterRebase.proposal.op.kind === 'patch_block') {
+        expect(afterRebase.proposal.op.anchor.blockIndexHint).toBe(6)
+      }
+    }
+    expect(store.getAnchorSpan(docPath, created.proposal.proposalId)).toEqual({
+      start: 42,
+      end: 62,
+      lineStart: 6,
+      lineEnd: 7
+    })
+
+    // Accepting with a valid rebased target fingerprint succeeds even when document fingerprint drifted
+    const accepted = await store.resolveProposal(
+      docPath,
+      created.proposal.proposalId,
+      'accept',
+      { kind: 'human-ui', id: 'user-1' },
+      { currentDocFingerprint: FP_OLD, verifyTargetFingerprint: () => true }
+    )
+    expect(accepted.ok).toBe(true)
+
+    // Overlapping edit must fail-closed to stale and block accept with PROPOSAL_STALE
+    const overlapping = await store.createProposal({
+      docPath,
+      requestId: 'req-sm-2',
+      baseDocRevision: 2,
+      baseDocFingerprint: FP_V1,
+      actor: { kind: 'mcp-client', id: 'agent-1' },
+      op: sampleOp('overlap target'),
+      anchorSpan: { start: 30, end: 50 }
+    })
+    expect(overlapping.ok).toBe(true)
+    if (!overlapping.ok) return
+
+    const remap2 = await store.remapPendingProposals(docPath, StepMap.fromRange(35, 4, 1))
+    expect(remap2.staleIds).toEqual([overlapping.proposal.proposalId])
+
+    const acceptStale = await store.resolveProposal(
+      docPath,
+      overlapping.proposal.proposalId,
+      'accept',
+      { kind: 'human-ui', id: 'user-1' },
+      { currentDocFingerprint: FP_V1, verifyTargetFingerprint: () => true }
+    )
+    expect(acceptStale).toMatchObject({ ok: false, code: 'INVALID_ENVELOPE' })
   })
 })

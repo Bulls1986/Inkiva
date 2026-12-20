@@ -7,6 +7,7 @@ import {
   type ProposalRecord,
   type Sha256Digest,
   type StagedProposalSummary,
+  type StepMap,
   type StructuredWriteOp,
   type WriteErrorCode
 } from '@inkiva/inkivaya'
@@ -135,11 +136,19 @@ export function createNodeStagingFsAdapter(
   }
 }
 
+export interface ProposalAnchorSpan {
+  readonly start: number
+  readonly end: number
+  readonly lineStart?: number
+  readonly lineEnd?: number
+}
+
 interface StagingSidecarFile {
   readonly schemaVersion: 1
   readonly docHash: string
   readonly docPath: string
   readonly proposals: ProposalRecord[]
+  readonly anchorSpans?: Record<string, ProposalAnchorSpan>
 }
 
 export type ProposalOp = Exclude<StructuredWriteOp, { kind: 'resolve_proposal' }>
@@ -158,6 +167,7 @@ export interface CreateProposalInput {
   readonly rebased?: boolean
   readonly streamSessionId?: string
   readonly proposalId?: string
+  readonly anchorSpan?: ProposalAnchorSpan
 }
 
 export type CreateProposalResult =
@@ -166,7 +176,19 @@ export type CreateProposalResult =
 
 export interface ResolveProposalOptions {
   readonly verifyFingerprint?: (record: ProposalRecord) => boolean | Promise<boolean>
+  readonly verifyTargetFingerprint?: (record: ProposalRecord) => boolean | Promise<boolean>
   readonly currentDocFingerprint?: Sha256Digest
+}
+
+export interface RemapPendingProposalsOptions {
+  readonly lineStepMap?: StepMap
+  readonly currentDocRevision?: number
+  readonly verifyTargetFingerprint?: (record: ProposalRecord) => boolean
+}
+
+export interface RemapPendingProposalsResult {
+  readonly rebasedIds: readonly string[]
+  readonly staleIds: readonly string[]
 }
 
 export type ResolveProposalResult =
@@ -207,6 +229,7 @@ export class StagingStore {
   private readonly now: () => string
   private readonly fileMode: number
   private readonly docQueues = new Map<string, Promise<unknown>>()
+  private readonly anchorSpansByDoc = new Map<string, Map<string, ProposalAnchorSpan>>()
   private proposalSeq = 0
 
   constructor(options: StagingStoreOptions) {
@@ -267,9 +290,21 @@ export class StagingStore {
         updatedAt: timestamp
       }
 
+      const nextAnchorSpans = sidecar.anchorSpans ? { ...sidecar.anchorSpans } : {}
+      if (input.anchorSpan) {
+        nextAnchorSpans[proposal.proposalId] = { ...input.anchorSpan }
+        let docMap = this.anchorSpansByDoc.get(docHash)
+        if (!docMap) {
+          docMap = new Map()
+          this.anchorSpansByDoc.set(docHash, docMap)
+        }
+        docMap.set(proposal.proposalId, { ...input.anchorSpan })
+      }
+
       await this.saveSidecar(input.docPath, {
         ...sidecar,
-        proposals: [...sidecar.proposals, proposal]
+        proposals: [...sidecar.proposals, proposal],
+        ...(Object.keys(nextAnchorSpans).length > 0 ? { anchorSpans: nextAnchorSpans } : {})
       })
       return { ok: true, idempotentReplay: false, proposal }
     })
@@ -307,6 +342,136 @@ export class StagingStore {
       return sidecar.proposals.filter((p) => p.actor.id === actor.id)
     }
     return sidecar.proposals
+  }
+
+  getAnchorSpan(docPath: string, proposalId: string): ProposalAnchorSpan | null {
+    const docHash = this.hashHexFn(docPath)
+    const span = this.anchorSpansByDoc.get(docHash)?.get(proposalId)
+    return span ? { ...span } : null
+  }
+
+  /**
+   * Remaps pending proposal byte/line anchors across a human edit `StepMap`.
+   * Non-overlapping edits safely shift offsets and keep the proposal pending (`rebased: true`);
+   * overlapping edits or target fingerprint mismatches fail closed to `stale`.
+   */
+  async remapPendingProposals(
+    docPath: string,
+    stepMap: StepMap,
+    options: RemapPendingProposalsOptions = {}
+  ): Promise<RemapPendingProposalsResult> {
+    if (!docPath || !isAbsolutePath(docPath)) {
+      return { rebasedIds: [], staleIds: [] }
+    }
+    const docHash = this.hashHexFn(docPath)
+    return this.runExclusive(docHash, async() => {
+      const sidecar = await this.loadSidecar(docPath, docHash)
+      if (sidecar.proposals.length === 0) {
+        return { rebasedIds: [], staleIds: [] }
+      }
+
+      const timestamp = this.now()
+      const rebasedIds: string[] = []
+      const staleIds: string[] = []
+      let mutated = false
+
+      const nextSpans: Record<string, ProposalAnchorSpan> = sidecar.anchorSpans
+        ? { ...sidecar.anchorSpans }
+        : {}
+      let memSpans = this.anchorSpansByDoc.get(docHash)
+      if (!memSpans) {
+        memSpans = new Map()
+        this.anchorSpansByDoc.set(docHash, memSpans)
+      }
+      const spanMap = memSpans
+
+      const nextProposals = sidecar.proposals.map((record) => {
+        if (record.status !== 'pending') return record
+        const span = nextSpans[record.proposalId] ?? spanMap.get(record.proposalId)
+        if (!span) {
+          // No tracked byte/line span: conservatively fail closed if target verifier rejects
+          if (options.verifyTargetFingerprint && !options.verifyTargetFingerprint(record)) {
+            mutated = true
+            staleIds.push(record.proposalId)
+            return { ...record, status: 'stale' as const, updatedAt: timestamp }
+          }
+          return record
+        }
+
+        const mappedBytes = stepMap.mapSpan(span.start, span.end)
+        let lineOverlapped = false
+        let nextLineStart = span.lineStart
+        let nextLineEnd = span.lineEnd
+        if (
+          options.lineStepMap &&
+          span.lineStart !== undefined &&
+          span.lineEnd !== undefined
+        ) {
+          const mappedLines = options.lineStepMap.mapSpan(span.lineStart, span.lineEnd)
+          lineOverlapped = mappedLines.overlapped
+          nextLineStart = mappedLines.start
+          nextLineEnd = mappedLines.end
+        }
+
+        const fpOk = options.verifyTargetFingerprint
+          ? options.verifyTargetFingerprint(record)
+          : true
+
+        if (mappedBytes.overlapped || lineOverlapped || !fpOk) {
+          mutated = true
+          staleIds.push(record.proposalId)
+          return { ...record, status: 'stale' as const, updatedAt: timestamp }
+        }
+
+        const updatedSpan: ProposalAnchorSpan = {
+          start: mappedBytes.start,
+          end: mappedBytes.end,
+          ...(nextLineStart !== undefined ? { lineStart: nextLineStart } : {}),
+          ...(nextLineEnd !== undefined ? { lineEnd: nextLineEnd } : {})
+        }
+        nextSpans[record.proposalId] = updatedSpan
+        spanMap.set(record.proposalId, updatedSpan)
+
+        let nextOp = record.op
+        if (
+          options.lineStepMap &&
+          'anchor' in record.op &&
+          record.op.anchor &&
+          record.op.anchor.blockIndexHint !== undefined
+        ) {
+          const nextBlockHint = options.lineStepMap.map(record.op.anchor.blockIndexHint, 1)
+          nextOp = {
+            ...record.op,
+            anchor: {
+              ...record.op.anchor,
+              blockIndexHint: nextBlockHint
+            }
+          } as ProposalOp
+        }
+
+        mutated = true
+        rebasedIds.push(record.proposalId)
+        return {
+          ...record,
+          op: nextOp,
+          rebased: true,
+          ...(options.currentDocRevision !== undefined
+            ? { baseDocRevision: options.currentDocRevision }
+            : {}),
+          updatedAt: timestamp
+        }
+      })
+
+      if (mutated) {
+        await this.saveSidecar(docPath, {
+          ...sidecar,
+          proposals: nextProposals,
+          ...(Object.keys(nextSpans).length > 0 ? { anchorSpans: nextSpans } : {})
+        })
+      }
+
+      return { rebasedIds, staleIds }
+    })
   }
 
   async resolveProposal(
@@ -360,6 +525,8 @@ export class StagingStore {
         let casValid = false
         if (options.verifyFingerprint) {
           casValid = Boolean(await options.verifyFingerprint(record))
+        } else if (record.rebased && options.verifyTargetFingerprint) {
+          casValid = Boolean(await options.verifyTargetFingerprint(record))
         } else if (options.currentDocFingerprint !== undefined) {
           casValid = options.currentDocFingerprint === record.baseDocFingerprint
         }
@@ -407,11 +574,28 @@ export class StagingStore {
       return { schemaVersion: 1, docHash, docPath, proposals: [] }
     }
     const parsed = JSON.parse(raw) as Partial<StagingSidecarFile>
+    const anchorSpans =
+      parsed.anchorSpans && typeof parsed.anchorSpans === 'object'
+        ? parsed.anchorSpans
+        : undefined
+    if (anchorSpans) {
+      let memSpans = this.anchorSpansByDoc.get(docHash)
+      if (!memSpans) {
+        memSpans = new Map()
+        this.anchorSpansByDoc.set(docHash, memSpans)
+      }
+      for (const [id, span] of Object.entries(anchorSpans)) {
+        if (span && typeof span.start === 'number' && typeof span.end === 'number') {
+          memSpans.set(id, { ...span })
+        }
+      }
+    }
     return {
       schemaVersion: 1,
       docHash: typeof parsed.docHash === 'string' ? parsed.docHash : docHash,
       docPath: typeof parsed.docPath === 'string' ? parsed.docPath : docPath,
-      proposals: Array.isArray(parsed.proposals) ? parsed.proposals : []
+      proposals: Array.isArray(parsed.proposals) ? parsed.proposals : [],
+      ...(anchorSpans ? { anchorSpans } : {})
     }
   }
 

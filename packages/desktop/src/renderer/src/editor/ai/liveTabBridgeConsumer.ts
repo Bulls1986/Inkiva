@@ -19,8 +19,27 @@ import {
   type StreamStartParams,
   type StructuredWriteEnvelope,
   type StructuredWriteResult,
+  type TransactionOrigin,
   type WriteErrorCode
 } from '@inkiva/inkivaya'
+
+interface HostReplaceContentMeta {
+  readonly isolate?: boolean
+  readonly origin?: TransactionOrigin
+  readonly undoGroupId?: string
+  readonly undoLabel?: string
+}
+
+function applyHostReplaceContent(
+  host: EditorHostPort,
+  nextMarkdown: string,
+  meta: HostReplaceContentMeta
+): void {
+  (host.replaceContent as (markdown: string, options?: HostReplaceContentMeta) => void)(
+    nextMarkdown,
+    meta
+  )
+}
 import type { EditorHostPort } from '../EditorHostPort'
 import { AiStreamSlotError, type AiStreamSlotManager } from './aiStreamSlot'
 import type { StagingStore } from './stagingStore'
@@ -247,7 +266,12 @@ export function createLiveTabBridgeConsumer(
       ? { startBlock: selectionTuple[0], endBlock: selectionTuple[1] }
       : null
     const lastInputAt = host.getLastUserInputAt?.() ?? 0
-    const isActiveTyping = lastInputAt > 0 && now() - lastInputAt < activeTypingWindowMs
+    // Exempt trusted human-ui explicit Accept/apply replay from the 1500ms active-typing window.
+    // External mcp-client automatic apply requests strictly retain the guard.
+    const isHumanUiExplicitApply = envelope.actor.kind === 'human-ui' && envelope.mode === 'apply'
+    const isActiveTyping = isHumanUiExplicitApply
+      ? false
+      : lastInputAt > 0 && now() - lastInputAt < activeTypingWindowMs
 
     if (host.isImeBusy?.()) {
       if (!imeQueue.isSuspended) imeQueue.onCompositionStart()
@@ -284,7 +308,12 @@ export function createLiveTabBridgeConsumer(
 
     if (result.status === 'applied') {
       const nextMarkdown = tree.toText()
-      host.replaceContent(nextMarkdown)
+      applyHostReplaceContent(host, nextMarkdown, {
+        isolate: true,
+        origin: 'ai-bridge',
+        undoGroupId: result.undoGroupId ?? envelope.undoGroup?.groupId ?? `ai:${envelope.requestId}`,
+        undoLabel: envelope.undoGroup?.label ?? `AI: ${envelope.op.kind}`
+      })
       const afterSnapshot = readLiveSnapshot(host)
       return {
         ...result,
@@ -451,7 +480,12 @@ export function createLiveTabBridgeConsumer(
         })
         let finalResult = res
         if (res.status === 'applied') {
-          host.replaceContent(tree.toText())
+          applyHostReplaceContent(host, tree.toText(), {
+            isolate: true,
+            origin: 'ai-bridge',
+            undoGroupId: res.undoGroupId ?? envelope.undoGroup?.groupId ?? `ai:${envelope.requestId}`,
+            undoLabel: envelope.undoGroup?.label ?? `AI: ${envelope.op.kind}`
+          })
           const afterSnapshot = readLiveSnapshot(host)
           finalResult = {
             ...res,

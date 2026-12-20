@@ -1,7 +1,8 @@
 import type { Context } from '@inkiva/kernel'
 import {
   AI_STREAM_HIGHLIGHT_NAMESPACE,
-  type HighlightDecorationRange
+  type HighlightDecorationRange,
+  type StepMap
 } from '@inkiva/inkivaya'
 import type { InkivayaPluginService } from '../plugins/InkivayaPluginService'
 import { AiStreamSlotManager, type AiStreamSlotManagerOptions } from './aiStreamSlot'
@@ -16,6 +17,7 @@ export interface AiBridgePluginHandle {
   readonly slotManager: AiStreamSlotManager
   setStagedRanges(proposalId: string, ranges: readonly HighlightDecorationRange[]): void
   clearStagedRanges(proposalId: string): void
+  remapStagedRanges(blockStepMap: StepMap): string[]
   getActiveStreamCount(docId?: string): number
   getStagedRangeCount(): number
   dispose(): void
@@ -91,6 +93,37 @@ export function installAiBridgePlugin(
     clearStagedRanges(proposalId) {
       if (!stagedByProposal.delete(proposalId)) return
       options.onHighlightsUpdated?.()
+    },
+    remapStagedRanges(blockStepMap) {
+      if (disposed || stagedByProposal.size === 0 || blockStepMap.isEmpty) return []
+      const dropped: string[] = []
+      let changed = false
+      for (const [proposalId, ranges] of Array.from(stagedByProposal.entries())) {
+        const nextRanges: HighlightDecorationRange[] = []
+        let overlapped = false
+        for (let i = 0; i < ranges.length; i++) {
+          const r = ranges[i]
+          const mapped = blockStepMap.mapResult(r.blockIndex, 1)
+          if (mapped.deleted || blockStepMap.overlaps(r.blockIndex, r.blockIndex + 1)) {
+            overlapped = true
+            break
+          }
+          nextRanges.push({
+            ...r,
+            blockIndex: mapped.pos
+          })
+        }
+        if (overlapped) {
+          stagedByProposal.delete(proposalId)
+          dropped.push(proposalId)
+          changed = true
+        } else {
+          stagedByProposal.set(proposalId, nextRanges)
+          changed = true
+        }
+      }
+      if (changed) options.onHighlightsUpdated?.()
+      return dropped
     },
     getActiveStreamCount(docId) {
       return slotManager.getActiveCount(docId)
