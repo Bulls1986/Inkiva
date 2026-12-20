@@ -2310,6 +2310,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     } else if (slot.rootEl.getAttribute('data-heading-level') !== null) {
       slot.rootEl.removeAttribute('data-heading-level')
     }
+    if (this._extensions.blockExtensionCount > 0) {
+      this._extensions.decorateBlockElement(slot.rootEl, blockIndex, blk.kind)
+    }
     const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
     const entry: MountedSlotEntry = {
       slot,
