@@ -137,4 +137,9 @@ export interface EditorHostPort {
     event: K,
     listener: (payload: EditorHostEvents[K]) => void
   ): () => void
+
+  // 5. Optional controlled AI Bridge host queries (implemented on InkivayaHostAdapter)
+  isImeBusy?(): boolean
+  getSelectionBlockRange?(): readonly [startBlock: number, endBlock: number] | null
+  getLastUserInputAt?(): number
 }

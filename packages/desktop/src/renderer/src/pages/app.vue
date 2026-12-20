@@ -67,7 +67,10 @@
         :style="{ width: `${dualLayout.effectiveRightWidth}px` }"
         :aria-label="t('sideBar.toc.pinnedTitle')"
       >
-        <toc :pinned-right="true" />
+        <toc
+          :pinned-right="true"
+          :editor-host="activeEditorHost"
+        />
       </aside>
     </div>
 
@@ -213,6 +216,7 @@ import {
   mapLegacyTriggerToExportCenter
 } from '@/components/exportCenter/exportFormatRegistry'
 import { loadExportSettings } from '@/components/exportSettings/persistence'
+import { activeEditorHost } from '@/editor/activeEditorHost'
 import type { ExportCenterOpenPayload } from '@/components/exportCenter/types'
 import { showExportSuccessToast, useExportBackgroundToast } from '@/components/exportCenter/useExportBackgroundToast'
 

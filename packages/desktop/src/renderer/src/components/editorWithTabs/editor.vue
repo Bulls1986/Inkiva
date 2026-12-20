@@ -587,6 +587,8 @@ import type { EditorHostPort } from '@/editor/EditorHostPort'
 import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
 import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
+import { activeEditorHost } from '@/editor/activeEditorHost'
+import { bindInkivayaHostToStore, type InkivayaHostSyncHandle } from '@/editor/inkivayaHostSync'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2072,7 +2074,15 @@ watch(
 )
 const tocRefreshScheduler = createTocRefreshScheduler()
 let disposeInkivaBenchHook: (() => void) | null = null
+let inkivayaHostSync: InkivayaHostSyncHandle | null = null
 function disposeEditorInstances (): void {
+  if (inkivayaHostSync) {
+    inkivayaHostSync.dispose()
+    inkivayaHostSync = null
+  }
+  if (activeEditorHost.value) {
+    activeEditorHost.value = null
+  }
   if (disposeInkivaBenchHook) {
     disposeInkivaBenchHook()
     disposeInkivaBenchHook = null
@@ -2230,6 +2240,7 @@ const flushActiveEditor = () => {
   flushPendingScrollPosition()
   flushViewStatePersistence()
   const id = currentFile.value?.id
+  inkivayaHostSync?.flush()
   editor.value?.flush()
   if (id) editorRuntime.flushSnapshot(id)
 }
@@ -2237,6 +2248,7 @@ const flushActiveEditor = () => {
 const flushActiveEditorForSave = () => {
   flushPendingScrollPosition()
   const id = currentFile.value?.id
+  inkivayaHostSync?.flush()
   editor.value?.flush()
   if (id) editorRuntime.flushSnapshot(id, 'persistence')
 }
@@ -2249,6 +2261,7 @@ const flushActiveEditorForTabSwitch = () => {
   flushPendingScrollPosition()
   flushViewStatePersistence()
   const id = currentFile.value?.id
+  inkivayaHostSync?.flush()
   editor.value?.flush()
   if (id && editor.value && !sourceCode.value) {
     const liveCursor = serializeCursor(editor.value.getSelection())
@@ -6956,6 +6969,20 @@ onMounted(() => {
       operationId: performanceOperationId
     })
     editorHostPort.value = host
+    activeEditorHost.value = host
+    inkivayaHostSync?.dispose()
+    inkivayaHostSync = bindInkivayaHostToStore({
+      host,
+      getCurrentFileId: () => currentFile.value?.id,
+      onContentChange: (payload) => {
+        editorStore.LISTEN_FOR_CONTENT_CHANGE(payload)
+      },
+      onUpdateToc: (toc, force) => {
+        editorStore.UPDATE_TOC(toc, force)
+      },
+      computeWordCount: (markdown) =>
+        muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
+    })
     if (isRendererBenchModeEnabled()) {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })

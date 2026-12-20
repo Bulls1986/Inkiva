@@ -51,7 +51,10 @@
           :tabs="tabs"
         />
         <side-bar-search v-show="rightColumn === 'search'" />
-        <toc v-if="rightColumn === 'toc' && !dualLayout.showRightOutline" />
+        <toc
+          v-if="rightColumn === 'toc' && !dualLayout.showRightOutline"
+          :editor-host="activeEditorHost"
+        />
         <document-intelligence v-if="rightColumn === 'document-intelligence'" />
       </div>
       <div class="sidebar-footer">
@@ -85,6 +88,7 @@ import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount, nextTi
 import { computeDualSidebarGeometry, useLayoutStore } from '@/store/layout'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
+import { activeEditorHost } from '@/editor/activeEditorHost'
 import { useI18n } from 'vue-i18n'
 
 import { sideBarIcons, sideBarBottomIcons } from './help'
