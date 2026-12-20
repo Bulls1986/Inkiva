@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -153,9 +153,8 @@ test.describe('AI Bridge Live Tab E2E smoke (Inkivaya)', () => {
   test.skip(process.env.INKIVA_KERNEL !== 'inkivaya', 'Requires INKIVA_KERNEL=inkivaya')
 
   test('authenticates over 0600 local socket, reads live-editor, stages without polluting disk, and resolves via human-ui IPC', async() => {
-    // Canonicalize macOS /var -> /private/var symlink because workspaceScope.ts checks lexical containment against realpath(workspace)
-    const workspaceDir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-ws-')))
-    const userDataDir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-ud-')))
+    const workspaceDir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-ws-'))
+    const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-ud-'))
     const docPath = path.join(workspaceDir, 'note.md')
     const initialMarkdown = '# Bridge Smoke\n\nLive body paragraph.\n'
     await writeFile(docPath, initialMarkdown, 'utf8')

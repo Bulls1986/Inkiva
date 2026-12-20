@@ -1,10 +1,11 @@
 import { type ImmutableDocumentSnapshot, type PieceTreeNode } from '../buffer/pieceTree'
-import { measureUtf8Range, sharedTextEncoder } from '../buffer/utf8'
+import { measureUtf8Range, sharedTextDecoder, sharedTextEncoder } from '../buffer/utf8'
 
 export interface BufferSearchOptions {
   readonly query: string
   readonly caseSensitive?: boolean
   readonly wholeWord?: boolean
+  readonly regexp?: boolean
   readonly maxHits?: number
   readonly priorityByteRange?: readonly [start: number, end: number]
 }
@@ -363,10 +364,91 @@ function stepSearchState(state: SearchState, deadline: number): SearchHit[] {
   return hits
 }
 
+function searchRegexImmediate(
+  snapshot: ImmutableDocumentSnapshot,
+  opts: BufferSearchOptions
+): SearchHit[] {
+  if (!opts.query || (opts.maxHits ?? Infinity) <= 0) return []
+  const caseSensitive = opts.caseSensitive ?? true
+  const flags = caseSensitive ? 'g' : 'gi'
+  const pattern = opts.wholeWord ? `\\b(?:${opts.query})\\b` : opts.query
+  let regex: RegExp
+  try {
+    regex = new RegExp(pattern, flags)
+  } catch {
+    return []
+  }
+
+  const chunks: Array<{ buf: Uint8Array; start: number; end: number; docStart: number }> = []
+  collectChunksInOrder(snapshot.rootRef, snapshot.originalBuf, snapshot.addBuf, chunks, { val: 0 })
+  if (chunks.length === 0) return []
+
+  const totalBytes = chunks[chunks.length - 1].docStart + (chunks[chunks.length - 1].end - chunks[chunks.length - 1].start)
+  const fullBytes = new Uint8Array(totalBytes)
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i]
+    fullBytes.set(c.buf.subarray(c.start, c.end), c.docStart)
+  }
+  const text = sharedTextDecoder.decode(fullBytes)
+
+  const hits: SearchHit[] = []
+  const maxHits = opts.maxHits ?? Infinity
+  let prevUtf16 = 0
+  let prevByte = 0
+  let prevLine = 0
+  let match: RegExpExecArray | null
+
+  while ((match = regex.exec(text)) !== null) {
+    const matched = match[0]
+    if (matched.length === 0) {
+      // Advance safely across surrogate pairs to prevent infinite loops on nullable regexes.
+      const code = text.charCodeAt(regex.lastIndex)
+      const isSurrogatePair =
+        code >= 0xd800 &&
+        code <= 0xdbff &&
+        regex.lastIndex + 1 < text.length &&
+        text.charCodeAt(regex.lastIndex + 1) >= 0xdc00 &&
+        text.charCodeAt(regex.lastIndex + 1) <= 0xdfff
+      regex.lastIndex += isSurrogatePair ? 2 : 1
+      if (regex.lastIndex > text.length) break
+      continue
+    }
+
+    const utf16Start = match.index
+    const utf16End = utf16Start + matched.length
+    const gapText = text.slice(prevUtf16, utf16Start)
+    const gapBytes = sharedTextEncoder.encode(gapText)
+    const matchBytes = sharedTextEncoder.encode(matched)
+    const byteStart = prevByte + gapBytes.byteLength
+    const byteEnd = byteStart + matchBytes.byteLength
+
+    let line = prevLine
+    for (let i = 0; i < gapText.length; i++) {
+      if (gapText.charCodeAt(i) === 0x0a) line++
+    }
+
+    hits.push({
+      byteStart,
+      byteEnd,
+      utf16Start,
+      utf16End,
+      blockIndex: line
+    })
+    if (hits.length >= maxHits) break
+
+    prevUtf16 = utf16Start
+    prevByte = byteStart
+    prevLine = line
+  }
+
+  return hits
+}
+
 export class ContiguousBufferSearch implements BufferSearchEngine {
   searchImmediate(snapshot: ImmutableDocumentSnapshot, opts: BufferSearchOptions): SearchHit[] {
-    const state = createSearchState(snapshot, opts)
-    const hits = stepSearchState(state, Infinity)
+    const hits = opts.regexp
+      ? searchRegexImmediate(snapshot, opts)
+      : stepSearchState(createSearchState(snapshot, opts), Infinity)
     if (opts.priorityByteRange && hits.length > 1) {
       const [pStart, pEnd] = opts.priorityByteRange
       hits.sort((a, b) => {

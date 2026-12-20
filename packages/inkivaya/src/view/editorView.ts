@@ -537,7 +537,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _factory: DomFactoryLike | null = null
   private _pool: ViewportDomPool | null = null
   private _imeBridge: ImeBridge | null = null
-  private _containerListeners: Array<[string, (ev: unknown) => void]> = []
+  private _containerListeners: Array<[string, (ev: unknown) => void, AddEventListenerOptions?]> = []
   private _listenerTarget: DomEventTargetLike | null = null
   private _ownedEditContext: EditContextLike | null = null
   private _editContextContainer: (DomElementLike & { editContext?: EditContextLike | null }) | null = null
@@ -554,6 +554,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _mountedViewsCache = new Map<number, MountedBlockView>()
   private _activeSearchHits: SearchHit[] = []
   private _lastVirtualWindowAttr: string | null = null
+  private _topSpacer: (DomElementLike & { style: { height: string; flexShrink?: string } }) | null = null
+  private _bottomSpacer: (DomElementLike & { style: { height: string; flexShrink?: string } }) | null = null
+  private _topSpacerHeight = -1
+  private _bottomSpacerHeight = -1
   private _hasActiveHighlights = false
   private _inlineRenderBuf: FlatTokenBuffer = createFlatTokenBuffer(32)
   private _contentListeners = new Set<(payload: ContentChangeEvent) => void>()
@@ -827,9 +831,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     if (isDomEventTarget(container)) {
       this._listenerTarget = container
-      const bindContainer = (type: string, handler: (ev: unknown) => void): void => {
-        container.addEventListener(type, handler)
-        this._containerListeners.push([type, handler])
+      const bindContainer = (
+        type: string,
+        handler: (ev: unknown) => void,
+        options?: AddEventListenerOptions
+      ): void => {
+        if (options !== undefined) {
+          container.addEventListener(type, handler, options)
+        } else {
+          container.addEventListener(type, handler)
+        }
+        this._containerListeners.push([type, handler, options])
       }
 
       bindContainer('keydown', (raw) => {
@@ -843,6 +855,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       bindContainer('click', (raw) => {
         this.handleContainerClick(raw)
       })
+
+      bindContainer(
+        'scroll',
+        () => {
+          const scrollEl = container as DomElementLike & { scrollTop?: number }
+          if (typeof scrollEl.scrollTop === 'number') {
+            this.scrollTo(scrollEl.scrollTop)
+          }
+        },
+        { passive: true }
+      )
 
       bindContainer('paste', (raw) => {
         const ev = raw as DomClipboardEventLike
@@ -1708,7 +1731,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     return true
   }
 
-  search(query: string, opts?: { caseSensitive?: boolean; wholeWord?: boolean }): SearchHandle {
+  search(
+    query: string,
+    opts?: { caseSensitive?: boolean; wholeWord?: boolean; regexp?: boolean }
+  ): SearchHandle {
     const tab = this._activeTab
     if (!tab || query.length === 0) {
       this._activeSearchHits = []
@@ -1732,7 +1758,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const hits = this._searchEngine.searchImmediate(snap, {
       query,
       caseSensitive: opts?.caseSensitive,
-      wholeWord: opts?.wholeWord
+      wholeWord: opts?.wholeWord,
+      regexp: opts?.regexp
     })
     snap.release()
     this._activeSearchHits = hits
@@ -1814,8 +1841,29 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!tab) return
     const nextScrollTop = Math.max(0, scrollTop)
     if (nextScrollTop === tab.scrollTop) return
+    const scrollEl = this._container as (DomElementLike & {
+      scrollTop?: number
+      scrollHeight?: number
+      clientHeight?: number
+    }) | null
+    const prevSh = typeof scrollEl?.scrollHeight === 'number' ? scrollEl.scrollHeight : 0
+    const ch = typeof scrollEl?.clientHeight === 'number' ? scrollEl.clientHeight : 0
+    const wasAtBottom =
+      scrollEl !== null &&
+      ch > 0 &&
+      prevSh > ch &&
+      nextScrollTop >= prevSh - ch - 2
     tab.scrollTop = nextScrollTop
     this.renderViewport()
+    // Keep scrollTop pinned to the true bottom when virtual spacer/block height
+    // reconciliation changes scrollHeight while scrolled to the end (including
+    // duplicate scroll callbacks from host adapters).
+    if (wasAtBottom && scrollEl && typeof scrollEl.scrollHeight === 'number') {
+      const maxScroll = Math.max(0, scrollEl.scrollHeight - ch)
+      if (maxScroll !== scrollEl.scrollTop) {
+        scrollEl.scrollTop = maxScroll
+      }
+    }
   }
 
   getPoolStats(): { active: number; pooled: number; createdTotal: number; reusedTotal: number } {
@@ -1850,8 +1898,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private detachContainerBindings(): void {
     if (this._listenerTarget) {
       for (let i = 0; i < this._containerListeners.length; i++) {
-        const [type, handler] = this._containerListeners[i]
-        this._listenerTarget.removeEventListener(type, handler)
+        const [type, handler, options] = this._containerListeners[i]
+        if (options?.capture !== undefined) {
+          this._listenerTarget.removeEventListener(type, handler, { capture: options.capture })
+        } else {
+          this._listenerTarget.removeEventListener(type, handler)
+        }
       }
     }
     this._containerListeners = []
@@ -2719,6 +2771,68 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     container.setAttribute('data-virtual-window', next)
   }
 
+  private ensureVirtualSpacers(container: DomElementLike, factory: DomFactoryLike): void {
+    if (!('style' in container)) return
+    const styledContainer = container as DomElementLike & { style?: { overflowAnchor?: string } }
+    if (styledContainer.style && styledContainer.style.overflowAnchor !== 'none') {
+      styledContainer.style.overflowAnchor = 'none'
+    }
+    if (!this._topSpacer) {
+      const top = factory.createElement('div') as DomElementLike & {
+        style?: { height: string; flexShrink?: string }
+      }
+      if (!top.style) return
+      top.setAttribute('data-inkiva-spacer', 'top')
+      top.setAttribute('aria-hidden', 'true')
+      top.style.height = '0px'
+      top.style.flexShrink = '0'
+      this._topSpacer = top as DomElementLike & { style: { height: string; flexShrink?: string } }
+      this._topSpacerHeight = 0
+      container.insertBefore(this._topSpacer, container.firstChild)
+    }
+    if (!this._bottomSpacer) {
+      const bottom = factory.createElement('div') as DomElementLike & {
+        style?: { height: string; flexShrink?: string }
+      }
+      if (!bottom.style) return
+      bottom.setAttribute('data-inkiva-spacer', 'bottom')
+      bottom.setAttribute('aria-hidden', 'true')
+      bottom.style.height = '0px'
+      bottom.style.flexShrink = '0'
+      this._bottomSpacer = bottom as DomElementLike & { style: { height: string; flexShrink?: string } }
+      this._bottomSpacerHeight = 0
+      container.appendChild(this._bottomSpacer)
+    }
+  }
+
+  private updateVirtualSpacers(topPx: number, bottomPx: number): void {
+    const nextTop = Math.max(0, Math.round(topPx))
+    const nextBottom = Math.max(0, Math.round(bottomPx))
+    if (this._topSpacer && nextTop !== this._topSpacerHeight) {
+      this._topSpacerHeight = nextTop
+      this._topSpacer.style.height = `${nextTop}px`
+    }
+    if (this._bottomSpacer && nextBottom !== this._bottomSpacerHeight) {
+      this._bottomSpacerHeight = nextBottom
+      this._bottomSpacer.style.height = `${nextBottom}px`
+    }
+  }
+
+  private removeVirtualSpacers(): void {
+    if (this._container) {
+      if (this._topSpacer) {
+        this._container.removeChild(this._topSpacer)
+      }
+      if (this._bottomSpacer) {
+        this._container.removeChild(this._bottomSpacer)
+      }
+    }
+    this._topSpacer = null
+    this._bottomSpacer = null
+    this._topSpacerHeight = -1
+    this._bottomSpacerHeight = -1
+  }
+
   private clearMountedSlots(): void {
     for (const entry of this._mountedByIndex.values()) {
       this.unmountEntryNodeView(entry)
@@ -2728,6 +2842,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this._mountedByIndex.clear()
     this._pool?.releaseAll()
+    this.removeVirtualSpacers()
   }
 
   private acquireAndPopulateSlot(
@@ -2790,6 +2905,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const first = Math.max(0, idx.findBlockAtY(tab.scrollTop) - this._overscan)
     const last = Math.min(total - 1, idx.findBlockAtY(tab.scrollTop + this._viewportHeight) + this._overscan)
     const lockedComposingIndex = this.getLockedComposingIndex()
+    this.ensureVirtualSpacers(container, factory)
+    // Resize virtual spacers BEFORE evicting old slots so scrollHeight never collapses
+    // transiently and forces Chromium to clamp scrollTop below the target position.
+    const topSpacerPx = first > 0 ? idx.getBlockOffsetY(first) : 0
+    const bottomSpacerPx = last + 1 < total ? idx.totalHeight - idx.getBlockOffsetY(last + 1) : 0
+    this.updateVirtualSpacers(topSpacerPx, bottomSpacerPx)
 
     // 1. Evict out-of-window slots (NEVER evict the active composing block during IME)
     let domChanged = false
@@ -2861,10 +2982,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
 
       const entry = this.acquireAndPopulateSlot(tab, pool, factory, i)
+      const tailRef = this._bottomSpacer
       if (i < firstRetainedIndex) {
         const anchor = this._mountedByIndex.get(firstRetainedIndex)
         if (anchor) {
           container.insertBefore(entry.slot.rootEl, anchor.slot.rootEl)
+        } else if (tailRef) {
+          container.insertBefore(entry.slot.rootEl, tailRef)
         } else {
           container.appendChild(entry.slot.rootEl)
         }
@@ -2879,6 +3003,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
         if (nextAnchor) {
           container.insertBefore(entry.slot.rootEl, nextAnchor.slot.rootEl)
+        } else if (tailRef) {
+          container.insertBefore(entry.slot.rootEl, tailRef)
         } else {
           container.appendChild(entry.slot.rootEl)
         }

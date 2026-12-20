@@ -41,8 +41,16 @@ export interface CharacterBoundsUpdateEventLike {
 }
 
 export interface DomEventTargetLike {
-  addEventListener(type: string, listener: (event: unknown) => void): void
-  removeEventListener(type: string, listener: (event: unknown) => void): void
+  addEventListener(
+    type: string,
+    listener: (event: unknown) => void,
+    options?: AddEventListenerOptions
+  ): void
+  removeEventListener(
+    type: string,
+    listener: (event: unknown) => void,
+    options?: EventListenerOptions | boolean
+  ): void
 }
 
 export interface ImeDomInputEventLike {
