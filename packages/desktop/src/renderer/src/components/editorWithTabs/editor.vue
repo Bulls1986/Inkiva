@@ -586,6 +586,7 @@ import { DocumentEditorRuntime } from '@/services/documentEditorRuntime'
 import type { EditorHostPort } from '@/editor/EditorHostPort'
 import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
 import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
+import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2070,7 +2071,12 @@ watch(
   { flush: 'sync' }
 )
 const tocRefreshScheduler = createTocRefreshScheduler()
+let disposeInkivaBenchHook: (() => void) | null = null
 function disposeEditorInstances (): void {
+  if (disposeInkivaBenchHook) {
+    disposeInkivaBenchHook()
+    disposeInkivaBenchHook = null
+  }
   if (imageViewer) {
     imageViewer.destroy()
     imageViewer = null
@@ -6950,6 +6956,10 @@ onMounted(() => {
       operationId: performanceOperationId
     })
     editorHostPort.value = host
+    if (isRendererBenchModeEnabled()) {
+      disposeInkivaBenchHook?.()
+      disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })
+    }
     return
   }
 
@@ -6981,7 +6991,12 @@ onMounted(() => {
     documentId: performanceDocumentId
   })
   editor.value = muya
-  editorHostPort.value = markRaw(MuyaHostAdapter.adoptMountedInstance(muya, ele))
+  const muyaHost = markRaw(MuyaHostAdapter.adoptMountedInstance(muya, ele))
+  editorHostPort.value = muyaHost
+  if (isRendererBenchModeEnabled()) {
+    disposeInkivaBenchHook?.()
+    disposeInkivaBenchHook = attachInkivaBenchHook({ host: muyaHost, container: ele })
+  }
   muya.eventCenter.on('remote-image-blocked', (payload: unknown) => {
     const tabId = currentFile.value?.id
     if (!tabId || !payload || typeof payload !== 'object') return

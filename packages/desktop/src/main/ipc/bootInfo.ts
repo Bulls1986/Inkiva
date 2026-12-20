@@ -25,6 +25,9 @@ const pickEnv = (): Record<string, string> => {
     const value = process.env[key]
     if (value !== undefined) out[key] = value
   }
+  if (process.env.INKIVA_BENCH_MODE === '1') {
+    out.INKIVA_BENCH_MODE = '1'
+  }
   return out
 }
 

@@ -1,0 +1,369 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: vi.fn() }
+}))
+import { INKIVA_BENCH_CHANNELS } from '../../../src/shared/types/inkivaBench'
+import {
+  isInkivaBenchModeEnabled,
+  registerInkivaBenchHandlers,
+  resolveValidatedFixturePath
+} from '../../../src/main/ipc/inkivaBench'
+import {
+  attachInkivaBenchHook,
+  isRendererBenchModeEnabled
+} from '../../../src/renderer/src/editor/inkivaBenchHook'
+import { InkivayaHostAdapter } from '../../../src/renderer/src/editor/InkivayaHostAdapter'
+import { MuyaHostAdapter } from '../../../src/renderer/src/editor/MuyaHostAdapter'
+
+describe('INKIVA_BENCH_MODE main IPC and path traversal guard', () => {
+  const tempDirs: string[] = []
+
+  const makeTempDir = (): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-bench-test-'))
+    tempDirs.push(dir)
+    return dir
+  }
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('enables bench mode strictly when INKIVA_BENCH_MODE === "1"', () => {
+    expect(isInkivaBenchModeEnabled({})).toBe(false)
+    expect(isInkivaBenchModeEnabled({ INKIVA_BENCH_MODE: '' })).toBe(false)
+    expect(isInkivaBenchModeEnabled({ INKIVA_BENCH_MODE: '0' })).toBe(false)
+    expect(isInkivaBenchModeEnabled({ INKIVA_BENCH_MODE: 'true' })).toBe(false)
+    expect(isInkivaBenchModeEnabled({ INKIVA_BENCH_MODE: '1' })).toBe(true)
+  })
+
+  it('registers zero IPC handlers when INKIVA_BENCH_MODE is disabled', () => {
+    const handle = vi.fn()
+    registerInkivaBenchHandlers({ handle }, { INKIVA_BENCH_MODE: '0' })
+    registerInkivaBenchHandlers({ handle }, {})
+    expect(handle).not.toHaveBeenCalled()
+  })
+
+  it('registers readFixture IPC handler only when enabled and enforces fixturesDir boundary', async() => {
+    const root = makeTempDir()
+    const sibling = makeTempDir()
+    const nested = path.join(root, 'fixture-8tab-mixed')
+    fs.mkdirSync(nested)
+
+    const validFile = path.join(nested, 'tab-01.md')
+    fs.writeFileSync(validFile, '# 标题\n正文内容', 'utf8')
+
+    const outsideFile = path.join(sibling, 'secret.md')
+    fs.writeFileSync(outsideFile, 'top-secret', 'utf8')
+
+    const symlinkEscape = path.join(root, 'escape.md')
+    fs.symlinkSync(outsideFile, symlinkEscape)
+
+    const handlers = new Map<string, (_event: unknown, arg: string) => Promise<string>>()
+    const handle = vi.fn((channel: string, listener: (_event: unknown, arg: string) => Promise<string>) => {
+      handlers.set(channel, listener)
+    })
+
+    registerInkivaBenchHandlers(
+      { handle },
+      { INKIVA_BENCH_MODE: '1', INKIVA_BENCH_FIXTURES_DIR: root }
+    )
+
+    expect(handle).toHaveBeenCalledTimes(1)
+    expect(handle).toHaveBeenCalledWith(INKIVA_BENCH_CHANNELS.readFixture, expect.any(Function))
+
+    const handler = handlers.get(INKIVA_BENCH_CHANNELS.readFixture)
+    expect(handler).toBeDefined()
+    if (!handler) throw new Error('expected readFixture handler')
+    expect(await handler({}, validFile)).toBe('# 标题\n正文内容')
+
+    await expect(handler({}, path.join(root, '../', path.basename(sibling), 'secret.md'))).rejects.toThrow()
+    await expect(handler({}, outsideFile)).rejects.toThrow()
+    await expect(handler({}, symlinkEscape)).rejects.toThrow()
+    await expect(handler({}, root)).rejects.toThrow()
+    await expect(handler({}, 'relative/tab-01.md')).rejects.toThrow()
+    await expect(handler({}, `${validFile}\0.md`)).rejects.toThrow()
+  })
+
+  it('rejects prefix-spoofed sibling directories and missing fixturesDir', async() => {
+    const base = makeTempDir()
+    const fixturesDir = path.join(base, 'fixtures')
+    const evilDir = path.join(base, 'fixtures-evil')
+    fs.mkdirSync(fixturesDir)
+    fs.mkdirSync(evilDir)
+    const evilFile = path.join(evilDir, 'pwn.md')
+    fs.writeFileSync(evilFile, 'nope', 'utf8')
+
+    await expect(resolveValidatedFixturePath(evilFile, fixturesDir)).rejects.toThrow()
+    await expect(resolveValidatedFixturePath(evilFile, '')).rejects.toThrow()
+    await expect(resolveValidatedFixturePath(evilFile, undefined)).rejects.toThrow()
+  })
+})
+
+describe('window.__INKIVA_BENCH__ renderer hook', () => {
+  const createFakeContainer = () => {
+    const attrs = new Map<string, string>()
+    const children: unknown[] = []
+    const makeEl = (tag: string): Record<string, unknown> => {
+      const elAttrs = new Map<string, string>()
+      const elChildren: Array<Record<string, unknown>> = []
+      const el: Record<string, unknown> = {
+        tagName: tag.toUpperCase(),
+        childNodes: elChildren,
+        ownerDocument: null,
+        setAttribute: (k: string, v: string) => elAttrs.set(k, String(v)),
+        getAttribute: (k: string) => elAttrs.get(k) ?? null,
+        removeAttribute: (k: string) => elAttrs.delete(k),
+        appendChild: (node: Record<string, unknown>) => {
+          elChildren.push(node)
+          return node
+        },
+        insertBefore: (node: Record<string, unknown>, ref: Record<string, unknown> | null) => {
+          const idx = ref ? elChildren.indexOf(ref) : -1
+          if (idx >= 0) elChildren.splice(idx, 0, node)
+          else elChildren.push(node)
+          return node
+        },
+        removeChild: (node: Record<string, unknown>) => {
+          const idx = elChildren.indexOf(node)
+          if (idx >= 0) elChildren.splice(idx, 1)
+          return node
+        },
+        focus: vi.fn(),
+        blur: vi.fn(),
+        get firstChild() {
+          return elChildren[0] ?? null
+        },
+        get textContent() {
+          return elChildren.map((c) => String(c.data ?? c.textContent ?? '')).join('')
+        }
+      }
+      return el
+    }
+
+    const doc = {
+      createElement: (tag: string) => makeEl(tag),
+      createTextNode: (text: string) => {
+        const node = {
+          data: text,
+          get textContent() {
+            return node.data
+          },
+          replaceData: (offset: number, count: number, replacement: string) => {
+            node.data = node.data.slice(0, offset) + replacement + node.data.slice(offset + count)
+          }
+        }
+        return node
+      }
+    }
+
+    const container = {
+      ownerDocument: doc,
+      clientHeight: 600,
+      scrollTop: 0,
+      scrollHeight: 2400,
+      childNodes: children,
+      get childElementCount() {
+        return children.length
+      },
+      get firstChild() {
+        return children[0] ?? null
+      },
+      setAttribute: (k: string, v: string) => attrs.set(k, String(v)),
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      removeAttribute: (k: string) => attrs.delete(k),
+      appendChild: (node: unknown) => {
+        children.push(node)
+        return node
+      },
+      insertBefore: (node: unknown, ref: unknown) => {
+        const idx = ref ? children.indexOf(ref) : -1
+        if (idx >= 0) children.splice(idx, 0, node)
+        else children.push(node)
+        return node
+      },
+      removeChild: (node: unknown) => {
+        const idx = children.indexOf(node)
+        if (idx >= 0) children.splice(idx, 1)
+        return node
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      querySelector: (selector: string) => {
+        const match = /^\[data-block-index="(\d+)"\]$/.exec(selector)
+        if (!match) return null
+        const target = match[1]
+        return (
+          (children as Array<Record<string, unknown>>).find(
+            (c) => typeof c.getAttribute === 'function' && (c.getAttribute as (k: string) => string | null)('data-block-index') === target
+          ) ?? null
+        )
+      },
+      querySelectorAll: () => children,
+      focus: vi.fn(),
+      blur: vi.fn()
+    }
+    return container as unknown as HTMLElement
+  }
+
+  it('keeps window.__INKIVA_BENCH__ undefined when bench mode is disabled', () => {
+    const win = {
+      electron: { process: { env: {} } }
+    } as unknown as Window & Record<string, unknown>
+
+    expect(isRendererBenchModeEnabled(win)).toBe(false)
+    const host = new InkivayaHostAdapter()
+    const container = createFakeContainer()
+    const dispose = attachInkivaBenchHook({
+      win,
+      host,
+      container
+    })
+    expect(win.__INKIVA_BENCH__).toBeUndefined()
+    dispose()
+    expect(win.__INKIVA_BENCH__).toBeUndefined()
+  })
+
+  it('supports all G1-G7 hook methods on real InkivayaHostAdapter and cleans up on dispose', async() => {
+    const fixtures = new Map<string, string>([
+      ['/fixtures/tab-0.md', '# 标题零\n\n第一段中文架构测试文本用于压测。\n\n第二段结束。'],
+      ['/fixtures/tab-1.md', '# 标题一\n\n另一个标签页的中文内容。']
+    ])
+    const win = {
+      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+      __inkivaBenchIpc: {
+        readFixture: vi.fn(async(absPath: string) => {
+          const val = fixtures.get(absPath)
+          if (val === undefined) throw new Error('missing fixture')
+          return val
+        })
+      },
+      requestAnimationFrame: (cb: (ts: number) => void) => {
+        cb(performance.now() + 16)
+        return 1
+      },
+      getSelection: () => null
+    } as unknown as Window & Record<string, unknown>
+
+    const container = createFakeContainer()
+    const host = new InkivayaHostAdapter()
+    host.mount(container, '', {})
+
+    const dispose = attachInkivaBenchHook({ win, host, container })
+    const bench = win.__INKIVA_BENCH__ as {
+      readFixture: (p: string) => Promise<string>
+      openAndMeasureEditable: (md: string) => Promise<{ editableMs: number; firstScreenMs?: number }>
+      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean; blockId?: string; actualOffset?: number }>
+      measureTypingKeystroke: (text: string) => Promise<{ inputToCommitMs: number; totalMs?: number }>
+      getActiveBlockSnapshot: () => Promise<{ blockId?: string; text: string; caretUtf16Offset: number; composing?: boolean } | null>
+      switchTabAndMeasure: (tabIdx: number, path?: string) => Promise<{ switchMs: number }>
+      triggerSaveSnapshotAndMeasure: () => Promise<{ mainThreadMs: number; savedMarkdown?: string }>
+      searchInDocumentAndMeasure: (query: string) => Promise<{ firstHitMs: number; matchCount?: number }>
+      scrollSweepAndMeasure: (samples: number) => Promise<{ fpsSamples?: number[]; minFps?: number; blankFrameCount?: number; outlineDriftCount?: number }>
+      sampleMemoryMb: () => Promise<{ heapDelta500kMb: number; coldTabMb: number }>
+    }
+
+    expect(bench).toBeDefined()
+    const md0 = await bench.readFixture('/fixtures/tab-0.md')
+    expect(md0).toContain('标题零')
+
+    const openRes = await bench.openAndMeasureEditable(md0)
+    expect(openRes.editableMs).toBeGreaterThanOrEqual(0)
+
+    const focusRes = await bench.focusBlock(2, 2)
+    expect(focusRes.focused).toBe(true)
+    expect(focusRes.actualOffset).toBe(2)
+
+    const typeRes = await bench.measureTypingKeystroke('测')
+    expect(typeRes.inputToCommitMs).toBeGreaterThanOrEqual(0)
+
+    const snapAfter = await bench.getActiveBlockSnapshot()
+    expect(snapAfter?.text).toContain('第一测段')
+    expect(snapAfter?.caretUtf16Offset).toBe(3)
+    expect(snapAfter?.composing).toBe(false)
+
+    const saveRes = await bench.triggerSaveSnapshotAndMeasure()
+    expect(saveRes.mainThreadMs).toBeGreaterThanOrEqual(0)
+    expect(saveRes.savedMarkdown).toContain('第一测段')
+
+    const searchRes = await bench.searchInDocumentAndMeasure('架构')
+    expect(searchRes.firstHitMs).toBeGreaterThanOrEqual(0)
+    expect(searchRes.matchCount).toBeGreaterThanOrEqual(1)
+
+    const switchRes = await bench.switchTabAndMeasure(1, '/fixtures/tab-1.md')
+    expect(switchRes.switchMs).toBeGreaterThanOrEqual(0)
+    const switchBack = await bench.switchTabAndMeasure(0, '/fixtures/tab-0.md')
+    expect(switchBack.switchMs).toBeGreaterThanOrEqual(0)
+
+    const scrollRes = await bench.scrollSweepAndMeasure(4)
+    expect(scrollRes.fpsSamples?.length).toBeGreaterThanOrEqual(2)
+    expect(scrollRes.blankFrameCount).toBe(0)
+
+    const memRes = await bench.sampleMemoryMb()
+    expect(memRes.heapDelta500kMb).toBeGreaterThanOrEqual(0)
+    expect(memRes.coldTabMb).toBeGreaterThanOrEqual(0)
+
+    dispose()
+    expect(win.__INKIVA_BENCH__).toBeUndefined()
+  })
+
+  it('supports MuyaHostAdapter via the same minimal hook contract', async() => {
+    let md = '# 标题\n\nMuya 原始段落文本'
+    const mockMuya = {
+      editor: { scrollPage: { revealBlock: () => true, getBlockOffset: () => 0, isWindowed: () => false, prepareForNavigation: () => {} } },
+      getMarkdown: () => md,
+      setContent: (next: string) => {
+        md = next
+      },
+      search: (q: string) => ({
+        index: 0,
+        matches: md.includes(q) ? [{ start: 0, end: q.length, match: q }] : []
+      }),
+      find: () => ({ index: 0, matches: [] }),
+      destroy: () => {}
+    }
+
+    const container = createFakeContainer()
+    const blockEl = container.ownerDocument.createElement('p')
+    blockEl.setAttribute('data-block-id', 'muya-1')
+    blockEl.setAttribute('data-block-index', '0')
+    blockEl.appendChild(container.ownerDocument.createTextNode('Muya 原始段落文本'))
+    container.appendChild(blockEl)
+
+    const host = MuyaHostAdapter.adoptMountedInstance(mockMuya, container)
+    const win = {
+      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+      __inkivaBenchIpc: { readFixture: vi.fn(async() => md) },
+      requestAnimationFrame: (cb: (ts: number) => void) => {
+        cb(performance.now() + 16)
+        return 1
+      },
+      getSelection: () => null
+    } as unknown as Window & Record<string, unknown>
+
+    const dispose = attachInkivaBenchHook({ win, host, container })
+    const bench = win.__INKIVA_BENCH__ as {
+      openAndMeasureEditable: (text: string) => Promise<{ editableMs: number }>
+      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean; blockId?: string; actualOffset?: number }>
+      triggerSaveSnapshotAndMeasure: () => Promise<{ mainThreadMs: number; savedMarkdown?: string }>
+      searchInDocumentAndMeasure: (query: string) => Promise<{ firstHitMs: number; matchCount?: number }>
+      getActiveBlockSnapshot: () => Promise<{ blockId?: string; text: string; caretUtf16Offset: number } | null>
+    }
+
+    expect((await bench.openAndMeasureEditable('# 新标题\n\n段落')).editableMs).toBeGreaterThanOrEqual(0)
+    expect((await bench.triggerSaveSnapshotAndMeasure()).savedMarkdown).toBe('# 新标题\n\n段落')
+    expect((await bench.searchInDocumentAndMeasure('段落')).matchCount).toBe(1)
+    const focusRes = await bench.focusBlock(0, 5)
+    expect(focusRes.focused).toBe(true)
+    const snap = await bench.getActiveBlockSnapshot()
+    expect(snap?.text).toContain('Muya')
+
+    dispose()
+    expect(win.__INKIVA_BENCH__).toBeUndefined()
+  })
+})

@@ -322,4 +322,22 @@ describe('InkivayaEditor (IDocumentSurface contracts, semantic attrs, cold/hot t
     unsub()
     editor.destroy()
   })
+
+  it('supports getBlockText and insertTextInBlock in place with UTF-8 CJK offsets', () => {
+    const dom = createEditorMockDom()
+    const container = dom.createElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, '# 标题\n\n中文段落测试内容', { factory: dom, viewportHeight: 360 })
+
+    expect(editor.getBlockText(-1)).toBeNull()
+    expect(editor.getBlockText(2)?.text).toBe('中文段落测试内容')
+
+    const res = editor.insertTextInBlock(2, 2, '插入')
+    expect(res).not.toBeNull()
+    expect(res?.caretUtf16Offset).toBe(4)
+    expect(editor.getBlockText(2)?.text).toBe('中文插入段落测试内容')
+    expect(editor.captureSnapshot().toMarkdownString()).toBe('# 标题\n\n中文插入段落测试内容')
+
+    editor.destroy()
+  })
 })

@@ -315,6 +315,59 @@ export class InkivayaEditor {
     return tab.tree.utf16Length
   }
 
+  getBlockText(blockIndex: number): { id: number; text: string } | null {
+    const tab = this._activeTab
+    if (!tab) return null
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return null
+    const blk = idx.getBlock(blockIndex)
+    return {
+      id: blk.id,
+      text: this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    }
+  }
+
+  insertTextInBlock(
+    blockIndex: number,
+    utf16Offset: number,
+    text: string
+  ): { id: number; textLength: number; caretUtf16Offset: number } | null {
+    const tab = this._activeTab
+    if (!tab) return null
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return null
+    const blk = idx.getBlock(blockIndex)
+    const displayText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    const clampedUtf16 = Math.max(0, Math.min(utf16Offset, displayText.length))
+    if (text.length === 0) {
+      return {
+        id: blk.id,
+        textLength: displayText.length,
+        caretUtf16Offset: clampedUtf16
+      }
+    }
+
+    const insertBytes = sharedTextEncoder.encode(text)
+    const byteOffset = tab.tree.utf16ToByte(blk.utf16Start + clampedUtf16)
+    tab.history.apply(tab.tree, {
+      byteOffset,
+      deleteLength: 0,
+      insertBytes
+    })
+    idx.applyEditDelta(blockIndex, insertBytes.byteLength, text.length)
+    tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+
+    if (!this.patchMountedBlock(blockIndex)) {
+      this.renderViewport()
+    }
+    this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
+    return {
+      id: blk.id,
+      textLength: displayText.length + text.length,
+      caretUtf16Offset: clampedUtf16 + text.length
+    }
+  }
+
   onContentChange(listener: (payload: ContentChangeEvent) => void): () => void {
     this._contentListeners.add(listener)
     return () => {
