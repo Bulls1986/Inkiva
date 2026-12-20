@@ -53,6 +53,7 @@ import { registerNativeOcrHandlers } from './nativeOcr'
 import { registerPreflightExtHandlers } from './preflightExt'
 import { registerOutlineStudioHandlers } from './outlineStudio'
 import { registerInlineReviewHandlers } from './inlineReview'
+import { registerInkivaBenchHandlers } from './inkivaBench'
 
 export const registerSandboxIpcHandlers = (): void => {
   registerBootInfo()
@@ -110,4 +111,5 @@ export const registerSandboxIpcHandlers = (): void => {
   registerPreflightExtHandlers()
   registerOutlineStudioHandlers()
   registerInlineReviewHandlers()
+  registerInkivaBenchHandlers()
 }

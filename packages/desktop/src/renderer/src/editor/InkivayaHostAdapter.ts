@@ -83,6 +83,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.engineFactory = options.engineFactory
   }
 
+  getInkivayaEditor(): InkivayaEditor | null {
+    return this.editor
+  }
+
   mount(container: HTMLElement, initialMarkdown: string, options: EditorHostOptions): void {
     this.teardownEngine()
     this.container = container

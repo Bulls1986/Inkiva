@@ -300,6 +300,7 @@ import {
   EMBED_CHANNELS,
   type EmbedResolveRequest
 } from '@shared/types/embed'
+import { INKIVA_BENCH_CHANNELS } from '@shared/types/inkivaBench'
 import { toPlainEmbedResolveRequest } from '@shared/embed/markdownEmbedEngine'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -1247,6 +1248,17 @@ exposeBridgeEntries(
 
 // Expose captured preload bridge failures for pre-mount diagnostics without
 // modifying any existing bridge shape.
+if (bootInfo?.env?.INKIVA_BENCH_MODE === '1') {
+  exposeBridgeApi(
+    contextBridge,
+    '__inkivaBenchIpc',
+    {
+      readFixture: (absPath: string) => invoke(INKIVA_BENCH_CHANNELS.readFixture, absPath)
+    },
+    preloadErrors,
+    reportPreloadError
+  )
+}
 exposeBridgeApi(
   contextBridge,
   '__inkivaPreloadErrors',

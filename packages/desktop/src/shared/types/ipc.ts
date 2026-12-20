@@ -352,6 +352,7 @@ import type {
   PerformanceBootInfo,
   PerformanceFrameSampleBatch
 } from './performance'
+import type { INKIVA_BENCH_CHANNELS } from './inkivaBench'
 import type {
   ApplyRenameRepairRequest,
   ApplyRenameRepairResult,
@@ -760,6 +761,7 @@ export interface IpcInvokeChannels {
     ret: boolean
   }
   'mt::boot-info-async': { args: []; ret: BootInfo }
+  [INKIVA_BENCH_CHANNELS.readFixture]: { args: [absPath: string]; ret: string }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
   'mt::cmd::exists': { args: [name: string]; ret: boolean }
