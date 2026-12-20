@@ -322,6 +322,7 @@ interface MountedSlotEntry {
   version: number
   scanEpoch: number
   text: string
+  groupEl?: DomElementLike
   nodeView?: NodeViewInstance
   nodeViewProviderId?: string
   nodeViewContainer?: DomElementLike
@@ -484,6 +485,115 @@ function isTaskCheckboxElement(el: Partial<DomElementLike>): boolean {
 }
 
 const MAX_FENCED_GROUP_LINES = 256
+const MAX_LIST_GROUP_LINES = 256
+
+interface ParsedListItem {
+  readonly indentCols: number
+  readonly indentEnd: number
+  readonly markerRaw: string
+  readonly markerWidth: number
+  readonly ordered: boolean
+  readonly orderedDelim: string
+  readonly contentStart: number
+  readonly contentText: string
+  readonly isTask: boolean
+}
+
+function parseListItemLine(text: string): ParsedListItem | null {
+  let i = 0
+  let indentCols = 0
+  while (i < text.length) {
+    const ch = text.charCodeAt(i)
+    if (ch === 0x20) {
+      indentCols += 1
+      i += 1
+    } else if (ch === 0x09) {
+      indentCols += 4 - (indentCols % 4)
+      i += 1
+    } else {
+      break
+    }
+  }
+  const indentEnd = i
+  if (i >= text.length) return null
+  const ch = text.charCodeAt(i)
+  let ordered = false
+  let orderedDelim = ''
+  let markerEnd = -1
+  if (ch === 0x2d || ch === 0x2a || ch === 0x2b) {
+    if (i + 1 < text.length && (text.charCodeAt(i + 1) === 0x20 || text.charCodeAt(i + 1) === 0x09)) {
+      markerEnd = i + 2
+    }
+  } else if (ch >= 0x30 && ch <= 0x39) {
+    let k = i
+    while (k < text.length && text.charCodeAt(k) >= 0x30 && text.charCodeAt(k) <= 0x39) k++
+    if (
+      k > i &&
+      k - i <= 9 &&
+      k + 1 < text.length &&
+      (text.charCodeAt(k) === 0x2e || text.charCodeAt(k) === 0x29) &&
+      (text.charCodeAt(k + 1) === 0x20 || text.charCodeAt(k + 1) === 0x09)
+    ) {
+      ordered = true
+      orderedDelim = text[k]
+      markerEnd = k + 2
+    }
+  }
+  if (markerEnd === -1) return null
+  const markerRaw = text.slice(indentEnd, markerEnd)
+  const rest = text.slice(markerEnd)
+  const isTask = /^\[[ xX]\](?:[ \t]|$)/.test(rest)
+  return {
+    indentCols,
+    indentEnd,
+    markerRaw,
+    markerWidth: markerEnd - indentEnd,
+    ordered,
+    orderedDelim,
+    contentStart: markerEnd,
+    contentText: rest,
+    isTask
+  }
+}
+
+interface ParsedQuoteLine {
+  readonly depth: number
+  readonly content: string
+}
+
+function parseBlockQuoteLine(text: string): ParsedQuoteLine | null {
+  let i = 0
+  while (i < text.length && (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09)) i++
+  let depth = 0
+  while (i < text.length && text.charCodeAt(i) === 0x3e) {
+    depth++
+    i++
+    if (i < text.length && text.charCodeAt(i) === 0x20) i++
+  }
+  if (depth === 0) return null
+  return { depth, content: text.slice(i) }
+}
+
+interface ListGroupItem {
+  readonly blockIndex: number
+  readonly blockId: number
+  readonly parsed: ParsedListItem
+}
+
+interface ListGroupSpan {
+  readonly startIndex: number
+  readonly endIndex: number
+  readonly items: ListGroupItem[]
+}
+
+function clearStructuredBlockAttributes(el: DomElementLike): void {
+  if (el.getAttribute('data-quote-depth') !== null) {
+    el.removeAttribute('data-quote-depth')
+  }
+  if (el.getAttribute('data-list-group-end') !== null) {
+    el.removeAttribute('data-list-group-end')
+  }
+}
 
 const AUTO_PAIR_BRACKETS: Readonly<Record<string, string>> = {
   '(': ')',
@@ -2003,6 +2113,77 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             return true
           }
         }
+        if (blk.kind === BlockKind.ListItem) {
+          const idx = tab.scanner.index
+          const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+          const parsed = parseListItemLine(lineText)
+          if (parsed) {
+            if (!ev.shiftKey) {
+              // Find previous sibling list item at the same indent level
+              let prevSibling: ParsedListItem | null = null
+              for (let j = blkIdx - 1; j >= 0; j--) {
+                const prevBlk = idx.getBlock(j)
+                if (prevBlk.kind === BlockKind.Blank) continue
+                if (prevBlk.kind !== BlockKind.ListItem) break
+                const prevParsed = parseListItemLine(
+                  this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
+                )
+                if (!prevParsed) break
+                if (prevParsed.indentCols < parsed.indentCols) break
+                if (prevParsed.indentCols === parsed.indentCols) {
+                  prevSibling = prevParsed
+                  break
+                }
+              }
+              if (!prevSibling) {
+                return true
+              }
+              const spaces = ' '.repeat(prevSibling.markerWidth)
+              const restartNum = parsed.ordered && parsed.markerRaw !== `1${parsed.orderedDelim} `
+              if (restartNum) {
+                const nextPrefix = `${spaces}1${parsed.orderedDelim} `
+                const delta = nextPrefix.length - parsed.contentStart
+                const nextCaret = Math.max(0, sel.focus.utf16Offset + delta)
+                this.applyGlobalTextEdit(tab, blk.utf16Start, parsed.contentStart, nextPrefix, {
+                  isolate: true,
+                  nextCaretGlobalUtf16: blk.utf16Start + nextCaret
+                })
+              } else {
+                const nextCaret = sel.focus.utf16Offset + spaces.length
+                this.applyGlobalTextEdit(tab, blk.utf16Start, 0, spaces, {
+                  isolate: true,
+                  nextCaretGlobalUtf16: blk.utf16Start + nextCaret
+                })
+              }
+              return true
+            }
+            // Shift+Tab: unindent back to previous lower-indent parent list item
+            if (parsed.indentCols === 0 || parsed.indentEnd === 0) {
+              return true
+            }
+            let targetIndent = 0
+            for (let j = blkIdx - 1; j >= 0; j--) {
+              const prevBlk = idx.getBlock(j)
+              if (prevBlk.kind === BlockKind.Blank) continue
+              if (prevBlk.kind !== BlockKind.ListItem) break
+              const prevParsed = parseListItemLine(
+                this.readBlockDisplayText(tab, prevBlk.byteStart, prevBlk.byteEnd)
+              )
+              if (!prevParsed) break
+              if (prevParsed.indentCols < parsed.indentCols) {
+                targetIndent = prevParsed.indentCols
+                break
+              }
+            }
+            const removeLen = Math.min(parsed.indentEnd, Math.max(1, parsed.indentCols - targetIndent))
+            const nextCaret = Math.max(0, sel.focus.utf16Offset - removeLen)
+            this.applyGlobalTextEdit(tab, blk.utf16Start, removeLen, '', {
+              isolate: true,
+              nextCaretGlobalUtf16: blk.utf16Start + nextCaret
+            })
+            return true
+          }
+        }
       }
     }
 
@@ -2636,6 +2817,128 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  private resolveListGroupSpan(tab: InternalTabState, startIndex: number): ListGroupSpan | null {
+    const idx = tab.scanner.index
+    const total = idx.count
+    if (startIndex < 0 || startIndex >= total) return null
+    const startBlk = idx.getBlock(startIndex)
+    if (startBlk.kind !== BlockKind.ListItem || (startBlk.flags & BlockFlag.TaskList) !== 0) {
+      return null
+    }
+    if (startIndex > 0) {
+      const prevBlk = idx.getBlock(startIndex - 1)
+      if (prevBlk.kind === BlockKind.ListItem && (prevBlk.flags & BlockFlag.TaskList) !== 0) {
+        return null
+      }
+    }
+    const items: ListGroupItem[] = []
+    const limit = Math.min(total - 1, startIndex + MAX_LIST_GROUP_LINES - 1)
+    let endIndex = startIndex
+    for (let j = startIndex; j <= limit; j++) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.ListItem) break
+      if ((b.flags & BlockFlag.TaskList) !== 0) return null
+      const parsed = parseListItemLine(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
+      if (!parsed || parsed.isTask) return null
+      items.push({ blockIndex: j, blockId: b.id, parsed })
+      endIndex = j
+    }
+    if (items.length === 0) return null
+    return { startIndex, endIndex, items }
+  }
+
+  private findOwningListGroupStart(tab: InternalTabState, blockIndex: number): number {
+    const idx = tab.scanner.index
+    if (blockIndex <= 0 || blockIndex >= idx.count) return -1
+    const blk = idx.getBlock(blockIndex)
+    if (blk.kind !== BlockKind.ListItem || (blk.flags & BlockFlag.TaskList) !== 0) return -1
+    const floor = Math.max(0, blockIndex - MAX_LIST_GROUP_LINES + 1)
+    let start = blockIndex
+    for (let j = blockIndex - 1; j >= floor; j--) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.ListItem) break
+      if ((b.flags & BlockFlag.TaskList) !== 0) return -1
+      start = j
+    }
+    return start < blockIndex ? start : -1
+  }
+
+  private buildListGroupElement(
+    slot: DomBlockSlot,
+    span: ListGroupSpan,
+    factory: DomFactoryLike
+  ): DomElementLike {
+    const rootOrdered = span.items[0].parsed.ordered
+    const rootList = factory.createElement(rootOrdered ? 'ol' : 'ul')
+    rootList.setAttribute('class', rootOrdered ? 'mu-order-list' : 'mu-bullet-list')
+    rootList.setAttribute('data-block-id', String(span.items[0].blockId))
+    rootList.setAttribute('data-block-index', String(span.startIndex))
+    rootList.setAttribute('data-block-kind', 'list-item')
+    rootList.setAttribute('data-list-group-end', String(span.endIndex))
+
+    const stack: Array<{ indent: number; ordered: boolean; listEl: DomElementLike; lastLi: DomElementLike | null }> = [
+      { indent: span.items[0].parsed.indentCols, ordered: rootOrdered, listEl: rootList, lastLi: null }
+    ]
+
+    for (let i = 0; i < span.items.length; i++) {
+      const item = span.items[i]
+      const { indentCols, ordered, contentText } = item.parsed
+      while (stack.length > 1 && indentCols < stack[stack.length - 1].indent) {
+        stack.pop()
+      }
+      const top = stack[stack.length - 1]
+      if (indentCols > top.indent && top.lastLi) {
+        const subList = factory.createElement(ordered ? 'ol' : 'ul')
+        subList.setAttribute('class', ordered ? 'mu-order-list' : 'mu-bullet-list')
+        top.lastLi.appendChild(subList)
+        stack.push({ indent: indentCols, ordered, listEl: subList, lastLi: null })
+      }
+      const active = stack[stack.length - 1]
+      const li = factory.createElement('li')
+      li.setAttribute('class', 'mu-list-item')
+      li.setAttribute('data-block-id', String(item.blockId))
+      li.setAttribute('data-block-index', String(item.blockIndex))
+      li.setAttribute('data-block-kind', 'list-item')
+      const p = factory.createElement('p')
+      p.setAttribute('class', 'mu-paragraph')
+      const contentSpan = factory.createElement('span')
+      contentSpan.setAttribute('class', 'mu-paragraph-content')
+      this.appendInlineOrPlainText(contentSpan, slot, contentText, factory)
+      p.appendChild(contentSpan)
+      li.appendChild(p)
+      active.listEl.appendChild(li)
+      active.lastLi = li
+    }
+    return rootList
+  }
+
+  private renderBlockQuoteContent(
+    slot: DomBlockSlot,
+    quoted: ParsedQuoteLine,
+    factory: DomFactoryLike
+  ): void {
+    const root = slot.rootEl
+    clearCodeDomChildren(root)
+    clearStructuredBlockAttributes(root)
+    slot.textNodes.length = 0
+    root.setAttribute('data-quote-depth', String(quoted.depth))
+    let target = root
+    for (let d = 1; d < quoted.depth; d++) {
+      const inner = factory.createElement('blockquote')
+      target.appendChild(inner)
+      target = inner
+    }
+    if (quoted.content.length > 0) {
+      const p = factory.createElement('p')
+      p.setAttribute('class', 'mu-paragraph')
+      const contentSpan = factory.createElement('span')
+      contentSpan.setAttribute('class', 'mu-paragraph-content')
+      this.appendInlineOrPlainText(contentSpan, slot, quoted.content, factory)
+      p.appendChild(contentSpan)
+      target.appendChild(p)
+    }
+  }
+
   private refreshMountedCodeBlocks(): void {
     const tab = this._activeTab
     const factory = this._factory
@@ -2674,9 +2977,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
       }
+      if (blk.kind === BlockKind.ListItem && (blk.flags & BlockFlag.TaskList) === 0) {
+        const startIdx = this.findOwningListGroupStart(tab, blockIndex)
+        if (startIdx >= 0) {
+          const startEntry = this._mountedByIndex.get(startIdx)
+          if (startEntry && startEntry.groupEl && this._container) {
+            const span = this.resolveListGroupSpan(tab, startIdx)
+            if (span) {
+              const nextGroup = this.buildListGroupElement(startEntry.slot, span, factory)
+              this._container.insertBefore(nextGroup, startEntry.groupEl)
+              this._container.removeChild(startEntry.groupEl)
+              startEntry.groupEl = nextGroup
+              return true
+            }
+          }
+        }
+      }
       return false
     }
     if (entry.blockId !== blk.id) return false
+
+    if (entry.groupEl && this._container && blk.kind === BlockKind.ListItem && (blk.flags & BlockFlag.TaskList) === 0) {
+      const span = this.resolveListGroupSpan(tab, blockIndex)
+      if (span) {
+        const nextGroup = this.buildListGroupElement(entry.slot, span, factory)
+        this._container.insertBefore(nextGroup, entry.groupEl)
+        this._container.removeChild(entry.groupEl)
+        entry.groupEl = nextGroup
+        entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
+    }
 
     this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex, blk.flags, blk.indent)
     const nextText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
@@ -3983,11 +4316,22 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return
       }
     }
+    if (blockKind === BlockKind.BlockQuote) {
+      const quoted = parseBlockQuoteLine(nextText)
+      if (quoted) {
+        this.renderBlockQuoteContent(slot, quoted, factory)
+        return
+      }
+    }
     if (
       slot.rootEl.getAttribute('data-fenced-end') !== null ||
       slot.rootEl.getAttribute('data-code-lang') !== null
     ) {
       clearFencedCodeAttributes(slot.rootEl)
+      clearCodeDomChildren(slot.rootEl)
+    }
+    if (slot.rootEl.getAttribute('data-quote-depth') !== null) {
+      clearStructuredBlockAttributes(slot.rootEl)
       clearCodeDomChildren(slot.rootEl)
     }
     if (!isProseBlockForInline(blockKind) || !hasInlineFormatTrigger(nextText)) {
@@ -4172,8 +4516,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     for (const entry of this._mountedByIndex.values()) {
       this.unmountEntryNodeView(entry)
       if (this._container) {
-        this._container.removeChild(entry.slot.rootEl)
+        this._container.removeChild(entry.groupEl ?? entry.slot.rootEl)
       }
+      entry.groupEl = undefined
     }
     this._mountedByIndex.clear()
     this._pool?.releaseAll()
@@ -4230,6 +4575,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return entry
       }
     }
+    if (
+      blk.kind === BlockKind.ListItem &&
+      (blk.flags & BlockFlag.TaskList) === 0 &&
+      this._extensions.getNodeViewProviders(blk.kind).length === 0
+    ) {
+      const span = this.resolveListGroupSpan(tab, blockIndex)
+      if (span) {
+        entry.groupEl = this.buildListGroupElement(slot, span, factory)
+        return entry
+      }
+    }
     this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, text)
     return entry
   }
@@ -4265,6 +4621,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (openIdx >= 0) {
         first = openIdx
       }
+    } else if (
+      idx.getBlock(first).kind === BlockKind.ListItem &&
+      (idx.getBlock(first).flags & BlockFlag.TaskList) === 0
+    ) {
+      const listStart = this.findOwningListGroupStart(tab, first)
+      if (listStart >= 0) {
+        first = listStart
+      }
     }
     let suppressedCodeLines: Set<number> | null = null
     for (let i = first; i <= last; i++) {
@@ -4280,6 +4644,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (span && span.spanEnd > i) {
           if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
           for (let j = i + 1; j <= span.spanEnd; j++) {
+            suppressedCodeLines.add(j)
+          }
+        }
+      } else if (
+        b.kind === BlockKind.ListItem &&
+        (b.flags & BlockFlag.TaskList) === 0 &&
+        this._extensions.getNodeViewProviders(b.kind).length === 0
+      ) {
+        const span = this.resolveListGroupSpan(tab, i)
+        if (span && span.endIndex > i) {
+          if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
+          for (let j = i + 1; j <= span.endIndex; j++) {
             suppressedCodeLines.add(j)
           }
         }
@@ -4299,7 +4675,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (mountedIdx === lockedComposingIndex) continue
       if (mountedIdx < first || mountedIdx > last || suppressedCodeLines?.has(mountedIdx)) {
         this.unmountEntryNodeView(entry)
-        container.removeChild(entry.slot.rootEl)
+        container.removeChild(entry.groupEl ?? entry.slot.rootEl)
+        entry.groupEl = undefined
         pool.release(entry.slot)
         this._mountedByIndex.delete(mountedIdx)
         domChanged = true
@@ -4342,6 +4719,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               this.populateSlotContent(existing, factory, i, blk.id, blk.kind, blk.flags, nextText)
             }
             existing.text = nextText
+          } else if (
+            blk.kind === BlockKind.ListItem &&
+            (blk.flags & BlockFlag.TaskList) === 0
+          ) {
+            const span = this.resolveListGroupSpan(tab, i)
+            if (span) {
+              const nextGroup = this.buildListGroupElement(existing.slot, span, factory)
+              const prevDom = existing.groupEl ?? existing.slot.rootEl
+              container.insertBefore(nextGroup, prevDom)
+              container.removeChild(prevDom)
+              existing.groupEl = nextGroup
+              existing.text = nextText
+            } else {
+              if (existing.groupEl) {
+                container.insertBefore(existing.slot.rootEl, existing.groupEl)
+                container.removeChild(existing.groupEl)
+                existing.groupEl = undefined
+              }
+              this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+              existing.text = nextText
+            }
           } else if (blk.kind === BlockKind.Code) {
             const span = this.resolveFencedCodeSpan(tab, i)
             if (span) {
@@ -4354,7 +4752,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
               existing.text = nextText
             }
-          } else if (existing.text !== nextText) {
+          } else if (existing.text !== nextText || existing.slot.rootEl.getAttribute('data-quote-depth') !== null) {
             this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
             existing.text = nextText
           }
@@ -4367,8 +4765,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         // Kind changed at this index (e.g. after undo/redo full rescan): swap slot in place
         this.unmountEntryNodeView(existing)
         const replacement = this.acquireAndPopulateSlot(tab, pool, factory, i)
-        container.insertBefore(replacement.slot.rootEl, existing.slot.rootEl)
-        container.removeChild(existing.slot.rootEl)
+        const prevDom = existing.groupEl ?? existing.slot.rootEl
+        container.insertBefore(replacement.groupEl ?? replacement.slot.rootEl, prevDom)
+        container.removeChild(prevDom)
+        existing.groupEl = undefined
         pool.release(existing.slot)
         this._mountedByIndex.set(i, replacement)
         domChanged = true
@@ -4376,15 +4776,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
 
       const entry = this.acquireAndPopulateSlot(tab, pool, factory, i)
+      const entryDom = entry.groupEl ?? entry.slot.rootEl
       const tailRef = this._bottomSpacer
       if (i < firstRetainedIndex) {
         const anchor = this._mountedByIndex.get(firstRetainedIndex)
         if (anchor) {
-          container.insertBefore(entry.slot.rootEl, anchor.slot.rootEl)
+          container.insertBefore(entryDom, anchor.groupEl ?? anchor.slot.rootEl)
         } else if (tailRef) {
-          container.insertBefore(entry.slot.rootEl, tailRef)
+          container.insertBefore(entryDom, tailRef)
         } else {
-          container.appendChild(entry.slot.rootEl)
+          container.appendChild(entryDom)
         }
       } else {
         let nextAnchor: MountedSlotEntry | undefined
@@ -4396,11 +4797,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
         if (nextAnchor) {
-          container.insertBefore(entry.slot.rootEl, nextAnchor.slot.rootEl)
+          container.insertBefore(entryDom, nextAnchor.groupEl ?? nextAnchor.slot.rootEl)
         } else if (tailRef) {
-          container.insertBefore(entry.slot.rootEl, tailRef)
+          container.insertBefore(entryDom, tailRef)
         } else {
-          container.appendChild(entry.slot.rootEl)
+          container.appendChild(entryDom)
         }
       }
       this._mountedByIndex.set(i, entry)
