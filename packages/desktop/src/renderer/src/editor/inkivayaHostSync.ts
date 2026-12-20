@@ -1,6 +1,7 @@
+import type { ListItem } from '../util/listToTree'
 import type { EditorHostPort, EditorTocItem } from './EditorHostPort'
 
-export interface StoreTocItem {
+export interface StoreTocItem extends ListItem {
   readonly content: string
   readonly lvl: number
   readonly slug: string
