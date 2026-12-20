@@ -940,8 +940,13 @@ export class LazyBlockScanner {
             oldIdx++
             const nextStatePacked = packState(localState)
             if (oldIdx < oldCount && oldIdx < this._stateCount && statesConverged(nextStatePacked, this._entryStates[oldIdx])) {
-              convergedEarly = true
-              return true
+              const nextOld = this._index.getBlock(oldIdx)
+              const nextIsSetext =
+                nextOld.kind === BlockKind.Heading && (nextOld.flags & BlockFlag.SetextHeading) !== 0
+              if (!nextIsSetext) {
+                convergedEarly = true
+                return true
+              }
             }
           }
           break

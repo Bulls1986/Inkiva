@@ -76,6 +76,7 @@ export {
 } from './core/parser/cmGfmParser'
 export {
   TransactionHistory,
+  type TransactionOrigin,
   type BytePatch,
   type AffectedByteRange,
   type TransactionRecordOptions,
@@ -105,6 +106,9 @@ export {
   OutlineIndex,
   slugifyHeading,
   stripHeadingPrefix,
+  isSetextUnderlineText,
+  isSetextUnderlineCompanion,
+  extractHeadingTitle,
   type ActiveOutlineHeading,
   type OutlineHeadingEntry
 } from './core/index/outlineIndex'
@@ -114,3 +118,6 @@ export {
   type SearchHit
 } from './core/search/bufferSearch'
 export * from './protocol/aiBridge'
+export * from './protocol/sha256'
+export * from './protocol/outline'
+export * from './protocol/executor'
