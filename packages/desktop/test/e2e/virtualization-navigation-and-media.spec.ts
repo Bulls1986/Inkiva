@@ -61,9 +61,12 @@ test.describe('virtualization: outline and scroll', () => {
       // (`padding-bottom: 100vh`). When the scrollbar is at the physical end there
       // may be no Markdown block inside the viewport; the active outline heading is
       // then the heading owning the nearest preceding logical block.
-      const candidate = blocks.find(({ rect }) =>
-        rect.bottom > viewport.top + 8 && rect.top < viewport.bottom
-      )?.node ?? [...blocks].reverse().find(({ rect }) => rect.bottom <= viewport.top + 8)?.node
+      const hasContent = (node: HTMLElement): boolean => (node.textContent ?? '').trim().length > 0
+      const candidate = blocks.find(({ node, rect }) =>
+        rect.bottom > viewport.top + 8 && rect.top < viewport.bottom && hasContent(node)
+      )?.node ?? [...blocks].reverse().find(({ node, rect }) =>
+        rect.bottom <= viewport.top + 8 && hasContent(node)
+      )?.node
       if (!candidate) return ''
 
       const text = candidate.textContent ?? ''

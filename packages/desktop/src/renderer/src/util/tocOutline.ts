@@ -1,9 +1,9 @@
 import type { KeyedTocNode } from './tocKeys'
 import type { EditorLayoutChange } from './editorLayout'
 import {
+  resolveHeadingBlockIndex,
   TOP_LEVEL_HEADINGS_SELECTOR,
-  TOC_HEADING_SLUG_ATTRIBUTE,
-  VIRTUAL_BLOCK_INDEX_ATTRIBUTE
+  TOC_HEADING_SLUG_ATTRIBUTE
 } from './tocNavigation'
 
 export { TOC_HEADING_SLUG_ATTRIBUTE }
@@ -226,11 +226,8 @@ export function syncTocHeadingAnchors(container: Element, toc: readonly TocSlugL
   for (let index = 0; index < headings.length; index += 1) {
     const heading = headings[index]
     heading.removeAttribute(TOC_HEADING_SLUG_ATTRIBUTE)
-    const virtualBlockIndexAttribute = heading.getAttribute(VIRTUAL_BLOCK_INDEX_ATTRIBUTE)
-    const virtualBlockIndex = virtualBlockIndexAttribute === null
-      ? null
-      : Number(virtualBlockIndexAttribute)
-    const tocItem = virtualBlockIndex !== null && Number.isInteger(virtualBlockIndex)
+    const virtualBlockIndex = resolveHeadingBlockIndex(heading)
+    const tocItem = virtualBlockIndex !== null
       ? toc.find((item) => item.blockIndex === virtualBlockIndex)
       : toc[index]
     const slug = tocItem?.slug
@@ -362,9 +359,8 @@ export function createTocScrollSync(
       // Virtual hydration may mount a heading after the last anchor-stamping
       // pass. Resolve its logical index directly from the current TOC rather
       // than falling back to a stale prefix estimate for an unmarked heading.
-      const rawIndex = heading.getAttribute(VIRTUAL_BLOCK_INDEX_ATTRIBUTE)
-      const index = rawIndex === null ? null : Number(rawIndex)
-      const slug = index !== null && Number.isInteger(index)
+      const index = resolveHeadingBlockIndex(heading)
+      const slug = index !== null
         ? virtualSlugByBlockIndex.get(index)
         : heading.getAttribute(TOC_HEADING_SLUG_ATTRIBUTE)
       if (!slug) continue
@@ -458,7 +454,11 @@ export function createTocScrollSync(
     const rootRect = container.getBoundingClientRect()
     const headings = Array.from(container.querySelectorAll(TOP_LEVEL_HEADINGS_SELECTOR))
     const root = Array.from(container.children).find((child) =>
-      child instanceof HTMLElement && child.classList.contains('mu-container'))
+      child instanceof HTMLElement && child.classList.contains('mu-container')) ??
+      (container.getAttribute('data-inkiva-editor-root') === 'true' ||
+      container.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        ? container
+        : undefined)
     syncTocHeadingAnchors(container, toc)
     surfaceOffsetsActive = hasSurfaceOffsets()
     if (surfaceOffsetsActive) {
