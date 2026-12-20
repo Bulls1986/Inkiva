@@ -110,6 +110,8 @@ export interface TailSchedulerDriver {
 export interface InkivayaEditorOptions {
   readonly tailScheduler?: TailSchedulerDriver
   readonly autoCheck?: boolean
+  readonly wrapCodeBlocks?: boolean
+  readonly codeBlockLineNumbers?: boolean
 }
 
 export interface EditorViewOptions {
@@ -478,6 +480,76 @@ function isTaskCheckboxElement(el: Partial<DomElementLike>): boolean {
   )
 }
 
+const MAX_FENCED_GROUP_LINES = 256
+
+interface ParsedFencedOpening {
+  readonly indent: string
+  readonly fenceChar: string
+  readonly fenceLen: number
+  readonly lang: string
+}
+
+interface FencedCodeSpan {
+  readonly openIndex: number
+  readonly spanEnd: number
+  readonly closeIndex: number
+  readonly bodyStart: number
+  readonly bodyEnd: number
+  readonly lang: string
+  readonly fenceChar: string
+  readonly fenceLen: number
+  readonly indent: string
+  readonly lineCount: number
+  readonly bodyText: string
+}
+
+function parseFencedCodeOpening(text: string): ParsedFencedOpening | null {
+  let i = 0
+  while (i < text.length && i < 3 && (text.charCodeAt(i) === 0x20 || text.charCodeAt(i) === 0x09)) {
+    i++
+  }
+  const indent = text.slice(0, i)
+  if (i >= text.length) return null
+  const fenceCode = text.charCodeAt(i)
+  if (fenceCode !== 0x60 && fenceCode !== 0x7e) return null
+  let run = 0
+  while (i + run < text.length && text.charCodeAt(i + run) === fenceCode) run++
+  if (run < 3) return null
+  const info = text.slice(i + run)
+  if (fenceCode === 0x60 && info.indexOf('`') !== -1) return null
+  const trimmedInfo = info.trim()
+  let lang = ''
+  if (trimmedInfo.length > 0) {
+    const ws = trimmedInfo.search(/\s/)
+    lang = ws === -1 ? trimmedInfo : trimmedInfo.slice(0, ws)
+  }
+  return {
+    indent,
+    fenceChar: fenceCode === 0x60 ? '`' : '~',
+    fenceLen: run,
+    lang
+  }
+}
+
+function clearFencedCodeAttributes(el: DomElementLike): void {
+  if (el.getAttribute('data-fenced-end') !== null) {
+    el.removeAttribute('data-fenced-end')
+  }
+  if (el.getAttribute('data-code-lang') !== null) {
+    el.removeAttribute('data-code-lang')
+  }
+  updateClassToken(el, 'mu-code-block', false)
+  updateClassToken(el, 'mu-fenced-code', false)
+  updateClassToken(el, 'mu-indented-code', false)
+  updateClassToken(el, 'mu-line-numbers', false)
+}
+
+function clearCodeDomChildren(el: DomElementLike): void {
+  while (el.firstChild) {
+    el.removeChild(el.firstChild)
+  }
+}
+
 function updateClassToken(el: DomElementLike, token: string, present: boolean): void {
   const raw = el.getAttribute('class') ?? ''
   const parts = raw ? raw.split(/\s+/).filter(Boolean) : []
@@ -745,10 +817,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _deferredReflowPending = false
   private _lastUserInputAt = 0
   private _autoCheck = false
+  private _wrapCodeBlocks = false
+  private _codeBlockLineNumbers = false
   private readonly _extensions: ExtensionRegistry
 
   constructor(options?: InkivayaEditorOptions) {
     this._autoCheck = Boolean(options?.autoCheck)
+    this._wrapCodeBlocks = Boolean(options?.wrapCodeBlocks)
+    this._codeBlockLineNumbers = Boolean(options?.codeBlockLineNumbers)
     this._tailScheduler = new IdleTailScheduler(options?.tailScheduler)
     this._extensions = new ExtensionRegistry({
       onNodeViewAdded: (provider) => {
@@ -897,9 +973,26 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
-  setOptions(options: { autoCheck?: boolean }): void {
+  setOptions(options: {
+    autoCheck?: boolean
+    wrapCodeBlocks?: boolean
+    codeBlockLineNumbers?: boolean
+  }): void {
     if (typeof options.autoCheck === 'boolean') {
       this._autoCheck = options.autoCheck
+    }
+    if (typeof options.wrapCodeBlocks === 'boolean') {
+      this._wrapCodeBlocks = options.wrapCodeBlocks
+      if (this._container) {
+        updateClassToken(this._container, 'mu-code-wrap', this._wrapCodeBlocks)
+      }
+    }
+    if (typeof options.codeBlockLineNumbers === 'boolean') {
+      const changed = this._codeBlockLineNumbers !== options.codeBlockLineNumbers
+      this._codeBlockLineNumbers = options.codeBlockLineNumbers
+      if (changed) {
+        this.refreshMountedCodeBlocks()
+      }
     }
   }
 
@@ -919,6 +1012,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     container.setAttribute('data-inkiva-editor-root', 'true')
     container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    updateClassToken(container, 'mu-code-wrap', this._wrapCodeBlocks)
 
     if (this._factory) {
       this._pool = createViewportDomPool(this._factory)
@@ -1386,6 +1480,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       domSel.focusOffset ?? 0
     )
     if (!anchor || !focus) return
+    if (
+      this._mountedByIndex.get(anchor.blockIndex)?.slot.rootEl.getAttribute('data-fenced-end') !== null &&
+      this._mountedByIndex.get(anchor.blockIndex) !== undefined
+    ) {
+      return
+    }
+    if (
+      this._mountedByIndex.get(focus.blockIndex)?.slot.rootEl.getAttribute('data-fenced-end') !== null &&
+      this._mountedByIndex.get(focus.blockIndex) !== undefined
+    ) {
+      return
+    }
     const idx = tab.scanner.index
     if (anchor.blockIndex >= idx.count || focus.blockIndex >= idx.count) return
     const anchorBlk = idx.getBlock(anchor.blockIndex)
@@ -1741,6 +1847,32 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return true
       }
       if (ev.key === 'Enter') {
+        const sel = tab.selection
+        if (sel && sel.isCollapsed && sel.focus.blockIndex < tab.scanner.index.count) {
+          const blkIdx = sel.focus.blockIndex
+          const blk = tab.scanner.index.getBlock(blkIdx)
+          if (
+            blk.kind === BlockKind.Code &&
+            blk.level >= 3 &&
+            (blk.flags & BlockFlag.IndentedCode) === 0 &&
+            (blk.flags & BlockFlag.ClosedFence) === 0
+          ) {
+            const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+            const parsed = parseFencedCodeOpening(lineText)
+            if (parsed && sel.focus.utf16Offset >= lineText.length) {
+              const span = this.resolveFencedCodeSpan(tab, blkIdx)
+              if (span && span.closeIndex === -1) {
+                const startGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
+                const closing = `${parsed.indent}${parsed.fenceChar.repeat(parsed.fenceLen)}`
+                this.applyGlobalTextEdit(tab, startGlobal, 0, `\n\n${closing}`, {
+                  isolate: true,
+                  nextCaretGlobalUtf16: startGlobal + 1
+                })
+                return true
+              }
+            }
+          }
+        }
         this.insertTextAtSelection('\n', { isolate: true })
         return true
       }
@@ -2139,16 +2271,242 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   /**
    * Single-block in-place edit fast path. Never tears down or rebuilds the viewport.
    */
+  setCodeBlockLanguage(openBlockIndex: number, nextLang: string): boolean {
+    const tab = this._activeTab
+    if (!tab) return false
+    const idx = tab.scanner.index
+    if (openBlockIndex < 0 || openBlockIndex >= idx.count) return false
+    const blk = idx.getBlock(openBlockIndex)
+    if (
+      blk.kind !== BlockKind.Code ||
+      (blk.flags & BlockFlag.IndentedCode) !== 0 ||
+      (blk.flags & BlockFlag.ClosedFence) !== 0
+    ) {
+      return false
+    }
+    const rawSlice = sharedTextDecoder.decode(tab.tree.readSlice(blk.byteStart, blk.byteEnd))
+    const trailingNl = rawSlice.endsWith('\r\n') ? '\r\n' : rawSlice.endsWith('\n') ? '\n' : ''
+    const displayLine = trailingNl ? rawSlice.slice(0, -trailingNl.length) : rawSlice
+    const parsed = parseFencedCodeOpening(displayLine)
+    if (!parsed) return false
+
+    const singleLine = nextLang.replace(/[\r\n]/g, ' ').trim()
+    const ws = singleLine.search(/\s/)
+    let cleanLang = ws === -1 ? singleLine : singleLine.slice(0, ws)
+    if (parsed.fenceChar === '`' && cleanLang.indexOf('`') !== -1) {
+      cleanLang = cleanLang.replace(/`/g, '')
+    }
+    const nextLine = `${parsed.indent}${parsed.fenceChar.repeat(parsed.fenceLen)}${cleanLang}`
+    if (nextLine === displayLine) return true
+
+    const nextBytes = sharedTextEncoder.encode(nextLine + trailingNl)
+    const oldByteLen = blk.byteEnd - blk.byteStart
+    this.invalidateActiveTokenCache(tab)
+    tab.history.apply(
+      tab.tree,
+      {
+        byteOffset: blk.byteStart,
+        deleteLength: oldByteLen,
+        insertBytes: nextBytes
+      },
+      { isolate: true }
+    )
+    const scanStats = tab.scanner.rescanAfterEdit(tab.tree, {
+      byteOffset: blk.byteStart,
+      oldLength: oldByteLen,
+      newLength: nextBytes.byteLength
+    })
+    if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
+      const updatedBlk = tab.scanner.index.getBlock(openBlockIndex)
+      tab.blockVersions.set(updatedBlk.id, (tab.blockVersions.get(updatedBlk.id) ?? 0) + 1)
+      if (!this.patchMountedBlock(openBlockIndex)) {
+        this.renderViewport()
+      }
+    } else {
+      tab.scanEpoch += 1
+      tab.blockVersions.clear()
+      this.renderViewport()
+    }
+    this.syncHighlightLayer()
+    this._lastUserInputAt = Date.now()
+    this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
+    return true
+  }
+
+  private resolveFencedCodeSpan(tab: InternalTabState, openIndex: number): FencedCodeSpan | null {
+    const idx = tab.scanner.index
+    if (openIndex < 0 || openIndex >= idx.count) return null
+    const openBlk = idx.getBlock(openIndex)
+    if (
+      openBlk.kind !== BlockKind.Code ||
+      openBlk.level < 3 ||
+      (openBlk.flags & BlockFlag.IndentedCode) !== 0 ||
+      (openBlk.flags & BlockFlag.ClosedFence) !== 0
+    ) {
+      return null
+    }
+    const openText = this.readBlockDisplayText(tab, openBlk.byteStart, openBlk.byteEnd)
+    const parsed = parseFencedCodeOpening(openText)
+    if (!parsed) return null
+
+    const total = idx.count
+    let closeIndex = -1
+    let spanEnd = openIndex
+    const limit = Math.min(total - 1, openIndex + MAX_FENCED_GROUP_LINES)
+    for (let j = openIndex + 1; j <= limit; j++) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.Code) break
+      if ((b.flags & BlockFlag.IndentedCode) !== 0) break
+      spanEnd = j
+      if ((b.flags & BlockFlag.ClosedFence) !== 0) {
+        closeIndex = j
+        break
+      }
+    }
+    // Keep huge unclosed code blocks virtualized line-by-line
+    if (
+      closeIndex === -1 &&
+      spanEnd === limit &&
+      spanEnd + 1 < total &&
+      idx.getBlock(spanEnd + 1).kind === BlockKind.Code
+    ) {
+      return null
+    }
+
+    const bodyStart = openIndex + 1
+    const bodyEnd = closeIndex !== -1 ? closeIndex - 1 : spanEnd
+    const lines: string[] = []
+    for (let j = bodyStart; j <= bodyEnd; j++) {
+      const b = idx.getBlock(j)
+      lines.push(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd))
+    }
+    return {
+      openIndex,
+      spanEnd,
+      closeIndex,
+      bodyStart,
+      bodyEnd,
+      lang: parsed.lang,
+      fenceChar: parsed.fenceChar,
+      fenceLen: parsed.fenceLen,
+      indent: parsed.indent,
+      lineCount: Math.max(1, lines.length),
+      bodyText: lines.join('\n')
+    }
+  }
+
+  private findOwningFencedCodeOpen(tab: InternalTabState, blockIndex: number): number {
+    const idx = tab.scanner.index
+    if (blockIndex <= 0 || blockIndex >= idx.count) return -1
+    const blk = idx.getBlock(blockIndex)
+    if (blk.kind !== BlockKind.Code || (blk.flags & BlockFlag.IndentedCode) !== 0) return -1
+
+    const floor = Math.max(0, blockIndex - MAX_FENCED_GROUP_LINES)
+    for (let j = blockIndex - 1; j >= floor; j--) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.Code || (b.flags & BlockFlag.IndentedCode) !== 0) return -1
+      if ((b.flags & BlockFlag.ClosedFence) !== 0) return -1
+      if (b.level >= 3) {
+        const span = this.resolveFencedCodeSpan(tab, j)
+        if (span && span.spanEnd >= blockIndex) {
+          return j
+        }
+        return -1
+      }
+    }
+    return -1
+  }
+
+  private renderFencedCodeBlock(
+    slot: DomBlockSlot,
+    span: FencedCodeSpan,
+    factory: DomFactoryLike
+  ): void {
+    const root = slot.rootEl
+    clearCodeDomChildren(root)
+    clearFencedCodeAttributes(root)
+    slot.textNodes.length = 0
+
+    updateClassToken(root, 'mu-code-block', true)
+    updateClassToken(root, 'mu-fenced-code', true)
+    if (this._codeBlockLineNumbers) {
+      updateClassToken(root, 'mu-line-numbers', true)
+    }
+    root.setAttribute('data-fenced-end', String(span.spanEnd))
+    if (span.lang) {
+      root.setAttribute('data-code-lang', span.lang)
+    }
+
+    const langInput = factory.createElement('span')
+    langInput.setAttribute('class', 'mu-language-input')
+    langInput.setAttribute('contenteditable', 'plaintext-only')
+    langInput.setAttribute('spellcheck', 'false')
+    langInput.setAttribute('data-code-lang-input', 'true')
+    langInput.appendChild(factory.createTextNode(span.lang))
+    root.appendChild(langInput)
+
+    const codeEl = factory.createElement('code')
+    codeEl.setAttribute('class', 'mu-code')
+    const contentSpan = factory.createElement('span')
+    contentSpan.setAttribute('class', 'mu-codeblock-content')
+    contentSpan.setAttribute('data-code-body', 'true')
+    if (span.bodyText) {
+      contentSpan.appendChild(factory.createTextNode(span.bodyText))
+    }
+    codeEl.appendChild(contentSpan)
+    root.appendChild(codeEl)
+
+    if (this._codeBlockLineNumbers) {
+      const gutter = factory.createElement('span')
+      gutter.setAttribute('class', 'mu-line-numbers-rows')
+      gutter.setAttribute('aria-hidden', 'true')
+      for (let line = 0; line < span.lineCount; line++) {
+        gutter.appendChild(factory.createElement('span'))
+      }
+      root.appendChild(gutter)
+    }
+  }
+
+  private refreshMountedCodeBlocks(): void {
+    const tab = this._activeTab
+    const factory = this._factory
+    if (!tab || !factory || this._mountedByIndex.size === 0) return
+    const idx = tab.scanner.index
+    for (const [blockIndex, entry] of this._mountedByIndex) {
+      if (blockIndex < 0 || blockIndex >= idx.count) continue
+      const blk = idx.getBlock(blockIndex)
+      if (blk.kind !== BlockKind.Code || entry.nodeView) continue
+      const span = this.resolveFencedCodeSpan(tab, blockIndex)
+      if (span) {
+        this.renderFencedCodeBlock(entry.slot, span, factory)
+      }
+    }
+  }
+
   patchMountedBlock(blockIndex: number): boolean {
     const tab = this._activeTab
     const factory = this._factory
     if (!tab || !factory) return false
-    const entry = this._mountedByIndex.get(blockIndex)
-    if (!entry) return false
-
     const idx = tab.scanner.index
     if (blockIndex < 0 || blockIndex >= idx.count) return false
     const blk = idx.getBlock(blockIndex)
+    const entry = this._mountedByIndex.get(blockIndex)
+    if (!entry) {
+      if (blk.kind === BlockKind.Code) {
+        const openIdx = this.findOwningFencedCodeOpen(tab, blockIndex)
+        if (openIdx >= 0) {
+          const openEntry = this._mountedByIndex.get(openIdx)
+          if (openEntry && !openEntry.nodeView) {
+            const span = this.resolveFencedCodeSpan(tab, openIdx)
+            if (span) {
+              this.renderFencedCodeBlock(openEntry.slot, span, factory)
+              return true
+            }
+          }
+        }
+      }
+      return false
+    }
     if (entry.blockId !== blk.id) return false
 
     this.applyBlockAttributes(entry.slot, blk.kind, blk.level, blk.id, blockIndex, blk.flags, blk.indent)
@@ -2163,6 +2521,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       entry.version = tab.blockVersions.get(blk.id) ?? 0
       entry.scanEpoch = tab.scanEpoch
       return true
+    }
+    if (blk.kind === BlockKind.Code) {
+      const span = this.resolveFencedCodeSpan(tab, blockIndex)
+      if (span) {
+        this.renderFencedCodeBlock(entry.slot, span, factory)
+        entry.text = nextText
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
     }
     this.renderBlockTextContent(entry.slot, blk.kind, blk.flags, entry.text, nextText, factory)
     entry.text = nextText
@@ -2862,6 +3230,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._lastUserInputAt = opts.timestampMs ?? Date.now()
     this.syncHighlightLayer()
     this.emitSelectionChange(tab, selectionAfter)
+    if (!this._imeBridge?.isComposing) {
+      this.syncDomSelection(tab, selectionAfter)
+    }
     this.syncEditContextFromSelection(tab, selectionAfter)
     this.emitContentChange(tab.tree.version, [byteOffset, byteOffset + insertBytes.byteLength])
   }
@@ -3068,6 +3439,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       updateClassToken(slot.rootEl, 'mu-task-list-item', false)
       slot.rootEl.removeAttribute('data-task-checked')
       slot.rootEl.removeAttribute('data-task-indent')
+    }
+    if (slot.rootEl.getAttribute('data-fenced-end') !== null && kind !== BlockKind.Code) {
+      clearFencedCodeAttributes(slot.rootEl)
+      clearCodeDomChildren(slot.rootEl)
     }
     if (this._extensions.blockExtensionCount > 0) {
       this._extensions.decorateBlockElement(slot.rootEl, blockIndex, kind)
@@ -3296,6 +3671,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return
       }
     }
+    if (
+      slot.rootEl.getAttribute('data-fenced-end') !== null ||
+      slot.rootEl.getAttribute('data-code-lang') !== null
+    ) {
+      clearFencedCodeAttributes(slot.rootEl)
+      clearCodeDomChildren(slot.rootEl)
+    }
     if (!isProseBlockForInline(blockKind) || !hasInlineFormatTrigger(nextText)) {
       patchPlainTextInPlace(slot, prevText, nextText, factory)
       return
@@ -3514,6 +3896,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       slot.rootEl.removeAttribute('data-task-checked')
       slot.rootEl.removeAttribute('data-task-indent')
     }
+    if (slot.rootEl.getAttribute('data-fenced-end') !== null && blk.kind !== BlockKind.Code) {
+      clearFencedCodeAttributes(slot.rootEl)
+      clearCodeDomChildren(slot.rootEl)
+    }
     if (this._extensions.blockExtensionCount > 0) {
       this._extensions.decorateBlockElement(slot.rootEl, blockIndex, blk.kind)
     }
@@ -3524,6 +3910,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       version: tab.blockVersions.get(blk.id) ?? 0,
       scanEpoch: tab.scanEpoch,
       text
+    }
+    if (blk.kind === BlockKind.Code && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
+      const span = this.resolveFencedCodeSpan(tab, blockIndex)
+      if (span) {
+        this.renderFencedCodeBlock(slot, span, factory)
+        return entry
+      }
     }
     this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, text)
     return entry
@@ -3553,8 +3946,33 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       return
     }
 
-    const first = Math.max(0, idx.findBlockAtY(tab.scrollTop) - this._overscan)
+    let first = Math.max(0, idx.findBlockAtY(tab.scrollTop) - this._overscan)
     const last = Math.min(total - 1, idx.findBlockAtY(tab.scrollTop + this._viewportHeight) + this._overscan)
+    if (idx.getBlock(first).kind === BlockKind.Code) {
+      const openIdx = this.findOwningFencedCodeOpen(tab, first)
+      if (openIdx >= 0) {
+        first = openIdx
+      }
+    }
+    let suppressedCodeLines: Set<number> | null = null
+    for (let i = first; i <= last; i++) {
+      if (suppressedCodeLines?.has(i)) continue
+      const b = idx.getBlock(i)
+      if (
+        b.kind === BlockKind.Code &&
+        b.level >= 3 &&
+        (b.flags & BlockFlag.IndentedCode) === 0 &&
+        (b.flags & BlockFlag.ClosedFence) === 0
+      ) {
+        const span = this.resolveFencedCodeSpan(tab, i)
+        if (span && span.spanEnd > i) {
+          if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
+          for (let j = i + 1; j <= span.spanEnd; j++) {
+            suppressedCodeLines.add(j)
+          }
+        }
+      }
+    }
     const lockedComposingIndex = this.getLockedComposingIndex()
     this.ensureVirtualSpacers(container, factory)
     // Resize virtual spacers BEFORE evicting old slots so scrollHeight never collapses
@@ -3567,7 +3985,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     let domChanged = false
     for (const [mountedIdx, entry] of this._mountedByIndex) {
       if (mountedIdx === lockedComposingIndex) continue
-      if (mountedIdx < first || mountedIdx > last) {
+      if (mountedIdx < first || mountedIdx > last || suppressedCodeLines?.has(mountedIdx)) {
         this.unmountEntryNodeView(entry)
         container.removeChild(entry.slot.rootEl)
         pool.release(entry.slot)
@@ -3584,6 +4002,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     // 2. Retain / in-place patch existing window slots and mount newly entered edge slots
     for (let i = first; i <= last; i++) {
+      if (suppressedCodeLines?.has(i)) continue
       const existing = this._mountedByIndex.get(i)
       const blk = idx.getBlock(i)
       const expectedVersion = tab.blockVersions.get(blk.id) ?? 0
@@ -3611,6 +4030,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
               this.populateSlotContent(existing, factory, i, blk.id, blk.kind, blk.flags, nextText)
             }
             existing.text = nextText
+          } else if (blk.kind === BlockKind.Code) {
+            const span = this.resolveFencedCodeSpan(tab, i)
+            if (span) {
+              this.renderFencedCodeBlock(existing.slot, span, factory)
+              existing.text = nextText
+            } else if (
+              existing.text !== nextText ||
+              existing.slot.rootEl.getAttribute('data-fenced-end') !== null
+            ) {
+              this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+              existing.text = nextText
+            }
           } else if (existing.text !== nextText) {
             this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
             existing.text = nextText
