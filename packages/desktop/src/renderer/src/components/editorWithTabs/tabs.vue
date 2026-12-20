@@ -172,6 +172,7 @@ import { useEditorStore } from '@/store/editor'
 import { useGitStore } from '@/store/git'
 import { useLayoutStore } from '@/store/layout'
 import { usePreferencesStore } from '@/store/preferences'
+import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import { shouldUseDegradedLargeDocumentMode } from '@/util/largeDocumentMode'
 import { storeToRefs } from 'pinia'
 import autoScroll from 'dom-autoscroller'
@@ -190,13 +191,14 @@ const { t } = useI18n()
 
 const { currentFile, tabs, tabLifecycle: tabLifecycles, pinnedTabIds, closedTabs } = storeToRefs(editorStore)
 const { splitEditor, splitMode, splitSyncScroll } = storeToRefs(layoutStore)
+const activeKernel = resolveActiveKernel()
 const isWysiwygSourceDisabled = computed(() => {
   if (!splitEditor.value || !currentFile.value) return false
-  return shouldUseDegradedLargeDocumentMode(currentFile.value.markdown)
+  return shouldUseDegradedLargeDocumentMode(currentFile.value.markdown, activeKernel)
 })
 
 const openSplit = (): void => {
-  if (currentFile.value && shouldUseDegradedLargeDocumentMode(currentFile.value.markdown)) {
+  if (currentFile.value && shouldUseDegradedLargeDocumentMode(currentFile.value.markdown, activeKernel)) {
     layoutStore.SET_SPLIT_MODE('dual-document')
     return
   }

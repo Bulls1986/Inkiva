@@ -435,7 +435,7 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
   })
 
   it('Fix 2: runs 2 warmup rAF frames before timing scrollSweepAndMeasure so cold start does not pollute minFps', async() => {
-    const timestamps = [0, 120, 240, 256.6, 273.2, 289.8, 306.4]
+    const timestamps = [0, 120, 240, 256.6, 273.2, 289.8, 306.4, 323.0]
     let callIdx = 0
     const win = {
       electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
@@ -458,9 +458,144 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
       scrollSweepAndMeasure: (samples: number) => Promise<{ fpsSamples?: number[]; minFps?: number }>
     }
     const res = await bench.scrollSweepAndMeasure(4)
-    expect(callIdx).toBe(7)
+    expect(callIdx).toBe(8)
     expect(res.fpsSamples).toHaveLength(4)
     expect(res.minFps).toBeGreaterThanOrEqual(58)
     dispose()
+  })
+
+  it('G6-fix: uses kernel model as sole truth in getActiveBlockSnapshot() and focuses container rather than child block', async() => {
+    const container = createFakeContainer()
+    const doc = container.ownerDocument as unknown as Record<string, unknown>
+    doc.activeElement = null
+    doc.createRange = () => {
+      let endOff = 0
+      return {
+        setStart: () => {},
+        collapse: () => {},
+        selectNodeContents: () => {},
+        setEnd: (_node: unknown, off: number) => {
+          endOff = off
+        },
+        toString: () => 'x'.repeat(endOff)
+      }
+    }
+    ;(container as unknown as { focus: () => void }).focus = vi.fn(() => {
+      doc.activeElement = container
+    })
+
+    let fakeDomCaret = 0
+    const win = {
+      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+      __inkivaBenchIpc: { readFixture: vi.fn(async() => '') },
+      requestAnimationFrame: (cb: (ts: number) => void) => {
+        cb(performance.now() + 16)
+        return 1
+      },
+      getSelection: () => ({
+        rangeCount: 1,
+        getRangeAt: () => ({ startContainer: container.firstChild, startOffset: fakeDomCaret }),
+        removeAllRanges: vi.fn(),
+        addRange: vi.fn()
+      }),
+      document: doc
+    } as unknown as Window & Record<string, unknown>
+
+    const host = new InkivayaHostAdapter()
+    host.mount(container, '# 标题\n\n第一段模型文本。\n\n第三段。', {})
+
+    const dispose = attachInkivaBenchHook({ win, host, container })
+    const bench = win.__INKIVA_BENCH__ as {
+      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean; blockId?: string; actualOffset?: number }>
+      getActiveBlockSnapshot: () => Promise<{
+        blockId?: string
+        text: string
+        caretUtf16Offset: number
+        domText?: string
+        domCaretUtf16Offset?: number | null
+        modelDomTextSynced?: boolean
+        activeElementIsEditorRoot?: boolean
+      } | null>
+    }
+
+    const focusRes = await bench.focusBlock(2, 3)
+    expect(focusRes.focused).toBe(true)
+    expect(focusRes.actualOffset).toBe(3)
+    expect(container.focus).toHaveBeenCalledTimes(1)
+    expect(doc.activeElement).toBe(container)
+    expect(host.getInkivayaEditor()?.getSelection()?.focus).toEqual({ blockIndex: 2, utf16Offset: 3 })
+
+    // Simulate DOM text and DOM selection drifting ahead of the kernel model
+    const blockEl = container.querySelector('[data-block-index="2"]') as HTMLElement & { contains?: (n: unknown) => boolean }
+    blockEl.contains = () => true
+    expect(blockEl.focus).not.toHaveBeenCalled()
+    if (blockEl.firstChild && 'replaceData' in blockEl.firstChild) {
+      ;(blockEl.firstChild as unknown as Text).replaceData(0, 0, 'UNSYNCED')
+    }
+    fakeDomCaret = 9
+
+    const snap = await bench.getActiveBlockSnapshot()
+    expect(snap?.text).toBe('第一段模型文本。')
+    expect(snap?.caretUtf16Offset).toBe(3)
+    expect(snap?.domText).toBe('UNSYNCED第一段模型文本。')
+    expect(snap?.domCaretUtf16Offset).toBe(9)
+    expect(snap?.modelDomTextSynced).toBe(false)
+    expect(snap?.activeElementIsEditorRoot).toBe(true)
+
+    dispose()
+  })
+
+  it('G4-fix: computes 2-frame sliding window FPS from samples+1 intervals and detects consecutive slow pairs and hard spikes', async() => {
+    const runSweep = async(timestamps: number[], samples: number) => {
+      let idx = 0
+      const win = {
+        electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
+        __inkivaBenchIpc: { readFixture: vi.fn(async() => '') },
+        requestAnimationFrame: (cb: (ts: number) => void) => {
+          const ts = timestamps[Math.min(idx, timestamps.length - 1)]
+          idx += 1
+          cb(ts)
+          return idx
+        },
+        getSelection: () => null
+      } as unknown as Window & Record<string, unknown>
+      const container = createFakeContainer()
+      const host = new InkivayaHostAdapter()
+      host.mount(container, '# 标题\n\n段落一\n\n段落二', {})
+      const dispose = attachInkivaBenchHook({ win, host, container })
+      const bench = win.__INKIVA_BENCH__ as {
+        scrollSweepAndMeasure: (n: number) => Promise<{
+          fpsSamples?: number[]
+          window2Fps?: number[]
+          minFps?: number
+          rawMinFps?: number
+          avgFps?: number
+          consecutiveSlowFramePairs?: number
+          hardSpikeFrameCount?: number
+        }>
+      }
+      const res = await bench.scrollSweepAndMeasure(samples)
+      dispose()
+      return { res, calls: idx }
+    }
+
+    // 2 warmup + 1 anchor + 5 timed intervals (dts: 15.7, 17.6, 15.8, 17.6, 15.7) => 4 window2Fps samples
+    const jitter = await runSweep([0, 100, 200, 215.7, 233.3, 249.1, 266.7, 282.4], 4)
+    expect(jitter.calls).toBe(8)
+    expect(jitter.res.window2Fps).toHaveLength(4)
+    expect(jitter.res.fpsSamples).toEqual(jitter.res.window2Fps)
+    expect(jitter.res.minFps).toBeGreaterThanOrEqual(58)
+    expect(jitter.res.rawMinFps).toBeLessThan(58)
+    expect(jitter.res.avgFps).toBeGreaterThan(59)
+    expect(jitter.res.consecutiveSlowFramePairs).toBe(0)
+    expect(jitter.res.hardSpikeFrameCount).toBe(0)
+
+    // Consecutive slow frame pair: dts = [16.6, 18.0, 18.0, 16.6, 16.6]
+    const slowPair = await runSweep([0, 100, 200, 216.6, 234.6, 252.6, 269.2, 285.8], 4)
+    expect(slowPair.res.consecutiveSlowFramePairs).toBe(1)
+
+    // Single hard spike frame (> 25.0ms): dts = [16.6, 26.0, 16.6, 16.6, 16.6]
+    const spike = await runSweep([0, 100, 200, 216.6, 242.6, 259.2, 275.8, 292.4], 4)
+    expect(spike.res.hardSpikeFrameCount).toBe(1)
   })
 })

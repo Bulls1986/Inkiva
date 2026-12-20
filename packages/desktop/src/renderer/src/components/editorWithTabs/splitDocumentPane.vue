@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { resolveActiveKernel } from '@/editor/kernelSwitch'
 import {
   getBoundedDocumentPreview,
   shouldUseDegradedLargeDocumentMode
@@ -133,8 +134,9 @@ const sourcePaneRef = ref<{
   applySyncedMarkdown: (markdown: string) => void
 } | null>(null)
 
+const activeKernel = resolveActiveKernel()
 const isDegradedPreview = computed(() =>
-  shouldUseDegradedLargeDocumentMode(props.file.markdown)
+  shouldUseDegradedLargeDocumentMode(props.file.markdown, activeKernel)
 )
 const preview = computed(() => getBoundedDocumentPreview(props.file.markdown))
 const paneStyle = computed(() => ({

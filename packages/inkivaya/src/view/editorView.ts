@@ -741,6 +741,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       })
 
       if (canUseEditContext) {
+        if (!container.getAttribute('tabindex')) {
+          container.setAttribute('tabindex', '0')
+        }
         const EditContextCtor = (globalThis as unknown as { EditContext: new () => EditContextLike })
           .EditContext
         const ec = new EditContextCtor()
@@ -844,6 +847,32 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   getSelection(): DocSelectionRange | null {
     return this._activeTab?.selection ?? null
+  }
+
+  /**
+   * Container-level focus + selection sync loop:
+   * `revealBlock` -> `setSelection(collapsed(blockIndex, clampedOffset))` -> auto `syncEditContextFromSelection` -> `container.focus()`.
+   * Never sets `contenteditable="true"` on virtualized child blocks in `EditContext` mode.
+   */
+  focusBlock(
+    blockIndex: number,
+    utf16Offset = 0
+  ): { focused: boolean; blockId?: number; actualOffset?: number } {
+    const tab = this._activeTab
+    if (!tab) return { focused: false }
+    if (!this.revealBlock(blockIndex, { viewportOffset: 24 })) {
+      return { focused: false }
+    }
+    const blk = tab.scanner.index.getBlock(blockIndex)
+    const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+    const clampedOffset = Math.max(0, Math.min(utf16Offset, text.length))
+    this.setSelection(makeCollapsedSelection({ blockIndex, utf16Offset: clampedOffset }, 'trailing'))
+    this._container?.focus?.()
+    return {
+      focused: true,
+      blockId: blk.id,
+      actualOffset: clampedOffset
+    }
   }
 
   getSelectionMapper(): SelectionMapper<unknown> | null {

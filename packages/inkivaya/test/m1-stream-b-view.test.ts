@@ -928,4 +928,120 @@ describe('M1-Stream B remediation: B1 (EditContext coords & single undo), B2 (mo
 
     editor.destroy()
   })
+
+  it('G6-fix(a): EditContext mode ensures container tabindex="0", never sets contenteditable="true" on child blocks, and focusBlock syncs selection + DOM/model on paragraph and table rows', () => {
+    const dom = createMockDom()
+    const { driver } = createFakeHighlightEnv()
+    const container = createEventedDomElement('div', { withEditContext: true })
+    let focusCalls = 0
+    ;(container as unknown as { focus?: () => void }).focus = () => {
+      focusCalls++
+    }
+    const md = [
+      '普通段落初始文本。',
+      '| 列1 | 列2 |',
+      '| --- | --- |',
+      '| T8-R5 | 中文富文本场景 |'
+    ].join('\n')
+
+    const prevEditContext = (globalThis as { EditContext?: unknown }).EditContext
+    class MockEditContext {
+      private inner = createFakeEditContext()
+      get text() { return this.inner.text }
+      set text(v: string) { this.inner.text = v }
+      get selectionStart() { return this.inner.selectionStart }
+      set selectionStart(v: number) { this.inner.selectionStart = v }
+      get selectionEnd() { return this.inner.selectionEnd }
+      set selectionEnd(v: number) { this.inner.selectionEnd = v }
+      addEventListener = (t: string, l: (ev: unknown) => void) => this.inner.addEventListener(t, l)
+      removeEventListener = (t: string, l: (ev: unknown) => void) => this.inner.removeEventListener(t, l)
+      emit = (t: string, ev: Record<string, unknown>) => this.inner.emit(t, ev)
+      updateText = (s: number, e: number, txt: string) => this.inner.updateText(s, e, txt)
+      updateSelection = (s: number, e: number) => this.inner.updateSelection(s, e)
+      updateControlBounds = (b: BoundsRectLike) => this.inner.updateControlBounds?.(b)
+      updateSelectionBounds = (b: BoundsRectLike) => this.inner.updateSelectionBounds?.(b)
+    }
+    ;(globalThis as { EditContext?: unknown }).EditContext = MockEditContext
+
+    try {
+      const editor = new InkivayaEditor()
+      editor.mount(container, md, {
+        factory: dom,
+        viewportHeight: 600,
+        imeMode: 'edit-context',
+        highlightDriver: driver
+      })
+
+      expect(container.getAttribute('tabindex')).toBe('0')
+      expect(container.getAttribute('contenteditable')).toBeNull()
+      for (let i = 0; i < container.childNodes.length; i++) {
+        const child = container.childNodes[i] as DomElementLike
+        expect(child.getAttribute('contenteditable')).toBeNull()
+      }
+
+      const ec = container.editContext as unknown as MockEditContext
+      const focusRes = editor.focusBlock(3, 8)
+      expect(focusRes.focused).toBe(true)
+      expect(focusRes.actualOffset).toBe(8)
+      expect(focusCalls).toBe(1)
+      expect(editor.getSelection()?.focus).toEqual({ blockIndex: 3, utf16Offset: 8 })
+      expect(ec.text).toBe('| T8-R5 | 中文富文本场景 |')
+      expect(ec.selectionStart).toBe(8)
+
+      ec.emit('compositionstart', {})
+      ec.emit('textupdate', { updateRangeStart: 8, updateRangeEnd: 8, text: 'zhong', selectionEnd: 13 })
+      ec.emit('textupdate', { updateRangeStart: 8, updateRangeEnd: 13, text: '中文输入验收', selectionEnd: 14 })
+      ec.emit('compositionend', {})
+
+      const modelText = editor.getBlockText(3)?.text
+      const mountedChild = container.childNodes[3] as DomElementLike
+      expect(modelText).toContain('中文输入验收')
+      expect(mountedChild.textContent).toBe(modelText)
+      expect(mountedChild.getAttribute('contenteditable')).toBeNull()
+
+      editor.destroy()
+    } finally {
+      if (prevEditContext === undefined) {
+        delete (globalThis as { EditContext?: unknown }).EditContext
+      } else {
+        ;(globalThis as { EditContext?: unknown }).EditContext = prevEditContext
+      }
+    }
+  })
+
+  it('G6-fix(b): plaintext-only fallback ignores duplicate insertFromComposition and commits beforeinput/compositionend with zero drop or double-write', () => {
+    const dom = createMockDom()
+    const { driver } = createFakeHighlightEnv()
+    const container = createEventedDomElement('div')
+    const editor = new InkivayaEditor()
+    editor.mount(container, '开头结尾', {
+      factory: dom,
+      viewportHeight: 320,
+      imeMode: 'plaintext-only',
+      highlightDriver: driver
+    })
+
+    editor.setSelection({
+      anchor: { blockIndex: 0, utf16Offset: 2 },
+      focus: { blockIndex: 0, utf16Offset: 2 },
+      isCollapsed: true,
+      affinity: 'trailing'
+    })
+
+    container.emit('compositionstart', {})
+    container.emit('compositionupdate', { data: 'zhongwen' })
+    container.emit('beforeinput', { inputType: 'insertCompositionText', data: 'zhongwen' })
+    container.emit('input', { inputType: 'insertCompositionText', data: 'zhongwen' })
+    container.emit('compositionend', { data: '中文验收' })
+    // Duplicate post-composition event must not double-write
+    container.emit('input', { inputType: 'insertFromComposition', data: '中文验收' })
+    container.emit('beforeinput', { inputType: 'insertText', data: '！' })
+
+    const modelText = editor.getBlockText(0)?.text
+    expect(modelText).toBe('开头中文验收！结尾')
+    const mountedChild = container.childNodes[0] as DomElementLike
+    expect(mountedChild.textContent).toBe(modelText)
+
+    editor.destroy()
+  })
 })

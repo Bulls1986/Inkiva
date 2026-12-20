@@ -33,6 +33,10 @@ export interface InkivaBenchHook {
     text: string
     caretUtf16Offset: number
     composing?: boolean
+    domText?: string
+    domCaretUtf16Offset?: number | null
+    modelDomTextSynced?: boolean
+    activeElementIsEditorRoot?: boolean
   } | null>
 
   /** G2b: switch to tabIndex (preloading fixturePath outside timer if uncached). */
@@ -56,7 +60,13 @@ export interface InkivaBenchHook {
   /** G4: run scroll sweep and collect FPS / blank frame metrics. */
   scrollSweepAndMeasure(samples: number): Promise<{
     fpsSamples?: number[]
+    window2Fps?: number[]
     minFps?: number
+    rawMinFps?: number
+    avgFps?: number
+    rawFpsSamples?: number[]
+    consecutiveSlowFramePairs?: number
+    hardSpikeFrameCount?: number
     blankFrameCount?: number
     outlineDriftCount?: number
   }>

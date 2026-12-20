@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   EXTREME_DOCUMENT_DEGRADE_THRESHOLD_BYTES,
@@ -28,5 +30,25 @@ describe('large document degradation contract', () => {
     const markdown = 'x'.repeat(1024 * 1024)
 
     expect(shouldUseDegradedLargeDocumentMode(markdown)).toBe(false)
+  })
+
+  it('never mis-degrades Inkivaya documents above 2 MB while preserving Muya degradation', () => {
+    const largeAsciiDoc = 'x'.repeat(Math.floor(2.1 * 1024 * 1024))
+    const largeCjkDoc = '中'.repeat(Math.floor((2.1 * 1024 * 1024) / 3))
+
+    expect(shouldUseDegradedLargeDocumentMode(largeAsciiDoc, 'muya')).toBe(true)
+    expect(shouldUseDegradedLargeDocumentMode(largeCjkDoc, 'muya')).toBe(true)
+    expect(shouldUseDegradedLargeDocumentMode(largeAsciiDoc, 'inkivaya')).toBe(false)
+    expect(shouldUseDegradedLargeDocumentMode(largeCjkDoc, 'inkivaya')).toBe(false)
+
+    const editorWithTabsDir = path.resolve(
+      __dirname,
+      '../../../src/renderer/src/components/editorWithTabs'
+    )
+    for (const file of ['index.vue', 'tabs.vue', 'splitDocumentPane.vue']) {
+      const content = fs.readFileSync(path.join(editorWithTabsDir, file), 'utf8')
+      expect(content).toContain('resolveActiveKernel')
+      expect(content).toMatch(/shouldUseDegradedLargeDocumentMode\([^)]*activeKernel/)
+    }
   })
 })
