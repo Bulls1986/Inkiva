@@ -58,12 +58,20 @@ const pasteIntoFirstTableCell = async(page: Page, text: string): Promise<void> =
   }, text)
 }
 
+const isInkivayaKernel = async(page: Page): Promise<boolean> =>
+  await page.evaluate(
+    () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  )
+
 const readTableMatrix = async(page: Page): Promise<string[][]> =>
-  await page.evaluate(() =>
-    [...document.querySelectorAll('.mu-table-inner tr')].map(row =>
+  await page.evaluate(() => {
+    const isInkivaya =
+      document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    const rowSelector = isInkivaya ? 'table.mu-table tr' : '.mu-table-inner tr'
+    return [...document.querySelectorAll(rowSelector)].map(row =>
       [...row.querySelectorAll('td')].map(cell => cell.textContent ?? '')
     )
-  )
+  })
 
 const triggerAppUndo = async(app: ElectronApplication): Promise<void> => {
   await app.evaluate(({ BrowserWindow }) => {
@@ -102,14 +110,15 @@ test.describe('us12 table editing fidelity', () => {
       const style = getComputedStyle(node)
       return style.opacity === '0' && Number.parseFloat(style.top) < -9000
     }), { timeout: 5000 }).toBe(true)
+    const rowSelector = (await isInkivayaKernel(page)) ? 'table.mu-table tr' : '.mu-table-inner tr'
     await expect.poll(
-      () => page.locator('.mu-table-inner tr').count(),
+      () => page.locator(rowSelector).count(),
       { timeout: 5000 }
     ).toBe(3)
 
     await triggerAppUndo(app)
     await expect.poll(
-      () => page.locator('.mu-table-inner tr').count(),
+      () => page.locator(rowSelector).count(),
       { timeout: 5000 }
     ).toBe(2)
     expect(await readTableMatrix(page)).toEqual([
@@ -139,7 +148,10 @@ test.describe('us12 table editing fidelity', () => {
     await expect(menu.locator('[role="menuitem"]').first()).toBeFocused()
     await page.keyboard.press('Escape')
     await expectDismissed()
-    await expect(page.locator('.mu-editor.editor-component')).toBeFocused()
+    const editorFocusSelector = (await isInkivayaKernel(page))
+      ? '.editor-component'
+      : '.mu-editor.editor-component'
+    await expect(page.locator(editorFocusSelector)).toBeFocused()
     await expect.poll(() => cell.evaluate(node => {
       const selection = window.getSelection()
       const anchor = selection?.anchorNode

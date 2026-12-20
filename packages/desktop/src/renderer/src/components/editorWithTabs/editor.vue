@@ -628,6 +628,11 @@ import {
   attachInkivayaFloatTools,
   type InkivayaFloatToolsHandle
 } from '@/editor/inkivayaFloatTools'
+import {
+  attachInkivayaTableTools,
+  type InkivayaTableEngine,
+  type InkivayaTableToolsHandle
+} from '@/editor/inkivayaTableTools'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2173,6 +2178,7 @@ const handleAbortAiStream = (streamId: string): void => {
 let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
 let inkivayaFloatTools: InkivayaFloatToolsHandle | null = null
+let inkivayaTableTools: InkivayaTableToolsHandle | null = null
 let disposeInkivayaSelectionListener: (() => void) | null = null
 let activeInkivayaTabId: string | null = null
 const inkivayaColdTabs = new Map<string, ColdTabHandle>()
@@ -2239,6 +2245,10 @@ function disposeEditorInstances (): void {
   if (inkivayaFloatTools) {
     inkivayaFloatTools.dispose()
     inkivayaFloatTools = null
+  }
+  if (inkivayaTableTools) {
+    inkivayaTableTools.dispose()
+    inkivayaTableTools = null
   }
   if (disposeInkivayaSelectionListener) {
     disposeInkivayaSelectionListener()
@@ -7461,6 +7471,16 @@ onMounted(() => {
       host,
       isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
       onJumpClick: jumpClick
+    })
+    inkivayaTableTools?.dispose()
+    inkivayaTableTools = attachInkivayaTableTools({
+      container: ele,
+      host,
+      getEngine: () =>
+        ((host as { getInkivayaEditor?: () => unknown }).getInkivayaEditor?.() ??
+          null) as InkivayaTableEngine | null,
+      isReadOnly: () => Boolean(currentFile.value?.isReadOnly),
+      confirmTableOverwrite: requestTablePasteOverwrite
     })
     setPdfPreviewContentProvider(handleExportPreviewRequest)
     import('@/components/exportSettings/htmlInspect').then(

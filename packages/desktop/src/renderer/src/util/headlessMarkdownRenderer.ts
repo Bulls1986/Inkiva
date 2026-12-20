@@ -38,6 +38,16 @@ const readEnvExportRenderer = (): string | undefined => {
   return g.window?.electron?.process?.env?.INKIVA_EXPORT_RENDERER ?? g.process?.env?.INKIVA_EXPORT_RENDERER
 }
 
+const stripOuterMarkdownBodyArticle = (html: string): string => {
+  const trimmed = html.trim()
+  const prefix = '<article class="markdown-body">'
+  const suffix = '</article>'
+  if (trimmed.startsWith(prefix) && trimmed.endsWith(suffix)) {
+    return trimmed.slice(prefix.length, trimmed.length - suffix.length)
+  }
+  return html
+}
+
 const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
   const renderer = createInkivayaExportRenderer()
   const renderPlain = (md: string, opts: HeadlessRenderOptions = {}): Promise<string> =>
@@ -45,6 +55,8 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
       forceOpenCallouts: opts.forceOpenCallouts,
       fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
     })
+  const renderPlainInner = async(md: string, opts: HeadlessRenderOptions = {}): Promise<string> =>
+    stripOuterMarkdownBodyArticle(await renderPlain(md, opts))
   return {
     renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
       return renderEnhancedInkivayaFragment(
@@ -57,9 +69,9 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
       markdown: string,
       opts: HeadlessRenderOptions = {}
     ): Promise<string> {
-      const enhancedFragment = await renderEnhancedInkivayaFragment(
+      const enhancedInner = await renderEnhancedInkivayaFragment(
         markdown,
-        (chunk) => renderPlain(chunk, opts),
+        (chunk) => renderPlainInner(chunk, opts),
         { forceOpenCallouts: opts.forceOpenCallouts }
       )
       const fullDoc = await renderer.renderStandaloneDocument('', {
@@ -71,7 +83,7 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
       })
       const withBody = fullDoc.replace(
         /<article class="markdown-body">[\s\S]*<\/article>/,
-        () => `<article class="markdown-body">${enhancedFragment}</article>`
+        () => `<article class="markdown-body">${enhancedInner}</article>`
       )
       return injectInkivayaAlertStyles(withBody)
     }
