@@ -25,6 +25,7 @@ import {
   placeCaretInEditor,
   typeIntoEditor
 } from './helpers'
+import { KERNEL_SELECTORS } from './kernelSelectors'
 
 test.describe('Crash: setStart Range offset', () => {
   let app: ElectronApplication
@@ -151,8 +152,8 @@ test.describe('Crash: setStart Range offset', () => {
     await clearRendererErrors(app)
 
     // Click into the first list item and press Enter several times
-    await page.evaluate(() => {
-      const first = document.querySelector('.editor-component ul li span.mu-paragraph-content') as HTMLElement | null
+    await page.evaluate((selector) => {
+      const first = document.querySelector(selector) as HTMLElement | null
       if (!first) return
       const range = document.createRange()
       range.selectNodeContents(first)
@@ -160,7 +161,7 @@ test.describe('Crash: setStart Range offset', () => {
       const sel = window.getSelection()
       sel?.removeAllRanges()
       sel?.addRange(range)
-    })
+    }, `.editor-component ul li span.mu-paragraph-content, ${KERNEL_SELECTORS.paragraphText}`)
     await page.waitForTimeout(100)
     await page.keyboard.press('Enter')
     await page.keyboard.type('x', { delay: 5 })
@@ -221,8 +222,8 @@ test.describe('Crash: paste-induced setCursorRange', () => {
       '<ul><li>one</li><li>two <strong>two-strong</strong></li></ul>' +
       '<table><tbody><tr><td>a</td><td>b</td></tr></tbody></table>' +
       '<p>And inline math: <span class="math">a+b</span></p>'
-    await page.evaluate((h) => {
-      const target = document.querySelector('.editor-component span.mu-paragraph-content') as HTMLElement | null
+    await page.evaluate(({ h, selector }) => {
+      const target = document.querySelector(selector) as HTMLElement | null
       if (!target) return
       const range = document.createRange()
       range.selectNodeContents(target)
@@ -236,15 +237,15 @@ test.describe('Crash: paste-induced setCursorRange', () => {
       target.dispatchEvent(
         new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
       )
-    }, html)
+    }, { h: html, selector: KERNEL_SELECTORS.paragraphText })
     await page.waitForTimeout(400)
     await expectNoRendererErrors(app)
   })
 
   test('Paste then immediate cursor-shuffle does not crash', async() => {
     const html = '<p>x<b>y</b>z <em>e</em><code>c</code></p>'.repeat(20)
-    await page.evaluate((h) => {
-      const target = document.querySelector('.editor-component span.mu-paragraph-content') as HTMLElement | null
+    await page.evaluate(({ h, selector }) => {
+      const target = document.querySelector(selector) as HTMLElement | null
       if (!target) return
       const range = document.createRange()
       range.selectNodeContents(target)
@@ -258,7 +259,7 @@ test.describe('Crash: paste-induced setCursorRange', () => {
       target.dispatchEvent(
         new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
       )
-    }, html)
+    }, { h: html, selector: KERNEL_SELECTORS.paragraphText })
     await page.waitForTimeout(300)
     for (let i = 0; i < 20; i++) {
       await page.keyboard.press('ArrowLeft')

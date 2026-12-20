@@ -276,8 +276,14 @@ export const closeElectron = async(
   timeoutMs = 5000
 ): Promise<void> => {
   const gracefulClose = gracefulCloseByApp.get(app) ?? app.close.bind(app)
-  const child = app.process()
-  if (child.exitCode !== null || child.signalCode !== null) {
+  let child: ReturnType<ElectronApplication['process']> | undefined
+  try {
+    child = app.process()
+  } catch {
+    await gracefulClose().catch(() => {})
+    return
+  }
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
     await gracefulClose().catch(() => {})
     return
   }
@@ -704,7 +710,10 @@ const commitSelection = ({ collapse, useTextNodeBoundaries = false }: CommitSele
   const root = document.querySelector('.editor-component') as HTMLElement | null
   if (!root) return false
   root.focus()
-  const spans = root.querySelectorAll('span.mu-paragraph-content')
+  const isInkivaya = root.getAttribute('data-inkiva-kernel') === 'inkivaya'
+  const spans = isInkivaya
+    ? root.querySelectorAll('[data-block-kind="paragraph"]')
+    : root.querySelectorAll('span.mu-paragraph-content')
   let target: Element | null = null
   for (const span of spans) {
     if (span.textContent && span.textContent.trim().length > 0) {
@@ -712,7 +721,7 @@ const commitSelection = ({ collapse, useTextNodeBoundaries = false }: CommitSele
       break
     }
   }
-  target = target || spans[0] || null
+  target = target || spans[0] || (isInkivaya ? root.querySelector('[data-block-index]') : null)
   if (!target) return false
   const range = document.createRange()
   if (useTextNodeBoundaries) {
