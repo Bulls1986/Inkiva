@@ -404,9 +404,89 @@ function rangeContainsNewline(tree: PieceBTree, byteStart: number, byteEnd: numb
 function hasInlineFormatTrigger(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)
-    if (c === 0x2a || c === 0x5f || c === 0x60 || c === 0x7e) return true
+    if (c === 0x2a || c === 0x5f || c === 0x60 || c === 0x7e || c === 0x5b) return true
   }
   return false
+}
+
+function sanitizeSafeHref(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  // Strip ASCII control chars & whitespace before scheme inspection
+  let compact = ''
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i)
+    if (code > 0x20 && code !== 0x7f) compact += trimmed[i]
+  }
+  if (!compact) return null
+  if (
+    compact.startsWith('#') ||
+    compact.startsWith('/') ||
+    compact.startsWith('./') ||
+    compact.startsWith('../')
+  ) {
+    return trimmed
+  }
+  const colonIdx = compact.indexOf(':')
+  if (colonIdx === -1) return trimmed
+  const scheme = compact.slice(0, colonIdx).toLowerCase()
+  if (scheme === 'http' || scheme === 'https' || scheme === 'mailto') {
+    return trimmed
+  }
+  return null
+}
+
+function appendTextWithSafeLinks(
+  target: DomElementLike,
+  slot: DomBlockSlot,
+  text: string,
+  factory: DomFactoryLike
+): boolean {
+  if (text.indexOf('](') === -1) return false
+  let pos = 0
+  let renderedLink = false
+  const appendPlain = (slice: string): void => {
+    if (!slice) return
+    const tn = slot.textNodes.pop()
+    if (tn) {
+      tn.replaceData(0, tn.length, slice)
+      target.appendChild(tn)
+    } else {
+      target.appendChild(factory.createTextNode(slice))
+    }
+  }
+  while (pos < text.length) {
+    const openB = text.indexOf('[', pos)
+    if (openB === -1) break
+    if (openB > 0 && text.charCodeAt(openB - 1) === 0x5c) {
+      appendPlain(text.slice(pos, openB + 1))
+      pos = openB + 1
+      continue
+    }
+    const closeB = text.indexOf('](', openB + 1)
+    if (closeB === -1) break
+    const closeP = text.indexOf(')', closeB + 2)
+    if (closeP === -1) break
+    const label = text.slice(openB + 1, closeB)
+    const rawHref = text.slice(closeB + 2, closeP)
+    const safeHref = label.length > 0 && label.indexOf('[') === -1 ? sanitizeSafeHref(rawHref) : null
+    if (!safeHref) {
+      appendPlain(text.slice(pos, closeP + 1))
+      pos = closeP + 1
+      continue
+    }
+    appendPlain(text.slice(pos, openB))
+    const a = factory.createElement('a')
+    a.setAttribute('class', 'mu-link')
+    a.setAttribute('href', safeHref)
+    a.appendChild(factory.createTextNode(label))
+    target.appendChild(a)
+    renderedLink = true
+    pos = closeP + 1
+  }
+  if (!renderedLink) return false
+  appendPlain(text.slice(pos))
+  return true
 }
 
 function tagForInlineToken(kind: TokenKind): string | null {
@@ -486,6 +566,51 @@ function isTaskCheckboxElement(el: Partial<DomElementLike>): boolean {
 
 const MAX_FENCED_GROUP_LINES = 256
 const MAX_LIST_GROUP_LINES = 256
+const MAX_TABLE_GROUP_LINES = 256
+
+interface TableGroupSpan {
+  readonly startIndex: number
+  readonly endIndex: number
+  readonly alignments: Array<'left' | 'center' | 'right' | null>
+  readonly rows: Array<{ blockIndex: number; blockId: number; cells: string[]; isHeader: boolean }>
+}
+
+function parseTableCells(line: string): string[] {
+  let s = line.trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1)
+  const cells: string[] = []
+  let cur = ''
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '\\' && i + 1 < s.length && s[i + 1] === '|') {
+      cur += '|'
+      i++
+      continue
+    }
+    if (s[i] === '|') {
+      cells.push(cur.trim())
+      cur = ''
+      continue
+    }
+    cur += s[i]
+  }
+  cells.push(cur.trim())
+  return cells
+}
+
+function parseTableDelimiterAlignments(line: string): Array<'left' | 'center' | 'right' | null> | null {
+  const cells = parseTableCells(line)
+  if (cells.length === 0) return null
+  const alignments: Array<'left' | 'center' | 'right' | null> = []
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (!/^:?-{1,}:?$/.test(c)) return null
+    const left = c.startsWith(':')
+    const right = c.endsWith(':')
+    alignments.push(left && right ? 'center' : left ? 'left' : right ? 'right' : null)
+  }
+  return alignments
+}
 
 interface ParsedListItem {
   readonly indentCols: number
@@ -800,6 +925,13 @@ function resolveDomPointToDocPosition(
   }
   walk(blockEl)
   if (!found) return null
+  const contentOffsetAttr = blockEl.getAttribute('data-content-offset')
+  if (contentOffsetAttr !== null) {
+    const baseOff = Number.parseInt(contentOffsetAttr, 10)
+    if (Number.isInteger(baseOff) && baseOff > 0) {
+      utf16Offset += baseOff
+    }
+  }
   return { blockIndex, utf16Offset }
 }
 
@@ -2201,6 +2333,27 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (sel && sel.isCollapsed && sel.focus.blockIndex < tab.scanner.index.count) {
           const blkIdx = sel.focus.blockIndex
           const blk = tab.scanner.index.getBlock(blkIdx)
+          if (blk.kind === BlockKind.ListItem) {
+            const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+            const parsed = parseListItemLine(lineText)
+            if (parsed && parsed.contentText.length > 0 && sel.focus.utf16Offset >= parsed.contentStart) {
+              const indentStr = lineText.slice(0, parsed.indentEnd)
+              let nextMarker = parsed.markerRaw
+              if (parsed.isTask) {
+                nextMarker = '- [ ] '
+              } else if (parsed.ordered) {
+                const num = Number.parseInt(parsed.markerRaw, 10)
+                nextMarker = `${Number.isFinite(num) ? num + 1 : 1}${parsed.orderedDelim} `
+              }
+              const startGlobal = tab.selectionMapper.docPositionToGlobal(sel.focus)
+              const insertStr = `\n${indentStr}${nextMarker}`
+              this.applyGlobalTextEdit(tab, startGlobal, 0, insertStr, {
+                isolate: true,
+                nextCaretGlobalUtf16: startGlobal + insertStr.length
+              })
+              return true
+            }
+          }
           if (
             blk.kind === BlockKind.Code &&
             blk.level >= 3 &&
@@ -2899,6 +3052,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       li.setAttribute('data-block-id', String(item.blockId))
       li.setAttribute('data-block-index', String(item.blockIndex))
       li.setAttribute('data-block-kind', 'list-item')
+      li.setAttribute('data-content-offset', String(item.parsed.contentStart))
       const p = factory.createElement('p')
       p.setAttribute('class', 'mu-paragraph')
       const contentSpan = factory.createElement('span')
@@ -2910,6 +3064,104 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       active.lastLi = li
     }
     return rootList
+  }
+
+  private resolveTableGroupSpan(tab: InternalTabState, startIndex: number): TableGroupSpan | null {
+    const idx = tab.scanner.index
+    const total = idx.count
+    if (startIndex < 0 || startIndex + 1 >= total) return null
+    const first = idx.getBlock(startIndex)
+    const second = idx.getBlock(startIndex + 1)
+    if (first.kind !== BlockKind.Table || second.kind !== BlockKind.Table) return null
+    if (startIndex > 0 && idx.getBlock(startIndex - 1).kind === BlockKind.Table) return null
+    const alignments = parseTableDelimiterAlignments(
+      this.readBlockDisplayText(tab, second.byteStart, second.byteEnd)
+    )
+    if (!alignments) return null
+    const rows: TableGroupSpan['rows'] = [
+      {
+        blockIndex: startIndex,
+        blockId: first.id,
+        cells: parseTableCells(this.readBlockDisplayText(tab, first.byteStart, first.byteEnd)),
+        isHeader: true
+      }
+    ]
+    let endIndex = startIndex + 1
+    const limit = Math.min(total - 1, startIndex + MAX_TABLE_GROUP_LINES - 1)
+    for (let j = startIndex + 2; j <= limit; j++) {
+      const b = idx.getBlock(j)
+      if (b.kind !== BlockKind.Table) break
+      rows.push({
+        blockIndex: j,
+        blockId: b.id,
+        cells: parseTableCells(this.readBlockDisplayText(tab, b.byteStart, b.byteEnd)),
+        isHeader: false
+      })
+      endIndex = j
+    }
+    return { startIndex, endIndex, alignments, rows }
+  }
+
+  private findOwningTableGroupStart(tab: InternalTabState, blockIndex: number): number {
+    const idx = tab.scanner.index
+    if (blockIndex <= 0 || blockIndex >= idx.count) return -1
+    if (idx.getBlock(blockIndex).kind !== BlockKind.Table) return -1
+    const floor = Math.max(0, blockIndex - MAX_TABLE_GROUP_LINES + 1)
+    let start = blockIndex
+    for (let j = blockIndex - 1; j >= floor; j--) {
+      if (idx.getBlock(j).kind !== BlockKind.Table) break
+      start = j
+    }
+    return start < blockIndex ? start : -1
+  }
+
+  private buildTableGroupElement(
+    slot: DomBlockSlot,
+    span: TableGroupSpan,
+    factory: DomFactoryLike
+  ): DomElementLike {
+    const table = factory.createElement('table')
+    table.setAttribute('class', 'mu-table')
+    table.setAttribute('data-block-id', String(span.rows[0].blockId))
+    table.setAttribute('data-block-index', String(span.startIndex))
+    table.setAttribute('data-block-kind', 'table')
+    table.setAttribute('data-table-group-end', String(span.endIndex))
+    for (let r = 0; r < span.rows.length; r++) {
+      const row = span.rows[r]
+      const tr = factory.createElement('tr')
+      tr.setAttribute('data-block-id', String(row.blockId))
+      tr.setAttribute('data-block-index', String(row.blockIndex))
+      tr.setAttribute('data-block-kind', 'table')
+      const colCount = Math.max(span.alignments.length, row.cells.length)
+      for (let c = 0; c < colCount; c++) {
+        const td = factory.createElement('td')
+        td.setAttribute('class', 'mu-table-cell')
+        const align = span.alignments[c] ?? null
+        if (align) td.setAttribute('data-align', align)
+        this.appendInlineOrPlainText(td, slot, row.cells[c] ?? '', factory)
+        tr.appendChild(td)
+      }
+      table.appendChild(tr)
+    }
+    return table
+  }
+
+  private buildHeadingElement(
+    slot: DomBlockSlot,
+    level: number,
+    blockId: number,
+    blockIndex: number,
+    text: string,
+    factory: DomFactoryLike
+  ): DomElementLike {
+    const hEl = factory.createElement(`h${level}`)
+    hEl.setAttribute('data-block-id', String(blockId))
+    hEl.setAttribute('data-block-index', String(blockIndex))
+    hEl.setAttribute('data-block-kind', 'heading')
+    hEl.setAttribute('data-heading-level', String(level))
+    hEl.setAttribute('aria-level', String(level))
+    this.appendInlineOrPlainText(hEl, slot, text, factory)
+    return hEl
   }
 
   private renderBlockQuoteContent(
@@ -2993,9 +3245,39 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           }
         }
       }
+      if (blk.kind === BlockKind.Table) {
+        const startIdx = this.findOwningTableGroupStart(tab, blockIndex)
+        if (startIdx >= 0) {
+          const startEntry = this._mountedByIndex.get(startIdx)
+          if (startEntry && startEntry.groupEl && this._container) {
+            const span = this.resolveTableGroupSpan(tab, startIdx)
+            if (span) {
+              const nextGroup = this.buildTableGroupElement(startEntry.slot, span, factory)
+              this._container.insertBefore(nextGroup, startEntry.groupEl)
+              this._container.removeChild(startEntry.groupEl)
+              startEntry.groupEl = nextGroup
+              return true
+            }
+          }
+        }
+      }
       return false
     }
     if (entry.blockId !== blk.id) return false
+
+    if (entry.groupEl && this._container && blk.kind === BlockKind.Table) {
+      const span = this.resolveTableGroupSpan(tab, blockIndex)
+      if (span) {
+        const nextGroup = this.buildTableGroupElement(entry.slot, span, factory)
+        this._container.insertBefore(nextGroup, entry.groupEl)
+        this._container.removeChild(entry.groupEl)
+        entry.groupEl = nextGroup
+        entry.text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
+        entry.version = tab.blockVersions.get(blk.id) ?? 0
+        entry.scanEpoch = tab.scanEpoch
+        return true
+      }
+    }
 
     if (entry.groupEl && this._container && blk.kind === BlockKind.ListItem && (blk.flags & BlockFlag.TaskList) === 0) {
       const span = this.resolveListGroupSpan(tab, blockIndex)
@@ -3464,7 +3746,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         if (blk.kind === BlockKind.ListItem) {
           const lineText = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
           const indentInfo = findListItemIndentInfo(lineText)
-          if (indentInfo && sel.focus.utf16Offset <= indentInfo.markerStart) {
+          const parsedList = indentInfo ? parseListItemLine(lineText) : null
+          const promoteLimit = parsedList ? parsedList.contentStart : (indentInfo?.markerStart ?? 0)
+          if (indentInfo && sel.focus.utf16Offset <= promoteLimit) {
             const nextOffset = Math.max(0, sel.focus.utf16Offset - indentInfo.removeLen)
             this.applyGlobalTextEdit(tab, blk.utf16Start, indentInfo.removeLen, '', {
               isolate: true,
@@ -4264,6 +4548,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     if (!hasSemanticTag) {
+      if (appendTextWithSafeLinks(target, slot, text, factory)) {
+        return
+      }
       const tn = slot.textNodes.pop()
       if (tn) {
         tn.replaceData(0, tn.length, text)
@@ -4280,12 +4567,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!slice) continue
       const tag = tagForInlineToken(kind)
       if (!tag) {
-        const tn = slot.textNodes.pop()
-        if (tn) {
-          tn.replaceData(0, tn.length, slice)
-          target.appendChild(tn)
-        } else {
-          target.appendChild(factory.createTextNode(slice))
+        if (!appendTextWithSafeLinks(target, slot, slice, factory)) {
+          const tn = slot.textNodes.pop()
+          if (tn) {
+            tn.replaceData(0, tn.length, slice)
+            target.appendChild(tn)
+          } else {
+            target.appendChild(factory.createTextNode(slice))
+          }
         }
       } else {
         const el = factory.createElement(tag)
@@ -4348,6 +4637,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }
     }
     if (!hasSemanticTag) {
+      if (nextText.indexOf('](') !== -1) {
+        const root = slot.rootEl
+        while (root.firstChild) {
+          const child = root.firstChild
+          root.removeChild(child)
+          if ('replaceData' in child) slot.textNodes.push(child)
+        }
+        if (appendTextWithSafeLinks(root, slot, nextText, factory)) {
+          return
+        }
+      }
       patchPlainTextInPlace(slot, prevText, nextText, factory)
       return
     }
@@ -4366,12 +4666,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (!slice) continue
       const tag = tagForInlineToken(kind)
       if (!tag) {
-        const tn = slot.textNodes.pop()
-        if (tn) {
-          tn.replaceData(0, tn.length, slice)
-          root.appendChild(tn)
-        } else {
-          root.appendChild(factory.createTextNode(slice))
+        if (!appendTextWithSafeLinks(root, slot, slice, factory)) {
+          const tn = slot.textNodes.pop()
+          if (tn) {
+            tn.replaceData(0, tn.length, slice)
+            root.appendChild(tn)
+          } else {
+            root.appendChild(factory.createTextNode(slice))
+          }
         }
       } else {
         const el = factory.createElement(tag)
@@ -4586,6 +4888,20 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         return entry
       }
     }
+    if (blk.kind === BlockKind.Table && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
+      const span = this.resolveTableGroupSpan(tab, blockIndex)
+      if (span) {
+        entry.groupEl = this.buildTableGroupElement(slot, span, factory)
+        return entry
+      }
+    }
+    if (blk.kind === BlockKind.Heading && this._extensions.getNodeViewProviders(blk.kind).length === 0) {
+      const headingLevel = Math.min(6, Math.max(1, Math.trunc(blk.level) || 1))
+      if (headingLevel > 1) {
+        entry.groupEl = this.buildHeadingElement(slot, headingLevel, blk.id, blockIndex, text, factory)
+        return entry
+      }
+    }
     this.populateSlotContent(entry, factory, blockIndex, blk.id, blk.kind, blk.flags, text)
     return entry
   }
@@ -4629,6 +4945,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (listStart >= 0) {
         first = listStart
       }
+    } else if (idx.getBlock(first).kind === BlockKind.Table) {
+      const tableStart = this.findOwningTableGroupStart(tab, first)
+      if (tableStart >= 0) {
+        first = tableStart
+      }
     }
     let suppressedCodeLines: Set<number> | null = null
     for (let i = first; i <= last; i++) {
@@ -4653,6 +4974,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._extensions.getNodeViewProviders(b.kind).length === 0
       ) {
         const span = this.resolveListGroupSpan(tab, i)
+        if (span && span.endIndex > i) {
+          if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
+          for (let j = i + 1; j <= span.endIndex; j++) {
+            suppressedCodeLines.add(j)
+          }
+        }
+      } else if (
+        b.kind === BlockKind.Table &&
+        this._extensions.getNodeViewProviders(b.kind).length === 0
+      ) {
+        const span = this.resolveTableGroupSpan(tab, i)
         if (span && span.endIndex > i) {
           if (!suppressedCodeLines) suppressedCodeLines = new Set<number>()
           for (let j = i + 1; j <= span.endIndex; j++) {
@@ -4726,6 +5058,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             const span = this.resolveListGroupSpan(tab, i)
             if (span) {
               const nextGroup = this.buildListGroupElement(existing.slot, span, factory)
+              const prevDom = existing.groupEl ?? existing.slot.rootEl
+              container.insertBefore(nextGroup, prevDom)
+              container.removeChild(prevDom)
+              existing.groupEl = nextGroup
+              existing.text = nextText
+            } else {
+              if (existing.groupEl) {
+                container.insertBefore(existing.slot.rootEl, existing.groupEl)
+                container.removeChild(existing.groupEl)
+                existing.groupEl = undefined
+              }
+              this.renderBlockTextContent(existing.slot, blk.kind, blk.flags, existing.text, nextText, factory)
+              existing.text = nextText
+            }
+          } else if (blk.kind === BlockKind.Table) {
+            const span = this.resolveTableGroupSpan(tab, i)
+            if (span) {
+              const nextGroup = this.buildTableGroupElement(existing.slot, span, factory)
               const prevDom = existing.groupEl ?? existing.slot.rootEl
               container.insertBefore(nextGroup, prevDom)
               container.removeChild(prevDom)

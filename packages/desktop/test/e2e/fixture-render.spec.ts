@@ -67,8 +67,12 @@ runFixture('blockquote', 'test/e2e/data/blockquote.md', async({ page }) => {
 
 runFixture('link-image', 'test/e2e/data/link-image.md', async({ page }) => {
   if (await isInkivayaActive(page)) {
-    const text = (await page.locator('.editor-component').textContent()) ?? ''
-    expect(text).toMatch(/\[.+\]\(.+\)/)
+    await page.waitForSelector('.editor-component a.mu-link[href]', {
+      state: 'attached',
+      timeout: 10000
+    })
+    const linkCount = await page.locator('.editor-component a.mu-link[href]').count()
+    expect(linkCount).toBeGreaterThanOrEqual(1)
     return
   }
   // The engine renders an inline markdown link as an editable

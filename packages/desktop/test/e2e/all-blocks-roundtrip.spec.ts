@@ -90,10 +90,10 @@ test.describe('All blocks round-trip + save byte-stability (item 39)', () => {
   test('every block type renders (sanity that the fixture loaded)', async() => {
     // Front matter + the structural block types are all present in the DOM.
     await page.waitForSelector('.editor-component h1', { state: 'attached', timeout: 10000 })
-    const counts = await page.evaluate(() => {
+    const counts = await page.evaluate(async() => {
       const root = document.querySelector('.editor-component') as HTMLElement
       const q = (s: string): number => root.querySelectorAll(s).length
-      return {
+      const sample = () => ({
         h1: q('h1'),
         h2: q('h2'),
         blockquote: q('blockquote'),
@@ -103,7 +103,30 @@ test.describe('All blocks round-trip + save byte-stability (item 39)', () => {
         table: q('table'),
         code: q('pre.mu-container-block, .mu-code-block, pre'),
         link: q('.mu-link[href], a[href]')
+      })
+      if (root.getAttribute('data-inkiva-kernel') !== 'inkivaya') {
+        return sample()
       }
+      // Inkivaya virtualizes off-screen blocks; sweep the scroll container and
+      // keep the max observed count per block type, then restore scrollTop = 0.
+      const prevTop = root.scrollTop
+      const acc = sample()
+      const maxTop = Math.max(0, root.scrollHeight - root.clientHeight)
+      const step = Math.max(200, Math.floor(root.clientHeight * 0.6))
+      for (let top = step; top <= maxTop + step; top += step) {
+        root.scrollTop = Math.min(top, maxTop)
+        root.dispatchEvent(new Event('scroll'))
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+        const cur = sample()
+        for (const k of Object.keys(acc) as Array<keyof typeof acc>) {
+          if (cur[k] > acc[k]) acc[k] = cur[k]
+        }
+        if (top >= maxTop) break
+      }
+      root.scrollTop = prevTop
+      root.dispatchEvent(new Event('scroll'))
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+      return acc
     })
     expect(counts.h1).toBeGreaterThanOrEqual(1)
     expect(counts.h2).toBeGreaterThanOrEqual(1)
