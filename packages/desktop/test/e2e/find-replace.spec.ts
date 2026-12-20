@@ -469,6 +469,30 @@ test.describe('Find bar — Escape clears highlights and restores the cursor (it
     await page.locator(FIND_INPUT).fill('needleAlpha')
     await expect.poll(() => counterText(page)).toContain('1 / 1')
     await expect.poll(async() => (await getSearchHighlightCounts(page)).active).toBe(1)
+    // Wait until the debounced search settles onto 'needleAlpha' rather than
+    // the stale '1 / 1' match from focusEditor's whole-paragraph prefill.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const root = document.querySelector('.editor-component')
+          if (root?.getAttribute('data-inkiva-kernel') === 'inkivaya') {
+            const hl = (
+              globalThis as { CSS?: { highlights?: Map<string, Iterable<AbstractRange>> } }
+            ).CSS?.highlights?.get('inkivaya-search-active')
+            if (!hl) return ''
+            let text = ''
+            for (const sr of hl) {
+              const r = document.createRange()
+              r.setStart(sr.startContainer, sr.startOffset)
+              r.setEnd(sr.endContainer, sr.endOffset)
+              text += r.toString()
+            }
+            return text
+          }
+          return document.querySelector('.mu-highlight')?.textContent ?? ''
+        })
+      )
+      .toBe('needleAlpha')
 
     await page.keyboard.press('Escape')
     await expect(page.locator(SEARCH_BAR)).toBeHidden({ timeout: 5000 })
