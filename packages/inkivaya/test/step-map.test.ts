@@ -135,6 +135,32 @@ describe('M4 Task #6: StepMap and StepMapping (zero-dependency)', () => {
     // 'beta' starts at 6, ends at 10; first patch adds +4 bytes before 'beta'
     expect(tx.stepMap.mapSpan(6, 10)).toEqual({ start: 10, end: 14, overlapped: false })
   })
+
+  it('produces an exact inverted StepMap on undo() for multi-patch length-changing transactions', () => {
+    const tree = PieceBTree.fromText('alpha\nbeta\ngamma\n')
+    const history = new TransactionHistory()
+    const enc = new TextEncoder()
+    const tx = history.apply(tree, [
+      { byteOffset: 0, deleteLength: 5, insertBytes: enc.encode('ALPHA_ONE') },
+      { byteOffset: 11, deleteLength: 5, insertBytes: enc.encode('GAMMA_TWO') }
+    ])
+    expect(tree.toText()).toBe('ALPHA_ONE\nbeta\nGAMMA_TWO\n')
+    // 'beta' moved from [6, 10) to [10, 14) after +4 at offset 0
+    expect(tx.stepMap.mapSpan(6, 10)).toEqual({ start: 10, end: 14, overlapped: false })
+
+    const undone = history.undo(tree)
+    expect(undone).not.toBeNull()
+    expect(tree.toText()).toBe('alpha\nbeta\ngamma\n')
+    // Second range in post-forward coords must start at 15 (11 + 4), NOT 11
+    expect(undone?.stepMap.ranges).toEqual([
+      { from: 0, oldSize: 9, newSize: 5 },
+      { from: 15, oldSize: 9, newSize: 5 }
+    ])
+    // Mapping 'beta' back from [10, 14) must yield [6, 10) with overlapped: false
+    expect(undone?.stepMap.mapSpan(10, 14)).toEqual({ start: 6, end: 10, overlapped: false })
+    // Mapping trailing newline at 24 back must yield 16 with overlapped: false
+    expect(undone?.stepMap.mapResult(24)).toEqual({ pos: 16, deleted: false })
+  })
 })
 
 describe('M4 Task #7: InkivayaEditor undo metadata forwarding & user-input timestamp guard', () => {

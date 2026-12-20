@@ -20,7 +20,7 @@ import codeMirror, {
 } from '../../codeMirror'
 import { clampLineNumber } from '../../util/lineNavigation'
 import { resolveSourceLanguageMode } from '@shared/plainTextFiles'
-import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@muyajs/core'
+import { isMarkdownWysiwygTransitionSafe, renumberNumericFootnotes, wordCount as getWordCount } from '@/util/markdownUtils'
 import { adjustCursor } from '../../util'
 import { EXTREME_DOCUMENT_VIEWPORT_MARGIN } from '@/util/largeDocumentMode'
 import { SourceSnapshotScheduler } from './sourceCodeHotPath'

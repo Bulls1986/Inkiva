@@ -90,9 +90,12 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
   }
 }
 
+// Default `muya` kernel still uses `@muyajs/core`'s `MarkdownToHtml` until
+// `@inkiva/export-renderer` gains KaTeX/woff2 font embedding, Mermaid SVG,
+// PlantUML encoding, github-markdown-css pagination, and raw HTML <img> parity.
 const createMuyaHeadlessRenderer = (): HeadlessMarkdownRenderer => ({
   async renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
-    const { loadMarkdownToHtml } = await import('./exportRenderer')
+    const { loadMarkdownToHtml } = await import('@muyajs/core')
     const MarkdownToHtml = await loadMarkdownToHtml()
     return new MarkdownToHtml(markdown).renderHtml({
       forceOpenCallouts: opts.forceOpenCallouts,
@@ -103,7 +106,7 @@ const createMuyaHeadlessRenderer = (): HeadlessMarkdownRenderer => ({
     markdown: string,
     opts: HeadlessRenderOptions = {}
   ): Promise<string> {
-    const { loadMarkdownToHtml } = await import('./exportRenderer')
+    const { loadMarkdownToHtml } = await import('@muyajs/core')
     const MarkdownToHtml = await loadMarkdownToHtml()
     return new MarkdownToHtml(markdown, opts.engineContext as never).generate({
       title: opts.title ?? '',

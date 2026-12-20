@@ -14,9 +14,10 @@ async function ensureStaticHtmlRenderer(): Promise<RenderStaticHtmlFn> {
   if (cachedRenderToStaticHTML) {
     return cachedRenderToStaticHTML
   }
-  const { renderToStaticHTML } = await import('@muyajs/core')
-  cachedRenderToStaticHTML = renderToStaticHTML
-  return renderToStaticHTML
+  const { emitMarkdownArticleHtml } = await import('@inkiva/export-renderer')
+  const renderer: RenderStaticHtmlFn = (markdown) => emitMarkdownArticleHtml(markdown)
+  cachedRenderToStaticHTML = renderer
+  return renderer
 }
 import { blogPublishPlugin, BLOG_PUBLISH_SERVICE_NAME, type BlogPublishService } from '@shared/plugins/blogPublish'
 import {

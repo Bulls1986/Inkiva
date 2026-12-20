@@ -154,12 +154,12 @@ export const useListenForMainStore = defineStore('listenForMain', () => {
     })
     window.electron.ipcRenderer.on('mt::import-html', async(_e, payload) => {
       try {
-        const [{ HtmlToMarkdown }, { sanitize, EXPORT_DOMPURIFY_CONFIG }] = await Promise.all([
-          import('@muyajs/core').then(mod => ({ HtmlToMarkdown: mod.HtmlToMarkdown })),
+        const [{ htmlToMarkdown }, { sanitize, EXPORT_DOMPURIFY_CONFIG }] = await Promise.all([
+          import('@/util/markdownUtils'),
           import('@/util/dompurify')
         ])
         const safeHtml = sanitize(payload?.html ?? '', EXPORT_DOMPURIFY_CONFIG)
-        const markdown = new HtmlToMarkdown().generate(safeHtml)
+        const markdown = htmlToMarkdown(safeHtml)
         bus.emit('mt::new-untitled-tab', { selected: true, markdown })
       } catch (error) {
         console.error('Failed to import HTML file:', error)

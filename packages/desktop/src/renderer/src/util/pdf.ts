@@ -1,11 +1,11 @@
-// `escapeHTML`/`unescapeHTML` are migrated to @muyajs/core (identical impl).
+// `escapeHTML` and `generateGithubSlug` come from `@inkiva/export-renderer`;
+// `unescapeHTML` is provided by `./markdownUtils` (zero-dependency).
 // The TOC anchors produced here (`#${slug}`) must match the heading `id`
-// attributes in the exported document. Now that editor.vue exports via
-// @muyajs/core (#4406) and the engine injects github-compatible heading ids
-// (#4412), this module derives its slugs from the SAME `generateGithubSlug`
-// algorithm, with the SAME `-N` document-order dedup the engine uses, so the
-// in-document TOC links resolve.
-import { escapeHTML, unescapeHTML, generateGithubSlug } from '@muyajs/core'
+// attributes in the exported document (#4406 / #4412), so this module derives
+// its slugs from the SAME `generateGithubSlug` algorithm with the SAME `-N`
+// document-order dedup used during HTML emission.
+import { escapeHtml as escapeHTML, generateGithubSlug } from '@inkiva/export-renderer'
+import { unescapeHTML } from './markdownUtils'
 import { deepClone } from '../util'
 import type { HeaderFooterPart } from './exportHtml'
 import { sanitize, EXPORT_DOMPURIFY_CONFIG } from '../util/dompurify'
@@ -359,7 +359,7 @@ export interface HtmlTocOptions {
   [key: string]: unknown
 }
 
-// Replicate @muyajs/core's `MarkdownToHtml#_injectHeadingIds` slugging so the
+// Replicate the export renderer's heading-id slugging so the
 // TOC `href="#slug"` anchors target the exact ids the engine writes onto the
 // exported `<h1>..<h6>`: github-compatible base slug (falling back to
 // `heading` when the text slugs to empty), deduplicated in document order with

@@ -302,7 +302,7 @@ export class TransactionHistory {
     return {
       forward: entry.inverse,
       inverse: entry.forward,
-      stepMap: StepMap.fromPatches(entry.inverse),
+      stepMap: StepMap.fromPatches(entry.forward).invert(),
       versionBefore,
       versionAfter: tree.version,
       affectedRange: computeAffectedRange(entry.inverse),
