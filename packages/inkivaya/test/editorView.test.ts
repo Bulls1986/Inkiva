@@ -180,4 +180,146 @@ describe('InkivayaEditor (IDocumentSurface contracts, semantic attrs, cold/hot t
     coldA.dispose()
     editor.destroy()
   })
+
+  it('stops initial sync scan at 48KB, schedules cancelable tail slices, and catches up on navigation/TOC', () => {
+    const dom = createEditorMockDom()
+    const container = dom.createElement('div')
+    const lineCount = 4500
+    const lines: string[] = []
+    for (let i = 0; i < lineCount; i++) {
+      if (i % 500 === 0) lines.push(`## Heading ${i}`)
+      else lines.push(`Line ${i} with enough UTF-8 markdown content to exceed the initial 48KB sync budget cleanly.`)
+    }
+    const md = lines.join('\n')
+
+    const scheduled: Array<() => void> = []
+    let cancelCount = 0
+    const fakeScheduler = {
+      schedule: (cb: () => void) => {
+        scheduled.push(cb)
+        return scheduled.length
+      },
+      cancel: () => {
+        cancelCount++
+      }
+    }
+
+    const editor = new InkivayaEditor({ tailScheduler: fakeScheduler })
+    const start = performance.now()
+    editor.mount(container, md, { factory: dom, viewportHeight: 400, overscanBlocks: 2 })
+    const firstScreenMs = performance.now() - start
+
+    expect(firstScreenMs).toBeLessThan(100)
+    expect(editor.isTailScanComplete).toBe(false)
+    expect(editor.totalBlockCount).toBeLessThan(lineCount)
+    expect(scheduled.length).toBeGreaterThan(0)
+
+    // Advance one idle tail slice -> progress moves forward
+    const beforeSliceBlocks = editor.totalBlockCount
+    const firstCb = scheduled.shift()
+    expect(firstCb).toBeDefined()
+    firstCb?.()
+    expect(editor.totalBlockCount).toBeGreaterThan(beforeSliceBlocks)
+
+    // Detaching cancels the pending idle handle immediately
+    const cold = editor.detachTab('tab-large')
+    expect(cancelCount).toBeGreaterThan(0)
+
+    // Re-attaching resumes tail scheduling, and getTOC() synchronously completes the index
+    editor.attachTab('tab-large', cold)
+    const toc = editor.getTOC()
+    expect(toc).toHaveLength(9)
+    expect(editor.isTailScanComplete).toBe(true)
+    expect(editor.totalBlockCount).toBe(lineCount)
+
+    cold.dispose()
+    editor.destroy()
+  })
+
+  it('uses edge diff on scroll (zero DOM churn for retained slots) and patches single block in place', () => {
+    const dom = createEditorMockDom()
+    const baseContainer = dom.createElement('div')
+    const mutations = { append: 0, insert: 0, remove: 0 }
+    const container: DomElementLike = {
+      get tagName() { return baseContainer.tagName },
+      get textContent() { return baseContainer.textContent },
+      set textContent(v) { baseContainer.textContent = v },
+      get firstChild() { return baseContainer.firstChild },
+      get childNodes() { return baseContainer.childNodes },
+      setAttribute: (k, v) => baseContainer.setAttribute(k, v),
+      getAttribute: (k) => baseContainer.getAttribute(k),
+      removeAttribute: (k) => baseContainer.removeAttribute(k),
+      appendChild: (c) => { mutations.append++; return baseContainer.appendChild(c) },
+      insertBefore: (n, ref) => { mutations.insert++; return baseContainer.insertBefore(n, ref) },
+      removeChild: (c) => { mutations.remove++; return baseContainer.removeChild(c) }
+    }
+
+    const lines = Array.from({ length: 200 }, (_, i) => `Paragraph ${i} for sliding window edge diff verification.`)
+    const editor = new InkivayaEditor()
+    editor.mount(container, lines.join('\n'), { factory: dom, viewportHeight: 360, overscanBlocks: 2 })
+
+    const snapshotSlots = (): Map<string, DomElementLike> => {
+      const map = new Map<string, DomElementLike>()
+      for (let i = 0; i < container.childNodes.length; i++) {
+        const el = container.childNodes[i] as DomElementLike
+        map.set(el.getAttribute('data-block-index') ?? '', el)
+      }
+      return map
+    }
+
+    // Scroll down in 10 small overlapping steps
+    for (let step = 1; step <= 10; step++) {
+      const prevMap = snapshotSlots()
+      mutations.append = 0
+      mutations.insert = 0
+      mutations.remove = 0
+
+      editor.scrollTo(step * 26)
+      const nextMap = snapshotSlots()
+
+      let intersectionCount = 0
+      for (const [idxKey, nextEl] of nextMap) {
+        const prevEl = prevMap.get(idxKey)
+        if (prevEl) {
+          intersectionCount++
+          expect(nextEl).toBe(prevEl)
+        }
+      }
+      const evictedCount = [...prevMap.keys()].filter((k) => !nextMap.has(k)).length
+      const enteredCount = [...nextMap.keys()].filter((k) => !prevMap.has(k)).length
+
+      expect(intersectionCount).toBeGreaterThan(0)
+      expect(mutations.remove).toBe(evictedCount)
+      expect(mutations.append + mutations.insert).toBe(enteredCount)
+    }
+
+    // Scroll back up -> newly entered head slots stay in strict ascending order
+    editor.scrollTo(52)
+    const indices: number[] = []
+    for (let i = 0; i < container.childNodes.length; i++) {
+      const el = container.childNodes[i] as DomElementLike
+      indices.push(Number(el.getAttribute('data-block-index')))
+    }
+    for (let i = 1; i < indices.length; i++) {
+      expect(indices[i]).toBeGreaterThan(indices[i - 1])
+    }
+
+    // Single-block in-place edit incurs ZERO container DOM mutations
+    const targetIdx = indices[2]
+    mutations.append = 0
+    mutations.insert = 0
+    mutations.remove = 0
+    const contentEvents: number[] = []
+    const unsub = editor.onContentChange((ev) => contentEvents.push(ev.docVersion))
+
+    editor.replaceBlockText(targetIdx, `Updated block ${targetIdx}`)
+    expect(mutations.append).toBe(0)
+    expect(mutations.insert).toBe(0)
+    expect(mutations.remove).toBe(0)
+    expect(contentEvents).toHaveLength(1)
+    expect((container.childNodes[2] as DomElementLike).textContent).toBe(`Updated block ${targetIdx}`)
+
+    unsub()
+    editor.destroy()
+  })
 })

@@ -1,3 +1,4 @@
+import type { ColdTabHandle as InkivayaColdTabHandle, InkivayaEditor } from '@inkiva/inkivaya'
 import type {
   ColdTabHandle,
   EditorHostEvents,
@@ -11,55 +12,45 @@ import type {
   ViewportDomPoolHook
 } from './EditorHostPort'
 import { EDITOR_COMPOSING_ATTR, EDITOR_KERNEL_ATTR, EDITOR_ROOT_ATTR } from './EditorHostPort'
+import {
+  asDomElementLike,
+  createBrowserDomFactory,
+  createInkivayaEditorInstance
+} from './inkivayaEngineBridge'
 
 export interface InkivayaHostAdapterOptions {
   domPool?: ViewportDomPoolHook
   /**
-   * Optional mount hook injected once `@inkiva/inkivaya` (Stream 1, #210)
-   * merges into the workspace. Keeps Stream 2 compilable in isolation during M0.
+   * Optional custom `EditorHostPort` factory override for testing.
+   * When omitted, `InkivayaHostAdapter` delegates directly to a real
+   * `@inkiva/inkivaya` `InkivayaEditor` instance.
    */
   engineFactory?: () => EditorHostPort
 }
 
-interface InkivayaColdTabState extends ColdTabHandle {
-  readonly markdown: string
-}
+const DEFAULT_VIEWPORT_HEIGHT = 720
 
-const HEADING_REG = /^(#{1,6})\s+(.+?)\s*$/
-const utf8Encoder = new TextEncoder()
-
-function * singleChunkIterator(bytes: Uint8Array): IterableIterator<Uint8Array> {
-  yield bytes
-}
-
-const slugifyHeading = (text: string): string =>
-  text
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, '')
-    .replace(/\s+/g, '-')
+const nowMs = (): number =>
+  typeof performance !== 'undefined' ? performance.now() : Date.now()
 
 /**
- * M0 mount slot for `@inkiva/inkivaya`.
+ * Host adapter wiring `EditorHostPort` directly to `@inkiva/inkivaya`.
  *
- * When Stream 1's engine factory is supplied it delegates directly; otherwise
- * it acts as a lightweight in-memory host supporting `IDocumentSurface`,
- * cold-tab snapshot handoff, viewport DOM pool release hooks, and UTF-8
- * chunk snapshots so the dual-kernel switch is testable end-to-end before
- * Stream 1 merges.
+ * Never retains a full-document `markdown: string` copy in the adapter layer so
+ * cold-tab handles come straight from `InkivayaEditor` (`< 2 MB` snapshot).
  */
 export class InkivayaHostAdapter implements EditorHostPort {
   readonly kernel = 'inkivaya' as const
   private delegated: EditorHostPort | null = null
+  private editor: InkivayaEditor | null = null
   private domPool: ViewportDomPoolHook | null = null
   private readonly engineFactory?: () => EditorHostPort
   private container: HTMLElement | null = null
-  private markdown = ''
-  private docVersion = 0
   private focused = false
   private options: EditorHostOptions = {}
-  private undoStack: string[] = []
-  private redoStack: string[] = []
+  private resizeObserver: ResizeObserver | null = null
+  private scrollHandler: (() => void) | null = null
+  private readonly engineDisposers: Array<() => void> = []
   private readonly listeners = new Map<
     keyof EditorHostEvents,
     Set<(payload: unknown) => void>
@@ -68,15 +59,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
   readonly surface: IDocumentSurface = {
     revealBlock: (index, options) => {
       if (this.delegated) return this.delegated.surface.revealBlock(index, options)
-      return index >= 0
+      return this.editor?.surface.revealBlock(index, options) ?? false
     },
     getBlockOffset: (index) => {
       if (this.delegated) return this.delegated.surface.getBlockOffset(index)
-      return index >= 0 ? index * 24 : null
+      return this.editor?.surface.getBlockOffset(index) ?? null
     },
-    isWindowed: () => (this.delegated ? this.delegated.surface.isWindowed() : true),
+    isWindowed: () => {
+      if (this.delegated) return this.delegated.surface.isWindowed()
+      return this.editor?.surface.isWindowed() ?? false
+    },
     prepareForNavigation: () => {
-      this.delegated?.surface.prepareForNavigation()
+      if (this.delegated) {
+        this.delegated.surface.prepareForNavigation()
+        return
+      }
+      this.editor?.surface.prepareForNavigation()
     }
   }
 
@@ -86,9 +84,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
   }
 
   mount(container: HTMLElement, initialMarkdown: string, options: EditorHostOptions): void {
+    this.teardownEngine()
     this.container = container
     this.options = { ...options }
     if (options.domPool) this.domPool = options.domPool
+
     container.setAttribute(EDITOR_ROOT_ATTR, 'true')
     container.setAttribute(EDITOR_KERNEL_ATTR, this.kernel)
     container.setAttribute(EDITOR_COMPOSING_ATTR, 'false')
@@ -99,16 +99,42 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
 
-    const openStartAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    this.markdown = initialMarkdown
-    this.docVersion = 1
-    this.undoStack = []
-    this.redoStack = []
-    const settledAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    const openStartAt = nowMs()
+    const editor = createInkivayaEditorInstance()
+    this.editor = editor
+
+    const doc = container.ownerDocument ?? document
+    const viewportHeight = container.clientHeight || DEFAULT_VIEWPORT_HEIGHT
+    const imeMode =
+      options.imeMode === 'edit-context' || options.imeMode === 'plaintext-only'
+        ? options.imeMode
+        : undefined
+
+    this.engineDisposers.push(
+      editor.onContentChange((payload) => {
+        this.emit('content-change', payload)
+      }),
+      editor.onSelectionChange((payload) => {
+        this.emit('selection-change', payload)
+      })
+    )
+
+    editor.mount(asDomElementLike(container), initialMarkdown, {
+      factory: createBrowserDomFactory(doc),
+      viewportHeight,
+      imeMode
+    })
+
+    const settledAt = nowMs()
+    this.attachViewportObservers(container, editor)
+
+    const operationId =
+      typeof options.operationId === 'string' ? options.operationId : undefined
     this.emit('milestones', {
       openStartAt,
       firstScreenAt: settledAt,
-      editableAt: settledAt
+      editableAt: settledAt,
+      ...(operationId ? { operationId } : {})
     })
   }
 
@@ -117,13 +143,21 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.delegated.attachTab(tabId, source, options)
       return
     }
-    const nextMarkdown = typeof source === 'string'
-      ? source
-      : ((source as Partial<InkivayaColdTabState>).markdown ?? '')
-    this.markdown = nextMarkdown
-    this.docVersion += 1
-    this.undoStack = []
-    this.redoStack = []
+    if (!this.editor) return
+    const openStartAt = options?.operationId ? nowMs() : 0
+    if (typeof source !== 'string' && source.kernel !== 'inkivaya') {
+      throw new Error(`Cannot attach ${source.kernel} cold tab handle to inkivaya kernel`)
+    }
+    this.editor.attachTab(tabId, source as string | InkivayaColdTabHandle)
+    if (options?.operationId) {
+      const settledAt = nowMs()
+      this.emit('milestones', {
+        openStartAt,
+        firstScreenAt: settledAt,
+        editableAt: settledAt,
+        operationId: options.operationId
+      })
+    }
   }
 
   detachTab(tabId: string): ColdTabHandle {
@@ -131,48 +165,35 @@ export class InkivayaHostAdapter implements EditorHostPort {
     if (this.delegated) {
       return this.delegated.detachTab(tabId)
     }
-    const snapshot = this.markdown
-    const estimatedBytes = utf8Encoder.encode(snapshot).byteLength
-    let disposed = false
-    const handle: InkivayaColdTabState = {
-      tabId,
-      kernel: 'inkivaya',
-      estimatedBytes,
-      markdown: snapshot,
-      dispose: () => {
-        disposed = true
+    if (!this.editor) {
+      return {
+        tabId,
+        kernel: 'inkivaya',
+        estimatedBytes: 0,
+        dispose: () => {}
       }
     }
-    Object.defineProperty(handle, 'markdown', {
-      enumerable: false,
-      get: () => (disposed ? '' : snapshot)
-    })
-    return handle
+    return this.editor.detachTab(tabId)
   }
 
   destroy(): void {
     this.domPool?.releaseAll()
-    this.delegated?.destroy()
-    this.delegated = null
+    this.teardownEngine()
     this.listeners.clear()
-    this.undoStack = []
-    this.redoStack = []
     this.container = null
   }
 
   captureSnapshot(): EditorSnapshotHandle {
     if (this.delegated) return this.delegated.captureSnapshot()
-    const snapshot = this.markdown
-    const version = this.docVersion
-    let released = false
-    return {
-      docVersion: version,
-      toUtf8Chunks: () => singleChunkIterator(utf8Encoder.encode(released ? '' : snapshot)),
-      toMarkdownString: () => (released ? '' : snapshot),
-      release: () => {
-        released = true
+    if (!this.editor) {
+      return {
+        docVersion: 0,
+        * toUtf8Chunks() {},
+        toMarkdownString: () => '',
+        release: () => {}
       }
     }
+    return this.editor.captureSnapshot()
   }
 
   setContent(markdown: string, options?: { operationId?: string }): void {
@@ -184,11 +205,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.emit('readonly-blocked', undefined)
       return
     }
-    this.undoStack.push(this.markdown)
-    this.redoStack = []
-    this.markdown = markdown
-    this.docVersion += 1
-    this.emit('content-change', { docVersion: this.docVersion })
+    this.editor?.setContent(markdown)
   }
 
   replaceContent(markdown: string): void {
@@ -204,12 +221,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.delegated.undo()
       return
     }
-    const prev = this.undoStack.pop()
-    if (prev === undefined) return
-    this.redoStack.push(this.markdown)
-    this.markdown = prev
-    this.docVersion += 1
-    this.emit('content-change', { docVersion: this.docVersion })
+    this.editor?.undo()
   }
 
   redo(): void {
@@ -217,12 +229,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.delegated.redo()
       return
     }
-    const next = this.redoStack.pop()
-    if (next === undefined) return
-    this.undoStack.push(this.markdown)
-    this.markdown = next
-    this.docVersion += 1
-    this.emit('content-change', { docVersion: this.docVersion })
+    this.editor?.redo()
   }
 
   focus(): void {
@@ -231,6 +238,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
     this.focused = true
+    this.container?.focus?.()
   }
 
   blur(): void {
@@ -239,6 +247,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
     this.focused = false
+    this.container?.blur?.()
   }
 
   hasFocus(): boolean {
@@ -251,9 +260,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.delegated.selectAll()
       return
     }
+    const end = this.editor?.getDocumentUtf16Length() ?? 0
     this.emit('selection-change', {
       utf16Start: 0,
-      utf16End: this.markdown.length,
+      utf16End: end,
       line: 0,
       column: 0
     })
@@ -261,52 +271,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   search(query: string, opts?: EditorSearchOptions): EditorSearchHandle {
     if (this.delegated) return this.delegated.search(query, opts)
-    if (!query) {
+    if (!this.editor) {
       return { total: 0, jumpTo: () => false, clear: () => {} }
     }
-    const haystack = opts?.caseSensitive ? this.markdown : this.markdown.toLowerCase()
-    const needle = opts?.caseSensitive ? query : query.toLowerCase()
-    const positions: number[] = []
-    let cursor = 0
-    while (cursor <= haystack.length - needle.length) {
-      const idx = haystack.indexOf(needle, cursor)
-      if (idx === -1) break
-      positions.push(idx)
-      cursor = idx + Math.max(needle.length, 1)
-    }
-    return {
-      total: positions.length,
-      jumpTo: (index: number) => {
-        if (index < 0 || index >= positions.length) return false
-        const offset = positions[index]
-        this.emit('selection-change', {
-          utf16Start: offset,
-          utf16End: offset + needle.length,
-          line: 0,
-          column: 0
-        })
-        return true
-      },
-      clear: () => {}
-    }
+    return this.editor.search(query, opts)
   }
 
   getTOC(): EditorTocItem[] {
     if (this.delegated) return this.delegated.getTOC()
-    const lines = this.markdown.split(/\r?\n/)
-    const toc: EditorTocItem[] = []
-    lines.forEach((line, blockIndex) => {
-      const match = HEADING_REG.exec(line)
-      if (!match) return
-      const content = match[2].trim()
-      toc.push({
-        content,
-        lvl: match[1].length,
-        slug: slugifyHeading(content),
-        blockIndex
-      })
-    })
-    return toc
+    return this.editor?.getTOC() ?? []
   }
 
   setOptions(partial: Partial<EditorHostOptions>): void {
@@ -338,5 +311,47 @@ export class InkivayaHostAdapter implements EditorHostPort {
     for (const listener of this.listeners.get(event) ?? []) {
       listener(payload)
     }
+  }
+
+  private attachViewportObservers(container: HTMLElement, editor: InkivayaEditor): void {
+    const onScroll = (): void => {
+      editor.scrollTo(container.scrollTop)
+    }
+    this.scrollHandler = onScroll
+    container.addEventListener('scroll', onScroll, { passive: true })
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0]
+        const nextHeight = entry?.contentRect?.height || container.clientHeight
+        if (nextHeight > 0) {
+          editor.setViewportHeight(nextHeight)
+        }
+      })
+      observer.observe(container)
+      this.resizeObserver = observer
+    }
+  }
+
+  private teardownEngine(): void {
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect()
+      this.resizeObserver = null
+    }
+    if (this.scrollHandler && this.container) {
+      this.container.removeEventListener('scroll', this.scrollHandler)
+    }
+    this.scrollHandler = null
+
+    for (const dispose of this.engineDisposers) {
+      dispose()
+    }
+    this.engineDisposers.length = 0
+
+    this.editor?.destroy()
+    this.editor = null
+
+    this.delegated?.destroy()
+    this.delegated = null
   }
 }

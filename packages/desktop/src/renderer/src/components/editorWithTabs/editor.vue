@@ -6946,7 +6946,8 @@ onMounted(() => {
       spellcheckEnabled: Boolean(options.spellcheckEnabled),
       autoPairBracket: Boolean(options.autoPairBracket),
       autoPairMarkdownSyntax: Boolean(options.autoPairMarkdownSyntax),
-      autoPairQuote: Boolean(options.autoPairQuote)
+      autoPairQuote: Boolean(options.autoPairQuote),
+      operationId: performanceOperationId
     })
     editorHostPort.value = host
     return
