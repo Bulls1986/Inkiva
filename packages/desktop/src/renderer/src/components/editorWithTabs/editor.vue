@@ -604,10 +604,16 @@ import type { AiStreamSlotManager } from '@/editor/ai/aiStreamSlot'
 import type { LiveTabBridgeConsumerHandle, LiveTabBridgeTransport } from '@/editor/ai/liveTabBridgeConsumer'
 import {
   applyHostMarkdown,
+  createHostSearchState,
   getHostToc,
+  runHostFind,
   runHostRedo,
+  runHostReplace,
+  runHostSearch,
   runHostSelectAll,
-  runHostUndo
+  runHostSetContent,
+  runHostUndo,
+  type HostSearchOpt
 } from '@/editor/editorHostActions'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
@@ -2122,11 +2128,18 @@ let aiStreamSlotManager: AiStreamSlotManager | null = null
 let liveTabBridgeConsumer: LiveTabBridgeConsumerHandle | null = null
 let computeDocFingerprintFn: ((markdown: string) => Sha256Digest) | null = null
 let liveTabBridgeMountSeq = 0
-const syncAiReviewFingerprint = (): void => {
+let inkivayaCompositionEndEl: HTMLElement | null = null
+let inkivayaCompositionEndHandler: (() => void) | null = null
+const inkivayaSearchState = createHostSearchState()
+const syncAiReviewFingerprint = (markdown?: string): void => {
   const host = editorHostPort.value
   const fingerprintFn = computeDocFingerprintFn
   if (!host || !fingerprintFn) {
     aiReviewDocFingerprint.value = undefined
+    return
+  }
+  if (typeof markdown === 'string') {
+    aiReviewDocFingerprint.value = fingerprintFn(markdown)
     return
   }
   const snap = host.captureSnapshot()
@@ -2136,6 +2149,9 @@ const syncAiReviewFingerprint = (): void => {
     snap.release()
   }
 }
+watch(aiReviewDocPath, () => {
+  syncAiReviewFingerprint()
+})
 const handleAbortAiStream = (streamId: string): void => {
   aiStreamSlotManager?.abort(streamId, 'user_abort')
 }
@@ -2143,6 +2159,16 @@ let disposeInkivaBenchHook: (() => void) | null = null
 let inkivayaHostSync: InkivayaHostSyncHandle | null = null
 function disposeEditorInstances (): void {
   liveTabBridgeMountSeq += 1
+  if (inkivayaCompositionEndEl && inkivayaCompositionEndHandler) {
+    inkivayaCompositionEndEl.removeEventListener('compositionend', inkivayaCompositionEndHandler, true)
+  }
+  inkivayaCompositionEndEl = null
+  inkivayaCompositionEndHandler = null
+  inkivayaSearchState.handle?.clear()
+  inkivayaSearchState.handle = null
+  inkivayaSearchState.matches = []
+  inkivayaSearchState.index = -1
+  inkivayaSearchState.value = ''
   if (liveTabBridgeConsumer) {
     liveTabBridgeConsumer.dispose()
     liveTabBridgeConsumer = null
@@ -3850,6 +3876,9 @@ watch(
     if (value && value !== oldValue) {
       rejectPendingEditorCommandReadiness()
       editorCommandReadyDocumentId = null
+      if (!editor.value && editorHostPort.value) {
+        inkivayaHostSync?.flush()
+      }
       if (editor.value) {
         // Flush the WYSIWYG operation batch and its deferred snapshot before
         // the source editor mounts. The source view reads currentFile.markdown
@@ -4764,6 +4793,13 @@ const handleSearch = (payload: unknown) => {
   if (sourceCode.value) return
   const { value, opt } = payload as { value: string; opt: unknown }
   const requestGeneration = ++searchRequestGeneration
+  if (!editor.value && editorHostPort.value) {
+    editorStore.SEARCH(
+      runHostSearch(editorHostPort.value, value, opt as HostSearchOpt | undefined, inkivayaSearchState)
+    )
+    return
+  }
+  if (!editor.value) return
   let revealedFirstMatch = false
 
   editor.value
@@ -4785,6 +4821,13 @@ const handReplace = (payload: unknown) => {
   if (sourceCode.value) return
   searchRequestGeneration += 1
   const { value, opt } = payload as { value: string; opt: unknown }
+  if (!editor.value && editorHostPort.value) {
+    editorStore.SEARCH(
+      runHostReplace(editorHostPort.value, value, opt as HostSearchOpt | undefined, inkivayaSearchState)
+    )
+    return
+  }
+  if (!editor.value) return
   editorStore.SEARCH(toSearchMatches(editor.value.replace(value, opt)))
 }
 
@@ -5072,6 +5115,11 @@ const scrollToElement = (selector: string) => {
 
 const handleFindAction = (action: unknown) => {
   if (sourceCode.value) return
+  if (!editor.value && editorHostPort.value) {
+    editorStore.SEARCH(runHostFind(inkivayaSearchState, action))
+    return
+  }
+  if (!editor.value) return
   editorStore.SEARCH(toSearchMatches(editor.value.find(action)))
   scrollToHighlight()
 }
@@ -6435,8 +6483,26 @@ const handleFileChange = (payload: unknown) => {
     batchReplaceMode,
     sourceEdited
   } = (payload ?? {}) as FileChangePayload
-  if (!editor.value) return
   if (isStaleEditorEvent(id, currentFile.value?.id)) return
+  if (!editor.value) {
+    const host = editorHostPort.value
+    if (!host) return
+    const isHostSourceModeHandoff = isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null
+    if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
+      runHostSetContent(host, null, newMarkdown)
+      if (id) {
+        editorStore.LISTEN_FOR_CONTENT_CHANGE({
+          id,
+          revision: editorRuntime.currentRevision(id),
+          markdown: newMarkdown,
+          preserveTrailingNewlines: true
+        })
+      }
+      editorStore.UPDATE_TOC(getHostToc(host, null), true)
+      syncAiReviewFingerprint(newMarkdown)
+    }
+    return
+  }
   closeLatexCompletion()
   linkNavigationSerial += 1
   const container = getScrollContainer()
@@ -6728,11 +6794,19 @@ const handleInsertParagraph = (location: unknown) => {
 }
 
 const blurEditor = () => {
-  editor.value?.blur(false, true)
+  if (editor.value) {
+    editor.value.blur(false, true)
+  } else {
+    editorHostPort.value?.blur()
+  }
 }
 
 const focusEditor = () => {
-  editor.value?.focus()
+  if (editor.value) {
+    editor.value.focus()
+  } else {
+    editorHostPort.value?.focus()
+  }
 }
 
 const resolveEditorCommandReadiness = (request: PendingEditorCommandReadiness): void => {
@@ -7048,7 +7122,7 @@ onMounted(() => {
       getCurrentFileId: () => currentFile.value?.id,
       onContentChange: (payload) => {
         editorStore.LISTEN_FOR_CONTENT_CHANGE(payload)
-        syncAiReviewFingerprint()
+        syncAiReviewFingerprint(payload.markdown)
       },
       onUpdateToc: (toc, force) => {
         editorStore.UPDATE_TOC(toc, force)
@@ -7094,6 +7168,23 @@ onMounted(() => {
       .catch((error) => {
         console.error('[ai-bridge] Failed to lazy-load live tab bridge consumer:', error)
       })
+    if (inkivayaCompositionEndEl && inkivayaCompositionEndHandler) {
+      inkivayaCompositionEndEl.removeEventListener('compositionend', inkivayaCompositionEndHandler, true)
+    }
+    inkivayaCompositionEndEl = ele
+    inkivayaCompositionEndHandler = () => {
+      liveTabBridgeConsumer?.flushImeQueue()
+    }
+    ele.addEventListener('compositionend', inkivayaCompositionEndHandler, true)
+    registerBusHandler('undo', handleUndo)
+    registerBusHandler('redo', handleRedo)
+    registerBusHandler('selectAll', handleSelectAll)
+    registerBusHandler('searchValue', handleSearch)
+    registerBusHandler('replaceValue', handReplace)
+    registerBusHandler('find-action', handleFindAction)
+    registerBusHandler('file-changed', handleFileChange)
+    registerBusHandler('editor-focus', focusEditor)
+    registerBusHandler('editor-blur', blurEditor)
     if (isRendererBenchModeEnabled()) {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })

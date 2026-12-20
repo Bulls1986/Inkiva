@@ -379,4 +379,87 @@ describe('M3-Stream B-3a: LiveTabBridgeConsumer (mt::ai-bridge-request -> respon
 
     consumer.dispose()
   })
+
+  it('B-3d: matches active symlink tab via optional tabPath field', async() => {
+    const t = createFakeTransport()
+    const h = createFakeHost(INITIAL_MD)
+    const consumer = createLiveTabBridgeConsumer({
+      transport: t.transport,
+      getActiveDocPath: () => '/workspace/symlink-notes.md',
+      getHost: () => h.host,
+      slotManager: new AiStreamSlotManager()
+    })
+
+    t.emit({
+      requestId: 'req-symlink',
+      method: 'getOutline',
+      fileReal: '/real/notes.md',
+      tabPath: '/workspace/symlink-notes.md',
+      params: { path: 'symlink-notes.md' }
+    })
+    await flushAsync()
+    expect(t.responses).toHaveLength(1)
+    expect(t.responses[0].ok).toBe(true)
+    expect((t.responses[0].result as GetOutlineResponse).source).toBe('live-editor')
+
+    consumer.dispose()
+  })
+
+  it('B-3d: flushImeQueue honors isReadOnly guard and passes onStage on IME_CAS_DRIFT', async() => {
+    const t = createFakeTransport()
+    const h = createFakeHost(INITIAL_MD, { imeBusy: true })
+    let readOnly = false
+    const staged: string[] = []
+    const consumer = createLiveTabBridgeConsumer({
+      transport: t.transport,
+      getActiveDocPath: () => DOC_PATH,
+      getHost: () => h.host,
+      slotManager: new AiStreamSlotManager(),
+      isReadOnly: () => readOnly,
+      onStagedProposal: (rec) => staged.push(rec.proposalId)
+    })
+
+    const fp = computeDocFingerprint(INITIAL_MD)
+    const p1Fp = computeBlockFingerprint('paragraph', 'Paragraph one.')
+    t.emit({
+      requestId: 'req-ime-q',
+      method: 'executeWrite',
+      fileReal: DOC_PATH,
+      params: {
+        protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+        requestId: 'w-ime-drift',
+        docPath: 'notes.md',
+        actor: { kind: 'mcp-client', id: 'agent-1' },
+        mode: 'apply',
+        baseDocRevision: h.getVersion(),
+        baseDocFingerprint: fp,
+        op: {
+          kind: 'patch_block',
+          anchor: { headingPath: ['Intro'], blockIndexHint: 1, blockFingerprint: p1Fp },
+          markdown: 'Queued after IME'
+        }
+      } satisfies StructuredWriteEnvelope
+    })
+    await flushAsync()
+    expect((t.responses.at(-1)?.result as { status: string }).status).toBe('queued_for_ime')
+
+    // Read-only mode must block draining without mutating host
+    h.state.imeBusy = false
+    readOnly = true
+    expect(consumer.flushImeQueue()).toEqual([])
+    expect(h.replaceCalls).toHaveLength(0)
+
+    // Simulate document drift in another block while IME was composing -> IME_CAS_DRIFT must stage with proposalId
+    readOnly = false
+    h.host.setContent('# Intro\n\nParagraph one.\n\nUser typed in paragraph two.\n')
+    const drained = consumer.flushImeQueue()
+    await flushAsync()
+    expect(drained).toHaveLength(1)
+    expect(drained[0].status).toBe('staged')
+    expect(drained[0].degradedReason).toBe('IME_CAS_DRIFT')
+    expect(drained[0].proposalId).toBeTruthy()
+    expect(staged).toContain(drained[0].proposalId ?? '')
+
+    consumer.dispose()
+  })
 })

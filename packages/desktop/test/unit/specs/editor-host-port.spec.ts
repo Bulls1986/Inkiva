@@ -266,6 +266,44 @@ describe('InkivayaHostAdapter delegates to real InkivayaEditor (M0-Wire-1)', () 
     handle.dispose()
     adapter.destroy()
   })
+
+  it('B-3d: tracks real DOM activeElement in hasFocus and selects whole document in selectAll', () => {
+    const container = document.createElement('div')
+    const externalInput = document.createElement('input')
+    document.body.appendChild(container)
+    document.body.appendChild(externalInput)
+
+    const adapter = new InkivayaHostAdapter()
+    try {
+      adapter.mount(container, 'First paragraph alpha.\n\nLast paragraph gamma.\n', {
+        readOnly: false
+      })
+      const editor = adapter.getInkivayaEditor()
+      expect(editor).not.toBeNull()
+      if (!editor) return
+      const selectAllSpy = vi.spyOn(editor, 'selectAll')
+
+      // Focus inside container -> hasFocus() true
+      const inner = container.querySelector('[contenteditable]') as HTMLElement | null ?? container
+      inner.tabIndex = 0
+      inner.focus()
+      expect(adapter.hasFocus()).toBe(true)
+
+      adapter.selectAll()
+      expect(selectAllSpy).toHaveBeenCalledTimes(1)
+      const selected = window.getSelection()?.toString() ?? ''
+      expect(selected).toContain('First paragraph alpha.')
+      expect(selected).toContain('Last paragraph gamma.')
+
+      // Moving focus to an external <input> (e.g. search bar) -> hasFocus() false
+      externalInput.focus()
+      expect(adapter.hasFocus()).toBe(false)
+    } finally {
+      adapter.destroy()
+      container.remove()
+      externalInput.remove()
+    }
+  })
 })
 
 describe('editor host wiring contract', () => {

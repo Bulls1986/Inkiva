@@ -1,4 +1,4 @@
-import type { EditorHostPort, EditorTocItem } from './EditorHostPort'
+import type { EditorHostPort, EditorSearchHandle, EditorTocItem } from './EditorHostPort'
 
 export interface LegacyEditorActionsLike {
   undo?: () => void
@@ -8,6 +8,198 @@ export interface LegacyEditorActionsLike {
   getTOC?: () => EditorTocItem[]
   replaceContent?: (markdown: string) => void
   setContent?: (markdown: string) => void
+}
+
+export interface HostSearchOpt {
+  isCaseSensitive?: boolean
+  isWholeWord?: boolean
+  isRegexp?: boolean
+  selectHighlight?: boolean
+  isSingle?: boolean
+}
+
+export interface HostSearchMatch {
+  start: number
+  end: number
+  match: string
+}
+
+export interface HostSearchResult {
+  index: number
+  matches: HostSearchMatch[]
+  value: string
+}
+
+export interface HostSearchState {
+  value: string
+  opt: HostSearchOpt
+  index: number
+  matches: HostSearchMatch[]
+  handle: EditorSearchHandle | null
+}
+
+export function createHostSearchState(): HostSearchState {
+  return {
+    value: '',
+    opt: {},
+    index: -1,
+    matches: [],
+    handle: null
+  }
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function buildSearchRegExp(value: string, opt?: HostSearchOpt): RegExp | null {
+  if (!value) return null
+  const flags = opt?.isCaseSensitive ? 'g' : 'gi'
+  const raw = opt?.isRegexp ? value : escapeRegExp(value)
+  const pattern = opt?.isWholeWord ? `\\b(?:${raw})\\b` : raw
+  try {
+    return new RegExp(pattern, flags)
+  } catch {
+    return null
+  }
+}
+
+function readHostMarkdown(host: EditorHostPort): string {
+  const snap = host.captureSnapshot()
+  try {
+    return snap.toMarkdownString()
+  } finally {
+    snap.release()
+  }
+}
+
+function collectHostMatches(markdown: string, regex: RegExp): HostSearchMatch[] {
+  const matches: HostSearchMatch[] = []
+  regex.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = regex.exec(markdown)) !== null) {
+    matches.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      match: m[0]
+    })
+    if (m[0].length === 0) {
+      regex.lastIndex += 1
+    }
+  }
+  return matches
+}
+
+function toResult(state: HostSearchState): HostSearchResult {
+  return {
+    index: state.index,
+    matches: state.matches,
+    value: state.value
+  }
+}
+
+export function runHostSetContent(
+  host: EditorHostPort | null | undefined,
+  legacy: LegacyEditorActionsLike | null | undefined,
+  markdown: string
+): boolean {
+  if (legacy?.setContent) {
+    legacy.setContent(markdown)
+    return true
+  }
+  if (host) {
+    host.setContent(markdown)
+    return true
+  }
+  return false
+}
+
+export function runHostSearch(
+  host: EditorHostPort,
+  value: string,
+  opt: HostSearchOpt | undefined,
+  state: HostSearchState
+): HostSearchResult {
+  state.handle?.clear()
+  state.handle = null
+  state.value = value
+  state.opt = opt ? { ...opt } : {}
+  state.index = -1
+  state.matches = []
+
+  if (!value) {
+    return toResult(state)
+  }
+
+  const regex = buildSearchRegExp(value, state.opt)
+  if (!regex) {
+    return toResult(state)
+  }
+
+  const markdown = readHostMarkdown(host)
+  const matches = collectHostMatches(markdown, regex)
+  state.matches = matches
+  state.index = matches.length > 0 ? 0 : -1
+
+  if (!state.opt.isRegexp) {
+    const handle = host.search(value, {
+      caseSensitive: Boolean(state.opt.isCaseSensitive),
+      wholeWord: Boolean(state.opt.isWholeWord)
+    })
+    state.handle = handle
+    if (matches.length > 0) {
+      handle.jumpTo(0)
+    }
+  }
+
+  return toResult(state)
+}
+
+export function runHostFind(state: HostSearchState, action: unknown): HostSearchResult {
+  const len = state.matches.length
+  if (len === 0) {
+    state.index = -1
+    return toResult(state)
+  }
+  const isPrev = action === 'previous' || action === 'prev'
+  const delta = isPrev ? -1 : 1
+  const current = state.index < 0 ? 0 : state.index
+  const nextIndex = (current + delta + len) % len
+  state.index = nextIndex
+  state.handle?.jumpTo(nextIndex)
+  return toResult(state)
+}
+
+export function runHostReplace(
+  host: EditorHostPort,
+  replacement: string,
+  opt: HostSearchOpt | undefined,
+  state: HostSearchState
+): HostSearchResult {
+  if (!state.value || state.matches.length === 0) {
+    return toResult(state)
+  }
+  const mergedOpt: HostSearchOpt = { ...state.opt, ...(opt ?? {}) }
+  const isSingle = Boolean(mergedOpt.isSingle)
+  const markdown = readHostMarkdown(host)
+  let nextMarkdown: string
+
+  if (isSingle) {
+    const targetIdx = state.index >= 0 && state.index < state.matches.length ? state.index : 0
+    const target = state.matches[targetIdx]
+    if (!target) return toResult(state)
+    nextMarkdown =
+      markdown.slice(0, target.start) + replacement + markdown.slice(target.end)
+  } else {
+    const regex = buildSearchRegExp(state.value, mergedOpt)
+    if (!regex) return toResult(state)
+    nextMarkdown = markdown.replace(regex, () => replacement)
+  }
+
+  if (nextMarkdown !== markdown) {
+    host.replaceContent(nextMarkdown)
+  }
+  return runHostSearch(host, state.value, mergedOpt, state)
 }
 
 export function runHostUndo(

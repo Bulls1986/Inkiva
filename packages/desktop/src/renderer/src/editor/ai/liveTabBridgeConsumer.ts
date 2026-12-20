@@ -46,6 +46,7 @@ export interface LiveTabBridgeRequestPayload {
   readonly requestId: string
   readonly method: LiveTabBridgeMethod
   readonly fileReal: string
+  readonly tabPath?: string
   readonly params: unknown
   readonly options?: LiveTabBridgeWriteOptions
 }
@@ -148,12 +149,82 @@ export function createLiveTabBridgeConsumer(
   let localProposalCounter = 0
   let disposed = false
 
-  const resolveMatchingHost = (fileReal: string): { host: EditorHostPort; docPath: string } | null => {
+  const resolveMatchingHost = (
+    fileReal: string,
+    tabPath?: string
+  ): { host: EditorHostPort; docPath: string } | null => {
     const activePath = options.getActiveDocPath()
     const host = options.getHost()
     if (!activePath || !host) return null
-    if (normalizePath(activePath) !== normalizePath(fileReal)) return null
+    const normalizedActive = normalizePath(activePath)
+    const matchesReal = normalizedActive === normalizePath(fileReal)
+    const matchesTabPath =
+      typeof tabPath === 'string' &&
+      tabPath.length > 0 &&
+      normalizedActive === normalizePath(tabPath)
+    if (!matchesReal && !matchesTabPath) return null
     return { host, docPath: activePath }
+  }
+
+  const createOnStageHandler = (
+    activeDocPath: string,
+    pendingPersist: Array<Promise<void>>,
+    pendingProposals: ProposalRecord[]
+  ) => (meta: {
+    envelope: StructuredWriteEnvelope
+    payloadHash: Sha256Digest
+    rebased: boolean
+    degradedFromApply: boolean
+    degradedReason?: ProposalRecord['degradedReason']
+  }) => {
+    if (meta.envelope.op.kind === 'resolve_proposal') {
+      throw new Error('Cannot stage resolve_proposal')
+    }
+    const proposalId = `prop_live_${now().toString(36)}_${++localProposalCounter}`
+    const ts = new Date(now()).toISOString()
+    const record: ProposalRecord = {
+      proposalId,
+      requestId: meta.envelope.requestId,
+      payloadHash: meta.payloadHash,
+      docPath: activeDocPath,
+      actor: meta.envelope.actor,
+      status: 'pending',
+      baseDocRevision: meta.envelope.baseDocRevision,
+      baseDocFingerprint: meta.envelope.baseDocFingerprint,
+      op: meta.envelope.op,
+      ...(meta.rebased ? { rebased: true } : {}),
+      degradedFromApply: meta.degradedFromApply,
+      ...(meta.degradedReason ? { degradedReason: meta.degradedReason } : {}),
+      ...(meta.envelope.streamSessionId ? { streamSessionId: meta.envelope.streamSessionId } : {}),
+      createdAt: ts,
+      updatedAt: ts
+    }
+    pendingProposals.push(record)
+    if (options.stagingStore) {
+      pendingPersist.push(
+        options.stagingStore
+          .createProposal({
+            docPath: activeDocPath,
+            requestId: meta.envelope.requestId,
+            mode: meta.envelope.mode,
+            baseDocRevision: meta.envelope.baseDocRevision,
+            baseDocFingerprint: meta.envelope.baseDocFingerprint,
+            actor: meta.envelope.actor,
+            op: meta.envelope.op,
+            degradedFromApply: meta.degradedFromApply,
+            ...(meta.degradedReason ? { degradedReason: meta.degradedReason } : {}),
+            ...(meta.rebased ? { rebased: true } : {}),
+            ...(meta.envelope.streamSessionId ? { streamSessionId: meta.envelope.streamSessionId } : {})
+          })
+          .then((saved) => {
+            if (saved.ok) {
+              options.onStagedProposal?.(saved.proposal)
+            }
+          })
+          .catch(() => {})
+      )
+    }
+    return { proposalId }
   }
 
   const runWriteOnLiveHost = async(
@@ -200,56 +271,7 @@ export function createLiveTabBridgeConsumer(
         ? { allowApprovedDelete: true }
         : {}),
       timestampMs: now(),
-      onStage: (meta) => {
-        if (meta.envelope.op.kind === 'resolve_proposal') {
-          throw new Error('Cannot stage resolve_proposal')
-        }
-        const proposalId = `prop_live_${now().toString(36)}_${++localProposalCounter}`
-        const ts = new Date(now()).toISOString()
-        const record: ProposalRecord = {
-          proposalId,
-          requestId: meta.envelope.requestId,
-          payloadHash: meta.payloadHash,
-          docPath: activeDocPath,
-          actor: meta.envelope.actor,
-          status: 'pending',
-          baseDocRevision: meta.envelope.baseDocRevision,
-          baseDocFingerprint: meta.envelope.baseDocFingerprint,
-          op: meta.envelope.op,
-          ...(meta.rebased ? { rebased: true } : {}),
-          degradedFromApply: meta.degradedFromApply,
-          ...(meta.degradedReason ? { degradedReason: meta.degradedReason } : {}),
-          ...(meta.envelope.streamSessionId ? { streamSessionId: meta.envelope.streamSessionId } : {}),
-          createdAt: ts,
-          updatedAt: ts
-        }
-        pendingProposals.push(record)
-        if (options.stagingStore) {
-          pendingPersist.push(
-            options.stagingStore
-              .createProposal({
-                docPath: activeDocPath,
-                requestId: meta.envelope.requestId,
-                mode: meta.envelope.mode,
-                baseDocRevision: meta.envelope.baseDocRevision,
-                baseDocFingerprint: meta.envelope.baseDocFingerprint,
-                actor: meta.envelope.actor,
-                op: meta.envelope.op,
-                degradedFromApply: meta.degradedFromApply,
-                ...(meta.degradedReason ? { degradedReason: meta.degradedReason } : {}),
-                ...(meta.rebased ? { rebased: true } : {}),
-                ...(meta.envelope.streamSessionId ? { streamSessionId: meta.envelope.streamSessionId } : {})
-              })
-              .then((saved) => {
-                if (saved.ok) {
-                  options.onStagedProposal?.(saved.proposal)
-                }
-              })
-              .catch(() => {})
-          )
-        }
-        return { proposalId }
-      }
+      onStage: createOnStageHandler(activeDocPath, pendingPersist, pendingProposals)
     })
 
     if (pendingPersist.length > 0) {
@@ -291,7 +313,7 @@ export function createLiveTabBridgeConsumer(
     }
 
     try {
-      const matched = resolveMatchingHost(payload.fileReal)
+      const matched = resolveMatchingHost(payload.fileReal, payload.tabPath)
       if (!matched) {
         replyErr('BRIDGE_OFFLINE', `Live tab is not active for ${payload.fileReal}`)
         return
@@ -399,12 +421,15 @@ export function createLiveTabBridgeConsumer(
 
   return {
     flushImeQueue(): StructuredWriteResult[] {
-      if (disposed) return []
+      if (disposed || options.isReadOnly?.()) return []
       const activePath = options.getActiveDocPath()
       const host = options.getHost()
       if (!activePath || !host || host.isImeBusy?.()) return []
       imeQueue.onCommit()
       const results: StructuredWriteResult[] = []
+      const pendingPersist: Array<Promise<void>> = []
+      const pendingProposals: ProposalRecord[] = []
+      const onStage = createOnStageHandler(activePath, pendingPersist, pendingProposals)
       imeQueue.drain((envelope) => {
         const { markdown, docVersion } = readLiveSnapshot(host)
         const tree = PieceBTree.fromText(markdown)
@@ -421,14 +446,29 @@ export function createLiveTabBridgeConsumer(
           idempotencyCache,
           imeQueue,
           fromImeDrain: true,
-          timestampMs: now()
+          timestampMs: now(),
+          onStage
         })
+        let finalResult = res
         if (res.status === 'applied') {
           host.replaceContent(tree.toText())
+          const afterSnapshot = readLiveSnapshot(host)
+          finalResult = {
+            ...res,
+            docRevision: afterSnapshot.docVersion,
+            docFingerprint: computeDocFingerprint(afterSnapshot.markdown)
+          }
         }
-        results.push(res)
-        return res
+        results.push(finalResult)
+        return finalResult
       })
+      if (pendingPersist.length > 0) {
+        void Promise.all(pendingPersist)
+      } else if (pendingProposals.length > 0) {
+        for (const rec of pendingProposals) {
+          options.onStagedProposal?.(rec)
+        }
+      }
       return results
     },
     dispose(): void {

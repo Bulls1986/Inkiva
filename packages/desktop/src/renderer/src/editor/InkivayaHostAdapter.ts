@@ -260,6 +260,13 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
   hasFocus(): boolean {
     if (this.delegated) return this.delegated.hasFocus()
+    if (this.container) {
+      const doc = this.container.ownerDocument
+      const active = doc?.activeElement
+      if (active && active !== doc.body && active !== doc.documentElement) {
+        return this.container === active || this.container.contains(active)
+      }
+    }
     return this.focused
   }
 
@@ -268,6 +275,8 @@ export class InkivayaHostAdapter implements EditorHostPort {
       this.delegated.selectAll()
       return
     }
+    this.editor?.selectAll()
+    this.syncDomSelectionToContainer()
     const end = this.editor?.getDocumentUtf16Length() ?? 0
     this.emit('selection-change', {
       utf16Start: 0,
@@ -275,6 +284,21 @@ export class InkivayaHostAdapter implements EditorHostPort {
       line: 0,
       column: 0
     })
+  }
+
+  private syncDomSelectionToContainer(): void {
+    const container = this.container
+    const doc = container?.ownerDocument
+    const selection = doc?.getSelection?.()
+    if (!container || !doc || !selection) return
+    try {
+      const range = doc.createRange()
+      range.selectNodeContents(container)
+      selection.removeAllRanges()
+      selection.addRange(range)
+    } catch {
+      // Ignore environments without complete Range selection support
+    }
   }
 
   search(query: string, opts?: EditorSearchOptions): EditorSearchHandle {

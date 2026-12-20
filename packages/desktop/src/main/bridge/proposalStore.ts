@@ -24,6 +24,16 @@ export class StagingProposalStore {
     }
     const proposalId = input.proposalId?.trim() || `prop_${crypto.randomBytes(8).toString('hex')}`
     const existing = this._records.get(proposalId)
+    if (existing) {
+      if (existing.docPath !== input.envelope.docPath) {
+        throw new Error(
+          `Proposal ID ${proposalId} already exists for document ${existing.docPath}`
+        )
+      }
+      if (existing.payloadHash === input.payloadHash) {
+        return existing
+      }
+    }
     const now = new Date().toISOString()
     const record: ProposalRecord = {
       proposalId,

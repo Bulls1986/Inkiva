@@ -678,4 +678,125 @@ describe('M3-Stream A-3: N-2 approved delete replay, LiveTabIpcRouter, and MainB
 
     router.dispose()
   })
+
+  it('B-3d: forwards tabPath on LiveTabIpcRouter, guards StagingProposalStore.stage idempotency/cross-doc, and marks CAS_DOC_MISMATCH as stale', async() => {
+    const workspace = await makeTempDir('inkiva-b3d-polish-')
+    const liveDoc = path.join(workspace, 'live.md')
+    await writeFile(liveDoc, '# Live\n\nBody.\n', 'utf8')
+    const liveDocReal = await (await import('node:fs/promises')).realpath(liveDoc)
+    const symlinkPath = path.join(workspace, 'live-link.md')
+
+    const wc = createMockWebContents(88)
+    const router = new LiveTabIpcRouter({
+      resolveTarget: (fileReal) =>
+        fileReal === liveDocReal ? { windowId: 1, webContents: wc, tabPath: symlinkPath } : undefined,
+      readTimeoutMs: 200,
+      writeTimeoutMs: 200
+    })
+
+    const proposals = new StagingProposalStore()
+    const dispatcher = createDualStateDispatcher({
+      workspaceScope: new BridgeWorkspaceScope(() => [workspace]),
+      fileMutex: new PerFileMutex(),
+      proposals,
+      liveTabRouter: router
+    })
+
+    const baseFp = 'sha256:0000000000000000000000000000000000000000000000000000000000000002' as const
+
+    // 1. LiveTabIpcRouter includes matched tabPath in outgoing request payload
+    const outlinePromise = router.getOutline(liveDocReal, 'live.md')
+    await vi.waitFor(() => expect(wc.sent).toHaveLength(1))
+    const sentOutline = wc.sent[0].payload as LiveTabIpcRequestPayload & { tabPath?: string }
+    expect(sentOutline.tabPath).toBe(symlinkPath)
+    router.handleResponse(88, {
+      requestId: sentOutline.requestId,
+      ok: true,
+      result: {
+        path: 'live.md',
+        docRevision: 1,
+        docFingerprint: baseFp,
+        source: 'live-editor',
+        sections: []
+      }
+    })
+    await outlinePromise
+
+    // 2. StagingProposalStore.stage returns existing record unchanged for same (proposalId, docPath, payloadHash)
+    const sampleEnvelope = {
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: 'b3d-stage-1',
+      docPath: 'live.md',
+      actor: { kind: 'mcp-client' as const, id: 'mcp-1' },
+      mode: 'stage' as const,
+      baseDocRevision: 1,
+      baseDocFingerprint: baseFp,
+      op: {
+        kind: 'insert_blocks' as const,
+        anchor: null,
+        position: 'after' as const,
+        markdown: 'Draft.'
+      }
+    }
+    const firstRec = proposals.stage({
+      proposalId: 'prop_b3d_1',
+      envelope: sampleEnvelope,
+      payloadHash: baseFp,
+      rebased: false,
+      degradedFromApply: false
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const replayRec = proposals.stage({
+      proposalId: 'prop_b3d_1',
+      envelope: sampleEnvelope,
+      payloadHash: baseFp,
+      rebased: false,
+      degradedFromApply: false
+    })
+    expect(replayRec).toBe(firstRec)
+    expect(replayRec.updatedAt).toBe(firstRec.updatedAt)
+
+    // Cross-document overwrite with same proposalId must throw
+    expect(() =>
+      proposals.stage({
+        proposalId: 'prop_b3d_1',
+        envelope: { ...sampleEnvelope, docPath: 'other.md' },
+        payloadHash: baseFp,
+        rebased: false,
+        degradedFromApply: false
+      })
+    ).toThrow()
+
+    // 3. Live Tab returning CAS_DOC_MISMATCH on resolve_proposal(accept) syncs status to 'stale'
+    const acceptPromise = dispatcher.executeWrite({
+      protocolVersion: AI_BRIDGE_PROTOCOL_VERSION,
+      requestId: 'b3d-accept-stale',
+      docPath: 'live.md',
+      actor: { kind: 'human-ui', id: 'desktop-ui' },
+      mode: 'apply',
+      baseDocRevision: 1,
+      baseDocFingerprint: baseFp,
+      op: { kind: 'resolve_proposal', proposalId: 'prop_b3d_1', decision: 'accept' }
+    })
+    await vi.waitFor(() => expect(wc.sent).toHaveLength(2))
+    const acceptReq = wc.sent[1].payload as LiveTabIpcRequestPayload
+    router.handleResponse(88, {
+      requestId: acceptReq.requestId,
+      ok: true,
+      result: {
+        requestId: acceptReq.requestId,
+        status: 'rejected',
+        docPath: 'live.md',
+        docRevision: 2,
+        docFingerprint: baseFp,
+        error: { code: 'CAS_DOC_MISMATCH', message: 'Document changed' }
+      }
+    })
+    const acceptRes = await acceptPromise
+    expect(acceptRes.status).toBe('rejected')
+    expect(acceptRes.error?.code).toBe('CAS_DOC_MISMATCH')
+    expect(proposals.get('prop_b3d_1')?.status).toBe('stale')
+
+    router.dispose()
+  })
 })
