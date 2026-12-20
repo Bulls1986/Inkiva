@@ -432,6 +432,58 @@ function isProseBlockForInline(kind: BlockKind): boolean {
   )
 }
 
+function collectTextSegmentsFromElement(rootEl: DomElementLike): MountedSegment<unknown>[] {
+  const segments: MountedSegment<unknown>[] = []
+  let offset = 0
+  const walk = (node: DomElementLike): void => {
+    const children = node.childNodes
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]
+      if ('replaceData' in child) {
+        const len = child.length
+        segments.push({
+          kind: 'text',
+          text: child.data,
+          logicalStart: offset,
+          logicalEnd: offset + len,
+          hidden: false,
+          node: child
+        })
+        offset += len
+      } else {
+        walk(child)
+      }
+    }
+  }
+  walk(rootEl)
+  return segments
+}
+
+function mapLogicalOffsetInSegments(
+  segments: readonly MountedSegment<unknown>[],
+  utf16Offset: number,
+  affinity: 'leading' | 'trailing' = 'trailing'
+): { node: unknown; offset: number } | null {
+  if (segments.length === 0) return null
+  const totalEnd = segments[segments.length - 1].logicalEnd
+  const clamped = Math.max(0, Math.min(utf16Offset, totalEnd))
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]
+    if (!seg.node) continue
+    if (affinity === 'leading') {
+      if (clamped > seg.logicalStart && clamped <= seg.logicalEnd) {
+        return { node: seg.node, offset: clamped - seg.logicalStart }
+      }
+    } else if (clamped >= seg.logicalStart && clamped < seg.logicalEnd) {
+      return { node: seg.node, offset: clamped - seg.logicalStart }
+    }
+  }
+  const fallback = affinity === 'leading' ? segments[0] : segments[segments.length - 1]
+  if (!fallback.node) return null
+  const local = Math.max(0, Math.min(clamped - fallback.logicalStart, fallback.logicalEnd - fallback.logicalStart))
+  return { node: fallback.node, offset: local }
+}
+
 function toPoolableKind(kind: BlockKind): PoolableBlockKind {
   switch (kind) {
     case BlockKind.Heading:
@@ -1330,7 +1382,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
         const mounted = this._mountedByIndex.get(blockIndex)
         if (!mounted) return null
-        const node = mounted.slot.rootEl.firstChild ?? mounted.slot.rootEl
+        const rootEl = mounted.slot.rootEl
+        const first = rootEl.firstChild
+        if (first && 'replaceData' in first && rootEl.childNodes.length === 1) {
+          return [
+            {
+              kind: 'text',
+              text: mounted.text,
+              logicalStart: 0,
+              logicalEnd: mounted.text.length,
+              hidden: false,
+              node: first
+            }
+          ]
+        }
+        const collected = collectTextSegmentsFromElement(rootEl)
+        if (collected.length > 0) {
+          return collected
+        }
         return [
           {
             kind: 'text',
@@ -1338,7 +1407,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
             logicalStart: 0,
             logicalEnd: mounted.text.length,
             hidden: false,
-            node
+            node: first ?? rootEl
           }
         ]
       }
@@ -2204,14 +2273,33 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     this._mountedViewsCache.clear()
     for (const [blockIndex, entry] of this._mountedByIndex) {
-      const first = entry.slot.rootEl.firstChild
-      const textNode = first && 'replaceData' in first ? (first as DomTextLike) : null
-      this._mountedViewsCache.set(blockIndex, {
-        blockIndex,
-        rootEl: entry.slot.rootEl,
-        textNode,
-        getText: () => entry.text
-      })
+      const rootEl = entry.slot.rootEl
+      const first = rootEl.firstChild
+      const isSingleTextNode = Boolean(first && 'replaceData' in first && rootEl.childNodes.length === 1)
+      if (isSingleTextNode) {
+        this._mountedViewsCache.set(blockIndex, {
+          blockIndex,
+          rootEl,
+          textNode: first as DomTextLike,
+          getText: () => entry.text
+        })
+      } else {
+        let cachedSegments: MountedSegment<unknown>[] | null = null
+        const getSegments = (): MountedSegment<unknown>[] => {
+          if (!cachedSegments) {
+            cachedSegments = collectTextSegmentsFromElement(rootEl)
+          }
+          return cachedSegments
+        }
+        this._mountedViewsCache.set(blockIndex, {
+          blockIndex,
+          rootEl,
+          textNode: first && 'replaceData' in first ? (first as DomTextLike) : null,
+          getText: () => entry.text,
+          logicalToDom: (utf16Offset, affinity) =>
+            mapLogicalOffsetInSegments(getSegments(), utf16Offset, affinity)
+        })
+      }
     }
 
     this._highlightLayer.syncSelection(tab.selection, this._mountedViewsCache)

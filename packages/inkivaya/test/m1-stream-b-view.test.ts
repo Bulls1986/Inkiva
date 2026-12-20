@@ -923,7 +923,9 @@ describe('M1-Stream B remediation: B1 (EditContext coords & single undo), B2 (mo
     const mapper = editor.getSelectionMapper()
     expect(mapper).not.toBeNull()
     const domPos = mapper?.logicalToDom(0, 8, 'trailing')
-    expect(domPos?.offset).toBe(8)
+    // '前**重插入文本点**后': offset 8 is local offset 5 inside <strong>'重插入文本点'</strong>
+    expect((domPos?.node as { data?: string } | undefined)?.data).toBe('重插入文本点')
+    expect(domPos?.offset).toBe(5)
     expect(editor.captureSnapshot().toMarkdownString()).toBe('前**重插入文本点**后')
 
     editor.destroy()

@@ -34,6 +34,7 @@ test.describe('Ripgrep IPC streaming', () => {
     const launched = await launchElectron()
     app = launched.app
     page = launched.page
+    await page.waitForFunction(() => Boolean(window.ripgrep?.onMatch), { timeout: 10000 })
   })
 
   test.afterAll(async() => {

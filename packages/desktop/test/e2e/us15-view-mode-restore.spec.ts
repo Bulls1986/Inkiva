@@ -12,6 +12,7 @@ import {
   waitForEditor,
   waitForMenuReady
 } from './helpers'
+import { isInkivayaActive, KERNEL_SELECTORS } from './kernelSelectors'
 
 const viewModeChecked = async(app: ElectronApplication, id: string): Promise<boolean> =>
   app.evaluate(({ Menu }, menuId) => {
@@ -61,7 +62,11 @@ test('US15 AC-64: Focus/Typewriter restore with window layout and stay off for b
     await clickMenuById(first.app, 'typewriterModeMenuItem')
     await expect(first.page.locator('.editor-wrapper')).toHaveClass(/\bfocus\b/)
     await expect(first.page.locator('.editor-wrapper')).toHaveClass(/\btypewriter\b/)
-    await expect(first.page.locator('.mu-editor.mu-focus-mode')).toBeVisible()
+    if (await isInkivayaActive(first.page)) {
+      await expect(first.page.locator(KERNEL_SELECTORS.container)).toBeVisible()
+    } else {
+      await expect(first.page.locator('.mu-editor.mu-focus-mode')).toBeVisible()
+    }
 
     // The view-mode toggle must update the same per-window buffered layout state
     // that the normal session restore path consumes.
@@ -77,7 +82,11 @@ test('US15 AC-64: Focus/Typewriter restore with window layout and stay off for b
 
     await expect(restored.page.locator('.editor-wrapper')).toHaveClass(/\bfocus\b/)
     await expect(restored.page.locator('.editor-wrapper')).toHaveClass(/\btypewriter\b/)
-    await expect(restored.page.locator('.mu-editor.mu-focus-mode')).toBeVisible()
+    if (await isInkivayaActive(restored.page)) {
+      await expect(restored.page.locator(KERNEL_SELECTORS.container)).toBeVisible()
+    } else {
+      await expect(restored.page.locator('.mu-editor.mu-focus-mode')).toBeVisible()
+    }
     await expect.poll(() => viewModeChecked(restored.app, 'focusModeMenuItem')).toBe(true)
     await expect.poll(() => viewModeChecked(restored.app, 'typewriterModeMenuItem')).toBe(true)
     await expectNoRendererErrors(restored.app)
