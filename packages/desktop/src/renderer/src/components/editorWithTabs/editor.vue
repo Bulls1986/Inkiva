@@ -610,6 +610,7 @@ import {
   isHostCommandReadyForFocus,
   runHostFind,
   runHostInlineFormat,
+  runHostCopyPaste,
   runHostRedo,
   runHostReplace,
   runHostSearch,
@@ -3765,8 +3766,12 @@ watch(
 )
 
 watch(autoCheck, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({ autoCheck: value })
+  if (value !== oldValue) {
+    if (editor.value) {
+      editor.value.setOptions({ autoCheck: value })
+    } else {
+      editorHostPort.value?.setOptions({ autoCheck: value })
+    }
   }
 })
 
@@ -4815,9 +4820,9 @@ const COPY_PASTE_METHOD_MAP: Record<
   pasteAsPlainText: 'pasteAsPlainText'
 }
 const handleCopyPaste = (type: unknown) => {
-  if (editor.value) {
-    const method = COPY_PASTE_METHOD_MAP[type as string]
-    if (method) editor.value[method]()
+  const method = COPY_PASTE_METHOD_MAP[type as string]
+  if (method) {
+    runHostCopyPaste(editorHostPort.value, editor.value, method)
   }
 }
 
@@ -6594,9 +6599,13 @@ const handleFileChange = (payload: unknown) => {
       return
     }
     if (!(isHostSourceModeHandoff && sourceEdited === false) && typeof newMarkdown === 'string') {
-      runHostSetContent(host, null, newMarkdown)
+      if (isBatchReplace) {
+        applyHostMarkdown(host, null, newMarkdown)
+      } else {
+        runHostSetContent(host, null, newMarkdown)
+      }
       if (id) {
-        if (isReload || isBatchReplace) {
+        if (isReload || (isBatchReplace && batchReplaceMode === 'sync-saved')) {
           resetSyntheticHistory(id, newMarkdown)
         }
         const revision = editorRuntime.currentRevision(id)
@@ -7249,6 +7258,7 @@ onMounted(() => {
       autoPairBracket: Boolean(options.autoPairBracket),
       autoPairMarkdownSyntax: Boolean(options.autoPairMarkdownSyntax),
       autoPairQuote: Boolean(options.autoPairQuote),
+      autoCheck: Boolean(options.autoCheck),
       operationId: performanceOperationId
     })
     editorHostPort.value = host
@@ -7336,6 +7346,11 @@ onMounted(() => {
     registerBusHandler('undo', handleUndo)
     registerBusHandler('redo', handleRedo)
     registerBusHandler('selectAll', handleSelectAll)
+    registerBusHandler('copyAsPlainText', handleCopyPaste)
+    registerBusHandler('copyAsRich', handleCopyPaste)
+    registerBusHandler('copyAsMarkdown', handleCopyPaste)
+    registerBusHandler('copyAsHtml', handleCopyPaste)
+    registerBusHandler('pasteAsPlainText', handleCopyPaste)
     registerBusHandler('paragraph', handleEditParagraph)
     registerBusHandler('format', handleInlineFormat)
     registerBusHandler('searchValue', handleSearch)

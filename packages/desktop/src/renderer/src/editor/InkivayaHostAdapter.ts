@@ -221,6 +221,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
       viewportHeight,
       imeMode
     })
+    if (options.autoCheck !== undefined) {
+      (editor as unknown as { setOptions?: (partial: Partial<EditorHostOptions>) => void }).setOptions?.({
+        autoCheck: Boolean(options.autoCheck)
+      })
+    }
 
     const settledAt = nowMs()
     this.attachViewportObservers(container, editor)
@@ -649,12 +654,19 @@ export class InkivayaHostAdapter implements EditorHostPort {
     return this.editor?.getLastUserInputAt() ?? 0
   }
 
+  getOptions(): EditorHostOptions {
+    return { ...this.options }
+  }
+
   setOptions(partial: Partial<EditorHostOptions>): void {
     if (this.delegated) {
       this.delegated.setOptions(partial)
       return
     }
     this.options = { ...this.options, ...partial }
+    if (this.editor) {
+      (this.editor as unknown as { setOptions?: (opts: Partial<EditorHostOptions>) => void }).setOptions?.(partial)
+    }
   }
 
   on<K extends keyof EditorHostEvents>(
