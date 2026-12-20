@@ -239,8 +239,21 @@ describe('BL-057: remoteImageGuard & isolatedPrintShell network blocking', () =>
       path.join(desktopRoot, 'src/renderer/src/components/editorWithTabs/SplitSecondaryEditorPane.vue'),
       'utf8'
     )
-    expect(splitPane).toContain('shouldBlockRemoteImage')
-    expect(splitPane).toContain('remote-image-blocked')
+    const splitController = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/components/editorWithTabs/splitSecondaryPaneController.ts'),
+      'utf8'
+    )
+    const muyaAdapter = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/editor/MuyaHostAdapter.ts'),
+      'utf8'
+    )
+    expect(splitPane).toContain('isRemoteImageBlockedForTab')
+    expect(splitPane).toContain('recordBlockedRemoteImage')
+    expect(splitPane).toContain('invalidateImageCache')
+    expect(splitController).toContain('shouldBlockRemoteImage')
+    expect(splitController).toContain('onRemoteImageBlocked')
+    expect(muyaAdapter).toContain('shouldBlockRemoteImage')
+    expect(muyaAdapter).toContain('remote-image-blocked')
   })
 
   it('short-circuits remoteImageGuard onBeforeRequest when disabled or non-image resourceType', () => {
