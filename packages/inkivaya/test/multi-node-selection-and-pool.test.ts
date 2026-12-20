@@ -147,7 +147,11 @@ describe('B-3e: multi-node selection/highlight mapping and spanPool tag isolatio
     expect(posInStrong?.offset).toBe(1)
 
     const codeEl = pEl.childNodes.find((n) => !('replaceData' in n) && n.tagName === 'CODE') as DomElementLike
-    const codeTextNode = codeEl.firstChild as DomTextLike
+    const openMarker = codeEl.childNodes[0] as DomElementLike
+    const codeTextNode = codeEl.childNodes[1] as DomTextLike
+    const closeMarker = codeEl.childNodes[2] as DomElementLike
+    expect(openMarker.getAttribute('class')).toBe('mu-syntax-marker mu-inline-code-marker')
+    expect(closeMarker.getAttribute('class')).toBe('mu-syntax-marker mu-inline-code-marker')
     const codeStart = '前 **重点** 后 `'.length
     const posInCode = mapper?.logicalToDom(0, codeStart + 2, 'trailing')
     expect(posInCode?.node).toBe(codeTextNode)
