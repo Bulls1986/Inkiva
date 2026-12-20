@@ -132,6 +132,7 @@ describe('M3 shared frozen protocol baseline (v1.1-freeze-final)', () => {
           headingPath: ['Arch'],
           blockIndex: 0,
           blockFingerprint: fp,
+          headingFingerprint: fp,
           sectionBlockRange: [0, 3]
         }
       ]
@@ -157,6 +158,7 @@ describe('M3 shared frozen protocol baseline (v1.1-freeze-final)', () => {
         headingPath: ['Arch'],
         blockIndex: 0,
         blockFingerprint: fp,
+        headingFingerprint: fp,
         startLine: 1,
         endLine: 4,
         content: '# Arch',

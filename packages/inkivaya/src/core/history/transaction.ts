@@ -13,6 +13,8 @@ export interface AffectedByteRange {
   readonly newLength: number
 }
 
+export type TransactionOrigin = 'user' | 'ai-bridge' | 'plugin'
+
 export interface TransactionRecordOptions {
   /** Default 600ms; consecutive adjacent inserts/deletes inside the window coalesce into 1 Undo step */
   readonly coalesceWindowMs?: number
@@ -21,6 +23,10 @@ export interface TransactionRecordOptions {
   readonly timestampMs?: number
   readonly selectionBefore?: DocSelectionRange
   readonly selectionAfter?: DocSelectionRange
+  /** Source actor origin; only consecutive 'user' edits may coalesce */
+  readonly origin?: TransactionOrigin
+  readonly undoGroupId?: string
+  readonly undoLabel?: string
 }
 
 export interface TransactionResult {
@@ -32,6 +38,9 @@ export interface TransactionResult {
   readonly selectionBefore?: DocSelectionRange
   readonly selectionAfter?: DocSelectionRange
   readonly coalesced?: boolean
+  readonly origin?: TransactionOrigin
+  readonly undoGroupId?: string
+  readonly undoLabel?: string
 }
 
 export interface TransactionHistoryOptions {
@@ -46,6 +55,9 @@ interface StoredTransaction {
   versionAfter: number
   timestampMs: number
   isolated: boolean
+  origin: TransactionOrigin
+  undoGroupId?: string
+  undoLabel?: string
   selectionBefore?: DocSelectionRange
   selectionAfter?: DocSelectionRange
 }
@@ -119,6 +131,9 @@ export class TransactionHistory {
       ? (options.coalesceWindowMs ?? (this.defaultCoalesceWindowMs > 0 ? this.defaultCoalesceWindowMs : DEFAULT_COALESCE_WINDOW_MS))
       : this.defaultCoalesceWindowMs
     const isolate = options?.isolate ?? false
+    const origin: TransactionOrigin = options?.origin ?? 'user'
+    const undoGroupId = options?.undoGroupId
+    const undoLabel = options?.undoLabel
 
     // Apply in descending byteOffset order so earlier patch offsets remain valid
     const sorted = list.length > 1
@@ -152,6 +167,8 @@ export class TransactionHistory {
       const prev = this.undoStack[this.undoStack.length - 1]
       if (
         !prev.isolated &&
+        prev.origin === 'user' &&
+        origin === 'user' &&
         prev.forward.length === 1 &&
         prev.inverse.length === 1 &&
         nowMs >= prev.timestampMs &&
@@ -222,6 +239,9 @@ export class TransactionHistory {
         versionAfter,
         timestampMs: nowMs,
         isolated: isolate,
+        origin,
+        undoGroupId,
+        undoLabel,
         selectionBefore: options?.selectionBefore,
         selectionAfter: options?.selectionAfter
       }
@@ -240,7 +260,10 @@ export class TransactionHistory {
       affectedRange,
       selectionBefore: options?.selectionBefore,
       selectionAfter: options?.selectionAfter,
-      coalesced
+      coalesced,
+      origin,
+      undoGroupId,
+      undoLabel
     }
   }
 
@@ -262,7 +285,10 @@ export class TransactionHistory {
       versionAfter: tree.version,
       affectedRange: computeAffectedRange(entry.inverse),
       selectionBefore: entry.selectionAfter,
-      selectionAfter: entry.selectionBefore
+      selectionAfter: entry.selectionBefore,
+      origin: entry.origin,
+      undoGroupId: entry.undoGroupId,
+      undoLabel: entry.undoLabel
     }
   }
 
@@ -288,7 +314,10 @@ export class TransactionHistory {
       versionAfter: tree.version,
       affectedRange: computeAffectedRange(entry.forward),
       selectionBefore: entry.selectionBefore,
-      selectionAfter: entry.selectionAfter
+      selectionAfter: entry.selectionAfter,
+      origin: entry.origin,
+      undoGroupId: entry.undoGroupId,
+      undoLabel: entry.undoLabel
     }
   }
 

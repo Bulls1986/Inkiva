@@ -6,6 +6,7 @@ export {
 export { captureSnapshot } from './core/snapshot/handoff'
 export {
   TransactionHistory,
+  type TransactionOrigin,
   type BytePatch,
   type AffectedByteRange,
   type TransactionRecordOptions,
@@ -30,6 +31,9 @@ export {
   OutlineIndex,
   slugifyHeading,
   stripHeadingPrefix,
+  isSetextUnderlineText,
+  isSetextUnderlineCompanion,
+  extractHeadingTitle,
   type ActiveOutlineHeading,
   type OutlineHeadingEntry
 } from './core/index/outlineIndex'
@@ -202,3 +206,6 @@ export {
   type CapturedSnapshotHandle
 } from './view/editorView'
 export * from './protocol/aiBridge'
+export * from './protocol/sha256'
+export * from './protocol/outline'
+export * from './protocol/executor'
