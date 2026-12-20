@@ -1504,6 +1504,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _autoPairBracket = true
   private _autoPairQuote = true
   private _autoPairMarkdownSyntax = true
+  private _spellcheckEnabled: boolean | undefined = undefined
   private _readOnly = false
   private readonly _extensions: ExtensionRegistry
 
@@ -1684,6 +1685,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     autoPairBracket?: boolean
     autoPairQuote?: boolean
     autoPairMarkdownSyntax?: boolean
+    spellcheckEnabled?: boolean
     readOnly?: boolean
   }): void {
     if (typeof options.readOnly === 'boolean') {
@@ -1700,6 +1702,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (typeof options.autoPairMarkdownSyntax === 'boolean') {
       this._autoPairMarkdownSyntax = options.autoPairMarkdownSyntax
+    }
+    if (typeof options.spellcheckEnabled === 'boolean') {
+      this._spellcheckEnabled = options.spellcheckEnabled
+      if (this._container) {
+        this._container.setAttribute('spellcheck', String(options.spellcheckEnabled))
+      }
     }
     if (typeof options.wrapCodeBlocks === 'boolean') {
       this._wrapCodeBlocks = options.wrapCodeBlocks
@@ -1743,6 +1751,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     container.setAttribute('data-inkiva-editor-root', 'true')
     container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    if (typeof this._spellcheckEnabled === 'boolean') {
+      container.setAttribute('spellcheck', String(this._spellcheckEnabled))
+    }
     if ('style' in container) {
       const styled = container as DomElementLike & { style?: { cursor?: string } }
       if (styled.style && !styled.style.cursor) {
@@ -2258,6 +2269,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       endOffset = fallback?.text.length ?? 0
     }
     if (!startRoot || !endRoot) return
+    // In EditContext mode, never place a collapsed DOM Range inside a fenced code block's
+    // empty .mu-language-input: Chromium emits an async selectionchange at offset 0 that
+    // resets the caret before ``` when typing ```js.
+    if (
+      range.isCollapsed &&
+      this._imeBridge?.editContext &&
+      startRoot.getAttribute?.('data-fenced-end') !== null
+    ) {
+      return
+    }
 
     const startBound = findDomBoundaryInElement(startRoot, startOffset)
     const endBound = findDomBoundaryInElement(endRoot, endOffset)
@@ -5054,14 +5075,6 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       scrollHeight?: number
       clientHeight?: number
     }) | null
-    if (this._resizeAnchor && Date.now() < this._resizeSettleUntil) {
-      if (scrollEl && typeof scrollEl.scrollTop === 'number' && Math.abs(scrollEl.scrollTop - tab.scrollTop) > 1) {
-        scrollEl.scrollTop = tab.scrollTop
-      }
-      return
-    }
-    this._resizeAnchor = null
-    this._resizeSettleUntil = 0
     const prevSh = typeof scrollEl?.scrollHeight === 'number' ? scrollEl.scrollHeight : 0
     const ch = typeof scrollEl?.clientHeight === 'number' ? scrollEl.clientHeight : 0
     const wasAtBottom =
@@ -5069,6 +5082,14 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       ch > 0 &&
       prevSh > ch &&
       nextScrollTop >= prevSh - ch - 2
+    if (this._resizeAnchor && Date.now() < this._resizeSettleUntil && !wasAtBottom) {
+      if (scrollEl && typeof scrollEl.scrollTop === 'number' && Math.abs(scrollEl.scrollTop - tab.scrollTop) > 1) {
+        scrollEl.scrollTop = tab.scrollTop
+      }
+      return
+    }
+    this._resizeAnchor = null
+    this._resizeSettleUntil = 0
     tab.scrollTop = nextScrollTop
     this.renderViewport()
     // Keep scrollTop pinned to the true bottom when virtual spacer/block height
