@@ -9,8 +9,9 @@ function createEventedDom(): {
   factory: DomFactoryLike
   createContainer: () => DomElementLike & {
     scrollTop: number
-    addEventListener: (type: string, fn: Listener) => void
-    removeEventListener: (type: string, fn: Listener) => void
+    addEventListener: (type: string, fn: Listener, options?: AddEventListenerOptions) => void
+    removeEventListener: (type: string, fn: Listener, options?: EventListenerOptions | boolean) => void
+    listenerOptions: (type: string) => Array<AddEventListenerOptions | undefined>
     dispatch: (type: string, ev?: unknown) => void
     listenerCount: (type: string) => number
   }
@@ -81,23 +82,29 @@ function createEventedDom(): {
 
   const createContainer = () => {
     const base = makeEl('div')
-    const listeners = new Map<string, Listener[]>()
+    const listeners = new Map<string, Array<{ fn: Listener; options?: AddEventListenerOptions }>>()
     return Object.assign(base, {
       scrollTop: 0,
-      addEventListener(type: string, fn: Listener) {
+      addEventListener(type: string, fn: Listener, options?: AddEventListenerOptions) {
         const list = listeners.get(type) ?? []
-        list.push(fn)
+        list.push({ fn, options })
         listeners.set(type, list)
       },
-      removeEventListener(type: string, fn: Listener) {
+      removeEventListener(type: string, fn: Listener, options?: EventListenerOptions | boolean) {
         const list = listeners.get(type)
         if (!list) return
-        const idx = list.indexOf(fn)
+        const targetCapture = typeof options === 'boolean' ? options : Boolean(options?.capture)
+        const idx = list.findIndex(
+          (entry) => entry.fn === fn && Boolean(entry.options?.capture) === targetCapture
+        )
         if (idx >= 0) list.splice(idx, 1)
       },
+      listenerOptions(type: string) {
+        return (listeners.get(type) ?? []).map((entry) => entry.options)
+      },
       dispatch(type: string, ev: unknown = {}) {
-        for (const fn of [...(listeners.get(type) ?? [])]) {
-          fn(ev)
+        for (const entry of [...(listeners.get(type) ?? [])]) {
+          entry.fn(ev)
         }
       },
       listenerCount(type: string) {
@@ -243,5 +250,19 @@ describe('B-3i: regex search and synchronous scroll materialization', () => {
 
     editor.destroy()
     expect(spacers()).toHaveLength(0)
+  })
+
+  it('registers the container scroll listener with { passive: true } and removes it on destroy', () => {
+    const { factory, createContainer } = createEventedDom()
+    const container = createContainer()
+    const editor = new InkivayaEditor()
+
+    editor.mount(container, 'hello world', { factory })
+
+    expect(container.listenerCount('scroll')).toBe(1)
+    expect(container.listenerOptions('scroll')[0]).toMatchObject({ passive: true })
+
+    editor.destroy()
+    expect(container.listenerCount('scroll')).toBe(0)
   })
 })

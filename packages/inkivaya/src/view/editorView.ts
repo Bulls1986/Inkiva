@@ -537,7 +537,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _factory: DomFactoryLike | null = null
   private _pool: ViewportDomPool | null = null
   private _imeBridge: ImeBridge | null = null
-  private _containerListeners: Array<[string, (ev: unknown) => void]> = []
+  private _containerListeners: Array<[string, (ev: unknown) => void, AddEventListenerOptions?]> = []
   private _listenerTarget: DomEventTargetLike | null = null
   private _ownedEditContext: EditContextLike | null = null
   private _editContextContainer: (DomElementLike & { editContext?: EditContextLike | null }) | null = null
@@ -831,9 +831,17 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
     if (isDomEventTarget(container)) {
       this._listenerTarget = container
-      const bindContainer = (type: string, handler: (ev: unknown) => void): void => {
-        container.addEventListener(type, handler)
-        this._containerListeners.push([type, handler])
+      const bindContainer = (
+        type: string,
+        handler: (ev: unknown) => void,
+        options?: AddEventListenerOptions
+      ): void => {
+        if (options !== undefined) {
+          container.addEventListener(type, handler, options)
+        } else {
+          container.addEventListener(type, handler)
+        }
+        this._containerListeners.push([type, handler, options])
       }
 
       bindContainer('keydown', (raw) => {
@@ -848,12 +856,16 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this.handleContainerClick(raw)
       })
 
-      bindContainer('scroll', () => {
-        const scrollEl = container as DomElementLike & { scrollTop?: number }
-        if (typeof scrollEl.scrollTop === 'number') {
-          this.scrollTo(scrollEl.scrollTop)
-        }
-      })
+      bindContainer(
+        'scroll',
+        () => {
+          const scrollEl = container as DomElementLike & { scrollTop?: number }
+          if (typeof scrollEl.scrollTop === 'number') {
+            this.scrollTo(scrollEl.scrollTop)
+          }
+        },
+        { passive: true }
+      )
 
       bindContainer('paste', (raw) => {
         const ev = raw as DomClipboardEventLike
@@ -1886,8 +1898,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private detachContainerBindings(): void {
     if (this._listenerTarget) {
       for (let i = 0; i < this._containerListeners.length; i++) {
-        const [type, handler] = this._containerListeners[i]
-        this._listenerTarget.removeEventListener(type, handler)
+        const [type, handler, options] = this._containerListeners[i]
+        if (options?.capture !== undefined) {
+          this._listenerTarget.removeEventListener(type, handler, { capture: options.capture })
+        } else {
+          this._listenerTarget.removeEventListener(type, handler)
+        }
       }
     }
     this._containerListeners = []
