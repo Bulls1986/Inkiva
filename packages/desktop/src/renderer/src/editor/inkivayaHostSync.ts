@@ -16,11 +16,13 @@ export interface WordCountSummary {
   readonly all: number
 }
 
+export const DEFAULT_CONTENT_CHANGE_DEBOUNCE_MS = 200
+
 export interface InkivayaContentChangeEvent {
   readonly id: string
   readonly markdown: string
   readonly wordCount: WordCountSummary
-  readonly toc: StoreTocItem[]
+  readonly toc?: StoreTocItem[]
   readonly preserveTrailingNewlines: true
 }
 
@@ -30,6 +32,12 @@ export interface BindInkivayaHostOptions {
   readonly onContentChange: (payload: InkivayaContentChangeEvent) => void
   readonly onUpdateToc: (toc: StoreTocItem[], force: boolean) => void
   readonly computeWordCount: (markdown: string) => WordCountSummary
+  readonly debounceMs?: number
+}
+
+export interface InkivayaHostSyncHandle {
+  readonly dispose: () => void
+  readonly flush: () => void
 }
 
 export function toStoreTocItems(items: readonly EditorTocItem[]): StoreTocItem[] {
@@ -45,54 +53,106 @@ export function toStoreTocItems(items: readonly EditorTocItem[]): StoreTocItem[]
 /**
  * Wires an Inkivaya `EditorHostPort` to `editorStore` callbacks:
  * - Pushes initial TOC immediately (`force = true`).
- * - On `content-change`, reads markdown via a released snapshot and forwards
- *   `markdown`, `wordCount`, and `toc` to `LISTEN_FOR_CONTENT_CHANGE`.
- * - On `onOutlineChange` (if exposed), pushes live TOC updates (`force = false`).
+ * - Debounces `content-change` snapshot serialization and word counting off the
+ *   typing hot path, exposing `flush()` for save / tab-switch / unmount.
+ * - On `onOutlineChange` (if exposed), pushes live TOC updates (`force = false`)
+ *   and skips redundant `host.getTOC()` calls during debounced content flushes.
  */
-export function bindInkivayaHostToStore(options: BindInkivayaHostOptions): () => void {
-  const { host, getCurrentFileId, onContentChange, onUpdateToc, computeWordCount } = options
+export function bindInkivayaHostToStore(options: BindInkivayaHostOptions): InkivayaHostSyncHandle {
+  const {
+    host,
+    getCurrentFileId,
+    onContentChange,
+    onUpdateToc,
+    computeWordCount,
+    debounceMs = DEFAULT_CONTENT_CHANGE_DEBOUNCE_MS
+  } = options
 
   onUpdateToc(toStoreTocItems(host.getTOC()), true)
 
   const disposers: Array<() => void> = []
-
-  disposers.push(
-    host.on('content-change', () => {
-      const id = getCurrentFileId()
-      if (!id) return
-      const snapshot = host.captureSnapshot()
-      let markdown: string
-      try {
-        markdown = snapshot.toMarkdownString()
-      } finally {
-        snapshot.release()
-      }
-      const toc = toStoreTocItems(host.getTOC())
-      const wordCount = computeWordCount(markdown)
-      onContentChange({
-        id,
-        markdown,
-        wordCount,
-        toc,
-        preserveTrailingNewlines: true
-      })
-    })
-  )
-
   const maybeObservable = host as EditorHostPort & {
     onOutlineChange?: (listener: (entries: readonly EditorTocItem[]) => void) => () => void
   }
+  const hasOutlineStream = typeof maybeObservable.onOutlineChange === 'function'
+
+  let disposed = false
+  let pendingId: string | null = null
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearFlushTimer = (): void => {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+  }
+
+  const flush = (): void => {
+    clearFlushTimer()
+    if (disposed || !pendingId) return
+    const id = pendingId
+    pendingId = null
+    const snapshot = host.captureSnapshot()
+    let markdown: string
+    try {
+      markdown = snapshot.toMarkdownString()
+    } finally {
+      snapshot.release()
+    }
+    const wordCount = computeWordCount(markdown)
+    const payload: InkivayaContentChangeEvent = hasOutlineStream
+      ? {
+        id,
+        markdown,
+        wordCount,
+        preserveTrailingNewlines: true
+      }
+      : {
+        id,
+        markdown,
+        wordCount,
+        toc: toStoreTocItems(host.getTOC()),
+        preserveTrailingNewlines: true
+      }
+    onContentChange(payload)
+  }
+
+  const scheduleFlush = (): void => {
+    clearFlushTimer()
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      flush()
+    }, debounceMs)
+  }
+
+  disposers.push(
+    host.on('content-change', () => {
+      if (disposed) return
+      const id = getCurrentFileId()
+      if (!id) return
+      pendingId = id
+      scheduleFlush()
+    })
+  )
+
   if (typeof maybeObservable.onOutlineChange === 'function') {
     disposers.push(
       maybeObservable.onOutlineChange((entries) => {
+        if (disposed) return
         onUpdateToc(toStoreTocItems(entries), false)
       })
     )
   }
 
-  return () => {
-    for (const dispose of disposers.splice(0)) {
-      dispose()
+  return {
+    flush,
+    dispose: () => {
+      disposed = true
+      pendingId = null
+      clearFlushTimer()
+      for (const dispose of disposers.splice(0)) {
+        dispose()
+      }
     }
   }
 }

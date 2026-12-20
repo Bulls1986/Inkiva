@@ -588,7 +588,7 @@ import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
 import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
 import { activeEditorHost } from '@/editor/activeEditorHost'
-import { bindInkivayaHostToStore } from '@/editor/inkivayaHostSync'
+import { bindInkivayaHostToStore, type InkivayaHostSyncHandle } from '@/editor/inkivayaHostSync'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2074,11 +2074,11 @@ watch(
 )
 const tocRefreshScheduler = createTocRefreshScheduler()
 let disposeInkivaBenchHook: (() => void) | null = null
-let disposeInkivayaHostSync: (() => void) | null = null
+let inkivayaHostSync: InkivayaHostSyncHandle | null = null
 function disposeEditorInstances (): void {
-  if (disposeInkivayaHostSync) {
-    disposeInkivayaHostSync()
-    disposeInkivayaHostSync = null
+  if (inkivayaHostSync) {
+    inkivayaHostSync.dispose()
+    inkivayaHostSync = null
   }
   if (activeEditorHost.value) {
     activeEditorHost.value = null
@@ -2240,6 +2240,7 @@ const flushActiveEditor = () => {
   flushPendingScrollPosition()
   flushViewStatePersistence()
   const id = currentFile.value?.id
+  inkivayaHostSync?.flush()
   editor.value?.flush()
   if (id) editorRuntime.flushSnapshot(id)
 }
@@ -2247,6 +2248,7 @@ const flushActiveEditor = () => {
 const flushActiveEditorForSave = () => {
   flushPendingScrollPosition()
   const id = currentFile.value?.id
+  inkivayaHostSync?.flush()
   editor.value?.flush()
   if (id) editorRuntime.flushSnapshot(id, 'persistence')
 }
@@ -2259,6 +2261,7 @@ const flushActiveEditorForTabSwitch = () => {
   flushPendingScrollPosition()
   flushViewStatePersistence()
   const id = currentFile.value?.id
+  inkivayaHostSync?.flush()
   editor.value?.flush()
   if (id && editor.value && !sourceCode.value) {
     const liveCursor = serializeCursor(editor.value.getSelection())
@@ -6967,8 +6970,8 @@ onMounted(() => {
     })
     editorHostPort.value = host
     activeEditorHost.value = host
-    disposeInkivayaHostSync?.()
-    disposeInkivayaHostSync = bindInkivayaHostToStore({
+    inkivayaHostSync?.dispose()
+    inkivayaHostSync = bindInkivayaHostToStore({
       host,
       getCurrentFileId: () => currentFile.value?.id,
       onContentChange: (payload) => {
