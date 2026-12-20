@@ -28,11 +28,19 @@ import type { PerFileMutex } from './fileMutex'
 import type { StagingProposalStore } from './proposalStore'
 import { BridgeScopeError, type BridgeWorkspaceScope } from './workspaceScope'
 
+export interface LiveTabWriteOptions {
+  readonly allowApprovedDelete?: boolean
+}
+
 export interface LiveTabRouter {
   hasLiveTab(fileReal: string): boolean
   getOutline(fileReal: string, relativePath: string): Promise<GetOutlineResponse>
   readSection(fileReal: string, input: ReadSectionInput): Promise<ReadSectionResponse>
-  executeWrite(fileReal: string, envelope: StructuredWriteEnvelope): Promise<StructuredWriteResult>
+  executeWrite(
+    fileReal: string,
+    envelope: StructuredWriteEnvelope,
+    options?: LiveTabWriteOptions
+  ): Promise<StructuredWriteResult>
   streamStart?(fileReal: string, params: StreamStartParams): Promise<void>
   streamChunk?(fileReal: string, params: StreamChunkParams): Promise<void>
   streamFinish?(fileReal: string, params: StreamFinishParams): Promise<StructuredWriteResult>
@@ -108,7 +116,8 @@ export function createDualStateDispatcher(
   const executeColdWrite = async(
     fileReal: string,
     relativePath: string,
-    envelope: StructuredWriteEnvelope
+    envelope: StructuredWriteEnvelope,
+    writeOptions?: LiveTabWriteOptions
   ): Promise<StructuredWriteResult> => {
     const original = await readFile(fileReal, 'utf8')
     const tree = PieceBTree.fromText(original)
@@ -123,6 +132,9 @@ export function createDualStateDispatcher(
       history,
       docRevision: 0,
       idempotencyCache,
+      ...(writeOptions?.allowApprovedDelete === true && envelope.actor.kind === 'human-ui'
+        ? { allowApprovedDelete: true }
+        : {}),
       onStage: (meta) => {
         const record = proposals.stage(meta)
         return { proposalId: record.proposalId }
@@ -210,9 +222,13 @@ export function createDualStateDispatcher(
       baseDocFingerprint: record.baseDocFingerprint,
       op: record.op
     }
+    const replayOptions: LiveTabWriteOptions | undefined =
+      record.op.kind === 'delete_block' && envelope.actor.kind === 'human-ui'
+        ? { allowApprovedDelete: true }
+        : undefined
     const applyResult = liveTabRouter?.hasLiveTab(fileReal)
-      ? await liveTabRouter.executeWrite(fileReal, replayEnvelope)
-      : await executeColdWrite(fileReal, relativePath, replayEnvelope)
+      ? await liveTabRouter.executeWrite(fileReal, replayEnvelope, replayOptions)
+      : await executeColdWrite(fileReal, relativePath, replayEnvelope, replayOptions)
 
     proposals.updateStatus(proposalId, applyResult.status === 'applied' ? 'accepted' : 'stale')
     return {
