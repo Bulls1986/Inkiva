@@ -7,6 +7,7 @@ export interface ImeCommitEvent {
   readonly deleteLength: number
   readonly text: string
   readonly nextCaretUtf16: number
+  readonly isCompositionCommit?: boolean
 }
 
 export interface BoundsRectLike {
@@ -196,7 +197,8 @@ export class ImeBridge {
       anchorUtf16: anchor,
       deleteLength: 0,
       text: finalText,
-      nextCaretUtf16: nextCaret
+      nextCaretUtf16: nextCaret,
+      isCompositionCommit: true
     }
 
     const hadPreedit = this._preeditText.length > 0
