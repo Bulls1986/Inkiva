@@ -142,6 +142,25 @@ test.describe('Task-list checkbox preserves the viewport', () => {
     })
 
     try {
+      const isInkivaya = await page.evaluate(
+        () =>
+          document
+            .querySelector('.editor-component')
+            ?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      )
+      if (isInkivaya) {
+        // Scroll the virtualized container to the bottom so the tail task item mounts.
+        await page.evaluate(() => {
+          const editor = document.querySelector('.editor-component') as HTMLElement | null
+          if (!editor) return
+          editor.scrollTop = editor.scrollHeight
+          editor.dispatchEvent(new Event('scroll'))
+        })
+        await expect.poll(
+          () => page.locator('.editor-component input[type=checkbox]').count(),
+          { timeout: 5000 }
+        ).toBeGreaterThan(0)
+      }
       const checkbox = page.locator('.editor-component input[type=checkbox]')
       await checkbox.scrollIntoViewIfNeeded()
 

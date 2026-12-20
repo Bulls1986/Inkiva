@@ -8,6 +8,16 @@ const tabSelector = '.tabs-container > li'
 // paragraph content span, then nudge the engine to commit its active block
 // (the engine derives `activeContentBlock` from keyup/click on the editor
 // root). Mirrors the deterministic injection used by parity-cursor-lang.spec.
+const waitForTabEditorReady = async(page: Page): Promise<void> => {
+  await page
+    .locator('[data-editor-editable-at], .editor-component[data-inkiva-kernel="inkivaya"][data-virtual-window]')
+    .first()
+    .waitFor({ state: 'attached', timeout: 10000 })
+}
+
+const paragraphContentSelector =
+  '.editor-component span.mu-paragraph-content, .editor-component[data-inkiva-kernel="inkivaya"] [data-block-kind="paragraph"]'
+
 const placeCaretInParagraph = (
   page: Page,
   index: number,
@@ -18,7 +28,11 @@ const placeCaretInParagraph = (
       const root = document.querySelector('.editor-component') as HTMLElement | null
       if (!root) return false
       root.focus()
-      const spans = Array.from(root.querySelectorAll('span.mu-paragraph-content'))
+      const selector =
+        root.getAttribute('data-inkiva-kernel') === 'inkivaya'
+          ? '[data-block-kind="paragraph"]'
+          : 'span.mu-paragraph-content'
+      const spans = Array.from(root.querySelectorAll(selector))
       const target = spans[paragraphIndex] as HTMLElement | undefined
       if (!target) return false
       const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT)
@@ -52,14 +66,19 @@ const readCaret = (page: Page): Promise<{ index: number; offset: number } | null
   page.evaluate(() => {
     const sel = window.getSelection()
     if (!sel || sel.rangeCount === 0 || !sel.anchorNode) return null
+    const root = document.querySelector('.editor-component')
+    const isInkivaya = root?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+    const blockSelector = isInkivaya
+      ? '[data-block-kind="paragraph"]'
+      : 'span.mu-paragraph-content'
     const anchorEl =
       sel.anchorNode.nodeType === Node.TEXT_NODE
         ? sel.anchorNode.parentElement
         : (sel.anchorNode as Element)
-    const content = anchorEl?.closest('span.mu-paragraph-content') as Element | null
+    const content = anchorEl?.closest(blockSelector) as Element | null
     if (!content) return null
     const spans = Array.from(
-      document.querySelectorAll('.editor-component span.mu-paragraph-content')
+      document.querySelectorAll(`.editor-component ${blockSelector}`)
     )
     return { index: spans.indexOf(content), offset: sel.anchorOffset }
   })
@@ -75,7 +94,7 @@ test.describe('Tab switch restores the per-tab caret', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
-    await page.locator('[data-editor-editable-at]').first().waitFor({ state: 'attached', timeout: 10000 })
+    await waitForTabEditorReady(page)
   })
 
   test.afterAll(async() => {
@@ -100,7 +119,10 @@ test.describe('Tab switch restores the per-tab caret', () => {
       .poll(
         () =>
           page.evaluate(
-            () => document.querySelector('.editor-component span.mu-paragraph-content')?.textContent ?? ''
+            () =>
+              document.querySelector(
+                '.editor-component span.mu-paragraph-content, .editor-component[data-inkiva-kernel="inkivaya"] [data-block-kind="paragraph"]'
+              )?.textContent ?? ''
           ),
         { timeout: 5000 }
       )
@@ -128,7 +150,7 @@ test.describe('Tab switch command readiness', () => {
       await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'beta\n')
       await expect.poll(() => getMarkdownContent(page, app), { timeout: 10000 }).toContain('beta')
 
-      const target = page.locator('.editor-component span.mu-paragraph-content').first()
+      const target = page.locator(paragraphContentSelector).first()
       await expect(target).toContainText('beta')
       await target.click()
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
@@ -171,7 +193,7 @@ test.describe('Tab switch restores the per-tab undo history', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
-    await page.locator('[data-editor-editable-at]').first().waitFor({ state: 'attached', timeout: 10000 })
+    await waitForTabEditorReady(page)
   })
 
   test.afterAll(async() => {
@@ -192,8 +214,13 @@ test.describe('Tab switch restores the per-tab undo history', () => {
   // perturb history) and stays scoped to whichever tab is currently active.
   const paragraphText = (index: number): Promise<string> =>
     page.evaluate((i) => {
+      const root = document.querySelector('.editor-component')
+      const blockSelector =
+        root?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+          ? '[data-block-kind="paragraph"]'
+          : 'span.mu-paragraph-content'
       const spans = Array.from(
-        document.querySelectorAll('.editor-component span.mu-paragraph-content')
+        document.querySelectorAll(`.editor-component ${blockSelector}`)
       )
       return spans[i]?.textContent ?? ''
     }, index)
@@ -255,7 +282,7 @@ test.describe('Tab switch restores the per-tab scroll position', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
-    await page.locator('[data-editor-editable-at]').first().waitFor({ state: 'attached', timeout: 10000 })
+    await waitForTabEditorReady(page)
   })
 
   test.afterAll(async() => {
