@@ -37,6 +37,7 @@ const failure = (
   passed: false,
   level,
   failures: [{ code, detail }],
+  observations: [],
   observed: {}
 })
 

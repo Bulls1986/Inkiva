@@ -13,6 +13,9 @@ export type Statistic = (typeof STATISTICS)[number]
 export const OPERATORS = ['lt', 'lte', 'eq', 'gte', 'gt'] as const
 export type Operator = (typeof OPERATORS)[number]
 
+export const GATE_ENFORCEMENTS = ['hard', 'observe'] as const
+export type GateEnforcement = (typeof GATE_ENFORCEMENTS)[number]
+
 export const ENVIRONMENT_KEYS = [
   'os',
   'cpu',
@@ -103,6 +106,7 @@ export interface GateDefinition {
   operator: Operator
   limit: number
   minSamples?: number
+  enforcement?: GateEnforcement
 }
 
 export interface DegradationMetric {
@@ -149,6 +153,7 @@ export interface PerformanceGateEvaluation {
   passed: boolean
   level: GateLevel
   failures: GateFailure[]
+  observations: GateFailure[]
   observed: Record<string, number>
 }
 
@@ -195,6 +200,10 @@ function isStatistic(value: unknown): value is Statistic {
 
 function isOperator(value: unknown): value is Operator {
   return typeof value === 'string' && OPERATORS.includes(value as Operator)
+}
+
+function isGateEnforcement(value: unknown): value is GateEnforcement {
+  return typeof value === 'string' && GATE_ENFORCEMENTS.includes(value as GateEnforcement)
 }
 
 function assertNonEmptyString(value: unknown, label: string): void {
@@ -390,7 +399,7 @@ function validateGateDefinition(value: unknown, label: string): asserts value is
   const gate = asRecord(value, label)
   assertKnownKeys(
     gate,
-    ['id', 'metric', 'unit', 'statistic', 'operator', 'limit', 'minSamples'],
+    ['id', 'metric', 'unit', 'statistic', 'operator', 'limit', 'minSamples', 'enforcement'],
     label
   )
   assertNonEmptyString(gate.id, label + '.id')
@@ -413,6 +422,9 @@ function validateGateDefinition(value: unknown, label: string): asserts value is
     ) {
       throw new Error(label + '.minSamples must be an integer of at least 20')
     }
+  }
+  if (gate.enforcement !== undefined && !isGateEnforcement(gate.enforcement)) {
+    throw new Error(label + '.enforcement is invalid')
   }
 }
 
@@ -446,33 +458,27 @@ function validateDegradation(
   }
 }
 
-function validateLevelConfig(
+function validateGateList(
   value: unknown,
   label: string
-): asserts value is PerformanceGateLevelConfig {
-  const level = asRecord(value, label)
-  assertKnownKeys(level, ['gates', 'degradation'], label)
-  if (!Array.isArray(level.gates) || level.gates.length === 0) {
-    throw new Error(label + '.gates must be a non-empty array')
+): asserts value is GateDefinition[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error(label + ' must be a non-empty array')
   }
   const ids = new Set<string>()
-  for (const [index, gate] of level.gates.entries()) {
-    validateGateDefinition(gate, label + '.gates[' + index + ']')
+  for (const [index, gate] of value.entries()) {
+    validateGateDefinition(gate, label + '[' + index + ']')
     if (ids.has(gate.id)) {
       throw new Error(label + ' contains duplicate gate id: ' + gate.id)
     }
     ids.add(gate.id)
   }
-  if (level.degradation !== undefined) {
-    validateDegradation(level.degradation, label + '.degradation')
-  }
 }
 
-export function validatePerformanceGateConfig(
-  value: unknown
-): asserts value is PerformanceGateConfig {
-  const config = asRecord(value, 'config')
-  assertKnownKeys(config, ['schemaVersion', 'minimumSamples', 'levels'], 'config')
+function validateConfigHeader(config: UnknownRecord): {
+  schemaVersion: number
+  minimumSamples: number
+} {
   if (config.schemaVersion !== PERFORMANCE_GATE_SCHEMA_VERSION) {
     throw new Error('config.schemaVersion is unsupported')
   }
@@ -483,6 +489,30 @@ export function validatePerformanceGateConfig(
   ) {
     throw new Error('config.minimumSamples must be an integer of at least 20')
   }
+  return {
+    schemaVersion: config.schemaVersion,
+    minimumSamples: config.minimumSamples,
+  }
+}
+
+function validateLevelConfig(
+  value: unknown,
+  label: string
+): asserts value is PerformanceGateLevelConfig {
+  const level = asRecord(value, label)
+  assertKnownKeys(level, ['gates', 'degradation'], label)
+  validateGateList(level.gates, label + '.gates')
+  if (level.degradation !== undefined) {
+    validateDegradation(level.degradation, label + '.degradation')
+  }
+}
+
+export function validatePerformanceGateConfig(
+  value: unknown
+): asserts value is PerformanceGateConfig {
+  const config = asRecord(value, 'config')
+  assertKnownKeys(config, ['schemaVersion', 'minimumSamples', 'levels'], 'config')
+  validateConfigHeader(config)
   const levels = asRecord(config.levels, 'config.levels')
   for (const key of Object.keys(levels)) {
     if (!isGateLevel(key)) {
@@ -504,6 +534,28 @@ export function validatePerformanceGateReport(
 }
 
 export function parsePerformanceGateConfig(value: unknown): PerformanceGateConfig {
+  const config = asRecord(value, 'config')
+  const hasSharedGates = config.sharedGates !== undefined
+  const hasLevels = config.levels !== undefined
+  if (hasSharedGates && hasLevels) {
+    throw new Error('config must specify either sharedGates or levels, not both')
+  }
+  if (hasSharedGates) {
+    assertKnownKeys(config, ['schemaVersion', 'minimumSamples', 'sharedGates'], 'config')
+    const { schemaVersion, minimumSamples } = validateConfigHeader(config)
+    validateGateList(config.sharedGates, 'config.sharedGates')
+    const sharedGates = config.sharedGates
+    return {
+      schemaVersion,
+      minimumSamples,
+      levels: {
+        P0: { gates: sharedGates.map((gate) => ({ ...gate })) },
+        P1: { gates: sharedGates.map((gate) => ({ ...gate })) },
+        P2: { gates: sharedGates.map((gate) => ({ ...gate })) },
+        P3: { gates: sharedGates.map((gate) => ({ ...gate })) },
+      },
+    }
+  }
   validatePerformanceGateConfig(value)
   return value
 }
@@ -712,18 +764,21 @@ export function evaluatePerformanceGate(
           detail: error instanceof Error ? error.message : String(error),
         },
       ],
+      observations: [],
       observed: {},
     }
   }
 
   const levelConfig = config.levels[report.level]
   const failures: GateFailure[] = []
+  const observations: GateFailure[] = []
   const observed: Record<string, number> = {}
 
   for (const gate of levelConfig.gates) {
+    const target = gate.enforcement === 'observe' ? observations : failures
     const metric = report.metrics[gate.metric]
     if (metric === undefined) {
-      failures.push({
+      target.push({
         code: 'metric-missing',
         gateId: gate.id,
         metric: gate.metric,
@@ -732,7 +787,7 @@ export function evaluatePerformanceGate(
       continue
     }
     if (metric.unit !== gate.unit) {
-      failures.push({
+      target.push({
         code: 'unit-mismatch',
         gateId: gate.id,
         metric: gate.metric,
@@ -742,7 +797,7 @@ export function evaluatePerformanceGate(
     }
     const requiredSamples = Math.max(config.minimumSamples, gate.minSamples ?? 0)
     if (metric.samples.length < requiredSamples) {
-      failures.push({
+      target.push({
         code: 'insufficient-samples',
         gateId: gate.id,
         metric: gate.metric,
@@ -757,7 +812,7 @@ export function evaluatePerformanceGate(
     const actual = calculateStatistics(metric)[gate.statistic]
     observed[gate.id] = actual
     if (!satisfies(actual, gate.operator, gate.limit)) {
-      failures.push({
+      target.push({
         code: 'threshold-failed',
         gateId: gate.id,
         metric: gate.metric,
@@ -788,6 +843,7 @@ export function evaluatePerformanceGate(
     passed: failures.length === 0,
     level: report.level,
     failures,
+    observations,
     observed,
   }
 }

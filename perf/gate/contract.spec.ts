@@ -329,3 +329,148 @@ test('config with fewer than twenty minimum samples is rejected', () => {
   ])
   assert.throws(() => validatePerformanceGateConfig({ ...config, minimumSamples: 19 }))
 })
+
+test('parsePerformanceGateConfig expands sharedGates into P0-P3 levels', () => {
+  const sharedGates: GateDefinition[] = [
+    {
+      id: 'shared-input-p95',
+      metric: 'input',
+      unit: 'ms',
+      statistic: 'p95',
+      operator: 'lt',
+      limit: 8,
+    },
+  ]
+  const parsed = parsePerformanceGateConfig({
+    schemaVersion: 1,
+    minimumSamples: 20,
+    sharedGates,
+  })
+  assert.equal(parsed.schemaVersion, 1)
+  assert.equal(parsed.minimumSamples, 20)
+  for (const level of ['P0', 'P1', 'P2', 'P3'] as const) {
+    assert.deepEqual(parsed.levels[level].gates, sharedGates)
+  }
+  // Mutating one level must not affect another
+  const firstP0Gate = parsed.levels.P0.gates[0]
+  assert.ok(firstP0Gate)
+  firstP0Gate.limit = 999
+  assert.equal(parsed.levels.P1.gates[0]?.limit, 8)
+})
+
+test('parsePerformanceGateConfig rejects invalid sharedGates and enforcement values', () => {
+  const gate: GateDefinition = {
+    id: 'input-p95',
+    metric: 'input',
+    unit: 'ms',
+    statistic: 'p95',
+    operator: 'lt',
+    limit: 8,
+  }
+  assert.throws(() =>
+    parsePerformanceGateConfig({
+      schemaVersion: 1,
+      minimumSamples: 20,
+      sharedGates: [gate],
+      levels: configFor([gate]).levels,
+    })
+  )
+  assert.throws(() =>
+    parsePerformanceGateConfig({
+      schemaVersion: 1,
+      minimumSamples: 20,
+      sharedGates: [],
+    })
+  )
+  assert.throws(() =>
+    parsePerformanceGateConfig({
+      schemaVersion: 1,
+      minimumSamples: 20,
+      sharedGates: [gate, gate],
+    })
+  )
+  assert.throws(() =>
+    parsePerformanceGateConfig({
+      schemaVersion: 1,
+      minimumSamples: 20,
+      sharedGates: [{ ...gate, enforcement: 'warn-only' }],
+    })
+  )
+  assert.throws(() =>
+    parsePerformanceGateConfig({
+      schemaVersion: 1,
+      minimumSamples: 20,
+    })
+  )
+})
+
+test('observe gates record observations without failing while hard gates still fail', () => {
+  const observeConfig = parsePerformanceGateConfig({
+    schemaVersion: 1,
+    minimumSamples: 20,
+    sharedGates: [
+      {
+        id: 'observe-save-p95',
+        metric: 'save',
+        unit: 'ms',
+        statistic: 'p95',
+        operator: 'lt',
+        limit: 5,
+        enforcement: 'observe',
+      },
+      {
+        id: 'observe-missing',
+        metric: 'missing.metric',
+        unit: 'ms',
+        statistic: 'p95',
+        operator: 'lt',
+        limit: 5,
+        enforcement: 'observe',
+      },
+      {
+        id: 'hard-input-p95',
+        metric: 'input',
+        unit: 'ms',
+        statistic: 'p95',
+        operator: 'lt',
+        limit: 8,
+        enforcement: 'hard',
+      },
+    ],
+  })
+
+  const observeOnlyViolation = evaluatePerformanceGate(
+    report('P0', {
+      save: series(constantSamples(50)),
+      input: series(constantSamples(2)),
+    }),
+    observeConfig
+  )
+  assert.equal(observeOnlyViolation.passed, true)
+  assert.deepEqual(observeOnlyViolation.failures, [])
+  assert.equal(observeOnlyViolation.observed['observe-save-p95'], 50)
+  assert.equal(
+    observeOnlyViolation.observations.some(
+      (item) => item.code === 'threshold-failed' && item.gateId === 'observe-save-p95'
+    ),
+    true
+  )
+  assert.equal(
+    observeOnlyViolation.observations.some(
+      (item) => item.code === 'metric-missing' && item.gateId === 'observe-missing'
+    ),
+    true
+  )
+
+  const hardViolation = evaluatePerformanceGate(
+    report('P0', {
+      save: series(constantSamples(50)),
+      input: series(constantSamples(20)),
+    }),
+    observeConfig
+  )
+  assert.equal(hardViolation.passed, false)
+  assert.equal(hardViolation.failures.length, 1)
+  assert.equal(hardViolation.failures[0]?.gateId, 'hard-input-p95')
+  assert.equal(hardViolation.failures[0]?.code, 'threshold-failed')
+})
