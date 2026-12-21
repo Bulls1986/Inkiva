@@ -578,12 +578,24 @@ describe('BL-045 macOS in-app updater core', () => {
         path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced'),
         { recursive: true }
       )
+      await fs.mkdir(
+        path.join(
+          contents,
+          'Resources',
+          'app.asar.unpacked',
+          'node_modules',
+          '@vscode',
+          'ripgrep-darwin-arm64',
+          'bin'
+        ),
+        { recursive: true }
+      )
       await fs.mkdir(path.join(contents, 'Resources', 'static', 'locales'), { recursive: true })
       await fs.mkdir(path.join(contents, '_CodeSignature'), { recursive: true })
 
       const execBytes = Buffer.from('inkiva-bin')
       const frameworkBytes = Buffer.from('electron-fw-bin')
-      const cedBytes = Buffer.from('ced-native-bin')
+      const oldCedBytes = Buffer.from('old-ced-native-bin')
       await fs.writeFile(path.join(contents, 'MacOS', 'Inkiva'), execBytes)
       await fs.writeFile(
         path.join(contents, 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Electron Framework'),
@@ -591,7 +603,12 @@ describe('BL-045 macOS in-app updater core', () => {
       )
       await fs.writeFile(
         path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced', 'ced.node'),
-        cedBytes
+        oldCedBytes
+      )
+      await fs.writeFile(
+        path.join(contents, 'Resources', 'app.asar.unpacked', 'stale.node'),
+        'stale-addon',
+        'utf8'
       )
       await fs.writeFile(path.join(contents, 'Resources', 'app.asar'), 'old-asar', 'utf8')
       await fs.writeFile(path.join(contents, 'Resources', 'static', 'locales', 'old.min.json'), '{}', 'utf8')
@@ -606,35 +623,51 @@ describe('BL-045 macOS in-app updater core', () => {
         '<plist><dict><key>CFBundleShortVersionString</key><string>0.15.0</string></dict></plist>'
       )
       const newAsar = Buffer.from('new-asar-payload-bytes')
+      const newCedBytes = Buffer.from('recompiled-ced-native-bin-v2')
+      const newRgBytes = Buffer.from('#!/bin/sh\necho rg-v2\n')
       const newLocale = Buffer.from('{"hello":"world"}')
       const deltaEntries = [
         { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
         { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar },
+        {
+          name: 'Inkiva.app/Contents/Resources/app.asar.unpacked/node_modules/@vscode/ripgrep-darwin-arm64/bin/rg',
+          data: newRgBytes,
+          mode: 0o100755
+        },
+        {
+          name: 'Inkiva.app/Contents/Resources/app.asar.unpacked/node_modules/ced/ced.node',
+          data: newCedBytes,
+          mode: 0o100755
+        },
         { name: 'Inkiva.app/Contents/Resources/static/locales/en.min.json', data: newLocale }
       ]
       const deltaZip = createStoredZip(deltaEntries)
-      const unpackedManifestDigest = sha256Hex(
-        Buffer.from(`node_modules/ced/ced.node\0${sha256Hex(cedBytes)}\n`, 'utf8')
-      )
       const manifestJson = JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         version: '0.15.0',
         arch: 'arm64',
         electronVersion: '45.6.1',
         baseFingerprint: {
           executableSha256: sha256Hex(execBytes),
-          frameworkSha256: sha256Hex(frameworkBytes),
-          unpackedManifestSha256: unpackedManifestDigest
+          frameworkSha256: sha256Hex(frameworkBytes)
         },
         payload: {
           file: 'inkiva-mac-arm64-0.15.0-delta.zip',
           sha256: sha256Hex(deltaZip),
           size: deltaZip.length
         },
-        replaceDirs: ['Contents/Resources/static'],
+        replaceDirs: ['Contents/Resources/static', 'Contents/Resources/app.asar.unpacked'],
         files: [
           { path: 'Contents/Info.plist', sha256: sha256Hex(newPlist) },
           { path: 'Contents/Resources/app.asar', sha256: sha256Hex(newAsar) },
+          {
+            path: 'Contents/Resources/app.asar.unpacked/node_modules/@vscode/ripgrep-darwin-arm64/bin/rg',
+            sha256: sha256Hex(newRgBytes)
+          },
+          {
+            path: 'Contents/Resources/app.asar.unpacked/node_modules/ced/ced.node',
+            sha256: sha256Hex(newCedBytes)
+          },
           { path: 'Contents/Resources/static/locales/en.min.json', sha256: sha256Hex(newLocale) }
         ]
       })
@@ -715,6 +748,9 @@ describe('BL-045 macOS in-app updater core', () => {
               const outPath = path.join(args[2], entry.name)
               await fs.mkdir(path.dirname(outPath), { recursive: true })
               await fs.writeFile(outPath, entry.data)
+              if (entry.mode !== undefined) {
+                await fs.chmod(outPath, entry.mode & 0o777)
+              }
             }
             return { stdout: '', stderr: '' }
           }
@@ -745,6 +781,36 @@ describe('BL-045 macOS in-app updater core', () => {
           'utf8'
         )
       ).toBe('{"hello":"world"}')
+      const stagedRgPath = path.join(
+        prepared.stagedAppPath,
+        'Contents',
+        'Resources',
+        'app.asar.unpacked',
+        'node_modules',
+        '@vscode',
+        'ripgrep-darwin-arm64',
+        'bin',
+        'rg'
+      )
+      expect(await fs.readFile(stagedRgPath, 'utf8')).toBe('#!/bin/sh\necho rg-v2\n')
+      expect((await fs.stat(stagedRgPath)).mode & 0o777).toBe(0o755)
+      expect(
+        await fs.readFile(
+          path.join(
+            prepared.stagedAppPath,
+            'Contents',
+            'Resources',
+            'app.asar.unpacked',
+            'node_modules',
+            'ced',
+            'ced.node'
+          ),
+          'utf8'
+        )
+      ).toBe('recompiled-ced-native-bin-v2')
+      await expect(
+        fs.stat(path.join(prepared.stagedAppPath, 'Contents', 'Resources', 'app.asar.unpacked', 'stale.node'))
+      ).rejects.toThrow()
       await expect(
         fs.stat(path.join(prepared.stagedAppPath, 'Contents', 'Resources', 'static', 'locales', 'old.min.json'))
       ).rejects.toThrow()
@@ -801,27 +867,32 @@ describe('BL-045 macOS in-app updater core', () => {
         '<plist><dict><key>CFBundleShortVersionString</key><string>0.15.0</string></dict></plist>'
       )
       const newAsar = Buffer.from('new-asar')
+      const newCed = Buffer.from('ced-v2')
       const validDeltaEntries = [
         { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
-        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar }
+        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar },
+        {
+          name: 'Inkiva.app/Contents/Resources/app.asar.unpacked/node_modules/ced/ced.node',
+          data: newCed
+        }
       ]
       const validDeltaZip = createStoredZip(validDeltaEntries)
       const traversalDeltaZip = createStoredZip([
-        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
-        { name: 'Inkiva.app/Contents/Resources/app.asar', data: newAsar },
+        ...validDeltaEntries,
         { name: 'Inkiva.app/Contents/../../../evil.txt', data: Buffer.from('pwn') }
       ])
       const symlinkDeltaZip = createStoredZip([
-        { name: 'Inkiva.app/Contents/Info.plist', data: newPlist },
-        { name: 'Inkiva.app/Contents/Resources/app.asar', data: Buffer.from('/etc/passwd'), isSymlink: true }
+        ...validDeltaEntries,
+        {
+          name: 'Inkiva.app/Contents/Resources/app.asar.unpacked/link.node',
+          data: Buffer.from('/etc/passwd'),
+          isSymlink: true
+        }
       ])
 
       const baseFp = {
         executableSha256: sha256Hex(execBytes),
-        frameworkSha256: sha256Hex(frameworkBytes),
-        unpackedManifestSha256: sha256Hex(
-          Buffer.from(`node_modules/ced/ced.node\0${sha256Hex(cedBytes)}\n`, 'utf8')
-        )
+        frameworkSha256: sha256Hex(frameworkBytes)
       }
 
       const assets = resolveMacReleaseAssets(
@@ -875,15 +946,17 @@ describe('BL-045 macOS in-app updater core', () => {
           manifestChecksumCorrupt: true
         },
         {
+          name: 'legacy schemaVersion 1 manifest',
+          manifestOverride: { schemaVersion: 1 }
+        },
+        {
+          name: 'replaceDirs missing app.asar.unpacked',
+          manifestOverride: { replaceDirs: ['Contents/Resources/static'] }
+        },
+        {
           name: 'Framework version changed',
           manifestOverride: {
             baseFingerprint: { ...baseFp, frameworkSha256: '0'.repeat(64) }
-          }
-        },
-        {
-          name: 'app.asar.unpacked addon changed',
-          manifestOverride: {
-            baseFingerprint: { ...baseFp, unpackedManifestSha256: '1'.repeat(64) }
           }
         },
         {
@@ -911,7 +984,7 @@ describe('BL-045 macOS in-app updater core', () => {
       for (const scenario of scenarios) {
         const chosenZip = scenario.deltaZip ?? validDeltaZip
         const manifestObj = {
-          schemaVersion: 1,
+          schemaVersion: 2,
           version: '0.15.0',
           arch: 'arm64',
           electronVersion: '45.6.1',
@@ -921,10 +994,14 @@ describe('BL-045 macOS in-app updater core', () => {
             sha256: scenario.deltaChecksumCorrupt ? '9'.repeat(64) : sha256Hex(chosenZip),
             size: chosenZip.length
           },
-          replaceDirs: ['Contents/Resources/static'],
+          replaceDirs: ['Contents/Resources/static', 'Contents/Resources/app.asar.unpacked'],
           files: [
             { path: 'Contents/Info.plist', sha256: sha256Hex(newPlist) },
-            { path: 'Contents/Resources/app.asar', sha256: sha256Hex(newAsar) }
+            { path: 'Contents/Resources/app.asar', sha256: sha256Hex(newAsar) },
+            {
+              path: 'Contents/Resources/app.asar.unpacked/node_modules/ced/ced.node',
+              sha256: sha256Hex(newCed)
+            }
           ],
           ...(scenario.manifestOverride ?? {})
         }
@@ -1042,26 +1119,25 @@ describe('BL-045 macOS in-app updater core', () => {
       )
       await fs.writeFile(path.join(contents, 'Resources', 'app.asar.unpacked', 'a.node'), 'a')
 
-      const unpackedDigest = sha256Hex(Buffer.from(`a.node\0${sha256Hex(Buffer.from('a'))}\n`, 'utf8'))
       const manifestStr = JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         version: '0.15.0',
         arch: 'arm64',
         electronVersion: '45.6.1',
         baseFingerprint: {
           executableSha256: sha256Hex(execBytes),
-          frameworkSha256: sha256Hex(frameworkBytes),
-          unpackedManifestSha256: unpackedDigest
+          frameworkSha256: sha256Hex(frameworkBytes)
         },
         payload: {
           file: 'inkiva-mac-arm64-0.15.0-delta.zip',
           sha256: 'e'.repeat(64),
           size: 100
         },
-        replaceDirs: ['Contents/Resources/static'],
+        replaceDirs: ['Contents/Resources/static', 'Contents/Resources/app.asar.unpacked'],
         files: [
           { path: 'Contents/Info.plist', sha256: 'a'.repeat(64) },
-          { path: 'Contents/Resources/app.asar', sha256: 'b'.repeat(64) }
+          { path: 'Contents/Resources/app.asar', sha256: 'b'.repeat(64) },
+          { path: 'Contents/Resources/app.asar.unpacked/a.node', sha256: 'c'.repeat(64) }
         ]
       })
       const checksums = [
@@ -1160,8 +1236,25 @@ describe('BL-045 macOS in-app updater core', () => {
         await fs.mkdir(path.join(appRoot, 'Contents', 'Resources', 'static', 'locales'), {
           recursive: true
         })
+        await fs.mkdir(
+          path.join(appRoot, 'Contents', 'Resources', 'app.asar.unpacked', 'node_modules', '@vscode', 'ripgrep-darwin-arm64', 'bin'),
+          { recursive: true }
+        )
         await fs.writeFile(path.join(appRoot, 'Contents', 'Info.plist'), '<plist/>', 'utf8')
         await fs.writeFile(path.join(appRoot, 'Contents', 'Resources', 'app.asar'), 'asar', 'utf8')
+        const rgFixture = path.join(
+          appRoot,
+          'Contents',
+          'Resources',
+          'app.asar.unpacked',
+          'node_modules',
+          '@vscode',
+          'ripgrep-darwin-arm64',
+          'bin',
+          'rg'
+        )
+        await fs.writeFile(rgFixture, '#!/bin/sh\n', 'utf8')
+        await fs.chmod(rgFixture, 0o755)
         await fs.writeFile(
           path.join(appRoot, 'Contents', 'Resources', 'static', 'locales', 'en.min.json'),
           '{}',
@@ -1183,7 +1276,7 @@ describe('BL-045 macOS in-app updater core', () => {
 })
 
 function createStoredZip(
-  entries: Array<{ name: string; data?: Buffer; isDir?: boolean; isSymlink?: boolean }>
+  entries: Array<{ name: string; data?: Buffer; isDir?: boolean; isSymlink?: boolean; mode?: number }>
 ): Buffer {
   const localParts: Buffer[] = []
   const centralParts: Buffer[] = []
@@ -1194,7 +1287,7 @@ function createStoredZip(
     const nameBuf = Buffer.from(entry.name, 'utf8')
     const data = isDir ? Buffer.alloc(0) : (entry.data ?? Buffer.alloc(0))
     const crc = isDir ? 0 : crc32(data)
-    const mode = entry.isSymlink ? 0o120777 : isDir ? 0o040755 : 0o100644
+    const mode = entry.mode ?? (entry.isSymlink ? 0o120777 : isDir ? 0o040755 : 0o100644)
     const externalAttrs = mode << 16
 
     const localHeader = Buffer.alloc(30)

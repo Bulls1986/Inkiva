@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -114,6 +114,10 @@ const createSampleAppBundle = async(rootDir: string, version: string): Promise<s
   await mkdir(path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', 'ced', 'build', 'Release'), {
     recursive: true
   })
+  await mkdir(
+    path.join(contents, 'Resources', 'app.asar.unpacked', 'node_modules', '@vscode', 'ripgrep-darwin-arm64', 'bin'),
+    { recursive: true }
+  )
   await mkdir(path.join(contents, 'Resources', 'static', 'locales'), { recursive: true })
   await mkdir(path.join(contents, 'Resources', 'icons'), { recursive: true })
   await mkdir(path.join(contents, '_CodeSignature'), { recursive: true })
@@ -157,13 +161,25 @@ const createSampleAppBundle = async(rootDir: string, version: string): Promise<s
     'native-ced-addon',
     'utf8'
   )
+  const rgPath = path.join(
+    contents,
+    'Resources',
+    'app.asar.unpacked',
+    'node_modules',
+    '@vscode',
+    'ripgrep-darwin-arm64',
+    'bin',
+    'rg'
+  )
+  await writeFile(rgPath, '#!/bin/sh\necho rg\n', 'utf8')
+  await chmod(rgPath, 0o755)
   await writeFile(path.join(contents, 'Resources', 'static', 'locales', 'en.min.json'), '{"ok":true}', 'utf8')
   await writeFile(path.join(contents, 'Resources', 'icons', 'md.ico'), 'ico-bytes', 'utf8')
 
   return appPath
 }
 
-test('buildMacDeltaArtifact generates manifest and app-layer-only delta.zip without Frameworks or unpacked natives', async() => {
+test('buildMacDeltaArtifact generates schemaVersion 2 manifest and delta.zip with app.asar.unpacked and without Frameworks', async() => {
   const rootDir = await mkdtemp(path.join(tmpdir(), 'inkiva-delta-builder-'))
   try {
     const fixtureRoot = path.join(rootDir, 'fixture')
@@ -211,7 +227,7 @@ test('buildMacDeltaArtifact generates manifest and app-layer-only delta.zip with
     const deltaZipBytes = await readFile(result.deltaZipPath)
     const entryNames = listZipEntryNames(deltaZipBytes)
 
-    assert.equal(manifest.schemaVersion, 1)
+    assert.equal(manifest.schemaVersion, 2)
     assert.equal(manifest.version, '0.15.0')
     assert.equal(manifest.arch, 'arm64')
     assert.equal(manifest.electronVersion, '45.6.1')
@@ -221,17 +237,31 @@ test('buildMacDeltaArtifact generates manifest and app-layer-only delta.zip with
 
     const expectedFingerprint = await computeAppBaseFingerprint(appPath)
     assert.deepEqual(manifest.baseFingerprint, expectedFingerprint)
+    assert.deepEqual(Object.keys(manifest.baseFingerprint).sort(), [
+      'executableSha256',
+      'frameworkSha256'
+    ])
 
     assert.ok(manifest.replaceDirs.includes('Contents/Resources/static'))
+    assert.ok(manifest.replaceDirs.includes('Contents/Resources/app.asar.unpacked'))
     assert.ok(entryNames.includes('Inkiva.app/Contents/Info.plist'))
     assert.ok(entryNames.includes('Inkiva.app/Contents/Resources/app.asar'))
+    assert.ok(
+      entryNames.includes(
+        'Inkiva.app/Contents/Resources/app.asar.unpacked/node_modules/ced/build/Release/ced.node'
+      )
+    )
+    assert.ok(
+      entryNames.includes(
+        'Inkiva.app/Contents/Resources/app.asar.unpacked/node_modules/@vscode/ripgrep-darwin-arm64/bin/rg'
+      )
+    )
     assert.ok(entryNames.includes('Inkiva.app/Contents/Resources/static/locales/en.min.json'))
     assert.ok(entryNames.includes('Inkiva.app/Contents/Resources/icons/md.ico'))
 
     for (const forbidden of [
       'Contents/Frameworks/',
       'Contents/MacOS/',
-      'Contents/Resources/app.asar.unpacked/',
       'Contents/_CodeSignature/'
     ]) {
       assert.equal(
@@ -246,6 +276,8 @@ test('buildMacDeltaArtifact generates manifest and app-layer-only delta.zip with
       [
         'Contents/Info.plist',
         'Contents/Resources/app.asar',
+        'Contents/Resources/app.asar.unpacked/node_modules/@vscode/ripgrep-darwin-arm64/bin/rg',
+        'Contents/Resources/app.asar.unpacked/node_modules/ced/build/Release/ced.node',
         'Contents/Resources/icons/md.ico',
         'Contents/Resources/static/locales/en.min.json'
       ]
@@ -259,14 +291,19 @@ test('buildMacDeltaArtifact generates manifest and app-layer-only delta.zip with
   }
 })
 
-test('computeAppBaseFingerprint detects changes in app.asar.unpacked native addons and symlinks', async() => {
+test('baseFingerprint remains identical across independent builds when app.asar.unpacked .node bytes differ', async() => {
   const rootDir = await mkdtemp(path.join(tmpdir(), 'inkiva-delta-fp-'))
   try {
-    const appPath = await createSampleAppBundle(rootDir, '0.15.0')
-    const fp1 = await computeAppBaseFingerprint(appPath)
+    const buildA = path.join(rootDir, 'build-a')
+    const buildB = path.join(rootDir, 'build-b')
+    const distA = path.join(rootDir, 'dist-a')
+    const distB = path.join(rootDir, 'dist-b')
+    await Promise.all([buildA, buildB, distA, distB].map((dir) => mkdir(dir, { recursive: true })))
 
-    const cedPath = path.join(
-      appPath,
+    const appA = await createSampleAppBundle(buildA, '0.15.1')
+    const appB = await createSampleAppBundle(buildB, '0.15.2')
+    const cedPathB = path.join(
+      appB,
       'Contents',
       'Resources',
       'app.asar.unpacked',
@@ -276,16 +313,36 @@ test('computeAppBaseFingerprint detects changes in app.asar.unpacked native addo
       'Release',
       'ced.node'
     )
-    await writeFile(cedPath, 'native-ced-addon-v2', 'utf8')
-    const fp2 = await computeAppBaseFingerprint(appPath)
-    assert.notEqual(fp2.unpackedManifestSha256, fp1.unpackedManifestSha256)
-    assert.equal(fp2.executableSha256, fp1.executableSha256)
-    assert.equal(fp2.frameworkSha256, fp1.frameworkSha256)
+    await writeFile(cedPathB, 'recompiled-macho-ced-addon-different-bytes', 'utf8')
+    await writeFile(path.join(distA, 'inkiva-mac-arm64-0.15.1.zip'), 'placeholder-a', 'utf8')
+    await writeFile(path.join(distB, 'inkiva-mac-arm64-0.15.2.zip'), 'placeholder-b', 'utf8')
 
-    // Also verifies symlink inside app.asar.unpacked does not fail or escape
-    await symlink('ced.node', path.join(path.dirname(cedPath), 'ced-link.node'))
-    const fp3 = await computeAppBaseFingerprint(appPath)
-    assert.notEqual(fp3.unpackedManifestSha256, fp2.unpackedManifestSha256)
+    const makeBuilderOpts = (distDir: string, version: string, srcApp: string) => ({
+      distDir,
+      arch: 'arm64' as const,
+      version,
+      electronVersion: '45.6.1',
+      extractZip: async(_zipPath: string, targetDir: string) => {
+        const { cp } = await import('node:fs/promises')
+        await cp(srcApp, path.join(targetDir, 'Inkiva.app'), { recursive: true })
+      },
+      createZip: async(_sourceAppPath: string, outZipPath: string) => {
+        await writeFile(outZipPath, createStoredZip([{ name: 'Inkiva.app/Contents/Info.plist', data: Buffer.from('ok') }]))
+      }
+    })
+
+    const resA = await buildMacDeltaArtifact(makeBuilderOpts(distA, '0.15.1', appA))
+    const resB = await buildMacDeltaArtifact(makeBuilderOpts(distB, '0.15.2', appB))
+
+    assert.deepEqual(resA.manifest.baseFingerprint, resB.manifest.baseFingerprint)
+    assert.deepEqual(Object.keys(resA.manifest.baseFingerprint).sort(), [
+      'executableSha256',
+      'frameworkSha256'
+    ])
+    assert.notEqual(
+      resA.manifest.files.find((f) => f.path.endsWith('ced.node'))?.sha256,
+      resB.manifest.files.find((f) => f.path.endsWith('ced.node'))?.sha256
+    )
   } finally {
     await rm(rootDir, { recursive: true, force: true })
   }
@@ -318,9 +375,31 @@ if (process.platform === 'darwin') {
       const manifestPath = path.join(distDir, 'inkiva-mac-x64-0.15.0-delta.json')
       const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as MacDeltaManifest
       const deltaZipBytes = await readFile(deltaZipPath)
+      assert.equal(manifest.schemaVersion, 2)
       assert.equal(manifest.arch, 'x64')
       assert.equal(manifest.payload.sha256, sha256(deltaZipBytes))
       assert.equal(manifest.electronVersion, '45.6.1')
+      assert.ok(manifest.replaceDirs.includes('Contents/Resources/app.asar.unpacked'))
+
+      const extractDir = path.join(rootDir, 'extracted-delta')
+      await mkdir(extractDir, { recursive: true })
+      const unpack = spawnSync('ditto', ['-xk', deltaZipPath, extractDir], { encoding: 'utf8' })
+      assert.equal(unpack.status, 0, unpack.stderr)
+      const unpackedRgStat = await stat(
+        path.join(
+          extractDir,
+          'Inkiva.app',
+          'Contents',
+          'Resources',
+          'app.asar.unpacked',
+          'node_modules',
+          '@vscode',
+          'ripgrep-darwin-arm64',
+          'bin',
+          'rg'
+        )
+      )
+      assert.equal(unpackedRgStat.mode & 0o777, 0o755)
     } finally {
       await rm(rootDir, { recursive: true, force: true })
     }

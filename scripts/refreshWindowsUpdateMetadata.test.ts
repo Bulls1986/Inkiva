@@ -81,24 +81,27 @@ test('rebuilds blockmap and refreshes latest.yml after signing so verifyUpdateAr
     const macArmDeltaZip = Buffer.from('mac-arm-delta-zip')
     const makeDeltaManifest = (arch: 'x64' | 'arm64', payload: Buffer) =>
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         version,
         arch,
         electronVersion: '45.6.1',
         baseFingerprint: {
           executableSha256: 'a'.repeat(64),
-          frameworkSha256: 'b'.repeat(64),
-          unpackedManifestSha256: 'c'.repeat(64)
+          frameworkSha256: 'b'.repeat(64)
         },
         payload: {
           file: `inkiva-mac-${arch}-${version}-delta.zip`,
           sha256: sha256(payload),
           size: payload.length
         },
-        replaceDirs: ['Contents/Resources/static'],
+        replaceDirs: ['Contents/Resources/static', 'Contents/Resources/app.asar.unpacked'],
         files: [
           { path: 'Contents/Info.plist', sha256: 'd'.repeat(64) },
-          { path: 'Contents/Resources/app.asar', sha256: 'e'.repeat(64) }
+          { path: 'Contents/Resources/app.asar', sha256: 'e'.repeat(64) },
+          {
+            path: 'Contents/Resources/app.asar.unpacked/node_modules/ced/ced.node',
+            sha256: 'c'.repeat(64)
+          }
         ]
       })
 
