@@ -1515,6 +1515,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _lastMeasuredBoxByEl = new WeakMap<object, { width: number; height: number }>()
   private _lastObservedContentWidth = 0
   private _lastViewportAnchorIndex = -1
+  private _cachedContainerPaddingTop: number | null = null
   private _measuringHeights = false
   private _deferColdOpenGeometry = false
   private _pendingGeometryRaf: unknown = null
@@ -1710,6 +1711,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     spellcheckEnabled?: boolean
     readOnly?: boolean
   }): void {
+    this._cachedContainerPaddingTop = null
     if (typeof options.readOnly === 'boolean') {
       this._readOnly = options.readOnly
     }
@@ -1765,6 +1767,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   mount(container: DomElementLike, initialMarkdown: string, options?: EditorViewOptions): void {
     this._container = container
+    this._cachedContainerPaddingTop = null
     this._factory = options?.factory ?? null
     this._lastVirtualWindowAttr = null
     this._lastVirtualDetailAttr = null
@@ -5254,6 +5257,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._observedBlockEls.clear()
     this._lastObservedContentWidth = 0
     this._lastViewportAnchorIndex = -1
+    this._cachedContainerPaddingTop = null
     this.clearResizeAnchorGuard()
     if (this._selectionChangeTarget && this._selectionChangeHandler) {
       this._selectionChangeTarget.removeEventListener('selectionchange', this._selectionChangeHandler)
@@ -6160,15 +6164,24 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private getContainerPaddingTop(): number {
     const container = this._container
     if (!container) return 0
-    if (typeof Element !== 'undefined' && !(container instanceof Element)) return 0
+    if (this._cachedContainerPaddingTop !== null) {
+      return this._cachedContainerPaddingTop
+    }
+    if (typeof Element !== 'undefined' && !(container instanceof Element)) {
+      this._cachedContainerPaddingTop = 0
+      return 0
+    }
     const g = globalThis as {
       getComputedStyle?: (el: unknown) => { paddingTop?: string }
     }
     if (typeof g.getComputedStyle !== 'function') return 0
     try {
       const parsed = Number.parseFloat(g.getComputedStyle(container).paddingTop ?? '0')
-      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+      const resolved = Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+      this._cachedContainerPaddingTop = resolved
+      return resolved
     } catch {
+      this._cachedContainerPaddingTop = 0
       return 0
     }
   }
@@ -6208,6 +6221,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const containerObserver = new ResizeObserverCtor((entries) => {
       const entry = entries[0]
       if (!entry || !this._activeTab || this._container !== container) return
+      this._cachedContainerPaddingTop = null
       const nextWidth = entry.contentRect?.width ?? 0
       if (!Number.isFinite(nextWidth) || nextWidth <= 0) return
       if (this._lastObservedContentWidth <= 0) {
