@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import os from 'node:os'
 import path from 'node:path'
 
+import { parsePerformanceGateConfig } from '../gate/contract.js'
 import {
   evaluateFastOffscreenImage,
   selectFastOffscreenImage,
@@ -324,23 +325,9 @@ test('fast media probe fails closed after an offscreen load starts or decodes', 
 })
 
 test('tabs.8 fast gates require 60 samples while keeping hard latency thresholds unchanged', () => {
-  const thresholds = JSON.parse(
-    readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8')
-  ) as {
-    levels: Record<
-      string,
-      {
-        gates: Array<{
-          id: string
-          metric: string
-          statistic: string
-          operator: string
-          limit: number
-          minSamples?: number
-        }>
-      }
-    >
-  }
+  const thresholds = parsePerformanceGateConfig(
+    JSON.parse(readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8'))
+  )
   const expectedTabsGates = [
     { id: 'fast-tabs-8-warm-switch-p95', metric: 'tabs.8.warmSwitch', statistic: 'p95', operator: 'lt', limit: 120 },
     { id: 'fast-tabs-8-cold-switch-p95', metric: 'tabs.8.coldSwitch', statistic: 'p95', operator: 'lt', limit: 120 },
@@ -349,8 +336,8 @@ test('tabs.8 fast gates require 60 samples while keeping hard latency thresholds
     { id: 'fast-tabs-8-freeze-count', metric: 'tabs.8.freeze', statistic: 'max', operator: 'eq', limit: 0 }
   ]
 
-  for (const level of ['P0', 'P1', 'P2', 'P3']) {
-    const gates = thresholds.levels[level]?.gates ?? []
+  for (const level of ['P0', 'P1', 'P2', 'P3'] as const) {
+    const gates = thresholds.levels[level].gates
     for (const expected of expectedTabsGates) {
       const actual = gates.find((gate) => gate.id === expected.id)
       assert.ok(actual, `${level} is missing gate ${expected.id}`)
@@ -474,13 +461,11 @@ const shardOnlyRawReport = (
 }
 
 test('N1: diagram.placeholder and save.50k +20% latency regressions are rejected and limits stay locked', () => {
-  const thresholds = JSON.parse(
-    readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8')
-  ) as {
-    levels: Record<string, { gates: Array<{ id: string; limit: number; minSamples?: number }> }>
-  }
-  for (const level of ['P0', 'P1', 'P2', 'P3']) {
-    const gates = thresholds.levels[level]?.gates ?? []
+  const thresholds = parsePerformanceGateConfig(
+    JSON.parse(readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8'))
+  )
+  for (const level of ['P0', 'P1', 'P2', 'P3'] as const) {
+    const gates = thresholds.levels[level].gates
     assert.equal(gates.find((g) => g.id === 'fast-diagram-placeholder-p95')?.limit, 50)
     const saveGate = gates.find((g) => g.id === 'fast-save-50k-p95')
     assert.equal(saveGate?.limit, 100)
@@ -759,5 +744,17 @@ test('N6: single-shard retry allows continuous-only retry once, preserves proven
     )
   } finally {
     rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('thresholds-fast.json uses deduplicated sharedGates without duplicating P0-P3', () => {
+  const raw = JSON.parse(
+    readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8')
+  ) as Record<string, unknown>
+  assert.equal(Array.isArray(raw.sharedGates), true)
+  assert.equal('levels' in raw, false)
+  const parsed = parsePerformanceGateConfig(raw)
+  for (const level of ['P0', 'P1', 'P2', 'P3'] as const) {
+    assert.deepEqual(parsed.levels[level].gates, raw.sharedGates)
   }
 })

@@ -12,6 +12,7 @@ import {
 import {
   FAST_GATE_REQUIRED_GRAPHICS_BACKEND,
   FAST_GATE_SHARDS,
+  isRetryableContinuousGate,
   mergeFastGateShardReports,
   parseFastGateShard
 } from './fast-shards.js'
@@ -510,4 +511,54 @@ process.exit(1)
     'attempt-1 files must not be backed up directly inside REPORT_DIR'
   )
   assert.match(script, /ATTEMPT1_BACKUP_DIR="\$\{RUNNER_TEMP:-\/tmp\}\/[^"]+"/)
+})
+
+test('isRetryableContinuousGate never retries observe enforcement gates', () => {
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'save-p95',
+      metric: 'save.50k',
+      unit: 'ms',
+      statistic: 'p95',
+      operator: 'lt',
+      limit: 100
+    }),
+    true
+  )
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'save-p95-hard',
+      metric: 'save.50k',
+      unit: 'ms',
+      statistic: 'p95',
+      operator: 'lt',
+      limit: 100,
+      enforcement: 'hard'
+    }),
+    true
+  )
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'save-p95-observe',
+      metric: 'save.50k',
+      unit: 'ms',
+      statistic: 'p95',
+      operator: 'lt',
+      limit: 100,
+      enforcement: 'observe'
+    }),
+    false
+  )
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'scroll-fps-observe',
+      metric: 'document.50k.scrollFps',
+      unit: 'count',
+      statistic: 'p10',
+      operator: 'gte',
+      limit: 55,
+      enforcement: 'observe'
+    }),
+    false
+  )
 })

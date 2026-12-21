@@ -51,6 +51,7 @@ export const FAST_GATE_SHARD_METRICS: Record<FastGateShard, readonly string[]> =
  * structural failures never retry.
  */
 export const isRetryableContinuousGate = (gate: GateDefinition): boolean => {
+  if (gate.enforcement === 'observe') return false
   if (gate.operator === 'eq') return false
   if (gate.metric.startsWith('stability.') || gate.metric.startsWith('memory.')) return false
   return gate.unit === 'ms' || gate.metric === 'document.50k.scrollFps'
