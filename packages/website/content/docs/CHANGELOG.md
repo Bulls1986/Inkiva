@@ -1,6 +1,6 @@
-## [Unreleased] — Inkivaya Sole Editor Kernel, Muya Retirement & macOS Delta v2
+## [0.16.0] - 2026-12-21
 
-Pending release (merged to `develop` through `ce343e8d`, 2026-12-21).
+Inkivaya Sole Editor Kernel, Muya Retirement & macOS Delta v2 — Release candidate prepared 2026-12-21 (merged to `develop` through `97374313`; tag not yet published).
 
 ### English
 
@@ -28,13 +28,25 @@ Pending release (merged to `develop` through `ce343e8d`, 2026-12-21).
   - Upgraded `MacDeltaManifest` `schemaVersion` from `1` to `2` in `packages/desktop/src/main/update/MacDeltaUpdater.ts`, `scripts/buildMacDeltaArtifact.ts`, and `scripts/verifyUpdateArtifacts.ts`.
   - Added `Contents/Resources/app.asar.unpacked` to `ALLOWED_REPLACE_DIRS` / `ALLOWED_ZIP_DIRS` and removed the non-deterministic `unpackedManifestSha256` from `MacDeltaBaseFingerprint` (retaining `executableSha256` and `frameworkSha256`), fixing cross-build fallback to full packages.
   - **Upgrade path note**: Upgrading from `v0.15.1` to the next release still downloads one final full package. Subsequent updates on the same Electron base reliably use delta packages.
+- **Stale `hidden` and collapse markers on recycled virtualized DOM slots (`PR #559`, `97374313`)**:
+  - Cleared lingering `hidden` attributes when recycling pooled DOM slots in `packages/inkivaya/src/view/domPool.ts`.
+  - Added `clearStaleCollapsedMarkersFromRecords` in `packages/desktop/src/renderer/src/editor/InkivayaHostAdapter.ts` to clear stale `hidden` attributes, collapse markers, and non-blank `display: none` styles on newly added nodes observed by `MutationObserver` when no headings are collapsed.
 
 **Performance**
 
-- **Cold-open, typing, tab-switch, and virtual-scroll optimizations (`PR #543`–`#545`, `#551`, `#552`)**:
+- **Cold-open, typing, tab-switch, and virtual-scroll optimizations (`PR #543`–`#545`, `#551`, `#552`, `#559`)**:
   - Optimized cold-open geometry, scroll anchors, table row patching, IME selection, measured virtual block heights, and host typing hot paths (`PR #543`–`#545`).
   - Batched image geometry reads and filtered image/diagram `MutationObserver` callbacks (`PR #551`).
   - Eliminated redundant cold-switch collapse sync, layout reads, and container table scans during virtual scroll (`PR #552`).
+  - Eliminated the G1 typing-latency regression by refactoring `syncTableOverflowFit` into batched read/write phases with `requestAnimationFrame` coalescing (`scheduleTableOverflowFit`, skipping redundant `content-change` calls when `tableObserver` is active) in `packages/desktop/src/renderer/src/editor/inkivayaTableTools.ts`, and caching `getComputedStyle(container).paddingTop` in `_cachedContainerPaddingTop` (invalidated on mount, option updates, unmount, and container resize) in `packages/inkivaya/src/view/editorView.ts` (`PR #559`, `97374313`).
+
+**Changed & CI Gates**
+
+- **Post-M4 wrap-up test, fixture, and documentation gates (`PR #554`–`#557`)**:
+  - **PR #555 (`914812d9`)**: Added `scripts/buildMacDeltaArtifact.test.ts` to `pnpm test:release` and isolated benchmark `crashDumps`.
+  - **PR #554 (`14c2ea16`)**: Decoupled `packages/inkivaya/test/spec/commonmark-gfm.spec.ts` from `packages/muya` with non-zero exact-count assertions (`652` CommonMark / `672` GFM examples) and explicit missing-fixture failures.
+  - **PR #556 (`6343c88f`)**: Updated end-user and developer docs for the sole `@inkiva/inkivaya` kernel transition and macOS delta v2 upgrade path.
+  - **PR #557 (`fa43d5ec`)**: Wired `packages/inkivaya` unit tests, boundary checks, and typecheck gates into `.github/workflows/test.yml`.
 
 **Honest Scope & Verification Caveats**
 
@@ -68,13 +80,25 @@ Pending release (merged to `develop` through `ce343e8d`, 2026-12-21).
   - 在 `packages/desktop/src/main/update/MacDeltaUpdater.ts`、`scripts/buildMacDeltaArtifact.ts` 与 `scripts/verifyUpdateArtifacts.ts` 中将 `MacDeltaManifest` 的 `schemaVersion` 由 `1` 升级为 `2`。
   - 将 `Contents/Resources/app.asar.unpacked` 纳入 `ALLOWED_REPLACE_DIRS` / `ALLOWED_ZIP_DIRS` 增量替换范围，并移除 `MacDeltaBaseFingerprint` 中不稳定的原生模块指纹 `unpackedManifestSha256`（仅保留 `executableSha256` 与 `frameworkSha256`），解决跨构建回退全量包的问题。
   - **升级路径说明**：`v0.15.1` 升级至下一版仍需走最后一次全量包；之后在相同 Electron 底座上的常规更新将稳定走增量包。
+- **虚拟化 DOM 池复用残留 `hidden` 与折叠标记（`PR #559`，`97374313`）**：
+  - 在 `packages/inkivaya/src/view/domPool.ts` 回收池化 DOM 槽位时清理残留的 `hidden` 属性。
+  - 在 `packages/desktop/src/renderer/src/editor/InkivayaHostAdapter.ts` 新增 `clearStaleCollapsedMarkersFromRecords`，在无折叠标题状态下清理 `MutationObserver` 捕获的新增节点上的残留 `hidden`、折叠标记及非 `blank` 块的 `display: none` 样式。
 
 **性能**
 
-- **冷启动、击键、切标签与虚拟滚动优化（`PR #543`–`#545`、`#551`、`#552`）**：
+- **冷启动、击键、切标签与虚拟滚动优化（`PR #543`–`#545`、`#551`、`#552`、`#559`）**：
   - 优化冷打开几何计算、滚动锚点、表格行增量 patch、IME 选区、虚拟块实测高度同步与宿主击键热路径（`PR #543`–`#545`）。
   - 合并图片几何读取并过滤图片/图表 `MutationObserver` 回调（`PR #551`）。
   - 消除冷切标签时的冗余折叠同步、布局读取与虚拟滚动期间的容器表格扫描（`PR #552`）。
+  - 消除内容变更触发表格列宽全量重排与容器 `paddingTop` 重复布局读取导致的 G1 输入延迟回归：在 `packages/desktop/src/renderer/src/editor/inkivayaTableTools.ts` 将 `syncTableOverflowFit` 改为四阶段读写批处理并经 `requestAnimationFrame` 合并调度（`scheduleTableOverflowFit`，在 `tableObserver` 已启用时跳过冗余 `content-change` 触发），并在 `packages/inkivaya/src/view/editorView.ts` 以 `_cachedContainerPaddingTop` 缓存 `getComputedStyle(container).paddingTop`（在挂载、配置变更、卸载及容器尺寸变化时失效）（`PR #559`，`97374313`）。
+
+**变更与 CI 门禁**
+
+- **M4 收尾测试、夹具与文档门禁补齐（`PR #554`–`#557`）**：
+  - **PR #555（`914812d9`）**：将 `scripts/buildMacDeltaArtifact.test.ts` 纳入 `pnpm test:release`，并隔离基准测试 `crashDumps` 目录。
+  - **PR #554（`14c2ea16`）**：将 `packages/inkivaya/test/spec/commonmark-gfm.spec.ts` 与 `packages/muya` 解耦，补齐非零精确样例数断言（`652` 条 CommonMark / `672` 条 GFM）与缺夹具显式报错。
+  - **PR #556（`6343c88f`）**：更新用户与开发者文档，对齐 `@inkiva/inkivaya` 唯一内核切换与 macOS 增量更新 v2 升级路径说明。
+  - **PR #557（`fa43d5ec`）**：将 `packages/inkivaya` 单测、边界校验与类型检查门禁接入 `.github/workflows/test.yml`。
 
 **说明与边界**
 
