@@ -169,3 +169,55 @@ test('desktop E2E and perf suites contain zero executable path references to ret
     }
   }
 })
+
+test('root package.json defines test:inkivaya and .github/workflows/test.yml gates inkivaya unit tests, boundary check, and typecheck', () => {
+  const rootPkg = readJson('package.json')
+  const inkivayaTestScript = rootPkg.scripts?.['test:inkivaya']
+  assert.equal(typeof inkivayaTestScript, 'string', 'root package.json must define scripts["test:inkivaya"]')
+  assert.match(
+    inkivayaTestScript,
+    /vitest\s+run/,
+    'scripts["test:inkivaya"] must invoke vitest run using existing workspace tooling'
+  )
+  assert.match(
+    inkivayaTestScript,
+    /\binkivaya\b/,
+    'scripts["test:inkivaya"] must target packages/inkivaya tests'
+  )
+  assert.doesNotMatch(
+    inkivayaTestScript,
+    /--filter\s+@inkiva\/inkivaya/,
+    'scripts["test:inkivaya"] must not rely on @inkiva/inkivaya owning vitest'
+  )
+  assert.match(
+    inkivayaTestScript,
+    /--no-file-parallelism\b/,
+    'scripts["test:inkivaya"] must disable file parallelism to avoid shared CI CPU contention'
+  )
+  assert.match(
+    inkivayaTestScript,
+    /--no-isolate\b/,
+    'scripts["test:inkivaya"] must disable per-file worker isolation to avoid spawning 40+ workers'
+  )
+
+  const testWorkflowActive = readFileSync(join(rootDir, '.github/workflows/test.yml'), 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n')
+
+  assert.match(
+    testWorkflowActive,
+    /^\s*run:\s*pnpm\s+(?:run\s+)?test:inkivaya\s*$/m,
+    '.github/workflows/test.yml must run pnpm run test:inkivaya'
+  )
+  assert.match(
+    testWorkflowActive,
+    /^\s*run:\s*pnpm\s+(?:run\s+)?test:arch:inkivaya\s*$/m,
+    '.github/workflows/test.yml must run pnpm run test:arch:inkivaya'
+  )
+  assert.match(
+    testWorkflowActive,
+    /^\s*run:\s*(?:pnpm\s+exec\s+)?tsc\s+-p\s+packages\/inkivaya\/tsconfig\.json\s+--noEmit\s*$/m,
+    '.github/workflows/test.yml must typecheck packages/inkivaya/tsconfig.json'
+  )
+})

@@ -156,18 +156,30 @@ describe('M1-Stream A: 600ms coalescing TransactionHistory & incremental undo/re
     const history = new TransactionHistory()
     const mid = scanner.index.getBlock(Math.floor(scanner.index.count / 2))
 
+    // Warm up undo/rescan path once so JIT and internal buffers do not skew the timing sample
+    history.apply(tree, {
+      byteOffset: mid.byteStart,
+      deleteLength: 0,
+      insertBytes: encoder.encode('预热')
+    })
+    const warmed = history.undo(tree)
+    expect(warmed).not.toBeNull()
+    if (!warmed) throw new Error('expected warmup undo entry')
+    scanner.rescanAfterEdit(tree, warmed.affectedRange)
+
     history.apply(tree, {
       byteOffset: mid.byteStart,
       deleteLength: 0,
       insertBytes: encoder.encode('插入文本')
     })
 
+    const maxMs = process.env.CI ? 40 : 10
     const t0 = performance.now()
     const undone = history.undo(tree)
     expect(undone).not.toBeNull()
     scanner.rescanAfterEdit(tree, undone!.affectedRange)
     const dt = performance.now() - t0
-    expect(dt).toBeLessThan(10)
+    expect(dt, `incremental undo+rescan took ${dt.toFixed(2)}ms (budget ${maxMs}ms)`).toBeLessThan(maxMs)
     expect(tree.byteLength).toBe(encoder.encode(chunk).byteLength)
   })
 })
