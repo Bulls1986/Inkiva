@@ -35,7 +35,8 @@ import {
   compareSemver,
   evaluateWhatsNewState,
   markWhatsNewSeen,
-  WHATS_NEW_ENGINE_HIGHLIGHTS
+  WHATS_NEW_ENGINE_HIGHLIGHTS,
+  WHATS_NEW_RELEASE_HIGHLIGHTS
 } from '@shared/onboardingDiscovery/whatsNewState'
 import {
   createOnboardingDiscoveryPlugin,
@@ -211,6 +212,23 @@ describe('Wave 10E BL-132 Onboarding & Discovery Core', () => {
     expect(compareSemver('0.14.0', '0.15.0')).toBe(-1)
     expect(compareSemver('0.15.0', '0.15.0')).toBe(0)
     expect(WHATS_NEW_ENGINE_HIGHLIGHTS).toHaveLength(5)
+    expect(WHATS_NEW_RELEASE_HIGHLIGHTS).toHaveLength(4)
+    for (const item of WHATS_NEW_RELEASE_HIGHLIGHTS) {
+      expect(item.titleZh.length).toBeGreaterThan(0)
+      expect(item.titleEn.length).toBeGreaterThan(0)
+      expect(item.summaryZh.length).toBeGreaterThan(0)
+      expect(item.summaryEn.length).toBeGreaterThan(0)
+    }
+
+    const whatsNewModal = fs.readFileSync(
+      path.resolve(__dirname, '../../../src/renderer/src/components/onboarding/WhatsNewModal.vue'),
+      'utf8'
+    )
+    expect(whatsNewModal).toContain("'0.16.1'")
+    expect(whatsNewModal).toContain('WHATS_NEW_RELEASE_HIGHLIGHTS')
+    expect(whatsNewModal.indexOf('WHATS_NEW_RELEASE_HIGHLIGHTS')).toBeLessThan(
+      whatsNewModal.indexOf('WHATS_NEW_ENGINE_HIGHLIGHTS')
+    )
 
     const upgrade = evaluateWhatsNewState({
       currentVersion: '0.15.0',

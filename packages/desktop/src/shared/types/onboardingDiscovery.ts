@@ -110,6 +110,14 @@ export interface ShortcutCheatsheetColumn {
   items: ShortcutCheatsheetItem[]
 }
 
+export interface WhatsNewReleaseHighlight {
+  id: string
+  titleZh: string
+  titleEn: string
+  summaryZh: string
+  summaryEn: string
+}
+
 export interface WhatsNewEngineHighlight {
   engine: FusionEngineNumber
   titleZh: string
