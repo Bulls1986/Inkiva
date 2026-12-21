@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
+import { SYSTEM_A_HERO_PROOFS } from '@/lib/benchmarks'
 import { DOWNLOAD, DOWNLOAD_TARGETS } from '@/lib/downloads'
 import { EXT_LINK } from '@/lib/links'
 import { INKIVA_VERSION_LABEL } from '@/lib/version'
 import PageEffects from './PageEffects'
+import PerformanceSection from './PerformanceSection'
 import QuietNavBar, { QuietBrand } from './QuietNavBar'
 import {
   CheckIcon,
@@ -26,6 +28,7 @@ type Copy = {
   language: string
   languageAria: string
   nav: {
+    benchmarks: string
     features: string
     appearances: string
     markdown: string
@@ -90,6 +93,7 @@ const COPY: Record<Locale, Copy> = {
     language: '中文',
     languageAria: 'Switch to Simplified Chinese',
     nav: {
+      benchmarks: 'Benchmarks',
       features: 'Features',
       appearances: 'Appearances',
       markdown: 'Markdown',
@@ -182,6 +186,7 @@ const COPY: Record<Locale, Copy> = {
     language: 'English',
     languageAria: '切换到 English',
     nav: {
+      benchmarks: '性能实测',
       features: '功能',
       appearances: '外观',
       markdown: 'Markdown',
@@ -582,6 +587,20 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
               </Link>
             </div>
             <p className="quiet-hero-note">{copy.heroNote}</p>
+            <div
+              className="hero-proof-strip"
+              aria-label={isChinese ? '核心性能实测亮点' : 'Core performance highlights'}
+            >
+              {SYSTEM_A_HERO_PROOFS.map((proof) => (
+                <a key={proof.id} className="hero-proof-item" href="#performance">
+                  <div className="hero-proof-val">
+                    {proof.value}{' '}
+                    <b>{isChinese && proof.id === 'proof-drift' ? '处漂移' : proof.badge}</b>
+                  </div>
+                  <div className="hero-proof-lbl">{proof.label[locale]}</div>
+                </a>
+              ))}
+            </div>
           </div>
           <div className="quiet-editor-wrap quiet-reveal quiet-reveal--delay reveal d2">
             <QuietEditor copy={copy} />
@@ -589,6 +608,8 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
         </div>
         <div className="quiet-stamp">{copy.quietStamp}</div>
       </header>
+
+      <PerformanceSection locale={locale} surface="ink" showBenchmarksLink />
 
       <section className="quiet-intro quiet-paper" id="features">
         <div className="quiet-wrap quiet-intro-inner">
@@ -738,6 +759,7 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
           <div className="quiet-footer-links">
             <div>
               <strong>{copy.footerProduct}</strong>
+              <a href="#performance">{copy.nav.benchmarks}</a>
               <a href="#features">{copy.nav.features}</a>
               <a href="#appearances">{copy.nav.appearances}</a>
               <a href="#markdown">Markdown</a>
@@ -745,6 +767,9 @@ export default function QuietHomePage({ locale = 'en' }: { locale?: Locale }) {
             </div>
             <div>
               <strong>{copy.footerResources}</strong>
+              <Link href={isChinese ? '/zh-CN/benchmarks/' : '/benchmarks/'}>
+                {isChinese ? '性能基准' : 'Benchmarks'}
+              </Link>
               <Link href={isChinese ? '/docs/zh-CN/introduction/' : '/docs/'}>{copy.docs}</Link>
               <Link href={isChinese ? '/zh-CN/compare/typora/' : '/compare/typora/'}>
                 {isChinese ? '对比 Typora' : 'Compare with Typora'}

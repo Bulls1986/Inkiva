@@ -21,6 +21,21 @@
   <a href="https://github.com/Bulls1986/Inkiva"><img src="https://img.shields.io/badge/source-GitHub-181717.svg" alt="GitHub 仓库"></a>
 </p>
 
+## Inkivaya 自研引擎核心性能
+
+以下为 macOS Apple M5 Pro（`Electron 45.6.1`，500K / 1M 富中文固定夹具，`pr559-verify/run1` & `run2`：**21/21 PASS**）相对 Inkiva 旧核 Muya（`2026-12-20` 同口径基线）的实测对比（不混入未实测的外部竞品跑分）：
+
+| 实测指标 | Inkivaya（`v0.16.0`） | 旧核 Muya | 提升幅度 |
+| :--- | ---: | ---: | :--- |
+| 8-Tab 冷切（`500K/1M p95`） | **6.9 ms** | 255.8 ms | **37.07×** |
+| 冷开至可编辑（`500K/1M p95`） | **16.1 ms**（R2：15.1 ms） | 261.1 ms | **16.22×–17.29×** |
+| 富中文打字延迟（`p95 / p99`） | **0.2 ms / 0.9 ms** | 0.8 ms / 2.3 ms | **p95 4×** |
+| 保存主线程耗时（`p95`） | **0.1 ms** | 1.5 ms | **15×** |
+| 未编辑段落字节漂移 | **0 处** | 1,740 处 | **零漂移** |
+| 冷 Tab 驻留内存 | **0.511 MB** | 3.541 MB | **省 6.93×** |
+
+补充 M4 历史记录与更新：CommonMark 0.31.2 **99.23%**、GFM 0.29 **96.43%**、5.24 MB 超大文档 E2E 提速 **1.72×**、30 分钟长稳 **0 崩溃**，以及自 `v0.16.0` 起 macOS 增量更新 v2 省流 **~92%**。远端 Linux SwiftShader CI 硬门禁：**24/24 PASS**。完整双体系全表与口径见 [inkiva.net/zh-CN/benchmarks/](https://www.inkiva.net/zh-CN/benchmarks/)。
+
 ## Inkiva（墨映）是什么？
 
 Inkiva（墨映）是一款桌面 Markdown 编辑器，专注于平静、流畅、以文档为中心的写作体验。你可以在编写文档的同时直接看到渲染结果；需要比较时，可以打开第二个文档窗格，而不会改变文件本身。

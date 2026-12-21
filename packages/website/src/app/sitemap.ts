@@ -25,6 +25,18 @@ export function buildSitemapEntries(lastModified = new Date()): MetadataRoute.Si
       priority: 0.9
     },
     {
+      url: absoluteUrl('/benchmarks/'),
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.8
+    },
+    {
+      url: absoluteUrl('/zh-CN/benchmarks/'),
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.8
+    },
+    {
       url: absoluteUrl('/compare/typora/'),
       lastModified,
       changeFrequency: 'monthly',

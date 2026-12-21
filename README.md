@@ -21,6 +21,21 @@
   <a href="https://github.com/Bulls1986/Inkiva"><img src="https://img.shields.io/badge/source-GitHub-181717.svg" alt="GitHub repository"></a>
 </p>
 
+## Inkivaya Engine Performance
+
+Measured on macOS Apple M5 Pro (`Electron 45.6.1`, 500K / 1M rich CJK Markdown fixtures, `pr559-verify/run1` & `run2`: **21/21 PASS**) against Inkiva's legacy Muya engine (`2026-12-20` baseline) — no third-party competitor scores are mixed in:
+
+| Benchmark | Inkivaya (`v0.16.0`) | Legacy Muya | Gain |
+| :--- | ---: | ---: | :--- |
+| 8-Tab cold switch (`500K/1M p95`) | **6.9 ms** | 255.8 ms | **37.07× faster** |
+| Cold open to editable (`500K/1M p95`) | **16.1 ms** (R2: 15.1 ms) | 261.1 ms | **16.22×–17.29× faster** |
+| Rich CJK typing (`p95 / p99`) | **0.2 ms / 0.9 ms** | 0.8 ms / 2.3 ms | **4× faster at p95** |
+| Save main thread (`p95`) | **0.1 ms** | 1.5 ms | **15× faster** |
+| Untouched-paragraph byte drift on save | **0 count** | 1,740 count | **0 drift** |
+| Cold tab resident memory | **0.511 MB** | 3.541 MB | **6.93× less RAM** |
+
+Prior M4 record & updates: CommonMark 0.31.2 **99.23%**, GFM 0.29 **96.43%**, 5.24 MB large-doc E2E **1.72× faster**, 30-min soak **0 crashes**, and macOS delta v2 updates **~92% smaller** after `v0.16.0`. Remote Linux SwiftShader CI hard gate: **24/24 PASS**. See the full bilingual tables and methodology at [inkiva.net/benchmarks](https://www.inkiva.net/benchmarks/).
+
 ## What is Inkiva?
 
 Inkiva is a desktop Markdown editor built around a calm, document-first writing experience. The rendered document stays in view while you write, so headings, emphasis, links, lists, tables and code blocks are easier to compose and review. When comparison helps, an optional second pane keeps another document close without changing the files themselves.
