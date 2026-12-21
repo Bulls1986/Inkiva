@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   PieceBTree,
   LazyBlockScanner,
@@ -13,11 +14,22 @@ import {
   patchBlockTokens,
   type DomElementLike,
   type DomFactoryLike,
-  type DomTextLike
+  type DomTextLike,
+  type ImmutableDocumentSnapshot
 } from '../src/index'
 
+export interface RawMetricSamples {
+  readonly series: Readonly<Record<string, readonly number[]>>
+}
+
+export interface MicrobenchOptions {
+  readonly silent?: boolean
+}
+
 const encoder = new TextEncoder()
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+const WARMUP_ROUNDS = 5
+const COLD_TAB_LIMIT_BYTES = 2 * 1024 * 1024
+const TABLE_COUNT = 75
 
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return 0
@@ -25,7 +37,8 @@ function percentile(sorted: number[], p: number): number {
   return sorted[idx]
 }
 
-function summarize(label: string, samples: number[], target?: string): void {
+function summarize(label: string, samples: number[], target: string | undefined, silent: boolean): void {
+  if (silent) return
   const s = [...samples].sort((a, b) => a - b)
   const p50 = percentile(s, 50)
   const p95 = percentile(s, 95)
@@ -37,28 +50,7 @@ function summarize(label: string, samples: number[], target?: string): void {
   )
 }
 
-function findLongestParagraph(text: string): { para: string; utf16Start: number } {
-  const lines = text.split('\n')
-  let best = ''
-  let bestStart = 0
-  let cursor = 0
-  for (const line of lines) {
-    if (line.length > best.length && !line.startsWith('|') && !line.startsWith('```')) {
-      best = line
-      bestStart = cursor
-    }
-    cursor += line.length + 1
-  }
-  return { para: best, utf16Start: bestStart }
-}
-
-function pickUniquePhrase(text: string, fromIndex: number, maxLen: number): string {
-  const slice = text.slice(fromIndex, fromIndex + maxLen)
-  const m = slice.match(/[\u4e00-\u9fa5A-Za-z0-9_]{6,14}/)
-  return m ? m[0] : slice.trim().slice(0, 8)
-}
-
-function loadRealFixture(filePath: string): {
+function buildDeterministicFixture(targetBytes: number): {
   bytes: Uint8Array
   text: string
   richPara: string
@@ -66,44 +58,62 @@ function loadRealFixture(filePath: string): {
   topQuery: string
   tailQuery: string
 } {
-  const raw = readFileSync(filePath)
-  const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
-  const text = decoder.decode(bytes)
-  const { para: richPara, utf16Start: richParaStart } = findLongestParagraph(text)
-  const topQuery = pickUniquePhrase(text, 64, 4096)
-  // Pick a tail phrase guaranteed to occur near the very end of the document
-  const tailSlice = text.slice(Math.max(0, text.length - 1024))
-  const tailQuery = pickUniquePhrase(tailSlice, 0, tailSlice.length)
-  return { bytes, text, richPara, richParaStart, topQuery, tailQuery }
-}
-
-function makeFallbackFixture(targetBytes: number) {
+  const header = '# Inkivaya 大文档基准\n\n'
   const unit =
     '这是一段用于极限性能压测的 **加粗重点** 与 *斜体强调* 以及 `const x = 42` 还有 [Inkiva 官网](https://www.inkiva.net) 与公式 $E=mc^2$ 的中文混排内容，含未闭合 * 与 ` 测试零回溯。'
   let richPara = ''
   while (richPara.length < 4000) richPara += unit
   richPara = richPara.slice(0, 4000)
-  const parts: string[] = ['# Inkivaya 大文档基准\n\n', richPara, '\n\n']
+
+  const parts: string[] = [header, richPara, '\n\n']
   let size = encoder.encode(parts.join('')).byteLength
-  const para = '日常 Markdown 正文段落，包含中英文混排、列表、引用与代码块示例内容用于模拟真实知识库文档。\n\n'
-  const paraBytes = encoder.encode(para).byteLength
-  while (size < targetBytes - 200) {
-    parts.push(para)
-    size += paraBytes
+
+  // Deterministic Markdown tables to mirror rich 500K/1M CJK workloads without host fixtures
+  for (let t = 0; t < TABLE_COUNT; t++) {
+    const tableBlock =
+      `### 基准表格 #${t + 1}\n\n` +
+      '| 指标 | 基线 | 目标 | 说明 |\n' +
+      '| --- | --- | --- | --- |\n' +
+      `| 延迟-${t + 1} | 48.0ms | <=1.5ms | 中文混排段落局部增量更新与零回溯扫描 |\n\n`
+    parts.push(tableBlock)
+    size += encoder.encode(tableBlock).byteLength
   }
-  parts.push('\n## 末尾检索锚点\n唯一检索关键字_INKIVAYA_NEEDLE_TARGET。\n')
+
+  let paraIndex = 0
+  const tailAnchor = '\n\n## 末尾检索锚点\n唯一检索关键字_INKIVAYA_NEEDLE_TARGET。\n'
+  const tailBytes = encoder.encode(tailAnchor).byteLength
+  while (size < targetBytes - tailBytes) {
+    const para =
+      `第 ${paraIndex + 1} 段日常 Markdown 正文，包含中英文混排、列表、引用与代码块示例内容用于模拟真实知识库文档。\n\n`
+    parts.push(para)
+    size += encoder.encode(para).byteLength
+    paraIndex++
+  }
+
+  parts.push(tailAnchor)
   const text = parts.join('')
   return {
     bytes: encoder.encode(text),
     text,
     richPara,
-    richParaStart: encoder.encode('# Inkivaya 大文档基准\n\n').byteLength,
+    richParaStart: header.length,
     topQuery: '加粗重点',
     tailQuery: 'INKIVAYA_NEEDLE_TARGET'
   }
 }
 
-function createBenchMockDom(): DomFactoryLike {
+interface MockDomStats {
+  readonly createElementCalls: number
+  readonly createTextNodeCalls: number
+}
+
+function createBenchMockDom(): {
+  factory: DomFactoryLike
+  getStats: () => MockDomStats
+} {
+  let createElementCalls = 0
+  let createTextNodeCalls = 0
+
   class T implements DomTextLike {
     data: string
     constructor(t: string) {
@@ -173,23 +183,111 @@ function createBenchMockDom(): DomFactoryLike {
     }
   }
   return {
-    createElement: (tag) => new E(tag),
-    createTextNode: (t) => new T(t)
+    factory: {
+      createElement: (tag) => {
+        createElementCalls++
+        return new E(tag)
+      },
+      createTextNode: (t) => {
+        createTextNodeCalls++
+        return new T(t)
+      }
+    },
+    getStats: () => ({ createElementCalls, createTextNodeCalls })
   }
 }
 
-function runBench(label: string, fixturePath: string, fallbackBytes: number): void {
-  const isReal = existsSync(fixturePath)
-  const { bytes, richPara, richParaStart, topQuery, tailQuery } = isReal
-    ? loadRealFixture(fixturePath)
-    : makeFallbackFixture(fallbackBytes)
+function readSnapshotBytes(snap: ImmutableDocumentSnapshot): Uint8Array {
+  const out = new Uint8Array(snap.byteLength)
+  let offset = 0
+  for (const chunk of snap.iterateChunks()) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out
+}
 
-  console.log(
-    `\n=== ${label} [${isReal ? 'REAL #213 FIXTURE' : 'SYNTHETIC'}] (${(bytes.byteLength / 1024).toFixed(1)} KB, maxPara=${richPara.length} chars) ===`
-  )
+function splitByteParagraphs(bytes: Uint8Array): Array<{ start: number; end: number; slice: Uint8Array }> {
+  const paragraphs: Array<{ start: number; end: number; slice: Uint8Array }> = []
+  let start = 0
+  let i = 0
+  while (i < bytes.length - 1) {
+    if (bytes[i] === 0x0a && bytes[i + 1] === 0x0a) {
+      paragraphs.push({ start, end: i, slice: bytes.subarray(start, i) })
+      i += 2
+      start = i
+    } else {
+      i++
+    }
+  }
+  paragraphs.push({ start, end: bytes.length, slice: bytes.subarray(start, bytes.length) })
+  return paragraphs
+}
 
-  // Warmup
-  for (let w = 0; w < 5; w++) {
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  for (let i = 0; i < a.byteLength; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function measureSaveByteDrift(bytes: Uint8Array): number {
+  const driftTree = PieceBTree.fromBytes(bytes)
+  const beforeSnap = captureSnapshot(driftTree)
+  const beforeBytes = readSnapshotBytes(beforeSnap)
+  beforeSnap.release()
+
+  const beforeParagraphs = splitByteParagraphs(beforeBytes)
+  const targetIdx = Math.min(Math.floor(beforeParagraphs.length / 2), beforeParagraphs.length - 1)
+  const target = beforeParagraphs[targetIdx]
+  // Insert ASCII marker at paragraph end (guaranteed UTF-8 boundary, preserves surrounding \n\n)
+  driftTree.insertBytes(target.end, encoder.encode(' [L0-DRIFT-CHECK]'))
+
+  const afterSnap = captureSnapshot(driftTree)
+  const afterBytes = readSnapshotBytes(afterSnap)
+  afterSnap.release()
+
+  const afterParagraphs = splitByteParagraphs(afterBytes)
+  let driftCount = Math.abs(beforeParagraphs.length - afterParagraphs.length)
+  const sharedLen = Math.min(beforeParagraphs.length, afterParagraphs.length)
+  for (let i = 0; i < sharedLen; i++) {
+    if (i === targetIdx) {
+      // Sanity check: the edited paragraph must actually reflect the edit
+      if (bytesEqual(beforeParagraphs[i].slice, afterParagraphs[i].slice)) {
+        driftCount += 1
+      }
+      continue
+    }
+    if (!bytesEqual(beforeParagraphs[i].slice, afterParagraphs[i].slice)) {
+      driftCount += 1
+    }
+  }
+  return driftCount
+}
+
+interface FixtureBenchResult {
+  coldSamples: number[]
+  typingSamples: number[]
+  snapSamples: number[]
+  searchSamples: number[]
+  switchSamples: number[]
+  byteDriftCount: number
+  coldTabBytes: number
+  fullDomRebuildCount: number
+}
+
+function runFixtureBench(label: string, targetBytes: number, silent: boolean): FixtureBenchResult {
+  const { bytes, richPara, richParaStart, topQuery, tailQuery } = buildDeterministicFixture(targetBytes)
+
+  if (!silent) {
+    console.log(
+      `\n=== ${label} [SYNTHETIC DETERMINISTIC] (${(bytes.byteLength / 1024).toFixed(1)} KB, maxPara=${richPara.length} chars) ===`
+    )
+  }
+
+  // Warmup (5 rounds to stabilize JIT before timed sampling)
+  for (let w = 0; w < WARMUP_ROUNDS; w++) {
     const wt = PieceBTree.fromBytes(bytes)
     const ws = new LazyBlockScanner()
     ws.scanInitialSync(wt, DEFAULT_INITIAL_SCAN_BYTES)
@@ -209,8 +307,8 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     coldSamples.push(t2 - t0)
     scanOnlySamples.push(t2 - t1)
   }
-  summarize('G2a Cold open (fromBytes + 48KB)', coldSamples, 'p95 <= 20ms, max <= 35ms')
-  summarize('    48KB sync scan only', scanOnlySamples)
+  summarize('G2a Cold open (fromBytes + 48KB)', coldSamples, 'p95 <= 20ms, max <= 35ms', silent)
+  summarize('    48KB sync scan only', scanOnlySamples, undefined, silent)
 
   // Build steady-state tree & complete index
   const tree = PieceBTree.fromBytes(bytes)
@@ -220,17 +318,22 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     scanner.scanTailSlice(tree, 50, 256 * 1024)
   }
   const idxSnap = scanner.index.snapshot(tree.version, scanner.progress.scannedBytes, true)
-  console.log(
-    `    Full index: ${idxSnap.count} blocks, cold index snapshot = ${(idxSnap.estimatedBytes / 1024).toFixed(1)} KB (target < 2048 KB)`
-  )
+  const coldTabBytes = idxSnap.estimatedBytes
+  if (!silent) {
+    console.log(
+      `    Full index: ${idxSnap.count} blocks, cold index snapshot = ${(coldTabBytes / 1024).toFixed(1)} KB (target < ${COLD_TAB_LIMIT_BYTES / 1024} KB)`
+    )
+  }
 
-  // 2. Single-char sequential typing
-  const dom = createBenchMockDom()
+  // 2. Single-char sequential typing (assert zero new DOM elements created)
+  const mockDom = createBenchMockDom()
+  const dom = mockDom.factory
   const pool = createViewportDomPool(dom)
   const typingSlot = pool.acquire('paragraph', 1, 0)
   let currentLine = '这是一行普通中文编辑正文。'
   patchPlainTextInPlace(typingSlot, '', currentLine, dom)
   const typePosBase = tree.utf16Length
+  const plainElementsBefore = mockDom.getStats().createElementCalls
   const typeSamples: number[] = []
   for (let i = 0; i < 200; i++) {
     const ch = i % 2 === 0 ? '字' : 'a'
@@ -243,15 +346,18 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     typeSamples.push(t1 - t0)
     currentLine = nextLine
   }
-  summarize('G1 Single-char typing (seq)', typeSamples, 'p50<=0.5, p95<=1.5, p99<=2.5ms')
+  const plainCreatedElements = mockDom.getStats().createElementCalls - plainElementsBefore
+  summarize('G1 Single-char typing (seq)', typeSamples, 'p50<=0.5, p95<=1.5, p99<=2.5ms', silent)
 
-  // 3. Longest real rich CJK paragraph local edit (4,300+ chars!)
+  // 3. Longest rich CJK paragraph local edit (assert zero slot.rootEl replacements)
   const richSlot = pool.acquire('paragraph', 2, 1)
+  const initialRichRootEl = richSlot.rootEl
   const prevTokens = scanInlineTokens(richPara, createFlatTokenBuffer(512))
   const emptyTokens = createFlatTokenBuffer(4)
   patchBlockTokens(richSlot, '', richPara, emptyTokens, prevTokens, dom)
   const nextTokens = { data: prevTokens.data.slice(), count: prevTokens.count }
   let prevRich = richPara
+  let richRootReplacements = 0
   const richEditSamples: number[] = []
   const midPos = Math.floor(richPara.length / 2)
   for (let i = 0; i < 120; i++) {
@@ -264,9 +370,18 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     patchBlockTokens(richSlot, prevRich, nextRich, savedPrev, nextTokens, dom)
     const t1 = performance.now()
     richEditSamples.push(t1 - t0)
+    if (richSlot.rootEl !== initialRichRootEl) {
+      richRootReplacements += 1
+    }
     prevRich = nextRich
   }
-  summarize(`G1 ${richPara.length}-char rich CJK edit`, richEditSamples, 'p50<=0.5, p95<=1.5, p99<=2.5ms')
+  const fullDomRebuildCount = plainCreatedElements + richRootReplacements
+  if (!silent) {
+    console.log(
+      `    Incremental DOM check: plainNewEls=${plainCreatedElements}, richRootReplaced=${richRootReplacements} (target = 0)`
+    )
+  }
+  summarize(`G1 ${richPara.length}-char rich CJK edit`, richEditSamples, 'p50<=0.5, p95<=1.5, p99<=2.5ms', silent)
 
   // 3b. Delimiter fallback worst case (full linear O(N) scan)
   const delimSamples: number[] = []
@@ -279,9 +394,9 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     const t1 = performance.now()
     delimSamples.push(t1 - t0)
   }
-  summarize(`G1 ${richPara.length}-char delim fallback`, delimSamples, 'p95 <= 1.5ms')
+  summarize(`G1 ${richPara.length}-char delim fallback`, delimSamples, 'p95 <= 1.5ms', silent)
 
-  // 3c. Non-coalescing random-offset single-char inserts (64KB chunked + shorter-half split!)
+  // 3c. Non-coalescing random-offset single-char inserts (64KB chunked + shorter-half split)
   const randTree = PieceBTree.fromBytes(bytes)
   const randInsertSamples: number[] = []
   let seed = 0x9e3779b9
@@ -296,9 +411,9 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     const t1 = performance.now()
     randInsertSamples.push(t1 - t0)
   }
-  summarize('G1 Random-offset insertBytes', randInsertSamples, 'p95 <= 1.5ms')
+  summarize('G1 Random-offset insertBytes', randInsertSamples, 'p95 <= 1.5ms', silent)
 
-  // 4. O(1) snapshot handoff
+  // 4. O(1) snapshot handoff + byte-by-byte unchanged-paragraph drift check
   const snapSamples: number[] = []
   for (let i = 0; i < 100; i++) {
     const t0 = performance.now()
@@ -307,7 +422,11 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     snapSamples.push(t1 - t0)
     snap.release()
   }
-  summarize('G3 O(1) snapshot handoff', snapSamples, 'p95 <= 2ms')
+  const byteDriftCount = measureSaveByteDrift(bytes)
+  summarize('G3 O(1) snapshot handoff', snapSamples, 'p95 <= 2ms', silent)
+  if (!silent) {
+    console.log(`    G3-save-git-drift: byteDriftCount=${byteDriftCount} (target === 0)`)
+  }
 
   // 5. Contiguous buffer search
   const searchEngine = new ContiguousBufferSearch()
@@ -335,9 +454,9 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     searchMissSamples.push(t5 - t4)
   }
   sSnap.release()
-  summarize(`G7 Buffer search (top: "${topQuery.slice(0, 6)}")`, searchTopSamples, 'p95 <= 8ms')
-  summarize(`G7 Buffer search (tail: "${tailQuery.slice(0, 6)}")`, searchTailSamples, 'p95 <= 8ms')
-  summarize('G7 Buffer search (100% miss full-scan)', searchMissSamples, 'p95 <= 8ms')
+  summarize(`G7 Buffer search (top: "${topQuery.slice(0, 6)}")`, searchTopSamples, 'p95 <= 8ms', silent)
+  summarize(`G7 Buffer search (tail: "${tailQuery.slice(0, 6)}")`, searchTailSamples, 'p95 <= 8ms', silent)
+  summarize('G7 Buffer search (100% miss full-scan)', searchMissSamples, 'p95 <= 8ms', silent)
 
   // 6. Cold-switch 8-Tab viewport pool reuse (25 visible blocks)
   const switchSamples: number[] = []
@@ -352,9 +471,59 @@ function runBench(label: string, fixturePath: string, fallbackBytes: number): vo
     const t1 = performance.now()
     switchSamples.push(t1 - t0)
   }
-  summarize('G2b Tab switch (pool 25 blocks)', switchSamples, 'p95 <= 16ms')
+  summarize('G2b Tab switch (pool 25 blocks)', switchSamples, 'p95 <= 16ms', silent)
+
+  return {
+    coldSamples,
+    typingSamples: [...typeSamples, ...richEditSamples, ...delimSamples, ...randInsertSamples],
+    snapSamples,
+    searchSamples: [...searchTopSamples, ...searchTailSamples, ...searchMissSamples],
+    switchSamples,
+    byteDriftCount,
+    coldTabBytes,
+    fullDomRebuildCount
+  }
 }
 
-const FIXTURE_DIR = '/Users/bulls/workspace/shared/Inkiva/inkivaya-m0/fixtures'
-runBench('500K Rich CJK (75 tables)', `${FIXTURE_DIR}/spike-rich-500k.md`, 500 * 1024)
-runBench('1M Rich CJK (75 tables)', `${FIXTURE_DIR}/spike-rich-1m.md`, 1024 * 1024)
+export function runInkivayaMicrobench(options: MicrobenchOptions = {}): RawMetricSamples {
+  const silent = options.silent ?? false
+  const runs = [
+    runFixtureBench('500K Rich CJK (75 tables)', 500 * 1024, silent),
+    runFixtureBench('1M Rich CJK (75 tables)', 1024 * 1024, silent)
+  ]
+
+  const typingSamples = runs.flatMap((r) => r.typingSamples)
+  const coldSamples = runs.flatMap((r) => r.coldSamples)
+  const switchSamples = runs.flatMap((r) => r.switchSamples)
+  const snapSamples = runs.flatMap((r) => r.snapSamples)
+  const searchSamples = runs.flatMap((r) => r.searchSamples)
+  const byteDriftCounts = runs.map((r) => r.byteDriftCount)
+  const coldTabMb = runs.map((r) => r.coldTabBytes / (1024 * 1024))
+  const fullDomRebuildCounts = runs.map((r) => r.fullDomRebuildCount)
+
+  return {
+    series: {
+      'G1-typing-p50': typingSamples,
+      'G1-typing-p95': typingSamples,
+      'G1-typing-p99': typingSamples,
+      'G1-typing-max': typingSamples,
+      'G1-typing-over32ms': typingSamples,
+      'G2a-editable-p95': coldSamples,
+      'G2a-editable-max': coldSamples,
+      'G2b-mixed-8tab-p95': switchSamples,
+      'G3-save-main-p95': snapSamples,
+      'G3-save-git-drift': byteDriftCounts,
+      'G7-search-p95': searchSamples,
+      'G5-cold-tab-mb': coldTabMb,
+      'L0-incremental-full-dom-rebuild': fullDomRebuildCounts
+    }
+  }
+}
+
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+
+if (isDirectExecution) {
+  runInkivayaMicrobench({ silent: false })
+}

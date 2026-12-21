@@ -12,6 +12,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 export type GateStatus = 'PASS' | 'FAIL' | 'UNVERIFIED'
 
@@ -299,7 +300,38 @@ export const INKIVAYA_M0_GATES: readonly GateThresholdRule[] = [
     limit: 0,
     minimumSamples: 1,
   },
+  // L0: Headless kernel incremental DOM patching contract
+  {
+    id: 'L0-incremental-full-dom-rebuild',
+    title: 'L0 局部编辑全量 DOM 重建/rootEl 替换计数',
+    unit: 'count',
+    stat: 'sum',
+    operator: 'eq',
+    limit: 0,
+    minimumSamples: 1,
+  },
 ]
+
+export const L0_KERNEL_GATE_IDS: readonly string[] = [
+  'G1-typing-p50',
+  'G1-typing-p95',
+  'G1-typing-p99',
+  'G1-typing-max',
+  'G1-typing-over32ms',
+  'G2a-editable-p95',
+  'G2a-editable-max',
+  'G2b-mixed-8tab-p95',
+  'G3-save-main-p95',
+  'G3-save-git-drift',
+  'G7-search-p95',
+  'G5-cold-tab-mb',
+  'L0-incremental-full-dom-rebuild',
+]
+
+export interface EvaluateGatesOptions {
+  /** Restrict evaluation to a subset of gate IDs (e.g. L0_KERNEL_GATE_IDS). */
+  readonly gateIds?: readonly string[];
+}
 
 export interface RawMetricSamples {
   /** Map from gate ID (e.g. "G1-typing-p50") OR metric series key to raw numeric samples. */
@@ -397,14 +429,19 @@ export function countUnchangedParagraphByteDrift(
 
 export function evaluateInkivayaM0Gates(
   input: RawMetricSamples,
-  kernel = 'unknown'
+  kernel = 'unknown',
+  options?: EvaluateGatesOptions
 ): GateEvaluationReport {
   const results: EvaluatedGateResult[] = []
   let passed = 0
   let failed = 0
   let unverified = 0
+  const allowedIds = options?.gateIds ? new Set(options.gateIds) : null
+  const activeRules = allowedIds
+    ? INKIVAYA_M0_GATES.filter((rule) => allowedIds.has(rule.id))
+    : INKIVAYA_M0_GATES
 
-  for (const rule of INKIVAYA_M0_GATES) {
+  for (const rule of activeRules) {
     const raw = input.series[rule.id] ?? (rule.alias ? input.series[rule.alias] : undefined)
     const minSamples = rule.minimumSamples ?? 20
 
@@ -541,6 +578,7 @@ export function buildMuyaBaseline01RawSeries(): RawMetricSamples {
       'G6-ime-dropped-chars': [0],
       'G6-ime-caret-drift': [0],
       'G6-ime-ghost-chars': [0],
+      'L0-incremental-full-dom-rebuild': [0],
     },
   }
 }
@@ -578,6 +616,10 @@ function runCli(): void {
   process.exitCode = report.overall === 'PASS' ? 0 : 1
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+
+if (isDirectExecution) {
   runCli()
 }
