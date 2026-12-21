@@ -71,7 +71,7 @@ const initializeLogger = (env: AppEnvironment): void => {
 
 initializeLogger(appEnvironment)
 
-// Handles native level crashes
+// Handles native level crashes (must start after setupEnvironment sets userData/crashDumps)
 crashReporter.start({
   companyName: '',
   productName: 'Inkiva',
