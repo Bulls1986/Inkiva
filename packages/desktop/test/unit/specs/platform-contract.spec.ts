@@ -39,6 +39,7 @@ describe('official platform and release contract', () => {
     }
     expect(rootPackage.scripts['test:release']).toContain('scripts/assembleReleaseArtifacts.test.ts')
     expect(rootPackage.scripts['test:release']).toContain('scripts/verifyUpdateArtifacts.test.ts')
+    expect(rootPackage.scripts['test:release']).toContain('scripts/buildMacDeltaArtifact.test.ts')
   })
 
   it('builds only Windows x64 and both macOS architectures', () => {
