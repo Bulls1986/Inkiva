@@ -1689,10 +1689,18 @@ export function attachInkivayaTableTools(
     sel.addRange(range)
   }
 
+  const NON_TABLE_CONTAINER_TAGS = new Set([
+    'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'CODE', 'HR',
+    'SPAN', 'STRONG', 'EM', 'DEL', 'A', 'I', 'BUTTON', 'IMG', 'BR', 'SVG', 'PATH'
+  ])
+
   const touchesTableNode = (node: Node): boolean => {
     if (node.nodeType === 1) {
       const el = node as Element
-      return Boolean(el.matches?.('table.mu-table') || el.closest?.('table.mu-table') || el.querySelector?.('table.mu-table'))
+      if (el.tagName === 'TABLE') return el.classList.contains('mu-table')
+      if (el.closest?.('table.mu-table')) return true
+      if (NON_TABLE_CONTAINER_TAGS.has(el.tagName)) return false
+      return Boolean(el.querySelector?.('table.mu-table'))
     }
     return Boolean(node.parentElement?.closest?.('table.mu-table'))
   }
@@ -1709,7 +1717,7 @@ export function attachInkivayaTableTools(
               syncActiveTableCellDomSelection(m.target)
             }
           } else if (m.type === 'childList') {
-            if (touchesTableNode(m.target)) {
+            if (m.target !== container && touchesTableNode(m.target)) {
               needsFitSync = true
             } else {
               for (let j = 0; j < m.addedNodes.length; j++) {
