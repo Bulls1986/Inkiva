@@ -641,6 +641,10 @@ import {
   attachInkivayaDiagramTools,
   type InkivayaDiagramToolsHandle
 } from '@/editor/inkivayaDiagramTools'
+import {
+  attachInkivayaCodeHighlight,
+  type InkivayaCodeHighlightHandle
+} from '@/editor/inkivayaCodeHighlight'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
@@ -2306,6 +2310,7 @@ let inkivayaFloatTools: InkivayaFloatToolsHandle | null = null
 let inkivayaTableTools: InkivayaTableToolsHandle | null = null
 let inkivayaImageTools: InkivayaImageToolsHandle | null = null
 let inkivayaDiagramTools: InkivayaDiagramToolsHandle | null = null
+let inkivayaCodeHighlight: InkivayaCodeHighlightHandle | null = null
 const inkivayaTabScrollTop = new Map<string, number>()
 let pendingInkivayaScrollRestore: { id: string; target: number; cancel: () => void } | null = null
 let disposeInkivayaScrollListener: (() => void) | null = null
@@ -2408,6 +2413,10 @@ function disposeEditorInstances (): void {
   if (inkivayaDiagramTools) {
     inkivayaDiagramTools.dispose()
     inkivayaDiagramTools = null
+  }
+  if (inkivayaCodeHighlight) {
+    inkivayaCodeHighlight.dispose()
+    inkivayaCodeHighlight = null
   }
   if (disposeInkivayaScrollListener) {
     disposeInkivayaScrollListener()
@@ -4095,8 +4104,9 @@ watch(hideScrollbar, (value, oldValue) => {
 
 watch(spellcheckerEnabled, (value, oldValue) => {
   if (value !== oldValue) {
-    // Set Muya's spellcheck container attribute.
+    // Set the active editor kernel's spellcheck container attribute.
     editor.value?.setOptions({ spellcheckEnabled: value })
+    editorHostPort.value?.setOptions({ spellcheckEnabled: value })
 
     // Disable native spell checker
     if (spellchecker) {
@@ -7021,6 +7031,7 @@ const handleFileChange = (payload: unknown) => {
       !isBatchReplace
     const switchingTab = Boolean(id && id !== activeInkivayaTabId)
     if (switchingTab && id) {
+      beginEditorPerformanceOperation(id)
       inkivayaHostSync?.flush()
       const inkivayaContainer = getScrollContainer()
       if (pendingInkivayaScrollRestore) {
@@ -7056,7 +7067,10 @@ const handleFileChange = (payload: unknown) => {
       try {
         if (usedSavedHandle && savedHandle) {
           inkivayaColdTabs.delete(id)
-          host.attachTab(id, savedHandle)
+          recordEditorSetContent('blocks')
+          measureEditorActivationPhase('set-content-blocks', () =>
+            host.attachTab(id, savedHandle)
+          )
         } else {
           if (savedHandle) {
             inkivayaColdTabs.delete(id)
@@ -7064,7 +7078,10 @@ const handleFileChange = (payload: unknown) => {
           }
           const nextMd = typeof newMarkdown === 'string' ? newMarkdown : ''
           resetSyntheticHistory(id, nextMd)
-          host.attachTab(id, nextMd)
+          recordEditorSetContent('markdown')
+          measureEditorActivationPhase('set-content-markdown', () =>
+            host.attachTab(id, nextMd)
+          )
         }
       } finally {
         suppressCollapseChange = prevSuppressCollapse
@@ -7083,7 +7100,9 @@ const handleFileChange = (payload: unknown) => {
       syncAiReviewFingerprint(usedSavedHandle ? undefined : (typeof newMarkdown === 'string' ? newMarkdown : undefined))
       inkivayaImageTools?.refresh()
       inkivayaDiagramTools?.refresh()
+      inkivayaCodeHighlight?.refresh()
       markEditorCommandContextReady(id)
+      scheduleEditorMilestones(id)
       const targetScroll = usedSavedHandle
         ? (inkivayaTabScrollTop.get(id) ?? (typeof scrollTop === 'number' ? scrollTop : 0))
         : (typeof scrollTop === 'number' ? scrollTop : 0)
@@ -7162,7 +7181,10 @@ const handleFileChange = (payload: unknown) => {
       if (isBatchReplace || isHostSourceModeHandoff || isReload) {
         applyHostMarkdown(host, null, newMarkdown)
       } else {
-        runHostSetContent(host, null, newMarkdown)
+        recordEditorSetContent('markdown')
+        measureEditorActivationPhase('set-content-markdown', () =>
+          runHostSetContent(host, null, newMarkdown)
+        )
       }
       if (id) {
         const revision = editorRuntime.currentRevision(id)
@@ -8115,6 +8137,16 @@ onMounted(() => {
         }
       }
     })
+    inkivayaCodeHighlight?.dispose()
+    inkivayaCodeHighlight = attachInkivayaCodeHighlight({
+      container: ele
+    })
+    // Ensure multi-language native spellchecker is initialized on Inkivaya too.
+    spellchecker?.deactivateSpellchecker?.()
+    spellchecker = new SpellChecker(
+      spellcheckerEnabled.value,
+      spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
+    )
     disposeInkivayaScrollListener?.()
     const onInkivayaScroll = () => {
       if (pendingInkivayaScrollRestore) return
@@ -8906,7 +8938,7 @@ onBeforeUnmount(() => {
 .editor-component[data-inkiva-kernel='inkivaya'] {
   padding-top: var(--editorContentTopPadding, 40px);
   padding-bottom: var(--editorBottomOverscrollPadding, 45vh);
-  padding-inline: max(50px, calc((100% - var(--editor-area-width, var(--editorAreaWidth, 100%))) / 2));
+  padding-inline: max(var(--markdown-content-side-padding, 50px), calc((100% - var(--editor-area-width, var(--editorAreaWidth, 100%))) / 2));
   font-size: var(--mu-font-size, 18px);
   line-height: var(--mu-line-height, 1.7);
   color: var(--markdown-text-primary);

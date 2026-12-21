@@ -571,4 +571,129 @@ describe('TOC outline utilities', () => {
     sync.destroy()
     container.remove()
   })
+
+  it('activates the last heading when scrolled to bottom with virtual offset provider active', () => {
+    const container = document.createElement('div')
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    document.body.append(container)
+    Object.defineProperty(container, 'clientHeight', { value: 700, configurable: true })
+    Object.defineProperty(container, 'scrollHeight', { value: 1200, configurable: true })
+    container.scrollTop = 500
+
+    const offsets = new Map([[0, 0], [10, 320], [20, 640]])
+    const onActiveChange = vi.fn()
+    const sync = createTocScrollSync(
+      container,
+      onActiveChange,
+      40,
+      (blockIndex) => offsets.get(blockIndex) ?? null
+    )
+    sync.update([
+      { slug: 'uid-first', blockIndex: 0 },
+      { slug: 'uid-second', blockIndex: 10 },
+      { slug: 'uid-last', blockIndex: 20 }
+    ])
+    sync.attach()
+    sync.refresh()
+
+    expect(onActiveChange).toHaveBeenLastCalledWith('uid-last')
+    sync.destroy()
+    container.remove()
+  })
+
+  it('never activates a mounted heading below the activation line via stale prefix estimates', () => {
+    const container = document.createElement('div')
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const h4 = document.createElement('h2')
+    h4.setAttribute('data-block-kind', 'heading')
+    h4.setAttribute('data-block-index', '30')
+    container.appendChild(h4)
+    document.body.append(container)
+    Object.defineProperty(container, 'clientHeight', { value: 700, configurable: true })
+    Object.defineProperty(container, 'scrollHeight', { value: 2400, configurable: true })
+    container.scrollTop = 900
+
+    const rect = (top: number): DOMRect => ({
+      top,
+      bottom: top + 36,
+      height: 36,
+      left: 0,
+      right: 700,
+      width: 700,
+      x: 0,
+      y: top,
+      toJSON: () => ({})
+    } as DOMRect)
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(rect(0))
+    // Mounted h4 is still 80px below viewport top (> activationOffset 40)
+    vi.spyOn(h4, 'getBoundingClientRect').mockReturnValue(rect(80))
+
+    // Stale prefix estimate wrongly claims h4 (block 30) is at 880 <= 940
+    const offsets = new Map([[0, 0], [10, 300], [20, 600], [30, 880]])
+    const onActiveChange = vi.fn()
+    const sync = createTocScrollSync(
+      container,
+      onActiveChange,
+      40,
+      (blockIndex) => offsets.get(blockIndex) ?? null
+    )
+    sync.update([
+      { slug: 'uid-h1', blockIndex: 0 },
+      { slug: 'uid-h2', blockIndex: 10 },
+      { slug: 'uid-h3', blockIndex: 20 },
+      { slug: 'uid-h4', blockIndex: 30 }
+    ])
+    sync.attach()
+    sync.refresh()
+
+    expect(onActiveChange).toHaveBeenLastCalledWith('uid-h3')
+    sync.destroy()
+    container.remove()
+  })
+
+  it('keeps the first heading active at scrollTop 0 when the first heading sits slightly below activationOffset', () => {
+    const container = document.createElement('div')
+    container.setAttribute('data-inkiva-kernel', 'inkivaya')
+    const h1 = document.createElement('h1')
+    h1.setAttribute('data-block-kind', 'heading')
+    h1.setAttribute('data-block-index', '0')
+    container.appendChild(h1)
+    document.body.append(container)
+    Object.defineProperty(container, 'clientHeight', { value: 700, configurable: true })
+    Object.defineProperty(container, 'scrollHeight', { value: 2400, configurable: true })
+    container.scrollTop = 0
+
+    const rect = (top: number): DOMRect => ({
+      top,
+      bottom: top + 36,
+      height: 36,
+      left: 0,
+      right: 700,
+      width: 700,
+      x: 0,
+      y: top,
+      toJSON: () => ({})
+    } as DOMRect)
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(rect(0))
+    vi.spyOn(h1, 'getBoundingClientRect').mockReturnValue(rect(48))
+
+    const offsets = new Map([[0, 0], [10, 300]])
+    const onActiveChange = vi.fn()
+    const sync = createTocScrollSync(
+      container,
+      onActiveChange,
+      40,
+      (blockIndex) => offsets.get(blockIndex) ?? null
+    )
+    sync.update([
+      { slug: 'uid-h1', blockIndex: 0 },
+      { slug: 'uid-h2', blockIndex: 10 }
+    ])
+    sync.attach()
+    sync.refresh()
+
+    expect(onActiveChange).toHaveBeenLastCalledWith('uid-h1')
+    sync.destroy()
+    container.remove()
+  })
 })

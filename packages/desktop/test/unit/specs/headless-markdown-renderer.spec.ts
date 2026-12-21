@@ -43,6 +43,23 @@ afterEach(() => {
 })
 
 describe('headless markdown export decoupling (MarkdownExportRendererPort)', () => {
+  it('routes default export (unset INKIVA_KERNEL) through @inkiva/export-renderer and preserves INKIVA_KERNEL=muya rollback', async() => {
+    const customInkivaya: MarkdownExportRendererPort = {
+      renderFragment: vi.fn(async(md: string) => `<article class="markdown-body"><p>iv:${md}</p></article>`),
+      renderStandaloneDocument: vi.fn(async(md: string) => `<!doctype html><html><body><article class="markdown-body"><p>iv:${md}</p></article></body></html>`)
+    }
+    const customMuya: MarkdownExportRendererPort = {
+      renderFragment: vi.fn(async(md: string) => `<article class="markdown-body"><p>muya:${md}</p></article>`),
+      renderStandaloneDocument: vi.fn(async(md: string) => `<!doctype html><html><body><article class="markdown-body"><p>muya:${md}</p></article></body></html>`)
+    }
+    registerHeadlessMarkdownRenderer('inkivaya', () => customInkivaya)
+    registerHeadlessMarkdownRenderer('muya', () => customMuya)
+
+    expect(getHeadlessMarkdownRenderer()).toBe(customInkivaya)
+    process.env.INKIVA_KERNEL = 'muya'
+    expect(getHeadlessMarkdownRenderer()).toBe(customMuya)
+  })
+
   it('defaults to @inkiva/export-renderer when INKIVA_KERNEL=inkivaya without any mock or Muya instance', async() => {
     process.env.INKIVA_KERNEL = 'inkivaya'
 

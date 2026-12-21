@@ -936,7 +936,7 @@ export function attachInkivayaTableTools(
     if (minR === maxR && minC === maxC) return
     const trs = rectSel.ctx.tableEl.querySelectorAll('tr')
     for (let r = minR; r <= maxR && r < trs.length; r++) {
-      const tds = trs[r].querySelectorAll('td')
+      const tds = trs[r].querySelectorAll('th, td')
       for (let c = minC; c <= maxC && c < tds.length; c++) {
         tds[c].classList.add('mu-table-cell-selected')
       }
@@ -1421,6 +1421,38 @@ export function attachInkivayaTableTools(
     }
   }
 
+  const resolveLiveTableEl = (ctx: TableCellContext): HTMLElement | null => {
+    if (ctx.tableEl.isConnected) return ctx.tableEl
+    const allTables = container.querySelectorAll('table.mu-table')
+    return (allTables[ctx.tableIndex] as HTMLElement | undefined) ?? null
+  }
+
+  const resolveTableCellAtPoint = (
+    tableEl: HTMLElement,
+    clientX: number,
+    clientY: number
+  ): { row: number; col: number } | null => {
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null
+    const trs = tableEl.querySelectorAll('tr')
+    for (let r = 0; r < trs.length; r++) {
+      const cells = trs[r].querySelectorAll('th, td')
+      for (let c = 0; c < cells.length; c++) {
+        const rect = cells[c].getBoundingClientRect()
+        if (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top &&
+          clientY <= rect.bottom
+        ) {
+          return { row: r, col: c }
+        }
+      }
+    }
+    return null
+  }
+
   const onTableMouseDown = (ev: MouseEvent): void => {
     if (ev.button !== 0 || isReadOnly()) return
     const ctx = resolveTableCellContext(container, ev.target)
@@ -1442,11 +1474,34 @@ export function attachInkivayaTableTools(
 
   const onTableMouseMoveSelect = (ev: MouseEvent): void => {
     if (!rectDragging || !rectSel) return
+    const liveTable = resolveLiveTableEl(rectSel.ctx)
+    if (!liveTable) return
     const ctx = resolveTableCellContext(container, ev.target)
-    if (!ctx || ctx.tableEl !== rectSel.ctx.tableEl) return
-    rectSel.endRow = ctx.row
-    rectSel.endCol = ctx.col
+    if (ctx && (ctx.tableEl === liveTable || ctx.tableIndex === rectSel.ctx.tableIndex)) {
+      rectSel.endRow = ctx.row
+      rectSel.endCol = ctx.col
+    } else {
+      const hit = resolveTableCellAtPoint(liveTable, ev.clientX, ev.clientY)
+      if (!hit) return
+      rectSel.endRow = hit.row
+      rectSel.endCol = hit.col
+    }
+    if (rectSel.ctx.tableEl !== liveTable) {
+      rectSel.ctx = { ...rectSel.ctx, tableEl: liveTable }
+    }
+    if (rectSel.startRow !== rectSel.endRow || rectSel.startCol !== rectSel.endCol) {
+      const sel = doc.getSelection?.()
+      if (sel && !sel.isCollapsed && sel.anchorNode && liveTable.contains(sel.anchorNode)) {
+        sel.removeAllRanges?.()
+      }
+    }
     paintRectSelection()
+  }
+
+  const onDragStartGuard = (ev: Event): void => {
+    if (rectDragging) {
+      ev.preventDefault()
+    }
   }
 
   const onContainerKeyDownCapture = (ev: KeyboardEvent): void => {
@@ -1560,18 +1615,123 @@ export function attachInkivayaTableTools(
   container.addEventListener('paste', onPasteCapture, true)
   container.addEventListener('keydown', onContainerKeyDownCapture, true)
   container.addEventListener('mousedown', onTableMouseDown)
-  container.addEventListener('mousemove', onTableMouseMoveSelect)
   container.addEventListener('scroll', onScroll, { passive: true })
+  doc.addEventListener('mousemove', onTableMouseMoveSelect)
+  doc.addEventListener('dragstart', onDragStartGuard, true)
   doc.addEventListener('mousemove', onTablePointerMove)
   doc.addEventListener('mouseup', onDocMouseUp)
   doc.addEventListener('pointerdown', onDocOutsidePressExt, true)
   doc.addEventListener('mousedown', onDocOutsidePressExt, true)
   doc.addEventListener('keydown', onDocKeyDown)
+  const getContainerInnerWidth = (): number => {
+    const cs = doc.defaultView?.getComputedStyle?.(container)
+    const padL = cs ? Number.parseFloat(cs.paddingLeft) || 0 : 0
+    const padR = cs ? Number.parseFloat(cs.paddingRight) || 0 : 0
+    return Math.max(0, container.clientWidth - padL - padR)
+  }
+
+  const syncTableOverflowFit = (): void => {
+    if (disposed) return
+    const availWidth = getContainerInnerWidth()
+    if (availWidth <= 0) return
+    const tables = container.querySelectorAll('table.mu-table')
+    for (let i = 0; i < tables.length; i++) {
+      const table = tables[i] as HTMLElement
+      const isFull = table.getAttribute('data-table-fit') === 'full'
+      if (isFull) {
+        // Measure natural width briefly in scrollable block layout so grown tables revert cleanly.
+        const rectW = table.getBoundingClientRect().width
+        if (rectW > availWidth + 1) {
+          table.removeAttribute('data-table-fit')
+          continue
+        }
+        table.removeAttribute('data-table-fit')
+        const naturalW = table.scrollWidth
+        if (naturalW <= availWidth + 1) {
+          table.setAttribute('data-table-fit', 'full')
+        }
+      } else if (table.scrollWidth <= availWidth + 1) {
+        table.setAttribute('data-table-fit', 'full')
+      }
+    }
+  }
+
+  const syncActiveTableCellDomSelection = (tableEl: HTMLElement): void => {
+    const hasMultiRectSel = Boolean(
+      rectSel && (rectSel.startRow !== rectSel.endRow || rectSel.startCol !== rectSel.endCol)
+    )
+    if (disposed || rectDragging || hasMultiRectSel) return
+    const sel = doc.getSelection?.()
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || !sel.anchorNode) return
+    const anchorEl =
+      sel.anchorNode.nodeType === 1
+        ? (sel.anchorNode as Element)
+        : sel.anchorNode.parentElement
+    const anchorCell = anchorEl?.closest?.('td, th') as HTMLElement | null
+    if (!anchorCell || !tableEl.contains(anchorCell)) return
+    const rowAttr = tableEl.getAttribute('data-active-table-row')
+    const colAttr = tableEl.getAttribute('data-active-table-col')
+    if (rowAttr === null || colAttr === null) return
+    const activeRow = Number.parseInt(rowAttr, 10)
+    const activeCol = Number.parseInt(colAttr, 10)
+    if (!Number.isInteger(activeRow) || !Number.isInteger(activeCol) || activeRow < 0 || activeCol < 0) return
+    const rows = tableEl.querySelectorAll('tr')
+    const targetRow = rows[activeRow]
+    const targetCell = targetRow?.querySelectorAll('th, td')[activeCol] as HTMLElement | undefined
+    if (!targetCell || targetCell === anchorCell) return
+    const targetHost = (targetCell.querySelector('.mu-table-cell-content') as HTMLElement | null) ?? targetCell
+    if (typeof doc.createRange !== 'function') return
+    const range = doc.createRange()
+    range.setStart(targetHost, 0)
+    range.collapse(true)
+    sel.removeAllRanges()
+    sel.addRange(range)
+  }
+
+  const tableObserver =
+    typeof MutationObserver === 'function'
+      ? new MutationObserver((mutations) => {
+        if (disposed) return
+        let needsFitSync = false
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i]
+          if (m.type === 'attributes' && m.target instanceof HTMLElement && m.target.matches('table.mu-table')) {
+            if (m.attributeName === 'data-active-table-row' || m.attributeName === 'data-active-table-col') {
+              syncActiveTableCellDomSelection(m.target)
+            }
+          } else if (m.type === 'childList' || m.type === 'characterData') {
+            needsFitSync = true
+          }
+        }
+        if (needsFitSync) {
+          syncTableOverflowFit()
+        }
+      })
+      : null
+
+  tableObserver?.observe(container, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['data-active-table-row', 'data-active-table-col']
+  })
+
+  const tableResizeObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => syncTableOverflowFit())
+      : null
+  tableResizeObserver?.observe(container)
+
   const disposeContentListener =
     typeof host.on === 'function'
-      ? host.on('content-change', () => scheduleMathRender())
+      ? host.on('content-change', () => {
+        scheduleMathRender()
+        syncTableOverflowFit()
+      })
       : null
   scheduleMathRender()
+  syncTableOverflowFit()
 
   return {
     setColumnAlignment: (blockIndex: number, col: number, align: TableColumnAlign): boolean => {
@@ -1583,13 +1743,16 @@ export function attachInkivayaTableTools(
     dispose: () => {
       if (disposed) return
       disposed = true
+      tableObserver?.disconnect()
+      tableResizeObserver?.disconnect()
       disposeContentListener?.()
       container.removeEventListener('contextmenu', onContextMenu)
       container.removeEventListener('paste', onPasteCapture, true)
       container.removeEventListener('keydown', onContainerKeyDownCapture, true)
       container.removeEventListener('mousedown', onTableMouseDown)
-      container.removeEventListener('mousemove', onTableMouseMoveSelect)
       container.removeEventListener('scroll', onScroll)
+      doc.removeEventListener('mousemove', onTableMouseMoveSelect)
+      doc.removeEventListener('dragstart', onDragStartGuard, true)
       doc.removeEventListener('mousemove', onTablePointerMove)
       doc.removeEventListener('mouseup', onDocMouseUp)
       doc.removeEventListener('pointerdown', onDocOutsidePressExt, true)

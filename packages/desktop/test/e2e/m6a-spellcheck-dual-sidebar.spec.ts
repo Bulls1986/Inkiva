@@ -183,7 +183,7 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
       const left = document.querySelector('.side-bar') as HTMLElement | null
       const mid = document.querySelector('.editor-middle') as HTMLElement | null
       const right = document.querySelector('[data-testid="right-pinned-outline"]') as HTMLElement | null
-      const mu = document.querySelector('.mu-container') as HTMLElement | null
+      const mu = document.querySelector('.mu-container, .editor-component[data-inkiva-kernel="inkivaya"]') as HTMLElement | null
       return {
         leftW: left ? Math.round(left.getBoundingClientRect().width) : 0,
         midW: mid ? Math.round(mid.getBoundingClientRect().width) : 0,
@@ -211,7 +211,7 @@ test.describe('M6a: Multi-Language Spellcheck Popover & >=1200px Dual Sidebar E2
       const left = document.querySelector('.side-bar') as HTMLElement | null
       const mid = document.querySelector('.editor-middle') as HTMLElement | null
       const right = document.querySelector('[data-testid="right-pinned-outline"]') as HTMLElement | null
-      const mu = document.querySelector('.mu-container') as HTMLElement | null
+      const mu = document.querySelector('.mu-container, .editor-component[data-inkiva-kernel="inkivaya"]') as HTMLElement | null
       const leftW = left ? Math.round(left.getBoundingClientRect().width) : 0
       const midW = mid ? Math.round(mid.getBoundingClientRect().width) : 0
       const rightW = right ? Math.round(right.getBoundingClientRect().width) : 0

@@ -171,8 +171,14 @@ const openEditSwitchClose = async(
   if (waitForDetachedDisposal) {
     await page.waitForFunction(
       () => {
-        const root = document.querySelector<HTMLElement>('.mu-container')
-        return root != null && Number(root.dataset.virtualPendingDetachedBlocks ?? -1) === 0
+        const root = document.querySelector<HTMLElement>(
+          '.mu-container, .editor-component[data-inkiva-kernel="inkivaya"]'
+        )
+        if (!root) return false
+        if (root.dataset.virtualPendingDetachedBlocks !== undefined) {
+          return Number(root.dataset.virtualPendingDetachedBlocks) === 0
+        }
+        return root.getAttribute('data-inkiva-kernel') === 'inkivaya'
       },
       null,
       { timeout: 30_000 }

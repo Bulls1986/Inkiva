@@ -93,22 +93,28 @@ afterEach(() => {
 })
 
 describe('INKIVA_KERNEL dual-kernel switch and diagnostics', () => {
-  it('defaults to muya when unset or invalid and switches to inkivaya when requested', () => {
-    expect(resolveActiveKernel(undefined)).toBe('muya')
-    expect(resolveActiveKernel('')).toBe('muya')
-    expect(resolveActiveKernel('unknown-kernel')).toBe('muya')
+  it('defaults to inkivaya when unset or invalid and preserves explicit muya emergency rollback', () => {
+    expect(resolveActiveKernel(undefined)).toBe('inkivaya')
+    expect(resolveActiveKernel('')).toBe('inkivaya')
+    expect(resolveActiveKernel('unknown-kernel')).toBe('inkivaya')
     expect(resolveActiveKernel('  INKIVAYA  ')).toBe('inkivaya')
     expect(resolveActiveKernel('muya')).toBe('muya')
+    expect(resolveActiveKernel('  MUYA  ')).toBe('muya')
 
     const fallbackDiag = getKernelDiagnostics('bogus')
-    expect(fallbackDiag.activeKernel).toBe('muya')
+    expect(fallbackDiag.activeKernel).toBe('inkivaya')
     expect(fallbackDiag.requestedKernel).toBe('bogus')
     expect(fallbackDiag.fallbackUsed).toBe(true)
     expect(fallbackDiag.supportedKernels).toEqual(['muya', 'inkivaya'])
 
-    const inkivayaDiag = getKernelDiagnostics('inkivaya')
-    expect(inkivayaDiag.activeKernel).toBe('inkivaya')
-    expect(inkivayaDiag.fallbackUsed).toBe(false)
+    const defaultDiag = getKernelDiagnostics(undefined)
+    expect(defaultDiag.activeKernel).toBe('inkivaya')
+    expect(defaultDiag.source).toBe('default')
+    expect(defaultDiag.fallbackUsed).toBe(false)
+
+    const muyaDiag = getKernelDiagnostics('muya')
+    expect(muyaDiag.activeKernel).toBe('muya')
+    expect(muyaDiag.fallbackUsed).toBe(false)
   })
 
   it('exposes INKIVA_KERNEL in main bootInfo allowlist and parses --kernel CLI flag', () => {

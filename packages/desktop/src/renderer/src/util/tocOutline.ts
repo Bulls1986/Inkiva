@@ -341,13 +341,17 @@ export function createTocScrollSync(
     return false
   }
 
-  const findActiveMountedVirtualSlug = (): string | null => {
+  const resolveMountedVirtualHeadingBounds = (): {
+    slug: string | null
+    firstBlockIndexBelowLine: number | null
+  } => {
     const containerTop = container.getBoundingClientRect().top
     const activationLine = containerTop + activationOffset
     const mountedCorrectionFloor =
       containerTop - Math.max(container.clientHeight, activationOffset * 2)
     let bestSlug: string | null = null
     let bestTop = Number.NEGATIVE_INFINITY
+    let firstBlockIndexBelowLine: number | null = null
 
     // Virtual-prefix offsets are estimates until every preceding block has been
     // measured. At the settled two-paint boundary, mounted headings can provide
@@ -368,22 +372,46 @@ export function createTocScrollSync(
       if (top >= mountedCorrectionFloor && top <= activationLine && top > bestTop) {
         bestTop = top
         bestSlug = slug
+      } else if (
+        top > activationLine &&
+        index !== null &&
+        (firstBlockIndexBelowLine === null || index < firstBlockIndexBelowLine)
+      ) {
+        firstBlockIndexBelowLine = index
       }
     }
 
-    return bestSlug
+    return { slug: bestSlug, firstBlockIndexBelowLine }
   }
 
   const findActiveVirtualSlug = (): string | null => {
     if (!getBlockOffset) return null
 
-    const mountedSlug = findActiveMountedVirtualSlug()
+    const { slug: mountedSlug, firstBlockIndexBelowLine } = resolveMountedVirtualHeadingBounds()
     if (mountedSlug) return mountedSlug
 
     const target = container.scrollTop + activationOffset
     let low = 0
     let high = toc.length - 1
     let best: string | null = null
+
+    if (firstBlockIndexBelowLine !== null) {
+      // A real mounted heading sitting below the activation line proves that
+      // neither it nor any following heading can be active yet, even if an
+      // unmeasured prefix estimate happens to read <= scrollTop + offset.
+      while (high >= 0) {
+        const itemBlockIndex = toc[high]?.blockIndex
+        if (typeof itemBlockIndex === 'number' && itemBlockIndex >= firstBlockIndexBelowLine) {
+          high -= 1
+        } else {
+          break
+        }
+      }
+      if (high < 0) {
+        const firstSlug = toc[0]?.slug
+        return typeof firstSlug === 'string' && firstSlug.length > 0 ? firstSlug : null
+      }
+    }
 
     while (low <= high) {
       const mid = Math.floor((low + high) / 2)
@@ -434,7 +462,13 @@ export function createTocScrollSync(
     // This stays layout-free and uses O(log headings) offset lookups.
     let nextSlug: string | null
     if (surfaceOffsetsActive) {
-      nextSlug = findActiveVirtualSlug()
+      const isVirtualized = container.getAttribute('data-virtualization-enabled') === 'true'
+      if (!isVirtualized && isScrolledToBottom() && toc.length > 0) {
+        const lastSlug = toc[toc.length - 1]?.slug
+        nextSlug = typeof lastSlug === 'string' && lastSlug.length > 0 ? lastSlug : null
+      } else {
+        nextSlug = findActiveVirtualSlug()
+      }
     } else if (isScrolledToBottom() && positions.length > 0) {
       // With 48vh (or 64px disabled) bottom overscroll, short trailing sections
       // may never cross the top activationOffset before hitting maxScrollTop.

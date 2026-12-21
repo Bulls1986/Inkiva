@@ -224,7 +224,13 @@ const defaultRenderMermaid = async(code: string, theme: 'default' | 'dark'): Pro
     }
   ).default
   if (!mermaid || typeof mermaid.render !== 'function') return ''
-  mermaid.initialize?.({ startOnLoad: false, securityLevel: 'strict', theme })
+  mermaid.initialize?.({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    htmlLabels: false,
+    flowchart: { htmlLabels: false },
+    theme
+  })
   mermaidSeq += 1
   const id = `iv-host-diagram-${mermaidSeq}`
   try {
@@ -349,6 +355,20 @@ export function attachInkivayaDiagramTools(
     }
     renderedSignatureByBlock.set(blockEl, sig)
     const runGen = generation
+    isMutating = true
+    try {
+      const previewForStamp = ensurePreviewContainer(blockEl, doc)
+      if (!previewForStamp.getAttribute('data-diagram-first-render-start')) {
+        const startTs =
+          typeof performance !== 'undefined' && typeof performance.now === 'function'
+            ? performance.now()
+            : Date.now()
+        previewForStamp.setAttribute('data-diagram-first-render-start', String(startTs))
+      }
+    } finally {
+      observer?.takeRecords()
+      isMutating = false
+    }
 
     if (lang === 'mermaid') {
       void Promise.resolve(renderMermaid(code, theme))
@@ -414,6 +434,47 @@ export function attachInkivayaDiagramTools(
   }
 
   let observer: MutationObserver | null = null
+  let milestoneObserver: MutationObserver | null = null
+  let deferredTimer: ReturnType<typeof setTimeout> | null = null
+  let safetyTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingForce = false
+  const EDITABLE_WAIT_SAFETY_MS = 10_000
+
+  const clearDeferredTimers = (): void => {
+    if (deferredTimer !== null) {
+      clearTimeout(deferredTimer)
+      deferredTimer = null
+    }
+    if (safetyTimer !== null) {
+      clearTimeout(safetyTimer)
+      safetyTimer = null
+    }
+  }
+
+  const ensurePlaceholders = (): void => {
+    if (disposed || isMutating) return
+    const blocks = container.querySelectorAll('.mu-fenced-code[data-code-lang]')
+    let mutated = false
+    for (let i = 0; i < blocks.length; i++) {
+      const blockEl = blocks[i] as HTMLElement
+      const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+      if (lang !== 'mermaid' && lang !== 'plantuml') continue
+      if (!readDiagramBody(blockEl)) continue
+      const needsClass = !blockEl.classList.contains('mu-diagram-block')
+      const needsPreview = !blockEl.querySelector(':scope > .mu-diagram-preview')
+      if (!needsClass && !needsPreview) continue
+      if (!mutated) {
+        isMutating = true
+        mutated = true
+      }
+      if (needsClass) blockEl.classList.add('mu-diagram-block')
+      if (needsPreview) ensurePreviewContainer(blockEl, doc)
+    }
+    if (mutated) {
+      observer?.takeRecords()
+      isMutating = false
+    }
+  }
 
   const scan = (force = false): void => {
     if (disposed || isMutating) return
@@ -423,22 +484,78 @@ export function attachInkivayaDiagramTools(
     }
   }
 
+  const isWaitingForEditableMilestone = (): boolean =>
+    Boolean(container.dataset?.editorOpenStartAt && !container.dataset?.editorEditableAt)
+
+  const scheduleAsyncScan = (force = false): void => {
+    if (disposed) return
+    pendingForce = pendingForce || force
+    if (isWaitingForEditableMilestone()) {
+      ensurePlaceholders()
+      if (safetyTimer === null) {
+        safetyTimer = setTimeout(() => {
+          safetyTimer = null
+          if (disposed) return
+          const f = pendingForce
+          pendingForce = false
+          scan(f)
+        }, EDITABLE_WAIT_SAFETY_MS)
+      }
+      return
+    }
+    clearDeferredTimers()
+    deferredTimer = setTimeout(() => {
+      deferredTimer = null
+      if (disposed || isWaitingForEditableMilestone()) return
+      const f = pendingForce
+      pendingForce = false
+      scan(f)
+    }, 0)
+  }
+
   const refresh = (): void => {
     if (disposed) return
+    clearDeferredTimers()
     generation += 1
+    if (isWaitingForEditableMilestone()) {
+      ensurePlaceholders()
+      scheduleAsyncScan(true)
+      return
+    }
+    pendingForce = false
     scan(true)
   }
 
   if (typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(() => {
       if (!isMutating && !disposed) {
-        scan(false)
+        ensurePlaceholders()
+        scheduleAsyncScan(false)
       }
     })
     observer.observe(container, { childList: true, subtree: true, characterData: true })
+
+    milestoneObserver = new MutationObserver(() => {
+      if (!disposed && !isWaitingForEditableMilestone()) {
+        if (safetyTimer !== null) {
+          clearTimeout(safetyTimer)
+          safetyTimer = null
+        }
+        scheduleAsyncScan(false)
+      }
+    })
+    milestoneObserver.observe(container, {
+      attributes: true,
+      attributeFilter: ['data-editor-editable-at']
+    })
   }
 
-  scan(false)
+  if (isWaitingForEditableMilestone()) {
+    ensurePlaceholders()
+    scheduleAsyncScan(false)
+  } else {
+    scan(false)
+  }
 
   return {
     refresh,
@@ -446,8 +563,11 @@ export function attachInkivayaDiagramTools(
       if (disposed) return
       disposed = true
       generation += 1
+      clearDeferredTimers()
       observer?.disconnect()
       observer = null
+      milestoneObserver?.disconnect()
+      milestoneObserver = null
     }
   }
 }

@@ -150,7 +150,7 @@ async function waitForLockFile(lockPath: string, timeoutMs = 15_000): Promise<Br
 }
 
 test.describe('AI Bridge Live Tab E2E smoke (Inkivaya)', () => {
-  test.skip(process.env.INKIVA_KERNEL !== 'inkivaya', 'Requires INKIVA_KERNEL=inkivaya')
+  test.skip(process.env.INKIVA_KERNEL === 'muya', 'Not applicable on legacy INKIVA_KERNEL=muya fallback')
 
   test('authenticates over 0600 local socket, reads live-editor, stages without polluting disk, and resolves via human-ui IPC', async() => {
     const workspaceDir = await mkdtemp(path.join(os.tmpdir(), 'inkiva-bridge-ws-'))

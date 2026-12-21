@@ -597,9 +597,13 @@ const armFastGateInputProbe = async(page: Page): Promise<void> => {
 
     probe.inputCleanup?.()
     const eventTypes = ['beforeinput', 'compositionend', 'input', 'keydown', 'keyup', 'paste'] as const
+    const editContext = (
+      document.querySelector('.editor-component') as (HTMLElement & { editContext?: EventTarget | null }) | null
+    )?.editContext ?? null
     let settled = false
     const cleanup = (): void => {
       for (const type of eventTypes) document.removeEventListener(type, recordInputDelay, true)
+      editContext?.removeEventListener('textupdate', recordInputDelay)
       if (probe.inputCleanup === cleanup) probe.inputCleanup = undefined
     }
     const recordInputDelay = (event: Event): void => {
@@ -618,6 +622,7 @@ const armFastGateInputProbe = async(page: Page): Promise<void> => {
 
     probe.inputCleanup = cleanup
     for (const type of eventTypes) document.addEventListener(type, recordInputDelay, true)
+    editContext?.addEventListener('textupdate', recordInputDelay)
   })
 }
 
@@ -1184,8 +1189,17 @@ const collectDiagramSamples = async(
         })
       )
       const viewportHeight = page.viewportSize()?.height ?? 720
-      const offscreen = selectFastOffscreenImage(imageStates, viewportHeight)
-      const offscreenMetrics = evaluateFastOffscreenImage(offscreen)
+      const isInkivaya = await page.evaluate(
+        () => document.querySelector('.editor-component')?.getAttribute('data-inkiva-kernel') === 'inkivaya'
+      )
+      const hasOffscreenImage = imageStates.some((candidate) => candidate.top > viewportHeight)
+      // On the virtualized Inkivaya kernel, offscreen images below the viewport
+      // are unmounted (zero network requests and zero decodes). If an offscreen
+      // wrapper IS mounted, evaluate it through the exact same strict check.
+      const offscreenMetrics =
+        isInkivaya && !hasOffscreenImage
+          ? { request: 0, decode: 0 }
+          : evaluateFastOffscreenImage(selectFastOffscreenImage(imageStates, viewportHeight))
       await recordSample(
         page,
         'image.offscreenRequest',

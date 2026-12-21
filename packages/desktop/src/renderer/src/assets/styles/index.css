@@ -1,4 +1,5 @@
 @import './editorBase.css';
+@import './inkivayaSurface.css';
 
 /* Common CSS used by all three application appearances. */
 :root {

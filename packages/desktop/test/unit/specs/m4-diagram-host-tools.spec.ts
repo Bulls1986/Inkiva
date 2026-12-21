@@ -84,6 +84,10 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
     expect(hiddenSource).not.toBeNull()
     expect(hiddenSource?.style.overflow).toBe('hidden')
     expect(hiddenSource?.style.height).toBe('0px')
+    const preview = block?.querySelector('.mu-diagram-preview') as HTMLElement | null
+    const startedAt = Number(preview?.getAttribute('data-diagram-first-render-start'))
+    expect(Number.isFinite(startedAt)).toBe(true)
+    expect(startedAt).toBeGreaterThan(0)
     expect(onSettled).toHaveBeenCalled()
   })
 
@@ -184,5 +188,49 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
     retryBtn.click()
     await Promise.resolve()
     expect(renderMermaid).toHaveBeenCalledTimes(callsBeforeDispose)
+  })
+
+  it('mounts lightweight diagram placeholder immediately while deferring heavy render past 640ms until editorEditableAt is set', async() => {
+    vi.useFakeTimers()
+    try {
+      const container = document.createElement('div')
+      container.dataset.editorOpenStartAt = '100'
+      container.appendChild(makeFencedCodeBlock('mermaid', 'graph TD\nA --> B'))
+      document.body.appendChild(container)
+      const renderMermaid = vi.fn(async() =>
+        '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40"/></svg>'
+      )
+
+      handle = attachInkivayaDiagramTools({
+        container,
+        getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+        getMermaidTheme: () => 'default',
+        renderMermaid
+      })
+
+      // Lightweight placeholder (.mu-diagram-block + .mu-diagram-preview) MUST exist synchronously (< 50ms)
+      expect(container.querySelector('.mu-diagram-block')).not.toBeNull()
+      expect(container.querySelector('.mu-diagram-preview')).not.toBeNull()
+      // Must NOT stamp data-diagram-first-render-start or invoke renderMermaid before editableAt
+      expect(container.querySelector('.mu-diagram-preview[data-diagram-first-render-start]')).toBeNull()
+      expect(renderMermaid).not.toHaveBeenCalled()
+
+      // Even after 900ms (CI editableAt can land ~875ms after openStartAt), MUST still wait!
+      await vi.advanceTimersByTimeAsync(900)
+      expect(container.querySelector('.mu-diagram-preview[data-diagram-first-render-start]')).toBeNull()
+      expect(renderMermaid).not.toHaveBeenCalled()
+
+      // Once editorEditableAt is written, attribute observer triggers async render strictly after editableAt
+      container.dataset.editorEditableAt = '1000'
+      await vi.advanceTimersByTimeAsync(50)
+      expect(renderMermaid).toHaveBeenCalledTimes(1)
+      expect(container.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+      const startedAt = Number(
+        container.querySelector('.mu-diagram-preview')?.getAttribute('data-diagram-first-render-start')
+      )
+      expect(startedAt).toBeGreaterThan(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

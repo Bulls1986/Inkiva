@@ -60,7 +60,17 @@ test.describe('v0.7.1 PR-2 UX acceptance checks', () => {
       expect(darkTokens.accentSolid).toBe('#2563eb')
       expect(darkTokens.checkboxBorderToken).toBe('#7f8996')
       expect(Number.parseFloat(darkTokens.checkboxBorderWidth)).toBeGreaterThanOrEqual(1)
-      expect(darkTokens.checkboxBorderColor).toBe('rgb(127, 137, 150)')
+      // Allow the checkbox border-color transition (--motion-fast, 120ms) to settle on slower CI runners.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const checkbox = document.querySelector(
+              'li.mu-task-list-item > input[type="checkbox"], li.mu-task-list-item > span.mu-task-list-checkbox'
+            )
+            return checkbox ? getComputedStyle(checkbox, '::before').borderTopColor : ''
+          })
+        )
+        .toBe('rgb(127, 137, 150)')
 
       await setUserPreferences(page, { theme: 'paper' })
       await expect

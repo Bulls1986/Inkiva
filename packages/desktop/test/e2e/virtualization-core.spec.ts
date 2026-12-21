@@ -530,7 +530,13 @@ test.describe('@virtualization-core Render Surface 2.0 — Electron core interac
           .filter((value): value is { index: number; distance: number } => value !== null)
         paragraphs.sort((left, right) => left.distance - right.distance)
         if (!paragraphs[0]) throw new Error('no mounted paragraph was available near the viewport')
-        return { index: paragraphs[0].index, width: container.getBoundingClientRect().width }
+        const rect = container.getBoundingClientRect()
+        const isInkivaya = container.getAttribute('data-inkiva-kernel') === 'inkivaya'
+        const styles = isInkivaya ? getComputedStyle(container) : null
+        const effectiveWidth = isInkivaya && styles
+          ? rect.width - (parseFloat(styles.paddingLeft) || 0) - (parseFloat(styles.paddingRight) || 0)
+          : rect.width
+        return { index: paragraphs[0].index, width: effectiveWidth }
       })
 
     const beforeSidebar = await readViewportAnchor()

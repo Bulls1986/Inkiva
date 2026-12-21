@@ -543,6 +543,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private options: EditorHostOptions = {}
   private resizeObserver: ResizeObserver | null = null
   private scrollHandler: (() => void) | null = null
+  private boundaryNavDoc: Document | null = null
   private boundaryNavHandler: ((event: KeyboardEvent) => void) | null = null
   private selectionChangeDoc: Document | null = null
   private selectionChangeHandler: (() => void) | null = null
@@ -730,6 +731,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     if (options.readOnly !== undefined) {
       editor.setReadOnly(Boolean(options.readOnly))
+    }
+    if (options.spellcheckEnabled !== undefined) {
+      container.setAttribute('spellcheck', options.spellcheckEnabled ? 'true' : 'false')
     }
 
     const settledAt = nowMs()
@@ -1924,7 +1928,6 @@ export class InkivayaHostAdapter implements EditorHostPort {
             copyBtn.style.verticalAlign = 'middle'
             copyBtn.style.cursor = 'pointer'
             copyBtn.style.color = 'var(--text-secondary, #59636e)'
-            copyBtn.style.opacity = '0.35'
             if (typeof doc.createElementNS === 'function') {
               copyBtn.appendChild(createCopyLinkSvg(doc))
             }
@@ -1948,18 +1951,6 @@ export class InkivayaHostAdapter implements EditorHostPort {
               if (event.key === 'Enter' || event.key === ' ') {
                 triggerCopy(event)
               }
-            })
-            copyBtn.addEventListener('mouseenter', () => {
-              if (copyBtn) copyBtn.style.opacity = '1'
-            })
-            copyBtn.addEventListener('mouseleave', () => {
-              if (copyBtn) copyBtn.style.opacity = '0.35'
-            })
-            copyBtn.addEventListener('focus', () => {
-              if (copyBtn) copyBtn.style.opacity = '1'
-            })
-            copyBtn.addEventListener('blur', () => {
-              if (copyBtn) copyBtn.style.opacity = '0.35'
             })
             headingEl.appendChild(copyBtn)
           }
@@ -2676,6 +2667,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
     this.options = { ...this.options, ...partial }
+    if (partial.spellcheckEnabled !== undefined && this.container) {
+      this.container.setAttribute('spellcheck', partial.spellcheckEnabled ? 'true' : 'false')
+    }
     if (this.editor) {
       if (partial.readOnly !== undefined) {
         this.editor.setReadOnly(Boolean(partial.readOnly))
@@ -2839,13 +2833,15 @@ export class InkivayaHostAdapter implements EditorHostPort {
       if (event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) return
       if (event.key !== 'End' && event.key !== 'Home') return
       const target = event.target as HTMLElement | null
-      if (target && typeof target.closest === 'function') {
+      if (!target || !container.contains(target)) return
+      if (typeof target.closest === 'function') {
         if (target.closest('button, input, textarea, [role="button"]')) return
       }
       if (this.editor !== editor || this.container !== container) return
 
       event.preventDefault()
       event.stopPropagation()
+      event.stopImmediatePropagation()
 
       const entries = this.getOutlineSnapshot()
       const totalBlocks = this.getTotalBlockCountForCollapse(entries)
@@ -2995,8 +2991,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
         range.collapse(true)
       }
 
+      const landingIdxAttr = landingEl.getAttribute(INKIVAYA_BLOCK_INDEX_ATTRIBUTE)
+      const landingIdx = landingIdxAttr === null ? Number.NaN : Number(landingIdxAttr)
+      const landingOffset = isToEnd
+        ? (resolveDomOffsetInBlock(landingEl, range.startContainer, range.startOffset) ?? 0)
+        : 0
+
       this.syncingSelection = true
       try {
+        if (Number.isInteger(landingIdx) && landingIdx >= 0) {
+          editor.setSelection({
+            anchor: { blockIndex: landingIdx, utf16Offset: landingOffset },
+            focus: { blockIndex: landingIdx, utf16Offset: landingOffset },
+            isCollapsed: true,
+            affinity: 'trailing'
+          })
+        }
         sel.removeAllRanges()
         sel.addRange(range)
       } finally {
@@ -3012,14 +3022,23 @@ export class InkivayaHostAdapter implements EditorHostPort {
         }
       }
     }
+    // Register in document capture phase so Control+End/Home always runs
+    // before container AT_TARGET listeners registered by editor.mount().
+    if (!doc || typeof doc.addEventListener !== 'function') return
+    this.boundaryNavDoc = doc
     this.boundaryNavHandler = onKeydown
-    container.addEventListener('keydown', onKeydown, true)
+    doc.addEventListener('keydown', onKeydown, true)
   }
 
   private teardownEngine(): void {
-    if (this.boundaryNavHandler && this.container) {
-      this.container.removeEventListener('keydown', this.boundaryNavHandler, true)
+    if (
+      this.boundaryNavHandler &&
+      this.boundaryNavDoc &&
+      typeof this.boundaryNavDoc.removeEventListener === 'function'
+    ) {
+      this.boundaryNavDoc.removeEventListener('keydown', this.boundaryNavHandler, true)
     }
+    this.boundaryNavDoc = null
     this.boundaryNavHandler = null
     if (
       this.selectionChangeDoc &&
