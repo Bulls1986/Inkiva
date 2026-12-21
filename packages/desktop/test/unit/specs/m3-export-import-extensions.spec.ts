@@ -258,7 +258,6 @@ describe('M3 BL-004a: missing image locations, preview locate/highlight, and edi
     expect(panelSrc).toContain('data-testid="pdf-missing-locate-editor"')
     expect(panelSrc).toContain('preview-missing-highlight')
     expect(dialogSrc).toContain('@locate-editor')
-    expect(editorSrc).toContain('locate-export-image-in-editor')
     expect(sourceCodeSrc).toContain('locate-export-image-in-editor')
   })
 })

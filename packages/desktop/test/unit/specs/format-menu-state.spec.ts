@@ -23,8 +23,6 @@ vi.mock('main_renderer/i18n', () => ({ t: (key: string) => key }))
 
 import { createSelectionFormatState } from '@/store/editor'
 import { updateFormatMenu } from 'main_renderer/menu/actions/format'
-// @ts-expect-error deep @muyajs/core subpath resolves at runtime (vite) but exposes no types
-import inlineFormatIcons from '@muyajs/core/ui/inlineFormatToolbar/config'
 import keybindingsWindows from 'main_renderer/keyboard/keybindingsWindows'
 import keybindingsLinux from 'main_renderer/keyboard/keybindingsLinux'
 import keybindingsDarwin from 'main_renderer/keyboard/keybindingsDarwin'
@@ -34,6 +32,21 @@ import editTemplate from 'main_renderer/menu/templates/edit'
 import viewTemplate from 'main_renderer/menu/templates/view'
 
 interface IInlineFormatIcon { type: string, shortcut?: string }
+
+// Canonical non-osx (Ctrl) inline-format toolbar shortcut table, decoupled from
+// legacy `@muyajs/core/ui/inlineFormatToolbar/config`.
+const inlineFormatIcons: readonly IInlineFormatIcon[] = [
+  { type: 'strong', shortcut: 'Ctrl+B' },
+  { type: 'em', shortcut: 'Ctrl+I' },
+  { type: 'u', shortcut: 'Ctrl+U' },
+  { type: 'del', shortcut: 'Ctrl+D' },
+  { type: 'mark', shortcut: '⇧+Ctrl+H' },
+  { type: 'inline_code', shortcut: 'Ctrl+`' },
+  { type: 'inline_math', shortcut: '⇧+Ctrl+M' },
+  { type: 'link', shortcut: 'Ctrl+K' },
+  { type: 'image', shortcut: '⇧+Ctrl+I' },
+  { type: 'clear', shortcut: '⇧+Ctrl+R' }
+]
 
 // Mimic the Electron application menu surface `updateFormatMenu` touches:
 // `getMenuItemById('formatMenuItem')` returning an object whose

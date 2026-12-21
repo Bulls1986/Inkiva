@@ -23,7 +23,7 @@ describe('editor tab switch protection', () => {
   it('guards both file lifecycle handlers before mutating the editor', () => {
     const source = readEditor()
 
-    expect(source.match(/isStaleEditorEvent\(id, currentFile\.value\?\.id\)/g)).toHaveLength(2)
+    expect(source.match(/isStaleEditorEvent\(id, currentFile\.value\?\.id\)/g)).toHaveLength(1)
     expect(source).toContain('CONTENT_SWITCH_PROGRESSIVE_RENDER_START_DELAY_MS')
     expect(source).toContain('getSyntheticHistory(id, newMarkdown)')
     expect(source).toContain('if (id && !syntheticHistoryByTab.has(id))')
@@ -53,7 +53,7 @@ describe('editor tab switch protection', () => {
 
     expect(source).not.toContain('documentRevisionSnapshots')
     expect(source).not.toMatch(/editorSnapshotScheduler\.(request|flush)\(/)
-    expect(source).toContain('editorRuntime.recordMutation(')
+    expect(source).toContain('bindInkivayaHostToStore(')
     expect(source).toContain("editorRuntime.flushSnapshot(id, 'persistence')")
     expect(source).toContain("editorRuntime.flushSnapshot(id, 'switch')")
   })
@@ -65,10 +65,10 @@ describe('editor tab switch protection', () => {
     expect(directCalls).toEqual(['instance.getMarkdown('])
   })
 
-  it('keeps static Muya hyperlink plugin registration independent from remounted editor components', () => {
+  it('removes static Muya plugin registration from editor.vue', () => {
     const source = readEditor()
     expect(source).not.toContain('requestLink: openLinkCompletion')
-    expect(source).toContain("bus.emit('format', 'link')")
+    expect(source).not.toContain('Muya.use(')
   })
 
   it('prunes all per-tab collapse and synthetic-history bookkeeping on tab close and teardown', () => {
@@ -109,9 +109,6 @@ describe('editor tab switch protection', () => {
     expect(source).toMatch(/focusFreshEditor\(id\)/)
     expect(source).toMatch(
       /const focusFreshEditor = \(expectedDocumentId\?: string\) =>[\s\S]*?currentFile\.value\?\.id !== targetDocumentId/
-    )
-    expect(source).toMatch(
-      /const focusEditorAfterFirstScreen = \(\): void =>[\s\S]*?serializeCursor\(ed\.getSelection\(\)\)/
     )
     expect(source).toMatch(
       /const flushActiveEditorForTabSwitch = \(\) =>[\s\S]*?editorStore\.PERSIST_CURSOR\(id, liveCursor\)/

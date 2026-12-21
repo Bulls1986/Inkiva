@@ -1,15 +1,10 @@
 import { BlockKind, createPastePreprocessor } from '@inkiva/inkivaya'
-
-export interface WordCountOptions {
-  excludeFrontmatter?: boolean
-}
-
-export interface WordCountResult {
-  word: number
-  paragraph: number
-  character: number
-  all: number
-}
+export {
+  stripYamlFrontmatterForWordCount,
+  wordCount,
+  type WordCountOptions,
+  type WordCountResult
+} from './wordCount'
 
 export interface FootnoteRenumberMapping {
   from: string
@@ -40,30 +35,6 @@ const UNESCAPE_MAP: Record<string, string> = {
 
 export function unescapeHTML(str: string): string {
   return str.replace(/&amp;|&lt;|&gt;|&quot;|&#39;/g, (tag) => UNESCAPE_MAP[tag] ?? tag)
-}
-
-const CLOSED_YAML_FRONTMATTER_REG = /^\uFEFF?---[ \t]*(?:\r?\n[\s\S]*?)?\r?\n---[ \t]*(?:\r?\n|$)/
-
-export function stripYamlFrontmatterForWordCount(markdown: string): string {
-  if (!markdown) return markdown
-  const match = CLOSED_YAML_FRONTMATTER_REG.exec(markdown)
-  return match ? markdown.slice(match[0].length) : markdown
-}
-
-export function wordCount(markdown: string, options: WordCountOptions = {}): WordCountResult {
-  const source = options.excludeFrontmatter
-    ? stripYamlFrontmatterForWordCount(markdown)
-    : markdown
-  const paragraph = source.split(/\n{2,}/).filter((line) => line).length
-  const removedChinese = source.replace(/[\u4E00-\u9FA5]/g, '')
-  const tokens = removedChinese.split(/\s+/).filter((t) => t)
-  const chineseWordLength = source.length - removedChinese.length
-  return {
-    word: chineseWordLength + tokens.length,
-    paragraph,
-    character: tokens.reduce((acc, t) => acc + t.length, 0) + chineseWordLength,
-    all: source.length
-  }
 }
 
 const FENCE_OPEN_REG = /^ {0,3}(`{3,}|~{3,})/

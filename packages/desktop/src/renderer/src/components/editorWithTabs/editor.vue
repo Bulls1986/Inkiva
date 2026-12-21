@@ -527,43 +527,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, defineAsyncComponent, type Component } from 'vue'
 import log from 'electron-log'
-import {
-  Muya,
-  CodeBlockLanguageSelector,
-  EmojiSelector,
-  FootnoteTool,
-  ImageEditTool,
-  ImagePathPicker,
-  ImageResizeBar,
-  ImageToolBar,
-  InlineFormatToolbar,
-  LinkTools,
-  ParagraphFrontButton,
-  ParagraphFrontMenu,
-  ParagraphQuickInsertMenu,
-  PreviewToolBar,
-  TableChessboard,
-  TableColumnToolbar,
-  TableDragBar,
-  TableRowColumMenu,
-  CONTENT_SWITCH_PROGRESSIVE_RENDER_START_DELAY_MS,
-  wordCount as muyaWordCount,
-  en,
-  de,
-  es,
-  fr,
-  ja,
-  ko,
-  pt,
-  tr,
-  zhCN,
-  zhTW,
-  type IHeadingCollapseState,
-  type IImageDecodedEvidence,
-  type ILocale,
-  type ITableOverwriteRequest,
-  type ITableResizeRequest
-} from '@muyajs/core'
+import { wordCount as muyaWordCount } from '@/util/wordCount'
 import { exportStyledHTML, type HeaderFooterPart } from '@/util/exportHtml'
 import { applyCursor, isIndexCursor } from '@/util/cursor'
 import {
@@ -592,8 +556,14 @@ const loadAuthorImageDimensions = () => {
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
 import { DocumentEditorRuntime } from '@/services/documentEditorRuntime'
-import type { ColdTabHandle, EditorHostPort } from '@/editor/EditorHostPort'
-import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
+import type {
+  ColdTabHandle,
+  EditorHostPort,
+  IHeadingCollapseState,
+  IImageDecodedEvidence,
+  ITableOverwriteRequest,
+  ITableResizeRequest
+} from '@/editor/EditorHostPort'
 import { createEditorHost, getKernelDiagnostics, resolveActiveKernel } from '@/editor/kernelSwitch'
 import { attachInkivaBenchHook, isRendererBenchModeEnabled } from '@/editor/inkivaBenchHook'
 import { activeEditorHost } from '@/editor/activeEditorHost'
@@ -661,7 +631,6 @@ import { getDocumentExportController } from '@/services/documentExport'
 import { guessClipboardFilePath } from '@/util/clipboard'
 import { dataUrlToFile } from '@/util/imageData'
 import { compressImageToWebp } from '@/util/imageWebpCompressor'
-import { popupContextMenu, type ContextMenuItem } from '@/contextMenu/popupMenu'
 import {
   getCssForOptions,
   getHtmlToc,
@@ -674,7 +643,6 @@ import { resolveTocHeadingElement } from '@/util/tocNavigation'
 import { createTocRefreshScheduler, createTocScrollSync } from '@/util/tocOutline'
 import { createEditorLayoutReconciler } from '@/util/editorLayout'
 import { createDocumentGeometryProjection } from '@/util/documentGeometry'
-import { resolveBlockTargetForLine } from '@/util/lineNavigation'
 import {
   createTypewriterFollowController,
   getTypewriterTargetScrollTop,
@@ -714,7 +682,6 @@ import { computeAiPasteCleanedMarkdown, registerAiPasteCleaner } from '@/service
 import {
   VIEW_STATE_PERSIST_DEBOUNCE_MS,
   extractLineColumnFromTab,
-  loadRestorableViewState,
   navigateHistoryDirection,
   persistViewStateForTab,
   pushNavigationLocation
@@ -758,16 +725,12 @@ import { SyntheticHistory, type IFileHistoryLike } from './syntheticHistory'
 import { isStaleEditorEvent, pruneKeyedDocumentCollections } from './editorEventGuard'
 import {
   EditorSnapshotScheduler,
-  getEditorMutationPolicy,
-  shouldCaptureEditorBlocks,
-  type EditorSnapshotMode
 } from './editorHotPath'
 import { rendererPerformance, rendererPerformanceMonitor } from '@/services/performance/runtime'
 import { createInputParseProbe } from '@/services/performance/inputParse'
 import { scheduleEditorPerformanceMilestones } from './editorPerformanceMilestones'
 import {
   getEditorScrollInteractionRevision,
-  markEditorScrollInteraction,
   getExplicitEditorInteractionRevision,
   markExplicitEditorInteractionRevision
 } from '@/services/editorInteraction'
@@ -780,13 +743,10 @@ import { useCitationStore } from '@/store/citation'
 import type { CitationSelectionPayload } from './CitationOverlay.vue'
 const LatexCompletionOverlay = defineAsyncComponent(() => import('./LatexCompletionOverlay.vue'))
 import {
-  detectInlineLinkContext,
-  lookupInlineLinkCandidates,
   type InlineLinkCandidate,
   type InlineLinkContext
 } from '@/services/inlineLinkAutocomplete'
 import {
-  detectSnippetQuery,
   expandSnippetTemplate
 } from '@shared/snippets/snippetEngine'
 import { transformSelectedText } from '@shared/snippets/textTransform'
@@ -795,13 +755,7 @@ import type {
   SnippetQueryMatch,
   TextTransformKind
 } from '@shared/types/snippets'
-import {
-  detectLatexCompletionContext,
-  shouldProbeLatexCompletion,
-  type LatexAffiliationLike,
-  type LatexCompletionContext,
-  type LatexFormatTokenLike
-} from '@/services/latexCompletionContext'
+import { type LatexCompletionContext } from '@/services/latexCompletionContext'
 import type { LatexCommandEntry } from '@shared/math/latexCommands'
 import type { MarkdownLinkCandidate } from '@shared/types/documentIntelligence'
 
@@ -842,37 +796,12 @@ function loadElementPlusDialogSuite (): Promise<void> {
 const { t } = useI18n()
 const STANDAR_Y = 320
 
-// Map the desktop language preference to the engine's bundled locale objects.
-const MUYA_LOCALES: Record<string, ILocale> = {
-  en,
-  de,
-  es,
-  fr,
-  ja,
-  ko,
-  pt,
-  tr,
-  'zh-CN': zhCN,
-  'zh-TW': zhTW
-}
+const CONTENT_SWITCH_PROGRESSIVE_RENDER_START_DELAY_MS = 0
 
-const getMuyaLocale = (language: string): ILocale => MUYA_LOCALES[language] ?? en
-
-// `Muya.use(...)` appends to the static `Muya.plugins` array, and every
-// `init()` instantiates the full list. Registration is process-global, so guard
-// it with a module-level flag — otherwise remounting this component in the same
-// renderer (window reuse / HMR) would register duplicate plugins and spawn
-// duplicate UI handlers. The per-plugin option closures (imageAction/jumpClick)
-// only read app-singleton Pinia stores, so capturing them once is correct.
-let muyaPluginsRegistered = false
-
-// The `@muyajs/core` `Muya` surface is deliberately permissive (`[key: string]:
-// any` in muya-core.d.ts); everything that crosses the editor boundary leans on
-// it, so the instance handle stays `any` until the engine ships built typings.
+// Legacy instance handle kept loosely typed while host-agnostic helpers migrate.
 type MuyaInstance = any
 
-// The engine's `selection-change` / `json-change` payload. The consumed
-// `@muyajs/core` declaration does not re-export this shape, so describe the
+// Engine `selection-change` / `json-change` payload shape consumed by desktop.
 // fields the desktop reads (each is re-cast in the body); the index signature
 // keeps the boundary permissive for anything not enumerated here.
 interface MuyaChange {
@@ -1156,7 +1085,6 @@ const inlineLinkCandidates = ref<InlineLinkCandidate[]>([])
 const inlineLinkActiveIndex = ref(0)
 const inlineLinkPosition = ref({ left: 0, top: 0 })
 let activeInlineLinkContext: InlineLinkContext | null = null
-let inlineLinkLookupGen = 0
 let inlineLinkDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const closeInlineLinkAutocomplete = (): void => {
@@ -1172,7 +1100,6 @@ const closeInlineLinkAutocomplete = (): void => {
     clearTimeout(inlineLinkDebounceTimer)
     inlineLinkDebounceTimer = null
   }
-  inlineLinkLookupGen += 1
   inlineLinkVisible.value = false
   inlineLinkCandidates.value = []
   inlineLinkActiveIndex.value = 0
@@ -1203,100 +1130,6 @@ const applyInlineLinkCandidate = (candidate: InlineLinkCandidate): void => {
   const nextOffset = before.length + inserted.length
   block.setCursor?.(nextOffset, nextOffset, true)
   closeInlineLinkAutocomplete()
-}
-
-const refreshInlineLinkAutocomplete = async (changes: unknown): Promise<void> => {
-  if (currentFile.value?.isReadOnly || sourceCode.value) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  const sel = changes as {
-    start?: { block?: { text?: string }; offset?: number }
-    end?: { offset?: number }
-  } | null
-  const text = sel?.start?.block?.text
-  const startOffset = sel?.start?.offset
-  const endOffset = sel?.end?.offset
-  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  const ctx = detectInlineLinkContext(text.slice(0, startOffset))
-  if (!ctx) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  const gen = ++inlineLinkLookupGen
-  activeInlineLinkContext = ctx
-
-  const domSel = window.getSelection?.()
-  if (domSel && domSel.rangeCount > 0) {
-    const rect = domSel.getRangeAt(0).getBoundingClientRect()
-    if (rect && (rect.left > 0 || rect.bottom > 0)) {
-      inlineLinkPosition.value = {
-        left: Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 356)),
-        top: Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 270))
-      }
-    }
-  }
-
-  const candidates = await lookupInlineLinkCandidates({
-    mode: ctx.mode,
-    query: ctx.query,
-    sourcePath: currentFile.value?.pathname,
-    markdown: currentFile.value?.markdown
-  })
-  if (gen !== inlineLinkLookupGen || activeInlineLinkContext !== ctx) return
-  if (candidates.length === 0) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  inlineLinkCandidates.value = candidates
-  inlineLinkActiveIndex.value = 0
-  inlineLinkVisible.value = true
-}
-
-const scheduleInlineLinkAutocomplete = (changes: unknown): void => {
-  if (currentFile.value?.isReadOnly || sourceCode.value) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  const sel = changes as {
-    start?: { block?: { text?: string }; offset?: number }
-    end?: { offset?: number }
-  } | null
-  const text = sel?.start?.block?.text
-  const startOffset = sel?.start?.offset
-  const endOffset = sel?.end?.offset
-  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  if (!inlineLinkVisible.value) {
-    const lookbackStart = Math.max(0, startOffset - 120)
-    const tail = text.slice(lookbackStart, startOffset)
-    if (!tail.includes('(') && !tail.includes('[[')) {
-      if (
-        activeInlineLinkContext !== null ||
-        inlineLinkDebounceTimer !== null ||
-        inlineLinkCandidates.value.length > 0
-      ) {
-        closeInlineLinkAutocomplete()
-      }
-      return
-    }
-  }
-  if (!detectInlineLinkContext(text.slice(0, startOffset))) {
-    closeInlineLinkAutocomplete()
-    return
-  }
-  if (inlineLinkDebounceTimer !== null) {
-    clearTimeout(inlineLinkDebounceTimer)
-  }
-  inlineLinkDebounceTimer = setTimeout(() => {
-    inlineLinkDebounceTimer = null
-    refreshInlineLinkAutocomplete(changes).catch(() => undefined)
-  }, 130)
 }
 
 const citationStore = useCitationStore()
@@ -1396,59 +1229,6 @@ const applySnippetCandidate = (snippet: CustomSnippet): void => {
   closeSnippetAutocomplete()
 }
 
-const scheduleSnippetAutocomplete = (changes: unknown): void => {
-  if (preferencesStore.customSnippets.length === 0) {
-    closeSnippetAutocomplete()
-    return
-  }
-  if (currentFile.value?.isReadOnly || sourceCode.value || inlineLinkVisible.value) {
-    closeSnippetAutocomplete()
-    return
-  }
-  const sel = changes as {
-    start?: { block?: { text?: string }; offset?: number }
-    end?: { offset?: number }
-  } | null
-  const text = sel?.start?.block?.text
-  const startOffset = sel?.start?.offset
-  const endOffset = sel?.end?.offset
-  if (typeof text !== 'string' || typeof startOffset !== 'number' || startOffset !== endOffset) {
-    closeSnippetAutocomplete()
-    return
-  }
-
-  const runProbe = () => {
-    const match = detectSnippetQuery(text.slice(0, startOffset), preferencesStore.customSnippets)
-    if (!match) {
-      closeSnippetAutocomplete()
-      return
-    }
-    const domSel = window.getSelection?.()
-    if (domSel && domSel.rangeCount > 0) {
-      const rect = domSel.getRangeAt(0).getBoundingClientRect()
-      if (rect && (rect.left > 0 || rect.bottom > 0)) {
-        snippetPosition.value = {
-          left: Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 312)),
-          top: Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 256))
-        }
-      }
-    }
-    activeSnippetMatch = match
-    activeSnippetEndOffset = startOffset
-    snippetCandidates.value = match.matches
-    snippetActiveIndex.value = 0
-    snippetAutocompleteVisible.value = true
-  }
-
-  if (snippetDebounceTimer !== null) {
-    clearTimeout(snippetDebounceTimer)
-  }
-  snippetDebounceTimer = setTimeout(() => {
-    snippetDebounceTimer = null
-    runProbe()
-  }, 80)
-}
-
 const handleSnippetKeydown = (event: KeyboardEvent): void => {
   if (!snippetAutocompleteVisible.value || snippetCandidates.value.length === 0) return
   if (event.key === 'ArrowDown') {
@@ -1479,11 +1259,8 @@ const latexActiveIndex = ref(0)
 const latexPosition = ref({ left: 0, top: 0 })
 const latexSymbolsExpanded = ref(false)
 let activeLatexContext: LatexCompletionContext | null = null
-let latexLookupGen = 0
 let latexCommandsModule: typeof import('@shared/math/latexCommands') | null = null
 let latexCommandsPromise: Promise<typeof import('@shared/math/latexCommands')> | null = null
-let cachedMergedLatexKey = ''
-let cachedMergedLatexCommands: LatexCommandEntry[] = []
 
 const loadLatexCommandsModule = (): Promise<typeof import('@shared/math/latexCommands')> => {
   if (latexCommandsModule) return Promise.resolve(latexCommandsModule)
@@ -1503,7 +1280,6 @@ const closeLatexCompletion = (): void => {
   ) {
     return
   }
-  latexLookupGen += 1
   latexCompletionVisible.value = false
   latexCandidates.value = []
   latexActiveIndex.value = 0
@@ -1515,98 +1291,6 @@ const handleLatexSymbolsToggle = (expanded: boolean): void => {
   latexSymbolsExpanded.value = expanded
   if (!expanded && latexCandidates.value.length === 0) {
     closeLatexCompletion()
-  }
-}
-
-const updateLatexPopupPosition = (changes: MuyaChange): void => {
-  const coords = changes.cursorCoords as DOMRect | null | undefined
-  let rect: { left: number; top: number; bottom: number } | null =
-    coords && (coords.left > 0 || coords.bottom > 0) ? coords : null
-  if (!rect) {
-    const domSel = window.getSelection?.()
-    if (domSel && domSel.rangeCount > 0) {
-      const domRect = domSel.getRangeAt(0).getBoundingClientRect()
-      if (domRect && (domRect.left > 0 || domRect.bottom > 0)) {
-        rect = domRect
-      }
-    }
-  }
-  if (!rect) return
-  const left = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 316))
-  const estimatedHeight = latexSymbolsExpanded.value ? 360 : 276
-  const top =
-    rect.bottom + estimatedHeight > window.innerHeight && rect.top > estimatedHeight
-      ? Math.max(12, rect.top - estimatedHeight)
-      : Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 280))
-  latexPosition.value = { left, top }
-}
-
-const scheduleLatexCompletion = (changes: MuyaChange): void => {
-  const anchorBlock = changes.anchorBlock
-  const focusBlock = changes.focusBlock
-  const anchorOffset = typeof changes.anchor?.offset === 'number' ? changes.anchor.offset : null
-  const focusOffset = typeof changes.focus?.offset === 'number' ? changes.focus.offset : null
-  const text = typeof anchorBlock?.text === 'string' ? anchorBlock.text : null
-  const affiliation = changes.affiliation as readonly LatexAffiliationLike[] | undefined
-  const formats = changes.formats as readonly LatexFormatTokenLike[] | undefined
-
-  if (
-    text === null ||
-    anchorOffset === null ||
-    !shouldProbeLatexCompletion({
-      isReadOnly: Boolean(currentFile.value?.isReadOnly),
-      sourceCode: sourceCode.value,
-      anchorOffset,
-      focusOffset,
-      sameBlock: Boolean(anchorBlock && anchorBlock === focusBlock),
-      text,
-      affiliation,
-      formats
-    })
-  ) {
-    closeLatexCompletion()
-    return
-  }
-
-  const ctx = detectLatexCompletionContext({
-    text,
-    offset: anchorOffset,
-    affiliation,
-    formats
-  })
-  if (!ctx) {
-    closeLatexCompletion()
-    return
-  }
-
-  const gen = ++latexLookupGen
-  activeLatexContext = ctx
-  updateLatexPopupPosition(changes)
-
-  const applySearch = (mod: typeof import('@shared/math/latexCommands')): void => {
-    if (gen !== latexLookupGen || activeLatexContext !== ctx) return
-    const macrosKey = getKatexMacrosKey(katexMacros.value)
-    if (!cachedMergedLatexCommands.length || cachedMergedLatexKey !== macrosKey) {
-      cachedMergedLatexCommands = mod.mergeLatexCommandsWithMacros(
-        mod.BUILTIN_LATEX_COMMANDS,
-        katexMacros.value
-      )
-      cachedMergedLatexKey = macrosKey
-    }
-    const hits = mod.searchLatexCommands(cachedMergedLatexCommands, ctx.query, 30)
-    if (hits.length === 0 && !latexSymbolsExpanded.value) {
-      closeLatexCompletion()
-      return
-    }
-    latexCandidates.value = hits
-    latexActiveIndex.value = 0
-    latexCompletionVisible.value = true
-  }
-
-  if (latexCommandsModule) {
-    applySearch(latexCommandsModule)
-  } else {
-    loadLatexCommandsModule().then(applySearch).catch(() => undefined)
   }
 }
 
@@ -2851,7 +2535,6 @@ function withDocumentContentSwitch<T> (callback: () => T): T {
 // that event is a presentation rebuild, not a new user mutation. Recording it
 // would allocate a newer revision and serialize Muya's normalized Markdown back
 // over the exact Source text (for example auto-closing an unfinished fence).
-let suppressEditorMutationRecording = false
 
 // Per-tab monotonic save-tracking id allocator. The synthetic history entry id
 // is a MONOTONIC, never-reused id keyed on the live document content (see
@@ -2987,53 +2670,6 @@ const serializeEditorMarkdownForRevision = (
     serializeEditorMarkdown(instance, revision)
   )
 
-const captureEditorSnapshot = (
-  id: string,
-  revision: number,
-  mode: EditorSnapshotMode = 'full'
-): void => {
-  if (!currentFile.value || currentFile.value.id !== id || !editor.value) return
-  if (editorRuntime.currentRevision(id) !== revision) return
-
-  const instance = editor.value
-  const markdown = serializeEditorMarkdownForRevision(id, revision, instance)
-  const historySnapshot = editorRuntime.getHistoryMeta<EditorHistoryRevisionSnapshot>(
-    id,
-    revision,
-    () => ({
-      engineHistory: instance.getHistory(),
-      syntheticHistory: makeSyntheticHistory(id, markdown, revision)
-    })
-  )
-  const includeDerivedMetadata = mode !== 'persistence'
-  const virtualizationEnabled = Boolean(
-    instance.editor?.scrollPage?.getVirtualizationPrototypeSnapshot?.().enabled
-  )
-  const includeBlocks = shouldCaptureEditorBlocks(mode, virtualizationEnabled)
-  const wordCount = includeDerivedMetadata
-    ? editorRuntime.getWordCount(id, revision, () =>
-      muyaWordCount(markdown, { excludeFrontmatter: wordCountExcludeFrontmatter.value })
-    )
-    : undefined
-  const blocks = includeBlocks
-    ? editorRuntime.getBlocks(
-      id,
-      revision,
-      () => instance.getState(),
-      Math.max(markdown.length * 2, 1)
-    )
-    : null
-
-  editorStore.LISTEN_FOR_CONTENT_CHANGE({
-    id,
-    revision,
-    markdown,
-    wordCount,
-    cursor: serializeCursor(instance.getSelection()),
-    history: historySnapshot.syntheticHistory,
-    blocks
-  })
-}
 // Drop per-tab bookkeeping for tabs that no longer exist. Tab ids are unique
 // over the session, so without pruning these maps (and the content -> id map
 // each `SyntheticHistory` holds) would grow unbounded as tabs are opened and
@@ -4276,20 +3912,6 @@ const jumpClick = (linkInfo: { href?: string | null } | null) => {
   editorStore.FORMAT_LINK_CLICK({ data: { href: href ?? null }, dirname: window.DIRNAME })
 }
 
-interface ImagePathSuggestion {
-  type: 'directory' | 'file' | string
-  file: string
-  [key: string]: unknown
-}
-
-const imagePathAutoComplete = async (src: string) => {
-  const files = (await editorStore.ASK_FOR_IMAGE_AUTO_PATH(src)) as unknown as ImagePathSuggestion[]
-  return files.map((f) => {
-    const iconClass = f.type === 'directory' ? 'icon-folder' : 'icon-image'
-    return Object.assign(f, { iconClass, text: f.file + (f.type === 'directory' ? '/' : '') })
-  })
-}
-
 const EXT_MIME_MAP: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -4563,30 +4185,11 @@ const imageAction = async (
   return destImagePath
 }
 
-const formatByteSizeLabel = (bytes: number): string => {
-  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`
-  const kb = bytes / 1024
-  if (kb < 1024) return `${Math.round(kb)} KB`
-  return `${(kb / 1024).toFixed(2)} MB`
-}
-
 const offlineImageConfirm = reactive({
   visible: false,
   host: ''
 })
 let offlineImageConfirmResolver: ((confirmed: boolean) => void) | null = null
-
-const requestOfflineImageConfirm = (host: string): Promise<boolean> => {
-  if (offlineImageConfirmResolver) {
-    offlineImageConfirmResolver(false)
-    offlineImageConfirmResolver = null
-  }
-  offlineImageConfirm.host = host
-  offlineImageConfirm.visible = true
-  return new Promise((resolve) => {
-    offlineImageConfirmResolver = resolve
-  })
-}
 
 const finishOfflineImageConfirm = (confirmed: boolean) => {
   const resolve = offlineImageConfirmResolver
@@ -4610,19 +4213,6 @@ const base64BloatConfirm = reactive({
 })
 let base64BloatConfirmResolver: ((confirmed: boolean) => void) | null = null
 
-const requestBase64BloatConfirm = (bytes: number, estimatedBytes: number): Promise<boolean> => {
-  if (base64BloatConfirmResolver) {
-    base64BloatConfirmResolver(false)
-    base64BloatConfirmResolver = null
-  }
-  base64BloatConfirm.sizeLabel = formatByteSizeLabel(bytes)
-  base64BloatConfirm.estimatedLabel = formatByteSizeLabel(estimatedBytes)
-  base64BloatConfirm.visible = true
-  return new Promise((resolve) => {
-    base64BloatConfirmResolver = resolve
-  })
-}
-
 const finishBase64BloatConfirm = (confirmed: boolean) => {
   const resolve = base64BloatConfirmResolver
   base64BloatConfirmResolver = null
@@ -4638,308 +4228,12 @@ const handleBase64BloatConfirmClosed = () => {
   }
 }
 
-interface ImageAssetPayload {
-  action: 'localize' | 'to-base64' | 'extract-local' | 'reset-width'
-  block: {
-    text: string
-    replaceImage: (info: unknown, next: { alt: string; src: string; title: string }) => void
-    resetImageWidth?: (info: unknown) => void
-    deleteImage?: (info: unknown) => void
-  }
-  imageInfo: {
-    token: {
-      type: string
-      raw: string
-      range: { start: number; end: number }
-      attrs: Record<string, string>
-    }
-    imageId: string
-  }
-  reference?: unknown
-}
-
-const resolveImageAssetTargetConfig = () => {
-  const file = currentFile.value
-  const currentPathname = file?.pathname || null
-  const docFilename = file?.filename || ''
-  const isTabSavedOnDisk = Boolean(currentPathname)
-  const replaceDocToken = (pattern: string) => {
-    const replacement = isTabSavedOnDisk ? docFilename.replace(/\.[^/.]+$/, '') : ''
-    return pattern.replace(/\${filename}/g, replacement)
-  }
-
-  let relativeBasePath: string | null = currentPathname ? window.path.dirname(currentPathname) : null
-  if (isTabSavedOnDisk && imageRelativeDirectoryBase.value !== 'file' && projectTree.value) {
-    const { pathname: rootPath } = projectTree.value as { pathname?: string }
-    if (rootPath && window.fileUtils.isChildOfDirectory(rootPath, currentPathname!)) {
-      relativeBasePath = rootPath
-    }
-  }
-
-  const preferRelative = Boolean(isTabSavedOnDisk && imagePreferRelativeDirectory.value)
-  const relDirName = replaceDocToken(imageRelativeDirectoryName.value || 'assets')
-  const globalDir = replaceDocToken(imageFolderPath.value || '')
-  const outputDir =
-    preferRelative && relativeBasePath
-      ? window.path.join(relativeBasePath, relDirName)
-      : globalDir || (relativeBasePath ? window.path.join(relativeBasePath, relDirName) : null)
-
-  return {
-    documentPath: currentPathname,
-    outputDir,
-    preferRelative: isTabSavedOnDisk
-  }
-}
-
-const applyImageAssetReplacement = (
-  targetTabId: string | undefined,
-  payload: ImageAssetPayload,
-  newSrc: string
-): boolean => {
-  if (!targetTabId || currentFile.value?.id !== targetTabId) return false
-  const { block, imageInfo } = payload
-  const { start, end } = imageInfo.token.range
-  if (block.text.slice(start, end) !== imageInfo.token.raw) return false
-  const attrs = imageInfo.token.attrs ?? {}
-  block.replaceImage(imageInfo, {
-    alt: attrs.alt ?? '',
-    src: newSrc,
-    title: attrs.title ?? ''
-  })
-  return true
-}
-
-const handleImageAssetAction = async (rawPayload: unknown) => {
-  const payload = rawPayload as ImageAssetPayload | null
-  if (!payload || !payload.block || !payload.imageInfo || !currentFile.value) return
-  if (currentFile.value.isReadOnly) {
-    editorStore.NOTIFY_READ_ONLY_BLOCKED()
-    return
-  }
-
-  const targetTabId = currentFile.value.id
-  const attrs = payload.imageInfo.token?.attrs ?? {}
-  const src = (attrs.src ?? '').trim()
-  const alt = (attrs.alt ?? '').trim()
-  if (!src) return
-
-  const targetConfig = resolveImageAssetTargetConfig()
-
-  if (payload.action === 'localize') {
-    let res = await window.imageLocalize.localizeRemote({
-      url: src,
-      documentPath: targetConfig.documentPath,
-      outputDir: targetConfig.outputDir,
-      preferRelative: targetConfig.preferRelative,
-      baseNameHint: alt || undefined,
-      userConfirmedOfflineBypass: false
-    })
-
-    if (!res.ok && res.code === 'OFFLINE_GUARD_REQUIRED') {
-      const allowed = await requestOfflineImageConfirm(res.host || src)
-      if (!allowed) return
-      res = await window.imageLocalize.localizeRemote({
-        url: src,
-        documentPath: targetConfig.documentPath,
-        outputDir: targetConfig.outputDir,
-        preferRelative: targetConfig.preferRelative,
-        baseNameHint: alt || undefined,
-        userConfirmedOfflineBypass: true
-      })
-    }
-
-    if (!res.ok) {
-      notice.notify({
-        title: t('image.action.localize'),
-        type: 'warning',
-        message: res.message
-      })
-      return
-    }
-
-    if (applyImageAssetReplacement(targetTabId, payload, res.markdownSrc)) {
-      notice.notify({
-        title: t('image.action.localize'),
-        type: 'info',
-        message: t('image.feedback.localized', { path: res.markdownSrc })
-      })
-    }
-    return
-  }
-
-  if (payload.action === 'to-base64') {
-    let res = await window.imageLocalize.readLocalForBase64({
-      src,
-      documentPath: targetConfig.documentPath,
-      allowLarge: false
-    })
-
-    if (!res.ok && res.code === 'NEEDS_CONFIRMATION') {
-      const confirmed = await requestBase64BloatConfirm(
-        res.byteLength ?? 0,
-        res.estimatedBase64Bytes ?? 0
-      )
-      if (!confirmed) return
-      res = await window.imageLocalize.readLocalForBase64({
-        src,
-        documentPath: targetConfig.documentPath,
-        allowLarge: true
-      })
-    }
-
-    if (!res.ok) {
-      notice.notify({
-        title: t('image.action.toBase64'),
-        type: 'warning',
-        message: res.message
-      })
-      return
-    }
-
-    if (applyImageAssetReplacement(targetTabId, payload, res.dataUrl)) {
-      notice.notify({
-        title: t('image.action.toBase64'),
-        type: 'info',
-        message: t('image.feedback.convertedBase64')
-      })
-    }
-    return
-  }
-
-  if (payload.action === 'extract-local') {
-    const res = await window.imageLocalize.extractBase64({
-      dataUrl: src,
-      documentPath: targetConfig.documentPath,
-      outputDir: targetConfig.outputDir,
-      preferRelative: targetConfig.preferRelative,
-      baseNameHint: alt || undefined
-    })
-
-    if (!res.ok) {
-      notice.notify({
-        title: t('image.action.extractLocal'),
-        type: 'warning',
-        message: res.message
-      })
-      return
-    }
-
-    if (applyImageAssetReplacement(targetTabId, payload, res.markdownSrc)) {
-      notice.notify({
-        title: t('image.action.extractLocal'),
-        type: 'info',
-        message: t('image.feedback.extractedLocal', { path: res.markdownSrc })
-      })
-    }
-  }
-}
-
-const handleImageContextMenu = (rawPayload: unknown) => {
-  const payload = rawPayload as {
-    event: MouseEvent
-    block: ImageAssetPayload['block']
-    imageInfo: ImageAssetPayload['imageInfo']
-    reference: unknown
-  } | null
-  if (!payload || !payload.event || !payload.block || !payload.imageInfo) return
-  if (currentFile.value?.isReadOnly) return
-
-  const attrs = payload.imageInfo.token?.attrs ?? {}
-  const src = (attrs.src ?? '').trim()
-  const items: ContextMenuItem[] = [
-    {
-      id: 'image-edit',
-      label: t('image.action.edit'),
-      click: () => {
-        editor.value?.eventCenter.emit('muya-transformer', { reference: null })
-        editor.value?.eventCenter.emit('muya-image-selector', {
-          block: payload.block,
-          reference: payload.reference,
-          imageInfo: payload.imageInfo
-        })
-      }
-    }
-  ]
-
-  if (/^https?:\/\//i.test(src)) {
-    items.push({
-      id: 'image-localize',
-      label: t('image.action.localize'),
-      click: () => {
-        handleImageAssetAction({
-          action: 'localize',
-          block: payload.block,
-          imageInfo: payload.imageInfo,
-          reference: payload.reference
-        }).catch(() => undefined)
-      }
-    })
-  } else if (/^data:image\//i.test(src)) {
-    items.push({
-      id: 'image-extract-local',
-      label: t('image.action.extractLocal'),
-      click: () => {
-        handleImageAssetAction({
-          action: 'extract-local',
-          block: payload.block,
-          imageInfo: payload.imageInfo,
-          reference: payload.reference
-        }).catch(() => undefined)
-      }
-    })
-  } else if (src) {
-    items.push({
-      id: 'image-to-base64',
-      label: t('image.action.toBase64'),
-      click: () => {
-        handleImageAssetAction({
-          action: 'to-base64',
-          block: payload.block,
-          imageInfo: payload.imageInfo,
-          reference: payload.reference
-        }).catch(() => undefined)
-      }
-    })
-  }
-
-  if (typeof attrs.width === 'string' && attrs.width.trim().length > 0) {
-    items.push({
-      id: 'image-reset-width',
-      label: t('image.action.resetWidth'),
-      click: () => {
-        payload.block.resetImageWidth?.(payload.imageInfo)
-        editor.value?.eventCenter.emit('muya-transformer', { reference: null })
-      }
-    })
-  }
-
-  items.push({ type: 'separator' })
-  items.push({
-    id: 'image-delete',
-    label: t('image.action.delete'),
-    click: () => {
-      payload.block.deleteImage?.(payload.imageInfo)
-      editor.value?.eventCenter.emit('muya-transformer', { reference: null })
-      editor.value?.eventCenter.emit('muya-image-toolbar', { reference: null })
-    }
-  })
-
-  popupContextMenu(items, {
-    x: Math.round(payload.event.clientX),
-    y: Math.round(payload.event.clientY)
-  })
-}
-
 // Adapt the engine's `imageAction` contract (`{ src, alt, title }`) to the
 // desktop's `imageAction(image, id, alt)`. The engine handles a single inline
 // image edit (no `id` round-trip / source-mode bus event), so we pass `null`
 // for `id`.
 const muyaImageAction = (state: { src: string; alt?: string; title?: string }): Promise<string> =>
   imageAction(state.src, null, state.alt ?? '')
-
-const imagePathPicker = () => {
-  return editorStore.ASK_FOR_IMAGE_PATH()
-}
 
 const keyup = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
@@ -5545,19 +4839,6 @@ const scrollToHeader = (slug: unknown) => {
     300,
     8
   )
-}
-
-// Scrolls to a non-heading in-document anchor target (e.g. a custom
-// `<a id="...">`) resolved by `FORMAT_LINK_CLICK` via `getElementById`.
-const scrollToAnchorElement = (element: unknown) => {
-  suspendTypewriterFollow()
-  if (element instanceof Element) {
-    const targetId = element.id
-    editor.value?.revealElementTarget(element)
-    scrollElementIntoView(
-      targetId ? document.getElementById(targetId) : element
-    )
-  }
 }
 
 const scrollToElement = (selector: string) => {
@@ -6229,13 +5510,6 @@ const handleDialogTableConfirm = () => {
   runHostCreateTable(editorHostPort.value, editor.value, tableChecker)
 }
 
-interface FileLoadedPayload {
-  id?: string
-  markdown?: string
-  cursor?: unknown
-  contentAlreadyLoaded?: boolean
-}
-
 type EditorSetContentSource = 'markdown' | 'blocks'
 
 const recordEditorSetContent = (source: EditorSetContentSource): void => {
@@ -6243,24 +5517,6 @@ const recordEditorSetContent = (source: EditorSetContentSource): void => {
   if (!metrics) return
   metrics.setContentCalls += 1
   metrics.setContentSources.push(source)
-}
-
-type TocMetric = 'scheduledRefreshes' | 'refreshCalls'
-
-const recordTocMetric = (metric: TocMetric): void => {
-  if (window.electron?.process?.env?.PERF_TESTING !== 'true') return
-
-  const globalState = globalThis as typeof globalThis & {
-    __inkiva_e2e_toc_metrics__?: {
-      scheduledRefreshes: number
-      refreshCalls: number
-    }
-  }
-  const metrics = (globalState.__inkiva_e2e_toc_metrics__ ??= {
-    scheduledRefreshes: 0,
-    refreshCalls: 0
-  })
-  metrics[metric] += 1
 }
 
 const refreshEditorToc = (force = true): void => {
@@ -6329,14 +5585,10 @@ const beginCollapseActivation = (): void => {
 // back to that offscreen caret. Pointer/keyboard caret intent reconnects the
 // two; if that gesture itself scrolls (for example scrollbar dragging), the
 // subsequent scroll event immediately suspends following again.
-let suppressCaretVisibilityAfterScroll = false
 const editorInteractionEvents = ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'wheel'] as const
 const markExplicitEditorInteraction = (event: Event): void => {
   if (!event.isTrusted) return
   markExplicitEditorInteractionRevision()
-  if (event.type !== 'wheel' && event.type !== 'touchstart') {
-    suppressCaretVisibilityAfterScroll = false
-  }
   suspendTypewriterFollow()
 }
 
@@ -6366,46 +5618,6 @@ const runWhenEditorRenderCompleteUnlessUserMoved = (
 
 // Link navigation is one-shot: another request, tab replacement or user gesture wins.
 let linkNavigationSerial = 0
-let lineNavigationSerial = 0
-const navigateDocumentLine = ({
-  pathname,
-  documentId,
-  line
-}: {
-  pathname: string
-  documentId: string
-  line: number
-  column?: number
-}): void => {
-  const serial = ++lineNavigationSerial
-  if (currentFile.value?.id !== documentId || currentFile.value.pathname !== pathname) return
-  runWhenEditorRenderCompleteUnlessUserMoved(documentId, (instance) => {
-    if (
-      serial !== lineNavigationSerial ||
-      currentFile.value?.id !== documentId ||
-      currentFile.value.pathname !== pathname
-    ) {
-      return
-    }
-    const markdown = currentFile.value.markdown ?? ''
-    const target = resolveBlockTargetForLine(markdown, line)
-    if (!target) return
-
-    editorStore.UPDATE_TOC(instance.getTOC())
-    const coveringHeading = [...editorStore.listToc]
-      .reverse()
-      .find(
-        (item) =>
-          typeof item.blockIndex === 'number' && item.blockIndex <= target.blockIndex
-      )
-    if (coveringHeading?.slug && typeof instance.revealHeadingTarget === 'function') {
-      instance.revealHeadingTarget(coveringHeading.slug)
-    }
-
-    documentGeometry.revealBlock(target.blockIndex, { viewportOffset: 120 })
-  })
-}
-
 const gotoLineVisible = ref(false)
 const gotoLineMaxLine = computed(() => {
   if (!gotoLineVisible.value) return 1
@@ -6660,18 +5872,6 @@ const refreshEditorTocWhenReady = (id?: string): void => {
   runWhenEditorRenderComplete(id, () => refreshEditorToc())
 }
 
-const scheduleTocRefresh = (id: string): void => {
-  recordTocMetric('scheduledRefreshes')
-  tocRefreshScheduler.schedule(id, () => {
-    // A file switch can happen while the debounce timer is pending. The
-    // scheduler cancels the common path; this guard is the final protection
-    // against applying an old document's TOC to the active tab.
-    if (!currentFile.value || currentFile.value.id !== id || !editor.value) return
-    recordTocMetric('refreshCalls')
-    refreshEditorToc(false)
-  })
-}
-
 // listen for `open-single-file` event, it will call this method only when open a new file.
 const editorPerformanceOperationId = (documentId?: string): string =>
   documentId ? `document-${documentId}` : 'document-initial'
@@ -6755,29 +5955,6 @@ const createMountedBlockPrewarmer = (generation: number): (() => void) => {
     // prewarm cannot create a new long task before editable.
     if (checksum < 0) container.dataset.editorPrewarm = String(checksum)
   }
-}
-
-const focusEditorAfterFirstScreen = (): void => {
-  const ed = editor.value
-  if (!ed || sourceCode.value) return
-
-  const activeElement = document.activeElement
-  const focusIsUnclaimed =
-    !activeElement || activeElement === document.body || activeElement === document.documentElement
-  const editorOwnsFocus = !!activeElement && ed.domNode.contains(activeElement)
-
-  // First-screen autofocus is only a startup default. Once the user has moved
-  // focus to another interactive control (Find, Settings, command palette,
-  // etc.), the delayed milestone must not steal it back into the editor.
-  if (!focusIsUnclaimed && !editorOwnsFocus) return
-  if (editorOwnsFocus) {
-    const liveCursor = serializeCursor(ed.getSelection())
-    if (liveCursor) {
-      applyCursor(ed, liveCursor)
-      return
-    }
-  }
-  ed.focus()
 }
 
 const scheduleEditorMilestones = (
@@ -6873,112 +6050,6 @@ const scheduleEditorMilestones = (
   })
 }
 
-const setMarkdownToEditor = (payload: unknown) => {
-  const {
-    id,
-    markdown: newMarkdown,
-    cursor: newCursor,
-    contentAlreadyLoaded
-  } = (payload ?? {}) as FileLoadedPayload
-  if (isStaleEditorEvent(id, currentFile.value?.id)) return
-  if (editor.value) {
-    invalidateEditorCommandContext(id)
-    // A content load/switch begins a new activation: any restore still in flight
-    // for the previous document (or the previous selection of this one) is stale.
-    if (!contentAlreadyLoaded) { beginCollapseActivation() }
-    if (!contentAlreadyLoaded) {
-      beginEditorPerformanceOperation(id)
-    }
-    // `NEW_UNTITLED_TAB` emits `file-changed` first (which starts the
-    // scroll-to-zero restore) and then emits `file-loaded` only to seed the
-    // already-mounted document's baseline/focus. Do not cancel that pending
-    // restore here: cancelling it leaves the editor hidden until the next tab
-    // switch. A genuinely newly opened file has no preceding restore to keep.
-    if (!contentAlreadyLoaded) {
-      clearPendingScrollRestore()
-    }
-    if (!contentAlreadyLoaded) {
-      // `setContent` resets the document and clears the undo history; only set
-      // a cursor afterwards (a freshly-opened file has no history to restore).
-      recordEditorSetContent('markdown')
-      measureEditorActivationPhase('set-content-markdown', () =>
-        withDocumentContentSwitch(() => editor.value.setContent(newMarkdown ?? ''))
-      )
-      editorLayoutReconciler?.reset(true)
-      resetCollapseIfNoSessionRecord()
-    }
-    // The freshly loaded content is this tab's clean baseline (id 0). History
-    // comparison needs Muya's normalized serialization, but the authoritative
-    // revision Markdown must stay byte-identical to the loaded source until an
-    // actual content mutation occurs. Keeping those roles separate prevents a
-    // source-mode toggle/save from silently reformatting pristine Markdown.
-    if (id) {
-      const revision = editorRuntime.currentRevision(id)
-      const normalizedMarkdown = serializeEditorMarkdown(editor.value)
-      resetSyntheticHistory(id, normalizedMarkdown)
-      editorRuntime.seedMarkdown(id, revision, newMarkdown ?? currentFile.value?.markdown ?? '')
-    }
-    if (newCursor) {
-      runWhenEditorRenderCompleteUnlessUserMoved(id, (instance) => {
-        applyCursor(instance, newCursor)
-        // A folder-search jump carries an index cursor; a freshly opened file
-        // starts scrolled to the top, so reveal the resolved caret.
-        if (isIndexCursor(newCursor)) {
-          scrollToCursor()
-        }
-      })
-    }
-    // `setContent` fires no `json-change`, so seed the TOC explicitly after any
-    // progressive block rendering completes (otherwise a large file would
-    // publish a partial outline while its tail is still mounting).
-    refreshEditorTocWhenReady(id)
-    if (id) {
-      const savedCollapse = headingCollapseByDocument.get(id)
-      if (savedCollapse) {
-        editorStore.SET_HEADING_COLLAPSE_STATE(savedCollapse)
-        runWhenEditorRenderComplete(id, () => {
-          applyCollapseProgrammatically(savedCollapse)
-        })
-      }
-      const pathname = currentFile.value?.pathname
-      if (!savedCollapse && pathname) {
-        runWhenEditorRenderComplete(id, () => maybeRestoreCollapseFromDisk())
-      }
-      if (pathname && !currentFile.value?.scrollTop && !currentFile.value?.viewportAnchorSlug) {
-        const targetTab = currentFile.value
-        runWhenEditorRenderComplete(id, () => {
-          const container = getScrollContainer()
-          const maxScrollTop = container
-            ? Math.max(0, container.scrollHeight - container.clientHeight)
-            : undefined
-          loadRestorableViewState(targetTab, maxScrollTop)
-            .then((restored) => {
-              if (!restored || currentFile.value?.id !== id) return
-              if (restored.scrollTop > 0) {
-                scrollToCords(restored.scrollTop)
-              }
-            })
-            .catch(() => undefined)
-        })
-      }
-    }
-    // A freshly created/opened tab should be ready to type into.
-    focusFreshEditor(id)
-    scheduleEditorMilestones(id)
-    runWhenEditorRenderComplete(id, () => markEditorCommandContextReady(id))
-    runWhenEditorRenderComplete(id, () => maybeConsumePendingBrokenLinkRepair(id))
-    if (id && pendingCrossTabNavigation.has(id)) {
-      const pendingLoc = pendingCrossTabNavigation.get(id)!
-      pendingCrossTabNavigation.delete(id)
-      runWhenEditorRenderComplete(id, () => {
-        if (currentFile.value?.id === id) {
-          applyNavigationLocation(pendingLoc)
-        }
-      })
-    }
-  }
-}
-
 interface FileChangePayload {
   id?: string
   markdown?: string
@@ -7003,7 +6074,6 @@ const isReusableBlocksSnapshot = (blocks: unknown): blocks is unknown[] => {
   })
 }
 
-// listen for markdown change form source mode or change tabs etc
 const handleFileChange = (payload: unknown) => {
   const {
     id,
@@ -7296,13 +6366,11 @@ const handleFileChange = (payload: unknown) => {
       // document is unchanged this is a no-op (returns false) and the existing
       // history/content already match — either way the caret still needs
       // remapping below.
-      suppressEditorMutationRecording = true
       try {
         withDocumentContentSwitch(() =>
           editor.value.replaceContent(newMarkdown, preSourceModeSelection)
         )
       } finally {
-        suppressEditorMutationRecording = false
         preSourceModeSelection = null
       }
       if (id) {
@@ -7349,12 +6417,7 @@ const handleFileChange = (payload: unknown) => {
       if (id && batchReplaceMode === 'sync-saved') {
         resetSyntheticHistory(id, newMarkdown)
       }
-      suppressEditorMutationRecording = true
-      try {
-        withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
-      } finally {
-        suppressEditorMutationRecording = false
-      }
+      withDocumentContentSwitch(() => editor.value.replaceContent(newMarkdown))
       refreshEditorTocWhenReady(id)
     } else if (isReload) {
       // External disk reload (`loadChange`): the tab is already the live engine
@@ -7505,10 +6568,6 @@ const handleFileChange = (payload: unknown) => {
   }
 }
 
-const handleInsertParagraph = (location: unknown) => {
-  editor.value && editor.value.insertParagraph(location)
-}
-
 const blurEditor = () => {
   if (editor.value) {
     editor.value.blur(false, true)
@@ -7642,35 +6701,10 @@ const focusFreshEditor = (expectedDocumentId?: string) => {
 // contenteditable while its selection is uncommitted makes the focus-trap and
 // the engine's selection handling fight, freezing the renderer. Blurring up
 // front removes the editor as the restore target and avoids the loop.
-const handleModalOpening = () => {
-  if (editor.value && editor.value.hasFocus()) {
-    editor.value.blur(true, true)
-  }
-}
-
-// macOS Edit → Screenshot. The main process captures the region, saves it to a
-// PNG, and hands us the path. `document.execCommand('paste')` no longer fires in
-// Electron 42 Chromium, so insert the saved image at the cursor through the
-// engine (routing via `imageAction` → upload/folder/path).
-const handleScreenShot = (filePath?: unknown) => {
-  if (editor.value && typeof filePath === 'string' && filePath) {
-    editor.value.pasteImage(filePath)
-  }
-}
-
 const handleLanguageChanged = (newLocale?: unknown) => {
   const locale = typeof newLocale === 'string' ? newLocale : language.value
-  if (editor.value) {
-    const muyaLocale = getMuyaLocale(locale)
-    const currentLocaleName = (editor.value as { i18n?: { lang?: string } }).i18n?.lang
-    if (currentLocaleName === muyaLocale.name) {
-      return
-    }
-    editor.value.locale(muyaLocale)
-    refreshEditorToc()
-  } else {
-    ;(editorHostPort.value as { setLocale?: (loc: string) => void } | null)?.setLocale?.(locale)
-  }
+  ;(editorHostPort.value as { setLocale?: (loc: string) => void } | null)?.setLocale?.(locale)
+  refreshEditorToc()
 }
 
 onMounted(() => {
@@ -7683,44 +6717,6 @@ onMounted(() => {
   const ele = editorRef.value
   if (!ele) return
   beginEditorPerformanceOperation(performanceDocumentId)
-
-  // Register the engine UI plugins once per renderer process (see
-  // `muyaPluginsRegistered`). The image-edit tool receives the desktop's image
-  // callbacks; LinkTools receives the ctrl/cmd-click jump handler.
-  if (!muyaPluginsRegistered) {
-    muyaPluginsRegistered = true
-    Muya.use(TableChessboard)
-    Muya.use(ParagraphQuickInsertMenu)
-    Muya.use(CodeBlockLanguageSelector)
-    Muya.use(EmojiSelector)
-    Muya.use(ImagePathPicker)
-    Muya.use(ImageEditTool, {
-      imageAction: muyaImageAction,
-      imagePathPicker,
-      imagePathAutoComplete
-    })
-    Muya.use(ImageResizeBar)
-    Muya.use(ImageToolBar)
-    // Muya.use registers plugins globally once per renderer process. Route
-    // link requests through the active editor's existing scoped bus listener
-    // rather than capturing the first mounted component's modal controller.
-    Muya.use(InlineFormatToolbar, {
-      requestLink: () => {
-        bus.emit('format', 'link')
-        return true
-      }
-    })
-    Muya.use(ParagraphFrontButton)
-    Muya.use(ParagraphFrontMenu)
-    Muya.use(PreviewToolBar)
-    Muya.use(LinkTools, {
-      jumpClick
-    })
-    Muya.use(FootnoteTool)
-    Muya.use(TableColumnToolbar)
-    Muya.use(TableDragBar)
-    Muya.use(TableRowColumMenu)
-  }
 
   const handleEditorImageDecoded = (evidence: IImageDecodedEvidence): void => {
     if (documentContentSwitching) return
@@ -7765,7 +6761,6 @@ onMounted(() => {
   const options: Record<string, unknown> = {
     focusMode: focus.value,
     markdown: props.markdown,
-    locale: getMuyaLocale(language.value),
     preferLooseListItem: preferLooseListItem.value,
     autoPairBracket: autoPairBracket.value,
     autoPairMarkdownSyntax: autoPairMarkdownSyntax.value,
@@ -8071,8 +7066,8 @@ onMounted(() => {
     registerBusHandler('editor-blur', blurEditor)
     registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)
     registerBusHandler('flush-active-editor', () => { inkivayaHostSync?.flush() })
-    registerBusHandler('flush-active-editor-for-save', () => { inkivayaHostSync?.flush() })
-    registerBusHandler('flush-active-editor-for-tab-switch', () => { inkivayaHostSync?.flush() })
+    registerBusHandler('flush-active-editor-for-save', flushActiveEditorForSave)
+    registerBusHandler('flush-active-editor-for-tab-switch', flushActiveEditorForTabSwitch)
     if (isRendererBenchModeEnabled()) {
       disposeInkivaBenchHook?.()
       disposeInkivaBenchHook = attachInkivaBenchHook({ host, container: ele })
@@ -8147,6 +7142,92 @@ onMounted(() => {
       spellcheckerEnabled.value,
       spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
     )
+    switchLanguageCommand = new SpellcheckerLanguageCommand(spellchecker)
+    const spellcheckerLanguageCommand = switchLanguageCommand
+    bus.emit('cmd::register-command', spellcheckerLanguageCommand)
+
+    const disposeReadOnlyBlocked = host.on('readonly-blocked', () => {
+      editorStore.NOTIFY_READ_ONLY_BLOCKED()
+    })
+    const disposeDiagramZoom = host.on('diagram-zoom', (payload: { src?: string; alt?: string; diagramType?: string }) => {
+      if (payload?.src) {
+        openImageLightbox(payload.src, payload.alt ?? '', true, payload.diagramType ?? '')
+      }
+    })
+    const prevDisposeHostEvents = disposeInkivayaSelectionListener
+    disposeInkivayaSelectionListener = () => {
+      disposeReadOnlyBlocked()
+      disposeDiagramZoom()
+      prevDisposeHostEvents?.()
+    }
+
+    registerBusHandler('invalidate-image-cache', handleInvalidateImageCache)
+    registerBusHandler('formatCjkMarkdown', handleFormatCjkMarkdown)
+    registerBusHandler('editor:transform-text', handleTransformText)
+    registerBusHandler('insert-image', insertImage)
+    registerBusHandler('image-uploaded', handleUploadedImage)
+    registerBusHandler('switch-spellchecker-language', switchSpellcheckLanguage)
+    registerBusHandler('open-command-spellchecker-switch-language', openSpellcheckerLanguageCommand)
+    registerBusHandler('replace-misspelling', replaceMisspelling)
+    registerBusHandler('view:navigate-back', () => {
+      handleNavigateHistory('back').catch(() => undefined)
+    })
+    registerBusHandler('view:navigate-forward', () => {
+      handleNavigateHistory('forward').catch(() => undefined)
+    })
+    registerBusHandler('split-sync-scroll-wysiwyg', ({ ratio }) => {
+      if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
+      const target = editorRef.value
+      if (!target) return
+      target.scrollTop = SplitScrollSyncLock.computeScrollTopFromRatio(
+        ratio,
+        target.scrollHeight,
+        target.clientHeight
+      )
+    })
+    registerBusHandler('git:revert-hunk-markdown', ({ documentId, markdown }) => {
+      if (!currentFile.value || currentFile.value.id !== documentId) return
+      if (currentFile.value.isReadOnly) return
+      applyHostMarkdown(editorHostPort.value, editor.value, markdown)
+    })
+    registerBusHandler('preflight-apply-markdown', ({ documentId, markdown }) => {
+      if (!currentFile.value || currentFile.value.id !== documentId) return
+      if (currentFile.value.isReadOnly) return
+      if (sourceCode.value) {
+        editorStore.LISTEN_FOR_CONTENT_CHANGE({
+          id: documentId,
+          revision: editorRuntime.currentRevision(documentId),
+          markdown,
+          preserveTrailingNewlines: true
+        })
+        return
+      }
+      applyHostMarkdown(editorHostPort.value, editor.value, markdown)
+    })
+
+    const commandCenterStore = useCommandCenterStore()
+    commandCenterStore.REGISTER_COMMAND({
+      id: 'edit.goto-line',
+      description: t('gotoLine.commandTitle'),
+      execute: async () => {
+        if (currentFile.value) {
+          gotoLineVisible.value = true
+        }
+      }
+    })
+    commandCenterStore.REGISTER_COMMAND({
+      id: 'view.toggle-authorship-review',
+      description: t('authorship.toggleCommand'),
+      execute: async () => {
+        if (currentFile.value) {
+          authorshipStore.toggleReviewDrawer()
+        }
+      }
+    })
+    window.addEventListener('keydown', handleGlobalGotoLineKeydown, false)
+    window.addEventListener('blur', handleWindowBlurForViewState, false)
+    window.addEventListener('beforeunload', handleWindowBlurForViewState, false)
+    editorRef.value?.addEventListener('paste', handlePassiveAiPasteCheck, true)
     disposeInkivayaScrollListener?.()
     const onInkivayaScroll = () => {
       if (pendingInkivayaScrollRestore) return
@@ -8154,6 +7235,7 @@ onMounted(() => {
       if (!tabId) return
       inkivayaTabScrollTop.set(tabId, ele.scrollTop)
       scheduleScrollPositionPersistence(tabId, ele.scrollTop)
+      scheduleViewStatePersistence(ele.scrollTop)
     }
     document.addEventListener('keyup', keyup)
     ele.addEventListener('scroll', onInkivayaScroll, { passive: true })
@@ -8185,506 +7267,6 @@ onMounted(() => {
       })
     }
     scheduleEditorMilestones(performanceDocumentId, true)
-    return
-  }
-
-  const muya = markRaw(measureEditorActivationPhase('muya-constructor', () => new Muya(ele, options)))
-  // The new engine requires an explicit init() after construction (it builds
-  // the document tree and instantiates the registered UI plugins).
-  rendererPerformance.mark('muya_init_start', {
-    phase: 'document-open',
-    operationId: performanceOperationId,
-    documentId: performanceDocumentId
-  })
-  measureEditorActivationPhase('muya-init', () =>
-    measureEditorActivationPhase('muya-editor-core-init', () => muya.initEditorCore(false))
-  )
-  // "Editable" must include transient interaction receivers whose triggering
-  // event cannot be reconstructed later. Quick Insert listens for the opening
-  // `/`, ImageEditTool listens for the one-shot image-selector event, and
-  // LinkTools listens for the one-shot link-tools event. Keep these receivers
-  // ready before user input/commands are accepted; all remaining UI plugins stay
-  // deferred behind the editable milestone.
-  measureEditorActivationPhase('muya-critical-ui-init', () => {
-    muya.initUiPlugin(ParagraphQuickInsertMenu.pluginName)
-    muya.initUiPlugin(ImageEditTool.pluginName)
-    muya.initUiPlugin(LinkTools.pluginName)
-  })
-  rendererPerformance.measure('muya_init_end', 'muya_init_start', {
-    phase: 'document-open',
-    operationId: performanceOperationId,
-    documentId: performanceDocumentId
-  })
-  editor.value = muya
-  const muyaContainer = muya.domNode ?? ele
-  const muyaHost = markRaw(MuyaHostAdapter.adoptMountedInstance(muya, muyaContainer))
-  editorHostPort.value = muyaHost
-  if (isRendererBenchModeEnabled()) {
-    disposeInkivaBenchHook?.()
-    disposeInkivaBenchHook = attachInkivaBenchHook({ host: muyaHost, container: muyaContainer })
-  }
-  muya.eventCenter.on('remote-image-blocked', (payload: unknown) => {
-    const tabId = currentFile.value?.id
-    if (!tabId || !payload || typeof payload !== 'object') return
-    const item = payload as { src?: unknown; alt?: unknown; host?: unknown }
-    if (typeof item.src !== 'string' || !item.src) return
-    editorStore.recordBlockedRemoteImage(tabId, {
-      src: item.src,
-      ...(typeof item.alt === 'string' && item.alt ? { alt: item.alt } : {}),
-      host: typeof item.host === 'string' && item.host ? item.host : item.src
-    })
-  })
-  muya.eventCenter.on('image-asset-action', (payload: unknown) => {
-    handleImageAssetAction(payload).catch(() => undefined)
-  })
-  muya.eventCenter.on('image-contextmenu', (payload: unknown) => {
-    handleImageContextMenu(payload)
-  })
-  watch(
-    () => Boolean(currentFile.value?.isReadOnly),
-    (isReadOnly) => {
-      editor.value?.setReadOnly(isReadOnly)
-    },
-    { immediate: true }
-  )
-  runWhenEditorRenderComplete(currentFile.value?.id, () => {
-    markEditorCommandContextReady(currentFile.value?.id)
-  })
-  // The first document's content is set via constructor options, so no
-  // `file-loaded` / `setMarkdownToEditor` runs for it — seed its TOC here.
-  refreshEditorTocWhenReady(currentFile.value?.id)
-  if (currentFile.value?.viewportAnchorSlug) {
-    const documentId = currentFile.value.id
-    const anchorSlug = currentFile.value.viewportAnchorSlug
-    runWhenEditorRenderCompleteUnlessUserMoved(documentId, () => {
-      refreshEditorToc(false)
-      if (editorStore.listToc.some((item) => item.slug === anchorSlug)) {
-        scrollToHeader(anchorSlug)
-      } else {
-        editorStore.UPDATE_ACTIVE_TOC(null)
-        scrollToCords(currentFile.value?.scrollTop ?? 0)
-      }
-    })
-  }
-
-  // Seed the save-tracking baseline from Muya's normalized serialization so
-  // undo/redo compares against the engine's own representation. Keep the clean
-  // revision's authoritative Markdown as the exact store/disk source; otherwise
-  // merely entering source mode would rewrite formatting such as table spacing.
-  if (currentFile.value?.id) {
-    const id = currentFile.value.id
-    const revision = editorRuntime.currentRevision(id)
-    const normalizedMarkdown = serializeEditorMarkdown(muya)
-    getSyntheticHistory(id, normalizedMarkdown)
-    editorRuntime.seedMarkdown(id, revision, currentFile.value.markdown)
-  }
-
-  const container = getScrollContainer()!
-
-  for (const eventName of editorInteractionEvents) {
-    container.addEventListener(eventName, markExplicitEditorInteraction, true)
-  }
-
-  const inputParseStartEvents = ['beforeinput', 'compositionend', 'paste'] as const
-  for (const eventName of inputParseStartEvents) {
-    container.addEventListener(eventName, inputParseProbe.begin, true)
-  }
-  container.addEventListener('beforeinput', handleTypewriterBeforeInput, true)
-  container.addEventListener('compositionstart', markEditorCompositionStart, true)
-  container.addEventListener('compositionend', markEditorCompositionEnd, true)
-
-  // Cache top-level heading positions for active-TOC highlighting. The sync
-  // reads layout only during outline/DOM rebuilds; scroll events use a binary
-  // search over the cache so diagram nodes and large documents do not trigger
-  // a forced layout per event.
-  tocScrollSync = createTocScrollSync(
-    container,
-    (slug) => {
-      editorStore.UPDATE_ACTIVE_TOC(slug)
-    },
-    40,
-    documentGeometry.getBlockOffset
-  )
-  tocScrollSync.update(visibleTocItems())
-
-  const activatePostPaintGeometry = (): void => {
-    tocScrollSync?.attach()
-    // Reconcile asynchronous block geometry at the editor's direct-child
-    // boundary only after editable. Fresh-DOM geometry reads otherwise force
-    // Chromium to synchronously lay out the full activation surface.
-    editorLayoutReconciler = createEditorLayoutReconciler(container, {
-      // Render Surface 2.0 owns scroll anchoring while large-document
-      // virtualization is active. The desktop layout reconciler must still
-      // observe geometry for TOC/tab restoration, but must not compete with
-      // Muya by writing scrollTop on diagram/image/table resize.
-      getScrollOwner: documentGeometry.getScrollOwner,
-      onChange: (changes) => {
-        schedulePendingScrollRestoreCheck()
-        tocScrollSync?.reconcile(changes)
-      }
-    })
-  }
-
-  // Listen for language changes and update the engine locale.
-  registerBusHandler('language-changed', handleLanguageChanged)
-
-  // Create spell check wrapper and enable spell checking if preferred.
-  spellchecker = new SpellChecker(
-    spellcheckerEnabled.value,
-    spellcheckerLanguages.value.length > 0 ? spellcheckerLanguages.value : spellcheckerLanguage.value
-  )
-
-  // Register command palette entry for switching spellchecker language.
-  switchLanguageCommand = new SpellcheckerLanguageCommand(spellchecker)
-  const spellcheckerLanguageCommand = switchLanguageCommand
-  bus.emit('cmd::register-command', spellcheckerLanguageCommand)
-
-  if (typewriter.value) {
-    scrollTypewriterToCursor()
-  }
-
-  // listen for bus events.
-  registerBusHandler('file-loaded', setMarkdownToEditor)
-  registerBusHandler('invalidate-image-cache', handleInvalidateImageCache)
-  registerBusHandler('undo', handleUndo)
-  registerBusHandler('redo', handleRedo)
-  registerBusHandler('renumberFootnotes', handleRenumberFootnotes)
-  registerBusHandler('formatCjkMarkdown', handleFormatCjkMarkdown)
-  registerBusHandler('editor:transform-text', handleTransformText)
-  registerBusHandler('selectAll', handleSelectAll)
-  registerBusHandler('export', handleExport)
-  registerBusHandler('export-again', handleExportAgain)
-  registerBusHandler('pdf-export-saved', handlePdfExportSaved)
-  registerBusHandler('long-png-estimate-request', handleLongPngEstimateRequest)
-  registerBusHandler('print-service-clearup', handlePrintServiceClearup)
-  registerBusHandler('paragraph', handleEditParagraph)
-  registerBusHandler('format', handleInlineFormat)
-  registerBusHandler('searchValue', handleSearch)
-  registerBusHandler('replaceValue', handReplace)
-  registerBusHandler('find-action', handleFindAction)
-  registerBusHandler('insert-image', insertImage)
-  registerBusHandler('image-uploaded', handleUploadedImage)
-  registerBusHandler('file-changed', handleFileChange)
-  registerBusHandler('batch-replace-rebaseline-tab', ({ id, markdown }) => {
-    if (!id || typeof markdown !== 'string') return
-    resetSyntheticHistory(id, markdown)
-  })
-  registerBusHandler('document-intelligence-repair-link', handleBrokenLinkRepair)
-  registerBusHandler('flush-active-editor', flushActiveEditor)
-  registerBusHandler('flush-active-editor-for-save', flushActiveEditorForSave)
-  registerBusHandler('flush-active-editor-for-tab-switch', flushActiveEditorForTabSwitch)
-  registerBusHandler('editor-blur', blurEditor)
-  registerBusHandler('editor-focus', focusEditor)
-  registerBusHandler('editor-command-readiness', ensureEditorCommandReadiness)
-  registerBusHandler('copyAsPlainText', handleCopyPaste)
-  registerBusHandler('copyAsRich', handleCopyPaste)
-  registerBusHandler('copyAsMarkdown', handleCopyPaste)
-  registerBusHandler('copyAsHtml', handleCopyPaste)
-  registerBusHandler('pasteAsPlainText', handleCopyPaste)
-  registerBusHandler('duplicate', handleParagraph)
-  registerBusHandler('createParagraph', handleParagraph)
-  registerBusHandler('deleteParagraph', handleParagraph)
-  registerBusHandler('insertParagraph', handleInsertParagraph)
-  registerBusHandler('scroll-to-header', scrollToHeader)
-  registerBusHandler('navigate-document-fragment', navigateDocumentFragment)
-  registerBusHandler('navigate-document-line', navigateDocumentLine)
-  registerBusHandler('split-sync-scroll-wysiwyg', ({ ratio }) => {
-    if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
-    const container = editorRef.value
-    if (!container) return
-    container.scrollTop = SplitScrollSyncLock.computeScrollTopFromRatio(
-      ratio,
-      container.scrollHeight,
-      container.clientHeight
-    )
-  })
-  registerBusHandler('split-sync-to-wysiwyg', ({ id, markdown }) => {
-    if (!layoutStore.splitEditor || layoutStore.splitMode !== 'wysiwyg-source') return
-    const instance = editor.value
-    if (!instance || !currentFile.value || currentFile.value.id !== id) return
-    if (currentFile.value.isReadOnly) return
-    if (currentFile.value.markdown === markdown) return
-    suppressEditorMutationRecording = true
-    try {
-      instance.setContent(markdown)
-    } finally {
-      suppressEditorMutationRecording = false
-    }
-    const revision = editorRuntime.currentRevision(id)
-    editorStore.LISTEN_FOR_CONTENT_CHANGE({
-      id,
-      revision,
-      markdown,
-      preserveTrailingNewlines: true
-    })
-  })
-  registerBusHandler('git:revert-hunk-markdown', ({ documentId, markdown }) => {
-    if (!currentFile.value || currentFile.value.id !== documentId) return
-    if (currentFile.value.isReadOnly) return
-    applyHostMarkdown(editorHostPort.value, editor.value, markdown)
-  })
-  registerBusHandler('preflight-apply-markdown', ({ documentId, markdown }) => {
-    if (!currentFile.value || currentFile.value.id !== documentId) return
-    if (currentFile.value.isReadOnly) return
-    if (sourceCode.value) {
-      editorStore.LISTEN_FOR_CONTENT_CHANGE({
-        id: documentId,
-        revision: editorRuntime.currentRevision(documentId),
-        markdown,
-        preserveTrailingNewlines: true
-      })
-      return
-    }
-    applyHostMarkdown(editorHostPort.value, editor.value, markdown)
-  })
-
-  const commandCenterStore = useCommandCenterStore()
-  commandCenterStore.REGISTER_COMMAND({
-    id: 'edit.goto-line',
-    description: t('gotoLine.commandTitle'),
-    execute: async () => {
-      if (currentFile.value) {
-        gotoLineVisible.value = true
-      }
-    }
-  })
-  commandCenterStore.REGISTER_COMMAND({
-    id: 'view.toggle-authorship-review',
-    description: t('authorship.toggleCommand'),
-    execute: async () => {
-      if (currentFile.value) {
-        authorshipStore.toggleReviewDrawer()
-      }
-    }
-  })
-  window.addEventListener('keydown', handleGlobalGotoLineKeydown, false)
-  window.addEventListener('blur', handleWindowBlurForViewState, false)
-  window.addEventListener('beforeunload', handleWindowBlurForViewState, false)
-  editorRef.value?.addEventListener('paste', handlePassiveAiPasteCheck, true)
-  registerBusHandler('scroll-to-anchor-element', scrollToAnchorElement)
-  registerBusHandler('locate-export-image-in-editor', ({ index, alt, displayName }) => {
-    const muya = editor.value
-    if (sourceCode.value || !muya || !currentFile.value) return
-    loadAuthorImageDimensions().then(({ pickAuthorImageLocation }) => {
-      const target = pickAuthorImageLocation(getCurrentRevisionMarkdownSnapshot(), {
-        index,
-        alt,
-        displayName
-      })
-      if (!target) return
-      const pos = { line: target.line, ch: target.ch }
-      applyCursor(muya, { anchor: pos, focus: pos })
-      const activeDom = muya.editor?.activeContentBlock?.domNode
-      if (activeDom instanceof Element) {
-        muya.revealElementTarget(activeDom)
-        scrollElementIntoView(activeDom)
-      }
-      muya.focus?.()
-    }).catch(() => {})
-  })
-  registerBusHandler('screenshot-captured', handleScreenShot)
-  registerBusHandler('show-command-palette', handleModalOpening)
-  registerBusHandler('switch-spellchecker-language', switchSpellcheckLanguage)
-  registerBusHandler('open-command-spellchecker-switch-language', openSpellcheckerLanguageCommand)
-  registerBusHandler('replace-misspelling', replaceMisspelling)
-  registerBusHandler('view:toggle-section-fold', handleToggleSectionFold)
-  registerBusHandler('view:fold-all', handleFoldAllSections)
-  registerBusHandler('view:unfold-all', handleUnfoldAllSections)
-  registerBusHandler('view:set-heading-collapsed', handleSetHeadingCollapsed)
-  registerBusHandler('toc:reorder-section', handleReorderHeadingSection)
-  registerBusHandler('view:navigate-back', () => {
-    handleNavigateHistory('back').catch(() => undefined)
-  })
-  registerBusHandler('view:navigate-forward', () => {
-    handleNavigateHistory('forward').catch(() => undefined)
-  })
-
-  // The engine emits a low-level `json-change` on every document mutation. Keep
-  // the input callback to classification, dirty-revision allocation, and
-  // scheduling only. Markdown/history/AST serialization is deferred for text
-  // input and only flushed synchronously for structural work or an explicit
-  // boundary such as save/tab switch.
-  editor.value.on('readonly-blocked', () => {
-    editorStore.NOTIFY_READ_ONLY_BLOCKED()
-  })
-
-  editor.value.on('muya-diagram-zoom', (payload: { src?: string; alt?: string; diagramType?: string }) => {
-    if (payload?.src) {
-      openImageLightbox(payload.src, payload.alt ?? '', true, payload.diagramType ?? '')
-    }
-  })
-
-  editor.value.on('json-change', (change: MuyaChange = {}) => {
-    // Muya emits json-change synchronously while handling beforeinput. This
-    // probe records the actual synchronous input-to-model boundary; it never
-    // estimates parsing from a timer or a test-side constant.
-    inputParseProbe.finish()
-
-    // There is a chance that this event is fired AFTER the tab is switched. If we purely rely on this.currentFile later on
-    // it can cause invalid updates. Hence, we need the id to identify changes as part of each tab
-    if (!currentFile.value || !editor.value) return
-    const { id } = currentFile.value
-    if (!id) return
-    if (suppressEditorMutationRecording) return
-    const policy = getEditorMutationPolicy(change)
-    editorRuntime.recordMutation(
-      id,
-      (documentId) => editorStore.MARK_CONTENT_DIRTY(documentId),
-      captureEditorSnapshot,
-      policy.snapshot === 'immediate'
-    )
-
-    if (policy.refreshToc) scheduleTocRefresh(id)
-  })
-
-  // The engine does not emit `scroll`; listen on the scroll container directly
-  // so the desktop can persist each tab's scroll position.
-  scrollHandler = () => {
-    suppressCaretVisibilityAfterScroll = true
-    markEditorScrollInteraction()
-    const pending = pendingScrollRestore
-    if (pending) {
-      // A layout pass can clamp scrollTop while diagrams or media settle. The
-      // explicit interaction listeners installed by scrollToCords cancel on
-      // real user input; the local editor-layout reconciler schedules checks for
-      // actual block changes, while this fallback remains a bounded safety net.
-      return
-    }
-    if (currentFile.value) {
-      scheduleScrollPositionPersistence(currentFile.value.id, container.scrollTop)
-      scheduleViewStatePersistence(container.scrollTop)
-      if (layoutStore.splitEditor && layoutStore.splitMode === 'wysiwyg-source') {
-        bus.emit('split-wysiwyg-scroll', {
-          scrollTop: container.scrollTop,
-          scrollHeight: container.scrollHeight,
-          clientHeight: container.clientHeight
-        })
-      }
-    }
-
-    if (rendererPerformance.enabled) {
-      rendererPerformanceMonitor.beginScroll()
-      if (scrollPerformanceEndTimer !== null) clearTimeout(scrollPerformanceEndTimer)
-      scrollPerformanceEndTimer = setTimeout(() => {
-        scrollPerformanceEndTimer = null
-        rendererPerformanceMonitor.endScroll()
-      }, 120)
-    }
-  }
-  container.addEventListener('scroll', scrollHandler, { passive: true })
-
-  // Clicking the hover-to-copy affordance on a heading emits `heading-copy-link`
-  // with the heading's stable slug; copy the matching GitHub anchor to the
-  // clipboard (resolved via `listToc.find(i => i.slug === key)`).
-  editor.value.on('heading-copy-link', ({ key }: { key: string }) => {
-    editorStore.copyGithubSlug(key)
-  })
-
-  editor.value.on(
-    'heading-collapse-change',
-    ({ state }: { state: IHeadingCollapseState[] }) => {
-      handleHeadingCollapseStateChange(state)
-    }
-  )
-
-  editor.value.on(
-    'format-click',
-    ({ event, formatType, data }: { event: MouseEvent; formatType: string; data: unknown }) => {
-      const ctrlOrMeta = (isOsx && event.metaKey) || (!isOsx && event.ctrlKey)
-      if (formatType === 'link' && ctrlOrMeta) {
-        editorStore.FORMAT_LINK_CLICK({
-          data: data as { href: string; [key: string]: unknown },
-          dirname: window.DIRNAME
-        })
-      } else if (formatType === 'image' && ctrlOrMeta) {
-        if (imageViewer) {
-          imageViewer.destroy()
-        }
-        if (imageViewerRef.value) {
-          imageViewer = new SimpleImageViewer(imageViewerRef.value, { url: data as string })
-          setImageViewerVisible(true)
-        }
-      }
-    }
-  )
-
-  editor.value.on('preview-image', ({ data }: { data: string }) => {
-    if (imageViewer) {
-      imageViewer.destroy()
-    }
-    if (imageViewerRef.value) {
-      imageViewer = new SimpleImageViewer(imageViewerRef.value, { url: data })
-      setImageViewerVisible(true)
-    }
-  })
-
-  editor.value.on('selection-change', (changes: MuyaChange) => {
-    const y = (changes.cursorCoords?.y ?? null) as number | null
-    if (y != null) {
-      if (typewriterFollow.shouldFollow() && !editorCompositionActive) {
-        scrollCaretToTypewriterReference(y, 100)
-      }
-
-      if (!suppressCaretVisibilityAfterScroll) {
-        // Used to fix #628: auto scroll cursor to visible if the cursor is too low.
-        if (container.clientHeight - y < 100) {
-          // editableHeight is the lowest cursor position(till to top) that editor allowed.
-          const editableHeight = container.clientHeight - 100
-          animatedScrollTo(container, container.scrollTop + (y - editableHeight), 0)
-        } else if (y < 100) {
-          // Symmetric to #628: scroll up when the cursor rises above the top edge
-          // (e.g. Arrow-Up), otherwise the caret leaves the viewport (#3329).
-          animatedScrollTo(container, container.scrollTop + (y - 100), 0)
-        }
-      }
-    }
-
-    selectionChange.value = changes
-    scheduleInlineLinkAutocomplete(changes)
-    scheduleSnippetAutocomplete(changes)
-    if (citationStore.enabled) {
-      citationOverlayRef.value?.handleSelectionChange(changes)
-    }
-    scheduleLatexCompletion(changes)
-    // Persist the caret so a click/arrow-key move (which never fires
-    // `json-change`) survives an in-session tab switch — `tab.cursor` is what
-    // `handleFileChange` replays on re-activation. Cheap: serialized caret only.
-    if (currentFile.value?.id && editor.value) {
-      editorStore.PERSIST_CURSOR(currentFile.value.id, serializeCursor(editor.value.getSelection()))
-    }
-    pushSelectionMenuState(changes)
-  })
-
-  document.addEventListener('keyup', keyup)
-  editorRef.value?.addEventListener('keydown', handleInlineLinkKeydown, true)
-  editorRef.value?.addEventListener('keydown', handleSnippetKeydown, true)
-  editorRef.value?.addEventListener('keydown', handleLatexCompletionKeydown, true)
-
-  setEditorWidth(editorLineWidth.value)
-  // BL-059: the editor DOM now exists — position the edge hot zones against
-  // the real content column geometry.
-  updateEdgeWidthGeometry()
-  // The main process uses this milestone—not the earlier bootstrap handshake—
-  // to release deferred startup work and safe-restore state. The scheduler
-  // crosses a paint boundary before first-screen, then publishes interactive
-  // and editable in order.
-  scheduleEditorMilestones(
-    performanceDocumentId,
-    true,
-    focusEditorAfterFirstScreen,
-    activatePostPaintGeometry
-  )
-
-  // From this point the dialog can ask for a preview; before it the request
-  // would have nowhere to go.
-  setPdfPreviewContentProvider(handleExportPreviewRequest)
-  import('@/components/exportSettings/htmlInspect').then(
-    ({ setHtmlExportMarkdownProvider }) => setHtmlExportMarkdownProvider(getCurrentRevisionMarkdownSnapshot)
-  ).catch(() => {})
-  if (window.electron?.process?.env?.PERF_TESTING === 'true') {
-    ;(
-      globalThis as typeof globalThis & { __inkiva_pdf_preview_ready__?: boolean }
-    ).__inkiva_pdf_preview_ready__ = true
   }
 })
 

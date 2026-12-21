@@ -4,9 +4,8 @@ import type {
   KernelDiagnostics
 } from './EditorHostPort'
 import { InkivayaHostAdapter, type InkivayaHostAdapterOptions } from './InkivayaHostAdapter'
-import { MuyaHostAdapter, type MuyaHostAdapterOptions } from './MuyaHostAdapter'
 
-export const SUPPORTED_KERNELS: readonly InkivaKernelKind[] = ['muya', 'inkivaya']
+export const SUPPORTED_KERNELS: readonly InkivaKernelKind[] = ['inkivaya']
 
 const readWindowEnvKernel = (): string | undefined => {
   const g = globalThis as unknown as {
@@ -40,8 +39,8 @@ const normalizeKernelValue = (
     return { kernel: 'inkivaya', fallbackUsed: false }
   }
   const normalized = raw.trim().toLowerCase()
-  if (normalized === 'muya' || normalized === 'inkivaya') {
-    return { kernel: normalized, fallbackUsed: false }
+  if (normalized === 'inkivaya') {
+    return { kernel: 'inkivaya', fallbackUsed: false }
   }
   return { kernel: 'inkivaya', fallbackUsed: true }
 }
@@ -64,17 +63,12 @@ export const getKernelDiagnostics = (override?: string): KernelDiagnostics => {
 }
 
 export interface CreateEditorHostDeps {
-  muya?: MuyaHostAdapterOptions
   inkivaya?: InkivayaHostAdapterOptions
 }
 
 export const createEditorHost = (
-  kernel?: InkivaKernelKind,
+  _kernel?: InkivaKernelKind,
   deps: CreateEditorHostDeps = {}
 ): EditorHostPort => {
-  const resolved = kernel ?? resolveActiveKernel()
-  if (resolved === 'inkivaya') {
-    return new InkivayaHostAdapter(deps.inkivaya)
-  }
-  return new MuyaHostAdapter(deps.muya)
+  return new InkivayaHostAdapter(deps.inkivaya)
 }

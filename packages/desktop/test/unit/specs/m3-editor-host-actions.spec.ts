@@ -224,7 +224,7 @@ describe('M3-Stream B-2: editorHostActions (Inkivaya fallback without regressing
     )
     const src = readFileSync(editorVuePath, 'utf8')
     const inkivayaMountStart = src.indexOf("if (activeKernel === 'inkivaya') {")
-    const inkivayaMountEnd = src.indexOf('const muya = markRaw', inkivayaMountStart)
+    const inkivayaMountEnd = src.indexOf('onBeforeUnmount(() => {', inkivayaMountStart)
     expect(inkivayaMountStart).toBeGreaterThan(-1)
     expect(inkivayaMountEnd).toBeGreaterThan(inkivayaMountStart)
 

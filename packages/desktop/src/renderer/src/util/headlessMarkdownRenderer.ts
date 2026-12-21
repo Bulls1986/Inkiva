@@ -96,35 +96,7 @@ const createInkivayaHeadlessRendererAdapter = (): HeadlessMarkdownRenderer => {
   }
 }
 
-// Default `muya` kernel still uses `@muyajs/core`'s `MarkdownToHtml` until
-// `@inkiva/export-renderer` gains KaTeX/woff2 font embedding, Mermaid SVG,
-// PlantUML encoding, github-markdown-css pagination, and raw HTML <img> parity.
-const createMuyaHeadlessRenderer = (): HeadlessMarkdownRenderer => ({
-  async renderFragment(markdown: string, opts: HeadlessRenderOptions = {}): Promise<string> {
-    const { loadMarkdownToHtml } = await import('@muyajs/core')
-    const MarkdownToHtml = await loadMarkdownToHtml()
-    return new MarkdownToHtml(markdown).renderHtml({
-      forceOpenCallouts: opts.forceOpenCallouts,
-      fallbackImageCaptionToAlt: opts.fallbackImageCaptionToAlt
-    })
-  },
-  async renderStandaloneDocument(
-    markdown: string,
-    opts: HeadlessRenderOptions = {}
-  ): Promise<string> {
-    const { loadMarkdownToHtml } = await import('@muyajs/core')
-    const MarkdownToHtml = await loadMarkdownToHtml()
-    return new MarkdownToHtml(markdown, opts.engineContext as never).generate({
-      title: opts.title ?? '',
-      extraCSS: opts.extraCss ?? '',
-      dir: opts.dir,
-      forceOpenCallouts: Boolean(opts.forceOpenCallouts)
-    })
-  }
-})
-
 const defaultInkivayaRenderer = createInkivayaHeadlessRendererAdapter()
-const defaultMuyaRenderer = createMuyaHeadlessRenderer()
 const rendererRegistry = new Map<InkivaKernelKind, RendererFactory>()
 
 export const registerHeadlessMarkdownRenderer = (
@@ -149,5 +121,5 @@ export const getHeadlessMarkdownRenderer = (
   if (active === 'inkivaya' || forcedExportRenderer === 'inkivaya') {
     return defaultInkivayaRenderer
   }
-  return defaultMuyaRenderer
+  return defaultInkivayaRenderer
 }

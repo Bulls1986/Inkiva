@@ -171,26 +171,30 @@ describe('M4-Wave 3A: SplitSecondaryEditorPane @muyajs/core decoupling', () => {
     expect(created[1].destroyed).toBe(1)
   })
 
-  it('mounts muya kernel lazily, forwards remote-image-blocked/invalidateImageCache, and discards stale resolves', async() => {
-    const file = { id: 'tab-m', markdown: '# Muya\n', isReadOnly: false }
+  it('forwards remote-image-blocked/invalidateImageCache and discards stale async resolves on destroy', async() => {
+    const file = { id: 'tab-iv', markdown: '# Secondary\n', isReadOnly: false }
     const created: FakeHost[] = []
     const blocked: Array<{ tabId: string; item: { src: string; alt?: string; host: string } }> = []
     let capturedOnBlocked: ((p: unknown) => void) | undefined
     let resolveLate: ((h: FakeHost & { invalidateImageCache?: () => void }) => void) | undefined
 
     const controller = createSplitSecondaryPaneController({
-      kernel: 'muya',
+      kernel: 'inkivaya',
       getFile: () => file,
       getLanguage: () => 'zh-CN',
       getMountOptions: () => ({ readOnly: false }),
       onContentChange: () => {},
       isRemoteImageBlockedForTab: () => true,
       onRemoteImageBlocked: (tabId, item) => blocked.push({ tabId, item }),
-      createMuyaHost: async(opts) => {
-        capturedOnBlocked = opts.onRemoteImageBlocked
-        const h = makeFakeHost('muya') as FakeHost & { invalidateImageCache?: () => void }
+      createInkivayaHost: async() => {
+        const h = makeFakeHost('inkivaya') as FakeHost & { invalidateImageCache?: () => void }
         h.invalidateImageCache = () => {
           h.invalidatedImageCache += 1
+        }
+        const origMount = h.mount
+        h.mount = (c, md, opts) => {
+          capturedOnBlocked = opts.onRemoteImageBlocked as ((p: unknown) => void) | undefined
+          origMount(c, md, opts)
         }
         created.push(h)
         if (created.length === 2) {
@@ -204,11 +208,11 @@ describe('M4-Wave 3A: SplitSecondaryEditorPane @muyajs/core decoupling', () => {
 
     const container = document.createElement('div')
     await controller.mount(container)
-    expect(created[0].markdown).toBe('# Muya\n')
+    expect(created[0].markdown).toBe('# Secondary\n')
 
     capturedOnBlocked?.({ src: 'https://cdn.example.com/a.png', alt: 'A', host: 'cdn.example.com' })
     expect(blocked).toEqual([
-      { tabId: 'tab-m', item: { src: 'https://cdn.example.com/a.png', alt: 'A', host: 'cdn.example.com' } }
+      { tabId: 'tab-iv', item: { src: 'https://cdn.example.com/a.png', alt: 'A', host: 'cdn.example.com' } }
     ])
 
     controller.invalidateImageCache()

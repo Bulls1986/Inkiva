@@ -2,6 +2,41 @@ import type { IndexCursor } from '../util/cursor'
 
 export type InkivaKernelKind = 'muya' | 'inkivaya'
 
+export interface IHeadingCollapseState {
+  key: string
+  level: number
+  collapsed: boolean
+  collapsible: boolean
+}
+
+export interface IImageDecodedEvidence {
+  sourceUrl: string
+  rawSrc: string
+  naturalWidth: number
+  naturalHeight: number
+  alt?: string
+  width?: string
+  height?: string
+}
+
+export interface ITableOverwriteRequest {
+  startRow: number
+  startColumn: number
+  endRow: number
+  endColumn: number
+  nonEmptyCount: number
+}
+
+export interface ITableResizeRequest {
+  fromRows: number
+  fromColumns: number
+  toRows: number
+  toColumns: number
+  rowsRemoved: number
+  columnsRemoved: number
+  nonEmptyCount: number
+}
+
 export const EDITOR_ROOT_ATTR = 'data-inkiva-editor-root'
 export const EDITOR_KERNEL_ATTR = 'data-inkiva-kernel'
 export const EDITOR_COMPOSING_ATTR = 'data-composing'

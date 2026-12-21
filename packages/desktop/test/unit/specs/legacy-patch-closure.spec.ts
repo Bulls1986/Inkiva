@@ -61,7 +61,7 @@ describe('ARCH-08 legacy timing closure', () => {
   it('registers the editor spellchecker command through the ready command bus without a delay', () => {
     const editor = readRenderer('components/editorWithTabs/editor.vue')
     const commandCreation = editor.indexOf('new SpellcheckerLanguageCommand(spellchecker)')
-    const nextSection = editor.indexOf("registerBusHandler('file-loaded'", commandCreation)
+    const nextSection = editor.indexOf('const disposeReadOnlyBlocked', commandCreation)
     const registration = editor.slice(commandCreation, nextSection)
 
     expect(registration).toContain("bus.emit('cmd::register-command', spellcheckerLanguageCommand)")
