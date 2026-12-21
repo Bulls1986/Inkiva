@@ -27,6 +27,9 @@ export interface InkivayaImageToolsOptions {
   readonly fallbackImageCaptionToAlt?: () => boolean
   readonly onPreviewImage?: (url: string) => void
   readonly onImageDecoded?: (evidence: InkivayaImageDecodedEvidence) => void
+  readonly getCachedDimension?: (url: string) => { width: number; height: number } | null
+  readonly probeRemoteDimension?: (url: string) => Promise<{ width: number; height: number } | null>
+  readonly recordRemoteDimension?: (url: string, width: number, height: number) => void
 }
 
 export interface OpenImageEditToolOptions {
@@ -277,8 +280,102 @@ export function attachInkivayaImageTools(
     showImageCaption = () => true,
     fallbackImageCaptionToAlt = () => false,
     onPreviewImage,
-    onImageDecoded
+    onImageDecoded,
+    getCachedDimension,
+    probeRemoteDimension,
+    recordRemoteDimension
   } = options
+
+  const REMOTE_DIM_LRU_LIMIT = 2000
+  const rendererRemoteDimLru = new Map<string, { width: number; height: number }>()
+  const parseCssDimensionPx = (raw: string | undefined): number | null => {
+    if (!raw) return null
+    const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(raw)
+    if (!match) return null
+    const val = Number.parseFloat(match[1])
+    return Number.isFinite(val) && val > 0 ? val : null
+  }
+  const getRendererCachedDim = (url: string): { width: number; height: number } | null => {
+    const hit = rendererRemoteDimLru.get(url)
+    if (!hit) return null
+    rendererRemoteDimLru.delete(url)
+    rendererRemoteDimLru.set(url, hit)
+    return hit
+  }
+  const setRendererCachedDim = (url: string, width: number, height: number): void => {
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return
+    rendererRemoteDimLru.delete(url)
+    rendererRemoteDimLru.set(url, { width: Math.round(width), height: Math.round(height) })
+    while (rendererRemoteDimLru.size > REMOTE_DIM_LRU_LIMIT) {
+      const oldest = rendererRemoteDimLru.keys().next().value
+      if (oldest === undefined) break
+      rendererRemoteDimLru.delete(oldest)
+    }
+  }
+  const preloadMediaApi = (() => {
+    const w = globalThis as unknown as {
+      __inkivaMediaDimension?: {
+        probeDimension?: (req: { source: string; isRemote?: boolean }) => Promise<{ width: number; height: number } | null>
+        recordDimension?: (req: { url: string; width: number; height: number }) => Promise<void>
+      }
+    }
+    const api = w.__inkivaMediaDimension
+    if (api && typeof api.probeDimension === 'function' && typeof api.recordDimension === 'function') {
+      return api as {
+        probeDimension: (req: { source: string; isRemote?: boolean }) => Promise<{ width: number; height: number } | null>
+        recordDimension: (req: { url: string; width: number; height: number }) => Promise<void>
+      }
+    }
+    return null
+  })()
+  const resolveCachedDim = (url: string): { width: number; height: number } | null =>
+    getCachedDimension?.(url) ?? getRendererCachedDim(url)
+  const inFlightRemoteProbes = new Map<string, Promise<{ width: number; height: number } | null>>()
+  const runProbeDim = (url: string): Promise<{ width: number; height: number } | null> => {
+    const existing = inFlightRemoteProbes.get(url)
+    if (existing) return existing
+    const pending = (
+      probeRemoteDimension
+        ? probeRemoteDimension(url)
+        : preloadMediaApi
+          ? preloadMediaApi.probeDimension({ source: url, isRemote: true })
+          : Promise.resolve(null)
+    ).finally(() => {
+      inFlightRemoteProbes.delete(url)
+    })
+    inFlightRemoteProbes.set(url, pending)
+    return pending
+  }
+  const runRecordDim = (url: string, width: number, height: number): void => {
+    setRendererCachedDim(url, width, height)
+    if (recordRemoteDimension) {
+      recordRemoteDimension(url, width, height)
+      return
+    }
+    if (preloadMediaApi) {
+      void preloadMediaApi.recordDimension({ url, width, height }).catch(() => {})
+    }
+  }
+  const applyDimensionPlaceholder = (
+    wrapper: HTMLElement,
+    width: number,
+    height: number,
+    source: 'explicit' | 'cache' | 'probe'
+  ): void => {
+    // Use aspect-ratio + width (clamped by max-width: 100%) without raw minHeight,
+    // otherwise wide images leave permanent blank vertical space in narrower editors.
+    wrapper.style.aspectRatio = `${Math.round(width)} / ${Math.round(height)}`
+    wrapper.style.width = `${Math.round(width)}px`
+    wrapper.style.minHeight = ''
+    wrapper.setAttribute('data-dimension-source', source)
+  }
+  const clearDimensionPlaceholder = (wrapper: HTMLElement): void => {
+    wrapper.style.aspectRatio = ''
+    wrapper.style.minHeight = ''
+    if (wrapper.getAttribute('data-dimension-source') !== 'explicit') {
+      wrapper.style.width = ''
+    }
+  }
 
   const stripMucacheQuery = (url: string): string => {
     const qIdx = url.indexOf('?')
@@ -534,12 +631,57 @@ export function attachInkivayaImageTools(
     const inner = doc.createElement('span')
     inner.className = 'mu-image-container'
 
+    const cleanResolvedUrl = resolved ? stripMucacheQuery(resolved) : ''
+    const isRemoteUrl = Boolean(cleanResolvedUrl && HTTP_SCHEME_RE.test(cleanResolvedUrl))
+    const explicitW = parseCssDimensionPx(declaredWidth)
+    const explicitH = parseCssDimensionPx(declaredHeight)
+    let dimensionLocked = false
+    if (explicitW !== null && explicitH !== null) {
+      // Layer (a): explicit HTML/Markdown width & height lock placeholder with zero network probe.
+      applyDimensionPlaceholder(wrapper, explicitW, explicitH, 'explicit')
+      dimensionLocked = true
+    } else if (explicitW !== null) {
+      wrapper.style.width = `${Math.round(explicitW)}px`
+      wrapper.setAttribute('data-dimension-source', 'explicit')
+    } else if (isRemoteUrl) {
+      // Layer (b): synchronous in-memory/persistent LRU hit locks placeholder with zero request.
+      const cachedDim = resolveCachedDim(cleanResolvedUrl)
+      if (cachedDim) {
+        applyDimensionPlaceholder(wrapper, cachedDim.width, cachedDim.height, 'cache')
+        dimensionLocked = true
+      }
+    }
+
+    let probeStarted = false
+    const triggerRemoteProbeIfNeeded = (): void => {
+      if (
+        !isRemoteUrl ||
+        dimensionLocked ||
+        probeStarted ||
+        isRemoteImageBlocked(cleanResolvedUrl)
+      ) {
+        return
+      }
+      // Layer (c): in-viewport unknown remote URL triggers Range probe backfill.
+      probeStarted = true
+      void runProbeDim(cleanResolvedUrl)
+        .then((dim) => {
+          if (!dim || dim.width <= 0 || dim.height <= 0) return
+          setRendererCachedDim(cleanResolvedUrl, dim.width, dim.height)
+          if (!wrapper.isConnected || dimensionLocked) return
+          applyDimensionPlaceholder(wrapper, dim.width, dim.height, 'probe')
+          dimensionLocked = true
+        })
+        .catch(() => {})
+    }
+
     const mountImageElement = (markLoadStart: boolean): void => {
       if (!resolved || inner.querySelector('img')) return
       if (markLoadStart) {
         wrapper.removeAttribute('data-image-lazy')
         wrapper.setAttribute('data-image-load-start', String(performance.now()))
       }
+      triggerRemoteProbeIfNeeded()
       const img = doc.createElement('img')
       img.setAttribute('src', resolved)
       img.setAttribute('alt', alt)
@@ -550,6 +692,14 @@ export function attachInkivayaImageTools(
       const markSuccess = (): void => {
         wrapper.classList.remove('mu-image-loading', 'mu-image-fail')
         wrapper.classList.add('mu-image-success')
+        clearDimensionPlaceholder(wrapper)
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          // Layer (d): decoded dimensions write back into cache for subsequent opens.
+          if (isRemoteUrl) {
+            runRecordDim(cleanResolvedUrl, img.naturalWidth, img.naturalHeight)
+          }
+          dimensionLocked = true
+        }
         if (
           !reportedDecoded &&
           onImageDecoded &&

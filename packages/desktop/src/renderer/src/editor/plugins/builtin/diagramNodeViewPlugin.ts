@@ -78,11 +78,100 @@ export type DiagramRenderFn = (
   signal: AbortSignal
 ) => Promise<string>
 
+const DIAGRAM_HEIGHT_CACHE_KEY = 'inkiva:diagram-height-cache:v1'
+const DIAGRAM_HEIGHT_CACHE_MAX_ENTRIES = 1000
+const DIAGRAM_WIDTH_BUCKET_PX = 64
+
+export function fnv1a32(input: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+export function computeDiagramHeightCacheKey(
+  lang: string,
+  code: string,
+  contentWidth: number
+): string {
+  const safeWidth = Number.isFinite(contentWidth) && contentWidth > 0 ? contentWidth : 0
+  const bucket = Math.round(safeWidth / DIAGRAM_WIDTH_BUCKET_PX) * DIAGRAM_WIDTH_BUCKET_PX
+  return `${fnv1a32(`${lang}\0${code}`)}:${bucket}`
+}
+
+const defaultDiagramHeightCache = new Map<string, number>()
+let diagramHeightCacheLoaded = false
+let diagramHeightPersistTimer: ReturnType<typeof setTimeout> | null = null
+
+const hydrateDefaultDiagramHeightCache = (): void => {
+  if (diagramHeightCacheLoaded) return
+  diagramHeightCacheLoaded = true
+  try {
+    if (typeof localStorage === 'undefined') return
+    const raw = localStorage.getItem(DIAGRAM_HEIGHT_CACHE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return
+    for (const item of parsed) {
+      if (!Array.isArray(item) || item.length !== 2) continue
+      const [key, height] = item
+      if (typeof key === 'string' && typeof height === 'number' && Number.isFinite(height) && height > 0) {
+        defaultDiagramHeightCache.set(key, height)
+      }
+    }
+  } catch {
+    // Ignore storage read failures in sandboxed or restricted environments.
+  }
+}
+
+const schedulePersistDiagramHeightCache = (cache: Map<string, number>): void => {
+  if (cache !== defaultDiagramHeightCache || typeof localStorage === 'undefined') return
+  if (diagramHeightPersistTimer !== null) return
+  diagramHeightPersistTimer = setTimeout(() => {
+    diagramHeightPersistTimer = null
+    try {
+      const entries = [...cache.entries()].slice(-DIAGRAM_HEIGHT_CACHE_MAX_ENTRIES)
+      localStorage.setItem(DIAGRAM_HEIGHT_CACHE_KEY, JSON.stringify(entries))
+    } catch {
+      // Ignore quota / storage errors.
+    }
+  }, 500)
+}
+
+const setDiagramHeightLru = (cache: Map<string, number>, key: string, height: number): boolean => {
+  if (!Number.isFinite(height) || height <= 0) return false
+  const prev = cache.get(key)
+  if (prev !== undefined && Math.abs(height - prev) <= 2) {
+    // Refresh LRU order without triggering redundant persistence.
+    cache.delete(key)
+    cache.set(key, prev)
+    return false
+  }
+  const rounded = Math.round(height)
+  cache.delete(key)
+  cache.set(key, rounded)
+  while (cache.size > DIAGRAM_HEIGHT_CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+  schedulePersistDiagramHeightCache(cache)
+  return true
+}
+
 export interface DiagramNodeViewPluginOptions {
   /** Deferred scheduler (defaults to setTimeout(0) so first-screen sync render === 0). */
   schedule?: (cb: () => void) => () => void
   /** Lazy diagram renderer returning SVG markup (defaults to dynamic `import('mermaid')`). */
   renderDiagram?: DiagramRenderFn
+  /** Optional LRU map injection for unit tests / shared sessions. */
+  heightCache?: Map<string, number>
+  /** Optional content width reader for 64px width-bucket cache keying. */
+  getContentWidth?: (container: DomElementLike) => number
+  /** Optional rendered height measurer (defaults to getBoundingClientRect/offsetHeight). */
+  measureHeight?: (wrapper: DomElementLike, svg: DomElementLike) => number
 }
 
 export interface DiagramNodeViewPluginHandle {
@@ -120,6 +209,33 @@ export function createDiagramNodeViewPlugin(
 ): DiagramNodeViewPluginHandle {
   const schedule = options.schedule ?? defaultSchedule
   const renderDiagram = options.renderDiagram ?? defaultRenderDiagram
+  if (!options.heightCache) {
+    hydrateDefaultDiagramHeightCache()
+  }
+  const heightCache = options.heightCache ?? defaultDiagramHeightCache
+  const readContentWidth =
+    options.getContentWidth ??
+    ((container: DomElementLike): number => {
+      const el = container as unknown as { getBoundingClientRect?: () => { width: number }; clientWidth?: number }
+      const rectW = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().width : 0
+      return rectW > 0 ? rectW : (el.clientWidth ?? 0)
+    })
+  const readRenderedHeight =
+    options.measureHeight ??
+    ((wrapper: DomElementLike): number => {
+      const el = wrapper as unknown as { getBoundingClientRect?: () => { height: number }; offsetHeight?: number }
+      const rectH = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().height : 0
+      return rectH > 0 ? rectH : (el.offsetHeight ?? 0)
+    })
+  const applyCachedPlaceholderHeight = (placeholder: DomElementLike, cacheKey: string): void => {
+    const cached = heightCache.get(cacheKey)
+    if (cached !== undefined && cached > 0) {
+      heightCache.delete(cacheKey)
+      heightCache.set(cacheKey, cached)
+      placeholder.setAttribute('style', `min-height:${Math.round(cached)}px`)
+      placeholder.setAttribute('data-diagram-cached-height', String(Math.round(cached)))
+    }
+  }
   const stats: BuiltinNodeViewStats = {
     totalMounts: 0,
     totalUnmounts: 0,
@@ -159,6 +275,10 @@ export function createDiagramNodeViewPlugin(
       const placeholder = factory.createElement('div')
       placeholder.setAttribute('class', 'iv-diagram-placeholder')
       placeholder.setAttribute('data-diagram-placeholder-attached-at', placeholderAttachedAt)
+      applyCachedPlaceholderHeight(
+        placeholder,
+        computeDiagramHeightCacheKey(current.lang, current.code, readContentWidth(container))
+      )
       placeholder.appendChild(factory.createTextNode(current.code))
       wrapper.appendChild(placeholder)
       container.appendChild(wrapper)
@@ -197,6 +317,15 @@ export function createDiagramNodeViewPlugin(
               clearChildren(wrapper)
               wrapper.setAttribute('data-diagram-state', 'rendered')
               wrapper.appendChild(safeSvg)
+              const measuredHeight = readRenderedHeight(wrapper, safeSvg)
+              if (measuredHeight > 0) {
+                const key = computeDiagramHeightCacheKey(
+                  snapshot.lang,
+                  snapshot.code,
+                  readContentWidth(container)
+                )
+                setDiagramHeightLru(heightCache, key, measuredHeight)
+              }
             })
             .catch(() => {
               if (unmounted || controller.signal.aborted) return
@@ -222,6 +351,10 @@ export function createDiagramNodeViewPlugin(
           const nextPlaceholder = factory.createElement('div')
           nextPlaceholder.setAttribute('class', 'iv-diagram-placeholder')
           nextPlaceholder.setAttribute('data-diagram-placeholder-attached-at', placeholderAttachedAt)
+          applyCachedPlaceholderHeight(
+            nextPlaceholder,
+            computeDiagramHeightCacheKey(current.lang, current.code, readContentWidth(container))
+          )
           nextPlaceholder.appendChild(factory.createTextNode(current.code))
           wrapper.appendChild(nextPlaceholder)
           queueAsyncRender()

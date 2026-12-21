@@ -354,6 +354,12 @@ import type {
 } from './performance'
 import type { INKIVA_BENCH_CHANNELS } from './inkivaBench'
 import type {
+  MEDIA_DIMENSION_CHANNELS,
+  MediaDimension,
+  MediaProbeRequest,
+  MediaRecordRequest
+} from './mediaDimension'
+import type {
   ApplyRenameRepairRequest,
   ApplyRenameRepairResult,
   LocalHistoryCreateRequest,
@@ -762,6 +768,8 @@ export interface IpcInvokeChannels {
   }
   'mt::boot-info-async': { args: []; ret: BootInfo }
   [INKIVA_BENCH_CHANNELS.readFixture]: { args: [absPath: string]; ret: string }
+  [MEDIA_DIMENSION_CHANNELS.probe]: { args: [request: MediaProbeRequest]; ret: MediaDimension | null }
+  [MEDIA_DIMENSION_CHANNELS.record]: { args: [request: MediaRecordRequest]; ret: boolean }
   'mt::clipboard::guess-file-path': { args: []; ret: string | null }
   'mt::clipboard::read-text': { args: []; ret: string }
   'mt::cmd::exists': { args: [name: string]; ret: boolean }
