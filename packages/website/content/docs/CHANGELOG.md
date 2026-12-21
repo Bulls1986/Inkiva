@@ -1,3 +1,87 @@
+## [Unreleased] — Inkivaya Sole Editor Kernel, Muya Retirement & macOS Delta v2
+
+Pending release (merged to `develop` through `ce343e8d`, 2026-12-21).
+
+### English
+
+**Breaking Changes & Kernel Transition**
+
+- **`@inkiva/inkivaya` is now the sole WYSIWYG editor kernel; `@muyajs/core` is retired (`M4 Task #5`–`#6`, PR #547, #551, #552)**:
+  - **PR #547 (`0679d8ff`)**: Switched the default WYSIWYG editor kernel in `packages/desktop/src/renderer/src/editor/kernelSwitch.ts` from `muya` to `inkivaya`.
+  - **PR #551 (`1a258991`)**: Decoupled desktop runtime, config, self-hosted fonts/editor CSS (`blockSyntax.css`, `inlineSyntax.css`, `prismjs/light.theme.css`), `wordCount.ts`, and unit/E2E tests from `@muyajs/core` (`Task #6 Phase 1`).
+  - **PR #552 (`ce343e8d`)**: Retired `packages/muya` (`@muyajs/core`), `MuyaHostAdapter.ts`, and the `muya-*.yml` GitHub Actions workflows, and migrated `git-fidelity-corpus` fixtures (`Task #6 Phase 2`). Restored `@types/prismjs` and removed redundant cold-switch collapse sync, layout reads, and table scans during virtual scroll.
+  - **Migration note**: The temporary `INKIVA_KERNEL=muya` rollback flag and `@muyajs/core` workspace package are no longer present after PR #552. Existing Markdown files and user `preferences.json` require no manual migration.
+
+**Added**
+
+- **Zero-dependency `@inkiva/inkivaya` editor engine (`M0`–`M2`, PR #483–#494)**:
+  - Built a zero-dependency, light-DOM incremental Markdown engine (`PieceTree`, `BlockIndexTree`, `FlatTokens`, `Fenwick`, `BufferSearch`, `Transaction`, `Snapshot`, `ViewportDomPool`, `PatchRenderer`) with the headless `@inkiva/export-renderer` package (`PR #488`).
+  - Implemented CommonMark 0.31 / GFM 0.29 parsing, `EditContext`/IME composition lock, `CSS.highlights` styling, coalescing undo/redo, extension registry with NodeView lifecycle (`InkivayaPluginService`, `PR #492`), and incremental outline linking (`PR #493`).
+- **M3 AI protocol bridge & structured write capabilities (PR #495–#508, #527–#528)**:
+  - Landed frozen `aiBridge` protocol types (`v1.1-freeze-final`, `PR #495`), protocol executor with origin guard and Setext folding (`PR #497`), `0600` UDS/named-pipe `BridgeService` with `5+1` MCP write tools (`PR #498`), LiveTab IPC routing with `N-2` delete replay (`PR #500`), in-tab `AiReviewOverlay` (`PR #499`, `#501`, `#503`), undo-preserving replace/inline-format actions and symlink scope hardening (`PR #506`, `#508`), `UndoGroup` isolation and `AiStreamSlot` frame-perf gates (`PR #527`), and `StepMap` rebasing with undo metadata (`PR #528`).
+- **Editor host parity & rich Markdown rendering (PR #515–#550)**:
+  - Added pure-DOM and host-tool parity for task-list checkboxes, fenced code blocks with Prism overlay (`inkivayaCodeHighlight.ts`), Typora-style auto-pair, nested lists/blockquotes, GFM tables with context menu/TSV paste (`inkivayaTableTools.ts`), safe HTML blocks, GFM alerts/callouts, footnotes, diagram host tools (`inkivayaDiagramTools.ts`), spellcheck wiring, virtualized TOC bounds (`tocOutline.ts`), export/clipboard parity with KaTeX `woff2` and soft breaks, self-hosted Open Sans fonts (`PR #546`), WYSIWYG heading/inline-code markers with `.mu-active` tracking (`PR #550`), and typewriter `paddingTop` virtualization offset (`PR #549`).
+
+**Fixed**
+
+- **macOS in-app delta updater schema v2 (`PR #553`, `24dea601`)**:
+  - Upgraded `MacDeltaManifest` `schemaVersion` from `1` to `2` in `packages/desktop/src/main/update/MacDeltaUpdater.ts`, `scripts/buildMacDeltaArtifact.ts`, and `scripts/verifyUpdateArtifacts.ts`.
+  - Added `Contents/Resources/app.asar.unpacked` to `ALLOWED_REPLACE_DIRS` / `ALLOWED_ZIP_DIRS` and removed the non-deterministic `unpackedManifestSha256` from `MacDeltaBaseFingerprint` (retaining `executableSha256` and `frameworkSha256`), fixing cross-build fallback to full packages.
+  - **Upgrade path note**: Upgrading from `v0.15.1` to the next release still downloads one final full package. Subsequent updates on the same Electron base reliably use delta packages.
+
+**Performance**
+
+- **Cold-open, typing, tab-switch, and virtual-scroll optimizations (`PR #543`–`#545`, `#551`, `#552`)**:
+  - Optimized cold-open geometry, scroll anchors, table row patching, IME selection, measured virtual block heights, and host typing hot paths (`PR #543`–`#545`).
+  - Batched image geometry reads and filtered image/diagram `MutationObserver` callbacks (`PR #551`).
+  - Eliminated redundant cold-switch collapse sync, layout reads, and container table scans during virtual scroll (`PR #552`).
+
+**Honest Scope & Verification Caveats**
+
+- Historical architecture audits (for example `ARCH-06`), prior release entries (`v0.15.1` and earlier), and older troubleshooting logs remain intact as historical records and are not rewritten.
+
+---
+
+### 中文（简体中文）
+
+**破坏性变更与内核切换**
+
+- **`@inkiva/inkivaya` 正式成为唯一所见即所得编辑器内核，旧版 `@muyajs/core` 已彻底清退（`M4 Task #5`–`#6`，PR #547、#551、#552）**：
+  - **PR #547（`0679d8ff`）**：将 `packages/desktop/src/renderer/src/editor/kernelSwitch.ts` 的默认编辑器内核由 `muya` 切换至 `inkivaya`。
+  - **PR #551（`1a258991`）**：完成桌面端运行时、构建配置、自托管字体与基础样式（`blockSyntax.css`、`inlineSyntax.css`、`prismjs/light.theme.css`）、`wordCount.ts` 及单测/E2E 对 `@muyajs/core` 的解耦（`Task #6 Phase 1`）。
+  - **PR #552（`ce343e8d`）**：彻底移除 `packages/muya`（`@muyajs/core`）、`MuyaHostAdapter.ts` 与 `muya-*.yml` GitHub 工作流，并迁移 `git-fidelity-corpus` 夹具（`Task #6 Phase 2`）；同时恢复 `@types/prismjs` 并清理冷切与虚拟滚动中的冗余同步和表格扫描。
+  - **迁移说明**：PR #552 合入后，临时回滚开关 `INKIVA_KERNEL=muya` 与 `@muyajs/core` 工作区包已移除；现有 Markdown 文件与用户 `preferences.json` 无需任何手动迁移。
+
+**新增**
+
+- **零依赖自研轻 DOM 增量内核 `@inkiva/inkivaya`（`M0`–`M2`，PR #483–#494）**：
+  - 引入零依赖增量 Markdown 内核（`PieceTree`、`BlockIndexTree`、`FlatTokens`、`Fenwick`、`BufferSearch`、`Transaction`、`Snapshot`、`ViewportDomPool`、`PatchRenderer`），并配套无头导出渲染包 `@inkiva/export-renderer`（`PR #488`）。
+  - 支持 CommonMark 0.31 / GFM 0.29 解析、`EditContext`/IME 组合锁、`CSS.highlights` 高亮、合并撤销/重做、扩展注册与 NodeView 生命周期（`InkivayaPluginService`，`PR #492`）以及增量大纲联动（`PR #493`）。
+- **M3 AI 协议桥接与结构化写入能力（PR #495–#508、#527–#528）**：
+  - 落地冻结版 `aiBridge` 协议类型（`v1.1-freeze-final`，`PR #495`）、带 origin 守卫与 Setext 折叠的协议执行器（`PR #497`）、`0600` UDS/命名管道 `BridgeService` 与 `5+1` 个 MCP 写入工具（`PR #498`）、LiveTab IPC 路由与 `N-2` 删除重放（`PR #500`）、标签页内 `AiReviewOverlay`（`PR #499`、`#501`、`#503`）、保留撤销栈的替换/行内格式化与符号链接作用域加固（`PR #506`、`#508`）、`UndoGroup` 隔离与 `AiStreamSlot` 帧率门禁（`PR #527`）及 `StepMap` 变基与撤销元数据（`PR #528`）。
+- **宿主功能对齐与富 Markdown 渲染（PR #515–#550）**：
+  - 补齐任务列表勾选框、围栏代码块 Prism 叠层高亮（`inkivayaCodeHighlight.ts`）、Typora 风格自动配对、嵌套列表/引用块、GFM 表格右键菜单与 TSV 粘贴（`inkivayaTableTools.ts`）、安全 HTML 块、GFM Alert/Callout、脚注、图表宿主工具（`inkivayaDiagramTools.ts`）、拼写检查接入、虚拟化大纲边界钳制（`tocOutline.ts`）、KaTeX `woff2`/软换行导出与剪贴板对齐、自托管 Open Sans 字体（`PR #546`）、WYSIWYG 标题/行内代码标记与 `.mu-active` 跟踪（`PR #550`）及打字机模式 `paddingTop` 虚拟化偏移（`PR #549`）。
+
+**修复**
+
+- **macOS 应用内增量更新升级至 schema v2（`PR #553`，`24dea601`）**：
+  - 在 `packages/desktop/src/main/update/MacDeltaUpdater.ts`、`scripts/buildMacDeltaArtifact.ts` 与 `scripts/verifyUpdateArtifacts.ts` 中将 `MacDeltaManifest` 的 `schemaVersion` 由 `1` 升级为 `2`。
+  - 将 `Contents/Resources/app.asar.unpacked` 纳入 `ALLOWED_REPLACE_DIRS` / `ALLOWED_ZIP_DIRS` 增量替换范围，并移除 `MacDeltaBaseFingerprint` 中不稳定的原生模块指纹 `unpackedManifestSha256`（仅保留 `executableSha256` 与 `frameworkSha256`），解决跨构建回退全量包的问题。
+  - **升级路径说明**：`v0.15.1` 升级至下一版仍需走最后一次全量包；之后在相同 Electron 底座上的常规更新将稳定走增量包。
+
+**性能**
+
+- **冷启动、击键、切标签与虚拟滚动优化（`PR #543`–`#545`、`#551`、`#552`）**：
+  - 优化冷打开几何计算、滚动锚点、表格行增量 patch、IME 选区、虚拟块实测高度同步与宿主击键热路径（`PR #543`–`#545`）。
+  - 合并图片几何读取并过滤图片/图表 `MutationObserver` 回调（`PR #551`）。
+  - 消除冷切标签时的冗余折叠同步、布局读取与虚拟滚动期间的容器表格扫描（`PR #552`）。
+
+**说明与边界**
+
+- 历史架构评审（如 `ARCH-06`）、已发布历史版本（`v0.15.1` 及更早版本）和历史排障记录均保持原貌，未作改写。
+
+---
+
 ## v0.15.1 — Export Center v2, Menu Convergence, Diagram Lightbox Fix & Tab-Switch GC Performance
 
 Published 2026-12-19.

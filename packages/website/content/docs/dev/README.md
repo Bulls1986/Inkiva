@@ -5,10 +5,12 @@ Inkiva is a pnpm monorepo. Run workspace commands from the repository root unles
 ## Workspace map
 
 - **packages/desktop/** — Electron desktop application: main process, sandboxed preload, Vue 3 renderer, shared process contracts and desktop tests.
-- **packages/muya/** — active TypeScript Markdown/editor engine published inside the workspace as **@muyajs/core**.
+- **packages/inkivaya/** — zero-dependency TypeScript Markdown editor engine published inside the workspace as **@inkiva/inkivaya** (sole WYSIWYG kernel; replaces the retired `@muyajs/core`).
+- **packages/export-renderer/** — headless Markdown to HTML/print renderer (**@inkiva/export-renderer**).
+- **packages/kernel/**, **packages/doc-core/**, **packages/cli/**, **packages/mcp/** — plugin control plane, pure Markdown utilities, standalone CLI and `stdio` MCP server.
 - **packages/website/** — Next.js product website and the source for the public user/developer documentation.
 
-The active desktop editor uses the TypeScript Muya package. Do not use the old single-package src/main, src/renderer or src/muya layout as a description of the repository root.
+Do not use the old single-package `src/main`, `src/renderer`, `src/muya`, or removed `packages/muya` layout as a description of the current repository.
 
 ## Prerequisites
 
@@ -37,7 +39,7 @@ On Windows, install the Visual Studio 2022 C++ build tools before installing dep
 pnpm run dev
 ~~~
 
-Run the desktop application from the workspace root. The desktop package owns the Electron main/preload/renderer build; the website and Muya engine are separate workspace packages.
+Run the desktop application from the workspace root. The desktop package owns the Electron main/preload/renderer build; the website and `@inkiva/inkivaya` editor engine are separate workspace packages.
 
 When locale sources change, regenerate the minified locale bundles with the repository's minify-locales script from the workspace root.
 

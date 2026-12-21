@@ -52,4 +52,4 @@ Inkiva 直接在本地编辑标准 CommonMark / GitHub Flavored Markdown 文件�
 
 ## macOS 增量更新从哪个版本生效？
 
-`v0.15.0` 已上线 macOS（`x64`/`arm64`）文件级差量与 `app.asar` 真增量更新底座。从 `v0.15.0` 升级到后续版本时，常规小版本下载体积降至 `~5–15 MB`（`v0.14.0 → v0.15.0` 仍走完整包升级；Windows/Linux 不适用）。
+`v0.15.0` 已引入 macOS（`x64`/`arm64`）文件级差量与 `app.asar` 增量更新底座；增量更新 schema v2（PR #553）进一步将 `app.asar.unpacked` 纳入增量替换并移除不稳定的原生模块指纹，避免跨构建回退全量包。`v0.15.1` 升级至下一版仍需走最后一次全量包，之后在相同 Electron 底座上的常规更新将稳定走增量包（Windows/Linux 不适用）。
