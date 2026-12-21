@@ -151,4 +151,31 @@ describe('performanceMemory sampling noise guards', () => {
       { metric: 'memory.heapUsed', value: 2000 }
     ])
   })
+
+  it('invokes onTabDetached with measured cycle indices before closing the cycle tab', async() => {
+    const { page, events } = createMockSamplerPage([2000, 2000, 2000])
+    const detachedIndices: number[] = []
+
+    await collectMemoryLeakCycleSamples({
+      app: mockApp,
+      page,
+      firstPath: '/tmp/first.md',
+      cyclePath: '/tmp/cycle.md',
+      warmupCycleCount: 1,
+      cycleCount: 2,
+      evaluationOptions: {
+        shortWindowSize: 2,
+        longWindowSize: 2
+      },
+      onTabDetached: async(measuredIndex) => {
+        detachedIndices.push(measuredIndex)
+        events.push(`detached:${measuredIndex}`)
+      },
+      recordSample: async() => {}
+    })
+
+    expect(detachedIndices).toEqual([0, 1])
+    expect(events.indexOf('detached:0')).toBeGreaterThan(events.indexOf('cycle:inkiva-memory-cycle-1'))
+    expect(events.indexOf('detached:1')).toBeGreaterThan(events.indexOf('cycle:inkiva-memory-cycle-2'))
+  })
 })

@@ -54,12 +54,14 @@ test('fast policy requires every hard metric family', () => {
     'image.offscreenDecode',
     'search.folder.firstBatch',
     'save.50k',
+    'save.unchangedByteDrift',
     'tabs.8.warmSwitch',
     'tabs.8.coldSwitch',
     'tabs.8.switch',
     'tabs.8.freeze',
     'memory.heapGrowth50',
     'memory.heapLinearGrowth',
+    'memory.coldTabBytes',
     'stability.crash',
     'stability.rendererCrash',
     'stability.oom',
@@ -250,11 +252,13 @@ test('document sampling plan enforces 2 warmups and 30 measured samples', async(
     'core.input.latency',
     'document.50k.scrollFps',
     'search.folder.firstBatch',
-    'save.50k'
+    'save.50k',
+    'save.unchangedByteDrift'
   ]) {
     assert.equal(getRequiredFastSampleCount(metric), 30, `${metric} must require 30 samples`)
   }
   assert.equal(getRequiredFastSampleCount('diagram.placeholder'), 20)
+  assert.equal(getRequiredFastSampleCount('memory.coldTabBytes'), 20)
 
   const plan = createDocumentSamplingPlan()
   assert.deepEqual(plan, {

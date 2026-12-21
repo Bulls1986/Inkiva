@@ -32,6 +32,8 @@ export interface MemoryLeakCycleOptions {
   recordHeapSamples?: boolean
   /** Wait for ScrollPage detached-block disposal before taking a heap sample. */
   waitForDetachedDisposal?: boolean
+  /** Optional hook called right after switching away from `cyclePath` while its cold tab handle is retained. */
+  onTabDetached?: (measuredIndex: number) => Promise<void>
 }
 
 const waitForPaint = async(page: Page): Promise<void> => {
@@ -140,7 +142,8 @@ const openEditSwitchClose = async(
   firstPath: string,
   cyclePath: string,
   index: number,
-  waitForDetachedDisposal = false
+  waitForDetachedDisposal = false,
+  onTabDetached?: () => Promise<void>
 ): Promise<void> => {
   await sendIpcFromRenderer(page, 'mt::open-file', cyclePath, {})
   await waitForActiveTab(page, cyclePath)
@@ -170,6 +173,7 @@ const openEditSwitchClose = async(
 
   await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
   await waitForActiveTab(page, firstPath)
+  if (onTabDetached) await onTabDetached()
   const cycleTab = page.locator('.tabs-container > li').nth(1)
   await cycleTab.locator('.close-icon').click({ force: true })
   await page.waitForFunction(
@@ -229,6 +233,7 @@ export const collectMemoryLeakCycleSamples = async(
       // Compact residual warmup allocations before the measured heap window starts.
       await sampler.sample()
     }
+    const { onTabDetached } = options
     for (let index = 0; index < cyclePlan.measuredCycleCount; index += 1) {
       await openEditSwitchClose(
         app,
@@ -236,7 +241,8 @@ export const collectMemoryLeakCycleSamples = async(
         firstPath,
         cyclePath,
         cyclePlan.warmupCycleCount + index,
-        options.waitForDetachedDisposal
+        options.waitForDetachedDisposal,
+        onTabDetached ? () => onTabDetached(index) : undefined
       )
       const heapSample = await sampler.sample()
       heapSamples.push(heapSample)

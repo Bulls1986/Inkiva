@@ -38,8 +38,9 @@ const shardMeta = (
   runner: overrides.runner ?? BASE_RUNNER
 })
 
-const metricUnit = (metric: string): 'ms' | 'count' | 'ratio' => {
-  if (metric === 'memory.heapLinearGrowth') return 'count'
+const metricUnit = (metric: string): 'ms' | 'count' | 'bytes' | 'ratio' => {
+  if (metric === 'memory.heapLinearGrowth' || metric === 'save.unchangedByteDrift') return 'count'
+  if (metric === 'memory.coldTabBytes') return 'bytes'
   if (metric === 'memory.heapGrowth50') return 'ratio'
   if (
     metric.startsWith('stability.') ||
@@ -64,7 +65,8 @@ const passingValue = (metric: string): number => {
     return 0
   }
   if (metric === 'memory.heapGrowth50') return 0.1
-  if (metric === 'memory.heapLinearGrowth') return 0
+  if (metric === 'memory.heapLinearGrowth' || metric === 'save.unchangedByteDrift') return 0
+  if (metric === 'memory.coldTabBytes') return 512 * 1024
   return 1
 }
 
@@ -75,6 +77,7 @@ const metricsByShard = (shard: string): readonly string[] => {
       'document.50k.editable',
       'core.input.latency',
       'save.50k',
+      'save.unchangedByteDrift',
       'search.folder.firstBatch',
       'document.50k.scrollFps'
     ]
@@ -93,6 +96,7 @@ const metricsByShard = (shard: string): readonly string[] => {
   return [
     'memory.heapGrowth50',
     'memory.heapLinearGrowth',
+    'memory.coldTabBytes',
     'stability.crash',
     'stability.rendererCrash',
     'stability.oom',
@@ -557,6 +561,43 @@ test('isRetryableContinuousGate never retries observe enforcement gates', () => 
       statistic: 'p10',
       operator: 'gte',
       limit: 55,
+      enforcement: 'observe'
+    }),
+    false
+  )
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'fast-save-unchanged-byte-drift-count',
+      metric: 'save.unchangedByteDrift',
+      unit: 'count',
+      statistic: 'max',
+      operator: 'eq',
+      limit: 0,
+      minSamples: 30,
+      enforcement: 'hard'
+    }),
+    false
+  )
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'fast-memory-cold-tab-bytes-max',
+      metric: 'memory.coldTabBytes',
+      unit: 'bytes',
+      statistic: 'max',
+      operator: 'lt',
+      limit: 2097152,
+      enforcement: 'observe'
+    }),
+    false
+  )
+  assert.equal(
+    isRetryableContinuousGate({
+      id: 'fast-memory-heap-linear-growth-count',
+      metric: 'memory.heapLinearGrowth',
+      unit: 'count',
+      statistic: 'max',
+      operator: 'eq',
+      limit: 0,
       enforcement: 'observe'
     }),
     false

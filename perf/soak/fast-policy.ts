@@ -14,7 +14,8 @@ export const FAST_DOCUMENT_METRICS = [
   'core.input.latency',
   'document.50k.scrollFps',
   'search.folder.firstBatch',
-  'save.50k'
+  'save.50k',
+  'save.unchangedByteDrift'
 ] as const
 
 export const FAST_TAB_SWITCH_METRICS = [
@@ -44,12 +45,14 @@ export const FAST_GATE_REQUIRED_METRICS = [
   'image.offscreenDecode',
   'search.folder.firstBatch',
   'save.50k',
+  'save.unchangedByteDrift',
   'tabs.8.warmSwitch',
   'tabs.8.coldSwitch',
   'tabs.8.switch',
   'tabs.8.freeze',
   'memory.heapGrowth50',
   'memory.heapLinearGrowth',
+  'memory.coldTabBytes',
   'stability.crash',
   'stability.rendererCrash',
   'stability.oom',
