@@ -1,6 +1,9 @@
+import path from 'path'
 import { app } from 'electron'
 import EnvPaths from 'common/envPaths'
 import { ensureDirSync } from 'common/filesystem'
+
+const isBenchMode = (): boolean => process.env.INKIVA_BENCH_MODE === '1'
 
 class AppPaths extends EnvPaths {
   /**
@@ -19,12 +22,18 @@ class AppPaths extends EnvPaths {
 
     // Changing the user data directory is only allowed during application bootstrap.
     app.setPath('userData', this.electronUserDataPath)
+    if (isBenchMode()) {
+      app.setPath('crashDumps', path.join(this.electronUserDataPath, 'crashDumps'))
+    }
   }
 }
 
 export const ensureAppDirectoriesSync = (paths: AppPaths): void => {
   ensureDirSync(paths.userDataPath)
   ensureDirSync(paths.logPath)
+  if (isBenchMode()) {
+    ensureDirSync(path.join(paths.electronUserDataPath, 'crashDumps'))
+  }
   // TODO(sessions): enable this...
   // ensureDirSync(paths.electronUserDataPath)
   // ensureDirSync(paths.globalStorage)
