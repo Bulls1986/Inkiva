@@ -10,7 +10,11 @@ import {
   OutlineIndex,
   type ActiveOutlineHeading
 } from '../core/index/outlineIndex'
-import { DEFAULT_INITIAL_SCAN_BYTES, LazyBlockScanner } from '../core/parser/blockScanner'
+import {
+  DEFAULT_INITIAL_SCAN_BYTES,
+  LazyBlockScanner,
+  type RescanStats
+} from '../core/parser/blockScanner'
 import {
   createFlatTokenBuffer,
   FlatTokenSlabPool,
@@ -2113,8 +2117,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.invalidateActiveTokenCache(tab)
     const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
     if (!isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
-      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
-      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      const blkId = tab.scanner.index.getBlockId(scanStats.startBlock)
+      tab.blockVersions.set(blkId, (tab.blockVersions.get(blkId) ?? 0) + 1)
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
@@ -2257,7 +2261,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const idx = tab.scanner.index
     if (
       startPos.blockIndex < idx.count &&
-      idx.getBlock(startPos.blockIndex).kind === BlockKind.Table
+      idx.getBlockKind(startPos.blockIndex) === BlockKind.Table
     ) {
       return
     }
@@ -2553,7 +2557,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const sel = tab.selection ?? makeCollapsedSelection({ blockIndex: 0, utf16Offset: 0 })
     const idx = tab.scanner.index
     const focusBlock = idx.count > 0 ? Math.max(0, Math.min(sel.focus.blockIndex, idx.count - 1)) : 0
-    const targetBlockKind = idx.count > 0 ? idx.getBlock(focusBlock).kind : BlockKind.Paragraph
+    const targetBlockKind = idx.count > 0 ? idx.getBlockKind(focusBlock) : BlockKind.Paragraph
     const lineEnding = detectDocumentLineEnding(tab.tree)
 
     const result = this._pastePreprocessor.process({
@@ -2808,11 +2812,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     let targetOffset = 0
     if (edge === 'end') {
       targetBlock = idx.count - 1
-      while (targetBlock > 0 && idx.getBlock(targetBlock).kind === BlockKind.Blank) {
+      while (targetBlock > 0 && idx.getBlockKind(targetBlock) === BlockKind.Blank) {
         targetBlock--
       }
-      const blk = idx.getBlock(targetBlock)
-      targetOffset = Math.max(0, blk.utf16End - blk.utf16Start)
+      targetOffset = Math.max(0, idx.getBlockUtf16End(targetBlock) - idx.getBlockUtf16Start(targetBlock))
       tab.scrollTop = Math.max(0, idx.totalHeight - this._viewportHeight)
     } else {
       tab.scrollTop = 0
@@ -2916,7 +2919,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const tab = this._activeTab
     const focusedBlockKind =
       tab && tab.selection && tab.selection.focus.blockIndex < tab.scanner.index.count
-        ? tab.scanner.index.getBlock(tab.selection.focus.blockIndex).kind
+        ? tab.scanner.index.getBlockKind(tab.selection.focus.blockIndex)
         : null
     const matchedCommands = this._extensions.resolveKeymaps(ev, focusedBlockKind)
     for (let i = 0; i < matchedCommands.length; i++) {
@@ -3037,7 +3040,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       const sel = tab.selection
       if (sel && sel.focus.blockIndex < tab.scanner.index.count) {
         const blkIdx = sel.focus.blockIndex
-        if (tab.scanner.index.getBlock(blkIdx).kind === BlockKind.Table) {
+        if (tab.scanner.index.getBlockKind(blkIdx) === BlockKind.Table) {
           if (this._readOnly) return false
           const span = this.resolveTableSpanContaining(tab, blkIdx)
           if (span && blkIdx !== span.startIndex + 1) {
@@ -3453,8 +3456,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       newLength: nextBytes.byteLength
     })
     if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
-      const updatedBlk = tab.scanner.index.getBlock(blockIndex)
-      tab.blockVersions.set(updatedBlk.id, (tab.blockVersions.get(updatedBlk.id) ?? 0) + 1)
+      const updatedId = tab.scanner.index.getBlockId(blockIndex)
+      tab.blockVersions.set(updatedId, (tab.blockVersions.get(updatedId) ?? 0) + 1)
       if (!this.patchMountedBlock(blockIndex)) {
         this.renderViewport()
       }
@@ -3463,7 +3466,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
-      this.notifyOutlineAfterRescan(tab)
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
     this.syncHighlightLayer()
     this.emitContentChange(tab.tree.version, [blk.byteStart, blk.byteStart + nextBytes.byteLength])
@@ -4947,8 +4950,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       tab.selection = res.selectionAfter
     }
     if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
-      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
-      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      const blkId = tab.scanner.index.getBlockId(scanStats.startBlock)
+      tab.blockVersions.set(blkId, (tab.blockVersions.get(blkId) ?? 0) + 1)
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
@@ -4957,7 +4960,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
-      this.notifyOutlineAfterRescan(tab)
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
     this.syncHighlightLayer()
     if (tab.selection) {
@@ -4982,8 +4985,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       tab.selection = res.selectionAfter
     }
     if (scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
-      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
-      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      const blkId = tab.scanner.index.getBlockId(scanStats.startBlock)
+      tab.blockVersions.set(blkId, (tab.blockVersions.get(blkId) ?? 0) + 1)
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
@@ -4992,7 +4995,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       tab.scanEpoch += 1
       tab.blockVersions.clear()
       this.renderViewport()
-      this.notifyOutlineAfterRescan(tab)
+      this.notifyOutlineAfterRescan(tab, scanStats)
     }
     this.syncHighlightLayer()
     if (tab.selection) {
@@ -5094,7 +5097,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
-  private notifyOutlineAfterRescan(tab: InternalTabState): void {
+  private notifyOutlineAfterRescan(tab: InternalTabState, scanStats?: RescanStats): void {
+    if (scanStats && tab.outlineIndex.synced) {
+      const changed = tab.outlineIndex.patchRange(
+        tab.scanner.index,
+        tab.tree,
+        scanStats.startBlock,
+        scanStats.deletedCount,
+        scanStats.insertedCount,
+        tab.tree.version
+      )
+      if (changed && this._outlineListeners.size > 0) {
+        this.emitOutlineChange(tab)
+      }
+      return
+    }
     tab.outlineIndex.invalidate()
     if (this._outlineListeners.size > 0) {
       const idx = tab.scanner.index
@@ -5908,8 +5925,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this.invalidateActiveTokenCache(tab)
     const scanStats = tab.scanner.rescanAfterEdit(tab.tree, txRes.affectedRange)
     if (!isStructural && scanStats.convergedEarly && scanStats.rescannedBlocks === 1) {
-      const blk = tab.scanner.index.getBlock(scanStats.startBlock)
-      tab.blockVersions.set(blk.id, (tab.blockVersions.get(blk.id) ?? 0) + 1)
+      const blkId = tab.scanner.index.getBlockId(scanStats.startBlock)
+      tab.blockVersions.set(blkId, (tab.blockVersions.get(blkId) ?? 0) + 1)
       if (!this.patchMountedBlock(scanStats.startBlock)) {
         this.renderViewport()
       }
@@ -6285,8 +6302,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     let bestOffset = 0
     for (const [blockIndex, entry] of this._mountedByIndex) {
       if (blockIndex < 0 || blockIndex >= idx.count) continue
-      const blk = idx.getBlock(blockIndex)
-      if (blk.kind === BlockKind.Blank) continue
+      if (idx.getBlockKind(blockIndex) === BlockKind.Blank) continue
       const el = (entry.groupEl ?? entry.slot.rootEl) as DomElementLike & {
         getBoundingClientRect?: () => { top: number; bottom: number; height: number }
       }
@@ -6309,9 +6325,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const total = idx.count
     for (let i = 0; i < total; i++) {
       if (this._mountedByIndex.has(i)) continue
-      const blk = idx.getBlock(i)
-      const byteLen = Math.max(0, blk.byteEnd - blk.byteStart)
-      const estimated = estimateBlockHeightForWidth(blk.kind, blk.level, byteLen, contentWidth)
+      const byteLen = Math.max(0, idx.getBlockByteEnd(i) - idx.getBlockByteStart(i))
+      const estimated = estimateBlockHeightForWidth(
+        idx.getBlockKind(i),
+        idx.getBlockLevel(i),
+        byteLen,
+        contentWidth
+      )
       idx.setBlockHeight(i, estimated)
     }
   }
@@ -6653,12 +6673,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const tab = this._activeTab
     if (!tab) return
     const idx = tab.scanner.index
-    if (hintIndex >= 0 && hintIndex < idx.count && idx.getBlock(hintIndex).id === blockId) {
+    if (hintIndex >= 0 && hintIndex < idx.count && idx.getBlockId(hintIndex) === blockId) {
       this.replaceBlockText(hintIndex, nextText)
       return
     }
     for (let i = 0; i < idx.count; i++) {
-      if (idx.getBlock(i).id === blockId) {
+      if (idx.getBlockId(i) === blockId) {
         this.replaceBlockText(i, nextText)
         return
       }
@@ -7333,30 +7353,31 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const viewBottomY = Math.max(0, tab.scrollTop + this._viewportHeight - padTop)
     let first = Math.max(0, idx.findBlockAtY(viewTopY) - this._overscan)
     const last = Math.min(total - 1, idx.findBlockAtY(viewBottomY) + this._overscan)
-    if (idx.getBlock(first).kind === BlockKind.Code) {
+    const firstKind = idx.getBlockKind(first)
+    if (firstKind === BlockKind.Code) {
       const openIdx = this.findOwningFencedCodeOpen(tab, first)
       if (openIdx >= 0) {
         first = openIdx
       }
     } else if (
-      idx.getBlock(first).kind === BlockKind.ListItem &&
-      (idx.getBlock(first).flags & BlockFlag.TaskList) === 0
+      firstKind === BlockKind.ListItem &&
+      (idx.getBlockRawFlags(first) & BlockFlag.TaskList) === 0
     ) {
       const listStart = this.findOwningListGroupStart(tab, first)
       if (listStart >= 0) {
         first = listStart
       }
-    } else if (idx.getBlock(first).kind === BlockKind.Table) {
+    } else if (firstKind === BlockKind.Table) {
       const tableStart = this.findOwningTableGroupStart(tab, first)
       if (tableStart >= 0) {
         first = tableStart
       }
-    } else if (idx.getBlock(first).kind === BlockKind.HtmlBlock) {
+    } else if (firstKind === BlockKind.HtmlBlock) {
       const htmlStart = this.findOwningHtmlGroupStart(tab, first)
       if (htmlStart >= 0) {
         first = htmlStart
       }
-    } else if (idx.getBlock(first).kind === BlockKind.BlockQuote) {
+    } else if (firstKind === BlockKind.BlockQuote) {
       const calloutStart = this.findOwningCalloutGroupStart(tab, first)
       if (calloutStart >= 0) {
         first = calloutStart

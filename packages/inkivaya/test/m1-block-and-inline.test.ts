@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import {
   PieceBTree,
   BlockIndexTree,
@@ -119,7 +119,7 @@ describe('M1-Stream A: Extended BlockKind / BlockFlag & incremental rescan', () 
     expect(tree.readSlice(target.byteEnd + insertBytes.byteLength, tree.byteLength)).toEqual(afterSliceBeforeEdit)
   })
 
-  it('keeps O(1) lazy gap and avoids _entryStates reallocation on consecutive 1-to-1 same-block edits', () => {
+  it('keeps O(log N) B-Tree entryState storage without scanner _entryStates on consecutive 1-to-1 same-block edits', () => {
     const lines: string[] = []
     for (let i = 0; i < 2000; i++) {
       lines.push(`第 ${i} 行稳定段落内容，用于验证 1-to-1 热路径延迟偏移。`)
@@ -130,11 +130,13 @@ describe('M1-Stream A: Extended BlockKind / BlockFlag & incremental rescan', () 
     scanner.scanInitialSync(tree, tree.byteLength + 1024)
     expect(scanner.index.count).toBeGreaterThanOrEqual(2000)
 
+    // entryStates are owned by BlockIndexTree leaves, not a parallel scanner array
+    expect('_entryStates' in (scanner as unknown as Record<string, unknown>)).toBe(false)
+
     const targetIdx = 1000
     const initialBlock = scanner.index.getBlock(targetIdx)
     const initialTail = scanner.index.getBlock(1999)
-    const flushSpy = vi.spyOn(scanner.index, 'flushGap')
-    const statesRefBefore = (scanner as unknown as { _entryStates: Uint32Array })._entryStates
+    const initialState = scanner.index.getEntryState(targetIdx)
 
     let cursorByte = initialBlock.byteStart
     const chBytes = new TextEncoder().encode('字')
@@ -151,16 +153,14 @@ describe('M1-Stream A: Extended BlockKind / BlockFlag & incremental rescan', () 
       cursorByte += chBytes.byteLength
     }
 
-    // Must never flush tail gap or reallocate _entryStates during consecutive 1-to-1 same-block edits
-    expect(flushSpy).not.toHaveBeenCalled()
-    expect((scanner as unknown as { _entryStates: Uint32Array })._entryStates).toBe(statesRefBefore)
+    expect(scanner.index.getEntryState(targetIdx)).toBe(initialState)
 
-    // Effective tail offsets remain exact through the lazy gap
+    // Tail offsets shift automatically via B-Tree relative lengths
     const tailAfter = scanner.index.getBlock(1999)
     expect(tailAfter.byteStart).toBe(initialTail.byteStart + edits * chBytes.byteLength)
     expect(tailAfter.utf16Start).toBe(initialTail.utf16Start + edits)
 
-    // Switching to another block flushes once and preserves exact offsets
+    // Editing another block preserves exact offsets
     const otherBlock = scanner.index.getBlock(100)
     tree.replaceBytes(otherBlock.byteStart, 0, chBytes)
     const otherStats = scanner.rescanAfterEdit(tree, {
@@ -170,7 +170,6 @@ describe('M1-Stream A: Extended BlockKind / BlockFlag & incremental rescan', () 
     })
     expect(otherStats.rescannedBlocks).toBe(1)
     expect(otherStats.convergedEarly).toBe(true)
-    expect(flushSpy).toHaveBeenCalledTimes(1)
     const tailFinal = scanner.index.getBlock(1999)
     expect(tailFinal.byteStart).toBe(initialTail.byteStart + (edits + 1) * chBytes.byteLength)
     expect(tailFinal.utf16Start).toBe(initialTail.utf16Start + edits + 1)
