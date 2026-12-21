@@ -137,14 +137,27 @@ jobs:
           fi
 
           echo "Shard ${{ matrix.shard }} failed continuous latency/FPS gate(s) only; preserving attempt 1 and running single confirmation retry."
-          cp "${REPORT_DIR}/fast.raw.json" "${REPORT_DIR}/fast.attempt-1.raw.json"
-          cp "${REPORT_DIR}/shard-evaluation.json" "${REPORT_DIR}/shard-evaluation.attempt-1.json"
-          cp "${REPORT_DIR}/shard-report.json" "${REPORT_DIR}/shard-report.attempt-1.json"
+          ATTEMPT1_BACKUP_DIR="${RUNNER_TEMP:-/tmp}/perf-fast-gate-attempt-1-${{ matrix.shard }}"
+          rm -rf "${ATTEMPT1_BACKUP_DIR}" && mkdir -p "${ATTEMPT1_BACKUP_DIR}"
+          cp "${REPORT_DIR}/fast.raw.json" "${ATTEMPT1_BACKUP_DIR}/fast.attempt-1.raw.json"
+          cp "${REPORT_DIR}/shard-evaluation.json" "${ATTEMPT1_BACKUP_DIR}/shard-evaluation.attempt-1.json"
+          cp "${REPORT_DIR}/shard-report.json" "${ATTEMPT1_BACKUP_DIR}/shard-report.attempt-1.json"
+
+          restore_attempt_1() {
+            mkdir -p "${REPORT_DIR}"
+            cp "${ATTEMPT1_BACKUP_DIR}/fast.attempt-1.raw.json" "${REPORT_DIR}/fast.attempt-1.raw.json"
+            cp "${ATTEMPT1_BACKUP_DIR}/shard-evaluation.attempt-1.json" "${REPORT_DIR}/shard-evaluation.attempt-1.json"
+            cp "${ATTEMPT1_BACKUP_DIR}/shard-report.attempt-1.json" "${REPORT_DIR}/shard-report.attempt-1.json"
+            rm -rf "${ATTEMPT1_BACKUP_DIR}"
+          }
 
           if ! run_collector; then
+            restore_attempt_1
             echo "Confirmation retry collector exited non-zero for shard ${{ matrix.shard }}."
             exit 1
           fi
+
+          restore_attempt_1
 
           pnpm exec tsx perf/soak/fast-runner.ts \
             --shard "${{ matrix.shard }}" \

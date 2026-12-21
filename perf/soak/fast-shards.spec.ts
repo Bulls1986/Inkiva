@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -319,4 +320,194 @@ test('fast runner CLI preserves shard metadata in fast-report.json and enforces 
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+const extractFastGateRunScript = (workflow: string): string => {
+  const stepMarker = '- name: Run desktop fast performance gate'
+  const stepStart = workflow.indexOf(stepMarker)
+  assert.ok(stepStart >= 0, 'fast-gate workflow must define Run desktop fast performance gate step')
+
+  const afterStep = workflow.slice(stepStart)
+  const runHeader = afterStep.match(/\n(\s+)run:\s*\|\r?\n/)
+  assert.ok(runHeader?.index !== undefined, 'Run desktop fast performance gate must use a block run script')
+
+  const bodyStart = runHeader.index + runHeader[0].length
+  const bodyLines: string[] = []
+  let indent: string | null = null
+
+  for (const line of afterStep.slice(bodyStart).split(/\r?\n/)) {
+    if (line.trim() === '') {
+      bodyLines.push('')
+      continue
+    }
+    if (indent === null) {
+      const match = line.match(/^(\s+)/)
+      indent = match?.[1] ?? ''
+    }
+    if (!line.startsWith(indent)) {
+      break
+    }
+    bodyLines.push(line.slice(indent.length))
+  }
+
+  return bodyLines.join('\n')
+}
+
+test('fast-gate workflow preserves attempt-1 evidence outside test-results across confirmation retry', () => {
+  const workflow = readFileSync(
+    new URL('../../.github/workflows/performance-fast-gate.yml', import.meta.url),
+    'utf8'
+  )
+  const script = extractFastGateRunScript(workflow).replace(/\$\{\{ matrix\.shard \}\}/g, 'tabs')
+
+  const runScenario = (secondCollectorExit: number) => {
+    const sandbox = mkdtempSync(path.join(os.tmpdir(), 'inkiva-fast-gate-retry-'))
+    const workspace = path.join(sandbox, 'workspace')
+    const testResultsDir = path.join(workspace, 'packages', 'desktop', 'test-results')
+    const reportDir = path.join(testResultsDir, 'perf-results', 'fast')
+    const runnerTemp = path.join(sandbox, 'runner-temp')
+    const binDir = path.join(sandbox, 'bin')
+    const counterFile = path.join(sandbox, 'collector-count')
+
+    mkdirSync(reportDir, { recursive: true })
+    mkdirSync(runnerTemp, { recursive: true })
+    mkdirSync(binDir, { recursive: true })
+    writeFileSync(counterFile, '0', 'utf8')
+
+    // Simulate Playwright clearing packages/desktop/test-results before each collector run.
+    const fakeXvfbRun = path.join(binDir, 'xvfb-run')
+    writeFileSync(
+      fakeXvfbRun,
+      `#!/usr/bin/env bash
+set -euo pipefail
+COUNT="$(cat "$MOCK_COUNTER_FILE")"
+COUNT="$((COUNT + 1))"
+echo "$COUNT" > "$MOCK_COUNTER_FILE"
+rm -rf "$MOCK_TEST_RESULTS_DIR"
+mkdir -p "$INKIVA_PERF_REPORT_DIR"
+printf '{"attempt":%s}\n' "$COUNT" > "$INKIVA_PERF_REPORT_DIR/fast.raw.json"
+if [ "$COUNT" -eq 2 ] && [ "$MOCK_SECOND_COLLECTOR_EXIT" -ne 0 ]; then
+  exit "$MOCK_SECOND_COLLECTOR_EXIT"
+fi
+`,
+      'utf8'
+    )
+    chmodSync(fakeXvfbRun, 0o755)
+
+    const fakePnpm = path.join(binDir, 'pnpm')
+    writeFileSync(
+      fakePnpm,
+      `#!/usr/bin/env node
+const fs = require('node:fs')
+const path = require('node:path')
+const args = process.argv.slice(2)
+const readArg = (flag) => {
+  const index = args.indexOf(flag)
+  return index >= 0 ? args[index + 1] : undefined
+}
+const attempt = readArg('--attempt')
+const output = readArg('--output')
+const reportOutput = readArg('--report-output')
+if (attempt === '1') {
+  fs.mkdirSync(path.dirname(output), { recursive: true })
+  fs.writeFileSync(output, JSON.stringify({ attempt: 1, retryEligible: true }))
+  fs.writeFileSync(reportOutput, JSON.stringify({ attempt: 1, kind: 'report' }))
+  process.exit(1)
+}
+if (attempt === '2') {
+  const firstAttemptPath = readArg('--first-attempt-evaluation')
+  if (!firstAttemptPath || !fs.existsSync(firstAttemptPath)) {
+    console.error('ENOENT: missing first-attempt evaluation at ' + firstAttemptPath)
+    process.exit(1)
+  }
+  const firstAttempt = JSON.parse(fs.readFileSync(firstAttemptPath, 'utf8'))
+  fs.mkdirSync(path.dirname(output), { recursive: true })
+  fs.writeFileSync(output, JSON.stringify({ attempt: 2, firstAttemptAttempt: firstAttempt.attempt }))
+  fs.writeFileSync(reportOutput, JSON.stringify({ attempt: 2, kind: 'report' }))
+  process.exit(0)
+}
+console.error('unexpected pnpm invocation: ' + args.join(' '))
+process.exit(1)
+`,
+      'utf8'
+    )
+    chmodSync(fakePnpm, 0o755)
+
+    try {
+      const result = spawnSync('bash', ['-c', script], {
+        cwd: workspace,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ''}`,
+          RUNNER_TEMP: runnerTemp,
+          INKIVA_PERF_REPORT_DIR: reportDir,
+          MOCK_TEST_RESULTS_DIR: testResultsDir,
+          MOCK_COUNTER_FILE: counterFile,
+          MOCK_SECOND_COLLECTOR_EXIT: String(secondCollectorExit)
+        }
+      })
+
+      const files: Record<string, string | null> = {}
+      for (const name of [
+        'fast.raw.json',
+        'shard-evaluation.json',
+        'shard-report.json',
+        'fast.attempt-1.raw.json',
+        'shard-evaluation.attempt-1.json',
+        'shard-report.attempt-1.json'
+      ]) {
+        const filePath = path.join(reportDir, name)
+        files[name] = existsSync(filePath) ? readFileSync(filePath, 'utf8') : null
+      }
+
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr, files }
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true })
+    }
+  }
+
+  const retrySuccess = runScenario(0)
+  assert.equal(
+    retrySuccess.status,
+    0,
+    `confirmation retry must succeed when attempt-1 backup survives test-results wipe: ${retrySuccess.stderr || retrySuccess.stdout}`
+  )
+  assert.deepEqual(JSON.parse(retrySuccess.files['fast.attempt-1.raw.json'] ?? 'null'), { attempt: 1 })
+  assert.deepEqual(JSON.parse(retrySuccess.files['shard-evaluation.attempt-1.json'] ?? 'null'), {
+    attempt: 1,
+    retryEligible: true
+  })
+  assert.deepEqual(JSON.parse(retrySuccess.files['shard-report.attempt-1.json'] ?? 'null'), {
+    attempt: 1,
+    kind: 'report'
+  })
+  assert.deepEqual(JSON.parse(retrySuccess.files['fast.raw.json'] ?? 'null'), { attempt: 2 })
+  assert.deepEqual(JSON.parse(retrySuccess.files['shard-evaluation.json'] ?? 'null'), {
+    attempt: 2,
+    firstAttemptAttempt: 1
+  })
+  assert.deepEqual(JSON.parse(retrySuccess.files['shard-report.json'] ?? 'null'), {
+    attempt: 2,
+    kind: 'report'
+  })
+
+  const retryCollectorFailed = runScenario(1)
+  assert.equal(retryCollectorFailed.status, 1)
+  assert.deepEqual(JSON.parse(retryCollectorFailed.files['fast.attempt-1.raw.json'] ?? 'null'), { attempt: 1 })
+  assert.deepEqual(JSON.parse(retryCollectorFailed.files['shard-evaluation.attempt-1.json'] ?? 'null'), {
+    attempt: 1,
+    retryEligible: true
+  })
+  assert.deepEqual(JSON.parse(retryCollectorFailed.files['shard-report.attempt-1.json'] ?? 'null'), {
+    attempt: 1,
+    kind: 'report'
+  })
+
+  assert.doesNotMatch(
+    script,
+    /cp\s+"\$\{REPORT_DIR\}\/[^"]+"\s+"\$\{REPORT_DIR\}\/[^"]*attempt-1[^"]*"/,
+    'attempt-1 files must not be backed up directly inside REPORT_DIR'
+  )
+  assert.match(script, /ATTEMPT1_BACKUP_DIR="\$\{RUNNER_TEMP:-\/tmp\}\/[^"]+"/)
 })
