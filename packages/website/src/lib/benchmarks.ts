@@ -53,6 +53,24 @@ export interface CiFastGateRow {
   status: 'PASS'
 }
 
+export interface V0161SpeedHighlight {
+  id: string
+  pr: string
+  commit: string
+  scope: Record<BenchmarkLocale, string>
+  metric: Record<BenchmarkLocale, string>
+  title: Record<BenchmarkLocale, string>
+  body: Record<BenchmarkLocale, string>
+}
+
+export interface L0KernelGateRow {
+  id: string
+  label: Record<BenchmarkLocale, string>
+  observed: string
+  scope: Record<BenchmarkLocale, string>
+  status: 'PASS'
+}
+
 /**
  * System A: Local real-device Electron A/B benchmark (Inkivaya vs legacy Muya).
  * Inkivaya numbers come strictly from pr559-verify/run1 & run2 (2026-12-21T05:48Z,
@@ -81,21 +99,224 @@ export const SYSTEM_A_META = {
 } as const
 
 /**
- * System B: Remote Linux CI SwiftShader hard gate (run #50741228417).
+ * System B: Remote Linux CI SwiftShader hard gate (run #50824065422, PR #570 HEAD 63ab707f).
  * Strictly isolated from System A (different OS, GPU backend, fixture scale, and runner class).
  */
 export const SYSTEM_B_META = {
   id: 'system-b-linux-ci',
   suite: 'inkiva-desktop-fast-pr-smoke',
-  runId: '50741228417',
-  sourceCommit: '4354ff0d',
-  generatedAt: '2026-12-21T06:23:58Z',
-  environment: 'Ubuntu 24.04 · Linux x64 · 16 GB CI host · Electron 45.6.1',
+  runId: '50824065422',
+  sourceCommit: '63ab707f',
+  generatedAt: '2026-12-21T14:40:07.613Z',
+  environment: 'Ubuntu 24.04 · Linux x64 · 16 GB CI host · Electron 45.6.1 · Node v24.19.0',
   graphicsBackend: 'swiftshader',
-  shards: ['document', 'tabs', 'diagram', 'memory'] as const,
-  passed: 24,
-  total: 24
+  shards: ['document', 'tabs', 'diagram', 'memory', 'stability'] as const,
+  passed: 27,
+  total: 27,
+  save50kNote: {
+    en: 'fast-save-50k-p95 (98.81 ms, < 100 ms gate) reflects two shared CI disk fsync spikes (155.6 ms, 202.4 ms); median p50 was 14.45 ms (p90: 24.09 ms) and diskless L0 G3 save-main p95 was 0.0011 ms.',
+    'zh-CN': 'fast-save-50k-p95（98.81 ms，阈值 < 100 ms）受共享 CI 虚拟盘 2 次 fsync 尖刺（155.6 ms、202.4 ms）影响；中位数 p50 为 14.45 ms（p90：24.09 ms），无盘 L0 G3 save-main p95 为 0.0011 ms。'
+  }
 } as const
+
+/**
+ * v0.16.1 "Effortless Speed" core engineering upgrades (PR #566–#570, merged at develop@cc8ff6c0).
+ * Each entry explicitly labels its own measurement scope (microbench, build artifact, snapshot,
+ * CI L1, source bytes, or headless L0 kernel gate) and is never mixed into System A Electron A/B bars.
+ */
+export const V0161_SPEED_META = {
+  version: '0.16.1',
+  mergeCommit: 'cc8ff6c0',
+  l0Suite: 'pnpm test:perf:kernel',
+  l0Commit: '63ab707f',
+  l0Passed: 13,
+  l0Total: 13,
+  l0DurationMs: 490.6,
+  l0BudgetMs: 15000,
+  kernelSourceBytes: 15849,
+  kernelSourceBudgetBytes: 16384
+} as const
+
+export const V0161_SPEED_HIGHLIGHTS: readonly V0161SpeedHighlight[] = [
+  {
+    id: 'v0161-hot-paths',
+    pr: '#566',
+    commit: '233ddafe',
+    scope: {
+      en: 'Kernel microbench (median)',
+      'zh-CN': '内核微基准（中位数）'
+    },
+    metric: {
+      en: '146×–283× faster',
+      'zh-CN': '提速 146×–283×'
+    },
+    title: {
+      en: 'Hot-Path Algorithm Reduction (#566)',
+      'zh-CN': '热点算法降阶（#566）'
+    },
+    body: {
+      en: 'Replaced linear/quadratic scans with binary priority-range sorting (50k: 0.362 → 0.049 ms, 7.4×), viewport highlight pruning (50k single/dual: 146× / 223×), and a doubly-linked GFM emphasis list (10k: 6,570 → 23.2 ms, 283×).',
+      'zh-CN': '消除搜索优先段排序（50k：0.362 → 0.049 ms，7.4×）、视口高亮裁剪（50k 单/双段：146× / 223×）与 GFM 强调解析双向链表（10k：6,570 → 23.2 ms，283×）的二次/线性热点。'
+    }
+  },
+  {
+    id: 'v0161-startup-slim',
+    pr: '#567',
+    commit: '1f4b68cf',
+    scope: {
+      en: 'Build artifact measurement',
+      'zh-CN': '构建产物实测'
+    },
+    metric: {
+      en: 'CSS -61.2% · gzip -55.8%',
+      'zh-CN': 'CSS -61.2% · gzip -55.8%'
+    },
+    title: {
+      en: 'First-Screen CSS Slimming & Lazy IPC (#567)',
+      'zh-CN': '首屏 CSS 瘦身与延迟 IPC（#567）'
+    },
+    body: {
+      en: 'Moved Element Plus styles into @layer element-plus, shrinking entry CSS from 236.12 KB to 91.68 KB raw (-61.2%) and 32.65 KB to 14.42 KB gzip (-55.8%), alongside 42/43 deferred main-process IPC lazy proxies.',
+      'zh-CN': '入口 CSS 体积 raw 236.12 KB → 91.68 KB（-61.2%）、gzip 32.65 KB → 14.42 KB（-55.8%），并引入 @layer element-plus 防暗色反转与 42/43 主进程延迟 IPC 懒代理。'
+    }
+  },
+  {
+    id: 'v0161-btree-memory',
+    pr: '#569',
+    commit: 'c295be35',
+    scope: {
+      en: 'Microbench & heap snapshot',
+      'zh-CN': '微基准与内存快照实测'
+    },
+    metric: {
+      en: '62×–109× · 1.0886 MB',
+      'zh-CN': '62×–109× · 1.0886 MB'
+    },
+    title: {
+      en: 'B-Tree Block Index & Cold Tab Footprint (#569)',
+      'zh-CN': 'B-Tree 块索引与冷 Tab 内存（#569）'
+    },
+    body: {
+      en: 'Upgraded BlockIndexTree to a B-Tree with incremental OutlineIndex.patchRange: 20k-block head insert/delete sped up 62×–109× (109× / 104×; 62× / 80× with outline). A 1M-char (15,374-block) cold tab stays at 1.0886 MB (< 1.2 MB).',
+      'zh-CN': 'BlockIndexTree 升级 B-Tree 并引入 OutlineIndex.patchRange：20k 块头部增删提速 62×–109×（纯索引 109×/104×，含大纲 62×/80×）；1M 字符（15,374 块）冷 Tab 驻留 1.0886 MB（< 1.2 MB）。'
+    }
+  },
+  {
+    id: 'v0161-zero-jank-media',
+    pr: '#568',
+    commit: '3b558374',
+    scope: {
+      en: 'CI L1 (Run 50824065422)',
+      'zh-CN': 'CI L1 实测（Run 50824065422）'
+    },
+    metric: {
+      en: '0 offscreen · 120ms',
+      'zh-CN': '离屏 0 请求 · 120ms'
+    },
+    title: {
+      en: 'Zero-Jank Media & Diagram Anchoring (#568)',
+      'zh-CN': '图文与图表零跳动占位（#568）'
+    },
+    body: {
+      en: 'Local 5-format header pre-read, 4-layer remote image sizing (Range <= 32KB + remoteImageGuard), diagram height LRU, and 120ms scroll-idle anchor compensation. CI L1 verified 0 offscreen requests, 0 decodes, 0 sync renders (placeholder p95: 23.10 ms).',
+      'zh-CN': '本地 5 格式头预读 + 网络图四层防跳动（Range <= 32KB 与 remoteImageGuard）+ 图表高度 LRU + 120ms 滚停防抖锚定；CI L1 离屏图片请求 = 0、解码 = 0、首屏同步渲染 = 0（占位 p95：23.10 ms）。'
+    }
+  },
+  {
+    id: 'v0161-zero-load-plugins',
+    pr: '#570',
+    commit: 'cc8ff6c0',
+    scope: {
+      en: 'Source bytes & unit tests',
+      'zh-CN': '源码字节实测与单测'
+    },
+    metric: {
+      en: '0 load · 15,849 B',
+      'zh-CN': '冷启 0 加载 · 15,849 B'
+    },
+    title: {
+      en: 'Zero-Load Plugin Registry & Idle Disposal (#570)',
+      'zh-CN': '全品类插件默认 0 加载（#570）'
+    },
+    body: {
+      en: 'Added @inkiva/kernel LazyPluginRegistry so the first 5 heavy built-in plugins stay unloaded at startup (active = 0), auto-wake on demand, and dispose when idle (protected by isBusy). Kernel source is 15,849 B (< 16,384 B, 535 B headroom).',
+      'zh-CN': '@inkiva/kernel 新增 LazyPluginRegistry，首批 5 重型内置插件冷启 active = 0、按需自动唤醒、闲置自动释放（活跃态受 isBusy 保护）；内核源码 15,849 B（< 16,384 B，余量 535 B）。'
+    }
+  },
+  {
+    id: 'v0161-three-tier-gates',
+    pr: 'L0/L1/L2',
+    commit: '63ab707f',
+    scope: {
+      en: 'Automated hard gates',
+      'zh-CN': '自动化硬门禁体系'
+    },
+    metric: {
+      en: 'L0 13/13 · L1 27/27',
+      'zh-CN': 'L0 13/13 · L1 27/27'
+    },
+    title: {
+      en: 'L0 / L1 / L2 Three-Tier Performance Gates',
+      'zh-CN': 'L0 / L1 / L2 三层性能硬门禁'
+    },
+    body: {
+      en: 'Added headless L0 kernel gate (13/13 PASS in 490.6 ms / 15,000 ms budget), expanded L1 PR fast gate to 27/27 with scroll p10, byte-drift, and cold-tab probes, and upgraded L2 release gate to Inkivaya tier with 4 new hard probes.',
+      'zh-CN': '新增无头 L0 内核门禁（13/13 PASS，耗时 490.6 ms / 预算 15,000 ms）；L1 PR 快检扩至 27/27（新增滚动 p10、字节漂移与冷 Tab 探针）；L2 发版门禁升级至 Inkivaya 档位并新增 4 项硬探针。'
+    }
+  }
+]
+
+export const V0161_L0_KERNEL_GATES: readonly L0KernelGateRow[] = [
+  {
+    id: 'G1-typing',
+    label: { en: 'Typing latency (p50 / p95 / p99 / max)', 'zh-CN': '打字延迟（p50 / p95 / p99 / max）' },
+    observed: '0.0066 / 0.0468 / 0.0765 / 0.4081 ms (over32ms = 0)',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  },
+  {
+    id: 'G2a-editable',
+    label: { en: 'Open to editable (p95 / max)', 'zh-CN': '打开至可编辑（p95 / max）' },
+    observed: '1.9284 / 2.2473 ms',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  },
+  {
+    id: 'G2b-mixed-8tab',
+    label: { en: 'Mixed 8-tab switch (p95)', 'zh-CN': '混合 8-Tab 切换（p95）' },
+    observed: '0.0096 ms',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  },
+  {
+    id: 'G3-save-main',
+    label: { en: 'Save snapshot main thread (p95 / byteDrift)', 'zh-CN': '保存主线程耗时（p95 / 字节漂移）' },
+    observed: '0.0011 ms / byteDrift = 0',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  },
+  {
+    id: 'G7-search',
+    label: { en: 'Full-text search (p95)', 'zh-CN': '文档内全文检索（p95）' },
+    observed: '3.4083 ms',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  },
+  {
+    id: 'G5-cold-tab',
+    label: { en: 'Cold tab footprint (L0 fixture; 1M fixture: 1.0886 MB)', 'zh-CN': '冷 Tab 驻留（L0 夹具；1M 夹具：1.0886 MB）' },
+    observed: '0.6605 MB',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  },
+  {
+    id: 'L0-incremental-full-dom-rebuild',
+    label: { en: 'Incremental edit full DOM rebuild count', 'zh-CN': '增量编辑全量 DOM 重建计数' },
+    observed: '0',
+    scope: { en: 'Headless L0', 'zh-CN': '无头 L0 内核' },
+    status: 'PASS'
+  }
+]
 
 /**
  * Prior M4 historical record & release delta metadata (not re-executed inside pr559-verify).
@@ -569,25 +790,28 @@ export const SYSTEM_A_FULL_GATES: readonly BenchmarkGateRow[] = [
 ]
 
 export const SYSTEM_B_FAST_GATES: readonly CiFastGateRow[] = [
-  { id: 'fast-document-first-screen-p95', shard: 'document', label: { en: '50K doc first-screen p95', 'zh-CN': '50K 文档首屏渲染 p95' }, observed: '35.52', unit: 'ms', status: 'PASS' },
-  { id: 'fast-document-editable-p95', shard: 'document', label: { en: '50K doc editable p95', 'zh-CN': '50K 文档可编辑 p95' }, observed: '165.44', unit: 'ms', status: 'PASS' },
+  { id: 'fast-document-first-screen-p95', shard: 'document', label: { en: '50K doc first-screen p95', 'zh-CN': '50K 文档首屏渲染 p95' }, observed: '28.33', unit: 'ms', status: 'PASS' },
+  { id: 'fast-document-editable-p95', shard: 'document', label: { en: '50K doc editable p95', 'zh-CN': '50K 文档可编辑 p95' }, observed: '95.60', unit: 'ms', status: 'PASS' },
   { id: 'fast-input-p95', shard: 'document', label: { en: 'Input latency p95', 'zh-CN': '输入延迟 p95' }, observed: '2.10', unit: 'ms', status: 'PASS' },
-  { id: 'fast-input-p99', shard: 'document', label: { en: 'Input latency p99', 'zh-CN': '输入延迟 p99' }, observed: '2.79', unit: 'ms', status: 'PASS' },
-  { id: 'fast-input-max', shard: 'document', label: { en: 'Input latency max', 'zh-CN': '输入延迟 max' }, observed: '5.40', unit: 'ms', status: 'PASS' },
+  { id: 'fast-input-p99', shard: 'document', label: { en: 'Input latency p99', 'zh-CN': '输入延迟 p99' }, observed: '2.40', unit: 'ms', status: 'PASS' },
+  { id: 'fast-input-max', shard: 'document', label: { en: 'Input latency max', 'zh-CN': '输入延迟 max' }, observed: '3.20', unit: 'ms', status: 'PASS' },
+  { id: 'fast-document-scroll-fps-p10', shard: 'document', label: { en: '50K scroll p10 FPS (>= 55 fps)', 'zh-CN': '50K 滚动 p10 FPS（>= 55 fps）' }, observed: '59.9', unit: 'fps', status: 'PASS' },
   { id: 'fast-document-scroll-fps-min', shard: 'document', label: { en: '50K scroll min FPS', 'zh-CN': '50K 滚动最低 FPS' }, observed: '59', unit: 'fps', status: 'PASS' },
-  { id: 'fast-folder-search-first-batch-p95', shard: 'document', label: { en: 'Folder search first batch p95', 'zh-CN': '目录搜索首批命中 p95' }, observed: '108.01', unit: 'ms', status: 'PASS' },
-  { id: 'fast-save-50k-p95', shard: 'document', label: { en: 'Save 50K p95', 'zh-CN': '50K 保存耗时 p95' }, observed: '16.97', unit: 'ms', status: 'PASS' },
-  { id: 'fast-diagram-placeholder-p95', shard: 'diagram', label: { en: 'Diagram placeholder p95', 'zh-CN': '图表占位渲染 p95' }, observed: '21.66', unit: 'ms', status: 'PASS' },
+  { id: 'fast-folder-search-first-batch-p95', shard: 'document', label: { en: 'Folder search first batch p95', 'zh-CN': '目录搜索首批命中 p95' }, observed: '117.04', unit: 'ms', status: 'PASS' },
+  { id: 'fast-save-50k-p95', shard: 'document', label: { en: 'Save 50K p95 (p50: 14.45 ms; 2× CI fsync spikes)', 'zh-CN': '50K 保存耗时 p95（p50：14.45 ms；2 次 CI fsync 尖刺）' }, observed: '98.81', unit: 'ms', status: 'PASS' },
+  { id: 'fast-save-unchanged-byte-drift-count', shard: 'document', label: { en: 'Save unchanged byte drift (= 0, hard)', 'zh-CN': '保存未编辑段落字节漂移（= 0，硬门禁）' }, observed: '0', unit: 'count', status: 'PASS' },
+  { id: 'fast-diagram-placeholder-p95', shard: 'diagram', label: { en: 'Diagram placeholder p95', 'zh-CN': '图表占位渲染 p95' }, observed: '23.10', unit: 'ms', status: 'PASS' },
   { id: 'fast-diagram-first-screen-sync-count', shard: 'diagram', label: { en: 'Diagram first-screen sync render', 'zh-CN': '图表首屏同步渲染计数' }, observed: '0', unit: 'count', status: 'PASS' },
   { id: 'fast-image-offscreen-request-count', shard: 'diagram', label: { en: 'Offscreen image requests', 'zh-CN': '离屏图片请求计数' }, observed: '0', unit: 'count', status: 'PASS' },
   { id: 'fast-image-offscreen-decode-count', shard: 'diagram', label: { en: 'Offscreen image decodes', 'zh-CN': '离屏图片解码计数' }, observed: '0', unit: 'count', status: 'PASS' },
-  { id: 'fast-tabs-8-warm-switch-p95', shard: 'tabs', label: { en: '8-tab warm switch p95', 'zh-CN': '8-Tab 热切 p95' }, observed: '79.69', unit: 'ms', status: 'PASS' },
-  { id: 'fast-tabs-8-cold-switch-p95', shard: 'tabs', label: { en: '8-tab cold switch p95', 'zh-CN': '8-Tab 冷切 p95' }, observed: '75.06', unit: 'ms', status: 'PASS' },
-  { id: 'fast-tabs-8-switch-p95', shard: 'tabs', label: { en: '8-tab switch p95', 'zh-CN': '8-Tab 切换 p95' }, observed: '77.43', unit: 'ms', status: 'PASS' },
-  { id: 'fast-tabs-8-switch-p99', shard: 'tabs', label: { en: '8-tab switch p99', 'zh-CN': '8-Tab 切换 p99' }, observed: '79.53', unit: 'ms', status: 'PASS' },
+  { id: 'fast-tabs-8-warm-switch-p95', shard: 'tabs', label: { en: '8-tab warm switch p95', 'zh-CN': '8-Tab 热切 p95' }, observed: '72.03', unit: 'ms', status: 'PASS' },
+  { id: 'fast-tabs-8-cold-switch-p95', shard: 'tabs', label: { en: '8-tab cold switch p95', 'zh-CN': '8-Tab 冷切 p95' }, observed: '77.08', unit: 'ms', status: 'PASS' },
+  { id: 'fast-tabs-8-switch-p95', shard: 'tabs', label: { en: '8-tab switch p95', 'zh-CN': '8-Tab 切换 p95' }, observed: '77.40', unit: 'ms', status: 'PASS' },
+  { id: 'fast-tabs-8-switch-p99', shard: 'tabs', label: { en: '8-tab switch p99', 'zh-CN': '8-Tab 切换 p99' }, observed: '100.59', unit: 'ms', status: 'PASS' },
   { id: 'fast-tabs-8-freeze-count', shard: 'tabs', label: { en: '8-tab freeze count', 'zh-CN': '8-Tab 冻结计数' }, observed: '0', unit: 'count', status: 'PASS' },
-  { id: 'fast-memory-heap-growth-50-max', shard: 'memory', label: { en: 'Heap growth ratio (50 ops max)', 'zh-CN': '50 次操作堆增长比上限' }, observed: '0.113', unit: 'ratio', status: 'PASS' },
+  { id: 'fast-memory-heap-growth-50-max', shard: 'memory', label: { en: 'Heap growth ratio (50 ops max)', 'zh-CN': '50 次操作堆增长比上限' }, observed: '0.059', unit: 'ratio', status: 'PASS' },
   { id: 'fast-memory-heap-linear-growth-count', shard: 'memory', label: { en: 'Linear heap growth count', 'zh-CN': '堆线性增长计数' }, observed: '0', unit: 'count', status: 'PASS' },
+  { id: 'fast-memory-cold-tab-bytes-max', shard: 'memory', label: { en: 'Cold tab resident bytes max (< 2 MB, observe)', 'zh-CN': '冷 Tab 驻留字节上限（< 2 MB，观测）' }, observed: '38,048', unit: 'B (37.16 KB)', status: 'PASS' },
   { id: 'fast-stability-crash-count', shard: 'stability', label: { en: 'Process crashes', 'zh-CN': '进程崩溃计数' }, observed: '0', unit: 'count', status: 'PASS' },
   { id: 'fast-stability-renderer-crash-count', shard: 'stability', label: { en: 'Renderer crashes', 'zh-CN': '渲染进程崩溃计数' }, observed: '0', unit: 'count', status: 'PASS' },
   { id: 'fast-stability-oom-count', shard: 'stability', label: { en: 'OOM events', 'zh-CN': 'OOM 计数' }, observed: '0', unit: 'count', status: 'PASS' },

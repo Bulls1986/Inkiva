@@ -34,7 +34,17 @@ Measured on macOS Apple M5 Pro (`Electron 45.6.1`, 500K / 1M rich CJK Markdown f
 | Untouched-paragraph byte drift on save | **0 count** | 1,740 count | **0 drift** |
 | Cold tab resident memory | **0.511 MB** | 3.541 MB | **6.93× less RAM** |
 
-Prior M4 record & updates: CommonMark 0.31.2 **99.23%**, GFM 0.29 **96.43%**, 5.24 MB large-doc E2E **1.72× faster**, 30-min soak **0 crashes**, and macOS delta v2 updates **~92% smaller** after `v0.16.0`. Remote Linux SwiftShader CI hard gate: **24/24 PASS**. See the full bilingual tables and methodology at [inkiva.net/benchmarks](https://www.inkiva.net/benchmarks/).
+Prior M4 record & updates: CommonMark 0.31.2 **99.23%**, GFM 0.29 **96.43%**, 5.24 MB large-doc E2E **1.72× faster**, 30-min soak **0 crashes**, and macOS delta v2 updates **~92% smaller** after `v0.16.0`.
+
+**`v0.16.1` "Effortless Speed" highlights** (scoped separately from System A M5 Pro A/B baseline `2b54f8ef`):
+- **Hot-path algorithms (`#566`, microbench median)**: 50k viewport highlight pruning **146× / 223×**, 10k GFM emphasis parse **283×**, 50k priority-range sort **7.4×**.
+- **Startup & CSS (`#567`, build artifact)**: entry CSS raw `236.12 → 91.68 KB` (**-61.2%**), gzip `32.65 → 14.42 KB` (**-55.8%**), plus 42/43 deferred IPC lazy proxies.
+- **B-Tree index & cold tab (`#569`, microbench & snapshot)**: 20k-block head insert/delete **62×–109×**; 1M-char (15,374-block) cold tab **`1.0886 MB < 1.2 MB`**.
+- **Zero-jank media & diagrams (`#568`, CI L1 Run `50824065422`)**: local 5-format header pre-read, remote `Range <= 32KB` probe + `remoteImageGuard`, diagram height LRU, and `120ms` scroll-idle anchoring (`0` offscreen requests/decodes, `0` first-screen sync renders).
+- **Zero-load plugins (`#570`, source bytes & unit tests)**: `@inkiva/kernel` `LazyPluginRegistry` (`active = 0` at startup, auto-wake, idle disposal); kernel source **`15,849 B < 16,384 B`**.
+- **Automated gates (`63ab707f`)**: L0 headless kernel gate **13/13 PASS** (`490.6 ms`: `G1 typing p95 = 0.0468 ms`, `G3 save-main p95 = 0.0011 ms / byteDrift = 0`, `L0-incremental-full-dom-rebuild = 0`); Remote Linux SwiftShader CI L1 hard gate **27/27 PASS** (Run `50824065422`; note `fast-save-50k-p95 = 98.81 ms` reflects two shared CI disk `fsync` spikes while median `p50` was `14.45 ms`).
+
+See the full bilingual tables and methodology at [inkiva.net/benchmarks](https://www.inkiva.net/benchmarks/).
 
 ## What is Inkiva?
 

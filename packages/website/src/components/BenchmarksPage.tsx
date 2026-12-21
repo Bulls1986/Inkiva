@@ -5,6 +5,9 @@ import {
   SYSTEM_A_META,
   SYSTEM_B_FAST_GATES,
   SYSTEM_B_META,
+  V0161_L0_KERNEL_GATES,
+  V0161_SPEED_HIGHLIGHTS,
+  V0161_SPEED_META,
   type BenchmarkLocale
 } from '@/lib/benchmarks'
 import { DOWNLOAD } from '@/lib/downloads'
@@ -16,9 +19,10 @@ const PAGE_COPY = {
   en: {
     kicker: 'INKIVAYA ENGINE BENCHMARKS',
     h1: 'Measured performance, self vs. legacy.',
-    lead: 'Every number below compares Inkiva’s self-built Inkivaya engine against Inkiva’s legacy Muya engine on identical fixtures. Local real-device Electron A/B gates and remote Linux SwiftShader CI gates are presented separately with zero extrapolation.',
+    lead: 'Every number below compares Inkiva’s self-built Inkivaya engine against Inkiva’s legacy Muya engine on identical fixtures. Local real-device Electron A/B gates (21/21), remote Linux SwiftShader CI gates (27/27), headless L0 kernel gates (13/13), and v0.16.1 microbench/artifact numbers are presented separately with zero extrapolation.',
     pillA: `System A · Real-Device Electron: ${SYSTEM_A_META.passed}/${SYSTEM_A_META.passed} PASS`,
     pillB: `System B · Linux CI SwiftShader: ${SYSTEM_B_META.passed}/${SYSTEM_B_META.total} PASS`,
+    pillL0: `L0 · Headless Kernel: ${V0161_SPEED_META.l0Passed}/${V0161_SPEED_META.l0Total} PASS`,
     pillBaseline: 'Self vs. legacy Muya only',
     sysATitle: 'System A — Local Real-Device Electron A/B (21/21 PASS)',
     sysASub: `Host: ${SYSTEM_A_META.host}. Fixture: ${SYSTEM_A_META.fixture}. Inkivaya verified runs captured at ${SYSTEM_A_META.inkivayaCapturedAt} (${SYSTEM_A_META.samplesPerRun} samples/run) on commit ${SYSTEM_A_META.inkivayaCommit}; legacy Muya baseline from ${SYSTEM_A_META.legacyBaselineRun} (${SYSTEM_A_META.legacyPassed} passed / ${SYSTEM_A_META.legacyFailed} failed).`,
@@ -32,14 +36,24 @@ const PAGE_COPY = {
     sysAThGain: 'Gain',
     sysAThStatus: 'Status',
     sysAScrollNote: `Scroll diagnostics (window4Fps >= 58 fps gate): Run 1 ${SYSTEM_A_META.scrollDiagnostics.run1}; Run 2 ${SYSTEM_A_META.scrollDiagnostics.run2}; Legacy ${SYSTEM_A_META.scrollDiagnostics.legacy}.`,
-    sysBTitle: 'System B — Remote Linux CI Hard Gate (24/24 PASS)',
-    sysBSub: `Suite: ${SYSTEM_B_META.suite} · Run #${SYSTEM_B_META.runId} · sourceCommit ${SYSTEM_B_META.sourceCommit} · ${SYSTEM_B_META.generatedAt}. Environment: ${SYSTEM_B_META.environment} (${SYSTEM_B_META.graphicsBackend} virtual display). Kept separate from System A because hardware, OS, GPU backend, and fixture scale differ.`,
-    sysBCaption: 'System B remote Linux SwiftShader CI 24-gate observations',
+    sysBTitle: 'System B — Remote Linux CI Hard Gate (27/27 PASS)',
+    sysBSub: `Suite: ${SYSTEM_B_META.suite} · Run #${SYSTEM_B_META.runId} · sourceCommit ${SYSTEM_B_META.sourceCommit} · ${SYSTEM_B_META.generatedAt}. Environment: ${SYSTEM_B_META.environment} (${SYSTEM_B_META.graphicsBackend} virtual display). Kept separate from System A because hardware, OS, GPU backend, and fixture scale differ. Note: ${SYSTEM_B_META.save50kNote.en}`,
+    sysBCaption: 'System B remote Linux SwiftShader CI 27-gate observations',
     sysBThId: 'Gate ID',
     sysBThShard: 'Shard',
     sysBThLabel: 'Metric',
     sysBThObserved: 'Observed',
     sysBThStatus: 'Status',
+    v0161Title: `v${V0161_SPEED_META.version} "Effortless Speed" Upgrades & L0 Kernel Gate`,
+    v0161Sub: `Five core PRs merged at develop@${V0161_SPEED_META.mergeCommit}. Each card explicitly labels its own scope (microbench, build artifact, snapshot, CI L1, source bytes, or automated gate) and is strictly isolated from System A real-device Electron A/B bars.`,
+    l0Title: `L0 Headless Kernel Gate (${V0161_SPEED_META.l0Passed}/${V0161_SPEED_META.l0Total} PASS · ${V0161_SPEED_META.l0DurationMs} ms)`,
+    l0Sub: `Command: ${V0161_SPEED_META.l0Suite} on ${V0161_SPEED_META.l0Commit} (budget: ${V0161_SPEED_META.l0BudgetMs.toLocaleString('en-US')} ms). Key measured values:`,
+    l0Caption: 'L0 headless kernel gate key measurements',
+    l0ThId: 'Gate ID',
+    l0ThLabel: 'Metric',
+    l0ThScope: 'Scope',
+    l0ThObserved: 'Observed',
+    l0ThStatus: 'Status',
     m4Title: 'Supplementary M4 Historical Record & macOS Delta v2',
     m4Sub: 'Recorded prior to pr559-verify and not re-executed inside System A runs; displayed transparently for release completeness.',
     m4Cards: [
@@ -81,9 +95,10 @@ const PAGE_COPY = {
   'zh-CN': {
     kicker: 'INKIVAYA 性能基准全表',
     h1: '真实实测，自己跟自己比。',
-    lead: '全部数据均为 Inkiva 自研 Inkivaya 内核与旧核（Muya）在同口径夹具下的实测对比。本机 Electron 真机 A/B（21/21）与远端 Linux SwiftShader CI（24/24）分体系独立展示，绝不混拼或编造外部竞品跑分。',
+    lead: '全部数据均为 Inkiva 自研 Inkivaya 内核与旧核（Muya）在同口径夹具下的实测对比。本机 Electron 真机 A/B（21/21）、远端 Linux SwiftShader CI（27/27）、无头 L0 内核门禁（13/13）与 v0.16.1 微基准/构建产物分体系独立展示，绝不混拼或编造外部竞品跑分。',
     pillA: `体系 A · 本机 Electron 真机：${SYSTEM_A_META.passed}/${SYSTEM_A_META.passed} PASS`,
     pillB: `体系 B · 远端 Linux CI SwiftShader：${SYSTEM_B_META.passed}/${SYSTEM_B_META.total} PASS`,
+    pillL0: `L0 · 无头内核门禁：${V0161_SPEED_META.l0Passed}/${V0161_SPEED_META.l0Total} PASS`,
     pillBaseline: '仅对比自研新核 vs 旧核 Muya',
     sysATitle: '体系 A — 本机 Electron 真机 500K/1M A/B 全表（21/21 PASS）',
     sysASub: `测试机：${SYSTEM_A_META.host}；夹具：${SYSTEM_A_META.fixture}。Inkivaya 采样于 ${SYSTEM_A_META.inkivayaCapturedAt}（每轮 ${SYSTEM_A_META.samplesPerRun} 样本，提交 ${SYSTEM_A_META.inkivayaCommit}）；旧核 Muya 基线来自 ${SYSTEM_A_META.legacyBaselineRun}（${SYSTEM_A_META.legacyPassed} 通过 / ${SYSTEM_A_META.legacyFailed} 未过）。`,
@@ -97,14 +112,24 @@ const PAGE_COPY = {
     sysAThGain: '提升倍率',
     sysAThStatus: '判定',
     sysAScrollNote: `G4 滚动诊断（window4Fps >= 58 fps）：Run 1 ${SYSTEM_A_META.scrollDiagnostics.run1}；Run 2 ${SYSTEM_A_META.scrollDiagnostics.run2}；旧核 ${SYSTEM_A_META.scrollDiagnostics.legacy}。`,
-    sysBTitle: '体系 B — 远端 Linux CI SwiftShader 硬门禁（24/24 PASS）',
-    sysBSub: `测试套：${SYSTEM_B_META.suite} · Run #${SYSTEM_B_META.runId} · sourceCommit ${SYSTEM_B_META.sourceCommit} · ${SYSTEM_B_META.generatedAt}。环境：${SYSTEM_B_META.environment}（${SYSTEM_B_META.graphicsBackend} 虚拟显示）。因硬件、系统、GPU 后端与夹具规模不同，与体系 A 严格隔离展示。`,
-    sysBCaption: '体系 B 远端 Linux SwiftShader CI 24 项门禁观测值',
+    sysBTitle: '体系 B — 远端 Linux CI SwiftShader 硬门禁（27/27 PASS）',
+    sysBSub: `测试套：${SYSTEM_B_META.suite} · Run #${SYSTEM_B_META.runId} · sourceCommit ${SYSTEM_B_META.sourceCommit} · ${SYSTEM_B_META.generatedAt}。环境：${SYSTEM_B_META.environment}（${SYSTEM_B_META.graphicsBackend} 虚拟显示）。因硬件、系统、GPU 后端与夹具规模不同，与体系 A 严格隔离展示。注：${SYSTEM_B_META.save50kNote['zh-CN']}`,
+    sysBCaption: '体系 B 远端 Linux SwiftShader CI 27 项门禁观测值',
     sysBThId: '门禁 ID',
     sysBThShard: '分片',
     sysBThLabel: '指标说明',
     sysBThObserved: '观测值',
     sysBThStatus: '判定',
+    v0161Title: `v${V0161_SPEED_META.version}「无感之快」六项核心升级与 L0 内核门禁`,
+    v0161Sub: `5 项底座 PR 已合入 develop@${V0161_SPEED_META.mergeCommit}。每张卡片均独立标注统计口径（微基准 / 构建产物 / 内存快照 / CI L1 / 源码字节 / 自动化门禁），绝不混入体系 A 本机 Electron A/B 柱状图。`,
+    l0Title: `L0 无头内核门禁（${V0161_SPEED_META.l0Passed}/${V0161_SPEED_META.l0Total} PASS · ${V0161_SPEED_META.l0DurationMs} ms）`,
+    l0Sub: `复现命令：${V0161_SPEED_META.l0Suite}（${V0161_SPEED_META.l0Commit}，总预算 ${V0161_SPEED_META.l0BudgetMs.toLocaleString('en-US')} ms）。关键实测值如下：`,
+    l0Caption: 'L0 无头内核门禁关键实测值',
+    l0ThId: '门禁 ID',
+    l0ThLabel: '指标说明',
+    l0ThScope: '口径',
+    l0ThObserved: '实测值',
+    l0ThStatus: '判定',
     m4Title: '补充专项：M4 历史记录与 macOS 增量更新 v2',
     m4Sub: '以下记录来自先前的 M4 专项验证（未在 pr559-verify 中重复执行），按原口径透明标注。',
     m4Cards: [
@@ -173,6 +198,7 @@ export default function BenchmarksPage({ locale = 'en' }: { locale?: BenchmarkLo
             <div className="bench-status-row">
               <span className="bench-status-pill">{copy.pillA}</span>
               <span className="bench-status-pill">{copy.pillB}</span>
+              <span className="bench-status-pill">{copy.pillL0}</span>
               <span className="bench-status-pill is-neutral">{copy.pillBaseline}</span>
             </div>
           </header>
@@ -276,6 +302,65 @@ export default function BenchmarksPage({ locale = 'en' }: { locale?: BenchmarkLo
             </div>
           </div>
 
+          <h2 className="bench-band-title" id="v0161-effortless-speed">
+            {copy.v0161Title}
+          </h2>
+          <p className="bench-band-sub">{copy.v0161Sub}</p>
+          <div className="bench-method-grid" style={{ marginBottom: 28 }}>
+            {V0161_SPEED_HIGHLIGHTS.map((item) => (
+              <article key={item.id} className="bench-method-card">
+                <p className="cmp-kicker" style={{ marginBottom: 6 }}>
+                  {item.scope[locale]} · {item.metric[locale]}
+                </p>
+                <h3>{item.title[locale]}</h3>
+                <p>{item.body[locale]}</p>
+              </article>
+            ))}
+          </div>
+
+          <h2 className="bench-band-title" id="l0-kernel-gate">
+            {copy.l0Title}
+          </h2>
+          <p className="bench-band-sub">{copy.l0Sub}</p>
+          <div className="bench-full-card">
+            <div
+              className="perf-table-scroll"
+              tabIndex={0}
+              role="region"
+              aria-labelledby="bench-l0-caption"
+            >
+              <table className="bench-gate-table">
+                <caption id="bench-l0-caption" className="perf-sr-only">
+                  {copy.l0Caption}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{copy.l0ThId}</th>
+                    <th scope="col">{copy.l0ThLabel}</th>
+                    <th scope="col">{copy.l0ThScope}</th>
+                    <th scope="col">{copy.l0ThObserved}</th>
+                    <th scope="col">{copy.l0ThStatus}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {V0161_L0_KERNEL_GATES.map((gate) => (
+                    <tr key={gate.id}>
+                      <th scope="row" className="is-id">
+                        {gate.id}
+                      </th>
+                      <td>{gate.label[locale]}</td>
+                      <td className="is-num">{gate.scope[locale]}</td>
+                      <td className="is-num">{gate.observed}</td>
+                      <td>
+                        <span className="bench-pass-chip">{gate.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <h2 className="bench-band-title" id="m4-record">
             {copy.m4Title}
           </h2>
@@ -304,6 +389,7 @@ export default function BenchmarksPage({ locale = 'en' }: { locale?: BenchmarkLo
 
           <pre className="bench-repro-code">
             <code>{`# Reproduce repository performance gates locally
+pnpm test:perf:kernel
 pnpm test:perf:fast
 pnpm test:e2e:perf:fast
 pnpm test:perf:gate
