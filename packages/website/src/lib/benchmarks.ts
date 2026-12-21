@@ -120,7 +120,7 @@ export const SYSTEM_B_META = {
 } as const
 
 /**
- * v0.16.1 "Effortless Speed" core engineering upgrades (PR #566–#570, merged at develop@cc8ff6c0).
+ * v0.16.1 core performance upgrades (PR #566–#570, merged at develop@cc8ff6c0).
  * Each entry explicitly labels its own measurement scope (microbench, build artifact, snapshot,
  * CI L1, source bytes, or headless L0 kernel gate) and is never mixed into System A Electron A/B bars.
  */

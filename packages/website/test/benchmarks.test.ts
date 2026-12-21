@@ -81,7 +81,7 @@ test('benchmarks data keeps System A (21/21 real-device, PR #559) and System B (
   assert.equal(bHeapGrowth?.observed, '0.059')
   assert.equal(bColdTab?.observed, '38,048')
 
-  // v0.16.1 "Effortless Speed" independent data block (exact 3-col grid multiple, zero orphan cards).
+  // v0.16.1 performance upgrades independent data block (exact 3-col grid multiple, zero orphan cards).
   assert.equal(V0161_SPEED_META.version, '0.16.1')
   assert.equal(V0161_SPEED_META.mergeCommit, 'cc8ff6c0')
   assert.equal(V0161_SPEED_META.l0Passed, 13)

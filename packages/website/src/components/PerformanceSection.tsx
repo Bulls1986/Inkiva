@@ -23,7 +23,7 @@ const SECTION_COPY = {
     kicker: 'INKIVAYA ENGINE · MEASURED BENCHMARKS',
     title: 'Built in-house. Proven on real workloads.',
     subtitle:
-      'v0.16.1 "Effortless Speed": faster cold start, smoother million-character editing, zero-jank media scrolling, and zero-load plugins—guarded by L0/L1/L2 performance gates. Bars below compare Inkivaya vs. legacy Muya on System A.',
+      'v0.16.1 performance upgrades: faster cold start, smoother million-character editing, zero-jank media scrolling, and zero-load plugins—guarded by L0/L1/L2 performance gates. Bars below compare Inkivaya vs. legacy Muya on System A.',
     legacyLabel: 'Legacy Muya',
     chartTitle: 'Inkivaya vs. Legacy Engine (Muya) Core Benchmarks',
     chartSub:
@@ -82,7 +82,7 @@ const SECTION_COPY = {
     kicker: 'INKIVAYA 自研内核 · 实测基准',
     title: '自研引擎，实测见真章。',
     subtitle:
-      'v0.16.1「无感之快」全面落地：从冷启动首屏、百万字编辑、图文滚读到插件按需唤醒，由 L0/L1/L2 三层性能门禁持续守护。以下柱状图保持体系 A（Inkivaya vs 旧核 Muya）同口径实测。',
+      'v0.16.1 性能实测升级：冷启动首屏、百万字编辑、图文滚读与插件按需加载全面提速，由 L0/L1/L2 三层性能门禁持续守护。以下柱状图保持体系 A（Inkivaya vs 旧核 Muya）同口径实测。',
     legacyLabel: '旧核 Muya',
     chartTitle: 'Inkivaya vs 旧核（Muya）核心指标实测对比',
     chartSub: '所有条形图均从 0 起步（越短越快 / 越省），可切换至数据表核对 Run 1 / Run 2 原始值。',
