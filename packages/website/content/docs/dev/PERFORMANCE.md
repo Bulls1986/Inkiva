@@ -61,4 +61,4 @@ The start command previews the most recent unpacked build with performance-testi
 
 See the [performance contract](https://github.com/Bulls1986/Inkiva/blob/develop/docs/agent/PERFORMANCE.md) for current limits and the [benchmark index](https://github.com/Bulls1986/Inkiva/blob/develop/docs/benchmark/README.md) for measurement provenance.
 
-In `v0.13.0`, lazy-loaded CodeMirror 6, Muya Tier 2 diagram splitting (`28M` → `21M` renderer assets), `IntersectionObserver` (`400px 0px`) diagram/math lazy rendering, and 64-entry KaTeX LRU caching keep startup and 8-tab warm switching within fast-gate budgets.
+In `v0.13.0` (historical, prior to the `@inkiva/inkivaya` migration), lazy-loaded CodeMirror 6, Muya Tier 2 diagram splitting (`28M` → `21M` renderer assets), `IntersectionObserver` (`400px 0px`) diagram/math lazy rendering, and 64-entry KaTeX LRU caching kept startup and 8-tab warm switching within fast-gate budgets.

@@ -45,7 +45,7 @@ For comments, follow [.github/COMMENTING-GUIDELINES.md](.github/COMMENTING-GUIDE
 1. Identify task, base, branch, affected subsystem, and likely architecture boundary.
 2. Inspect existing worktrees and active Jobs before creating/running anything.
 3. For any task that may change production code, always read [Testing](docs/agent/TESTING.md) and [Architecture & release](docs/agent/ARCHITECTURE_RELEASE.md) before the first production mutation. Read other quick guides only when relevant; do not preload troubleshooting/history documents without a matching need.
-4. If the change touches an ARCH-governed boundary (editor runtime, IPC, virtual surface, geometry, event bus, Muya public boundary, background scheduler/services, or legacy-boundary closure), open [Architecture index](docs/architecture/README.md) and read the specific contract before implementation.
+4. If the change touches an ARCH-governed boundary (editor runtime, IPC, virtual surface, geometry, event bus, editor kernel public boundary, background scheduler/services, or legacy-boundary closure), open [Architecture index](docs/architecture/README.md) and read the specific contract before implementation.
 5. For changes to user-observable desktop/editor behavior, open [Product interaction index](docs/product/README.md) and apply the relevant durable interaction contract before implementation.
 6. Confirm the selected worktree is clean of unrelated work and environment-ready.
 7. Reproduce the target behavior with an executed focused failing test and retain valid Red evidence; a missing/invalid Red gate blocks production-code mutation.

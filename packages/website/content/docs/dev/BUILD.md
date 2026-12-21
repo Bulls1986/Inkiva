@@ -23,7 +23,11 @@ The known-good local Windows baseline is Node.js 24.21.0, pnpm 10.33.4 and Pytho
 ## Workspace packages
 
 - **packages/desktop/** — Electron shell and renderer.
-- **packages/muya/** — active TypeScript editor engine, consumed as the workspace package **@muyajs/core**.
+- **packages/inkivaya/** — zero-dependency TypeScript Markdown editor engine (**@inkiva/inkivaya**, sole WYSIWYG kernel).
+- **packages/export-renderer/** — headless Markdown to HTML/print renderer (**@inkiva/export-renderer**).
+- **packages/kernel/** — plugin control-plane microkernel (**@inkiva/kernel**).
+- **packages/doc-core/** — pure Markdown outline/token/context utilities (**@inkiva/doc-core**).
+- **packages/cli/** & **packages/mcp/** — standalone CLI (**@inkiva/cli**) and `stdio` MCP server (**@inkiva/mcp**).
 - **packages/website/** — Next.js website and documentation.
 
 ## Install

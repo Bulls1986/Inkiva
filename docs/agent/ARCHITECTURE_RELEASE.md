@@ -5,7 +5,8 @@
 ## Repository map
 
 - `packages/desktop/`: Electron + Vue 3 application.
-- `packages/muya/`: current TypeScript editor engine (`@muyajs/core`).
+- `packages/inkivaya/`: zero-dependency TypeScript editor engine (`@inkiva/inkivaya`, sole WYSIWYG kernel).
+- `packages/export-renderer/`: headless HTML/print renderer (`@inkiva/export-renderer`).
 - `packages/website/`: website.
 - `docs/`: architecture/performance/release/progress records.
 
@@ -13,7 +14,7 @@
 
 For every task that can change production code, read this file before the first production mutation and identify which boundary/principle below is affected. This is a required execution gate, not optional background reading.
 
-If the change touches an ARCH-governed subsystem, open [docs/architecture](../architecture/README.md) and read the specific durable contract before implementation. At minimum this applies to editor runtime/lifecycle, IPC/preload, virtual surface, block geometry, renderer event bus, Muya public boundary, background scheduler/services, and legacy-boundary cleanup.
+If the change touches an ARCH-governed subsystem, open [docs/architecture](../architecture/README.md) and read the specific durable contract before implementation. At minimum this applies to editor runtime/lifecycle, IPC/preload, virtual surface, block geometry, renderer event bus, editor kernel public boundary, background scheduler/services, and legacy-boundary cleanup.
 
 At closeout, verify the diff against the identified architecture principles. If the required architecture material was not read before implementation, or the diff cannot be shown to preserve the relevant boundary, do not claim architecture-compliant closure; record the process gap and correct it before merge when possible.
 
@@ -34,7 +35,7 @@ Use current source as authority when an older document conflicts with implementa
 These are the durable architecture constraints after governance closure:
 
 1. Vue owns presentation and bindings; `DocumentEditorRuntime` owns the high-level editor lifecycle.
-2. Muya owns authoritative document semantics; renderer projections must not become a second source of truth.
+2. `@inkiva/inkivaya` owns authoritative document semantics; renderer projections must not become a second source of truth.
 3. Document revision advances only through the runtime; derived services stay revision-aware and one-way.
 4. `DocumentSurface` is the stable renderer boundary for virtualization; desktop code must not depend on private virtual-window state.
 5. Logical block geometry has one authoritative propagation chain; diagram/image/table reflow must flow through top-level block geometry.

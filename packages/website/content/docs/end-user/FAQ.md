@@ -76,4 +76,4 @@ Yes. Use single-document AES-256-GCM + Scrypt local encryption (`BL-075`). While
 
 ## How do macOS delta updates work?
 
-Starting in `v0.15.0`, macOS (`x64` / `arm64`) includes file-level + `app.asar` delta update support. Upgrades from `v0.15.0` to subsequent releases download ~5–15 MB patches instead of the full DMG/ZIP (`v0.14.0 → v0.15.0` still uses a full package; Windows and Linux are not covered).
+Starting in `v0.15.0`, macOS (`x64` / `arm64`) introduced file-level + `app.asar` delta update support. Delta schema v2 (PR #553) adds `app.asar.unpacked` to the incremental replacement set and drops the non-deterministic native-module fingerprint so routine updates stop falling back to full packages. Upgrading from `v0.15.1` to the next release still downloads one final full package; subsequent updates on the same Electron base reliably use delta packages (`~5–15 MB`, Windows and Linux are not covered).

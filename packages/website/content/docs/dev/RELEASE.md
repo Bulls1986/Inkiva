@@ -142,4 +142,4 @@ After publication:
 
 For a hotfix based on an already-published release, see [Prepare a hotfix](RELEASE_HOTFIX.md).
 
-Note: `v0.13.0` keeps `package.json`, `packages/desktop/package.json`, and `packages/website/package.json` aligned at `0.13.0`, while `@muyajs/core` (`0.2.0`) and private workspace packages (`@inkiva/doc-core`, `@inkiva/kernel`, `@inkiva/cli`, `@inkiva/mcp` at `0.1.0`) maintain independent internal versions.
+Note: Released workspace roots (`package.json`, `packages/desktop/package.json`, and `packages/website/package.json`) stay aligned on the release version (for example `0.15.1`), while private internal packages (`@inkiva/inkivaya`, `@inkiva/export-renderer`, `@inkiva/doc-core`, `@inkiva/kernel`, `@inkiva/cli`, `@inkiva/mcp`) maintain independent `0.1.0` internal versions. The former `@muyajs/core` package was retired in PR #552.

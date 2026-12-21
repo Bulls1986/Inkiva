@@ -1,6 +1,6 @@
 # TypeScript
 
-Inkiva is a pnpm monorepo. The active desktop application, Muya editor engine and website use TypeScript.
+Inkiva is a pnpm monorepo. The active desktop application, `@inkiva/inkivaya` editor engine, companion packages and website use TypeScript.
 
 ## Toolchain
 
@@ -16,25 +16,29 @@ The known-good local Windows baseline is Node.js 24.21.0, pnpm 10.33.4 and Pytho
 | Package | Language and responsibility |
 |---|---|
 | packages/desktop | TypeScript and Vue 3; Electron main, preload, renderer, shared contracts and desktop UI |
-| packages/muya | TypeScript; active Markdown/editor engine exported as @muyajs/core |
+| packages/inkivaya | TypeScript; zero-dependency Markdown/editor engine exported as `@inkiva/inkivaya` |
+| packages/export-renderer | TypeScript; headless HTML/print renderer built on `@inkiva/inkivaya/headless` |
+| packages/kernel | TypeScript; zero-dependency plugin control plane (`@inkiva/kernel`) |
+| packages/doc-core | TypeScript; pure Markdown outline/token/context utilities (`@inkiva/doc-core`) |
+| packages/cli, packages/mcp | TypeScript; standalone CLI and `stdio` MCP server |
 | packages/website | TypeScript/React and Next.js website, including documentation rendering |
 
-Keep types with the package and domain that owns the behavior. Do not move desktop-specific Electron types into the Muya engine.
+Keep types with the package and domain that owns the behavior. Do not move desktop-specific Electron types into `@inkiva/inkivaya`.
 
 ## Type ownership
 
-- **packages/muya/src/** owns the editor engine's public and internal types for Markdown parsing, document/block representation, editor operations and rendering.
+- **packages/inkivaya/src/** owns the editor engine's public and internal types for Markdown parsing, document/block representation, transactions, snapshots and rendering.
 - **packages/desktop/src/shared/types/** owns cross-process IPC contracts and types shared by main, preload and renderer.
 - **packages/desktop/src/** feature modules own their local domain types; keep a type close to its only consumer unless it is genuinely shared.
 - Vue component and renderer state types belong with their renderer feature; main-process filesystem/updater types remain in the main package.
 
-The editor engine is the authority for Markdown representation semantics. Desktop must not create a parallel parser, duplicate Muya's block model or introduce an ambient declaration that bypasses the public package boundary.
+The editor engine is the authority for Markdown representation semantics. Desktop must not create a parallel parser, duplicate the engine's block model or bypass package export boundaries.
 
-## Muya public type boundary
+## Editor engine public type boundary
 
-The active package is **@muyajs/core** in **packages/muya/**. Its package exports define the public entrypoint and declaration output. The desktop build resolves the package through the workspace and the Electron/Vite configuration; the renderer must consume the public package surface rather than reaching into arbitrary implementation files.
+The sole WYSIWYG editor package is **@inkiva/inkivaya** in **packages/inkivaya/** (exports `.` and `./headless`). Desktop code interacts with it through `EditorHostPort` and its public package exports rather than reaching into internal implementation files.
 
-The architecture contract is documented in [ARCH-06 — Muya public type boundary](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-06-MUYA-PUBLIC-TYPE-BOUNDARY.md). That contract replaces the old src/muya ambient-declaration bridge. Do not recreate the former src/types/muya.d.ts shim or bypass `@muyajs/core`'s public package surface.
+The former `@muyajs/core` boundary contract ([ARCH-06 — Muya public type boundary](https://github.com/Bulls1986/Inkiva/blob/develop/docs/architecture/ARCH-06-MUYA-PUBLIC-TYPE-BOUNDARY.md)) is retained as a historical record after `@muyajs/core` was retired in PR #552. Do not recreate `packages/muya` or the old `src/types/muya.d.ts` shim.
 
 ## IPC types
 
@@ -48,10 +52,10 @@ Run the root typecheck from the repository root:
 pnpm typecheck
 ~~~
 
-The root script validates architecture/type-boundary contracts, builds Muya declaration types and runs the desktop Vue/TypeScript check. Use the package-local type command only when changing Muya in isolation:
+The root script validates architecture/boundary contracts (`test:arch:inkivaya`, `test:arch:recovery-history`, `test:arch:doc-core`, `test:arch:kernel`, `test:arch:cli-mcp`), typechecks the companion packages and runs the desktop Vue/TypeScript check. To run `@inkiva/inkivaya` tests in isolation:
 
 ~~~bash
-pnpm --filter @muyajs/core lint:types
+pnpm --filter inkiva exec vitest run --root ../inkivaya
 ~~~
 
 For the complete quality gate, use:

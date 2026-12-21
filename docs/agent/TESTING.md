@@ -55,7 +55,10 @@ corepack pnpm run typecheck
 Focused Vitest:
 
 ```bash
-corepack pnpm -C packages/muya exec vitest run <spec>
+# Full @inkiva/inkivaya suite (package keeps zero devDependencies; vitest lives in packages/desktop)
+corepack pnpm --filter inkiva exec vitest run --root ../inkivaya
+# Focused @inkiva/inkivaya spec
+corepack pnpm --filter inkiva exec vitest run --root ../inkivaya <spec>
 # or desktop package when applicable
 corepack pnpm -C packages/desktop exec vitest run <spec>
 ```
