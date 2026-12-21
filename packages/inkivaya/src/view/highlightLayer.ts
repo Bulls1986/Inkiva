@@ -59,6 +59,17 @@ export interface SearchHitBlockSpan {
   readonly utf16End: number
 }
 
+export interface SearchHitsSyncOptions {
+  /**
+   * Exclusive end index of the optional priority-range monotonic segment:
+   * segment 0 is `[0, prioritySegmentEnd)` and segment 1 is
+   * `[prioritySegmentEnd, hits.length)`. Pass `0` for a single monotonic array.
+   * When omitted, invalid, or when non-monotonic/null spans are detected,
+   * `syncSearchHits` falls back to linear scanning for correctness.
+   */
+  readonly prioritySegmentEnd?: number
+}
+
 export interface VirtualHighlightLayer {
   readonly supported: boolean
   syncSelection(
@@ -69,7 +80,8 @@ export interface VirtualHighlightLayer {
     hits: readonly SearchHit[],
     activeHitIndex: number,
     mountedBlocks: ReadonlyMap<number, MountedBlockView>,
-    resolveBlockSpan?: (hit: SearchHit) => SearchHitBlockSpan | null
+    resolveBlockSpan?: (hit: SearchHit) => SearchHitBlockSpan | null,
+    options?: SearchHitsSyncOptions
   ): number
   syncImePreedit(
     blockIndex: number,
@@ -267,7 +279,7 @@ export function createVirtualHighlightLayer(
       return ranges.length
     },
 
-    syncSearchHits(hits, activeHitIndex, mountedBlocks, resolveBlockSpan): number {
+    syncSearchHits(hits, activeHitIndex, mountedBlocks, resolveBlockSpan, options): number {
       if (!activeDriver) return 0
       if (hits.length === 0 || mountedBlocks.size === 0) {
         activeDriver.registry.delete('inkivaya-search-match')
@@ -278,21 +290,102 @@ export function createVirtualHighlightLayer(
       const matchRanges: StaticRangeLike[] = []
       const activeRanges: StaticRangeLike[] = []
 
-      for (let i = 0; i < hits.length; i++) {
-        const hit = hits[i]
-        const span = resolveBlockSpan
-          ? resolveBlockSpan(hit)
-          : { blockIndex: hit.blockIndex, utf16Start: hit.utf16Start, utf16End: hit.utf16End }
-        if (!span) continue
+      const pushHit = (hitIndex: number, span: SearchHitBlockSpan): void => {
         const view = mountedBlocks.get(span.blockIndex)
-        if (!view) continue
+        if (!view) return
         const sr = resolveStaticRange(activeDriver, view, span.utf16Start, span.utf16End)
-        if (!sr) continue
-        if (i === activeHitIndex) {
+        if (!sr) return
+        if (hitIndex === activeHitIndex) {
           activeRanges.push(sr)
         } else {
           matchRanges.push(sr)
         }
+      }
+
+      const runLinearFallback = (): void => {
+        matchRanges.length = 0
+        activeRanges.length = 0
+        for (let i = 0; i < hits.length; i++) {
+          const hit = hits[i]
+          const span = resolveBlockSpan
+            ? resolveBlockSpan(hit)
+            : { blockIndex: hit.blockIndex, utf16Start: hit.utf16Start, utf16End: hit.utf16End }
+          if (!span) continue
+          pushHit(i, span)
+        }
+      }
+
+      let usedBinary = false
+      if (options !== undefined) {
+        const segEnd = options.prioritySegmentEnd ?? 0
+        if (Number.isInteger(segEnd) && segEnd >= 0 && segEnd <= hits.length) {
+          let firstBlock = Infinity
+          let lastBlock = -Infinity
+          for (const blockIndex of mountedBlocks.keys()) {
+            if (blockIndex < firstBlock) firstBlock = blockIndex
+            if (blockIndex > lastBlock) lastBlock = blockIndex
+          }
+
+          const resolveAt = (index: number): SearchHitBlockSpan | null => {
+            const hit = hits[index]
+            return resolveBlockSpan
+              ? resolveBlockSpan(hit)
+              : { blockIndex: hit.blockIndex, utf16Start: hit.utf16Start, utf16End: hit.utf16End }
+          }
+
+          const scanSegment = (start: number, end: number): boolean => {
+            if (start >= end) return true
+            const startSpan = resolveAt(start)
+            const endSpan = start === end - 1 ? startSpan : resolveAt(end - 1)
+            if (!startSpan || !endSpan) return false
+            if (startSpan.blockIndex > endSpan.blockIndex) return false
+            if (endSpan.blockIndex < firstBlock || startSpan.blockIndex > lastBlock) return true
+
+            let lo = start
+            let hi = end
+            let loBlk = startSpan.blockIndex
+            let hiBlk = endSpan.blockIndex
+            let cachedIdx = -1
+            let cachedSpan: SearchHitBlockSpan | null = null
+
+            while (lo < hi) {
+              const mid = (lo + hi) >>> 1
+              const midSpan = mid === start ? startSpan : mid === end - 1 ? endSpan : resolveAt(mid)
+              if (!midSpan) return false
+              const midBlk = midSpan.blockIndex
+              if (midBlk < loBlk || midBlk > hiBlk) return false
+              if (midBlk < firstBlock) {
+                lo = mid + 1
+                loBlk = midBlk
+              } else {
+                hi = mid
+                hiBlk = midBlk
+                cachedIdx = mid
+                cachedSpan = midSpan
+              }
+            }
+
+            let prevBlk = -Infinity
+            for (let i = lo; i < end; i++) {
+              const span = i === cachedIdx && cachedSpan ? cachedSpan : resolveAt(i)
+              if (!span) return false
+              if (span.blockIndex < prevBlk) return false
+              prevBlk = span.blockIndex
+              if (span.blockIndex > lastBlock) break
+              pushHit(i, span)
+            }
+            return true
+          }
+
+          usedBinary =
+            segEnd === 0 || segEnd === hits.length
+              ? scanSegment(0, hits.length)
+              : scanSegment(0, segEnd) && scanSegment(segEnd, hits.length)
+        }
+      }
+
+      if (!usedBinary) {
+        runLinearFallback()
       }
 
       setHighlightOrDelete(activeDriver, 'inkivaya-search-match', matchRanges)
