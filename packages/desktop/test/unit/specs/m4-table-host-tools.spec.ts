@@ -74,8 +74,10 @@ const createMockEngine = (rows: string[][] = [['a', 'b'], ['c', 'd']]): MockTabl
 const createMockHost = (markdown = '| a | b |\n| --- | --- |\n| c | d |\n'): {
   host: EditorHostPort
   replaceContent: ReturnType<typeof vi.fn>
+  emitContentChange: () => void
 } => {
   const replaceContent = vi.fn()
+  const listeners = new Set<() => void>()
   const host = {
     kernel: 'inkivaya',
     captureSnapshot: vi.fn(() => ({
@@ -84,9 +86,19 @@ const createMockHost = (markdown = '| a | b |\n| --- | --- |\n| c | d |\n'): {
       toMarkdownString: () => markdown,
       release: vi.fn()
     })),
-    replaceContent
+    replaceContent,
+    on: vi.fn((event: string, cb: () => void) => {
+      if (event === 'content-change') listeners.add(cb)
+      return () => listeners.delete(cb)
+    })
   } as unknown as EditorHostPort
-  return { host, replaceContent }
+  return {
+    host,
+    replaceContent,
+    emitContentChange: () => {
+      for (const cb of listeners) cb()
+    }
+  }
 }
 
 const dispatchTsvPaste = (target: HTMLElement, text: string): Event => {
@@ -587,6 +599,76 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
       document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 150, clientY: 60 }))
       document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: 150, clientY: 60 }))
       expect(container.querySelectorAll('.mu-table-cell-selected').length).toBe(4)
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('toggles data-table-fit="full" only when table natural width fits container inner width', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', 'b'], ['c', 'd']]
+    const { container } = buildTableDom(rows)
+    const tableEl = container.querySelector('table.mu-table') as HTMLElement
+    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 })
+    let mockScrollWidth = 360
+    Object.defineProperty(tableEl, 'scrollWidth', { configurable: true, get: () => mockScrollWidth })
+
+    const { host, emitContentChange } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine(rows),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      expect(tableEl.getAttribute('data-table-fit')).toBe('full')
+      mockScrollWidth = 2058
+      emitContentChange()
+      await Promise.resolve()
+      expect(tableEl.getAttribute('data-table-fit')).toBeNull()
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('re-anchors stale collapsed DOM selection when table active cell attributes move (Flow K)', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', ''], ['c', 'd']]
+    const { container } = buildTableDom(rows)
+    const tableEl = container.querySelector('table.mu-table') as HTMLElement
+    const firstContent = tableEl.querySelectorAll('tr')[0].querySelectorAll('td')[0].querySelector('.mu-table-cell-content') as HTMLElement
+    const secondContent = tableEl.querySelectorAll('tr')[0].querySelectorAll('td')[1].querySelector('.mu-table-cell-content') as HTMLElement
+    tableEl.setAttribute('data-active-table-row', '0')
+    tableEl.setAttribute('data-active-table-col', '0')
+
+    const sel = document.getSelection()!
+    const range = document.createRange()
+    range.setStart(firstContent, 0)
+    range.collapse(true)
+    sel.removeAllRanges()
+    sel.addRange(range)
+
+    const { host } = createMockHost('| a |  |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine(rows),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      // Simulate single-cell click leaving a collapsed 1x1 rectSel (as happens in real Electron Flow K).
+      const firstTd = tableEl.querySelectorAll('tr')[0].querySelectorAll('td')[0] as HTMLElement
+      firstTd.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }))
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: 10, clientY: 10 }))
+      tableEl.setAttribute('data-active-table-col', '1')
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(sel.anchorNode === secondContent || secondContent.contains(sel.anchorNode)).toBe(true)
+      expect(sel.isCollapsed).toBe(true)
     } finally {
       handle.dispose()
     }

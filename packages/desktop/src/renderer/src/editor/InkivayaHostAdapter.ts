@@ -3024,13 +3024,18 @@ export class InkivayaHostAdapter implements EditorHostPort {
     }
     // Register in document capture phase so Control+End/Home always runs
     // before container AT_TARGET listeners registered by editor.mount().
+    if (!doc || typeof doc.addEventListener !== 'function') return
     this.boundaryNavDoc = doc
     this.boundaryNavHandler = onKeydown
     doc.addEventListener('keydown', onKeydown, true)
   }
 
   private teardownEngine(): void {
-    if (this.boundaryNavHandler && this.boundaryNavDoc) {
+    if (
+      this.boundaryNavHandler &&
+      this.boundaryNavDoc &&
+      typeof this.boundaryNavDoc.removeEventListener === 'function'
+    ) {
       this.boundaryNavDoc.removeEventListener('keydown', this.boundaryNavHandler, true)
     }
     this.boundaryNavDoc = null

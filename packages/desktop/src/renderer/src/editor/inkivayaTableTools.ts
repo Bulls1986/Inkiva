@@ -1623,11 +1623,115 @@ export function attachInkivayaTableTools(
   doc.addEventListener('pointerdown', onDocOutsidePressExt, true)
   doc.addEventListener('mousedown', onDocOutsidePressExt, true)
   doc.addEventListener('keydown', onDocKeyDown)
+  const getContainerInnerWidth = (): number => {
+    const cs = doc.defaultView?.getComputedStyle?.(container)
+    const padL = cs ? Number.parseFloat(cs.paddingLeft) || 0 : 0
+    const padR = cs ? Number.parseFloat(cs.paddingRight) || 0 : 0
+    return Math.max(0, container.clientWidth - padL - padR)
+  }
+
+  const syncTableOverflowFit = (): void => {
+    if (disposed) return
+    const availWidth = getContainerInnerWidth()
+    if (availWidth <= 0) return
+    const tables = container.querySelectorAll('table.mu-table')
+    for (let i = 0; i < tables.length; i++) {
+      const table = tables[i] as HTMLElement
+      const isFull = table.getAttribute('data-table-fit') === 'full'
+      if (isFull) {
+        // Measure natural width briefly in scrollable block layout so grown tables revert cleanly.
+        const rectW = table.getBoundingClientRect().width
+        if (rectW > availWidth + 1) {
+          table.removeAttribute('data-table-fit')
+          continue
+        }
+        table.removeAttribute('data-table-fit')
+        const naturalW = table.scrollWidth
+        if (naturalW <= availWidth + 1) {
+          table.setAttribute('data-table-fit', 'full')
+        }
+      } else if (table.scrollWidth <= availWidth + 1) {
+        table.setAttribute('data-table-fit', 'full')
+      }
+    }
+  }
+
+  const syncActiveTableCellDomSelection = (tableEl: HTMLElement): void => {
+    const hasMultiRectSel = Boolean(
+      rectSel && (rectSel.startRow !== rectSel.endRow || rectSel.startCol !== rectSel.endCol)
+    )
+    if (disposed || rectDragging || hasMultiRectSel) return
+    const sel = doc.getSelection?.()
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || !sel.anchorNode) return
+    const anchorEl =
+      sel.anchorNode.nodeType === 1
+        ? (sel.anchorNode as Element)
+        : sel.anchorNode.parentElement
+    const anchorCell = anchorEl?.closest?.('td, th') as HTMLElement | null
+    if (!anchorCell || !tableEl.contains(anchorCell)) return
+    const rowAttr = tableEl.getAttribute('data-active-table-row')
+    const colAttr = tableEl.getAttribute('data-active-table-col')
+    if (rowAttr === null || colAttr === null) return
+    const activeRow = Number.parseInt(rowAttr, 10)
+    const activeCol = Number.parseInt(colAttr, 10)
+    if (!Number.isInteger(activeRow) || !Number.isInteger(activeCol) || activeRow < 0 || activeCol < 0) return
+    const rows = tableEl.querySelectorAll('tr')
+    const targetRow = rows[activeRow]
+    const targetCell = targetRow?.querySelectorAll('th, td')[activeCol] as HTMLElement | undefined
+    if (!targetCell || targetCell === anchorCell) return
+    const targetHost = (targetCell.querySelector('.mu-table-cell-content') as HTMLElement | null) ?? targetCell
+    if (typeof doc.createRange !== 'function') return
+    const range = doc.createRange()
+    range.setStart(targetHost, 0)
+    range.collapse(true)
+    sel.removeAllRanges()
+    sel.addRange(range)
+  }
+
+  const tableObserver =
+    typeof MutationObserver === 'function'
+      ? new MutationObserver((mutations) => {
+        if (disposed) return
+        let needsFitSync = false
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i]
+          if (m.type === 'attributes' && m.target instanceof HTMLElement && m.target.matches('table.mu-table')) {
+            if (m.attributeName === 'data-active-table-row' || m.attributeName === 'data-active-table-col') {
+              syncActiveTableCellDomSelection(m.target)
+            }
+          } else if (m.type === 'childList' || m.type === 'characterData') {
+            needsFitSync = true
+          }
+        }
+        if (needsFitSync) {
+          syncTableOverflowFit()
+        }
+      })
+      : null
+
+  tableObserver?.observe(container, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['data-active-table-row', 'data-active-table-col']
+  })
+
+  const tableResizeObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => syncTableOverflowFit())
+      : null
+  tableResizeObserver?.observe(container)
+
   const disposeContentListener =
     typeof host.on === 'function'
-      ? host.on('content-change', () => scheduleMathRender())
+      ? host.on('content-change', () => {
+        scheduleMathRender()
+        syncTableOverflowFit()
+      })
       : null
   scheduleMathRender()
+  syncTableOverflowFit()
 
   return {
     setColumnAlignment: (blockIndex: number, col: number, align: TableColumnAlign): boolean => {
@@ -1639,6 +1743,8 @@ export function attachInkivayaTableTools(
     dispose: () => {
       if (disposed) return
       disposed = true
+      tableObserver?.disconnect()
+      tableResizeObserver?.disconnect()
       disposeContentListener?.()
       container.removeEventListener('contextmenu', onContextMenu)
       container.removeEventListener('paste', onPasteCapture, true)

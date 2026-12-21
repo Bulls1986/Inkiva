@@ -29,9 +29,12 @@ describe('M4-Wave 15B: Inkivaya WYSIWYG visual parity (Light / Dark / Paper)', (
     expect(css).toMatch(/\.mu-active\s+\.mu-syntax-marker\s*\{[^}]*color:\s*var\(--editor-color-30/)
   })
 
-  it('[P0 #2] styles full-width grid tables, header hierarchy (thead th & tr:first-child td), and cell selection', () => {
+  it('[P0 #2] styles full-width grid tables (fit), scrollable overflow default, header hierarchy (thead th & tr:first-child td), and cell selection', () => {
     const css = readSurfaceCss()
-    expect(css).toMatch(/table\.mu-table\s*\{[^}]*width:\s*100%/)
+    expect(css).toMatch(/table\.mu-table\s*\{[^}]*display:\s*block/)
+    expect(css).toMatch(/table\.mu-table\s*\{[^}]*overflow-x:\s*auto/)
+    expect(css).toMatch(/table\.mu-table\[data-table-fit='full'\]\s*\{[^}]*display:\s*table\s*!important/)
+    expect(css).toMatch(/table\.mu-table\[data-table-fit='full'\]\s*\{[^}]*width:\s*100%/)
     expect(css).toMatch(/table\.mu-table\s*\{[^}]*border-collapse:\s*collapse/)
     expect(css).toMatch(/table\.mu-table\s+(?:th|td)[^}]*padding:\s*8px\s+12px/)
     expect(css).toMatch(/table\.mu-table\s+(?:th|td)[^}]*border:\s*1px\s+solid\s+var\(--table-border-color/)
@@ -39,7 +42,8 @@ describe('M4-Wave 15B: Inkivaya WYSIWYG visual parity (Light / Dark / Paper)', (
     expect(css).toContain('tr:first-child td')
     expect(css).toMatch(/font-weight:\s*600/)
     expect(css).toContain('.mu-table-cell-selected')
-    expect(css).toContain('var(--interaction-selection)')
+    expect(css).toContain('var(--markdown-selection)')
+    expect(css).not.toContain('--interaction-selection')
   })
 
   it('[P0 #3] styles inline code pills without affecting fenced code blocks', () => {
@@ -51,13 +55,15 @@ describe('M4-Wave 15B: Inkivaya WYSIWYG visual parity (Light / Dark / Paper)', (
     expect(css).toMatch(/:not\(pre\)\s*>\s*code\s*\{[^}]*var\(--markdown-surface-code/)
   })
 
-  it('[P0 #4] restores blockquote container styling while excluding callouts', () => {
+  it('[P0 #4] restores blockquote container styling while excluding alerts and callouts and keeping compact mu-alert styles', () => {
     const css = readSurfaceCss()
-    expect(css).toContain('blockquote:not(.mu-callout)')
-    expect(css).toMatch(/blockquote:not\(\.mu-callout\)\s*\{[^}]*border-left:\s*3px\s+solid\s+var\(--blockquote-border-color/)
-    expect(css).toMatch(/blockquote:not\(\.mu-callout\)\s*\{[^}]*var\(--markdown-quote-surface/)
-    expect(css).toMatch(/blockquote:not\(\.mu-callout\)\s*\{[^}]*color:\s*var\(--blockquote-text-color/)
-    expect(css).toMatch(/blockquote:not\(\.mu-callout\)\s*\{[^}]*font-style:\s*italic/)
+    expect(css).toContain('blockquote:not(.mu-callout):not(.mu-alert)')
+    expect(css).toMatch(/blockquote:not\(\.mu-callout\):not\(\.mu-alert\)\s*\{[^}]*border-left:\s*3px\s+solid\s+var\(--blockquote-border-color/)
+    expect(css).toMatch(/blockquote:not\(\.mu-callout\):not\(\.mu-alert\)\s*\{[^}]*var\(--markdown-quote-surface/)
+    expect(css).toMatch(/blockquote:not\(\.mu-callout\):not\(\.mu-alert\)\s*\{[^}]*color:\s*var\(--blockquote-text-color/)
+    expect(css).toMatch(/blockquote:not\(\.mu-callout\):not\(\.mu-alert\)\s*\{[^}]*font-style:\s*italic/)
+    expect(css).toContain('blockquote.mu-alert')
+    expect(css).toContain('blockquote.mu-alert.mu-callout.mu-callout-collapsed')
   })
 
   it('[P1 #5] hides heading copy-anchor at rest in CSS and removes inline resting opacity', async() => {
