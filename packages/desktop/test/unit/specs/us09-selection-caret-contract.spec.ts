@@ -10,7 +10,7 @@ const read = (relativePath: string): string =>
 
 describe('US09 selection, caret and pointer contract', () => {
   it('uses native text cursors on editable WYSIWYG landing surfaces without blanketing the editor', () => {
-    const blockStyles = read('packages/muya/src/assets/styles/blockSyntax.css')
+    const blockStyles = read('packages/desktop/src/renderer/src/assets/styles/blockSyntax.css')
 
     expect(blockStyles).toContain('.mu-container p.mu-paragraph')
     expect(blockStyles).toContain('.mu-table-inner tr td')
@@ -21,11 +21,11 @@ describe('US09 selection, caret and pointer contract', () => {
     expect(blockStyles).not.toMatch(/\.mu-container\s*\{[^}]*cursor:\s*text;/s)
   })
 
-  it('preserves actionable pointer and resize cursors inside editable surfaces', () => {
-    const blockStyles = read('packages/muya/src/assets/styles/blockSyntax.css')
-    const inlineStyles = read('packages/muya/src/assets/styles/inlineSyntax.css')
-    const tableDragStyles = read('packages/muya/src/ui/tableDragBar/index.css')
-    const imageResizeStyles = read('packages/muya/src/ui/imageResizeBar/index.css')
+  it('preserves actionable pointer and drag cursors inside editable surfaces', () => {
+    const blockStyles = read('packages/desktop/src/renderer/src/assets/styles/blockSyntax.css')
+    const inlineStyles = read('packages/desktop/src/renderer/src/assets/styles/inlineSyntax.css')
+    const tableTools = read('packages/desktop/src/renderer/src/editor/inkivayaTableTools.ts')
+    const imageTools = read('packages/desktop/src/renderer/src/editor/inkivayaImageTools.ts')
 
     expect(inlineStyles).toMatch(
       /a\.mu-inline-rule,[\s\S]*span\.mu-inline-rule\.mu-link[\s\S]*cursor:\s*pointer;/
@@ -33,9 +33,9 @@ describe('US09 selection, caret and pointer contract', () => {
     expect(blockStyles).toMatch(
       /li\.mu-task-list-item > input\[type='checkbox'\],[\s\S]*span\.mu-task-list-checkbox[\s\S]*cursor:\s*pointer;/
     )
-    expect(tableDragStyles).toMatch(/\.mu-table-drag-container\s*\{[^}]*cursor:\s*pointer;/s)
-    expect(imageResizeStyles).toMatch(/\.mu-transformer \.left\s*\{[^}]*cursor:\s*ew-resize;/s)
-    expect(imageResizeStyles).toMatch(/\.mu-transformer \.right\s*\{[^}]*cursor:\s*ew-resize;/s)
+    expect(tableTools).toContain("bar.className = 'mu-table-drag-bar'")
+    expect(tableTools).toContain('bar.style.cursor =')
+    expect(imageTools).toContain('cursor: pointer;')
   })
 
   it('uses the native text cursor in Source Mode while leaving CodeMirror controls alone', () => {
@@ -49,24 +49,20 @@ describe('US09 selection, caret and pointer contract', () => {
   })
 
   it('keeps links editable on plain click and opens them only with Ctrl/Cmd-click', () => {
-    const linkEvents = read('packages/muya/src/editor/linkMouseEvents.ts')
+    const floatTools = read('packages/desktop/src/renderer/src/editor/inkivayaFloatTools.ts')
     const editor = read('packages/desktop/src/renderer/src/components/editorWithTabs/editor.vue')
 
-    expect(linkEvents).toContain('event.preventDefault()')
-    expect(linkEvents).toContain('if (!isModifierClick(event))')
-    expect(linkEvents).toContain("eventCenter.emit('format-click'")
+    expect(floatTools).toContain('event.preventDefault()')
+    expect(floatTools).toContain('if (event.metaKey || event.ctrlKey)')
+    expect(floatTools).toContain('onJumpClick?.({ href })')
     expect(editor).toContain('attachInkivayaFloatTools(')
     expect(editor).toContain('onJumpClick: jumpClick')
   })
 
-  it('restores the live selection before inline-toolbar formatting', () => {
-    const toolbar = read('packages/muya/src/ui/inlineFormatToolbar/index.ts')
+  it('delegates inline formatting through the Inkivaya editor host adapter', () => {
+    const hostAdapter = read('packages/desktop/src/renderer/src/editor/InkivayaHostAdapter.ts')
 
-    expect(toolbar).toContain('const { anchor, focus, anchorBlock, anchorPath, focusBlock, focusPath } = selection')
-    expect(toolbar).toContain('selection.setSelection(')
-    expect(toolbar).toContain('this._block!.format(item.type)')
-    expect(toolbar.indexOf('selection.setSelection('))
-      .toBeLessThan(toolbar.indexOf('this._block!.format(item.type)'))
+    expect(hostAdapter).toContain('formatInline(type: string): boolean')
   })
 
   it('cancels delayed caret or viewport restoration after a newer trusted user interaction', () => {

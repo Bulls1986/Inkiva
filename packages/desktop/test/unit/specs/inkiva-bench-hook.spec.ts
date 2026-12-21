@@ -17,7 +17,6 @@ import {
   isRendererBenchModeEnabled
 } from '../../../src/renderer/src/editor/inkivaBenchHook'
 import { InkivayaHostAdapter } from '../../../src/renderer/src/editor/InkivayaHostAdapter'
-import { MuyaHostAdapter } from '../../../src/renderer/src/editor/MuyaHostAdapter'
 
 describe('INKIVA_BENCH_MODE main IPC and path traversal guard', () => {
   const tempDirs: string[] = []
@@ -310,128 +309,6 @@ describe('window.__INKIVA_BENCH__ renderer hook', () => {
 
     dispose()
     expect(win.__INKIVA_BENCH__).toBeUndefined()
-  })
-
-  it('supports MuyaHostAdapter via the same minimal hook contract', async() => {
-    let md = '# 标题\n\nMuya 原始段落文本'
-    const mockMuya = {
-      editor: { scrollPage: { revealBlock: () => true, getBlockOffset: () => 0, isWindowed: () => false, prepareForNavigation: () => {} } },
-      getMarkdown: () => md,
-      setContent: (next: string) => {
-        md = next
-      },
-      search: (q: string) => ({
-        index: 0,
-        matches: md.includes(q) ? [{ start: 0, end: q.length, match: q }] : []
-      }),
-      find: () => ({ index: 0, matches: [] }),
-      destroy: () => {}
-    }
-
-    const container = createFakeContainer()
-    const blockEl = container.ownerDocument.createElement('p')
-    blockEl.setAttribute('data-block-id', 'muya-1')
-    blockEl.setAttribute('data-block-index', '0')
-    blockEl.appendChild(container.ownerDocument.createTextNode('Muya 原始段落文本'))
-    container.appendChild(blockEl)
-
-    const host = MuyaHostAdapter.adoptMountedInstance(mockMuya, container)
-    const win = {
-      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
-      __inkivaBenchIpc: { readFixture: vi.fn(async() => md) },
-      requestAnimationFrame: (cb: (ts: number) => void) => {
-        cb(performance.now() + 16)
-        return 1
-      },
-      getSelection: () => null
-    } as unknown as Window & Record<string, unknown>
-
-    const dispose = attachInkivaBenchHook({ win, host, container })
-    const bench = win.__INKIVA_BENCH__ as {
-      openAndMeasureEditable: (text: string) => Promise<{ editableMs: number }>
-      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean; blockId?: string; actualOffset?: number }>
-      triggerSaveSnapshotAndMeasure: () => Promise<{ mainThreadMs: number; savedMarkdown?: string }>
-      searchInDocumentAndMeasure: (query: string) => Promise<{ firstHitMs: number; matchCount?: number }>
-      getActiveBlockSnapshot: () => Promise<{ blockId?: string; text: string; caretUtf16Offset: number } | null>
-    }
-
-    expect((await bench.openAndMeasureEditable('# 新标题\n\n段落')).editableMs).toBeGreaterThanOrEqual(0)
-    expect((await bench.triggerSaveSnapshotAndMeasure()).savedMarkdown).toBe('# 新标题\n\n段落')
-    expect((await bench.searchInDocumentAndMeasure('段落')).matchCount).toBe(1)
-    const focusRes = await bench.focusBlock(0, 5)
-    expect(focusRes.focused).toBe(true)
-    const snap = await bench.getActiveBlockSnapshot()
-    expect(snap?.text).toContain('Muya')
-
-    dispose()
-    expect(win.__INKIVA_BENCH__).toBeUndefined()
-  })
-
-  it('Fix 1: adopts muya.domNode over detached origin element and focuses .mu-container contenteditable blocks without data-block-index', async() => {
-    const detachedOrigin = createFakeContainer()
-    const realDomNode = createFakeContainer()
-    const muContainer = realDomNode.ownerDocument.createElement('div')
-    muContainer.setAttribute('class', 'mu-container')
-    const pEl = realDomNode.ownerDocument.createElement('p')
-    const editableSpan = realDomNode.ownerDocument.createElement('span')
-    editableSpan.setAttribute('class', 'mu-content')
-    editableSpan.setAttribute('contenteditable', 'true')
-    editableSpan.appendChild(realDomNode.ownerDocument.createTextNode('Muya 真实块文本'))
-    pEl.appendChild(editableSpan)
-    muContainer.appendChild(pEl)
-    realDomNode.appendChild(muContainer)
-
-    // Simulate real querySelector/querySelectorAll matching `.mu-container [contenteditable="true"]`
-    const realQueryAll = (selector: string): unknown[] => {
-      if (selector.includes('.mu-container [contenteditable="true"]')) {
-        return [editableSpan]
-      }
-      if (selector.includes('[data-block-id]')) {
-        return [pEl]
-      }
-      return []
-    }
-    ;(realDomNode as unknown as { querySelector: (s: string) => unknown }).querySelector = () => null
-    ;(realDomNode as unknown as { querySelectorAll: (s: string) => unknown[] }).querySelectorAll = realQueryAll
-
-    const mockMuya = {
-      domNode: realDomNode,
-      editor: { scrollPage: { revealBlock: () => true, getBlockOffset: () => 0, isWindowed: () => false, prepareForNavigation: () => {} } },
-      getMarkdown: () => 'Muya 真实块文本',
-      setContent: () => {},
-      search: () => ({ index: 0, matches: [] }),
-      find: () => ({ index: 0, matches: [] }),
-      destroy: () => {}
-    }
-
-    const host = MuyaHostAdapter.adoptMountedInstance(mockMuya, detachedOrigin)
-    expect(realDomNode.getAttribute('data-inkiva-editor-root')).toBe('true')
-    expect(realDomNode.getAttribute('data-inkiva-kernel')).toBe('muya')
-    expect(detachedOrigin.getAttribute('data-inkiva-editor-root')).toBeNull()
-
-    const win = {
-      electron: { process: { env: { INKIVA_BENCH_MODE: '1' } } },
-      __inkivaBenchIpc: { readFixture: vi.fn(async() => '') },
-      requestAnimationFrame: (cb: (ts: number) => void) => {
-        cb(performance.now() + 16)
-        return 1
-      },
-      getSelection: () => null
-    } as unknown as Window & Record<string, unknown>
-
-    const dispose = attachInkivaBenchHook({ win, host, container: detachedOrigin })
-    const bench = win.__INKIVA_BENCH__ as {
-      focusBlock: (idx: number, off?: number) => Promise<{ focused: boolean; blockId?: string; actualOffset?: number }>
-      scrollSweepAndMeasure: (samples: number) => Promise<{ blankFrameCount?: number; fpsSamples?: number[] }>
-    }
-
-    const focusRes = await bench.focusBlock(0, 2)
-    expect(focusRes.focused).toBe(true)
-    expect(editableSpan.focus).toHaveBeenCalled()
-
-    const scrollRes = await bench.scrollSweepAndMeasure(4)
-    expect(scrollRes.blankFrameCount).toBe(0)
-    dispose()
   })
 
   it('Fix 2: runs 2 warmup rAF frames before timing scrollSweepAndMeasure so cold start does not pollute minFps', async() => {

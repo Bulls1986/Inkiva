@@ -21,7 +21,7 @@ const collectSourceFiles = (dir) => {
   return results
 }
 
-test('desktop and muya never depend on or import @inkiva/cli or @inkiva/mcp', () => {
+test('desktop never depends on or imports @inkiva/cli or @inkiva/mcp', () => {
   const desktopPkg = readJson('packages/desktop/package.json')
   const allDesktopDeps = [
     ...Object.keys(desktopPkg.dependencies ?? {}),
@@ -30,7 +30,7 @@ test('desktop and muya never depend on or import @inkiva/cli or @inkiva/mcp', ()
   assert.equal(allDesktopDeps.includes('@inkiva/cli'), false)
   assert.equal(allDesktopDeps.includes('@inkiva/mcp'), false)
 
-  for (const dir of ['packages/desktop/src', 'packages/muya/src']) {
+  for (const dir of ['packages/desktop/src']) {
     for (const file of collectSourceFiles(join(rootDir, dir))) {
       const content = readFileSync(file, 'utf8')
       assert.doesNotMatch(

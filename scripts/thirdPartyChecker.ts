@@ -14,7 +14,6 @@ const checker = require('license-checker')
 // fails to detect (MIT).
 const repoRoot = path.resolve(__dirname, '..')
 const desktopPkg = require(path.join(repoRoot, 'packages/desktop/package.json'))
-const muyaPkg = require(path.join(repoRoot, 'packages/muya/package.json'))
 const docCorePkg = require(path.join(repoRoot, 'packages/doc-core/package.json'))
 const kernelPkg = require(path.join(repoRoot, 'packages/kernel/package.json'))
 const inkivayaPkg = require(path.join(repoRoot, 'packages/inkivaya/package.json'))
@@ -38,8 +37,7 @@ const devToolNames = new Set([
   'vite',
   'vite-svg-loader',
   'vitest',
-  'vue-tsc',
-  ...Object.keys(muyaPkg.devDependencies ?? {})
+  'vue-tsc'
 ])
 
 for (const name of Object.keys(desktopPkg.devDependencies ?? {})) {
@@ -51,7 +49,6 @@ for (const name of Object.keys(desktopPkg.devDependencies ?? {})) {
 const resolveInstalledPkgId = (name) => {
   for (const base of [
     path.join(repoRoot, 'packages/desktop/node_modules'),
-    path.join(repoRoot, 'packages/muya/node_modules'),
     path.join(repoRoot, 'node_modules')
   ]) {
     const pkgPath = path.join(base, name, 'package.json')
@@ -67,7 +64,7 @@ const devToolExclusions = [...devToolNames]
   .map(resolveInstalledPkgId)
   .filter(Boolean)
 
-const workspaceExclusions = [desktopPkg, muyaPkg, docCorePkg, kernelPkg, inkivayaPkg, exportRendererPkg]
+const workspaceExclusions = [desktopPkg, docCorePkg, kernelPkg, inkivayaPkg, exportRendererPkg]
   .map(({ name, version }) => `${name}@${version}`)
   .concat('@marktext/file-icons')
   .concat(devToolExclusions)

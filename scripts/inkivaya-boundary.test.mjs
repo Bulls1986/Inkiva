@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -90,4 +90,45 @@ test('packages/export-renderer stays headless, GPL-3.0, zero-innerHTML, and deco
       assert.doesNotMatch(content, pattern, `Forbidden pattern ${pattern} found in ${file}`)
     }
   }
+})
+
+test('legacy @muyajs/core package, workflows, boundary script, and host adapter are retired (M4 Task #6 Phase 2)', () => {
+  const retiredPaths = [
+    'packages/muya',
+    'packages/desktop/src/renderer/src/editor/MuyaHostAdapter.ts',
+    'scripts/muya-public-type-boundary.test.mjs',
+    '.github/workflows/muya-build.yml',
+    '.github/workflows/muya-circular.yml',
+    '.github/workflows/muya-e2e.yml',
+    '.github/workflows/muya-lint.yml',
+    '.github/workflows/muya-spec.yml',
+    '.github/workflows/muya-test.yml'
+  ]
+  for (const rel of retiredPaths) {
+    assert.equal(existsSync(join(rootDir, rel)), false, `Retired Muya artifact must not exist: ${rel}`)
+  }
+
+  const workspaceYaml = readFileSync(join(rootDir, 'pnpm-workspace.yaml'), 'utf8')
+  assert.doesNotMatch(workspaceYaml, /packages\/muya/, 'pnpm-workspace.yaml must not list packages/muya')
+
+  const rootPkgText = readFileSync(join(rootDir, 'package.json'), 'utf8')
+  assert.doesNotMatch(rootPkgText, /@muyajs\/core/, 'root package.json must not reference @muyajs/core')
+  assert.doesNotMatch(
+    rootPkgText,
+    /muya-public-type-boundary/,
+    'root package.json must not reference retired muya-public-type-boundary.test.mjs'
+  )
+
+  const desktopPkg = readJson('packages/desktop/package.json')
+  const allDesktopDeps = [
+    ...Object.keys(desktopPkg.dependencies ?? {}),
+    ...Object.keys(desktopPkg.devDependencies ?? {}),
+    ...Object.keys(desktopPkg.optionalDependencies ?? {}),
+    ...Object.keys(desktopPkg.peerDependencies ?? {})
+  ]
+  assert.equal(
+    allDesktopDeps.includes('@muyajs/core'),
+    false,
+    'packages/desktop/package.json must not declare @muyajs/core'
+  )
 })

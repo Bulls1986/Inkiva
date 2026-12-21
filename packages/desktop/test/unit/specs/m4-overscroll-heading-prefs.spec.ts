@@ -23,7 +23,7 @@ describe('BL-027a/c and M1 preference switches & styles', () => {
 
   it('styles data-heading-number::before for H2-H6 only without CSS counters', () => {
     const blockSyntaxCss = fs.readFileSync(
-      path.resolve(__dirname, '../../../../muya/src/assets/styles/blockSyntax.css'),
+      path.resolve(__dirname, '../../../src/renderer/src/assets/styles/blockSyntax.css'),
       'utf8'
     )
 
