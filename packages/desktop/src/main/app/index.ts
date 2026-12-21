@@ -75,6 +75,7 @@ import { setWebClipperContext } from '../webClipper/webClipperService'
 import { setLanguageToolContext } from '../ipc/languagetool'
 import { setPublishCopyContext } from '../ipc/publishCopy'
 import { MainBridgeRuntime } from '../bridge'
+import { registerDeferredIpcHandlers } from '../ipc'
 import type Accessor from './accessor'
 import type WindowManager from './windowManager'
 
@@ -114,10 +115,11 @@ class App {
   private _startupOpenTarget: EditorWindow | null
   private _windowManager: WindowManager
   private _themeListenerRegistered: boolean
-  private _updateManager: UpdateManager
+  private _updateManager: UpdateManager | null = null
   private _updatePreflight: RendererUpdatePreflight
   private readonly _updatePlatform: NodeJS.Platform
   private _backgroundUpdateCheckScheduled: boolean
+  private _deferredStartupScheduled: boolean
   private _startupStarted: boolean
   private _startupCompleted: boolean
   private _startupCoordinator: StartupPhaseCoordinator
@@ -141,6 +143,7 @@ class App {
     this._startupOpenTarget = null
     this._updatePreflight = new RendererUpdatePreflight()
     this._backgroundUpdateCheckScheduled = false
+    this._deferredStartupScheduled = false
     this._startupStarted = false
     this._startupCompleted = false
     this._startupCoordinator = new StartupPhaseCoordinator({
@@ -206,14 +209,9 @@ class App {
         ? e2eUpdatePlatform
         : process.platform
     this._updatePlatform = updatePlatform
-    this._updateManager = new UpdateManager({
-      platform: updatePlatform,
-      currentVersion: process.env.INKIVA_E2E_UPDATE_CURRENT_VERSION ?? app.getVersion(),
-      provider: this._createUpdateProvider(),
-      store: new ElectronUpdateCheckStore(),
-      prepareRestart: () => this._accessor.shutdownCoordinator!.prepareUpdateInstall(),
-      onStatusChanged: (status) => this._handleUpdateStatusChanged(status)
-    })
+    // UpdateManager is lazily instantiated on onEditorInteractive or on the
+    // first user-triggered update action to keep cold boot minimal.
+    this._updateManager = null
     // this.launchScreenshotWin = null // The window which call the screenshot.
     // this.shortcutCapture = null
 
@@ -416,7 +414,42 @@ class App {
     if (isRestorePathway) {
       this._startupCoordinator.beginRestoring()
     }
-    this._startupCoordinator.onEditorInteractive(() => this._scheduleBackgroundUpdateCheck())
+    this._startupCoordinator.onEditorInteractive(() => {
+      if (this._deferredStartupScheduled) return
+      this._deferredStartupScheduled = true
+      this._scheduleBackgroundUpdateCheck()
+      this._getUpdateManager()
+      registerSpellcheckerListeners({ preferences: this._accessor.preferences })
+      if (isOsx) {
+        app.dock?.setMenu(createDockMenu())
+      } else if (isWindows) {
+        app.setJumpList([
+          {
+            type: 'recent'
+          },
+          {
+            type: 'tasks',
+            items: [
+              {
+                type: 'task',
+                title: 'New Window',
+                description: 'Opens a new window',
+                program: process.execPath,
+                args: '--new-window',
+                iconPath: process.execPath,
+                iconIndex: 0
+              }
+            ]
+          }
+        ])
+      }
+      void registerDeferredIpcHandlers().catch((error: unknown) => {
+        log.error('Failed to register deferred IPC handlers:', error)
+      })
+      void this._bridgeRuntime.start().catch((error: unknown) => {
+        log.error('Failed to start ai.bridge local IPC service:', error)
+      })
+    })
 
     nativeTheme.themeSource = getNativeThemeSource({ followSystemTheme, theme })
 
@@ -506,30 +539,6 @@ class App {
         }
       })
       this._themeListenerRegistered = true
-    }
-
-    if (isOsx) {
-      app.dock?.setMenu(createDockMenu())
-    } else if (isWindows) {
-      app.setJumpList([
-        {
-          type: 'recent'
-        },
-        {
-          type: 'tasks',
-          items: [
-            {
-              type: 'task',
-              title: 'New Window',
-              description: 'Opens a new window',
-              program: process.execPath,
-              args: '--new-window',
-              iconPath: process.execPath,
-              iconIndex: 0
-            }
-          ]
-        }
-      ])
     }
 
     recoveryCenterSession.configure({
@@ -665,10 +674,6 @@ class App {
     // shell and can still fall back to a timer when the event never arrives.
     // Theme changes continue to be handled by the listener registered above.
     void createWindow()
-
-    void this._bridgeRuntime.start().catch((error: unknown) => {
-      log.error('Failed to start ai.bridge local IPC service:', error)
-    })
 
     // this.shortcutCapture = new ShortcutCapture()
     // if (process.env.NODE_ENV === 'development') {
@@ -1168,6 +1173,20 @@ class App {
     return undefined
   }
 
+  private _getUpdateManager(): UpdateManager {
+    if (!this._updateManager) {
+      this._updateManager = new UpdateManager({
+        platform: this._updatePlatform,
+        currentVersion: process.env.INKIVA_E2E_UPDATE_CURRENT_VERSION ?? app.getVersion(),
+        provider: this._createUpdateProvider(),
+        store: new ElectronUpdateCheckStore(),
+        prepareRestart: () => this._accessor.shutdownCoordinator!.prepareUpdateInstall(),
+        onStatusChanged: (status) => this._handleUpdateStatusChanged(status)
+      })
+    }
+    return this._updateManager
+  }
+
   private _scheduleBackgroundUpdateCheck(): void {
     if (this._backgroundUpdateCheckScheduled) return
     this._backgroundUpdateCheckScheduled = true
@@ -1175,7 +1194,7 @@ class App {
     const parsedDelay = configuredDelay === undefined ? NaN : Number(configuredDelay)
     const delay = Number.isFinite(parsedDelay) && parsedDelay >= 0 ? parsedDelay : 5000
     setTimeout(() => {
-      void this._updateManager.checkForUpdate('background')
+      void this._getUpdateManager().checkForUpdate('background')
     }, delay)
   }
 
@@ -1251,10 +1270,11 @@ class App {
   }
 
   private async _handleManualUpdateCheck(): Promise<void> {
-    const status = await this._updateManager.checkForUpdate('manual')
+    const updateManager = this._getUpdateManager()
+    const status = await updateManager.checkForUpdate('manual')
     switch (status.state) {
       case 'available':
-        if (this._updatePlatform === 'win32') void this._updateManager.downloadUpdate()
+        if (this._updatePlatform === 'win32') void updateManager.downloadUpdate()
         else if (this._updatePlatform === 'darwin') this._broadcastUpdateReopenCard()
         break
       case 'downloading':
@@ -1272,7 +1292,6 @@ class App {
 
   private _listenForIpcMain(): void {
     registerKeyboardListeners()
-    registerSpellcheckerListeners({ preferences: this._accessor.preferences })
     setDocumentExportCitationConfigProvider(() => ({
       enabled: Boolean(this._accessor.preferences.getItem<boolean>('bibtexPluginEnabled')),
       globalBibPath: this._accessor.preferences.getItem<string>('bibtexLibraryPath') ?? '',
@@ -1481,23 +1500,28 @@ class App {
     ipcMain.on('mt::check-for-update', checkForUpdates)
     ipcMain.on('app-reopen-update-card', () => {
       this._broadcastUpdateReopenCard()
-      this._broadcastUpdateStatus(this._updateManager.status)
+      this._broadcastUpdateStatus(this._getUpdateManager().status)
     })
-    ipcMain.handle('mt::update-get-status', () => this._updateManager.status)
+    ipcMain.handle('mt::update-get-status', () =>
+      this._updateManager?.status ?? {
+        state: 'idle',
+        currentVersion: process.env.INKIVA_E2E_UPDATE_CURRENT_VERSION ?? app.getVersion()
+      }
+    )
     ipcMain.on('mt::update-start-download', () => {
-      void this._updateManager.downloadUpdate()
+      void this._getUpdateManager().downloadUpdate()
     })
     ipcMain.on('mt::update-cancel-download', () => {
-      void this._updateManager.cancelDownload()
+      void this._getUpdateManager().cancelDownload()
     })
     ipcMain.on('mt::update-retry', () => {
-      void this._updateManager.retryUpdate()
+      void this._getUpdateManager().retryUpdate()
     })
     ipcMain.on('mt::restart-to-update', () => {
-      void this._updateManager.requestRestart()
+      void this._getUpdateManager().requestRestart()
     })
     ipcMain.on('mt::open-update-release', () => {
-      void this._updateManager.openUpdateRelease()
+      void this._getUpdateManager().openUpdateRelease()
     })
     ipcMain.on('mt::update-preflight-response', (_event, requestId, files) => {
       this._updatePreflight.resolve(requestId, files)

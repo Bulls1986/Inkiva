@@ -14,6 +14,31 @@ import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
+const ELEMENT_PLUS_CSS_RE =
+  /(?:^|[/\\])element-plus[/\\](?:theme-chalk|es[/\\]components[/\\][^/\\]+[/\\]style)[/\\].*\.css$/i
+
+/**
+ * Wrap all Element Plus stylesheets (both entry and lazily-loaded async chunks)
+ * inside `@layer element-plus` so unlayered quiet-surface / dark-theme overrides
+ * in `index.css` always win the cascade regardless of chunk injection order.
+ */
+function layerElementPlusCssPlugin(): PluginOption {
+  return {
+    name: 'inkiva:layer-element-plus-css',
+    enforce: 'pre',
+    transform(code, id) {
+      const cleanId = id.split('?', 1)[0]
+      if (!ELEMENT_PLUS_CSS_RE.test(cleanId)) return null
+      const trimmed = code.trim()
+      if (!trimmed || trimmed.startsWith('@layer element-plus')) return null
+      return {
+        code: `@layer element-plus {\n${code}\n}`,
+        map: null
+      }
+    }
+  }
+}
+
 /**
  * Strip redundant .woff / .ttf fallback URLs from @font-face rules when the
  * same src declaration already provides a .woff2 source (e.g. KaTeX and
@@ -195,6 +220,7 @@ export default defineConfig({
     plugins: [
       vue(),
       svgLoader(),
+      layerElementPlusCssPlugin(),
       dedupeWoff2FontFallbacksPlugin(),
       excludeMermaidElkPlugin(),
       Components({
@@ -208,6 +234,10 @@ export default defineConfig({
             stage: 0,
             features: {
               'nesting-rules': true,
+              // Electron ships Chromium, which supports CSS Cascade Layers
+              // natively. Preserve `@layer element-plus` so lazily injected
+              // component styles stay below unlayered dark-theme overrides.
+              'cascade-layers': false,
               // Electron ships Chromium, which supports CSS logical properties
               // natively. Leave them untouched so `padding-inline-start` /
               // `inset-inline-start` mirror correctly under `dir="rtl"` instead

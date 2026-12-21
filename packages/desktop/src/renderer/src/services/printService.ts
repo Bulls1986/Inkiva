@@ -1,5 +1,17 @@
 import { resolveLocalImageSrc } from '../util/resolveImageSrc'
 
+let printStylesPromise: Promise<unknown> | null = null
+
+export const ensurePrintStyles = (): Promise<unknown> => {
+  if (!printStylesPromise) {
+    printStylesPromise = import('../assets/styles/printService.css').catch(() => {
+      // Allow headless unit tests without CSS loaders to continue exercising DOM logic.
+      printStylesPromise = null
+    })
+  }
+  return printStylesPromise
+}
+
 class MarkdownPrint {
   private container: HTMLElement | null = null
 
@@ -15,6 +27,7 @@ class MarkdownPrint {
    *   (#4833). LTR is the default and stays implicit.
    */
   renderMarkdown(html: string, renderStatic?: boolean, dir?: string): void {
+    void ensurePrintStyles()
     this.clearup()
     const printContainer = document.createElement('article')
     printContainer.classList.add('print-container')
