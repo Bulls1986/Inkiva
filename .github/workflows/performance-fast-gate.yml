@@ -7,7 +7,6 @@ on:
       - 'packages/desktop/src/**'
       - 'packages/desktop/test/e2e/performance-fast-gate.spec.ts'
       - 'packages/desktop/test/performance/**'
-      - 'packages/muya/src/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'perf/soak/**'

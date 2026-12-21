@@ -673,4 +673,69 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
       handle.dispose()
     }
   })
+
+  it('skips getComputedStyle and table layout scans on unrelated mutations when no tables exist', async() => {
+    const attach = await loadAttach()
+    const container = document.createElement('div')
+    container.className = 'editor-component'
+    const p = document.createElement('p')
+    p.textContent = 'Plain text without tables.'
+    container.appendChild(p)
+    document.body.appendChild(container)
+
+    const { host } = createMockHost('Plain text without tables.\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => null,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      const gcsSpy = vi.spyOn(window, 'getComputedStyle')
+      const extra = document.createElement('p')
+      extra.textContent = 'Unrelated tab paragraph'
+      container.appendChild(extra)
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(gcsSpy).not.toHaveBeenCalled()
+      gcsSpy.mockRestore()
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('skips container table scans and getComputedStyle when scrolling unrelated paragraphs past an existing table', async() => {
+    const attach = await loadAttach()
+    const { container } = buildTableDom([['A', 'B'], ['r1c1', 'r1c2']])
+    const { host } = createMockHost('| A | B |\n| --- | --- |\n| r1c1 | r1c2 |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => null,
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      const gcsSpy = vi.spyOn(window, 'getComputedStyle')
+      const qsSpy = vi.spyOn(container, 'querySelector')
+      const extra = document.createElement('p')
+      extra.className = 'mu-paragraph'
+      extra.textContent = 'Unrelated paragraph mounted during virtual scroll'
+      container.appendChild(extra)
+      container.removeChild(extra)
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(qsSpy).not.toHaveBeenCalledWith('table.mu-table')
+      expect(gcsSpy).not.toHaveBeenCalled()
+      qsSpy.mockRestore()
+      gcsSpy.mockRestore()
+    } finally {
+      handle.dispose()
+    }
+  })
 })

@@ -17,10 +17,8 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = resolve(here, '../../..')
-const muyaRoot = resolve(desktopRoot, '../muya')
 
 const readDesktop = (rel: string): string => readFileSync(resolve(desktopRoot, rel), 'utf8')
-const readMuya = (rel: string): string => readFileSync(resolve(muyaRoot, rel), 'utf8')
 const readJson = (rel: string): Record<string, unknown> => JSON.parse(readDesktop(rel)) as Record<string, unknown>
 
 describe('BL-032 AC-01: Paper, margin, and header/footer presets in segmented UI', () => {
@@ -106,19 +104,13 @@ describe('BL-032 AC-01: Paper, margin, and header/footer presets in segmented UI
 })
 
 describe('BL-032 AC-02: Mermaid SVG fidelity and @media print UI chrome cleanup', () => {
-  it('ensures diagram SVGs and foreignObjects do not clip markers/arrows or labels in exportStyle.css', () => {
-    const css = readMuya('src/assets/styles/exportStyle.css')
-    expect(css).toMatch(/div\.mermaid\s*>\s*svg[\s\S]*overflow:\s*visible/)
-    expect(css).toMatch(/div\.mermaid\s+svg\s+foreignObject[\s\S]*overflow:\s*visible/)
+  it('constrains diagram SVGs to printable width in printService.css', () => {
+    const css = readDesktop('src/renderer/src/assets/styles/printService.css')
+    expect(css).toContain('body article.markdown-body .mermaid > svg')
+    expect(css).toContain('max-width: 100%')
   })
 
-  it('hides editor overlays, fold/zoom buttons, and remote-image bars in @media print (exportStyle.css & pdf.ts)', async() => {
-    const css = readMuya('src/assets/styles/exportStyle.css')
-    expect(css).toContain('.mu-fold-btn')
-    expect(css).toContain('.mu-diagram-zoom')
-    expect(css).toContain('.inkiva-remote-image-bar')
-    expect(css).toMatch(/\[data-inkiva-print-hide=['"]true['"]\]/)
-
+  it('hides editor overlays, fold/zoom buttons, and remote-image bars in @media print (pdf.ts)', async() => {
     const pdfCss = await getCssForOptions({
       type: 'pdf',
       pageMarginTop: 20,
@@ -127,6 +119,7 @@ describe('BL-032 AC-02: Mermaid SVG fidelity and @media print UI chrome cleanup'
       pageMarginLeft: 20
     })
     expect(pdfCss).toContain('.mu-fold-btn')
+    expect(pdfCss).toContain('.mu-diagram-zoom')
     expect(pdfCss).toContain('.inkiva-remote-image-bar')
     expect(pdfCss).toMatch(/\[data-inkiva-print-hide=['"]?true['"]?\]/)
   })

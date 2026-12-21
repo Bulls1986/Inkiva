@@ -5,10 +5,7 @@ on:
     branches: [develop]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    # packages/muya (TS v2) does not affect the electron desktop build.
-    # Skip the multi-platform installer build on muya-only PRs.
     paths-ignore:
-      - 'packages/muya/**'
       # Documentation-only PR updates do not need desktop build/test/E2E work.
       # Keep fixture Markdown outside these narrow documentation patterns.
       - 'docs/**'

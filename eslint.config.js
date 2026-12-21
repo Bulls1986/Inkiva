@@ -20,12 +20,6 @@ export default [
       // The root config here is desktop-focused; mixing the two surfaces
       // pre-existing website style errors into desktop CI.
       'packages/website/**',
-      // muya v2 (TS) self-lints with its own antfu-based config
-      // (packages/muya/eslint.config.mjs). Different style rules from the
-      // inkiva-desktop config (4-space indent, semis required, strict
-      // ts/no-explicit-any), so we keep them isolated rather than try to
-      // merge two flat configs.
-      'packages/muya/**',
       'packages/desktop/src/renderer/src/assets/symbolIcon/index.js',
       '**/*.min.json',
       '**/test-results/**',

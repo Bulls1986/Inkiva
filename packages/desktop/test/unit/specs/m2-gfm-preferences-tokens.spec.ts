@@ -139,17 +139,17 @@ describe('BL-017a / BL-017b preferences defaults, migration boundary, and design
     expect(fnBody).toContain("'+renumberFootnotes'")
   })
 
-  it('adds :focus-visible outlines on callout, frontmatter, and footnote interactive buttons', () => {
+  it('adds :focus-visible outlines on callout and frontmatter interactive buttons and wires footnote tool', () => {
     const blockSyntaxCss = fs.readFileSync(
-      path.resolve(desktopRoot, '../muya/src/assets/styles/blockSyntax.css'),
+      path.join(desktopRoot, 'src/renderer/src/assets/styles/blockSyntax.css'),
       'utf8'
     )
-    const footnoteCss = fs.readFileSync(
-      path.resolve(desktopRoot, '../muya/src/ui/footnoteTool/index.css'),
+    const floatToolsTs = fs.readFileSync(
+      path.join(desktopRoot, 'src/renderer/src/editor/inkivayaFloatTools.ts'),
       'utf8'
     )
     expect(blockSyntaxCss).toContain('.mu-callout-toggle:focus-visible')
     expect(blockSyntaxCss).toContain('.mu-frontmatter-toggle:focus-visible')
-    expect(footnoteCss).toContain('.mu-footnote-tool .btn:focus-visible')
+    expect(floatToolsTs).toContain('mu-footnote-tool')
   })
 })

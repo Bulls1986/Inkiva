@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 const repositoryRoot = path.resolve(process.cwd(), '../..')
 const rendererRoot = path.join(repositoryRoot, 'packages/desktop/src/renderer/src')
-const scrollPagePath = path.join(repositoryRoot, 'packages/muya/src/block/scrollPage/index.ts')
+const editorHostPortPath = path.join(rendererRoot, 'editor/EditorHostPort.ts')
+const inkivayaAdapterPath = path.join(rendererRoot, 'editor/InkivayaHostAdapter.ts')
 
 const collectSources = (directory: string): string[] => {
   const result: string[] = []
@@ -44,12 +45,17 @@ describe('ARCH-03 virtual surface contract', () => {
     expect(source).not.toMatch(/shouldDeferScroll/)
   })
 
-  it('exposes document-surface business operations at the Muya boundary', () => {
-    const source = fs.readFileSync(scrollPagePath, 'utf8')
+  it('exposes document-surface business operations at the EditorHostPort/Inkivaya boundary', () => {
+    const portSource = fs.readFileSync(editorHostPortPath, 'utf8')
+    const adapterSource = fs.readFileSync(inkivayaAdapterPath, 'utf8')
 
-    expect(source).toMatch(/\brevealBlock\s*\(/)
-    expect(source).toMatch(/\bgetBlockOffset\s*\(/)
-    expect(source).toMatch(/\bisWindowed\s*\(/)
-    expect(source).toMatch(/\bprepareForNavigation\s*\(/)
+    expect(portSource).toMatch(/\brevealBlock\s*:/)
+    expect(portSource).toMatch(/\bgetBlockOffset\s*:/)
+    expect(portSource).toMatch(/\bisWindowed\s*:/)
+    expect(portSource).toMatch(/\bprepareForNavigation\s*:/)
+    expect(adapterSource).toMatch(/\brevealBlock\s*:/)
+    expect(adapterSource).toMatch(/\bgetBlockOffset\s*:/)
+    expect(adapterSource).toMatch(/\bisWindowed\s*:/)
+    expect(adapterSource).toMatch(/\bprepareForNavigation\s*:/)
   })
 })

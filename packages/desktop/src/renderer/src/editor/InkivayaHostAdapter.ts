@@ -426,7 +426,7 @@ const nowMs = (): number =>
 import {
   INKIVAYA_BLOCK_INDEX_ATTRIBUTE,
   resolveHeadingBlockIndex,
-  syncInkivayaTocHeadingAnchors,
+  TOC_HEADING_SLUG_ATTRIBUTE,
   TOP_LEVEL_HEADINGS_SELECTOR
 } from '@/util/tocNavigation'
 
@@ -563,9 +563,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private lastKnownBlockCount = 0
   private lastActiveBlockWasHeading = false
   private cachedCollapsibleMap: Map<string, boolean> | null = null
+  private cachedHeadingSlugByIndex = new Map<number, string>()
+  private headingSlugMapValid = false
   private cachedHiddenRanges: Array<{ start: number; end: number }> = []
   private cachedCollapseSlugsKey = ''
   private hadCollapsedHiddenDom = false
+  private hadEmptyHintDom = false
   private collapsibleDirty = true
   private copyAnchorHandler: ((slug: string) => void) | null = null
   private emptyHint = '输入 / 插入段落'
@@ -772,9 +775,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.lastKnownBlockCount = 0
     this.lastActiveBlockWasHeading = false
     this.cachedCollapsibleMap = null
+    this.cachedHeadingSlugByIndex = new Map()
+    this.headingSlugMapValid = false
     this.cachedHiddenRanges = []
     this.cachedCollapseSlugsKey = ''
     this.hadCollapsedHiddenDom = false
+    this.hadEmptyHintDom = false
     this.collapsibleDirty = true
     this.editor.attachTab(tabId, source as string | InkivayaColdTabHandle)
     this.lastKnownBlockCount = this.readBlockCount()
@@ -839,7 +845,11 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.collapsedHeadingSlugs.clear()
     this.preCollapseScrollTopBySlug.clear()
     this.lastCollapseSignature = ''
+    this.cachedHeadingSlugByIndex = new Map()
+    this.headingSlugMapValid = false
+    this.hadEmptyHintDom = false
     this.editor?.setContent(markdown)
+    this.lastKnownBlockCount = this.readBlockCount()
     this.syncHeadingDomAndCollapse()
   }
 
@@ -1369,12 +1379,23 @@ export class InkivayaHostAdapter implements EditorHostPort {
   setHeadingCollapseState(
     state: ReadonlyArray<{ key: string; collapsed: boolean }>
   ): void {
-    this.collapsedHeadingSlugs.clear()
+    const next = new Set<string>()
     for (const entry of state) {
       if (entry.key && entry.collapsed) {
-        this.collapsedHeadingSlugs.add(entry.key)
+        next.add(entry.key)
       }
     }
+    if (next.size === this.collapsedHeadingSlugs.size) {
+      let identical = true
+      for (const key of next) {
+        if (!this.collapsedHeadingSlugs.has(key)) {
+          identical = false
+          break
+        }
+      }
+      if (identical) return
+    }
+    this.collapsedHeadingSlugs = next
     this.syncHeadingDomAndCollapse(true)
   }
 
@@ -1686,16 +1707,27 @@ export class InkivayaHostAdapter implements EditorHostPort {
   private syncEmptyHints(): void {
     const container = this.container
     if (!container) return
+    if (
+      !this.hadEmptyHintDom &&
+      (this.lastKnownBlockCount > 1 || this.cachedHeadingSlugByIndex.size > 0)
+    ) {
+      return
+    }
     const paragraphs = container.querySelectorAll('p.mu-paragraph, [data-block-kind="paragraph"]')
+    let anyHint = false
     for (let i = 0; i < paragraphs.length; i++) {
       const p = paragraphs[i] as HTMLElement
       const isEmpty = (p.textContent ?? '').length === 0
       if (isEmpty && paragraphs.length === 1) {
-        p.setAttribute?.('empty-hint', this.emptyHint)
+        if (p.getAttribute?.('empty-hint') !== this.emptyHint) {
+          p.setAttribute?.('empty-hint', this.emptyHint)
+        }
+        anyHint = true
       } else if (p.getAttribute?.('empty-hint') != null) {
         p.removeAttribute?.('empty-hint')
       }
     }
+    this.hadEmptyHintDom = anyHint
   }
 
   private computeCollapsibleHeadingMap(
@@ -1817,7 +1849,22 @@ export class InkivayaHostAdapter implements EditorHostPort {
           }
         }
       }
-      syncInkivayaTocHeadingAnchors(container, entries)
+      if (outlineChanged || !this.headingSlugMapValid) {
+        const nextSlugMap = new Map<number, string>()
+        for (const entry of entries) {
+          if (
+            typeof entry.blockIndex === 'number' &&
+            Number.isInteger(entry.blockIndex) &&
+            typeof entry.slug === 'string' &&
+            entry.slug.length > 0
+          ) {
+            nextSlugMap.set(entry.blockIndex, entry.slug)
+          }
+        }
+        this.cachedHeadingSlugByIndex = nextSlugMap
+        this.headingSlugMapValid = true
+      }
+      const slugByIndex = this.cachedHeadingSlugByIndex
       this.syncEmptyHints()
       const collapseSlugsKey =
         this.collapsedHeadingSlugs.size === 0
@@ -1879,12 +1926,18 @@ export class InkivayaHostAdapter implements EditorHostPort {
 
       const doc = container.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
       const headings = container.querySelectorAll(TOP_LEVEL_HEADINGS_SELECTOR)
-      const slugByIndex = new Map(entries.map((entry) => [entry.blockIndex, entry.slug]))
 
       for (const node of Array.from(headings)) {
         const headingEl = node as HTMLElement
         const idx = resolveHeadingBlockIndex(headingEl)
         const slug = idx !== null ? slugByIndex.get(idx) : undefined
+        if (slug) {
+          if (headingEl.getAttribute(TOC_HEADING_SLUG_ATTRIBUTE) !== slug) {
+            headingEl.setAttribute(TOC_HEADING_SLUG_ATTRIBUTE, slug)
+          }
+        } else if (headingEl.getAttribute(TOC_HEADING_SLUG_ATTRIBUTE) !== null) {
+          headingEl.removeAttribute(TOC_HEADING_SLUG_ATTRIBUTE)
+        }
         const collapsible = slug ? Boolean(collapsibleMap.get(slug)) : false
         const existingBtn =
           typeof headingEl.querySelector === 'function'
@@ -1954,7 +2007,9 @@ export class InkivayaHostAdapter implements EditorHostPort {
             })
             headingEl.appendChild(copyBtn)
           }
-          copyBtn.setAttribute('data-heading-slug', slug)
+          if (copyBtn.getAttribute('data-heading-slug') !== slug) {
+            copyBtn.setAttribute('data-heading-slug', slug)
+          }
         } else {
           existingCopyBtn?.remove?.()
         }
@@ -2056,21 +2111,27 @@ export class InkivayaHostAdapter implements EditorHostPort {
           headingEl.appendChild(button)
         }
 
-        btn.setAttribute('data-heading-slug', slug)
-        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
-        btn.setAttribute('aria-label', collapsed ? 'Expand section' : 'Collapse section')
-        btn.setAttribute(
-          'title',
-          collapsed
-            ? `展开章节 (${collapseShortcutHint})`
-            : `折叠章节 (${collapseShortcutHint})`
-        )
-        btn.style.opacity = collapsed ? '1' : '0.35'
-        const prevSvg = btn.firstChild as SVGSVGElement | null
-        if (!prevSvg || prevSvg.tagName?.toLowerCase() !== 'svg') {
-          btn.replaceChildren(createCollapseChevronSvg(doc, collapsed))
-        } else {
-          prevSvg.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(90deg)'
+        const expectedExpanded = collapsed ? 'false' : 'true'
+        if (
+          btn.getAttribute('data-heading-slug') !== slug ||
+          btn.getAttribute('aria-expanded') !== expectedExpanded
+        ) {
+          btn.setAttribute('data-heading-slug', slug)
+          btn.setAttribute('aria-expanded', expectedExpanded)
+          btn.setAttribute('aria-label', collapsed ? 'Expand section' : 'Collapse section')
+          btn.setAttribute(
+            'title',
+            collapsed
+              ? `展开章节 (${collapseShortcutHint})`
+              : `折叠章节 (${collapseShortcutHint})`
+          )
+          btn.style.opacity = collapsed ? '1' : '0.35'
+          const prevSvg = btn.firstChild as SVGSVGElement | null
+          if (!prevSvg || prevSvg.tagName?.toLowerCase() !== 'svg') {
+            btn.replaceChildren(createCollapseChevronSvg(doc, collapsed))
+          } else {
+            prevSvg.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(90deg)'
+          }
         }
 
         if (collapsed) {
@@ -2136,6 +2197,7 @@ export class InkivayaHostAdapter implements EditorHostPort {
         }
       }
     } finally {
+      this.headingMutationObserver?.takeRecords()
       this.isSyncingHeadingDom = false
     }
   }
@@ -2192,9 +2254,12 @@ export class InkivayaHostAdapter implements EditorHostPort {
     this.lastKnownBlockCount = 0
     this.lastActiveBlockWasHeading = false
     this.cachedCollapsibleMap = null
+    this.cachedHeadingSlugByIndex = new Map()
+    this.headingSlugMapValid = false
     this.cachedHiddenRanges = []
     this.cachedCollapseSlugsKey = ''
     this.hadCollapsedHiddenDom = false
+    this.hadEmptyHintDom = false
     this.collapsibleDirty = true
   }
 

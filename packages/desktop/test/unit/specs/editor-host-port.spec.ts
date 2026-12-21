@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   EDITOR_KERNEL_ATTR,
   EDITOR_ROOT_ATTR,
-  type EditorHostPort,
   type ViewportDomPoolHook
 } from '@/editor/EditorHostPort'
 import {
@@ -12,81 +11,11 @@ import {
   getKernelDiagnostics,
   resolveActiveKernel
 } from '@/editor/kernelSwitch'
-import { MuyaHostAdapter } from '@/editor/MuyaHostAdapter'
 import { InkivayaHostAdapter } from '@/editor/InkivayaHostAdapter'
 import parseArgs from '../../../src/main/cli/parser'
 
 const repositoryRoot = path.resolve(process.cwd(), '../..')
 const desktopSrc = path.join(repositoryRoot, 'packages/desktop/src')
-
-const makeFakeContainer = () => {
-  const attrs = new Map<string, string>()
-  return {
-    setAttribute: (k: string, v: string) => attrs.set(k, v),
-    getAttribute: (k: string) => attrs.get(k) ?? null,
-    removeAttribute: (k: string) => attrs.delete(k)
-  } as unknown as HTMLElement & { getAttribute: (k: string) => string | null }
-}
-
-const makeFakeMuya = () => {
-  const listeners = new Map<string, Set<(payload: unknown) => void>>()
-  let markdown = '# Hello\n'
-  let readOnly = false
-  let focused = false
-  const scrollPage = {
-    revealBlock: vi.fn(() => true),
-    getBlockOffset: vi.fn(() => 128),
-    isWindowed: vi.fn(() => true),
-    prepareForNavigation: vi.fn()
-  }
-  const instance = {
-    editor: { scrollPage },
-    options: { readOnly },
-    init: vi.fn(),
-    destroy: vi.fn(),
-    getMarkdown: vi.fn(() => markdown),
-    setContent: vi.fn((next: string) => { markdown = next }),
-    replaceContent: vi.fn((next: string) => { markdown = next }),
-    undo: vi.fn(),
-    redo: vi.fn(),
-    focus: vi.fn(() => { focused = true }),
-    blur: vi.fn(() => { focused = false }),
-    hasFocus: vi.fn(() => focused),
-    selectAll: vi.fn(),
-    setOptions: vi.fn((partial: Record<string, unknown>) => {
-      if (typeof partial.readOnly === 'boolean') {
-        readOnly = partial.readOnly
-        instance.options.readOnly = readOnly
-      }
-    }),
-    setReadOnly: vi.fn((next: boolean) => {
-      readOnly = next
-      instance.options.readOnly = next
-    }),
-    getTOC: vi.fn(() => [{ content: 'Hello', lvl: 1, slug: 'hello', blockIndex: 0 }]),
-    search: vi.fn((q: string) => ({
-      index: q ? 0 : -1,
-      value: q,
-      matches: q ? [{ start: 0, end: q.length, match: q }] : []
-    })),
-    find: vi.fn(() => ({ index: 0, value: 'Hello', matches: [{ start: 0, end: 5, match: 'Hello' }] })),
-    on: vi.fn((event: string, fn: (payload: unknown) => void) => {
-      let set = listeners.get(event)
-      if (!set) {
-        set = new Set()
-        listeners.set(event, set)
-      }
-      set.add(fn)
-    }),
-    off: vi.fn((event: string, fn: (payload: unknown) => void) => {
-      listeners.get(event)?.delete(fn)
-    }),
-    emit: (event: string, payload?: unknown) => {
-      for (const fn of listeners.get(event) ?? []) fn(payload)
-    }
-  }
-  return instance
-}
 
 afterEach(() => {
   delete process.env.INKIVA_KERNEL
@@ -138,52 +67,6 @@ describe('INKIVA_KERNEL decoupled default-inkivaya switch and diagnostics', () =
     )
     expect(kernelSwitchSource).not.toContain('MuyaHostAdapter')
     expect(kernelSwitchSource).not.toContain('@muyajs/core')
-  })
-})
-
-describe('MuyaHostAdapter implements EditorHostPort and IDocumentSurface', () => {
-  it('delegates lifecycle, surface, snapshot, events, and cold tab handoff without changing Muya semantics', () => {
-    const container = makeFakeContainer()
-    const fakeMuya = makeFakeMuya()
-    const adapter: EditorHostPort = new MuyaHostAdapter({
-      createInstance: () => fakeMuya
-    })
-
-    adapter.mount(container, '# Hello\n', { readOnly: false })
-    expect(container.getAttribute(EDITOR_ROOT_ATTR)).toBe('true')
-    expect(container.getAttribute(EDITOR_KERNEL_ATTR)).toBe('muya')
-    expect(container.getAttribute('data-composing')).toBe('false')
-
-    expect(adapter.surface.revealBlock(2, { viewportOffset: 8 })).toBe(true)
-    expect(adapter.surface.getBlockOffset(2)).toBe(128)
-    expect(adapter.surface.isWindowed()).toBe(true)
-    adapter.surface.prepareForNavigation()
-    expect(fakeMuya.editor.scrollPage.prepareForNavigation).toHaveBeenCalledTimes(1)
-
-    const onChange = vi.fn()
-    const disposeChange = adapter.on('content-change', onChange)
-    fakeMuya.emit('json-change', {})
-    expect(onChange).toHaveBeenCalledTimes(1)
-    disposeChange()
-    fakeMuya.emit('json-change', {})
-    expect(onChange).toHaveBeenCalledTimes(1)
-
-    const snap = adapter.captureSnapshot()
-    const chunks = [...snap.toUtf8Chunks()]
-    expect(Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8')).toBe('# Hello\n')
-    expect(snap.toMarkdownString()).toBe('# Hello\n')
-    snap.release()
-
-    const coldHandle = adapter.detachTab('tab-1')
-    expect(coldHandle.kernel).toBe('muya')
-    expect(coldHandle.tabId).toBe('tab-1')
-    adapter.setContent('# Changed\n')
-    adapter.attachTab('tab-1', coldHandle)
-    expect(adapter.captureSnapshot().toMarkdownString()).toBe('# Hello\n')
-
-    coldHandle.dispose()
-    adapter.destroy()
-    expect(fakeMuya.destroy).toHaveBeenCalledTimes(1)
   })
 })
 

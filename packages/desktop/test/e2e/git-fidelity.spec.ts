@@ -15,10 +15,7 @@ import {
 } from './helpers'
 import { isInkivayaActive, KERNEL_SELECTORS } from './kernelSelectors'
 
-const CORPUS_DIR = path.resolve(
-  __dirname,
-  '../../../muya/test/spec/fixtures/git-fidelity-corpus'
-)
+const CORPUS_DIR = path.resolve(__dirname, 'fixtures/git-fidelity-corpus')
 
 const isDirty = (page: Page): Promise<boolean> =>
   page.evaluate(() => !!document.querySelector('.editor-tabs li.unsaved'))

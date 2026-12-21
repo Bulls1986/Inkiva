@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -7,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../../../../..')
 const desktopRenderer = resolve(repoRoot, 'packages/desktop/src/renderer/src')
-const muyaFontsDir = resolve(repoRoot, 'packages/muya/src/assets/styles/fonts')
 const desktopFontsDir = resolve(desktopRenderer, 'assets/fonts')
 const editorBaseCssPath = resolve(desktopRenderer, 'assets/styles/editorBase.css')
 const desktopIndexCssPath = resolve(desktopRenderer, 'assets/styles/index.css')
@@ -26,17 +24,13 @@ const OPEN_SANS_FILES = [
   'open-sans-v27-latin-ext_latin-regular.woff'
 ] as const
 
-const sha256 = (filePath: string): string =>
-  createHash('sha256').update(readFileSync(filePath)).digest('hex')
-
-describe('M4-Wave 11B: desktop self-hosted Open Sans fonts & editor base CSS (zero deletions)', () => {
-  it('copies all 8 Open Sans .woff fonts into packages/desktop matching packages/muya byte-for-byte without removing originals', () => {
+describe('M4-Wave 11B: desktop self-hosted Open Sans fonts & editor base CSS', () => {
+  it('retains all 8 self-hosted Open Sans .woff fonts in packages/desktop after retiring packages/muya', () => {
+    expect(existsSync(resolve(repoRoot, 'packages/muya'))).toBe(false)
     for (const file of OPEN_SANS_FILES) {
-      const src = resolve(muyaFontsDir, file)
       const dst = resolve(desktopFontsDir, file)
-      expect(existsSync(src), `expected original font retained: ${src}`).toBe(true)
       expect(existsSync(dst), `expected desktop self-hosted font: ${dst}`).toBe(true)
-      expect(sha256(dst)).toBe(sha256(src))
+      expect(statSync(dst).size, `expected non-empty font file: ${dst}`).toBeGreaterThan(0)
     }
   })
 

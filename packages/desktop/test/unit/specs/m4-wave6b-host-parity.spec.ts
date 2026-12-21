@@ -266,4 +266,74 @@ describe('M4-Wave 6B: host outline/empty-hint/cursor/quick-insert parity', () =>
     expect(overview?.hidden).toBe(true)
     expect(overview?.style.display).toBe('none')
   })
+
+  it('skips redundant DOM sync and collapse-listener notification when setHeadingCollapseState is unchanged', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(
+      container,
+      '# Section One\n\nBody paragraph.\n\n# Section Two\n\nAnother paragraph.\n',
+      {}
+    )
+
+    const onCollapseChange = vi.fn()
+    adapter.onHeadingCollapseChange(onCollapseChange)
+    const qsaSpy = vi.spyOn(container, 'querySelectorAll')
+
+    // Default state has zero collapsed headings; applying an empty/uncollapsed state must be a no-op.
+    adapter.setHeadingCollapseState([
+      { key: 'section-one', collapsed: false },
+      { key: 'section-two', collapsed: false }
+    ])
+
+    expect(onCollapseChange).not.toHaveBeenCalled()
+    expect(qsaSpy).not.toHaveBeenCalled()
+  })
+
+  it('syncs headings at most once per scroll frame and skips paragraph empty-hint scans on multi-block scroll', async() => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    adapter = new InkivayaHostAdapter()
+    adapter.mount(
+      container,
+      [
+        '# Heading 0',
+        '',
+        'Paragraph 0 body text.',
+        '',
+        '## Heading 1',
+        '',
+        'Paragraph 1 body text.',
+        '',
+        '## Heading 2',
+        '',
+        'Paragraph 2 body text.'
+      ].join('\n'),
+      {}
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const qsaSpy = vi.spyOn(container, 'querySelectorAll')
+    // Simulate a scroll event accompanied by a DOM child mutation (as renderViewport does)
+    const extraP = document.createElement('p')
+    extraP.className = 'mu-paragraph'
+    extraP.setAttribute('data-block-kind', 'paragraph')
+    extraP.textContent = 'Scrolled paragraph.'
+    container.appendChild(extraP)
+    container.scrollTop = 120
+    container.dispatchEvent(new Event('scroll'))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const headingQueries = qsaSpy.mock.calls.filter(([sel]) =>
+      String(sel).includes('data-block-kind="heading"')
+    )
+    const paragraphQueries = qsaSpy.mock.calls.filter(([sel]) =>
+      String(sel).includes('data-block-kind="paragraph"')
+    )
+    expect(headingQueries.length).toBeLessThanOrEqual(1)
+    expect(paragraphQueries.length).toBe(0)
+  })
 })
