@@ -37,8 +37,10 @@ Inkiva is a desktop document editor, not a hosted writing service, knowledge-bas
 
 For authoritative license terms, use the [LICENSE file](https://github.com/Bulls1986/Inkiva/blob/develop/LICENSE). For current platform availability and downloads, use the published [release page](https://github.com/Bulls1986/Inkiva/releases).
 
-## Product comparisons
+## Product comparisons & benchmarks
 
+- [Inkivaya Engine Benchmarks (English)](https://www.inkiva.net/benchmarks/): Measured self-built Inkivaya vs legacy Muya benchmarks across System A (real-device Electron 21/21 PASS) and System B (remote Linux SwiftShader CI 24/24 PASS), plus M4 CommonMark/GFM, 5.24 MB, 30-min soak, and macOS delta v2 notes.
+- [Inkivaya 自研引擎性能基准（简体中文）](https://www.inkiva.net/zh-CN/benchmarks/): 本机真机 21/21 与远端 Linux CI 24/24 实测全表及透明测试口径。
 - [Inkiva vs Typora vs MarkText (English)](https://www.inkiva.net/compare/typora/): A factual comparison of editing experience, price, license, platforms, file model, navigation, recovery, PDF/HTML export and GFM workflows.
 - [Inkiva、Typora 与 MarkText 对比（简体中文）](https://www.inkiva.net/zh-CN/compare/typora/): 中文三方对比与选型说明。
 - [Inkiva vs MarkText (English)](https://www.inkiva.net/compare/marktext/): Focused comparison of GPL-3.0 vs MIT licensing, Windows/macOS workflow depth, and actively maintained MarkText (v0.24.0+) upstream differences.

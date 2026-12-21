@@ -179,6 +179,13 @@ export default function EditorComparisonPage({
             <p className="cmp-crosslink">
               <Link href={pageData.crossLinkHref}>{pageData.crossLinkLabel}</Link>
             </p>
+            <p className="cmp-crosslink" style={{ marginTop: 8 }}>
+              <Link href={isChinese ? '/zh-CN/benchmarks/' : '/benchmarks/'}>
+                {isChinese
+                  ? '查看自研 Inkivaya vs 旧核（Muya）实测性能基准 →'
+                  : 'See measured Inkivaya vs. legacy Muya benchmarks →'}
+              </Link>
+            </p>
           </section>
         </div>
       </div>
@@ -205,6 +212,9 @@ export default function EditorComparisonPage({
             </div>
             <div>
               <strong>{isChinese ? '资源' : 'Resources'}</strong>
+              <Link href={isChinese ? '/zh-CN/benchmarks/' : '/benchmarks/'}>
+                {isChinese ? '性能基准' : 'Benchmarks'}
+              </Link>
               <Link href={isChinese ? '/docs/zh-CN/installation/' : '/docs/installation/'}>
                 {isChinese ? '安装指南' : 'Installation'}
               </Link>

@@ -9,6 +9,7 @@ import { GitHubIcon, MenuIcon } from './Icons'
 export type QuietNavLocale = 'en' | 'zh-CN'
 
 export interface QuietNavLabels {
+  benchmarks?: string
   features: string
   appearances: string
   markdown: string
@@ -20,6 +21,7 @@ export interface QuietNavLabels {
 
 export const QUIET_NAV_LABELS: Record<QuietNavLocale, QuietNavLabels> = {
   en: {
+    benchmarks: 'Benchmarks',
     features: 'Features',
     appearances: 'Appearances',
     markdown: 'Markdown',
@@ -29,6 +31,7 @@ export const QUIET_NAV_LABELS: Record<QuietNavLocale, QuietNavLabels> = {
     github: 'GitHub'
   },
   'zh-CN': {
+    benchmarks: '性能实测',
     features: '功能',
     appearances: '外观',
     markdown: 'Markdown',
@@ -44,8 +47,10 @@ export interface QuietNavBarProps {
   labels?: QuietNavLabels
   sectionBase?: string
   homeHref?: string
+  benchmarksHref?: string
   compareHref?: string
   languageHref?: string
+  activeBenchmarks?: boolean
   activeCompare?: boolean
 }
 
@@ -63,13 +68,16 @@ export default function QuietNavBar({
   labels,
   sectionBase = '',
   homeHref = '#top',
+  benchmarksHref,
   compareHref,
   languageHref,
+  activeBenchmarks = false,
   activeCompare = false
 }: QuietNavBarProps) {
   const [open, setOpen] = useState(false)
   const isChinese = locale === 'zh-CN'
   const copy = labels ?? QUIET_NAV_LABELS[locale]
+  const resolvedBenchmarksHref = benchmarksHref ?? (isChinese ? '/zh-CN/benchmarks/' : '/benchmarks/')
   const resolvedCompareHref = compareHref ?? (isChinese ? '/zh-CN/compare/typora/' : '/compare/typora/')
   const resolvedLangHref = languageHref ?? (isChinese ? '/' : '/zh-CN/')
   const docsHref = isChinese ? '/docs/zh-CN/introduction/' : '/docs/'
@@ -80,6 +88,14 @@ export default function QuietNavBar({
       <div className="quiet-wrap quiet-nav-inner">
         <QuietBrand href={homeHref} />
         <div className={`quiet-nav-links${open ? ' is-open' : ''}`}>
+          <Link
+            href={resolvedBenchmarksHref}
+            className={activeBenchmarks ? 'is-active' : undefined}
+            aria-current={activeBenchmarks ? 'page' : undefined}
+            onClick={closeMenu}
+          >
+            {copy.benchmarks ?? (isChinese ? '性能实测' : 'Benchmarks')}
+          </Link>
           <a href={`${sectionBase}#features`} onClick={closeMenu}>
             {copy.features}
           </a>

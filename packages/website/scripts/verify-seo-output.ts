@@ -6,6 +6,10 @@ import { VERIFIED_AT_DISPLAY, VERIFIED_AT_ISO } from '../src/lib/comparisons'
 import { ALL_PAGES } from '../src/lib/docs-nav'
 import { verifyStaticHtmlAndSitemapTargets } from './seo-static-audit'
 import {
+  BENCHMARKS_DESCRIPTION,
+  BENCHMARKS_TITLE,
+  BENCHMARKS_ZH_DESCRIPTION,
+  BENCHMARKS_ZH_TITLE,
   MARKTEXT_COMPARISON_DESCRIPTION,
   MARKTEXT_COMPARISON_TITLE,
   SITEMAP_URL,
@@ -115,6 +119,19 @@ await verifyRoute('docs/index.html', {
   title: 'Documentation',
   url: absoluteUrl('/docs/')
 })
+await verifyRoute('benchmarks/index.html', {
+  title: BENCHMARKS_TITLE,
+  url: absoluteUrl('/benchmarks/'),
+  description: BENCHMARKS_DESCRIPTION,
+  exactTitle: true
+})
+await verifyRoute('zh-CN/benchmarks/index.html', {
+  title: BENCHMARKS_ZH_TITLE,
+  url: absoluteUrl('/zh-CN/benchmarks/'),
+  description: BENCHMARKS_ZH_DESCRIPTION,
+  lang: 'zh-CN',
+  exactTitle: true
+})
 await verifyRoute('compare/typora/index.html', {
   title: TYPO_COMPARISON_TITLE,
   url: absoluteUrl('/compare/typora/'),
@@ -191,6 +208,8 @@ assert.match(robots, new RegExp(`Sitemap: ${SITEMAP_URL.replace(/[.*+?^${}()|[\]
 
 const llms = await readOutput('llms.txt')
 assert.ok(llms.includes('Inkiva (墨映) is a free, open-source'))
+assert.ok(llms.includes('https://www.inkiva.net/benchmarks/'))
+assert.ok(llms.includes('https://www.inkiva.net/zh-CN/benchmarks/'))
 assert.ok(llms.includes('https://www.inkiva.net/compare/typora/'))
 assert.ok(llms.includes('https://www.inkiva.net/zh-CN/compare/typora/'))
 assert.ok(llms.includes('https://www.inkiva.net/compare/marktext/'))
@@ -210,7 +229,7 @@ for (const url of sitemapUrls) {
 }
 
 const staticAudit = await verifyStaticHtmlAndSitemapTargets(OUT)
-assert.ok(staticAudit.htmlFilesScanned >= ALL_PAGES.length + 7, 'expected all built HTML files to be scanned')
+assert.ok(staticAudit.htmlFilesScanned >= ALL_PAGES.length + 9, 'expected all built HTML files to be scanned')
 assert.equal(staticAudit.sitemapUrlsChecked, sitemapUrls.length)
 
 console.log(

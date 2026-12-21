@@ -21,6 +21,15 @@ export const MARKTEXT_COMPARISON_TITLE =
 export const MARKTEXT_COMPARISON_DESCRIPTION =
   'Built on MarkText (v0.24.0+, MIT): see how Inkiva (GPL-3.0) adds editable split, zero-vault Kanban/Canvas, sidecar review, AES-256-GCM lock & CLI/MCP.'
 
+export const BENCHMARKS_TITLE =
+  'Inkivaya Engine Benchmarks: 21/21 Real-Device & 24/24 CI Gates'
+export const BENCHMARKS_DESCRIPTION =
+  'Measured Inkivaya vs legacy Muya benchmarks: 6.9 ms 8-tab cold switch (37.07×), 0.2 ms p95 CJK typing, 0 untouched-paragraph byte drift & 0.511 MB cold tab RAM.'
+export const BENCHMARKS_ZH_TITLE =
+  'Inkivaya 自研引擎性能基准：真机 21/21 与 CI 24/24 实测'
+export const BENCHMARKS_ZH_DESCRIPTION =
+  'Inkiva 自研 Inkivaya vs 旧核 Muya 同口径实测：8-Tab 冷切 6.9 ms（37.07×）、富中文打字 p95 0.2 ms、未编辑段落 0 处字节漂移、冷 Tab 内存 0.511 MB。'
+
 export const SOCIAL_IMAGE = {
   url: `${SITE_URL}/assets/inkiva-og.png`,
   width: 1200,
