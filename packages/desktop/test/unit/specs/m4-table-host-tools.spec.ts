@@ -695,11 +695,11 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
       for (const frame of pending) frame(16)
     }
 
-    let resizeCb: ResizeObserverCallback | null = null
+    const resizeCallbacks: ResizeObserverCallback[] = []
     const origResizeObserver = globalThis.ResizeObserver
     class MockResizeObserver {
       constructor(cb: ResizeObserverCallback) {
-        resizeCb = cb
+        resizeCallbacks.push(cb)
       }
 
       observe() {}
@@ -749,17 +749,18 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
 
       // Container resize schedules overflow sync on next rAF and restores full fit.
       mockScrollWidth = 360
-      expect(resizeCb).not.toBeNull()
-      const triggerResize = resizeCb
-      triggerResize?.([], {} as ResizeObserver)
-      triggerResize?.([], {} as ResizeObserver)
+      const triggerResize = resizeCallbacks[resizeCallbacks.length - 1]
+      expect(triggerResize).toBeTypeOf('function')
+      if (!triggerResize) throw new Error('ResizeObserver callback was not registered')
+      triggerResize([], {} as ResizeObserver)
+      triggerResize([], {} as ResizeObserver)
       expect(rafSpy).toHaveBeenCalledTimes(2)
       expect(tableEl.getAttribute('data-table-fit')).toBeNull()
       flushRaf()
       expect(tableEl.getAttribute('data-table-fit')).toBe('full')
 
       // Disposing cancels any pending rAF.
-      triggerResize?.([], {} as ResizeObserver)
+      triggerResize([], {} as ResizeObserver)
       expect(rafQueue.size).toBe(1)
       handle.dispose()
       expect(cancelRafSpy).toHaveBeenCalledTimes(1)
