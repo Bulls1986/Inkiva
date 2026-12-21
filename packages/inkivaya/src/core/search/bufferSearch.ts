@@ -444,6 +444,28 @@ function searchRegexImmediate(
   return hits
 }
 
+function lowerBoundHitByte(hits: readonly SearchHit[], targetByte: number): number {
+  let lo = 0
+  let hi = hits.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (hits[mid].byteStart < targetByte) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+function upperBoundHitByte(hits: readonly SearchHit[], targetByte: number): number {
+  let lo = 0
+  let hi = hits.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (hits[mid].byteStart <= targetByte) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 export class ContiguousBufferSearch implements BufferSearchEngine {
   searchImmediate(snapshot: ImmutableDocumentSnapshot, opts: BufferSearchOptions): SearchHit[] {
     const hits = opts.regexp
@@ -451,11 +473,18 @@ export class ContiguousBufferSearch implements BufferSearchEngine {
       : stepSearchState(createSearchState(snapshot, opts), Infinity)
     if (opts.priorityByteRange && hits.length > 1) {
       const [pStart, pEnd] = opts.priorityByteRange
-      hits.sort((a, b) => {
-        const aIn = a.byteStart >= pStart && a.byteStart <= pEnd ? 0 : 1
-        const bIn = b.byteStart >= pStart && b.byteStart <= pEnd ? 0 : 1
-        return aIn !== bIn ? aIn - bIn : a.byteStart - b.byteStart
-      })
+      if (pStart <= pEnd) {
+        const lo = lowerBoundHitByte(hits, pStart)
+        const hi = upperBoundHitByte(hits, pEnd)
+        if (lo > 0 && lo < hi) {
+          const reordered = new Array<SearchHit>(hits.length)
+          let outIdx = 0
+          for (let i = lo; i < hi; i++) reordered[outIdx++] = hits[i]
+          for (let i = 0; i < lo; i++) reordered[outIdx++] = hits[i]
+          for (let i = hi; i < hits.length; i++) reordered[outIdx++] = hits[i]
+          return reordered
+        }
+      }
     }
     return hits
   }

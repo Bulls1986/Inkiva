@@ -6089,7 +6089,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this._activeSearchHits,
         tab.activeSearchHitIndex,
         this._mountedViewsCache,
-        resolveSpan
+        resolveSpan,
+        { prioritySegmentEnd: 0 }
       )
     } else {
       this._highlightLayer.clear('inkivaya-search-match')

@@ -1548,20 +1548,34 @@ interface InlineNode {
   children?: InlineNode[]
 }
 
+interface InlineListNode {
+  node: InlineNode
+  prev: InlineListNode | null
+  next: InlineListNode | null
+}
+
+interface InlineList {
+  head: InlineListNode | null
+  tail: InlineListNode | null
+}
+
 interface DelimEntry {
   ch: number
   numdelims: number
   origdelims: number
-  node: InlineNode
+  seq: number
+  listNode: InlineListNode
   canOpen: boolean
   canClose: boolean
   active: boolean
+  prev: DelimEntry | null
+  next: DelimEntry | null
 }
 
 interface BracketEntry {
-  node: InlineNode
+  listNode: InlineListNode
   prev: BracketEntry | null
-  prevDelimIdx: number
+  prevDelim: DelimEntry | null
   pos: number
   image: boolean
   active: boolean
@@ -1573,12 +1587,88 @@ class InlineParser {
   private readonly gfm: boolean
   private text = ''
   private pos = 0
-  private delims: DelimEntry[] = []
+  private delimHead: DelimEntry | null = null
+  private delimTail: DelimEntry | null = null
+  private nextDelimSeq = 0
   private bracket: BracketEntry | null = null
 
   constructor(linkRefs: LinkRefRegistry, gfm: boolean) {
     this.linkRefs = linkRefs
     this.gfm = gfm
+  }
+
+  private pushNode(list: InlineList, node: InlineNode): InlineListNode {
+    const entry: InlineListNode = { node, prev: list.tail, next: null }
+    if (list.tail) list.tail.next = entry
+    else list.head = entry
+    list.tail = entry
+    return entry
+  }
+
+  private unlinkListNode(list: InlineList, entry: InlineListNode): void {
+    const p = entry.prev
+    const n = entry.next
+    if (p) p.next = n
+    else list.head = n
+    if (n) n.prev = p
+    else list.tail = p
+    entry.prev = null
+    entry.next = null
+  }
+
+  private pushDelim(
+    ch: number,
+    numdelims: number,
+    listNode: InlineListNode,
+    canOpen: boolean,
+    canClose: boolean
+  ): void {
+    const entry: DelimEntry = {
+      ch,
+      numdelims,
+      origdelims: numdelims,
+      seq: this.nextDelimSeq++,
+      listNode,
+      canOpen,
+      canClose,
+      active: true,
+      prev: this.delimTail,
+      next: null
+    }
+    if (this.delimTail) this.delimTail.next = entry
+    else this.delimHead = entry
+    this.delimTail = entry
+  }
+
+  private unlinkDelim(entry: DelimEntry): void {
+    const p = entry.prev
+    const n = entry.next
+    if (p) p.next = n
+    else this.delimHead = n
+    if (n) n.prev = p
+    else this.delimTail = p
+    entry.prev = null
+    entry.next = null
+  }
+
+  private truncateDelimsAfter(bottom: DelimEntry | null): void {
+    if (bottom) {
+      bottom.next = null
+      this.delimTail = bottom
+    } else {
+      this.delimHead = null
+      this.delimTail = null
+    }
+  }
+
+  private flattenList(list: InlineList): InlineNode[] {
+    const out: InlineNode[] = []
+    let cur = list.head
+    while (cur) {
+      out.push(cur.node)
+      cur = cur.next
+    }
+    return out
   }
 
   parse(input: string): InlineNode[] {
@@ -1594,21 +1684,24 @@ class InlineParser {
     }
     this.text = s.slice(start, end)
     this.pos = 0
-    this.delims = []
+    this.delimHead = null
+    this.delimTail = null
+    this.nextDelimSeq = 0
     this.bracket = null
 
-    const out: InlineNode[] = []
+    const list: InlineList = { head: null, tail: null }
     while (this.pos < this.text.length) {
-      this.parseNext(out)
+      this.parseNext(list)
     }
-    this.processEmphasis(0, out)
+    this.processEmphasis(null, list)
+    const out = this.flattenList(list)
     if (this.gfm) {
       this.applyGfmAutolinks(out)
     }
     return out
   }
 
-  private parseNext(out: InlineNode[]): void {
+  private parseNext(out: InlineList): void {
     const t = this.text
     const p = this.pos
     const c = t.charCodeAt(p)
@@ -1617,14 +1710,14 @@ class InlineParser {
       this.pos++
       // Remove trailing spaces before newline
       let hard = false
-      const last = out.length > 0 ? out[out.length - 1] : null
+      const last = out.tail ? out.tail.node : null
       if (last && last.type === 'text' && last.literal) {
         let end = last.literal.length
         while (end > 0 && last.literal.charCodeAt(end - 1) === 0x20) end--
         if (last.literal.length - end >= 2) hard = true
         last.literal = last.literal.slice(0, end)
       }
-      out.push({ type: hard ? 'linebreak' : 'softbreak' })
+      this.pushNode(out, { type: hard ? 'linebreak' : 'softbreak' })
       // Skip leading spaces/tabs on next line
       while (this.pos < t.length && (t.charCodeAt(this.pos) === 0x20 || t.charCodeAt(this.pos) === 0x09)) {
         this.pos++
@@ -1637,7 +1730,7 @@ class InlineParser {
         const next = t.charCodeAt(p + 1)
         if (next === 0x0a) {
           this.pos += 2
-          out.push({ type: 'linebreak' })
+          this.pushNode(out, { type: 'linebreak' })
           while (this.pos < t.length && (t.charCodeAt(this.pos) === 0x20 || t.charCodeAt(this.pos) === 0x09)) {
             this.pos++
           }
@@ -1672,7 +1765,7 @@ class InlineParser {
             ) {
               content = content.slice(1, -1)
             }
-            out.push({ type: 'code', literal: content })
+            this.pushNode(out, { type: 'code', literal: content })
             this.pos = q + closeTicks
             return
           }
@@ -1692,16 +1785,14 @@ class InlineParser {
       const flags = this.computeFlankingFlags(p, run, c)
       const lit = t.slice(p, p + run)
       const node: InlineNode = { type: 'text', literal: lit }
-      out.push(node)
-      this.delims.push({
-        ch: c,
-        numdelims: run,
-        origdelims: run,
-        node,
-        canOpen: (flags & DELIM_CAN_OPEN) !== 0,
-        canClose: (flags & DELIM_CAN_CLOSE) !== 0,
-        active: true
-      })
+      const listNode = this.pushNode(out, node)
+      this.pushDelim(
+        c,
+        run,
+        listNode,
+        (flags & DELIM_CAN_OPEN) !== 0,
+        (flags & DELIM_CAN_CLOSE) !== 0
+      )
       this.pos = p + run
       return
     }
@@ -1710,11 +1801,11 @@ class InlineParser {
       const isImage = c === 0x21
       const lit = isImage ? '![' : '['
       const node: InlineNode = { type: 'text', literal: lit }
-      out.push(node)
+      const listNode = this.pushNode(out, node)
       this.bracket = {
-        node,
+        listNode,
         prev: this.bracket,
-        prevDelimIdx: this.delims.length,
+        prevDelim: this.delimTail,
         pos: p,
         image: isImage,
         active: true,
@@ -1745,13 +1836,13 @@ class InlineParser {
     if (c === 0x3c) {
       const auto = this.tryParseAutolink(p)
       if (auto) {
-        out.push(auto.node)
+        this.pushNode(out, auto.node)
         this.pos = auto.nextPos
         return
       }
       const rawHtml = this.tryParseRawHtmlInline(p)
       if (rawHtml) {
-        out.push({ type: 'html_inline', literal: rawHtml.raw })
+        this.pushNode(out, { type: 'html_inline', literal: rawHtml.raw })
         this.pos = rawHtml.nextPos
         return
       }
@@ -1785,29 +1876,19 @@ class InlineParser {
     this.pos = q
   }
 
-  private appendText(out: InlineNode[], s: string): void {
-    const last = out.length > 0 ? out[out.length - 1] : null
-    if (last && last.type === 'text' && !this.isDelimNode(last) && !this.isBracketNode(last)) {
+  private appendText(out: InlineList, s: string): void {
+    const lastEntry = out.tail
+    const last = lastEntry ? lastEntry.node : null
+    if (
+      last &&
+      last.type === 'text' &&
+      this.delimTail?.listNode !== lastEntry &&
+      this.bracket?.listNode !== lastEntry
+    ) {
       last.literal = (last.literal ?? '') + s
     } else {
-      out.push({ type: 'text', literal: s })
+      this.pushNode(out, { type: 'text', literal: s })
     }
-  }
-
-  private isDelimNode(n: InlineNode): boolean {
-    for (let i = this.delims.length - 1; i >= 0; i--) {
-      if (this.delims[i].node === n) return true
-    }
-    return false
-  }
-
-  private isBracketNode(n: InlineNode): boolean {
-    let b = this.bracket
-    while (b) {
-      if (b.node === n) return true
-      b = b.prev
-    }
-    return false
   }
 
   private computeFlankingFlags(start: number, runLen: number, ch: number): number {
@@ -1832,7 +1913,7 @@ class InlineParser {
     return (canOpen ? DELIM_CAN_OPEN : 0) | (canClose ? DELIM_CAN_CLOSE : 0)
   }
 
-  private handleCloseBracket(out: InlineNode[]): void {
+  private handleCloseBracket(out: InlineList): void {
     const opener = this.bracket
     if (!opener) {
       this.appendText(out, ']')
@@ -1932,16 +2013,15 @@ class InlineParser {
       return
     }
 
-    const openIdx = out.indexOf(opener.node)
-    if (openIdx === -1) {
-      this.bracket = opener.prev
-      this.appendText(out, ']')
-      return
-    }
+    const openerNode = opener.listNode
+    const innerHead = openerNode.next
+    openerNode.next = null
+    const innerList: InlineList = { head: innerHead, tail: innerHead ? out.tail : null }
+    if (innerHead) innerHead.prev = null
+    out.tail = openerNode
 
-    const inner = out.splice(openIdx + 1)
-    this.processEmphasis(opener.prevDelimIdx, inner)
-    this.delims.length = opener.prevDelimIdx
+    this.processEmphasis(opener.prevDelim, innerList)
+    const inner = this.flattenList(innerList)
 
     const linkNode: InlineNode = {
       type: opener.image ? 'image' : 'link',
@@ -1949,7 +2029,7 @@ class InlineParser {
       title,
       children: inner
     }
-    out[openIdx] = linkNode
+    openerNode.node = linkNode
     this.pos = endPos
 
     // CommonMark: links cannot contain links
@@ -1963,28 +2043,27 @@ class InlineParser {
     this.bracket = opener.prev
   }
 
-  private processEmphasis(stackBottom: number, nodes: InlineNode[]): void {
+  private processEmphasis(stackBottom: DelimEntry | null, list: InlineList): void {
     const openersBottom = new Map<string, number>()
-    let closerIdx = stackBottom
+    const stackBottomSeq = stackBottom ? stackBottom.seq : -1
+    let closer: DelimEntry | null = stackBottom ? stackBottom.next : this.delimHead
 
-    while (closerIdx < this.delims.length) {
-      const closer = this.delims[closerIdx]
+    while (closer) {
       if (!closer.canClose || closer.numdelims === 0) {
-        closerIdx++
+        closer = closer.next
         continue
       }
       if (this.gfm && closer.ch === 0x7e && closer.origdelims > 2) {
-        closerIdx++
+        closer = closer.next
         continue
       }
 
       const key = `${closer.ch}:${closer.origdelims % 3}:${closer.canOpen ? 1 : 0}`
-      const bottom = openersBottom.get(key) ?? stackBottom - 1
+      const bottomSeq = openersBottom.get(key) ?? stackBottomSeq
 
-      let openerIdx = closerIdx - 1
+      let opener: DelimEntry | null = closer.prev
       let found = false
-      while (openerIdx > bottom && openerIdx >= stackBottom) {
-        const opener = this.delims[openerIdx]
+      while (opener && opener !== stackBottom && opener.seq > bottomSeq) {
         if (opener.ch === closer.ch && opener.canOpen && opener.numdelims > 0) {
           if (closer.ch === 0x7e) {
             if (opener.origdelims === closer.origdelims && opener.origdelims <= 2) {
@@ -2002,23 +2081,18 @@ class InlineParser {
             }
           }
         }
-        openerIdx--
+        opener = opener.prev
       }
 
-      if (!found) {
-        openersBottom.set(key, closerIdx - 1)
+      if (!found || !opener) {
+        openersBottom.set(key, closer.prev ? closer.prev.seq : stackBottomSeq)
         if (!closer.canOpen) closer.active = false
-        closerIdx++
+        closer = closer.next
         continue
       }
 
-      const opener = this.delims[openerIdx]
-      const oPos = nodes.indexOf(opener.node)
-      const cPos = nodes.indexOf(closer.node)
-      if (oPos === -1 || cPos === -1 || cPos <= oPos) {
-        closerIdx++
-        continue
-      }
+      const oList = opener.listNode
+      const cList = closer.listNode
 
       let useDelims: number
       let nodeType: 'emph' | 'strong' | 'del'
@@ -2033,31 +2107,38 @@ class InlineParser {
 
       opener.numdelims -= useDelims
       closer.numdelims -= useDelims
-      opener.node.literal = (opener.node.literal ?? '').slice(0, opener.numdelims)
-      closer.node.literal = (closer.node.literal ?? '').slice(useDelims)
+      oList.node.literal = (oList.node.literal ?? '').slice(0, opener.numdelims)
+      cList.node.literal = (cList.node.literal ?? '').slice(useDelims)
 
-      const wrappedChildren = nodes.slice(oPos + 1, cPos)
-      const wrapper: InlineNode = { type: nodeType, children: wrappedChildren }
-      nodes.splice(oPos + 1, cPos - oPos - 1, wrapper)
+      const wrappedChildren: InlineNode[] = []
+      let cur = oList.next
+      while (cur && cur !== cList) {
+        wrappedChildren.push(cur.node)
+        cur = cur.next
+      }
+      const wrapperNode: InlineNode = { type: nodeType, children: wrappedChildren }
+      const wrapperEntry: InlineListNode = { node: wrapperNode, prev: oList, next: cList }
+      oList.next = wrapperEntry
+      cList.prev = wrapperEntry
 
-      // Remove intermediate delimiters between opener and closer
-      this.delims.splice(openerIdx + 1, closerIdx - openerIdx - 1)
-      closerIdx = openerIdx + 1
+      // Remove intermediate delimiters strictly between opener and closer
+      opener.next = closer
+      closer.prev = opener
+
+      const nextCloserAfterRemoval = closer.next
 
       if (opener.numdelims === 0) {
-        const idxNow = nodes.indexOf(opener.node)
-        if (idxNow >= 0) nodes.splice(idxNow, 1)
-        this.delims.splice(openerIdx, 1)
-        closerIdx--
+        this.unlinkListNode(list, oList)
+        this.unlinkDelim(opener)
       }
       if (closer.numdelims === 0) {
-        const idxNow = nodes.indexOf(closer.node)
-        if (idxNow >= 0) nodes.splice(idxNow, 1)
-        this.delims.splice(closerIdx, 1)
+        this.unlinkListNode(list, cList)
+        this.unlinkDelim(closer)
+        closer = nextCloserAfterRemoval
       }
     }
 
-    this.delims.length = stackBottom
+    this.truncateDelimsAfter(stackBottom)
   }
 
   private tryParseAutolink(pos: number): { node: InlineNode; nextPos: number } | null {
