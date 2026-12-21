@@ -1,6 +1,6 @@
 import type { PieceBTree } from '../buffer/pieceTree'
 import { sharedTextDecoder } from '../buffer/utf8'
-import { BlockFlag, BlockKind, type BlockIndexTree } from './blockTree'
+import { BlockFlag, BlockKind, unpackBlockFlags, type BlockIndexTree } from './blockTree'
 
 export interface ActiveOutlineHeading {
   readonly blockIndex: number
@@ -58,16 +58,18 @@ export function isSetextUnderlineCompanion(
   blockIndex: number
 ): boolean {
   if (blockIndex <= 0 || blockIndex >= index.count) return false
-  const blk = index.getBlock(blockIndex)
-  if (blk.kind !== BlockKind.Heading || (blk.flags & BlockFlag.SetextHeading) === 0) {
+  if (index.getBlockKind(blockIndex) !== BlockKind.Heading) return false
+  if ((unpackBlockFlags(index.getBlockRawFlags(blockIndex)) & BlockFlag.SetextHeading) === 0) {
     return false
   }
-  const prev = index.getBlock(blockIndex - 1)
-  if (prev.kind !== BlockKind.Heading || (prev.flags & BlockFlag.SetextHeading) === 0) {
+  if (index.getBlockKind(blockIndex - 1) !== BlockKind.Heading) return false
+  if ((unpackBlockFlags(index.getBlockRawFlags(blockIndex - 1)) & BlockFlag.SetextHeading) === 0) {
     return false
   }
-  if (prev.level !== blk.level) return false
-  const raw = sharedTextDecoder.decode(tree.readSlice(blk.byteStart, blk.byteEnd))
+  if (index.getBlockLevel(blockIndex - 1) !== index.getBlockLevel(blockIndex)) return false
+  const raw = sharedTextDecoder.decode(
+    tree.readSlice(index.getBlockByteStart(blockIndex), index.getBlockByteEnd(blockIndex))
+  )
   return isSetextUnderlineText(raw)
 }
 
@@ -79,11 +81,11 @@ export function extractHeadingTitle(raw: string, flags: BlockFlag): string {
 }
 
 /**
- * Incremental heading index backed by `BlockIndexTree` + Fenwick heights.
+ * Incremental heading index backed by `BlockIndexTree` B-Tree prefix sums.
  * - Maintains headings sorted by `blockIndex` so `findActiveHeadingAtY(scrollTop)`
  *   runs in strict `O(log H)` binary search without scanning every block.
- * - Single-block edits patch only the affected heading slot (`O(log H)` lookup),
- *   skipping full-document rescans and returning `false` when the outline is unchanged.
+ * - Range and single-block edits patch only affected heading slots using `headingCount`
+ *   subtree pruning, shifting tail `blockIndex` values in place without full rebuilds.
  */
 export class OutlineIndex {
   private _entries: InternalOutlineEntry[] = []
@@ -147,38 +149,39 @@ export class OutlineIndex {
     blockIndex: number
   ): InternalOutlineEntry | null {
     if (blockIndex < 0 || blockIndex >= index.count) return null
-    const blk = index.getBlock(blockIndex)
-    if (blk.kind !== BlockKind.Heading) return null
+    if (index.getBlockKind(blockIndex) !== BlockKind.Heading) return null
     if (isSetextUnderlineCompanion(index, tree, blockIndex)) return null
-    const raw = sharedTextDecoder.decode(tree.readSlice(blk.byteStart, blk.byteEnd))
-    const content = extractHeadingTitle(raw, blk.flags)
+    const flags = unpackBlockFlags(index.getBlockRawFlags(blockIndex))
+    const raw = sharedTextDecoder.decode(
+      tree.readSlice(index.getBlockByteStart(blockIndex), index.getBlockByteEnd(blockIndex))
+    )
+    const content = extractHeadingTitle(raw, flags)
     return {
       blockIndex,
-      blockId: blk.id,
+      blockId: index.getBlockId(blockIndex),
       content,
-      lvl: blk.level,
+      lvl: index.getBlockLevel(blockIndex),
       slug: slugifyHeading(content)
     }
   }
 
   rebuild(index: BlockIndexTree, tree: PieceBTree, docVersion: number): boolean {
     const next: InternalOutlineEntry[] = []
-    const total = index.count
-    for (let i = 0; i < total; i++) {
-      const blk = index.getBlock(i)
-      if (blk.kind === BlockKind.Heading) {
-        if (isSetextUnderlineCompanion(index, tree, i)) continue
-        const raw = sharedTextDecoder.decode(tree.readSlice(blk.byteStart, blk.byteEnd))
-        const content = extractHeadingTitle(raw, blk.flags)
-        next.push({
-          blockIndex: i,
-          blockId: blk.id,
-          content,
-          lvl: blk.level,
-          slug: slugifyHeading(content)
-        })
-      }
-    }
+    index.forEachHeadingInRange(0, index.count, (i) => {
+      if (isSetextUnderlineCompanion(index, tree, i)) return
+      const flags = unpackBlockFlags(index.getBlockRawFlags(i))
+      const raw = sharedTextDecoder.decode(
+        tree.readSlice(index.getBlockByteStart(i), index.getBlockByteEnd(i))
+      )
+      const content = extractHeadingTitle(raw, flags)
+      next.push({
+        blockIndex: i,
+        blockId: index.getBlockId(i),
+        content,
+        lvl: index.getBlockLevel(i),
+        slug: slugifyHeading(content)
+      })
+    })
 
     let changed = next.length !== this._entries.length
     if (!changed) {
@@ -246,6 +249,113 @@ export class OutlineIndex {
   }
 
   /**
+   * Incrementally patch headings after replacing `[startBlock, startBlock + deletedCount)`
+   * with `insertedCount` blocks. Only rescans the edited range (plus adjacent Setext
+   * companion blocks) via B-Tree `headingCount` pruning and shifts tail indices in place.
+   */
+  patchRange(
+    index: BlockIndexTree,
+    tree: PieceBTree,
+    startBlock: number,
+    deletedCount: number,
+    insertedCount: number,
+    docVersion: number
+  ): boolean {
+    const del = Math.max(0, deletedCount)
+    const ins = Math.max(0, insertedCount)
+    if (!this._synced || this._blockCount - del + ins !== index.count) {
+      return this.rebuild(index, tree, docVersion)
+    }
+    if (startBlock < 0 || startBlock > this._blockCount) {
+      return this.rebuild(index, tree, docVersion)
+    }
+
+    const delta = ins - del
+    const oldEnd = startBlock + del
+    const newEnd = startBlock + ins
+
+    let winStart = startBlock
+    if (
+      winStart > 0 &&
+      index.getBlockKind(winStart - 1) === BlockKind.Heading &&
+      (unpackBlockFlags(index.getBlockRawFlags(winStart - 1)) & BlockFlag.SetextHeading) !== 0
+    ) {
+      winStart -= 1
+    }
+
+    let winOldEnd = oldEnd
+    let winNewEnd = newEnd
+    if (
+      winNewEnd < index.count &&
+      index.getBlockKind(winNewEnd) === BlockKind.Heading &&
+      (unpackBlockFlags(index.getBlockRawFlags(winNewEnd)) & BlockFlag.SetextHeading) !== 0
+    ) {
+      winOldEnd += 1
+      winNewEnd += 1
+    }
+
+    const removeStart = this.lowerBoundByBlockIndex(winStart)
+    const removeEnd = this.lowerBoundByBlockIndex(winOldEnd)
+    const oldCount = removeEnd - removeStart
+
+    const nextSlice: InternalOutlineEntry[] = []
+    index.forEachHeadingInRange(winStart, winNewEnd, (bi) => {
+      if (isSetextUnderlineCompanion(index, tree, bi)) return
+      const flags = unpackBlockFlags(index.getBlockRawFlags(bi))
+      const raw = sharedTextDecoder.decode(
+        tree.readSlice(index.getBlockByteStart(bi), index.getBlockByteEnd(bi))
+      )
+      const content = extractHeadingTitle(raw, flags)
+      nextSlice.push({
+        blockIndex: bi,
+        blockId: index.getBlockId(bi),
+        content,
+        lvl: index.getBlockLevel(bi),
+        slug: slugifyHeading(content)
+      })
+    })
+
+    let changed = delta !== 0 && removeEnd < this._entries.length
+    if (!changed) {
+      changed = nextSlice.length !== oldCount
+    }
+    if (!changed) {
+      for (let i = 0; i < nextSlice.length; i++) {
+        const a = nextSlice[i]
+        const b = this._entries[removeStart + i]
+        if (
+          a.blockIndex !== b.blockIndex ||
+          a.lvl !== b.lvl ||
+          a.slug !== b.slug ||
+          a.content !== b.content ||
+          a.blockId !== b.blockId
+        ) {
+          changed = true
+          break
+        }
+      }
+    }
+
+    if (delta !== 0) {
+      for (let i = removeEnd; i < this._entries.length; i++) {
+        this._entries[i].blockIndex += delta
+      }
+    }
+
+    if (oldCount > 0 || nextSlice.length > 0) {
+      this._entries.splice(removeStart, oldCount, ...nextSlice)
+    }
+
+    this._docVersion = docVersion
+    this._blockCount = index.count
+    this._scannedBytes = index.scannedBytes
+    if (changed) {
+      this._revision += 1
+    }
+    return changed
+  }
+
+  /**
    * Incrementally update a single block in the sorted heading list.
    * Returns `true` iff the observable outline snapshot changed.
    */
@@ -264,8 +374,10 @@ export class OutlineIndex {
 
     let changed = this.patchBlockSlot(index, tree, blockIndex)
     if (blockIndex + 1 < index.count) {
-      const nextBlk = index.getBlock(blockIndex + 1)
-      if (nextBlk.kind === BlockKind.Heading && (nextBlk.flags & BlockFlag.SetextHeading) !== 0) {
+      if (
+        index.getBlockKind(blockIndex + 1) === BlockKind.Heading &&
+        (unpackBlockFlags(index.getBlockRawFlags(blockIndex + 1)) & BlockFlag.SetextHeading) !== 0
+      ) {
         if (this.patchBlockSlot(index, tree, blockIndex + 1)) {
           changed = true
         }

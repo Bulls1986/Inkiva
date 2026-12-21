@@ -6,7 +6,8 @@ import {
   BlockKind,
   CalloutType,
   type RawBlockRecord,
-  packBlockFlags
+  packBlockFlags,
+  unpackBlockFlags
 } from '../index/blockTree'
 import type { FootnoteRegistry, LinkRefRegistry } from './registries'
 
@@ -38,6 +39,8 @@ export interface RescanStats {
   readonly rescannedBlocks: number
   readonly convergedEarly: boolean
   readonly byteDelta: number
+  readonly deletedCount: number
+  readonly insertedCount: number
 }
 
 interface ScannerState {
@@ -716,8 +719,6 @@ export class LazyBlockScanner {
   private readonly _index: BlockIndexTree
   private readonly _linkRefs: LinkRefRegistry | null
   private readonly _footnotes: FootnoteRegistry | null
-  private _entryStates = new Uint32Array(128)
-  private _stateCount = 0
   private _cursorByte = 0
   private _cursorUtf16 = 0
   private _state: ScannerState = {
@@ -763,18 +764,6 @@ export class LazyBlockScanner {
     }
   }
 
-  private ensureStateCapacity(required: number): void {
-    if (required <= this._entryStates.length) return
-    const next = new Uint32Array(Math.max(this._entryStates.length * 2, required))
-    next.set(this._entryStates.subarray(0, this._stateCount), 0)
-    this._entryStates = next
-  }
-
-  private pushEntryState(packed: number): void {
-    this.ensureStateCapacity(this._stateCount + 1)
-    this._entryStates[this._stateCount++] = packed
-  }
-
   scanInitialSync(tree: PieceBTree, maxBytes = DEFAULT_INITIAL_SCAN_BYTES): ScanProgress {
     return this.scanRange(tree, maxBytes, Infinity)
   }
@@ -798,7 +787,6 @@ export class LazyBlockScanner {
     if (this._index.count === 0) {
       this._cursorByte = 0
       this._cursorUtf16 = 0
-      this._stateCount = 0
       this._state = {
         inFence: false,
         fenceChar: 0,
@@ -817,16 +805,17 @@ export class LazyBlockScanner {
         startBlock: 0,
         rescannedBlocks: this._index.count,
         convergedEarly: false,
-        byteDelta
+        byteDelta,
+        deletedCount: 0,
+        insertedCount: this._index.count
       }
     }
 
     const oldCount = this._index.count
     const rawStartIdx = this._index.findBlockAtByte(patch.byteOffset)
     const startIdx = Math.max(0, rawStartIdx)
-    const startBlock = this._index.getBlock(startIdx)
-    const startByte = startBlock.byteStart
-    const startUtf16 = startBlock.utf16Start
+    const startByte = this._index.getBlockByteStart(startIdx)
+    const startUtf16 = this._index.getBlockUtf16Start(startIdx)
 
     const localState: ScannerState = {
       inFence: false,
@@ -840,8 +829,8 @@ export class LazyBlockScanner {
       prevKind: BlockKind.Blank,
       atDocStart: startIdx === 0
     }
-    if (startIdx < this._stateCount) {
-      unpackState(this._entryStates[startIdx], localState)
+    if (startIdx < oldCount) {
+      unpackState(this._index.getEntryState(startIdx), localState)
     }
 
     const oldEditEnd = patch.byteOffset + oldLen
@@ -850,7 +839,6 @@ export class LazyBlockScanner {
     // Collect old block end boundaries in NEW document coordinates lazily by advancing oldIdx
     let oldIdx = startIdx
     const replacements: RawBlockRecord[] = []
-    const newEntryStates: number[] = []
     let convergedEarly = false
 
     let lineBuf = new Uint8Array(256)
@@ -898,9 +886,9 @@ export class LazyBlockScanner {
         byteEnd: totalEndByte,
         utf16Start: lineStartUtf16,
         utf16End: blockUtf16End,
-        height: estimateHeight(info.kind, info.level, lineByteLen)
+        height: estimateHeight(info.kind, info.level, lineByteLen),
+        entryState: entryPacked
       })
-      newEntryStates.push(entryPacked)
 
       if (info.footnoteId && this._footnotes) {
         this._footnotes.define({
@@ -925,8 +913,7 @@ export class LazyBlockScanner {
       // Advance oldIdx past any old blocks whose NEW shifted end <= totalEndByte
       if (totalEndByte >= newEditEnd) {
         while (oldIdx < oldCount) {
-          const ob = this._index.getBlock(oldIdx)
-          const oldEnd = ob.byteEnd
+          const oldEnd = this._index.getBlockByteEnd(oldIdx)
           if (oldEnd < oldEditEnd) {
             oldIdx++
             continue
@@ -937,13 +924,14 @@ export class LazyBlockScanner {
             continue
           }
           if (shiftedOldEnd === totalEndByte) {
-            lastConsumedOldEndUtf16 = ob.utf16End
+            lastConsumedOldEndUtf16 = this._index.getBlockUtf16End(oldIdx)
             oldIdx++
             const nextStatePacked = packState(localState)
-            if (oldIdx < oldCount && oldIdx < this._stateCount && statesConverged(nextStatePacked, this._entryStates[oldIdx])) {
-              const nextOld = this._index.getBlock(oldIdx)
+            if (oldIdx < oldCount && statesConverged(nextStatePacked, this._index.getEntryState(oldIdx))) {
+              const nextKind = this._index.getBlockKind(oldIdx)
+              const nextFlags = unpackBlockFlags(this._index.getBlockRawFlags(oldIdx))
               const nextIsSetext =
-                nextOld.kind === BlockKind.Heading && (nextOld.flags & BlockFlag.SetextHeading) !== 0
+                nextKind === BlockKind.Heading && (nextFlags & BlockFlag.SetextHeading) !== 0
               if (!nextIsSetext) {
                 convergedEarly = true
                 return true
@@ -984,34 +972,12 @@ export class LazyBlockScanner {
     const tailUtf16Delta = convergedEarly ? lineStartUtf16 - lastConsumedOldEndUtf16 : 0
     const tailByteDelta = convergedEarly ? byteDelta : 0
 
-    // Replace blocks & sync entry state table
+    // Replace blocks (entryStates live directly inside BlockIndexTree leaves)
     this._index.replaceRange(startIdx, deleteCount, replacements, tailByteDelta, tailUtf16Delta)
-    const nextStateCount = this._stateCount - deleteCount + newEntryStates.length
     if (convergedEarly) {
-      if (deleteCount === newEntryStates.length) {
-        for (let i = 0; i < newEntryStates.length; i++) {
-          this._entryStates[startIdx + i] = newEntryStates[i]
-        }
-      } else {
-        this.ensureStateCapacity(nextStateCount)
-        const tailFrom = startIdx + deleteCount
-        const tailDest = startIdx + newEntryStates.length
-        if (tailFrom < this._stateCount) {
-          this._entryStates.copyWithin(tailDest, tailFrom, this._stateCount)
-        }
-        for (let i = 0; i < newEntryStates.length; i++) {
-          this._entryStates[startIdx + i] = newEntryStates[i]
-        }
-      }
-      this._stateCount = nextStateCount
       this._cursorByte += byteDelta
       this._cursorUtf16 += tailUtf16Delta
     } else {
-      this.ensureStateCapacity(startIdx + newEntryStates.length)
-      for (let i = 0; i < newEntryStates.length; i++) {
-        this._entryStates[startIdx + i] = newEntryStates[i]
-      }
-      this._stateCount = startIdx + newEntryStates.length
       this._cursorByte = lineStartByte
       this._cursorUtf16 = lineStartUtf16
       this._state = localState
@@ -1022,7 +988,9 @@ export class LazyBlockScanner {
       startBlock: startIdx,
       rescannedBlocks: replacements.length,
       convergedEarly,
-      byteDelta
+      byteDelta,
+      deletedCount: deleteCount,
+      insertedCount: replacements.length
     }
   }
 
@@ -1060,7 +1028,7 @@ export class LazyBlockScanner {
       srcBuf: Uint8Array = lineBuf,
       srcLen: number = lineLen
     ): void => {
-      this.pushEntryState(packState(this._state))
+      const entryPacked = packState(this._state)
 
       let trimmedEnd = srcLen
       if (trimmedEnd > 0 && srcBuf[trimmedEnd - 1] === 0x0d) trimmedEnd--
@@ -1090,7 +1058,8 @@ export class LazyBlockScanner {
         lineStartUtf16,
         blockUtf16End,
         estimateHeight(info.kind, info.level, lineByteLen),
-        info.rawFlags
+        info.rawFlags,
+        entryPacked
       )
 
       if (info.footnoteId && this._footnotes) {
