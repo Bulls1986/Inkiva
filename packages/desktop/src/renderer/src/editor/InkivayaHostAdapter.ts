@@ -2197,8 +2197,31 @@ export class InkivayaHostAdapter implements EditorHostPort {
         }
       }
     } finally {
-      this.headingMutationObserver?.takeRecords()
+      const pendingRecords = this.headingMutationObserver?.takeRecords()
+      if (pendingRecords?.length) {
+        this.clearStaleCollapsedMarkersFromRecords(pendingRecords)
+      }
       this.isSyncingHeadingDom = false
+    }
+  }
+
+  private clearStaleCollapsedMarkersFromRecords(records: readonly MutationRecord[]): void {
+    if (this.hadCollapsedHiddenDom || this.collapsedHeadingSlugs.size > 0) return
+    for (let i = 0; i < records.length; i += 1) {
+      const added = records[i].addedNodes
+      for (let j = 0; j < added.length; j += 1) {
+        const node = added[j]
+        if (node.nodeType === 1) {
+          const el = node as HTMLElement
+          if (el.getAttribute(COLLAPSED_HIDDEN_ATTR) === 'true') {
+            el.hidden = false
+            el.removeAttribute(COLLAPSED_HIDDEN_ATTR)
+            if (el.style?.display === 'none' && el.getAttribute('data-block-kind') !== 'blank') {
+              el.style.display = ''
+            }
+          }
+        }
+      }
     }
   }
 
@@ -2210,8 +2233,10 @@ export class InkivayaHostAdapter implements EditorHostPort {
       return
     }
     this.headingMutationObserver?.disconnect()
-    const observer = new MutationObserver(() => {
-      if (this.isSyncingHeadingDom || this.headingSyncQueued || !this.editor) return
+    const observer = new MutationObserver((records) => {
+      if (this.isSyncingHeadingDom || !this.editor) return
+      this.clearStaleCollapsedMarkersFromRecords(records)
+      if (this.headingSyncQueued) return
       this.headingSyncQueued = true
       queueMicrotask(() => {
         this.headingSyncQueued = false

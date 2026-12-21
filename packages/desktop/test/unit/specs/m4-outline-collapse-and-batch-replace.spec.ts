@@ -220,4 +220,49 @@ describe('M4-Wave 2B: TOC navigation, Inkivaya outline/collapse & macOS batch-re
       ;(window as unknown as Record<string, unknown>).fileUtils = origFileUtils
     }
   })
+
+  it('clears stale collapse markers when a collapsed pooled block element is re-inserted after expand', async() => {
+    const doc = [
+      '# Top',
+      '',
+      '## Section 1',
+      '',
+      'Paragraph A.',
+      '',
+      'Paragraph B.',
+      '',
+      '## Target Bottom',
+      '',
+      ...Array.from({ length: 12 }, (_, i) => `Target paragraph ${i + 1}.\n`)
+    ].join('\n')
+
+    const adapter = new InkivayaHostAdapter()
+    adapter.mount(container, doc, { viewportHeight: 720 })
+
+    const toc = adapter.getTOC()
+    const target = toc.find((item) => item.content === 'Target Bottom')
+    expect(target).toBeTruthy()
+
+    // Collapse target section so its mounted paragraphs get hidden + marked.
+    adapter.setHeadingCollapsed(target!.slug, true)
+    const markedHidden = container.querySelector('[data-inkiva-collapsed-hidden="true"]') as HTMLElement | null
+    expect(markedHidden).not.toBeNull()
+
+    // Simulate viewport eviction while collapsed (element sits detached in pool carrying marker).
+    markedHidden!.remove()
+
+    // Expand target section while the evicted element is not in the DOM.
+    adapter.setHeadingCollapsed(target!.slug, false)
+
+    // Re-insert the recycled element back into the container (as viewport pool reuse does).
+    markedHidden!.setAttribute('data-block-index', '3')
+    container.appendChild(markedHidden!)
+    await Promise.resolve()
+
+    expect(markedHidden!.hidden).toBe(false)
+    expect(markedHidden!.getAttribute('data-inkiva-collapsed-hidden')).toBeNull()
+    expect(markedHidden!.style.display).toBe('')
+
+    adapter.destroy()
+  })
 })
