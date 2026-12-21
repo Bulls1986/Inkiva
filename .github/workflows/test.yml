@@ -50,6 +50,9 @@ jobs:
       - name: Run Inkivaya Unit Tests
         run: pnpm run test:inkivaya
 
+      - name: Run Inkivaya L0 Kernel Perf Gate
+        run: pnpm test:perf:kernel
+
       - name: Build CLI and MCP Packages
         run: pnpm run build:cli-mcp
 
