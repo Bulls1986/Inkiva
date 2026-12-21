@@ -830,6 +830,8 @@ export function attachInkivayaImageTools(
 
   const refresh = (): void => {
     if (disposed) return
+    lazyImageObserver?.disconnect()
+    lazyImageObserver = null
     clearSelection()
     scanAndDecorate(true)
   }

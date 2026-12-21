@@ -525,6 +525,10 @@
 </template>
 
 <script setup lang="ts">
+import 'katex/dist/katex.min.css'
+import '@/assets/styles/blockSyntax.css'
+import '@/assets/styles/inlineSyntax.css'
+import '@/assets/styles/prismjs/light.theme.css'
 import { ref, shallowRef, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, markRaw, toRaw, defineAsyncComponent, type Component } from 'vue'
 import log from 'electron-log'
 import { wordCount as muyaWordCount } from '@/util/wordCount'

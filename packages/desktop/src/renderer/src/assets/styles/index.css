@@ -1,8 +1,4 @@
-@import 'katex/dist/katex.min.css';
-@import './blockSyntax.css';
 @import './editorBase.css';
-@import './inlineSyntax.css';
-@import './prismjs/light.theme.css';
 @import './inkivayaSurface.css';
 
 /* Common CSS used by all three application appearances. */
@@ -35,6 +31,17 @@
   --editorColor30: var(--markdown-text-muted, var(--text-tertiary, #7b8794));
   --editorColor10: var(--border-subtle, #E7E9ED);
   --editorColor04: var(--surface-chrome, #F7F8FA);
+  --editor-color-60: var(--editorColor60);
+  --editor-color-40: var(--editorColor40);
+  --editor-color-20: var(--border-default, #DADDE3);
+  --interaction-surface: var(--surface-elevated, var(--float-bg-color, #fff));
+  --interaction-surface-hover: var(--surface-hover, var(--float-hover-color, #f0f2f5));
+  --interaction-border: var(--border-subtle, var(--float-border-color, #e7e9ed));
+  --interaction-radius: var(--radius-md, 6px);
+  --interaction-shadow: var(--elevation-floating, var(--float-shadow, 0 8px 28px rgb(15 23 42 / 14%)));
+  --interaction-focus-ring: var(--focus-ring, 0 0 0 2px rgb(11 99 229 / 22%));
+  --interaction-selection: var(--color-accent-soft, var(--markdown-selection, rgb(11 99 229 / 8%)));
+  --interaction-danger: var(--color-danger, var(--delete-color, #d64545));
   --editorBgColor: var(--surface-editor, #FFFFFF);
   --deleteColor: var(--color-danger, #d64545);
   --iconColor: var(--icon-secondary, #7b8794);
@@ -157,9 +164,13 @@ body {
   margin: 0;
   padding: 0;
   font-family: var(--font-family-ui);
-  font-size: var(--font-size-ui);
+  /* Preserve origin/develop's effective root typography (previously applied by
+     packages/muya/src/assets/styles/index.css loading after desktop index.css)
+     so inherited font controls and visual baselines remain unchanged. */
+  font-size: 16px;
   font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-ui);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
   background: transparent !important;
   caret-color: var(--editorColor);
 }

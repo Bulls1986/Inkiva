@@ -110,8 +110,11 @@
   --selection-color: var(--selectionColor);
   --editor-color: var(--editorColor);
   --editor-color-80: var(--editorColor80);
+  --editor-color-60: var(--editorColor60);
   --editor-color-50: var(--editorColor50);
+  --editor-color-40: var(--editorColor40);
   --editor-color-30: var(--editorColor30);
+  --editor-color-20: var(--border-default, #363A42);
   --editor-color-10: var(--editorColor10);
   --editor-color-04: var(--editorColor04);
   --editor-bg-color: var(--editorBgColor);
