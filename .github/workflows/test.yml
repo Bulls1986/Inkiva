@@ -41,6 +41,15 @@ jobs:
       - name: Run Kernel Unit Tests
         run: pnpm run test:kernel
 
+      - name: Run Inkivaya Boundary Tests
+        run: pnpm run test:arch:inkivaya
+
+      - name: Typecheck Inkivaya
+        run: pnpm exec tsc -p packages/inkivaya/tsconfig.json --noEmit
+
+      - name: Run Inkivaya Unit Tests
+        run: pnpm run test:inkivaya
+
       - name: Build CLI and MCP Packages
         run: pnpm run build:cli-mcp
 
