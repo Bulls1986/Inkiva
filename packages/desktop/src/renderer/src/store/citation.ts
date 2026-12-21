@@ -47,7 +47,7 @@ export const useCitationStore = defineStore('citation', () => {
         'onCommand:citation.*'
       ],
       idleDisposeMs: 300_000,
-      isBusy: () => loading.value,
+      isBusy: () => loading.value || (enabled.value && snapshot.value.entries.length > 0),
       load: async() => {
         const mod = await import('@shared/plugins/bibtex/citationPlugin')
         return mod.createBibtexCitationPlugin({
@@ -135,13 +135,17 @@ export const useCitationStore = defineStore('citation', () => {
   const search = (query: string, limit = 20): CitationEntry[] => {
     if (!enabled.value) return []
     const service = getService()
-    return service ? service.search(query, limit) : []
+    if (!service) return []
+    pluginHost.touch(BIBTEX_PLUGIN_ID)
+    return service.search(query, limit)
   }
 
   const getByKey = (key: string): CitationEntry | null => {
     if (!enabled.value) return null
     const service = getService()
-    return service ? service.getEntryByKey(key) : null
+    if (!service) return null
+    pluginHost.touch(BIBTEX_PLUGIN_ID)
+    return service.getEntryByKey(key)
   }
 
   // Register lazily so startup keeps active === 0 and load() === 0

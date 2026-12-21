@@ -333,6 +333,75 @@ describe('BL-066 LanguageTool plugin', () => {
     expect(ltStore.diagnostics).toEqual([])
   })
 
+  it('protects active diagnostics from idle disposal so decorations stay intact until cleared or disabled', async() => {
+    vi.useFakeTimers()
+    const checkText = vi.fn(async(req: { endpoint: string; language: string; text: string }) => {
+      const offset = req.text.indexOf('teh')
+      return {
+        ok: true,
+        latencyMs: 5,
+        matches: offset >= 0
+          ? [{
+            message: 'Possible typo',
+            offset,
+            length: 3,
+            replacements: [{ value: 'the' }],
+            rule: {
+              id: 'EN_TYPO_IDLE',
+              issueType: 'grammar',
+              category: { id: 'GRAMMAR', name: 'Grammar' }
+            }
+          }]
+          : []
+      }
+    })
+
+    Object.defineProperty(window, 'languagetool', {
+      configurable: true,
+      value: {
+        checkText,
+        testConnection: vi.fn().mockResolvedValue({ ok: true, latencyMs: 5 })
+      }
+    })
+
+    const { pluginHost } = await import('@/services/pluginHost/pluginHost')
+    const editorStore = useEditorStore()
+    const prefs = usePreferencesStore()
+    const ltStore = useLanguagetoolStore()
+
+    editorStore.currentFile = {
+      id: 'tab-lt-idle-1',
+      filename: 'idle-check.md',
+      pathname: '/tmp/idle-check.md',
+      markdown: 'Keep teh wavy underline.'
+    } as never
+
+    try {
+      prefs.SET_USER_PREFERENCE({ languagetoolPluginEnabled: true })
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(ltStore.status).toBe('ready')
+      expect(ltStore.diagnostics).toHaveLength(1)
+      expect(ltStore.decorationPort.getDecorations('/tmp/idle-check.md')).toHaveLength(1)
+      expect(pluginHost.getState('builtin.languagetool')).toBe('active')
+
+      // Advancing past idleDisposeMs (300_000ms) must NOT dispose while active diagnostics exist
+      const disposedWithDiagnostics = pluginHost.sweepIdle(Date.now() + 600_000)
+      expect(disposedWithDiagnostics).not.toContain('builtin.languagetool')
+      expect(pluginHost.getState('builtin.languagetool')).toBe('active')
+      expect(ltStore.decorationPort.getDecorations('/tmp/idle-check.md')).toHaveLength(1)
+
+      // Once diagnostics are cleared, idle disposal proceeds normally
+      ltStore.diagnostics = []
+      const disposedWhenIdle = pluginHost.sweepIdle(Date.now() + 600_000)
+      expect(disposedWhenIdle).toContain('builtin.languagetool')
+      expect(pluginHost.getState('builtin.languagetool')).toBe('idle')
+    } finally {
+      prefs.SET_USER_PREFERENCE({ languagetoolPluginEnabled: false })
+      await vi.advanceTimersByTimeAsync(50)
+    }
+  })
+
   it('supports request cancellation via AbortController and preserves structuredClone IPC safety', async() => {
     const controller = new AbortController()
     controller.abort()

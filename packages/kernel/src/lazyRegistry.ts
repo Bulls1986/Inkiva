@@ -81,7 +81,7 @@ export class LazyPluginRegistry {
       lastUsedAt: this.now()
     }
     this.entries.set(descriptor.id, e)
-    if (descriptor.idleDisposeMs !== undefined && descriptor.idleDisposeMs >= 0) this.ensureTimer()
+    if (descriptor.idleDisposeMs !== undefined && descriptor.idleDisposeMs > 0) this.ensureTimer()
     return () => {
       if (this.entries.get(descriptor.id) !== e) return
       e.handle?.dispose()
@@ -144,7 +144,7 @@ export class LazyPluginRegistry {
     const out: string[] = []
     for (const [id, e] of this.entries) {
       const ttl = e.d.idleDisposeMs
-      if (e.state !== 'active' || ttl === undefined || ttl < 0 || cur - e.lastUsedAt < ttl || e.d.isBusy?.()) continue
+      if (e.state !== 'active' || ttl === undefined || ttl <= 0 || cur - e.lastUsedAt < ttl || e.d.isBusy?.()) continue
       e.handle?.dispose()
       e.handle = null
       e.state = 'idle'

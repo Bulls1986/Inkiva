@@ -135,7 +135,7 @@ export const useLanguagetoolStore = defineStore('languagetool', () => {
       id: LANGUAGETOOL_LAZY_PLUGIN_ID,
       activationEvents: ['onCommand:languagetool.*', 'onView:languagetool-panel'],
       idleDisposeMs: 300_000,
-      isBusy: () => status.value === 'checking',
+      isBusy: () => status.value === 'checking' || (enabled.value && diagnostics.value.length > 0),
       config: () => ({
         decorationPort,
         initialIgnoredRules: ignoredRules.value

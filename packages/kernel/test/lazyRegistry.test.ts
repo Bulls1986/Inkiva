@@ -220,3 +220,36 @@ test('LazyPluginRegistry sweeps idle plugins respecting isBusy and touch(), and 
   registry.dispose()
   ctx.dispose()
 })
+
+test('LazyPluginRegistry treats idleDisposeMs <= 0 as resident and never auto-disposes', async() => {
+  let nowMs = 1_000
+  const ctx = new Context()
+  const registry = new LazyPluginRegistry(ctx, { now: () => nowMs })
+
+  registry.register({
+    id: 'resident-zero',
+    activationEvents: ['onCommand:resident.zero'],
+    idleDisposeMs: 0,
+    load: async() => () => {}
+  })
+  registry.register({
+    id: 'resident-neg',
+    activationEvents: ['onCommand:resident.neg'],
+    idleDisposeMs: -500,
+    load: async() => () => {}
+  })
+
+  await registry.activate('resident-zero')
+  await registry.activate('resident-neg')
+  assert.equal(registry.getState('resident-zero'), 'active')
+  assert.equal(registry.getState('resident-neg'), 'active')
+
+  nowMs += 999_999
+  assert.deepEqual(registry.sweepIdle(), [])
+  assert.equal(registry.getState('resident-zero'), 'active')
+  assert.equal(registry.getState('resident-neg'), 'active')
+  assert.equal(registry.getStats().totalIdleDisposals, 0)
+
+  registry.dispose()
+  ctx.dispose()
+})
