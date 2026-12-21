@@ -21,6 +21,7 @@ import {
   evaluateFastOffscreenImage,
   selectFastOffscreenImage
 } from '../../../../perf/soak/fast-media'
+import { countUnchangedByteDrift } from '../../../../perf/soak/fast-byte-drift'
 import {
   FAST_GATE_DURATION_MS,
   FAST_GATE_MODE,
@@ -1025,6 +1026,7 @@ const collectDocumentSamples = async(
         await recordSample(page, 'document.50k.editable', 'ms', durations.editableMs, 'document-open', sampleIdentity)
       }
 
+      const originalDocumentMarkdown = fs.readFileSync(filePath, 'utf8')
       const inputDuration = await measureInput(page, index)
       if (step.phase === 'measure') {
         await recordSample(page, 'core.input.latency', 'ms', inputDuration, 'editor')
@@ -1032,13 +1034,23 @@ const collectDocumentSamples = async(
 
       const saveToken = 'fast-gate-input-' + String(index)
       const saveDuration = await measureManualSave(page)
+      let savedDocumentMarkdown = ''
       await expect
-        .poll(() => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''), {
+        .poll(() => {
+          savedDocumentMarkdown = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''
+          return savedDocumentMarkdown
+        }, {
           timeout: 60_000
         })
         .toContain(saveToken)
       if (step.phase === 'measure') {
         await recordSample(page, 'save.50k', 'ms', saveDuration, 'save')
+        const byteDriftCount = countUnchangedByteDrift(
+          originalDocumentMarkdown,
+          savedDocumentMarkdown,
+          saveToken
+        )
+        await recordSample(page, 'save.unchangedByteDrift', 'count', byteDriftCount, 'save')
       }
 
       await showSidebarPanel(runningApp, page, 'search')
@@ -1264,6 +1276,21 @@ const collectMemorySamples = async(
       evaluationOptions: {
         shortWindowSize: FAST_MEMORY_WINDOW_SIZE,
         longWindowSize: FAST_MEMORY_WINDOW_SIZE
+      },
+      onTabDetached: async(measuredIndex) => {
+        if (measuredIndex + 1 < FAST_MEMORY_WINDOW_SIZE) return
+        const coldTabBytes = await page.evaluate(() => {
+          const raw = document
+            .querySelector('.editor-component')
+            ?.getAttribute('data-inkiva-cold-tab-bytes')
+          if (raw === null || raw === undefined || raw.trim() === '') return null
+          const parsed = Number(raw)
+          return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : null
+        })
+        if (coldTabBytes === null) {
+          throw new Error('data-inkiva-cold-tab-bytes attribute is unavailable for memory.coldTabBytes')
+        }
+        await recordSample(page, 'memory.coldTabBytes', 'bytes', coldTabBytes, 'memory')
       },
       recordSample: (metric, unit, value) => recordSample(page, metric, unit, value, 'memory')
     })

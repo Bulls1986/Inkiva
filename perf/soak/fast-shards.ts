@@ -19,6 +19,7 @@ export const FAST_GATE_SHARD_METRICS: Record<FastGateShard, readonly string[]> =
     'document.50k.editable',
     'core.input.latency',
     'save.50k',
+    'save.unchangedByteDrift',
     'search.folder.firstBatch',
     'document.50k.scrollFps',
     'stability.crash',
@@ -37,6 +38,7 @@ export const FAST_GATE_SHARD_METRICS: Record<FastGateShard, readonly string[]> =
   memory: [
     'memory.heapGrowth50',
     'memory.heapLinearGrowth',
+    'memory.coldTabBytes',
     'stability.crash',
     'stability.rendererCrash',
     'stability.oom',

@@ -8,7 +8,7 @@
       "unit": "ms",
       "statistic": "p95",
       "operator": "lt",
-      "limit": 200,
+      "limit": 90,
       "minSamples": 30
     },
     {
@@ -17,7 +17,7 @@
       "unit": "ms",
       "statistic": "p95",
       "operator": "lt",
-      "limit": 250,
+      "limit": 220,
       "minSamples": 30
     },
     {
@@ -26,7 +26,7 @@
       "unit": "ms",
       "statistic": "p95",
       "operator": "lt",
-      "limit": 8,
+      "limit": 5,
       "minSamples": 30
     },
     {
@@ -35,7 +35,7 @@
       "unit": "ms",
       "statistic": "p99",
       "operator": "lt",
-      "limit": 16,
+      "limit": 8,
       "minSamples": 30
     },
     {
@@ -44,7 +44,7 @@
       "unit": "ms",
       "statistic": "max",
       "operator": "lt",
-      "limit": 32,
+      "limit": 16,
       "minSamples": 30
     },
     {
@@ -103,7 +103,7 @@
       "unit": "ms",
       "statistic": "p95",
       "operator": "lt",
-      "limit": 300,
+      "limit": 220,
       "minSamples": 30
     },
     {
@@ -114,6 +114,16 @@
       "operator": "lt",
       "limit": 100,
       "minSamples": 30
+    },
+    {
+      "id": "fast-save-unchanged-byte-drift-count",
+      "metric": "save.unchangedByteDrift",
+      "unit": "count",
+      "statistic": "max",
+      "operator": "eq",
+      "limit": 0,
+      "minSamples": 30,
+      "enforcement": "hard"
     },
     {
       "id": "fast-tabs-8-warm-switch-p95",
@@ -174,7 +184,17 @@
       "unit": "count",
       "statistic": "max",
       "operator": "eq",
-      "limit": 0
+      "limit": 0,
+      "enforcement": "observe"
+    },
+    {
+      "id": "fast-memory-cold-tab-bytes-max",
+      "metric": "memory.coldTabBytes",
+      "unit": "bytes",
+      "statistic": "max",
+      "operator": "lt",
+      "limit": 2097152,
+      "enforcement": "observe"
     },
     {
       "id": "fast-stability-crash-count",

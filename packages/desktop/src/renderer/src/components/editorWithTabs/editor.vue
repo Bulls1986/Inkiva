@@ -2022,11 +2022,22 @@ const getInkivayaCollapseHost = (): InkivayaCollapseHostLike | null => {
   return editorHostPort.value as unknown as InkivayaCollapseHostLike
 }
 const inkivayaColdTabs = new Map<string, ColdTabHandle>()
+const syncColdTabBytesAttr = (): void => {
+  if (!rendererPerformance.enabled) return
+  const root = editorRef.value
+  if (!root) return
+  let totalBytes = 0
+  for (const handle of inkivayaColdTabs.values()) {
+    totalBytes += Math.max(0, handle.estimatedBytes)
+  }
+  root.setAttribute('data-inkiva-cold-tab-bytes', String(Math.round(totalBytes)))
+}
 const disposeAllInkivayaColdTabs = (): void => {
   for (const handle of inkivayaColdTabs.values()) {
     handle.dispose()
   }
   inkivayaColdTabs.clear()
+  syncColdTabBytesAttr()
   activeInkivayaTabId = null
 }
 const applyInkivayaTypographyVars = (el: HTMLElement | null): void => {
@@ -2039,12 +2050,15 @@ const applyInkivayaTypographyVars = (el: HTMLElement | null): void => {
 watch(tabs, (nextTabs) => {
   if (inkivayaColdTabs.size === 0) return
   const aliveIds = new Set(nextTabs.map((tab) => tab.id))
+  let changed = false
   for (const [tabId, handle] of inkivayaColdTabs.entries()) {
     if (!aliveIds.has(tabId)) {
       inkivayaColdTabs.delete(tabId)
       handle.dispose()
+      changed = true
     }
   }
+  if (changed) syncColdTabBytesAttr()
 })
 function disposeEditorInstances (): void {
   liveTabBridgeMountSeq += 1
@@ -6124,6 +6138,7 @@ const handleFileChange = (payload: unknown) => {
         const prevHandle = inkivayaColdTabs.get(activeInkivayaTabId)
         prevHandle?.dispose()
         inkivayaColdTabs.set(activeInkivayaTabId, host.detachTab(activeInkivayaTabId))
+        syncColdTabBytesAttr()
       }
       // Capture target tab's saved collapse state and switch activeInkivayaTabId
       // BEFORE attachTab so collapse events emitted during attach cannot erase
@@ -6142,6 +6157,7 @@ const handleFileChange = (payload: unknown) => {
       try {
         if (usedSavedHandle && savedHandle) {
           inkivayaColdTabs.delete(id)
+          syncColdTabBytesAttr()
           recordEditorSetContent('blocks')
           measureEditorActivationPhase('set-content-blocks', () =>
             host.attachTab(id, savedHandle)
@@ -6150,6 +6166,7 @@ const handleFileChange = (payload: unknown) => {
           if (savedHandle) {
             inkivayaColdTabs.delete(id)
             savedHandle.dispose()
+            syncColdTabBytesAttr()
           }
           const nextMd = typeof newMarkdown === 'string' ? newMarkdown : ''
           resetSyntheticHistory(id, nextMd)

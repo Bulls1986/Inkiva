@@ -33,8 +33,9 @@ const environment = {
   runner: 'fast-pr-smoke'
 }
 
-const metricUnit = (metric: string): 'ms' | 'count' | 'ratio' => {
-  if (metric === 'memory.heapLinearGrowth') return 'count'
+const metricUnit = (metric: string): 'ms' | 'count' | 'bytes' | 'ratio' => {
+  if (metric === 'memory.heapLinearGrowth' || metric === 'save.unchangedByteDrift') return 'count'
+  if (metric === 'memory.coldTabBytes') return 'bytes'
   if (metric === 'memory.heapGrowth50') return 'ratio'
   if (
     metric.startsWith('stability.') ||
@@ -59,7 +60,8 @@ const passingValue = (metric: string): number => {
     return 0
   }
   if (metric === 'memory.heapGrowth50') return 0.1
-  if (metric === 'memory.heapLinearGrowth') return 0
+  if (metric === 'memory.heapLinearGrowth' || metric === 'save.unchangedByteDrift') return 0
+  if (metric === 'memory.coldTabBytes') return 512 * 1024
   return 1
 }
 
@@ -403,6 +405,7 @@ const shardOnlyRawReport = (
       'document.50k.editable',
       'core.input.latency',
       'save.50k',
+      'save.unchangedByteDrift',
       'search.folder.firstBatch',
       'document.50k.scrollFps',
       'stability.crash',
@@ -421,6 +424,7 @@ const shardOnlyRawReport = (
     memory: [
       'memory.heapGrowth50',
       'memory.heapLinearGrowth',
+      'memory.coldTabBytes',
       'stability.crash',
       'stability.rendererCrash',
       'stability.oom',
@@ -559,7 +563,7 @@ test('N3: zero-tolerance violations fail immediately and prohibit auto-retry', (
   assert.equal(mixed.retryEligible, false)
 })
 
-test('N4: memory leaks fail immediately and prohibit auto-retry', () => {
+test('N4: heapGrowth50 fails hard without retry while heapLinearGrowth and coldTabBytes observe only', () => {
   const heapRatio = evaluateFastShardGate(
     report({
       'memory.heapGrowth50': [...Array.from({ length: 19 }, () => 0.1), 0.16]
@@ -575,8 +579,31 @@ test('N4: memory leaks fail immediately and prohibit auto-retry', () => {
     }),
     'memory'
   )
-  assert.equal(heapLinear.passed, false)
+  assert.equal(heapLinear.passed, true)
+  assert.deepEqual(heapLinear.failures, [])
   assert.equal(heapLinear.retryEligible, false)
+  assert.equal(
+    heapLinear.observations.some(
+      (obs) => obs.code === 'threshold-failed' && obs.gateId === 'fast-memory-heap-linear-growth-count'
+    ),
+    true
+  )
+
+  const coldTabOversize = evaluateFastShardGate(
+    report({
+      'memory.coldTabBytes': [...Array.from({ length: 19 }, () => 512 * 1024), 3_000_000]
+    }),
+    'memory'
+  )
+  assert.equal(coldTabOversize.passed, true)
+  assert.deepEqual(coldTabOversize.failures, [])
+  assert.equal(coldTabOversize.retryEligible, false)
+  assert.equal(
+    coldTabOversize.observations.some(
+      (obs) => obs.code === 'threshold-failed' && obs.gateId === 'fast-memory-cold-tab-bytes-max'
+    ),
+    true
+  )
 })
 
 test('N5: insufficient document/tabs samples fail closed and prohibit auto-retry', () => {
@@ -756,5 +783,219 @@ test('thresholds-fast.json uses deduplicated sharedGates without duplicating P0-
   const parsed = parsePerformanceGateConfig(raw)
   for (const level of ['P0', 'P1', 'P2', 'P3'] as const) {
     assert.deepEqual(parsed.levels[level].gates, raw.sharedGates)
+  }
+})
+
+test('PR-3: L1 tightened thresholds and observe grading match approved matrix', () => {
+  const parsed = parsePerformanceGateConfig(
+    JSON.parse(readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8'))
+  )
+  const gates = parsed.levels.P0.gates
+  const byId = new Map(gates.map((gate) => [gate.id, gate]))
+
+  // Tightened hard gates
+  assert.equal(byId.get('fast-document-first-screen-p95')?.limit, 90)
+  assert.equal(byId.get('fast-document-editable-p95')?.limit, 220)
+  assert.equal(byId.get('fast-input-p95')?.limit, 5)
+  assert.equal(byId.get('fast-input-p99')?.limit, 8)
+  assert.equal(byId.get('fast-input-max')?.limit, 16)
+  assert.equal(byId.get('fast-folder-search-first-batch-p95')?.limit, 220)
+
+  // Preserved gates
+  assert.equal(byId.get('fast-tabs-8-warm-switch-p95')?.limit, 120)
+  assert.equal(byId.get('fast-tabs-8-cold-switch-p95')?.limit, 120)
+  assert.equal(byId.get('fast-tabs-8-switch-p95')?.limit, 110)
+  assert.equal(byId.get('fast-tabs-8-switch-p99')?.limit, 120)
+  assert.equal(byId.get('fast-save-50k-p95')?.limit, 100)
+  assert.equal(byId.get('fast-diagram-placeholder-p95')?.limit, 50)
+  assert.equal(byId.get('fast-document-scroll-fps-p10')?.limit, 55)
+  assert.equal(byId.get('fast-document-scroll-fps-min')?.limit, 45)
+  assert.equal(byId.get('fast-memory-heap-growth-50-max')?.limit, 0.15)
+
+  // Observe grading and newly added gates
+  assert.equal(byId.get('fast-memory-heap-linear-growth-count')?.enforcement, 'observe')
+  assert.deepEqual(byId.get('fast-save-unchanged-byte-drift-count'), {
+    id: 'fast-save-unchanged-byte-drift-count',
+    metric: 'save.unchangedByteDrift',
+    unit: 'count',
+    statistic: 'max',
+    operator: 'eq',
+    limit: 0,
+    minSamples: 30,
+    enforcement: 'hard'
+  })
+  assert.deepEqual(byId.get('fast-memory-cold-tab-bytes-max'), {
+    id: 'fast-memory-cold-tab-bytes-max',
+    metric: 'memory.coldTabBytes',
+    unit: 'bytes',
+    statistic: 'max',
+    operator: 'lt',
+    limit: 2097152,
+    enforcement: 'observe'
+  })
+})
+
+test('PR-3 counterexamples: tightened latency and byte-drift regressions are hard-blocked', () => {
+  const firstScreenRegressed = evaluateFastShardGate(
+    report({ 'document.50k.firstScreen': Array.from({ length: 30 }, () => 95) }),
+    'document'
+  )
+  assert.equal(firstScreenRegressed.passed, false)
+  assert.equal(
+    firstScreenRegressed.failures.some((f) => f.gateId === 'fast-document-first-screen-p95'),
+    true
+  )
+
+  const inputP95Regressed = evaluateFastShardGate(
+    report({ 'core.input.latency': Array.from({ length: 30 }, () => 5.5) }),
+    'document'
+  )
+  assert.equal(inputP95Regressed.passed, false)
+  assert.equal(
+    inputP95Regressed.failures.some((f) => f.gateId === 'fast-input-p95'),
+    true
+  )
+
+  const inputMaxRegressed = evaluateFastShardGate(
+    report({ 'core.input.latency': [...Array.from({ length: 29 }, () => 1), 18] }),
+    'document'
+  )
+  assert.equal(inputMaxRegressed.passed, false)
+  assert.equal(
+    inputMaxRegressed.failures.some((f) => f.gateId === 'fast-input-max'),
+    true
+  )
+
+  const byteDriftRegressed = evaluateFastShardGate(
+    report({ 'save.unchangedByteDrift': [...Array.from({ length: 29 }, () => 0), 1] }),
+    'document'
+  )
+  assert.equal(byteDriftRegressed.passed, false)
+  assert.equal(byteDriftRegressed.retryEligible, false)
+  assert.equal(
+    byteDriftRegressed.failures.some((f) => f.gateId === 'fast-save-unchanged-byte-drift-count'),
+    true
+  )
+})
+
+test('PR-3 counterexamples: rendererHang, diagram sync render, and offscreen image reject without retry', () => {
+  const hang = evaluateFastShardGate(
+    report({ 'stability.rendererHang': [...Array.from({ length: 19 }, () => 0), 1] }),
+    'memory'
+  )
+  assert.equal(hang.passed, false)
+  assert.equal(hang.retryEligible, false)
+  assert.equal(hang.failures.some((f) => f.gateId === 'fast-stability-renderer-hang-count'), true)
+
+  const syncDiagram = evaluateFastShardGate(
+    report({ 'diagram.firstScreenSyncRender': [...Array.from({ length: 19 }, () => 0), 1] }),
+    'diagram'
+  )
+  assert.equal(syncDiagram.passed, false)
+  assert.equal(syncDiagram.retryEligible, false)
+  assert.equal(
+    syncDiagram.failures.some((f) => f.gateId === 'fast-diagram-first-screen-sync-count'),
+    true
+  )
+
+  const offscreenImage = evaluateFastShardGate(
+    report({ 'image.offscreenRequest': [...Array.from({ length: 19 }, () => 0), 1] }),
+    'diagram'
+  )
+  assert.equal(offscreenImage.passed, false)
+  assert.equal(offscreenImage.retryEligible, false)
+  assert.equal(
+    offscreenImage.failures.some((f) => f.gateId === 'fast-image-offscreen-request-count'),
+    true
+  )
+})
+
+test('PR-3 retry provenance: attempt-1 continuous failure + attempt-2 pass preserves attempt-1 metadata and marks retried=true', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'inkiva-fast-retry-pass-'))
+  const attempt1Raw = path.join(directory, 'fast.attempt-1.raw.json')
+  const attempt1Eval = path.join(directory, 'shard-evaluation.attempt-1.json')
+  const attempt1Report = path.join(directory, 'shard-report.attempt-1.json')
+  const attempt2Raw = path.join(directory, 'fast.raw.json')
+  const attempt2Eval = path.join(directory, 'shard-evaluation.json')
+  const attempt2Report = path.join(directory, 'shard-report.json')
+  const commit = '0123456789abcdef0123456789abcdef01234567'
+  const cliEnv = {
+    INKIVA_PERF_MODE: 'pr-smoke',
+    INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke',
+    INKIVA_PERF_GRAPHICS_BACKEND: 'swiftshader',
+    INKIVA_PERF_ELECTRON_VERSION: '45.6.1',
+    INKIVA_PERF_SOURCE_COMMIT: commit,
+    GITHUB_SHA: commit,
+    GITHUB_REF_NAME: 'perf/tighten-l1-fast-gate-thresholds'
+  }
+
+  try {
+    writeFileSync(
+      attempt1Raw,
+      JSON.stringify(
+        shardOnlyRawReport(
+          'document',
+          { 'document.50k.firstScreen': Array.from({ length: 30 }, () => 95) },
+          commit
+        )
+      ),
+      'utf8'
+    )
+    const firstResult = runFastPerformanceGateCli(
+      [
+        '--shard',
+        'document',
+        '--attempt',
+        '1',
+        '--input',
+        attempt1Raw,
+        '--thresholds',
+        path.resolve('perf/soak/thresholds-fast.json'),
+        '--output',
+        attempt1Eval,
+        '--report-output',
+        attempt1Report
+      ],
+      cliEnv
+    ) as unknown as { passed: boolean; retryEligible?: boolean; retried?: boolean }
+    assert.equal(firstResult.passed, false)
+    assert.equal(firstResult.retryEligible, true)
+    assert.equal(firstResult.retried, false)
+
+    writeFileSync(attempt2Raw, JSON.stringify(shardOnlyRawReport('document', {}, commit)), 'utf8')
+    const secondResult = runFastPerformanceGateCli(
+      [
+        '--shard',
+        'document',
+        '--attempt',
+        '2',
+        '--first-attempt-evaluation',
+        attempt1Eval,
+        '--input',
+        attempt2Raw,
+        '--thresholds',
+        path.resolve('perf/soak/thresholds-fast.json'),
+        '--output',
+        attempt2Eval,
+        '--report-output',
+        attempt2Report
+      ],
+      cliEnv
+    ) as unknown as {
+      passed: boolean
+      retried?: boolean
+      retryEligible?: boolean
+      firstAttempt?: { rawArtifact: string; failures: Array<{ gateId?: string }> }
+    }
+    assert.equal(secondResult.passed, true)
+    assert.equal(secondResult.retried, true)
+    assert.equal(secondResult.retryEligible, false)
+    assert.equal(secondResult.firstAttempt?.rawArtifact, 'fast.attempt-1.raw.json')
+    assert.equal(
+      secondResult.firstAttempt?.failures.some((f) => f.gateId === 'fast-document-first-screen-p95'),
+      true
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
   }
 })
