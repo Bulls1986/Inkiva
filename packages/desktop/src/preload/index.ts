@@ -301,6 +301,7 @@ import {
   type EmbedResolveRequest
 } from '@shared/types/embed'
 import { INKIVA_BENCH_CHANNELS } from '@shared/types/inkivaBench'
+import { MEDIA_DIMENSION_CHANNELS } from '@shared/types/mediaDimension'
 import { toPlainEmbedResolveRequest } from '@shared/embed/markdownEmbedEngine'
 
 // Set the application appearance before the renderer module starts. This lets
@@ -1301,6 +1302,18 @@ if (bootInfo?.env?.INKIVA_BENCH_MODE === '1') {
     reportPreloadError
   )
 }
+exposeBridgeApi(
+  contextBridge,
+  '__inkivaMediaDimension',
+  {
+    probeDimension: (req: { source: string; isRemote?: boolean }) =>
+      invoke(MEDIA_DIMENSION_CHANNELS.probe, req),
+    recordDimension: (req: { url: string; width: number; height: number }) =>
+      invoke(MEDIA_DIMENSION_CHANNELS.record, req)
+  },
+  preloadErrors,
+  reportPreloadError
+)
 exposeBridgeApi(
   contextBridge,
   '__inkivaPreloadErrors',

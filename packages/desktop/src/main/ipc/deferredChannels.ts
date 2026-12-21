@@ -17,6 +17,7 @@ import { LANGUAGETOOL_CHANNELS } from '@shared/types/languagetool'
 import { LIGHTBOX_REDACT_CHANNELS } from '@shared/types/lightboxRedact'
 import { LINK_REFACTOR_CHANNELS } from '@shared/types/linkRefactor'
 import { LIVE_LINKS_CHANNELS } from '@shared/types/liveLinks'
+import { MEDIA_DIMENSION_CHANNELS } from '@shared/types/mediaDimension'
 import { NATIVE_OCR_CHANNELS } from '@shared/types/nativeOcr'
 import { ORPHAN_IMAGES_CHANNELS } from '@shared/types/orphanImages'
 import { OUTLINE_STUDIO_CHANNELS } from '@shared/types/outlineStudio'
@@ -35,7 +36,7 @@ import { WORKSPACE_INDEX_CHANNELS } from '@shared/types/workspaceIndex'
 
 /**
  * Complete manifest of `ipcMain.handle` channels registered at startup by the
- * 42 deferred IPC modules (excludes `authorship`, which stays in core because
+ * 43 deferred IPC modules (excludes `authorship`, which stays in core because
  * `AUTHORSHIP_CHANNELS.saveSync` uses synchronous `ipcRenderer.sendSync`).
  *
  * Pure constant references only — zero heavy runtime imports.
@@ -249,7 +250,10 @@ export const DEFERRED_HANDLE_CHANNELS: readonly string[] = [
   // inlineReview
   INLINE_REVIEW_CHANNELS.loadState,
   INLINE_REVIEW_CHANNELS.saveState,
-  INLINE_REVIEW_CHANNELS.clearState
+  INLINE_REVIEW_CHANNELS.clearState,
+  // mediaDimension
+  MEDIA_DIMENSION_CHANNELS.probe,
+  MEDIA_DIMENSION_CHANNELS.record
 ]
 
 /**

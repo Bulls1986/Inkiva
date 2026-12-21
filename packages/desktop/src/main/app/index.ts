@@ -70,6 +70,7 @@ import { StartupPhaseCoordinator } from './startup'
 import { resolveLiveTabTargetFromWindows, type LiveTabLookupManagerLike } from './liveTabTarget'
 import { mainPerformance } from '../performance/runtime'
 import { createRemoteImageGuard, type RemoteImageGuard } from '../remoteImageGuard'
+import { setMediaDimensionRemoteImageGuard } from '../media/mediaDimensionCache'
 import { setImageLocalizeContext } from '../ipc/imageLocalize'
 import { setWebClipperContext } from '../webClipper/webClipperService'
 import { setLanguageToolContext } from '../ipc/languagetool'
@@ -330,6 +331,7 @@ class App {
         getPageUrl: (wcId) => webContents.fromId(wcId)?.getURL()
       })
       this._remoteImageGuard.attachToSession(session.defaultSession)
+      setMediaDimensionRemoteImageGuard(this._remoteImageGuard)
       ipcMain.on('mt::remote-image-guard-set-active-tab', (event, tabId: unknown) => {
         this._remoteImageGuard?.setActiveTab(event.sender.id, typeof tabId === 'string' ? tabId : null)
       })

@@ -262,42 +262,50 @@ describe('M4-Wave 9A virtual geometry & ResizeObserver reflow', () => {
   it('compensates scrollTop when a mounted block above the viewport grows asynchronously via ResizeObserver', () => {
     const width = 1200
     ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeResizeObserver
-    const parent = new FakeElement('div', () => width)
-    parent.clientHeight = 400
-    const container = new FakeElement('div', () => width)
-    container.setAttribute('data-inkiva-root', 'true')
-    container.clientHeight = 400
-    parent.appendChild(container)
+    vi.useFakeTimers()
+    try {
+      const parent = new FakeElement('div', () => width)
+      parent.clientHeight = 400
+      const container = new FakeElement('div', () => width)
+      container.setAttribute('data-inkiva-root', 'true')
+      container.clientHeight = 400
+      parent.appendChild(container)
 
-    const md = Array.from({ length: 240 }, (_, i) => `paragraph ${i} body text`).join('\n\n') + '\n'
-    const editor = new InkivayaEditor()
-    editor.mount(container, md, { factory: makeFactory(() => width), viewportHeight: 400, overscanBlocks: 6 })
+      const md = Array.from({ length: 240 }, (_, i) => `paragraph ${i} body text`).join('\n\n') + '\n'
+      const editor = new InkivayaEditor()
+      editor.mount(container, md, { factory: makeFactory(() => width), viewportHeight: 400, overscanBlocks: 6 })
 
-    // Scroll so block 20 (paragraph 10) sits just above the viewport top
-    container.scrollTop = 340
-    editor.scrollTo(340)
+      // Scroll so block 20 (paragraph 10) sits just above the viewport top
+      container.scrollTop = 340
+      editor.scrollTo(340)
 
-    const targetEl = container.children.find((ch) => ch.textContent.startsWith('paragraph 10 '))
-    expect(targetEl).toBeTruthy()
-    const anchorEl = container.children.find((ch) => {
-      if (ch.getAttribute('data-inkiva-spacer')) return false
-      const r = ch.getBoundingClientRect()
-      return r.top >= 0 && r.bottom <= 400 && ch.textContent.length > 0
-    })
-    expect(anchorEl).toBeTruthy()
-    if (!targetEl || !anchorEl) throw new Error('Expected mounted target and anchor elements')
-    const anchorTopBefore = anchorEl.getBoundingClientRect().top
+      const targetEl = container.children.find((ch) => ch.textContent.startsWith('paragraph 10 '))
+      expect(targetEl).toBeTruthy()
+      const anchorEl = container.children.find((ch) => {
+        if (ch.getAttribute('data-inkiva-spacer')) return false
+        const r = ch.getBoundingClientRect()
+        return r.top >= 0 && r.bottom <= 400 && ch.textContent.length > 0
+      })
+      expect(anchorEl).toBeTruthy()
+      if (!targetEl || !anchorEl) throw new Error('Expected mounted target and anchor elements')
+      const anchorTopBefore = anchorEl.getBoundingClientRect().top
 
-    // Grow target asynchronously by +320px and fire the ResizeObserver observing it
-    targetEl.setExtraHeight(320)
-    const blockRO = FakeResizeObserver.instances.find((ro) => ro.observed.has(targetEl))
-    expect(blockRO).toBeTruthy()
-    if (!blockRO) throw new Error('Expected block ResizeObserver')
-    blockRO.fire(targetEl, width, targetEl.ownHeight())
+      // Grow target asynchronously by +320px and fire the ResizeObserver observing it
+      targetEl.setExtraHeight(320)
+      const blockRO = FakeResizeObserver.instances.find((ro) => ro.observed.has(targetEl))
+      expect(blockRO).toBeTruthy()
+      if (!blockRO) throw new Error('Expected block ResizeObserver')
+      blockRO.fire(targetEl, width, targetEl.ownHeight())
 
-    const anchorTopAfter = anchorEl.getBoundingClientRect().top
-    expect(Math.abs(anchorTopAfter - anchorTopBefore)).toBeLessThanOrEqual(4)
-    editor.destroy()
+      // Wait for the 120ms scroll-idle debounce gate to flush atomically
+      vi.advanceTimersByTime(120)
+
+      const anchorTopAfter = anchorEl.getBoundingClientRect().top
+      expect(Math.abs(anchorTopAfter - anchorTopBefore)).toBeLessThanOrEqual(4)
+      editor.destroy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('re-estimates unmounted wrapping blocks on width reflow, preserves anchor, and ignores late scrollTop=0 until user wheel', () => {

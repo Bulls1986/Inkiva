@@ -152,7 +152,8 @@ export const registerDeferredIpcHandlers = (): Promise<void> => {
       nativeOcr,
       preflightExt,
       outlineStudio,
-      inlineReview
+      inlineReview,
+      mediaDimension
     ] = await Promise.all([
       import('./ripgrep'),
       import('./uploader'),
@@ -195,7 +196,8 @@ export const registerDeferredIpcHandlers = (): Promise<void> => {
       import('./nativeOcr'),
       import('./preflightExt'),
       import('./outlineStudio'),
-      import('./inlineReview')
+      import('./inlineReview'),
+      import('./mediaDimension')
     ])
 
     const originalHandle = ipcMain.handle.bind(ipcMain)
@@ -267,6 +269,7 @@ export const registerDeferredIpcHandlers = (): Promise<void> => {
       preflightExt.registerPreflightExtHandlers()
       outlineStudio.registerOutlineStudioHandlers()
       inlineReview.registerInlineReviewHandlers()
+      mediaDimension.registerMediaDimensionHandlers()
     } finally {
       ipcMain.handle = originalHandle
       ipcMain.on = originalOn

@@ -1521,6 +1521,9 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _pendingGeometryRaf: unknown = null
   private _resizeAnchor: { blockIndex: number; offsetPx: number } | null = null
   private _resizeSettleUntil = 0
+  private _isScrolling = false
+  private _pendingResizeFlush = false
+  private _scrollIdleTimer: ReturnType<typeof setTimeout> | null = null
   private _autoCheck = false
   private _wrapCodeBlocks = false
   private _codeBlockLineNumbers = false
@@ -5136,6 +5139,13 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this._resizeAnchor = null
     this._resizeSettleUntil = 0
+    this._isScrolling = true
+    if (this._scrollIdleTimer !== null) {
+      clearTimeout(this._scrollIdleTimer)
+    }
+    this._scrollIdleTimer = setTimeout(() => {
+      this.onScrollIdle()
+    }, 120)
     tab.scrollTop = nextScrollTop
     this.renderViewport()
     // Keep scrollTop pinned to the true bottom when virtual spacer/block height
@@ -6350,6 +6360,38 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  private onScrollIdle(): void {
+    this._scrollIdleTimer = null
+    this._isScrolling = false
+    if (!this._pendingResizeFlush) return
+    this._pendingResizeFlush = false
+    const tab = this._activeTab
+    const container = this._container
+    if (!tab || !container) return
+    this.flushPendingBlockResizes(tab, container)
+  }
+
+  private flushPendingBlockResizes(tab: InternalTabState, container: DomElementLike): void {
+    let anchorIndex = this._lastViewportAnchorIndex
+    if (anchorIndex < 0 || !this._mountedByIndex.has(anchorIndex)) {
+      const anchor = this.captureViewportAnchor(tab, container)
+      anchorIndex = anchor?.blockIndex ?? -1
+    }
+    const result = this.syncMountedBlockHeights(tab, anchorIndex)
+    if (!result.changed) return
+    const scrollEl = container as DomElementLike & { scrollTop?: number }
+    if (result.deltaAbove !== 0 && anchorIndex >= 0) {
+      const nextScrollTop = Math.max(0, Math.round(tab.scrollTop + result.deltaAbove))
+      tab.scrollTop = nextScrollTop
+      if (typeof scrollEl.scrollTop === 'number') {
+        scrollEl.scrollTop = nextScrollTop
+      }
+    }
+    this.refreshVirtualSpacersFromIndex(tab)
+    const nextAnchor = this.captureViewportAnchor(tab, container)
+    if (nextAnchor) this._lastViewportAnchorIndex = nextAnchor.blockIndex
+  }
+
   private handleBlockResizeEntries(entries: readonly ResizeObserverEntryLike[]): void {
     if (this._measuringHeights || entries.length === 0) return
     const tab = this._activeTab
@@ -6384,24 +6426,11 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     if (!touchesMountedBlock || !needsMeasure) return
 
-    let anchorIndex = this._lastViewportAnchorIndex
-    if (anchorIndex < 0 || !this._mountedByIndex.has(anchorIndex)) {
-      const anchor = this.captureViewportAnchor(tab, container)
-      anchorIndex = anchor?.blockIndex ?? -1
+    if (this._isScrolling) {
+      this._pendingResizeFlush = true
+      return
     }
-    const result = this.syncMountedBlockHeights(tab, anchorIndex)
-    if (!result.changed) return
-    const scrollEl = container as DomElementLike & { scrollTop?: number }
-    if (result.deltaAbove !== 0 && anchorIndex >= 0) {
-      const nextScrollTop = Math.max(0, Math.round(tab.scrollTop + result.deltaAbove))
-      tab.scrollTop = nextScrollTop
-      if (typeof scrollEl.scrollTop === 'number') {
-        scrollEl.scrollTop = nextScrollTop
-      }
-    }
-    this.refreshVirtualSpacersFromIndex(tab)
-    const nextAnchor = this.captureViewportAnchor(tab, container)
-    if (nextAnchor) this._lastViewportAnchorIndex = nextAnchor.blockIndex
+    this.flushPendingBlockResizes(tab, container)
   }
 
   private refreshVirtualSpacersFromIndex(tab: InternalTabState): void {
@@ -7678,6 +7707,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   destroy(): void {
     this._tailScheduler.cancel()
+    if (this._scrollIdleTimer !== null) {
+      clearTimeout(this._scrollIdleTimer)
+      this._scrollIdleTimer = null
+    }
+    this._isScrolling = false
+    this._pendingResizeFlush = false
     if (this._imeBridge?.isComposing) {
       this._imeBridge.handleCompositionCancel()
     }

@@ -270,6 +270,11 @@ describe('PR-B main process IPC split and deferred cold-start contract', () => {
     expect(verifiedOns).toBeGreaterThan(5)
     expect(handleSet.has('mt::css-snippets::list')).toBe(true)
     expect(onSet.has('mt::shell::show-item')).toBe(true)
+
+    const { MEDIA_DIMENSION_CHANNELS } = await import('@shared/types/mediaDimension')
+    expect(deferredModules).toContain('mediaDimension')
+    expect(handleSet.has(MEDIA_DIMENSION_CHANNELS.probe)).toBe(true)
+    expect(handleSet.has(MEDIA_DIMENSION_CHANNELS.record)).toBe(true)
   })
 
   it('defers bridge start, UpdateManager instantiation, dock/jumplist, and spellchecker to onEditorInteractive', () => {
@@ -316,5 +321,25 @@ describe('PR-B main process IPC split and deferred cold-start contract', () => {
     await vi.waitFor(() => {
       expect(showItemInFolderMock).toHaveBeenCalledWith(targetPath)
     })
+  })
+
+  it('proxies early MEDIA_DIMENSION_CHANNELS.probe before onEditorInteractive without No handler registered', async() => {
+    vi.resetModules()
+    ipcRegistry.reset()
+
+    const { MEDIA_DIMENSION_CHANNELS } = await import('@shared/types/mediaDimension')
+    const { registerCoreIpcHandlers, areDeferredIpcHandlersRegistered } = await import(
+      'main_renderer/ipc'
+    )
+    registerCoreIpcHandlers()
+    expect(areDeferredIpcHandlersRegistered()).toBe(false)
+
+    const result = await ipcRegistry.invoke(
+      MEDIA_DIMENSION_CHANNELS.probe,
+      { sender: { id: 1 } },
+      { source: 'file://%ZZ' }
+    )
+    expect(result).toBeNull()
+    expect(areDeferredIpcHandlersRegistered()).toBe(true)
   })
 })
