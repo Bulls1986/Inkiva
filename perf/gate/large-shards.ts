@@ -34,6 +34,18 @@ export type P1LargeGateShard = (typeof P1_LARGE_GATE_SHARDS)[number]
 export type P2LargeGateShard = (typeof P2_LARGE_GATE_SHARDS)[number]
 export type LargeGateShard = P1LargeGateShard | P2LargeGateShard
 
+export const LARGE_GATE_SHARD_METRICS: Partial<Record<LargeGateShard, readonly string[]>> = {
+  'doc-50k': ['edit.incremental.fullDomRebuild', 'save.unchangedByteDrift'],
+  'doc-large': ['edit.incremental.fullDomRebuild', 'save.unchangedByteDrift'],
+  'memory-footprint': [
+    'memory.single50kDelta',
+    'memory.single500kDelta',
+    'memory.tabs8Delta',
+    'memory.coldTabBytes',
+    'memory.closedTabsEditorDom'
+  ]
+}
+
 export const getLargeGateShards = (level: LargeGateLevel): readonly LargeGateShard[] => {
   if (level === 'P1') return P1_LARGE_GATE_SHARDS
   if (level === 'P2') return P2_LARGE_GATE_SHARDS

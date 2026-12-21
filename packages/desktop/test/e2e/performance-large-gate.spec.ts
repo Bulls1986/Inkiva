@@ -29,6 +29,7 @@ import {
   type EditorMilestoneDurations,
   type EditorMilestoneTimestamps
 } from '../../../../perf/gate/editorMilestones'
+import type { InkivaBenchHook } from '../../src/shared/types/inkivaBench'
 import { mergePerformanceTraceReports } from '../../../../perf/gate/trace-input'
 import { evaluateFastOffscreenImage, selectFastOffscreenImage } from '../../../../perf/soak/fast-media'
 import { collectMemoryLeakCycleSamples, createRendererHeapSampler } from './performanceMemory'
@@ -152,7 +153,8 @@ const captureEnvironment = (directory: string): Record<string, string> => ({
   // 10k safety cap truncate later operation families.
   INKIVA_PERF_MAX_RENDERER_EVENTS: '100000',
   INKIVA_PERF_OFFLINE: 'true',
-  INKIVA_PERF_RUNNER_LABEL: 'reference-low-end'
+  INKIVA_PERF_RUNNER_LABEL: 'reference-low-end',
+  INKIVA_BENCH_MODE: '1'
 })
 
 const performanceGraphicsSwitches = (): string[] =>
@@ -837,10 +839,39 @@ const collectDocumentTier = async(
         }
       }
 
+      let markdownBeforeEdit: string | null = null
       if (tier === '50k' || tier === '100k' || tier === '500k' || tier === '1m') {
+        if (tier === '50k' || tier === '500k' || tier === '1m') {
+          markdownBeforeEdit = await readCurrentMarkdown(page)
+          const hasTypingRoot = await page.evaluate(() => {
+            const root = document.querySelector('.editor-component')?.firstElementChild
+            ;(
+              globalThis as typeof globalThis & { __inkiva_edit_root__?: Element }
+            ).__inkiva_edit_root__ = root ?? undefined
+            return !!root
+          })
+          if (!hasTypingRoot) {
+            throw new Error('editor root was unavailable for incremental edit identity gate')
+          }
+        }
         const inputDuration = await measureInput(page, 'document.' + tier + '.input', index)
         if (tier === '50k') {
           await recordSample(page, 'core.input.latency', 'ms', inputDuration)
+        }
+        if (tier === '50k' || tier === '500k' || tier === '1m') {
+          const editRootWasReused = await page.evaluate(() => {
+            const state = globalThis as typeof globalThis & { __inkiva_edit_root__?: Element }
+            return (
+              state.__inkiva_edit_root__ ===
+              document.querySelector('.editor-component')?.firstElementChild
+            )
+          })
+          await recordSample(
+            page,
+            'edit.incremental.fullDomRebuild',
+            'count',
+            editRootWasReused ? 0 : 1
+          )
         }
       }
 
@@ -879,6 +910,52 @@ const collectDocumentTier = async(
         if (tier === '50k') {
           await recordSample(page, 'document.50k.save', 'ms', saveDuration, 'save')
         }
+
+        const byteDriftCount = await page.evaluate(
+          async({ before, editToken }) => {
+            const bench = (window as Window & { __INKIVA_BENCH__?: InkivaBenchHook })
+              .__INKIVA_BENCH__
+            if (!bench) {
+              throw new Error('window.__INKIVA_BENCH__ is unavailable for save drift measurement')
+            }
+            const result = await bench.triggerSaveSnapshotAndMeasure()
+            if (
+              typeof result.byteDriftCount === 'number' &&
+              Number.isFinite(result.byteDriftCount)
+            ) {
+              return result.byteDriftCount
+            }
+            const saved = result.savedMarkdown
+            if (typeof saved !== 'string') {
+              throw new Error(
+                'triggerSaveSnapshotAndMeasure did not return byteDriftCount or savedMarkdown'
+              )
+            }
+            const origParas = before.split('\n\n')
+            const savedParas = saved.split('\n\n')
+            let drift = Math.abs(origParas.length - savedParas.length)
+            const encoder = new TextEncoder()
+            const shared = Math.min(origParas.length, savedParas.length)
+            for (let i = 0; i < shared; i++) {
+              if (savedParas[i].includes(editToken)) continue
+              const origBytes = encoder.encode(origParas[i])
+              const savedBytes = encoder.encode(savedParas[i])
+              if (origBytes.byteLength !== savedBytes.byteLength) {
+                drift += 1
+                continue
+              }
+              for (let j = 0; j < origBytes.byteLength; j++) {
+                if (origBytes[j] !== savedBytes[j]) {
+                  drift += 1
+                  break
+                }
+              }
+            }
+            return drift
+          },
+          { before: markdownBeforeEdit ?? '', editToken: saveToken }
+        )
+        await recordSample(page, 'save.unchangedByteDrift', 'count', byteDriftCount, 'save')
 
         const normalUndoDuration = await measurePageAction(page, async() => {
           await sendIpcToRenderer(app!, 'mt::editor-edit-action', 'undo')
@@ -1260,6 +1337,21 @@ const collectTreeSamples = async(
   }
 }
 
+const sampleBenchMemoryBytes = async(
+  page: Page
+): Promise<{ single500kDeltaBytes: number; coldTabBytes: number }> =>
+  await page.evaluate(async() => {
+    const bench = (window as Window & { __INKIVA_BENCH__?: InkivaBenchHook }).__INKIVA_BENCH__
+    if (!bench) {
+      throw new Error('window.__INKIVA_BENCH__ is unavailable for memory footprint sampling')
+    }
+    const sampled = await bench.sampleMemoryMb()
+    return {
+      single500kDeltaBytes: Math.round(Math.max(0, sampled.heapDelta500kMb) * 1024 * 1024),
+      coldTabBytes: Math.round(Math.max(0, sampled.coldTabMb) * 1024 * 1024)
+    }
+  })
+
 const collectMemoryFootprintSamples = async(
   level: LargeGateLevel,
   capture: CaptureDirectory
@@ -1302,6 +1394,39 @@ const collectMemoryFootprintSamples = async(
     fs.rmSync(singleRoot, { recursive: true, force: true })
   }
 
+  if (level === 'P2') {
+    const single500kRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-memory-single-500k-'))
+    const single500kFile = path.join(single500kRoot, 'memory-single-500k.md')
+    fs.writeFileSync(single500kFile, createMarkdownFixture('500k').markdown, 'utf8')
+    try {
+      for (let index = 0; index < SAMPLE_COUNT; index += 1) {
+        let app: ElectronApplication | undefined
+        try {
+          const launched = await launchCaptured([single500kRoot], capture, 180000)
+          app = launched.app
+          const { page } = launched
+          await waitForWorkspaceReady(page)
+          await activateFile(app, page, single500kFile)
+          const benchMemory = await sampleBenchMemoryBytes(page)
+          await recordSample(
+            page,
+            'memory.single500kDelta',
+            'bytes',
+            benchMemory.single500kDeltaBytes,
+            'memory'
+          )
+        } finally {
+          if (app) {
+            await closeElectron(app, 30_000)
+            appendCapture(capture.directory, level)
+          }
+        }
+      }
+    } finally {
+      fs.rmSync(single500kRoot, { recursive: true, force: true })
+    }
+  }
+
   const tabsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'inkiva-memory-tabs-'))
   const tabPaths = writeTabSet(tabsRoot, 8, '50k')
   let app: ElectronApplication | undefined
@@ -1327,6 +1452,8 @@ const collectMemoryFootprintSamples = async(
           calculateHeapDelta(baseline, loaded),
           'memory'
         )
+        const benchMemory = await sampleBenchMemoryBytes(page)
+        await recordSample(page, 'memory.coldTabBytes', 'bytes', benchMemory.coldTabBytes, 'memory')
 
         for (let index = 0; index < tabPaths.length; index += 1) {
           await sendIpcToRenderer(app, 'mt::editor-close-tab')
