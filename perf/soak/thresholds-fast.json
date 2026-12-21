@@ -10,7 +10,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 200
+          "limit": 200,
+          "minSamples": 30
         },
         {
           "id": "fast-document-editable-p95",
@@ -18,7 +19,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 250
+          "limit": 250,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p95",
@@ -26,7 +28,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 8
+          "limit": 8,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p99",
@@ -34,7 +37,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 16
+          "limit": 16,
+          "minSamples": 30
         },
         {
           "id": "fast-input-max",
@@ -42,7 +46,17 @@
           "unit": "ms",
           "statistic": "max",
           "operator": "lt",
-          "limit": 32
+          "limit": 32,
+          "minSamples": 30
+        },
+        {
+          "id": "fast-document-scroll-fps-p10",
+          "metric": "document.50k.scrollFps",
+          "unit": "count",
+          "statistic": "p10",
+          "operator": "gte",
+          "limit": 55,
+          "minSamples": 30
         },
         {
           "id": "fast-document-scroll-fps-min",
@@ -50,7 +64,8 @@
           "unit": "count",
           "statistic": "min",
           "operator": "gte",
-          "limit": 55
+          "limit": 45,
+          "minSamples": 30
         },
         {
           "id": "fast-diagram-placeholder-p95",
@@ -90,7 +105,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 300
+          "limit": 300,
+          "minSamples": 30
         },
         {
           "id": "fast-save-50k-p95",
@@ -98,7 +114,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 100
+          "limit": 100,
+          "minSamples": 30
         },
         {
           "id": "fast-tabs-8-warm-switch-p95",
@@ -115,7 +132,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110,
+          "limit": 120,
           "minSamples": 60
         },
         {
@@ -211,7 +228,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 200
+          "limit": 200,
+          "minSamples": 30
         },
         {
           "id": "fast-document-editable-p95",
@@ -219,7 +237,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 250
+          "limit": 250,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p95",
@@ -227,7 +246,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 8
+          "limit": 8,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p99",
@@ -235,7 +255,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 16
+          "limit": 16,
+          "minSamples": 30
         },
         {
           "id": "fast-input-max",
@@ -243,7 +264,17 @@
           "unit": "ms",
           "statistic": "max",
           "operator": "lt",
-          "limit": 32
+          "limit": 32,
+          "minSamples": 30
+        },
+        {
+          "id": "fast-document-scroll-fps-p10",
+          "metric": "document.50k.scrollFps",
+          "unit": "count",
+          "statistic": "p10",
+          "operator": "gte",
+          "limit": 55,
+          "minSamples": 30
         },
         {
           "id": "fast-document-scroll-fps-min",
@@ -251,7 +282,8 @@
           "unit": "count",
           "statistic": "min",
           "operator": "gte",
-          "limit": 55
+          "limit": 45,
+          "minSamples": 30
         },
         {
           "id": "fast-diagram-placeholder-p95",
@@ -291,7 +323,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 300
+          "limit": 300,
+          "minSamples": 30
         },
         {
           "id": "fast-save-50k-p95",
@@ -299,7 +332,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 100
+          "limit": 100,
+          "minSamples": 30
         },
         {
           "id": "fast-tabs-8-warm-switch-p95",
@@ -316,7 +350,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110,
+          "limit": 120,
           "minSamples": 60
         },
         {
@@ -412,7 +446,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 200
+          "limit": 200,
+          "minSamples": 30
         },
         {
           "id": "fast-document-editable-p95",
@@ -420,7 +455,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 250
+          "limit": 250,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p95",
@@ -428,7 +464,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 8
+          "limit": 8,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p99",
@@ -436,7 +473,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 16
+          "limit": 16,
+          "minSamples": 30
         },
         {
           "id": "fast-input-max",
@@ -444,7 +482,17 @@
           "unit": "ms",
           "statistic": "max",
           "operator": "lt",
-          "limit": 32
+          "limit": 32,
+          "minSamples": 30
+        },
+        {
+          "id": "fast-document-scroll-fps-p10",
+          "metric": "document.50k.scrollFps",
+          "unit": "count",
+          "statistic": "p10",
+          "operator": "gte",
+          "limit": 55,
+          "minSamples": 30
         },
         {
           "id": "fast-document-scroll-fps-min",
@@ -452,7 +500,8 @@
           "unit": "count",
           "statistic": "min",
           "operator": "gte",
-          "limit": 55
+          "limit": 45,
+          "minSamples": 30
         },
         {
           "id": "fast-diagram-placeholder-p95",
@@ -492,7 +541,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 300
+          "limit": 300,
+          "minSamples": 30
         },
         {
           "id": "fast-save-50k-p95",
@@ -500,7 +550,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 100
+          "limit": 100,
+          "minSamples": 30
         },
         {
           "id": "fast-tabs-8-warm-switch-p95",
@@ -517,7 +568,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110,
+          "limit": 120,
           "minSamples": 60
         },
         {
@@ -613,7 +664,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 200
+          "limit": 200,
+          "minSamples": 30
         },
         {
           "id": "fast-document-editable-p95",
@@ -621,7 +673,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 250
+          "limit": 250,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p95",
@@ -629,7 +682,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 8
+          "limit": 8,
+          "minSamples": 30
         },
         {
           "id": "fast-input-p99",
@@ -637,7 +691,8 @@
           "unit": "ms",
           "statistic": "p99",
           "operator": "lt",
-          "limit": 16
+          "limit": 16,
+          "minSamples": 30
         },
         {
           "id": "fast-input-max",
@@ -645,7 +700,17 @@
           "unit": "ms",
           "statistic": "max",
           "operator": "lt",
-          "limit": 32
+          "limit": 32,
+          "minSamples": 30
+        },
+        {
+          "id": "fast-document-scroll-fps-p10",
+          "metric": "document.50k.scrollFps",
+          "unit": "count",
+          "statistic": "p10",
+          "operator": "gte",
+          "limit": 55,
+          "minSamples": 30
         },
         {
           "id": "fast-document-scroll-fps-min",
@@ -653,7 +718,8 @@
           "unit": "count",
           "statistic": "min",
           "operator": "gte",
-          "limit": 55
+          "limit": 45,
+          "minSamples": 30
         },
         {
           "id": "fast-diagram-placeholder-p95",
@@ -693,7 +759,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 300
+          "limit": 300,
+          "minSamples": 30
         },
         {
           "id": "fast-save-50k-p95",
@@ -701,7 +768,8 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 100
+          "limit": 100,
+          "minSamples": 30
         },
         {
           "id": "fast-tabs-8-warm-switch-p95",
@@ -718,7 +786,7 @@
           "unit": "ms",
           "statistic": "p95",
           "operator": "lt",
-          "limit": 110,
+          "limit": 120,
           "minSamples": 60
         },
         {

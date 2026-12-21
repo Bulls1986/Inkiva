@@ -383,7 +383,23 @@ describe('M2-Stream B: mathNodeViewPlugin & diagramNodeViewPlugin (lazy render +
     expect(plugin.stats.firstScreenSyncRender).toBe(0)
     const placeholder = container.querySelector('[data-diagram-state="pending"]')
     expect(placeholder).not.toBeNull()
+    const attachedAttr = container
+      .querySelector('[data-diagram-placeholder-attached-at]')
+      ?.getAttribute('data-diagram-placeholder-attached-at')
+    expect(Number.isFinite(Number(attachedAttr))).toBe(true)
+    expect(Number(attachedAttr)).toBeGreaterThan(0)
     expect(container.querySelector('[data-diagram-first-render-start]')).toBeNull()
+
+    // Updating diagram code before async render must preserve initial attached timestamp
+    instance!.update({
+      blockIndex: 0,
+      rawText: '```mermaid\ngraph TD\nA-->C\n```'
+    })
+    expect(
+      container
+        .querySelector('[data-diagram-placeholder-attached-at]')
+        ?.getAttribute('data-diagram-placeholder-attached-at')
+    ).toBe(attachedAttr)
 
     // Trigger deferred async render
     expect(asyncCallback).not.toBeNull()

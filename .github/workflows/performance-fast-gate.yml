@@ -105,7 +105,68 @@ jobs:
 
       - name: Run desktop fast performance gate
         id: fast-gate
-        run: xvfb-run --auto-servernum pnpm test:e2e:perf:fast
+        run: |
+          set -euo pipefail
+          REPORT_DIR="${INKIVA_PERF_REPORT_DIR}"
+          mkdir -p "${REPORT_DIR}"
+
+          run_collector() {
+            xvfb-run --auto-servernum -s "-screen 0 1280x720x24 -nolisten tcp" pnpm test:e2e:perf:fast
+          }
+
+          if ! run_collector; then
+            echo "Collector exited non-zero for shard ${{ matrix.shard }}; refusing automatic retry."
+            exit 1
+          fi
+
+          if pnpm exec tsx perf/soak/fast-runner.ts \
+            --shard "${{ matrix.shard }}" \
+            --attempt 1 \
+            --input "${REPORT_DIR}/fast.raw.json" \
+            --thresholds perf/soak/thresholds-fast.json \
+            --output "${REPORT_DIR}/shard-evaluation.json" \
+            --report-output "${REPORT_DIR}/shard-report.json"; then
+            echo "Shard ${{ matrix.shard }} passed on attempt 1."
+            exit 0
+          fi
+
+          RETRY_ELIGIBLE="$(node -e "const fs = require('node:fs'); const d = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); process.stdout.write(String(Boolean(d.retryEligible)));" "${REPORT_DIR}/shard-evaluation.json")"
+          if [ "${RETRY_ELIGIBLE}" != "true" ]; then
+            echo "Shard ${{ matrix.shard }} failed non-retryable or structural gate; refusing automatic retry."
+            exit 1
+          fi
+
+          echo "Shard ${{ matrix.shard }} failed continuous latency/FPS gate(s) only; preserving attempt 1 and running single confirmation retry."
+          ATTEMPT1_BACKUP_DIR="${RUNNER_TEMP:-/tmp}/perf-fast-gate-attempt-1-${{ matrix.shard }}"
+          rm -rf "${ATTEMPT1_BACKUP_DIR}" && mkdir -p "${ATTEMPT1_BACKUP_DIR}"
+          cp "${REPORT_DIR}/fast.raw.json" "${ATTEMPT1_BACKUP_DIR}/fast.attempt-1.raw.json"
+          cp "${REPORT_DIR}/shard-evaluation.json" "${ATTEMPT1_BACKUP_DIR}/shard-evaluation.attempt-1.json"
+          cp "${REPORT_DIR}/shard-report.json" "${ATTEMPT1_BACKUP_DIR}/shard-report.attempt-1.json"
+
+          restore_attempt_1() {
+            mkdir -p "${REPORT_DIR}"
+            cp "${ATTEMPT1_BACKUP_DIR}/fast.attempt-1.raw.json" "${REPORT_DIR}/fast.attempt-1.raw.json"
+            cp "${ATTEMPT1_BACKUP_DIR}/shard-evaluation.attempt-1.json" "${REPORT_DIR}/shard-evaluation.attempt-1.json"
+            cp "${ATTEMPT1_BACKUP_DIR}/shard-report.attempt-1.json" "${REPORT_DIR}/shard-report.attempt-1.json"
+            rm -rf "${ATTEMPT1_BACKUP_DIR}"
+          }
+
+          if ! run_collector; then
+            restore_attempt_1
+            echo "Confirmation retry collector exited non-zero for shard ${{ matrix.shard }}."
+            exit 1
+          fi
+
+          restore_attempt_1
+
+          pnpm exec tsx perf/soak/fast-runner.ts \
+            --shard "${{ matrix.shard }}" \
+            --attempt 2 \
+            --first-attempt-evaluation "${REPORT_DIR}/shard-evaluation.attempt-1.json" \
+            --input "${REPORT_DIR}/fast.raw.json" \
+            --thresholds perf/soak/thresholds-fast.json \
+            --output "${REPORT_DIR}/shard-evaluation.json" \
+            --report-output "${REPORT_DIR}/shard-report.json"
         env:
           INKIVA_PERF_MODE: 'pr-smoke'
           INKIVA_RUN_PERF_FAST_GATE: 'true'

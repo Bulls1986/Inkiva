@@ -151,8 +151,14 @@ export function createDiagramNodeViewPlugin(
       wrapper.setAttribute('data-diagram-lang', current.lang)
       wrapper.setAttribute('data-diagram-state', 'pending')
 
+      const placeholderAttachedAt = String(
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : Date.now()
+      )
       const placeholder = factory.createElement('div')
       placeholder.setAttribute('class', 'iv-diagram-placeholder')
+      placeholder.setAttribute('data-diagram-placeholder-attached-at', placeholderAttachedAt)
       placeholder.appendChild(factory.createTextNode(current.code))
       wrapper.appendChild(placeholder)
       container.appendChild(wrapper)
@@ -215,6 +221,7 @@ export function createDiagramNodeViewPlugin(
           clearChildren(wrapper)
           const nextPlaceholder = factory.createElement('div')
           nextPlaceholder.setAttribute('class', 'iv-diagram-placeholder')
+          nextPlaceholder.setAttribute('data-diagram-placeholder-attached-at', placeholderAttachedAt)
           nextPlaceholder.appendChild(factory.createTextNode(current.code))
           wrapper.appendChild(nextPlaceholder)
           queueAsyncRender()

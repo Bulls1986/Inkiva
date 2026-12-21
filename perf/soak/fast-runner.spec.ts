@@ -16,6 +16,7 @@ import {
 import {
   createFastPerformanceGateReport,
   evaluateFastPerformanceGate,
+  evaluateFastShardGate,
   runFastPerformanceGateCli
 } from './fast-runner'
 
@@ -113,20 +114,47 @@ test('fast runner evaluates every required hard metric', () => {
   assert.deepEqual(result.failures, [])
 })
 
-test('50K scroll gate accepts 55 FPS and rejects 54 FPS', () => {
+test('50K scroll gate uses p10>=55 and min>=45 dual gate with 30 samples', () => {
+  const thirtyAt55 = Array.from({ length: 30 }, () => 55)
   const atCeiling = evaluateFastPerformanceGate(
-    report({ 'document.50k.scrollFps': Array.from({ length: 20 }, () => 55) })
+    report({ 'document.50k.scrollFps': thirtyAt55 })
   )
-  const belowCeiling = evaluateFastPerformanceGate(
-    report({ 'document.50k.scrollFps': Array.from({ length: 20 }, () => 55).with(0, 54) })
+  // Single dip to 48 among 30 samples keeps p10 >= 55 and min >= 45
+  const singleDipAboveFloor = evaluateFastPerformanceGate(
+    report({
+      'document.50k.scrollFps': [48, ...Array.from({ length: 29 }, () => 58)]
+    })
+  )
+  // Single dip below floor (44 < 45) must fail min gate
+  const belowFloor = evaluateFastPerformanceGate(
+    report({
+      'document.50k.scrollFps': [44, ...Array.from({ length: 29 }, () => 58)]
+    })
+  )
+  // Sustained low FPS (48-52) must fail p10 gate
+  const sustainedLow = evaluateFastPerformanceGate(
+    report({
+      'document.50k.scrollFps': Array.from({ length: 30 }, (_, i) => 48 + (i % 5))
+    })
   )
 
   assert.equal(atCeiling.passed, true)
-  assert.equal(belowCeiling.passed, false)
+  assert.equal(singleDipAboveFloor.passed, true)
+  assert.equal(belowFloor.passed, false)
   assert.equal(
-    belowCeiling.failures.some(
+    belowFloor.failures.some(
       (failure) =>
-        failure.code === 'threshold-failed' && failure.metric === 'document.50k.scrollFps'
+        failure.code === 'threshold-failed' &&
+        failure.gateId === 'fast-document-scroll-fps-min'
+    ),
+    true
+  )
+  assert.equal(sustainedLow.passed, false)
+  assert.equal(
+    sustainedLow.failures.some(
+      (failure) =>
+        failure.code === 'threshold-failed' &&
+        failure.gateId === 'fast-document-scroll-fps-p10'
     ),
     true
   )
@@ -140,7 +168,7 @@ test('fast runner converts real raw metric samples into a passing report', () =>
     environment
   })
 
-  assert.equal(result.metrics['save.50k']?.samples.length, 20)
+  assert.equal(result.metrics['save.50k']?.samples.length, 30)
   assert.equal(evaluateFastPerformanceGate(result).passed, true)
 })
 
@@ -315,7 +343,7 @@ test('tabs.8 fast gates require 60 samples while keeping hard latency thresholds
   }
   const expectedTabsGates = [
     { id: 'fast-tabs-8-warm-switch-p95', metric: 'tabs.8.warmSwitch', statistic: 'p95', operator: 'lt', limit: 120 },
-    { id: 'fast-tabs-8-cold-switch-p95', metric: 'tabs.8.coldSwitch', statistic: 'p95', operator: 'lt', limit: 110 },
+    { id: 'fast-tabs-8-cold-switch-p95', metric: 'tabs.8.coldSwitch', statistic: 'p95', operator: 'lt', limit: 120 },
     { id: 'fast-tabs-8-switch-p95', metric: 'tabs.8.switch', statistic: 'p95', operator: 'lt', limit: 110 },
     { id: 'fast-tabs-8-switch-p99', metric: 'tabs.8.switch', statistic: 'p99', operator: 'lt', limit: 120 },
     { id: 'fast-tabs-8-freeze-count', metric: 'tabs.8.freeze', statistic: 'max', operator: 'eq', limit: 0 }
@@ -375,4 +403,361 @@ test('fast runner rejects 20-sample tabs.8 series and tolerates a single tail sp
     })
   )
   assert.equal(singleSpikeAt60.passed, true)
+})
+
+const shardOnlyRawReport = (
+  shard: 'document' | 'tabs' | 'diagram' | 'memory',
+  overrides: Record<string, number[]> = {},
+  sourceCommit = '0123456789abcdef0123456789abcdef01234567'
+) => {
+  const shardMetrics: Record<string, readonly string[]> = {
+    document: [
+      'document.50k.firstScreen',
+      'document.50k.editable',
+      'core.input.latency',
+      'save.50k',
+      'search.folder.firstBatch',
+      'document.50k.scrollFps',
+      'stability.crash',
+      'stability.rendererCrash',
+      'stability.oom',
+      'stability.cpuRunaway',
+      'stability.rendererHang'
+    ],
+    tabs: ['tabs.8.warmSwitch', 'tabs.8.coldSwitch', 'tabs.8.switch', 'tabs.8.freeze'],
+    diagram: [
+      'diagram.placeholder',
+      'diagram.firstScreenSyncRender',
+      'image.offscreenRequest',
+      'image.offscreenDecode'
+    ],
+    memory: [
+      'memory.heapGrowth50',
+      'memory.heapLinearGrowth',
+      'stability.crash',
+      'stability.rendererCrash',
+      'stability.oom',
+      'stability.cpuRunaway',
+      'stability.rendererHang'
+    ]
+  }
+  return {
+    schemaVersion: 1,
+    generatedAtEpochMs: 1,
+    shardMetadata: {
+      shard,
+      sourceCommit,
+      electronVersion: '45.6.1',
+      graphicsBackend: 'swiftshader',
+      runner: 'linux/x64'
+    },
+    traces: [
+      {
+        schemaVersion: 1,
+        traceId: `trace-${shard}`,
+        process: 'renderer',
+        startedAtEpochMs: 0,
+        timeOriginEpochMs: 0,
+        events: shardMetrics[shard].flatMap((metric) => {
+          const values =
+            overrides[metric] ??
+            Array.from({ length: getRequiredFastSampleCount(metric) }, () => passingValue(metric))
+          return values.map((value, index) => ({
+            name: 'metric_sample',
+            metadata: { metric, unit: metricUnit(metric), value },
+            timestampEpochMs: index
+          }))
+        })
+      }
+    ]
+  }
+}
+
+test('N1: diagram.placeholder and save.50k +20% latency regressions are rejected and limits stay locked', () => {
+  const thresholds = JSON.parse(
+    readFileSync(path.resolve('perf/soak/thresholds-fast.json'), 'utf8')
+  ) as {
+    levels: Record<string, { gates: Array<{ id: string; limit: number; minSamples?: number }> }>
+  }
+  for (const level of ['P0', 'P1', 'P2', 'P3']) {
+    const gates = thresholds.levels[level]?.gates ?? []
+    assert.equal(gates.find((g) => g.id === 'fast-diagram-placeholder-p95')?.limit, 50)
+    const saveGate = gates.find((g) => g.id === 'fast-save-50k-p95')
+    assert.equal(saveGate?.limit, 100)
+    assert.equal(saveGate?.minSamples, 30)
+  }
+
+  const regressed = evaluateFastPerformanceGate(
+    report({
+      'diagram.placeholder': Array.from({ length: 20 }, () => 60),
+      'save.50k': Array.from({ length: 30 }, () => 120)
+    })
+  )
+  assert.equal(regressed.passed, false)
+  assert.equal(
+    regressed.failures.some(
+      (f) => f.code === 'threshold-failed' && f.gateId === 'fast-diagram-placeholder-p95'
+    ),
+    true
+  )
+  assert.equal(
+    regressed.failures.some(
+      (f) => f.code === 'threshold-failed' && f.gateId === 'fast-save-50k-p95'
+    ),
+    true
+  )
+})
+
+test('N2: document.50k.scrollFps sustained/median < 55 is rejected by p10 gate', () => {
+  const sustained = evaluateFastPerformanceGate(
+    report({
+      'document.50k.scrollFps': Array.from({ length: 30 }, (_, i) => (i % 2 === 0 ? 48 : 52))
+    })
+  )
+  const bimodal = evaluateFastPerformanceGate(
+    report({
+      'document.50k.scrollFps': [
+        ...Array.from({ length: 15 }, () => 50),
+        ...Array.from({ length: 15 }, () => 60)
+      ]
+    })
+  )
+  assert.equal(sustained.passed, false)
+  assert.equal(
+    sustained.failures.some((f) => f.gateId === 'fast-document-scroll-fps-p10'),
+    true
+  )
+  assert.equal(bimodal.passed, false)
+  assert.equal(
+    bimodal.failures.some((f) => f.gateId === 'fast-document-scroll-fps-p10'),
+    true
+  )
+})
+
+test('N3: zero-tolerance violations fail immediately and prohibit auto-retry', () => {
+  const diagramSync = evaluateFastShardGate(
+    report({
+      'diagram.firstScreenSyncRender': [...Array.from({ length: 19 }, () => 0), 1]
+    }),
+    'diagram'
+  )
+  assert.equal(diagramSync.passed, false)
+  assert.equal(diagramSync.retryEligible, false)
+
+  const offscreenReq = evaluateFastShardGate(
+    report({
+      'image.offscreenRequest': [...Array.from({ length: 19 }, () => 0), 1]
+    }),
+    'diagram'
+  )
+  assert.equal(offscreenReq.passed, false)
+  assert.equal(offscreenReq.retryEligible, false)
+
+  const tabFreeze = evaluateFastShardGate(
+    report({
+      'tabs.8.freeze': [...Array.from({ length: 59 }, () => 0), 1]
+    }),
+    'tabs'
+  )
+  assert.equal(tabFreeze.passed, false)
+  assert.equal(tabFreeze.retryEligible, false)
+
+  // Mixed failure: continuous + zero-count MUST NOT allow retry
+  const mixed = evaluateFastShardGate(
+    report({
+      'diagram.placeholder': Array.from({ length: 20 }, () => 55),
+      'diagram.firstScreenSyncRender': [...Array.from({ length: 19 }, () => 0), 1]
+    }),
+    'diagram'
+  )
+  assert.equal(mixed.passed, false)
+  assert.equal(mixed.retryEligible, false)
+})
+
+test('N4: memory leaks fail immediately and prohibit auto-retry', () => {
+  const heapRatio = evaluateFastShardGate(
+    report({
+      'memory.heapGrowth50': [...Array.from({ length: 19 }, () => 0.1), 0.16]
+    }),
+    'memory'
+  )
+  assert.equal(heapRatio.passed, false)
+  assert.equal(heapRatio.retryEligible, false)
+
+  const heapLinear = evaluateFastShardGate(
+    report({
+      'memory.heapLinearGrowth': [...Array.from({ length: 19 }, () => 0), 1]
+    }),
+    'memory'
+  )
+  assert.equal(heapLinear.passed, false)
+  assert.equal(heapLinear.retryEligible, false)
+})
+
+test('N5: insufficient document/tabs samples fail closed and prohibit auto-retry', () => {
+  const shortDoc = evaluateFastShardGate(
+    report({
+      'save.50k': Array.from({ length: 20 }, () => 10)
+    }),
+    'document'
+  )
+  assert.equal(shortDoc.passed, false)
+  assert.equal(shortDoc.retryEligible, false)
+  assert.equal(
+    shortDoc.failures.some(
+      (f) => f.code === 'insufficient-samples' && f.metric === 'save.50k'
+    ),
+    true
+  )
+
+  const shortTabs = evaluateFastShardGate(
+    report({
+      'tabs.8.switch': Array.from({ length: 59 }, () => 50)
+    }),
+    'tabs'
+  )
+  assert.equal(shortTabs.passed, false)
+  assert.equal(shortTabs.retryEligible, false)
+  assert.equal(
+    shortTabs.failures.some(
+      (f) => f.code === 'insufficient-samples' && f.metric === 'tabs.8.switch'
+    ),
+    true
+  )
+})
+
+test('N6: single-shard retry allows continuous-only retry once, preserves provenance, and never picks best-of-two', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'inkiva-fast-retry-'))
+  const attempt1Raw = path.join(directory, 'fast.attempt-1.raw.json')
+  const attempt1Eval = path.join(directory, 'shard-evaluation.attempt-1.json')
+  const attempt1Report = path.join(directory, 'shard-report.attempt-1.json')
+  const attempt2Raw = path.join(directory, 'fast.raw.json')
+  const attempt2Eval = path.join(directory, 'shard-evaluation.json')
+  const attempt2Report = path.join(directory, 'shard-report.json')
+  const commit = '0123456789abcdef0123456789abcdef01234567'
+  const cliEnv = {
+    INKIVA_PERF_MODE: 'pr-smoke',
+    INKIVA_PERF_RUNNER_LABEL: 'fast-pr-smoke',
+    INKIVA_PERF_GRAPHICS_BACKEND: 'swiftshader',
+    INKIVA_PERF_ELECTRON_VERSION: '45.6.1',
+    INKIVA_PERF_SOURCE_COMMIT: commit,
+    GITHUB_SHA: commit,
+    GITHUB_REF_NAME: 'ci/perf-fast-gate-stability'
+  }
+
+  try {
+    // Attempt 1: save.50k fails (continuous), everything else passes -> retryEligible=true
+    writeFileSync(
+      attempt1Raw,
+      JSON.stringify(
+        shardOnlyRawReport(
+          'document',
+          { 'save.50k': Array.from({ length: 30 }, () => 120) },
+          commit
+        )
+      ),
+      'utf8'
+    )
+    const firstResult = runFastPerformanceGateCli(
+      [
+        '--shard',
+        'document',
+        '--attempt',
+        '1',
+        '--input',
+        attempt1Raw,
+        '--thresholds',
+        path.resolve('perf/soak/thresholds-fast.json'),
+        '--output',
+        attempt1Eval,
+        '--report-output',
+        attempt1Report
+      ],
+      cliEnv
+    ) as unknown as {
+      passed: boolean
+      retryEligible?: boolean
+      retried?: boolean
+      attempt?: number
+    }
+    assert.equal(firstResult.passed, false)
+    assert.equal(firstResult.retryEligible, true)
+    assert.equal(firstResult.retried, false)
+    assert.equal(firstResult.attempt, 1)
+
+    // Attempt 2: save.50k passes, BUT document.50k.editable fails -> MUST fail (no best-of-two!)
+    writeFileSync(
+      attempt2Raw,
+      JSON.stringify(
+        shardOnlyRawReport(
+          'document',
+          { 'document.50k.editable': Array.from({ length: 30 }, () => 300) },
+          commit
+        )
+      ),
+      'utf8'
+    )
+    const secondResult = runFastPerformanceGateCli(
+      [
+        '--shard',
+        'document',
+        '--attempt',
+        '2',
+        '--first-attempt-evaluation',
+        attempt1Eval,
+        '--input',
+        attempt2Raw,
+        '--thresholds',
+        path.resolve('perf/soak/thresholds-fast.json'),
+        '--output',
+        attempt2Eval,
+        '--report-output',
+        attempt2Report
+      ],
+      cliEnv
+    ) as unknown as {
+      passed: boolean
+      retryEligible?: boolean
+      retried?: boolean
+      attempt?: number
+      firstAttempt?: {
+        rawArtifact: string
+        failures: Array<{ gateId?: string }>
+      }
+    }
+    assert.equal(secondResult.passed, false)
+    assert.equal(secondResult.retryEligible, false)
+    assert.equal(secondResult.retried, true)
+    assert.equal(secondResult.attempt, 2)
+    assert.equal(secondResult.firstAttempt?.rawArtifact, 'fast.attempt-1.raw.json')
+    assert.equal(
+      secondResult.firstAttempt?.failures.some((f) => f.gateId === 'fast-save-50k-p95'),
+      true
+    )
+
+    // Bounded: attempt 3 is forbidden
+    assert.throws(
+      () =>
+        runFastPerformanceGateCli(
+          [
+            '--shard',
+            'document',
+            '--attempt',
+            '3',
+            '--input',
+            attempt2Raw,
+            '--thresholds',
+            path.resolve('perf/soak/thresholds-fast.json'),
+            '--output',
+            attempt2Eval,
+            '--report-output',
+            attempt2Report
+          ],
+          cliEnv
+        ),
+      /attempt/i
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

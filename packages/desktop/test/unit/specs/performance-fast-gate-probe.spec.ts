@@ -23,6 +23,12 @@ describe('performance-fast-gate probe contracts (#234 / #232 save.50k)', () => {
     expect(collectMemoryBlock).toMatch(/waitForDetachedDisposal\s*:\s*true/)
   })
 
+  it('warms up memory cycles with +10 headroom and records diagnostic heap samples', () => {
+    const collectMemoryBlock = extractBlock(specSource, 'const collectMemorySamples =')
+    expect(collectMemoryBlock).toMatch(/warmupCycleCount\s*:\s*FAST_MEMORY_WINDOW_SIZE\s*\+\s*10/)
+    expect(collectMemoryBlock).toMatch(/recordHeapSamples\s*:\s*true/)
+  })
+
   it('records measureManualSave immediately on mt::tab-saved without chaining SwiftShader rAF frames', () => {
     const manualSaveBlock = extractBlock(specSource, 'const measureManualSave =')
     expect(manualSaveBlock).toContain("ipcRenderer.on('mt::tab-saved'")

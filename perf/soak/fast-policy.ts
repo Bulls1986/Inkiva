@@ -3,8 +3,19 @@ export const FAST_GATE_DURATION_MS = 10 * 60 * 1000
 export const FAST_GATE_WORKFLOW_TIMEOUT_MINUTES = 15
 export const FAST_GATE_HEARTBEAT_INTERVAL_MS = 1000
 export const FAST_DEFAULT_SAMPLE_COUNT = 20 as const
+export const FAST_DOCUMENT_WARMUP_COUNT = 2 as const
+export const FAST_DOCUMENT_SAMPLE_COUNT = 30 as const
 export const FAST_TAB_SWITCH_WARMUP_COUNT = 4 as const
 export const FAST_TAB_SWITCH_SAMPLE_COUNT = 60 as const
+
+export const FAST_DOCUMENT_METRICS = [
+  'document.50k.firstScreen',
+  'document.50k.editable',
+  'core.input.latency',
+  'document.50k.scrollFps',
+  'search.folder.firstBatch',
+  'save.50k'
+] as const
 
 export const FAST_TAB_SWITCH_METRICS = [
   'tabs.8.warmSwitch',
@@ -13,6 +24,7 @@ export const FAST_TAB_SWITCH_METRICS = [
   'tabs.8.freeze'
 ] as const
 
+const documentMetricSet = new Set<string>(FAST_DOCUMENT_METRICS)
 const tabSwitchMetricSet = new Set<string>(FAST_TAB_SWITCH_METRICS)
 
 /**
@@ -67,8 +79,71 @@ export const resolveFastGateDurationMs = (
   return FAST_GATE_DURATION_MS
 }
 
-export const getRequiredFastSampleCount = (metric: string): number =>
-  tabSwitchMetricSet.has(metric) ? FAST_TAB_SWITCH_SAMPLE_COUNT : FAST_DEFAULT_SAMPLE_COUNT
+export const getRequiredFastSampleCount = (metric: string): number => {
+  if (tabSwitchMetricSet.has(metric)) return FAST_TAB_SWITCH_SAMPLE_COUNT
+  if (documentMetricSet.has(metric)) return FAST_DOCUMENT_SAMPLE_COUNT
+  return FAST_DEFAULT_SAMPLE_COUNT
+}
+
+export interface DocumentSamplingPlanOptions {
+  warmupCount?: number
+  sampleCount?: number
+}
+
+export interface DocumentSamplingPlan {
+  warmupCount: number
+  sampleCount: number
+  totalIterations: number
+}
+
+export interface DocumentSamplingStep {
+  phase: 'warmup' | 'measure'
+  iteration: number
+  measuredIndex?: number
+}
+
+/**
+ * Build a deterministic warmup + measurement plan for the 50k document shard
+ * so cold filesystem / SwiftShader JIT jitter settles before samples are recorded.
+ */
+export const createDocumentSamplingPlan = (
+  options: DocumentSamplingPlanOptions = {}
+): DocumentSamplingPlan => {
+  const warmupCount = options.warmupCount ?? FAST_DOCUMENT_WARMUP_COUNT
+  const sampleCount = options.sampleCount ?? FAST_DOCUMENT_SAMPLE_COUNT
+
+  if (!Number.isInteger(warmupCount) || warmupCount < 0) {
+    throw new Error('document warmup count must be a non-negative integer')
+  }
+  if (!Number.isInteger(sampleCount) || sampleCount < FAST_DEFAULT_SAMPLE_COUNT) {
+    throw new Error('document sample count must be an integer of at least 20')
+  }
+
+  return {
+    warmupCount,
+    sampleCount,
+    totalIterations: warmupCount + sampleCount
+  }
+}
+
+export const runDocumentSampling = async(
+  runIteration: (step: DocumentSamplingStep) => Promise<void>,
+  plan: DocumentSamplingPlan = createDocumentSamplingPlan()
+): Promise<void> => {
+  for (let warmupIndex = 0; warmupIndex < plan.warmupCount; warmupIndex += 1) {
+    await runIteration({
+      phase: 'warmup',
+      iteration: warmupIndex
+    })
+  }
+  for (let sampleIndex = 0; sampleIndex < plan.sampleCount; sampleIndex += 1) {
+    await runIteration({
+      phase: 'measure',
+      iteration: plan.warmupCount + sampleIndex,
+      measuredIndex: sampleIndex
+    })
+  }
+}
 
 export interface TabSwitchSamplingPlanOptions {
   warmupCount?: number
