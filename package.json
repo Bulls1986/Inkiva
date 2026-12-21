@@ -36,7 +36,7 @@
     "test:perf:fast": "node --import tsx --test perf/soak/fast-policy.spec.ts perf/soak/fast-runner.spec.ts perf/soak/fast-shards.spec.ts",
     "test:release": "node --import tsx --test scripts/desktopRuntimeExternals.test.ts scripts/assembleReleaseArtifacts.test.ts scripts/verifyUpdateArtifacts.test.ts scripts/buildMacDeltaArtifact.test.ts scripts/refreshWindowsUpdateMetadata.test.ts scripts/packagingManifests.test.ts",
     "test:doc-core": "node --import tsx --test packages/doc-core/test/*.test.ts",
-    "test:inkivaya": "pnpm --filter inkiva exec vitest run --root ../inkivaya test",
+    "test:inkivaya": "pnpm --filter inkiva exec vitest run --root ../inkivaya --no-file-parallelism --no-isolate test",
     "test:kernel": "node --import tsx --test packages/kernel/test/*.test.ts",
     "test:cli-mcp": "pnpm --filter @inkiva/mcp test && pnpm --filter @inkiva/cli test",
     "build:cli-mcp": "pnpm --filter @inkiva/mcp build && pnpm --filter @inkiva/cli build",

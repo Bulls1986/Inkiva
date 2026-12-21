@@ -189,6 +189,16 @@ test('root package.json defines test:inkivaya and .github/workflows/test.yml gat
     /--filter\s+@inkiva\/inkivaya/,
     'scripts["test:inkivaya"] must not rely on @inkiva/inkivaya owning vitest'
   )
+  assert.match(
+    inkivayaTestScript,
+    /--no-file-parallelism\b/,
+    'scripts["test:inkivaya"] must disable file parallelism to avoid shared CI CPU contention'
+  )
+  assert.match(
+    inkivayaTestScript,
+    /--no-isolate\b/,
+    'scripts["test:inkivaya"] must disable per-file worker isolation to avoid spawning 40+ workers'
+  )
 
   const testWorkflowActive = readFileSync(join(rootDir, '.github/workflows/test.yml'), 'utf8')
     .split(/\r?\n/)
