@@ -131,4 +131,41 @@ test('legacy @muyajs/core package, workflows, boundary script, and host adapter 
     false,
     'packages/desktop/package.json must not declare @muyajs/core'
   )
+  assert.equal(
+    typeof (desktopPkg.devDependencies ?? {})['@types/prismjs'],
+    'string',
+    'packages/desktop/package.json must declare @types/prismjs for clean CI typecheck'
+  )
+})
+
+const stripComments = (source) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+
+const collectCodeFiles = (dir) => {
+  const results = []
+  if (!existsSync(dir)) return results
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...collectCodeFiles(full))
+    } else if (entry.isFile() && /\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) {
+      results.push(full)
+    }
+  }
+  return results
+}
+
+test('desktop E2E and perf suites contain zero executable path references to retired packages/muya', () => {
+  const scanDirs = ['packages/desktop/test/e2e', 'perf']
+  const retiredPathPattern = /packages\/muya|\.\.\/muya/
+  for (const relDir of scanDirs) {
+    for (const file of collectCodeFiles(join(rootDir, relDir))) {
+      const codeOnly = stripComments(readFileSync(file, 'utf8'))
+      assert.doesNotMatch(
+        codeOnly,
+        retiredPathPattern,
+        `Executable reference to retired packages/muya found in ${file}`
+      )
+    }
+  }
 })
