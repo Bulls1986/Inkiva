@@ -1112,6 +1112,24 @@ function clearCodeDomChildren(el: DomElementLike): void {
   }
 }
 
+const HEADING_ATX_MARKER_RE = /^#{1,6}[ \t]+/
+
+function isNodeInsideContainer(container: DomElementLike, node: unknown): boolean {
+  if (!node || typeof node !== 'object') return false
+  let cur: { parentElement?: unknown; parentNode?: unknown } | null = node as {
+    parentElement?: unknown
+    parentNode?: unknown
+  }
+  while (cur) {
+    if (cur === container) return true
+    cur = (cur.parentElement ?? cur.parentNode ?? null) as {
+      parentElement?: unknown
+      parentNode?: unknown
+    } | null
+  }
+  return false
+}
+
 function updateClassToken(el: DomElementLike, token: string, present: boolean): void {
   const raw = el.getAttribute('class') ?? ''
   const parts = raw ? raw.split(/\s+/).filter(Boolean) : []
@@ -1471,6 +1489,8 @@ export class InkivayaEditor implements InkivayaExtensionHost {
   private _overscan = DEFAULT_OVERSCAN
   private _activeTab: InternalTabState | null = null
   private _lastActiveTableEl: DomElementLike | null = null
+  private _activeBlockEls = new Set<DomElementLike>()
+  private _selectionActive = false
   private _coldRegistry = new WeakMap<ColdTabHandle, InternalTabState>()
   private _mountedByIndex = new Map<number, MountedSlotEntry>()
   private _mountedViewsCache = new Map<number, MountedBlockView>()
@@ -1746,6 +1766,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._factory = options?.factory ?? null
     this._lastVirtualWindowAttr = null
     this._lastVirtualDetailAttr = null
+    this._selectionActive = false
     this._viewportHeight = options?.viewportHeight ?? DEFAULT_VIEWPORT_HEIGHT
     this._overscan = options?.overscanBlocks ?? DEFAULT_OVERSCAN
 
@@ -1893,8 +1914,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       }, { passive: true })
 
       bindContainer('pointerdown', () => {
+        this._selectionActive = true
         this.clearResizeAnchorGuard()
       }, { passive: true })
+
+      bindContainer('focus', () => {
+        this._selectionActive = true
+        this.syncActiveBlockClasses()
+      })
+
+      bindContainer('blur', (raw) => {
+        const related = (raw as { relatedTarget?: unknown } | null)?.relatedTarget
+        if (related && isNodeInsideContainer(container, related)) return
+        this._selectionActive = false
+        this.clearActiveBlockClasses()
+      })
 
       bindContainer('touchstart', () => {
         this.clearResizeAnchorGuard()
@@ -2110,6 +2144,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const blk = tab.scanner.index.getBlock(blockIndex)
     const text = this.readBlockDisplayText(tab, blk.byteStart, blk.byteEnd)
     const clampedOffset = Math.max(0, Math.min(utf16Offset, text.length))
+    this._selectionActive = true
     this.setSelection(makeCollapsedSelection({ blockIndex, utf16Offset: clampedOffset }, 'trailing'))
     this._container?.focus?.()
     return {
@@ -2128,16 +2163,21 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (!tab) return
     tab.selection = range
     if (range) {
+      this._selectionActive = true
       const s = Math.min(range.anchor.utf16Offset, range.focus.utf16Offset)
       const e = range.anchor.blockIndex === range.focus.blockIndex
         ? Math.max(range.anchor.utf16Offset, range.focus.utf16Offset)
         : s
       this.updateActiveRevealForSelection(range.focus.blockIndex, s, e)
+      this.syncActiveBlockClasses()
       this.emitSelectionChange(tab, range)
       this.syncEditContextFromSelection(tab, range)
       if (!this._imeBridge?.isComposing) {
         this.syncDomSelection(tab, range)
       }
+    } else {
+      this._selectionActive = false
+      this.clearActiveBlockClasses()
     }
     this.syncHighlightLayer()
   }
@@ -3228,7 +3268,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         }
         const mounted = this._mountedByIndex.get(blockIndex)
         if (!mounted) return null
-        const rootEl = mounted.slot.rootEl
+        const rootEl = mounted.groupEl ?? mounted.slot.rootEl
         const first = rootEl.firstChild
         if (first && 'replaceData' in first && rootEl.childNodes.length === 1) {
           return [
@@ -3275,6 +3315,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
 
   attachTab(tabId: string, source: string | ColdTabHandle): void {
     this._tailScheduler.cancel()
+    this._selectionActive = false
     this.clearMountedSlots()
 
     let nextState: InternalTabState
@@ -3330,6 +3371,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     this._hasActiveHighlights = false
     this._activeSearchHits = []
     const state = this._activeTab
+    this._selectionActive = false
     this.clearMountedSlots()
     this._activeTab = null
 
@@ -4277,7 +4319,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     hEl.setAttribute('data-block-kind', 'heading')
     hEl.setAttribute('data-heading-level', String(level))
     hEl.setAttribute('aria-level', String(level))
-    this.appendInlineOrPlainText(hEl, slot, text, factory)
+    this.appendHeadingContent(hEl, slot, text, factory)
     return hEl
   }
 
@@ -4305,7 +4347,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           curGroup.removeChild(child)
           if ('replaceData' in child) entry.slot.textNodes.push(child)
         }
-        this.appendInlineOrPlainText(curGroup, entry.slot, nextText, factory)
+        this.appendHeadingContent(curGroup, entry.slot, nextText, factory)
       } else {
         const nextGroup = this.buildHeadingElement(
           entry.slot,
@@ -5467,6 +5509,56 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
   }
 
+  private clearActiveBlockClasses(): void {
+    for (const el of this._activeBlockEls) {
+      updateClassToken(el, 'mu-active', false)
+    }
+    this._activeBlockEls.clear()
+  }
+
+  private resolveActiveBlockRootEl(tab: InternalTabState, blockIndex: number): DomElementLike | null {
+    const idx = tab.scanner.index
+    if (blockIndex < 0 || blockIndex >= idx.count) return null
+    const direct = this._mountedByIndex.get(blockIndex)
+    if (direct) return direct.groupEl ?? direct.slot.rootEl
+    const blk = idx.getBlock(blockIndex)
+    let ownerIdx = -1
+    if (blk.kind === BlockKind.Table) {
+      ownerIdx = this.findOwningTableGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.Code) {
+      ownerIdx = this.findOwningFencedCodeOpen(tab, blockIndex)
+    } else if (blk.kind === BlockKind.ListItem) {
+      ownerIdx = this.findOwningListGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.HtmlBlock) {
+      ownerIdx = this.findOwningHtmlGroupStart(tab, blockIndex)
+    } else if (blk.kind === BlockKind.Callout) {
+      ownerIdx = this.findOwningCalloutGroupStart(tab, blockIndex)
+    }
+    if (ownerIdx >= 0) {
+      const ownerEntry = this._mountedByIndex.get(ownerIdx)
+      if (ownerEntry) return ownerEntry.groupEl ?? ownerEntry.slot.rootEl
+    }
+    return null
+  }
+
+  private syncActiveBlockClasses(): void {
+    const tab = this._activeTab
+    const range = tab?.selection
+    if (!tab || !range || !this._selectionActive) {
+      this.clearActiveBlockClasses()
+      return
+    }
+    const targetEl = this.resolveActiveBlockRootEl(tab, range.focus.blockIndex)
+    if (this._activeBlockEls.size === 1 && targetEl && this._activeBlockEls.has(targetEl)) {
+      return
+    }
+    this.clearActiveBlockClasses()
+    if (targetEl) {
+      updateClassToken(targetEl, 'mu-active', true)
+      this._activeBlockEls.add(targetEl)
+    }
+  }
+
   private syncActiveTableCellDomAttrs(tab: InternalTabState, range: DocSelectionRange): void {
     const clearPrev = (keep: DomElementLike | null): void => {
       const prev = this._lastActiveTableEl
@@ -5963,7 +6055,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
           continue
         }
       }
-      registerView(blockIndex, entry.slot.rootEl, () => entry.text)
+      registerView(blockIndex, entry.groupEl ?? entry.slot.rootEl, () => entry.text)
     }
 
     this._highlightLayer.syncSelection(tab.selection, this._mountedViewsCache)
@@ -6638,6 +6730,129 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     root.appendChild(labelSpan)
   }
 
+  private appendPooledTextNode(
+    target: DomElementLike,
+    slot: DomBlockSlot,
+    text: string,
+    factory: DomFactoryLike
+  ): void {
+    const tn = slot.textNodes.pop()
+    if (tn) {
+      tn.replaceData(0, tn.length, text)
+      target.appendChild(tn)
+    } else {
+      target.appendChild(factory.createTextNode(text))
+    }
+  }
+
+  private appendHeadingContent(
+    target: DomElementLike,
+    slot: DomBlockSlot,
+    text: string,
+    factory: DomFactoryLike
+  ): void {
+    const match = HEADING_ATX_MARKER_RE.exec(text)
+    if (!match) {
+      this.appendInlineOrPlainText(target, slot, text, factory)
+      return
+    }
+    const markerText = match[0]
+    const rest = text.slice(markerText.length)
+    const markerSpan = factory.createElement('span')
+    markerSpan.setAttribute('class', 'mu-syntax-marker mu-heading-marker')
+    this.appendPooledTextNode(markerSpan, slot, markerText, factory)
+    target.appendChild(markerSpan)
+    if (rest.length > 0) {
+      this.appendInlineOrPlainText(target, slot, rest, factory)
+    }
+  }
+
+  private appendInlineTokensToElement(
+    target: DomElementLike,
+    slot: DomBlockSlot,
+    text: string,
+    buf: FlatTokenBuffer,
+    factory: DomFactoryLike
+  ): void {
+    for (let i = 0; i < buf.count; i++) {
+      const off = i * TOKEN_STRIDE
+      const rawMeta = buf.data[off]
+      const kind = unpackTokenKind(rawMeta)
+      const flags = unpackTokenFlags(rawMeta)
+      const slice = text.slice(buf.data[off + 1], buf.data[off + 2])
+      if (!slice) continue
+
+      // Wrap inline code backtick delimiters inside <code> so CSS can hide/reveal them cleanly
+      if (
+        kind === TokenKind.SyntaxMark &&
+        (flags & TokenFlag.OpenMark) !== 0 &&
+        slice.charCodeAt(0) === 0x60
+      ) {
+        let codeSlice: string | null = null
+        let closeSlice: string | null = null
+        let consume = 0
+        if (i + 2 < buf.count) {
+          const nextMeta = buf.data[(i + 1) * TOKEN_STRIDE]
+          const next2Off = (i + 2) * TOKEN_STRIDE
+          const next2Meta = buf.data[next2Off]
+          const next2Slice = text.slice(buf.data[next2Off + 1], buf.data[next2Off + 2])
+          if (
+            unpackTokenKind(nextMeta) === TokenKind.Code &&
+            unpackTokenKind(next2Meta) === TokenKind.SyntaxMark &&
+            (unpackTokenFlags(next2Meta) & TokenFlag.CloseMark) !== 0 &&
+            next2Slice === slice
+          ) {
+            const nextOff = (i + 1) * TOKEN_STRIDE
+            codeSlice = text.slice(buf.data[nextOff + 1], buf.data[nextOff + 2])
+            closeSlice = next2Slice
+            consume = 2
+          }
+        }
+        if (closeSlice === null && i + 1 < buf.count) {
+          const nextOff = (i + 1) * TOKEN_STRIDE
+          const nextMeta = buf.data[nextOff]
+          const nextSlice = text.slice(buf.data[nextOff + 1], buf.data[nextOff + 2])
+          if (
+            unpackTokenKind(nextMeta) === TokenKind.SyntaxMark &&
+            (unpackTokenFlags(nextMeta) & TokenFlag.CloseMark) !== 0 &&
+            nextSlice === slice
+          ) {
+            closeSlice = nextSlice
+            consume = 1
+          }
+        }
+        if (closeSlice !== null) {
+          const codeEl = factory.createElement('code')
+          const openSpan = factory.createElement('span')
+          openSpan.setAttribute('class', 'mu-syntax-marker mu-inline-code-marker')
+          this.appendPooledTextNode(openSpan, slot, slice, factory)
+          codeEl.appendChild(openSpan)
+          if (codeSlice) {
+            this.appendPooledTextNode(codeEl, slot, codeSlice, factory)
+          }
+          const closeSpan = factory.createElement('span')
+          closeSpan.setAttribute('class', 'mu-syntax-marker mu-inline-code-marker')
+          this.appendPooledTextNode(closeSpan, slot, closeSlice, factory)
+          codeEl.appendChild(closeSpan)
+          target.appendChild(codeEl)
+          i += consume
+          continue
+        }
+      }
+
+      const tag = tagForInlineToken(kind)
+      if (!tag) {
+        if (!appendTextWithSafeLinks(target, slot, slice, factory)) {
+          this.appendPooledTextNode(target, slot, slice, factory)
+        }
+      } else {
+        const el = factory.createElement(tag)
+        this.appendPooledTextNode(el, slot, slice, factory)
+        target.appendChild(el)
+      }
+    }
+  }
+
   private appendInlineOrPlainText(
     target: DomElementLike,
     slot: DomBlockSlot,
@@ -6645,13 +6860,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     factory: DomFactoryLike
   ): void {
     if (!hasInlineFormatTrigger(text)) {
-      const tn = slot.textNodes.pop()
-      if (tn) {
-        tn.replaceData(0, tn.length, text)
-        target.appendChild(tn)
-      } else {
-        target.appendChild(factory.createTextNode(text))
-      }
+      this.appendPooledTextNode(target, slot, text, factory)
       return
     }
     const buf = this._inlineRenderBuf
@@ -6667,43 +6876,10 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (appendTextWithSafeLinks(target, slot, text, factory)) {
         return
       }
-      const tn = slot.textNodes.pop()
-      if (tn) {
-        tn.replaceData(0, tn.length, text)
-        target.appendChild(tn)
-      } else {
-        target.appendChild(factory.createTextNode(text))
-      }
+      this.appendPooledTextNode(target, slot, text, factory)
       return
     }
-    for (let i = 0; i < buf.count; i++) {
-      const off = i * TOKEN_STRIDE
-      const kind = unpackTokenKind(buf.data[off])
-      const slice = text.slice(buf.data[off + 1], buf.data[off + 2])
-      if (!slice) continue
-      const tag = tagForInlineToken(kind)
-      if (!tag) {
-        if (!appendTextWithSafeLinks(target, slot, slice, factory)) {
-          const tn = slot.textNodes.pop()
-          if (tn) {
-            tn.replaceData(0, tn.length, slice)
-            target.appendChild(tn)
-          } else {
-            target.appendChild(factory.createTextNode(slice))
-          }
-        }
-      } else {
-        const el = factory.createElement(tag)
-        const tn = slot.textNodes.pop()
-        if (tn) {
-          tn.replaceData(0, tn.length, slice)
-          el.appendChild(tn)
-        } else {
-          el.appendChild(factory.createTextNode(slice))
-        }
-        target.appendChild(el)
-      }
-    }
+    this.appendInlineTokensToElement(target, slot, text, buf, factory)
   }
 
   private renderBlockTextContent(
@@ -6751,6 +6927,18 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       clearStructuredBlockAttributes(slot.rootEl)
       clearCodeDomChildren(slot.rootEl)
     }
+    if (blockKind === BlockKind.Heading) {
+      const root = slot.rootEl
+      while (root.firstChild) {
+        const child = root.firstChild
+        root.removeChild(child)
+        if ('replaceData' in child) {
+          slot.textNodes.push(child)
+        }
+      }
+      this.appendHeadingContent(root, slot, nextText, factory)
+      return
+    }
     if (!isProseBlockForInline(blockKind) || !hasInlineFormatTrigger(nextText)) {
       patchPlainTextInPlace(slot, prevText, nextText, factory)
       return
@@ -6787,34 +6975,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         slot.textNodes.push(child)
       }
     }
-    for (let i = 0; i < buf.count; i++) {
-      const off = i * TOKEN_STRIDE
-      const kind = unpackTokenKind(buf.data[off])
-      const slice = nextText.slice(buf.data[off + 1], buf.data[off + 2])
-      if (!slice) continue
-      const tag = tagForInlineToken(kind)
-      if (!tag) {
-        if (!appendTextWithSafeLinks(root, slot, slice, factory)) {
-          const tn = slot.textNodes.pop()
-          if (tn) {
-            tn.replaceData(0, tn.length, slice)
-            root.appendChild(tn)
-          } else {
-            root.appendChild(factory.createTextNode(slice))
-          }
-        }
-      } else {
-        const el = factory.createElement(tag)
-        const tn = slot.textNodes.pop()
-        if (tn) {
-          tn.replaceData(0, tn.length, slice)
-          el.appendChild(tn)
-        } else {
-          el.appendChild(factory.createTextNode(slice))
-        }
-        root.appendChild(el)
-      }
-    }
+    this.appendInlineTokensToElement(root, slot, nextText, buf, factory)
   }
 
   private reconcileNodeViewsForKinds(kinds: readonly BlockKind[]): void {
@@ -6990,6 +7151,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     }
     this._observedBlockEls.clear()
     this.clearResizeAnchorGuard()
+    this.clearActiveBlockClasses()
     for (const entry of this._mountedByIndex.values()) {
       this.unmountEntryNodeView(entry)
       if (this._container) {
@@ -7119,6 +7281,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     const idx = tab.scanner.index
     const total = idx.count
     if (total === 0) {
+      this._selectionActive = false
       this.clearMountedSlots()
       if (this._lastVirtualWindowAttr !== 'mounted=0,total=0') {
         this._lastVirtualWindowAttr = 'mounted=0,total=0'
@@ -7245,7 +7408,12 @@ export class InkivayaEditor implements InkivayaExtensionHost {
       if (mountedIdx === lockedComposingIndex) continue
       if (mountedIdx < first || mountedIdx > last || suppressedCodeLines?.has(mountedIdx)) {
         this.unmountEntryNodeView(entry)
-        container.removeChild(entry.groupEl ?? entry.slot.rootEl)
+        const evictedEl = entry.groupEl ?? entry.slot.rootEl
+        if (this._activeBlockEls.has(evictedEl)) {
+          updateClassToken(evictedEl, 'mu-active', false)
+          this._activeBlockEls.delete(evictedEl)
+        }
+        container.removeChild(evictedEl)
         entry.groupEl = undefined
         pool.release(entry.slot)
         this._mountedByIndex.delete(mountedIdx)
@@ -7457,6 +7625,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
         this.syncObservedBlockElements()
       }
       this.updateVirtualWindowAttr(first, last)
+      this.syncActiveBlockClasses()
       this.syncHighlightLayer()
       if (
         !hadSelectedBlock &&
@@ -7478,6 +7647,7 @@ export class InkivayaEditor implements InkivayaExtensionHost {
     if (this._imeBridge?.isComposing) {
       this._imeBridge.handleCompositionCancel()
     }
+    this._selectionActive = false
     this.clearMountedSlots()
     this._highlightLayer.clearAll()
     this._extensions.clear()
