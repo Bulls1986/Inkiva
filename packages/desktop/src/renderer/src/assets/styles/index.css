@@ -1,4 +1,8 @@
+@import 'katex/dist/katex.min.css';
+@import './blockSyntax.css';
 @import './editorBase.css';
+@import './inlineSyntax.css';
+@import './prismjs/light.theme.css';
 @import './inkivayaSurface.css';
 
 /* Common CSS used by all three application appearances. */

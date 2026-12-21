@@ -533,7 +533,12 @@ export function attachInkivayaImageTools(
     const inner = doc.createElement('span')
     inner.className = 'mu-image-container'
 
-    if (resolved) {
+    const mountImageElement = (markLoadStart: boolean): void => {
+      if (!resolved || inner.querySelector('img')) return
+      if (markLoadStart) {
+        wrapper.removeAttribute('data-image-lazy')
+        wrapper.setAttribute('data-image-load-start', String(performance.now()))
+      }
       const img = doc.createElement('img')
       img.setAttribute('src', resolved)
       img.setAttribute('alt', alt)
@@ -590,6 +595,24 @@ export function attachInkivayaImageTools(
       })
 
       inner.appendChild(img)
+    }
+
+    if (resolved) {
+      const win = doc.defaultView
+      const viewportHeight = win?.innerHeight ?? 0
+      const canLazyDefer =
+        !DATA_IMAGE_RE.test(resolved) &&
+        typeof IntersectionObserver !== 'undefined' &&
+        viewportHeight > 0 &&
+        blockEl.isConnected
+      const blockTop = canLazyDefer ? blockEl.getBoundingClientRect().top : 0
+      if (canLazyDefer && blockTop > viewportHeight) {
+        wrapper.setAttribute('data-image-lazy', 'pending')
+        lazyImageMountFns.set(wrapper, () => mountImageElement(true))
+        getLazyImageObserver()?.observe(wrapper)
+      } else {
+        mountImageElement(false)
+      }
     }
 
     wrapper.appendChild(inner)
@@ -762,6 +785,30 @@ export function attachInkivayaImageTools(
   }
 
   let observer: MutationObserver | null = null
+  let lazyImageObserver: IntersectionObserver | null = null
+  const lazyImageMountFns = new WeakMap<Element, () => void>()
+
+  const getLazyImageObserver = (): IntersectionObserver | null => {
+    if (lazyImageObserver) return lazyImageObserver
+    if (typeof IntersectionObserver === 'undefined') return null
+    lazyImageObserver = new IntersectionObserver(
+      (entries) => {
+        if (disposed) return
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          const target = entry.target
+          lazyImageObserver?.unobserve(target)
+          const mount = lazyImageMountFns.get(target)
+          if (mount) {
+            lazyImageMountFns.delete(target)
+            mount()
+          }
+        }
+      },
+      { root: null, rootMargin: '0px', threshold: 0 }
+    )
+    return lazyImageObserver
+  }
 
   const scanAndDecorate = (force = false): void => {
     if (disposed || isDecorating) return
@@ -841,6 +888,8 @@ export function attachInkivayaImageTools(
       disposed = true
       observer?.disconnect()
       observer = null
+      lazyImageObserver?.disconnect()
+      lazyImageObserver = null
       container.removeEventListener('keydown', onKeyDown, true)
       doc.removeEventListener?.('keydown', onKeyDown, true)
       doc.removeEventListener?.('click', onDocClick)

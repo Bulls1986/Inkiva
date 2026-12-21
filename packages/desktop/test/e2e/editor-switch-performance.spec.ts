@@ -83,6 +83,18 @@ const typeAtCommittedCaret = async(page: Page, text: string): Promise<void> => {
 const readEditorText = (page: Page): Promise<string> =>
   page.evaluate(() => document.querySelector('.editor-component')?.textContent ?? '')
 
+const currentTabHasSyncedMarkdown = (page: Page, expectedText: string): Promise<boolean> =>
+  page.evaluate((text) => {
+    const root = document.querySelector('#app') as
+      | (Element & { __vue_app__?: { config?: { globalProperties?: Record<string, unknown> } } })
+      | null
+    const pinia = root?.__vue_app__?.config?.globalProperties?.$pinia as
+      | { _s?: Map<string, { currentFile?: { markdown?: string } }> }
+      | undefined
+    const markdown = pinia?._s?.get('editor')?.currentFile?.markdown
+    return typeof markdown === 'string' && markdown.includes(text)
+  }, expectedText)
+
 const percentile = (values: number[], ratio: number): number => {
   const sorted = [...values].sort((a, b) => a - b)
   const position = ratio * (sorted.length - 1)
@@ -184,8 +196,11 @@ test.describe('editor switch rebuild performance', () => {
       await typeAtCommittedCaret(page, ' edited')
       await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('edited')
 
-      // Wait briefly for Inkivaya's debounced content sync before switching away.
-      await page.waitForTimeout(250)
+      // Wait deterministically until Inkivaya's debounced content sync has
+      // committed the edit into the active tab's store snapshot before switching.
+      await expect
+        .poll(() => currentTabHasSyncedMarkdown(page, 'edited'), { timeout: 5000 })
+        .toBe(true)
 
       await sendIpcToRenderer(app, 'mt::switch-tab-by-index', 0)
       await expect.poll(() => readEditorText(page), { timeout: 10000 }).toContain('Base')
@@ -402,7 +417,7 @@ test.describe('editor switch rebuild performance', () => {
       : undefined)
 
     try {
-      await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Section 0')
+      await expect.poll(() => readEditorText(page), { timeout: 15000 }).toContain('Inkiva performance fixture')
       await page.waitForFunction(() => {
         const editor = document.querySelector<HTMLElement>('.editor-component')
         return Number.isFinite(Number(editor?.dataset.editorEditableAt))

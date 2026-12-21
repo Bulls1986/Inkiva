@@ -250,7 +250,6 @@ describe('M3 BL-004a: missing image locations, preview locate/highlight, and edi
   it('provides expandable missing banner, page badge, locate-preview highlight, and locate-editor handoff', () => {
     const panelSrc = readRenderer('components/exportSettings/PdfPreviewPanel.vue')
     const dialogSrc = readRenderer('components/exportSettings/index.vue')
-    const editorSrc = readRenderer('components/editorWithTabs/editor.vue')
     const sourceCodeSrc = readRenderer('components/editorWithTabs/sourceCode.vue')
 
     expect(panelSrc).toContain('data-testid="pdf-missing-toggle"')

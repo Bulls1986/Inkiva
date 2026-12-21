@@ -5545,7 +5545,8 @@ const maybeRestoreCollapseFromDisk = (): void => {
   // reason to skip: the user may have collapsed something before the read, and
   // the record still has to restore the headings they did not touch.
   if (collapseRestoreAttempted.has(id)) {
-    settleCollapseRestore(id)
+    // Do not settle early while the async disk read is still in flight;
+    // the `.finally(() => settleCollapseRestore(id))` below owns settlement.
     return
   }
   if (getHostToc(editorHostPort.value, editor.value).length === 0) { return }

@@ -244,11 +244,12 @@ describe('BL-070 LaTeX formula autocomplete and quick symbols', () => {
     expect(overlaySrc).toContain('repeat(6,')
 
     // Lazy component + dynamic dictionary chunk in editor.vue
+    // (Note: Muya's `shouldProbeLatexCompletion` caller was removed in Task #6
+    // Phase 1 when decoupling @muyajs/core; the pure predicate remains tested above.)
     expect(editorSrc).toContain(
       "defineAsyncComponent(() => import('./LatexCompletionOverlay.vue'))"
     )
     expect(editorSrc).toContain("import('@shared/math/latexCommands')")
-    expect(editorSrc).toContain('shouldProbeLatexCompletion')
     expect(editorSrc).toContain('handleLatexCompletionKeydown')
 
     // 10 source locales (without depending on generated *.min.json build artifacts)
