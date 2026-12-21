@@ -613,6 +613,101 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
     let mockScrollWidth = 360
     Object.defineProperty(tableEl, 'scrollWidth', { configurable: true, get: () => mockScrollWidth })
 
+    const rafQueue: FrameRequestCallback[] = []
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    })
+    const flushRaf = (): void => {
+      while (rafQueue.length > 0) {
+        const frame = rafQueue.shift()
+        if (frame) frame(16)
+      }
+    }
+
+    const { host } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine(rows),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      flushRaf()
+      expect(tableEl.getAttribute('data-table-fit')).toBe('full')
+      mockScrollWidth = 2058
+      const firstSpan = tableEl.querySelector('.mu-table-cell-content') as HTMLElement
+      firstSpan.textContent = 'wide-content'
+      await Promise.resolve()
+      flushRaf()
+      expect(tableEl.getAttribute('data-table-fit')).toBeNull()
+    } finally {
+      handle.dispose()
+      rafSpy.mockRestore()
+    }
+  })
+
+  it('does not trigger synchronous table layout reads on content-change and batches observer/resize updates via rAF', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', 'b'], ['c', 'd']]
+    const { container } = buildTableDom(rows)
+    const p = document.createElement('p')
+    p.setAttribute('data-block-index', '1')
+    p.setAttribute('data-block-kind', 'paragraph')
+    p.textContent = 'Paragraph typing target'
+    container.appendChild(p)
+
+    const tableEl = container.querySelector('table.mu-table') as HTMLElement
+    tableEl.setAttribute('data-table-fit', 'full')
+    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 })
+    let mockScrollWidth = 360
+    const scrollWidthSpy = vi.fn(() => mockScrollWidth)
+    Object.defineProperty(tableEl, 'scrollWidth', { configurable: true, get: scrollWidthSpy })
+
+    const rectSpy = vi.spyOn(tableEl, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 80,
+      width: 800,
+      height: 80,
+      toJSON: () => ({})
+    } as DOMRect)
+    const computedStyleSpy = vi.spyOn(window, 'getComputedStyle')
+
+    const rafQueue = new Map<number, FrameRequestCallback>()
+    let nextRafId = 1
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      const id = nextRafId++
+      rafQueue.set(id, cb)
+      return id
+    })
+    const cancelRafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      rafQueue.delete(id)
+    })
+    const flushRaf = (): void => {
+      const pending = [...rafQueue.values()]
+      rafQueue.clear()
+      for (const frame of pending) frame(16)
+    }
+
+    const resizeCallbacks: ResizeObserverCallback[] = []
+    const origResizeObserver = globalThis.ResizeObserver
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        resizeCallbacks.push(cb)
+      }
+
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+
     const { host, emitContentChange } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
     const handle = attach({
       container,
@@ -623,13 +718,133 @@ describe('M4-Wave 1B: Inkivaya table context menu & TSV rectangular paste overwr
     })
 
     try {
+      // Initial sync is scheduled via rAF instead of blocking synchronously.
+      flushRaf()
       expect(tableEl.getAttribute('data-table-fit')).toBe('full')
-      mockScrollWidth = 2058
+
+      computedStyleSpy.mockClear()
+      rectSpy.mockClear()
+      scrollWidthSpy.mockClear()
+      rafSpy.mockClear()
+      cancelRafSpy.mockClear()
+
+      // Paragraph content-change must perform zero synchronous layout reads.
       emitContentChange()
+      expect(computedStyleSpy).toHaveBeenCalledTimes(0)
+      expect(rectSpy).toHaveBeenCalledTimes(0)
+      expect(scrollWidthSpy).toHaveBeenCalledTimes(0)
+
+      // Table DOM mutation schedules overflow sync on next rAF (deduplicated).
+      mockScrollWidth = 2058
+      const firstSpan = tableEl.querySelector('.mu-table-cell-content') as HTMLElement
+      firstSpan.textContent = 'wide-content'
       await Promise.resolve()
+      expect(computedStyleSpy).toHaveBeenCalledTimes(0)
+      expect(rectSpy).toHaveBeenCalledTimes(0)
+      expect(scrollWidthSpy).toHaveBeenCalledTimes(0)
+      expect(tableEl.getAttribute('data-table-fit')).toBe('full')
+
+      flushRaf()
       expect(tableEl.getAttribute('data-table-fit')).toBeNull()
+
+      // Container resize schedules overflow sync on next rAF and restores full fit.
+      mockScrollWidth = 360
+      const triggerResize = resizeCallbacks[resizeCallbacks.length - 1]
+      expect(triggerResize).toBeTypeOf('function')
+      if (!triggerResize) throw new Error('ResizeObserver callback was not registered')
+      triggerResize([], {} as ResizeObserver)
+      triggerResize([], {} as ResizeObserver)
+      expect(rafSpy).toHaveBeenCalledTimes(2)
+      expect(tableEl.getAttribute('data-table-fit')).toBeNull()
+      flushRaf()
+      expect(tableEl.getAttribute('data-table-fit')).toBe('full')
+
+      // Disposing cancels any pending rAF.
+      triggerResize([], {} as ResizeObserver)
+      expect(rafQueue.size).toBe(1)
+      handle.dispose()
+      expect(cancelRafSpy).toHaveBeenCalledTimes(1)
+      expect(rafQueue.size).toBe(0)
     } finally {
       handle.dispose()
+      globalThis.ResizeObserver = origResizeObserver
+      rectSpy.mockRestore()
+      computedStyleSpy.mockRestore()
+      rafSpy.mockRestore()
+      cancelRafSpy.mockRestore()
+    }
+  })
+
+  it('batches reads and writes across multiple full-fit tables to avoid per-table layout thrashing', async() => {
+    const attach = await loadAttach()
+    const rows = [['a', 'b'], ['c', 'd']]
+    const { container } = buildTableDom(rows)
+    const table1 = container.querySelector('table.mu-table') as HTMLElement
+    const table2 = table1.cloneNode(true) as HTMLElement
+    container.appendChild(table2)
+    table1.setAttribute('data-table-fit', 'full')
+    table2.setAttribute('data-table-fit', 'full')
+    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 })
+
+    const ops: string[] = []
+    for (const [label, el] of [['t1', table1], ['t2', table2]] as const) {
+      const origRemove = el.removeAttribute.bind(el)
+      const origSet = el.setAttribute.bind(el)
+      vi.spyOn(el, 'removeAttribute').mockImplementation((name: string) => {
+        if (name === 'data-table-fit') ops.push(`write-remove:${label}`)
+        origRemove(name)
+      })
+      vi.spyOn(el, 'setAttribute').mockImplementation((name: string, val: string) => {
+        if (name === 'data-table-fit') ops.push(`write-set:${label}`)
+        origSet(name, val)
+      })
+      vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => {
+        ops.push(`read-rect:${label}`)
+        return { width: 800, height: 80, left: 0, right: 800, top: 0, bottom: 80, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+      })
+      Object.defineProperty(el, 'scrollWidth', {
+        configurable: true,
+        get: () => {
+          ops.push(`read-scroll:${label}`)
+          return 360
+        }
+      })
+    }
+
+    const rafQueue: FrameRequestCallback[] = []
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    })
+
+    const { host } = createMockHost('| a | b |\n| --- | --- |\n| c | d |\n')
+    const handle = attach({
+      container,
+      host,
+      getEngine: () => createMockEngine(rows),
+      isReadOnly: () => false,
+      confirmTableOverwrite: vi.fn(async() => true)
+    })
+
+    try {
+      while (rafQueue.length > 0) {
+        const frame = rafQueue.shift()
+        if (frame) frame(16)
+      }
+      // Strict 4-phase order: read all rects -> remove all attrs -> read all scrollWidths -> set all attrs.
+      expect(ops).toEqual([
+        'read-rect:t1',
+        'read-rect:t2',
+        'write-remove:t1',
+        'write-remove:t2',
+        'read-scroll:t1',
+        'read-scroll:t2',
+        'write-set:t1',
+        'write-set:t2'
+      ])
+    } finally {
+      handle.dispose()
+      rafSpy.mockRestore()
     }
   })
 

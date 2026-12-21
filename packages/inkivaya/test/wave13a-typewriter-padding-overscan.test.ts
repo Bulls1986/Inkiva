@@ -90,6 +90,7 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
   const savedDocument = g.document
   const savedGetSelection = g.getSelection
   const savedElement = g.Element
+  const savedResizeObserver = g.ResizeObserver
 
   afterEach(() => {
     if (savedGetComputedStyle === undefined) delete g.getComputedStyle
@@ -100,6 +101,8 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
     else g.getSelection = savedGetSelection
     if (savedElement === undefined) delete g.Element
     else g.Element = savedElement
+    if (savedResizeObserver === undefined) delete g.ResizeObserver
+    else g.ResizeObserver = savedResizeObserver
   })
 
   it('subtracts computed paddingTop when computing the visible block window so blocks just above viewport stay mounted', () => {
@@ -272,5 +275,63 @@ describe('Wave 13A: typewriter container paddingTop virtualization offset', () =
     expect(computedStyleCalls).toBe(0)
 
     editor2.destroy()
+  })
+
+  it('caches container paddingTop across renderViewport calls and invalidates on container ResizeObserver', () => {
+    const { factory, createContainer } = createDomEnv()
+    const container = createContainer()
+    let paddingTop = 240
+    let computedStyleCalls = 0
+    g.getComputedStyle = (el: unknown) => {
+      if (el === container) computedStyleCalls += 1
+      return el === container ? { paddingTop: `${paddingTop}px` } : { paddingTop: '0px' }
+    }
+
+    const observerCallbacks: Array<(entries: Array<{ contentRect?: { width?: number; height?: number } }>) => void> = []
+    class MockResizeObserver {
+      private _cb: (entries: Array<{ contentRect?: { width?: number; height?: number } }>) => void
+
+      constructor(cb: (entries: Array<{ contentRect?: { width?: number; height?: number } }>) => void) {
+        this._cb = cb
+        observerCallbacks.push(cb)
+      }
+
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    g.ResizeObserver = MockResizeObserver
+
+    const lines = Array.from({ length: 60 }, (_, i) => `Paragraph line ${i}`)
+    const editor = new InkivayaEditor()
+    editor.mount(container, lines.join('\n\n'), {
+      factory,
+      viewportHeight: 500,
+      overscanBlocks: 2
+    })
+
+    const callsAfterMount = computedStyleCalls
+    expect(callsAfterMount).toBe(1)
+
+    // Repeated scrollTo -> renderViewport calls must reuse cached paddingTop.
+    editor.scrollTo(120)
+    editor.scrollTo(240)
+    editor.scrollTo(360)
+    const targetIdx = 40
+    const offsetY = editor.surface.getBlockOffset(targetIdx) ?? 0
+    expect(editor.surface.revealBlock(targetIdx, { viewportOffset: 100 })).toBe(true)
+    expect(editor.scrollTop).toBe(Math.max(0, 240 + offsetY - 100))
+    expect(computedStyleCalls).toBe(1)
+
+    // Container ResizeObserver invalidates cache so updated paddingTop is read on next render.
+    paddingTop = 320
+    expect(observerCallbacks.length).toBeGreaterThanOrEqual(1)
+    observerCallbacks[0]([{ contentRect: { width: 800, height: 500 } }])
+    expect(computedStyleCalls).toBeGreaterThan(1)
+    const updatedOffsetY = editor.surface.getBlockOffset(targetIdx) ?? 0
+    expect(editor.surface.revealBlock(targetIdx, { viewportOffset: 100 })).toBe(true)
+    expect(editor.scrollTop).toBe(Math.max(0, 320 + updatedOffsetY - 100))
+
+    editor.destroy()
   })
 })

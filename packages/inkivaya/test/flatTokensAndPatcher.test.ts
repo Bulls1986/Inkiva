@@ -256,4 +256,25 @@ describe('ViewportDomPool & zero-innerHTML patchRenderer', () => {
     expect(metrics.spanCreated).toBe(0)
     expect(dom.getStats().innerHtmlWrites).toBe(0)
   })
+
+  it('clears hidden attribute when releasing pooled slots so recycled blocks stay visible', () => {
+    const dom = createMockDomFactory()
+    const pool = createViewportDomPool(dom.factory)
+
+    const slot = pool.acquire('paragraph', 1, 0)
+    slot.rootEl.setAttribute('hidden', '')
+    slot.rootEl.setAttribute('style', 'display: none')
+    pool.release(slot)
+
+    const reused = pool.acquire('paragraph', 2, 1)
+    expect(reused).toBe(slot)
+    expect(reused.rootEl.getAttribute('hidden')).toBeNull()
+    expect(reused.rootEl.getAttribute('style')).toBeNull()
+
+    reused.rootEl.setAttribute('hidden', '')
+    pool.releaseAll()
+    const reusedAll = pool.acquire('paragraph', 3, 2)
+    expect(reusedAll).toBe(slot)
+    expect(reusedAll.rootEl.getAttribute('hidden')).toBeNull()
+  })
 })

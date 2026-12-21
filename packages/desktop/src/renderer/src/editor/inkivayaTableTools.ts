@@ -1630,30 +1630,94 @@ export function attachInkivayaTableTools(
     return Math.max(0, container.clientWidth - padL - padR)
   }
 
+  let tableFitRafId: number | null = null
+  let tableFitMicrotaskQueued = false
+
+  const getRaf = (): (((cb: FrameRequestCallback) => number) | null) => {
+    const win = doc.defaultView
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      return (cb) => win.requestAnimationFrame(cb)
+    }
+    return typeof requestAnimationFrame === 'function' ? (cb) => requestAnimationFrame(cb) : null
+  }
+
+  const getCancelRaf = (): (((id: number) => void) | null) => {
+    const win = doc.defaultView
+    if (win && typeof win.cancelAnimationFrame === 'function') {
+      return (id) => win.cancelAnimationFrame(id)
+    }
+    return typeof cancelAnimationFrame === 'function' ? (id) => cancelAnimationFrame(id) : null
+  }
+
   const syncTableOverflowFit = (): void => {
     if (disposed) return
     const tables = container.querySelectorAll('table.mu-table')
     if (tables.length === 0) return
     const availWidth = getContainerInnerWidth()
     if (availWidth <= 0) return
+    const threshold = availWidth + 1
+
+    // Phase 1 (batch read): capture current fit state and rects for full-fit tables.
+    const fullToRemove: HTMLElement[] = []
+    const fullToRecheck: HTMLElement[] = []
+    const nonFull: HTMLElement[] = []
     for (let i = 0; i < tables.length; i++) {
       const table = tables[i] as HTMLElement
-      const isFull = table.getAttribute('data-table-fit') === 'full'
-      if (isFull) {
+      if (table.getAttribute('data-table-fit') === 'full') {
         // Measure natural width briefly in scrollable block layout so grown tables revert cleanly.
-        const rectW = table.getBoundingClientRect().width
-        if (rectW > availWidth + 1) {
-          table.removeAttribute('data-table-fit')
-          continue
+        if (table.getBoundingClientRect().width > threshold) {
+          fullToRemove.push(table)
+        } else {
+          fullToRecheck.push(table)
         }
-        table.removeAttribute('data-table-fit')
-        const naturalW = table.scrollWidth
-        if (naturalW <= availWidth + 1) {
-          table.setAttribute('data-table-fit', 'full')
-        }
-      } else if (table.scrollWidth <= availWidth + 1) {
-        table.setAttribute('data-table-fit', 'full')
+      } else {
+        nonFull.push(table)
       }
+    }
+
+    // Phase 2 (batch write): drop data-table-fit from all previously full-fit tables.
+    for (let i = 0; i < fullToRemove.length; i++) {
+      fullToRemove[i].removeAttribute('data-table-fit')
+    }
+    for (let i = 0; i < fullToRecheck.length; i++) {
+      fullToRecheck[i].removeAttribute('data-table-fit')
+    }
+
+    // Phase 3 (batch read): read natural scrollWidth once per candidate table.
+    const toSetFull: HTMLElement[] = []
+    for (let i = 0; i < nonFull.length; i++) {
+      const table = nonFull[i]
+      if (table.scrollWidth <= threshold) {
+        toSetFull.push(table)
+      }
+    }
+    for (let i = 0; i < fullToRecheck.length; i++) {
+      const table = fullToRecheck[i]
+      if (table.scrollWidth <= threshold) {
+        toSetFull.push(table)
+      }
+    }
+
+    // Phase 4 (batch write): restore data-table-fit="full" for tables fitting naturally.
+    for (let i = 0; i < toSetFull.length; i++) {
+      toSetFull[i].setAttribute('data-table-fit', 'full')
+    }
+  }
+
+  const scheduleTableOverflowFit = (): void => {
+    if (disposed || tableFitRafId !== null || tableFitMicrotaskQueued) return
+    const raf = getRaf()
+    if (raf) {
+      tableFitRafId = raf(() => {
+        tableFitRafId = null
+        syncTableOverflowFit()
+      })
+    } else {
+      tableFitMicrotaskQueued = true
+      queueMicrotask(() => {
+        tableFitMicrotaskQueued = false
+        syncTableOverflowFit()
+      })
     }
   }
 
@@ -1732,7 +1796,7 @@ export function attachInkivayaTableTools(
           }
         }
         if (needsFitSync) {
-          syncTableOverflowFit()
+          scheduleTableOverflowFit()
         }
       })
       : null
@@ -1747,7 +1811,7 @@ export function attachInkivayaTableTools(
 
   const tableResizeObserver =
     typeof ResizeObserver === 'function'
-      ? new ResizeObserver(() => syncTableOverflowFit())
+      ? new ResizeObserver(() => scheduleTableOverflowFit())
       : null
   tableResizeObserver?.observe(container)
 
@@ -1755,11 +1819,13 @@ export function attachInkivayaTableTools(
     typeof host.on === 'function'
       ? host.on('content-change', () => {
         scheduleMathRender()
-        syncTableOverflowFit()
+        if (!tableObserver) {
+          scheduleTableOverflowFit()
+        }
       })
       : null
   scheduleMathRender()
-  syncTableOverflowFit()
+  scheduleTableOverflowFit()
 
   return {
     setColumnAlignment: (blockIndex: number, col: number, align: TableColumnAlign): boolean => {
@@ -1771,6 +1837,11 @@ export function attachInkivayaTableTools(
     dispose: () => {
       if (disposed) return
       disposed = true
+      if (tableFitRafId !== null) {
+        getCancelRaf()?.(tableFitRafId)
+        tableFitRafId = null
+      }
+      tableFitMicrotaskQueued = false
       tableObserver?.disconnect()
       tableResizeObserver?.disconnect()
       disposeContentListener?.()
