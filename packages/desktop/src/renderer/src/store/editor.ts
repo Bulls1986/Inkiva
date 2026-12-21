@@ -16,7 +16,7 @@ import {
 } from '../commands'
 import { isPlainTextDocumentPath } from '@shared/plainTextFiles'
 import { defineStore } from 'pinia'
-import { ElMessageBox } from 'element-plus'
+import { confirmWithElMessageBox } from '../services/elementFeedback'
 import { h, markRaw } from 'vue'
 import { usePreferencesStore } from './preferences'
 import { useProjectStore } from './project'
@@ -1172,7 +1172,7 @@ export const useEditorStore = defineStore('editor', {
 
       if (!tab.isSaved) {
         try {
-          await ElMessageBox.confirm(
+          await confirmWithElMessageBox(
             t('encryption.unsavedLockConfirm'),
             t('encryption.menu.lockNow'),
             {
@@ -2012,7 +2012,7 @@ export const useEditorStore = defineStore('editor', {
         h('p', 'Update changes only the listed open drafts. Keep unchanged or ' +
           'Cancel/close to leave Markdown intact. The file move is already complete.')
       ])
-      const decision = await ElMessageBox.confirm(
+      const decision = await confirmWithElMessageBox(
         affectedPreview,
         'Review moved document references',
         {

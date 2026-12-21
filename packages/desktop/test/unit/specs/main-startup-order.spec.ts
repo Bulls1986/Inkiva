@@ -123,6 +123,7 @@ vi.mock('main_renderer/i18n', () => ({
 }))
 
 vi.mock('main_renderer/ipc', () => ({
+  registerCoreIpcHandlers: vi.fn(),
   registerSandboxIpcHandlers: vi.fn()
 }))
 

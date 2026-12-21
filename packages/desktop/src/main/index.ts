@@ -24,7 +24,7 @@ import { getLogLevel } from './utils'
 import Accessor from './app/accessor'
 import App from './app'
 import { t } from './i18n'
-import { registerSandboxIpcHandlers } from './ipc'
+import { registerCoreIpcHandlers } from './ipc'
 import { captureConfig, mainPerformance } from './performance/runtime'
 import { DEFAULT_QUIT_BUDGET_MS, flushShutdownWithBudget } from './pdfPreview/imageDimensionStore'
 import {
@@ -163,8 +163,9 @@ const bootstrap = async(): Promise<void> => {
     waitServer?.close()
   }
 
-  // Register sandbox-safe IPC handlers used by the contextBridge preload
-  registerSandboxIpcHandlers()
+  // Register startup-essential sandbox-safe IPC handlers immediately; heavy
+  // feature handlers load lazily on StartupPhaseCoordinator.onEditorInteractive.
+  registerCoreIpcHandlers()
 
   // Windows-specific AppUserModelID
   electronApp.setAppUserModelId('com.github.bulls1986.inkiva')
