@@ -8,7 +8,6 @@ export type MacDeltaArch = 'x64' | 'arm64'
 export interface MacDeltaBaseFingerprint {
   executableSha256: string
   frameworkSha256: string
-  unpackedManifestSha256: string
 }
 
 export interface MacDeltaManifestFile {
@@ -17,7 +16,7 @@ export interface MacDeltaManifestFile {
 }
 
 export interface MacDeltaManifest {
-  schemaVersion: 1
+  schemaVersion: 2
   version: string
   arch: MacDeltaArch
   electronVersion: string
@@ -79,13 +78,18 @@ export interface TryPrepareMacDeltaParams {
 }
 
 const HEX64_REGEXP = /^[a-f0-9]{64}$/i
-const ALLOWED_REPLACE_DIRS = new Set(['Contents/Resources/static', 'Contents/Resources/icons'])
+const ALLOWED_REPLACE_DIRS = new Set([
+  'Contents/Resources/static',
+  'Contents/Resources/icons',
+  'Contents/Resources/app.asar.unpacked'
+])
 const ALLOWED_ZIP_DIRS = new Set([
   'Inkiva.app',
   'Inkiva.app/Contents',
   'Inkiva.app/Contents/Resources',
   'Inkiva.app/Contents/Resources/static',
-  'Inkiva.app/Contents/Resources/icons'
+  'Inkiva.app/Contents/Resources/icons',
+  'Inkiva.app/Contents/Resources/app.asar.unpacked'
 ])
 
 const compareCodeUnits = (left: string, right: string): number =>
@@ -122,7 +126,8 @@ export const isAllowedDeltaRelativePath = (relPath: string): boolean => {
     relPath === 'Contents/Info.plist' ||
     relPath === 'Contents/Resources/app.asar' ||
     relPath.startsWith('Contents/Resources/static/') ||
-    relPath.startsWith('Contents/Resources/icons/')
+    relPath.startsWith('Contents/Resources/icons/') ||
+    relPath.startsWith('Contents/Resources/app.asar.unpacked/')
   )
 }
 
@@ -138,7 +143,8 @@ const isAllowedDeltaDirEntry = (rawEntryName: string): boolean => {
   if (ALLOWED_ZIP_DIRS.has(trimmed)) return true
   return (
     trimmed.startsWith('Inkiva.app/Contents/Resources/static/') ||
-    trimmed.startsWith('Inkiva.app/Contents/Resources/icons/')
+    trimmed.startsWith('Inkiva.app/Contents/Resources/icons/') ||
+    trimmed.startsWith('Inkiva.app/Contents/Resources/app.asar.unpacked/')
   )
 }
 
@@ -179,34 +185,15 @@ export const computeAppBaseFingerprint = async(appPath: string): Promise<MacDelt
     'A',
     'Electron Framework'
   )
-  const unpackedDir = path.posix.join(appPath, 'Contents', 'Resources', 'app.asar.unpacked')
 
   const [executableSha256, frameworkSha256] = await Promise.all([
     hashFile(executablePath),
     hashFile(frameworkPath)
   ])
 
-  const unpackedStat = await fs.stat(unpackedDir).catch(() => null)
-  if (!unpackedStat || !unpackedStat.isDirectory()) {
-    throw new Error(`Missing unpacked resources directory: ${unpackedDir}`)
-  }
-
-  const unpackedEntries = await walkSortedEntries(unpackedDir)
-  const lines: string[] = []
-  for (const entry of unpackedEntries) {
-    if (entry.isSymlink) {
-      const target = await fs.readlink(entry.fullPath)
-      lines.push(`${entry.relPath}\0symlink:${target}\n`)
-    } else {
-      const digest = await hashFile(entry.fullPath)
-      lines.push(`${entry.relPath}\0${digest}\n`)
-    }
-  }
-
   return {
     executableSha256,
-    frameworkSha256,
-    unpackedManifestSha256: sha256Buffer(lines.join(''))
+    frameworkSha256
   }
 }
 
@@ -281,7 +268,7 @@ const parseAndValidateManifest = (
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Malformed macOS delta manifest JSON')
   }
-  if (parsed.schemaVersion !== 1) {
+  if (parsed.schemaVersion !== 2) {
     throw new Error(`Unsupported macOS delta schemaVersion: ${String(parsed.schemaVersion)}`)
   }
   if (parsed.version !== expected.version) {
@@ -300,9 +287,7 @@ const parseAndValidateManifest = (
     typeof fp.executableSha256 !== 'string' ||
     !HEX64_REGEXP.test(fp.executableSha256) ||
     typeof fp.frameworkSha256 !== 'string' ||
-    !HEX64_REGEXP.test(fp.frameworkSha256) ||
-    typeof fp.unpackedManifestSha256 !== 'string' ||
-    !HEX64_REGEXP.test(fp.unpackedManifestSha256)
+    !HEX64_REGEXP.test(fp.frameworkSha256)
   ) {
     throw new Error('Delta manifest has invalid baseFingerprint')
   }
@@ -324,7 +309,8 @@ const parseAndValidateManifest = (
   if (
     !Array.isArray(parsed.replaceDirs) ||
     parsed.replaceDirs.length === 0 ||
-    parsed.replaceDirs.some((dir) => typeof dir !== 'string' || !ALLOWED_REPLACE_DIRS.has(dir))
+    parsed.replaceDirs.some((dir) => typeof dir !== 'string' || !ALLOWED_REPLACE_DIRS.has(dir)) ||
+    !parsed.replaceDirs.includes('Contents/Resources/app.asar.unpacked')
   ) {
     throw new Error('Delta manifest contains invalid replaceDirs')
   }
@@ -352,6 +338,9 @@ const parseAndValidateManifest = (
 
   if (!seenPaths.has('Contents/Info.plist') || !seenPaths.has('Contents/Resources/app.asar')) {
     throw new Error('Delta manifest must include Contents/Info.plist and Contents/Resources/app.asar')
+  }
+  if (![...seenPaths].some((entryPath) => entryPath.startsWith('Contents/Resources/app.asar.unpacked/'))) {
+    throw new Error('Delta manifest must include Contents/Resources/app.asar.unpacked entries')
   }
 
   return parsed as MacDeltaManifest
@@ -481,11 +470,7 @@ export const tryPrepareMacDeltaUpdate = async(
   const localFingerprint = await computeAppBaseFingerprint(targetAppPath)
   if (
     !verifySha256Hex(localFingerprint.executableSha256, manifest.baseFingerprint.executableSha256) ||
-    !verifySha256Hex(localFingerprint.frameworkSha256, manifest.baseFingerprint.frameworkSha256) ||
-    !verifySha256Hex(
-      localFingerprint.unpackedManifestSha256,
-      manifest.baseFingerprint.unpackedManifestSha256
-    )
+    !verifySha256Hex(localFingerprint.frameworkSha256, manifest.baseFingerprint.frameworkSha256)
   ) {
     throw new Error('Local Inkiva.app runtime/framework fingerprint differs from target delta base')
   }
@@ -572,7 +557,9 @@ export const tryPrepareMacDeltaUpdate = async(
     }
     const destPath = path.posix.join(stagedAppPath, fileEntry.path)
     await fs.mkdir(path.posix.dirname(destPath), { recursive: true })
+    const srcStat = await fs.lstat(srcPath)
     await fs.copyFile(srcPath, destPath)
+    await fs.chmod(destPath, srcStat.mode & 0o777)
     const destDigest = await hashFile(destPath)
     if (!verifySha256Hex(destDigest, fileEntry.sha256)) {
       throw Object.assign(

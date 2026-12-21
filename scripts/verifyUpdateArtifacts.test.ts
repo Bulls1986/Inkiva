@@ -30,24 +30,27 @@ const releaseArtifacts = [
 ]
 
 const deltaManifest = (arch: 'x64' | 'arm64', payloadBytes: Buffer, corruptPayloadSha = false) => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   version,
   arch,
   electronVersion: '45.6.1',
   baseFingerprint: {
     executableSha256: 'a'.repeat(64),
-    frameworkSha256: 'b'.repeat(64),
-    unpackedManifestSha256: 'c'.repeat(64)
+    frameworkSha256: 'b'.repeat(64)
   },
   payload: {
     file: `inkiva-mac-${arch}-${version}-delta.zip`,
     sha256: corruptPayloadSha ? '0'.repeat(64) : sha256(payloadBytes),
     size: payloadBytes.length
   },
-  replaceDirs: ['Contents/Resources/static'],
+  replaceDirs: ['Contents/Resources/static', 'Contents/Resources/app.asar.unpacked'],
   files: [
     { path: 'Contents/Info.plist', sha256: 'd'.repeat(64) },
-    { path: 'Contents/Resources/app.asar', sha256: 'e'.repeat(64) }
+    { path: 'Contents/Resources/app.asar', sha256: 'e'.repeat(64) },
+    {
+      path: 'Contents/Resources/app.asar.unpacked/node_modules/ced/ced.node',
+      sha256: 'c'.repeat(64)
+    }
   ]
 })
 
@@ -86,7 +89,9 @@ const makeFixture = async(
     corruptMetadata?: 'windows' | 'mac'
     corruptChecksum?: boolean
     corruptDeltaPayloadSha?: boolean
-    invalidDeltaSchema?: boolean
+    invalidDeltaSchema?: number
+    legacyUnpackedFingerprint?: boolean
+    missingUnpackedReplaceDir?: boolean
     unsafeDeltaPath?: boolean
   } = {}
 ): Promise<{ rootDir: string; artifactsDir: string; packageJsonPath: string }> => {
@@ -115,8 +120,14 @@ const makeFixture = async(
         payload,
         options.corruptDeltaPayloadSha === true && arch === 'arm64'
       )
-      if (options.invalidDeltaSchema && arch === 'arm64') {
-        ;(manifestObj as { schemaVersion: number }).schemaVersion = 99
+      if (options.invalidDeltaSchema !== undefined && arch === 'arm64') {
+        ;(manifestObj as { schemaVersion: number }).schemaVersion = options.invalidDeltaSchema
+      }
+      if (options.legacyUnpackedFingerprint && arch === 'arm64') {
+        ;(manifestObj.baseFingerprint as Record<string, string>).unpackedManifestSha256 = 'f'.repeat(64)
+      }
+      if (options.missingUnpackedReplaceDir && arch === 'arm64') {
+        manifestObj.replaceDirs = ['Contents/Resources/static']
       }
       if (options.unsafeDeltaPath && arch === 'arm64') {
         manifestObj.files.push({ path: 'Contents/../../evil', sha256: 'f'.repeat(64) })
@@ -291,11 +302,31 @@ test('requires macOS delta artifacts and rejects tampered delta manifests', asyn
     await rm(badSha.rootDir, { recursive: true, force: true })
   }
 
-  const badSchema = await makeFixture({ invalidDeltaSchema: true })
+  const badSchema = await makeFixture({ invalidDeltaSchema: 1 })
   try {
     assertRejected(runVerifier(badSchema.artifactsDir, { packageJsonPath: badSchema.packageJsonPath }), /schemaVersion/i)
   } finally {
     await rm(badSchema.rootDir, { recursive: true, force: true })
+  }
+
+  const legacyFp = await makeFixture({ legacyUnpackedFingerprint: true })
+  try {
+    assertRejected(
+      runVerifier(legacyFp.artifactsDir, { packageJsonPath: legacyFp.packageJsonPath }),
+      /unpackedManifestSha256/i
+    )
+  } finally {
+    await rm(legacyFp.rootDir, { recursive: true, force: true })
+  }
+
+  const missingUnpacked = await makeFixture({ missingUnpackedReplaceDir: true })
+  try {
+    assertRejected(
+      runVerifier(missingUnpacked.artifactsDir, { packageJsonPath: missingUnpacked.packageJsonPath }),
+      /app\.asar\.unpacked|replaceDirs/i
+    )
+  } finally {
+    await rm(missingUnpacked.rootDir, { recursive: true, force: true })
   }
 
   const unsafePath = await makeFixture({ unsafeDeltaPath: true })

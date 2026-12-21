@@ -13,7 +13,6 @@ export type MacDeltaArch = 'x64' | 'arm64'
 export interface MacDeltaBaseFingerprint {
   executableSha256: string
   frameworkSha256: string
-  unpackedManifestSha256: string
 }
 
 export interface MacDeltaManifestFile {
@@ -22,7 +21,7 @@ export interface MacDeltaManifestFile {
 }
 
 export interface MacDeltaManifest {
-  schemaVersion: 1
+  schemaVersion: 2
   version: string
   arch: MacDeltaArch
   electronVersion: string
@@ -95,34 +94,15 @@ export const computeAppBaseFingerprint = async(appPath: string): Promise<MacDelt
     'A',
     'Electron Framework'
   )
-  const unpackedDir = path.join(appPath, 'Contents', 'Resources', 'app.asar.unpacked')
 
   const [executableSha256, frameworkSha256] = await Promise.all([
     hashFile(executablePath),
     hashFile(frameworkPath)
   ])
 
-  const unpackedStat = await fs.stat(unpackedDir).catch(() => null)
-  if (!unpackedStat || !unpackedStat.isDirectory()) {
-    throw new Error(`Missing unpacked resources directory: ${unpackedDir}`)
-  }
-
-  const unpackedEntries = await walkSortedEntries(unpackedDir)
-  const lines: string[] = []
-  for (const entry of unpackedEntries) {
-    if (entry.isSymlink) {
-      const target = await fs.readlink(entry.fullPath)
-      lines.push(`${entry.relPath}\0symlink:${target}\n`)
-    } else {
-      const digest = await hashFile(entry.fullPath)
-      lines.push(`${entry.relPath}\0${digest}\n`)
-    }
-  }
-
   return {
     executableSha256,
-    frameworkSha256,
-    unpackedManifestSha256: sha256Buffer(lines.join(''))
+    frameworkSha256
   }
 }
 
@@ -213,8 +193,10 @@ const copyRegularTree = async(
     }
     const targetPath = path.join(destDir, entry.relPath)
     await fs.mkdir(path.dirname(targetPath), { recursive: true })
+    const srcStat = await fs.lstat(entry.fullPath)
     const bytes = await fs.readFile(entry.fullPath)
     await fs.writeFile(targetPath, bytes)
+    await fs.chmod(targetPath, srcStat.mode & 0o777)
     stagedFiles.push({
       path: `${contentsRelativeRoot}/${entry.relPath}`,
       sha256: sha256Buffer(bytes)
@@ -295,6 +277,18 @@ export const buildMacDeltaArtifact = async(
       replaceDirs.push('Contents/Resources/icons')
     }
 
+    const unpackedDir = path.join(extractedAppPath, 'Contents', 'Resources', 'app.asar.unpacked')
+    const hasUnpacked = await copyRegularTree(
+      unpackedDir,
+      path.join(stageAppPath, 'Contents', 'Resources', 'app.asar.unpacked'),
+      'Contents/Resources/app.asar.unpacked',
+      stagedFiles
+    )
+    if (!hasUnpacked) {
+      throw new Error(`Missing unpacked resources directory: ${unpackedDir}`)
+    }
+    replaceDirs.push('Contents/Resources/app.asar.unpacked')
+
     stagedFiles.sort((left, right) => compareCodeUnits(left.path, right.path))
 
     const deltaZipName = `inkiva-mac-${arch}-${version}-delta.zip`
@@ -306,7 +300,7 @@ export const buildMacDeltaArtifact = async(
 
     const deltaZipBytes = await fs.readFile(deltaZipPath)
     const manifest: MacDeltaManifest = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       version,
       arch,
       electronVersion,

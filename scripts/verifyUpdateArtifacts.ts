@@ -228,7 +228,8 @@ const isSafeDeltaRelativePath = (relPath: string): boolean => {
     relPath === 'Contents/Info.plist' ||
     relPath === 'Contents/Resources/app.asar' ||
     relPath.startsWith('Contents/Resources/static/') ||
-    relPath.startsWith('Contents/Resources/icons/')
+    relPath.startsWith('Contents/Resources/icons/') ||
+    relPath.startsWith('Contents/Resources/app.asar.unpacked/')
   )
 }
 
@@ -262,7 +263,7 @@ const verifyMacDeltaManifest = ({
     files?: Array<{ path?: unknown; sha256?: unknown }>
   }>(manifestPath)
 
-  if (manifest.schemaVersion !== 1) {
+  if (manifest.schemaVersion !== 2) {
     fail(`${filename} has unsupported schemaVersion: ${String(manifest.schemaVersion)}`)
   }
   if (manifest.version !== expectedVersion) {
@@ -281,11 +282,12 @@ const verifyMacDeltaManifest = ({
     typeof fp.executableSha256 !== 'string' ||
     !HEX64_REGEXP.test(fp.executableSha256) ||
     typeof fp.frameworkSha256 !== 'string' ||
-    !HEX64_REGEXP.test(fp.frameworkSha256) ||
-    typeof fp.unpackedManifestSha256 !== 'string' ||
-    !HEX64_REGEXP.test(fp.unpackedManifestSha256)
+    !HEX64_REGEXP.test(fp.frameworkSha256)
   ) {
     fail(`${filename} has invalid baseFingerprint digests`)
+  }
+  if ('unpackedManifestSha256' in fp) {
+    fail(`${filename} baseFingerprint must not include unpackedManifestSha256 in schemaVersion 2`)
   }
 
   const expectedDeltaZip = `inkiva-mac-${arch}-${expectedVersion}-delta.zip`
@@ -317,8 +319,12 @@ const verifyMacDeltaManifest = ({
     !Array.isArray(manifest.replaceDirs) ||
     manifest.replaceDirs.length === 0 ||
     manifest.replaceDirs.some(
-      (dir) => dir !== 'Contents/Resources/static' && dir !== 'Contents/Resources/icons'
-    )
+      (dir) =>
+        dir !== 'Contents/Resources/static' &&
+        dir !== 'Contents/Resources/icons' &&
+        dir !== 'Contents/Resources/app.asar.unpacked'
+    ) ||
+    !manifest.replaceDirs.includes('Contents/Resources/app.asar.unpacked')
   ) {
     fail(`${filename} has invalid replaceDirs`)
   }
@@ -347,6 +353,9 @@ const verifyMacDeltaManifest = ({
     if (!seenPaths.has(requiredEntry)) {
       fail(`${filename} is missing required file entry: ${requiredEntry}`)
     }
+  }
+  if (![...seenPaths].some((entryPath) => entryPath.startsWith('Contents/Resources/app.asar.unpacked/'))) {
+    fail(`${filename} is missing required Contents/Resources/app.asar.unpacked entries`)
   }
 }
 
