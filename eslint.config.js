@@ -204,5 +204,14 @@ export default [
       'jsonc/valid-json-number': 'error',
       'jsonc/sort-keys': 'warn'
     }
+  },
+
+  // 11. Official Markdown spec fixtures contain literal non-breaking spaces
+  // and Unicode whitespace required by exact HTML conformance assertions.
+  {
+    files: ['packages/inkivaya/test/spec/fixtures/gfm-spec-0.29-gfm.json'],
+    rules: {
+      'no-irregular-whitespace': 'off'
+    }
   }
 ]
