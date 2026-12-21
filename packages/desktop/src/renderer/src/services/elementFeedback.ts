@@ -23,7 +23,12 @@ export const loadElMessage = (): Promise<typeof ElMessage> => {
     messagePromise = Promise.all([
       loadStyleSafely(() => import('element-plus/es/components/message/style/css')),
       import('element-plus')
-    ]).then(([, mod]) => mod.ElMessage)
+    ])
+      .then(([, mod]) => mod.ElMessage)
+      .catch((error: unknown) => {
+        messagePromise = null
+        throw error
+      })
   }
   return messagePromise
 }
@@ -33,7 +38,12 @@ export const loadElMessageBox = (): Promise<typeof ElMessageBox> => {
     messageBoxPromise = Promise.all([
       loadStyleSafely(() => import('element-plus/es/components/message-box/style/css')),
       import('element-plus')
-    ]).then(([, mod]) => mod.ElMessageBox)
+    ])
+      .then(([, mod]) => mod.ElMessageBox)
+      .catch((error: unknown) => {
+        messageBoxPromise = null
+        throw error
+      })
   }
   return messageBoxPromise
 }
@@ -43,7 +53,12 @@ export const loadElNotification = (): Promise<typeof ElNotification> => {
     notificationPromise = Promise.all([
       loadStyleSafely(() => import('element-plus/es/components/notification/style/css')),
       import('element-plus')
-    ]).then(([, mod]) => mod.ElNotification)
+    ])
+      .then(([, mod]) => mod.ElNotification)
+      .catch((error: unknown) => {
+        notificationPromise = null
+        throw error
+      })
   }
   return notificationPromise
 }

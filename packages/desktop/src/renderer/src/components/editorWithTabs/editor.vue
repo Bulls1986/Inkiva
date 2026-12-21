@@ -619,7 +619,7 @@ import {
   attachInkivayaCodeHighlight,
   type InkivayaCodeHighlightHandle
 } from '@/editor/inkivayaCodeHighlight'
-import Printer from '@/services/printService'
+import Printer, { ensurePrintStyles } from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isOsx, animatedScrollTo } from '@/util'
@@ -5070,16 +5070,19 @@ const handleExport = async (options: unknown) => {
     case 'print': {
       // NOTE: Print doesn't support page size or orientation.
       try {
-        const html = await exportStyledHTML(editor.value, markdown, {
-          title: '',
-          printOptimization: true,
-          extraCss,
-          toc: htmlToc,
-          header,
-          footer,
-          headerFooterStyled: headerFooterStyled as boolean | undefined,
-          dir: props.textDirection
-        })
+        const [html] = await Promise.all([
+          exportStyledHTML(editor.value, markdown, {
+            title: '',
+            printOptimization: true,
+            extraCss,
+            toc: htmlToc,
+            header,
+            footer,
+            headerFooterStyled: headerFooterStyled as boolean | undefined,
+            dir: props.textDirection
+          }),
+          ensurePrintStyles()
+        ])
         printer!.renderMarkdown(html, true, props.textDirection)
         editorStore.PRINT_RESPONSE()
       } catch (err) {

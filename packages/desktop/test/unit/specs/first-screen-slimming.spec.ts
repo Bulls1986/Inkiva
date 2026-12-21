@@ -1,15 +1,111 @@
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type HandleFn = (event: unknown, ...args: unknown[]) => unknown
+type OnFn = (event: unknown, ...args: unknown[]) => void
+
+const testUserDataState = vi.hoisted(() => ({ dir: '' }))
+
+const ipcRegistry = vi.hoisted(() => {
+  const handles = new Map<string, HandleFn>()
+  const listeners = new Map<string, OnFn[]>()
+  return {
+    handles,
+    listeners,
+    reset() {
+      handles.clear()
+      listeners.clear()
+    },
+    invoke(channel: string, event: unknown, ...args: unknown[]): Promise<unknown> {
+      const handler = handles.get(channel)
+      if (!handler) {
+        return Promise.reject(new Error(`No handler registered for '${channel}'`))
+      }
+      return Promise.resolve().then(() => handler(event, ...args))
+    },
+    emit(channel: string, event: unknown, ...args: unknown[]): void {
+      const list = listeners.get(channel)
+      if (!list) return
+      for (const fn of [...list]) {
+        fn(event, ...args)
+      }
+    }
+  }
+})
+
+const showItemInFolderMock = vi.hoisted(() => vi.fn())
+
+vi.mock('ced', () => ({ default: () => 'UTF-8' }))
 
 vi.mock('electron', () => ({
-  app: { getPath: vi.fn(() => '/tmp/inkiva-test'), getVersion: vi.fn(() => '0.16.0') },
-  ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn() },
-  BrowserWindow: { fromWebContents: vi.fn(), getAllWindows: vi.fn(() => []) },
+  app: {
+    getPath: vi.fn(() => testUserDataState.dir),
+    getVersion: vi.fn(() => '0.16.0'),
+    on: vi.fn(),
+    once: vi.fn(),
+    isPackaged: false
+  },
+  ipcMain: {
+    handle: vi.fn((channel: string, fn: HandleFn) => {
+      if (ipcRegistry.handles.has(channel)) {
+        throw new Error(`Attempted to register a second handler for '${channel}'`)
+      }
+      ipcRegistry.handles.set(channel, fn)
+    }),
+    removeHandler: vi.fn((channel: string) => {
+      ipcRegistry.handles.delete(channel)
+    }),
+    on: vi.fn((channel: string, fn: OnFn) => {
+      const list = ipcRegistry.listeners.get(channel) ?? []
+      list.push(fn)
+      ipcRegistry.listeners.set(channel, list)
+    }),
+    removeListener: vi.fn((channel: string, fn: OnFn) => {
+      const list = ipcRegistry.listeners.get(channel)
+      if (!list) return
+      const idx = list.indexOf(fn)
+      if (idx >= 0) list.splice(idx, 1)
+    }),
+    once: vi.fn(),
+    emit: vi.fn()
+  },
+  BrowserWindow: {
+    fromWebContents: vi.fn(),
+    getFocusedWindow: vi.fn(() => null),
+    getAllWindows: vi.fn(() => [])
+  },
   dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
-  shell: { openExternal: vi.fn() }
+  shell: {
+    openExternal: vi.fn(() => Promise.resolve()),
+    openPath: vi.fn(() => Promise.resolve('')),
+    showItemInFolder: showItemInFolderMock
+  },
+  clipboard: { readText: vi.fn(() => ''), writeText: vi.fn(() => Promise.resolve()) },
+  nativeTheme: { themeSource: 'system', shouldUseDarkColors: false, on: vi.fn() },
+  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
+  safeStorage: { isEncryptionAvailable: vi.fn(() => false) },
+  session: { defaultSession: { on: vi.fn(), webRequest: { onHeadersReceived: vi.fn() } } },
+  net: { fetch: vi.fn() },
+  protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
+  screen: {
+    getAllDisplays: vi.fn(() => []),
+    getPrimaryDisplay: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }))
+  },
+  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() }
 }))
+
+beforeAll(() => {
+  testUserDataState.dir = mkdtempSync(join(tmpdir(), 'inkiva-prb-ipc-'))
+})
+
+afterAll(() => {
+  if (testUserDataState.dir) {
+    rmSync(testUserDataState.dir, { recursive: true, force: true })
+  }
+})
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktopRoot = resolve(here, '../../..')
@@ -81,14 +177,43 @@ describe('PR-B first-screen CSS slimming and @layer element-plus cascade contrac
     const editorStore = readDesktop('src/renderer/src/store/editor.ts')
     expect(editorStore).not.toMatch(/import\s*\{[^}]*ElMessageBox[^}]*\}\s*from\s*['"]element-plus['"]/)
   })
+
+  it('awaits ensurePrintStyles() before renderMarkdown and PRINT_RESPONSE() in editor print path', () => {
+    const editorVue = readDesktop('src/renderer/src/components/editorWithTabs/editor.vue')
+    const printBlockMatch = editorVue.match(/case\s+'print'\s*:\s*\{([\s\S]*?)break\s*\r?\n\s*\}/)
+    expect(printBlockMatch).not.toBeNull()
+    const printBlock = printBlockMatch?.[1] ?? ''
+    const awaitIdx = printBlock.indexOf('ensurePrintStyles()')
+    const renderIdx = printBlock.indexOf('printer!.renderMarkdown(')
+    const responseIdx = printBlock.indexOf('editorStore.PRINT_RESPONSE()')
+
+    expect(awaitIdx).toBeGreaterThanOrEqual(0)
+    expect(renderIdx).toBeGreaterThan(awaitIdx)
+    expect(responseIdx).toBeGreaterThan(renderIdx)
+    expect(printBlock).toMatch(
+      /await\s+(?:ensurePrintStyles\(\)|Promise\.all\([\s\S]*?ensurePrintStyles\(\))/
+    )
+  })
+
+  it('resets cached elementFeedback promise after a transient load rejection so retry succeeds', () => {
+    const feedback = readDesktop('src/renderer/src/services/elementFeedback.ts')
+    expect(feedback).toContain('messagePromise = null')
+    expect(feedback).toContain('messageBoxPromise = null')
+    expect(feedback).toContain('notificationPromise = null')
+  })
 })
 
 describe('PR-B main process IPC split and deferred cold-start contract', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   it('splits registerCoreIpcHandlers from registerDeferredIpcHandlers without static heavy module imports', () => {
     const ipcIndex = readDesktop('src/main/ipc/index.ts')
     expect(ipcIndex).toContain('export const registerCoreIpcHandlers')
     expect(ipcIndex).toContain('export const registerDeferredIpcHandlers')
-    expect(ipcIndex).toContain('runWithDeferredIpcGate')
+    expect(ipcIndex).toContain('registerDeferredIpcProxies')
+    expect(ipcIndex).not.toContain('runWithDeferredIpcGate')
 
     for (const heavy of [
       'bookExport',
@@ -99,6 +224,52 @@ describe('PR-B main process IPC split and deferred cold-start contract', () => {
     ]) {
       expect(ipcIndex).not.toMatch(new RegExp(`^import\\s+.*['"]\\./${heavy}['"]`, 'm'))
     }
+  })
+
+  it('keeps synchronous authorship saveSync in core handlers and covers all deferred channels in lazy proxies', async() => {
+    const ipcIndex = readDesktop('src/main/ipc/index.ts')
+    expect(ipcIndex).toMatch(
+      /^import\s+\{\s*registerAuthorshipHandlers\s*\}\s+from\s+'\.\/authorship'/m
+    )
+    expect(ipcIndex).not.toContain("import('./authorship')")
+
+    const deferredModules = [...ipcIndex.matchAll(/import\('\.\/([^']+)'\)/g)].map((m) => m[1])
+    expect(deferredModules.length).toBeGreaterThan(35)
+
+    const { DEFERRED_HANDLE_CHANNELS, DEFERRED_ON_CHANNELS } = await import(
+      'main_renderer/ipc/deferredChannels'
+    )
+    const handleSet = new Set<string>(DEFERRED_HANDLE_CHANNELS)
+    const onSet = new Set<string>(DEFERRED_ON_CHANNELS)
+
+    // Verify every literal channel registered at startup in deferred modules is proxied.
+    const dynamicPerRequestOns = new Set([
+      'BATCH_EXPORT_CHANNELS.renderResponse',
+      'BOOK_EXPORT_CHANNELS.renderResponse'
+    ])
+    let verifiedHandles = 0
+    let verifiedOns = 0
+
+    for (const modName of deferredModules) {
+      const src = readDesktop(`src/main/ipc/${modName}.ts`)
+      for (const m of src.matchAll(/ipcMain\.handle\(\s*'([^']+)'/g)) {
+        expect(handleSet.has(m[1]), `missing handle proxy for ${modName}:${m[1]}`).toBe(true)
+        verifiedHandles++
+      }
+      for (const m of src.matchAll(/ipcMain\.on\(\s*([^,\s]+)\s*,/g)) {
+        const raw = m[1]
+        if (dynamicPerRequestOns.has(raw)) continue
+        if (raw.startsWith("'") && raw.endsWith("'")) {
+          const ch = raw.slice(1, -1)
+          expect(onSet.has(ch), `missing on proxy for ${modName}:${ch}`).toBe(true)
+          verifiedOns++
+        }
+      }
+    }
+    expect(verifiedHandles).toBeGreaterThan(15)
+    expect(verifiedOns).toBeGreaterThan(5)
+    expect(handleSet.has('mt::css-snippets::list')).toBe(true)
+    expect(onSet.has('mt::shell::show-item')).toBe(true)
   })
 
   it('defers bridge start, UpdateManager instantiation, dock/jumplist, and spellchecker to onEditorInteractive', () => {
@@ -116,28 +287,34 @@ describe('PR-B main process IPC split and deferred cold-start contract', () => {
     expect(mainIndex).toContain('registerCoreIpcHandlers()')
   })
 
-  it('queues early deferred IPC calls behind the Promise readiness gate until ready', async() => {
-    const { runWithDeferredIpcGate } = await import('main_renderer/ipc')
-    const events: string[] = []
-    let releaseGate!: () => void
-    const gatePromise = new Promise<void>((resolve) => {
-      releaseGate = resolve
-    })
+  it('handles early deferred IPC calls before onEditorInteractive via lazy proxy without No handler registered', async() => {
+    vi.resetModules()
+    ipcRegistry.reset()
 
-    const pending = runWithDeferredIpcGate(
-      () => {
-        events.push('op-executed')
-        return 'ok'
-      },
-      () => gatePromise
+    const { registerCoreIpcHandlers, areDeferredIpcHandlersRegistered } = await import(
+      'main_renderer/ipc'
     )
+    registerCoreIpcHandlers()
+    expect(areDeferredIpcHandlersRegistered()).toBe(false)
 
-    await Promise.resolve()
-    expect(events).toEqual([])
+    // Simulate pages/app.vue onMounted calling mt::css-snippets::list before window-interactive
+    const [snippetsA, snippetsB] = await Promise.all([
+      ipcRegistry.invoke('mt::css-snippets::list', {}),
+      ipcRegistry.invoke('mt::css-snippets::list', {})
+    ])
+    expect(snippetsA).toEqual([])
+    expect(snippetsB).toEqual([])
+    expect(areDeferredIpcHandlersRegistered()).toBe(true)
 
-    events.push('deferred-ready')
-    releaseGate()
-    await expect(pending).resolves.toBe('ok')
-    expect(events).toEqual(['deferred-ready', 'op-executed'])
+    // Subsequent call goes directly to the real handler
+    const snippetsAfter = await ipcRegistry.invoke('mt::css-snippets::list', {})
+    expect(snippetsAfter).toEqual([])
+
+    // Verify lazy forwarding for a deferred ipcMain.on channel too
+    const targetPath = join(testUserDataState.dir, 'sample.md')
+    ipcRegistry.emit('mt::shell::show-item', {}, targetPath)
+    await vi.waitFor(() => {
+      expect(showItemInFolderMock).toHaveBeenCalledWith(targetPath)
+    })
   })
 })
