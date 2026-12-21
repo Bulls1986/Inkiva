@@ -75,6 +75,31 @@ export const calculateHeapDelta = (baseline: number, measured: number): number =
   return Math.max(0, measured - baseline)
 }
 
+/**
+ * Parses the renderer's `data-inkiva-cold-tab-bytes` attribute (aggregate
+ * estimated bytes across all detached cold tabs) into a rounded per-cold-tab
+ * byte value. Fails closed on missing, non-finite, or non-positive values so a
+ * broken probe cannot silently pass a memory gate.
+ */
+export const parseColdTabBytesPerTab = (
+  raw: string | null | undefined,
+  coldTabCount: number
+): number => {
+  if (!Number.isInteger(coldTabCount) || coldTabCount < 1) {
+    throw new Error('coldTabCount must be a positive integer')
+  }
+  if (raw === null || raw === undefined || raw.trim() === '') {
+    throw new Error('data-inkiva-cold-tab-bytes attribute is missing or empty')
+  }
+  const totalBytes = Number(raw)
+  if (!Number.isFinite(totalBytes) || totalBytes <= 0) {
+    throw new Error(
+      `data-inkiva-cold-tab-bytes must be a finite positive number, received: ${raw}`
+    )
+  }
+  return Math.round(totalBytes / coldTabCount)
+}
+
 const calculateRSquared = (values: readonly number[]): number => {
   if (values.length < 2) return 0
 

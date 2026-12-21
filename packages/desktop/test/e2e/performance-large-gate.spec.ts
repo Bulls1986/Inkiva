@@ -29,11 +29,15 @@ import {
   type EditorMilestoneDurations,
   type EditorMilestoneTimestamps
 } from '../../../../perf/gate/editorMilestones'
-import type { InkivaBenchHook } from '../../src/shared/types/inkivaBench'
+import { countUnchangedByteDrift } from '../../../../perf/soak/fast-byte-drift'
 import { mergePerformanceTraceReports } from '../../../../perf/gate/trace-input'
 import { evaluateFastOffscreenImage, selectFastOffscreenImage } from '../../../../perf/soak/fast-media'
 import { collectMemoryLeakCycleSamples, createRendererHeapSampler } from './performanceMemory'
-import { calculateHeapDelta, MEMORY_FOOTPRINT_SAMPLE_COUNT } from '../../../../perf/gate/memory'
+import {
+  calculateHeapDelta,
+  MEMORY_FOOTPRINT_SAMPLE_COUNT,
+  parseColdTabBytesPerTab
+} from '../../../../perf/gate/memory'
 import {
   closeElectron,
   expectNoRendererErrors,
@@ -153,8 +157,7 @@ const captureEnvironment = (directory: string): Record<string, string> => ({
   // 10k safety cap truncate later operation families.
   INKIVA_PERF_MAX_RENDERER_EVENTS: '100000',
   INKIVA_PERF_OFFLINE: 'true',
-  INKIVA_PERF_RUNNER_LABEL: 'reference-low-end',
-  INKIVA_BENCH_MODE: '1'
+  INKIVA_PERF_RUNNER_LABEL: 'reference-low-end'
 })
 
 const performanceGraphicsSwitches = (): string[] =>
@@ -839,10 +842,10 @@ const collectDocumentTier = async(
         }
       }
 
-      let markdownBeforeEdit: string | null = null
+      let markdownBeforeEdit: Buffer | null = null
       if (tier === '50k' || tier === '100k' || tier === '500k' || tier === '1m') {
         if (tier === '50k' || tier === '500k' || tier === '1m') {
-          markdownBeforeEdit = await readCurrentMarkdown(page)
+          markdownBeforeEdit = fs.readFileSync(filePath)
           const hasTypingRoot = await page.evaluate(() => {
             const root = document.querySelector('.editor-component')?.firstElementChild
             ;(
@@ -898,12 +901,21 @@ const collectDocumentTier = async(
 
         const saveToken = 'large-gate-input-' + String(index)
         await expect.poll(() => readCurrentMarkdown(page), { timeout: 180000 }).toContain(saveToken)
+        let savedDocumentBuffer: Buffer = Buffer.alloc(0)
         const saveDuration = await measurePageAction(page, async() => {
           await sendIpcToRenderer(app!, 'mt::editor-ask-file-save')
           await expect
-            .poll(() => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''), {
-              timeout: 180000
-            })
+            .poll(
+              () => {
+                savedDocumentBuffer = fs.existsSync(filePath)
+                  ? fs.readFileSync(filePath)
+                  : Buffer.alloc(0)
+                return savedDocumentBuffer.toString('utf8')
+              },
+              {
+                timeout: 180000
+              }
+            )
             .toContain(saveToken)
         })
         await recordSample(page, 'save.' + tier, 'ms', saveDuration, 'save')
@@ -911,49 +923,13 @@ const collectDocumentTier = async(
           await recordSample(page, 'document.50k.save', 'ms', saveDuration, 'save')
         }
 
-        const byteDriftCount = await page.evaluate(
-          async({ before, editToken }) => {
-            const bench = (window as Window & { __INKIVA_BENCH__?: InkivaBenchHook })
-              .__INKIVA_BENCH__
-            if (!bench) {
-              throw new Error('window.__INKIVA_BENCH__ is unavailable for save drift measurement')
-            }
-            const result = await bench.triggerSaveSnapshotAndMeasure()
-            if (
-              typeof result.byteDriftCount === 'number' &&
-              Number.isFinite(result.byteDriftCount)
-            ) {
-              return result.byteDriftCount
-            }
-            const saved = result.savedMarkdown
-            if (typeof saved !== 'string') {
-              throw new Error(
-                'triggerSaveSnapshotAndMeasure did not return byteDriftCount or savedMarkdown'
-              )
-            }
-            const origParas = before.split('\n\n')
-            const savedParas = saved.split('\n\n')
-            let drift = Math.abs(origParas.length - savedParas.length)
-            const encoder = new TextEncoder()
-            const shared = Math.min(origParas.length, savedParas.length)
-            for (let i = 0; i < shared; i++) {
-              if (savedParas[i].includes(editToken)) continue
-              const origBytes = encoder.encode(origParas[i])
-              const savedBytes = encoder.encode(savedParas[i])
-              if (origBytes.byteLength !== savedBytes.byteLength) {
-                drift += 1
-                continue
-              }
-              for (let j = 0; j < origBytes.byteLength; j++) {
-                if (origBytes[j] !== savedBytes[j]) {
-                  drift += 1
-                  break
-                }
-              }
-            }
-            return drift
-          },
-          { before: markdownBeforeEdit ?? '', editToken: saveToken }
+        if (markdownBeforeEdit === null) {
+          throw new Error('original document bytes were unavailable for save.unchangedByteDrift')
+        }
+        const byteDriftCount = countUnchangedByteDrift(
+          markdownBeforeEdit,
+          savedDocumentBuffer,
+          saveToken
         )
         await recordSample(page, 'save.unchangedByteDrift', 'count', byteDriftCount, 'save')
 
@@ -1337,21 +1313,6 @@ const collectTreeSamples = async(
   }
 }
 
-const sampleBenchMemoryBytes = async(
-  page: Page
-): Promise<{ single500kDeltaBytes: number; coldTabBytes: number }> =>
-  await page.evaluate(async() => {
-    const bench = (window as Window & { __INKIVA_BENCH__?: InkivaBenchHook }).__INKIVA_BENCH__
-    if (!bench) {
-      throw new Error('window.__INKIVA_BENCH__ is unavailable for memory footprint sampling')
-    }
-    const sampled = await bench.sampleMemoryMb()
-    return {
-      single500kDeltaBytes: Math.round(Math.max(0, sampled.heapDelta500kMb) * 1024 * 1024),
-      coldTabBytes: Math.round(Math.max(0, sampled.coldTabMb) * 1024 * 1024)
-    }
-  })
-
 const collectMemoryFootprintSamples = async(
   level: LargeGateLevel,
   capture: CaptureDirectory
@@ -1406,15 +1367,21 @@ const collectMemoryFootprintSamples = async(
           app = launched.app
           const { page } = launched
           await waitForWorkspaceReady(page)
-          await activateFile(app, page, single500kFile)
-          const benchMemory = await sampleBenchMemoryBytes(page)
-          await recordSample(
-            page,
-            'memory.single500kDelta',
-            'bytes',
-            benchMemory.single500kDeltaBytes,
-            'memory'
-          )
+          const sampler = await createRendererHeapSampler(page)
+          try {
+            const baseline = await sampler.sample()
+            await activateFile(app, page, single500kFile)
+            const loaded = await sampler.sample()
+            await recordSample(
+              page,
+              'memory.single500kDelta',
+              'bytes',
+              calculateHeapDelta(baseline, loaded),
+              'memory'
+            )
+          } finally {
+            await sampler.dispose()
+          }
         } finally {
           if (app) {
             await closeElectron(app, 30_000)
@@ -1452,8 +1419,16 @@ const collectMemoryFootprintSamples = async(
           calculateHeapDelta(baseline, loaded),
           'memory'
         )
-        const benchMemory = await sampleBenchMemoryBytes(page)
-        await recordSample(page, 'memory.coldTabBytes', 'bytes', benchMemory.coldTabBytes, 'memory')
+        // With 8 open tabs there is 1 active editor and 7 detached cold tabs;
+        // data-inkiva-cold-tab-bytes stores the sum across all cold tabs.
+        const coldTabTotalRaw = await page.evaluate(
+          () =>
+            document
+              .querySelector('.editor-component')
+              ?.getAttribute('data-inkiva-cold-tab-bytes') ?? null
+        )
+        const coldTabBytes = parseColdTabBytesPerTab(coldTabTotalRaw, tabPaths.length - 1)
+        await recordSample(page, 'memory.coldTabBytes', 'bytes', coldTabBytes, 'memory')
 
         for (let index = 0; index < tabPaths.length; index += 1) {
           await sendIpcToRenderer(app, 'mt::editor-close-tab')

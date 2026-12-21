@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createMemoryLeakCyclePlan, evaluateMemoryLeakSeries } from './memory.js'
+import {
+  createMemoryLeakCyclePlan,
+  evaluateMemoryLeakSeries,
+  parseColdTabBytesPerTab
+} from './memory.js'
 
 const stableSamples = (): number[] =>
   Array.from({ length: 200 }, (_, index) => 100_000 + (index % 2) * 20)
@@ -63,4 +67,23 @@ test('memory cycle planning rejects invalid warmup and measurement counts', () =
     () => createMemoryLeakCyclePlan({ longWindowSize: 20, cycleCount: 20, warmupCycleCount: -1 }),
     /warmup cycle count/
   )
+})
+
+test('parseColdTabBytesPerTab converts aggregate cold-tab bytes to a rounded per-tab value', () => {
+  assert.equal(parseColdTabBytesPerTab('217840', 7), 31120)
+  assert.equal(parseColdTabBytesPerTab('100', 7), 14)
+  assert.equal(parseColdTabBytesPerTab('31120', 1), 31120)
+})
+
+test('parseColdTabBytesPerTab fails closed for missing, non-finite, or non-positive values', () => {
+  for (const invalid of [null, undefined, '', '   ', 'NaN', 'Infinity', '-5', '0', 'abc']) {
+    assert.throws(
+      () => parseColdTabBytesPerTab(invalid, 7),
+      /data-inkiva-cold-tab-bytes/,
+      `should reject ${String(invalid)}`
+    )
+  }
+  assert.throws(() => parseColdTabBytesPerTab('1000', 0), /coldTabCount/)
+  assert.throws(() => parseColdTabBytesPerTab('1000', -1), /coldTabCount/)
+  assert.throws(() => parseColdTabBytesPerTab('1000', 2.5), /coldTabCount/)
 })

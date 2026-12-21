@@ -158,3 +158,18 @@ test('large-shards maps the 4 new L2 metrics to their owning shards', () => {
   assert.ok(LARGE_GATE_SHARD_METRICS['doc-large']?.includes('edit.incremental.fullDomRebuild'))
   assert.ok(LARGE_GATE_SHARD_METRICS['doc-large']?.includes('save.unchangedByteDrift'))
 })
+
+test('L2 collector avoids bench-hook shortcuts and inline CRLF-broken drift logic', async() => {
+  const source = await readFile(
+    new URL('../../packages/desktop/test/e2e/performance-large-gate.spec.ts', import.meta.url),
+    'utf8'
+  )
+
+  assert.doesNotMatch(source, /INKIVA_BENCH_MODE/)
+  assert.doesNotMatch(source, /InkivaBenchHook|__INKIVA_BENCH__|sampleBenchMemoryBytes/)
+  assert.doesNotMatch(source, /\.split\(['"]\\n\\n['"]\)/)
+  assert.match(source, /countUnchangedByteDrift/)
+  assert.match(source, /data-inkiva-cold-tab-bytes/)
+  assert.match(source, /parseColdTabBytesPerTab/)
+  assert.match(source, /memory\.single500kDelta[\s\S]{0,120}calculateHeapDelta/)
+})
