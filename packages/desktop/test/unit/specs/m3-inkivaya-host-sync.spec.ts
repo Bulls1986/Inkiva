@@ -308,7 +308,7 @@ describe('M3-Stream B Phase 2: bindInkivayaHostToStore', () => {
     )
     const source = readFileSync(editorVuePath, 'utf8')
     const start = source.indexOf("if (activeKernel === 'inkivaya') {")
-    const end = source.indexOf('const muya = markRaw(', start)
+    const end = source.indexOf('onBeforeUnmount(() => {', start)
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
     const branch = source.slice(start, end)

@@ -9,7 +9,6 @@ import {
   type EditorHostPort
 } from './EditorHostPort'
 import type { InkivayaHostAdapter } from './InkivayaHostAdapter'
-import type { MuyaHostAdapter } from './MuyaHostAdapter'
 
 interface BenchWindowLike {
   __INKIVA_BENCH__?: InkivaBenchHook
@@ -61,7 +60,7 @@ const isInkivayaHost = (host: EditorHostPort): host is InkivayaHostAdapter =>
 
 const resolveHostContainer = (host: EditorHostPort, fallback: HTMLElement): HTMLElement => {
   if (!isInkivayaHost(host)) {
-    const rawDomNode = (host as Partial<MuyaHostAdapter>).rawInstance?.domNode
+    const rawDomNode = (host as { rawInstance?: { domNode?: HTMLElement | null } }).rawInstance?.domNode
     if (rawDomNode) return rawDomNode
   }
   return fallback

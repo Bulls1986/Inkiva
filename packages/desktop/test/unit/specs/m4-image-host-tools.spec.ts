@@ -313,4 +313,100 @@ describe('M4-Wave 5B: inkivayaImageTools', () => {
       }
     ])
   })
+
+  it('batches offscreen getBoundingClientRect reads before DOM mutations and avoids full-container scans on unrelated mutations', async() => {
+    const origIO = globalThis.IntersectionObserver
+    const origInnerHeight = window.innerHeight
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect
+    const origAppend = Node.prototype.appendChild
+    const ops: string[] = []
+    const observed: Element[] = []
+    let measuring = false
+
+    class MockIntersectionObserver {
+      observe(el: Element): void {
+        observed.push(el)
+      }
+
+      unobserve(): void {}
+
+      disconnect(): void {}
+    }
+
+    globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver
+    Object.defineProperty(window, 'innerHeight', { value: 720, configurable: true })
+
+    try {
+      const container = document.createElement('div')
+      const paragraphs: HTMLParagraphElement[] = []
+      for (let i = 0; i < 6; i++) {
+        const p = document.createElement('p')
+        p.className = 'mu-paragraph'
+        p.setAttribute('data-block-index', String(i))
+        p.textContent = `![img-${i}](./img-${i}.png)`
+        container.appendChild(p)
+        paragraphs.push(p)
+      }
+      document.body.appendChild(container)
+
+      const paragraphSet = new Set<Node>(paragraphs)
+      HTMLElement.prototype.getBoundingClientRect = function(this: HTMLElement): DOMRect {
+        if (measuring && paragraphSet.has(this)) {
+          ops.push(`read:${this.getAttribute('data-block-index')}`)
+        }
+        const idx = Number(this.getAttribute('data-block-index') ?? '0')
+        const top = idx < 2 ? idx * 100 : 800 + idx * 100
+        return { top, bottom: top + 40, left: 0, right: 100, width: 100, height: 40, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+      }
+      Node.prototype.appendChild = function<T extends Node>(this: Node, child: T): T {
+        if (measuring && paragraphSet.has(this)) {
+          ops.push(`write:${(this as Element).getAttribute('data-block-index')}`)
+        }
+        return origAppend.call(this, child) as T
+      }
+
+      const { host } = createStubHost()
+      measuring = true
+      handle = attachInkivayaImageTools({
+        container,
+        host,
+        isReadOnly: () => false,
+        getDirname: () => '/tmp/perf-doc',
+        isRemoteImageBlocked: () => false
+      })
+      measuring = false
+
+      const firstWriteIdx = ops.findIndex((op) => op.startsWith('write:'))
+      const readsAfterWrite = firstWriteIdx >= 0 ? ops.slice(firstWriteIdx).filter((op) => op.startsWith('read:')) : []
+      expect(firstWriteIdx).toBeGreaterThan(0)
+      expect(readsAfterWrite).toEqual([])
+      expect(container.querySelectorAll('[data-image-lazy="pending"]')).toHaveLength(4)
+      expect(observed).toHaveLength(4)
+      expect(container.querySelectorAll('img')).toHaveLength(2)
+
+      // Unrelated DOM mutation must not re-scan the entire container
+      const querySpy = vi.spyOn(container, 'querySelectorAll')
+      const unrelated = document.createElement('div')
+      unrelated.className = 'unrelated-scroll-chrome'
+      unrelated.textContent = 'chrome'
+      container.appendChild(unrelated)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(querySpy).not.toHaveBeenCalled()
+      querySpy.mockRestore()
+
+      // Newly appended image paragraph must still be decorated incrementally
+      const added = document.createElement('p')
+      added.className = 'mu-paragraph'
+      added.setAttribute('data-block-index', '6')
+      added.textContent = '![added](./added.png)'
+      container.appendChild(added)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(added.querySelector('[data-inkivaya-image="true"]')).not.toBeNull()
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetRect
+      Node.prototype.appendChild = origAppend
+      globalThis.IntersectionObserver = origIO
+      Object.defineProperty(window, 'innerHeight', { value: origInnerHeight, configurable: true })
+    }
+  })
 })

@@ -178,7 +178,6 @@ export default defineConfig({
         '@inkiva/inkivaya/headless': resolve(__dirname, '../inkivaya/src/headless.ts'),
         '@inkiva/inkivaya': resolve(__dirname, '../inkivaya/src/index.ts'),
         '@inkiva/kernel': resolve(__dirname, '../kernel/src/index.ts'),
-        '@muyajs/core': resolve(__dirname, '../muya/src/index.ts'),
         common: resolve(__dirname, 'src/common'),
         '@shared': resolve(__dirname, 'src/shared'),
         path: 'pathe'

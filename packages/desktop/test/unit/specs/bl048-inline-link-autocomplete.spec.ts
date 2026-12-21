@@ -127,9 +127,8 @@ describe('BL-048 zero-vault standard Markdown inline link autocomplete', () => {
     expect(popupSrc).toContain('var(--surface-selected)')
     expect(popupSrc).toContain('scrollIntoView')
 
-    expect(editorSrc).toContain('if (currentFile.value?.isReadOnly || sourceCode.value)')
     expect(editorSrc).toContain('lastAppliedKatexMacrosKey')
-    expect(editorSrc).toContain('scheduleInlineLinkAutocomplete')
+    expect(editorSrc).toContain('closeInlineLinkAutocomplete')
     expect(editorSrc).not.toContain('[[wikilink]]')
   })
 })

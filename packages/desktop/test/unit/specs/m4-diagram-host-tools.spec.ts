@@ -122,6 +122,40 @@ describe('M4-Wave 5B: inkivayaDiagramTools', () => {
     })
   })
 
+  it('avoids full-container querySelectorAll scans on unrelated mutations while decorating newly added mermaid blocks', async() => {
+    const container = document.createElement('div')
+    container.appendChild(makeFencedCodeBlock('mermaid', 'graph LR\nA --> B', 0))
+    document.body.appendChild(container)
+
+    handle = attachInkivayaDiagramTools({
+      container,
+      getPlantumlServer: () => 'https://www.plantuml.com/plantuml',
+      getMermaidTheme: () => 'default',
+      renderMermaid: async() =>
+        '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/></svg>'
+    })
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.mu-diagram-preview svg')).not.toBeNull()
+    })
+
+    const querySpy = vi.spyOn(container, 'querySelectorAll')
+    const p = document.createElement('p')
+    p.className = 'mu-paragraph'
+    p.textContent = 'plain text segment mounted during scroll'
+    container.appendChild(p)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(querySpy).not.toHaveBeenCalled()
+    querySpy.mockRestore()
+
+    const added = makeFencedCodeBlock('mermaid', 'graph LR\nC --> D', 1)
+    container.appendChild(added)
+    await vi.waitFor(() => {
+      expect(added.classList.contains('mu-diagram-block')).toBe(true)
+      expect(added.querySelector('.mu-diagram-preview')).not.toBeNull()
+    })
+  })
+
   it('renders .mu-diagram-error with clickable .mu-diagram-error-retry on Mermaid failure and recovers on retry', async() => {
     let shouldFail = true
     const renderMermaid = vi.fn(async() => {

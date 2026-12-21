@@ -517,7 +517,8 @@ export function attachInkivayaImageTools(
     blockEl: HTMLElement,
     standalone: boolean,
     declaredWidth?: string,
-    declaredHeight?: string
+    declaredHeight?: string,
+    precomputedBlockTop?: number
   ): HTMLElement => {
     const resolved = resolveInkivayaImageSrc(rawSrc, getDirname())
     if (resolved && HTTP_SCHEME_RE.test(resolved) && isRemoteImageBlocked(resolved)) {
@@ -533,7 +534,12 @@ export function attachInkivayaImageTools(
     const inner = doc.createElement('span')
     inner.className = 'mu-image-container'
 
-    if (resolved) {
+    const mountImageElement = (markLoadStart: boolean): void => {
+      if (!resolved || inner.querySelector('img')) return
+      if (markLoadStart) {
+        wrapper.removeAttribute('data-image-lazy')
+        wrapper.setAttribute('data-image-load-start', String(performance.now()))
+      }
       const img = doc.createElement('img')
       img.setAttribute('src', resolved)
       img.setAttribute('alt', alt)
@@ -592,6 +598,29 @@ export function attachInkivayaImageTools(
       inner.appendChild(img)
     }
 
+    if (resolved) {
+      const win = doc.defaultView
+      const viewportHeight = win?.innerHeight ?? 0
+      const canLazyDefer =
+        !DATA_IMAGE_RE.test(resolved) &&
+        typeof IntersectionObserver !== 'undefined' &&
+        viewportHeight > 0 &&
+        blockEl.isConnected
+      const blockTop =
+        precomputedBlockTop !== undefined
+          ? precomputedBlockTop
+          : canLazyDefer
+            ? blockEl.getBoundingClientRect().top
+            : 0
+      if (canLazyDefer && blockTop > viewportHeight) {
+        wrapper.setAttribute('data-image-lazy', 'pending')
+        lazyImageMountFns.set(wrapper, () => mountImageElement(true))
+        getLazyImageObserver()?.observe(wrapper)
+      } else {
+        mountImageElement(false)
+      }
+    }
+
     wrapper.appendChild(inner)
 
     if (standalone && showImageCaption()) {
@@ -620,7 +649,11 @@ export function attachInkivayaImageTools(
     return wrapper
   }
 
-  const decorateParagraph = (el: HTMLElement, force = false): void => {
+  const decorateParagraph = (
+    el: HTMLElement,
+    force = false,
+    precomputedBlockTop?: number
+  ): void => {
     // Only read raw text from DOM if we haven't decorated this exact element yet,
     // or if Inkivaya replaced our decorated nodes with fresh text.
     const alreadyHasOurNodes = Boolean(
@@ -680,7 +713,19 @@ export function attachInkivayaImageTools(
     const frag = doc.createDocumentFragment()
     for (const seg of mdSegments) {
       if (seg.kind === 'image') {
-        frag.appendChild(createImageNode(seg.src, seg.alt, seg.title, seg.raw, el, standalone))
+        frag.appendChild(
+          createImageNode(
+            seg.src,
+            seg.alt,
+            seg.title,
+            seg.raw,
+            el,
+            standalone,
+            undefined,
+            undefined,
+            precomputedBlockTop
+          )
+        )
       } else if (seg.text) {
         resetInlineImgRegex()
         let last = 0
@@ -700,7 +745,8 @@ export function attachInkivayaImageTools(
                 el,
                 standalone,
                 parsed.width,
-                parsed.height
+                parsed.height,
+                precomputedBlockTop
               )
             )
           } else {
@@ -719,7 +765,11 @@ export function attachInkivayaImageTools(
     decoratedBlocks.add(el)
   }
 
-  const decorateHtmlFigure = (figure: HTMLElement, force = false): void => {
+  const decorateHtmlFigure = (
+    figure: HTMLElement,
+    force = false,
+    precomputedBlockTop?: number
+  ): void => {
     const alreadyDecorated = Boolean(
       figure.querySelector('[data-inkivaya-image="true"], [data-testid="remote-image-placeholder"]')
     )
@@ -755,25 +805,154 @@ export function attachInkivayaImageTools(
         figure,
         true,
         parsed.width,
-        parsed.height
+        parsed.height,
+        precomputedBlockTop
       )
     )
     decoratedFigures.add(figure)
   }
 
   let observer: MutationObserver | null = null
+  let lazyImageObserver: IntersectionObserver | null = null
+  const lazyImageMountFns = new WeakMap<Element, () => void>()
 
-  const scanAndDecorate = (force = false): void => {
+  const getLazyImageObserver = (): IntersectionObserver | null => {
+    if (lazyImageObserver) return lazyImageObserver
+    if (typeof IntersectionObserver === 'undefined') return null
+    lazyImageObserver = new IntersectionObserver(
+      (entries) => {
+        if (disposed) return
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          const target = entry.target
+          lazyImageObserver?.unobserve(target)
+          const mount = lazyImageMountFns.get(target)
+          if (mount) {
+            lazyImageMountFns.delete(target)
+            mount()
+          }
+        }
+      },
+      { root: null, rootMargin: '0px', threshold: 0 }
+    )
+    return lazyImageObserver
+  }
+
+  const PARAGRAPH_SELECTOR = 'p.mu-paragraph, [data-block-kind="paragraph"]'
+  const HTML_FIGURE_SELECTOR = 'figure.mu-html-block'
+
+  const collectMatchingTargets = (
+    records: MutationRecord[],
+    selector: string,
+    out: Set<HTMLElement>
+  ): void => {
+    for (let r = 0; r < records.length; r++) {
+      const record = records[r]
+      if (record.type === 'childList') {
+        const added = record.addedNodes
+        for (let i = 0; i < added.length; i++) {
+          const node = added[i]
+          if (node.nodeType !== 1) continue
+          const el = node as Element
+          if (el.matches?.(selector)) out.add(el as HTMLElement)
+          const nested = el.querySelectorAll?.(selector)
+          if (nested) {
+            for (let j = 0; j < nested.length; j++) out.add(nested[j] as HTMLElement)
+          }
+        }
+        const parent =
+          record.target.nodeType === 1
+            ? (record.target as Element)
+            : record.target.parentElement
+        const ancestor = parent?.closest?.(selector)
+        if (ancestor && container.contains(ancestor)) out.add(ancestor as HTMLElement)
+      } else if (record.type === 'characterData') {
+        const ancestor = record.target.parentElement?.closest?.(selector)
+        if (ancestor && container.contains(ancestor)) out.add(ancestor as HTMLElement)
+      }
+    }
+  }
+
+  const scanAndDecorate = (
+    force = false,
+    targetParagraphs?: Iterable<HTMLElement>,
+    targetFigures?: Iterable<HTMLElement>
+  ): void => {
     if (disposed || isDecorating) return
     isDecorating = true
     try {
-      const paragraphs = container.querySelectorAll('p.mu-paragraph, [data-block-kind="paragraph"]')
-      for (let i = 0; i < paragraphs.length; i++) {
-        decorateParagraph(paragraphs[i] as HTMLElement, force)
+      const paragraphList = targetParagraphs
+        ? Array.from(targetParagraphs)
+        : (Array.from(container.querySelectorAll(PARAGRAPH_SELECTOR)) as HTMLElement[])
+      const figureList = targetFigures
+        ? Array.from(targetFigures)
+        : (Array.from(container.querySelectorAll(HTML_FIGURE_SELECTOR)) as HTMLElement[])
+
+      // Phase 1: filter candidates that actually contain images and batch all
+      // layout reads (getBoundingClientRect) BEFORE any DOM mutation so N image
+      // paragraphs trigger at most one layout pass instead of N forced reflows.
+      const paragraphsToDecorate: HTMLElement[] = []
+      const figuresToDecorate: HTMLElement[] = []
+
+      for (let i = 0; i < paragraphList.length; i++) {
+        const el = paragraphList[i]
+        const alreadyHasOurNodes = Boolean(
+          el.querySelector('[data-inkivaya-image="true"], [data-testid="remote-image-placeholder"]')
+        )
+        if (alreadyHasOurNodes && !force) continue
+        const cachedRaw = alreadyHasOurNodes ? rawByBlock.get(el) : undefined
+        const rawText = cachedRaw !== undefined ? cachedRaw : (el.textContent ?? '')
+        resetInlineImgRegex()
+        if (!hasImageSyntax(rawText)) {
+          rawByBlock.delete(el)
+          decoratedBlocks.delete(el)
+          continue
+        }
+        paragraphsToDecorate.push(el)
       }
-      const figures = container.querySelectorAll('figure.mu-html-block')
-      for (let i = 0; i < figures.length; i++) {
-        decorateHtmlFigure(figures[i] as HTMLElement, force)
+
+      for (let i = 0; i < figureList.length; i++) {
+        const figure = figureList[i]
+        const alreadyDecorated = Boolean(
+          figure.querySelector('[data-inkivaya-image="true"], [data-testid="remote-image-placeholder"]')
+        )
+        if (alreadyDecorated && !force) continue
+        const cachedHtml = alreadyDecorated ? htmlRawByFigure.get(figure) : undefined
+        const rawHtml =
+          cachedHtml !== undefined
+            ? cachedHtml
+            : (figure.querySelector('.mu-html-preview code')?.textContent ?? figure.textContent ?? '').trim()
+        if (!parseHtmlImgTag(rawHtml)) {
+          htmlRawByFigure.delete(figure)
+          decoratedFigures.delete(figure)
+          continue
+        }
+        figuresToDecorate.push(figure)
+      }
+
+      const blockTopMap = new Map<HTMLElement, number>()
+      const viewportHeight = doc.defaultView?.innerHeight ?? 0
+      const canBatchGeometry =
+        typeof IntersectionObserver !== 'undefined' && viewportHeight > 0
+      if (canBatchGeometry) {
+        for (let i = 0; i < paragraphsToDecorate.length; i++) {
+          const el = paragraphsToDecorate[i]
+          if (el.isConnected) blockTopMap.set(el, el.getBoundingClientRect().top)
+        }
+        for (let i = 0; i < figuresToDecorate.length; i++) {
+          const figure = figuresToDecorate[i]
+          if (figure.isConnected) blockTopMap.set(figure, figure.getBoundingClientRect().top)
+        }
+      }
+
+      // Phase 2: apply DOM mutations with zero interleaved layout reads.
+      for (let i = 0; i < paragraphsToDecorate.length; i++) {
+        const el = paragraphsToDecorate[i]
+        decorateParagraph(el, force, blockTopMap.get(el))
+      }
+      for (let i = 0; i < figuresToDecorate.length; i++) {
+        const figure = figuresToDecorate[i]
+        decorateHtmlFigure(figure, force, blockTopMap.get(figure))
       }
     } finally {
       observer?.takeRecords()
@@ -783,6 +962,8 @@ export function attachInkivayaImageTools(
 
   const refresh = (): void => {
     if (disposed) return
+    lazyImageObserver?.disconnect()
+    lazyImageObserver = null
     clearSelection()
     scanAndDecorate(true)
   }
@@ -818,10 +999,14 @@ export function attachInkivayaImageTools(
   }
 
   if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(() => {
-      if (!isDecorating && !disposed) {
-        scanAndDecorate(false)
-      }
+    observer = new MutationObserver((records) => {
+      if (isDecorating || disposed) return
+      const touchedParagraphs = new Set<HTMLElement>()
+      const touchedFigures = new Set<HTMLElement>()
+      collectMatchingTargets(records, PARAGRAPH_SELECTOR, touchedParagraphs)
+      collectMatchingTargets(records, HTML_FIGURE_SELECTOR, touchedFigures)
+      if (touchedParagraphs.size === 0 && touchedFigures.size === 0) return
+      scanAndDecorate(false, touchedParagraphs, touchedFigures)
     })
     observer.observe(container, { childList: true, subtree: true, characterData: true })
   }
@@ -841,6 +1026,8 @@ export function attachInkivayaImageTools(
       disposed = true
       observer?.disconnect()
       observer = null
+      lazyImageObserver?.disconnect()
+      lazyImageObserver = null
       container.removeEventListener('keydown', onKeyDown, true)
       doc.removeEventListener?.('keydown', onKeyDown, true)
       doc.removeEventListener?.('click', onDocClick)

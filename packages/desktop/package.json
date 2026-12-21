@@ -77,7 +77,6 @@
     "@inkiva/kernel": "workspace:*",
     "@intlify/core-base": "^11.4.25",
     "@marktext/file-icons": "^1.1.0",
-    "@muyajs/core": "workspace:*",
     "@playwright/test": "^1.65.2",
     "@types/fs-extra": "^11.0.4",
     "@types/fuzzaldrin": "^2.1.7",

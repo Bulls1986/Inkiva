@@ -25,7 +25,7 @@ describe('BL-081 offline multi-platform rich text copy, XSS sanitization & Engin
       convertMarkdownToPlatformRichText,
       listRichTextPlatformPresets
     } = await import('@shared/publishCopy/richTextStyleEngine')
-    const { renderToStaticHTML } = await import('@muyajs/core')
+    const { emitMarkdownArticleHtml } = await import('@inkiva/export-renderer')
 
     const presets = listRichTextPlatformPresets()
     expect(presets.map((p) => p.id)).toEqual([
@@ -56,7 +56,7 @@ describe('BL-081 offline multi-platform rich text copy, XSS sanitization & Engin
       const result = convertMarkdownToPlatformRichText(md, {
         platform: preset.id,
         title: 'Publishing Engine',
-        renderMarkdown: (src) => renderToStaticHTML(src)
+        renderMarkdown: (src) => emitMarkdownArticleHtml(src)
       })
 
       expect(result.platform).toBe(preset.id)
@@ -112,13 +112,13 @@ describe('BL-081 offline multi-platform rich text copy, XSS sanitization & Engin
       createDeliveryTargetRegistry,
       createRichClipboardDeliveryAdapter
     } = await import('@shared/publishCopy/deliveryAdapters')
-    const { renderToStaticHTML } = await import('@muyajs/core')
+    const { emitMarkdownArticleHtml } = await import('@inkiva/export-renderer')
 
     const clipboardWrites: Array<{ html: string; text: string }> = []
     const registry = createDeliveryTargetRegistry()
 
     const wechatAdapter = createRichClipboardDeliveryAdapter('wechat', {
-      renderMarkdown: (md) => renderToStaticHTML(md),
+      renderMarkdown: (md) => emitMarkdownArticleHtml(md),
       writeClipboard: async(payload) => {
         clipboardWrites.push(payload)
         return { ok: true }

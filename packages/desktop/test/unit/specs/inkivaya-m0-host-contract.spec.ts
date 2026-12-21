@@ -40,11 +40,10 @@ describe('Inkivaya M0 Stream 2 host-port and export decoupling contract', () => 
     expect(splitPane).toContain('createSplitSecondaryPaneController')
     expect(splitPane).toContain('data-composing="false"')
     expect(splitPane).not.toContain('@muyajs/core')
-    expect(controller).toContain("deps.kernel === 'inkivaya'")
     expect(controller).toContain("import('@/editor/InkivayaHostAdapter')")
     expect(controller).toContain('new InkivayaHostAdapter()')
-    expect(controller).toContain("import('@/editor/MuyaHostAdapter')")
-    expect(controller).toContain('createLazyMuyaHostAdapter')
+    expect(controller).not.toContain('MuyaHostAdapter')
+    expect(controller).not.toContain('createLazyMuyaHostAdapter')
     expect(controller).not.toContain('@muyajs/core')
   })
 

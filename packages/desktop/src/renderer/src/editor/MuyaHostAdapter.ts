@@ -348,39 +348,15 @@ export interface LazyMuyaHostAdapter extends EditorHostPort {
 }
 
 /**
- * Lazily loads `@muyajs/core` via dynamic `import()` so callers such as
- * `SplitSecondaryEditorPane.vue` stay decoupled from `@muyajs/core`.
+ * Retained compatibility stub during M4 Task #6 decoupling (zero deletions).
+ * Runtime loading of the legacy engine has been removed; remote image policy
+ * (`shouldBlockRemoteImage` / `remote-image-blocked`) is handled by Inkivaya.
  */
 export async function createLazyMuyaHostAdapter(
   options: LazyMuyaHostAdapterOptions = {}
 ): Promise<LazyMuyaHostAdapter> {
-  const { Muya, en, zhCN } = await import('@muyajs/core')
-  let activeInstance: InstanceType<typeof Muya> | null = null
-  const adapter = new MuyaHostAdapter({
-    createInstance: (container, mountOpts) => {
-      const inst = new Muya(container, {
-        markdown: mountOpts.markdown,
-        readOnly: Boolean(mountOpts.readOnly),
-        spellcheckEnabled: Boolean(mountOpts.spellcheckEnabled),
-        autoPairBracket: Boolean(mountOpts.autoPairBracket),
-        autoPairMarkdownSyntax: Boolean(mountOpts.autoPairMarkdownSyntax),
-        autoPairQuote: Boolean(mountOpts.autoPairQuote),
-        showImageCaption: Boolean(mountOpts.showImageCaption),
-        fallbackImageCaptionToAlt: Boolean(mountOpts.fallbackImageCaptionToAlt),
-        shouldBlockRemoteImage: options.shouldBlockRemoteImage
-      })
-      inst.locale(options.language === 'zh-CN' ? zhCN : en)
-      if (options.onRemoteImageBlocked) {
-        inst.eventCenter.on('remote-image-blocked', options.onRemoteImageBlocked)
-      }
-      activeInstance = inst
-      return inst
-    }
-  })
-
-  return Object.assign(adapter, {
-    invalidateImageCache(): void {
-      activeInstance?.invalidateImageCache()
-    }
-  })
+  void options.shouldBlockRemoteImage
+  throw new Error(
+    'Legacy Muya engine has been decoupled from desktop; use InkivayaHostAdapter (remote-image-blocked supported natively).'
+  )
 }

@@ -92,20 +92,20 @@ afterEach(() => {
   delete process.env.INKIVA_KERNEL
 })
 
-describe('INKIVA_KERNEL dual-kernel switch and diagnostics', () => {
-  it('defaults to inkivaya when unset or invalid and preserves explicit muya emergency rollback', () => {
+describe('INKIVA_KERNEL decoupled default-inkivaya switch and diagnostics', () => {
+  it('always resolves to inkivaya and marks legacy/unknown kernel requests as fallback', () => {
     expect(resolveActiveKernel(undefined)).toBe('inkivaya')
     expect(resolveActiveKernel('')).toBe('inkivaya')
     expect(resolveActiveKernel('unknown-kernel')).toBe('inkivaya')
     expect(resolveActiveKernel('  INKIVAYA  ')).toBe('inkivaya')
-    expect(resolveActiveKernel('muya')).toBe('muya')
-    expect(resolveActiveKernel('  MUYA  ')).toBe('muya')
+    expect(resolveActiveKernel('muya')).toBe('inkivaya')
+    expect(resolveActiveKernel('  MUYA  ')).toBe('inkivaya')
 
     const fallbackDiag = getKernelDiagnostics('bogus')
     expect(fallbackDiag.activeKernel).toBe('inkivaya')
     expect(fallbackDiag.requestedKernel).toBe('bogus')
     expect(fallbackDiag.fallbackUsed).toBe(true)
-    expect(fallbackDiag.supportedKernels).toEqual(['muya', 'inkivaya'])
+    expect(fallbackDiag.supportedKernels).toEqual(['inkivaya'])
 
     const defaultDiag = getKernelDiagnostics(undefined)
     expect(defaultDiag.activeKernel).toBe('inkivaya')
@@ -113,8 +113,8 @@ describe('INKIVA_KERNEL dual-kernel switch and diagnostics', () => {
     expect(defaultDiag.fallbackUsed).toBe(false)
 
     const muyaDiag = getKernelDiagnostics('muya')
-    expect(muyaDiag.activeKernel).toBe('muya')
-    expect(muyaDiag.fallbackUsed).toBe(false)
+    expect(muyaDiag.activeKernel).toBe('inkivaya')
+    expect(muyaDiag.fallbackUsed).toBe(true)
   })
 
   it('exposes INKIVA_KERNEL in main bootInfo allowlist and parses --kernel CLI flag', () => {
@@ -125,12 +125,19 @@ describe('INKIVA_KERNEL dual-kernel switch and diagnostics', () => {
     expect(parsed['--kernel']).toBe('inkivaya')
   })
 
-  it('creates matching EditorHostPort adapters for both kernels', () => {
-    const muyaHost = createEditorHost('muya')
+  it('creates InkivayaHostAdapter regardless of requested legacy kernel and decouples kernelSwitch from MuyaHostAdapter', () => {
+    const fallbackHost = createEditorHost('muya')
     const inkivayaHost = createEditorHost('inkivaya')
 
-    expect(muyaHost.kernel).toBe('muya')
+    expect(fallbackHost.kernel).toBe('inkivaya')
     expect(inkivayaHost.kernel).toBe('inkivaya')
+
+    const kernelSwitchSource = fs.readFileSync(
+      path.join(desktopSrc, 'renderer/src/editor/kernelSwitch.ts'),
+      'utf8'
+    )
+    expect(kernelSwitchSource).not.toContain('MuyaHostAdapter')
+    expect(kernelSwitchSource).not.toContain('@muyajs/core')
   })
 })
 

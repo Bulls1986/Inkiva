@@ -451,14 +451,60 @@ export function attachInkivayaDiagramTools(
     }
   }
 
-  const ensurePlaceholders = (): void => {
+  const DIAGRAM_BLOCK_SELECTOR = '.mu-fenced-code[data-code-lang]'
+
+  const isDiagramLang = (blockEl: Element): boolean => {
+    const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
+    return lang === 'mermaid' || lang === 'plantuml'
+  }
+
+  const collectTouchedDiagramBlocks = (records: MutationRecord[]): HTMLElement[] => {
+    const found = new Set<HTMLElement>()
+    for (let r = 0; r < records.length; r++) {
+      const record = records[r]
+      if (record.type === 'childList') {
+        const added = record.addedNodes
+        for (let i = 0; i < added.length; i++) {
+          const node = added[i]
+          if (node.nodeType !== 1) continue
+          const el = node as Element
+          if (el.matches?.(DIAGRAM_BLOCK_SELECTOR) && isDiagramLang(el)) {
+            found.add(el as HTMLElement)
+          }
+          const nested = el.querySelectorAll?.(DIAGRAM_BLOCK_SELECTOR)
+          if (nested) {
+            for (let j = 0; j < nested.length; j++) {
+              if (isDiagramLang(nested[j])) found.add(nested[j] as HTMLElement)
+            }
+          }
+        }
+        const parent =
+          record.target.nodeType === 1
+            ? (record.target as Element)
+            : record.target.parentElement
+        const ancestor = parent?.closest?.(DIAGRAM_BLOCK_SELECTOR)
+        if (ancestor && container.contains(ancestor) && isDiagramLang(ancestor)) {
+          found.add(ancestor as HTMLElement)
+        }
+      } else if (record.type === 'characterData') {
+        const ancestor = record.target.parentElement?.closest?.(DIAGRAM_BLOCK_SELECTOR)
+        if (ancestor && container.contains(ancestor) && isDiagramLang(ancestor)) {
+          found.add(ancestor as HTMLElement)
+        }
+      }
+    }
+    return Array.from(found)
+  }
+
+  const ensurePlaceholders = (candidates?: Iterable<HTMLElement>): void => {
     if (disposed || isMutating) return
-    const blocks = container.querySelectorAll('.mu-fenced-code[data-code-lang]')
+    const blocks = candidates
+      ? Array.from(candidates)
+      : (Array.from(container.querySelectorAll(DIAGRAM_BLOCK_SELECTOR)) as HTMLElement[])
     let mutated = false
     for (let i = 0; i < blocks.length; i++) {
-      const blockEl = blocks[i] as HTMLElement
-      const lang = (blockEl.getAttribute('data-code-lang') ?? '').trim().toLowerCase()
-      if (lang !== 'mermaid' && lang !== 'plantuml') continue
+      const blockEl = blocks[i]
+      if (!isDiagramLang(blockEl)) continue
       if (!readDiagramBody(blockEl)) continue
       const needsClass = !blockEl.classList.contains('mu-diagram-block')
       const needsPreview = !blockEl.querySelector(':scope > .mu-diagram-preview')
@@ -527,11 +573,12 @@ export function attachInkivayaDiagramTools(
   }
 
   if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(() => {
-      if (!isMutating && !disposed) {
-        ensurePlaceholders()
-        scheduleAsyncScan(false)
-      }
+    observer = new MutationObserver((records) => {
+      if (isMutating || disposed) return
+      const touched = collectTouchedDiagramBlocks(records)
+      if (touched.length === 0) return
+      ensurePlaceholders(touched)
+      scheduleAsyncScan(false)
     })
     observer.observe(container, { childList: true, subtree: true, characterData: true })
 

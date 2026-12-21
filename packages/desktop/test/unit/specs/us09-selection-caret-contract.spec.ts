@@ -55,7 +55,8 @@ describe('US09 selection, caret and pointer contract', () => {
     expect(linkEvents).toContain('event.preventDefault()')
     expect(linkEvents).toContain('if (!isModifierClick(event))')
     expect(linkEvents).toContain("eventCenter.emit('format-click'")
-    expect(editor).toContain("if (formatType === 'link' && ctrlOrMeta)")
+    expect(editor).toContain('attachInkivayaFloatTools(')
+    expect(editor).toContain('onJumpClick: jumpClick')
   })
 
   it('restores the live selection before inline-toolbar formatting', () => {
@@ -83,7 +84,7 @@ describe('US09 selection, caret and pointer contract', () => {
     expect(editor).toContain('runWhenEditorRenderCompleteUnlessUserMoved')
     expect(editor).toContain('const interactionRevision = getExplicitEditorInteractionRevision()')
     expect(editor).toContain('if (getExplicitEditorInteractionRevision() !== interactionRevision) return')
-    expect(editor).toContain('container.addEventListener(eventName, markExplicitEditorInteraction, true)')
+    expect(editor).toContain('ele.addEventListener(eventName, markExplicitEditorInteraction, true)')
     expect(editor).toContain('container.removeEventListener(eventName, markExplicitEditorInteraction, true)')
   })
 

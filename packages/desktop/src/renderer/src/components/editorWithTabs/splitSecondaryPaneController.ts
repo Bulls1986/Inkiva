@@ -21,12 +21,7 @@ export interface SplitSecondaryPaneDeps {
     tabId: string,
     item: { src: string; alt?: string; host: string }
   ) => void
-  readonly createInkivayaHost?: () => Promise<EditorHostPort>
-  readonly createMuyaHost?: (opts: {
-    language: string
-    shouldBlockRemoteImage: (src: string) => boolean
-    onRemoteImageBlocked: (payload: unknown) => void
-  }) => Promise<EditorHostPort & { invalidateImageCache?: () => void }>
+  readonly createInkivayaHost?: () => Promise<EditorHostPort & { invalidateImageCache?: () => void }>
 }
 
 export interface SplitSecondaryPaneController {
@@ -67,16 +62,9 @@ export function createSplitSecondaryPaneController(
     }
   }
 
-  const defaultCreateInkivayaHost = async(): Promise<EditorHostPort> => {
+  const defaultCreateInkivayaHost = async(): Promise<EditorHostPort & { invalidateImageCache?: () => void }> => {
     const { InkivayaHostAdapter } = await import('@/editor/InkivayaHostAdapter')
     return new InkivayaHostAdapter()
-  }
-
-  const defaultCreateMuyaHost: NonNullable<SplitSecondaryPaneDeps['createMuyaHost']> = async(
-    opts
-  ) => {
-    const { createLazyMuyaHostAdapter } = await import('@/editor/MuyaHostAdapter')
-    return createLazyMuyaHostAdapter(opts)
   }
 
   return {
@@ -89,25 +77,7 @@ export function createSplitSecondaryPaneController(
       const fileId = file.id
       const baseOptions = deps.getMountOptions()
 
-      const port =
-        deps.kernel === 'inkivaya'
-          ? await (deps.createInkivayaHost ?? defaultCreateInkivayaHost)()
-          : await (deps.createMuyaHost ?? defaultCreateMuyaHost)({
-            language: deps.getLanguage(),
-            shouldBlockRemoteImage: (src: string) =>
-              deps.isRemoteImageBlockedForTab(deps.getFile().id, src),
-            onRemoteImageBlocked: (payload: unknown) => {
-              const tabId = deps.getFile().id
-              if (!tabId || !payload || typeof payload !== 'object') return
-              const item = payload as { src?: unknown; alt?: unknown; host?: unknown }
-              if (typeof item.src !== 'string' || !item.src) return
-              deps.onRemoteImageBlocked(tabId, {
-                src: item.src,
-                ...(typeof item.alt === 'string' && item.alt ? { alt: item.alt } : {}),
-                host: typeof item.host === 'string' && item.host ? item.host : item.src
-              })
-            }
-          })
+      const port = await (deps.createInkivayaHost ?? defaultCreateInkivayaHost)()
 
       // Discard late async resolves if unmounted or remounted for another tab.
       if (disposed || seq !== mountSeq) {
@@ -118,7 +88,20 @@ export function createSplitSecondaryPaneController(
       const latestFile = deps.getFile()
       port.mount(container, latestFile.id === fileId ? latestFile.markdown : file.markdown, {
         ...baseOptions,
-        readOnly: Boolean(latestFile.isReadOnly)
+        readOnly: Boolean(latestFile.isReadOnly),
+        shouldBlockRemoteImage: (src: string) =>
+          deps.isRemoteImageBlockedForTab(deps.getFile().id, src),
+        onRemoteImageBlocked: (payload: unknown) => {
+          const tabId = deps.getFile().id
+          if (!tabId || !payload || typeof payload !== 'object') return
+          const item = payload as { src?: unknown; alt?: unknown; host?: unknown }
+          if (typeof item.src !== 'string' || !item.src) return
+          deps.onRemoteImageBlocked(tabId, {
+            src: item.src,
+            ...(typeof item.alt === 'string' && item.alt ? { alt: item.alt } : {}),
+            host: typeof item.host === 'string' && item.host ? item.host : item.src
+          })
+        }
       })
       unsubContent = port.on('content-change', () => {
         const cur = deps.getFile()
